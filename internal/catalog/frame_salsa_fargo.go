@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Salsa Fargo.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // salsaFargo returns the Salsa Fargo.
 //
@@ -13,8 +15,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func salsaFargo() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:             "salsa-fargo",
@@ -24,7 +26,7 @@ func salsaFargo() Frame {
 		DefaultSize:    "L",
 		MaxChainstayMm: 462, // published: sliding dropouts 445–462 mm
 		// hypothesis: legacy GeoHeadsetSpacerMm 0, the bare head tube
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupBareHeadTube, StackMm: 0},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0},
 		// hypothesis: legacy firestarter_deluxe_483 (rigid) → 483 mm effective
 		BasisFork: mustBasisFork(483, 51),
 		// inferred from published digits (legacy)

@@ -1,3 +1,5 @@
+// Shared numeric finiteness checks and input-error helpers for assembly stages.
+
 package assembly
 
 import (

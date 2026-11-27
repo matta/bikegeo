@@ -14,25 +14,9 @@ import (
 	"sync/atomic"
 
 	"github.com/matta/bikegeo/internal/assembly"
-	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
-
-// PhysicalFork is a physical rigid or suspension fork mated onto a frameset.
-// Requiring Steerer rejects assembly.BasisFork at compile time because a chart
-// basis fork has no physical steerer standard.
-type PhysicalFork interface {
-	CheckHeadset(bore assembly.LowerBore, cup assembly.LowerCupSetup) error
-	AxleInFork(state bounds.LoadState) pose.Point
-	Steerer() assembly.PhysicalSteerer
-}
-
-// Seatpost is a rigid or linkage seatpost mated onto a frameset's seat tube.
-type Seatpost interface {
-	TotalLengthMm() float64
-	InsertionLimits() bounds.BoundedRange
-	RailClamp(state bounds.LoadState) assembly.RailClampPort
-}
 
 // Frame is one frame model offered for comparison.
 type Frame struct {
@@ -45,7 +29,7 @@ type Frame struct {
 // dropouts to max chainstay before constructing Frame.
 type Size struct {
 	Name  string
-	Frame assembly.Frame
+	Frame parts.Frame
 }
 
 // Fork is one physical fork variant the frame supports. LowerCup is the lower
@@ -53,10 +37,10 @@ type Size struct {
 // Size.Frame.DefaultLowerCup().
 type Fork struct {
 	ID       string
-	Travel   assembly.ForkTravel
-	LowerCup assembly.LowerCupSetup
+	Travel   parts.ForkTravel
+	LowerCup parts.LowerCupSetup
 	// Build constructs the validated physical fork at sagPct (0 for rigid forks).
-	Build func(sagPct float64) (PhysicalFork, error)
+	Build func(sagPct float64) (parts.PhysicalFork, error)
 }
 
 // Request is one comparison. Rank ranks every size, fork, and sag of every
@@ -65,16 +49,16 @@ type Fork struct {
 type Request struct {
 	Frames            []Frame
 	Wheels            assembly.WheelSetup
-	Seatpost          Seatpost
-	Saddle            assembly.Saddle
+	Seatpost          parts.Seatpost
+	Saddle            parts.Saddle
 	DynamicRailPitch  pose.Deg
 	UpperStackMm      float64
 	MaxSpacersMm      float64
 	StemClampHeightMm float64
 	Stems             []assembly.StemOption
 	SpacerStepMm      float64
-	Handlebars        []assembly.Handlebar // selected bar (len 1 when HasBarOptions is false) or offered bars
-	HasBarOptions     bool                 // marks ScoredBuild.HasHandlebarOption when true
+	Handlebars        []parts.Handlebar // selected bar (len 1 when HasBarOptions is false) or offered bars
+	HasBarOptions     bool              // marks ScoredBuild.HasHandlebarOption when true
 	DynamicBarRoll    pose.Deg
 	Target            assembly.FitTarget // requires both BRP and HandGrip
 	Weights           assembly.ScoreWeights
@@ -120,14 +104,14 @@ func rankExpandedRow(req Request, frontOpts assembly.FrontBuildOptions, item exp
 		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
 	}
 	lowerCup := item.size.Frame.DefaultLowerCup()
-	if item.fork.LowerCup != (assembly.LowerCupSetup{}) {
+	if item.fork.LowerCup != (parts.LowerCupSetup{}) {
 		lowerCup = item.fork.LowerCup
 	}
 	fs, err := assembly.MateFrameset(item.size.Frame, lowerCup, req.UpperStackMm, fk, req.Wheels)
 	if err != nil {
 		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
 	}
-	if req.MaxSpacersMm != assembly.DefaultMaxSpacersMm {
+	if req.MaxSpacersMm != parts.DefaultMaxSpacersMm {
 		fs, err = fs.WithMaxSpacers(req.MaxSpacersMm)
 		if err != nil {
 			return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
@@ -179,7 +163,7 @@ func Rank(req Request) (Ranking, error) {
 		for si, sz := range f.Sizes {
 			for fi, fk := range f.Forks {
 				sags := []float64{0}
-				if fk.Travel != assembly.TravelRigid {
+				if fk.Travel != parts.TravelRigid {
 					sags = fk.Travel.SagPcts()
 				}
 				for _, sag := range sags {

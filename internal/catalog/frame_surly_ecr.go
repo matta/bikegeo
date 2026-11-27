@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Surly ECR.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // surlyEcr returns the Surly ECR.
 //
@@ -12,8 +14,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func surlyEcr() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC34; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore34Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC34, StackMm: 12},
+		LowerBore:       parts.Bore34Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC34, StackMm: 12},
 	}
 	return Frame{
 		ID:           "surly-ecr",
@@ -22,7 +24,7 @@ func surlyEcr() Frame {
 		Year:         2021,
 		DefaultSize:  "L",
 		// hypothesis: legacy GeoHeadsetSpacerMm 12
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC34, StackMm: 12},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC34, StackMm: 12},
 		// hypothesis: legacy surly_ecr_468 (rigid) → 468 mm effective
 		BasisFork: mustBasisFork(468, 43),
 		// inferred from published digits (legacy)

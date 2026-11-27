@@ -7,6 +7,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -161,7 +162,7 @@ func TestSolvePlanar2DoFCoordinateSystemPanics(t *testing.T) {
 		_, _, _, _ = assembly.SolvePlanar2DoF(sheet, pose.NewPoint(bounds.StaticWorld, 0, 550), assembly.PriorityNearest)
 	})
 	badAxis := sheet
-	badAxis.AxisA.Heading = pose.NewHeading(assembly.FrameLocal, 90)
+	badAxis.AxisA.Heading = pose.NewHeading(parts.FrameLocal, 90)
 	assertPanics(t, "AxisA in FrameLocal", func() {
 		_, _, _, _ = assembly.SolvePlanar2DoF(badAxis, pose.NewPoint(bounds.DynamicWorld, 0, 550), assembly.PriorityNearest)
 	})

@@ -1,3 +1,6 @@
+// Server-rendered SVG diagram layout, view framing, component silhouettes, and
+// collision-avoiding landmark label placement for /bike.
+
 package web
 
 import (
@@ -5,6 +8,7 @@ import (
 	"math"
 
 	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
@@ -124,7 +128,7 @@ func outlineRects(outlines []poseOutline) []svgRect {
 	return rects
 }
 
-func stemOutlines(placed assembly.StemPlacement, setup assembly.StemSetup) []poseOutline {
+func stemOutlines(placed parts.StemPlacement, setup assembly.StemSetup) []poseOutline {
 	return []poseOutline{
 		newPoseOutline("upper-cover", placed.HeadTubeTop, 0, setup.UpperStackMm, upperCoverOutlineWidthMm),
 		newPoseOutline("spacers", placed.CoverTop, 0, setup.SpacersMm, spacerOutlineWidthMm),

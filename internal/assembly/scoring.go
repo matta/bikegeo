@@ -1,3 +1,6 @@
+// Four-tier fit-gate classification and weighted 0–100 build scoring across
+// fit, component, and handling attributes.
+
 package assembly
 
 import (
@@ -6,6 +9,7 @@ import (
 	"math"
 
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -220,7 +224,7 @@ func scoreRange(v, idealMin, idealMax, worstMin, worstMax float64) float64 {
 	return 100
 }
 
-func scoreForkSag(travel ForkTravel, sagPct float64) float64 {
+func scoreForkSag(travel parts.ForkTravel, sagPct float64) float64 {
 	minSag, maxSag, ok := travel.SagRange()
 	if !ok {
 		return 100
@@ -256,7 +260,7 @@ func scoreHandlebarSweep(backsweep pose.Deg) float64 {
 }
 
 func scoreSpacers(spacersMm float64) float64 {
-	return scoreRange(spacersMm, 0, 20, math.Inf(-1), DefaultMaxSpacersMm)
+	return scoreRange(spacersMm, 0, 20, math.Inf(-1), parts.DefaultMaxSpacersMm)
 }
 
 func scoreRailOffset(railOffsetMm float64) float64 {
@@ -294,10 +298,6 @@ func classifyFitTier(hasBrp, passBrp, passGrip bool) FitTier {
 	}
 }
 
-// seatedScoreBase holds the named rear-cockpit and frameset scoring terms
-// evaluated once on a *SeatedFrameset so FitBuilds can rank front-cockpit
-// combinations without allocating AttributeScore slices or indexing into
-// attribute arrays.
 type seatedScoreBase struct {
 	hasBrp       bool
 	passBrp      bool
@@ -325,8 +325,6 @@ type seatedScoreBase struct {
 	trailW   float64
 }
 
-// scoreSeatedFrameset evaluates every rear-cockpit and frameset scoring
-// attribute directly on seated by name.
 func scoreSeatedFrameset(seated *SeatedFrameset, brpTarget *pose.Point, weights ScoreWeights) (seatedScoreBase, error) {
 	seated.requireValid()
 	fsPlaced := seated.DynamicFrameset()
@@ -373,7 +371,7 @@ func scoreSeatedFrameset(seated *SeatedFrameset, brpTarget *pose.Point, weights 
 			math.Abs(brpMiss.X()) <= FitGateBrpXMm+fitBoundTolMm
 		base.brpYScore = scoreBrpY(math.Abs(brpMiss.Y()))
 		base.brpXScore = scoreBrpX(math.Abs(brpMiss.X()))
-		base.railScore = scoreRailOffset(seated.Saddle().RailOffset().Value)
+		base.railScore = scoreRailOffset(seated.RailHead().RailOffset().Value)
 		base.insertionScore = scoreInsertionMarginMm(seated.Seatpost().Insertion().MarginMm())
 		base.brpYW = weights.SaddleBrpY * base.brpYScore
 		base.brpXW = weights.SaddleBrpX * base.brpXScore
@@ -383,12 +381,9 @@ func scoreSeatedFrameset(seated *SeatedFrameset, brpTarget *pose.Point, weights 
 	return base, nil
 }
 
-// rankScore returns a BuildScore without its Attributes slice, matching
-// buildScore on Tier, Total, GripR, and BRP misses for fast candidate pruning.
 func (b seatedScoreBase) rankScore(gripR, stemW, sweepW, spacersW float64) BuildScore {
 	passGrip := gripR <= FitGateGripNormalizedRadius+fitBoundTolMm
 	tier := classifyFitTier(b.hasBrp, b.passBrp, passGrip)
-	// Sum in the exact 12-attribute order so floating-point rounding matches ScoreBuild.
 	weighted := b.weights.HandGrip * scoreHandGrip(gripR)
 	if b.hasBrp {
 		weighted += b.brpYW
@@ -417,7 +412,6 @@ func (b seatedScoreBase) rankScore(gripR, stemW, sweepW, spacersW float64) Build
 	}
 }
 
-// buildScore returns the full BuildScore including the 12-attribute breakdown.
 func (b seatedScoreBase) buildScore(gripR, stemScore, sweepScore, spacersScore float64) BuildScore {
 	passGrip := gripR <= FitGateGripNormalizedRadius+fitBoundTolMm
 	tier := classifyFitTier(b.hasBrp, b.passBrp, passGrip)

@@ -1,5 +1,6 @@
-// Package query parses URL query values into catalog-resolved inputs shared by
-// the CLI and web handlers. It has zero net/http or template dependencies.
+// Multi-frame comparison (/) query parsing, catalog-to-compare request
+// adaptation, and row-to-workbench URL resolution.
+
 package query
 
 import (
@@ -14,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -96,7 +98,7 @@ func CatalogFrames() []compare.Frame {
 				ID:       opt.ID(),
 				Travel:   opt.Fork.Travel,
 				LowerCup: opt.LowerCup,
-				Build: func(sagPct float64) (compare.PhysicalFork, error) {
+				Build: func(sagPct float64) (parts.PhysicalFork, error) {
 					return opt.PhysicalFork(sagPct)
 				},
 			}
@@ -172,10 +174,10 @@ func ParseCompare(q url.Values) (Compare, error) {
 	}
 
 	var offeredBars []catalog.Handlebar
-	bars := []assembly.Handlebar{bar.Part}
+	bars := []parts.Handlebar{bar.Part}
 	if allBars {
 		offeredBars = catalog.Handlebars()
-		bars = make([]assembly.Handlebar, len(offeredBars))
+		bars = make([]parts.Handlebar, len(offeredBars))
 		for i, b := range offeredBars {
 			bars[i] = b.Part
 		}
@@ -198,8 +200,8 @@ func ParseCompare(q url.Values) (Compare, error) {
 			Seatpost:          post.Part,
 			Saddle:            catalog.DefaultSaddle().Part,
 			DynamicRailPitch:  0,
-			UpperStackMm:      assembly.DefaultUpperStackMm,
-			MaxSpacersMm:      assembly.DefaultMaxSpacersMm,
+			UpperStackMm:      parts.DefaultUpperStackMm,
+			MaxSpacersMm:      parts.DefaultMaxSpacersMm,
 			StemClampHeightMm: catalog.DefaultStemClampHeightMm,
 			Stems:             catalog.StemOptions(),
 			SpacerStepMm:      catalog.SpacerStepMm,

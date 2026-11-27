@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Seven Custom.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // sevenCollarOffsetMm converts Seven's published C-C seat tube lengths to C-T.
 const sevenCollarOffsetMm = 35.0 // illustrative C-C → C-T until Seven confirms
@@ -17,8 +19,8 @@ const sevenCollarOffsetMm = 35.0 // illustrative C-C → C-T until Seven confirm
 func sevenCustom() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:           "seven-custom",
@@ -27,7 +29,7 @@ func sevenCustom() Frame {
 		Year:         2026,
 		DefaultSize:  "Custom",
 		// hypothesis: legacy GeoHeadsetSpacerMm 11
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 11},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 11},
 		// hypothesis: legacy enve_mountain_boost (rigid) → 492 mm effective
 		BasisFork: mustBasisFork(492, 52),
 		// inferred from published digits (legacy)

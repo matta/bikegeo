@@ -8,8 +8,20 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
+
+func dist(a, b pose.Point) float64 {
+	return a.DistanceTo(b)
+}
+
+func assertNear(t *testing.T, name string, got, want, tol float64) {
+	t.Helper()
+	if math.Abs(got-want) > tol {
+		t.Fatalf("%s = %.6f, want %.6f (tol %.6f)", name, got, want, tol)
+	}
+}
 
 func assertPanics(t *testing.T, name string, fn func()) {
 	t.Helper()
@@ -21,13 +33,70 @@ func assertPanics(t *testing.T, name string, fn func()) {
 	fn()
 }
 
-type testForkMounter interface {
-	CheckHeadset(bore assembly.LowerBore, cup assembly.LowerCupSetup) error
-	AxleInFork(state bounds.LoadState) pose.Point
+func fenrirDefaultStem() assembly.StemSetup {
+	return assembly.StemSetup{
+		MinLengthMm:   40,
+		MaxLengthMm:   130,
+		UpperStackMm:  11.0,
+		SpacersMm:     20.0,
+		MaxSpacersMm:  30,
+		ClampHeightMm: 40.0,
+		LengthMm:      60.0,
+		AngleDeg:      -6.0,
+	}
 }
 
-func frameDims(f assembly.FrameSetup) assembly.FrameDimensions {
-	return assembly.FrameDimensions{
+func persuader800DefaultHandlebar() assembly.HandlebarSetup {
+	return assembly.HandlebarSetup{
+		StockWidthMm:   800.0,
+		CurrentWidthMm: 800.0,
+		BacksweepDeg:   20.0,
+		UpsweepDeg:     4.0,
+		StatedRiseMm:   50.0,
+		RiseMode:       parts.RiseModeBarEndCenter,
+		BendStartMm:    135.0,
+		GripInsetMm:    70.0,
+		BarRollDeg:     0.0,
+	}
+}
+
+func persuader800Dims() parts.HandlebarDimensions {
+	return parts.HandlebarDimensions{
+		StockWidthMm:   800.0,
+		CurrentWidthMm: 800.0,
+		BacksweepDeg:   20.0,
+		UpsweepDeg:     4.0,
+		StatedRiseMm:   50.0,
+		RiseMode:       parts.RiseModeBarEndCenter,
+		BendStartMm:    135.0,
+		GripInsetMm:    70.0,
+	}
+}
+
+func sqlab610DefaultSaddle() assembly.SaddleSetup {
+	return assembly.SaddleSetup{
+		RailCenterToBrpMm:      32.0,
+		RailCenterToSitBonesMm: -48.0,
+		RailToBrpHeightMm:      45.0,
+		SitBonesElevationMm:    10.0,
+		RailLengthMm:           60.0,
+		RailPitchDeg:           0.0,
+		RailOffsetMm:           0.0,
+	}
+}
+
+func sqlab610Dims() parts.SaddleDimensions {
+	return parts.SaddleDimensions{
+		RailCenterToBrpMm:      32.0,
+		RailCenterToSitBonesMm: -48.0,
+		RailToBrpHeightMm:      45.0,
+		SitBonesElevationMm:    10.0,
+		RailLengthMm:           60.0,
+	}
+}
+
+func frameDims(f assembly.FrameSetup) parts.FrameDimensions {
+	return parts.FrameDimensions{
 		ReachMm:             f.ReachMm,
 		StackMm:             f.StackMm,
 		HeadTubeAngleDeg:    f.HeadTubeAngleDeg,
@@ -70,13 +139,13 @@ func validateForkSetup(f assembly.ForkSetup) error {
 	if !f.Spec.Travel.Valid() {
 		return fmt.Errorf("unsupported fork travel %d mm", f.Spec.Travel)
 	}
-	if f.Spec.Steerer == assembly.SteererBasis && f.Spec.Travel != assembly.TravelRigid {
+	if f.Spec.Steerer == parts.SteererBasis && f.Spec.Travel != parts.TravelRigid {
 		return fmt.Errorf("basis fork cannot have travel, got %d mm", f.Spec.Travel)
 	}
 	if !isFiniteVal(f.SagPct) || f.SagPct < 0 || f.SagPct > 100 {
 		return bounds.NewInputError(bounds.InputForkSag, "fork sag must be in [0%%, 100%%], got %v%%", f.SagPct)
 	}
-	if f.Spec.Travel == assembly.TravelRigid && f.SagPct != 0 {
+	if f.Spec.Travel == parts.TravelRigid && f.SagPct != 0 {
 		return bounds.NewInputError(bounds.InputForkSag, "rigid fork (0 mm travel) cannot have non-zero sag, got %v%%", f.SagPct)
 	}
 	eff := f.EffectiveA2cMm()
@@ -89,54 +158,54 @@ func validateForkSetup(f assembly.ForkSetup) error {
 	return nil
 }
 
-func forkMounterFromSetup(f assembly.ForkSetup) (testForkMounter, error) {
+func forkFromSetup(f assembly.ForkSetup) (parts.Fork, error) {
 	if err := validateForkSetup(f); err != nil {
 		return nil, err
 	}
 	switch f.Spec.Steerer {
-	case assembly.SteererBasis:
-		return assembly.NewBasisFork(f.Spec.StaticA2cMm, f.Spec.RakeMm)
-	case assembly.SteererStraight118:
+	case parts.SteererBasis:
+		return parts.NewBasisFork(f.Spec.StaticA2cMm, f.Spec.RakeMm)
+	case parts.SteererStraight118:
 		if f.Spec.Travel.IsSuspension() {
-			return assembly.NewSuspensionFork(f.Spec.StaticA2cMm, f.Spec.RakeMm, f.Spec.Travel, assembly.PhysicalSteererStraight118, f.SagPct)
+			return parts.NewSuspensionFork(f.Spec.StaticA2cMm, f.Spec.RakeMm, f.Spec.Travel, parts.PhysicalSteererStraight118, f.SagPct)
 		}
-		return assembly.NewRigidFork(f.Spec.StaticA2cMm, f.Spec.RakeMm, assembly.PhysicalSteererStraight118)
-	case assembly.SteererTapered:
+		return parts.NewRigidFork(f.Spec.StaticA2cMm, f.Spec.RakeMm, parts.PhysicalSteererStraight118)
+	case parts.SteererTapered:
 		if f.Spec.Travel.IsSuspension() {
-			return assembly.NewSuspensionFork(f.Spec.StaticA2cMm, f.Spec.RakeMm, f.Spec.Travel, assembly.PhysicalSteererTapered, f.SagPct)
+			return parts.NewSuspensionFork(f.Spec.StaticA2cMm, f.Spec.RakeMm, f.Spec.Travel, parts.PhysicalSteererTapered, f.SagPct)
 		}
-		return assembly.NewRigidFork(f.Spec.StaticA2cMm, f.Spec.RakeMm, assembly.PhysicalSteererTapered)
+		return parts.NewRigidFork(f.Spec.StaticA2cMm, f.Spec.RakeMm, parts.PhysicalSteererTapered)
 	default:
 		return nil, bounds.NewInputError(bounds.InputLowerCup, "unknown or missing fork steerer %q", f.Spec.Steerer)
 	}
 }
 
-func placeUnpitchedFrameset(frame assembly.FrameSetup, lowerCup assembly.LowerCupSetup, fork assembly.ForkSetup, wheels assembly.WheelSetup) (assembly.FramesetPlacement, error) {
-	f, err := assembly.NewFrame(frameDims(frame))
+func placeUnpitchedFrameset(frame assembly.FrameSetup, lowerCup parts.LowerCupSetup, fork assembly.ForkSetup, wheels assembly.WheelSetup) (assembly.FramesetPlacement, error) {
+	f, err := parts.NewFrame(frameDims(frame))
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fm, err := forkMounterFromSetup(fork)
+	fm, err := forkFromSetup(fork)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fs, err := assembly.MateFrameset(f, lowerCup, assembly.DefaultUpperStackMm, fm, wheels)
+	fs, err := assembly.MateFrameset(f, lowerCup, parts.DefaultUpperStackMm, fm, wheels)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
 	return fs.Unpitched(), nil
 }
 
-func placeFrameset(frame assembly.FrameSetup, lowerCup assembly.LowerCupSetup, fork assembly.ForkSetup, wheels assembly.WheelSetup) (assembly.FramesetPlacement, error) {
-	f, err := assembly.NewFrame(frameDims(frame))
+func placeFrameset(frame assembly.FrameSetup, lowerCup parts.LowerCupSetup, fork assembly.ForkSetup, wheels assembly.WheelSetup) (assembly.FramesetPlacement, error) {
+	f, err := parts.NewFrame(frameDims(frame))
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fm, err := forkMounterFromSetup(fork)
+	fm, err := forkFromSetup(fork)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fs, err := assembly.MateFrameset(f, lowerCup, assembly.DefaultUpperStackMm, fm, wheels)
+	fs, err := assembly.MateFrameset(f, lowerCup, parts.DefaultUpperStackMm, fm, wheels)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
@@ -147,13 +216,13 @@ type insertionBounds struct {
 	EffectiveMinInsertionMm, MaxAllowedInsertionMm float64
 }
 
-func seatTubeSocketFromSetup(frame assembly.FrameSetup) (assembly.SeatTubeSocket, error) {
+func seatTubeSocketFromSetup(frame assembly.FrameSetup) (parts.SeatTubeSocket, error) {
 	if !isFiniteVal(frame.SeatTubeLengthMm) || frame.SeatTubeLengthMm <= 0 {
-		return assembly.SeatTubeSocket{}, fmt.Errorf("seat tube length must be finite and positive, got %v mm", frame.SeatTubeLengthMm)
+		return parts.SeatTubeSocket{}, fmt.Errorf("seat tube length must be finite and positive, got %v mm", frame.SeatTubeLengthMm)
 	}
 	if !isFiniteVal(frame.MaxPostInsertionMm) || frame.MaxPostInsertionMm < 0 ||
 		!isFiniteVal(frame.MinFrameInsertionMm) || frame.MinFrameInsertionMm < 0 {
-		return assembly.SeatTubeSocket{}, fmt.Errorf("frame insertion limits must be finite and non-negative")
+		return parts.SeatTubeSocket{}, fmt.Errorf("frame insertion limits must be finite and non-negative")
 	}
 	frameCap := frame.MaxPostInsertionMm
 	maxSource := "frame max insertion"
@@ -163,10 +232,10 @@ func seatTubeSocketFromSetup(frame assembly.FrameSetup) (assembly.SeatTubeSocket
 	}
 	allowed, err := bounds.NewBoundedRange(frame.MinFrameInsertionMm, frameCap, "frame min insertion", maxSource)
 	if err != nil {
-		return assembly.SeatTubeSocket{}, fmt.Errorf("frame allows no seatpost insertion: %w", err)
+		return parts.SeatTubeSocket{}, fmt.Errorf("frame allows no seatpost insertion: %w", err)
 	}
-	return assembly.SeatTubeSocket{
-		CollarInFrame:    pose.NewTransform(assembly.SeatTubeCollar, assembly.FrameLocal, pose.Origin(assembly.FrameLocal), 0),
+	return parts.SeatTubeSocket{
+		CollarInFrame:    pose.NewTransform(parts.SeatTubeCollar, parts.FrameLocal, pose.Origin(parts.FrameLocal), 0),
 		AllowedInsertion: allowed,
 	}, nil
 }
@@ -176,11 +245,11 @@ func seatpostInsertionBounds(frame assembly.FrameSetup, post assembly.SeatpostSp
 	if err != nil {
 		return insertionBounds{}, err
 	}
-	rigid, err := assembly.NewRigidPost(post.TotalLengthMm, post.MinInsertionMm, post.MaxInsertionMm, post.SetbackMm, post.RailClampLengthMm)
+	rigid, err := parts.NewRigidPost(post.TotalLengthMm, post.MinInsertionMm, post.MaxInsertionMm, post.SetbackMm, post.RailClampLengthMm)
 	if err != nil {
 		return insertionBounds{}, err
 	}
-	dof, err := assembly.MateSeatpost(socket, rigid)
+	dof, err := parts.MateSeatpost(socket, rigid)
 	if err != nil {
 		return insertionBounds{}, err
 	}
@@ -188,61 +257,39 @@ func seatpostInsertionBounds(frame assembly.FrameSetup, post assembly.SeatpostSp
 	return insertionBounds{EffectiveMinInsertionMm: allowed.Min(), MaxAllowedInsertionMm: allowed.Max()}, nil
 }
 
-func railOffsetLimitMm(setup assembly.BikeSetup) (float64, error) {
-	saddle, err := assembly.NewSaddle(assembly.SaddleDimensions{
-		RailCenterToBrpMm:      setup.Saddle.RailCenterToBrpMm,
-		RailCenterToSitBonesMm: setup.Saddle.RailCenterToSitBonesMm,
-		RailToBrpHeightMm:      setup.Saddle.RailToBrpHeightMm,
-		SitBonesElevationMm:    setup.Saddle.SitBonesElevationMm,
-		RailLengthMm:           setup.Saddle.RailLengthMm,
-	})
-	if err != nil {
-		return 0, err
-	}
-	clamp := assembly.RailClampPort{
-		CradleInParent: pose.NewTransform(assembly.SeatpostCradle, assembly.SeatpostLocal, pose.Origin(assembly.SeatpostLocal), 0),
-		ClampLengthMm:  setup.Seatpost.Spec.RailClampLengthMm,
-	}
-	dof, err := assembly.MateSaddle(clamp, saddle)
-	if err != nil {
-		return 0, err
-	}
-	return dof.AllowedRailOffset().Max(), nil
-}
-
-func placeSeatpost(seatTubeTop pose.Pose, frame assembly.FrameSetup, setup assembly.SeatpostSetup) (assembly.SeatpostPlacement, error) {
+func placeSeatpost(seatTubeTop pose.Pose, frame assembly.FrameSetup, setup assembly.SeatpostSetup) (parts.SeatpostPlacement, error) {
 	if err := validateTestPose("seatTubeTop", seatTubeTop); err != nil {
-		return assembly.SeatpostPlacement{}, err
+		return parts.SeatpostPlacement{}, err
 	}
 	socket, err := seatTubeSocketFromSetup(frame)
 	if err != nil {
-		return assembly.SeatpostPlacement{}, err
+		return parts.SeatpostPlacement{}, err
 	}
-	rigid, err := assembly.NewRigidPost(setup.Spec.TotalLengthMm, setup.Spec.MinInsertionMm, setup.Spec.MaxInsertionMm, setup.Spec.SetbackMm, setup.Spec.RailClampLengthMm)
+	rigid, err := parts.NewRigidPost(setup.Spec.TotalLengthMm, setup.Spec.MinInsertionMm, setup.Spec.MaxInsertionMm, setup.Spec.SetbackMm, setup.Spec.RailClampLengthMm)
 	if err != nil {
-		return assembly.SeatpostPlacement{}, err
+		return parts.SeatpostPlacement{}, err
 	}
-	dof, err := assembly.MateSeatpost(socket, rigid)
+	dof, err := parts.MateSeatpost(socket, rigid)
 	if err != nil {
-		return assembly.SeatpostPlacement{}, err
+		return parts.SeatpostPlacement{}, err
 	}
 	clamped, err := dof.Clamp(setup.InsertionMm)
 	if err != nil {
-		return assembly.SeatpostPlacement{}, err
+		return parts.SeatpostPlacement{}, err
 	}
-	placed := clamped.PlaceInWorld(seatTubeTop.Anchor(assembly.FrameLocal))
+	placed := clamped.PlaceInWorld(seatTubeTop.Anchor(parts.FrameLocal))
 	if err := validateTestPoints("seatpost", seatTubeTop.Origin(), placed.ShaftTop.Origin(), placed.RailPivot.Origin()); err != nil {
-		return assembly.SeatpostPlacement{}, err
+		return parts.SeatpostPlacement{}, err
 	}
 	return placed, nil
 }
 
-func placeSaddle(railPivot pose.Pose, clampLengthMm float64, setup assembly.SaddleSetup) (assembly.SaddlePlacement, error) {
-	railTurn := assembly.RailTurnForWorldPitch(railPivot.Heading(), setup.RailPitchDeg)
+func placeSaddle(railPivot pose.Pose, clampLengthMm float64, setup assembly.SaddleSetup) (parts.SaddlePlacement, error) {
+	railTurn := parts.RailTurnForWorldPitch(railPivot.Heading(), setup.RailPitchDeg)
 	if err := validateTestPose("RailPivot", railPivot); err != nil {
-		return assembly.SaddlePlacement{}, err
+		return parts.SaddlePlacement{}, err
 	}
-	saddle, err := assembly.NewSaddle(assembly.SaddleDimensions{
+	saddle, err := parts.NewSaddle(parts.SaddleDimensions{
 		RailCenterToBrpMm:      setup.RailCenterToBrpMm,
 		RailCenterToSitBonesMm: setup.RailCenterToSitBonesMm,
 		RailToBrpHeightMm:      setup.RailToBrpHeightMm,
@@ -250,61 +297,61 @@ func placeSaddle(railPivot pose.Pose, clampLengthMm float64, setup assembly.Sadd
 		RailLengthMm:           setup.RailLengthMm,
 	})
 	if err != nil {
-		return assembly.SaddlePlacement{}, err
+		return parts.SaddlePlacement{}, err
 	}
-	cradleInWorld := railPivot.Anchor(assembly.SeatpostCradle)
-	dof, err := assembly.MateSaddle(assembly.RailClampPort{
+	cradleInWorld := railPivot.Anchor(parts.SeatpostCradle)
+	dof, err := parts.OpenRailClamp(parts.RailClampPort{
 		CradleInParent: cradleInWorld,
 		ClampLengthMm:  clampLengthMm,
 	}, saddle)
 	if err != nil {
-		return assembly.SaddlePlacement{}, err
+		return parts.SaddlePlacement{}, err
 	}
 	clamped, err := dof.Clamp(setup.RailOffsetMm, railTurn)
 	if err != nil {
-		return assembly.SaddlePlacement{}, err
+		return parts.SaddlePlacement{}, err
 	}
 	placed := clamped.Place(cradleInWorld)
 	if err := validateTestPoints("saddle", railPivot.Origin(), placed.RailCenter.Origin(), placed.BRP.Origin(), placed.SitBones.Origin()); err != nil {
-		return assembly.SaddlePlacement{}, err
+		return parts.SaddlePlacement{}, err
 	}
 	return placed, nil
 }
 
-func placeStem(steererInWorld pose.Transform, setup assembly.StemSetup) (assembly.StemPlacement, error) {
-	headTubeTop := steererInWorld.ApplyPose(pose.OriginPose(assembly.SteererLocal))
+func placeStem(steererInWorld pose.Transform, setup assembly.StemSetup) (parts.StemPlacement, error) {
+	headTubeTop := steererInWorld.ApplyPose(pose.OriginPose(parts.SteererLocal))
 	if err := validateTestPose("steererUp", headTubeTop); err != nil {
-		return assembly.StemPlacement{}, err
+		return parts.StemPlacement{}, err
 	}
-	port, err := assembly.NewSteererPort(
-		pose.NewTransform(assembly.SteererLocal, assembly.FrameLocal, pose.Origin(assembly.FrameLocal), 0),
+	port, err := parts.NewSteererPort(
+		pose.NewTransform(parts.SteererLocal, parts.FrameLocal, pose.Origin(parts.FrameLocal), 0),
 		setup.UpperStackMm,
 		setup.MaxSpacersMm,
 	)
 	if err != nil {
-		return assembly.StemPlacement{}, err
+		return parts.StemPlacement{}, err
 	}
-	stem, err := assembly.NewStem(setup.ClampHeightMm, setup.LengthMm, setup.AngleDeg)
+	stem, err := parts.NewStem(setup.ClampHeightMm, setup.LengthMm, setup.AngleDeg)
 	if err != nil {
-		return assembly.StemPlacement{}, err
+		return parts.StemPlacement{}, err
 	}
-	clamped, err := assembly.MountStem(port, setup.SpacersMm, stem)
+	clamped, err := parts.MountStem(port, setup.SpacersMm, stem)
 	if err != nil {
-		return assembly.StemPlacement{}, err
+		return parts.StemPlacement{}, err
 	}
-	placed := clamped.Place(headTubeTop.Anchor(assembly.FrameLocal))
+	placed := clamped.Place(headTubeTop.Anchor(parts.FrameLocal))
 	if err := validateTestPoints("stem", headTubeTop.Origin(), placed.SteererClamp.Origin(), placed.BarClamp.Origin()); err != nil {
-		return assembly.StemPlacement{}, err
+		return parts.StemPlacement{}, err
 	}
 	return placed, nil
 }
 
-func placeHandlebar(barClamp pose.Pose, setup assembly.HandlebarSetup) (assembly.HandlebarPlacement, error) {
-	rollTurn := assembly.BarTurnForWorldRoll(barClamp.Heading(), setup.BarRollDeg)
+func placeHandlebar(barClamp pose.Pose, setup assembly.HandlebarSetup) (parts.HandlebarPlacement, error) {
+	rollTurn := parts.BarTurnForWorldRoll(barClamp.Heading(), setup.BarRollDeg)
 	if err := validateTestPose("barClamp", barClamp); err != nil {
-		return assembly.HandlebarPlacement{}, err
+		return parts.HandlebarPlacement{}, err
 	}
-	bar, err := assembly.NewHandlebar(assembly.HandlebarDimensions{
+	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
 		StockWidthMm:   setup.StockWidthMm,
 		CurrentWidthMm: setup.CurrentWidthMm,
 		BacksweepDeg:   setup.BacksweepDeg,
@@ -315,44 +362,44 @@ func placeHandlebar(barClamp pose.Pose, setup assembly.HandlebarSetup) (assembly
 		GripInsetMm:    setup.GripInsetMm,
 	})
 	if err != nil {
-		return assembly.HandlebarPlacement{}, err
+		return parts.HandlebarPlacement{}, err
 	}
-	barClampInWorld := barClamp.Anchor(assembly.StemLocal)
-	clamped, err := assembly.MountHandlebar(assembly.BarClampPort{ClampInParent: barClampInWorld}, bar, rollTurn)
+	barClampInWorld := barClamp.Anchor(parts.StemLocal)
+	clamped, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: barClampInWorld}, bar, rollTurn)
 	if err != nil {
-		return assembly.HandlebarPlacement{}, err
+		return parts.HandlebarPlacement{}, err
 	}
 	placed := clamped.Place(barClampInWorld)
 	if err := validateTestPoints("handlebar", barClamp.Origin(), placed.BarCenter.Origin(), placed.HandGrip.Origin()); err != nil {
-		return assembly.HandlebarPlacement{}, err
+		return parts.HandlebarPlacement{}, err
 	}
 	return placed, nil
 }
 
-func setupToParts(s assembly.BikeSetup) (*assembly.Frameset, assembly.RigidPost, assembly.Saddle, assembly.Stem, assembly.Handlebar, error) {
-	frame, err := assembly.NewFrame(frameDims(s.Frame))
+func setupToParts(s assembly.BikeSetup) (*assembly.Frameset, parts.RigidPost, parts.Saddle, parts.Stem, parts.Handlebar, error) {
+	frame, err := parts.NewFrame(frameDims(s.Frame))
 	if err != nil {
-		return nil, assembly.RigidPost{}, assembly.Saddle{}, assembly.Stem{}, assembly.Handlebar{}, err
+		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
-	fm, err := forkMounterFromSetup(s.Fork)
+	fm, err := forkFromSetup(s.Fork)
 	if err != nil {
-		return nil, assembly.RigidPost{}, assembly.Saddle{}, assembly.Stem{}, assembly.Handlebar{}, err
+		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
 	fs, err := assembly.MateFrameset(frame, s.LowerCup, s.Stem.UpperStackMm, fm, s.Wheels)
 	if err != nil {
-		return nil, assembly.RigidPost{}, assembly.Saddle{}, assembly.Stem{}, assembly.Handlebar{}, err
+		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
-	if s.Stem.MaxSpacersMm != assembly.DefaultMaxSpacersMm {
+	if s.Stem.MaxSpacersMm != parts.DefaultMaxSpacersMm {
 		fs, err = fs.WithMaxSpacers(s.Stem.MaxSpacersMm)
 		if err != nil {
-			return nil, assembly.RigidPost{}, assembly.Saddle{}, assembly.Stem{}, assembly.Handlebar{}, err
+			return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 		}
 	}
-	post, err := assembly.NewRigidPost(s.Seatpost.Spec.TotalLengthMm, s.Seatpost.Spec.MinInsertionMm, s.Seatpost.Spec.MaxInsertionMm, s.Seatpost.Spec.SetbackMm, s.Seatpost.Spec.RailClampLengthMm)
+	post, err := parts.NewRigidPost(s.Seatpost.Spec.TotalLengthMm, s.Seatpost.Spec.MinInsertionMm, s.Seatpost.Spec.MaxInsertionMm, s.Seatpost.Spec.SetbackMm, s.Seatpost.Spec.RailClampLengthMm)
 	if err != nil {
-		return nil, assembly.RigidPost{}, assembly.Saddle{}, assembly.Stem{}, assembly.Handlebar{}, err
+		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
-	saddle, err := assembly.NewSaddle(assembly.SaddleDimensions{
+	saddle, err := parts.NewSaddle(parts.SaddleDimensions{
 		RailCenterToBrpMm:      s.Saddle.RailCenterToBrpMm,
 		RailCenterToSitBonesMm: s.Saddle.RailCenterToSitBonesMm,
 		RailToBrpHeightMm:      s.Saddle.RailToBrpHeightMm,
@@ -360,13 +407,13 @@ func setupToParts(s assembly.BikeSetup) (*assembly.Frameset, assembly.RigidPost,
 		RailLengthMm:           s.Saddle.RailLengthMm,
 	})
 	if err != nil {
-		return nil, assembly.RigidPost{}, assembly.Saddle{}, assembly.Stem{}, assembly.Handlebar{}, err
+		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
-	stem, err := assembly.NewStem(s.Stem.ClampHeightMm, s.Stem.LengthMm, s.Stem.AngleDeg)
+	stem, err := parts.NewStem(s.Stem.ClampHeightMm, s.Stem.LengthMm, s.Stem.AngleDeg)
 	if err != nil {
-		return nil, assembly.RigidPost{}, assembly.Saddle{}, assembly.Stem{}, assembly.Handlebar{}, err
+		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
-	bar, err := assembly.NewHandlebar(assembly.HandlebarDimensions{
+	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
 		StockWidthMm:   s.Handlebar.StockWidthMm,
 		CurrentWidthMm: s.Handlebar.CurrentWidthMm,
 		BacksweepDeg:   s.Handlebar.BacksweepDeg,
@@ -377,7 +424,7 @@ func setupToParts(s assembly.BikeSetup) (*assembly.Frameset, assembly.RigidPost,
 		GripInsetMm:    s.Handlebar.GripInsetMm,
 	})
 	if err != nil {
-		return nil, assembly.RigidPost{}, assembly.Saddle{}, assembly.Stem{}, assembly.Handlebar{}, err
+		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
 	return fs, post, saddle, stem, bar, nil
 }
@@ -415,11 +462,11 @@ func applyFitting(setup assembly.BikeSetup, target assembly.FitTarget) (assembly
 	if target.HandGrip != nil && (!isFiniteVal(target.HandGrip.X()) || !isFiniteVal(target.HandGrip.Y())) {
 		return assembly.Fitting{}, bounds.NewInputError(bounds.InputFitTargetGrip, "HandGrip fit target must be finite")
 	}
-	frame, err := assembly.NewFrame(frameDims(setup.Frame))
+	frame, err := parts.NewFrame(frameDims(setup.Frame))
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	fm, err := forkMounterFromSetup(setup.Fork)
+	fm, err := forkFromSetup(setup.Fork)
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
@@ -427,17 +474,17 @@ func applyFitting(setup assembly.BikeSetup, target assembly.FitTarget) (assembly
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	if setup.Stem.MaxSpacersMm != assembly.DefaultMaxSpacersMm {
+	if setup.Stem.MaxSpacersMm != parts.DefaultMaxSpacersMm {
 		fs, err = fs.WithMaxSpacers(setup.Stem.MaxSpacersMm)
 		if err != nil {
 			return assembly.Fitting{}, err
 		}
 	}
-	post, err := assembly.NewRigidPost(setup.Seatpost.Spec.TotalLengthMm, setup.Seatpost.Spec.MinInsertionMm, setup.Seatpost.Spec.MaxInsertionMm, setup.Seatpost.Spec.SetbackMm, setup.Seatpost.Spec.RailClampLengthMm)
+	post, err := parts.NewRigidPost(setup.Seatpost.Spec.TotalLengthMm, setup.Seatpost.Spec.MinInsertionMm, setup.Seatpost.Spec.MaxInsertionMm, setup.Seatpost.Spec.SetbackMm, setup.Seatpost.Spec.RailClampLengthMm)
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	saddle, err := assembly.NewSaddle(assembly.SaddleDimensions{
+	saddle, err := parts.NewSaddle(parts.SaddleDimensions{
 		RailCenterToBrpMm:      setup.Saddle.RailCenterToBrpMm,
 		RailCenterToSitBonesMm: setup.Saddle.RailCenterToSitBonesMm,
 		RailToBrpHeightMm:      setup.Saddle.RailToBrpHeightMm,
@@ -447,7 +494,7 @@ func applyFitting(setup assembly.BikeSetup, target assembly.FitTarget) (assembly
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	bar, err := assembly.NewHandlebar(assembly.HandlebarDimensions{
+	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
 		StockWidthMm:   setup.Handlebar.StockWidthMm,
 		CurrentWidthMm: setup.Handlebar.CurrentWidthMm,
 		BacksweepDeg:   setup.Handlebar.BacksweepDeg,
@@ -499,7 +546,7 @@ func applyFitting(setup assembly.BikeSetup, target assembly.FitTarget) (assembly
 		}
 		limitedBy = append(limitedBy, fl...)
 	} else {
-		stem, err := assembly.NewStem(setup.Stem.ClampHeightMm, setup.Stem.LengthMm, setup.Stem.AngleDeg)
+		stem, err := parts.NewStem(setup.Stem.ClampHeightMm, setup.Stem.LengthMm, setup.Stem.AngleDeg)
 		if err != nil {
 			return assembly.Fitting{}, err
 		}
@@ -533,11 +580,11 @@ func fitPostSetback(setup assembly.BikeSetup, brp pose.Point, railOffsetMm float
 	}
 	probe := setup
 	probe.Seatpost.Spec.SetbackMm = 0
-	bounds, err := seatpostInsertionBounds(probe.Frame, probe.Seatpost.Spec)
+	insBounds, err := seatpostInsertionBounds(probe.Frame, probe.Seatpost.Spec)
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	probe.Seatpost.InsertionMm = bounds.MaxAllowedInsertionMm
+	probe.Seatpost.InsertionMm = insBounds.MaxAllowedInsertionMm
 	probe.Saddle.RailOffsetMm = railOffsetMm
 	fs, post, saddle, stem, bar, err := setupToParts(probe)
 	if err != nil {
@@ -566,7 +613,7 @@ func fitPostSetback(setup assembly.BikeSetup, brp pose.Point, railOffsetMm float
 
 type testForkOption struct {
 	Fork     assembly.ForkSetup
-	LowerCup assembly.LowerCupSetup
+	LowerCup parts.LowerCupSetup
 }
 
 type testPartOptions struct {
@@ -602,7 +649,7 @@ func (p testPartOptions) Validate() error {
 		if bar.BarRollDeg != 0 {
 			return fmt.Errorf("handlebar option %d must not set BarRollDeg", i)
 		}
-		if _, err := assembly.NewHandlebar(assembly.HandlebarDimensions{
+		if _, err := parts.NewHandlebar(parts.HandlebarDimensions{
 			StockWidthMm: bar.StockWidthMm, CurrentWidthMm: bar.CurrentWidthMm,
 			BacksweepDeg: bar.BacksweepDeg, UpsweepDeg: bar.UpsweepDeg,
 			StatedRiseMm: bar.StatedRiseMm, RiseMode: bar.RiseMode,
@@ -622,19 +669,19 @@ func (p testPartOptions) Validate() error {
 	return nil
 }
 
-func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, parts testPartOptions, weights assembly.ScoreWeights, limit int) (assembly.BuildRanking, error) {
-	if err := parts.Validate(); err != nil {
+func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, opts testPartOptions, weights assembly.ScoreWeights, limit int) (assembly.BuildRanking, error) {
+	if err := opts.Validate(); err != nil {
 		return assembly.BuildRanking{}, err
 	}
-	frame, err := assembly.NewFrame(frameDims(setup.Frame))
+	frame, err := parts.NewFrame(frameDims(setup.Frame))
 	if err != nil {
 		return assembly.BuildRanking{}, err
 	}
-	post, err := assembly.NewRigidPost(setup.Seatpost.Spec.TotalLengthMm, setup.Seatpost.Spec.MinInsertionMm, setup.Seatpost.Spec.MaxInsertionMm, setup.Seatpost.Spec.SetbackMm, setup.Seatpost.Spec.RailClampLengthMm)
+	post, err := parts.NewRigidPost(setup.Seatpost.Spec.TotalLengthMm, setup.Seatpost.Spec.MinInsertionMm, setup.Seatpost.Spec.MaxInsertionMm, setup.Seatpost.Spec.SetbackMm, setup.Seatpost.Spec.RailClampLengthMm)
 	if err != nil {
 		return assembly.BuildRanking{}, err
 	}
-	saddle, err := assembly.NewSaddle(assembly.SaddleDimensions{
+	saddle, err := parts.NewSaddle(parts.SaddleDimensions{
 		RailCenterToBrpMm: setup.Saddle.RailCenterToBrpMm, RailCenterToSitBonesMm: setup.Saddle.RailCenterToSitBonesMm,
 		RailToBrpHeightMm: setup.Saddle.RailToBrpHeightMm, SitBonesElevationMm: setup.Saddle.SitBonesElevationMm,
 		RailLengthMm: setup.Saddle.RailLengthMm,
@@ -642,11 +689,11 @@ func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, parts testPa
 	if err != nil {
 		return assembly.BuildRanking{}, err
 	}
-	var bars []assembly.Handlebar
-	hasBarOpts := len(parts.Handlebars) > 0
+	var bars []parts.Handlebar
+	hasBarOpts := len(opts.Handlebars) > 0
 	if hasBarOpts {
-		for _, bs := range parts.Handlebars {
-			bar, err := assembly.NewHandlebar(assembly.HandlebarDimensions{
+		for _, bs := range opts.Handlebars {
+			bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
 				StockWidthMm: bs.StockWidthMm, CurrentWidthMm: bs.CurrentWidthMm,
 				BacksweepDeg: bs.BacksweepDeg, UpsweepDeg: bs.UpsweepDeg,
 				StatedRiseMm: bs.StatedRiseMm, RiseMode: bs.RiseMode,
@@ -658,7 +705,7 @@ func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, parts testPa
 			bars = append(bars, bar)
 		}
 	} else {
-		bar, err := assembly.NewHandlebar(assembly.HandlebarDimensions{
+		bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
 			StockWidthMm: setup.Handlebar.StockWidthMm, CurrentWidthMm: setup.Handlebar.CurrentWidthMm,
 			BacksweepDeg: setup.Handlebar.BacksweepDeg, UpsweepDeg: setup.Handlebar.UpsweepDeg,
 			StatedRiseMm: setup.Handlebar.StatedRiseMm, RiseMode: setup.Handlebar.RiseMode,
@@ -667,12 +714,12 @@ func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, parts testPa
 		if err != nil {
 			return assembly.BuildRanking{}, err
 		}
-		bars = []assembly.Handlebar{bar}
+		bars = []parts.Handlebar{bar}
 	}
 	frontOpts := assembly.FrontBuildOptions{
 		StemClampHeightMm: setup.Stem.ClampHeightMm,
-		Stems:             parts.Stems,
-		SpacerStepMm:      parts.SpacerStepMm,
+		Stems:             opts.Stems,
+		SpacerStepMm:      opts.SpacerStepMm,
 		Handlebars:        bars,
 		HasHandlebarOpts:  hasBarOpts,
 		DynamicBarRollDeg: setup.Handlebar.BarRollDeg,
@@ -681,19 +728,19 @@ func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, parts testPa
 		fromOpts bool
 		idx      int
 		fork     assembly.ForkSetup
-		cup      assembly.LowerCupSetup
+		cup      parts.LowerCupSetup
 	}
 	forks := []forkChoice{{fork: setup.Fork, cup: setup.LowerCup}}
-	if len(parts.Forks) > 0 {
-		forks = make([]forkChoice, len(parts.Forks))
-		for i, f := range parts.Forks {
+	if len(opts.Forks) > 0 {
+		forks = make([]forkChoice, len(opts.Forks))
+		for i, f := range opts.Forks {
 			forks[i] = forkChoice{fromOpts: true, idx: i, fork: f.Fork, cup: f.LowerCup}
 		}
 	}
 	var best []assembly.ScoredBuild
 	evaluated := 0
 	for _, fc := range forks {
-		fm, err := forkMounterFromSetup(fc.fork)
+		fm, err := forkFromSetup(fc.fork)
 		if err != nil {
 			return assembly.BuildRanking{}, err
 		}
@@ -701,7 +748,7 @@ func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, parts testPa
 		if err != nil {
 			return assembly.BuildRanking{}, err
 		}
-		if setup.Stem.MaxSpacersMm != assembly.DefaultMaxSpacersMm {
+		if setup.Stem.MaxSpacersMm != parts.DefaultMaxSpacersMm {
 			fs, err = fs.WithMaxSpacers(setup.Stem.MaxSpacersMm)
 			if err != nil {
 				return assembly.BuildRanking{}, err

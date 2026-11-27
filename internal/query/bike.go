@@ -1,3 +1,6 @@
+// Single-bike (/bike) query parsing, manual-switch parameter carryover,
+// lossless URL encoding, and single-build evaluation.
+
 package query
 
 import (
@@ -11,6 +14,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -39,7 +43,7 @@ const RankedBuildLimit = 5
 type BikeForkOption struct {
 	ForkOption catalog.ForkOption
 	SagPct     float64
-	LowerCup   assembly.LowerCupSetup
+	LowerCup   parts.LowerCupSetup
 }
 
 // BikeParams holds the numeric geometry inputs parsed from a /bike query.
@@ -369,7 +373,7 @@ func parseBikeFork(q url.Values, b *Bike, frameSwitched bool) (a2cMm, cupMm, sag
 		a2cMm, cupMm, sagPct = opt.Variant.StaticA2cMm, defaultCup, defaultSag
 	case forkSwitched:
 		a2cMm, sagPct = opt.Variant.StaticA2cMm, defaultSag
-		var prevCupStd assembly.LowerCupStandard
+		var prevCupStd parts.LowerCupStandard
 		if prevFork == BasisForkID {
 			prevCupStd = frame.BasisLowerCup.Standard
 		} else if prevMatches, known := frame.LookupFork(prevFork); known {
@@ -398,8 +402,8 @@ func parseBikeFork(q url.Values, b *Bike, frameSwitched bool) (a2cMm, cupMm, sag
 
 // parseBikePostInsertion reads post_insert, defaulting to the midpoint of the
 // frame/post bounds and clamping it into them after a manual switch.
-func parseBikePostInsertion(q url.Values, frame assembly.Frame, post catalog.Seatpost, clamp bool) (float64, error) {
-	postDoF, err := assembly.MateSeatpost(frame.SeatTube(), post.Part)
+func parseBikePostInsertion(q url.Values, frame parts.Frame, post catalog.Seatpost, clamp bool) (float64, error) {
+	postDoF, err := parts.MateSeatpost(frame.SeatTube(), post.Part)
 	if err != nil {
 		return 0, &InputError{Field: "post", Err: err}
 	}
@@ -449,9 +453,9 @@ func (b Bike) IsBasisFork() bool {
 	return b.ForkID == BasisForkID
 }
 
-// FramePart constructs b's validated bare assembly.Frame (published chart
+// FramePart constructs b's validated bare parts.Frame (published chart
 // chainstay for the basis fork, max chainstay for physical forks).
-func (b Bike) FramePart() (assembly.Frame, error) {
+func (b Bike) FramePart() (parts.Frame, error) {
 	if b.IsBasisFork() {
 		return b.Frame.ChartFrame(b.Size)
 	}
@@ -459,11 +463,11 @@ func (b Bike) FramePart() (assembly.Frame, error) {
 }
 
 // LowerCup returns b's lower headset cup specification.
-func (b Bike) LowerCup() assembly.LowerCupSetup {
+func (b Bike) LowerCup() parts.LowerCupSetup {
 	if b.IsBasisFork() {
 		return b.Frame.BasisLowerCup
 	}
-	return assembly.LowerCupSetup{
+	return parts.LowerCupSetup{
 		Standard: b.ForkOption.LowerCup.Standard,
 		StackMm:  b.Params.LowerCupMm,
 	}
@@ -481,15 +485,15 @@ func (b Bike) RearBounds() (insertion, railOffset bounds.BoundedRange, err error
 	if err != nil {
 		return bounds.BoundedRange{}, bounds.BoundedRange{}, err
 	}
-	postDoF, err := assembly.MateSeatpost(frame.SeatTube(), b.Post.Part)
+	postDoF, err := parts.MateSeatpost(frame.SeatTube(), b.Post.Part)
 	if err != nil {
 		return bounds.BoundedRange{}, bounds.BoundedRange{}, err
 	}
-	saddleDoF, err := assembly.MateSaddle(b.Post.Part.RailClamp(bounds.Dynamic), catalog.DefaultSaddle().Part)
+	clampDoF, err := parts.OpenRailClamp(b.Post.Part.RailClamp(bounds.Dynamic), catalog.DefaultSaddle().Part)
 	if err != nil {
 		return bounds.BoundedRange{}, bounds.BoundedRange{}, err
 	}
-	return postDoF.AllowedInsertion(), saddleDoF.AllowedRailOffset(), nil
+	return postDoF.AllowedInsertion(), clampDoF.AllowedRailOffset(), nil
 }
 
 // Assemble constructs and validates b's complete clamped *assembly.Build.
@@ -500,13 +504,13 @@ func (b Bike) Assemble() (*assembly.Build, error) {
 	}
 	var fs *assembly.Frameset
 	if b.IsBasisFork() {
-		fs, err = assembly.MateFrameset(frame, b.Frame.BasisLowerCup, assembly.DefaultUpperStackMm, b.Frame.BasisFork, b.Wheels())
+		fs, err = assembly.MateFrameset(frame, b.Frame.BasisLowerCup, parts.DefaultUpperStackMm, b.Frame.BasisFork, b.Wheels())
 	} else {
 		fk, fkErr := b.ForkOption.PhysicalForkWithA2c(b.Params.ForkA2cMm, b.Params.SagPct)
 		if fkErr != nil {
 			return nil, fkErr
 		}
-		fs, err = assembly.MateFrameset(frame, b.LowerCup(), assembly.DefaultUpperStackMm, fk, b.Wheels())
+		fs, err = assembly.MateFrameset(frame, b.LowerCup(), parts.DefaultUpperStackMm, fk, b.Wheels())
 	}
 	if err != nil {
 		return nil, err
@@ -519,7 +523,7 @@ func (b Bike) Assemble() (*assembly.Build, error) {
 	if err != nil {
 		return nil, err
 	}
-	stem, err := assembly.NewStem(catalog.DefaultStemClampHeightMm, b.Params.StemLengthMm, b.Params.StemAngleDeg)
+	stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, b.Params.StemLengthMm, b.Params.StemAngleDeg)
 	if err != nil {
 		return nil, err
 	}
@@ -641,7 +645,7 @@ func (b Bike) BasisFrameset() (assembly.FramesetPlacement, error) {
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fs, err := assembly.MateFrameset(chartFrame, b.Frame.BasisLowerCup, assembly.DefaultUpperStackMm, b.Frame.BasisFork, b.Wheels())
+	fs, err := assembly.MateFrameset(chartFrame, b.Frame.BasisLowerCup, parts.DefaultUpperStackMm, b.Frame.BasisFork, b.Wheels())
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
@@ -722,7 +726,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		}
 		limitedBy = append(limitedBy, frontLimited...)
 	} else {
-		stem, err := assembly.NewStem(catalog.DefaultStemClampHeightMm, b.Params.StemLengthMm, b.Params.StemAngleDeg)
+		stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, b.Params.StemLengthMm, b.Params.StemAngleDeg)
 		if err != nil {
 			return BikeResult{}, err
 		}
@@ -760,10 +764,10 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 
 	if target.HandGrip != nil {
 		var offeredBars []catalog.Handlebar
-		bars := []assembly.Handlebar{b.Bar.Part}
+		bars := []parts.Handlebar{b.Bar.Part}
 		if b.AllBarOptions {
 			offeredBars = catalog.Handlebars()
-			bars = make([]assembly.Handlebar, len(offeredBars))
+			bars = make([]parts.Handlebar, len(offeredBars))
 			for i, bar := range offeredBars {
 				bars[i] = bar.Part
 			}
@@ -823,7 +827,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 }
 
 func (b Bike) fitAcrossForks(
-	installedFrame assembly.Frame,
+	installedFrame parts.Frame,
 	offeredForks []BikeForkOption,
 	target assembly.FitTarget,
 	frontOpts assembly.FrontBuildOptions,
@@ -840,7 +844,7 @@ func (b Bike) fitAcrossForks(
 		if err != nil {
 			return assembly.BuildRanking{}, err
 		}
-		fs, err := assembly.MateFrameset(installedFrame, o.LowerCup, assembly.DefaultUpperStackMm, fk, b.Wheels())
+		fs, err := assembly.MateFrameset(installedFrame, o.LowerCup, parts.DefaultUpperStackMm, fk, b.Wheels())
 		if err != nil {
 			return assembly.BuildRanking{}, err
 		}

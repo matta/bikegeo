@@ -1,6 +1,12 @@
+// Exported scalar readout structs summarizing a placed build's component
+// dimensions and settings for JSON and UI display.
+
 package assembly
 
-import "github.com/matta/bikegeo/internal/pose"
+import (
+	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
+)
 
 // FrameSetup is the exported bare-frame geometry snapshot carried inside
 // Placement.Setup for JSON output and display readouts.
@@ -13,8 +19,8 @@ type FrameSetup struct {
 	SeatTubeLengthMm    float64
 	BbDropMm            float64
 	ChainstayMm         float64
-	LowerBore           LowerBore
-	DefaultLowerCup     LowerCupSetup
+	LowerBore           parts.LowerBore
+	DefaultLowerCup     parts.LowerCupSetup
 	MaxPostInsertionMm  float64
 	MinFrameInsertionMm float64
 }
@@ -23,9 +29,9 @@ type FrameSetup struct {
 // Placement.Setup.Fork.
 type ForkSpec struct {
 	StaticA2cMm float64
-	Travel      ForkTravel
+	Travel      parts.ForkTravel
 	RakeMm      float64
-	Steerer     Steerer
+	Steerer     parts.Steerer
 }
 
 // ForkSetup is the exported fork installation snapshot carried inside
@@ -92,7 +98,7 @@ type HandlebarSetup struct {
 	BacksweepDeg   pose.Deg
 	UpsweepDeg     pose.Deg
 	StatedRiseMm   float64
-	RiseMode       RiseMeasurementMode
+	RiseMode       parts.RiseMeasurementMode
 	BendStartMm    float64
 	GripInsetMm    float64
 	BarRollDeg     pose.Deg
@@ -103,7 +109,7 @@ type HandlebarSetup struct {
 // readouts.
 type BikeSetup struct {
 	Frame     FrameSetup
-	LowerCup  LowerCupSetup
+	LowerCup  parts.LowerCupSetup
 	Fork      ForkSetup
 	Wheels    WheelSetup
 	Seatpost  SeatpostSetup

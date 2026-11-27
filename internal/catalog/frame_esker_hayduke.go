@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Esker Hayduke.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // eskerHayduke returns the Esker Hayduke.
 //
@@ -13,8 +15,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func eskerHayduke() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:             "esker-hayduke",
@@ -24,7 +26,7 @@ func eskerHayduke() Frame {
 		DefaultSize:    "S3",
 		MaxChainstayMm: 454, // published: sliding dropouts 440–454 mm
 		// hypothesis: legacy GeoHeadsetSpacerMm 12
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 		// hypothesis: legacy pike_120 @ 30% sag → 495 mm effective
 		BasisFork: mustBasisFork(495, 44),
 		// inferred from published digits (legacy)

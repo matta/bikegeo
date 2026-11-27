@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Otso Fenrir Stainless.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // otsoFenrirStainless returns the Otso Fenrir Stainless.
 //
@@ -16,8 +18,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func otsoFenrirStainless() Frame {
 	family := frameFamily{
 		// published standard S1 (ZS44/28.6 upper, EC44/40.0 lower); stack is Cane Creek 40 typical EC44 (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:           "otso-fenrir-stainless",
@@ -26,7 +28,7 @@ func otsoFenrirStainless() Frame {
 		Year:         2024, // catalog (chart dates to 2022, S2/S4)
 		DefaultSize:  "L",
 		// hypothesis: bare head tube (S1 omits lower cup stack)
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupBareHeadTube, StackMm: 0},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0},
 		// hypothesis: S1 chart printed rigid fork 495 mm A2C / 51 mm offset
 		BasisFork: mustBasisFork(495, 51),
 		// derived from published S1 digits (68° integer HTA, whole-mm lengths)

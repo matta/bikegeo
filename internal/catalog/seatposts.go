@@ -1,27 +1,21 @@
+// Generic rigid seatposts and the Redshift ShockStop PRO linkage seatpost.
+
 package catalog
 
 import (
 	"fmt"
 
-	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
-
-// SeatpostPart is the validated seatpost contract carried by catalog.Seatpost
-// (satisfied by assembly.RigidPost and assembly.LinkagePost).
-type SeatpostPart interface {
-	TotalLengthMm() float64
-	InsertionLimits() bounds.BoundedRange
-	RailClamp(state bounds.LoadState) assembly.RailClampPort
-}
 
 // Seatpost is one seatpost the workbench can install. Its insertion comes from
 // the workbench state.
 type Seatpost struct {
 	ID   string
 	Name string
-	Part SeatpostPart
+	Part parts.Seatpost
 }
 
 // TotalLengthMm returns the post's nominal length from bottom tip to clamp pivot.
@@ -49,16 +43,16 @@ const (
 	genericPostMinInsertionMm = 100.0
 )
 
-func mustRigidPost(total, minIns, maxIns, setback, clampLen float64) assembly.RigidPost {
-	p, err := assembly.NewRigidPost(total, minIns, maxIns, setback, clampLen)
+func mustRigidPost(total, minIns, maxIns, setback, clampLen float64) parts.RigidPost {
+	p, err := parts.NewRigidPost(total, minIns, maxIns, setback, clampLen)
 	if err != nil {
 		panic(fmt.Sprintf("catalog: invalid rigid seatpost: %v", err))
 	}
 	return p
 }
 
-func mustLinkagePost(total, minIns, maxIns, staticSetback, clampLen float64, sagStep pose.Vector) assembly.LinkagePost {
-	p, err := assembly.NewLinkagePost(total, minIns, maxIns, staticSetback, clampLen, sagStep)
+func mustLinkagePost(total, minIns, maxIns, staticSetback, clampLen float64, sagStep pose.Vector) parts.LinkagePost {
+	p, err := parts.NewLinkagePost(total, minIns, maxIns, staticSetback, clampLen, sagStep)
 	if err != nil {
 		panic(fmt.Sprintf("catalog: invalid linkage seatpost: %v", err))
 	}
@@ -100,7 +94,7 @@ func Seatposts() []Seatpost {
 				250.0, // illustrative: 100 mm linkage stack height
 				12.0,  // owner-reported (sagged)
 				30.0,  // illustrative
-				pose.NewVector(assembly.SeatpostLocal, 0, 0),
+				pose.NewVector(parts.SeatpostLocal, 0, 0),
 			),
 		},
 	}

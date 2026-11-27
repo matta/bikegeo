@@ -1,3 +1,6 @@
+// Planar 2-DoF affine solver and convex boundary-clipping rules shared by rear
+// and front cockpit fitting.
+
 package assembly
 
 import (
@@ -53,7 +56,7 @@ type Planar2DoF struct {
 
 func (d LinearDoF) toAdjustment() fitAdjustment {
 	if !d.Range.Valid() {
-		panic(fmt.Sprintf("assembly: LinearDoF %q has uninitialized BoundedRange", d.Field))
+		panic(fmt.Sprintf("assembly: LinearDoF %q has invalid BoundedRange", d.Field))
 	}
 	if d.Sign != 1 && d.Sign != -1 {
 		panic(fmt.Sprintf("assembly: LinearDoF %q requires Sign +1 or -1, got %v", d.Field, d.Sign))

@@ -1,51 +1,57 @@
+// Rear-cockpit mating and clamping into a SeatedFrameset, front-cockpit
+// attachment into a complete Build, and whole-bike world placement.
+
 package assembly
 
 import (
 	"fmt"
 
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// RearCockpitDoF represents a Frameset mated with a seatpost and saddle whose
-// insertion depth and fore-aft rail offset are still open. Dynamic saddle rail
-// pitch is carried so Clamp and FitToBRP lock the physical clamp angle in
-// DynamicWorld.
+// RearCockpitDoF represents a Frameset mated with a seatpost and passive saddle
+// whose shaft insertion depth and fore-aft rail offset are still open. Dynamic
+// saddle rail pitch is carried so Clamp and FitToBRP lock the physical head
+// clamp angle in DynamicWorld.
 type RearCockpitDoF struct {
 	frameset            *Frameset
-	postDoF             *SeatpostDoF
-	saddleDoF           *SaddleDoF
+	postDoF             *parts.SeatpostDoF
+	railClampDoF        *parts.RailClampDoF
 	dynamicRailPitchDeg pose.Deg
 	dynFrameset         FramesetPlacement
 }
 
-// OpenRearCockpit mates post and saddle onto frameset's seat-tube socket,
-// validating insertion and rail-clamp compatibility immediately.
-func OpenRearCockpit(frameset *Frameset, post postMounter, saddle Saddle, dynamicRailPitchDeg pose.Deg) (*RearCockpitDoF, error) {
+// OpenRearCockpit mates post and saddle onto frameset's seat-tube socket and
+// rail-clamp head, validating insertion and rail-clamp compatibility immediately.
+func OpenRearCockpit(frameset *Frameset, post parts.Seatpost, saddle parts.Saddle, dynamicRailPitchDeg pose.Deg) (*RearCockpitDoF, error) {
 	frameset.requireValid()
-	saddle.requireValid()
+	if !saddle.Valid() {
+		panic("assembly: invalid Saddle")
+	}
 	if !isFinite(float64(dynamicRailPitchDeg)) {
 		return nil, invalidInput(bounds.InputSaddleRailPitch, "saddle rail pitch must be finite, got %v°", dynamicRailPitchDeg)
 	}
-	postDoF, err := MateSeatpost(frameset.SeatTube(), post)
+	postDoF, err := parts.MateSeatpost(frameset.SeatTube(), post)
 	if err != nil {
 		return nil, err
 	}
-	saddleDoF, err := MateSaddle(post.RailClamp(bounds.Dynamic), saddle)
+	railClampDoF, err := parts.OpenRailClamp(post.RailClamp(bounds.Dynamic), saddle)
 	if err != nil {
 		return nil, err
 	}
 	return &RearCockpitDoF{
 		frameset:            frameset,
 		postDoF:             postDoF,
-		saddleDoF:           saddleDoF,
+		railClampDoF:        railClampDoF,
 		dynamicRailPitchDeg: dynamicRailPitchDeg,
 		dynFrameset:         frameset.Place(bounds.Dynamic),
 	}, nil
 }
 
 func (d *RearCockpitDoF) requireValid() {
-	if d == nil || d.frameset == nil || d.postDoF == nil || d.saddleDoF == nil {
+	if d == nil || d.frameset == nil || d.postDoF == nil || d.railClampDoF == nil {
 		panic("assembly: uninitialized RearCockpitDoF")
 	}
 }
@@ -61,24 +67,20 @@ func (d *RearCockpitDoF) AllowedInsertion() bounds.BoundedRange {
 func (d *RearCockpitDoF) Planar2DoF() Planar2DoF {
 	d.requireValid()
 	insRange := d.postDoF.AllowedInsertion()
-	railRange := d.saddleDoF.AllowedRailOffset()
+	railRange := d.railClampDoF.AllowedRailOffset()
 
-	// Probe at maximum insertion (shortest exposure) and 0 mm rail offset:
-	// pulling the post out lowers insertion (Sign == -1) while advancing BRP
-	// upward along the seatpost shaft heading; increasing rail offset slides
-	// the saddle rearward (180° opposite the rail heading, Sign == +1).
 	probeIns := insRange.Max()
 	clampedPost, err := d.postDoF.Clamp(probeIns)
 	if err != nil {
 		panic(fmt.Sprintf("assembly: internal probe Clamp(%v) failed: %v", probeIns, err))
 	}
 	postDyn := clampedPost.PlaceInWorld(d.dynFrameset.FrameToWorld)
-	railTurn := RailTurnForWorldPitch(postDyn.CradleInWorld.HeadingInDst(), d.dynamicRailPitchDeg)
-	clampedSaddle, err := d.saddleDoF.Clamp(0, railTurn)
+	railTurn := parts.RailTurnForWorldPitch(postDyn.CradleInWorld.HeadingInDst(), d.dynamicRailPitchDeg)
+	clampedHead, err := d.railClampDoF.Clamp(0, railTurn)
 	if err != nil {
-		panic(fmt.Sprintf("assembly: internal probe saddle Clamp failed: %v", err))
+		panic(fmt.Sprintf("assembly: internal probe rail head Clamp failed: %v", err))
 	}
-	saddleDyn := clampedSaddle.Place(postDyn.CradleInWorld)
+	saddleDyn := clampedHead.Place(postDyn.CradleInWorld)
 
 	return Planar2DoF{
 		Origin: saddleDyn.BRP.Origin(),
@@ -99,8 +101,8 @@ func (d *RearCockpitDoF) Planar2DoF() Planar2DoF {
 	}
 }
 
-// Clamp locks the seatpost at insertionMm and the saddle at railOffsetMm with
-// its physical clamp angle solved in DynamicWorld to achieve
+// Clamp locks the seatpost at insertionMm and the rail-clamp head at
+// railOffsetMm with its physical tilt angle solved in DynamicWorld to achieve
 // dynamicRailPitchDeg, returning an immutable SeatedFrameset.
 func (d *RearCockpitDoF) Clamp(insertionMm, railOffsetMm float64) (*SeatedFrameset, error) {
 	d.requireValid()
@@ -109,12 +111,12 @@ func (d *RearCockpitDoF) Clamp(insertionMm, railOffsetMm float64) (*SeatedFrames
 		return nil, err
 	}
 	postDyn := clampedPost.PlaceInWorld(d.dynFrameset.FrameToWorld)
-	railTurn := RailTurnForWorldPitch(postDyn.CradleInWorld.HeadingInDst(), d.dynamicRailPitchDeg)
-	clampedSaddle, err := d.saddleDoF.Clamp(railOffsetMm, railTurn)
+	railTurn := parts.RailTurnForWorldPitch(postDyn.CradleInWorld.HeadingInDst(), d.dynamicRailPitchDeg)
+	clampedHead, err := d.railClampDoF.Clamp(railOffsetMm, railTurn)
 	if err != nil {
 		return nil, err
 	}
-	saddleDyn := clampedSaddle.Place(postDyn.CradleInWorld)
+	saddleDyn := clampedHead.Place(postDyn.CradleInWorld)
 	if err := validatePlacementPoints("seatpost", d.dynFrameset.SeatTubeTop.Origin(), postDyn.ShaftTop.Origin(), postDyn.RailPivot.Origin()); err != nil {
 		return nil, err
 	}
@@ -124,7 +126,7 @@ func (d *RearCockpitDoF) Clamp(insertionMm, railOffsetMm float64) (*SeatedFrames
 	return &SeatedFrameset{
 		frameset:            d.frameset,
 		seatpost:            clampedPost,
-		saddle:              clampedSaddle,
+		railHead:            clampedHead,
 		dynamicRailPitchDeg: d.dynamicRailPitchDeg,
 		dynFrameset:         d.dynFrameset,
 		dynSeatpost:         postDyn,
@@ -155,20 +157,20 @@ func (d *RearCockpitDoF) FitToBRP(target pose.Point) (*SeatedFrameset, []bounds.
 	return seated, limited, nil
 }
 
-// SeatedFrameset is an immutable frameset with its seatpost and saddle clamped
-// at validated bounds and locked physical clamp angle.
+// SeatedFrameset is an immutable frameset with its seatpost and rail-clamp head
+// clamped at validated bounds and locked physical clamp angle.
 type SeatedFrameset struct {
 	frameset            *Frameset
-	seatpost            *ClampedSeatpost
-	saddle              *ClampedSaddle
+	seatpost            *parts.ClampedSeatpost
+	railHead            *parts.ClampedRailHead
 	dynamicRailPitchDeg pose.Deg
 	dynFrameset         FramesetPlacement
-	dynSeatpost         SeatpostPlacement
-	dynSaddle           SaddlePlacement
+	dynSeatpost         parts.SeatpostPlacement
+	dynSaddle           parts.SaddlePlacement
 }
 
 func (s *SeatedFrameset) requireValid() {
-	if s == nil || s.frameset == nil || s.seatpost == nil || s.saddle == nil {
+	if s == nil || s.frameset == nil || s.seatpost == nil || s.railHead == nil {
 		panic("assembly: uninitialized SeatedFrameset")
 	}
 }
@@ -180,15 +182,27 @@ func (s *SeatedFrameset) Frameset() *Frameset {
 }
 
 // Seatpost returns the clamped seatpost.
-func (s *SeatedFrameset) Seatpost() *ClampedSeatpost {
+func (s *SeatedFrameset) Seatpost() *parts.ClampedSeatpost {
 	s.requireValid()
 	return s.seatpost
 }
 
-// Saddle returns the clamped saddle.
-func (s *SeatedFrameset) Saddle() *ClampedSaddle {
+// RailHead returns the clamped seatpost rail head holding the passive saddle.
+func (s *SeatedFrameset) RailHead() *parts.ClampedRailHead {
 	s.requireValid()
-	return s.saddle
+	return s.railHead
+}
+
+// Saddle returns the passive Saddle part held in the rail head.
+func (s *SeatedFrameset) Saddle() parts.Saddle {
+	s.requireValid()
+	return s.railHead.Saddle()
+}
+
+// DynamicRailPitchDeg returns the fitted saddle rail pitch in DynamicWorld.
+func (s *SeatedFrameset) DynamicRailPitchDeg() pose.Deg {
+	s.requireValid()
+	return s.dynamicRailPitchDeg
 }
 
 // DynamicFrameset returns the frameset's DynamicWorld placement.
@@ -198,13 +212,13 @@ func (s *SeatedFrameset) DynamicFrameset() FramesetPlacement {
 }
 
 // DynamicSeatpost returns the clamped seatpost's DynamicWorld placement.
-func (s *SeatedFrameset) DynamicSeatpost() SeatpostPlacement {
+func (s *SeatedFrameset) DynamicSeatpost() parts.SeatpostPlacement {
 	s.requireValid()
 	return s.dynSeatpost
 }
 
 // DynamicSaddle returns the clamped saddle's DynamicWorld placement.
-func (s *SeatedFrameset) DynamicSaddle() SaddlePlacement {
+func (s *SeatedFrameset) DynamicSaddle() parts.SaddlePlacement {
 	s.requireValid()
 	return s.dynSaddle
 }
@@ -212,13 +226,15 @@ func (s *SeatedFrameset) DynamicSaddle() SaddlePlacement {
 // AttachFront mounts spacers, stem, and handlebar onto s's steerer port,
 // locking the physical handlebar roll turn in DynamicWorld to achieve
 // dynamicBarRollDeg, and returns an immutable Build.
-func (s *SeatedFrameset) AttachFront(spacersMm float64, stem Stem, bar Handlebar, dynamicBarRollDeg pose.Deg) (*Build, error) {
+func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar parts.Handlebar, dynamicBarRollDeg pose.Deg) (*Build, error) {
 	s.requireValid()
-	bar.requireValid()
+	if !bar.Valid() {
+		panic("assembly: invalid Handlebar")
+	}
 	if !isFinite(float64(dynamicBarRollDeg)) {
 		return nil, invalidInput(bounds.InputHandlebarRoll, "handlebar roll must be finite, got %v°", dynamicBarRollDeg)
 	}
-	clampedStem, err := MountStem(s.frameset.Steerer(), spacersMm, stem)
+	clampedStem, err := parts.MountStem(s.frameset.Steerer(), spacersMm, stem)
 	if err != nil {
 		return nil, err
 	}
@@ -226,8 +242,8 @@ func (s *SeatedFrameset) AttachFront(spacersMm float64, stem Stem, bar Handlebar
 	if err := validatePlacementPoints("stem", stemDyn.HeadTubeTop.Origin(), stemDyn.SteererClamp.Origin(), stemDyn.BarClamp.Origin()); err != nil {
 		return nil, err
 	}
-	rollTurn := BarTurnForWorldRoll(stemDyn.BarClampInWorld.HeadingInDst(), dynamicBarRollDeg)
-	clampedBar, err := MountHandlebar(clampedStem.BarClampInFrame(), bar, rollTurn)
+	rollTurn := parts.BarTurnForWorldRoll(stemDyn.BarClampInWorld.HeadingInDst(), dynamicBarRollDeg)
+	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, rollTurn)
 	if err != nil {
 		return nil, err
 	}
@@ -247,8 +263,8 @@ func (s *SeatedFrameset) AttachFront(spacersMm float64, stem Stem, bar Handlebar
 // joints move rigidly across Static and Dynamic load states.
 type Build struct {
 	seated            *SeatedFrameset
-	stem              ClampedStem
-	handlebar         ClampedHandlebar
+	stem              parts.ClampedStem
+	handlebar         parts.ClampedHandlebar
 	dynamicBarRollDeg pose.Deg
 }
 
@@ -269,7 +285,7 @@ func (b *Build) Bounds() BuildBounds {
 	b.requireValid()
 	return BuildBounds{
 		SeatpostInsertion: b.seated.seatpost.Insertion(),
-		SaddleRailOffset:  b.seated.saddle.RailOffset(),
+		SaddleRailOffset:  b.seated.railHead.RailOffset(),
 		StemSpacers:       b.stem.Spacers(),
 	}
 }
@@ -280,8 +296,8 @@ func (b *Build) Bounds() BuildBounds {
 func (b *Build) Place(state bounds.LoadState) Placement {
 	b.requireValid()
 	var fsPlaced FramesetPlacement
-	var postPlaced SeatpostPlacement
-	var saddlePlaced SaddlePlacement
+	var postPlaced parts.SeatpostPlacement
+	var saddlePlaced parts.SaddlePlacement
 	switch state {
 	case bounds.Dynamic:
 		fsPlaced = b.seated.dynFrameset
@@ -290,7 +306,7 @@ func (b *Build) Place(state bounds.LoadState) Placement {
 	case bounds.Static:
 		fsPlaced = b.seated.frameset.Place(bounds.Static)
 		postPlaced = b.seated.seatpost.PlaceInWorld(fsPlaced.FrameToWorld)
-		saddlePlaced = b.seated.saddle.Place(postPlaced.CradleInWorld)
+		saddlePlaced = b.seated.railHead.Place(postPlaced.CradleInWorld)
 	default:
 		panic(fmt.Sprintf("assembly: invalid LoadState %q", state))
 	}
@@ -299,7 +315,7 @@ func (b *Build) Place(state bounds.LoadState) Placement {
 
 	p := Placement{
 		State:     state,
-		Setup:     b.setupSnapshot(state),
+		Setup:     b.setupSnapshotTempSetupBridge(state),
 		Frameset:  fsPlaced,
 		Seatpost:  postPlaced,
 		Saddle:    saddlePlaced,
@@ -311,16 +327,28 @@ func (b *Build) Place(state bounds.LoadState) Placement {
 	return p
 }
 
-func (b *Build) setupSnapshot(state bounds.LoadState) BikeSetup {
-	saddleDims := b.seated.saddle.Saddle().Dimensions()
+func (b *Build) setupSnapshotTempSetupBridge(state bounds.LoadState) BikeSetup {
+	post := b.seated.seatpost.Seatpost()
+	postLimits := post.InsertionLimits()
+	postClamp := post.RailClamp(state)
+	saddleDims := b.seated.railHead.Saddle().Dimensions()
 	barDims := b.handlebar.Handlebar().Dimensions()
 	stem := b.stem.Stem()
 	return BikeSetup{
-		Frame:    b.seated.frameset.frameSetupSnapshot(),
+		Frame:    b.seated.frameset.frameSetupSnapshotTempSetupBridge(),
 		LowerCup: b.seated.frameset.LowerCup(),
-		Fork:     b.seated.frameset.forkSetupSnapshot(),
+		Fork:     b.seated.frameset.forkSetupSnapshotTempSetupBridge(),
 		Wheels:   b.seated.frameset.Wheels(),
-		Seatpost: b.seated.seatpost.setupSnapshot(state),
+		Seatpost: SeatpostSetup{
+			Spec: SeatpostSpec{
+				TotalLengthMm:     post.TotalLengthMm(),
+				MaxInsertionMm:    postLimits.Max(),
+				MinInsertionMm:    postLimits.Min(),
+				SetbackMm:         postClamp.CradleInParent.OriginInDst().Y(),
+				RailClampLengthMm: postClamp.ClampLengthMm,
+			},
+			InsertionMm: b.seated.seatpost.Insertion().Value,
+		},
 		Saddle: SaddleSetup{
 			RailCenterToBrpMm:      saddleDims.RailCenterToBrpMm,
 			RailCenterToSitBonesMm: saddleDims.RailCenterToSitBonesMm,
@@ -328,7 +356,7 @@ func (b *Build) setupSnapshot(state bounds.LoadState) BikeSetup {
 			SitBonesElevationMm:    saddleDims.SitBonesElevationMm,
 			RailLengthMm:           saddleDims.RailLengthMm,
 			RailPitchDeg:           b.seated.dynamicRailPitchDeg,
-			RailOffsetMm:           b.seated.saddle.RailOffset().Value,
+			RailOffsetMm:           b.seated.railHead.RailOffset().Value,
 		},
 		Stem: StemSetup{
 			UpperStackMm:  b.stem.UpperStackMm(),
@@ -405,10 +433,10 @@ type Placement struct {
 	State     bounds.LoadState
 	Setup     BikeSetup
 	Frameset  FramesetPlacement
-	Seatpost  SeatpostPlacement
-	Saddle    SaddlePlacement
-	Stem      StemPlacement
-	Handlebar HandlebarPlacement
+	Seatpost  parts.SeatpostPlacement
+	Saddle    parts.SaddlePlacement
+	Stem      parts.StemPlacement
+	Handlebar parts.HandlebarPlacement
 	Bounds    BuildBounds
 	Summary   BuildSummary
 }

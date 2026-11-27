@@ -1,0 +1,248 @@
+package parts_test
+
+import (
+	"fmt"
+	"math"
+	"testing"
+
+	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
+)
+
+func dist(a, b pose.Point) float64 {
+	return a.DistanceTo(b)
+}
+
+func assertNear(t *testing.T, name string, got, want, tol float64) {
+	t.Helper()
+	if math.IsNaN(got) || math.Abs(got-want) > tol {
+		t.Fatalf("%s = %.6f, want %.6f (tol %.6f)", name, got, want, tol)
+	}
+}
+
+func assertPanics(t *testing.T, name string, fn func()) {
+	t.Helper()
+	defer func() {
+		if r := recover(); r == nil {
+			t.Errorf("%s: expected panic, got none", name)
+		}
+	}()
+	fn()
+}
+
+func isFiniteVal(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+func validateTestPoints(component string, pts ...pose.Point) error {
+	for _, p := range pts {
+		if !isFiniteVal(p.X()) || !isFiniteVal(p.Y()) {
+			return fmt.Errorf("%s placement overflow", component)
+		}
+	}
+	return nil
+}
+
+func validateTestPose(name string, p pose.Pose) error {
+	if !isFiniteVal(p.Origin().X()) || !isFiniteVal(p.Origin().Y()) || !isFiniteVal(float64(p.HeadingDeg())) {
+		return fmt.Errorf("%s pose must be finite", name)
+	}
+	return nil
+}
+
+func fenrirSizeLDims() parts.FrameDimensions {
+	return parts.FrameDimensions{
+		ReachMm:            428.0,
+		StackMm:            642.0,
+		HeadTubeAngleDeg:   68.25,
+		SeatTubeAngleDeg:   75.25,
+		HeadTubeLengthMm:   140.0,
+		BbDropMm:           72.0,
+		ChainstayMm:        450.0,
+		SeatTubeLengthMm:   490.0,
+		MaxPostInsertionMm: 290.0,
+		LowerBore:          parts.Bore44Pressed,
+		DefaultLowerCup:    parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12.0},
+	}
+}
+
+func fenrirBasisCup() parts.LowerCupSetup {
+	return parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0.0}
+}
+
+func fenrirEc44Cup() parts.LowerCupSetup {
+	return parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12.0}
+}
+
+func sqlab610Dims() parts.SaddleDimensions {
+	return parts.SaddleDimensions{
+		RailCenterToBrpMm:      32.0,
+		RailCenterToSitBonesMm: -48.0,
+		RailToBrpHeightMm:      45.0,
+		SitBonesElevationMm:    10.0,
+		RailLengthMm:           60.0,
+	}
+}
+
+func persuader800Dims() parts.HandlebarDimensions {
+	return parts.HandlebarDimensions{
+		StockWidthMm:   800.0,
+		CurrentWidthMm: 800.0,
+		BacksweepDeg:   20.0,
+		UpsweepDeg:     4.0,
+		StatedRiseMm:   50.0,
+		RiseMode:       parts.RiseModeBarEndCenter,
+		BendStartMm:    135.0,
+		GripInsetMm:    70.0,
+	}
+}
+
+type testPostSpec struct {
+	TotalLengthMm, MaxInsertionMm, MinInsertionMm float64
+	SetbackMm, RailClampLengthMm                  float64
+}
+
+func genericPostSpec(setbackMm float64) testPostSpec {
+	return testPostSpec{
+		TotalLengthMm: 400.0, MaxInsertionMm: 365.0, MinInsertionMm: 100.0,
+		SetbackMm: setbackMm, RailClampLengthMm: 30.0,
+	}
+}
+
+func seatTubeSocketFromDims(dims parts.FrameDimensions) (parts.SeatTubeSocket, error) {
+	if !isFiniteVal(dims.SeatTubeLengthMm) || dims.SeatTubeLengthMm <= 0 {
+		return parts.SeatTubeSocket{}, fmt.Errorf("seat tube length must be finite and positive, got %v mm", dims.SeatTubeLengthMm)
+	}
+	if !isFiniteVal(dims.MaxPostInsertionMm) || dims.MaxPostInsertionMm < 0 ||
+		!isFiniteVal(dims.MinFrameInsertionMm) || dims.MinFrameInsertionMm < 0 {
+		return parts.SeatTubeSocket{}, fmt.Errorf("frame insertion limits must be finite and non-negative")
+	}
+	frameCap := dims.MaxPostInsertionMm
+	maxSource := "frame max insertion"
+	if frameCap == 0 {
+		frameCap = dims.SeatTubeLengthMm - 20.0
+		maxSource = "frame seat tube clearance"
+	}
+	allowed, err := bounds.NewBoundedRange(dims.MinFrameInsertionMm, frameCap, "frame min insertion", maxSource)
+	if err != nil {
+		return parts.SeatTubeSocket{}, fmt.Errorf("frame allows no seatpost insertion: %w", err)
+	}
+	return parts.SeatTubeSocket{
+		CollarInFrame:    pose.NewTransform(parts.SeatTubeCollar, parts.FrameLocal, pose.Origin(parts.FrameLocal), 0),
+		AllowedInsertion: allowed,
+	}, nil
+}
+
+func placeSeatpost(seatTubeTop pose.Pose, dims parts.FrameDimensions, spec testPostSpec, insertionMm float64) (parts.SeatpostPlacement, error) {
+	if err := validateTestPose("seatTubeTop", seatTubeTop); err != nil {
+		return parts.SeatpostPlacement{}, err
+	}
+	socket, err := seatTubeSocketFromDims(dims)
+	if err != nil {
+		return parts.SeatpostPlacement{}, err
+	}
+	rigid, err := parts.NewRigidPost(spec.TotalLengthMm, spec.MinInsertionMm, spec.MaxInsertionMm, spec.SetbackMm, spec.RailClampLengthMm)
+	if err != nil {
+		return parts.SeatpostPlacement{}, err
+	}
+	dof, err := parts.MateSeatpost(socket, rigid)
+	if err != nil {
+		return parts.SeatpostPlacement{}, err
+	}
+	clamped, err := dof.Clamp(insertionMm)
+	if err != nil {
+		return parts.SeatpostPlacement{}, err
+	}
+	placed := clamped.PlaceInWorld(seatTubeTop.Anchor(parts.FrameLocal))
+	if err := validateTestPoints("seatpost", seatTubeTop.Origin(), placed.ShaftTop.Origin(), placed.RailPivot.Origin()); err != nil {
+		return parts.SeatpostPlacement{}, err
+	}
+	return placed, nil
+}
+
+func placeSaddle(railPivot pose.Pose, clampLengthMm float64, dims parts.SaddleDimensions, railOffsetMm float64, railPitchDeg pose.Deg) (parts.SaddlePlacement, error) {
+	railTurn := parts.RailTurnForWorldPitch(railPivot.Heading(), railPitchDeg)
+	if err := validateTestPose("RailPivot", railPivot); err != nil {
+		return parts.SaddlePlacement{}, err
+	}
+	saddle, err := parts.NewSaddle(dims)
+	if err != nil {
+		return parts.SaddlePlacement{}, err
+	}
+	cradleInWorld := railPivot.Anchor(parts.SeatpostCradle)
+	dof, err := parts.OpenRailClamp(parts.RailClampPort{
+		CradleInParent: cradleInWorld,
+		ClampLengthMm:  clampLengthMm,
+	}, saddle)
+	if err != nil {
+		return parts.SaddlePlacement{}, err
+	}
+	clamped, err := dof.Clamp(railOffsetMm, railTurn)
+	if err != nil {
+		return parts.SaddlePlacement{}, err
+	}
+	placed := clamped.Place(cradleInWorld)
+	if err := validateTestPoints("saddle", railPivot.Origin(), placed.RailCenter.Origin(), placed.BRP.Origin(), placed.SitBones.Origin()); err != nil {
+		return parts.SaddlePlacement{}, err
+	}
+	return placed, nil
+}
+
+type testStemSetup struct {
+	UpperStackMm  float64
+	SpacersMm     float64
+	MaxSpacersMm  float64
+	ClampHeightMm float64
+	LengthMm      float64
+	AngleDeg      pose.Deg
+}
+
+func placeStem(steererInWorld pose.Transform, setup testStemSetup) (parts.StemPlacement, error) {
+	headTubeTop := steererInWorld.ApplyPose(pose.OriginPose(parts.SteererLocal))
+	if err := validateTestPose("steererUp", headTubeTop); err != nil {
+		return parts.StemPlacement{}, err
+	}
+	port, err := parts.NewSteererPort(
+		pose.NewTransform(parts.SteererLocal, parts.FrameLocal, pose.Origin(parts.FrameLocal), 0),
+		setup.UpperStackMm,
+		setup.MaxSpacersMm,
+	)
+	if err != nil {
+		return parts.StemPlacement{}, err
+	}
+	stem, err := parts.NewStem(setup.ClampHeightMm, setup.LengthMm, setup.AngleDeg)
+	if err != nil {
+		return parts.StemPlacement{}, err
+	}
+	clamped, err := parts.MountStem(port, setup.SpacersMm, stem)
+	if err != nil {
+		return parts.StemPlacement{}, err
+	}
+	placed := clamped.Place(headTubeTop.Anchor(parts.FrameLocal))
+	if err := validateTestPoints("stem", headTubeTop.Origin(), placed.SteererClamp.Origin(), placed.BarClamp.Origin()); err != nil {
+		return parts.StemPlacement{}, err
+	}
+	return placed, nil
+}
+
+func placeHandlebar(barClamp pose.Pose, dims parts.HandlebarDimensions, barRollDeg pose.Deg) (parts.HandlebarPlacement, error) {
+	rollTurn := parts.BarTurnForWorldRoll(barClamp.Heading(), barRollDeg)
+	if err := validateTestPose("barClamp", barClamp); err != nil {
+		return parts.HandlebarPlacement{}, err
+	}
+	bar, err := parts.NewHandlebar(dims)
+	if err != nil {
+		return parts.HandlebarPlacement{}, err
+	}
+	barClampInWorld := barClamp.Anchor(parts.StemLocal)
+	clamped, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: barClampInWorld}, bar, rollTurn)
+	if err != nil {
+		return parts.HandlebarPlacement{}, err
+	}
+	placed := clamped.Place(barClampInWorld)
+	if err := validateTestPoints("handlebar", barClamp.Origin(), placed.BarCenter.Origin(), placed.HandGrip.Origin()); err != nil {
+		return parts.HandlebarPlacement{}, err
+	}
+	return placed, nil
+}

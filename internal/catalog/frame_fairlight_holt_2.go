@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Fairlight Holt 2.0.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // fairlightHolt2 returns the Fairlight Holt 2.0.
 //
@@ -12,8 +14,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func fairlightHolt2() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:           "fairlight-holt-2",
@@ -22,7 +24,7 @@ func fairlightHolt2() Frame {
 		Year:         2025,
 		DefaultSize:  "L",
 		// hypothesis: legacy GeoHeadsetSpacerMm 12
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 		// hypothesis: legacy pike_120 @ 20% sag → 507 mm effective
 		BasisFork: mustBasisFork(507, 44),
 		// inferred from published digits (legacy)

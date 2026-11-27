@@ -1,4 +1,7 @@
-package assembly
+// Bare bicycle frame geometry, head-tube and seat-tube mating ports, and
+// frame-local tube sketches.
+
+package parts
 
 import (
 	"fmt"
@@ -55,7 +58,7 @@ type HeadTubePort struct {
 
 func (p HeadTubePort) requireValid() {
 	if !p.valid {
-		panic("assembly: uninitialized zero-value HeadTubePort")
+		panic("parts: uninitialized zero-value HeadTubePort")
 	}
 }
 
@@ -86,12 +89,15 @@ func (p HeadTubePort) DefaultLowerCup() LowerCupSetup {
 // Frame is a validated bare bicycle frame in FrameLocal with unexported fields.
 // Construct instances with NewFrame.
 type Frame struct {
-	dims     FrameDimensions
-	rearAxle pose.Point
-	seatAxis pose.Pose
-	headTube HeadTubePort
-	seatTube SeatTubeSocket
-	valid    bool
+	dims           FrameDimensions
+	rearAxle       pose.Point
+	seatAxis       pose.Pose
+	seatTubeTop    pose.Point
+	headTubeTop    pose.Point
+	headTubeBottom pose.Point
+	headTube       HeadTubePort
+	seatTube       SeatTubeSocket
+	valid          bool
 }
 
 // NewFrame validates dims and precomputes the frame's rear axle, head-tube
@@ -155,9 +161,12 @@ func NewFrame(dims FrameDimensions) (Frame, error) {
 	}
 
 	return Frame{
-		dims:     dims,
-		rearAxle: rearAxle,
-		seatAxis: seatAxis,
+		dims:           dims,
+		rearAxle:       rearAxle,
+		seatAxis:       seatAxis,
+		seatTubeTop:    seatTubeTop.Origin(),
+		headTubeTop:    headTubeTop.Origin(),
+		headTubeBottom: headTubeBottom.Origin(),
 		headTube: HeadTubePort{
 			steererInFrame:      headTubeTop.Anchor(SteererLocal),
 			lowerHeadsetInFrame: headTubeBottom.Anchor(LowerHeadsetLocal),
@@ -175,8 +184,13 @@ func NewFrame(dims FrameDimensions) (Frame, error) {
 
 func (f Frame) requireValid() {
 	if !f.valid {
-		panic("assembly: uninitialized zero-value Frame")
+		panic("parts: uninitialized zero-value Frame")
 	}
+}
+
+// Valid reports whether f was constructed via NewFrame.
+func (f Frame) Valid() bool {
+	return f.valid
 }
 
 // RearAxle returns the rear axle position in FrameLocal.
@@ -219,4 +233,18 @@ func (f Frame) DefaultLowerCup() LowerCupSetup {
 func (f Frame) Dimensions() FrameDimensions {
 	f.requireValid()
 	return f.dims
+}
+
+// LocalSketch returns the frame's four schematic tube segments in FrameLocal.
+func (f Frame) LocalSketch() Sketch {
+	f.requireValid()
+	bb := pose.Origin(FrameLocal)
+	return Sketch{
+		Segments: []LocalSegment{
+			{Kind: SegChainstay, From: f.rearAxle, To: bb},
+			{Kind: SegSeatTube, From: bb, To: f.seatTubeTop},
+			{Kind: SegSeatstay, From: f.rearAxle, To: f.seatTubeTop},
+			{Kind: SegHeadTube, From: f.headTubeTop, To: f.headTubeBottom},
+		},
+	}
 }

@@ -1,9 +1,12 @@
+// Catalog frame model definitions, chart-consistency metadata, compatible-fork
+// resolution, and the registry of all frames.
+
 package catalog
 
 import (
 	"fmt"
 
-	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -48,8 +51,8 @@ type Frame struct {
 	// BasisLowerCup and BasisFork are the chart's basis: the lower cup and
 	// fork its numbers are computed on, whether stated by the manufacturer or
 	// inferred from the chart; not physical parts.
-	BasisLowerCup assembly.LowerCupSetup
-	BasisFork     assembly.BasisFork
+	BasisLowerCup parts.LowerCupSetup
+	BasisFork     parts.BasisFork
 	// ChartPrecision is the rounding half-width of each published column.
 	ChartPrecision ChartPrecision
 }
@@ -60,13 +63,13 @@ type FrameSize struct {
 	// ChartDims holds the bare frame's published chart dimensions (published
 	// chainstay); Frame.InstalledDims / Frame.InstalledFrame gives the frame /
 	// and /bike build.
-	ChartDims            assembly.FrameDimensions
+	ChartDims            parts.FrameDimensions
 	PublishedWheelbaseMm float64        // 0 = unpublished; skips the wheelbase check
 	Allowance            ChartAllowance // documented widening beyond rounding
 }
 
-func mustBasisFork(a2cMm, rakeMm float64) assembly.BasisFork {
-	f, err := assembly.NewBasisFork(a2cMm, rakeMm)
+func mustBasisFork(a2cMm, rakeMm float64) parts.BasisFork {
+	f, err := parts.NewBasisFork(a2cMm, rakeMm)
 	if err != nil {
 		panic(fmt.Sprintf("catalog: invalid basis fork (%v, %v): %v", a2cMm, rakeMm, err))
 	}
@@ -84,13 +87,13 @@ func (f Frame) Size(name string) (FrameSize, bool) {
 }
 
 // ChartFrame validates and returns the bare frame at its published chart dimensions.
-func (f Frame) ChartFrame(size FrameSize) (assembly.Frame, error) {
-	return assembly.NewFrame(size.ChartDims)
+func (f Frame) ChartFrame(size FrameSize) (parts.Frame, error) {
+	return parts.NewFrame(size.ChartDims)
 }
 
 // InstalledDims returns the size's dimensions as / and /bike build it: sliding
 // dropouts at MaxChainstayMm, otherwise the published chart dimensions.
-func (f Frame) InstalledDims(size FrameSize) assembly.FrameDimensions {
+func (f Frame) InstalledDims(size FrameSize) parts.FrameDimensions {
 	dims := size.ChartDims
 	if f.MaxChainstayMm != 0 {
 		dims.ChainstayMm = f.MaxChainstayMm
@@ -99,13 +102,13 @@ func (f Frame) InstalledDims(size FrameSize) assembly.FrameDimensions {
 }
 
 // InstalledFrame validates and returns the bare frame as / and /bike build it.
-func (f Frame) InstalledFrame(size FrameSize) (assembly.Frame, error) {
-	return assembly.NewFrame(f.InstalledDims(size))
+func (f Frame) InstalledFrame(size FrameSize) (parts.Frame, error) {
+	return parts.NewFrame(f.InstalledDims(size))
 }
 
 // headset returns the lower bore and default cup standard every size shares
 // (frameProblems checks they agree); a frame with no sizes has neither.
-func (f Frame) headset() (assembly.LowerBore, assembly.LowerCupStandard) {
+func (f Frame) headset() (parts.LowerBore, parts.LowerCupStandard) {
 	if len(f.Sizes) == 0 {
 		return "", ""
 	}
@@ -132,12 +135,12 @@ func (f Frame) CompatibleForks() []Fork {
 	bore, std := f.headset()
 	seen := make(map[string]bool, len(f.Forks))
 	allowedRigid := make(map[RigidClass]bool)
-	allowedTravel := make(map[assembly.ForkTravel]bool)
+	allowedTravel := make(map[parts.ForkTravel]bool)
 	out := make([]Fork, 0, len(f.Forks))
 	for _, fk := range f.Forks {
 		out = append(out, fk)
 		seen[fk.ID] = true
-		if fk.Travel == assembly.TravelRigid {
+		if fk.Travel == parts.TravelRigid {
 			allowedRigid[fk.RigidClass] = true
 			continue
 		}
@@ -153,7 +156,7 @@ func (f Frame) CompatibleForks() []Fork {
 		if _, ok := LowerCupFor(bore, std, fk.Steerer); !ok {
 			continue
 		}
-		if fk.Travel == assembly.TravelRigid {
+		if fk.Travel == parts.TravelRigid {
 			if !allowedRigid[fk.RigidClass] {
 				continue
 			}
@@ -242,8 +245,8 @@ func FrameByID(id string) (Frame, bool) {
 
 // frameFamily holds headset values every size shares.
 type frameFamily struct {
-	LowerBore       assembly.LowerBore
-	DefaultLowerCup assembly.LowerCupSetup
+	LowerBore       parts.LowerBore
+	DefaultLowerCup parts.LowerCupSetup
 }
 
 // publishedSize is one size's published chart columns.
@@ -264,7 +267,7 @@ func (f frameFamily) sizes(published ...publishedSize) []FrameSize {
 	for i, p := range published {
 		out[i] = FrameSize{
 			Name: p.Name,
-			ChartDims: assembly.FrameDimensions{
+			ChartDims: parts.FrameDimensions{
 				ReachMm:             p.ReachMm,
 				StackMm:             p.StackMm,
 				HeadTubeAngleDeg:    p.HeadTubeAngleDeg,

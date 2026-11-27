@@ -11,6 +11,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
@@ -31,7 +32,7 @@ func near(t *testing.T, name string, got, want, tol float64) {
 	}
 }
 
-func cupString(c assembly.LowerCupSetup) string {
+func cupString(c parts.LowerCupSetup) string {
 	return string(c.Standard) + " " + query.FormatFloat(c.StackMm)
 }
 
@@ -55,7 +56,7 @@ func TestParseBikeDefaults(t *testing.T) {
 			b.Bar.ID != "persuader20_800" || b.Post.ID != "redshift_shockstop_pro" || b.View != query.ViewBike {
 			t.Errorf("%s: unexpected IDs %q %q %q %q %q view %q", name, b.Frame.ID, b.Size.Name, b.ForkID, b.Bar.ID, b.Post.ID, b.View)
 		}
-		if b.LowerCup().Standard != assembly.LowerCupEC44 || p.LowerCupMm != 12 ||
+		if b.LowerCup().Standard != parts.LowerCupEC44 || p.LowerCupMm != 12 ||
 			p.ForkA2cMm != 495 || p.SagPct != 0 {
 			t.Errorf("%s: cup/fork = %+v / a2c %v sag %v", name, b.LowerCup(), p.ForkA2cMm, p.SagPct)
 		}

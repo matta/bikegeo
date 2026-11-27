@@ -1,4 +1,7 @@
-package assembly
+// Handlebar 3D sweep/rise projection into planar grip coordinates and bar-clamp
+// roll mounting.
+
+package parts
 
 import (
 	"fmt"
@@ -6,10 +9,6 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/pose"
 )
-
-// HandlebarLocal has origin (0, 0) at BarClamp center, +X pointing forward at
-// 0° bar roll, and +Y pointing 90° CCW (upward along rise and upsweep).
-var HandlebarLocal = pose.NewCoordinateSystem("part:handlebar")
 
 // RiseMeasurementMode identifies how a handlebar's StatedRiseMm is measured.
 type RiseMeasurementMode string
@@ -129,8 +128,13 @@ func NewHandlebar(dims HandlebarDimensions) (Handlebar, error) {
 
 func (h Handlebar) requireValid() {
 	if !h.valid {
-		panic("assembly: uninitialized zero-value Handlebar")
+		panic("parts: uninitialized zero-value Handlebar")
 	}
+}
+
+// Valid reports whether h was constructed via NewHandlebar.
+func (h Handlebar) Valid() bool {
+	return h.valid
 }
 
 // GripInBar returns the 2D sagittal hand-grip position in HandlebarLocal.
@@ -152,6 +156,21 @@ func (h Handlebar) Dimensions() HandlebarDimensions {
 	return h.dims
 }
 
+// LocalSketch returns the handlebar's sagittal schematic sweep segment from
+// BarClamp center (0, 0) to GripInBar() in HandlebarLocal.
+func (h Handlebar) LocalSketch() Sketch {
+	h.requireValid()
+	return Sketch{
+		Segments: []LocalSegment{
+			{
+				Kind: SegHandlebarSweep,
+				From: pose.Origin(HandlebarLocal),
+				To:   h.gripInBar,
+			},
+		},
+	}
+}
+
 // BarTurnForWorldRoll returns the physical clamp rotation (CCW relative to
 // StemLocal's +X extension heading) that sets the handlebar's world roll to
 // worldBarRollDeg in stemHeadingInWorld's ambient world coordinate system
@@ -161,7 +180,7 @@ func (h Handlebar) Dimensions() HandlebarDimensions {
 // DynamicWorld.
 func BarTurnForWorldRoll(stemHeadingInWorld pose.Heading, worldBarRollDeg pose.Deg) pose.Deg {
 	if _, ok := bounds.LoadStateForWorld(stemHeadingInWorld.CoordinateSystem()); !ok {
-		panic(fmt.Sprintf("assembly: BarTurnForWorldRoll requires %s or %s heading, got %s",
+		panic(fmt.Sprintf("parts: BarTurnForWorldRoll requires %s or %s heading, got %s",
 			bounds.StaticWorld, bounds.DynamicWorld, stemHeadingInWorld.CoordinateSystem()))
 	}
 	return pose.NewHeading(stemHeadingInWorld.CoordinateSystem(), -worldBarRollDeg).Sub(stemHeadingInWorld)
@@ -182,12 +201,14 @@ type ClampedHandlebar struct {
 // deterministically on a zero Handlebar or wrong-CoordinateSystem BarClampPort,
 // and returns an error if barClamp.ClampInParent or rollTurnFromStem is non-finite.
 func MountHandlebar(barClamp BarClampPort, bar Handlebar, rollTurnFromStem pose.Deg) (ClampedHandlebar, error) {
-	bar.requireValid()
+	if !bar.Valid() {
+		panic("parts: invalid Handlebar")
+	}
 	if !barClamp.ClampInParent.Src().Valid() || !barClamp.ClampInParent.Dst().Valid() {
-		panic("assembly: BarClampPort.ClampInParent has uninitialized CoordinateSystem")
+		panic("parts: BarClampPort.ClampInParent has invalid CoordinateSystem")
 	}
 	if barClamp.ClampInParent.Src() != StemLocal {
-		panic(fmt.Sprintf("assembly: MountHandlebar coordinate system mismatch (want source %s, got %s → %s)",
+		panic(fmt.Sprintf("parts: MountHandlebar coordinate system mismatch (want source %s, got %s → %s)",
 			StemLocal, barClamp.ClampInParent.Src(), barClamp.ClampInParent.Dst()))
 	}
 	if !isFinitePoint(barClamp.ClampInParent.OriginInDst()) || !isFinite(float64(barClamp.ClampInParent.HeadingInDst().Deg())) {
@@ -205,8 +226,8 @@ func MountHandlebar(barClamp BarClampPort, bar Handlebar, rollTurnFromStem pose.
 }
 
 func (c ClampedHandlebar) requireValid() {
-	if !c.bar.valid {
-		panic("assembly: uninitialized zero-value ClampedHandlebar")
+	if !c.bar.Valid() {
+		panic("parts: uninitialized zero-value ClampedHandlebar")
 	}
 }
 
@@ -216,19 +237,35 @@ func (c ClampedHandlebar) Handlebar() Handlebar {
 	return c.bar
 }
 
-// HandlebarPlacement holds the Pose-valued sagittal landmarks and lateral grip
-// station produced for a mounted handlebar in a target coordinate system:
+// BarInStem returns the rigid transform mapping HandlebarLocal into StemLocal.
+func (c ClampedHandlebar) BarInStem() pose.Transform {
+	c.requireValid()
+	return c.barInStem
+}
+
+// LocalSketch returns the mounted handlebar's schematic sweep segment in HandlebarLocal.
+func (c ClampedHandlebar) LocalSketch() Sketch {
+	c.requireValid()
+	return c.bar.LocalSketch()
+}
+
+// HandlebarPlacement holds the Pose-valued sagittal landmarks, lateral grip
+// station, and node transform produced for a mounted handlebar in a target
+// coordinate system:
 //   - BarClamp: incoming stem bar-clamp attachment pose.
 //   - BarCenter: the handlebar's center at BarClamp, turned by the locked clamp
 //     angle relative to the stem.
 //   - HandGrip: sagittal hand-grip projection in the rolled handlebar orientation.
 //   - HandLateralMm: lateral grip coordinate (installed width/2 - GripInsetMm)
 //     preserved behind the 2D side projection.
+//   - BarInWorld: rigid transform mapping HandlebarLocal into the target
+//     coordinate system (omitted from JSON snapshots).
 type HandlebarPlacement struct {
 	BarClamp      pose.Pose
 	BarCenter     pose.Pose
 	HandGrip      pose.Pose
 	HandLateralMm float64
+	BarInWorld    pose.Transform `json:"-"`
 }
 
 // Place maps the mounted handlebar's landmarks through barClampInTarget
@@ -246,5 +283,6 @@ func (c ClampedHandlebar) Place(barClampInTarget pose.Transform) HandlebarPlacem
 		BarCenter:     barCenter,
 		HandGrip:      handGrip,
 		HandLateralMm: c.bar.HandLateralMm(),
+		BarInWorld:    barInTarget,
 	}
 }

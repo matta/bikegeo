@@ -8,6 +8,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -19,21 +20,21 @@ func testDefaultScoreWeights() assembly.ScoreWeights {
 }
 
 func sidFork(sag float64) assembly.ForkSetup {
-	return assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, Travel: assembly.Travel100, RakeMm: 44, Steerer: assembly.SteererTapered}, SagPct: sag}
+	return assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: sag}
 }
 
 func fox34Fork(sag float64) assembly.ForkSetup {
-	return assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 530, Travel: assembly.Travel120, RakeMm: 44, Steerer: assembly.SteererTapered}, SagPct: sag}
+	return assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 530, Travel: parts.Travel120, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: sag}
 }
 
 func fox34_130Fork(sag float64) assembly.ForkSetup {
-	return assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 544, Travel: assembly.Travel130, RakeMm: 44, Steerer: assembly.SteererTapered}, SagPct: sag}
+	return assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 544, Travel: parts.Travel130, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: sag}
 }
 
 func basisSetup() assembly.BikeSetup {
 	setup := fenrirFittingSetup()
 	setup.LowerCup = fenrirBasisCup()
-	setup.Fork = assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, Travel: assembly.TravelRigid, RakeMm: 54, Steerer: assembly.SteererBasis}}
+	setup.Fork = assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererBasis}}
 	return setup
 }
 
@@ -452,7 +453,7 @@ func TestFitOvalRejectsNonWorldPoints(t *testing.T) {
 		}
 	}()
 	_ = assembly.DefaultGripOval().NormalizedRadius(
-		pose.Origin(assembly.SteererLocal),
-		pose.NewPoint(assembly.SteererLocal, 12, 0),
+		pose.Origin(parts.SteererLocal),
+		pose.NewPoint(parts.SteererLocal, 12, 0),
 	)
 }

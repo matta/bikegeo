@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/parts"
 )
 
 // basisRange holds the inclusive [From, To] passing interval found by scanning
@@ -53,11 +53,11 @@ type basisSearchResult struct {
 }
 
 // evalBasis checks one (cup, a2c, rake) basis hypothesis across every size of f.
-func evalBasis(f catalog.Frame, cup assembly.LowerCupSetup, a2c, rake float64) (basisEval, error) {
+func evalBasis(f catalog.Frame, cup parts.LowerCupSetup, a2c, rake float64) (basisEval, error) {
 	if len(f.Sizes) == 0 {
 		return basisEval{}, fmt.Errorf("frame %q has no sizes", f.ID)
 	}
-	basisFork, err := assembly.NewBasisFork(a2c, rake)
+	basisFork, err := parts.NewBasisFork(a2c, rake)
 	if err != nil {
 		return basisEval{}, fmt.Errorf("A2C %v, rake %v: %w", a2c, rake, err)
 	}
@@ -98,16 +98,16 @@ func evalBasis(f catalog.Frame, cup assembly.LowerCupSetup, a2c, rake float64) (
 // searchBasis finds each size's implied basis A2C at (cup, rake), the minimax
 // and 0.5 mm-rounded A2C, the passing A2C and rake intervals, and direct
 // comparisons across compareRakes at the rounded A2C.
-func searchBasis(f catalog.Frame, cup assembly.LowerCupSetup, rake float64, compareRakes []float64) (basisSearchResult, error) {
+func searchBasis(f catalog.Frame, cup parts.LowerCupSetup, rake float64, compareRakes []float64) (basisSearchResult, error) {
 	if len(f.Sizes) == 0 {
 		return basisSearchResult{}, fmt.Errorf("frame %q has no sizes", f.ID)
 	}
 	const probeA2c = 480.0
-	baseFork, err := assembly.NewBasisFork(probeA2c, rake)
+	baseFork, err := parts.NewBasisFork(probeA2c, rake)
 	if err != nil {
 		return basisSearchResult{}, err
 	}
-	upFork, err := assembly.NewBasisFork(probeA2c+1, rake)
+	upFork, err := parts.NewBasisFork(probeA2c+1, rake)
 	if err != nil {
 		return basisSearchResult{}, err
 	}
@@ -334,7 +334,7 @@ func TestBasisSearchErrorsAndRakeIndependence(t *testing.T) {
 	}
 
 	krampus := mustFrame(t, "surly-krampus")
-	badCup := assembly.LowerCupSetup{Standard: assembly.LowerCupIS52, StackMm: 1}
+	badCup := parts.LowerCupSetup{Standard: parts.LowerCupIS52, StackMm: 1}
 	var ie *bounds.InputError
 	if _, err := evalBasis(krampus, badCup, 483, 47); !errors.As(err, &ie) || ie.Field != bounds.InputLowerCup {
 		t.Errorf("evalBasis(bad cup) = %v, want InputLowerCup", err)
@@ -346,10 +346,10 @@ func TestBasisSearchErrorsAndRakeIndependence(t *testing.T) {
 
 	// Regression guard: implied A2C depends on rake, so f.BasisFork.RakeMm() must not bleed into searchBasis.
 	f54 := mustFrame(t, "otso-fenrir-stainless")
-	bf54, _ := assembly.NewBasisFork(f54.BasisFork.BasisA2cMm(), 54)
+	bf54, _ := parts.NewBasisFork(f54.BasisFork.BasisA2cMm(), 54)
 	f54.BasisFork = bf54
 	f44 := f54
-	bf44, _ := assembly.NewBasisFork(f44.BasisFork.BasisA2cMm(), 44)
+	bf44, _ := parts.NewBasisFork(f44.BasisFork.BasisA2cMm(), 44)
 	f44.BasisFork = bf44
 	resFrom54, err := searchBasis(f54, f54.BasisLowerCup, 44, []float64{44})
 	if err != nil {

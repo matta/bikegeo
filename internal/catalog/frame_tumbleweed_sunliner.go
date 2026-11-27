@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Tumbleweed Sunliner.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // tumbleweedSunliner returns the Tumbleweed Sunliner.
 //
@@ -12,8 +14,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func tumbleweedSunliner() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:           "tumbleweed-sunliner",
@@ -22,7 +24,7 @@ func tumbleweedSunliner() Frame {
 		Year:         2024,
 		DefaultSize:  "L",
 		// hypothesis: legacy GeoHeadsetSpacerMm 13
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 13},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 13},
 		// hypothesis: legacy sunliner_440 (rigid) → 440 mm effective
 		BasisFork: mustBasisFork(440, 55),
 		// inferred from published digits (legacy)

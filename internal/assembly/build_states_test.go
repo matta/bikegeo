@@ -6,44 +6,38 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// TestBuildStaticVsDynamicRigidClamping verifies that a single clamped *Build
-// with a SuspensionFork (20% sag) and a LinkagePost ((-6, +5) mm sag step)
-// places saddle rails and handlebars at exact dynamic headings in DynamicWorld,
-// and when unloaded to StaticWorld via Place(Static) extends the fork, unloads
-// the seatpost cradle by (+6, -5) mm in shaft coordinates, and rotates all
-// frame-clamped landmarks rigidly about BB by (pitch_static − pitch_dynamic)
-// to < 1e-12 mm without re-leveling clamped joints.
 func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
-	frame, err := assembly.NewFrame(fenrirSizeLDims())
+	frame, err := parts.NewFrame(fenrirSizeLDims())
 	if err != nil {
 		t.Fatalf("NewFrame: %v", err)
 	}
-	fork, err := assembly.NewSuspensionFork(530.0, 44.0, assembly.Travel120, assembly.PhysicalSteererTapered, 20.0)
+	fork, err := parts.NewSuspensionFork(530.0, 44.0, parts.Travel120, parts.PhysicalSteererTapered, 20.0)
 	if err != nil {
 		t.Fatalf("NewSuspensionFork: %v", err)
 	}
-	fs, err := assembly.MateFrameset(frame, fenrirEc44Cup(), assembly.DefaultUpperStackMm, fork, fenrirWheels())
+	fs, err := assembly.MateFrameset(frame, fenrirEc44Cup(), parts.DefaultUpperStackMm, fork, fenrirWheels())
 	if err != nil {
 		t.Fatalf("MateFrameset: %v", err)
 	}
 
-	sagStep := pose.NewVector(assembly.SeatpostLocal, -6.0, 5.0)
-	post, err := assembly.NewLinkagePost(350.0, 100.0, 250.0, 7.0, 30.0, sagStep)
+	sagStep := pose.NewVector(parts.SeatpostLocal, -6.0, 5.0)
+	post, err := parts.NewLinkagePost(350.0, 100.0, 250.0, 7.0, 30.0, sagStep)
 	if err != nil {
 		t.Fatalf("NewLinkagePost: %v", err)
 	}
-	saddle, err := assembly.NewSaddle(sqlab610Dims())
+	saddle, err := parts.NewSaddle(sqlab610Dims())
 	if err != nil {
 		t.Fatalf("NewSaddle: %v", err)
 	}
-	stem, err := assembly.NewStem(40.0, 60.0, -6.0)
+	stem, err := parts.NewStem(40.0, 60.0, -6.0)
 	if err != nil {
 		t.Fatalf("NewStem: %v", err)
 	}
-	bar, err := assembly.NewHandlebar(persuader800Dims())
+	bar, err := parts.NewHandlebar(persuader800Dims())
 	if err != nil {
 		t.Fatalf("NewHandlebar: %v", err)
 	}
@@ -69,7 +63,6 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	dyn := build.Place(bounds.Dynamic)
 	stat := build.Place(bounds.Static)
 
-	// 1. State tags, bounds, and exact dynamic rail pitch / bar roll headings.
 	if dyn.State != bounds.Dynamic || stat.State != bounds.Static {
 		t.Fatalf("States = (%q, %q), want (dynamic, static)", dyn.State, stat.State)
 	}
@@ -79,7 +72,6 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	assertNear(t, "dynamic BarCenter heading", float64(dyn.Handlebar.BarCenter.HeadingDeg()), float64(-dynamicBarRoll), 1e-12)
 	assertNear(t, "dynamic HandGrip heading", float64(dyn.Handlebar.HandGrip.HeadingDeg()), float64(-dynamicBarRoll), 1e-12)
 
-	// Bounds carry provenance for all three clamped inputs.
 	if dyn.Bounds.SeatpostInsertion.Field != bounds.InputSeatpostInsertion || dyn.Bounds.SeatpostInsertion.Value != 150.0 {
 		t.Errorf("SeatpostInsertion bound = %+v", dyn.Bounds.SeatpostInsertion)
 	}
@@ -90,7 +82,6 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		t.Errorf("StemSpacers bound = %+v", dyn.Bounds.StemSpacers)
 	}
 
-	// 2. Unloading extends fork A2C from 506 mm to 530 mm and pitches frame nose-up.
 	assertNear(t, "dynamic fork A2C", dyn.Frameset.LowerCupBottom.Origin().DistanceTo(dyn.Frameset.ForkSteererBase.Origin()), 506.0, 1e-12)
 	assertNear(t, "static fork A2C", stat.Frameset.LowerCupBottom.Origin().DistanceTo(stat.Frameset.ForkSteererBase.Origin()), 530.0, 1e-12)
 	pitchDelta := stat.Frameset.PitchDeg() - dyn.Frameset.PitchDeg()
@@ -98,8 +89,6 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		t.Fatalf("expected positive pitchDelta on unload, got %v°", pitchDelta)
 	}
 
-	// 3. Every frame-clamped landmark (frame + stem + handlebar + seatpost shaft)
-	// rotates rigidly about BB by pitchDelta to < 1e-12 mm!
 	dynToStat := pose.NewTransform(bounds.DynamicWorld, bounds.StaticWorld, pose.Origin(bounds.StaticWorld), pitchDelta)
 	for _, lm := range []struct {
 		name string
@@ -125,10 +114,8 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		assertNear(t, lm.name+".Heading", float64(lm.stat.HeadingDeg()), float64(want.HeadingDeg()), 1e-12)
 	}
 
-	// 4. Seatpost cradle unloads by (+6, -5) mm in shaft coordinates (SeatpostLocal)
-	// while the clamped saddle rotates rigidly by pitchDelta without re-leveling.
-	unloadInShaft := pose.NewVector(assembly.SeatpostLocal, 6.0, -5.0)
-	unloadInStaticWorld := stat.Seatpost.SeatTubeTop.Anchor(assembly.SeatpostLocal).ApplyVector(unloadInShaft)
+	unloadInShaft := pose.NewVector(parts.SeatpostLocal, 6.0, -5.0)
+	unloadInStaticWorld := stat.Seatpost.SeatTubeTop.Anchor(parts.SeatpostLocal).ApplyVector(unloadInShaft)
 
 	for _, lm := range []struct {
 		name string
@@ -148,18 +135,15 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		assertNear(t, lm.name+".Heading", float64(lm.stat.HeadingDeg()), float64(rotated.HeadingDeg()), 1e-12)
 	}
 
-	// Confirm the saddle heading shifted by pitchDelta (no gyroscope re-leveling).
 	assertNear(t, "static BRP heading = dynamic + pitchDelta",
 		float64(stat.Saddle.BRP.HeadingDeg()), float64(dynamicRailPitch+pitchDelta), 1e-12)
 	assertNear(t, "static HandGrip heading = -dynamicBarRoll + pitchDelta",
 		float64(stat.Handlebar.HandGrip.HeadingDeg()), float64(-dynamicBarRoll+pitchDelta), 1e-12)
 
-	// Verify Summary matches Placement methods in both states.
 	assertNear(t, "dyn Summary.SaddleHeightMm", dyn.Summary.SaddleHeightMm, dyn.SaddleHeightMm(), 1e-12)
 	assertNear(t, "stat Summary.BrpToGripDistMm", stat.Summary.BrpToGripDistMm, stat.BrpToGripDistMm(), 1e-12)
 	assertNear(t, "stat Summary.TrailMm", stat.Summary.TrailMm, stat.Frameset.TrailMm(), 1e-12)
 
-	// Verify FrontCockpitDoF + FitToGrip works cleanly on SeatedFrameset.
 	lenRange, err := bounds.NewBoundedRange(40, 130, "min stem", "max stem")
 	if err != nil {
 		t.Fatalf("NewBoundedRange: %v", err)
@@ -181,7 +165,6 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	assertNear(t, "fitted spacers", fittedDyn.Bounds.StemSpacers.Value, 20.0, 1e-6)
 	assertNear(t, "fitted stem length", fittedDyn.Setup.Stem.LengthMm, 60.0, 1e-6)
 
-	// Verify invalid LoadState panics deterministically on Build.Place.
 	assertPanics(t, "Build.Place invalid LoadState", func() {
 		_ = build.Place(bounds.LoadState("bad"))
 	})
@@ -192,4 +175,59 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	if math.IsNaN(dyn.Summary.WheelbaseMm) {
 		t.Error("unexpected NaN WheelbaseMm")
 	}
+}
+
+func TestOtsoFenrirRearAndFrontCockpitsIntegration(t *testing.T) {
+	frame := fenrirSizeLFrame()
+	wheels := fenrirWheels()
+	basisFork := assembly.ForkSetup{
+		Spec: assembly.ForkSpec{StaticA2cMm: 495.0, RakeMm: 54.0, Steerer: parts.SteererBasis},
+	}
+	postSetup := assembly.SeatpostSetup{Spec: genericPostSpec(0), InsertionMm: 180.576}
+	saddleSetup := sqlab610DefaultSaddle()
+
+	bikeSetup := assembly.BikeSetup{
+		Frame:     frame,
+		LowerCup:  parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0.0},
+		Fork:      basisFork,
+		Wheels:    wheels,
+		Seatpost:  postSetup,
+		Saddle:    saddleSetup,
+		Stem:      fenrirDefaultStem(),
+		Handlebar: persuader800DefaultHandlebar(),
+	}
+	bike, err := placeBike(bikeSetup)
+	if err != nil {
+		t.Fatalf("PlaceBike: %v", err)
+	}
+	assertNear(t, "leveled BB to post top along seat axis", bike.SeatAxisToPostTopMm(), 709.424, 1e-9)
+	assertNear(t, "basis leveled |BRP - BB|", bike.SaddleHeightMm(), 746.008, 0.001)
+	assertNear(t, "seat tube top to shaft top", bike.Frameset.SeatTubeTop.Origin().DistanceTo(bike.Seatpost.ShaftTop.Origin()), postSetup.ExposedMm(), 1e-9)
+	assertNear(t, "RailClamp.Heading", float64(bike.Saddle.RailClamp.HeadingDeg()), float64(saddleSetup.RailPitchDeg), 1e-12)
+
+	// Installed Lithic fork default insertion check.
+	installedBike, err := placeBike(fenrirFittingSetup())
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNear(t, "installed Lithic |BRP - BB|", installedBike.SaddleHeightMm(), 745.619, 0.001)
+	assertNear(t, "installed Lithic BRP.X", installedBike.Saddle.BRP.Origin().X(), -155.065, 0.001)
+	assertNear(t, "installed Lithic BRP.Y", installedBike.Saddle.BRP.Origin().Y(), 729.317, 0.001)
+
+	// Installed Fox 34 120 mm at 20% sag front cockpit check.
+	foxSetup := bikeSetup
+	foxSetup.LowerCup = parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12.0}
+	foxSetup.Fork = assembly.ForkSetup{
+		Spec:   assembly.ForkSpec{StaticA2cMm: 530.0, Travel: parts.Travel120, RakeMm: 44.0, Steerer: parts.SteererTapered},
+		SagPct: 20.0,
+	}
+	foxSetup.Seatpost = assembly.SeatpostSetup{Spec: genericPostSpec(0), InsertionMm: 136.5}
+	foxBike, err := placeBike(foxSetup)
+	if err != nil {
+		t.Fatalf("PlaceBike Fox 34: %v", err)
+	}
+	assertNear(t, "HandLateralMm", foxBike.Handlebar.HandLateralMm, 330.0, 1e-12)
+	st := foxSetup.Stem
+	assertNear(t, "stack distance", foxBike.Frameset.HeadTubeTop.Origin().DistanceTo(foxBike.Stem.SteererClamp.Origin()), st.UpperStackMm+st.SpacersMm+st.ClampHeightMm/2.0, 1e-9)
+	assertNear(t, "stem length", foxBike.Stem.SteererClamp.Origin().DistanceTo(foxBike.Stem.BarClamp.Origin()), st.LengthMm, 1e-9)
 }

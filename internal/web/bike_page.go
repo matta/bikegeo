@@ -1,3 +1,6 @@
+// HTTP handler, form state echoing, and template view construction for the
+// single-bike inspector (/bike).
+
 package web
 
 import (
@@ -12,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
 )
 
@@ -59,7 +63,7 @@ func formatTrimmedFloat(v float64) string {
 // ", N% sag" for suspension forks and "(<EffectiveA2C>/<Rake>)" at the end.
 func forkCellName(modelName string, fork assembly.ForkSetup) string {
 	dims := fmt.Sprintf("(%s/%s)", formatTrimmedFloat(fork.EffectiveA2cMm()), formatTrimmedFloat(fork.Spec.RakeMm))
-	if fork.Spec.Travel == assembly.TravelRigid {
+	if fork.Spec.Travel == parts.TravelRigid {
 		return fmt.Sprintf("%s %s", modelName, dims)
 	}
 	return fmt.Sprintf("%s, %.0f%% sag %s", modelName, fork.SagPct, dims)
@@ -282,7 +286,7 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 		ExampleBrpY:          formatFormFloat(brp.Y()),
 		ExampleGripX:         formatFormFloat(grip.X()),
 		ExampleGripY:         formatFormFloat(grip.Y()),
-		MaxSpacersMm:         assembly.DefaultMaxSpacersMm,
+		MaxSpacersMm:         parts.DefaultMaxSpacersMm,
 		MinPostInsertionMm:   minPostIns,
 		MaxPostInsertionMm:   maxPostIns,
 		PostTotalLengthMm:    b.Post.TotalLengthMm(),
@@ -336,7 +340,7 @@ func basisForkNote(b query.Bike, selectedForkID string) string {
 	}
 	basisCup := b.Frame.BasisLowerCup
 	physCup := b.Frame.InstalledDims(b.Size).DefaultLowerCup
-	if basisCup.Standard == assembly.LowerCupBareHeadTube {
+	if basisCup.Standard == parts.LowerCupBareHeadTube {
 		return fmt.Sprintf(
 			"Chart Basis Fork: the published frame chart omits the lower headset cup (%s, %s mm), and these chart fields are locked. Physical fork pairings default to %s (%s mm) — switch to an installed fork to explore cup or sag changes.",
 			lowerCupStandardName(basisCup.Standard), query.FormatFloat(basisCup.StackMm),

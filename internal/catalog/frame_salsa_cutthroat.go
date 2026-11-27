@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Salsa Cutthroat.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // salsaCutthroat returns the Salsa Cutthroat.
 //
@@ -12,8 +14,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func salsaCutthroat() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType IS52; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore52Integrated,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupIS52, StackMm: 1},
+		LowerBore:       parts.Bore52Integrated,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupIS52, StackMm: 1},
 	}
 	return Frame{
 		ID:           "salsa-cutthroat",
@@ -22,7 +24,7 @@ func salsaCutthroat() Frame {
 		Year:         2024,
 		DefaultSize:  "56cm",
 		// hypothesis: legacy GeoHeadsetSpacerMm 0, the bare head tube
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupBareHeadTube, StackMm: 0},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0},
 		// hypothesis: legacy sid_100 @ 25% sag → 481 mm effective
 		BasisFork: mustBasisFork(481, 51),
 		// inferred from published digits (legacy)

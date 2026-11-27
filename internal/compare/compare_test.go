@@ -10,57 +10,58 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-func mustFrame(dims assembly.FrameDimensions) assembly.Frame {
-	f, err := assembly.NewFrame(dims)
+func mustFrame(dims parts.FrameDimensions) parts.Frame {
+	f, err := parts.NewFrame(dims)
 	if err != nil {
 		panic(err)
 	}
 	return f
 }
 
-func rigidForkBuilder(staticA2cMm, rakeMm float64, steerer assembly.PhysicalSteerer) func(float64) (compare.PhysicalFork, error) {
-	return func(float64) (compare.PhysicalFork, error) {
-		return assembly.NewRigidFork(staticA2cMm, rakeMm, steerer)
+func rigidForkBuilder(staticA2cMm, rakeMm float64, steerer parts.PhysicalSteerer) func(float64) (parts.PhysicalFork, error) {
+	return func(float64) (parts.PhysicalFork, error) {
+		return parts.NewRigidFork(staticA2cMm, rakeMm, steerer)
 	}
 }
 
-func suspensionForkBuilder(staticA2cMm, rakeMm float64, travel assembly.ForkTravel, steerer assembly.PhysicalSteerer) func(float64) (compare.PhysicalFork, error) {
-	return func(sagPct float64) (compare.PhysicalFork, error) {
-		return assembly.NewSuspensionFork(staticA2cMm, rakeMm, travel, steerer, sagPct)
+func suspensionForkBuilder(staticA2cMm, rakeMm float64, travel parts.ForkTravel, steerer parts.PhysicalSteerer) func(float64) (parts.PhysicalFork, error) {
+	return func(sagPct float64) (parts.PhysicalFork, error) {
+		return parts.NewSuspensionFork(staticA2cMm, rakeMm, travel, steerer, sagPct)
 	}
 }
 
 // All fixture values below are copied from the catalog definitions for test isolation.
 func fixtureFrames() []compare.Frame {
-	ec44 := assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12}
+	ec44 := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12}
 	return []compare.Frame{
 		{
 			ID: "surly-krampus",
 			Sizes: []compare.Size{
 				{
 					Name: "L",
-					Frame: mustFrame(assembly.FrameDimensions{
+					Frame: mustFrame(parts.FrameDimensions{
 						ReachMm: 448, StackMm: 612, HeadTubeAngleDeg: 69, SeatTubeAngleDeg: 73,
 						HeadTubeLengthMm: 110, BbDropMm: 65, ChainstayMm: 435, SeatTubeLengthMm: 470,
-						LowerBore: assembly.Bore44Pressed, DefaultLowerCup: ec44,
+						LowerBore: parts.Bore44Pressed, DefaultLowerCup: ec44,
 					}),
 				},
 				{
 					Name: "XL",
-					Frame: mustFrame(assembly.FrameDimensions{
+					Frame: mustFrame(parts.FrameDimensions{
 						ReachMm: 470, StackMm: 621, HeadTubeAngleDeg: 69, SeatTubeAngleDeg: 73,
 						HeadTubeLengthMm: 120, BbDropMm: 65, ChainstayMm: 435, SeatTubeLengthMm: 521,
-						LowerBore: assembly.Bore44Pressed, DefaultLowerCup: ec44,
+						LowerBore: parts.Bore44Pressed, DefaultLowerCup: ec44,
 					}),
 				},
 			},
 			Forks: []compare.Fork{
-				{ID: "surly_krampus_483", Travel: assembly.TravelRigid, Build: rigidForkBuilder(483, 47, assembly.PhysicalSteererStraight118)},
-				{ID: "fox34_120-534x44", Travel: assembly.Travel120, Build: suspensionForkBuilder(534, 44, assembly.Travel120, assembly.PhysicalSteererTapered)},
-				{ID: "fox34_120-534x51", Travel: assembly.Travel120, Build: suspensionForkBuilder(534, 51, assembly.Travel120, assembly.PhysicalSteererTapered)},
+				{ID: "surly_krampus_483", Travel: parts.TravelRigid, Build: rigidForkBuilder(483, 47, parts.PhysicalSteererStraight118)},
+				{ID: "fox34_120-534x44", Travel: parts.Travel120, Build: suspensionForkBuilder(534, 44, parts.Travel120, parts.PhysicalSteererTapered)},
+				{ID: "fox34_120-534x51", Travel: parts.Travel120, Build: suspensionForkBuilder(534, 51, parts.Travel120, parts.PhysicalSteererTapered)},
 			},
 		},
 		{
@@ -68,26 +69,26 @@ func fixtureFrames() []compare.Frame {
 			Sizes: []compare.Size{
 				{
 					Name: "L",
-					Frame: mustFrame(assembly.FrameDimensions{
+					Frame: mustFrame(parts.FrameDimensions{
 						ReachMm: 428, StackMm: 642, HeadTubeAngleDeg: 68.25, SeatTubeAngleDeg: 75.25,
 						HeadTubeLengthMm: 140, BbDropMm: 72, ChainstayMm: 450, SeatTubeLengthMm: 490,
-						MaxPostInsertionMm: 290, LowerBore: assembly.Bore44Pressed, DefaultLowerCup: ec44,
+						MaxPostInsertionMm: 290, LowerBore: parts.Bore44Pressed, DefaultLowerCup: ec44,
 					}),
 				},
 				{
 					Name: "XL",
-					Frame: mustFrame(assembly.FrameDimensions{
+					Frame: mustFrame(parts.FrameDimensions{
 						ReachMm: 441, StackMm: 660, HeadTubeAngleDeg: 68.25, SeatTubeAngleDeg: 75.25,
 						HeadTubeLengthMm: 160, BbDropMm: 72, ChainstayMm: 450, SeatTubeLengthMm: 530,
-						LowerBore: assembly.Bore44Pressed, DefaultLowerCup: ec44,
+						LowerBore: parts.Bore44Pressed, DefaultLowerCup: ec44,
 					}),
 				},
 			},
 			Forks: []compare.Fork{
-				{ID: "lithic_carbon_mountain-495x44", Travel: assembly.TravelRigid, Build: rigidForkBuilder(495, 44, assembly.PhysicalSteererTapered)},
-				{ID: "lithic_carbon_mountain-498x51.5", Travel: assembly.TravelRigid, Build: rigidForkBuilder(498, 51.5, assembly.PhysicalSteererTapered)},
-				{ID: "sid_100-506x44", Travel: assembly.Travel100, Build: suspensionForkBuilder(506, 44, assembly.Travel100, assembly.PhysicalSteererTapered)},
-				{ID: "sid_100-506x51", Travel: assembly.Travel100, Build: suspensionForkBuilder(506, 51, assembly.Travel100, assembly.PhysicalSteererTapered)},
+				{ID: "lithic_carbon_mountain-495x44", Travel: parts.TravelRigid, Build: rigidForkBuilder(495, 44, parts.PhysicalSteererTapered)},
+				{ID: "lithic_carbon_mountain-498x51.5", Travel: parts.TravelRigid, Build: rigidForkBuilder(498, 51.5, parts.PhysicalSteererTapered)},
+				{ID: "sid_100-506x44", Travel: parts.Travel100, Build: suspensionForkBuilder(506, 44, parts.Travel100, parts.PhysicalSteererTapered)},
+				{ID: "sid_100-506x51", Travel: parts.Travel100, Build: suspensionForkBuilder(506, 51, parts.Travel100, parts.PhysicalSteererTapered)},
 			},
 		},
 	}
@@ -108,9 +109,9 @@ func fixtureStems() []assembly.StemOption {
 	}
 }
 
-func persuaderBar() assembly.Handlebar {
-	bar, err := assembly.NewHandlebar(assembly.HandlebarDimensions{
-		StockWidthMm: 800, CurrentWidthMm: 800, StatedRiseMm: 50, RiseMode: assembly.RiseModeBarEndCenter,
+func persuaderBar() parts.Handlebar {
+	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
+		StockWidthMm: 800, CurrentWidthMm: 800, StatedRiseMm: 50, RiseMode: parts.RiseModeBarEndCenter,
 		BacksweepDeg: 20, UpsweepDeg: 4, BendStartMm: 135, GripInsetMm: 70,
 	})
 	if err != nil {
@@ -119,9 +120,9 @@ func persuaderBar() assembly.Handlebar {
 	return bar
 }
 
-func sqlab311Bar() assembly.Handlebar {
-	bar, err := assembly.NewHandlebar(assembly.HandlebarDimensions{
-		StockWidthMm: 740, CurrentWidthMm: 740, StatedRiseMm: 50, RiseMode: assembly.RiseModeStandardKnuckle,
+func sqlab311Bar() parts.Handlebar {
+	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
+		StockWidthMm: 740, CurrentWidthMm: 740, StatedRiseMm: 50, RiseMode: parts.RiseModeStandardKnuckle,
 		BacksweepDeg: 16, UpsweepDeg: 5, BendStartMm: 100.0, GripInsetMm: 70,
 	})
 	if err != nil {
@@ -130,16 +131,16 @@ func sqlab311Bar() assembly.Handlebar {
 	return bar
 }
 
-func fixtureSeatpost() assembly.RigidPost {
-	post, err := assembly.NewRigidPost(350, 100, 250, 12, 30)
+func fixtureSeatpost() parts.RigidPost {
+	post, err := parts.NewRigidPost(350, 100, 250, 12, 30)
 	if err != nil {
 		panic(err)
 	}
 	return post
 }
 
-func fixtureSaddle() assembly.Saddle {
-	saddle, err := assembly.NewSaddle(assembly.SaddleDimensions{
+func fixtureSaddle() parts.Saddle {
+	saddle, err := parts.NewSaddle(parts.SaddleDimensions{
 		RailCenterToBrpMm: 32, RailCenterToSitBonesMm: -48, RailToBrpHeightMm: 45,
 		SitBonesElevationMm: 10, RailLengthMm: 60,
 	})
@@ -158,12 +159,12 @@ func fixtureRequest() compare.Request {
 		Seatpost:          fixtureSeatpost(),
 		Saddle:            fixtureSaddle(),
 		DynamicRailPitch:  0,
-		UpperStackMm:      assembly.DefaultUpperStackMm,
-		MaxSpacersMm:      assembly.DefaultMaxSpacersMm,
+		UpperStackMm:      parts.DefaultUpperStackMm,
+		MaxSpacersMm:      parts.DefaultMaxSpacersMm,
 		StemClampHeightMm: 40,
 		Stems:             fixtureStems(),
 		SpacerStepMm:      5,
-		Handlebars:        []assembly.Handlebar{persuaderBar()},
+		Handlebars:        []parts.Handlebar{persuaderBar()},
 		HasBarOptions:     false,
 		DynamicBarRoll:    0,
 		Target:            assembly.FitTarget{BRP: &brp, HandGrip: &grip},
@@ -299,7 +300,7 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 
 	for i, row := range ranking.Rows {
 		f := frameByID[row.FrameID]
-		var framePart assembly.Frame
+		var framePart parts.Frame
 		for _, sz := range f.Sizes {
 			if sz.Name == row.Size {
 				framePart = sz.Frame
@@ -345,7 +346,7 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 
 func TestRankAllHandlebars(t *testing.T) {
 	req := fixtureRequest()
-	req.Handlebars = []assembly.Handlebar{persuaderBar(), sqlab311Bar()}
+	req.Handlebars = []parts.Handlebar{persuaderBar(), sqlab311Bar()}
 	req.HasBarOptions = true
 	ranking, err := compare.Rank(req)
 	if err != nil {
@@ -411,7 +412,7 @@ func TestRankPrunes(t *testing.T) {
 }
 
 func TestRankRejectsInvalidRequests(t *testing.T) {
-	deepPost, err := assembly.NewRigidPost(350, 300, 320, 12, 30)
+	deepPost, err := parts.NewRigidPost(350, 300, 320, 12, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +431,7 @@ func TestRankRejectsInvalidRequests(t *testing.T) {
 		{"empty fork ID", func(r *compare.Request) { r.Frames[0].Forks[1].ID = "" }, []string{`frame "surly-krampus" fork 1 has an empty ID`}},
 		{"duplicate fork", func(r *compare.Request) { r.Frames[0].Forks[1].ID = krampusForkID }, []string{`frame "surly-krampus" has duplicate fork "surly_krampus_483"`}},
 		{"missing fork builder", func(r *compare.Request) { r.Frames[0].Forks[0].Build = nil }, []string{"has no fork builder"}},
-		{"unsupported travel", func(r *compare.Request) { r.Frames[0].Forks[1].Travel = assembly.ForkTravel(110) }, []string{"has unsupported travel 110 mm"}},
+		{"unsupported travel", func(r *compare.Request) { r.Frames[0].Forks[1].Travel = parts.ForkTravel(110) }, []string{"has unsupported travel 110 mm"}},
 		{"no seatpost", func(r *compare.Request) { r.Seatpost = nil }, []string{"compare needs a seatpost"}},
 		{"no handlebars", func(r *compare.Request) { r.Handlebars = nil }, []string{"compare needs at least one handlebar"}},
 		{"no BRP", func(r *compare.Request) { r.Target.BRP = nil }, []string{"compare needs a BRP target"}},
@@ -463,22 +464,22 @@ func TestRankRejectsInvalidRequests(t *testing.T) {
 // TestRankRejectsInvalidForkLowerCups checks that MateFrameset's canonical SHIS
 // validation rejects every illegal per-fork lower headset cup.
 func TestRankRejectsInvalidForkLowerCups(t *testing.T) {
-	cup := func(std assembly.LowerCupStandard, stack float64) assembly.LowerCupSetup {
-		return assembly.LowerCupSetup{Standard: std, StackMm: stack}
+	cup := func(std parts.LowerCupStandard, stack float64) parts.LowerCupSetup {
+		return parts.LowerCupSetup{Standard: std, StackMm: stack}
 	}
 	cases := []struct {
 		name     string
 		forkIdx  int
-		lowerCup assembly.LowerCupSetup
+		lowerCup parts.LowerCupSetup
 		want     string
 	}{
-		{"bare head tube", 0, cup(assembly.LowerCupBareHeadTube, 0), "needs a physical lower cup"},
+		{"bare head tube", 0, cup(parts.LowerCupBareHeadTube, 0), "needs a physical lower cup"},
 		{"unknown standard", 0, cup("nope", 4), "unknown or missing lower headset cup standard"},
-		{"negative stack", 0, cup(assembly.LowerCupZS44, -1), "non-negative"},
-		{"NaN stack", 0, cup(assembly.LowerCupZS44, math.NaN()), "finite"},
-		{"Inf stack", 0, cup(assembly.LowerCupZS44, math.Inf(1)), "finite"},
-		{"wrong standard for bore", 0, cup(assembly.LowerCupEC34, 12), "needs a 34_pressed head tube bore"},
-		{"ZS44 with tapered steerer", 1, cup(assembly.LowerCupZS44, 4), "does not fit a tapered steerer"},
+		{"negative stack", 0, cup(parts.LowerCupZS44, -1), "non-negative"},
+		{"NaN stack", 0, cup(parts.LowerCupZS44, math.NaN()), "finite"},
+		{"Inf stack", 0, cup(parts.LowerCupZS44, math.Inf(1)), "finite"},
+		{"wrong standard for bore", 0, cup(parts.LowerCupEC34, 12), "needs a 34_pressed head tube bore"},
+		{"ZS44 with tapered steerer", 1, cup(parts.LowerCupZS44, 4), "does not fit a tapered steerer"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -497,20 +498,20 @@ func TestRankRejectsInvalidForkLowerCups(t *testing.T) {
 func TestRankUsesForkLowerCup(t *testing.T) {
 	req := fixtureRequest()
 	req.Frames = req.Frames[:1]
-	req.Frames[0].Forks[0].LowerCup = assembly.LowerCupSetup{Standard: assembly.LowerCupZS44, StackMm: 4}
-	req.Frames[0].Forks[1].LowerCup = assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12}
+	req.Frames[0].Forks[0].LowerCup = parts.LowerCupSetup{Standard: parts.LowerCupZS44, StackMm: 4}
+	req.Frames[0].Forks[1].LowerCup = parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12}
 	ranking, err := compare.Rank(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := map[string]assembly.LowerCupSetup{}
+	seen := map[string]parts.LowerCupSetup{}
 	for _, row := range ranking.Rows {
 		seen[row.ForkID] = row.Build.Placement.Setup.LowerCup
 	}
-	if got := seen[krampusForkID]; got.Standard != assembly.LowerCupZS44 || got.StackMm != 4 {
+	if got := seen[krampusForkID]; got.Standard != parts.LowerCupZS44 || got.StackMm != 4 {
 		t.Errorf("straight fork cup = %+v, want ZS44 4", got)
 	}
-	if got := seen[foxForkID]; got.Standard != assembly.LowerCupEC44 || got.StackMm != 12 {
+	if got := seen[foxForkID]; got.Standard != parts.LowerCupEC44 || got.StackMm != 12 {
 		t.Errorf("tapered fork cup = %+v, want EC44 12", got)
 	}
 }

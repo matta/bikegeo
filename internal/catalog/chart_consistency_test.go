@@ -10,6 +10,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -73,12 +74,12 @@ func chartMismatches(unpitched assembly.FramesetPlacement, publishedWheelbaseMm 
 	}
 }
 
-func unpitchedBasisFrameset(dims assembly.FrameDimensions, cup assembly.LowerCupSetup, fork assembly.BasisFork) (assembly.FramesetPlacement, error) {
-	frame, err := assembly.NewFrame(dims)
+func unpitchedBasisFrameset(dims parts.FrameDimensions, cup parts.LowerCupSetup, fork parts.BasisFork) (assembly.FramesetPlacement, error) {
+	frame, err := parts.NewFrame(dims)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fs, err := assembly.MateFrameset(frame, cup, assembly.DefaultUpperStackMm, fork, wheels)
+	fs, err := assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork, wheels)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
@@ -189,11 +190,11 @@ func (c chartConsistency) Err() error {
 		}
 		listed := "no rounded columns"
 		if len(chk.Terms) > 0 {
-			parts := make([]string, len(chk.Terms))
+			strs := make([]string, len(chk.Terms))
 			for i, term := range chk.Terms {
-				parts[i] = fmt.Sprintf("%s %.2f mm", term.Column, term.Mm)
+				strs[i] = fmt.Sprintf("%s %.2f mm", term.Column, term.Mm)
 			}
-			listed = strings.Join(parts, ", ")
+			listed = strings.Join(strs, ", ")
 		}
 		budgetLabel := "rounding budget"
 		if chk.AllowanceMm > 0 {
@@ -442,12 +443,12 @@ func TestCheckChartConsistencyUnpublishedWheelbase(t *testing.T) {
 
 func TestCheckChartConsistencyRejectsMismatchedBasisCup(t *testing.T) {
 	f, s := fenrirL(t)
-	f.BasisLowerCup = assembly.LowerCupSetup{Standard: assembly.LowerCupIS52, StackMm: 0}
+	f.BasisLowerCup = parts.LowerCupSetup{Standard: parts.LowerCupIS52, StackMm: 0}
 	var inputErr *bounds.InputError
 	if err := checkChartConsistency(f, s); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputLowerCup {
 		t.Errorf("checkChartConsistency error = %v, want InputLowerCup", err)
 	}
-	f.BasisLowerCup = assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12}
+	f.BasisLowerCup = parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12}
 	if err := checkChartConsistency(f, s); err != nil && errors.As(err, &inputErr) && inputErr.Field == bounds.InputLowerCup {
 		t.Errorf("matching cup rejected as a headset error: %v", err)
 	}

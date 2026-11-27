@@ -11,6 +11,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -36,23 +37,23 @@ func fenrirPartOptions() testPartOptions {
 func sqlab311Flx12x15Handlebar() assembly.HandlebarSetup {
 	return assembly.HandlebarSetup{
 		StockWidthMm: 740, CurrentWidthMm: 740, BacksweepDeg: 12, UpsweepDeg: 4,
-		StatedRiseMm: 15, RiseMode: assembly.RiseModeStandardKnuckle, BendStartMm: 68.5,
+		StatedRiseMm: 15, RiseMode: parts.RiseModeStandardKnuckle, BendStartMm: 68.5,
 		GripInsetMm: 70, BarRollDeg: 0,
 	}
 }
 
 func twoBarOptions() testPartOptions {
-	parts := fenrirPartOptions()
-	parts.Handlebars = []assembly.HandlebarSetup{persuader800DefaultHandlebar(), sqlab311Flx12x15Handlebar()}
-	return parts
+	opts := fenrirPartOptions()
+	opts.Handlebars = []assembly.HandlebarSetup{persuader800DefaultHandlebar(), sqlab311Flx12x15Handlebar()}
+	return opts
 }
 
 // fenrirForkOptions returns the configurations in fixture order: Lithic
 // rigid; SID at 15, 20% sag; Fox 34 at 15, 20, 25% sag; all on the EC44 12 mm cup.
 func fenrirForkOptions() []testForkOption {
-	lithic := assembly.ForkSpec{StaticA2cMm: 495, Travel: assembly.TravelRigid, RakeMm: 54, Steerer: assembly.SteererTapered}
-	sid := assembly.ForkSpec{StaticA2cMm: 506, Travel: assembly.Travel100, RakeMm: 44, Steerer: assembly.SteererTapered}
-	fox34 := assembly.ForkSpec{StaticA2cMm: 530, Travel: assembly.Travel120, RakeMm: 44, Steerer: assembly.SteererTapered}
+	lithic := assembly.ForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererTapered}
+	sid := assembly.ForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}
+	fox34 := assembly.ForkSpec{StaticA2cMm: 530, Travel: parts.Travel120, RakeMm: 44, Steerer: parts.SteererTapered}
 	cup := fenrirEc44Cup()
 	return []testForkOption{
 		{Fork: assembly.ForkSetup{Spec: lithic}, LowerCup: cup},
@@ -65,14 +66,14 @@ func fenrirForkOptions() []testForkOption {
 }
 
 func fenrirMultiForkOptions() testPartOptions {
-	parts := fenrirPartOptions()
-	parts.Forks = fenrirForkOptions()
-	return parts
+	opts := fenrirPartOptions()
+	opts.Forks = fenrirForkOptions()
+	return opts
 }
 
-func mustFitBuildsWith(t *testing.T, setup assembly.BikeSetup, target assembly.FitTarget, parts testPartOptions, limit int) assembly.BuildRanking {
+func mustFitBuildsWith(t *testing.T, setup assembly.BikeSetup, target assembly.FitTarget, opts testPartOptions, limit int) assembly.BuildRanking {
 	t.Helper()
-	result, err := fitBuilds(setup, target, parts, testDefaultScoreWeights(), limit)
+	result, err := fitBuilds(setup, target, opts, testDefaultScoreWeights(), limit)
 	if err != nil {
 		t.Fatalf("FitBuilds: %v", err)
 	}
@@ -326,19 +327,19 @@ func TestFitBuildsKeepsSubmittedBarByDefault(t *testing.T) {
 func TestFitBuildsChoosesAmongHandlebars(t *testing.T) {
 	setup := fenrirFittingSetup()
 	target := assembly.FitTarget{HandGrip: &fitReportGrip}
-	parts := twoBarOptions()
-	full := mustFitBuildsWith(t, setup, target, parts, 140)
+	opts := twoBarOptions()
+	full := mustFitBuildsWith(t, setup, target, opts, 140)
 	if full.Evaluated != 140 || len(full.Builds) != 140 {
 		t.Fatalf("evaluated %d, returned %d, want 140 each", full.Evaluated, len(full.Builds))
 	}
 	var counts [2]int
 	for i, c := range full.Builds {
 		index := c.HandlebarIndex
-		if !c.HasHandlebarOption || index < 0 || index >= len(parts.Handlebars) {
+		if !c.HasHandlebarOption || index < 0 || index >= len(opts.Handlebars) {
 			t.Fatalf("rank %d handlebar index = %d, want 0 or 1", i+1, index)
 		}
 		counts[index]++
-		if c.Placement.Setup.Handlebar != parts.Handlebars[index] {
+		if c.Placement.Setup.Handlebar != opts.Handlebars[index] {
 			t.Errorf("rank %d did not install handlebar option %d", i+1, index)
 		}
 	}
@@ -432,19 +433,19 @@ func TestFitBuildsKeepsSubmittedForkByDefault(t *testing.T) {
 
 func TestFitBuildsChoosesAmongForks(t *testing.T) {
 	setup := fenrirFittingSetup()
-	parts := fenrirMultiForkOptions()
-	full := mustFitBuildsWith(t, setup, assembly.FitTarget{HandGrip: &fitReportGrip}, parts, 420)
+	opts := fenrirMultiForkOptions()
+	full := mustFitBuildsWith(t, setup, assembly.FitTarget{HandGrip: &fitReportGrip}, opts, 420)
 	if full.Evaluated != 420 || len(full.Builds) != 420 {
 		t.Fatalf("evaluated %d, returned %d, want 420 each", full.Evaluated, len(full.Builds))
 	}
 	var counts [6]int
 	for i, c := range full.Builds {
 		index := c.ForkIndex
-		if !c.HasForkOption || index < 0 || index >= len(parts.Forks) {
+		if !c.HasForkOption || index < 0 || index >= len(opts.Forks) {
 			t.Fatalf("rank %d has invalid fork option index %d", i+1, index)
 		}
 		counts[index]++
-		if c.Placement.Setup.Fork != parts.Forks[index].Fork || c.Placement.Setup.LowerCup != parts.Forks[index].LowerCup {
+		if c.Placement.Setup.Fork != opts.Forks[index].Fork || c.Placement.Setup.LowerCup != opts.Forks[index].LowerCup {
 			t.Errorf("rank %d did not install fork configuration %d", i+1, index)
 		}
 	}
@@ -463,13 +464,13 @@ func TestFitBuildsChoosesAmongForks(t *testing.T) {
 func TestFitBuildsRefitsSaddlePerFork(t *testing.T) {
 	setup := fenrirFittingSetup()
 	target := assembly.FitTarget{BRP: &fitReportBRP, HandGrip: &fitReportGrip}
-	parts := fenrirMultiForkOptions()
-	full := mustFitBuildsWith(t, setup, target, parts, 420)
+	opts := fenrirMultiForkOptions()
+	full := mustFitBuildsWith(t, setup, target, opts, 420)
 	if full.Evaluated != 420 || len(full.Builds) != 420 {
 		t.Fatalf("evaluated %d, returned %d, want 420 each", full.Evaluated, len(full.Builds))
 	}
 	var saddles [6]assembly.BikeSetup
-	for i, fork := range parts.Forks {
+	for i, fork := range opts.Forks {
 		base := setup
 		base.Fork, base.LowerCup = fork.Fork, fork.LowerCup
 		saddles[i] = mustFit(t, base, fitReportBRP).Placement.Setup
@@ -679,52 +680,52 @@ func TestFitBuildsErrors(t *testing.T) {
 
 func TestPartOptionsValidation(t *testing.T) {
 	for _, step := range []float64{0, -5, math.NaN(), math.Inf(1)} {
-		parts := fenrirPartOptions()
-		parts.SpacerStepMm = step
-		if parts.Validate() == nil {
+		opts := fenrirPartOptions()
+		opts.SpacerStepMm = step
+		if opts.Validate() == nil {
 			t.Errorf("accepted spacer step %v", step)
 		}
 	}
-	parts := fenrirPartOptions()
-	parts.Stems = nil
-	if parts.Validate() == nil {
+	opts := fenrirPartOptions()
+	opts.Stems = nil
+	if opts.Validate() == nil {
 		t.Error("accepted empty stems")
 	}
-	parts = fenrirPartOptions()
-	parts.Stems = append(parts.Stems, assembly.StemOption{LengthMm: 70, AngleDeg: 0, Score: 50})
-	if err := parts.Validate(); err == nil || !strings.Contains(err.Error(), "duplicates") {
+	opts = fenrirPartOptions()
+	opts.Stems = append(opts.Stems, assembly.StemOption{LengthMm: 70, AngleDeg: 0, Score: 50})
+	if err := opts.Validate(); err == nil || !strings.Contains(err.Error(), "duplicates") {
 		t.Errorf("expected duplicate stem error, got %v", err)
 	}
-	parts = fenrirPartOptions()
-	parts.Stems[0].Score = 101
-	if parts.Validate() == nil {
+	opts = fenrirPartOptions()
+	opts.Stems[0].Score = 101
+	if opts.Validate() == nil {
 		t.Error("accepted invalid stem")
 	}
 	if err := twoBarOptions().Validate(); err != nil {
 		t.Errorf("valid handlebars: %v", err)
 	}
-	parts = twoBarOptions()
-	parts.Handlebars[0].BarRollDeg = 5
-	if err := parts.Validate(); err == nil || !strings.Contains(err.Error(), "BarRollDeg") {
+	opts = twoBarOptions()
+	opts.Handlebars[0].BarRollDeg = 5
+	if err := opts.Validate(); err == nil || !strings.Contains(err.Error(), "BarRollDeg") {
 		t.Errorf("expected BarRollDeg error, got %v", err)
 	}
-	parts = twoBarOptions()
-	parts.Handlebars[0].GripInsetMm = 0
-	_, want := placeHandlebar(pose.OriginPose(bounds.DynamicWorld), parts.Handlebars[0])
-	if err := parts.Validate(); want == nil || err == nil || !strings.Contains(err.Error(), want.Error()) {
+	opts = twoBarOptions()
+	opts.Handlebars[0].GripInsetMm = 0
+	_, want := placeHandlebar(pose.OriginPose(bounds.DynamicWorld), opts.Handlebars[0])
+	if err := opts.Validate(); want == nil || err == nil || !strings.Contains(err.Error(), want.Error()) {
 		t.Errorf("handlebar option grip inset error = %v, want %v", err, want)
 	}
-	parts = fenrirMultiForkOptions()
-	if err := parts.Validate(); err != nil {
+	opts = fenrirMultiForkOptions()
+	if err := opts.Validate(); err != nil {
 		t.Errorf("valid fork configurations: %v", err)
 	}
-	parts.Forks[1].Fork.SagPct = 150
-	if err := parts.Validate(); err == nil || !strings.Contains(err.Error(), "fork option 1: fork sag") {
+	opts.Forks[1].Fork.SagPct = 150
+	if err := opts.Validate(); err == nil || !strings.Contains(err.Error(), "fork option 1: fork sag") {
 		t.Errorf("expected fork option sag error, got %v", err)
 	}
-	parts = fenrirMultiForkOptions()
-	parts.Forks[0].LowerCup.StackMm = 0
-	if err := parts.Validate(); err == nil || !strings.Contains(err.Error(), "fork option 0 lower cup") {
+	opts = fenrirMultiForkOptions()
+	opts.Forks[0].LowerCup.StackMm = 0
+	if err := opts.Validate(); err == nil || !strings.Contains(err.Error(), "fork option 0 lower cup") {
 		t.Errorf("expected fork option lower cup error, got %v", err)
 	}
 }

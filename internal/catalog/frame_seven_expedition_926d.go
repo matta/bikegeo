@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Seven Expedition 926d.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // sevenExpedition926d returns the Seven Expedition 926d.
 //
@@ -14,8 +16,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func sevenExpedition926d() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:           "seven-expedition-926d",
@@ -24,7 +26,7 @@ func sevenExpedition926d() Frame {
 		Year:         2025,
 		DefaultSize:  "S 58cm",
 		// hypothesis: legacy GeoHeadsetSpacerMm 10
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 10},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 10},
 		// hypothesis: legacy enve_mountain_472 (rigid) → 472 mm effective
 		BasisFork: mustBasisFork(472, 55),
 		// inferred from published digits (legacy)

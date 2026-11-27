@@ -1,3 +1,6 @@
+// Continuous 2-DoF rear and front cockpit fitting against BRP and HandGrip
+// targets, plus required seatpost setback solving.
+
 package assembly
 
 import (
@@ -5,6 +8,7 @@ import (
 	"math"
 
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -73,7 +77,7 @@ type FrontCockpitDoF struct {
 	stemAngleDeg      pose.Deg
 	stemClampHeightMm float64
 	stemLenRange      bounds.BoundedRange
-	bar               Handlebar
+	bar               parts.Handlebar
 	dynamicBarRollDeg pose.Deg
 	probeBuild        *Build
 	probePlacement    Placement
@@ -87,18 +91,20 @@ func OpenFrontCockpit(
 	stemAngleDeg pose.Deg,
 	stemClampHeightMm float64,
 	stemLenRange bounds.BoundedRange,
-	bar Handlebar,
+	bar parts.Handlebar,
 	dynamicBarRollDeg pose.Deg,
 ) (*FrontCockpitDoF, error) {
 	seated.requireValid()
-	bar.requireValid()
+	if !bar.Valid() {
+		panic("assembly: invalid Handlebar")
+	}
 	if !stemLenRange.Valid() || !isFinite(stemLenRange.Min()) || !isFinite(stemLenRange.Max()) || stemLenRange.Min() <= 0 {
 		return nil, fmt.Errorf("stem length range must be finite with 0 < min <= max")
 	}
 	if !isFinite(float64(dynamicBarRollDeg)) {
 		return nil, invalidInput(bounds.InputHandlebarRoll, "handlebar roll must be finite, got %v°", dynamicBarRollDeg)
 	}
-	probeStem, err := NewStem(stemClampHeightMm, stemLenRange.Min(), stemAngleDeg)
+	probeStem, err := parts.NewStem(stemClampHeightMm, stemLenRange.Min(), stemAngleDeg)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +167,7 @@ func (d *FrontCockpitDoF) Clamp(spacersMm, stemLengthMm float64) (*Build, error)
 	if _, err := d.stemLenRange.Bind(bounds.InputStemLength, stemLengthMm); err != nil {
 		return nil, err
 	}
-	stem, err := NewStem(d.stemClampHeightMm, stemLengthMm, d.stemAngleDeg)
+	stem, err := parts.NewStem(d.stemClampHeightMm, stemLengthMm, d.stemAngleDeg)
 	if err != nil {
 		return nil, err
 	}
@@ -203,8 +209,10 @@ func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (Fitting, e
 		return Fitting{}, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", brp.X(), brp.Y())
 	}
 	fs := b.seated.frameset
-	postSnap := b.seated.seatpost.post
-	saddle := b.seated.saddle.Saddle()
+	post := b.seated.seatpost.Seatpost()
+	postLimits := post.InsertionLimits()
+	clampLengthMm := post.RailClamp(bounds.Dynamic).ClampLengthMm
+	saddle := b.seated.railHead.Saddle()
 	railPitch := b.seated.dynamicRailPitchDeg
 	spacersMm := b.stem.Spacers().Value
 	stem := b.stem.Stem()
@@ -213,12 +221,12 @@ func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (Fitting, e
 
 	// Probe a zero-setback rigid post with the same length, insertion, and clamp
 	// geometry at maximum insertion and railOffsetMm.
-	zeroSetbackPost, err := NewRigidPost(
-		postSnap.totalLengthMm,
-		postSnap.minInsertionMm,
-		postSnap.maxInsertionMm,
+	zeroSetbackPost, err := parts.NewRigidPost(
+		post.TotalLengthMm(),
+		postLimits.Min(),
+		postLimits.Max(),
 		0,
-		postSnap.dynamicClamp.ClampLengthMm,
+		clampLengthMm,
 	)
 	if err != nil {
 		return Fitting{}, err
@@ -260,12 +268,12 @@ func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (Fitting, e
 		return Fitting{}, fmt.Errorf("seatpost setback is parallel to the seat axis; cannot fit the setback")
 	}
 
-	fittedPost, err := NewRigidPost(
-		postSnap.totalLengthMm,
-		postSnap.minInsertionMm,
-		postSnap.maxInsertionMm,
+	fittedPost, err := parts.NewRigidPost(
+		post.TotalLengthMm(),
+		postLimits.Min(),
+		postLimits.Max(),
 		setback,
-		postSnap.dynamicClamp.ClampLengthMm,
+		clampLengthMm,
 	)
 	if err != nil {
 		return Fitting{}, err

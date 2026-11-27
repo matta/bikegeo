@@ -8,6 +8,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -19,7 +20,7 @@ func fenrirFittingSetup() assembly.BikeSetup {
 		Frame:    fenrirSizeLFrame(),
 		LowerCup: fenrirEc44Cup(),
 		Fork: assembly.ForkSetup{
-			Spec:   assembly.ForkSpec{StaticA2cMm: 495.0, Travel: assembly.TravelRigid, RakeMm: 54.0, Steerer: assembly.SteererTapered},
+			Spec:   assembly.ForkSpec{StaticA2cMm: 495.0, Travel: parts.TravelRigid, RakeMm: 54.0, Steerer: parts.SteererTapered},
 			SagPct: 0.0,
 		},
 		Wheels:    fenrirWheels(),
@@ -198,6 +199,16 @@ func TestApplyFittingErrors(t *testing.T) {
 	_, placeErr := placeBike(badFrame)
 	if fitErr == nil || placeErr == nil || fitErr.Error() != placeErr.Error() {
 		t.Fatalf("fit error %v, want PlaceBike error %v", fitErr, placeErr)
+	}
+
+	illegalSubmittedIns := fenrirFittingSetup()
+	illegalSubmittedIns.Seatpost.InsertionMm = 999
+	fit, err := applyFitting(illegalSubmittedIns, assembly.FitTarget{BRP: &fitReportBRP})
+	if err != nil {
+		t.Fatalf("ApplyFitting with illegal submitted insertion: %v", err)
+	}
+	if got := fit.Placement.Setup.Seatpost.InsertionMm; got < 100 || got > 290 {
+		t.Errorf("fitted insertion = %v, want within [100, 290]", got)
 	}
 }
 
@@ -686,6 +697,16 @@ func TestFitPostSetbackRejectsRailBeyondClamp(t *testing.T) {
 	_, err = fitPostSetback(fenrirFittingSetup(), pose.NewPoint(bounds.DynamicWorld, math.NaN(), 713.1), 0)
 	if !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetBRP {
 		t.Fatalf("NaN BRP: err = %v, want InputFitTargetBRP", err)
+	}
+}
+
+func redshiftPostSpec() assembly.SeatpostSpec {
+	return assembly.SeatpostSpec{
+		TotalLengthMm:     350.0,
+		MaxInsertionMm:    250.0,
+		MinInsertionMm:    100.0,
+		SetbackMm:         12.0,
+		RailClampLengthMm: 30.0,
 	}
 }
 

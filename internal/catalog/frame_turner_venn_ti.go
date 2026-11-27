@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Turner Venn Ti.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // turnerVennTi returns the Turner Venn Ti.
 //
@@ -13,8 +15,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func turnerVennTi() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType ZS56; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore56Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupZS56, StackMm: 4},
+		LowerBore:       parts.Bore56Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupZS56, StackMm: 4},
 	}
 	return Frame{
 		ID:           "turner-venn-ti",
@@ -23,7 +25,7 @@ func turnerVennTi() Frame {
 		Year:         2024,
 		DefaultSize:  "L",
 		// hypothesis: legacy GeoHeadsetSpacerMm 0, the bare head tube
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupBareHeadTube, StackMm: 0},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0},
 		// hypothesis: legacy fox34_130 @ 0% sag → 541 mm effective
 		BasisFork: mustBasisFork(541, 44),
 		// inferred from published digits (legacy)

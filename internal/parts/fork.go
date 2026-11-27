@@ -1,4 +1,7 @@
-package assembly
+// Rigid, suspension, and chart-basis forks, lower headset cups, and SHIS
+// steerer-to-bore compatibility rules.
+
+package parts
 
 import (
 	"fmt"
@@ -6,11 +9,6 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/pose"
 )
-
-// ForkLocal has origin (0, 0) at the crown race seat (mating LowerCupBottom),
-// +X pointing down the steerer axis, and +Y pointing 90° CCW (forward
-// perpendicular to the steerer in the rake direction).
-var ForkLocal = pose.NewCoordinateSystem("part:fork")
 
 // LowerBore identifies the head tube's lower bore, which sets the lower
 // headset cup standards the frame accepts.
@@ -110,6 +108,20 @@ func (c LowerCupSetup) Validate() error {
 		return nil
 	default:
 		return invalidInput(bounds.InputLowerCup, "unknown or missing lower headset cup standard %q", c.Standard)
+	}
+}
+
+// LocalSketch returns the lower headset cup's axial segment in LowerHeadsetLocal
+// (from HeadTubeBottom at (0, 0) to LowerCupBottom at (StackMm, 0)).
+func (c LowerCupSetup) LocalSketch() Sketch {
+	return Sketch{
+		Segments: []LocalSegment{
+			{
+				Kind: SegLowerCup,
+				From: pose.Origin(LowerHeadsetLocal),
+				To:   pose.NewPoint(LowerHeadsetLocal, c.StackMm, 0),
+			},
+		},
 	}
 }
 
@@ -302,6 +314,37 @@ func (t ForkTravel) String() string {
 	}
 }
 
+// Fork is the polymorphic physical fork contract shared across catalog,
+// compare, assembly, and scoring (satisfied by RigidFork, SuspensionFork, and
+// BasisFork).
+type Fork interface {
+	CheckHeadset(bore LowerBore, cup LowerCupSetup) error
+	AxleInFork(state bounds.LoadState) pose.Point
+	SagStatus() (travel ForkTravel, sagPct float64, ok bool)
+}
+
+// PhysicalFork is a physical fork with a real steerer tube standard (satisfied
+// by RigidFork and SuspensionFork, excluding BasisFork).
+type PhysicalFork interface {
+	Fork
+	Steerer() PhysicalSteerer
+}
+
+// ForkSketch returns the fork's steerer-leg and rake schematic segments in
+// ForkLocal for axleInFork (which must belong to ForkLocal).
+func ForkSketch(axleInFork pose.Point) Sketch {
+	if !axleInFork.CoordinateSystem().Valid() || axleInFork.CoordinateSystem() != ForkLocal {
+		panic(fmt.Sprintf("parts: ForkSketch requires %s point, got %s", ForkLocal, axleInFork.CoordinateSystem()))
+	}
+	steererBase := pose.NewPoint(ForkLocal, axleInFork.X(), 0)
+	return Sketch{
+		Segments: []LocalSegment{
+			{Kind: SegForkSteerer, From: pose.Origin(ForkLocal), To: steererBase},
+			{Kind: SegForkRake, From: steererBase, To: axleInFork},
+		},
+	}
+}
+
 // RigidFork is a physical rigid fork whose front axle sits at a constant
 // (StaticA2cMm, RakeMm) in ForkLocal across both Static and Dynamic states.
 // Construct instances with NewRigidFork.
@@ -333,7 +376,7 @@ func NewRigidFork(staticA2cMm, rakeMm float64, steerer PhysicalSteerer) (RigidFo
 
 func (f RigidFork) requireValid() {
 	if !f.valid {
-		panic("assembly: uninitialized zero-value RigidFork")
+		panic("parts: uninitialized zero-value RigidFork")
 	}
 }
 
@@ -369,8 +412,14 @@ func (f RigidFork) AxleInFork(state bounds.LoadState) pose.Point {
 	case bounds.Static, bounds.Dynamic:
 		return pose.NewPoint(ForkLocal, f.staticA2cMm, f.rakeMm)
 	default:
-		panic(fmt.Sprintf("assembly: invalid LoadState %q", state))
+		panic(fmt.Sprintf("parts: invalid LoadState %q", state))
 	}
+}
+
+// SagStatus reports that a RigidFork has no suspension sag.
+func (f RigidFork) SagStatus() (travel ForkTravel, sagPct float64, ok bool) {
+	f.requireValid()
+	return TravelRigid, 0, false
 }
 
 // SuspensionFork is a physical suspension fork whose axle-to-crown compresses
@@ -420,7 +469,7 @@ func NewSuspensionFork(staticA2cMm, rakeMm float64, travel ForkTravel, steerer P
 
 func (f SuspensionFork) requireValid() {
 	if !f.valid {
-		panic("assembly: uninitialized zero-value SuspensionFork")
+		panic("parts: uninitialized zero-value SuspensionFork")
 	}
 }
 
@@ -476,8 +525,14 @@ func (f SuspensionFork) AxleInFork(state bounds.LoadState) pose.Point {
 	case bounds.Dynamic:
 		return pose.NewPoint(ForkLocal, f.dynamicA2cMm, f.rakeMm)
 	default:
-		panic(fmt.Sprintf("assembly: invalid LoadState %q", state))
+		panic(fmt.Sprintf("parts: invalid LoadState %q", state))
 	}
+}
+
+// SagStatus returns the suspension fork's travel class and seated sag percentage.
+func (f SuspensionFork) SagStatus() (travel ForkTravel, sagPct float64, ok bool) {
+	f.requireValid()
+	return f.travel, f.sagPct, true
 }
 
 // BasisFork represents a manufacturer chart-basis fork hypothesis (no physical
@@ -506,7 +561,7 @@ func NewBasisFork(basisA2cMm, rakeMm float64) (BasisFork, error) {
 
 func (f BasisFork) requireValid() {
 	if !f.valid {
-		panic("assembly: uninitialized zero-value BasisFork")
+		panic("parts: uninitialized zero-value BasisFork")
 	}
 }
 
@@ -537,6 +592,12 @@ func (f BasisFork) AxleInFork(state bounds.LoadState) pose.Point {
 	case bounds.Static, bounds.Dynamic:
 		return pose.NewPoint(ForkLocal, f.basisA2cMm, f.rakeMm)
 	default:
-		panic(fmt.Sprintf("assembly: invalid LoadState %q", state))
+		panic(fmt.Sprintf("parts: invalid LoadState %q", state))
 	}
+}
+
+// SagStatus reports that a BasisFork has no suspension sag.
+func (f BasisFork) SagStatus() (travel ForkTravel, sagPct float64, ok bool) {
+	f.requireValid()
+	return TravelRigid, 0, false
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/parts"
 )
 
 var wheels = assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm}
@@ -157,7 +158,7 @@ func TestFrameProblemsCatchMistakes(t *testing.T) {
 		{"no forks", func(f *catalog.Frame) { f.Forks = nil }, "no forks"},
 		{"duplicate fork", func(f *catalog.Frame) { f.Forks[1] = f.Forks[0] }, "duplicate fork"},
 		{"max chainstay below a size", func(f *catalog.Frame) { f.MaxChainstayMm = 430 }, "max chainstay"},
-		{"size headset bore differs", func(f *catalog.Frame) { f.Sizes[1].ChartDims.LowerBore = assembly.Bore56Pressed }, "headset differs"},
+		{"size headset bore differs", func(f *catalog.Frame) { f.Sizes[1].ChartDims.LowerBore = parts.Bore56Pressed }, "headset differs"},
 		{"size default cup differs", func(f *catalog.Frame) { f.Sizes[1].ChartDims.DefaultLowerCup.StackMm = 5 }, "headset differs"},
 		{"non-typical default cup", func(f *catalog.Frame) {
 			for i := range f.Sizes {
@@ -172,8 +173,8 @@ func TestFrameProblemsCatchMistakes(t *testing.T) {
 		{"tapered fork on a 34 mm bore", func(f *catalog.Frame) {
 			f.Forks = f.Forks[:1]
 			for i := range f.Sizes {
-				f.Sizes[i].ChartDims.LowerBore = assembly.Bore34Pressed
-				f.Sizes[i].ChartDims.DefaultLowerCup = assembly.LowerCupSetup{Standard: assembly.LowerCupEC34, StackMm: 12}
+				f.Sizes[i].ChartDims.LowerBore = parts.Bore34Pressed
+				f.Sizes[i].ChartDims.DefaultLowerCup = parts.LowerCupSetup{Standard: parts.LowerCupEC34, StackMm: 12}
 			}
 		}, "has no lower cup"},
 	} {
@@ -272,7 +273,7 @@ func TestForkListsPlace(t *testing.T) {
 						t.Errorf("%s/%s with %s at %v%% sag: %v", f.ID, s.Name, opt.ID(), sag, err)
 						continue
 					}
-					fs, err := assembly.MateFrameset(installed, opt.LowerCup, assembly.DefaultUpperStackMm, fork, wheels)
+					fs, err := assembly.MateFrameset(installed, opt.LowerCup, parts.DefaultUpperStackMm, fork, wheels)
 					if err != nil {
 						t.Errorf("%s/%s with %s at %v%% sag: %v", f.ID, s.Name, opt.ID(), sag, err)
 					} else {
@@ -285,7 +286,7 @@ func TestForkListsPlace(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s/%s ChartFrame: %v", f.ID, s.Name, err)
 			}
-			fs, err := assembly.MateFrameset(chartFrame, f.BasisLowerCup, assembly.DefaultUpperStackMm, f.BasisFork, wheels)
+			fs, err := assembly.MateFrameset(chartFrame, f.BasisLowerCup, parts.DefaultUpperStackMm, f.BasisFork, wheels)
 			if err != nil {
 				t.Errorf("%s/%s basis fork: %v", f.ID, s.Name, err)
 			} else {
@@ -318,7 +319,7 @@ func TestForkListsPlaceChecksSteerers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PhysicalFork: %v", err)
 	}
-	_, err = assembly.MateFrameset(installed, s.ChartDims.DefaultLowerCup, assembly.DefaultUpperStackMm, fork, wheels)
+	_, err = assembly.MateFrameset(installed, s.ChartDims.DefaultLowerCup, parts.DefaultUpperStackMm, fork, wheels)
 	if err == nil || !strings.Contains(err.Error(), "does not fit a tapered steerer") {
 		t.Errorf("err = %v, want one containing %q", err, "does not fit a tapered steerer")
 	}
@@ -333,7 +334,7 @@ func TestSeatpostBoundsEverySize(t *testing.T) {
 				t.Fatalf("%s/%s ChartFrame: %v", f.ID, s.Name, err)
 			}
 			for _, p := range catalog.Seatposts() {
-				if _, err := assembly.MateSeatpost(fr.SeatTube(), p.Part); err != nil {
+				if _, err := parts.MateSeatpost(fr.SeatTube(), p.Part); err != nil {
 					t.Errorf("%s/%s with %s: %v", f.ID, s.Name, p.ID, err)
 				}
 			}
@@ -367,7 +368,7 @@ func TestSeatpostBoundsEverySize(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s/%s ChartFrame: %v", tc.frame, tc.size, err)
 		}
-		dof, err := assembly.MateSeatpost(fr.SeatTube(), posts[tc.post].Part)
+		dof, err := parts.MateSeatpost(fr.SeatTube(), posts[tc.post].Part)
 		if err != nil {
 			t.Errorf("%s/%s with %s: %v", tc.frame, tc.size, tc.post, err)
 			continue
@@ -448,10 +449,10 @@ func TestCompatibleForksRules(t *testing.T) {
 	for _, fk := range seven.CompatibleForks() {
 		models++
 		variants += len(fk.Variants)
-		if fk.Travel == assembly.TravelRigid && fk.RigidClass != catalog.RigidClass495 {
+		if fk.Travel == parts.TravelRigid && fk.RigidClass != catalog.RigidClass495 {
 			t.Errorf("926d accepts rigid fork %q of class %q", fk.ID, fk.RigidClass)
 		}
-		if fk.Travel == assembly.Travel100 || fk.Travel == assembly.Travel130 {
+		if fk.Travel == parts.Travel100 || fk.Travel == parts.Travel130 {
 			t.Errorf("926d accepts %v mm fork %q", fk.Travel, fk.ID)
 		}
 	}
@@ -501,12 +502,12 @@ func TestForkOptionsResolveLowerCups(t *testing.T) {
 	f := mustFrame(t, "surly-krampus")
 	sid, _ := forkByID("sid_100")
 	for i := range f.Sizes {
-		f.Sizes[i].ChartDims.DefaultLowerCup = assembly.LowerCupSetup{Standard: assembly.LowerCupZS44, StackMm: 4}
+		f.Sizes[i].ChartDims.DefaultLowerCup = parts.LowerCupSetup{Standard: parts.LowerCupZS44, StackMm: 4}
 	}
 	f.Forks = []catalog.Fork{sid}
-	want := map[string]assembly.LowerCupSetup{
-		"surly_krampus_483": {Standard: assembly.LowerCupZS44, StackMm: 4},
-		"sid_100":           {Standard: assembly.LowerCupEC44, StackMm: 12},
+	want := map[string]parts.LowerCupSetup{
+		"surly_krampus_483": {Standard: parts.LowerCupZS44, StackMm: 4},
+		"sid_100":           {Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	for _, opt := range f.ForkOptions() {
 		if w, ok := want[opt.Fork.ID]; ok && opt.LowerCup != w {

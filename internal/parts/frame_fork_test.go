@@ -1,0 +1,233 @@
+package parts_test
+
+import (
+	"errors"
+	"math"
+	"testing"
+
+	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
+)
+
+func TestFrameIsolatedAndSketch(t *testing.T) {
+	dims := fenrirSizeLDims()
+	frame, err := parts.NewFrame(dims)
+	if err != nil {
+		t.Fatalf("NewFrame: %v", err)
+	}
+	if !frame.Valid() || frame.LowerBore() != parts.Bore44Pressed || frame.DefaultLowerCup() != dims.DefaultLowerCup || frame.Dimensions() != dims {
+		t.Errorf("unexpected frame metadata")
+	}
+
+	rear := frame.RearAxle()
+	if rear.CoordinateSystem() != parts.FrameLocal {
+		t.Errorf("RearAxle system = %s, want %s", rear.CoordinateSystem(), parts.FrameLocal)
+	}
+	assertNear(t, "RearAxle.X", rear.X(), -math.Sqrt(450*450-72*72), 1e-9)
+	assertNear(t, "RearAxle.Y", rear.Y(), 72.0, 1e-12)
+
+	ht := frame.HeadTube()
+	if ht.SteererInFrame().Src() != parts.SteererLocal || ht.SteererInFrame().Dst() != parts.FrameLocal {
+		t.Errorf("SteererInFrame = %s -> %s", ht.SteererInFrame().Src(), ht.SteererInFrame().Dst())
+	}
+	if ht.LowerHeadsetInFrame().Src() != parts.LowerHeadsetLocal || ht.LowerHeadsetInFrame().Dst() != parts.FrameLocal {
+		t.Errorf("LowerHeadsetInFrame = %s -> %s", ht.LowerHeadsetInFrame().Src(), ht.LowerHeadsetInFrame().Dst())
+	}
+	assertNear(t, "HeadTubeTop.X", ht.SteererInFrame().OriginInDst().X(), 428.0, 1e-12)
+	assertNear(t, "HeadTubeTop.Y", ht.SteererInFrame().OriginInDst().Y(), 642.0, 1e-12)
+	assertNear(t, "head tube length", ht.SteererInFrame().OriginInDst().DistanceTo(ht.LowerHeadsetInFrame().OriginInDst()), 140.0, 1e-9)
+
+	st := frame.SeatTube()
+	if st.CollarInFrame.Src() != parts.SeatTubeCollar || st.CollarInFrame.Dst() != parts.FrameLocal {
+		t.Errorf("SeatTube CollarInFrame = %s -> %s", st.CollarInFrame.Src(), st.CollarInFrame.Dst())
+	}
+	assertNear(t, "SeatTubeTop distance from BB", pose.Origin(parts.FrameLocal).DistanceTo(st.CollarInFrame.OriginInDst()), 490.0, 1e-9)
+	if st.AllowedInsertion.Min() != 0 || st.AllowedInsertion.Max() != 290 || st.AllowedInsertion.MaxSource() != "frame max insertion" {
+		t.Errorf("declared AllowedInsertion = %+v", st.AllowedInsertion)
+	}
+
+	sketch := frame.LocalSketch()
+	if len(sketch.Spans) != 0 || len(sketch.Segments) != 4 {
+		t.Fatalf("Frame LocalSketch = %d spans, %d segments; want 0, 4", len(sketch.Spans), len(sketch.Segments))
+	}
+	wantKinds := []parts.SegmentKind{parts.SegChainstay, parts.SegSeatTube, parts.SegSeatstay, parts.SegHeadTube}
+	for i, seg := range sketch.Segments {
+		if seg.Kind != wantKinds[i] {
+			t.Errorf("segment %d kind = %q, want %q", i, seg.Kind, wantKinds[i])
+		}
+		if seg.From.CoordinateSystem() != parts.FrameLocal || seg.To.CoordinateSystem() != parts.FrameLocal {
+			t.Errorf("segment %d systems = %s, %s", i, seg.From.CoordinateSystem(), seg.To.CoordinateSystem())
+		}
+	}
+	assertNear(t, "SegChainstay length", sketch.Segments[0].From.DistanceTo(sketch.Segments[0].To), 450.0, 1e-9)
+	assertNear(t, "SegSeatTube length", sketch.Segments[1].From.DistanceTo(sketch.Segments[1].To), 490.0, 1e-9)
+	assertNear(t, "SegHeadTube length", sketch.Segments[3].From.DistanceTo(sketch.Segments[3].To), 140.0, 1e-9)
+
+	// Undeclared MaxPostInsertionMm falls back to SeatTubeLengthMm - 20 mm.
+	uncapped := dims
+	uncapped.MaxPostInsertionMm = 0
+	uncapped.MinFrameInsertionMm = 125
+	fUncapped, err := parts.NewFrame(uncapped)
+	if err != nil {
+		t.Fatalf("NewFrame uncapped: %v", err)
+	}
+	if fUncapped.SeatTube().AllowedInsertion.Min() != 125 || fUncapped.SeatTube().AllowedInsertion.Max() != 470 ||
+		fUncapped.SeatTube().AllowedInsertion.MaxSource() != "frame seat tube clearance" {
+		t.Errorf("fallback AllowedInsertion = %+v", fUncapped.SeatTube().AllowedInsertion)
+	}
+
+	for _, tc := range []struct {
+		name string
+		mut  func(*parts.FrameDimensions)
+	}{
+		{"zero reach", func(d *parts.FrameDimensions) { d.ReachMm = 0 }},
+		{"zero stack", func(d *parts.FrameDimensions) { d.StackMm = 0 }},
+		{"HTA 180", func(d *parts.FrameDimensions) { d.HeadTubeAngleDeg = 180 }},
+		{"STA 0", func(d *parts.FrameDimensions) { d.SeatTubeAngleDeg = 0 }},
+		{"chainstay <= |BbDrop|", func(d *parts.FrameDimensions) { d.ChainstayMm = 72 }},
+		{"bare default cup", func(d *parts.FrameDimensions) { d.DefaultLowerCup = fenrirBasisCup() }},
+		{"min insertion > max insertion", func(d *parts.FrameDimensions) { d.MinFrameInsertionMm = 300 }},
+		{"too short uncapped seat tube", func(d *parts.FrameDimensions) { d.MaxPostInsertionMm = 0; d.SeatTubeLengthMm = 15 }},
+	} {
+		d := dims
+		tc.mut(&d)
+		if _, err := parts.NewFrame(d); err == nil {
+			t.Errorf("%s: want error", tc.name)
+		}
+	}
+
+	var zeroFrame parts.Frame
+	if zeroFrame.Valid() {
+		t.Error("zero Frame should not be Valid")
+	}
+	assertPanics(t, "zero Frame RearAxle", func() { _ = zeroFrame.RearAxle() })
+	assertPanics(t, "zero Frame LocalSketch", func() { _ = zeroFrame.LocalSketch() })
+	var zeroHT parts.HeadTubePort
+	assertPanics(t, "zero HeadTubePort SteererInFrame", func() { _ = zeroHT.SteererInFrame() })
+}
+
+func TestCheckSHISMatrixAndLowerCupSketch(t *testing.T) {
+	type pairing struct {
+		std      parts.LowerCupStandard
+		bore     parts.LowerBore
+		straight bool
+		tapered  bool
+	}
+	matrix := []pairing{
+		{parts.LowerCupEC34, parts.Bore34Pressed, true, false},
+		{parts.LowerCupEC44, parts.Bore44Pressed, true, true},
+		{parts.LowerCupZS44, parts.Bore44Pressed, true, false},
+		{parts.LowerCupZS56, parts.Bore56Pressed, true, true},
+		{parts.LowerCupIS42, parts.Bore42Integrated, true, false},
+		{parts.LowerCupIS52, parts.Bore52Integrated, true, true},
+	}
+	bores := []parts.LowerBore{
+		parts.Bore34Pressed, parts.Bore44Pressed, parts.Bore56Pressed,
+		parts.Bore42Integrated, parts.Bore52Integrated,
+	}
+	for _, p := range matrix {
+		cup := parts.LowerCupSetup{Standard: p.std, StackMm: 12}
+		for _, bore := range bores {
+			for _, steerer := range []parts.Steerer{parts.SteererStraight118, parts.SteererTapered, parts.SteererBasis} {
+				want := bore == p.bore
+				switch steerer {
+				case parts.SteererStraight118:
+					want = want && p.straight
+				case parts.SteererTapered:
+					want = want && p.tapered
+				case parts.SteererBasis:
+				}
+				err := parts.CheckSHIS(bore, cup, steerer)
+				if want && err != nil {
+					t.Errorf("%s on %s with %s steerer: %v", p.std, bore, steerer, err)
+				}
+				if !want {
+					var inputErr *bounds.InputError
+					if !errors.As(err, &inputErr) || inputErr.Field != bounds.InputLowerCup {
+						t.Errorf("%s on %s with %s steerer: error = %v, want InputLowerCup", p.std, bore, steerer, err)
+					}
+				}
+			}
+		}
+	}
+
+	bare := fenrirBasisCup()
+	for _, bore := range bores {
+		if err := parts.CheckSHIS(bore, bare, parts.SteererBasis); err != nil {
+			t.Errorf("bare head tube on %s with basis steerer: %v", bore, err)
+		}
+		for _, steerer := range []parts.Steerer{parts.SteererStraight118, parts.SteererTapered} {
+			if err := parts.CheckSHIS(bore, bare, steerer); err == nil {
+				t.Errorf("bare head tube on %s with physical %s steerer: want error", bore, steerer)
+			}
+		}
+	}
+
+	cupSketch := fenrirEc44Cup().LocalSketch()
+	if len(cupSketch.Segments) != 1 || cupSketch.Segments[0].Kind != parts.SegLowerCup {
+		t.Fatalf("LowerCup LocalSketch = %+v", cupSketch)
+	}
+	assertNear(t, "SegLowerCup To.X", cupSketch.Segments[0].To.X(), 12.0, 1e-12)
+	assertNear(t, "SegLowerCup To.Y", cupSketch.Segments[0].To.Y(), 0.0, 1e-12)
+}
+
+func TestConcreteForksSagStatusAndSketch(t *testing.T) {
+	// 1. RigidFork implements Fork and PhysicalFork, with SagStatus = (TravelRigid, 0, false).
+	rigid, err := parts.NewRigidFork(495, 54, parts.PhysicalSteererTapered)
+	if err != nil {
+		t.Fatalf("NewRigidFork: %v", err)
+	}
+	var _ parts.PhysicalFork = rigid
+	if tr, sag, ok := rigid.SagStatus(); tr != parts.TravelRigid || sag != 0 || ok {
+		t.Errorf("RigidFork.SagStatus() = (%v, %v, %v), want (rigid, 0, false)", tr, sag, ok)
+	}
+	for _, state := range []bounds.LoadState{bounds.Static, bounds.Dynamic} {
+		p := rigid.AxleInFork(state)
+		assertNear(t, "rigid X", p.X(), 495, 1e-12)
+		assertNear(t, "rigid Y", p.Y(), 54, 1e-12)
+	}
+
+	// 2. SuspensionFork implements Fork and PhysicalFork, with SagStatus = (Travel120, 20, true).
+	susp, err := parts.NewSuspensionFork(530, 44, parts.Travel120, parts.PhysicalSteererTapered, 20)
+	if err != nil {
+		t.Fatalf("NewSuspensionFork: %v", err)
+	}
+	var _ parts.PhysicalFork = susp
+	if tr, sag, ok := susp.SagStatus(); tr != parts.Travel120 || sag != 20 || !ok {
+		t.Errorf("SuspensionFork.SagStatus() = (%v, %v, %v), want (120mm, 20, true)", tr, sag, ok)
+	}
+	assertNear(t, "susp static X", susp.AxleInFork(bounds.Static).X(), 530, 1e-12)
+	assertNear(t, "susp dynamic X", susp.AxleInFork(bounds.Dynamic).X(), 506, 1e-12)
+
+	// 3. BasisFork implements Fork (not PhysicalFork), with SagStatus = (TravelRigid, 0, false).
+	basis, err := parts.NewBasisFork(495, 54)
+	if err != nil {
+		t.Fatalf("NewBasisFork: %v", err)
+	}
+	var basisAsFork parts.Fork = basis
+	if _, isPhysical := basisAsFork.(parts.PhysicalFork); isPhysical {
+		t.Error("BasisFork must not implement PhysicalFork")
+	}
+	if tr, sag, ok := basis.SagStatus(); tr != parts.TravelRigid || sag != 0 || ok {
+		t.Errorf("BasisFork.SagStatus() = (%v, %v, %v), want (rigid, 0, false)", tr, sag, ok)
+	}
+
+	// ForkSketch builds SegForkSteerer and SegForkRake in ForkLocal.
+	fkSketch := parts.ForkSketch(susp.AxleInFork(bounds.Dynamic))
+	if len(fkSketch.Segments) != 2 || fkSketch.Segments[0].Kind != parts.SegForkSteerer || fkSketch.Segments[1].Kind != parts.SegForkRake {
+		t.Fatalf("ForkSketch = %+v", fkSketch)
+	}
+	assertNear(t, "SegForkSteerer length", fkSketch.Segments[0].From.DistanceTo(fkSketch.Segments[0].To), 506.0, 1e-12)
+	assertNear(t, "SegForkRake length", fkSketch.Segments[1].From.DistanceTo(fkSketch.Segments[1].To), 44.0, 1e-12)
+	assertPanics(t, "ForkSketch wrong CoordinateSystem", func() {
+		_ = parts.ForkSketch(pose.NewPoint(parts.FrameLocal, 500, 44))
+	})
+
+	var zeroRigid parts.RigidFork
+	var zeroSusp parts.SuspensionFork
+	var zeroBasis parts.BasisFork
+	assertPanics(t, "zero RigidFork SagStatus", func() { _, _, _ = zeroRigid.SagStatus() })
+	assertPanics(t, "zero SuspensionFork SagStatus", func() { _, _, _ = zeroSusp.SagStatus() })
+	assertPanics(t, "zero BasisFork SagStatus", func() { _, _, _ = zeroBasis.SagStatus() })
+}

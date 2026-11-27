@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Binary Kinetik.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // binaryKinetik returns the Binary Kinetik.
 //
@@ -12,8 +14,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func binaryKinetik() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:             "binary-kinetik",
@@ -23,7 +25,7 @@ func binaryKinetik() Frame {
 		DefaultSize:    "L",
 		MaxChainstayMm: 472, // published: sliding dropouts 455–472 mm
 		// hypothesis: legacy GeoHeadsetSpacerMm 10
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 10},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 10},
 		// hypothesis: legacy fox34_120 @ 15% sag → 512 mm effective
 		BasisFork: mustBasisFork(512, 44),
 		// inferred from published digits (legacy)

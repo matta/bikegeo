@@ -1,4 +1,5 @@
-// Package web serves the HTML/SVG workbench.
+// Package web serves the server-rendered HTML and SVG geometry workbench for /
+// and /bike.
 package web
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
@@ -100,7 +102,7 @@ type bikeView struct {
 	CupReadOnly            bool
 	SagReadOnly            bool
 	BasisForkNote          string
-	BasisFork              assembly.BasisFork
+	BasisFork              parts.BasisFork
 	BasisLowerCupMm        float64
 	LowerCupMm             float64
 	SagPct                 float64
@@ -398,24 +400,24 @@ func isZeroFormFloat(raw string) bool {
 	return err == nil && isFiniteFloat(v) && v == 0
 }
 
-func lowerCupLabel(std assembly.LowerCupStandard) string {
+func lowerCupLabel(std parts.LowerCupStandard) string {
 	switch std {
-	case assembly.LowerCupEC34, assembly.LowerCupEC44:
+	case parts.LowerCupEC34, parts.LowerCupEC44:
 		return fmt.Sprintf("%s lower cup (mm, > 0)", std)
-	case assembly.LowerCupZS44, assembly.LowerCupZS56, assembly.LowerCupIS42, assembly.LowerCupIS52:
+	case parts.LowerCupZS44, parts.LowerCupZS56, parts.LowerCupIS42, parts.LowerCupIS52:
 		return fmt.Sprintf("%s lower cup (mm, ≥ 0)", std)
-	case assembly.LowerCupBareHeadTube:
+	case parts.LowerCupBareHeadTube:
 		return "No lower cup (bare head tube)"
 	default:
 		return "Lower Cup (mm)"
 	}
 }
 
-func lowerCupStandardName(std assembly.LowerCupStandard) string {
+func lowerCupStandardName(std parts.LowerCupStandard) string {
 	switch std {
-	case assembly.LowerCupEC34, assembly.LowerCupEC44, assembly.LowerCupZS44, assembly.LowerCupZS56, assembly.LowerCupIS42, assembly.LowerCupIS52:
+	case parts.LowerCupEC34, parts.LowerCupEC44, parts.LowerCupZS44, parts.LowerCupZS56, parts.LowerCupIS42, parts.LowerCupIS52:
 		return string(std)
-	case assembly.LowerCupBareHeadTube:
+	case parts.LowerCupBareHeadTube:
 		return "bare head tube"
 	default:
 		return string(std)

@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Revel El Jefe.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // revelElJefe returns the Revel El Jefe.
 //
@@ -13,8 +15,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func revelElJefe() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType IS52; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore52Integrated,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupIS52, StackMm: 1},
+		LowerBore:       parts.Bore52Integrated,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupIS52, StackMm: 1},
 	}
 	return Frame{
 		ID:             "revel-el-jefe",
@@ -24,7 +26,7 @@ func revelElJefe() Frame {
 		DefaultSize:    "L",
 		MaxChainstayMm: 435, // published: sliding dropouts 420–435 mm
 		// hypothesis: legacy GeoHeadsetSpacerMm 0, the bare head tube
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupBareHeadTube, StackMm: 0},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0},
 		// hypothesis: legacy sid_120 @ 20% sag → 506 mm effective
 		BasisFork: mustBasisFork(506, 44),
 		// inferred from published digits (legacy)

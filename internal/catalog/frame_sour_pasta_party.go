@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Sour Pasta Party.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // sourPastaParty returns the Sour Pasta Party.
 //
@@ -14,8 +16,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func sourPastaParty() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:           "sour-pasta-party",
@@ -24,7 +26,7 @@ func sourPastaParty() Frame {
 		Year:         2024,
 		DefaultSize:  "L",
 		// hypothesis: legacy GeoHeadsetSpacerMm 12
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 		// hypothesis: legacy fox34_120 @ 15% sag → 512 mm effective
 		BasisFork: mustBasisFork(512, 44),
 		// inferred from published digits (legacy)

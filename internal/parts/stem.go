@@ -1,6 +1,7 @@
-// Package assembly constructs physical bicycle components and assemblies
-// from Pose operations.
-package assembly
+// Upper steerer stack, spacer and stem-extension joints, and clamped stem
+// geometry.
+
+package parts
 
 import (
 	"fmt"
@@ -17,10 +18,6 @@ const (
 	DefaultMaxSpacersMm = 30.0
 )
 
-// StemLocal has origin (0, 0) at BarClamp center, +X pointing along the stem
-// extension direction away from SteererClamp, and +Y pointing 90° CCW.
-var StemLocal = pose.NewCoordinateSystem("part:stem")
-
 // SteererPort is the sealed upper headset and steerer mating port in
 // FrameLocal. Its fields are unexported so a port can only be constructed via
 // NewSteererPort with a verified SteererLocal → FrameLocal transform, a
@@ -30,6 +27,7 @@ type SteererPort struct {
 	steererInFrame pose.Transform
 	upperStackMm   float64
 	allowedSpacers bounds.BoundedRange
+	spacersJoint   bounds.SlideJoint
 }
 
 // NewSteererPort validates and constructs a SteererPort:
@@ -42,10 +40,10 @@ type SteererPort struct {
 //     (0 <= maxSpacersMm <= DefaultMaxSpacersMm).
 func NewSteererPort(steererInFrame pose.Transform, upperStackMm, maxSpacersMm float64) (SteererPort, error) {
 	if !steererInFrame.Src().Valid() || !steererInFrame.Dst().Valid() {
-		panic("assembly: SteererPort steererInFrame has uninitialized CoordinateSystem")
+		panic("parts: SteererPort steererInFrame has invalid CoordinateSystem")
 	}
 	if steererInFrame.Src() != SteererLocal || steererInFrame.Dst() != FrameLocal {
-		panic(fmt.Sprintf("assembly: SteererPort coordinate system mismatch (want %s → %s, got %s → %s)",
+		panic(fmt.Sprintf("parts: SteererPort coordinate system mismatch (want %s → %s, got %s → %s)",
 			SteererLocal, FrameLocal, steererInFrame.Src(), steererInFrame.Dst()))
 	}
 	if !isFinitePoint(steererInFrame.OriginInDst()) || !isFinite(float64(steererInFrame.HeadingInDst().Deg())) {
@@ -64,17 +62,31 @@ func NewSteererPort(steererInFrame pose.Transform, upperStackMm, maxSpacersMm fl
 	if err != nil {
 		return SteererPort{}, err
 	}
+	spacersJoint := bounds.NewSlideJoint(
+		bounds.InputStemSpacers,
+		allowed,
+		pose.NewPoint(SteererLocal, upperStackMm, 0),
+		pose.NewVector(SteererLocal, 1, 0),
+		0,
+		spacerTopLocal,
+	)
 	return SteererPort{
 		steererInFrame: steererInFrame,
 		upperStackMm:   upperStackMm,
 		allowedSpacers: allowed,
+		spacersJoint:   spacersJoint,
 	}, nil
 }
 
 func (p SteererPort) requireValid() {
 	if !p.allowedSpacers.Valid() {
-		panic("assembly: uninitialized zero-value SteererPort")
+		panic("parts: uninitialized zero-value SteererPort")
 	}
+}
+
+// Valid reports whether p was constructed via NewSteererPort.
+func (p SteererPort) Valid() bool {
+	return p.allowedSpacers.Valid()
 }
 
 // SteererInFrame returns the rigid transform mapping SteererLocal into FrameLocal.
@@ -93,6 +105,74 @@ func (p SteererPort) UpperStackMm() float64 {
 func (p SteererPort) AllowedSpacers() bounds.BoundedRange {
 	p.requireValid()
 	return p.allowedSpacers
+}
+
+// SpacersJoint returns the 1-DoF translational SlideJoint in SteererLocal
+// starting at CoverTop ((UpperStackMm, 0)) with unit vector (+1, 0) per +1 mm
+// of steerer spacers over AllowedSpacers().
+func (p SteererPort) SpacersJoint() bounds.SlideJoint {
+	p.requireValid()
+	return p.spacersJoint
+}
+
+// clampExtensionPose computes the shared steerer stack poses and stem extension
+// axis (at UpperStackMm + spacersMm + clampHeightMm/2 in SteererLocal, turned
+// −90° + angleDeg) used by both StemExtensionJoint and MountStem.
+func (p SteererPort) clampExtensionPose(spacersMm, clampHeightMm float64, angleDeg pose.Deg) (
+	status bounds.BoundStatus,
+	coverTop pose.Pose,
+	spacerTop pose.Pose,
+	steererClamp pose.Pose,
+	extensionAxis pose.Pose,
+	err error,
+) {
+	if !isFinite(clampHeightMm) || clampHeightMm <= 0 {
+		return bounds.BoundStatus{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, pose.Pose{},
+			fmt.Errorf("clamp height must be finite and positive, got %v mm", clampHeightMm)
+	}
+	if !isFinite(float64(angleDeg)) {
+		return bounds.BoundStatus{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, pose.Pose{},
+			invalidInput(bounds.InputStemAngle, "stem angle must be finite, got %v°", angleDeg)
+	}
+	spacerTopTf, status, err := p.spacersJoint.Bind(spacersMm)
+	if err != nil {
+		return bounds.BoundStatus{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, err
+	}
+	headTubeTop := pose.OriginPose(SteererLocal)
+	coverTop = headTubeTop.Advance(p.upperStackMm)
+	spacerTop = spacerTopTf.PoseInDst()
+	steererClamp = spacerTop.Advance(clampHeightMm / 2.0)
+	// Turn -90° to the 0° stem datum perpendicular to the steerer, then rotate by the stem angle.
+	extensionAxis = steererClamp.Turn(-90.0 + angleDeg)
+	if err := validatePlacementPoints("stem", headTubeTop.Origin(), coverTop.Origin(), spacerTop.Origin(), steererClamp.Origin()); err != nil {
+		return bounds.BoundStatus{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, err
+	}
+	return status, coverTop, spacerTop, steererClamp, extensionAxis, nil
+}
+
+// StemExtensionJoint validates spacersMm, clampHeightMm, angleDeg, and
+// lengthRange on p, returning the 1-DoF translational SlideJoint in
+// SteererLocal placing StemLocal along the stem extension direction
+// (−90° + angleDeg from SteererClamp center) over lengthRange alongside the
+// bound spacer status.
+func (p SteererPort) StemExtensionJoint(spacersMm, clampHeightMm float64, angleDeg pose.Deg, lengthRange bounds.BoundedRange) (bounds.SlideJoint, bounds.BoundStatus, error) {
+	p.requireValid()
+	if !lengthRange.Valid() || !isFinite(lengthRange.Min()) || !isFinite(lengthRange.Max()) || lengthRange.Min() <= 0 {
+		return bounds.SlideJoint{}, bounds.BoundStatus{}, fmt.Errorf("stem length range must be finite with 0 < min <= max")
+	}
+	status, _, _, _, extensionAxis, err := p.clampExtensionPose(spacersMm, clampHeightMm, angleDeg)
+	if err != nil {
+		return bounds.SlideJoint{}, bounds.BoundStatus{}, err
+	}
+	joint := bounds.NewSlideJoint(
+		bounds.InputStemLength,
+		lengthRange,
+		extensionAxis.Origin(),
+		pose.Along(extensionAxis.Heading(), 1),
+		extensionAxis.HeadingDeg(),
+		StemLocal,
+	)
+	return joint, status, nil
 }
 
 // BarClampPort is a stem's front mating port where a handlebar attaches.
@@ -136,8 +216,13 @@ func NewStem(clampHeightMm, lengthMm float64, angleDeg pose.Deg) (Stem, error) {
 
 func (s Stem) requireValid() {
 	if !s.valid {
-		panic("assembly: uninitialized zero-value Stem")
+		panic("parts: uninitialized zero-value Stem")
 	}
+}
+
+// Valid reports whether s was constructed via NewStem.
+func (s Stem) Valid() bool {
+	return s.valid
 }
 
 // ClampHeightMm returns the axial height of the stem's steerer clamp.
@@ -172,27 +257,23 @@ type ClampedStem struct {
 	barClampInFrame   pose.Transform
 }
 
-// MountStem binds spacersMm against steerer.AllowedSpacers(), walks in
-// SteererLocal along +X through CoverTop, SpacerTop, SteererClamp, turns
-// (−90° + stem.AngleDeg()) and advances stem.LengthMm() to BarClamp, and
-// composes with steerer.SteererInFrame() into FrameLocal.
+// MountStem binds spacersMm against steerer.SpacersJoint(), computes the shared
+// steerer clamp-center extension pose, advances stem.LengthMm() to BarClamp,
+// and composes with steerer.SteererInFrame() into FrameLocal.
 func MountStem(steerer SteererPort, spacersMm float64, stem Stem) (ClampedStem, error) {
-	steerer.requireValid()
-	stem.requireValid()
+	if !steerer.Valid() {
+		panic("parts: invalid SteererPort")
+	}
+	if !stem.Valid() {
+		panic("parts: invalid Stem")
+	}
 
-	status, err := steerer.allowedSpacers.Bind(bounds.InputStemSpacers, spacersMm)
+	status, coverTopLocal, spacerTopLocal, steererClampLocal, extensionAxis, err := steerer.clampExtensionPose(spacersMm, stem.ClampHeightMm(), stem.AngleDeg())
 	if err != nil {
 		return ClampedStem{}, err
 	}
-
-	headTubeTopLocal := pose.OriginPose(SteererLocal)
-	coverTopLocal := headTubeTopLocal.Advance(steerer.upperStackMm)
-	spacerTopLocal := coverTopLocal.Advance(spacersMm)
-	steererClampLocal := spacerTopLocal.Advance(stem.clampHeightMm / 2.0)
-	// Turn -90° to the 0° stem datum perpendicular to the steerer, then rotate by the stem angle.
-	barClampLocal := steererClampLocal.Turn(-90.0 + stem.angleDeg).Advance(stem.lengthMm)
-
-	if err := validatePlacementPoints("stem", headTubeTopLocal.Origin(), coverTopLocal.Origin(), spacerTopLocal.Origin(), steererClampLocal.Origin(), barClampLocal.Origin()); err != nil {
+	barClampLocal := extensionAxis.Advance(stem.LengthMm())
+	if err := validatePlacementPoints("stem", pose.Origin(SteererLocal), barClampLocal.Origin()); err != nil {
 		return ClampedStem{}, err
 	}
 
@@ -215,8 +296,8 @@ func MountStem(steerer SteererPort, spacersMm float64, stem Stem) (ClampedStem, 
 }
 
 func (c *ClampedStem) requireValid() {
-	if c == nil || !c.stem.valid {
-		panic("assembly: uninitialized ClampedStem")
+	if c == nil || !c.stem.Valid() {
+		panic("parts: uninitialized ClampedStem")
 	}
 }
 
@@ -238,10 +319,63 @@ func (c *ClampedStem) UpperStackMm() float64 {
 	return c.steerer.upperStackMm
 }
 
+// BarClampInSteerer returns the rigid transform mapping StemLocal into SteererLocal.
+func (c *ClampedStem) BarClampInSteerer() pose.Transform {
+	c.requireValid()
+	return c.barClampInSteerer
+}
+
 // BarClampInFrame returns the stem's front BarClampPort mapped into FrameLocal.
 func (c *ClampedStem) BarClampInFrame() BarClampPort {
 	c.requireValid()
 	return BarClampPort{ClampInParent: c.barClampInFrame}
+}
+
+// SteererSketch returns the mounted stem stack's three axial spans in
+// SteererLocal: SpanUpperCover ([0, UpperStackMm] from HeadTubeTop),
+// SpanSpacers ([0, SpacersMm] from CoverTop), and SpanSteererClamp
+// ([−ClampHeightMm/2, +ClampHeightMm/2] centered on SteererClamp).
+func (c *ClampedStem) SteererSketch() Sketch {
+	c.requireValid()
+	return Sketch{
+		Spans: []LocalSpan{
+			{
+				Kind:     SpanUpperCover,
+				Axis:     pose.OriginPose(SteererLocal),
+				StartMm:  0,
+				LengthMm: c.steerer.upperStackMm,
+			},
+			{
+				Kind:     SpanSpacers,
+				Axis:     c.coverTopLocal,
+				StartMm:  0,
+				LengthMm: c.spacers.Value,
+			},
+			{
+				Kind:     SpanSteererClamp,
+				Axis:     c.steererClampLocal,
+				StartMm:  -c.stem.clampHeightMm / 2.0,
+				LengthMm: c.stem.clampHeightMm,
+			},
+		},
+	}
+}
+
+// StemSketch returns the mounted stem body's span in StemLocal: SpanStemBody
+// anchored at StemLocal (0, 0) (BarClamp) with StartMm = −LengthMm and
+// LengthMm = LengthMm.
+func (c *ClampedStem) StemSketch() Sketch {
+	c.requireValid()
+	return Sketch{
+		Spans: []LocalSpan{
+			{
+				Kind:     SpanStemBody,
+				Axis:     pose.OriginPose(StemLocal),
+				StartMm:  -c.stem.lengthMm,
+				LengthMm: c.stem.lengthMm,
+			},
+		},
+	}
 }
 
 // StemPlacement holds the Pose-valued landmarks produced for a mounted stem in
@@ -249,7 +383,9 @@ func (c *ClampedStem) BarClampInFrame() BarClampPort {
 // anchored at its Origin():
 //   - HeadTubeTop, CoverTop, SpacerTop, SteererClamp: oriented along +X up the steerer.
 //   - BarClamp: oriented along the stem extension direction away from SteererClamp.
-//   - BarClampInWorld: rigid transform mapping StemLocal into the target world
+//   - SteererInWorld: rigid transform mapping SteererLocal into the target
+//     coordinate system (omitted from JSON snapshots).
+//   - BarClampInWorld: rigid transform mapping StemLocal into the target
 //     coordinate system (omitted from JSON snapshots).
 type StemPlacement struct {
 	HeadTubeTop     pose.Pose
@@ -257,6 +393,7 @@ type StemPlacement struct {
 	SpacerTop       pose.Pose
 	SteererClamp    pose.Pose
 	BarClamp        pose.Pose
+	SteererInWorld  pose.Transform `json:"-"`
 	BarClampInWorld pose.Transform `json:"-"`
 }
 
@@ -274,6 +411,7 @@ func (c *ClampedStem) Place(frameToWorld pose.Transform) StemPlacement {
 		SpacerTop:       steererInWorld.ApplyPose(c.spacerTopLocal),
 		SteererClamp:    steererInWorld.ApplyPose(c.steererClampLocal),
 		BarClamp:        barClampInWorld.PoseInDst(),
+		SteererInWorld:  steererInWorld,
 		BarClampInWorld: barClampInWorld,
 	}
 }

@@ -1,3 +1,6 @@
+// Discrete stem, spacer, and handlebar search and ranking over a fitted
+// SeatedFrameset.
+
 package assembly
 
 import (
@@ -7,6 +10,7 @@ import (
 	"sort"
 
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -70,25 +74,21 @@ type FrontBuildOptions struct {
 	StemClampHeightMm float64
 	Stems             []StemOption
 	SpacerStepMm      float64
-	Handlebars        []Handlebar
+	Handlebars        []parts.Handlebar
 	HasHandlebarOpts  bool // marks ScoredBuild.HasHandlebarOption when true
 	DynamicBarRollDeg pose.Deg
 }
 
-// preparedStem pairs a validated Stem part with its catalog score and weighted
-// score term so inner front-cockpit loops avoid re-validating stems.
 type preparedStem struct {
 	opt    StemOption
-	part   Stem
+	part   parts.Stem
 	weight float64
 }
 
-// preparedBar pairs a validated Handlebar part with its backsweep score and
-// option tracking metadata.
 type preparedBar struct {
 	fromOptions bool
 	index       int
-	part        Handlebar
+	part        parts.Handlebar
 	sweepScore  float64
 	sweepW      float64
 }
@@ -99,7 +99,7 @@ func prepareStems(clampHeightMm float64, stems []StemOption, weights ScoreWeight
 	}
 	out := make([]preparedStem, len(stems))
 	for i, opt := range stems {
-		part, err := NewStem(clampHeightMm, opt.LengthMm, opt.AngleDeg)
+		part, err := parts.NewStem(clampHeightMm, opt.LengthMm, opt.AngleDeg)
 		if err != nil {
 			return nil, err
 		}
@@ -175,7 +175,9 @@ func FitFrontBuilds(
 	}
 	bars := make([]preparedBar, len(front.Handlebars))
 	for i, bar := range front.Handlebars {
-		bar.requireValid()
+		if !bar.Valid() {
+			panic("assembly: invalid Handlebar")
+		}
 		sweepScore := scoreHandlebarSweep(bar.Dimensions().BacksweepDeg)
 		bars[i] = preparedBar{
 			fromOptions: front.HasHandlebarOpts,
@@ -243,16 +245,16 @@ func evalFrontOnSeated(
 		spacersW := spacerWeights[si]
 		for ti := range stems {
 			st := stems[ti]
-			clampedStem, err := MountStem(steererPort, spacers, st.part)
+			clampedStem, err := parts.MountStem(steererPort, spacers, st.part)
 			if err != nil {
 				return nil, evaluated, err
 			}
 			stemDyn := clampedStem.Place(frameToDyn)
-			rollTurn := BarTurnForWorldRoll(stemDyn.BarClampInWorld.HeadingInDst(), dynamicBarRollDeg)
+			rollTurn := parts.BarTurnForWorldRoll(stemDyn.BarClampInWorld.HeadingInDst(), dynamicBarRollDeg)
 			barClampPort := clampedStem.BarClampInFrame()
 			for bi := range bars {
 				bar := bars[bi]
-				clampedBar, err := MountHandlebar(barClampPort, bar.part, rollTurn)
+				clampedBar, err := parts.MountHandlebar(barClampPort, bar.part, rollTurn)
 				if err != nil {
 					return nil, evaluated, err
 				}
@@ -289,14 +291,8 @@ func evalFrontOnSeated(
 	return best, evaluated, nil
 }
 
-// maxPreallocatedBuilds caps FitFrontBuilds' up-front allocation for a large
-// limit; the kept builds grow past it as needed.
 const maxPreallocatedBuilds = 16
 
-// keepBest adds build to best, which holds at most limit builds in
-// CompareScoredBuilds order, dropping the worst build when best is full. A
-// build that ties one already kept goes after it, so the first one visited
-// stays ahead.
 func keepBest(best []ScoredBuild, build *ScoredBuild, limit int) []ScoredBuild {
 	if len(best) == limit && CompareScoredBuilds(*build, best[len(best)-1]) >= 0 {
 		return best

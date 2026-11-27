@@ -1,6 +1,8 @@
+// Published geometry chart, headset specification, and fork pairings for the Sklar PBJ.
+
 package catalog
 
-import "github.com/matta/bikegeo/internal/assembly"
+import "github.com/matta/bikegeo/internal/parts"
 
 // sklarPbj returns the Sklar PBJ.
 //
@@ -15,8 +17,8 @@ import "github.com/matta/bikegeo/internal/assembly"
 func sklarPbj() Frame {
 	family := frameFamily{
 		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
-		LowerBore:       assembly.Bore44Pressed,
-		DefaultLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		LowerBore:       parts.Bore44Pressed,
+		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
 		ID:             "sklar-pbj",
@@ -26,7 +28,7 @@ func sklarPbj() Frame {
 		DefaultSize:    "M",
 		MaxChainstayMm: 452, // published: sliding dropouts 432–452 mm
 		// hypothesis: legacy GeoHeadsetSpacerMm 12
-		BasisLowerCup: assembly.LowerCupSetup{Standard: assembly.LowerCupEC44, StackMm: 12},
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 		// hypothesis: legacy sklar_steel_485 (rigid) → 485 mm effective
 		BasisFork: mustBasisFork(485, 52),
 		// inferred from published digits (legacy)
