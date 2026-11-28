@@ -8,7 +8,25 @@ This document contains the manual measurements made against Matt's personal Otso
 
 - Redshift Seat Post shaft inserted to the 12mm marking on the shaft.
 
-- Redshift
-  - Static perpendicular setback (StaticSetbackMm): Instructions were impossible to follow as the Drop Best interfered. I measured to the center of the saddle rails along a line sighted down the center of the seaet post shaft. The center of the rails was 93 mm above the maximum insertion line of the seaet post clamp.
-  - Exposed length (ExposedMm): 
-    - 
+- Redshift with Drop Best installed
+  - Static setback with Drop Best installed. Measured by removing the seatpost and saddle from the frame, then leveling the seatpost shaft on a flat surface (the shop workbench) and measuring the distance from the bottom of the seatpost shaft (the edge closer to the workbench, the bottom edge in this orientation) to the workbench. I leveled the shaft relative to the workbench by ensuring the shaft was equidistant from the workbench at all points along its visible length. The rear edge of the saddle rests square on the workbench. The rearmost tail of the seat is touching the workbench. In seatpost relative coordinates, this measures the perpendicular rearward distance from the rear edge of the seatpost shaft (specifically, the rearmost point on the shaft) to the rear of the seat. Measurement: 12.8 cm using a ruler, eyeballing while viewing from the side. Accuracy is likely ±1 mm. I eyeballed the curved tangent of the round shaft from the side while holding a ruler upright by hand with the ruler squared to the bench and read at shaft-edge eye level. The 0 graduation on the ruler was flush with the workbench.
+    - With this exact setup, the forward +30 mm graduation on the saddle rails (at the center of the rail) measured 14.4 cm vertically from the workbench using the same flush-0 ruler method. The saddle rails leaned ~8° from vertical, with the nose end tilting toward the bottom (open end) of the seatpost shaft (82° between the lower shaft and the noseward rails). The angle was measured with a Klein electronic digital angle gauge zeroed to 0° on the workbench, lined up with the rails by eye (approximate reading, higher uncertainty).
+
+- SQLab 610 ERGOLUX active 2.1 (14 cm) saddle
+  - **Bench measurements (2026-11-28; straight `7.0 mm` round saddle rails resting flat on workbench):**
+    - Workbench (bottom of rails) to `BRP` (`W70`), perpendicular to workbench: `40.5–41.0 mm` (measured). Subtracting `3.5 mm` rail radius gives rail-centerline to `BRP` (`RailToBrpHeightMm`): **`37.0–37.5 mm`** (midpoint `37.25 mm`; supersedes the `45.0 mm` illustrative guess in `internal/catalog/saddle.go`).
+    - Workbench (bottom of rails) to `SIT` (sit-bone support landmark), perpendicular to workbench: `53–54 mm` (measured). Subtracting `3.5 mm` rail radius gives rail-centerline to `SIT`: **`49.5–50.5 mm`**.
+    - `SIT` elevation above `BRP` perpendicular to the straight rails (`SitBonesElevationMm`): **`12.0–13.5 mm`** (midpoint `12.75 mm`; reconciled 2026-11-28 — supersedes prior `+10.0 mm` in `docs/SQLAB_SADDLE.md`).
+    - `BRP` (`W70`) longitudinal position on rails (`RailCenterToBrpMm`): **`+20.0 mm ± 2 mm`** (measured directly at the `+20 mm` rail graduation; supersedes the unverified `+32.0 mm` derivation in `docs/SQLAB_SADDLE.md` and agrees within `3 mm` of its `+23.0 mm` external estimate).
+    - Overall length (`TIP` to `TAIL`): **`275 mm`** (`27.5 cm`, measured; supersedes prior `280 mm`).
+    - `R-30` (`-30 mm` rail mark) to `TAIL` (rear of saddle), parallel to workbench: **`97 mm`** (measured; agrees within `1 mm` of prior `98 mm`, and implies `TIP` to `R+30 = 275 − 97 − 60 = 118 mm`).
+    - `TAIL` (rear of saddle) to `SIT`: **`80 mm`** (reconciled 2026-11-28 — prior value retained; earlier `70 mm` bench reading was a mis-measurement) → implies `R-30` to `SIT = 97 − 80 = 17 mm` (`RailCenterToSitBonesMm = −47.0 mm`, agreeing within `1 mm` of prior `−48.0 mm`).
+  - **Prior hand-measured dimensions retained from `docs/SQLAB_SADDLE.md`:**
+    - Marked straight rail span (`R+30` to `R-30` → `RailLengthMm`): **`60.0 mm`** (measured).
+    - Rail pitch with flat nose horizontal: **`~+5°`** rising rear-to-front (owner-reported 2026-11-23).
+  - **Mapping to `parts.SaddleDimensions` (all 5 required fields in `SaddleLocal`, rail-centered — complete):**
+    - `RailLengthMm`: **`60.0 mm`** (settled).
+    - `RailCenterToBrpMm`: **`+20.0 mm ± 2 mm`** (settled — directly measured at `+20 mm` rail mark).
+    - `RailCenterToSitBonesMm`: **`−47.0 mm`** (settled — `−30 mm` minus `97 − 80 = 17 mm`; agrees within `1 mm` of prior `−48.0 mm`).
+    - `RailToBrpHeightMm`: **`37.25 mm`** (`37.0–37.5 mm`, settled — `40.5–41.0 mm` minus `3.5 mm` rail radius).
+    - `SitBonesElevationMm`: **`12.75 mm`** (`12.0–13.5 mm`, settled — perpendicular to straight rails).
