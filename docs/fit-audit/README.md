@@ -1,6 +1,6 @@
 # Method for auditing bikegeo fit
 
-Status: methodology revised 2026-11-23; Stage 1 & Stage 3 ruled; behavior-preserving package-sealing and delegation refactor complete; **Stage 2 (Fenrir physical check) is next** and still gates Milestone 6 physical-model changes.
+**Next work, 2026-11-28.** Implement the [measured SQlab saddle and level dynamic fit](../SLICE24.md) before resuming Stage 2 on the Fenrir. Stages 1 and 3 are ruled. The Fenrir physical check still gates the remaining Milestone 6 changes.
 
 The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking before Matt uses it to specify a custom frame. It has three outcomes:
 
@@ -75,7 +75,7 @@ Finish settling the physical geometry and domain rules before writing the new mo
 | Stage | Note | Status | Open questions to settle |
 | --- | --- | --- | --- |
 | 1. Definitions, coordinates, and load states | [`01-definitions-and-states.md`](01-definitions-and-states.md) | Ruled (Q159–Q172) | None (FAIR Drop Best is needed only if modeling the physical Fenrir setup in Stage 2). |
-| 2. Forward placement & Fenrir check | `02-forward-placement.md` · [`fenrir-measurements.md`](fenrir-measurements.md) *(active, reconciled 2026-11-28)* | **Next (gates Milestone 6 physical-model changes)** | Verify forward placement math and measure Matt's physical static Fenrir in [`fenrir-measurements.md`](fenrir-measurements.md) to compare with the matching installed component/static placements (T4). |
+| 2. Forward placement & Fenrir check | `02-forward-placement.md` · [`fenrir-measurements.md`](fenrir-measurements.md) | **Resumes after the SQlab saddle correction** | Verify forward placement math and compare Matt’s static Fenrir measurements with the matching installed components (T4). |
 | 3. Measurement, transfer, and coupling | [`brp-transfer.md`](brp-transfer.md) | Ruled (Q159, Q160, Q169, Q172) | Specified via `pose.Pose` turtle-graphics steps in [`brp-transfer.md`](brp-transfer.md). |
 
 ### Phase 2: Implement the ruled model slices (`WORKFLOW.md`)
@@ -83,7 +83,7 @@ Finish settling the physical geometry and domain rules before writing the new mo
 With the package-sealing and delegation refactor complete, once Stage 2 (including the Fenrir check) finishes, plan and implement the Milestone 6 physical-model slices under [`WORKFLOW.md`](../WORKFLOW.md) (Horizon 2 → Horizon 3):
 
 - **Done:** Runtime coordinate-system (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`, plus per-part local systems), affine (`Point` vs. `Vector`), fluent turtle `Pose`, and rigid `Transform` enforcement in `internal/pose`, plus package-sealed component delegation (`internal/bounds`, `internal/parts`, `internal/assembly`, `internal/scoring`) and rigidly clamped saddle and handlebar orientation across `Static` and `Dynamic` placements (`Build.Place`).
-- Seated fork sag per travel class (Q161), single fixed handlebar (Q163), seatpost option fitting, and +5° SQlab 610 rail angle for rail-position scoring (Q164–Q165).
+- Seated fork sag per travel class (Q161), single fixed handlebar (Q163), and seatpost option fitting.
 - Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/` (Q159–Q160), T5 ruling, workshop proximity warnings (Q166–Q167), and `SIT` / `BRP.x` terminology updates (Q170–Q171).
 
 ### Phase 3: Audit solver, ranking, sensitivity, and surface on the new code (Stages 4–6)

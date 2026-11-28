@@ -153,7 +153,8 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `Saddle` is a purely passive rigid component owning its rail clamping span (`RailLengthMm`), landmarks, and local `Sketch` (`SpanSaddleRail` centered at `(0, 0)` along `+X`, plus `SegSaddleProfile` from `SIT` to `BRP`), with zero tilt or clamp state.
   - `BRP` (top surface on centerline where saddle is 70 mm wide, W70): `NewPoint(SaddleLocal, RailCenterToBrpMm, RailToBrpHeightMm)`.
   - `SIT` (saddle support landmark, currently `SitBones` in code/UI until Milestone 6 rename): `NewPoint(SaddleLocal, RailCenterToSitBonesMm, RailToBrpHeightMm + SitBonesElevationMm)` (`SitBonesElevationMm` is height above BRP).
-  - SQlab 610 Ergolux Active 2.1: `RailCenterToBrpMm = +32 mm`, `RailToBrpHeightMm = +45 mm` (illustrative), `RailCenterToSitBonesMm = −48 mm`, `SitBonesElevationMm = +10 mm`, `RailLengthMm = 60 mm` (measured). Milestone 6 rail-position scoring uses `+5°` dynamic rail angle (nose flat horizontal).
+  - On Matt’s 14 cm SQlab 610 ERGOLUX active 2.1, BRP is at `(+20, +37.25) mm` and SIT at `(−47, +50) mm` in `SaddleLocal`. SIT is 12.75 mm above BRP along local +Y. The marked clamping span is 60 mm. The nose and tail have signed longitudinal positions of +148 mm and −127 mm from rail center, giving 275 mm overall length along the rails. Their surface heights are unknown. [Owner’s bench measurements](fit-audit/fenrir-measurements-manual.md)
+  - Dynamic fitting mounts the saddle level. On this SQlab the leveling surface is the flat top of the nose. When it is horizontal, the straight rails rise toward the nose by an owner-estimated 5°. Fitting uses a rail heading of +5° counterclockwise from horizontal in `DynamicWorld`. The saddle owns the angle between its leveling surface and its rails. The seatpost clamp sets the installation angle once. BRP, SIT, and rail travel all follow that clamped orientation through placement and scoring in the fitted build.
 
 ### Stem & Handlebar (`internal/parts/stem.go`, `internal/parts/handlebar.go`)
 
@@ -242,6 +243,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 - **Shared strict query parsing (`internal/query`):** parses `url.Values` for both CLI and HTTP with zero `net/http` dependency, rejecting any unrecognized query key with a field-attributed `*query.InputError`.
 - **Defaults:** Otso Fenrir Stainless L, `redshift_shockstop_pro` (carrying the mixed-state caveat note until Milestone 6 separates static and dynamic states), `persuader20_800`, and idmatch targets `BRP (−219, 713.1)` / `HandGrip (481, 726)`.
+- Compare and the single-bike inspector default to the saddle’s level installation. An explicit `/bike?rail_pitch=…` describes the submitted build’s rail heading in `DynamicWorld`. Its placement and submitted-build score use that heading. Automatically fitted builds use the level saddle, and their links carry the fitted settings.
 - **Cleared targets:** `brp=off` / `grip=off` (or empty submitted pairs) persist across links on `/bike`; `/` compare requires both targets and returns `400` with a Reset Defaults link if either is cleared.
 - **`/` Compare Workbench:** ranks every size, compatible fork, and sag of all 18 catalog frames (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 12-Attribute Breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
 - **`/bike` Single-Bike Inspector:** unified workbench toolbar (`prev_*` manual-switch clamping on frame/size/fork/post changes while direct invalid URLs return `400` with echoed values and explicit `Invalid: ...` `<option>` markers), 2-column hero pairing the schematic SVG (`view=bike|seat|stem`, target crosshairs, tolerance zones, miss vectors, curated per-view labels with collision avoidance) with structured geometry readouts, submitted-build score for catalog stems, continuous fitting, setback notes, and ranked builds. `fork=basis` locks chart A2C, basis cup, and `0%` sag read-only.
@@ -257,11 +259,12 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 ## 7. Active Roadmap
 
-1. **Fit Audit Stage 2 & Physical Fenrir Check ([docs/fit-audit/README.md](fit-audit/README.md), Next):**
+1. **[Correct the SQlab saddle model](SLICE24.md) before resuming Fenrir fitting.** Use the measured saddle body and rail-centered landmarks and fit the flat nose level in the riding state.
+2. **Fit Audit Stage 2 & Physical Fenrir Check ([docs/fit-audit/README.md](fit-audit/README.md), after the saddle correction):**
    - Verify forward placement kinematics and reconcile Matt's physical static Otso Fenrir measurements ([fenrir-measurements.md](fit-audit/fenrir-measurements.md), thawed and reconciled) against the matching installed component and static placements — accounting for the installed FAIR Drop Best rear assembly, the measured handlebar cut width (with catalog and workshop standardized on `80 mm` grip inset), and converting straight crown-to-axle tape readings to steerer-parallel fork A2C rather than comparing directly against stock catalog defaults.
-2. **Milestone 6: Static/Dynamic Model & Rider Fit Updates (gated on Stage 2 Fenrir check):**
+3. **Milestone 6: Static/Dynamic Model & Rider Fit Updates (gated on Stage 2 Fenrir check):**
    - Switch catalog `redshift_shockstop_pro` to its `7 mm` static setback and Endurance-manual-inferred `(-6, +5) mm` 20% sag step (see provenance and unmeasured-sag status in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md)).
-   - Seated fork sag per travel class (`15%` / `20%` / `25%`), single rider-chosen handlebar at `0°` dynamic roll, seatpost option fitting, and `+5°` SQlab 610 rail angle for rail-position scoring.
+   - Seated fork sag per travel class (`15%` / `20%` / `25%`), single rider-chosen handlebar at `0°` dynamic roll, and seatpost option fitting.
    - Saddle-to-cockpit coupling (`coupledHbTarget = BRP_dynamic + (HB_target − BRP_target)`).
    - Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop proximity warnings (`≤ 30 mm` insertion margin, `≤ 5 mm` usable rail slide), and `SIT` / `BRP.x` terminology updates.
    - Fit Audit Stages 4–6 (solver proof, ranking/sensitivity audit, end-to-end surface audit).
