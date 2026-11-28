@@ -1078,7 +1078,7 @@
               </div>
               <div class="field-grid-2">
                 <div class="field">
-                  <label for="ctrl-rail-pitch">Rail Pitch (°)</label>
+                  <label for="ctrl-rail-pitch">Submitted Rail Pitch (°)</label>
                   <input id="ctrl-rail-pitch" type="number" name="rail_pitch" step="0.5" value="{{.Form.RailPitch}}"{{if and $.ErrorMessage (eq $.InvalidField "rail_pitch")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 <div class="field">
@@ -1441,7 +1441,7 @@
 
           <div class="fitting-actions">
             <a id="apply-fitting" class="btn-secondary" href="{{.ApplyURL}}" data-preset="apply-fitting">Apply fitted build</a>
-            <span class="field-note">Loads the continuous fitted insertion, rail offset, spacers, and stem length into the controls above.</span>
+            {{if .FittedRailPitch}}<span class="field-note">Automatic fits level the saddle at <span data-metric="fit-rail-pitch">{{.FittedRailPitch}}°</span> rail pitch.</span>{{end}}
           </div>
 
           {{with .SubmittedScore}}

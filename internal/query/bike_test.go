@@ -270,8 +270,8 @@ func TestBikeEvaluate(t *testing.T) {
 	near(t, "ett", fs.EttMm(), 601.658169, 1e-5)
 	near(t, "wheelbase", fs.WheelbaseMm(), 1145.619462, 1e-5)
 	brp := r.Placement.Saddle.BRP.Origin()
-	near(t, "brp x", brp.X(), -158.060601, 1e-5)
-	near(t, "brp y", brp.Y(), 682.374276, 1e-5)
+	near(t, "brp x", brp.X(), -173.383258321, 1e-5)
+	near(t, "brp y", brp.Y(), 676.225643588, 1e-5)
 	if r.Score == nil {
 		t.Fatal("default Score nil")
 	}
@@ -280,23 +280,23 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	near(t, "score", r.Score.Total, 53.545302, 1e-5)
 	near(t, "gripR", r.Score.GripR, 9.185040, 1e-5)
-	near(t, "brp miss x", r.Score.BrpMissXMm, -60.939399, 1e-5)
-	near(t, "brp miss y", r.Score.BrpMissYMm, 30.725724, 1e-5)
+	near(t, "brp miss x", r.Score.BrpMissXMm, -45.616741679, 1e-5)
+	near(t, "brp miss y", r.Score.BrpMissYMm, 36.874356412, 1e-5)
 	if r.Fitting == nil {
 		t.Fatal("Fitting nil")
 	}
 	fset := r.Fitting.Placement.Settings
-	near(t, "fit insertion", fset.PostInsertMm, 143.103723, 1e-5)
+	near(t, "fit insertion", fset.PostInsertMm, 135.363705917, 1e-5)
 	if fset.RailOffsetMm != 15 || fset.SpacersMm != 0 || fset.StemLengthMm != 130 {
 		t.Errorf("fit settings = rail %v spacers %v stem %v", fset.RailOffsetMm, fset.SpacersMm, fset.StemLengthMm)
 	}
 	if r.SetbackCentered == nil || r.SetbackReach == nil {
 		t.Fatal("setback fittings nil")
 	}
-	near(t, "centered setback", r.SetbackCentered.SetbackMm, 62.455524, 1e-5)
-	near(t, "centered insertion", r.SetbackCentered.Placement.Settings.PostInsertMm, 129.044363, 1e-5)
-	near(t, "reach setback", r.SetbackReach.SetbackMm, 48.006005, 1e-5)
-	near(t, "reach insertion", r.SetbackReach.Placement.Settings.PostInsertMm, 133.070701, 1e-5)
+	near(t, "centered setback", r.SetbackCentered.SetbackMm, 46.044757123, 1e-5)
+	near(t, "centered insertion", r.SetbackCentered.Placement.Settings.PostInsertMm, 127.234324095, 1e-5)
+	near(t, "reach setback", r.SetbackReach.SetbackMm, 31.299304327, 1e-5)
+	near(t, "reach insertion", r.SetbackReach.Placement.Settings.PostInsertMm, 129.985982114, 1e-5)
 	if r.Builds == nil || r.Builds.Evaluated != 749 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("builds = %+v", r.Builds)
 	}
@@ -331,13 +331,13 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("both off = %+v", r)
 	}
 
-	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=163.13014276565696&rail_offset=15&rail_pitch=0&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0")
+	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=156.7056259799399&rail_offset=-0.5825751549139853&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0")
 	if r.Score == nil || r.Score.Tier != scoring.FitsAll {
 		t.Fatalf("krampus score = %+v", r.Score)
 	}
-	near(t, "krampus total", r.Score.Total, 85.525627311, 1e-6)
+	near(t, "krampus total", r.Score.Total, 91.553287084, 1e-6)
 	near(t, "krampus gripR", r.Score.GripR, 0.661466370, 1e-6)
-	near(t, "krampus miss x", r.Score.BrpMissXMm, -1.764808833, 1e-6)
+	near(t, "krampus miss x", r.Score.BrpMissXMm, 0, 1e-6)
 	near(t, "krampus miss y", r.Score.BrpMissYMm, 0, 1e-6)
 	near(t, "krampus top", r.Builds.Builds[0].Score.Total, r.Score.Total, 1e-9)
 	if r.Builds.Builds[0].Score.Tier != scoring.FitsAll {
@@ -349,11 +349,11 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("all forks evaluated = %d, want 23968", r.Builds.Evaluated)
 	}
 	top = r.Builds.Builds[0]
-	if top.ForkID != "firestarter_deluxe_483" || top.Placement.Settings.SagPct != 0 {
+	if top.ForkID != "fox36_sl_120" || top.Placement.Settings.SagPct != 20 {
 		t.Errorf("all forks top = %s sag %v", top.ForkID, top.Placement.Settings.SagPct)
 	}
-	near(t, "all forks total", top.Score.Total, 70.714076187, 1e-6)
-	near(t, "all forks gripR", top.Score.GripR, 0.942792835, 1e-6)
+	near(t, "all forks total", top.Score.Total, 56.258678806, 1e-6)
+	near(t, "all forks gripR", top.Score.GripR, 2.206528297, 1e-6)
 
 	_, err := mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275").Evaluate(query.RankedBuildLimit)
 	var ie *bounds.InputError

@@ -144,6 +144,7 @@ func fixtureSaddle() parts.Saddle {
 	saddle, err := parts.NewSaddle(parts.SaddleDimensions{
 		RailCenterToBrpMm: 32, RailCenterToSitBonesMm: -48, RailToBrpHeightMm: 45,
 		SitBonesElevationMm: 10, RailLengthMm: 60,
+		NoseXMm: 150, TailXMm: -130,
 	})
 	if err != nil {
 		panic(err)

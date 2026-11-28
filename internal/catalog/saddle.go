@@ -28,13 +28,16 @@ func DefaultSaddle() Saddle {
 	return Saddle{
 		ID:   "sqlab_610",
 		Name: "SQlab 610 Ergolux Active 2.1",
+		// Owner's measurements of the 14 cm saddle are recorded in docs/SQLAB_SADDLE.md.
 		Part: mustSaddle(parts.SaddleDimensions{
-			RailCenterToBrpMm:      32.0,
-			RailCenterToSitBonesMm: -48.0,
-			// illustrative: 55 mm effective saddle height less the 10 mm measured SIT elevation
-			RailToBrpHeightMm:   45.0,
-			SitBonesElevationMm: 10.0,
-			RailLengthMm:        60.0, // measured
+			RailCenterToBrpMm:      20,
+			RailCenterToSitBonesMm: -47,
+			RailToBrpHeightMm:      37.25,
+			SitBonesElevationMm:    12.75,
+			RailLengthMm:           60,
+			NoseXMm:                148,
+			TailXMm:                -127,
+			LevelRailPitchDeg:      5, // owner estimate with the flat nose horizontal
 		}),
 	}
 }

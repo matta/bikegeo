@@ -24,9 +24,11 @@ This document contains the manual measurements made against Matt's personal Otso
   - **Prior hand-measured dimensions retained from `docs/SQLAB_SADDLE.md`:**
     - Marked straight rail span (`R+30` to `R-30` → `RailLengthMm`): **`60.0 mm`** (measured).
     - Rail pitch with flat nose horizontal: **`~+5°`** rising rear-to-front (owner-reported 2026-11-23).
-  - **Mapping to `parts.SaddleDimensions` (all 5 required fields in `SaddleLocal`, rail-centered — complete):**
+  - **Mapping to `parts.SaddleDimensions`** (longitudinal stations and heights use rail-centered `SaddleLocal`):
     - `RailLengthMm`: **`60.0 mm`** (settled).
     - `RailCenterToBrpMm`: **`+20.0 mm ± 2 mm`** (settled — directly measured at `+20 mm` rail mark).
     - `RailCenterToSitBonesMm`: **`−47.0 mm`** (settled — `−30 mm` minus `97 − 80 = 17 mm`; agrees within `1 mm` of prior `−48.0 mm`).
     - `RailToBrpHeightMm`: **`37.25 mm`** (`37.0–37.5 mm`, settled — `40.5–41.0 mm` minus `3.5 mm` rail radius).
     - `SitBonesElevationMm`: **`12.75 mm`** (`12.0–13.5 mm`, settled — perpendicular to straight rails).
+    - `TailXMm`: **`−127 mm`** from R0 (`−30 − 97`). `NoseXMm`: **`+148 mm`** (`−127 + 275`). Both stations are projected along the rails.
+    - `LevelRailPitchDeg`: **`+5°`** (owner estimate of the rail pitch counterclockwise from horizontal with the flat nose level).

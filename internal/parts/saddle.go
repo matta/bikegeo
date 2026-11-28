@@ -17,12 +17,20 @@ import (
 //   - SitBonesElevationMm: perpendicular offset (rail +Y) of SitBones above BRP, so
 //     SitBones sits RailToBrpHeightMm + SitBonesElevationMm above the rail line.
 //   - RailLengthMm: straight clamping span of the saddle rails (> 0).
+//   - NoseXMm and TailXMm: signed longitudinal stations of the front and rear
+//     ends, projected along the rails from RailCenter. Their heights are separate.
+//   - LevelRailPitchDeg: CCW angle from the forward direction of the saddle's
+//     leveling surface to the forward rail direction. It is the rail heading
+//     above horizontal when the leveling surface is horizontal.
 type SaddleDimensions struct {
 	RailCenterToBrpMm      float64
 	RailCenterToSitBonesMm float64
 	RailToBrpHeightMm      float64
 	SitBonesElevationMm    float64
 	RailLengthMm           float64
+	NoseXMm                float64
+	TailXMm                float64
+	LevelRailPitchDeg      pose.Deg
 }
 
 // Saddle is a purely passive rigid saddle part in SaddleLocal with unexported
@@ -53,6 +61,13 @@ func NewSaddle(dims SaddleDimensions) (Saddle, error) {
 	}
 	if !isFinite(dims.RailLengthMm) || dims.RailLengthMm <= 0 {
 		return Saddle{}, fmt.Errorf("saddle rail length must be finite and positive, got %v mm", dims.RailLengthMm)
+	}
+	if !isFinite(dims.NoseXMm) || !isFinite(dims.TailXMm) ||
+		dims.NoseXMm <= dims.TailXMm || !isFinite(dims.NoseXMm-dims.TailXMm) {
+		return Saddle{}, fmt.Errorf("saddle nose and tail must define a finite positive length, got nose %v mm and tail %v mm", dims.NoseXMm, dims.TailXMm)
+	}
+	if !isFinite(float64(dims.LevelRailPitchDeg)) {
+		return Saddle{}, fmt.Errorf("saddle rail pitch with the leveling surface horizontal must be finite, got %v°", dims.LevelRailPitchDeg)
 	}
 	sitHeight := dims.RailToBrpHeightMm + dims.SitBonesElevationMm
 	if !isFinite(sitHeight) {
@@ -93,6 +108,19 @@ func (s Saddle) SIT() pose.Point {
 func (s Saddle) RailLengthMm() float64 {
 	s.requireValid()
 	return s.dims.RailLengthMm
+}
+
+// OverallLengthMm returns the nose-to-tail length projected along the rails.
+func (s Saddle) OverallLengthMm() float64 {
+	s.requireValid()
+	return s.dims.NoseXMm - s.dims.TailXMm
+}
+
+// LevelRailPitchDeg returns the rail pitch when the saddle's leveling surface
+// is horizontal, positive counterclockwise from horizontal toward the nose.
+func (s Saddle) LevelRailPitchDeg() pose.Deg {
+	s.requireValid()
+	return s.dims.LevelRailPitchDeg
 }
 
 // Dimensions returns the validated SaddleDimensions used to construct s.

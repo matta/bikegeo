@@ -6,6 +6,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
@@ -29,10 +30,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewLinkagePost: %v", err)
 	}
-	saddle, err := parts.NewSaddle(sqlab610Dims())
-	if err != nil {
-		t.Fatalf("NewSaddle: %v", err)
-	}
+	saddle := catalog.DefaultSaddle().Part
 	stem, err := parts.NewStem(40.0, 60.0, -6.0)
 	if err != nil {
 		t.Fatalf("NewStem: %v", err)
@@ -51,9 +49,14 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenRearCockpit: %v", err)
 	}
-	seated, err := rear.Clamp(150.0, 8.0)
+	installed, err := rear.Clamp(150.0, 8.0)
 	if err != nil {
 		t.Fatalf("rear.Clamp: %v", err)
+	}
+	brpTarget := installed.DynamicSaddle().BRP.Origin()
+	seated, limited, err := rear.FitToBRP(brpTarget)
+	if err != nil || len(limited) != 0 {
+		t.Fatalf("reachable BRP fit: limited by %v, err %v", limited, err)
 	}
 	build, err := seated.AttachFront(20.0, stem, bar, dynamicBarRoll)
 	if err != nil {
@@ -72,12 +75,32 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	assertNear(t, "dynamic BarCenter heading", float64(dyn.Handlebar.BarCenter.HeadingDeg()), float64(-dynamicBarRoll), 1e-12)
 	assertNear(t, "dynamic HandGrip heading", float64(dyn.Handlebar.HandGrip.HeadingDeg()), float64(-dynamicBarRoll), 1e-12)
 
-	if dyn.Bounds.SeatpostInsertion.Field != bounds.InputSeatpostInsertion || dyn.Bounds.SeatpostInsertion.Value != 150.0 {
+	if dyn.Bounds.SeatpostInsertion.Field != bounds.InputSeatpostInsertion {
 		t.Errorf("SeatpostInsertion bound = %+v", dyn.Bounds.SeatpostInsertion)
 	}
-	if dyn.Bounds.SaddleRailOffset.Field != bounds.InputSaddleRailOffset || dyn.Bounds.SaddleRailOffset.Value != 8.0 {
+	if dyn.Bounds.SaddleRailOffset.Field != bounds.InputSaddleRailOffset {
 		t.Errorf("SaddleRailOffset bound = %+v", dyn.Bounds.SaddleRailOffset)
 	}
+	assertNear(t, "fitted insertion", dyn.Bounds.SeatpostInsertion.Value, 150, 1e-9)
+	assertNear(t, "fitted rail offset", dyn.Bounds.SaddleRailOffset.Value, 8, 1e-9)
+	assertNear(t, "fitted BRP miss", dyn.Saddle.BRP.Origin().DistanceTo(brpTarget), 0, 1e-9)
+	railAngle := 5 * math.Pi / 180
+	railCos, railSin := math.Cos(railAngle), math.Sin(railAngle)
+	for _, landmark := range []struct {
+		name   string
+		placed pose.Point
+		x, y   float64
+	}{
+		{"BRP", dyn.Saddle.BRP.Origin(), 20, 37.25},
+		{"SIT", dyn.Saddle.SitBones.Origin(), -47, 50},
+	} {
+		offset := landmark.placed.Sub(dyn.Saddle.RailCenter.Origin())
+		assertNear(t, landmark.name+" offset X", offset.X(), landmark.x*railCos-landmark.y*railSin, 1e-9)
+		assertNear(t, landmark.name+" offset Y", offset.Y(), landmark.x*railSin+landmark.y*railCos, 1e-9)
+	}
+	sliding := pose.Along(rear.Planar2DoF().AxisB.Heading, 1)
+	assertNear(t, "BRP rail step X", sliding.X(), -railCos, 1e-9)
+	assertNear(t, "BRP rail step Y", sliding.Y(), -railSin, 1e-9)
 	if dyn.Bounds.StemSpacers.Field != bounds.InputStemSpacers || dyn.Bounds.StemSpacers.Value != 20.0 {
 		t.Errorf("StemSpacers bound = %+v", dyn.Bounds.StemSpacers)
 	}
@@ -95,7 +118,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	if travel, sagPct, ok := build.Fork().SagStatus(); !ok || travel != parts.Travel120 || sagPct != 20.0 {
 		t.Errorf("build.Fork().SagStatus() = (%v, %v, %v), want (120mm, 20, true)", travel, sagPct, ok)
 	}
-	if build.Seatpost().TotalLengthMm() != 350.0 || build.Saddle().RailLengthMm() != sqlab610Dims().RailLengthMm {
+	if build.Seatpost().TotalLengthMm() != 350.0 || build.Saddle().RailLengthMm() != 60 {
 		t.Errorf("unexpected Seatpost or Saddle on Build")
 	}
 	if build.DynamicRailPitchDeg() != dynamicRailPitch || build.DynamicBarRollDeg() != dynamicBarRoll {
@@ -174,6 +197,13 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 
 	unloadInShaft := pose.NewVector(parts.SeatpostLocal, 6.0, -5.0)
 	unloadInStaticWorld := stat.Seatpost.SeatTubeTop.Anchor(parts.SeatpostLocal).ApplyVector(unloadInShaft)
+
+	// Project the nose station onto the rails because the tip height is unmeasured.
+	noseStation := pose.NewPoint(parts.SaddleLocal, saddle.Dimensions().NoseXMm, 0)
+	dynamicNose := dyn.Saddle.SaddleInTarget.ApplyPoint(noseStation)
+	staticNose := stat.Saddle.SaddleInTarget.ApplyPoint(noseStation)
+	wantStaticNose := dynToStat.ApplyPoint(dynamicNose).Add(unloadInStaticWorld)
+	assertNear(t, "unloaded nose station miss", staticNose.DistanceTo(wantStaticNose), 0, 1e-9)
 
 	for _, lm := range []struct {
 		name string

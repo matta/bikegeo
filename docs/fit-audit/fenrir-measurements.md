@@ -13,7 +13,7 @@ Before using `bikegeo` to specify a custom frame, we measure Matt's physical Ots
    - Check that `bikegeo` models a real bicycle accurately—especially its 3D-to-2D handlebar projection ([`parts.NewHandlebar`](../../internal/parts/handlebar.go) / `ClampedHandlebar.Place`), as well as the stem/cockpit ([`parts.MountStem`](../../internal/parts/stem.go) / `ClampedStem.Place`) and bare Otso Fenrir frame geometry ([`assembly.MateFrameset`](../../internal/assembly/frameset.go) / `(*Frameset).Place(bounds.Static)`).
    - Resolve genuine unknowns on Matt's current build, specifically the installed stem's uncertain length (probably `100 mm` or `110 mm`) and unknown angle, the handlebar's cut width, and the exact spacer stack.
 3. **Replace guessed or suspect catalog constants with verified physical values:**
-   - Several catalog constants are currently illustrative guesses or indirect derivations that warrant verification: SQlab 610 `parts.SaddleDimensions.RailToBrpHeightMm` (guessed at `45.0 mm` in [`internal/catalog/saddle.go`](../../internal/catalog/saddle.go)), SQlab 610 `W70` station (derived at `120 mm` in [`SQLAB_SADDLE.md`](../SQLAB_SADDLE.md)), headset `parts.DefaultUpperStackMm` (guessed at `11 mm` in [`internal/parts/stem.go`](../../internal/parts/stem.go)), and stock Redshift `RailClampLengthMm` (guessed at `30.0 mm` in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go), if the removed clamp piece is handy).
+   - The SQlab 610 W70 station and rail-to-BRP height use the November 28 bench measurements. The headset upper stack (`11 mm`) and stock Redshift clamp length (`30 mm`) remain catalog estimates to verify. [Saddle bench measurements](fenrir-measurements-manual.md) · [Headset stack](../../internal/parts/stem.go) · [Seatpost catalog](../../internal/catalog/seatposts.go)
    - *(Scope note: because the FAIR Drop Best replaces the Redshift ShockStop PRO's original saddle-rail jaw, verifying the stock Redshift seatpost's static setback on the bike is out of scope while the Drop Best remains installed; static and dynamic Redshift linkage geometry remains on Redshift's published specifications in [`seatpost_redshift_shockstop_pro.md`](../../internal/catalog/seatpost_redshift_shockstop_pro.md).)*
 
 ---
@@ -125,12 +125,10 @@ Nominal reference values below come from the current `internal/parts` and `inter
 
 #### Part A1 Recording Sheet
 - **SQlab 610 `W70` station behind `TIP`**
-  - Current model / catalog value: `120 mm` (derived in [`SQLAB_SADDLE.md`](../SQLAB_SADDLE.md))
-  - **Measured:** `=`
+  - The November 28 bench measurement puts W70 at the +20 mm rail graduation (±2 mm). The model puts it 128 mm behind TIP, whose station is +148 mm. [Saddle specification](../SQLAB_SADDLE.md)
   - How to measure: Measure longitudinal distance parallel to the straight saddle rails from the front tip (`TIP`) to the `W70` crosshair.
 - **SQlab 610 `RailToBrpHeightMm`** (`parts.SaddleDimensions.RailToBrpHeightMm`)
-  - Current model / catalog value: `45.0 mm` (illustrative)
-  - **Measured:** `=`
+  - The November 28 bench measurement gives 37.0–37.5 mm above rail centerline. The model uses 37.25 mm. [Bench measurements](fenrir-measurements-manual.md)
   - How to measure: At the `W70` station, measure the perpendicular distance (normal to the straight rail clamping section) from the **center of the `7 mm` saddle rail tube** up to the **top centerline surface of the saddle** (`BRP`). *(If measuring from the bottom or top of the `7 mm` rail tube is easier, record the raw number and note `from rail bottom` or `from rail top` — we will add/subtract `3.5 mm`.)*
 - **Bench shaft-to-`BRP` perpendicular offset (`parts.SeatTubeCollar` `local +Y`, rearward)**
   - **Measured:** `h_shaft_bottom =` | `h_BRP =`

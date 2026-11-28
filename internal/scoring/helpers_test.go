@@ -309,6 +309,8 @@ func setupToParts(s testBikeSetup) (*assembly.Frameset, parts.RigidPost, parts.S
 		RailToBrpHeightMm:      s.Saddle.RailToBrpHeightMm,
 		SitBonesElevationMm:    s.Saddle.SitBonesElevationMm,
 		RailLengthMm:           s.Saddle.RailLengthMm,
+		NoseXMm:                150,
+		TailXMm:                -130,
 	})
 	if err != nil {
 		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
@@ -412,6 +414,8 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 		RailToBrpHeightMm:      setup.Saddle.RailToBrpHeightMm,
 		SitBonesElevationMm:    setup.Saddle.SitBonesElevationMm,
 		RailLengthMm:           setup.Saddle.RailLengthMm,
+		NoseXMm:                150,
+		TailXMm:                -130,
 	})
 	if err != nil {
 		return assembly.Fitting{}, err
@@ -552,6 +556,8 @@ func fitBuilds(setup testBikeSetup, target assembly.FitTarget, opts testPartOpti
 		RailCenterToBrpMm: setup.Saddle.RailCenterToBrpMm, RailCenterToSitBonesMm: setup.Saddle.RailCenterToSitBonesMm,
 		RailToBrpHeightMm: setup.Saddle.RailToBrpHeightMm, SitBonesElevationMm: setup.Saddle.SitBonesElevationMm,
 		RailLengthMm: setup.Saddle.RailLengthMm,
+		NoseXMm:      150,
+		TailXMm:      -130,
 	})
 	if err != nil {
 		return scoring.BuildRanking{}, err

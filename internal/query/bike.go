@@ -251,7 +251,7 @@ func ParseBike(q url.Values) (Bike, error) {
 	if err != nil {
 		return Bike{}, err
 	}
-	railPitch, err := parseFloatOrDefault(q, "rail_pitch", 0, "saddle rail pitch")
+	railPitch, err := parseFloatOrDefault(q, "rail_pitch", float64(catalog.DefaultSaddle().Part.LevelRailPitchDeg()), "saddle rail pitch")
 	if err != nil {
 		return Bike{}, err
 	}
@@ -687,24 +687,10 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		}
 	}
 
-	// Continuous rear + front cockpit fitting on the submitted frameset.
-	var (
-		fittedSeated *assembly.SeatedFrameset
-		limitedBy    []bounds.InputField
-	)
-	if target.BRP != nil {
-		rear, err := assembly.OpenRearCockpit(build.SeatedFrameset().Frameset(), b.Post.Part, catalog.DefaultSaddle().Part, b.Params.RailPitchDeg)
-		if err != nil {
-			return BikeResult{}, err
-		}
-		var rearLimited []bounds.InputField
-		fittedSeated, rearLimited, err = rear.FitToBRP(*target.BRP)
-		if err != nil {
-			return BikeResult{}, err
-		}
-		limitedBy = append(limitedBy, rearLimited...)
-	} else {
-		fittedSeated = build.SeatedFrameset()
+	saddle := build.Saddle()
+	fittedSeated, limitedBy, err := b.fitSaddle(build.SeatedFrameset().Frameset(), saddle, target.BRP)
+	if err != nil {
+		return BikeResult{}, err
 	}
 
 	var fittedBuild *assembly.Build
@@ -749,13 +735,18 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 	res.Fitting = &fit
 
 	if target.BRP != nil {
-		centered, err := build.FitPostSetback(*target.BRP, 0)
+		// A setback estimate uses the level saddle and the submitted front cockpit.
+		setbackBuild, err := fittedSeated.AttachFront(placement.Settings.SpacersMm, build.Stem(), build.Handlebar(), build.DynamicBarRollDeg())
+		if err != nil {
+			return BikeResult{}, err
+		}
+		centered, err := setbackBuild.FitPostSetback(*target.BRP, 0)
 		if err != nil {
 			return BikeResult{}, err
 		}
 		res.SetbackCentered = &centered
 		if slices.Contains(fit.LimitedBy, bounds.InputSeatpostInsertion) || slices.Contains(fit.LimitedBy, bounds.InputSaddleRailOffset) {
-			reach, err := build.FitPostSetback(*target.BRP, fit.Placement.Settings.RailOffsetMm)
+			reach, err := setbackBuild.FitPostSetback(*target.BRP, fit.Placement.Settings.RailOffsetMm)
 			if err != nil {
 				return BikeResult{}, err
 			}
@@ -799,7 +790,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 			if err != nil {
 				return BikeResult{}, err
 			}
-			ranking, err = b.fitAcrossForks(installedFrame, offeredForks, target, frontOpts, weights, limit)
+			ranking, err = b.fitAcrossForks(installedFrame, offeredForks, saddle, target, frontOpts, weights, limit)
 			if err != nil {
 				return BikeResult{}, err
 			}
@@ -827,9 +818,24 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 	return res, nil
 }
 
+// fitSaddle levels the saddle for an automatic fit on fs. A grip-only fit
+// retains the submitted insertion and rail offset.
+func (b Bike) fitSaddle(fs *assembly.Frameset, saddle parts.Saddle, brpTarget *pose.Point) (*assembly.SeatedFrameset, []bounds.InputField, error) {
+	rear, err := assembly.OpenRearCockpit(fs, b.Post.Part, saddle, saddle.LevelRailPitchDeg())
+	if err != nil {
+		return nil, nil, err
+	}
+	if brpTarget != nil {
+		return rear.FitToBRP(*brpTarget)
+	}
+	seated, err := rear.Clamp(b.Params.PostInsertMm, b.Params.RailOffsetMm)
+	return seated, nil, err
+}
+
 func (b Bike) fitAcrossForks(
 	installedFrame parts.Frame,
 	offeredForks []BikeForkOption,
+	saddle parts.Saddle,
 	target assembly.FitTarget,
 	frontOpts scoring.FrontBuildOptions,
 	weights scoring.ScoreWeights,
@@ -849,16 +855,7 @@ func (b Bike) fitAcrossForks(
 		if err != nil {
 			return scoring.BuildRanking{}, err
 		}
-		rear, err := assembly.OpenRearCockpit(fs, b.Post.Part, catalog.DefaultSaddle().Part, b.Params.RailPitchDeg)
-		if err != nil {
-			return scoring.BuildRanking{}, err
-		}
-		var seated *assembly.SeatedFrameset
-		if target.BRP != nil {
-			seated, _, err = rear.FitToBRP(*target.BRP)
-		} else {
-			seated, err = rear.Clamp(b.Params.PostInsertMm, b.Params.RailOffsetMm)
-		}
+		seated, _, err := b.fitSaddle(fs, saddle, target.BRP)
 		if err != nil {
 			return scoring.BuildRanking{}, err
 		}

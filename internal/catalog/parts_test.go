@@ -198,14 +198,29 @@ func TestDefaultSaddleAndTargets(t *testing.T) {
 		t.Errorf("saddle = %q %q", saddle.ID, saddle.Name)
 	}
 	want := parts.SaddleDimensions{
-		RailCenterToBrpMm:      32,
-		RailCenterToSitBonesMm: -48,
-		RailToBrpHeightMm:      45,
-		SitBonesElevationMm:    10,
+		RailCenterToBrpMm:      20,
+		RailCenterToSitBonesMm: -47,
+		RailToBrpHeightMm:      37.25,
+		SitBonesElevationMm:    12.75,
 		RailLengthMm:           60,
+		NoseXMm:                148,
+		TailXMm:                -127,
+		LevelRailPitchDeg:      5,
 	}
 	if saddle.Part.Dimensions() != want {
 		t.Errorf("saddle dims = %+v, want %+v", saddle.Part.Dimensions(), want)
+	}
+	if brp := saddle.Part.BRP(); brp != pose.NewPoint(parts.SaddleLocal, 20, 37.25) {
+		t.Errorf("BRP = %v, want (+20, +37.25) in SaddleLocal", brp)
+	}
+	if sit := saddle.Part.SIT(); sit != pose.NewPoint(parts.SaddleLocal, -47, 50) {
+		t.Errorf("SIT = %v, want (−47, +50) in SaddleLocal", sit)
+	}
+	if offset := saddle.Part.SIT().Sub(saddle.Part.BRP()); offset != pose.NewVector(parts.SaddleLocal, -67, 12.75) {
+		t.Errorf("BRP to SIT = %v, want (−67, +12.75) in SaddleLocal", offset)
+	}
+	if length := saddle.Part.OverallLengthMm(); length != 275 {
+		t.Errorf("overall saddle length = %v mm, want 275 mm", length)
 	}
 	if got := catalog.DefaultBrpTarget(); got != pose.NewPoint(bounds.DynamicWorld, -219, 713.1) {
 		t.Errorf("DefaultBrpTarget() = %v", got)

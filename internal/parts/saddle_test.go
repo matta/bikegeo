@@ -196,6 +196,38 @@ func TestPlaceSeatpostAndSaddleValidation(t *testing.T) {
 	}
 }
 
+func TestSaddleBodyDimensions(t *testing.T) {
+	dims := sqlab610Dims()
+	dims.LevelRailPitchDeg = -3
+	saddle, err := parts.NewSaddle(dims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := saddle.LevelRailPitchDeg(); got != -3 {
+		t.Errorf("level rail pitch = %v°, want -3°", got)
+	}
+	for _, tc := range []struct {
+		name       string
+		nose, tail float64
+		pitch      pose.Deg
+	}{
+		{"reversed endpoints", -150, 130, 5},
+		{"coincident endpoints", 0, 0, 5},
+		{"nonfinite nose", math.Inf(1), -130, 5},
+		{"nonfinite tail", 150, math.NaN(), 5},
+		{"length overflow", math.MaxFloat64, -math.MaxFloat64, 5},
+		{"nonfinite pitch", 150, -130, pose.Deg(math.Inf(1))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := dims
+			invalid.NoseXMm, invalid.TailXMm, invalid.LevelRailPitchDeg = tc.nose, tc.tail, tc.pitch
+			if _, err := parts.NewSaddle(invalid); err == nil {
+				t.Error("expected invalid saddle dimensions")
+			}
+		})
+	}
+}
+
 func TestPlaceSaddleRailOffsetRange(t *testing.T) {
 	clamp := pose.NewPose(pose.NewPoint(bounds.DynamicWorld, -100, 700), 105.0)
 	for _, offset := range []float64{0, 14.999, 15, -15} {

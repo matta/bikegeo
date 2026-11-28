@@ -183,6 +183,7 @@ func ParseCompare(q url.Values) (Compare, error) {
 		}
 	}
 
+	saddle := catalog.DefaultSaddle().Part
 	return Compare{
 		Post:                post,
 		Bar:                 bar,
@@ -198,8 +199,8 @@ func ParseCompare(q url.Values) (Compare, error) {
 			Frames:            CatalogFrames(),
 			Wheels:            assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm},
 			Seatpost:          post.Part,
-			Saddle:            catalog.DefaultSaddle().Part,
-			DynamicRailPitch:  0,
+			Saddle:            saddle,
+			DynamicRailPitch:  saddle.LevelRailPitchDeg(),
 			UpperStackMm:      parts.DefaultUpperStackMm,
 			MaxSpacersMm:      parts.DefaultMaxSpacersMm,
 			StemClampHeightMm: catalog.DefaultStemClampHeightMm,

@@ -56,7 +56,7 @@ Every row has the status *as in code*: it records the current meaning so it can 
 | `RailPitchDeg` | Rail heading in world axes | Angle | **World** (not the post) | Input | Input | Saddle landmarks |
 | `RailOffsetMm` | Saddle slide along rails; positive is rearward | Scalar | Rails | Adjustment | Input or fitting | Saddle landmarks |
 | `BRP` | Saddle landmark at W70, `RailCenterToBrpMm` forward of and `RailToBrpHeightMm` above rail center | Landmark (stored as Pose) | Saddle-local, placed in world | Everything upstream | Saddle data (height illustrative) | BRP target, gates, scores |
-| `SitBones` | Saddle support landmark (SIT under Q170), 80 mm behind and 10 mm above BRP | Landmark (stored as Pose) | Saddle-local | Everything upstream | Owner-measured saddle | Rise readout |
+| `SitBones` | Saddle support landmark (SIT under Q170), 67 mm behind and 12.75 mm above BRP on Matt’s SQlab | Landmark (stored as Pose) | Saddle-local | Everything upstream | Owner-measured saddle | Rise readout |
 | `AngleDeg` (stem) | Stem angle from perpendicular to the steerer | Angle | Steerer axis | Choosing a stem | Catalog or input | Bar clamp |
 | `SpacersMm`, `UpperStackMm` | Axial stack below the stem; upper stack fixed at 11 mm | Scalars | Steerer axis | Adjustment (spacers) | Input; 11 mm illustrative | Bar clamp |
 | `BarRollDeg` | Bar roll in world axes; positive rolls the top forward | Angle | **World** (not the stem) | Input | Input | HandGrip |

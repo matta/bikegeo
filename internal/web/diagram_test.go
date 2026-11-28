@@ -527,6 +527,8 @@ func TestProjectPlacedNodesIsolatedRailClampAndSaddleAtNonZeroPitch(t *testing.T
 		RailToBrpHeightMm:      45,
 		SitBonesElevationMm:    5,
 		RailLengthMm:           60,
+		NoseXMm:                150,
+		TailXMm:                -130,
 	})
 	if err != nil {
 		t.Fatalf("NewSaddle: %v", err)

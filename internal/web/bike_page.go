@@ -527,6 +527,9 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 		}
 	}
 	fitted := fitting.Placement.Settings
+	if fitted.RailPitchDeg != bike.Settings.RailPitchDeg {
+		fv.FittedRailPitch = query.FormatFloat(float64(fitted.RailPitchDeg))
+	}
 	if brp := fitting.Target.BRP; brp != nil {
 		railLimit := bike.Bounds.SaddleRailOffset.Max
 		miss := bike.Saddle.BRP.Origin().OffsetTo(*brp)

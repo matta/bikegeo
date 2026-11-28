@@ -1,8 +1,16 @@
 # Slice 24 — Fit with Matt’s measured SQlab 610 saddle
 
-Status: Planned 2026-11-28\
+Status: Implemented 2026-11-28; awaiting review\
 Implementer: Medium — the existing placement and solver support pitched rails. The work connects measured part geometry to fitting, queries, and their tests.\
 Review: required — verify the physical datums, the sign of the pitch, and agreement between fitted and placed builds.
+
+## Implementation handoff
+
+- **Who and when** — GPT-6.2 Sol, 2026-11-28.
+- **Commit** — `Model the measured SQlab saddle and level it for fitting` includes this handoff.
+- **Deviation** — The measured part and fitting changes share one commit so comparison and inspector fixtures are updated against the finished geometry once.
+- **Verification** — `make pre-commit` passed. Live HTTP checks confirmed a submitted 0° rail pitch, a fitted +5° pitch, and +5° in the comparison’s inspector links.
+- **Open issues** — Independent review is pending. The Fenrir physical check follows acceptance.
 
 Complete this slice before resuming the Fenrir physical check. Its source is Matt’s 14 cm SQlab 610 ERGOLUX active 2.1. The bench record gives the measurements and their ranges. The design specifies the part and its installation. [Bench measurements](fit-audit/fenrir-measurements-manual.md) · [Saddle contract](DESIGN.md#saddle-internalpartssaddlego)
 

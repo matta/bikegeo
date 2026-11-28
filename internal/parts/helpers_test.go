@@ -82,6 +82,8 @@ func sqlab610Dims() parts.SaddleDimensions {
 		RailToBrpHeightMm:      45.0,
 		SitBonesElevationMm:    10.0,
 		RailLengthMm:           60.0,
+		NoseXMm:                150,
+		TailXMm:                -130,
 	}
 }
 

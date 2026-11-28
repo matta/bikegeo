@@ -150,11 +150,12 @@ type bikeView struct {
 
 // bikeFittingView is the fitting summary for a submitted build and its targets.
 type bikeFittingView struct {
-	SubmittedScore *submittedScoreView // nil unless a HandGrip target is set
-	Saddle         *saddleFittingView  // nil unless a BRP target is set
-	Cockpit        *cockpitFittingView // nil unless a HandGrip target is set
-	Builds         *buildRankingView   // nil unless a HandGrip target is set
-	ApplyURL       string              // the fitted build, with the submitted targets kept
+	SubmittedScore  *submittedScoreView // nil unless a HandGrip target is set
+	Saddle          *saddleFittingView  // nil unless a BRP target is set
+	Cockpit         *cockpitFittingView // nil unless a HandGrip target is set
+	Builds          *buildRankingView   // nil unless a HandGrip target is set
+	ApplyURL        string              // the fitted build, with the submitted targets kept
+	FittedRailPitch string              // shown when the fitted pitch differs from the submitted pitch
 }
 
 // submittedScoreView is the submitted build's 0–100 score readout.

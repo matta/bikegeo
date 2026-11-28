@@ -11,7 +11,7 @@ This is the persistent record of Matt's fit history, confirmed directly by Matt 
 
 The confirmed saddle matches bikegeo's reference `sqlab-610-ergolux` / SQlab 610 Ergolux Active 2.1. An earlier conversational description of it as an Ergowave was superseded by the exact order description above.
 
-The owner-measured geometry of that actual saddle is recorded in [SQLAB_SADDLE.md](SQLAB_SADDLE.md), including Matt's physically measured 10 mm SIT elevation above the W70 / BRP reference plane.
+The owner-measured geometry of that saddle uses a 12.75 mm SIT elevation above BRP, perpendicular to the rails. [SQlab saddle specification](SQLAB_SADDLE.md)
 
 Redshift’s published offsets at rest and at 25% travel, the linkage’s effect on saddle pitch, and the catalog’s placement assumptions are documented in the [ShockStop PRO source record](../internal/catalog/seatpost_redshift_shockstop_pro.md).
 
@@ -46,25 +46,11 @@ The report values document the tested setup; they do not establish that 219 mm i
 
 **SIT** denotes the physical saddle landmark at the front foot of the raised rear lip, on the middle seating shelf. It is a support reference, not an independently measured location of Matt's pelvis, sit bones or contact-pressure center. **W70** names the saddle-local longitudinal station of the physical BRP landmark; bicycle-relative BRP coordinates describe that landmark after installation. BRP is not a term reserved for bicycle-coordinate values.
 
-The saddle specification records the following owner measurements and their derived geometry:
+The November 28 bench measurements place BRP at `(+20, +37.25) mm` and SIT at `(−47, +50) mm` in `SaddleLocal`. The origin is the center of the marked rail span. X runs forward along the rails and Y runs perpendicular to the rails toward the saddle surface. The resulting BRP-to-SIT displacement in that coordinate system is `(−67, +12.75) mm`. [SQlab saddle specification](SQLAB_SADDLE.md)
 
-| Quantity | Value | Status |
-| --- | --- | --- |
-| TIP-to-SIT longitudinal distance | 200 mm | Owner-measured, corrected from 215 mm |
-| W70-to-SIT longitudinal distance | 80 mm | Owner-reported measurement |
-| SIT elevation above W70 / BRP reference plane | +10 mm | Physically measured by Matt; confirmed 2026-11-16 |
-| W70 station behind TIP | 120 mm | Derived from 200 − 80 mm; identification as the actual 70 mm-width station awaits direct width verification |
-| Rail center to W70 | +32 mm | Derived; positive forward along the rails |
-| Rail center to SIT | −48 mm | Derived; negative rearward along the rails |
+For a **modeled level-nose installation**, use the rigid transform from `SaddleLocal` to `DynamicWorld` with +5° rail pitch and BRP anchored to the report coordinates `(−219, 713.1) mm`. Transforming the BRP-to-SIT displacement gives about `(−67.86, +6.86) mm` in `DynamicWorld`. The resulting modeled SIT is approximately `(−286.9, 720.0) mm`, or **286.9 mm behind BB**.
 
-The canonical +32 mm rail-center-to-W70 value supersedes the earlier +23 mm external estimate. Their 9 mm disagreement is not a calibrated uncertainty interval. The measured longitudinal distances run parallel to the rails; they must not be applied perpendicular to the seat tube.
-
-Under the **level-rail approximation**, the W70-to-SIT displacement is `(-80, +10) mm` in positive-forward / positive-upward coordinates. Applying that displacement to the reported BRP gives:
-
-- Modeled SIT setback: `219 + 80 = 299 mm` behind BB.
-- Modeled SIT coordinates: approximately `(-299, 723.1) mm`, from `(-219, 713.1) + (-80, +10) mm`.
-
-This corrected derivation supersedes the earlier model-derived 292 mm setback based on a 73 mm span. It is not a new fit-report reading, an independent pelvic measurement or a demonstrated optimal position. The 10 mm elevation is measured; the level-rail installation orientation is an assumption. No numerical installed rail pitch has been supplied. [DESIGN.md](DESIGN.md) records the saddle and rail placement model, and `DefaultBrpTarget` in [`internal/catalog/catalog.go`](../internal/catalog/catalog.go) holds the default saddle target.
+This example uses the report BRP as a target for a level-nose riding setup. The report records a transfer from the unsagged source bike, and the rail pitch during the transfer is unknown. SIT is a model-derived support landmark. [Default BRP target](../internal/catalog/catalog.go)
 
 ## Owner-Reported Riding History and Observations
 
