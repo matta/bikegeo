@@ -11,6 +11,7 @@ import (
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func toSVG(p pose.Point) svgPoint {
@@ -437,7 +438,7 @@ func brpTargetFramingPts(target pose.Point) []svgPoint {
 }
 
 func gripTargetFramingPts(target pose.Point) []svgPoint {
-	oval := assembly.DefaultGripOval()
+	oval := scoring.DefaultGripOval()
 	ovalPose := pose.NewPose(target, oval.MajorAxisHeadingDeg)
 	pts := make([]svgPoint, 0, 4)
 	for _, along := range []float64{-oval.SemiMajorMm, oval.SemiMajorMm} {
@@ -489,7 +490,7 @@ func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramVie
 		placed := bike.Handlebar.HandGrip.Origin()
 		placedSVG := toSVG(placed)
 		miss := placed.OffsetTo(target)
-		oval := assembly.DefaultGripOval()
+		oval := scoring.DefaultGripOval()
 		gripR := oval.NormalizedRadius(target, placed)
 		pass := gripR <= assembly.FitGateGripNormalizedRadius+fitGateTolMm
 		status := "fail"

@@ -16,6 +16,7 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // BasisForkID is the reserved fork query value selecting the frame's chart
@@ -95,10 +96,10 @@ type Bike struct {
 	Params         BikeParams
 }
 
-// BikeScoredBuild pairs a ranked assembly.ScoredBuild with the build's catalog
+// BikeScoredBuild pairs a ranked scoring.ScoredBuild with the build's catalog
 // handlebar and fork IDs. Embedding ScoredBuild flattens its JSON fields.
 type BikeScoredBuild struct {
-	assembly.ScoredBuild
+	scoring.ScoredBuild
 	HandlebarID string
 	ForkID      string
 }
@@ -121,7 +122,7 @@ type BikeResult struct {
 	AllBarOptions   bool
 	AllForkOptions  bool
 	Placement       assembly.Placement
-	Score           *assembly.BuildScore         // non-nil when HandGrip target is set and stem is in catalog
+	Score           *scoring.BuildScore          // non-nil when HandGrip target is set and stem is in catalog
 	Fitting         *assembly.Fitting            // non-nil when BRP or HandGrip target is set
 	SetbackCentered *assembly.PostSetbackFitting // non-nil when BRP target is set
 	SetbackReach    *assembly.PostSetbackFitting // non-nil when BRP target is set and saddle fit is limited
@@ -678,7 +679,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 
 	if target.HandGrip != nil {
 		if stem, ok := catalog.StemByDimensions(b.Params.StemLengthMm, b.Params.StemAngleDeg); ok {
-			sc, err := assembly.ScoreBuild(placement, target, stem.Score, weights)
+			sc, err := scoring.ScoreBuild(build, target, stem.Score, weights)
 			if err != nil {
 				return BikeResult{}, err
 			}
@@ -772,7 +773,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 				bars[i] = bar.Part
 			}
 		}
-		frontOpts := assembly.FrontBuildOptions{
+		frontOpts := scoring.FrontBuildOptions{
 			StemClampHeightMm: catalog.DefaultStemClampHeightMm,
 			Stems:             catalog.StemOptions(),
 			SpacerStepMm:      catalog.SpacerStepMm,
@@ -783,10 +784,10 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 
 		var (
 			offeredForks []BikeForkOption
-			ranking      assembly.BuildRanking
+			ranking      scoring.BuildRanking
 		)
 		if !b.AllForkOptions {
-			ranking, err = assembly.FitFrontBuilds(fittedSeated, target, frontOpts, weights, limit)
+			ranking, err = scoring.FitFrontBuilds(fittedSeated, target, frontOpts, weights, limit)
 			if err != nil {
 				return BikeResult{}, err
 			}
@@ -830,27 +831,27 @@ func (b Bike) fitAcrossForks(
 	installedFrame parts.Frame,
 	offeredForks []BikeForkOption,
 	target assembly.FitTarget,
-	frontOpts assembly.FrontBuildOptions,
-	weights assembly.ScoreWeights,
+	frontOpts scoring.FrontBuildOptions,
+	weights scoring.ScoreWeights,
 	limit int,
-) (assembly.BuildRanking, error) {
+) (scoring.BuildRanking, error) {
 	if limit < 1 {
-		return assembly.BuildRanking{}, fmt.Errorf("build fitting needs a positive build limit, got %d", limit)
+		return scoring.BuildRanking{}, fmt.Errorf("build fitting needs a positive build limit, got %d", limit)
 	}
-	best := make([]assembly.ScoredBuild, 0, min(limit, 16))
+	best := make([]scoring.ScoredBuild, 0, min(limit, 16))
 	evaluated := 0
 	for fi, o := range offeredForks {
 		fk, err := o.ForkOption.PhysicalFork(o.SagPct)
 		if err != nil {
-			return assembly.BuildRanking{}, err
+			return scoring.BuildRanking{}, err
 		}
 		fs, err := assembly.MateFrameset(installedFrame, o.LowerCup, parts.DefaultUpperStackMm, fk, b.Wheels())
 		if err != nil {
-			return assembly.BuildRanking{}, err
+			return scoring.BuildRanking{}, err
 		}
 		rear, err := assembly.OpenRearCockpit(fs, b.Post.Part, catalog.DefaultSaddle().Part, b.Params.RailPitchDeg)
 		if err != nil {
-			return assembly.BuildRanking{}, err
+			return scoring.BuildRanking{}, err
 		}
 		var seated *assembly.SeatedFrameset
 		if target.BRP != nil {
@@ -859,11 +860,11 @@ func (b Bike) fitAcrossForks(
 			seated, err = rear.Clamp(b.Params.PostInsertMm, b.Params.RailOffsetMm)
 		}
 		if err != nil {
-			return assembly.BuildRanking{}, err
+			return scoring.BuildRanking{}, err
 		}
-		sub, err := assembly.FitFrontBuilds(seated, target, frontOpts, weights, limit)
+		sub, err := scoring.FitFrontBuilds(seated, target, frontOpts, weights, limit)
 		if err != nil {
-			return assembly.BuildRanking{}, err
+			return scoring.BuildRanking{}, err
 		}
 		evaluated += sub.Evaluated
 		for _, cand := range sub.Builds {
@@ -872,16 +873,16 @@ func (b Bike) fitAcrossForks(
 			best = mergeBestBuild(best, cand, limit)
 		}
 	}
-	return assembly.BuildRanking{Builds: best, Evaluated: evaluated}, nil
+	return scoring.BuildRanking{Builds: best, Evaluated: evaluated}, nil
 }
 
-func mergeBestBuild(best []assembly.ScoredBuild, build assembly.ScoredBuild, limit int) []assembly.ScoredBuild {
-	if len(best) == limit && assembly.CompareScoredBuilds(build, best[len(best)-1]) >= 0 {
+func mergeBestBuild(best []scoring.ScoredBuild, build scoring.ScoredBuild, limit int) []scoring.ScoredBuild {
+	if len(best) == limit && scoring.CompareScoredBuilds(build, best[len(best)-1]) >= 0 {
 		return best
 	}
-	i := sort.Search(len(best), func(i int) bool { return assembly.CompareScoredBuilds(build, best[i]) < 0 })
+	i := sort.Search(len(best), func(i int) bool { return scoring.CompareScoredBuilds(build, best[i]) < 0 })
 	if len(best) < limit {
-		best = append(best, assembly.ScoredBuild{})
+		best = append(best, scoring.ScoredBuild{})
 	}
 	copy(best[i+1:], best[i:len(best)-1])
 	best[i] = build

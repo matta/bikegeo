@@ -15,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 const redshiftMixedStateNote = "Note: default BRP (−219, 713.1) mm comes from the unsagged Redshift transfer; this post models 12 mm sagged setback with no vertical compression adjustment."
@@ -63,7 +64,7 @@ type compareRowView struct {
 	ForkID            string
 	ForkLabel         string
 	SlidingDropouts   bool
-	Tier              assembly.FitTier
+	Tier              scoring.FitTier
 	TierClass         string
 	TierLabel         string
 	Score             float64
@@ -92,7 +93,7 @@ type compareRowView struct {
 	RcWbRatioPct      float64
 	LeveledBbDropMm   float64
 	TrailMm           float64
-	Attributes        []assembly.AttributeScore
+	Attributes        []scoring.AttributeScore
 }
 
 type compareSummaryView struct {

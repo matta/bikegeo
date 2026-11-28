@@ -4,12 +4,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func TestCompareRowsTieBreaks(t *testing.T) {
-	shared := assembly.ScoredBuild{Score: assembly.BuildScore{Tier: assembly.FitsAll, Total: 50}}
-	better := assembly.ScoredBuild{Score: assembly.BuildScore{Tier: assembly.FitsAll, Total: 60}}
+	shared := scoring.ScoredBuild{Score: scoring.BuildScore{Tier: scoring.FitsAll, Total: 50}}
+	better := scoring.ScoredBuild{Score: scoring.BuildScore{Tier: scoring.FitsAll, Total: 60}}
 
 	// Build in expected sorted order, then reverse before sorting so every tie-break is exercised.
 	expected := []Row{

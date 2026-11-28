@@ -17,6 +17,7 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // frameSelectOption is one entry of the frame <select>.
@@ -573,7 +574,7 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 
 // makeSubmittedScoreView presents the submitted build's score, or the note
 // that an off-catalog stem has none.
-func makeSubmittedScoreView(parsed query.Bike, score *assembly.BuildScore) *submittedScoreView {
+func makeSubmittedScoreView(parsed query.Bike, score *scoring.BuildScore) *submittedScoreView {
 	if score == nil {
 		return &submittedScoreView{
 			OffCatalogNote: fmt.Sprintf("Off-catalog stem (%s mm, %+.1f°): build score applies to catalog stems.", query.FormatFloat(parsed.Params.StemLengthMm), parsed.Params.StemAngleDeg),

@@ -1,5 +1,5 @@
 // Package compare ranks bikes across frames. It expands frame, size, fork, and
-// sag rows, fits each row's winning build with assembly.FitFrontBuilds, and
+// sag rows, fits each row's winning build with scoring.FitFrontBuilds, and
 // ranks and prunes the rows. It never imports catalog: callers pass frames,
 // parts, and weights as arguments.
 package compare
@@ -16,6 +16,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // Frame is one frame model offered for comparison.
@@ -55,13 +56,13 @@ type Request struct {
 	UpperStackMm      float64
 	MaxSpacersMm      float64
 	StemClampHeightMm float64
-	Stems             []assembly.StemOption
+	Stems             []scoring.StemOption
 	SpacerStepMm      float64
 	Handlebars        []parts.Handlebar // selected bar (len 1 when HasBarOptions is false) or offered bars
 	HasBarOptions     bool              // marks ScoredBuild.HasHandlebarOption when true
 	DynamicBarRoll    pose.Deg
 	Target            assembly.FitTarget // requires both BRP and HandGrip
-	Weights           assembly.ScoreWeights
+	Weights           scoring.ScoreWeights
 	TopPerFrame       int // most rows kept per frame; 0 keeps all
 	Top               int // most rows kept overall; 0 keeps all
 }
@@ -72,7 +73,7 @@ type Row struct {
 	Size      string
 	ForkID    string
 	SagPct    float64
-	Build     assembly.ScoredBuild
+	Build     scoring.ScoredBuild
 	Evaluated int // combinations FitFrontBuilds placed for this row
 
 	sizeIndex int // position of Size in Frame.Sizes for deterministic tie-breaking
@@ -98,7 +99,7 @@ type expandedRow struct {
 	sagPct    float64
 }
 
-func rankExpandedRow(req Request, frontOpts assembly.FrontBuildOptions, item expandedRow) (Row, error) {
+func rankExpandedRow(req Request, frontOpts scoring.FrontBuildOptions, item expandedRow) (Row, error) {
 	fk, err := item.fork.Build(item.sagPct)
 	if err != nil {
 		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
@@ -125,7 +126,7 @@ func rankExpandedRow(req Request, frontOpts assembly.FrontBuildOptions, item exp
 	if err != nil {
 		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
 	}
-	ranking, err := assembly.FitFrontBuilds(seated, req.Target, frontOpts, req.Weights, 1)
+	ranking, err := scoring.FitFrontBuilds(seated, req.Target, frontOpts, req.Weights, 1)
 	if err != nil {
 		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
 	}
@@ -142,13 +143,13 @@ func rankExpandedRow(req Request, frontOpts assembly.FrontBuildOptions, item exp
 }
 
 // Rank expands the requested rows, fits each row's winning build with
-// assembly.FitFrontBuilds, orders the rows best first, and prunes them.
+// scoring.FitFrontBuilds, orders the rows best first, and prunes them.
 func Rank(req Request) (Ranking, error) {
 	if err := req.validate(); err != nil {
 		return Ranking{}, err
 	}
 
-	frontOpts := assembly.FrontBuildOptions{
+	frontOpts := scoring.FrontBuildOptions{
 		StemClampHeightMm: req.StemClampHeightMm,
 		Stems:             req.Stems,
 		SpacerStepMm:      req.SpacerStepMm,
@@ -326,7 +327,7 @@ func (r Request) validate() error {
 // fork order, sag closest to 20%, then lower sag).
 func compareRows(a, b Row) int {
 	return cmp.Or(
-		assembly.CompareFitRank(a.Build.Score, b.Build.Score),
+		scoring.CompareFitRank(a.Build.Score, b.Build.Score),
 		cmp.Compare(a.FrameID, b.FrameID),
 		cmp.Compare(a.sizeIndex, b.sizeIndex),
 		cmp.Compare(a.forkIndex, b.forkIndex),

@@ -20,6 +20,7 @@ import (
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 //go:embed templates/bike.html templates/compare.html
@@ -160,7 +161,7 @@ type bikeFittingView struct {
 type submittedScoreView struct {
 	Scored           bool
 	OffCatalogNote   string
-	Tier             assembly.FitTier
+	Tier             scoring.FitTier
 	TierClass        string
 	TierLabel        string
 	Score            float64
@@ -170,16 +171,16 @@ type submittedScoreView struct {
 	BrpMissXMm       float64
 	BrpMissYMm       float64
 	AttributeHeaders []buildAttributeHeader
-	Attributes       []assembly.AttributeScore
+	Attributes       []scoring.AttributeScore
 }
 
 type buildAttributeHeader struct {
-	Attribute assembly.AttributeName
+	Attribute scoring.AttributeName
 	Label     string
 }
 
 type fitTierLegendItem struct {
-	Tier       assembly.FitTier
+	Tier       scoring.FitTier
 	Class      string
 	Label      string
 	Definition string
@@ -198,7 +199,7 @@ type buildRankingView struct {
 
 type scoredBuildView struct {
 	Rank                    int
-	Tier                    assembly.FitTier
+	Tier                    scoring.FitTier
 	TierClass               string
 	TierLabel               string
 	BarName                 string
@@ -213,7 +214,7 @@ type scoredBuildView struct {
 	GripMissYMm             float64
 	GripR                   float64
 	Score                   float64
-	Attributes              []assembly.AttributeScore
+	Attributes              []scoring.AttributeScore
 	ApplyURL                string // the candidate build, with the submitted targets kept
 	ApplyAriaLabel          string
 }
@@ -287,15 +288,15 @@ func buildPartsText(allForks, allBars bool) string {
 }
 
 // fitTierPresentation returns the CSS class suffix and label of a fit tier.
-func fitTierPresentation(t assembly.FitTier) (class, label string) {
+func fitTierPresentation(t scoring.FitTier) (class, label string) {
 	switch t {
-	case assembly.FitsAll:
+	case scoring.FitsAll:
 		return "fits-all", "Fits all"
-	case assembly.FitsBRP:
+	case scoring.FitsBRP:
 		return "fits-brp", "Fits BRP"
-	case assembly.FitsGrip:
+	case scoring.FitsGrip:
 		return "fits-grip", "Fits grip"
-	case assembly.FitsNeither:
+	case scoring.FitsNeither:
 		return "fits-neither", "Fits neither"
 	default:
 		return "fits-neither", string(t)
@@ -304,17 +305,17 @@ func fitTierPresentation(t assembly.FitTier) (class, label string) {
 
 // fitTierLegend defines the four fit tiers in rank order.
 func fitTierLegend() []fitTierLegendItem {
-	oval := assembly.DefaultGripOval()
+	oval := scoring.DefaultGripOval()
 	grip := fmt.Sprintf("HandGrip inside the ±%.0f × ±%.0f mm oval (R ≤ %.1f)", oval.SemiMinorMm, oval.SemiMajorMm, assembly.FitGateGripNormalizedRadius)
 	gripOut := fmt.Sprintf("HandGrip outside the oval (R > %.1f)", assembly.FitGateGripNormalizedRadius)
 	brp := fmt.Sprintf("saddle BRP within |ΔY| ≤ %.1f mm, |ΔX| ≤ %.1f mm", assembly.FitGateBrpYMm, assembly.FitGateBrpXMm)
-	definitions := map[assembly.FitTier]string{
-		assembly.FitsAll:     grip + " and " + brp + "; ranked by descending score.",
-		assembly.FitsBRP:     "Saddle BRP within |ΔY| ≤ " + fmt.Sprintf("%.1f mm, |ΔX| ≤ %.1f mm", assembly.FitGateBrpYMm, assembly.FitGateBrpXMm) + ", but " + gripOut + "; ranked by closest HandGrip R, then descending score.",
-		assembly.FitsGrip:    grip + ", but misses saddle BRP (or BRP target is unset); ranked by descending score.",
-		assembly.FitsNeither: gripOut + " and misses saddle BRP (or BRP target is unset); ranked by closest HandGrip R, then descending score.",
+	definitions := map[scoring.FitTier]string{
+		scoring.FitsAll:     grip + " and " + brp + "; ranked by descending score.",
+		scoring.FitsBRP:     "Saddle BRP within |ΔY| ≤ " + fmt.Sprintf("%.1f mm, |ΔX| ≤ %.1f mm", assembly.FitGateBrpYMm, assembly.FitGateBrpXMm) + ", but " + gripOut + "; ranked by closest HandGrip R, then descending score.",
+		scoring.FitsGrip:    grip + ", but misses saddle BRP (or BRP target is unset); ranked by descending score.",
+		scoring.FitsNeither: gripOut + " and misses saddle BRP (or BRP target is unset); ranked by closest HandGrip R, then descending score.",
 	}
-	tiers := []assembly.FitTier{assembly.FitsAll, assembly.FitsBRP, assembly.FitsGrip, assembly.FitsNeither}
+	tiers := []scoring.FitTier{scoring.FitsAll, scoring.FitsBRP, scoring.FitsGrip, scoring.FitsNeither}
 	legend := make([]fitTierLegendItem, len(tiers))
 	for i, t := range tiers {
 		class, label := fitTierPresentation(t)
@@ -324,21 +325,21 @@ func fitTierLegend() []fitTierLegendItem {
 }
 
 // buildAttributeHeaders labels the 12 attribute score columns with their weights.
-func buildAttributeHeaders(w assembly.ScoreWeights) []buildAttributeHeader {
+func buildAttributeHeaders(w scoring.ScoreWeights) []buildAttributeHeader {
 	weight := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 	return []buildAttributeHeader{
-		{assembly.AttrHandGrip, "Grip (" + weight(w.HandGrip) + ")"},
-		{assembly.AttrSaddleBrpY, "BRP Y (" + weight(w.SaddleBrpY) + ")"},
-		{assembly.AttrSaddleBrpX, "BRP X (" + weight(w.SaddleBrpX) + ")"},
-		{assembly.AttrStem, "Stem (" + weight(w.Stem) + ")"},
-		{assembly.AttrHandlebarSweep, "Sweep (" + weight(w.HandlebarSweep) + ")"},
-		{assembly.AttrForkSag, "Sag (" + weight(w.ForkSag) + ")"},
-		{assembly.AttrSpacers, "Spacers (" + weight(w.Spacers) + ")"},
-		{assembly.AttrSaddleRailOffset, "Rail (" + weight(w.SaddleRailOffset) + ")"},
-		{assembly.AttrRcWbRatio, "RC/WB (" + weight(w.RcWbRatio) + ")"},
-		{assembly.AttrSeatpostInsertion, "Post (" + weight(w.SeatpostInsertion) + ")"},
-		{assembly.AttrLeveledBbDrop, "BB drop (" + weight(w.LeveledBbDrop) + ")"},
-		{assembly.AttrTrail, "Trail (" + weight(w.Trail) + ")"},
+		{scoring.AttrHandGrip, "Grip (" + weight(w.HandGrip) + ")"},
+		{scoring.AttrSaddleBrpY, "BRP Y (" + weight(w.SaddleBrpY) + ")"},
+		{scoring.AttrSaddleBrpX, "BRP X (" + weight(w.SaddleBrpX) + ")"},
+		{scoring.AttrStem, "Stem (" + weight(w.Stem) + ")"},
+		{scoring.AttrHandlebarSweep, "Sweep (" + weight(w.HandlebarSweep) + ")"},
+		{scoring.AttrForkSag, "Sag (" + weight(w.ForkSag) + ")"},
+		{scoring.AttrSpacers, "Spacers (" + weight(w.Spacers) + ")"},
+		{scoring.AttrSaddleRailOffset, "Rail (" + weight(w.SaddleRailOffset) + ")"},
+		{scoring.AttrRcWbRatio, "RC/WB (" + weight(w.RcWbRatio) + ")"},
+		{scoring.AttrSeatpostInsertion, "Post (" + weight(w.SeatpostInsertion) + ")"},
+		{scoring.AttrLeveledBbDrop, "BB drop (" + weight(w.LeveledBbDrop) + ")"},
+		{scoring.AttrTrail, "Trail (" + weight(w.Trail) + ")"},
 	}
 }
 

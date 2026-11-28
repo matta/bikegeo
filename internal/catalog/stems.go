@@ -5,9 +5,9 @@ import (
 	"math"
 	"sort"
 
-	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/pose"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // LengthAvailability is how widely trail/XC-rated stems of one length are sold (stems.yaml).
@@ -243,13 +243,13 @@ func clamp01(x float64) float64 {
 	return x
 }
 
-// StemOptions returns the 107 catalog stems in assembly.StemOption form for
+// StemOptions returns the 107 catalog stems in scoring.StemOption form for
 // build fitting.
-func StemOptions() []assembly.StemOption {
+func StemOptions() []scoring.StemOption {
 	stems := Stems()
-	out := make([]assembly.StemOption, len(stems))
+	out := make([]scoring.StemOption, len(stems))
 	for i, s := range stems {
-		out[i] = assembly.StemOption{
+		out[i] = scoring.StemOption{
 			LengthMm: s.LengthMm,
 			AngleDeg: s.AngleDeg,
 			Score:    s.Score,

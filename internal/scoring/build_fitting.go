@@ -1,7 +1,7 @@
 // Discrete stem, spacer, and handlebar search and ranking over a fitted
 // SeatedFrameset.
 
-package assembly
+package scoring
 
 import (
 	"cmp"
@@ -9,6 +9,7 @@ import (
 	"math"
 	"sort"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -16,7 +17,7 @@ import (
 
 // ScoredBuild is one cockpit/fork build, placed forward and scored.
 type ScoredBuild struct {
-	Placement          Placement
+	Placement          assembly.Placement
 	Target             pose.Point  // HandGrip target
 	HasHandlebarOption bool        // true when installed from an offered handlebar list
 	HandlebarIndex     int         // index into the offered handlebars; meaningful only when HasHandlebarOption
@@ -69,7 +70,7 @@ type BuildRanking struct {
 }
 
 // FrontBuildOptions lists the discrete front-cockpit options evaluated on an
-// already-seated *SeatedFrameset by FitFrontBuilds.
+// already-seated *assembly.SeatedFrameset by FitFrontBuilds.
 type FrontBuildOptions struct {
 	StemClampHeightMm float64
 	Stems             []StemOption
@@ -113,24 +114,25 @@ func prepareStems(clampHeightMm float64, stems []StemOption, weights ScoreWeight
 }
 
 // FitFrontBuilds evaluates every discrete (spacers, stem, handlebar)
-// combination on seated using MountStem, MountHandlebar, and Build.Place(Dynamic),
+// combination on seated via SeatedFrameset.AttachFront and Build.Place(Dynamic),
 // returning the top limit builds ordered by CompareScoredBuilds.
 func FitFrontBuilds(
-	seated *SeatedFrameset,
-	target FitTarget,
+	seated *assembly.SeatedFrameset,
+	target assembly.FitTarget,
 	front FrontBuildOptions,
 	weights ScoreWeights,
 	limit int,
 ) (BuildRanking, error) {
-	seated.requireValid()
+	// Validate seated upfront (panics on nil or uninitialized SeatedFrameset).
+	maxSpacers := seated.Frameset().Steerer().AllowedSpacers().Max()
 	if target.HandGrip == nil {
 		return BuildRanking{}, fmt.Errorf("build fitting needs a HandGrip target")
 	}
 	if !isFinitePoint(*target.HandGrip) {
-		return BuildRanking{}, invalidInput(bounds.InputFitTargetGrip, "HandGrip fit target must be finite, got (%v, %v) mm", target.HandGrip.X(), target.HandGrip.Y())
+		return BuildRanking{}, bounds.NewInputError(bounds.InputFitTargetGrip, "HandGrip fit target must be finite, got (%v, %v) mm", target.HandGrip.X(), target.HandGrip.Y())
 	}
 	if target.BRP != nil && !isFinitePoint(*target.BRP) {
-		return BuildRanking{}, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", target.BRP.X(), target.BRP.Y())
+		return BuildRanking{}, bounds.NewInputError(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", target.BRP.X(), target.BRP.Y())
 	}
 	if limit < 1 {
 		return BuildRanking{}, fmt.Errorf("build fitting needs a positive build limit, got %d", limit)
@@ -145,7 +147,7 @@ func FitFrontBuilds(
 		return BuildRanking{}, fmt.Errorf("build fitting needs at least one handlebar")
 	}
 	if !isFinite(float64(front.DynamicBarRollDeg)) {
-		return BuildRanking{}, invalidInput(bounds.InputHandlebarRoll, "handlebar roll must be finite, got %v°", front.DynamicBarRollDeg)
+		return BuildRanking{}, bounds.NewInputError(bounds.InputHandlebarRoll, "handlebar roll must be finite, got %v°", front.DynamicBarRollDeg)
 	}
 	if err := weights.Validate(); err != nil {
 		return BuildRanking{}, err
@@ -176,7 +178,7 @@ func FitFrontBuilds(
 	bars := make([]preparedBar, len(front.Handlebars))
 	for i, bar := range front.Handlebars {
 		if !bar.Valid() {
-			panic("assembly: invalid Handlebar")
+			panic("scoring: invalid Handlebar")
 		}
 		sweepScore := scoreHandlebarSweep(bar.Dimensions().BacksweepDeg)
 		bars[i] = preparedBar{
@@ -197,7 +199,6 @@ func FitFrontBuilds(
 	oval := newGripOvalProjection(DefaultGripOval())
 	best := make([]ScoredBuild, 0, min(limit, maxPreallocatedBuilds))
 
-	maxSpacers := seated.Frameset().Steerer().AllowedSpacers().Max()
 	stacks := spacerSteps(0, maxSpacers, front.SpacerStepMm)
 	spacerScores := make([]float64, len(stacks))
 	spacerWeights := make([]float64, len(stacks))
@@ -220,7 +221,7 @@ func FitFrontBuilds(
 }
 
 func evalFrontOnSeated(
-	seated *SeatedFrameset,
+	seated *assembly.SeatedFrameset,
 	brp *pose.Point,
 	grip pose.Point,
 	oval gripOvalProjection,
@@ -236,8 +237,6 @@ func evalFrontOnSeated(
 	if err != nil {
 		return nil, 0, err
 	}
-	steererPort := seated.Frameset().Steerer()
-	frameToDyn := seated.DynamicFrameset().FrameToWorld
 	evaluated := 0
 
 	for si, spacers := range stacks {
@@ -245,21 +244,13 @@ func evalFrontOnSeated(
 		spacersW := spacerWeights[si]
 		for ti := range stems {
 			st := stems[ti]
-			clampedStem, err := parts.MountStem(steererPort, spacers, st.part)
-			if err != nil {
-				return nil, evaluated, err
-			}
-			stemDyn := clampedStem.Place(frameToDyn)
-			rollTurn := parts.BarTurnForWorldRoll(stemDyn.BarClampInWorld.HeadingInDst(), dynamicBarRollDeg)
-			barClampPort := clampedStem.BarClampInFrame()
 			for bi := range bars {
 				bar := bars[bi]
-				clampedBar, err := parts.MountHandlebar(barClampPort, bar.part, rollTurn)
+				buildObj, err := seated.AttachFront(spacers, st.part, bar.part, dynamicBarRollDeg)
 				if err != nil {
 					return nil, evaluated, err
 				}
-				barDyn := clampedBar.Place(stemDyn.BarClampInWorld)
-				gripR := oval.normalizedRadius(grip, barDyn.HandGrip.Origin())
+				gripR := oval.normalizedRadius(grip, buildObj.DynamicHandlebar().HandGrip.Origin())
 				if !isFinite(gripR) {
 					return nil, evaluated, fmt.Errorf("build scoring metric is not finite")
 				}
@@ -267,10 +258,6 @@ func evalFrontOnSeated(
 				rank := seatedScore.rankScore(gripR, st.weight, bar.sweepW, spacersW)
 				if len(best) == limit && compareBuildRank(rank, spacers, st.opt.LengthMm, st.opt.AngleDeg, bar.index, 0, &best[len(best)-1]) >= 0 {
 					continue
-				}
-				buildObj, err := seated.AttachFront(spacers, st.part, bar.part, dynamicBarRollDeg)
-				if err != nil {
-					return nil, evaluated, err
 				}
 				placement := buildObj.Place(bounds.Dynamic)
 				fullScore := seatedScore.buildScore(gripR, st.opt.Score, bar.sweepScore, spacersScore)

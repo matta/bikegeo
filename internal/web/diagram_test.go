@@ -20,6 +20,7 @@ import (
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func parseFloatAttr(t *testing.T, sel *goquery.Selection, attr string) float64 {
@@ -190,7 +191,7 @@ func TestDiagramPartialAndClearedTargets(t *testing.T) {
 
 func TestDiagramTargetAwareFraming(t *testing.T) {
 	def := query.DefaultBike()
-	oval := assembly.DefaultGripOval()
+	oval := scoring.DefaultGripOval()
 
 	// Seat view contains Target BRP and all 4 gate-box corners.
 	seatDoc := loadBikeDoc(t, "/bike?view=seat")

@@ -3,13 +3,13 @@ package catalog_test
 import (
 	"testing"
 
-	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func TestDefaultScoreWeights(t *testing.T) {
 	w := catalog.DefaultScoreWeights()
-	want := assembly.ScoreWeights{
+	want := scoring.ScoreWeights{
 		HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3, ForkSag: 3,
 		Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, SeatpostInsertion: 1, LeveledBbDrop: 1, Trail: 1,
 	}

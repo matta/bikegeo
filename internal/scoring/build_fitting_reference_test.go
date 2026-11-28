@@ -1,4 +1,4 @@
-package assembly_test
+package scoring_test
 
 import (
 	"reflect"
@@ -8,6 +8,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/pose"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // referenceFitBuilds is the original exhaustive FitBuilds without a limit: it
@@ -15,7 +16,7 @@ import (
 // returns all of them sorted by CompareScoredBuilds, so FitBuilds at any limit
 // must return a prefix of it. It skips input validation, so callers pass valid
 // inputs only. TestFitBuildsMatchesReference holds FitBuilds to it.
-func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.FitTarget, parts testPartOptions, weights assembly.ScoreWeights) []assembly.ScoredBuild {
+func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.FitTarget, opts testPartOptions, weights scoring.ScoreWeights) []scoring.ScoredBuild {
 	t.Helper()
 	type forkChoice struct {
 		fromOptions bool
@@ -23,9 +24,9 @@ func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.
 		option      testForkOption
 	}
 	forks := []forkChoice{{option: testForkOption{Fork: setup.Fork, LowerCup: setup.LowerCup}}}
-	if len(parts.Forks) > 0 {
+	if len(opts.Forks) > 0 {
 		forks = forks[:0]
-		for i, f := range parts.Forks {
+		for i, f := range opts.Forks {
 			forks = append(forks, forkChoice{fromOptions: true, index: i, option: f})
 		}
 	}
@@ -35,15 +36,15 @@ func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.
 		setup       assembly.HandlebarSetup
 	}
 	bars := []barChoice{{setup: setup.Handlebar}}
-	if len(parts.Handlebars) > 0 {
+	if len(opts.Handlebars) > 0 {
 		bars = bars[:0]
-		for i, bar := range parts.Handlebars {
+		for i, bar := range opts.Handlebars {
 			bar.BarRollDeg = setup.Handlebar.BarRollDeg
 			bars = append(bars, barChoice{fromOptions: true, index: i, setup: bar})
 		}
 	}
 	var stacks []float64
-	for spacers := 0.0; spacers <= setup.Stem.MaxSpacersMm+1e-9; spacers += parts.SpacerStepMm {
+	for spacers := 0.0; spacers <= setup.Stem.MaxSpacersMm+1e-9; spacers += opts.SpacerStepMm {
 		stacks = append(stacks, min(spacers, setup.Stem.MaxSpacersMm))
 	}
 
@@ -53,7 +54,7 @@ func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.
 		p := *target.BRP
 		brp = &p
 	}
-	var builds []assembly.ScoredBuild
+	var builds []scoring.ScoredBuild
 	for _, fork := range forks {
 		base := setup
 		base.Fork, base.LowerCup = fork.option.Fork, fork.option.LowerCup
@@ -66,22 +67,25 @@ func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.
 		}
 		buildTarget := assembly.FitTarget{HandGrip: &grip, BRP: brp}
 		for _, bar := range bars {
-			for _, stem := range parts.Stems {
+			for _, stem := range opts.Stems {
 				for _, spacers := range stacks {
 					candidate := base
 					candidate.Stem.AngleDeg = stem.AngleDeg
 					candidate.Stem.LengthMm = stem.LengthMm
 					candidate.Stem.SpacersMm = spacers
 					candidate.Handlebar = bar.setup
-					placement, err := placeBike(candidate)
+					buildObj, err := assembleBuild(candidate)
 					if err != nil {
-						t.Fatalf("reference PlaceBike: %v", err)
+						t.Fatalf("reference assembleBuild: %v", err)
 					}
-					score, err := assembly.ScoreBuild(placement, buildTarget, stem.Score, weights)
+					placement := buildObj.Place(bounds.Dynamic)
+					placement.Setup.Stem.MinLengthMm = candidate.Stem.MinLengthMm
+					placement.Setup.Stem.MaxLengthMm = candidate.Stem.MaxLengthMm
+					score, err := scoring.ScoreBuild(buildObj, buildTarget, stem.Score, weights)
 					if err != nil {
 						t.Fatalf("reference ScoreBuild: %v", err)
 					}
-					builds = append(builds, assembly.ScoredBuild{
+					builds = append(builds, scoring.ScoredBuild{
 						Placement:          placement,
 						Target:             grip,
 						HasHandlebarOption: bar.fromOptions,
@@ -95,7 +99,7 @@ func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.
 			}
 		}
 	}
-	slices.SortFunc(builds, assembly.CompareScoredBuilds)
+	slices.SortFunc(builds, scoring.CompareScoredBuilds)
 	return builds
 }
 
@@ -132,20 +136,20 @@ func TestFitBuildsMatchesReference(t *testing.T) {
 	fullLimits := []int{1, 2, 5, 23, everyBuild}
 
 	weights := testDefaultScoreWeights()
-	winningTiers := map[assembly.FitTier]bool{}
+	winningTiers := map[scoring.FitTier]bool{}
 	for setupName, setup := range setups {
-		for partsName, parts := range partSets {
+		for partsName, opts := range partSets {
 			for brpName, brp := range brps {
 				for gi, grip := range grips {
 					target := assembly.FitTarget{HandGrip: &grip, BRP: brp}
-					all := referenceFitBuilds(t, setup, target, parts, weights)
+					all := referenceFitBuilds(t, setup, target, opts, weights)
 					winningTiers[all[0].Score.Tier] = true
 					limits := defaultLimits
 					if setupName == "fenrir" && (brpName == "no_brp" || brpName == "report_brp") && gi == 1 {
 						limits = fullLimits
 					}
 					for _, limit := range limits {
-						got, err := fitBuilds(setup, target, parts, weights, limit)
+						got, err := fitBuilds(setup, target, opts, weights, limit)
 						if err != nil {
 							t.Fatalf("%s/%s/%s grip %v limit %d: FitBuilds: %v", setupName, partsName, brpName, grip, limit, err)
 						}
@@ -160,7 +164,7 @@ func TestFitBuildsMatchesReference(t *testing.T) {
 			}
 		}
 	}
-	for _, tier := range []assembly.FitTier{assembly.FitsAll, assembly.FitsBRP, assembly.FitsGrip, assembly.FitsNeither} {
+	for _, tier := range []scoring.FitTier{scoring.FitsAll, scoring.FitsBRP, scoring.FitsGrip, scoring.FitsNeither} {
 		if !winningTiers[tier] {
 			t.Errorf("no case's winning build is in tier %v; widen the targets so every tie-break chain decides a winner", tier)
 		}

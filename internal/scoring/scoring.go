@@ -1,17 +1,28 @@
-// Four-tier fit-gate classification and weighted 0–100 build scoring across
-// fit, component, and handling attributes.
-
-package assembly
+// Package scoring classifies bicycle builds against fit gates, scores them
+// 0–100 across fit, component, and handling attributes, and searches discrete
+// stem, spacer, and handlebar combinations over a fitted SeatedFrameset.
+package scoring
 
 import (
 	"cmp"
 	"fmt"
 	"math"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
+
+const fitBoundTolMm = 1e-9
+
+func isFinite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+func isFinitePoint(p pose.Point) bool {
+	return isFinite(p.X()) && isFinite(p.Y())
+}
 
 // FitTier classifies a build against the active fit gates.
 type FitTier string
@@ -116,7 +127,7 @@ func (o FitOval) NormalizedRadius(center, p pose.Point) float64 {
 
 // gripOvalProjection holds an oval's precomputed unit-length direction vectors
 // (minorDir along the minor axis, majorDir along the major axis; anchored at
-// center in normalizedRadius) so FitBuilds can evaluate NormalizedRadius
+// center in normalizedRadius) so FitFrontBuilds can evaluate NormalizedRadius
 // without repeating trig per candidate.
 type gripOvalProjection struct {
 	minorDir, majorDir       pose.Vector // unit vectors in DynamicWorld
@@ -224,7 +235,11 @@ func scoreRange(v, idealMin, idealMax, worstMin, worstMax float64) float64 {
 	return 100
 }
 
-func scoreForkSag(travel parts.ForkTravel, sagPct float64) float64 {
+func scoreForkSag(fork parts.Fork) float64 {
+	travel, sagPct, ok := fork.SagStatus()
+	if !ok {
+		return 100
+	}
 	minSag, maxSag, ok := travel.SagRange()
 	if !ok {
 		return 100
@@ -244,15 +259,15 @@ func scoreInsertionMarginMm(marginMm float64) float64 {
 }
 
 func scoreHandGrip(gripR float64) float64 {
-	return scoreThreePoint(gripR, 0, FitGateGripNormalizedRadius, 90, 2)
+	return scoreThreePoint(gripR, 0, assembly.FitGateGripNormalizedRadius, 90, 2)
 }
 
 func scoreBrpY(absMissYMm float64) float64 {
-	return scoreThreePoint(absMissYMm, 0.5, FitGateBrpYMm, 50, 4)
+	return scoreThreePoint(absMissYMm, 0.5, assembly.FitGateBrpYMm, 50, 4)
 }
 
 func scoreBrpX(absMissXMm float64) float64 {
-	return scoreThreePoint(absMissXMm, 1, FitGateBrpXMm, 50, 20)
+	return scoreThreePoint(absMissXMm, 1, assembly.FitGateBrpXMm, 50, 20)
 }
 
 func scoreHandlebarSweep(backsweep pose.Deg) float64 {
@@ -325,8 +340,7 @@ type seatedScoreBase struct {
 	trailW   float64
 }
 
-func scoreSeatedFrameset(seated *SeatedFrameset, brpTarget *pose.Point, weights ScoreWeights) (seatedScoreBase, error) {
-	seated.requireValid()
+func scoreSeatedFrameset(seated *assembly.SeatedFrameset, brpTarget *pose.Point, weights ScoreWeights) (seatedScoreBase, error) {
 	fsPlaced := seated.DynamicFrameset()
 	rcWb := fsPlaced.RcWbRatioPct()
 	bbDrop := fsPlaced.LeveledBbDropMm()
@@ -346,7 +360,7 @@ func scoreSeatedFrameset(seated *SeatedFrameset, brpTarget *pose.Point, weights 
 		return seatedScoreBase{}, fmt.Errorf("score weights have zero active weight")
 	}
 
-	forkSagScore := scoreForkSag(seated.Frameset().ForkTravel(), seated.Frameset().ForkSagPct())
+	forkSagScore := scoreForkSag(seated.Frameset().Fork())
 	rcWbScore := scoreRcWbRatio(rcWb)
 	bbDropScore := scoreLeveledBbDrop(bbDrop)
 	trailScore := scoreTrail(trail)
@@ -367,8 +381,8 @@ func scoreSeatedFrameset(seated *SeatedFrameset, brpTarget *pose.Point, weights 
 		trailW:       weights.Trail * trailScore,
 	}
 	if hasBrp {
-		base.passBrp = math.Abs(brpMiss.Y()) <= FitGateBrpYMm+fitBoundTolMm &&
-			math.Abs(brpMiss.X()) <= FitGateBrpXMm+fitBoundTolMm
+		base.passBrp = math.Abs(brpMiss.Y()) <= assembly.FitGateBrpYMm+fitBoundTolMm &&
+			math.Abs(brpMiss.X()) <= assembly.FitGateBrpXMm+fitBoundTolMm
 		base.brpYScore = scoreBrpY(math.Abs(brpMiss.Y()))
 		base.brpXScore = scoreBrpX(math.Abs(brpMiss.X()))
 		base.railScore = scoreRailOffset(seated.RailHead().RailOffset().Value)
@@ -382,7 +396,7 @@ func scoreSeatedFrameset(seated *SeatedFrameset, brpTarget *pose.Point, weights 
 }
 
 func (b seatedScoreBase) rankScore(gripR, stemW, sweepW, spacersW float64) BuildScore {
-	passGrip := gripR <= FitGateGripNormalizedRadius+fitBoundTolMm
+	passGrip := gripR <= assembly.FitGateGripNormalizedRadius+fitBoundTolMm
 	tier := classifyFitTier(b.hasBrp, b.passBrp, passGrip)
 	weighted := b.weights.HandGrip * scoreHandGrip(gripR)
 	if b.hasBrp {
@@ -413,7 +427,7 @@ func (b seatedScoreBase) rankScore(gripR, stemW, sweepW, spacersW float64) Build
 }
 
 func (b seatedScoreBase) buildScore(gripR, stemScore, sweepScore, spacersScore float64) BuildScore {
-	passGrip := gripR <= FitGateGripNormalizedRadius+fitBoundTolMm
+	passGrip := gripR <= assembly.FitGateGripNormalizedRadius+fitBoundTolMm
 	tier := classifyFitTier(b.hasBrp, b.passBrp, passGrip)
 	w := b.weights
 	attrs := []AttributeScore{
@@ -447,18 +461,19 @@ func (b seatedScoreBase) buildScore(gripR, stemScore, sweepScore, spacersScore f
 	}
 }
 
-// ScoreBuild classifies a placed build against the fit gates and scores its 12
+// ScoreBuild classifies a clamped build against the fit gates and scores its 12
 // attributes 0–100, combined by weights. The four saddle attributes count only
 // when target.BRP is set.
-func ScoreBuild(placement Placement, target FitTarget, stemScore float64, weights ScoreWeights) (BuildScore, error) {
+func ScoreBuild(build *assembly.Build, target assembly.FitTarget, stemScore float64, weights ScoreWeights) (BuildScore, error) {
+	seated := build.SeatedFrameset()
 	if target.HandGrip == nil {
 		return BuildScore{}, fmt.Errorf("build scoring needs a HandGrip target")
 	}
 	if !isFinitePoint(*target.HandGrip) {
-		return BuildScore{}, invalidInput(bounds.InputFitTargetGrip, "HandGrip fit target must be finite, got (%v, %v) mm", target.HandGrip.X(), target.HandGrip.Y())
+		return BuildScore{}, bounds.NewInputError(bounds.InputFitTargetGrip, "HandGrip fit target must be finite, got (%v, %v) mm", target.HandGrip.X(), target.HandGrip.Y())
 	}
 	if target.BRP != nil && !isFinitePoint(*target.BRP) {
-		return BuildScore{}, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", target.BRP.X(), target.BRP.Y())
+		return BuildScore{}, bounds.NewInputError(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", target.BRP.X(), target.BRP.Y())
 	}
 	if !isFinite(stemScore) || stemScore < 0 || stemScore > 100 {
 		return BuildScore{}, fmt.Errorf("stem score must be within 0–100, got %v", stemScore)
@@ -466,80 +481,19 @@ func ScoreBuild(placement Placement, target FitTarget, stemScore float64, weight
 	if err := weights.Validate(); err != nil {
 		return BuildScore{}, err
 	}
-	hasBrp := target.BRP != nil
-	activeWeight := weights.ActiveTotal(hasBrp)
-	if activeWeight <= 0 {
-		return BuildScore{}, fmt.Errorf("score weights have zero active weight")
+
+	base, err := scoreSeatedFrameset(seated, target.BRP, weights)
+	if err != nil {
+		return BuildScore{}, err
 	}
 
-	setup := placement.Setup
-	var insertionMarginMm float64
-	if hasBrp {
-		ins := placement.Bounds.SeatpostInsertion
-		if ins.Field != bounds.InputSeatpostInsertion {
-			return BuildScore{}, fmt.Errorf("build scoring requires seatpost insertion bounds")
-		}
-		if !isFinite(ins.Min) || !isFinite(ins.Max) || !isFinite(ins.Value) || ins.Min > ins.Max {
-			return BuildScore{}, fmt.Errorf("impossible seatpost insertion bounds [%v, %v]", ins.Min, ins.Max)
-		}
-		insertionMarginMm = ins.MarginMm()
+	gripR := DefaultGripOval().NormalizedRadius(*target.HandGrip, build.DynamicHandlebar().HandGrip.Origin())
+	if !isFinite(gripR) {
+		return BuildScore{}, fmt.Errorf("build scoring metric is not finite")
 	}
-
-	gripR := DefaultGripOval().NormalizedRadius(*target.HandGrip, placement.Handlebar.HandGrip.Origin())
-	rcWb := placement.Frameset.RcWbRatioPct()
-	bbDrop := placement.Frameset.LeveledBbDropMm()
-	trail := placement.Frameset.TrailMm()
-	brpMiss := pose.NewVector(bounds.DynamicWorld, 0, 0)
-	if hasBrp {
-		brpMiss = target.BRP.Sub(placement.Saddle.BRP.Origin())
-	}
-	for _, v := range []float64{gripR, rcWb, bbDrop, trail, brpMiss.X(), brpMiss.Y()} {
-		if !isFinite(v) {
-			return BuildScore{}, fmt.Errorf("build scoring metric is not finite")
-		}
-	}
-
-	passGrip := gripR <= FitGateGripNormalizedRadius+fitBoundTolMm
-	passBrp := hasBrp && math.Abs(brpMiss.Y()) <= FitGateBrpYMm+fitBoundTolMm && math.Abs(brpMiss.X()) <= FitGateBrpXMm+fitBoundTolMm
-	tier := classifyFitTier(hasBrp, passBrp, passGrip)
-
-	forkSag := scoreForkSag(setup.Fork.Spec.Travel, setup.Fork.SagPct)
-	w := weights
-	attrs := []AttributeScore{
-		{Attribute: AttrHandGrip, Weight: w.HandGrip, Score: scoreHandGrip(gripR), Active: true},
-		{Attribute: AttrSaddleBrpY, Weight: w.SaddleBrpY, Active: hasBrp},
-		{Attribute: AttrSaddleBrpX, Weight: w.SaddleBrpX, Active: hasBrp},
-		{Attribute: AttrStem, Weight: w.Stem, Score: stemScore, Active: true},
-		{Attribute: AttrHandlebarSweep, Weight: w.HandlebarSweep, Score: scoreHandlebarSweep(setup.Handlebar.BacksweepDeg), Active: true},
-		{Attribute: AttrForkSag, Weight: w.ForkSag, Score: forkSag, Active: true},
-		{Attribute: AttrSpacers, Weight: w.Spacers, Score: scoreSpacers(setup.Stem.SpacersMm), Active: true},
-		{Attribute: AttrSaddleRailOffset, Weight: w.SaddleRailOffset, Active: hasBrp},
-		{Attribute: AttrRcWbRatio, Weight: w.RcWbRatio, Score: scoreRcWbRatio(rcWb), Active: true},
-		{Attribute: AttrSeatpostInsertion, Weight: w.SeatpostInsertion, Active: hasBrp},
-		{Attribute: AttrLeveledBbDrop, Weight: w.LeveledBbDrop, Score: scoreLeveledBbDrop(bbDrop), Active: true},
-		{Attribute: AttrTrail, Weight: w.Trail, Score: scoreTrail(trail), Active: true},
-	}
-	if hasBrp {
-		attrs[1].Score = scoreBrpY(math.Abs(brpMiss.Y()))
-		attrs[2].Score = scoreBrpX(math.Abs(brpMiss.X()))
-		attrs[7].Score = scoreRailOffset(setup.Saddle.RailOffsetMm)
-		attrs[9].Score = scoreInsertionMarginMm(insertionMarginMm)
-	}
-	var weighted float64
-	for _, a := range attrs {
-		if a.Active {
-			weighted += a.Weight * a.Score
-		}
-	}
-	return BuildScore{
-		Tier:       tier,
-		Total:      weighted / activeWeight,
-		GripR:      gripR,
-		HasBrp:     hasBrp,
-		BrpMissXMm: brpMiss.X(),
-		BrpMissYMm: brpMiss.Y(),
-		Attributes: attrs,
-	}, nil
+	sweepScore := scoreHandlebarSweep(build.Handlebar().Dimensions().BacksweepDeg)
+	spacersScore := scoreSpacers(build.Bounds().StemSpacers.Value)
+	return base.buildScore(gripR, stemScore, sweepScore, spacersScore), nil
 }
 
 // CompareFitRank orders builds best first: by tier, then by the tier's

@@ -12,6 +12,7 @@ import (
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func mustFrame(dims parts.FrameDimensions) parts.Frame {
@@ -94,8 +95,8 @@ func fixtureFrames() []compare.Frame {
 	}
 }
 
-func fixtureStems() []assembly.StemOption {
-	return []assembly.StemOption{
+func fixtureStems() []scoring.StemOption {
+	return []scoring.StemOption{
 		{LengthMm: 60, AngleDeg: 0, Score: 95.5},
 		{LengthMm: 70, AngleDeg: -6, Score: 100.0},
 		{LengthMm: 70, AngleDeg: 0, Score: 100.0},
@@ -168,7 +169,7 @@ func fixtureRequest() compare.Request {
 		HasBarOptions:     false,
 		DynamicBarRoll:    0,
 		Target:            assembly.FitTarget{BRP: &brp, HandGrip: &grip},
-		Weights: assembly.ScoreWeights{
+		Weights: scoring.ScoreWeights{
 			HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3, ForkSag: 3,
 			Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, SeatpostInsertion: 1, LeveledBbDrop: 1, Trail: 1,
 		},
@@ -182,7 +183,7 @@ type wantRow struct {
 	size           string
 	forkID         string
 	sagPct         float64
-	tier           assembly.FitTier
+	tier           scoring.FitTier
 	total          float64
 	gripR          float64
 	stemLength     float64
@@ -259,23 +260,23 @@ func TestRankFullFixture(t *testing.T) {
 	if len(ranking.Rows) != 26 {
 		t.Fatalf("len(Rows) = %d, want 26", len(ranking.Rows))
 	}
-	checkRow := func(idx int, frameID, size, forkID string, sagPct float64, tier assembly.FitTier, total, gripR, stemLen float64, stemAng pose.Deg, spacers float64) {
+	checkRow := func(idx int, frameID, size, forkID string, sagPct float64, tier scoring.FitTier, total, gripR, stemLen float64, stemAng pose.Deg, spacers float64) {
 		t.Helper()
 		assertRows(t, []compare.Row{ranking.Rows[idx]}, []wantRow{
 			{frameID, size, forkID, sagPct, tier, total, gripR, stemLen, stemAng, spacers, false, 0},
 		})
 	}
-	checkRow(0, krampusFrameID, "XL", foxForkID, 15, assembly.FitsAll, 82.940355, 0.309902, 110, -17, 5)
-	checkRow(1, krampusFrameID, "XL", foxForkID, 20, assembly.FitsAll, 82.603558, 0.227208, 110, -17, 10)
-	checkRow(2, krampusFrameID, "XL", foxFork51ID, 15, assembly.FitsAll, 82.036517, 0.241906, 110, -17, 5)
-	checkRow(3, krampusFrameID, "XL", foxFork51ID, 20, assembly.FitsAll, 81.324723, 0.121191, 110, -17, 10)
-	checkRow(4, krampusFrameID, "XL", foxForkID, 25, assembly.FitsAll, 81.281365, 0.186563, 110, -17, 15)
-	checkRow(5, krampusFrameID, "XL", foxFork51ID, 25, assembly.FitsAll, 79.863568, 0.007809, 110, -17, 15)
-	checkRow(9, krampusFrameID, "L", foxForkID, 20, assembly.FitsBRP, 78.131937, 1.015032, 120, -17, 5)
-	checkRow(12, krampusFrameID, "XL", krampusForkID, 0, assembly.FitsGrip, 76.852325, 0.741170, 90, -17, 15)
-	checkRow(14, fenrirFrameID, "XL", sidForkID, 20, assembly.FitsGrip, 68.479876, 0.578741, 120, -30, 0)
-	checkRow(21, fenrirFrameID, "L", sidForkID, 20, assembly.FitsNeither, 58.531310, 1.616431, 120, -20, 0)
-	checkRow(25, fenrirFrameID, "L", lithicForkID, 0, assembly.FitsNeither, 54.271845, 1.897639, 120, -30, 0)
+	checkRow(0, krampusFrameID, "XL", foxForkID, 15, scoring.FitsAll, 82.940355, 0.309902, 110, -17, 5)
+	checkRow(1, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 82.603558, 0.227208, 110, -17, 10)
+	checkRow(2, krampusFrameID, "XL", foxFork51ID, 15, scoring.FitsAll, 82.036517, 0.241906, 110, -17, 5)
+	checkRow(3, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 81.324723, 0.121191, 110, -17, 10)
+	checkRow(4, krampusFrameID, "XL", foxForkID, 25, scoring.FitsAll, 81.281365, 0.186563, 110, -17, 15)
+	checkRow(5, krampusFrameID, "XL", foxFork51ID, 25, scoring.FitsAll, 79.863568, 0.007809, 110, -17, 15)
+	checkRow(9, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 78.131937, 1.015032, 120, -17, 5)
+	checkRow(12, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 76.852325, 0.741170, 90, -17, 15)
+	checkRow(14, fenrirFrameID, "XL", sidForkID, 20, scoring.FitsGrip, 68.479876, 0.578741, 120, -30, 0)
+	checkRow(21, fenrirFrameID, "L", sidForkID, 20, scoring.FitsNeither, 58.531310, 1.616431, 120, -20, 0)
+	checkRow(25, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 54.271845, 1.897639, 120, -30, 0)
 }
 
 func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
@@ -289,7 +290,7 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 	for _, f := range req.Frames {
 		frameByID[f.ID] = f
 	}
-	frontOpts := assembly.FrontBuildOptions{
+	frontOpts := scoring.FrontBuildOptions{
 		StemClampHeightMm: req.StemClampHeightMm,
 		Stems:             req.Stems,
 		SpacerStepMm:      req.SpacerStepMm,
@@ -331,7 +332,7 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("row %d FitToBRP: %v", i, err)
 		}
-		want, err := assembly.FitFrontBuilds(seated, req.Target, frontOpts, req.Weights, 1)
+		want, err := scoring.FitFrontBuilds(seated, req.Target, frontOpts, req.Weights, 1)
 		if err != nil {
 			t.Fatalf("row %d FitFrontBuilds: %v", i, err)
 		}
@@ -364,7 +365,7 @@ func TestRankAllHandlebars(t *testing.T) {
 		}
 	}
 	assertRows(t, ranking.Rows[:1], []wantRow{
-		{krampusFrameID, "XL", foxForkID, 25, assembly.FitsAll, 84.089299, 0.647636, 90, -17, 0, true, 1},
+		{krampusFrameID, "XL", foxForkID, 25, scoring.FitsAll, 84.089299, 0.647636, 90, -17, 0, true, 1},
 	})
 }
 

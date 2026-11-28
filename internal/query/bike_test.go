@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func mustParseBike(t *testing.T, raw string) query.Bike {
@@ -275,7 +275,7 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score == nil {
 		t.Fatal("default Score nil")
 	}
-	if r.Score.Tier != assembly.FitsNeither {
+	if r.Score.Tier != scoring.FitsNeither {
 		t.Errorf("tier = %v", r.Score.Tier)
 	}
 	near(t, "score", r.Score.Total, 53.545302, 1e-5)
@@ -302,7 +302,7 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	top := r.Builds.Builds[0]
 	st := top.Placement.Setup.Stem
-	if top.Score.Tier != assembly.FitsNeither || top.HandlebarID != "persuader20_800" || top.ForkID != "lithic_carbon_mountain-495x44" ||
+	if top.Score.Tier != scoring.FitsNeither || top.HandlebarID != "persuader20_800" || top.ForkID != "lithic_carbon_mountain-495x44" ||
 		st.LengthMm != 120 || st.AngleDeg != -30 || st.SpacersMm != 0 {
 		t.Errorf("top build = %v %s %s stem %+v", top.Score.Tier, top.HandlebarID, top.ForkID, st)
 	}
@@ -315,7 +315,7 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("brp=off")
-	if r.Score == nil || r.Score.Tier != assembly.FitsNeither || r.Score.HasBrp || r.SetbackCentered != nil || r.SetbackReach != nil {
+	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp || r.SetbackCentered != nil || r.SetbackReach != nil {
 		t.Fatalf("brp off = %+v", r)
 	}
 	near(t, "brp off total", r.Score.Total, 70.766560, 1e-5)
@@ -332,7 +332,7 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=163.13014276565696&rail_offset=15&rail_pitch=0&bar=persuader20_800&bar_roll=0&stem_length=110&stem_angle=-7&spacers=0")
-	if r.Score == nil || r.Score.Tier != assembly.FitsAll {
+	if r.Score == nil || r.Score.Tier != scoring.FitsAll {
 		t.Fatalf("krampus score = %+v", r.Score)
 	}
 	near(t, "krampus total", r.Score.Total, 84.690417237, 1e-6)
@@ -340,7 +340,7 @@ func TestBikeEvaluate(t *testing.T) {
 	near(t, "krampus miss x", r.Score.BrpMissXMm, -1.764808833, 1e-6)
 	near(t, "krampus miss y", r.Score.BrpMissYMm, 0, 1e-6)
 	near(t, "krampus top", r.Builds.Builds[0].Score.Total, r.Score.Total, 1e-9)
-	if r.Builds.Builds[0].Score.Tier != assembly.FitsAll {
+	if r.Builds.Builds[0].Score.Tier != scoring.FitsAll {
 		t.Errorf("krampus top tier = %v", r.Builds.Builds[0].Score.Tier)
 	}
 
