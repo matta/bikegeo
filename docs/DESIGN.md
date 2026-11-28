@@ -163,7 +163,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `SteererPort` owns both `SpacersJoint()` and `StemExtensionJoint(spacersMm, clampHeightMm, angleDeg, lengthRange)`, sharing the exact steerer-clamp center datum (`UpperStackMm + spacersMm + clampHeightMm/2`, turned `−90° + angleDeg`) with `MountStem` so continuous stem fitting and forward stem placement can never diverge.
 - **Handlebar (`HandlebarLocal`):**
   - Origin `(0, 0)` at `BarClamp` center, `+X` forward at `0°` roll, `+Y` upward along rise/upsweep.
-  - `Handlebar` separates 3D bar geometry (`StockWidthMm`, `CurrentWidthMm`, `GripInsetMm`, `BendStartMm`, `StatedRiseMm`, `RiseMode` [`standard_knuckle` or `bar_end_center`], `BacksweepDeg`, `UpsweepDeg`) from its analytical 2D sagittal projection `GripInBar() pose.Point` (at `HandLateralMm = effectiveWidth/2 − GripInsetMm`, with `sweptSpan = max(0, HandLateralMm − BendStartMm)`).
+  - `Handlebar` separates 3D bar geometry (`StockWidthMm`, `CurrentWidthMm`, `GripInsetMm`, `BendStartMm`, `StatedRiseMm`, `RiseMode` [`standard_knuckle` or `bar_end_center`], `BacksweepDeg`, `UpsweepDeg`) from its analytical 2D sagittal projection `GripInBar() pose.Point` (at `HandLateralMm = effectiveWidth/2 − GripInsetMm`, with `sweptSpan = max(0, HandLateralMm − BendStartMm)`). Catalog handlebars standardize on `GripInsetMm = 80 mm` (`8 cm` from the cut bar end).
   - `MountHandlebar` locks physical `rollTurnFromStem` relative to `Stem` (computed via `BarTurnForWorldRoll` when orienting the bar in `DynamicWorld`, where positive `BarRollDeg` rolls the top clockwise = `−BarRollDeg` CCW).
 
 ---
@@ -258,7 +258,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 ## 7. Active Roadmap
 
 1. **Fit Audit Stage 2 & Physical Fenrir Check ([docs/fit-audit/README.md](fit-audit/README.md), Next):**
-   - Verify forward placement kinematics and reconcile Matt's physical static Otso Fenrir measurements ([fenrir-measurements.md](fit-audit/fenrir-measurements.md), currently frozen) against the matching installed component and static placements — accounting for the installed FAIR Drop Best rear assembly, matching grip inset station (`80 mm` workshop mark vs. `70 mm` catalog default), and converting straight crown-to-axle tape readings to steerer-parallel fork A2C rather than comparing directly against stock catalog defaults.
+   - Verify forward placement kinematics and reconcile Matt's physical static Otso Fenrir measurements ([fenrir-measurements.md](fit-audit/fenrir-measurements.md), thawed and reconciled) against the matching installed component and static placements — accounting for the installed FAIR Drop Best rear assembly, the measured handlebar cut width (with catalog and workshop standardized on `80 mm` grip inset), and converting straight crown-to-axle tape readings to steerer-parallel fork A2C rather than comparing directly against stock catalog defaults.
 2. **Milestone 6: Static/Dynamic Model & Rider Fit Updates (gated on Stage 2 Fenrir check):**
    - Switch catalog `redshift_shockstop_pro` to its `7 mm` static setback and Endurance-manual-inferred `(-6, +5) mm` 20% sag step (see provenance and unmeasured-sag status in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md)).
    - Seated fork sag per travel class (`15%` / `20%` / `25%`), single rider-chosen handlebar at `0°` dynamic roll, seatpost option fitting, and `+5°` SQlab 610 rail angle for rail-position scoring.

@@ -137,14 +137,14 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if score.Tier != "fits_all" {
 		t.Errorf("Tier = %q, want fits_all", score.Tier)
 	}
-	assertNear(t, "Total", score.Total, 84.690417237, 1e-6)
-	assertNear(t, "GripR", score.GripR, 0.725092414, 1e-6)
+	assertNear(t, "Total", score.Total, 85.525627311, 1e-6)
+	assertNear(t, "GripR", score.GripR, 0.661466370, 1e-6)
 	if len(score.Attributes) != 12 {
 		t.Errorf("got %d attributes, want 12", len(score.Attributes))
 	}
 	stem := row.Build.Placement.Settings
-	if stem.StemLengthMm != 110 || stem.StemAngleDeg != -7 || stem.SpacersMm != 0 {
-		t.Errorf("stem (%v, %v, %v), want (110, -7, 0)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm)
+	if stem.StemLengthMm != 100 || stem.StemAngleDeg != -10 || stem.SpacersMm != 0 {
+		t.Errorf("stem (%v, %v, %v), want (100, -10, 0)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm)
 	}
 
 	p := row.Build.Placement
@@ -178,7 +178,7 @@ func TestRunCompareAllBarsJSON(t *testing.T) {
 	if row.HandlebarID != "sqlab311_20_16_15" {
 		t.Errorf("HandlebarID = %q, want sqlab311_20_16_15", row.HandlebarID)
 	}
-	assertNear(t, "Total", row.Build.Score.Total, 87.120779384, 1e-6)
+	assertNear(t, "Total", row.Build.Score.Total, 87.490216389, 1e-6)
 }
 
 func TestRunCompareHelpAndUsage(t *testing.T) {
@@ -307,7 +307,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
 
-	const winning = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=163.13014276565696&rail_offset=15&rail_pitch=0&bar=persuader20_800&bar_roll=0&stem_length=110&stem_angle=-7&spacers=0"
+	const winning = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=163.13014276565696&rail_offset=15&rail_pitch=0&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0"
 	code, stdout, stderr = runCLI("bike", "?"+winning)
 	if code != 0 || stderr != "" {
 		t.Fatalf("winning: exit %d, stderr %q; want 0, empty", code, stderr)
@@ -316,8 +316,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_all" || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("winning = %+v", r)
 	}
-	assertNear(t, "winning Total", r.Score.Total, 84.690417237, 1e-6)
-	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 84.690417237, 1e-6)
+	assertNear(t, "winning Total", r.Score.Total, 85.525627311, 1e-6)
+	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 85.525627311, 1e-6)
 	code2, stdout2, stderr2 := runCLI("bike", winning)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)

@@ -16,8 +16,9 @@ type Handlebar struct {
 	Part parts.Handlebar
 }
 
-// illustrative: the rider's grips (WingGripInsetMm), the same on every bar
-const gripInsetMm = 70.0
+// GripInsetMm is the standardized inward distance from the cut bar end to the
+// hand-grip center (80 mm / 8 cm), shared across every catalog handlebar.
+const gripInsetMm = 80.0
 
 func mustHandlebar(dims parts.HandlebarDimensions) parts.Handlebar {
 	bar, err := parts.NewHandlebar(dims)

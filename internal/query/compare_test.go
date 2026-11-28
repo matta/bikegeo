@@ -372,13 +372,13 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		{
 			name: "selected bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 3, evaluated: 749, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "persuader20_800",
-			tier: scoring.FitsAll, total: 84.690417237, gripR: 0.725092414,
-			stemLengthMm: 110, stemAngleDeg: -7, spacersMm: 0, insertionMm: 163.130143, railOffsetMm: 15.0,
+			tier: scoring.FitsAll, total: 85.525627311, gripR: 0.661466370,
+			stemLengthMm: 100, stemAngleDeg: -10, spacersMm: 0, insertionMm: 163.130143, railOffsetMm: 15.0,
 		},
 		{
 			name: "all bars", raw: "bar_options=all", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 3, evaluated: 11235, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "sqlab311_20_16_15", allBars: true,
-			tier: scoring.FitsAll, total: 87.120779384, gripR: 0.579375126,
+			tier: scoring.FitsAll, total: 87.490216389, gripR: 0.357712923,
 			stemLengthMm: 100, stemAngleDeg: -7, spacersMm: 0, insertionMm: 163.130143, railOffsetMm: 15.0,
 			extra: func(t *testing.T, row query.CompareRow) {
 				if !row.Build.HasHandlebarOption || row.Build.HandlebarIndex != 8 {
@@ -389,7 +389,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		{
 			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
 			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "persuader20_800",
-			tier: scoring.FitsNeither, total: 49.155334622, gripR: 3.718610833,
+			tier: scoring.FitsNeither, total: 49.155334622, gripR: 3.384987328,
 			stemLengthMm: 120, stemAngleDeg: -30, spacersMm: 0, insertionMm: 176.648907, railOffsetMm: 15.0,
 			extra: func(t *testing.T, row query.CompareRow) {
 				fs := row.Build.Placement.Frameset
@@ -401,13 +401,13 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		{
 			name: "non-default parts", raw: "post=setback_25&bar=sqlab311_20_16_50", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 3, evaluated: 749, postID: "setback_25", barID: "sqlab311_20_16_50", handlebarID: "sqlab311_20_16_50",
-			tier: scoring.FitsAll, total: 90.144412435, gripR: 0.631791160,
-			stemLengthMm: 100, stemAngleDeg: -17, spacersMm: 0, insertionMm: 208.818362118, railOffsetMm: 3.068405935,
+			tier: scoring.FitsAll, total: 91.295959472, gripR: 0.774196271,
+			stemLengthMm: 90, stemAngleDeg: -17, spacersMm: 0, insertionMm: 208.818362118, railOffsetMm: 3.068405935,
 		},
 		{
 			name: "custom targets", raw: "brp_x=-210&brp_y=720&grip_x=470&grip_y=730", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 3, evaluated: 749, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "persuader20_800",
-			tier: scoring.FitsAll, total: 93.656414150, gripR: 0.949174019,
+			tier: scoring.FitsAll, total: 94.239672397, gripR: 0.599219071,
 			stemLengthMm: 90, stemAngleDeg: -7, spacersMm: 0, insertionMm: 155.860514, railOffsetMm: 5.476248,
 		},
 	}
@@ -478,12 +478,12 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		total  float64
 		gripR  float64
 	}{
-		{0, "surly-krampus", "XL", "fox34_120-534x44", 25, scoring.FitsAll, 85.120463740, 0.945603917},
-		{1, "sklar-pbj", "L", "fox36_sl_120", 15, scoring.FitsAll, 76.200061329, 0.887113437},
-		{2, "seven-custom", "Custom", "fox34_120-534x44", 25, scoring.FitsBRP, 53.126792179, 2.092042057},
-		{7, "esker-hayduke", "S3", "enve_mountain_boost-492x52", 0, scoring.FitsGrip, 81.320323095, 0.952602612},
-		{15, "otso-fenrir-stainless", "XL", "firestarter_deluxe_483", 0, scoring.FitsGrip, 69.087518917, 0.956687823},
-		{17, "salsa-cutthroat", "60cm", "firestarter_deluxe_483", 0, scoring.FitsNeither, 50.260457620, 3.453797202},
+		{0, "surly-krampus", "XL", "fox36_sl_120", 25, scoring.FitsAll, 86.082275571, 0.730065669},
+		{1, "sklar-pbj", "L", "fox36_sl_120", 15, scoring.FitsAll, 76.449224030, 0.737615816},
+		{2, "seven-custom", "Custom", "fox34_120-534x44", 25, scoring.FitsBRP, 56.338239606, 1.785903505},
+		{7, "esker-hayduke", "S3", "enve_mountain_boost-490x44", 0, scoring.FitsGrip, 82.175234274, 0.694859436},
+		{15, "otso-fenrir-stainless", "L", "firestarter_deluxe_483", 0, scoring.FitsGrip, 70.714076187, 0.942792835},
+		{17, "salsa-cutthroat", "60cm", "firestarter_deluxe_483", 0, scoring.FitsNeither, 50.260457620, 3.105975358},
 	}
 	for _, w := range want {
 		row := result.Rows[w.index]
@@ -519,7 +519,7 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			raw:            "",
 			row:            bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			wantTier:       scoring.FitsAll,
-			wantScore:      84.690417237,
+			wantScore:      85.525627311,
 			wantBarID:      "persuader20_800",
 			wantBarOptions: query.BarOptionsSelected,
 		},
@@ -527,7 +527,7 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			raw:            "bar_options=all",
 			row:            bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			wantTier:       scoring.FitsAll,
-			wantScore:      87.120779384,
+			wantScore:      87.490216389,
 			wantBarID:      "sqlab311_20_16_15",
 			wantBarOptions: query.BarOptionsAll,
 		},
@@ -544,7 +544,7 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			raw:            "post=setback_25&bar=sqlab311_20_16_50&brp_x=-210&brp_y=720&grip_x=470&grip_y=730",
 			row:            bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			wantTier:       scoring.FitsAll,
-			wantScore:      92.063410256,
+			wantScore:      92.510155864,
 			wantBarID:      "sqlab311_20_16_50",
 			wantBarOptions: query.BarOptionsSelected,
 		},

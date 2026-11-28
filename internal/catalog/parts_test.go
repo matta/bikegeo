@@ -148,6 +148,9 @@ func TestHandlebars(t *testing.T) {
 			t.Errorf("duplicate handlebar ID %q", bar.ID)
 		}
 		seen[bar.ID] = true
+		if bar.Part.Dimensions().GripInsetMm != 80.0 {
+			t.Errorf("handlebar %q GripInsetMm = %v, want 80", bar.ID, bar.Part.Dimensions().GripInsetMm)
+		}
 		if bar.Part.GripInBar().CoordinateSystem() != parts.HandlebarLocal {
 			t.Errorf("handlebar %q GripInBar system = %s", bar.ID, bar.Part.GripInBar().CoordinateSystem())
 		}

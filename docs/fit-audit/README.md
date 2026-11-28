@@ -75,15 +75,14 @@ Finish settling the physical geometry and domain rules before writing the new mo
 | Stage | Note | Status | Open questions to settle |
 | --- | --- | --- | --- |
 | 1. Definitions, coordinates, and load states | [`01-definitions-and-states.md`](01-definitions-and-states.md) | Ruled (Q159–Q172) | None (FAIR Drop Best is needed only if modeling the physical Fenrir setup in Stage 2). |
-| 2. Forward placement & Fenrir check | `02-forward-placement.md` · [`fenrir-measurements.md`](fenrir-measurements.md) *(frozen until resumed)* | **Next (gates Milestone 6 physical-model changes)** | Verify forward placement math and measure Matt's physical static Fenrir in [`fenrir-measurements.md`](fenrir-measurements.md) to compare with the matching installed component/static placements (T4). |
+| 2. Forward placement & Fenrir check | `02-forward-placement.md` · [`fenrir-measurements.md`](fenrir-measurements.md) *(active, reconciled 2026-11-28)* | **Next (gates Milestone 6 physical-model changes)** | Verify forward placement math and measure Matt's physical static Fenrir in [`fenrir-measurements.md`](fenrir-measurements.md) to compare with the matching installed component/static placements (T4). |
 | 3. Measurement, transfer, and coupling | [`brp-transfer.md`](brp-transfer.md) | Ruled (Q159, Q160, Q169, Q172) | Specified via `pose.Pose` turtle-graphics steps in [`brp-transfer.md`](brp-transfer.md). |
 
 ### Phase 2: Implement the ruled model slices (`WORKFLOW.md`)
 
 With the package-sealing and delegation refactor complete, once Stage 2 (including the Fenrir check) finishes, plan and implement the Milestone 6 physical-model slices under [`WORKFLOW.md`](../WORKFLOW.md) (Horizon 2 → Horizon 3):
 
-- **Done (Slice 23, Q173):** Compile-time coordinate-space (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`), local orientation (`Pose[Dir, W]`, `TurnDeg[FromDir, ToDir]`), affine (`Point[S]` vs. `Vec[S]`), and rigid `Transform[Src, Dst]` type safety in `internal/pose` and `internal/assembly`.
-- Rigidly clamped saddle and handlebar orientation between static and dynamic placements (Q163, Q169).
+- **Done:** Runtime coordinate-system (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`, plus per-part local systems), affine (`Point` vs. `Vector`), fluent turtle `Pose`, and rigid `Transform` enforcement in `internal/pose`, plus package-sealed component delegation (`internal/bounds`, `internal/parts`, `internal/assembly`, `internal/scoring`) and rigidly clamped saddle and handlebar orientation across `Static` and `Dynamic` placements (`Build.Place`).
 - Seated fork sag per travel class (Q161), single fixed handlebar (Q163), seatpost option fitting, and +5° SQlab 610 rail angle for rail-position scoring (Q164–Q165).
 - Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/` (Q159–Q160), T5 ruling, workshop proximity warnings (Q166–Q167), and `SIT` / `BRP.x` terminology updates (Q170–Q171).
 
