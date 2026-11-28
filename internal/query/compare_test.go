@@ -392,8 +392,9 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			tier: scoring.FitsNeither, total: 49.155334622, gripR: 3.718610833,
 			stemLengthMm: 120, stemAngleDeg: -30, spacersMm: 0, insertionMm: 176.648907, railOffsetMm: 15.0,
 			extra: func(t *testing.T, row query.CompareRow) {
-				if got := row.Build.Placement.Setup.Frame.ChainstayMm; got != 460 {
-					t.Errorf("Setup.Frame.ChainstayMm = %v, want 460", got)
+				fs := row.Build.Placement.Frameset
+				if got := fs.BB.Origin().DistanceTo(fs.RearAxle.Origin()); math.Abs(got-460) > 1e-9 {
+					t.Errorf("installed chainstay = %v, want 460", got)
 				}
 			},
 		},
@@ -427,12 +428,12 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			}
 			assertNear(t, "Total", row.Build.Score.Total, tc.total, 1e-6)
 			assertNear(t, "GripR", row.Build.Score.GripR, tc.gripR, 1e-6)
-			setup := row.Build.Placement.Setup
-			if setup.Stem.LengthMm != tc.stemLengthMm || setup.Stem.AngleDeg != tc.stemAngleDeg || setup.Stem.SpacersMm != tc.spacersMm {
-				t.Errorf("stem (%v, %v, %v), want (%v, %v, %v)", setup.Stem.LengthMm, setup.Stem.AngleDeg, setup.Stem.SpacersMm, tc.stemLengthMm, tc.stemAngleDeg, tc.spacersMm)
+			settings := row.Build.Placement.Settings
+			if settings.StemLengthMm != tc.stemLengthMm || settings.StemAngleDeg != tc.stemAngleDeg || settings.SpacersMm != tc.spacersMm {
+				t.Errorf("stem (%v, %v, %v), want (%v, %v, %v)", settings.StemLengthMm, settings.StemAngleDeg, settings.SpacersMm, tc.stemLengthMm, tc.stemAngleDeg, tc.spacersMm)
 			}
-			assertNear(t, "InsertionMm", setup.Seatpost.InsertionMm, tc.insertionMm, 1e-6)
-			assertNear(t, "RailOffsetMm", setup.Saddle.RailOffsetMm, tc.railOffsetMm, 1e-6)
+			assertNear(t, "InsertionMm", settings.PostInsertMm, tc.insertionMm, 1e-6)
+			assertNear(t, "RailOffsetMm", settings.RailOffsetMm, tc.railOffsetMm, 1e-6)
 			if tc.extra != nil {
 				tc.extra(t, row)
 			}

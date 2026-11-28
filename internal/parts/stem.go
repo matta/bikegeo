@@ -313,12 +313,6 @@ func (c *ClampedStem) Spacers() bounds.BoundStatus {
 	return c.spacers
 }
 
-// UpperStackMm returns the upper headset stack from the mated SteererPort.
-func (c *ClampedStem) UpperStackMm() float64 {
-	c.requireValid()
-	return c.steerer.upperStackMm
-}
-
 // BarClampInSteerer returns the rigid transform mapping StemLocal into SteererLocal.
 func (c *ClampedStem) BarClampInSteerer() pose.Transform {
 	c.requireValid()

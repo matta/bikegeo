@@ -399,13 +399,12 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 
 	parsedBike := mustBike(t, strings.TrimPrefix(query, "/bike?"))
 	bike := mustPlace(t, parsedBike)
-	forkSetup := bike.Setup.Fork
 
 	for _, metric := range []struct {
 		key  string
 		want string
 	}{
-		{"effective-a2c", fmt.Sprintf("%.1f mm", forkSetup.EffectiveA2cMm())},
+		{"effective-a2c", fmt.Sprintf("%.1f mm", bike.Frameset.EffectiveA2cMm)},
 		{"frame-pitch", fmt.Sprintf("%+.2f°", bike.Frameset.PitchDeg())},
 		{"seat-axis-post-top", fmt.Sprintf("%.1f mm", bike.SeatAxisToPostTopMm())},
 		{"brp-height", fmt.Sprintf("%.1f mm", bike.SaddleHeightMm())},
@@ -577,7 +576,6 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 	parsed.Params.WheelRadiusMm = customWheels.RadiusMm
 
 	bike := mustPlace(t, parsed)
-	forkSetup := bike.Setup.Fork
 	basis, err := parsed.BasisFrameset()
 	if err != nil {
 		t.Fatalf("BasisFrameset: %v", err)
@@ -594,14 +592,14 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 	if gotSpan := view.GroundY1 - view.RearAxleSVG.Y; math.Abs(gotSpan-customWheels.RadiusMm) > 1e-9 {
 		t.Errorf("ground-to-axle span = %.6f, want %.6f", gotSpan, customWheels.RadiusMm)
 	}
-	if view.LowerCupMm != bike.Setup.LowerCup.StackMm {
-		t.Errorf("view.LowerCupMm = %.1f, want %.1f", view.LowerCupMm, bike.Setup.LowerCup.StackMm)
+	if view.LowerCupMm != bike.Settings.LowerCupMm {
+		t.Errorf("view.LowerCupMm = %.1f, want %.1f", view.LowerCupMm, bike.Settings.LowerCupMm)
 	}
-	if view.SagPct != forkSetup.SagPct {
-		t.Errorf("view.SagPct = %.1f, want %.1f", view.SagPct, forkSetup.SagPct)
+	if view.SagPct != bike.Settings.SagPct {
+		t.Errorf("view.SagPct = %.1f, want %.1f", view.SagPct, bike.Settings.SagPct)
 	}
-	if view.EffectiveA2cMm != forkSetup.EffectiveA2cMm() {
-		t.Errorf("view.EffectiveA2cMm = %.1f, want %.1f", view.EffectiveA2cMm, forkSetup.EffectiveA2cMm())
+	if view.EffectiveA2cMm != bike.Frameset.EffectiveA2cMm {
+		t.Errorf("view.EffectiveA2cMm = %.1f, want %.1f", view.EffectiveA2cMm, bike.Frameset.EffectiveA2cMm)
 	}
 	wantForm := bikeFormValues{
 		View:        "bike",

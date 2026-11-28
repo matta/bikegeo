@@ -56,12 +56,6 @@ func (d *RearCockpitDoF) requireValid() {
 	}
 }
 
-// AllowedInsertion returns the intersected seatpost insertion bounds.
-func (d *RearCockpitDoF) AllowedInsertion() bounds.BoundedRange {
-	d.requireValid()
-	return d.postDoF.AllowedInsertion()
-}
-
 // InsertionJoint returns the seatpost's linear sliding joint along the seat tube
 // (in SeatTubeCollar coordinates).
 func (d *RearCockpitDoF) InsertionJoint() bounds.SlideJoint {
@@ -387,7 +381,7 @@ func (b *Build) Place(state bounds.LoadState) Placement {
 
 	p := Placement{
 		State:     state,
-		Setup:     b.setupSnapshotTempSetupBridge(state),
+		Settings:  b.fittedSettings(),
 		Frameset:  fsPlaced,
 		Seatpost:  postPlaced,
 		Saddle:    saddlePlaced,
@@ -400,56 +394,37 @@ func (b *Build) Place(state bounds.LoadState) Placement {
 	return p
 }
 
-func (b *Build) setupSnapshotTempSetupBridge(state bounds.LoadState) BikeSetup {
-	post := b.seated.seatpost.Seatpost()
-	postLimits := post.InsertionLimits()
-	postClamp := post.RailClamp(state)
-	saddleDims := b.seated.railHead.Saddle().Dimensions()
-	barDims := b.handlebar.Handlebar().Dimensions()
+// FittedSettings records the 11 scalar installation inputs of a placed Build
+// for lossless /bike URL reconstruction and CLI JSON output.
+type FittedSettings struct {
+	ForkA2cMm     float64
+	LowerCupMm    float64
+	SagPct        float64
+	WheelRadiusMm float64
+	PostInsertMm  float64
+	RailOffsetMm  float64
+	RailPitchDeg  pose.Deg
+	SpacersMm     float64
+	StemLengthMm  float64
+	StemAngleDeg  pose.Deg
+	BarRollDeg    pose.Deg
+}
+
+func (b *Build) fittedSettings() FittedSettings {
+	fs := b.seated.frameset
 	stem := b.stem.Stem()
-	return BikeSetup{
-		Frame:    b.seated.frameset.frameSetupSnapshotTempSetupBridge(),
-		LowerCup: b.seated.frameset.LowerCup(),
-		Fork:     b.seated.frameset.forkSetupSnapshotTempSetupBridge(),
-		Wheels:   b.seated.frameset.Wheels(),
-		Seatpost: SeatpostSetup{
-			Spec: SeatpostSpec{
-				TotalLengthMm:     post.TotalLengthMm(),
-				MaxInsertionMm:    postLimits.Max(),
-				MinInsertionMm:    postLimits.Min(),
-				SetbackMm:         postClamp.CradleInParent.OriginInDst().Y(),
-				RailClampLengthMm: postClamp.ClampLengthMm,
-			},
-			InsertionMm: b.seated.seatpost.Insertion().Value,
-		},
-		Saddle: SaddleSetup{
-			RailCenterToBrpMm:      saddleDims.RailCenterToBrpMm,
-			RailCenterToSitBonesMm: saddleDims.RailCenterToSitBonesMm,
-			RailToBrpHeightMm:      saddleDims.RailToBrpHeightMm,
-			SitBonesElevationMm:    saddleDims.SitBonesElevationMm,
-			RailLengthMm:           saddleDims.RailLengthMm,
-			RailPitchDeg:           b.seated.dynamicRailPitchDeg,
-			RailOffsetMm:           b.seated.railHead.RailOffset().Value,
-		},
-		Stem: StemSetup{
-			UpperStackMm:  b.stem.UpperStackMm(),
-			SpacersMm:     b.stem.Spacers().Value,
-			ClampHeightMm: stem.ClampHeightMm(),
-			LengthMm:      stem.LengthMm(),
-			AngleDeg:      stem.AngleDeg(),
-			MaxSpacersMm:  b.stem.Spacers().Max,
-		},
-		Handlebar: HandlebarSetup{
-			StockWidthMm:   barDims.StockWidthMm,
-			CurrentWidthMm: barDims.CurrentWidthMm,
-			BacksweepDeg:   barDims.BacksweepDeg,
-			UpsweepDeg:     barDims.UpsweepDeg,
-			StatedRiseMm:   barDims.StatedRiseMm,
-			RiseMode:       barDims.RiseMode,
-			BendStartMm:    barDims.BendStartMm,
-			GripInsetMm:    barDims.GripInsetMm,
-			BarRollDeg:     b.dynamicBarRollDeg,
-		},
+	return FittedSettings{
+		ForkA2cMm:     fs.staticAxleInFork.X(),
+		LowerCupMm:    fs.LowerCup().StackMm,
+		SagPct:        fs.ForkSagPct(),
+		WheelRadiusMm: fs.Wheels().RadiusMm,
+		PostInsertMm:  b.seated.seatpost.Insertion().Value,
+		RailOffsetMm:  b.seated.railHead.RailOffset().Value,
+		RailPitchDeg:  b.seated.dynamicRailPitchDeg,
+		SpacersMm:     b.stem.Spacers().Value,
+		StemLengthMm:  stem.LengthMm(),
+		StemAngleDeg:  stem.AngleDeg(),
+		BarRollDeg:    b.dynamicBarRollDeg,
 	}
 }
 
@@ -500,11 +475,11 @@ func summarizePlacement(p Placement) BuildSummary {
 }
 
 // Placement holds the leveled whole-bike landmark readouts for a LoadState
-// alongside its fitted input snapshot, hardware bound statuses, derived
+// alongside its scalar installation settings, hardware bound statuses, derived
 // geometry summary, and per-coordinate-system sketch nodes (omitted from JSON).
 type Placement struct {
 	State     bounds.LoadState
-	Setup     BikeSetup
+	Settings  FittedSettings
 	Frameset  FramesetPlacement
 	Seatpost  parts.SeatpostPlacement
 	Saddle    parts.SaddlePlacement

@@ -64,19 +64,19 @@ type BikeParams struct {
 	WheelRadiusMm float64
 }
 
-func paramsFromSetup(s assembly.BikeSetup) BikeParams {
+func paramsFromSettings(s assembly.FittedSettings) BikeParams {
 	return BikeParams{
-		ForkA2cMm:     s.Fork.Spec.StaticA2cMm,
-		LowerCupMm:    s.LowerCup.StackMm,
-		SagPct:        s.Fork.SagPct,
-		SpacersMm:     s.Stem.SpacersMm,
-		StemLengthMm:  s.Stem.LengthMm,
-		StemAngleDeg:  s.Stem.AngleDeg,
-		BarRollDeg:    s.Handlebar.BarRollDeg,
-		PostInsertMm:  s.Seatpost.InsertionMm,
-		RailOffsetMm:  s.Saddle.RailOffsetMm,
-		RailPitchDeg:  s.Saddle.RailPitchDeg,
-		WheelRadiusMm: s.Wheels.RadiusMm,
+		ForkA2cMm:     s.ForkA2cMm,
+		LowerCupMm:    s.LowerCupMm,
+		SagPct:        s.SagPct,
+		SpacersMm:     s.SpacersMm,
+		StemLengthMm:  s.StemLengthMm,
+		StemAngleDeg:  s.StemAngleDeg,
+		BarRollDeg:    s.BarRollDeg,
+		PostInsertMm:  s.PostInsertMm,
+		RailOffsetMm:  s.RailOffsetMm,
+		RailPitchDeg:  s.RailPitchDeg,
+		WheelRadiusMm: s.WheelRadiusMm,
 	}
 }
 
@@ -563,9 +563,9 @@ func (b Bike) ForkOptions() []BikeForkOption {
 	return out
 }
 
-// WithPlacement returns a copy of b whose numeric parameters match p.Setup.
+// WithPlacement returns a copy of b whose numeric parameters match p.Settings.
 func (b Bike) WithPlacement(p assembly.Placement) Bike {
-	b.Params = paramsFromSetup(p.Setup)
+	b.Params = paramsFromSettings(p.Settings)
 	return b
 }
 
@@ -755,7 +755,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		}
 		res.SetbackCentered = &centered
 		if slices.Contains(fit.LimitedBy, bounds.InputSeatpostInsertion) || slices.Contains(fit.LimitedBy, bounds.InputSaddleRailOffset) {
-			reach, err := build.FitPostSetback(*target.BRP, fit.Placement.Setup.Saddle.RailOffsetMm)
+			reach, err := build.FitPostSetback(*target.BRP, fit.Placement.Settings.RailOffsetMm)
 			if err != nil {
 				return BikeResult{}, err
 			}

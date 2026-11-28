@@ -229,10 +229,10 @@ func assertRows(t *testing.T, got []compare.Row, want []wantRow) {
 		}
 		assertNear(t, "Total", g.Build.Score.Total, w.total, 1e-6)
 		assertNear(t, "GripR", g.Build.Score.GripR, w.gripR, 1e-6)
-		stem := g.Build.Placement.Setup.Stem
-		if stem.LengthMm != w.stemLength || stem.AngleDeg != w.stemAngle || stem.SpacersMm != w.spacers {
+		stem := g.Build.Placement.Settings
+		if stem.StemLengthMm != w.stemLength || stem.StemAngleDeg != w.stemAngle || stem.SpacersMm != w.spacers {
 			t.Fatalf("row %d stem = (%v mm, %v°, %v mm spacers), want (%v mm, %v°, %v mm spacers)",
-				i, stem.LengthMm, stem.AngleDeg, stem.SpacersMm, w.stemLength, w.stemAngle, w.spacers)
+				i, stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm, w.stemLength, w.stemAngle, w.spacers)
 		}
 		if w.checkBarIndex && g.Build.HandlebarIndex != w.handlebarIndex {
 			t.Fatalf("row %d HandlebarIndex = %d, want %d", i, g.Build.HandlebarIndex, w.handlebarIndex)
@@ -256,7 +256,7 @@ func TestRankFullFixture(t *testing.T) {
 			t.Fatalf("row %d Evaluated = %d, want 70", i, row.Evaluated)
 		}
 	}
-	assertNear(t, "row 1 RailOffsetMm", ranking.Rows[0].Build.Placement.Setup.Saddle.RailOffsetMm, 13.233528556, 1e-9)
+	assertNear(t, "row 1 RailOffsetMm", ranking.Rows[0].Build.Placement.Settings.RailOffsetMm, 13.233528556, 1e-9)
 	if len(ranking.Rows) != 26 {
 		t.Fatalf("len(Rows) = %d, want 26", len(ranking.Rows))
 	}
@@ -505,14 +505,14 @@ func TestRankUsesForkLowerCup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := map[string]parts.LowerCupSetup{}
+	seen := map[string]float64{}
 	for _, row := range ranking.Rows {
-		seen[row.ForkID] = row.Build.Placement.Setup.LowerCup
+		seen[row.ForkID] = row.Build.Placement.Settings.LowerCupMm
 	}
-	if got := seen[krampusForkID]; got.Standard != parts.LowerCupZS44 || got.StackMm != 4 {
-		t.Errorf("straight fork cup = %+v, want ZS44 4", got)
+	if got := seen[krampusForkID]; got != 4 {
+		t.Errorf("straight fork cup stack = %v, want 4", got)
 	}
-	if got := seen[foxForkID]; got.Standard != parts.LowerCupEC44 || got.StackMm != 12 {
-		t.Errorf("tapered fork cup = %+v, want EC44 12", got)
+	if got := seen[foxForkID]; got != 12 {
+		t.Errorf("tapered fork cup stack = %v, want 12", got)
 	}
 }

@@ -285,25 +285,25 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Fitting == nil {
 		t.Fatal("Fitting nil")
 	}
-	fsu := r.Fitting.Placement.Setup
-	near(t, "fit insertion", fsu.Seatpost.InsertionMm, 143.103723, 1e-5)
-	if fsu.Saddle.RailOffsetMm != 15 || fsu.Stem.SpacersMm != 0 || fsu.Stem.LengthMm != 130 {
-		t.Errorf("fit setup = rail %v spacers %v stem %v", fsu.Saddle.RailOffsetMm, fsu.Stem.SpacersMm, fsu.Stem.LengthMm)
+	fset := r.Fitting.Placement.Settings
+	near(t, "fit insertion", fset.PostInsertMm, 143.103723, 1e-5)
+	if fset.RailOffsetMm != 15 || fset.SpacersMm != 0 || fset.StemLengthMm != 130 {
+		t.Errorf("fit settings = rail %v spacers %v stem %v", fset.RailOffsetMm, fset.SpacersMm, fset.StemLengthMm)
 	}
 	if r.SetbackCentered == nil || r.SetbackReach == nil {
 		t.Fatal("setback fittings nil")
 	}
-	near(t, "centered setback", r.SetbackCentered.Placement.Setup.Seatpost.Spec.SetbackMm, 62.455524, 1e-5)
-	near(t, "centered insertion", r.SetbackCentered.Placement.Setup.Seatpost.InsertionMm, 129.044363, 1e-5)
-	near(t, "reach setback", r.SetbackReach.Placement.Setup.Seatpost.Spec.SetbackMm, 48.006005, 1e-5)
-	near(t, "reach insertion", r.SetbackReach.Placement.Setup.Seatpost.InsertionMm, 133.070701, 1e-5)
+	near(t, "centered setback", r.SetbackCentered.SetbackMm, 62.455524, 1e-5)
+	near(t, "centered insertion", r.SetbackCentered.Placement.Settings.PostInsertMm, 129.044363, 1e-5)
+	near(t, "reach setback", r.SetbackReach.SetbackMm, 48.006005, 1e-5)
+	near(t, "reach insertion", r.SetbackReach.Placement.Settings.PostInsertMm, 133.070701, 1e-5)
 	if r.Builds == nil || r.Builds.Evaluated != 749 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("builds = %+v", r.Builds)
 	}
 	top := r.Builds.Builds[0]
-	st := top.Placement.Setup.Stem
+	st := top.Placement.Settings
 	if top.Score.Tier != scoring.FitsNeither || top.HandlebarID != "persuader20_800" || top.ForkID != "lithic_carbon_mountain-495x44" ||
-		st.LengthMm != 120 || st.AngleDeg != -30 || st.SpacersMm != 0 {
+		st.StemLengthMm != 120 || st.StemAngleDeg != -30 || st.SpacersMm != 0 {
 		t.Errorf("top build = %v %s %s stem %+v", top.Score.Tier, top.HandlebarID, top.ForkID, st)
 	}
 	near(t, "top total", top.Score.Total, 55.893999, 1e-5)
@@ -349,8 +349,8 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("all forks evaluated = %d, want 23968", r.Builds.Evaluated)
 	}
 	top = r.Builds.Builds[0]
-	if top.ForkID != "firestarter_deluxe_483" || top.Placement.Setup.Fork.SagPct != 0 {
-		t.Errorf("all forks top = %s sag %v", top.ForkID, top.Placement.Setup.Fork.SagPct)
+	if top.ForkID != "firestarter_deluxe_483" || top.Placement.Settings.SagPct != 0 {
+		t.Errorf("all forks top = %s sag %v", top.ForkID, top.Placement.Settings.SagPct)
 	}
 	near(t, "all forks total", top.Score.Total, 65.713076690, 1e-6)
 	near(t, "all forks gripR", top.Score.GripR, 1.104821393, 1e-6)

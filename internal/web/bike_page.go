@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
@@ -62,25 +61,26 @@ func formatTrimmedFloat(v float64) string {
 
 // forkCellName names a fork configuration in a ranked build row, appending
 // ", N% sag" for suspension forks and "(<EffectiveA2C>/<Rake>)" at the end.
-func forkCellName(modelName string, fork assembly.ForkSetup) string {
-	dims := fmt.Sprintf("(%s/%s)", formatTrimmedFloat(fork.EffectiveA2cMm()), formatTrimmedFloat(fork.Spec.RakeMm))
-	if fork.Spec.Travel == parts.TravelRigid {
+func forkCellName(modelName string, isSuspension bool, sagPct, effectiveA2cMm, rakeMm float64) string {
+	dims := fmt.Sprintf("(%s/%s)", formatTrimmedFloat(effectiveA2cMm), formatTrimmedFloat(rakeMm))
+	if !isSuspension {
 		return fmt.Sprintf("%s %s", modelName, dims)
 	}
-	return fmt.Sprintf("%s, %.0f%% sag %s", modelName, fork.SagPct, dims)
+	return fmt.Sprintf("%s, %.0f%% sag %s", modelName, sagPct, dims)
 }
 
-// forkModelName resolves a build's fork model name (without A2C/rake) on b's frame.
-func forkModelName(b query.Bike, id string) string {
+// forkInfo resolves a build's fork model name (without A2C/rake) and whether
+// it is a suspension fork on b's frame.
+func forkInfo(b query.Bike, id string) (modelName string, isSuspension bool) {
 	if id == query.BasisForkID {
-		return basisForkName
+		return basisForkName, false
 	}
 	for _, opt := range b.Frame.ForkOptions() {
 		if opt.ID() == id {
-			return opt.Fork.Name
+			return opt.Fork.Name, opt.Fork.Travel.IsSuspension()
 		}
 	}
-	return id
+	return id, false
 }
 
 type bikeFormValues struct {
@@ -526,15 +526,15 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 			// Fitting never limits on these inputs.
 		}
 	}
-	fitted := fitting.Placement.Setup
+	fitted := fitting.Placement.Settings
 	if brp := fitting.Target.BRP; brp != nil {
 		railLimit := bike.Bounds.SaddleRailOffset.Max
 		miss := bike.Saddle.BRP.Origin().OffsetTo(*brp)
 		fv.Saddle = &saddleFittingView{
 			TargetX: brp.X(), TargetY: brp.Y(),
 			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
-			InsertionMm:  fitted.Seatpost.InsertionMm,
-			RailOffsetMm: fitted.Saddle.RailOffsetMm,
+			InsertionMm:  fitted.PostInsertMm,
+			RailOffsetMm: fitted.RailOffsetMm,
 			RailLimitMm:  railLimit,
 			LimitedBy:    saddleLimits,
 			Centered:     makePostSetbackView(*res.SetbackCentered),
@@ -546,17 +546,16 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 	}
 	if grip := fitting.Target.HandGrip; grip != nil {
 		miss := bike.Handlebar.HandGrip.Origin().OffsetTo(*grip)
-		stem := bike.Setup.Stem
 		fv.Cockpit = &cockpitFittingView{
 			TargetX: grip.X(), TargetY: grip.Y(),
 			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
-			SpacersMm:       fitted.Stem.SpacersMm,
+			SpacersMm:       fitted.SpacersMm,
 			MaxSpacersMm:    bike.Bounds.StemSpacers.Max,
-			StemLengthMm:    fitted.Stem.LengthMm,
+			StemLengthMm:    fitted.StemLengthMm,
 			MinStemLengthMm: catalog.DefaultMinStemLengthMm,
 			MaxStemLengthMm: catalog.DefaultMaxStemLengthMm,
-			StemAngleDeg:    stem.AngleDeg,
-			BarRollDeg:      bike.Setup.Handlebar.BarRollDeg,
+			StemAngleDeg:    bike.Settings.StemAngleDeg,
+			BarRollDeg:      bike.Settings.BarRollDeg,
 			LimitedBy:       cockpitLimits,
 		}
 		fv.SubmittedScore = makeSubmittedScoreView(parsed, res.Score)
@@ -613,7 +612,7 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 		Rows:             make([]scoredBuildView, 0, len(ranking.Builds)),
 	}
 	for i, c := range ranking.Builds {
-		stem := c.Placement.Setup.Stem
+		settings := c.Placement.Settings
 		applied := parsed.WithPlacement(c.Placement)
 		bar := parsed.Bar
 		if c.HasHandlebarOption {
@@ -632,7 +631,8 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			applied.ForkID = c.ForkID
 			applied.ForkOption = opt
 		}
-		forkLabel := forkCellName(forkModelName(parsed, c.ForkID), c.Placement.Setup.Fork)
+		forkName, isSusp := forkInfo(parsed, c.ForkID)
+		forkLabel := forkCellName(forkName, isSusp, settings.SagPct, c.Placement.Frameset.EffectiveA2cMm, c.Placement.Frameset.ForkRakeMm)
 		tierClass, tierLabel := fitTierPresentation(c.Score.Tier)
 		gripMiss := c.GripMiss()
 		view.Rows = append(view.Rows, scoredBuildView{
@@ -642,9 +642,9 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			TierLabel:      tierLabel,
 			BarName:        bar.Name,
 			ForkName:       forkLabel,
-			StemLengthMm:   stem.LengthMm,
-			SpacersMm:      stem.SpacersMm,
-			StemAngleDeg:   stem.AngleDeg,
+			StemLengthMm:   settings.StemLengthMm,
+			SpacersMm:      settings.SpacersMm,
+			StemAngleDeg:   settings.StemAngleDeg,
 			GripMissMm:     gripMiss.Norm(),
 			GripMissXMm:    cleanZero(gripMiss.X(), 0.05),
 			GripMissYMm:    cleanZero(gripMiss.Y(), 0.05),
@@ -655,7 +655,7 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			Score:          c.Score.Total,
 			Attributes:     c.Score.Attributes,
 			ApplyURL:       applied.URL(),
-			ApplyAriaLabel: fmt.Sprintf("Apply rank %d build: %.0f mm %+.0f° stem, %.0f mm spacers, %s, %s", i+1, stem.LengthMm, cleanZero(float64(stem.AngleDeg), 0.5), stem.SpacersMm, bar.Name, forkLabel),
+			ApplyAriaLabel: fmt.Sprintf("Apply rank %d build: %.0f mm %+.0f° stem, %.0f mm spacers, %s, %s", i+1, settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5), settings.SpacersMm, bar.Name, forkLabel),
 		})
 	}
 	return view, nil

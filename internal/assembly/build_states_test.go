@@ -221,7 +221,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	fittedDyn := fittedBuild.Place(bounds.Dynamic)
 	assertNear(t, "fitted grip miss", gripTarget.DistanceTo(fittedDyn.Handlebar.HandGrip.Origin()), 0, 1e-9)
 	assertNear(t, "fitted spacers", fittedDyn.Bounds.StemSpacers.Value, 20.0, 1e-6)
-	assertNear(t, "fitted stem length", fittedDyn.Setup.Stem.LengthMm, 60.0, 1e-6)
+	assertNear(t, "fitted stem length", fittedDyn.Settings.StemLengthMm, 60.0, 1e-6)
 
 	assertPanics(t, "Build.Place invalid LoadState", func() {
 		_ = build.Place(bounds.LoadState("bad"))
@@ -238,13 +238,13 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 func TestOtsoFenrirRearAndFrontCockpitsIntegration(t *testing.T) {
 	frame := fenrirSizeLFrame()
 	wheels := fenrirWheels()
-	basisFork := assembly.ForkSetup{
-		Spec: assembly.ForkSpec{StaticA2cMm: 495.0, RakeMm: 54.0, Steerer: parts.SteererBasis},
+	basisFork := testForkSetup{
+		Spec: testForkSpec{StaticA2cMm: 495.0, RakeMm: 54.0, Steerer: parts.SteererBasis},
 	}
-	postSetup := assembly.SeatpostSetup{Spec: genericPostSpec(0), InsertionMm: 180.576}
+	postSetup := testSeatpostSetup{Spec: genericPostSpec(0), InsertionMm: 180.576}
 	saddleSetup := sqlab610DefaultSaddle()
 
-	bikeSetup := assembly.BikeSetup{
+	bikeSetup := testBikeSetup{
 		Frame:     frame,
 		LowerCup:  parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0.0},
 		Fork:      basisFork,
@@ -275,11 +275,11 @@ func TestOtsoFenrirRearAndFrontCockpitsIntegration(t *testing.T) {
 	// Installed Fox 34 120 mm at 20% sag front cockpit check.
 	foxSetup := bikeSetup
 	foxSetup.LowerCup = parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12.0}
-	foxSetup.Fork = assembly.ForkSetup{
-		Spec:   assembly.ForkSpec{StaticA2cMm: 530.0, Travel: parts.Travel120, RakeMm: 44.0, Steerer: parts.SteererTapered},
+	foxSetup.Fork = testForkSetup{
+		Spec:   testForkSpec{StaticA2cMm: 530.0, Travel: parts.Travel120, RakeMm: 44.0, Steerer: parts.SteererTapered},
 		SagPct: 20.0,
 	}
-	foxSetup.Seatpost = assembly.SeatpostSetup{Spec: genericPostSpec(0), InsertionMm: 136.5}
+	foxSetup.Seatpost = testSeatpostSetup{Spec: genericPostSpec(0), InsertionMm: 136.5}
 	foxBike, err := placeBike(foxSetup)
 	if err != nil {
 		t.Fatalf("PlaceBike Fox 34: %v", err)

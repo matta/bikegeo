@@ -35,8 +35,8 @@ func fenrirPartOptions() testPartOptions {
 	return testPartOptions{Stems: fenrirStemOptions(), SpacerStepMm: 5}
 }
 
-func sqlab311Flx12x15Handlebar() assembly.HandlebarSetup {
-	return assembly.HandlebarSetup{
+func sqlab311Flx12x15Handlebar() testHandlebarSetup {
+	return testHandlebarSetup{
 		StockWidthMm: 740, CurrentWidthMm: 740, BacksweepDeg: 12, UpsweepDeg: 4,
 		StatedRiseMm: 15, RiseMode: parts.RiseModeStandardKnuckle, BendStartMm: 68.5,
 		GripInsetMm: 70, BarRollDeg: 0,
@@ -45,24 +45,24 @@ func sqlab311Flx12x15Handlebar() assembly.HandlebarSetup {
 
 func twoBarOptions() testPartOptions {
 	opts := fenrirPartOptions()
-	opts.Handlebars = []assembly.HandlebarSetup{persuader800DefaultHandlebar(), sqlab311Flx12x15Handlebar()}
+	opts.Handlebars = []testHandlebarSetup{persuader800DefaultHandlebar(), sqlab311Flx12x15Handlebar()}
 	return opts
 }
 
 // fenrirForkOptions returns the configurations in fixture order: Lithic
 // rigid; SID at 15, 20% sag; Fox 34 at 15, 20, 25% sag; all on the EC44 12 mm cup.
 func fenrirForkOptions() []testForkOption {
-	lithic := assembly.ForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererTapered}
-	sid := assembly.ForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}
-	fox34 := assembly.ForkSpec{StaticA2cMm: 530, Travel: parts.Travel120, RakeMm: 44, Steerer: parts.SteererTapered}
+	lithic := testForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererTapered}
+	sid := testForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}
+	fox34 := testForkSpec{StaticA2cMm: 530, Travel: parts.Travel120, RakeMm: 44, Steerer: parts.SteererTapered}
 	cup := fenrirEc44Cup()
 	return []testForkOption{
-		{Fork: assembly.ForkSetup{Spec: lithic}, LowerCup: cup},
-		{Fork: assembly.ForkSetup{Spec: sid, SagPct: 15}, LowerCup: cup},
-		{Fork: assembly.ForkSetup{Spec: sid, SagPct: 20}, LowerCup: cup},
-		{Fork: assembly.ForkSetup{Spec: fox34, SagPct: 15}, LowerCup: cup},
-		{Fork: assembly.ForkSetup{Spec: fox34, SagPct: 20}, LowerCup: cup},
-		{Fork: assembly.ForkSetup{Spec: fox34, SagPct: 25}, LowerCup: cup},
+		{Fork: testForkSetup{Spec: lithic}, LowerCup: cup},
+		{Fork: testForkSetup{Spec: sid, SagPct: 15}, LowerCup: cup},
+		{Fork: testForkSetup{Spec: sid, SagPct: 20}, LowerCup: cup},
+		{Fork: testForkSetup{Spec: fox34, SagPct: 15}, LowerCup: cup},
+		{Fork: testForkSetup{Spec: fox34, SagPct: 20}, LowerCup: cup},
+		{Fork: testForkSetup{Spec: fox34, SagPct: 25}, LowerCup: cup},
 	}
 }
 
@@ -72,7 +72,7 @@ func fenrirMultiForkOptions() testPartOptions {
 	return opts
 }
 
-func mustFitBuildsWith(t *testing.T, setup assembly.BikeSetup, target assembly.FitTarget, opts testPartOptions, limit int) scoring.BuildRanking {
+func mustFitBuildsWith(t *testing.T, setup testBikeSetup, target assembly.FitTarget, opts testPartOptions, limit int) scoring.BuildRanking {
 	t.Helper()
 	result, err := fitBuilds(setup, target, opts, testDefaultScoreWeights(), limit)
 	if err != nil {
@@ -81,7 +81,7 @@ func mustFitBuildsWith(t *testing.T, setup assembly.BikeSetup, target assembly.F
 	return result
 }
 
-func mustFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.FitTarget, limit int) scoring.BuildRanking {
+func mustFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTarget, limit int) scoring.BuildRanking {
 	t.Helper()
 	return mustFitBuildsWith(t, setup, target, fenrirPartOptions(), limit)
 }
@@ -111,13 +111,13 @@ type stemConfig struct {
 	length, spacers float64
 }
 
-func stemConfigOf(s assembly.StemSetup) stemConfig {
-	return stemConfig{s.AngleDeg, s.LengthMm, s.SpacersMm}
+func stemConfigOf(s assembly.FittedSettings) stemConfig {
+	return stemConfig{s.StemAngleDeg, s.StemLengthMm, s.SpacersMm}
 }
 
 func requireStemConfig(t *testing.T, c scoring.ScoredBuild, want stemConfig) {
 	t.Helper()
-	if got := stemConfigOf(c.Placement.Setup.Stem); got != want {
+	if got := stemConfigOf(c.Placement.Settings); got != want {
 		t.Fatalf("stem = %+v, want %+v", got, want)
 	}
 }
@@ -228,13 +228,19 @@ func TestFitBuildsForwardAndRankOrder(t *testing.T) {
 		scoring.AttrRcWbRatio, scoring.AttrSeatpostInsertion, scoring.AttrLeveledBbDrop, scoring.AttrTrail,
 	}
 	for i, c := range fit.Builds {
-		p, err := placeBike(c.Placement.Setup)
+		cand := base
+		cand.Stem.AngleDeg = c.Placement.Settings.StemAngleDeg
+		cand.Stem.LengthMm = c.Placement.Settings.StemLengthMm
+		cand.Stem.SpacersMm = c.Placement.Settings.SpacersMm
+		p, err := placeBike(cand)
 		if err != nil || !reflect.DeepEqual(c.Placement, p) {
 			t.Fatalf("rank %d placement differs from PlaceBike: %v", i+1, err)
 		}
-		setup := c.Placement.Setup
-		setup.Stem.AngleDeg, setup.Stem.LengthMm, setup.Stem.SpacersMm = base.Stem.AngleDeg, base.Stem.LengthMm, base.Stem.SpacersMm
-		if !reflect.DeepEqual(setup, base) {
+		got := c.Placement.Settings
+		if got.ForkA2cMm != base.Fork.Spec.StaticA2cMm || got.LowerCupMm != base.LowerCup.StackMm ||
+			got.SagPct != base.Fork.SagPct || got.WheelRadiusMm != base.Wheels.RadiusMm ||
+			got.PostInsertMm != base.Seatpost.InsertionMm || got.RailOffsetMm != base.Saddle.RailOffsetMm ||
+			got.RailPitchDeg != base.Saddle.RailPitchDeg || got.BarRollDeg != base.Handlebar.BarRollDeg {
 			t.Errorf("rank %d changed fixed inputs", i+1)
 		}
 		if len(c.Score.Attributes) != 12 {
@@ -317,9 +323,10 @@ func TestFitBuildsIndependentOracle(t *testing.T) {
 
 func TestFitBuildsKeepsSubmittedBarByDefault(t *testing.T) {
 	setup := fenrirFittingSetup()
+	wantLat := gripPlacement(t, setup).Handlebar.HandLateralMm
 	fit := mustFitBuilds(t, setup, assembly.FitTarget{HandGrip: &fitReportGrip}, 70)
 	for i, c := range fit.Builds {
-		if c.HasHandlebarOption || c.Placement.Setup.Handlebar != setup.Handlebar {
+		if c.HasHandlebarOption || c.Placement.Handlebar.HandLateralMm != wantLat || c.Placement.Settings.BarRollDeg != setup.Handlebar.BarRollDeg {
 			t.Errorf("rank %d did not keep the submitted handlebar", i+1)
 		}
 	}
@@ -333,6 +340,13 @@ func TestFitBuildsChoosesAmongHandlebars(t *testing.T) {
 	if full.Evaluated != 140 || len(full.Builds) != 140 {
 		t.Fatalf("evaluated %d, returned %d, want 140 each", full.Evaluated, len(full.Builds))
 	}
+	var wantBarReach [2]float64
+	for i, bs := range opts.Handlebars {
+		s := setup
+		s.Handlebar = bs
+		p := gripPlacement(t, s)
+		wantBarReach[i] = p.Handlebar.BarCenter.Origin().DistanceTo(p.Handlebar.HandGrip.Origin())
+	}
 	var counts [2]int
 	for i, c := range full.Builds {
 		index := c.HandlebarIndex
@@ -340,7 +354,8 @@ func TestFitBuildsChoosesAmongHandlebars(t *testing.T) {
 			t.Fatalf("rank %d handlebar index = %d, want 0 or 1", i+1, index)
 		}
 		counts[index]++
-		if c.Placement.Setup.Handlebar != opts.Handlebars[index] {
+		gotBarReach := c.Placement.Handlebar.BarCenter.Origin().DistanceTo(c.Placement.Handlebar.HandGrip.Origin())
+		if math.Abs(gotBarReach-wantBarReach[index]) > 1e-9 {
 			t.Errorf("rank %d did not install handlebar option %d", i+1, index)
 		}
 	}
@@ -358,7 +373,7 @@ func TestFitBuildsChoosesAmongHandlebars(t *testing.T) {
 	setup.Handlebar = sqlab311Flx12x15Handlebar()
 	single := mustFitBuilds(t, setup, target, 1)
 	best := slices.IndexFunc(full.Builds, func(c scoring.ScoredBuild) bool { return c.HandlebarIndex == 1 })
-	requireStemConfig(t, single.Builds[0], stemConfigOf(full.Builds[best].Placement.Setup.Stem))
+	requireStemConfig(t, single.Builds[0], stemConfigOf(full.Builds[best].Placement.Settings))
 	assertNear(t, "single-bar score", single.Builds[0].Score.Total, full.Builds[best].Score.Total, 1e-12)
 }
 
@@ -385,7 +400,7 @@ func TestFitBuildsInstallsEveryBarAtSubmittedRoll(t *testing.T) {
 		t.Fatalf("evaluated %d, want 140", fit.Evaluated)
 	}
 	for i, c := range fit.Builds {
-		if roll := c.Placement.Setup.Handlebar.BarRollDeg; roll != 5 {
+		if roll := c.Placement.Settings.BarRollDeg; roll != 5 {
 			t.Errorf("rank %d bar roll = %v, want 5", i+1, roll)
 		}
 	}
@@ -406,10 +421,10 @@ func TestFitBuildsCarriesSaddleAcrossBars(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := saddle.Placement.Setup
+	want := saddle.Placement.Settings
 	for i, c := range fit.Builds {
-		got := c.Placement.Setup
-		if got.Seatpost.InsertionMm != want.Seatpost.InsertionMm || got.Saddle.RailOffsetMm != want.Saddle.RailOffsetMm {
+		got := c.Placement.Settings
+		if got.PostInsertMm != want.PostInsertMm || got.RailOffsetMm != want.RailOffsetMm {
 			t.Errorf("rank %d did not carry the saddle fitting", i+1)
 		}
 	}
@@ -419,7 +434,9 @@ func TestFitBuildsKeepsSubmittedForkByDefault(t *testing.T) {
 	setup := fenrirFittingSetup()
 	fit := mustFitBuilds(t, setup, assembly.FitTarget{HandGrip: &fitReportGrip}, 70)
 	for i, c := range fit.Builds {
-		if c.HasForkOption || c.Placement.Setup.Fork != setup.Fork || c.Placement.Setup.LowerCup != setup.LowerCup {
+		got := c.Placement.Settings
+		if c.HasForkOption || got.ForkA2cMm != setup.Fork.Spec.StaticA2cMm || got.LowerCupMm != setup.LowerCup.StackMm ||
+			got.SagPct != setup.Fork.SagPct || c.Placement.Frameset.ForkRakeMm != setup.Fork.Spec.RakeMm {
 			t.Errorf("rank %d did not keep the submitted fork and lower cup", i+1)
 		}
 		if _, ok := c.BrpMiss(); ok {
@@ -445,7 +462,10 @@ func TestFitBuildsChoosesAmongForks(t *testing.T) {
 			t.Fatalf("rank %d has invalid fork option index %d", i+1, index)
 		}
 		counts[index]++
-		if c.Placement.Setup.Fork != opts.Forks[index].Fork || c.Placement.Setup.LowerCup != opts.Forks[index].LowerCup {
+		wantFork := opts.Forks[index]
+		got := c.Placement.Settings
+		if got.ForkA2cMm != wantFork.Fork.Spec.StaticA2cMm || got.LowerCupMm != wantFork.LowerCup.StackMm ||
+			got.SagPct != wantFork.Fork.SagPct || c.Placement.Frameset.ForkRakeMm != wantFork.Fork.Spec.RakeMm {
 			t.Errorf("rank %d did not install fork configuration %d", i+1, index)
 		}
 	}
@@ -469,18 +489,18 @@ func TestFitBuildsRefitsSaddlePerFork(t *testing.T) {
 	if full.Evaluated != 420 || len(full.Builds) != 420 {
 		t.Fatalf("evaluated %d, returned %d, want 420 each", full.Evaluated, len(full.Builds))
 	}
-	var saddles [6]assembly.BikeSetup
+	var saddles [6]assembly.FittedSettings
 	for i, fork := range opts.Forks {
 		base := setup
 		base.Fork, base.LowerCup = fork.Fork, fork.LowerCup
-		saddles[i] = mustFit(t, base, fitReportBRP).Placement.Setup
+		saddles[i] = mustFit(t, base, fitReportBRP).Placement.Settings
 	}
 	wantMiss := [...]float64{53.368222, 53.311080, 56.197798, 41.221376, 44.669901, 48.122963}
 	wantInsertion := [...]float64{197.387571, 197.372502, 198.128305, 194.085981, 195.043299, 195.986030}
 	for i, c := range full.Builds {
 		index := c.ForkIndex
-		got, want := c.Placement.Setup, saddles[index]
-		if got.Seatpost.InsertionMm != want.Seatpost.InsertionMm || got.Saddle.RailOffsetMm != want.Saddle.RailOffsetMm {
+		got, want := c.Placement.Settings, saddles[index]
+		if got.PostInsertMm != want.PostInsertMm || got.RailOffsetMm != want.RailOffsetMm {
 			t.Errorf("rank %d did not carry the saddle fitting for fork %d", i+1, index)
 		}
 		miss, ok := c.BrpMiss()
@@ -489,8 +509,8 @@ func TestFitBuildsRefitsSaddlePerFork(t *testing.T) {
 		}
 		assertNear(t, "BRP miss", miss.Norm(), wantMiss[index], 1e-6)
 		assertNear(t, "scored miss", math.Hypot(c.Score.BrpMissXMm, c.Score.BrpMissYMm), wantMiss[index], 1e-6)
-		assertNear(t, "fitted insertion", got.Seatpost.InsertionMm, wantInsertion[index], 1e-6)
-		assertNear(t, "fitted rail offset", got.Saddle.RailOffsetMm, 15, 1e-9)
+		assertNear(t, "fitted insertion", got.PostInsertMm, wantInsertion[index], 1e-6)
+		assertNear(t, "fitted rail offset", got.RailOffsetMm, 15, 1e-9)
 	}
 	requireRanks(t, full,
 		rank(scoring.FitsNeither, 58.531310, -20, 120, 0, 1.616431).onFork(2),
@@ -548,7 +568,7 @@ func TestCompareScoredBuildsTieBreaks(t *testing.T) {
 	mk := func(spacers, length float64, angle pose.Deg, bar, fork int) scoring.ScoredBuild {
 		var c scoring.ScoredBuild
 		c.Score = score
-		c.Placement.Setup.Stem = assembly.StemSetup{SpacersMm: spacers, LengthMm: length, AngleDeg: angle}
+		c.Placement.Settings = assembly.FittedSettings{SpacersMm: spacers, StemLengthMm: length, StemAngleDeg: angle}
 		c.HandlebarIndex, c.ForkIndex = bar, fork
 		return c
 	}
@@ -588,7 +608,7 @@ func TestCompareScoredBuildsTieBreaks(t *testing.T) {
 	reversed := mustFitBuildsWith(t, setup, assembly.FitTarget{HandGrip: &fitReportGrip}, reversedOptions, 140)
 	for i := range forward.Builds {
 		a, b := forward.Builds[i], reversed.Builds[i]
-		if stemConfigOf(a.Placement.Setup.Stem) != stemConfigOf(b.Placement.Setup.Stem) || a.HandlebarIndex != b.HandlebarIndex {
+		if stemConfigOf(a.Placement.Settings) != stemConfigOf(b.Placement.Settings) || a.HandlebarIndex != b.HandlebarIndex {
 			t.Fatalf("rank %d differs after reversing stems", i+1)
 		}
 	}
@@ -602,8 +622,8 @@ func TestFitBuildsZeroSpacers(t *testing.T) {
 		t.Fatalf("evaluated %d, returned %d; want 10 each", fit.Evaluated, len(fit.Builds))
 	}
 	for _, c := range fit.Builds {
-		if c.Placement.Setup.Stem.SpacersMm != 0 {
-			t.Errorf("spacers = %v, want zero", c.Placement.Setup.Stem.SpacersMm)
+		if c.Placement.Settings.SpacersMm != 0 {
+			t.Errorf("spacers = %v, want zero", c.Placement.Settings.SpacersMm)
 		}
 	}
 }
@@ -616,12 +636,12 @@ func TestFitBuildsStepsAtHardwareLimits(t *testing.T) {
 		t.Fatalf("evaluated %d, returned %d; want 70 each", fit.Evaluated, len(fit.Builds))
 	}
 	for _, c := range fit.Builds {
-		if c.Placement.Setup.Stem.SpacersMm > setup.Stem.MaxSpacersMm {
-			t.Errorf("candidate exceeded the spacer limit: %+v", c.Placement.Setup.Stem)
+		if c.Placement.Settings.SpacersMm > setup.Stem.MaxSpacersMm {
+			t.Errorf("candidate exceeded the spacer limit: %+v", c.Placement.Settings)
 		}
 	}
 	if !slices.ContainsFunc(fit.Builds, func(c scoring.ScoredBuild) bool {
-		return c.Placement.Setup.Stem.SpacersMm == setup.Stem.MaxSpacersMm
+		return c.Placement.Settings.SpacersMm == setup.Stem.MaxSpacersMm
 	}) {
 		t.Error("no candidate landed exactly on the spacer limit")
 	}

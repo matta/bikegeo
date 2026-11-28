@@ -40,8 +40,93 @@ func isFiniteVal(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
-func fenrirSizeLFrame() assembly.FrameSetup {
-	return assembly.FrameSetup{
+type testFrameSetup struct {
+	ReachMm             float64
+	StackMm             float64
+	HeadTubeAngleDeg    pose.Deg
+	HeadTubeLengthMm    float64
+	SeatTubeAngleDeg    pose.Deg
+	SeatTubeLengthMm    float64
+	BbDropMm            float64
+	ChainstayMm         float64
+	LowerBore           parts.LowerBore
+	DefaultLowerCup     parts.LowerCupSetup
+	MaxPostInsertionMm  float64
+	MinFrameInsertionMm float64
+}
+
+type testForkSpec struct {
+	StaticA2cMm float64
+	Travel      parts.ForkTravel
+	RakeMm      float64
+	Steerer     parts.Steerer
+}
+
+type testForkSetup struct {
+	Spec   testForkSpec
+	SagPct float64
+}
+
+func (f testForkSetup) EffectiveA2cMm() float64 {
+	return f.Spec.StaticA2cMm - f.Spec.Travel.Mm()*(f.SagPct/100.0)
+}
+
+type testSeatpostSpec struct {
+	TotalLengthMm, MaxInsertionMm, MinInsertionMm float64
+	SetbackMm, RailClampLengthMm                  float64
+}
+
+type testSeatpostSetup struct {
+	Spec        testSeatpostSpec
+	InsertionMm float64
+}
+
+type testSaddleSetup struct {
+	RailCenterToBrpMm      float64
+	RailCenterToSitBonesMm float64
+	RailToBrpHeightMm      float64
+	SitBonesElevationMm    float64
+	RailLengthMm           float64
+	RailPitchDeg           pose.Deg
+	RailOffsetMm           float64
+}
+
+type testStemSetup struct {
+	UpperStackMm  float64
+	SpacersMm     float64
+	ClampHeightMm float64
+	LengthMm      float64
+	AngleDeg      pose.Deg
+	MaxSpacersMm  float64
+	MinLengthMm   float64
+	MaxLengthMm   float64
+}
+
+type testHandlebarSetup struct {
+	StockWidthMm   float64
+	CurrentWidthMm float64
+	BacksweepDeg   pose.Deg
+	UpsweepDeg     pose.Deg
+	StatedRiseMm   float64
+	RiseMode       parts.RiseMeasurementMode
+	BendStartMm    float64
+	GripInsetMm    float64
+	BarRollDeg     pose.Deg
+}
+
+type testBikeSetup struct {
+	Frame     testFrameSetup
+	LowerCup  parts.LowerCupSetup
+	Fork      testForkSetup
+	Wheels    assembly.WheelSetup
+	Seatpost  testSeatpostSetup
+	Saddle    testSaddleSetup
+	Stem      testStemSetup
+	Handlebar testHandlebarSetup
+}
+
+func fenrirSizeLFrame() testFrameSetup {
+	return testFrameSetup{
 		ReachMm:            428.0,
 		StackMm:            642.0,
 		HeadTubeAngleDeg:   68.25,
@@ -68,15 +153,15 @@ func fenrirEc44Cup() parts.LowerCupSetup {
 	return parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12.0}
 }
 
-func genericPostSpec(setbackMm float64) assembly.SeatpostSpec {
-	return assembly.SeatpostSpec{
+func genericPostSpec(setbackMm float64) testSeatpostSpec {
+	return testSeatpostSpec{
 		TotalLengthMm: 400.0, MaxInsertionMm: 365, MinInsertionMm: 100,
 		SetbackMm: setbackMm, RailClampLengthMm: 30,
 	}
 }
 
-func fenrirDefaultStem() assembly.StemSetup {
-	return assembly.StemSetup{
+func fenrirDefaultStem() testStemSetup {
+	return testStemSetup{
 		MinLengthMm:   40,
 		MaxLengthMm:   130,
 		UpperStackMm:  11.0,
@@ -88,8 +173,8 @@ func fenrirDefaultStem() assembly.StemSetup {
 	}
 }
 
-func persuader800DefaultHandlebar() assembly.HandlebarSetup {
-	return assembly.HandlebarSetup{
+func persuader800DefaultHandlebar() testHandlebarSetup {
+	return testHandlebarSetup{
 		StockWidthMm:   800.0,
 		CurrentWidthMm: 800.0,
 		BacksweepDeg:   20.0,
@@ -102,8 +187,8 @@ func persuader800DefaultHandlebar() assembly.HandlebarSetup {
 	}
 }
 
-func sqlab610DefaultSaddle() assembly.SaddleSetup {
-	return assembly.SaddleSetup{
+func sqlab610DefaultSaddle() testSaddleSetup {
+	return testSaddleSetup{
 		RailCenterToBrpMm:      32.0,
 		RailCenterToSitBonesMm: -48.0,
 		RailToBrpHeightMm:      45.0,
@@ -114,23 +199,23 @@ func sqlab610DefaultSaddle() assembly.SaddleSetup {
 	}
 }
 
-func fenrirFittingSetup() assembly.BikeSetup {
-	return assembly.BikeSetup{
+func fenrirFittingSetup() testBikeSetup {
+	return testBikeSetup{
 		Frame:    fenrirSizeLFrame(),
 		LowerCup: fenrirEc44Cup(),
-		Fork: assembly.ForkSetup{
-			Spec:   assembly.ForkSpec{StaticA2cMm: 495.0, Travel: parts.TravelRigid, RakeMm: 54.0, Steerer: parts.SteererTapered},
+		Fork: testForkSetup{
+			Spec:   testForkSpec{StaticA2cMm: 495.0, Travel: parts.TravelRigid, RakeMm: 54.0, Steerer: parts.SteererTapered},
 			SagPct: 0.0,
 		},
 		Wheels:    fenrirWheels(),
-		Seatpost:  assembly.SeatpostSetup{Spec: genericPostSpec(0), InsertionMm: 180.576},
+		Seatpost:  testSeatpostSetup{Spec: genericPostSpec(0), InsertionMm: 180.576},
 		Saddle:    sqlab610DefaultSaddle(),
 		Stem:      fenrirDefaultStem(),
 		Handlebar: persuader800DefaultHandlebar(),
 	}
 }
 
-func frameDims(f assembly.FrameSetup) parts.FrameDimensions {
+func frameDims(f testFrameSetup) parts.FrameDimensions {
 	return parts.FrameDimensions{
 		ReachMm:             f.ReachMm,
 		StackMm:             f.StackMm,
@@ -147,7 +232,7 @@ func frameDims(f assembly.FrameSetup) parts.FrameDimensions {
 	}
 }
 
-func validateForkSetup(f assembly.ForkSetup) error {
+func validateForkSetup(f testForkSetup) error {
 	if !isFiniteVal(f.Spec.StaticA2cMm) || f.Spec.StaticA2cMm <= 0 {
 		return bounds.NewInputError(bounds.InputForkA2c, "fork static A2C must be finite and positive, got %v mm", f.Spec.StaticA2cMm)
 	}
@@ -173,7 +258,7 @@ func validateForkSetup(f assembly.ForkSetup) error {
 	return nil
 }
 
-func forkFromSetup(f assembly.ForkSetup) (parts.Fork, error) {
+func forkFromSetup(f testForkSetup) (parts.Fork, error) {
 	if err := validateForkSetup(f); err != nil {
 		return nil, err
 	}
@@ -195,7 +280,7 @@ func forkFromSetup(f assembly.ForkSetup) (parts.Fork, error) {
 	}
 }
 
-func setupToParts(s assembly.BikeSetup) (*assembly.Frameset, parts.RigidPost, parts.Saddle, parts.Stem, parts.Handlebar, error) {
+func setupToParts(s testBikeSetup) (*assembly.Frameset, parts.RigidPost, parts.Saddle, parts.Stem, parts.Handlebar, error) {
 	frame, err := parts.NewFrame(frameDims(s.Frame))
 	if err != nil {
 		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
@@ -248,7 +333,7 @@ func setupToParts(s assembly.BikeSetup) (*assembly.Frameset, parts.RigidPost, pa
 	return fs, post, saddle, stem, bar, nil
 }
 
-func assembleBuild(setup assembly.BikeSetup) (*assembly.Build, error) {
+func assembleBuild(setup testBikeSetup) (*assembly.Build, error) {
 	fs, post, saddle, stem, bar, err := setupToParts(setup)
 	if err != nil {
 		return nil, err
@@ -264,7 +349,7 @@ func assembleBuild(setup assembly.BikeSetup) (*assembly.Build, error) {
 	return seated.AttachFront(setup.Stem.SpacersMm, stem, bar, setup.Handlebar.BarRollDeg)
 }
 
-func mustBuild(t *testing.T, setup assembly.BikeSetup) *assembly.Build {
+func mustBuild(t *testing.T, setup testBikeSetup) *assembly.Build {
 	t.Helper()
 	b, err := assembleBuild(setup)
 	if err != nil {
@@ -273,18 +358,15 @@ func mustBuild(t *testing.T, setup assembly.BikeSetup) *assembly.Build {
 	return b
 }
 
-func placeBike(setup assembly.BikeSetup) (assembly.Placement, error) {
+func placeBike(setup testBikeSetup) (assembly.Placement, error) {
 	b, err := assembleBuild(setup)
 	if err != nil {
 		return assembly.Placement{}, err
 	}
-	placed := b.Place(bounds.Dynamic)
-	placed.Setup.Stem.MinLengthMm = setup.Stem.MinLengthMm
-	placed.Setup.Stem.MaxLengthMm = setup.Stem.MaxLengthMm
-	return placed, nil
+	return b.Place(bounds.Dynamic), nil
 }
 
-func gripPlacement(t *testing.T, setup assembly.BikeSetup) assembly.Placement {
+func gripPlacement(t *testing.T, setup testBikeSetup) assembly.Placement {
 	t.Helper()
 	p, err := placeBike(setup)
 	if err != nil {
@@ -293,12 +375,12 @@ func gripPlacement(t *testing.T, setup assembly.BikeSetup) assembly.Placement {
 	return p
 }
 
-func gripOf(t *testing.T, setup assembly.BikeSetup) pose.Point {
+func gripOf(t *testing.T, setup testBikeSetup) pose.Point {
 	t.Helper()
 	return gripPlacement(t, setup).Handlebar.HandGrip.Origin()
 }
 
-func applyFitting(setup assembly.BikeSetup, target assembly.FitTarget) (assembly.Fitting, error) {
+func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitting, error) {
 	if target.BRP == nil && target.HandGrip == nil {
 		return assembly.Fitting{}, fmt.Errorf("fit target has no landmarks")
 	}
@@ -375,8 +457,6 @@ func applyFitting(setup assembly.BikeSetup, target assembly.FitTarget) (assembly
 		return assembly.Fitting{}, err
 	}
 	placement := build.Place(bounds.Dynamic)
-	placement.Setup.Stem.MinLengthMm = setup.Stem.MinLengthMm
-	placement.Setup.Stem.MaxLengthMm = setup.Stem.MaxLengthMm
 	fit := assembly.Fitting{Placement: placement, Outcome: assembly.FitReached}
 	if target.BRP != nil {
 		p := *target.BRP
@@ -389,7 +469,7 @@ func applyFitting(setup assembly.BikeSetup, target assembly.FitTarget) (assembly
 	return fit, nil
 }
 
-func mustFit(t *testing.T, setup assembly.BikeSetup, target pose.Point) assembly.Fitting {
+func mustFit(t *testing.T, setup testBikeSetup, target pose.Point) assembly.Fitting {
 	t.Helper()
 	fit, err := applyFitting(setup, assembly.FitTarget{BRP: &target})
 	if err != nil {
@@ -399,14 +479,14 @@ func mustFit(t *testing.T, setup assembly.BikeSetup, target pose.Point) assembly
 }
 
 type testForkOption struct {
-	Fork     assembly.ForkSetup
+	Fork     testForkSetup
 	LowerCup parts.LowerCupSetup
 }
 
 type testPartOptions struct {
 	Stems        []scoring.StemOption
 	SpacerStepMm float64
-	Handlebars   []assembly.HandlebarSetup
+	Handlebars   []testHandlebarSetup
 	Forks        []testForkOption
 }
 
@@ -456,7 +536,7 @@ func (p testPartOptions) Validate() error {
 	return nil
 }
 
-func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, opts testPartOptions, weights scoring.ScoreWeights, limit int) (scoring.BuildRanking, error) {
+func fitBuilds(setup testBikeSetup, target assembly.FitTarget, opts testPartOptions, weights scoring.ScoreWeights, limit int) (scoring.BuildRanking, error) {
 	if err := opts.Validate(); err != nil {
 		return scoring.BuildRanking{}, err
 	}
@@ -514,7 +594,7 @@ func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, opts testPar
 	type forkChoice struct {
 		fromOpts bool
 		idx      int
-		fork     assembly.ForkSetup
+		fork     testForkSetup
 		cup      parts.LowerCupSetup
 	}
 	forks := []forkChoice{{fork: setup.Fork, cup: setup.LowerCup}}
@@ -562,8 +642,6 @@ func fitBuilds(setup assembly.BikeSetup, target assembly.FitTarget, opts testPar
 		for _, cand := range sub.Builds {
 			cand.HasForkOption = fc.fromOpts
 			cand.ForkIndex = fc.idx
-			cand.Placement.Setup.Stem.MinLengthMm = setup.Stem.MinLengthMm
-			cand.Placement.Setup.Stem.MaxLengthMm = setup.Stem.MaxLengthMm
 			if len(best) == limit && scoring.CompareScoredBuilds(cand, best[len(best)-1]) >= 0 {
 				continue
 			}

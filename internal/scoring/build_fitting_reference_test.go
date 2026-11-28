@@ -16,7 +16,7 @@ import (
 // returns all of them sorted by CompareScoredBuilds, so FitBuilds at any limit
 // must return a prefix of it. It skips input validation, so callers pass valid
 // inputs only. TestFitBuildsMatchesReference holds FitBuilds to it.
-func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.FitTarget, opts testPartOptions, weights scoring.ScoreWeights) []scoring.ScoredBuild {
+func referenceFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTarget, opts testPartOptions, weights scoring.ScoreWeights) []scoring.ScoredBuild {
 	t.Helper()
 	type forkChoice struct {
 		fromOptions bool
@@ -33,7 +33,7 @@ func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.
 	type barChoice struct {
 		fromOptions bool
 		index       int
-		setup       assembly.HandlebarSetup
+		setup       testHandlebarSetup
 	}
 	bars := []barChoice{{setup: setup.Handlebar}}
 	if len(opts.Handlebars) > 0 {
@@ -63,7 +63,8 @@ func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.
 			if err != nil {
 				t.Fatalf("reference ApplyFitting: %v", err)
 			}
-			base = saddle.Placement.Setup
+			base.Seatpost.InsertionMm = saddle.Placement.Settings.PostInsertMm
+			base.Saddle.RailOffsetMm = saddle.Placement.Settings.RailOffsetMm
 		}
 		buildTarget := assembly.FitTarget{HandGrip: &grip, BRP: brp}
 		for _, bar := range bars {
@@ -79,8 +80,6 @@ func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.
 						t.Fatalf("reference assembleBuild: %v", err)
 					}
 					placement := buildObj.Place(bounds.Dynamic)
-					placement.Setup.Stem.MinLengthMm = candidate.Stem.MinLengthMm
-					placement.Setup.Stem.MaxLengthMm = candidate.Stem.MaxLengthMm
 					score, err := scoring.ScoreBuild(buildObj, buildTarget, stem.Score, weights)
 					if err != nil {
 						t.Fatalf("reference ScoreBuild: %v", err)
@@ -110,7 +109,7 @@ func referenceFitBuilds(t *testing.T, setup assembly.BikeSetup, target assembly.
 func TestFitBuildsMatchesReference(t *testing.T) {
 	setback := fenrirFittingSetup()
 	setback.Seatpost.Spec = genericPostSpec(25)
-	setups := map[string]assembly.BikeSetup{"fenrir": fenrirFittingSetup(), "setback": setback}
+	setups := map[string]testBikeSetup{"fenrir": fenrirFittingSetup(), "setback": setback}
 
 	multi := twoBarOptions()
 	multi.Forks = fenrirForkOptions()

@@ -133,12 +133,6 @@ func (d *FrontCockpitDoF) requireValid() {
 	}
 }
 
-// AllowedSpacers returns the frameset steerer's permitted spacer interval.
-func (d *FrontCockpitDoF) AllowedSpacers() bounds.BoundedRange {
-	d.requireValid()
-	return d.seated.Frameset().Steerer().AllowedSpacers()
-}
-
 // Planar2DoF returns the 2-DoF affine HandGrip surface in DynamicWorld
 // parameterized by (StemSpacers, StemLength).
 func (d *FrontCockpitDoF) Planar2DoF() Planar2DoF {
@@ -208,7 +202,7 @@ func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (PostSetbac
 		return PostSetbackFitting{}, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", brp.X(), brp.Y())
 	}
 	fs := b.SeatedFrameset().Frameset()
-	post := b.SeatedFrameset().Seatpost().Seatpost()
+	post := b.Seatpost()
 	postLimits := post.InsertionLimits()
 	clampLengthMm := post.RailClamp(bounds.Dynamic).ClampLengthMm
 	saddle := b.Saddle()

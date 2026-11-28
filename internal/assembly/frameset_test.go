@@ -12,8 +12,8 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-func fenrirSizeLFrame() assembly.FrameSetup {
-	return assembly.FrameSetup{
+func fenrirSizeLFrame() testFrameSetup {
+	return testFrameSetup{
 		ReachMm:            428.0,
 		StackMm:            642.0,
 		HeadTubeAngleDeg:   68.25,
@@ -44,8 +44,8 @@ func TestPlaceFramesetBasisForkAndInvariants(t *testing.T) {
 	frame := fenrirSizeLFrame()
 	basisCup := fenrirBasisCup()
 	wheels := fenrirWheels()
-	basisFork := assembly.ForkSetup{
-		Spec: assembly.ForkSpec{
+	basisFork := testForkSetup{
+		Spec: testForkSpec{
 			StaticA2cMm: 495.0,
 			Travel:      parts.TravelRigid,
 			RakeMm:      54.0,
@@ -99,13 +99,13 @@ func TestPlaceFramesetInstalledForkPitchAndLeveling(t *testing.T) {
 	ec44Cup := fenrirEc44Cup()
 	wheels := fenrirWheels()
 
-	fox34Spec := assembly.ForkSpec{
+	fox34Spec := testForkSpec{
 		StaticA2cMm: 530.0,
 		Travel:      parts.Travel120,
 		RakeMm:      44.0,
 		Steerer:     parts.SteererTapered,
 	}
-	fork20 := assembly.ForkSetup{Spec: fox34Spec, SagPct: 20.0}
+	fork20 := testForkSetup{Spec: fox34Spec, SagPct: 20.0}
 	assertNear(t, "resolved A2C at 20% sag", fork20.EffectiveA2cMm(), 506.0, 1e-9)
 
 	placed, err := placeFrameset(frame, ec44Cup, fork20, wheels)
@@ -125,7 +125,7 @@ func TestPlaceFramesetInstalledForkPitchAndLeveling(t *testing.T) {
 	assertNear(t, "fork A2C", placed.LowerCupBottom.Origin().DistanceTo(placed.ForkSteererBase.Origin()), 506.0, 1e-9)
 	assertNear(t, "lower cup", placed.HeadTubeBottom.Origin().DistanceTo(placed.LowerCupBottom.Origin()), 12.0, 1e-9)
 
-	fork30 := assembly.ForkSetup{Spec: fox34Spec, SagPct: 30.0}
+	fork30 := testForkSetup{Spec: fox34Spec, SagPct: 30.0}
 	assertNear(t, "resolved A2C at 30% sag", fork30.EffectiveA2cMm(), 494.0, 1e-9)
 	placedMoreSag, err := placeFrameset(frame, ec44Cup, fork30, wheels)
 	if err != nil {
@@ -145,8 +145,8 @@ func TestPlaceFramesetInstalledForkPitchAndLeveling(t *testing.T) {
 func TestPlaceFramesetAndForkSpecRejectInvalidInputs(t *testing.T) {
 	frame := fenrirSizeLFrame()
 	ec44Cup := fenrirEc44Cup()
-	fork := assembly.ForkSetup{
-		Spec: assembly.ForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererTapered},
+	fork := testForkSetup{
+		Spec: testForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererTapered},
 	}
 	wheels := fenrirWheels()
 
@@ -180,22 +180,22 @@ func TestPlaceFramesetAndForkSpecRejectInvalidInputs(t *testing.T) {
 	inputCases := []struct {
 		name      string
 		lowerCup  parts.LowerCupSetup
-		fork      assembly.ForkSetup
+		fork      testForkSetup
 		wantField bounds.InputField
 	}{
-		{"zero static A2C", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 0, RakeMm: 54, Steerer: parts.SteererTapered}}, bounds.InputForkA2c},
-		{"negative travel", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, Travel: -10, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
-		{"unsupported 110mm travel", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, Travel: 110, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
-		{"unsupported 140mm travel", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 551, Travel: 140, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
-		{"unsupported 150mm travel", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 561, Travel: 150, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
-		{"NaN rake", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, RakeMm: math.NaN(), Steerer: parts.SteererTapered}}, ""},
-		{"negative sag", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: -5}, bounds.InputForkSag},
-		{"sag over 100%", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: 105}, bounds.InputForkSag},
-		{"non-zero sag on rigid fork", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererTapered}, SagPct: 20}, bounds.InputForkSag},
-		{"non-positive effective A2C", ec44Cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 80, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: 90}, bounds.InputForkA2c},
-		{"basis fork with travel at 0% sag", fenrirBasisCup(), assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererBasis}, SagPct: 0}, ""},
-		{"basis fork with travel and sag", fenrirBasisCup(), assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererBasis}, SagPct: 20}, ""},
-		{"basis fork with zero travel and non-zero sag", fenrirBasisCup(), assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererBasis}, SagPct: 20}, bounds.InputForkSag},
+		{"zero static A2C", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 0, RakeMm: 54, Steerer: parts.SteererTapered}}, bounds.InputForkA2c},
+		{"negative travel", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: -10, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
+		{"unsupported 110mm travel", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: 110, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
+		{"unsupported 140mm travel", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 551, Travel: 140, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
+		{"unsupported 150mm travel", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 561, Travel: 150, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
+		{"NaN rake", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, RakeMm: math.NaN(), Steerer: parts.SteererTapered}}, ""},
+		{"negative sag", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: -5}, bounds.InputForkSag},
+		{"sag over 100%", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: 105}, bounds.InputForkSag},
+		{"non-zero sag on rigid fork", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererTapered}, SagPct: 20}, bounds.InputForkSag},
+		{"non-positive effective A2C", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 80, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: 90}, bounds.InputForkA2c},
+		{"basis fork with travel at 0% sag", fenrirBasisCup(), testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererBasis}, SagPct: 0}, ""},
+		{"basis fork with travel and sag", fenrirBasisCup(), testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererBasis}, SagPct: 20}, ""},
+		{"basis fork with zero travel and non-zero sag", fenrirBasisCup(), testForkSetup{Spec: testForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererBasis}, SagPct: 20}, bounds.InputForkSag},
 		{"missing lower cup standard", parts.LowerCupSetup{}, fork, bounds.InputLowerCup},
 		{"unknown lower cup standard", parts.LowerCupSetup{Standard: "EC99", StackMm: 12}, fork, bounds.InputLowerCup},
 		{"EC44 zero stack", parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 0}, fork, bounds.InputLowerCup},
@@ -228,8 +228,8 @@ func TestPlaceFramesetExactlyLevelPitch(t *testing.T) {
 	frame := fenrirSizeLFrame()
 	frame.HeadTubeAngleDeg = 90
 	frame.StackMm = frame.HeadTubeLengthMm + 430 + frame.BbDropMm
-	fork := assembly.ForkSetup{
-		Spec: assembly.ForkSpec{StaticA2cMm: 430, Steerer: parts.SteererBasis},
+	fork := testForkSetup{
+		Spec: testForkSpec{StaticA2cMm: 430, Steerer: parts.SteererBasis},
 	}
 
 	leveled, err := placeFrameset(frame, fenrirBasisCup(), fork, fenrirWheels())
@@ -245,8 +245,8 @@ func TestPlaceUnpitchedFrameset(t *testing.T) {
 	frame := fenrirSizeLFrame()
 	cup := fenrirBasisCup()
 	wheels := fenrirWheels()
-	basisFork := assembly.ForkSetup{
-		Spec: assembly.ForkSpec{StaticA2cMm: 495.0, RakeMm: 54.0, Steerer: parts.SteererBasis},
+	basisFork := testForkSetup{
+		Spec: testForkSpec{StaticA2cMm: 495.0, RakeMm: 54.0, Steerer: parts.SteererBasis},
 	}
 
 	unpitched, err := placeUnpitchedFrameset(frame, cup, basisFork, wheels)
@@ -273,8 +273,8 @@ func TestPlaceUnpitchedFrameset(t *testing.T) {
 	assertNear(t, "BB to FrontAxle distance", leveled.BB.Origin().DistanceTo(leveled.FrontAxle.Origin()), unpitched.BB.Origin().DistanceTo(unpitched.FrontAxle.Origin()), 1e-9)
 	assertNear(t, "FrontAxle heading delta", float64(leveled.FrontAxle.HeadingDeg()-unpitched.FrontAxle.HeadingDeg()), -0.010692172, 1e-9)
 
-	installedFork := assembly.ForkSetup{
-		Spec:   assembly.ForkSpec{StaticA2cMm: 530.0, Travel: parts.Travel120, RakeMm: 44.0, Steerer: parts.SteererTapered},
+	installedFork := testForkSetup{
+		Spec:   testForkSpec{StaticA2cMm: 530.0, Travel: parts.Travel120, RakeMm: 44.0, Steerer: parts.SteererTapered},
 		SagPct: 20.0,
 	}
 	installed, err := placeFrameset(frame, fenrirEc44Cup(), installedFork, wheels)
@@ -289,10 +289,10 @@ func TestPlaceUnpitchedFrameset(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		cup  parts.LowerCupSetup
-		fork assembly.ForkSetup
+		fork testForkSetup
 	}{
-		{"basis fork A2C 0", cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 0, RakeMm: 54.0, Steerer: parts.SteererBasis}}},
-		{"rake NaN", cup, assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495.0, RakeMm: math.NaN(), Steerer: parts.SteererBasis}}},
+		{"basis fork A2C 0", cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 0, RakeMm: 54.0, Steerer: parts.SteererBasis}}},
+		{"rake NaN", cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 495.0, RakeMm: math.NaN(), Steerer: parts.SteererBasis}}},
 		{"missing lower cup standard", parts.LowerCupSetup{}, basisFork},
 		{"bare head tube with 12 mm stack", parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 12}, basisFork},
 		{"EC44 with 0 mm stack", parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 0}, basisFork},
@@ -312,13 +312,13 @@ func TestPlaceStemRejectsLowerHeadsetTransform(t *testing.T) {
 	frameset, err := placeFrameset(
 		fenrirSizeLFrame(),
 		fenrirEc44Cup(),
-		assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererTapered}},
+		testForkSetup{Spec: testForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererTapered}},
 		fenrirWheels(),
 	)
 	if err != nil {
 		t.Fatalf("PlaceFrameset: %v", err)
 	}
-	setup := assembly.StemSetup{
+	setup := testStemSetup{
 		UpperStackMm:  11,
 		SpacersMm:     20,
 		MaxSpacersMm:  30,
@@ -369,7 +369,7 @@ func TestHeadsetPairingMatrixOnFrameset(t *testing.T) {
 				break
 			}
 		}
-		fork := assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: steerer}}
+		fork := testForkSetup{Spec: testForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: steerer}}
 		_, err := placeFrameset(frame, cup, fork, wheels)
 		return err
 	}
@@ -411,7 +411,7 @@ func TestFrameDefaultLowerCupMustBePhysicalAndFitBore(t *testing.T) {
 	} {
 		frame := fenrirSizeLFrame()
 		frame.DefaultLowerCup = tc.cup
-		fork := assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererTapered}}
+		fork := testForkSetup{Spec: testForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererTapered}}
 		var inputErr *bounds.InputError
 		if _, err := placeFrameset(frame, fenrirEc44Cup(), fork, fenrirWheels()); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputLowerCup {
 			t.Errorf("%s: PlaceFrameset error = %v, want InputLowerCup", tc.name, err)
@@ -421,8 +421,8 @@ func TestFrameDefaultLowerCupMustBePhysicalAndFitBore(t *testing.T) {
 
 func TestMismatchedBasisCupFailsUnpitchedPlacement(t *testing.T) {
 	frame := fenrirSizeLFrame()
-	basisFork := assembly.ForkSetup{
-		Spec: assembly.ForkSpec{StaticA2cMm: 495.0, RakeMm: 54.0, Steerer: parts.SteererBasis},
+	basisFork := testForkSetup{
+		Spec: testForkSpec{StaticA2cMm: 495.0, RakeMm: 54.0, Steerer: parts.SteererBasis},
 	}
 	badCup := parts.LowerCupSetup{Standard: parts.LowerCupIS52, StackMm: 0}
 	var inputErr *bounds.InputError
@@ -436,8 +436,8 @@ func TestMismatchedBasisCupFailsUnpitchedPlacement(t *testing.T) {
 
 const fenrirPostTotalMm = 400.0
 
-func genericPostSpec(setbackMm float64) assembly.SeatpostSpec {
-	return assembly.SeatpostSpec{
+func genericPostSpec(setbackMm float64) testSeatpostSpec {
+	return testSeatpostSpec{
 		TotalLengthMm: fenrirPostTotalMm, MaxInsertionMm: 365, MinInsertionMm: 100,
 		SetbackMm: setbackMm, RailClampLengthMm: 30,
 	}
@@ -450,7 +450,7 @@ func TestFramesetHandlingReadouts(t *testing.T) {
 	cases := []struct {
 		name      string
 		cup       parts.LowerCupSetup
-		fork      assembly.ForkSetup
+		fork      testForkSetup
 		wantTrail float64
 		wantRC    float64
 		wantRatio float64
@@ -462,7 +462,7 @@ func TestFramesetHandlingReadouts(t *testing.T) {
 		{
 			name:      "Lithic (rigid)",
 			cup:       fenrirEc44Cup(),
-			fork:      assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererTapered}, SagPct: 0},
+			fork:      testForkSetup{Spec: testForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererTapered}, SagPct: 0},
 			wantTrail: 94.123289,
 			wantRC:    444.860145,
 			wantRatio: 38.278721,
@@ -474,7 +474,7 @@ func TestFramesetHandlingReadouts(t *testing.T) {
 		{
 			name:      "Fox 34 at 20%",
 			cup:       fenrirEc44Cup(),
-			fork:      assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 530, Travel: parts.Travel120, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: 20},
+			fork:      testForkSetup{Spec: testForkSpec{StaticA2cMm: 530, Travel: parts.Travel120, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: 20},
 			wantTrail: 109.963183,
 			wantRC:    445.646528,
 			wantRatio: 38.511960,
@@ -486,7 +486,7 @@ func TestFramesetHandlingReadouts(t *testing.T) {
 		{
 			name:      "basis",
 			cup:       fenrirBasisCup(),
-			fork:      assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererBasis}, SagPct: 0},
+			fork:      testForkSetup{Spec: testForkSpec{StaticA2cMm: 495, RakeMm: 54, Steerer: parts.SteererBasis}, SagPct: 0},
 			wantTrail: 90.197878,
 			wantRC:    444.189213,
 			wantRatio: 38.369496,

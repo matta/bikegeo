@@ -366,12 +366,6 @@ func (d *SeatpostDoF) Seatpost() Seatpost {
 	return d.post
 }
 
-// Socket returns the mated SeatTubeSocket.
-func (d *SeatpostDoF) Socket() SeatTubeSocket {
-	d.requireValid()
-	return d.socket
-}
-
 // InsertionJoint returns the 1-DoF translational SlideJoint placing
 // SeatpostLocal in SeatTubeCollar (unit vector (-1, 0) per +1 mm of insertion).
 func (d *SeatpostDoF) InsertionJoint() bounds.SlideJoint {
@@ -610,18 +604,6 @@ func (d *RailClampDoF) requireValid() {
 	if d == nil || !d.saddle.valid {
 		panic("parts: uninitialized RailClampDoF")
 	}
-}
-
-// Saddle returns the passive Saddle mated into the rail clamp.
-func (d *RailClampDoF) Saddle() Saddle {
-	d.requireValid()
-	return d.saddle
-}
-
-// ClampLengthMm returns the fore-aft length of the seatpost's rail-clamp jaws.
-func (d *RailClampDoF) ClampLengthMm() float64 {
-	d.requireValid()
-	return d.clampLengthMm
 }
 
 // AllowedRailOffset returns the legal fore-aft rail offset interval

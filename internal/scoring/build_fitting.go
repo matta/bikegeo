@@ -44,20 +44,20 @@ func (b ScoredBuild) BrpMiss() (pose.Vector, bool) {
 // deterministic cockpit tie-breaks (fewer spacers, shorter stem, smaller
 // |angle|, + over − angle, handlebar order, fork order).
 func CompareScoredBuilds(a, b ScoredBuild) int {
-	sa := a.Placement.Setup.Stem
-	return compareBuildRank(a.Score, sa.SpacersMm, sa.LengthMm, sa.AngleDeg, a.HandlebarIndex, a.ForkIndex, &b)
+	sa := a.Placement.Settings
+	return compareBuildRank(a.Score, sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.HandlebarIndex, a.ForkIndex, &b)
 }
 
 func compareBuildRank(aScore BuildScore, spacersMm, lengthMm float64, angleDeg pose.Deg, aBarIndex, aForkIndex int, b *ScoredBuild) int {
 	if order := CompareFitRank(aScore, b.Score); order != 0 {
 		return order
 	}
-	sb := b.Placement.Setup.Stem
+	sb := b.Placement.Settings
 	return cmp.Or(
 		cmp.Compare(spacersMm, sb.SpacersMm),
-		cmp.Compare(lengthMm, sb.LengthMm),
-		cmp.Compare(math.Abs(float64(angleDeg)), math.Abs(float64(sb.AngleDeg))),
-		cmp.Compare(float64(sb.AngleDeg), float64(angleDeg)),
+		cmp.Compare(lengthMm, sb.StemLengthMm),
+		cmp.Compare(math.Abs(float64(angleDeg)), math.Abs(float64(sb.StemAngleDeg))),
+		cmp.Compare(float64(sb.StemAngleDeg), float64(angleDeg)),
 		cmp.Compare(aBarIndex, b.HandlebarIndex),
 		cmp.Compare(aForkIndex, b.ForkIndex),
 	)

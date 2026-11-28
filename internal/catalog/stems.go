@@ -30,7 +30,7 @@ const (
 )
 
 // Stem is one concrete stem: a length and a signed angle (negative drops,
-// matching assembly.StemSetup.AngleDeg), its availability, and its
+// matching parts.Stem.AngleDeg()), its availability, and its
 // composite 0–100 score.
 type Stem struct {
 	LengthMm           float64

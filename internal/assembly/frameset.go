@@ -42,20 +42,6 @@ type Frameset struct {
 	valid              bool
 }
 
-func forkMetadataTempSetupBridge(fork parts.Fork, staticAxle pose.Point) (ForkSpec, float64) {
-	travel, sagPct, _ := fork.SagStatus()
-	steerer := parts.SteererBasis
-	if pf, ok := fork.(parts.PhysicalFork); ok {
-		steerer = pf.Steerer().Steerer()
-	}
-	return ForkSpec{
-		StaticA2cMm: staticAxle.X(),
-		Travel:      travel,
-		RakeMm:      staticAxle.Y(),
-		Steerer:     steerer,
-	}, sagPct
-}
-
 func validateForkAxle(label string, p pose.Point) error {
 	if !p.CoordinateSystem().Valid() {
 		panic(fmt.Sprintf("assembly: %s fork axle has invalid CoordinateSystem", label))
@@ -206,29 +192,6 @@ func (fs *Frameset) ForkSagPct() float64 {
 	fs.requireValid()
 	_, sagPct, _ := fs.fork.SagStatus()
 	return sagPct
-}
-
-func (fs *Frameset) forkSetupSnapshotTempSetupBridge() ForkSetup {
-	spec, sagPct := forkMetadataTempSetupBridge(fs.fork, fs.staticAxleInFork)
-	return ForkSetup{Spec: spec, SagPct: sagPct}
-}
-
-func (fs *Frameset) frameSetupSnapshotTempSetupBridge() FrameSetup {
-	d := fs.Frame().Dimensions()
-	return FrameSetup{
-		ReachMm:             d.ReachMm,
-		StackMm:             d.StackMm,
-		HeadTubeAngleDeg:    d.HeadTubeAngleDeg,
-		HeadTubeLengthMm:    d.HeadTubeLengthMm,
-		SeatTubeAngleDeg:    d.SeatTubeAngleDeg,
-		SeatTubeLengthMm:    d.SeatTubeLengthMm,
-		BbDropMm:            d.BbDropMm,
-		ChainstayMm:         d.ChainstayMm,
-		LowerBore:           d.LowerBore,
-		DefaultLowerCup:     d.DefaultLowerCup,
-		MaxPostInsertionMm:  d.MaxPostInsertionMm,
-		MinFrameInsertionMm: d.MinFrameInsertionMm,
-	}
 }
 
 func (fs *Frameset) axleForState(state bounds.LoadState) (inFork, inFrame pose.Point) {

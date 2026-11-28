@@ -257,16 +257,9 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 ## 7. Active Roadmap
 
-1. **Package-Sealed Delegation & `BikeSetup` Retirement ([implementation_plan.md](implementation_plan.md), Stages 1–5):**
-   - Runs ahead of the paused Fenrir check, preserving all physical math, catalog invariants, and SVG visual outputs while sealing invariant layers across four domain packages, delegating joint kinematics and part sketches, retiring `Placement.Setup` (`BikeSetup`) in favor of compact `FittedSettings`, and deleting `implementation_plan.md` upon completion.
-   - Stage 1: Extract `internal/bounds` (`LoadState`, `InputField`/`InputError`, `BoundedRange`/`BoundStatus`, and 1-DoF `SlideJoint`).
-   - Stage 2: Extract sealed `internal/parts` (`Frame`, `Fork` with `SagStatus`, `Seatpost`, `Saddle`, `Stem`, `Handlebar`, `SlideJoint` mates, and part-local millimeter `Sketch`es).
-   - Stage 3: Delegate 2-DoF joint projection (`ProjectSlideJoint`) in `internal/assembly` and `PlacedNode` `Sketch` projection in `internal/web/diagram.go`.
-   - Stage 4: Extract `internal/scoring` (`ScoreBuild` delegating directly to `*assembly.Build` and `FitFrontBuilds` constructing kept builds via `AttachFront`).
-   - Stage 5: Retire `Placement.Setup` (`setup_snapshot.go` and `forkMetadata`) in favor of `FittedSettings`, verify `make deadcode`, update roadmap links, and delete `docs/implementation_plan.md`.
-2. **Fit Audit Stage 2 & Physical Fenrir Check ([docs/fit-audit/README.md](fit-audit/README.md), paused until after item 1):**
+1. **Fit Audit Stage 2 & Physical Fenrir Check ([docs/fit-audit/README.md](fit-audit/README.md), Next):**
    - Verify forward placement kinematics and reconcile Matt's physical static Otso Fenrir measurements ([fenrir-measurements.md](fit-audit/fenrir-measurements.md), currently frozen) against the matching installed component and static placements — accounting for the installed FAIR Drop Best rear assembly, matching grip inset station (`80 mm` workshop mark vs. `70 mm` catalog default), and converting straight crown-to-axle tape readings to steerer-parallel fork A2C rather than comparing directly against stock catalog defaults.
-3. **Milestone 6: Static/Dynamic Model & Rider Fit Updates (gated on Stage 2 Fenrir check):**
+2. **Milestone 6: Static/Dynamic Model & Rider Fit Updates (gated on Stage 2 Fenrir check):**
    - Switch catalog `redshift_shockstop_pro` to its `7 mm` static setback and Endurance-manual-inferred `(-6, +5) mm` 20% sag step (see provenance and unmeasured-sag status in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md)).
    - Seated fork sag per travel class (`15%` / `20%` / `25%`), single rider-chosen handlebar at `0°` dynamic roll, seatpost option fitting, and `+5°` SQlab 610 rail angle for rail-position scoring.
    - Saddle-to-cockpit coupling (`coupledHbTarget = BRP_dynamic + (HB_target − BRP_target)`).

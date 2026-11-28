@@ -20,33 +20,33 @@ func testDefaultScoreWeights() scoring.ScoreWeights {
 	}
 }
 
-func sidFork(sag float64) assembly.ForkSetup {
-	return assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: sag}
+func sidFork(sag float64) testForkSetup {
+	return testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: parts.Travel100, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: sag}
 }
 
-func fox34Fork(sag float64) assembly.ForkSetup {
-	return assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 530, Travel: parts.Travel120, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: sag}
+func fox34Fork(sag float64) testForkSetup {
+	return testForkSetup{Spec: testForkSpec{StaticA2cMm: 530, Travel: parts.Travel120, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: sag}
 }
 
-func fox34_130Fork(sag float64) assembly.ForkSetup {
-	return assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 544, Travel: parts.Travel130, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: sag}
+func fox34_130Fork(sag float64) testForkSetup {
+	return testForkSetup{Spec: testForkSpec{StaticA2cMm: 544, Travel: parts.Travel130, RakeMm: 44, Steerer: parts.SteererTapered}, SagPct: sag}
 }
 
-func basisSetup() assembly.BikeSetup {
+func basisSetup() testBikeSetup {
 	setup := fenrirFittingSetup()
 	setup.LowerCup = fenrirBasisCup()
-	setup.Fork = assembly.ForkSetup{Spec: assembly.ForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererBasis}}
+	setup.Fork = testForkSetup{Spec: testForkSpec{StaticA2cMm: 495, Travel: parts.TravelRigid, RakeMm: 54, Steerer: parts.SteererBasis}}
 	return setup
 }
 
-func withCockpit(setup assembly.BikeSetup, length float64, angle pose.Deg, spacers float64) assembly.BikeSetup {
+func withCockpit(setup testBikeSetup, length float64, angle pose.Deg, spacers float64) testBikeSetup {
 	setup.Stem.LengthMm, setup.Stem.AngleDeg, setup.Stem.SpacersMm = length, angle, spacers
 	return setup
 }
 
 // scoreExact builds setup and scores it against its own placed HandGrip (and
 // BRP when withBrp).
-func scoreExact(t *testing.T, setup assembly.BikeSetup, withBrp bool, stemScore float64) scoring.BuildScore {
+func scoreExact(t *testing.T, setup testBikeSetup, withBrp bool, stemScore float64) scoring.BuildScore {
 	t.Helper()
 	b := mustBuild(t, setup)
 	grip := b.DynamicHandlebar().HandGrip.Origin()
@@ -223,7 +223,7 @@ func TestAttributeCurves(t *testing.T) {
 		fox.Fork = fox34Fork(20)
 		for _, c := range []struct {
 			name                string
-			setup               assembly.BikeSetup
+			setup               testBikeSetup
 			rcWb, rcWbScore     float64
 			bbDrop, bbDropScore float64
 			trail, trailScore   float64
@@ -310,7 +310,10 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		setup := withCockpit(fit.Placement.Setup, 70, 0, 10)
+		setup := fenrirFittingSetup()
+		setup.Seatpost.InsertionMm = fit.Placement.Settings.PostInsertMm
+		setup.Saddle.RailOffsetMm = fit.Placement.Settings.RailOffsetMm
+		setup = withCockpit(setup, 70, 0, 10)
 		b := mustBuild(t, setup)
 		g := b.DynamicHandlebar().HandGrip.Origin()
 		s := mustScore(t, b, assembly.FitTarget{HandGrip: &g, BRP: &brp}, 100)

@@ -38,12 +38,10 @@ type jsonResult struct {
 		HandlebarID string
 		Build       struct {
 			Placement struct {
-				Setup struct {
-					Stem struct {
-						LengthMm  float64
-						AngleDeg  pose.Deg
-						SpacersMm float64
-					}
+				Settings struct {
+					StemLengthMm float64
+					StemAngleDeg pose.Deg
+					SpacersMm    float64
 				}
 				Frameset struct {
 					HeadTubeTop jsonPose
@@ -144,9 +142,9 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if len(score.Attributes) != 12 {
 		t.Errorf("got %d attributes, want 12", len(score.Attributes))
 	}
-	stem := row.Build.Placement.Setup.Stem
-	if stem.LengthMm != 110 || stem.AngleDeg != -7 || stem.SpacersMm != 0 {
-		t.Errorf("stem (%v, %v, %v), want (110, -7, 0)", stem.LengthMm, stem.AngleDeg, stem.SpacersMm)
+	stem := row.Build.Placement.Settings
+	if stem.StemLengthMm != 110 || stem.StemAngleDeg != -7 || stem.SpacersMm != 0 {
+		t.Errorf("stem (%v, %v, %v), want (110, -7, 0)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm)
 	}
 
 	p := row.Build.Placement
@@ -248,10 +246,8 @@ type jsonBike struct {
 	AllBarOptions  bool
 	AllForkOptions bool
 	Placement      struct {
-		Setup struct {
-			Seatpost struct {
-				InsertionMm float64
-			}
+		Settings struct {
+			PostInsertMm float64
 		}
 		Frameset struct {
 			HeadTubeTop jsonPose
@@ -297,8 +293,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		r.PostID != "redshift_shockstop_pro" || r.BarID != "persuader20_800" {
 		t.Errorf("IDs = %s %s %s %s %s", r.FrameID, r.Size, r.ForkID, r.PostID, r.BarID)
 	}
-	if r.Placement.Setup.Seatpost.InsertionMm != 175 {
-		t.Errorf("InsertionMm = %v, want 175", r.Placement.Setup.Seatpost.InsertionMm)
+	if r.Placement.Settings.PostInsertMm != 175 {
+		t.Errorf("PostInsertMm = %v, want 175", r.Placement.Settings.PostInsertMm)
 	}
 	if r.Score == nil || r.Score.Tier != "fits_neither" {
 		t.Fatalf("Score = %+v, want fits_neither", r.Score)

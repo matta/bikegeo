@@ -232,9 +232,9 @@ func (v postSetbackView) OutcomeText() string { return fitOutcomeText(v.LimitedB
 func makePostSetbackView(f assembly.PostSetbackFitting) postSetbackView {
 	miss, _ := f.BrpMiss()
 	return postSetbackView{
-		RailOffsetMm: f.Placement.Setup.Saddle.RailOffsetMm,
+		RailOffsetMm: f.Placement.Settings.RailOffsetMm,
 		SetbackMm:    f.SetbackMm,
-		InsertionMm:  f.Placement.Setup.Seatpost.InsertionMm,
+		InsertionMm:  f.Placement.Settings.PostInsertMm,
 		MissMm:       miss.Norm(),
 		LimitedBy:    f.LimitedBy,
 	}
@@ -460,12 +460,12 @@ func buildBikeView(
 	v.ViewLinks = diagram.ViewLinks
 	v.DrawScale = diagram.DrawScale
 	v.UnitsPerPx = diagram.UnitsPerPx
-	v.PostExposedMm = bike.Setup.Seatpost.ExposedMm()
+	v.PostExposedMm = bike.Seatpost.ExposedMm
 	v.SaddleName = catalog.DefaultSaddle().Name
 	v.HandlebarName = parsed.Bar.Name
-	v.LowerCupMm = bike.Setup.LowerCup.StackMm
-	v.SagPct = bike.Setup.Fork.SagPct
-	v.EffectiveA2cMm = bike.Setup.Fork.EffectiveA2cMm()
+	v.LowerCupMm = bike.Settings.LowerCupMm
+	v.SagPct = bike.Settings.SagPct
+	v.EffectiveA2cMm = placed.EffectiveA2cMm
 	v.PitchDeg = placed.PitchDeg()
 	v.LeveledHtaDeg = placed.LeveledHeadTubeAngleDeg()
 	v.LeveledStaDeg = placed.LeveledSeatTubeAngleDeg()
@@ -485,7 +485,7 @@ func buildBikeView(
 	v.BasisHtaDeg = basis.LeveledHeadTubeAngleDeg()
 	v.BasisWheelbaseMm = basis.WheelbaseMm()
 	v.DeltaPitchDeg = placed.PitchDeltaDeg(basis)
-	v.WheelRadiusMm = bike.Setup.Wheels.RadiusMm
+	v.WheelRadiusMm = placed.WheelRadiusMm
 	v.WheelLabel = catalog.WheelLabel
 	v.RearAxleSVG = diagram.RearAxleSVG
 	v.FrontAxleSVG = diagram.FrontAxleSVG

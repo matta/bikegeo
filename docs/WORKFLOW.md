@@ -11,7 +11,7 @@ Keep work at the right level of resolution so design approval never stalls on im
 | Horizon | Artifact | Purpose | What belongs here | What does NOT belong here |
 | --- | --- | --- | --- | --- |
 | **1. Direction** | [DESIGN.md](DESIGN.md) | Present-tense normative specification: component contracts, coordinate laws, package boundaries, fitting/scoring rules, and active roadmap | Requirements, non-goals, coordinate/pose laws, per-component specs and mates, physical/scoring models, active roadmap | Historical decision logs, numbered `Q#` lists, future-slice struct field migrations, URL edge-case tables 4 slices ahead, HTML form layout details |
-| **2. Slice / Sub-slice Plan** | `SLICE<n>.md` (one slice ahead only) or active stage in [implementation_plan.md](implementation_plan.md) | Intent & contract written against **committed code** of the prior slice | Goal, relevant spec sections, key design/API decisions, rough commit split, high-level test cases, out-of-scope, `Implementer:` and `Review:` headers | Pre-specifying Slice `N+1`, throwaway dry-runs, shell recipes, exhaustive caller lists, exact diff-stat counts, pre-measured readout tables |
+| **2. Slice / Sub-slice Plan** | `SLICE<n>.md` (one slice ahead only) or active stage in `implementation_plan.md` | Intent & contract written against **committed code** of the prior slice | Goal, relevant spec sections, key design/API decisions, rough commit split, high-level test cases, out-of-scope, `Implementer:` and `Review:` headers | Pre-specifying Slice `N+1`, throwaway dry-runs, shell recipes, exhaustive caller lists, exact diff-stat counts, pre-measured readout tables |
 | **3. Implementation & Acceptance** | Commits + brief handoff in `SLICE<n>.md` | Execution: build, verify (`make pre-commit` + live check if UI), diff-only review (when required), accept, delete `SLICE<n>.md` | Code, tests, 3–5 line handoff folded into the last commit, updating `DESIGN.md` roadmap on acceptance | Inventing unapproved design changes, repeating the implementer's validation during review |
 
 ### Recording Decisions (No `Q#` Numbering)
@@ -75,7 +75,7 @@ Each slice plan lives in `docs/SLICE<n>.md` (for example `SLICE24.md`) only unti
 When Matt asks **"What's next?"**, inspect:
 1. `git status --short` (uncommitted work?)
 2. `docs/SLICE*.md` (any active slice plan, and its `Status:`, `Implementer:`, and `Review:` lines)
-3. `## Active Roadmap` in [DESIGN.md](DESIGN.md) (and [implementation_plan.md](implementation_plan.md) while active)
+3. `## Active Roadmap` in [DESIGN.md](DESIGN.md) (and `implementation_plan.md` while active)
 4. [docs/fit-audit/README.md](fit-audit/README.md) (check whether the next Active Roadmap item is an active Fit Audit stage or physical measurement gate marked `Next` / blocking)
 
 Match the first applicable row below, state the **current phase**, recommend the **model tier**, and wait (or proceed if already on the right tier and asked to act):

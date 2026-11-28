@@ -251,13 +251,17 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		if !ok {
 			return compareView{}, fmt.Errorf("unknown frame %q", row.FrameID)
 		}
+		sz, ok := f.Size(row.Size)
+		if !ok {
+			return compareView{}, fmt.Errorf("frame %q has no size %q", row.FrameID, row.Size)
+		}
 		fs := row.Build.Placement.Frameset
-		setup := row.Build.Placement.Setup
+		settings := row.Build.Placement.Settings
 		frameLabel := f.Manufacturer + " " + f.Model
 		var forkLabel string
 		for _, opt := range f.ForkOptions() {
 			if opt.ID() == row.ForkID {
-				forkLabel = forkCellName(opt.Fork.Name, setup.Fork)
+				forkLabel = forkCellName(opt.Fork.Name, opt.Fork.Travel.IsSuspension(), settings.SagPct, fs.EffectiveA2cMm, fs.ForkRakeMm)
 				break
 			}
 		}
@@ -275,7 +279,6 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		}
 
 		sc := row.Build.Score
-		st := setup.Stem
 		tierClass, tierLabel := fitTierPresentation(sc.Tier)
 		sliding := f.MaxChainstayMm > 0
 		if sliding {
@@ -286,7 +289,7 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		brpMissText := fmt.Sprintf("(%+.1f, %+.1f) mm", cleanZero(sc.BrpMissXMm, 0.05), cleanZero(sc.BrpMissYMm, 0.05))
 		brpNote := brpFitNote(row.Build.Placement, sc.BrpMissXMm, sc.BrpMissYMm)
 		railLimit := row.Build.Placement.Bounds.SaddleRailOffset.Max
-		railOffsetText := fmt.Sprintf("%+.1f mm", cleanZero(setup.Saddle.RailOffsetMm, 0.05))
+		railOffsetText := fmt.Sprintf("%+.1f mm", cleanZero(settings.RailOffsetMm, 0.05))
 
 		rows[i] = compareRowView{
 			Rank:              i + 1,
@@ -310,19 +313,19 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			BrpFitText:        formatPlacedOffset(sc.BrpMissXMm, sc.BrpMissYMm),
 			BrpFitNote:        brpNote,
 			BrpFitTitle:       fmt.Sprintf("target − placed %s", brpMissText),
-			StemText:          fmt.Sprintf("%.0f mm, %+.0f°", st.LengthMm, cleanZero(float64(st.AngleDeg), 0.5)),
-			SpacersText:       fmt.Sprintf("%.0f mm", st.SpacersMm),
+			StemText:          fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
+			SpacersText:       fmt.Sprintf("%.0f mm", settings.SpacersMm),
 			BarName:           bar.Name,
-			RailPositionText:  formatRailPosition(setup.Saddle.RailOffsetMm, railLimit),
+			RailPositionText:  formatRailPosition(settings.RailOffsetMm, railLimit),
 			RailOffsetText:    railOffsetText,
 			RailTitle:         fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railOffsetText, railLimit),
-			PostInsertionText: fmt.Sprintf("%.1f mm", setup.Seatpost.InsertionMm),
+			PostInsertionText: fmt.Sprintf("%.1f mm", settings.PostInsertMm),
 			LeveledReachMm:    fs.LeveledReachMm(),
 			LeveledStackMm:    fs.LeveledStackMm(),
 			EttMm:             fs.EttMm(),
 			LeveledHtaDeg:     fs.LeveledHeadTubeAngleDeg(),
 			LeveledStaDeg:     fs.LeveledSeatTubeAngleDeg(),
-			ChainstayMm:       setup.Frame.ChainstayMm,
+			ChainstayMm:       f.InstalledDims(sz).ChainstayMm,
 			WheelbaseMm:       fs.WheelbaseMm(),
 			RcWbRatioPct:      fs.RcWbRatioPct(),
 			LeveledBbDropMm:   fs.LeveledBbDropMm(),
