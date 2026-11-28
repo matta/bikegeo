@@ -578,9 +578,10 @@ func TestFitPostSetbackCentersRails(t *testing.T) {
 	if fit.Outcome != assembly.FitReached || fit.LimitedBy != nil {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want reached", fit.Outcome, fit.LimitedBy)
 	}
-	assertNear(t, "setback", fit.Placement.Setup.Seatpost.Spec.SetbackMm, 65.948584, 1e-6)
+	assertNear(t, "setback", fit.SetbackMm, 65.948584, 1e-6)
+	assertNear(t, "setup setback", fit.Placement.Setup.Seatpost.Spec.SetbackMm, 65.948584, 1e-6)
 	assertNear(t, "insertion", fit.Placement.Setup.Seatpost.InsertionMm, 179.359870, 1e-6)
-	assertNear(t, "miss", brpMissMm(t, fit), 0, 1e-9)
+	assertNear(t, "miss", brpMissMm(t, fit.Fitting), 0, 1e-9)
 	if fit.Placement.Setup.Saddle.RailOffsetMm != 0 {
 		t.Fatalf("RailOffsetMm = %v, want 0", fit.Placement.Setup.Saddle.RailOffsetMm)
 	}
@@ -594,9 +595,9 @@ func TestFitPostSetbackAtRailLimit(t *testing.T) {
 	if fit.Outcome != assembly.FitReached || fit.LimitedBy != nil {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want reached", fit.Outcome, fit.LimitedBy)
 	}
-	assertNear(t, "setback", fit.Placement.Setup.Seatpost.Spec.SetbackMm, 51.479453, 1e-6)
+	assertNear(t, "setback", fit.SetbackMm, 51.479453, 1e-6)
 	assertNear(t, "insertion", fit.Placement.Setup.Seatpost.InsertionMm, 183.315151, 1e-6)
-	assertNear(t, "miss", brpMissMm(t, fit), 0, 1e-9)
+	assertNear(t, "miss", brpMissMm(t, fit.Fitting), 0, 1e-9)
 }
 
 func TestFitPostSetbackIgnoresSubmittedSeatInputs(t *testing.T) {
@@ -613,8 +614,8 @@ func TestFitPostSetbackIgnoresSubmittedSeatInputs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FitPostSetback default: %v", err)
 	}
-	assertNear(t, "setback", got.Placement.Setup.Seatpost.Spec.SetbackMm, want.Placement.Setup.Seatpost.Spec.SetbackMm, 1e-9)
-	assertNear(t, "extension", got.Placement.Setup.Seatpost.ExposedMm(), want.Placement.Setup.Seatpost.ExposedMm(), 1e-9)
+	assertNear(t, "setback", got.SetbackMm, want.SetbackMm, 1e-9)
+	assertNear(t, "extension", got.Placement.Seatpost.ExposedMm, want.Placement.Seatpost.ExposedMm, 1e-9)
 }
 
 func TestFitPostSetbackStopsAtZeroSetback(t *testing.T) {
@@ -629,11 +630,11 @@ func TestFitPostSetbackStopsAtZeroSetback(t *testing.T) {
 	if want := []bounds.InputField{bounds.InputSeatpostSetback}; !reflect.DeepEqual(fit.LimitedBy, want) {
 		t.Fatalf("LimitedBy = %v, want %v", fit.LimitedBy, want)
 	}
-	if fit.Placement.Setup.Seatpost.Spec.SetbackMm != 0 {
-		t.Fatalf("PostSetbackMm = %v, want 0", fit.Placement.Setup.Seatpost.Spec.SetbackMm)
+	if fit.SetbackMm != 0 {
+		t.Fatalf("PostSetbackMm = %v, want 0", fit.SetbackMm)
 	}
-	assertNear(t, "extension", fit.Placement.Setup.Seatpost.ExposedMm(), 245.853232, 1e-5)
-	assertNear(t, "miss", brpMissMm(t, fit), 12.475261, 1e-5)
+	assertNear(t, "extension", fit.Placement.Seatpost.ExposedMm, 245.853232, 1e-5)
+	assertNear(t, "miss", brpMissMm(t, fit.Fitting), 12.475261, 1e-5)
 }
 
 func TestFitPostSetbackForwardTarget(t *testing.T) {
@@ -645,9 +646,9 @@ func TestFitPostSetbackForwardTarget(t *testing.T) {
 	if fit.Outcome != assembly.FitReached || fit.LimitedBy != nil {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want reached", fit.Outcome, fit.LimitedBy)
 	}
-	assertNear(t, "setback", fit.Placement.Setup.Seatpost.Spec.SetbackMm, 1.993870, 1e-6)
-	assertNear(t, "extension", fit.Placement.Setup.Seatpost.ExposedMm(), 249.808512, 1e-6)
-	assertNear(t, "miss", brpMissMm(t, fit), 0, 1e-9)
+	assertNear(t, "setback", fit.SetbackMm, 1.993870, 1e-6)
+	assertNear(t, "extension", fit.Placement.Seatpost.ExposedMm, 249.808512, 1e-6)
+	assertNear(t, "miss", brpMissMm(t, fit.Fitting), 0, 1e-9)
 }
 
 func TestFitPostSetbackStopsAtExtension(t *testing.T) {
@@ -663,11 +664,11 @@ func TestFitPostSetbackStopsAtExtension(t *testing.T) {
 	if want := []bounds.InputField{bounds.InputSeatpostInsertion}; !reflect.DeepEqual(fit0.LimitedBy, want) {
 		t.Fatalf("rail 0 LimitedBy = %v, want %v", fit0.LimitedBy, want)
 	}
-	if fit0.Placement.Setup.Seatpost.ExposedMm() != 300 {
-		t.Fatalf("rail 0 ExtensionMm = %v, want 300", fit0.Placement.Setup.Seatpost.ExposedMm())
+	if fit0.Placement.Seatpost.ExposedMm != 300 {
+		t.Fatalf("rail 0 ExtensionMm = %v, want 300", fit0.Placement.Seatpost.ExposedMm)
 	}
-	assertNear(t, "rail 0 setback", fit0.Placement.Setup.Seatpost.Spec.SetbackMm, 4.799945, 1e-5)
-	assertNear(t, "rail 0 miss", brpMissMm(t, fit0), 144.332896, 1e-5)
+	assertNear(t, "rail 0 setback", fit0.SetbackMm, 4.799945, 1e-5)
+	assertNear(t, "rail 0 miss", brpMissMm(t, fit0.Fitting), 144.332896, 1e-5)
 
 	fit15, err := fitPostSetback(fenrirFittingSetup(), target, 15)
 	if err != nil {
@@ -679,12 +680,12 @@ func TestFitPostSetbackStopsAtExtension(t *testing.T) {
 	if want := []bounds.InputField{bounds.InputSeatpostInsertion, bounds.InputSeatpostSetback}; !reflect.DeepEqual(fit15.LimitedBy, want) {
 		t.Fatalf("rail 15 LimitedBy = %v, want %v", fit15.LimitedBy, want)
 	}
-	if fit15.Placement.Setup.Seatpost.ExposedMm() != 300 || fit15.Placement.Setup.Seatpost.Spec.SetbackMm != 0 {
-		t.Fatalf("rail 15 got ext=%v setback=%v, want 300, 0", fit15.Placement.Setup.Seatpost.ExposedMm(), fit15.Placement.Setup.Seatpost.Spec.SetbackMm)
+	if fit15.Placement.Seatpost.ExposedMm != 300 || fit15.SetbackMm != 0 {
+		t.Fatalf("rail 15 got ext=%v setback=%v, want 300, 0", fit15.Placement.Seatpost.ExposedMm, fit15.SetbackMm)
 	}
-	assertNear(t, "rail 15 miss", brpMissMm(t, fit15), 140.710227, 1e-6)
+	assertNear(t, "rail 15 miss", brpMissMm(t, fit15.Fitting), 140.710227, 1e-6)
 	saddleFit := mustFit(t, fenrirFittingSetup(), target)
-	assertNear(t, "rail 15 cross-check miss", brpMissMm(t, fit15), brpMissMm(t, saddleFit), 1e-9)
+	assertNear(t, "rail 15 cross-check miss", brpMissMm(t, fit15.Fitting), brpMissMm(t, saddleFit), 1e-9)
 }
 
 func TestFitPostSetbackRejectsRailBeyondClamp(t *testing.T) {
@@ -765,13 +766,13 @@ func TestFitPostSetbackRedshiftForwardLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertNear(t, "centered setback", centered.Placement.Setup.Seatpost.Spec.SetbackMm, 0, 1e-9)
-	assertNear(t, "centered miss", brpMissMm(t, centered), 12.475261, 1e-5)
+	assertNear(t, "centered setback", centered.SetbackMm, 0, 1e-9)
+	assertNear(t, "centered miss", brpMissMm(t, centered.Fitting), 12.475261, 1e-5)
 
 	held, err := fitPostSetback(setup, target, -15)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertNear(t, "held setback", held.Placement.Setup.Seatpost.Spec.SetbackMm, 1.993870, 1e-6)
+	assertNear(t, "held setback", held.SetbackMm, 1.993870, 1e-6)
 	assertNear(t, "held insertion", held.Placement.Setup.Seatpost.InsertionMm, 100.191488, 1e-6)
 }

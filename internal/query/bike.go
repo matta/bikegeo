@@ -121,11 +121,11 @@ type BikeResult struct {
 	AllBarOptions   bool
 	AllForkOptions  bool
 	Placement       assembly.Placement
-	Score           *assembly.BuildScore // non-nil when HandGrip target is set and stem is in catalog
-	Fitting         *assembly.Fitting    // non-nil when BRP or HandGrip target is set
-	SetbackCentered *assembly.Fitting    // non-nil when BRP target is set
-	SetbackReach    *assembly.Fitting    // non-nil when BRP target is set and saddle fit is limited
-	Builds          *BikeBuildRanking    // non-nil when HandGrip target is set
+	Score           *assembly.BuildScore         // non-nil when HandGrip target is set and stem is in catalog
+	Fitting         *assembly.Fitting            // non-nil when BRP or HandGrip target is set
+	SetbackCentered *assembly.PostSetbackFitting // non-nil when BRP target is set
+	SetbackReach    *assembly.PostSetbackFitting // non-nil when BRP target is set and saddle fit is limited
+	Builds          *BikeBuildRanking            // non-nil when HandGrip target is set
 }
 
 // knownBikeKeys are every query key /bike accepts; all are single-valued.

@@ -84,6 +84,64 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 
 	assertNear(t, "dynamic fork A2C", dyn.Frameset.LowerCupBottom.Origin().DistanceTo(dyn.Frameset.ForkSteererBase.Origin()), 506.0, 1e-12)
 	assertNear(t, "static fork A2C", stat.Frameset.LowerCupBottom.Origin().DistanceTo(stat.Frameset.ForkSteererBase.Origin()), 530.0, 1e-12)
+	assertNear(t, "dynamic EffectiveA2cMm", dyn.Frameset.EffectiveA2cMm, 506.0, 1e-12)
+	assertNear(t, "static EffectiveA2cMm", stat.Frameset.EffectiveA2cMm, 530.0, 1e-12)
+	assertNear(t, "dynamic ForkRakeMm", dyn.Frameset.ForkRakeMm, 44.0, 1e-12)
+	assertNear(t, "dynamic WheelRadiusMm", dyn.Frameset.WheelRadiusMm, fenrirWheels().RadiusMm, 1e-12)
+	assertNear(t, "dynamic Seatpost.ExposedMm", dyn.Seatpost.ExposedMm, 200.0, 1e-12)
+	assertNear(t, "static Seatpost.ExposedMm", stat.Seatpost.ExposedMm, 200.0, 1e-12)
+
+	// Verify Build part accessors and retained DynamicWorld placements.
+	if travel, sagPct, ok := build.Fork().SagStatus(); !ok || travel != parts.Travel120 || sagPct != 20.0 {
+		t.Errorf("build.Fork().SagStatus() = (%v, %v, %v), want (120mm, 20, true)", travel, sagPct, ok)
+	}
+	if build.Seatpost().TotalLengthMm() != 350.0 || build.Saddle().RailLengthMm() != sqlab610Dims().RailLengthMm {
+		t.Errorf("unexpected Seatpost or Saddle on Build")
+	}
+	if build.DynamicRailPitchDeg() != dynamicRailPitch || build.DynamicBarRollDeg() != dynamicBarRoll {
+		t.Errorf("dynamic angles = (%v, %v), want (%v, %v)", build.DynamicRailPitchDeg(), build.DynamicBarRollDeg(), dynamicRailPitch, dynamicBarRoll)
+	}
+	if build.Stem().LengthMm() != 60.0 || build.Handlebar().Dimensions().BacksweepDeg != persuader800Dims().BacksweepDeg {
+		t.Errorf("unexpected Stem or Handlebar on Build")
+	}
+	if build.DynamicFrameset().HeadTubeTop != dyn.Frameset.HeadTubeTop ||
+		build.DynamicStem().BarClamp != dyn.Stem.BarClamp ||
+		build.DynamicHandlebar().HandGrip != dyn.Handlebar.HandGrip {
+		t.Errorf("retained Dynamic* placements disagree with Build.Place(Dynamic)")
+	}
+
+	// Verify FramesetPlacement.Nodes (3 nodes) and Placement.Nodes (9 coordinate systems).
+	wantSystems := []pose.CoordinateSystem{
+		parts.FrameLocal,
+		parts.LowerHeadsetLocal,
+		parts.ForkLocal,
+		parts.SeatTubeCollar,
+		parts.RailClampLocal,
+		parts.SaddleLocal,
+		parts.SteererLocal,
+		parts.StemLocal,
+		parts.HandlebarLocal,
+	}
+	if len(dyn.Frameset.Nodes) != 3 {
+		t.Fatalf("len(dyn.Frameset.Nodes) = %d, want 3", len(dyn.Frameset.Nodes))
+	}
+	if len(dyn.Nodes) != len(wantSystems) || len(stat.Nodes) != len(wantSystems) {
+		t.Fatalf("len(Nodes) = (%d, %d), want %d", len(dyn.Nodes), len(stat.Nodes), len(wantSystems))
+	}
+	for i, wantSrc := range wantSystems {
+		if got := dyn.Nodes[i].Transform.Src(); got != wantSrc {
+			t.Errorf("dyn.Nodes[%d].Transform.Src() = %s, want %s", i, got, wantSrc)
+		}
+		if got := dyn.Nodes[i].Transform.Dst(); got != bounds.DynamicWorld {
+			t.Errorf("dyn.Nodes[%d].Transform.Dst() = %s, want %s", i, got, bounds.DynamicWorld)
+		}
+		if got := stat.Nodes[i].Transform.Src(); got != wantSrc {
+			t.Errorf("stat.Nodes[%d].Transform.Src() = %s, want %s", i, got, wantSrc)
+		}
+		if got := stat.Nodes[i].Transform.Dst(); got != bounds.StaticWorld {
+			t.Errorf("stat.Nodes[%d].Transform.Dst() = %s, want %s", i, got, bounds.StaticWorld)
+		}
+	}
 	pitchDelta := stat.Frameset.PitchDeg() - dyn.Frameset.PitchDeg()
 	if pitchDelta <= 0 {
 		t.Fatalf("expected positive pitchDelta on unload, got %v°", pitchDelta)

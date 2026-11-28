@@ -494,6 +494,7 @@ func (c *ClampedSeatpost) RailClampInFrame(state bounds.LoadState) RailClampPort
 //     shaft axis (ExposedMm above SeatTubeTop along local +X).
 //   - RailPivot: rail-clamp pivot where saddle rails attach and tilt for the
 //     world's LoadState (StaticWorld → Static, DynamicWorld → Dynamic).
+//   - ExposedMm: nominal shaft length above SeatTubeTop (TotalLengthMm − InsertionMm).
 //   - CollarInWorld: rigid transform mapping SeatTubeCollar into the target
 //     world coordinate system (omitted from JSON snapshots).
 //   - CradleInWorld: rigid transform mapping SeatpostCradle into the target
@@ -502,6 +503,7 @@ type SeatpostPlacement struct {
 	SeatTubeTop   pose.Pose
 	ShaftTop      pose.Pose
 	RailPivot     pose.Pose
+	ExposedMm     float64
 	CollarInWorld pose.Transform `json:"-"`
 	CradleInWorld pose.Transform `json:"-"`
 }
@@ -520,7 +522,8 @@ func (c *ClampedSeatpost) PlaceInWorld(frameToWorld pose.Transform) SeatpostPlac
 	}
 	collarInWorld := pose.Compose(c.socket.CollarInFrame, frameToWorld)
 	seatTubeTop := collarInWorld.PoseInDst()
-	shaftTop := collarInWorld.ApplyPose(pose.NewPose(pose.NewPoint(SeatTubeCollar, c.ExposedMm(), 0), 0))
+	exposedMm := c.ExposedMm()
+	shaftTop := collarInWorld.ApplyPose(pose.NewPose(pose.NewPoint(SeatTubeCollar, exposedMm, 0), 0))
 
 	cradleInFrame := c.RailClampInFrame(state).CradleInParent
 	cradleInWorld := pose.Compose(cradleInFrame, frameToWorld)
@@ -530,6 +533,7 @@ func (c *ClampedSeatpost) PlaceInWorld(frameToWorld pose.Transform) SeatpostPlac
 		SeatTubeTop:   seatTubeTop,
 		ShaftTop:      shaftTop,
 		RailPivot:     railPivot,
+		ExposedMm:     exposedMm,
 		CollarInWorld: collarInWorld,
 		CradleInWorld: cradleInWorld,
 	}

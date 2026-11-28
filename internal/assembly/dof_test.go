@@ -21,24 +21,22 @@ func mustRange(t *testing.T, lo, hi float64) bounds.BoundedRange {
 }
 
 func TestSolvePlanar2DoFInteriorEdgeCornerAndUnbounded(t *testing.T) {
-	// Orthogonal axes in DynamicWorld: AxisA along +Y (90°, Sign -1, range [100, 200], Probe 200),
-	// AxisB along +X (0°, Sign +1, range [-15, 15], Probe 0), Origin = (0, 500).
+	// Orthogonal axes in DynamicWorld: AxisA along -Y (-90°, range [100, 200], Probe 200),
+	// AxisB along +X (0°, range [-15, 15], Probe 0), Origin = (0, 500).
 	// Parameter (valA, valB) maps to (valB, 500 + (200 - valA)).
 	sheet := assembly.Planar2DoF{
 		Origin: pose.NewPoint(bounds.DynamicWorld, 0, 500),
 		AxisA: assembly.LinearDoF{
 			Field:   bounds.InputSeatpostInsertion,
-			Heading: pose.NewHeading(bounds.DynamicWorld, 90),
+			Heading: pose.NewHeading(bounds.DynamicWorld, -90),
 			Range:   mustRange(t, 100, 200),
 			Probe:   200,
-			Sign:    -1,
 		},
 		AxisB: assembly.LinearDoF{
 			Field:   bounds.InputSaddleRailOffset,
 			Heading: pose.NewHeading(bounds.DynamicWorld, 0),
 			Range:   mustRange(t, -15, 15),
 			Probe:   0,
-			Sign:    +1,
 		},
 	}
 
@@ -92,8 +90,9 @@ func TestSolvePlanar2DoFInteriorEdgeCornerAndUnbounded(t *testing.T) {
 }
 
 func TestSolvePlanar2DoFBRPGateClipping(t *testing.T) {
-	// Tilted seat axis (105° = 75° STA) + horizontal rail axis (180°, range [-15, 15]).
-	// Origin at (0, 500), insertion [100, 200] (Probe 200, Sign -1).
+	// Tilted seat axis (105° = 75° STA, so +1 mm insertion moves down along -75°)
+	// + horizontal rail axis (180°, range [-15, 15]).
+	// Origin at (0, 500), insertion [100, 200] (Probe 200).
 	// At max rearward rail (+15 mm => -15 mm X), pulling the post out along 105°
 	// moves rearward (-cos 75° = -0.2588 per mm) and upward (+sin 75° = +0.9659 per mm).
 	// Pick a target just past the rearward rail bound at Y = 550:
@@ -107,17 +106,15 @@ func TestSolvePlanar2DoFBRPGateClipping(t *testing.T) {
 		Origin: pose.NewPoint(bounds.DynamicWorld, 0, 500),
 		AxisA: assembly.LinearDoF{
 			Field:   bounds.InputSeatpostInsertion,
-			Heading: pose.NewHeading(bounds.DynamicWorld, 105),
+			Heading: pose.NewHeading(bounds.DynamicWorld, -75),
 			Range:   mustRange(t, 100, 200),
 			Probe:   200,
-			Sign:    -1,
 		},
 		AxisB: assembly.LinearDoF{
 			Field:   bounds.InputSaddleRailOffset,
 			Heading: pose.NewHeading(bounds.DynamicWorld, 180),
 			Range:   mustRange(t, -15, 15),
 			Probe:   0,
-			Sign:    +1,
 		},
 	}
 
@@ -128,9 +125,8 @@ func TestSolvePlanar2DoFBRPGateClipping(t *testing.T) {
 	}
 	assertNear(t, "rail clamped at +15", rail, 15.0, 1e-12)
 	// Evaluate placed point from solved (ins, rail).
-	ext := 200 - ins
 	placed := sheet.Origin.
-		Add(pose.Along(sheet.AxisA.Heading, ext)).
+		Add(pose.Along(sheet.AxisA.Heading, ins-200)).
 		Add(pose.Along(sheet.AxisB.Heading, rail))
 	miss := target.Sub(placed)
 	if math.Abs(miss.Y()) > assembly.FitGateBrpYMm+1e-9 || math.Abs(miss.X()) > assembly.FitGateBrpXMm+1e-9 {
@@ -140,35 +136,78 @@ func TestSolvePlanar2DoFBRPGateClipping(t *testing.T) {
 	assertNear(t, "clipped |ΔX|", math.Abs(miss.X()), assembly.FitGateBrpXMm, 1e-6)
 }
 
+func TestProjectSlideJoint(t *testing.T) {
+	// Insertion joint steps along (-1, 0) in SeatTubeCollar; a collar oriented
+	// at 105° in DynamicWorld rotates (-1, 0) to -75° (down the seat tube).
+	insJoint := bounds.NewSlideJoint(
+		bounds.InputSeatpostInsertion,
+		mustRange(t, 100, 250),
+		pose.Origin(parts.SeatTubeCollar),
+		pose.NewVector(parts.SeatTubeCollar, -1, 0),
+		0,
+		parts.SeatpostLocal,
+	)
+	collarToWorld := pose.NewTransform(parts.SeatTubeCollar, bounds.DynamicWorld, pose.NewPoint(bounds.DynamicWorld, -100, 400), 105)
+	dof := assembly.ProjectSlideJoint(insJoint, 250, collarToWorld)
+	if dof.Field != bounds.InputSeatpostInsertion {
+		t.Errorf("Field = %q, want %q", dof.Field, bounds.InputSeatpostInsertion)
+	}
+	if dof.Heading.CoordinateSystem() != bounds.DynamicWorld {
+		t.Errorf("Heading system = %s, want %s", dof.Heading.CoordinateSystem(), bounds.DynamicWorld)
+	}
+	assertNear(t, "projected (-1, 0) heading", float64(dof.Heading.Deg()), -75, 1e-12)
+	assertNear(t, "Probe", dof.Probe, 250, 0)
+	assertNear(t, "Range.Min", dof.Range.Min(), 100, 0)
+	assertNear(t, "Range.Max", dof.Range.Max(), 250, 0)
+
+	// Setback joint steps along (0, +1) in SeatpostLocal; rotating by 105° yields -165° (= 195°).
+	setbackJoint, err := parts.RigidSetbackJoint(350)
+	if err != nil {
+		t.Fatalf("RigidSetbackJoint: %v", err)
+	}
+	postToWorld := pose.NewTransform(parts.SeatpostLocal, bounds.DynamicWorld, pose.NewPoint(bounds.DynamicWorld, -100, 400), 105)
+	setbackDoF := assembly.ProjectSlideJoint(setbackJoint, 0, postToWorld)
+	assertNear(t, "projected (0, 1) heading", float64(setbackDoF.Heading.Deg()), -165, 1e-12)
+
+	// Deterministic panics on zero SlideJoint, non-finite probeVal, and wrong CoordinateSystem.
+	assertPanics(t, "zero SlideJoint", func() {
+		_ = assembly.ProjectSlideJoint(bounds.SlideJoint{}, 0, collarToWorld)
+	})
+	assertPanics(t, "NaN probeVal", func() {
+		_ = assembly.ProjectSlideJoint(insJoint, math.NaN(), collarToWorld)
+	})
+	assertPanics(t, "mismatched parent CoordinateSystem", func() {
+		_ = assembly.ProjectSlideJoint(insJoint, 200, postToWorld)
+	})
+}
+
 func TestSolvePlanar2DoFCoordinateSystemPanics(t *testing.T) {
 	sheet := assembly.Planar2DoF{
 		Origin: pose.NewPoint(bounds.DynamicWorld, 0, 500),
 		AxisA: assembly.LinearDoF{
 			Field:   bounds.InputSeatpostInsertion,
-			Heading: pose.NewHeading(bounds.DynamicWorld, 90),
+			Heading: pose.NewHeading(bounds.DynamicWorld, -90),
 			Range:   mustRange(t, 100, 200),
 			Probe:   200,
-			Sign:    -1,
 		},
 		AxisB: assembly.LinearDoF{
 			Field:   bounds.InputSaddleRailOffset,
 			Heading: pose.NewHeading(bounds.DynamicWorld, 0),
 			Range:   mustRange(t, -15, 15),
 			Probe:   0,
-			Sign:    +1,
 		},
 	}
 	assertPanics(t, "target in StaticWorld vs DynamicWorld sheet", func() {
 		_, _, _, _ = assembly.SolvePlanar2DoF(sheet, pose.NewPoint(bounds.StaticWorld, 0, 550), assembly.PriorityNearest)
 	})
 	badAxis := sheet
-	badAxis.AxisA.Heading = pose.NewHeading(parts.FrameLocal, 90)
+	badAxis.AxisA.Heading = pose.NewHeading(parts.FrameLocal, -90)
 	assertPanics(t, "AxisA in FrameLocal", func() {
 		_, _, _, _ = assembly.SolvePlanar2DoF(badAxis, pose.NewPoint(bounds.DynamicWorld, 0, 550), assembly.PriorityNearest)
 	})
-	badSign := sheet
-	badSign.AxisA.Sign = 0
-	assertPanics(t, "invalid Sign 0", func() {
-		_, _, _, _ = assembly.SolvePlanar2DoF(badSign, pose.NewPoint(bounds.DynamicWorld, 0, 550), assembly.PriorityNearest)
+	badProbe := sheet
+	badProbe.AxisA.Probe = math.NaN()
+	assertPanics(t, "NaN Probe", func() {
+		_, _, _, _ = assembly.SolvePlanar2DoF(badProbe, pose.NewPoint(bounds.DynamicWorld, 0, 550), assembly.PriorityNearest)
 	})
 }

@@ -128,13 +128,103 @@ func outlineRects(outlines []poseOutline) []svgRect {
 	return rects
 }
 
-func stemOutlines(placed parts.StemPlacement, setup assembly.StemSetup) []poseOutline {
-	return []poseOutline{
-		newPoseOutline("upper-cover", placed.HeadTubeTop, 0, setup.UpperStackMm, upperCoverOutlineWidthMm),
-		newPoseOutline("spacers", placed.CoverTop, 0, setup.SpacersMm, spacerOutlineWidthMm),
-		newPoseOutline("steerer-clamp", placed.SteererClamp, -setup.ClampHeightMm/2.0, setup.ClampHeightMm, steererClampOutlineWidthMm),
-		newPoseOutline("stem-body", placed.BarClamp, -setup.LengthMm, setup.LengthMm, stemBodyOutlineWidthMm),
+type spanStyle struct {
+	name        string
+	thicknessMm float64
+	closeUpView diagramView
+}
+
+func spanStyleFor(kind parts.SpanKind) spanStyle {
+	switch kind {
+	case parts.SpanUpperCover:
+		return spanStyle{name: "upper-cover", thicknessMm: upperCoverOutlineWidthMm, closeUpView: diagramViewStem}
+	case parts.SpanSpacers:
+		return spanStyle{name: "spacers", thicknessMm: spacerOutlineWidthMm, closeUpView: diagramViewStem}
+	case parts.SpanSteererClamp:
+		return spanStyle{name: "steerer-clamp", thicknessMm: steererClampOutlineWidthMm, closeUpView: diagramViewStem}
+	case parts.SpanStemBody:
+		return spanStyle{name: "stem-body", thicknessMm: stemBodyOutlineWidthMm, closeUpView: diagramViewStem}
+	case parts.SpanRailClamp:
+		return spanStyle{name: "seatpost-clamp", thicknessMm: seatpostClampOutlineHeight, closeUpView: diagramViewSeat}
+	case parts.SpanSaddleRail:
+		return spanStyle{name: "saddle-rail", thicknessMm: saddleRailOutlineHeight, closeUpView: diagramViewSeat}
+	default:
+		panic(fmt.Sprintf("web: unknown parts.SpanKind %q", kind))
 	}
+}
+
+type segmentStyle struct {
+	name         string
+	color        string
+	width        float64
+	illustrative bool
+}
+
+// seat-tube (straight along effective STA), seatstay (to SeatTubeTop),
+// saddle-profile (SitBones to BRP), and handlebar-rise-sweep (side projection
+// from BarClamp to HandGrip) are illustrative schematic lines rather than
+// measured physical outlines.
+func segmentStyleFor(kind parts.SegmentKind) segmentStyle {
+	switch kind {
+	case parts.SegChainstay:
+		return segmentStyle{name: "chainstay", color: "#2f363d", width: 6, illustrative: false}
+	case parts.SegSeatTube:
+		return segmentStyle{name: "seat-tube", color: "#2f363d", width: 7, illustrative: true}
+	case parts.SegSeatstay:
+		return segmentStyle{name: "seatstay", color: "#2f363d", width: 4, illustrative: true}
+	case parts.SegHeadTube:
+		return segmentStyle{name: "head-tube", color: "#2f363d", width: 9, illustrative: false}
+	case parts.SegLowerCup:
+		return segmentStyle{name: "lower-cup", color: "#0969da", width: 9, illustrative: false}
+	case parts.SegForkSteerer:
+		return segmentStyle{name: "fork-a2c", color: "#59636e", width: 7, illustrative: false}
+	case parts.SegForkRake:
+		return segmentStyle{name: "fork-rake", color: "#59636e", width: 5, illustrative: false}
+	case parts.SegSeatpostShaft:
+		return segmentStyle{name: "seatpost", color: "#59636e", width: 5, illustrative: false}
+	case parts.SegSeatpostSetback:
+		return segmentStyle{name: "seatpost-setback", color: "#59636e", width: 5, illustrative: false}
+	case parts.SegSaddleProfile:
+		return segmentStyle{name: "saddle-profile", color: "#2f363d", width: 4, illustrative: true}
+	case parts.SegHandlebarSweep:
+		return segmentStyle{name: "handlebar-rise-sweep", color: "#2f363d", width: 5, illustrative: true}
+	default:
+		panic(fmt.Sprintf("web: unknown parts.SegmentKind %q", kind))
+	}
+}
+
+type projectedNodes struct {
+	stemOutlines []poseOutline
+	seatOutlines []poseOutline
+	segments     []svgSegment
+}
+
+// projectPlacedNodes projects each node's local millimeter spans and segments
+// through its single world transform into SVG outlines (grouped by close-up
+// view) and unscaled schematic segments.
+func projectPlacedNodes(nodes []assembly.PlacedNode) projectedNodes {
+	var out projectedNodes
+	for _, node := range nodes {
+		for _, span := range node.Sketch.Spans {
+			style := spanStyleFor(span.Kind)
+			worldAxis := node.Transform.ApplyPose(span.Axis)
+			outline := newPoseOutline(style.name, worldAxis, span.StartMm, span.LengthMm, style.thicknessMm)
+			switch style.closeUpView {
+			case diagramViewStem:
+				out.stemOutlines = append(out.stemOutlines, outline)
+			case diagramViewSeat:
+				out.seatOutlines = append(out.seatOutlines, outline)
+			case diagramViewBike:
+			}
+		}
+		for _, seg := range node.Sketch.Segments {
+			style := segmentStyleFor(seg.Kind)
+			fromWorld := node.Transform.ApplyPoint(seg.From)
+			toWorld := node.Transform.ApplyPoint(seg.To)
+			out.segments = append(out.segments, makeSegment(style.name, fromWorld, toWorld, style.color, style.width, style.illustrative))
+		}
+	}
+	return out
 }
 
 // svgViewBox is a numeric SVG viewBox in SVG user units (mm, Y down).
@@ -791,7 +881,7 @@ func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
 	stem := bike.Stem
 	handlebar := bike.Handlebar
 
-	r := bike.Setup.Wheels.RadiusMm
+	r := placed.WheelRadiusMm
 	rearSVG := toSVG(placed.RearAxle.Origin())
 	frontSVG := toSVG(placed.FrontAxle.Origin())
 	rearContactSVG := toSVG(placed.RearTireContact.Origin())
@@ -818,11 +908,9 @@ func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
 	}
 	wholeBox := computeViewBoxFromPoints(pts, 95.0, 95.0, 95.0, 100.0)
 
-	stemParts := stemOutlines(stem, bike.Setup.Stem)
-	seatParts := []poseOutline{
-		newPoseOutline("seatpost-clamp", saddle.RailClamp, -bike.Setup.Seatpost.Spec.RailClampLengthMm/2.0, bike.Setup.Seatpost.Spec.RailClampLengthMm, seatpostClampOutlineHeight),
-		newPoseOutline("saddle-rail", saddle.RailCenter, -bike.Setup.Saddle.RailLengthMm/2.0, bike.Setup.Saddle.RailLengthMm, saddleRailOutlineHeight),
-	}
+	projected := projectPlacedNodes(bike.Nodes)
+	stemParts := projected.stemOutlines
+	seatParts := projected.seatOutlines
 
 	// A close-up frames its poses and every corner of the outlines drawn
 	// around them, plus any active target and tolerance zone for that view.
@@ -871,22 +959,9 @@ func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
 	// view so they keep their on-screen size; physical outlines do not.
 	scale := viewBox.W / wholeBox.W
 
-	// seat-tube (straight along effective STA), seatstay (to SeatTubeTop),
-	// saddle-profile (SitBones to BRP), and handlebar-rise-sweep (side projection
-	// from BarClamp to HandGrip) are illustrative schematic lines rather than
-	// measured physical outlines.
-	segments := []svgSegment{
-		makeSegment("chainstay", placed.RearAxle.Origin(), placed.BB.Origin(), "#2f363d", 6*scale, false),
-		makeSegment("seat-tube", placed.SeatAxis.Origin(), placed.SeatTubeTop.Origin(), "#2f363d", 7*scale, true),
-		makeSegment("seatstay", placed.RearAxle.Origin(), placed.SeatTubeTop.Origin(), "#2f363d", 4*scale, true),
-		makeSegment("head-tube", placed.HeadTubeTop.Origin(), placed.HeadTubeBottom.Origin(), "#2f363d", 9*scale, false),
-		makeSegment("lower-cup", placed.HeadTubeBottom.Origin(), placed.LowerCupBottom.Origin(), "#0969da", 9*scale, false),
-		makeSegment("fork-a2c", placed.LowerCupBottom.Origin(), placed.ForkSteererBase.Origin(), "#59636e", 7*scale, false),
-		makeSegment("fork-rake", placed.ForkSteererBase.Origin(), placed.FrontAxle.Origin(), "#59636e", 5*scale, false),
-		makeSegment("seatpost", placed.SeatTubeTop.Origin(), seatpost.ShaftTop.Origin(), "#59636e", 5*scale, false),
-		makeSegment("seatpost-setback", seatpost.ShaftTop.Origin(), seatpost.RailPivot.Origin(), "#59636e", 5*scale, false),
-		makeSegment("saddle-profile", saddle.SitBones.Origin(), saddle.BRP.Origin(), "#2f363d", 4*scale, true),
-		makeSegment("handlebar-rise-sweep", handlebar.BarClamp.Origin(), handlebar.HandGrip.Origin(), "#2f363d", 5*scale, true),
+	segments := projected.segments
+	for i := range segments {
+		segments[i].Width *= scale
 	}
 
 	rects := append(outlineRects(stemParts), outlineRects(seatParts)...)

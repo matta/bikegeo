@@ -268,11 +268,9 @@ func evalFrontOnSeated(
 				if len(best) == limit && compareBuildRank(rank, spacers, st.opt.LengthMm, st.opt.AngleDeg, bar.index, 0, &best[len(best)-1]) >= 0 {
 					continue
 				}
-				buildObj := &Build{
-					seated:            seated,
-					stem:              clampedStem,
-					handlebar:         clampedBar,
-					dynamicBarRollDeg: dynamicBarRollDeg,
+				buildObj, err := seated.AttachFront(spacers, st.part, bar.part, dynamicBarRollDeg)
+				if err != nil {
+					return nil, evaluated, err
 				}
 				placement := buildObj.Place(bounds.Dynamic)
 				fullScore := seatedScore.buildScore(gripR, st.opt.Score, bar.sweepScore, spacersScore)

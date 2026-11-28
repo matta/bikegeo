@@ -30,19 +30,38 @@ const (
 )
 
 // LinearDoF describes one bounded scalar input whose landmark moves linearly
-// along Heading in the target coordinate system:
+// along Heading in the target coordinate system (+1 mm of parameter increase
+// advances the landmark by +1 mm along Heading):
 //   - Field: input identifier reported in limited when clamped to a bound.
 //   - Heading: unit-step movement direction of the landmark in the coordinate system.
 //   - Range: legal parameter interval [Min, Max] in millimeters.
 //   - Probe: parameter value corresponding to Planar2DoF.Origin.
-//   - Sign: +1 if increasing the parameter advances the landmark along Heading,
-//     −1 if increasing the parameter moves opposite Heading.
 type LinearDoF struct {
 	Field   bounds.InputField
 	Heading pose.Heading
 	Range   bounds.BoundedRange
 	Probe   float64
-	Sign    float64
+}
+
+// ProjectSlideJoint maps joint's +1 mm movement direction from its parent
+// coordinate system into parentToTarget's destination coordinate system,
+// returning a LinearDoF anchored at probeVal whose Heading points along +1 mm
+// of parameter increase. Panics on a zero SlideJoint, non-finite probeVal, or
+// mismatched coordinate systems between joint.ParentSystem() and
+// parentToTarget.Src().
+func ProjectSlideJoint(joint bounds.SlideJoint, probeVal float64, parentToTarget pose.Transform) LinearDoF {
+	stepInTarget := parentToTarget.ApplyVector(joint.StepPerMm())
+	if !isFinite(probeVal) {
+		panic(fmt.Sprintf("assembly: ProjectSlideJoint %q requires finite probeVal, got %v", joint.Field(), probeVal))
+	}
+	targetSystem := parentToTarget.Dst()
+	origin := pose.Origin(targetSystem)
+	return LinearDoF{
+		Field:   joint.Field(),
+		Heading: origin.AngleTo(origin.Add(stepInTarget)),
+		Range:   joint.Allowed(),
+		Probe:   probeVal,
+	}
 }
 
 // Planar2DoF represents a 2D landmark surface parameterized affinely by two
@@ -58,29 +77,19 @@ func (d LinearDoF) toAdjustment() fitAdjustment {
 	if !d.Range.Valid() {
 		panic(fmt.Sprintf("assembly: LinearDoF %q has invalid BoundedRange", d.Field))
 	}
-	if d.Sign != 1 && d.Sign != -1 {
-		panic(fmt.Sprintf("assembly: LinearDoF %q requires Sign +1 or -1, got %v", d.Field, d.Sign))
-	}
 	if !isFinite(d.Probe) {
 		panic(fmt.Sprintf("assembly: LinearDoF %q requires finite Probe, got %v", d.Field, d.Probe))
 	}
-	var lo, hi float64
-	if d.Sign > 0 {
-		lo = d.Range.Min() - d.Probe
-		hi = d.Range.Max() - d.Probe
-	} else {
-		lo = d.Probe - d.Range.Max()
-		hi = d.Probe - d.Range.Min()
-	}
 	return fitAdjustment{
 		heading: d.Heading,
-		lo:      lo, hi: hi,
-		field: d.Field,
+		lo:      d.Range.Min() - d.Probe,
+		hi:      d.Range.Max() - d.Probe,
+		field:   d.Field,
 	}
 }
 
 func (d LinearDoF) paramFromTravel(travel float64) float64 {
-	return d.Range.Clamp(d.Probe + d.Sign*travel)
+	return d.Range.Clamp(d.Probe + travel)
 }
 
 // SolvePlanar2DoF solves for parameter values (valA, valB) inside sheet's

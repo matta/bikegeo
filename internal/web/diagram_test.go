@@ -17,6 +17,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
@@ -515,5 +516,84 @@ func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestProjectPlacedNodesIsolatedRailClampAndSaddleAtNonZeroPitch(t *testing.T) {
+	saddle, err := parts.NewSaddle(parts.SaddleDimensions{
+		RailCenterToBrpMm:      32,
+		RailCenterToSitBonesMm: -35,
+		RailToBrpHeightMm:      45,
+		SitBonesElevationMm:    5,
+		RailLengthMm:           60,
+	})
+	if err != nil {
+		t.Fatalf("NewSaddle: %v", err)
+	}
+	cradleInWorld := pose.NewTransform(
+		parts.SeatpostCradle,
+		bounds.DynamicWorld,
+		pose.NewPoint(bounds.DynamicWorld, -200, 680),
+		105,
+	)
+	const (
+		clampLengthMm          = 30.0
+		railOffsetMm           = 10.0
+		worldPitchDeg pose.Deg = 5.0
+	)
+	clampDoF, err := parts.OpenRailClamp(parts.RailClampPort{
+		CradleInParent: cradleInWorld,
+		ClampLengthMm:  clampLengthMm,
+	}, saddle)
+	if err != nil {
+		t.Fatalf("OpenRailClamp: %v", err)
+	}
+	railTurn := parts.RailTurnForWorldPitch(cradleInWorld.HeadingInDst(), worldPitchDeg)
+	clampedHead, err := clampDoF.Clamp(railOffsetMm, railTurn)
+	if err != nil {
+		t.Fatalf("Clamp: %v", err)
+	}
+	saddlePlaced := clampedHead.Place(cradleInWorld)
+
+	// Project only RailClampLocal and SaddleLocal PlacedNodes with no Build.
+	projected := projectPlacedNodes([]assembly.PlacedNode{
+		{Transform: saddlePlaced.RailClampInTarget, Sketch: clampedHead.ClampSketch()},
+		{Transform: saddlePlaced.SaddleInTarget, Sketch: saddle.LocalSketch()},
+	})
+
+	if len(projected.stemOutlines) != 0 {
+		t.Fatalf("stemOutlines = %d, want 0", len(projected.stemOutlines))
+	}
+	if len(projected.seatOutlines) != 2 {
+		t.Fatalf("seatOutlines = %d, want 2", len(projected.seatOutlines))
+	}
+
+	clampRect := projected.seatOutlines[0].rect
+	wantClampOrigin := toSVG(saddlePlaced.RailClamp.Origin())
+	wantClampTf := fmt.Sprintf("translate(%.2f %.2f) rotate(%.2f)", wantClampOrigin.X, wantClampOrigin.Y, -float64(worldPitchDeg))
+	if clampRect.Name != "seatpost-clamp" || clampRect.X != -clampLengthMm/2.0 || clampRect.Width != clampLengthMm || clampRect.Height != seatpostClampOutlineHeight || clampRect.Transform != wantClampTf {
+		t.Errorf("clamp rect = %+v, want seatpost-clamp x=%v w=%v h=%v tf=%q",
+			clampRect, -clampLengthMm/2.0, clampLengthMm, seatpostClampOutlineHeight, wantClampTf)
+	}
+
+	railRect := projected.seatOutlines[1].rect
+	wantRailOrigin := toSVG(saddlePlaced.RailCenter.Origin())
+	wantRailTf := fmt.Sprintf("translate(%.2f %.2f) rotate(%.2f)", wantRailOrigin.X, wantRailOrigin.Y, -float64(worldPitchDeg))
+	if railRect.Name != "saddle-rail" || railRect.X != -saddle.RailLengthMm()/2.0 || railRect.Width != saddle.RailLengthMm() || railRect.Height != saddleRailOutlineHeight || railRect.Transform != wantRailTf {
+		t.Errorf("rail rect = %+v, want saddle-rail x=%v w=%v h=%v tf=%q",
+			railRect, -saddle.RailLengthMm()/2.0, saddle.RailLengthMm(), saddleRailOutlineHeight, wantRailTf)
+	}
+
+	if len(projected.segments) != 1 {
+		t.Fatalf("segments = %d, want 1", len(projected.segments))
+	}
+	seg := projected.segments[0]
+	wantSit := toSVG(saddlePlaced.SitBones.Origin())
+	wantBrp := toSVG(saddlePlaced.BRP.Origin())
+	if seg.Name != "saddle-profile" || !seg.Illustrative ||
+		math.Abs(seg.X1-wantSit.X) > 1e-9 || math.Abs(seg.Y1-wantSit.Y) > 1e-9 ||
+		math.Abs(seg.X2-wantBrp.X) > 1e-9 || math.Abs(seg.Y2-wantBrp.Y) > 1e-9 {
+		t.Errorf("saddle-profile segment = %+v, want (%v,%v) -> (%v,%v) illustrative=true",
+			seg, wantSit.X, wantSit.Y, wantBrp.X, wantBrp.Y)
 	}
 }

@@ -228,11 +228,11 @@ type postSetbackView struct {
 // OutcomeText describes the setback fitting outcome.
 func (v postSetbackView) OutcomeText() string { return fitOutcomeText(v.LimitedBy) }
 
-func makePostSetbackView(f assembly.Fitting) postSetbackView {
+func makePostSetbackView(f assembly.PostSetbackFitting) postSetbackView {
 	miss, _ := f.BrpMiss()
 	return postSetbackView{
 		RailOffsetMm: f.Placement.Setup.Saddle.RailOffsetMm,
-		SetbackMm:    f.Placement.Setup.Seatpost.Spec.SetbackMm,
+		SetbackMm:    f.SetbackMm,
 		InsertionMm:  f.Placement.Setup.Seatpost.InsertionMm,
 		MissMm:       miss.Norm(),
 		LimitedBy:    f.LimitedBy,

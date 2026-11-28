@@ -574,37 +574,37 @@ func applyFitting(setup assembly.BikeSetup, target assembly.FitTarget) (assembly
 	return fit, nil
 }
 
-func fitPostSetback(setup assembly.BikeSetup, brp pose.Point, railOffsetMm float64) (assembly.Fitting, error) {
+func fitPostSetback(setup assembly.BikeSetup, brp pose.Point, railOffsetMm float64) (assembly.PostSetbackFitting, error) {
 	if !isFiniteVal(brp.X()) || !isFiniteVal(brp.Y()) {
-		return assembly.Fitting{}, bounds.NewInputError(bounds.InputFitTargetBRP, "BRP fit target must be finite")
+		return assembly.PostSetbackFitting{}, bounds.NewInputError(bounds.InputFitTargetBRP, "BRP fit target must be finite")
 	}
 	probe := setup
 	probe.Seatpost.Spec.SetbackMm = 0
 	insBounds, err := seatpostInsertionBounds(probe.Frame, probe.Seatpost.Spec)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return assembly.PostSetbackFitting{}, err
 	}
 	probe.Seatpost.InsertionMm = insBounds.MaxAllowedInsertionMm
 	probe.Saddle.RailOffsetMm = railOffsetMm
 	fs, post, saddle, stem, bar, err := setupToParts(probe)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return assembly.PostSetbackFitting{}, err
 	}
 	rear, err := assembly.OpenRearCockpit(fs, post, saddle, probe.Saddle.RailPitchDeg)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return assembly.PostSetbackFitting{}, err
 	}
 	seated, err := rear.Clamp(probe.Seatpost.InsertionMm, probe.Saddle.RailOffsetMm)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return assembly.PostSetbackFitting{}, err
 	}
 	build, err := seated.AttachFront(probe.Stem.SpacersMm, stem, bar, probe.Handlebar.BarRollDeg)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return assembly.PostSetbackFitting{}, err
 	}
 	fit, err := build.FitPostSetback(brp, railOffsetMm)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return assembly.PostSetbackFitting{}, err
 	}
 	fit.Placement.Setup.Stem.MinLengthMm = setup.Stem.MinLengthMm
 	fit.Placement.Setup.Stem.MaxLengthMm = setup.Stem.MaxLengthMm

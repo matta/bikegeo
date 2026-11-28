@@ -279,7 +279,8 @@ func (fs *Frameset) placeWithTransform(frameToWorld pose.Transform, axleInFork p
 	seatTubeTop := pose.Compose(fs.frame.SeatTube().CollarInFrame, frameToWorld).PoseInDst()
 
 	headTubeTop := pose.Compose(fs.frame.HeadTube().SteererInFrame(), frameToWorld).PoseInDst()
-	headTubeBottom := pose.Compose(fs.frame.HeadTube().LowerHeadsetInFrame(), frameToWorld).PoseInDst()
+	lowerHeadsetInWorld := pose.Compose(fs.frame.HeadTube().LowerHeadsetInFrame(), frameToWorld)
+	headTubeBottom := lowerHeadsetInWorld.PoseInDst()
 
 	forkInWorld := pose.Compose(fs.forkInFrame, frameToWorld)
 	lowerCupBottom := forkInWorld.PoseInDst()
@@ -291,6 +292,12 @@ func (fs *Frameset) placeWithTransform(frameToWorld pose.Transform, axleInFork p
 	plumbDown := pose.NewHeading(world, -90.0)
 	rearTireContact := rearAxle.Face(plumbDown).Advance(fs.wheels.RadiusMm)
 	frontTireContact := frontAxle.Face(plumbDown).Advance(fs.wheels.RadiusMm)
+
+	nodes := []PlacedNode{
+		{Transform: frameToWorld, Sketch: fs.frame.LocalSketch()},
+		{Transform: lowerHeadsetInWorld, Sketch: fs.lowerCup.LocalSketch()},
+		{Transform: forkInWorld, Sketch: parts.ForkSketch(axleInFork)},
+	}
 
 	return FramesetPlacement{
 		BB:               bb,
@@ -304,12 +311,24 @@ func (fs *Frameset) placeWithTransform(frameToWorld pose.Transform, axleInFork p
 		ForkSteererBase:  forkSteererBase,
 		FrontAxle:        frontAxle,
 		FrontTireContact: frontTireContact,
+		EffectiveA2cMm:   axleInFork.X(),
+		ForkRakeMm:       axleInFork.Y(),
+		WheelRadiusMm:    fs.wheels.RadiusMm,
 		FrameToWorld:     frameToWorld,
+		Nodes:            nodes,
 	}
 }
 
+// PlacedNode pairs a part's local millimeter Sketch with the rigid Transform
+// placing it into the placement's world coordinate system (StaticWorld,
+// DynamicWorld, or UnpitchedChart).
+type PlacedNode struct {
+	Transform pose.Transform
+	Sketch    parts.Sketch
+}
+
 // FramesetPlacement holds frame, fork, lower headset cup, and wheel-ground
-// contact landmark poses in an ambient world coordinate system (UnpitchedChart,
+// contact landmark poses in a world coordinate system (UnpitchedChart,
 // StaticWorld, or DynamicWorld), anchored with BB at (0, 0) (+X forward, +Y up).
 //
 // Each landmark carries the Pose along its construction path:
@@ -322,8 +341,11 @@ func (fs *Frameset) placeWithTransform(frameToWorld pose.Transform, axleInFork p
 //   - FrontAxle points forward and up perpendicular to the steerer (90° −
 //     HeadTubeAngleDeg).
 //   - RearTireContact and FrontTireContact point straight down (−90°).
-//   - FrameToWorld maps FrameLocal into the placement's world coordinate system
-//     (omitted from JSON snapshots).
+//   - EffectiveA2cMm, ForkRakeMm, and WheelRadiusMm carry the placed fork and
+//     wheel measurements for this load state.
+//   - FrameToWorld maps FrameLocal into the placement's world coordinate system,
+//     and Nodes holds the FrameLocal, LowerHeadsetLocal, and ForkLocal sketch
+//     nodes (both omitted from JSON snapshots).
 type FramesetPlacement struct {
 	BB               pose.Pose
 	RearAxle         pose.Pose
@@ -336,7 +358,11 @@ type FramesetPlacement struct {
 	ForkSteererBase  pose.Pose
 	FrontAxle        pose.Pose
 	FrontTireContact pose.Pose
+	EffectiveA2cMm   float64
+	ForkRakeMm       float64
+	WheelRadiusMm    float64
 	FrameToWorld     pose.Transform `json:"-"`
+	Nodes            []PlacedNode   `json:"-"`
 }
 
 // SteererInWorld returns the rigid transform mapping SteererLocal

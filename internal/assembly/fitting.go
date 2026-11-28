@@ -5,7 +5,6 @@ package assembly
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/parts"
@@ -77,10 +76,10 @@ type FrontCockpitDoF struct {
 	stemAngleDeg      pose.Deg
 	stemClampHeightMm float64
 	stemLenRange      bounds.BoundedRange
+	stemExtJoint      bounds.SlideJoint
 	bar               parts.Handlebar
 	dynamicBarRollDeg pose.Deg
 	probeBuild        *Build
-	probePlacement    Placement
 }
 
 // OpenFrontCockpit validates the continuous front-cockpit parameters on seated
@@ -108,20 +107,23 @@ func OpenFrontCockpit(
 	if err != nil {
 		return nil, err
 	}
+	stemExtJoint, _, err := seated.Frameset().Steerer().StemExtensionJoint(0, stemClampHeightMm, stemAngleDeg, stemLenRange)
+	if err != nil {
+		return nil, err
+	}
 	probeBuild, err := seated.AttachFront(0, probeStem, bar, dynamicBarRollDeg)
 	if err != nil {
 		return nil, err
 	}
-	probePlacement := probeBuild.Place(bounds.Dynamic)
 	return &FrontCockpitDoF{
 		seated:            seated,
 		stemAngleDeg:      stemAngleDeg,
 		stemClampHeightMm: stemClampHeightMm,
 		stemLenRange:      stemLenRange,
+		stemExtJoint:      stemExtJoint,
 		bar:               bar,
 		dynamicBarRollDeg: dynamicBarRollDeg,
 		probeBuild:        probeBuild,
-		probePlacement:    probePlacement,
 	}, nil
 }
 
@@ -141,22 +143,12 @@ func (d *FrontCockpitDoF) AllowedSpacers() bounds.BoundedRange {
 // parameterized by (StemSpacers, StemLength).
 func (d *FrontCockpitDoF) Planar2DoF() Planar2DoF {
 	d.requireValid()
+	steerer := d.seated.Frameset().Steerer()
+	steererInWorld := d.probeBuild.DynamicStem().SteererInWorld
 	return Planar2DoF{
-		Origin: d.probePlacement.Handlebar.HandGrip.Origin(),
-		AxisA: LinearDoF{
-			Field:   bounds.InputStemSpacers,
-			Heading: d.probePlacement.Stem.SpacerTop.Heading(),
-			Range:   d.AllowedSpacers(),
-			Probe:   0,
-			Sign:    +1,
-		},
-		AxisB: LinearDoF{
-			Field:   bounds.InputStemLength,
-			Heading: d.probePlacement.Stem.BarClamp.Heading(),
-			Range:   d.stemLenRange,
-			Probe:   d.stemLenRange.Min(),
-			Sign:    +1,
-		},
+		Origin: d.probeBuild.DynamicHandlebar().HandGrip.Origin(),
+		AxisA:  ProjectSlideJoint(steerer.SpacersJoint(), 0, steererInWorld),
+		AxisB:  ProjectSlideJoint(d.stemExtJoint, d.stemLenRange.Min(), steererInWorld),
 	}
 }
 
@@ -190,11 +182,18 @@ func (d *FrontCockpitDoF) FitToGrip(target pose.Point) (*Build, []bounds.InputFi
 		return nil, nil, err
 	}
 	if len(limited) == 0 {
-		if miss := target.Sub(build.Place(bounds.Dynamic).Handlebar.HandGrip.Origin()); miss.Norm() > 1e-6 {
+		if miss := target.Sub(build.DynamicHandlebar().HandGrip.Origin()); miss.Norm() > 1e-6 {
 			return nil, nil, fmt.Errorf("cockpit fitting forward check missed target by %v mm", miss.Norm())
 		}
 	}
 	return build, limited, nil
+}
+
+// PostSetbackFitting is the result of (*Build).FitPostSetback: the fitted
+// hypothetical rigid-post Fitting alongside its solved SetbackMm.
+type PostSetbackFitting struct {
+	Fitting
+	SetbackMm float64
 }
 
 // FitPostSetback fits a hypothetical rigid seatpost's SetbackMm and
@@ -203,21 +202,21 @@ func (d *FrontCockpitDoF) FitToGrip(target pose.Point) (*Build, []bounds.InputFi
 // callers never install its build. Insertion keeps the frame and post limits.
 // Setback is at least 0 and has no upper bound. LimitedBy lists
 // InputSeatpostInsertion, then InputSeatpostSetback, for inputs on a bound.
-func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (Fitting, error) {
+func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (PostSetbackFitting, error) {
 	b.requireValid()
 	if !isFinitePoint(brp) {
-		return Fitting{}, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", brp.X(), brp.Y())
+		return PostSetbackFitting{}, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", brp.X(), brp.Y())
 	}
-	fs := b.seated.frameset
-	post := b.seated.seatpost.Seatpost()
+	fs := b.SeatedFrameset().Frameset()
+	post := b.SeatedFrameset().Seatpost().Seatpost()
 	postLimits := post.InsertionLimits()
 	clampLengthMm := post.RailClamp(bounds.Dynamic).ClampLengthMm
-	saddle := b.seated.railHead.Saddle()
-	railPitch := b.seated.dynamicRailPitchDeg
-	spacersMm := b.stem.Spacers().Value
-	stem := b.stem.Stem()
-	bar := b.handlebar.Handlebar()
-	barRoll := b.dynamicBarRollDeg
+	saddle := b.Saddle()
+	railPitch := b.DynamicRailPitchDeg()
+	spacersMm := b.Bounds().StemSpacers.Value
+	stem := b.Stem()
+	bar := b.Handlebar()
+	barRoll := b.DynamicBarRollDeg()
 
 	// Probe a zero-setback rigid post with the same length, insertion, and clamp
 	// geometry at maximum insertion and railOffsetMm.
@@ -229,43 +228,33 @@ func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (Fitting, e
 		clampLengthMm,
 	)
 	if err != nil {
-		return Fitting{}, err
+		return PostSetbackFitting{}, err
 	}
 	probeRear, err := OpenRearCockpit(fs, zeroSetbackPost, saddle, railPitch)
 	if err != nil {
-		return Fitting{}, err
+		return PostSetbackFitting{}, err
 	}
-	insRange := probeRear.AllowedInsertion()
-	probeSeated, err := probeRear.Clamp(insRange.Max(), railOffsetMm)
+	insJoint := probeRear.InsertionJoint()
+	probeIns := insJoint.Allowed().Max()
+	probeSeated, err := probeRear.Clamp(probeIns, railOffsetMm)
 	if err != nil {
-		return Fitting{}, err
+		return PostSetbackFitting{}, err
 	}
+	setbackJoint, err := parts.RigidSetbackJoint(post.TotalLengthMm())
+	if err != nil {
+		return PostSetbackFitting{}, err
+	}
+	collarInWorld := probeSeated.DynamicSeatpost().CollarInWorld
+	postInWorld := pose.Compose(probeSeated.Seatpost().PostInCollar(), collarInWorld)
 
-	setbackRange, err := bounds.NewBoundedRange(0, math.Inf(1), "min seatpost setback", "")
-	if err != nil {
-		return Fitting{}, err
-	}
-	shaftHeading := probeSeated.DynamicSeatpost().ShaftTop.Heading()
 	sheet := Planar2DoF{
 		Origin: probeSeated.DynamicSaddle().BRP.Origin(),
-		AxisA: LinearDoF{
-			Field:   bounds.InputSeatpostInsertion,
-			Heading: shaftHeading,
-			Range:   insRange,
-			Probe:   insRange.Max(),
-			Sign:    -1,
-		},
-		AxisB: LinearDoF{
-			Field:   bounds.InputSeatpostSetback,
-			Heading: shaftHeading.Turn(90.0),
-			Range:   setbackRange,
-			Probe:   0,
-			Sign:    +1,
-		},
+		AxisA:  ProjectSlideJoint(insJoint, probeIns, collarInWorld),
+		AxisB:  ProjectSlideJoint(setbackJoint, 0, postInWorld),
 	}
 	ins, setback, limited, ok := SolvePlanar2DoF(sheet, brp, PriorityNearest)
 	if !ok {
-		return Fitting{}, fmt.Errorf("seatpost setback is parallel to the seat axis; cannot fit the setback")
+		return PostSetbackFitting{}, fmt.Errorf("seatpost setback is parallel to the seat axis; cannot fit the setback")
 	}
 
 	fittedPost, err := parts.NewRigidPost(
@@ -276,33 +265,34 @@ func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (Fitting, e
 		clampLengthMm,
 	)
 	if err != nil {
-		return Fitting{}, err
+		return PostSetbackFitting{}, err
 	}
 	fittedRear, err := OpenRearCockpit(fs, fittedPost, saddle, railPitch)
 	if err != nil {
-		return Fitting{}, err
+		return PostSetbackFitting{}, err
 	}
 	fittedSeated, err := fittedRear.Clamp(ins, railOffsetMm)
 	if err != nil {
-		return Fitting{}, err
+		return PostSetbackFitting{}, err
 	}
 	fittedBuild, err := fittedSeated.AttachFront(spacersMm, stem, bar, barRoll)
 	if err != nil {
-		return Fitting{}, err
+		return PostSetbackFitting{}, err
 	}
 	placement := fittedBuild.Place(bounds.Dynamic)
 
 	p := brp
-	fit := Fitting{
+	fit := PostSetbackFitting{
 		Target:    FitTarget{BRP: &p},
 		Placement: placement,
 		Outcome:   FitReached,
+		SetbackMm: setback,
 	}
 	if len(limited) > 0 {
 		fit.Outcome = FitLimited
 		fit.LimitedBy = limited
 	} else if miss, ok := fit.BrpMiss(); ok && miss.Norm() > 1e-6 {
-		return Fitting{}, fmt.Errorf("post setback fitting forward check missed target by %v mm", miss.Norm())
+		return PostSetbackFitting{}, fmt.Errorf("post setback fitting forward check missed target by %v mm", miss.Norm())
 	}
 	return fit, nil
 }

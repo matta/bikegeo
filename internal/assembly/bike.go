@@ -62,14 +62,19 @@ func (d *RearCockpitDoF) AllowedInsertion() bounds.BoundedRange {
 	return d.postDoF.AllowedInsertion()
 }
 
+// InsertionJoint returns the seatpost's linear sliding joint along the seat tube
+// (in SeatTubeCollar coordinates).
+func (d *RearCockpitDoF) InsertionJoint() bounds.SlideJoint {
+	d.requireValid()
+	return d.postDoF.InsertionJoint()
+}
+
 // Planar2DoF returns the 2-DoF affine BRP surface in DynamicWorld parameterized
 // by (SeatpostInsertion, SaddleRailOffset).
 func (d *RearCockpitDoF) Planar2DoF() Planar2DoF {
 	d.requireValid()
-	insRange := d.postDoF.AllowedInsertion()
-	railRange := d.railClampDoF.AllowedRailOffset()
-
-	probeIns := insRange.Max()
+	insJoint := d.postDoF.InsertionJoint()
+	probeIns := insJoint.Allowed().Max()
 	clampedPost, err := d.postDoF.Clamp(probeIns)
 	if err != nil {
 		panic(fmt.Sprintf("assembly: internal probe Clamp(%v) failed: %v", probeIns, err))
@@ -84,20 +89,8 @@ func (d *RearCockpitDoF) Planar2DoF() Planar2DoF {
 
 	return Planar2DoF{
 		Origin: saddleDyn.BRP.Origin(),
-		AxisA: LinearDoF{
-			Field:   bounds.InputSeatpostInsertion,
-			Heading: postDyn.ShaftTop.Heading(),
-			Range:   insRange,
-			Probe:   probeIns,
-			Sign:    -1,
-		},
-		AxisB: LinearDoF{
-			Field:   bounds.InputSaddleRailOffset,
-			Heading: saddleDyn.RailCenter.Heading().Turn(180),
-			Range:   railRange,
-			Probe:   0,
-			Sign:    +1,
-		},
+		AxisA:  ProjectSlideJoint(insJoint, probeIns, postDyn.CollarInWorld),
+		AxisB:  ProjectSlideJoint(d.railClampDoF.RailSlideJoint(railTurn), 0, saddleDyn.RailClampInTarget),
 	}
 }
 
@@ -256,6 +249,8 @@ func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar par
 		stem:              clampedStem,
 		handlebar:         clampedBar,
 		dynamicBarRollDeg: dynamicBarRollDeg,
+		dynStem:           stemDyn,
+		dynHandlebar:      barDyn,
 	}, nil
 }
 
@@ -266,6 +261,8 @@ type Build struct {
 	stem              parts.ClampedStem
 	handlebar         parts.ClampedHandlebar
 	dynamicBarRollDeg pose.Deg
+	dynStem           parts.StemPlacement
+	dynHandlebar      parts.HandlebarPlacement
 }
 
 func (b *Build) requireValid() {
@@ -278,6 +275,66 @@ func (b *Build) requireValid() {
 func (b *Build) SeatedFrameset() *SeatedFrameset {
 	b.requireValid()
 	return b.seated
+}
+
+// Fork returns the fork installed on b.
+func (b *Build) Fork() parts.Fork {
+	b.requireValid()
+	return b.seated.Frameset().Fork()
+}
+
+// Seatpost returns the seatpost installed on b.
+func (b *Build) Seatpost() parts.Seatpost {
+	b.requireValid()
+	return b.seated.Seatpost().Seatpost()
+}
+
+// Saddle returns the saddle mounted in b's rail clamp.
+func (b *Build) Saddle() parts.Saddle {
+	b.requireValid()
+	return b.seated.Saddle()
+}
+
+// DynamicRailPitchDeg returns the fitted saddle rail pitch in DynamicWorld.
+func (b *Build) DynamicRailPitchDeg() pose.Deg {
+	b.requireValid()
+	return b.seated.DynamicRailPitchDeg()
+}
+
+// Stem returns the stem mounted on b.
+func (b *Build) Stem() parts.Stem {
+	b.requireValid()
+	return b.stem.Stem()
+}
+
+// Handlebar returns the handlebar mounted on b.
+func (b *Build) Handlebar() parts.Handlebar {
+	b.requireValid()
+	return b.handlebar.Handlebar()
+}
+
+// DynamicBarRollDeg returns the fitted handlebar roll in DynamicWorld.
+func (b *Build) DynamicBarRollDeg() pose.Deg {
+	b.requireValid()
+	return b.dynamicBarRollDeg
+}
+
+// DynamicFrameset returns b's precomputed DynamicWorld frameset placement.
+func (b *Build) DynamicFrameset() FramesetPlacement {
+	b.requireValid()
+	return b.seated.DynamicFrameset()
+}
+
+// DynamicStem returns b's precomputed DynamicWorld stem placement.
+func (b *Build) DynamicStem() parts.StemPlacement {
+	b.requireValid()
+	return b.dynStem
+}
+
+// DynamicHandlebar returns b's precomputed DynamicWorld handlebar placement.
+func (b *Build) DynamicHandlebar() parts.HandlebarPlacement {
+	b.requireValid()
+	return b.dynHandlebar
 }
 
 // Bounds returns the clamped hardware bound statuses for b's three bounded inputs.
@@ -298,20 +355,35 @@ func (b *Build) Place(state bounds.LoadState) Placement {
 	var fsPlaced FramesetPlacement
 	var postPlaced parts.SeatpostPlacement
 	var saddlePlaced parts.SaddlePlacement
+	var stemPlaced parts.StemPlacement
+	var barPlaced parts.HandlebarPlacement
 	switch state {
 	case bounds.Dynamic:
 		fsPlaced = b.seated.dynFrameset
 		postPlaced = b.seated.dynSeatpost
 		saddlePlaced = b.seated.dynSaddle
+		stemPlaced = b.dynStem
+		barPlaced = b.dynHandlebar
 	case bounds.Static:
 		fsPlaced = b.seated.frameset.Place(bounds.Static)
 		postPlaced = b.seated.seatpost.PlaceInWorld(fsPlaced.FrameToWorld)
 		saddlePlaced = b.seated.railHead.Place(postPlaced.CradleInWorld)
+		stemPlaced = b.stem.Place(fsPlaced.FrameToWorld)
+		barPlaced = b.handlebar.Place(stemPlaced.BarClampInWorld)
 	default:
 		panic(fmt.Sprintf("assembly: invalid LoadState %q", state))
 	}
-	stemPlaced := b.stem.Place(fsPlaced.FrameToWorld)
-	barPlaced := b.handlebar.Place(stemPlaced.BarClampInWorld)
+
+	nodes := make([]PlacedNode, 0, len(fsPlaced.Nodes)+6)
+	nodes = append(nodes, fsPlaced.Nodes...)
+	nodes = append(nodes,
+		PlacedNode{Transform: postPlaced.CollarInWorld, Sketch: b.seated.seatpost.CollarSketch(state)},
+		PlacedNode{Transform: saddlePlaced.RailClampInTarget, Sketch: b.seated.railHead.ClampSketch()},
+		PlacedNode{Transform: saddlePlaced.SaddleInTarget, Sketch: b.seated.railHead.Saddle().LocalSketch()},
+		PlacedNode{Transform: stemPlaced.SteererInWorld, Sketch: b.stem.SteererSketch()},
+		PlacedNode{Transform: stemPlaced.BarClampInWorld, Sketch: b.stem.StemSketch()},
+		PlacedNode{Transform: barPlaced.BarInWorld, Sketch: b.handlebar.LocalSketch()},
+	)
 
 	p := Placement{
 		State:     state,
@@ -321,6 +393,7 @@ func (b *Build) Place(state bounds.LoadState) Placement {
 		Saddle:    saddlePlaced,
 		Stem:      stemPlaced,
 		Handlebar: barPlaced,
+		Nodes:     nodes,
 		Bounds:    b.Bounds(),
 	}
 	p.Summary = summarizePlacement(p)
@@ -427,8 +500,8 @@ func summarizePlacement(p Placement) BuildSummary {
 }
 
 // Placement holds the leveled whole-bike landmark readouts for a LoadState
-// alongside its fitted input snapshot, hardware bound statuses, and derived
-// geometry summary.
+// alongside its fitted input snapshot, hardware bound statuses, derived
+// geometry summary, and per-coordinate-system sketch nodes (omitted from JSON).
 type Placement struct {
 	State     bounds.LoadState
 	Setup     BikeSetup
@@ -437,6 +510,7 @@ type Placement struct {
 	Saddle    parts.SaddlePlacement
 	Stem      parts.StemPlacement
 	Handlebar parts.HandlebarPlacement
+	Nodes     []PlacedNode `json:"-"`
 	Bounds    BuildBounds
 	Summary   BuildSummary
 }
