@@ -118,6 +118,8 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM44 — BRP to the HB midpoint.** From the midpoint of the line between the HB marks, projected rearward to BRP, meant as the distance in the bike's center plane: **66.6 cm**.
 - **HM45 — Glass to HB marks.** Horizontal. Left: **127.1 cm**. Right: **126.5 cm**.
 - **HM46 — Grip diameter at HB.** Vertical: **34.5 mm**.
+- **HM47 — HB marks above the level laid across the board.** The long level lay across the board, parallel to the bar and almost directly under the grips. It wobbles side to side easily there. The tape couldn't reach the top of the grip directly, so Matt sighted by eye where the top was. From the top of the level to the top of each grip above HB: left **103 cm**, right **101 cm**.
+- **HM48 — Height of the level used for HM47.** Calipers, from its resting face to its top face: **57 mm**.
 
 ## Phase 4: stock Redshift head, saddle centered
 
