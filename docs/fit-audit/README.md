@@ -1,6 +1,6 @@
 # Method for auditing bikegeo fit
 
-**Next work, 2026-11-29.** Stage 2 resumes with the [Fenrir physical check](fenrir-measurements.md), starting with its Phase 0: model the rear Tuning Chip and look up the SID 110's published A2C before measurement day. The measured SQlab saddle and level dynamic fit are in place. Stages 1 and 3 are ruled. The Fenrir physical check still gates the remaining Milestone 6 changes.
+**Next work, 2026-11-29.** Phase 0 of the [Fenrir physical check](fenrir-measurements.md) is complete. The rear-position chart and the SID 110 dimensions are ready. Phase 1 starts at the bike with seated fork sag. The measured SQlab saddle and level dynamic fit are in place. Stages 1 and 3 are ruled. The Fenrir physical check still gates the remaining Milestone 6 changes.
 
 The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking before Matt uses it to specify a custom frame. It has three outcomes:
 
@@ -64,7 +64,7 @@ The plan and results are in [`fenrir-measurements.md`](fenrir-measurements.md). 
 
 The Drop Best isn't modeled. Each comparison with the model follows these rules:
 
-1. **Installed build.** Before measuring, record the inputs the model needs, with the source of each: frame size, Tuning Chip position (the catalog transcribes the middle chip), fork and its static A2C and rake, headset cups, tire size and measured wheel radius, seatpost and insertion, saddle rail offset and pitch, stem length and angle, spacers, handlebar, and bar roll. Values Matt has already confirmed in `RIDER_FIT.md` stay settled, and he isn’t asked for them again.
+1. **Installed build.** Before measuring, record the inputs the model needs, with the source of each: frame size, Tuning Chip position (select the rear-position chart), fork and its static A2C and rake, headset cups, tire size and measured wheel radius, seatpost and insertion, saddle rail offset and pitch, stem length and angle, spacers, handlebar, and bar roll. Values Matt has already confirmed in `RIDER_FIT.md` stay settled, and he isn’t asked for them again.
 2. **Facts and methods.** The plan defines the static state (no rider, fork and ShockStop at full extension), the BB datum, and the axes, and lists each fact to confirm with its required precision. Each method is settled with Matt during measurement and recorded with its reading.
 3. **Comparison.** Run the same build through `bikegeo bike` (or a catalog scratch test where static post/adapter geometry isn't yet in the CLI) and put the model’s prediction next to each measurement. A difference larger than the combined measurement and chart uncertainty is a finding: a model defect, a wrong catalog value, a wrong installed input, or a measurement error.
 

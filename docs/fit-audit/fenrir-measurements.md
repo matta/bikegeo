@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Status: Active. Rewritten 2026-11-29 as phases of facts to confirm. Measurement methods are worked out live during measurement, not in advance.
+Status: Phase 0 complete, 2026-11-29. The first workshop reading is seated fork sag in Phase 1. Measurement methods are worked out live at the bike.
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -40,7 +40,7 @@ These preferences are settled. Don't ask about them again.
 
 Don't ask about these again.
 
-- **Bike.** Otso Fenrir Stainless with a RockShox SID 110 fork. The rear dropout Tuning Chip is in its rearmost position (450 mm chainstay), and stays there. The model must use the rear position; see [Phase 0](#phase-0-before-measurement-day).
+- **Bike.** Size L Otso Fenrir Stainless with a 29-inch RockShox SID Ultimate 3P, 110 mm travel. The rear dropout Tuning Chip is in its rearmost position (450 mm chainstay), and stays there. The model must use the rear position; see [Phase 0](#phase-0-before-measurement-day).
 - **Crank.** Shimano Hollowtech. A round plastic cap screws into the end of the axle at the center of the non-drive crank arm. The center of that cap, the crank cap, lies on the BB axis. There's no crank bolt.
 - **Seatpost.** Redshift ShockStop PRO, 27.2 × 350 mm, with the FAIR Drop Best as ridden. Matt has the stock Redshift clamp hardware. The [November 24 bench readings](fenrir-measurements-manual.md) measured the post with the Drop Best. The stock head has never been measured.
 - **Saddle.** SQlab 610 Ergolux active 2.1, 14 cm. Its bench-measured landmarks are in the [SQlab saddle specification](../SQLAB_SADDLE.md). BRP sits 147 mm ahead of the saddle's rearmost point along the rails. The tail is rounded, so it has a rearmost point and a separate, higher highest point, but no single "tail height".
@@ -83,16 +83,14 @@ Each of these is a geometric fact to check any proposed method against.
 
 Each phase lists its facts, the accuracy needed, and what each fact cross-checks or feeds. The order keeps the jig setup to once.
 
-**Expected values.** The catalog currently models the middle Tuning Chip. The expected values below are middle-chip model values, hand-adjusted for the rear chip: about 10 mm more chainstay, and the frame tipped about 0.2° nose-up. They only catch gross misreadings. Once Phase 0 is done, use the model's rear-chip predictions instead.
+**Expected frame measurements.** The predictions below use the size L rear-position chart, the fully extended SID and a 12 mm lower headset cup. The cup height is still an estimate. Record the actual height in Phase 3 and use it for the final comparison.
 
 ### Phase 0: before measurement day
 
-- **The catalog models the rear Tuning Chip.** Recommended before measuring, so that live checks compare against real predictions. It's required before the final analysis. See the [Active Roadmap](../DESIGN.md#7-active-roadmap) for the approach.
-- **RockShox's published static A2C for the SID 110,** for the 29" wheel and Matt's offset, recorded with its source. It gives the expected value for the Phase 3 fork reading.
-- **Open questions to settle at the start:**
-  - how low the window glass reaches, compared with the crank cap height of about 300 mm above the board
-  - whether the glass is double-glazed
-  - whether the bike stand holds the seatpost, bars, or stem, since those come off during the day
+Complete, 2026-11-29.
+
+- **Rear Tuning Chip.** Select **Fenrir Stainless (rear chip)**, size L (`frame=otso-fenrir-stainless-rear&size=L`). Its chart uses a 450 mm chainstay and 72 mm BB drop on the chart fork. The change from the middle position tips the frame nose up by about 0.16° for size L. The other catalog entry is Otso's published middle position. [Derivation and placement check](../../internal/catalog/frame_otso_fenrir_stainless.md#installed-rear-tuning-chip)
+- **Fork identified (HM1).** Matt confirmed model FS-SID-ULT3-D1. RockShox publishes **521 mm axle to crown and 44 mm offset** for the 29-inch, 110 mm version. Use these dimensions for the unloaded prediction. [Owner record](fenrir-measurements-manual.md#phase-0-fork-identification) · [SID fork source record](../../internal/catalog/fork_rockshox_sid.md#sid-ultimate-3p-d1)
 
 ### Phase 1: fork sag
 
@@ -102,6 +100,8 @@ Measured on the floor, before the jig, because Matt has to sit on the bike.
 - **Seatpost sag isn't measured.** The analysis uses Redshift's published 20% sag motion: 6 mm down and 5 mm back along the post, keeping the saddle's angle relative to the post.
 
 ### Phase 2: jig setup, once
+
+At the bike, check what the stand grips so the post and stem can come off without disturbing the setup. If using the window, check whether the glass reaches down to crank-cap height and whether it is double-glazed.
 
 - **The height reference is level and flat.** The board is level lengthwise and across, to about 0.1°, and flat to about 0.5 mm where heights are read.
 - **The axle line is level.** The front and rear axle heights match within 1 mm.
@@ -117,17 +117,14 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
 - **Static HB,** to ±2 mm in X and Y, on both grips.
 - **Bar clamp center,** to ±1.5 mm, so that the clamp-to-HB vector, the handlebar model, is good to about ±1.5 mm in length and ±1° in direction. Expected vector about `(−67, +44) mm`.
 - **Static saddle angle,** a spot check on the flat top of the nose, with the gauge zeroed on the board. It records whether the saddle is nose-level, and it's the reference for restoring in Phase 6.
-- **BB drop below the axle line,** to ±1 mm. Expected about 58–60 mm.
-- **BB to rear axle, horizontal,** to ±1.5 mm. With the BB drop it gives the chainstay length, which directly tests the rear Tuning Chip position (450 mm).
-- **Wheelbase,** to ±2 mm. Expected about 1166 mm.
-- **Fork static A2C,** to ±1.5 mm, with the lower headset cup height. The catalog has no SID 110: Q129 limits fork travel to 100, 120, and 130 mm, and the nearest entry, `sid_100`, uses an unsourced 506 mm. Each 1 mm of A2C tips the frame about 0.05°, which moves the saddle and bars about 0.6 mm and shifts the head tube top. Expected:
-  - RockShox's published value for the SID 110, from Phase 0
-  - about 523 mm on the diagonal from the axle end to the lower cup
-  - a 12 mm lower cup
-- **Fork offset,** 44 or 51 mm, read from the fork's markings or model code rather than measured. The plan has assumed 44 mm. The 7 mm difference changes the head tube's height by about 3 mm, about 0.14° of pitch or 2 mm at the saddle.
+- **BB drop below the axle line,** to ±1 mm. Predicted 58.4 mm with the SID fully extended.
+- **BB to rear axle, horizontal,** to ±1.5 mm. With the BB drop it gives the chainstay length, which directly tests the rear Tuning Chip position (450 mm). Predicted horizontal distance 446.2 mm.
+- **Wheelbase,** to ±2 mm. Predicted 1165.6 mm.
+- **Fork static A2C,** to ±1.5 mm, and lower headset cup height. Compare the fully extended fork with RockShox's 521 mm figure. The model treats this as length along the steerer. Its predicted axle-to-crown diagonal in the bike’s center plane is 522.9 mm. A tape to the side of the cup also needs the side-offset correction. The assumed cup is 12 mm. Each millimeter of fork length changes the frame angle by about 0.05°.
+- **Fork offset confirmed in Phase 0 (HM1):** use 44 mm.
 - **Optional frame landmarks.** These isolate frame errors if a later prediction disagrees.
-  - The seat tube line, which gives the seat tube angle from lengths, several times better than the Klein gauge. Expected about 73.0°, with the seat tube top near `(−143, 469) mm`.
-  - The head tube top. Expected about `(406, 656) mm`.
+  - The seat tube line, which gives the seat tube angle from lengths, several times better than the Klein gauge. Predicted 73.1°, with the seat tube top at `(−142.5, 468.8) mm`.
+  - The head tube top. Predicted `(406.4, 655.9) mm` and a 66.1° head tube angle.
 - **Marks for restoring:**
   - the post's insertion, as a tape ring flush with the seat tube top and a tick across it and the frame
   - the saddle rails' graduations at the Drop Best clamp edges
@@ -176,7 +173,7 @@ Removing the stem disturbs the cockpit, so this phase comes after every on-bike 
 
 ## Analysis after measuring
 
-Phase 0's rear-chip modeling must be done first. Run the analysis in a temporary `scratch_fenrir_check_test.go` in `internal/catalog`, calling the real catalog parts and the `parts` and `assembly` placement code with the measured inputs. Record its exact inputs and outputs here before deleting it.
+Use the rear-position chart identified in Phase 0. Run the analysis in a temporary `scratch_fenrir_check_test.go` in `internal/catalog`, calling the real catalog parts and the `parts` and `assembly` placement code with the measured inputs. Record its exact inputs and outputs here before deleting it.
 
 1. **Static targets.** Record the static BRP, the static HB, and the offset between them, with uncertainty bands.
 2. **Riding targets.** Tip the frame nose-down by the pitch change from the measured fork sag. Then move the saddle by the Redshift sag motion. The Drop Best rides rigidly on the linkage, so it doesn't enter this conversion. The riding saddle angle is the static angle minus the pitch change.

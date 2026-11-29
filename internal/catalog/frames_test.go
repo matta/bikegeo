@@ -11,6 +11,7 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
 )
 
 var wheels = assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm}
@@ -33,18 +34,18 @@ func mustSize(t *testing.T, f catalog.Frame, name string) catalog.FrameSize {
 	return s
 }
 
-// TestFramesRegistry checks the 18 frames, their order, and their size counts.
+// TestFramesRegistry checks the 19 frames, their order, and their size counts.
 func TestFramesRegistry(t *testing.T) {
 	want := map[string]int{
 		"binary-havok": 5, "binary-kinetik": 6, "esker-hayduke": 4, "fairlight-holt-2": 4,
-		"moots-mountaineer": 4, "otso-fenrir-stainless": 5, "revel-el-jefe": 4,
+		"moots-mountaineer": 4, "otso-fenrir-stainless": 5, "otso-fenrir-stainless-rear": 5, "revel-el-jefe": 4,
 		"salsa-cutthroat": 5, "salsa-fargo": 5, "seven-custom": 1, "seven-expedition-926d": 24,
 		"seven-expedition-926f": 24, "sklar-pbj": 5, "sour-pasta-party": 4, "surly-ecr": 3,
 		"surly-krampus": 4, "tumbleweed-sunliner": 4, "turner-venn-ti": 4,
 	}
 	frames := catalog.Frames()
-	if len(frames) != 18 {
-		t.Fatalf("got %d frames, want 18", len(frames))
+	if len(frames) != 19 {
+		t.Fatalf("got %d frames, want 19", len(frames))
 	}
 	total := 0
 	for i, f := range frames {
@@ -58,8 +59,8 @@ func TestFramesRegistry(t *testing.T) {
 		}
 		total += len(f.Sizes)
 	}
-	if total != 115 {
-		t.Errorf("got %d sizes, want 115", total)
+	if total != 120 {
+		t.Errorf("got %d sizes, want 120", total)
 	}
 	if _, ok := catalog.FrameByID("otso-fenrir-stainless"); !ok {
 		t.Error(`FrameByID("otso-fenrir-stainless") not found`)
@@ -296,8 +297,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 2889 || bases != 115 {
-		t.Errorf("got %d fork-list and %d basis placements, want 2889 and 115", placements, bases)
+	if placements != 3049 || bases != 120 {
+		t.Errorf("got %d fork-list and %d basis placements, want 3049 and 120", placements, bases)
 	}
 }
 
@@ -376,6 +377,39 @@ func TestSeatpostBoundsEverySize(t *testing.T) {
 		b := dof.AllowedInsertion()
 		if math.Abs(b.Min()-tc.lo) > 1e-9 || math.Abs(b.Max()-tc.hi) > 1e-9 {
 			t.Errorf("%s/%s with %s: bounds [%v, %v], want [%v, %v]", tc.frame, tc.size, tc.post, b.Min(), b.Max(), tc.lo, tc.hi)
+		}
+	}
+}
+
+func TestFenrirChipChartsDescribeTheSameMainFrame(t *testing.T) {
+	middle := mustFrame(t, "otso-fenrir-stainless")
+	rear := mustFrame(t, "otso-fenrir-stainless-rear")
+	for _, size := range middle.Sizes {
+		dims := mustSize(t, rear, size.Name).ChartDims
+		if dims.ChainstayMm != 450 || dims.BbDropMm != 72 {
+			t.Fatalf("%s rear chainstay/drop = %.1f/%.1f mm", size.Name, dims.ChainstayMm, dims.BbDropMm)
+		}
+		before, err := unpitchedBasisFrameset(size.ChartDims, middle.BasisLowerCup, middle.BasisFork)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := unpitchedBasisFrameset(dims, rear.BasisLowerCup, rear.BasisFork)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The unchanged fork rises by the 2 mm difference in axle height.
+		rise := before.FrontAxle.Origin().VerticalOffsetTo(after.FrontAxle.Origin())
+		if math.Abs(rise-2) > 0.01 {
+			t.Errorf("%s front axle rose %.3f mm, want 2 mm", size.Name, rise)
+		}
+		// Looking from the top of the head tube along the steerer, the BB
+		// and the seat tube top must occupy the same positions on both charts.
+		fromMiddle := before.SteererInWorld().Inverse()
+		fromRear := after.SteererInWorld().Inverse()
+		for _, pair := range [][2]pose.Pose{{before.BB, after.BB}, {before.SeatTubeTop, after.SeatTubeTop}} {
+			if gap := fromMiddle.ApplyPoint(pair[0].Origin()).DistanceTo(fromRear.ApplyPoint(pair[1].Origin())); gap > 0.01 {
+				t.Errorf("%s landmark moved %.3f mm within the main frame", size.Name, gap)
+			}
 		}
 	}
 }

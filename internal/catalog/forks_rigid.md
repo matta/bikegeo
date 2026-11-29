@@ -1,10 +1,26 @@
 # Rigid fork classes and provenance
 
-Source record for `RigidClass` on the commercial rigid forks in `forks.go`
-(Q135, Q137, Q138). A rigid fork's axle-to-crown length is quoted
+Source record for the dimensions and classes of the commercial rigid forks in
+[forks.go](forks.go). A rigid fork's axle-to-crown length is quoted
 "suspension-corrected" when the manufacturer sizes it to replace a suspension
 fork of a given travel. The class groups forks of one effective length so a
 frame that lists one fork also accepts the others of its class.
+
+## Fork dimensions
+
+For adjustable dropouts, each row gives the length and offset at one axle position.
+
+| Catalog ID | Axle to crown | Fork offset | Source |
+| --- | --- | --- | --- |
+| `sunliner_440` | 440 mm | 55 mm | The project's Sunliner notes record both values for the steel unicrown fork. The original manufacturer drawing remains unverified. [Legacy frame notes](legacy_frame_notes.md) |
+| `surly_ecr_468` | 468 mm | 43 mm | 29+ ECR. [Surly ECR specifications](https://surlybikes.com/products/ecr) |
+| `firestarter_deluxe_483` | 483 mm | 51 mm | Salsa gives this pair for the Cutthroat Carbon Deluxe on the 2026 Fargo. Its 2024 Fargo sheet lists the Firestarter Deluxe at 480 mm with 51 mm offset. [2026 Fargo](https://www.salsacycles.com/products/2026-fargo-steel-frameset) · [2024 Fargo](https://www.salsacycles.com/products/2024-fargo-steel-frameset) |
+| `surly_krampus_483` | 483 mm | 47 mm | [Surly Krampus geometry chart, fork length and rake](https://surlybikes.com/products/krampus_2016) |
+| `sklar_steel_485` | 485 mm | 52 mm | [Sklar PBJ steel fork specifications](https://sklarbikes.com/products/pbj-fork-steel-suspension-corrected-29er-fork) |
+| `enve_mountain_boost` | 490 mm | 44 mm | [ENVE Mountain Fork specifications, archived May 2022](https://web.archive.org/web/20220526235331/https://www.enve.com/product/mountain-fork/) |
+| `enve_mountain_boost` | 492 mm | 52 mm | Same ENVE specification, second axle position. |
+| `lithic_carbon_mountain` | 495 mm | 44 mm | [Lithic Mountain Fork dimension drawing](https://cdn.shopify.com/s/files/1/1225/6884/files/Lithic-MTN-FORK_Dimensions_08b7b414-b334-4ef3-9e7d-e76e2634810e.jpg?v=1738005543) |
+| `lithic_carbon_mountain` | 498 mm | 51.5 mm | Same Lithic drawing, second axle position. |
 
 ## Classes and stand-ins
 

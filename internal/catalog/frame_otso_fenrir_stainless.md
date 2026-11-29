@@ -2,7 +2,23 @@
 
 Catalog file: `frame_otso_fenrir_stainless.go`. Gathered 2026-11-21; catalog re-ingested 2026-11-22 (Slice 16e, Q126, Q140–Q143).
 
-The catalog now transcribes S1's nominal middle Tuning Chip chart (`68°` HTA, `75°` STA, `70 mm` BB drop, `440 mm` chainstay, unpublished wheelbases) with `495/51` on the bare head tube, all five published seatpost insertion depths, and `enve_mountain_boost` included in the listed forks. See **Catalog values**, **Chart consistency**, and **Open questions**.
+The middle-position entry (`otso-fenrir-stainless`) transcribes S1's nominal middle Tuning Chip chart (`68°` HTA, `75°` STA, `70 mm` BB drop, `440 mm` chainstay, unpublished wheelbases) with `495/51` on the bare head tube, all five published seatpost insertion depths, and `enve_mountain_boost` included in the listed forks. See **Catalog values**, **Chart consistency**, and **Open questions**.
+
+## Installed rear Tuning Chip
+
+Matt rides the separate rear-position entry (`otso-fenrir-stainless-rear`), size L. Both entries are ordinary fixed charts. S1 gives the endpoints of the chainstay and BB drop ranges as 450 mm and 72 mm. Both drops (70 mm middle, 72 mm rear) describe the chart fork with level axles. Installing a longer fork changes the measured drop.
+
+For each size, locate the front axle at the middle chart's 70 mm height above BB and 51 mm forward of the steering axis, measured perpendicular to it. With the same fork the BB-to-front-axle distance stays fixed. Rotate the frame nose up about BB until that axle is 72 mm high. Rotate the head tube top and both tube directions by that same angle. In these rear-position coordinates the rear axle is 72 mm above BB and 450 mm from it. Tube lengths and insertion limits carry over from the printed chart.
+
+This uses the chart's two drop values directly. Its rounded dimensions already put the 495 mm basis fork's front axle roughly 2 mm above the nominal middle axle line. Treating that mismatch as chip movement would lose most of the 2 mm change we are trying to model. Each entry checks its own chart against the same 495/51 mm basis fork and bare head tube.
+
+Checked 2026-11-29 with a temporary catalog test using the installed frame and the chart-consistency check. The derived nose-up turns from XS through XL were 0.175°, 0.170°, 0.165°, 0.160° and 0.156°. Each rounds to 0.2° at the precision of S2. S1 gives 0.25° and prints the drop endpoints to the nearest millimeter. For L the rear-position reach and stack are 426.20 and 643.20 mm, with head and seat tube angles of 67.840° and 74.840°. These describe the rear position at chart height. All five rear sizes passed the same 495/51 mm bare-head-tube check without allowances. Rear axle-height residuals (front minus rear) were +1.70, +2.43, +1.88, +2.34 and +1.80 mm, respectively, within rounding budgets of ±3.82 to ±4.05 mm. Extra decimal places in the derived chart preserve the rotation for placement. The uncertainty still comes from the rounded Otso figures.
+
+### Matt's installed fork
+
+The static prediction uses the published dimensions for Matt's 29-inch, 110 mm RockShox SID Ultimate 3P. Phase 3 checks the fork length on the bike. [SID fork source record](fork_rockshox_sid.md#sid-ultimate-3p-d1)
+
+For the static prediction, the test mated the installed L frame, the catalog's 12 mm EC44 lower cup and a tapered fork with its axle fixed at the fully extended 521/44 mm position. Both wheel radii were 372 mm. With level axles, the model gave 1165.55 mm wheelbase, 446.19 mm horizontally from rear axle to BB and 58.44 mm BB drop. Relative to BB, the seat tube top was at (−142.49, 468.82) mm and the head tube top at (406.42, 655.88) mm. The head and seat tube angles were 66.094° and 73.094°. The axle-to-crown diagonal in side view was 522.85 mm. The lower cup height remains a workshop check.
 
 ## Sources
 

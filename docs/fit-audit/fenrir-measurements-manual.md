@@ -41,6 +41,10 @@ The running log for the [Fenrir physical check](fenrir-measurements.md). The pla
 - An entry has the ID, the date, the fact it serves, a one-line method, and the raw values as read, before any subtraction. Give each repeat as R1, R2.
 - If a reading is discarded, keep its entry and add why.
 
+## Phase 0: fork identification
+
+- HM1, 2026-11-29. Matt identified his 110 mm RockShox fork as a SID Ultimate 3P, model `FS-SID-ULT3-D1`, serial `49t42942566`. [Fork dimensions](../../internal/catalog/fork_rockshox_sid.md#sid-ultimate-3p-d1) · [Fenrir predictions](../../internal/catalog/frame_otso_fenrir_stainless.md#matts-installed-fork)
+
 ## Phase 1: fork sag
 
 ## Phase 2: jig setup

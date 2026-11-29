@@ -4,7 +4,7 @@ package catalog
 
 import "github.com/matta/bikegeo/internal/parts"
 
-// otsoFenrirStainless returns the Otso Fenrir Stainless.
+// otsoFenrirStainlessMiddle returns the Otso Fenrir Stainless.
 //
 // The frame is a stainless bikepacking frame. S1's geometry chart is transcribed
 // at the nominal middle Tuning Chip position (68° HTA, 75° STA, 70 mm BB drop,
@@ -15,16 +15,126 @@ import "github.com/matta/bikegeo/internal/parts"
 //
 // Source record: frame_otso_fenrir_stainless.md.
 // Legacy notes: legacy_frame_notes.md, section otso-fenrir-stainless.
-func otsoFenrirStainless() Frame {
+func otsoFenrirStainlessMiddle() Frame {
+	return fenrirStainlessChart("otso-fenrir-stainless", "Fenrir Stainless",
+		publishedSize{
+			Name:               "XS",
+			ReachMm:            387,
+			StackMm:            595,
+			HeadTubeAngleDeg:   68,
+			SeatTubeAngleDeg:   75,
+			HeadTubeLengthMm:   90,
+			BbDropMm:           70,  // derived: midpoint of published 68–72 mm range
+			ChainstayMm:        440, // derived: midpoint of published 430–450 mm range
+			SeatTubeLengthMm:   360,
+			MaxPostInsertionMm: 170, // published (S1, S3)
+		},
+		publishedSize{
+			Name:               "S",
+			ReachMm:            403,
+			StackMm:            605,
+			HeadTubeAngleDeg:   68,
+			SeatTubeAngleDeg:   75,
+			HeadTubeLengthMm:   100,
+			BbDropMm:           70,
+			ChainstayMm:        440,
+			SeatTubeLengthMm:   400,
+			MaxPostInsertionMm: 210, // published (S1, S3)
+		},
+		publishedSize{
+			Name:               "M",
+			ReachMm:            416,
+			StackMm:            623,
+			HeadTubeAngleDeg:   68,
+			SeatTubeAngleDeg:   75,
+			HeadTubeLengthMm:   120,
+			BbDropMm:           70,
+			ChainstayMm:        440,
+			SeatTubeLengthMm:   450,
+			MaxPostInsertionMm: 260, // published (S1, S3)
+		},
+		publishedSize{
+			Name:               "L",
+			ReachMm:            428,
+			StackMm:            642,
+			HeadTubeAngleDeg:   68,
+			SeatTubeAngleDeg:   75,
+			HeadTubeLengthMm:   140,
+			BbDropMm:           70,
+			ChainstayMm:        440,
+			SeatTubeLengthMm:   490,
+			MaxPostInsertionMm: 290, // published (S1, S3)
+		},
+		publishedSize{
+			Name:               "XL",
+			ReachMm:            441,
+			StackMm:            660,
+			HeadTubeAngleDeg:   68,
+			SeatTubeAngleDeg:   75,
+			HeadTubeLengthMm:   160,
+			BbDropMm:           70,
+			ChainstayMm:        440,
+			SeatTubeLengthMm:   530,
+			MaxPostInsertionMm: 330, // published (S1, S3)
+		},
+	)
+}
+
+// The rear chart uses Otso's 450 mm chainstay and 72 mm BB drop endpoints.
+// Reach, stack, and both angles are derived for each size in the source record.
+// Tube lengths and maximum insertion depths are Otso's published dimensions.
+func otsoFenrirStainlessRear() Frame {
+	return fenrirStainlessChart("otso-fenrir-stainless-rear", "Fenrir Stainless (rear chip)",
+		publishedSize{
+			Name:    "XS",
+			ReachMm: 385.179, StackMm: 596.181,
+			HeadTubeAngleDeg: 67.8248, SeatTubeAngleDeg: 74.8248,
+			BbDropMm: 72, ChainstayMm: 450,
+			HeadTubeLengthMm: 90, SeatTubeLengthMm: 360, MaxPostInsertionMm: 170,
+		},
+		publishedSize{
+			Name:    "S",
+			ReachMm: 401.203, StackMm: 606.193,
+			HeadTubeAngleDeg: 67.8300, SeatTubeAngleDeg: 74.8300,
+			BbDropMm: 72, ChainstayMm: 450,
+			HeadTubeLengthMm: 100, SeatTubeLengthMm: 400, MaxPostInsertionMm: 210,
+		},
+		publishedSize{
+			Name:    "M",
+			ReachMm: 414.204, StackMm: 624.196,
+			HeadTubeAngleDeg: 67.8350, SeatTubeAngleDeg: 74.8350,
+			BbDropMm: 72, ChainstayMm: 450,
+			HeadTubeLengthMm: 120, SeatTubeLengthMm: 450, MaxPostInsertionMm: 260,
+		},
+		publishedSize{
+			Name:    "L",
+			ReachMm: 426.200, StackMm: 643.196,
+			HeadTubeAngleDeg: 67.8395, SeatTubeAngleDeg: 74.8395,
+			BbDropMm: 72, ChainstayMm: 450,
+			HeadTubeLengthMm: 140, SeatTubeLengthMm: 490, MaxPostInsertionMm: 290,
+		},
+		publishedSize{
+			Name:    "XL",
+			ReachMm: 439.201, StackMm: 661.199,
+			HeadTubeAngleDeg: 67.8439, SeatTubeAngleDeg: 74.8439,
+			BbDropMm: 72, ChainstayMm: 450,
+			HeadTubeLengthMm: 160, SeatTubeLengthMm: 530, MaxPostInsertionMm: 330,
+		},
+	)
+}
+
+// Both charts describe the same frame, headset and fork options. Their precision
+// comes from the original printed chart, including the rounded drop endpoints.
+func fenrirStainlessChart(id, model string, sizes ...publishedSize) Frame {
 	family := frameFamily{
 		// published standard S1 (ZS44/28.6 upper, EC44/40.0 lower); stack is Cane Creek 40 typical EC44 (illustrative)
 		LowerBore:       parts.Bore44Pressed,
 		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	return Frame{
-		ID:           "otso-fenrir-stainless",
+		ID:           id,
 		Manufacturer: "Otso",
-		Model:        "Fenrir Stainless",
+		Model:        model,
 		Year:         2024, // catalog (chart dates to 2022, S2/S4)
 		DefaultSize:  "L",
 		// hypothesis: bare head tube (S1 omits lower cup stack)
@@ -43,68 +153,6 @@ func otsoFenrirStainless() Frame {
 		},
 		// catalog: compatible forks
 		Forks: []Fork{lithicCarbonMountain, enveMountainBoost, sid100, fox34_120},
-		// published S1 nominal middle Tuning Chip chart
-		Sizes: family.sizes(
-			publishedSize{
-				Name:               "XS",
-				ReachMm:            387,
-				StackMm:            595,
-				HeadTubeAngleDeg:   68,
-				SeatTubeAngleDeg:   75,
-				HeadTubeLengthMm:   90,
-				BbDropMm:           70,  // derived: midpoint of published 68–72 mm range
-				ChainstayMm:        440, // derived: midpoint of published 430–450 mm range
-				SeatTubeLengthMm:   360,
-				MaxPostInsertionMm: 170, // published (S1, S3)
-			},
-			publishedSize{
-				Name:               "S",
-				ReachMm:            403,
-				StackMm:            605,
-				HeadTubeAngleDeg:   68,
-				SeatTubeAngleDeg:   75,
-				HeadTubeLengthMm:   100,
-				BbDropMm:           70,
-				ChainstayMm:        440,
-				SeatTubeLengthMm:   400,
-				MaxPostInsertionMm: 210, // published (S1, S3)
-			},
-			publishedSize{
-				Name:               "M",
-				ReachMm:            416,
-				StackMm:            623,
-				HeadTubeAngleDeg:   68,
-				SeatTubeAngleDeg:   75,
-				HeadTubeLengthMm:   120,
-				BbDropMm:           70,
-				ChainstayMm:        440,
-				SeatTubeLengthMm:   450,
-				MaxPostInsertionMm: 260, // published (S1, S3)
-			},
-			publishedSize{
-				Name:               "L",
-				ReachMm:            428,
-				StackMm:            642,
-				HeadTubeAngleDeg:   68,
-				SeatTubeAngleDeg:   75,
-				HeadTubeLengthMm:   140,
-				BbDropMm:           70,
-				ChainstayMm:        440,
-				SeatTubeLengthMm:   490,
-				MaxPostInsertionMm: 290, // published (S1, S3)
-			},
-			publishedSize{
-				Name:               "XL",
-				ReachMm:            441,
-				StackMm:            660,
-				HeadTubeAngleDeg:   68,
-				SeatTubeAngleDeg:   75,
-				HeadTubeLengthMm:   160,
-				BbDropMm:           70,
-				ChainstayMm:        440,
-				SeatTubeLengthMm:   530,
-				MaxPostInsertionMm: 330, // published (S1, S3)
-			},
-		),
+		Sizes: family.sizes(sizes...),
 	}
 }
