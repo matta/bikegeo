@@ -265,6 +265,9 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 
 - Switch catalog `redshift_shockstop_pro` to its `7 mm` static setback and Endurance-manual-inferred `(-6, +5) mm` 20% sag step (see provenance in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md)).
 - Seated fork sag per travel class (`15%` / `20%` / `25%`) and seatpost option fitting.
+- **Matt's SID Ultimate 3P 110.** Add his installed fork, `521 mm` A2C with `44 mm` offset ([fork record](../internal/catalog/fork_rockshox_sid.md)), and add it to the Otso Fenrir Stainless fork list.
+  - **New travel class.** Add `Travel110` to the closed `ForkTravel` set, revising Q129. Settle its row in the travel table above: recommended sag, default sag, seated class sag, and the stand-in rigid class it unlocks. Matt's measured seated sag is `16 mm`, or `14.5%` (HM2).
+  - **Why with this milestone.** The seated class sag work above already revises each travel class, so adding the class here avoids reworking sag twice. The Fenrir check doesn't need it, because its analysis uses the installed fork directly.
 - **One measured handlebar.** bikegeo supports only Matt's Tumbleweed Persuader.
   - **Model.** The bar is the side-view vector from the bar clamp center to the hand point 80 mm from the cut bar end, measured on the Fenrir ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)).
   - **Why.** There's no settled convention for the reference that rise and sweep are quoted from, or for bar roll. Roll also sets grip and wrist orientation. So bikegeo neither derives the bar's position from published specs nor adjusts roll during fitting.
