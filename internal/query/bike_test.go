@@ -352,6 +352,11 @@ func TestBikeEvaluate(t *testing.T) {
 	if top.ForkID != "fox36_sl_120" || top.Placement.Settings.SagPct != 20 {
 		t.Errorf("all forks top = %s sag %v", top.ForkID, top.Placement.Settings.SagPct)
 	}
+	// The level saddle brings the BRP within the setback gate, so a BRP fit
+	// outranks the grip-only fits despite its lower total.
+	if top.Score.Tier != scoring.FitsBRP {
+		t.Errorf("all forks top tier = %v, want %v", top.Score.Tier, scoring.FitsBRP)
+	}
 	near(t, "all forks total", top.Score.Total, 56.258678806, 1e-6)
 	near(t, "all forks gripR", top.Score.GripR, 2.206528297, 1e-6)
 

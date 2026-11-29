@@ -12,6 +12,28 @@ Review: required — verify the physical datums, the sign of the pitch, and agre
 - **Verification** — `make pre-commit` passed. Live HTTP checks confirmed a submitted 0° rail pitch, a fitted +5° pitch, and +5° in the comparison’s inspector links.
 - **Open issues** — Independent review is pending. The Fenrir physical check follows acceptance.
 
+### Independent review (Claude Opus 5.5, 2026-11-28)
+
+The physical datums, the sign of the pitch, and the fitted-to-placed agreement hold. `SaddleLocal` BRP `(+20, +37.25)`, SIT `(−47, +50)`, and nose and tail `+148` / `−127` match the bench record. The +5° rotation is counterclockwise toward the nose, and rail slide follows `(−cos 5°, −sin 5°)`. The fitted BRP places within 1e-9 mm. The unloaded nose station follows the clamped assembly. Fitting reads the angle from `saddle.LevelRailPitchDeg()` with no SQlab constant. The setback estimates inherit the level pitch from the fitted seated frameset, and the apply links serialize the fitted pitch.
+
+One acceptance item is unmet:
+
+- **Ranking changes are not explained.** The acceptance asks for changed ranking expectations to be explained from the resulting placement. The handoff gives none, although the fixture changes are large. For example, the default `fork_options=all` top build moves from `firestarter_deluxe_483` at 0% sag (70.71, GripR 0.94) to `fox36_sl_120` at 20% (56.26, GripR 2.21). A lower total with a worse GripR at the top is consistent only with a tier change, most likely `fits_brp` outranking `fits_grip` now that a level saddle reaches the BRP. The test doesn't assert the tier. The compare matrix also reorders, and the Fenrir leaves row 15. Add one or two lines on the cause, for example the lower BRP height and the +5° rail heading, and assert the new top tier.
+
+Verdict: ready for acceptance once that explanation and tier assertion land. No code defects found.
+
+### Ranking changes (resolved 2026-11-28)
+
+The default `/bike` frame is the Fenrir L. At the parent commit, its `fork_options=all` top build was `firestarter_deluxe_483` at 0% sag, in tier `fits_grip`. With the rails at their rearmost 15 mm, its BRP still missed 46.0 mm in X, well outside the 10 mm gate. Now the top build is `fox36_sl_120` at 20% sag, in tier `fits_brp`. Its BRP misses −10.0 mm in X and −0.1 mm in Y, again with the rails at 15 mm, so it falls just inside the gate. Tiers rank before totals, so this build leads despite its lower total (56.26 vs. 70.71) and worse GripR (2.21 vs. 0.94).
+
+The measured saddle moves the reachable BRP rearward:
+
+- W70 sits 12 mm farther aft on the rails (+20 instead of +32 mm).
+- The +5° rail heading turns BRP's 37.25 mm height back by about 3 mm.
+- The lower BRP height needs less insertion, which extends the post along the seat tube and carries the saddle rearward.
+
+The remaining reduction in the miss comes from the different fork and sag, which pitch the frame differently. The Krampus fixtures already fit BRP exactly and keep their tiers. Their totals change because the fitted rail offset is now near center instead of at a limit. `TestBikeEvaluate` now asserts the `fits_brp` tier of the all-forks top build.
+
 Complete this slice before resuming the Fenrir physical check. Its source is Matt’s 14 cm SQlab 610 ERGOLUX active 2.1. The bench record gives the measurements and their ranges. The design specifies the part and its installation. [Bench measurements](fit-audit/fenrir-measurements-manual.md) · [Saddle contract](DESIGN.md#saddle-internalpartssaddlego)
 
 ## 1. Model the measured saddle
