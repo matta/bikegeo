@@ -99,6 +99,11 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM28 — Board warp, non-drive side, at the head tube.** With the long level laid from axle to axle, the board rises right about where the head tube readings were taken. A **2 mm** shim fits under the level directly under the front axle. No shim fits under it directly under the head tube.
 - **HM29 — Board warp, non-drive side, retaken.** The level laid from axle to axle on the non-drive side, resting naturally. Shim gaps under it at the spots where the heights were read: front axle **2.17 mm**, BB **1.64 mm**, rear axle **0.00 mm**, directly below the head tube **0.00 mm**.
 - **HM30 — Glass.** Matt reports the glass is straight, with no detectable warping or bowing. A plumb bob, a small bolt on sewing thread hung close to the glass, showed no noticeable tilt.
+- **HM31 — BRP height.** From the board to BRP, using the long level and a carpenter's square. Non-drive side: R1 = **103.7 cm**, R2 = **103.8 cm**. Drive side: R1 = **104.0 cm**, R2 = **104.0 cm**.
+- **HM32 — Glass to BRP.** Horizontal. R1 = **59.9 cm**, R2 = **60.0 cm**, R3 = **59.59 cm**.
+- **HM33 — Glass to the saddle's rearmost points.** The tail has a rearmost lobe on each side. Non-drive lobe: **45.2 cm**. Drive lobe: **45.6 cm**. Each measured twice with the same result. Matt checked that the saddle points straight toward the bar.
+- **HM34 — Glass to the front of the saddle.** **73.3 cm**.
+- **HM35 — Board warp under the saddle.** Shim gaps under the long level: non-drive side **2 mm**, drive side **1.4 mm**.
 
 ## Phase 4: stock Redshift head, saddle centered
 

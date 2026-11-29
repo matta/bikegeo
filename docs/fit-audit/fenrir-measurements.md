@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0 and 1 are complete. Phase 2 has the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), and the fork checks (HM18–HM19, HM22–HM27). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. The glass is plumb and straight (HM30), so Phase 2 is complete except for recording that check's resolution. Next: the static BRP. [Workshop readings, HM3–HM30](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0 and 1 are complete. Phase 2 has the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), and the fork checks (HM18–HM19, HM22–HM27). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. The glass is plumb and straight (HM30), so Phase 2 is complete except for recording that check's resolution. Phase 3 also has a first static BRP (HM31–HM35). Next: settle the BRP's open items, then the static saddle angle. [Workshop readings, HM3–HM35](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -137,6 +137,16 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
     - An arm that isn't exactly vertical moves its center by its tilt times the height of the reading below the BB.
     - The glass's lean relative to the board isn't settled yet. At the roughly 60 mm between rear axle height and BB height, 0.5° is 0.5 mm.
 - **Static BRP,** to ±2 mm in X and Y. Cross-check it by a second route that doesn't share its main error source. The saddle's rearmost point is a robust fore-aft reference, and the saddle model ties it to BRP.
+  - **Result so far: about (−222.1, 725.4) mm,** relative to BB in the axle-line frame. Both coordinates carry open items below.
+  - **Height (HM31, HM35).** Raw readings: non-drive 1037.5 mm, drive 1040.0 mm.
+    - Board warp at the saddle, relative to each side's line between the axle spots: −1.58 mm non-drive, −0.92 mm drive. The drive figure assumes the level rested naturally, touching the hump and the rear axle as in HM17's first setup.
+    - Above BB: 723.9 mm from the non-drive side, 726.5–727.2 mm from the drive side. The two sides measure the same centerline point, so their 2.6–3.4 mm disagreement is larger than the ±2 mm target. How the level and square were arranged decides whether the mean is right; it isn't recorded yet.
+  - **Fore-aft (HM32).** R1 and R2 give 599.5 mm from the glass. R3, 595.9 mm, disagrees with them by 3.6 mm, more than the ±2 mm target.
+    - The tail cross-check below favors R1 and R2, so the result uses 599.5 mm: 221.5 mm behind BB on the board, 222.1 mm in the axle-line frame after the 0.05° rotation. With all three readings it's 223.3 mm.
+  - **Tail cross-check (HM33).** The two lobes average to 454.0 mm from the glass. Their 4 mm difference matches the bike's 1.8° turn for lobes about 65 mm either side of center, so the saddle is straight on the bike.
+    - BRP sits 145.5 mm ahead of the tail, against 146–147.5 mm from the saddle model for a rail pitch of 2–8°. That agrees within about 1–2 mm. R3 would make it 144.3 mm.
+    - The model's figure depends a little on the static rail pitch, from the saddle angle reading still to take.
+  - **Nose (HM34), a finding.** The nose is 279 mm ahead of the tail and 133.5 mm ahead of BRP. The bench gives a 275 mm saddle, and the model puts the nose about 128 mm ahead of BRP along the rails. So the nose reading is 4–6 mm long against the bench. Either reading could be off; it doesn't affect BRP.
 - **Static HB,** to ±2 mm in X and Y, on both grips.
 - **Bar clamp center,** to ±1.5 mm, so that the clamp-to-HB vector, the handlebar model, is good to about ±1.5 mm in length and ±1° in direction. Expected vector about `(−67, +44) mm`.
 - **Static saddle angle,** a spot check on the flat top of the nose, with the gauge zeroed on the board. It records whether the saddle is nose-level, and it's the reference for restoring in Phase 6.
