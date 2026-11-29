@@ -58,10 +58,26 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM4 — Local tilt readings.** The uncalibrated Klein read **“0.5% degrees”** on the board under the rear tire and **“0.6%”** on the reference vertical level, in Matt’s wording. The display units and direction of tilt are unconfirmed.
 - **HM5 — Tilt over the wheelbase.** Matt laid a long level on the board lengthwise, spanning the front and rear axle positions. The level is about **10 cm longer than the wheelbase**. The Klein on the long level read **0.2°**. Matt suspects some warp in the board.
 - **HM6 — Instrument comparison.** The bubbles on two levels appeared level when the Klein showed **0.2° to 0.4°**. Matt also confirmed he had completed the end-for-end check on the long level. The cause of the discrepancy is open.
-- **HM7 — Front axle.** With the bike upright, Matt read from the board to the front axle bolt with the ruler at the board's edge, directly below the bolt end, so it had no sideways slant. **36.9 cm** at the bottom edge and **37.25 cm** at the top edge.
-- **HM8 — Rear axle.** Same method as HM7. **36.6 cm** at the bottom edge and **38.3 cm** at the top edge.
+- **HM7 — Front axle.** With the bike upright, Matt read from the board to the front axle bolt with the ruler at the board's edge, directly below the bolt end, so it had no sideways slant. **36.9 cm** at the bottom edge and **37.25 cm** at the top edge. **Discarded** 2026-11-29: its 3.5 mm span fails the bolt-width check (HM11). Replaced by HM10.
+- **HM8 — Rear axle.** Same method as HM7. **36.6 cm** at the bottom edge and **38.3 cm** at the top edge. **Superseded** 2026-11-29 by Matt's retake in HM10.
+- **HM10 — Axle heights, retaken.** Same method as HM7, from the board to the bottom and top edges of each axle bolt end.
+  - Non-drive side rear: **36.4 cm** and **38.3 cm**.
+  - Non-drive side front: **36.85 cm** and **37.7 cm**.
+  - Drive side front: **36.8 cm** and **37.65 cm**.
+  - Drive side rear: not measurable, because the derailleur is in the way.
+- **HM11 — Front axle bolt diameter.** Calipers. R1 = **8.24 mm**, R2 = **8.28 mm**.
+- **HM12 — Board under the BB.** Matt reports the board is flat under the BB, reading **0.2°**, lower on the non-drive side.
 
 ## Phase 3: as ridden, Drop Best installed
+
+- **HM9 — BB height.** Reported 2026-11-29. Matt measured vertically from the board up to the BB on both sides. Non-drive side: **30 cm** and **32.55 cm**. Drive side: **29.9 cm** and **32.6 cm** (Matt's wording: "drive side rear").
+- **HM13 — Glass to BB, drive side.** Horizontal from the rear glass to the near and far edges of the BB on the drive side. R1: **81.3 cm** and **83.7 cm**. R2: **81.3 cm** and **83.6 cm**.
+- **HM14 — Glass to crank arms.** Horizontal from the rear glass to the near and far edges of each crank arm, with that arm pointing down.
+  - Non-drive arm: **79.5 cm** and **84.2 cm**.
+  - Drive arm: **79.9 cm** and **84.8 cm**.
+- **HM15 — Crank arm widths.** Calipers, across each arm in the same direction as its HM14 reading.
+  - Drive arm: R1 = **48.17 mm**, R2 = **48.78 mm**, R3 = **48.21 mm**.
+  - Non-drive arm: R1 = **47.77 mm**, R2 = **47.92 mm**, R3 = **47.59 mm**.
 
 ## Phase 4: stock Redshift head, saddle centered
 

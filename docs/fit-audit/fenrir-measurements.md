@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0 and 1 are complete. In Phase 2, Matt has recorded both axle heights with the bike upright (HM7–HM8). The front reading fails its cross-check, so the next step is to recheck the front axle. [Workshop readings, HM3–HM8](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0 and 1 are complete. Phase 2 has the axle line (HM10–HM11). Phase 3 has the BB height (HM9) and a first BB fore-aft position (HM13–HM15). The BB drop reads 2 mm more than predicted, so the next step is to check the board's lengthwise bow under the BB. [Workshop readings, HM3–HM15](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -104,9 +104,11 @@ Complete, 2026-11-29.
 At the bike, check what the stand grips so the post and stem can come off without disturbing the setup. If using the window, check whether the glass reaches down to crank-cap height and whether it is double-glazed.
 
 - **The height reference is level and flat.** The board is level lengthwise and across, to about 0.1°, and flat to about 0.5 mm where heights are read.
-- **Axle line (HM7–HM8).** The goal is for the axle centers to be level within 1 mm.
-  - The rear reading spans 17.0 mm between the bolt's bottom and top edges, with its center 374.5 mm above the board.
-  - The front reading spans only 3.5 mm. One of its two edges is likely misread, so recheck the front before using the axle line.
+- **Axle line (HM10–HM11).** The goal is for the axle centers to be level within 1 mm. Met: the rear axle is 1.0 mm higher than the front, 0.05° over the wheelbase.
+  - Front center 372.5 mm above the board, the mean of the non-drive side's 372.75 mm and the drive side's 372.25 mm. Each side spans 8.5 mm, against the bolt's 8.26 mm caliper diameter (HM11).
+  - Rear center 373.5 mm, from the non-drive side alone. The drive side is blocked by the derailleur. If the board's cross slope seen at the front also applies at the rear, this reads about 0.25 mm high.
+  - HM7–HM8 are superseded.
+- **Board cross slope (HM12).** 0.2°, lower on the non-drive side, consistent with the non-drive side reading 0.25–0.5 mm higher at the BB and front axle. Pairs of left and right readings cancel it.
 - **The bike is upright,** within about 0.5°.
 - **The fore-aft reference is characterized.** If the window glass is used, measure its lean to about 0.1°, check it for bowing, and measure the bike's angle to it in plan view to about 0.5°. Do this before relying on any reading from the glass.
 
@@ -115,6 +117,15 @@ At the bike, check what the stand grips so the post and stem can come off withou
 Change nothing on the bike before or during this phase. The frame and cockpit don't change in later phases, so every frame and cockpit fact is measured here, once.
 
 - **BB position,** to ±1 mm in X and Y. Every other position is relative to it.
+  - **Height (HM9):** 312.6 mm above the board, the mean of the two sides' midpoints. The non-drive side's midpoint is 312.75 mm and the drive side's is 312.5 mm. Their 0.25 mm agreement means the bike leans less than about 0.1°.
+  - **BB drop: 60.5 mm against the predicted 58.4 mm.** The axle line passes 373.1 mm above the board at the BB. The non-drive side alone gives the same 60.5 mm. The 2.1 mm difference is outside the ±1 mm target. Possible causes, in the order to check them:
+    - The board is crowned under the BB. A crown of b raises the board there and makes the drop read b too large. HM12 is a cross slope, so the lengthwise bow is still unmeasured.
+    - The fork is shorter than 521 mm, or the lower cup is thinner than the assumed 12 mm. Roughly 5–6 mm less fork length would account for it. The Phase 3 A2C reading tests this.
+  - **Fore-aft position (HM13–HM15), not yet final.** 821.0 mm from the glass, the mean of the two downward-pointing crank arms. The non-drive arm's center is 818.5 mm and the drive arm's is 823.5 mm. Each tape span matches its caliper width within 0.8 mm (47.0 against 47.8 mm, and 49.0 against 48.4 mm).
+    - The 5.0 mm left-right difference implies the bike is turned about 1.8° to the glass, seen from above, with the non-drive side nearer. That's outside the 0.5° target. The pair's mean cancels it, but any single-sided reading, such as the rear axle on the non-drive side, needs correcting for it.
+    - The drive-side BB edges (HM13) center at 824.75 mm. That's consistent with the arm mean plus the turn, but which part they measured isn't recorded.
+    - An arm that isn't exactly vertical moves its center by its tilt times the height of the reading below the BB.
+    - The glass's lean relative to the board isn't settled yet. At the roughly 60 mm between rear axle height and BB height, 0.5° is 0.5 mm.
 - **Static BRP,** to ±2 mm in X and Y. Cross-check it by a second route that doesn't share its main error source. The saddle's rearmost point is a robust fore-aft reference, and the saddle model ties it to BRP.
 - **Static HB,** to ±2 mm in X and Y, on both grips.
 - **Bar clamp center,** to ±1.5 mm, so that the clamp-to-HB vector, the handlebar model, is good to about ±1.5 mm in length and ±1° in direction. Expected vector about `(−67, +44) mm`.
