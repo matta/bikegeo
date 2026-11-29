@@ -259,8 +259,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 ## 7. Active Roadmap
 
-1. **[Correct the SQlab saddle model](SLICE24.md) before resuming Fenrir fitting.** Use the measured saddle body and rail-centered landmarks and fit the flat nose level in the riding state.
-2. **Fit Audit Stage 2 & Physical Fenrir Check ([docs/fit-audit/README.md](fit-audit/README.md), after the saddle correction):**
+1. **Fit Audit Stage 2 & Physical Fenrir Check ([docs/fit-audit/README.md](fit-audit/README.md)):**
    - Verify forward placement kinematics against Matt's static Otso Fenrir measurements ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)). The plan lists facts to confirm in phases, and Matt and the agent settle each measurement method live at the bike:
      - **Fork sag**, then a leveled jig set up once.
      - **As ridden, with the FAIR Drop Best.** Directly measure the saddle and hand-point fit targets, the frame, and the cockpit.
@@ -270,7 +269,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
      - **Approach.** The chip moves only the rear axle; the main frame keeps its shape. So keep the middle-position chart and move the rear axle to the published rear-end lengths, a 450 mm chainstay and a 72 mm BB drop. Then recompute reach, stack, and both angles from that geometry, and record the derivation in the source record.
      - **Check.** The recomputed angle change should fall near Otso's published ±0.2–0.25°. A rough hand estimate gives about 0.16°, which fits 0.2° within whole-millimeter rounding of the 72 mm drop.
    - Compare against placements built from the measured installed parts, not stock catalog defaults. This measures Matt's handlebar as a clamp-to-grip vector. The Drop Best isn't modeled.
-3. **Milestone 6: Static/Dynamic Model & Rider Fit Updates (gated on Stage 2 Fenrir check):**
+2. **Milestone 6: Static/Dynamic Model & Rider Fit Updates (gated on Stage 2 Fenrir check):**
    - Switch catalog `redshift_shockstop_pro` to its `7 mm` static setback and Endurance-manual-inferred `(-6, +5) mm` 20% sag step (see provenance and unmeasured-sag status in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md)).
    - Seated fork sag per travel class (`15%` / `20%` / `25%`) and seatpost option fitting.
    - **One measured handlebar.** bikegeo supports only Matt's Tumbleweed Persuader.
