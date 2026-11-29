@@ -67,8 +67,8 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
   - Drive side rear: not measurable, because the derailleur is in the way.
 - **HM11 — Front axle bolt diameter.** Calipers. R1 = **8.24 mm**, R2 = **8.28 mm**.
 - **HM12 — Board under the BB.** Matt reports the board is flat under the BB, reading **0.2°**, lower on the non-drive side.
-- **HM16 — Board bow, non-drive side.** Matt laid the long level along the board from axle to axle, under the non-drive crank. A **1.6 mm** shim slips under the level at the BB before it fills the gap.
-- **HM17 — Board bow, drive side.** There's a crown about **35 cm** behind the front axle.
+- **HM16 — Board warp, non-drive side.** Matt laid the long level along the board from axle to axle, under the non-drive crank. A **1.6 mm** shim slips under the level at the BB before it fills the gap. **Superseded** 2026-11-29 by HM29, because how the level rested wasn't recorded.
+- **HM17 — Board warp, drive side.** There's a crown about **35 cm** behind the front axle.
   - With the level resting on the board: a **2.5 mm** shim fits under it at the front axle, and a **1 mm** shim under the BB.
   - With the level pressed down at the front axle, pivoting on the crown: a **4.4 mm** shim fits under the BB and a **5.8 mm** shim under the rear axle.
 - **Note on the tires.** Matt reports the rear tire is more worn than the front.
@@ -89,6 +89,15 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
   - Drive side, to the edges of the hollow axle's bore: **37.3 cm** and **37.9 cm**. R1 and R2 the same.
   - Non-drive side, to the edges of the axle bolt: **36.15 cm** and **38 cm**. R1 and R2 the same.
 - **HM21 — Rear axle end diameters.** Calipers. Drive side hollow axle bore: **6.18 mm**. Non-drive side axle bolt: **18.5 mm**.
+- **HM22 — Fork extension.** Matt reports the fork doesn't sag under the bike's weight. Pushing down on the front tire while pulling up on the bar extends it **a centimeter or so**. He doesn't know whether this is a setup issue, normal for a fork converted from 120 mm to 110 mm travel, or something else.
+- **HM23 — Fork angle.** Klein gauge on the fork, relative to gravity: **66.6°**, **66.4°**, **66.6°**, **66.7°**.
+- **HM24 — Head tube top, non-drive side.** From the board to the top edge of the head tube, not including the headset cap, sighting horizontally by eye across to the point in the bike's center plane. Rearward, lowest point: **96 cm**. Forward, highest point: **97.4 cm** or **97.5 cm**, which was harder to read.
+- **HM25 — Head tube end diameters.** Lower headset cup: **55 mm**. The frame's head tube at its lower end: **50 mm**.
+- **Method note.** Matt sighted horizontally by eye to each point for HM24, so these readings carry that error.
+- **HM26 — Lower headset cup and head tube bottom, non-drive side.** From the board to each lowest point, sighting horizontally by eye as in HM24. Lowest point of the lower headset cup: **81.4 cm**. Lowest point of the frame's head tube: **82.7 cm**.
+- **HM27 — Head tube top diameter.** Matt reports **50 mm**, the same as at the bottom.
+- **HM28 — Board warp, non-drive side, at the head tube.** With the long level laid from axle to axle, the board rises right about where the head tube readings were taken. A **2 mm** shim fits under the level directly under the front axle. No shim fits under it directly under the head tube.
+- **HM29 — Board warp, non-drive side, retaken.** The level laid from axle to axle on the non-drive side, resting naturally. Shim gaps under it at the spots where the heights were read: front axle **2.17 mm**, BB **1.64 mm**, rear axle **0.00 mm**, directly below the head tube **0.00 mm**.
 
 ## Phase 4: stock Redshift head, saddle centered
 
