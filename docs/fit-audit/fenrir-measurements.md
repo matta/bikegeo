@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0 and 1 are complete. In Phase 2, Matt has recorded both axle readings. The next step is to confirm the front top-edge unit and whether the ruler was vertical or angled. [Workshop readings, HM3–HM8](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0 and 1 are complete. In Phase 2, Matt has recorded both axle heights with the bike upright (HM7–HM8). The front reading fails its cross-check, so the next step is to recheck the front axle. [Workshop readings, HM3–HM8](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -104,7 +104,9 @@ Complete, 2026-11-29.
 At the bike, check what the stand grips so the post and stem can come off without disturbing the setup. If using the window, check whether the glass reaches down to crank-cap height and whether it is double-glazed.
 
 - **The height reference is level and flat.** The board is level lengthwise and across, to about 0.1°, and flat to about 0.5 mm where heights are read.
-- **Axle line (HM7–HM8).** The goal is for the axle centers to be level within 1 mm. If the front top-edge reading was 37.2 cm, the front and rear midpoints are 362.8 and 368.0 mm. That puts the rear 5.2 mm higher relative to the board at each wheel. A matching 3 cm sideways slant at both wheels would change that difference by less than 0.1 mm. The board’s end-to-end tilt still matters for the comparison to horizontal.
+- **Axle line (HM7–HM8).** The goal is for the axle centers to be level within 1 mm.
+  - The rear reading spans 17.0 mm between the bolt's bottom and top edges, with its center 374.5 mm above the board.
+  - The front reading spans only 3.5 mm. One of its two edges is likely misread, so recheck the front before using the axle line.
 - **The bike is upright,** within about 0.5°.
 - **The fore-aft reference is characterized.** If the window glass is used, measure its lean to about 0.1°, check it for bowing, and measure the bike's angle to it in plan view to about 0.5°. Do this before relying on any reading from the glass.
 
