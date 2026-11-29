@@ -88,6 +88,7 @@ Each phase lists its facts, the accuracy needed, and what each fact cross-checks
 ### Phase 0: before measurement day
 
 - **The catalog models the rear Tuning Chip.** Recommended before measuring, so that live checks compare against real predictions. It's required before the final analysis. See the [Active Roadmap](../DESIGN.md#7-active-roadmap) for the approach.
+- **RockShox's published static A2C for the SID 110,** for the 29" wheel and Matt's offset, recorded with its source. It gives the expected value for the Phase 3 fork reading.
 - **Open questions to settle at the start:**
   - how low the window glass reaches, compared with the crank cap height of about 300 mm above the board
   - whether the glass is double-glazed
@@ -119,10 +120,14 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
 - **BB drop below the axle line,** to ±1 mm. Expected about 58–60 mm.
 - **BB to rear axle, horizontal,** to ±1.5 mm. With the BB drop it gives the chainstay length, which directly tests the rear Tuning Chip position (450 mm).
 - **Wheelbase,** to ±2 mm. Expected about 1166 mm.
+- **Fork static A2C,** to ±1.5 mm, with the lower headset cup height. The catalog has no SID 110: Q129 limits fork travel to 100, 120, and 130 mm, and the nearest entry, `sid_100`, uses an unsourced 506 mm. Each 1 mm of A2C tips the frame about 0.05°, which moves the saddle and bars about 0.6 mm and shifts the head tube top. Expected:
+  - RockShox's published value for the SID 110, from Phase 0
+  - about 523 mm on the diagonal from the axle end to the lower cup
+  - a 12 mm lower cup
+- **Fork offset,** 44 or 51 mm, read from the fork's markings or model code rather than measured. The plan has assumed 44 mm. The 7 mm difference changes the head tube's height by about 3 mm, about 0.14° of pitch or 2 mm at the saddle.
 - **Optional frame landmarks.** These isolate frame errors if a later prediction disagrees.
   - The seat tube line, which gives the seat tube angle from lengths, several times better than the Klein gauge. Expected about 73.0°, with the seat tube top near `(−143, 469) mm`.
   - The head tube top. Expected about `(406, 656) mm`.
-  - The fork's crown-to-axle length. Expected about 523 mm on the diagonal from the axle end to the lower cup, with a 44 mm fork offset and a 12 mm lower cup.
 - **Marks for restoring:**
   - the post's insertion, as a tape ring flush with the seat tube top and a tick across it and the frame
   - the saddle rails' graduations at the Drop Best clamp edges
@@ -177,7 +182,7 @@ Phase 0's rear-chip modeling must be done first. Run the analysis in a temporary
 2. **Riding targets.** Tip the frame nose-down by the pitch change from the measured fork sag. Then move the saddle by the Redshift sag motion. The Drop Best rides rigidly on the linkage, so it doesn't enter this conversion. The riding saddle angle is the static angle minus the pitch change.
 3. **idmatch differences,** recorded as a curiosity.
 4. **Post check.** Compare the stock head's setback and its direction, length to the clamp center, and clamp length with the stock Redshift model. Record the insertion.
-5. **Frame check.** Compare the BB drop, chainstay length, wheelbase, and any optional frame landmarks with the model's static placement at the rear Tuning Chip.
+5. **Frame check.** Compare the BB drop, chainstay length, wheelbase, and any optional frame landmarks with the model's static placement at the rear Tuning Chip, using the measured fork A2C and offset. Compare the measured A2C with RockShox's published value.
 6. **Saddle prediction (Phase 4).** From the measured insertion, a centered saddle, and the measured clamp angle, predict BRP and the saddle's rearmost point, and compare them with the measurements. If they disagree, the frame landmarks isolate the frame and the bench readings isolate the post.
 7. **Cockpit check.** With the Phase 5 stem and headset dimensions, predict the bar clamp from the frame and compare it with the measured clamp. Record the clamp-to-HB vector with its uncertainty, both as measured and rotated into the riding state by the fork-sag pitch change. This vector is the handlebar model.
 8. **Updates.** Replace placeholders and targets with measured values:
