@@ -56,16 +56,16 @@ Follow the naming rules in [`AGENTS.md`](../../AGENTS.md). Define what something
 
 ## Physical check on the Fenrir
 
-Record the protocol and results in [`fenrir-measurements.md`](fenrir-measurements.md). It runs in three sessions on one day:
+The plan and results are in [`fenrir-measurements.md`](fenrir-measurements.md). It lists the facts to confirm in phases, and Matt and the agent settle each measurement method live at the bike:
 
-- **As ridden, with the Drop Best.** Measure Matt's static saddle and hand positions directly. These become the fit targets, and the saddle position tests the idmatch report.
-- **With the stock Redshift head and the saddle centered.** The catalog models this post configuration. The model must predict the saddle position from the frame, post, and saddle alone. The session also checks the frame and cockpit.
+- **As ridden, with the Drop Best.** Measure Matt's static saddle and hand positions directly, along with the frame and cockpit. These positions become the fit targets. Matt has changed his fit since the idmatch session, so the comparison with the report is a curiosity.
+- **With the stock Redshift head and the saddle centered (optional).** The catalog models this post configuration. The model must predict the saddle position from the frame, post, and saddle alone.
 - **With the stem off the bike.** Measure the unmarked stem and the hidden headset and spacer dimensions.
 
 The Drop Best isn't modeled. Each comparison with the model follows these rules:
 
 1. **Installed build.** Before measuring, record the inputs the model needs, with the source of each: frame size, Tuning Chip position (the catalog transcribes the middle chip), fork and its static A2C and rake, headset cups, tire size and measured wheel radius, seatpost and insertion, saddle rail offset and pitch, stem length and angle, spacers, handlebar, and bar roll. Values Matt has already confirmed in `RIDER_FIT.md` stay settled, and he isn’t asked for them again.
-2. **Procedure.** Specify the static state: on the floor, no rider, and fork and ShockStop at full extension. Specify how to establish level and frame pitch, the BB datum, and the axes. Then list each landmark to measure, such as wheelbase, BB height, saddle and grip landmarks, and their BB-relative X/Y, along with the expected precision of each.
+2. **Facts and methods.** The plan defines the static state (no rider, fork and ShockStop at full extension), the BB datum, and the axes, and lists each fact to confirm with its required precision. Each method is settled with Matt during measurement and recorded with its reading.
 3. **Comparison.** Run the same build through `bikegeo bike` (or a catalog scratch test where static post/adapter geometry isn't yet in the CLI) and put the model’s prediction next to each measurement. A difference larger than the combined measurement and chart uncertainty is a finding: a model defect, a wrong catalog value, a wrong installed input, or a measurement error.
 
 ## Execution sequence: settle physical model → implement slices → audit solver & surface

@@ -35,83 +35,20 @@ This document contains the manual measurements made against Matt's personal Otso
 
 # Fenrir check readings
 
-Readings for the [Fenrir physical check](fenrir-measurements.md). Each ID matches the plan, which says how to take the reading and what to expect. Write the date at the start of each session. Record raw values before any subtraction, and give R1 / R2 / R3 for readings marked ×3. Note the leveling option used (A floor or B board).
+The running log for the [Fenrir physical check](fenrir-measurements.md). The plan lists the facts to confirm. Methods are settled during measurement, so each entry records how its reading was taken.
 
-## Session 1: as ridden, Drop Best installed
+- Give each reading the next free ID: HM1, HM2, and so on. IDs are unique and never reused, even if a reading is discarded.
+- An entry has the ID, the date, the fact it serves, a one-line method, and the raw values as read, before any subtraction. Give each repeat as R1, R2.
+- If a reading is discarded, keep its entry and add why.
 
-Date: | Leveling option:
+## Phase 1: fork sag
 
-- HM1 BRP mark distance from the nose tip:
-- HM2 Crank cap side offset (ruler-to-seat-tube gap / seat tube diameter):
-- HM3 BB to BRP side mark ×3:
-- HM4 BRP horizontal ×3:
-- HM5 Hand point horizontal ×3:
-- HM6 BRP to bridge top, vertical ×3 (normal / flipped):
-- HM7 Grip diameter:
-- HM8 Bridge thickness:
-- HM9 Rail marks at the Drop Best clamp (front / rear):
-- HM10 Static saddle angle, spot check (nose-up or nose-down):
-- HM11 Seated fork sag:
-- HM12 Crank cap height (Option B only):
-- HM13 BRP height (Option B only):
+## Phase 2: jig setup
 
-## Session 2: stock Redshift head, saddle centered
+## Phase 3: as ridden, Drop Best installed
 
-Date: | Leveling option:
+## Phase 4: stock Redshift head, saddle centered
 
-Post and saddle on the bench:
+## Phase 5: stem off the bike
 
-- HM14 Rail marks at the stock clamp (front / rear):
-- HM15 Shaft lower edge height ×3:
-- HM16 Rear clamp edge height:
-- HM17 Front clamp edge height:
-- HM18 Clamp length:
-- HM19 Rail angle, spot check:
-- HM20 BRP height:
-- HM21 Collar ring to BRP along the shaft ×3:
-- HM22 Shaft bottom to clamp center ×3:
-- HM23 Shaft bottom to collar ring:
-
-Back on the bike:
-
-- HM24 BB to BRP side mark ×3:
-- HM25 BRP horizontal ×3:
-- HM26 Static saddle angle, spot check:
-- HM27 Axle string to BB ×3:
-- HM28 Wheelbase:
-- HM29 Seat tube outer diameter at the top:
-- HM30 BB to seat tube top:
-- HM31 Seat tube top horizontal:
-- HM32 Head tube outer diameter at the top:
-- HM33 BB to head tube top ×3:
-- HM34 Head tube top horizontal ×3:
-- HM35 Lower cup outer diameter:
-- HM36 Front axle end offset (inner dropout face to axle end):
-- HM37 Fork crown to axle:
-- HM38 Lower cup height:
-- HM39 Hand point horizontal ×3:
-- HM40 Bar front horizontal ×3:
-- HM41 Head tube top to bar top, vertical:
-- HM42 Bar top to bridge top, vertical ×3 (normal / flipped):
-- HM43 BRP side mark to head tube top:
-- HM44 Seat tube angle, spot check:
-- HM45 Head tube angle, spot check:
-- HM46 Crank cap height (Option B only):
-- HM47 BRP height (Option B only):
-- HM48 Seat tube top height (Option B only):
-- HM49 Head tube top height (Option B only):
-
-## Session 3: stem off the bike
-
-Date:
-
-- HM50 Stem orientation (rising or falling):
-- HM51 Upper headset height:
-- HM52 Spacers below the stem:
-- HM53 Steerer clamp height:
-- HM54 Steerer bore diameter:
-- HM55 Bar top height:
-- HM56 M ×3:
-- HM57 Klein, top face (optional):
-- HM58 Klein, flipped (optional):
-- HM59 BB to BRP side mark after restoring:
+## Phase 6: restore the riding setup
