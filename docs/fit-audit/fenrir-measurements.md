@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0 and 1 are complete. Phase 2 has the axle line (HM10–HM11). Phase 3 has the BB height (HM9) and a first BB fore-aft position (HM13–HM15). The BB drop reads 2 mm more than predicted, so the next step is to check the board's lengthwise bow under the BB. [Workshop readings, HM3–HM15](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0 and 1 are complete. Phase 2 has the axle line (HM10–HM11). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), and a rough fork length (HM18–HM19). The BB drop reads about 3 mm more than predicted, and the rough fork length suggests a fork about 5 mm shorter than published. The next step is a better check of the fork's length: see the fork entry in Phase 3. [Workshop readings, HM3–HM21](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -108,6 +108,10 @@ At the bike, check what the stand grips so the post and stem can come off withou
   - Front center 372.5 mm above the board, the mean of the non-drive side's 372.75 mm and the drive side's 372.25 mm. Each side spans 8.5 mm, against the bolt's 8.26 mm caliper diameter (HM11).
   - Rear center 373.5 mm, from the non-drive side alone. The drive side is blocked by the derailleur. If the board's cross slope seen at the front also applies at the rear, this reads about 0.25 mm high.
   - HM7–HM8 are superseded.
+- **Board bow (HM16–HM17).** The board dips under the BB rather than crowning. Relative to a straight line between the board points under the two axles, the board under the BB is 1.6 mm low on the non-drive side and 0–0.8 mm low on the drive side.
+  - On the drive side, the two ways of resting the level agree within 0.03 mm at the rear axle but differ by 0.8 mm at the BB, which sets that range.
+  - Correct each BB height reading by its own side's dip before using it.
+- **Tire radii.** Matt reports the rear tire is more worn. Tire radii don't enter the coordinates, which are measured from the axle line.
 - **Board cross slope (HM12).** 0.2°, lower on the non-drive side, consistent with the non-drive side reading 0.25–0.5 mm higher at the BB and front axle. Pairs of left and right readings cancel it.
 - **The bike is upright,** within about 0.5°.
 - **The fore-aft reference is characterized.** If the window glass is used, measure its lean to about 0.1°, check it for bowing, and measure the bike's angle to it in plan view to about 0.5°. Do this before relying on any reading from the glass.
@@ -118,9 +122,10 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
 
 - **BB position,** to ±1 mm in X and Y. Every other position is relative to it.
   - **Height (HM9):** 312.6 mm above the board, the mean of the two sides' midpoints. The non-drive side's midpoint is 312.75 mm and the drive side's is 312.5 mm. Their 0.25 mm agreement means the bike leans less than about 0.1°.
-  - **BB drop: 60.5 mm against the predicted 58.4 mm.** The axle line passes 373.1 mm above the board at the BB. The non-drive side alone gives the same 60.5 mm. The 2.1 mm difference is outside the ±1 mm target. Possible causes, in the order to check them:
-    - The board is crowned under the BB. A crown of b raises the board there and makes the drop read b too large. HM12 is a cross slope, so the lengthwise bow is still unmeasured.
-    - The fork is shorter than 521 mm, or the lower cup is thinner than the assumed 12 mm. Roughly 5–6 mm less fork length would account for it. The Phase 3 A2C reading tests this.
+  - **BB drop: about 61.3 mm against the predicted 58.4 mm, after the board-bow correction (HM16–HM17).**
+    - Non-drive side: 62.1 mm. Drive side: 60.3–61.0 mm, using the non-drive rear axle height lowered 0.5 mm for the cross slope seen at the front.
+    - Uncorrected for bow, both sides gave 60.5 mm. The board dips under the BB, so the correction makes the difference larger, not smaller.
+    - The likeliest cause is a fork shorter than published. Each millimeter of fork length moves the BB about 0.39 mm relative to the axle line, so about 3 mm of drop is about 7–8 mm of fork. The rough HM19 reading, about 5 mm short, accounts for about 1.9 mm of it; see the fork entry below.
   - **Fore-aft position (HM13–HM15), not yet final.** 821.0 mm from the glass, the mean of the two downward-pointing crank arms. The non-drive arm's center is 818.5 mm and the drive arm's is 823.5 mm. Each tape span matches its caliper width within 0.8 mm (47.0 against 47.8 mm, and 49.0 against 48.4 mm).
     - The 5.0 mm left-right difference implies the bike is turned about 1.8° to the glass, seen from above, with the non-drive side nearer. That's outside the 0.5° target. The pair's mean cancels it, but any single-sided reading, such as the rear axle on the non-drive side, needs correcting for it.
     - The drive-side BB edges (HM13) center at 824.75 mm. That's consistent with the arm mean plus the turn, but which part they measured isn't recorded.
@@ -132,8 +137,17 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
 - **Static saddle angle,** a spot check on the flat top of the nose, with the gauge zeroed on the board. It records whether the saddle is nose-level, and it's the reference for restoring in Phase 6.
 - **BB drop below the axle line,** to ±1 mm. Predicted 58.4 mm with the SID fully extended.
 - **BB to rear axle, horizontal,** to ±1.5 mm. With the BB drop it gives the chainstay length, which directly tests the rear Tuning Chip position (450 mm). Predicted horizontal distance 446.2 mm.
+  - **Measured 447.6 mm (HM14, HM20–HM21),** from the BB's 821.0 mm and the rear axle's 373.4 mm from the glass. That gives a chainstay of about 451.7 mm against 450 mm.
+  - The rear axle's two ends center at 376.0 mm on the drive side and 370.75 mm on the non-drive side. Each tape span matches its caliper diameter within 0.2 mm. Their 5.25 mm difference confirms the 1.8° turn found at the crank arms, and their mean cancels it.
+  - Still uncorrected for the glass's lean relative to the board. The crank arm readings sit below axle height, so a glass leaning away at the top would make this distance read short.
 - **Wheelbase,** to ±2 mm. Predicted 1165.6 mm.
 - **Fork static A2C,** to ±1.5 mm, and lower headset cup height. Compare the fully extended fork with RockShox's 521 mm figure. The model treats this as length along the steerer. Its predicted axle-to-crown diagonal in the bike’s center plane is 522.9 mm. A tape to the side of the cup also needs the side-offset correction. The assumed cup is 12 mm. Each millimeter of fork length changes the frame angle by about 0.05°.
+  - **Lower cup (HM18): 12 mm,** as assumed.
+  - **Rough fork length (HM19), low weight.** 518 mm from the axle center to the steerer center at the bottom of the lower cup, measured parallel to the bike's center plane, so no side-offset correction applies. The predicted diagonal is 522.9 mm. With the 44 mm offset, 518 mm is an A2C of about 516.1 mm along the steerer, about 4.9 mm short of 521 mm.
+  - **Cross-checks still to take,** each independent of HM19:
+    - **Bike-weight sag.** Whether the fork is fully extended with only the bike's weight on it. A difference in exposed stanchion between the front wheel on the board and lifted off it would show sag the static model doesn't include.
+    - **Lower cup height above the front axle.** The cup's bottom rim is a circle perpendicular to the steerer. Any two opposite points on it average exactly to the steerer center at the crown race. Its lowest point, at the rear in the center plane, is `r × cos(HTA)` below that center, where `r` is the rim's radius: about 11–12.5 mm for a 54–62 mm rim. The lowest point is an extremum, so it's a robust reference. Predicted center: 458.5 mm above the front axle center in the axle-line frame. Each millimeter of A2C changes it by about 0.91 mm. The front tire fills the space below the cup in the center plane, so a ruler there has to stand beside the tire. Correct the reading for the board's height at the ruler, relative to the board under the front axle reading.
+    - **Head tube top height,** the optional frame landmark below. It's above the fork legs, so nothing blocks it from the side. Each millimeter of fork length moves it about 0.74 mm relative to the axle line. It tests the frame chart and fork together, so with the lower cup reading it separates a fork error from a frame error.
 - **Fork offset confirmed in Phase 0 (HM1):** use 44 mm.
 - **Optional frame landmarks.** These isolate frame errors if a later prediction disagrees.
   - The seat tube line, which gives the seat tube angle from lengths, several times better than the Klein gauge. Predicted 73.1°, with the seat tube top at `(−142.5, 468.8) mm`.

@@ -67,6 +67,13 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
   - Drive side rear: not measurable, because the derailleur is in the way.
 - **HM11 — Front axle bolt diameter.** Calipers. R1 = **8.24 mm**, R2 = **8.28 mm**.
 - **HM12 — Board under the BB.** Matt reports the board is flat under the BB, reading **0.2°**, lower on the non-drive side.
+- **HM16 — Board bow, non-drive side.** Matt laid the long level along the board from axle to axle, under the non-drive crank. A **1.6 mm** shim slips under the level at the BB before it fills the gap.
+- **HM17 — Board bow, drive side.** There's a crown about **35 cm** behind the front axle.
+  - With the level resting on the board: a **2.5 mm** shim fits under it at the front axle, and a **1 mm** shim under the BB.
+  - With the level pressed down at the front axle, pivoting on the crown: a **4.4 mm** shim fits under the BB and a **5.8 mm** shim under the rear axle.
+- **Note on the tires.** Matt reports the rear tire is more worn than the front.
+- **HM18 — Lower headset cup.** **12 mm**.
+- **HM19 — Fork length, unloaded.** From the center of the front axle bolt to the approximate center of the steerer at the bottom of the lower headset cup, measured parallel to the bike's center plane, by eyeballing a line perpendicular to the steerer across a large gap. R1 = **51.8 cm**, R2 = **51.8 cm**, taken two different ways. It reads the same on both sides. Matt rates it rough and asks that it get low weight: the gap made the perpendicular hard to judge, and the distance is beyond what his eyes can focus on clearly.
 
 ## Phase 3: as ridden, Drop Best installed
 
@@ -78,6 +85,10 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM15 — Crank arm widths.** Calipers, across each arm in the same direction as its HM14 reading.
   - Drive arm: R1 = **48.17 mm**, R2 = **48.78 mm**, R3 = **48.21 mm**.
   - Non-drive arm: R1 = **47.77 mm**, R2 = **47.92 mm**, R3 = **47.59 mm**.
+- **HM20 — Glass to rear axle.** Horizontal from the rear glass to the near and far edges of each axle end.
+  - Drive side, to the edges of the hollow axle's bore: **37.3 cm** and **37.9 cm**. R1 and R2 the same.
+  - Non-drive side, to the edges of the axle bolt: **36.15 cm** and **38 cm**. R1 and R2 the same.
+- **HM21 — Rear axle end diameters.** Calipers. Drive side hollow axle bore: **6.18 mm**. Non-drive side axle bolt: **18.5 mm**.
 
 ## Phase 4: stock Redshift head, saddle centered
 
