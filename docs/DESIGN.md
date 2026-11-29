@@ -164,7 +164,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `SteererPort` owns both `SpacersJoint()` and `StemExtensionJoint(spacersMm, clampHeightMm, angleDeg, lengthRange)`, sharing the exact steerer-clamp center datum (`UpperStackMm + spacersMm + clampHeightMm/2`, turned `−90° + angleDeg`) with `MountStem` so continuous stem fitting and forward stem placement can never diverge.
 - **Handlebar (`HandlebarLocal`):**
   - Origin `(0, 0)` at `BarClamp` center, `+X` forward at `0°` roll, `+Y` upward along rise/upsweep.
-  - `Handlebar` separates 3D bar geometry (`StockWidthMm`, `CurrentWidthMm`, `GripInsetMm`, `BendStartMm`, `StatedRiseMm`, `RiseMode` [`standard_knuckle` or `bar_end_center`], `BacksweepDeg`, `UpsweepDeg`) from its analytical 2D sagittal projection `GripInBar() pose.Point` (at `HandLateralMm = effectiveWidth/2 − GripInsetMm`, with `sweptSpan = max(0, HandLateralMm − BendStartMm)`). Catalog handlebars standardize on `GripInsetMm = 80 mm` (`8 cm` from the cut bar end).
+  - `Handlebar` separates 3D bar geometry (`StockWidthMm`, `CurrentWidthMm`, `GripInsetMm`, `BendStartMm`, `StatedRiseMm`, `RiseMode` [`standard_knuckle` or `bar_end_center`], `BacksweepDeg`, `UpsweepDeg`) from its analytical 2D sagittal projection `GripInBar() pose.Point` (at `HandLateralMm = effectiveWidth/2 − GripInsetMm`, with `sweptSpan = max(0, HandLateralMm − BendStartMm)`). Catalog handlebars standardize on `GripInsetMm = 80 mm` (`8 cm` from the cut bar end). This inset is the convention used in bikegeo for swept handlebars. The idmatch report measured the grip center on a flat bar with 0° sweep so the inset is not relevant. [Handlebar reference point](RIDER_FIT.md#handlebar-reference-point)
   - `MountHandlebar` locks physical `rollTurnFromStem` relative to `Stem` (computed via `BarTurnForWorldRoll` when orienting the bar in `DynamicWorld`, where positive `BarRollDeg` rolls the top clockwise = `−BarRollDeg` CCW).
 
 ---
@@ -261,10 +261,22 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 1. **[Correct the SQlab saddle model](SLICE24.md) before resuming Fenrir fitting.** Use the measured saddle body and rail-centered landmarks and fit the flat nose level in the riding state.
 2. **Fit Audit Stage 2 & Physical Fenrir Check ([docs/fit-audit/README.md](fit-audit/README.md), after the saddle correction):**
-   - Verify forward placement kinematics and reconcile Matt's physical static Otso Fenrir measurements ([fenrir-measurements.md](fit-audit/fenrir-measurements.md), thawed and reconciled) against the matching installed component and static placements — accounting for the installed FAIR Drop Best rear assembly, the measured handlebar cut width (with catalog and workshop standardized on `80 mm` grip inset), and converting straight crown-to-axle tape readings to steerer-parallel fork A2C rather than comparing directly against stock catalog defaults.
+   - Verify forward placement kinematics against Matt's static Otso Fenrir measurements ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)) in three sessions:
+     - **As ridden, with the FAIR Drop Best.** Directly measure the saddle and hand-point fit targets.
+     - **With the stock Redshift head and the saddle centered.** Predict the saddle position from the frame, post, and saddle, and check the frame and cockpit.
+     - **With the stem off the bike.** Measure the stem and headset.
+   - **Before the comparison, model the Fenrir at its rear Tuning Chip position**, the position Matt rides. The catalog has transcribed the middle chip since the 2026-11-22 re-ingest, because Otso publishes exact values only for the middle position.
+     - **Approach.** The chip moves only the rear axle; the main frame keeps its shape. So keep the middle-position chart and move the rear axle to the published rear-end lengths, a 450 mm chainstay and a 72 mm BB drop. Then recompute reach, stack, and both angles from that geometry, and record the derivation in the source record.
+     - **Check.** The recomputed angle change should fall near Otso's published ±0.2–0.25°. A rough hand estimate gives about 0.16°, which fits 0.2° within whole-millimeter rounding of the 72 mm drop.
+   - Compare against placements built from the measured installed parts, not stock catalog defaults. This measures Matt's handlebar as a clamp-to-grip vector, and converts the tape's crown-to-axle diagonal to steerer-parallel fork A2C. The Drop Best isn't modeled.
 3. **Milestone 6: Static/Dynamic Model & Rider Fit Updates (gated on Stage 2 Fenrir check):**
    - Switch catalog `redshift_shockstop_pro` to its `7 mm` static setback and Endurance-manual-inferred `(-6, +5) mm` 20% sag step (see provenance and unmeasured-sag status in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md)).
-   - Seated fork sag per travel class (`15%` / `20%` / `25%`), single rider-chosen handlebar at `0°` dynamic roll, and seatpost option fitting.
+   - Seated fork sag per travel class (`15%` / `20%` / `25%`) and seatpost option fitting.
+   - **One measured handlebar.** bikegeo supports only Matt's Tumbleweed Persuader.
+     - **Model.** The bar is the side-view vector from the bar clamp center to the hand point 80 mm from the cut bar end, measured on the Fenrir ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)).
+     - **Why.** There's no settled convention for the reference that rise and sweep are quoted from, or for bar roll. Roll also sets grip and wrist orientation. So bikegeo neither derives the bar's position from published specs nor adjusts roll during fitting.
+     - **Riding state.** The vector keeps the world orientation measured on the Fenrir, rotated by the Fenrir's fork-sag pitch change. Each build installs the bar at whatever roll gives that orientation. The bar then stays clamped to the stem when the build unloads.
+     - **Removals.** Remove the other catalog handlebars, handlebar options, the bar roll input, the rise, sweep, and upsweep projection, and the handlebar sweep score attribute.
    - Saddle-to-cockpit coupling (`coupledHbTarget = BRP_dynamic + (HB_target − BRP_target)`).
    - Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop proximity warnings (`≤ 30 mm` insertion margin, `≤ 5 mm` usable rail slide), and `SIT` / `BRP.x` terminology updates.
    - Fit Audit Stages 4–6 (solver proof, ranking/sensitivity audit, end-to-end surface audit).

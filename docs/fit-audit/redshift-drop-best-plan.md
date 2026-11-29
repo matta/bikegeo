@@ -1,6 +1,6 @@
 # Modeling Plan: Redshift ShockStop PRO + FAIR Drop Best Seatpost
 
-Status: Planned 2026-11-28 — **all six seatpost model parameters measured/settled; documentation only (not yet implemented)**.
+Status: **Shelved 2026-11-28. Don't implement.** The Fenrir check now measures the saddle position directly with the Drop Best installed, and it tests the seatpost model with the stock Redshift head instead. This file remains as the record of the Drop Best bench measurements. [Fenrir physical check](fenrir-measurements.md)
 
 ## 1. Goal
 

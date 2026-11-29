@@ -1,6 +1,6 @@
 # Matt's Rider Fit: Facts and Measurement Provenance
 
-This is the persistent record of Matt's fit history, confirmed directly by Matt on 2026-11-15, with saddle measurements clarified on 2026-11-16. Consult it before asking about his saddle, seatpost, fit measurements, or transfer procedure. The facts below are established history; the biomechanical suitability of the resulting position remains open to testing.
+This is the persistent record of Matt's fit history, confirmed directly by Matt on 2026-11-15, with saddle measurements clarified on 2026-11-16. Consult it before asking about his saddle, seatpost, handlebar reference point, fit measurements, or transfer procedure. The facts below are established history; the biomechanical suitability of the resulting position remains open to testing.
 
 ## Confirmed Equipment
 
@@ -42,6 +42,14 @@ Confirmed by Matt on 2026-11-20: `(481, 726) mm` represents the physical hand gr
 
 The report values document the tested setup; they do not establish that 219 mm is uniquely optimal or that nearby saddle positions were compared.
 
+### Handlebar reference point
+
+Matt confirmed these facts on 2026-11-28. The question had already come up several times, so don't ask it again.
+
+- **The fitter's definition.** The idmatch fitter told Matt verbally that the report's handlebar position is the center of the grip on a flat bar with 0° sweep. On a straight bar with no sweep, the grip center lies on the bar's centerline in side view, so it matters little where along the grip the point is taken.
+- **Matt's convention on his swept bar.** On his Tumbleweed Persuader, the backsweep moves the side-view position as the hand moves along the grip. Matt chose the point 80 mm inward from each cut bar end. This is his convention, not the fitter's. The catalog applies the same 80 mm inset to every handlebar. [Catalog handlebars](../internal/catalog/handlebars.go)
+- **What follows.** The report's HandGrip `(481, 726) mm` belongs to the jig's flat bar. A hand position measured 80 mm in on the Persuader belongs to a different bar. A difference between them shows where the hands sit on two bars and isn't evidence of a measurement error by itself.
+
 ## Saddle Measurements and Derived SIT Coordinates
 
 **SIT** denotes the physical saddle landmark at the front foot of the raised rear lip, on the middle seating shelf. It is a support reference, not an independently measured location of Matt's pelvis, sit bones or contact-pressure center. **W70** names the saddle-local longitudinal station of the physical BRP landmark; bicycle-relative BRP coordinates describe that landmark after installation. BRP is not a term reserved for bicycle-coordinate values.
@@ -58,5 +66,6 @@ This example uses the report BRP as a target for a level-nose riding setup. The 
 - He installed the Drop Best in the rearward-offset orientation and lowered the saddle to preserve his intended BB-to-sit-bone distance. The exact before/after coordinates have not been supplied.
 - Moving the saddle back made him feel **more solidly supported in the saddle, rather than falling forward**.
 - That support made reaching farther forward feel more comfortable, prompting a stem change from **80 mm to 110 mm**. The longer-stem setup felt better again.
+- **Matt has changed his fit himself since the idmatch session** (confirmed 2026-11-28). The Fenrir's current saddle and hand positions aren't expected to match the report, so comparing them with it is a curiosity, not a correctness check.
 - The idmatch session subsequently assessed the copied position described above. Matt has limited ride time on the final setup and wants more scrutiny before basing a roughly $5,500 custom frame on it.
 - Matt explicitly considers it possible that a smaller rearward saddle movement would also have worked. His preferred setback range remains untested; do not convert the current target into a claim of proven physiological necessity.

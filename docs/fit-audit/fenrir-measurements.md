@@ -1,376 +1,278 @@
-# Fenrir physical check & component measurements
+# Fenrir physical check
 
-Status: Active — thawed and reconciled with the package-sealed `parts` / `assembly` codebase, 2026-11-28 (ready for measurement).
+Status: Active. Rewritten 2026-11-28 as three sessions and ready for measurement.
 
 ## Purpose
 
-Before using `bikegeo` to specify a custom frame, we measure Matt's physical Otso Fenrir to establish primary ground truth and verify our geometry engine against a real bicycle:
+This check measures Matt's Otso Fenrir to answer three questions:
 
-1. **Establish a new, primary fit baseline directly from the Fenrir:**
-   - We do not trust the earlier idmatch fit report as a primary source and expect this effort to produce new, distinct saddle (`BRP`) and hand (`HB`) coordinates directly from the physical bike. Comparing against the idmatch report afterward is strictly a secondary sanity check ([`RIDER_FIT.md`](../RIDER_FIT.md)).
-   - This session directly establishes the unloaded static baseline (plus seated fork sag). The dynamic riding targets used by `bikegeo` are derived afterward from that static baseline using measured fork sag and Redshift's documented seatpost sag; dynamic seatpost sag is not measured here.
-2. **Validate `bikegeo`'s physical geometry model against reality:**
-   - Check that `bikegeo` models a real bicycle accurately—especially its 3D-to-2D handlebar projection ([`parts.NewHandlebar`](../../internal/parts/handlebar.go) / `ClampedHandlebar.Place`), as well as the stem/cockpit ([`parts.MountStem`](../../internal/parts/stem.go) / `ClampedStem.Place`) and bare Otso Fenrir frame geometry ([`assembly.MateFrameset`](../../internal/assembly/frameset.go) / `(*Frameset).Place(bounds.Static)`).
-   - Resolve genuine unknowns on Matt's current build, specifically the installed stem's uncertain length (probably `100 mm` or `110 mm`) and unknown angle, the handlebar's cut width, and the exact spacer stack.
-3. **Replace guessed or suspect catalog constants with verified physical values:**
-   - The SQlab 610 W70 station and rail-to-BRP height use the November 28 bench measurements. The headset upper stack (`11 mm`) and stock Redshift clamp length (`30 mm`) remain catalog estimates to verify. [Saddle bench measurements](fenrir-measurements-manual.md) · [Headset stack](../../internal/parts/stem.go) · [Seatpost catalog](../../internal/catalog/seatposts.go)
-   - *(Scope note: because the FAIR Drop Best replaces the Redshift ShockStop PRO's original saddle-rail jaw, verifying the stock Redshift seatpost's static setback on the bike is out of scope while the Drop Best remains installed; static and dynamic Redshift linkage geometry remains on Redshift's published specifications in [`seatpost_redshift_shockstop_pro.md`](../../internal/catalog/seatpost_redshift_shockstop_pro.md).)*
+1. **Where does Matt sit and hold the bar today?** Session 1 measures the saddle reference point (BRP) and the hand point (HB) on the bike as ridden. These positions become his measured fit targets.
+2. **Can `bikegeo` predict a real bike from its parts?** Session 2 puts the stock head back on the Redshift post. The catalog models the stock post, unlike the Drop Best. The model then has to predict where the saddle lands from the frame, the post, and the saddle alone. The session also checks the frame and cockpit. Every seatpost model, rigid or suspension, goes through the same placement code, so this session checks that code for other posts too.
+3. **What are the stem and headset dimensions?** Session 3 takes the stem off the bike and measures the parts that aren't marked or visible.
 
----
+The Drop Best stays out of the model. Session 1 measures the saddle directly instead of predicting it, so errors in modeling the adapter can't affect any result. Its [modeling plan](redshift-drop-best-plan.md) is shelved.
 
-## Approach
+All three sessions fit in one workshop day, in order: Session 1, swap the post head, Session 2, Session 3, then restore the riding setup.
 
-### 1. Measure every component boundary in the kinematic chain so errors cannot hide or cancel
+## Recording
 
-Instead of measuring only the endpoints (`BRP` and `HB`) and guessing which component caused a discrepancy, we measure the intermediate attachment landmarks along both branches of the kinematic tree:
+- Every reading has an ID of the form `HM1`, `HM2`, and so on. IDs are unique and never reused.
+- Record readings in [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md) under the same ID, with the date. This plan says how to take each reading and what to expect; the manual holds the values.
+- Record the raw number as read, before any subtraction. For a reading marked **×3**, record all three as R1, R2, R3.
 
-- **Rear branch:** `BB` → **`SeatTubeTop`** (checks bare frame seat tube) → **`BRP`** (measures Matt's actual static saddle coordinate directly on the SQlab 610, bypassing the unmodeled Drop Best).
-- **Front branch:** `BB` → **`HeadTubeTop`** (checks bare frame reach and stack) → **`BarClamp`** (checks headset stack, spacers, and stem length/angle) → **`HB`** (checks handlebar rise, backsweep, upsweep, and roll in isolation).
+## Conventions
 
-### 2. Why no parts need to be unbolted or swapped
+- **Static state.** No rider is on the bike, and the fork and seatpost are fully extended. Leave the RockShox SID 110 installed.
+- **Tuning Chip.** The rear dropout Tuning Chip is in its rearmost position (450 mm chainstay). Leave it there.
+- **Coordinates.** The origin is the bottom bracket axis (BB). X points forward, Y points up, and both are measured on the leveled bike in its center plane.
+- **The BB point.** The crank bolt center on the non-drive side lies on the BB axis. Use it as the start of every tape reading from the BB and as the hanging point of the BB plumb string. Rotate the cranks so the arm and pedal don't block a string or tape.
+- **Tape readings.** A tape's sliding hook has 0.5–1.5 mm of play. For every point-to-point tape reading, hold the 100 mm mark on the starting point and subtract 100 mm afterward.
+- **Side offsets.** A tape between two points at different distances from the center plane reads long. From the crank bolt, about 85 mm out, to the saddle crosshair, the error is about 5 mm. The readings note which offsets to record. Part C uses `in-plane distance = √(tape² − Δz²)`, where Δz is the difference between the two points' side offsets.
+- **Horizontal positions.** Run a strip of masking tape along the floor under the bike, parallel to it. Hang a weighted string from each landmark and mark the tape where the weight points; one of these marks is the BB mark. Measure from the BB mark to each other mark along the strip.
+  - The strings must clear the tires, fork, and frame. Hang each from a ruler or square taped to the landmark and sticking out sideways, square to the bike. A sideways offset doesn't change the fore-aft position.
+  - The floor under the strip only needs to be flat, not level. A 1° slope changes a 700 mm distance by about 0.1 mm.
+- **Centers of holes.** Don't estimate the center of a hole or socket by eye. Measure to its two opposite edges and average.
+- **Repeat readings.** Readings marked **×3** dominate the uncertainty of a result. Rehang the string, or reposition the tape or level, before each one.
+- **Level readings.** Take each reading of the long level twice, flipping the level end-for-end between them, and average. Flipping cancels any error in the vial.
+- **Angles are spot checks.** No result depends on a Klein gauge reading. Each angle the analysis needs is either worked out from lengths, or barely affects its result. Klein readings confirm those results.
+- **Expected values.** The catalog models the middle Tuning Chip. The expected values below are those middle-chip model values hand-adjusted for the rear chip: about 10 mm more chainstay, and the frame tipped about 0.2° nose-up. They're meant only to catch gross misreadings. Part C recomputes every prediction once the catalog models the rear chip; see the [Active Roadmap](../DESIGN.md#7-active-roadmap).
 
-- **Leave the FAIR Drop Best bolted to the Redshift post (and the SQlab 610 clamped in the Drop Best):**
-  - Because the Drop Best replaces the Redshift post's original saddle-rail jaw, we do **not** try to measure a stock Redshift `RailPivot` on the bike (static Redshift setback and head stack stay on Redshift's published specs).
-  - Instead, we tape the exact `SeatTubeTop` collar line on the shaft, slide the assembled `Redshift + Drop Best + SQlab 610` unit out as one piece for the mandatory flat-surface bench measurement of `SeatTubeTop → BRP` in `parts.SeatTubeCollar` coordinates (origin at `SeatTubeTop`, `+X` up the shaft, `+Y` perpendicular rearward — Part A1), and then reinstall it flush to the tape mark before Part B.
-  - Measuring `BB → BRP` directly on the bike in Part B (`B3`) and cross-checking it against `SeatTubeTop + bench(SeatTubeTop → BRP)` (**Closure 4**) locks down Matt's actual static riding saddle position `BRP_static`. When converting `BRP_static` to `BRP_dynamic` ([`brp-transfer.md` Section 3.C](brp-transfer.md#c-static--dynamic-target-conversion-source-bike-static-measurements--dynamic-targets)), the Drop Best is a rigid clamp attached to the top of the Redshift linkage: it rotates about `BB` with fork sag and translates by `(-6, +5) mm` in `parts.SeatpostLocal` / `parts.SeatTubeCollar` (`TranslateLocal(-6, +5)` along the dynamic seatpost shaft) with Redshift linkage sag, so its internal offset cancels out completely.
-- **Leave the RockShox SID 35 mm (110 mm) fork installed:**
-  - Do not swap in the Lithic rigid fork. To [`assembly.MateFrameset`](../../internal/assembly/frameset.go) and `(*Frameset).Place`, a fork is completely determined by its axle position `AxleInFork(state)` in `parts.ForkLocal`: `(A2cMm, RakeMm)` where `A2cMm` runs **parallel to the steerer axis** and `RakeMm` (`44 mm`) runs forward perpendicular to the steerer. Measuring the installed SID 110's straight crown-to-axle chord `d_crown_axle` (converted to steerer-parallel `StaticA2cMm = sqrt(d_crown_axle² − RakeMm²)`) and its actual seated O-ring sag in millimeters tests the frame as built and captures the true pitch and fork sag of Matt's riding setup.
+## Leveling the bike
 
-### 3. Why we use an axle-leveled datum and a center-plane `HB` bridge instead of floor/wall or 3D grip triangulation
+Level the bike so the line between the two axle centers is horizontal. Leveling the axle line, rather than the floor, keeps floor slope out of every reading. A 1° error would move the saddle's measured setback by about 13 mm.
 
-1. **Old-house floor and wall slopes:** Measuring coordinates blindly from an unlevel floor or an out-of-plumb wall injects floor pitch and wall tilt into every horizontal and vertical span. Shimming one tire until a **long level held across the front and rear axle centers** reads level (`0°`, verified by flipping the level `180°` end-for-end) establishes the bike's true `bounds.StaticWorld` horizontal axis (`+X`) independently of room slope.
-2. **Flat-floor vertical heights for `LeveledBbDropMm` instead of 3-chord triangle solving (`6.8×` lower uncertainty):** Because the unloaded base triangle `(RearAxle, BB, FrontAxle)` is very flat (`~56.6 mm` drop over a `1156 mm` wheelbase with the taller SID 110 fork), inferring `LeveledBbDropMm` from the three chord lengths (`c = d(RearAxle, BB)`, `f = d(BB, FrontAxle)`, `w = d(RearAxle, FrontAxle)`) amplifies chord errors by **`4.8×`** (`∂(BbDrop)/∂c = +4.84`, `∂(BbDrop)/∂f = +4.81`, `∂(BbDrop)/∂w = -4.80`), producing an unusable **`±16.4 mm` 95% error band**. Instead, checking that a `1.2 m` strip of floor beneath the tires is **flat** (no gap under the long level laid on the floor) and measuring vertical heights from the flat floor to the rear axle (`y_rear`), front axle (`y_front`), and `BB` center (`y_bb`) gives:
-   - `LeveledBbDropMm = (1 − α) · y_rear + α · y_front − y_bb`, where `α = c / (c + f) ≈ 0.379` (which reduces to `(y_rear + y_front)/2 − y_bb` when the floor itself is level so `y_rear = y_front`, and automatically cancels any linear floor slope when interpolated at `α`).
-   - That cuts the 95% error band on `LeveledBbDropMm` by **`6.8×`, from `±16.4 mm` down to `±2.42 mm` (`1σ = ±1.24 mm`)**, and turns the measured wheelbase `w` into an overdetermined closure check: `r_wheelbase = w − (sqrt(c² − h²) + sqrt(f² − h²))`.
-3. **3D lateral parallax at the handlebar (`Z ≈ ±320 mm`):** [`parts.NewHandlebar`](../../internal/parts/handlebar.go) computes the lateral grip coordinate `HandLateralMm = effectiveWidth/2 − GripInsetMm` (`320 mm` outboard of the frame's `Z = 0` center plane on an uncut `800 mm` bar at the `80 mm` workshop grip mark) and orthographically projects `GripInBar()` onto the 2D center plane `(X_HB, Y_HB, Z = 0)`. Stretching a tape measure diagonally in 3D from `BB` or `FrontAxle` (`Z ≈ 0`) out to a grip at `Z = ±320 mm` measures the 3D hypotenuse `sqrt(X² + Y² + 320²)`, adding **~`57 mm` of systematic 3D error**. Bridging a straight dowel/ruler across the top of the left and right `80 mm` grip marks physically performs that exact 3D → 2D projection: the top surface at its midpoint sits at `(X_HB, Y_HB + D_grip/2 + t_bridge, Z = 0)` right in the bicycle's center plane behind the stem.
-4. **Eliminating tube-center eyeballing and 1.2-meter stretches:** Resting the horizontal level on the top surface of the `HB` centerline bridge and subtracting `center_offset = D_grip/2 + t_bridge` (half the caliper-measured grip OD plus the bridge thickness) locates the exact center of the handlebar tube without eyeballing, and measuring `BRP → HB`, `BarClamp → HB`, and `HeadTubeTop → BarClamp` across the top of the bike with the horizontal long level avoids 1.2-meter diagonals from the axles.
+**Option A: on the floor.**
+- Find a flat strip of floor about 1.2 m long. Lay the long level on it to confirm there are no dips or crowns.
+- Stand the bike on the strip and hold the long level across both axle centers. Shim under one tire until the level reads level.
+- If the axle ends stick out far enough, rest the level on them to free both hands.
 
-### 4. High-value physical measurement discipline
-
-To keep every derived coordinate inside a known, tight uncertainty band without wasting effort on low-sensitivity inputs, apply four workshop rules:
-
-1. **`100 mm` "burned-decimeter" zero offset on tape-measure chords:** A tape measure's sliding metal hook has `0.5–1.5 mm` of play. For every critical point-to-point chord (`d(BB, BRP)`, `d(BB, HeadTubeTop)`, `d(BB, SeatTubeTop)`, `d(RearAxle, BB)`, `d(BB, FrontAxle)`, `d(RearAxle, FrontAxle)`, `d(BRP, HeadTubeTop)`), align the **`100 mm` graduation** directly on the origin mark, read the target mark, and subtract `100 mm` (or record both the raw reading and `−100 mm`).
-2. **Flip the long spirit level `180°` end-for-end on every horizontal sighting:** Whenever you use the long level to level the axle line or to project a horizontal datum between `HB_bridge` and `BRP` / `BarClamp` / `HeadTubeTop`, take one reading, flip the level end-for-end (`180°`), re-center the bubble, and average the two sightings. End-for-end reversal completely cancels any systematic vial calibration tilt (`Δ_sys`).
-3. **Measure bore/tube edges instead of eyeballing centers on floor verticals:** When measuring `y_rear`, `y_front`, and `y_bb` vertically from the flat floor with a rigid ruler/square (or tape butted against the floor), measure to the **bottom edge and top edge** of the thru-axle hex recess or `BB` spindle bore and average `(y_bottom + y_top) / 2` (or measure to the bottom edge of a known diameter and add its radius).
-4. **Take 3 independent re-seated readings (`R1, R2, R3`) on the high-variance-share inputs:** Jacobian variance-share analysis (`Share_i = ((∂f/∂x_i) · σ_i)² / Σ c_j`) on the static Fenrir L + SID 110 geometry shows which inputs dominate output uncertainty:
-   - **`d(BB, BRP)` drives `89.0%` of `BRP_static.Y` variance** (`∂Y/∂d = +1.05`) and **`~73%` of `HB_static.Y` variance**—whereas plumb-line setback `-BRP.X` contributes only `11.0%` of `BRP_static.Y` variance (`∂Y/∂x = -0.31`).
-   - **`ΔX(BRP → HB)` (`61.0%`) and `-BRP.X` (`39.0%`)** together drive `100%` of `HB_static.X` variance.
-   - **`y_bb` (`65.4%`), `y_rear` (`25.2%`), and `y_front` (`9.4%`)** drive `100%` of `LeveledBbDropMm` variance.
-   - **`d(BB, HeadTubeTop)` drives `71.3%` of `LeveledStackMm` variance** (`∂Y/∂d = +1.18`).
-   Re-seat the tape/level/plumb and record **3 independent readings** on those critical inputs so any single-read misread is caught immediately.
-
-### 5. Expected error bands & overdetermined loop-closure checks
-
-Nominal reference values below come from the current `internal/parts` and `internal/assembly` model for an **Otso Fenrir Stainless L** (middle chip) + **RockShox SID 35 mm 110 mm** (`521 mm` steerer-parallel static A2C, `44 mm` rake, `0%` sag) + **`12 mm` EC44 lower cup** (`PitchDeg = +1.76°`, `LeveledHTA = 66.24°`, `LeveledSTA = 73.24°`) + uncut **`persuader20_800`** at the **`80 mm` workshop grip inset** (`0°` static bar roll), with illustrative `BRP` near the `RIDER_FIT.md` baseline `(-219, +713) mm`. Standard workshop uncertainties (`σ = 1.0 mm` for `100 mm`-offset radial chords and floor heights, `σ = 1.2 mm` for plumb-line horizontal offsets, `σ = 1.5 mm` for `700+ mm` level spans and wheelbase chord, `σ = 0.5 mm` for short vertical level gaps, `σ = 0.2 mm` for caliper diameters) yield the expected precision of each derived quantity and closure loop:
-
-- **`LeveledBbDropMm` (`h`)** (via flat-floor `y_rear, y_front, y_bb`):
-  - Static nominal (SID 110 unloaded): `56.6 mm` *(note: `70.0 mm` is the unpitched chart value; the taller unloaded SID 110 pitches the frame `+1.76°` nose-up)*
-  - `1σ`: `±1.24 mm` | Linear `95%`: **`±2.42 mm`**
-  - Dominant variance contributors: `65.4%` `y_bb` (`∂h/∂y_bb = -1.00`), `25.2%` `y_rear` (`+0.62`), `9.4%` `y_front` (`+0.38`)
-- **`RearCenterMm`** (`sqrt(c² − h²)`):
-  - Static nominal: `436.3 mm` (`c = 440.0 mm`, `f = 721.7 mm`, `w = 1155.9 mm`)
-  - `1σ`: `±1.02 mm` | Linear `95%`: **`±2.00 mm`**
-  - Dominant variance contributors: `97.5%` chainstay chord `c = d(RearAxle, BB)` (`∂X/∂c = +1.01`), `2.5%` `LeveledBbDropMm`
-- **`BRP_static.X`**:
-  - Illustrative baseline: `~−219 mm` | `1σ`: `±1.20 mm` | Linear `95%`: **`±2.35 mm`**
-  - Dominant variance contributors: `100.0%` plumb setback `-BRP.X` (`∂X/∂x = -1.00`)
-- **`BRP_static.Y`**:
-  - Illustrative baseline: `~+713 mm` (`d ≈ 746 mm`) | `1σ`: `±1.11 mm` | Linear `95%`: **`±2.17 mm`**
-  - Dominant variance contributors: **`89.0%` radial `d(BB, BRP)`** (`∂Y/∂d = +1.05`), **`11.0%` plumb setback `-BRP.X`** (`∂Y/∂x = -0.31`)
-- **`HB_static.X`**:
-  - `1σ`: `±1.92 mm` | Linear `95%`: **`±3.77 mm`**
-  - Dominant variance contributors: **`61.0%` horizontal level span `ΔX(BRP → HB)`**, **`39.0%` plumb setback `-BRP.X`**
-- **`HB_static.Y`**:
-  - `1σ`: `±1.22 mm` | Linear `95%`: **`±2.40 mm`**
-  - Dominant variance contributors: **`~73%` radial `d(BB, BRP)`**, **`~17%` vertical gap `ΔY(BRP → HB_bridge)`**, `~9%` `-BRP.X`
-- **`Handlebar` (`BarClamp → HB`)** `(ΔX_bar, ΔY_bar)`:
-  - Nominal (`persuader20_800` uncut `800 mm`, `80 mm` grip inset, `0°` static roll): **`(-67.3, +44.4) mm`** *(changes with cut width and static roll)*
-  - `1σ`: `(±0.80, ±0.52) mm` | Linear `95%`: **`(±1.57, ±1.02) mm`**
-  - Dominant variance contributors: `ΔX` `100%` short bar horizontal offset; `ΔY` `92.6%` vertical gap to bridge, `3.7%` `D_grip`, `3.7%` `t_bridge`
-- **`Frameset` (`HeadTubeTop`)** `(LeveledReachMm, LeveledStackMm)`:
-  - Static nominal (SID 110 unloaded): **`(+408.1, +654.8) mm`** (`d = 771.6 mm`; `SeatTubeTop = (-141.3, +469.2) mm`)
-  - `1σ`: `(±1.20, ±1.40) mm` | Linear `95%`: **`(±2.35, ±2.74) mm`**
-  - Dominant variance contributors: `Reach` `100%` plumb `HeadTubeTop.X`; `Stack` **`71.3%` radial `d(BB, HeadTubeTop)`** (`∂Y/∂d = +1.18`), `28.7%` `HeadTubeTop.X`
-- **Off-bike bench `SeatTubeTop → BRP` in `parts.SeatTubeCollar` `(ΔX_axial, ΔY_perp)`**:
-  - `1σ`: `(±0.80, ±0.80) mm` | Linear `95%`: **`(±1.57, ±1.57) mm`**
-  - Isolates the rigid combined `Redshift + Drop Best + SQlab 610` offset directly on a flat bench without room-datum error
-- **Closure 1: Wheelbase residual `r_wheelbase`**:
-  - Nominal: `0.0 mm` | `1σ`: `±2.08 mm` | `2σ` gate: **`±4.08 mm`**
-  - Check: `w − (sqrt(c² − h²) + sqrt(f² − h²))` — catches any base-triangle or `BB` drop reading blunder `> 4.1 mm`
-- **Closure 2: Top-triangle chord residual `r_top_chord`**:
-  - Nominal: `0.0 mm` | `1σ`: `±1.92 mm` | `2σ` gate: **`±3.76 mm`**
-  - Check: `d(BRP, HeadTubeTop) − ||HeadTubeTop − BRP||` — checks `BRP_static` against `HeadTubeTop_static` before the cockpit
-- **Closure 3: Full-bike 2D loop `r_loop = HB_via_HeadTubeTop − HB_via_BRP`**:
-  - Nominal: `(0.0, 0.0) mm` | `1σ`: `(±2.60, ±2.25) mm` | `2σ` gate: **`(±5.10, ±4.41) mm`**
-  - Check: `(HeadTubeTop + ΔStem + ΔBar) − (BRP + ΔCockpit)` — closes the entire bike across both branches
-- **Closure 4: Off-bike bench vs. on-bike `BRP` residual `r_brp_bench = BRP_via_bench − BRP_static`**:
-  - Nominal: `(0.0, 0.0) mm` | `1σ`: `(±2.10, ±1.80) mm` | `2σ` gate: **`(±4.10, ±3.50) mm`**
-  - Check: mapping bench `(ΔX_axial, ΔY_perp)` from `parts.SeatTubeCollar` into `bounds.StaticWorld` via `SeatTubeTop_static` (at heading `180° − LeveledSTA`) and subtracting `BRP_static` — independently cross-checks Matt's on-bike `BRP_static` (`B3`) against the bench seatpost+saddle geometry and frame seat tube (`B2`)
+**Option B: on a level board.**
+- Lay a straight board long enough for both wheels on the floor. Lay the long level on the board and shim under the board until it reads level.
+- Stand the bike on the board. Measure from the board up to each axle center with a ruler. If the two heights differ by more than 1 mm, shim the lower tire until they match. A 1 mm difference over the wheelbase is a 0.05° tilt.
+- The board gives a level surface for the Klein gauge, so zeroing the gauge on the board makes its spot checks more trustworthy.
+- Heights measured up from the board are true heights. The readings marked "Option B only" use this to cross-check heights worked out from tape readings.
+- Put the horizontal-position tape strip on the board.
 
 ---
 
-## Part A: Direct Component, Frame, Post, and Stem Measurements (~10 minutes, calipers/ruler & digital level)
+## Session 1: as ridden, Drop Best installed
 
-### A1. Off-bike seatpost + saddle bench protocol (mandatory — `SeatTubeTop → BRP` & SQlab 610 geometry)
+**Proves:** Matt's static saddle and hand positions.
 
-*(Because the FAIR Drop Best completely replaces the Redshift ShockStop PRO's original saddle-rail clamp jaw, we skip measuring a stock Redshift rail cradle on the bike. Instead, we pull the assembled `Redshift + Drop Best + SQlab 610` unit out as one piece onto a flat bench to measure both the SQlab 610 saddle geometry and the exact rigid `SeatTubeTop → BRP` vector in `parts.SeatTubeCollar` coordinates for **Closure 4**.)*
+Don't change anything on the bike before or during this session.
 
-#### Bench setup steps
-1. **Mark `SeatTubeTop` and yaw before loosening the seat collar:** Wrap a strip of painter's tape tightly around the `Ø27.2 mm` Redshift shaft **flush with the top edge of the frame's seat tube collar** (`SeatTubeTop`), and draw a vertical alignment tick across the tape and seat collar so you can reinstall the post at the exact same height and straightness. Then slide the assembled post + Drop Best + saddle out of the frame.
-2. **Locate and mark `BRP` (`W70`) on the saddle:** With calipers on the bench, find where the SQlab 610 external width is `70 mm`, put painter's tape across the saddle centerline there, and draw a sharp pencil crosshair `+` on the top surface (`BRP`). Leave this crosshair on the saddle for Part B.
-3. **Set the `Ø27.2 mm` shaft parallel to a flat table/floor** *(the surface only needs to be **flat**, not level)*:
-   - Place the assembly on its back (rear/tail of the saddle facing **down** toward the surface, nose pointing up) so that `parts.SeatTubeCollar` `local +X` runs horizontally along the shaft (toward the saddle) and `local +Y` (perpendicular rearward) points **straight down** toward the surface.
-   - Prop/shim the bottom of the `Ø27.2 mm` shaft until both ends of the cylindrical shaft sit at the **exact same height `h_shaft_bottom`** above the surface. Shaft centerline height above the surface is then `h_shaft_center = h_shaft_bottom + 13.6 mm`.
-4. **Reinstall after recording the bench readings below:** Slide the post back into the Fenrir seat tube flush with the `SeatTubeTop` tape ring and vertical yaw alignment tick before starting Part B.
+### Setup
 
-#### Part A1 Recording Sheet
-- **SQlab 610 `W70` station behind `TIP`**
-  - The November 28 bench measurement puts W70 at the +20 mm rail graduation (±2 mm). The model puts it 128 mm behind TIP, whose station is +148 mm. [Saddle specification](../SQLAB_SADDLE.md)
-  - How to measure: Measure longitudinal distance parallel to the straight saddle rails from the front tip (`TIP`) to the `W70` crosshair.
-- **SQlab 610 `RailToBrpHeightMm`** (`parts.SaddleDimensions.RailToBrpHeightMm`)
-  - The November 28 bench measurement gives 37.0–37.5 mm above rail centerline. The model uses 37.25 mm. [Bench measurements](fenrir-measurements-manual.md)
-  - How to measure: At the `W70` station, measure the perpendicular distance (normal to the straight rail clamping section) from the **center of the `7 mm` saddle rail tube** up to the **top centerline surface of the saddle** (`BRP`). *(If measuring from the bottom or top of the `7 mm` rail tube is easier, record the raw number and note `from rail bottom` or `from rail top` — we will add/subtract `3.5 mm`.)*
-- **Bench shaft-to-`BRP` perpendicular offset (`parts.SeatTubeCollar` `local +Y`, rearward)**
-  - **Measured:** `h_shaft_bottom =` | `h_BRP =`
-  - Formula: `h_shaft_center = h_shaft_bottom + 13.6 mm`; **`ΔY_perp = h_shaft_center − h_BRP`** *(positive when `BRP` sits closer to the table / rearward of the shaft centerline; negative if forward of it)*.
-  - How to measure: With the shaft shimmed parallel to the flat surface (verify `h_shaft_bottom` matches at both ends of the cylindrical shaft), measure vertically from the flat surface up to the `BRP` (`W70`) crosshair.
-- **Bench `SeatTubeTop`-to-`BRP` axial offset (`parts.SeatTubeCollar` `local +X`, along shaft)**
-  - **Measured:** `ΔX_axial =` *(take `R1 / R2 / R3` if using a square)*
-  - How to measure: Stand a square upright on the flat surface against the `SeatTubeTop` collar tape mark and against the `BRP` crosshair, mark both stations on the surface (or along a straightedge lying parallel to the shaft), and measure the distance parallel to the shaft between them.
-- **Seatpost shaft graduation & exposed cylindrical shaft check**
-  - Prior note ([`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), 2026-11-24): shaft inserted to the `12 mm` marking; rails `93 mm` above the maximum-insertion line.
-  - **Measured:** `shaft mark at SeatTubeTop =` | `SeatTubeTop to max-insertion line =`
-  - How to measure: Re-confirm the shaft graduation mark at the collar tape ring and measure straight along the `Ø27.2 mm` shaft from the `SeatTubeTop` tape mark up to the maximum-insertion line.
-- *(Optional, off-bike only if the removed stock Redshift clamp jaw is handy)* **Stock Redshift clamp footprint (`RailClampLengthMm`)**
-  - Current model / catalog value: `30.0 mm` (illustrative, in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go))
-  - **Measured:** `=`
-  - How to measure: Measure the fore-aft clamping length of the removed stock Redshift rail jaw with calipers.
+1. Level the bike; see [Leveling the bike](#leveling-the-bike).
+2. **Mark BRP on the saddle.** With calipers, find where the saddle is 70 mm wide. Put painter's tape across the saddle's centerline there and draw a sharp crosshair. Leave it in place for both sessions.
+3. **Build the hand-point bridge.** Mark each grip 80 mm in from its cut bar end. Tape a straight dowel or ruler across the tops of both grips at those marks, then mark its midpoint. The midpoint lies in the bike's center plane, directly above the hand point. Measuring from the bridge avoids stretching a tape out to a grip about 320 mm off center, which would read about 57 mm long. Leave the bridge in place through Session 2.
+4. Lay the horizontal-position tape strip and mark the BB plumb point on it.
 
-### A2. Bare Fenrir frame, fork, stem (`100` vs. `110 mm` & angle), and handlebar checks
+### Readings
 
-With the bike's axle line shimmed level (`0°` under the long level, see Part B Step 1), digital-level angle readings directly check leveled world angles (`LeveledSeatTubeAngleDeg`, `LeveledHeadTubeAngleDeg`, and stem world heading).
+- **HM1 BRP mark distance from the nose tip.** Straight-line distance from the front tip of the saddle to the crosshair, measured along the saddle top. Expected about 130 mm. This records where the mark is on the saddle.
+- **HM2 Crank bolt side offset.** With a ruler along the axle, measure from the BB shell's non-drive face to the crank bolt face. The crank bolt's side offset is 36.5 mm, half the 73 mm shell, plus this reading.
+- **HM3 BB to BRP ×3.** Tape from the crank bolt center to the BRP crosshair. Expected about 750 mm.
+- **HM4 BRP horizontal ×3.** Floor-mark distance from the BB mark to the BRP mark. Hang the BRP string from a ruler taped across the saddle at the crosshair so it clears the rear tire. Expected roughly 200–240 mm behind the BB.
+- **HM5 Hand point horizontal ×3.** Floor-mark distance from the BB mark to the hand-point mark. Hang the string from the bridge about 150 mm to one side of center, where it clears the bike; any point along the bridge has the same fore-aft position. Expected roughly 480 mm ahead of the BB.
+- **HM6 BRP to bridge top, vertical ×3.** Rest the long level on the bridge, reaching back over the saddle, with its bubble centered. Measure from the BRP crosshair up to the level's underside. Take normal and flipped readings each time.
+- **HM7 Grip diameter.** Calipers at the 80 mm mark. Expected 30–34 mm.
+- **HM8 Bridge thickness.** Calipers.
+- **HM9 Rail marks at the Drop Best clamp.** The rail graduations at the front and rear clamp edges. These let the riding setup be restored after Session 2.
+- **HM10 Static saddle angle (spot check).** Klein gauge on the flat top of the nose. Note nose-up or nose-down. This shows whether the saddle is nose-level.
+- **HM11 Seated fork sag.** See [Fork sag](#fork-sag).
+- **HM12 Crank bolt height (Option B only).** From the board up to the crank bolt center.
+- **HM13 BRP height (Option B only).** From the board up to the BRP crosshair.
 
-- **Frame size & Tuning Chip**
-  - Catalog / nominal: Size `L`; middle chip (`440 mm` CS, `70 mm` BB drop, `68°` HTA, `75°` STA)
-  - **Measured:** `=`
-  - How to check: Confirm size (`L`) and check whether the rear dropout Tuning Chip is in the front (`430 mm`), middle (`440 mm`), or rear (`450 mm`) position.
-- **Frame seat tube length (`SeatTubeLengthMm`, C-T)**
-  - Catalog / nominal: `490 mm`
-  - **Measured:** `=`
-  - How to measure: Measure straight from `BB` spindle center to the top face of the seat tube (`SeatTubeTop`).
-- **Frame head tube length (`HeadTubeLengthMm`)**
-  - Catalog / nominal: `140 mm`
-  - **Measured:** `=`
-  - How to measure: Measure the bare head tube barrel length (excluding external lower cup and upper headset cover).
-- **Leveled seat tube & head tube angles (digital level)**
-  - Catalog / nominal (static SID 110 unloaded): `~73.2°` STA, `~66.2°` HTA *(pitched `+1.76°` nose-up from the `75°`/`68°` basis chart)*
-  - **Measured:** `STA =` | `HTA =`
-  - How to measure: With the axle line leveled (`0°`), hold the digital level against the seatpost shaft (for leveled STA) and against the head tube / steerer spacers (for leveled HTA).
-- **Fork straight crown-to-axle chord (`d_crown_axle`), offset (`RakeMm`), & steerer-parallel `StaticA2cMm`**
-  - Catalog / nominal: RockShox SID 35 mm `110 mm` (`~521 mm` steerer-parallel A2C, `44 mm` offset → `~522.9 mm` straight crown-to-axle tape chord)
-  - **Measured:** `d_crown_axle =` | `Offset (RakeMm) =`
-  - **Derived:** `StaticA2cMm = sqrt(d_crown_axle² − RakeMm²) =`
-  - How to measure: Bike unloaded (`0%` sag): measure straight with a tape from the **front thru-axle center** to the **crown race seat** (bottom of the EC44 lower cup) — this records the hypotenuse `d_crown_axle`, NOT steerer-parallel A2C (`parts.ForkLocal` puts the axle at `(StaticA2cMm, RakeMm)`). Check crown decal/serial for `44 mm` offset, and Part C converts via `pose.RightTriangleLeg(d_crown_axle, RakeMm)` (subtracting `~1.9 mm` at `521/44`).
-- **Fork seated sag (`sagMm`)**
-  - Catalog / nominal: `—`
-  - **Measured:** `=`
-  - How to measure: Slide the stanchion O-ring down against the dust wiper, sit gently on the saddle in your normal riding posture on level ground, dismount without pressing on the bars, and measure the O-ring travel in **mm**.
-- **Lower headset cup (`EC44`) stack**
-  - Catalog / nominal: `12 mm` (`12.25 mm` Wolf Tooth EC44)
-  - **Measured:** `=`
-  - How to measure: Measure axial height of the external lower headset cup below the head tube.
-- **Upper headset stack (`parts.DefaultUpperStackMm`)**
-  - Catalog / nominal: `11 mm` (illustrative)
-  - **Measured:** `=`
-  - How to measure: Measure axial height from the top of the bare head tube to the bottom of the lowest steerer spacer (top cup + dust cover).
-- **Spacers below stem (`SpacersMm`)**
-  - Catalog / nominal: `20 mm` (catalog default)
-  - **Measured:** `=`
-  - How to measure: Measure total axial height of spacers **below** the stem's steerer clamp.
-- **Stem steerer-clamp height (`ClampHeightMm`)**
-  - Catalog / nominal: `40 mm` (catalog default)
-  - **Measured:** `=`
-  - How to measure: Measure axial height of the stem's steerer clamp barrel along the steerer.
-- **Stem length (`LengthMm`: `100 mm` vs. `110 mm`)**
-  - Catalog / nominal: Uncertain (`100 mm` or `110 mm`)
-  - **Measured:** `=`
-  - How to measure: Measure center-to-center along the stem extension axis from the **centerline of the steerer tube** (center of the top-cap bolt) to the **center of the `31.8 mm` handlebar clamp** (the faceplate split line / bar center). Note any printed markings on the stem body/faceplate.
-- **Stem angle (`AngleDeg`, unknown)**
-  - Catalog / nominal: Unknown (`0°`, `±6°`, `±7°`, etc.)
-  - **Measured:** `Stem world angle =` | `Steerer angle =`
-  - How to measure:
-    1. Look for any printed `±X°` marking inside or on the stem.
-    2. With the axle line leveled (`0°`), place the digital level along the top and bottom of the stem body barrel (if symmetric/conical, average top and bottom surface angles to get the stem centerline angle above horizontal) and compare against the steerer angle (`90° − LeveledHTA + StemAngleDeg`). *(Part B8 also measures `HeadTubeTop → BarClamp` `(ΔX, ΔY)`, which algebraically solves both `LengthMm` and `AngleDeg` as an independent check!)*
-- **Handlebar model, cut width (`CurrentWidthMm`), & clamp diameter**
-  - Catalog / nominal: `persuader20_800` (`800 mm` stock, `31.8 mm` clamp)
-  - **Measured:** `Model =` | `Cut width =`
-  - How to check: Confirm handlebar model markings and measure total cut width end-to-end in **mm**.
-- **Saddle static angle**
-  - Catalog / nominal: `—`
-  - **Measured:** `=`
-  - How to measure: With the axle line leveled (`0%` sag), place the digital level along the flat top of the saddle nose (or along the straight saddle rail section; note which) and record the angle in degrees (note nose-up vs. nose-down).
+### Fork sag
+
+The fork's O-ring records the deepest compression since it was last pushed down. After a ride it shows peak travel from bumps and braking, which reads well above sag. To measure sag:
+
+1. Push the O-ring down against the fork seal.
+2. Get into riding position, with hands on the bars and feet on the pedals. Lean against a wall or have a helper hold the bike. Most fork sag comes from weight on the bars.
+3. Settle for a few seconds. Then step off gently without pushing down on the bars.
+4. Measure the O-ring's distance from the seal in millimeters.
+
+If a ring reading after a ride is wanted as well, record it separately and label it as peak travel.
+
+### Results
+
+- **BRP, static.** X from HM4. Y from `√(d² − X²)`, where d is HM3 corrected for the crank bolt offset (HM2). Expected precision ±2.4 mm in X and ±2.2 mm in Y.
+- **Hand point, static.** X from HM5. Y is BRP.Y plus HM6, minus `HM7 / 2 + HM8`. Expected precision about ±2.4 mm in both X and Y.
+- **BRP-to-hand-point offset.** The hand point minus BRP.
+- **With Option B.** BRP.Y also equals HM13 minus HM12. The two values of BRP.Y should agree within about 2 mm.
+
+### Comparison with idmatch
+
+Matt has changed his fit himself since the idmatch session, so neither position is expected to match the report. Record both differences as a curiosity, not as a correctness check:
+
+- the report's BRP `(−219, 713.1) mm`
+- the report's hand position `(481, 726) mm`, which is the grip center on the jig's flat bar with 0° sweep
 
 ---
 
-## Part B: Center-Plane Static Landmark Protocol (~15–20 minutes, modular chain + closure checks)
+## Between sessions: swap to the stock Redshift head
 
-### The 4-step physical workshop protocol
-
-#### Step 1: Pick a flat floor strip, level the axle line (with `180°` level flip), and measure floor heights (`y_rear`, `y_front`, `y_bb`)
-- Lay your **long level flat on the floor** along the `~1.2 m` line where the two tires will stand to verify the floor strip is **flat** (no localized dip or crown under the beam).
-- Stand the bike upright on that flat strip (in a wheel chock/trainer or leaned lightly at the tire/pedal) with `0%` sag.
-- Hold your **long level across the rear thru-axle center and front thru-axle center**, flip the level `180°` end-for-end to confirm symmetric bubble centering, and slip a thin shim under the lower tire until the axle-to-axle line reads level (`0°`). *(If the flat floor strip itself is already level, `y_rear` and `y_front` above the floor will be equal to within `1–2 mm`.)*
-- Measure vertical height from the flat floor up to:
-  1. **`y_rear`** (floor to `RearAxle` center),
-  2. **`y_front`** (floor to `FrontAxle` center), and
-  3. **`y_bb`** (floor to `BB` spindle center, **3 independent readings `R1, R2, R3`**).
-  *(Tip: measure from the floor to the bottom edge and top edge of each thru-axle socket / `BB` bore and average `(y_bottom + y_top)/2` so you never eyeball the center of a hole.)*
-
-#### Step 2: Build a physical `HB` centerline bridge (`Z = 0`) and mark landmarks with painter's tape
-- **Handlebar `HB` centerline bridge (physical 3D → 2D orthographic projection):**
-  1. Measure `80 mm` (`8 cm`, workshop `HB` reference station) inward from **both** the left and right bar ends (`±HandLateralMm`), wrap painter's tape around each grip, and draw a sharp pencil ring at `80 mm` on both sides.
-  2. Measure the outer diameter of the grip at the `80 mm` mark with calipers (`D_grip`, typically ~`30–34 mm`).
-  3. **Tape a straight dowel, ruler, or yardstick across the *top* of both grips at the `80 mm` marks**, bridging left-to-right across the handlebar, and measure its thickness `t_bridge` with calipers.
-  4. Mark a pencil crosshair `+` at the **midpoint** of that bridge (`half_width − 80 mm` from either mark). The top surface at that midpoint (`HB_bridge`) sits in open air **right in the bicycle's 2D sagittal center plane (`Z = 0`)** behind the stem, at exact coordinates `(X_HB, Y_HB + D_grip/2 + t_bridge, Z = 0)`.
-- **Saddle `BRP` crosshair (`Z = 0`):**
-  - Confirm the `W70` painter's tape crosshair `+` from Part A1 is still in place on the saddle centerline and that the seatpost is reinstalled flush with the `SeatTubeTop` collar tape ring and vertical yaw alignment tick.
-- **`BB` / axle `100 mm` zero-offset reference:**
-  - Mark the exact center of the `BB` spindle and thru-axle sockets (or insert a snug `6 mm` hex key / centered dowel). For all tape-measure chords below, hold the **`100 mm` graduation** on the origin center mark, read the target mark, and subtract `100 mm` to eliminate hook-tab play.
-
-#### Step 3: Measure the frame base chords, rear branch (`BB → SeatTubeTop` and `BB → BRP`), and `BB → HeadTubeTop`
-Using the **`100 mm` tape zero-offset rule** for radial chords and a weighted plumb string (nut or socket on thread/dental floss hung from the landmark down past `BB` height) for horizontal offsets from `BB`:
-1. **Base chords (`B1`, checks `Frameset.Place(Static)` lower triangle + Closure 1):**
-   - Measure `c = d(RearAxle, BB)` (`~440 mm`), `f = d(BB, FrontAxle)` (`~722 mm`), and `w = d(RearAxle, FrontAxle)` (`~1156 mm`).
-   - Combined with `LeveledBbDropMm` (`h`) from Step 1, `RearCenterMm = sqrt(c² − h²)`, `FrontCenterX = sqrt(f² − h²)`, and **Closure 1** checks `r_wheelbase = w − (RearCenterMm + FrontCenterX)` (`|r_wheelbase| ≤ 4.1 mm`).
-2. **Bare frame `SeatTubeTop` from `BB` (`B2`, checks `Frameset.Place(Static)` seat tube):**
-   - Measure radial `d(BB, SeatTubeTop)` (center of top edge of seat tube collar) and plumb-string horizontal setback `-SeatTubeTop.X`.
-3. **Saddle `BRP` from `BB` (`B3`, ascertains Matt's true `BRP_static` directly on the SQlab 610 — take 3 readings `R1, R2, R3`):**
-   - Measure radial **`d(BB, BRP)`** (`3` readings; `89%` of `BRP.Y` variance!) and plumb-string horizontal setback **`-BRP.X`** (`3` readings; `100%` of `BRP.X` variance).
-4. **Bare frame `HeadTubeTop` from `BB` + top chord `d(BRP, HeadTubeTop)` (`B7` & `B9`, checks `Frameset.Place(Static)` reach/stack + Closure 2):**
-   - Measure radial **`d(BB, HeadTubeTop)`** (`3` readings, to the center of the top face of the bare head tube at `Z = 0`) and plumb-string horizontal reach **`+HeadTubeTop.X`** forward of `BB`.
-   - Measure the direct top-of-bike chord **`d(BRP, HeadTubeTop)`** (`B9`) between the `BRP` crosshair and `HeadTubeTop` center (`|r_top_chord| ≤ 3.8 mm`).
-
-#### Step 4: Measure the front branch (`BRP → HB`, `BarClamp → HB`, and `HeadTubeTop → BarClamp`) across the top of the bike using your long level (`180°` flipped)
-With the bike's axles leveled, rest your **long level horizontally** (bubble centered, verified by flipping the level `180°` end-for-end) on the top of the `HB` centerline bridge (`HB_bridge`, at `Z = 0`) extending backward over the stem, head tube, and saddle:
-1. **`BRP → HB` (`B5`, ascertains Matt's true `HB_static` and `brpToHbOffset = HB − BRP` — take 3 readings on `ΔX`):**
-   - Read the horizontal distance **`ΔX (BRP → HB)`** (`3` readings, `~650–700 mm`) along the level from the `BRP` crosshair (or a plumb line/square held vertically at `BRP`) to the `HB` centerline bridge mark.
-   - Measure the signed vertical gap **`ΔY_bridge = HB_bridge.Y − BRP.Y`** from the `BRP` crosshair up to the underside of the horizontal level resting on `HB_bridge` (positive when the level underside is above `BRP`, negative when below; average normal and `180°`-flipped level sightings).
-   - Then `HB_static.X = BRP_static.X + ΔX` and `HB_static.Y = BRP_static.Y + ΔY_bridge − center_offset` (where `center_offset = D_grip/2 + t_bridge`).
-2. **`BarClamp → HB` (`B6`, tests `parts.NewHandlebar` / `ClampedHandlebar.Place` in complete isolation from the stem and frame):**
-   - With the horizontal level resting on top of the `HB` centerline bridge extending over the stem's `31.8 mm` handlebar clamp (`BarClamp`), measure:
-     - **Horizontal bar offset `ΔX_bar = HB.X − BarClamp.X`** (along the horizontal level from the center of the `31.8 mm` bar clamp back to the `HB` bridge mark; negative because backsweep places `HB` behind `BarClamp`).
-     - **Vertical bridge rise `ΔY_bar_bridge = HB_bridge.Y − BarClamp.Y`** (vertical distance from the underside of the horizontal level down to `BarClamp` center — measure down to the **top of the `Ø31.8 mm` handlebar clamp tube** right beside the stem clamp and add the `15.9 mm` bar-clamp radius, or measure directly to the stem faceplate split line if centered).
-     - Then **`ΔY_bar = HB.Y − BarClamp.Y = ΔY_bar_bridge − center_offset`** (where `center_offset = D_grip/2 + t_bridge`).
-   - This `(ΔX_bar, ΔY_bar)` vector depends **only** on `parts.Handlebar` (`Persuader` rise, backsweep, upsweep, `BendStartMm`, `RiseMode`, cut width, `80 mm` grip inset, and static roll) and has a **`±1.57 mm × ±1.02 mm` 95% error band**.
-3. **`HeadTubeTop → BarClamp` (`B8`, tests `parts.MountStem` / `ClampedStem.Place`, solves unknown stem length/angle, and closes the full-bike loop Closure 3):**
-   - Measure the horizontal advance **`ΔX_stem = BarClamp.X − HeadTubeTop.X`** and vertical rise **`ΔY_stem = BarClamp.Y − HeadTubeTop.Y`** from the top center of the bare head tube (`HeadTubeTop`) to the center of the stem's `31.8 mm` handlebar clamp (`BarClamp`).
-   - Adding `HeadTubeTop_static + (ΔX_stem, ΔY_stem) + (ΔX_bar, ΔY_bar)` gives `HB_via_HeadTubeTop`, which closes **Closure 3** against `HB_via_BRP = BRP_static + (ΔX, ΔY)` (`|r_loop_X| ≤ 5.1 mm`, `|r_loop_Y| ≤ 4.4 mm`).
+1. **Mark the riding setup** so it can be restored:
+   - Wrap painter's tape around the post shaft flush with the top of the frame's seat tube, and draw a tick across the tape and the frame.
+   - Mark the saddle rails at the Drop Best clamp edges.
+2. Pull the post and saddle out together. Swap the Drop Best for the stock Redshift clamp, and center the saddle on its rails.
+3. Do the Session 2 bench readings before putting the post back in the frame.
 
 ---
 
-### Part B Recording Sheet
+## Session 2: stock Redshift head, saddle centered
 
-*(For all tape-measure chords, record the net value after subtracting the `100 mm` burned-decimeter offset, or note `raw − 100`. For high-variance-share spans marked `R1 / R2 / R3`, record 3 independent re-seated readings.)*
+**Proves:** the model predicts where the saddle lands from the frame, the stock post, and the saddle alone. The session also checks the frame and cockpit.
 
-- **B1 — Flat-floor heights & base chords (`RearAxle`, `BB`, `FrontAxle`)**
-  - Isolates & verifies: Bare Fenrir lower triangle (`Frameset.Place(bounds.Static)`). Expected `95%`: `BbDrop = ±2.4 mm`; `RearCenter = ±2.0 mm`; `|r_wb| ≤ 4.1 mm`.
-  - Raw readings (mm):
-    - Floor to `RearAxle` `y_rear =`
-    - Floor to `FrontAxle` `y_front =`
-    - Floor to `BB` `y_bb` (`R1 / R2 / R3`) `=`
-    - Chord `c = d(RearAxle, BB) =`
-    - Chord `f = d(BB, FrontAxle) =`
-    - Chord `w = d(RearAxle, FrontAxle) =`
-  - Notes / tube-radius offsets: Note if measured to bore bottom+top edges `(y_bot + y_top) / 2`
-  - Derived (mm): `LeveledBbDropMm =` | `RearCenterMm =` | `FrontCenterX =` | **Closure 1 `r_wheelbase =`**
-- **B2 — Bare frame `SeatTubeTop` from `BB` (`Z = 0`)**
-  - Isolates & verifies: Bare Fenrir seat tube length & leveled STA (`Frameset.Place(bounds.Static)`).
-  - Raw readings (mm):
-    - Radial `d(BB, SeatTubeTop) =`
-    - Plumb setback `-SeatTubeTop.X =`
-  - Formula: `Y = sqrt(d² − X²)`
-  - Derived (mm): `SeatTubeTop_static =`
-- **B3 — Saddle `BRP` from `BB` (`Z = 0`)**
-  - Isolates & verifies: Ascertains Matt's true static saddle coordinate directly on the SQlab 610. Expected **`95% = (±2.35, ±2.17) mm`**.
-  - Raw readings (mm):
-    - Radial `d(BB, BRP)` (`R1 / R2 / R3`) `=`
-    - Plumb setback `-BRP.X` (`R1 / R2 / R3`) `=`
-  - Formula: `Y = sqrt(d² − X²)`
-  - Derived (mm): **`BRP_static =`**
-- **B4 — `HB` centerline bridge setup (`80 mm` from bar ends, `Z = 0`)**
-  - Isolates & verifies: Projects 3D grips (`Z = ±HandLateralMm`) to center plane (`Z = 0`).
-  - Raw readings (mm):
-    - Grip OD `D_grip =`
-    - Bridge thickness `t_bridge =`
-  - Formula: `center_offset = D_grip/2 + t_bridge =`
-- **B5 — Full cockpit offset `BRP → HB` (`Z = 0`, `180°`-flipped level)**
-  - Isolates & verifies: Ascertains Matt's true `HB_static` and `brpToHbOffset`. Expected **`95% = (±3.77, ±2.40) mm`**.
-  - Raw readings (mm):
-    - Horizontal `ΔX (BRP → HB)` (`R1 / R2 / R3`) `=`
-    - Vertical gap `ΔY_bridge = HB_bridge.Y − BRP.Y` (`normal / flipped`) `=`
-  - Formula: `ΔY = ΔY_bridge − center_offset`
-  - Derived (mm): `brpToHbOffset_static =` | **`HB_static = BRP_static + (ΔX, ΔY) =`**
-- **B6 — Handlebar in isolation: `BarClamp → HB` (`Z = 0`, horizontal level)**
-  - Isolates & verifies: Isolates **`parts.NewHandlebar` / `ClampedHandlebar.Place`** (`BarClamp → HB`) from stem and frame. Expected **`95% = (±1.57, ±1.02) mm`**.
-  - Raw readings (mm):
-    - Horizontal `ΔX_bar (BarClamp → HB) =`
-    - Vertical gap `ΔY_bar_bridge (BarClamp → HB_bridge) =`
-  - Notes / tube-radius offsets: Note if vertical was measured to top of `Ø31.8 mm` bar (`+15.9 mm` to center) or faceplate split line
-  - Formula: `ΔY_bar = ΔY_bar_bridge − center_offset`
-  - Derived (mm): `(HB − BarClamp)_static =`
-- **B7 — Bare frame `HeadTubeTop` from `BB` (`Z = 0`)**
-  - Isolates & verifies: Isolates bare Fenrir front end (**`Frameset.Place(bounds.Static)`**). Expected **`95% = (±2.35, ±2.74) mm`**.
-  - Raw readings (mm):
-    - Radial `d(BB, HeadTubeTop)` (`R1 / R2 / R3`) `=`
-    - Plumb reach `+HeadTubeTop.X` (`R1 / R2 / R3`) `=`
-  - Formula & landmark: `Y = sqrt(d² − X²)`; center of top face of bare head tube
-  - Derived (mm): `HeadTubeTop_static = (LeveledReachMm, LeveledStackMm) =`
-- **B8 — Stem & headset: `HeadTubeTop → BarClamp` (`Z = 0`)**
-  - Isolates & verifies: Isolates **`parts.MountStem` / `ClampedStem.Place`** (cross-checking `100` vs. `110 mm` length & stem angle).
-  - Raw readings (mm):
-    - Horizontal `ΔX_stem (HeadTubeTop → BarClamp) =`
-    - Vertical rise `ΔY_stem (HeadTubeTop → BarClamp) =`
-  - Notes: Note if measured from bare head tube top or upper headset cover top
-  - Derived (mm): `(BarClamp − HeadTubeTop)_static =`
-- **B9 — Overdetermined loop-closure chord `d(BRP, HeadTubeTop)` (`Z = 0`)**
-  - Isolates & verifies: Catches any blunder between rear (`BB → BRP`) and front (`BB → HeadTubeTop → BarClamp → HB`) chains (`|r| ≤ 2σ_r`).
-  - Raw readings (mm):
-    - Direct chord `d(BRP, HeadTubeTop) =`
-  - Check: Compare against `||HeadTubeTop_static − BRP_static||`
-  - Derived (mm): **Closure 2 `r_top_chord =`** | **Closure 3 `r_loop (X, Y) =`**
+Centering the saddle takes the rail travel limits and the clamp length out of the prediction, so they can't introduce error.
+
+### Post and saddle on the bench
+
+Use the method from the [November 24 Drop Best measurements](fenrir-measurements-manual.md):
+
+- Lay the post and saddle on the workbench with the saddle's tail resting on the bench and the shaft parallel to the bench. Confirm the shaft is parallel by checking that its lower edge sits at the same height at several points along its length.
+- Read heights with a ruler standing on the bench, its 0 mark flush with the bench, sighting at eye level.
+- To find a position along the shaft, stand a square on the bench against the feature, and mark the bench at the square's base.
+
+In this position, height above the bench runs perpendicular to the shaft. That's the direction of the post's setback, and of BRP's offset from the shaft.
+
+- **HM14 Rail marks at the stock clamp.** The rail graduations at the front and rear clamp edges. They should be equal and opposite, which confirms the saddle is centered.
+- **HM15 Shaft lower edge height ×3.** At two or more points along the shaft.
+- **HM16 Rear clamp edge height.** Where the rails leave the rear of the clamp.
+- **HM17 Front clamp edge height.** Where the rails leave the front of the clamp.
+- **HM18 Clamp length.** Ruler along the rails. The catalog uses 30 mm, which is a placeholder.
+- **HM19 Rail angle (spot check).** Zero the Klein gauge on the bench, then read it along the rails. This is the saddle's clamp angle relative to the post. Each degree of error moves the predicted BRP only about 0.7 mm.
+- **HM20 BRP height.** From the bench up to the BRP crosshair.
+- **HM21 Collar ring to BRP along the shaft ×3.** Bench-mark distance, parallel to the shaft, between the square at the collar tape ring and the square at the BRP crosshair.
+- **HM22 Shaft bottom to clamp center ×3.** Tape parallel to the shaft. The catalog uses 350 mm.
+- **HM23 Shaft bottom to collar ring.** Tape parallel to the shaft. Expected 126 mm if the shaft's "12" mark means 12.6 cm.
+
+Add 13.6 mm, half the 27.2 mm shaft, to the shaft's lower-edge height to get the shaft centerline height.
+- **Setback.** The post's setback is the shaft centerline height minus the clamp center height, where the clamp center height is the average of HM16 and HM17. Redshift publishes 7 mm unloaded but doesn't say which direction it's measured in; this reading settles that.
+- **BRP offset.** The shaft centerline height minus HM20 is BRP's offset rearward of the shaft. Together with HM21, it gives the post-and-saddle offset from the collar using lengths alone.
+- **Length and insertion.** HM22 tests the post's length and its 90 mm head height. HM23 gives insertion directly, and settles whether the shaft's "12" mark means 12 mm or 12.6 cm.
+
+### Back on the bike
+
+Reinstall the post flush with the tape ring, with the tick aligned. Level the bike as in Session 1.
+
+Mark the top of the seat tube and the top of the head tube on the side of each tube, at its top edge, midway front to back. A mark there sits on the tube's axis fore-aft, and half the tube's outer diameter off the center plane.
+
+- **HM24 BB to BRP ×3.** As HM3.
+- **HM25 BRP horizontal ×3.** As HM4.
+- **HM26 Static saddle angle (spot check).** As HM10.
+- **HM27 Axle string to BB ×3.** Stretch a thin string tight between the centers of the two non-drive-side axle ends. Measure square to the string, from the string down to the crank bolt center. This is the static BB drop below the axle line. Expected about 58–60 mm.
+- **HM28 Wheelbase.** Tape along the string, from axle-end center to axle-end center. Expected about 1166 mm.
+- **HM29 Seat tube outer diameter at the top.** Calipers. Half of it is the seat tube mark's side offset.
+- **HM30 BB to seat tube top.** Tape from the crank bolt to the seat tube mark.
+- **HM31 Seat tube top horizontal.** Floor-mark distance from the BB mark. Expected seat tube top at about (−143, 469) mm.
+- **HM32 Head tube outer diameter at the top.** Calipers. Half of it is the head tube mark's side offset.
+- **HM33 BB to head tube top ×3.** Tape from the crank bolt to the head tube mark.
+- **HM34 Head tube top horizontal ×3.** Floor-mark distance from the BB mark. Expected head tube top at about (406, 656) mm.
+- **HM35 Lower cup outer diameter.** Calipers. Half of it is the cup's side offset.
+- **HM36 Front axle end offset.** With a ruler along the axle, measure from the fork's inner dropout face to the axle end. The axle end's side offset is 55 mm, half the 110 mm hub, plus this reading.
+- **HM37 Fork crown to axle.** Tape from the front axle end's center to the side of the lower headset cup at its bottom edge. Expected about 523 mm. Part C converts this diagonal to the fork's length along the steerer, using its 44 mm offset.
+- **HM38 Lower cup height.** Ruler along the steerer. Expected 12 mm.
+- **HM39 Hand point horizontal ×3.** As HM5. The cockpit hasn't changed, but the bike has been re-leveled.
+- **HM40 Bar front horizontal ×3.** Floor-mark distance from the BB mark to where a string hangs from the front of the bar's straight clamping section, just beside the faceplate. To hang it, hold a square against the front of the bar with its blade sticking out sideways past the tire.
+- **HM41 Head tube top to bar top, vertical.** Rest the long level on top of the bar's clamping section, reaching back over the head tube. Measure down to the head tube mark.
+- **HM42 Bar top to bridge top, vertical ×3.** From the top of the bar's clamping section up to the underside of the long level resting on the bridge. Take normal and flipped readings each time.
+- **HM43 BRP to head tube top.** Tape between the BRP crosshair and the head tube mark, as a cross-check.
+- **HM44 Seat tube angle (spot check).** Klein gauge on the post shaft. Expected about 73.0°.
+- **HM45 Head tube angle (spot check).** Klein gauge on the head tube. Expected about 66.0°.
+- **HM46 Crank bolt height (Option B only).** As HM12.
+- **HM47 BRP height (Option B only).** As HM13.
+- **HM48 Seat tube top height (Option B only).** From the board up to the seat tube mark.
+- **HM49 Head tube top height (Option B only).** From the board up to the head tube mark.
+
+**Notes:**
+- **Bar clamp center.** The bar clamp center sits 15.9 mm, the radius of a 31.8 mm bar, behind the bar-front string and below the bar top.
+- **Bar vector.** The vector from the bar clamp center to the hand point has these components:
+  - **Horizontal:** HM39 − HM40 + 15.9 mm.
+  - **Vertical:** HM42 + 15.9 mm − `HM7 / 2 + HM8`.
+
+  The current spec-based model gives about `(−67.3, +44.4) mm` for an uncut bar at 0° roll. Use that only to catch a gross misreading.
+- **This vector is the handlebar model.** bikegeo will use it in place of the Persuader's published rise and sweep, so bar roll never has to be measured. Its length is good to about ±1.5 mm, and its direction to about ±0.9°. See the [Active Roadmap](../DESIGN.md#7-active-roadmap).
+- **Seat tube angle from lengths.** The seat tube angle is the direction of the line from the BB to the seat tube top position, given by HM30 and HM31. Over 490 mm, a 1.5 mm position error is about 0.2°, several times better than the Klein gauge.
 
 ---
 
-## Part C: Go uncertainty analysis, loop-closure verification, & derived fit targets (to be run after measurements)
+## Session 3: stem off the bike
 
-Once Part A and Part B are recorded, we run a temporary scratch Go test in `internal/catalog` (`scratch_fenrir_check_test.go`, deleted after recording exact inputs and outputs per [`AGENTS.md`](../../AGENTS.md)) that calls the real `parts` and `assembly` constructors directly (`parts.NewFrame` via `catalog.FrameByID("otso-fenrir-stainless")`, `assembly.MateFrameset`, `(*assembly.Frameset).Place`, `parts.NewSteererPort` / `parts.MountStem` / `(*parts.ClampedStem).Place`, `parts.NewHandlebar` / `parts.MountHandlebar` / `parts.ClampedHandlebar.Place`).
+**Proves:** the stem's length and angle, and the headset and spacer dimensions the model uses.
 
-### Modeling notes for matching the installed build (do not compare blindly against stock catalog defaults)
+Do this after all on-bike readings, because removing the stem disturbs the cockpit.
 
-1. **Fork A2C conversion and 110 mm SID travel:**
-   - Convert the straight crown-to-axle tape reading `d_crown_axle` to steerer-parallel `StaticA2cMm = pose.RightTriangleLeg(d_crown_axle, RakeMm)` before constructing the fork.
-   - Because `parts.ForkTravel` is closed over `{TravelRigid, Travel100, Travel120, Travel130}` (no `110 mm` travel constant), use `parts.NewRigidFork(staticA2cMm, rakeMm, parts.PhysicalSteererTapered)` for the static frameset check, or a tiny test-local `parts.Fork` implementation returning `(staticA2cMm, rakeMm)` for `bounds.Static` and `(staticA2cMm − sagMm, rakeMm)` for `bounds.Dynamic` so a single `assembly.MateFrameset` computes both `fs.Place(bounds.Static)` and `fs.Place(bounds.Dynamic)` (giving `forkSagPitchDelta = fsDynamic.PitchDeltaDeg(fsStatic)`).
-2. **Matching handlebar cut width (`80 mm` grip inset standardized):**
-   - Both the workshop `HB` bridge marks and [`internal/catalog/handlebars.go`](../../internal/catalog/handlebars.go) now standardize on `GripInsetMm: 80.0`. Construct the installed handlebar via `parts.NewHandlebar` with `GripInsetMm: 80.0` and the measured **`CurrentWidthMm`** from Part A2 (rather than assuming the uncut `800 mm` stock width).
-3. **FAIR Drop Best rear assembly & Redshift linkage sag:**
-   - Because the FAIR Drop Best replaces the stock Redshift rail clamp jaw (and `catalog.SeatpostByID("redshift_shockstop_pro")` still stays on its pre-Milestone-6 `12 mm` / `(0, 0)` values until Stage 2 finishes), do **not** compare `BRP_static` against stock `redshift_shockstop_pro`. Instead, verify bare `SeatTubeTop` (`B2`), close `BRP_static` (`B3`) against the bench `parts.SeatTubeCollar` offset (`A1`, **Closure 4**), and apply Redshift's documented linkage sag displacement `pose.NewVector(parts.SeatpostLocal, -6, +5)` (equivalently `TranslateLocal(-6, +5)` along `fsDynamic.SeatTubeTop`'s heading) during the static → dynamic target transfer.
+### Before removing the stem
 
-### Five audit steps
+- **HM50 Stem orientation.** Note whether the stem is installed rising or falling.
+- Mark the stem's alignment with tape across the stem and the top spacer.
+- Leave the Persuader clamped in the stem so its roll is preserved.
+- Remove the top cap, loosen the steerer bolts, and slide the stem and bar off together.
 
-1. **Repeatability & loop-closure consistency check (`|r| / σ_r ≤ 2.0`):**
-   - Compute sample mean and repeatability standard uncertainty from each `R1 / R2 / R3` triplet.
-   - Check the four overdetermined closure residuals (`r_wheelbase`, `r_top_chord`, 2D `r_loop = HB_via_HeadTubeTop − HB_via_BRP`, and 2D `r_brp_bench = BRP_via_bench − BRP_static`). If any `|r| > 2σ_r`, run **leave-one-out standardized residual inspection** to identify the single raw reading whose adjustment restores loop closure, so only that one span needs to be re-checked.
-2. **Error propagation (central-difference Jacobian + 20,000-trial Monte Carlo) & variance-share ranking:**
-   - Compute exact `1σ`, linear `95%` (`±1.96σ`), and empirical Monte Carlo `[2.5%, 97.5%]` confidence bands and variance shares (`Share_i`) for every derived coordinate from the actual measurement uncertainties.
-3. **Component-by-component model audit (comparing measured `±95%` intervals against `bikegeo` predictions):**
-   - **Bare Fenrir frame (`assembly.MateFrameset` → `Frameset.Place(bounds.Static)`):** compare measured vs. modeled `LeveledBbDropMm`, `RearCenterMm`, `WheelbaseMm`, `SeatTubeTop`, `HeadTubeTop` (`LeveledReachMm`, `LeveledStackMm`), `LeveledHeadTubeAngleDeg`, and `LeveledSeatTubeAngleDeg`.
-   - **Stem (`parts.MountStem` → `ClampedStem.Place(fsStatic.FrameToWorld)`):** confirm the installed stem's length (`100` vs. `110 mm`) and angle, and compare measured vs. modeled `HeadTubeTop → BarClamp`.
-   - **Handlebar (`parts.NewHandlebar` + `parts.MountHandlebar` → `ClampedHandlebar.Place(stemStatic.BarClampInWorld)`):** compare measured vs. modeled `BarClamp → HB` at `GripInsetMm = 80.0` and measured `CurrentWidthMm`.
-   - *(Note: Stock Redshift `parts.LinkagePost` static setback `7 mm` and head stack `90 mm` remain on Redshift's published specifications because the Drop Best replaces the stock Redshift rail clamp jaw.)*
-4. **New static baseline, derived dynamic riding targets, & idmatch double-check:**
-   - Record Matt's directly measured unloaded `(BRP_static, HB_static)` and `brpToHbOffset_static` (with `95%` confidence bands) as the new primary physical baseline.
-   - Derive the dynamic riding targets `(BRP_dynamic, HB_dynamic)` (with propagated `95%` error bands) by rotating the measured static baseline about `BB` by `forkSagPitchDelta = fsDynamic.PitchDeltaDeg(fsStatic)` (from the measured seated fork O-ring sag `sagMm`) and applying Redshift's documented linkage sag (`TranslateLocal(-6, +5)` along `fsDynamic.SeatTubeTop`'s heading).
-   - Compare the reported idmatch jig coordinates `(-219, 713.1)` and `(481, 726)` with the measured Fenrir coordinates `(BRP_static, HB_static)` and record the difference.
-5. **Catalog & fit-target updates to close the audit:**
-   - Replace the illustrative constants in `internal/catalog` and `internal/parts` with verified values: `parts.SaddleDimensions.RailToBrpHeightMm` in [`internal/catalog/saddle.go`](../../internal/catalog/saddle.go) (from Part A1), `parts.DefaultUpperStackMm` in [`internal/parts/stem.go`](../../internal/parts/stem.go) (from Part A2), and (if measured off-bike from the removed stock Redshift clamp piece) `redshift_shockstop_pro`'s `clampLen` in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go).
-   - Update [`RIDER_FIT.md`](../RIDER_FIT.md) and the catalog default fit target provenance in [`internal/catalog/catalog.go`](../../internal/catalog/catalog.go) with the newly established Fenrir static baseline and derived dynamic targets.
+### Headset and spacers
+
+- **HM51 Upper headset height.** Ruler from the top edge of the head tube to the top of the headset cover, where the lowest spacer sits. The model uses 11 mm, which is a placeholder.
+- **HM52 Spacers below the stem.** Calipers across the whole stack. The catalog uses 20 mm.
+- **HM53 Steerer clamp height.** Calipers along the stem's steerer clamp. The catalog uses 40 mm.
+- **HM54 Steerer bore diameter.** Calipers inside the bore. Expected 28.6 mm.
+
+### Stem length and angle
+
+This method follows how the model defines a stem. Length runs from the steerer's centerline, at mid-height of the steerer clamp, to the bar center. Angle is measured from perpendicular to the steerer. Any flat table works, level or not. Standing the stem on its steerer clamp sets the steerer square to the table.
+
+1. **Stand the stem.** Lay a sheet of paper on the table. Stand the stem on the flat end of its steerer clamp with the body rising. Let the bar ends hang past the table edge so they can't touch the table. The bar's weight will try to tip the stem forward, so hold the clamp flat and check that it doesn't rock before each reading.
+2. **HM55 Bar top height.** Lay a straightedge across the top of the bar's straight clamping section, just beside the faceplate. Stand a ruler on the table next to it and read where the straightedge's underside meets the ruler.
+3. **Trace the bore.** Hold the stem still and trace the inside of the steerer bore onto the paper.
+4. **Mark the bar's front.** Stand a square on the table to one side of the stem, clear of the faceplate. Slide it back until its vertical face touches the front of the bar's clamping section. Draw along its base, then lift the stem away and extend the line past the traced circle with a ruler.
+5. **HM56 M ×3.** M is the perpendicular distance from the far side of the traced circle, the side away from the line, to the line. Reposition the square and redraw the line before each reading.
+6. **Compute:**
+   - vertical rise `= HM55 − 15.9 mm − HM53 / 2`
+   - horizontal reach `X = HM56 − HM54 / 2 − 15.9 mm`
+   - length `L = √(X² + rise²)`
+   - angle `= atan(rise / X)`, positive if HM50 says rising and negative if falling
+
+   The result doesn't have to come out at exactly 100 or 110 mm. The model uses the measured length and angle.
+7. **HM57 and HM58 Klein cross-check (optional).** This needs flat top and bottom faces on the stem body.
+   - Zero the gauge on the table, then read it on the top face (HM57).
+   - Flip the stem onto the other end of its steerer clamp and read the face now on top (HM58, a negative number).
+   - The angle is `(HM57 − HM58) / 2`. This cancels both taper in the stem body and slope in the table.
+
+### Restore the riding setup
+
+1. Reinstall the stem with the same spacers and the tape alignment, set headset preload, and tighten.
+2. Reinstall the Drop Best at the HM9 rail marks and insert the post to the tape ring.
+3. **HM59 BB to BRP after restoring.** One reading, as HM3. It should match Session 1 within about 2 mm.
+
+---
+
+## Part C: analysis after measurement
+
+Part C needs the catalog to model the Fenrir's rear Tuning Chip first; see the [Active Roadmap](../DESIGN.md#7-active-roadmap). Run the analysis in a temporary `scratch_fenrir_check_test.go` in `internal/catalog`. It calls the real catalog parts and the `parts` and `assembly` placement code with the measured inputs. Record its exact inputs and outputs here before deleting it, per [`AGENTS.md`](../../AGENTS.md).
+
+1. **Repeatability.** For each ×3 reading, record the mean and spread. A spread above about 3 mm means one reading needs to be taken again.
+2. **Side offsets.** Correct every tape reading for its side offsets before using it.
+3. **Session 1 targets.**
+   - Record the static BRP, the static hand point, and the offset between them, with their uncertainty bands.
+   - Derive the riding targets. The frame tips nose-down by the pitch change from the measured fork sag (HM11). The Redshift linkage then moves the saddle 6 mm down and 5 mm back along the post at 20% sag, keeping its angle relative to the post. The Drop Best rides rigidly on the linkage, so it doesn't enter this conversion.
+   - The riding saddle angle is the static angle minus that pitch change.
+   - Record the idmatch differences as a curiosity.
+4. **Post check.** Compare the bench results with the stock Redshift model: setback and its direction, length to the clamp center, head height, and clamp length. Record insertion from HM23.
+5. **Frame check.** Compare the measured BB drop, wheelbase, seat tube top, head tube top, and the seat tube angle from lengths with the model's static placement. Use the rear chip, the measured fork length, and the lower cup. Use the Klein angles only as spot checks.
+6. **Saddle prediction.**
+   - Starting from the measured insertion, a centered saddle, and the HM19 clamp angle, predict BRP from the frame, the stock post model, and the SQlab saddle model. Compare the prediction with the Session 2 BRP.
+   - Independently, place the bench's post-and-saddle offset (HM20 and HM21) at the measured seat tube top along the seat tube angle from lengths. This gives a second BRP that uses no angle reading.
+   - If the predictions and measurement disagree, the seat tube top check isolates the frame, and the bench readings isolate the post.
+7. **Cockpit check.**
+   - With the Session 3 stem and headset dimensions, compare the head-tube-top-to-bar-clamp offset with the model.
+   - Record the clamp-to-hand-point vector with its uncertainty, both as measured and rotated into the riding state by the fork-sag pitch change. This is the handlebar model.
+   - Check the BRP-to-head-tube-top tape reading (HM43) against the two measured positions.
+8. **Error bands.** Propagate the measurement uncertainties into every derived result and confirm the expected precisions above.
+9. **Updates.** Replace placeholder values with the measured ones:
+   - the upper headset height in `parts.DefaultUpperStackMm`
+   - the stock Redshift setback, length, and clamp length in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go), with provenance in [`seatpost_redshift_shockstop_pro.md`](../../internal/catalog/seatpost_redshift_shockstop_pro.md)
+   - the static and riding targets in [`RIDER_FIT.md`](../RIDER_FIT.md) and the catalog's default fit targets
+   - the measured clamp-to-hand-point vector, which becomes the input for the one-handlebar model on the Active Roadmap
+
+   A difference larger than the combined uncertainty is a finding: a model defect, a wrong catalog value, a wrong installed input, or a measurement error.

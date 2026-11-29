@@ -56,7 +56,13 @@ Follow the naming rules in [`AGENTS.md`](../../AGENTS.md). Define what something
 
 ## Physical check on the Fenrir
 
-Record the protocol and results in [`fenrir-measurements.md`](fenrir-measurements.md). It has three parts:
+Record the protocol and results in [`fenrir-measurements.md`](fenrir-measurements.md). It runs in three sessions on one day:
+
+- **As ridden, with the Drop Best.** Measure Matt's static saddle and hand positions directly. These become the fit targets, and the saddle position tests the idmatch report.
+- **With the stock Redshift head and the saddle centered.** The catalog models this post configuration. The model must predict the saddle position from the frame, post, and saddle alone. The session also checks the frame and cockpit.
+- **With the stem off the bike.** Measure the unmarked stem and the hidden headset and spacer dimensions.
+
+The Drop Best isn't modeled. Each comparison with the model follows these rules:
 
 1. **Installed build.** Before measuring, record the inputs the model needs, with the source of each: frame size, Tuning Chip position (the catalog transcribes the middle chip), fork and its static A2C and rake, headset cups, tire size and measured wheel radius, seatpost and insertion, saddle rail offset and pitch, stem length and angle, spacers, handlebar, and bar roll. Values Matt has already confirmed in `RIDER_FIT.md` stay settled, and he isn’t asked for them again.
 2. **Procedure.** Specify the static state: on the floor, no rider, and fork and ShockStop at full extension. Specify how to establish level and frame pitch, the BB datum, and the axes. Then list each landmark to measure, such as wheelbase, BB height, saddle and grip landmarks, and their BB-relative X/Y, along with the expected precision of each.
@@ -74,7 +80,7 @@ Finish settling the physical geometry and domain rules before writing the new mo
 
 | Stage | Note | Status | Open questions to settle |
 | --- | --- | --- | --- |
-| 1. Definitions, coordinates, and load states | [`01-definitions-and-states.md`](01-definitions-and-states.md) | Ruled (Q159–Q172) | None (FAIR Drop Best is needed only if modeling the physical Fenrir setup in Stage 2). |
+| 1. Definitions, coordinates, and load states | [`01-definitions-and-states.md`](01-definitions-and-states.md) | Ruled (Q159–Q172) | None. The Fenrir check measures the saddle directly with the FAIR Drop Best installed, so the adapter isn't modeled. |
 | 2. Forward placement & Fenrir check | `02-forward-placement.md` · [`fenrir-measurements.md`](fenrir-measurements.md) | **Resumes after the SQlab saddle correction** | Verify forward placement math and compare Matt’s static Fenrir measurements with the matching installed components (T4). |
 | 3. Measurement, transfer, and coupling | [`brp-transfer.md`](brp-transfer.md) | Ruled (Q159, Q160, Q169, Q172) | Specified via `pose.Pose` turtle-graphics steps in [`brp-transfer.md`](brp-transfer.md). |
 
