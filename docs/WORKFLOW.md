@@ -76,7 +76,7 @@ When Matt asks **"What's next?"**, inspect:
 1. `git status --short` (uncommitted work?)
 2. `docs/SLICE*.md` (any active slice plan, and its `Status:`, `Implementer:`, and `Review:` lines)
 3. `## Active Roadmap` in [DESIGN.md](DESIGN.md) (and `implementation_plan.md` while active)
-4. [docs/fit-audit/README.md](fit-audit/README.md) (check whether the next Active Roadmap item is an active Fit Audit stage or physical measurement gate marked `Next` / blocking)
+4. [Fit audit overview](fit-audit/README.md) for the audit stage and any work it blocks. During the Fenrir check, the overview links to the measurement plan for the current workshop step.
 
 Match the first applicable row below, state the **current phase**, recommend the **model tier**, and wait (or proceed if already on the right tier and asked to act):
 
@@ -87,7 +87,7 @@ Match the first applicable row below, state the **current phase**, recommend the
 | `SLICE<n>.md` exists with `Status: Planned` (or `Partly implemented`) | **Slice Execution** | Read `Implementer:` in `SLICE<n>.md` (`Low`, `Medium`, or `High`) | Implement `SLICE<n>.md`; stop and escalate to Frontier only if an unspec'd design fork appears |
 | `SLICE<n>.md` exists with `Status: Implemented …` and `Review: required` (not yet reviewed) | **Independent Review** | **High (Frontier)** | Diff-only judgment review (§3); append concise findings under `## Implementation handoff` and report readiness |
 | `SLICE<n>.md` exists with `Status: Implemented …` and `Review: optional` (or review already done) | **Acceptance** | **Matt directly** (any model for cleanup commit) | Once Matt accepts, run the After acceptance cleanup (§1) |
-| No `SLICE*.md` exists; the next Active Roadmap item in `DESIGN.md` is a Fit Audit stage or physical check (marked `Next` / blocking in [docs/fit-audit/README.md](fit-audit/README.md)) | **Fit Audit Stage / Physical Check** | **High (Frontier)** (plus Matt for physical bike measurements in [fenrir-measurements.md](fit-audit/fenrir-measurements.md)) | Execute or assist with the active stage in [docs/fit-audit/README.md](fit-audit/README.md) before planning the gated slices |
+| No `SLICE*.md` exists and the [fit audit overview](fit-audit/README.md) identifies an audit stage or physical check as next or blocking | **Fit Audit Stage / Physical Check** | **High (Frontier)** (plus Matt for physical bike measurements in [fenrir-measurements.md](fit-audit/fenrir-measurements.md)) | Follow the active stage before planning the gated slices. Record audit progress only in `docs/fit-audit/`. |
 | No `SLICE*.md` exists; next roadmap item in `DESIGN.md` has unresolved cross-slice ambiguity | **Horizon 1 — Direction Alignment** | **High (Frontier)** | Resolve only the cross-slice fork(s) with Matt and update `DESIGN.md` in place |
 | No `SLICE*.md` exists; next roadmap item in `DESIGN.md` is clear | **Horizon 2 — Plan Next Slice** | **High (Frontier)** | Inspect relevant committed code, surface only genuine slice-local choices, decide whether to sub-slice, and write `SLICE<n>.md` (or proceed with the next active stage in `implementation_plan.md`) |
 

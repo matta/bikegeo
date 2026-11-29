@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Status: Phase 0 complete, 2026-11-29. The first workshop reading is seated fork sag in Phase 1. Measurement methods are worked out live at the bike.
+Phases 0 and 1 are complete as of 2026-11-29. Phase 2 is next, setting the bike upright on the level board.
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -22,7 +22,7 @@ The phases below list facts to confirm, not procedures. Detailed procedures writ
 - **Matt** proposes how to measure it from what he sees and the tools at hand. His physical judgment about what gives a good reading leads.
 - **The agent** points out geometric problems with a method, using [Known pitfalls](#known-pitfalls), and otherwise goes with Matt's method. It suggests a method only when asked or when one is needed.
 - **After each reading,** the agent records it in the manual and computes the derived values and any cross-checks right away. A reading is retaken only when a cross-check or a repeat disagrees by more than its tolerance.
-- **When a fact is confirmed,** the agent adds its HM IDs and result to the fact's line in this plan, so the plan always shows what is done.
+- **This plan alone tracks workshop progress.** When a fact is confirmed, add its result and HM reading IDs beside it here. When the next step changes, update the status at the top.
 - Calculations use the real bikegeo code where it matters: a temporary Go test in `internal/catalog`, with its inputs and outputs recorded before it is deleted, per [`AGENTS.md`](../../AGENTS.md).
 
 ## Working agreement with Matt
@@ -34,7 +34,7 @@ These preferences are settled. Don't ask about them again.
 - **One jig setup.** The bike goes on the leveled board, held upright in Matt's bike stand, once. Order the work so it doesn't have to be set up again. The seatpost comes out and the stem comes off with the bike in place.
 - **Klein angle gauge readings are spot checks.** Holding a level and reading the gauge at once is awkward, so no result may depend on a Klein reading. Each angle a result needs is either worked out from lengths, or barely affects the result.
 - **Writing.** Use plain language that a bike-literate reader who isn't a software engineer can follow. Use bullets, not Markdown tables, because Matt reads these files as raw text. State where a convention comes from once, not repeatedly.
-- **Recording.** Values go only in [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), under `HM` IDs. Record raw numbers as read, before any subtraction.
+- **Recording.** Keep the raw readings and how they were taken in the [measurement log](fenrir-measurements-manual.md), under `HM` IDs. Record numbers as read, before any subtraction.
 
 ## Settled facts
 
@@ -94,9 +94,8 @@ Complete, 2026-11-29.
 
 ### Phase 1: fork sag
 
-Measured on the floor, before the jig, because Matt has to sit on the bike.
-
-- **Seated fork sag,** in mm, to ±3 mm. It converts static positions to riding positions. The frame tips nose-down by the resulting pitch change: about 1° at 20% sag, so 3 mm of sag error moves the riding targets by under 1 mm. See the O-ring pitfall.
+- **Fork sag (HM2).** Use 16 mm for the seated position, or 14.5% of the fork's 110 mm travel. Both readings agreed. [Owner record](fenrir-measurements-manual.md#phase-1-fork-sag)
+- **Riding position.** Starting from the published 521 mm at full extension gives a modeled 505 mm axle to crown when seated. On the size L rear-position frame with 44 mm fork offset, a 12 mm lower cup and equal 372 mm wheel radii, bikegeo places the frame **0.72° nose-down** from its unloaded position. Use that turn when converting the saddle and grip measurements to riding positions.
 - **Seatpost sag isn't measured.** The analysis uses Redshift's published 20% sag motion: 6 mm down and 5 mm back along the post, keeping the saddle's angle relative to the post.
 
 ### Phase 2: jig setup, once

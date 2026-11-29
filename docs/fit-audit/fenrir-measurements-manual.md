@@ -47,6 +47,8 @@ The running log for the [Fenrir physical check](fenrir-measurements.md). The pla
 
 ## Phase 1: fork sag
 
+- HM2, reported 2026-11-29. Matt measured fork sag twice on the installed SID. R1 = 16 mm. R2 = 16 mm. The plan uses these as seated sag. Matt did not specify the measuring method or rider position.
+
 ## Phase 2: jig setup
 
 ## Phase 3: as ridden, Drop Best installed

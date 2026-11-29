@@ -1,6 +1,6 @@
 # Method for auditing bikegeo fit
 
-**Next work, 2026-11-29.** Phase 0 of the [Fenrir physical check](fenrir-measurements.md) is complete. The rear-position chart and the SID 110 dimensions are ready. Phase 1 starts at the bike with seated fork sag. The measured SQlab saddle and level dynamic fit are in place. Stages 1 and 3 are ruled. The Fenrir physical check still gates the remaining Milestone 6 changes.
+**Stage 2 is next.** The measured SQlab saddle and level dynamic fit are in place. Stages 1 and 3 are ruled. The Fenrir physical check gates the remaining Milestone 6 changes. For the current workshop step, see the [Fenrir measurement plan](fenrir-measurements.md).
 
 The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking before Matt uses it to specify a custom frame. It has three outcomes:
 

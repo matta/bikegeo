@@ -259,25 +259,19 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 ## 7. Active Roadmap
 
-1. **Fit Audit Stage 2 & Physical Fenrir Check ([docs/fit-audit/README.md](fit-audit/README.md)):**
-   - Verify forward placement kinematics against Matt's static Otso Fenrir measurements ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)). The plan lists facts to confirm in phases, and Matt and the agent settle each measurement method live at the bike:
-     - **Fork sag**, then a leveled jig set up once.
-     - **As ridden, with the FAIR Drop Best.** Directly measure the saddle and hand-point fit targets, the frame, and the cockpit.
-     - **With the stock Redshift head and the saddle centered.** Predict the saddle position from the frame, post, and saddle. This phase is optional.
-     - **With the stem off the bike.** Measure the stem and headset, then restore the riding setup.
-   - **Phase 0 complete (2026-11-29).** The physical check uses the separate rear-position chart and the confirmed SID Ultimate 3P dimensions, 521 mm axle to crown and 44 mm offset. The [source record](../internal/catalog/frame_otso_fenrir_stainless.md#installed-rear-tuning-chip) gives the derivation and unloaded predictions. Phase 1 begins with seated fork sag.
-   - Compare against placements built from the measured installed parts, not stock catalog defaults. This measures Matt's handlebar as a clamp-to-grip vector. The Drop Best isn't modeled.
-2. **Milestone 6: Static/Dynamic Model & Rider Fit Updates (gated on Stage 2 Fenrir check):**
-   - Switch catalog `redshift_shockstop_pro` to its `7 mm` static setback and Endurance-manual-inferred `(-6, +5) mm` 20% sag step (see provenance and unmeasured-sag status in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md)).
-   - Seated fork sag per travel class (`15%` / `20%` / `25%`) and seatpost option fitting.
-   - **One measured handlebar.** bikegeo supports only Matt's Tumbleweed Persuader.
-     - **Model.** The bar is the side-view vector from the bar clamp center to the hand point 80 mm from the cut bar end, measured on the Fenrir ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)).
-     - **Why.** There's no settled convention for the reference that rise and sweep are quoted from, or for bar roll. Roll also sets grip and wrist orientation. So bikegeo neither derives the bar's position from published specs nor adjusts roll during fitting.
-     - **Riding state.** The vector keeps the world orientation measured on the Fenrir, rotated by the Fenrir's fork-sag pitch change. Each build installs the bar at whatever roll gives that orientation. The bar then stays clamped to the stem when the build unloads.
-     - **Removals.** Remove the other catalog handlebars, handlebar options, the bar roll input, the rise, sweep, and upsweep projection, and the handlebar sweep score attribute.
-   - Saddle-to-cockpit coupling (`coupledHbTarget = BRP_dynamic + (HB_target − BRP_target)`).
-   - Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop proximity warnings (`≤ 30 mm` insertion margin, `≤ 5 mm` usable rail slide), and `SIT` / `BRP.x` terminology updates.
-   - Fit Audit Stages 4–6 (solver proof, ranking/sensitivity audit, end-to-end surface audit).
+The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
+
+### Milestone 6: Static/Dynamic Model & Rider Fit Updates
+
+- Switch catalog `redshift_shockstop_pro` to its `7 mm` static setback and Endurance-manual-inferred `(-6, +5) mm` 20% sag step (see provenance in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md)).
+- Seated fork sag per travel class (`15%` / `20%` / `25%`) and seatpost option fitting.
+- **One measured handlebar.** bikegeo supports only Matt's Tumbleweed Persuader.
+  - **Model.** The bar is the side-view vector from the bar clamp center to the hand point 80 mm from the cut bar end, measured on the Fenrir ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)).
+  - **Why.** There's no settled convention for the reference that rise and sweep are quoted from, or for bar roll. Roll also sets grip and wrist orientation. So bikegeo neither derives the bar's position from published specs nor adjusts roll during fitting.
+  - **Riding state.** The vector keeps the world orientation measured on the Fenrir, rotated by the Fenrir's fork-sag pitch change. Each build installs the bar at whatever roll gives that orientation. The bar then stays clamped to the stem when the build unloads.
+  - **Removals.** Remove the other catalog handlebars, handlebar options, the bar roll input, the rise, sweep, and upsweep projection, and the handlebar sweep score attribute.
+- Saddle-to-cockpit coupling (`coupledHbTarget = BRP_dynamic + (HB_target − BRP_target)`).
+- Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop proximity warnings (`≤ 30 mm` insertion margin, `≤ 5 mm` usable rail slide), and `SIT` / `BRP.x` terminology updates.
 
 ### Deferred Follow-Ups
 
