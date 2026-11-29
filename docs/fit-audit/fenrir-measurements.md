@@ -25,9 +25,9 @@ All three sessions fit in one workshop day, in order: Session 1, swap the post h
 - **Static state.** No rider is on the bike, and the fork and seatpost are fully extended. Leave the RockShox SID 110 installed.
 - **Tuning Chip.** The rear dropout Tuning Chip is in its rearmost position (450 mm chainstay). Leave it there.
 - **Coordinates.** The origin is the bottom bracket axis (BB). X points forward, Y points up, and both are measured on the leveled bike in its center plane.
-- **The BB point.** The crank bolt center on the non-drive side lies on the BB axis. Use it as the start of every tape reading from the BB and as the hanging point of the BB plumb string. Rotate the cranks so the arm and pedal don't block a string or tape.
+- **The BB point.** A Hollowtech crank has a round plastic cap screwed into the end of the axle, at the center of the non-drive crank arm. The center of that cap, called the crank cap below, lies on the BB axis. If the cap is open in the middle, stick masking tape across it and mark its center, measuring from the cap's rim on opposite sides. Use the crank cap as the start of every tape reading from the BB and as the hanging point of the BB plumb string. Rotate the cranks so the arm and pedal don't block a string or tape.
 - **Tape readings.** A tape's sliding hook has 0.5–1.5 mm of play. For every point-to-point tape reading, hold the 100 mm mark on the starting point and subtract 100 mm afterward.
-- **Side offsets.** A tape between two points at different distances from the center plane reads long. From the crank bolt, about 85 mm out, to the saddle crosshair, the error is about 5 mm. The readings note which offsets to record. Part C uses `in-plane distance = √(tape² − Δz²)`, where Δz is the difference between the two points' side offsets.
+- **Side offsets.** A tape between two points at different distances from the center plane reads long. From the crank cap, about 85 mm out, to a point on the center plane 750 mm away, the error is about 5 mm. The readings note which offsets to record. Part C uses `in-plane distance = √(tape² − Δz²)`, where Δz is the difference between the two points' side offsets.
 - **Horizontal positions.** Run a strip of masking tape along the floor under the bike, parallel to it. Hang a weighted string from each landmark and mark the tape where the weight points; one of these marks is the BB mark. Measure from the BB mark to each other mark along the strip.
   - The strings must clear the tires, fork, and frame. Hang each from a ruler or square taped to the landmark and sticking out sideways, square to the bike. A sideways offset doesn't change the fore-aft position.
   - The floor under the strip only needs to be flat, not level. A 1° slope changes a 700 mm distance by about 0.1 mm.
@@ -65,15 +65,28 @@ Don't change anything on the bike before or during this session.
 
 1. Level the bike; see [Leveling the bike](#leveling-the-bike).
 2. **Mark BRP on the saddle.** With calipers, find where the saddle is 70 mm wide. Put painter's tape across the saddle's centerline there and draw a sharp crosshair. Leave it in place for both sessions.
-3. **Build the hand-point bridge.** Mark each grip 80 mm in from its cut bar end. Tape a straight dowel or ruler across the tops of both grips at those marks, then mark its midpoint. The midpoint lies in the bike's center plane, directly above the hand point. Measuring from the bridge avoids stretching a tape out to a grip about 320 mm off center, which would read about 57 mm long. Leave the bridge in place through Session 2.
-4. Lay the horizontal-position tape strip and mark the BB plumb point on it.
+3. **Fit the BRP side ruler.** A tape can't run straight from the crank cap to the crosshair, because it would have to pass through the saddle. Instead, bring the crosshair out to the side of the saddle, where a tape can reach it:
+   - Lay a flat steel ruler, at least 300 mm long, across the saddle top, square to the bike. Put its rear edge along the crosshair's crosswise line, with its middle on the centerline, so the crosshair stays visible. Tape it down.
+   - On the non-drive side, mark the bottom corner of the ruler's rear edge 50 mm out from the centerline. This side mark sits at BRP's height and fore-aft position. The saddle is 35 mm to each side of center at the crosshair, so the mark is 15 mm clear of it.
+   - Hold the bike upright and set the ruler level side to side with a small level. A 1° tilt moves the side mark about 1 mm up or down.
+   - To check that the ruler is square to the bike, mark its rear edge 150 mm out on each side. The two marks should be the same distance from the saddle's nose tip, within about 2 mm.
+   - The ruler comes off with the saddle when the post comes out in Session 2. Refit it the same way before each reading that uses it.
+4. **Build the hand-point bridge.** Mark each grip 80 mm in from its cut bar end. Tape a straight dowel or ruler across the tops of both grips at those marks, then mark its midpoint. The midpoint lies in the bike's center plane, directly above the hand point. Measuring from the bridge avoids stretching a tape out to a grip about 320 mm off center, which would read about 57 mm long. Leave the bridge in place through Session 2.
+5. Lay the horizontal-position tape strip and mark the BB plumb point on it.
 
 ### Readings
 
 - **HM1 BRP mark distance from the nose tip.** Straight-line distance from the front tip of the saddle to the crosshair, measured along the saddle top. Expected about 130 mm. This records where the mark is on the saddle.
-- **HM2 Crank bolt side offset.** With a ruler along the axle, measure from the BB shell's non-drive face to the crank bolt face. The crank bolt's side offset is 36.5 mm, half the 73 mm shell, plus this reading.
-- **HM3 BB to BRP ×3.** Tape from the crank bolt center to the BRP crosshair. Expected about 750 mm.
-- **HM4 BRP horizontal ×3.** Floor-mark distance from the BB mark to the BRP mark. Hang the BRP string from a ruler taped across the saddle at the crosshair so it clears the rear tire. Expected roughly 200–240 mm behind the BB.
+- **HM2 Crank cap side offset.** How far the crank cap's face sits out from the bike's center plane, in the direction the axle points. The center plane runs through the middle of the seat tube, so measure out from the seat tube:
+  1. Rotate the cranks so the non-drive arm points straight down.
+  2. Hold a ruler flat against the outer face of the arm at the cap, pointing straight up past the seat tube. Keep it parallel to the bike.
+  3. About 50 mm above the BB shell, measure the gap from the inside face of that ruler across to the nearest side of the seat tube, square to the bike.
+  4. At the same height, measure the seat tube's diameter with calipers.
+  5. Record both. The side offset is the gap plus half the diameter. Expected about 75–90 mm.
+
+  This reading only needs to be within about 5 mm. A 5 mm error here changes the corrected BB-to-BRP distance by under 1 mm.
+- **HM3 BB to BRP ×3.** Tape from the crank cap center up to the side ruler's 50 mm mark. The tape runs beside the seat tube and the saddle; remove a seat tube bottle if it's in the way. Expected about 750 mm.
+- **HM4 BRP horizontal ×3.** Floor-mark distance from the BB mark to the BRP mark. Hang the BRP string from the side ruler's 150 mm mark on the non-drive side, which clears the stays and the rear tire. Expected roughly 200–240 mm behind the BB.
 - **HM5 Hand point horizontal ×3.** Floor-mark distance from the BB mark to the hand-point mark. Hang the string from the bridge about 150 mm to one side of center, where it clears the bike; any point along the bridge has the same fore-aft position. Expected roughly 480 mm ahead of the BB.
 - **HM6 BRP to bridge top, vertical ×3.** Rest the long level on the bridge, reaching back over the saddle, with its bubble centered. Measure from the BRP crosshair up to the level's underside. Take normal and flipped readings each time.
 - **HM7 Grip diameter.** Calipers at the 80 mm mark. Expected 30–34 mm.
@@ -81,8 +94,8 @@ Don't change anything on the bike before or during this session.
 - **HM9 Rail marks at the Drop Best clamp.** The rail graduations at the front and rear clamp edges. These let the riding setup be restored after Session 2.
 - **HM10 Static saddle angle (spot check).** Klein gauge on the flat top of the nose. Note nose-up or nose-down. This shows whether the saddle is nose-level.
 - **HM11 Seated fork sag.** See [Fork sag](#fork-sag).
-- **HM12 Crank bolt height (Option B only).** From the board up to the crank bolt center.
-- **HM13 BRP height (Option B only).** From the board up to the BRP crosshair.
+- **HM12 Crank cap height (Option B only).** From the board up to the crank cap center.
+- **HM13 BRP height (Option B only).** From the board up to the side ruler's 50 mm mark.
 
 ### Fork sag
 
@@ -97,7 +110,7 @@ If a ring reading after a ride is wanted as well, record it separately and label
 
 ### Results
 
-- **BRP, static.** X from HM4. Y from `√(d² − X²)`, where d is HM3 corrected for the crank bolt offset (HM2). Expected precision ±2.4 mm in X and ±2.2 mm in Y.
+- **BRP, static.** X from HM4. Y from `√(d² − X²)`, where d is HM3 corrected for side offsets, with Δz equal to HM2 minus 50 mm. Expected precision ±2.4 mm in X and ±2.4 mm in Y.
 - **Hand point, static.** X from HM5. Y is BRP.Y plus HM6, minus `HM7 / 2 + HM8`. Expected precision about ±2.4 mm in both X and Y.
 - **BRP-to-hand-point offset.** The hand point minus BRP.
 - **With Option B.** BRP.Y also equals HM13 minus HM12. The two values of BRP.Y should agree within about 2 mm.
@@ -155,20 +168,20 @@ Add 13.6 mm, half the 27.2 mm shaft, to the shaft's lower-edge height to get the
 
 ### Back on the bike
 
-Reinstall the post flush with the tape ring, with the tick aligned. Level the bike as in Session 1.
+Reinstall the post flush with the tape ring, with the tick aligned. Level the bike and refit the BRP side ruler as in Session 1.
 
 Mark the top of the seat tube and the top of the head tube on the side of each tube, at its top edge, midway front to back. A mark there sits on the tube's axis fore-aft, and half the tube's outer diameter off the center plane.
 
 - **HM24 BB to BRP ×3.** As HM3.
 - **HM25 BRP horizontal ×3.** As HM4.
 - **HM26 Static saddle angle (spot check).** As HM10.
-- **HM27 Axle string to BB ×3.** Stretch a thin string tight between the centers of the two non-drive-side axle ends. Measure square to the string, from the string down to the crank bolt center. This is the static BB drop below the axle line. Expected about 58–60 mm.
+- **HM27 Axle string to BB ×3.** Stretch a thin string tight between the centers of the two non-drive-side axle ends. Measure square to the string, from the string down to the crank cap center. This is the static BB drop below the axle line. Expected about 58–60 mm.
 - **HM28 Wheelbase.** Tape along the string, from axle-end center to axle-end center. Expected about 1166 mm.
 - **HM29 Seat tube outer diameter at the top.** Calipers. Half of it is the seat tube mark's side offset.
-- **HM30 BB to seat tube top.** Tape from the crank bolt to the seat tube mark.
+- **HM30 BB to seat tube top.** Tape from the crank cap to the seat tube mark.
 - **HM31 Seat tube top horizontal.** Floor-mark distance from the BB mark. Expected seat tube top at about (−143, 469) mm.
 - **HM32 Head tube outer diameter at the top.** Calipers. Half of it is the head tube mark's side offset.
-- **HM33 BB to head tube top ×3.** Tape from the crank bolt to the head tube mark.
+- **HM33 BB to head tube top ×3.** Tape from the crank cap to the head tube mark.
 - **HM34 Head tube top horizontal ×3.** Floor-mark distance from the BB mark. Expected head tube top at about (406, 656) mm.
 - **HM35 Lower cup outer diameter.** Calipers. Half of it is the cup's side offset.
 - **HM36 Front axle end offset.** With a ruler along the axle, measure from the fork's inner dropout face to the axle end. The axle end's side offset is 55 mm, half the 110 mm hub, plus this reading.
@@ -178,10 +191,10 @@ Mark the top of the seat tube and the top of the head tube on the side of each t
 - **HM40 Bar front horizontal ×3.** Floor-mark distance from the BB mark to where a string hangs from the front of the bar's straight clamping section, just beside the faceplate. To hang it, hold a square against the front of the bar with its blade sticking out sideways past the tire.
 - **HM41 Head tube top to bar top, vertical.** Rest the long level on top of the bar's clamping section, reaching back over the head tube. Measure down to the head tube mark.
 - **HM42 Bar top to bridge top, vertical ×3.** From the top of the bar's clamping section up to the underside of the long level resting on the bridge. Take normal and flipped readings each time.
-- **HM43 BRP to head tube top.** Tape between the BRP crosshair and the head tube mark, as a cross-check.
+- **HM43 BRP to head tube top.** Tape from the side ruler's 50 mm mark to the head tube mark, as a cross-check. A tape from the crosshair itself would pass through the saddle nose.
 - **HM44 Seat tube angle (spot check).** Klein gauge on the post shaft. Expected about 73.0°.
 - **HM45 Head tube angle (spot check).** Klein gauge on the head tube. Expected about 66.0°.
-- **HM46 Crank bolt height (Option B only).** As HM12.
+- **HM46 Crank cap height (Option B only).** As HM12.
 - **HM47 BRP height (Option B only).** As HM13.
 - **HM48 Seat tube top height (Option B only).** From the board up to the seat tube mark.
 - **HM49 Head tube top height (Option B only).** From the board up to the head tube mark.
@@ -243,7 +256,7 @@ This method follows how the model defines a stem. Length runs from the steerer's
 
 1. Reinstall the stem with the same spacers and the tape alignment, set headset preload, and tighten.
 2. Reinstall the Drop Best at the HM9 rail marks and insert the post to the tape ring.
-3. **HM59 BB to BRP after restoring.** One reading, as HM3. It should match Session 1 within about 2 mm.
+3. **HM59 BB to BRP after restoring.** Refit the side ruler, then take one reading as HM3. It should match Session 1 within about 2 mm.
 
 ---
 

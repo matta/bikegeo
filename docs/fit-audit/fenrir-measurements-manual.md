@@ -42,8 +42,8 @@ Readings for the [Fenrir physical check](fenrir-measurements.md). Each ID matche
 Date: | Leveling option:
 
 - HM1 BRP mark distance from the nose tip:
-- HM2 Crank bolt side offset (shell face to bolt face):
-- HM3 BB to BRP ×3:
+- HM2 Crank cap side offset (ruler-to-seat-tube gap / seat tube diameter):
+- HM3 BB to BRP side mark ×3:
 - HM4 BRP horizontal ×3:
 - HM5 Hand point horizontal ×3:
 - HM6 BRP to bridge top, vertical ×3 (normal / flipped):
@@ -52,7 +52,7 @@ Date: | Leveling option:
 - HM9 Rail marks at the Drop Best clamp (front / rear):
 - HM10 Static saddle angle, spot check (nose-up or nose-down):
 - HM11 Seated fork sag:
-- HM12 Crank bolt height (Option B only):
+- HM12 Crank cap height (Option B only):
 - HM13 BRP height (Option B only):
 
 ## Session 2: stock Redshift head, saddle centered
@@ -74,7 +74,7 @@ Post and saddle on the bench:
 
 Back on the bike:
 
-- HM24 BB to BRP ×3:
+- HM24 BB to BRP side mark ×3:
 - HM25 BRP horizontal ×3:
 - HM26 Static saddle angle, spot check:
 - HM27 Axle string to BB ×3:
@@ -93,10 +93,10 @@ Back on the bike:
 - HM40 Bar front horizontal ×3:
 - HM41 Head tube top to bar top, vertical:
 - HM42 Bar top to bridge top, vertical ×3 (normal / flipped):
-- HM43 BRP to head tube top:
+- HM43 BRP side mark to head tube top:
 - HM44 Seat tube angle, spot check:
 - HM45 Head tube angle, spot check:
-- HM46 Crank bolt height (Option B only):
+- HM46 Crank cap height (Option B only):
 - HM47 BRP height (Option B only):
 - HM48 Seat tube top height (Option B only):
 - HM49 Head tube top height (Option B only):
@@ -114,4 +114,4 @@ Date:
 - HM56 M ×3:
 - HM57 Klein, top face (optional):
 - HM58 Klein, flipped (optional):
-- HM59 BB to BRP after restoring:
+- HM59 BB to BRP side mark after restoring:
