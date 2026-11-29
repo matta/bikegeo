@@ -54,7 +54,7 @@ The running log for the [Fenrir physical check](fenrir-measurements.md). The pla
 
 Reported 2026-11-29. The bike is on the board with the rear tire pressed against the window glass.
 
-- **HM3 — Glass.** Matt measured the gap from the upright reference level to the glass. The gap was **12 cm at axle height** and **12.6 cm at seat height** (Matt corrected the seat-height unit to cm). The gap widened by **6 mm** between those heights.
+- **HM3 — Glass.** Matt measured the gap from the upright reference level to the glass. The gap was **12 cm at axle height** and **12.6 cm at seat height** (Matt corrected the seat-height unit to cm). The gap widened by **6 mm** between those heights. HM30 finds the glass plumb, so this widening reflects the reference level's tilt, not the glass's.
 - **HM4 — Local tilt readings.** The uncalibrated Klein read **“0.5% degrees”** on the board under the rear tire and **“0.6%”** on the reference vertical level, in Matt’s wording. The display units and direction of tilt are unconfirmed.
 - **HM5 — Tilt over the wheelbase.** Matt laid a long level on the board lengthwise, spanning the front and rear axle positions. The level is about **10 cm longer than the wheelbase**. The Klein on the long level read **0.2°**. Matt suspects some warp in the board.
 - **HM6 — Instrument comparison.** The bubbles on two levels appeared level when the Klein showed **0.2° to 0.4°**. Matt also confirmed he had completed the end-for-end check on the long level. The cause of the discrepancy is open.
@@ -98,6 +98,7 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM27 — Head tube top diameter.** Matt reports **50 mm**, the same as at the bottom.
 - **HM28 — Board warp, non-drive side, at the head tube.** With the long level laid from axle to axle, the board rises right about where the head tube readings were taken. A **2 mm** shim fits under the level directly under the front axle. No shim fits under it directly under the head tube.
 - **HM29 — Board warp, non-drive side, retaken.** The level laid from axle to axle on the non-drive side, resting naturally. Shim gaps under it at the spots where the heights were read: front axle **2.17 mm**, BB **1.64 mm**, rear axle **0.00 mm**, directly below the head tube **0.00 mm**.
+- **HM30 — Glass.** Matt reports the glass is straight, with no detectable warping or bowing. A plumb bob, a small bolt on sewing thread hung close to the glass, showed no noticeable tilt.
 
 ## Phase 4: stock Redshift head, saddle centered
 

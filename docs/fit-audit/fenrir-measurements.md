@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0 and 1 are complete. Phase 2 has the axle line (HM10–HM11) and the board warp (HM17, HM28–HM29). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), and the fork checks (HM18–HM19, HM22–HM27). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. Next: settle the glass's lean against the board. [Workshop readings, HM3–HM28](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0 and 1 are complete. Phase 2 has the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), and the fork checks (HM18–HM19, HM22–HM27). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. The glass is plumb and straight (HM30), so Phase 2 is complete except for recording that check's resolution. Next: the static BRP. [Workshop readings, HM3–HM30](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -117,6 +117,9 @@ At the bike, check what the stand grips so the post and stem can come off withou
 - **Board cross slope (HM12).** 0.2°, lower on the non-drive side, consistent with the non-drive side reading 0.25–0.5 mm higher at the BB and front axle. Pairs of left and right readings cancel it.
 - **The bike is upright,** within about 0.5°.
 - **The fore-aft reference is characterized.** If the window glass is used, measure its lean to about 0.1°, check it for bowing, and measure the bike's angle to it in plan view to about 0.5°. Do this before relying on any reading from the glass.
+  - **Glass (HM30).** Straight, with no bowing, and plumb by a plumb bob within what Matt could see. The resolution of that check, the thread's height and the smallest gap change visible, isn't recorded yet. HM3's 6 mm widening came from the tilt of the level it was read against, which HM4 also saw.
+  - **Glass against the axle line.** The glass is referenced to gravity, so its angle to the bike also includes the board's lengthwise tilt from gravity. The long level's bubble, checked end for end, read level (HM6); the Klein's 0.2–0.4° is a spot check only. The axle line is 0.05° from the board (HM10), and the analysis rotates readings by it.
+  - **Bike's turn to the glass.** About 1.8°, non-drive side nearer, from both the crank arms (HM14) and the rear axle ends (HM20). Measure every off-center point in left-right pairs, or correct it by the turn.
 
 ### Phase 3: as ridden, Drop Best installed
 
