@@ -39,6 +39,7 @@ The running log for the [Fenrir physical check](fenrir-measurements.md). The pla
 
 - Give each reading the next free ID: HM1, HM2, and so on. IDs are unique and never reused, even if a reading is discarded.
 - An entry has the ID, the date, the fact it serves, a one-line method, and the raw values as read, before any subtraction. Give each repeat as R1, R2.
+- Never record an unconfirmed unit assumption, an obvious unit slip (such as mm vs. cm), or a note that a unit was corrected. Stop and ask Matt to confirm the unit first, then record only the confirmed value.
 - If a reading is discarded, keep its entry and add why.
 
 ## Phase 0: fork identification
@@ -57,6 +58,8 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM4 — Local tilt readings.** The uncalibrated Klein read **“0.5% degrees”** on the board under the rear tire and **“0.6%”** on the reference vertical level, in Matt’s wording. The display units and direction of tilt are unconfirmed.
 - **HM5 — Tilt over the wheelbase.** Matt laid a long level on the board lengthwise, spanning the front and rear axle positions. The level is about **10 cm longer than the wheelbase**. The Klein on the long level read **0.2°**. Matt suspects some warp in the board.
 - **HM6 — Instrument comparison.** The bubbles on two levels appeared level when the Klein showed **0.2° to 0.4°**. Matt also confirmed he had completed the end-for-end check on the long level. The cause of the discrepancy is open.
+- **HM7 — Front axle.** From the board to the front axle bolt, Matt read **35.36 cm** at the bottom edge and reported **37.2 mm** at the top edge. The axle end was roughly **3 cm** farther out from the bike’s centerline than the starting point on the board. The midpoint of the readings is **362.8 mm** if the top reading was **37.2 cm**. That unit is still unconfirmed.
+- **HM8 — Rear axle.** From the board to the rear axle bolt, Matt read **35.9 cm** at the bottom edge and **37.7 cm** at the top edge, with the same roughly **3 cm** sideways offset. The midpoint of the readings is **368 mm**.
 
 ## Phase 3: as ridden, Drop Best installed
 

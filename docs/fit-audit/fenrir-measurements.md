@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0 and 1 are complete. In Phase 2, Matt has set up the bike and checked the long level. Next, compare the front and rear axle heights. [Workshop baseline, HM3–HM6](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0 and 1 are complete. In Phase 2, Matt has recorded both axle readings. The next step is to confirm the front top-edge unit and whether the ruler was vertical or angled. [Workshop readings, HM3–HM8](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -21,7 +21,8 @@ The phases below list facts to confirm, not procedures. Detailed procedures writ
 - **The agent** proposes the next fact to confirm. It says why the fact matters, how accurate it needs to be, and what will cross-check it.
 - **Matt** proposes how to measure it from what he sees and the tools at hand. His physical judgment about what gives a good reading leads.
 - **The agent** points out geometric problems with a method, using [Known pitfalls](#known-pitfalls), and otherwise goes with Matt's method. It suggests a method only when asked or when one is needed.
-- **After each reading,** the agent records it in the manual and computes the derived values and any cross-checks right away. A reading is retaken only when a cross-check or a repeat disagrees by more than its tolerance.
+- **Confirm unclear units before recording.** If a reported unit looks wrong or ambiguous (for example, mm vs. cm), stop and ask Matt to confirm it as a blocking step before writing to the log or plan. Never record a unit assumption, preserve an obvious unit slip verbatim, or log that a unit slip was corrected.
+- **After each reading** (once units are confirmed), the agent records it in the manual and computes the derived values and any cross-checks right away. A reading is retaken only when a cross-check or a repeat disagrees by more than its tolerance.
 - **This plan alone tracks workshop progress.** When a fact is confirmed, add its result and HM reading IDs beside it here. When the next step changes, update the status at the top.
 - Calculations use the real bikegeo code where it matters: a temporary Go test in `internal/catalog`, with its inputs and outputs recorded before it is deleted, per [`AGENTS.md`](../../AGENTS.md).
 
@@ -34,7 +35,7 @@ These preferences are settled. Don't ask about them again.
 - **One jig setup.** The bike goes on the leveled board, held upright in Matt's bike stand, once. Order the work so it doesn't have to be set up again. The seatpost comes out and the stem comes off with the bike in place.
 - **Klein angle gauge readings are spot checks.** Holding a level and reading the gauge at once is awkward, so no result may depend on a Klein reading. Each angle a result needs is either worked out from lengths, or barely affects the result.
 - **Writing.** Use plain language that a bike-literate reader who isn't a software engineer can follow. Use bullets, not Markdown tables, because Matt reads these files as raw text. State where a convention comes from once, not repeatedly.
-- **Recording.** Keep the raw readings and how they were taken in the [measurement log](fenrir-measurements-manual.md), under `HM` IDs. Record numbers as read, before any subtraction.
+- **Recording.** Keep the raw readings and how they were taken in the [measurement log](fenrir-measurements-manual.md), under `HM` IDs. Record numbers as read, before any subtraction, with confirmed units only—never record unit assumptions or unit-slip notes.
 
 ## Settled facts
 
@@ -103,7 +104,7 @@ Complete, 2026-11-29.
 At the bike, check what the stand grips so the post and stem can come off without disturbing the setup. If using the window, check whether the glass reaches down to crank-cap height and whether it is double-glazed.
 
 - **The height reference is level and flat.** The board is level lengthwise and across, to about 0.1°, and flat to about 0.5 mm where heights are read.
-- **The axle line is level.** The front and rear axle heights match within 1 mm.
+- **Axle line (HM7–HM8).** The goal is for the axle centers to be level within 1 mm. If the front top-edge reading was 37.2 cm, the front and rear midpoints are 362.8 and 368.0 mm. That puts the rear 5.2 mm higher relative to the board at each wheel. A matching 3 cm sideways slant at both wheels would change that difference by less than 0.1 mm. The board’s end-to-end tilt still matters for the comparison to horizontal.
 - **The bike is upright,** within about 0.5°.
 - **The fore-aft reference is characterized.** If the window glass is used, measure its lean to about 0.1°, check it for bowing, and measure the bike's angle to it in plan view to about 0.5°. Do this before relying on any reading from the glass.
 
