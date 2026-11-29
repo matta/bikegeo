@@ -51,6 +51,13 @@ The running log for the [Fenrir physical check](fenrir-measurements.md). The pla
 
 ## Phase 2: jig setup
 
+Reported 2026-11-29. The bike is on the board with the rear tire pressed against the window glass.
+
+- **HM3 — Glass.** Matt measured the gap from the upright reference level to the glass. The gap was **12 cm at axle height** and **12.6 cm at seat height** (Matt corrected the seat-height unit to cm). The gap widened by **6 mm** between those heights.
+- **HM4 — Local tilt readings.** The uncalibrated Klein read **“0.5% degrees”** on the board under the rear tire and **“0.6%”** on the reference vertical level, in Matt’s wording. The display units and direction of tilt are unconfirmed.
+- **HM5 — Tilt over the wheelbase.** Matt laid a long level on the board lengthwise, spanning the front and rear axle positions. The level is about **10 cm longer than the wheelbase**. The Klein on the long level read **0.2°**. Matt suspects some warp in the board.
+- **HM6 — Instrument comparison.** The bubbles on two levels appeared level when the Klein showed **0.2° to 0.4°**. Matt also confirmed he had completed the end-for-end check on the long level. The cause of the discrepancy is open.
+
 ## Phase 3: as ridden, Drop Best installed
 
 ## Phase 4: stock Redshift head, saddle centered

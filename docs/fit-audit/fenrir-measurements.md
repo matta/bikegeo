@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0 and 1 are complete as of 2026-11-29. Phase 2 is next, setting the bike upright on the level board.
+Phases 0 and 1 are complete. In Phase 2, Matt has set up the bike and checked the long level. Next, compare the front and rear axle heights. [Workshop baseline, HM3–HM6](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
