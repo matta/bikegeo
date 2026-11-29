@@ -104,6 +104,20 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM33 — Glass to the saddle's rearmost points.** The tail has a rearmost lobe on each side. Non-drive lobe: **45.2 cm**. Drive lobe: **45.6 cm**. Each measured twice with the same result. Matt checked that the saddle points straight toward the bar.
 - **HM34 — Glass to the front of the saddle.** **73.3 cm**.
 - **HM35 — Board warp under the saddle.** Shim gaps under the long level: non-drive side **2 mm**, drive side **1.4 mm**.
+- **HM36 — BRP height, retaken.** Non-drive side: **103.8 cm**. Drive side: **104.0 cm**. Method, also used for HM31: the long level stands on the board as a straightedge, with cm marks every 2 mm. A carpenter's square slides along it, its long edge parallel to the level, and is lowered until it touches BRP. The reading is where the square's corner falls on the level's marks. Both readings sat close to a 2 mm mark.
+- **Note on locating BRP.** The saddle's sides are soft, so each time Matt applies the 70 mm jig to find BRP, it may land in a slightly different place. He estimates 2–3 mm.
+- **HM37 — Nose to BRP.** **13.4 cm**.
+- **Note on saddle length.** Matt thinks the bench's 275 mm length (2026-11-28) is short, because the rounded ends were measured along the rails rather than horizontally on the bike.
+- **HM38 — Rail angle, static.** Matt held a straightedge parallel to the saddle rails by eye and read it with the Klein gauge: **6.5°**. The gauge was zeroed on the long level resting on the board between the two axles. The flat of the nose is slightly bowed, so it wasn't used. Matt confirmed the rails rise toward the front.
+- **HM39 — Glass, plumb check details.** The thread hung from slightly above saddle height down to about BB height, where the glass ends. Matt saw no tilt at all, though he notes the check is hard to read against clear glass. The Klein gauge, zeroed on the board as in HM38, reads the glass at **0.1°**.
+- **HB marks.** Matt marked HB on tape at the top of each grip and measured to those marks, because they can be found again exactly. He didn't measure to the grips' front and rear edges, which would need sighting by eye.
+- **HM40 — BRP to HB marks, straight line.** Left: **75.2 cm**. Right: **74 cm**.
+- **HM41 — Slope from BRP to HB marks.** Klein gauge along each line. Right: **2.3°**. Left: **3.3°**. The gauge's zeroing wasn't stated.
+- **HM42 — Slope between the HB marks.** Klein gauge: **1.2°**, left higher.
+- **HM43 — HB mark to HB mark, straight line.** **66 cm**.
+- **HM44 — BRP to the HB midpoint.** From the midpoint of the line between the HB marks, projected rearward to BRP, meant as the distance in the bike's center plane: **66.6 cm**.
+- **HM45 — Glass to HB marks.** Horizontal. Left: **127.1 cm**. Right: **126.5 cm**.
+- **HM46 — Grip diameter at HB.** Vertical: **34.5 mm**.
 
 ## Phase 4: stock Redshift head, saddle centered
 

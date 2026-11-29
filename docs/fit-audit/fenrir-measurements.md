@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0 and 1 are complete. Phase 2 has the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), and the fork checks (HM18–HM19, HM22–HM27). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. The glass is plumb and straight (HM30), so Phase 2 is complete except for recording that check's resolution. Phase 3 also has a first static BRP (HM31–HM35). Next: settle the BRP's open items, then the static saddle angle. [Workshop readings, HM3–HM35](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0, 1 and 2 are complete: the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30, HM39). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), the fork checks (HM18–HM19, HM22–HM27), and the static BRP and saddle angle (HM31–HM39). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. Phase 3 also has an interim static HB (HM40–HM46). Next: a length-based HB height. [Workshop readings, HM3–HM46](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -117,7 +117,7 @@ At the bike, check what the stand grips so the post and stem can come off withou
 - **Board cross slope (HM12).** 0.2°, lower on the non-drive side, consistent with the non-drive side reading 0.25–0.5 mm higher at the BB and front axle. Pairs of left and right readings cancel it.
 - **The bike is upright,** within about 0.5°.
 - **The fore-aft reference is characterized.** If the window glass is used, measure its lean to about 0.1°, check it for bowing, and measure the bike's angle to it in plan view to about 0.5°. Do this before relying on any reading from the glass.
-  - **Glass (HM30).** Straight, with no bowing, and plumb by a plumb bob within what Matt could see. The resolution of that check, the thread's height and the smallest gap change visible, isn't recorded yet. HM3's 6 mm widening came from the tilt of the level it was read against, which HM4 also saw.
+  - **Glass (HM30, HM39).** Straight, with no bowing. The plumb thread ran from saddle height to about BB height and showed no tilt. The Klein, zeroed on the board, reads 0.1°. Treat the glass as square to the board within 0.1°, which is about 1 mm of fore-aft error per 600 mm of height difference. HM3's 6 mm widening came from the tilt of the level it was read against, which HM4 also saw.
   - **Glass against the axle line.** The glass is referenced to gravity, so its angle to the bike also includes the board's lengthwise tilt from gravity. The long level's bubble, checked end for end, read level (HM6); the Klein's 0.2–0.4° is a spot check only. The axle line is 0.05° from the board (HM10), and the analysis rotates readings by it.
   - **Bike's turn to the glass.** About 1.8°, non-drive side nearer, from both the crank arms (HM14) and the rear axle ends (HM20). Measure every off-center point in left-right pairs, or correct it by the turn.
 
@@ -137,19 +137,35 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
     - An arm that isn't exactly vertical moves its center by its tilt times the height of the reading below the BB.
     - The glass's lean relative to the board isn't settled yet. At the roughly 60 mm between rear axle height and BB height, 0.5° is 0.5 mm.
 - **Static BRP,** to ±2 mm in X and Y. Cross-check it by a second route that doesn't share its main error source. The saddle's rearmost point is a robust fore-aft reference, and the saddle model ties it to BRP.
-  - **Result so far: about (−222.1, 725.4) mm,** relative to BB in the axle-line frame. Both coordinates carry open items below.
-  - **Height (HM31, HM35).** Raw readings: non-drive 1037.5 mm, drive 1040.0 mm.
-    - Board warp at the saddle, relative to each side's line between the axle spots: −1.58 mm non-drive, −0.92 mm drive. The drive figure assumes the level rested naturally, touching the hump and the rear axle as in HM17's first setup.
-    - Above BB: 723.9 mm from the non-drive side, 726.5–727.2 mm from the drive side. The two sides measure the same centerline point, so their 2.6–3.4 mm disagreement is larger than the ±2 mm target. How the level and square were arranged decides whether the mean is right; it isn't recorded yet.
-  - **Fore-aft (HM32).** R1 and R2 give 599.5 mm from the glass. R3, 595.9 mm, disagrees with them by 3.6 mm, more than the ±2 mm target.
-    - The tail cross-check below favors R1 and R2, so the result uses 599.5 mm: 221.5 mm behind BB on the board, 222.1 mm in the axle-line frame after the 0.05° rotation. With all three readings it's 223.3 mm.
-  - **Tail cross-check (HM33).** The two lobes average to 454.0 mm from the glass. Their 4 mm difference matches the bike's 1.8° turn for lobes about 65 mm either side of center, so the saddle is straight on the bike.
-    - BRP sits 145.5 mm ahead of the tail, against 146–147.5 mm from the saddle model for a rail pitch of 2–8°. That agrees within about 1–2 mm. R3 would make it 144.3 mm.
-    - The model's figure depends a little on the static rail pitch, from the saddle angle reading still to take.
-  - **Nose (HM34), a finding.** The nose is 279 mm ahead of the tail and 133.5 mm ahead of BRP. The bench gives a 275 mm saddle, and the model puts the nose about 128 mm ahead of BRP along the rails. So the nose reading is 4–6 mm long against the bench. Either reading could be off; it doesn't affect BRP.
+  - **Result: (−222.1, 725.4) mm,** relative to BB in the axle-line frame. Uncertainty about ±2 mm fore-aft and ±1.5 mm in height, at the limit of how repeatably BRP can be located on the soft saddle (2–3 mm, Matt's estimate).
+  - **Height (HM31, HM35–HM36).** Each side repeats within 1 mm: non-drive 1037.7 mm (three readings), drive 1040.0 mm (three).
+    - Board warp at the saddle, relative to each side's line between the axle spots: −1.58 mm non-drive, −0.92 mm drive. The drive figure assumes the level rested naturally, as in HM17's first setup.
+    - Above BB: 724.0 mm from the non-drive side, 726.5–727.2 mm from the drive side. The difference is consistent between repeats, so it's systematic. Likely sources: the square's blade tilting with the upright level over the reach to BRP, and the drive side's assumed rear axle height and warp. A tilt common to both sides cancels in the mean, so the result uses the mean, 725.4 mm.
+  - **Fore-aft (HM32).** R1 and R2 give 599.5 mm from the glass. R3, 595.9 mm, disagrees by 3.6 mm. The tail check favors R1 and R2, so the result uses 599.5 mm: 221.5 mm behind BB on the board, 222.1 mm in the axle-line frame.
+    - The glass's lean adds up to about ±1.4 mm. A 0.1° lean (HM39) over the roughly 790 mm between BRP height and the BB readings is 1.4 mm.
+  - **Tail cross-check (HM33, HM38).** The two lobes average to 454.0 mm from the glass. Their 4 mm difference matches the bike's 1.8° turn, so the saddle is straight on the bike.
+    - BRP sits 145.5 mm ahead of the tail. At the measured 6.5° rail angle the saddle model gives 146.4–147.5 mm, depending on the unknown height of the tail's rearmost point. That agrees within 1–2 mm.
+  - **Nose (HM34, HM37), a finding about the saddle model.** On the bike the nose is 279 mm ahead of the tail and 133.5–134 mm ahead of BRP.
+    - At 6.5°, the bench figures give about 275.5 mm and 127–129 mm. The tail check passes, so the bench's nose station, 148 mm ahead of the rail center, is the likely error, by about 5 mm. Matt thinks the bench length was short.
+    - It affects only how the saddle is drawn, not BRP or SIT.
 - **Static HB,** to ±2 mm in X and Y, on both grips.
+  - **Interim result: about (446.6, 745.2) mm,** relative to BB in the axle-line frame. The fore-aft position is good to about ±2 mm. The height depends on Klein readings, so it needs a length-based reading before it's final.
+  - **Readings are to tape marks at the top of each grip (HM40–HM46).** A grip's topmost point lies directly above its center, so its fore-aft position is the center's. The center is half the 34.5 mm grip diameter below the mark: 17.25 mm.
+  - **Fore-aft (HM45).** The marks average 1268.0 mm from the glass, 447.2 mm ahead of BB along the bike after the 1.7° turn. That's 446.6 mm in the axle-line frame. The left-right average cancels the turn, which shifts each grip about 20 mm.
+  - **In-plane distance from BRP (HM40, HM43).** From the two straight lines and the mark-to-mark distance, BRP to the midpoint between the marks is 669.1 mm. The glass puts them 668.8 mm apart fore-aft. With the Klein rise below, the two agree within 1 mm.
+    - This distance can't give the height. BRP and HB are at almost the same height, so 1 mm of fore-aft error would move the height about 35 mm.
+    - HM44's 666 mm is shorter than the 668.8 mm fore-aft separation, which is impossible, so it's set aside.
+  - **Height, interim (HM41).** The two slopes give rises of 29.7 mm to the right mark and 43.3 mm to the left, 36.5 mm on average. HB's center is then 19.8 mm above BRP, at 745.2 mm. A Klein error of 0.3° would move it about 4 mm.
+  - **Left and right differ, but the average cancels it.** The left mark is 13.6 mm higher by the two slopes and 13.8 mm by HM42, so those agree.
+    - In the bike's frame, the glass puts the left grip 25.6 mm ahead of the right. The two straight lines from BRP give about 12.6 mm. That disagreement isn't explained.
+    - Turning the bar about the head tube's axis moves a grip up by 0.44 mm for each millimeter it moves forward. So a bar turned about 2° to the right would put the left grip about 11–14 mm higher. That fits the height difference.
+    - Each of these effects cancels in the left-right average to within about 0.3 mm.
+  - **Length-based height, still to take.** Any of these would do:
+    - **Up from the board.** The board is too narrow to stand a ruler under the grips. The long level laid across the board at the HB station could reach under both grips. It clears the front tire there, which is about 118 mm above the board. The board warp at that station is the head tube hump.
+    - **From the crank cap to the left mark.** In the bike's center plane, BB to HB is about 869 mm. Each millimeter of that distance moves the height by 1.17 mm, and each millimeter of fore-aft by 0.6 mm. The lateral offsets of the cap and the mark need to be known to about 3 mm, since they're about 245 mm apart sideways. This gives the left grip only, so the mean also needs the left-right difference.
 - **Bar clamp center,** to ±1.5 mm, so that the clamp-to-HB vector, the handlebar model, is good to about ±1.5 mm in length and ±1° in direction. Expected vector about `(−67, +44) mm`.
 - **Static saddle angle,** a spot check on the flat top of the nose, with the gauge zeroed on the board. It records whether the saddle is nose-level, and it's the reference for restoring in Phase 6.
+  - **Rails at 6.5° (HM38),** from a straightedge held parallel to the rails, because the nose's flat is slightly bowed. Use the same method in Phase 6. They rise toward the front, as the saddle model assumes, so the nose sits about 1.5° up from level; the rails sit at 5° with the nose level.
 - **BB drop below the axle line,** to ±1 mm. Predicted 58.4 mm with the SID fully extended.
 - **BB to rear axle, horizontal,** to ±1.5 mm. With the BB drop it gives the chainstay length, which directly tests the rear Tuning Chip position (450 mm). Predicted horizontal distance 446.2 mm.
   - **Measured 447.6 mm (HM14, HM20–HM21),** from the BB's 821.0 mm and the rear axle's 373.4 mm from the glass. That gives a chainstay of about 451.7 mm against 450 mm.
