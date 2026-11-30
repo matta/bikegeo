@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0, 1 and 2 are complete: the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30, HM39). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), the fork checks (HM18–HM19, HM22–HM27), and the static BRP and saddle angle (HM31–HM39). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. Phase 3 also has the static HB (HM40–HM48). Next: the bar clamp center. [Workshop readings, HM3–HM48](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0, 1 and 2 are complete: the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30, HM39). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), the fork checks (HM18–HM19, HM22–HM27), and the static BRP and saddle angle (HM31–HM39). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. Phase 3 also has the static HB (HM40–HM48) the bar clamp center (HM49–HM52) and the wheelbase (HM53–HM54). Next: the remaining Phase 3 items, the optional seat tube line and the restore marks. [Workshop readings, HM3–HM54](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -167,6 +167,30 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
     - With the level's top 57 mm above the board (HM48), HB's center is 749.6 mm above BB.
     - Sighting the grip top by eye adds about ±2 mm per side.
 - **Bar clamp center,** to ±1.5 mm, so that the clamp-to-HB vector, the handlebar model, is good to about ±1.5 mm in length and ±1° in direction. Expected vector about `(−67, +44) mm`.
+  - **Result: (502.6, 712.8) mm,** relative to BB in the axle-line frame. About ±2 mm fore-aft, following BRP, and ±1.5 mm in height. The height is the mean of two methods that agree within 1.9 mm: 711.8 mm from the two triangulated distances and 713.7 mm from the height above the board.
+  - **Distance from BRP (HM49): 725.4 mm, straight line.** The bar's center on each tape line is the near reading plus the 15.9 mm radius, or the far reading minus it.
+    - On the right side, the two readings are 31.0 mm apart against the 31.8 mm bar. That fits Matt's suspicion that the far reading comes out about 0.8 mm short. With that correction, the right near, right far and left far readings all give 725.4 mm.
+    - The left near readings give 735.4 mm. Their 21 mm span is narrower than the bar, which is impossible for a round bar. They're set aside until explained.
+    - Using the far readings from both sides cancels the steering turn found in the wheelbase entry. A 1.6° turn moves each point about 0.8 mm.
+    - Removing the 30 mm sideways offset and the 12.6 mm drop from BRP leaves 724.7 mm fore-aft.
+  - **Distance from the front axle (HM50–HM51): 680.6 mm, straight line, from the bolt top to the bar's center.** The readings average 664.3 mm on the left and 665.0 mm on the right, 664.7 mm overall, and the 15.9 mm radius is added.
+    - With the T-square square to the tape and the tape's end resting on it about 1 cm from the contact point, the reading is the distance to the bar's nearest point along the tape. The 1 cm offset lengthens it by under 0.1 mm, which is ignored.
+    - The bolt top is 4.13 mm above the axle center, half the 8.26 mm bolt (HM11).
+    - The bolt ends are 95 mm from the center plane (HM51) and the bar points 90 mm, so the sideways offset is about 5 mm. It changes the distance by under 0.1 mm.
+    - Steering turns the axle and the bar together, so it doesn't change these distances. The 0.7 mm left-right difference is reading scatter.
+  - **Front axle position: (714.5, 61.0) mm,** from the wheelbase entry below and the measured BB drop.
+  - **Triangulated height: 711.8 mm.** The two distances fix the clamp together, solved iteratively.
+    - Each 1 mm of front axle X error moves the height 0.34 mm.
+    - Each 1 mm of BRP fore-aft error moves the clamp 1 mm fore-aft and 0.34 mm in height.
+    - Each 1 mm of error in the HM50 distance moves the height about 1 mm.
+    - Each 0.4 mm of axle height error moves the height 0.4 mm.
+  - **Height above the board (HM52): 713.7 mm.** The bar's underside averages 951.0 mm above the level's top, so its center is 951.0 + 57 + 15.9 = 1023.9 mm above the board. HM47 puts HB's center 1059.75 mm above the board, 35.85 mm higher, at a station with the same warp. So the clamp center is 749.6 − 35.85 = 713.75 mm above BB.
+    - A tape leaning 3° from vertical over 950 mm reads about 1.3 mm long. That may account for part of the difference from the triangulated height.
+    - The bar sits 2 mm higher on the left, which fits the steering turn. The mean cancels it.
+  - **Clamp to HB: (−56.0, +36.8) mm, 67.0 mm long, pointing 146.7° from forward.** About ±1 mm in X and ±1.5 mm in Y, so about ±1.3° in direction.
+    - Both fore-aft distances run from the same BRP, so BRP's fore-aft uncertainty cancels in X.
+    - In height, the two methods give 37.8 mm (triangulated) and 35.85 mm (both heights above the board). The second shares the board, the level and the warp with HB, so those errors cancel in it.
+    - The catalog's Persuader 20° has (−72.8, +45.5) mm, 85.8 mm long. Rolling the bar can't change that length, so a different roll can't explain the 18.8 mm difference. Either the catalog bar's shape is off, or the HB inset differs from what the catalog assumes. The plan measures this vector precisely because the catalog bar is unverified.
 - **Static saddle angle,** a spot check on the flat top of the nose, with the gauge zeroed on the board. It records whether the saddle is nose-level, and it's the reference for restoring in Phase 6.
   - **Rails at 6.5° (HM38),** from a straightedge held parallel to the rails, because the nose's flat is slightly bowed. Use the same method in Phase 6. They rise toward the front, as the saddle model assumes, so the nose sits about 1.5° up from level; the rails sit at 5° with the nose level.
 - **BB drop below the axle line,** to ±1 mm. Predicted 58.4 mm with the SID fully extended.
@@ -175,6 +199,18 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
   - The rear axle's two ends center at 376.0 mm on the drive side and 370.75 mm on the non-drive side. Each tape span matches its caliper diameter within 0.2 mm. Their 5.25 mm difference confirms the 1.8° turn found at the crank arms, and their mean cancels it.
   - Still uncorrected for the glass's lean relative to the board. The crank arm readings sit below axle height, so a glass leaning away at the top would make this distance read short.
 - **Wheelbase,** to ±2 mm. Predicted 1165.6 mm.
+  - **Measured 1162.1 mm, about ±1.5 mm (HM53–HM54),** the mean of the two sides. The model gives 1163.1 mm with the fork at its measured 515 mm, so they agree within 1 mm.
+    - Non-drive side: 1164.25 mm. The front bolt center is 1155.0 mm along the level, whose scale starts at the butted end, and the rear axle center is 9.25 mm behind the front of the 18.5 mm bolt (HM21). The front bolt's near and far edges are 8.0 mm apart against its 8.26 mm caliper diameter (HM11).
+    - Drive side: 1159.0 mm as read, and the near and far edges are again 8.0 mm apart. Matt thinks the reading angle took 1–2 mm off it, which would make it 1160–1161 mm.
+  - **The steering is turned about 1.1–1.7° to the right.** Turning about the head tube's axis moves the front axle's bolt ends fore-aft in opposite directions. That explains the non-drive side reading 3–5 mm longer, and the mean cancels it. Other readings point the same way:
+    - The bar is 2 mm higher on the left at 9 cm out (HM52), which fits a turn of 1.6°.
+    - The grips' 25.6 mm fore-aft difference (HM45) and 13.7 mm height difference (HM41–HM42) fit a turn of 2–3°.
+  - **Front axle X: 714.5 mm,** the wheelbase minus the measured 447.6 mm from BB to rear axle. The model gives 717.2 mm. The 2.7 mm difference mirrors the rear center reading 1.7 mm long, which may come from the glass's lean relative to the board.
+    - The model figures come from a temporary Go test (now deleted). It placed the installed L rear-chip frame with a 12 mm EC44 cup, 372 mm wheels and a rigid fork with 44 mm offset, static with the axles level:
+      - A2C 521: front axle (719.36, 58.44), wheelbase 1165.55, rear center 446.19.
+      - A2C 516: (717.58, 60.19), 1163.53, 445.96.
+      - A2C 515: (717.22, 60.54), 1163.13, 445.91.
+      - A2C 514: (716.87, 60.89), 1162.73, 445.86.
 - **Fork static A2C,** to ±1.5 mm, and lower headset cup height. Compare the fully extended fork with RockShox's 521 mm figure. The model treats this as length along the steerer. Its predicted axle-to-crown diagonal in the bike’s center plane is 522.9 mm. A tape to the side of the cup also needs the side-offset correction. The assumed cup is 12 mm. Each millimeter of fork length changes the frame angle by about 0.05°.
   - **Lower cup (HM18): 12 mm,** as assumed.
   - **Rough fork length (HM19), low weight.** 518 mm from the axle center to the steerer center at the bottom of the lower cup, measured parallel to the bike's center plane, so no side-offset correction applies. The predicted diagonal is 522.9 mm. With the 44 mm offset, 518 mm is an A2C of about 516.1 mm along the steerer, about 4.9 mm short of 521 mm.

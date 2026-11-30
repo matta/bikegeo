@@ -120,6 +120,18 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM46 — Grip diameter at HB.** Vertical: **34.5 mm**.
 - **HM47 — HB marks above the level laid across the board.** The long level lay across the board, parallel to the bar and almost directly under the grips. It wobbles side to side easily there. The tape couldn't reach the top of the grip directly, so Matt sighted by eye where the top was. From the top of the level to the top of each grip above HB: left **103 cm**, right **101 cm**.
 - **HM48 — Height of the level used for HM47.** Calipers, from its resting face to its top face: **57 mm**.
+- **HM49 — BRP to the bar beside the stem clamp, straight line.** From static BRP to the bar's far (front) and near (rear) edges as seen from above, at points 3 cm either side of the stem clamp's center. Two passes each. "As seen from above" only names which edges were read. The tape ran straight from BRP down to the bar, not in a horizontal plane, because the two ends are at different heights.
+  - Right: far **74.0** and **74.1 cm**; near **70.9** and **71.0 cm**.
+  - Left: far **74.0** and **74.1 cm**; near **71.9** and **72.0 cm**.
+  - Matt suspects the far reading comes out up to 1 mm short, because of how the tape meets the bar.
+- **HM50 — Front axle bolt top to the bar's underside, straight line.** From the top of the front axle bolt end on each side to the bar, at points 9 cm either side of the stem clamp's center. The bar's clamp area is a constant diameter that far out. "Underside" means the bar's nearest point along the tape, not its lowest point by gravity. Matt found it with a T-square held against the tape, sighting perpendicular to the tape where it meets the bar.
+  - Left: **66.3**, **66.5**, **66.5 cm**.
+  - Right: **66.4**, **66.6**, **66.5 cm**.
+  - Method, for all six readings: the T-square was butted against the bar, perpendicular to the tape. The end of the tape rested on the T-square about 1 cm from the point where it touched the bar.
+- **HM51 — Front axle bolt ends, left to right.** **19 cm** apart. Matt's words: "or 9cm from center plane to bolt end on each side".
+- **HM52 — Bar underside above the level on the board.** Vertically from the bottom of the bar, 9 cm either side of the bike's center plane, down to the top of the level laid on the board (the 57 mm level, HM48). Left: **95.2 cm**. Right: **95.0 cm**.
+- **HM53 — Wheelbase, non-drive side.** The end of the long level was butted against the front of the rear axle bolt end, which protrudes. Read along the level to the front axle bolt end: near edge **115.1 cm**, far edge **115.9 cm**. Matt confirmed the level's scale starts exactly at the butted end.
+- **HM54 — Wheelbase, drive side.** The tape was held by hand at the rear axle's center, judged by eye, and read to the front axle bolt end: near edge **115.5 cm**, far edge **116.3 cm**. The frame gets in the way of placing anything precisely on the rear axle there, so Matt read the front end at an angle. He thinks that may have read up to 1–2 mm short.
 
 ## Phase 4: stock Redshift head, saddle centered
 
