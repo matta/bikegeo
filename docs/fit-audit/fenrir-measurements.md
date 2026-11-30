@@ -97,8 +97,9 @@ Complete, 2026-11-29.
 ### Phase 1: fork sag
 
 - **Fork sag (HM2).** Use 16 mm for the seated position, or 14.5% of the fork's 110 mm travel. Both readings agreed. [Owner record](fenrir-measurements-manual.md#phase-1-fork-sag)
-- **Riding position.** Starting from the published 521 mm at full extension gives a modeled 505 mm axle to crown when seated. On the size L rear-position frame with 44 mm fork offset, a 12 mm lower cup and equal 372 mm wheel radii, bikegeo places the frame **0.72° nose-down** from its unloaded position. Use that turn when converting the saddle and grip measurements to riding positions.
-  - **Recomputed 2026-11-29.** Phase 3 finds the fork rests at about 515 mm, 6 mm below RockShox's 521 mm (HM22–HM27). The sag was read from the resting position, so the seated A2C is 499 mm. A temporary test, now deleted, used the catalog's `sid_120-530x44` option with its A2C overridden and the same frame, cup and wheels. It gives **0.726° nose-down** from 515 to 499 mm, against 0.723° from 521 to 505 mm. Use 0.726°.
+- **Dynamic pitch change: 0.726° nose-down** (recomputed 2026-11-29). Fork sag shortens the fork and pitches the frame nose-down; converting a static position to dynamic rotates it about BB by this angle.
+  - Phase 3 found the fork rests at about 515 mm axle to crown, 6 mm short of published (HM22–HM27). With 16 mm of sag measured from that resting length, the dynamic axle to crown is 499 mm rather than 505 mm.
+  - A temporary Go test (now deleted) placed the size L rear-position frame, 12 mm lower cup, equal 372 mm wheel radii, and `sid_120-530x44` (44 mm offset) at overridden axle-to-crown lengths: 515 → 499 mm gives **0.726°**, versus **0.723°** (originally 0.72°) for the published 521 → 505 mm. The 6 mm shorter start shifts the pitch change by only 0.003° because frame tilt depends on compression travel, not starting length.
 - **Seatpost sag isn't measured.** The analysis uses Redshift's published 20% sag motion: 6 mm down and 5 mm back along the post, keeping the saddle's angle relative to the post.
 
 ### Phase 2: jig setup, once
@@ -247,21 +248,24 @@ Removing the stem disturbs the cockpit, so this phase comes after every on-bike 
 Use the rear-position chart identified in Phase 0. Run the analysis in a temporary `scratch_fenrir_check_test.go` in `internal/catalog`, calling the real catalog parts and the `parts` and `assembly` placement code with the measured inputs. Record its exact inputs and outputs here before deleting it.
 
 1. **Static targets.** Record the static BRP, the static HB, and the offset between them, with uncertainty bands.
-2. **Riding targets.** Tip the frame nose-down by the pitch change from the measured fork sag. Then move the saddle by the Redshift sag motion. The Drop Best rides rigidly on the linkage, so it doesn't enter this conversion. The riding saddle angle is the static angle minus the pitch change.
+2. **Dynamic targets.** Tip the frame nose-down by the pitch change from the measured fork sag. Then move the saddle by the Redshift sag motion. The Drop Best rides rigidly on the linkage, so it doesn't enter this conversion. The dynamic saddle angle is the static angle minus the pitch change.
 3. **idmatch differences,** recorded as a curiosity.
-   - **Riding comparison, 2026-11-29.** idmatch's jig has no sag, so only riding positions compare with it. The static BRP (−222.1, 725.4) and HB (446.6, 749.6) mm were turned 0.726° nose-down about BB. The BRP then took Redshift's published 6 mm down and 5 mm back, applied in level axes, which costs about 0.1 mm.
-     - Riding BRP (−217.9, 722.2) mm against idmatch (−219, 713.1): 1.1 mm forward, 9.1 mm higher.
-     - Riding HB (456.1, 743.9) mm against idmatch (481, 726): 24.9 mm less forward, 17.9 mm higher.
-     - BRP to HB 674.0 mm forward and 21.7 mm up, against 700 and 12.9: 26.0 mm shorter, 8.8 mm higher.
+   - **Dynamic comparison, 2026-11-29.** The idmatch jig has no suspension, so its static and dynamic positions are the same. The Fenrir's fork and Redshift post sag when ridden, so only its dynamic positions can be compared with idmatch. To convert:
+     - The static BRP (−222.1, 725.4) mm and HB (446.6, 749.6) mm were rotated 0.726° nose-down about BB, the dynamic pitch change from Phase 1.
+     - The BRP was then moved by the Redshift's published sag, 6 mm down and 5 mm back.
+     - Strictly, that sag acts along the post, which is tipped 0.726° by the pitch change. It was applied along level horizontal and vertical instead. That simplification shifts the BRP by about 0.1 mm, well under the measurement uncertainty.
+     - Dynamic BRP (−217.9, 722.2) mm against idmatch (−219, 713.1): 1.1 mm forward, 9.1 mm higher.
+     - Dynamic HB (456.1, 743.9) mm against idmatch (481, 726): 24.9 mm less forward, 17.9 mm higher.
+     - Dynamic BRP to HB: 674.0 mm forward and 21.7 mm up, against 700 and 12.9: 26.0 mm shorter, 8.8 mm higher.
      - The HB definitions differ: the Persuader's 80 mm inset against the jig's flat-bar grip center.
 4. **Post check.** Compare the stock head's setback and its direction, length to the clamp center, and clamp length with the stock Redshift model. Record the insertion.
 5. **Frame check.** Compare the BB drop, chainstay length, wheelbase, and any optional frame landmarks with the model's static placement at the rear Tuning Chip, using the measured fork A2C and offset. Compare the measured A2C with RockShox's published value.
 6. **Saddle prediction (Phase 4).** From the measured insertion, a centered saddle, and the measured clamp angle, predict BRP and the saddle's rearmost point, and compare them with the measurements. If they disagree, the frame landmarks isolate the frame and the bench readings isolate the post.
-7. **Cockpit check.** With the Phase 5 stem and headset dimensions, predict the bar clamp from the frame and compare it with the measured clamp. Record the clamp-to-HB vector with its uncertainty, both as measured and rotated into the riding state by the fork-sag pitch change. This vector is the handlebar model.
+7. **Cockpit check.** With the Phase 5 stem and headset dimensions, predict the bar clamp from the frame and compare it with the measured clamp. Record the clamp-to-HB vector with its uncertainty, both as measured and rotated into the dynamic state by the fork-sag pitch change. This vector is the handlebar model.
 8. **Updates.** Replace placeholders and targets with measured values:
    - the upper headset height in `parts.DefaultUpperStackMm`
    - the stock Redshift setback, length, and clamp length in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go), with provenance in [`seatpost_redshift_shockstop_pro.md`](../../internal/catalog/seatpost_redshift_shockstop_pro.md)
-   - the static and riding targets in [`RIDER_FIT.md`](../RIDER_FIT.md) and the catalog's default fit targets
+   - the static and dynamic targets in [`RIDER_FIT.md`](../RIDER_FIT.md) and the catalog's default fit targets
    - the clamp-to-HB vector, the input to the one-handlebar model on the Active Roadmap
 
 A difference larger than the combined uncertainty is a finding. It's one of: a model defect, a wrong catalog value, a wrong installed input, or a measurement error.
