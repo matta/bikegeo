@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0, 1 and 2 are complete: the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30, HM39). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), the fork checks (HM18–HM19, HM22–HM27), and the static BRP and saddle angle (HM31–HM39). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. Phase 3 also has the static HB (HM40–HM48) the bar clamp center (HM49–HM52) the wheelbase (HM53–HM54), the restore marks (HM55–HM56) and a plumb glass (HM57). HM58–HM62 are cockpit cross-checks, partly analyzed, and HM63–HM66 put HB 6–8 mm farther back than before. The retakes (HM67–HM69) resolve the HB difference, and HB, the bar clamp and the clamp-to-HB vector are revised. Next: the optional seat tube line, or Phase 4. [Workshop readings, HM3–HM69](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0, 1 and 2 are complete: the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30, HM39). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), the fork checks (HM18–HM19, HM22–HM27), and the static BRP and saddle angle (HM31–HM39). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. Phase 3 also has the static HB (HM40–HM48) the bar clamp center (HM49–HM52) the wheelbase (HM53–HM54), the restore marks (HM55–HM56) and a plumb glass (HM57). HM58–HM62 are cockpit cross-checks, partly analyzed, and HM63–HM66 put HB 6–8 mm farther back than before. The retakes (HM67–HM69) resolve the HB difference, and HB, the bar clamp and the clamp-to-HB vector are revised. The chainstay is 450 mm direct (HM70), and the seat tube top is provisional (HM71–HM74). The head tube reading (HM75) disagrees with the model by 6 mm, and the fork geometry contradicts it. Next: a glass reading to the BB's axis, and a clear-path check of the head tube's fore-aft position. [Workshop readings, HM3–HM75](fenrir-measurements-manual.md#phase-2-jig-setup)
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -154,7 +154,7 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
   - **Result: (444.5, 748.8) mm,** relative to BB in the axle-line frame, about ±2 mm in each direction. HB's center is 666.6 mm ahead of BRP and 23.4 mm above it. Revised 2026-11-30 from (446.6, 749.6) mm.
     - **Fore-aft is the mean of four routes:** 446.5 (HM45, glass), 445.7 (HM40, BRP), 443.8 (HM61, BRP) and 442.1 mm (HM64 and HM68, saddle tip). See the bar clamp entry for the saddle-tip route.
     - **Height is the mean of the grip tops sighted by eye (HM47) and the string (HM58),** 749.9 and 747.6 mm. Both use the 33.83 mm caliper grip height (HM65), half of which is 16.9 mm. A sagging string would read low, and sighting by eye is good to about ±2 mm. Whether the string sags isn't settled.
-  - **Readings are to tape marks at the top of each grip (HM40–HM46).** A grip's topmost point lies directly above its center, so its fore-aft position is the center's. The center is half the 34.5 mm grip diameter below the mark: 17.25 mm.
+  - **Readings are to tape marks at the top of each grip (HM40–HM46).** A grip's topmost point lies directly above its center, so its fore-aft position is the center's. The center is half the grip diameter below the mark: 16.9 mm from the 33.83 mm caliper reading (HM65), which replaces HM46's 34.5 mm and its 17.25 mm.
   - **Fore-aft (HM45).** The marks average 1268.0 mm from the glass, 447.2 mm ahead of BB along the bike after the 1.7° turn. That's 446.6 mm in the axle-line frame. The left-right average cancels the turn, which shifts each grip about 20 mm.
   - **In-plane distance from BRP (HM40, HM43).** From the two straight lines and the mark-to-mark distance, BRP to the midpoint between the marks is 669.1 mm. The glass puts them 668.8 mm apart fore-aft. With the Klein rise below, the two agree within 1 mm.
     - This distance can't give the height. BRP and HB are at almost the same height, so 1 mm of fore-aft error would move the height about 35 mm.
@@ -262,9 +262,10 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
     - The rear point gives a 145.2 mm head tube and 523.7 mm of A2C, so it's the misread one, by about 5.6 mm.
   - **Summary.** The resting A2C is about **515 mm**, 6 mm short of 521 mm. The fork readings agree within 1.5 mm: the lower cup 515.2, the head tube bottom 516.6, the head tube top 515.4, and HM19 516.1. The BB drop gives 513–514, and the gauge 511.5 with about ±5 mm uncertainty.
 - **Fork offset confirmed in Phase 0 (HM1):** use 44 mm.
-- **Optional frame landmarks.** These isolate frame errors if a later prediction disagrees.
-  - The seat tube line, which gives the seat tube angle from lengths, several times better than the Klein gauge. Predicted 73.1°, with the seat tube top at `(−142.5, 468.8) mm`.
-  - The head tube top. Predicted `(406.4, 655.9) mm` and a 66.1° head tube angle.
+- **Frame landmarks before the jig comes down.** Matt wants the frame settled before teardown (2026-11-30). Predictions are for the fork at its measured 515 mm; the 521 mm figures are superseded.
+  - **BB to each axle, straight lines, to ±1 mm.** These settle whether the BB's glass position is off by about 2 mm or the frame really differs. See the frame check in the analysis section.
+  - **Head tube fore-aft, to ±1.5 mm,** which tests reach. Predicted head tube top center `(409.5, 654.0) mm`, a leveled reach of 409.5 mm.
+  - **The seat tube line,** which gives the seat tube angle from lengths, several times better than the Klein gauge. Predicted 73.37°, with the seat tube top at `(−140.3, 469.5) mm`.
 - **Marks for restoring:**
   - the post's insertion, as a tape ring flush with the seat tube top and a tick across it and the frame
   - the saddle rails' graduations at the Drop Best clamp edges
@@ -330,6 +331,36 @@ Use the rear-position chart identified in Phase 0. Run the analysis in a tempora
      - The HB definitions differ: the Persuader's 80 mm inset against the jig's flat-bar grip center.
 4. **Post check.** Compare the stock head's setback and its direction, length to the clamp center, and clamp length with the stock Redshift model. Record the insertion.
 5. **Frame check.** Compare the BB drop, chainstay length, wheelbase, and any optional frame landmarks with the model's static placement at the rear Tuning Chip, using the measured fork A2C and offset. Compare the measured A2C with RockShox's published value.
+   - **Interim frame check, 2026-11-30.** A temporary Go test (now deleted) placed the installed L rear-chip frame with a 12 mm EC44 cup, 372 mm wheels and a rigid fork with 44 mm offset, static with the axles level. Outputs relative to BB, in mm:
+     - A2C 515: rear axle (−445.91, 60.54), front axle (717.22, 60.54). Head tube top (409.50, 653.95), head tube bottom (465.63, 525.70), lower cup bottom (470.44, 514.70). Seat tube top (−140.28, 469.49). Chainstay 450.00, wheelbase 1163.13, rear center 445.91, BB drop 60.54. HTA 66.365°, STA 73.365°. Leveled reach 409.50, leveled stack 653.95, effective top tube 604.90. Frame pitch 1.475°.
+     - A2C 516: rear axle (−445.96, 60.19), front axle (717.58, 60.19). Head tube top (408.99, 654.27), head tube bottom (465.22, 526.06), lower cup bottom (470.04, 515.07). Seat tube top (−140.65, 469.38). Wheelbase 1163.53, BB drop 60.19, HTA 66.320°, STA 73.320°, leveled reach 408.99, leveled stack 654.27.
+   - **Heights match within 1.6 mm at A2C 515,** measured minus model:
+     - lower cup bottom center +0.6 (515.3 against 514.7);
+     - head tube bottom center +1.6 (527.3 against 525.7);
+     - head tube top center +0.75 (654.7 against 653.95), which is the leveled stack;
+     - BB drop +0.46 (61.0 against 60.54).
+     - The head tube measures 139.1 mm long against the chart's 140 mm. The Klein's 66.58° fork angle agrees with the model's 66.37° within its ±0.3°.
+   - **Wheelbase matches within 1.0 mm,** 1162.1 against 1163.1. That reading doesn't involve the BB.
+   - **The BB's fore-aft position is 2 mm uncertain.**
+     - The glass puts the BB 1.7 mm farther from the rear axle than the model does: 447.6 against 445.9, which is a chainstay of 451.7 against 450.0.
+     - It puts the BB 2.7 mm closer to the front axle: 714.5 against 717.2.
+     - A single error of about 2.2 mm in the BB's glass reading (HM13–HM15) would explain both, leaving each within 0.5 mm. If that's the cause, every fit position measured from the glass shifts by the same amount.
+     - The other explanation is a real frame difference: a longer chainstay and a shorter front.
+     - Straight BB-to-axle distances tell the two apart. The model predicts 450.0 mm to the rear axle and 719.8 mm to the front. The glass readings predict 451.7 and 717.1.
+   - **Chainstay: 450 mm direct, both sides (HM70), exactly the model's 450.0 mm.** With the 61.0 mm BB drop, the rear center is 445.85 mm, and the wheelbase leaves a front center of 716.25 mm against 717.2. So the frame matches within 1 mm, and the glass's 447.6 mm rear center is 1.75 mm long.
+     - Either the BB's glass reading (HM13–HM15) is 1.75 mm too far from the glass, or the rear axle's (HM20) is 1.75 mm too near. The rear axle's edge spans matched its calipers within 0.2 mm. The crank arm readings depend on the arms hanging exactly vertical.
+     - If the BB reading is the one that's off, every fit position measured from the glass moves 1.75 mm forward: BRP, HB and the bar clamp. The clamp-to-HB vector doesn't change. A direct glass reading to the BB's axis would settle it.
+   - **Seat tube top: (−143.5, 469.7) mm, an effective STA of 73.0°, against the model's (−140.3, 469.5) and 73.37°.** Provisional.
+     - Height (HM71–HM72, HM74): 469.6 mm measured from the BB reading on the same level, and 469.8 mm from the rear axle reading. Both include a correction for the level's 0.11° slope relative to the axle line.
+     - On that level, the BB and rear axle both read about 1.6 mm higher than the established heights do. So the readings share an offset, and measuring the seat tube relative to them cancels it.
+     - Fore-aft (HM73): the aft and fore sides center at 678.0 mm from the glass, 143.5 mm behind BB. If the BB's glass reading is 1.75 mm off, it's 141.5 mm, an STA of 73.23°.
+   - **Head tube lowest point, from the saddle tip (HM75): X = 449.0 mm against the model's 442.7.** Not yet trusted.
+     - The point is the bottom rim's rearmost, lowest point. It sits 25 mm from the head tube's center along the rim, so 22.9 mm behind it and 10.0 mm below it: Y = 517.3 mm from the measured head tube bottom.
+     - From the saddle tip (−88.0, 725.6), 576 mm gives 537.0 mm fore-aft. The model predicts a straight line of 570.2 mm, 5.8 mm shorter.
+     - Matt confirms the tape ran clear of the top tube.
+     - **The fork contradicts it.** The fork ties the front axle to the head tube. With the measured heights, a head tube 6.3 mm forward would put the front axle about 6 mm forward too. Instead, the wheelbase and the direct chainstay put the front axle 1 mm behind the model (716.25 against 717.2).
+     - Reconciling the two would take an HTA of 67.15°, 0.8° steeper than the model's 66.37°. The Klein read 66.58°.
+     - So HM75 more likely carries a reading error of about 6 mm. The rim's lowest point is hard to sight where the down tube meets the head tube. Reach isn't confirmed either way yet.
 6. **Saddle prediction (Phase 4).** From the measured insertion, a centered saddle, and the measured clamp angle, predict BRP and the saddle's rearmost point, and compare them with the measurements. If they disagree, the frame landmarks isolate the frame and the bench readings isolate the post.
 7. **Cockpit check.** With the Phase 5 stem and headset dimensions, predict the bar clamp from the frame and compare it with the measured clamp. Record the clamp-to-HB vector with its uncertainty, both as measured and rotated into the dynamic state by the fork-sag pitch change. This vector is the handlebar model.
 8. **Updates.** Replace placeholders and targets with measured values:
