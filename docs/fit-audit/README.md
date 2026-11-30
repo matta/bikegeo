@@ -56,7 +56,7 @@ Follow the naming rules in [`AGENTS.md`](../../AGENTS.md). Define what something
 
 ## Physical check on the Fenrir
 
-The plan and results are in [`fenrir-measurements.md`](fenrir-measurements.md). It lists the facts to confirm in phases, and Matt and the agent settle each measurement method live at the bike:
+The plan and results are in [`fenrir-measurements.md`](fenrir-measurements.md), with raw workshop and bench readings logged in [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md). The shelved Drop Best modeling record is in [`redshift-drop-best-plan.md`](redshift-drop-best-plan.md). `fenrir-measurements.md` lists the facts to confirm in phases, and Matt and the agent settle each measurement method live at the bike:
 
 - **As ridden, with the Drop Best.** Measure Matt's static saddle and hand positions directly, along with the frame and cockpit. These positions become the fit targets. Matt has changed his fit since the idmatch session, so the comparison with the report is a curiosity.
 - **With the stock Redshift head and the saddle centered (optional).** The catalog models this post configuration. The model must predict the saddle position from the frame, post, and saddle alone.

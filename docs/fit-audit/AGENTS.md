@@ -1,0 +1,22 @@
+# Fit Audit Agent Instructions
+
+This directory holds the `bikegeo` fit audit, physical Fenrir verification, and supporting bench/workshop records.
+
+## Directory
+
+| File | Contents | Status / Role |
+| --- | --- | --- |
+| [`README.md`](README.md) | Audit method, evidence labels (`Proved`, `Tested`, `Observed`, `Measured`, `Assumed`), audit questions `T1`–`T7`, execution sequence (Phases 1–3, Stages 1–6), and stage-note structure | Overview & stage tracker |
+| [`01-definitions-and-states.md`](01-definitions-and-states.md) | Stage 1 note: code-vs-physical definitions, coordinate axes, working glossary, build inputs, static vs. dynamic load states, and `Q159`–`Q172` rulings | Stage 1 (ruled) |
+| [`brp-transfer.md`](brp-transfer.md) | Stage 3 specification: static/dynamic placement, target conversion, and saddle-to-cockpit coupling (`coupledHbTarget`) as `pose.Pose` turtle-graphics steps | Stage 3 (ruled) |
+| [`fenrir-measurements.md`](fenrir-measurements.md) | Stage 2 / Fenrir physical check plan: purpose, live measurement workflow, settled bike facts, known pitfalls, Phases 0–6, and post-measurement analysis | Active workshop plan & progress |
+| [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md) | Raw bench and workshop measurement log: 2026-11-24 Drop Best bench readings, 2026-11-28 SQlab 610 saddle bench measurements, and `HM#` Fenrir check entries | Raw measurement log |
+| [`redshift-drop-best-plan.md`](redshift-drop-best-plan.md) | Modeling plan for Redshift ShockStop PRO + FAIR Drop Best (`parts.LinkagePost`), with derived parameters and bench closure checks | **Shelved** (do not implement; retained for bench records) |
+
+## Directory-Specific Rules
+
+- **Raw log vs. plan:** Record raw readings and measurement methods in [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md) under the next unique `HM#` ID. Update confirmed results and current workshop status in [`fenrir-measurements.md`](fenrir-measurements.md).
+- **Unit discipline:** If a reported unit looks wrong or ambiguous (e.g., mm vs. cm), stop and ask Matt to confirm before recording anything—never log a unit assumption or note that a unit slip was corrected.
+- **Formatting in `fenrir-measurements.md`:** Use plain language and bullet lists, not Markdown tables.
+- **Calculations:** Run placement and geometry checks through temporary `scratch_*_test.go` tests in `internal/catalog`, recording exact inputs and outputs before deleting the scratch file.
+- **Source of truth:** [`DESIGN.md`](../DESIGN.md) owns settled model contracts; [`README.md`](README.md) owns audit stage status and gating.
