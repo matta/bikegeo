@@ -7,6 +7,7 @@ package survey
 import (
 	"cmp"
 	"fmt"
+
 	"math"
 	"slices"
 
@@ -56,6 +57,7 @@ func (o SolveOptions) withDefaults() SolveOptions {
 
 // UnconstrainedMode describes one nullspace direction of the Jacobian.
 type UnconstrainedMode struct {
+	ids              []string
 	Variable         string   `json:"variable"`
 	SingularValue    float64  `json:"singular_value"`
 	CoupledVariables []string `json:"coupled_variables,omitempty"`
@@ -98,6 +100,7 @@ type ObservationDiagnostic struct {
 // OutputReport holds the solved value, 1-sigma uncertainty, and top variance
 // contributors for one derived output.
 type OutputReport struct {
+	contributors    []string
 	Value           float64  `json:"value"`
 	Sigma           float64  `json:"sigma"`
 	Unit            string   `json:"unit"`
@@ -117,6 +120,8 @@ type SuggestedMeasurement struct {
 
 // Report is the complete diagnostic result of solving a survey Model.
 type Report struct {
+	citations      map[string][]Definition
+	definitions    map[string]Definition
 	Model          string                  `json:"model"`
 	Status         SolveStatus             `json:"status"`
 	Message        string                  `json:"message,omitempty"`
@@ -209,7 +214,7 @@ func (m *Model) evalActive(x []float64, activeObs []bool) (evalResult, error) {
 		}
 		rVal := diff / obs.Sigma
 		if !isFinite(rVal) {
-			return evalResult{}, fmt.Errorf("non-finite residual in observation %q", obs.ID)
+			return evalResult{}, fmt.Errorf("non-finite residual in observation %q", obs.ID())
 		}
 		res = append(res, rVal)
 		obsIdx = append(obsIdx, i)
@@ -374,7 +379,7 @@ func findUnconstrainedModes(jac [][]float64, varNames []string, tol float64) []U
 		}
 		bestIdx := 0
 		bestAbs := -1.0
-		var coupled []string
+		var ids, coupled []string
 		for i := range n {
 			amp := math.Abs(vecs[i][k])
 			if amp > bestAbs {
@@ -382,11 +387,12 @@ func findUnconstrainedModes(jac [][]float64, varNames []string, tol float64) []U
 				bestIdx = i
 			}
 			if amp >= 0.20 {
+				ids = append(ids, varNames[i])
 				coupled = append(coupled, fmt.Sprintf("%s (%+.2f)", varNames[i], vecs[i][k]))
 			}
 		}
 		modes = append(modes, UnconstrainedMode{
-			Variable:         varNames[bestIdx],
+			ids: ids, Variable: varNames[bestIdx],
 			SingularValue:    sv,
 			CoupledVariables: coupled,
 		})
@@ -396,7 +402,42 @@ func findUnconstrainedModes(jac [][]float64, varNames []string, tol float64) []U
 
 // Solve runs the two-pass robust + Gauss-Markov least-squares adjustment and
 // full metrology diagnostic pipeline on m.
-func Solve(m *Model, opts SolveOptions) *Report {
+func Solve(m *Model, opts SolveOptions) (report *Report) {
+	definitions, err := m.reportDefinitions()
+	if err != nil {
+		return &Report{Model: m.name, Status: StatusFailed, Message: err.Error()}
+	}
+	defer func() {
+		if e := recover(); e != nil {
+			if issue, ok := e.(lookupError); ok {
+				report = &Report{Model: m.name, Status: StatusFailed, Message: issue.Error()}
+			} else {
+				panic(e)
+			}
+		}
+		report.definitions = definitions
+		report.citations = make(map[string][]Definition)
+		for _, o := range m.observations {
+			if len(o.References) > 0 {
+				report.citations[o.ID()] = o.References
+			}
+		}
+	}()
+	if m.err != nil {
+		return &Report{Model: m.name, Status: StatusFailed, Message: m.err.Error()}
+	}
+	// An under-constrained model can return before output and disabled reading
+	// callbacks are used. Check their references at the initial scene as well.
+	if scene, err := m.Unpack(m.x0); err == nil {
+		for _, out := range m.outputs {
+			_, _ = out.Eval(scene)
+		}
+		for _, obs := range m.observations {
+			if obs.Disabled {
+				_, _ = obs.Eval(scene)
+			}
+		}
+	}
 	opts = opts.withDefaults()
 	n := len(m.x0)
 
@@ -595,7 +636,7 @@ func Solve(m *Model, opts SolveOptions) *Report {
 				diff = float64(WrapSignedDeg(pose.Deg(diff)))
 			}
 			obsDiags = append(obsDiags, ObservationDiagnostic{
-				ID:        obs.ID,
+				ID:        obs.ID(),
 				Measured:  obs.Measured,
 				Predicted: pred,
 				Residual:  diff,
@@ -622,7 +663,7 @@ func Solve(m *Model, opts SolveOptions) *Report {
 			if math.Abs(stdRes) > opts.BlunderThreshold {
 				status = "flagged_blunder"
 				blunders = append(blunders, BlunderReport{
-					ID:          obs.ID,
+					ID:          obs.ID(),
 					Measured:    roundTo(obs.Measured, 3),
 					Predicted:   roundTo(pred, 3),
 					Residual:    roundTo(diff, 3),
@@ -635,13 +676,13 @@ func Solve(m *Model, opts SolveOptions) *Report {
 			}
 			if red < 0.15 {
 				lowRed = append(lowRed, LowRedundancyReport{
-					ID:         obs.ID,
+					ID:         obs.ID(),
 					Redundancy: roundTo(red, 3),
 					Note:       obs.Note,
 				})
 			}
 			obsDiags = append(obsDiags, ObservationDiagnostic{
-				ID:          obs.ID,
+				ID:          obs.ID(),
 				Measured:    roundTo(obs.Measured, 3),
 				Predicted:   roundTo(pred, 3),
 				Residual:    roundTo(diff, 3),
@@ -679,7 +720,7 @@ func Solve(m *Model, opts SolveOptions) *Report {
 		red := 1.0 / (1.0 + q)
 		stdRes := (diff / obs.Sigma) / math.Sqrt(1.0+q)
 		blunders = append(blunders, BlunderReport{
-			ID:          obs.ID,
+			ID:          obs.ID(),
 			Measured:    roundTo(obs.Measured, 3),
 			Predicted:   roundTo(pred, 3),
 			Residual:    roundTo(diff, 3),
@@ -690,7 +731,7 @@ func Solve(m *Model, opts SolveOptions) *Report {
 			Note:        obs.Note,
 		})
 		obsDiags = append(obsDiags, ObservationDiagnostic{
-			ID:          obs.ID,
+			ID:          obs.ID(),
 			Measured:    roundTo(obs.Measured, 3),
 			Predicted:   roundTo(pred, 3),
 			Residual:    roundTo(diff, 3),
@@ -716,11 +757,11 @@ func Solve(m *Model, opts SolveOptions) *Report {
 	for _, c := range m.constraints {
 		rows, _ := c.eval(scHat)
 		for range rows {
-			rowIDs = append(rowIDs, c.id)
+			rowIDs = append(rowIDs, c.id.ID())
 		}
 	}
 	for _, obsIdx := range evInlier.obsIndices {
-		rowIDs = append(rowIDs, m.observations[obsIdx].ID)
+		rowIDs = append(rowIDs, m.observations[obsIdx].ID())
 	}
 
 	for _, outSpec := range m.outputs {
@@ -729,14 +770,14 @@ func Solve(m *Model, opts SolveOptions) *Report {
 			continue
 		}
 		grad := m.scalarGrad(xHat, outSpec.Eval)
-		outGrads[outSpec.Name] = grad
+		outGrads[outSpec.ID()] = grad
 		varG := 0.0
 		if n > 0 {
 			varG = math.Max(0.0, quadForm(covX, grad))
 		}
 		sigmaG := math.Sqrt(varG)
 
-		var topSources []string
+		var contributors, topSources []string
 		if n > 0 && varG > 1e-12 {
 			// covGrad = covX · grad
 			covGrad := make([]float64, n)
@@ -773,16 +814,17 @@ func Solve(m *Model, opts SolveOptions) *Report {
 				entries = entries[:3]
 			}
 			for _, e := range entries {
+				contributors = append(contributors, e.id)
 				topSources = append(topSources, fmt.Sprintf("%s (%.0f%%)", e.id, e.frac*100.0))
 			}
 		}
 
-		outOrder = append(outOrder, outSpec.Name)
-		outputsMap[outSpec.Name] = OutputReport{
+		outOrder = append(outOrder, outSpec.ID())
+		outputsMap[outSpec.ID()] = OutputReport{
 			Value:           roundTo(val, 2),
 			Sigma:           roundTo(sigmaG, 3),
 			Unit:            outSpec.Unit,
-			TopErrorSources: topSources,
+			TopErrorSources: topSources, contributors: contributors,
 		}
 	}
 
@@ -843,8 +885,8 @@ func Solve(m *Model, opts SolveOptions) *Report {
 					if dropPct > 1.0 {
 						suggested = append(suggested, SuggestedMeasurement{
 							Type:         "dist",
-							A:            a,
-							B:            b,
+							A:            a.ID(),
+							B:            b.ID(),
 							SpanMm:       roundTo(span, 1),
 							Reduces:      targetName,
 							SigmaDropPct: roundTo(dropPct, 1),

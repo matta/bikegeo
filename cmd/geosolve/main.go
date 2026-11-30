@@ -8,7 +8,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/matta/bikegeo/internal/survey"
@@ -17,6 +19,7 @@ import (
 
 type combinedJSON struct {
 	*survey.Report
+	Legend         map[string]string            `json:"legend"`
 	Reconciliation *fenrir.ReconciliationReport `json:"reconciliation,omitempty"`
 }
 
@@ -99,7 +102,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if *format == "json" {
-		payload := combinedJSON{Report: rep, Reconciliation: rec}
+		payload := combinedJSON{Report: rep, Legend: rep.Legend(true), Reconciliation: rec}
 		enc, mErr := json.MarshalIndent(payload, "", "  ")
 		if mErr != nil {
 			fmt.Fprintf(stderr, "geosolve: json error: %v\n", mErr)
@@ -119,6 +122,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if rec != nil {
 		fmt.Fprint(stdout, rec.FormatText())
+	}
+	fmt.Fprintln(stdout, "\nLegend")
+	legend := rep.Legend(*showObs)
+	if len(legend) == 0 {
+		fmt.Fprintln(stdout, "  No measurement IDs in this report.")
+	} else {
+		fmt.Fprintln(stdout, "  Positions are relative to the bottom bracket. Forward, up, and toward the drive side are positive. Static means the bike has no rider on it.")
+		for _, id := range slices.Sorted(maps.Keys(legend)) {
+			fmt.Fprintf(stdout, "  %-24s %s\n", id, legend[id])
+		}
 	}
 	return rep.Status.ExitCode()
 }

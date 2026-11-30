@@ -42,3 +42,69 @@ func TestCLIJSONOutputAndUnknownTarget(t *testing.T) {
 		t.Fatalf("unknown target exited %d, want 2", code)
 	}
 }
+
+func TestMeasurementLegend(t *testing.T) {
+	for _, target := range []string{"", "fenrir-fork", "fenrir-catalog", "fenrir-free"} {
+		args := []string{"--suggest-next", "--observations"}
+		if target != "" {
+			args = append(args, target)
+		}
+		var out, diagnostic bytes.Buffer
+		if run(args, &out, &diagnostic) != 0 {
+			t.Fatal(diagnostic.String())
+		}
+		body, legend, ok := strings.Cut(out.String(), "\nLegend\n")
+		if !ok || !strings.Contains(body, "Frame & Fork Agreement") {
+			t.Fatal("missing final legend")
+		}
+		rows := strings.Split(strings.TrimSpace(legend), "\n")[1:]
+		last := ""
+		for _, row := range rows {
+			fields := strings.Fields(row)
+			if len(fields) < 2 || fields[0] <= last {
+				t.Fatalf("invalid or unsorted entry %q", row)
+			}
+			last = fields[0]
+		}
+		out.Reset()
+		if run(append(args, "--format=json"), &out, &diagnostic) != 0 {
+			t.Fatal(diagnostic.String())
+		}
+		var payload combinedJSON
+		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		check := func(id string) {
+			if payload.Legend[id] == "" || !strings.Contains(legend, "  "+id+" ") {
+				t.Errorf("missing definition for %q", id)
+			}
+		}
+		for id := range payload.Outputs {
+			check(id)
+		}
+		for _, o := range payload.Observations {
+			check(o.ID)
+		}
+		for _, s := range payload.SuggestedNext {
+			check(s.A)
+			check(s.B)
+			check(s.Reduces)
+		}
+		for id, want := range map[string]string{"lower_cup_bot_static.x": "lower headset cup", "clamp_to_hb.dx": "behind", "brp_static.y": "70 mm", "hb_static.x": "80 mm"} {
+			if !strings.Contains(payload.Legend[id], want) {
+				t.Errorf("%s: %q", id, payload.Legend[id])
+			}
+		}
+	}
+}
+
+func TestDefaultLegendOmitsHiddenObservations(t *testing.T) {
+	var out, errors bytes.Buffer
+	if run(nil, &out, &errors) != 0 {
+		t.Fatal(errors.String())
+	}
+	_, legend, ok := strings.Cut(out.String(), "\nLegend\n")
+	if !ok || !strings.Contains(legend, "clamp_to_hb.dx") || !strings.Contains(legend, "HM70 ") || strings.Contains(legend, "HM8.bot ") {
+		t.Fatalf("unexpected default legend:\n%s", legend)
+	}
+}

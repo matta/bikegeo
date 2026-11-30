@@ -91,3 +91,45 @@ func (r *Report) FormatText() string {
 
 	return b.String()
 }
+
+// Legend resolves the stable IDs visible in a report. JSON always includes
+// the full observation list, while the text command makes that list optional.
+func (r *Report) Legend(allObservations bool) map[string]string {
+	entries := make(map[string]string)
+	add := func(id string) {
+		d := r.definitions[id]
+		entries[id] = d.Description()
+		for _, ref := range r.citations[id] {
+			entries[ref.ID()] = ref.Description()
+		}
+	}
+	for id, output := range r.Outputs {
+		add(id)
+		for _, source := range output.contributors {
+			add(source)
+		}
+	}
+	for _, mode := range r.Unconstrained {
+		add(mode.Variable)
+		for _, id := range mode.ids {
+			add(id)
+		}
+	}
+	for _, b := range r.Blunders {
+		add(b.ID)
+	}
+	for _, b := range r.LowRedundancy {
+		add(b.ID)
+	}
+	for _, s := range r.SuggestedNext {
+		add(s.A)
+		add(s.B)
+		add(s.Reduces)
+	}
+	if allObservations {
+		for _, o := range r.Observations {
+			add(o.ID)
+		}
+	}
+	return entries
+}

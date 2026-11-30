@@ -86,18 +86,83 @@ func placeCatalogStaticAtA2c(frame parts.Frame, restingA2cMm float64) (assembly.
 // Phase 2 & Phase 3 measurements (HM6–HM75) under the chosen FrameMode.
 func BuildSurvey(mode FrameMode) *survey.Model {
 	m := survey.NewModel("fenrir_" + string(mode))
+	axleLevel71YMm := survey.NewParamRef("axle_level71_y_mm", "height of the top of the level spanning the axles relative to the bottom bracket")
+	bar30Ds := survey.NewPointRef("bar_30_ds", "center of the handlebar tube 30 mm from the clamp center on the drive side during the first session")
+	bar30Nds := survey.NewPointRef("bar_30_nds", "center of the handlebar tube 30 mm from the clamp center on the non-drive side during the first session")
+	bar30S2Ds := survey.NewPointRef("bar_30_s2_ds", "center of the handlebar tube 30 mm from the clamp center on the drive side during the second session")
+	bar30S2Nds := survey.NewPointRef("bar_30_s2_nds", "center of the handlebar tube 30 mm from the clamp center on the non-drive side during the second session")
+	bar90Ds := survey.NewPointRef("bar_90_ds", "center of the handlebar tube 90 mm from the clamp center on the drive side during the first session")
+	bar90Nds := survey.NewPointRef("bar_90_nds", "center of the handlebar tube 90 mm from the clamp center on the non-drive side during the first session")
+	barClamp := survey.NewPointRef("bar_clamp", "center of the handlebar tube inside the stem clamp")
+	bb := survey.NewPointRef("bb", "center of the bottom bracket")
+	bbDropMm := survey.NewParamRef("bb_drop_mm", "bottom bracket drop in millimeters")
+	bbShellC := survey.NewPointRef("bb_shell_c", "bottom bracket shell center")
+	bbShellDs := survey.NewPointRef("bb_shell_ds", "bottom bracket shell drive side")
+	bbShellNds := survey.NewPointRef("bb_shell_nds", "bottom bracket shell non-drive side")
+	board := survey.NewPlaneRef("board", "surface of the workshop board beneath the wheels")
+	boardOffsetMm := survey.NewParamRef("board_offset_mm", "board offset in millimeters")
+	boardPitchDeg := survey.NewParamRef("board_pitch_deg", "board pitch in degrees")
+	boardRollDeg := survey.NewParamRef("board_roll_deg", "board roll in degrees")
+	brp := survey.NewPointRef("brp", "top of the saddle on its centerline where the saddle is 70 mm wide")
+	crankArmC := survey.NewPointRef("crank_arm_c", "crank arm center")
+	crankArmDs := survey.NewPointRef("crank_arm_ds", "center of the drive-side crank arm 100 mm below the bottom bracket")
+	crankArmNds := survey.NewPointRef("crank_arm_nds", "center of the non-drive-side crank arm 100 mm below the bottom bracket")
+	crossLevelRollDeg := survey.NewParamRef("cross_level_roll_deg", "cross level roll in degrees")
+	forkA2cMm := survey.NewParamRef("fork_a2c_mm", "fork axle-to-crown length in millimeters")
+	frontAxleC := survey.NewPointRef("front_axle_c", "front axle center")
+	frontAxleDs := survey.NewPointRef("front_axle_ds", "front axle drive side")
+	frontAxleNds := survey.NewPointRef("front_axle_nds", "front axle non-drive side")
+	frontAxleTopDs := survey.NewPointRef("front_axle_top_ds", "top edge of the drive-side front axle bolt")
+	frontAxleTopNds := survey.NewPointRef("front_axle_top_nds", "top edge of the non-drive-side front axle bolt")
+	frontAxleXMm := survey.NewParamRef("front_axle_x_mm", "front axle x in millimeters")
+	glass := survey.NewPlaneRef("glass", "surface of the workshop window behind the rear wheel")
+	glassOffsetMm := survey.NewParamRef("glass_offset_mm", "glass offset in millimeters")
+	glassTiltDeg := survey.NewParamRef("glass_tilt_deg", "glass tilt in degrees")
+	glassYawDeg := survey.NewParamRef("glass_yaw_deg", "glass yaw in degrees")
+	gripHalfSpanMm := survey.NewParamRef("grip_half_span_mm", "half the sideways distance between the two grip marks with the steering straight")
+	hbRef := survey.NewPointRef("hb", "center of the handlebar tube 80 mm in from the cut end, seen from the side with the steering straight")
+	hbMarkDs := survey.NewPointRef("hb_mark_ds", "mark on top of the drive-side grip, 80 mm in from the cut bar end")
+	hbMarkNds := survey.NewPointRef("hb_mark_nds", "mark on top of the non-drive-side grip, 80 mm in from the cut bar end")
+	hbMarkS2Ds := survey.NewPointRef("hb_mark_s2_ds", "grip reference mark second session drive side")
+	hbMarkS2Nds := survey.NewPointRef("hb_mark_s2_nds", "grip reference mark second session non-drive side")
+	hbMarkUnsteeredDs := survey.NewPointRef("hb_mark_unsteered_ds", "grip reference mark with steering straight drive side")
+	hbMarkUnsteeredNds := survey.NewPointRef("hb_mark_unsteered_nds", "grip reference mark with steering straight non-drive side")
+	hbMarksMid := survey.NewPointRef("hb_marks_mid", "midpoint of the straight line joining the two grip marks")
+	hbStringMid := survey.NewPointRef("hb_string_mid", "midpoint of the string between the grip marks, including its downward droop")
+	hbStringSagMm := survey.NewParamRef("hb_string_sag_mm", "downward droop at the midpoint of the string stretched between grip marks")
+	htBot := survey.NewPointRef("ht_bot", "center of the head tube’s bottom face")
+	htBotAftRim := survey.NewPointRef("ht_bot_aft_rim", "rearmost point on the outer edge of the head tube’s bottom face")
+	htTop := survey.NewPointRef("ht_top", "center of the head tube’s top face")
+	htTopAftRim := survey.NewPointRef("ht_top_aft_rim", "rearmost point on the outer edge of the head tube’s top face")
+	htTopForeRim := survey.NewPointRef("ht_top_fore_rim", "frontmost point on the outer edge of the head tube’s top face")
+	lowerCupAftRim := survey.NewPointRef("lower_cup_aft_rim", "rearmost point on the bottom rim of the lower headset cup")
+	lowerCupBot := survey.NewPointRef("lower_cup_bot", "center of the bottom face of the lower headset cup")
+	rearAxleC := survey.NewPointRef("rear_axle_c", "rear axle center")
+	rearAxleDs := survey.NewPointRef("rear_axle_ds", "center of the drive-side rear axle bore")
+	rearAxleNds := survey.NewPointRef("rear_axle_nds", "center of the non-drive-side rear axle bolt")
+	rearAxleXMm := survey.NewParamRef("rear_axle_x_mm", "rear axle x in millimeters")
+	saddleLobeDs := survey.NewPointRef("saddle_lobe_ds", "saddle lobe drive side")
+	saddleLobeNds := survey.NewPointRef("saddle_lobe_nds", "saddle lobe non-drive side")
+	saddleTailC := survey.NewPointRef("saddle_tail_c", "saddle tail center")
+	saddleTip := survey.NewPointRef("saddle_tip", "saddle tip")
+	stTop := survey.NewPointRef("st_top", "center of the seat tube’s top face")
+	steerRightS1Deg := survey.NewParamRef("steer_right_s1_deg", "steer right first session in degrees")
+	steerRightS2Deg := survey.NewParamRef("steer_right_s2_deg", "steer right second session in degrees")
 
-	m.AddFixedPoint("bb", 0, 0, 0, false)
-	m.AddParam("steer_right_s1_deg", 1.6, false)
-	m.AddParam("steer_right_s2_deg", 0.1, false)
+	axleLevel := survey.NewDefinition("HM6", "Check of the axle line against horizontal.")
+	windowPlumb := survey.NewDefinition("HM57", "Check of the window glass against vertical.")
+	boltHeights := survey.NewDefinition("HM10", "Retaken axle bolt heights above the workshop board.")
+	m.AddFixedPoint(bb, 0, 0, 0, false)
+	m.AddParam(steerRightS1Deg, 1.6, false)
+	m.AddParam(steerRightS2Deg, 0.1, false)
 
 	switch mode {
 	case FrameCatalog:
 		catBare := mustCatalogFenrirSizeL()
-		m.AddParam("fork_a2c_mm", 515.0, false)
+		m.AddParam(forkA2cMm, 515.0, false)
 		liftPlaced := func(sel func(p assembly.FramesetPlacement) pose.Point) func(s *survey.Scene) (survey.Point3, error) {
 			return func(s *survey.Scene) (survey.Point3, error) {
-				placed, err := placeCatalogStaticAtA2c(catBare, s.Param("fork_a2c_mm"))
+				placed, err := placeCatalogStaticAtA2c(catBare, s.Param(forkA2cMm))
 				if err != nil {
 					return survey.Point3{}, err
 				}
@@ -105,127 +170,126 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 				return survey.NewPoint3(pt.X(), pt.Y(), 0), nil
 			}
 		}
-		m.AddDerivedPoint("rear_axle_c", false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.RearAxle.Origin() }))
-		m.AddDerivedPoint("front_axle_c", false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.FrontAxle.Origin() }))
-		m.AddDerivedPoint("ht_top", false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.HeadTubeTop.Origin() }))
-		m.AddDerivedPoint("ht_bot", false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.HeadTubeBottom.Origin() }))
-		m.AddDerivedPoint("lower_cup_bot", true, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.LowerCupBottom.Origin() }))
-		m.AddDerivedPoint("st_top", true, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.SeatTubeTop.Origin() }))
+		m.AddDerivedPoint(rearAxleC, false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.RearAxle.Origin() }))
+		m.AddDerivedPoint(frontAxleC, false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.FrontAxle.Origin() }))
+		m.AddDerivedPoint(htTop, false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.HeadTubeTop.Origin() }))
+		m.AddDerivedPoint(htBot, false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.HeadTubeBottom.Origin() }))
+		m.AddDerivedPoint(lowerCupBot, true, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.LowerCupBottom.Origin() }))
+		m.AddDerivedPoint(stTop, true, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.SeatTubeTop.Origin() }))
 
 	case FrameForkCoupled:
-		m.AddParam("bb_drop_mm", 61.0, false)
-		m.AddParam("rear_axle_x_mm", -446.0, false)
-		m.AddDerivedPoint("rear_axle_c", false, func(s *survey.Scene) (survey.Point3, error) {
-			return survey.NewPoint3(s.Param("rear_axle_x_mm"), s.Param("bb_drop_mm"), 0), nil
+		m.AddParam(bbDropMm, 61.0, false)
+		m.AddParam(rearAxleXMm, -446.0, false)
+		m.AddDerivedPoint(rearAxleC, false, func(s *survey.Scene) (survey.Point3, error) {
+			return survey.NewPoint3(s.Param(rearAxleXMm), s.Param(bbDropMm), 0), nil
 		})
-		m.AddCenterPoint("ht_top", 409.5, 654.0, false)
-		m.AddCenterPoint("ht_bot", 465.6, 525.7, false)
-		m.AddPointAlongRay("lower_cup_bot", "ht_bot", "ht_top", -lowerCupStackMm, true)
-		m.AddParam("fork_a2c_mm", 515.0, false)
-		m.AddDerivedPoint("front_axle_c", false, func(s *survey.Scene) (survey.Point3, error) {
-			cup := s.Point("lower_cup_bot")
-			top := s.Point("ht_top")
+		m.AddCenterPoint(htTop, 409.5, 654.0, false)
+		m.AddCenterPoint(htBot, 465.6, 525.7, false)
+		m.AddPointAlongRay(lowerCupBot, htBot, htTop, -lowerCupStackMm, true)
+		m.AddParam(forkA2cMm, 515.0, false)
+		m.AddDerivedPoint(frontAxleC, false, func(s *survey.Scene) (survey.Point3, error) {
+			cup := s.Point(lowerCupBot)
+			top := s.Point(htTop)
 			down, ok := cup.Sub(top).Unit()
 			if !ok {
 				return survey.Point3{}, fmt.Errorf("degenerate steerer axis")
 			}
 			rakeDir := survey.NewVector3(-down.Y(), down.X(), 0)
-			return cup.Add(down.Scale(s.Param("fork_a2c_mm"))).Add(rakeDir.Scale(sidPublishedRakeMm)), nil
+			return cup.Add(down.Scale(s.Param(forkA2cMm))).Add(rakeDir.Scale(sidPublishedRakeMm)), nil
 		})
 		zero := 0.0
-		m.AddOffsetConstraint("c_level_axles", "rear_axle_c", "front_axle_c", nil, &zero, nil, 0.005)
-		m.AddCenterPoint("st_top", -141.0, 469.5, true)
+		m.AddOffsetConstraint(survey.NewDefinition("c_level_axles", "The front and rear axle centers are at the same height."), rearAxleC, frontAxleC, nil, &zero, nil, 0.005)
+		m.AddCenterPoint(stTop, -141.0, 469.5, true)
 
 	case FrameFree:
-		m.AddParam("bb_drop_mm", 61.0, false)
-		m.AddParam("rear_axle_x_mm", -446.0, false)
-		m.AddParam("front_axle_x_mm", 716.0, false)
-		m.AddDerivedPoint("rear_axle_c", false, func(s *survey.Scene) (survey.Point3, error) {
-			return survey.NewPoint3(s.Param("rear_axle_x_mm"), s.Param("bb_drop_mm"), 0), nil
+		m.AddParam(bbDropMm, 61.0, false)
+		m.AddParam(rearAxleXMm, -446.0, false)
+		m.AddParam(frontAxleXMm, 716.0, false)
+		m.AddDerivedPoint(rearAxleC, false, func(s *survey.Scene) (survey.Point3, error) {
+			return survey.NewPoint3(s.Param(rearAxleXMm), s.Param(bbDropMm), 0), nil
 		})
-		m.AddDerivedPoint("front_axle_c", false, func(s *survey.Scene) (survey.Point3, error) {
-			return survey.NewPoint3(s.Param("front_axle_x_mm"), s.Param("bb_drop_mm"), 0), nil
+		m.AddDerivedPoint(frontAxleC, false, func(s *survey.Scene) (survey.Point3, error) {
+			return survey.NewPoint3(s.Param(frontAxleXMm), s.Param(bbDropMm), 0), nil
 		})
-		m.AddCenterPoint("ht_top", 409.5, 654.0, false)
-		m.AddCenterPoint("ht_bot", 465.6, 525.7, false)
-		m.AddPointAlongRay("lower_cup_bot", "ht_bot", "ht_top", -lowerCupStackMm, true)
-		m.AddCenterPoint("st_top", -141.0, 469.5, true)
+		m.AddCenterPoint(htTop, 409.5, 654.0, false)
+		m.AddCenterPoint(htBot, 465.6, 525.7, false)
+		m.AddPointAlongRay(lowerCupBot, htBot, htTop, -lowerCupStackMm, true)
+		m.AddCenterPoint(stTop, -141.0, 469.5, true)
 
 	default:
 		panic(fmt.Sprintf("fenrir: unknown FrameMode %q", mode))
 	}
 
 	// Shared 3D outer touchpoints on frame, crank, fork, saddle, and steered cockpit:
-	m.AddSymmetricPair("rear_axle_c", "rear_axle_nds", "rear_axle_ds", 83.5, true)
-	m.AddFixedPoint("bb_shell_c", 0, 0, 0, false)
-	m.AddSymmetricPair("bb_shell_c", "bb_shell_nds", "bb_shell_ds", 45.0, true)
-	m.AddFixedPoint("crank_arm_c", 0, -100.0, 0, false)
-	m.AddSymmetricPair("crank_arm_c", "crank_arm_nds", "crank_arm_ds", 80.0, true)
+	m.AddSymmetricPair(rearAxleC, rearAxleNds, rearAxleDs, 83.5, true)
+	m.AddFixedPoint(bbShellC, 0, 0, 0, false)
+	m.AddSymmetricPair(bbShellC, bbShellNds, bbShellDs, 45.0, true)
+	m.AddFixedPoint(crankArmC, 0, -100.0, 0, false)
+	m.AddSymmetricPair(crankArmC, crankArmNds, crankArmDs, 80.0, true)
 
-	m.AddRimPoint("ht_top_aft_rim", "ht_top", "ht_bot", "ht_top", -headTubeRadiusMm, true)
-	m.AddRimPoint("ht_top_fore_rim", "ht_top", "ht_bot", "ht_top", +headTubeRadiusMm, true)
-	m.AddRimPoint("ht_bot_aft_rim", "ht_bot", "ht_bot", "ht_top", -headTubeRadiusMm, true)
-	m.AddRimPoint("lower_cup_aft_rim", "lower_cup_bot", "ht_bot", "ht_top", -lowerCupRadiusMm, true)
+	m.AddRimPoint(htTopAftRim, htTop, htBot, htTop, -headTubeRadiusMm, true)
+	m.AddRimPoint(htTopForeRim, htTop, htBot, htTop, +headTubeRadiusMm, true)
+	m.AddRimPoint(htBotAftRim, htBot, htBot, htTop, -headTubeRadiusMm, true)
+	m.AddRimPoint(lowerCupAftRim, lowerCupBot, htBot, htTop, -lowerCupRadiusMm, true)
 
-	m.AddSteeredSymmetricPair("front_axle_c", "front_axle_nds", "front_axle_ds",
-		"ht_top", "ht_bot", "steer_right_s1_deg", 95.0, true)
-	m.AddDerivedPoint("front_axle_top_nds", true, func(s *survey.Scene) (survey.Point3, error) {
-		p := s.Point("front_axle_nds")
+	m.AddSteeredSymmetricPair(frontAxleC, frontAxleNds, frontAxleDs, htTop, htBot, steerRightS1Deg, 95.0, true)
+	m.AddDerivedPoint(frontAxleTopNds, true, func(s *survey.Scene) (survey.Point3, error) {
+		p := s.Point(frontAxleNds)
 		return survey.NewPoint3(p.X(), p.Y()+frontAxleBoltRadiusMm, p.Z()), nil
 	})
-	m.AddDerivedPoint("front_axle_top_ds", true, func(s *survey.Scene) (survey.Point3, error) {
-		p := s.Point("front_axle_ds")
+	m.AddDerivedPoint(frontAxleTopDs, true, func(s *survey.Scene) (survey.Point3, error) {
+		p := s.Point(frontAxleDs)
 		return survey.NewPoint3(p.X(), p.Y()+frontAxleBoltRadiusMm, p.Z()), nil
 	})
 
 	// Saddle landmarks (as ridden with Drop Best installed, HM31–HM38, HM69).
-	m.AddCenterPoint("brp", -222.0, 725.4, true)
-	m.AddCenterPoint("saddle_tip", -88.0, 725.6, true)
-	m.AddCenterPoint("saddle_tail_c", -368.0, 710.0, false)
-	m.AddSymmetricPair("saddle_tail_c", "saddle_lobe_nds", "saddle_lobe_ds", 60.0, true)
+	m.AddCenterPoint(brp, -222.0, 725.4, true)
+	m.AddCenterPoint(saddleTip, -88.0, 725.6, true)
+	m.AddCenterPoint(saddleTailC, -368.0, 710.0, false)
+	m.AddSymmetricPair(saddleTailC, saddleLobeNds, saddleLobeDs, 60.0, true)
 
 	// Cockpit: unsteered center-plane BarClamp & HB, plus Session 1 and Session 2 steered 3D stations.
-	m.AddCenterPoint("bar_clamp", 502.3, 712.8, false)
-	m.AddCenterPoint("hb", 444.5, 748.8, false)
-	m.AddParam("grip_half_span_mm", 330.0, false)
-	m.AddParam("hb_string_sag_mm", 1.5, false)
+	m.AddCenterPoint(barClamp, 502.3, 712.8, false)
+	m.AddCenterPoint(hbRef, 444.5, 748.8, false)
+	m.AddParam(gripHalfSpanMm, 330.0, false)
+	m.AddParam(hbStringSagMm, 1.5, false)
 
-	m.AddDerivedPoint("hb_mark_unsteered_nds", false, func(s *survey.Scene) (survey.Point3, error) {
-		hb := s.Point("hb")
-		return survey.NewPoint3(hb.X(), hb.Y()+gripRadiusAtHbMm, -s.Param("grip_half_span_mm")), nil
+	m.AddDerivedPoint(hbMarkUnsteeredNds, false, func(s *survey.Scene) (survey.Point3, error) {
+		hb := s.Point(hbRef)
+		return survey.NewPoint3(hb.X(), hb.Y()+gripRadiusAtHbMm, -s.Param(gripHalfSpanMm)), nil
 	})
-	m.AddDerivedPoint("hb_mark_unsteered_ds", false, func(s *survey.Scene) (survey.Point3, error) {
-		hb := s.Point("hb")
-		return survey.NewPoint3(hb.X(), hb.Y()+gripRadiusAtHbMm, +s.Param("grip_half_span_mm")), nil
+	m.AddDerivedPoint(hbMarkUnsteeredDs, false, func(s *survey.Scene) (survey.Point3, error) {
+		hb := s.Point(hbRef)
+		return survey.NewPoint3(hb.X(), hb.Y()+gripRadiusAtHbMm, +s.Param(gripHalfSpanMm)), nil
 	})
 
-	m.AddSteeredPoint("hb_mark_nds", "hb_mark_unsteered_nds", "ht_top", "ht_bot", "steer_right_s1_deg", true)
-	m.AddSteeredPoint("hb_mark_ds", "hb_mark_unsteered_ds", "ht_top", "ht_bot", "steer_right_s1_deg", true)
-	m.AddMidpoint("hb_marks_mid", "hb_mark_nds", "hb_mark_ds", false)
-	m.AddDerivedPoint("hb_string_mid", false, func(s *survey.Scene) (survey.Point3, error) {
-		mid := s.Point("hb_marks_mid")
-		return survey.NewPoint3(mid.X(), mid.Y()-s.Param("hb_string_sag_mm"), mid.Z()), nil
+	m.AddSteeredPoint(hbMarkNds, hbMarkUnsteeredNds, htTop, htBot, steerRightS1Deg, true)
+	m.AddSteeredPoint(hbMarkDs, hbMarkUnsteeredDs, htTop, htBot, steerRightS1Deg, true)
+	m.AddMidpoint(hbMarksMid, hbMarkNds, hbMarkDs, false)
+	m.AddDerivedPoint(hbStringMid, false, func(s *survey.Scene) (survey.Point3, error) {
+		mid := s.Point(hbMarksMid)
+		return survey.NewPoint3(mid.X(), mid.Y()-s.Param(hbStringSagMm), mid.Z()), nil
 	})
-	m.AddSteeredSymmetricPair("bar_clamp", "bar_30_nds", "bar_30_ds", "ht_top", "ht_bot", "steer_right_s1_deg", 30.0, true)
-	m.AddSteeredSymmetricPair("bar_clamp", "bar_90_nds", "bar_90_ds", "ht_top", "ht_bot", "steer_right_s1_deg", 90.0, true)
+	m.AddSteeredSymmetricPair(barClamp, bar30Nds, bar30Ds, htTop, htBot, steerRightS1Deg, 30.0, true)
+	m.AddSteeredSymmetricPair(barClamp, bar90Nds, bar90Ds, htTop, htBot, steerRightS1Deg, 90.0, true)
 
-	m.AddSteeredPoint("hb_mark_s2_nds", "hb_mark_unsteered_nds", "ht_top", "ht_bot", "steer_right_s2_deg", false)
-	m.AddSteeredPoint("hb_mark_s2_ds", "hb_mark_unsteered_ds", "ht_top", "ht_bot", "steer_right_s2_deg", false)
-	m.AddSteeredSymmetricPair("bar_clamp", "bar_30_s2_nds", "bar_30_s2_ds", "ht_top", "ht_bot", "steer_right_s2_deg", 30.0, false)
+	m.AddSteeredPoint(hbMarkS2Nds, hbMarkUnsteeredNds, htTop, htBot, steerRightS2Deg, false)
+	m.AddSteeredPoint(hbMarkS2Ds, hbMarkUnsteeredDs, htTop, htBot, steerRightS2Deg, false)
+	m.AddSteeredSymmetricPair(barClamp, bar30S2Nds, bar30S2Ds, htTop, htBot, steerRightS2Deg, 30.0, false)
 
 	// Reference planes & auxiliary workshop levels.
-	m.AddParam("glass_offset_mm", -821.0, false)
-	m.AddParam("glass_yaw_deg", 1.8, false)
-	m.AddParam("glass_tilt_deg", 0.05, false)
-	m.AddPlanePlusX("glass", "glass_offset_mm", "glass_yaw_deg", "glass_tilt_deg")
+	m.AddParam(glassOffsetMm, -821.0, false)
+	m.AddParam(glassYawDeg, 1.8, false)
+	m.AddParam(glassTiltDeg, 0.05, false)
+	m.AddPlanePlusX(glass, glassOffsetMm, glassYawDeg, glassTiltDeg)
 
-	m.AddParam("board_offset_mm", -311.0, false)
-	m.AddParam("board_pitch_deg", 0.05, false)
-	m.AddParam("board_roll_deg", -0.18, false)
-	m.AddPlanePlusY("board", "board_offset_mm", "board_pitch_deg", "board_roll_deg")
+	m.AddParam(boardOffsetMm, -311.0, false)
+	m.AddParam(boardPitchDeg, 0.05, false)
+	m.AddParam(boardRollDeg, -0.18, false)
+	m.AddPlanePlusY(board, boardOffsetMm, boardPitchDeg, boardRollDeg)
 
-	m.AddParam("cross_level_roll_deg", 0.3, false)
-	m.AddParam("axle_level71_y_mm", -256.0, false)
+	m.AddParam(crossLevelRollDeg, 0.3, false)
+	m.AddParam(axleLevel71YMm, -256.0, false)
 
 	// --- Physical Observations (HM6–HM75) ---
 
@@ -235,235 +299,239 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	//   giving glass_tilt_deg = +0.05° ± 0.08° in the axle-leveled bike coordinate system.
 	// - HM12 measured ~0.2° cross-slope on the board (lower on NDS).
 	m.AddObservation(survey.Observation{
-		ID: "HM6+HM57", Measured: 0.05, Sigma: 0.08, IsAngle: true, IsPrior: true,
-		Note: "plumb glass (HM57 0.01°) in axle-leveled world (+0.05° ± 0.08° from HM6/HM10)",
-		Eval: func(s *survey.Scene) (float64, error) { return s.Param("glass_tilt_deg"), nil },
+		Definition: survey.NewDefinition("HM6+HM57", "Combined axle-level and window-plumb readings used to estimate window tilt relative to the bicycle."), Measured: 0.05, Sigma: 0.08, IsAngle: true, IsPrior: true,
+		References: []survey.Definition{axleLevel, windowPlumb, boltHeights},
+		Note:       "plumb glass (HM57 0.01°) in axle-leveled world (+0.05° ± 0.08° from HM6/HM10)",
+		Eval:       func(s *survey.Scene) (float64, error) { return s.Param(glassTiltDeg), nil },
 	})
 	m.AddObservation(survey.Observation{
-		ID: "HM12", Measured: -0.20, Sigma: 0.10, IsAngle: true, IsPrior: true,
+		Definition: survey.NewDefinition("HM12", "Klein cross-slope on board under bottom bracket (0.2° lower on non-drive side)."), Measured: -0.20, Sigma: 0.10, IsAngle: true, IsPrior: true,
 		Note: "Klein cross-slope on board under BB (0.2° lower on NDS)",
-		Eval: func(s *survey.Scene) (float64, error) { return s.Param("board_roll_deg"), nil },
+		Eval: func(s *survey.Scene) (float64, error) { return s.Param(boardRollDeg), nil },
 	})
 
 	m.AddObservation(survey.Observation{
-		ID: "HM7.bot", Measured: 369.0, Sigma: 1.0, Disabled: true,
-		Note: "discarded 2026-11-29: 3.5 mm span with HM7.top fails 8.26 mm bolt check (HM11); replaced by HM10",
+		Definition: survey.NewDefinition("HM7.bot", "Height from the board to the bottom of the non-drive-side front axle bolt."), Measured: 369.0, Sigma: 1.0, Disabled: true,
+		References: []survey.Definition{boltHeights, survey.NewDefinition("HM7.top", "Original board height of the top of the front axle bolt."), survey.NewDefinition("HM11", "Caliper measurement of the front axle bolt diameter.")},
+		Note:       "discarded 2026-11-29: 3.5 mm span with HM7.top fails 8.26 mm bolt check (HM11); replaced by HM10",
 		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Plane("board").SignedDistance(s.Point("front_axle_nds")) + 2.17 - frontAxleBoltRadiusMm, nil
+			return s.Plane(board).SignedDistance(s.Point(frontAxleNds)) + 2.17 - frontAxleBoltRadiusMm, nil
 		},
 	})
 	m.AddObservation(survey.Observation{
-		ID: "HM8.bot", Measured: 366.0, Sigma: 1.0, Disabled: true,
-		Note: "superseded 2026-11-29 by HM10 retake",
+		Definition: survey.NewDefinition("HM8.bot", "Height from the board to the bottom of the non-drive-side rear axle bolt."), Measured: 366.0, Sigma: 1.0, Disabled: true,
+		References: []survey.Definition{boltHeights},
+		Note:       "superseded 2026-11-29 by HM10 retake",
 		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Plane("board").SignedDistance(s.Point("rear_axle_nds")) - rearNdsBoltRadiusMm, nil
+			return s.Plane(board).SignedDistance(s.Point(rearAxleNds)) - rearNdsBoltRadiusMm, nil
 		},
 	})
 
-	m.ObservePlaneDist("HM9.nds_bot", "board", "bb_shell_nds", 300.0, 0.8, +1.64-12.75, "board to BB NDS bottom")
-	m.ObservePlaneDist("HM9.nds_top", "board", "bb_shell_nds", 325.5, 0.8, +1.64+12.75, "board to BB NDS top")
-	m.ObservePlaneDist("HM9.ds_bot", "board", "bb_shell_ds", 299.0, 0.8, +1.00-13.50, "board to BB DS bottom")
-	m.ObservePlaneDist("HM9.ds_top", "board", "bb_shell_ds", 326.0, 0.8, +1.00+13.50, "board to BB DS top")
+	m.ObservePlaneDist(survey.NewDefinition("HM9.nds_bot", "Board to bottom bracket non-drive side bottom."), board, bbShellNds, 300.0, 0.8, +1.64-12.75, "board to BB NDS bottom")
+	m.ObservePlaneDist(survey.NewDefinition("HM9.nds_top", "Board to bottom bracket non-drive side top."), board, bbShellNds, 325.5, 0.8, +1.64+12.75, "board to BB NDS top")
+	m.ObservePlaneDist(survey.NewDefinition("HM9.ds_bot", "Board to bottom bracket drive side bottom."), board, bbShellDs, 299.0, 0.8, +1.00-13.50, "board to BB DS bottom")
+	m.ObservePlaneDist(survey.NewDefinition("HM9.ds_top", "Board to bottom bracket drive side top."), board, bbShellDs, 326.0, 0.8, +1.00+13.50, "board to BB DS top")
 
-	m.ObservePlaneDist("HM10.rear_nds_bot", "board", "rear_axle_nds", 364.0, 0.8, 0.00-rearNdsBoltRadiusMm, "board to rear NDS bolt bottom")
-	m.ObservePlaneDist("HM10.rear_nds_top", "board", "rear_axle_nds", 383.0, 0.8, 0.00+rearNdsBoltRadiusMm, "board to rear NDS bolt top")
-	m.ObservePlaneDist("HM10.front_nds_bot", "board", "front_axle_nds", 368.5, 0.8, +2.17-frontAxleBoltRadiusMm, "board to front NDS bolt bottom")
-	m.ObservePlaneDist("HM10.front_nds_top", "board", "front_axle_nds", 377.0, 0.8, +2.17+frontAxleBoltRadiusMm, "board to front NDS bolt top")
-	m.ObservePlaneDist("HM10.front_ds_bot", "board", "front_axle_ds", 368.0, 0.8, +2.50-frontAxleBoltRadiusMm, "board to front DS bolt bottom")
-	m.ObservePlaneDist("HM10.front_ds_top", "board", "front_axle_ds", 376.5, 0.8, +2.50+frontAxleBoltRadiusMm, "board to front DS bolt top")
+	m.ObservePlaneDist(survey.NewDefinition("HM10.rear_nds_bot", "Height from the workshop board to the bottom edge of the non-drive-side rear axle bolt."), board, rearAxleNds, 364.0, 0.8, 0.00-rearNdsBoltRadiusMm, "board to rear NDS bolt bottom")
+	m.ObservePlaneDist(survey.NewDefinition("HM10.rear_nds_top", "Height from the workshop board to the top edge of the non-drive-side rear axle bolt."), board, rearAxleNds, 383.0, 0.8, 0.00+rearNdsBoltRadiusMm, "board to rear NDS bolt top")
+	m.ObservePlaneDist(survey.NewDefinition("HM10.front_nds_bot", "Height from the workshop board to the bottom edge of the non-drive-side front axle bolt."), board, frontAxleNds, 368.5, 0.8, +2.17-frontAxleBoltRadiusMm, "board to front NDS bolt bottom")
+	m.ObservePlaneDist(survey.NewDefinition("HM10.front_nds_top", "Height from the workshop board to the top edge of the non-drive-side front axle bolt."), board, frontAxleNds, 377.0, 0.8, +2.17+frontAxleBoltRadiusMm, "board to front NDS bolt top")
+	m.ObservePlaneDist(survey.NewDefinition("HM10.front_ds_bot", "Height from the workshop board to the bottom edge of the drive-side front axle bolt."), board, frontAxleDs, 368.0, 0.8, +2.50-frontAxleBoltRadiusMm, "board to front DS bolt bottom")
+	m.ObservePlaneDist(survey.NewDefinition("HM10.front_ds_top", "Height from the workshop board to the top edge of the drive-side front axle bolt."), board, frontAxleDs, 376.5, 0.8, +2.50+frontAxleBoltRadiusMm, "board to front DS bolt top")
 
 	// HM14 includes ~1.5° vertical-hang eyeball uncertainty on crank arms 100 mm below BB (~2.5 mm).
-	m.ObservePlaneDist("HM14.nds_near", "glass", "crank_arm_nds", 795.0, 2.5, -crankNdsHalfWidthMm, "glass to NDS crank arm near edge")
-	m.ObservePlaneDist("HM14.nds_far", "glass", "crank_arm_nds", 842.0, 2.5, +crankNdsHalfWidthMm, "glass to NDS crank arm far edge")
-	m.ObservePlaneDist("HM14.ds_near", "glass", "crank_arm_ds", 799.0, 2.5, -crankDsHalfWidthMm, "glass to DS crank arm near edge")
-	m.ObservePlaneDist("HM14.ds_far", "glass", "crank_arm_ds", 848.0, 2.5, +crankDsHalfWidthMm, "glass to DS crank arm far edge")
+	m.ObservePlaneDist(survey.NewDefinition("HM14.nds_near", "Distance from the window glass to the near edge of the non-drive-side crank arm."), glass, crankArmNds, 795.0, 2.5, -crankNdsHalfWidthMm, "glass to NDS crank arm near edge")
+	m.ObservePlaneDist(survey.NewDefinition("HM14.nds_far", "Distance from the window glass to the far edge of the non-drive-side crank arm."), glass, crankArmNds, 842.0, 2.5, +crankNdsHalfWidthMm, "glass to NDS crank arm far edge")
+	m.ObservePlaneDist(survey.NewDefinition("HM14.ds_near", "Distance from the window glass to the near edge of the drive-side crank arm."), glass, crankArmDs, 799.0, 2.5, -crankDsHalfWidthMm, "glass to DS crank arm near edge")
+	m.ObservePlaneDist(survey.NewDefinition("HM14.ds_far", "Distance from the window glass to the far edge of the drive-side crank arm."), glass, crankArmDs, 848.0, 2.5, +crankDsHalfWidthMm, "glass to DS crank arm far edge")
 
-	m.ObservePlaneDist("HM20.ds_near", "glass", "rear_axle_ds", 373.0, 0.8, -rearDsBoreRadiusMm, "glass to DS rear axle bore near")
-	m.ObservePlaneDist("HM20.ds_far", "glass", "rear_axle_ds", 379.0, 0.8, +rearDsBoreRadiusMm, "glass to DS rear axle bore far")
-	m.ObservePlaneDist("HM20.nds_near", "glass", "rear_axle_nds", 361.5, 0.8, -rearNdsBoltRadiusMm, "glass to NDS rear axle bolt near")
-	m.ObservePlaneDist("HM20.nds_far", "glass", "rear_axle_nds", 380.0, 0.8, +rearNdsBoltRadiusMm, "glass to NDS rear axle bolt far")
+	m.ObservePlaneDist(survey.NewDefinition("HM20.ds_near", "Distance from the window glass to the near edge of the drive-side rear axle bore."), glass, rearAxleDs, 373.0, 0.8, -rearDsBoreRadiusMm, "glass to DS rear axle bore near")
+	m.ObservePlaneDist(survey.NewDefinition("HM20.ds_far", "Distance from the window glass to the far edge of the drive-side rear axle bore."), glass, rearAxleDs, 379.0, 0.8, +rearDsBoreRadiusMm, "glass to DS rear axle bore far")
+	m.ObservePlaneDist(survey.NewDefinition("HM20.nds_near", "Distance from the window glass to the near edge of the non-drive-side rear axle bolt."), glass, rearAxleNds, 361.5, 0.8, -rearNdsBoltRadiusMm, "glass to NDS rear axle bolt near")
+	m.ObservePlaneDist(survey.NewDefinition("HM20.nds_far", "Distance from the window glass to the far edge of the non-drive-side rear axle bolt."), glass, rearAxleNds, 380.0, 0.8, +rearNdsBoltRadiusMm, "glass to NDS rear axle bolt far")
 
 	if mode != FrameCatalog {
-		m.ObserveDist("spec_ht_len", "ht_bot", "ht_top", 140.0, 0.5, 0, "Otso Fenrir size L head tube length (140 mm)")
+		m.ObserveDist(survey.NewDefinition("spec_ht_len", "Otso Fenrir size L head tube length (140 mm)."), htBot, htTop, 140.0, 0.5, 0, "Otso Fenrir size L head tube length (140 mm)")
 	}
-	m.ObserveDist("HM19", "front_axle_c", "lower_cup_bot", 518.0, 4.0, 0, "rough unloaded fork diagonal (low weight)")
-	m.ObserveAftTubeAngle("HM23", "ht_bot", "ht_top", 66.58, 0.35, "Klein gauge on fork (mean of 66.6, 66.4, 66.6, 66.7)")
-	m.ObservePlaneDist("HM24.aft", "board", "ht_top_aft_rim", 960.0, 1.5, 0, "board to HT top aft/lowest rim point")
-	m.ObservePlaneDist("HM24.fore", "board", "ht_top_fore_rim", 974.5, 1.5, 0, "board to HT top fore/highest rim point (harder to read)")
-	m.ObservePlaneDist("HM26.cup", "board", "lower_cup_aft_rim", 814.0, 1.5, 0, "board to lower cup lowest point")
-	m.ObservePlaneDist("HM26.ht_bot", "board", "ht_bot_aft_rim", 827.0, 1.5, 0, "board to HT bottom lowest point")
+	m.ObserveDist(survey.NewDefinition("HM19", "Approximate straight-line distance from the front axle center to the bottom center of the lower headset cup on the static bike."), frontAxleC, lowerCupBot, 518.0, 4.0, 0, "rough unloaded fork diagonal (low weight)")
+	m.ObserveAftTubeAngle(survey.NewDefinition("HM23", "Steering-axis angle above horizontal, measured with an angle gauge on the fork."), htBot, htTop, 66.58, 0.35, "Klein gauge on fork (mean of 66.6, 66.4, 66.6, 66.7)")
+	m.ObservePlaneDist(survey.NewDefinition("HM24.aft", "Board to head tube top aft/lowest rim point."), board, htTopAftRim, 960.0, 1.5, 0, "board to HT top aft/lowest rim point")
+	m.ObservePlaneDist(survey.NewDefinition("HM24.fore", "Board to head tube top fore/highest rim point (harder to read)."), board, htTopForeRim, 974.5, 1.5, 0, "board to HT top fore/highest rim point (harder to read)")
+	m.ObservePlaneDist(survey.NewDefinition("HM26.cup", "Board to lower cup lowest point."), board, lowerCupAftRim, 814.0, 1.5, 0, "board to lower cup lowest point")
+	m.ObservePlaneDist(survey.NewDefinition("HM26.ht_bot", "Board to head tube bottom lowest point."), board, htBotAftRim, 827.0, 1.5, 0, "board to HT bottom lowest point")
 
-	m.ObservePlaneDist("HM31.nds", "board", "brp", 1037.5, 1.2, +2.0, "board to BRP height NDS (R1=1037, R2=1038)")
-	m.ObservePlaneDist("HM31.ds", "board", "brp", 1040.0, 1.2, +1.4, "board to BRP height DS (R1=1040, R2=1040)")
-	m.ObservePlaneDist("HM36.nds", "board", "brp", 1038.0, 1.2, +2.0, "board to BRP height NDS retake")
-	m.ObservePlaneDist("HM36.ds", "board", "brp", 1040.0, 1.2, +1.4, "board to BRP height DS retake")
+	m.ObservePlaneDist(survey.NewDefinition("HM31.nds", "Height from the workshop board to the saddle reference point, measured from the non-drive side."), board, brp, 1037.5, 1.2, +2.0, "board to BRP height NDS (R1=1037, R2=1038)")
+	m.ObservePlaneDist(survey.NewDefinition("HM31.ds", "Height from the workshop board to the saddle reference point, measured from the drive side."), board, brp, 1040.0, 1.2, +1.4, "board to BRP height DS (R1=1040, R2=1040)")
+	m.ObservePlaneDist(survey.NewDefinition("HM36.nds", "Repeated height from the workshop board to the saddle reference point, measured from the non-drive side."), board, brp, 1038.0, 1.2, +2.0, "board to BRP height NDS retake")
+	m.ObservePlaneDist(survey.NewDefinition("HM36.ds", "Repeated height from the workshop board to the saddle reference point, measured from the drive side."), board, brp, 1040.0, 1.2, +1.4, "board to BRP height DS retake")
 
-	m.ObservePlaneDist("HM32.r1", "glass", "brp", 599.0, 2.0, 0, "glass to BRP R1")
-	m.ObservePlaneDist("HM32.r2", "glass", "brp", 600.0, 2.0, 0, "glass to BRP R2")
-	m.ObservePlaneDist("HM32.r3", "glass", "brp", 595.9, 2.0, 0, "glass to BRP R3")
+	m.ObservePlaneDist(survey.NewDefinition("HM32.r1", "Glass to saddle reference point R1."), glass, brp, 599.0, 2.0, 0, "glass to BRP R1")
+	m.ObservePlaneDist(survey.NewDefinition("HM32.r2", "Glass to saddle reference point R2."), glass, brp, 600.0, 2.0, 0, "glass to BRP R2")
+	m.ObservePlaneDist(survey.NewDefinition("HM32.r3", "Glass to saddle reference point R3."), glass, brp, 595.9, 2.0, 0, "glass to BRP R3")
 
-	m.ObservePlaneDist("HM33.nds", "glass", "saddle_lobe_nds", 452.0, 1.2, 0, "glass to NDS saddle rear lobe")
-	m.ObservePlaneDist("HM33.ds", "glass", "saddle_lobe_ds", 456.0, 1.2, 0, "glass to DS saddle rear lobe")
+	m.ObservePlaneDist(survey.NewDefinition("HM33.nds", "Glass to non-drive side saddle rear lobe."), glass, saddleLobeNds, 452.0, 1.2, 0, "glass to NDS saddle rear lobe")
+	m.ObservePlaneDist(survey.NewDefinition("HM33.ds", "Glass to drive side saddle rear lobe."), glass, saddleLobeDs, 456.0, 1.2, 0, "glass to DS saddle rear lobe")
 
-	m.ObserveDist("bench_tail_brp", "saddle_tail_c", "brp", 147.0, 1.5, 0, "SQlab 610 bench tail-to-BRP distance")
-	m.ObserveHeadingXY("HM38", "saddle_tail_c", "brp", 6.5, 0.8, "Klein static saddle rail angle")
+	m.ObserveDist(survey.NewDefinition("bench_tail_brp", "SQlab 610 bench tail-to-saddle reference point distance."), saddleTailC, brp, 147.0, 1.5, 0, "SQlab 610 bench tail-to-BRP distance")
+	m.ObserveHeadingXY(survey.NewDefinition("HM38", "Klein static saddle rail angle."), saddleTailC, brp, 6.5, 0.8, "Klein static saddle rail angle")
 
-	m.ObservePlaneDist("HM34", "glass", "saddle_tip", 733.0, 1.5, 0, "glass to saddle front tip")
-	m.ObserveDist("HM37", "brp", "saddle_tip", 134.0, 1.5, 0, "saddle nose to BRP")
-	m.ObservePlaneDist("HM69", "board", "saddle_tip", 1039.0, 1.5, +1.0, "board to saddle tip")
+	m.ObservePlaneDist(survey.NewDefinition("HM34", "Glass to saddle front tip."), glass, saddleTip, 733.0, 1.5, 0, "glass to saddle front tip")
+	m.ObserveDist(survey.NewDefinition("HM37", "Saddle nose to saddle reference point."), brp, saddleTip, 134.0, 1.5, 0, "saddle nose to BRP")
+	m.ObservePlaneDist(survey.NewDefinition("HM69", "Board to saddle tip."), board, saddleTip, 1039.0, 1.5, +1.0, "board to saddle tip")
 
-	m.ObserveDist("HM40.nds", "brp", "hb_mark_nds", 752.0, 1.5, 0, "BRP to left (NDS) HB mark")
-	m.ObserveDist("HM40.ds", "brp", "hb_mark_ds", 740.0, 1.5, 0, "BRP to right (DS) HB mark")
-	m.ObserveElevation3D("HM41.ds", "brp", "hb_mark_ds", 2.3, 0.4, "Klein slope BRP to right HB mark (spot check)")
-	m.ObserveElevation3D("HM41.nds", "brp", "hb_mark_nds", 3.3, 0.4, "Klein slope BRP to left HB mark (spot check)")
-	m.ObserveElevation3D("HM42", "hb_mark_ds", "hb_mark_nds", 1.2, 0.25, "Klein slope right-to-left HB marks")
-	m.ObserveDist("HM43", "hb_mark_nds", "hb_mark_ds", 660.0, 1.5, 0, "HB mark to HB mark")
+	m.ObserveDist(survey.NewDefinition("HM40.nds", "Saddle reference point to left (non-drive side) handlebar grip mark."), brp, hbMarkNds, 752.0, 1.5, 0, "BRP to left (NDS) HB mark")
+	m.ObserveDist(survey.NewDefinition("HM40.ds", "Saddle reference point to right (drive side) handlebar grip mark."), brp, hbMarkDs, 740.0, 1.5, 0, "BRP to right (DS) HB mark")
+	m.ObserveElevation3D(survey.NewDefinition("HM41.ds", "Klein slope saddle reference point to right handlebar grip mark (spot check)."), brp, hbMarkDs, 2.3, 0.4, "Klein slope BRP to right HB mark (spot check)")
+	m.ObserveElevation3D(survey.NewDefinition("HM41.nds", "Klein slope saddle reference point to left handlebar grip mark (spot check)."), brp, hbMarkNds, 3.3, 0.4, "Klein slope BRP to left HB mark (spot check)")
+	m.ObserveElevation3D(survey.NewDefinition("HM42", "Slope of the line from the right grip mark to the left, measured with an angle gauge."), hbMarkDs, hbMarkNds, 1.2, 0.25, "Klein slope right-to-left HB marks")
+	m.ObserveDist(survey.NewDefinition("HM43", "Handlebar grip mark to handlebar grip mark."), hbMarkNds, hbMarkDs, 660.0, 1.5, 0, "HB mark to HB mark")
 	m.AddObservation(survey.Observation{
-		ID: "HM44", Measured: 666.0, Sigma: 2.0, Disabled: true,
+		Definition: survey.NewDefinition("HM44", "Distance from the saddle reference point to the midpoint between the grip marks."), Measured: 666.0, Sigma: 2.0, Disabled: true,
 		Note: "discarded: mid-air center-plane projection shorter than 668.8 mm horizontal span",
 		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Point("brp").DistanceTo(s.Point("hb_marks_mid")), nil
+			return s.Point(brp).DistanceTo(s.Point(hbMarksMid)), nil
 		},
 	})
-	m.ObservePlaneDist("HM45.nds", "glass", "hb_mark_nds", 1271.0, 1.5, 0, "glass to left (NDS) HB mark")
-	m.ObservePlaneDist("HM45.ds", "glass", "hb_mark_ds", 1265.0, 1.5, 0, "glass to right (DS) HB mark")
+	m.ObservePlaneDist(survey.NewDefinition("HM45.nds", "Glass to left (non-drive side) handlebar grip mark."), glass, hbMarkNds, 1271.0, 1.5, 0, "glass to left (NDS) HB mark")
+	m.ObservePlaneDist(survey.NewDefinition("HM45.ds", "Glass to right (drive side) handlebar grip mark."), glass, hbMarkDs, 1265.0, 1.5, 0, "glass to right (DS) HB mark")
 
-	evalCrossLevelDist := func(s *survey.Scene, ptName string) float64 {
+	evalCrossLevelDist := func(s *survey.Scene, ptName survey.PointRef) float64 {
 		pt := s.Point(ptName)
-		base := s.Plane("board").SignedDistance(pt) - levelHeightMm
-		return base - pose.DeflectionOverSpan(pt.Z(), pose.Deg(s.Param("cross_level_roll_deg")))
+		base := s.Plane(board).SignedDistance(pt) - levelHeightMm
+		return base - pose.DeflectionOverSpan(pt.Z(), pose.Deg(s.Param(crossLevelRollDeg)))
 	}
 	m.AddObservation(survey.Observation{
-		ID: "cross_level_wobble_prior", Measured: 0.0, Sigma: 1.0, IsAngle: true, IsPrior: true,
+		Definition: survey.NewDefinition("cross_level_wobble_prior", "Estimated side-to-side tilt of the level laid across the workshop board."), Measured: 0.0, Sigma: 1.0, IsAngle: true, IsPrior: true,
 		Note: "57 mm cross-level wobble prior",
-		Eval: func(s *survey.Scene) (float64, error) { return s.Param("cross_level_roll_deg"), nil },
+		Eval: func(s *survey.Scene) (float64, error) { return s.Param(crossLevelRollDeg), nil },
 	})
 	m.AddObservation(survey.Observation{
-		ID: "HM47.nds", Measured: 1030.0, Sigma: 2.5,
+		Definition: survey.NewDefinition("HM47.nds", "Height from the top of the crosswise level to the mark on top of the non-drive-side grip."), Measured: 1030.0, Sigma: 2.5,
 		Note: "57 mm cross-level top to left HB grip top (sighted by eye)",
-		Eval: func(s *survey.Scene) (float64, error) { return evalCrossLevelDist(s, "hb_mark_nds"), nil },
+		Eval: func(s *survey.Scene) (float64, error) { return evalCrossLevelDist(s, hbMarkNds), nil },
 	})
 	m.AddObservation(survey.Observation{
-		ID: "HM47.ds", Measured: 1010.0, Sigma: 2.5,
+		Definition: survey.NewDefinition("HM47.ds", "Height from the top of the crosswise level to the mark on top of the drive-side grip."), Measured: 1010.0, Sigma: 2.5,
 		Note: "57 mm cross-level top to right HB grip top (sighted by eye)",
-		Eval: func(s *survey.Scene) (float64, error) { return evalCrossLevelDist(s, "hb_mark_ds"), nil },
+		Eval: func(s *survey.Scene) (float64, error) { return evalCrossLevelDist(s, hbMarkDs), nil },
 	})
 	m.AddObservation(survey.Observation{
-		ID: "HM52.nds", Measured: 952.0, Sigma: 1.5,
+		Definition: survey.NewDefinition("HM52.nds", "57 mm cross-level top to left bar underside (9 cm out)."), Measured: 952.0, Sigma: 1.5,
 		Note: "57 mm cross-level top to left bar underside (9 cm out)",
 		Eval: func(s *survey.Scene) (float64, error) {
-			return evalCrossLevelDist(s, "bar_90_nds") - barClampRadiusMm, nil
+			return evalCrossLevelDist(s, bar90Nds) - barClampRadiusMm, nil
 		},
 	})
 	m.AddObservation(survey.Observation{
-		ID: "HM52.ds", Measured: 950.0, Sigma: 1.5,
+		Definition: survey.NewDefinition("HM52.ds", "57 mm cross-level top to right bar underside (9 cm out)."), Measured: 950.0, Sigma: 1.5,
 		Note: "57 mm cross-level top to right bar underside (9 cm out)",
 		Eval: func(s *survey.Scene) (float64, error) {
-			return evalCrossLevelDist(s, "bar_90_ds") - barClampRadiusMm, nil
+			return evalCrossLevelDist(s, bar90Ds) - barClampRadiusMm, nil
 		},
 	})
 
-	m.ObserveDist("HM49.ds_far", "brp", "bar_30_ds", 740.5, 1.2, +barClampRadiusMm, "BRP to right bar far edge")
-	m.ObserveDist("HM49.ds_near", "brp", "bar_30_ds", 709.5, 1.2, -barClampRadiusMm, "BRP to right bar near edge")
-	m.ObserveDist("HM49.nds_far", "brp", "bar_30_nds", 740.5, 1.2, +barClampRadiusMm, "BRP to left bar far edge")
-	m.ObserveDist("HM49.nds_near", "brp", "bar_30_nds", 719.5, 1.2, -barClampRadiusMm, "BRP to left bar near edge (21 mm span anomaly)")
+	m.ObserveDist(survey.NewDefinition("HM49.ds_far", "Distance from the saddle reference point to the far surface of the handlebar, 30 mm from the clamp center on the drive side."), brp, bar30Ds, 740.5, 1.2, +barClampRadiusMm, "BRP to right bar far edge")
+	m.ObserveDist(survey.NewDefinition("HM49.ds_near", "Distance from the saddle reference point to the near surface of the handlebar, 30 mm from the clamp center on the drive side."), brp, bar30Ds, 709.5, 1.2, -barClampRadiusMm, "BRP to right bar near edge")
+	m.ObserveDist(survey.NewDefinition("HM49.nds_far", "Distance from the saddle reference point to the far surface of the handlebar, 30 mm from the clamp center on the non-drive side."), brp, bar30Nds, 740.5, 1.2, +barClampRadiusMm, "BRP to left bar far edge")
+	m.ObserveDist(survey.NewDefinition("HM49.nds_near", "Distance from the saddle reference point to the near surface of the handlebar, 30 mm from the clamp center on the non-drive side."), brp, bar30Nds, 719.5, 1.2, -barClampRadiusMm, "BRP to left bar near edge (21 mm span anomaly)")
 
-	m.ObserveDist("HM50.nds", "front_axle_top_nds", "bar_90_nds", 664.3, 1.0, -barClampRadiusMm, "NDS front axle bolt top to bar underside")
-	m.ObserveDist("HM50.ds", "front_axle_top_ds", "bar_90_ds", 665.0, 1.0, -barClampRadiusMm, "DS front axle bolt top to bar underside")
+	m.ObserveDist(survey.NewDefinition("HM50.nds", "Non-drive side front axle bolt top to bar underside."), frontAxleTopNds, bar90Nds, 664.3, 1.0, -barClampRadiusMm, "NDS front axle bolt top to bar underside")
+	m.ObserveDist(survey.NewDefinition("HM50.ds", "Drive side front axle bolt top to bar underside."), frontAxleTopDs, bar90Ds, 665.0, 1.0, -barClampRadiusMm, "DS front axle bolt top to bar underside")
 
-	m.ObserveDist("HM53.nds_near", "rear_axle_nds", "front_axle_nds", 1151.0, 1.2, -rearNdsBoltRadiusMm-frontAxleBoltRadiusMm, "NDS wheelbase rear bolt front to front bolt near")
-	m.ObserveDist("HM53.nds_far", "rear_axle_nds", "front_axle_nds", 1159.0, 1.2, -rearNdsBoltRadiusMm+frontAxleBoltRadiusMm, "NDS wheelbase rear bolt front to front bolt far")
-	m.ObserveDist("HM54.ds_near", "rear_axle_ds", "front_axle_ds", 1155.0, 2.0, -frontAxleBoltRadiusMm, "DS wheelbase rear center to front bolt near")
-	m.ObserveDist("HM54.ds_far", "rear_axle_ds", "front_axle_ds", 1163.0, 2.0, +frontAxleBoltRadiusMm, "DS wheelbase rear center to front bolt far")
+	m.ObserveDist(survey.NewDefinition("HM53.nds_near", "Non-drive side wheelbase rear bolt front to front bolt near."), rearAxleNds, frontAxleNds, 1151.0, 1.2, -rearNdsBoltRadiusMm-frontAxleBoltRadiusMm, "NDS wheelbase rear bolt front to front bolt near")
+	m.ObserveDist(survey.NewDefinition("HM53.nds_far", "Non-drive side wheelbase rear bolt front to front bolt far."), rearAxleNds, frontAxleNds, 1159.0, 1.2, -rearNdsBoltRadiusMm+frontAxleBoltRadiusMm, "NDS wheelbase rear bolt front to front bolt far")
+	m.ObserveDist(survey.NewDefinition("HM54.ds_near", "Drive side wheelbase rear center to front bolt near."), rearAxleDs, frontAxleDs, 1155.0, 2.0, -frontAxleBoltRadiusMm, "DS wheelbase rear center to front bolt near")
+	m.ObserveDist(survey.NewDefinition("HM54.ds_far", "Drive side wheelbase rear center to front bolt far."), rearAxleDs, frontAxleDs, 1163.0, 2.0, +frontAxleBoltRadiusMm, "DS wheelbase rear center to front bolt far")
 
 	m.AddObservation(survey.Observation{
-		ID: "string_sag_prior", Measured: 1.5, Sigma: 1.5, IsPrior: true,
+		Definition: survey.NewDefinition("string_sag_prior", "Estimated downward droop at the midpoint of the string between the two grip marks."), Measured: 1.5, Sigma: 1.5, IsPrior: true,
 		Note: "HB string midpoint sag prior (0–3 mm)",
-		Eval: func(s *survey.Scene) (float64, error) { return s.Param("hb_string_sag_mm"), nil },
+		Eval: func(s *survey.Scene) (float64, error) { return s.Param(hbStringSagMm), nil },
 	})
-	m.ObservePlaneDist("HM58.nds", "board", "hb_string_mid", 1077.0, 2.0, 0, "board + 57 mm long level (1020+57) to HB string left")
-	m.ObservePlaneDist("HM58.ds", "board", "hb_string_mid", 1072.0, 2.0, 0, "board + 57 mm long level (1015+57) to HB string right")
-	m.ObserveDist("HM61", "brp", "hb_string_mid", 667.0, 1.5, 0, "BRP to HB string midpoint")
+	m.ObservePlaneDist(survey.NewDefinition("HM58.nds", "Board + 57 mm long level (1020+57) to handlebar grip string left."), board, hbStringMid, 1077.0, 2.0, 0, "board + 57 mm long level (1020+57) to HB string left")
+	m.ObservePlaneDist(survey.NewDefinition("HM58.ds", "Board + 57 mm long level (1015+57) to handlebar grip string right."), board, hbStringMid, 1072.0, 2.0, 0, "board + 57 mm long level (1015+57) to HB string right")
+	m.ObserveDist(survey.NewDefinition("HM61", "Saddle reference point to handlebar grip string midpoint."), brp, hbStringMid, 667.0, 1.5, 0, "BRP to HB string midpoint")
 	m.AddObservation(survey.Observation{
-		ID: "HM62", Measured: 66.5, Sigma: 1.2,
+		Definition: survey.NewDefinition("HM62", "Bar underside near clamp vertically up to handlebar grip string."), Measured: 66.5, Sigma: 1.2,
 		Note: "bar underside near clamp vertically up to HB string",
 		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Point("hb_string_mid").Y() - (s.Point("bar_clamp").Y() - barClampRadiusMm), nil
+			return s.Point(hbStringMid).Y() - (s.Point(barClamp).Y() - barClampRadiusMm), nil
 		},
 	})
 
-	m.ObserveDist("HM59.nds", "brp", "bar_30_nds", 765.0, 1.2, +barClampRadiusMm+tSquareWidthMm, "BRP to left bar front + 25.6 mm T-square")
-	m.ObserveDist("HM59.ds", "brp", "bar_30_ds", 766.0, 1.2, +barClampRadiusMm+tSquareWidthMm, "BRP to right bar front + 25.6 mm T-square")
+	m.ObserveDist(survey.NewDefinition("HM59.nds", "Saddle reference point to left bar front + 25.6 mm T-square."), brp, bar30Nds, 765.0, 1.2, +barClampRadiusMm+tSquareWidthMm, "BRP to left bar front + 25.6 mm T-square")
+	m.ObserveDist(survey.NewDefinition("HM59.ds", "Saddle reference point to right bar front + 25.6 mm T-square."), brp, bar30Ds, 766.0, 1.2, +barClampRadiusMm+tSquareWidthMm, "BRP to right bar front + 25.6 mm T-square")
 
-	m.ObserveDist("HM63.nds_near", "saddle_tip", "bar_30_s2_nds", 575.0, 1.0, -barClampRadiusMm, "saddle tip to left bar near")
-	m.ObserveDist("HM63.nds_far", "saddle_tip", "bar_30_s2_nds", 606.6, 1.0, +barClampRadiusMm, "saddle tip to left bar far")
-	m.ObserveDist("HM63.ds_near", "saddle_tip", "bar_30_s2_ds", 576.0, 1.0, -barClampRadiusMm, "saddle tip to right bar near")
-	m.ObserveDist("HM63.ds_far", "saddle_tip", "bar_30_s2_ds", 607.0, 1.0, +barClampRadiusMm, "saddle tip to right bar far")
-	m.ObserveDist("HM66", "saddle_tip", "bar_30_s2_nds", 575.0, 1.0, -barClampRadiusMm, "repeat of HM63 left near")
+	leftBarNear := survey.NewDefinition("HM63.nds_near", "Distance from the saddle tip to the near surface of the handlebar, 30 mm from the clamp center on the non-drive side.")
+	m.ObserveDist(leftBarNear, saddleTip, bar30S2Nds, 575.0, 1.0, -barClampRadiusMm, "saddle tip to left bar near")
+	m.ObserveDist(survey.NewDefinition("HM63.nds_far", "Distance from the saddle tip to the far surface of the handlebar, 30 mm from the clamp center on the non-drive side."), saddleTip, bar30S2Nds, 606.6, 1.0, +barClampRadiusMm, "saddle tip to left bar far")
+	m.ObserveDist(survey.NewDefinition("HM63.ds_near", "Distance from the saddle tip to the near surface of the handlebar, 30 mm from the clamp center on the drive side."), saddleTip, bar30S2Ds, 576.0, 1.0, -barClampRadiusMm, "saddle tip to right bar near")
+	m.ObserveDist(survey.NewDefinition("HM63.ds_far", "Distance from the saddle tip to the far surface of the handlebar, 30 mm from the clamp center on the drive side."), saddleTip, bar30S2Ds, 607.0, 1.0, +barClampRadiusMm, "saddle tip to right bar far")
+	m.ObserveDist(survey.NewDefinition("HM66", "Repeated distance from the saddle tip to the near surface of the bar on the non-drive side."), saddleTip, bar30S2Nds, 575.0, 1.0, -barClampRadiusMm, "Repeat of HM63.nds_near.", leftBarNear)
 
-	m.ObserveDist("HM64.nds", "saddle_tip", "hb_mark_s2_nds", 626.0, 1.2, 0, "saddle tip to left HB mark")
-	m.ObserveDist("HM64.ds", "saddle_tip", "hb_mark_s2_ds", 620.0, 1.2, 0, "saddle tip to right HB mark (initial)")
-	m.ObserveDist("HM67", "hb_mark_s2_nds", "hb_mark_s2_ds", 660.0, 1.2, 0, "HB mark to HB mark retake")
-	m.ObserveDist("HM68.nds", "saddle_tip", "hb_mark_s2_nds", 627.0, 1.2, 0, "saddle tip to left HB mark retake")
-	m.ObserveDist("HM68.ds", "saddle_tip", "hb_mark_s2_ds", 625.0, 1.2, 0, "saddle tip to right HB mark retake")
+	m.ObserveDist(survey.NewDefinition("HM64.nds", "Saddle tip to left handlebar grip mark."), saddleTip, hbMarkS2Nds, 626.0, 1.2, 0, "saddle tip to left HB mark")
+	m.ObserveDist(survey.NewDefinition("HM64.ds", "Saddle tip to right handlebar grip mark (initial)."), saddleTip, hbMarkS2Ds, 620.0, 1.2, 0, "saddle tip to right HB mark (initial)")
+	m.ObserveDist(survey.NewDefinition("HM67", "Handlebar grip mark to handlebar grip mark retake."), hbMarkS2Nds, hbMarkS2Ds, 660.0, 1.2, 0, "HB mark to HB mark retake")
+	m.ObserveDist(survey.NewDefinition("HM68.nds", "Saddle tip to left handlebar grip mark retake."), saddleTip, hbMarkS2Nds, 627.0, 1.2, 0, "saddle tip to left HB mark retake")
+	m.ObserveDist(survey.NewDefinition("HM68.ds", "Saddle tip to right handlebar grip mark retake."), saddleTip, hbMarkS2Ds, 625.0, 1.2, 0, "saddle tip to right HB mark retake")
 
-	m.ObserveDist("HM70", "bb", "rear_axle_c", 450.0, 0.8, 0, "direct chainstay BB center to rear axle center")
+	m.ObserveDist(survey.NewDefinition("HM70", "Direct chainstay bottom bracket center to rear axle center."), bb, rearAxleC, 450.0, 0.8, 0, "direct chainstay BB center to rear axle center")
 
 	m.AddObservation(survey.Observation{
-		ID: "HM71", Measured: 726.0, Sigma: 1.2,
+		Definition: survey.NewDefinition("HM71", "Axle-to-axle level top to seat tube top center."), Measured: 726.0, Sigma: 1.2,
 		Note: "axle-to-axle level top to seat tube top center",
 		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Point("st_top").Y() - s.Param("axle_level71_y_mm"), nil
+			return s.Point(stTop).Y() - s.Param(axleLevel71YMm), nil
 		},
 	})
 	m.AddObservation(survey.Observation{
-		ID: "HM72", Measured: 256.0, Sigma: 2.0,
+		Definition: survey.NewDefinition("HM72", "Axle-to-axle level top to bottom bracket center (low confidence ±2 mm)."), Measured: 256.0, Sigma: 2.0,
 		Note: "axle-to-axle level top to BB center (low confidence ±2 mm)",
 		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Point("bb").Y() - s.Param("axle_level71_y_mm"), nil
+			return s.Point(bb).Y() - s.Param(axleLevel71YMm), nil
 		},
 	})
 	m.AddObservation(survey.Observation{
-		ID: "HM74", Measured: 318.0, Sigma: 2.0,
+		Definition: survey.NewDefinition("HM74", "Axle-to-axle level top to rear axle center (low confidence ±2 mm)."), Measured: 318.0, Sigma: 2.0,
 		Note: "axle-to-axle level top to rear axle center (low confidence ±2 mm)",
 		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Point("rear_axle_c").Y() - s.Param("axle_level71_y_mm"), nil
+			return s.Point(rearAxleC).Y() - s.Param(axleLevel71YMm), nil
 		},
 	})
-	m.ObservePlaneDist("HM73.aft", "glass", "st_top", 662.0, 1.5, -seatTubeRadiusMm, "glass to seat tube top aft edge")
-	m.ObservePlaneDist("HM73.fore", "glass", "st_top", 694.0, 1.5, +seatTubeRadiusMm, "glass to seat tube top fore edge")
+	m.ObservePlaneDist(survey.NewDefinition("HM73.aft", "Glass to seat tube top aft edge."), glass, stTop, 662.0, 1.5, -seatTubeRadiusMm, "glass to seat tube top aft edge")
+	m.ObservePlaneDist(survey.NewDefinition("HM73.fore", "Glass to seat tube top fore edge."), glass, stTop, 694.0, 1.5, +seatTubeRadiusMm, "glass to seat tube top fore edge")
 
-	m.ObserveDist("HM75", "saddle_tip", "ht_bot_aft_rim", 576.0, 1.5, 0, "saddle tip to HT bottom aft lowest rim point")
+	m.ObserveDist(survey.NewDefinition("HM75", "Saddle tip to head tube bottom aft lowest rim point."), saddleTip, htBotAftRim, 576.0, 1.5, 0, "saddle tip to HT bottom aft lowest rim point")
 
 	// --- Derived 2D Center-Plane Outputs (StaticWorld, z = 0, unsteered) ---
-	m.OutputPointXY("brp_static", "brp")
-	m.OutputPointXY("hb_static", "hb")
-	m.OutputPointXY("bar_clamp_static", "bar_clamp")
-	m.OutputDelta("clamp_to_hb.dx", survey.AxisX, "bar_clamp", "hb")
-	m.OutputDelta("clamp_to_hb.dy", survey.AxisY, "bar_clamp", "hb")
-	m.OutputDist("clamp_to_hb.len", "bar_clamp", "hb")
+	m.OutputPointXY(survey.NewDefinition("brp_static", brp.Description()+" on the static bike"), brp)
+	m.OutputPointXY(survey.NewDefinition("hb_static", hbRef.Description()+" on the static bike"), hbRef)
+	m.OutputPointXY(survey.NewDefinition("bar_clamp_static", barClamp.Description()+" on the static bike"), barClamp)
+	m.OutputDelta(survey.NewDefinition("clamp_to_hb.dx", "Horizontal offset from the stem’s handlebar clamp center to the grip reference point. Negative means the grip is behind the clamp."), survey.AxisX, barClamp, hbRef)
+	m.OutputDelta(survey.NewDefinition("clamp_to_hb.dy", "Vertical offset from the stem’s handlebar clamp center to the grip reference point. Positive means the grip is higher."), survey.AxisY, barClamp, hbRef)
+	m.OutputDist(survey.NewDefinition("clamp_to_hb.len", "Straight-line distance in side view from the handlebar clamp center to the grip reference point."), barClamp, hbRef)
 
-	m.OutputDelta("reach_static", survey.AxisX, "bb", "ht_top")
-	m.OutputDelta("stack_static", survey.AxisY, "bb", "ht_top")
-	m.OutputAftTubeAngle("hta_static", "ht_bot", "ht_top")
-	m.OutputDist("ht_length", "ht_bot", "ht_top")
-	m.OutputPointXY("ht_bot_static", "ht_bot")
-	m.OutputPointXY("lower_cup_bot_static", "lower_cup_bot")
-	m.OutputPointXY("st_top_static", "st_top")
-	m.OutputAftTubeAngle("sta_static", "bb", "st_top")
+	m.OutputDelta(survey.NewDefinition("reach_static", "Horizontal distance from the bottom bracket to the center of the head tube’s top face on the static bike."), survey.AxisX, bb, htTop)
+	m.OutputDelta(survey.NewDefinition("stack_static", "Height of the head tube’s top center above the bottom bracket on the static bike."), survey.AxisY, bb, htTop)
+	m.OutputAftTubeAngle(survey.NewDefinition("hta_static", "Angle of the head tube above horizontal on the static bike."), htBot, htTop)
+	m.OutputDist(survey.NewDefinition("ht_length", "Distance between the centers of the head tube’s top and bottom faces."), htBot, htTop)
+	m.OutputPointXY(survey.NewDefinition("ht_bot_static", htBot.Description()+" on the static bike"), htBot)
+	m.OutputPointXY(survey.NewDefinition("lower_cup_bot_static", lowerCupBot.Description()+" on the static bike"), lowerCupBot)
+	m.OutputPointXY(survey.NewDefinition("st_top_static", stTop.Description()+" on the static bike"), stTop)
+	m.OutputAftTubeAngle(survey.NewDefinition("sta_static", "Angle above horizontal of the line from the bottom bracket to the seat tube’s top center on the static bike."), bb, stTop)
 
-	m.OutputDelta("bb_drop", survey.AxisY, "bb", "rear_axle_c")
-	m.OutputDist("chainstay", "bb", "rear_axle_c")
-	m.OutputDelta("rear_center", survey.AxisX, "rear_axle_c", "bb")
-	m.OutputDelta("front_center", survey.AxisX, "bb", "front_axle_c")
-	m.OutputDist("wheelbase", "rear_axle_c", "front_axle_c")
+	m.OutputDelta(survey.NewDefinition("bb_drop", "Height of the rear axle center above the bottom bracket center."), survey.AxisY, bb, rearAxleC)
+	m.OutputDist(survey.NewDefinition("chainstay", "Straight-line distance from the bottom bracket center to the rear axle center."), bb, rearAxleC)
+	m.OutputDelta(survey.NewDefinition("rear_center", "Horizontal distance from the rear axle center to the bottom bracket."), survey.AxisX, rearAxleC, bb)
+	m.OutputDelta(survey.NewDefinition("front_center", "Horizontal distance from the bottom bracket to the front axle center."), survey.AxisX, bb, frontAxleC)
+	m.OutputDist(survey.NewDefinition("wheelbase", "Distance between the front and rear axle centers."), rearAxleC, frontAxleC)
 	if mode != FrameFree {
-		m.OutputParam("fork_a2c", "mm", "fork_a2c_mm")
+		m.OutputParam(survey.NewDefinition("fork_a2c", "Static fork length measured parallel to the steering axis from the crown race seat to axle height along that axis."), "mm", forkA2cMm)
 	}
-	m.OutputParam("glass_bb_offset", "mm", "glass_offset_mm")
-	m.OutputParam("glass_yaw", "deg", "glass_yaw_deg")
-	m.OutputParam("steer_s1_right", "deg", "steer_right_s1_deg")
-	m.OutputParam("steer_s2_right", "deg", "steer_right_s2_deg")
+	m.OutputParam(survey.NewDefinition("glass_bb_offset", "Signed offset of the workshop window plane from the bottom bracket along the window’s normal."), "mm", glassOffsetMm)
+	m.OutputParam(survey.NewDefinition("glass_yaw", "Angle of the workshop window in plan view relative to a plane square to the bicycle."), "deg", glassYawDeg)
+	m.OutputParam(survey.NewDefinition("steer_s1_right", "Steering angle during the first measurement session, positive to the rider’s right."), "deg", steerRightS1Deg)
+	m.OutputParam(survey.NewDefinition("steer_s2_right", "Steering angle during the second measurement session, positive to the rider’s right."), "deg", steerRightS2Deg)
 
 	return m
 }

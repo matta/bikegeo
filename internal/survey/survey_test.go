@@ -14,39 +14,47 @@ func TestExampleBikeBlunderIsolationAndDOF(t *testing.T) {
 	// 2. Intentional 12 mm blunder m8 is detected and auto-excluded without biasing
 	//    the frame or inflating reduced chi-squared.
 	m := survey.NewModel("example_bike")
-	m.AddFixedPoint("bb", 0, 0, 0, true)
-	m.AddCenterPoint("ht_top", 460, 640, true)
-	m.AddCenterPoint("ht_bot", 510, 520, true)
-	m.AddCenterPoint("rear_axle_c", -435, 65, false)
-	m.AddPoint("rear_axle_ds", -435, 65, 74, survey.PointOpts{Touchable: true})
-	m.AddCenterPoint("st_clamp", -120, 450, true)
-	m.AddCenterPoint("st_tape", -160, 600, true)
+	bb := survey.NewPointRef("bb", "center of the bottom bracket")
+	htBot := survey.NewPointRef("ht_bot", "center of the head tube’s bottom face")
+	htTop := survey.NewPointRef("ht_top", "center of the head tube’s top face")
+	rearAxleC := survey.NewPointRef("rear_axle_c", "rear axle center")
+	rearAxleDs := survey.NewPointRef("rear_axle_ds", "center of the drive-side rear axle bore")
+	stClamp := survey.NewPointRef("st_clamp", "seat tube clamp")
+	stTape := survey.NewPointRef("st_tape", "seat tube tape")
+
+	m.AddFixedPoint(bb, 0, 0, 0, true)
+	m.AddCenterPoint(htTop, 460, 640, true)
+	m.AddCenterPoint(htBot, 510, 520, true)
+	m.AddCenterPoint(rearAxleC, -435, 65, false)
+	m.AddPoint(rearAxleDs, -435, 65, 74, survey.PointOpts{Touchable: true})
+	m.AddCenterPoint(stClamp, -120, 450, true)
+	m.AddCenterPoint(stTape, -160, 600, true)
 
 	zero := 0.0
 	boostZ := 74.0
-	m.AddOffsetConstraint("c_boost", "rear_axle_c", "rear_axle_ds", &zero, &zero, &boostZ, 0.5)
-	m.AddCollinearConstraint("c_st", 0.2, "bb", "st_clamp", "st_tape")
+	m.AddOffsetConstraint(survey.NewDefinition("c_boost", "center boost"), rearAxleC, rearAxleDs, &zero, &zero, &boostZ, 0.5)
+	m.AddCollinearConstraint(survey.NewDefinition("c_st", "center seat tube"), 0.2, bb, stClamp, stTape)
 
-	m.ObserveDelta("m1", survey.AxisY, "bb", "ht_top", 640.5, 1.0, 0, "laser level to HT top")
-	m.ObserveDist("m2", "bb", "ht_top", 788.2, 1.5, 0, "tape BB to HT top")
-	m.ObserveDist("m3", "ht_bot", "ht_top", 130.0, 0.5, 0, "caliper HT length")
-	m.ObserveAftTubeAngle("m4", "ht_bot", "ht_top", 67.5, 0.2, "inclinometer on HT")
-	m.ObserveDist("m5", "bb", "ht_bot", 728.0, 1.5, 0, "tape BB to HT bot")
+	m.ObserveDelta(survey.NewDefinition("m1", "Laser level to head tube top."), survey.AxisY, bb, htTop, 640.5, 1.0, 0, "laser level to HT top")
+	m.ObserveDist(survey.NewDefinition("m2", "Tape bottom bracket to head tube top."), bb, htTop, 788.2, 1.5, 0, "tape BB to HT top")
+	m.ObserveDist(survey.NewDefinition("m3", "Caliper head tube length."), htBot, htTop, 130.0, 0.5, 0, "caliper HT length")
+	m.ObserveAftTubeAngle(survey.NewDefinition("m4", "Inclinometer on head tube."), htBot, htTop, 67.5, 0.2, "inclinometer on HT")
+	m.ObserveDist(survey.NewDefinition("m5", "Tape bottom bracket to head tube bot."), bb, htBot, 728.0, 1.5, 0, "tape BB to HT bot")
 
-	m.ObserveDist("m6", "bb", "rear_axle_ds", 446.0, 1.5, 0, "tape BB to DS axle")
-	m.ObserveDelta("m7", survey.AxisY, "bb", "rear_axle_ds", 65.0, 1.0, 0, "laser BB drop")
-	m.ObserveDist("m8", "rear_axle_ds", "ht_top", 1078.0, 1.5, 0, "INTENTIONAL 12mm BLUNDER")
+	m.ObserveDist(survey.NewDefinition("m6", "Tape bottom bracket to drive side axle."), bb, rearAxleDs, 446.0, 1.5, 0, "tape BB to DS axle")
+	m.ObserveDelta(survey.NewDefinition("m7", "Laser bottom bracket drop."), survey.AxisY, bb, rearAxleDs, 65.0, 1.0, 0, "laser BB drop")
+	m.ObserveDist(survey.NewDefinition("m8", "INTENTIONAL 12mm BLUNDER."), rearAxleDs, htTop, 1078.0, 1.5, 0, "INTENTIONAL 12mm BLUNDER")
 
-	m.ObserveDist("m9", "bb", "st_clamp", 465.0, 1.0, 0, "tape seat tube length")
-	m.ObserveDist("m10", "st_clamp", "st_tape", 155.0, 1.0, 0, "tape clamp to mark")
-	m.ObserveDist("m11", "st_tape", "ht_top", 622.5, 1.5, 0, "tape mark to HT top")
-	m.ObserveAftTubeAngle("m12", "bb", "st_tape", 75.0, 0.3, "inclinometer on seatpost")
+	m.ObserveDist(survey.NewDefinition("m9", "Tape seat tube length."), bb, stClamp, 465.0, 1.0, 0, "tape seat tube length")
+	m.ObserveDist(survey.NewDefinition("m10", "Tape clamp to mark."), stClamp, stTape, 155.0, 1.0, 0, "tape clamp to mark")
+	m.ObserveDist(survey.NewDefinition("m11", "Tape mark to head tube top."), stTape, htTop, 622.5, 1.5, 0, "tape mark to HT top")
+	m.ObserveAftTubeAngle(survey.NewDefinition("m12", "Inclinometer on seatpost."), bb, stTape, 75.0, 0.3, "inclinometer on seatpost")
 
-	m.OutputDelta("stack", survey.AxisY, "bb", "ht_top")
-	m.OutputDelta("reach", survey.AxisX, "bb", "ht_top")
-	m.OutputAftTubeAngle("hta", "ht_bot", "ht_top")
-	m.OutputAftTubeAngle("sta", "bb", "st_tape")
-	m.OutputDist("chainstay", "bb", "rear_axle_c")
+	m.OutputDelta(survey.NewDefinition("stack", "stack"), survey.AxisY, bb, htTop)
+	m.OutputDelta(survey.NewDefinition("reach", "reach"), survey.AxisX, bb, htTop)
+	m.OutputAftTubeAngle(survey.NewDefinition("hta", "hta"), htBot, htTop)
+	m.OutputAftTubeAngle(survey.NewDefinition("sta", "sta"), bb, stTape)
+	m.OutputDist(survey.NewDefinition("chainstay", "Straight-line distance from the bottom bracket center to the rear axle center."), bb, rearAxleC)
 
 	rep := survey.Solve(m, survey.SolveOptions{SuggestNext: true})
 	t.Log("\n" + rep.FormatText())
@@ -75,14 +83,23 @@ func TestUnderConstrainedNullspaceWhenFewerMeasurementsThanVars(t *testing.T) {
 	// Regression test for m < n: 4 free variables (p1.x, p1.y, p2.x, p2.y) and only 1 measurement.
 	// Full n×n normal-matrix eigendecomposition must report all 3 unconstrained modes.
 	m := survey.NewModel("under_constrained")
-	m.AddFixedPoint("bb", 0, 0, 0, true)
-	m.AddCenterPoint("p1", 100, 200, true)
-	m.AddCenterPoint("p2", 300, 400, true)
-	m.ObserveDist("m1", "bb", "p1", 223.6, 1.0, 0, "single radial distance")
+	bb := survey.NewPointRef("bb", "center of the bottom bracket")
+	p1 := survey.NewPointRef("p1", "p1")
+	p2 := survey.NewPointRef("p2", "p2")
+
+	m.AddFixedPoint(bb, 0, 0, 0, true)
+	m.AddCenterPoint(p1, 100, 200, true)
+	m.AddCenterPoint(p2, 300, 400, true)
+	m.ObserveDist(survey.NewDefinition("m1", "Single radial distance."), bb, p1, 223.6, 1.0, 0, "single radial distance")
 
 	rep := survey.Solve(m, survey.SolveOptions{})
 	if rep.Status != survey.StatusUnderConstrained || rep.Status.ExitCode() != 1 {
 		t.Fatalf("status = %s (code %d), want under_constrained (1)", rep.Status, rep.Status.ExitCode())
+	}
+	for _, mode := range rep.Unconstrained {
+		if rep.Legend(false)[mode.Variable] == "" {
+			t.Fatalf("missing coordinate definition for %s", mode.Variable)
+		}
 	}
 	if len(rep.Unconstrained) != 3 {
 		t.Fatalf("found %d unconstrained modes, want 3: %+v", len(rep.Unconstrained), rep.Unconstrained)
@@ -111,38 +128,54 @@ func TestThreeDimensionalPlaneAndSteerRecovery(t *testing.T) {
 
 	// Build survey model from perturbed initial guesses and feed ONLY raw 3D observations.
 	m := survey.NewModel("synth_3d")
-	m.AddFixedPoint("bb", 0, 0, 0, false)
-	m.AddFixedPoint("ht_bot", 465.63, 525.70, 0, false)
-	m.AddFixedPoint("ht_top", 409.50, 653.95, 0, false)
-	m.AddFixedPoint("brp", -222.10, 725.40, 0, true)
+	bb := survey.NewPointRef("bb", "center of the bottom bracket")
+	brp := survey.NewPointRef("brp", "top of the saddle on its centerline where the saddle is 70 mm wide")
+	crankC := survey.NewPointRef("crank_c", "crank center")
+	crankDsRef := survey.NewPointRef("crank_ds", "crank drive side")
+	crankNdsRef := survey.NewPointRef("crank_nds", "crank non-drive side")
+	glass := survey.NewPlaneRef("glass", "surface of the workshop window behind the rear wheel")
+	glassOffset := survey.NewParamRef("glass_offset", "glass offset")
+	glassTiltDeg := survey.NewParamRef("glass_tilt_deg", "glass tilt in degrees")
+	glassYawDeg := survey.NewParamRef("glass_yaw_deg", "glass yaw in degrees")
+	gripDs := survey.NewPointRef("grip_ds", "grip drive side")
+	gripNds := survey.NewPointRef("grip_nds", "grip non-drive side")
+	hb := survey.NewPointRef("hb", "center of the handlebar tube 80 mm in from the cut end, seen from the side with the steering straight")
+	htBot := survey.NewPointRef("ht_bot", "center of the head tube’s bottom face")
+	htTop := survey.NewPointRef("ht_top", "center of the head tube’s top face")
+	steerRightDeg := survey.NewParamRef("steer_right_deg", "steer right in degrees")
 
-	m.AddFixedPoint("crank_c", 0, -120, 0, false)
-	m.AddSymmetricPair("crank_c", "crank_nds", "crank_ds", 85.0, true)
+	m.AddFixedPoint(bb, 0, 0, 0, false)
+	m.AddFixedPoint(htBot, 465.63, 525.70, 0, false)
+	m.AddFixedPoint(htTop, 409.50, 653.95, 0, false)
+	m.AddFixedPoint(brp, -222.10, 725.40, 0, true)
 
-	m.AddParam("glass_offset", -800.0, false)
-	m.AddParam("glass_yaw_deg", 0.0, false)
-	m.AddParam("glass_tilt_deg", 0.0, true)
-	m.AddPlanePlusX("glass", "glass_offset", "glass_yaw_deg", "glass_tilt_deg")
+	m.AddFixedPoint(crankC, 0, -120, 0, false)
+	m.AddSymmetricPair(crankC, crankNdsRef, crankDsRef, 85.0, true)
 
-	m.AddParam("steer_right_deg", 0.0, false)
-	m.AddCenterPoint("hb", 430.0, 740.0, false)
-	m.AddSteeredSymmetricPair("hb", "grip_nds", "grip_ds", "ht_top", "ht_bot", "steer_right_deg", 330.0, true)
+	m.AddParam(glassOffset, -800.0, false)
+	m.AddParam(glassYawDeg, 0.0, false)
+	m.AddParam(glassTiltDeg, 0.0, true)
+	m.AddPlanePlusX(glass, glassOffset, glassYawDeg, glassTiltDeg)
+
+	m.AddParam(steerRightDeg, 0.0, false)
+	m.AddCenterPoint(hb, 430.0, 740.0, false)
+	m.AddSteeredSymmetricPair(hb, gripNds, gripDs, htTop, htBot, steerRightDeg, 330.0, true)
 
 	// Raw glass distances (uncorrected for 1.8° yaw or 1.6° steering!).
-	m.ObservePlaneDist("g_crank_nds", "glass", "crank_nds", glassTrue.SignedDistance(crankNds), 0.5, 0, "")
-	m.ObservePlaneDist("g_crank_ds", "glass", "crank_ds", glassTrue.SignedDistance(crankDs), 0.5, 0, "")
-	m.ObservePlaneDist("g_grip_nds", "glass", "grip_nds", glassTrue.SignedDistance(gripNdsSteered), 1.0, 0, "")
-	m.ObservePlaneDist("g_grip_ds", "glass", "grip_ds", glassTrue.SignedDistance(gripDsSteered), 1.0, 0, "")
+	m.ObservePlaneDist(survey.NewDefinition("g_crank_nds", "Measurement from surface of the workshop window behind the rear wheel to crank non-drive side."), glass, crankNdsRef, glassTrue.SignedDistance(crankNds), 0.5, 0, "")
+	m.ObservePlaneDist(survey.NewDefinition("g_crank_ds", "Measurement from surface of the workshop window behind the rear wheel to crank drive side."), glass, crankDsRef, glassTrue.SignedDistance(crankDs), 0.5, 0, "")
+	m.ObservePlaneDist(survey.NewDefinition("g_grip_nds", "Measurement from surface of the workshop window behind the rear wheel to grip non-drive side."), glass, gripNds, glassTrue.SignedDistance(gripNdsSteered), 1.0, 0, "")
+	m.ObservePlaneDist(survey.NewDefinition("g_grip_ds", "Measurement from surface of the workshop window behind the rear wheel to grip drive side."), glass, gripDs, glassTrue.SignedDistance(gripDsSteered), 1.0, 0, "")
 
 	// Raw 3D diagonal distances and 3D elevation slopes from BRP to steered grips.
-	m.ObserveDist("d_brp_nds", "brp", "grip_nds", brpTrue.DistanceTo(gripNdsSteered), 1.0, 0, "")
-	m.ObserveDist("d_brp_ds", "brp", "grip_ds", brpTrue.DistanceTo(gripDsSteered), 1.0, 0, "")
-	m.ObserveElevation3D("s_brp_nds", "brp", "grip_nds", float64(survey.ElevationDeg3(gripNdsSteered.Sub(brpTrue))), 0.2, "")
-	m.ObserveElevation3D("s_brp_ds", "brp", "grip_ds", float64(survey.ElevationDeg3(gripDsSteered.Sub(brpTrue))), 0.2, "")
+	m.ObserveDist(survey.NewDefinition("d_brp_nds", "Measurement from top of the saddle on its centerline where the saddle is 70 mm wide to grip non-drive side."), brp, gripNds, brpTrue.DistanceTo(gripNdsSteered), 1.0, 0, "")
+	m.ObserveDist(survey.NewDefinition("d_brp_ds", "Measurement from top of the saddle on its centerline where the saddle is 70 mm wide to grip drive side."), brp, gripDs, brpTrue.DistanceTo(gripDsSteered), 1.0, 0, "")
+	m.ObserveElevation3D(survey.NewDefinition("s_brp_nds", "Measurement from top of the saddle on its centerline where the saddle is 70 mm wide to grip non-drive side."), brp, gripNds, float64(survey.ElevationDeg3(gripNdsSteered.Sub(brpTrue))), 0.2, "")
+	m.ObserveElevation3D(survey.NewDefinition("s_brp_ds", "Measurement from top of the saddle on its centerline where the saddle is 70 mm wide to grip drive side."), brp, gripDs, float64(survey.ElevationDeg3(gripDsSteered.Sub(brpTrue))), 0.2, "")
 
-	m.OutputPointXY("hb", "hb")
-	m.OutputParam("glass_yaw", "deg", "glass_yaw_deg")
-	m.OutputParam("steer_right", "deg", "steer_right_deg")
+	m.OutputPointXY(survey.NewDefinition("hb", "center of the handlebar tube 80 mm in from the cut end, seen from the side with the steering straight"), hb)
+	m.OutputParam(survey.NewDefinition("glass_yaw", "Angle of the workshop window in plan view relative to a plane square to the bicycle."), "deg", glassYawDeg)
+	m.OutputParam(survey.NewDefinition("steer_right", "steer right"), "deg", steerRightDeg)
 
 	rep := survey.Solve(m, survey.SolveOptions{})
 	if rep.Status != survey.StatusConverged {
@@ -164,5 +197,34 @@ func TestThreeDimensionalPlaneAndSteerRecovery(t *testing.T) {
 	jsonOut, err := rep.FormatJSON()
 	if err != nil || !strings.Contains(jsonOut, `"status": "converged"`) {
 		t.Fatalf("unexpected JSON output: err=%v out=%s", err, jsonOut)
+	}
+}
+
+func TestSurveyDefinitionErrors(t *testing.T) {
+	point := survey.NewPointRef("rim", "outer edge of the rim")
+	for _, tc := range []struct {
+		name  string
+		setup func(*survey.Model)
+	}{
+		{"duplicate", func(m *survey.Model) { m.AddCenterPoint(point, 1, 2, true) }},
+		{"blank", func(m *survey.Model) { m.AddParam(survey.NewParamRef("rim_width", " "), 1, false) }},
+		{"missing", func(m *survey.Model) {
+			m.OutputPointXY(survey.NewDefinition("edge", "rim edge"), survey.NewPointRef("missing_rim", "second rim"))
+		}},
+		{"conflict", func(m *survey.Model) { m.OutputPointXY(survey.NewDefinition("rim", "different landmark"), point) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := survey.NewModel("test")
+			m.AddCenterPoint(point, 0, 0, true)
+			copy, ok := m.PointByName("rim")
+			if !ok || copy != point {
+				t.Fatal("point lookup lost its definition")
+			}
+			tc.setup(m)
+			r := survey.Solve(m, survey.SolveOptions{})
+			if r.Status.ExitCode() != 2 || !strings.Contains(r.Message, "rim") {
+				t.Fatalf("unexpected diagnostic: %s %s", r.Status, r.Message)
+			}
+		})
 	}
 }
