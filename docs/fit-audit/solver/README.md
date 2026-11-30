@@ -18,6 +18,8 @@ go run ./cmd/geosolve fenrir-free --format json
 go run ./cmd/geosolve fenrir-catalog --observations
 ```
 
+The final `Legend` in text output and the top-level `legend` object in JSON give the workshop meaning of each reported ID. Use the definition beside the result when explaining it. For example, a negative `clamp_to_hb.dx` means the grip reference point sits behind the center of the stem’s handlebar clamp.
+
 - **Flags:**
   - `--format text|json` (default `text`)
   - `--blunder-threshold 3.0` (standardized residual threshold)

@@ -16,6 +16,7 @@ This directory holds the `bikegeo` fit audit, physical Fenrir verification, and 
 
 ## Directory-Specific Rules
 
+- When reporting solver results in chat or audit notes, introduce each landmark, dimension, workshop reading, or assumption you cite in plain English. Put its exact ID in parentheses on first mention so Matt can find it in the report. Use the text report’s final `Legend` or the JSON `legend` object. Include the side, contact surface, reference point, load state, or sign convention when it affects how to take a reading or interpret a result.
 - **Raw log vs. 3D survey vs. plan:** Record raw readings and physical measurement methods in [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md) under the next unique `HM#` ID (before any subtraction or projection). Encode each reading as a declarative 3D observation in [`internal/survey/fenrir/fenrir.go`](../../internal/survey/fenrir/fenrir.go) and run `go run ./cmd/geosolve fenrir --suggest-next` (and `fenrir-catalog` for `T4` checks) instead of maintaining manual multi-route trigonometry in prose. Update confirmed results and current workshop status in [`fenrir-measurements.md`](fenrir-measurements.md).
 - **Unit discipline:** If a reported unit looks wrong or ambiguous (e.g., mm vs. cm), stop and ask Matt to confirm before recording anything—never log a unit assumption or note that a unit slip was corrected.
 - **Formatting in `fenrir-measurements.md`:** Use plain language and bullet lists, not Markdown tables.
