@@ -132,6 +132,22 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM52 — Bar underside above the level on the board.** Vertically from the bottom of the bar, 9 cm either side of the bike's center plane, down to the top of the level laid on the board (the 57 mm level, HM48). Left: **95.2 cm**. Right: **95.0 cm**.
 - **HM53 — Wheelbase, non-drive side.** The end of the long level was butted against the front of the rear axle bolt end, which protrudes. Read along the level to the front axle bolt end: near edge **115.1 cm**, far edge **115.9 cm**. Matt confirmed the level's scale starts exactly at the butted end.
 - **HM54 — Wheelbase, drive side.** The tape was held by hand at the rear axle's center, judged by eye, and read to the front axle bolt end: near edge **115.5 cm**, far edge **116.3 cm**. The frame gets in the way of placing anything precisely on the rear axle there, so Matt read the front end at an angle. He thinks that may have read up to 1–2 mm short.
+- **HM55 — Seatpost insertion mark.** The top of the seat clamp is even with the **"12"** mark printed on the seatpost. No tape ring is needed.
+- **HM56 — Saddle rail graduations at the Drop Best clamp.** Rear edge even with **−30**. Front edge just past **+10** and well short of **+20**. Matt sets the saddle by the rear mark alone, slammed as far forward as SQlab allows.
+- **HM57 — Glass lean, plumb thread.** A plumb thread hung slightly away from the glass. Gap from the thread to the glass: **4.2 mm** at saddle height and **4.2 mm** at BB height. The two looked exactly the same to Matt.
+- **HM58 — HB string above the long level.** A string taped between the HB marks on top of the grips. The long level lay on the board along the wheels, axle to axle, as in the warp checks. Vertically from the level up to the string, left and right of center: left **102 cm**, right **101.5 cm**.
+- **HM59 — BRP to the bar's front, retaken with a T-square.** The T-square sat beside the stem, its long edge touching the bottom of the bar and its short edge touching the front. The tape ran above the bar, hooked on the short end of the T-square, to static BRP. Matt notes this reads 25.6 mm longer than the true distance to the bar's front, the width of the T-square. Left **76.5 cm**, right **76.6 cm**.
+- **HM60 — HB on the grips.** HB is set **53 mm** from the inboard clamp of the SQlab 711 grips on the bike. That's where Matt's middle finger rests naturally on these grips. Matt confirms it's the same point as 80 mm in from the cut bar end, though only roughly: the grips cap the bar end with rubber, so the end can't be measured from exactly.
+- **HM61 — BRP to the HB string, straight line.** From static BRP to the string between the HB marks, which sits slightly higher than BRP: **66.7 cm**.
+- **HM62 — Bar underside to the HB string.** A 60 cm level held horizontally against the underside of the bar, 4 cm left and right of the clamp. Vertically from the level up to the HB string: **6.6** or **6.7 cm**. Matt also notes he bumped the bar a few times during this session, which may have changed its angle.
+- **One sitting, HM63–HM66, bar untouched throughout.** Readings from the glass were hard to take, so Matt measured from the center of the front of the saddle instead. These are straight lines from that one point. They form triangles, and they don't run parallel to the bike's center plane.
+- **HM63 — Saddle front to the bar beside the stem clamp.** To the bar's near (rear) and far (front) edges, just left and right of the stem clamp. Left: near **57.5 cm**, far **606.6 mm**. Right: near **57.6 cm**, far **60.7 cm**.
+- **HM64 — Saddle front to the HB marks.** Left **62.6 cm**, right **62 cm**.
+- **HM65 — Grip height at HB, vertical, calipers.** Left: **33.75**, **33.9**, **33.71 mm**. Right: **33.9**, **34**, **33.7 mm**.
+- **HM66 — Repeat of HM63, left near edge.** **57.5 cm**, the same as before.
+- **HM67 — HB mark to HB mark, straight line, retaken.** **66.0 cm**.
+- **HM68 — Saddle front to the HB marks, retaken.** Same point on the saddle's front as HM64: **62.7** and **62.5 cm**, taken as left and right in HM64's order.
+- **HM69 — Saddle tip height.** From the board to the tip of the saddle, its farthest-forward point, the same point HM63–HM64 and HM68 were measured from: **103.9 cm**.
 
 ## Phase 4: stock Redshift head, saddle centered
 
