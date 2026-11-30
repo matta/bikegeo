@@ -22,9 +22,9 @@ The phases below list facts to confirm, not procedures. Detailed procedures writ
 - **Matt** proposes how to measure it from what he sees and the tools at hand. His physical judgment about what gives a good reading leads.
 - **The agent** points out geometric problems with a method, using [Known pitfalls](#known-pitfalls), and otherwise goes with Matt's method. It suggests a method only when asked or when one is needed.
 - **Confirm unclear units before recording.** If a reported unit looks wrong or ambiguous (for example, mm vs. cm), stop and ask Matt to confirm it as a blocking step before writing to the log or plan. Never record a unit assumption, preserve an obvious unit slip verbatim, or log that a unit slip was corrected.
-- **After each reading** (once units are confirmed), the agent records it in the manual and computes the derived values and any cross-checks right away. A reading is retaken only when a cross-check or a repeat disagrees by more than its tolerance.
-- **This plan alone tracks workshop progress.** When a fact is confirmed, add its result and HM reading IDs beside it here. When the next step changes, update the status at the top.
-- Calculations use the real bikegeo code where it matters: a temporary Go test in `internal/catalog`, with its inputs and outputs recorded before it is deleted, per [`AGENTS.md`](../../AGENTS.md).
+- **After each reading** (once units are confirmed), the agent records the raw reading in [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), adds it to the 3D workshop model in [`internal/survey/fenrir/fenrir.go`](../../internal/survey/fenrir/fenrir.go), and runs `go run ./cmd/geosolve fenrir --suggest-next` (plus `go run ./cmd/geosolve fenrir-catalog` to check against the catalog frame). A reading is retaken only when the solver flags a blunder or a pair disagrees beyond its tolerance.
+- **This plan tracks workshop status and conclusions.** When a fact is confirmed, record its solved result, uncertainty, and HM reading IDs beside it here, and update the status at the top.
+- **No manual 2D projections in prose.** Let the 3D solver handle off-center points, board warp shims, bike yaw to the glass, handlebar steering turns, and uncertainty propagation, calling the real `bikegeo` placement code directly. Use temporary `scratch_*_test.go` tests in `internal/catalog` only for separate catalog probes, per [`AGENTS.md`](../../AGENTS.md).
 
 ## Working agreement with Matt
 
