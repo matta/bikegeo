@@ -14,9 +14,6 @@ go run ./cmd/geosolve fenrir --suggest-next
 go run ./cmd/geosolve fenrir-catalog --suggest-next
 go run ./cmd/geosolve fenrir-free --format json
 
-# Standalone declarative JSON model files:
-go run ./cmd/geosolve docs/fit-audit/solver/example-bike.json --suggest-next
-
 # Inspect every observation's residual and leverage:
 go run ./cmd/geosolve fenrir-catalog --observations
 ```

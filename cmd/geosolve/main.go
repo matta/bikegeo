@@ -1,6 +1,6 @@
 // Command geosolve runs the 3D bicycle metrology least-squares solver and
 // diagnostic pipeline on built-in fit-audit surveys (fenrir, fenrir-catalog,
-// fenrir-free) or declarative JSON model files.
+// fenrir-free).
 package main
 
 import (
@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/matta/bikegeo/internal/survey"
@@ -59,7 +58,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if len(posArgs) > 1 {
-		fmt.Fprintf(stderr, "usage: geosolve [fenrir|fenrir-catalog|fenrir-free|model.json] [flags]\n")
+		fmt.Fprintf(stderr, "usage: geosolve [fenrir|fenrir-catalog|fenrir-free] [flags]\n")
 		return 2
 	}
 
@@ -69,32 +68,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	var (
-		model    *survey.Model
-		isFenrir bool
-		err      error
+		model *survey.Model
+		err   error
 	)
 	switch target {
 	case "fenrir", "fenrir-fork":
 		model = fenrir.BuildSurvey(fenrir.FrameForkCoupled)
-		isFenrir = true
 	case "fenrir-catalog":
 		model = fenrir.BuildSurvey(fenrir.FrameCatalog)
-		isFenrir = true
 	case "fenrir-free":
 		model = fenrir.BuildSurvey(fenrir.FrameFree)
-		isFenrir = true
 	default:
-		raw, readErr := os.ReadFile(target)
-		if readErr != nil {
-			fmt.Fprintf(stderr, "geosolve: cannot read %q: %v\n", target, readErr)
-			return 2
-		}
-		base := strings.TrimSuffix(filepath.Base(target), filepath.Ext(target))
-		model, err = survey.ParseJSONModel(base, raw)
-		if err != nil {
-			fmt.Fprintf(stderr, "geosolve: %v\n", err)
-			return 2
-		}
+		fmt.Fprintf(stderr, "geosolve: unknown survey %q (want fenrir, fenrir-catalog, or fenrir-free)\n", target)
+		return 2
 	}
 
 	rep := survey.Solve(model, survey.SolveOptions{
@@ -104,7 +90,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	})
 
 	var rec *fenrir.ReconciliationReport
-	if isFenrir && rep.Status == survey.StatusConverged {
+	if rep.Status == survey.StatusConverged {
 		rec, err = fenrir.Reconcile(rep)
 		if err != nil {
 			fmt.Fprintf(stderr, "geosolve: reconcile error: %v\n", err)
