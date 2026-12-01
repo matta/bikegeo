@@ -85,7 +85,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
 - `LoadState` is a closed enum (`Static`, `Dynamic`), checked by `exhaustive`, paired with the ambient world `CoordinateSystem`s (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`).
 - `InputField` and `*InputError` attribute validation failures and hardware bound clamps to a canonical physical input across `bounds`, `parts`, `assembly`, `scoring`, `query`, and `web`.
 - `BoundedRange` holds a validated `[Min, Max]` interval with provenance labels (`MinSource`, `MaxSource`), supporting `IntersectRanges(a, b)` (taking the tighter bound and preserving its source), `Midpoint()`, `Clamp(v)`, and `Bind(field, value) (BoundStatus, error)`.
-- `BoundStatus` is an exported readout struct (`Field`, `Value`, `Min`, `Max`, `MinSource`, `MaxSource`) with `MarginMm()`, `WithinMargin(mm)`, `AtMin(tol)`, and `AtMax(tol)`, serving fitting limits, margin scoring, UI notes, and workshop proximity warnings from one source of truth.
+- `BoundStatus` is an exported readout struct (`Field`, `Value`, `Min`, `Max`, `MinSource`, `MaxSource`) with `MarginMm()`, `WithinMargin(mm)`, `AtMin(tol)`, and `AtMax(tol)`, serving fitting limits, UI notes, and workshop proximity warnings from one source of truth.
 - `SlideJoint` encapsulates a bounded 1-DoF translational joint placing a child `CoordinateSystem` in a parent `CoordinateSystem` with fixed relative rotation `turnDeg` and unit-length movement vector `stepPerMm` (displacement of child origin per `+1 mm` of parameter increase), binding scalar values into `(pose.Transform, BoundStatus, error)` and projecting directly into world `LinearDoF` axes without external sign conventions.
 
 ### Frame & Headset (`frame.go`, `fork.go`)
@@ -206,7 +206,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 - **Stem catalog (`docs/stems.yaml` → `internal/catalog/stems.go`):** 107 concrete `(length, angle)` stems across `40–120 mm`, each carrying a composite `0–100` score from four sub-attributes: length availability (35), angle availability (30), length room in `40–100 mm` (20), and angle room in the length's mainstream span (15).
 - **HandGrip Fit Oval:** centered on the HandGrip target, semi-minor `10 mm`, semi-major `20 mm`, major axis tilted `30°` clockwise from vertical (`60°` world heading). Normalized radius `R ≤ 1.0` passes the grip gate.
-- **12 Scored Attributes (total weight `36`; `23` when `brp=off` on `/bike` drops the 4 saddle attributes):**
+- **11 scored attributes.** The default weights total 35. With `brp=off` on `/bike`, the three saddle attributes are inactive and the weights total 23.
   - Overall score (`0–100`) = `Σ(weight × score) / Σ(active weight)`.
   - Fit-gate attributes use 3-breakpoint piecewise linear ramps (`100` ideal → gate-edge score → `0` worst); non-fit range attributes use single linear ramps; rigid and basis forks score `100` on `Fork sag`.
 
@@ -221,10 +221,10 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 | Spacers | No | 2 | `0–20 mm` | — | `30 mm` |
 | Saddle rail offset | No | 2 | `−5` to `+5 mm` | — | `±15 mm` |
 | RC / WB ratio | No | 2 | `37–39%` | — | `≤ 34%` or `≥ 42%` |
-| Seatpost insertion | No | 1 | Margin `≥ 30 mm` from both limits | — | `0 mm` margin |
 | Leveled BB drop | No | 1 | `65–75 mm` | — | `≤ 45 mm` or `≥ 95 mm` |
 | Trail | No | 1 | `98–106 mm` | — | `≤ 78 mm` or `≥ 126 mm` |
 
+- Spare insertion travel carries no score or ranking preference. If an insertion stop prevents the saddle from reaching its target, the resulting BRP miss counts under the usual fit criteria.
 - **Unified 4-Tier Ranking Comparator (`CompareFitRank`):**
   1. `FitsAll` (passes BRP + Grip): descending `Total` → ascending `GripR` → ascending `|ΔY|` → ascending `|ΔX|`.
   2. `FitsBRP` (passes BRP, misses Grip): ascending `GripR` → descending `Total` → ascending `|ΔY|` → ascending `|ΔX|`.
@@ -244,7 +244,8 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 - **Defaults:** Otso Fenrir Stainless L, `redshift_shockstop_pro` (carrying the mixed-state caveat note until Milestone 6 separates static and dynamic states), `persuader20_800`, and idmatch targets `BRP (−219, 713.1)` / `HandGrip (481, 726)`.
 - Compare and the single-bike inspector default to the saddle’s level installation. An explicit `/bike?rail_pitch=…` describes the submitted build’s rail heading in `DynamicWorld`. Its placement and submitted-build score use that heading. Automatically fitted builds use the level saddle, and their links carry the fitted settings.
 - **Cleared targets:** `brp=off` / `grip=off` (or empty submitted pairs) persist across links on `/bike`; `/` compare requires both targets and returns `400` with a Reset Defaults link if either is cleared.
-- **`/` Compare Workbench:** ranks every size, compatible fork, and sag of all 19 catalog entries (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 12-Attribute Breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
+- The comparison and bike inspector warn when the fitted or selected seatpost insertion is within 30 mm of either limit, including exactly 30 mm. The warning names each nearby limit, gives the remaining travel, and explains that the limits are approximate (roughly ±5 mm).
+- **`/` Compare Workbench:** ranks every size, compatible fork, and sag of all 19 catalog entries (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 11-attribute score breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
 - **`/bike` Single-Bike Inspector:** unified workbench toolbar (`prev_*` manual-switch clamping on frame/size/fork/post changes while direct invalid URLs return `400` with echoed values and explicit `Invalid: ...` `<option>` markers), 2-column hero pairing the schematic SVG (`view=bike|seat|stem`, target crosshairs, tolerance zones, miss vectors, curated per-view labels with collision avoidance) with structured geometry readouts, submitted-build score for catalog stems, continuous fitting, setback notes, and ranked builds. `fork=basis` locks chart A2C, basis cup, and `0%` sag read-only.
 
 ### Catalog Validation (`internal/catalog`)
@@ -273,9 +274,7 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
   - **Riding state.** The vector keeps the world orientation measured on the Fenrir, rotated by the Fenrir's fork-sag pitch change. Each build installs the bar at whatever roll gives that orientation. The bar then stays clamped to the stem when the build unloads.
   - **Removals.** Remove the other catalog handlebars, handlebar options, the bar roll input, the rise, sweep, and upsweep projection, and the handlebar sweep score attribute.
 - Saddle-to-cockpit coupling (`coupledHbTarget = BRP_dynamic + (HB_target − BRP_target)`).
-- Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop proximity warnings (`≤ 30 mm` insertion margin, `≤ 5 mm` usable rail slide), and `SIT` / `BRP.x` terminology updates.
-  - Remove the current weight-1 seatpost insertion attribute. Proximity to either insertion limit calls for a workshop warning only. Extra travel on a legal build earns no points or ranking preference. If a stop prevents reaching the target, score the resulting BRP miss through the existing fit criteria.
-  - **Seatpost and seat-tube insertion uncertainty (plan of record):** min/max seatpost insertion limits are always an approximation (roughly `±5 mm` scale) due to industry-wide lack of precision in published seatpost dimensions and seat-tube top definitions. This is physical and industry reality rather than a bug to eliminate; `bikegeo` is designed to surface that uncertainty and proximity margin rather than presenting insertion stops as exact.
+- Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop warnings at `≤ 5 mm` of usable rail slide, and `SIT` / `BRP.x` terminology updates.
 - **Coupled `ETT`-derived reach uncertainty:** when a frame chart omits reach and derives it from effective top tube, stack, and seat tube angle (`reachFromEffectiveTopTube`), chart-consistency and sensitivity perturbations must vary `(ETT, Stack, STA)` together rather than treating `Reach` as a small `±0.65 mm` independent rounding half-width (which understates BB-relative reach uncertainty by roughly an order of magnitude when `STA` is rounded to whole degrees and misses the `ETT` coupling between seat tube and head tube).
 
 ### Deferred Follow-Ups

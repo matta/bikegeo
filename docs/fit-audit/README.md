@@ -90,7 +90,7 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 
 - **Done:** Runtime coordinate-system (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`, plus per-part local systems), affine (`Point` vs. `Vector`), fluent turtle `Pose`, and rigid `Transform` enforcement in `internal/pose`, plus package-sealed component delegation (`internal/bounds`, `internal/parts`, `internal/assembly`, `internal/scoring`) and rigidly clamped saddle and handlebar orientation across `Static` and `Dynamic` placements (`Build.Place`).
 - Seated fork sag per travel class (Q161), single fixed handlebar (Q163), and seatpost option fitting.
-- Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/` (Q159–Q160), T5 ruling, workshop proximity warnings (Q166–Q167), and `SIT` / `BRP.x` terminology updates (Q170–Q171).
+- Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/` (Q159–Q160), T5 ruling, the remaining saddle-rail proximity warning, and `SIT` / `BRP.x` terminology updates (Q170–Q171).
 
 ### Phase 3: Audit solver, ranking, sensitivity, and surface on the new code (Stages 4–6)
 
