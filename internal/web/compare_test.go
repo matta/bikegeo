@@ -301,20 +301,20 @@ func TestCompareDefaultPage(t *testing.T) {
 	if got, _ := fit3.Find(`[data-fit-tier]`).Attr("data-fit-tier"); got != "fits_brp" {
 		t.Errorf("row 3 tier = %q, want fits_brp", got)
 	}
-	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="score"]`).Text()); got != "55.8" {
-		t.Errorf("row 3 score = %q, want 55.8", got)
+	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="score"]`).Text()); got != "66.3" {
+		t.Errorf("row 3 score = %q, want 66.3", got)
 	}
 	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="grip-fit"]`).Text()); got != "23.5 mm back, 14.6 mm low" {
 		t.Errorf("row 3 grip-fit = %q, want 23.5 mm back, 14.6 mm low", got)
 	}
-	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="brp-fit"] .fit-primary`).Text()); got != "10.0 mm fwd, 1.5 mm low" {
-		t.Errorf("row 3 brp-fit primary = %q, want 10.0 mm fwd, 1.5 mm low", got)
+	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="brp-fit"] .fit-primary`).Text()); got != "On target" {
+		t.Errorf("row 3 brp-fit primary = %q, want On target", got)
 	}
-	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="brp-fit"] .fit-note`).Text()); got != "post maxed out" {
-		t.Errorf("row 3 brp-fit note = %q, want post maxed out", got)
+	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="brp-fit"] .fit-note`).Text()); got != "" {
+		t.Errorf("row 3 brp-fit note = %q, want none", got)
 	}
 	bd3 := doc.Find(`tr[data-breakdown-rank="3"]`)
-	for cell, want := range map[string]string{"oval-r": "1.79", "grip-miss": "(+23.5, +14.6) mm", "brp-miss": "(-10.0, +1.5) mm"} {
+	for cell, want := range map[string]string{"oval-r": "1.79", "grip-miss": "(+23.5, +14.6) mm", "brp-miss": "(+0.0, +0.0) mm"} {
 		if got := strings.TrimSpace(bd3.Find(fmt.Sprintf(`[data-breakdown-cell="%s"]`, cell)).Text()); got != want {
 			t.Errorf("row 3 breakdown %s = %q, want %q", cell, got, want)
 		}

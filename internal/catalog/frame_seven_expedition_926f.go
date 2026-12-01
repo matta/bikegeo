@@ -53,7 +53,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 114,
 				BbDropMm:         90,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 350 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 350 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 57cm",
@@ -64,7 +64,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 117,
 				BbDropMm:         89,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 375 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 375 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 58cm",
@@ -75,7 +75,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 121,
 				BbDropMm:         88,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 400 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 400 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 59cm",
@@ -86,7 +86,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 125,
 				BbDropMm:         87,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 410 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 410 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 60cm",
@@ -97,7 +97,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 127,
 				BbDropMm:         86,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 420 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 420 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 61cm",
@@ -108,7 +108,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 130,
 				BbDropMm:         85,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 430 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 430 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 62cm",
@@ -119,7 +119,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 140,
 				BbDropMm:         85,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 435 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 435 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 63cm",
@@ -130,7 +130,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 153,
 				BbDropMm:         83,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 445 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 445 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 64cm",
@@ -141,7 +141,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 163,
 				BbDropMm:         83,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 450 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 450 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 65cm",
@@ -152,7 +152,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 178,
 				BbDropMm:         81,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 460 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 460 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 66cm",
@@ -163,7 +163,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 192,
 				BbDropMm:         81,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 470 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 470 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "S 68cm",
@@ -174,7 +174,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 222,
 				BbDropMm:         79,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 490 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 490 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 55cm",
@@ -185,7 +185,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 114,
 				BbDropMm:         90,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 330 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 330 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 57cm",
@@ -196,7 +196,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 126,
 				BbDropMm:         89,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 365 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 365 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 58cm",
@@ -207,7 +207,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 130,
 				BbDropMm:         88,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 375 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 375 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 59cm",
@@ -218,7 +218,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 135,
 				BbDropMm:         87,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 400 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 400 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 60cm",
@@ -229,7 +229,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 141,
 				BbDropMm:         86,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 410 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 410 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 61cm",
@@ -240,7 +240,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 152,
 				BbDropMm:         85,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 430 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 430 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 62cm",
@@ -251,7 +251,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 161,
 				BbDropMm:         85,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 435 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 435 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 63cm",
@@ -262,7 +262,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 174,
 				BbDropMm:         83,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 445 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 445 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 64cm",
@@ -273,7 +273,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 184,
 				BbDropMm:         83,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 450 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 450 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 65cm",
@@ -284,7 +284,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 199,
 				BbDropMm:         81,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 460 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 460 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 66cm",
@@ -295,7 +295,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 213,
 				BbDropMm:         81,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 470 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 470 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 			publishedSize{
 				Name:             "E 68cm",
@@ -306,7 +306,7 @@ func sevenExpedition926f() Frame {
 				HeadTubeLengthMm: 243,
 				BbDropMm:         79,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 490 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 490 + sevenSeatTubeTopOffsetMm, // published C-C
 			},
 		),
 	}

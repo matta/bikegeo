@@ -481,7 +481,7 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		{0, "surly-krampus", "XL", "fox34_sl_120", 25, scoring.FitsAll, 94.533159297, 0.353928356},
 		{1, "sklar-pbj", "L", "fox36_sl_120", 20, scoring.FitsAll, 87.339222916, 0.782029326},
 		{2, "esker-hayduke", "S4", "fox36_sl_130", 25, scoring.FitsAll, 86.247914506, 0.972692026},
-		{6, "seven-custom", "Custom", "firestarter_deluxe_483", 0, scoring.FitsAll, 71.665566090, 0.982506629},
+		{6, "seven-custom", "Custom", "firestarter_deluxe_483", 0, scoring.FitsAll, 72.591492016, 0.982506629},
 		{15, "revel-el-jefe", "L", "sid_100-506x44", 20, scoring.FitsGrip, 79.408074736, 0.522308132},
 		{17, "turner-venn-ti", "M", "fox34_120-534x44", 25, scoring.FitsGrip, 78.686344382, 0.829004265},
 	}

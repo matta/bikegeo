@@ -4,16 +4,19 @@ package catalog
 
 import "github.com/matta/bikegeo/internal/parts"
 
-// sevenCollarOffsetMm converts Seven's published C-C seat tube lengths to C-T.
-const sevenCollarOffsetMm = 35.0 // illustrative C-C → C-T until Seven confirms
+// sevenSeatTubeTopOffsetMm converts Seven's published C-C seat tube lengths (bottom
+// bracket center to the top tube centerline) to C-T. Seven's bikepacking pages
+// say to "add about 4.5 cm" for the length from the bottom bracket center to
+// the top edge of the seat tube (frame_seven_expedition_926d.md).
+const sevenSeatTubeTopOffsetMm = 45.0 // published (approximate): Seven's "add about 4.5 cm"
 
 // sevenCustom returns the Seven Custom.
 //
 // The frame is the rider's custom Seven titanium 29er (design-drawing preview 2026-11-11).
 // Its basis fork is the ENVE Mountain Boost at 492 mm / 52 mm rake with an 11 mm
 // EC44 basis cup. Stack, reach, and wheelbase come from the 1:5 design drawing.
-// Seven publishes C-C seat tubes, converted with the illustrative
-// sevenCollarOffsetMm.
+// Seven publishes C-C seat tubes, converted with Seven's approximate
+// sevenSeatTubeTopOffsetMm.
 //
 // Legacy notes: legacy_frame_notes.md, section seven-custom.
 func sevenCustom() Frame {
@@ -55,7 +58,7 @@ func sevenCustom() Frame {
 				HeadTubeLengthMm: 103,
 				BbDropMm:         79,
 				ChainstayMm:      463,
-				SeatTubeLengthMm: 425 + sevenCollarOffsetMm, // published C-C
+				SeatTubeLengthMm: 425 + sevenSeatTubeTopOffsetMm, // published C-C
 				WheelbaseMm:      1136.2,
 			},
 		),
