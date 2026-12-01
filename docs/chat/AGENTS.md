@@ -6,19 +6,47 @@ This directory hosts a lightweight, single-thread refinement loop between indepe
 
 ### Topic / Goal
 
-<!-- User sets the discussion topic, question, or artifact under review here. -->
+I'd like to clarify goals and approaches used to injest new frames in this project, interpret the geometry charts, and assess geometric uncertainty (e.g. in the fit-audit effort).
+
+Several frames, when injested, have logical inconsistencies. I'd like to explore ways to model the uncertainty that comes from the data acquisition process. In particular, manufacturers may round numbers, fail to properly account to axle to crown, publish the chart rendered to a different fork and then switch the fork they sell the bike with, fail to accont for haeadset spacing, etc. These all lead to bike models with ambiguous geometry.
+
+The fit-audit effort aims to measure a physical bike and reverse engineer geometric facts, optionally matching it to a manufacturer geo chart. Significant effort was expended to match measures such as wheelbase down to less than 2 mm of accuracy, which I feel is a wasted effort, unless the difference truly matters for issues of bike fit.
+
+I would like the fit-audit tool, and geo chart injestion, to realize things like:
+
+ - wheelbase is sensitive to small changes, head tube angle, rounding in the published geometry, etc. etc. etc. This means that trying to match wheelbase to within 2mm is likely to be a fools errand.
+ - manufacturer's geo charts have some amount of inherent error, especially when realized into a physical frame. Accordingly, we should consider this when matching physically measured numbers to the published geometry. The fit audit effort should aim to determine the most likely size and build of a frame, and report a confidence interval around its geometric properties. It should not attempt to produce a single "best guess" without an associated uncertainty.
+ 
+ Durable steering comments:
+  - there is a single relevant Redshift ShockStop model to this program and discussion.
+  - ±0.5° on head/seat tube angles seems too wide for mainstream manufacturing variance across frames of the same design (chart rounding is plausible, not tube variance that large).
 
 ### Steering
 
-<!-- Optional per-turn steering from the user. A steering comment in the chat prompt overrides this field for that turn. -->
+- Is the main user of this uncertainty the custom frame spec, or choosing among stock frames? For a custom frame, accurate rider targets and the builder's drawing and tolerances likely matter much more than reverse engineering Otso's chart.
+
+   There are two main users: choosing among stock frames (taking a target BRP and HB and picking frames that satisfy it well), and reverse engineering bicycle geometry from physical measurements (so we can validate our modeling from my physical bicycles, and so we can determine BRP and HB from my physical bicycle).
+
+- Which should count as a changed decision: only a pass/fail tier change, a change in the top choice, or any reordering of the shortlist?
+
+   I am uncertain. My inclination is to express this as a "material change" in BRP or HB, as that is what matters most to me.
+
+- Is a measured ShockStop seat post in the riding position practical?
+
+  No, measuring seat post sag while riding is impossible. In the case of RedShift we must take the manufacturer's sat vector at face value.
+
+- Is a measured fork sag practical?
+
+  Yes, in fact we have already done it.
 
 ## Turn Protocol
 
-1. **Read context:** Read this file (`AGENTS.md`) and all existing `turnNN.md` files in this directory in order (`turn01.md`, `turn02.md`, ...). If a `### Steering` note is present here or in the user's chat prompt, follow it and record it in the `steering` front-matter field of your `turnNN.md` (a chat prompt steering note overrides `AGENTS.md`).
-2. **Ground in the repo (read-only):** You may read repo files and run read-only checks/commands (such as `go test`, `geosolve`, or `git log`) to verify claims. Cite exact file paths, symbols, or command outputs when referencing the codebase.
-3. **Write only the next turn:** Create the next consecutively numbered file `turnNN.md` (`turn01.md` if none exist; zero-padded to at least two digits). Never edit `AGENTS.md`, prior `turnNN.md` files, or any other file in the repository, and do not commit.
-4. **Keep turns sharp:** Advance or stress-test the argument—identify gaps, concrete counterarguments, edge cases, or sharper formulations. Do not pad with polite agreement.
-5. **Self-contained output:** Put your entire response inside `turnNN.md`. Your chat reply to the user must be a bare one-line confirmation (e.g., `Wrote docs/chat/turn03.md.`) with no summary or extra commentary.
+1. **Verify branch:** Confirm the current git branch is `chat` (and not `main`). If it is not `chat`, stop and report it instead of taking a turn.
+2. **Read context:** Read this file (`AGENTS.md`) and all existing `turnNN.md` files in this directory in order (`turn01.md`, `turn02.md`, ...). If a `### Steering` note is present here or in the user's chat prompt, follow it and record it in the `steering` front-matter field of your `turnNN.md` (a chat prompt steering note overrides `AGENTS.md`).
+3. **Ground in the repo & test hypotheses:** You may read repo files, run checks/commands (such as `go test`, `geosolve`, or `git log`), and make temporary workspace modifications (e.g., `scratch_*_test.go` or local probes) to test hypotheses. Revert or remove any temporary modifications before finishing your turn. Cite exact file paths, symbols, or command outputs when referencing the codebase.
+4. **Write only the next turn:** Create the next consecutively numbered file `turnNN.md` (`turn01.md` if none exist; zero-padded to at least two digits). Never edit `AGENTS.md` or prior `turnNN.md` files, leave no other persistent repo edits, and do not commit.
+5. **Keep turns sharp:** Advance or stress-test the argument—identify gaps, concrete counterarguments, edge cases, or sharper formulations. Do not pad with polite agreement.
+6. **Self-contained output:** Put your entire response inside `turnNN.md`. Your chat reply to the user must be a bare one-line confirmation (e.g., `Wrote docs/chat/turn03.md.`) with no summary or extra commentary.
 
 ## `turnNN.md` Format
 
