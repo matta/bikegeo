@@ -47,6 +47,7 @@ I would like the fit-audit tool, and geo chart injestion, to realize things like
 4. **Write only the next turn:** Create the next consecutively numbered file `turnNN.md` (`turn01.md` if none exist; zero-padded to at least two digits). Never edit `AGENTS.md` or prior `turnNN.md` files, leave no other persistent repo edits, and do not commit.
 5. **Keep turns sharp:** Advance or stress-test the argument—identify gaps, concrete counterarguments, edge cases, or sharper formulations. Do not pad with polite agreement.
 6. **Self-contained output:** Put your entire response inside `turnNN.md`. Your chat reply to the user must be a bare one-line confirmation (e.g., `Wrote docs/chat/turn03.md.`) with no summary or extra commentary.
+7. **State certainty and provenance:** Distinguish verified facts (citing the code, tests, commands, or sources used to verify them) from hypotheses or interpretations (e.g., "my hypothesis", "my interpretation"). Call out assumptions and how they affect conclusions; avoid confident claims unless directly verified.
 
 ## `turnNN.md` Format
 
