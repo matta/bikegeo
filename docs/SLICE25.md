@@ -1,8 +1,15 @@
 # Seatpost insertion as a workshop warning
 
-Status: Planned 2026-12-01
+Status: Implemented 2026-12-01; awaiting review
 Implementer: Medium (Sol) — coordinated scoring and presentation changes with settled fit rules.
 Review: required — ranking and the score breakdown must agree across surfaces.
+
+## Implementation handoff
+
+- GPT-6.2 Sol, 2026-12-01.
+- Commit: this implementation commit, “Warn about seatpost insertion near its limits”.
+- Deviations: None.
+- Verification: `go vet ./...`, `go test ./...`, and `make pre-commit` passed. Local HTTP checks verified the comparison breakdown and both selected and fitted inspector warnings, including the inclusive threshold and a setting just outside it.
 
 Pull this item from [Milestone 6](DESIGN.md#milestone-6-staticdynamic-model--rider-fit-updates) ahead of further Fenrir measurements. A legal insertion with little adjustment left calls for a workshop check. A physical stop matters to fit when it prevents the saddle from reaching its target.
 

@@ -24,7 +24,7 @@ type ScoredBuild struct {
 	HasForkOption      bool        // true when installed from an offered fork list
 	ForkIndex          int         // index into the offered forks; meaningful only when HasForkOption
 	BrpTarget          *pose.Point // saddle BRP target; nil without one
-	Score              BuildScore  // 4-tier fit gate, 0–100 weighted total, misses, and 12 attribute scores
+	Score              BuildScore  // 4-tier fit gate, 0–100 weighted total, misses, and 11 attribute scores
 }
 
 // GripMiss returns target − placed HandGrip (world mm).

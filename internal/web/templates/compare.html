@@ -598,6 +598,10 @@
       color: var(--muted);
       font-weight: 400;
     }
+    .post-insertion-warning {
+      max-inline-size: 15rem;
+      white-space: normal;
+    }
     .sliding-mark {
       color: var(--accent-hover);
       font-weight: 700;
@@ -923,7 +927,7 @@
                 <td class="num" data-compare-cell="spacers">{{.SpacersText}}</td>
                 {{if $.AllBarOptions}}<td data-compare-cell="bar">{{.BarName}}</td>{{end}}
                 <td class="fit-cell" data-compare-cell="rail" title="{{.RailTitle}}"><span class="fit-primary">{{.RailPositionText}}</span><span class="fit-note">{{.RailOffsetText}}</span></td>
-                <td class="num" data-compare-cell="post-insert">{{.PostInsertionText}}</td>
+                <td class="num" data-compare-cell="post-insert">{{.PostInsertionText}}{{if .PostInsertionWarning}}<span class="fit-note post-insertion-warning" data-note="post-insertion-warning">{{.PostInsertionWarning}}</span>{{end}}</td>
               </tr>
               {{end}}
             </tbody>
@@ -987,10 +991,10 @@
       <section class="panel" data-compare-table="breakdown" aria-labelledby="breakdown-heading">
         <h2 id="breakdown-heading">Attribute Score Breakdown</h2>
         <details class="disclosure" data-score-breakdown>
-          <summary>Show fit diagnostics &amp; 12-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
+          <summary>Show fit diagnostics &amp; 11-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
           <div class="table-scroll" tabindex="0" role="region" aria-labelledby="breakdown-heading">
             <table class="data-table" data-table="breakdown">
-              <caption class="visually-hidden">Twelve-attribute score breakdown for each ranked bike</caption>
+              <caption class="visually-hidden">Score breakdown for each ranked bike</caption>
               <thead>
                 <tr>
                   <th scope="col" class="num">#</th>

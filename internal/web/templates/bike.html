@@ -1069,7 +1069,8 @@
               <div class="field-grid-2">
                 <div class="field">
                   <label for="ctrl-post-insert">Insertion (mm)</label>
-                  <input id="ctrl-post-insert" type="number" name="post_insert" step="any" min="{{.MinPostInsertionMm}}" max="{{.MaxPostInsertionMm}}" value="{{.Form.PostInsert}}"{{if and $.ErrorMessage (eq $.InvalidField "post_insert")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-post-insert" type="number" name="post_insert" step="any" min="{{.MinPostInsertionMm}}" max="{{.MaxPostInsertionMm}}" value="{{.Form.PostInsert}}"{{if and $.ErrorMessage (eq $.InvalidField "post_insert")}} aria-invalid="true" aria-describedby="form-error"{{else if .PostInsertionWarning}} aria-describedby="post-insertion-warning"{{end}}>
+                  {{if .PostInsertionWarning}}<span class="field-hint" id="post-insertion-warning" data-note="post-insertion-warning">{{.PostInsertionWarning}}</span>{{end}}
                 </div>
                 <div class="field">
                   <label for="ctrl-rail-offset">Rail Offset (mm)</label>
@@ -1420,6 +1421,7 @@
                 <div class="kv-row"><dt>Setback (rails <span class="mono" data-metric="fit-setback-reach-rail">{{printf "%+.1f mm" .RailOffsetMm}}</span>)</dt><dd><span class="mono" data-metric="fit-setback-reach">{{printf "%.1f mm" .SetbackMm}}</span> at insertion <span class="mono" data-metric="fit-setback-reach-insertion">{{printf "%.1f mm" .InsertionMm}}</span>; <span data-metric="fit-setback-reach-outcome">{{.OutcomeText}}</span>{{if .LimitedBy}}, {{printf "%.1f" .MissMm}} mm short{{end}}</dd></div>
                 {{end}}
               </dl>
+              {{if .PostInsertionWarning}}<p class="subpanel-note" data-note="fitted-post-insertion-warning">{{.PostInsertionWarning}}</p>{{end}}
               <p class="subpanel-note">Setback notes keep the frame and post insertion limits and are not applied.</p>
             </div>
             {{end}}
@@ -1455,10 +1457,10 @@
               <span>BRP miss (target − placed) <strong class="mono" data-metric="submitted-brp-miss">{{if .HasBrp}}{{printf "(%+.1f, %+.1f) mm" .BrpMissXMm .BrpMissYMm}}{{else}}—{{end}}</strong></span>
             </div>
             <details class="disclosure" data-submitted-breakdown>
-              <summary>Show 12-attribute score breakdown</summary>
+              <summary>Show 11-attribute score breakdown</summary>
               <div class="table-scroll" tabindex="0" role="region" aria-labelledby="submitted-breakdown-caption">
                 <table class="data-table submitted-table">
-                  <caption id="submitted-breakdown-caption" class="visually-hidden">Twelve-attribute score breakdown for the submitted build</caption>
+                  <caption id="submitted-breakdown-caption" class="visually-hidden">Score breakdown for the submitted build</caption>
                   <thead>
                     <tr>{{range .AttributeHeaders}}<th scope="col" class="num">{{.Label}}</th>{{end}}</tr>
                   </thead>
@@ -1542,10 +1544,10 @@
           </div>
 
           <details class="disclosure build-breakdown-disclosure" data-build-breakdown>
-            <summary>Show 12-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
+            <summary>Show 11-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
             <div class="table-scroll" tabindex="0" role="region" aria-labelledby="build-breakdown-caption">
               <table class="data-table build-breakdown-table">
-                <caption id="build-breakdown-caption" class="visually-hidden">Twelve-attribute score breakdown for ranked builds</caption>
+                <caption id="build-breakdown-caption" class="visually-hidden">Score breakdown for ranked builds</caption>
                 <thead>
                   <tr>
                     <th scope="col" class="num">#</th>

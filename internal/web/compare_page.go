@@ -55,45 +55,46 @@ type compareFormValues struct {
 }
 
 type compareRowView struct {
-	Rank              int
-	InspectURL        string
-	InspectAriaLabel  string
-	FrameID           string
-	FrameLabel        string
-	Size              string
-	ForkID            string
-	ForkLabel         string
-	SlidingDropouts   bool
-	Tier              scoring.FitTier
-	TierClass         string
-	TierLabel         string
-	Score             float64
-	GripR             float64
-	GripMissText      string
-	GripFitText       string
-	GripFitTitle      string
-	BrpMissText       string
-	BrpFitText        string
-	BrpFitNote        string
-	BrpFitTitle       string
-	StemText          string
-	SpacersText       string
-	BarName           string
-	RailPositionText  string
-	RailOffsetText    string
-	RailTitle         string
-	PostInsertionText string
-	LeveledReachMm    float64
-	LeveledStackMm    float64
-	EttMm             float64
-	LeveledHtaDeg     pose.Deg
-	LeveledStaDeg     pose.Deg
-	ChainstayMm       float64
-	WheelbaseMm       float64
-	RcWbRatioPct      float64
-	LeveledBbDropMm   float64
-	TrailMm           float64
-	Attributes        []scoring.AttributeScore
+	Rank                 int
+	InspectURL           string
+	InspectAriaLabel     string
+	FrameID              string
+	FrameLabel           string
+	Size                 string
+	ForkID               string
+	ForkLabel            string
+	SlidingDropouts      bool
+	Tier                 scoring.FitTier
+	TierClass            string
+	TierLabel            string
+	Score                float64
+	GripR                float64
+	GripMissText         string
+	GripFitText          string
+	GripFitTitle         string
+	BrpMissText          string
+	BrpFitText           string
+	BrpFitNote           string
+	BrpFitTitle          string
+	StemText             string
+	SpacersText          string
+	BarName              string
+	RailPositionText     string
+	RailOffsetText       string
+	RailTitle            string
+	PostInsertionText    string
+	PostInsertionWarning string
+	LeveledReachMm       float64
+	LeveledStackMm       float64
+	EttMm                float64
+	LeveledHtaDeg        pose.Deg
+	LeveledStaDeg        pose.Deg
+	ChainstayMm          float64
+	WheelbaseMm          float64
+	RcWbRatioPct         float64
+	LeveledBbDropMm      float64
+	TrailMm              float64
+	Attributes           []scoring.AttributeScore
 }
 
 type compareSummaryView struct {
@@ -292,45 +293,46 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		railOffsetText := fmt.Sprintf("%+.1f mm", cleanZero(settings.RailOffsetMm, 0.05))
 
 		rows[i] = compareRowView{
-			Rank:              i + 1,
-			InspectURL:        inspectURL,
-			InspectAriaLabel:  fmt.Sprintf("Inspect #%d %s %s, %s", i+1, frameLabel, row.Size, forkLabel),
-			FrameID:           row.FrameID,
-			FrameLabel:        frameLabel,
-			Size:              row.Size,
-			ForkID:            row.ForkID,
-			ForkLabel:         forkLabel,
-			SlidingDropouts:   sliding,
-			Tier:              sc.Tier,
-			TierClass:         tierClass,
-			TierLabel:         tierLabel,
-			Score:             sc.Total,
-			GripR:             sc.GripR,
-			GripMissText:      gripMissText,
-			GripFitText:       formatPlacedOffset(gripMiss.X(), gripMiss.Y()),
-			GripFitTitle:      fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", sc.GripR, gripMissText, gripMiss.Norm()),
-			BrpMissText:       brpMissText,
-			BrpFitText:        formatPlacedOffset(sc.BrpMissXMm, sc.BrpMissYMm),
-			BrpFitNote:        brpNote,
-			BrpFitTitle:       fmt.Sprintf("target − placed %s", brpMissText),
-			StemText:          fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
-			SpacersText:       fmt.Sprintf("%.0f mm", settings.SpacersMm),
-			BarName:           bar.Name,
-			RailPositionText:  formatRailPosition(settings.RailOffsetMm, railLimit),
-			RailOffsetText:    railOffsetText,
-			RailTitle:         fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railOffsetText, railLimit),
-			PostInsertionText: fmt.Sprintf("%.1f mm", settings.PostInsertMm),
-			LeveledReachMm:    fs.LeveledReachMm(),
-			LeveledStackMm:    fs.LeveledStackMm(),
-			EttMm:             fs.EttMm(),
-			LeveledHtaDeg:     fs.LeveledHeadTubeAngleDeg(),
-			LeveledStaDeg:     fs.LeveledSeatTubeAngleDeg(),
-			ChainstayMm:       f.InstalledDims(sz).ChainstayMm,
-			WheelbaseMm:       fs.WheelbaseMm(),
-			RcWbRatioPct:      fs.RcWbRatioPct(),
-			LeveledBbDropMm:   fs.LeveledBbDropMm(),
-			TrailMm:           fs.TrailMm(),
-			Attributes:        sc.Attributes,
+			Rank:                 i + 1,
+			InspectURL:           inspectURL,
+			InspectAriaLabel:     fmt.Sprintf("Inspect #%d %s %s, %s", i+1, frameLabel, row.Size, forkLabel),
+			FrameID:              row.FrameID,
+			FrameLabel:           frameLabel,
+			Size:                 row.Size,
+			ForkID:               row.ForkID,
+			ForkLabel:            forkLabel,
+			SlidingDropouts:      sliding,
+			Tier:                 sc.Tier,
+			TierClass:            tierClass,
+			TierLabel:            tierLabel,
+			Score:                sc.Total,
+			GripR:                sc.GripR,
+			GripMissText:         gripMissText,
+			GripFitText:          formatPlacedOffset(gripMiss.X(), gripMiss.Y()),
+			GripFitTitle:         fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", sc.GripR, gripMissText, gripMiss.Norm()),
+			BrpMissText:          brpMissText,
+			BrpFitText:           formatPlacedOffset(sc.BrpMissXMm, sc.BrpMissYMm),
+			BrpFitNote:           brpNote,
+			BrpFitTitle:          fmt.Sprintf("target − placed %s", brpMissText),
+			StemText:             fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
+			SpacersText:          fmt.Sprintf("%.0f mm", settings.SpacersMm),
+			BarName:              bar.Name,
+			RailPositionText:     formatRailPosition(settings.RailOffsetMm, railLimit),
+			RailOffsetText:       railOffsetText,
+			RailTitle:            fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railOffsetText, railLimit),
+			PostInsertionText:    fmt.Sprintf("%.1f mm", settings.PostInsertMm),
+			PostInsertionWarning: postInsertionWarning(row.Build.Placement.Bounds.SeatpostInsertion),
+			LeveledReachMm:       fs.LeveledReachMm(),
+			LeveledStackMm:       fs.LeveledStackMm(),
+			EttMm:                fs.EttMm(),
+			LeveledHtaDeg:        fs.LeveledHeadTubeAngleDeg(),
+			LeveledStaDeg:        fs.LeveledSeatTubeAngleDeg(),
+			ChainstayMm:          f.InstalledDims(sz).ChainstayMm,
+			WheelbaseMm:          fs.WheelbaseMm(),
+			RcWbRatioPct:         fs.RcWbRatioPct(),
+			LeveledBbDropMm:      fs.LeveledBbDropMm(),
+			TrailMm:              fs.TrailMm(),
+			Attributes:           sc.Attributes,
 		}
 	}
 

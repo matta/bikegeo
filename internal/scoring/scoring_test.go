@@ -16,7 +16,7 @@ import (
 func testDefaultScoreWeights() scoring.ScoreWeights {
 	return scoring.ScoreWeights{
 		HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3, ForkSag: 3,
-		Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, SeatpostInsertion: 1, LeveledBbDrop: 1, Trail: 1,
+		Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, LeveledBbDrop: 1, Trail: 1,
 	}
 }
 
@@ -83,7 +83,7 @@ func TestScoreWeightsValidation(t *testing.T) {
 	if err := w.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	assertNear(t, "active total with BRP", w.ActiveTotal(true), 36, 0)
+	assertNear(t, "active total with BRP", w.ActiveTotal(true), 35, 0)
 	assertNear(t, "active total without BRP", w.ActiveTotal(false), 23, 0)
 
 	mutate := func(f func(*scoring.ScoreWeights)) scoring.ScoreWeights {
@@ -204,19 +204,6 @@ func TestAttributeCurves(t *testing.T) {
 			assertNear(t, "rail", attrScore(t, s, scoring.AttrSaddleRailOffset).Score, c.want, tol)
 		}
 	})
-	t.Run("Seatpost insertion", func(t *testing.T) {
-		for _, c := range []struct{ mm, want float64 }{{100, 0}, {115, 50}, {130, 100}, {200, 100}, {260, 100}, {275, 50}, {290, 0}} {
-			setup := base
-			setup.Seatpost.InsertionMm = c.mm
-			s := scoreExact(t, setup, true, 100)
-			assertNear(t, "insertion", attrScore(t, s, scoring.AttrSeatpostInsertion).Score, c.want, tol)
-		}
-		degenerate := base
-		degenerate.Frame.MaxPostInsertionMm = 100
-		degenerate.Seatpost.InsertionMm = 100
-		s := scoreExact(t, degenerate, true, 100)
-		assertNear(t, "degenerate insertion", attrScore(t, s, scoring.AttrSeatpostInsertion).Score, 0, 0)
-	})
 	t.Run("Frameset readouts", func(t *testing.T) {
 		lithic := base
 		fox := base
@@ -264,10 +251,10 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		t.Errorf("SID no-BRP tier = %v", s.Tier)
 	}
 	assertNear(t, "SID no-BRP total", s.Total, 100, tol)
-	if len(s.Attributes) != 12 {
+	if len(s.Attributes) != 11 {
 		t.Fatalf("attributes = %d", len(s.Attributes))
 	}
-	for _, name := range []scoring.AttributeName{scoring.AttrSaddleBrpY, scoring.AttrSaddleBrpX, scoring.AttrSaddleRailOffset, scoring.AttrSeatpostInsertion} {
+	for _, name := range []scoring.AttributeName{scoring.AttrSaddleBrpY, scoring.AttrSaddleBrpX, scoring.AttrSaddleRailOffset} {
 		if attrScore(t, s, name).Active {
 			t.Errorf("%s active without BRP", name)
 		}
@@ -277,7 +264,7 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 	if s.Tier != scoring.FitsAll {
 		t.Errorf("Lithic tier = %v", s.Tier)
 	}
-	assertNear(t, "Lithic total", s.Total, 99.461568, tol)
+	assertNear(t, "Lithic total", s.Total, 99.446184, tol)
 	s = scoreExact(t, lithic, false, 100)
 	assertNear(t, "Lithic no-BRP total", s.Total, 99.157237, tol)
 
@@ -302,8 +289,8 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		railScore      float64
 		checkRail      bool
 	}{
-		{"gate boundary", gateTradeOffBRP, scoring.FitsAll, 85.031263, -10, -1.097455, 80.084835, 50, 0, true},
-		{"just outside", pose.NewPoint(bounds.DynamicWorld, -175.542919, 710.580028), scoring.FitsGrip, 88.017123, -10.6, 0, 100, 46.999999, 0, false},
+		{"gate boundary", gateTradeOffBRP, scoring.FitsAll, 84.603585, -10, -1.097455, 80.084835, 50, 0, true},
+		{"just outside", pose.NewPoint(bounds.DynamicWorld, -175.542919, 710.580028), scoring.FitsGrip, 87.674755, -10.6, 0, 100, 46.999999, 0, false},
 	} {
 		brp := c.brp
 		fit, err := applyFitting(fenrirFittingSetup(), assembly.FitTarget{BRP: &brp})
@@ -373,7 +360,7 @@ func TestScoreBuildErrors(t *testing.T) {
 	if _, err := scoring.ScoreBuild(b, assembly.FitTarget{HandGrip: &grip}, 100, scoring.ScoreWeights{}); err == nil {
 		t.Error("zero weights accepted")
 	}
-	saddleOnly := scoring.ScoreWeights{SaddleBrpY: 1, SaddleBrpX: 1, SaddleRailOffset: 1, SeatpostInsertion: 1}
+	saddleOnly := scoring.ScoreWeights{SaddleBrpY: 1, SaddleBrpX: 1, SaddleRailOffset: 1}
 	if _, err := scoring.ScoreBuild(b, assembly.FitTarget{HandGrip: &grip}, 100, saddleOnly); err == nil {
 		t.Error("saddle-only weights without BRP accepted")
 	}

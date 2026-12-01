@@ -170,7 +170,7 @@ func TestCompareDefaultPage(t *testing.T) {
 	for cell, want := range map[string]string{
 		"size":        "XL",
 		"fork":        "Fox Float 34 120mm, 25% sag (504/44)",
-		"score":       "93.9",
+		"score":       "93.7",
 		"grip-fit":    "5.2 mm back, 2.9 mm high",
 		"stem":        "100 mm, -7°",
 		"spacers":     "0 mm",
@@ -251,7 +251,6 @@ func TestCompareDefaultPage(t *testing.T) {
 		"Spacers":            "100.0",
 		"Saddle rail offset": "100.0",
 		"RC / WB ratio":      "96.0",
-		"Seatpost insertion": "100.0",
 		"Leveled BB drop":    "59.5",
 		"Trail":              "100.0",
 	} {
@@ -271,8 +270,8 @@ func TestCompareDefaultPage(t *testing.T) {
 	if got, _ := fit2.Find(`[data-fit-tier]`).Attr("data-fit-tier"); got != "fits_all" {
 		t.Errorf("row 2 tier = %q, want fits_all", got)
 	}
-	if got := strings.TrimSpace(fit2.Find(`[data-compare-cell="score"]`).Text()); got != "87.3" {
-		t.Errorf("row 2 score = %q, want 87.3", got)
+	if got := strings.TrimSpace(fit2.Find(`[data-compare-cell="score"]`).Text()); got != "87.0" {
+		t.Errorf("row 2 score = %q, want 87.0", got)
 	}
 	if got := strings.TrimSpace(fit2.Find(`[data-compare-cell="grip-fit"]`).Text()); got != "2.4 mm back, 9.7 mm high" {
 		t.Errorf("row 2 grip-fit = %q, want 2.4 mm back, 9.7 mm high", got)
@@ -301,8 +300,8 @@ func TestCompareDefaultPage(t *testing.T) {
 	if got, _ := fit3.Find(`[data-fit-tier]`).Attr("data-fit-tier"); got != "fits_brp" {
 		t.Errorf("row 3 tier = %q, want fits_brp", got)
 	}
-	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="score"]`).Text()); got != "67.7" {
-		t.Errorf("row 3 score = %q, want 67.7", got)
+	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="score"]`).Text()); got != "68.9" {
+		t.Errorf("row 3 score = %q, want 68.9", got)
 	}
 	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="grip-fit"]`).Text()); got != "22.4 mm back, 14.6 mm low" {
 		t.Errorf("row 3 grip-fit = %q, want 22.4 mm back, 14.6 mm low", got)
@@ -334,9 +333,9 @@ func TestCompareDefaultPage(t *testing.T) {
 	for _, row := range []struct {
 		rank, frame, frameID, tier, score, chainstay string
 	}{
-		{"4", "Salsa Cutthroat", "salsa-cutthroat", "fits_brp", "56.7", "445.0"},
-		{"5", "Esker Hayduke*", "esker-hayduke", "fits_grip", "82.0", "454.0*"},
-		{"6", "Otso Fenrir Stainless", "otso-fenrir-stainless", "fits_grip", "69.5", "440.0"},
+		{"4", "Salsa Cutthroat", "salsa-cutthroat", "fits_brp", "56.1", "445.0"},
+		{"5", "Esker Hayduke*", "esker-hayduke", "fits_grip", "81.5", "454.0*"},
+		{"6", "Otso Fenrir Stainless", "otso-fenrir-stainless", "fits_grip", "68.7", "440.0"},
 	} {
 		fit := doc.Find(fmt.Sprintf(`tr[data-compare-rank="%s"]`, row.rank))
 		if got := strings.TrimSpace(fit.Find(`[data-compare-cell="frame"]`).Text()); got != row.frame {
@@ -456,8 +455,8 @@ func TestCompareAllBarOptionsShowsHandlebarColumn(t *testing.T) {
 	if got := strings.TrimSpace(fit1.Find(`[data-compare-cell="bar"]`).Text()); got != "SQlab 311 2.0 Alloy 16°, 15 mm rise (740 mm)" {
 		t.Errorf("bar = %q", got)
 	}
-	if got := strings.TrimSpace(fit1.Find(`[data-compare-cell="score"]`).Text()); got != "93.5" {
-		t.Errorf("score = %q, want 93.5", got)
+	if got := strings.TrimSpace(fit1.Find(`[data-compare-cell="score"]`).Text()); got != "93.3" {
+		t.Errorf("score = %q, want 93.3", got)
 	}
 	if got := strings.TrimSpace(fit1.Find(`[data-compare-cell="grip-fit"]`).Text()); got != "4.6 mm back, 4.6 mm low" {
 		t.Errorf("grip-fit = %q, want 4.6 mm back, 4.6 mm low", got)
@@ -651,9 +650,9 @@ func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 				}
 			}
 
-			// All 12 attribute scores match breakdown row #1.
-			if bikeDoc.Find(`[data-submitted-attr]`).Length() != 12 {
-				t.Errorf("bike submitted attrs = %d, want 12", bikeDoc.Find(`[data-submitted-attr]`).Length())
+			// All 11 attribute scores match breakdown row #1.
+			if bikeDoc.Find(`[data-submitted-attr]`).Length() != 11 {
+				t.Errorf("bike submitted attrs = %d, want 11", bikeDoc.Find(`[data-submitted-attr]`).Length())
 			}
 			bd1.Find(`[data-breakdown-attr]`).Each(func(_ int, s *goquery.Selection) {
 				attr, _ := s.Attr("data-breakdown-attr")
@@ -865,5 +864,46 @@ func TestFormatRailPosition(t *testing.T) {
 		if got := formatRailPosition(tc.offset, tc.limit); got != tc.want {
 			t.Errorf("formatRailPosition(%v, %v) = %q, want %q", tc.offset, tc.limit, got, tc.want)
 		}
+	}
+}
+
+func TestCompareAndInspectorWarnForExactSaddleFit(t *testing.T) {
+	spec := frameSpec{"otso-fenrir-stainless", "L", "firestarter_deluxe_483"}
+	const post = "post=setback_0"
+	bikeQuery := fmt.Sprintf("frame=%s&size=%s&fork=%s&%s", spec.frame, spec.size, spec.fork, post)
+	placed := mustPlace(t, mustBike(t, bikeQuery+"&post_insert=130&brp=off&grip=off"))
+	brp := placed.Saddle.BRP.Origin()
+	target := fmt.Sprintf("brp_x=%.10f&brp_y=%.10f", brp.X(), brp.Y())
+
+	status, comparison := loadCompareDoc(t, "/?"+post+"&"+target, spec)
+	if status != http.StatusOK {
+		t.Fatalf("GET / status = %d", status)
+	}
+	fit := comparison.Find(`[data-compare-rank="1"]`)
+	if got := fit.Find(`[data-compare-cell="brp-fit"] .fit-primary`).Text(); got != "On target" {
+		t.Errorf("comparison BRP fit = %q, want On target", got)
+	}
+	const want = "Check seatpost insertion · 30.0 mm to minimum insertion (limits approximate, ±5 mm)"
+	if got := fit.Find(`[data-note="post-insertion-warning"]`).Text(); got != want {
+		t.Errorf("comparison warning = %q, want %q", got, want)
+	}
+	if n := comparison.Find(`[data-breakdown-attr="Seatpost insertion"]`).Length(); n != 0 {
+		t.Errorf("comparison has %d insertion score cells", n)
+	}
+
+	bike := loadBikeDoc(t, "/bike?"+bikeQuery+"&post_insert=180&grip=off&"+target)
+	if got := bike.Find(`[data-note="fitted-post-insertion-warning"]`).Text(); got != want {
+		t.Errorf("inspector fitted warning = %q, want %q", got, want)
+	}
+	if n := bike.Find(`[data-note="post-insertion-warning"]`).Length(); n != 0 {
+		t.Errorf("unexpected warning for the selected insertion")
+	}
+}
+
+func TestPostInsertionWarningWithNoRemainingTravel(t *testing.T) {
+	got := postInsertionWarning(bounds.BoundStatus{Value: 100, Min: 100, Max: 100})
+	const want = "Check seatpost insertion · 0.0 mm to minimum insertion, 0.0 mm to maximum insertion (limits approximate, ±5 mm)"
+	if got != want {
+		t.Errorf("warning = %q, want %q", got, want)
 	}
 }

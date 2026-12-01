@@ -172,7 +172,7 @@ func fixtureRequest() compare.Request {
 		Target:            assembly.FitTarget{BRP: &brp, HandGrip: &grip},
 		Weights: scoring.ScoreWeights{
 			HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3, ForkSag: 3,
-			Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, SeatpostInsertion: 1, LeveledBbDrop: 1, Trail: 1,
+			Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, LeveledBbDrop: 1, Trail: 1,
 		},
 		TopPerFrame: 0,
 		Top:         0,
@@ -267,17 +267,18 @@ func TestRankFullFixture(t *testing.T) {
 			{frameID, size, forkID, sagPct, tier, total, gripR, stemLen, stemAng, spacers, false, 0},
 		})
 	}
-	checkRow(0, krampusFrameID, "XL", foxForkID, 15, scoring.FitsAll, 82.940355, 0.309902, 110, -17, 5)
-	checkRow(1, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 82.603558, 0.227208, 110, -17, 10)
-	checkRow(2, krampusFrameID, "XL", foxFork51ID, 15, scoring.FitsAll, 82.036517, 0.241906, 110, -17, 5)
-	checkRow(3, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 81.324723, 0.121191, 110, -17, 10)
-	checkRow(4, krampusFrameID, "XL", foxForkID, 25, scoring.FitsAll, 81.281365, 0.186563, 110, -17, 15)
-	checkRow(5, krampusFrameID, "XL", foxFork51ID, 25, scoring.FitsAll, 79.863568, 0.007809, 110, -17, 15)
-	checkRow(9, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 78.131937, 1.015032, 120, -17, 5)
-	checkRow(12, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 76.852325, 0.741170, 90, -17, 15)
-	checkRow(14, fenrirFrameID, "XL", sidForkID, 20, scoring.FitsGrip, 68.479876, 0.578741, 120, -30, 0)
-	checkRow(21, fenrirFrameID, "L", sidForkID, 20, scoring.FitsNeither, 58.531310, 1.616431, 120, -20, 0)
-	checkRow(25, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 54.271845, 1.897639, 120, -30, 0)
+	checkRow(0, krampusFrameID, "XL", foxForkID, 15, scoring.FitsAll, 82.452936740, 0.309902, 110, -17, 5)
+	checkRow(1, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 82.106516583, 0.227208, 110, -17, 10)
+	checkRow(2, krampusFrameID, "XL", foxFork51ID, 15, scoring.FitsAll, 81.523275, 0.241906, 110, -17, 5)
+	checkRow(3, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 80.791144, 0.121191, 110, -17, 10)
+	checkRow(4, krampusFrameID, "XL", foxForkID, 25, scoring.FitsAll, 80.746547, 0.186563, 110, -17, 15)
+	checkRow(5, krampusFrameID, "L", foxFork51ID, 20, scoring.FitsAll, 79.999233201, 0.909793, 120, -10, 0)
+	checkRow(7, krampusFrameID, "XL", foxFork51ID, 25, scoring.FitsAll, 79.288241860, 0.007809, 110, -17, 15)
+	checkRow(9, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 79.214499438, 1.015032, 120, -17, 5)
+	checkRow(12, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 76.190962862, 0.741170, 90, -17, 15)
+	checkRow(14, fenrirFrameID, "XL", sidForkID, 20, scoring.FitsGrip, 67.579301041, 0.578741, 120, -30, 0)
+	checkRow(21, fenrirFrameID, "L", sidForkID, 20, scoring.FitsNeither, 57.346490015, 1.616431, 120, -20, 0)
+	checkRow(25, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 52.965326725, 1.897639, 120, -30, 0)
 }
 
 func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
@@ -366,7 +367,7 @@ func TestRankAllHandlebars(t *testing.T) {
 		}
 	}
 	assertRows(t, ranking.Rows[:1], []wantRow{
-		{krampusFrameID, "XL", foxForkID, 25, scoring.FitsAll, 84.089299, 0.647636, 90, -17, 0, true, 1},
+		{krampusFrameID, "XL", foxForkID, 25, scoring.FitsAll, 83.634707234, 0.647636, 90, -17, 0, true, 1},
 	})
 }
 

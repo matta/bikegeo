@@ -73,6 +73,7 @@ type bikeView struct {
 	ViewLinks              []diagramViewLink
 	DrawScale              float64 // view width / whole-bike width; 1 for the whole bike
 	UnitsPerPx             float64 // SVG units per on-screen px at the nominal width
+	PostInsertionWarning   string
 	MinPostInsertionMm     float64
 	MaxPostInsertionMm     float64
 	PostTotalLengthMm      float64
@@ -244,6 +245,7 @@ func makePostSetbackView(f assembly.PostSetbackFitting) postSetbackView {
 type saddleFittingView struct {
 	TargetX, TargetY, MissX, MissY, MissMm float64 // miss: target − the submitted build's BRP
 	InsertionMm, RailOffsetMm, RailLimitMm float64 // fitted values; ±RailLimitMm range
+	PostInsertionWarning                   string
 	LimitedBy                              []bounds.InputField
 	Centered                               postSetbackView  // rails centered
 	Reach                                  *postSetbackView // rails held at the fitted offset; nil unless saddle fitting is limited
@@ -325,7 +327,7 @@ func fitTierLegend() []fitTierLegendItem {
 	return legend
 }
 
-// buildAttributeHeaders labels the 12 attribute score columns with their weights.
+// buildAttributeHeaders labels the 11 attribute score columns with their weights.
 func buildAttributeHeaders(w scoring.ScoreWeights) []buildAttributeHeader {
 	weight := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 	return []buildAttributeHeader{
@@ -338,7 +340,6 @@ func buildAttributeHeaders(w scoring.ScoreWeights) []buildAttributeHeader {
 		{scoring.AttrSpacers, "Spacers (" + weight(w.Spacers) + ")"},
 		{scoring.AttrSaddleRailOffset, "Rail (" + weight(w.SaddleRailOffset) + ")"},
 		{scoring.AttrRcWbRatio, "RC/WB (" + weight(w.RcWbRatio) + ")"},
-		{scoring.AttrSeatpostInsertion, "Post (" + weight(w.SeatpostInsertion) + ")"},
 		{scoring.AttrLeveledBbDrop, "BB drop (" + weight(w.LeveledBbDrop) + ")"},
 		{scoring.AttrTrail, "Trail (" + weight(w.Trail) + ")"},
 	}
@@ -437,6 +438,23 @@ func formatFormFloat(v float64) string {
 	return s
 }
 
+// postInsertionWarning describes how much insertion travel remains toward each
+// nearby physical stop. The limit estimates depend on frame and post dimensions.
+func postInsertionWarning(insertion bounds.BoundStatus) string {
+	const warningMarginMm = 30
+	var margins []string
+	if marginMm := insertion.Value - insertion.Min; marginMm <= warningMarginMm {
+		margins = append(margins, fmt.Sprintf("%.1f mm to minimum insertion", marginMm))
+	}
+	if marginMm := insertion.Max - insertion.Value; marginMm <= warningMarginMm {
+		margins = append(margins, fmt.Sprintf("%.1f mm to maximum insertion", marginMm))
+	}
+	if len(margins) == 0 {
+		return ""
+	}
+	return "Check seatpost insertion · " + strings.Join(margins, ", ") + " (limits approximate, ±5 mm)"
+}
+
 // buildBikeView renders the placed bike for the parsed query.
 func buildBikeView(
 	parsed query.Bike,
@@ -452,6 +470,7 @@ func buildBikeView(
 	}, "", "")
 	v.PageTitle = v.BikeName + " — bikegeo"
 	v.HasBuild = true
+	v.PostInsertionWarning = postInsertionWarning(bike.Bounds.SeatpostInsertion)
 	v.DefaultsURL = query.DefaultBike().WithView(string(diagram.View)).URL()
 	v.BasisForkURL = parsed.WithView(string(diagram.View)).WithBasisFork().URL()
 	if parsed.BrpTarget != nil || parsed.GripTarget != nil {

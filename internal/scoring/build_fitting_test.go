@@ -186,7 +186,7 @@ func TestFitBuildsFreeBuild(t *testing.T) {
 		t.Errorf("best R = %v", fit.Builds[0].Score.GripR)
 	}
 	for _, a := range fit.Builds[0].Score.Attributes {
-		saddle := slices.Contains([]scoring.AttributeName{scoring.AttrSaddleBrpY, scoring.AttrSaddleBrpX, scoring.AttrSaddleRailOffset, scoring.AttrSeatpostInsertion}, a.Attribute)
+		saddle := slices.Contains([]scoring.AttributeName{scoring.AttrSaddleBrpY, scoring.AttrSaddleBrpX, scoring.AttrSaddleRailOffset}, a.Attribute)
 		if a.Active == saddle {
 			t.Errorf("%s Active = %v without BRP", a.Attribute, a.Active)
 		}
@@ -225,7 +225,7 @@ func TestFitBuildsForwardAndRankOrder(t *testing.T) {
 	wantOrder := []scoring.AttributeName{
 		scoring.AttrHandGrip, scoring.AttrSaddleBrpY, scoring.AttrSaddleBrpX, scoring.AttrStem,
 		scoring.AttrHandlebarSweep, scoring.AttrForkSag, scoring.AttrSpacers, scoring.AttrSaddleRailOffset,
-		scoring.AttrRcWbRatio, scoring.AttrSeatpostInsertion, scoring.AttrLeveledBbDrop, scoring.AttrTrail,
+		scoring.AttrRcWbRatio, scoring.AttrLeveledBbDrop, scoring.AttrTrail,
 	}
 	for i, c := range fit.Builds {
 		cand := base
@@ -243,14 +243,14 @@ func TestFitBuildsForwardAndRankOrder(t *testing.T) {
 			got.RailPitchDeg != base.Saddle.RailPitchDeg || got.BarRollDeg != base.Handlebar.BarRollDeg {
 			t.Errorf("rank %d changed fixed inputs", i+1)
 		}
-		if len(c.Score.Attributes) != 12 {
+		if len(c.Score.Attributes) != 11 {
 			t.Fatalf("rank %d has %d attributes", i+1, len(c.Score.Attributes))
 		}
 		for j, a := range c.Score.Attributes {
 			if a.Attribute != wantOrder[j] {
 				t.Errorf("rank %d attribute %d = %s, want %s", i+1, j, a.Attribute, wantOrder[j])
 			}
-			if saddle := j == 1 || j == 2 || j == 7 || j == 9; a.Active == saddle {
+			if saddle := j == 1 || j == 2 || j == 7; a.Active == saddle {
 				t.Errorf("rank %d %s Active = %v", i+1, a.Attribute, a.Active)
 			}
 		}
@@ -513,11 +513,11 @@ func TestFitBuildsRefitsSaddlePerFork(t *testing.T) {
 		assertNear(t, "fitted rail offset", got.RailOffsetMm, 15, 1e-9)
 	}
 	requireRanks(t, full,
-		rank(scoring.FitsNeither, 58.531310, -20, 120, 0, 1.616431).onFork(2),
-		rank(scoring.FitsNeither, 57.980481, -30, 120, 0, 1.653153).onFork(2),
-		rank(scoring.FitsNeither, 57.437422, -30, 120, 5, 1.689357).onFork(2),
-		rank(scoring.FitsNeither, 55.768206, -30, 120, 0, 1.764743).onFork(0),
-		rank(scoring.FitsNeither, 55.430998, -30, 120, 0, 1.767563).onFork(1),
+		rank(scoring.FitsNeither, 57.346490, -20, 120, 0, 1.616431).onFork(2),
+		rank(scoring.FitsNeither, 56.779923, -30, 120, 0, 1.653153).onFork(2),
+		rank(scoring.FitsNeither, 56.221348, -30, 120, 5, 1.689357).onFork(2),
+		rank(scoring.FitsNeither, 54.504440, -30, 120, 0, 1.764743).onFork(0),
+		rank(scoring.FitsNeither, 54.157598, -30, 120, 0, 1.767563).onFork(1),
 	)
 	miss, _ := full.Builds[0].BrpMiss()
 	assertNear(t, "rank 1 miss", miss.Norm(), 56.197798, 1e-6)
@@ -529,10 +529,10 @@ func TestFitBuildsScoresBrpMissForSubmittedFork(t *testing.T) {
 	if fit.Evaluated != 70 {
 		t.Fatalf("evaluated %d, want 70", fit.Evaluated)
 	}
-	requireRanks(t, fit, rank(scoring.FitsNeither, 55.768206, -30, 120, 0, 1.764743))
+	requireRanks(t, fit, rank(scoring.FitsNeither, 54.504440, -30, 120, 0, 1.764743))
 	best := fit.Builds[0]
 	for name, want := range map[scoring.AttributeName]float64{
-		scoring.AttrSaddleBrpY: 100, scoring.AttrSaddleBrpX: 0, scoring.AttrSaddleRailOffset: 0, scoring.AttrSeatpostInsertion: 100,
+		scoring.AttrSaddleBrpY: 100, scoring.AttrSaddleBrpX: 0, scoring.AttrSaddleRailOffset: 0,
 	} {
 		assertNear(t, string(name), attrScore(t, best.Score, name).Score, want, 1e-5)
 	}
@@ -548,14 +548,14 @@ func TestFitBuildsFourTiersAndBasisFork(t *testing.T) {
 	if fit.Evaluated != 70 {
 		t.Fatalf("evaluated %d, want 70", fit.Evaluated)
 	}
-	requireRanks(t, fit, rank(scoring.FitsBRP, 68.295440, -30, 120, 0, 1.764743))
+	requireRanks(t, fit, rank(scoring.FitsBRP, 67.389595, -30, 120, 0, 1.764743))
 	assertNear(t, "rail offset score", attrScore(t, fit.Builds[0].Score, scoring.AttrSaddleRailOffset).Score, 25.490222, 1e-5)
 
 	two := mustFitBuildsWith(t, setback, target, twoBarOptions(), 5)
 	if two.Evaluated != 140 {
 		t.Fatalf("evaluated %d, want 140", two.Evaluated)
 	}
-	requireRanks(t, two, rank(scoring.FitsAll, 79.775329, -10, 120, 0, 0.536417).onBar(1))
+	requireRanks(t, two, rank(scoring.FitsAll, 79.197481, -10, 120, 0, 0.536417).onBar(1))
 
 	basis := mustFitBuilds(t, basisSetup(), assembly.FitTarget{HandGrip: &fitReportGrip}, 5)
 	requireRanks(t, basis, rank(scoring.FitsNeither, 69.082428, -20, 120, 0, 1.207581))
@@ -752,5 +752,61 @@ func TestPartOptionsValidation(t *testing.T) {
 	opts.Forks[0].LowerCup.StackMm = 0
 	if err := opts.Validate(); err == nil || !strings.Contains(err.Error(), "fork option 0 lower cup") {
 		t.Errorf("expected fork option lower cup error, got %v", err)
+	}
+}
+
+func TestInsertionTravelDoesNotImproveFitScore(t *testing.T) {
+	roomy := withCockpit(fenrirFittingSetup(), 70, 0, 10)
+	tight := roomy
+	tight.Frame.MaxPostInsertionMm = 190
+	placed := gripPlacement(t, roomy)
+	grip, brp := placed.Handlebar.HandGrip.Origin(), placed.Saddle.BRP.Origin()
+	target := assembly.FitTarget{HandGrip: &grip, BRP: &brp}
+
+	direct := func(setup testBikeSetup) scoring.BuildScore {
+		return mustScore(t, mustBuild(t, setup), target, 100)
+	}
+	if a, b := direct(roomy), direct(tight); !reflect.DeepEqual(a, b) || scoring.CompareFitRank(a, b) != 0 {
+		t.Fatalf("different insertion limits changed the same build's score: %v and %v", a.Total, b.Total)
+	}
+	options := fenrirPartOptions()
+	wide := mustFitBuildsWith(t, roomy, target, options, 5)
+	narrow := mustFitBuildsWith(t, tight, target, options, 5)
+	if len(wide.Builds) != 5 || len(narrow.Builds) != 5 {
+		t.Fatalf("got %d roomy and %d tight builds, want 5 each", len(wide.Builds), len(narrow.Builds))
+	}
+	for i, ranked := range wide.Builds {
+		other := narrow.Builds[i]
+		wideMargin := ranked.Placement.Bounds.SeatpostInsertion.MarginMm()
+		narrowMargin := other.Placement.Bounds.SeatpostInsertion.MarginMm()
+		if wideMargin <= 30 || narrowMargin >= 30 {
+			t.Fatalf("expected different insertion travel, got %.2f and %.2f mm", wideMargin, narrowMargin)
+		}
+		if ranked.Score.Tier != other.Score.Tier {
+			t.Errorf("build %d tier differs", i+1)
+		}
+		requireStemConfig(t, other, stemConfigOf(ranked.Placement.Settings))
+		assertNear(t, "ranked score", other.Score.Total, ranked.Score.Total, 1e-9)
+		assertNear(t, "ranked grip radius", other.Score.GripR, ranked.Score.GripR, 1e-9)
+		assertNear(t, "ranked BRP X miss", other.Score.BrpMissXMm, ranked.Score.BrpMissXMm, 1e-9)
+		assertNear(t, "ranked BRP Y miss", other.Score.BrpMissYMm, ranked.Score.BrpMissYMm, 1e-9)
+	}
+
+	deeper := roomy
+	deeper.Seatpost.InsertionMm = 225
+	brp = gripPlacement(t, deeper).Saddle.BRP.Origin()
+	reached := mustFitBuildsWith(t, roomy, target, options, 1).Builds[0]
+	limited := mustFitBuildsWith(t, tight, target, options, 1).Builds[0]
+	assertNear(t, "limited insertion", limited.Placement.Settings.PostInsertMm, tight.Frame.MaxPostInsertionMm, 1e-9)
+	limitedBRP := limited.Placement.Saddle.BRP.Origin()
+	assertNear(t, "signed horizontal miss", limited.Score.BrpMissXMm, target.BRP.X()-limitedBRP.X(), 1e-9)
+	assertNear(t, "signed vertical miss", limited.Score.BrpMissYMm, target.BRP.Y()-limitedBRP.Y(), 1e-9)
+	if limited.Score.BrpMissYMm >= 0 || limited.Score.Total >= reached.Score.Total {
+		t.Errorf("insertion stop should lower the score through a negative BRP Y miss, got %+v", limited.Score)
+	}
+	exactY := attrScore(t, reached.Score, scoring.AttrSaddleBrpY).Score
+	limitedY := attrScore(t, limited.Score, scoring.AttrSaddleBrpY).Score
+	if exactY != 100 || limitedY >= exactY {
+		t.Errorf("BRP Y scores = %.2f reached, %.2f limited", exactY, limitedY)
 	}
 }

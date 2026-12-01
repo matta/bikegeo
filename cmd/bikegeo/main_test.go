@@ -9,9 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // jsonPose decodes the exported fields of the CLI's pose JSON. The fields
@@ -38,7 +40,9 @@ type jsonResult struct {
 		HandlebarID string
 		Build       struct {
 			Placement struct {
+				Bounds   assembly.BuildBounds
 				Settings struct {
+					PostInsertMm float64
 					StemLengthMm float64
 					StemAngleDeg pose.Deg
 					SpacersMm    float64
@@ -58,7 +62,7 @@ type jsonResult struct {
 				Tier       string
 				Total      float64
 				GripR      float64
-				Attributes []json.RawMessage
+				Attributes []scoring.AttributeScore
 			}
 		}
 	}
@@ -113,6 +117,18 @@ func assertNear(t *testing.T, name string, got, want, tol float64) {
 	}
 }
 
+func assertScoreAttributes(t *testing.T, attributes []scoring.AttributeScore) {
+	t.Helper()
+	if len(attributes) != 11 {
+		t.Errorf("got %d attributes, want 11", len(attributes))
+	}
+	for _, attr := range attributes {
+		if attr.Attribute == "Seatpost insertion" {
+			t.Error("unexpected seatpost insertion score")
+		}
+	}
+}
+
 func TestRunCompareSingleRowJSON(t *testing.T) {
 	const q = "top_per_frame=0"
 	code, stdout, stderr := runCLI("compare", q)
@@ -137,10 +153,12 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if score.Tier != "fits_all" {
 		t.Errorf("Tier = %q, want fits_all", score.Tier)
 	}
-	assertNear(t, "Total", score.Total, 91.553287084, 1e-6)
+	assertNear(t, "Total", score.Total, 91.311952430, 1e-6)
 	assertNear(t, "GripR", score.GripR, 0.661466370, 1e-6)
-	if len(score.Attributes) != 12 {
-		t.Errorf("got %d attributes, want 12", len(score.Attributes))
+	assertScoreAttributes(t, score.Attributes)
+	ins := row.Build.Placement.Bounds.SeatpostInsertion
+	if ins.Min != 100 || ins.Max != 250 || ins.Value != row.Build.Placement.Settings.PostInsertMm {
+		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Build.Placement.Settings.PostInsertMm)
 	}
 	stem := row.Build.Placement.Settings
 	if stem.StemLengthMm != 100 || stem.StemAngleDeg != -10 || stem.SpacersMm != 0 {
@@ -178,7 +196,7 @@ func TestRunCompareAllBarsJSON(t *testing.T) {
 	if row.HandlebarID != "sqlab311_20_16_15" {
 		t.Errorf("HandlebarID = %q, want sqlab311_20_16_15", row.HandlebarID)
 	}
-	assertNear(t, "Total", row.Build.Score.Total, 93.517876162, 1e-6)
+	assertNear(t, "Total", row.Build.Score.Total, 93.332672624, 1e-6)
 }
 
 func TestRunCompareHelpAndUsage(t *testing.T) {
@@ -258,10 +276,7 @@ type jsonBike struct {
 			BRP jsonPose
 		}
 	}
-	Score *struct {
-		Tier  string
-		Total float64
-	}
+	Score   *scoring.BuildScore
 	Fitting *struct {
 		Placement struct {
 			Settings struct {
@@ -315,7 +330,10 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_neither" {
 		t.Fatalf("Score = %+v, want fits_neither", r.Score)
 	}
-	assertNear(t, "Total", r.Score.Total, 53.545302, 1e-5)
+	assertNear(t, "Total", r.Score.Total, 52.218025265, 1e-5)
+	assertScoreAttributes(t, r.Score.Attributes)
+	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, -45.6, 0.05)
+	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, 36.9, 0.05)
 	if r.Builds == nil || r.Builds.Evaluated != 749 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("Builds = %+v, want 749 evaluated, 5 builds", r.Builds)
 	}
@@ -332,8 +350,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_all" || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("winning = %+v", r)
 	}
-	assertNear(t, "winning Total", r.Score.Total, 91.553287084, 1e-6)
-	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 91.553287084, 1e-6)
+	assertNear(t, "winning Total", r.Score.Total, 91.311952430, 1e-6)
+	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 91.311952430, 1e-6)
 	code2, stdout2, stderr2 := runCLI("bike", winning)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)

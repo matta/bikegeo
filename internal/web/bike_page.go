@@ -536,11 +536,12 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 		fv.Saddle = &saddleFittingView{
 			TargetX: brp.X(), TargetY: brp.Y(),
 			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
-			InsertionMm:  fitted.PostInsertMm,
-			RailOffsetMm: fitted.RailOffsetMm,
-			RailLimitMm:  railLimit,
-			LimitedBy:    saddleLimits,
-			Centered:     makePostSetbackView(*res.SetbackCentered),
+			InsertionMm:          fitted.PostInsertMm,
+			PostInsertionWarning: postInsertionWarning(fitting.Placement.Bounds.SeatpostInsertion),
+			RailOffsetMm:         fitted.RailOffsetMm,
+			RailLimitMm:          railLimit,
+			LimitedBy:            saddleLimits,
+			Centered:             makePostSetbackView(*res.SetbackCentered),
 		}
 		if res.SetbackReach != nil {
 			r := makePostSetbackView(*res.SetbackReach)

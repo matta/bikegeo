@@ -2091,15 +2091,15 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 	}
 	attrs := doc.Find(`tr[data-build-breakdown-rank="1"] [data-build-attr]`)
 	breakdownHeaders := doc.Find("table.build-breakdown-table thead th")
-	if attrs.Length() != 12 || breakdownHeaders.Length() != 17 {
-		t.Fatalf("build attribute cells = %d, breakdown headers = %d; want 12 and 17", attrs.Length(), breakdownHeaders.Length())
+	if attrs.Length() != 11 || breakdownHeaders.Length() != 16 {
+		t.Fatalf("build attribute cells = %d, breakdown headers = %d; want 11 and 16", attrs.Length(), breakdownHeaders.Length())
 	}
-	for i, want := range []string{"Grip (6)", "BRP Y (6)", "BRP X (4)", "Stem (5)", "Sweep (3)", "Sag (3)", "Spacers (2)", "Rail (2)", "RC/WB (2)", "Post (1)", "BB drop (1)", "Trail (1)"} {
+	for i, want := range []string{"Grip (6)", "BRP Y (6)", "BRP X (4)", "Stem (5)", "Sweep (3)", "Sag (3)", "Spacers (2)", "Rail (2)", "RC/WB (2)", "BB drop (1)", "Trail (1)"} {
 		if got := breakdownHeaders.Eq(5 + i).Text(); got != want {
 			t.Errorf("attribute header %d = %q, want %q", i, got, want)
 		}
 	}
-	for i, want := range []string{"38.7", "—", "—", "0.0", "100.0", "100.0", "100.0", "—", "100.0", "—", "100.0", "95.1"} {
+	for i, want := range []string{"38.7", "—", "—", "0.0", "100.0", "100.0", "100.0", "—", "100.0", "100.0", "95.1"} {
 		if got := strings.TrimSpace(attrs.Eq(i).Text()); got != want {
 			t.Errorf("row 1 attribute %d = %q, want %q", i, got, want)
 		}
@@ -2225,11 +2225,11 @@ func TestBikeWorkbenchFitsBuildsAcrossAllBars(t *testing.T) {
 		t.Errorf("build count note = %q", got)
 	}
 	want := []barOptionRow{
-		{barFLX12x15, "120 mm, -7°", "0 mm", "0.93", "68.5"},
-		{barAlloy50, "120 mm, -30°", "0 mm", "0.61", "68.3"},
-		{barFLX12x15, "120 mm, -10°", "0 mm", "0.43", "67.8"},
-		{barFLX16x30, "120 mm, -20°", "0 mm", "0.96", "67.7"},
-		{barAlloy50, "120 mm, -30°", "5 mm", "0.98", "67.7"},
+		{barFLX12x15, "120 mm, -7°", "0 mm", "0.93", "67.6"},
+		{barAlloy50, "120 mm, -30°", "0 mm", "0.61", "67.4"},
+		{barFLX12x15, "120 mm, -10°", "0 mm", "0.43", "66.9"},
+		{barFLX16x30, "120 mm, -20°", "0 mm", "0.96", "66.8"},
+		{barAlloy50, "120 mm, -30°", "5 mm", "0.98", "66.7"},
 	}
 	assertBarOptionRows(t, doc, want)
 	if got := buildCell(doc.Find(`tr[data-build-rank="1"]`), "tier"); got != "Fits grip" {
@@ -2399,7 +2399,7 @@ func TestBikeWorkbenchAppliesFreeScoredBuild(t *testing.T) {
 func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726")
 	row := doc.Find(`tr[data-build-rank="1"]`)
-	for name, want := range map[string]string{"tier": "Fits neither", "score": "59.1", "brp-miss": "(-32.5, +0.0) mm"} {
+	for name, want := range map[string]string{"tier": "Fits neither", "score": "57.9", "brp-miss": "(-32.5, +0.0) mm"} {
 		if got := buildCell(row, name); got != want {
 			t.Errorf("row 1 %s = %q, want %q", name, got, want)
 		}
@@ -2948,11 +2948,11 @@ func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&fork_options=all&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726")
 	cells := []string{"fork", "stem", "spacers", "score"}
 	want := [][]string{
-		{forkFirestarter, "120 mm, -17°", "0 mm", "70.7", "0.0"},
-		{forkKrampus483, "120 mm, -20°", "0 mm", "68.0", "0.0"},
-		{forkFirestarter, "120 mm, -20°", "0 mm", "67.6", "0.0"},
-		{forkSID51_20, "120 mm, -20°", "0 mm", "67.5", "0.0"},
-		{forkSklar, "120 mm, -20°", "0 mm", "67.4", "0.0"},
+		{forkFirestarter, "120 mm, -17°", "0 mm", "69.9", "0.0"},
+		{forkKrampus483, "120 mm, -20°", "0 mm", "67.1", "0.0"},
+		{forkFirestarter, "120 mm, -20°", "0 mm", "66.7", "0.0"},
+		{forkSID51_20, "120 mm, -20°", "0 mm", "66.6", "0.0"},
+		{forkSklar, "120 mm, -20°", "0 mm", "66.5", "0.0"},
 	}
 	assertForkOptionRows(t, doc, cells, "Saddle BRP X", want)
 	if got := buildCell(doc.Find(`tr[data-build-rank="1"]`), "brp-miss"); got != "(-41.2, +0.0) mm" {
@@ -2985,17 +2985,17 @@ func TestBikeWorkbenchForkOptionsAndBarOptions(t *testing.T) {
 	if got := evaluated.Parent().Text(); !strings.Contains(got, "fork, handlebar, stem, and spacer combinations") {
 		t.Errorf("build count note = %q", got)
 	}
-	const summary = "359520 fork, handlebar, stem, and spacer combinations placed; top 5 by fit tier and 0–100 weighted score (total weight 36). The saddle is refitted for each fork."
+	const summary = "359520 fork, handlebar, stem, and spacer combinations placed; top 5 by fit tier and 0–100 weighted score (total weight 35). The saddle is refitted for each fork."
 	if got := doc.Find("[data-build-summary]").Text(); got != summary {
 		t.Errorf("build summary = %q, want %q", got, summary)
 	}
 	const flx12x15 = "SQlab 311 FL-X Carbon 12°, 15 mm rise (740 mm)"
 	assertForkOptionRows(t, doc, []string{"bar", "fork", "stem", "spacers", "score"}, "", [][]string{
-		{flx12x15, "Fox Float 34 120mm, 15% sag (516/51)", "120 mm, -17°", "0 mm", "70.2"},
-		{flx12x15, "Fox Float 34 120mm, 15% sag (516/44)", "120 mm, -17°", "0 mm", "69.8"},
-		{flx12x15, "RockShox SID 120mm, 15% sag (516/44)", "120 mm, -17°", "0 mm", "69.8"},
-		{flx12x15, "Fox 36 SL 120mm, 20% sag (512/44)", "120 mm, -17°", "0 mm", "69.5"},
-		{flx12x15, "RockShox Pike 120mm, 15% sag (513/44)", "120 mm, -17°", "0 mm", "69.3"},
+		{flx12x15, "Fox Float 34 120mm, 15% sag (516/51)", "120 mm, -17°", "0 mm", "69.4"},
+		{flx12x15, "Fox Float 34 120mm, 15% sag (516/44)", "120 mm, -17°", "0 mm", "68.9"},
+		{flx12x15, "RockShox SID 120mm, 15% sag (516/44)", "120 mm, -17°", "0 mm", "68.9"},
+		{flx12x15, "Fox 36 SL 120mm, 20% sag (512/44)", "120 mm, -17°", "0 mm", "68.7"},
+		{flx12x15, "RockShox Pike 120mm, 15% sag (513/44)", "120 mm, -17°", "0 mm", "68.4"},
 	})
 }
 
@@ -3288,7 +3288,7 @@ func TestBikeWorkbenchBuildTiersAndLegend(t *testing.T) {
 	if got, _ := row.Find("[data-fit-tier]").Attr("data-fit-tier"); got != "fits_brp" {
 		t.Errorf("row 1 data-fit-tier = %q, want fits_brp", got)
 	}
-	for name, want := range map[string]string{"tier": "Fits BRP", "score": "74.1", "brp-miss": "(+0.0, +0.0) mm"} {
+	for name, want := range map[string]string{"tier": "Fits BRP", "score": "73.4", "brp-miss": "(+0.0, +0.0) mm"} {
 		if got := buildCell(row, name); got != want {
 			t.Errorf("row 1 %s = %q, want %q", name, got, want)
 		}
@@ -3303,7 +3303,7 @@ func TestBikeWorkbenchBuildTiersAndLegend(t *testing.T) {
 		t.Errorf("all-bars row 1 data-fit-tier = %q, want fits_all", got)
 	}
 	for name, want := range map[string]string{
-		"tier": "Fits all", "score": "83.5", "bar": barFLX12x15, "stem": "120 mm, -7°", "spacers": "0 mm", "oval-r": "0.93",
+		"tier": "Fits all", "score": "83.0", "bar": barFLX12x15, "stem": "120 mm, -7°", "spacers": "0 mm", "oval-r": "0.93",
 	} {
 		if got := buildCell(row, name); got != want {
 			t.Errorf("all-bars row 1 %s = %q, want %q", name, got, want)
@@ -3313,8 +3313,8 @@ func TestBikeWorkbenchBuildTiersAndLegend(t *testing.T) {
 		t.Errorf("all-bars row 1 rail score = %q, want 70.1", got)
 	}
 	bdRow := doc.Find(`tr[data-build-breakdown-rank="1"]`)
-	if n := bdRow.Find("[data-build-attr]").Length(); n != 12 {
-		t.Errorf("attribute cells = %d, want 12", n)
+	if n := bdRow.Find("[data-build-attr]").Length(); n != 11 {
+		t.Errorf("attribute cells = %d, want 11", n)
 	}
 	bdRow.Find("[data-build-attr]").Each(func(i int, cell *goquery.Selection) {
 		if strings.TrimSpace(cell.Text()) == "—" {
@@ -3613,15 +3613,15 @@ func TestBikeSubmittedBuildScore(t *testing.T) {
 		t.Errorf("tier = %q, want fits_neither", got)
 	}
 	for name, want := range map[string]string{
-		"submitted-score": "53.5", "submitted-oval-r": "9.19", "submitted-brp-miss": "(-45.6, +36.9) mm",
+		"submitted-score": "52.2", "submitted-oval-r": "9.19", "submitted-brp-miss": "(-45.6, +36.9) mm",
 	} {
 		if got := metricText(doc, name); got != want {
 			t.Errorf("default %s = %q, want %q", name, got, want)
 		}
 	}
 	cells := attrCells(doc)
-	if len(cells) != 12 {
-		t.Errorf("attribute cells = %d, want 12", len(cells))
+	if len(cells) != 11 {
+		t.Errorf("attribute cells = %d, want 11", len(cells))
 	}
 	for name, got := range cells {
 		if got == "—" {
@@ -3637,13 +3637,13 @@ func TestBikeSubmittedBuildScore(t *testing.T) {
 	if got, _ := win.Find(`[data-submitted-tier]`).Attr("data-submitted-tier"); got != "fits_all" {
 		t.Errorf("winning tier = %q, want fits_all", got)
 	}
-	for name, want := range map[string]string{"submitted-score": "91.6", "submitted-oval-r": "0.66", "submitted-brp-miss": "(+0.0, +0.0) mm"} {
+	for name, want := range map[string]string{"submitted-score": "91.3", "submitted-oval-r": "0.66", "submitted-brp-miss": "(+0.0, +0.0) mm"} {
 		if got := metricText(win, name); got != want {
 			t.Errorf("winning %s = %q, want %q", name, got, want)
 		}
 	}
 	top := win.Find(`tr[data-build-rank="1"]`)
-	for cell, want := range map[string]string{"tier": "Fits all", "score": "91.6", "oval-r": "0.66", "brp-miss": "(+0.0, +0.0) mm"} {
+	for cell, want := range map[string]string{"tier": "Fits all", "score": "91.3", "oval-r": "0.66", "brp-miss": "(+0.0, +0.0) mm"} {
 		if got := buildCell(top, cell); got != want {
 			t.Errorf("winning rank 1 %s = %q, want %q", cell, got, want)
 		}
@@ -3662,7 +3662,7 @@ func TestBikeSubmittedBuildScore(t *testing.T) {
 	inactive := 0
 	for name, got := range attrCells(cleared) {
 		switch name {
-		case "Saddle BRP Y", "Saddle BRP X", "Saddle rail offset", "Seatpost insertion":
+		case "Saddle BRP Y", "Saddle BRP X", "Saddle rail offset":
 			if got != "—" {
 				t.Errorf("saddle attribute %q = %q, want —", name, got)
 			}
@@ -3673,8 +3673,8 @@ func TestBikeSubmittedBuildScore(t *testing.T) {
 			}
 		}
 	}
-	if inactive != 4 {
-		t.Errorf("inactive saddle attributes = %d, want 4", inactive)
+	if inactive != 3 {
+		t.Errorf("inactive saddle attributes = %d, want 3", inactive)
 	}
 
 	off := loadBikeDoc(t, "/bike?stem_length=65&stem_angle=-6")
@@ -4001,6 +4001,34 @@ func TestBikeHTMLAccessibilityAndNoJS(t *testing.T) {
 				}
 				seenLabels[lbl] = true
 			})
+		})
+	}
+}
+
+func TestBikeSelectedInsertionWarning(t *testing.T) {
+	for _, tc := range []struct {
+		insertion, want string
+	}{
+		{"100", "0.0 mm to minimum insertion"},
+		{"130", "30.0 mm to minimum insertion"},
+		{"130.1", ""},
+		{"259.9", ""},
+		{"260", "30.0 mm to maximum insertion"},
+		{"290", "0.0 mm to maximum insertion"},
+	} {
+		t.Run(tc.insertion, func(t *testing.T) {
+			doc := loadBikeDoc(t, "/bike?post=setback_0&brp=off&grip=off&post_insert="+tc.insertion)
+			note := doc.Find(`[data-note="post-insertion-warning"]`)
+			if tc.want == "" {
+				if note.Length() != 0 {
+					t.Errorf("unexpected warning %q", note.Text())
+				}
+				return
+			}
+			want := "Check seatpost insertion · " + tc.want + " (limits approximate, ±5 mm)"
+			if got := note.Text(); got != want {
+				t.Errorf("warning = %q, want %q", got, want)
+			}
 		})
 	}
 }
