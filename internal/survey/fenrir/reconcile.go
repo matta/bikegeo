@@ -191,18 +191,18 @@ func (rr *ReconciliationReport) FormatText() string {
 	fmt.Fprintf(&b, "Resting Fork A2C: %.2f mm -> Dynamic Fork A2C (16 mm sag): %.2f mm | Fork Sag Pitch Delta: %+.3f°\n",
 		rr.RestingForkA2cMm, rr.DynamicForkA2cMm, rr.ForkSagPitchDeg)
 
-	b.WriteString("\nSolved Fit Landmarks (BB = (0, 0), +X forward, +Y up, ±1σ):\n")
-	fmt.Fprintf(&b, "  - Static BRP          : (%7.2f ± %.2f, %7.2f ± %.2f) mm\n",
+	b.WriteString("\nSolved Fit Landmarks (BB = (0, 0), +X forward, +Y up; ± is 1σ, about twice that at roughly 95%):\n")
+	fmt.Fprintf(&b, "  - Static BRP          : (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ\n",
 		rr.StaticBRP.X, rr.StaticBRP.SigmaX, rr.StaticBRP.Y, rr.StaticBRP.SigmaY)
-	fmt.Fprintf(&b, "  - Static HB           : (%7.2f ± %.2f, %7.2f ± %.2f) mm\n",
+	fmt.Fprintf(&b, "  - Static HB           : (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ\n",
 		rr.StaticHB.X, rr.StaticHB.SigmaX, rr.StaticHB.Y, rr.StaticHB.SigmaY)
-	fmt.Fprintf(&b, "  - Dynamic BRP         : (%7.2f ± %.2f, %7.2f ± %.2f) mm  [includes Redshift (-6, +5) mm post sag]\n",
+	fmt.Fprintf(&b, "  - Dynamic BRP         : (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ  [includes Redshift (-6, +5) mm post sag]\n",
 		rr.DynamicBRP.X, rr.DynamicBRP.SigmaX, rr.DynamicBRP.Y, rr.DynamicBRP.SigmaY)
-	fmt.Fprintf(&b, "  - Dynamic HB          : (%7.2f ± %.2f, %7.2f ± %.2f) mm\n",
+	fmt.Fprintf(&b, "  - Dynamic HB          : (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ\n",
 		rr.DynamicHB.X, rr.DynamicHB.SigmaX, rr.DynamicHB.Y, rr.DynamicHB.SigmaY)
-	fmt.Fprintf(&b, "  - Clamp -> HB (static): (%7.2f ± %.2f, %7.2f ± %.2f) mm\n",
+	fmt.Fprintf(&b, "  - Clamp -> HB (static): (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ\n",
 		rr.ClampToHBStatic.X, rr.ClampToHBStatic.SigmaX, rr.ClampToHBStatic.Y, rr.ClampToHBStatic.SigmaY)
-	fmt.Fprintf(&b, "  - Clamp -> HB (dyn)   : (%7.2f ± %.2f, %7.2f ± %.2f) mm\n",
+	fmt.Fprintf(&b, "  - Clamp -> HB (dyn)   : (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ\n",
 		rr.ClampToHBDynamic.X, rr.ClampToHBDynamic.SigmaX, rr.ClampToHBDynamic.Y, rr.ClampToHBDynamic.SigmaY)
 
 	b.WriteString("\nFrame & Fork Agreement vs. Catalog Placement:\n")

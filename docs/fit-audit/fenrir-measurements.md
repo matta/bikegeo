@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0–3 are complete. The as-ridden fit targets are static BRP (−221.3, 725.3) mm and HB (444.4, 748.7) mm from BB, each within about ±1.7 mm. The frame agrees with the catalog model; the front axle sits about 3 mm behind it, which Matt accepted. Every output that feeds a decision now meets its needed precision, so the frame measurements are done (2026-11-30). The saddle is off the bike, with restore marks recorded. Next: Phase 4 (optional, stock Redshift head) or Phase 5 (stem off). Details are in [Analysis after measuring](#analysis-after-measuring) and the [workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup).
+Phases 0–3 are complete. The as-ridden fit targets are static BRP (−221.3, 725.3) mm and HB (444.4, 748.7) mm from BB, each within about ±1.7 mm at 1σ, so about ±3.4 mm at roughly 95%. The frame agrees with the catalog model; the front axle sits about 3 mm behind it, which Matt accepted. Every output that feeds a decision now meets its needed precision, so the frame measurements are done (2026-11-30). The saddle is off the bike, with restore marks recorded. Next: Phase 4 (optional, stock Redshift head) or Phase 5 (stem off). Details are in [Analysis after measuring](#analysis-after-measuring) and the [workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup).
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
