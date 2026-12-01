@@ -28,12 +28,6 @@ Fairlight Holt 2.0, from `internal/frames/fairlight_holt_2.go`.
 
 Custom-formed Reynolds 853 steel 29er XC/downcountry hardtail designed around a 100-120mm suspension fork (published baseline: RockShox SID 120mm with 20% sag = 507mm sagged / 531mm static A2C, 44mm offset) and an EC44 lower headset cup (ZS44/28.6 | EC44/40 with 12mm basis spacer [edited]). Compatible with Shimano and SRAM 1x MTB groupsets (single ring only, 55mm chainline max 38T, 52mm chainline max 32T). Features T47 73mm threaded BB, 30.9mm seatpost with Hope 33.4mm custom clamp, 148x12mm Boost rear spacing, post-mount 160mm native rear rotor (180mm with adaptor), and 29" native wheel compatibility.
 
-## moots-mountaineer
-
-Moots Mountaineer, from `internal/frames/moots_mountaineer.go`.
-
-Handcrafted titanium micro-suspension trail mountain bike featuring Moots' signature YBB micro-suspension unit at the rear and designed around a 120mm suspension fork. Features oversized seamless 3Al-2.5V titanium with proprietary double-butted tubing, 44mm straight head tube (Chris King InSet 7, ZS44/EC44), 73mm English threaded BB, 30.9mm seatpost with stealth dropper routing, SRAM UDH dropouts (12x148mm Boost spacing), clearance for up to 29x2.6" tires, and 3 water bottle locations. Published geometry is based on a 120mm fork (baseline 531mm static A2C, 44mm offset) paired with an EC44 lower headset cup. Wheelbase numbers are derived from horizontal rear center plus front center as Moots does not publish wheelbase.
-
 ## otso-fenrir-stainless
 
 Otso Fenrir Stainless, from `internal/frames/otso_fenrir_stainless.go`.

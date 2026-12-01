@@ -3354,8 +3354,8 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike")
 	frames := catalog.Frames()
 	options := doc.Find(`select[name="frame"] option`)
-	if options.Length() != 19 || len(frames) != 19 {
-		t.Fatalf("frame options = %d (catalog %d), want 19", options.Length(), len(frames))
+	if options.Length() != 18 || len(frames) != 18 {
+		t.Fatalf("frame options = %d (catalog %d), want 18", options.Length(), len(frames))
 	}
 	for i, f := range frames {
 		opt := options.Eq(i)
@@ -3480,8 +3480,8 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 		if selFrame.Length() != 1 || strings.TrimSpace(selFrame.Text()) != "Invalid: nope" {
 			t.Errorf("unknown frame selected = %d %q, want 1 'Invalid: nope'", selFrame.Length(), selFrame.Text())
 		}
-		if got := frameDoc.Find(`select[name="frame"] option`).Length(); got != 20 {
-			t.Errorf("error page frame options = %d, want 20", got)
+		if got := frameDoc.Find(`select[name="frame"] option`).Length(); got != 19 {
+			t.Errorf("error page frame options = %d, want 19", got)
 		}
 		sizeDoc := loadBikeDocStatus(t, "/bike?size=XXL", http.StatusBadRequest)
 		if got, _ := sizeDoc.Find(`select[name="size"]`).Attr("aria-invalid"); got != "true" {
@@ -3531,10 +3531,6 @@ func TestBikeSlidingDropoutsAndUnpublishedWheelbase(t *testing.T) {
 		t.Error("basis page must explain the published chainstay")
 	}
 
-	moots := loadBikeDoc(t, "/bike?frame=moots-mountaineer&size=M")
-	if strings.Contains(moots.Text(), "(Published") {
-		t.Error("unpublished wheelbase must not print (Published ...)")
-	}
 	fenrir := loadBikeDoc(t, "/bike")
 	if strings.Contains(fenrir.Text(), "(Published") {
 		t.Error("Fenrir unpublished wheelbase must not print (Published ...)")

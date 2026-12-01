@@ -213,7 +213,6 @@ func Frames() []Frame {
 		binaryKinetik(),
 		eskerHayduke(),
 		fairlightHolt2(),
-		mootsMountaineer(),
 		otsoFenrirStainlessMiddle(),
 		otsoFenrirStainlessRear(),
 		revelElJefe(),

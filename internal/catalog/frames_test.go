@@ -34,18 +34,18 @@ func mustSize(t *testing.T, f catalog.Frame, name string) catalog.FrameSize {
 	return s
 }
 
-// TestFramesRegistry checks the 19 frames, their order, and their size counts.
+// TestFramesRegistry checks the 18 frames, their order, and their size counts.
 func TestFramesRegistry(t *testing.T) {
 	want := map[string]int{
 		"binary-havok": 5, "binary-kinetik": 6, "esker-hayduke": 4, "fairlight-holt-2": 4,
-		"moots-mountaineer": 4, "otso-fenrir-stainless": 5, "otso-fenrir-stainless-rear": 5, "revel-el-jefe": 4,
+		"otso-fenrir-stainless": 5, "otso-fenrir-stainless-rear": 5, "revel-el-jefe": 4,
 		"salsa-cutthroat": 5, "salsa-fargo": 5, "seven-custom": 1, "seven-expedition-926d": 24,
 		"seven-expedition-926f": 24, "sklar-pbj": 5, "sour-pasta-party": 4, "surly-ecr": 3,
 		"surly-krampus": 4, "tumbleweed-sunliner": 4, "turner-venn-ti": 4,
 	}
 	frames := catalog.Frames()
-	if len(frames) != 19 {
-		t.Fatalf("got %d frames, want 19", len(frames))
+	if len(frames) != 18 {
+		t.Fatalf("got %d frames, want 18", len(frames))
 	}
 	total := 0
 	for i, f := range frames {
@@ -59,8 +59,8 @@ func TestFramesRegistry(t *testing.T) {
 		}
 		total += len(f.Sizes)
 	}
-	if total != 120 {
-		t.Errorf("got %d sizes, want 120", total)
+	if total != 116 {
+		t.Errorf("got %d sizes, want 116", total)
 	}
 	if _, ok := catalog.FrameByID("otso-fenrir-stainless"); !ok {
 		t.Error(`FrameByID("otso-fenrir-stainless") not found`)
@@ -297,8 +297,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 3049 || bases != 120 {
-		t.Errorf("got %d fork-list and %d basis placements, want 3049 and 120", placements, bases)
+	if placements != 2949 || bases != 116 {
+		t.Errorf("got %d fork-list and %d basis placements, want 2949 and 116", placements, bases)
 	}
 }
 

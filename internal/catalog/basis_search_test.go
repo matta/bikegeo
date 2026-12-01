@@ -262,15 +262,6 @@ func TestBasisSearchCatalogFrames(t *testing.T) {
 				{A2cMm: 481.5, RakeMm: 51, Passes: true, AxleHeightExcess: -1.9294, HasWheelbase: true, WheelbaseExcess: -2.5240},
 			},
 		},
-		{
-			id: "moots-mountaineer", rake: 44, compare: []float64{44, 51},
-			minA2c: 505.9346, maxA2c: 508.3849, minimaxA2c: 507.1598, roundedA2c: 507.0,
-			a2cRange: basisRange{504.20, 510.15}, rakeRange: basisRange{36.35, 51.10},
-			wantEval: []basisEval{
-				{A2cMm: 507.0, RakeMm: 44, Passes: true, AxleHeightExcess: -2.6133, HasWheelbase: false, WheelbaseExcess: math.NaN()},
-				{A2cMm: 507.0, RakeMm: 51, Passes: true, AxleHeightExcess: -0.0476, HasWheelbase: false, WheelbaseExcess: math.NaN()},
-			},
-		},
 	}
 
 	for _, tc := range cases {
