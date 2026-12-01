@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0, 1 and 2 are complete: the axle line (HM10–HM11), the board warp (HM17, HM28–HM29) and the glass (HM30, HM39). Phase 3 has the BB position (HM9, HM13–HM15), the BB-to-rear-axle distance (HM20–HM21), the fork checks (HM18–HM19, HM22–HM27), and the static BRP and saddle angle (HM31–HM39). The fork rests at about 515 mm, 6 mm below RockShox's 521 mm. Phase 3 also has the static HB (HM40–HM48) the bar clamp center (HM49–HM52) the wheelbase (HM53–HM54), the restore marks (HM55–HM56) and a plumb glass (HM57). HM58–HM62 are cockpit cross-checks, partly analyzed, and HM63–HM66 put HB 6–8 mm farther back than before. The retakes (HM67–HM69) resolve the HB difference, and HB, the bar clamp and the clamp-to-HB vector are revised. The chainstay is 450 mm direct (HM70), and the seat tube top is provisional (HM71–HM74). The saddle-tip reading to the head tube (HM75) is excluded as a likely misread. Tapes from the head tube top to the seat tube top (HM76) put reach at 407.8 ± 1.6 mm against the model's 409.0, and the whole head tube now agrees with the model. The front axle sits about 2.5 mm behind the model. Next: Matt decides whether to settle the front axle with a direct BB-to-front-axle tape before the jig comes down. [Workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup)
+Phases 0–2 are complete, and Phase 3's as-ridden fit targets are measured: static BRP (−220.7, 725.4) mm and HB (445.0, 748.7) mm from BB, each within about ±1.5 mm. The saddle is now off the bike, with restore marks recorded. The frame agrees with the catalog model within about 1.5σ, except the front axle, which sits about 2.5 mm behind it. Next: Matt decides whether to settle the front axle with a direct BB-to-front-axle tape before the jig comes down, then Phase 5. Details are in [Analysis after measuring](#analysis-after-measuring) and the [workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup).
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -19,13 +19,9 @@ The Drop Best isn't modeled. Measuring the saddle directly with it installed kee
 The phases below list facts to confirm, not procedures. Detailed procedures written in advance proved cumbersome and sometimes physically impossible, such as a tape that would pass through the saddle, or a ruler balanced on the soft saddle. So the work runs live, in conversation, with Matt at the bike:
 
 - **The agent** proposes the next fact to confirm. It says why the fact matters, how accurate it needs to be, and what will cross-check it.
-- When relaying a suggested measurement, describe both endpoints and the quantity it would clarify using the solver’s legend. For example, a straight-line reading from the center of the non-drive-side rear axle bolt (`rear_axle_nds`) to the frontmost outer edge of the head tube’s top face (`ht_top_fore_rim`) would narrow the uncertainty in static frame reach (`reach_static`), the horizontal distance from the bottom bracket to the center of that face.
 - **Matt** proposes how to measure it from what he sees and the tools at hand. His physical judgment about what gives a good reading leads.
 - **The agent** points out geometric problems with a method, using [Known pitfalls](#known-pitfalls), and otherwise goes with Matt's method. It suggests a method only when asked or when one is needed.
-- **Confirm unclear units before recording.** If a reported unit looks wrong or ambiguous (for example, mm vs. cm), stop and ask Matt to confirm it as a blocking step before writing to the log or plan. Never record a unit assumption, preserve an obvious unit slip verbatim, or log that a unit slip was corrected.
-- **After each reading** (once units are confirmed), the agent records the raw reading in [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), adds it to the 3D workshop model in [`internal/survey/fenrir/fenrir.go`](../../internal/survey/fenrir/fenrir.go), and runs `go run ./cmd/geosolve fenrir --suggest-next` (plus `go run ./cmd/geosolve fenrir-catalog` to check against the catalog frame). A reading is retaken only when the solver flags a blunder or a pair disagrees beyond its tolerance.
-- **This plan tracks workshop status and conclusions.** When a fact is confirmed, record its solved result, uncertainty, and HM reading IDs beside it here, and update the status at the top.
-- **No manual 2D projections in prose.** Let the 3D solver handle off-center points, board warp shims, bike yaw to the glass, handlebar steering turns, and uncertainty propagation, calling the real `bikegeo` placement code directly. Use temporary `scratch_*_test.go` tests in `internal/catalog` only for separate catalog probes, per [`AGENTS.md`](../../AGENTS.md).
+- **Recording, solver runs, units, and reporting** follow [`AGENTS.md`](AGENTS.md).
 
 ## Working agreement with Matt
 
@@ -36,8 +32,6 @@ These preferences are settled. Don't ask about them again.
 - **One jig setup.** The bike goes on the leveled board, held upright in Matt's bike stand, once. Order the work so it doesn't have to be set up again. The seatpost comes out and the stem comes off with the bike in place.
 - **Klein angle gauge readings are spot checks.** Holding a level and reading the gauge at once is awkward, so no result may depend on a Klein reading. Each angle a result needs is either worked out from lengths, or barely affects the result.
 - **Board warp.** Call the board's departure from flat its warp, not its height, which would suggest its thickness.
-- **Writing.** Use plain language that a bike-literate reader who isn't a software engineer can follow. Use bullets, not Markdown tables, because Matt reads these files as raw text. State where a convention comes from once, not repeatedly.
-- **Recording.** Keep the raw readings and how they were taken in the [measurement log](fenrir-measurements-manual.md), under `HM` IDs. Record numbers as read, before any subtraction, with confirmed units only—never record unit assumptions or unit-slip notes.
 
 ## Settled facts
 

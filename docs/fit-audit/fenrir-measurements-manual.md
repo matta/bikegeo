@@ -35,12 +35,7 @@ This document contains the manual measurements made against Matt's personal Otso
 
 # Fenrir check readings
 
-The running log for the [Fenrir physical check](fenrir-measurements.md). The plan lists the facts to confirm. Methods are settled during measurement, so each entry records how its reading was taken.
-
-- Give each reading the next free ID: HM1, HM2, and so on. IDs are unique and never reused, even if a reading is discarded.
-- An entry has the ID, the date, the fact it serves, a one-line method, and the raw values as read, before any subtraction. Give each repeat as R1, R2.
-- Never record an unconfirmed unit assumption, an obvious unit slip (such as mm vs. cm), or a note that a unit was corrected. Stop and ask Matt to confirm the unit first, then record only the confirmed value.
-- If a reading is discarded, keep its entry and add why.
+The running log for the [Fenrir physical check](fenrir-measurements.md). The plan lists the facts to confirm. Methods are settled during measurement, so each entry records how its reading was taken. Entry conventions are in [`AGENTS.md`](AGENTS.md).
 
 ## Phase 0: fork identification
 
@@ -153,7 +148,7 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM72 — BB above the same level.** **25.6 cm**. Matt's confidence is low, ±2 mm.
 - **HM73 — Glass to the top of the seat tube.** Horizontal, to its aft and fore sides: **66.2** and **69.4 cm**.
 - **HM74 — Rear axle above the same level as HM71–HM72.** **31.8 cm**. Matt's confidence is low, ±2 mm.
-- **HM75 — Saddle tip to the head tube's lowest point, straight line.** From the saddle tip (HM69) to the aft, lowest point of the head tube's bottom edge, on the frame, not including the headset cap: **57.6 cm**.
+- **HM75 — Saddle tip to the head tube's lowest point, straight line.** From the saddle tip (HM69) to the aft, lowest point of the head tube's bottom edge, on the frame, not including the headset cap: **57.6 cm**. Discarded 2026-11-30 as a likely misread: it put the head tube about 6 mm forward of what the fork, wheelbase, and chainstay allow, and HM76 later agreed with the model.
 - **HM76 — Head tube top to seat tube top, straight lines.** Saddle removed, which cleared the path. From the rear edge of the head tube's top face to the front and rear edges of the seat tube's top face: **53.8** and **57.2 cm**.
 
 ## Phase 4: stock Redshift head, saddle centered
