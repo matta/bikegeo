@@ -24,7 +24,7 @@ const (
 	// chart-independent 3D landmarks (without fork-offset or chart coupling).
 	FrameFree FrameMode = "free"
 	// FrameForkCoupled couples the front axle to the head tube via the SID's
-	// settled 44 mm offset (HM1), 12 mm lower cup (HM18), and 140 mm head tube,
+	// settled 44 mm offset (HM1), published lower headset stack, and measured 140 mm head tube,
 	// without assuming Otso's published reach, stack, HTA, STA, or chainstay.
 	FrameForkCoupled FrameMode = "fork_coupled"
 	// FrameCatalog places the bare frame and fork directly via catalog Otso
@@ -35,21 +35,21 @@ const (
 
 // Settled caliper and part dimensions from docs/fit-audit/fenrir-measurements-manual.md.
 const (
-	frontAxleBoltRadiusMm = 8.26 / 2.0  // HM11: 8.24, 8.28 mm
-	rearNdsBoltRadiusMm   = 18.50 / 2.0 // HM21: 18.5 mm non-drive axle bolt
-	rearDsBoreRadiusMm    = 6.18 / 2.0  // HM21: 6.18 mm drive hollow bore
-	crankNdsHalfWidthMm   = 47.76 / 2.0 // HM15: 47.77, 47.92, 47.59 mm
-	crankDsHalfWidthMm    = 48.39 / 2.0 // HM15: 48.17, 48.78, 48.21 mm
-	headTubeRadiusMm      = 50.0 / 2.0  // HM25, HM27: 50 mm OD
-	lowerCupRadiusMm      = 55.0 / 2.0  // HM25: 55 mm OD
-	lowerCupStackMm       = 12.0        // HM18: 12 mm EC44 lower cup
-	barClampRadiusMm      = 31.8 / 2.0  // Standard 31.8 mm bar clamp area
-	gripRadiusAtHbMm      = 33.83 / 2.0 // HM65: 6-reading caliper mean (33.83 mm)
-	levelHeightMm         = 57.0        // HM48: the long level's height
-	tSquareWidthMm        = 25.6        // HM59: T-square blade width
-	seatTubeRadiusMm      = 34.9 / 2.0  // Otso S1 Frame Specs: Ø34.9 mm seatpost clamp, the seat tube's outside diameter
-	sidPublishedRakeMm    = 44.0        // HM1: RockShox SID Ultimate 3P D1 offset
-	sidSeatedSagMm        = 16.0        // HM2: R1 = 16 mm, R2 = 16 mm seated sag
+	frontAxleBoltRadiusMm       = 8.26 / 2.0  // HM11: 8.24, 8.28 mm
+	rearNdsBoltRadiusMm         = 18.50 / 2.0 // HM21: 18.5 mm non-drive axle bolt
+	rearDsBoreRadiusMm          = 6.18 / 2.0  // HM21: 6.18 mm drive hollow bore
+	crankNdsHalfWidthMm         = 47.76 / 2.0 // HM15: 47.77, 47.92, 47.59 mm
+	crankDsHalfWidthMm          = 48.39 / 2.0 // HM15: 48.17, 48.78, 48.21 mm
+	headTubeRadiusMm            = 50.0 / 2.0  // HM25, HM27: 50 mm OD
+	lowerCupRadiusMm            = 55.0 / 2.0  // HM25: 55 mm OD
+	lowerHeadsetAssemblyStackMm = 12.25       // Wolf Tooth Premium EC assembled lower stack (internal/catalog/lower_cups.md).
+	barClampRadiusMm            = 31.8 / 2.0  // Standard 31.8 mm bar clamp area
+	gripRadiusAtHbMm            = 33.83 / 2.0 // HM65: 6-reading caliper mean (33.83 mm)
+	levelHeightMm               = 57.0        // HM48: the long level's height
+	tSquareWidthMm              = 25.6        // HM59: T-square blade width
+	seatTubeRadiusMm            = 34.9 / 2.0  // Otso S1 Frame Specs: Ø34.9 mm seatpost clamp, the seat tube's outside diameter
+	sidPublishedRakeMm          = 44.0        // HM1: RockShox SID Ultimate 3P D1 offset
+	sidSeatedSagMm              = 16.0        // HM2: R1 = 16 mm, R2 = 16 mm seated sag
 )
 
 func mustCatalogFenrirSizeL() parts.Frame {
@@ -73,7 +73,7 @@ func placeCatalogStaticAtA2c(frame parts.Frame, restingA2cMm float64) (assembly.
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	cup := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: lowerCupStackMm}
+	cup := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: lowerHeadsetAssemblyStackMm}
 	wheels := assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm}
 	fs, err := assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork, wheels)
 	if err != nil {
@@ -178,7 +178,6 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 		m.AddDerivedPoint(frontAxleC, false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.FrontAxle.Origin() }))
 		m.AddDerivedPoint(htTop, false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.HeadTubeTop.Origin() }))
 		m.AddDerivedPoint(htBot, false, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.HeadTubeBottom.Origin() }))
-		m.AddDerivedPoint(lowerCupBot, true, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.LowerCupBottom.Origin() }))
 		m.AddDerivedPoint(stTop, true, liftPlaced(func(p assembly.FramesetPlacement) pose.Point { return p.SeatTubeTop.Origin() }))
 
 	case FrameForkCoupled:
@@ -189,17 +188,17 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 		})
 		m.AddCenterPoint(htTop, 409.5, 654.0, false)
 		m.AddCenterPoint(htBot, 465.6, 525.7, false)
-		m.AddPointAlongRay(lowerCupBot, htBot, htTop, -lowerCupStackMm, true)
 		m.AddParam(forkA2cMm, 515.0, false)
 		m.AddDerivedPoint(frontAxleC, false, func(s *survey.Scene) (survey.Point3, error) {
-			cup := s.Point(lowerCupBot)
+			bottom := s.Point(htBot)
 			top := s.Point(htTop)
-			down, ok := cup.Sub(top).Unit()
+			down, ok := bottom.Sub(top).Unit()
 			if !ok {
 				return survey.Point3{}, fmt.Errorf("degenerate steerer axis")
 			}
 			rakeDir := survey.NewVector3(-down.Y(), down.X(), 0)
-			return cup.Add(down.Scale(s.Param(forkA2cMm))).Add(rakeDir.Scale(sidPublishedRakeMm)), nil
+			crownRaceSeat := bottom.Add(down.Scale(lowerHeadsetAssemblyStackMm))
+			return crownRaceSeat.Add(down.Scale(s.Param(forkA2cMm))).Add(rakeDir.Scale(sidPublishedRakeMm)), nil
 		})
 		zero := 0.0
 		m.AddOffsetConstraint(survey.NewDefinition("c_level_axles", "The front and rear axle centers are at the same height."), rearAxleC, frontAxleC, nil, &zero, nil, 0.005)
@@ -217,12 +216,24 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 		})
 		m.AddCenterPoint(htTop, 409.5, 654.0, false)
 		m.AddCenterPoint(htBot, 465.6, 525.7, false)
-		m.AddPointAlongRay(lowerCupBot, htBot, htTop, -lowerCupStackMm, true)
 		m.AddCenterPoint(stTop, -141.0, 469.5, true)
 
 	default:
 		panic(fmt.Sprintf("fenrir: unknown FrameMode %q", mode))
 	}
+
+	// Both readings share the bare top face. Their difference seeds the
+	// projection; the individual readings below supply its survey weight.
+	lowerCupProjectionMm := survey.NewParamRef("lower_cup_projection_mm", "distance down the steerer from the bare lower frame face to the visible cup bottom")
+	m.AddParam(lowerCupProjectionMm, 11, false)
+	m.AddDerivedPoint(lowerCupBot, true, func(s *survey.Scene) (survey.Point3, error) {
+		bottom := s.Point(htBot)
+		down, ok := bottom.Sub(s.Point(htTop)).Unit()
+		if !ok {
+			return survey.Point3{}, fmt.Errorf("degenerate head tube")
+		}
+		return bottom.Add(down.Scale(s.Param(lowerCupProjectionMm))), nil
+	})
 
 	// Shared 3D outer touchpoints on frame, crank, fork, saddle, and steered cockpit:
 	m.AddSymmetricPair(rearAxleC, rearAxleNds, rearAxleDs, 83.5, true)
@@ -365,9 +376,10 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.ObservePlaneDist(survey.NewDefinition("HM20.nds_near", "Distance from the window glass to the near edge of the non-drive-side rear axle bolt."), glass, rearAxleNds, 361.5, 0.8, -rearNdsBoltRadiusMm, "glass to NDS rear axle bolt near")
 	m.ObservePlaneDist(survey.NewDefinition("HM20.nds_far", "Distance from the window glass to the far edge of the non-drive-side rear axle bolt."), glass, rearAxleNds, 380.0, 0.8, +rearNdsBoltRadiusMm, "glass to NDS rear axle bolt far")
 
-	if mode != FrameCatalog {
-		m.ObserveDist(survey.NewDefinition("spec_ht_len", "Otso Fenrir size L head tube length (140 mm)."), htBot, htTop, 140.0, 0.5, 0, "Otso Fenrir size L head tube length (140 mm)")
-	}
+	// HM80 was reported to whole millimeters; 0.5 mm is the assumed survey sigma.
+	m.ObserveDist(survey.NewDefinition("HM80", "Distance between the bare head tube faces."), htBot, htTop, 140.0, 0.5, 0, "bare head tube bottom face to top face")
+	// The visible cup edge is harder to locate than the bare frame face.
+	m.ObserveDist(survey.NewDefinition("HM81", "Distance from the lower cup bottom to the bare upper head tube face."), lowerCupBot, htTop, 151.0, 1.0, 0, "lower cup bottom to bare head tube top")
 	m.ObserveDist(survey.NewDefinition("HM19", "Approximate straight-line distance from the front axle center to the bottom center of the lower headset cup on the static bike."), frontAxleC, lowerCupBot, 518.0, 4.0, 0, "rough unloaded fork diagonal (low weight)")
 	m.ObserveAftTubeAngle(survey.NewDefinition("HM23", "Steering-axis angle above horizontal, measured with an angle gauge on the fork."), htBot, htTop, 66.58, 0.35, "Klein gauge on fork (mean of 66.6, 66.4, 66.6, 66.7)")
 	m.ObservePlaneDist(survey.NewDefinition("HM24.aft", "Board to head tube top aft/lowest rim point."), board, htTopAftRim, 960.0, 1.5, 0, "board to HT top aft/lowest rim point")
@@ -576,6 +588,7 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.OutputAftTubeAngle(survey.NewDefinition("hta_static", "Angle of the head tube above horizontal on the static bike."), htBot, htTop)
 	m.OutputDist(survey.NewDefinition("ht_length", "Distance between the centers of the head tube’s top and bottom faces."), htBot, htTop)
 	m.OutputPointXY(survey.NewDefinition("ht_bot_static", htBot.Description()+" on the static bike"), htBot)
+	m.OutputParam(survey.NewDefinition("lower_cup_projection", lowerCupProjectionMm.Description()), "mm", lowerCupProjectionMm)
 	m.OutputPointXY(survey.NewDefinition("lower_cup_bot_static", lowerCupBot.Description()+" on the static bike"), lowerCupBot)
 	m.OutputPointXY(survey.NewDefinition("st_top_static", stTop.Description()+" on the static bike"), stTop)
 	m.OutputAftTubeAngle(survey.NewDefinition("sta_static", "Angle above horizontal of the line from the bottom bracket to the seat tube’s top center on the static bike."), bb, stTop)
@@ -592,9 +605,6 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 
 	// Manufacturer figures and estimates, never suggested for retaking.
 	m.MarkAssumption("cross_level_wobble_prior", "string_sag_prior")
-	if mode != FrameCatalog {
-		m.MarkAssumption("spec_ht_len")
-	}
 
 	// Centers nobody can touch, offered as endpoints for suggested readings.
 	m.MarkIndirect(bb, "the BB axle hides it; read to both sides, such as the BB cups or crank arms, and let the survey combine them", bbShellNds, bbShellDs, crankArmNds, crankArmDs)

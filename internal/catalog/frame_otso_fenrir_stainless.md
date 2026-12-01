@@ -18,7 +18,7 @@ Checked 2026-11-29 with a temporary catalog test using the installed frame and t
 
 The static prediction uses the published dimensions for Matt's 29-inch, 110 mm RockShox SID Ultimate 3P. Phase 3 checks the fork length on the bike. [SID fork source record](fork_rockshox_sid.md#sid-ultimate-3p-d1)
 
-For the static prediction, the test mated the installed L frame, the catalog's 12 mm EC44 lower cup and a tapered fork with its axle fixed at the fully extended 521/44 mm position. Both wheel radii were 372 mm. With level axles, the model gave 1165.55 mm wheelbase, 446.19 mm horizontally from rear axle to BB and 58.44 mm BB drop. Relative to BB, the seat tube top was at (−142.49, 468.82) mm and the head tube top at (406.42, 655.88) mm. The head and seat tube angles were 66.094° and 73.094°. The axle-to-crown diagonal in side view was 522.85 mm. The lower cup height remains a workshop check.
+For the static prediction, the test mated the installed L frame, the catalog's 12 mm EC44 lower cup and a tapered fork with its axle fixed at the fully extended 521/44 mm position. Both wheel radii were 372 mm. With level axles, the model gave 1165.55 mm wheelbase, 446.19 mm horizontally from rear axle to BB and 58.44 mm BB drop. Relative to BB, the seat tube top was at (−142.49, 468.82) mm and the head tube top at (406.42, 655.88) mm. The head and seat tube angles were 66.094° and 73.094°. The axle-to-crown diagonal in side view was 522.85 mm. On 2026-12-01 Matt measured an 11 mm exposed cup below the frame. Wolf Tooth publishes 12.25 mm for the assembled lower stack. [Headset sources and workshop endpoints](lower_cups.md#fenrir-stainless-lower-headset)
 
 ## Sources
 

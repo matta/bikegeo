@@ -267,7 +267,7 @@ func mateCatalogFrameset(dims parts.FrameDimensions, a2cMm float64) (*assembly.F
 	if err != nil {
 		return nil, err
 	}
-	cup := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: lowerCupStackMm}
+	cup := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: lowerHeadsetAssemblyStackMm}
 	wheels := assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm}
 	return assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork, wheels)
 }
@@ -280,7 +280,7 @@ type catalogValue struct {
 
 // catalogPredictions places dims statically at fork length a2cMm and returns
 // the prediction for every survey output compared against the catalog.
-func catalogPredictions(dims parts.FrameDimensions, a2cMm float64) ([]catalogValue, error) {
+func catalogPredictions(dims parts.FrameDimensions, a2cMm, lowerCupProjectionMm float64) ([]catalogValue, error) {
 	fs, err := mateCatalogFrameset(dims, a2cMm)
 	if err != nil {
 		return nil, err
@@ -298,8 +298,8 @@ func catalogPredictions(dims parts.FrameDimensions, a2cMm float64) ([]catalogVal
 		{"hta_static", float64(p.LeveledHeadTubeAngleDeg())},
 		{"ht_bot_static.x", p.HeadTubeBottom.Origin().X()},
 		{"ht_bot_static.y", p.HeadTubeBottom.Origin().Y()},
-		{"lower_cup_bot_static.x", p.LowerCupBottom.Origin().X()},
-		{"lower_cup_bot_static.y", p.LowerCupBottom.Origin().Y()},
+		{"lower_cup_bot_static.x", p.HeadTubeBottom.Advance(lowerCupProjectionMm).Origin().X()},
+		{"lower_cup_bot_static.y", p.HeadTubeBottom.Advance(lowerCupProjectionMm).Origin().Y()},
 		{"st_top_static.x", p.SeatTubeTop.Origin().X()},
 		{"st_top_static.y", p.SeatTubeTop.Origin().Y()},
 		{"sta_static", float64(p.LeveledSeatTubeAngleDeg())},
@@ -336,23 +336,23 @@ func chartColumns(prec catalog.ChartPrecision) []chartColumn {
 }
 
 // compareWithCatalog compares every survey output the catalog predicts. The
-// gap's survey σ adds the solved fork length's variance and covariance by a
-// first-order sensitivity k = ∂catalog/∂a2c:
-// Var(gap) = σ_y² − 2·k·Cov(y, a2c) + k²·σ_a2c².
+// gap includes the joint covariance of the surveyed landmark, fork length,
+// and visible cup projection because both placements share those dimensions.
 // The chart term moves each rounded column by its half-width: the worst case
 // sums each column's effect, and the 1σ treats each as uniform rounding.
 func compareWithCatalog(rep *survey.Report, dims parts.FrameDimensions, prec catalog.ChartPrecision, a2cMm float64) ([]QuantityComparison, error) {
-	nominal, err := catalogPredictions(dims, a2cMm)
+	projection := rep.Outputs["lower_cup_projection"].Value
+	nominal, err := catalogPredictions(dims, a2cMm, projection)
 	if err != nil {
 		return nil, err
 	}
 	// centralEffect is half the change in each prediction between two placements.
-	centralEffect := func(plus, minus parts.FrameDimensions, a2cPlus, a2cMinus float64) ([]float64, error) {
-		hi, err := catalogPredictions(plus, a2cPlus)
+	centralEffect := func(plus, minus parts.FrameDimensions, a2cPlus, a2cMinus, projectionPlus, projectionMinus float64) ([]float64, error) {
+		hi, err := catalogPredictions(plus, a2cPlus, projectionPlus)
 		if err != nil {
 			return nil, err
 		}
-		lo, err := catalogPredictions(minus, a2cMinus)
+		lo, err := catalogPredictions(minus, a2cMinus, projectionMinus)
 		if err != nil {
 			return nil, err
 		}
@@ -364,10 +364,17 @@ func compareWithCatalog(rep *survey.Report, dims parts.FrameDimensions, prec cat
 	}
 
 	const a2cStepMm = 1.0
-	forkSensitivity, err := centralEffect(dims, dims, a2cMm+a2cStepMm, a2cMm-a2cStepMm)
+	forkSensitivity, err := centralEffect(dims, dims, a2cMm+a2cStepMm, a2cMm-a2cStepMm, projection, projection)
 	if err != nil {
 		return nil, err
 	}
+	// A 1 mm step gives the change per mm of fitted cup projection.
+	projectionSensitivity, err := centralEffect(dims, dims, a2cMm, a2cMm, projection+1, projection-1)
+	if err != nil {
+		return nil, err
+	}
+	varProjection, _ := rep.OutputCovariance("lower_cup_projection", "lower_cup_projection")
+	covForkProjection, _ := rep.OutputCovariance("fork_a2c", "lower_cup_projection")
 	varA2c, haveA2c := rep.OutputCovariance("fork_a2c", "fork_a2c")
 
 	worstCase := make([]float64, len(nominal))
@@ -376,7 +383,7 @@ func compareWithCatalog(rep *survey.Report, dims parts.FrameDimensions, prec cat
 		plus, minus := dims, dims
 		col.nudge(&plus, col.halfWidth)
 		col.nudge(&minus, -col.halfWidth)
-		effect, err := centralEffect(plus, minus, a2cMm, a2cMm)
+		effect, err := centralEffect(plus, minus, a2cMm, a2cMm, projection, projection)
 		if err != nil {
 			return nil, err
 		}
@@ -399,10 +406,13 @@ func compareWithCatalog(rep *survey.Report, dims parts.FrameDimensions, prec cat
 		if !ok {
 			diffVar = o.Sigma * o.Sigma
 		}
+		p := projectionSensitivity[i]
+		covYProjection, _ := rep.OutputCovariance(pred.outKey, "lower_cup_projection")
+		diffVar += p*p*varProjection - 2*p*covYProjection
 		if haveA2c {
 			k := forkSensitivity[i] / a2cStepMm
 			covYA, _ := rep.OutputCovariance(pred.outKey, "fork_a2c")
-			diffVar += -2*k*covYA + k*k*varA2c
+			diffVar += -2*k*covYA + k*k*varA2c + 2*k*p*covForkProjection
 		}
 		comps = append(comps, newComparison(pred.outKey, o, pred.value, math.Sqrt(math.Max(0, diffVar)), worstCase[i], math.Sqrt(chartVar[i])))
 	}

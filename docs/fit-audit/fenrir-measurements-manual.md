@@ -158,4 +158,7 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 
 ## Phase 5: stem off the bike
 
+- **HM80 — Bare head tube, 2026-12-01.** Bottom face to top face, **140 mm**.
+- **HM81 — Lower cup bottom to bare head tube top, 2026-12-01.** From the bottom face of the lower headset cup to the same bare upper face as HM80, **151 mm**. Subtracting HM80 gives **11 mm** of visible cup projection. This refines HM18’s 12 mm reading. [Lower headset specifications](../../internal/catalog/lower_cups.md#fenrir-stainless-lower-headset)
+
 ## Phase 6: restore the riding setup
