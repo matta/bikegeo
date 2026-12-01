@@ -277,7 +277,6 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 
 ### Deferred Follow-Ups
 
-- Re-ingest the Sour Pasta Party from Sour's own chart (existing wheelbases may be adapted rather than published).
 - Radial BB-to-saddle distance (`|BRP − BB|`) fitting when rails clamp.
 - Bent seat tube offsets (`revel-el-jefe`, `fairlight-holt-2`).
 - Published seatpost insertion depths for frames beyond the Otso Fenrir Stainless.

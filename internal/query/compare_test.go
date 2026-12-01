@@ -95,8 +95,8 @@ func assertNear(t *testing.T, name string, got, want, tol float64) {
 func TestCatalogFrames(t *testing.T) {
 	frames := catalog.Frames()
 	got := query.CatalogFrames()
-	if len(got) != 18 || len(got) != len(frames) {
-		t.Fatalf("got %d frames, want 18 (catalog has %d)", len(got), len(frames))
+	if len(got) != 17 || len(got) != len(frames) {
+		t.Fatalf("got %d frames, want 17 (catalog has %d)", len(got), len(frames))
 	}
 	totalSizes := 0
 	for i, f := range frames {
@@ -142,8 +142,8 @@ func TestCatalogFrames(t *testing.T) {
 			}
 		}
 	}
-	if totalSizes != 116 {
-		t.Errorf("got %d sizes, want 116", totalSizes)
+	if totalSizes != 112 {
+		t.Errorf("got %d sizes, want 112", totalSizes)
 	}
 
 	havok, ok := catalog.FrameByID("binary-havok")
@@ -461,8 +461,8 @@ func TestWinningHandlebarOutOfRange(t *testing.T) {
 // frame ranks, so every other compare test ranks trimmed frames.
 func TestParseCompareDefaultAllFrames(t *testing.T) {
 	result := mustRankAndResolve(t, mustParseCompare(t, ""))
-	if result.RowCount != 2949 || result.Evaluated != 2208801 || len(result.Rows) != 18 {
-		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 2949, 2208801, 18", result.RowCount, result.Evaluated, len(result.Rows))
+	if result.RowCount != 2821 || result.Evaluated != 2112929 || len(result.Rows) != 17 {
+		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 2821, 2112929, 17", result.RowCount, result.Evaluated, len(result.Rows))
 	}
 	if result.PostID != "redshift_shockstop_pro" || result.BarID != "persuader20_800" || result.AllBarOptions {
 		t.Errorf("PostID %q, BarID %q, AllBarOptions %v", result.PostID, result.BarID, result.AllBarOptions)
@@ -481,9 +481,9 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		{0, "surly-krampus", "XL", "fox34_sl_120", 25, scoring.FitsAll, 94.533159297, 0.353928356},
 		{1, "sklar-pbj", "L", "fox36_sl_120", 20, scoring.FitsAll, 87.339222916, 0.782029326},
 		{2, "esker-hayduke", "S4", "fox36_sl_130", 25, scoring.FitsAll, 86.247914506, 0.972692026},
-		{6, "seven-custom", "Custom", "surly_krampus_483", 0, scoring.FitsAll, 73.667380456, 0.973023556},
-		{15, "revel-el-jefe", "L", "sid_100-506x44", 20, scoring.FitsGrip, 79.408074736, 0.522308132},
-		{17, "turner-venn-ti", "M", "fox34_120-534x44", 25, scoring.FitsGrip, 78.808499732, 0.756522085},
+		{5, "seven-custom", "Custom", "surly_krampus_483", 0, scoring.FitsAll, 73.667380456, 0.973023556},
+		{14, "revel-el-jefe", "L", "sid_100-506x44", 20, scoring.FitsGrip, 79.408074736, 0.522308132},
+		{16, "turner-venn-ti", "M", "fox34_120-534x44", 25, scoring.FitsGrip, 78.808499732, 0.756522085},
 	}
 	for _, w := range want {
 		row := result.Rows[w.index]
@@ -665,7 +665,7 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	for _, f := range query.CatalogFrames() {
 		forks += len(f.Forks)
 	}
-	if forks != 228 {
-		t.Errorf("catalog frames carry %d fork variants, want 228", forks)
+	if forks != 212 {
+		t.Errorf("catalog frames carry %d fork variants, want 212", forks)
 	}
 }

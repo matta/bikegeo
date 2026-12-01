@@ -235,7 +235,6 @@ func Frames() []Frame {
 		sevenExpedition926d(),
 		sevenExpedition926f(),
 		sklarPbj(),
-		sourPastaParty(),
 		surlyEcr(),
 		surlyKrampus(),
 		tumbleweedSunliner(),

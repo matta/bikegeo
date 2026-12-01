@@ -34,18 +34,18 @@ func mustSize(t *testing.T, f catalog.Frame, name string) catalog.FrameSize {
 	return s
 }
 
-// TestFramesRegistry checks the 18 frames, their order, and their size counts.
+// TestFramesRegistry checks the 17 frames, their order, and their size counts.
 func TestFramesRegistry(t *testing.T) {
 	want := map[string]int{
 		"binary-havok": 5, "binary-kinetik": 6, "esker-hayduke": 4, "fairlight-holt-2": 4,
 		"otso-fenrir-stainless": 5, "otso-fenrir-stainless-rear": 5, "revel-el-jefe": 4,
 		"salsa-cutthroat": 5, "salsa-fargo": 5, "seven-custom": 1, "seven-expedition-926d": 24,
-		"seven-expedition-926f": 24, "sklar-pbj": 5, "sour-pasta-party": 4, "surly-ecr": 3,
+		"seven-expedition-926f": 24, "sklar-pbj": 5, "surly-ecr": 3,
 		"surly-krampus": 4, "tumbleweed-sunliner": 4, "turner-venn-ti": 4,
 	}
 	frames := catalog.Frames()
-	if len(frames) != 18 {
-		t.Fatalf("got %d frames, want 18", len(frames))
+	if len(frames) != 17 {
+		t.Fatalf("got %d frames, want 17", len(frames))
 	}
 	total := 0
 	for i, f := range frames {
@@ -59,8 +59,8 @@ func TestFramesRegistry(t *testing.T) {
 		}
 		total += len(f.Sizes)
 	}
-	if total != 116 {
-		t.Errorf("got %d sizes, want 116", total)
+	if total != 112 {
+		t.Errorf("got %d sizes, want 112", total)
 	}
 	if _, ok := catalog.FrameByID("otso-fenrir-stainless"); !ok {
 		t.Error(`FrameByID("otso-fenrir-stainless") not found`)
@@ -220,22 +220,6 @@ func TestChartAllowances(t *testing.T) {
 			catalog.ChartAllowance{WheelbaseMm: 1.2},
 			"chart consistency: wheelbase mismatch +5.42 mm exceeds its ±4.31 mm rounding budget",
 		},
-		"sour-pasta-party/S": {
-			catalog.ChartAllowance{AxleHeightMm: 2.3},
-			"chart consistency: axle height mismatch -4.00 mm exceeds its ±1.71 mm rounding budget",
-		},
-		"sour-pasta-party/M": {
-			catalog.ChartAllowance{AxleHeightMm: 3.5},
-			"chart consistency: axle height mismatch -5.18 mm exceeds its ±1.72 mm rounding budget",
-		},
-		"sour-pasta-party/L": {
-			catalog.ChartAllowance{AxleHeightMm: 4.1},
-			"chart consistency: axle height mismatch -5.77 mm exceeds its ±1.72 mm rounding budget",
-		},
-		"sour-pasta-party/XL": {
-			catalog.ChartAllowance{AxleHeightMm: 2.3},
-			"chart consistency: axle height mismatch -3.94 mm exceeds its ±1.72 mm rounding budget",
-		},
 	}
 	found := 0
 	for _, f := range catalog.Frames() {
@@ -313,8 +297,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 2949 || bases != 116 {
-		t.Errorf("got %d fork-list and %d basis placements, want 2949 and 116", placements, bases)
+	if placements != 2821 || bases != 112 {
+		t.Errorf("got %d fork-list and %d basis placements, want 2821 and 112", placements, bases)
 	}
 }
 
