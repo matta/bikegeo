@@ -17,9 +17,13 @@ I would like the fit-audit tool, and geo chart injestion, to realize things like
  - wheelbase is sensitive to small changes, head tube angle, rounding in the published geometry, etc. etc. etc. This means that trying to match wheelbase to within 2mm is likely to be a fools errand.
  - manufacturer's geo charts have some amount of inherent error, especially when realized into a physical frame. Accordingly, we should consider this when matching physically measured numbers to the published geometry. The fit audit effort should aim to determine the most likely size and build of a frame, and report a confidence interval around its geometric properties. It should not attempt to produce a single "best guess" without an associated uncertainty.
  
- Durable steering comments:
+ Durable comments:
   - there is a single relevant Redshift ShockStop model to this program and discussion.
   - ±0.5° on head/seat tube angles seems too wide for mainstream manufacturing variance across frames of the same design (chart rounding is plausible, not tube variance that large).
+  - value simplicity in design; complexity must pull its weight.
+  - The way to view this is: BasisLowerCup and BasisFork are what the *chart* was drawn with. The are used when validating the chart, and *may* represent purchaseable and installable parts, but they also *may not*.
+  - `fit-audit` (`internal/survey/fenrir`) validates `bikegeo`'s model against Matt's known physical frame—an Otso Fenrir Stainless, size L, with the Tuning Chip in the rear position—and extracts his `BRP` and `HB` fit targets. It is `bikegeo` (`/` and `/bike`) that scores `BRP` and `HB` fits across candidate catalog frames; general physical-bike frame/size identification is separate from Fenrir validation.
+  - Seatpost and seat-tube min/max insertion limits are always approximate (on the order of `~±5 mm`) due to industry-wide lack of precision in seatpost and seat-tube specs. This is reality, not a bug: design the system to reveal that uncertainty rather than trying to eliminate it.
 
 #### Questions Answered By The Human
 
