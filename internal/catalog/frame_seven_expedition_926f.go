@@ -7,10 +7,11 @@ import "github.com/matta/bikegeo/internal/parts"
 // sevenExpedition926f returns the Seven Expedition 926f.
 //
 // The frame is the flat-bar sibling of the 926d, in Standard ('S') and
-// Endurance ('E') fits of 12 sizes each. Its basis fork is the 472 mm ENVE
-// Mountain at 55 mm rake with a 10 mm EC44 basis cup. Legacy reads the Endurance
-// chainstay Seven printed as 563 mm as 463 mm (a digit error). Seven publishes
-// no wheelbase and C-C seat tubes.
+// Endurance ('E') fits of 12 sizes each. Its basis fork is a 472 mm ENVE
+// Mountain at Seven's stated 52 mm rake with a 10 mm EC44 basis cup. Seven
+// printed the Endurance chainstay as 563 mm; the catalog uses 463 mm, a digit
+// error (Matt's ruling, 2026-12-01). Seven publishes no wheelbase and C-C seat
+// tubes.
 //
 // Legacy notes: legacy_frame_notes.md, section seven-expedition-926f, and the
 // basis-fork analysis legacy_seven_expedition_926f.md.
@@ -28,8 +29,10 @@ func sevenExpedition926f() Frame {
 		DefaultSize:  "S 60cm",
 		// hypothesis: legacy GeoHeadsetSpacerMm 10
 		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 10},
-		// hypothesis: legacy enve_mountain_472 (rigid) → 472 mm effective
-		BasisFork: mustBasisFork(472, 55),
+		// hypothesis: 472 mm A2C from the legacy analysis (the chart's stacks imply
+		// 471.7–472.6 mm with the 10 mm cup); 52 mm rake is Seven's stated "5.2 cm
+		// rake setting" (frame_seven_expedition_926f.md)
+		BasisFork: mustBasisFork(472, 52),
 		// inferred from published digits (legacy)
 		ChartPrecision: ChartPrecision{
 			ReachMm:          0.5,
