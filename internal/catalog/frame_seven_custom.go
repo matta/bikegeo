@@ -14,7 +14,8 @@ const sevenSeatTubeTopOffsetMm = 45.0 // published (approximate): Seven's "add a
 //
 // The frame is the rider's custom Seven titanium 29er (design-drawing preview 2026-11-11).
 // Its basis fork is the ENVE Mountain Boost at 492 mm / 52 mm rake with an 11 mm
-// EC44 basis cup. Stack, reach, and wheelbase come from the 1:5 design drawing.
+// EC44 basis cup. Stack and wheelbase come from the 1:5 design drawing; reach
+// is derived from the printed effective top tube, that stack and the seat angle.
 // Seven publishes C-C seat tubes, converted with Seven's approximate
 // sevenSeatTubeTopOffsetMm.
 //
@@ -36,9 +37,10 @@ func sevenCustom() Frame {
 		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 11},
 		// hypothesis: legacy enve_mountain_boost (rigid) → 492 mm effective
 		BasisFork: mustBasisFork(492, 52),
-		// inferred from published digits (legacy)
+		// inferred from published digits (legacy); reach carries the effective top
+		// tube's 0.5 plus the stack's 0.5 / tan 73°, taking the seat angle as exact
 		ChartPrecision: ChartPrecision{
-			ReachMm:          0.5,
+			ReachMm:          0.65,
 			StackMm:          0.5,
 			HeadTubeAngleDeg: 0.05,
 			HeadTubeLengthMm: 0.5,
@@ -52,7 +54,7 @@ func sevenCustom() Frame {
 		Sizes: family.sizes(
 			publishedSize{
 				Name:             "Custom",
-				ReachMm:          424,
+				ReachMm:          reachFromEffectiveTopTube(618, 631, 73), // derived: printed ETT, drawing stack, STA
 				StackMm:          631,
 				HeadTubeAngleDeg: 70,
 				SeatTubeAngleDeg: 73,

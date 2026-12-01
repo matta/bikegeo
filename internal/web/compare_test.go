@@ -301,11 +301,11 @@ func TestCompareDefaultPage(t *testing.T) {
 	if got, _ := fit3.Find(`[data-fit-tier]`).Attr("data-fit-tier"); got != "fits_brp" {
 		t.Errorf("row 3 tier = %q, want fits_brp", got)
 	}
-	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="score"]`).Text()); got != "66.3" {
-		t.Errorf("row 3 score = %q, want 66.3", got)
+	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="score"]`).Text()); got != "67.7" {
+		t.Errorf("row 3 score = %q, want 67.7", got)
 	}
-	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="grip-fit"]`).Text()); got != "23.5 mm back, 14.6 mm low" {
-		t.Errorf("row 3 grip-fit = %q, want 23.5 mm back, 14.6 mm low", got)
+	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="grip-fit"]`).Text()); got != "22.4 mm back, 14.6 mm low" {
+		t.Errorf("row 3 grip-fit = %q, want 22.4 mm back, 14.6 mm low", got)
 	}
 	if got := strings.TrimSpace(fit3.Find(`[data-compare-cell="brp-fit"] .fit-primary`).Text()); got != "On target" {
 		t.Errorf("row 3 brp-fit primary = %q, want On target", got)
@@ -314,20 +314,20 @@ func TestCompareDefaultPage(t *testing.T) {
 		t.Errorf("row 3 brp-fit note = %q, want none", got)
 	}
 	bd3 := doc.Find(`tr[data-breakdown-rank="3"]`)
-	for cell, want := range map[string]string{"oval-r": "1.79", "grip-miss": "(+23.5, +14.6) mm", "brp-miss": "(+0.0, +0.0) mm"} {
+	for cell, want := range map[string]string{"oval-r": "1.70", "grip-miss": "(+22.4, +14.6) mm", "brp-miss": "(+0.0, +0.0) mm"} {
 		if got := strings.TrimSpace(bd3.Find(fmt.Sprintf(`[data-breakdown-cell="%s"]`, cell)).Text()); got != want {
 			t.Errorf("row 3 breakdown %s = %q, want %q", cell, got, want)
 		}
 	}
 	geom3 := doc.Find(`tr[data-geometry-rank="3"]`)
-	if got := strings.TrimSpace(geom3.Find(`[data-geometry-cell="reach"]`).Text()); got != "415.8" {
-		t.Errorf("row 3 reach = %q, want 415.8", got)
+	if got := strings.TrimSpace(geom3.Find(`[data-geometry-cell="reach"]`).Text()); got != "416.9" {
+		t.Errorf("row 3 reach = %q, want 416.9", got)
 	}
 	if got := strings.TrimSpace(geom3.Find(`[data-geometry-cell="stack"]`).Text()); got != "636.4" {
 		t.Errorf("row 3 stack = %q, want 636.4", got)
 	}
-	if got := strings.TrimSpace(geom3.Find(`[data-geometry-cell="ett"]`).Text()); got != "619.4" {
-		t.Errorf("row 3 ett = %q, want 619.4", got)
+	if got := strings.TrimSpace(geom3.Find(`[data-geometry-cell="ett"]`).Text()); got != "620.5" {
+		t.Errorf("row 3 ett = %q, want 620.5", got)
 	}
 
 	// Check that the last three rendered rows share their rank and geometry.

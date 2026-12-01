@@ -75,7 +75,7 @@ S1 prints no stack, reach or wheelbase, and no dimension to the top of the seat 
 
 ## Discrepancies
 
-1. **Stack, reach and wheelbase are not printed.** The catalog's stack 631, reach 424 and wheelbase 1136.2 mm were measured by legacy off the drawing, yet the Go file labels the size "published". Two checks by hand from S1's printed values:
+1. **Stack, reach and wheelbase are not printed.** Legacy measured stack 631, reach 424 and wheelbase 1136.2 mm off the drawing, yet the Go file labels the size "published". Two checks by hand from S1's printed values:
    - reach = effective top tube − stack / tan(seat tube angle) = 618 − 631 / tan 73° ≈ 425.1 mm, against the catalog's 424 (1.1 mm);
    - wheelbase ≈ front center + √(chainstay² − BB drop²) = 679 + √(463² − 79²) ≈ 1135.2 mm, against the catalog's 1136.2 (1.0 mm), using S1's front center, which S1 calls estimated.
 2. **Seat tube top.** S1 gives only the 425 mm C-C length. The catalog adds Seven's public "about 4.5 cm" (S2) to reach the top of the seat tube; S1 doesn't confirm it for this frame.
@@ -85,7 +85,9 @@ S1 prints no stack, reach or wheelbase, and no dimension to the top of the seat 
 ## Catalog values
 
 - Head tube angle 70, Seat tube angle 73, Head tube length 103, BB drop 79, Chainstay 463: published, S1, digit for digit.
-- Reach 424, Stack 631, Wheelbase 1136.2: derived by legacy from the S1 drawing (Discrepancy 1).
+- Stack 631, Wheelbase 1136.2: measured by legacy off the S1 drawing (Discrepancy 1).
+- Reach: derived (Matt's ruling, 2026-12-01) as effective top tube − stack / tan(seat tube angle) = 618 − 631 / tan 73° ≈ 425.08 mm, computed in the Go file by `reachFromEffectiveTopTube`. It replaces legacy's 424 mm drawing measurement. The stack it uses is itself a drawing measurement.
+- ChartPrecision ReachMm 0.65 mm: the ETT's 0.5 mm rounding plus the stack's 0.5 mm / tan 73°, treating the 73°0' seat angle as exact.
 - SeatTubeLengthMm: S1's 425 mm C-C plus `sevenSeatTubeTopOffsetMm` (45 mm, from S2). This pass changed the offset from an illustrative 35 mm.
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: S1 "Head Tube Diameter: 44mm" and a tapered steerer; EC44 and stack illustrative.
 - BasisFork 492 mm, 52 mm rake: S1's ENVE Mountain Fork Boost at rake 5.2; the 492 mm A2C is ENVE's figure for that fork (see `forks_rigid.md`).
@@ -93,15 +95,17 @@ S1 prints no stack, reach or wheelbase, and no dimension to the top of the seat 
 
 ## Chart consistency
 
-**2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.
+**2026-12-01, after deriving reach.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.
 
 Basis: 492.0 mm A2C, 52.0 mm offset, lower cup EC44 11 mm.
 
-- Custom: axle height +0.33 mm (budget ±1.69, excess -1.36); wheelbase +0.14 mm (budget ±1.80, excess -1.66)
+- Custom: axle height +0.33 mm (budget ±1.69, excess -1.36); wheelbase +1.22 mm (budget ±1.95, excess -0.72)
+
+With legacy's 424 mm reach the wheelbase mismatch was +0.14 mm. The derived reach moves the front axle forward about 1.1 mm, so the drawing-measured wheelbase agrees less closely, though still within budget. The basis geometry now gives a wheelbase of about 1137.4 mm, against legacy's drawing measurement of 1136.2 mm and the 1135.2 mm computed from S1's estimated front center (Discrepancy 1).
 
 With the basis cup and offset, the stack implies 492.35 mm A2C. That agreement is expected, not independent: legacy measured the stack and wheelbase off the drawing, which was drawn with this fork.
 
 ## Open questions
 
-- Should stack, reach and wheelbase be relabeled "derived (measured from the S1 drawing)"? Should reach be re-derived from the printed top tube, seat angle and stack (about 425.1 mm)?
+- Should stack and wheelbase be relabeled "derived (measured from the S1 drawing)"?
 - The seat tube top position for this frame: ask Seven, or measure the frame when it arrives.
