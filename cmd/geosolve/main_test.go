@@ -88,7 +88,12 @@ func TestMeasurementLegend(t *testing.T) {
 		for _, s := range payload.SuggestedNext {
 			check(s.A)
 			check(s.B)
-			check(s.Reduces)
+			for _, e := range s.Effects {
+				check(e.Output)
+			}
+		}
+		for _, g := range payload.NeedGaps {
+			check(g.Output)
 		}
 		for id, want := range map[string]string{"lower_cup_bot_static.x": "lower headset cup", "clamp_to_hb.dx": "behind", "brp_static.y": "70 mm", "hb_static.x": "80 mm"} {
 			if !strings.Contains(payload.Legend[id], want) {

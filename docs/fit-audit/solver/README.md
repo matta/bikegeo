@@ -23,7 +23,7 @@ The final `Legend` in text output and the top-level `legend` object in JSON give
 - **Flags:**
   - `--format text|json` (default `text`)
   - `--blunder-threshold 3.0` (standardized residual threshold)
-  - `--suggest-next` (rank candidate 3D point-to-point distance readings between `touchable` landmarks)
+  - `--suggest-next` (show what each candidate reading would do to every output's uncertainty, against the precision each output needs)
   - `--no-auto-exclude` (inspect raw L2 fit without iterative blunder exclusion)
   - `--observations` (print every observation's measured, predicted, residual, `w_i`, and redundancy)
 - **Exit Codes:** `0` = converged & observable; `1` = under-constrained (floating modes); `2` = solver or schema error.
@@ -67,4 +67,5 @@ All 3D geometry, trigonometry, and axis rotations for workshop metrology live in
    - Subtracts the effective rank of structural constraints from `n` (`dof = m_inliers − (n − rank(J_constraints))`).
 4. **Uncertainty Propagation, Error Budgets, and Next-Best 3D Measurement:**
    - Propagates `σ_g = √(∇gᵀ Σ_x ∇g)` (and correlated `2×2` `(X, Y)` covariances into `DynamicWorld`) and ranks each output's top variance contributors `(∇gᵀ Σ_x Jᵀ)² / σ_g²`.
-   - Ranks unmeasured pairs of `Touchable` 3D points via Sherman-Morrison rank-1 covariance updates.
+   - Evaluates each untried tape between two `Touchable` points with a Sherman-Morrison rank-1 update: for normalized candidate row `j`, each output's variance becomes `σ_k² − (∇g_kᵀ Σ_x j)² / (1 + jᵀ Σ_x j)`. A model declares an output's needed 1σ precision with `NeedPrecision`.
+   - Reports, for each output whose σ exceeds its need, the candidates that tighten it most. It also lists candidates ordered by gain, `Σ_k (σ_k² − σ_k'²) / need_k²` over outputs with a need. The order surfaces information; it isn't a recommendation. Candidates whose effects agree within 1% of each σ are listed once, with the rest as equivalent alternatives.

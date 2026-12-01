@@ -544,6 +544,29 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	if mode != FrameFree {
 		m.OutputParam(survey.NewDefinition("fork_a2c", "Static fork length measured parallel to the steering axis from the crown race seat to axle height along that axis."), "mm", forkA2cMm)
 	}
+
+	// Needed precision: the 1σ each output needs for the decision it feeds.
+	// Mostly the per-fact precisions in docs/fit-audit/fenrir-measurements.md.
+	for _, need := range []struct {
+		ids   []string
+		sigma float64
+		why   string
+	}{
+		{[]string{"brp_static.x", "brp_static.y", "hb_static.x", "hb_static.y"}, 2.0, "plan: static BRP and HB to ±2 mm"},
+		{[]string{"bar_clamp_static.x", "bar_clamp_static.y", "clamp_to_hb.dx", "clamp_to_hb.dy"}, 1.5, "plan: bar clamp to ±1.5 mm for the clamp-to-HB vector"},
+		{[]string{"bb_drop", "chainstay", "front_center"}, 1.0, "plan: BB position and BB to each axle to ±1 mm"},
+		{[]string{"rear_center", "reach_static", "stack_static"}, 1.5, "plan: BB to rear axle and head tube position to ±1.5 mm"},
+		{[]string{"wheelbase"}, 2.0, "plan: wheelbase to ±2 mm"},
+		{[]string{"st_top_static.y"}, 1.0, "Phase 4 saddle prediction needs the seat tube top to ±1 mm"},
+		{[]string{"st_top_static.x"}, 1.5, "seat tube top fore-aft, by analogy with the head tube"},
+	} {
+		for _, id := range need.ids {
+			m.NeedPrecision(id, need.sigma, need.why)
+		}
+	}
+	if mode != FrameFree {
+		m.NeedPrecision("fork_a2c", 1.5, "plan: fork static A2C to ±1.5 mm")
+	}
 	m.OutputParam(survey.NewDefinition("glass_bb_offset", "Signed offset of the workshop window plane from the bottom bracket along the window’s normal."), "mm", glassOffsetMm)
 	m.OutputParam(survey.NewDefinition("glass_yaw", "Angle of the workshop window in plan view relative to a plane square to the bicycle."), "deg", glassYawDeg)
 	m.OutputParam(survey.NewDefinition("steer_s1_right", "Steering angle during the first measurement session, positive to the rider’s right."), "deg", steerRightS1Deg)

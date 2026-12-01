@@ -55,8 +55,15 @@ func (r *Report) FormatText() string {
 			} else if unit != "" {
 				unit = " " + unit
 			}
-			fmt.Fprintf(&b, "  - %-22s: %8.2f ± %.3f%s   [error budget: %s]\n",
-				name, o.Value, o.Sigma, unit, srcs)
+			need := ""
+			if o.NeedSigma > 0 {
+				need = fmt.Sprintf(" (need %.2f)", o.NeedSigma)
+				if o.Sigma > o.NeedSigma {
+					need = fmt.Sprintf(" (need %.2f, SHORT)", o.NeedSigma)
+				}
+			}
+			fmt.Fprintf(&b, "  - %-22s: %8.2f ± %.3f%s%s   [error budget: %s]\n",
+				name, o.Value, o.Sigma, unit, need, srcs)
 		}
 	}
 
@@ -81,11 +88,45 @@ func (r *Report) FormatText() string {
 		}
 	}
 
+	if r.NeedGaps != nil {
+		b.WriteString("\nOutputs Short of Needed Precision:\n")
+		if len(r.NeedGaps) == 0 {
+			b.WriteString("  None\n")
+		}
+		for _, g := range r.NeedGaps {
+			fmt.Fprintf(&b, "  - %s: σ %.3f against need %.2f (%s)\n", g.Output, g.Sigma, g.NeedSigma, g.NeedWhy)
+			if len(g.Helpers) == 0 {
+				b.WriteString("      no candidate reading helps\n")
+			}
+			for _, c := range g.Helpers {
+				for _, e := range c.Effects {
+					if e.Output == g.Output {
+						fmt.Fprintf(&b, "      %s: σ → %.3f\n", candidateLabel(c), e.SigmaAfter)
+						writeAlternatives(&b, "      ", c)
+					}
+				}
+			}
+		}
+	}
+
 	if len(r.SuggestedNext) > 0 {
-		b.WriteString("\nSuggested Next 3D Point-to-Point Measurements:\n")
-		for _, s := range r.SuggestedNext {
-			fmt.Fprintf(&b, "  - dist(%s <-> %s) [~%.0f mm]: reduces '%s' σ by %.1f%%\n",
-				s.A, s.B, s.SpanMm, s.Reduces, s.SigmaDropPct)
+		b.WriteString("\nCandidate Readings, by Progress Toward Needed Precision:\n")
+		b.WriteString("  Gain is the sum of (σ² − σ'²)/need² over outputs with a stated need. It orders candidates; it isn't a recommendation.\n")
+		for _, c := range r.SuggestedNext {
+			const shown = 3
+			parts := make([]string, 0, shown)
+			for i, e := range c.Effects {
+				if i == shown {
+					break
+				}
+				parts = append(parts, fmt.Sprintf("%s %.2f→%.2f", e.Output, e.SigmaBefore, e.SigmaAfter))
+			}
+			more := ""
+			if len(c.Effects) > shown {
+				more = fmt.Sprintf(" (+%d more)", len(c.Effects)-shown)
+			}
+			fmt.Fprintf(&b, "  - %s gain %.2f: %s%s\n", candidateLabel(c), c.Gain, strings.Join(parts, ", "), more)
+			writeAlternatives(&b, "    ", c)
 		}
 	}
 
@@ -121,10 +162,21 @@ func (r *Report) Legend(allObservations bool) map[string]string {
 	for _, b := range r.LowRedundancy {
 		add(b.ID)
 	}
-	for _, s := range r.SuggestedNext {
-		add(s.A)
-		add(s.B)
-		add(s.Reduces)
+	addCandidate := func(c SuggestedMeasurement) {
+		add(c.A)
+		add(c.B)
+		for _, e := range c.Effects {
+			add(e.Output)
+		}
+	}
+	for _, c := range r.SuggestedNext {
+		addCandidate(c)
+	}
+	for _, g := range r.NeedGaps {
+		add(g.Output)
+		for _, c := range g.Helpers {
+			addCandidate(c)
+		}
 	}
 	if allObservations {
 		for _, o := range r.Observations {
@@ -132,4 +184,16 @@ func (r *Report) Legend(allObservations bool) map[string]string {
 		}
 	}
 	return entries
+}
+
+// candidateLabel names a candidate reading for text output.
+func candidateLabel(c SuggestedMeasurement) string {
+	return fmt.Sprintf("dist(%s <-> %s) [~%.0f mm]", c.A, c.B, c.SpanMm)
+}
+
+// writeAlternatives lists a candidate's equivalent readings on their own line.
+func writeAlternatives(b *strings.Builder, indent string, c SuggestedMeasurement) {
+	if len(c.Alternatives) > 0 {
+		fmt.Fprintf(b, "%s  or equivalently: %s\n", indent, strings.Join(c.Alternatives, ", "))
+	}
 }

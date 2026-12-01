@@ -114,6 +114,10 @@ type OutputSpec struct {
 	Definition
 	Unit string
 	Eval func(s *Scene) (float64, error)
+	// NeedSigma is the 1-sigma precision the output needs for the decision it
+	// feeds, or 0 when none is stated. NeedWhy says where that need comes from.
+	NeedSigma float64
+	NeedWhy   string
 }
 
 // Scene holds the unpacked 3D landmark positions, scalar parameters, and
@@ -654,6 +658,23 @@ func (m *Model) AddOutput(name Definition, unit string, fn func(s *Scene) (float
 		return
 	}
 	m.outputs = append(m.outputs, OutputSpec{Definition: name, Unit: unit, Eval: fn})
+}
+
+// NeedPrecision declares the 1-sigma precision output outputID needs and why.
+// Next-measurement suggestions weigh each output's uncertainty against it.
+func (m *Model) NeedPrecision(outputID string, sigma float64, why string) {
+	if sigma <= 0 || strings.TrimSpace(why) == "" {
+		m.err = fmt.Errorf("survey: invalid needed precision %g for %q", sigma, outputID)
+		return
+	}
+	for i := range m.outputs {
+		if m.outputs[i].ID() == outputID {
+			m.outputs[i].NeedSigma = sigma
+			m.outputs[i].NeedWhy = why
+			return
+		}
+	}
+	m.err = fmt.Errorf("survey: needed precision for unknown output %q", outputID)
 }
 
 // OutputPointXY registers "<prefix>.x" and "<prefix>.y" (in mm) for ptName.

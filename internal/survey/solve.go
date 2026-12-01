@@ -40,7 +40,7 @@ func (s SolveStatus) ExitCode() int {
 // SolveOptions configures blunder detection and next-measurement ranking.
 type SolveOptions struct {
 	BlunderThreshold   float64 // Standardized residual threshold (default 3.0)
-	SuggestNext        bool    // Rank candidate 3D dist measurements between touchable points
+	SuggestNext        bool    // Evaluate candidate readings against every output's needed precision
 	CandidateSigmaMm   float64 // Assumed tape-measure sigma for candidates (default 1.5 mm)
 	DisableAutoExclude bool    // Keep flagged blunders inside the L2 fit instead of iterative snooping
 }
@@ -104,18 +104,9 @@ type OutputReport struct {
 	Value           float64  `json:"value"`
 	Sigma           float64  `json:"sigma"`
 	Unit            string   `json:"unit"`
+	NeedSigma       float64  `json:"need_sigma,omitempty"`
+	NeedWhy         string   `json:"need_why,omitempty"`
 	TopErrorSources []string `json:"top_error_sources"`
-}
-
-// SuggestedMeasurement describes a candidate 3D point-to-point distance
-// measurement and its predicted percentage sigma reduction on a target output.
-type SuggestedMeasurement struct {
-	Type         string  `json:"type"`
-	A            string  `json:"a"`
-	B            string  `json:"b"`
-	SpanMm       float64 `json:"span_mm"`
-	Reduces      string  `json:"reduces"`
-	SigmaDropPct float64 `json:"sigma_drop_pct"`
 }
 
 // Report is the complete diagnostic result of solving a survey Model.
@@ -138,6 +129,7 @@ type Report struct {
 	LowRedundancy  []LowRedundancyReport   `json:"low_redundancy"`
 	Observations   []ObservationDiagnostic `json:"observations,omitempty"`
 	SuggestedNext  []SuggestedMeasurement  `json:"suggested_next"`
+	NeedGaps       []NeedGap               `json:"need_gaps"`
 	Scene          *Scene                  `json:"-"`
 	varNames       []string
 	covX           [][]float64
@@ -460,6 +452,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			Blunders:      []BlunderReport{},
 			LowRedundancy: []LowRedundancyReport{},
 			SuggestedNext: []SuggestedMeasurement{},
+			NeedGaps:      []NeedGap{},
 		}
 	}
 
@@ -475,6 +468,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			Blunders:      []BlunderReport{},
 			LowRedundancy: []LowRedundancyReport{},
 			SuggestedNext: []SuggestedMeasurement{},
+			NeedGaps:      []NeedGap{},
 		}
 	}
 
@@ -489,6 +483,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			Blunders:      []BlunderReport{},
 			LowRedundancy: []LowRedundancyReport{},
 			SuggestedNext: []SuggestedMeasurement{},
+			NeedGaps:      []NeedGap{},
 		}
 	}
 
@@ -507,6 +502,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			Blunders:      []BlunderReport{},
 			LowRedundancy: []LowRedundancyReport{},
 			SuggestedNext: []SuggestedMeasurement{},
+			NeedGaps:      []NeedGap{},
 		}
 	}
 
@@ -824,83 +820,15 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			Value:           roundTo(val, 2),
 			Sigma:           roundTo(sigmaG, 3),
 			Unit:            outSpec.Unit,
+			NeedSigma:       outSpec.NeedSigma,
+			NeedWhy:         outSpec.NeedWhy,
 			TopErrorSources: topSources, contributors: contributors,
 		}
 	}
 
-	// Optional: Sherman-Morrison next-best 3D distance measurement between touchable points.
-	suggested := []SuggestedMeasurement{}
-	if opts.SuggestNext && n > 0 && len(m.touchablePts) >= 2 && len(outOrder) > 0 {
-		// Target the length ("mm") output with the largest uncertainty; fall back to any output.
-		targetName := ""
-		targetSigma := -1.0
-		for _, name := range outOrder {
-			rep := outputsMap[name]
-			if rep.Unit == "mm" && rep.Sigma > targetSigma {
-				targetSigma = rep.Sigma
-				targetName = name
-			}
-		}
-		if targetName == "" {
-			for _, name := range outOrder {
-				rep := outputsMap[name]
-				if rep.Sigma > targetSigma {
-					targetSigma = rep.Sigma
-					targetName = name
-				}
-			}
-		}
-		if targetSigma > 1e-6 {
-			targetGrad := outGrads[targetName]
-			covTarget := make([]float64, n)
-			for i := range n {
-				for j := range n {
-					covTarget[i] += covX[i][j] * targetGrad[j]
-				}
-			}
-			targetVar := math.Max(0.0, quadForm(covX, targetGrad))
-			actualSigma := math.Sqrt(targetVar)
-
-			for idxA := 0; idxA < len(m.touchablePts); idxA++ {
-				a := m.touchablePts[idxA]
-				for idxB := idxA + 1; idxB < len(m.touchablePts); idxB++ {
-					b := m.touchablePts[idxB]
-					if m.directDistSet[canonicalPair(a, b)] {
-						continue
-					}
-					span := scHat.Point(a).DistanceTo(scHat.Point(b))
-					if span < 25.0 {
-						continue
-					}
-					jCand := m.scalarGrad(xHat, func(sc *Scene) (float64, error) {
-						return sc.Point(a).DistanceTo(sc.Point(b)) / opts.CandidateSigmaMm, nil
-					})
-					denom := 1.0 + math.Max(0.0, quadForm(covX, jCand))
-					dot := 0.0
-					for j := range n {
-						dot += covTarget[j] * jCand[j]
-					}
-					newVar := math.Max(0.0, targetVar-(dot*dot)/denom)
-					dropPct := (1.0 - math.Sqrt(newVar)/actualSigma) * 100.0
-					if dropPct > 1.0 {
-						suggested = append(suggested, SuggestedMeasurement{
-							Type:         "dist",
-							A:            a.ID(),
-							B:            b.ID(),
-							SpanMm:       roundTo(span, 1),
-							Reduces:      targetName,
-							SigmaDropPct: roundTo(dropPct, 1),
-						})
-					}
-				}
-			}
-			slices.SortFunc(suggested, func(a, b SuggestedMeasurement) int {
-				return cmp.Compare(b.SigmaDropPct, a.SigmaDropPct)
-			})
-			if len(suggested) > 5 {
-				suggested = suggested[:5]
-			}
-		}
+	suggested, needGaps := []SuggestedMeasurement{}, []NeedGap{}
+	if opts.SuggestNext {
+		suggested, needGaps = m.suggestCandidates(xHat, covX, outOrder, outGrads, opts)
 	}
 
 	return &Report{
@@ -919,6 +847,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 		LowRedundancy:  lowRed,
 		Observations:   obsDiags,
 		SuggestedNext:  suggested,
+		NeedGaps:       needGaps,
 		Scene:          scHat,
 		varNames:       m.varNames,
 		covX:           covX,

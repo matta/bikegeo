@@ -228,3 +228,52 @@ func TestSurveyDefinitionErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestSuggestedSigmaMatchesResolve checks the rank-one covariance update behind
+// each candidate: adding the suggested reading and solving again must give
+// the predicted σ for every output it lists.
+func TestSuggestedSigmaMatchesResolve(t *testing.T) {
+	bb := survey.NewPointRef("bb", "center of the bottom bracket")
+	a := survey.NewPointRef("a", "point a")
+	b := survey.NewPointRef("b", "point b")
+	c := survey.NewPointRef("c", "point c")
+	build := func() *survey.Model {
+		m := survey.NewModel("rank_one")
+		m.AddFixedPoint(bb, 0, 0, 0, true)
+		m.AddCenterPoint(a, 400, 0, true)
+		m.AddCenterPoint(b, 200, 300, true)
+		m.AddCenterPoint(c, -300, 100, true)
+		m.ObserveDist(survey.NewDefinition("m1", "bb to a"), bb, a, 400.0, 1.0, 0, "bb to a")
+		m.ObserveDist(survey.NewDefinition("m2", "bb to b"), bb, b, 360.6, 1.0, 0, "bb to b")
+		m.ObserveDist(survey.NewDefinition("m3", "a to b"), a, b, 360.6, 1.0, 0, "a to b")
+		m.ObserveDist(survey.NewDefinition("m4", "bb to c"), bb, c, 316.2, 1.0, 0, "bb to c")
+		m.ObserveDelta(survey.NewDefinition("m5", "a height"), survey.AxisY, bb, a, 0, 1.0, 0, "a height")
+		m.ObserveDelta(survey.NewDefinition("m6", "c height"), survey.AxisY, bb, c, 100, 2.0, 0, "c height")
+		m.OutputPointXY(survey.NewDefinition("c_pos", "position of c"), c)
+		m.OutputPointXY(survey.NewDefinition("b_pos", "position of b"), b)
+		m.NeedPrecision("c_pos.x", 0.5, "test need")
+		m.NeedPrecision("c_pos.y", 0.5, "test need")
+		return m
+	}
+
+	rep := survey.Solve(build(), survey.SolveOptions{SuggestNext: true})
+	if rep.Status != survey.StatusConverged {
+		t.Fatalf("status = %s (%s)", rep.Status, rep.Message)
+	}
+	if len(rep.SuggestedNext) == 0 || len(rep.NeedGaps) == 0 {
+		t.Fatalf("want candidates and need gaps, got %+v / %+v", rep.SuggestedNext, rep.NeedGaps)
+	}
+	cand := rep.SuggestedNext[0]
+	refs := map[string]survey.PointRef{"bb": bb, "a": a, "b": b, "c": c}
+
+	m := build()
+	m.ObserveDist(survey.NewDefinition("added", "the suggested reading"), refs[cand.A], refs[cand.B], cand.SpanMm, 1.5, 0, "added")
+	after := survey.Solve(m, survey.SolveOptions{})
+	for _, e := range cand.Effects {
+		got := after.Outputs[e.Output].Sigma
+		t.Logf("%s <-> %s: %s σ %.4f → predicted %.4f, re-solved %.4f", cand.A, cand.B, e.Output, e.SigmaBefore, e.SigmaAfter, got)
+		if math.Abs(got-e.SigmaAfter) > 0.01*e.SigmaBefore {
+			t.Errorf("%s: predicted σ %.4f after %s <-> %s, re-solve gave %.4f", e.Output, e.SigmaAfter, cand.A, cand.B, got)
+		}
+	}
+}
