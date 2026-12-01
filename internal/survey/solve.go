@@ -113,25 +113,27 @@ type OutputReport struct {
 type Report struct {
 	citations      map[string][]Definition
 	definitions    map[string]Definition
-	Model          string                  `json:"model"`
-	Status         SolveStatus             `json:"status"`
-	Message        string                  `json:"message,omitempty"`
-	ActiveMeas     int                     `json:"active_measurements"`
-	ExcludedMeas   int                     `json:"excluded_measurements"`
-	FreeVars       int                     `json:"free_variables"`
-	ConstraintRank int                     `json:"constraint_rank"`
-	DOF            int                     `json:"dof"`
-	ReducedChi2    float64                 `json:"reduced_chi2"`
-	Unconstrained  []UnconstrainedMode     `json:"unconstrained"`
-	Outputs        map[string]OutputReport `json:"outputs"`
-	OutputOrder    []string                `json:"-"`
-	Blunders       []BlunderReport         `json:"blunders"`
-	LowRedundancy  []LowRedundancyReport   `json:"low_redundancy"`
-	Observations   []ObservationDiagnostic `json:"observations,omitempty"`
-	SuggestedNext  []SuggestedMeasurement  `json:"suggested_next"`
-	Retakes        []SuggestedMeasurement  `json:"retakes"`
-	NeedGaps       []NeedGap               `json:"need_gaps"`
-	Scene          *Scene                  `json:"-"`
+	Model          string                   `json:"model"`
+	Status         SolveStatus              `json:"status"`
+	Message        string                   `json:"message,omitempty"`
+	ActiveMeas     int                      `json:"active_measurements"`
+	ExcludedMeas   int                      `json:"excluded_measurements"`
+	FreeVars       int                      `json:"free_variables"`
+	ConstraintRank int                      `json:"constraint_rank"`
+	DOF            int                      `json:"dof"`
+	ReducedChi2    float64                  `json:"reduced_chi2"`
+	Unconstrained  []UnconstrainedMode      `json:"unconstrained"`
+	Outputs        map[string]OutputReport  `json:"outputs"`
+	OutputOrder    []string                 `json:"-"`
+	Blunders       []BlunderReport          `json:"blunders"`
+	LowRedundancy  []LowRedundancyReport    `json:"low_redundancy"`
+	Observations   []ObservationDiagnostic  `json:"observations,omitempty"`
+	SuggestedNext  []SuggestedMeasurement   `json:"suggested_next"`
+	Retakes        []SuggestedMeasurement   `json:"retakes"`
+	Indirect       map[string]IndirectPoint `json:"indirect_points,omitempty"`
+	RuledOut       []RuledOut               `json:"ruled_out,omitempty"`
+	NeedGaps       []NeedGap                `json:"need_gaps"`
+	Scene          *Scene                   `json:"-"`
 	varNames       []string
 	covX           [][]float64
 	outputGrads    map[string][]float64
@@ -832,8 +834,15 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 	}
 
 	suggested, retakes, needGaps := []SuggestedMeasurement{}, []SuggestedMeasurement{}, []NeedGap{}
+	var indirect map[string]IndirectPoint
+	var ruledOut []RuledOut
 	if opts.SuggestNext {
 		suggested, retakes, needGaps = m.suggestCandidates(xHat, covX, outOrder, outGrads, excludedSet, opts)
+		indirect = make(map[string]IndirectPoint, len(m.indirect))
+		for _, p := range m.indirect {
+			indirect[p.ID()] = IndirectPoint{How: m.indirectHow[p.ID()], Proxies: m.proxies[p.ID()]}
+		}
+		ruledOut = m.ruledOut
 	}
 
 	return &Report{
@@ -853,6 +862,8 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 		Observations:   obsDiags,
 		SuggestedNext:  suggested,
 		Retakes:        retakes,
+		Indirect:       indirect,
+		RuledOut:       ruledOut,
 		NeedGaps:       needGaps,
 		Scene:          scHat,
 		varNames:       m.varNames,

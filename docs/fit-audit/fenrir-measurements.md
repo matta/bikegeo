@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0–2 are complete, and Phase 3's as-ridden fit targets are measured: static BRP (−220.7, 725.4) mm and HB (445.0, 748.7) mm from BB, each within about ±1.5 mm. The saddle is now off the bike, with restore marks recorded. The frame agrees with the catalog model within about 1.5σ, except the front axle, which sits about 2.5 mm behind it. Next: Matt decides whether to settle the front axle with a direct BB-to-front-axle tape before the jig comes down, then Phase 5. Details are in [Analysis after measuring](#analysis-after-measuring) and the [workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup).
+Phases 0–2 are complete, and Phase 3's as-ridden fit targets are measured: static BRP (−221.4, 725.4) mm and HB (444.3, 748.7) mm from BB, each within about ±1.7 mm. The saddle is now off the bike, with restore marks recorded. The frame agrees with the catalog model within about 1.5σ, except the front axle, which sits about 3 mm behind it. Next: `geosolve fenrir --suggest-next` lists the readings that would help most, including a BB-to-front-axle tape; Matt picks which to take before the jig comes down, then Phase 5. Details are in [Analysis after measuring](#analysis-after-measuring) and the [workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup).
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 

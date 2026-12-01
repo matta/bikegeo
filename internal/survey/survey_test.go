@@ -2,6 +2,7 @@ package survey_test
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -302,4 +303,93 @@ func TestSuggestedSigmaMatchesResolve(t *testing.T) {
 	m = build()
 	m.ObserveDist(survey.NewDefinition("added", "the suggested reading"), refs[cand.A], refs[cand.B], cand.SpanMm, 1.5, 0, "added")
 	check(cand, survey.Solve(m, survey.SolveOptions{}))
+}
+
+// TestIndirectSurfaceAndRuledOut checks that an untouchable center can be a
+// suggested endpoint, that a surface point sits at its declared offset, and
+// that ruled-out points and pairs never appear in suggestions or retakes.
+func TestIndirectSurfaceAndRuledOut(t *testing.T) {
+	m := survey.NewModel("indirect")
+	bb := survey.NewPointRef("bb", "center of the bottom bracket")
+	a := survey.NewPointRef("a", "point a")
+	b := survey.NewPointRef("b", "point b")
+	c := survey.NewPointRef("c", "point c")
+	d := survey.NewPointRef("d", "point d")
+	e := survey.NewPointRef("e", "point e, not yet read from bb")
+	aTop := survey.NewPointRef("a_top", "top edge of a")
+	m.AddFixedPoint(bb, 0, 0, 0, false)
+	m.AddCenterPoint(e, 150, 150, true)
+	m.AddCenterPoint(a, 400, 0, true)
+	m.AddCenterPoint(b, 200, 300, true)
+	m.AddCenterPoint(c, -300, 100, true)
+	m.AddCenterPoint(d, -100, 400, true)
+	m.AddSurfacePoint(aTop, a, survey.AxisY, 10)
+	m.MarkIndirect(bb, "read to both sides and combine")
+	m.ObserveDist(survey.NewDefinition("m1", "bb to a"), bb, a, 400.0, 1.0, 0, "bb to a")
+	m.ObserveDist(survey.NewDefinition("m2", "bb to b"), bb, b, 360.6, 1.0, 0, "bb to b")
+	m.ObserveDist(survey.NewDefinition("m3", "a to b"), a, b, 360.6, 1.0, 0, "a to b")
+	m.ObserveDist(survey.NewDefinition("m4", "bb to c"), bb, c, 316.2, 1.0, 0, "bb to c")
+	m.ObserveDist(survey.NewDefinition("m5", "bb to d"), bb, d, 412.3, 1.0, 0, "bb to d")
+	m.ObserveDelta(survey.NewDefinition("m6", "a height"), survey.AxisY, bb, a, 0, 1.0, 0, "a height")
+	m.ObserveDelta(survey.NewDefinition("m7", "c height"), survey.AxisY, bb, c, 100, 2.0, 0, "c height")
+	m.ObserveDelta(survey.NewDefinition("m8", "d height"), survey.AxisY, bb, d, 400, 2.0, 0, "d height")
+	m.ObserveDist(survey.NewDefinition("m9", "a to e"), a, e, 291.5, 1.0, 0, "a to e")
+	m.ObserveDist(survey.NewDefinition("m10", "b to e"), b, e, 158.1, 1.0, 0, "b to e")
+	m.OutputPointXY(survey.NewDefinition("b_pos", "position of b"), b)
+	m.OutputPointXY(survey.NewDefinition("d_pos", "position of d"), d)
+	m.OutputPointXY(survey.NewDefinition("e_pos", "position of e"), e)
+	m.NeedPrecision("b_pos.x", 0.5, "test need")
+	m.NeedPrecision("d_pos.x", 0.5, "test need")
+	m.NeedPrecision("e_pos.x", 0.5, "test need")
+	m.NeedPrecision("e_pos.y", 0.5, "test need")
+	m.RuleOutPoint(c, "c removed")
+	m.RuleOutPair(b, d, "b to d blocked")
+
+	rep := survey.Solve(m, survey.SolveOptions{SuggestNext: true})
+	if rep.Status != survey.StatusConverged {
+		t.Fatalf("status = %s (%s)", rep.Status, rep.Message)
+	}
+	top, center := rep.Scene.Point(aTop), rep.Scene.Point(a)
+	if math.Abs(top.X()-center.X()) > 1e-9 || math.Abs(top.Y()-center.Y()-10) > 1e-9 {
+		t.Errorf("a_top = (%.3f, %.3f), want 10 mm above a (%.3f, %.3f)", top.X(), top.Y(), center.X(), center.Y())
+	}
+	if ip := rep.Indirect["bb"]; ip.How == "" {
+		t.Errorf("indirect bb missing from report: %+v", rep.Indirect)
+	}
+	if len(rep.RuledOut) != 2 {
+		t.Errorf("ruled out = %+v, want c and b <-> d", rep.RuledOut)
+	}
+
+	var labels []string
+	sawIndirect := false
+	collect := func(list []survey.SuggestedMeasurement) {
+		for _, s := range list {
+			labels = append(labels, s.Label())
+			labels = append(labels, s.Alternatives...)
+			if slices.Contains(s.Indirect, "bb") {
+				sawIndirect = true
+			}
+			for _, alt := range s.Alternatives {
+				if strings.Contains(alt, "bb") {
+					sawIndirect = true
+				}
+			}
+		}
+	}
+	collect(rep.SuggestedNext)
+	collect(rep.Retakes)
+	for _, g := range rep.NeedGaps {
+		collect(g.Helpers)
+	}
+	t.Logf("candidates: %q", labels)
+	for _, l := range labels {
+		for _, banned := range []string{"(c ", " c)", "<-> c", "c <->", "m4", "m7", "b <-> d", "d <-> b"} {
+			if strings.Contains(l, banned) {
+				t.Errorf("ruled-out reading %q suggested", l)
+			}
+		}
+	}
+	if !sawIndirect {
+		t.Errorf("no candidate used the indirect bb: %q", labels)
+	}
 }

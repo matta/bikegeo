@@ -5,6 +5,7 @@ package survey
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -115,6 +116,32 @@ func (r *Report) FormatText() string {
 	writeCandidates(&b, "New Readings, by Gain", r.SuggestedNext)
 	writeCandidates(&b, "Retakes, by Gain", r.Retakes)
 
+	if shown := r.shownIndirect(); len(shown) > 0 {
+		b.WriteString("\nIndirect Points (can't be touched directly):\n")
+		for _, id := range shown {
+			ip := r.Indirect[id]
+			fmt.Fprintf(&b, "  - %s: %s\n", id, ip.How)
+			if len(ip.Proxies) > 0 {
+				fmt.Fprintf(&b, "      touchable nearby: %s\n", strings.Join(ip.Proxies, ", "))
+			}
+		}
+	}
+
+	if len(r.RuledOut) > 0 {
+		b.WriteString("\nRuled Out (not suggested):\n")
+		var whys []string
+		byWhy := make(map[string][]string)
+		for _, ro := range r.RuledOut {
+			if _, ok := byWhy[ro.Why]; !ok {
+				whys = append(whys, ro.Why)
+			}
+			byWhy[ro.Why] = append(byWhy[ro.Why], strings.Join(ro.IDs, " <-> "))
+		}
+		for _, why := range whys {
+			fmt.Fprintf(&b, "  - %s: %s\n", why, strings.Join(byWhy[why], ", "))
+		}
+	}
+
 	return b.String()
 }
 
@@ -162,6 +189,17 @@ func (r *Report) Legend(allObservations bool) map[string]string {
 	for _, c := range r.Retakes {
 		addCandidate(c)
 	}
+	for _, id := range r.shownIndirect() {
+		add(id)
+		for _, p := range r.Indirect[id].Proxies {
+			add(p)
+		}
+	}
+	for _, ro := range r.RuledOut {
+		for _, id := range ro.IDs {
+			add(id)
+		}
+	}
 	for _, g := range r.NeedGaps {
 		add(g.Output)
 		for _, c := range g.Helpers {
@@ -205,4 +243,28 @@ func writeAlternatives(b *strings.Builder, indent string, c SuggestedMeasurement
 	if len(c.Alternatives) > 0 {
 		fmt.Fprintf(b, "%s  or equivalently: %s\n", indent, strings.Join(c.Alternatives, ", "))
 	}
+}
+
+// shownIndirect lists, in order of first appearance, the indirect points that
+// a listed candidate uses.
+func (r *Report) shownIndirect() []string {
+	var ids []string
+	seen := make(map[string]bool)
+	visit := func(c SuggestedMeasurement) {
+		for _, id := range c.Indirect {
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	for _, g := range r.NeedGaps {
+		for _, c := range g.Helpers {
+			visit(c)
+		}
+	}
+	for _, c := range append(slices.Clone(r.SuggestedNext), r.Retakes...) {
+		visit(c)
+	}
+	return ids
 }

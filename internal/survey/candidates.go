@@ -47,6 +47,9 @@ type SuggestedMeasurement struct {
 	Sigma float64 `json:"sigma"`
 	// Excluded marks a retake of an observation the fit excluded as a blunder.
 	Excluded bool `json:"excluded,omitempty"`
+	// Indirect lists the reading's endpoints that can't be touched directly;
+	// Report.Indirect says how each can be reached.
+	Indirect []string `json:"indirect,omitempty"`
 	// Gain is Σ (σ² − σ'²)/need² over outputs with a needed precision: the
 	// candidate's progress toward those needs. It orders candidates; it isn't
 	// a recommendation.
@@ -74,17 +77,22 @@ type candidateRow struct {
 
 // Label names the reading in text output.
 func (c SuggestedMeasurement) Label() string {
+	var label string
 	switch c.Type {
 	case "plane":
-		return fmt.Sprintf("plane(%s -> %s) [~%.0f mm]", c.A, c.B, c.SpanMm)
+		label = fmt.Sprintf("plane(%s -> %s) [~%.0f mm]", c.A, c.B, c.SpanMm)
 	case "retake":
 		if c.Excluded {
 			return fmt.Sprintf("retake(%s) [σ %.2f, excluded as a blunder]", c.A, c.Sigma)
 		}
 		return fmt.Sprintf("retake(%s) [σ %.2f]", c.A, c.Sigma)
 	default:
-		return fmt.Sprintf("dist(%s <-> %s) [~%.0f mm]", c.A, c.B, c.SpanMm)
+		label = fmt.Sprintf("dist(%s <-> %s) [~%.0f mm]", c.A, c.B, c.SpanMm)
 	}
+	if len(c.Indirect) > 0 {
+		label += " (indirect)"
+	}
+	return label
 }
 
 // shortLabel names the reading in a list of alternatives.
@@ -240,7 +248,14 @@ func collapseAlternatives(list []SuggestedMeasurement) []SuggestedMeasurement {
 		merged := false
 		for i := range kept {
 			if sameEffects(kept[i], c) {
-				kept[i].Alternatives = append(kept[i].Alternatives, c.shortLabel())
+				// Lead with a reading that can be taken directly.
+				if len(kept[i].Indirect) > 0 && len(c.Indirect) == 0 {
+					alts := append(kept[i].Alternatives, kept[i].shortLabel())
+					kept[i], c = c, kept[i]
+					kept[i].Alternatives = alts
+				} else {
+					kept[i].Alternatives = append(kept[i].Alternatives, c.shortLabel())
+				}
 				merged = true
 				break
 			}
@@ -276,11 +291,34 @@ func sameEffects(a, b SuggestedMeasurement) bool {
 	return true
 }
 
-// tapeCandidates returns one normalized row per untried straight-line tape
-// between two touchable points at least 25 mm apart. Distance gradients come
-// from each point's Jacobian by the chain rule.
+// endpoints returns the landmarks a suggested reading may use: every
+// touchable point and every indirect point, except ruled-out points.
+func (m *Model) endpoints() []PointRef {
+	var pts []PointRef
+	for _, p := range append(slices.Clone(m.touchablePts), m.indirect...) {
+		if _, ruled := m.ruledPoints[p.ID()]; !ruled {
+			pts = append(pts, p)
+		}
+	}
+	return pts
+}
+
+// indirectOf lists which of ids are indirect points.
+func (m *Model) indirectOf(ids ...string) []string {
+	var out []string
+	for _, id := range ids {
+		if _, ok := m.indirectHow[id]; ok {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// tapeCandidates returns one normalized row per untried, not ruled-out
+// straight-line tape between two endpoints at least 25 mm apart. Distance
+// gradients come from each point's Jacobian by the chain rule.
 func (m *Model) tapeCandidates(xHat []float64, sigmaMm float64) []candidateRow {
-	pts := m.touchablePts
+	pts := m.endpoints()
 	if len(pts) < 2 {
 		return nil
 	}
@@ -294,7 +332,7 @@ func (m *Model) tapeCandidates(xHat []float64, sigmaMm float64) []candidateRow {
 		a := pts[ia]
 		for ib := ia + 1; ib < len(pts); ib++ {
 			b := pts[ib]
-			if m.directDistSet[canonicalPair(a, b)] {
+			if _, ruled := m.ruledPairs[canonicalPair(a, b)]; ruled || m.directDistSet[canonicalPair(a, b)] {
 				continue
 			}
 			pa, pb := sc.Point(a), sc.Point(b)
@@ -310,7 +348,7 @@ func (m *Model) tapeCandidates(xHat []float64, sigmaMm float64) []candidateRow {
 				j[k] = (ux*(jb[0][k]-ja[0][k]) + uy*(jb[1][k]-ja[1][k]) + uz*(jb[2][k]-ja[2][k])) / sigmaMm
 			}
 			rows = append(rows, candidateRow{
-				meta: SuggestedMeasurement{Type: "dist", A: a.ID(), B: b.ID(), SpanMm: roundTo(span, 1), Sigma: sigmaMm},
+				meta: SuggestedMeasurement{Type: "dist", A: a.ID(), B: b.ID(), SpanMm: roundTo(span, 1), Sigma: sigmaMm, Indirect: m.indirectOf(a.ID(), b.ID())},
 				j:    j,
 			})
 		}
@@ -318,8 +356,8 @@ func (m *Model) tapeCandidates(xHat []float64, sigmaMm float64) []candidateRow {
 	return rows
 }
 
-// planeCandidates returns one normalized row per untried perpendicular
-// distance from a reference plane to a touchable point.
+// planeCandidates returns one normalized row per untried, not ruled-out
+// perpendicular distance from a reference plane to an endpoint.
 func (m *Model) planeCandidates(xHat []float64, sigmaMm float64) []candidateRow {
 	sc, err := m.Unpack(xHat)
 	if err != nil {
@@ -327,8 +365,8 @@ func (m *Model) planeCandidates(xHat []float64, sigmaMm float64) []candidateRow 
 	}
 	var rows []candidateRow
 	for _, pl := range m.planes {
-		for _, p := range m.touchablePts {
-			if m.directPlaneSet[[2]string{pl.name.ID(), p.ID()}] {
+		for _, p := range m.endpoints() {
+			if _, ruled := m.ruledPairs[sortedPair(pl.name.ID(), p.ID())]; ruled || m.directPlaneSet[[2]string{pl.name.ID(), p.ID()}] {
 				continue
 			}
 			plane, pt := pl.name, p
@@ -341,7 +379,7 @@ func (m *Model) planeCandidates(xHat []float64, sigmaMm float64) []candidateRow 
 				j[k] /= sigmaMm
 			}
 			rows = append(rows, candidateRow{
-				meta: SuggestedMeasurement{Type: "plane", A: plane.ID(), B: pt.ID(), SpanMm: roundTo(math.Abs(span), 1), Sigma: sigmaMm},
+				meta: SuggestedMeasurement{Type: "plane", A: plane.ID(), B: pt.ID(), SpanMm: roundTo(math.Abs(span), 1), Sigma: sigmaMm, Indirect: m.indirectOf(pt.ID())},
 				j:    j,
 			})
 		}
@@ -350,12 +388,16 @@ func (m *Model) planeCandidates(xHat []float64, sigmaMm float64) []candidateRow 
 }
 
 // retakeCandidates returns one normalized row per enabled observation that
-// isn't an assumption, at the observation's own σ. A retake of an observation
+// isn't an assumption and doesn't read a ruled-out point, at the
+// observation's own σ. A retake of an observation
 // excluded as a blunder adds a reading the fit doesn't yet have.
 func (m *Model) retakeCandidates(xHat []float64, excluded map[int]bool) []candidateRow {
 	var rows []candidateRow
 	for i, obs := range m.observations {
-		if obs.Disabled || obs.Assumption || obs.Sigma <= 0 {
+		if obs.Disabled || obs.Assumption || obs.Sigma <= 0 || slices.ContainsFunc(obs.points, func(id string) bool {
+			_, ruled := m.ruledPoints[id]
+			return ruled
+		}) {
 			continue
 		}
 		j := m.scalarGrad(xHat, obs.Eval)

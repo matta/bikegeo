@@ -108,6 +108,9 @@ type Observation struct {
 	Note       string
 	References []Definition
 	Eval       func(s *Scene) (float64, error)
+	// points lists the landmarks a geometric helper read, so a reading on a
+	// ruled-out point isn't offered as a retake.
+	points []string
 }
 
 // OutputSpec defines a derived scalar quantity (with units such as "mm" or
@@ -183,6 +186,26 @@ type Model struct {
 	touchablePts   []PointRef
 	directDistSet  map[[2]string]bool
 	directPlaneSet map[[2]string]bool
+	indirect       []PointRef
+	indirectHow    map[string]string
+	proxies        map[string][]string
+	ruledPairs     map[[2]string]string
+	ruledPoints    map[string]string
+	ruledOut       []RuledOut
+}
+
+// IndirectPoint describes a landmark nobody can touch directly, such as the
+// bottom bracket center, and the touchable landmarks around it.
+type IndirectPoint struct {
+	How     string   `json:"how"`
+	Proxies []string `json:"proxies,omitempty"`
+}
+
+// RuledOut records a landmark or pair of landmarks judged impractical to
+// measure, and why. Candidates that use it aren't suggested.
+type RuledOut struct {
+	IDs []string `json:"ids"`
+	Why string   `json:"why"`
 }
 
 // NewModel creates an empty 3D survey Model.
@@ -198,6 +221,10 @@ func NewModel(name string) *Model {
 		planeNames:     make(map[string]PlaneRef),
 		directDistSet:  make(map[[2]string]bool),
 		directPlaneSet: make(map[[2]string]bool),
+		indirectHow:    make(map[string]string),
+		proxies:        make(map[string][]string),
+		ruledPairs:     make(map[[2]string]string),
+		ruledPoints:    make(map[string]string),
 	}
 }
 
@@ -521,6 +548,21 @@ func (m *Model) AddObservation(obs Observation) {
 	m.observations = append(m.observations, obs)
 }
 
+func pointIDs(pts ...PointRef) []string {
+	ids := make([]string, len(pts))
+	for i, p := range pts {
+		ids[i] = p.ID()
+	}
+	return ids
+}
+
+func sortedPair(a, b string) [2]string {
+	if a <= b {
+		return [2]string{a, b}
+	}
+	return [2]string{b, a}
+}
+
 func canonicalPair(a, b PointRef) [2]string {
 	if a.ID() <= b.ID() {
 		return [2]string{a.ID(), b.ID()}
@@ -533,7 +575,7 @@ func canonicalPair(a, b PointRef) [2]string {
 //	predicted = ‖ptB − ptA‖ + surfaceOffsetMm
 func (m *Model) ObserveDist(id Definition, ptA, ptB PointRef, measuredMm, sigmaMm, surfaceOffsetMm float64, note string, references ...Definition) {
 	m.directDistSet[canonicalPair(ptA, ptB)] = true
-	m.AddObservation(Observation{References: references,
+	m.AddObservation(Observation{points: pointIDs(ptA, ptB), References: references,
 		Definition: id,
 		Measured:   measuredMm,
 		Sigma:      sigmaMm,
@@ -548,7 +590,7 @@ func (m *Model) ObserveDist(id Definition, ptA, ptB PointRef, measuredMm, sigmaM
 //
 //	predicted = (ptB_axis − ptA_axis) + offsetMm
 func (m *Model) ObserveDelta(id Definition, axis Axis, ptA, ptB PointRef, measuredMm, sigmaMm, offsetMm float64, note string) {
-	m.AddObservation(Observation{
+	m.AddObservation(Observation{points: pointIDs(ptA, ptB),
 		Definition: id,
 		Measured:   measuredMm,
 		Sigma:      sigmaMm,
@@ -565,7 +607,7 @@ func (m *Model) ObserveDelta(id Definition, axis Axis, ptA, ptB PointRef, measur
 //	predicted = plane.SignedDistance(pt) + surfaceAndWarpOffsetMm
 func (m *Model) ObservePlaneDist(id Definition, planeName PlaneRef, ptName PointRef, measuredMm, sigmaMm, surfaceAndWarpOffsetMm float64, note string) {
 	m.directPlaneSet[[2]string{planeName.ID(), ptName.ID()}] = true
-	m.AddObservation(Observation{
+	m.AddObservation(Observation{points: pointIDs(ptName),
 		Definition: id,
 		Measured:   measuredMm,
 		Sigma:      sigmaMm,
@@ -579,7 +621,7 @@ func (m *Model) ObservePlaneDist(id Definition, planeName PlaneRef, ptName Point
 // ObserveAftTubeAngle records an XY-plane tube angle (in degrees, clockwise
 // from −X toward +Y, matching HTA and STA conventions) from bottomPt to topPt.
 func (m *Model) ObserveAftTubeAngle(id Definition, bottomPt, topPt PointRef, measuredDeg, sigmaDeg float64, note string) {
-	m.AddObservation(Observation{
+	m.AddObservation(Observation{points: pointIDs(bottomPt, topPt),
 		Definition: id,
 		Measured:   measuredDeg,
 		Sigma:      sigmaDeg,
@@ -595,7 +637,7 @@ func (m *Model) ObserveAftTubeAngle(id Definition, bottomPt, topPt PointRef, mea
 // ObserveHeadingXY records a 2D XY-plane heading angle (0° along +X, +90° along
 // +Y, CCW positive, such as saddle rail pitch rising forward) from fromPt to toPt.
 func (m *Model) ObserveHeadingXY(id Definition, fromPt, toPt PointRef, measuredDeg, sigmaDeg float64, note string) {
-	m.AddObservation(Observation{
+	m.AddObservation(Observation{points: pointIDs(fromPt, toPt),
 		Definition: id,
 		Measured:   measuredDeg,
 		Sigma:      sigmaDeg,
@@ -611,7 +653,7 @@ func (m *Model) ObserveHeadingXY(id Definition, fromPt, toPt PointRef, measuredD
 // ObserveElevation3D records a 3D inclination angle relative to horizontal XZ
 // along the straight line from fromPt to toPt.
 func (m *Model) ObserveElevation3D(id Definition, fromPt, toPt PointRef, measuredDeg, sigmaDeg float64, note string) {
-	m.AddObservation(Observation{
+	m.AddObservation(Observation{points: pointIDs(fromPt, toPt),
 		Definition: id,
 		Measured:   measuredDeg,
 		Sigma:      sigmaDeg,
@@ -626,7 +668,7 @@ func (m *Model) ObserveElevation3D(id Definition, fromPt, toPt PointRef, measure
 
 // ObserveAngle3D records the interior 3D angle at vertexPt between ptA and ptB.
 func (m *Model) ObserveAngle3D(id Definition, ptA, vertexPt, ptB PointRef, measuredDeg, sigmaDeg float64, note string) {
-	m.AddObservation(Observation{
+	m.AddObservation(Observation{points: pointIDs(ptA, vertexPt, ptB),
 		Definition: id,
 		Measured:   measuredDeg,
 		Sigma:      sigmaDeg,
@@ -664,6 +706,59 @@ func (m *Model) AddOutput(name Definition, unit string, fn func(s *Scene) (float
 		return
 	}
 	m.outputs = append(m.outputs, OutputSpec{Definition: name, Unit: unit, Eval: fn})
+}
+
+// AddSurfacePoint registers a touchable point on the surface of a round
+// feature: center moved signedOffsetMm along axis, such as the top
+// (+AxisY) or bottom (−AxisY) edge of a bottom bracket cup. The point is
+// recorded as a proxy for center, so readings to opposite edges can stand in
+// for a reading to a center nobody can touch.
+func (m *Model) AddSurfacePoint(name, center PointRef, axis Axis, signedOffsetMm float64) {
+	m.AddDerivedPoint(name, true, func(s *Scene) (Point3, error) {
+		c := s.Point(center)
+		d := [3]float64{}
+		switch axis {
+		case AxisX:
+			d[0] = signedOffsetMm
+		case AxisY:
+			d[1] = signedOffsetMm
+		case AxisZ:
+			d[2] = signedOffsetMm
+		default:
+			return Point3{}, fmt.Errorf("surface point %q: invalid axis %d", name.ID(), axis)
+		}
+		return NewPoint3(c.X()+d[0], c.Y()+d[1], c.Z()+d[2]), nil
+	})
+	m.proxies[center.ID()] = append(m.proxies[center.ID()], name.ID())
+}
+
+// MarkIndirect makes pt, which can't be touched, an endpoint for suggested
+// readings. how says in plain English how such a reading can be taken, and
+// proxies names touchable landmarks around pt.
+func (m *Model) MarkIndirect(pt PointRef, how string, proxies ...PointRef) {
+	if strings.TrimSpace(how) == "" {
+		m.err = fmt.Errorf("survey: indirect point %q needs a description of how to reach it", pt.ID())
+		return
+	}
+	if _, ok := m.indirectHow[pt.ID()]; !ok {
+		m.indirect = append(m.indirect, pt)
+	}
+	m.indirectHow[pt.ID()] = how
+	m.proxies[pt.ID()] = append(m.proxies[pt.ID()], pointIDs(proxies...)...)
+}
+
+// RuleOutPoint records that pt can no longer be measured, such as a part
+// removed from the bike. No suggested reading or retake uses it.
+func (m *Model) RuleOutPoint(pt PointRef, why string) {
+	m.ruledPoints[pt.ID()] = why
+	m.ruledOut = append(m.ruledOut, RuledOut{IDs: []string{pt.ID()}, Why: why})
+}
+
+// RuleOutPair records that a reading between a and b is impractical, such as
+// a tape the frame blocks. a or b may be a reference plane.
+func (m *Model) RuleOutPair(a, b interface{ ID() string }, why string) {
+	m.ruledPairs[sortedPair(a.ID(), b.ID())] = why
+	m.ruledOut = append(m.ruledOut, RuledOut{IDs: []string{a.ID(), b.ID()}, Why: why})
 }
 
 // MarkAssumption flags the named observations as manufacturer figures or

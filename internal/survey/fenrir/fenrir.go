@@ -486,7 +486,7 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.ObserveDist(survey.NewDefinition("HM68.nds", "Saddle tip to left handlebar grip mark retake."), saddleTip, hbMarkS2Nds, 627.0, 1.2, 0, "saddle tip to left HB mark retake")
 	m.ObserveDist(survey.NewDefinition("HM68.ds", "Saddle tip to right handlebar grip mark retake."), saddleTip, hbMarkS2Ds, 625.0, 1.2, 0, "saddle tip to right HB mark retake")
 
-	m.ObserveDist(survey.NewDefinition("HM70", "Direct chainstay bottom bracket center to rear axle center."), bb, rearAxleC, 450.0, 0.8, 0, "direct chainstay BB center to rear axle center")
+	m.ObserveDist(survey.NewDefinition("HM70", "Direct chainstay bottom bracket center to rear axle center."), bb, rearAxleC, 450.0, 1.5, 0, "direct chainstay BB center to rear axle center, both centers sighted by eye")
 
 	m.AddObservation(survey.Observation{
 		Definition: survey.NewDefinition("HM71", "Axle-to-axle level top to seat tube top center."), Measured: 726.0, Sigma: 1.2,
@@ -549,6 +549,21 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.MarkAssumption("cross_level_wobble_prior", "string_sag_prior")
 	if mode != FrameCatalog {
 		m.MarkAssumption("spec_ht_len")
+	}
+
+	// Centers nobody can touch, offered as endpoints for suggested readings.
+	m.MarkIndirect(bb, "the BB axle hides it; read to both sides, such as the BB cups or crank arms, and let the survey combine them", bbShellNds, bbShellDs, crankArmNds, crankArmDs)
+	m.MarkIndirect(rearAxleC, "between the axle ends; read to each end and let the survey combine them", rearAxleNds, rearAxleDs)
+	m.MarkIndirect(frontAxleC, "between the axle ends; read to each end and let the survey combine them", frontAxleNds, frontAxleDs)
+
+	// Readings Matt and the agent judged impractical.
+	for _, p := range []survey.PointRef{brp, saddleTip, saddleLobeDs, saddleLobeNds, saddleTailC} {
+		m.RuleOutPoint(p, "saddle removed after Phase 3 (2026-11-30)")
+	}
+	for _, axle := range []survey.PointRef{rearAxleNds, rearAxleDs, rearAxleC} {
+		for _, ht := range []survey.PointRef{htTopAftRim, htTopForeRim, htBotAftRim, lowerCupBot, lowerCupAftRim} {
+			m.RuleOutPair(axle, ht, "frame in the way: the axle ends are outboard and the head tube is on the center plane (2026-11-30)")
+		}
 	}
 
 	// Needed precision: the 1σ each output needs for the decision it feeds.
