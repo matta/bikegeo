@@ -69,12 +69,12 @@ S1 and S2 FAQ, verbatim: "Can I use a suspension fork on this frame? Yes, this f
    - **Same geometry, rounded chart.** The angles, head tubes, chainstay, BB drop, fork and effective top tubes are identical, and most S2 lengths are S1 rounded. On this reading S2 is a lossy copy of S1, and the exceptions in Discrepancy 1 are rounding mistakes.
    - **Revised geometry.** The 2026 frame was redesigned slightly (it has a new name), and S2's whole-millimeter values describe it correctly. On this reading the exceptions are real changes of 0.5–1.6 mm, and S1 and S2 are two frames.
 
-   Neither reading changes the 2024 entry: S1 is Salsa's chart for the 2024 frame, which is the year the catalog names. The readings differ only for a 2026 frame, which the catalog doesn't contain.
+   Neither reading changes the 2024 entry: S1 is Salsa's chart for the 2024 frame, which is the year the catalog names. The readings differ only for a 2026 frame, which the catalog doesn't contain. Matt ruled on 2026-12-01 that the entry represents the 2024 frame.
 4. **Basis fork.** Both charts print the 483 mm Cutthroat Carbon fork with 51 mm offset. The catalog's basis was 481 mm (legacy: a 506 mm suspension fork at 25% sag), not the printed 483. 506 mm is the FAQ's suspension-fork limit, not the chart's fork.
 
 ## Catalog values
 
-Before this pass the catalog held S2's 2026 values (reach 357/372/385/394/406, stack 585/592/620/645/664, wheelbase 1050/1066/1091/1110/1129, seat tube 356/419/508/559/584) under Year 2024. This pass changes them to S1's two-decimal values because S1 is Salsa's chart for the 2024 frame the entry names. That holds whether or not the 2026 frame was revised (Discrepancy 3). See Chart consistency for the effect.
+Before this pass the catalog held S2's 2026 values (reach 357/372/385/394/406, stack 585/592/620/645/664, wheelbase 1050/1066/1091/1110/1129, seat tube 356/419/508/559/584) under Year 2024. This pass changes them to S1's two-decimal values because S1 is Salsa's chart for the 2024 frame the entry names, and Matt ruled (2026-12-01) that the entry represents the 2024 frame. That holds whether or not the 2026 frame was revised (Discrepancy 3). See Chart consistency for the effect.
 
 - Reach, Stack, Wheelbase, Seat tube length: published, S1.
 - Head tube angle, Seat tube angle, Head tube length, BB drop, Chainstay: published, S1 and S2 (identical).
@@ -102,4 +102,4 @@ Compared in the same temporary test: the legacy 481/51 basis also passes (worst 
 
 ## Open questions
 
-- Was the 2026 Cutthroat Carbon's geometry revised (Discrepancy 3)? Only Salsa can say. It matters only if the catalog should describe the 2026 frame, as a second entry or by changing this one's Year and values back to S2.
+- Was the 2026 Cutthroat Carbon's geometry revised (Discrepancy 3)? Only Salsa can say. It would matter only for a separate 2026 entry; by Matt's ruling (2026-12-01) this entry stays the 2024 frame.
