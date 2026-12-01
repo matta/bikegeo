@@ -52,13 +52,13 @@ S1 FAQ, verbatim:
 
 ## Discrepancies
 
-1. **Medium wheelbase.** S1 prints 1165 mm. The catalog stores 1156 mm, a legacy correction with no recorded ruling: legacy reads 1165 as a digit transposition because the published front center (730) plus a 432 mm chainstay at 68 mm drop (about 426.6 mm horizontally) gives about 1157 mm. The other sizes' wheelbases agree with front center plus rear center within about 1 mm.
+1. **Medium wheelbase.** S1 prints 1165 mm. The catalog stores 1156 mm. Legacy made this correction without a recorded ruling; Matt ruled it on 2026-12-01 (keep 1156 mm as a correction of a transposed digit). The evidence: the published front center (730) plus a 432 mm chainstay at 68 mm drop (about 426.6 mm horizontally) gives about 1157 mm. The other sizes' wheelbases agree with front center plus rear center within about 1 mm.
 2. S1 prints only the minimum chainstay (432). The catalog's 432–452 mm dropout range comes from legacy ("20mm of rear chainstay adjustment"); S1 doesn't state the maximum.
 
 ## Catalog values
 
 - Reach, Stack, Head tube angle, Seat tube angle, Head tube length, BB drop, Chainstay, Seat tube length: published, S1, digit for digit.
-- WheelbaseMm: published, S1, for XS, S, L and XL. M 1156 is a legacy correction of S1's 1165 (Discrepancy 1).
+- WheelbaseMm: published, S1, for XS, S, L and XL. M 1156 is Matt's ruled correction of S1's 1165 (2026-12-01; Discrepancy 1).
 - MaxChainstayMm 452: legacy (Discrepancy 2).
 - MaxPostInsertionMm: added in this pass from S1's "MAX DROPPER INSERTION" (172 / 223 / 251 / 316 / 340).
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: published standard (S1 "EC34mm/44mm"; FAQ "EC44/30 lower"); stack illustrative.
@@ -82,4 +82,4 @@ With the basis cup and offset, the published stacks imply 481.73–484.75 mm A2C
 
 ## Open questions
 
-- **Matt's ruling** on the Medium wheelbase: keep the legacy 1156 mm correction, restore S1's printed 1165 mm, or leave it unpublished (0).
+- None.

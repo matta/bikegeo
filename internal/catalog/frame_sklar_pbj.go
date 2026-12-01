@@ -9,8 +9,8 @@ import "github.com/matta/bikegeo/internal/parts"
 // The frame is a chromoly rigid mountain touring frame designed around the 485
 // mm Sklar steel fork (52 mm offset), whose straight 1-1/8" steerer runs in an
 // EC44/30 reducer cup; the basis cup is 12 mm EC44. Sliding dropouts run
-// 432–452 mm. Sklar prints the M wheelbase as 1165 mm; legacy reads it as a
-// digit transposition and the catalog holds 1156 mm pending Matt's ruling.
+// 432–452 mm. Sklar prints the M wheelbase as 1165 mm, a digit transposition;
+// the catalog holds 1156 mm by Matt's ruling (2026-12-01).
 // Size L needs a documented axle-height allowance.
 //
 // Source record: frame_sklar_pbj.md.
@@ -82,7 +82,7 @@ func sklarPbj() Frame {
 				BbDropMm:           68,
 				ChainstayMm:        432,
 				SeatTubeLengthMm:   440,
-				WheelbaseMm:        1156,
+				WheelbaseMm:        1156, // Matt's ruled correction of the printed 1165
 				MaxPostInsertionMm: 251,
 			},
 			publishedSize{
