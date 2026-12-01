@@ -85,9 +85,11 @@ func TestMeasurementLegend(t *testing.T) {
 		for _, o := range payload.Observations {
 			check(o.ID)
 		}
-		for _, s := range payload.SuggestedNext {
+		for _, s := range append(payload.SuggestedNext, payload.Retakes...) {
 			check(s.A)
-			check(s.B)
+			if s.B != "" {
+				check(s.B)
+			}
 			for _, e := range s.Effects {
 				check(e.Output)
 			}

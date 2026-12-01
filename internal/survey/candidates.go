@@ -5,6 +5,7 @@ package survey
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"slices"
 )
@@ -12,6 +13,8 @@ import (
 const (
 	// maxSuggested caps the overall candidate list.
 	maxSuggested = 8
+	// maxRetakes caps the retake list.
+	maxRetakes = 5
 	// maxHelpersPerGap caps the candidates listed under each output that is
 	// short of its needed precision.
 	maxHelpersPerGap = 3
@@ -32,10 +35,18 @@ type CandidateEffect struct {
 // SuggestedMeasurement describes a candidate reading and its predicted effect
 // on every output it improves.
 type SuggestedMeasurement struct {
-	Type   string  `json:"type"` // "dist"
+	// Type is "dist" (a straight tape from point A to point B), "plane" (the
+	// perpendicular distance from plane A, such as the board or the glass, to
+	// point B), or "retake" (repeating existing observation A).
+	Type   string  `json:"type"`
 	A      string  `json:"a"`
-	B      string  `json:"b"`
-	SpanMm float64 `json:"span_mm"`
+	B      string  `json:"b,omitempty"`
+	SpanMm float64 `json:"span_mm,omitempty"`
+	// Sigma is the reading's assumed 1σ: CandidateSigmaMm for a new reading,
+	// or the observation's own σ for a retake.
+	Sigma float64 `json:"sigma"`
+	// Excluded marks a retake of an observation the fit excluded as a blunder.
+	Excluded bool `json:"excluded,omitempty"`
 	// Gain is Σ (σ² − σ'²)/need² over outputs with a needed precision: the
 	// candidate's progress toward those needs. It orders candidates; it isn't
 	// a recommendation.
@@ -61,13 +72,46 @@ type candidateRow struct {
 	j    []float64 // gradient of the reading divided by its σ
 }
 
-// suggestCandidates evaluates every untried tape between two touchable points
-// against every output, using the rank-one (Sherman–Morrison) update of the
+// Label names the reading in text output.
+func (c SuggestedMeasurement) Label() string {
+	switch c.Type {
+	case "plane":
+		return fmt.Sprintf("plane(%s -> %s) [~%.0f mm]", c.A, c.B, c.SpanMm)
+	case "retake":
+		if c.Excluded {
+			return fmt.Sprintf("retake(%s) [σ %.2f, excluded as a blunder]", c.A, c.Sigma)
+		}
+		return fmt.Sprintf("retake(%s) [σ %.2f]", c.A, c.Sigma)
+	default:
+		return fmt.Sprintf("dist(%s <-> %s) [~%.0f mm]", c.A, c.B, c.SpanMm)
+	}
+}
+
+// shortLabel names the reading in a list of alternatives.
+func (c SuggestedMeasurement) shortLabel() string {
+	switch c.Type {
+	case "plane":
+		return c.A + " -> " + c.B
+	case "retake":
+		return "retake " + c.A
+	default:
+		return c.A + " <-> " + c.B
+	}
+}
+
+// suggestCandidates evaluates candidate readings against every output: each
+// untried tape between two touchable points, each untried distance from a
+// reference plane to a touchable point, and a retake of each existing
+// observation that isn't an assumption. It uses the rank-one (Sherman–Morrison) update of the
 // posterior covariance covX at xHat.
-func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []string, outGrads map[string][]float64, opts SolveOptions) ([]SuggestedMeasurement, []NeedGap) {
+//
+// New readings and retakes are ranked in separate lists, because a retake is
+// usually quicker to take but gains less.
+func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []string, outGrads map[string][]float64, excluded map[int]bool, opts SolveOptions) (ranked, retakes []SuggestedMeasurement, gaps []NeedGap) {
+	ranked, retakes, gaps = []SuggestedMeasurement{}, []SuggestedMeasurement{}, []NeedGap{}
 	n := len(xHat)
 	if n == 0 {
-		return []SuggestedMeasurement{}, []NeedGap{}
+		return ranked, retakes, gaps
 	}
 	specs := make(map[string]OutputSpec, len(m.outputs))
 	for _, o := range m.outputs {
@@ -90,6 +134,8 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 	}
 
 	rows := m.tapeCandidates(xHat, opts.CandidateSigmaMm)
+	rows = append(rows, m.planeCandidates(xHat, opts.CandidateSigmaMm)...)
+	rows = append(rows, m.retakeCandidates(xHat, excluded)...)
 	all := make([]SuggestedMeasurement, 0, len(rows))
 	for _, row := range rows {
 		cj := matVec(covX, row.j)
@@ -127,7 +173,6 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 		all = append(all, cand)
 	}
 
-	gaps := []NeedGap{}
 	for _, o := range outs {
 		sigma := math.Sqrt(o.vr)
 		if o.need <= 0 || sigma <= o.need {
@@ -164,20 +209,27 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 		})
 	}
 
-	ranked := make([]SuggestedMeasurement, 0, len(all))
 	for _, c := range all {
-		if c.Gain > 0 {
+		switch {
+		case c.Gain <= 0:
+		case c.Type == "retake":
+			retakes = append(retakes, c)
+		default:
 			ranked = append(ranked, c)
 		}
 	}
-	slices.SortStableFunc(ranked, func(a, b SuggestedMeasurement) int {
-		return cmp.Compare(b.Gain, a.Gain)
-	})
+	byGain := func(a, b SuggestedMeasurement) int { return cmp.Compare(b.Gain, a.Gain) }
+	slices.SortStableFunc(ranked, byGain)
+	slices.SortStableFunc(retakes, byGain)
 	ranked = collapseAlternatives(ranked)
+	retakes = collapseAlternatives(retakes)
 	if len(ranked) > maxSuggested {
 		ranked = ranked[:maxSuggested]
 	}
-	return ranked, gaps
+	if len(retakes) > maxRetakes {
+		retakes = retakes[:maxRetakes]
+	}
+	return ranked, retakes, gaps
 }
 
 // collapseAlternatives keeps the first of each run of candidates with the
@@ -188,7 +240,7 @@ func collapseAlternatives(list []SuggestedMeasurement) []SuggestedMeasurement {
 		merged := false
 		for i := range kept {
 			if sameEffects(kept[i], c) {
-				kept[i].Alternatives = append(kept[i].Alternatives, c.A+" <-> "+c.B)
+				kept[i].Alternatives = append(kept[i].Alternatives, c.shortLabel())
 				merged = true
 				break
 			}
@@ -258,10 +310,62 @@ func (m *Model) tapeCandidates(xHat []float64, sigmaMm float64) []candidateRow {
 				j[k] = (ux*(jb[0][k]-ja[0][k]) + uy*(jb[1][k]-ja[1][k]) + uz*(jb[2][k]-ja[2][k])) / sigmaMm
 			}
 			rows = append(rows, candidateRow{
-				meta: SuggestedMeasurement{Type: "dist", A: a.ID(), B: b.ID(), SpanMm: roundTo(span, 1)},
+				meta: SuggestedMeasurement{Type: "dist", A: a.ID(), B: b.ID(), SpanMm: roundTo(span, 1), Sigma: sigmaMm},
 				j:    j,
 			})
 		}
+	}
+	return rows
+}
+
+// planeCandidates returns one normalized row per untried perpendicular
+// distance from a reference plane to a touchable point.
+func (m *Model) planeCandidates(xHat []float64, sigmaMm float64) []candidateRow {
+	sc, err := m.Unpack(xHat)
+	if err != nil {
+		return nil
+	}
+	var rows []candidateRow
+	for _, pl := range m.planes {
+		for _, p := range m.touchablePts {
+			if m.directPlaneSet[[2]string{pl.name.ID(), p.ID()}] {
+				continue
+			}
+			plane, pt := pl.name, p
+			eval := func(s *Scene) (float64, error) {
+				return s.Plane(plane).SignedDistance(s.Point(pt)), nil
+			}
+			span, _ := eval(sc)
+			j := m.scalarGrad(xHat, eval)
+			for k := range j {
+				j[k] /= sigmaMm
+			}
+			rows = append(rows, candidateRow{
+				meta: SuggestedMeasurement{Type: "plane", A: plane.ID(), B: pt.ID(), SpanMm: roundTo(math.Abs(span), 1), Sigma: sigmaMm},
+				j:    j,
+			})
+		}
+	}
+	return rows
+}
+
+// retakeCandidates returns one normalized row per enabled observation that
+// isn't an assumption, at the observation's own σ. A retake of an observation
+// excluded as a blunder adds a reading the fit doesn't yet have.
+func (m *Model) retakeCandidates(xHat []float64, excluded map[int]bool) []candidateRow {
+	var rows []candidateRow
+	for i, obs := range m.observations {
+		if obs.Disabled || obs.Assumption || obs.Sigma <= 0 {
+			continue
+		}
+		j := m.scalarGrad(xHat, obs.Eval)
+		for k := range j {
+			j[k] /= obs.Sigma
+		}
+		rows = append(rows, candidateRow{
+			meta: SuggestedMeasurement{Type: "retake", A: obs.ID(), Sigma: obs.Sigma, Excluded: excluded[i]},
+			j:    j,
+		})
 	}
 	return rows
 }

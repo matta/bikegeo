@@ -545,6 +545,12 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 		m.OutputParam(survey.NewDefinition("fork_a2c", "Static fork length measured parallel to the steering axis from the crown race seat to axle height along that axis."), "mm", forkA2cMm)
 	}
 
+	// Manufacturer figures and estimates, never suggested for retaking.
+	m.MarkAssumption("cross_level_wobble_prior", "string_sag_prior")
+	if mode != FrameCatalog {
+		m.MarkAssumption("spec_ht_len")
+	}
+
 	// Needed precision: the 1σ each output needs for the decision it feeds.
 	// Mostly the per-fact precisions in docs/fit-audit/fenrir-measurements.md.
 	for _, need := range []struct {

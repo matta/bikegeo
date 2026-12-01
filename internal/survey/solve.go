@@ -129,6 +129,7 @@ type Report struct {
 	LowRedundancy  []LowRedundancyReport   `json:"low_redundancy"`
 	Observations   []ObservationDiagnostic `json:"observations,omitempty"`
 	SuggestedNext  []SuggestedMeasurement  `json:"suggested_next"`
+	Retakes        []SuggestedMeasurement  `json:"retakes"`
 	NeedGaps       []NeedGap               `json:"need_gaps"`
 	Scene          *Scene                  `json:"-"`
 	varNames       []string
@@ -452,6 +453,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			Blunders:      []BlunderReport{},
 			LowRedundancy: []LowRedundancyReport{},
 			SuggestedNext: []SuggestedMeasurement{},
+			Retakes:       []SuggestedMeasurement{},
 			NeedGaps:      []NeedGap{},
 		}
 	}
@@ -468,6 +470,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			Blunders:      []BlunderReport{},
 			LowRedundancy: []LowRedundancyReport{},
 			SuggestedNext: []SuggestedMeasurement{},
+			Retakes:       []SuggestedMeasurement{},
 			NeedGaps:      []NeedGap{},
 		}
 	}
@@ -483,6 +486,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			Blunders:      []BlunderReport{},
 			LowRedundancy: []LowRedundancyReport{},
 			SuggestedNext: []SuggestedMeasurement{},
+			Retakes:       []SuggestedMeasurement{},
 			NeedGaps:      []NeedGap{},
 		}
 	}
@@ -502,6 +506,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			Blunders:      []BlunderReport{},
 			LowRedundancy: []LowRedundancyReport{},
 			SuggestedNext: []SuggestedMeasurement{},
+			Retakes:       []SuggestedMeasurement{},
 			NeedGaps:      []NeedGap{},
 		}
 	}
@@ -826,9 +831,9 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 		}
 	}
 
-	suggested, needGaps := []SuggestedMeasurement{}, []NeedGap{}
+	suggested, retakes, needGaps := []SuggestedMeasurement{}, []SuggestedMeasurement{}, []NeedGap{}
 	if opts.SuggestNext {
-		suggested, needGaps = m.suggestCandidates(xHat, covX, outOrder, outGrads, opts)
+		suggested, retakes, needGaps = m.suggestCandidates(xHat, covX, outOrder, outGrads, excludedSet, opts)
 	}
 
 	return &Report{
@@ -847,6 +852,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 		LowRedundancy:  lowRed,
 		Observations:   obsDiags,
 		SuggestedNext:  suggested,
+		Retakes:        retakes,
 		NeedGaps:       needGaps,
 		Scene:          scHat,
 		varNames:       m.varNames,

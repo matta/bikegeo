@@ -101,7 +101,7 @@ func (r *Report) FormatText() string {
 			for _, c := range g.Helpers {
 				for _, e := range c.Effects {
 					if e.Output == g.Output {
-						fmt.Fprintf(&b, "      %s: σ → %.3f\n", candidateLabel(c), e.SigmaAfter)
+						fmt.Fprintf(&b, "      %s: σ → %.3f\n", c.Label(), e.SigmaAfter)
 						writeAlternatives(&b, "      ", c)
 					}
 				}
@@ -109,26 +109,11 @@ func (r *Report) FormatText() string {
 		}
 	}
 
-	if len(r.SuggestedNext) > 0 {
-		b.WriteString("\nCandidate Readings, by Progress Toward Needed Precision:\n")
-		b.WriteString("  Gain is the sum of (σ² − σ'²)/need² over outputs with a stated need. It orders candidates; it isn't a recommendation.\n")
-		for _, c := range r.SuggestedNext {
-			const shown = 3
-			parts := make([]string, 0, shown)
-			for i, e := range c.Effects {
-				if i == shown {
-					break
-				}
-				parts = append(parts, fmt.Sprintf("%s %.2f→%.2f", e.Output, e.SigmaBefore, e.SigmaAfter))
-			}
-			more := ""
-			if len(c.Effects) > shown {
-				more = fmt.Sprintf(" (+%d more)", len(c.Effects)-shown)
-			}
-			fmt.Fprintf(&b, "  - %s gain %.2f: %s%s\n", candidateLabel(c), c.Gain, strings.Join(parts, ", "), more)
-			writeAlternatives(&b, "    ", c)
-		}
+	if len(r.SuggestedNext) > 0 || len(r.Retakes) > 0 {
+		b.WriteString("\nGain is the sum of (σ² − σ'²)/need² over outputs with a stated need. It orders candidates; it isn't a recommendation.\n")
 	}
+	writeCandidates(&b, "New Readings, by Gain", r.SuggestedNext)
+	writeCandidates(&b, "Retakes, by Gain", r.Retakes)
 
 	return b.String()
 }
@@ -164,12 +149,17 @@ func (r *Report) Legend(allObservations bool) map[string]string {
 	}
 	addCandidate := func(c SuggestedMeasurement) {
 		add(c.A)
-		add(c.B)
+		if c.B != "" {
+			add(c.B)
+		}
 		for _, e := range c.Effects {
 			add(e.Output)
 		}
 	}
 	for _, c := range r.SuggestedNext {
+		addCandidate(c)
+	}
+	for _, c := range r.Retakes {
 		addCandidate(c)
 	}
 	for _, g := range r.NeedGaps {
@@ -186,9 +176,28 @@ func (r *Report) Legend(allObservations bool) map[string]string {
 	return entries
 }
 
-// candidateLabel names a candidate reading for text output.
-func candidateLabel(c SuggestedMeasurement) string {
-	return fmt.Sprintf("dist(%s <-> %s) [~%.0f mm]", c.A, c.B, c.SpanMm)
+// writeCandidates lists candidates with their largest effects.
+func writeCandidates(b *strings.Builder, title string, list []SuggestedMeasurement) {
+	if len(list) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "\n%s:\n", title)
+	for _, c := range list {
+		const shown = 3
+		parts := make([]string, 0, shown)
+		for i, e := range c.Effects {
+			if i == shown {
+				break
+			}
+			parts = append(parts, fmt.Sprintf("%s %.2f→%.2f", e.Output, e.SigmaBefore, e.SigmaAfter))
+		}
+		more := ""
+		if len(c.Effects) > shown {
+			more = fmt.Sprintf(" (+%d more)", len(c.Effects)-shown)
+		}
+		fmt.Fprintf(b, "  - %s gain %.2f: %s%s\n", c.Label(), c.Gain, strings.Join(parts, ", "), more)
+		writeAlternatives(b, "    ", c)
+	}
 }
 
 // writeAlternatives lists a candidate's equivalent readings on their own line.

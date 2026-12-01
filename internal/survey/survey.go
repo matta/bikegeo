@@ -97,11 +97,14 @@ type residualRow struct {
 // wrapping behavior, and human provenance note.
 type Observation struct {
 	Definition
-	Measured   float64
-	Sigma      float64
-	IsAngle    bool
-	IsPrior    bool
-	Disabled   bool
+	Measured float64
+	Sigma    float64
+	IsAngle  bool
+	IsPrior  bool
+	Disabled bool
+	// Assumption marks a manufacturer figure or estimate rather than a
+	// workshop reading, so it's never suggested for retaking.
+	Assumption bool
 	Note       string
 	References []Definition
 	Eval       func(s *Scene) (float64, error)
@@ -161,24 +164,25 @@ func (s *Scene) Plane(ref PlaneRef) Plane3 {
 // kinematic derived points, reference planes, structural constraints, noisy
 // physical observations, and derived outputs.
 type Model struct {
-	coordinates   map[string]Definition
-	err           error
-	definitions   map[string]Definition
-	name          string
-	points        []pointDef
-	pointNames    map[string]PointRef
-	derivedPoints []derivedPointDef
-	params        []paramDef
-	paramNames    map[string]ParamRef
-	planes        []planeDef
-	planeNames    map[string]PlaneRef
-	constraints   []constraintDef
-	observations  []Observation
-	outputs       []OutputSpec
-	varNames      []string
-	x0            []float64
-	touchablePts  []PointRef
-	directDistSet map[[2]string]bool
+	coordinates    map[string]Definition
+	err            error
+	definitions    map[string]Definition
+	name           string
+	points         []pointDef
+	pointNames     map[string]PointRef
+	derivedPoints  []derivedPointDef
+	params         []paramDef
+	paramNames     map[string]ParamRef
+	planes         []planeDef
+	planeNames     map[string]PlaneRef
+	constraints    []constraintDef
+	observations   []Observation
+	outputs        []OutputSpec
+	varNames       []string
+	x0             []float64
+	touchablePts   []PointRef
+	directDistSet  map[[2]string]bool
+	directPlaneSet map[[2]string]bool
 }
 
 // NewModel creates an empty 3D survey Model.
@@ -188,11 +192,12 @@ func NewModel(name string) *Model {
 	}
 	return &Model{
 		coordinates: make(map[string]Definition), definitions: make(map[string]Definition),
-		name:          name,
-		pointNames:    make(map[string]PointRef),
-		paramNames:    make(map[string]ParamRef),
-		planeNames:    make(map[string]PlaneRef),
-		directDistSet: make(map[[2]string]bool),
+		name:           name,
+		pointNames:     make(map[string]PointRef),
+		paramNames:     make(map[string]ParamRef),
+		planeNames:     make(map[string]PlaneRef),
+		directDistSet:  make(map[[2]string]bool),
+		directPlaneSet: make(map[[2]string]bool),
 	}
 }
 
@@ -559,6 +564,7 @@ func (m *Model) ObserveDelta(id Definition, axis Axis, ptA, ptB PointRef, measur
 //
 //	predicted = plane.SignedDistance(pt) + surfaceAndWarpOffsetMm
 func (m *Model) ObservePlaneDist(id Definition, planeName PlaneRef, ptName PointRef, measuredMm, sigmaMm, surfaceAndWarpOffsetMm float64, note string) {
+	m.directPlaneSet[[2]string{planeName.ID(), ptName.ID()}] = true
 	m.AddObservation(Observation{
 		Definition: id,
 		Measured:   measuredMm,
@@ -658,6 +664,25 @@ func (m *Model) AddOutput(name Definition, unit string, fn func(s *Scene) (float
 		return
 	}
 	m.outputs = append(m.outputs, OutputSpec{Definition: name, Unit: unit, Eval: fn})
+}
+
+// MarkAssumption flags the named observations as manufacturer figures or
+// estimates rather than workshop readings, so they're never suggested for
+// retaking.
+func (m *Model) MarkAssumption(ids ...string) {
+	for _, id := range ids {
+		found := false
+		for i := range m.observations {
+			if m.observations[i].ID() == id {
+				m.observations[i].Assumption = true
+				found = true
+			}
+		}
+		if !found {
+			m.err = fmt.Errorf("survey: assumption mark for unknown observation %q", id)
+			return
+		}
+	}
 }
 
 // NeedPrecision declares the 1-sigma precision output outputID needs and why.

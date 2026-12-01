@@ -237,18 +237,36 @@ func TestSuggestedSigmaMatchesResolve(t *testing.T) {
 	a := survey.NewPointRef("a", "point a")
 	b := survey.NewPointRef("b", "point b")
 	c := survey.NewPointRef("c", "point c")
+	// Each reading can be added again under a suffixed ID, as a retake.
+	readings := map[string]func(m *survey.Model, suffix string){
+		"m1": func(m *survey.Model, x string) {
+			m.ObserveDist(survey.NewDefinition("m1"+x, "bb to a"), bb, a, 400.0, 1.0, 0, "bb to a")
+		},
+		"m2": func(m *survey.Model, x string) {
+			m.ObserveDist(survey.NewDefinition("m2"+x, "bb to b"), bb, b, 360.6, 1.0, 0, "bb to b")
+		},
+		"m3": func(m *survey.Model, x string) {
+			m.ObserveDist(survey.NewDefinition("m3"+x, "a to b"), a, b, 360.6, 1.0, 0, "a to b")
+		},
+		"m4": func(m *survey.Model, x string) {
+			m.ObserveDist(survey.NewDefinition("m4"+x, "bb to c"), bb, c, 316.2, 1.0, 0, "bb to c")
+		},
+		"m5": func(m *survey.Model, x string) {
+			m.ObserveDelta(survey.NewDefinition("m5"+x, "a height"), survey.AxisY, bb, a, 0, 1.0, 0, "a height")
+		},
+		"m6": func(m *survey.Model, x string) {
+			m.ObserveDelta(survey.NewDefinition("m6"+x, "c height"), survey.AxisY, bb, c, 100, 2.0, 0, "c height")
+		},
+	}
 	build := func() *survey.Model {
 		m := survey.NewModel("rank_one")
 		m.AddFixedPoint(bb, 0, 0, 0, true)
 		m.AddCenterPoint(a, 400, 0, true)
 		m.AddCenterPoint(b, 200, 300, true)
 		m.AddCenterPoint(c, -300, 100, true)
-		m.ObserveDist(survey.NewDefinition("m1", "bb to a"), bb, a, 400.0, 1.0, 0, "bb to a")
-		m.ObserveDist(survey.NewDefinition("m2", "bb to b"), bb, b, 360.6, 1.0, 0, "bb to b")
-		m.ObserveDist(survey.NewDefinition("m3", "a to b"), a, b, 360.6, 1.0, 0, "a to b")
-		m.ObserveDist(survey.NewDefinition("m4", "bb to c"), bb, c, 316.2, 1.0, 0, "bb to c")
-		m.ObserveDelta(survey.NewDefinition("m5", "a height"), survey.AxisY, bb, a, 0, 1.0, 0, "a height")
-		m.ObserveDelta(survey.NewDefinition("m6", "c height"), survey.AxisY, bb, c, 100, 2.0, 0, "c height")
+		for _, add := range readings {
+			add(m, "")
+		}
 		m.OutputPointXY(survey.NewDefinition("c_pos", "position of c"), c)
 		m.OutputPointXY(survey.NewDefinition("b_pos", "position of b"), b)
 		m.NeedPrecision("c_pos.x", 0.5, "test need")
@@ -260,20 +278,28 @@ func TestSuggestedSigmaMatchesResolve(t *testing.T) {
 	if rep.Status != survey.StatusConverged {
 		t.Fatalf("status = %s (%s)", rep.Status, rep.Message)
 	}
-	if len(rep.SuggestedNext) == 0 || len(rep.NeedGaps) == 0 {
-		t.Fatalf("want candidates and need gaps, got %+v / %+v", rep.SuggestedNext, rep.NeedGaps)
+	if len(rep.SuggestedNext) == 0 || len(rep.Retakes) == 0 || len(rep.NeedGaps) == 0 {
+		t.Fatalf("want candidates, retakes, and need gaps, got %+v / %+v / %+v", rep.SuggestedNext, rep.Retakes, rep.NeedGaps)
 	}
+	check := func(cand survey.SuggestedMeasurement, after *survey.Report) {
+		t.Helper()
+		for _, e := range cand.Effects {
+			got := after.Outputs[e.Output].Sigma
+			t.Logf("%s: %s σ %.4f → predicted %.4f, re-solved %.4f", cand.Label(), e.Output, e.SigmaBefore, e.SigmaAfter, got)
+			if math.Abs(got-e.SigmaAfter) > 0.01*e.SigmaBefore {
+				t.Errorf("%s: %s predicted σ %.4f, re-solve gave %.4f", cand.Label(), e.Output, e.SigmaAfter, got)
+			}
+		}
+	}
+	retake := rep.Retakes[0]
+	m := build()
+	readings[retake.A](m, ".retake")
+	check(retake, survey.Solve(m, survey.SolveOptions{}))
+
 	cand := rep.SuggestedNext[0]
 	refs := map[string]survey.PointRef{"bb": bb, "a": a, "b": b, "c": c}
 
-	m := build()
+	m = build()
 	m.ObserveDist(survey.NewDefinition("added", "the suggested reading"), refs[cand.A], refs[cand.B], cand.SpanMm, 1.5, 0, "added")
-	after := survey.Solve(m, survey.SolveOptions{})
-	for _, e := range cand.Effects {
-		got := after.Outputs[e.Output].Sigma
-		t.Logf("%s <-> %s: %s σ %.4f → predicted %.4f, re-solved %.4f", cand.A, cand.B, e.Output, e.SigmaBefore, e.SigmaAfter, got)
-		if math.Abs(got-e.SigmaAfter) > 0.01*e.SigmaBefore {
-			t.Errorf("%s: predicted σ %.4f after %s <-> %s, re-solve gave %.4f", e.Output, e.SigmaAfter, cand.A, cand.B, got)
-		}
-	}
+	check(cand, survey.Solve(m, survey.SolveOptions{}))
 }
