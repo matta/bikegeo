@@ -63,7 +63,7 @@ Follow the [ingest-frame skill](.agents/skills/ingest-frame/SKILL.md): record ev
 ## Running verification and tests
 
 ```bash
-make check       # format, vet, banned-term and dependency checks, exhaustive enum check, and tests
+make check       # format, vet, dependency check, exhaustive enum check, and tests
 make pre-commit  # required before committing: runs go fix, then make check
 make deadcode    # unreachable-function report; run by hand, never a gate
 ```

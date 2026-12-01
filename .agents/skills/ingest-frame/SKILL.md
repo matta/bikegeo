@@ -39,8 +39,6 @@ Write `internal/catalog/frame_<id>.md` before any Go. Copy the shape of `frame_o
 - **Chart consistency:** the step 3 readouts, dated.
 - **Open questions:** anything Matt must rule on.
 
-Don't put the words the `make boundary` check bans in the record (for example "cad" anywhere in a word, as in "decade", or inside a URL's hash). If a URL trips the check, shorten it with `…` and say where it's linked from.
-
 ### 2. Write `internal/catalog/frame_<id>.go`
 
 Copy the shape of `frame_otso_fenrir_stainless.go` and `frame_otso_fenrir_stainless.md`.

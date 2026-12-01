@@ -21,7 +21,7 @@ I would like the fit-audit tool, and geo chart injestion, to realize things like
   - there is a single relevant Redshift ShockStop model to this program and discussion.
   - ±0.5° on head/seat tube angles seems too wide for mainstream manufacturing variance across frames of the same design (chart rounding is plausible, not tube variance that large).
 
-### Steering
+#### Questions Answered By The Human
 
 - Is the main user of this uncertainty the custom frame spec, or choosing among stock frames? For a custom frame, accurate rider targets and the builder's drawing and tolerances likely matter much more than reverse engineering Otso's chart.
 

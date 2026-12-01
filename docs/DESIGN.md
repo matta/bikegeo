@@ -40,7 +40,6 @@ internal/web/         pure Web 1.0 handlers, HTML/SVG views, PlacedNode SVG proj
   - `bounds → {pose}`
 - Neither `parts`, `assembly`, `scoring`, nor `compare` imports `catalog`; callers pass catalog data explicitly so domain packages unit-test with small fixtures.
 - `cmd/bikegeo` depends only on `bikegeo` packages and the Go standard library (`make boundary`).
-- `make boundary` bans `chassis`, `cad` (use `basis`), and non-score words (`price`, `pricing`, `cost`, `cheap`, `ledger`) in any case under `cmd/` and `internal/`.
 
 ### Go Idioms & Encapsulation Policy
 

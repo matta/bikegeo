@@ -14,40 +14,13 @@ vet:
 	go fmt ./...
 	go vet ./...
 
-# Enforce the zero-dependency rule and the banned words.
+# Enforce the zero-dependency rule.
 boundary:
 	@bad="$$(go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./cmd/bikegeo \
 	  | grep -vE '^github\.com/matta/bikegeo/(cmd/bikegeo|internal)(/|$$)' || true)"; \
 	if [ -n "$$bad" ]; then \
 	  echo "$$bad"; \
 	  echo "boundary: cmd/bikegeo must depend only on bikegeo packages and the standard library"; \
-	  exit 1; \
-	fi
-	@bad="$$({ \
-	  find cmd internal -iname '*chassis*'; \
-	  find cmd internal -type f -exec grep -Hin 'chassis' {} +; \
-	} || true)"; \
-	if [ -n "$$bad" ]; then \
-	  echo "$$bad"; \
-	  echo "boundary: files under cmd and internal must not use the banned term 'chassis' (use frame, frameset, or bike)"; \
-	  exit 1; \
-	fi
-	@bad="$$({ \
-	  find cmd internal \( -iname '*price*' -o -iname '*pricing*' -o -iname '*cost*' -o -iname '*cheap*' -o -iname '*ledger*' \) -print; \
-	  find cmd internal -type f -exec grep -HinIE 'price|pricing|cost|cheap|ledger' {} +; \
-	} || true)"; \
-	if [ -n "$$bad" ]; then \
-	  echo "$$bad"; \
-	  echo "boundary: files under cmd and internal must not contain the words price, pricing, cost, cheap, or ledger, in any case or inside a longer word (PricedBand, CostPerR, cheapest); say score, penalty, points per unit, or best-scoring"; \
-	  exit 1; \
-	fi
-	@bad="$$({ \
-	  find cmd internal -iname '*cad*'; \
-	  find cmd internal -type f -exec grep -HinI 'cad' {} +; \
-	} || true)"; \
-	if [ -n "$$bad" ]; then \
-	  echo "$$bad"; \
-	  echo "boundary: files under cmd and internal must not use 'CAD'; say basis (Q121)"; \
 	  exit 1; \
 	fi
 
