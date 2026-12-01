@@ -206,7 +206,7 @@ func TestEveryChartIsConsistent(t *testing.T) {
 	}
 }
 
-// TestChartAllowances checks exactly the two allowances exist and are needed.
+// TestChartAllowances checks exactly the listed allowances exist and are needed.
 func TestChartAllowances(t *testing.T) {
 	want := map[string]struct {
 		allowance catalog.ChartAllowance
@@ -219,6 +219,22 @@ func TestChartAllowances(t *testing.T) {
 		"esker-hayduke/S4": {
 			catalog.ChartAllowance{WheelbaseMm: 1.2},
 			"chart consistency: wheelbase mismatch +5.42 mm exceeds its ±4.31 mm rounding budget",
+		},
+		"sour-pasta-party/S": {
+			catalog.ChartAllowance{AxleHeightMm: 2.3},
+			"chart consistency: axle height mismatch -4.00 mm exceeds its ±1.71 mm rounding budget",
+		},
+		"sour-pasta-party/M": {
+			catalog.ChartAllowance{AxleHeightMm: 3.5},
+			"chart consistency: axle height mismatch -5.18 mm exceeds its ±1.72 mm rounding budget",
+		},
+		"sour-pasta-party/L": {
+			catalog.ChartAllowance{AxleHeightMm: 4.1},
+			"chart consistency: axle height mismatch -5.77 mm exceeds its ±1.72 mm rounding budget",
+		},
+		"sour-pasta-party/XL": {
+			catalog.ChartAllowance{AxleHeightMm: 2.3},
+			"chart consistency: axle height mismatch -3.94 mm exceeds its ±1.72 mm rounding budget",
 		},
 	}
 	found := 0

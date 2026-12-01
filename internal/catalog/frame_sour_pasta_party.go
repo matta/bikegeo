@@ -6,11 +6,11 @@ import "github.com/matta/bikegeo/internal/parts"
 
 // sourPastaParty returns the Sour Pasta Party.
 //
-// The frame is a CrMo steel trail hardtail. Its chart is drawn with a 120 mm
-// fork at 15% sag (512 mm effective) and a 12 mm EC44 cup. Legacy says its
-// wheelbases were adapted to a 44 mm offset fork, so they may not be Sour's
-// printed values; they stay labelled published until the frame is re-ingested
-// .
+// The frame is a CrMo steel trail hardtail. Sour's chart is drawn for a 520 mm,
+// 51 mm offset fork ("based on a 120 mm suspension fork"); the basis cup is a
+// 12 mm EC44. Its printed stacks and wheelbases disagree by about 5 mm along
+// the steering axis, so every size carries a provisional axle-height
+// allowance pending Matt's ruling.
 //
 // Legacy notes: legacy_frame_notes.md, section sour-pasta-party.
 func sourPastaParty() Frame {
@@ -27,8 +27,9 @@ func sourPastaParty() Frame {
 		DefaultSize:  "L",
 		// hypothesis: legacy GeoHeadsetSpacerMm 12
 		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
-		// hypothesis: legacy fox34_120 @ 15% sag → 512 mm effective
-		BasisFork: mustBasisFork(512, 44),
+		// published: "Fork Length 520" and "Fork Offset 51", "based on a 120 mm
+		// suspension fork" (frame_sour_pasta_party.md, S1)
+		BasisFork: mustBasisFork(520, 51),
 		// inferred from published digits (legacy)
 		ChartPrecision: ChartPrecision{
 			ReachMm:          0.5,
@@ -41,55 +42,75 @@ func sourPastaParty() Frame {
 		},
 		// catalog: compatible forks
 		Forks: []Fork{fox34_120, sid100},
-		// published; wheelbases unverified
+		// published (frame_sour_pasta_party.md, S1)
 		Sizes: family.sizes(
 			publishedSize{
-				Name:             "S",
-				ReachMm:          415,
-				StackMm:          607,
-				HeadTubeAngleDeg: 66.6,
-				SeatTubeAngleDeg: 74,
-				HeadTubeLengthMm: 85,
-				BbDropMm:         65,
-				ChainstayMm:      435,
-				SeatTubeLengthMm: 395,
-				WheelbaseMm:      1128,
+				Name:               "S",
+				ReachMm:            415,
+				StackMm:            607,
+				HeadTubeAngleDeg:   66.6,
+				SeatTubeAngleDeg:   74,
+				HeadTubeLengthMm:   85,
+				BbDropMm:           65,
+				ChainstayMm:        435,
+				SeatTubeLengthMm:   395,
+				WheelbaseMm:        1139,
+				MaxPostInsertionMm: 185,
+				Allowance: ChartAllowance{
+					AxleHeightMm: 2.3,
+					Reason:       "Provisional pending Matt's ruling: Sour's printed stacks imply a fork-plus-cup length about 4–7 mm shorter than the stated 520 mm, 51 mm fork with a 12 mm EC44 cup, while the printed wheelbases agree with that fork; no single basis passes both checks (frame_sour_pasta_party.md, Chart consistency).",
+				},
 			},
 			publishedSize{
-				Name:             "M",
-				ReachMm:          437,
-				StackMm:          615,
-				HeadTubeAngleDeg: 66.6,
-				SeatTubeAngleDeg: 74,
-				HeadTubeLengthMm: 95,
-				BbDropMm:         65,
-				ChainstayMm:      435,
-				SeatTubeLengthMm: 435,
-				WheelbaseMm:      1153,
+				Name:               "M",
+				ReachMm:            437,
+				StackMm:            615,
+				HeadTubeAngleDeg:   66.6,
+				SeatTubeAngleDeg:   74,
+				HeadTubeLengthMm:   95,
+				BbDropMm:           65,
+				ChainstayMm:        435,
+				SeatTubeLengthMm:   435,
+				WheelbaseMm:        1164,
+				MaxPostInsertionMm: 215,
+				Allowance: ChartAllowance{
+					AxleHeightMm: 3.5,
+					Reason:       "Provisional pending Matt's ruling: Sour's printed stacks imply a fork-plus-cup length about 4–7 mm shorter than the stated 520 mm, 51 mm fork with a 12 mm EC44 cup, while the printed wheelbases agree with that fork; no single basis passes both checks (frame_sour_pasta_party.md, Chart consistency).",
+				},
 			},
 			publishedSize{
-				Name:             "L",
-				ReachMm:          467,
-				StackMm:          619,
-				HeadTubeAngleDeg: 66.6,
-				SeatTubeAngleDeg: 74,
-				HeadTubeLengthMm: 100,
-				BbDropMm:         65,
-				ChainstayMm:      435,
-				SeatTubeLengthMm: 485,
-				WheelbaseMm:      1185,
+				Name:               "L",
+				ReachMm:            467,
+				StackMm:            619,
+				HeadTubeAngleDeg:   66.6,
+				SeatTubeAngleDeg:   74,
+				HeadTubeLengthMm:   100,
+				BbDropMm:           65,
+				ChainstayMm:        435,
+				SeatTubeLengthMm:   485,
+				WheelbaseMm:        1197,
+				MaxPostInsertionMm: 265,
+				Allowance: ChartAllowance{
+					AxleHeightMm: 4.1,
+					Reason:       "Provisional pending Matt's ruling: Sour's printed stacks imply a fork-plus-cup length about 4–7 mm shorter than the stated 520 mm, 51 mm fork with a 12 mm EC44 cup, while the printed wheelbases agree with that fork; no single basis passes both checks (frame_sour_pasta_party.md, Chart consistency).",
+				},
 			},
 			publishedSize{
-				Name:             "XL",
-				ReachMm:          491,
-				StackMm:          630,
-				HeadTubeAngleDeg: 66.6,
-				SeatTubeAngleDeg: 74,
-				HeadTubeLengthMm: 110,
-				BbDropMm:         65,
-				ChainstayMm:      435,
-				SeatTubeLengthMm: 535,
-				WheelbaseMm:      1214,
+				Name:               "XL",
+				ReachMm:            491,
+				StackMm:            630,
+				HeadTubeAngleDeg:   66.6,
+				SeatTubeAngleDeg:   74,
+				HeadTubeLengthMm:   110,
+				BbDropMm:           65,
+				ChainstayMm:        435,
+				SeatTubeLengthMm:   535,
+				WheelbaseMm:        1225,
+				MaxPostInsertionMm: 315,
+				Allowance: ChartAllowance{
+					AxleHeightMm: 2.3,
+					Reason:       "Provisional pending Matt's ruling: Sour's printed stacks imply a fork-plus-cup length about 4–7 mm shorter than the stated 520 mm, 51 mm fork with a 12 mm EC44 cup, while the printed wheelbases agree with that fork; no single basis passes both checks (frame_sour_pasta_party.md, Chart consistency).",
+				},
 			},
 		),
 	}
