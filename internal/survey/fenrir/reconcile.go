@@ -404,33 +404,39 @@ func compareWithCatalog(rep *survey.Report, dims parts.FrameDimensions, prec cat
 			covYA, _ := rep.OutputCovariance(pred.outKey, "fork_a2c")
 			diffVar += -2*k*covYA + k*k*varA2c
 		}
-		diffSigma := math.Sqrt(math.Max(0, diffVar))
-		chartSigma := math.Sqrt(chartVar[i])
-		combined := math.Hypot(diffSigma, chartSigma)
-		diff := o.Value - pred.value
-		z := 0.0
-		if combined > 1e-9 {
-			z = diff / combined
-		}
-		within := math.Abs(z) <= 2.0
-		comps = append(comps, QuantityComparison{
-			Name:          pred.outKey,
-			Unit:          o.Unit,
-			Measured:      o.Value,
-			Sigma:         o.Sigma,
-			Catalog:       roundTo(pred.value, 2),
-			Diff:          roundTo(diff, 2),
-			DiffSigma:     roundTo(diffSigma, 3),
-			ChartRange:    roundTo(worstCase[i], 2),
-			ChartSigma:    roundTo(chartSigma, 3),
-			CombinedSigma: roundTo(combined, 3),
-			ZScore:        roundTo(z, 2),
-			Within2Sig:    within,
-			NeedSigma:     o.NeedSigma,
-			Flagged:       !within && o.NeedSigma > 0 && math.Abs(diff) > 2*o.NeedSigma,
-		})
+		comps = append(comps, newComparison(pred.outKey, o, pred.value, math.Sqrt(math.Max(0, diffVar)), worstCase[i], math.Sqrt(chartVar[i])))
 	}
 	return comps, nil
+}
+
+// newComparison judges measured output o against catalog value catalogValue,
+// given the gap's survey σ and the chart's worst-case range and σ. This is
+// the one place the flag rule lives, so the printed verdict and the readings
+// suggested for a flagged row always agree.
+func newComparison(name string, o survey.OutputReport, catalogValue, diffSigma, chartRange, chartSigma float64) QuantityComparison {
+	combined := math.Hypot(diffSigma, chartSigma)
+	diff := o.Value - catalogValue
+	z := 0.0
+	if combined > 1e-9 {
+		z = diff / combined
+	}
+	within := math.Abs(z) <= 2.0
+	return QuantityComparison{
+		Name:          name,
+		Unit:          o.Unit,
+		Measured:      o.Value,
+		Sigma:         o.Sigma,
+		Catalog:       roundTo(catalogValue, 2),
+		Diff:          roundTo(diff, 2),
+		DiffSigma:     roundTo(diffSigma, 3),
+		ChartRange:    roundTo(chartRange, 2),
+		ChartSigma:    roundTo(chartSigma, 3),
+		CombinedSigma: roundTo(combined, 3),
+		ZScore:        roundTo(z, 2),
+		Within2Sig:    within,
+		NeedSigma:     o.NeedSigma,
+		Flagged:       !within && o.NeedSigma > 0 && math.Abs(diff) > 2*o.NeedSigma,
+	}
 }
 
 func roundTo(v float64, places int) float64 {
