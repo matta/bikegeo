@@ -241,7 +241,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 ### Web Surfaces (`internal/web`, `internal/query`)
 
 - **Shared strict query parsing (`internal/query`):** parses `url.Values` for both CLI and HTTP with zero `net/http` dependency, rejecting any unrecognized query key with a field-attributed `*query.InputError`.
-- **Defaults:** Otso Fenrir Stainless L, `redshift_shockstop_pro` (carrying the mixed-state caveat note until Milestone 6 separates static and dynamic states), `persuader20_800`, and idmatch targets `BRP (−219, 713.1)` / `HandGrip (481, 726)`.
+- **Defaults:** Otso Fenrir Stainless L, `redshift_shockstop_pro` (carrying the mixed-state caveat note until static-to-dynamic target entry lands), `persuader20_800`, and idmatch targets `BRP (−219, 713.1)` / `HandGrip (481, 726)`.
 - Compare and the single-bike inspector default to the saddle’s level installation. An explicit `/bike?rail_pitch=…` describes the submitted build’s rail heading in `DynamicWorld`. Its placement and submitted-build score use that heading. Automatically fitted builds use the level saddle, and their links carry the fitted settings.
 - **Cleared targets:** `brp=off` / `grip=off` (or empty submitted pairs) persist across links on `/bike`; `/` compare requires both targets and returns `400` with a Reset Defaults link if either is cleared.
 - The comparison and bike inspector warn when the fitted or selected seatpost insertion is within 30 mm of either limit, including exactly 30 mm. The warning names each nearby limit, gives the remaining travel, and explains that the limits are approximate (roughly ±5 mm).
@@ -263,7 +263,6 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 
 ### Milestone 6: Static/Dynamic Model & Rider Fit Updates
 
-- Switch catalog `redshift_shockstop_pro` to its `7 mm` static setback and Endurance-manual-inferred `(-6, +5) mm` 20% sag step (see provenance in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md)).
 - Seated fork sag per travel class (`15%` / `20%` / `25%`) and seatpost option fitting.
 - **Matt's SID Ultimate 3P 110.** Add his installed fork, `521 mm` A2C with `44 mm` offset ([fork record](../internal/catalog/fork_rockshox_sid.md)), and add it to the Otso Fenrir Stainless fork list.
   - **New travel class.** Add `Travel110` to the closed `ForkTravel` set, revising Q129. Settle its row in the travel table above: recommended sag, default sag, seated class sag, and the stand-in rigid class it unlocks. Matt's measured seated sag is `16 mm`, or `14.5%` (HM2).

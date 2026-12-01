@@ -373,13 +373,13 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			name: "selected bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 3, evaluated: 749, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "persuader20_800",
 			tier: scoring.FitsAll, total: 91.311952430, gripR: 0.661466370,
-			stemLengthMm: 100, stemAngleDeg: -10, spacersMm: 0, insertionMm: 156.705625980, railOffsetMm: -0.582575155,
+			stemLengthMm: 100, stemAngleDeg: -10, spacersMm: 0, insertionMm: 150.705625980, railOffsetMm: -0.582575155,
 		},
 		{
 			name: "all bars", raw: "bar_options=all", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 3, evaluated: 11235, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "sqlab311_20_16_15", allBars: true,
 			tier: scoring.FitsAll, total: 93.332672624, gripR: 0.357712923,
-			stemLengthMm: 100, stemAngleDeg: -7, spacersMm: 0, insertionMm: 156.705625980, railOffsetMm: -0.582575155,
+			stemLengthMm: 100, stemAngleDeg: -7, spacersMm: 0, insertionMm: 150.705625980, railOffsetMm: -0.582575155,
 			extra: func(t *testing.T, row query.CompareRow) {
 				if !row.Build.HasHandlebarOption || row.Build.HandlebarIndex != 8 {
 					t.Errorf("HasHandlebarOption %v, HandlebarIndex %d; want true, 8", row.Build.HasHandlebarOption, row.Build.HandlebarIndex)
@@ -390,7 +390,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
 			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "persuader20_800",
 			tier: scoring.FitsNeither, total: 50.598155915, gripR: 3.384987328,
-			stemLengthMm: 120, stemAngleDeg: -30, spacersMm: 0, insertionMm: 168.893660646, railOffsetMm: 15.0,
+			stemLengthMm: 120, stemAngleDeg: -30, spacersMm: 0, insertionMm: 162.893660646, railOffsetMm: 15.0,
 			extra: func(t *testing.T, row query.CompareRow) {
 				fs := row.Build.Placement.Frameset
 				if got := fs.BB.Origin().DistanceTo(fs.RearAxle.Origin()); math.Abs(got-460) > 1e-9 {
@@ -408,7 +408,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			name: "custom targets", raw: "brp_x=-210&brp_y=720&grip_x=470&grip_y=730", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 3, evaluated: 749, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "persuader20_800",
 			tier: scoring.FitsAll, total: 90.578829051, gripR: 0.599219071,
-			stemLengthMm: 90, stemAngleDeg: -7, spacersMm: 0, insertionMm: 150.447181737, railOffsetMm: -11.594707811,
+			stemLengthMm: 90, stemAngleDeg: -7, spacersMm: 0, insertionMm: 144.447181737, railOffsetMm: -11.594707811,
 		},
 	}
 	for _, tc := range cases {
@@ -482,8 +482,8 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		{1, "sklar-pbj", "L", "fox36_sl_120", 20, scoring.FitsAll, 86.977486428, 0.782029326},
 		{2, "esker-hayduke", "S4", "fox36_sl_130", 25, scoring.FitsAll, 85.854997778, 0.972692026},
 		{5, "seven-custom", "Custom", "surly_krampus_483", 0, scoring.FitsAll, 74.711206297, 0.973023556},
-		{14, "turner-venn-ti", "M", "fox34_120-534x44", 25, scoring.FitsGrip, 81.060171152, 0.756522085},
-		{16, "binary-kinetik", "L", "surly_krampus_483", 0, scoring.FitsGrip, 78.236650913, 0.938631390},
+		{14, "fairlight-holt-2", "L", "surly_krampus_483", 0, scoring.FitsGrip, 80.973752016, 0.379854553},
+		{16, "turner-venn-ti", "L", "enve_mountain_boost-490x44", 0, scoring.FitsGrip, 77.905593553, 0.971086087},
 	}
 	for _, w := range want {
 		row := result.Rows[w.index]

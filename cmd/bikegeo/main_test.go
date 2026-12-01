@@ -332,8 +332,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 	assertNear(t, "Total", r.Score.Total, 52.218025265, 1e-5)
 	assertScoreAttributes(t, r.Score.Attributes)
-	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, -45.6, 0.05)
-	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, 36.9, 0.05)
+	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, -47.227276888, 0.05)
+	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, 42.654164051, 0.05)
 	if r.Builds == nil || r.Builds.Evaluated != 749 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("Builds = %+v, want 749 evaluated, 5 builds", r.Builds)
 	}
@@ -341,7 +341,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
 
-	const winning = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=156.7056259799399&rail_offset=-0.5825751549139853&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0"
+	const winning = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=150.7056259799399&rail_offset=-0.5825751549139853&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0"
 	code, stdout, stderr = runCLI("bike", "?"+winning)
 	if code != 0 || stderr != "" {
 		t.Fatalf("winning: exit %d, stderr %q; want 0, empty", code, stderr)

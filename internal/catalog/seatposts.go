@@ -81,20 +81,22 @@ func Seatposts() []Seatpost {
 		genericSeatpost("setback_0", 0),
 		genericSeatpost("setback_15", 15),
 		genericSeatpost("setback_25", 25),
-		// owner-reported 2026-11-19: 12 mm setback when sagged. Kept at 12 mm
-		// with zero sagStep during this behavior-preserving refactor so all
-		// existing numerical pins match; Milestone 6 switches to 7 mm static +
-		// (-6, +5) mm sagStep after the Fenrir verification check.
+		// Static setback is Redshift's published rest offset (7 mm). The sag step
+		// in SeatpostLocal (+X up the shaft, +Y rearward) moves the clamp 6 mm
+		// down the shaft and 5 mm rearward at 20% sag, landing at the
+		// owner-reported 12 mm dynamic setback. Provenance is in
+		// seatpost_redshift_shockstop_pro.md.
 		{
 			ID:   "redshift_shockstop_pro",
-			Name: "Redshift ShockStop PRO (12 mm setback, sagged)",
+			Name: "Redshift ShockStop PRO (7 mm static setback, 20% sag step)",
 			Part: mustLinkagePost(
 				350.0, // catalog
 				100.0, // catalog: matches 100 mm Cane Creek ST27316 shim
 				250.0, // illustrative: 100 mm linkage stack height
-				12.0,  // owner-reported (sagged)
+				7.0,   // catalog: published rest offset
 				30.0,  // illustrative
-				pose.NewVector(parts.SeatpostLocal, 0, 0),
+				// inferred: Endurance manual 20% sag guidance, assumes shared linkage motion
+				pose.NewVector(parts.SeatpostLocal, -6.0, 5.0),
 			),
 		},
 	}

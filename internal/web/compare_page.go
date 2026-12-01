@@ -18,7 +18,7 @@ import (
 	"github.com/matta/bikegeo/internal/scoring"
 )
 
-const redshiftMixedStateNote = "Note: default BRP (−219, 713.1) mm comes from the unsagged Redshift transfer; this post models 12 mm sagged setback with no vertical compression adjustment."
+const redshiftMixedStateNote = "Note: default BRP (−219, 713.1) mm was measured on the unsagged Redshift; fitting places this post at its 20% sag step, so the default target is not yet converted to the dynamic state."
 
 type selectOption struct {
 	Value    string

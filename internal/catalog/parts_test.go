@@ -191,6 +191,25 @@ func TestSeatposts(t *testing.T) {
 	}
 }
 
+// TestRedshiftStaticSetbackAndSagStep pins the Redshift's static rail-clamp
+// setback and the sag step that carries it to the dynamic state, both in
+// SeatpostLocal (+X up the shaft, +Y rearward).
+func TestRedshiftStaticSetbackAndSagStep(t *testing.T) {
+	post, ok := catalog.SeatpostByID("redshift_shockstop_pro")
+	if !ok {
+		t.Fatal("redshift_shockstop_pro missing from catalog")
+	}
+	static := post.Part.RailClamp(bounds.Static).CradleInParent.OriginInDst()
+	dynamic := post.Part.RailClamp(bounds.Dynamic).CradleInParent.OriginInDst()
+	if got := static.Y(); got != 7 {
+		t.Errorf("static setback = %v mm, want 7", got)
+	}
+	want := static.Add(pose.NewVector(parts.SeatpostLocal, -6, 5))
+	if dynamic != want {
+		t.Errorf("dynamic cradle = (%v, %v), want (%v, %v)", dynamic.X(), dynamic.Y(), want.X(), want.Y())
+	}
+}
+
 // TestDefaultSaddleAndTargets checks the SQlab 610 and the default idmatch targets.
 func TestDefaultSaddleAndTargets(t *testing.T) {
 	saddle := catalog.DefaultSaddle()

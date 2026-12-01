@@ -174,7 +174,7 @@ func TestCompareDefaultPage(t *testing.T) {
 		"grip-fit":    "5.2 mm back, 2.9 mm high",
 		"stem":        "100 mm, -7°",
 		"spacers":     "0 mm",
-		"post-insert": "157.6 mm",
+		"post-insert": "151.6 mm",
 	} {
 		if got := strings.TrimSpace(fit1.Find(fmt.Sprintf(`[data-compare-cell="%s"]`, cell)).Text()); got != want {
 			t.Errorf("row 1 %s = %q, want %q", cell, got, want)

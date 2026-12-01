@@ -49,7 +49,7 @@ The two manufacturer sources disagree on mass. The technical chart specifies 606
 
 ## Mapping to bikegeo
 
-- The catalog uses one 12 mm setback value. Placement measures setback perpendicular to the shaft and has no suspension travel input. The older app treated the published 7 and 12 mm offsets as horizontal examples in `internal/ideal/readme.md` at commit `3f9e6c1`. The manufacturer chart does not resolve that axis convention. [Catalog entry](seatposts.go) · [Seatpost placement](../assembly/seatpost.go)
+- The catalog uses a 7 mm static setback, measured perpendicular to the shaft, and a `(−6, +5) mm` sag step in `SeatpostLocal` that applies in the dynamic state (6 mm down the shaft, 5 mm rearward), landing at 12 mm dynamic setback. The step comes from the Redshift Endurance manual's 20% sag guidance and assumes the PRO Endurance has similar linkage motion. The manufacturer chart does not say which axis its 7 and 12 mm offsets use; the catalog takes them perpendicular to the shaft. [Catalog entry](seatposts.go) · [Seatpost placement](../assembly/seatpost.go)
 - The catalog uses 100 mm minimum insertion for the assembly with the 100 mm Cane Creek ST27316 shim. Its 250 mm maximum insertion comes from an illustrative 100 mm stack. Redshift’s drawing gives 90 mm stack and 260 mm maximum insertion for the 350 mm post. The catalog’s 30 mm clamp footprint is also illustrative. [Catalog entry](seatposts.go) · [Design rulings Q75c and Q78](../../docs/DESIGN.md)
 
 ## Archived sources

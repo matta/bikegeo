@@ -270,8 +270,8 @@ func TestBikeEvaluate(t *testing.T) {
 	near(t, "ett", fs.EttMm(), 601.658169, 1e-5)
 	near(t, "wheelbase", fs.WheelbaseMm(), 1145.619462, 1e-5)
 	brp := r.Placement.Saddle.BRP.Origin()
-	near(t, "brp x", brp.X(), -173.383258321, 1e-5)
-	near(t, "brp y", brp.Y(), 676.225643588, 1e-5)
+	near(t, "brp x", brp.X(), -171.772723112, 1e-5)
+	near(t, "brp y", brp.Y(), 670.445835949, 1e-5)
 	if r.Score == nil {
 		t.Fatal("default Score nil")
 	}
@@ -280,13 +280,13 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	near(t, "score", r.Score.Total, 52.218025265, 1e-5)
 	near(t, "gripR", r.Score.GripR, 9.185040, 1e-5)
-	near(t, "brp miss x", r.Score.BrpMissXMm, -45.616741679, 1e-5)
-	near(t, "brp miss y", r.Score.BrpMissYMm, 36.874356412, 1e-5)
+	near(t, "brp miss x", r.Score.BrpMissXMm, -47.227276888, 1e-5)
+	near(t, "brp miss y", r.Score.BrpMissYMm, 42.654164051, 1e-5)
 	if r.Fitting == nil {
 		t.Fatal("Fitting nil")
 	}
 	fset := r.Fitting.Placement.Settings
-	near(t, "fit insertion", fset.PostInsertMm, 135.363705917, 1e-5)
+	near(t, "fit insertion", fset.PostInsertMm, 129.363705917, 1e-5)
 	if fset.RailOffsetMm != 15 || fset.SpacersMm != 0 || fset.StemLengthMm != 130 {
 		t.Errorf("fit settings = rail %v spacers %v stem %v", fset.RailOffsetMm, fset.SpacersMm, fset.StemLengthMm)
 	}
@@ -331,7 +331,7 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("both off = %+v", r)
 	}
 
-	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=156.7056259799399&rail_offset=-0.5825751549139853&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0")
+	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=150.7056259799399&rail_offset=-0.5825751549139853&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0")
 	if r.Score == nil || r.Score.Tier != scoring.FitsAll {
 		t.Fatalf("krampus score = %+v", r.Score)
 	}
