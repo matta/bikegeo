@@ -1,6 +1,6 @@
 # Seatpost insertion as a workshop warning
 
-Status: Implemented 2026-12-01; awaiting review
+Status: Reviewed 2026-12-01; awaiting Matt's acceptance
 Implementer: Medium (Sol) — coordinated scoring and presentation changes with settled fit rules.
 Review: required — ranking and the score breakdown must agree across surfaces.
 
@@ -10,6 +10,10 @@ Review: required — ranking and the score breakdown must agree across surfaces.
 - Commit: this implementation commit, “Warn about seatpost insertion near its limits”.
 - Deviations: None.
 - Verification: `go vet ./...`, `go test ./...`, and `make pre-commit` passed. Local HTTP checks verified the comparison breakdown and both selected and fitted inspector warnings, including the inclusive threshold and a setting just outside it.
+
+Independent review of `ec7cddc` found no outstanding issues. Direct scoring and ranked fitting use the same active weights. Regression tests exercise equally fitting builds with different insertion margins and a build whose physical insertion stop causes a signed saddle miss. Both web views derive their warnings from the relevant placement, and CLI JSON retains the insertion setting and bounds. The screen-reader captions flagged during review were corrected in the implementation commit.
+
+## Scope
 
 Pull this item from [Milestone 6](DESIGN.md#milestone-6-staticdynamic-model--rider-fit-updates) ahead of further Fenrir measurements. A legal insertion with little adjustment left calls for a workshop check. A physical stop matters to fit when it prevents the saddle from reaching its target.
 
