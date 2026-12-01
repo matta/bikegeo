@@ -297,6 +297,7 @@ Removing the stem disturbs the cockpit, so this phase comes after every on-bike 
 - **Upper headset height,** from the head tube's top edge to where the lowest spacer sits, to ±0.5 mm. The model uses an 11 mm placeholder.
 - **Spacers below the stem,** to ±0.5 mm. The catalog uses 20 mm.
 - **Steerer clamp height,** to ±0.5 mm. The catalog uses 40 mm.
+- **Head tube length, top face to bottom face,** if practical with the stem off; settle the method at the bike. Today the survey leans on Otso's 140 mm figure for it, and that figure pulls the result to 140.2 mm. Without the figure, the survey gives 142.5 ± 1.6 mm, and the stack lands 3.0 mm above the catalog. A direct reading tells the cockpit check whether a bar-height difference comes from the frame or from the headset and stem. Once it's in the survey, Otso's 140 mm becomes only the catalog value to compare against.
 - **Stem length and angle,** as the model defines them, to ±1 mm and about ±1°.
   - A previously drafted idea: stand the stem on the flat end of its steerer clamp on paper, trace the steerer bore, and mark the bar's front with a square.
   - Known pitfall: the bar's weight tips the stem, so support the bar ends.
