@@ -1,4 +1,4 @@
-// Package fenrir encodes the physical 3D workshop survey (HM6–HM76) of Matt's
+// Package fenrir encodes the physical 3D workshop survey of Matt's
 // size L Otso Fenrir Stainless, solves its static and dynamic fit landmarks
 // with propagated uncertainties, and reconciles frame/fork landmarks against
 // the catalog model.
@@ -83,7 +83,7 @@ func placeCatalogStaticAtA2c(frame parts.Frame, restingA2cMm float64) (assembly.
 }
 
 // BuildSurvey constructs the declarative 3D workshop model for the Fenrir
-// Phase 2 & Phase 3 measurements (HM6–HM76) under the chosen FrameMode.
+// Phase 2 & Phase 3 measurements under the chosen FrameMode.
 func BuildSurvey(mode FrameMode) *survey.Model {
 	m := survey.NewModel("fenrir_" + string(mode))
 	axleLevel71YMm := survey.NewParamRef("axle_level71_y_mm", "height of the top of the level spanning the axles relative to the bottom bracket")
@@ -302,7 +302,7 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.AddParam(crossLevelRollDeg, 0.3, false)
 	m.AddParam(axleLevel71YMm, -256.0, false)
 
-	// --- Physical Observations (HM6–HM76) ---
+	// --- Physical Observations ---
 
 	// Jig orientation priors:
 	// - HM57 found the window glass plumb to gravity within ~0.01°, and HM6/HM10
