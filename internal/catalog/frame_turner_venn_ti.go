@@ -8,9 +8,9 @@ import "github.com/matta/bikegeo/internal/parts"
 //
 // The frame is a titanium trail hardtail with a ZS56 semi-integrated headset.
 // Its basis fork is a 130 mm fork published unweighted (541 mm, 0% sag) on the
-// bare head tube. Turner prints the XL stack as 670 mm; legacy corrected it to
-// 690 mm (the XL head tube is 30 mm longer than L's) and the catalog holds 690
-// pending Matt's ruling. Turner publishes no reach.
+// bare head tube. Turner prints the XL stack as 670 mm, an error: the XL head
+// tube is 30 mm longer than L's. The catalog holds 690 mm by Matt's ruling
+// (2026-12-01). Turner publishes no reach.
 //
 // Source record: frame_turner_venn_ti.md.
 // Legacy notes: legacy_frame_notes.md, section turner-venn-ti.
@@ -85,7 +85,7 @@ func turnerVennTi() Frame {
 			publishedSize{
 				Name:             "XL",
 				ReachMm:          470,
-				StackMm:          690,
+				StackMm:          690, // Matt's ruled correction of the printed 670
 				HeadTubeAngleDeg: 67,
 				SeatTubeAngleDeg: 73,
 				HeadTubeLengthMm: 160,

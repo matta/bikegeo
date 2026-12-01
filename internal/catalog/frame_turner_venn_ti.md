@@ -42,14 +42,14 @@ S1 build table: FORK "PIKE Ultimate 140mm"; HEADSET "Enduro Maxhit".
 ## Discrepancies
 
 1. **No reach.** Turner doesn't publish reach. The catalog's reach (410 / 434 / 448 / 470 mm) came from legacy with no recorded source. My check by hand: reach = effective top tube − stack / tan(seat tube angle) gives about 409.9 / 435.0 / 447.6 / 469.1 mm with the catalog's XL stack of 690 mm (475.2 mm with S1's 670 mm). So the catalog's reach is consistent with S1's top tube, seat angle and the corrected stack to within about 1 mm, but it is not published.
-2. **XL stack.** S1 prints 670 mm. The catalog stores 690 mm, a legacy correction with no recorded ruling: XL's head tube is 30 mm longer than L's at 67°, which adds about 27.6 mm of stack to L's 662 mm, and legacy cites the 1224 mm wheelbase and 680 mm top tube. The Go file's doc comment says "the published value is kept", which is wrong: the catalog holds 690.
+2. **XL stack.** S1 prints 670 mm. The catalog stores 690 mm. Legacy made this correction without a recorded ruling; Matt ruled it on 2026-12-01 (keep 690 mm). The evidence: XL's head tube is 30 mm longer than L's at 67°, which adds about 27.6 mm of stack to L's 662 mm, and legacy cites the 1224 mm wheelbase and 680 mm top tube.
 3. **Fork length** is given only as travel (130 mm). The catalog's 541 mm static A2C is legacy's choice of a 130 mm fork; S1 gives no A2C or offset.
 4. Max post insertion for L and XL is printed as "huge" and "massive".
 
 ## Catalog values
 
 - Stack (S, M, L), Head tube angle, Seat tube angle, Head tube length, BB drop, Chainstay, Seat tube length, Wheelbase: published, S1, digit for digit.
-- Stack XL 690: legacy correction of S1's 670 (Discrepancy 2).
+- Stack XL 690: Matt's ruled correction of S1's 670 (2026-12-01; Discrepancy 2).
 - Reach: legacy, unpublished; consistent with S1's ETT/STA/stack (Discrepancy 1).
 - MaxPostInsertionMm: added in this pass for S and M only (270 / 380); L and XL stay undeclared (0) because S1 prints words.
 - LowerBore and DefaultLowerCup ZS56 4 mm: published standard (S1 "ZS 44/56 semi integrated"); stack illustrative.
@@ -71,5 +71,4 @@ With the basis cup and offset, the published stacks imply 538.77–540.91 mm A2C
 
 ## Open questions
 
-- **Matt's ruling** on the XL stack: keep the legacy 690 mm correction or restore S1's printed 670 mm.
 - Whether reach derived from S1's top tube, seat angle and stack should replace the unsourced legacy reach, and be labeled derived.
