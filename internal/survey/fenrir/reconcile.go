@@ -17,16 +17,38 @@ import (
 )
 
 // QuantityComparison compares one solved workshop quantity against its catalog
-// Frameset.Place(Static) prediction.
+// Frameset.Place(Static) prediction. The gap is judged against both the
+// survey's own uncertainty and the published chart's rounding, and it is
+// flagged only when it is beyond 2σ of both combined and beyond twice the
+// output's needed precision, the size its decision tolerates.
 type QuantityComparison struct {
-	Name       string  `json:"name"`
-	Unit       string  `json:"unit"`
-	Measured   float64 `json:"measured"`
-	Sigma      float64 `json:"sigma"`
-	Catalog    float64 `json:"catalog"`
-	Diff       float64 `json:"diff"`
-	ZScore     float64 `json:"z_score"`
-	Within2Sig bool    `json:"within_2sigma"`
+	Name     string  `json:"name"`
+	Unit     string  `json:"unit"`
+	Measured float64 `json:"measured"`
+	// Sigma is the measured output's own 1σ.
+	Sigma   float64 `json:"sigma"`
+	Catalog float64 `json:"catalog"`
+	// Diff is the raw gap, measured minus catalog.
+	Diff float64 `json:"diff"`
+	// DiffSigma is the survey's 1σ of the gap. The catalog is placed at the
+	// survey's solved fork length, so it includes that length's uncertainty
+	// and its covariance with the measured output.
+	DiffSigma float64 `json:"diff_sigma"`
+	// ChartRange is the half-width of the catalog value's worst case when
+	// every published chart column sits at either end of its rounding.
+	ChartRange float64 `json:"chart_range"`
+	// ChartSigma is the catalog value's 1σ, treating each column's rounding
+	// as uniform and independent.
+	ChartSigma float64 `json:"chart_sigma"`
+	// CombinedSigma combines DiffSigma and ChartSigma; ZScore is Diff over it.
+	CombinedSigma float64 `json:"combined_sigma"`
+	ZScore        float64 `json:"z_score"`
+	Within2Sig    bool    `json:"within_2sigma"`
+	// NeedSigma is the output's needed precision, or 0 when none is stated.
+	NeedSigma float64 `json:"need_sigma,omitempty"`
+	// Flagged is set when the gap is beyond 2σ combined and beyond twice
+	// NeedSigma, so it is worth a reading to test.
+	Flagged bool `json:"flagged"`
 }
 
 // LandmarkWithSigma holds a 2D coordinate with 1-sigma uncertainties in X and Y.
@@ -74,20 +96,8 @@ func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 	if !ok {
 		return nil, fmt.Errorf("size L not found on otso-fenrir-stainless-rear")
 	}
-	frame, err := catFrame.InstalledFrame(sizeL)
-	if err != nil {
-		return nil, err
-	}
-
-	// Model the installed SID with restingA2c static and 16 mm seated sag (HM2).
-	sagPct := (sidSeatedSagMm / parts.Travel120.Mm()) * 100.0
-	fork, err := parts.NewSuspensionFork(restingA2c, sidPublishedRakeMm, parts.Travel120, parts.PhysicalSteererTapered, sagPct)
-	if err != nil {
-		return nil, err
-	}
-	cup := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: lowerCupStackMm}
-	wheels := assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm}
-	fs, err := assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork, wheels)
+	dims := catFrame.InstalledDims(sizeL)
+	fs, err := mateCatalogFrameset(dims, restingA2c)
 	if err != nil {
 		return nil, err
 	}
@@ -125,50 +135,9 @@ func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 	dynHbSigX, dynHbSigY := rotateSigmaXY("hb_static.x", "hb_static.y")
 	dynClampSigX, dynClampSigY := rotateSigmaXY("clamp_to_hb.dx", "clamp_to_hb.dy")
 
-	type item struct {
-		outKey string
-		catVal float64
-	}
-	checks := []item{
-		{"chainstay", frame.Dimensions().ChainstayMm},
-		{"bb_drop", staticFS.LeveledBbDropMm()},
-		{"rear_center", staticFS.RearCenterMm()},
-		{"front_center", staticFS.FrontAxle.Origin().X()},
-		{"wheelbase", staticFS.WheelbaseMm()},
-		{"stack_static", staticFS.LeveledStackMm()},
-		{"reach_static", staticFS.LeveledReachMm()},
-		{"ht_length", frame.Dimensions().HeadTubeLengthMm},
-		{"hta_static", float64(staticFS.LeveledHeadTubeAngleDeg())},
-		{"ht_bot_static.x", staticFS.HeadTubeBottom.Origin().X()},
-		{"ht_bot_static.y", staticFS.HeadTubeBottom.Origin().Y()},
-		{"lower_cup_bot_static.x", staticFS.LowerCupBottom.Origin().X()},
-		{"lower_cup_bot_static.y", staticFS.LowerCupBottom.Origin().Y()},
-		{"st_top_static.x", staticFS.SeatTubeTop.Origin().X()},
-		{"st_top_static.y", staticFS.SeatTubeTop.Origin().Y()},
-		{"sta_static", float64(staticFS.LeveledSeatTubeAngleDeg())},
-	}
-
-	comps := make([]QuantityComparison, 0, len(checks))
-	for _, ch := range checks {
-		o, exists := rep.Outputs[ch.outKey]
-		if !exists {
-			continue
-		}
-		diff := o.Value - ch.catVal
-		z := 0.0
-		if o.Sigma > 1e-9 {
-			z = diff / o.Sigma
-		}
-		comps = append(comps, QuantityComparison{
-			Name:       ch.outKey,
-			Unit:       o.Unit,
-			Measured:   o.Value,
-			Sigma:      o.Sigma,
-			Catalog:    math.Round(ch.catVal*100) / 100,
-			Diff:       math.Round(diff*100) / 100,
-			ZScore:     math.Round(z*100) / 100,
-			Within2Sig: math.Abs(z) <= 2.0,
-		})
+	comps, err := compareWithCatalog(rep, dims, catFrame.ChartPrecision, restingA2c)
+	if err != nil {
+		return nil, err
 	}
 
 	return &ReconciliationReport{
@@ -237,38 +206,226 @@ func (rr *ReconciliationReport) FormatText() string {
 		rr.ClampToHBDynamic.X, rr.ClampToHBDynamic.SigmaX, rr.ClampToHBDynamic.Y, rr.ClampToHBDynamic.SigmaY)
 
 	b.WriteString("\nFrame & Fork Agreement vs. Catalog Placement:\n")
+	b.WriteString("  gap = measured − catalog. survey σ is the gap's 1σ, including the solved fork length's uncertainty.\n")
+	b.WriteString("  chart ± is the catalog value's worst case from published rounding. z divides the gap by both combined.\n")
 	for _, c := range rr.FrameComparisons {
-		flag := "OK"
-		if !c.Within2Sig {
-			flag = "CHECK (>2σ)"
-		}
-		unit := c.Unit
-		if unit == "deg" {
-			unit = "°"
-		} else {
-			unit = " " + unit
-		}
-		fmt.Fprintf(&b, "  - %-22s: meas=%7.2f ± %.2f | model=%7.2f | diff=%+6.2f%s (%+5.2fσ) [%s]\n",
-			c.Name, c.Measured, c.Sigma, c.Catalog, c.Diff, unit, c.ZScore, flag)
+		unit := unitSuffix(c.Unit)
+		fmt.Fprintf(&b, "  - %-22s: meas=%7.2f | model=%7.2f | gap=%+6.2f%s | survey σ %.2f, chart ±%.2f | z=%+5.2f [%s]\n",
+			c.Name, c.Measured, c.Catalog, c.Diff, unit, c.DiffSigma, c.ChartRange, c.ZScore, c.verdict())
 	}
 	return b.String()
 }
 
-// FlagDisagreements flags each survey output whose difference from the
-// catalog placement is beyond 2σ and also beyond twice its needed precision,
-// the size its decision tolerates. The next-measurement report then lists the
-// readings that would test it. Smaller or statistically unclear differences
-// stay visible in the comparison, but nothing is suggested to chase them.
+// FlagDisagreements flags each comparison Reconcile marked Flagged, so the
+// next-measurement report lists optional readings that would test it.
+// Smaller or statistically unclear differences stay visible in the
+// comparison, but nothing is suggested to chase them.
 func (r *ReconciliationReport) FlagDisagreements(rep *survey.Report) {
 	for _, c := range r.FrameComparisons {
-		need := rep.Outputs[c.Name].NeedSigma
-		if c.Within2Sig || need <= 0 || math.Abs(c.Diff) <= 2*need {
+		if !c.Flagged {
 			continue
 		}
-		unit := " " + c.Unit
-		if c.Unit == "deg" {
-			unit = "°"
-		}
-		rep.FlagOutput(c.Name, fmt.Sprintf("differs from the catalog placement (%.2f%s) by %+.2f%s, %+.2fσ", c.Catalog, unit, c.Diff, unit, c.ZScore))
+		unit := unitSuffix(c.Unit)
+		rep.FlagOutput(c.Name, fmt.Sprintf("differs from the catalog placement (%.2f%s) by %+.2f%s, z %+.2f with chart rounding ±%.2f%s; twice its need is %.2f%s",
+			c.Catalog, unit, c.Diff, unit, c.ZScore, c.ChartRange, unit, 2*c.NeedSigma, unit))
 	}
+}
+
+// verdict labels a comparison: CHECK when it is flagged, otherwise OK, saying
+// why a gap beyond 2σ isn't worth chasing.
+func (c QuantityComparison) verdict() string {
+	unit := unitSuffix(c.Unit)
+	switch {
+	case c.Flagged:
+		return fmt.Sprintf("CHECK: beyond 2σ and beyond 2× need (%.2f%s)", 2*c.NeedSigma, unit)
+	case c.Within2Sig:
+		return "OK"
+	case c.NeedSigma > 0:
+		return fmt.Sprintf("OK: beyond 2σ but within 2× need (%.2f%s)", 2*c.NeedSigma, unit)
+	default:
+		return "OK: beyond 2σ, but no decision needs this output"
+	}
+}
+
+func unitSuffix(unit string) string {
+	if unit == "deg" {
+		return "°"
+	}
+	return " " + unit
+}
+
+// mateCatalogFrameset mates frame dimensions dims with the installed SID at
+// static fork length a2cMm and 16 mm seated sag, the lower cup, the default
+// upper stack, and catalog wheels.
+func mateCatalogFrameset(dims parts.FrameDimensions, a2cMm float64) (*assembly.Frameset, error) {
+	frame, err := parts.NewFrame(dims)
+	if err != nil {
+		return nil, err
+	}
+	sagPct := (sidSeatedSagMm / parts.Travel120.Mm()) * 100.0
+	fork, err := parts.NewSuspensionFork(a2cMm, sidPublishedRakeMm, parts.Travel120, parts.PhysicalSteererTapered, sagPct)
+	if err != nil {
+		return nil, err
+	}
+	cup := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: lowerCupStackMm}
+	wheels := assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm}
+	return assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork, wheels)
+}
+
+// catalogValue is one survey output's prediction from a static catalog placement.
+type catalogValue struct {
+	outKey string
+	value  float64
+}
+
+// catalogPredictions places dims statically at fork length a2cMm and returns
+// the prediction for every survey output compared against the catalog.
+func catalogPredictions(dims parts.FrameDimensions, a2cMm float64) ([]catalogValue, error) {
+	fs, err := mateCatalogFrameset(dims, a2cMm)
+	if err != nil {
+		return nil, err
+	}
+	p := fs.Place(bounds.Static)
+	return []catalogValue{
+		{"chainstay", dims.ChainstayMm},
+		{"bb_drop", p.LeveledBbDropMm()},
+		{"rear_center", p.RearCenterMm()},
+		{"front_center", p.FrontAxle.Origin().X()},
+		{"wheelbase", p.WheelbaseMm()},
+		{"stack_static", p.LeveledStackMm()},
+		{"reach_static", p.LeveledReachMm()},
+		{"ht_length", dims.HeadTubeLengthMm},
+		{"hta_static", float64(p.LeveledHeadTubeAngleDeg())},
+		{"ht_bot_static.x", p.HeadTubeBottom.Origin().X()},
+		{"ht_bot_static.y", p.HeadTubeBottom.Origin().Y()},
+		{"lower_cup_bot_static.x", p.LowerCupBottom.Origin().X()},
+		{"lower_cup_bot_static.y", p.LowerCupBottom.Origin().Y()},
+		{"st_top_static.x", p.SeatTubeTop.Origin().X()},
+		{"st_top_static.y", p.SeatTubeTop.Origin().Y()},
+		{"sta_static", float64(p.LeveledSeatTubeAngleDeg())},
+	}, nil
+}
+
+// chartColumn is one published chart column the placement reads, with its
+// rounding half-width and how to move dims along it.
+type chartColumn struct {
+	halfWidth float64
+	nudge     func(d *parts.FrameDimensions, delta float64)
+}
+
+// chartColumns lists the placement's chart columns that have a rounding
+// half-width. Wheelbase is printed but not placed, so it has no column here.
+func chartColumns(prec catalog.ChartPrecision) []chartColumn {
+	all := []chartColumn{
+		{prec.ReachMm, func(d *parts.FrameDimensions, v float64) { d.ReachMm += v }},
+		{prec.StackMm, func(d *parts.FrameDimensions, v float64) { d.StackMm += v }},
+		{float64(prec.HeadTubeAngleDeg), func(d *parts.FrameDimensions, v float64) { d.HeadTubeAngleDeg += pose.Deg(v) }},
+		{prec.HeadTubeLengthMm, func(d *parts.FrameDimensions, v float64) { d.HeadTubeLengthMm += v }},
+		{prec.BbDropMm, func(d *parts.FrameDimensions, v float64) { d.BbDropMm += v }},
+		{prec.ChainstayMm, func(d *parts.FrameDimensions, v float64) { d.ChainstayMm += v }},
+	}
+	var cols []chartColumn
+	for _, c := range all {
+		if c.halfWidth > 0 {
+			cols = append(cols, c)
+		}
+	}
+	return cols
+}
+
+// compareWithCatalog compares every survey output the catalog predicts. The
+// gap's survey σ adds the solved fork length's variance and covariance by a
+// first-order sensitivity k = ∂catalog/∂a2c:
+// Var(gap) = σ_y² − 2·k·Cov(y, a2c) + k²·σ_a2c².
+// The chart term moves each rounded column by its half-width: the worst case
+// sums each column's effect, and the 1σ treats each as uniform rounding.
+func compareWithCatalog(rep *survey.Report, dims parts.FrameDimensions, prec catalog.ChartPrecision, a2cMm float64) ([]QuantityComparison, error) {
+	nominal, err := catalogPredictions(dims, a2cMm)
+	if err != nil {
+		return nil, err
+	}
+	// centralEffect is half the change in each prediction between two placements.
+	centralEffect := func(plus, minus parts.FrameDimensions, a2cPlus, a2cMinus float64) ([]float64, error) {
+		hi, err := catalogPredictions(plus, a2cPlus)
+		if err != nil {
+			return nil, err
+		}
+		lo, err := catalogPredictions(minus, a2cMinus)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]float64, len(nominal))
+		for i := range out {
+			out[i] = (hi[i].value - lo[i].value) / 2
+		}
+		return out, nil
+	}
+
+	const a2cStepMm = 1.0
+	forkSensitivity, err := centralEffect(dims, dims, a2cMm+a2cStepMm, a2cMm-a2cStepMm)
+	if err != nil {
+		return nil, err
+	}
+	varA2c, haveA2c := rep.OutputCovariance("fork_a2c", "fork_a2c")
+
+	worstCase := make([]float64, len(nominal))
+	chartVar := make([]float64, len(nominal))
+	for _, col := range chartColumns(prec) {
+		plus, minus := dims, dims
+		col.nudge(&plus, col.halfWidth)
+		col.nudge(&minus, -col.halfWidth)
+		effect, err := centralEffect(plus, minus, a2cMm, a2cMm)
+		if err != nil {
+			return nil, err
+		}
+		for i, e := range effect {
+			worstCase[i] += math.Abs(e)
+			chartVar[i] += e * e / 3
+		}
+	}
+
+	comps := make([]QuantityComparison, 0, len(nominal))
+	for i, pred := range nominal {
+		o, exists := rep.Outputs[pred.outKey]
+		if !exists {
+			continue
+		}
+		diffVar := o.Sigma * o.Sigma
+		if haveA2c {
+			k := forkSensitivity[i] / a2cStepMm
+			covYA, _ := rep.OutputCovariance(pred.outKey, "fork_a2c")
+			diffVar += -2*k*covYA + k*k*varA2c
+		}
+		diffSigma := math.Sqrt(math.Max(0, diffVar))
+		chartSigma := math.Sqrt(chartVar[i])
+		combined := math.Hypot(diffSigma, chartSigma)
+		diff := o.Value - pred.value
+		z := 0.0
+		if combined > 1e-9 {
+			z = diff / combined
+		}
+		within := math.Abs(z) <= 2.0
+		comps = append(comps, QuantityComparison{
+			Name:          pred.outKey,
+			Unit:          o.Unit,
+			Measured:      o.Value,
+			Sigma:         o.Sigma,
+			Catalog:       roundTo(pred.value, 2),
+			Diff:          roundTo(diff, 2),
+			DiffSigma:     roundTo(diffSigma, 3),
+			ChartRange:    roundTo(worstCase[i], 2),
+			ChartSigma:    roundTo(chartSigma, 3),
+			CombinedSigma: roundTo(combined, 3),
+			ZScore:        roundTo(z, 2),
+			Within2Sig:    within,
+			NeedSigma:     o.NeedSigma,
+			Flagged:       !within && o.NeedSigma > 0 && math.Abs(diff) > 2*o.NeedSigma,
+		})
+	}
+	return comps, nil
+}
+
+func roundTo(v float64, places int) float64 {
+	scale := math.Pow(10, float64(places))
+	return math.Round(v*scale) / scale
 }

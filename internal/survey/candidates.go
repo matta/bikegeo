@@ -28,7 +28,7 @@ type CandidateEffect struct {
 	SigmaBefore float64 `json:"sigma_before"`
 	SigmaAfter  float64 `json:"sigma_after"`
 	// Gain is this output's share of the candidate's gain, (σ² − σ'²)/need²,
-	// or 0 when the output states no needed precision.
+	// or 0 when the output states no needed precision or is check-only.
 	Gain float64 `json:"gain"`
 }
 
@@ -50,9 +50,9 @@ type SuggestedMeasurement struct {
 	// Indirect lists the reading's endpoints that can't be touched directly;
 	// Report.Indirect says how each can be reached.
 	Indirect []string `json:"indirect,omitempty"`
-	// Gain is Σ (σ² − σ'²)/need² over outputs with a needed precision: the
-	// candidate's progress toward those needs. It orders candidates; it isn't
-	// a recommendation.
+	// Gain is Σ (σ² − σ'²)/need² over outputs with a needed precision that
+	// aren't check-only: the candidate's progress toward the needs a fit
+	// target depends on. It orders candidates; it isn't a recommendation.
 	Gain    float64           `json:"gain"`
 	Effects []CandidateEffect `json:"effects"`
 	// Alternatives are other readings with the same predicted effects, within
@@ -114,7 +114,9 @@ func (c SuggestedMeasurement) shortLabel() string {
 // posterior covariance covX at xHat.
 //
 // New readings and retakes are ranked in separate lists, because a retake is
-// usually quicker to take but gains less.
+// usually quicker to take but gains less. When every output meets its needed
+// precision both lists are empty: measuring can stop, and only flagged outputs
+// list optional readings.
 //
 // all holds every candidate with an effect, for later per-output lookups.
 func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []string, outGrads map[string][]float64, excluded map[int]bool, opts SolveOptions) (ranked, retakes []SuggestedMeasurement, gaps []NeedGap, all []SuggestedMeasurement) {
@@ -129,7 +131,7 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 	}
 	type outState struct {
 		id   string
-		need float64
+		need float64 // 0 when the output adds nothing to gain
 		vr   float64
 		cg   []float64 // covX · grad
 	}
@@ -140,7 +142,11 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 		if vr <= 1e-12 {
 			continue
 		}
-		outs = append(outs, outState{id: id, need: specs[id].NeedSigma, vr: vr, cg: matVec(covX, g)})
+		need := specs[id].NeedSigma
+		if specs[id].CheckOnly {
+			need = 0
+		}
+		outs = append(outs, outState{id: id, need: need, vr: vr, cg: matVec(covX, g)})
 	}
 
 	rows := m.tapeCandidates(xHat, opts.CandidateSigmaMm)
@@ -184,15 +190,18 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 	}
 
 	for _, o := range outs {
-		sigma := math.Sqrt(o.vr)
-		if o.need <= 0 || sigma <= o.need {
+		sigma, need := math.Sqrt(o.vr), specs[o.id].NeedSigma
+		if need <= 0 || sigma <= need {
 			continue
 		}
 		gaps = append(gaps, NeedGap{
 			Output: o.id, Sigma: roundTo(sigma, 3),
-			NeedSigma: o.need, NeedWhy: specs[o.id].NeedWhy,
-			Helpers: helpersFor(all, o.id),
+			NeedSigma: need, NeedWhy: specs[o.id].NeedWhy,
+			Helpers: helpersFor(all, o.id, bySigmaAfter),
 		})
+	}
+	if len(gaps) == 0 {
+		return ranked, retakes, gaps, all
 	}
 
 	for _, c := range all {
@@ -221,9 +230,22 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 	return ranked, retakes, gaps, all
 }
 
-// helpersFor returns the candidates that most reduce output id's σ, with
-// equivalent readings collapsed into alternatives.
-func helpersFor(all []SuggestedMeasurement, id string) []SuggestedMeasurement {
+// helperOrder chooses how helpersFor ranks the readings that narrow an output.
+type helperOrder int
+
+const (
+	// bySigmaAfter puts the reading that leaves the output's σ smallest
+	// first: the order for closing a precision gap.
+	bySigmaAfter helperOrder = iota
+	// byGain puts the reading with the most gain toward fit-target needs
+	// first, ties broken by the output's σ after: the order for optional
+	// readings once every precision goal is met.
+	byGain
+)
+
+// helpersFor returns the candidates that narrow output id's σ, ranked by
+// order, with equivalent readings collapsed into alternatives.
+func helpersFor(all []SuggestedMeasurement, id string, order helperOrder) []SuggestedMeasurement {
 	after := func(c SuggestedMeasurement) float64 {
 		for _, e := range c.Effects {
 			if e.Output == id {
@@ -239,9 +261,20 @@ func helpersFor(all []SuggestedMeasurement, id string) []SuggestedMeasurement {
 		}
 	}
 	byAfter := func(a, b SuggestedMeasurement) int { return cmp.Compare(after(a), after(b)) }
-	slices.SortStableFunc(helpers, byAfter)
+	rank := byAfter
+	switch order {
+	case byGain:
+		rank = func(a, b SuggestedMeasurement) int {
+			if c := cmp.Compare(b.Gain, a.Gain); c != 0 {
+				return c
+			}
+			return byAfter(a, b)
+		}
+	case bySigmaAfter:
+	}
+	slices.SortStableFunc(helpers, rank)
 	helpers = collapseAlternatives(helpers)
-	slices.SortStableFunc(helpers, byAfter)
+	slices.SortStableFunc(helpers, rank)
 	if len(helpers) > maxHelpersPerGap {
 		helpers = helpers[:maxHelpersPerGap]
 	}
@@ -260,13 +293,14 @@ type OutputFlag struct {
 
 // FlagOutput records that output id is suspect, with a plain-English note,
 // such as a disagreement with a catalog model. When the report was solved
-// with SuggestNext, the flag lists the readings that would tighten it most.
+// with SuggestNext, the flag lists optional readings that would narrow it,
+// those with the most gain toward fit-target needs first.
 func (r *Report) FlagOutput(id, note string) {
 	out, ok := r.Outputs[id]
 	if !ok {
 		return
 	}
-	r.Flags = append(r.Flags, OutputFlag{Output: id, Sigma: out.Sigma, Note: note, Helpers: helpersFor(r.allCandidates, id)})
+	r.Flags = append(r.Flags, OutputFlag{Output: id, Sigma: out.Sigma, Note: note, Helpers: helpersFor(r.allCandidates, id, byGain)})
 }
 
 // collapseAlternatives keeps the first of each run of candidates with the

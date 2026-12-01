@@ -90,9 +90,10 @@ func (r *Report) FormatText() string {
 	}
 
 	if r.NeedGaps != nil {
-		b.WriteString("\nOutputs Short of Needed Precision:\n")
 		if len(r.NeedGaps) == 0 {
-			b.WriteString("  None\n")
+			b.WriteString("\nPrecision goals met. You can stop measuring.\n")
+		} else {
+			b.WriteString("\nOutputs Short of Needed Precision:\n")
 		}
 		for _, g := range r.NeedGaps {
 			fmt.Fprintf(&b, "  - %s: σ %.3f against need %.2f (%s)\n", g.Output, g.Sigma, g.NeedSigma, g.NeedWhy)
@@ -111,13 +112,13 @@ func (r *Report) FormatText() string {
 	}
 
 	if len(r.Flags) > 0 {
-		b.WriteString("\nFlagged Outputs:\n")
+		b.WriteString("\nFlagged Outputs (optional readings, by gain):\n")
 		for _, f := range r.Flags {
 			fmt.Fprintf(&b, "  - %s: σ %.3f; %s\n", f.Output, f.Sigma, f.Note)
 			for _, c := range f.Helpers {
 				for _, e := range c.Effects {
 					if e.Output == f.Output {
-						fmt.Fprintf(&b, "      %s: σ → %.3f\n", c.Label(), e.SigmaAfter)
+						fmt.Fprintf(&b, "      %s: σ → %.3f, gain %.2f\n", c.Label(), e.SigmaAfter, c.Gain)
 						writeAlternatives(&b, "      ", c)
 					}
 				}
@@ -125,8 +126,9 @@ func (r *Report) FormatText() string {
 		}
 	}
 
-	if len(r.SuggestedNext) > 0 || len(r.Retakes) > 0 {
-		b.WriteString("\nGain is the sum of (σ² − σ'²)/need² over outputs with a stated need. It orders candidates; it isn't a recommendation.\n")
+	flagHelpers := slices.ContainsFunc(r.Flags, func(f OutputFlag) bool { return len(f.Helpers) > 0 })
+	if len(r.SuggestedNext) > 0 || len(r.Retakes) > 0 || flagHelpers {
+		b.WriteString("\nGain is the sum of (σ² − σ'²)/need² over outputs with a stated need, except check-only outputs that no fit target depends on. It orders candidates; it isn't a recommendation.\n")
 	}
 	writeCandidates(&b, "New Readings, by Gain", r.SuggestedNext)
 	writeCandidates(&b, "Retakes, by Gain", r.Retakes)

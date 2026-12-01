@@ -124,6 +124,11 @@ type OutputSpec struct {
 	// feeds, or 0 when none is stated. NeedWhy says where that need comes from.
 	NeedSigma float64
 	NeedWhy   string
+	// CheckOnly marks an output whose need only guards a check of the survey
+	// against a reference model, such as the frame's catalog chart. No fit
+	// target depends on it, so it still counts toward the precision goals but
+	// adds nothing to a candidate reading's gain.
+	CheckOnly bool
 }
 
 // Scene holds the unpacked 3D landmark positions, scalar parameters, and
@@ -795,6 +800,25 @@ func (m *Model) NeedPrecision(outputID string, sigma float64, why string) {
 		}
 	}
 	m.err = fmt.Errorf("survey: needed precision for unknown output %q", outputID)
+}
+
+// MarkCheckOnly marks the named outputs as checks against a reference model
+// rather than inputs to a fit target, so narrowing them adds nothing to a
+// candidate reading's gain.
+func (m *Model) MarkCheckOnly(ids ...string) {
+	for _, id := range ids {
+		found := false
+		for i := range m.outputs {
+			if m.outputs[i].ID() == id {
+				m.outputs[i].CheckOnly = true
+				found = true
+			}
+		}
+		if !found {
+			m.err = fmt.Errorf("survey: check-only mark for unknown output %q", id)
+			return
+		}
+	}
 }
 
 // OutputPointXY registers "<prefix>.x" and "<prefix>.y" (in mm) for ptName.

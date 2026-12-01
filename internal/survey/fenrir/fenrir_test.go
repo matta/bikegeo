@@ -1,6 +1,7 @@
 package fenrir_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/survey"
@@ -21,6 +22,21 @@ func TestFenrirForkCoupledAndCatalogSurveys(t *testing.T) {
 			t.Fatalf("Reconcile failed: %v", err)
 		}
 		t.Log(rec.FormatText())
+
+		// Matt accepted the front end's 2–3 mm difference from the catalog
+		// (2026-11-30): chart rounding of the head angle alone spans ±5 mm of
+		// wheelbase, so neither row is beyond 2σ once the chart counts.
+		for _, c := range rec.FrameComparisons {
+			if c.Flagged {
+				t.Errorf("%s flagged: gap %+.2f, z %+.2f", c.Name, c.Diff, c.ZScore)
+			}
+			if (c.Name == "wheelbase" || c.Name == "front_center") && (c.ChartRange < 5 || !c.Within2Sig || c.DiffSigma <= 0) {
+				t.Errorf("%s: chart ±%.2f, survey σ %.3f, z %+.2f; want a wide chart range inside 2σ", c.Name, c.ChartRange, c.DiffSigma, c.ZScore)
+			}
+		}
+		if strings.Contains(rec.FormatText(), "CHECK") {
+			t.Errorf("reconciliation still says CHECK:\n%s", rec.FormatText())
+		}
 
 		blunders := make(map[string]bool)
 		for _, b := range rep.Blunders {

@@ -400,7 +400,62 @@ func TestIndirectSurfaceAndRuledOut(t *testing.T) {
 	if len(rep.Flags) != 1 || rep.Flags[0].Output != "b_pos.y" || len(rep.Flags[0].Helpers) == 0 {
 		t.Fatalf("flags = %+v, want b_pos.y with helpers", rep.Flags)
 	}
-	if !strings.Contains(rep.FormatText(), "Flagged Outputs:\n  - b_pos.y") {
+	if !strings.Contains(rep.FormatText(), "Flagged Outputs (optional readings, by gain):\n  - b_pos.y") {
 		t.Errorf("flag missing from text report:\n%s", rep.FormatText())
+	}
+}
+
+// TestCheckOnlyGainAndGoalsMet checks that a check-only output adds nothing to
+// a candidate's gain, and that once every need is met no general readings are
+// suggested while a flagged output still lists optional ones.
+func TestCheckOnlyGainAndGoalsMet(t *testing.T) {
+	bb := survey.NewPointRef("bb", "center of the bottom bracket")
+	a := survey.NewPointRef("a", "point a")
+	b := survey.NewPointRef("b", "point b")
+	c := survey.NewPointRef("c", "point c")
+	build := func(need float64) *survey.Model {
+		m := survey.NewModel("goals")
+		m.AddFixedPoint(bb, 0, 0, 0, true)
+		m.AddCenterPoint(a, 400, 0, true)
+		m.AddCenterPoint(b, 200, 300, true)
+		m.AddCenterPoint(c, -300, 100, true)
+		m.ObserveDist(survey.NewDefinition("m1", "bb to a"), bb, a, 400.0, 1.0, 0, "bb to a")
+		m.ObserveDist(survey.NewDefinition("m2", "bb to b"), bb, b, 360.6, 1.0, 0, "bb to b")
+		m.ObserveDist(survey.NewDefinition("m3", "a to b"), a, b, 360.6, 1.0, 0, "a to b")
+		m.ObserveDist(survey.NewDefinition("m4", "bb to c"), bb, c, 316.2, 1.0, 0, "bb to c")
+		m.ObserveDelta(survey.NewDefinition("m5", "a height"), survey.AxisY, bb, a, 0, 1.0, 0, "a height")
+		m.ObserveDelta(survey.NewDefinition("m6", "c height"), survey.AxisY, bb, c, 100, 2.0, 0, "c height")
+		m.OutputPointXY(survey.NewDefinition("c_pos", "position of c"), c)
+		m.OutputPointXY(survey.NewDefinition("b_pos", "position of b"), b)
+		for _, id := range []string{"c_pos.x", "c_pos.y", "b_pos.x", "b_pos.y"} {
+			m.NeedPrecision(id, need, "test need")
+		}
+		m.MarkCheckOnly("b_pos.x", "b_pos.y")
+		return m
+	}
+
+	rep := survey.Solve(build(0.1), survey.SolveOptions{SuggestNext: true})
+	if rep.Status != survey.StatusConverged || len(rep.NeedGaps) == 0 || len(rep.SuggestedNext) == 0 {
+		t.Fatalf("want gaps and candidates, got %s %+v %+v", rep.Status, rep.NeedGaps, rep.SuggestedNext)
+	}
+	for _, cand := range append(rep.SuggestedNext, rep.Retakes...) {
+		for _, e := range cand.Effects {
+			if (e.Output == "b_pos.x" || e.Output == "b_pos.y") && e.Gain != 0 {
+				t.Errorf("%s: check-only %s gained %.3f", cand.Label(), e.Output, e.Gain)
+			}
+		}
+	}
+
+	rep = survey.Solve(build(100), survey.SolveOptions{SuggestNext: true})
+	if rep.NeedGaps == nil || len(rep.NeedGaps) != 0 || len(rep.SuggestedNext) != 0 || len(rep.Retakes) != 0 {
+		t.Fatalf("goals met: want no gaps or suggestions, got %+v / %+v / %+v", rep.NeedGaps, rep.SuggestedNext, rep.Retakes)
+	}
+	rep.FlagOutput("c_pos.x", "test flag")
+	if len(rep.Flags) != 1 || len(rep.Flags[0].Helpers) == 0 {
+		t.Fatalf("flagged output lists no optional readings: %+v", rep.Flags)
+	}
+	text := rep.FormatText()
+	if !strings.Contains(text, "Precision goals met. You can stop measuring.") || strings.Contains(text, "New Readings") {
+		t.Errorf("unexpected goals-met report:\n%s", text)
 	}
 }

@@ -635,6 +635,10 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	if mode != FrameFree {
 		m.NeedPrecision("fork_a2c", 1.5, "plan: fork static A2C to ±1.5 mm")
 	}
+	// Front center and wheelbase only check the frame model against the
+	// catalog chart; no fit target depends on them, so readings that narrow
+	// them earn no gain.
+	m.MarkCheckOnly("front_center", "wheelbase")
 	m.OutputParam(survey.NewDefinition("glass_bb_offset", "Signed offset of the workshop window plane from the bottom bracket along the window’s normal."), "mm", glassOffsetMm)
 	m.OutputParam(survey.NewDefinition("glass_yaw", "Angle of the workshop window in plan view relative to a plane square to the bicycle."), "deg", glassYawDeg)
 	m.OutputParam(survey.NewDefinition("steer_s1_right", "Steering angle during the first measurement session, positive to the rider’s right."), "deg", steerRightS1Deg)
