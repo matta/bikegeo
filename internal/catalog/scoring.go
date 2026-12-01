@@ -4,6 +4,10 @@ import "github.com/matta/bikegeo/internal/scoring"
 
 // DefaultScoreWeights returns the 12-attribute scoring weights (total 36;
 // 23 when no BRP target is set).
+//
+// TODO: Remove the seatpost insertion weight and warn when insertion is near
+// its minimum or maximum. If the post cannot be raised or lowered enough to
+// reach the target saddle position, the saddle fit score already reflects the miss.
 func DefaultScoreWeights() scoring.ScoreWeights {
 	return scoring.ScoreWeights{
 		HandGrip:          6,
