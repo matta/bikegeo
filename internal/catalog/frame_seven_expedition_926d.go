@@ -11,6 +11,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // Mountain at 55 mm rake with a 10 mm EC44 basis cup. Seven publishes no
 // wheelbase and C-C seat tubes.
 //
+// Source record: frame_seven_expedition_926d.md.
 // Legacy notes: legacy_frame_notes.md, section seven-expedition-926d, and the
 // basis-fork analysis legacy_seven_expedition_926d.md.
 func sevenExpedition926d() Frame {

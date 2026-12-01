@@ -10,6 +10,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // 120 mm fork at 20% sag (507 mm effective) with a 12 mm EC44 basis cup. The seat
 // tube is bent; only the published effective STA is modeled.
 //
+// Source record: frame_fairlight_holt_2.md.
 // Legacy notes: legacy_frame_notes.md, section fairlight-holt-2.
 func fairlightHolt2() Frame {
 	family := frameFamily{

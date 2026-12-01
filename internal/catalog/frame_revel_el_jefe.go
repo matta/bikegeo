@@ -11,6 +11,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // the bare head tube. Sliding dropouts run 420–435 mm. The seat tube is bent;
 // only the published effective STA is modeled.
 //
+// Source record: frame_revel_el_jefe.md.
 // Legacy notes: legacy_frame_notes.md, section revel-el-jefe.
 func revelElJefe() Frame {
 	family := frameFamily{

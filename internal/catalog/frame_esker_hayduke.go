@@ -11,6 +11,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // 440–454 mm; the chart is drawn at 440 mm. The S4 wheelbase needs a documented
 // allowance.
 //
+// Source record: frame_esker_hayduke.md.
 // Legacy notes: legacy_frame_notes.md, section esker-hayduke.
 func eskerHayduke() Frame {
 	family := frameFamily{

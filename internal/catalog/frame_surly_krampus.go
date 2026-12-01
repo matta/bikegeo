@@ -9,6 +9,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // The frame is a chromoly 29+ trail hardtail designed around the 483 mm Krampus
 // fork (47 mm offset) with a 12 mm EC44 basis cup.
 //
+// Source record: frame_surly_krampus.md.
 // Legacy notes: legacy_frame_notes.md, section surly-krampus.
 func surlyKrampus() Frame {
 	family := frameFamily{

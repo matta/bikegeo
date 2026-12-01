@@ -18,6 +18,7 @@ const sevenSeatTubeTopOffsetMm = 45.0 // published (approximate): Seven's "add a
 // Seven publishes C-C seat tubes, converted with Seven's approximate
 // sevenSeatTubeTopOffsetMm.
 //
+// Source record: frame_seven_custom.md.
 // Legacy notes: legacy_frame_notes.md, section seven-custom.
 func sevenCustom() Frame {
 	family := frameFamily{

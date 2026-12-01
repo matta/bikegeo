@@ -10,6 +10,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // mm rigid fork with a 10 mm EC44 basis cup. Rocker sliding dropouts run 445–460
 // mm; the chart is drawn at the forward 445 mm position.
 //
+// Source record: frame_binary_havok.md.
 // Legacy notes: legacy_frame_notes.md, section binary-havok.
 func binaryHavok() Frame {
 	family := frameFamily{

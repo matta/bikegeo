@@ -13,6 +13,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // error (Matt's ruling, 2026-12-01). Seven publishes no wheelbase and C-C seat
 // tubes.
 //
+// Source record: frame_seven_expedition_926f.md.
 // Legacy notes: legacy_frame_notes.md, section seven-expedition-926f, and the
 // basis-fork analysis legacy_seven_expedition_926f.md.
 func sevenExpedition926f() Frame {

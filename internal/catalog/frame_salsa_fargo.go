@@ -11,6 +11,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // head tube; physical forks install in the 12 mm EC44 cup. Alternator dropouts
 // run 445–462 mm.
 //
+// Source record: frame_salsa_fargo.md.
 // Legacy notes: legacy_frame_notes.md, section salsa-fargo.
 func salsaFargo() Frame {
 	family := frameFamily{

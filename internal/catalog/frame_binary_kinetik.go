@@ -10,6 +10,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // (530 mm static) at 15% sag, 512 mm effective, with a 10 mm EC44 basis cup.
 // Rocker dropouts run 455–472 mm; the chart is drawn at 455 mm.
 //
+// Source record: frame_binary_kinetik.md.
 // Legacy notes: legacy_frame_notes.md, section binary-kinetik.
 func binaryKinetik() Frame {
 	family := frameFamily{

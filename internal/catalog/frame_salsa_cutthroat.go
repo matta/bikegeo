@@ -10,6 +10,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // headset. The published geometry is drawn around the 483 mm Cutthroat Carbon
 // fork (51 mm offset), on the bare head tube.
 //
+// Source record: frame_salsa_cutthroat.md.
 // Legacy notes: legacy_frame_notes.md, section salsa-cutthroat.
 func salsaCutthroat() Frame {
 	family := frameFamily{

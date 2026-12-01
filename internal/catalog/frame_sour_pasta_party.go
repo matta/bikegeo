@@ -12,6 +12,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // the steering axis, so every size carries a provisional axle-height
 // allowance pending Matt's ruling.
 //
+// Source record: frame_sour_pasta_party.md.
 // Legacy notes: legacy_frame_notes.md, section sour-pasta-party.
 func sourPastaParty() Frame {
 	family := frameFamily{

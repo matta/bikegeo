@@ -10,6 +10,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // unicrown fork (55 mm offset), whose straight steerer runs in an EC44/30
 // reducer cup; the basis cup is 13 mm EC44.
 //
+// Source record: frame_tumbleweed_sunliner.md.
 // Legacy notes: legacy_frame_notes.md, section tumbleweed-sunliner.
 func tumbleweedSunliner() Frame {
 	family := frameFamily{

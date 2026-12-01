@@ -10,6 +10,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // ECR fork (43 mm offset), with a traditional 34 mm head tube (12 mm EC34 basis
 // cup). Only straight-steerer forks fit.
 //
+// Source record: frame_surly_ecr.md.
 // Legacy notes: legacy_frame_notes.md, section surly-ecr.
 func surlyEcr() Frame {
 	family := frameFamily{
