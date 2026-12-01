@@ -154,6 +154,7 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM73 — Glass to the top of the seat tube.** Horizontal, to its aft and fore sides: **66.2** and **69.4 cm**.
 - **HM74 — Rear axle above the same level as HM71–HM72.** **31.8 cm**. Matt's confidence is low, ±2 mm.
 - **HM75 — Saddle tip to the head tube's lowest point, straight line.** From the saddle tip (HM69) to the aft, lowest point of the head tube's bottom edge, on the frame, not including the headset cap: **57.6 cm**.
+- **HM76 — Head tube top to seat tube top, straight lines.** Saddle removed, which cleared the path. From the rear edge of the head tube's top face to the front and rear edges of the seat tube's top face: **53.8** and **57.2 cm**.
 
 ## Phase 4: stock Redshift head, saddle centered
 

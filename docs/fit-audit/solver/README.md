@@ -9,7 +9,7 @@ Modeling the bike and jig in **3D** (`+X` forward, `+Y` upward, `+Z` right / dri
 ## 1. CLI Invocation & Exit Codes
 
 ```bash
-# Built-in Fenrir survey modes (HM6–HM75 in internal/survey/fenrir/fenrir.go):
+# Built-in Fenrir survey modes (HM6–HM76 in internal/survey/fenrir/fenrir.go):
 go run ./cmd/geosolve fenrir --suggest-next
 go run ./cmd/geosolve fenrir-catalog --suggest-next
 go run ./cmd/geosolve fenrir-free --format json

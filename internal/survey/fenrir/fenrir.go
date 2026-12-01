@@ -1,4 +1,4 @@
-// Package fenrir encodes the physical 3D workshop survey (HM6–HM75) of Matt's
+// Package fenrir encodes the physical 3D workshop survey (HM6–HM76) of Matt's
 // size L Otso Fenrir Stainless, solves its static and dynamic fit landmarks
 // with propagated uncertainties, and reconciles frame/fork landmarks against
 // the catalog model.
@@ -47,7 +47,7 @@ const (
 	gripRadiusAtHbMm      = 33.83 / 2.0 // HM65: 6-reading caliper mean (33.83 mm)
 	levelHeightMm         = 57.0        // HM48: cross-laid level height
 	tSquareWidthMm        = 25.6        // HM59: T-square blade width
-	seatTubeRadiusMm      = 16.0        // HM73: 694 - 662 = 32 mm span
+	seatTubeRadiusMm      = 34.9 / 2.0  // Otso S1 Frame Specs: Ø34.9 mm seatpost clamp, the seat tube's outside diameter
 	sidPublishedRakeMm    = 44.0        // HM1: RockShox SID Ultimate 3P D1 offset
 	sidSeatedSagMm        = 16.0        // HM2: R1 = 16 mm, R2 = 16 mm seated sag
 )
@@ -83,7 +83,7 @@ func placeCatalogStaticAtA2c(frame parts.Frame, restingA2cMm float64) (assembly.
 }
 
 // BuildSurvey constructs the declarative 3D workshop model for the Fenrir
-// Phase 2 & Phase 3 measurements (HM6–HM75) under the chosen FrameMode.
+// Phase 2 & Phase 3 measurements (HM6–HM76) under the chosen FrameMode.
 func BuildSurvey(mode FrameMode) *survey.Model {
 	m := survey.NewModel("fenrir_" + string(mode))
 	axleLevel71YMm := survey.NewParamRef("axle_level71_y_mm", "height of the top of the level spanning the axles relative to the bottom bracket")
@@ -146,6 +146,8 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	saddleTailC := survey.NewPointRef("saddle_tail_c", "saddle tail center")
 	saddleTip := survey.NewPointRef("saddle_tip", "saddle tip")
 	stTop := survey.NewPointRef("st_top", "center of the seat tube’s top face")
+	stTopAftRim := survey.NewPointRef("st_top_aft_rim", "rearmost point on the outer edge of the seat tube’s top face")
+	stTopForeRim := survey.NewPointRef("st_top_fore_rim", "frontmost point on the outer edge of the seat tube’s top face")
 	steerRightS1Deg := survey.NewParamRef("steer_right_s1_deg", "steer right first session in degrees")
 	steerRightS2Deg := survey.NewParamRef("steer_right_s2_deg", "steer right second session in degrees")
 
@@ -228,6 +230,15 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.AddSymmetricPair(crankArmC, crankArmNds, crankArmDs, 80.0, true)
 
 	m.AddRimPoint(htTopAftRim, htTop, htBot, htTop, -headTubeRadiusMm, true)
+	// Seat tube top rim points, exactly 2 × seatTubeRadiusMm apart. The real top
+	// face is square to the seat tube's own axis, which isn't measured and is
+	// close to, but not along, the BB-to-seat-tube-top line used here as a
+	// proxy. A tilt δ between them moves the fore and aft rim points by
+	// r·sin δ in opposite directions along the tube. That cancels in their
+	// mean, and HM76's tapes run nearly square to the tube. Tilting this axis
+	// ±5° moved no solved output by more than 0.01 mm (2026-11-30).
+	m.AddRimPoint(stTopAftRim, stTop, bb, stTop, -seatTubeRadiusMm, true)
+	m.AddRimPoint(stTopForeRim, stTop, bb, stTop, +seatTubeRadiusMm, true)
 	m.AddRimPoint(htTopForeRim, htTop, htBot, htTop, +headTubeRadiusMm, true)
 	m.AddRimPoint(htBotAftRim, htBot, htBot, htTop, -headTubeRadiusMm, true)
 	m.AddRimPoint(lowerCupAftRim, lowerCupBot, htBot, htTop, -lowerCupRadiusMm, true)
@@ -291,7 +302,7 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.AddParam(crossLevelRollDeg, 0.3, false)
 	m.AddParam(axleLevel71YMm, -256.0, false)
 
-	// --- Physical Observations (HM6–HM75) ---
+	// --- Physical Observations (HM6–HM76) ---
 
 	// Jig orientation priors:
 	// - HM57 found the window glass plumb to gravity within ~0.01°, and HM6/HM10
@@ -498,10 +509,15 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 			return s.Point(rearAxleC).Y() - s.Param(axleLevel71YMm), nil
 		},
 	})
-	m.ObservePlaneDist(survey.NewDefinition("HM73.aft", "Glass to seat tube top aft edge."), glass, stTop, 662.0, 1.5, -seatTubeRadiusMm, "glass to seat tube top aft edge")
-	m.ObservePlaneDist(survey.NewDefinition("HM73.fore", "Glass to seat tube top fore edge."), glass, stTop, 694.0, 1.5, +seatTubeRadiusMm, "glass to seat tube top fore edge")
+	m.ObservePlaneDist(survey.NewDefinition("HM73.aft", "Glass to seat tube top aft edge."), glass, stTopAftRim, 662.0, 1.5, 0, "glass to seat tube top aft edge")
+	m.ObservePlaneDist(survey.NewDefinition("HM73.fore", "Glass to seat tube top fore edge."), glass, stTopForeRim, 694.0, 1.5, 0, "glass to seat tube top fore edge")
 
-	m.ObserveDist(survey.NewDefinition("HM75", "Saddle tip to head tube bottom aft lowest rim point."), saddleTip, htBotAftRim, 576.0, 1.5, 0, "saddle tip to HT bottom aft lowest rim point")
+	// HM75 (saddle tip to head tube bottom aft rim, 576 mm) is excluded: it put
+	// the head tube about 6 mm forward of what the fork, wheelbase, and direct
+	// chainstay allow, and Matt judged it a likely misread (2026-11-30). The
+	// bottom rim's aft point is hard to sight at the down tube junction.
+	m.ObserveDist(survey.NewDefinition("HM76.fore", "Head tube top aft rim to seat tube top fore rim."), htTopAftRim, stTopForeRim, 538.0, 1.0, 0, "HT top aft rim to seat tube top fore rim")
+	m.ObserveDist(survey.NewDefinition("HM76.aft", "Head tube top aft rim to seat tube top aft rim."), htTopAftRim, stTopAftRim, 572.0, 1.0, 0, "HT top aft rim to seat tube top aft rim")
 
 	// --- Derived 2D Center-Plane Outputs (StaticWorld, z = 0, unsteered) ---
 	m.OutputPointXY(survey.NewDefinition("brp_static", brp.Description()+" on the static bike"), brp)
