@@ -6,16 +6,17 @@ import "github.com/matta/bikegeo/internal/parts"
 
 // salsaFargo returns the Salsa Fargo.
 //
-// The frame is a steel drop-bar bikepacking frame designed around the 483 mm
-// Cutthroat Carbon Deluxe fork (51 mm offset). The chart is consistent with the bare
-// head tube; physical forks install in the 12 mm EC44 cup. Alternator dropouts
-// run 445–462 mm.
+// The frame is a steel drop-bar bikepacking frame. Salsa's 2024 chart is drawn
+// for a 480 × 51 mm Firestarter Deluxe fork, which Salsa calls equivalent to a
+// 100 mm fork at 20% sag; physical forks install in the 12 mm EC44 cup.
+// Alternator V1.5 dropouts run 445–462 mm, and the chart prints a wheelbase
+// range for each size; the catalog places the long end, 462 mm.
 //
 // Source record: frame_salsa_fargo.md.
 // Legacy notes: legacy_frame_notes.md, section salsa-fargo.
 func salsaFargo() Frame {
 	family := frameFamily{
-		// inferred from legacy HeadsetCupType EC44; stack is legacy CupStackMm (illustrative)
+		// published ZS44 upper / EC44 lower (Cane Creek 40); stack illustrative
 		LowerBore:       parts.Bore44Pressed,
 		DefaultLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 	}
@@ -25,12 +26,16 @@ func salsaFargo() Frame {
 		Model:          "Fargo",
 		Year:           2024,
 		DefaultSize:    "L",
-		MaxChainstayMm: 462, // published: sliding dropouts 445–462 mm
-		// hypothesis: legacy GeoHeadsetSpacerMm 0, the bare head tube
-		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0},
-		// hypothesis: legacy firestarter_deluxe_483 (rigid) → 483 mm effective
-		BasisFork: mustBasisFork(483, 51),
-		// inferred from published digits (legacy)
+		MaxChainstayMm: 462, // published: Alternator V1.5 dropouts 445–462 mm
+		// hypothesis (Q44, Q81): the stated 480 mm fork passes only with a cup
+		// under it; the published stacks imply 481.3–481.7 mm A2C over a 12 mm
+		// EC44 cup (Cane Creek 40 lower), and 493.3–493.7 mm over the bare head tube
+		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
+		// published: "Measurements based on: A Firestarter Deluxe Fork which is
+		// 480 x 51 mm offset"
+		BasisFork: mustBasisFork(480, 51),
+		// inferred from published digits: whole millimeters, head angles 68.5
+		// and 69.0, seat angles 73 and 74, seat tubes printed to 0.1 mm
 		ChartPrecision: ChartPrecision{
 			ReachMm:          0.5,
 			StackMm:          0.5,
@@ -48,63 +53,63 @@ func salsaFargo() Frame {
 		Sizes: family.sizes(
 			publishedSize{
 				Name:             "XS",
-				ReachMm:          352,
-				StackMm:          584,
+				ReachMm:          350,
+				StackMm:          594,
 				HeadTubeAngleDeg: 68.5,
 				SeatTubeAngleDeg: 74,
 				HeadTubeLengthMm: 90,
 				BbDropMm:         70,
 				ChainstayMm:      462,
 				SeatTubeLengthMm: 355.6,
-				WheelbaseMm:      1067,
+				WheelbaseMm:      1067, // long-dropout endpoint
 			},
 			publishedSize{
 				Name:             "S",
-				ReachMm:          366,
-				StackMm:          605,
+				ReachMm:          364,
+				StackMm:          615,
 				HeadTubeAngleDeg: 69,
 				SeatTubeAngleDeg: 74,
 				HeadTubeLengthMm: 110,
 				BbDropMm:         70,
 				ChainstayMm:      462,
 				SeatTubeLengthMm: 406.4,
-				WheelbaseMm:      1083,
+				WheelbaseMm:      1084, // long-dropout endpoint
 			},
 			publishedSize{
 				Name:             "M",
-				ReachMm:          371,
-				StackMm:          633,
+				ReachMm:          368,
+				StackMm:          643,
 				HeadTubeAngleDeg: 69,
 				SeatTubeAngleDeg: 73,
 				HeadTubeLengthMm: 140,
 				BbDropMm:         70,
 				ChainstayMm:      462,
 				SeatTubeLengthMm: 457.2,
-				WheelbaseMm:      1099,
+				WheelbaseMm:      1100, // long-dropout endpoint
 			},
 			publishedSize{
 				Name:             "L",
-				ReachMm:          388,
-				StackMm:          661,
+				ReachMm:          385,
+				StackMm:          671,
 				HeadTubeAngleDeg: 69,
 				SeatTubeAngleDeg: 73,
 				HeadTubeLengthMm: 170,
 				BbDropMm:         70,
 				ChainstayMm:      462,
 				SeatTubeLengthMm: 508,
-				WheelbaseMm:      1126,
+				WheelbaseMm:      1127, // long-dropout endpoint
 			},
 			publishedSize{
 				Name:             "XL",
-				ReachMm:          412,
-				StackMm:          680,
+				ReachMm:          409,
+				StackMm:          690,
 				HeadTubeAngleDeg: 69,
 				SeatTubeAngleDeg: 73,
 				HeadTubeLengthMm: 190,
 				BbDropMm:         70,
 				ChainstayMm:      462,
 				SeatTubeLengthMm: 558.8,
-				WheelbaseMm:      1158,
+				WheelbaseMm:      1158, // long-dropout endpoint
 			},
 		),
 	}
