@@ -39,6 +39,8 @@ func salsaCutthroat() Frame {
 			BbDropMm:         0.5,
 			ChainstayMm:      0.5,
 			WheelbaseMm:      0.005,
+			SeatTubeAngleDeg: 0.125,
+			SeatTubeLengthMm: 0.05,
 		},
 		// catalog: compatible forks
 		Forks: []Fork{firestarterDeluxe483, sid100},

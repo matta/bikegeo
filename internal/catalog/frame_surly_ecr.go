@@ -37,6 +37,8 @@ func surlyEcr() Frame {
 			BbDropMm:         0.5,
 			ChainstayMm:      0.5,
 			WheelbaseMm:      0.25,
+			SeatTubeAngleDeg: 0.25,
+			SeatTubeLengthMm: 0.05,
 		},
 		// catalog: compatible forks
 		Forks: []Fork{surlyEcr468},

@@ -37,6 +37,8 @@ func tumbleweedSunliner() Frame {
 			BbDropMm:         0.5,
 			ChainstayMm:      0.5,
 			WheelbaseMm:      0.5,
+			SeatTubeAngleDeg: 0.5,
+			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
 		Forks: []Fork{sunliner440},

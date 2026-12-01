@@ -323,6 +323,8 @@ func chartColumns(prec catalog.ChartPrecision) []chartColumn {
 		{prec.HeadTubeLengthMm, func(d *parts.FrameDimensions, v float64) { d.HeadTubeLengthMm += v }},
 		{prec.BbDropMm, func(d *parts.FrameDimensions, v float64) { d.BbDropMm += v }},
 		{prec.ChainstayMm, func(d *parts.FrameDimensions, v float64) { d.ChainstayMm += v }},
+		{float64(prec.SeatTubeAngleDeg), func(d *parts.FrameDimensions, v float64) { d.SeatTubeAngleDeg += pose.Deg(v) }},
+		{prec.SeatTubeLengthMm, func(d *parts.FrameDimensions, v float64) { d.SeatTubeLengthMm += v }},
 	}
 	var cols []chartColumn
 	for _, c := range all {

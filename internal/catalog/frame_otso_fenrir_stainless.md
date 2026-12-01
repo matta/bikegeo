@@ -152,7 +152,7 @@ As of Slice 16e (`Q126`, `Q128`, `Q133`, `Q136`, `Q140`–`Q143`).
 | BasisLowerCup | bare head tube (`0 mm`) | hypothesis | `Q142` (S1 omits lower cup stack) |
 | BasisFork | `495 mm`, `51 mm` offset | hypothesis | `Q142` (matches S1's printed `495mm` A2C, `51mm` offset, `88mm` trail) |
 | Forks | `lithic_carbon_mountain`, `enve_mountain_boost`, `sid_100`, `fox34_120` | catalog | `Q128`, `Q133` (`enve_mountain_boost` 490/44 & 492/52 from S5; `lithic_carbon_mountain` 495/44 & 498/51.5 from S6) |
-| ChartPrecision | lengths `0.5`, HTA `0.5` | derived | Inferred from S1 printed digits (`68°`, whole mm) (`Q80`, `Q142`) |
+| ChartPrecision | lengths `0.5`, HTA `0.5`, STA `0.5` | derived | Inferred from S1 printed digits (`68°`, `75°`, whole mm) (`Q80`, `Q142`) |
 | Year | 2024 | catalog | Chart dates to 2022 (`S2` upload, `S4`) |
 
 ## Chart consistency

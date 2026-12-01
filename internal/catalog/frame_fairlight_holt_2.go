@@ -28,15 +28,18 @@ func fairlightHolt2() Frame {
 		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12},
 		// hypothesis: legacy pike_120 @ 20% sag → 507 mm effective
 		BasisFork: mustBasisFork(507, 44),
-		// inferred from published digits (legacy)
+		// lengths inferred from published digits (legacy); head angle from S2's
+		// 67.0° sagged and 65.9° static readings of the same row
 		ChartPrecision: ChartPrecision{
 			ReachMm:          0.5,
 			StackMm:          0.5,
-			HeadTubeAngleDeg: 0.5,
+			HeadTubeAngleDeg: 0.05,
 			HeadTubeLengthMm: 0.5,
 			BbDropMm:         0.5,
 			ChainstayMm:      0.5,
 			WheelbaseMm:      0.5,
+			SeatTubeAngleDeg: 0.05,
+			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
 		Forks: []Fork{pike120, sid100},

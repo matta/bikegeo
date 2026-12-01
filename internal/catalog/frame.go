@@ -10,11 +10,14 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// ChartPrecision holds the rounding half-width of each published chart column
-// that the chart-consistency test reads: a length printed as 642 could be
-// anything in 642 ± 0.5 before the manufacturer rounded it. Zero means the
-// column is exact and gets no term. The basis fork and basis lower cup are
-// hypotheses, not rounded chart numbers, so they have no half-width.
+// ChartPrecision holds the rounding half-width of each published chart
+// column: a length printed as 642 could be anything in 642 ± 0.5 before the
+// manufacturer rounded it. Zero means the column is exact and gets no term.
+// The chart-consistency test reads every column except the seat tube's, which
+// no consistency check involves; the Fenrir workshop reconciliation reads
+// them all to bound how far rounding can move each catalog landmark. The
+// basis fork and basis lower cup are hypotheses, not rounded chart numbers,
+// so they have no half-width.
 type ChartPrecision struct {
 	ReachMm          float64
 	StackMm          float64
@@ -23,6 +26,8 @@ type ChartPrecision struct {
 	BbDropMm         float64
 	ChainstayMm      float64
 	WheelbaseMm      float64
+	SeatTubeAngleDeg pose.Deg
+	SeatTubeLengthMm float64
 }
 
 // ChartAllowance widens one size's consistency checks beyond what rounding of
