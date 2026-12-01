@@ -24,13 +24,14 @@ Gather:
 
 - **The geometry chart:** for each size, reach, stack, head tube angle, seat tube angle, head tube length, BB drop, chainstay, wheelbase, seat tube length, and (if published) maximum seatpost insertion. Also gather every other row the chart prints (top tube, trail, standover, fork rows, rider heights), even ones the catalog doesn't model. Seat tube length is center to top; add the collar offset to a center-to-center figure and say so (Q75d). Note which chainstay or chip position the chart is drawn at.
 - **The frame specs:** headset standard and lower cup, the fork the frame is designed around (A2C, offset, travel, sag), the dropout range, and insertion depths.
-- **Every copy of the chart:** the product page's table, the gallery image, spec pages, and PDFs. They often disagree.
-- **The launch-era page.** Open the product page in the Wayback Machine (`https://web.archive.org/web/<year>/<url>`) from when the frame launched. The chart is usually drawn for the fork the frame first shipped with, not today's.
-- **The parts' own specs:** the fork maker's A2C and offset for each dropout position, and the specified headset's lower cup stack. Use archived pages for discontinued parts.
+- **Every copy of the chart:** the product page's table, the gallery image, spec pages, and PDFs. They often disagree. Look on the manufacturer's live site first, including pages for other model years and the maker's own archive or legacy pages; makers often keep several years live.
+- **Save the upstream files.** Save each chart image and PDF that holds numbers into `internal/catalog/sources/` (name it `<frame_id>_<what>.<ext>`, using the extension the bytes really are), and still transcribe everything into the source record. Don't save generic diagrams with no numbers. When a chart exists only as an HTML table, a screenshot saved there is useful evidence.
+- **The launch-era page,** only when the live site lacks what you need. The Wayback Machine (`https://web.archive.org/web/<year>/<url>`) shows the chart the frame launched with, usually drawn for the fork it first shipped with. Use it only when necessary, and sparingly, to avoid loading the service.
+- **The parts' own specs:** the fork maker's A2C and offset for each dropout position, and the specified headset's lower cup stack. For discontinued parts, use archived pages only when no live source exists.
 
-Write `internal/catalog/frame_<id>.md` before any Go. Copy the shape of `frame_otso_fenrir_stainless.md`:
+Write `internal/catalog/frame_<id>.md` before any Go. Copy the section shape of `frame_otso_fenrir_stainless.md`, but write rows as bullet lists rather than Markdown tables (Matt reads records as raw text; `frame_surly_krampus.md` is a bullet-style example):
 
-- **Sources:** each URL, what it holds, the date you read it, and an archived copy when one exists.
+- **Sources:** each URL, what it holds, the date you read it, and the saved file in `sources/` or an archived copy when one exists.
 - **Published geometry:** the chart transcribed as printed. Ranges stay ranges, typos stay typos, and units and digits stay as shown. Add one table per copy that differs, or list the differences.
 - **Published specs:** the frame spec lines, verbatim.
 - **Component specs:** fork positions, headset cup stack, and which fork shipped when.
