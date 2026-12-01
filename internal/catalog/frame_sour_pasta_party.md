@@ -43,6 +43,26 @@ S1 text: "The 44 mm head tube delivers precise steering with minimal weight pena
 1. **Wheelbase.** The catalog stored 1128 / 1153 / 1185 / 1214 mm, 11–12 mm shorter than S1's 1139 / 1164 / 1197 / 1225 mm in every size. That matches legacy's note that its wheelbases were adapted to a 44 mm offset fork. This pass replaces them with S1's printed values.
 2. **Basis fork.** S1 prints a 520 mm, 51 mm offset fork ("based on a 120 mm suspension fork"). The catalog's basis was 512 mm with 44 mm offset (legacy: a 120 mm fork at 15% sag).
 3. S1's T47 bottom bracket differs from the 73 mm BSA that secondary coverage of the 2025 frame reported; not used by the catalog.
+4. **The chart contradicts itself.** Matt ruled on 2026-12-01 to carry this with per-size axle-height allowances (see "How the catalog carries it" below).
+
+   What the checks do. The chart-consistency test builds each size's front end from the printed reach, stack, head angle and head tube length, hangs the basis fork (length and offset) below the head tube on the basis lower cup, and then checks two things: that the front axle comes out level with the rear axle (the rear axle sits the printed BB drop above the bottom bracket), and that the distance between the axles equals the printed wheelbase. Each check has a budget: how far off it may be from rounding of the printed digits alone. Sour prints the head angle to a tenth of a degree (66,6), so its budgets are tight: about ±1.7 mm on axle height and ±2.3 mm on wheelbase.
+
+   What the chart says. S1 prints a 520 mm fork with 51 mm offset ("based on a 120 mm suspension fork") and a 44 mm head tube, which takes an external lower cup; the catalog assumes a 12 mm EC44 cup, since S1 names none.
+
+   What fails. With that fork and cup, every size's front axle comes out 3.9–5.8 mm below the rear axle (S −4.00, M −5.18, L −5.77, XL −3.94 mm), 2.2–4.1 mm beyond the budget. Turned around, the printed stacks imply a fork-plus-cup about 4–6 mm shorter along the steering axis: a 513.7–515.7 mm fork on the 12 mm cup. Yet with the stated 520 mm fork the printed wheelbases pass (excess −0.17 to −1.20 mm). Shortening the fork to satisfy the stacks also pulls the front axle back (a 5 mm shorter fork moves it about 2 mm rearward at 66.6°), and the wheelbases then fail.
+
+   What was tried, in the temporary test of this source pass:
+   - every fork length, with offsets from 44 to 55 mm, with and without a cup: no single basis passes both checks in every size;
+   - the best basis for the stacks (514.5 mm, 51 mm offset, 12 mm cup): wheelbases fail by up to +2.02 mm beyond budget;
+   - 520/51 on a bare head tube: both checks fail (axle +5.35, wheelbase +4.61 mm excess);
+   - 520/51 on a 4 mm cup: both fail (axle +1.68, wheelbase +3.02 mm excess);
+   - legacy's 512/44 basis: wheelbases fail by up to +9.44 mm excess.
+
+   Possible causes, my hypotheses, none confirmed: Sour computed stacks and wheelbases with different fork or headset assumptions (for example the wheelbases with the 520 mm fork and the stacks with a sagged or shorter fork, or a different lower cup height); or one column was revised and the other not. S1 doesn't say which column is authoritative.
+
+   What it affects. Fit predictions with a real fork don't read the basis: they place the frame from its printed reach, stack and angles and the chosen fork's own length, so the allowances don't change any prediction. The predictions are only as good as the printed stacks, though. If the stacks are the wrong column, the real head tube top sits roughly 4–6 mm higher than printed, and predicted hand positions are low by about as much. If the wheelbases or the stated fork are the wrong column, the stacks and the predictions stand. Measuring a real frame's stack would settle it. The basis view (`fork=basis`) builds the bike on the stated fork, so it inherits the mismatch.
+
+   How the catalog carries it. The catalog keeps every printed number and the stated 520/51 fork, so the wheelbase check passes as printed, and gives each size an axle-height allowance just above its excess: S 2.3, M 3.5, L 4.1, XL 2.3 mm. The ingest skill normally reserves allowances for a single failing size; Matt ruled that this chart, where every size fails by a similar amount, is carried the same way rather than by choosing a basis that contradicts the printed fork.
 
 ## Catalog values
 
@@ -52,7 +72,7 @@ S1 text: "The 44 mm head tube delivers precise steering with minimal weight pena
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: standard from S1's "44 mm head tube"; EC44 and stack illustrative.
 - BasisFork 520 mm, 51 mm offset: published (S1 Fork Length and Fork Offset rows); replaces the legacy 512/44.
 - BasisLowerCup EC44 12 mm: hypothesis (legacy); S1 states no cup.
-- Allowances: provisional axle-height allowances on every size (Chart consistency).
+- Allowances: axle-height allowances on every size, 2.3 / 3.5 / 4.1 / 2.3 mm, by Matt's ruling (2026-12-01; Discrepancy 4).
 
 ## Chart consistency
 
@@ -67,8 +87,8 @@ Basis: 520.0 mm A2C, 51.0 mm offset, lower cup EC44 12 mm.
 
 With the basis cup and offset, the published stacks imply 513.72–515.70 mm A2C (minimax 514.71 mm).
 
-No single basis passes both checks. With the frame's 12 mm EC44 cup and Sour's 51 mm offset, the printed stacks imply a 513.7–515.7 mm fork, while the printed wheelbases agree with the stated 520 mm fork (wheelbase excess −0.17 to −1.20 mm). In the same temporary test: the legacy 512/44 basis fails the printed wheelbases by up to +9.44 mm excess; 520/51 on a bare head tube fails both checks (axle +5.35, wheelbase +4.61); 520/51 with a 4 mm cup fails both (axle +1.68, wheelbase +3.02); the best axle-height basis at 51 mm (514.5 mm with a 12 mm cup) still fails the wheelbases by +2.02 mm. The catalog therefore keeps the stated 520/51 fork and carries **provisional** axle-height allowances (2.3 / 3.5 / 4.1 / 2.3 mm), each within 0.1 mm above that size's excess. They need Matt's ruling: the ingest skill reserves allowances for single failing sizes, and every size fails here.
+No single basis passes both checks; Discrepancy 4 explains the conflict, what was tried and how the catalog carries it. Each allowance is within 0.1 mm above that size's excess.
 
 ## Open questions
 
-- **Matt's ruling** on the chart's internal inconsistency: keep the provisional allowances, choose another basis, or treat one of the stack or wheelbase columns as unreliable.
+- Which column is authoritative, the stacks or the wheelbases (Discrepancy 4)? Only Sour can say; asking matters only if the front end must be trusted to better than about 5 mm.

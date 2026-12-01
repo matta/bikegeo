@@ -9,8 +9,8 @@ import "github.com/matta/bikegeo/internal/parts"
 // The frame is a CrMo steel trail hardtail. Sour's chart is drawn for a 520 mm,
 // 51 mm offset fork ("based on a 120 mm suspension fork"); the basis cup is a
 // 12 mm EC44. Its printed stacks and wheelbases disagree by about 5 mm along
-// the steering axis, so every size carries a provisional axle-height
-// allowance pending Matt's ruling.
+// the steering axis, so every size carries an axle-height allowance, by Matt's
+// ruling (2026-12-01).
 //
 // Source record: frame_sour_pasta_party.md.
 // Legacy notes: legacy_frame_notes.md, section sour-pasta-party.
@@ -59,7 +59,7 @@ func sourPastaParty() Frame {
 				MaxPostInsertionMm: 185,
 				Allowance: ChartAllowance{
 					AxleHeightMm: 2.3,
-					Reason:       "Provisional pending Matt's ruling: Sour's printed stacks imply a fork-plus-cup length about 4–7 mm shorter than the stated 520 mm, 51 mm fork with a 12 mm EC44 cup, while the printed wheelbases agree with that fork; no single basis passes both checks (frame_sour_pasta_party.md, Chart consistency).",
+					Reason:       "Sour's chart contradicts itself: its printed stacks imply a fork-plus-cup length about 4–6 mm shorter than the stated 520 mm, 51 mm fork on a 12 mm EC44 cup, while its printed wheelbases agree with that fork, so no single basis passes both checks. By Matt's ruling (2026-12-01) the stated fork stays and this allowance carries the difference (frame_sour_pasta_party.md, Discrepancy 4).",
 				},
 			},
 			publishedSize{
@@ -76,7 +76,7 @@ func sourPastaParty() Frame {
 				MaxPostInsertionMm: 215,
 				Allowance: ChartAllowance{
 					AxleHeightMm: 3.5,
-					Reason:       "Provisional pending Matt's ruling: Sour's printed stacks imply a fork-plus-cup length about 4–7 mm shorter than the stated 520 mm, 51 mm fork with a 12 mm EC44 cup, while the printed wheelbases agree with that fork; no single basis passes both checks (frame_sour_pasta_party.md, Chart consistency).",
+					Reason:       "Sour's chart contradicts itself: its printed stacks imply a fork-plus-cup length about 4–6 mm shorter than the stated 520 mm, 51 mm fork on a 12 mm EC44 cup, while its printed wheelbases agree with that fork, so no single basis passes both checks. By Matt's ruling (2026-12-01) the stated fork stays and this allowance carries the difference (frame_sour_pasta_party.md, Discrepancy 4).",
 				},
 			},
 			publishedSize{
@@ -93,7 +93,7 @@ func sourPastaParty() Frame {
 				MaxPostInsertionMm: 265,
 				Allowance: ChartAllowance{
 					AxleHeightMm: 4.1,
-					Reason:       "Provisional pending Matt's ruling: Sour's printed stacks imply a fork-plus-cup length about 4–7 mm shorter than the stated 520 mm, 51 mm fork with a 12 mm EC44 cup, while the printed wheelbases agree with that fork; no single basis passes both checks (frame_sour_pasta_party.md, Chart consistency).",
+					Reason:       "Sour's chart contradicts itself: its printed stacks imply a fork-plus-cup length about 4–6 mm shorter than the stated 520 mm, 51 mm fork on a 12 mm EC44 cup, while its printed wheelbases agree with that fork, so no single basis passes both checks. By Matt's ruling (2026-12-01) the stated fork stays and this allowance carries the difference (frame_sour_pasta_party.md, Discrepancy 4).",
 				},
 			},
 			publishedSize{
@@ -110,7 +110,7 @@ func sourPastaParty() Frame {
 				MaxPostInsertionMm: 315,
 				Allowance: ChartAllowance{
 					AxleHeightMm: 2.3,
-					Reason:       "Provisional pending Matt's ruling: Sour's printed stacks imply a fork-plus-cup length about 4–7 mm shorter than the stated 520 mm, 51 mm fork with a 12 mm EC44 cup, while the printed wheelbases agree with that fork; no single basis passes both checks (frame_sour_pasta_party.md, Chart consistency).",
+					Reason:       "Sour's chart contradicts itself: its printed stacks imply a fork-plus-cup length about 4–6 mm shorter than the stated 520 mm, 51 mm fork on a 12 mm EC44 cup, while its printed wheelbases agree with that fork, so no single basis passes both checks. By Matt's ruling (2026-12-01) the stated fork stays and this allowance carries the difference (frame_sour_pasta_party.md, Discrepancy 4).",
 				},
 			},
 		),
