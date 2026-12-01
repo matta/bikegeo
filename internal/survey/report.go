@@ -97,7 +97,7 @@ func (r *Report) FormatText() string {
 		}
 		for _, g := range r.NeedGaps {
 			fmt.Fprintf(&b, "  - %s: σ %.3f against need %.2f (%s)\n", g.Output, g.Sigma, g.NeedSigma, g.NeedWhy)
-			if len(g.Helpers) == 0 {
+			if len(g.Helpers) == 0 && r.candidatesRanked {
 				b.WriteString("      no candidate reading helps\n")
 			}
 			for _, c := range g.Helpers {

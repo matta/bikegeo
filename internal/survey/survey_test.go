@@ -434,6 +434,12 @@ func TestCheckOnlyGainAndGoalsMet(t *testing.T) {
 		return m
 	}
 
+	// Without SuggestNext the gaps are still assessed and reported.
+	plain := survey.Solve(build(0.1), survey.SolveOptions{})
+	if len(plain.NeedGaps) == 0 || strings.Contains(plain.FormatText(), "Precision goals met") || strings.Contains(plain.FormatText(), "no candidate reading helps") {
+		t.Fatalf("plain solve hid its gaps: %+v\n%s", plain.NeedGaps, plain.FormatText())
+	}
+
 	rep := survey.Solve(build(0.1), survey.SolveOptions{SuggestNext: true})
 	if rep.Status != survey.StatusConverged || len(rep.NeedGaps) == 0 || len(rep.SuggestedNext) == 0 {
 		t.Fatalf("want gaps and candidates, got %s %+v %+v", rep.Status, rep.NeedGaps, rep.SuggestedNext)
@@ -446,6 +452,9 @@ func TestCheckOnlyGainAndGoalsMet(t *testing.T) {
 		}
 	}
 
+	if !strings.Contains(survey.Solve(build(100), survey.SolveOptions{}).FormatText(), "Precision goals met") {
+		t.Error("plain solve with every need met doesn't say so")
+	}
 	rep = survey.Solve(build(100), survey.SolveOptions{SuggestNext: true})
 	if rep.NeedGaps == nil || len(rep.NeedGaps) != 0 || len(rep.SuggestedNext) != 0 || len(rep.Retakes) != 0 {
 		t.Fatalf("goals met: want no gaps or suggestions, got %+v / %+v / %+v", rep.NeedGaps, rep.SuggestedNext, rep.Retakes)

@@ -135,10 +135,13 @@ type Report struct {
 	NeedGaps       []NeedGap                `json:"need_gaps"`
 	Flags          []OutputFlag             `json:"flags,omitempty"`
 	allCandidates  []SuggestedMeasurement
-	Scene          *Scene `json:"-"`
-	varNames       []string
-	covX           [][]float64
-	outputGrads    map[string][]float64
+	// candidatesRanked records that the solve evaluated candidate readings
+	// (SolveOptions.SuggestNext), so a gap with no helpers means none helps.
+	candidatesRanked bool
+	Scene            *Scene `json:"-"`
+	varNames         []string
+	covX             [][]float64
+	outputGrads      map[string][]float64
 }
 
 // OutputCovariance returns the posterior covariance Cov(outA, outB) between two
@@ -769,6 +772,10 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 		rowIDs = append(rowIDs, m.observations[obsIdx].ID())
 	}
 
+	// needGaps lists every output whose σ exceeds its needed precision. It is
+	// always assessed, so an empty list means every precision goal is met;
+	// SuggestNext adds the readings that would close each gap.
+	needGaps := []NeedGap{}
 	for _, outSpec := range m.outputs {
 		val, err := outSpec.Eval(scHat)
 		if err != nil {
@@ -781,6 +788,12 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 			varG = math.Max(0.0, quadForm(covX, grad))
 		}
 		sigmaG := math.Sqrt(varG)
+		if outSpec.NeedSigma > 0 && sigmaG > outSpec.NeedSigma {
+			needGaps = append(needGaps, NeedGap{
+				Output: outSpec.ID(), Sigma: roundTo(sigmaG, 3),
+				NeedSigma: outSpec.NeedSigma, NeedWhy: outSpec.NeedWhy,
+			})
+		}
 
 		var contributors, topSources []string
 		if n > 0 && varG > 1e-12 {
@@ -835,12 +848,12 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 		}
 	}
 
-	suggested, retakes, needGaps := []SuggestedMeasurement{}, []SuggestedMeasurement{}, []NeedGap{}
+	suggested, retakes := []SuggestedMeasurement{}, []SuggestedMeasurement{}
 	var indirect map[string]IndirectPoint
 	var ruledOut []RuledOut
 	var allCandidates []SuggestedMeasurement
 	if opts.SuggestNext {
-		suggested, retakes, needGaps, allCandidates = m.suggestCandidates(xHat, covX, outOrder, outGrads, excludedSet, opts)
+		suggested, retakes, allCandidates = m.suggestCandidates(xHat, covX, outOrder, outGrads, excludedSet, needGaps, opts)
 		indirect = make(map[string]IndirectPoint, len(m.indirect))
 		for _, p := range m.indirect {
 			indirect[p.ID()] = IndirectPoint{How: m.indirectHow[p.ID()], Proxies: m.proxies[p.ID()]}
@@ -849,30 +862,31 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 	}
 
 	return &Report{
-		Model:          m.name,
-		Status:         StatusConverged,
-		ActiveMeas:     numActiveMeas,
-		ExcludedMeas:   len(excludedSet),
-		FreeVars:       n,
-		ConstraintRank: constraintRank,
-		DOF:            dof,
-		ReducedChi2:    roundTo(reducedChi2, 3),
-		Unconstrained:  []UnconstrainedMode{},
-		Outputs:        outputsMap,
-		OutputOrder:    outOrder,
-		Blunders:       blunders,
-		LowRedundancy:  lowRed,
-		Observations:   obsDiags,
-		SuggestedNext:  suggested,
-		Retakes:        retakes,
-		Indirect:       indirect,
-		RuledOut:       ruledOut,
-		NeedGaps:       needGaps,
-		allCandidates:  allCandidates,
-		Scene:          scHat,
-		varNames:       m.varNames,
-		covX:           covX,
-		outputGrads:    outGrads,
+		Model:            m.name,
+		Status:           StatusConverged,
+		ActiveMeas:       numActiveMeas,
+		ExcludedMeas:     len(excludedSet),
+		FreeVars:         n,
+		ConstraintRank:   constraintRank,
+		DOF:              dof,
+		ReducedChi2:      roundTo(reducedChi2, 3),
+		Unconstrained:    []UnconstrainedMode{},
+		Outputs:          outputsMap,
+		OutputOrder:      outOrder,
+		Blunders:         blunders,
+		LowRedundancy:    lowRed,
+		Observations:     obsDiags,
+		SuggestedNext:    suggested,
+		Retakes:          retakes,
+		Indirect:         indirect,
+		RuledOut:         ruledOut,
+		NeedGaps:         needGaps,
+		allCandidates:    allCandidates,
+		candidatesRanked: opts.SuggestNext,
+		Scene:            scHat,
+		varNames:         m.varNames,
+		covX:             covX,
+		outputGrads:      outGrads,
 	}
 }
 

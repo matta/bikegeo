@@ -121,3 +121,23 @@ func TestDefaultLegendOmitsHiddenObservations(t *testing.T) {
 		t.Fatalf("unexpected default legend:\n%s", legend)
 	}
 }
+
+// TestShortfallReportedWithoutSuggestNext checks that a plain run, without
+// --suggest-next, lists outputs short of their need instead of saying the
+// precision goals are met. A low blunder threshold excludes enough readings
+// on the free-frame survey to leave the handlebar's fore-aft position short.
+func TestShortfallReportedWithoutSuggestNext(t *testing.T) {
+	for _, args := range [][]string{
+		{"fenrir-free", "--blunder-threshold", "1"},
+		{"fenrir-free", "--blunder-threshold", "1", "--suggest-next"},
+	} {
+		var out, errBuf bytes.Buffer
+		if code := run(args, &out, &errBuf); code != 0 {
+			t.Fatalf("%v exited %d: %s", args, code, errBuf.String())
+		}
+		text := out.String()
+		if strings.Contains(text, "You can stop measuring") || !strings.Contains(text, "Outputs Short of Needed Precision:\n  - hb_static.x") {
+			t.Errorf("%v: shortfall not reported:\n%s", args, text)
+		}
+	}
+}

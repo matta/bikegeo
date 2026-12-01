@@ -114,16 +114,17 @@ func (c SuggestedMeasurement) shortLabel() string {
 // posterior covariance covX at xHat.
 //
 // New readings and retakes are ranked in separate lists, because a retake is
-// usually quicker to take but gains less. When every output meets its needed
-// precision both lists are empty: measuring can stop, and only flagged outputs
-// list optional readings.
+// usually quicker to take but gains less. It fills each of gaps, the outputs
+// short of their needed precision, with the readings that narrow it most.
+// When gaps is empty every output meets its need, so both lists stay empty:
+// measuring can stop, and only flagged outputs list optional readings.
 //
 // all holds every candidate with an effect, for later per-output lookups.
-func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []string, outGrads map[string][]float64, excluded map[int]bool, opts SolveOptions) (ranked, retakes []SuggestedMeasurement, gaps []NeedGap, all []SuggestedMeasurement) {
-	ranked, retakes, gaps = []SuggestedMeasurement{}, []SuggestedMeasurement{}, []NeedGap{}
+func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []string, outGrads map[string][]float64, excluded map[int]bool, gaps []NeedGap, opts SolveOptions) (ranked, retakes, all []SuggestedMeasurement) {
+	ranked, retakes = []SuggestedMeasurement{}, []SuggestedMeasurement{}
 	n := len(xHat)
 	if n == 0 {
-		return ranked, retakes, gaps, nil
+		return ranked, retakes, nil
 	}
 	specs := make(map[string]OutputSpec, len(m.outputs))
 	for _, o := range m.outputs {
@@ -189,19 +190,11 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 		all = append(all, cand)
 	}
 
-	for _, o := range outs {
-		sigma, need := math.Sqrt(o.vr), specs[o.id].NeedSigma
-		if need <= 0 || sigma <= need {
-			continue
-		}
-		gaps = append(gaps, NeedGap{
-			Output: o.id, Sigma: roundTo(sigma, 3),
-			NeedSigma: need, NeedWhy: specs[o.id].NeedWhy,
-			Helpers: helpersFor(all, o.id, bySigmaAfter),
-		})
+	for i := range gaps {
+		gaps[i].Helpers = helpersFor(all, gaps[i].Output, bySigmaAfter)
 	}
 	if len(gaps) == 0 {
-		return ranked, retakes, gaps, all
+		return ranked, retakes, all
 	}
 
 	for _, c := range all {
@@ -227,7 +220,7 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 	if len(retakes) > maxRetakes {
 		retakes = retakes[:maxRetakes]
 	}
-	return ranked, retakes, gaps, all
+	return ranked, retakes, all
 }
 
 // helperOrder chooses how helpersFor ranks the readings that narrow an output.
