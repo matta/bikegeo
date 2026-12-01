@@ -49,9 +49,15 @@ type Frame struct {
 	// MaxChainstayMm is the rearmost sliding-dropout position, where / and
 	// /bike evaluate the frame; 0 means fixed dropouts.
 	MaxChainstayMm float64
-	// BasisLowerCup and BasisFork are the chart's basis: the lower cup and
-	// fork its numbers are computed on, whether stated by the manufacturer or
-	// inferred from the chart; not physical parts.
+	// BasisLowerCup and BasisFork are what the published chart was drawn with
+	// (whether stated by the manufacturer or inferred from the chart) and are
+	// used to validate chart consistency. Their values may correspond to
+	// purchasable, installable parts (such as a rigid fork and EC44 cup) or may
+	// not (such as a sagged suspension A2C or a bare head tube with 0 mm cup);
+	// BasisFork itself is not a PhysicalFork. They are not used when fitting
+	// frames to BRP/HB targets in multi-frame comparison or all-fork build
+	// ranking (which only use physical ForkOptions), and appear on /bike only
+	// when fork=basis is explicitly selected for chart-basis inspection.
 	BasisLowerCup parts.LowerCupSetup
 	BasisFork     parts.BasisFork
 	// ChartPrecision is the rounding half-width of each published column.
