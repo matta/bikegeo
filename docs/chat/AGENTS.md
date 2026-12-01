@@ -6,42 +6,7 @@ This directory hosts a lightweight, single-thread refinement loop between indepe
 
 ### Topic / Goal
 
-I'd like to clarify goals and approaches used to injest new frames in this project, interpret the geometry charts, and assess geometric uncertainty (e.g. in the fit-audit effort).
-
-Several frames, when injested, have logical inconsistencies. I'd like to explore ways to model the uncertainty that comes from the data acquisition process. In particular, manufacturers may round numbers, fail to properly account to axle to crown, publish the chart rendered to a different fork and then switch the fork they sell the bike with, fail to accont for haeadset spacing, etc. These all lead to bike models with ambiguous geometry.
-
-The fit-audit effort aims to measure a physical bike and reverse engineer geometric facts, optionally matching it to a manufacturer geo chart. Significant effort was expended to match measures such as wheelbase down to less than 2 mm of accuracy, which I feel is a wasted effort, unless the difference truly matters for issues of bike fit.
-
-I would like the fit-audit tool, and geo chart injestion, to realize things like:
-
- - wheelbase is sensitive to small changes, head tube angle, rounding in the published geometry, etc. etc. etc. This means that trying to match wheelbase to within 2mm is likely to be a fools errand.
- - manufacturer's geo charts have some amount of inherent error, especially when realized into a physical frame. Accordingly, we should consider this when matching physically measured numbers to the published geometry. The fit audit effort should aim to determine the most likely size and build of a frame, and report a confidence interval around its geometric properties. It should not attempt to produce a single "best guess" without an associated uncertainty.
- 
- Durable comments:
-  - there is a single relevant Redshift ShockStop model to this program and discussion.
-  - ±0.5° on head/seat tube angles seems too wide for mainstream manufacturing variance across frames of the same design (chart rounding is plausible, not tube variance that large).
-  - value simplicity in design; complexity must pull its weight.
-  - The way to view this is: BasisLowerCup and BasisFork are what the *chart* was drawn with. The are used when validating the chart, and *may* represent purchaseable and installable parts, but they also *may not*.
-  - `fit-audit` (`internal/survey/fenrir`) validates `bikegeo`'s model against Matt's known physical frame—an Otso Fenrir Stainless, size L, with the Tuning Chip in the rear position—and extracts his `BRP` and `HB` fit targets. It is `bikegeo` (`/` and `/bike`) that scores `BRP` and `HB` fits across candidate catalog frames; general physical-bike frame/size identification is separate from Fenrir validation.
-  - Seatpost and seat-tube min/max insertion limits are always approximate (on the order of `~±5 mm`) due to industry-wide lack of precision in seatpost and seat-tube specs. This is reality, not a bug: design the system to reveal that uncertainty rather than trying to eliminate it.
-
-#### Questions Answered By The Human
-
-- Is the main user of this uncertainty the custom frame spec, or choosing among stock frames? For a custom frame, accurate rider targets and the builder's drawing and tolerances likely matter much more than reverse engineering Otso's chart.
-
-   There are two main users: choosing among stock frames (taking a target BRP and HB and picking frames that satisfy it well), and reverse engineering bicycle geometry from physical measurements (so we can validate our modeling from my physical bicycles, and so we can determine BRP and HB from my physical bicycle).
-
-- Which should count as a changed decision: only a pass/fail tier change, a change in the top choice, or any reordering of the shortlist?
-
-   I am uncertain. My inclination is to express this as a "material change" in BRP or HB, as that is what matters most to me.
-
-- Is a measured ShockStop seat post in the riding position practical?
-
-  No, measuring seat post sag while riding is impossible. In the case of RedShift we must take the manufacturer's sat vector at face value.
-
-- Is a measured fork sag practical?
-
-  Yes, in fact we have already done it.
+No active topic.
 
 ## Turn Protocol
 
