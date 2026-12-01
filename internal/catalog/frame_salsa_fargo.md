@@ -4,8 +4,9 @@ Catalog file: `frame_salsa_fargo.go`. The catalog entry represents the 2024 fram
 
 ## Sources
 
-- S1: https://www.salsacycles.com/products/2024-fargo-steel-frameset — "2024 Fargo Steel Frameset", marked "This is an archived bike model." Product details, metric geometry table with its basis note, frame specs, and FAQ (HTML). Read 2026-12-01 in a browser (an automated fetch was rate limited). The chart exists only as an HTML table; no screenshot was saved.
-  - S1 links three PDFs, not read: "Fargo Framesheet" (https://www.salsacycles.com/cdn/shop/files/80-000208_INST.pdf), "Alternator Dropout Instructions" (the same hardware-only PDF noted under S2), and the generic Bicycle Owner's Manual.
+- S1: https://www.salsacycles.com/products/2024-fargo-steel-frameset — "2024 Fargo Steel Frameset", marked "This is an archived bike model." Product details, metric geometry table with its basis note, frame specs, and FAQ (HTML). Read 2026-12-01 in a browser (an automated fetch was rate limited). The chart exists only as an HTML table, saved as a screenshot of the expanded metric Geometry section: `sources/salsa_fargo_2024_geometry_screenshot.png` (headless Chrome, 2026-12-01; the site's email popup and sticky header were hidden for the capture).
+- S3: https://www.salsacycles.com/cdn/shop/files/80-000208_INST.pdf — "Fargo Framesheet", linked from S1 under Supportive Documents, 2 pages, footer "1940 10/16 | 80-000208 RC". Read 2026-12-01. Saved as `sources/salsa_fargo_2024_framesheet.pdf`. It prints no geometry: "Refer to salsacycles.com for geometry and sizing information."
+  - S1 also links "Alternator Dropout Instructions" (the same hardware-only PDF noted under S2) and the generic Bicycle Owner's Manual, neither read for geometry.
 - S2: https://www.salsacycles.com/products/2026-fargo-steel-frameset — "Fargo Steel Frameset" page: product details, metric geometry table, FAQ (HTML). Read 2026-12-01.
   - Also on S2, read and not kept because they hold no geometry: the Fargo rider size chart PDF (rider height vs. inseam only), the Alternator dropout instructions PDF (hardware only, no chainstay range), and a generic lettered geometry diagram with no numbers.
 
@@ -83,6 +84,14 @@ S1 additional features: "Alternator Dropouts V1.5 … Set Alternator Dropouts al
 
 S1 FAQ, verbatim: "Can I use a suspension fork on this frame? Yes, this frame was designed and tested for use with a suspension fork with an axle-to-crown length up to 511mm (typically 100mm of travel). … Forks with 45mm offset are recommended, but 51mm offset is also acceptable (decreases mechanical trail by 6mm)." The 29+ and 27.5" answers match S2's.
 
+### S3, framesheet
+
+S3 "Frame Compatibility", verbatim, geometry-related lines: Design Wheel/Tire Size "29 x 2.4""; Suspension Fork Length (Travel) "501–511mm (100mm)"; Rigid Fork Length "483–486mm"; Fork Offset "45–51mm"; Headset-Upper "ZS44"; Headset-Lower "EC44"; Seatpost "27.2mm"; Rear Spacing "148 or 142mm thru-axle / 135mm QR w/ Alternator reduction plates".
+
+S3 warning, verbatim: "DO NOT USE SUSPENSION FORKS EXCEEDING 511MM AXLE-TO-CROWN OR RIGID FORKS EXCEEDING 486MM AXLE-TO-CROWN."
+
+S3 differs from S1 in non-geometry details: rear axle thread pitch "TP = 1.75" (S1 says 1.5 and that pre-2022 Fargos used 1.75), "Front Spacing 100 x 15mm thru-axle" with "M15 x 125L" axle (S1: 110 x 15mm, ø15 x 135), and its own derailleur hanger list. Its footer code suggests a 2016 revision, so it may predate the 2024 frame.
+
 ### S2, 2026
 
 S2 product details, verbatim: Frame "Fargo Steel"; Fork "Cutthroat Deluxe"; Headset "FSA Orbit ITA"; Weight "7 lbs. 15 oz with fork, front and rear axle, seat collar, and headset"; "*Specifications are subject to change without notice".
@@ -106,11 +115,11 @@ S2 FAQ, verbatim:
 - Reach, Stack, Head tube angle, Seat tube angle, Head tube length, BB drop, Seat tube length: published, S1, digit for digit in every size.
 - Chainstay 462 and MaxChainstayMm 462: published, S1's long end of 445–462 (Alternator V1.5). The catalog places the frame with the dropouts all the way back.
 - Wheelbase: published, S1's long-dropout end of each range (1067 / 1084 / 1100 / 1127 / 1158), paired with the 462 mm chainstay.
-- LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: published standard (S1 ZS44 upper / EC44 lower, Cane Creek 40 headset); 12 mm stack illustrative.
+- LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: published standard (S1 and S3 ZS44 upper / EC44 lower, S1 Cane Creek 40 headset); 12 mm stack illustrative.
 - BasisFork 480 mm, 51 mm offset: published, S1's stated chart fork.
 - BasisLowerCup EC44 12 mm: hypothesis. The stated fork fails over the bare head tube and passes over a 12 mm cup (Chart consistency).
 - ChartPrecision: half-widths from the printed digits. Lengths 0.5 mm (whole millimeters), head angle 0.25° (68.5 and 69.0), seat angle 0.5° (73 and 74), seat tube length 0.05 mm (printed to 0.1 mm).
-- Forks `firestarterDeluxe483`, `sid100`: catalog. S1 allows rigid forks of 483–486 mm and suspension forks up to 511 mm A2C.
+- Forks `firestarterDeluxe483`, `sid100`: catalog. S1 and S3 allow rigid forks of 483–486 mm and suspension forks up to 511 mm A2C.
 
 ## Chart consistency
 
@@ -147,4 +156,3 @@ Both endpoints pass with no allowance. Each size's wheelbase range spans 17 mm, 
 ## Open questions
 
 - Whether the 2026 frame was revised, or Salsa redrew the 2026 chart on a 483 mm fork without a cup (Discrepancy 1). The catalog represents 2024, so this doesn't change it.
-- S1's Fargo Framesheet PDF was not read; it may restate the chart or the dropout range.
