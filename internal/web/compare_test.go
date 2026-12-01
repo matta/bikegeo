@@ -334,7 +334,7 @@ func TestCompareDefaultPage(t *testing.T) {
 	for _, row := range []struct {
 		rank, frame, frameID, tier, score, chainstay string
 	}{
-		{"4", "Salsa Cutthroat", "salsa-cutthroat", "fits_brp", "56.9", "445.0"},
+		{"4", "Salsa Cutthroat", "salsa-cutthroat", "fits_brp", "56.7", "445.0"},
 		{"5", "Esker Hayduke*", "esker-hayduke", "fits_grip", "82.0", "454.0*"},
 		{"6", "Otso Fenrir Stainless", "otso-fenrir-stainless", "fits_grip", "69.5", "440.0"},
 	} {

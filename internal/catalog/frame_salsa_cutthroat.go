@@ -7,8 +7,8 @@ import "github.com/matta/bikegeo/internal/parts"
 // salsaCutthroat returns the Salsa Cutthroat.
 //
 // The frame is a carbon drop-bar endurance frame with an IS52 integrated
-// headset. The published geometry is drawn around a 100 mm fork (506 mm static)
-// at 25% sag, 481 mm effective, 51 mm offset, on the bare head tube.
+// headset. The published geometry is drawn around the 483 mm Cutthroat Carbon
+// fork (51 mm offset), on the bare head tube.
 //
 // Legacy notes: legacy_frame_notes.md, section salsa-cutthroat.
 func salsaCutthroat() Frame {
@@ -25,17 +25,19 @@ func salsaCutthroat() Frame {
 		DefaultSize:  "56cm",
 		// hypothesis: legacy GeoHeadsetSpacerMm 0, the bare head tube
 		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0},
-		// hypothesis: legacy sid_100 @ 25% sag → 481 mm effective
-		BasisFork: mustBasisFork(481, 51),
-		// inferred from published digits (legacy)
+		// published: "Fork Length Axle to Crown 483.0", "Fork Offset 51.0", the
+		// Cutthroat Carbon fork (frame_salsa_cutthroat.md, S1 and S2)
+		BasisFork: mustBasisFork(483, 51),
+		// reach, stack and wheelbase: half the 0.01 mm print step of the 2024 chart
+		// (frame_salsa_cutthroat.md, S1); other columns legacy
 		ChartPrecision: ChartPrecision{
-			ReachMm:          0.5,
-			StackMm:          0.5,
+			ReachMm:          0.005,
+			StackMm:          0.005,
 			HeadTubeAngleDeg: 0.5,
 			HeadTubeLengthMm: 0.5,
 			BbDropMm:         0.5,
 			ChainstayMm:      0.5,
-			WheelbaseMm:      0.5,
+			WheelbaseMm:      0.005,
 		},
 		// catalog: compatible forks
 		Forks: []Fork{firestarterDeluxe483, sid100},
@@ -43,63 +45,63 @@ func salsaCutthroat() Frame {
 		Sizes: family.sizes(
 			publishedSize{
 				Name:             "52cm",
-				ReachMm:          357,
-				StackMm:          585,
+				ReachMm:          357.77,
+				StackMm:          584.98,
 				HeadTubeAngleDeg: 69,
 				SeatTubeAngleDeg: 74.5,
 				HeadTubeLengthMm: 90,
 				BbDropMm:         70,
 				ChainstayMm:      445,
-				SeatTubeLengthMm: 356,
-				WheelbaseMm:      1050,
+				SeatTubeLengthMm: 355.6,
+				WheelbaseMm:      1049.54,
 			},
 			publishedSize{
 				Name:             "54cm",
-				ReachMm:          372,
-				StackMm:          592,
+				ReachMm:          372.91,
+				StackMm:          592.45,
 				HeadTubeAngleDeg: 69,
 				SeatTubeAngleDeg: 74.25,
 				HeadTubeLengthMm: 98,
 				BbDropMm:         70,
 				ChainstayMm:      445,
-				SeatTubeLengthMm: 419,
-				WheelbaseMm:      1066,
+				SeatTubeLengthMm: 419.1,
+				WheelbaseMm:      1067.55,
 			},
 			publishedSize{
 				Name:             "56cm",
-				ReachMm:          385,
-				StackMm:          620,
+				ReachMm:          385.28,
+				StackMm:          619.53,
 				HeadTubeAngleDeg: 69,
 				SeatTubeAngleDeg: 74.25,
 				HeadTubeLengthMm: 127,
 				BbDropMm:         70,
 				ChainstayMm:      445,
-				SeatTubeLengthMm: 508,
-				WheelbaseMm:      1091,
+				SeatTubeLengthMm: 508.0,
+				WheelbaseMm:      1090.31,
 			},
 			publishedSize{
 				Name:             "58cm",
-				ReachMm:          394,
-				StackMm:          645,
+				ReachMm:          395.13,
+				StackMm:          644.73,
 				HeadTubeAngleDeg: 69,
 				SeatTubeAngleDeg: 74,
 				HeadTubeLengthMm: 154,
 				BbDropMm:         70,
 				ChainstayMm:      445,
-				SeatTubeLengthMm: 559,
-				WheelbaseMm:      1110,
+				SeatTubeLengthMm: 558.8,
+				WheelbaseMm:      1109.83,
 			},
 			publishedSize{
 				Name:             "60cm",
-				ReachMm:          406,
-				StackMm:          664,
+				ReachMm:          406.36,
+				StackMm:          664.34,
 				HeadTubeAngleDeg: 69,
 				SeatTubeAngleDeg: 73.75,
 				HeadTubeLengthMm: 175,
 				BbDropMm:         70,
 				ChainstayMm:      445,
-				SeatTubeLengthMm: 584,
-				WheelbaseMm:      1129,
+				SeatTubeLengthMm: 584.2,
+				WheelbaseMm:      1128.6,
 			},
 		),
 	}
