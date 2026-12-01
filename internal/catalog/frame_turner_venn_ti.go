@@ -10,7 +10,8 @@ import "github.com/matta/bikegeo/internal/parts"
 // Its basis fork is a 130 mm fork published unweighted (541 mm, 0% sag) on the
 // bare head tube. Turner prints the XL stack as 670 mm, an error: the XL head
 // tube is 30 mm longer than L's. The catalog holds 690 mm by Matt's ruling
-// (2026-12-01). Turner publishes no reach.
+// (2026-12-01). Turner publishes no reach; each size's reach is derived from
+// its published effective top tube, stack and seat tube angle.
 //
 // Source record: frame_turner_venn_ti.md.
 // Legacy notes: legacy_frame_notes.md, section turner-venn-ti.
@@ -30,9 +31,11 @@ func turnerVennTi() Frame {
 		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0},
 		// hypothesis: legacy fox34_130 @ 0% sag → 541 mm effective
 		BasisFork: mustBasisFork(541, 44),
-		// inferred from published digits (legacy)
+		// inferred from published digits (legacy); reach carries the effective top
+		// tube's 0.5 plus the stack's 0.5 / tan 73°, taking the printed seat angles
+		// as exact
 		ChartPrecision: ChartPrecision{
-			ReachMm:          0.5,
+			ReachMm:          0.65,
 			StackMm:          0.5,
 			HeadTubeAngleDeg: 0.5,
 			HeadTubeLengthMm: 0.5,
@@ -46,7 +49,7 @@ func turnerVennTi() Frame {
 		Sizes: family.sizes(
 			publishedSize{
 				Name:               "S",
-				ReachMm:            410,
+				ReachMm:            reachFromEffectiveTopTube(590, 628, 74), // derived: published ETT, stack, STA
 				StackMm:            628,
 				HeadTubeAngleDeg:   67,
 				SeatTubeAngleDeg:   74,
@@ -59,7 +62,7 @@ func turnerVennTi() Frame {
 			},
 			publishedSize{
 				Name:               "M",
-				ReachMm:            434,
+				ReachMm:            reachFromEffectiveTopTube(620, 645, 74), // derived: published ETT, stack, STA
 				StackMm:            645,
 				HeadTubeAngleDeg:   67,
 				SeatTubeAngleDeg:   74,
@@ -72,7 +75,7 @@ func turnerVennTi() Frame {
 			},
 			publishedSize{
 				Name:             "L",
-				ReachMm:          448,
+				ReachMm:          reachFromEffectiveTopTube(650, 662, 73), // derived: published ETT, stack, STA
 				StackMm:          662,
 				HeadTubeAngleDeg: 67,
 				SeatTubeAngleDeg: 73,
@@ -84,8 +87,8 @@ func turnerVennTi() Frame {
 			},
 			publishedSize{
 				Name:             "XL",
-				ReachMm:          470,
-				StackMm:          690, // Matt's ruled correction of the printed 670
+				ReachMm:          reachFromEffectiveTopTube(680, 690, 73), // derived: published ETT, stack, STA
+				StackMm:          690,                                     // Matt's ruled correction of the printed 670
 				HeadTubeAngleDeg: 67,
 				SeatTubeAngleDeg: 73,
 				HeadTubeLengthMm: 160,

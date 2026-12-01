@@ -5,6 +5,7 @@ package catalog
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -74,6 +75,12 @@ func mustBasisFork(a2cMm, rakeMm float64) parts.BasisFork {
 		panic(fmt.Sprintf("catalog: invalid basis fork (%v, %v): %v", a2cMm, rakeMm, err))
 	}
 	return f
+}
+
+// reachFromEffectiveTopTube derives reach for a chart that prints an effective
+// top tube but no reach: reach = top tube − stack / tan(seat tube angle).
+func reachFromEffectiveTopTube(effectiveTopTubeMm, stackMm float64, seatTubeAngleDeg pose.Deg) float64 {
+	return effectiveTopTubeMm - stackMm/math.Tan(float64(seatTubeAngleDeg)*math.Pi/180)
 }
 
 // Size returns the named size.

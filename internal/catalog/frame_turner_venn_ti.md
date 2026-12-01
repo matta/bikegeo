@@ -41,7 +41,7 @@ S1 build table: FORK "PIKE Ultimate 140mm"; HEADSET "Enduro Maxhit".
 
 ## Discrepancies
 
-1. **No reach.** Turner doesn't publish reach. The catalog's reach (410 / 434 / 448 / 470 mm) came from legacy with no recorded source. My check by hand: reach = effective top tube − stack / tan(seat tube angle) gives about 409.9 / 435.0 / 447.6 / 469.1 mm with the catalog's XL stack of 690 mm (475.2 mm with S1's 670 mm). So the catalog's reach is consistent with S1's top tube, seat angle and the corrected stack to within about 1 mm, but it is not published.
+1. **No reach.** Turner doesn't publish reach. The catalog's reach (410 / 434 / 448 / 470 mm) came from legacy with no recorded source. My check by hand: reach = effective top tube − stack / tan(seat tube angle) gives about 409.9 / 435.0 / 447.6 / 469.1 mm with the catalog's XL stack of 690 mm (475.2 mm with S1's 670 mm). So legacy's reach was consistent with S1's top tube, seat angle and the corrected stack to within about 1.1 mm, but it was not published. Matt ruled on 2026-12-01 to replace it with the derived values.
 2. **XL stack.** S1 prints 670 mm. The catalog stores 690 mm. Legacy made this correction without a recorded ruling; Matt ruled it on 2026-12-01 (keep 690 mm). The evidence: XL's head tube is 30 mm longer than L's at 67°, which adds about 27.6 mm of stack to L's 662 mm, and legacy cites the 1224 mm wheelbase and 680 mm top tube.
 3. **Fork length** is given only as travel (130 mm). The catalog's 541 mm static A2C is legacy's choice of a 130 mm fork; S1 gives no A2C or offset.
 4. Max post insertion for L and XL is printed as "huge" and "massive".
@@ -50,7 +50,8 @@ S1 build table: FORK "PIKE Ultimate 140mm"; HEADSET "Enduro Maxhit".
 
 - Stack (S, M, L), Head tube angle, Seat tube angle, Head tube length, BB drop, Chainstay, Seat tube length, Wheelbase: published, S1, digit for digit.
 - Stack XL 690: Matt's ruled correction of S1's 670 (2026-12-01; Discrepancy 2).
-- Reach: legacy, unpublished; consistent with S1's ETT/STA/stack (Discrepancy 1).
+- Reach: derived (Matt's ruling, 2026-12-01) as effective top tube − stack / tan(seat tube angle) from S1's ETT, STA and the catalog stack, computed in the Go file by `reachFromEffectiveTopTube`: 409.92 / 435.05 / 447.61 / 469.05 mm. It replaces legacy's unsourced 410 / 434 / 448 / 470 (Discrepancy 1).
+- ChartPrecision ReachMm 0.65 mm: the ETT's 0.5 mm rounding plus the stack's 0.5 mm / tan 73°, treating the printed whole-degree seat angles as exact. If Turner rounded those angles by up to 0.5°, the derived reach could be off by up to about 6 mm.
 - MaxPostInsertionMm: added in this pass for S and M only (270 / 380); L and XL stay undeclared (0) because S1 prints words.
 - LowerBore and DefaultLowerCup ZS56 4 mm: published standard (S1 "ZS 44/56 semi integrated"); stack illustrative.
 - BasisFork 541 mm, 44 mm offset, 0% sag: hypothesis (legacy) for S1's "Geo based on 130mm fork".
@@ -58,17 +59,19 @@ S1 build table: FORK "PIKE Ultimate 140mm"; HEADSET "Enduro Maxhit".
 
 ## Chart consistency
 
-**2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.
+**2026-12-01, after deriving reach.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.
 
 Basis: 541.0 mm A2C, 44.0 mm offset, lower cup bare_head_tube 0 mm.
 
-- S: axle height -0.65 mm (budget ±3.99, excess -3.34); wheelbase +0.28 mm (budget ±6.70, excess -6.42)
-- M: axle height -2.06 mm (budget ±4.06, excess -2.00); wheelbase -0.90 mm (budget ±6.87, excess -5.96)
-- L: axle height -0.47 mm (budget ±4.12, excess -3.66); wheelbase +1.34 mm (budget ±7.02, excess -5.68)
-- XL: axle height -0.08 mm (budget ±4.23, excess -4.15); wheelbase +1.06 mm (budget ±7.26, excess -6.20)
+- S: axle height -0.65 mm (budget ±3.99, excess -3.34); wheelbase +0.20 mm (budget ±6.85, excess -6.65)
+- M: axle height -2.06 mm (budget ±4.06, excess -2.00); wheelbase +0.14 mm (budget ±7.02, excess -6.87)
+- L: axle height -0.47 mm (budget ±4.12, excess -3.66); wheelbase +0.95 mm (budget ±7.17, excess -6.22)
+- XL: axle height -0.08 mm (budget ±4.23, excess -4.15); wheelbase +0.11 mm (budget ±7.41, excess -7.30)
+
+With legacy's reach the wheelbase mismatches were +0.28 / -0.90 / +1.34 / +1.06 mm; the derived reach brings every size's printed wheelbase within 1 mm.
 
 With the basis cup and offset, the published stacks imply 538.77–540.91 mm A2C (minimax 539.84 mm).
 
 ## Open questions
 
-- Whether reach derived from S1's top tube, seat angle and stack should replace the unsourced legacy reach, and be labeled derived.
+- None.
