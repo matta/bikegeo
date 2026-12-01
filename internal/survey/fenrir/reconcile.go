@@ -254,12 +254,15 @@ func (rr *ReconciliationReport) FormatText() string {
 	return b.String()
 }
 
-// FlagDisagreements flags each survey output that differs from the catalog
-// placement by more than 2σ, so the next-measurement report lists the
-// readings that would test it.
+// FlagDisagreements flags each survey output whose difference from the
+// catalog placement is beyond 2σ and also beyond twice its needed precision,
+// the size its decision tolerates. The next-measurement report then lists the
+// readings that would test it. Smaller or statistically unclear differences
+// stay visible in the comparison, but nothing is suggested to chase them.
 func (r *ReconciliationReport) FlagDisagreements(rep *survey.Report) {
 	for _, c := range r.FrameComparisons {
-		if c.Within2Sig {
+		need := rep.Outputs[c.Name].NeedSigma
+		if c.Within2Sig || need <= 0 || math.Abs(c.Diff) <= 2*need {
 			continue
 		}
 		unit := " " + c.Unit

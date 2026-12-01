@@ -26,3 +26,13 @@ This directory holds the `bikegeo` fit audit, physical Fenrir verification, and 
 - **Formatting in `fenrir-measurements.md`:** Use plain language that a bike-literate reader who isn't a software engineer can follow, and bullet lists, not Markdown tables, because Matt reads these files as raw text. State where a convention comes from once, not repeatedly.
 - **Calculations:** Use `cmd/geosolve` (`internal/survey/fenrir`) for 3D workshop metrology, blunder detection, uncertainty propagation, and catalog reconciliation. For standalone frame-chart or fitting probes outside the survey, use temporary `scratch_*_test.go` tests in `internal/catalog`, recording exact inputs and outputs before deleting the scratch file.
 - **Source of truth:** [`DESIGN.md`](../DESIGN.md) owns settled model contracts; [`README.md`](README.md) owns audit stage status and gating.
+
+## Choosing readings and deciding when to stop
+
+The solver measures, the agent recommends, and the human in the loop decides. `geosolve --suggest-next` reports what each reading would do to each output's uncertainty. It doesn't know what matters.
+
+- **Needs come from decisions.** Each `NeedPrecision` in [`fenrir.go`](../../internal/survey/fenrir/fenrir.go) names the decision the output feeds, such as the custom frame spec, the Phase 4 saddle prediction, the Phase 5 cockpit check, or a frame-model check, and the precision that decision requires. Precisions written in the plan before measuring are starting guesses; Matt confirms each need.
+- **A disagreement needs a reason to matter.** A catalog CHECK matters only if a difference that size could change a decision. The solver flags a disagreement only when it's beyond 2σ and beyond twice the output's need. If a flagged one couldn't change a decision, recommend accepting it. Once Matt agrees, record it in [`fenrir-measurements.md`](fenrir-measurements.md) as accepted, with the reason, and widen the output's need to match what the decision tolerates, so the solver stops suggesting readings for it.
+- **Ask whether any result would change a decision.** Before proposing a reading, say which decision its result could change. If none, don't propose it.
+- **Propose a few readings, not the solver's lists.** Offer two or three at most, each naming the short output and the decision it serves.
+- **Say when a phase is done.** It's done when every output that feeds a decision meets its need and every disagreement is explained or accepted. Say so and propose moving to the next phase, rather than offering more readings.

@@ -45,7 +45,7 @@ const (
 	lowerCupStackMm       = 12.0        // HM18: 12 mm EC44 lower cup
 	barClampRadiusMm      = 31.8 / 2.0  // Standard 31.8 mm bar clamp area
 	gripRadiusAtHbMm      = 33.83 / 2.0 // HM65: 6-reading caliper mean (33.83 mm)
-	levelHeightMm         = 57.0        // HM48: cross-laid level height
+	levelHeightMm         = 57.0        // HM48: the long level's height
 	tSquareWidthMm        = 25.6        // HM59: T-square blade width
 	seatTubeRadiusMm      = 34.9 / 2.0  // Otso S1 Frame Specs: Ø34.9 mm seatpost clamp, the seat tube's outside diameter
 	sidPublishedRakeMm    = 44.0        // HM1: RockShox SID Ultimate 3P D1 offset
@@ -86,7 +86,9 @@ func placeCatalogStaticAtA2c(frame parts.Frame, restingA2cMm float64) (assembly.
 // Phase 2 & Phase 3 measurements under the chosen FrameMode.
 func BuildSurvey(mode FrameMode) *survey.Model {
 	m := survey.NewModel("fenrir_" + string(mode))
-	axleLevel71YMm := survey.NewParamRef("axle_level71_y_mm", "height of the top of the level spanning the axles relative to the bottom bracket")
+	levelOffsetMm := survey.NewParamRef("long_level_offset_mm", "how far the long level's top reads above 57 mm over the board plane where it rests, shared by its placements")
+	level77NdsMm := survey.NewParamRef("level77_nds_mm", "extra height of the long level's HM77 and HM79 non-drive-side placement over its HM71 placement")
+	level77DsMm := survey.NewParamRef("level77_ds_mm", "extra height of the long level's HM77 and HM79 drive-side placement over its HM71 placement")
 	bar30Ds := survey.NewPointRef("bar_30_ds", "center of the handlebar tube 30 mm from the clamp center on the drive side during the first session")
 	bar30Nds := survey.NewPointRef("bar_30_nds", "center of the handlebar tube 30 mm from the clamp center on the non-drive side during the first session")
 	bar30S2Ds := survey.NewPointRef("bar_30_s2_ds", "center of the handlebar tube 30 mm from the clamp center on the drive side during the second session")
@@ -300,7 +302,9 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.AddPlanePlusY(board, boardOffsetMm, boardPitchDeg, boardRollDeg)
 
 	m.AddParam(crossLevelRollDeg, 0.3, false)
-	m.AddParam(axleLevel71YMm, -256.0, false)
+	m.AddParam(levelOffsetMm, 0.0, false)
+	m.AddParam(level77NdsMm, 0.0, false)
+	m.AddParam(level77DsMm, 0.0, false)
 
 	// --- Physical Observations ---
 
@@ -488,27 +492,67 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 
 	m.ObserveDist(survey.NewDefinition("HM70", "Direct chainstay bottom bracket center to rear axle center."), bb, rearAxleC, 450.0, 1.5, 0, "direct chainstay BB center to rear axle center, both centers sighted by eye")
 
-	m.AddObservation(survey.Observation{
-		Definition: survey.NewDefinition("HM71", "Axle-to-axle level top to seat tube top center."), Measured: 726.0, Sigma: 1.2,
-		Note: "axle-to-axle level top to seat tube top center",
-		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Point(stTop).Y() - s.Param(axleLevel71YMm), nil
-		},
-	})
-	m.AddObservation(survey.Observation{
-		Definition: survey.NewDefinition("HM72", "Axle-to-axle level top to bottom bracket center (low confidence ±2 mm)."), Measured: 256.0, Sigma: 2.0,
-		Note: "axle-to-axle level top to BB center (low confidence ±2 mm)",
-		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Point(bb).Y() - s.Param(axleLevel71YMm), nil
-		},
-	})
-	m.AddObservation(survey.Observation{
-		Definition: survey.NewDefinition("HM74", "Axle-to-axle level top to rear axle center (low confidence ±2 mm)."), Measured: 318.0, Sigma: 2.0,
-		Note: "axle-to-axle level top to rear axle center (low confidence ±2 mm)",
-		Eval: func(s *survey.Scene) (float64, error) {
-			return s.Point(rearAxleC).Y() - s.Param(axleLevel71YMm), nil
-		},
-	})
+	// The long level (HM48: 57 mm tall) rests on the board, whose plane in this
+	// survey is the level's resting line: warp is the shim gap under it. Its
+	// top is 57 mm over the plane plus a shared offset, which absorbs any
+	// tape-on-level reading offset, plus how much a later placement sits
+	// higher than the HM71 one. It lay just outside the chainstays.
+	const levelSideZMm = 80.0
+	levelTopY := func(s *survey.Scene, x, z float64, placement *survey.ParamRef) float64 {
+		top := levelHeightMm + s.Param(levelOffsetMm) - s.Plane(board).SignedDistance(survey.NewPoint3(x, 0, z))
+		if placement != nil {
+			top += s.Param(*placement)
+		}
+		return top
+	}
+	type levelReading struct {
+		id, desc  string
+		pt        survey.PointRef
+		mm, sigma float64
+		z         float64
+		placement *survey.ParamRef
+	}
+	for _, r := range []levelReading{
+		{"HM71", "Axle-to-axle level top to seat tube top center.", stTop, 726.0, 1.2, -levelSideZMm, nil},
+		{"HM72", "Axle-to-axle level top to bottom bracket center (low confidence ±2 mm).", bb, 256.0, 2.0, -levelSideZMm, nil},
+		{"HM74", "Axle-to-axle level top to rear axle center (low confidence ±2 mm).", rearAxleC, 318.0, 2.0, -levelSideZMm, nil},
+		{"HM77.nds_fore", "Non-drive-side level top to the front of the seat tube collar.", stTopForeRim, 730.0, 1.5, -levelSideZMm, &level77NdsMm},
+		{"HM77.nds_aft", "Non-drive-side level top to the rear of the seat tube collar.", stTopAftRim, 721.0, 1.5, -levelSideZMm, &level77NdsMm},
+		{"HM77.ds_fore", "Drive-side level top to the front of the seat tube collar.", stTopForeRim, 729.0, 1.5, +levelSideZMm, &level77DsMm},
+		{"HM77.ds_aft", "Drive-side level top to the rear of the seat tube collar.", stTopAftRim, 720.0, 1.5, +levelSideZMm, &level77DsMm},
+		// HM79 is assumed to share HM77's placement on each side. Each side
+		// averages two readings to the BB's axial circles.
+		{"HM79.nds", "Non-drive-side level top to the BB center, averaged from its axial circles.", bb, 257.0, 1.2, -levelSideZMm, &level77NdsMm},
+		{"HM79.ds", "Drive-side level top to the BB center, averaged from its axial circles.", bb, 255.0, 1.2, +levelSideZMm, &level77DsMm},
+	} {
+		m.AddObservation(survey.Observation{
+			Definition: survey.NewDefinition(r.id, r.desc), Measured: r.mm, Sigma: r.sigma,
+			Note: "long level top to landmark, sighted horizontally",
+			Eval: func(s *survey.Scene) (float64, error) {
+				pt := s.Point(r.pt)
+				return pt.Y() - levelTopY(s, pt.X(), r.z, r.placement), nil
+			},
+		})
+	}
+	// Placing the level again, on either side, is assumed to land within
+	// 0.5 mm of the HM71 placement.
+	for _, p := range []struct {
+		id, desc string
+		param    survey.ParamRef
+	}{
+		{"level77_nds_prior", "Assumed extra height of the level's HM77 non-drive-side placement over its HM71 placement.", level77NdsMm},
+		{"level77_ds_prior", "Assumed extra height of the level's HM77 drive-side placement over its HM71 placement.", level77DsMm},
+	} {
+		m.ObserveParam(survey.NewDefinition(p.id, p.desc), p.param, 0, 0.5, false, "level re-placed; assumed within 0.5 mm")
+	}
+	m.MarkAssumption("level77_nds_prior", "level77_ds_prior")
+
+	// HM78: board to the front of the seat tube top. The warp there is
+	// interpolated between the gaps under the saddle (HM35) and at the BB
+	// (HM9): 1.84 mm on the non-drive side, 1.23 mm on the drive side.
+	m.ObservePlaneDist(survey.NewDefinition("HM78.nds", "Height from the board to the front of the seat tube top, non-drive side."), board, stTopForeRim, 788.0, 1.5, +1.84, "board to seat tube top front, NDS")
+	m.ObservePlaneDist(survey.NewDefinition("HM78.ds", "Height from the board to the front of the seat tube top, drive side."), board, stTopForeRim, 787.0, 1.5, +1.23, "board to seat tube top front, DS")
+
 	m.ObservePlaneDist(survey.NewDefinition("HM73.aft", "Glass to seat tube top aft edge."), glass, stTopAftRim, 662.0, 1.5, 0, "glass to seat tube top aft edge")
 	m.ObservePlaneDist(survey.NewDefinition("HM73.fore", "Glass to seat tube top fore edge."), glass, stTopForeRim, 694.0, 1.5, 0, "glass to seat tube top fore edge")
 
@@ -544,6 +588,7 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	if mode != FrameFree {
 		m.OutputParam(survey.NewDefinition("fork_a2c", "Static fork length measured parallel to the steering axis from the crown race seat to axle height along that axis."), "mm", forkA2cMm)
 	}
+	m.OutputParam(survey.NewDefinition("long_level_offset", "How far readings from the long level's top sit above what its 57 mm height over the board plane predicts. Positive means the readings start higher."), "mm", levelOffsetMm)
 
 	// Manufacturer figures and estimates, never suggested for retaking.
 	m.MarkAssumption("cross_level_wobble_prior", "string_sag_prior")
@@ -574,12 +619,14 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 		why   string
 	}{
 		{[]string{"brp_static.x", "brp_static.y", "hb_static.x", "hb_static.y"}, 2.0, "plan: static BRP and HB to ±2 mm"},
-		{[]string{"bar_clamp_static.x", "bar_clamp_static.y", "clamp_to_hb.dx", "clamp_to_hb.dy"}, 1.5, "plan: bar clamp to ±1.5 mm for the clamp-to-HB vector"},
-		{[]string{"bb_drop", "chainstay", "front_center"}, 1.0, "plan: BB position and BB to each axle to ±1 mm"},
-		{[]string{"rear_center", "reach_static", "stack_static"}, 1.5, "plan: BB to rear axle and head tube position to ±1.5 mm"},
-		{[]string{"wheelbase"}, 2.0, "plan: wheelbase to ±2 mm"},
+		{[]string{"bar_clamp_static.y", "clamp_to_hb.dx", "clamp_to_hb.dy"}, 1.5, "plan: bar clamp to ±1.5 mm for the clamp-to-HB vector"},
+		{[]string{"bar_clamp_static.x"}, 2.0, "Phase 5 cockpit check compares predicted and measured clamp; the clamp-to-HB vector is measured relative (Matt, 2026-11-30)"},
+		{[]string{"bb_drop", "chainstay"}, 1.0, "plan: BB position and BB to each axle to ±1 mm"},
+		{[]string{"rear_center", "stack_static"}, 1.5, "plan: BB to rear axle and head tube position to ±1.5 mm"},
+		{[]string{"reach_static"}, 2.0, "frame check and Phase 5 cockpit check; Matt accepts 2–3 mm for the frame (2026-11-30)"},
+		{[]string{"front_center", "wheelbase"}, 2.0, "frame-model check only; Matt accepts the front end's 2–3 mm difference from the catalog (2026-11-30)"},
 		{[]string{"st_top_static.y"}, 1.0, "Phase 4 saddle prediction needs the seat tube top to ±1 mm"},
-		{[]string{"st_top_static.x"}, 1.5, "seat tube top fore-aft, by analogy with the head tube"},
+		{[]string{"st_top_static.x"}, 2.0, "Phase 4 saddle prediction fore-aft, where the plan wants BRP to ±2 mm (Matt, 2026-11-30)"},
 	} {
 		for _, id := range need.ids {
 			m.NeedPrecision(id, need.sigma, need.why)

@@ -150,6 +150,9 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM74 — Rear axle above the same level as HM71–HM72.** **31.8 cm**. Matt's confidence is low, ±2 mm.
 - **HM75 — Saddle tip to the head tube's lowest point, straight line.** From the saddle tip (HM69) to the aft, lowest point of the head tube's bottom edge, on the frame, not including the headset cap: **57.6 cm**. Discarded 2026-11-30 as a likely misread: it put the head tube about 6 mm forward of what the fork, wheelbase, and chainstay allow, and HM76 later agreed with the model.
 - **HM76 — Head tube top to seat tube top, straight lines.** Saddle removed, which cleared the path. From the rear edge of the head tube's top face to the front and rear edges of the seat tube's top face: **53.8** and **57.2 cm**.
+- **HM77 — Seat tube collar above the axle-to-axle level, both sides.** The level lay on the board just outside the vertical plane of the chainstays, first on the non-drive side, then on the drive side. Matt stood the tape on the level close to the seat stay and sighted horizontally across to the front and rear of the seat tube collar. Non-drive side: front **73 cm**, rear **72.1 cm**. Drive side: front **72.9 cm**, rear **72 cm**. Matt's error sources: the level's top may not be at the same height on the two sides, the frame may lean left or right, and the sight line and tape reading.
+- **HM78 — Board to the front of the seat tube top.** Non-drive side: **78.8 cm**. Drive side: **78.7 cm**.
+- **HM79 — BB above the axle-to-axle level, both sides.** Matt took two readings on each side to the BB's axial circles visible on the frame and averaged them. Non-drive side: **25.7 cm**. Drive side: **25.5 cm**. The circles' exact positions aren't worth modeling.
 
 ## Phase 4: stock Redshift head, saddle centered
 

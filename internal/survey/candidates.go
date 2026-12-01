@@ -209,6 +209,9 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 	slices.SortStableFunc(retakes, byGain)
 	ranked = collapseAlternatives(ranked)
 	retakes = collapseAlternatives(retakes)
+	// Collapsing can swap in a direct reading with a slightly different gain, so sort again.
+	slices.SortStableFunc(ranked, byGain)
+	slices.SortStableFunc(retakes, byGain)
 	if len(ranked) > maxSuggested {
 		ranked = ranked[:maxSuggested]
 	}
@@ -235,10 +238,10 @@ func helpersFor(all []SuggestedMeasurement, id string) []SuggestedMeasurement {
 			helpers = append(helpers, c)
 		}
 	}
-	slices.SortStableFunc(helpers, func(a, b SuggestedMeasurement) int {
-		return cmp.Compare(after(a), after(b))
-	})
+	byAfter := func(a, b SuggestedMeasurement) int { return cmp.Compare(after(a), after(b)) }
+	slices.SortStableFunc(helpers, byAfter)
 	helpers = collapseAlternatives(helpers)
+	slices.SortStableFunc(helpers, byAfter)
 	if len(helpers) > maxHelpersPerGap {
 		helpers = helpers[:maxHelpersPerGap]
 	}
