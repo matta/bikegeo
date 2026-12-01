@@ -97,6 +97,12 @@ func TestMeasurementLegend(t *testing.T) {
 		for _, g := range payload.NeedGaps {
 			check(g.Output)
 		}
+		for _, f := range payload.Flags {
+			check(f.Output)
+			for _, h := range f.Helpers {
+				check(h.A)
+			}
+		}
 		for id, want := range map[string]string{"lower_cup_bot_static.x": "lower headset cup", "clamp_to_hb.dx": "behind", "brp_static.y": "70 mm", "hb_static.x": "80 mm"} {
 			if !strings.Contains(payload.Legend[id], want) {
 				t.Errorf("%s: %q", id, payload.Legend[id])

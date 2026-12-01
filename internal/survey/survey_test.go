@@ -392,4 +392,15 @@ func TestIndirectSurfaceAndRuledOut(t *testing.T) {
 	if !sawIndirect {
 		t.Errorf("no candidate used the indirect bb: %q", labels)
 	}
+
+	// A flagged output lists the readings that tighten it, even though it
+	// states no needed precision.
+	rep.FlagOutput("b_pos.y", "disagrees with a reference")
+	rep.FlagOutput("no_such_output", "ignored")
+	if len(rep.Flags) != 1 || rep.Flags[0].Output != "b_pos.y" || len(rep.Flags[0].Helpers) == 0 {
+		t.Fatalf("flags = %+v, want b_pos.y with helpers", rep.Flags)
+	}
+	if !strings.Contains(rep.FormatText(), "Flagged Outputs:\n  - b_pos.y") {
+		t.Errorf("flag missing from text report:\n%s", rep.FormatText())
+	}
 }

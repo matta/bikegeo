@@ -115,11 +115,13 @@ func (c SuggestedMeasurement) shortLabel() string {
 //
 // New readings and retakes are ranked in separate lists, because a retake is
 // usually quicker to take but gains less.
-func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []string, outGrads map[string][]float64, excluded map[int]bool, opts SolveOptions) (ranked, retakes []SuggestedMeasurement, gaps []NeedGap) {
+//
+// all holds every candidate with an effect, for later per-output lookups.
+func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []string, outGrads map[string][]float64, excluded map[int]bool, opts SolveOptions) (ranked, retakes []SuggestedMeasurement, gaps []NeedGap, all []SuggestedMeasurement) {
 	ranked, retakes, gaps = []SuggestedMeasurement{}, []SuggestedMeasurement{}, []NeedGap{}
 	n := len(xHat)
 	if n == 0 {
-		return ranked, retakes, gaps
+		return ranked, retakes, gaps, nil
 	}
 	specs := make(map[string]OutputSpec, len(m.outputs))
 	for _, o := range m.outputs {
@@ -144,7 +146,7 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 	rows := m.tapeCandidates(xHat, opts.CandidateSigmaMm)
 	rows = append(rows, m.planeCandidates(xHat, opts.CandidateSigmaMm)...)
 	rows = append(rows, m.retakeCandidates(xHat, excluded)...)
-	all := make([]SuggestedMeasurement, 0, len(rows))
+	all = make([]SuggestedMeasurement, 0, len(rows))
 	for _, row := range rows {
 		cj := matVec(covX, row.j)
 		denom := 1.0 + math.Max(0, dotVec(row.j, cj))
@@ -186,34 +188,10 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 		if o.need <= 0 || sigma <= o.need {
 			continue
 		}
-		var helpers []SuggestedMeasurement
-		for _, c := range all {
-			for _, e := range c.Effects {
-				if e.Output == o.id {
-					helpers = append(helpers, c)
-					break
-				}
-			}
-		}
-		after := func(c SuggestedMeasurement) float64 {
-			for _, e := range c.Effects {
-				if e.Output == o.id {
-					return e.SigmaAfter
-				}
-			}
-			return math.Inf(1)
-		}
-		slices.SortStableFunc(helpers, func(a, b SuggestedMeasurement) int {
-			return cmp.Compare(after(a), after(b))
-		})
-		helpers = collapseAlternatives(helpers)
-		if len(helpers) > maxHelpersPerGap {
-			helpers = helpers[:maxHelpersPerGap]
-		}
 		gaps = append(gaps, NeedGap{
 			Output: o.id, Sigma: roundTo(sigma, 3),
 			NeedSigma: o.need, NeedWhy: specs[o.id].NeedWhy,
-			Helpers: helpers,
+			Helpers: helpersFor(all, o.id),
 		})
 	}
 
@@ -237,7 +215,55 @@ func (m *Model) suggestCandidates(xHat []float64, covX [][]float64, outOrder []s
 	if len(retakes) > maxRetakes {
 		retakes = retakes[:maxRetakes]
 	}
-	return ranked, retakes, gaps
+	return ranked, retakes, gaps, all
+}
+
+// helpersFor returns the candidates that most reduce output id's σ, with
+// equivalent readings collapsed into alternatives.
+func helpersFor(all []SuggestedMeasurement, id string) []SuggestedMeasurement {
+	after := func(c SuggestedMeasurement) float64 {
+		for _, e := range c.Effects {
+			if e.Output == id {
+				return e.SigmaAfter
+			}
+		}
+		return math.Inf(1)
+	}
+	var helpers []SuggestedMeasurement
+	for _, c := range all {
+		if !math.IsInf(after(c), 1) {
+			helpers = append(helpers, c)
+		}
+	}
+	slices.SortStableFunc(helpers, func(a, b SuggestedMeasurement) int {
+		return cmp.Compare(after(a), after(b))
+	})
+	helpers = collapseAlternatives(helpers)
+	if len(helpers) > maxHelpersPerGap {
+		helpers = helpers[:maxHelpersPerGap]
+	}
+	return helpers
+}
+
+// OutputFlag marks an output that a caller found suspect, such as one that
+// disagrees with a reference model, and lists the readings that would most
+// reduce its uncertainty.
+type OutputFlag struct {
+	Output  string                 `json:"output"`
+	Sigma   float64                `json:"sigma"`
+	Note    string                 `json:"note"`
+	Helpers []SuggestedMeasurement `json:"helpers"`
+}
+
+// FlagOutput records that output id is suspect, with a plain-English note,
+// such as a disagreement with a catalog model. When the report was solved
+// with SuggestNext, the flag lists the readings that would tighten it most.
+func (r *Report) FlagOutput(id, note string) {
+	out, ok := r.Outputs[id]
+	if !ok {
+		return
+	}
+	r.Flags = append(r.Flags, OutputFlag{Output: id, Sigma: out.Sigma, Note: note, Helpers: helpersFor(r.allCandidates, id)})
 }
 
 // collapseAlternatives keeps the first of each run of candidates with the

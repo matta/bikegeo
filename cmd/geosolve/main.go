@@ -99,6 +99,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "geosolve: reconcile error: %v\n", err)
 			return 2
 		}
+		rec.FlagDisagreements(rep)
 	}
 
 	if *format == "json" {

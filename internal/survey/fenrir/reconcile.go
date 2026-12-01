@@ -253,3 +253,19 @@ func (rr *ReconciliationReport) FormatText() string {
 	}
 	return b.String()
 }
+
+// FlagDisagreements flags each survey output that differs from the catalog
+// placement by more than 2σ, so the next-measurement report lists the
+// readings that would test it.
+func (r *ReconciliationReport) FlagDisagreements(rep *survey.Report) {
+	for _, c := range r.FrameComparisons {
+		if c.Within2Sig {
+			continue
+		}
+		unit := " " + c.Unit
+		if c.Unit == "deg" {
+			unit = "°"
+		}
+		rep.FlagOutput(c.Name, fmt.Sprintf("differs from the catalog placement (%.2f%s) by %+.2f%s, %+.2fσ", c.Catalog, unit, c.Diff, unit, c.ZScore))
+	}
+}

@@ -110,6 +110,21 @@ func (r *Report) FormatText() string {
 		}
 	}
 
+	if len(r.Flags) > 0 {
+		b.WriteString("\nFlagged Outputs:\n")
+		for _, f := range r.Flags {
+			fmt.Fprintf(&b, "  - %s: σ %.3f; %s\n", f.Output, f.Sigma, f.Note)
+			for _, c := range f.Helpers {
+				for _, e := range c.Effects {
+					if e.Output == f.Output {
+						fmt.Fprintf(&b, "      %s: σ → %.3f\n", c.Label(), e.SigmaAfter)
+						writeAlternatives(&b, "      ", c)
+					}
+				}
+			}
+		}
+	}
+
 	if len(r.SuggestedNext) > 0 || len(r.Retakes) > 0 {
 		b.WriteString("\nGain is the sum of (σ² − σ'²)/need² over outputs with a stated need. It orders candidates; it isn't a recommendation.\n")
 	}
@@ -206,6 +221,12 @@ func (r *Report) Legend(allObservations bool) map[string]string {
 			addCandidate(c)
 		}
 	}
+	for _, f := range r.Flags {
+		add(f.Output)
+		for _, c := range f.Helpers {
+			addCandidate(c)
+		}
+	}
 	if allObservations {
 		for _, o := range r.Observations {
 			add(o.ID)
@@ -260,6 +281,11 @@ func (r *Report) shownIndirect() []string {
 	}
 	for _, g := range r.NeedGaps {
 		for _, c := range g.Helpers {
+			visit(c)
+		}
+	}
+	for _, f := range r.Flags {
+		for _, c := range f.Helpers {
 			visit(c)
 		}
 	}

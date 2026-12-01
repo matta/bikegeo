@@ -133,7 +133,9 @@ type Report struct {
 	Indirect       map[string]IndirectPoint `json:"indirect_points,omitempty"`
 	RuledOut       []RuledOut               `json:"ruled_out,omitempty"`
 	NeedGaps       []NeedGap                `json:"need_gaps"`
-	Scene          *Scene                   `json:"-"`
+	Flags          []OutputFlag             `json:"flags,omitempty"`
+	allCandidates  []SuggestedMeasurement
+	Scene          *Scene `json:"-"`
 	varNames       []string
 	covX           [][]float64
 	outputGrads    map[string][]float64
@@ -836,8 +838,9 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 	suggested, retakes, needGaps := []SuggestedMeasurement{}, []SuggestedMeasurement{}, []NeedGap{}
 	var indirect map[string]IndirectPoint
 	var ruledOut []RuledOut
+	var allCandidates []SuggestedMeasurement
 	if opts.SuggestNext {
-		suggested, retakes, needGaps = m.suggestCandidates(xHat, covX, outOrder, outGrads, excludedSet, opts)
+		suggested, retakes, needGaps, allCandidates = m.suggestCandidates(xHat, covX, outOrder, outGrads, excludedSet, opts)
 		indirect = make(map[string]IndirectPoint, len(m.indirect))
 		for _, p := range m.indirect {
 			indirect[p.ID()] = IndirectPoint{How: m.indirectHow[p.ID()], Proxies: m.proxies[p.ID()]}
@@ -865,6 +868,7 @@ func Solve(m *Model, opts SolveOptions) (report *Report) {
 		Indirect:       indirect,
 		RuledOut:       ruledOut,
 		NeedGaps:       needGaps,
+		allCandidates:  allCandidates,
 		Scene:          scHat,
 		varNames:       m.varNames,
 		covX:           covX,
