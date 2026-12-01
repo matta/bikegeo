@@ -72,6 +72,17 @@ func TestFenrirForkCoupledAndCatalogSurveys(t *testing.T) {
 				t.Errorf("expected %s to be detected as a blunder against catalog frame, got %+v", want, rep.Blunders)
 			}
 		}
+		// The catalog chart places the head tube bottom and lower cup in this
+		// mode, at the solved fork length, so the fork-length uncertainty
+		// cancels from their gaps.
+		for _, c := range rec.FrameComparisons {
+			switch c.Name {
+			case "ht_bot_static.x", "ht_bot_static.y", "lower_cup_bot_static.x", "lower_cup_bot_static.y":
+				if c.DiffSigma > 1e-3 {
+					t.Errorf("%s: survey σ of the gap %.4f mm, want it to cancel", c.Name, c.DiffSigma)
+				}
+			}
+		}
 		if rec.RestingForkA2cMm < 513.0 || rec.RestingForkA2cMm > 516.0 {
 			t.Errorf("resting fork A2C = %.2f mm, expected in [513.0, 516.0] mm", rec.RestingForkA2cMm)
 		}

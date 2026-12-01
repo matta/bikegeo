@@ -392,7 +392,13 @@ func compareWithCatalog(rep *survey.Report, dims parts.FrameDimensions, prec cat
 		if !exists {
 			continue
 		}
-		diffVar := o.Sigma * o.Sigma
+		// Use the full-precision posterior variance, not the reported σ, which
+		// is rounded: near cancellation that rounding would leave a spurious
+		// remainder.
+		diffVar, ok := rep.OutputCovariance(pred.outKey, pred.outKey)
+		if !ok {
+			diffVar = o.Sigma * o.Sigma
+		}
 		if haveA2c {
 			k := forkSensitivity[i] / a2cStepMm
 			covYA, _ := rep.OutputCovariance(pred.outKey, "fork_a2c")
