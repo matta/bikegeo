@@ -317,6 +317,17 @@ func (v Vector) Dot(other Vector) float64 {
 	return v.x*other.x + v.y*other.y
 }
 
+// Heading returns the direction v points (0° along +X, positive
+// counter-clockwise) in v's CoordinateSystem. A zero-length vector points
+// nowhere, so it returns ok = false with a zero Heading.
+func (v Vector) Heading() (h Heading, ok bool) {
+	requireValidSystem(v.system)
+	if v.x == 0 && v.y == 0 {
+		return Heading{}, false
+	}
+	return Heading{deg: degFromRad(math.Atan2(v.y, v.x)), system: v.system}, true
+}
+
 // RotateInto rotates v counter-clockwise by deltaDeg and expresses the
 // resulting displacement vector in dst. Because a Vector has no datum origin,
 // RotateInto changes only orientation and cannot be applied to Points.

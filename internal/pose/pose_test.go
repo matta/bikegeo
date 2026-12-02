@@ -133,6 +133,38 @@ func TestPointDisplacements(t *testing.T) {
 	assertNear(t, "RotateInto round-trip Y", roundTrip.Y(), 4, 1e-12)
 }
 
+func TestVectorHeading(t *testing.T) {
+	cases := []struct {
+		name   string
+		dx, dy float64
+		want   float64
+	}{
+		{"+X", 3, 0, 0},
+		{"+Y", 0, 3, 90},
+		{"-X", -3, 0, 180},
+		{"-Y", 0, -3, -90},
+		{"quadrant I", 1, 1, 45},
+		{"quadrant II", -1, 1, 135},
+		{"quadrant III", -1, -1, -135},
+		{"quadrant IV", 1, -1, -45},
+	}
+	for _, tc := range cases {
+		h, ok := pose.NewVector(testWorld, tc.dx, tc.dy).Heading()
+		if !ok {
+			t.Fatalf("%s: Heading reported not ok", tc.name)
+		}
+		if h.CoordinateSystem() != testWorld {
+			t.Fatalf("%s: coordinate system = %s, want %s", tc.name, h.CoordinateSystem(), testWorld)
+		}
+		assertNear(t, tc.name, float64(h.Deg()), tc.want, 1e-12)
+	}
+
+	h, ok := pose.NewVector(testWorld, 0, 0).Heading()
+	if ok || h != (pose.Heading{}) {
+		t.Fatalf("zero vector Heading = (%+v, %v), want (zero Heading, false)", h, ok)
+	}
+}
+
 func TestFaceSetsAbsoluteHeading(t *testing.T) {
 	start := pose.NewPose(pose.NewPoint(testWorld, 100, 72), 382.75)
 	moved := start.Advance(10)
@@ -230,6 +262,7 @@ func TestCoordinateSystemNegativeSafeguards(t *testing.T) {
 	assertPanicsWith(t, "zero Point.Sub", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPt.Sub(pose.Origin(testWorld)) })
 	assertPanicsWith(t, "zero Point.MarshalJSON", "uninitialized zero-value CoordinateSystem", func() { _, _ = json.Marshal(zeroPt) })
 	assertPanicsWith(t, "zero Vector.Norm", "uninitialized zero-value CoordinateSystem", func() { _ = zeroVector.Norm() })
+	assertPanicsWith(t, "zero Vector.Heading", "uninitialized zero-value CoordinateSystem", func() { _, _ = zeroVector.Heading() })
 	assertPanicsWith(t, "zero Vector.RotateInto", "uninitialized zero-value CoordinateSystem", func() { _ = zeroVector.RotateInto(testWorld, 10) })
 	assertPanicsWith(t, "Vector.RotateInto zero dst", "uninitialized zero-value CoordinateSystem", func() { _ = pose.NewVector(testWorld, 1, 0).RotateInto(zeroSystem, 10) })
 	assertPanicsWith(t, "zero Heading.Deg", "uninitialized zero-value CoordinateSystem", func() { _ = zeroHeading.Deg() })

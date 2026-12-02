@@ -54,11 +54,13 @@ func ProjectSlideJoint(joint bounds.SlideJoint, probeVal float64, parentToTarget
 	if !isFinite(probeVal) {
 		panic(fmt.Sprintf("assembly: ProjectSlideJoint %q requires finite probeVal, got %v", joint.Field(), probeVal))
 	}
-	targetSystem := parentToTarget.Dst()
-	origin := pose.Origin(targetSystem)
+	heading, ok := stepInTarget.Heading()
+	if !ok {
+		panic(fmt.Sprintf("assembly: ProjectSlideJoint %q has a zero-length step with no direction", joint.Field()))
+	}
 	return LinearDoF{
 		Field:   joint.Field(),
-		Heading: origin.AngleTo(origin.Add(stepInTarget)),
+		Heading: heading,
 		Range:   joint.Allowed(),
 		Probe:   probeVal,
 	}
