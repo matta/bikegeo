@@ -1,8 +1,15 @@
 # Affine Geometry Safety, `pose.Rotation`, and Dated Measurement Transfer Plan
 
-Status: Planned 2026-12-02
+Status: Partly implemented 2026-12-02; stopped after Stage 1
 Implementer: Stage 1: Low · Stage 2: High (Frontier) · Stage 3: Medium · Stage 4: Medium (mapped to Gemini, Claude, and Codex models in [WORKFLOW.md](WORKFLOW.md#complexity--model-tier-guide))
 Review: required — geometry invariants, static-to-dynamic transfer math, and package-boundary sealing
+
+## Implementation handoff
+
+- Stage 1 is done: `2c879f0` (110 mm survey fork travel class), `4e61087` (`Vector.Heading`), `a77056b` (real post-to-world transform in `build_states_test.go`).
+- `ProjectSlideJoint` panics if `Vector.Heading` reports no direction.
+- `go vet ./...` and `go test -count=1 ./...` pass on `a77056b`.
+- Next: Stage 2.
 
 ## Goal
 
@@ -56,7 +63,7 @@ flowchart TD
 
 Every commit must compile cleanly and pass `make pre-commit` (including `make md-links` — use relative Markdown paths only). You may pause for review after Stage 3 before executing Stage 4, or run straight through.
 
-### Stage 1: Small Independent Cleanups
+### Stage 1: Small Independent Cleanups (done 2026-12-02)
 
 Recommended Implementer: **Low** (`Gemini 4 Hydrogen` · `Claude Haiku 5.5` · `GPT-6.1 Terra`) — isolated local fixes with zero behavior change.
 Review: **optional**
