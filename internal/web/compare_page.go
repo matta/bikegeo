@@ -18,8 +18,6 @@ import (
 	"github.com/matta/bikegeo/internal/scoring"
 )
 
-const redshiftMixedStateNote = "Note: default BRP (−219, 713.1) mm was measured on the unsagged Redshift; fitting places this post at its 20% sag step, so the default target is not yet converted to the dynamic state."
-
 type selectOption struct {
 	Value    string
 	Label    string
@@ -28,25 +26,24 @@ type selectOption struct {
 }
 
 type compareFormValues struct {
-	PostOptions            []selectOption
-	BrpX                   string
-	BrpY                   string
-	GripX                  string
-	GripY                  string
-	TopPerFrame            string
-	Top                    string
-	PostInvalid            bool
-	BrpXInvalid            bool
-	BrpYInvalid            bool
-	GripXInvalid           bool
-	GripYInvalid           bool
-	TopPerFrameInvalid     bool
-	TopInvalid             bool
-	RedshiftMixedStateNote string
-	ExampleBrpX            string
-	ExampleBrpY            string
-	ExampleGripX           string
-	ExampleGripY           string
+	PostOptions        []selectOption
+	BrpX               string
+	BrpY               string
+	GripX              string
+	GripY              string
+	TopPerFrame        string
+	Top                string
+	PostInvalid        bool
+	BrpXInvalid        bool
+	BrpYInvalid        bool
+	GripXInvalid       bool
+	GripYInvalid       bool
+	TopPerFrameInvalid bool
+	TopInvalid         bool
+	ExampleBrpX        string
+	ExampleBrpY        string
+	ExampleGripX       string
+	ExampleGripY       string
 }
 
 type compareRowView struct {
@@ -347,11 +344,6 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		topStr = strconv.Itoa(parsed.Top)
 	}
 
-	var mixedNote string
-	if parsed.Post.ID == catalog.DefaultSeatpostID {
-		mixedNote = redshiftMixedStateNote
-	}
-
 	defBrp := catalog.DefaultBrpTarget()
 	defGrip := catalog.DefaultGripTarget()
 	weights := catalog.DefaultScoreWeights()
@@ -362,18 +354,17 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		FrameCount:  frameCount,
 		HasResults:  true,
 		Form: compareFormValues{
-			PostOptions:            buildPostSelectOptions(parsed.Post.ID, false),
-			BrpX:                   formatFormFloat(parsed.BrpTarget.X()),
-			BrpY:                   formatFormFloat(parsed.BrpTarget.Y()),
-			GripX:                  formatFormFloat(parsed.GripTarget.X()),
-			GripY:                  formatFormFloat(parsed.GripTarget.Y()),
-			TopPerFrame:            topPerFrameStr,
-			Top:                    topStr,
-			RedshiftMixedStateNote: mixedNote,
-			ExampleBrpX:            formatFormFloat(defBrp.X()),
-			ExampleBrpY:            formatFormFloat(defBrp.Y()),
-			ExampleGripX:           formatFormFloat(defGrip.X()),
-			ExampleGripY:           formatFormFloat(defGrip.Y()),
+			PostOptions:  buildPostSelectOptions(parsed.Post.ID, false),
+			BrpX:         formatFormFloat(parsed.BrpTarget.X()),
+			BrpY:         formatFormFloat(parsed.BrpTarget.Y()),
+			GripX:        formatFormFloat(parsed.GripTarget.X()),
+			GripY:        formatFormFloat(parsed.GripTarget.Y()),
+			TopPerFrame:  topPerFrameStr,
+			Top:          topStr,
+			ExampleBrpX:  formatFormFloat(defBrp.X()),
+			ExampleBrpY:  formatFormFloat(defBrp.Y()),
+			ExampleGripX: formatFormFloat(defGrip.X()),
+			ExampleGripY: formatFormFloat(defGrip.Y()),
 		},
 		Summary: compareSummaryView{
 			ShownCount:       len(rows),
@@ -426,11 +417,6 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 		gripY = ""
 	}
 
-	var mixedNote string
-	if postRaw == catalog.DefaultSeatpostID {
-		mixedNote = redshiftMixedStateNote
-	}
-
 	view := compareView{
 		PageTitle:    "Invalid Comparison — bikegeo",
 		HeaderBadge:  "Invalid query",
@@ -438,25 +424,24 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 		HasResults:   false,
 		ErrorMessage: msg,
 		Form: compareFormValues{
-			PostOptions:            buildPostSelectOptions(postRaw, !postOK),
-			BrpX:                   brpX,
-			BrpY:                   brpY,
-			GripX:                  gripX,
-			GripY:                  gripY,
-			TopPerFrame:            strings.TrimSpace(q.Get("top_per_frame")),
-			Top:                    strings.TrimSpace(q.Get("top")),
-			PostInvalid:            postInvalid,
-			BrpXInvalid:            invalidField == "brp" || invalidField == "brp_x",
-			BrpYInvalid:            invalidField == "brp" || invalidField == "brp_y",
-			GripXInvalid:           invalidField == "grip" || invalidField == "grip_x",
-			GripYInvalid:           invalidField == "grip" || invalidField == "grip_y",
-			TopPerFrameInvalid:     invalidField == "top_per_frame",
-			TopInvalid:             invalidField == "top",
-			RedshiftMixedStateNote: mixedNote,
-			ExampleBrpX:            formatFormFloat(defBrp.X()),
-			ExampleBrpY:            formatFormFloat(defBrp.Y()),
-			ExampleGripX:           formatFormFloat(defGrip.X()),
-			ExampleGripY:           formatFormFloat(defGrip.Y()),
+			PostOptions:        buildPostSelectOptions(postRaw, !postOK),
+			BrpX:               brpX,
+			BrpY:               brpY,
+			GripX:              gripX,
+			GripY:              gripY,
+			TopPerFrame:        strings.TrimSpace(q.Get("top_per_frame")),
+			Top:                strings.TrimSpace(q.Get("top")),
+			PostInvalid:        postInvalid,
+			BrpXInvalid:        invalidField == "brp" || invalidField == "brp_x",
+			BrpYInvalid:        invalidField == "brp" || invalidField == "brp_y",
+			GripXInvalid:       invalidField == "grip" || invalidField == "grip_x",
+			GripYInvalid:       invalidField == "grip" || invalidField == "grip_y",
+			TopPerFrameInvalid: invalidField == "top_per_frame",
+			TopInvalid:         invalidField == "top",
+			ExampleBrpX:        formatFormFloat(defBrp.X()),
+			ExampleBrpY:        formatFormFloat(defBrp.Y()),
+			ExampleGripX:       formatFormFloat(defGrip.X()),
+			ExampleGripY:       formatFormFloat(defGrip.Y()),
 		},
 	}
 	renderCompareTemplate(w, http.StatusBadRequest, view)

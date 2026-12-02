@@ -9,3 +9,8 @@ import (
 func dynPt(x, y float64) pose.Point {
 	return bounds.UnsafeDynamicPoint(x, y)
 }
+
+// idmatchTargets is the URL query for the idmatch fit-jig BRP and HandGrip
+// targets (measurements.IdmatchJig), the defaults before the Fenrir survey.
+// Tests whose settings were chosen for those targets pass them explicitly.
+const idmatchTargets = "brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726"

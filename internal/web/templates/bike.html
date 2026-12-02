@@ -383,10 +383,6 @@
     .notes-drawer summary:hover {
       color: var(--accent);
     }
-    .caveat-flag {
-      color: var(--tier-grip-text);
-      font-weight: 700;
-    }
     .notes-list {
       margin: 0.35rem 0 0.45rem;
       padding-inline-start: 1.15rem;
@@ -394,10 +390,6 @@
       flex-direction: column;
       gap: 0.3rem;
       color: var(--muted);
-    }
-    .notes-list [data-note="redshift-mixed-state"] {
-      color: var(--tier-grip-text);
-      font-weight: 500;
     }
 
     /* Hero Workspace: Diagram + Geometry & Fit Status */
@@ -1160,9 +1152,8 @@
         </div>
 
         <details class="disclosure notes-drawer" data-notes-drawer>
-          <summary>Build &amp; model notes{{if .RedshiftMixedStateNote}} <span class="caveat-flag">(Redshift caveat)</span>{{end}}</summary>
+          <summary>Build &amp; model notes</summary>
           <ul class="notes-list">
-            {{if .RedshiftMixedStateNote}}<li data-note="redshift-mixed-state">{{.RedshiftMixedStateNote}}</li>{{end}}
             {{if .BasisForkNote}}<li data-note="basis-fork">{{.BasisForkNote}}</li>{{end}}
             {{if .SlidingDropoutsNote}}<li data-note="sliding-dropouts">{{.SlidingDropoutsNote}}</li>{{end}}
             <li data-note="post-setback">Seatpost setback <span class="mono" data-metric="post-setback">{{printf "%.1f mm" .PostSetbackMm}}</span> · insertion {{printf "%.0f" .MinPostInsertionMm}}–{{printf "%.0f" .MaxPostInsertionMm}} mm (frame and post) · length {{printf "%.0f" .PostTotalLengthMm}} mm · clamp {{printf "%.0f" .PostClampLengthMm}} mm. The post sets its setback.</li>

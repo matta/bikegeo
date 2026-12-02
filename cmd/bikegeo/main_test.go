@@ -156,20 +156,20 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if score.Tier != "fits_all" {
 		t.Errorf("Tier = %q, want fits_all", score.Tier)
 	}
-	assertNear(t, "Total", score.Total, 93.676492369, 1e-6)
-	assertNear(t, "GripR", score.GripR, 0.608133975, 1e-6)
+	assertNear(t, "Total", score.Total, 96.451922435, 1e-6)
+	assertNear(t, "GripR", score.GripR, 0.103545351, 1e-6)
 	assertScoreAttributes(t, score.Attributes)
 	ins := row.Build.Placement.Bounds.SeatpostInsertion
 	if ins.Min != 100 || ins.Max != 250 || ins.Value != row.Build.Placement.Settings.PostInsertMm {
 		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Build.Placement.Settings.PostInsertMm)
 	}
 	stem := row.Build.Placement.Settings
-	if stem.StemLengthMm != 90 || stem.StemAngleDeg != -7 || stem.SpacersMm != 0 {
-		t.Errorf("stem (%v, %v, %v), want (90, -7, 0)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm)
+	if stem.StemLengthMm != 80 || stem.StemAngleDeg != 7 || stem.SpacersMm != 5 {
+		t.Errorf("stem (%v, %v, %v), want (80, 7, 5)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm)
 	}
 
 	p := row.Build.Placement
-	assertNear(t, "Saddle.BRP.Origin.Y", p.Saddle.BRP.Origin.Y, 713.1, 1e-6)
+	assertNear(t, "Saddle.BRP.Origin.Y", p.Saddle.BRP.Origin.Y, 722.4, 1e-6)
 	assertNear(t, "Saddle.BRP.HeadingDeg", float64(p.Saddle.BRP.HeadingDeg), 5, 1e-9)
 	assertNear(t, "Handlebar.HandGrip.HeadingDeg", float64(p.Handlebar.HandGrip.HeadingDeg), 0, 1e-9)
 	if p.Frameset.HeadTubeTop.Origin.Y <= 600 {
@@ -319,8 +319,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 	assertNear(t, "Total", r.Score.Total, 42.332099458, 1e-5)
 	assertScoreAttributes(t, r.Score.Attributes)
-	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, -46.289307942, 0.05)
-	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, 41.150763154, 0.05)
+	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, -43.589307942, 0.05)
+	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, 50.450763154, 0.05)
 	if r.Builds == nil || r.Builds.Evaluated != 749 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("Builds = %+v, want 749 evaluated, 5 builds", r.Builds)
 	}
@@ -328,7 +328,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
 
-	const winning = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=152.2869755730821&rail_offset=-1.096460277336832&rail_pitch=5&stem_length=90&stem_angle=-7&spacers=0"
+	const winning = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=143.006939786977&rail_offset=-6.739392278346896&rail_pitch=5&stem_length=80&stem_angle=7&spacers=5"
 	code, stdout, stderr = runCLI("bike", "?"+winning)
 	if code != 0 || stderr != "" {
 		t.Fatalf("winning: exit %d, stderr %q; want 0, empty", code, stderr)
@@ -337,8 +337,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_all" || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("winning = %+v", r)
 	}
-	assertNear(t, "winning Total", r.Score.Total, 93.676492369, 1e-6)
-	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 93.676492369, 1e-6)
+	assertNear(t, "winning Total", r.Score.Total, 96.451922435, 1e-6)
+	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 96.451922435, 1e-6)
 	code2, stdout2, stderr2 := runCLI("bike", winning)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)

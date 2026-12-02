@@ -385,10 +385,6 @@
     .notes-drawer summary:hover {
       color: var(--accent);
     }
-    .caveat-flag {
-      color: var(--tier-grip-text);
-      font-weight: 700;
-    }
     .notes-list {
       margin: 0.35rem 0 0.45rem;
       padding-inline-start: 1.15rem;
@@ -396,10 +392,6 @@
       flex-direction: column;
       gap: 0.3rem;
       color: var(--muted);
-    }
-    .notes-list [data-note="redshift-mixed-state"] {
-      color: var(--tier-grip-text);
-      font-weight: 500;
     }
 
     .inspect-link {
@@ -840,10 +832,9 @@
         </div>
 
         <details class="disclosure notes-drawer" data-notes-drawer>
-          <summary>Parameter &amp; model notes{{if .Form.RedshiftMixedStateNote}} <span class="caveat-flag">(Redshift caveat)</span>{{end}}</summary>
+          <summary>Parameter &amp; model notes</summary>
           <ul class="notes-list">
             <li id="targets-help">World coordinates in mm (BB at origin, +X forward, +Y up). Both targets are required. Defaults: BRP ({{.Form.ExampleBrpX}}, {{.Form.ExampleBrpY}}), HandGrip ({{.Form.ExampleGripX}}, {{.Form.ExampleGripY}}).</li>
-            {{if .Form.RedshiftMixedStateNote}}<li data-note="redshift-mixed-state">{{.Form.RedshiftMixedStateNote}}</li>{{end}}
             <li id="top-per-frame-help">Per-frame limit: most rows kept per frame. Blank = 1; 0 = unlimited.</li>
             <li id="top-help">Overall limit: maximum rows to show overall. Blank or 0 = all.</li>
           </ul>

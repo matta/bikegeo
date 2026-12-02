@@ -295,9 +295,6 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 		BasisLowerCupMm:      b.Frame.BasisLowerCup.StackMm,
 		PublishedWheelbaseMm: b.Size.PublishedWheelbaseMm,
 	}
-	if sel.Post == catalog.DefaultSeatpostID {
-		v.RedshiftMixedStateNote = redshiftMixedStateNote
-	}
 	return v
 }
 

@@ -1,5 +1,6 @@
-// The 2026-11-30 workshop session on Matt's Otso Fenrir Stainless: the bike as
-// it was measured, its static readings, and their transfer into DynamicWorld.
+// The 2026-11-30 Fenrir workshop session on Matt's Otso Fenrir Stainless: the
+// bike as it was measured, its solved static landmarks, and their transfer
+// into DynamicWorld.
 
 package measurements
 
@@ -20,29 +21,32 @@ type FenrirSession struct {
 	Handlebar parts.Handlebar
 }
 
-// Static readings worked from the manual workshop log, in millimeters in
-// StaticWorld (Phase 3 in docs/fit-audit/fenrir-measurements.md).
+// Static landmarks solved by the converged least-squares survey of every
+// workshop reading (go run ./cmd/geosolve fenrir), in millimeters in
+// StaticWorld. Each is within about ±1.7 mm at 1σ
+// (docs/fit-audit/fenrir-measurements.md).
 const (
 	// BRP and the hand-grip point (80 mm inward from each cut bar end) from BB.
-	fenrirStaticBrpXMm  = -222.1
-	fenrirStaticBrpYMm  = 725.4
-	fenrirStaticGripXMm = 444.5
-	fenrirStaticGripYMm = 748.8
+	fenrirStaticBrpXMm  = -221.39
+	fenrirStaticBrpYMm  = 725.33
+	fenrirStaticGripXMm = 444.30
+	fenrirStaticGripYMm = 748.65
 
 	// Side-view displacement from bar clamp center to the hand-grip point.
-	fenrirStaticClampToGripXMm = -57.7
-	fenrirStaticClampToGripYMm = 36.0
+	fenrirStaticClampToGripXMm = -58.68
+	fenrirStaticClampToGripYMm = 35.99
 )
 
 // The bike as measured.
 const (
-	// Fork: 110 mm RockShox SID resting about 6 mm short of its published
-	// 521 mm axle to crown (Phase 3), with 16 mm of seated sag (Phase 1) and the
-	// published 44 mm offset.
-	fenrirForkA2cMm     = 515.0
+	// Fork: 110 mm RockShox SID resting 6.5 mm short of its published 521 mm
+	// axle to crown (the survey's solved resting length), with 16 mm of seated
+	// sag (Phase 1) and the published 44 mm offset.
+	fenrirForkA2cMm     = 514.50
 	fenrirForkRakeMm    = 44.0
 	fenrirForkSeatedSag = 16.0
-	// EC44 lower cup stack: an estimate.
+	// EC44 lower cup stack: 12 mm as read in the workshop (HM18), matching the
+	// catalog's Fenrir default.
 	fenrirLowerCupStackMm = 12.0
 	// Upper headset bearing and dust cover stack: illustrative.
 	fenrirUpperStackMm = 11.0
@@ -50,9 +54,10 @@ const (
 	fenrirWheelRadiusMm = 372.0
 )
 
-// Fenrir2026_11_30 returns the 2026-11-30 Fenrir session, moving each static
-// reading into DynamicWorld with the body that carries it: the hand grip and
-// the clamp-to-grip displacement ride on the frame, and BRP also moves with the
+// Fenrir2026_11_30 returns the 2026-11-30 Fenrir workshop session (readings
+// taken 2026-11-29 through 2026-12-01), moving each static landmark into
+// DynamicWorld with the body that carries it: the hand grip and the
+// clamp-to-grip displacement ride on the frame, and BRP also moves with the
 // seatpost's sag.
 func Fenrir2026_11_30() FenrirSession {
 	session, err := fenrirSession()

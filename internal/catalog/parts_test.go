@@ -144,7 +144,7 @@ func TestDefaultHandlebar(t *testing.T) {
 
 	// Place Matt's Fenrir (size L rear chip, 110 mm SID at 16 mm = 14.545% sag)
 	// and verify that Dynamic installs the riding orientation and Static
-	// rotates rigidly back to the measured (−57.7, +36.0) mm vector.
+	// rotates rigidly back to the measured (−58.68, +35.99) mm vector.
 	frame, ok := catalog.FrameByID("otso-fenrir-stainless-rear")
 	if !ok {
 		t.Fatal("missing otso-fenrir-stainless-rear")
@@ -205,8 +205,8 @@ func TestDefaultHandlebar(t *testing.T) {
 	}
 	stat := build.Place(bounds.Static)
 	statVec := stat.Handlebar.HandGrip.Origin().Sub(stat.Handlebar.BarClamp.Origin())
-	if !near(statVec.X(), -57.7, 0.05) || !near(statVec.Y(), 36.0, 0.05) {
-		t.Errorf("Fenrir static clamp->HB = (%.3f, %.3f) mm, want (-57.7, 36.0) ± 0.05 mm", statVec.X(), statVec.Y())
+	if !near(statVec.X(), -58.68, 0.05) || !near(statVec.Y(), 35.99, 0.05) {
+		t.Errorf("Fenrir static clamp->HB = (%.3f, %.3f) mm, want (-58.68, 35.99) ± 0.05 mm", statVec.X(), statVec.Y())
 	}
 }
 
@@ -291,10 +291,10 @@ func TestDefaultSaddleAndTargets(t *testing.T) {
 	if length := saddle.Part.OverallLengthMm(); length != 275 {
 		t.Errorf("overall saddle length = %v mm, want 275 mm", length)
 	}
-	if got := catalog.DefaultBrpTarget(); got != dynPt(-219, 713.1) {
+	if got := catalog.DefaultBrpTarget(); got != dynPt(-216.3, 722.4) {
 		t.Errorf("DefaultBrpTarget() = %v", got)
 	}
-	if got := catalog.DefaultGripTarget(); got != dynPt(481, 726) {
+	if got := catalog.DefaultGripTarget(); got != dynPt(453.8, 743.0) {
 		t.Errorf("DefaultGripTarget() = %v", got)
 	}
 }

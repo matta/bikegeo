@@ -203,10 +203,20 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 		}
 	}
 
-	// Stem view contains Target Grip and all 4 oriented corners of its fit oval.
+	// Stem view contains the Target Grip the bike is judged against (the
+	// entered target moved with the placed saddle) and all 4 oriented corners
+	// of its fit oval.
 	stemDoc := loadBikeDoc(t, "/bike?view=stem")
 	stemBox := parseViewBoxAttr(t, stemDoc)
-	ovalPose := pose.NewPose(*def.GripTarget, oval.MajorAxisHeadingDeg)
+	result, err := def.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	gripTarget, ok := coupledGripTarget(def, result.Placement)
+	if !ok {
+		t.Fatal("default bike has no grip target")
+	}
+	ovalPose := pose.NewPose(gripTarget, oval.MajorAxisHeadingDeg)
 	for _, along := range []float64{-oval.SemiMajorMm, oval.SemiMajorMm} {
 		for _, across := range []float64{-oval.SemiMinorMm, oval.SemiMinorMm} {
 			c := toSVG(ovalPose.Advance(along).Turn(90).Advance(across).Origin())

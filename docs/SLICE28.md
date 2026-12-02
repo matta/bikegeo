@@ -1,8 +1,15 @@
 # Slice 28: Switch Default Fit Targets & Handlebar to the 2026-12-01 Fenrir Survey
 
-Status: Planned 2026-12-02
+Status: Implemented 2026-12-02; awaiting Matt's acceptance
 Implementer: Medium — updates dated measurement session, catalog defaults, removes obsolete mixed-state note, and updates cross-package test pins
 Review: optional — data/default-target switch and mechanical test-pin updates; geometry, transfer, and scoring math are unchanged
+
+## Implementation handoff
+
+- **Who & when:** Claude Opus 5.5, 2026-12-02, one atomic commit (both planned steps together, to avoid re-pinning tests twice).
+- **Deviations:** catalog may not call `bounds.Unsafe*`, so the 0.1 mm rounding uses a new `pose.Point.Rounded(places)` that keeps the coordinate system. The session's resting fork A2C is now the survey's 514.50 mm (was 515.0). Tests whose settings only made sense for the idmatch targets (the CLI/query krampus round trip in `query`, `/bike` ranked builds with spacers limited) pass `brp_x=-219…`/`grip_x=481…` explicitly. The stem-view framing test now checks the coupled grip target that the page frames.
+- **Verification:** `make pre-commit` passes. Live: `/compare` and `/bike` show BRP (-216.3, 722.4) and HandGrip (453.8, 743.0) in inputs, summary, and Reset Defaults URLs, with no mixed-state note.
+- **Follow-up (2026-12-02):** Matt asked that his one workshop session keep its one dated name, so `measurements.Fenrir2026_11_30()` keeps its name, with its readings now reduced by `geosolve`, instead of being replaced by the plan's `Fenrir2026_12_01()`. The model can't place the saddle on the new BRP on the surveyed rear-chip Fenrir. That's expected, because Matt uses a Drop Best setback extender the model doesn't include.
 
 ## Goal
 
