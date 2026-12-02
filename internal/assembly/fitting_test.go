@@ -510,7 +510,7 @@ func TestApplyFittingGripKeepsFixedInputs(t *testing.T) {
 	in := fenrirFittingSetup()
 	fit := mustFitGrip(t, in, fitReportGrip)
 	got := fit.Placement.Settings
-	if got.StemAngleDeg != in.Stem.AngleDeg || got.BarRollDeg != in.Handlebar.BarRollDeg {
+	if got.StemAngleDeg != in.Stem.AngleDeg {
 		t.Fatalf("fixed cockpit inputs changed: %+v", got)
 	}
 }

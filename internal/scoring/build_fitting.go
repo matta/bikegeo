@@ -1,5 +1,4 @@
-// Discrete stem, spacer, and handlebar search and ranking over a fitted
-// SeatedFrameset.
+// Discrete stem and spacer search and ranking over a fitted SeatedFrameset.
 
 package scoring
 
@@ -17,14 +16,12 @@ import (
 
 // ScoredBuild is one cockpit/fork build, placed forward and scored.
 type ScoredBuild struct {
-	Placement          assembly.Placement
-	Target             pose.Point  // coupled HandGrip target the build was scored against (moves with the placed saddle BRP)
-	HasHandlebarOption bool        // true when installed from an offered handlebar list
-	HandlebarIndex     int         // index into the offered handlebars; meaningful only when HasHandlebarOption
-	HasForkOption      bool        // true when installed from an offered fork list
-	ForkIndex          int         // index into the offered forks; meaningful only when HasForkOption
-	BrpTarget          *pose.Point // saddle BRP target; nil without one
-	Score              BuildScore  // 4-tier fit gate, 0–100 weighted total, misses, and 10 attribute scores
+	Placement     assembly.Placement
+	Target        pose.Point  // coupled HandGrip target the build was scored against (moves with the placed saddle BRP)
+	HasForkOption bool        // true when installed from an offered fork list
+	ForkIndex     int         // index into the offered forks; meaningful only when HasForkOption
+	BrpTarget     *pose.Point // saddle BRP target; nil without one
+	Score         BuildScore  // 4-tier fit gate, 0–100 weighted total, misses, and 9 attribute scores
 }
 
 // GripMiss returns coupled target − placed HandGrip (world mm).
@@ -42,13 +39,13 @@ func (b ScoredBuild) BrpMiss() (pose.Vector, bool) {
 
 // CompareScoredBuilds orders builds best first: by CompareFitRank, then
 // deterministic cockpit tie-breaks (fewer spacers, shorter stem, smaller
-// |angle|, + over − angle, handlebar order, fork order).
+// |angle|, + over − angle, fork order).
 func CompareScoredBuilds(a, b ScoredBuild) int {
 	sa := a.Placement.Settings
-	return compareBuildRank(a.Score, sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.HandlebarIndex, a.ForkIndex, &b)
+	return compareBuildRank(a.Score, sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.ForkIndex, &b)
 }
 
-func compareBuildRank(aScore BuildScore, spacersMm, lengthMm float64, angleDeg pose.Deg, aBarIndex, aForkIndex int, b *ScoredBuild) int {
+func compareBuildRank(aScore BuildScore, spacersMm, lengthMm float64, angleDeg pose.Deg, aForkIndex int, b *ScoredBuild) int {
 	if order := CompareFitRank(aScore, b.Score); order != 0 {
 		return order
 	}
@@ -58,7 +55,6 @@ func compareBuildRank(aScore BuildScore, spacersMm, lengthMm float64, angleDeg p
 		cmp.Compare(lengthMm, sb.StemLengthMm),
 		cmp.Compare(math.Abs(float64(angleDeg)), math.Abs(float64(sb.StemAngleDeg))),
 		cmp.Compare(float64(sb.StemAngleDeg), float64(angleDeg)),
-		cmp.Compare(aBarIndex, b.HandlebarIndex),
 		cmp.Compare(aForkIndex, b.ForkIndex),
 	)
 }
@@ -75,23 +71,13 @@ type FrontBuildOptions struct {
 	StemClampHeightMm float64
 	Stems             []StemOption
 	SpacerStepMm      float64
-	Handlebars        []parts.Handlebar
-	HasHandlebarOpts  bool // marks ScoredBuild.HasHandlebarOption when true
-	DynamicBarRollDeg pose.Deg
+	Handlebar         parts.Handlebar
 }
 
 type preparedStem struct {
 	opt    StemOption
 	part   parts.Stem
 	weight float64
-}
-
-type preparedBar struct {
-	fromOptions bool
-	index       int
-	part        parts.Handlebar
-	sweepScore  float64
-	sweepW      float64
 }
 
 func prepareStems(clampHeightMm float64, stems []StemOption, weights ScoreWeights) ([]preparedStem, error) {
@@ -113,9 +99,9 @@ func prepareStems(clampHeightMm float64, stems []StemOption, weights ScoreWeight
 	return out, nil
 }
 
-// FitFrontBuilds evaluates every discrete (spacers, stem, handlebar)
-// combination on seated via SeatedFrameset.AttachFront and Build.Place(Dynamic),
-// returning the top limit builds ordered by CompareScoredBuilds.
+// FitFrontBuilds evaluates every discrete (spacers, stem) combination on
+// seated via SeatedFrameset.AttachFront and Build.Place(Dynamic), returning
+// the top limit builds ordered by CompareScoredBuilds.
 func FitFrontBuilds(
 	seated *assembly.SeatedFrameset,
 	target assembly.FitTarget,
@@ -143,11 +129,8 @@ func FitFrontBuilds(
 	if len(front.Stems) == 0 {
 		return BuildRanking{}, fmt.Errorf("build fitting needs at least one stem option")
 	}
-	if len(front.Handlebars) == 0 {
-		return BuildRanking{}, fmt.Errorf("build fitting needs at least one handlebar")
-	}
-	if !isFinite(float64(front.DynamicBarRollDeg)) {
-		return BuildRanking{}, bounds.NewInputError(bounds.InputHandlebarRoll, "handlebar roll must be finite, got %v°", front.DynamicBarRollDeg)
+	if !front.Handlebar.Valid() {
+		panic("scoring: invalid Handlebar")
 	}
 	if err := weights.Validate(); err != nil {
 		return BuildRanking{}, err
@@ -175,20 +158,6 @@ func FitFrontBuilds(
 	if err != nil {
 		return BuildRanking{}, err
 	}
-	bars := make([]preparedBar, len(front.Handlebars))
-	for i, bar := range front.Handlebars {
-		if !bar.Valid() {
-			panic("scoring: invalid Handlebar")
-		}
-		sweepScore := scoreHandlebarSweep(bar.Dimensions().BacksweepDeg)
-		bars[i] = preparedBar{
-			fromOptions: front.HasHandlebarOpts,
-			index:       i,
-			part:        bar,
-			sweepScore:  sweepScore,
-			sweepW:      weights.HandlebarSweep * sweepScore,
-		}
-	}
 
 	// The hand target moves with the placed saddle, so couple it once from the
 	// seated frameset's dynamic saddle BRP.
@@ -213,7 +182,7 @@ func FitFrontBuilds(
 	best, evaluated, err := evalFrontOnSeated(
 		seated, brp, grip, oval, weights,
 		stacks, spacerScores, spacerWeights,
-		stems, bars, front.DynamicBarRollDeg,
+		stems, front.Handlebar,
 		best, limit,
 	)
 	if err != nil {
@@ -230,8 +199,7 @@ func evalFrontOnSeated(
 	weights ScoreWeights,
 	stacks, spacerScores, spacerWeights []float64,
 	stems []preparedStem,
-	bars []preparedBar,
-	dynamicBarRollDeg pose.Deg,
+	bar parts.Handlebar,
 	best []ScoredBuild,
 	limit int,
 ) ([]ScoredBuild, int, error) {
@@ -246,33 +214,28 @@ func evalFrontOnSeated(
 		spacersW := spacerWeights[si]
 		for ti := range stems {
 			st := stems[ti]
-			for bi := range bars {
-				bar := bars[bi]
-				buildObj, err := seated.AttachFront(spacers, st.part, bar.part, dynamicBarRollDeg)
-				if err != nil {
-					return nil, evaluated, err
-				}
-				gripR := oval.normalizedRadius(grip, buildObj.DynamicHandlebar().HandGrip.Origin())
-				if !isFinite(gripR) {
-					return nil, evaluated, fmt.Errorf("build scoring metric is not finite")
-				}
-				evaluated++
-				rank := seatedScore.rankScore(gripR, st.weight, bar.sweepW, spacersW)
-				if len(best) == limit && compareBuildRank(rank, spacers, st.opt.LengthMm, st.opt.AngleDeg, bar.index, 0, &best[len(best)-1]) >= 0 {
-					continue
-				}
-				placement := buildObj.Place(bounds.Dynamic)
-				fullScore := seatedScore.buildScore(gripR, st.opt.Score, bar.sweepScore, spacersScore)
-				scored := ScoredBuild{
-					Placement:          placement,
-					Target:             grip,
-					HasHandlebarOption: bar.fromOptions,
-					HandlebarIndex:     bar.index,
-					BrpTarget:          brp,
-					Score:              fullScore,
-				}
-				best = keepBest(best, &scored, limit)
+			buildObj, err := seated.AttachFront(spacers, st.part, bar)
+			if err != nil {
+				return nil, evaluated, err
 			}
+			gripR := oval.normalizedRadius(grip, buildObj.DynamicHandlebar().HandGrip.Origin())
+			if !isFinite(gripR) {
+				return nil, evaluated, fmt.Errorf("build scoring metric is not finite")
+			}
+			evaluated++
+			rank := seatedScore.rankScore(gripR, st.weight, spacersW)
+			if len(best) == limit && compareBuildRank(rank, spacers, st.opt.LengthMm, st.opt.AngleDeg, 0, &best[len(best)-1]) >= 0 {
+				continue
+			}
+			placement := buildObj.Place(bounds.Dynamic)
+			fullScore := seatedScore.buildScore(gripR, st.opt.Score, spacersScore)
+			scored := ScoredBuild{
+				Placement: placement,
+				Target:    grip,
+				BrpTarget: brp,
+				Score:     fullScore,
+			}
+			best = keepBest(best, &scored, limit)
 		}
 	}
 	return best, evaluated, nil

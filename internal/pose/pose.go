@@ -317,6 +317,20 @@ func (v Vector) Dot(other Vector) float64 {
 	return v.x*other.x + v.y*other.y
 }
 
+// RotateInto rotates v counter-clockwise by deltaDeg and expresses the
+// resulting displacement vector in dst. Because a Vector has no datum origin,
+// RotateInto changes only orientation and cannot be applied to Points.
+func (v Vector) RotateInto(dst CoordinateSystem, deltaDeg Deg) Vector {
+	requireValidSystem(v.system)
+	requireValidSystem(dst)
+	sin, cos := deltaDeg.sincos()
+	return Vector{
+		x:      v.x*cos - v.y*sin,
+		y:      v.x*sin + v.y*cos,
+		system: dst,
+	}
+}
+
 // Pose is an immutable 2D position and heading in a coordinate system whose
 // heading sets the turtle's local +X direction (local +Y is 90° counter-clockwise).
 type Pose struct {

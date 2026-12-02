@@ -22,7 +22,7 @@ internal/bounds/      LoadState, InputField/InputError, BoundedRange, BoundStatu
 internal/parts/       sealed Frame, Fork, Seatpost, Saddle, Stem, Handlebar, typed ports, part-local Sketches
 internal/assembly/    Frameset → SeatedFrameset → Build, joint-projected Planar2DoF solver, PlacedNode & Placement
 internal/scoring/     0–100 weighted BuildScore, FitOval, 4-tier comparator, discrete FitFrontBuilds
-internal/catalog/     19 frame charts, 16 forks, 15 bars, 4 seatposts, 107 stems, SQlab 610, default targets & weights
+internal/catalog/     19 frame charts, 16 forks, 1 measured handlebar, 4 seatposts, 107 stems, SQlab 610, default targets & weights
 internal/compare/     multi-frame expansion, fitting, ranking, and pruning
 internal/query/       shared url.Values parsing and catalog resolution for CLI and web (no net/http or templates)
 internal/web/         pure Web 1.0 handlers, HTML/SVG views, PlacedNode SVG projection, embedded templates (no JS)
@@ -159,9 +159,9 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `Stem` holds pure physical dimensions (`ClampHeightMm > 0`, `LengthMm > 0`, finite `AngleDeg` CCW from perpendicular to the steerer) with no solver search bounds.
   - `SteererPort` owns both `SpacersJoint()` and `StemExtensionJoint(spacersMm, clampHeightMm, angleDeg, lengthRange)`, sharing the exact steerer-clamp center datum (`UpperStackMm + spacersMm + clampHeightMm/2`, turned `−90° + angleDeg`) with `MountStem` so continuous stem fitting and forward stem placement can never diverge.
 - **Handlebar (`HandlebarLocal`):**
-  - Origin `(0, 0)` at `BarClamp` center, `+X` forward at `0°` roll, `+Y` upward along rise/upsweep.
-  - `Handlebar` separates 3D bar geometry (`StockWidthMm`, `CurrentWidthMm`, `GripInsetMm`, `BendStartMm`, `StatedRiseMm`, `RiseMode` [`standard_knuckle` or `bar_end_center`], `BacksweepDeg`, `UpsweepDeg`) from its analytical 2D sagittal projection `GripInBar() pose.Point` (at `HandLateralMm = effectiveWidth/2 − GripInsetMm`, with `sweptSpan = max(0, HandLateralMm − BendStartMm)`). Catalog handlebars standardize on `GripInsetMm = 80 mm` (`8 cm` from the cut bar end). This inset is the convention used in bikegeo for swept handlebars. The idmatch report measured the grip center on a flat bar with 0° sweep so the inset is not relevant. [Handlebar reference point](RIDER_FIT.md#handlebar-reference-point)
-  - `MountHandlebar` locks physical `rollTurnFromStem` relative to `Stem` (computed via `BarTurnForWorldRoll` when orienting the bar in `DynamicWorld`, where positive `BarRollDeg` rolls the top clockwise = `−BarRollDeg` CCW).
+  - Origin `(0, 0)` at `BarClamp` center, `+X` forward and `+Y` upward in the riding orientation (`0°` heading in `DynamicWorld`).
+  - `Handlebar` holds the measured side-view clamp-to-hand offset `GripInBar() pose.Point` in `HandlebarLocal`. The sole catalog handlebar is Matt's Tumbleweed Persuader 20°, measured on his static Otso Fenrir at `(−57.7, +36.0) mm` from clamp center to the hand point 80 mm inboard of the cut bar end ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)) and rotated nose-down by the Fenrir's fork-sag pitch change (`0.726°`) to `(−57.24, +36.73) mm` in `DynamicWorld`. Because published rise and sweep conventions and bar roll vary, and roll also sets grip and wrist orientation, `bikegeo` neither derives grip position from 3D specs nor adjusts bar roll during fitting.
+  - `MountHandlebar` locks the physical `rollTurnFromStem` relative to `Stem` via `BarTurnForWorldHorizontal` so `HandlebarLocal` sits at `0°` heading in `DynamicWorld`; when the build unloads to `StaticWorld`, the clamped bar rotates rigidly with the stem and frame.
 
 ---
 
@@ -183,7 +183,7 @@ Assembly progresses monotonically through immutable, unforgeable domain objects:
 4. **Unified Multi-State Evaluation (`(*Build).Place(state LoadState) Placement`):**
    - Placing a `*Build` in `Static` and `Dynamic` runs the **exact same `pose.Compose` chain** using `Frameset.Place(state)` and `ClampedSeatpost.PlaceInWorld(frameToWorld)`.
    - Clamped saddle and handlebar orientations move rigidly with the post head and frame pitch between states without re-leveling to gravity.
-   - Returns an exported-field `Placement` readout snapshot (`State`, `Settings`, `Frameset`, `Seatpost`, `Saddle`, `Stem`, `Handlebar`, `Bounds`, `Summary`, plus `Nodes []PlacedNode` carrying `json:"-"` for uniform SVG `Sketch` projection) with derived readout methods (`SeatAxisToPostTopMm`, `SaddleHeightMm`, `BrpToGripDistMm`, `SitBonesToGripRiseMm`). `Settings` (`FittedSettings`) holds strictly the 11 scalar installation settings mirroring `query.BikeParams` for lossless `/bike` URL round-tripping and CLI JSON output, while placed measurements (`FramesetPlacement.EffectiveA2cMm`, `ForkRakeMm`, `WheelRadiusMm`, and `SeatpostPlacement.ExposedMm`) live on their owning placement structs.
+   - Returns an exported-field `Placement` readout snapshot (`State`, `Settings`, `Frameset`, `Seatpost`, `Saddle`, `Stem`, `Handlebar`, `Bounds`, `Summary`, plus `Nodes []PlacedNode` carrying `json:"-"` for uniform SVG `Sketch` projection) with derived readout methods (`SeatAxisToPostTopMm`, `SaddleHeightMm`, `BrpToGripDistMm`, `SitBonesToGripRiseMm`). `Settings` (`FittedSettings`) holds strictly the 10 scalar installation settings mirroring `query.BikeParams` for lossless `/bike` URL round-tripping and CLI JSON output, while placed measurements (`FramesetPlacement.EffectiveA2cMm`, `ForkRakeMm`, `WheelRadiusMm`, and `SeatpostPlacement.ExposedMm`) live on their owning placement structs.
 
 ---
 
@@ -204,7 +204,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 - **Stem catalog (`docs/stems.yaml` → `internal/catalog/stems.go`):** 107 concrete `(length, angle)` stems across `40–120 mm`, each carrying a composite `0–100` score from four sub-attributes: length availability (35), angle availability (30), length room in `40–100 mm` (20), and angle room in the length's mainstream span (15).
 - **HandGrip Fit Oval:** centered on the coupled HandGrip target (the entered target moved with the placed saddle BRP; see Saddle-to-cockpit coupling), semi-minor `10 mm`, semi-major `20 mm`, major axis tilted `30°` clockwise from vertical (`60°` world heading). Normalized radius `R ≤ 1.0` passes the grip gate.
-- **10 scored attributes.** The default weights total 32. With `brp=off` on `/bike`, the three saddle attributes are inactive and the weights total 20. Fork sag is not scored: each fork sits at its travel class's seated sag.
+- **9 scored attributes.** The default weights total 29. With `brp=off` on `/bike`, the three saddle attributes are inactive and the weights total 17. Fork sag is not scored: each fork sits at its travel class's seated sag.
   - Overall score (`0–100`) = `Σ(weight × score) / Σ(active weight)`.
   - Fit-gate attributes use 3-breakpoint piecewise linear ramps (`100` ideal → gate-edge score → `0` worst); non-fit range attributes use single linear ramps.
 
@@ -214,7 +214,6 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 | Saddle BRP Y | `|ΔY| ≤ 2.0 mm` | 6 | `|ΔY| ≤ 0.5 mm` | `50` at `2.0 mm` | `|ΔY| ≥ 4.0 mm` |
 | Saddle BRP X | `|ΔX| ≤ 10.0 mm` | 4 | `|ΔX| ≤ 1.0 mm` | `50` at `10.0 mm` | `|ΔX| ≥ 20.0 mm` |
 | Stem (composite) | No | 5 | Mainstream `70–80 mm` (`100`) | — | Extreme (`0`) |
-| Handlebar sweep | No | 3 | `16°–20°` | — | `≤ 10°` or `≥ 26°` |
 | Spacers | No | 2 | `0–20 mm` | — | `30 mm` |
 | Saddle rail offset | No | 2 | `−5` to `+5 mm` | — | `±15 mm` |
 | RC / WB ratio | No | 2 | `37–39%` | — | `≤ 34%` or `≥ 42%` |
@@ -228,7 +227,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
   3. `FitsGrip` (passes Grip, misses BRP; also the only passing tier when `brp=off` on `/bike`): descending `Total` → ascending `|ΔY|` → ascending `|ΔX|` → ascending `GripR`.
   4. `FitsNeither`: ascending `GripR` → descending `Total` → ascending `|ΔY|` → ascending `|ΔX|`.
 - **Deterministic tie-breaks:**
-  - Within a bike (cockpit choice): fewer spacers → shorter stem → smaller `|stem angle|` (`+` over `−`) → handlebar order → fork order.
+  - Within a bike (cockpit choice): fewer spacers → shorter stem → smaller `|stem angle|` (`+` over `−`) → fork order.
   - Across rows (`compare`): `FrameID` ascending → declared size order → declared fork order.
 
 ---
@@ -238,11 +237,11 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 ### Web Surfaces (`internal/web`, `internal/query`)
 
 - **Shared strict query parsing (`internal/query`):** parses `url.Values` for both CLI and HTTP with zero `net/http` dependency, rejecting any unrecognized query key with a field-attributed `*query.InputError`.
-- **Defaults:** Otso Fenrir Stainless L, `redshift_shockstop_pro` (carrying the mixed-state caveat note until static-to-dynamic target entry lands), `persuader20_800`, and idmatch targets `BRP (−219, 713.1)` / `HandGrip (481, 726)`.
+- **Defaults:** Otso Fenrir Stainless L, `redshift_shockstop_pro` (carrying the mixed-state caveat note until static-to-dynamic target entry lands), the measured Tumbleweed Persuader 20° handlebar, and idmatch targets `BRP (−219, 713.1)` / `HandGrip (481, 726)`.
 - Compare and the single-bike inspector default to the saddle’s level installation. An explicit `/bike?rail_pitch=…` describes the submitted build’s rail heading in `DynamicWorld`. Its placement and submitted-build score use that heading. Automatically fitted builds use the level saddle, and their links carry the fitted settings.
 - **Cleared targets:** `brp=off` / `grip=off` (or empty submitted pairs) persist across links on `/bike`; `/` compare requires both targets and returns `400` with a Reset Defaults link if either is cleared.
 - The comparison and bike inspector warn when the fitted or selected seatpost insertion is within 30 mm of either limit, including exactly 30 mm. The warning names each nearby limit, gives the remaining travel, and explains that the limits are approximate (roughly ±5 mm).
-- **`/` Compare Workbench:** ranks every size and compatible fork (each suspension fork at its seated class sag) of all 19 catalog entries (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 10-attribute score breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
+- **`/` Compare Workbench:** ranks every size and compatible fork (each suspension fork at its seated class sag) of all 19 catalog entries (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 9-attribute score breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
 - **`/bike` Single-Bike Inspector:** unified workbench toolbar (`prev_*` manual-switch clamping on frame/size/fork/post changes while direct invalid URLs return `400` with echoed values and explicit `Invalid: ...` `<option>` markers), 2-column hero pairing the schematic SVG (`view=bike|seat|stem`, target crosshairs, tolerance zones, miss vectors, curated per-view labels with collision avoidance) with structured geometry readouts, submitted-build score for catalog stems, continuous fitting, setback notes, and ranked builds. `fork=basis` locks chart A2C, basis cup, and `0%` sag read-only.
 
 ### Catalog Validation (`internal/catalog`)
@@ -262,15 +261,11 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 ### Milestone 6: Static/Dynamic Model & Rider Fit Updates
 
 - Seatpost option fitting.
-- **One measured handlebar.** bikegeo supports only Matt's Tumbleweed Persuader.
-  - **Model.** The bar is the side-view vector from the bar clamp center to the hand point 80 mm from the cut bar end, measured on the Fenrir ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)).
-  - **Why.** There's no settled convention for the reference that rise and sweep are quoted from, or for bar roll. Roll also sets grip and wrist orientation. So bikegeo neither derives the bar's position from published specs nor adjusts roll during fitting.
-  - **Riding state.** The vector keeps the world orientation measured on the Fenrir, rotated by the Fenrir's fork-sag pitch change. Each build installs the bar at whatever roll gives that orientation. The bar then stays clamped to the stem when the build unloads.
-  - **Removals.** Remove the other catalog handlebars, handlebar options, the bar roll input, the rise, sweep, and upsweep projection, and the handlebar sweep score attribute.
 - Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop warnings at `≤ 5 mm` of usable rail slide, and `BRP.x` terminology updates.
 
 ### Deferred Follow-Ups
 
+- **`pose` vector rotation across coordinate systems:** Rotating a displacement (`pose.Vector`, which has direction and length but no origin) from one coordinate system's orientation into another — as in `catalog.DefaultHandlebar` rotating a static Fenrir measurement from `StaticWorld` into `HandlebarLocal` — is awkward to make truly hard to misuse. Building a `pose.Transform` with a fake `(0, 0)` origin just to call `ApplyVector` is a footgun because `Transform` also allows `ApplyPoint`, which silently produces wrong positions when the two systems' real origins differ (`StaticWorld` is at the bottom bracket; `HandlebarLocal` is at the bar clamp). `Vector.RotateInto(dst, deltaDeg)` is in place as a pragmatic ("worse-is-better") solution that avoids both raw `(X, Y)` unpacking and fake-origin `Transform`s, but it still acts as an escape hatch that lets any caller relabel a vector into an arbitrary coordinate system with a hand-supplied angle (or the wrong sign). Revisit `internal/pose` to see if orientation-only cross-system vector conversions can be made harder to misuse.
 - Radial BB-to-saddle distance (`|BRP − BB|`) fitting when rails clamp.
 - Bent seat tube offsets (`revel-el-jefe`, `fairlight-holt-2`).
 - Published seatpost insertion depths for frames beyond the Otso Fenrir Stainless.

@@ -87,17 +87,12 @@ func sqlab610Dims() parts.SaddleDimensions {
 	}
 }
 
-func persuader800Dims() parts.HandlebarDimensions {
-	return parts.HandlebarDimensions{
-		StockWidthMm:   800.0,
-		CurrentWidthMm: 800.0,
-		BacksweepDeg:   20.0,
-		UpsweepDeg:     4.0,
-		StatedRiseMm:   50.0,
-		RiseMode:       parts.RiseModeBarEndCenter,
-		BendStartMm:    135.0,
-		GripInsetMm:    70.0,
+func testHandlebar() parts.Handlebar {
+	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, -57.24, 36.73))
+	if err != nil {
+		panic(err)
 	}
+	return bar
 }
 
 type testPostSpec struct {
@@ -228,12 +223,12 @@ func placeStem(steererInWorld pose.Transform, setup testStemSetup) (parts.StemPl
 	return placed, nil
 }
 
-func placeHandlebar(barClamp pose.Pose, dims parts.HandlebarDimensions, barRollDeg pose.Deg) (parts.HandlebarPlacement, error) {
-	rollTurn := parts.BarTurnForWorldRoll(barClamp.Heading(), barRollDeg)
+func placeHandlebar(barClamp pose.Pose, gripX, gripY float64) (parts.HandlebarPlacement, error) {
+	rollTurn := parts.BarTurnForWorldHorizontal(barClamp.Heading())
 	if err := validateTestPose("barClamp", barClamp); err != nil {
 		return parts.HandlebarPlacement{}, err
 	}
-	bar, err := parts.NewHandlebar(dims)
+	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, gripX, gripY))
 	if err != nil {
 		return parts.HandlebarPlacement{}, err
 	}

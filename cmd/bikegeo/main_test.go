@@ -119,12 +119,12 @@ func assertNear(t *testing.T, name string, got, want, tol float64) {
 
 func assertScoreAttributes(t *testing.T, attributes []scoring.AttributeScore) {
 	t.Helper()
-	if len(attributes) != 10 {
-		t.Errorf("got %d attributes, want 10", len(attributes))
+	if len(attributes) != 9 {
+		t.Errorf("got %d attributes, want 9", len(attributes))
 	}
 	for _, attr := range attributes {
-		if attr.Attribute == "Seatpost insertion" {
-			t.Error("unexpected seatpost insertion score")
+		if attr.Attribute == "Seatpost insertion" || attr.Attribute == "Handlebar sweep" {
+			t.Errorf("unexpected %q score", attr.Attribute)
 		}
 	}
 }
@@ -136,8 +136,8 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
 	}
 	r := decodeResult(t, stdout)
-	if r.PostID != "redshift_shockstop_pro" || r.BarID != "persuader20_800" || r.AllBarOptions {
-		t.Errorf("PostID %q, BarID %q, AllBarOptions %v", r.PostID, r.BarID, r.AllBarOptions)
+	if r.PostID != "redshift_shockstop_pro" {
+		t.Errorf("PostID %q", r.PostID)
 	}
 	if r.RowCount != 1 || r.Evaluated != 749 || len(r.Rows) != 1 {
 		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 1, 749, 1", r.RowCount, r.Evaluated, len(r.Rows))
@@ -146,23 +146,20 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if row.FrameID != "surly-krampus" || row.Size != "XL" || row.ForkID != "fox34_120-534x44" || row.SagPct != 20 {
 		t.Errorf("row = %s %s %s %v%%", row.FrameID, row.Size, row.ForkID, row.SagPct)
 	}
-	if row.HandlebarID != "persuader20_800" {
-		t.Errorf("HandlebarID = %q, want persuader20_800", row.HandlebarID)
-	}
 	score := row.Build.Score
 	if score.Tier != "fits_all" {
 		t.Errorf("Tier = %q, want fits_all", score.Tier)
 	}
-	assertNear(t, "Total", score.Total, 90.966197970, 1e-6)
-	assertNear(t, "GripR", score.GripR, 0.661466370, 1e-6)
+	assertNear(t, "Total", score.Total, 93.676492369, 1e-6)
+	assertNear(t, "GripR", score.GripR, 0.608133975, 1e-6)
 	assertScoreAttributes(t, score.Attributes)
 	ins := row.Build.Placement.Bounds.SeatpostInsertion
 	if ins.Min != 100 || ins.Max != 250 || ins.Value != row.Build.Placement.Settings.PostInsertMm {
 		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Build.Placement.Settings.PostInsertMm)
 	}
 	stem := row.Build.Placement.Settings
-	if stem.StemLengthMm != 100 || stem.StemAngleDeg != -10 || stem.SpacersMm != 0 {
-		t.Errorf("stem (%v, %v, %v), want (100, -10, 0)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm)
+	if stem.StemLengthMm != 90 || stem.StemAngleDeg != -7 || stem.SpacersMm != 0 {
+		t.Errorf("stem (%v, %v, %v), want (90, -7, 0)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm)
 	}
 
 	p := row.Build.Placement
@@ -181,22 +178,6 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 		t.Errorf("leading ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)
 	}
 
-}
-
-func TestRunCompareAllBarsJSON(t *testing.T) {
-	code, stdout, stderr := runCLI("compare", "top_per_frame=0&bar_options=all")
-	if code != 0 || stderr != "" {
-		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
-	}
-	r := decodeResult(t, stdout)
-	if !r.AllBarOptions || r.RowCount != 1 || r.Evaluated != 11235 || len(r.Rows) != 1 {
-		t.Fatalf("AllBarOptions %v, RowCount %d, Evaluated %d, %d rows; want true, 1, 11235, 1", r.AllBarOptions, r.RowCount, r.Evaluated, len(r.Rows))
-	}
-	row := r.Rows[sag20Row(t, r)]
-	if row.HandlebarID != "sqlab311_20_16_15" {
-		t.Errorf("HandlebarID = %q, want sqlab311_20_16_15", row.HandlebarID)
-	}
-	assertNear(t, "Total", row.Build.Score.Total, 93.176360682, 1e-6)
 }
 
 func TestRunCompareHelpAndUsage(t *testing.T) {
@@ -320,8 +301,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 	r := decodeBike(t, stdout)
 	if r.FrameID != "otso-fenrir-stainless" || r.Size != "L" || r.ForkID != "lithic_carbon_mountain-495x44" ||
-		r.PostID != "redshift_shockstop_pro" || r.BarID != "persuader20_800" {
-		t.Errorf("IDs = %s %s %s %s %s", r.FrameID, r.Size, r.ForkID, r.PostID, r.BarID)
+		r.PostID != "redshift_shockstop_pro" {
+		t.Errorf("IDs = %s %s %s %s", r.FrameID, r.Size, r.ForkID, r.PostID)
 	}
 	if r.Placement.Settings.PostInsertMm != 175 {
 		t.Errorf("PostInsertMm = %v, want 175", r.Placement.Settings.PostInsertMm)
@@ -330,7 +311,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_neither" {
 		t.Fatalf("Score = %+v, want fits_neither", r.Score)
 	}
-	assertNear(t, "Total", r.Score.Total, 47.738465133, 1e-5)
+	assertNear(t, "Total", r.Score.Total, 42.332099458, 1e-5)
 	assertScoreAttributes(t, r.Score.Attributes)
 	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, -46.289307942, 0.05)
 	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, 41.150763154, 0.05)
@@ -341,7 +322,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
 
-	const winning = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=152.2869755730821&rail_offset=-1.096460277336832&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0"
+	const winning = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=152.2869755730821&rail_offset=-1.096460277336832&rail_pitch=5&stem_length=90&stem_angle=-7&spacers=0"
 	code, stdout, stderr = runCLI("bike", "?"+winning)
 	if code != 0 || stderr != "" {
 		t.Fatalf("winning: exit %d, stderr %q; want 0, empty", code, stderr)
@@ -350,8 +331,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_all" || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("winning = %+v", r)
 	}
-	assertNear(t, "winning Total", r.Score.Total, 90.966197970, 1e-6)
-	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 90.966197970, 1e-6)
+	assertNear(t, "winning Total", r.Score.Total, 93.676492369, 1e-6)
+	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 93.676492369, 1e-6)
 	code2, stdout2, stderr2 := runCLI("bike", winning)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)

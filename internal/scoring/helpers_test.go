@@ -103,15 +103,8 @@ type testStemSetup struct {
 }
 
 type testHandlebarSetup struct {
-	StockWidthMm   float64
-	CurrentWidthMm float64
-	BacksweepDeg   pose.Deg
-	UpsweepDeg     pose.Deg
-	StatedRiseMm   float64
-	RiseMode       parts.RiseMeasurementMode
-	BendStartMm    float64
-	GripInsetMm    float64
-	BarRollDeg     pose.Deg
+	GripOffsetXMm float64
+	GripOffsetYMm float64
 }
 
 type testBikeSetup struct {
@@ -175,15 +168,8 @@ func fenrirDefaultStem() testStemSetup {
 
 func persuader800DefaultHandlebar() testHandlebarSetup {
 	return testHandlebarSetup{
-		StockWidthMm:   800.0,
-		CurrentWidthMm: 800.0,
-		BacksweepDeg:   20.0,
-		UpsweepDeg:     4.0,
-		StatedRiseMm:   50.0,
-		RiseMode:       parts.RiseModeBarEndCenter,
-		BendStartMm:    135.0,
-		GripInsetMm:    70.0,
-		BarRollDeg:     0.0,
+		GripOffsetXMm: -195.0 * math.Tan(20.0*math.Pi/180.0),
+		GripOffsetYMm: 50.0 - 70.0*math.Tan(4.0*math.Pi/180.0),
 	}
 }
 
@@ -319,16 +305,7 @@ func setupToParts(s testBikeSetup) (*assembly.Frameset, parts.RigidPost, parts.S
 	if err != nil {
 		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
-	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
-		StockWidthMm:   s.Handlebar.StockWidthMm,
-		CurrentWidthMm: s.Handlebar.CurrentWidthMm,
-		BacksweepDeg:   s.Handlebar.BacksweepDeg,
-		UpsweepDeg:     s.Handlebar.UpsweepDeg,
-		StatedRiseMm:   s.Handlebar.StatedRiseMm,
-		RiseMode:       s.Handlebar.RiseMode,
-		BendStartMm:    s.Handlebar.BendStartMm,
-		GripInsetMm:    s.Handlebar.GripInsetMm,
-	})
+	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, s.Handlebar.GripOffsetXMm, s.Handlebar.GripOffsetYMm))
 	if err != nil {
 		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
@@ -348,7 +325,7 @@ func assembleBuild(setup testBikeSetup) (*assembly.Build, error) {
 	if err != nil {
 		return nil, err
 	}
-	return seated.AttachFront(setup.Stem.SpacersMm, stem, bar, setup.Handlebar.BarRollDeg)
+	return seated.AttachFront(setup.Stem.SpacersMm, stem, bar)
 }
 
 func mustBuild(t *testing.T, setup testBikeSetup) *assembly.Build {
@@ -420,16 +397,7 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
-		StockWidthMm:   setup.Handlebar.StockWidthMm,
-		CurrentWidthMm: setup.Handlebar.CurrentWidthMm,
-		BacksweepDeg:   setup.Handlebar.BacksweepDeg,
-		UpsweepDeg:     setup.Handlebar.UpsweepDeg,
-		StatedRiseMm:   setup.Handlebar.StatedRiseMm,
-		RiseMode:       setup.Handlebar.RiseMode,
-		BendStartMm:    setup.Handlebar.BendStartMm,
-		GripInsetMm:    setup.Handlebar.GripInsetMm,
-	})
+	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, setup.Handlebar.GripOffsetXMm, setup.Handlebar.GripOffsetYMm))
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
@@ -456,7 +424,7 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar, setup.Handlebar.BarRollDeg)
+	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar)
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
@@ -490,7 +458,6 @@ type testForkOption struct {
 type testPartOptions struct {
 	Stems        []scoring.StemOption
 	SpacerStepMm float64
-	Handlebars   []testHandlebarSetup
 	Forks        []testForkOption
 }
 
@@ -515,19 +482,6 @@ func (p testPartOptions) Validate() error {
 			return fmt.Errorf("stem option %d duplicates %v mm at %v°", i, stem.LengthMm, stem.AngleDeg)
 		}
 		seen[key] = true
-	}
-	for i, bar := range p.Handlebars {
-		if bar.BarRollDeg != 0 {
-			return fmt.Errorf("handlebar option %d must not set BarRollDeg", i)
-		}
-		if _, err := parts.NewHandlebar(parts.HandlebarDimensions{
-			StockWidthMm: bar.StockWidthMm, CurrentWidthMm: bar.CurrentWidthMm,
-			BacksweepDeg: bar.BacksweepDeg, UpsweepDeg: bar.UpsweepDeg,
-			StatedRiseMm: bar.StatedRiseMm, RiseMode: bar.RiseMode,
-			BendStartMm: bar.BendStartMm, GripInsetMm: bar.GripInsetMm,
-		}); err != nil {
-			return fmt.Errorf("handlebar option %d: %w", i, err)
-		}
 	}
 	for i, f := range p.Forks {
 		if err := validateForkSetup(f.Fork); err != nil {
@@ -562,40 +516,15 @@ func fitBuilds(setup testBikeSetup, target assembly.FitTarget, opts testPartOpti
 	if err != nil {
 		return scoring.BuildRanking{}, err
 	}
-	var bars []parts.Handlebar
-	hasBarOpts := len(opts.Handlebars) > 0
-	if hasBarOpts {
-		for _, bs := range opts.Handlebars {
-			bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
-				StockWidthMm: bs.StockWidthMm, CurrentWidthMm: bs.CurrentWidthMm,
-				BacksweepDeg: bs.BacksweepDeg, UpsweepDeg: bs.UpsweepDeg,
-				StatedRiseMm: bs.StatedRiseMm, RiseMode: bs.RiseMode,
-				BendStartMm: bs.BendStartMm, GripInsetMm: bs.GripInsetMm,
-			})
-			if err != nil {
-				return scoring.BuildRanking{}, err
-			}
-			bars = append(bars, bar)
-		}
-	} else {
-		bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
-			StockWidthMm: setup.Handlebar.StockWidthMm, CurrentWidthMm: setup.Handlebar.CurrentWidthMm,
-			BacksweepDeg: setup.Handlebar.BacksweepDeg, UpsweepDeg: setup.Handlebar.UpsweepDeg,
-			StatedRiseMm: setup.Handlebar.StatedRiseMm, RiseMode: setup.Handlebar.RiseMode,
-			BendStartMm: setup.Handlebar.BendStartMm, GripInsetMm: setup.Handlebar.GripInsetMm,
-		})
-		if err != nil {
-			return scoring.BuildRanking{}, err
-		}
-		bars = []parts.Handlebar{bar}
+	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, setup.Handlebar.GripOffsetXMm, setup.Handlebar.GripOffsetYMm))
+	if err != nil {
+		return scoring.BuildRanking{}, err
 	}
 	frontOpts := scoring.FrontBuildOptions{
 		StemClampHeightMm: setup.Stem.ClampHeightMm,
 		Stems:             opts.Stems,
 		SpacerStepMm:      opts.SpacerStepMm,
-		Handlebars:        bars,
-		HasHandlebarOpts:  hasBarOpts,
-		DynamicBarRollDeg: setup.Handlebar.BarRollDeg,
+		Handlebar:         bar,
 	}
 	type forkChoice struct {
 		fromOpts bool

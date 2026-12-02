@@ -15,7 +15,6 @@ const (
 	InputStemSpacers       InputField = "stem spacers"
 	InputStemLength        InputField = "stem length"
 	InputStemAngle         InputField = "stem angle"
-	InputHandlebarRoll     InputField = "handlebar roll"
 	InputSeatpostInsertion InputField = "seatpost insertion"
 	InputSeatpostSetback   InputField = "seatpost setback"
 	InputSaddleRailOffset  InputField = "saddle rail offset"

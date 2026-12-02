@@ -1092,12 +1092,6 @@
           <fieldset class="param-group param-group-front">
             <legend>Front Cockpit</legend>
             <div class="group-stack">
-              <div class="field">
-                <label for="ctrl-bar">Handlebar</label>
-                <select id="ctrl-bar" name="bar"{{if and $.ErrorMessage (eq $.InvalidField "bar")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                  {{range .BarSelectOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-                </select>
-              </div>
               <div class="field-grid-2">
                 <div class="field">
                   <label for="ctrl-spacers">Spacers (mm)</label>
@@ -1110,10 +1104,6 @@
                 <div class="field">
                   <label for="ctrl-stem-angle">Stem Angle (°)</label>
                   <input id="ctrl-stem-angle" type="number" name="stem_angle" step="0.5" value="{{.Form.StemAngle}}"{{if and $.ErrorMessage (eq $.InvalidField "stem_angle")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                </div>
-                <div class="field">
-                  <label for="ctrl-bar-roll">Bar Roll (°)</label>
-                  <input id="ctrl-bar-roll" type="number" name="bar_roll" step="0.5" value="{{.Form.BarRoll}}"{{if and $.ErrorMessage (eq $.InvalidField "bar_roll")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
               </div>
             </div>
@@ -1140,19 +1130,11 @@
                   <input id="ctrl-grip-y" type="number" name="grip_y" step="any" value="{{.Form.GripY}}"{{if and $.ErrorMessage (eq $.InvalidField "grip_y")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
               </div>
-              <div class="field-grid-2">
-                <div class="field">
-                  <label for="ctrl-bar-options">Handlebar options</label>
-                  <select id="ctrl-bar-options" name="bar_options"{{if and $.ErrorMessage (eq $.InvalidField "bar_options")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                    {{range .BarOptionModes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="ctrl-fork-options">Fork options</label>
-                  <select id="ctrl-fork-options" name="fork_options"{{if and $.ErrorMessage (eq $.InvalidField "fork_options")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                    {{range .ForkOptionModes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-                  </select>
-                </div>
+              <div class="field">
+                <label for="ctrl-fork-options">Fork options</label>
+                <select id="ctrl-fork-options" name="fork_options"{{if and $.ErrorMessage (eq $.InvalidField "fork_options")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  {{range .ForkOptionModes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+                </select>
               </div>
             </div>
           </fieldset>
@@ -1347,7 +1329,7 @@
           </ul>
           {{end}}
           <p class="diagram-note">
-            Note: Dashed <code>seat-tube</code> (straight along effective STA), <code>seatstay</code> (to <code>SeatTubeTop</code>), <code>saddle-profile</code> (<code>SitBones</code> to <code>BRP</code>), and <code>handlebar-rise-sweep</code> (2D side projection from <code>BarClamp</code> to <code>HandGrip</code>) lines are illustrative schematic shapes, not measured frame tubes. Wheel circles use the declared {{.WheelLabel}} ({{printf "%.1f" .WheelRadiusMm}} mm) baseline radius.
+            Note: Dashed <code>seat-tube</code> (straight along effective STA), <code>seatstay</code> (to <code>SeatTubeTop</code>), <code>saddle-profile</code> (<code>SitBones</code> to <code>BRP</code>), and <code>handlebar-rise-sweep</code> (measured side-view vector from <code>BarClamp</code> to <code>HandGrip</code>) lines are illustrative schematic shapes, not measured frame tubes. Wheel circles use the declared {{.WheelLabel}} ({{printf "%.1f" .WheelRadiusMm}} mm) baseline radius.
           </p>
         </section>
 
@@ -1382,7 +1364,6 @@
                 <div class="kv-row kv-row-wide"><dt>|BRP − BB| ({{.SaddleName}})</dt><dd class="mono" data-metric="brp-height">{{printf "%.1f mm" .SaddleHeightMm}}</dd></div>
                 <div class="kv-row kv-row-wide"><dt>BRP to HandGrip ({{.HandlebarName}})</dt><dd class="mono" data-metric="brp-grip-dist">{{printf "%.1f mm" .BrpToGripDistMm}}</dd></div>
                 <div class="kv-row"><dt>Grip rise vs SitBones</dt><dd class="mono" data-metric="sitbones-grip-rise">{{printf "%+.1f mm" .SitBonesToGripRiseMm}}</dd></div>
-                <div class="kv-row"><dt>Lateral grip (±Z)</dt><dd class="mono" data-metric="hand-lateral">{{printf "%.1f mm" .HandLateralMm}}</dd></div>
                 <div class="kv-row kv-row-wide" data-note="post-exposed"><dt>Exposed post above seat tube</dt><dd class="mono" data-metric="post-exposed">{{printf "%.1f mm" .PostExposedMm}}</dd></div>
               </dl>
             </div>
@@ -1438,7 +1419,7 @@
                 <div class="kv-row"><dt>Target for fitted saddle</dt><dd class="mono">(<span data-metric="fit-grip-target-x">{{printf "%.1f" .FittedTargetX}}</span>, <span data-metric="fit-grip-target-y">{{printf "%.1f" .FittedTargetY}}</span>) mm, fitted miss <span data-metric="fit-grip-fitted-miss">{{printf "%.1f mm" .FittedMissMm}}</span></dd></div>
                 <div class="kv-row"><dt>Outcome</dt><dd data-metric="fit-cockpit-outcome">{{.OutcomeText}}</dd></div>
               </dl>
-              <p class="subpanel-note">Fitted at stem angle {{printf "%.1f" .StemAngleDeg}}°, bar roll {{printf "%.1f" .BarRollDeg}}°; spacers and stem length are continuous values.</p>
+              <p class="subpanel-note">Fitted at stem angle {{printf "%.1f" .StemAngleDeg}}°; spacers and stem length are continuous values.</p>
             </div>
             {{end}}
           </div>
@@ -1459,7 +1440,7 @@
               <span>BRP miss (target − placed) <strong class="mono" data-metric="submitted-brp-miss">{{if .HasBrp}}{{printf "(%+.1f, %+.1f) mm" .BrpMissXMm .BrpMissYMm}}{{else}}—{{end}}</strong></span>
             </div>
             <details class="disclosure" data-submitted-breakdown>
-              <summary>Show 10-attribute score breakdown</summary>
+              <summary>Show 9-attribute score breakdown</summary>
               <div class="table-scroll" tabindex="0" role="region" aria-labelledby="submitted-breakdown-caption">
                 <table class="data-table submitted-table">
                   <caption id="submitted-breakdown-caption" class="visually-hidden">Score breakdown for the submitted build</caption>
@@ -1521,7 +1502,6 @@
                   <th scope="col" class="num">HandGrip miss</th>
                   <th scope="col" class="num">Oval R</th>
                   <th scope="col" class="num">BRP miss</th>
-                  <th scope="col">Handlebar</th>
                   <th scope="col">Fork</th>
                 </tr>
               </thead>
@@ -1537,7 +1517,6 @@
                   <td class="num" data-build-cell="grip-miss">{{printf "(%+.1f, %+.1f) mm · %.1f mm" .GripMissXMm .GripMissYMm .GripMissMm}}</td>
                   <td class="num" data-build-cell="oval-r">{{printf "%.2f" .GripR}}</td>
                   <td class="num" data-build-cell="brp-miss">{{if .HasBrp}}{{printf "(%+.1f, %+.1f) mm" .BrpMissXMm .BrpMissYMm}}{{else}}—{{end}}</td>
-                  <td data-build-cell="bar">{{.BarName}}</td>
                   <td data-build-cell="fork">{{.ForkName}}</td>
                 </tr>
                 {{end}}
@@ -1546,7 +1525,7 @@
           </div>
 
           <details class="disclosure build-breakdown-disclosure" data-build-breakdown>
-            <summary>Show 10-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
+            <summary>Show 9-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
             <div class="table-scroll" tabindex="0" role="region" aria-labelledby="build-breakdown-caption">
               <table class="data-table build-breakdown-table">
                 <caption id="build-breakdown-caption" class="visually-hidden">Score breakdown for ranked builds</caption>

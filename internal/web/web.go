@@ -93,9 +93,7 @@ type bikeView struct {
 	ListedForkOptions      []selectOption
 	OtherForkOptions       []selectOption
 	BasisForkOptions       []selectOption
-	BarSelectOptions       []selectOption
 	PostSelectOptions      []selectOption
-	BarOptionModes         []selectOption
 	ForkOptionModes        []selectOption
 	PostSetbackMm          float64
 	PostClampLengthMm      float64
@@ -121,7 +119,6 @@ type bikeView struct {
 	SaddleHeightMm         float64
 	BrpToGripDistMm        float64
 	SitBonesToGripRiseMm   float64
-	HandLateralMm          float64
 	PublishedWheelbaseMm   float64
 	BasisHtaDeg            pose.Deg
 	BasisWheelbaseMm       float64
@@ -204,7 +201,6 @@ type scoredBuildView struct {
 	Tier                    scoring.FitTier
 	TierClass               string
 	TierLabel               string
-	BarName                 string
 	ForkName                string
 	HasBrp                  bool
 	BrpMissXMm              float64
@@ -257,7 +253,7 @@ type cockpitFittingView struct {
 	FittedTargetX, FittedTargetY, FittedMissMm     float64 // target coupled to the fitted saddle, and the fitted cockpit's remaining miss from it
 	SpacersMm, MaxSpacersMm                        float64 // fitted; range 0..MaxSpacersMm
 	StemLengthMm, MinStemLengthMm, MaxStemLengthMm float64
-	StemAngleDeg, BarRollDeg                       pose.Deg // fixed inputs the fit used
+	StemAngleDeg                                   pose.Deg // fixed input the fit used
 	LimitedBy                                      []bounds.InputField
 }
 
@@ -279,17 +275,11 @@ func fitOutcomeText(limits []bounds.InputField) string {
 }
 
 // buildPartsText names the parts enumerated by build fitting.
-func buildPartsText(allForks, allBars bool) string {
-	switch {
-	case allForks && allBars:
-		return "fork, handlebar, stem, and spacer"
-	case allForks:
+func buildPartsText(allForks bool) string {
+	if allForks {
 		return "fork, stem, and spacer"
-	case allBars:
-		return "handlebar, stem, and spacer"
-	default:
-		return "stem and spacer"
 	}
+	return "stem and spacer"
 }
 
 // fitTierPresentation returns the CSS class suffix and label of a fit tier.
@@ -329,7 +319,7 @@ func fitTierLegend() []fitTierLegendItem {
 	return legend
 }
 
-// buildAttributeHeaders labels the 10 attribute score columns with their weights.
+// buildAttributeHeaders labels the 9 attribute score columns with their weights.
 func buildAttributeHeaders(w scoring.ScoreWeights) []buildAttributeHeader {
 	weight := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 	return []buildAttributeHeader{
@@ -337,7 +327,6 @@ func buildAttributeHeaders(w scoring.ScoreWeights) []buildAttributeHeader {
 		{scoring.AttrSaddleBrpY, "BRP Y (" + weight(w.SaddleBrpY) + ")"},
 		{scoring.AttrSaddleBrpX, "BRP X (" + weight(w.SaddleBrpX) + ")"},
 		{scoring.AttrStem, "Stem (" + weight(w.Stem) + ")"},
-		{scoring.AttrHandlebarSweep, "Sweep (" + weight(w.HandlebarSweep) + ")"},
 		{scoring.AttrSpacers, "Spacers (" + weight(w.Spacers) + ")"},
 		{scoring.AttrSaddleRailOffset, "Rail (" + weight(w.SaddleRailOffset) + ")"},
 		{scoring.AttrRcWbRatio, "RC/WB (" + weight(w.RcWbRatio) + ")"},
@@ -382,8 +371,6 @@ func bikeInputField(err error) string {
 		return "stem_length"
 	case bounds.InputStemAngle:
 		return "stem_angle"
-	case bounds.InputHandlebarRoll:
-		return "bar_roll"
 	case bounds.InputSeatpostInsertion:
 		return "post_insert"
 	case bounds.InputSeatpostSetback:
@@ -464,10 +451,9 @@ func buildBikeView(
 ) bikeView {
 	diagram := buildBikeDiagram(parsed, bike)
 	placed := bike.Frameset
-	handlebar := bike.Handlebar
 
 	v := controlsView(parsed, formFromBike(parsed), selectedIDs{
-		Frame: parsed.Frame.ID, Size: parsed.Size.Name, Fork: parsed.ForkID, Bar: parsed.Bar.ID, Post: parsed.Post.ID,
+		Frame: parsed.Frame.ID, Size: parsed.Size.Name, Fork: parsed.ForkID, Post: parsed.Post.ID,
 	}, "", "")
 	v.PageTitle = v.BikeName + " — bikegeo"
 	v.HasBuild = true
@@ -502,7 +488,6 @@ func buildBikeView(
 	v.SaddleHeightMm = bike.SaddleHeightMm()
 	v.BrpToGripDistMm = bike.BrpToGripDistMm()
 	v.SitBonesToGripRiseMm = bike.SitBonesToGripRiseMm()
-	v.HandLateralMm = handlebar.HandLateralMm
 	v.BasisHtaDeg = basis.LeveledHeadTubeAngleDeg()
 	v.BasisWheelbaseMm = basis.WheelbaseMm()
 	v.DeltaPitchDeg = placed.PitchDeltaDeg(basis)

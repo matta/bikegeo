@@ -53,7 +53,7 @@ func TestParseBikeDefaults(t *testing.T) {
 		}
 		p := b.Params
 		if b.Frame.ID != "otso-fenrir-stainless" || b.Size.Name != "L" || b.ForkID != "lithic_carbon_mountain-495x44" ||
-			b.Bar.ID != "persuader20_800" || b.Post.ID != "redshift_shockstop_pro" || b.View != query.ViewBike {
+			b.Bar.ID != "persuader" || b.Post.ID != "redshift_shockstop_pro" || b.View != query.ViewBike {
 			t.Errorf("%s: unexpected IDs %q %q %q %q %q view %q", name, b.Frame.ID, b.Size.Name, b.ForkID, b.Bar.ID, b.Post.ID, b.View)
 		}
 		if b.LowerCup().Standard != parts.LowerCupEC44 || p.LowerCupMm != 12 ||
@@ -67,7 +67,7 @@ func TestParseBikeDefaults(t *testing.T) {
 			b.GripTarget == nil || *b.GripTarget != pose.NewPoint(bounds.DynamicWorld, 481, 726) {
 			t.Errorf("%s: targets = %v / %v", name, b.BrpTarget, b.GripTarget)
 		}
-		if b.AllBarOptions || b.AllForkOptions {
+		if b.AllForkOptions {
 			t.Errorf("%s: options should default to selected", name)
 		}
 	}
@@ -116,15 +116,15 @@ func TestParseBikeManualSwitches(t *testing.T) {
 	// Esker Hayduke carries lithic_carbon_mountain, so switching from Fenrir's
 	// default preserves lithic_carbon_mountain-495x44, while switching from
 	// sid_100-506x44 falls back to pike_120.
-	b := mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12&sag=0&stem_length=80&bar=sqlab3ox_16_30")
+	b := mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12&sag=0&stem_length=80")
 	if b.Size.Name != "S3" || b.ForkID != "lithic_carbon_mountain-495x44" || b.Params.ForkA2cMm != 495 ||
-		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 0 || b.Params.StemLengthMm != 80 || b.Bar.ID != "sqlab3ox_16_30" {
-		t.Errorf("esker switch (lithic) = %s %s a2c %v cup %s sag %v stem %v bar %s", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct, b.Params.StemLengthMm, b.Bar.ID)
+		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 0 || b.Params.StemLengthMm != 80 {
+		t.Errorf("esker switch (lithic) = %s %s a2c %v cup %s sag %v stem %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct, b.Params.StemLengthMm)
 	}
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&fork=sid_100-506x44&fork_a2c=506&cup=12&sag=20&stem_length=80&bar=sqlab3ox_16_30")
+	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&fork=sid_100-506x44&fork_a2c=506&cup=12&sag=20&stem_length=80")
 	if b.Size.Name != "S3" || b.ForkID != "pike_120" || b.Params.ForkA2cMm != 531 ||
-		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 20 || b.Params.StemLengthMm != 80 || b.Bar.ID != "sqlab3ox_16_30" {
-		t.Errorf("esker switch (sid->pike) = %s %s a2c %v cup %s sag %v stem %v bar %s", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct, b.Params.StemLengthMm, b.Bar.ID)
+		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 20 || b.Params.StemLengthMm != 80 {
+		t.Errorf("esker switch (sid->pike) = %s %s a2c %v cup %s sag %v stem %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct, b.Params.StemLengthMm)
 	}
 
 	// Krampus lists fox34_120, which unlocks the 495 rigid class, so Fenrir's
@@ -190,7 +190,6 @@ func TestParseBikeTargetsAndURLRoundTrip(t *testing.T) {
 		"brp=off&grip=off",
 		"brp_x=&brp_y=",
 		"brp=off&brp_x=-200&brp_y=710",
-		"bar_options=all",
 		"fork_options=all",
 		"fork=basis",
 		"post_insert=144.10725197204226&cup=12.5000000001",
@@ -233,13 +232,13 @@ func TestParseBikeValidationErrors(t *testing.T) {
 		"stock_forks=all": "stock_forks", "post_ext=200": "post_ext", "post_setback=15": "post_setback", "z=1&a=2": "a",
 		"frame=otso-fenrir-stainless&frame=surly-krampus": "frame", "stem_length=60&stem_length=70": "stem_length",
 		"frame=nope": "frame", "frame=esker-hayduke&size=L": "size", "frame=surly-ecr&fork=sid_100": "fork",
-		"bar=nope": "bar", "post=nope": "post",
+		"bar=persuader": "bar", "post=nope": "post",
 		"fork_a2c=abc": "fork_a2c", "fork_a2c=NaN": "fork_a2c", "cup=inf": "cup", "sag=nope": "sag",
-		"spacers=x": "spacers", "stem_length=x": "stem_length", "stem_angle=x": "stem_angle", "bar_roll=x": "bar_roll",
+		"spacers=x": "spacers", "stem_length=x": "stem_length", "stem_angle=x": "stem_angle", "bar_roll=0": "bar_roll",
 		"post_insert=x": "post_insert", "rail_offset=x": "rail_offset", "rail_pitch=x": "rail_pitch",
 		"brp_x=-219": "brp_y", "brp_y=713.1": "brp_x", "brp_x=-219&brp_y=": "brp_y", "brp=on": "brp",
 		"grip_x=481": "grip_y", "grip=yes": "grip", "brp_x=NaN&brp_y=713.1": "brp_x",
-		"bar_options=some": "bar_options", "fork_options=some": "fork_options", "view=top": "view",
+		"bar_options=all": "bar_options", "fork_options=some": "fork_options", "view=top": "view",
 	} {
 		_, err := query.ParseBike(mustParseQuery(t, raw))
 		var ie *query.InputError
@@ -278,10 +277,10 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score.Tier != scoring.FitsNeither {
 		t.Errorf("tier = %v", r.Score.Tier)
 	}
-	near(t, "score", r.Score.Total, 47.738465133, 1e-5)
+	near(t, "score", r.Score.Total, 42.332099458, 1e-5)
 	// The submitted saddle sits (+46.3, -41.2) mm from its BRP target, so the
 	// HandGrip target moves with it by that displacement.
-	near(t, "gripR", r.Score.GripR, 15.203783634, 1e-5)
+	near(t, "gripR", r.Score.GripR, 13.948203478, 1e-5)
 	near(t, "brp miss x", r.Score.BrpMissXMm, -46.289307942, 1e-5)
 	near(t, "brp miss y", r.Score.BrpMissYMm, 41.150763154, 1e-5)
 	if r.Fitting == nil {
@@ -304,14 +303,14 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	top := r.Builds.Builds[0]
 	st := top.Placement.Settings
-	if top.Score.Tier != scoring.FitsNeither || top.HandlebarID != "persuader20_800" || top.ForkID != "lithic_carbon_mountain-495x44" ||
+	if top.Score.Tier != scoring.FitsNeither || top.ForkID != "lithic_carbon_mountain-495x44" ||
 		st.StemLengthMm != 120 || st.StemAngleDeg != -30 || st.SpacersMm != 0 {
-		t.Errorf("top build = %v %s %s stem %+v", top.Score.Tier, top.HandlebarID, top.ForkID, st)
+		t.Errorf("top build = %v %s stem %+v", top.Score.Tier, top.ForkID, st)
 	}
 	// The top build's saddle is also off its BRP target, so its grip R is
 	// measured against the moved target; its grip score was already 0 before.
-	near(t, "top total", top.Score.Total, 47.025653716, 1e-5)
-	near(t, "top gripR", top.Score.GripR, 2.995014772, 1e-5)
+	near(t, "top total", top.Score.Total, 41.545548928, 1e-5)
+	near(t, "top gripR", top.Score.GripR, 2.266106569, 1e-5)
 
 	r = eval("stem_length=65&stem_angle=-6")
 	if r.Score != nil || r.Fitting == nil || r.Builds == nil {
@@ -322,8 +321,8 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp || r.SetbackCentered != nil || r.SetbackReach != nil {
 		t.Fatalf("brp off = %+v", r)
 	}
-	near(t, "brp off total", r.Score.Total, 66.381544, 1e-5)
-	near(t, "brp off top total", r.Builds.Builds[0].Score.Total, 56.371644, 1e-5)
+	near(t, "brp off total", r.Score.Total, 60.448875545, 1e-5)
+	near(t, "brp off top total", r.Builds.Builds[0].Score.Total, 74.755259846, 1e-5)
 
 	r = eval("grip=off")
 	if r.Score != nil || r.Builds != nil || r.Fitting == nil || r.SetbackCentered == nil {
@@ -335,12 +334,12 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("both off = %+v", r)
 	}
 
-	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=152.2869755730821&rail_offset=-1.096460277336832&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0")
+	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=152.2869755730821&rail_offset=-1.096460277336832&rail_pitch=5&stem_length=90&stem_angle=-7&spacers=0")
 	if r.Score == nil || r.Score.Tier != scoring.FitsAll {
 		t.Fatalf("krampus score = %+v", r.Score)
 	}
-	near(t, "krampus total", r.Score.Total, 90.966197970, 1e-6)
-	near(t, "krampus gripR", r.Score.GripR, 0.661466370, 1e-6)
+	near(t, "krampus total", r.Score.Total, 93.676492369, 1e-6)
+	near(t, "krampus gripR", r.Score.GripR, 0.608133975, 1e-6)
 	near(t, "krampus miss x", r.Score.BrpMissXMm, 0, 1e-6)
 	near(t, "krampus miss y", r.Score.BrpMissYMm, 0, 1e-6)
 	near(t, "krampus top", r.Builds.Builds[0].Score.Total, r.Score.Total, 1e-9)
@@ -361,10 +360,10 @@ func TestBikeEvaluate(t *testing.T) {
 	if top.Score.Tier != scoring.FitsBRP {
 		t.Errorf("all forks top tier = %v, want %v", top.Score.Tier, scoring.FitsBRP)
 	}
-	near(t, "all forks total", top.Score.Total, 51.601486900, 1e-6)
+	near(t, "all forks total", top.Score.Total, 46.594744165, 1e-6)
 	// The saddle is rail-limited short of its BRP target, which moves the grip
 	// target with it; grip R was already past the zero-score radius of 2.
-	near(t, "all forks gripR", top.Score.GripR, 3.016908235, 1e-6)
+	near(t, "all forks gripR", top.Score.GripR, 2.127814369, 1e-6)
 
 	_, err := mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275").Evaluate(query.RankedBuildLimit)
 	var ie *bounds.InputError

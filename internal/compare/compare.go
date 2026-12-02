@@ -56,9 +56,7 @@ type Request struct {
 	StemClampHeightMm float64
 	Stems             []scoring.StemOption
 	SpacerStepMm      float64
-	Handlebars        []parts.Handlebar // selected bar (len 1 when HasBarOptions is false) or offered bars
-	HasBarOptions     bool              // marks ScoredBuild.HasHandlebarOption when true
-	DynamicBarRoll    pose.Deg
+	Handlebar         parts.Handlebar
 	Target            assembly.FitTarget // requires both BRP and HandGrip
 	Weights           scoring.ScoreWeights
 	TopPerFrame       int // most rows kept per frame; 0 keeps all
@@ -149,9 +147,7 @@ func Rank(req Request) (Ranking, error) {
 		StemClampHeightMm: req.StemClampHeightMm,
 		Stems:             req.Stems,
 		SpacerStepMm:      req.SpacerStepMm,
-		Handlebars:        req.Handlebars,
-		HasHandlebarOpts:  req.HasBarOptions,
-		DynamicBarRollDeg: req.DynamicBarRoll,
+		Handlebar:         req.Handlebar,
 	}
 
 	var expanded []expandedRow
@@ -294,8 +290,8 @@ func (r Request) validate() error {
 	if r.Seatpost == nil {
 		return fmt.Errorf("compare needs a seatpost")
 	}
-	if len(r.Handlebars) == 0 {
-		return fmt.Errorf("compare needs at least one handlebar")
+	if !r.Handlebar.Valid() {
+		return fmt.Errorf("compare needs a handlebar")
 	}
 	if r.Target.BRP == nil {
 		return fmt.Errorf("compare needs a BRP target")

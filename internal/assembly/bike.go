@@ -211,15 +211,12 @@ func (s *SeatedFrameset) DynamicSaddle() parts.SaddlePlacement {
 }
 
 // AttachFront mounts spacers, stem, and handlebar onto s's steerer port,
-// locking the physical handlebar roll turn in DynamicWorld to achieve
-// dynamicBarRollDeg, and returns an immutable Build.
-func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar parts.Handlebar, dynamicBarRollDeg pose.Deg) (*Build, error) {
+// locking the physical handlebar clamp rotation in DynamicWorld so the bar
+// keeps its riding world orientation, and returns an immutable Build.
+func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar parts.Handlebar) (*Build, error) {
 	s.requireValid()
 	if !bar.Valid() {
 		panic("assembly: invalid Handlebar")
-	}
-	if !isFinite(float64(dynamicBarRollDeg)) {
-		return nil, invalidInput(bounds.InputHandlebarRoll, "handlebar roll must be finite, got %v°", dynamicBarRollDeg)
 	}
 	clampedStem, err := parts.MountStem(s.frameset.Steerer(), spacersMm, stem)
 	if err != nil {
@@ -229,7 +226,7 @@ func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar par
 	if err := validatePlacementPoints("stem", stemDyn.HeadTubeTop.Origin(), stemDyn.SteererClamp.Origin(), stemDyn.BarClamp.Origin()); err != nil {
 		return nil, err
 	}
-	rollTurn := parts.BarTurnForWorldRoll(stemDyn.BarClampInWorld.HeadingInDst(), dynamicBarRollDeg)
+	rollTurn := parts.BarTurnForWorldHorizontal(stemDyn.BarClampInWorld.HeadingInDst())
 	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, rollTurn)
 	if err != nil {
 		return nil, err
@@ -239,24 +236,22 @@ func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar par
 		return nil, err
 	}
 	return &Build{
-		seated:            s,
-		stem:              clampedStem,
-		handlebar:         clampedBar,
-		dynamicBarRollDeg: dynamicBarRollDeg,
-		dynStem:           stemDyn,
-		dynHandlebar:      barDyn,
+		seated:       s,
+		stem:         clampedStem,
+		handlebar:    clampedBar,
+		dynStem:      stemDyn,
+		dynHandlebar: barDyn,
 	}, nil
 }
 
 // Build is a complete, immutable, physically clamped bicycle assembly whose
 // joints move rigidly across Static and Dynamic load states.
 type Build struct {
-	seated            *SeatedFrameset
-	stem              parts.ClampedStem
-	handlebar         parts.ClampedHandlebar
-	dynamicBarRollDeg pose.Deg
-	dynStem           parts.StemPlacement
-	dynHandlebar      parts.HandlebarPlacement
+	seated       *SeatedFrameset
+	stem         parts.ClampedStem
+	handlebar    parts.ClampedHandlebar
+	dynStem      parts.StemPlacement
+	dynHandlebar parts.HandlebarPlacement
 }
 
 func (b *Build) requireValid() {
@@ -305,12 +300,6 @@ func (b *Build) Stem() parts.Stem {
 func (b *Build) Handlebar() parts.Handlebar {
 	b.requireValid()
 	return b.handlebar.Handlebar()
-}
-
-// DynamicBarRollDeg returns the fitted handlebar roll in DynamicWorld.
-func (b *Build) DynamicBarRollDeg() pose.Deg {
-	b.requireValid()
-	return b.dynamicBarRollDeg
 }
 
 // DynamicFrameset returns b's precomputed DynamicWorld frameset placement.
@@ -394,7 +383,7 @@ func (b *Build) Place(state bounds.LoadState) Placement {
 	return p
 }
 
-// FittedSettings records the 11 scalar installation inputs of a placed Build
+// FittedSettings records the scalar installation inputs of a placed Build
 // for lossless /bike URL reconstruction and CLI JSON output.
 type FittedSettings struct {
 	ForkA2cMm     float64
@@ -407,7 +396,6 @@ type FittedSettings struct {
 	SpacersMm     float64
 	StemLengthMm  float64
 	StemAngleDeg  pose.Deg
-	BarRollDeg    pose.Deg
 }
 
 func (b *Build) fittedSettings() FittedSettings {
@@ -424,7 +412,6 @@ func (b *Build) fittedSettings() FittedSettings {
 		SpacersMm:     b.stem.Spacers().Value,
 		StemLengthMm:  stem.LengthMm(),
 		StemAngleDeg:  stem.AngleDeg(),
-		BarRollDeg:    b.dynamicBarRollDeg,
 	}
 }
 

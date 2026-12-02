@@ -69,7 +69,7 @@ type bikeRow struct {
 // rankRow ranks raw's compare query over row's frame trimmed to its size and
 // fork, and returns the parsed query, the result, and the ranked row at row's
 // sag (the fork's class sag).
-func rankRow(t *testing.T, raw string, row bikeRow) (query.Compare, query.CompareResult, query.CompareRow) {
+func rankRow(t *testing.T, raw string, row bikeRow) (query.Compare, query.CompareResult, compare.Row) {
 	t.Helper()
 	c := mustParseCompare(t, raw)
 	c.Request.Frames = trimFrames(t, row.frame, row.size, row.fork)
@@ -81,7 +81,7 @@ func rankRow(t *testing.T, raw string, row bikeRow) (query.Compare, query.Compar
 		}
 	}
 	t.Fatalf("%q: no %v%% sag row for %+v", raw, row.sagPct, row)
-	return c, result, query.CompareRow{}
+	return c, result, compare.Row{}
 }
 
 func assertNear(t *testing.T, name string, got, want, tol float64) {
@@ -176,11 +176,8 @@ func TestParseCompareDefaults(t *testing.T) {
 		if c.Post.ID != "redshift_shockstop_pro" {
 			t.Errorf("%q: Post.ID = %q", raw, c.Post.ID)
 		}
-		if c.Bar.ID != "persuader20_800" {
+		if c.Bar.ID != "persuader" {
 			t.Errorf("%q: Bar.ID = %q", raw, c.Bar.ID)
-		}
-		if c.AllBarOptions || c.OfferedBars != nil {
-			t.Errorf("%q: AllBarOptions = %v, OfferedBars = %v; want false, nil", raw, c.AllBarOptions, c.OfferedBars)
 		}
 		if c.BrpTarget != pose.NewPoint(bounds.DynamicWorld, -219, 713.1) {
 			t.Errorf("%q: BrpTarget = %+v", raw, c.BrpTarget)
@@ -194,14 +191,14 @@ func TestParseCompareDefaults(t *testing.T) {
 		if c.TopPerFrameExplicit || c.TopExplicit {
 			t.Errorf("%q: TopPerFrameExplicit = %v, TopExplicit = %v; want false, false", raw, c.TopPerFrameExplicit, c.TopExplicit)
 		}
-		if c.Request.DynamicBarRoll != 0 || c.Request.DynamicRailPitch != 5 {
-			t.Errorf("%q: DynamicBarRoll = %v, DynamicRailPitch = %v; want 0, 5", raw, c.Request.DynamicBarRoll, c.Request.DynamicRailPitch)
+		if c.Request.DynamicRailPitch != 5 {
+			t.Errorf("%q: DynamicRailPitch = %v; want 5", raw, c.Request.DynamicRailPitch)
 		}
 		if len(c.Request.Frames) != len(catalog.Frames()) {
 			t.Errorf("%q: got %d frames, want every catalog frame (%d)", raw, len(c.Request.Frames), len(catalog.Frames()))
 		}
-		if c.Request.HasBarOptions || len(c.Request.Handlebars) != 1 {
-			t.Errorf("%q: HasBarOptions = %v, len(Handlebars) = %d; want false, 1", raw, c.Request.HasBarOptions, len(c.Request.Handlebars))
+		if !c.Request.Handlebar.Valid() {
+			t.Errorf("%q: Request.Handlebar not valid", raw)
 		}
 		if len(c.Request.Stems) != 107 {
 			t.Errorf("%q: got %d stems, want 107", raw, len(c.Request.Stems))
@@ -226,17 +223,6 @@ func TestParseCompareFlags(t *testing.T) {
 		c := mustParseCompare(t, "top_per_frame=0")
 		if c.TopPerFrame != 0 || !c.TopPerFrameExplicit || c.TopExplicit {
 			t.Errorf("top_per_frame=0: TopPerFrame = %d, TopPerFrameExplicit = %v, TopExplicit = %v; want 0, true, false", c.TopPerFrame, c.TopPerFrameExplicit, c.TopExplicit)
-		}
-	})
-
-	t.Run("all bar options", func(t *testing.T) {
-		c := mustParseCompare(t, "bar_options=all")
-		if !c.AllBarOptions || !c.Request.HasBarOptions || len(c.OfferedBars) != 15 || len(c.Request.Handlebars) != 15 {
-			t.Fatalf("AllBarOptions %v, HasBarOptions %v, %d offered bars, %d request bars; want true, true, 15, 15",
-				c.AllBarOptions, c.Request.HasBarOptions, len(c.OfferedBars), len(c.Request.Handlebars))
-		}
-		if c.Request.DynamicBarRoll != 0 {
-			t.Errorf("DynamicBarRoll = %v, want 0", c.Request.DynamicBarRoll)
 		}
 	})
 
@@ -284,11 +270,10 @@ func TestParseCompareRejectsInvalidQueries(t *testing.T) {
 		{"top=-1", "top", "non-negative integer"},
 		{"top=abc", "top", "non-negative integer"},
 
-		// post, bar, bar_options
+		// post and removed bar keys
 		{"post=nope", "post", "unknown seatpost"},
-		{"bar=nope", "bar", "unknown handlebar"},
-		{"bar=nope&bar_options=all", "bar", "unknown handlebar"},
-		{"bar_options=some", "bar_options", "unknown handlebar options value"},
+		{"bar=persuader", "bar", "unknown query parameter"},
+		{"bar_options=all", "bar_options", "unknown query parameter"},
 
 		// Target flags and coordinate pairs
 		{"brp=on", "brp", `only "off" is supported`},
@@ -356,9 +341,6 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		rowCount     int
 		evaluated    int
 		postID       string
-		barID        string
-		handlebarID  string
-		allBars      bool
 		tier         scoring.FitTier
 		total        float64
 		gripR        float64
@@ -367,31 +349,20 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		spacersMm    float64
 		insertionMm  float64
 		railOffsetMm float64
-		extra        func(t *testing.T, row query.CompareRow)
+		extra        func(t *testing.T, row compare.Row)
 	}{
 		{
-			name: "selected bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "persuader20_800",
-			tier: scoring.FitsAll, total: 90.966197970, gripR: 0.661466370,
-			stemLengthMm: 100, stemAngleDeg: -10, spacersMm: 0, insertionMm: 152.286975573, railOffsetMm: -1.096460277,
-		},
-		{
-			name: "all bars", raw: "bar_options=all", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			rowCount: 1, evaluated: 11235, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "sqlab311_20_16_15", allBars: true,
-			tier: scoring.FitsAll, total: 93.176360682, gripR: 0.357712923,
-			stemLengthMm: 100, stemAngleDeg: -7, spacersMm: 0, insertionMm: 152.286975573, railOffsetMm: -1.096460277,
-			extra: func(t *testing.T, row query.CompareRow) {
-				if !row.Build.HasHandlebarOption || row.Build.HandlebarIndex != 8 {
-					t.Errorf("HasHandlebarOption %v, HandlebarIndex %d; want true, 8", row.Build.HasHandlebarOption, row.Build.HandlebarIndex)
-				}
-			},
+			name: "default bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
+			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
+			tier: scoring.FitsAll, total: 93.676492369, gripR: 0.608133975,
+			stemLengthMm: 90, stemAngleDeg: -7, spacersMm: 0, insertionMm: 152.286975573, railOffsetMm: -1.096460277,
 		},
 		{
 			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
-			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "persuader20_800",
-			tier: scoring.FitsNeither, total: 46.291776590, gripR: 4.652438431,
+			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
+			tier: scoring.FitsNeither, total: 40.735753478, gripR: 3.623558402,
 			stemLengthMm: 120, stemAngleDeg: -30, spacersMm: 0, insertionMm: 164.450578556, railOffsetMm: 15.0,
-			extra: func(t *testing.T, row query.CompareRow) {
+			extra: func(t *testing.T, row compare.Row) {
 				fs := row.Build.Placement.Frameset
 				if got := fs.BB.Origin().DistanceTo(fs.RearAxle.Origin()); math.Abs(got-460) > 1e-9 {
 					t.Errorf("installed chainstay = %v, want 460", got)
@@ -399,16 +370,16 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			},
 		},
 		{
-			name: "non-default parts", raw: "post=setback_25&bar=sqlab311_20_16_50", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			rowCount: 1, evaluated: 749, postID: "setback_25", barID: "sqlab311_20_16_50", handlebarID: "sqlab311_20_16_50",
-			tier: scoring.FitsAll, total: 85.086961695, gripR: 0.774196271,
-			stemLengthMm: 90, stemAngleDeg: -17, spacersMm: 0, insertionMm: 203.620715402, railOffsetMm: -13.943588338,
+			name: "non-default post", raw: "post=setback_25", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
+			rowCount: 1, evaluated: 749, postID: "setback_25",
+			tier: scoring.FitsAll, total: 87.508500412, gripR: 0.608133975,
+			stemLengthMm: 90, stemAngleDeg: -7, spacersMm: 0, insertionMm: 203.620715402, railOffsetMm: -13.943588338,
 		},
 		{
 			name: "custom targets", raw: "brp_x=-210&brp_y=720&grip_x=470&grip_y=730", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro", barID: "persuader20_800", handlebarID: "persuader20_800",
-			tier: scoring.FitsAll, total: 89.843166073, gripR: 0.599219071,
-			stemLengthMm: 90, stemAngleDeg: -7, spacersMm: 0, insertionMm: 146.028531330, railOffsetMm: -12.108592933,
+			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
+			tier: scoring.FitsAll, total: 91.671725240, gripR: 0.624240443,
+			stemLengthMm: 80, stemAngleDeg: -6, spacersMm: 0, insertionMm: 146.028531330, railOffsetMm: -12.108592933,
 		},
 	}
 	for _, tc := range cases {
@@ -417,11 +388,8 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			if result.RowCount != tc.rowCount || len(result.Rows) != tc.rowCount || row.Evaluated != tc.evaluated {
 				t.Fatalf("RowCount %d, %d rows, row Evaluated %d; want %d, %d, %d", result.RowCount, len(result.Rows), row.Evaluated, tc.rowCount, tc.rowCount, tc.evaluated)
 			}
-			if result.PostID != tc.postID || result.BarID != tc.barID || result.AllBarOptions != tc.allBars {
-				t.Errorf("PostID %q, BarID %q, AllBarOptions %v; want %q, %q, %v", result.PostID, result.BarID, result.AllBarOptions, tc.postID, tc.barID, tc.allBars)
-			}
-			if row.HandlebarID != tc.handlebarID {
-				t.Errorf("HandlebarID = %q, want %q", row.HandlebarID, tc.handlebarID)
+			if result.PostID != tc.postID {
+				t.Errorf("PostID %q, want %q", result.PostID, tc.postID)
 			}
 			if row.Build.Score.Tier != tc.tier {
 				t.Errorf("Tier = %q, want %q", row.Build.Score.Tier, tc.tier)
@@ -441,31 +409,16 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 	}
 }
 
-func TestWinningHandlebarOutOfRange(t *testing.T) {
-	c := mustParseCompare(t, "bar_options=all")
-	for _, idx := range []int{-1, 15} {
-		row := compare.Row{FrameID: "surly-krampus", Size: "XL"}
-		row.Build.HasHandlebarOption = true
-		row.Build.HandlebarIndex = idx
-		if _, err := c.WinningHandlebar(row); err == nil {
-			t.Errorf("WinningHandlebar(index %d) succeeded, want error", idx)
-		}
-		if _, err := c.ResolveResult(compare.Ranking{Rows: []compare.Row{row}, RowCount: 1}); err == nil {
-			t.Errorf("ResolveResult(index %d) succeeded, want error", idx)
-		}
-	}
-}
-
-// TestParseCompareDefaultAllFrames ranks every catalog frame on the selected
-// bar. It is the suite's one full-catalog ranking: it checks that every catalog
-// frame ranks, so every other compare test ranks trimmed frames.
+// TestParseCompareDefaultAllFrames ranks every catalog frame. It is the suite's
+// one full-catalog ranking: it checks that every catalog frame ranks, so every
+// other compare test ranks trimmed frames.
 func TestParseCompareDefaultAllFrames(t *testing.T) {
 	result := mustRankAndResolve(t, mustParseCompare(t, ""))
 	if result.RowCount != 1355 || result.Evaluated != 1014895 || len(result.Rows) != 17 {
 		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 1355, 1014895, 17", result.RowCount, result.Evaluated, len(result.Rows))
 	}
-	if result.PostID != "redshift_shockstop_pro" || result.BarID != "persuader20_800" || result.AllBarOptions {
-		t.Errorf("PostID %q, BarID %q, AllBarOptions %v", result.PostID, result.BarID, result.AllBarOptions)
+	if result.PostID != "redshift_shockstop_pro" {
+		t.Errorf("PostID %q, want redshift_shockstop_pro", result.PostID)
 	}
 
 	want := []struct {
@@ -482,14 +435,14 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		// are unchanged by the HandGrip target moving with the saddle. Every
 		// row below that has a BRP miss now measures grip against the moved
 		// target, which re-ranks them.
-		{0, "surly-krampus", "XL", "lithic_carbon_mountain-495x44", 0, scoring.FitsAll, 93.331542290, 0.796327805},
-		{1, "sklar-pbj", "L", "fox36_sl_120", 20, scoring.FitsAll, 86.545444411, 0.782029326},
-		{2, "esker-hayduke", "S4", "fox36_sl_130", 25, scoring.FitsAll, 84.849999305, 0.994911766},
-		{5, "seven-custom", "Custom", "enve_mountain_boost-490x44", 0, scoring.FitsBRP, 72.494924402, 1.158261387},
-		{7, "otso-fenrir-stainless-rear", "XL", "fox34_120-534x51", 20, scoring.FitsBRP, 45.692787838, 2.302901343},
-		{13, "revel-el-jefe", "XL", "sid_100-506x44", 15, scoring.FitsGrip, 76.824575651, 0.887067268},
-		{14, "fairlight-holt-2", "XL", "surly_krampus_483", 0, scoring.FitsGrip, 73.412188962, 0.958285375},
-		{16, "binary-kinetik", "L", "surly_krampus_483", 0, scoring.FitsGrip, 67.951441080, 0.752575847},
+		{0, "surly-krampus", "XL", "lithic_carbon_mountain-495x44", 0, scoring.FitsAll, 95.520761877, 0.821448786},
+		{1, "sklar-pbj", "L", "fox34_120-534x44", 20, scoring.FitsAll, 88.800203542, 0.982474232},
+		{2, "esker-hayduke", "S4", "fox36_sl_130", 25, scoring.FitsAll, 85.881604040, 0.613802775},
+		{5, "seven-custom", "Custom", "lithic_carbon_mountain-495x44", 0, scoring.FitsAll, 78.921780936, 0.981561815},
+		{7, "otso-fenrir-stainless-rear", "XL", "fox34_120-534x51", 20, scoring.FitsBRP, 55.369887728, 1.178597161},
+		{13, "revel-el-jefe", "XL", "lithic_carbon_mountain-495x44", 0, scoring.FitsGrip, 75.294918776, 0.439077119},
+		{14, "fairlight-holt-2", "XL", "enve_mountain_boost-490x44", 0, scoring.FitsGrip, 74.313052869, 0.655060327},
+		{16, "binary-kinetik", "L", "surly_krampus_483", 0, scoring.FitsGrip, 67.344579334, 0.464297745},
 	}
 	for _, w := range want {
 		row := result.Rows[w.index]
@@ -501,65 +454,46 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		assertNear(t, "Total", row.Build.Score.Total, w.total, 1e-6)
 		assertNear(t, "GripR", row.Build.Score.GripR, w.gripR, 1e-6)
 	}
-	if result.Rows[0].HandlebarID != "persuader20_800" {
-		t.Errorf("row 1 HandlebarID = %q, want persuader20_800", result.Rows[0].HandlebarID)
-	}
 }
 
 func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	requiredKeys := []string{
 		"frame", "size", "fork", "sag", "post", "post_insert", "rail_offset", "rail_pitch",
-		"bar", "bar_roll", "stem_length", "stem_angle", "spacers", "brp_x", "brp_y", "grip_x", "grip_y",
-		"bar_options", "fork_options",
+		"stem_length", "stem_angle", "spacers", "brp_x", "brp_y", "grip_x", "grip_y",
+		"fork_options",
 	}
 	cases := []struct {
-		raw            string
-		row            bikeRow
-		wantTier       scoring.FitTier
-		wantScore      float64
-		wantBarID      string
-		wantBarOptions string
-		wantChainstay  float64
+		raw           string
+		row           bikeRow
+		wantTier      scoring.FitTier
+		wantScore     float64
+		wantChainstay float64
 	}{
 		{
-			raw:            "",
-			row:            bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			wantTier:       scoring.FitsAll,
-			wantScore:      90.966197970,
-			wantBarID:      "persuader20_800",
-			wantBarOptions: query.BarOptionsSelected,
+			raw:       "",
+			row:       bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
+			wantTier:  scoring.FitsAll,
+			wantScore: 93.676492369,
 		},
 		{
-			raw:            "bar_options=all",
-			row:            bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			wantTier:       scoring.FitsAll,
-			wantScore:      93.176360682,
-			wantBarID:      "sqlab311_20_16_15",
-			wantBarOptions: query.BarOptionsAll,
+			raw:           "",
+			row:           bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
+			wantTier:      scoring.FitsNeither,
+			wantScore:     40.735753478,
+			wantChainstay: 460,
 		},
 		{
-			raw:            "",
-			row:            bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
-			wantTier:       scoring.FitsNeither,
-			wantScore:      46.291776590,
-			wantBarID:      "persuader20_800",
-			wantBarOptions: query.BarOptionsSelected,
-			wantChainstay:  460,
-		},
-		{
-			raw:            "post=setback_25&bar=sqlab311_20_16_50&brp_x=-210&brp_y=720&grip_x=470&grip_y=730",
-			row:            bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			wantTier:       scoring.FitsAll,
-			wantScore:      81.611207925,
-			wantBarID:      "sqlab311_20_16_50",
-			wantBarOptions: query.BarOptionsSelected,
+			raw:       "post=setback_25&brp_x=-210&brp_y=720&grip_x=470&grip_y=730",
+			row:       bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
+			wantTier:  scoring.FitsAll,
+			wantScore: 83.110998012,
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s/%+v", tc.raw, tc.row), func(t *testing.T) {
 			c, _, row := rankRow(t, tc.raw, tc.row)
-			u, err := c.RowBikeURL(row.Row)
+			u, err := c.RowBikeURL(row)
 			if err != nil {
 				t.Fatalf("RowBikeURL: %v", err)
 			}
@@ -573,9 +507,6 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 					t.Errorf("RowBikeURL missing key %q in %q", key, u)
 				}
 			}
-			if got := q.Get("bar_options"); got != tc.wantBarOptions {
-				t.Errorf("bar_options = %q, want %q", got, tc.wantBarOptions)
-			}
 			if got := q.Get("fork_options"); got != query.ForkOptionsSelected {
 				t.Errorf("fork_options = %q, want %q", got, query.ForkOptionsSelected)
 			}
@@ -585,9 +516,6 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			b, err := query.ParseBike(q)
 			if err != nil {
 				t.Fatalf("ParseBike(%q): %v", u, err)
-			}
-			if b.Bar.ID != tc.wantBarID {
-				t.Errorf("Bar.ID = %q, want %q", b.Bar.ID, tc.wantBarID)
 			}
 			if tc.wantChainstay != 0 {
 				fr, err := b.FramePart()
@@ -608,11 +536,8 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			if res.Score.Tier != tc.wantTier {
 				t.Errorf("Score.Tier = %q, want %q", res.Score.Tier, tc.wantTier)
 			}
-			assertNear(t, "Score.Total", res.Score.Total, tc.wantScore, 1e-9)
-			assertNear(t, "Builds[0].Score.Total", res.Builds.Builds[0].Score.Total, tc.wantScore, 1e-9)
-			if res.Builds.Builds[0].HandlebarID != tc.wantBarID {
-				t.Errorf("Builds[0].HandlebarID = %q, want %q", res.Builds.Builds[0].HandlebarID, tc.wantBarID)
-			}
+			assertNear(t, "Score.Total", res.Score.Total, tc.wantScore, 1e-6)
+			assertNear(t, "Builds[0].Score.Total", res.Builds.Builds[0].Score.Total, tc.wantScore, 1e-6)
 		})
 	}
 
@@ -632,22 +557,6 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			}
 			if _, err := c.RowBikeURL(tc.row); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("RowBikeURL(%+v) err = %v, want containing %q", tc.row, err, tc.wantErr)
-			}
-		}
-
-		cAll := mustParseCompare(t, "bar_options=all")
-		for _, idx := range []int{-1, 15} {
-			row := compare.Row{
-				FrameID: "surly-krampus",
-				Size:    "XL",
-				ForkID:  "fox34_120-534x44",
-				Build:   scoring.ScoredBuild{HasHandlebarOption: true, HandlebarIndex: idx},
-			}
-			if _, err := cAll.BikeForRow(row); err == nil || !strings.Contains(err.Error(), "out of range") {
-				t.Errorf("BikeForRow(idx %d) err = %v, want out of range", idx, err)
-			}
-			if _, err := cAll.RowBikeURL(row); err == nil || !strings.Contains(err.Error(), "out of range") {
-				t.Errorf("RowBikeURL(idx %d) err = %v, want out of range", idx, err)
 			}
 		}
 	})

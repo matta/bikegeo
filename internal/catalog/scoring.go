@@ -4,15 +4,13 @@ package catalog
 
 import "github.com/matta/bikegeo/internal/scoring"
 
-// DefaultScoreWeights returns the 10-attribute scoring weights (total 32;
-// 20 when no BRP target is set).
+// DefaultScoreWeights returns the attribute scoring weights.
 func DefaultScoreWeights() scoring.ScoreWeights {
 	return scoring.ScoreWeights{
 		HandGrip:         6,
 		SaddleBrpY:       6,
 		SaddleBrpX:       4,
 		Stem:             5,
-		HandlebarSweep:   3,
 		Spacers:          2,
 		SaddleRailOffset: 2,
 		RcWbRatio:        2,

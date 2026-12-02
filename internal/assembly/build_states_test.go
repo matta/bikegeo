@@ -35,15 +35,9 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewStem: %v", err)
 	}
-	bar, err := parts.NewHandlebar(persuader800Dims())
-	if err != nil {
-		t.Fatalf("NewHandlebar: %v", err)
-	}
+	bar := catalog.DefaultHandlebar().Part
 
-	const (
-		dynamicRailPitch pose.Deg = 5.0
-		dynamicBarRoll   pose.Deg = 7.5
-	)
+	const dynamicRailPitch pose.Deg = 5.0
 
 	rear, err := assembly.OpenRearCockpit(fs, post, saddle, dynamicRailPitch)
 	if err != nil {
@@ -58,7 +52,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	if err != nil || len(limited) != 0 {
 		t.Fatalf("reachable BRP fit: limited by %v, err %v", limited, err)
 	}
-	build, err := seated.AttachFront(20.0, stem, bar, dynamicBarRoll)
+	build, err := seated.AttachFront(20.0, stem, bar)
 	if err != nil {
 		t.Fatalf("AttachFront: %v", err)
 	}
@@ -72,8 +66,8 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	assertNear(t, "dynamic RailClamp heading", float64(dyn.Saddle.RailClamp.HeadingDeg()), float64(dynamicRailPitch), 1e-12)
 	assertNear(t, "dynamic BRP heading", float64(dyn.Saddle.BRP.HeadingDeg()), float64(dynamicRailPitch), 1e-12)
 	assertNear(t, "dynamic SitBones heading", float64(dyn.Saddle.SitBones.HeadingDeg()), float64(dynamicRailPitch), 1e-12)
-	assertNear(t, "dynamic BarCenter heading", float64(dyn.Handlebar.BarCenter.HeadingDeg()), float64(-dynamicBarRoll), 1e-12)
-	assertNear(t, "dynamic HandGrip heading", float64(dyn.Handlebar.HandGrip.HeadingDeg()), float64(-dynamicBarRoll), 1e-12)
+	assertNear(t, "dynamic BarCenter heading", float64(dyn.Handlebar.BarCenter.HeadingDeg()), 0.0, 1e-12)
+	assertNear(t, "dynamic HandGrip heading", float64(dyn.Handlebar.HandGrip.HeadingDeg()), 0.0, 1e-12)
 
 	if dyn.Bounds.SeatpostInsertion.Field != bounds.InputSeatpostInsertion {
 		t.Errorf("SeatpostInsertion bound = %+v", dyn.Bounds.SeatpostInsertion)
@@ -121,10 +115,10 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	if build.Seatpost().TotalLengthMm() != 350.0 || build.Saddle().RailLengthMm() != 60 {
 		t.Errorf("unexpected Seatpost or Saddle on Build")
 	}
-	if build.DynamicRailPitchDeg() != dynamicRailPitch || build.DynamicBarRollDeg() != dynamicBarRoll {
-		t.Errorf("dynamic angles = (%v, %v), want (%v, %v)", build.DynamicRailPitchDeg(), build.DynamicBarRollDeg(), dynamicRailPitch, dynamicBarRoll)
+	if build.DynamicRailPitchDeg() != dynamicRailPitch {
+		t.Errorf("dynamic rail pitch = %v, want %v", build.DynamicRailPitchDeg(), dynamicRailPitch)
 	}
-	if build.Stem().LengthMm() != 60.0 || build.Handlebar().Dimensions().BacksweepDeg != persuader800Dims().BacksweepDeg {
+	if build.Stem().LengthMm() != 60.0 || build.Handlebar().GripInBar() != bar.GripInBar() {
 		t.Errorf("unexpected Stem or Handlebar on Build")
 	}
 	if build.DynamicFrameset().HeadTubeTop != dyn.Frameset.HeadTubeTop ||
@@ -225,8 +219,8 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 
 	assertNear(t, "static BRP heading = dynamic + pitchDelta",
 		float64(stat.Saddle.BRP.HeadingDeg()), float64(dynamicRailPitch+pitchDelta), 1e-12)
-	assertNear(t, "static HandGrip heading = -dynamicBarRoll + pitchDelta",
-		float64(stat.Handlebar.HandGrip.HeadingDeg()), float64(-dynamicBarRoll+pitchDelta), 1e-12)
+	assertNear(t, "static HandGrip heading = pitchDelta",
+		float64(stat.Handlebar.HandGrip.HeadingDeg()), float64(pitchDelta), 1e-12)
 
 	assertNear(t, "dyn Summary.SaddleHeightMm", dyn.Summary.SaddleHeightMm, dyn.SaddleHeightMm(), 1e-12)
 	assertNear(t, "stat Summary.BrpToGripDistMm", stat.Summary.BrpToGripDistMm, stat.BrpToGripDistMm(), 1e-12)
@@ -236,7 +230,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewBoundedRange: %v", err)
 	}
-	front, err := assembly.OpenFrontCockpit(seated, -6, 40, lenRange, bar, dynamicBarRoll)
+	front, err := assembly.OpenFrontCockpit(seated, -6, 40, lenRange, bar)
 	if err != nil {
 		t.Fatalf("OpenFrontCockpit: %v", err)
 	}
@@ -314,7 +308,6 @@ func TestOtsoFenrirRearAndFrontCockpitsIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlaceBike Fox 34: %v", err)
 	}
-	assertNear(t, "HandLateralMm", foxBike.Handlebar.HandLateralMm, 330.0, 1e-12)
 	st := foxSetup.Stem
 	assertNear(t, "stack distance", foxBike.Frameset.HeadTubeTop.Origin().DistanceTo(foxBike.Stem.SteererClamp.Origin()), st.UpperStackMm+st.SpacersMm+st.ClampHeightMm/2.0, 1e-9)
 	assertNear(t, "stem length", foxBike.Stem.SteererClamp.Origin().DistanceTo(foxBike.Stem.BarClamp.Origin()), st.LengthMm, 1e-9)

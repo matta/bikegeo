@@ -119,6 +119,18 @@ func TestPointDisplacements(t *testing.T) {
 		t.Errorf("negated vector = %v, want %v", got, want)
 	}
 	assertNear(t, "dot product", move.Dot(adjustment), -10, 1e-12)
+
+	rot90 := pose.NewVector(staticWorld, 3, 4).RotateInto(testWorld, 90)
+	if rot90.CoordinateSystem() != testWorld {
+		t.Fatalf("RotateInto coordinate system = %s, want %s", rot90.CoordinateSystem(), testWorld)
+	}
+	assertNear(t, "RotateInto(90).X", rot90.X(), -4, 1e-12)
+	assertNear(t, "RotateInto(90).Y", rot90.Y(), 3, 1e-12)
+	assertNear(t, "RotateInto preserves norm", rot90.Norm(), 5, 1e-12)
+
+	roundTrip := rot90.RotateInto(staticWorld, -90)
+	assertNear(t, "RotateInto round-trip X", roundTrip.X(), 3, 1e-12)
+	assertNear(t, "RotateInto round-trip Y", roundTrip.Y(), 4, 1e-12)
 }
 
 func TestFaceSetsAbsoluteHeading(t *testing.T) {
@@ -218,6 +230,8 @@ func TestCoordinateSystemNegativeSafeguards(t *testing.T) {
 	assertPanicsWith(t, "zero Point.Sub", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPt.Sub(pose.Origin(testWorld)) })
 	assertPanicsWith(t, "zero Point.MarshalJSON", "uninitialized zero-value CoordinateSystem", func() { _, _ = json.Marshal(zeroPt) })
 	assertPanicsWith(t, "zero Vector.Norm", "uninitialized zero-value CoordinateSystem", func() { _ = zeroVector.Norm() })
+	assertPanicsWith(t, "zero Vector.RotateInto", "uninitialized zero-value CoordinateSystem", func() { _ = zeroVector.RotateInto(testWorld, 10) })
+	assertPanicsWith(t, "Vector.RotateInto zero dst", "uninitialized zero-value CoordinateSystem", func() { _ = pose.NewVector(testWorld, 1, 0).RotateInto(zeroSystem, 10) })
 	assertPanicsWith(t, "zero Heading.Deg", "uninitialized zero-value CoordinateSystem", func() { _ = zeroHeading.Deg() })
 	assertPanicsWith(t, "zero Pose.Advance", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPose.Advance(10) })
 	assertPanicsWith(t, "zero Pose.MarshalJSON", "uninitialized zero-value CoordinateSystem", func() { _, _ = json.Marshal(zeroPose) })

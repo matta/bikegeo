@@ -1,10 +1,12 @@
 package catalog_test
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
@@ -130,33 +132,73 @@ func TestForks(t *testing.T) {
 	}
 }
 
-// TestHandlebars checks the 15 catalog handlebars construct valid Handlebar parts.
-func TestHandlebars(t *testing.T) {
-	bars := catalog.Handlebars()
-	if len(bars) != 15 {
-		t.Fatalf("got %d handlebars, want 15", len(bars))
+// TestDefaultHandlebar checks the measured Tumbleweed Persuader 20° handlebar,
+// including that unloading Matt's Fenrir from Dynamic to Static rotates the
+// rigidly clamped bar back to the measured static clamp-to-HB vector.
+func TestDefaultHandlebar(t *testing.T) {
+	bar := catalog.DefaultHandlebar()
+	if bar.ID != "persuader" || bar.Name != "Tumbleweed Persuader 20°" {
+		t.Errorf("DefaultHandlebar() = (%q, %q)", bar.ID, bar.Name)
 	}
-	if bars[0].ID != "persuader20_800" {
-		t.Errorf("first handlebar = %q, want persuader20_800", bars[0].ID)
+	if bar.Part.GripInBar().CoordinateSystem() != parts.HandlebarLocal {
+		t.Errorf("GripInBar system = %s", bar.Part.GripInBar().CoordinateSystem())
 	}
-	seen := map[string]bool{}
 	barClamp := parts.BarClampPort{
 		ClampInParent: pose.OriginPose(bounds.DynamicWorld).Anchor(parts.StemLocal),
 	}
-	for _, bar := range bars {
-		if seen[bar.ID] {
-			t.Errorf("duplicate handlebar ID %q", bar.ID)
-		}
-		seen[bar.ID] = true
-		if bar.Part.Dimensions().GripInsetMm != 80.0 {
-			t.Errorf("handlebar %q GripInsetMm = %v, want 80", bar.ID, bar.Part.Dimensions().GripInsetMm)
-		}
-		if bar.Part.GripInBar().CoordinateSystem() != parts.HandlebarLocal {
-			t.Errorf("handlebar %q GripInBar system = %s", bar.ID, bar.Part.GripInBar().CoordinateSystem())
-		}
-		if _, err := parts.MountHandlebar(barClamp, bar.Part, 0); err != nil {
-			t.Errorf("handlebar %q does not mount: %v", bar.ID, err)
-		}
+	if _, err := parts.MountHandlebar(barClamp, bar.Part, 0); err != nil {
+		t.Errorf("DefaultHandlebar does not mount: %v", err)
+	}
+
+	// Place Matt's Fenrir (size L rear chip, 110 mm SID at 16 mm = 14.545% sag)
+	// and verify that Dynamic installs the riding orientation and Static
+	// rotates rigidly back to the measured (−57.7, +36.0) mm vector.
+	frame, ok := catalog.FrameByID("otso-fenrir-stainless-rear")
+	if !ok {
+		t.Fatal("missing otso-fenrir-stainless-rear")
+	}
+	sz, ok := frame.Size("L")
+	if !ok {
+		t.Fatal("missing size L")
+	}
+	fr, err := frame.InstalledFrame(sz)
+	if err != nil {
+		t.Fatalf("InstalledFrame: %v", err)
+	}
+	fkOpts, ok := frame.LookupFork("sid_d1_110")
+	if !ok || len(fkOpts) != 1 {
+		t.Fatalf("LookupFork(sid_d1_110) = %d, %v", len(fkOpts), ok)
+	}
+	fk, err := fkOpts[0].PhysicalFork(16.0 / 110.0 * 100.0)
+	if err != nil {
+		t.Fatalf("PhysicalFork: %v", err)
+	}
+	fs, err := assembly.MateFrameset(fr, fr.DefaultLowerCup(), parts.DefaultUpperStackMm, fk, assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm})
+	if err != nil {
+		t.Fatalf("MateFrameset: %v", err)
+	}
+	post, _ := catalog.SeatpostByID(catalog.DefaultSeatpostID)
+	saddle := catalog.DefaultSaddle().Part
+	rear, err := assembly.OpenRearCockpit(fs, post.Part, saddle, saddle.LevelRailPitchDeg())
+	if err != nil {
+		t.Fatalf("OpenRearCockpit: %v", err)
+	}
+	seated, err := rear.Clamp(126, 0)
+	if err != nil {
+		t.Fatalf("Clamp rear: %v", err)
+	}
+	stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, 90, 6)
+	if err != nil {
+		t.Fatalf("NewStem: %v", err)
+	}
+	build, err := seated.AttachFront(20, stem, bar.Part)
+	if err != nil {
+		t.Fatalf("AttachFront: %v", err)
+	}
+	stat := build.Place(bounds.Static)
+	statVec := stat.Handlebar.HandGrip.Origin().Sub(stat.Handlebar.BarClamp.Origin())
+	if math.Abs(statVec.X()-(-57.7)) > 0.05 || math.Abs(statVec.Y()-36.0) > 0.05 {
+		t.Errorf("Fenrir static clamp->HB = (%.3f, %.3f) mm, want (-57.7, 36.0) ± 0.05 mm", statVec.X(), statVec.Y())
 	}
 }
 
@@ -252,14 +294,6 @@ func TestDefaultSaddleAndTargets(t *testing.T) {
 // TestCatalogDefaultsAndLookups checks the default part IDs, ID lookups, and
 // default stem dimensions.
 func TestCatalogDefaultsAndLookups(t *testing.T) {
-	bar, ok := catalog.HandlebarByID(catalog.DefaultHandlebarID)
-	if !ok || bar.ID != "persuader20_800" {
-		t.Errorf("HandlebarByID(%q) = %q, %v; want persuader20_800, true", catalog.DefaultHandlebarID, bar.ID, ok)
-	}
-	if _, ok := catalog.HandlebarByID("missing"); ok {
-		t.Errorf("HandlebarByID(missing) ok = true, want false")
-	}
-
 	post, ok := catalog.SeatpostByID(catalog.DefaultSeatpostID)
 	if !ok || post.ID != "redshift_shockstop_pro" {
 		t.Errorf("SeatpostByID(%q) = %q, %v; want redshift_shockstop_pro, true", catalog.DefaultSeatpostID, post.ID, ok)

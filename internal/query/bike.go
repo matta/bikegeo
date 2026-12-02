@@ -57,7 +57,6 @@ type BikeParams struct {
 	SpacersMm     float64
 	StemLengthMm  float64
 	StemAngleDeg  pose.Deg
-	BarRollDeg    pose.Deg
 	PostInsertMm  float64
 	RailOffsetMm  float64
 	RailPitchDeg  pose.Deg
@@ -72,7 +71,6 @@ func paramsFromSettings(s assembly.FittedSettings) BikeParams {
 		SpacersMm:     s.SpacersMm,
 		StemLengthMm:  s.StemLengthMm,
 		StemAngleDeg:  s.StemAngleDeg,
-		BarRollDeg:    s.BarRollDeg,
 		PostInsertMm:  s.PostInsertMm,
 		RailOffsetMm:  s.RailOffsetMm,
 		RailPitchDeg:  s.RailPitchDeg,
@@ -91,17 +89,15 @@ type Bike struct {
 	View           string // ViewBike, ViewSeat, or ViewStem
 	BrpTarget      *pose.Point
 	GripTarget     *pose.Point
-	AllBarOptions  bool
 	AllForkOptions bool
 	Params         BikeParams
 }
 
 // BikeScoredBuild pairs a ranked scoring.ScoredBuild with the build's catalog
-// handlebar and fork IDs. Embedding ScoredBuild flattens its JSON fields.
+// fork ID. Embedding ScoredBuild flattens its JSON fields.
 type BikeScoredBuild struct {
 	scoring.ScoredBuild
-	HandlebarID string
-	ForkID      string
+	ForkID string
 }
 
 // BikeBuildRanking is the catalog-resolved ranked builds list for /bike and
@@ -117,9 +113,7 @@ type BikeResult struct {
 	FrameID         string
 	Size            string
 	ForkID          string
-	BarID           string
 	PostID          string
-	AllBarOptions   bool
 	AllForkOptions  bool
 	Placement       assembly.Placement
 	Score           *scoring.BuildScore          // non-nil when HandGrip target is set and stem is in catalog
@@ -133,11 +127,11 @@ type BikeResult struct {
 var knownBikeKeys = []string{
 	"frame", "size",
 	"fork", "fork_a2c", "cup", "sag",
-	"bar", "spacers", "stem_length", "stem_angle", "bar_roll",
+	"spacers", "stem_length", "stem_angle",
 	"post", "post_insert", "rail_offset", "rail_pitch",
 	"brp_x", "brp_y", "brp",
 	"grip_x", "grip_y", "grip",
-	"bar_options", "fork_options",
+	"fork_options",
 	"view",
 	"prev_frame", "prev_size", "prev_fork", "prev_post",
 }
@@ -203,14 +197,7 @@ func ParseBike(q url.Values) (Bike, error) {
 		return Bike{}, err
 	}
 
-	barID := strings.TrimSpace(q.Get("bar"))
-	if barID == "" {
-		barID = catalog.DefaultHandlebarID
-	}
-	bar, ok := catalog.HandlebarByID(barID)
-	if !ok {
-		return Bike{}, &InputError{Field: "bar", Err: fmt.Errorf("unknown handlebar %q", barID)}
-	}
+	bar := catalog.DefaultHandlebar()
 	postID := strings.TrimSpace(q.Get("post"))
 	if postID == "" {
 		postID = catalog.DefaultSeatpostID
@@ -243,10 +230,6 @@ func ParseBike(q url.Values) (Bike, error) {
 	if err != nil {
 		return Bike{}, err
 	}
-	barRoll, err := parseFloatOrDefault(q, "bar_roll", 0, "handlebar roll")
-	if err != nil {
-		return Bike{}, err
-	}
 	railOffset, err := parseFloatOrDefault(q, "rail_offset", 0, "saddle rail offset")
 	if err != nil {
 		return Bike{}, err
@@ -265,7 +248,7 @@ func ParseBike(q url.Values) (Bike, error) {
 		return Bike{}, err
 	}
 
-	allBars, allForks, view, err := parseBikeOptionsAndView(q)
+	allForks, view, err := parseBikeOptionsAndView(q)
 	if err != nil {
 		return Bike{}, err
 	}
@@ -275,7 +258,6 @@ func ParseBike(q url.Values) (Bike, error) {
 	b.View = view
 	b.BrpTarget = brp
 	b.GripTarget = grip
-	b.AllBarOptions = allBars
 	b.AllForkOptions = allForks
 	b.Params = BikeParams{
 		ForkA2cMm:     a2cMm,
@@ -284,7 +266,6 @@ func ParseBike(q url.Values) (Bike, error) {
 		SpacersMm:     spacers,
 		StemLengthMm:  stemLength,
 		StemAngleDeg:  pose.Deg(stemAngle),
-		BarRollDeg:    pose.Deg(barRoll),
 		PostInsertMm:  insertionMm,
 		RailOffsetMm:  railOffset,
 		RailPitchDeg:  pose.Deg(railPitch),
@@ -420,21 +401,14 @@ func parseBikePostInsertion(q url.Values, frame parts.Frame, post catalog.Seatpo
 	return insertionMm, nil
 }
 
-// parseBikeOptionsAndView reads bar_options, fork_options, and view.
-func parseBikeOptionsAndView(q url.Values) (allBars, allForks bool, view string, err error) {
-	switch raw := strings.TrimSpace(q.Get("bar_options")); raw {
-	case "", BarOptionsSelected:
-	case BarOptionsAll:
-		allBars = true
-	default:
-		return false, false, "", &InputError{Field: "bar_options", Err: fmt.Errorf("unknown handlebar options value %q", raw)}
-	}
+// parseBikeOptionsAndView reads fork_options and view.
+func parseBikeOptionsAndView(q url.Values) (allForks bool, view string, err error) {
 	switch raw := strings.TrimSpace(q.Get("fork_options")); raw {
 	case "", ForkOptionsSelected:
 	case ForkOptionsAll:
 		allForks = true
 	default:
-		return false, false, "", &InputError{Field: "fork_options", Err: fmt.Errorf("unknown fork options value %q", raw)}
+		return false, "", &InputError{Field: "fork_options", Err: fmt.Errorf("unknown fork options value %q", raw)}
 	}
 	switch raw := strings.TrimSpace(q.Get("view")); raw {
 	case "", ViewBike:
@@ -444,9 +418,9 @@ func parseBikeOptionsAndView(q url.Values) (allBars, allForks bool, view string,
 	case ViewStem:
 		view = ViewStem
 	default:
-		return false, false, "", &InputError{Field: "view", Err: fmt.Errorf("unknown diagram view %q", raw)}
+		return false, "", &InputError{Field: "view", Err: fmt.Errorf("unknown diagram view %q", raw)}
 	}
-	return allBars, allForks, view, nil
+	return allForks, view, nil
 }
 
 // IsBasisFork reports whether b selects the chart basis fork.
@@ -528,7 +502,7 @@ func (b Bike) Assemble() (*assembly.Build, error) {
 	if err != nil {
 		return nil, err
 	}
-	return seated.AttachFront(b.Params.SpacersMm, stem, b.Bar.Part, b.Params.BarRollDeg)
+	return seated.AttachFront(b.Params.SpacersMm, stem, b.Bar.Part)
 }
 
 // FitTarget returns copies of the bike's BRP and HandGrip targets.
@@ -593,7 +567,6 @@ func (b Bike) queryValues() url.Values {
 	v.Set("frame", b.Frame.ID)
 	v.Set("size", b.Size.Name)
 	v.Set("fork", b.ForkID)
-	v.Set("bar", b.Bar.ID)
 	v.Set("post", b.Post.ID)
 	v.Set("fork_a2c", FormatFloat(p.ForkA2cMm))
 	v.Set("cup", FormatFloat(p.LowerCupMm))
@@ -601,7 +574,6 @@ func (b Bike) queryValues() url.Values {
 	v.Set("spacers", FormatFloat(p.SpacersMm))
 	v.Set("stem_length", FormatFloat(p.StemLengthMm))
 	v.Set("stem_angle", FormatFloat(float64(p.StemAngleDeg)))
-	v.Set("bar_roll", FormatFloat(float64(p.BarRollDeg)))
 	v.Set("post_insert", FormatFloat(p.PostInsertMm))
 	v.Set("rail_offset", FormatFloat(p.RailOffsetMm))
 	v.Set("rail_pitch", FormatFloat(float64(p.RailPitchDeg)))
@@ -617,9 +589,6 @@ func (b Bike) queryValues() url.Values {
 		v.Set("grip_y", FormatFloat(b.GripTarget.Y()))
 	} else {
 		v.Set("grip", "off")
-	}
-	if b.AllBarOptions {
-		v.Set("bar_options", BarOptionsAll)
 	}
 	if b.AllForkOptions {
 		v.Set("fork_options", ForkOptionsAll)
@@ -658,9 +627,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		FrameID:        b.Frame.ID,
 		Size:           b.Size.Name,
 		ForkID:         b.ForkID,
-		BarID:          b.Bar.ID,
 		PostID:         b.Post.ID,
-		AllBarOptions:  b.AllBarOptions,
 		AllForkOptions: b.AllForkOptions,
 		Placement:      placement,
 	}
@@ -694,7 +661,6 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 			catalog.DefaultStemClampHeightMm,
 			catalog.DefaultStemLengthRange(),
 			b.Bar.Part,
-			b.Params.BarRollDeg,
 		)
 		if err != nil {
 			return BikeResult{}, err
@@ -713,7 +679,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		if err != nil {
 			return BikeResult{}, err
 		}
-		fittedBuild, err = fittedSeated.AttachFront(b.Params.SpacersMm, stem, b.Bar.Part, b.Params.BarRollDeg)
+		fittedBuild, err = fittedSeated.AttachFront(b.Params.SpacersMm, stem, b.Bar.Part)
 		if err != nil {
 			return BikeResult{}, err
 		}
@@ -732,7 +698,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 
 	if target.BRP != nil {
 		// A setback estimate uses the level saddle and the submitted front cockpit.
-		setbackBuild, err := fittedSeated.AttachFront(placement.Settings.SpacersMm, build.Stem(), build.Handlebar(), build.DynamicBarRollDeg())
+		setbackBuild, err := fittedSeated.AttachFront(placement.Settings.SpacersMm, build.Stem(), build.Handlebar())
 		if err != nil {
 			return BikeResult{}, err
 		}
@@ -751,22 +717,11 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 	}
 
 	if target.HandGrip != nil {
-		var offeredBars []catalog.Handlebar
-		bars := []parts.Handlebar{b.Bar.Part}
-		if b.AllBarOptions {
-			offeredBars = catalog.Handlebars()
-			bars = make([]parts.Handlebar, len(offeredBars))
-			for i, bar := range offeredBars {
-				bars[i] = bar.Part
-			}
-		}
 		frontOpts := scoring.FrontBuildOptions{
 			StemClampHeightMm: catalog.DefaultStemClampHeightMm,
 			Stems:             catalog.StemOptions(),
 			SpacerStepMm:      catalog.SpacerStepMm,
-			Handlebars:        bars,
-			HasHandlebarOpts:  b.AllBarOptions,
-			DynamicBarRollDeg: b.Params.BarRollDeg,
+			Handlebar:         b.Bar.Part,
 		}
 
 		var (
@@ -794,13 +749,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 
 		rows := make([]BikeScoredBuild, len(ranking.Builds))
 		for i, c := range ranking.Builds {
-			row := BikeScoredBuild{ScoredBuild: c, HandlebarID: b.Bar.ID, ForkID: b.ForkID}
-			if c.HasHandlebarOption {
-				if c.HandlebarIndex < 0 || c.HandlebarIndex >= len(offeredBars) {
-					return BikeResult{}, fmt.Errorf("handlebar option index %d out of range [0, %d)", c.HandlebarIndex, len(offeredBars))
-				}
-				row.HandlebarID = offeredBars[c.HandlebarIndex].ID
-			}
+			row := BikeScoredBuild{ScoredBuild: c, ForkID: b.ForkID}
 			if c.HasForkOption {
 				if c.ForkIndex < 0 || c.ForkIndex >= len(offeredForks) {
 					return BikeResult{}, fmt.Errorf("fork option index %d out of range [0, %d)", c.ForkIndex, len(offeredForks))

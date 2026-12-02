@@ -409,7 +409,7 @@ func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 		{"spacers_zero", "/bike?spacers=0"},
 		{"rail_offset_zero", "/bike?rail_offset=0"},
 		{"basis_fork", "/bike?fork=basis"},
-		{"swept_bar_short_stem", "/bike?bar=persuader20_840&stem_length=35&spacers=0"},
+		{"swept_bar_short_stem", "/bike?stem_length=35&spacers=0"},
 		{"xs_frame", "/bike?frame=otso-fenrir-stainless&size=XS"},
 		{"xl_frame", "/bike?frame=otso-fenrir-stainless&size=XL"},
 	}

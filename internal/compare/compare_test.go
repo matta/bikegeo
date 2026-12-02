@@ -111,21 +111,7 @@ func fixtureStems() []scoring.StemOption {
 }
 
 func persuaderBar() parts.Handlebar {
-	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
-		StockWidthMm: 800, CurrentWidthMm: 800, StatedRiseMm: 50, RiseMode: parts.RiseModeBarEndCenter,
-		BacksweepDeg: 20, UpsweepDeg: 4, BendStartMm: 135, GripInsetMm: 70,
-	})
-	if err != nil {
-		panic(err)
-	}
-	return bar
-}
-
-func sqlab311Bar() parts.Handlebar {
-	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
-		StockWidthMm: 740, CurrentWidthMm: 740, StatedRiseMm: 50, RiseMode: parts.RiseModeStandardKnuckle,
-		BacksweepDeg: 16, UpsweepDeg: 5, BendStartMm: 100.0, GripInsetMm: 70,
-	})
+	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, -195.0*math.Tan(20.0*math.Pi/180.0), 50.0-70.0*math.Tan(4.0*math.Pi/180.0)))
 	if err != nil {
 		panic(err)
 	}
@@ -166,12 +152,10 @@ func fixtureRequest() compare.Request {
 		StemClampHeightMm: 40,
 		Stems:             fixtureStems(),
 		SpacerStepMm:      5,
-		Handlebars:        []parts.Handlebar{persuaderBar()},
-		HasBarOptions:     false,
-		DynamicBarRoll:    0,
+		Handlebar:         persuaderBar(),
 		Target:            assembly.FitTarget{BRP: &brp, HandGrip: &grip},
 		Weights: scoring.ScoreWeights{
-			HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3,
+			HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5,
 			Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, LeveledBbDrop: 1, Trail: 1,
 		},
 		TopPerFrame: 0,
@@ -180,18 +164,16 @@ func fixtureRequest() compare.Request {
 }
 
 type wantRow struct {
-	frameID        string
-	size           string
-	forkID         string
-	sagPct         float64
-	tier           scoring.FitTier
-	total          float64
-	gripR          float64
-	stemLength     float64
-	stemAngle      pose.Deg
-	spacers        float64
-	checkBarIndex  bool
-	handlebarIndex int
+	frameID    string
+	size       string
+	forkID     string
+	sagPct     float64
+	tier       scoring.FitTier
+	total      float64
+	gripR      float64
+	stemLength float64
+	stemAngle  pose.Deg
+	spacers    float64
 }
 
 const (
@@ -235,9 +217,6 @@ func assertRows(t *testing.T, got []compare.Row, want []wantRow) {
 			t.Fatalf("row %d stem = (%v mm, %v°, %v mm spacers), want (%v mm, %v°, %v mm spacers)",
 				i, stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm, w.stemLength, w.stemAngle, w.spacers)
 		}
-		if w.checkBarIndex && g.Build.HandlebarIndex != w.handlebarIndex {
-			t.Fatalf("row %d HandlebarIndex = %d, want %d", i, g.Build.HandlebarIndex, w.handlebarIndex)
-		}
 	}
 }
 
@@ -264,21 +243,21 @@ func TestRankFullFixture(t *testing.T) {
 	checkRow := func(idx int, frameID, size, forkID string, sagPct float64, tier scoring.FitTier, total, gripR, stemLen float64, stemAng pose.Deg, spacers float64) {
 		t.Helper()
 		assertRows(t, []compare.Row{ranking.Rows[idx]}, []wantRow{
-			{frameID, size, forkID, sagPct, tier, total, gripR, stemLen, stemAng, spacers, false, 0},
+			{frameID, size, forkID, sagPct, tier, total, gripR, stemLen, stemAng, spacers},
 		})
 	}
 	// Every row's saddle stops short of its BRP target (a rail or insertion
 	// limit), so each row's HandGrip target moves with it: by 1.6 to 3.5 mm
 	// for the Krampus fork-travel rows, and by 18 to 43 mm for the rest, which
 	// pushes the Fenrir rows' targets beyond the longest stem.
-	checkRow(0, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 80.751277014, 0.305328, 110, -17, 5)
-	checkRow(1, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 78.995275788, 0.368544, 110, -17, 10)
-	checkRow(2, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 76.071126128, 1.113609, 120, -17, 5)
-	checkRow(3, krampusFrameID, "L", foxFork51ID, 20, scoring.FitsBRP, 74.368172729, 1.143110, 120, -17, 5)
-	checkRow(4, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 70.763835864, 0.153519, 120, -10, 10)
-	checkRow(7, fenrirFrameID, "XL", sidForkID, 15, scoring.FitsNeither, 46.875000000, 4.455132, 120, -30, 0)
-	checkRow(11, fenrirFrameID, "L", sidForkID, 15, scoring.FitsNeither, 46.875000000, 5.099970, 120, -30, 0)
-	checkRow(13, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 46.828492029, 5.119862, 120, -30, 0)
+	checkRow(0, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 78.760029809, 0.305328, 110, -17, 5)
+	checkRow(1, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 76.822373283, 0.368544, 110, -17, 10)
+	checkRow(2, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 73.595725383, 1.113609, 120, -17, 5)
+	checkRow(3, krampusFrameID, "L", foxFork51ID, 20, scoring.FitsBRP, 71.716604391, 1.143110, 120, -17, 5)
+	checkRow(4, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 67.739405091, 0.153519, 120, -10, 10)
+	checkRow(7, fenrirFrameID, "XL", sidForkID, 15, scoring.FitsNeither, 41.379310345, 4.455132, 120, -30, 0)
+	checkRow(11, fenrirFrameID, "L", sidForkID, 15, scoring.FitsNeither, 41.379310345, 5.099970, 120, -30, 0)
+	checkRow(13, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 41.327991204, 5.119862, 120, -30, 0)
 }
 
 func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
@@ -296,9 +275,7 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 		StemClampHeightMm: req.StemClampHeightMm,
 		Stems:             req.Stems,
 		SpacerStepMm:      req.SpacerStepMm,
-		Handlebars:        req.Handlebars,
-		HasHandlebarOpts:  req.HasBarOptions,
-		DynamicBarRollDeg: req.DynamicBarRoll,
+		Handlebar:         req.Handlebar,
 	}
 
 	for i, row := range ranking.Rows {
@@ -345,32 +322,6 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 			t.Fatalf("row %d Evaluated = %d, want %d", i, row.Evaluated, want.Evaluated)
 		}
 	}
-}
-
-func TestRankAllHandlebars(t *testing.T) {
-	req := fixtureRequest()
-	req.Handlebars = []parts.Handlebar{persuaderBar(), sqlab311Bar()}
-	req.HasBarOptions = true
-	ranking, err := compare.Rank(req)
-	if err != nil {
-		t.Fatalf("Rank: %v", err)
-	}
-	if ranking.RowCount != 14 {
-		t.Fatalf("RowCount = %d, want 14", ranking.RowCount)
-	}
-	if ranking.Evaluated != 1960 {
-		t.Fatalf("Evaluated = %d, want 1960", ranking.Evaluated)
-	}
-	for i, row := range ranking.Rows {
-		if !row.Build.HasHandlebarOption {
-			t.Fatalf("row %d HasHandlebarOption = false, want true", i)
-		}
-	}
-	assertRows(t, ranking.Rows[:1], []wantRow{
-		// With the HandGrip target moving with the rail-limited saddle (1.76 mm),
-		// the stock bar wins at 110 mm / 5 mm spacers instead of the SQlab 311.
-		{krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 80.751277014, 0.305328, 110, -17, 5, true, 0},
-	})
 }
 
 func TestRankPrunes(t *testing.T) {
@@ -438,7 +389,7 @@ func TestRankRejectsInvalidRequests(t *testing.T) {
 		{"missing fork builder", func(r *compare.Request) { r.Frames[0].Forks[0].Build = nil }, []string{"has no fork builder"}},
 		{"unsupported travel", func(r *compare.Request) { r.Frames[0].Forks[1].Travel = parts.ForkTravel(115) }, []string{"has unsupported travel 115 mm"}},
 		{"no seatpost", func(r *compare.Request) { r.Seatpost = nil }, []string{"compare needs a seatpost"}},
-		{"no handlebars", func(r *compare.Request) { r.Handlebars = nil }, []string{"compare needs at least one handlebar"}},
+		{"no handlebar", func(r *compare.Request) { r.Handlebar = parts.Handlebar{} }, []string{"compare needs a handlebar"}},
 		{"no BRP", func(r *compare.Request) { r.Target.BRP = nil }, []string{"compare needs a BRP target"}},
 		{"no HandGrip", func(r *compare.Request) { r.Target.HandGrip = nil }, []string{"compare needs a HandGrip target"}},
 		{"negative top per frame", func(r *compare.Request) { r.TopPerFrame = -1 }, []string{"top per frame must be 0 or more, got -1"}},

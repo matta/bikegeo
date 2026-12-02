@@ -28,15 +28,13 @@ const usage = `Usage:
 
 const compareUsage = `Usage: bikegeo compare [query]
 
-Ranks every size, fork, and sag of every catalog frame for the / compare
+Ranks every size and compatible fork of every catalog frame for the / compare
 query and prints indented JSON. The query is URL-encoded; a leading "?" is
-ignored. To refine one bike's size, fork, sag, roll, or pitch, use
-bikegeo bike.
+ignored. To refine one bike's size, fork, sag, or rail pitch, use bikegeo bike.
 
 Query keys:
   top_per_frame, top       most rows kept per frame (default 1) / overall (0 keeps all)
-  post, bar                seatpost and handlebar IDs
-  bar_options              "selected" (default) or "all"
+  post                     seatpost ID
   brp_x, brp_y, brp        BRP target (mm); brp=off clears it
   grip_x, grip_y, grip     HandGrip target (mm); grip=off clears it
 
@@ -54,13 +52,13 @@ Otso Fenrir Stainless L build is evaluated against the default fit targets.
 Query keys:
   frame, size                 catalog frame ID and size name
   fork, fork_a2c, cup, sag    fork ID ("basis" selects the chart basis fork), static A2C, lower cup stack, sag
-  bar, spacers, stem_length, stem_angle, bar_roll
-                              handlebar ID, spacer stack, stem length and angle, handlebar roll
+  spacers, stem_length, stem_angle
+                              spacer stack, stem length and angle
   post, post_insert, rail_offset, rail_pitch
                               seatpost ID, insertion, saddle rail offset and pitch
   brp_x, brp_y, brp           BRP target (mm); brp=off clears it
   grip_x, grip_y, grip        HandGrip target (mm); grip=off clears it
-  bar_options, fork_options   "selected" (default) or "all"
+  fork_options                "selected" (default) or "all"
   view                        diagram view: bike, seat, or stem
 
 Examples:

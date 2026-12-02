@@ -31,19 +31,6 @@ func referenceFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTa
 			forks = append(forks, forkChoice{fromOptions: true, index: i, option: f})
 		}
 	}
-	type barChoice struct {
-		fromOptions bool
-		index       int
-		setup       testHandlebarSetup
-	}
-	bars := []barChoice{{setup: setup.Handlebar}}
-	if len(opts.Handlebars) > 0 {
-		bars = bars[:0]
-		for i, bar := range opts.Handlebars {
-			bar.BarRollDeg = setup.Handlebar.BarRollDeg
-			bars = append(bars, barChoice{fromOptions: true, index: i, setup: bar})
-		}
-	}
 	var stacks []float64
 	for spacers := 0.0; spacers <= setup.Stem.MaxSpacersMm+1e-9; spacers += opts.SpacerStepMm {
 		stacks = append(stacks, min(spacers, setup.Stem.MaxSpacersMm))
@@ -68,46 +55,41 @@ func referenceFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTa
 			base.Saddle.RailOffsetMm = saddle.Placement.Settings.RailOffsetMm
 		}
 		buildTarget := assembly.FitTarget{HandGrip: &enteredGrip, BRP: brp}
-		for _, bar := range bars {
-			for _, stem := range opts.Stems {
-				for _, spacers := range stacks {
-					candidate := base
-					candidate.Stem.AngleDeg = stem.AngleDeg
-					candidate.Stem.LengthMm = stem.LengthMm
-					candidate.Stem.SpacersMm = spacers
-					candidate.Handlebar = bar.setup
-					buildObj, err := assembleBuild(candidate)
-					if err != nil {
-						t.Fatalf("reference assembleBuild: %v", err)
-					}
-					placement := buildObj.Place(bounds.Dynamic)
-					// The hand target moves with the placed saddle: entered
-					// HandGrip plus (placed BRP − BRP target), by plain arithmetic.
-					grip := enteredGrip
-					if brp != nil {
-						placedBrp := placement.Saddle.BRP.Origin()
-						grip = pose.NewPoint(bounds.DynamicWorld,
-							placedBrp.X()+(enteredGrip.X()-brp.X()),
-							placedBrp.Y()+(enteredGrip.Y()-brp.Y()))
-					}
-					score, err := scoring.ScoreBuild(buildObj, buildTarget, stem.Score, weights)
-					if err != nil {
-						t.Fatalf("reference ScoreBuild: %v", err)
-					}
-					if want := referenceGripR(grip, placement.Handlebar.HandGrip.Origin()); math.Abs(score.GripR-want) > 1e-9 {
-						t.Fatalf("reference GripR = %v, ScoreBuild says %v", want, score.GripR)
-					}
-					builds = append(builds, scoring.ScoredBuild{
-						Placement:          placement,
-						Target:             grip,
-						HasHandlebarOption: bar.fromOptions,
-						HandlebarIndex:     bar.index,
-						HasForkOption:      fork.fromOptions,
-						ForkIndex:          fork.index,
-						BrpTarget:          brp,
-						Score:              score,
-					})
+		for _, stem := range opts.Stems {
+			for _, spacers := range stacks {
+				candidate := base
+				candidate.Stem.AngleDeg = stem.AngleDeg
+				candidate.Stem.LengthMm = stem.LengthMm
+				candidate.Stem.SpacersMm = spacers
+				buildObj, err := assembleBuild(candidate)
+				if err != nil {
+					t.Fatalf("reference assembleBuild: %v", err)
 				}
+				placement := buildObj.Place(bounds.Dynamic)
+				// The hand target moves with the placed saddle: entered
+				// HandGrip plus (placed BRP − BRP target), by plain arithmetic.
+				grip := enteredGrip
+				if brp != nil {
+					placedBrp := placement.Saddle.BRP.Origin()
+					grip = pose.NewPoint(bounds.DynamicWorld,
+						placedBrp.X()+(enteredGrip.X()-brp.X()),
+						placedBrp.Y()+(enteredGrip.Y()-brp.Y()))
+				}
+				score, err := scoring.ScoreBuild(buildObj, buildTarget, stem.Score, weights)
+				if err != nil {
+					t.Fatalf("reference ScoreBuild: %v", err)
+				}
+				if want := referenceGripR(grip, placement.Handlebar.HandGrip.Origin()); math.Abs(score.GripR-want) > 1e-9 {
+					t.Fatalf("reference GripR = %v, ScoreBuild says %v", want, score.GripR)
+				}
+				builds = append(builds, scoring.ScoredBuild{
+					Placement:     placement,
+					Target:        grip,
+					HasForkOption: fork.fromOptions,
+					ForkIndex:     fork.index,
+					BrpTarget:     brp,
+					Score:         score,
+				})
 			}
 		}
 	}
@@ -135,13 +117,9 @@ func TestFitBuildsMatchesReference(t *testing.T) {
 	setback.Seatpost.Spec = genericPostSpec(25)
 	setups := map[string]testBikeSetup{"fenrir": fenrirFittingSetup(), "setback": setback}
 
-	multi := twoBarOptions()
-	multi.Forks = fenrirForkOptions()
 	partSets := map[string]testPartOptions{
-		"stems":          fenrirPartOptions(),
-		"bars":           twoBarOptions(),
-		"forks":          fenrirMultiForkOptions(),
-		"bars_and_forks": multi,
+		"stems": fenrirPartOptions(),
+		"forks": fenrirMultiForkOptions(),
 	}
 
 	setbackBRP := pose.NewPoint(bounds.DynamicWorld, -189, 713.1)
@@ -149,6 +127,7 @@ func TestFitBuildsMatchesReference(t *testing.T) {
 	brps := map[string]*pose.Point{"no_brp": nil, "report_brp": &fitReportBRP, "setback_brp": &setbackBRP, "far_brp": &farBRP}
 
 	grips := []pose.Point{
+		gripOf(t, fenrirFittingSetup()),
 		pose.NewPoint(bounds.DynamicWorld, fitReportGrip.X()-60, fitReportGrip.Y()-60),
 		fitReportGrip,
 		pose.NewPoint(bounds.DynamicWorld, fitReportGrip.X()+60, fitReportGrip.Y()+60),

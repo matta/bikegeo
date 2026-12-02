@@ -805,20 +805,6 @@
                     {{range .Form.PostOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                   </select>
                 </div>
-                <div class="field">
-                  <label for="ctrl-bar">Handlebar</label>
-                  <select id="ctrl-bar" name="bar"{{if .Form.BarInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                    {{range .Form.BarOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-                  </select>
-                </div>
-              </div>
-              <div class="components-row-bottom">
-                <div class="field">
-                  <label for="ctrl-bar-options">Handlebar options</label>
-                  <select id="ctrl-bar-options" name="bar_options"{{if .Form.BarOptionModeInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                    {{range .Form.BarOptionModes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
-                  </select>
-                </div>
               </div>
             </div>
           </fieldset>
@@ -847,7 +833,7 @@
           <div class="telemetry-strip" aria-label="Comparison telemetry">
             <span class="telemetry-item" data-summary="configs">Showing <strong>{{.Summary.ShownCount}}</strong> of <strong>{{.Summary.RowCount}}</strong> configurations · <strong>{{.Summary.Evaluated}}</strong> builds evaluated</span>
             <span class="telemetry-item" data-summary="targets">Targets: <span class="telemetry-mono">BRP {{.Summary.BrpTargetText}} · HandGrip {{.Summary.GripTargetText}}</span></span>
-            {{if not .AllBarOptions}}<span class="telemetry-item" data-summary="bar">Handlebar: <strong>{{.Summary.HandlebarSummary}}</strong></span>{{end}}
+            <span class="telemetry-item" data-summary="bar">Handlebar: <strong>{{.Summary.HandlebarSummary}}</strong></span>
           </div>
           {{end}}
         </div>
@@ -857,7 +843,6 @@
           <ul class="notes-list">
             <li id="targets-help">World coordinates in mm (BB at origin, +X forward, +Y up). Both targets are required. Defaults: BRP ({{.Form.ExampleBrpX}}, {{.Form.ExampleBrpY}}), HandGrip ({{.Form.ExampleGripX}}, {{.Form.ExampleGripY}}).</li>
             {{if .Form.RedshiftMixedStateNote}}<li data-note="redshift-mixed-state">{{.Form.RedshiftMixedStateNote}}</li>{{end}}
-            <li data-note="bar-options-speed">All {{.Form.HandlebarCount}} handlebars evaluates ~15× more builds (about 2 s per frame).</li>
             <li id="top-per-frame-help">Per-frame limit: most rows kept per frame. Blank = 1; 0 = unlimited.</li>
             <li id="top-help">Overall limit: maximum rows to show overall. Blank or 0 = all.</li>
           </ul>
@@ -906,7 +891,6 @@
                 <th scope="col">BRP fit</th>
                 <th scope="col" class="num">Stem</th>
                 <th scope="col" class="num">Spacers</th>
-                {{if .AllBarOptions}}<th scope="col">Handlebar</th>{{end}}
                 <th scope="col">Rail</th>
                 <th scope="col" class="num">Post insert</th>
               </tr>
@@ -925,7 +909,6 @@
                 <td class="fit-cell" data-compare-cell="brp-fit" title="{{.BrpFitTitle}}"><span class="fit-primary">{{.BrpFitText}}</span>{{if .BrpFitNote}}<span class="fit-note">{{.BrpFitNote}}</span>{{end}}</td>
                 <td data-compare-cell="stem" class="num">{{.StemText}}</td>
                 <td class="num" data-compare-cell="spacers">{{.SpacersText}}</td>
-                {{if $.AllBarOptions}}<td data-compare-cell="bar">{{.BarName}}</td>{{end}}
                 <td class="fit-cell" data-compare-cell="rail" title="{{.RailTitle}}"><span class="fit-primary">{{.RailPositionText}}</span><span class="fit-note">{{.RailOffsetText}}</span></td>
                 <td class="num" data-compare-cell="post-insert">{{.PostInsertionText}}{{if .PostInsertionWarning}}<span class="fit-note post-insertion-warning" data-note="post-insertion-warning">{{.PostInsertionWarning}}</span>{{end}}</td>
               </tr>
@@ -991,7 +974,7 @@
       <section class="panel" data-compare-table="breakdown" aria-labelledby="breakdown-heading">
         <h2 id="breakdown-heading">Attribute Score Breakdown</h2>
         <details class="disclosure" data-score-breakdown>
-          <summary>Show fit diagnostics &amp; 10-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
+          <summary>Show fit diagnostics &amp; 9-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
           <div class="table-scroll" tabindex="0" role="region" aria-labelledby="breakdown-heading">
             <table class="data-table" data-table="breakdown">
               <caption class="visually-hidden">Score breakdown for each ranked bike</caption>

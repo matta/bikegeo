@@ -95,15 +95,8 @@ type testStemSetup struct {
 }
 
 type testHandlebarSetup struct {
-	StockWidthMm   float64
-	CurrentWidthMm float64
-	BacksweepDeg   pose.Deg
-	UpsweepDeg     pose.Deg
-	StatedRiseMm   float64
-	RiseMode       parts.RiseMeasurementMode
-	BendStartMm    float64
-	GripInsetMm    float64
-	BarRollDeg     pose.Deg
+	GripOffsetXMm float64
+	GripOffsetYMm float64
 }
 
 type testBikeSetup struct {
@@ -132,28 +125,8 @@ func fenrirDefaultStem() testStemSetup {
 
 func persuader800DefaultHandlebar() testHandlebarSetup {
 	return testHandlebarSetup{
-		StockWidthMm:   800.0,
-		CurrentWidthMm: 800.0,
-		BacksweepDeg:   20.0,
-		UpsweepDeg:     4.0,
-		StatedRiseMm:   50.0,
-		RiseMode:       parts.RiseModeBarEndCenter,
-		BendStartMm:    135.0,
-		GripInsetMm:    70.0,
-		BarRollDeg:     0.0,
-	}
-}
-
-func persuader800Dims() parts.HandlebarDimensions {
-	return parts.HandlebarDimensions{
-		StockWidthMm:   800.0,
-		CurrentWidthMm: 800.0,
-		BacksweepDeg:   20.0,
-		UpsweepDeg:     4.0,
-		StatedRiseMm:   50.0,
-		RiseMode:       parts.RiseModeBarEndCenter,
-		BendStartMm:    135.0,
-		GripInsetMm:    70.0,
+		GripOffsetXMm: -70.974118,
+		GripOffsetYMm: 45.105113,
 	}
 }
 
@@ -410,16 +383,7 @@ func setupToParts(s testBikeSetup) (*assembly.Frameset, parts.RigidPost, parts.S
 	if err != nil {
 		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
-	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
-		StockWidthMm:   s.Handlebar.StockWidthMm,
-		CurrentWidthMm: s.Handlebar.CurrentWidthMm,
-		BacksweepDeg:   s.Handlebar.BacksweepDeg,
-		UpsweepDeg:     s.Handlebar.UpsweepDeg,
-		StatedRiseMm:   s.Handlebar.StatedRiseMm,
-		RiseMode:       s.Handlebar.RiseMode,
-		BendStartMm:    s.Handlebar.BendStartMm,
-		GripInsetMm:    s.Handlebar.GripInsetMm,
-	})
+	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, s.Handlebar.GripOffsetXMm, s.Handlebar.GripOffsetYMm))
 	if err != nil {
 		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
@@ -439,7 +403,7 @@ func placeBike(setup testBikeSetup) (assembly.Placement, error) {
 	if err != nil {
 		return assembly.Placement{}, err
 	}
-	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar, setup.Handlebar.BarRollDeg)
+	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar)
 	if err != nil {
 		return assembly.Placement{}, err
 	}
@@ -490,16 +454,7 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	bar, err := parts.NewHandlebar(parts.HandlebarDimensions{
-		StockWidthMm:   setup.Handlebar.StockWidthMm,
-		CurrentWidthMm: setup.Handlebar.CurrentWidthMm,
-		BacksweepDeg:   setup.Handlebar.BacksweepDeg,
-		UpsweepDeg:     setup.Handlebar.UpsweepDeg,
-		StatedRiseMm:   setup.Handlebar.StatedRiseMm,
-		RiseMode:       setup.Handlebar.RiseMode,
-		BendStartMm:    setup.Handlebar.BendStartMm,
-		GripInsetMm:    setup.Handlebar.GripInsetMm,
-	})
+	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, setup.Handlebar.GripOffsetXMm, setup.Handlebar.GripOffsetYMm))
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
@@ -531,7 +486,7 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 		if err != nil {
 			return assembly.Fitting{}, err
 		}
-		front, err := assembly.OpenFrontCockpit(seated, setup.Stem.AngleDeg, setup.Stem.ClampHeightMm, lenRange, bar, setup.Handlebar.BarRollDeg)
+		front, err := assembly.OpenFrontCockpit(seated, setup.Stem.AngleDeg, setup.Stem.ClampHeightMm, lenRange, bar)
 		if err != nil {
 			return assembly.Fitting{}, err
 		}
@@ -555,7 +510,7 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 		if err != nil {
 			return assembly.Fitting{}, err
 		}
-		build, err = seated.AttachFront(setup.Stem.SpacersMm, stem, bar, setup.Handlebar.BarRollDeg)
+		build, err = seated.AttachFront(setup.Stem.SpacersMm, stem, bar)
 		if err != nil {
 			return assembly.Fitting{}, err
 		}
@@ -601,7 +556,7 @@ func fitPostSetback(setup testBikeSetup, brp pose.Point, railOffsetMm float64) (
 	if err != nil {
 		return assembly.PostSetbackFitting{}, err
 	}
-	build, err := seated.AttachFront(probe.Stem.SpacersMm, stem, bar, probe.Handlebar.BarRollDeg)
+	build, err := seated.AttachFront(probe.Stem.SpacersMm, stem, bar)
 	if err != nil {
 		return assembly.PostSetbackFitting{}, err
 	}

@@ -19,12 +19,6 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// bar_options values.
-const (
-	BarOptionsSelected = "selected"
-	BarOptionsAll      = "all"
-)
-
 // InputError identifies a rejected query parameter. Field is the URL query key
 // (for example "post", "frame", "brp_x", or an unrecognized key name).
 type InputError struct {
@@ -40,8 +34,6 @@ func (e *InputError) Unwrap() error { return e.Err }
 type Compare struct {
 	Post                catalog.Seatpost
 	Bar                 catalog.Handlebar
-	AllBarOptions       bool
-	OfferedBars         []catalog.Handlebar // all catalog bars when AllBarOptions is true; nil otherwise
 	BrpTarget           pose.Point
 	GripTarget          pose.Point
 	TopPerFrame         int
@@ -51,27 +43,18 @@ type Compare struct {
 	Request             compare.Request
 }
 
-// CompareRow pairs a ranked compare.Row with the winning build's catalog
-// handlebar ID. Embedding compare.Row flattens its JSON fields.
-type CompareRow struct {
-	compare.Row
-	HandlebarID string
-}
-
 // CompareResult is a catalog-resolved comparison ranking for CLI JSON output.
 type CompareResult struct {
-	PostID        string
-	BarID         string
-	AllBarOptions bool
-	Rows          []CompareRow
-	RowCount      int
-	Evaluated     int
+	PostID    string
+	Rows      []compare.Row
+	RowCount  int
+	Evaluated int
 }
 
 // knownCompareKeys are every query key / accepts; each may appear at most once.
 var knownCompareKeys = []string{
 	"top_per_frame", "top",
-	"post", "bar", "bar_options",
+	"post",
 	"brp_x", "brp_y", "brp",
 	"grip_x", "grip_y", "grip",
 }
@@ -139,24 +122,7 @@ func ParseCompare(q url.Values) (Compare, error) {
 		return Compare{}, &InputError{Field: "post", Err: fmt.Errorf("unknown seatpost %q", postID)}
 	}
 
-	barID := strings.TrimSpace(q.Get("bar"))
-	if barID == "" {
-		barID = catalog.DefaultHandlebarID
-	}
-	bar, ok := catalog.HandlebarByID(barID)
-	if !ok {
-		return Compare{}, &InputError{Field: "bar", Err: fmt.Errorf("unknown handlebar %q", barID)}
-	}
-
-	var allBars bool
-	switch raw := strings.TrimSpace(q.Get("bar_options")); raw {
-	case "", BarOptionsSelected:
-		allBars = false
-	case BarOptionsAll:
-		allBars = true
-	default:
-		return Compare{}, &InputError{Field: "bar_options", Err: fmt.Errorf("unknown handlebar options value %q", raw)}
-	}
+	bar := catalog.DefaultHandlebar()
 
 	brp, err := parseTarget(q, "brp", "brp_x", "brp_y", "BRP target", catalog.DefaultBrpTarget())
 	if err != nil {
@@ -173,22 +139,10 @@ func ParseCompare(q url.Values) (Compare, error) {
 		return Compare{}, &InputError{Field: "grip", Err: fmt.Errorf("compare requires a HandGrip target")}
 	}
 
-	var offeredBars []catalog.Handlebar
-	bars := []parts.Handlebar{bar.Part}
-	if allBars {
-		offeredBars = catalog.Handlebars()
-		bars = make([]parts.Handlebar, len(offeredBars))
-		for i, b := range offeredBars {
-			bars[i] = b.Part
-		}
-	}
-
 	saddle := catalog.DefaultSaddle().Part
 	return Compare{
 		Post:                post,
 		Bar:                 bar,
-		AllBarOptions:       allBars,
-		OfferedBars:         offeredBars,
 		BrpTarget:           *brp,
 		GripTarget:          *grip,
 		TopPerFrame:         topPerFrame,
@@ -206,28 +160,13 @@ func ParseCompare(q url.Values) (Compare, error) {
 			StemClampHeightMm: catalog.DefaultStemClampHeightMm,
 			Stems:             catalog.StemOptions(),
 			SpacerStepMm:      catalog.SpacerStepMm,
-			Handlebars:        bars,
-			HasBarOptions:     allBars,
-			DynamicBarRoll:    0,
+			Handlebar:         bar.Part,
 			Target:            assembly.FitTarget{BRP: brp, HandGrip: grip},
 			Weights:           catalog.DefaultScoreWeights(),
 			TopPerFrame:       topPerFrame,
 			Top:               top,
 		},
 	}, nil
-}
-
-// WinningHandlebar returns the catalog handlebar a ranked row's winning build
-// installed: the offered bar at HandlebarIndex, or the selected bar.
-func (c Compare) WinningHandlebar(row compare.Row) (catalog.Handlebar, error) {
-	if !row.Build.HasHandlebarOption {
-		return c.Bar, nil
-	}
-	i := row.Build.HandlebarIndex
-	if i < 0 || i >= len(c.OfferedBars) {
-		return catalog.Handlebar{}, fmt.Errorf("frame %q size %q: handlebar option index %d out of range [0, %d)", row.FrameID, row.Size, i, len(c.OfferedBars))
-	}
-	return c.OfferedBars[i], nil
 }
 
 // BikeForRow constructs the exact single-bike workbench state represented by a
@@ -245,10 +184,6 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 	if !ok {
 		return Bike{}, fmt.Errorf("frame %q has no fork %q", row.FrameID, row.ForkID)
 	}
-	bar, err := c.WinningHandlebar(row)
-	if err != nil {
-		return Bike{}, err
-	}
 	brp := c.BrpTarget
 	grip := c.GripTarget
 	return Bike{
@@ -256,51 +191,35 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 		Size:           size,
 		ForkID:         row.ForkID,
 		ForkOption:     opt,
-		Bar:            bar,
+		Bar:            c.Bar,
 		Post:           c.Post,
 		View:           ViewBike,
 		BrpTarget:      &brp,
 		GripTarget:     &grip,
-		AllBarOptions:  c.AllBarOptions,
 		AllForkOptions: false,
 		Params:         paramsFromSettings(row.Build.Placement.Settings),
 	}, nil
 }
 
 // RowBikeURL returns the lossless /bike inspect URL for a ranked compare row,
-// carrying explicit bar_options and fork_options=selected.
+// carrying explicit fork_options=selected.
 func (c Compare) RowBikeURL(row compare.Row) (string, error) {
 	b, err := c.BikeForRow(row)
 	if err != nil {
 		return "", err
 	}
 	v := b.queryValues()
-	if b.AllBarOptions {
-		v.Set("bar_options", BarOptionsAll)
-	} else {
-		v.Set("bar_options", BarOptionsSelected)
-	}
 	v.Set("fork_options", ForkOptionsSelected)
 	return "/bike?" + v.Encode(), nil
 }
 
-// ResolveResult pairs each ranked row with its winning catalog handlebar ID.
+// ResolveResult builds the CLI JSON comparison result.
 func (c Compare) ResolveResult(ranking compare.Ranking) (CompareResult, error) {
-	rows := make([]CompareRow, len(ranking.Rows))
-	for i, r := range ranking.Rows {
-		bar, err := c.WinningHandlebar(r)
-		if err != nil {
-			return CompareResult{}, err
-		}
-		rows[i] = CompareRow{Row: r, HandlebarID: bar.ID}
-	}
 	return CompareResult{
-		PostID:        c.Post.ID,
-		BarID:         c.Bar.ID,
-		AllBarOptions: c.AllBarOptions,
-		Rows:          rows,
-		RowCount:      ranking.RowCount,
-		Evaluated:     ranking.Evaluated,
+		PostID:    c.Post.ID,
+		Rows:      ranking.Rows,
+		RowCount:  ranking.RowCount,
+		Evaluated: ranking.Evaluated,
 	}, nil
 }
 

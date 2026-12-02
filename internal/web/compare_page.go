@@ -29,8 +29,6 @@ type selectOption struct {
 
 type compareFormValues struct {
 	PostOptions            []selectOption
-	BarOptions             []selectOption
-	BarOptionModes         []selectOption
 	BrpX                   string
 	BrpY                   string
 	GripX                  string
@@ -38,8 +36,6 @@ type compareFormValues struct {
 	TopPerFrame            string
 	Top                    string
 	PostInvalid            bool
-	BarInvalid             bool
-	BarOptionModeInvalid   bool
 	BrpXInvalid            bool
 	BrpYInvalid            bool
 	GripXInvalid           bool
@@ -51,7 +47,6 @@ type compareFormValues struct {
 	ExampleBrpY            string
 	ExampleGripX           string
 	ExampleGripY           string
-	HandlebarCount         int
 }
 
 type compareRowView struct {
@@ -78,7 +73,6 @@ type compareRowView struct {
 	BrpFitTitle          string
 	StemText             string
 	SpacersText          string
-	BarName              string
 	RailPositionText     string
 	RailOffsetText       string
 	RailTitle            string
@@ -114,7 +108,6 @@ type compareView struct {
 	ErrorMessage           string
 	Form                   compareFormValues
 	Summary                compareSummaryView
-	AllBarOptions          bool
 	ActiveWeight           float64
 	TierLegend             []fitTierLegendItem
 	AttributeHeaders       []buildAttributeHeader
@@ -270,10 +263,6 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			forkLabel = row.ForkID
 		}
 
-		bar, err := parsed.WinningHandlebar(row)
-		if err != nil {
-			return compareView{}, err
-		}
 		inspectURL, err := parsed.RowBikeURL(row)
 		if err != nil {
 			return compareView{}, err
@@ -316,7 +305,6 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			BrpFitTitle:          fmt.Sprintf("target − placed %s", brpMissText),
 			StemText:             fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
 			SpacersText:          fmt.Sprintf("%.0f mm", settings.SpacersMm),
-			BarName:              bar.Name,
 			RailPositionText:     formatRailPosition(settings.RailOffsetMm, railLimit),
 			RailOffsetText:       railOffsetText,
 			RailTitle:            fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railOffsetText, railLimit),
@@ -354,12 +342,6 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 	frameCount := len(parsed.Request.Frames)
 	pageTitle, headerBadge := compareTitle(frameCount)
 
-	bars := catalog.Handlebars()
-	handlebarSummary := parsed.Bar.Name
-	if parsed.AllBarOptions {
-		handlebarSummary = fmt.Sprintf("Best of all %d handlebars", len(bars))
-	}
-
 	var topPerFrameStr, topStr string
 	if parsed.TopPerFrameExplicit {
 		topPerFrameStr = strconv.Itoa(parsed.TopPerFrame)
@@ -384,8 +366,6 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		HasResults:  true,
 		Form: compareFormValues{
 			PostOptions:            buildPostSelectOptions(parsed.Post.ID, false),
-			BarOptions:             buildBarSelectOptions(parsed.Bar.ID, false),
-			BarOptionModes:         buildBarOptionModeOptions(parsed.AllBarOptions, "", false),
 			BrpX:                   formatFormFloat(parsed.BrpTarget.X()),
 			BrpY:                   formatFormFloat(parsed.BrpTarget.Y()),
 			GripX:                  formatFormFloat(parsed.GripTarget.X()),
@@ -397,17 +377,15 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			ExampleBrpY:            formatFormFloat(defBrp.Y()),
 			ExampleGripX:           formatFormFloat(defGrip.X()),
 			ExampleGripY:           formatFormFloat(defGrip.Y()),
-			HandlebarCount:         len(bars),
 		},
 		Summary: compareSummaryView{
 			ShownCount:       len(rows),
 			RowCount:         ranking.RowCount,
 			Evaluated:        ranking.Evaluated,
-			HandlebarSummary: handlebarSummary,
+			HandlebarSummary: parsed.Bar.Name,
 			BrpTargetText:    fmt.Sprintf("(%s, %s) mm", formatFormFloat(parsed.BrpTarget.X()), formatFormFloat(parsed.BrpTarget.Y())),
 			GripTargetText:   fmt.Sprintf("(%.1f, %.1f) mm", parsed.GripTarget.X(), parsed.GripTarget.Y()),
 		},
-		AllBarOptions:          parsed.AllBarOptions,
 		ActiveWeight:           weights.ActiveTotal(true),
 		TierLegend:             fitTierLegend(),
 		AttributeHeaders:       buildAttributeHeaders(weights),
@@ -428,25 +406,6 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 	}
 	_, postOK := catalog.SeatpostByID(postRaw)
 	postInvalid := !postOK || invalidField == "post"
-
-	barRaw := strings.TrimSpace(q.Get("bar"))
-	if barRaw == "" {
-		barRaw = catalog.DefaultHandlebarID
-	}
-	_, barOK := catalog.HandlebarByID(barRaw)
-	barInvalid := !barOK || invalidField == "bar"
-
-	barOptRaw := strings.TrimSpace(q.Get("bar_options"))
-	barOptInvalid := invalidField == "bar_options"
-	allBarOpts := false
-	switch barOptRaw {
-	case "", query.BarOptionsSelected:
-		allBarOpts = false
-	case query.BarOptionsAll:
-		allBarOpts = true
-	default:
-		barOptInvalid = true
-	}
 
 	defBrp := catalog.DefaultBrpTarget()
 	brpX := formatFormFloat(defBrp.X())
@@ -483,8 +442,6 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 		ErrorMessage: msg,
 		Form: compareFormValues{
 			PostOptions:            buildPostSelectOptions(postRaw, !postOK),
-			BarOptions:             buildBarSelectOptions(barRaw, !barOK),
-			BarOptionModes:         buildBarOptionModeOptions(allBarOpts, barOptRaw, barOptRaw != "" && barOptRaw != query.BarOptionsSelected && barOptRaw != query.BarOptionsAll),
 			BrpX:                   brpX,
 			BrpY:                   brpY,
 			GripX:                  gripX,
@@ -492,8 +449,6 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 			TopPerFrame:            strings.TrimSpace(q.Get("top_per_frame")),
 			Top:                    strings.TrimSpace(q.Get("top")),
 			PostInvalid:            postInvalid,
-			BarInvalid:             barInvalid,
-			BarOptionModeInvalid:   barOptInvalid,
 			BrpXInvalid:            invalidField == "brp" || invalidField == "brp_x",
 			BrpYInvalid:            invalidField == "brp" || invalidField == "brp_y",
 			GripXInvalid:           invalidField == "grip" || invalidField == "grip_x",
@@ -505,7 +460,6 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 			ExampleBrpY:            formatFormFloat(defBrp.Y()),
 			ExampleGripX:           formatFormFloat(defGrip.X()),
 			ExampleGripY:           formatFormFloat(defGrip.Y()),
-			HandlebarCount:         len(catalog.Handlebars()),
 		},
 	}
 	renderCompareTemplate(w, http.StatusBadRequest, view)
@@ -529,52 +483,5 @@ func buildPostSelectOptions(selectedID string, invalid bool) []selectOption {
 			Selected: !invalid && p.ID == selectedID,
 		})
 	}
-	return opts
-}
-
-func buildBarSelectOptions(selectedID string, invalid bool) []selectOption {
-	bars := catalog.Handlebars()
-	opts := make([]selectOption, 0, len(bars)+1)
-	if invalid {
-		opts = append(opts, selectOption{
-			Value:    selectedID,
-			Label:    "Invalid: " + selectedID,
-			Selected: true,
-			Invalid:  true,
-		})
-	}
-	for _, b := range bars {
-		opts = append(opts, selectOption{
-			Value:    b.ID,
-			Label:    b.Name,
-			Selected: !invalid && b.ID == selectedID,
-		})
-	}
-	return opts
-}
-
-func buildBarOptionModeOptions(allBars bool, raw string, invalid bool) []selectOption {
-	bars := catalog.Handlebars()
-	opts := make([]selectOption, 0, 3)
-	if invalid {
-		opts = append(opts, selectOption{
-			Value:    raw,
-			Label:    "Invalid: " + raw,
-			Selected: true,
-			Invalid:  true,
-		})
-	}
-	opts = append(opts,
-		selectOption{
-			Value:    query.BarOptionsSelected,
-			Label:    "Selected bar only",
-			Selected: !invalid && !allBars,
-		},
-		selectOption{
-			Value:    query.BarOptionsAll,
-			Label:    fmt.Sprintf("All %d catalog bars", len(bars)),
-			Selected: !invalid && allBars,
-		},
-	)
 	return opts
 }

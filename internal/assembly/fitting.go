@@ -100,8 +100,8 @@ func (f Fitting) GripMiss() (pose.Vector, bool) {
 }
 
 // FrontCockpitDoF represents a SeatedFrameset paired with a stem angle, clamp
-// height, stem length range, handlebar, and dynamic bar roll whose steerer
-// spacer stack and continuous stem length are still open.
+// height, stem length range, and handlebar whose steerer spacer stack and
+// continuous stem length are still open.
 type FrontCockpitDoF struct {
 	seated            *SeatedFrameset
 	stemAngleDeg      pose.Deg
@@ -109,7 +109,6 @@ type FrontCockpitDoF struct {
 	stemLenRange      bounds.BoundedRange
 	stemExtJoint      bounds.SlideJoint
 	bar               parts.Handlebar
-	dynamicBarRollDeg pose.Deg
 	probeBuild        *Build
 }
 
@@ -122,7 +121,6 @@ func OpenFrontCockpit(
 	stemClampHeightMm float64,
 	stemLenRange bounds.BoundedRange,
 	bar parts.Handlebar,
-	dynamicBarRollDeg pose.Deg,
 ) (*FrontCockpitDoF, error) {
 	seated.requireValid()
 	if !bar.Valid() {
@@ -130,9 +128,6 @@ func OpenFrontCockpit(
 	}
 	if !stemLenRange.Valid() || !isFinite(stemLenRange.Min()) || !isFinite(stemLenRange.Max()) || stemLenRange.Min() <= 0 {
 		return nil, fmt.Errorf("stem length range must be finite with 0 < min <= max")
-	}
-	if !isFinite(float64(dynamicBarRollDeg)) {
-		return nil, invalidInput(bounds.InputHandlebarRoll, "handlebar roll must be finite, got %v°", dynamicBarRollDeg)
 	}
 	probeStem, err := parts.NewStem(stemClampHeightMm, stemLenRange.Min(), stemAngleDeg)
 	if err != nil {
@@ -142,7 +137,7 @@ func OpenFrontCockpit(
 	if err != nil {
 		return nil, err
 	}
-	probeBuild, err := seated.AttachFront(0, probeStem, bar, dynamicBarRollDeg)
+	probeBuild, err := seated.AttachFront(0, probeStem, bar)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +148,6 @@ func OpenFrontCockpit(
 		stemLenRange:      stemLenRange,
 		stemExtJoint:      stemExtJoint,
 		bar:               bar,
-		dynamicBarRollDeg: dynamicBarRollDeg,
 		probeBuild:        probeBuild,
 	}, nil
 }
@@ -188,7 +182,7 @@ func (d *FrontCockpitDoF) Clamp(spacersMm, stemLengthMm float64) (*Build, error)
 	if err != nil {
 		return nil, err
 	}
-	return d.seated.AttachFront(spacersMm, stem, d.bar, d.dynamicBarRollDeg)
+	return d.seated.AttachFront(spacersMm, stem, d.bar)
 }
 
 // FitToGrip solves the front cockpit's Planar2DoF for target with
@@ -242,7 +236,6 @@ func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (PostSetbac
 	spacersMm := b.Bounds().StemSpacers.Value
 	stem := b.Stem()
 	bar := b.Handlebar()
-	barRoll := b.DynamicBarRollDeg()
 
 	// Probe a zero-setback rigid post with the same length, insertion, and clamp
 	// geometry at maximum insertion and railOffsetMm.
@@ -301,7 +294,7 @@ func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (PostSetbac
 	if err != nil {
 		return PostSetbackFitting{}, err
 	}
-	fittedBuild, err := fittedSeated.AttachFront(spacersMm, stem, bar, barRoll)
+	fittedBuild, err := fittedSeated.AttachFront(spacersMm, stem, bar)
 	if err != nil {
 		return PostSetbackFitting{}, err
 	}

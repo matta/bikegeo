@@ -88,7 +88,6 @@ type bikeFormValues struct {
 	Frame       string
 	Size        string
 	Fork        string
-	Bar         string
 	Post        string
 	PrevFrame   string
 	PrevSize    string
@@ -100,7 +99,6 @@ type bikeFormValues struct {
 	Spacers     string
 	StemLength  string
 	StemAngle   string
-	BarRoll     string
 	PostInsert  string
 	RailOffset  string
 	RailPitch   string
@@ -108,14 +106,13 @@ type bikeFormValues struct {
 	BrpY        string
 	GripX       string
 	GripY       string
-	BarOptions  string
 	ForkOptions string
 }
 
 // selectedIDs names the option each <select> marks selected; an empty ID
 // means the submitted value was rejected and no option is selected.
 type selectedIDs struct {
-	Frame, Size, Fork, Bar, Post string
+	Frame, Size, Fork, Post string
 }
 
 // formFromBike returns the form values describing a parsed bike.
@@ -126,7 +123,6 @@ func formFromBike(b query.Bike) bikeFormValues {
 		Frame:       b.Frame.ID,
 		Size:        b.Size.Name,
 		Fork:        b.ForkID,
-		Bar:         b.Bar.ID,
 		Post:        b.Post.ID,
 		PrevFrame:   b.Frame.ID,
 		PrevSize:    b.Size.Name,
@@ -138,11 +134,9 @@ func formFromBike(b query.Bike) bikeFormValues {
 		Spacers:     formatFormFloat(p.SpacersMm),
 		StemLength:  formatFormFloat(p.StemLengthMm),
 		StemAngle:   formatFormFloat(float64(p.StemAngleDeg)),
-		BarRoll:     formatFormFloat(float64(p.BarRollDeg)),
 		PostInsert:  formatFormFloat(p.PostInsertMm),
 		RailOffset:  formatFormFloat(p.RailOffsetMm),
 		RailPitch:   formatFormFloat(float64(p.RailPitchDeg)),
-		BarOptions:  query.BarOptionsSelected,
 		ForkOptions: query.ForkOptionsSelected,
 	}
 	if b.BrpTarget != nil {
@@ -150,9 +144,6 @@ func formFromBike(b query.Bike) bikeFormValues {
 	}
 	if b.GripTarget != nil {
 		form.GripX, form.GripY = formatFormFloat(b.GripTarget.X()), formatFormFloat(b.GripTarget.Y())
-	}
-	if b.AllBarOptions {
-		form.BarOptions = query.BarOptionsAll
 	}
 	if b.AllForkOptions {
 		form.ForkOptions = query.ForkOptionsAll
@@ -183,11 +174,9 @@ func echoForm(q url.Values, base query.Bike, sel selectedIDs) bikeFormValues {
 	override(&form.Spacers, "spacers")
 	override(&form.StemLength, "stem_length")
 	override(&form.StemAngle, "stem_angle")
-	override(&form.BarRoll, "bar_roll")
 	override(&form.PostInsert, "post_insert")
 	override(&form.RailOffset, "rail_offset")
 	override(&form.RailPitch, "rail_pitch")
-	override(&form.BarOptions, "bar_options")
 	override(&form.ForkOptions, "fork_options")
 	// A target pair echoes what was typed whenever either box was submitted, so
 	// a half-entered or cleared target shows exactly that.
@@ -237,8 +226,8 @@ func buildBikeModeOptions(allSelected bool, selectedLabel, allLabel, invalidRaw 
 		opts = append(opts, selectOption{Value: invalidRaw, Label: "Invalid: " + invalidRaw, Selected: true, Invalid: true})
 	}
 	opts = append(opts,
-		selectOption{Value: query.BarOptionsSelected, Label: selectedLabel, Selected: !invalid && !allSelected},
-		selectOption{Value: query.BarOptionsAll, Label: allLabel, Selected: !invalid && allSelected},
+		selectOption{Value: query.ForkOptionsSelected, Label: selectedLabel, Selected: !invalid && !allSelected},
+		selectOption{Value: query.ForkOptionsAll, Label: allLabel, Selected: !invalid && allSelected},
 	)
 	return opts
 }
@@ -261,17 +250,11 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 			otherForks = append(otherForks, so)
 		}
 	}
-	barInvalid := invalidField == "bar" && invalidRaw != ""
-	barSelected := sel.Bar
-	if barInvalid {
-		barSelected = invalidRaw
-	}
 	postInvalid := invalidField == "post" && invalidRaw != ""
 	postSelected := sel.Post
 	if postInvalid {
 		postSelected = invalidRaw
 	}
-	bars := catalog.Handlebars()
 	forkA2cRO, cupRO, sagRO, cupLabel := forkFieldViewState(b, sel.Fork, form.Sag)
 	var minPostIns, maxPostIns, minRail, maxRail float64
 	if insBounds, railBounds, err := b.RearBounds(); err == nil {
@@ -300,9 +283,7 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 		ListedForkOptions:    listedForks,
 		OtherForkOptions:     otherForks,
 		BasisForkOptions:     []selectOption{makeBasisForkOption(b.Frame, !forkInvalid && sel.Fork == query.BasisForkID)},
-		BarSelectOptions:     buildBarSelectOptions(barSelected, barInvalid),
 		PostSelectOptions:    buildPostSelectOptions(postSelected, postInvalid),
-		BarOptionModes:       buildBikeModeOptions(form.BarOptions == query.BarOptionsAll, "Selected handlebar only", fmt.Sprintf("All %d handlebars", len(bars)), invalidRaw, invalidField == "bar_options" && invalidRaw != ""),
 		ForkOptionModes:      buildBikeModeOptions(form.ForkOptions == query.ForkOptionsAll, "Selected fork only", fmt.Sprintf("All %d fork setups", len(b.ForkOptions())), invalidRaw, invalidField == "fork_options" && invalidRaw != ""),
 		CupLabel:             cupLabel,
 		ForkA2cReadOnly:      forkA2cRO,
@@ -454,7 +435,6 @@ func presetBase(base query.Bike) query.Bike {
 	vals := url.Values{
 		"frame": {base.Frame.ID},
 		"size":  {base.Size.Name},
-		"bar":   {base.Bar.ID},
 		"post":  {base.Post.ID},
 	}
 	if base.BrpTarget != nil {
@@ -468,9 +448,6 @@ func presetBase(base query.Bike) query.Bike {
 		vals.Set("grip_y", query.FormatFloat(base.GripTarget.Y()))
 	} else {
 		vals.Set("grip", "off")
-	}
-	if base.AllBarOptions {
-		vals.Set("bar_options", query.BarOptionsAll)
 	}
 	if base.AllForkOptions {
 		vals.Set("fork_options", query.ForkOptionsAll)
@@ -486,7 +463,7 @@ func presetBase(base query.Bike) query.Bike {
 // resolved frame, size, fork, and bounds; q supplies the text to echo; invalid
 // names the rejected query key.
 func renderBikeError(w http.ResponseWriter, q url.Values, base query.Bike, invalid, msg string) {
-	sel := selectedIDs{Frame: base.Frame.ID, Size: base.Size.Name, Fork: base.ForkID, Bar: base.Bar.ID, Post: base.Post.ID}
+	sel := selectedIDs{Frame: base.Frame.ID, Size: base.Size.Name, Fork: base.ForkID, Post: base.Post.ID}
 	switch invalid {
 	case "frame":
 		sel.Frame = ""
@@ -494,8 +471,6 @@ func renderBikeError(w http.ResponseWriter, q url.Values, base query.Bike, inval
 		sel.Size = ""
 	case "fork":
 		sel.Fork = ""
-	case "bar":
-		sel.Bar = ""
 	case "post":
 		sel.Post = ""
 	}
@@ -521,7 +496,7 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 		case bounds.InputStemSpacers, bounds.InputStemLength:
 			cockpitLimits = append(cockpitLimits, f)
 		case bounds.InputForkA2c, bounds.InputForkSag, bounds.InputLowerCup, bounds.InputStemAngle,
-			bounds.InputHandlebarRoll, bounds.InputSeatpostSetback, bounds.InputSaddleRailPitch,
+			bounds.InputSeatpostSetback, bounds.InputSaddleRailPitch,
 			bounds.InputFitTargetBRP, bounds.InputFitTargetGrip:
 			// Fitting never limits on these inputs.
 		}
@@ -568,7 +543,6 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 			MinStemLengthMm: catalog.DefaultMinStemLengthMm,
 			MaxStemLengthMm: catalog.DefaultMaxStemLengthMm,
 			StemAngleDeg:    bike.Settings.StemAngleDeg,
-			BarRollDeg:      bike.Settings.BarRollDeg,
 			LimitedBy:       cockpitLimits,
 		}
 		fv.SubmittedScore = makeSubmittedScoreView(parsed, res.Score)
@@ -618,7 +592,7 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 		AllForks:         parsed.AllForkOptions,
 		HasBrp:           hasBrp,
 		ActiveWeight:     weights.ActiveTotal(hasBrp),
-		PartsText:        buildPartsText(parsed.AllForkOptions, parsed.AllBarOptions),
+		PartsText:        buildPartsText(parsed.AllForkOptions),
 		Evaluated:        ranking.Evaluated,
 		AttributeHeaders: buildAttributeHeaders(weights),
 		TierLegend:       fitTierLegend(),
@@ -627,15 +601,6 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 	for i, c := range ranking.Builds {
 		settings := c.Placement.Settings
 		applied := parsed.WithPlacement(c.Placement)
-		bar := parsed.Bar
-		if c.HasHandlebarOption {
-			found, ok := catalog.HandlebarByID(c.HandlebarID)
-			if !ok {
-				return nil, fmt.Errorf("scored build %d names unknown handlebar %q", i+1, c.HandlebarID)
-			}
-			bar = found
-			applied.Bar = found
-		}
 		if c.HasForkOption {
 			opt, ok := forkOptionByID(parsed, c.ForkID)
 			if !ok {
@@ -653,7 +618,6 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			Tier:           c.Score.Tier,
 			TierClass:      tierClass,
 			TierLabel:      tierLabel,
-			BarName:        bar.Name,
 			ForkName:       forkLabel,
 			StemLengthMm:   settings.StemLengthMm,
 			SpacersMm:      settings.SpacersMm,
@@ -668,7 +632,7 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			Score:          c.Score.Total,
 			Attributes:     c.Score.Attributes,
 			ApplyURL:       applied.URL(),
-			ApplyAriaLabel: fmt.Sprintf("Apply rank %d build: %.0f mm %+.0f° stem, %.0f mm spacers, %s, %s", i+1, settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5), settings.SpacersMm, bar.Name, forkLabel),
+			ApplyAriaLabel: fmt.Sprintf("Apply rank %d build: %.0f mm %+.0f° stem, %.0f mm spacers, %s", i+1, settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5), settings.SpacersMm, forkLabel),
 		})
 	}
 	return view, nil

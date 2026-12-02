@@ -15,7 +15,7 @@ import (
 
 func testDefaultScoreWeights() scoring.ScoreWeights {
 	return scoring.ScoreWeights{
-		HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3,
+		HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5,
 		Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, LeveledBbDrop: 1, Trail: 1,
 	}
 }
@@ -83,8 +83,8 @@ func TestScoreWeightsValidation(t *testing.T) {
 	if err := w.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	assertNear(t, "active total with BRP", w.ActiveTotal(true), 32, 0)
-	assertNear(t, "active total without BRP", w.ActiveTotal(false), 20, 0)
+	assertNear(t, "active total with BRP", w.ActiveTotal(true), 29, 0)
+	assertNear(t, "active total without BRP", w.ActiveTotal(false), 17, 0)
 
 	mutate := func(f func(*scoring.ScoreWeights)) scoring.ScoreWeights {
 		w := testDefaultScoreWeights()
@@ -150,14 +150,6 @@ func TestAttributeCurves(t *testing.T) {
 			assertNear(t, "X score", attrScore(t, s, scoring.AttrSaddleBrpX).Score, c.want, tol)
 		}
 	})
-	t.Run("Handlebar sweep", func(t *testing.T) {
-		for _, c := range []struct{ deg, want float64 }{{10, 0}, {13, 50}, {16, 100}, {18, 100}, {20, 100}, {23, 50}, {26, 0}} {
-			setup := base
-			setup.Handlebar.BacksweepDeg = pose.Deg(c.deg)
-			s := scoreExact(t, setup, false, 100)
-			assertNear(t, "sweep", attrScore(t, s, scoring.AttrHandlebarSweep).Score, c.want, tol)
-		}
-	})
 	t.Run("Spacers", func(t *testing.T) {
 		for _, c := range []struct{ mm, want float64 }{{0, 100}, {10, 100}, {20, 100}, {25, 50}, {30, 0}} {
 			setup := base
@@ -221,8 +213,8 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		t.Errorf("SID no-BRP tier = %v", s.Tier)
 	}
 	assertNear(t, "SID no-BRP total", s.Total, 100, tol)
-	if len(s.Attributes) != 10 {
-		t.Fatalf("attributes = %d", len(s.Attributes))
+	if len(s.Attributes) != 9 {
+		t.Fatalf("attributes = %d, want 9", len(s.Attributes))
 	}
 	for _, name := range []scoring.AttributeName{scoring.AttrSaddleBrpY, scoring.AttrSaddleBrpX, scoring.AttrSaddleRailOffset} {
 		if attrScore(t, s, name).Active {
@@ -234,9 +226,9 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 	if s.Tier != scoring.FitsAll {
 		t.Errorf("Lithic tier = %v", s.Tier)
 	}
-	assertNear(t, "Lithic total", s.Total, 99.394264, tol)
+	assertNear(t, "Lithic total", s.Total, 99.331602, tol)
 	s = scoreExact(t, lithic, false, 100)
-	assertNear(t, "Lithic no-BRP total", s.Total, 99.030822, tol)
+	assertNear(t, "Lithic no-BRP total", s.Total, 98.859791, tol)
 
 	basis := withCockpit(basisSetup(), 120, -20, 0)
 	grip := fitReportGrip
@@ -244,7 +236,7 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 	if s.Tier != scoring.FitsNeither {
 		t.Errorf("basis tier = %v", s.Tier)
 	}
-	assertNear(t, "basis total", s.Total, 64.444792, tol)
+	assertNear(t, "basis total", s.Total, 58.170344, tol)
 	assertNear(t, "basis R", s.GripR, 1.207581, tol)
 	assertNear(t, "basis grip", attrScore(t, s, scoring.AttrHandGrip).Score, 71.317744, tol)
 	assertNear(t, "basis trail", attrScore(t, s, scoring.AttrTrail).Score, 60.989388, tol)
@@ -258,8 +250,8 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		railScore      float64
 		checkRail      bool
 	}{
-		{"gate boundary", gateTradeOffBRP, scoring.FitsAll, 83.160170, -10, -1.097455, 80.084835, 50, 0, true},
-		{"just outside", pose.NewPoint(bounds.DynamicWorld, -175.542919, 710.580028), scoring.FitsGrip, 86.519264, -10.6, 0, 100, 46.999999, 0, false},
+		{"gate boundary", gateTradeOffBRP, scoring.FitsAll, 81.418119, -10, -1.097455, 80.084835, 50, 0, true},
+		{"just outside", pose.NewPoint(bounds.DynamicWorld, -175.542919, 710.580028), scoring.FitsGrip, 85.124705, -10.6, 0, 100, 46.999999, 0, false},
 	} {
 		brp := c.brp
 		fit, err := applyFitting(fenrirFittingSetup(), assembly.FitTarget{BRP: &brp})
