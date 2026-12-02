@@ -17,8 +17,8 @@ This document is the present-tense normative specification for `bikegeo` (`cmd/b
 
 ```text
 cmd/bikegeo/          entrypoint: `serve` on :8080, plus URL-query JSON CLI (`compare`, `bike`)
-internal/pose/        concrete 2D affine primitives, fluent turtle poses, rigid transforms, runtime CoordinateSystems
-internal/bounds/      LoadState, InputField/InputError, BoundedRange, BoundStatus, 1-DoF SlideJoint
+internal/pose/        concrete 2D affine primitives, fluent turtle poses, rigid transforms and rotations, runtime CoordinateSystems and mints
+internal/bounds/      LoadState and world CoordinateSystems, InputField/InputError, BoundedRange, BoundStatus, 1-DoF SlideJoint
 internal/parts/       sealed Frame, Fork, Seatpost, Saddle, Stem, Handlebar, typed ports, part-local Sketches
 internal/assembly/    Frameset → SeatedFrameset → Build, joint-projected Planar2DoF solver, PlacedNode & Placement
 internal/scoring/     0–100 weighted BuildScore, FitOval, 4-tier comparator, discrete FitFrontBuilds
@@ -59,7 +59,15 @@ All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` 
 
 ### World & Part Coordinate Systems (`pose.CoordinateSystem`)
 
-`pose.CoordinateSystem` is an opaque `uint16` identifier created via `pose.NewCoordinateSystem(name)` that names **both** a coordinate system's datum origin `(0, 0)` and its `(+X, +Y)` axes (`+Y` is `90°` counter-clockwise from `+X`). The zero `CoordinateSystem` is invalid, so any uninitialized zero-value geometric struct fails immediately on first use.
+`pose.CoordinateSystem` is an opaque `uint16` identifier that names **both** a coordinate system's datum origin `(0, 0)` and its `(+X, +Y)` axes (`+Y` is `90°` counter-clockwise from `+X`). The zero `CoordinateSystem` is invalid, so any uninitialized zero-value geometric struct fails immediately on first use.
+
+`pose.NewCoordinateSystem(name)` returns the tag together with its only `pose.SystemMint`. The two carry different authority:
+
+- **Tag (`CoordinateSystem`):** freely shared and read-only. It identifies and checks, and cannot create a value.
+- **Mint (`SystemMint`):** kept private by the package that registers the system. It creates values from raw numbers (`Point`, `Vector`, `Heading`, `Origin`, `OriginPose`) and declares how the system sits in or is turned relative to another (`UnsafeTransform`, `UnsafeRotation`, `UnsafeAnchor`). A cross-system declaration always takes the mint of the source system, the child being placed; the reverse and composite maps come from `Inverse`, `Compose`, and `ComposeRotation`.
+- **Everyone else** derives values from ones they are handed (arithmetic, turtle steps, `NewPose` on a `Point`, applying a `Transform` or `Rotation`).
+- **`parts`** holds the mints for every part coordinate system, so no other non-test package creates part-local values from raw numbers. A package holding its own mint can still declare, with a loudly `Unsafe` method, how its system sits in a part system it has a point or pose in.
+- **`bounds`** holds the world mints. `WorldOriginPose(world, headingDeg)` and `WorldHeading(world, deg)` give any package the BB datum and directions in a world, and panic for any other system. Raw world coordinates enter only through `UnsafeStaticPoint`, `UnsafeStaticVector`, `UnsafeDynamicPoint`, and `UnsafeDynamicVector`.
 
 - **Ambient world coordinate systems** (shared datum `BB = (0, 0)`, `+X` horizontally forward, `+Y` vertically up, positive turns CCW):
   - `UnpitchedChart`: the chart reference attitude (`0°` frame pitch, `+X` along reach, `+Y` along stack).
@@ -72,8 +80,9 @@ All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` 
 
 - **Affine separation (`Point` vs. `Vector`):** `Point` (position in a `CoordinateSystem`) and `Vector` (displacement in a `CoordinateSystem`) are distinct concrete structs. Subtracting two `Point`s in the same `CoordinateSystem` yields a `Vector`; adding a `Vector` to a `Point` in the same `CoordinateSystem` yields a `Point`; adding two `Point`s is unrepresentable; `Norm()` and `Dot(other)` exist only on `Vector`. `Point.MarshalJSON` emits `{"X": ..., "Y": ...}`.
 - **`Heading`:** absolute angle in degrees within one `CoordinateSystem` (`0°` along `+X`, `90°` along `+Y`). `Turn(delta Deg)` rotates CCW; `Sub(other Heading)` asserts matching `CoordinateSystem` and returns `Deg`.
-- **Fluent turtle `Pose`:** immutable `(Origin Point, Heading)` in one `CoordinateSystem` with dot-chained `Advance(distMm)`, `Turn(delta Deg)`, and `Face(heading)` (asserting matching `CoordinateSystem`). `Anchor(childSystem CoordinateSystem)` returns the `Transform` mapping `childSystem` into `p.CoordinateSystem()`. `Pose.MarshalJSON` emits `{"Origin": ..., "HeadingDeg": ...}`.
+- **Fluent turtle `Pose`:** immutable `(Origin Point, Heading)` in one `CoordinateSystem` with dot-chained `Advance(distMm)`, `Turn(delta Deg)`, and `Face(heading)` (asserting matching `CoordinateSystem`). `Pose.MarshalJSON` emits `{"Origin": ..., "HeadingDeg": ...}`.
 - **Rigid `Transform`:** maps `Src CoordinateSystem → Dst CoordinateSystem` via rotation + translation. `ApplyPoint`, `ApplyVector`, and `ApplyPose` assert `input.CoordinateSystem() == t.Src()`; `Compose(ab, bc)` asserts `ab.Dst() == bc.Src()` and returns `ab.Src() → bc.Dst()`; `Inverse()` returns `t.Dst() → t.Src()`.
+- **Origin-free `Rotation`:** maps `Vector`s from `Src` to `Dst` by the angle between the two systems' `+X` axes. It has no origin, so it has no way to map a `Point` or `Pose`. It comes from `SystemMint.UnsafeRotation`, `Transform.Rotation()`, `Inverse()`, or `ComposeRotation(ab, bc)`; it preserves length, asserts `v.CoordinateSystem() == r.Src()`, and its zero value is invalid. Use it when a displacement changes axes and no datum is meaningful, such as a seatpost sag step carried into a world.
 - **Deterministic runtime checks:** any `CoordinateSystem` mismatch or uninitialized zero `CoordinateSystem` panics immediately with both coordinate system names, catching both world-state mix-ups and origin mix-ups (`RailClamp` vs. `SaddleLocal`) deterministically in unit tests without generic type-parameter boilerplate.
 
 ---
@@ -88,7 +97,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
 - `InputField` and `*InputError` attribute validation failures and hardware bound clamps to a canonical physical input across `bounds`, `parts`, `assembly`, `scoring`, `query`, and `web`.
 - `BoundedRange` holds a validated `[Min, Max]` interval with provenance labels (`MinSource`, `MaxSource`), supporting `IntersectRanges(a, b)` (taking the tighter bound and preserving its source), `Midpoint()`, `Clamp(v)`, and `Bind(field, value) (BoundStatus, error)`.
 - `BoundStatus` is an exported readout struct (`Field`, `Value`, `Min`, `Max`, `MinSource`, `MaxSource`) with `MarginMm()`, `WithinMargin(mm)`, `AtMin(tol)`, and `AtMax(tol)`, serving fitting limits, UI notes, and workshop proximity warnings from one source of truth.
-- `SlideJoint` encapsulates a bounded 1-DoF translational joint placing a child `CoordinateSystem` in a parent `CoordinateSystem` with fixed relative rotation `turnDeg` and unit-length movement vector `stepPerMm` (displacement of child origin per `+1 mm` of parameter increase), binding scalar values into `(pose.Transform, BoundStatus, error)` and projecting directly into world `LinearDoF` axes without external sign conventions.
+- `SlideJoint` encapsulates a bounded 1-DoF translational joint placing a child `CoordinateSystem` (named at construction by its `SystemMint`) in a parent `CoordinateSystem` with fixed relative rotation `turnDeg` and unit-length movement vector `stepPerMm` (displacement of child origin per `+1 mm` of parameter increase), binding scalar values into `(pose.Transform, BoundStatus, error)` and projecting directly into world `LinearDoF` axes without external sign conventions.
 
 ### Frame & Headset (`frame.go`, `fork.go`)
 
@@ -136,8 +145,8 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `RailClampLocal`: origin `(0, 0)` at the rail-clamp pivot, rotated by `railTurnFromCradle` so `+X` points forward along the clamped saddle rails; owns the `ClampLengthMm` (`30 mm`) clamp-jaw footprint (`SpanRailClamp`).
 - **Intrinsic invariants:** `0 < MinInsertionMm ≤ MaxInsertionMm < TotalLengthMm` (guaranteeing positive head/linkage stack height `TotalLengthMm − MaxInsertionMm`), `SetbackMm ≥ 0`, `RailClampLengthMm > 0`.
 - **Concrete seatpost types** (immutable value structs satisfying `parts.Seatpost{TotalLengthMm, InsertionLimits, RailClamp}`):
-  - `RigidPost`: constant cradle at `NewPoint(SeatpostLocal, TotalLengthMm, SetbackMm)` at `0°` relative rotation in both `Static` and `Dynamic`.
-  - `LinkagePost`: static cradle at `NewPoint(SeatpostLocal, TotalLengthMm, StaticSetbackMm)`, dynamic cradle shifted by `sagStep Vector` in `SeatpostLocal` at `0°` relative rotation (keeping rail pitch constant relative to the shaft through travel). Catalog dimensions, shim/illustrative assumptions, and the Endurance-manual-inferred 20% sag vector for the 350 mm Redshift ShockStop PRO Endurance (whose rider-seated sag remains unmeasured) live in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md).
+  - `RigidPost`: constant cradle at `(TotalLengthMm, SetbackMm)` in `SeatpostLocal` at `0°` relative rotation in both `Static` and `Dynamic`.
+  - `LinkagePost` (`NewLinkagePost(totalLengthMm, minInsertionMm, maxInsertionMm, staticSetbackMm, railClampLengthMm, sagAlongShaftMm, sagRearwardMm)`): static cradle at `(TotalLengthMm, StaticSetbackMm)` in `SeatpostLocal`, dynamic cradle shifted by the sag step `(sagAlongShaftMm, sagRearwardMm)`, signed along `+X` and `+Y`, at `0°` relative rotation (keeping rail pitch constant relative to the shaft through travel). Catalog dimensions, shim/illustrative assumptions, and the Endurance-manual-inferred 20% sag vector for the 350 mm Redshift ShockStop PRO Endurance (whose rider-seated sag remains unmeasured) live in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md).
 - **Shaft mate (`MateSeatpost(socket SeatTubeSocket, post Seatpost)`):**
   - Intersects `post.InsertionLimits()` with `socket.AllowedInsertion`; rejects incompatible pairs immediately.
   - Exposes `InsertionJoint() bounds.SlideJoint` in `SeatTubeCollar` (`stepPerMm = (−1, 0)`). Binding `InsertionMm` places shaft coordinate `X = InsertionMm` at `(0, 0)` of `SeatTubeCollar`, so `SeatpostLocal` sits at `(−InsertionMm, 0)` in `SeatTubeCollar` (`SeatpostPlacement.ExposedMm = TotalLengthMm − InsertionMm`), and records `Insertion BoundStatus`.
@@ -149,9 +158,9 @@ Each physical component lives in its own file under `internal/parts`, owns its l
 - **Local coordinate system (`SaddleLocal`):** origin `(0, 0)` at `RailCenter` (midpoint of the straight clamping span), `+X` forward along the rails toward the nose, `+Y` perpendicular upward (`90°` CCW).
 - **Passive intrinsic geometry (`Saddle`):**
   - `Saddle` is a purely passive rigid component owning its rail clamping span (`RailLengthMm`), landmarks, and local `Sketch` (`SpanSaddleRail` centered at `(0, 0)` along `+X`, plus `SegSaddleProfile` from `SitBones` to `BRP`), with zero tilt or clamp state.
-  - `BRP` (top surface on centerline where saddle is 70 mm wide, W70): `NewPoint(SaddleLocal, RailCenterToBrpMm, RailToBrpHeightMm)`.
+  - `BRP` (top surface on centerline where saddle is 70 mm wide, W70): `(RailCenterToBrpMm, RailToBrpHeightMm)` in `SaddleLocal`.
   - `BRP.x` (`BRP X` in the UI) is the signed horizontal position of the installed BRP relative to BB, positive forward. Setback denotes the seatpost dimension measured perpendicular to its shaft, from the shaft axis to the rail clamp center.
-  - `SitBones` (saddle support landmark, a physical saddle reference rather than a pelvic location): `NewPoint(SaddleLocal, RailCenterToSitBonesMm, RailToBrpHeightMm + SitBonesElevationMm)` (`SitBonesElevationMm` is height above BRP).
+  - `SitBones` (saddle support landmark, a physical saddle reference rather than a pelvic location): `(RailCenterToSitBonesMm, RailToBrpHeightMm + SitBonesElevationMm)` in `SaddleLocal` (`SitBonesElevationMm` is height above BRP).
   - On Matt’s 14 cm SQlab 610 ERGOLUX active 2.1, BRP is at `(+20, +37.25) mm` and SitBones at `(−47, +50) mm` in `SaddleLocal`. SitBones is 12.75 mm above BRP along local +Y. The marked clamping span is 60 mm. The nose and tail have signed longitudinal positions of +148 mm and −127 mm from rail center, giving 275 mm overall length along the rails. Their surface heights are unknown. [Owner’s bench measurements](fit-audit/fenrir-measurements-manual.md)
   - Dynamic fitting mounts the saddle level. On this SQlab the leveling surface is the flat top of the nose. When it is horizontal, the straight rails rise toward the nose by an owner-estimated 5°. Fitting uses a rail heading of +5° counterclockwise from horizontal in `DynamicWorld`. The saddle owns the angle between its leveling surface and its rails. The seatpost clamp sets the installation angle once. BRP, SitBones, and rail travel all follow that clamped orientation through placement and scoring in the fitted build.
 
@@ -163,7 +172,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `SteererPort` owns both `SpacersJoint()` and `StemExtensionJoint(spacersMm, clampHeightMm, angleDeg, lengthRange)`, sharing the exact steerer-clamp center datum (`UpperStackMm + spacersMm + clampHeightMm/2`, turned `−90° + angleDeg`) with `MountStem` so continuous stem fitting and forward stem placement can never diverge.
 - **Handlebar (`HandlebarLocal`):**
   - Origin `(0, 0)` at `BarClamp` center, `+X` forward and `+Y` upward in the riding orientation (`0°` heading in `DynamicWorld`).
-  - `NewHandlebar` takes the clamp-to-hand offset as a `DynamicWorld` vector, and `Handlebar` holds it as `GripInBar() pose.Point` in `HandlebarLocal`. The sole catalog handlebar is Matt's Tumbleweed Persuader 20°, measured on his static Otso Fenrir at `(−57.7, +36.0) mm` from clamp center to the hand point 80 mm inboard of the cut bar end ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)) and carried into `DynamicWorld` by `assembly.StaticTransfer.FrameVector` (a `0.726°` nose-down fork-sag pitch change), giving `(−57.24, +36.73) mm`. The dated session is `measurements.Fenrir2026_11_30` in `internal/measurements`. Because published rise and sweep conventions and bar roll vary, and roll also sets grip and wrist orientation, `bikegeo` neither derives grip position from 3D specs nor adjusts bar roll during fitting.
+  - `NewHandlebar(clampToGrip pose.Vector) (Handlebar, error)` takes the clamp-to-hand offset as a `DynamicWorld` vector (any other system panics), and `Handlebar` holds it in `HandlebarLocal` as `ClampToGrip() pose.Vector` and `GripInBar() pose.Point`. The sole catalog handlebar is Matt's Tumbleweed Persuader 20°, measured on his static Otso Fenrir at `(−57.7, +36.0) mm` from clamp center to the hand point 80 mm inboard of the cut bar end ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)) and carried into `DynamicWorld` by `assembly.StaticTransfer.FrameVector` (a `0.726°` nose-down fork-sag pitch change), giving `(−57.24, +36.73) mm`. The dated session is `measurements.Fenrir2026_11_30` in `internal/measurements`. Because published rise and sweep conventions and bar roll vary, and roll also sets grip and wrist orientation, `bikegeo` neither derives grip position from 3D specs nor adjusts bar roll during fitting.
   - `MountHandlebar` locks the physical `clampTurnFromStem` relative to `Stem` via `BarTurnForWorldHorizontal` so `HandlebarLocal` sits at `0°` heading in `DynamicWorld`; when the build unloads to `StaticWorld`, the clamped bar rotates rigidly with the stem and frame.
 
 ---
@@ -264,7 +273,7 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 ### Milestone 6: Static/Dynamic Model & Rider Fit Updates
 
 - Seatpost option fitting.
-- Static-to-dynamic target entry on `/bike` → `/compare` and static workshop readouts alongside dynamic fit results.
+- Static-to-dynamic target entry on `/bike` → `/compare` and static workshop readouts alongside dynamic fit results. Matt's dated static workshop readings already live as Go code in `internal/measurements`.
 
 ### Deferred Follow-Ups
 
