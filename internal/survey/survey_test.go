@@ -182,16 +182,16 @@ func TestThreeDimensionalPlaneAndSteerRecovery(t *testing.T) {
 	if rep.Status != survey.StatusConverged {
 		t.Fatalf("solve failed: %s (%s)", rep.Status, rep.Message)
 	}
-	if math.Abs(rep.Outputs["hb.x"].Value-444.50) > 0.01 {
+	if !(math.Abs(rep.Outputs["hb.x"].Value-444.50) <= 0.01) {
 		t.Errorf("hb.x = %.3f, want 444.50", rep.Outputs["hb.x"].Value)
 	}
-	if math.Abs(rep.Outputs["hb.y"].Value-748.80) > 0.01 {
+	if !(math.Abs(rep.Outputs["hb.y"].Value-748.80) <= 0.01) {
 		t.Errorf("hb.y = %.3f, want 748.80", rep.Outputs["hb.y"].Value)
 	}
-	if math.Abs(rep.Outputs["glass_yaw"].Value-1.80) > 0.01 {
+	if !(math.Abs(rep.Outputs["glass_yaw"].Value-1.80) <= 0.01) {
 		t.Errorf("glass_yaw = %.3f, want 1.80", rep.Outputs["glass_yaw"].Value)
 	}
-	if math.Abs(rep.Outputs["steer_right"].Value-1.60) > 0.01 {
+	if !(math.Abs(rep.Outputs["steer_right"].Value-1.60) <= 0.01) {
 		t.Errorf("steer_right = %.3f, want 1.60", rep.Outputs["steer_right"].Value)
 	}
 
@@ -287,7 +287,7 @@ func TestSuggestedSigmaMatchesResolve(t *testing.T) {
 		for _, e := range cand.Effects {
 			got := after.Outputs[e.Output].Sigma
 			t.Logf("%s: %s σ %.4f → predicted %.4f, re-solved %.4f", cand.Label(), e.Output, e.SigmaBefore, e.SigmaAfter, got)
-			if math.Abs(got-e.SigmaAfter) > 0.01*e.SigmaBefore {
+			if !(math.Abs(got-e.SigmaAfter) <= 0.01*e.SigmaBefore) {
 				t.Errorf("%s: %s predicted σ %.4f, re-solve gave %.4f", cand.Label(), e.Output, e.SigmaAfter, got)
 			}
 		}
@@ -350,7 +350,7 @@ func TestIndirectSurfaceAndRuledOut(t *testing.T) {
 		t.Fatalf("status = %s (%s)", rep.Status, rep.Message)
 	}
 	top, center := rep.Scene.Point(aTop), rep.Scene.Point(a)
-	if math.Abs(top.X()-center.X()) > 1e-9 || math.Abs(top.Y()-center.Y()-10) > 1e-9 {
+	if !(math.Abs(top.X()-center.X()) <= 1e-9) || !(math.Abs(top.Y()-center.Y()-10) <= 1e-9) {
 		t.Errorf("a_top = (%.3f, %.3f), want 10 mm above a (%.3f, %.3f)", top.X(), top.Y(), center.X(), center.Y())
 	}
 	if ip := rep.Indirect["bb"]; ip.How == "" {

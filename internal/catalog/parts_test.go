@@ -197,7 +197,7 @@ func TestDefaultHandlebar(t *testing.T) {
 	}
 	stat := build.Place(bounds.Static)
 	statVec := stat.Handlebar.HandGrip.Origin().Sub(stat.Handlebar.BarClamp.Origin())
-	if math.Abs(statVec.X()-(-57.7)) > 0.05 || math.Abs(statVec.Y()-36.0) > 0.05 {
+	if !(math.Abs(statVec.X()-(-57.7)) <= 0.05) || !(math.Abs(statVec.Y()-36.0) <= 0.05) {
 		t.Errorf("Fenrir static clamp->HB = (%.3f, %.3f) mm, want (-57.7, 36.0) ± 0.05 mm", statVec.X(), statVec.Y())
 	}
 }

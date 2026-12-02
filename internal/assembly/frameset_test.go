@@ -71,7 +71,7 @@ func TestPlaceFramesetBasisForkAndInvariants(t *testing.T) {
 	assertNear(t, "contact span equals axle wheelbase", placed.RearTireContact.Origin().DistanceTo(placed.FrontTireContact.Origin()), placed.RearAxle.Origin().DistanceTo(placed.FrontAxle.Origin()), 1e-9)
 	assertNear(t, "BB height above ground", placed.BB.Origin().Y()-placed.RearTireContact.Origin().Y(), wheels.RadiusMm-placed.RearAxle.Origin().Y(), 1e-9)
 
-	if math.Abs(float64(placed.PitchDeg())) > 0.2 {
+	if !(math.Abs(float64(placed.PitchDeg())) <= 0.2) {
 		t.Fatalf("basis fork pitch = %.4f°, want near 0°", placed.PitchDeg())
 	}
 	assertNear(t, "leveled HTA", float64(placed.LeveledHeadTubeAngleDeg()), float64(frame.HeadTubeAngleDeg-placed.PitchDeg()), 1e-12)

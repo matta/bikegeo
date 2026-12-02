@@ -211,7 +211,7 @@ func logBasisSearch(t *testing.T, label string, res basisSearchResult) {
 
 func assertNearBasis(t *testing.T, label string, got, want, tol float64) {
 	t.Helper()
-	if math.Abs(got-want) > tol {
+	if !(math.Abs(got-want) <= tol) {
 		t.Errorf("%s = %.4f, want %.4f (±%g)", label, got, want, tol)
 	}
 }

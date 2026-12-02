@@ -193,7 +193,7 @@ func TestStems(t *testing.T) {
 				i, s.LengthMm, s.AngleDeg, s.LengthAvailability, s.AngleAvailability,
 				w.L, w.A, w.LA, w.AA)
 		}
-		if math.Abs(s.Score-w.Score) > 1e-9 {
+		if !(math.Abs(s.Score-w.Score) <= 1e-9) {
 			t.Errorf("row %d (%v mm, %v°): Score = %.12g, want %.12g", i, s.LengthMm, s.AngleDeg, s.Score, w.Score)
 		}
 	}
@@ -203,7 +203,7 @@ func TestStems(t *testing.T) {
 			t.Errorf("count for %.0f mm = %d, want %d", L, gotCounts[L], wc)
 		}
 	}
-	if math.Abs(sum-6229.25) > 1e-9 {
+	if !(math.Abs(sum-6229.25) <= 1e-9) {
 		t.Errorf("sum of scores = %.12g, want 6229.25", sum)
 	}
 }

@@ -21,7 +21,7 @@ var (
 
 func assertNear(t *testing.T, name string, got, want, tol float64) {
 	t.Helper()
-	if math.Abs(got-want) > tol {
+	if !(math.Abs(got-want) <= tol) {
 		t.Fatalf("%s = %.6f, want %.6f (tol %.6f)", name, got, want, tol)
 	}
 }

@@ -190,7 +190,7 @@ const (
 
 func assertNear(t *testing.T, label string, got, want, tol float64) {
 	t.Helper()
-	if math.IsNaN(got) || math.Abs(got-want) > tol {
+	if !(math.Abs(got-want) <= tol) {
 		t.Fatalf("%s = %.9f, want %.9f ± %g", label, got, want, tol)
 	}
 }

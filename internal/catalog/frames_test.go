@@ -371,7 +371,7 @@ func TestSeatpostBoundsEverySize(t *testing.T) {
 			continue
 		}
 		b := dof.AllowedInsertion()
-		if math.Abs(b.Min()-tc.lo) > 1e-9 || math.Abs(b.Max()-tc.hi) > 1e-9 {
+		if !(math.Abs(b.Min()-tc.lo) <= 1e-9) || !(math.Abs(b.Max()-tc.hi) <= 1e-9) {
 			t.Errorf("%s/%s with %s: bounds [%v, %v], want [%v, %v]", tc.frame, tc.size, tc.post, b.Min(), b.Max(), tc.lo, tc.hi)
 		}
 	}
@@ -395,7 +395,7 @@ func TestFenrirChipChartsDescribeTheSameMainFrame(t *testing.T) {
 		}
 		// The unchanged fork rises by the 2 mm difference in axle height.
 		rise := before.FrontAxle.Origin().VerticalOffsetTo(after.FrontAxle.Origin())
-		if math.Abs(rise-2) > 0.01 {
+		if !(math.Abs(rise-2) <= 0.01) {
 			t.Errorf("%s front axle rose %.3f mm, want 2 mm", size.Name, rise)
 		}
 		// Looking from the top of the head tube along the steerer, the BB

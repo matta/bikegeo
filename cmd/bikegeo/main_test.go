@@ -112,7 +112,7 @@ func decodeResult(t *testing.T, stdout string) jsonResult {
 
 func assertNear(t *testing.T, name string, got, want, tol float64) {
 	t.Helper()
-	if math.Abs(got-want) > tol {
+	if !(math.Abs(got-want) <= tol) {
 		t.Errorf("%s = %.9f, want %.9f (tol %g)", name, got, want, tol)
 	}
 }

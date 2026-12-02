@@ -371,7 +371,7 @@ func TestCheckChartConsistencyDerivedReachNudgesItsInputs(t *testing.T) {
 	if _, ok := termMm(wheelbase, "Reach"); ok {
 		t.Errorf("wheelbase terms %v include Reach, which the chart doesn't publish", wheelbase.Terms)
 	}
-	if ett, ok := termMm(wheelbase, "ETT"); !ok || math.Abs(ett-0.5) > 1e-9 {
+	if ett, ok := termMm(wheelbase, "ETT"); !ok || !(math.Abs(ett-0.5) <= 1e-9) {
 		t.Errorf("wheelbase ETT term = %v (present %v), want 0.50 mm", ett, ok)
 	}
 	if sta, ok := termMm(wheelbase, "STA"); !ok || sta < 6 || sta > 7 {
@@ -544,7 +544,7 @@ func TestCheckChartConsistencyRejectsMismatchedBasisCup(t *testing.T) {
 func TestMeasureChartConsistencyExposesChecks(t *testing.T) {
 	near := func(name string, got, want, tol float64) {
 		t.Helper()
-		if math.Abs(got-want) > tol {
+		if !(math.Abs(got-want) <= tol) {
 			t.Errorf("%s = %.4f, want %.4f (±%g)", name, got, want, tol)
 		}
 	}

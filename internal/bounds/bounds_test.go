@@ -23,7 +23,7 @@ func assertPanics(t *testing.T, name string, fn func()) {
 
 func assertNear(t *testing.T, label string, got, want, tol float64) {
 	t.Helper()
-	if math.IsNaN(got) || math.Abs(got-want) > tol {
+	if !(math.Abs(got-want) <= tol) {
 		t.Errorf("%s = %.9f, want %.9f (diff %.3e > tol %.3e)", label, got, want, got-want, tol)
 	}
 }

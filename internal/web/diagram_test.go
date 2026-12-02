@@ -243,17 +243,17 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 	bikeDoc := loadBikeDoc(t, "/bike")
 	brpPlaced := landmarkCentre(t, bikeDoc, "BRP")
 	brpMiss := bikeDoc.Find(`line[data-target-miss="brp"]`)
-	if x1 := parseFloatAttr(t, brpMiss, "x1"); math.Abs(x1-brpPlaced.X) > 0.02 {
+	if x1 := parseFloatAttr(t, brpMiss, "x1"); !(math.Abs(x1-brpPlaced.X) <= 0.02) {
 		t.Errorf("brp miss x1 = %v, want %v", x1, brpPlaced.X)
 	}
-	if y1 := parseFloatAttr(t, brpMiss, "y1"); math.Abs(y1-brpPlaced.Y) > 0.02 {
+	if y1 := parseFloatAttr(t, brpMiss, "y1"); !(math.Abs(y1-brpPlaced.Y) <= 0.02) {
 		t.Errorf("brp miss y1 = %v, want %v", y1, brpPlaced.Y)
 	}
 	wantBrp := toSVG(*def.BrpTarget)
-	if x2 := parseFloatAttr(t, brpMiss, "x2"); math.Abs(x2-wantBrp.X) > 0.02 {
+	if x2 := parseFloatAttr(t, brpMiss, "x2"); !(math.Abs(x2-wantBrp.X) <= 0.02) {
 		t.Errorf("brp miss x2 = %v, want %v", x2, wantBrp.X)
 	}
-	if y2 := parseFloatAttr(t, brpMiss, "y2"); math.Abs(y2-wantBrp.Y) > 0.02 {
+	if y2 := parseFloatAttr(t, brpMiss, "y2"); !(math.Abs(y2-wantBrp.Y) <= 0.02) {
 		t.Errorf("brp miss y2 = %v, want %v", y2, wantBrp.Y)
 	}
 }
@@ -469,7 +469,7 @@ func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 						} else {
 							x1 := parseFloatAttr(t, leaderSel, "x1")
 							y1 := parseFloatAttr(t, leaderSel, "y1")
-							if math.Abs(x1-ptSVG.X) > 0.05 || math.Abs(y1-ptSVG.Y) > 0.05 {
+							if !(math.Abs(x1-ptSVG.X) <= 0.05) || !(math.Abs(y1-ptSVG.Y) <= 0.05) {
 								t.Errorf("leader %q start (%.2f, %.2f) != point (%.2f, %.2f)", name, x1, y1, ptSVG.X, ptSVG.Y)
 							}
 						}
@@ -594,8 +594,8 @@ func TestProjectPlacedNodesIsolatedRailClampAndSaddleAtNonZeroPitch(t *testing.T
 	wantSit := toSVG(saddlePlaced.SitBones.Origin())
 	wantBrp := toSVG(saddlePlaced.BRP.Origin())
 	if seg.Name != "saddle-profile" || !seg.Illustrative ||
-		math.Abs(seg.X1-wantSit.X) > 1e-9 || math.Abs(seg.Y1-wantSit.Y) > 1e-9 ||
-		math.Abs(seg.X2-wantBrp.X) > 1e-9 || math.Abs(seg.Y2-wantBrp.Y) > 1e-9 {
+		!(math.Abs(seg.X1-wantSit.X) <= 1e-9) || !(math.Abs(seg.Y1-wantSit.Y) <= 1e-9) ||
+		!(math.Abs(seg.X2-wantBrp.X) <= 1e-9) || !(math.Abs(seg.Y2-wantBrp.Y) <= 1e-9) {
 		t.Errorf("saddle-profile segment = %+v, want (%v,%v) -> (%v,%v) illustrative=true",
 			seg, wantSit.X, wantSit.Y, wantBrp.X, wantBrp.Y)
 	}
