@@ -22,6 +22,7 @@ internal/bounds/      LoadState, InputField/InputError, BoundedRange, BoundStatu
 internal/parts/       sealed Frame, Fork, Seatpost, Saddle, Stem, Handlebar, typed ports, part-local Sketches
 internal/assembly/    Frameset → SeatedFrameset → Build, joint-projected Planar2DoF solver, PlacedNode & Placement
 internal/scoring/     0–100 weighted BuildScore, FitOval, 4-tier comparator, discrete FitFrontBuilds
+internal/measurements/ dated workshop and fit-jig sessions: static readings and their DynamicWorld transfer
 internal/catalog/     19 frame charts, 16 forks, 1 measured handlebar, 4 seatposts, 107 stems, SQlab 610, default targets & weights
 internal/compare/     multi-frame expansion, fitting, ranking, and pruning
 internal/query/       shared url.Values parsing and catalog resolution for CLI and web (no net/http or templates)
@@ -33,7 +34,8 @@ internal/web/         pure Web 1.0 handlers, HTML/SVG views, PlacedNode SVG proj
   - `web → {query, compare, catalog, scoring, assembly, parts, bounds, pose}`
   - `query → {compare, catalog, scoring, assembly, parts, bounds, pose}`
   - `compare → {scoring, assembly, parts, bounds, pose}`
-  - `catalog → {scoring, assembly, parts, bounds, pose}`
+  - `catalog → {measurements, scoring, assembly, parts, bounds, pose}`
+  - `measurements → {assembly, parts, bounds, pose}`
   - `scoring → {assembly, parts, bounds, pose}`
   - `assembly → {parts, bounds, pose}`
   - `parts → {bounds, pose}`
@@ -161,7 +163,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `SteererPort` owns both `SpacersJoint()` and `StemExtensionJoint(spacersMm, clampHeightMm, angleDeg, lengthRange)`, sharing the exact steerer-clamp center datum (`UpperStackMm + spacersMm + clampHeightMm/2`, turned `−90° + angleDeg`) with `MountStem` so continuous stem fitting and forward stem placement can never diverge.
 - **Handlebar (`HandlebarLocal`):**
   - Origin `(0, 0)` at `BarClamp` center, `+X` forward and `+Y` upward in the riding orientation (`0°` heading in `DynamicWorld`).
-  - `NewHandlebar` takes the clamp-to-hand offset as a `DynamicWorld` vector, and `Handlebar` holds it as `GripInBar() pose.Point` in `HandlebarLocal`. The sole catalog handlebar is Matt's Tumbleweed Persuader 20°, measured on his static Otso Fenrir at `(−57.7, +36.0) mm` from clamp center to the hand point 80 mm inboard of the cut bar end ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)) and rotated nose-down by the Fenrir's fork-sag pitch change (`0.726°`) to `(−57.24, +36.73) mm` in `DynamicWorld`. Because published rise and sweep conventions and bar roll vary, and roll also sets grip and wrist orientation, `bikegeo` neither derives grip position from 3D specs nor adjusts bar roll during fitting.
+  - `NewHandlebar` takes the clamp-to-hand offset as a `DynamicWorld` vector, and `Handlebar` holds it as `GripInBar() pose.Point` in `HandlebarLocal`. The sole catalog handlebar is Matt's Tumbleweed Persuader 20°, measured on his static Otso Fenrir at `(−57.7, +36.0) mm` from clamp center to the hand point 80 mm inboard of the cut bar end ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)) and carried into `DynamicWorld` by `assembly.StaticTransfer.FrameVector` (a `0.726°` nose-down fork-sag pitch change), giving `(−57.24, +36.73) mm`. The dated session is `measurements.Fenrir2026_11_30` in `internal/measurements`. Because published rise and sweep conventions and bar roll vary, and roll also sets grip and wrist orientation, `bikegeo` neither derives grip position from 3D specs nor adjusts bar roll during fitting.
   - `MountHandlebar` locks the physical `clampTurnFromStem` relative to `Stem` via `BarTurnForWorldHorizontal` so `HandlebarLocal` sits at `0°` heading in `DynamicWorld`; when the build unloads to `StaticWorld`, the clamped bar rotates rigidly with the stem and frame.
 
 ---
@@ -266,7 +268,6 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 
 ### Deferred Follow-Ups
 
-- **Fenrir grip measurement transfer.** `catalog.DefaultHandlebar` rotates the measured clamp-to-grip vector from `StaticWorld` into `DynamicWorld` by the frame’s pitch change under fork sag. Both worlds have their origin at the bottom bracket. The current `RotateInto` call accepts any valid source coordinate system and relies on the caller to supply the signed pitch change. Migrate this call to `assembly.StaticTransfer.FrameVector`, which requires a `StaticWorld` vector and derives the rotation from the frameset. `parts.NewHandlebar` then uses a 0° `pose.Rotation` to express the dynamic vector in `HandlebarLocal`, whose origin is at the bar clamp and whose axes align with `DynamicWorld` when clamped.
 - Radial BB-to-saddle distance (`|BRP − BB|`) fitting when rails clamp.
 - Bent seat tube offsets (`revel-el-jefe`, `fairlight-holt-2`).
 - Published seatpost insertion depths for frames beyond the Otso Fenrir Stainless.

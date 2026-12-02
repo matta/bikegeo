@@ -384,7 +384,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		{
 			name: "custom targets", raw: "brp_x=-210&brp_y=720&grip_x=470&grip_y=730", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
-			tier: scoring.FitsAll, total: 91.671725240, gripR: 0.624240443,
+			tier: scoring.FitsAll, total: 91.671726459, gripR: 0.624240443,
 			stemLengthMm: 80, stemAngleDeg: -6, spacersMm: 0, insertionMm: 146.028531330, railOffsetMm: -12.108592933,
 		},
 	}
@@ -441,12 +441,12 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		// are unchanged by the HandGrip target moving with the saddle. Every
 		// row below that has a BRP miss now measures grip against the moved
 		// target, which re-ranks them.
-		{0, "surly-krampus", "XL", "lithic_carbon_mountain-495x44", 0, scoring.FitsAll, 95.520761877, 0.821448786},
+		{0, "surly-krampus", "XL", "lithic_carbon_mountain-495x44", 0, scoring.FitsAll, 95.520763073, 0.821448786},
 		{1, "sklar-pbj", "L", "fox34_120-534x44", 20, scoring.FitsAll, 88.800203542, 0.982474232},
-		{2, "esker-hayduke", "S4", "fox36_sl_130", 25, scoring.FitsAll, 85.881604040, 0.613802775},
+		{2, "esker-hayduke", "S4", "fox36_sl_130", 25, scoring.FitsAll, 85.881602938, 0.613802775},
 		{5, "seven-custom", "Custom", "lithic_carbon_mountain-495x44", 0, scoring.FitsAll, 78.921780936, 0.981561815},
-		{7, "otso-fenrir-stainless-rear", "XL", "fox34_120-534x51", 20, scoring.FitsBRP, 55.369887728, 1.178597161},
-		{13, "revel-el-jefe", "XL", "lithic_carbon_mountain-495x44", 0, scoring.FitsGrip, 75.294918776, 0.439077119},
+		{7, "otso-fenrir-stainless-rear", "XL", "fox34_120-534x51", 20, scoring.FitsBRP, 55.369894827, 1.178597161},
+		{13, "revel-el-jefe", "XL", "lithic_carbon_mountain-495x44", 0, scoring.FitsGrip, 75.294919966, 0.439077119},
 		{14, "fairlight-holt-2", "XL", "enve_mountain_boost-490x44", 0, scoring.FitsGrip, 74.313052869, 0.655060327},
 		{16, "binary-kinetik", "L", "surly_krampus_483", 0, scoring.FitsGrip, 67.344579334, 0.464297745},
 	}

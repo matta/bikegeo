@@ -1,6 +1,6 @@
 # Affine Geometry Safety, `pose.Rotation`, and Dated Measurement Transfer Plan
 
-Status: Partly implemented 2026-12-02; stopped after Stage 3 item 7
+Status: Partly implemented 2026-12-02; stopped after Stage 3 item 8
 Implementer: Stage 1: Low · Stage 2: High (Frontier) · Stage 3: Medium · Stage 4: Medium (mapped to Gemini, Claude, and Codex models in [WORKFLOW.md](WORKFLOW.md#complexity--model-tier-guide))
 Review: required — geometry invariants, static-to-dynamic transfer math, and package-boundary sealing
 
@@ -12,7 +12,8 @@ Review: required — geometry invariants, static-to-dynamic transfer math, and p
 - Stage 2 is done: `751603d` (`pose.Rotation`, `PostRotationInFrame`, `PostSagStep`), `da70f13` (`assembly.StaticTransfer`), `1305107` (Fenrir reconciliation on `StaticTransfer`, `brp-transfer.md`, and the remaining `(−6, +5) mm` mentions).
 - `make pre-commit` passes on `1305107`.
 - Stage 3 item 7 is done: `NewHandlebar` takes a `DynamicWorld` vector, and handlebar "roll" identifiers are now `clampTurn…`. `make pre-commit` passes.
-- Next: Stage 3 item 8.
+- Stage 3 item 8 is done: `internal/measurements` holds `IdmatchJig` and `Fenrir2026_11_30`, catalog defaults delegate to it, and `Vector.RotateInto` is gone. `DefaultHandlebar()` moved by less than `1e-5 mm` per component. Five golden compare totals in `internal/query` moved by under `1e-5` points and were re-pinned. [DESIGN.md](DESIGN.md) already lists `internal/measurements` in the package graph. `make pre-commit` passes.
+- Next: Stage 3 item 9.
 
 ## Goal
 

@@ -38,7 +38,7 @@ Matt confirmed that the fit report's BRP and handlebar X/Y coordinates match the
 | BRP coordinates, X forward / Y upward | Approximately (−219, 713.1) mm |
 | Report handlebar coordinates (HandGrip) | Approximately (481, 726) mm |
 
-Confirmed by Matt on 2026-11-20: `(481, 726) mm` represents the physical hand grip (`HandGrip`) location rather than the stem clamp. See [DESIGN.md](DESIGN.md) (coordinate and sign conventions, cockpit placement) for the coordinate definitions, and `DefaultGripTarget` in [`internal/catalog/catalog.go`](../internal/catalog/catalog.go) for the default target; the transfer procedure above separately establishes the unsagged saddle measurement state.
+Confirmed by Matt on 2026-11-20: `(481, 726) mm` represents the physical hand grip (`HandGrip`) location rather than the stem clamp. See [DESIGN.md](DESIGN.md) (coordinate and sign conventions, cockpit placement) for the coordinate definitions, and `IdmatchJig` in [`internal/measurements/idmatch.go`](../internal/measurements/idmatch.go) for the default target; the transfer procedure above separately establishes the unsagged saddle measurement state.
 
 The report documents the tested setup at `BRP.x = −219 mm`.
 
