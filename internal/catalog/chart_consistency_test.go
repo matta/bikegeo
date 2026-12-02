@@ -371,7 +371,7 @@ func TestCheckChartConsistencyDerivedReachNudgesItsInputs(t *testing.T) {
 	if _, ok := termMm(wheelbase, "Reach"); ok {
 		t.Errorf("wheelbase terms %v include Reach, which the chart doesn't publish", wheelbase.Terms)
 	}
-	if ett, ok := termMm(wheelbase, "ETT"); !ok || !(math.Abs(ett-0.5) <= 1e-9) {
+	if ett, ok := termMm(wheelbase, "ETT"); !ok || !near(ett, 0.5, 1e-9) {
 		t.Errorf("wheelbase ETT term = %v (present %v), want 0.50 mm", ett, ok)
 	}
 	if sta, ok := termMm(wheelbase, "STA"); !ok || sta < 6 || sta > 7 {
@@ -542,9 +542,9 @@ func TestCheckChartConsistencyRejectsMismatchedBasisCup(t *testing.T) {
 }
 
 func TestMeasureChartConsistencyExposesChecks(t *testing.T) {
-	near := func(name string, got, want, tol float64) {
+	expectNear := func(name string, got, want, tol float64) {
 		t.Helper()
-		if !(math.Abs(got-want) <= tol) {
+		if !near(got, want, tol) {
 			t.Errorf("%s = %.4f, want %.4f (±%g)", name, got, want, tol)
 		}
 	}
@@ -557,7 +557,7 @@ func TestMeasureChartConsistencyExposesChecks(t *testing.T) {
 			if term.Column != wantCols[i] {
 				t.Errorf("Terms[%d].Column = %q, want %q", i, term.Column, wantCols[i])
 			}
-			near(fmt.Sprintf("Terms[%d] (%s)", i, term.Column), term.Mm, wantMm[i], 0.005)
+			expectNear(fmt.Sprintf("Terms[%d] (%s)", i, term.Column), term.Mm, wantMm[i], 0.005)
 		}
 	}
 
@@ -574,9 +574,9 @@ func TestMeasureChartConsistencyExposesChecks(t *testing.T) {
 		if wb.Name != "wheelbase" {
 			t.Errorf("Checks[1].Name = %q, want wheelbase", wb.Name)
 		}
-		near("MismatchMm", wb.MismatchMm, 5.42, 0.005)
-		near("BudgetMm", wb.BudgetMm, 4.31, 0.005)
-		near("ExcessMm", wb.ExcessMm, 1.11, 0.005)
+		expectNear("MismatchMm", wb.MismatchMm, 5.42, 0.005)
+		expectNear("BudgetMm", wb.BudgetMm, 4.31, 0.005)
+		expectNear("ExcessMm", wb.ExcessMm, 1.11, 0.005)
 		if wb.AllowanceMm != 1.2 {
 			t.Errorf("AllowanceMm = %v, want 1.2", wb.AllowanceMm)
 		}
@@ -599,8 +599,8 @@ func TestMeasureChartConsistencyExposesChecks(t *testing.T) {
 		if ah.Name != "axle height" {
 			t.Errorf("Checks[0].Name = %q, want axle height", ah.Name)
 		}
-		near("MismatchMm", ah.MismatchMm, 2.34, 0.005)
-		near("BudgetMm", ah.BudgetMm, 3.97, 0.005)
+		expectNear("MismatchMm", ah.MismatchMm, 2.34, 0.005)
+		expectNear("BudgetMm", ah.BudgetMm, 3.97, 0.005)
 		if ah.AllowanceMm != 0 {
 			t.Errorf("AllowanceMm = %v, want 0", ah.AllowanceMm)
 		}

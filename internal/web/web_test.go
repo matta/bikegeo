@@ -617,10 +617,10 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 	if view.WheelRadiusMm != customWheels.RadiusMm {
 		t.Errorf("view.WheelRadiusMm = %.1f, want placed radius %.1f (not catalog %.1f)", view.WheelRadiusMm, customWheels.RadiusMm, catalog.WheelRadiusMm)
 	}
-	if wantGroundY := -bike.Frameset.RearTireContact.Origin().Y(); !(math.Abs(view.GroundY1-wantGroundY) <= 1e-12) {
+	if wantGroundY := -bike.Frameset.RearTireContact.Origin().Y(); !near(view.GroundY1, wantGroundY, 1e-12) {
 		t.Errorf("view.GroundY1 = %.6f, want %.6f", view.GroundY1, wantGroundY)
 	}
-	if gotSpan := view.GroundY1 - view.RearAxleSVG.Y; !(math.Abs(gotSpan-customWheels.RadiusMm) <= 1e-9) {
+	if gotSpan := view.GroundY1 - view.RearAxleSVG.Y; !near(gotSpan, customWheels.RadiusMm, 1e-9) {
 		t.Errorf("ground-to-axle span = %.6f, want %.6f", gotSpan, customWheels.RadiusMm)
 	}
 	if view.LowerCupMm != bike.Settings.LowerCupMm {
@@ -1009,7 +1009,7 @@ func TestBikeBasisForkURLDecodesToChartFork(t *testing.T) {
 		t.Fatalf("BasisFrameset: %v", err)
 	}
 	placed := mustPlace(t, decoded).Frameset
-	if gotDelta := placed.PitchDeltaDeg(basis); !(math.Abs(float64(gotDelta)) <= 1e-12) {
+	if gotDelta := placed.PitchDeltaDeg(basis); !near(float64(gotDelta), 0, 1e-12) {
 		t.Errorf("basis PitchDeltaDeg = %.6f°, want 0°", gotDelta)
 	}
 }
@@ -1493,7 +1493,7 @@ func TestBikeWorkbenchCloseUpViewsFrameTheirLandmarks(t *testing.T) {
 			if c := landmarkCentre(t, doc, tc.far); box.contains(c) {
 				t.Errorf("viewBox %+v should leave out far landmark %s at %+v", box, tc.far, c)
 			}
-			if got, want := box.W/box.H, whole.W/whole.H; !(math.Abs(got-want) <= 0.01) {
+			if got, want := box.W/box.H, whole.W/whole.H; !near(got, want, 0.01) {
 				t.Errorf("aspect ratio = %.4f, want whole-bike %.4f", got, want)
 			}
 			if box.W >= whole.W/2 {
@@ -1501,7 +1501,7 @@ func TestBikeWorkbenchCloseUpViewsFrameTheirLandmarks(t *testing.T) {
 			}
 			// Labels keep their on-screen size: SVG units per px scale with the
 			// view width.
-			if got, want := unitsPerPx(t, doc), wholeUnitsPerPx*box.W/whole.W; !(math.Abs(got-want) <= 0.001) {
+			if got, want := unitsPerPx(t, doc), wholeUnitsPerPx*box.W/whole.W; !near(got, want, 0.001) {
 				t.Errorf("--units-per-px = %.4f, want %.4f (scaled by view width)", got, want)
 			}
 			if got, _ := doc.Find("svg.diagram").Attr("aria-label"); got != "Leveled bike geometry, "+tc.label {
@@ -1634,15 +1634,15 @@ func TestCloseUpViewBoxAndSizeFormatting(t *testing.T) {
 	whole := svgViewBox{X: 0, Y: 0, W: 2000, H: 1000}
 	pts := []svgPoint{{X: 900, Y: 400}, {X: 950, Y: 600}}
 	box := closeUpViewBox(pts, whole, 100, 100)
-	if !(math.Abs(box.W/box.H-2) <= 1e-9) {
+	if !near(box.W/box.H, 2, 1e-9) {
 		t.Errorf("aspect = %v, want 2", box.W/box.H)
 	}
 	// Height-limited: the vertical pad is padMm scaled by the zoom.
 	pad := 100 * box.W / whole.W
-	if !(math.Abs(box.H-(200+2*pad)) <= 1e-9) {
+	if !near(box.H, 200+2*pad, 1e-9) {
 		t.Errorf("H = %v, want span 200 + 2×%v", box.H, pad)
 	}
-	if cx, cy := box.X+box.W/2, box.Y+box.H/2; !(math.Abs(cx-925) <= 1e-9) || !(math.Abs(cy-500) <= 1e-9) {
+	if cx, cy := box.X+box.W/2, box.Y+box.H/2; !near(cx, 925, 1e-9) || !near(cy, 500, 1e-9) {
 		t.Errorf("centre = (%v, %v), want (925, 500)", cx, cy)
 	}
 	// A framing as large as the whole view falls back to the whole view.
@@ -1651,7 +1651,7 @@ func TestCloseUpViewBoxAndSizeFormatting(t *testing.T) {
 	}
 	// Width-limited: the side pad uses padX, independent of padY.
 	wide := closeUpViewBox([]svgPoint{{X: 900, Y: 500}, {X: 1100, Y: 510}}, whole, 300, 10)
-	if padX := 300 * wide.W / whole.W; !(math.Abs(wide.W-(200+2*padX)) <= 1e-9) {
+	if padX := 300 * wide.W / whole.W; !near(wide.W, 200+2*padX, 1e-9) {
 		t.Errorf("W = %v, want span 200 + 2×%v", wide.W, padX)
 	}
 
@@ -1812,7 +1812,7 @@ func TestBikeWorkbenchFitsFitReportBrpAtRailLimit(t *testing.T) {
 	if got := q.Get("rail_offset"); got != "15" {
 		t.Errorf("apply rail_offset = %q, want 15", got)
 	}
-	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !(math.Abs(ext-188.707489) <= 1e-6) {
+	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 188.707489, 1e-6) {
 		t.Errorf("apply post_insert = %q (%v), want ≈188.707489", q.Get("post_insert"), err)
 	}
 	if q.Get("brp_x") != "-219" || q.Get("brp_y") != "713.1" || q.Get("grip") != "off" {
@@ -1987,7 +1987,7 @@ func TestBikeWorkbenchFitsFitReportGripAtLimits(t *testing.T) {
 			t.Errorf("apply %s = %q, want %q", k, q.Get(k), want)
 		}
 	}
-	if got, err := strconv.ParseFloat(q.Get("stem_length"), 64); err != nil || !(math.Abs(got-127.323194) <= 1e-4) {
+	if got, err := strconv.ParseFloat(q.Get("stem_length"), 64); err != nil || !near(got, 127.323194, 1e-4) {
 		t.Errorf("apply stem_length = %q, want ≈127.323194", q.Get("stem_length"))
 	}
 	if q.Has("brp_x") {
@@ -2023,7 +2023,7 @@ func TestBikeWorkbenchBothFitTargets(t *testing.T) {
 	if q.Get("rail_offset") != "15" || q.Get("spacers") != "0" || q.Get("stem_length") != "130" {
 		t.Errorf("apply link values: %v", q)
 	}
-	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !(math.Abs(ext-188.707489) <= 1e-6) {
+	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 188.707489, 1e-6) {
 		t.Errorf("apply post_insert = %q, want ≈188.707489", q.Get("post_insert"))
 	}
 	for _, k := range []string{"brp_x", "brp_y", "grip_x", "grip_y"} {
@@ -2211,7 +2211,7 @@ func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 			t.Errorf("build apply %s = %q, want %q", k, got, want)
 		}
 	}
-	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !(math.Abs(ext-188.707489) <= 1e-6) {
+	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 188.707489, 1e-6) {
 		t.Errorf("build apply post_insert = %q, want ≈188.707489", q.Get("post_insert"))
 	}
 	if n := doc.Find("#apply-fitting").Length(); n != 1 {
@@ -2224,7 +2224,7 @@ func TestWorkbenchHandlebarReferenceHandGrip(t *testing.T) {
 	grip := placed.Handlebar.HandGrip.Origin()
 	clamp := placed.Handlebar.BarClamp.Origin()
 	wantOffset := catalog.DefaultHandlebar().Part.GripInBar()
-	if !(math.Abs((grip.X()-clamp.X())-wantOffset.X()) <= 1e-6) || !(math.Abs((grip.Y()-clamp.Y())-wantOffset.Y()) <= 1e-6) {
+	if !near(grip.X()-clamp.X(), wantOffset.X(), 1e-6) || !near(grip.Y()-clamp.Y(), wantOffset.Y(), 1e-6) {
 		t.Errorf("clamp->HandGrip = (%.6f, %.6f), want (%.6f, %.6f)",
 			grip.X()-clamp.X(), grip.Y()-clamp.Y(), wantOffset.X(), wantOffset.Y())
 	}
@@ -2625,7 +2625,7 @@ func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
 			t.Errorf("row 1 Apply %s = %q, want %q", key, got, value)
 		}
 	}
-	if ins, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !(math.Abs(ins-185.969489) <= 1e-5) {
+	if ins, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ins, 185.969489, 1e-5) {
 		t.Errorf("row 1 Apply post_insert = %q, want 185.969489", q.Get("post_insert"))
 	}
 	href, _ := doc.Find(firstBuildApply).Attr("href")
@@ -2816,7 +2816,7 @@ func TestBikeWorkbenchSeatViewShowsRaisedSaddleAboveRails(t *testing.T) {
 			// above it along the rails' +Y, whatever the pitch.
 			rail := railCenterOf(t, seat)
 			center := landmarkCentre(t, seat, "RailCenter")
-			if !(math.Hypot(rail.X-center.X, rail.Y-center.Y) <= 0.02) {
+			if !near(math.Hypot(rail.X-center.X, rail.Y-center.Y), 0, 0.02) {
 				t.Errorf("rail outline at %+v, RailCenter at %+v", rail, center)
 			}
 			brp := landmarkCentre(t, seat, "BRP")
@@ -2838,7 +2838,7 @@ func TestBikeWorkbenchSeatViewShowsRaisedSaddleAboveRails(t *testing.T) {
 				y, _ := profile.Attr("y" + attr)
 				gx, _ := strconv.ParseFloat(x, 64)
 				gy, _ := strconv.ParseFloat(y, 64)
-				if !(math.Hypot(gx-want.X, gy-want.Y) <= 0.02) {
+				if !near(math.Hypot(gx-want.X, gy-want.Y), 0, 0.02) {
 					t.Errorf("saddle-profile end %s at (%v, %v), want %+v", attr, gx, gy, want)
 				}
 			}
@@ -2846,9 +2846,15 @@ func TestBikeWorkbenchSeatViewShowsRaisedSaddleAboveRails(t *testing.T) {
 	}
 }
 
+// near reports whether got is within tol of want. It is false when either
+// value is NaN, so a NaN result fails the check instead of slipping through.
+func near(got, want, tol float64) bool {
+	return math.Abs(got-want) <= tol
+}
+
 func assertWebNear(t *testing.T, label string, got, want, tol float64) {
 	t.Helper()
-	if !(math.Abs(got-want) <= tol) {
+	if !near(got, want, tol) {
 		t.Errorf("%s = %v, want %v (±%v)", label, got, want, tol)
 	}
 }

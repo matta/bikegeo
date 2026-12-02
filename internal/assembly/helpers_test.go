@@ -11,10 +11,15 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
+// near reports whether got is within tol of want. It is false when either
+// value is NaN, so a NaN result fails the check instead of slipping through.
+func near(got, want, tol float64) bool {
+	return math.Abs(got-want) <= tol
+}
+
 func assertNear(t *testing.T, name string, got, want, tol float64) {
 	t.Helper()
-	// Written as !(… <= tol) so a NaN got or want fails instead of passing.
-	if !(math.Abs(got-want) <= tol) {
+	if !near(got, want, tol) {
 		t.Fatalf("%s = %.6f, want %.6f (tol %.6f)", name, got, want, tol)
 	}
 }

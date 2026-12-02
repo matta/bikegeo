@@ -209,9 +209,15 @@ func logBasisSearch(t *testing.T, label string, res basisSearchResult) {
 	}
 }
 
+// near reports whether got is within tol of want. It is false when either
+// value is NaN, so a NaN result fails the check instead of slipping through.
+func near(got, want, tol float64) bool {
+	return math.Abs(got-want) <= tol
+}
+
 func assertNearBasis(t *testing.T, label string, got, want, tol float64) {
 	t.Helper()
-	if !(math.Abs(got-want) <= tol) {
+	if !near(got, want, tol) {
 		t.Errorf("%s = %.4f, want %.4f (±%g)", label, got, want, tol)
 	}
 }

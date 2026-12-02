@@ -25,13 +25,6 @@ func mustParseBike(t *testing.T, raw string) query.Bike {
 	return b
 }
 
-func near(t *testing.T, name string, got, want, tol float64) {
-	t.Helper()
-	if !(math.Abs(got-want) <= tol) {
-		t.Errorf("%s = %.9f, want %.9f (tol %g)", name, got, want, tol)
-	}
-}
-
 func cupString(c parts.LowerCupSetup) string {
 	return string(c.Standard) + " " + query.FormatFloat(c.StackMm)
 }
@@ -99,9 +92,9 @@ func TestParseBikeAllFramesAndSlidingDropouts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	near(t, "fargo min", insBounds.Min(), 100, 1e-9)
-	near(t, "fargo max", insBounds.Max(), 335.6, 1e-9)
-	near(t, "fargo insertion", b.Params.PostInsertMm, 217.8, 1e-9)
+	assertNear(t, "fargo min", insBounds.Min(), 100, 1e-9)
+	assertNear(t, "fargo max", insBounds.Max(), 335.6, 1e-9)
+	assertNear(t, "fargo insertion", b.Params.PostInsertMm, 217.8, 1e-9)
 
 	for _, f := range catalog.Frames() {
 		for _, sz := range f.Sizes {
@@ -264,40 +257,40 @@ func TestBikeEvaluate(t *testing.T) {
 
 	r := eval("")
 	fs := r.Placement.Frameset
-	near(t, "reach", fs.LeveledReachMm(), 421.587331, 1e-5)
-	near(t, "stack", fs.LeveledStackMm(), 646.229156, 1e-5)
-	near(t, "ett", fs.EttMm(), 601.658169, 1e-5)
-	near(t, "wheelbase", fs.WheelbaseMm(), 1145.619462, 1e-5)
+	assertNear(t, "reach", fs.LeveledReachMm(), 421.587331, 1e-5)
+	assertNear(t, "stack", fs.LeveledStackMm(), 646.229156, 1e-5)
+	assertNear(t, "ett", fs.EttMm(), 601.658169, 1e-5)
+	assertNear(t, "wheelbase", fs.WheelbaseMm(), 1145.619462, 1e-5)
 	brp := r.Placement.Saddle.BRP.Origin()
-	near(t, "brp x", brp.X(), -172.710692058, 1e-5)
-	near(t, "brp y", brp.Y(), 671.949236846, 1e-5)
+	assertNear(t, "brp x", brp.X(), -172.710692058, 1e-5)
+	assertNear(t, "brp y", brp.Y(), 671.949236846, 1e-5)
 	if r.Score == nil {
 		t.Fatal("default Score nil")
 	}
 	if r.Score.Tier != scoring.FitsNeither {
 		t.Errorf("tier = %v", r.Score.Tier)
 	}
-	near(t, "score", r.Score.Total, 42.332099458, 1e-5)
+	assertNear(t, "score", r.Score.Total, 42.332099458, 1e-5)
 	// The submitted saddle sits (+46.3, -41.2) mm from its BRP target, so the
 	// HandGrip target moves with it by that displacement.
-	near(t, "gripR", r.Score.GripR, 13.948203478, 1e-5)
-	near(t, "brp miss x", r.Score.BrpMissXMm, -46.289307942, 1e-5)
-	near(t, "brp miss y", r.Score.BrpMissYMm, 41.150763154, 1e-5)
+	assertNear(t, "gripR", r.Score.GripR, 13.948203478, 1e-5)
+	assertNear(t, "brp miss x", r.Score.BrpMissXMm, -46.289307942, 1e-5)
+	assertNear(t, "brp miss y", r.Score.BrpMissYMm, 41.150763154, 1e-5)
 	if r.Fitting == nil {
 		t.Fatal("Fitting nil")
 	}
 	fset := r.Fitting.Placement.Settings
-	near(t, "fit insertion", fset.PostInsertMm, 130.924381626, 1e-5)
+	assertNear(t, "fit insertion", fset.PostInsertMm, 130.924381626, 1e-5)
 	if fset.RailOffsetMm != 15 || fset.SpacersMm != 0 || fset.StemLengthMm != 130 {
 		t.Errorf("fit settings = rail %v spacers %v stem %v", fset.RailOffsetMm, fset.SpacersMm, fset.StemLengthMm)
 	}
 	if r.SetbackCentered == nil || r.SetbackReach == nil {
 		t.Fatal("setback fittings nil")
 	}
-	near(t, "centered setback", r.SetbackCentered.SetbackMm, 46.044757123, 1e-5)
-	near(t, "centered insertion", r.SetbackCentered.Placement.Settings.PostInsertMm, 127.234324095, 1e-5)
-	near(t, "reach setback", r.SetbackReach.SetbackMm, 31.299304327, 1e-5)
-	near(t, "reach insertion", r.SetbackReach.Placement.Settings.PostInsertMm, 129.985982114, 1e-5)
+	assertNear(t, "centered setback", r.SetbackCentered.SetbackMm, 46.044757123, 1e-5)
+	assertNear(t, "centered insertion", r.SetbackCentered.Placement.Settings.PostInsertMm, 127.234324095, 1e-5)
+	assertNear(t, "reach setback", r.SetbackReach.SetbackMm, 31.299304327, 1e-5)
+	assertNear(t, "reach insertion", r.SetbackReach.Placement.Settings.PostInsertMm, 129.985982114, 1e-5)
 	if r.Builds == nil || r.Builds.Evaluated != 749 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("builds = %+v", r.Builds)
 	}
@@ -309,8 +302,8 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	// The top build's saddle is also off its BRP target, so its grip R is
 	// measured against the moved target; its grip score was already 0 before.
-	near(t, "top total", top.Score.Total, 41.545548928, 1e-5)
-	near(t, "top gripR", top.Score.GripR, 2.266106569, 1e-5)
+	assertNear(t, "top total", top.Score.Total, 41.545548928, 1e-5)
+	assertNear(t, "top gripR", top.Score.GripR, 2.266106569, 1e-5)
 
 	r = eval("stem_length=65&stem_angle=-6")
 	if r.Score != nil || r.Fitting == nil || r.Builds == nil {
@@ -321,8 +314,8 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp || r.SetbackCentered != nil || r.SetbackReach != nil {
 		t.Fatalf("brp off = %+v", r)
 	}
-	near(t, "brp off total", r.Score.Total, 60.448875545, 1e-5)
-	near(t, "brp off top total", r.Builds.Builds[0].Score.Total, 74.755259846, 1e-5)
+	assertNear(t, "brp off total", r.Score.Total, 60.448875545, 1e-5)
+	assertNear(t, "brp off top total", r.Builds.Builds[0].Score.Total, 74.755259846, 1e-5)
 
 	r = eval("grip=off")
 	if r.Score != nil || r.Builds != nil || r.Fitting == nil || r.SetbackCentered == nil {
@@ -338,11 +331,11 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != scoring.FitsAll {
 		t.Fatalf("krampus score = %+v", r.Score)
 	}
-	near(t, "krampus total", r.Score.Total, 93.676492369, 1e-6)
-	near(t, "krampus gripR", r.Score.GripR, 0.608133975, 1e-6)
-	near(t, "krampus miss x", r.Score.BrpMissXMm, 0, 1e-6)
-	near(t, "krampus miss y", r.Score.BrpMissYMm, 0, 1e-6)
-	near(t, "krampus top", r.Builds.Builds[0].Score.Total, r.Score.Total, 1e-9)
+	assertNear(t, "krampus total", r.Score.Total, 93.676492369, 1e-6)
+	assertNear(t, "krampus gripR", r.Score.GripR, 0.608133975, 1e-6)
+	assertNear(t, "krampus miss x", r.Score.BrpMissXMm, 0, 1e-6)
+	assertNear(t, "krampus miss y", r.Score.BrpMissYMm, 0, 1e-6)
+	assertNear(t, "krampus top", r.Builds.Builds[0].Score.Total, r.Score.Total, 1e-9)
 	if r.Builds.Builds[0].Score.Tier != scoring.FitsAll {
 		t.Errorf("krampus top tier = %v", r.Builds.Builds[0].Score.Tier)
 	}
@@ -360,10 +353,10 @@ func TestBikeEvaluate(t *testing.T) {
 	if top.Score.Tier != scoring.FitsBRP {
 		t.Errorf("all forks top tier = %v, want %v", top.Score.Tier, scoring.FitsBRP)
 	}
-	near(t, "all forks total", top.Score.Total, 46.594744165, 1e-6)
+	assertNear(t, "all forks total", top.Score.Total, 46.594744165, 1e-6)
 	// The saddle is rail-limited short of its BRP target, which moves the grip
 	// target with it; grip R was already past the zero-score radius of 2.
-	near(t, "all forks gripR", top.Score.GripR, 2.127814369, 1e-6)
+	assertNear(t, "all forks gripR", top.Score.GripR, 2.127814369, 1e-6)
 
 	_, err := mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275").Evaluate(query.RankedBuildLimit)
 	var ie *bounds.InputError
@@ -377,7 +370,7 @@ func TestBasisFrameset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BasisFrameset: %v", err)
 	}
-	near(t, "default basis pitch", float64(fs.PitchDeg()), -0.116991618, 1e-9)
+	assertNear(t, "default basis pitch", float64(fs.PitchDeg()), -0.116991618, 1e-9)
 }
 
 // TestParseBikeOpenForkChoice opens an unlisted compatible fork directly and

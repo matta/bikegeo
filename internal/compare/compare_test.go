@@ -188,9 +188,15 @@ const (
 	sidFork51ID    = "sid_100-506x51"
 )
 
+// near reports whether got is within tol of want. It is false when either
+// value is NaN, so a NaN result fails the check instead of slipping through.
+func near(got, want, tol float64) bool {
+	return math.Abs(got-want) <= tol
+}
+
 func assertNear(t *testing.T, label string, got, want, tol float64) {
 	t.Helper()
-	if !(math.Abs(got-want) <= tol) {
+	if !near(got, want, tol) {
 		t.Fatalf("%s = %.9f, want %.9f ± %g", label, got, want, tol)
 	}
 }

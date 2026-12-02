@@ -263,7 +263,7 @@ func TestForkTravelClasses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a2c := fork.AxleInFork(bounds.Dynamic).X(); !(math.Abs(a2c-504.5) <= 1e-9) {
+	if a2c := fork.AxleInFork(bounds.Dynamic).X(); !near(a2c, 504.5, 1e-9) {
 		t.Errorf("dynamic A2C = %v, want 504.5", a2c)
 	}
 }

@@ -129,7 +129,7 @@ func TestSolvePlanar2DoFBRPGateClipping(t *testing.T) {
 		Add(pose.Along(sheet.AxisA.Heading, ins-200)).
 		Add(pose.Along(sheet.AxisB.Heading, rail))
 	miss := target.Sub(placed)
-	if !(math.Abs(miss.Y()) <= assembly.FitGateBrpYMm+1e-9) || !(math.Abs(miss.X()) <= assembly.FitGateBrpXMm+1e-9) {
+	if !near(miss.Y(), 0, assembly.FitGateBrpYMm+1e-9) || !near(miss.X(), 0, assembly.FitGateBrpXMm+1e-9) {
 		t.Fatalf("expected PriorityBRPGate to clip into gate, got miss = (%.4f, %.4f)", miss.X(), miss.Y())
 	}
 	// Verify it traded the minimum Y needed to bring |ΔX| just to 10.0 mm.

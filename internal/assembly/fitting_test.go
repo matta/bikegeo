@@ -284,7 +284,7 @@ func TestApplyFittingGateAwareTradeOff(t *testing.T) {
 			if tc.inGate {
 				assertNear(t, "miss.X", miss.X(), tc.missX, 1e-6)
 				assertNear(t, "miss.Y", miss.Y(), tc.missY, 1e-5)
-				if !(math.Abs(miss.Y()) <= assembly.FitGateBrpYMm) || !(math.Abs(miss.X()) <= assembly.FitGateBrpXMm+1e-9) {
+				if !near(miss.Y(), 0, assembly.FitGateBrpYMm) || !near(miss.X(), 0, assembly.FitGateBrpXMm+1e-9) {
 					t.Errorf("miss %v fails the BRP gate", miss)
 				}
 			} else {

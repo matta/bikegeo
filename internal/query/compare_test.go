@@ -84,9 +84,15 @@ func rankRow(t *testing.T, raw string, row bikeRow) (query.Compare, query.Compar
 	return c, result, compare.Row{}
 }
 
+// near reports whether got is within tol of want. It is false when either
+// value is NaN, so a NaN result fails the check instead of slipping through.
+func near(got, want, tol float64) bool {
+	return math.Abs(got-want) <= tol
+}
+
 func assertNear(t *testing.T, name string, got, want, tol float64) {
 	t.Helper()
-	if !(math.Abs(got-want) <= tol) {
+	if !near(got, want, tol) {
 		t.Errorf("%s = %.9f, want %.9f (tol %g)", name, got, want, tol)
 	}
 }
@@ -364,7 +370,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			stemLengthMm: 120, stemAngleDeg: -30, spacersMm: 0, insertionMm: 164.450578556, railOffsetMm: 15.0,
 			extra: func(t *testing.T, row compare.Row) {
 				fs := row.Build.Placement.Frameset
-				if got := fs.BB.Origin().DistanceTo(fs.RearAxle.Origin()); !(math.Abs(got-460) <= 1e-9) {
+				if got := fs.BB.Origin().DistanceTo(fs.RearAxle.Origin()); !near(got, 460, 1e-9) {
 					t.Errorf("installed chainstay = %v, want 460", got)
 				}
 			},

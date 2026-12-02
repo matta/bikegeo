@@ -79,7 +79,7 @@ func referenceFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTa
 				if err != nil {
 					t.Fatalf("reference ScoreBuild: %v", err)
 				}
-				if want := referenceGripR(grip, placement.Handlebar.HandGrip.Origin()); !(math.Abs(score.GripR-want) <= 1e-9) {
+				if want := referenceGripR(grip, placement.Handlebar.HandGrip.Origin()); !near(score.GripR, want, 1e-9) {
 					t.Fatalf("reference GripR = %v, ScoreBuild says %v", want, score.GripR)
 				}
 				builds = append(builds, scoring.ScoredBuild{

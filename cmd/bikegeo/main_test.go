@@ -110,9 +110,15 @@ func decodeResult(t *testing.T, stdout string) jsonResult {
 	return r
 }
 
+// near reports whether got is within tol of want. It is false when either
+// value is NaN, so a NaN result fails the check instead of slipping through.
+func near(got, want, tol float64) bool {
+	return math.Abs(got-want) <= tol
+}
+
 func assertNear(t *testing.T, name string, got, want, tol float64) {
 	t.Helper()
-	if !(math.Abs(got-want) <= tol) {
+	if !near(got, want, tol) {
 		t.Errorf("%s = %.9f, want %.9f (tol %g)", name, got, want, tol)
 	}
 }
