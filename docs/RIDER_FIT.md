@@ -33,14 +33,14 @@ Matt confirmed that the fit report's BRP and handlebar X/Y coordinates match the
 
 | Quantity | Recorded value |
 | --- | --- |
-| BRP setback behind BB | 219 mm |
+| `BRP.x` (horizontal position relative to BB) | −219 mm |
 | BB-to-BRP radial saddle height | 746 mm |
 | BRP coordinates, X forward / Y upward | Approximately (−219, 713.1) mm |
 | Report handlebar coordinates (HandGrip) | Approximately (481, 726) mm |
 
 Confirmed by Matt on 2026-11-20: `(481, 726) mm` represents the physical hand grip (`HandGrip`) location rather than the stem clamp. See [DESIGN.md](DESIGN.md) (coordinate and sign conventions, cockpit placement) for the coordinate definitions, and `DefaultGripTarget` in [`internal/catalog/catalog.go`](../internal/catalog/catalog.go) for the default target; the transfer procedure above separately establishes the unsagged saddle measurement state.
 
-The report values document the tested setup; they do not establish that 219 mm is uniquely optimal or that nearby saddle positions were compared.
+The report documents the tested setup at `BRP.x = −219 mm`.
 
 ### Handlebar reference point
 
@@ -68,4 +68,4 @@ This example uses the report BRP as a target for a level-nose riding setup. The 
 - That support made reaching farther forward feel more comfortable, prompting a stem change from **80 mm to 110 mm**. The longer-stem setup felt better again.
 - **Matt has changed his fit himself since the idmatch session** (confirmed 2026-11-28). The Fenrir's current saddle and hand positions aren't expected to match the report, so comparing them with it is a curiosity, not a correctness check.
 - The idmatch session subsequently assessed the copied position described above. Matt has limited ride time on the final setup and wants more scrutiny before basing a roughly $5,500 custom frame on it.
-- Matt explicitly considers it possible that a smaller rearward saddle movement would also have worked. His preferred setback range remains untested; do not convert the current target into a claim of proven physiological necessity.
+- Matt explicitly considers it possible that a smaller rearward saddle movement would also have worked. His preferred `BRP.x` range remains untested.

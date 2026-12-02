@@ -65,7 +65,7 @@ Each of these is a geometric fact to check any proposed method against.
 
 - **Side offsets.** A tape between two points at different distances from the center plane reads long, by about `Δz² / (2L)`. From the crank cap, about 85 mm out, to a point on the center plane 750 mm away, that's about 5 mm. The exact correction is `in-plane distance = √(tape² − Δz²)`.
 - **Tapes that aren't level or straight.** The same error applies when a tape is meant to run horizontal or straight back but doesn't. A 20 mm mismatch over 700 mm adds only about 0.3 mm.
-- **Leveling.** A 1° error in the axle line moves the measured saddle setback by about 13 mm. A 1 mm difference in axle heights over the wheelbase is 0.05°.
+- **Leveling.** A 1° error in the axle line shifts the measured `BRP.x` by about 13 mm. A 1 mm difference in axle heights over the wheelbase is 0.05°.
 - **Lean.** A point off the center plane moves up or down when the bike leans: 1° of lean at the crank cap, 85 mm out, is 1.5 mm.
 - **Vertical references.** A reference that leans moves fore-aft readings by the lean times the height difference: 0.5° over 700 mm is 6 mm. Double-glazed windows can also bow with temperature. Measure the lean, and check for bowing, before using one.
 - **Squareness to a reference.** If the bike isn't square to a fore-aft reference, a point's error is its distance from the center plane times the angle. A left-and-right pair of readings cancels it.

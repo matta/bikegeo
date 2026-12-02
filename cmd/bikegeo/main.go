@@ -35,8 +35,10 @@ ignored. To refine one bike's size, fork, sag, or rail pitch, use bikegeo bike.
 Query keys:
   top_per_frame, top       most rows kept per frame (default 1) / overall (0 keeps all)
   post                     seatpost ID
-  brp_x, brp_y, brp        BRP target (mm); brp=off clears it
-  grip_x, grip_y, grip     HandGrip target (mm); grip=off clears it
+  brp_x, brp_y             BRP target X and Y
+  grip_x, grip_y           HandGrip target X and Y
+
+Both targets are required and use mm from BB (+X forward, +Y up).
 
 Examples:
   bikegeo compare
@@ -56,10 +58,12 @@ Query keys:
                               spacer stack, stem length and angle
   post, post_insert, rail_offset, rail_pitch
                               seatpost ID, insertion, saddle rail offset and pitch
-  brp_x, brp_y, brp           BRP target (mm); brp=off clears it
-  grip_x, grip_y, grip        HandGrip target (mm); grip=off clears it
+  brp_x, brp_y, brp            BRP target X and Y. Use brp=off to clear the target.
+  grip_x, grip_y, grip         HandGrip target X and Y. Use grip=off to clear the target.
   fork_options                "selected" (default) or "all"
   view                        diagram view: bike, seat, or stem
+
+Both targets use mm from BB (+X forward, +Y up).
 
 Examples:
   bikegeo bike

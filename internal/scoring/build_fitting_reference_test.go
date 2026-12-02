@@ -122,9 +122,9 @@ func TestFitBuildsMatchesReference(t *testing.T) {
 		"forks": fenrirMultiForkOptions(),
 	}
 
-	setbackBRP := pose.NewPoint(bounds.DynamicWorld, -189, 713.1)
+	forwardBRP := pose.NewPoint(bounds.DynamicWorld, -189, 713.1)
 	farBRP := pose.NewPoint(bounds.DynamicWorld, -260, 640)
-	brps := map[string]*pose.Point{"no_brp": nil, "report_brp": &fitReportBRP, "setback_brp": &setbackBRP, "far_brp": &farBRP}
+	brps := map[string]*pose.Point{"no_brp": nil, "report_brp": &fitReportBRP, "forward_brp": &forwardBRP, "far_brp": &farBRP}
 
 	grips := []pose.Point{
 		gripOf(t, fenrirFittingSetup()),

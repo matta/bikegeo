@@ -754,8 +754,8 @@ func TestBrpFitNote(t *testing.T) {
 		{"sub-threshold noise", 15, 165, -0.02, 0.01, ""},
 		{"rail maxed back", 15, 165, -5.3, 0, "rail maxed back"},
 		{"rail maxed fwd", -15, 165, 5.3, 0, "rail maxed fwd"},
-		{"raised for setback", 15, 165, -10.0, -2.0, "raised for setback"},
-		{"lowered for setback", -15, 165, 10.0, 2.0, "lowered for setback"},
+		{"raised to reduce BRP X miss", 15, 165, -10.0, -2.0, "raised to reduce BRP X miss"},
+		{"lowered to reduce BRP X miss", -15, 165, 10.0, 2.0, "lowered to reduce BRP X miss"},
 		{"post maxed out", 3, 100, 0, 6.0, "post maxed out"},
 		{"post bottomed out", 3, 250, 0, -4.0, "post bottomed out"},
 		{"rail and post combined", 15, 100, -4.0, 6.0, "rail maxed back, post maxed out"},
@@ -785,8 +785,8 @@ func TestCompareBinaryHavokGateTradeoff(t *testing.T) {
 	if got := strings.TrimSpace(brp.Find(`.fit-primary`).Text()); got != "10.0 mm fwd, 0.4 mm high" {
 		t.Errorf("brp-fit primary = %q, want 10.0 mm fwd, 0.4 mm high", got)
 	}
-	if got := strings.TrimSpace(brp.Find(`.fit-note`).Text()); got != "raised for setback" {
-		t.Errorf("brp-fit note = %q, want raised for setback", got)
+	if got := strings.TrimSpace(brp.Find(`.fit-note`).Text()); got != "raised to reduce BRP X miss" {
+		t.Errorf("brp-fit note = %q, want raised to reduce BRP X miss", got)
 	}
 	if got, _ := brp.Attr("title"); got != "target − placed (-10.0, -0.4) mm" {
 		t.Errorf("brp-fit title = %q, want target − placed (-10.0, -0.4) mm", got)

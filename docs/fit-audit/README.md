@@ -91,7 +91,8 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 - **Done:** Runtime coordinate-system (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`, plus per-part local systems), affine (`Point` vs. `Vector`), fluent turtle `Pose`, and rigid `Transform` enforcement in `internal/pose`, plus package-sealed component delegation (`internal/bounds`, `internal/parts`, `internal/assembly`, `internal/scoring`) and rigidly clamped saddle and handlebar orientation across `Static` and `Dynamic` placements (`Build.Place`), seated fork sag per travel class (Q161) with Matt's SID D1 110 in `Travel110`, T5 saddle-to-cockpit coupling (`FitTarget.CoupledHandGrip`), and one measured handlebar (Tumbleweed Persuader 20°).
 - **Done:** Saddle-rail proximity warnings on `/compare` and `/bike`. See [Web Surfaces](../DESIGN.md#web-surfaces-internalweb-internalquery).
 - Seatpost option fitting.
-- Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/compare` (Q159–Q160), plus `BRP.x` terminology updates (Q171).
+- **Done:** `BRP.x` terminology (Q171) across `/compare`, `/bike`, CLI help and JSON, SVG labels, and project documentation. Setback denotes the seatpost dimension.
+- Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/compare` (Q159–Q160).
 
 ### Phase 3: Audit solver, ranking, sensitivity, and surface on the new code (Stages 4–6)
 

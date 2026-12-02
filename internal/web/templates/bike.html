@@ -1398,14 +1398,14 @@
                 <div class="kv-row"><dt>Fitted insertion</dt><dd class="mono" data-metric="fit-insertion">{{printf "%.1f mm" .InsertionMm}}</dd></div>
                 <div class="kv-row"><dt>Fitted rail offset (±{{printf "%.1f" .RailLimitMm}} mm)</dt><dd class="mono" data-metric="fit-rail-offset">{{printf "%.1f mm" .RailOffsetMm}}</dd></div>
                 <div class="kv-row"><dt>Outcome</dt><dd data-metric="fit-saddle-outcome">{{.OutcomeText}}</dd></div>
-                <div class="kv-row"><dt>Setback (centered rails)</dt><dd><span class="mono" data-metric="fit-setback-centered">{{printf "%.1f mm" .Centered.SetbackMm}}</span> at insertion <span class="mono" data-metric="fit-setback-centered-insertion">{{printf "%.1f mm" .Centered.InsertionMm}}</span>; <span data-metric="fit-setback-centered-outcome">{{.Centered.OutcomeText}}</span>{{if .Centered.LimitedBy}}, {{printf "%.1f" .Centered.MissMm}} mm short{{end}}</dd></div>
+                <div class="kv-row"><dt>Seatpost setback (centered rails)</dt><dd><span class="mono" data-metric="fit-setback-centered">{{printf "%.1f mm" .Centered.SetbackMm}}</span> at insertion <span class="mono" data-metric="fit-setback-centered-insertion">{{printf "%.1f mm" .Centered.InsertionMm}}</span>; <span data-metric="fit-setback-centered-outcome">{{.Centered.OutcomeText}}</span>{{if .Centered.LimitedBy}}, {{printf "%.1f" .Centered.MissMm}} mm short{{end}}</dd></div>
                 {{with .Reach}}
-                <div class="kv-row"><dt>Setback (rails <span class="mono" data-metric="fit-setback-reach-rail">{{printf "%+.1f mm" .RailOffsetMm}}</span>)</dt><dd><span class="mono" data-metric="fit-setback-reach">{{printf "%.1f mm" .SetbackMm}}</span> at insertion <span class="mono" data-metric="fit-setback-reach-insertion">{{printf "%.1f mm" .InsertionMm}}</span>; <span data-metric="fit-setback-reach-outcome">{{.OutcomeText}}</span>{{if .LimitedBy}}, {{printf "%.1f" .MissMm}} mm short{{end}}</dd></div>
+                <div class="kv-row"><dt>Seatpost setback (rails <span class="mono" data-metric="fit-setback-reach-rail">{{printf "%+.1f mm" .RailOffsetMm}}</span>)</dt><dd><span class="mono" data-metric="fit-setback-reach">{{printf "%.1f mm" .SetbackMm}}</span> at insertion <span class="mono" data-metric="fit-setback-reach-insertion">{{printf "%.1f mm" .InsertionMm}}</span>; <span data-metric="fit-setback-reach-outcome">{{.OutcomeText}}</span>{{if .LimitedBy}}, {{printf "%.1f" .MissMm}} mm short{{end}}</dd></div>
                 {{end}}
               </dl>
               {{if .PostInsertionWarning}}<p class="subpanel-note" data-note="fitted-post-insertion-warning">{{.PostInsertionWarning}}</p>{{end}}
               {{if .SaddleRailWarning}}<p class="subpanel-note" data-note="fitted-saddle-rail-warning">{{.SaddleRailWarning}}</p>{{end}}
-              <p class="subpanel-note">Setback notes keep the frame and post insertion limits and are not applied.</p>
+              <p class="subpanel-note">The hypothetical seatpost setback estimates use the frame and post insertion limits. Apply fitted build uses your selected seatpost.</p>
             </div>
             {{end}}
 
