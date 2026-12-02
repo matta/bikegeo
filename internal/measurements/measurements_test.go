@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
@@ -43,7 +44,76 @@ func TestFenrir2026_11_30(t *testing.T) {
 	if !(math.Abs(grip.X()+58.22) <= 0.005 && math.Abs(grip.Y()-36.73) <= 0.005) {
 		t.Errorf("GripInBar = (%.6f, %.6f), want (−58.22, 36.73)", grip.X(), grip.Y())
 	}
-	if got, want := session.Handlebar.ClampToGrip().Norm(), math.Hypot(58.68, 35.99); !(math.Abs(got-want) <= 1e-9) {
+	if got, want := session.Handlebar.ClampToGrip().Norm(), measurements.FenrirStaticClampToGrip().Norm(); !(math.Abs(got-want) <= 1e-9) {
 		t.Errorf("clamp-to-grip length = %v, want the static reading's %v", got, want)
+	}
+}
+
+// TestFenrirHandlebarRoundTrip clamps the session's handlebar on the session's
+// own frameset and checks both halves of the round trip through a real Build:
+// placed dynamic, the bar sits at the transferred clamp-to-grip vector it was
+// built from (the bar's clamp-to-grip components, stored in HandlebarLocal
+// with its axes leveled to DynamicWorld); placed static, it unloads back to the
+// measured static reading.
+// The bar is clamped rigidly and only the frame's pitch changes between the
+// two states, so both hold to floating-point precision.
+func TestFenrirHandlebarRoundTrip(t *testing.T) {
+	session := measurements.Fenrir2026_11_30()
+	frameset, err := measurements.FenrirFrameset()
+	if err != nil {
+		t.Fatalf("FenrirFrameset: %v", err)
+	}
+	post, err := measurements.FenrirSeatpost()
+	if err != nil {
+		t.Fatalf("FenrirSeatpost: %v", err)
+	}
+	// The saddle, its clamping, the spacers and the stem are illustrative:
+	// the session didn't record the stem, and the bar is leveled in the
+	// dynamic state whatever its clamp heading, so none of them move the
+	// clamp-to-grip vector.
+	saddle, err := parts.NewSaddle(parts.SaddleDimensions{
+		RailCenterToBrpMm:      20,
+		RailCenterToSitBonesMm: -47,
+		RailToBrpHeightMm:      37,
+		SitBonesElevationMm:    13,
+		RailLengthMm:           60,
+		NoseXMm:                150,
+		TailXMm:                -125,
+	})
+	if err != nil {
+		t.Fatalf("NewSaddle: %v", err)
+	}
+	rear, err := assembly.OpenRearCockpit(frameset, post, saddle, saddle.LevelRailPitchDeg())
+	if err != nil {
+		t.Fatalf("OpenRearCockpit: %v", err)
+	}
+	seated, err := rear.Clamp(126, 0)
+	if err != nil {
+		t.Fatalf("Clamp rear: %v", err)
+	}
+	stem, err := parts.NewStem(40, 90, 6)
+	if err != nil {
+		t.Fatalf("NewStem: %v", err)
+	}
+	build, err := seated.AttachFront(20, stem, session.Handlebar)
+	if err != nil {
+		t.Fatalf("AttachFront: %v", err)
+	}
+
+	for _, tc := range []struct {
+		state bounds.LoadState
+		want  pose.Vector
+	}{
+		{bounds.Dynamic, session.Handlebar.ClampToGrip()},
+		{bounds.Static, measurements.FenrirStaticClampToGrip()},
+	} {
+		bar := build.Place(tc.state).Handlebar
+		got := bar.HandGrip.Origin().Sub(bar.BarClamp.Origin())
+		if got.CoordinateSystem() != tc.state.WorldSystem() {
+			t.Fatalf("%v clamp->HB system = %s, want %s", tc.state, got.CoordinateSystem(), tc.state.WorldSystem())
+		}
+		if !(math.Abs(got.X()-tc.want.X()) <= 1e-9 && math.Abs(got.Y()-tc.want.Y()) <= 1e-9) {
+			t.Errorf("%v clamp->HB = (%.9f, %.9f) mm, want (%.9f, %.9f) mm", tc.state, got.X(), got.Y(), tc.want.X(), tc.want.Y())
+		}
 	}
 }

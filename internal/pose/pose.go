@@ -325,14 +325,13 @@ func (p Point) Add(v Vector) Point {
 	return Point{x: p.x + v.x, y: p.y + v.y, system: p.system}
 }
 
-// Rounded returns p with each coordinate rounded to the given number of decimal
-// places of a millimeter, in the same CoordinateSystem: Rounded(1) gives the
-// nearest 0.1 mm. Rounding is presentation precision, so it never changes
-// which coordinate system the point is in.
-func (p Point) Rounded(places int) Point {
+// RoundedToTenthMm returns p with each coordinate rounded to the nearest
+// 0.1 mm, the precision bikegeo displays, in the same CoordinateSystem.
+// Rounding is presentation precision, so it never changes which coordinate
+// system the point is in.
+func (p Point) RoundedToTenthMm() Point {
 	requireValidSystem(p.system)
-	scale := math.Pow10(places)
-	return Point{x: math.Round(p.x*scale) / scale, y: math.Round(p.y*scale) / scale, system: p.system}
+	return Point{x: math.Round(p.x*10) / 10, y: math.Round(p.y*10) / 10, system: p.system}
 }
 
 // OffsetTo returns the displacement vector from p to other (other − p) in the same CoordinateSystem.

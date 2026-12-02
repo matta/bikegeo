@@ -127,13 +127,13 @@ func TestPointDisplacements(t *testing.T) {
 	assertNear(t, "dot product", move.Dot(adjustment), -10, 1e-12)
 }
 
-func TestPointRounded(t *testing.T) {
-	got := testWorldMint.Point(-216.2949, 742.9551).Rounded(1)
+func TestPointRoundedToTenthMm(t *testing.T) {
+	got := testWorldMint.Point(-216.2949, 742.9551).RoundedToTenthMm()
 	if want := testWorldMint.Point(-216.3, 743.0); got != want {
-		t.Errorf("Rounded(1) = %v, want %v", got, want)
+		t.Errorf("RoundedToTenthMm() = %v, want %v", got, want)
 	}
-	if got, want := testWorldMint.Point(453.75, -0.04).Rounded(0), testWorldMint.Point(454, 0); got.X() != want.X() || got.Y() != 0 {
-		t.Errorf("Rounded(0) = %v, want %v", got, want)
+	if got := testWorldMint.Point(453.75, -0.04).RoundedToTenthMm(); got.X() != 453.8 || got.Y() != 0 {
+		t.Errorf("RoundedToTenthMm() = %v, want (453.8, 0)", got)
 	}
 }
 

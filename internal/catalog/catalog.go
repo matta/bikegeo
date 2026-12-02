@@ -19,11 +19,11 @@ const WheelLabel = `29" × 2.4"`
 // 0.1 mm that bikegeo displays. That is well inside the session's ±1.7 mm
 // (1σ) uncertainty, and keeps form fields and URLs free of long decimal tails.
 func DefaultBrpTarget() pose.Point {
-	return measurements.Fenrir2026_11_30().Fit.BRP.Rounded(1)
+	return measurements.Fenrir2026_11_30().Fit.BRP.RoundedToTenthMm()
 }
 
 // DefaultGripTarget returns Matt's HandGrip as ridden on his Fenrir, from the
 // same session and rounded the same way as DefaultBrpTarget.
 func DefaultGripTarget() pose.Point {
-	return measurements.Fenrir2026_11_30().Fit.HandGrip.Rounded(1)
+	return measurements.Fenrir2026_11_30().Fit.HandGrip.RoundedToTenthMm()
 }

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
 )
 
@@ -130,21 +130,19 @@ func TestForks(t *testing.T) {
 	}
 }
 
-// TestDefaultHandlebar checks the measured Tumbleweed Persuader 20° handlebar,
-// including that unloading Matt's Fenrir from Dynamic to Static rotates the
-// rigidly clamped bar back to the measured static clamp-to-HB vector.
+// TestDefaultHandlebar checks that the default handlebar is the one measured
+// in the Fenrir workshop session and that it mounts on the default stem. The
+// session's own tests check the bar's geometry and its static/dynamic round
+// trip.
 func TestDefaultHandlebar(t *testing.T) {
 	bar := catalog.DefaultHandlebar()
 	if bar.ID != "persuader" || bar.Name != "Tumbleweed Persuader 20°" {
 		t.Errorf("DefaultHandlebar() = (%q, %q)", bar.ID, bar.Name)
 	}
-	if bar.Part.GripInBar().CoordinateSystem() != parts.HandlebarLocal {
-		t.Errorf("GripInBar system = %s", bar.Part.GripInBar().CoordinateSystem())
+	if got, want := bar.Part.ClampToGrip(), measurements.Fenrir2026_11_30().Handlebar.ClampToGrip(); got != want {
+		t.Errorf("DefaultHandlebar clamp->HB = %v, want the Fenrir session's %v", got, want)
 	}
 
-	// Place Matt's Fenrir (size L rear chip, 110 mm SID at 16 mm = 14.545% sag)
-	// and verify that Dynamic installs the riding orientation and Static
-	// rotates rigidly back to the measured (−58.68, +35.99) mm vector.
 	frame, ok := catalog.FrameByID("otso-fenrir-stainless-rear")
 	if !ok {
 		t.Fatal("missing otso-fenrir-stainless-rear")
@@ -172,41 +170,6 @@ func TestDefaultHandlebar(t *testing.T) {
 	stemInDynamic := mountedStem.Place(fr.PlaceAtBB(bounds.DynamicWorld, 0))
 	if _, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: stemInDynamic.BarClampInWorld}, bar.Part, 0); err != nil {
 		t.Errorf("DefaultHandlebar does not mount: %v", err)
-	}
-	fkOpts, ok := frame.LookupFork("sid_d1_110")
-	if !ok || len(fkOpts) != 1 {
-		t.Fatalf("LookupFork(sid_d1_110) = %d, %v", len(fkOpts), ok)
-	}
-	fk, err := fkOpts[0].PhysicalFork(16.0 / 110.0 * 100.0)
-	if err != nil {
-		t.Fatalf("PhysicalFork: %v", err)
-	}
-	fs, err := assembly.MateFrameset(fr, fr.DefaultLowerCup(), parts.DefaultUpperStackMm, fk, assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm})
-	if err != nil {
-		t.Fatalf("MateFrameset: %v", err)
-	}
-	post, _ := catalog.SeatpostByID(catalog.DefaultSeatpostID)
-	saddle := catalog.DefaultSaddle().Part
-	rear, err := assembly.OpenRearCockpit(fs, post.Part, saddle, saddle.LevelRailPitchDeg())
-	if err != nil {
-		t.Fatalf("OpenRearCockpit: %v", err)
-	}
-	seated, err := rear.Clamp(126, 0)
-	if err != nil {
-		t.Fatalf("Clamp rear: %v", err)
-	}
-	stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, 90, 6)
-	if err != nil {
-		t.Fatalf("NewStem: %v", err)
-	}
-	build, err := seated.AttachFront(20, stem, bar.Part)
-	if err != nil {
-		t.Fatalf("AttachFront: %v", err)
-	}
-	stat := build.Place(bounds.Static)
-	statVec := stat.Handlebar.HandGrip.Origin().Sub(stat.Handlebar.BarClamp.Origin())
-	if !near(statVec.X(), -58.68, 0.05) || !near(statVec.Y(), 35.99, 0.05) {
-		t.Errorf("Fenrir static clamp->HB = (%.3f, %.3f) mm, want (-58.68, 35.99) ± 0.05 mm", statVec.X(), statVec.Y())
 	}
 }
 
