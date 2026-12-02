@@ -287,7 +287,7 @@ func parseTarget(q url.Values, flagKey, xKey, yKey, label string, defaultPt pose
 		if !ok {
 			return nil, &InputError{Field: yKey, Err: fmt.Errorf("%s %s must be a finite number, got %q", label, yKey, yRaw)}
 		}
-		pt := pose.NewPoint(bounds.DynamicWorld, x, y)
+		pt := bounds.UnsafeDynamicPoint(x, y)
 		return &pt, nil
 	case xRaw == "" && yRaw != "":
 		return nil, incomplete(xKey)

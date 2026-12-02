@@ -111,7 +111,7 @@ func fixtureStems() []scoring.StemOption {
 }
 
 func persuaderBar() parts.Handlebar {
-	bar, err := parts.NewHandlebar(pose.NewVector(bounds.DynamicWorld, -195.0*math.Tan(20.0*math.Pi/180.0), 50.0-70.0*math.Tan(4.0*math.Pi/180.0)))
+	bar, err := parts.NewHandlebar(bounds.UnsafeDynamicVector(-195.0*math.Tan(20.0*math.Pi/180.0), 50.0-70.0*math.Tan(4.0*math.Pi/180.0)))
 	if err != nil {
 		panic(err)
 	}
@@ -139,8 +139,8 @@ func fixtureSaddle() parts.Saddle {
 }
 
 func fixtureRequest() compare.Request {
-	brp := pose.NewPoint(bounds.DynamicWorld, -219, 713.1)
-	grip := pose.NewPoint(bounds.DynamicWorld, 481, 726)
+	brp := dynPt(-219, 713.1)
+	grip := dynPt(481, 726)
 	return compare.Request{
 		Frames:            fixtureFrames(),
 		Wheels:            assembly.WheelSetup{RadiusMm: 372},

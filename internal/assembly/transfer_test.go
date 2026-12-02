@@ -144,14 +144,14 @@ func TestStaticTransferRejectsInvalidInputs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewStaticTransfer: %v", err)
 	}
-	dynPt := pose.NewPoint(bounds.DynamicWorld, 400, 700)
-	assertPanics(t, "FramePoint DynamicWorld input", func() { _ = transfer.FramePoint(dynPt) })
-	assertPanics(t, "SaddlePoint DynamicWorld input", func() { _ = transfer.SaddlePoint(dynPt) })
-	assertPanics(t, "FrameVector DynamicWorld input", func() { _ = transfer.FrameVector(pose.NewVector(bounds.DynamicWorld, 1, 0)) })
-	assertPanics(t, "FramePoint FrameLocal input", func() { _ = transfer.FramePoint(pose.NewPoint(parts.FrameLocal, 0, 0)) })
+	wrongPt := dynPt(400, 700)
+	assertPanics(t, "FramePoint DynamicWorld input", func() { _ = transfer.FramePoint(wrongPt) })
+	assertPanics(t, "SaddlePoint DynamicWorld input", func() { _ = transfer.SaddlePoint(wrongPt) })
+	assertPanics(t, "FrameVector DynamicWorld input", func() { _ = transfer.FrameVector(bounds.UnsafeDynamicVector(1, 0)) })
+	assertPanics(t, "FramePoint FrameLocal input", func() { _ = transfer.FramePoint(fs.Frame().RearAxle()) })
 	assertPanics(t, "FramePoint zero point", func() { _ = transfer.FramePoint(pose.Point{}) })
 
 	var zero assembly.StaticTransfer
 	assertPanics(t, "zero StaticTransfer", func() { _ = zero.FramePitchDeltaDeg() })
-	assertPanics(t, "zero StaticTransfer SaddlePoint", func() { _ = zero.SaddlePoint(pose.NewPoint(bounds.StaticWorld, 0, 0)) })
+	assertPanics(t, "zero StaticTransfer SaddlePoint", func() { _ = zero.SaddlePoint(statPt(0, 0)) })
 }

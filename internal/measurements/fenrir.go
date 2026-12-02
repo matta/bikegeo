@@ -9,7 +9,6 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/parts"
-	"github.com/matta/bikegeo/internal/pose"
 )
 
 // FenrirSession is what the Fenrir workshop session says about Matt's fit as
@@ -77,14 +76,14 @@ func fenrirSession() (FenrirSession, error) {
 		return FenrirSession{}, err
 	}
 	bar, err := parts.NewHandlebar(transfer.FrameVector(
-		pose.NewVector(bounds.StaticWorld, fenrirStaticClampToGripXMm, fenrirStaticClampToGripYMm)))
+		bounds.UnsafeStaticVector(fenrirStaticClampToGripXMm, fenrirStaticClampToGripYMm)))
 	if err != nil {
 		return FenrirSession{}, err
 	}
 	return FenrirSession{
 		Fit: FitLandmarks{
-			BRP:      transfer.SaddlePoint(pose.NewPoint(bounds.StaticWorld, fenrirStaticBrpXMm, fenrirStaticBrpYMm)),
-			HandGrip: transfer.FramePoint(pose.NewPoint(bounds.StaticWorld, fenrirStaticGripXMm, fenrirStaticGripYMm)),
+			BRP:      transfer.SaddlePoint(bounds.UnsafeStaticPoint(fenrirStaticBrpXMm, fenrirStaticBrpYMm)),
+			HandGrip: transfer.FramePoint(bounds.UnsafeStaticPoint(fenrirStaticGripXMm, fenrirStaticGripYMm)),
 		},
 		Handlebar: bar,
 	}, nil

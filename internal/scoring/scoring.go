@@ -131,7 +131,7 @@ type gripOvalProjection struct {
 }
 
 func newGripOvalProjection(o FitOval) gripOvalProjection {
-	majorHeading := pose.NewHeading(bounds.DynamicWorld, o.MajorAxisHeadingDeg)
+	majorHeading := bounds.WorldHeading(bounds.DynamicWorld, o.MajorAxisHeadingDeg)
 	return gripOvalProjection{
 		minorDir:    pose.Along(majorHeading.Turn(-90), 1),
 		majorDir:    pose.Along(majorHeading, 1),
@@ -311,7 +311,7 @@ func scoreSeatedFrameset(seated *assembly.SeatedFrameset, brpTarget *pose.Point,
 	bbDrop := fsPlaced.LeveledBbDropMm()
 	trail := fsPlaced.TrailMm()
 	hasBrp := brpTarget != nil
-	brpMiss := pose.NewVector(bounds.DynamicWorld, 0, 0)
+	brpMiss := bounds.UnsafeDynamicVector(0, 0)
 	if hasBrp {
 		brpMiss = brpTarget.Sub(seated.DynamicSaddle().BRP.Origin())
 	}

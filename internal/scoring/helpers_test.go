@@ -14,9 +14,9 @@ import (
 )
 
 var (
-	fitReportBRP    = pose.NewPoint(bounds.DynamicWorld, -219, 713.1)
-	fitReportGrip   = pose.NewPoint(bounds.DynamicWorld, 481, 726)
-	gateTradeOffBRP = pose.NewPoint(bounds.DynamicWorld, -175.242919, 710.580028)
+	fitReportBRP    = dynPt(-219, 713.1)
+	fitReportGrip   = dynPt(481, 726)
+	gateTradeOffBRP = dynPt(-175.242919, 710.580028)
 )
 
 // near reports whether got is within tol of want. It is false when either
@@ -273,7 +273,7 @@ func forkFromSetup(f testForkSetup) (parts.Fork, error) {
 }
 
 func handlebarFromSetup(h testHandlebarSetup) (parts.Handlebar, error) {
-	return parts.NewHandlebar(pose.NewVector(bounds.DynamicWorld, h.GripOffsetXMm, h.GripOffsetYMm))
+	return parts.NewHandlebar(bounds.UnsafeDynamicVector(h.GripOffsetXMm, h.GripOffsetYMm))
 }
 
 func setupToParts(s testBikeSetup) (*assembly.Frameset, parts.RigidPost, parts.Saddle, parts.Stem, parts.Handlebar, error) {
@@ -599,4 +599,14 @@ func fitBuilds(setup testBikeSetup, target assembly.FitTarget, opts testPartOpti
 		}
 	}
 	return scoring.BuildRanking{Builds: best, Evaluated: evaluated}, nil
+}
+
+// dynPt returns the dynamic world point (x, y) mm from BB.
+func dynPt(x, y float64) pose.Point {
+	return bounds.UnsafeDynamicPoint(x, y)
+}
+
+// dynVec returns the dynamic world displacement (dx, dy) mm.
+func dynVec(dx, dy float64) pose.Vector {
+	return bounds.UnsafeDynamicVector(dx, dy)
 }

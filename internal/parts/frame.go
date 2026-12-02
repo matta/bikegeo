@@ -146,11 +146,11 @@ func NewFrame(dims FrameDimensions) (Frame, error) {
 		return Frame{}, fmt.Errorf("frame allows no seatpost insertion: %w", err)
 	}
 
-	frameRoot := pose.OriginPose(FrameLocal)
+	frameRoot := frameMint.OriginPose()
 	rearX := -pose.RightTriangleLeg(dims.ChainstayMm, dims.BbDropMm)
-	rearAxle := pose.NewPoint(FrameLocal, rearX, dims.BbDropMm)
+	rearAxle := frameMint.Point(rearX, dims.BbDropMm)
 
-	headTubeTop := pose.NewPose(pose.NewPoint(FrameLocal, dims.ReachMm, dims.StackMm), 180.0-dims.HeadTubeAngleDeg)
+	headTubeTop := pose.NewPose(frameMint.Point(dims.ReachMm, dims.StackMm), 180.0-dims.HeadTubeAngleDeg)
 	headTubeBottom := headTubeTop.Turn(180.0).Advance(dims.HeadTubeLengthMm)
 
 	seatAxis := frameRoot.Turn(180.0 - dims.SeatTubeAngleDeg)
@@ -168,14 +168,14 @@ func NewFrame(dims FrameDimensions) (Frame, error) {
 		headTubeTop:    headTubeTop.Origin(),
 		headTubeBottom: headTubeBottom.Origin(),
 		headTube: HeadTubePort{
-			steererInFrame:      headTubeTop.Anchor(SteererLocal),
-			lowerHeadsetInFrame: headTubeBottom.Anchor(LowerHeadsetLocal),
+			steererInFrame:      steererMint.UnsafeAnchor(headTubeTop),
+			lowerHeadsetInFrame: lowerHeadsetMint.UnsafeAnchor(headTubeBottom),
 			lowerBore:           dims.LowerBore,
 			defaultLowerCup:     dims.DefaultLowerCup,
 			valid:               true,
 		},
 		seatTube: SeatTubeSocket{
-			CollarInFrame:    seatTubeTop.Anchor(SeatTubeCollar),
+			CollarInFrame:    seatTubeCollarMint.UnsafeAnchor(seatTubeTop),
 			AllowedInsertion: allowedInsertion,
 		},
 		valid: true,
@@ -240,13 +240,13 @@ func (f Frame) Dimensions() FrameDimensions {
 // frame's chart +X axis along bbInWorld's heading.
 func (f Frame) PlaceAtBB(bbInWorld pose.Pose) pose.Transform {
 	f.requireValid()
-	return bbInWorld.Anchor(FrameLocal)
+	return frameMint.UnsafeAnchor(bbInWorld)
 }
 
 // LocalSketch returns the frame's four schematic tube segments in FrameLocal.
 func (f Frame) LocalSketch() Sketch {
 	f.requireValid()
-	bb := pose.Origin(FrameLocal)
+	bb := frameMint.Origin()
 	return Sketch{
 		Segments: []LocalSegment{
 			{Kind: SegChainstay, From: f.rearAxle, To: bb},

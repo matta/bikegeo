@@ -4,7 +4,6 @@ package measurements
 
 import (
 	"github.com/matta/bikegeo/internal/bounds"
-	"github.com/matta/bikegeo/internal/pose"
 )
 
 // IdmatchJig returns the BRP (−219.0, 713.1) mm and HandGrip (481.0, 726.0) mm
@@ -13,7 +12,7 @@ import (
 // the jig's flat bar.
 func IdmatchJig() FitLandmarks {
 	return FitLandmarks{
-		BRP:      pose.NewPoint(bounds.DynamicWorld, -219.0, 713.1),
-		HandGrip: pose.NewPoint(bounds.DynamicWorld, 481.0, 726.0),
+		BRP:      bounds.UnsafeDynamicPoint(-219.0, 713.1),
+		HandGrip: bounds.UnsafeDynamicPoint(481.0, 726.0),
 	}
 }

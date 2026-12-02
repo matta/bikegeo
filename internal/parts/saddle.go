@@ -75,8 +75,8 @@ func NewSaddle(dims SaddleDimensions) (Saddle, error) {
 	}
 	return Saddle{
 		dims:     dims,
-		brp:      pose.NewPoint(SaddleLocal, dims.RailCenterToBrpMm, dims.RailToBrpHeightMm),
-		sitBones: pose.NewPoint(SaddleLocal, dims.RailCenterToSitBonesMm, sitBonesHeight),
+		brp:      saddleMint.Point(dims.RailCenterToBrpMm, dims.RailToBrpHeightMm),
+		sitBones: saddleMint.Point(dims.RailCenterToSitBonesMm, sitBonesHeight),
 		valid:    true,
 	}, nil
 }
@@ -137,7 +137,7 @@ func (s Saddle) LocalSketch() Sketch {
 		Spans: []LocalSpan{
 			{
 				Kind:     SpanSaddleRail,
-				Axis:     pose.OriginPose(SaddleLocal),
+				Axis:     saddleMint.OriginPose(),
 				StartMm:  -s.dims.RailLengthMm / 2.0,
 				LengthMm: s.dims.RailLengthMm,
 			},

@@ -308,7 +308,7 @@ func TestPlaceUnpitchedFrameset(t *testing.T) {
 	}
 }
 
-func TestPlaceStemRejectsLowerHeadsetTransform(t *testing.T) {
+func TestSteererPortRejectsLowerHeadsetTransform(t *testing.T) {
 	frameset, err := placeFrameset(
 		fenrirSizeLFrame(),
 		fenrirEc44Cup(),
@@ -318,26 +318,18 @@ func TestPlaceStemRejectsLowerHeadsetTransform(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlaceFrameset: %v", err)
 	}
-	setup := testStemSetup{
-		UpperStackMm:  11,
-		SpacersMm:     20,
-		MaxSpacersMm:  30,
-		ClampHeightMm: 40,
-		LengthMm:      60,
-		AngleDeg:      -6,
-	}
 
 	defer func() {
 		r := recover()
 		if r == nil {
-			t.Fatal("expected PlaceStem(LowerHeadsetInWorld) to panic on CoordinateSystem mismatch")
+			t.Fatal("expected NewSteererPort(LowerHeadsetInWorld) to panic on CoordinateSystem mismatch")
 		}
 		msg, ok := r.(string)
 		if !ok || !strings.Contains(msg, "coordinate system mismatch") {
 			t.Fatalf("panic = %v, want coordinate system mismatch", r)
 		}
 	}()
-	_, _ = placeStem(frameset.LowerHeadsetInWorld, setup)
+	_, _ = parts.NewSteererPort(frameset.LowerHeadsetInWorld, parts.DefaultUpperStackMm, parts.DefaultMaxSpacersMm)
 }
 
 func TestHeadsetPairingMatrixOnFrameset(t *testing.T) {
@@ -613,7 +605,7 @@ func TestMateFramesetSinglePassStaticVsDynamic(t *testing.T) {
 		_, _ = assembly.MateFrameset(parts.Frame{}, fenrirEc44Cup(), parts.DefaultUpperStackMm, fork, fenrirWheels())
 	})
 	assertPanics(t, "wrong CoordinateSystem fork axle", func() {
-		_, _ = assembly.MateFrameset(frame, fenrirEc44Cup(), parts.DefaultUpperStackMm, badSystemFork{axle: pose.NewPoint(parts.FrameLocal, 500, 44)}, fenrirWheels())
+		_, _ = assembly.MateFrameset(frame, fenrirEc44Cup(), parts.DefaultUpperStackMm, badSystemFork{axle: frame.RearAxle()}, fenrirWheels())
 	})
 	assertPanics(t, "zero CoordinateSystem fork axle", func() {
 		_, _ = assembly.MateFrameset(frame, fenrirEc44Cup(), parts.DefaultUpperStackMm, badSystemFork{}, fenrirWheels())

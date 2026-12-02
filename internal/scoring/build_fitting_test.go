@@ -79,15 +79,15 @@ func legacyGripRadius(dx, dy float64) float64 {
 
 func TestFitOval(t *testing.T) {
 	oval := scoring.DefaultGripOval()
-	center := pose.NewPoint(bounds.DynamicWorld, 12, -30)
+	center := dynPt(12, -30)
 	assertNear(t, "center radius", oval.NormalizedRadius(center, center), 0, 1e-12)
 	for _, tc := range []struct{ heading, distance, radius float64 }{{60, 20, 1}, {-30, 10, 1}, {-30, 30, 3}} {
 		sin, cos := math.Sincos(tc.heading * math.Pi / 180)
-		p := pose.NewPoint(bounds.DynamicWorld, center.X()+cos*tc.distance, center.Y()+sin*tc.distance)
+		p := dynPt(center.X()+cos*tc.distance, center.Y()+sin*tc.distance)
 		assertNear(t, "axis radius", oval.NormalizedRadius(center, p), tc.radius, 1e-12)
 	}
-	for _, d := range []pose.Point{pose.NewPoint(bounds.DynamicWorld, 23, -4), pose.NewPoint(bounds.DynamicWorld, -6, 47), pose.NewPoint(bounds.DynamicWorld, -32, -51)} {
-		p := pose.NewPoint(bounds.DynamicWorld, center.X()+d.X(), center.Y()+d.Y())
+	for _, d := range []pose.Point{dynPt(23, -4), dynPt(-6, 47), dynPt(-32, -51)} {
+		p := dynPt(center.X()+d.X(), center.Y()+d.Y())
 		assertNear(t, "legacy radius", oval.NormalizedRadius(center, p), legacyGripRadius(d.X(), d.Y()), 1e-12)
 	}
 }
@@ -436,7 +436,7 @@ func TestFitBuildsScoresBrpMissForSubmittedFork(t *testing.T) {
 func TestFitBuildsFourTiersAndBasisFork(t *testing.T) {
 	setback := fenrirFittingSetup()
 	setback.Seatpost.Spec = genericPostSpec(25)
-	brp := pose.NewPoint(bounds.DynamicWorld, -189, 713.1)
+	brp := dynPt(-189, 713.1)
 	target := assembly.FitTarget{BRP: &brp, HandGrip: &fitReportGrip}
 
 	fit := mustFitBuilds(t, setback, target, 5)
@@ -544,7 +544,7 @@ func TestFitBuildsIgnoresContinuousStemLengthRange(t *testing.T) {
 }
 
 func TestFitBuildsErrors(t *testing.T) {
-	nan := pose.NewPoint(bounds.DynamicWorld, math.NaN(), 0)
+	nan := dynPt(math.NaN(), 0)
 	w := testDefaultScoreWeights()
 	for _, tc := range []struct {
 		name    string
@@ -684,7 +684,7 @@ func TestInsertionTravelDoesNotImproveFitScore(t *testing.T) {
 // saddle, and ScoreBuild applies the same move to the same build.
 func TestFitBuildsMovesGripTargetWithInsertionLimitedSaddle(t *testing.T) {
 	setup := fenrirFittingSetup()
-	brp := pose.NewPoint(bounds.DynamicWorld, fitReportBRP.X(), 900)
+	brp := dynPt(fitReportBRP.X(), 900)
 	grip := fitReportGrip
 	target := assembly.FitTarget{BRP: &brp, HandGrip: &grip}
 	fit := mustFitBuilds(t, setup, target, 5)

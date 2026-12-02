@@ -11,7 +11,6 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
-	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/scoring"
 )
@@ -56,8 +55,8 @@ func TestParseBikeDefaults(t *testing.T) {
 		if p.PostInsertMm != 175.0 || p.SpacersMm != 20 || p.StemLengthMm != 60 || p.StemAngleDeg != -6 {
 			t.Errorf("%s: post/stem = %v / spacers %v len %v ang %v", name, p.PostInsertMm, p.SpacersMm, p.StemLengthMm, p.StemAngleDeg)
 		}
-		if b.BrpTarget == nil || *b.BrpTarget != pose.NewPoint(bounds.DynamicWorld, -219, 713.1) ||
-			b.GripTarget == nil || *b.GripTarget != pose.NewPoint(bounds.DynamicWorld, 481, 726) {
+		if b.BrpTarget == nil || *b.BrpTarget != dynPt(-219, 713.1) ||
+			b.GripTarget == nil || *b.GripTarget != dynPt(481, 726) {
 			t.Errorf("%s: targets = %v / %v", name, b.BrpTarget, b.GripTarget)
 		}
 		if b.AllForkOptions {

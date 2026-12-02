@@ -71,9 +71,7 @@ func referenceFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTa
 				grip := enteredGrip
 				if brp != nil {
 					placedBrp := placement.Saddle.BRP.Origin()
-					grip = pose.NewPoint(bounds.DynamicWorld,
-						placedBrp.X()+(enteredGrip.X()-brp.X()),
-						placedBrp.Y()+(enteredGrip.Y()-brp.Y()))
+					grip = dynPt(placedBrp.X()+(enteredGrip.X()-brp.X()), placedBrp.Y()+(enteredGrip.Y()-brp.Y()))
 				}
 				score, err := scoring.ScoreBuild(buildObj, buildTarget, stem.Score, weights)
 				if err != nil {
@@ -122,15 +120,15 @@ func TestFitBuildsMatchesReference(t *testing.T) {
 		"forks": fenrirMultiForkOptions(),
 	}
 
-	forwardBRP := pose.NewPoint(bounds.DynamicWorld, -189, 713.1)
-	farBRP := pose.NewPoint(bounds.DynamicWorld, -260, 640)
+	forwardBRP := dynPt(-189, 713.1)
+	farBRP := dynPt(-260, 640)
 	brps := map[string]*pose.Point{"no_brp": nil, "report_brp": &fitReportBRP, "forward_brp": &forwardBRP, "far_brp": &farBRP}
 
 	grips := []pose.Point{
 		gripOf(t, fenrirFittingSetup()),
-		pose.NewPoint(bounds.DynamicWorld, fitReportGrip.X()-60, fitReportGrip.Y()-60),
+		dynPt(fitReportGrip.X()-60, fitReportGrip.Y()-60),
 		fitReportGrip,
-		pose.NewPoint(bounds.DynamicWorld, fitReportGrip.X()+60, fitReportGrip.Y()+60),
+		dynPt(fitReportGrip.X()+60, fitReportGrip.Y()+60),
 	}
 
 	const everyBuild = 1 << 20

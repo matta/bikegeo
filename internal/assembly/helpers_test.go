@@ -281,32 +281,8 @@ type insertionBounds struct {
 	EffectiveMinInsertionMm, MaxAllowedInsertionMm float64
 }
 
-func seatTubeSocketFromSetup(frame testFrameSetup) (parts.SeatTubeSocket, error) {
-	if !isFiniteVal(frame.SeatTubeLengthMm) || frame.SeatTubeLengthMm <= 0 {
-		return parts.SeatTubeSocket{}, fmt.Errorf("seat tube length must be finite and positive, got %v mm", frame.SeatTubeLengthMm)
-	}
-	if !isFiniteVal(frame.MaxPostInsertionMm) || frame.MaxPostInsertionMm < 0 ||
-		!isFiniteVal(frame.MinFrameInsertionMm) || frame.MinFrameInsertionMm < 0 {
-		return parts.SeatTubeSocket{}, fmt.Errorf("frame insertion limits must be finite and non-negative")
-	}
-	frameCap := frame.MaxPostInsertionMm
-	maxSource := "frame max insertion"
-	if frameCap == 0 {
-		frameCap = frame.SeatTubeLengthMm - 20.0
-		maxSource = "frame seat tube clearance"
-	}
-	allowed, err := bounds.NewBoundedRange(frame.MinFrameInsertionMm, frameCap, "frame min insertion", maxSource)
-	if err != nil {
-		return parts.SeatTubeSocket{}, fmt.Errorf("frame allows no seatpost insertion: %w", err)
-	}
-	return parts.SeatTubeSocket{
-		CollarInFrame:    pose.NewTransform(parts.SeatTubeCollar, parts.FrameLocal, pose.Origin(parts.FrameLocal), 0),
-		AllowedInsertion: allowed,
-	}, nil
-}
-
 func seatpostInsertionBounds(frame testFrameSetup, post testSeatpostSpec) (insertionBounds, error) {
-	socket, err := seatTubeSocketFromSetup(frame)
+	f, err := parts.NewFrame(frameDims(frame))
 	if err != nil {
 		return insertionBounds{}, err
 	}
@@ -314,7 +290,7 @@ func seatpostInsertionBounds(frame testFrameSetup, post testSeatpostSpec) (inser
 	if err != nil {
 		return insertionBounds{}, err
 	}
-	dof, err := parts.MateSeatpost(socket, rigid)
+	dof, err := parts.MateSeatpost(f.SeatTube(), rigid)
 	if err != nil {
 		return insertionBounds{}, err
 	}
@@ -322,36 +298,8 @@ func seatpostInsertionBounds(frame testFrameSetup, post testSeatpostSpec) (inser
 	return insertionBounds{EffectiveMinInsertionMm: allowed.Min(), MaxAllowedInsertionMm: allowed.Max()}, nil
 }
 
-func placeStem(steererInWorld pose.Transform, setup testStemSetup) (parts.StemPlacement, error) {
-	headTubeTop := steererInWorld.ApplyPose(pose.OriginPose(parts.SteererLocal))
-	if err := validateTestPose("steererUp", headTubeTop); err != nil {
-		return parts.StemPlacement{}, err
-	}
-	port, err := parts.NewSteererPort(
-		pose.NewTransform(parts.SteererLocal, parts.FrameLocal, pose.Origin(parts.FrameLocal), 0),
-		setup.UpperStackMm,
-		setup.MaxSpacersMm,
-	)
-	if err != nil {
-		return parts.StemPlacement{}, err
-	}
-	stem, err := parts.NewStem(setup.ClampHeightMm, setup.LengthMm, setup.AngleDeg)
-	if err != nil {
-		return parts.StemPlacement{}, err
-	}
-	clamped, err := parts.MountStem(port, setup.SpacersMm, stem)
-	if err != nil {
-		return parts.StemPlacement{}, err
-	}
-	placed := clamped.Place(headTubeTop.Anchor(parts.FrameLocal))
-	if err := validateTestPoints("stem", headTubeTop.Origin(), placed.SteererClamp.Origin(), placed.BarClamp.Origin()); err != nil {
-		return parts.StemPlacement{}, err
-	}
-	return placed, nil
-}
-
 func handlebarFromSetup(h testHandlebarSetup) (parts.Handlebar, error) {
-	return parts.NewHandlebar(pose.NewVector(bounds.DynamicWorld, h.GripOffsetXMm, h.GripOffsetYMm))
+	return parts.NewHandlebar(bounds.UnsafeDynamicVector(h.GripOffsetXMm, h.GripOffsetYMm))
 }
 
 func setupToParts(s testBikeSetup) (*assembly.Frameset, parts.RigidPost, parts.Saddle, parts.Stem, parts.Handlebar, error) {
@@ -506,9 +454,7 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 		gripGoal := *target.HandGrip
 		if target.BRP != nil {
 			placedBrp := seated.DynamicSaddle().BRP.Origin()
-			gripGoal = pose.NewPoint(bounds.DynamicWorld,
-				target.HandGrip.X()+placedBrp.X()-target.BRP.X(),
-				target.HandGrip.Y()+placedBrp.Y()-target.BRP.Y())
+			gripGoal = dynPt(target.HandGrip.X()+placedBrp.X()-target.BRP.X(), target.HandGrip.Y()+placedBrp.Y()-target.BRP.Y())
 		}
 		build, fl, err = front.FitToGrip(gripGoal)
 		if err != nil {
@@ -575,4 +521,14 @@ func fitPostSetback(setup testBikeSetup, brp pose.Point, railOffsetMm float64) (
 		return assembly.PostSetbackFitting{}, err
 	}
 	return fit, nil
+}
+
+// dynPt returns the dynamic world point (x, y) mm from BB.
+func dynPt(x, y float64) pose.Point {
+	return bounds.UnsafeDynamicPoint(x, y)
+}
+
+// statPt returns the static world point (x, y) mm from BB.
+func statPt(x, y float64) pose.Point {
+	return bounds.UnsafeStaticPoint(x, y)
 }

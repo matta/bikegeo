@@ -17,6 +17,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
@@ -224,14 +225,14 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 			t.Fatalf("%s extreme viewBox invalid: %+v", view, box)
 		}
 		if view == "bike" || view == "seat" {
-			for _, c := range brpTargetFramingPts(pose.NewPoint(bounds.DynamicWorld, -650, 1200)) {
+			for _, c := range brpTargetFramingPts(dynPt(-650, 1200)) {
 				if !box.contains(c) {
 					t.Errorf("%s extreme viewBox %+v does not contain BRP corner %+v", view, box, c)
 				}
 			}
 		}
 		if view == "bike" || view == "stem" {
-			for _, c := range gripTargetFramingPts(pose.NewPoint(bounds.DynamicWorld, 950, 1150)) {
+			for _, c := range gripTargetFramingPts(dynPt(950, 1150)) {
 				if !box.contains(c) {
 					t.Errorf("%s extreme viewBox %+v does not contain Grip corner %+v", view, box, c)
 				}
@@ -462,7 +463,7 @@ func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 					ptPxX := (ptSVG.X - vb.X) / upp
 					ptPxY := (ptSVG.Y - vb.Y) / upp
 					nx, ny := box.nearestPoint(ptPxX, ptPxY)
-					dist := pose.NewVector(screenSpace, nx-ptPxX, ny-ptPxY).Norm()
+					dist := screenMint.Vector(nx-ptPxX, ny-ptPxY).Norm()
 					if dist > labelLeaderMinDistPx {
 						if leaderSel.Length() != 1 {
 							t.Errorf("displaced label %q (dist=%.1f px) missing .label-leader", name, dist)
@@ -533,12 +534,32 @@ func TestProjectPlacedNodesIsolatedRailClampAndSaddleAtNonZeroPitch(t *testing.T
 	if err != nil {
 		t.Fatalf("NewSaddle: %v", err)
 	}
-	cradleInWorld := pose.NewTransform(
-		parts.SeatpostCradle,
-		bounds.DynamicWorld,
-		pose.NewPoint(bounds.DynamicWorld, -200, 680),
-		105,
-	)
+	// Place a rigid post in a real frame to get a tilted cradle in DynamicWorld.
+	entry, ok := catalog.FrameByID("otso-fenrir-stainless-rear")
+	if !ok {
+		t.Fatal("missing otso-fenrir-stainless-rear")
+	}
+	size, ok := entry.Size("L")
+	if !ok {
+		t.Fatal("missing size L")
+	}
+	frame, err := entry.InstalledFrame(size)
+	if err != nil {
+		t.Fatalf("InstalledFrame: %v", err)
+	}
+	post, err := parts.NewRigidPost(400, 100, 365, 15, 30)
+	if err != nil {
+		t.Fatalf("NewRigidPost: %v", err)
+	}
+	seatpostDoF, err := parts.MateSeatpost(frame.SeatTube(), post)
+	if err != nil {
+		t.Fatalf("MateSeatpost: %v", err)
+	}
+	clampedPost, err := seatpostDoF.Clamp(150)
+	if err != nil {
+		t.Fatalf("Clamp seatpost: %v", err)
+	}
+	cradleInWorld := clampedPost.PlaceInWorld(frame.PlaceAtBB(bounds.WorldOriginPose(bounds.DynamicWorld, 0))).CradleInWorld
 	const (
 		clampLengthMm          = 30.0
 		railOffsetMm           = 10.0

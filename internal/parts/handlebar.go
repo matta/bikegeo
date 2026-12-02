@@ -32,7 +32,7 @@ func NewHandlebar(clampToGrip pose.Vector) (Handlebar, error) {
 		return Handlebar{}, fmt.Errorf("handlebar grip offset must be finite, got (%v, %v) mm", clampToGrip.X(), clampToGrip.Y())
 	}
 	// HandlebarLocal's axes are parallel to DynamicWorld's once clamped.
-	barToDynamic := pose.UnsafeNewRotation(HandlebarLocal, bounds.DynamicWorld, 0)
+	barToDynamic := handlebarMint.UnsafeRotation(bounds.DynamicWorld, 0)
 	return Handlebar{
 		clampToGrip: barToDynamic.Inverse().ApplyVector(clampToGrip),
 		valid:       true,
@@ -60,7 +60,7 @@ func (h Handlebar) ClampToGrip() pose.Vector {
 // GripInBar returns the 2D sagittal hand-grip position in HandlebarLocal.
 func (h Handlebar) GripInBar() pose.Point {
 	h.requireValid()
-	return pose.Origin(HandlebarLocal).Add(h.clampToGrip)
+	return handlebarMint.Origin().Add(h.clampToGrip)
 }
 
 // LocalSketch returns the handlebar's sagittal schematic segment from
@@ -71,7 +71,7 @@ func (h Handlebar) LocalSketch() Sketch {
 		Segments: []LocalSegment{
 			{
 				Kind: SegHandlebarSweep,
-				From: pose.Origin(HandlebarLocal),
+				From: handlebarMint.Origin(),
 				To:   h.GripInBar(),
 			},
 		},
@@ -88,7 +88,7 @@ func BarTurnForWorldHorizontal(stemHeadingInWorld pose.Heading) pose.Deg {
 		panic(fmt.Sprintf("parts: BarTurnForWorldHorizontal requires %s or %s heading, got %s",
 			bounds.StaticWorld, bounds.DynamicWorld, stemHeadingInWorld.CoordinateSystem()))
 	}
-	return pose.NewHeading(stemHeadingInWorld.CoordinateSystem(), 0).Sub(stemHeadingInWorld)
+	return bounds.WorldHeading(stemHeadingInWorld.CoordinateSystem(), 0).Sub(stemHeadingInWorld)
 }
 
 // ClampedHandlebar is a handlebar locked at a physical rotation relative to
@@ -122,7 +122,7 @@ func MountHandlebar(barClamp BarClampPort, bar Handlebar, clampTurnFromStem pose
 	if !isFinite(float64(clampTurnFromStem)) {
 		return ClampedHandlebar{}, fmt.Errorf("handlebar clamp rotation must be finite, got %v°", clampTurnFromStem)
 	}
-	barInStem := pose.OriginPose(StemLocal).Turn(clampTurnFromStem).Anchor(HandlebarLocal)
+	barInStem := handlebarMint.UnsafeAnchor(stemMint.OriginPose().Turn(clampTurnFromStem))
 	return ClampedHandlebar{
 		bar:               bar,
 		clampTurnFromStem: clampTurnFromStem,

@@ -10,12 +10,12 @@ import (
 )
 
 var (
-	testWorld   = pose.NewCoordinateSystem("test:world")
-	staticWorld = pose.NewCoordinateSystem("test:static_world")
-	postLocal   = pose.NewCoordinateSystem("test:post_local")
-	cradleLocal = pose.NewCoordinateSystem("test:cradle_local")
-	railClamp   = pose.NewCoordinateSystem("test:rail_clamp")
-	saddleLocal = pose.NewCoordinateSystem("test:saddle_local")
+	testWorld, testWorldMint     = pose.NewCoordinateSystem("test:world")
+	staticWorld, staticWorldMint = pose.NewCoordinateSystem("test:static_world")
+	postLocal, postLocalMint     = pose.NewCoordinateSystem("test:post_local")
+	cradleLocal, cradleLocalMint = pose.NewCoordinateSystem("test:cradle_local")
+	railClamp, railClampMint     = pose.NewCoordinateSystem("test:rail_clamp")
+	saddleLocal, saddleLocalMint = pose.NewCoordinateSystem("test:saddle_local")
 )
 
 // near reports whether got is within tol of want. It is false when either
@@ -49,7 +49,7 @@ func assertPanicsWith(t *testing.T, name, wantSubstr string, fn func()) {
 }
 
 func TestPoseImmutabilityAndBranching(t *testing.T) {
-	root := pose.NewPose(pose.NewPoint(testWorld, 10, 20), 90)
+	root := pose.NewPose(testWorldMint.Point(10, 20), 90)
 
 	a := root.Advance(50)
 	b := root.Turn(-90).Advance(30)
@@ -70,7 +70,7 @@ func TestPoseImmutabilityAndBranching(t *testing.T) {
 }
 
 func TestAdvanceTurnChain(t *testing.T) {
-	p := pose.OriginPose(testWorld).Turn(60).Advance(10).Turn(-30).Advance(20)
+	p := testWorldMint.OriginPose().Turn(60).Advance(10).Turn(-30).Advance(20)
 	// 10 along 60°, then 20 along 30°.
 	wantX := 10*math.Cos(60*math.Pi/180) + 20*math.Cos(30*math.Pi/180)
 	wantY := 10*math.Sin(60*math.Pi/180) + 20*math.Sin(30*math.Pi/180)
@@ -81,7 +81,7 @@ func TestAdvanceTurnChain(t *testing.T) {
 
 func TestPointAngleToAndDistanceTo(t *testing.T) {
 	// At 90° heading (+Y is local +X, -X is local +Y).
-	p0 := pose.NewPose(pose.NewPoint(testWorld, 10, 20), 90)
+	p0 := pose.NewPose(testWorldMint.Point(10, 20), 90)
 	p1 := p0.Advance(30).Turn(90).Advance(40).Turn(-90)
 
 	// World delta = (-40, +30) -> origin = (-30, 50).
@@ -97,31 +97,31 @@ func TestPointAngleToAndDistanceTo(t *testing.T) {
 }
 
 func TestPointDisplacements(t *testing.T) {
-	start := pose.NewPoint(testWorld, 10, 20)
-	end := pose.NewPoint(testWorld, 7, 24)
+	start := testWorldMint.Point(10, 20)
+	end := testWorldMint.Point(7, 24)
 	move := start.OffsetTo(end)
-	if want := pose.NewVector(testWorld, -3, 4); move != want {
+	if want := testWorldMint.Vector(-3, 4); move != want {
 		t.Fatalf("offset = %v, want %v", move, want)
 	}
 	if got := start.Add(move); got != end {
 		t.Errorf("translated point = %v, want %v", got, end)
 	}
-	if got, want := start.Sub(end), pose.NewVector(testWorld, 3, -4); got != want {
+	if got, want := start.Sub(end), testWorldMint.Vector(3, -4); got != want {
 		t.Errorf("reverse displacement = %v, want %v", got, want)
 	}
 	assertNear(t, "displacement norm", move.Norm(), 5, 1e-12)
 
-	adjustment := pose.NewVector(testWorld, 2, -1)
-	if got, want := move.Add(adjustment), pose.NewVector(testWorld, -1, 3); got != want {
+	adjustment := testWorldMint.Vector(2, -1)
+	if got, want := move.Add(adjustment), testWorldMint.Vector(-1, 3); got != want {
 		t.Errorf("vector sum = %v, want %v", got, want)
 	}
-	if got, want := move.Sub(adjustment), pose.NewVector(testWorld, -5, 5); got != want {
+	if got, want := move.Sub(adjustment), testWorldMint.Vector(-5, 5); got != want {
 		t.Errorf("vector difference = %v, want %v", got, want)
 	}
-	if got, want := move.Scale(2), pose.NewVector(testWorld, -6, 8); got != want {
+	if got, want := move.Scale(2), testWorldMint.Vector(-6, 8); got != want {
 		t.Errorf("scaled vector = %v, want %v", got, want)
 	}
-	if got, want := move.Neg(), pose.NewVector(testWorld, 3, -4); got != want {
+	if got, want := move.Neg(), testWorldMint.Vector(3, -4); got != want {
 		t.Errorf("negated vector = %v, want %v", got, want)
 	}
 	assertNear(t, "dot product", move.Dot(adjustment), -10, 1e-12)
@@ -143,7 +143,7 @@ func TestVectorHeading(t *testing.T) {
 		{"quadrant IV", 1, -1, -45},
 	}
 	for _, tc := range cases {
-		h, ok := pose.NewVector(testWorld, tc.dx, tc.dy).Heading()
+		h, ok := testWorldMint.Vector(tc.dx, tc.dy).Heading()
 		if !ok {
 			t.Fatalf("%s: Heading reported not ok", tc.name)
 		}
@@ -153,16 +153,16 @@ func TestVectorHeading(t *testing.T) {
 		assertNear(t, tc.name, float64(h.Deg()), tc.want, 1e-12)
 	}
 
-	h, ok := pose.NewVector(testWorld, 0, 0).Heading()
+	h, ok := testWorldMint.Vector(0, 0).Heading()
 	if ok || h != (pose.Heading{}) {
 		t.Fatalf("zero vector Heading = (%+v, %v), want (zero Heading, false)", h, ok)
 	}
 }
 
 func TestFaceSetsAbsoluteHeading(t *testing.T) {
-	start := pose.NewPose(pose.NewPoint(testWorld, 100, 72), 382.75)
+	start := pose.NewPose(testWorldMint.Point(100, 72), 382.75)
 	moved := start.Advance(10)
-	faced := moved.Face(pose.NewHeading(testWorld, -90.0))
+	faced := moved.Face(testWorldMint.Heading(-90.0))
 
 	assertNear(t, "faced.X", faced.Origin().X(), moved.Origin().X(), 1e-12)
 	assertNear(t, "faced.Y", faced.Origin().Y(), moved.Origin().Y(), 1e-12)
@@ -173,11 +173,11 @@ func TestFaceSetsAbsoluteHeading(t *testing.T) {
 }
 
 func TestTransformPointVectorAndPose(t *testing.T) {
-	p := pose.NewPose(pose.NewPoint(testWorld, 63, -147), 104.75)
-	localPoint := pose.NewPoint(postLocal, 30, -14)
-	localVector := pose.NewVector(postLocal, 30, -14)
+	p := pose.NewPose(testWorldMint.Point(63, -147), 104.75)
+	localPoint := postLocalMint.Point(30, -14)
+	localVector := postLocalMint.Vector(30, -14)
 	localPose := pose.NewPose(localPoint, -15)
-	transform := p.Anchor(postLocal)
+	transform := postLocalMint.UnsafeAnchor(p)
 
 	if transform.Src() != postLocal || transform.Dst() != testWorld {
 		t.Fatalf("transform coordinate systems = %s → %s", transform.Src(), transform.Dst())
@@ -203,36 +203,36 @@ func TestTransformPointVectorAndPose(t *testing.T) {
 }
 
 func TestComposeRailAndPostTransforms(t *testing.T) {
-	seatTubeTop := pose.NewPose(pose.NewPoint(testWorld, -130, 450), 104.75)
-	cradleInPost := pose.NewPoint(postLocal, 180, 12)
-	railHeading := pose.NewHeading(testWorld, 5)
-	railInPost := pose.NewTransform(saddleLocal, postLocal, cradleInPost, railHeading.Sub(seatTubeTop.Heading()))
-	railToWorld := pose.Compose(railInPost, seatTubeTop.Anchor(postLocal))
+	seatTubeTop := pose.NewPose(testWorldMint.Point(-130, 450), 104.75)
+	cradleInPost := postLocalMint.Point(180, 12)
+	railHeading := testWorldMint.Heading(5)
+	railInPost := saddleLocalMint.UnsafeTransform(postLocal, cradleInPost, railHeading.Sub(seatTubeTop.Heading()))
+	railToWorld := pose.Compose(railInPost, postLocalMint.UnsafeAnchor(seatTubeTop))
 
-	brpInRail := pose.NewPoint(saddleLocal, 35, 42)
+	brpInRail := saddleLocalMint.Point(35, 42)
 	cradle := seatTubeTop.Advance(cradleInPost.X()).Turn(90).Advance(cradleInPost.Y())
 	want := cradle.Face(railHeading).
 		Advance(brpInRail.X()).Turn(90).Advance(brpInRail.Y()).Origin()
 	assertNear(t, "composed BRP vs. turtle placement", railToWorld.ApplyPoint(brpInRail).DistanceTo(want), 0, 1e-12)
-	brpOffset := pose.NewVector(saddleLocal, 35, 42)
-	wantOffset := seatTubeTop.Anchor(postLocal).ApplyVector(railInPost.ApplyVector(brpOffset))
+	brpOffset := saddleLocalMint.Vector(35, 42)
+	wantOffset := postLocalMint.UnsafeAnchor(seatTubeTop).ApplyVector(railInPost.ApplyVector(brpOffset))
 	assertNear(t, "composed vector vs. sequential rotation", railToWorld.ApplyVector(brpOffset).Sub(wantOffset).Norm(), 0, 1e-12)
 }
 
 func TestTransferClampedSaddle(t *testing.T) {
-	dynamicCradle := pose.NewPose(pose.NewPoint(testWorld, -190, 675), 104.75)
-	railHeading := pose.NewHeading(testWorld, 5)
+	dynamicCradle := pose.NewPose(testWorldMint.Point(-190, 675), 104.75)
+	railHeading := testWorldMint.Heading(5)
 	dynamicRail := dynamicCradle.Face(railHeading)
 	clampedRailTurn := dynamicRail.Heading().Sub(dynamicCradle.Heading())
 	assertNear(t, "measured rail turn", float64(clampedRailTurn), -99.75, 1e-12)
 	assertNear(t, "replayed dynamic heading", float64(dynamicCradle.Turn(clampedRailTurn).HeadingDeg()), 5, 1e-12)
 
-	staticCradle := pose.NewPose(pose.NewPoint(staticWorld, -183, 684), 106.25)
+	staticCradle := pose.NewPose(staticWorldMint.Point(-183, 684), 106.25)
 	staticRail := staticCradle.Turn(clampedRailTurn)
 	assertNear(t, "replayed static heading", float64(staticRail.HeadingDeg()), 6.5, 1e-12)
 	dynamicBrp := dynamicRail.Advance(35).Turn(90).Advance(42).Origin()
 	want := staticRail.Advance(35).Turn(90).Advance(42).Origin()
-	transfer := pose.Compose(dynamicCradle.Anchor(cradleLocal).Inverse(), staticCradle.Anchor(cradleLocal))
+	transfer := pose.Compose(cradleLocalMint.UnsafeAnchor(dynamicCradle).Inverse(), cradleLocalMint.UnsafeAnchor(staticCradle))
 	assertNear(t, "transferred BRP vs. static turtle placement", transfer.ApplyPoint(dynamicBrp).DistanceTo(want), 0, 1e-12)
 }
 
@@ -253,40 +253,40 @@ func TestCoordinateSystemNegativeSafeguards(t *testing.T) {
 	var zeroTransform pose.Transform
 
 	assertPanicsWith(t, "zero Point.X", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPt.X() })
-	assertPanicsWith(t, "zero Point.Sub", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPt.Sub(pose.Origin(testWorld)) })
+	assertPanicsWith(t, "zero Point.Sub", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPt.Sub(testWorldMint.Origin()) })
 	assertPanicsWith(t, "zero Point.MarshalJSON", "uninitialized zero-value CoordinateSystem", func() { _, _ = json.Marshal(zeroPt) })
 	assertPanicsWith(t, "zero Vector.Norm", "uninitialized zero-value CoordinateSystem", func() { _ = zeroVector.Norm() })
 	assertPanicsWith(t, "zero Vector.Heading", "uninitialized zero-value CoordinateSystem", func() { _, _ = zeroVector.Heading() })
 	assertPanicsWith(t, "zero Heading.Deg", "uninitialized zero-value CoordinateSystem", func() { _ = zeroHeading.Deg() })
 	assertPanicsWith(t, "zero Pose.Advance", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPose.Advance(10) })
 	assertPanicsWith(t, "zero Pose.MarshalJSON", "uninitialized zero-value CoordinateSystem", func() { _, _ = json.Marshal(zeroPose) })
-	assertPanicsWith(t, "zero Transform.ApplyPoint", "uninitialized zero-value CoordinateSystem", func() { _ = zeroTransform.ApplyPoint(pose.Origin(testWorld)) })
+	assertPanicsWith(t, "zero Transform.ApplyPoint", "uninitialized zero-value CoordinateSystem", func() { _ = zeroTransform.ApplyPoint(testWorldMint.Origin()) })
 	assertPanicsWith(t, "zero Transform.Inverse", "uninitialized zero-value CoordinateSystem", func() { _ = zeroTransform.Inverse() })
-	assertPanicsWith(t, "NewTransform zero src", "uninitialized zero-value CoordinateSystem", func() { _ = pose.NewTransform(zeroSystem, testWorld, pose.Origin(testWorld), 0) })
+	assertPanicsWith(t, "zero mint UnsafeTransform", "uninitialized zero-value CoordinateSystem", func() { _ = pose.SystemMint{}.UnsafeTransform(testWorld, testWorldMint.Origin(), 0) })
 
 	// Cross-system Point/Vector arithmetic panics.
-	ptWorld := pose.NewPoint(testWorld, 1, 2)
-	ptStatic := pose.NewPoint(staticWorld, 1, 2)
-	vecStatic := pose.NewVector(staticWorld, 3, 4)
+	ptWorld := testWorldMint.Point(1, 2)
+	ptStatic := staticWorldMint.Point(1, 2)
+	vecStatic := staticWorldMint.Vector(3, 4)
 	assertPanicsWith(t, "cross-system Point.Sub", "coordinate system mismatch", func() { _ = ptWorld.Sub(ptStatic) })
 	assertPanicsWith(t, "cross-system Point.Add", "coordinate system mismatch", func() { _ = ptWorld.Add(vecStatic) })
-	assertPanicsWith(t, "cross-system Vector.Dot", "coordinate system mismatch", func() { _ = pose.NewVector(testWorld, 1, 0).Dot(vecStatic) })
-	assertPanicsWith(t, "cross-system Pose.Face", "coordinate system mismatch", func() { _ = pose.OriginPose(testWorld).Face(pose.NewHeading(staticWorld, 0)) })
+	assertPanicsWith(t, "cross-system Vector.Dot", "coordinate system mismatch", func() { _ = testWorldMint.Vector(1, 0).Dot(vecStatic) })
+	assertPanicsWith(t, "cross-system Pose.Face", "coordinate system mismatch", func() { _ = testWorldMint.OriginPose().Face(staticWorldMint.Heading(0)) })
 	assertPanicsWith(t, "cross-system DecomposeAlong", "coordinate system mismatch", func() {
-		_, _, _ = pose.DecomposeAlong(pose.NewVector(testWorld, 1, 1), pose.NewHeading(testWorld, 0), pose.NewHeading(staticWorld, 90))
+		_, _, _ = pose.DecomposeAlong(testWorldMint.Vector(1, 1), testWorldMint.Heading(0), staticWorldMint.Heading(90))
 	})
 
 	// Transform Compose mismatch panics.
-	tPostToWorld := pose.OriginPose(testWorld).Anchor(postLocal)
-	tCradleToStatic := pose.OriginPose(staticWorld).Anchor(cradleLocal)
+	tPostToWorld := postLocalMint.UnsafeAnchor(testWorldMint.OriginPose())
+	tCradleToStatic := cradleLocalMint.UnsafeAnchor(staticWorldMint.OriginPose())
 	assertPanicsWith(t, "mismatched Compose", "transform compose mismatch", func() {
 		_ = pose.Compose(tPostToWorld, tCradleToStatic)
 	})
 
 	// Origin-distinct local coordinate systems (RailClamp vs. SaddleLocal) cannot be mixed.
-	tClampToWorld := pose.OriginPose(testWorld).Anchor(railClamp)
+	tClampToWorld := railClampMint.UnsafeAnchor(testWorldMint.OriginPose())
 	assertPanicsWith(t, "origin-distinct RailClamp vs SaddleLocal", "coordinate system mismatch", func() {
-		_ = tClampToWorld.ApplyPoint(pose.NewPoint(saddleLocal, 32, 45))
+		_ = tClampToWorld.ApplyPoint(saddleLocalMint.Point(32, 45))
 	})
 }
 
@@ -301,17 +301,17 @@ func TestPrimitivesDeflectionAndRightTriangleLeg(t *testing.T) {
 }
 
 func TestDecomposeAlong(t *testing.T) {
-	h0 := pose.NewHeading(testWorld, 0)
-	h90 := pose.NewHeading(testWorld, 90)
-	a, b, ok := pose.DecomposeAlong(pose.NewVector(testWorld, 3, 4), h0, h90)
+	h0 := testWorldMint.Heading(0)
+	h90 := testWorldMint.Heading(90)
+	a, b, ok := pose.DecomposeAlong(testWorldMint.Vector(3, 4), h0, h90)
 	if !ok {
 		t.Fatal("axis-aligned decomposition reported not ok")
 	}
 	assertNear(t, "a", a, 3, 1e-12)
 	assertNear(t, "b", b, 4, 1e-12)
 
-	v := pose.NewVector(testWorld, -37.5, 81.25)
-	a, b, ok = pose.DecomposeAlong(v, pose.NewHeading(testWorld, 105.29), pose.NewHeading(testWorld, 180))
+	v := testWorldMint.Vector(-37.5, 81.25)
+	a, b, ok = pose.DecomposeAlong(v, testWorldMint.Heading(105.29), testWorldMint.Heading(180))
 	if !ok {
 		t.Fatal("oblique decomposition reported not ok")
 	}
@@ -322,8 +322,8 @@ func TestDecomposeAlong(t *testing.T) {
 	assertNear(t, "round trip Y", gotY, v.Y(), 1e-9)
 
 	for _, h := range [][2]pose.Heading{
-		{pose.NewHeading(testWorld, 30), pose.NewHeading(testWorld, 30)},
-		{pose.NewHeading(testWorld, 30), pose.NewHeading(testWorld, 210)},
+		{testWorldMint.Heading(30), testWorldMint.Heading(30)},
+		{testWorldMint.Heading(30), testWorldMint.Heading(210)},
 	} {
 		if _, _, ok := pose.DecomposeAlong(v, h[0], h[1]); ok {
 			t.Fatalf("headings %v and %v should be reported as parallel", h[0], h[1])
@@ -332,10 +332,10 @@ func TestDecomposeAlong(t *testing.T) {
 }
 
 func TestAlongAndProjectOnto(t *testing.T) {
-	p := pose.Along(pose.NewHeading(testWorld, 90), 2)
+	p := pose.Along(testWorldMint.Heading(90), 2)
 	assertNear(t, "Along.X", p.X(), 0, 1e-12)
 	assertNear(t, "Along.Y", p.Y(), 2, 1e-12)
-	assertNear(t, "ProjectOnto", pose.ProjectOnto(pose.NewVector(testWorld, 1, 1), pose.NewHeading(testWorld, 45)), math.Sqrt2, 1e-12)
+	assertNear(t, "ProjectOnto", pose.ProjectOnto(testWorldMint.Vector(1, 1), testWorldMint.Heading(45)), math.Sqrt2, 1e-12)
 }
 
 func TestPoseMarshalJSON(t *testing.T) {
@@ -344,8 +344,8 @@ func TestPoseMarshalJSON(t *testing.T) {
 		p    pose.Pose
 		want string
 	}{
-		{"placed", pose.NewPose(pose.NewPoint(testWorld, -219, 713.1), 104.75), `{"Origin":{"X":-219,"Y":713.1},"HeadingDeg":104.75}`},
-		{"origin", pose.OriginPose(testWorld), `{"Origin":{"X":0,"Y":0},"HeadingDeg":0}`},
+		{"placed", pose.NewPose(testWorldMint.Point(-219, 713.1), 104.75), `{"Origin":{"X":-219,"Y":713.1},"HeadingDeg":104.75}`},
+		{"origin", testWorldMint.OriginPose(), `{"Origin":{"X":0,"Y":0},"HeadingDeg":0}`},
 	}
 	for _, tc := range cases {
 		got, err := json.Marshal(tc.p)
@@ -361,10 +361,10 @@ func TestPoseMarshalJSON(t *testing.T) {
 		name string
 		p    pose.Pose
 	}{
-		{"NaN X", pose.NewPose(pose.NewPoint(testWorld, math.NaN(), 0), 0)},
-		{"Inf Y", pose.NewPose(pose.NewPoint(testWorld, 0, math.Inf(1)), 0)},
-		{"NaN heading", pose.NewPose(pose.Origin(testWorld), pose.Deg(math.NaN()))},
-		{"Inf heading", pose.NewPose(pose.Origin(testWorld), pose.Deg(math.Inf(-1)))},
+		{"NaN X", pose.NewPose(testWorldMint.Point(math.NaN(), 0), 0)},
+		{"Inf Y", pose.NewPose(testWorldMint.Point(0, math.Inf(1)), 0)},
+		{"NaN heading", pose.NewPose(testWorldMint.Origin(), pose.Deg(math.NaN()))},
+		{"Inf heading", pose.NewPose(testWorldMint.Origin(), pose.Deg(math.Inf(-1)))},
 	}
 	for _, tc := range nonFinite {
 		if _, err := json.Marshal(tc.p); err == nil {
@@ -374,13 +374,13 @@ func TestPoseMarshalJSON(t *testing.T) {
 }
 
 func TestRotation(t *testing.T) {
-	postToWorld := pose.UnsafeNewRotation(postLocal, testWorld, 104.75)
-	worldToStatic := pose.UnsafeNewRotation(testWorld, staticWorld, -2.5)
+	postToWorld := postLocalMint.UnsafeRotation(testWorld, 104.75)
+	worldToStatic := testWorldMint.UnsafeRotation(staticWorld, -2.5)
 	if postToWorld.Src() != postLocal || postToWorld.Dst() != testWorld {
 		t.Fatalf("rotation coordinate systems = %s → %s", postToWorld.Src(), postToWorld.Dst())
 	}
 
-	sag := pose.NewVector(postLocal, -4.3, 5.5)
+	sag := postLocalMint.Vector(-4.3, 5.5)
 	inWorld := postToWorld.ApplyVector(sag)
 	if inWorld.CoordinateSystem() != testWorld {
 		t.Fatalf("ApplyVector system = %s, want %s", inWorld.CoordinateSystem(), testWorld)
@@ -403,18 +403,18 @@ func TestRotation(t *testing.T) {
 	}
 	sequential := worldToStatic.ApplyVector(postToWorld.ApplyVector(sag))
 	assertNear(t, "composed vs. sequential", composed.ApplyVector(sag).Sub(sequential).Norm(), 0, 1e-12)
-	direct := pose.UnsafeNewRotation(postLocal, staticWorld, 104.75-2.5)
+	direct := postLocalMint.UnsafeRotation(staticWorld, 104.75-2.5)
 	assertNear(t, "composed vs. summed angle", composed.ApplyVector(sag).Sub(direct.ApplyVector(sag)).Norm(), 0, 1e-12)
 
 	// A Transform's Rotation turns vectors exactly as the Transform does and
 	// ignores its translation.
-	transform := pose.NewPose(pose.NewPoint(testWorld, 63, -147), 104.75).Anchor(postLocal)
+	transform := postLocalMint.UnsafeAnchor(pose.NewPose(testWorldMint.Point(63, -147), 104.75))
 	fromTransform := transform.Rotation()
 	if fromTransform.Src() != postLocal || fromTransform.Dst() != testWorld {
 		t.Fatalf("Transform.Rotation systems = %s → %s", fromTransform.Src(), fromTransform.Dst())
 	}
 	assertNear(t, "Transform.Rotation vs. ApplyVector", fromTransform.ApplyVector(sag).Sub(transform.ApplyVector(sag)).Norm(), 0, 1e-12)
-	assertNear(t, "Transform.Rotation vs. UnsafeNewRotation", fromTransform.ApplyVector(sag).Sub(inWorld).Norm(), 0, 1e-12)
+	assertNear(t, "Transform.Rotation vs. UnsafeRotation", fromTransform.ApplyVector(sag).Sub(inWorld).Norm(), 0, 1e-12)
 	assertNear(t, "Inverse Transform.Rotation", transform.Inverse().Rotation().ApplyVector(inWorld).Sub(inv.ApplyVector(inWorld)).Norm(), 0, 1e-12)
 }
 
@@ -422,27 +422,27 @@ func TestRotationNegativeSafeguards(t *testing.T) {
 	var zeroSystem pose.CoordinateSystem
 	var zeroRotation pose.Rotation
 	var zeroTransform pose.Transform
-	postToWorld := pose.UnsafeNewRotation(postLocal, testWorld, 30)
+	postToWorld := postLocalMint.UnsafeRotation(testWorld, 30)
 
-	assertPanicsWith(t, "UnsafeNewRotation zero src", "uninitialized zero-value CoordinateSystem", func() { _ = pose.UnsafeNewRotation(zeroSystem, testWorld, 0) })
-	assertPanicsWith(t, "UnsafeNewRotation zero dst", "uninitialized zero-value CoordinateSystem", func() { _ = pose.UnsafeNewRotation(testWorld, zeroSystem, 0) })
-	assertPanicsWith(t, "UnsafeNewRotation same system", "distinct coordinate systems", func() { _ = pose.UnsafeNewRotation(testWorld, testWorld, 0) })
-	assertPanicsWith(t, "UnsafeNewRotation NaN angle", "rotation angle must be finite", func() { _ = pose.UnsafeNewRotation(postLocal, testWorld, pose.Deg(math.NaN())) })
-	assertPanicsWith(t, "UnsafeNewRotation infinite angle", "rotation angle must be finite", func() { _ = pose.UnsafeNewRotation(postLocal, testWorld, pose.Deg(math.Inf(1))) })
+	assertPanicsWith(t, "UnsafeRotation zero mint", "uninitialized zero-value CoordinateSystem", func() { _ = pose.SystemMint{}.UnsafeRotation(testWorld, 0) })
+	assertPanicsWith(t, "UnsafeRotation zero dst", "uninitialized zero-value CoordinateSystem", func() { _ = testWorldMint.UnsafeRotation(zeroSystem, 0) })
+	assertPanicsWith(t, "UnsafeRotation same system", "distinct coordinate systems", func() { _ = testWorldMint.UnsafeRotation(testWorld, 0) })
+	assertPanicsWith(t, "UnsafeRotation NaN angle", "rotation angle must be finite", func() { _ = postLocalMint.UnsafeRotation(testWorld, pose.Deg(math.NaN())) })
+	assertPanicsWith(t, "UnsafeRotation infinite angle", "rotation angle must be finite", func() { _ = postLocalMint.UnsafeRotation(testWorld, pose.Deg(math.Inf(1))) })
 	assertPanicsWith(t, "Transform.Rotation NaN angle", "rotation angle must be finite", func() {
-		_ = pose.NewTransform(postLocal, testWorld, pose.Origin(testWorld), pose.Deg(math.NaN())).Rotation()
+		_ = postLocalMint.UnsafeTransform(testWorld, testWorldMint.Origin(), pose.Deg(math.NaN())).Rotation()
 	})
 	assertPanicsWith(t, "Transform.Rotation infinite angle", "rotation angle must be finite", func() {
-		_ = pose.NewTransform(postLocal, testWorld, pose.Origin(testWorld), pose.Deg(math.Inf(-1))).Rotation()
+		_ = postLocalMint.UnsafeTransform(testWorld, testWorldMint.Origin(), pose.Deg(math.Inf(-1))).Rotation()
 	})
-	assertPanicsWith(t, "zero Rotation.ApplyVector", "uninitialized zero-value CoordinateSystem", func() { _ = zeroRotation.ApplyVector(pose.NewVector(testWorld, 1, 0)) })
+	assertPanicsWith(t, "zero Rotation.ApplyVector", "uninitialized zero-value CoordinateSystem", func() { _ = zeroRotation.ApplyVector(testWorldMint.Vector(1, 0)) })
 	assertPanicsWith(t, "zero Rotation.Inverse", "uninitialized zero-value CoordinateSystem", func() { _ = zeroRotation.Inverse() })
 	assertPanicsWith(t, "zero Transform.Rotation", "uninitialized zero-value CoordinateSystem", func() { _ = zeroTransform.Rotation() })
 	assertPanicsWith(t, "ApplyVector zero vector", "uninitialized zero-value CoordinateSystem", func() { _ = postToWorld.ApplyVector(pose.Vector{}) })
-	assertPanicsWith(t, "ApplyVector wrong system", "coordinate system mismatch", func() { _ = postToWorld.ApplyVector(pose.NewVector(testWorld, 1, 0)) })
+	assertPanicsWith(t, "ApplyVector wrong system", "coordinate system mismatch", func() { _ = postToWorld.ApplyVector(testWorldMint.Vector(1, 0)) })
 	assertPanicsWith(t, "ComposeRotation zero", "uninitialized zero-value CoordinateSystem", func() { _ = pose.ComposeRotation(postToWorld, zeroRotation) })
 	assertPanicsWith(t, "ComposeRotation mismatch", "rotation compose mismatch", func() {
-		_ = pose.ComposeRotation(postToWorld, pose.UnsafeNewRotation(cradleLocal, staticWorld, 0))
+		_ = pose.ComposeRotation(postToWorld, cradleLocalMint.UnsafeRotation(staticWorld, 0))
 	})
 }
 
@@ -460,22 +460,23 @@ func TestDegWrapped(t *testing.T) {
 }
 
 func TestSystemMint(t *testing.T) {
-	child, mint := pose.NewCoordinateSystemWithMint("test:minted_child")
+	child, mint := pose.NewCoordinateSystem("test:minted_child")
 
-	if p := mint.Point(1, 2); p != pose.NewPoint(child, 1, 2) {
+	p, v, h := mint.Point(1, 2), mint.Vector(3, 4), mint.Heading(30)
+	if p.CoordinateSystem() != child || p.X() != 1 || p.Y() != 2 {
 		t.Errorf("Point = %+v", p)
 	}
-	if v := mint.Vector(3, 4); v != pose.NewVector(child, 3, 4) {
+	if v.CoordinateSystem() != child || v.X() != 3 || v.Y() != 4 {
 		t.Errorf("Vector = %+v", v)
 	}
-	if h := mint.Heading(30); h != pose.NewHeading(child, 30) {
+	if h.CoordinateSystem() != child || h.Deg() != 30 {
 		t.Errorf("Heading = %+v", h)
 	}
-	if mint.Origin() != pose.Origin(child) || mint.OriginPose() != pose.OriginPose(child) {
+	if mint.Origin() != mint.Point(0, 0) || mint.OriginPose() != pose.NewPose(mint.Point(0, 0), 0) {
 		t.Errorf("Origin/OriginPose = %+v, %+v", mint.Origin(), mint.OriginPose())
 	}
 
-	originInWorld := pose.NewPoint(testWorld, 10, 20)
+	originInWorld := testWorldMint.Point(10, 20)
 	tf := mint.UnsafeTransform(testWorld, originInWorld, 90)
 	if tf.Src() != child || tf.Dst() != testWorld || tf.OriginInDst() != originInWorld || tf.HeadingInDst().Deg() != 90 {
 		t.Errorf("UnsafeTransform = %+v", tf)

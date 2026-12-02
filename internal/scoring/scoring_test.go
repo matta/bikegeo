@@ -132,7 +132,7 @@ func TestAttributeCurves(t *testing.T) {
 	t.Run("HandGrip", func(t *testing.T) {
 		for _, c := range []struct{ r, want float64 }{{0, 100}, {0.5, 95}, {1, 90}, {1.5, 45}, {2, 0}, {3, 0}} {
 			// The oval's major axis runs at 60°; 20 mm along it is R = 1.
-			target := pose.NewPoint(bounds.DynamicWorld, grip.X()+c.r*20*math.Cos(math.Pi/3), grip.Y()+c.r*20*math.Sin(math.Pi/3))
+			target := dynPt(grip.X()+c.r*20*math.Cos(math.Pi/3), grip.Y()+c.r*20*math.Sin(math.Pi/3))
 			s := mustScore(t, built, assembly.FitTarget{HandGrip: &target}, 100)
 			assertNear(t, "R", s.GripR, c.r, 1e-9)
 			assertNear(t, "score", attrScore(t, s, scoring.AttrHandGrip).Score, c.want, tol)
@@ -140,12 +140,12 @@ func TestAttributeCurves(t *testing.T) {
 	})
 	t.Run("Saddle BRP", func(t *testing.T) {
 		for _, c := range []struct{ d, want float64 }{{0, 100}, {0.5, 100}, {1.25, 75}, {2, 50}, {3, 25}, {4, 0}, {5, 0}} {
-			target := pose.NewPoint(bounds.DynamicWorld, brp.X(), brp.Y()+c.d)
+			target := dynPt(brp.X(), brp.Y()+c.d)
 			s := mustScore(t, built, assembly.FitTarget{HandGrip: &grip, BRP: &target}, 100)
 			assertNear(t, "Y score", attrScore(t, s, scoring.AttrSaddleBrpY).Score, c.want, tol)
 		}
 		for _, c := range []struct{ d, want float64 }{{0, 100}, {1, 100}, {5.5, 75}, {10, 50}, {15, 25}, {20, 0}, {30, 0}} {
-			target := pose.NewPoint(bounds.DynamicWorld, brp.X()+c.d, brp.Y())
+			target := dynPt(brp.X()+c.d, brp.Y())
 			s := mustScore(t, built, assembly.FitTarget{HandGrip: &grip, BRP: &target}, 100)
 			assertNear(t, "X score", attrScore(t, s, scoring.AttrSaddleBrpX).Score, c.want, tol)
 		}
@@ -251,7 +251,7 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		checkRail      bool
 	}{
 		{"gate boundary", gateTradeOffBRP, scoring.FitsAll, 81.418119, -10, -1.097455, 80.084835, 50, 0, true},
-		{"just outside", pose.NewPoint(bounds.DynamicWorld, -175.542919, 710.580028), scoring.FitsGrip, 85.124705, -10.6, 0, 100, 46.999999, 0, false},
+		{"just outside", dynPt(-175.542919, 710.580028), scoring.FitsGrip, 85.124705, -10.6, 0, 100, 46.999999, 0, false},
 	} {
 		brp := c.brp
 		fit, err := applyFitting(fenrirFittingSetup(), assembly.FitTarget{BRP: &brp})
@@ -268,9 +268,7 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		// R stays 0 and the BRP attributes are isolated.
 		placedGrip := b.DynamicHandlebar().HandGrip.Origin()
 		placedBrp := b.SeatedFrameset().DynamicSaddle().BRP.Origin()
-		g := pose.NewPoint(bounds.DynamicWorld,
-			placedGrip.X()+(brp.X()-placedBrp.X()),
-			placedGrip.Y()+(brp.Y()-placedBrp.Y()))
+		g := dynPt(placedGrip.X()+(brp.X()-placedBrp.X()), placedGrip.Y()+(brp.Y()-placedBrp.Y()))
 		s := mustScore(t, b, assembly.FitTarget{HandGrip: &g, BRP: &brp}, 100)
 		assertNear(t, c.name+" grip R", s.GripR, 0, tol)
 		if s.Tier != c.tier {
@@ -312,12 +310,12 @@ func TestScoreBuildErrors(t *testing.T) {
 	if _, err := scoring.ScoreBuild(b, assembly.FitTarget{}, 100, w); err == nil {
 		t.Error("nil HandGrip accepted")
 	}
-	badGrip := pose.NewPoint(bounds.DynamicWorld, nan, 0)
+	badGrip := dynPt(nan, 0)
 	var inputErr *bounds.InputError
 	if _, err := scoring.ScoreBuild(b, assembly.FitTarget{HandGrip: &badGrip}, 100, w); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
 		t.Errorf("NaN HandGrip err = %v", err)
 	}
-	badBrp := pose.NewPoint(bounds.DynamicWorld, inf, 0)
+	badBrp := dynPt(inf, 0)
 	if _, err := scoring.ScoreBuild(b, assembly.FitTarget{HandGrip: &grip, BRP: &badBrp}, 100, w); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetBRP {
 		t.Errorf("+Inf BRP err = %v", err)
 	}
@@ -407,10 +405,11 @@ func TestFitTierRankAndCompareFitRank(t *testing.T) {
 }
 
 func TestFitOvalRejectsNonWorldPoints(t *testing.T) {
-	assertPanics(t, "FitOval.NormalizedRadius SteererLocal", func() {
-		_ = scoring.DefaultGripOval().NormalizedRadius(
-			pose.Origin(parts.SteererLocal),
-			pose.NewPoint(parts.SteererLocal, 12, 0),
-		)
+	bar, err := parts.NewHandlebar(dynVec(-57, 36))
+	if err != nil {
+		t.Fatalf("NewHandlebar: %v", err)
+	}
+	assertPanics(t, "FitOval.NormalizedRadius HandlebarLocal", func() {
+		_ = scoring.DefaultGripOval().NormalizedRadius(bar.GripInBar(), bar.GripInBar().Add(bar.ClampToGrip()))
 	})
 }

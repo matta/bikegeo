@@ -210,14 +210,14 @@ func (fs *Frameset) FrameToWorld(state bounds.LoadState) pose.Transform {
 	// Add +0° to normalize -0° when the axle line is already level.
 	pitch := 0 - fs.frame.RearAxle().AngleTo(frontInFrame).Deg()
 	world := state.WorldSystem()
-	return fs.frame.PlaceAtBB(pose.NewPose(pose.Origin(world), pitch))
+	return fs.frame.PlaceAtBB(bounds.WorldOriginPose(world, pitch))
 }
 
 // Unpitched places the frameset in UnpitchedChart at 0° frame pitch using the
 // fork's dynamic axle position (identical to static for rigid and basis forks).
 func (fs *Frameset) Unpitched() FramesetPlacement {
 	fs.requireValid()
-	frameToChart := fs.frame.PlaceAtBB(pose.OriginPose(bounds.UnpitchedChart))
+	frameToChart := fs.frame.PlaceAtBB(bounds.WorldOriginPose(bounds.UnpitchedChart, 0))
 	return fs.placeWithTransform(frameToChart, fs.dynamicAxleInFork)
 }
 
@@ -249,7 +249,7 @@ func (fs *Frameset) placeWithTransform(frameToWorld pose.Transform, axleInFork p
 	frontAxle := forkInWorld.ApplyPose(pose.NewPose(axleInFork, 90.0))
 
 	// Face straight down (-90°), then advance one wheel radius to the ground.
-	plumbDown := pose.NewHeading(world, -90.0)
+	plumbDown := bounds.WorldHeading(world, -90.0)
 	rearTireContact := rearAxle.Face(plumbDown).Advance(fs.wheels.RadiusMm)
 	frontTireContact := frontAxle.Face(plumbDown).Advance(fs.wheels.RadiusMm)
 
@@ -378,7 +378,7 @@ func (f FramesetPlacement) LeveledBbDropMm() float64 {
 // ground. Positive when the contact sits behind that point.
 func (f FramesetPlacement) TrailMm() float64 {
 	steererDown := f.HeadTubeTop.Turn(180.0).Heading()
-	worldHoriz := pose.NewHeading(f.HeadTubeTop.CoordinateSystem(), 0)
+	worldHoriz := bounds.WorldHeading(f.HeadTubeTop.CoordinateSystem(), 0)
 	_, ahead, ok := pose.DecomposeAlong(f.HeadTubeTop.Origin().OffsetTo(f.FrontTireContact.Origin()), steererDown, worldHoriz)
 	if !ok {
 		return math.NaN() // a horizontal steering axis never meets the ground
@@ -412,7 +412,7 @@ func (f FramesetPlacement) LeveledStackMm() float64 {
 // EttMm returns the effective top tube: the horizontal distance, at
 // HeadTubeTop's height, from the leveled seat axis through BB to HeadTubeTop.
 func (f FramesetPlacement) EttMm() float64 {
-	worldHoriz := pose.NewHeading(f.SeatAxis.CoordinateSystem(), 0)
+	worldHoriz := bounds.WorldHeading(f.SeatAxis.CoordinateSystem(), 0)
 	_, ett, ok := pose.DecomposeAlong(f.SeatAxis.Origin().OffsetTo(f.HeadTubeTop.Origin()), f.SeatAxis.Heading(), worldHoriz)
 	if !ok {
 		return math.NaN() // a horizontal seat axis never reaches HeadTubeTop's height

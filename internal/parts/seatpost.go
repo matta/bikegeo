@@ -59,7 +59,7 @@ func (s SeatTubeSocket) requireCollarInFrame() {
 // SeatTubeCollar into FrameLocal.
 func (s SeatTubeSocket) PostRotationInFrame() pose.Rotation {
 	s.requireCollarInFrame()
-	postInCollar := pose.UnsafeNewRotation(SeatpostLocal, SeatTubeCollar, 0)
+	postInCollar := seatpostMint.UnsafeRotation(SeatTubeCollar, 0)
 	return pose.ComposeRotation(postInCollar, s.CollarInFrame.Rotation())
 }
 
@@ -186,13 +186,8 @@ func (p RigidPost) RailClamp(state bounds.LoadState) RailClampPort {
 	switch state {
 	case bounds.Static, bounds.Dynamic:
 		return RailClampPort{
-			CradleInParent: pose.NewTransform(
-				SeatpostCradle,
-				SeatpostLocal,
-				pose.NewPoint(SeatpostLocal, p.totalLengthMm, p.setbackMm),
-				0,
-			),
-			ClampLengthMm: p.railClampLengthMm,
+			CradleInParent: seatpostCradleMint.UnsafeTransform(SeatpostLocal, seatpostMint.Point(p.totalLengthMm, p.setbackMm), 0),
+			ClampLengthMm:  p.railClampLengthMm,
 		}
 	default:
 		panic(fmt.Sprintf("parts: invalid LoadState %q", state))
@@ -214,8 +209,8 @@ func RigidSetbackJoint(totalLengthMm float64) (bounds.SlideJoint, error) {
 	return bounds.NewSlideJoint(
 		bounds.InputSeatpostSetback,
 		allowed,
-		pose.NewPoint(SeatpostLocal, totalLengthMm, 0),
-		pose.NewVector(SeatpostLocal, 0, 1),
+		seatpostMint.Point(totalLengthMm, 0),
+		seatpostMint.Vector(0, 1),
 		0,
 		seatpostCradleMint,
 	), nil
@@ -240,8 +235,8 @@ type LinkagePost struct {
 // rearward perpendicular to it (+Y). For example (-4.3, +5.5) mm shifts the
 // cradle 4.3 mm down the shaft and 5.5 mm rearward.
 func NewLinkagePost(totalLengthMm, minInsertionMm, maxInsertionMm, staticSetbackMm, railClampLengthMm, sagAlongShaftMm, sagRearwardMm float64) (LinkagePost, error) {
-	sagStep := pose.NewVector(SeatpostLocal, sagAlongShaftMm, sagRearwardMm)
-	dynamicCradle := pose.NewPoint(SeatpostLocal, totalLengthMm, staticSetbackMm).Add(sagStep)
+	sagStep := seatpostMint.Vector(sagAlongShaftMm, sagRearwardMm)
+	dynamicCradle := seatpostMint.Point(totalLengthMm, staticSetbackMm).Add(sagStep)
 
 	limits, err := validatePostShaft(totalLengthMm, minInsertionMm, maxInsertionMm, staticSetbackMm, railClampLengthMm)
 	if err != nil {
@@ -310,7 +305,7 @@ func (p LinkagePost) RailClamp(state bounds.LoadState) RailClampPort {
 	if !p.insertionLimits.Valid() {
 		panic("parts: uninitialized zero-value LinkagePost")
 	}
-	cradleOrigin := pose.NewPoint(SeatpostLocal, p.totalLengthMm, p.staticSetbackMm)
+	cradleOrigin := seatpostMint.Point(p.totalLengthMm, p.staticSetbackMm)
 	switch state {
 	case bounds.Static:
 	case bounds.Dynamic:
@@ -319,7 +314,7 @@ func (p LinkagePost) RailClamp(state bounds.LoadState) RailClampPort {
 		panic(fmt.Sprintf("parts: invalid LoadState %q", state))
 	}
 	return RailClampPort{
-		CradleInParent: pose.NewTransform(SeatpostCradle, SeatpostLocal, cradleOrigin, 0),
+		CradleInParent: seatpostCradleMint.UnsafeTransform(SeatpostLocal, cradleOrigin, 0),
 		ClampLengthMm:  p.railClampLengthMm,
 	}
 }
@@ -394,8 +389,8 @@ func MateSeatpost(socket SeatTubeSocket, post Seatpost) (*SeatpostDoF, error) {
 	insertionJoint := bounds.NewSlideJoint(
 		bounds.InputSeatpostInsertion,
 		allowed,
-		pose.Origin(SeatTubeCollar),
-		pose.NewVector(SeatTubeCollar, -1, 0),
+		seatTubeCollarMint.Origin(),
+		seatTubeCollarMint.Vector(-1, 0),
 		0,
 		seatpostMint,
 	)
@@ -506,10 +501,10 @@ func (c *ClampedSeatpost) CollarSketch(state bounds.LoadState) Sketch {
 	c.requireValid()
 	clamp := c.post.RailClamp(state)
 	cradleInCollar := pose.Compose(clamp.CradleInParent, c.postInCollar)
-	shaftTop := pose.NewPoint(SeatTubeCollar, c.ExposedMm(), 0)
+	shaftTop := seatTubeCollarMint.Point(c.ExposedMm(), 0)
 	return Sketch{
 		Segments: []LocalSegment{
-			{Kind: SegSeatpostShaft, From: pose.Origin(SeatTubeCollar), To: shaftTop},
+			{Kind: SegSeatpostShaft, From: seatTubeCollarMint.Origin(), To: shaftTop},
 			{Kind: SegSeatpostSetback, From: shaftTop, To: cradleInCollar.OriginInDst()},
 		},
 	}
@@ -569,7 +564,7 @@ func (c *ClampedSeatpost) PlaceInWorld(frameToWorld pose.Transform) SeatpostPlac
 	collarInWorld := pose.Compose(c.socket.CollarInFrame, frameToWorld)
 	seatTubeTop := collarInWorld.PoseInDst()
 	exposedMm := c.ExposedMm()
-	shaftTop := collarInWorld.ApplyPose(pose.NewPose(pose.NewPoint(SeatTubeCollar, exposedMm, 0), 0))
+	shaftTop := collarInWorld.ApplyPose(pose.NewPose(seatTubeCollarMint.Point(exposedMm, 0), 0))
 
 	cradleInFrame := c.RailClampInFrame(state).CradleInParent
 	cradleInWorld := pose.Compose(cradleInFrame, frameToWorld)
@@ -596,7 +591,7 @@ func RailTurnForWorldPitch(cradleHeadingInWorld pose.Heading, worldPitchDeg pose
 		panic(fmt.Sprintf("parts: RailTurnForWorldPitch requires %s or %s heading, got %s",
 			bounds.StaticWorld, bounds.DynamicWorld, cradleHeadingInWorld.CoordinateSystem()))
 	}
-	return pose.NewHeading(cradleHeadingInWorld.CoordinateSystem(), worldPitchDeg).Sub(cradleHeadingInWorld)
+	return bounds.WorldHeading(cradleHeadingInWorld.CoordinateSystem(), worldPitchDeg).Sub(cradleHeadingInWorld)
 }
 
 // RailClampDoF represents a passive Saddle placed into a seatpost's
@@ -640,8 +635,8 @@ func OpenRailClamp(clamp RailClampPort, saddle Saddle) (*RailClampDoF, error) {
 	railJoint := bounds.NewSlideJoint(
 		bounds.InputSaddleRailOffset,
 		allowed,
-		pose.Origin(RailClampLocal),
-		pose.NewVector(RailClampLocal, -1, 0),
+		railClampMint.Origin(),
+		railClampMint.Vector(-1, 0),
 		0,
 		saddleMint,
 	)
@@ -673,7 +668,7 @@ func (d *RailClampDoF) RailClampInCradle(railTurnFromCradle pose.Deg) (pose.Tran
 	if !isFinite(float64(railTurnFromCradle)) {
 		return pose.Transform{}, invalidInput(bounds.InputSaddleRailPitch, "saddle rail pitch must be finite, got %v°", railTurnFromCradle)
 	}
-	return pose.OriginPose(SeatpostCradle).Turn(railTurnFromCradle).Anchor(RailClampLocal), nil
+	return railClampMint.UnsafeAnchor(seatpostCradleMint.OriginPose().Turn(railTurnFromCradle)), nil
 }
 
 // RailSlideJoint returns the 1-DoF translational SlideJoint sliding SaddleLocal
@@ -787,7 +782,7 @@ func (c *ClampedRailHead) ClampSketch() Sketch {
 		Spans: []LocalSpan{
 			{
 				Kind:     SpanRailClamp,
-				Axis:     pose.OriginPose(RailClampLocal),
+				Axis:     railClampMint.OriginPose(),
 				StartMm:  -c.clampLengthMm / 2.0,
 				LengthMm: c.clampLengthMm,
 			},

@@ -21,7 +21,7 @@ func workedPostSpec(setbackMm float64) testPostSpec {
 
 func TestPlaceSeatpostAndSaddleWorkedExample60DegSTA(t *testing.T) {
 	sqrt3 := math.Sqrt(3)
-	seatAxis := pose.NewPose(pose.Origin(bounds.DynamicWorld), 120.0)
+	seatAxis := pose.NewPose(bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), 120.0)
 	seatTubeTop := seatAxis.Advance(60.0)
 
 	post, err := placeSeatpost(seatTubeTop, workedFrame, workedPostSpec(0.0), 110.0)
@@ -61,7 +61,7 @@ func TestPlaceSeatpostAndSaddleWorkedExample60DegSTA(t *testing.T) {
 }
 
 func TestPlaceSeatpostSetbackAndSaddleRailOffsetSigns(t *testing.T) {
-	seatTubeTop := pose.NewPose(pose.NewPoint(bounds.DynamicWorld, -30, 30*math.Sqrt(3)), 120.0)
+	seatTubeTop := pose.NewPose(dynPt(-30, 30*math.Sqrt(3)), 120.0)
 	basePost, err := placeSeatpost(seatTubeTop, workedFrame, workedPostSpec(0.0), 110.0)
 	if err != nil {
 		t.Fatalf("PlaceSeatpost base: %v", err)
@@ -116,8 +116,8 @@ func TestPlaceSeatpostSetbackAndSaddleRailOffsetSigns(t *testing.T) {
 }
 
 func TestPlaceSaddleWorldRelativePitch(t *testing.T) {
-	clamp60 := pose.NewPose(pose.NewPoint(bounds.DynamicWorld, -180, 720), 180.0-60.0)
-	clamp75 := pose.NewPose(pose.NewPoint(bounds.DynamicWorld, -180, 720), 180.0-75.25)
+	clamp60 := pose.NewPose(dynPt(-180, 720), 180.0-60.0)
+	clamp75 := pose.NewPose(dynPt(-180, 720), 180.0-75.25)
 
 	s60, err := placeSaddle(clamp60, 30.0, sqlab610Dims(), 5.0, 10.0)
 	if err != nil {
@@ -142,7 +142,7 @@ func TestPlaceSaddleWorldRelativePitch(t *testing.T) {
 }
 
 func TestPlaceSeatpostAndSaddleValidation(t *testing.T) {
-	validPose := pose.NewPose(pose.NewPoint(bounds.DynamicWorld, -120, 470), 104.75)
+	validPose := pose.NewPose(dynPt(-120, 470), 104.75)
 	validFrame := fenrirSizeLDims()
 
 	postCases := []struct {
@@ -151,8 +151,8 @@ func TestPlaceSeatpostAndSaddleValidation(t *testing.T) {
 		spec testPostSpec
 		ins  float64
 	}{
-		{"NaN origin X", pose.NewPose(pose.NewPoint(bounds.DynamicWorld, math.NaN(), 0), 104.75), genericPostSpec(0), 136.5},
-		{"Inf heading", pose.NewPose(pose.Origin(bounds.DynamicWorld), pose.Deg(math.Inf(1))), genericPostSpec(0), 136.5},
+		{"NaN origin X", pose.NewPose(dynPt(math.NaN(), 0), 104.75), genericPostSpec(0), 136.5},
+		{"Inf heading", pose.NewPose(bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), pose.Deg(math.Inf(1))), genericPostSpec(0), 136.5},
 		{"negative insertion", validPose, genericPostSpec(0), -1},
 		{"NaN insertion", validPose, genericPostSpec(0), math.NaN()},
 		{"insertion below minimum", validPose, genericPostSpec(0), 99.999},
@@ -160,7 +160,7 @@ func TestPlaceSeatpostAndSaddleValidation(t *testing.T) {
 		{"negative setback", validPose, genericPostSpec(-1), 136.5},
 		{"NaN setback", validPose, genericPostSpec(math.NaN()), 136.5},
 		{"zero clamp length", validPose, testPostSpec{TotalLengthMm: 400, MaxInsertionMm: 365, MinInsertionMm: 100, RailClampLengthMm: 0}, 136.5},
-		{"exposure overflow", pose.NewPose(pose.NewPoint(bounds.DynamicWorld, -math.MaxFloat64, 0), 120), testPostSpec{TotalLengthMm: math.MaxFloat64, MaxInsertionMm: 365, MinInsertionMm: 100, RailClampLengthMm: 30}, 136.5},
+		{"exposure overflow", pose.NewPose(dynPt(-math.MaxFloat64, 0), 120), testPostSpec{TotalLengthMm: math.MaxFloat64, MaxInsertionMm: 365, MinInsertionMm: 100, RailClampLengthMm: 30}, 136.5},
 	}
 	for _, tc := range postCases {
 		t.Run("seatpost/"+tc.name, func(t *testing.T) {
@@ -177,8 +177,8 @@ func TestPlaceSeatpostAndSaddleValidation(t *testing.T) {
 		offset float64
 		pitch  pose.Deg
 	}{
-		{"NaN origin Y", pose.NewPose(pose.NewPoint(bounds.DynamicWorld, 0, math.NaN()), 104.75), sqlab610Dims(), 0, 0},
-		{"Inf heading", pose.NewPose(pose.Origin(bounds.DynamicWorld), pose.Deg(math.Inf(-1))), sqlab610Dims(), 0, 0},
+		{"NaN origin Y", pose.NewPose(dynPt(0, math.NaN()), 104.75), sqlab610Dims(), 0, 0},
+		{"Inf heading", pose.NewPose(bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), pose.Deg(math.Inf(-1))), sqlab610Dims(), 0, 0},
 		{"NaN RailCenterToBrpMm", validPose, parts.SaddleDimensions{RailCenterToBrpMm: math.NaN(), RailLengthMm: 60}, 0, 0},
 		{"Inf RailCenterToSitBonesMm", validPose, parts.SaddleDimensions{RailCenterToSitBonesMm: math.Inf(1), RailLengthMm: 60}, 0, 0},
 		{"NaN SitBonesElevationMm", validPose, parts.SaddleDimensions{SitBonesElevationMm: math.NaN(), RailLengthMm: 60}, 0, 0},
@@ -229,7 +229,7 @@ func TestSaddleBodyDimensions(t *testing.T) {
 }
 
 func TestPlaceSaddleRailOffsetRange(t *testing.T) {
-	clamp := pose.NewPose(pose.NewPoint(bounds.DynamicWorld, -100, 700), 105.0)
+	clamp := pose.NewPose(dynPt(-100, 700), 105.0)
 	for _, offset := range []float64{0, 14.999, 15, -15} {
 		if _, err := placeSaddle(clamp, 30.0, sqlab610Dims(), offset, 0); err != nil {
 			t.Errorf("offset %v: %v", offset, err)
@@ -248,7 +248,7 @@ func TestPlaceSaddleRailOffsetRange(t *testing.T) {
 }
 
 func TestPlaceSaddleRailToBrpHeightRotatesWithRailPitch(t *testing.T) {
-	seatTubeTop := pose.NewPose(pose.Origin(bounds.DynamicWorld), 120).Advance(60)
+	seatTubeTop := pose.NewPose(bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), 120).Advance(60)
 	post, err := placeSeatpost(seatTubeTop, workedFrame, workedPostSpec(0), 110)
 	if err != nil {
 		t.Fatal(err)
@@ -263,7 +263,7 @@ func TestPlaceSaddleRailToBrpHeightRotatesWithRailPitch(t *testing.T) {
 		return saddle
 	}
 	raised, flat := place(45, 10), place(0, 10)
-	wantShift := pose.NewVector(bounds.DynamicWorld, -7.814168, 44.316349)
+	wantShift := bounds.UnsafeDynamicVector(-7.814168, 44.316349)
 	for _, lm := range []struct {
 		name         string
 		raised, flat pose.Pose
@@ -286,7 +286,7 @@ func TestPlaceSaddleRailToBrpHeightRotatesWithRailPitch(t *testing.T) {
 
 func TestPlaceSaddleRejectsLocalPose(t *testing.T) {
 	assertPanics(t, "PlaceSaddle SteererLocal pose", func() {
-		_, _ = placeSaddle(pose.OriginPose(parts.SteererLocal), 30, sqlab610Dims(), 0, 0)
+		_, _ = placeSaddle(parts.SteererMint.OriginPose(), 30, sqlab610Dims(), 0, 0)
 	})
 }
 
@@ -373,7 +373,7 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 		t.Errorf("NaN rail turn = %v, want InputSaddleRailPitch", err)
 	}
 
-	collarInFrame := pose.NewPose(pose.NewPoint(parts.FrameLocal, -120, 470), 105).Anchor(parts.SeatTubeCollar)
+	collarInFrame := parts.SeatTubeCollarMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(-120, 470), 105))
 	frameRange, _ := bounds.NewBoundedRange(100, 290, "frame min", "frame max")
 	postDoF, err := parts.MateSeatpost(parts.SeatTubeSocket{CollarInFrame: collarInFrame, AllowedInsertion: frameRange}, post)
 	if err != nil {
@@ -384,8 +384,8 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 		t.Fatalf("postDoF.Clamp: %v", err)
 	}
 
-	frameToDynamic := pose.NewTransform(parts.FrameLocal, bounds.DynamicWorld, pose.Origin(bounds.DynamicWorld), -2.0)
-	frameToStatic := pose.NewTransform(parts.FrameLocal, bounds.StaticWorld, pose.Origin(bounds.StaticWorld), -0.5)
+	frameToDynamic := parts.FrameMint.UnsafeTransform(bounds.DynamicWorld, bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), -2.0)
+	frameToStatic := parts.FrameMint.UnsafeTransform(bounds.StaticWorld, bounds.WorldOriginPose(bounds.StaticWorld, 0).Origin(), -0.5)
 	dynPost := clampedPost.PlaceInWorld(frameToDynamic)
 	statPost := clampedPost.PlaceInWorld(frameToStatic)
 
@@ -429,14 +429,14 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 		_, _ = parts.OpenRailClamp(post.RailClamp(bounds.Static), parts.Saddle{})
 	})
 	assertPanics(t, "OpenRailClamp wrong Src", func() {
-		bad := pose.NewTransform(parts.SteererLocal, parts.FrameLocal, pose.Origin(parts.FrameLocal), 0)
+		bad := parts.SteererMint.UnsafeTransform(parts.FrameLocal, parts.FrameMint.Origin(), 0)
 		_, _ = parts.OpenRailClamp(parts.RailClampPort{CradleInParent: bad, ClampLengthMm: 30}, saddle)
 	})
 	assertPanics(t, "RailTurnForWorldPitch FrameLocal", func() {
-		_ = parts.RailTurnForWorldPitch(pose.NewHeading(parts.FrameLocal, 105), 0)
+		_ = parts.RailTurnForWorldPitch(parts.FrameMint.Heading(105), 0)
 	})
 	assertPanics(t, "ClampedRailHead.Place wrong Src", func() {
-		wrong := pose.NewTransform(parts.SteererLocal, bounds.DynamicWorld, pose.Origin(bounds.DynamicWorld), 0)
+		wrong := parts.SteererMint.UnsafeTransform(bounds.DynamicWorld, bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), 0)
 		_ = clampedHead.Place(wrong)
 	})
 }

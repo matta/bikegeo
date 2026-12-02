@@ -130,9 +130,9 @@ func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 	// and bar, so they move with the frame's pitch about BB. BRP is fixed to
 	// the saddle, so it also moves by the ShockStop's sag step, carried from
 	// the post's own coordinate system along the dynamic seat tube.
-	staticBrpPt := pose.NewPoint(bounds.StaticWorld, rep.Outputs["brp_static.x"].Value, rep.Outputs["brp_static.y"].Value)
-	staticHbPt := pose.NewPoint(bounds.StaticWorld, rep.Outputs["hb_static.x"].Value, rep.Outputs["hb_static.y"].Value)
-	staticClampToHb := pose.NewVector(bounds.StaticWorld, rep.Outputs["clamp_to_hb.dx"].Value, rep.Outputs["clamp_to_hb.dy"].Value)
+	staticBrpPt := bounds.UnsafeStaticPoint(rep.Outputs["brp_static.x"].Value, rep.Outputs["brp_static.y"].Value)
+	staticHbPt := bounds.UnsafeStaticPoint(rep.Outputs["hb_static.x"].Value, rep.Outputs["hb_static.y"].Value)
+	staticClampToHb := bounds.UnsafeStaticVector(rep.Outputs["clamp_to_hb.dx"].Value, rep.Outputs["clamp_to_hb.dy"].Value)
 	dynBrpPt := transfer.SaddlePoint(staticBrpPt)
 	dynHbPt := transfer.FramePoint(staticHbPt)
 	dynClampToHb := transfer.FrameVector(staticClampToHb)
@@ -145,7 +145,7 @@ func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 		varYY, _ := rep.OutputCovariance(outY, outY)
 		covXY, _ := rep.OutputCovariance(outX, outY)
 		// Rotate a unit vector to read cos/sin without raw trig outside pose.
-		ex := transfer.FrameVector(pose.NewVector(bounds.StaticWorld, 1, 0))
+		ex := transfer.FrameVector(bounds.UnsafeStaticVector(1, 0))
 		c, s := ex.X(), ex.Y()
 		rotVarX := c*c*varXX - 2*c*s*covXY + s*s*varYY
 		rotVarY := s*s*varXX + 2*c*s*covXY + c*c*varYY

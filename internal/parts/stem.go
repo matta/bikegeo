@@ -65,8 +65,8 @@ func NewSteererPort(steererInFrame pose.Transform, upperStackMm, maxSpacersMm fl
 	spacersJoint := bounds.NewSlideJoint(
 		bounds.InputStemSpacers,
 		allowed,
-		pose.NewPoint(SteererLocal, upperStackMm, 0),
-		pose.NewVector(SteererLocal, 1, 0),
+		steererMint.Point(upperStackMm, 0),
+		steererMint.Vector(1, 0),
 		0,
 		spacerTopMint,
 	)
@@ -138,7 +138,7 @@ func (p SteererPort) clampExtensionPose(spacersMm, clampHeightMm float64, angleD
 	if err != nil {
 		return bounds.BoundStatus{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, err
 	}
-	headTubeTop := pose.OriginPose(SteererLocal)
+	headTubeTop := steererMint.OriginPose()
 	coverTop = headTubeTop.Advance(p.upperStackMm)
 	spacerTop = spacerTopTf.PoseInDst()
 	steererClamp = spacerTop.Advance(clampHeightMm / 2.0)
@@ -273,11 +273,11 @@ func MountStem(steerer SteererPort, spacersMm float64, stem Stem) (ClampedStem, 
 		return ClampedStem{}, err
 	}
 	barClampLocal := extensionAxis.Advance(stem.LengthMm())
-	if err := validatePlacementPoints("stem", pose.Origin(SteererLocal), barClampLocal.Origin()); err != nil {
+	if err := validatePlacementPoints("stem", steererMint.Origin(), barClampLocal.Origin()); err != nil {
 		return ClampedStem{}, err
 	}
 
-	barClampInSteerer := barClampLocal.Anchor(StemLocal)
+	barClampInSteerer := stemMint.UnsafeAnchor(barClampLocal)
 	barClampInFrame := pose.Compose(barClampInSteerer, steerer.steererInFrame)
 	if err := validatePlacementPoints("stem", steerer.steererInFrame.OriginInDst(), barClampInFrame.OriginInDst()); err != nil {
 		return ClampedStem{}, err
@@ -335,7 +335,7 @@ func (c *ClampedStem) SteererSketch() Sketch {
 		Spans: []LocalSpan{
 			{
 				Kind:     SpanUpperCover,
-				Axis:     pose.OriginPose(SteererLocal),
+				Axis:     steererMint.OriginPose(),
 				StartMm:  0,
 				LengthMm: c.steerer.upperStackMm,
 			},
@@ -364,7 +364,7 @@ func (c *ClampedStem) StemSketch() Sketch {
 		Spans: []LocalSpan{
 			{
 				Kind:     SpanStemBody,
-				Axis:     pose.OriginPose(StemLocal),
+				Axis:     stemMint.OriginPose(),
 				StartMm:  -c.stem.lengthMm,
 				LengthMm: c.stem.lengthMm,
 			},

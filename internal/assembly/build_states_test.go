@@ -163,7 +163,9 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		t.Fatalf("expected positive pitchDelta on unload, got %v°", pitchDelta)
 	}
 
-	dynToStat := pose.NewTransform(bounds.DynamicWorld, bounds.StaticWorld, pose.Origin(bounds.StaticWorld), pitchDelta)
+	// Going through FrameLocal gives the frame's rigid unloading motion about BB.
+	dynToStat := pose.Compose(dyn.Frameset.FrameToWorld.Inverse(), stat.Frameset.FrameToWorld)
+	assertNear(t, "unloading turn", float64(dynToStat.HeadingInDst().Deg()), float64(pitchDelta), 1e-12)
 	for _, lm := range []struct {
 		name string
 		dyn  pose.Pose
@@ -188,14 +190,14 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		assertNear(t, lm.name+".Heading", float64(lm.stat.HeadingDeg()), float64(want.HeadingDeg()), 1e-12)
 	}
 
-	unloadInShaft := pose.NewVector(parts.SeatpostLocal, 4.3, -5.5)
+	unloadInShaft := post.SagStep().Neg()
 	postToStaticWorld := pose.Compose(build.SeatedFrameset().Seatpost().PostInCollar(), stat.Seatpost.CollarInWorld)
 	unloadInStaticWorld := postToStaticWorld.ApplyVector(unloadInShaft)
 
 	// Project the nose station onto the rails because the tip height is unmeasured.
-	noseStation := pose.NewPoint(parts.SaddleLocal, saddle.Dimensions().NoseXMm, 0)
-	dynamicNose := dyn.Saddle.SaddleInTarget.ApplyPoint(noseStation)
-	staticNose := stat.Saddle.SaddleInTarget.ApplyPoint(noseStation)
+	noseXMm := saddle.Dimensions().NoseXMm
+	dynamicNose := dyn.Saddle.SaddleInTarget.PoseInDst().Advance(noseXMm).Origin()
+	staticNose := stat.Saddle.SaddleInTarget.PoseInDst().Advance(noseXMm).Origin()
 	wantStaticNose := dynToStat.ApplyPoint(dynamicNose).Add(unloadInStaticWorld)
 	assertNear(t, "unloaded nose station miss", staticNose.DistanceTo(wantStaticNose), 0, 1e-9)
 

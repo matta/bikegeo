@@ -17,13 +17,17 @@
 //     coordinate system's datum origin (0, 0) and its (+X, +Y) axes.
 //     Uninitialized zero-value structs have an invalid zero CoordinateSystem
 //     and panic immediately on first use; operations across mismatched
-//     CoordinateSystems panic with both coordinate system names.
+//     CoordinateSystems panic with both coordinate system names. Registration
+//     also returns the system's only SystemMint, the authority to create values
+//     in it from raw numbers and to declare (with the Unsafe methods) how it
+//     sits in another system; the tag alone can do neither. Other packages
+//     derive values from ones they are handed.
 //
 //  3. Fluent turtle Pose & rigid Transform: a Pose places a turtle at an
 //     Origin() in its CoordinateSystem whose Heading() sets its local +X
 //     direction (local +Y is 90° counter-clockwise). Advance, Turn, and Face
-//     chain fluently as methods. Anchor(childSystem) returns a rigid Transform
-//     mapping childSystem into the parent Pose's CoordinateSystem.
+//     chain fluently as methods. A SystemMint's UnsafeAnchor returns a rigid
+//     Transform mapping its system into a parent Pose's CoordinateSystem.
 //
 //  4. Origin-free Rotation: a Rotation maps Vectors (never Points or Poses)
 //     from coordinate system Src into Dst by turning them through the angle
@@ -47,21 +51,15 @@ var (
 )
 
 // CoordinateSystem identifies a specific 2D coordinate system (both its datum
-// origin and its +X/+Y axes). The zero value is invalid; register coordinate
+// origin and its +X/+Y axes). It is a read-only tag: holding one lets code
+// compare and check systems but not create values from raw numbers, which takes
+// the system's SystemMint. The zero value is invalid; register coordinate
 // systems via NewCoordinateSystem.
 type CoordinateSystem struct{ id uint16 }
 
-// NewCoordinateSystem allocates a unique non-zero CoordinateSystem and records
-// its human-readable name.
-func NewCoordinateSystem(name string) CoordinateSystem {
-	system, _ := NewCoordinateSystemWithMint(name)
-	return system
-}
-
-// NewCoordinateSystemWithMint allocates a unique non-zero CoordinateSystem,
-// records its human-readable name, and returns it with the only SystemMint for
-// it.
-func NewCoordinateSystemWithMint(name string) (CoordinateSystem, SystemMint) {
+// NewCoordinateSystem allocates a unique non-zero CoordinateSystem, records its
+// human-readable name, and returns it with the only SystemMint for it.
+func NewCoordinateSystem(name string) (CoordinateSystem, SystemMint) {
 	if name == "" {
 		panic("pose: NewCoordinateSystem requires a non-empty name")
 	}
@@ -104,49 +102,77 @@ type SystemMint struct{ system CoordinateSystem }
 
 // Point returns the Point at (x, y) mm.
 func (m SystemMint) Point(x, y float64) Point {
-	return NewPoint(m.system, x, y)
+	requireValidSystem(m.system)
+	return Point{x: x, y: y, system: m.system}
 }
 
 // Vector returns the Vector with signed components (dx, dy) mm.
 func (m SystemMint) Vector(dx, dy float64) Vector {
-	return NewVector(m.system, dx, dy)
+	requireValidSystem(m.system)
+	return Vector{x: dx, y: dy, system: m.system}
 }
 
 // Heading returns the Heading at angle deg.
 func (m SystemMint) Heading(deg Deg) Heading {
-	return NewHeading(m.system, deg)
+	requireValidSystem(m.system)
+	return Heading{deg: deg, system: m.system}
 }
 
 // Origin returns the datum origin (0, 0).
 func (m SystemMint) Origin() Point {
-	return Origin(m.system)
+	return m.Point(0, 0)
 }
 
 // OriginPose returns the Pose at the datum origin (0, 0) with heading 0°.
 func (m SystemMint) OriginPose() Pose {
-	return OriginPose(m.system)
+	return NewPose(m.Origin(), 0)
 }
 
 // UnsafeTransform declares that this system's datum origin sits at originInDst
 // with its +X axis along headingInDst in dst. It is an unchecked axiom about
 // how two coordinate systems are placed, so prefer deriving a Transform from
-// existing ones with Inverse or Compose.
+// existing ones with Inverse or Compose. It panics if either system is invalid,
+// originInDst is not in dst, or dst is this system.
 func (m SystemMint) UnsafeTransform(dst CoordinateSystem, originInDst Point, headingInDst Deg) Transform {
-	return NewTransform(m.system, dst, originInDst, headingInDst)
+	requireValidSystem(m.system)
+	requireValidSystem(dst)
+	requireSameSystem(originInDst.system, dst)
+	if m.system == dst {
+		panic(fmt.Sprintf("pose: UnsafeTransform requires distinct coordinate systems (%s == %s)", m.system, dst))
+	}
+	sin, cos := headingInDst.sincos()
+	return Transform{
+		src:    m.system,
+		dst:    dst,
+		tx:     originInDst.x,
+		ty:     originInDst.y,
+		cos:    cos,
+		sin:    sin,
+		rotDeg: headingInDst,
+	}
 }
 
 // UnsafeRotation declares that this system's +X axis points along headingInDst
 // in dst. It is an unchecked axiom about how two coordinate systems are turned
 // relative to each other, so prefer deriving a Rotation from a Transform,
-// Inverse, or ComposeRotation.
+// Inverse, or ComposeRotation. It panics if either system is invalid, dst is
+// this system, or the angle is not finite.
 func (m SystemMint) UnsafeRotation(dst CoordinateSystem, headingInDst Deg) Rotation {
-	return UnsafeNewRotation(m.system, dst, headingInDst)
+	requireValidSystem(m.system)
+	requireValidSystem(dst)
+	if m.system == dst {
+		panic(fmt.Sprintf("pose: UnsafeRotation requires distinct coordinate systems (%s == %s)", m.system, dst))
+	}
+	sin, cos := headingInDst.sincos()
+	requireFiniteRotation(cos, sin)
+	return Rotation{src: m.system, dst: dst, cos: cos, sin: sin}
 }
 
 // UnsafeAnchor declares that this system's datum origin sits at
 // parentPose.Origin() with its +X axis along parentPose.Heading().
 func (m SystemMint) UnsafeAnchor(parentPose Pose) Transform {
-	return parentPose.Anchor(m.system)
+	requireSameSystem(parentPose.origin.system, parentPose.heading.system)
+	return m.UnsafeTransform(parentPose.origin.system, parentPose.origin, parentPose.heading.deg)
 }
 
 //go:noinline
@@ -216,12 +242,6 @@ type Heading struct {
 	system CoordinateSystem
 }
 
-// NewHeading creates a Heading in system with angle deg.
-func NewHeading(system CoordinateSystem, deg Deg) Heading {
-	requireValidSystem(system)
-	return Heading{deg: deg, system: system}
-}
-
 // CoordinateSystem returns h's coordinate system.
 func (h Heading) CoordinateSystem() CoordinateSystem {
 	return h.system
@@ -251,18 +271,6 @@ func (h Heading) Sub(other Heading) Deg {
 type Point struct {
 	x, y   float64
 	system CoordinateSystem
-}
-
-// NewPoint creates a Point at (x, y) mm in system.
-func NewPoint(system CoordinateSystem, x, y float64) Point {
-	requireValidSystem(system)
-	return Point{x: x, y: y, system: system}
-}
-
-// Origin returns the datum origin (0, 0) in system.
-func Origin(system CoordinateSystem) Point {
-	requireValidSystem(system)
-	return Point{system: system}
 }
 
 // X returns p's X coordinate in millimeters.
@@ -335,12 +343,6 @@ func (p Point) MarshalJSON() ([]byte, error) {
 type Vector struct {
 	x, y   float64
 	system CoordinateSystem
-}
-
-// NewVector creates a Vector with signed components (dx, dy) mm in system.
-func NewVector(system CoordinateSystem, dx, dy float64) Vector {
-	requireValidSystem(system)
-	return Vector{x: dx, y: dy, system: system}
 }
 
 // X returns v's X component in millimeters.
@@ -419,13 +421,8 @@ func NewPose(origin Point, headingDeg Deg) Pose {
 	requireValidSystem(origin.system)
 	return Pose{
 		origin:  origin,
-		heading: NewHeading(origin.system, headingDeg),
+		heading: Heading{deg: headingDeg, system: origin.system},
 	}
-}
-
-// OriginPose creates a Pose at the datum origin (0, 0) of system with heading 0°.
-func OriginPose(system CoordinateSystem) Pose {
-	return NewPose(Origin(system), 0)
 }
 
 // Origin returns the Pose's position in millimeters.
@@ -483,13 +480,6 @@ func (p Pose) Face(worldHeading Heading) Pose {
 	}
 }
 
-// Anchor returns the rigid Transform mapping childSystem (whose (0, 0) sits at
-// p.Origin() and +X points along p.Heading()) into p.CoordinateSystem().
-func (p Pose) Anchor(childSystem CoordinateSystem) Transform {
-	requireSameSystem(p.origin.system, p.heading.system)
-	return NewTransform(childSystem, p.origin.system, p.origin, p.heading.deg)
-}
-
 // MarshalJSON serializes a Pose's unexported Origin and HeadingDeg for
 // encoding/json CLI output.
 func (p Pose) MarshalJSON() ([]byte, error) {
@@ -510,27 +500,6 @@ type Transform struct {
 	tx, ty   float64
 	cos, sin float64
 	rotDeg   Deg
-}
-
-// NewTransform constructs a Transform placing src's datum origin (0, 0) at
-// originInDst with src's +X oriented at headingInDst in dst.
-func NewTransform(src, dst CoordinateSystem, originInDst Point, headingInDst Deg) Transform {
-	requireValidSystem(src)
-	requireValidSystem(dst)
-	requireSameSystem(originInDst.system, dst)
-	if src == dst {
-		panic(fmt.Sprintf("pose: NewTransform requires distinct coordinate systems (%s == %s)", src, dst))
-	}
-	sin, cos := headingInDst.sincos()
-	return Transform{
-		src:    src,
-		dst:    dst,
-		tx:     originInDst.x,
-		ty:     originInDst.y,
-		cos:    cos,
-		sin:    sin,
-		rotDeg: headingInDst,
-	}
 }
 
 // Src returns t's source coordinate system.
@@ -649,22 +618,6 @@ func Compose(ab, bc Transform) Transform {
 type Rotation struct {
 	src, dst CoordinateSystem
 	cos, sin float64
-}
-
-// UnsafeNewRotation declares that src's +X axis points along srcHeadingInDst in
-// dst. It is an unchecked axiom about how two coordinate systems are turned
-// relative to each other, so prefer deriving a Rotation from a Transform,
-// Inverse, or ComposeRotation. It panics if either system is invalid or
-// src == dst.
-func UnsafeNewRotation(src, dst CoordinateSystem, srcHeadingInDst Deg) Rotation {
-	requireValidSystem(src)
-	requireValidSystem(dst)
-	if src == dst {
-		panic(fmt.Sprintf("pose: UnsafeNewRotation requires distinct coordinate systems (%s == %s)", src, dst))
-	}
-	sin, cos := srcHeadingInDst.sincos()
-	requireFiniteRotation(cos, sin)
-	return Rotation{src: src, dst: dst, cos: cos, sin: sin}
 }
 
 // Src returns r's source coordinate system.

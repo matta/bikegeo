@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -9,7 +10,6 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
-	"github.com/matta/bikegeo/internal/pose"
 )
 
 func forkByID(id string) (catalog.Fork, bool) {
@@ -142,12 +142,6 @@ func TestDefaultHandlebar(t *testing.T) {
 	if bar.Part.GripInBar().CoordinateSystem() != parts.HandlebarLocal {
 		t.Errorf("GripInBar system = %s", bar.Part.GripInBar().CoordinateSystem())
 	}
-	barClamp := parts.BarClampPort{
-		ClampInParent: pose.OriginPose(bounds.DynamicWorld).Anchor(parts.StemLocal),
-	}
-	if _, err := parts.MountHandlebar(barClamp, bar.Part, 0); err != nil {
-		t.Errorf("DefaultHandlebar does not mount: %v", err)
-	}
 
 	// Place Matt's Fenrir (size L rear chip, 110 mm SID at 16 mm = 14.545% sag)
 	// and verify that Dynamic installs the riding orientation and Static
@@ -163,6 +157,22 @@ func TestDefaultHandlebar(t *testing.T) {
 	fr, err := frame.InstalledFrame(sz)
 	if err != nil {
 		t.Fatalf("InstalledFrame: %v", err)
+	}
+	steererPort, err := parts.NewSteererPort(fr.HeadTube().SteererInFrame(), parts.DefaultUpperStackMm, parts.DefaultMaxSpacersMm)
+	if err != nil {
+		t.Fatalf("NewSteererPort: %v", err)
+	}
+	defaultStem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, catalog.DefaultStemLengthMm, catalog.DefaultStemAngleDeg)
+	if err != nil {
+		t.Fatalf("NewStem(defaults): %v", err)
+	}
+	mountedStem, err := parts.MountStem(steererPort, catalog.DefaultSpacersMm, defaultStem)
+	if err != nil {
+		t.Fatalf("MountStem(default stem): %v", err)
+	}
+	stemInDynamic := mountedStem.Place(fr.PlaceAtBB(bounds.WorldOriginPose(bounds.DynamicWorld, 0)))
+	if _, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: stemInDynamic.BarClampInWorld}, bar.Part, 0); err != nil {
+		t.Errorf("DefaultHandlebar does not mount: %v", err)
 	}
 	fkOpts, ok := frame.LookupFork("sid_d1_110")
 	if !ok || len(fkOpts) != 1 {
@@ -245,9 +255,9 @@ func TestRedshiftStaticSetbackAndSagStep(t *testing.T) {
 	if got := static.Y(); got != 7 {
 		t.Errorf("static setback = %v mm, want 7", got)
 	}
-	want := static.Add(pose.NewVector(parts.SeatpostLocal, -4.3, 5.5))
-	if dynamic != want {
-		t.Errorf("dynamic cradle = (%v, %v), want (%v, %v)", dynamic.X(), dynamic.Y(), want.X(), want.Y())
+	step := dynamic.Sub(static)
+	if step.CoordinateSystem() != parts.SeatpostLocal || math.Abs(step.X()+4.3) > 1e-9 || math.Abs(step.Y()-5.5) > 1e-9 {
+		t.Errorf("sag step = (%v, %v) in %s, want (-4.3, 5.5) in %s", step.X(), step.Y(), step.CoordinateSystem(), parts.SeatpostLocal)
 	}
 }
 
@@ -270,22 +280,22 @@ func TestDefaultSaddleAndTargets(t *testing.T) {
 	if saddle.Part.Dimensions() != want {
 		t.Errorf("saddle dims = %+v, want %+v", saddle.Part.Dimensions(), want)
 	}
-	if brp := saddle.Part.BRP(); brp != pose.NewPoint(parts.SaddleLocal, 20, 37.25) {
+	if brp := saddle.Part.BRP(); brp.CoordinateSystem() != parts.SaddleLocal || brp.X() != 20 || brp.Y() != 37.25 {
 		t.Errorf("BRP = %v, want (+20, +37.25) in SaddleLocal", brp)
 	}
-	if sitBones := saddle.Part.SitBones(); sitBones != pose.NewPoint(parts.SaddleLocal, -47, 50) {
+	if sitBones := saddle.Part.SitBones(); sitBones.CoordinateSystem() != parts.SaddleLocal || sitBones.X() != -47 || sitBones.Y() != 50 {
 		t.Errorf("SitBones = %v, want (−47, +50) in SaddleLocal", sitBones)
 	}
-	if offset := saddle.Part.SitBones().Sub(saddle.Part.BRP()); offset != pose.NewVector(parts.SaddleLocal, -67, 12.75) {
+	if offset := saddle.Part.SitBones().Sub(saddle.Part.BRP()); offset.X() != -67 || offset.Y() != 12.75 {
 		t.Errorf("BRP to SitBones = %v, want (−67, +12.75) in SaddleLocal", offset)
 	}
 	if length := saddle.Part.OverallLengthMm(); length != 275 {
 		t.Errorf("overall saddle length = %v mm, want 275 mm", length)
 	}
-	if got := catalog.DefaultBrpTarget(); got != pose.NewPoint(bounds.DynamicWorld, -219, 713.1) {
+	if got := catalog.DefaultBrpTarget(); got != dynPt(-219, 713.1) {
 		t.Errorf("DefaultBrpTarget() = %v", got)
 	}
-	if got := catalog.DefaultGripTarget(); got != pose.NewPoint(bounds.DynamicWorld, 481, 726) {
+	if got := catalog.DefaultGripTarget(); got != dynPt(481, 726) {
 		t.Errorf("DefaultGripTarget() = %v", got)
 	}
 }
@@ -309,8 +319,20 @@ func TestCatalogDefaultsAndLookups(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewStem(defaults): %v", err)
 	}
+	fenrir, ok := catalog.FrameByID("otso-fenrir-stainless-rear")
+	if !ok {
+		t.Fatal("missing otso-fenrir-stainless-rear")
+	}
+	size, ok := fenrir.Size("L")
+	if !ok {
+		t.Fatal("missing size L")
+	}
+	installed, err := fenrir.InstalledFrame(size)
+	if err != nil {
+		t.Fatalf("InstalledFrame: %v", err)
+	}
 	steerer, err := parts.NewSteererPort(
-		pose.NewPose(pose.Origin(parts.FrameLocal), 111.75).Anchor(parts.SteererLocal),
+		installed.HeadTube().SteererInFrame(),
 		parts.DefaultUpperStackMm,
 		parts.DefaultMaxSpacersMm,
 	)

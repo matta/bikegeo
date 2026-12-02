@@ -64,11 +64,11 @@ func LoadStateForWorld(system pose.CoordinateSystem) (LoadState, bool) {
 // BB = (0, 0), with +X horizontally forward, +Y vertically up, and 1 unit = 1 mm.
 var (
 	// UnpitchedChart is the chart reference attitude (0° pitch, +X along reach, +Y along stack).
-	UnpitchedChart, unpitchedChartMint = pose.NewCoordinateSystemWithMint("world:unpitched_chart")
+	UnpitchedChart, unpitchedChartMint = pose.NewCoordinateSystem("world:unpitched_chart")
 
 	// StaticWorld is the level-ground workshop coordinate system at 0% sag.
-	StaticWorld, staticWorldMint = pose.NewCoordinateSystemWithMint("world:static")
+	StaticWorld, staticWorldMint = pose.NewCoordinateSystem("world:static")
 
 	// DynamicWorld is the level-ground riding coordinate system at seated sag.
-	DynamicWorld, dynamicWorldMint = pose.NewCoordinateSystemWithMint("world:dynamic")
+	DynamicWorld, dynamicWorldMint = pose.NewCoordinateSystem("world:dynamic")
 )

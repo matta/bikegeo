@@ -32,7 +32,7 @@ func fenrirFittingSetup() testBikeSetup {
 }
 
 // fitReportBRP is Matt's idmatch fit report BRP (docs/RIDER_FIT.md).
-var fitReportBRP = pose.NewPoint(bounds.DynamicWorld, -219, 713.1)
+var fitReportBRP = dynPt(-219, 713.1)
 
 func brpOf(t *testing.T, setup testBikeSetup) pose.Point {
 	t.Helper()
@@ -144,14 +144,14 @@ func TestApplyFittingExtensionLimits(t *testing.T) {
 	// The default Fenrir seat axis heading is 105.289°.
 	seat := 105.289 * math.Pi / 180
 
-	above := mustFit(t, base, pose.NewPoint(bounds.DynamicWorld, baseBRP.X()+200*math.Cos(seat), baseBRP.Y()+200*math.Sin(seat)))
+	above := mustFit(t, base, dynPt(baseBRP.X()+200*math.Cos(seat), baseBRP.Y()+200*math.Sin(seat)))
 	ext, _ := fittedValues(above)
 	if len(above.LimitedBy) == 0 || above.LimitedBy[0] != bounds.InputSeatpostInsertion {
 		t.Fatalf("above LimitedBy = %v, want it to start with the seatpost extension", above.LimitedBy)
 	}
 	assertNear(t, "above extension", ext, 300, 0)
 
-	below := mustFit(t, base, pose.NewPoint(bounds.DynamicWorld, baseBRP.X()-200*math.Cos(seat), baseBRP.Y()-200*math.Sin(seat)))
+	below := mustFit(t, base, dynPt(baseBRP.X()-200*math.Cos(seat), baseBRP.Y()-200*math.Sin(seat)))
 	ext, _ = fittedValues(below)
 	if len(below.LimitedBy) == 0 || below.LimitedBy[0] != bounds.InputSeatpostInsertion {
 		t.Fatalf("below LimitedBy = %v, want it to start with the seatpost extension", below.LimitedBy)
@@ -164,7 +164,7 @@ func TestApplyFittingBothLimitsInOrder(t *testing.T) {
 	baseBRP := brpOf(t, base)
 	seat := 105.289 * math.Pi / 180
 	// 200 mm up the seat axis plus 50 mm of rail offset (level rails: BRP moves -X).
-	target := pose.NewPoint(bounds.DynamicWorld, baseBRP.X()+200*math.Cos(seat)-50, baseBRP.Y()+200*math.Sin(seat))
+	target := dynPt(baseBRP.X()+200*math.Cos(seat)-50, baseBRP.Y()+200*math.Sin(seat))
 	fit := mustFit(t, base, target)
 	want := []bounds.InputField{bounds.InputSeatpostInsertion, bounds.InputSaddleRailOffset}
 	if !reflect.DeepEqual(fit.LimitedBy, want) {
@@ -180,7 +180,7 @@ func TestApplyFittingErrors(t *testing.T) {
 	if _, err := applyFitting(fenrirFittingSetup(), assembly.FitTarget{}); err == nil {
 		t.Fatal("empty FitTarget: want error")
 	}
-	for _, bad := range []pose.Point{pose.NewPoint(bounds.DynamicWorld, math.NaN(), 700), pose.NewPoint(bounds.DynamicWorld, -200, math.Inf(1))} {
+	for _, bad := range []pose.Point{dynPt(math.NaN(), 700), dynPt(-200, math.Inf(1))} {
 		_, err := applyFitting(fenrirFittingSetup(), assembly.FitTarget{BRP: &bad})
 		if !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetBRP {
 			t.Fatalf("target %v: err = %v, want InputFitTargetBRP", bad, err)
@@ -213,8 +213,8 @@ func TestApplyFittingErrors(t *testing.T) {
 }
 
 var (
-	gateTradeOffBRP     = pose.NewPoint(bounds.DynamicWorld, -175.242919, 710.580028)
-	pitchedInsertionBRP = pose.NewPoint(bounds.DynamicWorld, -180.355237, 819.658647)
+	gateTradeOffBRP     = dynPt(-175.242919, 710.580028)
+	pitchedInsertionBRP = dynPt(-180.355237, 819.658647)
 )
 
 func TestApplyFittingIsMinimalOverGrid(t *testing.T) {
@@ -270,7 +270,7 @@ func TestApplyFittingGateAwareTradeOff(t *testing.T) {
 		inGate    bool
 	}{
 		{"gate passing", gateTradeOffBRP, 198.862281, -10, -1.097454, true},
-		{"outside gate", pose.NewPoint(bounds.DynamicWorld, -175.542919, 710.580028), 200, -10.6, 0, false},
+		{"outside gate", dynPt(-175.542919, 710.580028), 200, -10.6, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fit := mustFit(t, fenrirFittingSetup(), tc.target)
@@ -320,7 +320,7 @@ func TestApplyFittingDegenerateBox(t *testing.T) {
 	setup.Seatpost.Spec.RailClampLengthMm = 30
 	brp := brpOf(t, setup)
 
-	fit := mustFit(t, setup, pose.NewPoint(bounds.DynamicWorld, brp.X()-20, brp.Y()+5))
+	fit := mustFit(t, setup, dynPt(brp.X()-20, brp.Y()+5))
 	want := []bounds.InputField{bounds.InputSeatpostInsertion, bounds.InputSaddleRailOffset}
 	if fit.Outcome != assembly.FitLimited || !reflect.DeepEqual(fit.LimitedBy, want) {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want limited by %v", fit.Outcome, fit.LimitedBy, want)
@@ -351,7 +351,7 @@ func TestApplyFittingCopiesTarget(t *testing.T) {
 	if fit.Target.BRP == &target {
 		t.Fatal("Fitting.Target.BRP aliases the caller's point")
 	}
-	target = pose.NewPoint(bounds.DynamicWorld, 1000, target.Y())
+	target = dynPt(1000, target.Y())
 	if *fit.Target.BRP != fitReportBRP {
 		t.Fatalf("Target.BRP = %v after caller mutation, want %v", *fit.Target.BRP, fitReportBRP)
 	}
@@ -359,7 +359,7 @@ func TestApplyFittingCopiesTarget(t *testing.T) {
 
 // fitReportGrip is the idmatch fit report handlebar point (docs/RIDER_FIT.md).
 // Whether the report point is HandGrip or the stem clamp is unresolved.
-var fitReportGrip = pose.NewPoint(bounds.DynamicWorld, 481, 726)
+var fitReportGrip = dynPt(481, 726)
 
 func gripPlacement(t *testing.T, setup testBikeSetup) assembly.Placement {
 	t.Helper()
@@ -461,14 +461,14 @@ func TestApplyFittingFitReportGripLimitedByBoth(t *testing.T) {
 // unitAt returns the unit vector at a heading, using independent math.
 func unitAt(h pose.Deg) pose.Vector {
 	r := float64(h) * math.Pi / 180
-	return pose.NewVector(bounds.DynamicWorld, math.Cos(r), math.Sin(r))
+	return bounds.UnsafeDynamicVector(math.Cos(r), math.Sin(r))
 }
 
 func TestApplyFittingGripSpacersLimitOnly(t *testing.T) {
 	base := withStem(fenrirFittingSetup(), 0, 100)
 	u := unitAt(gripPlacement(t, base).Stem.SpacerTop.HeadingDeg())
 	g := gripOf(t, base)
-	target := pose.NewPoint(bounds.DynamicWorld, g.X()-20*u.X(), g.Y()-20*u.Y())
+	target := dynPt(g.X()-20*u.X(), g.Y()-20*u.Y())
 	fit := mustFitGrip(t, fenrirFittingSetup(), target)
 	if want := []bounds.InputField{bounds.InputStemSpacers}; !reflect.DeepEqual(fit.LimitedBy, want) {
 		t.Fatalf("LimitedBy = %v, want %v", fit.LimitedBy, want)
@@ -495,7 +495,7 @@ func TestApplyFittingGripLengthLimitOnly(t *testing.T) {
 	base := withStem(fenrirFittingSetup(), 20, 130)
 	v := unitAt(gripPlacement(t, base).Stem.BarClamp.HeadingDeg())
 	g := gripOf(t, base)
-	target := pose.NewPoint(bounds.DynamicWorld, g.X()+15*v.X(), g.Y()+15*v.Y())
+	target := dynPt(g.X()+15*v.X(), g.Y()+15*v.Y())
 	fit := mustFitGrip(t, fenrirFittingSetup(), target)
 	if want := []bounds.InputField{bounds.InputStemLength}; !reflect.DeepEqual(fit.LimitedBy, want) {
 		t.Fatalf("LimitedBy = %v, want %v", fit.LimitedBy, want)
@@ -531,7 +531,7 @@ func TestApplyFittingBothLandmarksMatchSingleFits(t *testing.T) {
 	// cockpit matches a grip-only fit to the entered target shifted by the
 	// saddle's BRP miss.
 	brpMiss, _ := saddle.BrpMiss()
-	coupledGrip := pose.NewPoint(bounds.DynamicWorld, fitReportGrip.X()-brpMiss.X(), fitReportGrip.Y()-brpMiss.Y())
+	coupledGrip := dynPt(fitReportGrip.X()-brpMiss.X(), fitReportGrip.Y()-brpMiss.Y())
 	cockpit := mustFitGrip(t, setup, coupledGrip)
 	ext, rail := fittedValues(both)
 	sExt, sRail := fittedValues(saddle)
@@ -544,7 +544,7 @@ func TestApplyFittingBothLandmarksMatchSingleFits(t *testing.T) {
 
 func TestApplyFittingGripErrors(t *testing.T) {
 	var inputErr *bounds.InputError
-	for _, bad := range []pose.Point{pose.NewPoint(bounds.DynamicWorld, math.NaN(), 700), pose.NewPoint(bounds.DynamicWorld, 400, math.Inf(-1))} {
+	for _, bad := range []pose.Point{dynPt(math.NaN(), 700), dynPt(400, math.Inf(-1))} {
 		_, err := applyFitting(fenrirFittingSetup(), assembly.FitTarget{HandGrip: &bad})
 		if !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
 			t.Fatalf("target %v: err = %v, want InputFitTargetGrip", bad, err)
@@ -625,7 +625,7 @@ func TestFitPostSetbackIgnoresSubmittedSeatInputs(t *testing.T) {
 }
 
 func TestFitPostSetbackStopsAtZeroSetback(t *testing.T) {
-	target := pose.NewPoint(bounds.DynamicWorld, -150, 758.1) // the original 713.1 target, translated up the 45 mm BRP height
+	target := dynPt(-150, 758.1) // the original 713.1 target, translated up the 45 mm BRP height
 	fit, err := fitPostSetback(fenrirFittingSetup(), target, 0)
 	if err != nil {
 		t.Fatalf("FitPostSetback: %v", err)
@@ -644,7 +644,7 @@ func TestFitPostSetbackStopsAtZeroSetback(t *testing.T) {
 }
 
 func TestFitPostSetbackForwardTarget(t *testing.T) {
-	target := pose.NewPoint(bounds.DynamicWorld, -150, 758.1) // the original 713.1 target, translated up the 45 mm BRP height
+	target := dynPt(-150, 758.1) // the original 713.1 target, translated up the 45 mm BRP height
 	fit, err := fitPostSetback(fenrirFittingSetup(), target, -15)
 	if err != nil {
 		t.Fatalf("FitPostSetback: %v", err)
@@ -658,7 +658,7 @@ func TestFitPostSetbackForwardTarget(t *testing.T) {
 }
 
 func TestFitPostSetbackStopsAtExtension(t *testing.T) {
-	target := pose.NewPoint(bounds.DynamicWorld, -219, 945) // the original 900 target, translated up the 45 mm BRP height
+	target := dynPt(-219, 945) // the original 900 target, translated up the 45 mm BRP height
 
 	fit0, err := fitPostSetback(fenrirFittingSetup(), target, 0)
 	if err != nil {
@@ -701,7 +701,7 @@ func TestFitPostSetbackRejectsRailBeyondClamp(t *testing.T) {
 		t.Fatalf("rail 15.5: err = %v, want InputSaddleRailOffset", err)
 	}
 
-	_, err = fitPostSetback(fenrirFittingSetup(), pose.NewPoint(bounds.DynamicWorld, math.NaN(), 713.1), 0)
+	_, err = fitPostSetback(fenrirFittingSetup(), dynPt(math.NaN(), 713.1), 0)
 	if !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetBRP {
 		t.Fatalf("NaN BRP: err = %v, want InputFitTargetBRP", err)
 	}
@@ -745,7 +745,7 @@ func TestApplyFittingReferencePosts(t *testing.T) {
 func TestApplyFitting25mmPostReachesForwardTarget(t *testing.T) {
 	setup := fenrirFittingSetup()
 	setup.Seatpost = testSeatpostSetup{Spec: genericPostSpec(25), InsertionMm: 150}
-	fit := mustFit(t, setup, pose.NewPoint(bounds.DynamicWorld, -189, 713.1))
+	fit := mustFit(t, setup, dynPt(-189, 713.1))
 	if fit.Outcome != assembly.FitReached {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want reached", fit.Outcome, fit.LimitedBy)
 	}
@@ -756,7 +756,7 @@ func TestApplyFitting25mmPostReachesForwardTarget(t *testing.T) {
 func TestFitPostSetbackRedshiftForwardLimit(t *testing.T) {
 	setup := fenrirFittingSetup()
 	setup.Seatpost = testSeatpostSetup{Spec: redshiftPostSpec(), InsertionMm: 150}
-	target := pose.NewPoint(bounds.DynamicWorld, -150, 758.1)
+	target := dynPt(-150, 758.1)
 	fit := mustFit(t, setup, target)
 	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, -15, 1e-9)
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 100, 1e-9)
@@ -784,7 +784,7 @@ func TestFitPostSetbackRedshiftForwardLimit(t *testing.T) {
 }
 
 func TestCoupledHandGrip(t *testing.T) {
-	at := func(x, y float64) pose.Point { return pose.NewPoint(bounds.DynamicWorld, x, y) }
+	at := func(x, y float64) pose.Point { return dynPt(x, y) }
 	brpTarget, gripTarget := at(-219, 713.1), at(481, 726)
 
 	t.Run("no HandGrip target", func(t *testing.T) {

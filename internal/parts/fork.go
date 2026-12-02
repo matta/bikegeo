@@ -118,8 +118,8 @@ func (c LowerCupSetup) LocalSketch() Sketch {
 		Segments: []LocalSegment{
 			{
 				Kind: SegLowerCup,
-				From: pose.Origin(LowerHeadsetLocal),
-				To:   pose.NewPoint(LowerHeadsetLocal, c.StackMm, 0),
+				From: lowerHeadsetMint.Origin(),
+				To:   lowerHeadsetMint.Point(c.StackMm, 0),
 			},
 		},
 	}
@@ -131,7 +131,7 @@ func (c LowerCupSetup) LocalSketch() Sketch {
 // where ForkLocal's (0, 0) attaches with +X down the steerer and +Y in the rake
 // direction.
 func (c LowerCupSetup) ForkInLowerHeadset() pose.Transform {
-	return pose.OriginPose(LowerHeadsetLocal).Advance(c.StackMm).Anchor(ForkLocal)
+	return forkMint.UnsafeAnchor(lowerHeadsetMint.OriginPose().Advance(c.StackMm))
 }
 
 // cupBore returns the head tube bore a physical lower cup standard fits, and
@@ -330,7 +330,7 @@ func requireForkAxle(function string, axleInFork pose.Point) {
 // the axle begins. It panics unless axleInFork is in ForkLocal.
 func ForkSteererBase(axleInFork pose.Point) pose.Point {
 	requireForkAxle("ForkSteererBase", axleInFork)
-	return pose.NewPoint(ForkLocal, axleInFork.X(), 0)
+	return forkMint.Point(axleInFork.X(), 0)
 }
 
 // ForkSketch returns the fork's steerer-leg and rake schematic segments in
@@ -340,7 +340,7 @@ func ForkSketch(axleInFork pose.Point) Sketch {
 	steererBase := ForkSteererBase(axleInFork)
 	return Sketch{
 		Segments: []LocalSegment{
-			{Kind: SegForkSteerer, From: pose.Origin(ForkLocal), To: steererBase},
+			{Kind: SegForkSteerer, From: forkMint.Origin(), To: steererBase},
 			{Kind: SegForkRake, From: steererBase, To: axleInFork},
 		},
 	}
@@ -411,7 +411,7 @@ func (f RigidFork) AxleInFork(state bounds.LoadState) pose.Point {
 	f.requireValid()
 	switch state {
 	case bounds.Static, bounds.Dynamic:
-		return pose.NewPoint(ForkLocal, f.staticA2cMm, f.rakeMm)
+		return forkMint.Point(f.staticA2cMm, f.rakeMm)
 	default:
 		panic(fmt.Sprintf("parts: invalid LoadState %q", state))
 	}
@@ -522,9 +522,9 @@ func (f SuspensionFork) AxleInFork(state bounds.LoadState) pose.Point {
 	f.requireValid()
 	switch state {
 	case bounds.Static:
-		return pose.NewPoint(ForkLocal, f.staticA2cMm, f.rakeMm)
+		return forkMint.Point(f.staticA2cMm, f.rakeMm)
 	case bounds.Dynamic:
-		return pose.NewPoint(ForkLocal, f.dynamicA2cMm, f.rakeMm)
+		return forkMint.Point(f.dynamicA2cMm, f.rakeMm)
 	default:
 		panic(fmt.Sprintf("parts: invalid LoadState %q", state))
 	}
@@ -591,7 +591,7 @@ func (f BasisFork) AxleInFork(state bounds.LoadState) pose.Point {
 	f.requireValid()
 	switch state {
 	case bounds.Static, bounds.Dynamic:
-		return pose.NewPoint(ForkLocal, f.basisA2cMm, f.rakeMm)
+		return forkMint.Point(f.basisA2cMm, f.rakeMm)
 	default:
 		panic(fmt.Sprintf("parts: invalid LoadState %q", state))
 	}
