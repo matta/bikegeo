@@ -145,7 +145,7 @@ func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 		varYY, _ := rep.OutputCovariance(outY, outY)
 		covXY, _ := rep.OutputCovariance(outX, outY)
 		// Rotate a unit vector to read cos/sin without raw trig outside pose.
-		ex := transfer.FrameVector(bounds.UnsafeStaticVector(1, 0))
+		ex := transfer.FrameVector(pose.Along(bounds.WorldHeading(bounds.StaticWorld, 0), 1))
 		c, s := ex.X(), ex.Y()
 		rotVarX := c*c*varXX - 2*c*s*covXY + s*s*varYY
 		rotVarY := s*s*varXX + 2*c*s*covXY + c*c*varYY

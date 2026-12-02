@@ -235,12 +235,13 @@ func (f Frame) Dimensions() FrameDimensions {
 	return f.dims
 }
 
-// PlaceAtBB returns the rigid transform mapping FrameLocal into bbInWorld's
-// coordinate system with the bottom bracket at bbInWorld's origin and the
-// frame's chart +X axis along bbInWorld's heading.
-func (f Frame) PlaceAtBB(bbInWorld pose.Pose) pose.Transform {
+// PlaceAtBB returns the rigid transform mapping FrameLocal into world with the
+// bottom bracket at world's BB datum (0, 0) and the frame's chart +X axis at
+// pitchDeg. It panics unless world is UnpitchedChart, StaticWorld, or
+// DynamicWorld.
+func (f Frame) PlaceAtBB(world pose.CoordinateSystem, pitchDeg pose.Deg) pose.Transform {
 	f.requireValid()
-	return frameMint.UnsafeAnchor(bbInWorld)
+	return frameMint.UnsafeAnchor(bounds.WorldOriginPose(world, pitchDeg))
 }
 
 // LocalSketch returns the frame's four schematic tube segments in FrameLocal.

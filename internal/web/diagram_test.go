@@ -559,7 +559,7 @@ func TestProjectPlacedNodesIsolatedRailClampAndSaddleAtNonZeroPitch(t *testing.T
 	if err != nil {
 		t.Fatalf("Clamp seatpost: %v", err)
 	}
-	cradleInWorld := clampedPost.PlaceInWorld(frame.PlaceAtBB(bounds.WorldOriginPose(bounds.DynamicWorld, 0))).CradleInWorld
+	cradleInWorld := clampedPost.PlaceInWorld(frame.PlaceAtBB(bounds.DynamicWorld, 0)).CradleInWorld
 	const (
 		clampLengthMm          = 30.0
 		railOffsetMm           = 10.0

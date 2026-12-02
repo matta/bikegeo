@@ -210,14 +210,14 @@ func (fs *Frameset) FrameToWorld(state bounds.LoadState) pose.Transform {
 	// Add +0° to normalize -0° when the axle line is already level.
 	pitch := 0 - fs.frame.RearAxle().AngleTo(frontInFrame).Deg()
 	world := state.WorldSystem()
-	return fs.frame.PlaceAtBB(bounds.WorldOriginPose(world, pitch))
+	return fs.frame.PlaceAtBB(world, pitch)
 }
 
 // Unpitched places the frameset in UnpitchedChart at 0° frame pitch using the
 // fork's dynamic axle position (identical to static for rigid and basis forks).
 func (fs *Frameset) Unpitched() FramesetPlacement {
 	fs.requireValid()
-	frameToChart := fs.frame.PlaceAtBB(bounds.WorldOriginPose(bounds.UnpitchedChart, 0))
+	frameToChart := fs.frame.PlaceAtBB(bounds.UnpitchedChart, 0)
 	return fs.placeWithTransform(frameToChart, fs.dynamicAxleInFork)
 }
 

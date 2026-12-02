@@ -1,7 +1,6 @@
 package catalog_test
 
 import (
-	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -170,7 +169,7 @@ func TestDefaultHandlebar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MountStem(default stem): %v", err)
 	}
-	stemInDynamic := mountedStem.Place(fr.PlaceAtBB(bounds.WorldOriginPose(bounds.DynamicWorld, 0)))
+	stemInDynamic := mountedStem.Place(fr.PlaceAtBB(bounds.DynamicWorld, 0))
 	if _, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: stemInDynamic.BarClampInWorld}, bar.Part, 0); err != nil {
 		t.Errorf("DefaultHandlebar does not mount: %v", err)
 	}
@@ -256,7 +255,7 @@ func TestRedshiftStaticSetbackAndSagStep(t *testing.T) {
 		t.Errorf("static setback = %v mm, want 7", got)
 	}
 	step := dynamic.Sub(static)
-	if step.CoordinateSystem() != parts.SeatpostLocal || math.Abs(step.X()+4.3) > 1e-9 || math.Abs(step.Y()-5.5) > 1e-9 {
+	if step.CoordinateSystem() != parts.SeatpostLocal || !near(step.X(), -4.3, 1e-9) || !near(step.Y(), 5.5, 1e-9) {
 		t.Errorf("sag step = (%v, %v) in %s, want (-4.3, 5.5) in %s", step.X(), step.Y(), step.CoordinateSystem(), parts.SeatpostLocal)
 	}
 }

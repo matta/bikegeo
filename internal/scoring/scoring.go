@@ -311,11 +311,12 @@ func scoreSeatedFrameset(seated *assembly.SeatedFrameset, brpTarget *pose.Point,
 	bbDrop := fsPlaced.LeveledBbDropMm()
 	trail := fsPlaced.TrailMm()
 	hasBrp := brpTarget != nil
-	brpMiss := bounds.UnsafeDynamicVector(0, 0)
+	var brpMissXMm, brpMissYMm float64
 	if hasBrp {
-		brpMiss = brpTarget.Sub(seated.DynamicSaddle().BRP.Origin())
+		brpMiss := brpTarget.Sub(seated.DynamicSaddle().BRP.Origin())
+		brpMissXMm, brpMissYMm = brpMiss.X(), brpMiss.Y()
 	}
-	for _, v := range []float64{rcWb, bbDrop, trail, brpMiss.X(), brpMiss.Y()} {
+	for _, v := range []float64{rcWb, bbDrop, trail, brpMissXMm, brpMissYMm} {
 		if !isFinite(v) {
 			return seatedScoreBase{}, fmt.Errorf("build scoring metric is not finite")
 		}
@@ -331,8 +332,8 @@ func scoreSeatedFrameset(seated *assembly.SeatedFrameset, brpTarget *pose.Point,
 
 	base := seatedScoreBase{
 		hasBrp:       hasBrp,
-		brpMissXMm:   brpMiss.X(),
-		brpMissYMm:   brpMiss.Y(),
+		brpMissXMm:   brpMissXMm,
+		brpMissYMm:   brpMissYMm,
 		activeWeight: activeWeight,
 		weights:      weights,
 		rcWbScore:    rcWbScore,
@@ -343,10 +344,10 @@ func scoreSeatedFrameset(seated *assembly.SeatedFrameset, brpTarget *pose.Point,
 		trailW:       weights.Trail * trailScore,
 	}
 	if hasBrp {
-		base.passBrp = math.Abs(brpMiss.Y()) <= assembly.FitGateBrpYMm+fitBoundTolMm &&
-			math.Abs(brpMiss.X()) <= assembly.FitGateBrpXMm+fitBoundTolMm
-		base.brpYScore = scoreBrpY(math.Abs(brpMiss.Y()))
-		base.brpXScore = scoreBrpX(math.Abs(brpMiss.X()))
+		base.passBrp = math.Abs(brpMissYMm) <= assembly.FitGateBrpYMm+fitBoundTolMm &&
+			math.Abs(brpMissXMm) <= assembly.FitGateBrpXMm+fitBoundTolMm
+		base.brpYScore = scoreBrpY(math.Abs(brpMissYMm))
+		base.brpXScore = scoreBrpX(math.Abs(brpMissXMm))
 		base.railScore = scoreRailOffset(seated.RailHead().RailOffset().Value)
 		base.brpYW = weights.SaddleBrpY * base.brpYScore
 		base.brpXW = weights.SaddleBrpX * base.brpXScore

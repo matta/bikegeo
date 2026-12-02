@@ -3,7 +3,6 @@ package assembly_test
 import (
 	"errors"
 	"math"
-	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
@@ -308,7 +307,10 @@ func TestPlaceUnpitchedFrameset(t *testing.T) {
 	}
 }
 
-func TestSteererPortRejectsLowerHeadsetTransform(t *testing.T) {
+// TestLowerHeadsetInWorldIsLowerHeadsetPort checks that LowerHeadsetInWorld is
+// the lower headset port, not the steerer port: it maps LowerHeadsetLocal into
+// the placement's world with its origin pose at HeadTubeBottom.
+func TestLowerHeadsetInWorldIsLowerHeadsetPort(t *testing.T) {
 	frameset, err := placeFrameset(
 		fenrirSizeLFrame(),
 		fenrirEc44Cup(),
@@ -319,17 +321,14 @@ func TestSteererPortRejectsLowerHeadsetTransform(t *testing.T) {
 		t.Fatalf("PlaceFrameset: %v", err)
 	}
 
-	defer func() {
-		r := recover()
-		if r == nil {
-			t.Fatal("expected NewSteererPort(LowerHeadsetInWorld) to panic on CoordinateSystem mismatch")
-		}
-		msg, ok := r.(string)
-		if !ok || !strings.Contains(msg, "coordinate system mismatch") {
-			t.Fatalf("panic = %v, want coordinate system mismatch", r)
-		}
-	}()
-	_, _ = parts.NewSteererPort(frameset.LowerHeadsetInWorld, parts.DefaultUpperStackMm, parts.DefaultMaxSpacersMm)
+	tf := frameset.LowerHeadsetInWorld
+	world := frameset.BB.CoordinateSystem()
+	if tf.Src() != parts.LowerHeadsetLocal || tf.Dst() != world {
+		t.Fatalf("LowerHeadsetInWorld maps %s -> %s, want %s -> %s", tf.Src(), tf.Dst(), parts.LowerHeadsetLocal, world)
+	}
+	got, want := tf.PoseInDst(), frameset.HeadTubeBottom
+	assertSamePoint(t, "LowerHeadsetInWorld origin", got.Origin(), want.Origin())
+	assertNear(t, "LowerHeadsetInWorld heading", float64(got.HeadingDeg()), float64(want.HeadingDeg()), 1e-9)
 }
 
 func TestHeadsetPairingMatrixOnFrameset(t *testing.T) {
