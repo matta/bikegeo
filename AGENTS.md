@@ -96,6 +96,8 @@ When no existing test, `/bike`, or `compare` answers a question about geometry, 
 
 Before analyzing Matt's personal bike fit, read [docs/RIDER_FIT.md](docs/RIDER_FIT.md). It records his confirmed saddle and seatpost, riding observations, and the idmatch transfer from his bike with an **unsagged Redshift post** to the test jig using the **same physical saddle**. Treat these owner-confirmed facts as established; do not ask him to repeat them. Keep reported measurements, model-derived sit-bone coordinates, and untested fit preferences distinct.
 
+For Matt’s Redshift ShockStop PRO, use the manufacturer’s recommended 20% seated sag and the linkage displacement documented in [internal/catalog/seatpost_redshift_shockstop_pro.md](internal/catalog/seatpost_redshift_shockstop_pro.md). Direct measurement of seated post sag is impractical for this setup. Treat the sag fraction as a model assumption and consider the workshop measurement question settled.
+
 ## Testing
 
 - Web tests are browserless: `httptest` (set `req.Host = "127.0.0.1:8080"`) → `web.New().ServeHTTP` → `goquery` selectors. No Playwright or Selenium.
