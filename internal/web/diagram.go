@@ -115,7 +115,7 @@ func newPoseOutline(name string, p pose.Pose, startMm, lengthMm, thicknessMm flo
 	}
 	for i, along := range []float64{startMm, startMm + lengthMm} {
 		for j, across := range []float64{-half, half} {
-			outline.corners[2*i+j] = toSVG(p.TranslateLocal(along, across).Origin())
+			outline.corners[2*i+j] = toSVG(p.Advance(along).Turn(90).Advance(across).Origin())
 		}
 	}
 	return outline
@@ -443,7 +443,7 @@ func gripTargetFramingPts(target pose.Point) []svgPoint {
 	pts := make([]svgPoint, 0, 4)
 	for _, along := range []float64{-oval.SemiMajorMm, oval.SemiMajorMm} {
 		for _, across := range []float64{-oval.SemiMinorMm, oval.SemiMinorMm} {
-			pts = append(pts, toSVG(ovalPose.TranslateLocal(along, across).Origin()))
+			pts = append(pts, toSVG(ovalPose.Advance(along).Turn(90).Advance(across).Origin()))
 		}
 	}
 	return pts

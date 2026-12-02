@@ -21,10 +21,9 @@
 //
 //  3. Fluent turtle Pose & rigid Transform: a Pose places a turtle at an
 //     Origin() in its CoordinateSystem whose Heading() sets its local +X
-//     direction (local +Y is 90° counter-clockwise). Advance, TranslateLocal,
-//     Turn, and Face chain fluently as methods. Anchor(childSystem) returns a
-//     rigid Transform mapping childSystem into the parent Pose's
-//     CoordinateSystem.
+//     direction (local +Y is 90° counter-clockwise). Advance, Turn, and Face
+//     chain fluently as methods. Anchor(childSystem) returns a rigid Transform
+//     mapping childSystem into the parent Pose's CoordinateSystem.
 //
 //  4. Origin-free Rotation: a Rotation maps Vectors (never Points or Poses)
 //     from coordinate system Src into Dst by turning them through the angle
@@ -397,21 +396,6 @@ func (p Pose) Advance(distMm float64) Pose {
 		origin: Point{
 			x:      p.origin.x + distMm*cos,
 			y:      p.origin.y + distMm*sin,
-			system: p.origin.system,
-		},
-		heading: p.heading,
-	}
-}
-
-// TranslateLocal returns a new Pose moved dx along p's local +X and dy along
-// p's local +Y (90° CCW) while staying in p's CoordinateSystem.
-func (p Pose) TranslateLocal(dx, dy float64) Pose {
-	requireSameSystem(p.origin.system, p.heading.system)
-	sin, cos := p.heading.deg.sincos()
-	return Pose{
-		origin: Point{
-			x:      p.origin.x + dx*cos - dy*sin,
-			y:      p.origin.y + dx*sin + dy*cos,
 			system: p.origin.system,
 		},
 		heading: p.heading,

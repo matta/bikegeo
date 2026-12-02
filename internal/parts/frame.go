@@ -150,7 +150,7 @@ func NewFrame(dims FrameDimensions) (Frame, error) {
 	rearX := -pose.RightTriangleLeg(dims.ChainstayMm, dims.BbDropMm)
 	rearAxle := pose.NewPoint(FrameLocal, rearX, dims.BbDropMm)
 
-	headTubeTop := frameRoot.TranslateLocal(dims.ReachMm, dims.StackMm).Turn(180.0 - dims.HeadTubeAngleDeg)
+	headTubeTop := pose.NewPose(pose.NewPoint(FrameLocal, dims.ReachMm, dims.StackMm), 180.0-dims.HeadTubeAngleDeg)
 	headTubeBottom := headTubeTop.Turn(180.0).Advance(dims.HeadTubeLengthMm)
 
 	seatAxis := frameRoot.Turn(180.0 - dims.SeatTubeAngleDeg)

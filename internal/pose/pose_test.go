@@ -79,10 +79,10 @@ func TestAdvanceTurnChain(t *testing.T) {
 	assertNear(t, "Heading", float64(p.HeadingDeg()), 30, 1e-12)
 }
 
-func TestTranslateLocalAngleToAndDistanceTo(t *testing.T) {
+func TestPointAngleToAndDistanceTo(t *testing.T) {
 	// At 90° heading (+Y is local +X, -X is local +Y).
 	p0 := pose.NewPose(pose.NewPoint(testWorld, 10, 20), 90)
-	p1 := p0.TranslateLocal(30, 40)
+	p1 := p0.Advance(30).Turn(90).Advance(40).Turn(-90)
 
 	// World delta = (-40, +30) -> origin = (-30, 50).
 	assertNear(t, "p1.X", p1.Origin().X(), -30, 1e-9)
@@ -187,7 +187,7 @@ func TestTransformPointVectorAndPose(t *testing.T) {
 	}
 
 	worldPoint := transform.ApplyPoint(localPoint)
-	assertNear(t, "transformed point vs. translation", worldPoint.DistanceTo(p.TranslateLocal(30, -14).Origin()), 0, 1e-12)
+	assertNear(t, "transformed point vs. translation", worldPoint.DistanceTo(p.Advance(30).Turn(90).Advance(-14).Origin()), 0, 1e-12)
 	worldVector := transform.ApplyVector(localVector)
 	assertNear(t, "transformed vector vs. origin displacement", worldVector.Sub(p.Origin().OffsetTo(worldPoint)).Norm(), 0, 1e-12)
 	worldPose := transform.ApplyPose(localPose)
@@ -210,9 +210,9 @@ func TestComposeRailAndPostTransforms(t *testing.T) {
 	railToWorld := pose.Compose(railInPost, seatTubeTop.Anchor(postLocal))
 
 	brpInRail := pose.NewPoint(saddleLocal, 35, 42)
-	cradle := seatTubeTop.Advance(cradleInPost.X()).TranslateLocal(0, cradleInPost.Y())
+	cradle := seatTubeTop.Advance(cradleInPost.X()).Turn(90).Advance(cradleInPost.Y())
 	want := cradle.Face(railHeading).
-		Advance(brpInRail.X()).TranslateLocal(0, brpInRail.Y()).Origin()
+		Advance(brpInRail.X()).Turn(90).Advance(brpInRail.Y()).Origin()
 	assertNear(t, "composed BRP vs. turtle placement", railToWorld.ApplyPoint(brpInRail).DistanceTo(want), 0, 1e-12)
 	brpOffset := pose.NewVector(saddleLocal, 35, 42)
 	wantOffset := seatTubeTop.Anchor(postLocal).ApplyVector(railInPost.ApplyVector(brpOffset))
@@ -230,8 +230,8 @@ func TestTransferClampedSaddle(t *testing.T) {
 	staticCradle := pose.NewPose(pose.NewPoint(staticWorld, -183, 684), 106.25)
 	staticRail := staticCradle.Turn(clampedRailTurn)
 	assertNear(t, "replayed static heading", float64(staticRail.HeadingDeg()), 6.5, 1e-12)
-	dynamicBrp := dynamicRail.TranslateLocal(35, 42).Origin()
-	want := staticRail.TranslateLocal(35, 42).Origin()
+	dynamicBrp := dynamicRail.Advance(35).Turn(90).Advance(42).Origin()
+	want := staticRail.Advance(35).Turn(90).Advance(42).Origin()
 	transfer := pose.Compose(dynamicCradle.Anchor(cradleLocal).Inverse(), staticCradle.Anchor(cradleLocal))
 	assertNear(t, "transferred BRP vs. static turtle placement", transfer.ApplyPoint(dynamicBrp).DistanceTo(want), 0, 1e-12)
 }

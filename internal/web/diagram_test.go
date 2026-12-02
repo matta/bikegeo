@@ -208,7 +208,7 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 	ovalPose := pose.NewPose(*def.GripTarget, oval.MajorAxisHeadingDeg)
 	for _, along := range []float64{-oval.SemiMajorMm, oval.SemiMajorMm} {
 		for _, across := range []float64{-oval.SemiMinorMm, oval.SemiMinorMm} {
-			c := toSVG(ovalPose.TranslateLocal(along, across).Origin())
+			c := toSVG(ovalPose.Advance(along).Turn(90).Advance(across).Origin())
 			if !stemBox.contains(c) {
 				t.Errorf("stem viewBox %+v does not contain Grip oval corner %+v", stemBox, c)
 			}

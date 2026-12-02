@@ -1,6 +1,6 @@
 # Affine Geometry Safety, `pose.Rotation`, and Dated Measurement Transfer Plan
 
-Status: Partly implemented 2026-12-02; stopped after Stage 3 item 8
+Status: Partly implemented 2026-12-02; stopped after Stage 3
 Implementer: Stage 1: Low · Stage 2: High (Frontier) · Stage 3: Medium · Stage 4: Medium (mapped to Gemini, Claude, and Codex models in [WORKFLOW.md](WORKFLOW.md#complexity--model-tier-guide))
 Review: required — geometry invariants, static-to-dynamic transfer math, and package-boundary sealing
 
@@ -13,7 +13,8 @@ Review: required — geometry invariants, static-to-dynamic transfer math, and p
 - `make pre-commit` passes on `1305107`.
 - Stage 3 item 7 is done: `NewHandlebar` takes a `DynamicWorld` vector, and handlebar "roll" identifiers are now `clampTurn…`. `make pre-commit` passes.
 - Stage 3 item 8 is done: `internal/measurements` holds `IdmatchJig` and `Fenrir2026_11_30`, catalog defaults delegate to it, and `Vector.RotateInto` is gone. `DefaultHandlebar()` moved by less than `1e-5 mm` per component. Five golden compare totals in `internal/query` moved by under `1e-5` points and were re-pinned. [DESIGN.md](DESIGN.md) already lists `internal/measurements` in the package graph. `make pre-commit` passes.
-- Next: Stage 3 item 9.
+- Stage 3 item 9 is done (Claude Sonnet 5.5, 2026-12-02): `Pose.TranslateLocal` is gone. Callers use `Advance`/`Turn(90)` steps or a `FrameLocal` point. `make pre-commit` passes.
+- Next: Stage 4.
 
 ## Goal
 
@@ -97,7 +98,7 @@ Review: **required**
 
 ---
 
-### Stage 3: Handlebar Alignment, `internal/measurements`, & Retiring `RotateInto` / `TranslateLocal`
+### Stage 3: Handlebar Alignment, `internal/measurements`, & Retiring `RotateInto` / `TranslateLocal` (done 2026-12-02)
 
 Recommended Implementer: **Medium** (`Gemini 4 Neon` · `Claude Sonnet 5.5` · `GPT-6.2 Sol`) — clean package extraction and caller migration with settled math.
 Review: **required**
