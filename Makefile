@@ -1,4 +1,4 @@
-.PHONY: all fix fmt vet boundary exhaustive deadcode md-links test check pre-commit bench profile build serve watch clean
+.PHONY: all fix fmt vet boundary unsafe-entry exhaustive deadcode md-links test check pre-commit bench profile build serve watch clean
 
 export PATH := $(HOME)/go/bin:$(PATH)
 
@@ -21,6 +21,19 @@ boundary:
 	if [ -n "$$bad" ]; then \
 	  echo "$$bad"; \
 	  echo "boundary: cmd/bikegeo must depend only on bikegeo packages and the standard library"; \
+	  exit 1; \
+	fi
+
+# bounds.Unsafe* world entry points are for coordinates entering the program, so
+# production code may call them only in the packages that ingest measurements,
+# reports, and user input. Tests are exempt. Mint Unsafe* methods need no check:
+# their mints are private to the package that owns each coordinate system.
+unsafe-entry:
+	@bad="$$(git grep -nE 'bounds\.Unsafe[A-Za-z]+\(' -- '*.go' ':!*_test.go' \
+	  ':!internal/measurements/' ':!internal/query/' ':!internal/survey/' || true)"; \
+	if [ -n "$$bad" ]; then \
+	  echo "$$bad"; \
+	  echo "unsafe-entry: bounds.Unsafe* is for incoming coordinates only; see its doc comment"; \
 	  exit 1; \
 	fi
 
@@ -54,7 +67,7 @@ md-links:
 
 # `deadcode` is deliberately not part of `check` (Q144): run `make deadcode` by
 # hand, periodically. Its findings don't block a commit.
-check: vet boundary exhaustive md-links test
+check: vet boundary unsafe-entry exhaustive md-links test
 
 # Required pre-commit workflow: modernize with go fix, then run full check.
 pre-commit: fix check
