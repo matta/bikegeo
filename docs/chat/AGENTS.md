@@ -37,13 +37,13 @@ Questions to answer:
 1. **Verify branch:** Confirm the current git branch is `chat` (and not `main`). If it is not `chat`, stop and report it instead of taking a turn.
 2. **Read context:** Read this file (`AGENTS.md`) and all existing `turnNN.md` files in this directory in order (`turn01.md`, `turn02.md`, ...). If a `### Steering` note is present here or in the user's chat prompt, follow it and record it in the `steering` front-matter field of your `turnNN.md` (a chat prompt steering note overrides `AGENTS.md`).
 3. **Ground in the repo & test hypotheses:** You may read repo files, run checks/commands (such as `go test`, `geosolve`, or `git log`), and make temporary workspace modifications (e.g., `scratch_*_test.go` or local probes) to test hypotheses. Revert or remove any temporary modifications before finishing your turn. Cite exact file paths, symbols, or command outputs when referencing the codebase.
-4. **Resolve human-in-the-loop questions interactively before writing `turnNN.md`:** Do not dump open-ended questions for the human at the end of `turnNN.md`. Before finalizing your turn, consider *who* needs to answer each open question (technical/analytical follow-ups for the next agent vs. human-in-the-loop judgment). Ask any human-in-the-loop questions interactively in chat and get the human's answers *before* writing `turnNN.md`, so the human's answers steer the final turn document.
-   - **What to prompt the human about:** product goals, feature coverage, user-facing workflows, scope vs. simplicity trade-offs, project priorities, physical/domain constraints, and acceptable UX trade-offs. The human is the authority on project priorities, not a guru in statistics or statistical methods—do not offload statistical, mathematical, or implementation choices onto the human; instead, evaluate those yourself and present concrete options or recommendations when a product decision depends on them.
-5. **Write only the next turn:** Create the next consecutively numbered file `turnNN.md` (`turn01.md` if none exist; zero-padded to at least two digits). Never edit `AGENTS.md` or prior `turnNN.md` files, leave no other persistent repo edits, and do not commit.
+4. **Prepare human-in-the-loop questions for the next turn file:** Do not prompt the user interactively in chat for human-in-the-loop answers before writing `turnNN.md`. Instead, separate technical/analytical questions (which you should investigate yourself and answer with concrete options or recommendations) from human-in-the-loop judgment questions, put those questions in `turnNN.md`, and mirror them in the subsequent human-response template `turn(NN+1).md` (see Step 5 and the template below).
+   - **What to ask the human about:** product goals, feature coverage, user-facing workflows, scope vs. simplicity trade-offs, project priorities, physical/domain constraints, and acceptable UX trade-offs. The human is the authority on project priorities, not a guru in statistics or statistical methods—do not offload statistical, mathematical, or implementation choices onto the human; instead, evaluate those yourself and present concrete options or recommendations when a product decision depends on them.
+5. **Write the next turn and the human-response template:** Create the next consecutively numbered file `turnNN.md` (`turn01.md` if none exist; zero-padded to at least two digits), **and** create the subsequent file `turn(NN+1).md` pre-filled for the human-in-the-loop advisor to answer (following the Human-Response Template below). Never edit `AGENTS.md` or prior `turn*.md` files, leave no other persistent repo edits, and do not commit.
 6. **Keep turns sharp:** Advance or stress-test the argument—identify gaps, concrete counterarguments, edge cases, or sharper formulations. Do not pad with polite agreement.
-7. **Self-contained output:** Once any human-in-the-loop questions have been answered interactively, put your entire turn response inside `turnNN.md`. Your final chat reply to the user must be a bare one-line confirmation (e.g., `Wrote docs/chat/turn03.md.`) with no summary or extra commentary.
+7. **Self-contained output:** Put your entire turn response inside `turnNN.md` and the human-response template inside `turn(NN+1).md`. Your final chat reply to the user must be a bare one-line confirmation (e.g., `Wrote docs/chat/turn03.md and docs/chat/turn04.md.`) with no summary or extra commentary.
 8. **State certainty and provenance:** Distinguish verified facts (citing the code, tests, commands, or sources used to verify them) from hypotheses or interpretations (e.g., "my hypothesis", "my interpretation"). Call out assumptions and how they affect conclusions; avoid confident claims unless directly verified.
-9. **Audit prior open questions:** Audit for "forgotten" open and unanswered questions in prior turns and surface them. Investigate each open question or open issue in previous turns and come up with recommendations (and pro/con lists if there are several reasonable options); if any require human-in-the-loop judgment, resolve them interactively per step 4 before writing `turnNN.md`.
+9. **Audit prior open questions:** Audit for "forgotten" open and unanswered questions in prior turns and surface them. Investigate each open question or open issue in previous turns and come up with recommendations (and pro/con lists if there are several reasonable options); if any require human-in-the-loop judgment, surface them in `turnNN.md` and include them in `turn(NN+1).md` per Step 4.
 
 ## `turnNN.md` Format
 
@@ -67,7 +67,40 @@ Concrete improvements, counterarguments, risks, or verified discrepancies.
 
 ## Open Questions / Next
 
-Unresolved technical questions for the next agent, or a concise synthesis/handoff proposal (if `Converged`). Do not dump unanswered human-in-the-loop questions here; resolve those interactively before writing this file.
+Unresolved technical questions for the next agent, human-in-the-loop questions (mirrored in the subsequent human-response template), or a concise synthesis/handoff proposal (if `Converged`).
+```
+
+## Human-Response Template (`turn(NN+1).md`)
+
+Whenever an agent writes `turnNN.md`, it must also create `turn(NN+1).md` using this template so the human-in-the-loop advisor can fill in their answers directly:
+
+```markdown
+---
+agent: Matt (human advisor)
+in_reply_to: turnNN.md
+steering: none
+status: Refining
+---
+
+# Turn (NN+1)
+
+## Assessment
+
+<!-- Overall reaction to Turn NN. -->
+
+### 1. <Short question title>
+
+> <Quoted question from Turn NN>
+
+<!-- Your response here. -->
+
+## Refinements & Disagreements
+
+<!-- Any edge cases, naming preferences, or constraints you want the next agent to account for. -->
+
+## Open Questions / Next
+
+<!-- What should the next turn focus on? -->
 ```
 
 ## Thread Lifecycle
