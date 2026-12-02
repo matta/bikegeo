@@ -270,8 +270,8 @@ func TestBikeEvaluate(t *testing.T) {
 	near(t, "ett", fs.EttMm(), 601.658169, 1e-5)
 	near(t, "wheelbase", fs.WheelbaseMm(), 1145.619462, 1e-5)
 	brp := r.Placement.Saddle.BRP.Origin()
-	near(t, "brp x", brp.X(), -171.772723112, 1e-5)
-	near(t, "brp y", brp.Y(), 670.445835949, 1e-5)
+	near(t, "brp x", brp.X(), -172.710692058, 1e-5)
+	near(t, "brp y", brp.Y(), 671.949236846, 1e-5)
 	if r.Score == nil {
 		t.Fatal("default Score nil")
 	}
@@ -280,13 +280,13 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	near(t, "score", r.Score.Total, 52.218025265, 1e-5)
 	near(t, "gripR", r.Score.GripR, 9.185040, 1e-5)
-	near(t, "brp miss x", r.Score.BrpMissXMm, -47.227276888, 1e-5)
-	near(t, "brp miss y", r.Score.BrpMissYMm, 42.654164051, 1e-5)
+	near(t, "brp miss x", r.Score.BrpMissXMm, -46.289307942, 1e-5)
+	near(t, "brp miss y", r.Score.BrpMissYMm, 41.150763154, 1e-5)
 	if r.Fitting == nil {
 		t.Fatal("Fitting nil")
 	}
 	fset := r.Fitting.Placement.Settings
-	near(t, "fit insertion", fset.PostInsertMm, 129.363705917, 1e-5)
+	near(t, "fit insertion", fset.PostInsertMm, 130.924381626, 1e-5)
 	if fset.RailOffsetMm != 15 || fset.SpacersMm != 0 || fset.StemLengthMm != 130 {
 		t.Errorf("fit settings = rail %v spacers %v stem %v", fset.RailOffsetMm, fset.SpacersMm, fset.StemLengthMm)
 	}
@@ -306,7 +306,7 @@ func TestBikeEvaluate(t *testing.T) {
 		st.StemLengthMm != 120 || st.StemAngleDeg != -30 || st.SpacersMm != 0 {
 		t.Errorf("top build = %v %s %s stem %+v", top.Score.Tier, top.HandlebarID, top.ForkID, st)
 	}
-	near(t, "top total", top.Score.Total, 57.926653783, 1e-5)
+	near(t, "top total", top.Score.Total, 58.203511916, 1e-5)
 	near(t, "top gripR", top.Score.GripR, 1.569811, 1e-5)
 
 	r = eval("stem_length=65&stem_angle=-6")
@@ -331,7 +331,7 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("both off = %+v", r)
 	}
 
-	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=150.7056259799399&rail_offset=-0.5825751549139853&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0")
+	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=152.2869755730821&rail_offset=-1.096460277336832&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0")
 	if r.Score == nil || r.Score.Tier != scoring.FitsAll {
 		t.Fatalf("krampus score = %+v", r.Score)
 	}
@@ -357,7 +357,7 @@ func TestBikeEvaluate(t *testing.T) {
 	if top.Score.Tier != scoring.FitsBRP {
 		t.Errorf("all forks top tier = %v, want %v", top.Score.Tier, scoring.FitsBRP)
 	}
-	near(t, "all forks total", top.Score.Total, 55.008926772, 1e-6)
+	near(t, "all forks total", top.Score.Total, 55.321359451, 1e-6)
 	near(t, "all forks gripR", top.Score.GripR, 2.206528297, 1e-6)
 
 	_, err := mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275").Evaluate(query.RankedBuildLimit)

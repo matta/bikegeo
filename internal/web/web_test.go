@@ -1706,9 +1706,9 @@ func TestBikeWorkbenchCloseUpsContainTheirOutlines(t *testing.T) {
 func TestBikeWorkbenchViewsShareReadoutsAndDifferInFraming(t *testing.T) {
 	cases := []struct{ path, view, viewBox string }{
 		{"/bike?view=bike", "bike", "-902.07 -849.84 2079.62 1256.17"},
-		{"/bike?view=seat", "seat", "-290.07 -725.22 182.16 110.03"},
+		{"/bike?view=seat", "seat", "-289.48 -725.05 179.11 108.19"},
 		{"/bike?view=stem", "stem", "319.10 -768.08 238.25 143.91"},
-		{"/bike?brp=off&grip=off&view=seat", "seat", "-268.66 -693.39 139.34 84.17"},
+		{"/bike?brp=off&grip=off&view=seat", "seat", "-269.60 -694.89 139.34 84.17"},
 		{"/bike?brp=off&grip=off&view=stem", "stem", "301.17 -768.08 238.25 143.91"},
 	}
 	for _, tc := range cases {
@@ -1717,8 +1717,8 @@ func TestBikeWorkbenchViewsShareReadoutsAndDifferInFraming(t *testing.T) {
 			if got := metricText(doc, "wheelbase"); got != "1145.6 mm" {
 				t.Errorf("wheelbase = %q, want 1145.6 mm", got)
 			}
-			if got := metricText(doc, "brp-grip-dist"); got != "570.2 mm" {
-				t.Errorf("brp-grip-dist = %q, want 570.2 mm", got)
+			if got := metricText(doc, "brp-grip-dist"); got != "570.9 mm" {
+				t.Errorf("brp-grip-dist = %q, want 570.9 mm", got)
 			}
 			if got, _ := doc.Find("svg.diagram").Attr("viewBox"); got != tc.viewBox {
 				t.Errorf("viewBox = %q, want %q", got, tc.viewBox)
@@ -2486,8 +2486,8 @@ func TestBikeWorkbenchDefaultHandlebar(t *testing.T) {
 	if got := u.Query().Get("bar"); got != "persuader20_800" {
 		t.Errorf("canonical bar = %q, want persuader20_800", got)
 	}
-	if got := metricText(doc, "brp-grip-dist"); got != "570.2 mm" {
-		t.Errorf("BRP to HandGrip = %q, want 570.2 mm", got)
+	if got := metricText(doc, "brp-grip-dist"); got != "570.9 mm" {
+		t.Errorf("BRP to HandGrip = %q, want 570.9 mm", got)
 	}
 }
 
@@ -2628,8 +2628,8 @@ func TestBikeWorkbenchSeatpostSelect(t *testing.T) {
 		t.Errorf("default selected seatpost = %q, want redshift_shockstop_pro", got)
 	}
 	redshiftDoc := loadBikeDoc(t, "/bike?post=redshift_shockstop_pro")
-	if got := strings.TrimSpace(redshiftDoc.Find(`[data-metric="post-setback"]`).Text()); got != "12.0 mm" {
-		t.Errorf("redshift post-setback = %q, want 12.0 mm", got)
+	if got := strings.TrimSpace(redshiftDoc.Find(`[data-metric="post-setback"]`).Text()); got != "12.5 mm" {
+		t.Errorf("redshift post-setback = %q, want 12.5 mm", got)
 	}
 	bike := mustPlace(t, mustBike(t, "post=redshift_shockstop_pro"))
 	wantHeight := fmt.Sprintf("%.1f mm", bike.SaddleHeightMm())
@@ -2991,11 +2991,11 @@ func TestBikeWorkbenchForkOptionsAndBarOptions(t *testing.T) {
 	}
 	const flx12x15 = "SQlab 311 FL-X Carbon 12°, 15 mm rise (740 mm)"
 	assertForkOptionRows(t, doc, []string{"bar", "fork", "stem", "spacers", "score"}, "", [][]string{
-		{flx12x15, "Fox Float 34 120mm, 15% sag (516/51)", "120 mm, -17°", "0 mm", "69.4"},
-		{flx12x15, "Fox Float 34 120mm, 15% sag (516/44)", "120 mm, -17°", "0 mm", "68.9"},
-		{flx12x15, "RockShox SID 120mm, 15% sag (516/44)", "120 mm, -17°", "0 mm", "68.9"},
-		{flx12x15, "Fox 36 SL 120mm, 20% sag (512/44)", "120 mm, -17°", "0 mm", "68.7"},
-		{flx12x15, "RockShox Pike 120mm, 15% sag (513/44)", "120 mm, -17°", "0 mm", "68.4"},
+		{flx12x15, "Fox Float 34 120mm, 15% sag (516/51)", "120 mm, -17°", "0 mm", "69.7"},
+		{flx12x15, "Fox Float 34 120mm, 15% sag (516/44)", "120 mm, -17°", "0 mm", "69.2"},
+		{flx12x15, "RockShox SID 120mm, 15% sag (516/44)", "120 mm, -17°", "0 mm", "69.2"},
+		{flx12x15, "Fox 36 SL 120mm, 20% sag (512/44)", "120 mm, -17°", "0 mm", "69.0"},
+		{flx12x15, "RockShox Pike 120mm, 15% sag (513/44)", "120 mm, -17°", "0 mm", "68.7"},
 	})
 }
 
@@ -3218,12 +3218,12 @@ func TestBikeWorkbenchDefaultInsertionMidpointQ109(t *testing.T) {
 	if got := metricText(doc, "post-exposed"); got != "175.0 mm" {
 		t.Errorf("exposed length = %q, want 175.0 mm", got)
 	}
-	if got := metricText(doc, "brp-height"); got != "692.1 mm" {
-		t.Errorf("BRP height = %q, want 698.1 mm", got)
+	if got := metricText(doc, "brp-height"); got != "693.8 mm" {
+		t.Errorf("BRP height = %q, want 693.8 mm", got)
 	}
 	brp := mustPlace(t, mustBike(t, "")).Saddle.BRP.Origin()
-	assertWebNear(t, "BRP.X", brp.X(), -171.773, 0.001)
-	assertWebNear(t, "BRP.Y", brp.Y(), 670.446, 0.001)
+	assertWebNear(t, "BRP.X", brp.X(), -172.711, 0.001)
+	assertWebNear(t, "BRP.Y", brp.Y(), 671.949, 0.001)
 
 	setback := loadBikeDoc(t, "/bike?post=setback_0")
 	if got, _ := setback.Find("#ctrl-post-insert").Attr("value"); got != "195.0" {
@@ -3613,7 +3613,7 @@ func TestBikeSubmittedBuildScore(t *testing.T) {
 		t.Errorf("tier = %q, want fits_neither", got)
 	}
 	for name, want := range map[string]string{
-		"submitted-score": "52.2", "submitted-oval-r": "9.19", "submitted-brp-miss": "(-47.2, +42.7) mm",
+		"submitted-score": "52.2", "submitted-oval-r": "9.19", "submitted-brp-miss": "(-46.3, +41.2) mm",
 	} {
 		if got := metricText(doc, name); got != want {
 			t.Errorf("default %s = %q, want %q", name, got, want)
@@ -3632,7 +3632,7 @@ func TestBikeSubmittedBuildScore(t *testing.T) {
 		t.Errorf("Stem attribute = %q, want 86.5", cells["Stem"])
 	}
 
-	const winning = "/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=150.7056259799399&rail_offset=-0.5825751549139853&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0"
+	const winning = "/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=152.2869755730821&rail_offset=-1.096460277336832&rail_pitch=5&bar=persuader20_800&bar_roll=0&stem_length=100&stem_angle=-10&spacers=0"
 	win := loadBikeDoc(t, winning)
 	if got, _ := win.Find(`[data-submitted-tier]`).Attr("data-submitted-tier"); got != "fits_all" {
 		t.Errorf("winning tier = %q, want fits_all", got)

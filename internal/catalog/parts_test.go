@@ -170,7 +170,7 @@ func TestSeatposts(t *testing.T) {
 	if want := []string{"setback_0", "setback_15", "setback_25", "redshift_shockstop_pro"}; !slices.Equal(ids, want) {
 		t.Fatalf("seatpost IDs = %v, want %v", ids, want)
 	}
-	for i, setback := range []float64{0, 15, 25, 12} {
+	for i, setback := range []float64{0, 15, 25, 12.5} {
 		p := posts[i]
 		if p.SetbackMm() != setback {
 			t.Errorf("seatpost %q setback = %v mm, want %v", p.ID, p.SetbackMm(), setback)
@@ -204,7 +204,7 @@ func TestRedshiftStaticSetbackAndSagStep(t *testing.T) {
 	if got := static.Y(); got != 7 {
 		t.Errorf("static setback = %v mm, want 7", got)
 	}
-	want := static.Add(pose.NewVector(parts.SeatpostLocal, -6, 5))
+	want := static.Add(pose.NewVector(parts.SeatpostLocal, -4.3, 5.5))
 	if dynamic != want {
 		t.Errorf("dynamic cradle = (%v, %v), want (%v, %v)", dynamic.X(), dynamic.Y(), want.X(), want.Y())
 	}

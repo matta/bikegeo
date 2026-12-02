@@ -81,11 +81,15 @@ func Seatposts() []Seatpost {
 		genericSeatpost("setback_0", 0),
 		genericSeatpost("setback_15", 15),
 		genericSeatpost("setback_25", 25),
-		// Static setback is Redshift's published rest offset (7 mm). The sag step
-		// in SeatpostLocal (+X up the shaft, +Y rearward) moves the clamp 6 mm
-		// down the shaft and 5 mm rearward at 20% sag, landing at the
-		// owner-reported 12 mm dynamic setback. Provenance is in
-		// seatpost_redshift_shockstop_pro.md.
+		// Static setback is Redshift's published rest offset (7 mm). The linkage
+		// is a parallelogram, so the rail clamp translates along an arc without
+		// tilting. The sag step is that arc's chord at 20% of the 35 mm travel,
+		// expressed in SeatpostLocal (+X up the shaft, +Y rearward perpendicular
+		// to it): 4.3 mm down the shaft and 5.5 mm rearward. Because the step is
+		// fixed to the post, its world direction follows each frame's seat tube
+		// angle and dynamic pitch. The link angle comes from Redshift's
+		// dimension photo; seatpost_redshift_shockstop_pro.md gives the
+		// measurement and its check against Redshift's published figures.
 		{
 			ID:   "redshift_shockstop_pro",
 			Name: "Redshift ShockStop PRO (7 mm static setback, 20% sag step)",
@@ -95,8 +99,8 @@ func Seatposts() []Seatpost {
 				250.0, // illustrative: 100 mm linkage stack height
 				7.0,   // catalog: published rest offset
 				30.0,  // illustrative
-				// inferred: Endurance manual 20% sag guidance, assumes shared linkage motion
-				pose.NewVector(parts.SeatpostLocal, -6.0, 5.0),
+				// inferred: 20% sag chord of the linkage measured from Redshift's dimension photo
+				pose.NewVector(parts.SeatpostLocal, -4.3, 5.5),
 			),
 		},
 	}
