@@ -90,7 +90,7 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 
 - **Done:** Runtime coordinate-system (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`, plus per-part local systems), affine (`Point` vs. `Vector`), fluent turtle `Pose`, and rigid `Transform` enforcement in `internal/pose`, plus package-sealed component delegation (`internal/bounds`, `internal/parts`, `internal/assembly`, `internal/scoring`) and rigidly clamped saddle and handlebar orientation across `Static` and `Dynamic` placements (`Build.Place`), seated fork sag per travel class (Q161) with Matt's SID D1 110 in `Travel110`, T5 saddle-to-cockpit coupling (`FitTarget.CoupledHandGrip`), and one measured handlebar (Tumbleweed Persuader 20°).
 - Seatpost option fitting.
-- Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/` (Q159–Q160), the remaining saddle-rail proximity warning, and `BRP.x` terminology updates (Q171).
+- Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/compare` (Q159–Q160), the remaining saddle-rail proximity warning, and `BRP.x` terminology updates (Q171).
 
 ### Phase 3: Audit solver, ranking, sensitivity, and surface on the new code (Stages 4–6)
 
@@ -100,7 +100,7 @@ Run Stages 4–6 once against the post-Phase 2 implementation:
 | --- | --- | --- | --- |
 | 4. Inverse fitting | `04-inverse-fitting.md` | After Phase 2 | Does `fitBox` / bounded saddle and cockpit fitting satisfy the Q168 and T5 objectives across the entire legal region, including boundaries? (T6) |
 | 5. Build fitting, scoring, and sensitivity | `05-build-fitting-and-ranking.md` | After Phase 2 | Does `FitBuilds` match exhaustive `ScoreBuild` ranking? Do tiers and weights behave as intended across coordinate and sag perturbations? (T6, T7) |
-| 6. End-to-end surface | `06-end-to-end-surface.md` | After Phase 2 | Do `/`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions? (T1, T2) |
+| 6. End-to-end surface | `06-end-to-end-surface.md` | After Phase 2 | Do `/compare`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions? (T1, T2) |
 
 ### Stage 5 sensitivity check
 

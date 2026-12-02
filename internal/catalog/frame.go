@@ -58,7 +58,7 @@ type Frame struct {
 	DefaultSize  string
 	Sizes        []FrameSize // declared order
 	Forks        []Fork      // declared order
-	// MaxChainstayMm is the rearmost sliding-dropout position, where / and
+	// MaxChainstayMm is the rearmost sliding-dropout position, where /compare and
 	// /bike evaluate the frame; 0 means fixed dropouts.
 	MaxChainstayMm float64
 	// BasisLowerCup and BasisFork are what the published chart was drawn with
@@ -122,7 +122,7 @@ func (f Frame) ChartFrame(size FrameSize) (parts.Frame, error) {
 	return parts.NewFrame(size.ChartDims)
 }
 
-// InstalledDims returns the size's dimensions as / and /bike build it: sliding
+// InstalledDims returns the size's dimensions as /compare and /bike build it: sliding
 // dropouts at MaxChainstayMm, otherwise the published chart dimensions.
 func (f Frame) InstalledDims(size FrameSize) parts.FrameDimensions {
 	dims := size.ChartDims
@@ -132,7 +132,7 @@ func (f Frame) InstalledDims(size FrameSize) parts.FrameDimensions {
 	return dims
 }
 
-// InstalledFrame validates and returns the bare frame as / and /bike build it.
+// InstalledFrame validates and returns the bare frame as /compare and /bike build it.
 func (f Frame) InstalledFrame(size FrameSize) (parts.Frame, error) {
 	return parts.NewFrame(f.InstalledDims(size))
 }

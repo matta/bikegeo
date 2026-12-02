@@ -199,13 +199,8 @@ func formatRailPosition(offsetMm, limitMm float64) string {
 	return "Shifted fwd"
 }
 
-// handleCompare serves / over the frames compareFrames returns:
-// query.CatalogFrames in production, a few trimmed frames in tests.
+// handleCompare serves /compare using the frames compareFrames returns.
 func handleCompare(w http.ResponseWriter, r *http.Request, compareFrames func() []compare.Frame) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
 	frames := compareFrames()
 	q := r.URL.Query()
 	parsed, err := query.ParseCompare(q)

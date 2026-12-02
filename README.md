@@ -20,16 +20,18 @@ Every frame, fork, handlebar, stem, seatpost, and saddle is compiled into Go str
 
 ```bash
 make build                           # builds bin/bikegeo
-make serve                           # build, serve on http://127.0.0.1:8080, open the browser
+make serve                           # build, serve on http://127.0.0.1:8080 and open /compare in the browser
 ./bin/bikegeo serve --port 0 --open  # or choose a free port
 ```
 
 ### Web (for people)
 
-- `/` is the multi-frame comparison matrix: the best configuration of every frame, ranked, with a leveled-geometry table and a collapsible score breakdown. Each row links to `/bike`.
+- `/compare` is the multi-frame comparison matrix: the best configuration of every frame, ranked, with a leveled-geometry table and a collapsible score breakdown. Each row links to `/bike`.
 - `/bike` is the single-bike inspector, where you refine one bike's size, fork, sag, cockpit, bar roll, and rail pitch: the diagram, the fitting readouts, the submitted build's score, and the ranked builds.
 
-Everything is a plain `GET` URL that you can bookmark or share, for example `/?top=5&bar_options=all` and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
+Requests to `/` redirect to `/compare` and preserve the query string.
+
+Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?top=5&bar_options=all` and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
 
 ### CLI (for agents and scripts)
 

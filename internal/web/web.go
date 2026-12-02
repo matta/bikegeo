@@ -1,5 +1,5 @@
-// Package web serves the server-rendered HTML and SVG geometry workbench for /
-// and /bike.
+// Package web serves the server-rendered HTML and SVG geometry workbench at
+// /compare and /bike.
 package web
 
 import (
@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -37,12 +38,16 @@ func NewHandler() http.Handler {
 	return newHandler(query.CatalogFrames)
 }
 
-// newHandler is NewHandler with / ranking the frames compareFrames returns.
+// newHandler is NewHandler with /compare ranking the frames compareFrames returns.
 // Tests pass a few catalog frames trimmed to a size or fork, so a compare page
 // ranks a handful of rows instead of the whole catalog.
 func newHandler(compareFrames func() []compare.Frame) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
+		target := url.URL{Path: "/compare", RawQuery: r.URL.RawQuery}
+		http.Redirect(w, r, target.String(), http.StatusPermanentRedirect)
+	})
+	mux.HandleFunc("/compare", func(w http.ResponseWriter, r *http.Request) {
 		handleCompare(w, r, compareFrames)
 	})
 	mux.HandleFunc("/bike", handleBikeWorkbench)

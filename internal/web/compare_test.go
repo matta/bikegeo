@@ -64,7 +64,7 @@ func trimmedFrames(t *testing.T, specs ...frameSpec) func() []compare.Frame {
 	return func() []compare.Frame { return frames }
 }
 
-// loadCompareDoc serves rawPath with / ranking specs' trimmed frames.
+// loadCompareDoc serves rawPath with /compare ranking specs' trimmed frames.
 func loadCompareDoc(t *testing.T, rawPath string, specs ...frameSpec) (int, *goquery.Document) {
 	t.Helper()
 	if len(specs) == 0 {
@@ -82,9 +82,9 @@ func loadCompareDoc(t *testing.T, rawPath string, specs ...frameSpec) (int, *goq
 
 // TestCompareDefaultPage renders the default comparison over six frames.
 func TestCompareDefaultPage(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/", comparePageFrames...)
+	status, doc := loadCompareDoc(t, "/compare", comparePageFrames...)
 	if status != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", status)
+		t.Fatalf("GET /compare status = %d, want 200", status)
 	}
 	if got := strings.TrimSpace(doc.Find("title").Text()); got != "Compare 6 Frames — bikegeo" {
 		t.Errorf("title = %q, want Compare 6 Frames — bikegeo", got)
@@ -130,8 +130,8 @@ func TestCompareDefaultPage(t *testing.T) {
 	if _, open := doc.Find(`[data-score-breakdown]`).Attr("open"); open {
 		t.Error("[data-score-breakdown] should be closed by default")
 	}
-	if href, _ := doc.Find(`a#preset-defaults`).Attr("href"); href != "/" {
-		t.Errorf("a#preset-defaults href = %q, want /", href)
+	if href, _ := doc.Find(`a#preset-defaults`).Attr("href"); href != "/compare" {
+		t.Errorf("a#preset-defaults href = %q, want /compare", href)
 	}
 
 	configsText := doc.Find(`[data-summary="configs"]`).Text()
@@ -370,7 +370,7 @@ func TestCompareDefaultPage(t *testing.T) {
 // key the compare query accepts: no custom selections, bar roll, or rail
 // pitch.
 func TestCompareFormHasOnlyCompareKeys(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/", krampusXLFox34)
+	status, doc := loadCompareDoc(t, "/compare", krampusXLFox34)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
@@ -386,7 +386,7 @@ func TestCompareFormHasOnlyCompareKeys(t *testing.T) {
 			t.Errorf("got %d %s, want 0", n, sel)
 		}
 	}
-	for _, raw := range []string{"/?frame=surly-krampus", "/?frame=&size=&fork=&sag=", "/?bar_roll=10", "/?rail_pitch=-2"} {
+	for _, raw := range []string{"/compare?frame=surly-krampus", "/compare?frame=&size=&fork=&sag=", "/compare?bar_roll=10", "/compare?rail_pitch=-2"} {
 		status, doc := loadCompareDoc(t, raw, krampusXLFox34)
 		if status != http.StatusBadRequest {
 			t.Errorf("%s status = %d, want 400", raw, status)
@@ -398,7 +398,7 @@ func TestCompareFormHasOnlyCompareKeys(t *testing.T) {
 }
 
 func TestCompareTopLimits(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/", krampusXLFox34)
+	status, doc := loadCompareDoc(t, "/compare", krampusXLFox34)
 	if status != http.StatusOK {
 		t.Fatalf("default status = %d, want 200", status)
 	}
@@ -409,7 +409,7 @@ func TestCompareTopLimits(t *testing.T) {
 		t.Errorf("default #ctrl-top-per-frame value = %q, want empty", val)
 	}
 
-	status, doc = loadCompareDoc(t, "/?top_per_frame=0", krampusXLFox34)
+	status, doc = loadCompareDoc(t, "/compare?top_per_frame=0", krampusXLFox34)
 	if status != http.StatusOK {
 		t.Fatalf("top_per_frame=0 status = %d, want 200", status)
 	}
@@ -417,7 +417,7 @@ func TestCompareTopLimits(t *testing.T) {
 		t.Errorf("top_per_frame=0 rows = %d, want 1 (one row at the class sag)", n)
 	}
 
-	status, limDoc := loadCompareDoc(t, "/?top_per_frame=1&top=3", comparePageFrames...)
+	status, limDoc := loadCompareDoc(t, "/compare?top_per_frame=1&top=3", comparePageFrames...)
 	if status != http.StatusOK {
 		t.Fatalf("limits status = %d, want 200", status)
 	}
@@ -433,7 +433,7 @@ func TestCompareTopLimits(t *testing.T) {
 }
 
 func TestCompareNonRedshiftPostOmitsCaveat(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/?post=setback_0", krampusXLFox34)
+	status, doc := loadCompareDoc(t, "/compare?post=setback_0", krampusXLFox34)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
@@ -465,16 +465,16 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		if doc.Find(`#form-error[role="alert"]`).Length() != 1 {
 			t.Errorf("%s missing #form-error[role=alert]", raw)
 		}
-		if doc.Find(`a[data-preset="error-reset"][href="/"]`).Length() != 1 {
+		if doc.Find(`a[data-preset="error-reset"][href="/compare"]`).Length() != 1 {
 			t.Errorf("%s missing error-reset link", raw)
 		}
-		if doc.Find(`a#preset-defaults[href="/"]`).Length() != 1 {
+		if doc.Find(`a#preset-defaults[href="/compare"]`).Length() != 1 {
 			t.Errorf("%s missing #preset-defaults link", raw)
 		}
 		return doc
 	}
 
-	for _, raw := range []string{"/?brp=off", "/?brp_x=&brp_y="} {
+	for _, raw := range []string{"/compare?brp=off", "/compare?brp_x=&brp_y="} {
 		doc := assertCommonError(t, raw)
 		for _, id := range []string{"#ctrl-brp-x", "#ctrl-brp-y"} {
 			if val, _ := doc.Find(id).Attr("value"); val != "" {
@@ -486,7 +486,7 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		}
 	}
 
-	for _, raw := range []string{"/?grip=off", "/?grip_x=&grip_y="} {
+	for _, raw := range []string{"/compare?grip=off", "/compare?grip_x=&grip_y="} {
 		doc := assertCommonError(t, raw)
 		for _, id := range []string{"#ctrl-grip-x", "#ctrl-grip-y"} {
 			if val, _ := doc.Find(id).Attr("value"); val != "" {
@@ -498,7 +498,7 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		}
 	}
 
-	doc := assertCommonError(t, "/?brp_x=-219")
+	doc := assertCommonError(t, "/compare?brp_x=-219")
 	if val, _ := doc.Find(`#ctrl-brp-x`).Attr("value"); val != "-219" {
 		t.Errorf("brp_x = %q, want -219", val)
 	}
@@ -515,7 +515,7 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		sel  string
 		want string
 	}{
-		{"/?post=nope", `#ctrl-post`, "Invalid: nope"},
+		{"/compare?post=nope", `#ctrl-post`, "Invalid: nope"},
 	} {
 		doc = assertCommonError(t, tc.raw)
 		s := doc.Find(tc.sel)
@@ -533,8 +533,8 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		sel string
 		val string
 	}{
-		{"/?top=-1", `#ctrl-top`, "-1"},
-		{"/?top_per_frame=abc", `#ctrl-top-per-frame`, "abc"},
+		{"/compare?top=-1", `#ctrl-top`, "-1"},
+		{"/compare?top_per_frame=abc", `#ctrl-top-per-frame`, "abc"},
 	} {
 		doc = assertCommonError(t, tc.raw)
 		inp := doc.Find(tc.sel)
@@ -547,7 +547,7 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 	}
 
 	// Unknown key
-	doc = assertCommonError(t, "/?bar_option=all")
+	doc = assertCommonError(t, "/compare?bar_option=all")
 	if !strings.Contains(doc.Find(`#form-error`).Text(), "bar_option") {
 		t.Errorf("unknown key error %q missing bar_option", doc.Find(`#form-error`).Text())
 	}
@@ -567,9 +567,9 @@ func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 	for _, sc := range scenarios {
 		raw := sc.raw
 		t.Run(fmt.Sprintf("%s/%s", sc.frame.frame, raw), func(t *testing.T) {
-			status, cmpDoc := loadCompareDoc(t, "/?"+raw, sc.frame)
+			status, cmpDoc := loadCompareDoc(t, "/compare?"+raw, sc.frame)
 			if status != http.StatusOK {
-				t.Fatalf("GET /?%s status = %d, want 200", raw, status)
+				t.Fatalf("GET /compare?%s status = %d, want 200", raw, status)
 			}
 			row1 := cmpDoc.Find(`tr[data-compare-rank="1"]`)
 			inspectHref, ok := row1.Find(`a[data-compare-inspect]`).Attr("href")
@@ -615,7 +615,7 @@ func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 				}
 			})
 
-			// Ranked builds row #1 on /bike also matches / row #1.
+			// Ranked builds row #1 on /bike also matches /compare row #1.
 			build1 := bikeDoc.Find(`tr[data-build-rank="1"]`)
 			if build1.Length() != 1 {
 				t.Fatalf("missing tr[data-build-rank=1] on /bike")
@@ -650,13 +650,16 @@ func TestCompareHTMLAccessibilityAndNoJS(t *testing.T) {
 		rawPath    string
 		wantStatus int
 	}{
-		{"/", http.StatusOK},
-		{"/?brp=off", http.StatusBadRequest},
+		{"/compare", http.StatusOK},
+		{"/compare?brp=off", http.StatusBadRequest},
 	} {
 		t.Run(tc.rawPath, func(t *testing.T) {
 			status, doc := loadCompareDoc(t, tc.rawPath, comparePageFrames...)
 			if status != tc.wantStatus {
 				t.Fatalf("status = %d, want %d", status, tc.wantStatus)
+			}
+			if n := doc.Find(`form.controls[method="get"][action="/compare"]`).Length(); n != 1 {
+				t.Errorf("found %d GET forms targeting /compare, want 1", n)
 			}
 			if n := doc.Find("script").Length(); n != 0 {
 				t.Errorf("found %d <script> tags, want 0", n)
@@ -773,7 +776,7 @@ func TestBrpFitNote(t *testing.T) {
 }
 
 func TestCompareBinaryHavokGateTradeoff(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/?brp_x=-233&brp_y=713.1", frameSpec{"binary-havok", "L", "fox36_sl_120"})
+	status, doc := loadCompareDoc(t, "/compare?brp_x=-233&brp_y=713.1", frameSpec{"binary-havok", "L", "fox36_sl_120"})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
@@ -828,9 +831,9 @@ func TestCompareAndInspectorWarnForExactSaddleFit(t *testing.T) {
 	brp := placed.Saddle.BRP.Origin()
 	target := fmt.Sprintf("brp_x=%.10f&brp_y=%.10f", brp.X(), brp.Y())
 
-	status, comparison := loadCompareDoc(t, "/?"+post+"&"+target, spec)
+	status, comparison := loadCompareDoc(t, "/compare?"+post+"&"+target, spec)
 	if status != http.StatusOK {
-		t.Fatalf("GET / status = %d", status)
+		t.Fatalf("GET /compare status = %d", status)
 	}
 	fit := comparison.Find(`[data-compare-rank="1"]`)
 	if got := fit.Find(`[data-compare-cell="brp-fit"] .fit-primary`).Text(); got != "On target" {

@@ -14,8 +14,8 @@ func BenchmarkComparePage(b *testing.B) {
 		name   string
 		target string
 	}{
-		{"selected_bar", "/"},
-		{"all_bars", "/?bar_options=all"},
+		{"selected_bar", "/compare"},
+		{"all_bars", "/compare?bar_options=all"},
 	}
 	for _, c := range cases {
 		b.Run(c.name, func(b *testing.B) {

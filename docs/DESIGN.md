@@ -9,7 +9,7 @@ This document is the present-tense normative specification for `bikegeo` (`cmd/b
 ### Core Requirements
 
 - **Isolated, correct-by-construction components:** Each bicycle part (`Frame`, `Fork`, `Seatpost`, `Saddle`, `Stem`, `Handlebar`) defines its own local coordinate system, validates its intrinsic invariants at construction, and composes with adjacent parts through explicit mating ports and bounds.
-- **Focused Web 1.0 interface:** Go-rendered HTML and schematic SVG driven by plain `GET` forms and URL query state with zero JavaScript, no cookies, and no build step. `/` is the multi-frame comparison matrix; `/bike` is the single-bike inspector with three fixed diagram views (`view=bike|seat|stem`). Open separate browser tabs to compare builds visually.
+- **Focused Web 1.0 interface:** Go-rendered HTML and schematic SVG driven by plain `GET` forms and URL query state with zero JavaScript, no cookies, and no build step. `/compare` is the multi-frame comparison matrix, and `/bike` is the single-bike inspector with three fixed diagram views (`view=bike|seat|stem`). Requests to `/` permanently redirect to `/compare` with the query intact. Open separate browser tabs to compare builds visually.
 - **Validated Go catalogs & thin JSON CLI:** Compiled Go structs in `internal/catalog` validated by `go test` (chart consistency, fork compatibility, seatpost bounds), plus thin JSON CLI output (`bikegeo compare [query]`, `bikegeo bike [query]`) via `encoding/json` over internal result structs. No file-based catalog persistence, no MCP server, and no chart-solver UI.
 - **Fitting, `0–100` weighted scoring, and multi-frame comparison:** Bounded 2-DoF continuous fitting and discrete build fitting over the stem catalog (`docs/stems.yaml`) and part options, ranked by a shared 4-tier fit gate and weighted `0–100` attribute scores.
 
@@ -92,7 +92,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
 
 - **Local coordinate system (`FrameLocal`):** origin `(0, 0)` at `BB`, `+X` along chart reach, `+Y` along chart stack.
 - **Parameters (`FrameDimensions` → `NewFrame`):** `ReachMm > 0`, `StackMm > 0`, `HeadTubeAngleDeg ∈ (0°, 180°)`, `HeadTubeLengthMm > 0`, `SeatTubeAngleDeg ∈ (0°, 180°)` (straight effective STA for all catalog frames), `SeatTubeLengthMm > 0` (C-T), `BbDropMm`, `ChainstayMm > |BbDropMm|`, `LowerBore`, physical `DefaultLowerCup`, optional `MaxPostInsertionMm` (`0` = undeclared), optional `MinFrameInsertionMm` (`0` = none).
-- **Sliding dropouts & Tuning Chips:** sliding-dropout frames evaluate at `MaxChainstayMm` on `/` and `/bike` (flagged `*`) and at published `ChainstayMm` for chart consistency and `fork=basis`. Discrete dropout settings can have separate catalog charts. The Fenrir has a published middle-position chart and a derived rear-position chart. Each is used as selected for both basis and installed forks.
+- **Sliding dropouts & Tuning Chips:** sliding-dropout frames evaluate at `MaxChainstayMm` on `/compare` and `/bike` (flagged `*`) and at published `ChainstayMm` for chart consistency and `fork=basis`. Discrete dropout settings can have separate catalog charts. The Fenrir has a published middle-position chart and a derived rear-position chart. Each is used as selected for both basis and installed forks.
 - **Exposed ports in `FrameLocal`:**
   - `RearAxle()`: `Point` at `(-sqrt(ChainstayMm² − BbDropMm²), BbDropMm)`.
   - `HeadTube() HeadTubePort`: sealed port constructed by `Frame` carrying `SteererInFrame` (`SteererLocal → FrameLocal` at `HeadTubeTop` `(ReachMm, StackMm)` pointing up the steerer, `180° − HTA`), `LowerHeadsetInFrame` (`LowerHeadsetLocal → FrameLocal` at `HeadTubeBottom`, `HeadTubeLengthMm` down the steerer pointing along `-HTA`), `LowerBore`, and `DefaultLowerCup`. Distinct `SteererLocal` and `LowerHeadsetLocal` `CoordinateSystem`s ensure passing the bottom mount where an upper steerer transform is expected panics deterministically.
@@ -239,9 +239,9 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 - **Shared strict query parsing (`internal/query`):** parses `url.Values` for both CLI and HTTP with zero `net/http` dependency, rejecting any unrecognized query key with a field-attributed `*query.InputError`.
 - **Defaults:** Otso Fenrir Stainless L, `redshift_shockstop_pro` (carrying the mixed-state caveat note until static-to-dynamic target entry lands), the measured Tumbleweed Persuader 20° handlebar, and idmatch targets `BRP (−219, 713.1)` / `HandGrip (481, 726)`.
 - Compare and the single-bike inspector default to the saddle’s level installation. An explicit `/bike?rail_pitch=…` describes the submitted build’s rail heading in `DynamicWorld`. Its placement and submitted-build score use that heading. Automatically fitted builds use the level saddle, and their links carry the fitted settings.
-- **Cleared targets:** `brp=off` / `grip=off` (or empty submitted pairs) persist across links on `/bike`; `/` compare requires both targets and returns `400` with a Reset Defaults link if either is cleared.
+- **Cleared targets:** `brp=off` / `grip=off` (or empty submitted pairs) persist across links on `/bike`; `/compare` requires both targets and returns `400` with a Reset Defaults link if either is cleared.
 - The comparison and bike inspector warn when the fitted or selected seatpost insertion is within 30 mm of either limit, including exactly 30 mm. The warning names each nearby limit, gives the remaining travel, and explains that the limits are approximate (roughly ±5 mm).
-- **`/` Compare Workbench:** ranks every size and compatible fork (each suspension fork at its seated class sag) of all 19 catalog entries (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 9-attribute score breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
+- **`/compare` Compare Workbench:** ranks every size and compatible fork (each suspension fork at its seated class sag) of all 19 catalog entries (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 9-attribute score breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
 - **`/bike` Single-Bike Inspector:** unified workbench toolbar (`prev_*` manual-switch clamping on frame/size/fork/post changes while direct invalid URLs return `400` with echoed values and explicit `Invalid: ...` `<option>` markers), 2-column hero pairing the schematic SVG (`view=bike|seat|stem`, target crosshairs, tolerance zones, miss vectors, curated per-view labels with collision avoidance) with structured geometry readouts, submitted-build score for catalog stems, continuous fitting, setback notes, and ranked builds. `fork=basis` locks chart A2C, basis cup, and `0%` sag read-only.
 
 ### Catalog Validation (`internal/catalog`)
@@ -261,7 +261,7 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 ### Milestone 6: Static/Dynamic Model & Rider Fit Updates
 
 - Seatpost option fitting.
-- Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop warnings at `≤ 5 mm` of usable rail slide, and `BRP.x` terminology updates.
+- Static-to-dynamic target entry on `/bike` → `/compare`, static workshop readouts alongside dynamic fit results, workshop warnings at `≤ 5 mm` of usable rail slide, and `BRP.x` terminology updates.
 
 ### Deferred Follow-Ups
 

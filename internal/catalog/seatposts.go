@@ -106,7 +106,7 @@ func Seatposts() []Seatpost {
 	}
 }
 
-// DefaultSeatpostID is the default seatpost for / and /bike.
+// DefaultSeatpostID is the default seatpost for /compare and /bike.
 const DefaultSeatpostID = "redshift_shockstop_pro"
 
 // SeatpostByID returns the seatpost with the exact ID.

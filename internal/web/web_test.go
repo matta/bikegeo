@@ -58,24 +58,45 @@ const legacyBuild = legacyPost + "&brp=off&grip=off"
 // legacyPost is the zero-setback post at its insertion.
 const legacyPost = "post=setback_0&post_insert=180.576"
 
-func TestRootServesComparePageAndNavLinks(t *testing.T) {
-	status, rootDoc := loadCompareDoc(t, "/", krampusXLFox34)
+func TestRootRedirectsToCompare(t *testing.T) {
+	for _, test := range []struct {
+		path string
+		want string
+	}{
+		{"/", "/compare"},
+		{"/?top=5&bar_options=all", "/compare?top=5&bar_options=all"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, test.path, nil)
+		rec := httptest.NewRecorder()
+		NewHandler().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusPermanentRedirect {
+			t.Errorf("GET %s status = %d, want %d", test.path, rec.Code, http.StatusPermanentRedirect)
+		}
+		if location := rec.Header().Get("Location"); location != test.want {
+			t.Errorf("GET %s Location = %q, want %q", test.path, location, test.want)
+		}
+	}
+}
+
+func TestComparePageAndNavLinks(t *testing.T) {
+	status, compareDoc := loadCompareDoc(t, "/compare", krampusXLFox34)
 	if status != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", status)
+		t.Fatalf("GET /compare status = %d, want 200", status)
 	}
-	if title := rootDoc.Find("h1").Text(); !strings.Contains(title, "bikegeo") {
-		t.Errorf("root h1 = %q, want bikegeo branding", title)
+	if title := compareDoc.Find("h1").Text(); !strings.Contains(title, "bikegeo") {
+		t.Errorf("/compare h1 = %q, want bikegeo branding", title)
 	}
-	rootCurrent := rootDoc.Find(`nav.site-nav a[aria-current="page"]`)
-	if rootCurrent.Length() != 1 || strings.TrimSpace(rootCurrent.Text()) != "Compare" {
-		t.Errorf("root current nav = %d %q, want 1 Compare", rootCurrent.Length(), rootCurrent.Text())
+	compareCurrent := compareDoc.Find(`nav.site-nav a[aria-current="page"]`)
+	if compareCurrent.Length() != 1 || strings.TrimSpace(compareCurrent.Text()) != "Compare" {
+		t.Errorf("/compare current nav = %d %q, want 1 Compare", compareCurrent.Length(), compareCurrent.Text())
 	}
-	if href, _ := rootCurrent.Attr("href"); href != "/" {
-		t.Errorf("root current nav href = %q, want /", href)
+	if href, _ := compareCurrent.Attr("href"); href != "/compare" {
+		t.Errorf("/compare current nav href = %q, want /compare", href)
 	}
-	rootBikeLink := rootDoc.Find(`nav.site-nav a[href="/bike"]`)
-	if rootBikeLink.Length() != 1 || strings.TrimSpace(rootBikeLink.Text()) != "Bike Inspector" {
-		t.Errorf("root /bike nav = %d %q, want 1 Bike Inspector", rootBikeLink.Length(), rootBikeLink.Text())
+	compareBikeLink := compareDoc.Find(`nav.site-nav a[href="/bike"]`)
+	if compareBikeLink.Length() != 1 || strings.TrimSpace(compareBikeLink.Text()) != "Bike Inspector" {
+		t.Errorf("/compare /bike nav = %d %q, want 1 Bike Inspector", compareBikeLink.Length(), compareBikeLink.Text())
 	}
 
 	bikeDoc := loadBikeDoc(t, "/bike")
@@ -89,9 +110,9 @@ func TestRootServesComparePageAndNavLinks(t *testing.T) {
 	if href, _ := bikeCurrent.Attr("href"); href != "/bike" {
 		t.Errorf("bike current nav href = %q, want /bike", href)
 	}
-	bikeCompareLink := bikeDoc.Find(`nav.site-nav a[href="/"]`)
+	bikeCompareLink := bikeDoc.Find(`nav.site-nav a[href="/compare"]`)
 	if bikeCompareLink.Length() != 1 || strings.TrimSpace(bikeCompareLink.Text()) != "Compare" {
-		t.Errorf("bike / nav = %d %q, want 1 Compare", bikeCompareLink.Length(), bikeCompareLink.Text())
+		t.Errorf("bike /compare nav = %d %q, want 1 Compare", bikeCompareLink.Length(), bikeCompareLink.Text())
 	}
 }
 

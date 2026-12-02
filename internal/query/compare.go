@@ -91,7 +91,7 @@ func CatalogFrames() []compare.Frame {
 	return out
 }
 
-// ParseCompare parses a / compare query into catalog-resolved inputs and a
+// ParseCompare parses a /compare query into catalog-resolved inputs and a
 // ready-to-run compare.Request, applying the catalog compare defaults. Every
 // rejection is an *InputError naming its query key.
 func ParseCompare(q url.Values) (Compare, error) {

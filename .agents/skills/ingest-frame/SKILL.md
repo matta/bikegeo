@@ -106,10 +106,10 @@ Set `BasisFork` and `BasisLowerCup` in the frame file, each with a `hypothesis (
 
 Tests across `internal` pin the catalog's contents on purpose (frame and size counts, ID lists, fork and allowance lists, rendered row and option counts), so a dropped frame can't go unnoticed. Adding a frame breaks them. Run `go test ./internal/...` and let the failures show you where the pins are. Update a pin only after checking the change is exactly what the new frame adds: its sizes, its forks, its allowance. Any other failure is a real problem; fix it or report it, and don't adjust the test. Keep test names that carry an old count (for example `…All19Frames`).
 
-The `/` page's labels count the catalog on their own (Q124). Don't edit DESIGN.md's history to match. Q-rulings record the catalog as it was when they were ruled.
+The `/compare` page's labels count the catalog on their own (Q124). Don't edit DESIGN.md's history to match. Q-rulings record the catalog as it was when they were ruled.
 
 ### 6. Verify
 
 - `go test ./internal/catalog` passes, including `TestEveryChartIsConsistent` and `TestFrameStructure`.- `make pre-commit` passes.
 - The record's Catalog values table matches the Go file, value for value and label for label.
-- In the `bikegeo` preview, `/bike?frame=<id>` and `/bike?frame=<id>&fork=basis` render, and the Chart Basis Fork readout's wheelbase is close to the published one. The new frame appears on `/`.
+- In the `bikegeo` preview, `/bike?frame=<id>` and `/bike?frame=<id>&fork=basis` render, and the Chart Basis Fork readout's wheelbase is close to the published one. The new frame appears on `/compare`.

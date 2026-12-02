@@ -748,18 +748,18 @@
       </div>
       <nav class="site-nav" aria-label="Primary">
         <ul>
-          <li><a href="/" aria-current="page">Compare</a></li>
+          <li><a href="/compare" aria-current="page">Compare</a></li>
           <li><a href="/bike">Bike Inspector</a></li>
         </ul>
       </nav>
     </header>
 
     <main class="page-stack">
-      <form class="controls" method="get" action="/" aria-label="Comparison controls">
+      <form class="controls" method="get" action="/compare" aria-label="Comparison controls">
         {{if .ErrorMessage}}
         <div id="form-error" class="form-error" role="alert">
           <div><strong>Error:</strong> {{.ErrorMessage}}</div>
-          <a class="btn-secondary" href="/" data-preset="error-reset">Reset Defaults</a>
+          <a class="btn-secondary" href="/compare" data-preset="error-reset">Reset Defaults</a>
         </div>
         {{end}}
 
@@ -827,7 +827,7 @@
         <div class="workbench-footer">
           <div class="control-actions">
             <button id="ctrl-submit" class="btn-primary" type="submit">Compare Bikes</button>
-            <a id="preset-defaults" class="btn-secondary" href="/" data-preset="defaults">Reset Defaults</a>
+            <a id="preset-defaults" class="btn-secondary" href="/compare" data-preset="defaults">Reset Defaults</a>
           </div>
           {{if .HasResults}}
           <div class="telemetry-strip" aria-label="Comparison telemetry">

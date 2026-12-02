@@ -28,7 +28,7 @@ const usage = `Usage:
 
 const compareUsage = `Usage: bikegeo compare [query]
 
-Ranks every size and compatible fork of every catalog frame for the / compare
+Ranks every size and compatible fork of every catalog frame for the /compare
 query and prints indented JSON. The query is URL-encoded; a leading "?" is
 ignored. To refine one bike's size, fork, sag, or rail pitch, use bikegeo bike.
 
@@ -199,7 +199,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return 1
 	}
-	url := "http://" + ln.Addr().String() + "/"
+	url := "http://" + ln.Addr().String() + "/compare"
 	fmt.Fprintf(stdout, "bikegeo serving on %s (Ctrl-C to stop)\n", url)
 	if *open {
 		if err := openBrowser(url); err != nil {

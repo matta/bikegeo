@@ -25,7 +25,7 @@ Keep work at the right level of resolution so design approval never stalls on im
 When a question surfaces during review or planning, classify it before escalating:
 
 1. **Architectural / Domain / UX Fork (cross-slice)** → **Ask Matt now** (at Horizon 1) and update the owning section of `DESIGN.md` in place. Examples: physical modeling laws, scoring philosophy, package dependency rules, removing a major surface.
-2. **Slice-Local Product / API Choice** → **Defer until that slice is next** (Horizon 2), then ask Matt briefly before writing `SLICE<n>.md`. Examples: how `/bike` labels static vs. dynamic readouts, how `/` handles a form validation state without JS.
+2. **Slice-Local Product / API Choice** → **Defer until that slice is next** (Horizon 2), then ask Matt briefly before writing `SLICE<n>.md`. Examples: how `/bike` labels static vs. dynamic readouts, how `/compare` handles a form validation state without JS.
 3. **Obvious Implementation Mechanic** → **No upfront ruling.** The slice planner (or implementer) chooses the clean default consistent with existing invariants. Note non-obvious defaults in one line in `SLICE<n>.md` so Matt can veto on plan review. Examples: compiler-enforced caller updates when a signature changes, non-zero enum sentinels, returning `400` on half-empty query params, internal file layout.
 
 ### When to Split a Slice into Sub-Slices
