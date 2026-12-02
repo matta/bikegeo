@@ -262,8 +262,8 @@ func mateCatalogFrameset(dims parts.FrameDimensions, a2cMm float64) (*assembly.F
 	if err != nil {
 		return nil, err
 	}
-	sagPct := (sidSeatedSagMm / parts.Travel120.Mm()) * 100.0
-	fork, err := parts.NewSuspensionFork(a2cMm, sidPublishedRakeMm, parts.Travel120, parts.PhysicalSteererTapered, sagPct)
+	sagPct := (sidSeatedSagMm / parts.Travel110.Mm()) * 100.0
+	fork, err := parts.NewSuspensionFork(a2cMm, sidPublishedRakeMm, parts.Travel110, parts.PhysicalSteererTapered, sagPct)
 	if err != nil {
 		return nil, err
 	}
