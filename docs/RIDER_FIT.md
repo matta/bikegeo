@@ -38,7 +38,7 @@ Matt confirmed that the fit report's BRP and handlebar X/Y coordinates match the
 | BRP coordinates, X forward / Y upward | Approximately (−219, 713.1) mm |
 | Report handlebar coordinates (HandGrip) | Approximately (481, 726) mm |
 
-Confirmed by Matt on 2026-11-20: `(481, 726) mm` represents the physical hand grip (`HandGrip`) location rather than the stem clamp. See [DESIGN.md](DESIGN.md) (coordinate and sign conventions, cockpit placement) for the coordinate definitions, and `IdmatchJig` in [`internal/measurements/idmatch.go`](../internal/measurements/idmatch.go) for the default target; the transfer procedure above separately establishes the unsagged saddle measurement state.
+Confirmed by Matt on 2026-11-20: `(481, 726) mm` represents the physical hand grip (`HandGrip`) location rather than the stem clamp. See [DESIGN.md](DESIGN.md) (coordinate and sign conventions, cockpit placement) for the coordinate definitions, and `IdmatchJig` in [`internal/measurements/idmatch.go`](../internal/measurements/idmatch.go) for these report values as a dated session (the default targets now come from the Fenrir workshop session); the transfer procedure above separately establishes the unsagged saddle measurement state.
 
 The report documents the tested setup at `BRP.x = −219 mm`.
 
@@ -58,7 +58,7 @@ The November 28 bench measurements place BRP at `(+20, +37.25) mm` and SitBones 
 
 For a **modeled level-nose installation**, use the rigid transform from `SaddleLocal` to `DynamicWorld` with +5° rail pitch and BRP anchored to the report coordinates `(−219, 713.1) mm`. Transforming the BRP-to-SitBones displacement gives about `(−67.86, +6.86) mm` in `DynamicWorld`. The resulting modeled SitBones is approximately `(−286.9, 720.0) mm`, or **286.9 mm behind BB**.
 
-This example uses the report BRP as a target for a level-nose riding setup. The report records a transfer from the unsagged source bike, and the rail pitch during the transfer is unknown. SitBones is a model-derived support landmark. [Default BRP target](../internal/catalog/catalog.go)
+This example uses the report BRP as a target for a level-nose riding setup. The report records a transfer from the unsagged source bike, and the rail pitch during the transfer is unknown. SitBones is a model-derived support landmark. [Report BRP session](../internal/measurements/idmatch.go)
 
 ## Owner-Reported Riding History and Observations
 

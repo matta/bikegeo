@@ -173,7 +173,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `SteererPort` owns both `SpacersJoint()` and `StemExtensionJoint(spacersMm, clampHeightMm, angleDeg, lengthRange)`, sharing the exact steerer-clamp center datum (`UpperStackMm + spacersMm + clampHeightMm/2`, turned `−90° + angleDeg`) with `MountStem` so continuous stem fitting and forward stem placement can never diverge.
 - **Handlebar (`HandlebarLocal`):**
   - Origin `(0, 0)` at `BarClamp` center, `+X` forward and `+Y` upward in the riding orientation (`0°` heading in `DynamicWorld`).
-  - `NewHandlebar(clampToGrip pose.Vector) (Handlebar, error)` takes the clamp-to-hand offset as a `DynamicWorld` vector (any other system panics), and `Handlebar` holds it in `HandlebarLocal` as `ClampToGrip() pose.Vector` and `GripInBar() pose.Point`. The sole catalog handlebar is Matt's Tumbleweed Persuader 20°, measured on his static Otso Fenrir at `(−57.7, +36.0) mm` from clamp center to the hand point 80 mm inboard of the cut bar end ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)) and carried into `DynamicWorld` by `assembly.StaticTransfer.FrameVector` (a `0.726°` nose-down fork-sag pitch change), giving `(−57.24, +36.73) mm`. The dated session is `measurements.Fenrir2026_11_30` in `internal/measurements`. Because published rise and sweep conventions and bar roll vary, and roll also sets grip and wrist orientation, `bikegeo` neither derives grip position from 3D specs nor adjusts bar roll during fitting.
+  - `NewHandlebar(clampToGrip pose.Vector) (Handlebar, error)` takes the clamp-to-hand offset as a `DynamicWorld` vector (any other system panics), and `Handlebar` holds it in `HandlebarLocal` as `ClampToGrip() pose.Vector` and `GripInBar() pose.Point`. The sole catalog handlebar is Matt's Tumbleweed Persuader 20°, measured on his static Otso Fenrir at `(−58.68, +35.99) mm` from clamp center to the hand point 80 mm inboard of the cut bar end, as solved by the `geosolve fenrir` survey ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)), and carried into `DynamicWorld` by `assembly.StaticTransfer.FrameVector` (a `0.726°` nose-down fork-sag pitch change from the fork's surveyed 514.50 mm resting axle to crown), giving `(−58.22, +36.73) mm`. The dated session is `measurements.Fenrir2026_11_30` in `internal/measurements`. Because published rise and sweep conventions and bar roll vary, and roll also sets grip and wrist orientation, `bikegeo` neither derives grip position from 3D specs nor adjusts bar roll during fitting.
   - `MountHandlebar` locks the physical `clampTurnFromStem` relative to `Stem` via `BarTurnForWorldHorizontal` so `HandlebarLocal` sits at `0°` heading in `DynamicWorld`; when the build unloads to `StaticWorld`, the clamped bar rotates rigidly with the stem and frame.
 
 ---
@@ -250,7 +250,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 ### Web Surfaces (`internal/web`, `internal/query`)
 
 - **Shared strict query parsing (`internal/query`):** parses `url.Values` for both CLI and HTTP with zero `net/http` dependency, rejecting any unrecognized query key with a field-attributed `*query.InputError`.
-- **Defaults:** Otso Fenrir Stainless L, `redshift_shockstop_pro` (carrying the mixed-state caveat note until static-to-dynamic target entry lands), the measured Tumbleweed Persuader 20° handlebar, and idmatch targets `BRP (−219, 713.1)` / `HandGrip (481, 726)`.
+- **Defaults:** Otso Fenrir Stainless L, `redshift_shockstop_pro`, the measured Tumbleweed Persuader 20° handlebar, and Matt's as-ridden Fenrir targets `BRP (−216.3, 722.4)` / `HandGrip (453.8, 743.0)`: the `measurements.Fenrir2026_11_30` landmarks in `DynamicWorld`, with fork and seatpost sag applied, rounded to the 0.1 mm `bikegeo` displays.
 - Compare and the single-bike inspector default to the saddle’s level installation. An explicit `/bike?rail_pitch=…` describes the submitted build’s rail heading in `DynamicWorld`. Its placement and submitted-build score use that heading. Automatically fitted builds use the level saddle, and their links carry the fitted settings.
 - **Cleared targets:** `brp=off` / `grip=off` (or empty submitted pairs) persist across links on `/bike`; `/compare` requires both targets and returns `400` with a Reset Defaults link if either is cleared.
 - The comparison and bike inspector warn when the fitted or selected seatpost insertion is within 30 mm of either limit, including exactly 30 mm. The warning names each nearby limit, gives the remaining travel, and explains that the limits are approximate (roughly ±5 mm).
@@ -273,8 +273,7 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 
 ### Milestone 6: Static/Dynamic Model & Rider Fit Updates
 
-- **Next:** Switch `/compare` and `/bike` default fit targets (`catalog.DefaultBrpTarget()`, `catalog.DefaultGripTarget()`) from `measurements.IdmatchJig()` to Matt's measured Fenrir survey (after reviewing the idmatch vs. Fenrir comparison), and update `catalog.DefaultHandlebar()` (and `internal/measurements`) to adopt the 2026-12-01 `geosolve` Fenrir survey clamp-to-grip estimate (`(−58.68, +35.99) mm` static, `(−58.22, +36.73) mm` dynamic).
-- Seatpost option fitting.
+- **Next:** Seatpost option fitting.
 - Static-to-dynamic target entry on `/bike` → `/compare` and static workshop readouts alongside dynamic fit results. Matt's dated static workshop readings already live as Go code in `internal/measurements`.
 
 ### Deferred Follow-Ups
