@@ -95,7 +95,7 @@ Complete, 2026-11-29.
 - **Dynamic pitch change: 0.726° nose-down** (recomputed 2026-11-29). Fork sag shortens the fork and pitches the frame nose-down; converting a static position to dynamic rotates it about BB by this angle.
   - Phase 3 found the fork rests at about 515 mm axle to crown, 6 mm short of published (HM22–HM27). With 16 mm of sag measured from that resting length, the dynamic axle to crown is 499 mm rather than 505 mm.
   - A temporary Go test (now deleted) placed the size L rear-position frame, 12 mm lower cup, equal 372 mm wheel radii, and `sid_120-530x44` (44 mm offset) at overridden axle-to-crown lengths: 515 → 499 mm gives **0.726°**, versus **0.723°** (originally 0.72°) for the published 521 → 505 mm. The 6 mm shorter start shifts the pitch change by only 0.003° because frame tilt depends on compression travel, not starting length.
-- **Seatpost sag isn't measured.** The analysis uses Redshift's published 20% sag motion: 6 mm down and 5 mm back along the post, keeping the saddle's angle relative to the post.
+- **Seatpost sag isn't measured.** The analysis uses the catalog ShockStop's 20% sag motion: 4.3 mm down the shaft and 5.5 mm rearward perpendicular to it, keeping the saddle's angle relative to the post. That step is the linkage's arc measured from Redshift's dimension photo, and it agrees with Redshift's published figures. [ShockStop source record](../../internal/catalog/seatpost_redshift_shockstop_pro.md)
 
 ### Phase 2: jig setup, once
 
@@ -319,11 +319,10 @@ Use the rear-position chart identified in Phase 0. Run the analysis in a tempora
 3. **idmatch differences,** recorded as a curiosity.
    - **Dynamic comparison, 2026-11-29.** The idmatch jig has no suspension, so its static and dynamic positions are the same. The Fenrir's fork and Redshift post sag when ridden, so only its dynamic positions can be compared with idmatch. To convert:
      - The static BRP (−222.1, 725.4) mm and HB (444.5, 748.8) mm were rotated 0.726° nose-down about BB, the dynamic pitch change from Phase 1.
-     - The BRP was then moved by the Redshift's published sag, 6 mm down and 5 mm back.
-     - Strictly, that sag acts along the post, which is tipped 0.726° by the pitch change. It was applied along level horizontal and vertical instead. That simplification shifts the BRP by about 0.1 mm, well under the measurement uncertainty.
-     - Dynamic BRP (−217.9, 722.2) mm against idmatch (−219, 713.1): 1.1 mm forward, 9.1 mm higher.
+     - The BRP was then moved by the catalog ShockStop's 20% sag step, 4.3 mm down the shaft and 5.5 mm rearward perpendicular to it, along the dynamic seat tube. Recomputed 2026-12-02 with `assembly.StaticTransfer`, from the same static readings, at the 515 mm resting fork length.
+     - Dynamic BRP (−217.0, 722.5) mm against idmatch (−219, 713.1): 2.0 mm forward, 9.4 mm higher.
      - Dynamic HB (454.0, 743.1) mm against idmatch (481, 726): 27.0 mm less forward, 17.1 mm higher. Updated 2026-11-30 for the revised static HB.
-     - Dynamic BRP to HB: 671.9 mm forward and 20.9 mm up, against 700 and 12.9: 28.1 mm shorter, 8.0 mm higher.
+     - Dynamic BRP to HB: 671.0 mm forward and 20.6 mm up, against 700 and 12.9: 29.0 mm shorter, 7.7 mm higher.
      - The HB definitions differ: the Persuader's 80 mm inset against the jig's flat-bar grip center.
 4. **Post check.** Compare the stock head's setback and its direction, length to the clamp center, and clamp length with the stock Redshift model. Record the insertion.
 5. **Frame check.** Compare the BB drop, chainstay length, wheelbase, and any optional frame landmarks with the model's static placement at the rear Tuning Chip, using the measured fork A2C and offset. Compare the measured A2C with RockShox's published value.

@@ -82,7 +82,7 @@ Finish settling the physical geometry and domain rules before writing the new mo
 | --- | --- | --- | --- |
 | 1. Definitions, coordinates, and load states | [`01-definitions-and-states.md`](01-definitions-and-states.md) | Ruled (Q159–Q172) | None. The Fenrir check measures the saddle directly with the FAIR Drop Best installed, so the adapter isn't modeled. |
 | 2. Forward placement & Fenrir check | `02-forward-placement.md` · [`fenrir-measurements.md`](fenrir-measurements.md) | **Next** | Verify forward placement math and compare Matt’s static Fenrir measurements with the matching installed components (T4). |
-| 3. Measurement, transfer, and coupling | [`brp-transfer.md`](brp-transfer.md) | Ruled (Q159, Q160, Q169, Q172) | Specified via `pose.Pose` turtle-graphics steps in [`brp-transfer.md`](brp-transfer.md). |
+| 3. Measurement, transfer, and coupling | [`brp-transfer.md`](brp-transfer.md) | Ruled (Q159, Q160, Q169, Q172) | Specified in [`brp-transfer.md`](brp-transfer.md) and implemented by `Build.Place` and `assembly.StaticTransfer`. |
 
 ### Phase 2: Implement the ruled model slices (`WORKFLOW.md`)
 

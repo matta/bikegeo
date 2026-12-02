@@ -50,7 +50,7 @@ Both agree within about 1 mm. The match supports two readings that Redshift does
 
 **Coordinate systems.** The step is fixed to the post in `SeatpostLocal`, so its direction relative to the ground depends on the frame's seat tube angle and dynamic pitch. On a 75° seat tube, before pitch, it's about 4.2 mm rearward and 5.6 mm down. On a 72° seat tube it's about 3.9 mm rearward and 5.8 mm down. Unloading from dynamic to static applies the inverse step, `(+4.3, −5.5) mm`.
 
-**Assumptions.** The step is the arc's chord at nominal 20% sag. A rider's actual seated sag depends on preload and weight and hasn't been measured on Matt's post. The geometry comes from one photo, of the PRO. The Endurance manual's figures serve only as a check. An earlier version used the manual's 6 mm and 5 mm directly as `(−6, +5) mm` in `SeatpostLocal`. That treated the manual's ground-relative corrections as distances along and across the shaft. [Design ruling Q159](../../docs/DESIGN.md) · [Endurance manual, p. 2](../../docs/sources/redshift_shockstop_endurance_rev6.pdf) · [PRO manual](../../docs/sources/redshift_shockstop_pro_rev1.pdf)
+**Assumptions.** The step is the arc's chord at nominal 20% sag. A rider's actual seated sag depends on preload and weight and hasn't been measured on Matt's post. The geometry comes from one photo, of the PRO. The Endurance manual's figures serve only as a check. They are corrections relative to the ground, not distances along and across the shaft. [Design ruling Q159](../../docs/DESIGN.md) · [Endurance manual, p. 2](../../docs/sources/redshift_shockstop_endurance_rev6.pdf) · [PRO manual](../../docs/sources/redshift_shockstop_pro_rev1.pdf)
 
 ## Dimensions and compatibility
 

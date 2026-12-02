@@ -236,7 +236,7 @@ type LinkagePost struct {
 // NewLinkagePost validates and constructs a LinkagePost. sagStep is a signed
 // millimeter displacement vector in SeatpostLocal added to the static cradle
 // position (totalLengthMm, staticSetbackMm) in the Dynamic state (for example
-// (-6, +5) mm shifts the cradle 6 mm down the shaft and 5 mm rearward).
+// (-4.3, +5.5) mm shifts the cradle 4.3 mm down the shaft and 5.5 mm rearward).
 // Passing a zero-value or wrong-CoordinateSystem sagStep panics deterministically.
 func NewLinkagePost(totalLengthMm, minInsertionMm, maxInsertionMm, staticSetbackMm, railClampLengthMm float64, sagStep pose.Vector) (LinkagePost, error) {
 	staticCradle := pose.NewPoint(SeatpostLocal, totalLengthMm, staticSetbackMm)

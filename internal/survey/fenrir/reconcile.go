@@ -62,22 +62,32 @@ type LandmarkWithSigma struct {
 // ReconciliationReport pairs the solved Fenrir 3D survey with catalog frame
 // agreement checks and static-to-dynamic fit target transfer.
 type ReconciliationReport struct {
-	RestingForkA2cMm float64              `json:"resting_fork_a2c_mm"`
-	DynamicForkA2cMm float64              `json:"dynamic_fork_a2c_mm"`
-	ForkSagPitchDeg  pose.Deg             `json:"fork_sag_pitch_deg"`
-	StaticBRP        LandmarkWithSigma    `json:"static_brp"`
-	StaticHB         LandmarkWithSigma    `json:"static_hb"`
-	DynamicBRP       LandmarkWithSigma    `json:"dynamic_brp"`
-	DynamicHB        LandmarkWithSigma    `json:"dynamic_hb"`
-	ClampToHBStatic  LandmarkWithSigma    `json:"clamp_to_hb_static"`
-	ClampToHBDynamic LandmarkWithSigma    `json:"clamp_to_hb_dynamic"`
-	FrameComparisons []QuantityComparison `json:"frame_comparisons"`
+	RestingForkA2cMm float64  `json:"resting_fork_a2c_mm"`
+	DynamicForkA2cMm float64  `json:"dynamic_fork_a2c_mm"`
+	ForkSagPitchDeg  pose.Deg `json:"fork_sag_pitch_deg"`
+	// PostSagAlongShaftMm and PostSagRearwardMm are the ShockStop's
+	// static-to-dynamic rail-clamp step in its own coordinate system: up the
+	// shaft, and rearward perpendicular to it. Dynamic BRP includes it.
+	PostSagAlongShaftMm float64              `json:"post_sag_along_shaft_mm"`
+	PostSagRearwardMm   float64              `json:"post_sag_rearward_mm"`
+	StaticBRP           LandmarkWithSigma    `json:"static_brp"`
+	StaticHB            LandmarkWithSigma    `json:"static_hb"`
+	DynamicBRP          LandmarkWithSigma    `json:"dynamic_brp"`
+	DynamicHB           LandmarkWithSigma    `json:"dynamic_hb"`
+	ClampToHBStatic     LandmarkWithSigma    `json:"clamp_to_hb_static"`
+	ClampToHBDynamic    LandmarkWithSigma    `json:"clamp_to_hb_dynamic"`
+	FrameComparisons    []QuantityComparison `json:"frame_comparisons"`
 }
+
+// shockStopSeatpostID is the catalog entry for the Redshift ShockStop PRO
+// installed on the surveyed Fenrir.
+const shockStopSeatpostID = "redshift_shockstop_pro"
 
 // Reconcile evaluates catalog Otso Fenrir Stainless (rear chip, size L) at the
 // survey's solved resting fork A2C (or 515.0 mm fallback), compares every
 // frame/fork landmark against the survey's posterior distribution, and transfers
-// static BRP and HB into DynamicWorld with propagated 1-sigma bounds.
+// static BRP and HB into DynamicWorld with propagated 1-sigma bounds, moving
+// BRP with the catalog ShockStop's seated sag as well as the frame's pitch.
 func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 	if rep == nil || rep.Status != survey.StatusConverged {
 		return nil, fmt.Errorf("cannot reconcile unconverged survey (%v)", rep.Status)
@@ -102,30 +112,40 @@ func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 		return nil, err
 	}
 
-	staticFS := fs.Place(bounds.Static)
-	dynFS := fs.Place(bounds.Dynamic)
-	forkSagPitchDelta := dynFS.PitchDeltaDeg(staticFS)
+	post, ok := catalog.SeatpostByID(shockStopSeatpostID)
+	if !ok {
+		return nil, fmt.Errorf("catalog seatpost %s not found", shockStopSeatpostID)
+	}
+	postSag, err := parts.PostSagStep(post.Part)
+	if err != nil {
+		return nil, err
+	}
+	transfer, err := assembly.NewStaticTransfer(fs, post.Part)
+	if err != nil {
+		return nil, err
+	}
+	forkSagPitchDelta := transfer.FramePitchDeltaDeg()
 
-	// Transfer static BRP and HB into DynamicWorld using pose.Transform + seatpost sag step (-6, +5) mm.
+	// HB and the clamp-to-grip offset are fixed to the frame through the stem
+	// and bar, so they move with the frame's pitch about BB. BRP is fixed to
+	// the saddle, so it also moves by the ShockStop's sag step, carried from
+	// the post's own coordinate system along the dynamic seat tube.
 	staticBrpPt := pose.NewPoint(bounds.StaticWorld, rep.Outputs["brp_static.x"].Value, rep.Outputs["brp_static.y"].Value)
 	staticHbPt := pose.NewPoint(bounds.StaticWorld, rep.Outputs["hb_static.x"].Value, rep.Outputs["hb_static.y"].Value)
 	staticClampToHb := pose.NewVector(bounds.StaticWorld, rep.Outputs["clamp_to_hb.dx"].Value, rep.Outputs["clamp_to_hb.dy"].Value)
+	dynBrpPt := transfer.SaddlePoint(staticBrpPt)
+	dynHbPt := transfer.FramePoint(staticHbPt)
+	dynClampToHb := transfer.FrameVector(staticClampToHb)
 
-	forkSagXform := pose.NewTransform(bounds.StaticWorld, bounds.DynamicWorld, pose.Origin(bounds.DynamicWorld), forkSagPitchDelta)
-	dynHbPt := forkSagXform.ApplyPoint(staticHbPt)
-	dynClampToHb := forkSagXform.ApplyVector(staticClampToHb)
-
-	// Seatpost sag step in SeatpostLocal: -6 mm along shaft, +5 mm perpendicular rearward (brp-transfer.md §3.C).
-	forkRotatedBrp := forkSagXform.ApplyPoint(staticBrpPt)
-	dynBrpPt := pose.NewPose(forkRotatedBrp, dynFS.SeatTubeTop.HeadingDeg()).TranslateLocal(-6.0, +5.0).Origin()
-
-	// Propagate correlated 2×2 (X, Y) covariance through forkSagXform rotation.
+	// Propagate each correlated 2×2 (X, Y) covariance through the frame's
+	// rotation. The post sag step is a fixed displacement, so it adds no
+	// uncertainty of its own to BRP.
 	rotateSigmaXY := func(outX, outY string) (sx, sy float64) {
 		varXX, _ := rep.OutputCovariance(outX, outX)
 		varYY, _ := rep.OutputCovariance(outY, outY)
 		covXY, _ := rep.OutputCovariance(outX, outY)
-		// Transform unit vectors to read cos/sin without raw trig outside pose.
-		ex := forkSagXform.ApplyVector(pose.NewVector(bounds.StaticWorld, 1, 0))
+		// Rotate a unit vector to read cos/sin without raw trig outside pose.
+		ex := transfer.FrameVector(pose.NewVector(bounds.StaticWorld, 1, 0))
 		c, s := ex.X(), ex.Y()
 		rotVarX := c*c*varXX - 2*c*s*covXY + s*s*varYY
 		rotVarY := s*s*varXX + 2*c*s*covXY + c*c*varYY
@@ -141,9 +161,11 @@ func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 	}
 
 	return &ReconciliationReport{
-		RestingForkA2cMm: math.Round(restingA2c*100) / 100,
-		DynamicForkA2cMm: math.Round((restingA2c-sidSeatedSagMm)*100) / 100,
-		ForkSagPitchDeg:  pose.Deg(math.Round(float64(forkSagPitchDelta)*1000) / 1000),
+		RestingForkA2cMm:    math.Round(restingA2c*100) / 100,
+		DynamicForkA2cMm:    math.Round((restingA2c-sidSeatedSagMm)*100) / 100,
+		ForkSagPitchDeg:     pose.Deg(math.Round(float64(forkSagPitchDelta)*1000) / 1000),
+		PostSagAlongShaftMm: roundTo(postSag.X(), 2),
+		PostSagRearwardMm:   roundTo(postSag.Y(), 2),
 		StaticBRP: LandmarkWithSigma{
 			X:      rep.Outputs["brp_static.x"].Value,
 			Y:      rep.Outputs["brp_static.y"].Value,
@@ -196,8 +218,8 @@ func (rr *ReconciliationReport) FormatText() string {
 		rr.StaticBRP.X, rr.StaticBRP.SigmaX, rr.StaticBRP.Y, rr.StaticBRP.SigmaY)
 	fmt.Fprintf(&b, "  - Static HB           : (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ\n",
 		rr.StaticHB.X, rr.StaticHB.SigmaX, rr.StaticHB.Y, rr.StaticHB.SigmaY)
-	fmt.Fprintf(&b, "  - Dynamic BRP         : (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ  [includes Redshift (-6, +5) mm post sag]\n",
-		rr.DynamicBRP.X, rr.DynamicBRP.SigmaX, rr.DynamicBRP.Y, rr.DynamicBRP.SigmaY)
+	fmt.Fprintf(&b, "  - Dynamic BRP         : (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ  [includes ShockStop post sag: %+.1f mm along shaft, %+.1f mm rearward]\n",
+		rr.DynamicBRP.X, rr.DynamicBRP.SigmaX, rr.DynamicBRP.Y, rr.DynamicBRP.SigmaY, rr.PostSagAlongShaftMm, rr.PostSagRearwardMm)
 	fmt.Fprintf(&b, "  - Dynamic HB          : (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ\n",
 		rr.DynamicHB.X, rr.DynamicHB.SigmaX, rr.DynamicHB.Y, rr.DynamicHB.SigmaY)
 	fmt.Fprintf(&b, "  - Clamp -> HB (static): (%7.2f ± %.2f, %7.2f ± %.2f) mm at 1σ\n",

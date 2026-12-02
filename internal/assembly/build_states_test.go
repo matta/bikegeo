@@ -25,7 +25,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		t.Fatalf("MateFrameset: %v", err)
 	}
 
-	sagStep := pose.NewVector(parts.SeatpostLocal, -6.0, 5.0)
+	sagStep := pose.NewVector(parts.SeatpostLocal, -4.3, 5.5)
 	post, err := parts.NewLinkagePost(350.0, 100.0, 250.0, 7.0, 30.0, sagStep)
 	if err != nil {
 		t.Fatalf("NewLinkagePost: %v", err)
@@ -189,7 +189,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		assertNear(t, lm.name+".Heading", float64(lm.stat.HeadingDeg()), float64(want.HeadingDeg()), 1e-12)
 	}
 
-	unloadInShaft := pose.NewVector(parts.SeatpostLocal, 6.0, -5.0)
+	unloadInShaft := pose.NewVector(parts.SeatpostLocal, 4.3, -5.5)
 	postToStaticWorld := pose.Compose(build.SeatedFrameset().Seatpost().PostInCollar(), stat.Seatpost.CollarInWorld)
 	unloadInStaticWorld := postToStaticWorld.ApplyVector(unloadInShaft)
 

@@ -1,6 +1,7 @@
 package fenrir_test
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -22,6 +23,8 @@ func TestFenrirForkCoupledAndCatalogSurveys(t *testing.T) {
 			t.Fatalf("Reconcile failed: %v", err)
 		}
 		t.Log(rec.FormatText())
+
+		checkDynamicTransfer(t, rec)
 
 		// Matt accepted the front end's 2–3 mm difference from the catalog
 		// (2026-11-30): chart rounding of the head angle alone spans ±5 mm of
@@ -62,6 +65,7 @@ func TestFenrirForkCoupledAndCatalogSurveys(t *testing.T) {
 			t.Fatalf("Reconcile failed: %v", err)
 		}
 		t.Log(rec.FormatText())
+		checkDynamicTransfer(t, rec)
 
 		blunders := make(map[string]bool)
 		for _, b := range rep.Blunders {
@@ -90,4 +94,58 @@ func TestFenrirForkCoupledAndCatalogSurveys(t *testing.T) {
 			t.Errorf("catalog-coupled reduced chi2 = %.3f, expected <= 1.5", rep.ReducedChi2)
 		}
 	})
+}
+
+// near reports whether got is within tol of want. It is false when either
+// value is NaN, so a NaN result fails the check instead of slipping through.
+func near(got, want, tol float64) bool {
+	return math.Abs(got-want) <= tol
+}
+
+// rotateDeg turns (x, y) counter-clockwise about BB by deg.
+func rotateDeg(x, y, deg float64) (float64, float64) {
+	sin, cos := math.Sincos(deg * math.Pi / 180)
+	return x*cos - y*sin, x*sin + y*cos
+}
+
+// checkDynamicTransfer checks the reconciliation's dynamic landmarks against
+// the report's own static readings, using independent trigonometry. HB and
+// the clamp-to-grip offset only pitch with the frame about BB. BRP also moves
+// by the ShockStop's sag step, fixed to the post: up the shaft is the dynamic
+// seat axis, which points back at 180° − STA in the static world and pitches
+// with the frame, and rearward is 90° counter-clockwise from it. The 0.02 mm
+// tolerance covers the report's rounding; a missing or obsolete sag step
+// misses by several millimeters.
+func checkDynamicTransfer(t *testing.T, rec *fenrir.ReconciliationReport) {
+	t.Helper()
+	const tol = 0.02
+	pitch := float64(rec.ForkSagPitchDeg)
+	if !near(rec.PostSagAlongShaftMm, -4.3, 1e-9) || !near(rec.PostSagRearwardMm, 5.5, 1e-9) {
+		t.Errorf("post sag step = (%v, %v) mm, want the catalog ShockStop's (−4.3, +5.5) mm", rec.PostSagAlongShaftMm, rec.PostSagRearwardMm)
+	}
+	checkLandmark := func(name string, got fenrir.LandmarkWithSigma, wantX, wantY float64) {
+		t.Helper()
+		if !near(got.X, wantX, tol) || !near(got.Y, wantY, tol) {
+			t.Errorf("%s = (%.3f, %.3f) mm, want (%.3f, %.3f) mm", name, got.X, got.Y, wantX, wantY)
+		}
+	}
+
+	hbX, hbY := rotateDeg(rec.StaticHB.X, rec.StaticHB.Y, pitch)
+	checkLandmark("dynamic HB", rec.DynamicHB, hbX, hbY)
+	clampX, clampY := rotateDeg(rec.ClampToHBStatic.X, rec.ClampToHBStatic.Y, pitch)
+	checkLandmark("dynamic clamp to HB", rec.ClampToHBDynamic, clampX, clampY)
+
+	staticSTA := math.NaN()
+	for _, c := range rec.FrameComparisons {
+		if c.Name == "sta_static" {
+			staticSTA = c.Catalog
+		}
+	}
+	shaftDeg := 180 - staticSTA + pitch
+	alongX, alongY := rotateDeg(1, 0, shaftDeg)
+	rearX, rearY := rotateDeg(1, 0, shaftDeg+90)
+	brpX, brpY := rotateDeg(rec.StaticBRP.X, rec.StaticBRP.Y, pitch)
+	brpX += rec.PostSagAlongShaftMm*alongX + rec.PostSagRearwardMm*rearX
+	brpY += rec.PostSagAlongShaftMm*alongY + rec.PostSagRearwardMm*rearY
+	checkLandmark("dynamic BRP", rec.DynamicBRP, brpX, brpY)
 }
