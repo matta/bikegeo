@@ -513,11 +513,16 @@ func TestFitBuildsRefitsSaddlePerFork(t *testing.T) {
 		assertNear(t, "fitted rail offset", got.RailOffsetMm, 15, 1e-9)
 	}
 	requireRanks(t, full,
-		rank(scoring.FitsNeither, 53.347723, -20, 120, 0, 1.616431).onFork(2),
-		rank(scoring.FitsNeither, 52.728041, -30, 120, 0, 1.653153).onFork(2),
-		rank(scoring.FitsNeither, 52.117100, -30, 120, 5, 1.689357).onFork(2),
-		rank(scoring.FitsNeither, 50.239231, -30, 120, 0, 1.764743).onFork(0),
-		rank(scoring.FitsNeither, 50.797372, -30, 120, 0, 1.767563).onFork(1),
+		// Every fork's saddle stops at the rail limit well forward of the BRP
+		// target, so its HandGrip target moves forward with it by that miss
+		// (X by 53.4 to 56.2 mm). The moved target is beyond the longest stem,
+		// so every build's grip R is far outside the oval and sits at the
+		// maximum 120 mm / -30 degree reach.
+		rank(scoring.FitsNeither, 46.875000, -30, 120, 0, 6.164698).onFork(2),
+		rank(scoring.FitsNeither, 46.269264, -30, 120, 0, 6.193299).onFork(0),
+		rank(scoring.FitsNeither, 46.875000, -30, 120, 0, 6.193902).onFork(1),
+		rank(scoring.FitsNeither, 46.501562, -30, 120, 0, 6.252492).onFork(5),
+		rank(scoring.FitsNeither, 45.856276, -30, 120, 0, 6.295577).onFork(4),
 	)
 	miss, _ := full.Builds[0].BrpMiss()
 	assertNear(t, "rank 1 miss", miss.Norm(), 56.197798, 1e-6)
@@ -529,7 +534,9 @@ func TestFitBuildsScoresBrpMissForSubmittedFork(t *testing.T) {
 	if fit.Evaluated != 70 {
 		t.Fatalf("evaluated %d, want 70", fit.Evaluated)
 	}
-	requireRanks(t, fit, rank(scoring.FitsNeither, 50.239231, -30, 120, 0, 1.764743))
+	// The saddle stops 53.4 mm forward of its BRP target, which carries the
+	// HandGrip target forward 53.4 mm with it: grip R grows from 1.76 to 6.19.
+	requireRanks(t, fit, rank(scoring.FitsNeither, 46.269264, -30, 120, 0, 6.193299))
 	best := fit.Builds[0]
 	for name, want := range map[scoring.AttributeName]float64{
 		scoring.AttrSaddleBrpY: 100, scoring.AttrSaddleBrpX: 0, scoring.AttrSaddleRailOffset: 0,
@@ -807,5 +814,50 @@ func TestInsertionTravelDoesNotImproveFitScore(t *testing.T) {
 	limitedY := attrScore(t, limited.Score, scoring.AttrSaddleBrpY).Score
 	if exactY != 100 || limitedY >= exactY {
 		t.Errorf("BRP Y scores = %.2f reached, %.2f limited", exactY, limitedY)
+	}
+}
+
+// A BRP target far above the tallest saddle the post allows leaves the saddle
+// held down by the insertion stop. The HandGrip target then moves with the
+// saddle, and ScoreBuild applies the same move to the same build.
+func TestFitBuildsMovesGripTargetWithInsertionLimitedSaddle(t *testing.T) {
+	setup := fenrirFittingSetup()
+	brp := pose.NewPoint(bounds.DynamicWorld, fitReportBRP.X(), 900)
+	grip := fitReportGrip
+	target := assembly.FitTarget{BRP: &brp, HandGrip: &grip}
+	fit := mustFitBuilds(t, setup, target, 5)
+	best := fit.Builds[0]
+
+	brpMiss, ok := best.BrpMiss()
+	if !ok || math.Abs(brpMiss.Y()) < 20 {
+		t.Fatalf("BRP miss = %v, %v; want a large vertical miss from the insertion stop", brpMiss, ok)
+	}
+	placedBrp := best.Placement.Saddle.BRP.Origin()
+	wantX := grip.X() + (placedBrp.X() - brp.X())
+	wantY := grip.Y() + (placedBrp.Y() - brp.Y())
+	assertNear(t, "Target.X", best.Target.X(), wantX, 1e-9)
+	assertNear(t, "Target.Y", best.Target.Y(), wantY, 1e-9)
+
+	placedGrip := best.Placement.Handlebar.HandGrip.Origin()
+	assertNear(t, "GripR", best.Score.GripR, legacyGripRadius(placedGrip.X()-wantX, placedGrip.Y()-wantY), 1e-9)
+	miss := best.GripMiss()
+	assertNear(t, "GripMiss.X", miss.X(), wantX-placedGrip.X(), 1e-9)
+	assertNear(t, "GripMiss.Y", miss.Y(), wantY-placedGrip.Y(), 1e-9)
+
+	s := best.Placement.Settings
+	built := setup
+	built.Seatpost.InsertionMm, built.Saddle.RailOffsetMm = s.PostInsertMm, s.RailOffsetMm
+	built = withCockpit(built, s.StemLengthMm, s.StemAngleDeg, s.SpacersMm)
+	stemScore := 0.0
+	for _, opt := range fenrirStemOptions() {
+		if opt.LengthMm == s.StemLengthMm && opt.AngleDeg == s.StemAngleDeg {
+			stemScore = opt.Score
+		}
+	}
+	scored := mustScore(t, mustBuild(t, built), target, stemScore)
+	assertNear(t, "ScoreBuild GripR", scored.GripR, best.Score.GripR, 1e-9)
+	assertNear(t, "ScoreBuild total", scored.Total, best.Score.Total, 1e-9)
+	if scored.Tier != best.Score.Tier {
+		t.Errorf("ScoreBuild tier = %v, FitFrontBuilds tier = %v", scored.Tier, best.Score.Tier)
 	}
 }

@@ -1431,9 +1431,11 @@
               <h3>Cockpit Fitting</h3>
               <dl class="kv-list">
                 <div class="kv-row"><dt>Target HandGrip</dt><dd class="mono">({{printf "%.1f" .TargetX}}, {{printf "%.1f" .TargetY}}) mm</dd></div>
+                {{if .ShiftNote}}<div class="kv-row"><dt>Target for current saddle</dt><dd data-metric="fit-grip-shift">{{.ShiftNote}}</dd></div>{{end}}
                 <div class="kv-row"><dt>Current HandGrip miss</dt><dd class="mono">({{printf "%+.1f" .MissX}}, {{printf "%+.1f" .MissY}}) mm, <span data-metric="fit-grip-miss">{{printf "%.1f mm" .MissMm}}</span></dd></div>
                 <div class="kv-row"><dt>Fitted spacers (0–{{printf "%.0f" .MaxSpacersMm}} mm)</dt><dd class="mono" data-metric="fit-spacers">{{printf "%.1f mm" .SpacersMm}}</dd></div>
                 <div class="kv-row"><dt>Fitted stem ({{printf "%.0f" .MinStemLengthMm}}–{{printf "%.0f" .MaxStemLengthMm}} mm)</dt><dd class="mono" data-metric="fit-stem-length">{{printf "%.1f mm" .StemLengthMm}}</dd></div>
+                <div class="kv-row"><dt>Target for fitted saddle</dt><dd class="mono">(<span data-metric="fit-grip-target-x">{{printf "%.1f" .FittedTargetX}}</span>, <span data-metric="fit-grip-target-y">{{printf "%.1f" .FittedTargetY}}</span>) mm, fitted miss <span data-metric="fit-grip-fitted-miss">{{printf "%.1f mm" .FittedMissMm}}</span></dd></div>
                 <div class="kv-row"><dt>Outcome</dt><dd data-metric="fit-cockpit-outcome">{{.OutcomeText}}</dd></div>
               </dl>
               <p class="subpanel-note">Fitted at stem angle {{printf "%.1f" .StemAngleDeg}}°, bar roll {{printf "%.1f" .BarRollDeg}}°; spacers and stem length are continuous values.</p>
@@ -1457,7 +1459,7 @@
               <span>BRP miss (target − placed) <strong class="mono" data-metric="submitted-brp-miss">{{if .HasBrp}}{{printf "(%+.1f, %+.1f) mm" .BrpMissXMm .BrpMissYMm}}{{else}}—{{end}}</strong></span>
             </div>
             <details class="disclosure" data-submitted-breakdown>
-              <summary>Show 11-attribute score breakdown</summary>
+              <summary>Show 10-attribute score breakdown</summary>
               <div class="table-scroll" tabindex="0" role="region" aria-labelledby="submitted-breakdown-caption">
                 <table class="data-table submitted-table">
                   <caption id="submitted-breakdown-caption" class="visually-hidden">Score breakdown for the submitted build</caption>
@@ -1544,7 +1546,7 @@
           </div>
 
           <details class="disclosure build-breakdown-disclosure" data-build-breakdown>
-            <summary>Show 11-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
+            <summary>Show 10-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
             <div class="table-scroll" tabindex="0" role="region" aria-labelledby="build-breakdown-caption">
               <table class="data-table build-breakdown-table">
                 <caption id="build-breakdown-caption" class="visually-hidden">Score breakdown for ranked builds</caption>

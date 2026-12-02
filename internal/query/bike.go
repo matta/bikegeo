@@ -700,7 +700,10 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 			return BikeResult{}, err
 		}
 		var frontLimited []bounds.InputField
-		fittedBuild, frontLimited, err = front.FitToGrip(*target.HandGrip)
+		// The hand target moves with the saddle when a hardware limit holds it
+		// off its BRP target.
+		coupledGrip, _ := target.CoupledHandGrip(fittedSeated.DynamicSaddle().BRP.Origin())
+		fittedBuild, frontLimited, err = front.FitToGrip(coupledGrip)
 		if err != nil {
 			return BikeResult{}, err
 		}

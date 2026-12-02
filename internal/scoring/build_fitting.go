@@ -18,16 +18,16 @@ import (
 // ScoredBuild is one cockpit/fork build, placed forward and scored.
 type ScoredBuild struct {
 	Placement          assembly.Placement
-	Target             pose.Point  // HandGrip target
+	Target             pose.Point  // coupled HandGrip target the build was scored against (moves with the placed saddle BRP)
 	HasHandlebarOption bool        // true when installed from an offered handlebar list
 	HandlebarIndex     int         // index into the offered handlebars; meaningful only when HasHandlebarOption
 	HasForkOption      bool        // true when installed from an offered fork list
 	ForkIndex          int         // index into the offered forks; meaningful only when HasForkOption
 	BrpTarget          *pose.Point // saddle BRP target; nil without one
-	Score              BuildScore  // 4-tier fit gate, 0–100 weighted total, misses, and 11 attribute scores
+	Score              BuildScore  // 4-tier fit gate, 0–100 weighted total, misses, and 10 attribute scores
 }
 
-// GripMiss returns target − placed HandGrip (world mm).
+// GripMiss returns coupled target − placed HandGrip (world mm).
 func (b ScoredBuild) GripMiss() pose.Vector {
 	return b.Target.Sub(b.Placement.Handlebar.HandGrip.Origin())
 }
@@ -190,7 +190,9 @@ func FitFrontBuilds(
 		}
 	}
 
-	grip := *target.HandGrip
+	// The hand target moves with the placed saddle, so couple it once from the
+	// seated frameset's dynamic saddle BRP.
+	grip, _ := target.CoupledHandGrip(seated.DynamicSaddle().BRP.Origin())
 	var brp *pose.Point
 	if target.BRP != nil {
 		p := *target.BRP

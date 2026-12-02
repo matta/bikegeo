@@ -252,7 +252,9 @@ type saddleFittingView struct {
 }
 
 type cockpitFittingView struct {
-	TargetX, TargetY, MissX, MissY, MissMm         float64 // miss: target − the submitted build's HandGrip
+	TargetX, TargetY, MissX, MissY, MissMm         float64 // entered target; miss: coupled target − the submitted build's HandGrip
+	ShiftNote                                      string  // how the target moved with the submitted build's saddle; "" when it did not
+	FittedTargetX, FittedTargetY, FittedMissMm     float64 // target coupled to the fitted saddle, and the fitted cockpit's remaining miss from it
 	SpacersMm, MaxSpacersMm                        float64 // fitted; range 0..MaxSpacersMm
 	StemLengthMm, MinStemLengthMm, MaxStemLengthMm float64
 	StemAngleDeg, BarRollDeg                       pose.Deg // fixed inputs the fit used

@@ -19,9 +19,35 @@ type FitTarget struct {
 	HandGrip *pose.Point // handlebar HandGrip target in DynamicWorld
 }
 
+// CoupledHandGrip returns the HandGrip target the cockpit should be fit to
+// when the saddle sits at placedBrp, and false when t has no HandGrip.
+//
+// The rider's hands are positioned relative to where they sit, not relative
+// to the bottom bracket. When a hardware limit (a seat-tube insertion stop or
+// a rail-slide limit) holds the saddle off its BRP target, the HandGrip
+// target therefore moves with the saddle by the same displacement:
+//
+//	brpToHbOffset   = HandGrip target − BRP target
+//	coupledHbTarget = placedBrp + brpToHbOffset
+//
+// placedBrp and the result are in DynamicWorld (BB at the origin, +X forward,
+// +Y up, mm). When the saddle reaches its target exactly the result equals
+// *t.HandGrip. When t has no BRP target (a BRP-off fit) there is nothing to
+// couple to, and the result is *t.HandGrip unchanged.
+func (t FitTarget) CoupledHandGrip(placedBrp pose.Point) (pose.Point, bool) {
+	if t.HandGrip == nil {
+		return pose.Point{}, false
+	}
+	if t.BRP == nil {
+		return *t.HandGrip, true
+	}
+	brpToHbOffset := t.HandGrip.Sub(*t.BRP)
+	return placedBrp.Add(brpToHbOffset), true
+}
+
 // FitGateGripNormalizedRadius is the largest normalized radius that passes
 // the HandGrip gate. A radius of 1 lies on the edge of the fit oval centered
-// on the HandGrip target.
+// on the coupled HandGrip target (see FitTarget.CoupledHandGrip).
 const FitGateGripNormalizedRadius = 1.0
 
 // The BRP gate requires the absolute vertical and horizontal misses to be
@@ -60,12 +86,17 @@ func (f Fitting) BrpMiss() (pose.Vector, bool) {
 	return f.Target.BRP.Sub(f.Placement.Saddle.BRP.Origin()), true
 }
 
-// GripMiss returns target − placed HandGrip (world mm), and false when the target has no HandGrip.
+// GripMiss returns coupled HandGrip target − placed HandGrip (world mm), and
+// false when the target has no HandGrip. The coupled target moves with the
+// placed saddle BRP (see FitTarget.CoupledHandGrip), so a saddle held off its
+// target by a hardware limit does not inflate the cockpit miss; Target itself
+// stays the rider's requested targets.
 func (f Fitting) GripMiss() (pose.Vector, bool) {
-	if f.Target.HandGrip == nil {
+	coupled, ok := f.Target.CoupledHandGrip(f.Placement.Saddle.BRP.Origin())
+	if !ok {
 		return pose.Vector{}, false
 	}
-	return f.Target.HandGrip.Sub(f.Placement.Handlebar.HandGrip.Origin()), true
+	return coupled.Sub(f.Placement.Handlebar.HandGrip.Origin()), true
 }
 
 // FrontCockpitDoF represents a SeatedFrameset paired with a stem angle, clamp
@@ -161,7 +192,8 @@ func (d *FrontCockpitDoF) Clamp(spacersMm, stemLengthMm float64) (*Build, error)
 }
 
 // FitToGrip solves the front cockpit's Planar2DoF for target with
-// PriorityNearest and clamps the resulting Build.
+// PriorityNearest and clamps the resulting Build. It fits exactly the point it
+// is given; callers pass the coupled HandGrip target (FitTarget.CoupledHandGrip).
 func (d *FrontCockpitDoF) FitToGrip(target pose.Point) (*Build, []bounds.InputField, error) {
 	d.requireValid()
 	if !isFinitePoint(target) {

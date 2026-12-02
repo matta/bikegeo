@@ -279,7 +279,9 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("tier = %v", r.Score.Tier)
 	}
 	near(t, "score", r.Score.Total, 47.738465133, 1e-5)
-	near(t, "gripR", r.Score.GripR, 9.185040, 1e-5)
+	// The submitted saddle sits (+46.3, -41.2) mm from its BRP target, so the
+	// HandGrip target moves with it by that displacement.
+	near(t, "gripR", r.Score.GripR, 15.203783634, 1e-5)
 	near(t, "brp miss x", r.Score.BrpMissXMm, -46.289307942, 1e-5)
 	near(t, "brp miss y", r.Score.BrpMissYMm, 41.150763154, 1e-5)
 	if r.Fitting == nil {
@@ -306,8 +308,10 @@ func TestBikeEvaluate(t *testing.T) {
 		st.StemLengthMm != 120 || st.StemAngleDeg != -30 || st.SpacersMm != 0 {
 		t.Errorf("top build = %v %s %s stem %+v", top.Score.Tier, top.HandlebarID, top.ForkID, st)
 	}
-	near(t, "top total", top.Score.Total, 54.285091158, 1e-5)
-	near(t, "top gripR", top.Score.GripR, 1.569811, 1e-5)
+	// The top build's saddle is also off its BRP target, so its grip R is
+	// measured against the moved target; its grip score was already 0 before.
+	near(t, "top total", top.Score.Total, 47.025653716, 1e-5)
+	near(t, "top gripR", top.Score.GripR, 2.995014772, 1e-5)
 
 	r = eval("stem_length=65&stem_angle=-6")
 	if r.Score != nil || r.Fitting == nil || r.Builds == nil {
@@ -358,7 +362,9 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("all forks top tier = %v, want %v", top.Score.Tier, scoring.FitsBRP)
 	}
 	near(t, "all forks total", top.Score.Total, 51.601486900, 1e-6)
-	near(t, "all forks gripR", top.Score.GripR, 2.206528297, 1e-6)
+	// The saddle is rail-limited short of its BRP target, which moves the grip
+	// target with it; grip R was already past the zero-score radius of 2.
+	near(t, "all forks gripR", top.Score.GripR, 3.016908235, 1e-6)
 
 	_, err := mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275").Evaluate(query.RankedBuildLimit)
 	var ie *bounds.InputError

@@ -1,6 +1,7 @@
 package scoring_test
 
 import (
+	"math"
 	"reflect"
 	"slices"
 	"testing"
@@ -48,7 +49,7 @@ func referenceFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTa
 		stacks = append(stacks, min(spacers, setup.Stem.MaxSpacersMm))
 	}
 
-	grip := *target.HandGrip
+	enteredGrip := *target.HandGrip
 	var brp *pose.Point
 	if target.BRP != nil {
 		p := *target.BRP
@@ -66,7 +67,7 @@ func referenceFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTa
 			base.Seatpost.InsertionMm = saddle.Placement.Settings.PostInsertMm
 			base.Saddle.RailOffsetMm = saddle.Placement.Settings.RailOffsetMm
 		}
-		buildTarget := assembly.FitTarget{HandGrip: &grip, BRP: brp}
+		buildTarget := assembly.FitTarget{HandGrip: &enteredGrip, BRP: brp}
 		for _, bar := range bars {
 			for _, stem := range opts.Stems {
 				for _, spacers := range stacks {
@@ -80,9 +81,21 @@ func referenceFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTa
 						t.Fatalf("reference assembleBuild: %v", err)
 					}
 					placement := buildObj.Place(bounds.Dynamic)
+					// The hand target moves with the placed saddle: entered
+					// HandGrip plus (placed BRP − BRP target), by plain arithmetic.
+					grip := enteredGrip
+					if brp != nil {
+						placedBrp := placement.Saddle.BRP.Origin()
+						grip = pose.NewPoint(bounds.DynamicWorld,
+							placedBrp.X()+(enteredGrip.X()-brp.X()),
+							placedBrp.Y()+(enteredGrip.Y()-brp.Y()))
+					}
 					score, err := scoring.ScoreBuild(buildObj, buildTarget, stem.Score, weights)
 					if err != nil {
 						t.Fatalf("reference ScoreBuild: %v", err)
+					}
+					if want := referenceGripR(grip, placement.Handlebar.HandGrip.Origin()); math.Abs(score.GripR-want) > 1e-9 {
+						t.Fatalf("reference GripR = %v, ScoreBuild says %v", want, score.GripR)
 					}
 					builds = append(builds, scoring.ScoredBuild{
 						Placement:          placement,
@@ -100,6 +113,17 @@ func referenceFitBuilds(t *testing.T, setup testBikeSetup, target assembly.FitTa
 	}
 	slices.SortFunc(builds, scoring.CompareScoredBuilds)
 	return builds
+}
+
+// referenceGripR is the normalized radius of placed around the grip target in
+// the standard oval (10 mm semi-minor, 20 mm semi-major, major axis at a 60°
+// world heading), written with plain math rather than the scoring package.
+func referenceGripR(center, placed pose.Point) float64 {
+	dx, dy := placed.X()-center.X(), placed.Y()-center.Y()
+	heading := 60 * math.Pi / 180
+	major := dx*math.Cos(heading) + dy*math.Sin(heading)
+	minor := -dx*math.Sin(heading) + dy*math.Cos(heading)
+	return math.Hypot(major/20, minor/10)
 }
 
 // TestFitBuildsMatchesReference checks that FitBuilds returns exactly the

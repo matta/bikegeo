@@ -449,6 +449,31 @@ func gripTargetFramingPts(target pose.Point) []svgPoint {
 	return pts
 }
 
+// coupledGripTarget returns the HandGrip target the placed bike is judged
+// against: the entered target moved with that bike's own saddle BRP (see
+// assembly.FitTarget.CoupledHandGrip). It is false without a grip target.
+func coupledGripTarget(parsed query.Bike, bike assembly.Placement) (pose.Point, bool) {
+	return parsed.FitTarget().CoupledHandGrip(bike.Saddle.BRP.Origin())
+}
+
+// gripShiftNote describes, in plain English, how far the coupled HandGrip
+// target moved from the entered one, or "" when the move is negligible.
+func gripShiftNote(entered, coupled pose.Point) string {
+	shift := entered.OffsetTo(coupled)
+	if shift.Norm() <= 0.05 {
+		return ""
+	}
+	return fmt.Sprintf("moved with the saddle by (%+.1f, %+.1f) mm from the entered target (%.1f, %.1f)", shift.X(), shift.Y(), entered.X(), entered.Y())
+}
+
+func gripTooltip(parsed query.Bike, coupled pose.Point, status string, gripR float64, miss pose.Vector) string {
+	tip := fmt.Sprintf("Target HandGrip (%.1f, %.1f) mm — %s (R = %.2f, miss %+.1f, %+.1f mm)", coupled.X(), coupled.Y(), status, gripR, cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05))
+	if note := gripShiftNote(*parsed.GripTarget, coupled); note != "" {
+		tip += "; " + note
+	}
+	return tip
+}
+
 func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramView) []svgFitTarget {
 	var targets []svgFitTarget
 	if parsed.BrpTarget != nil {
@@ -484,8 +509,7 @@ func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramVie
 			LabelDy:    labelBaselineDy,
 		})
 	}
-	if parsed.GripTarget != nil {
-		target := *parsed.GripTarget
+	if target, ok := coupledGripTarget(parsed, bike); ok {
 		tSVG := toSVG(target)
 		placed := bike.Handlebar.HandGrip.Origin()
 		placedSVG := toSVG(placed)
@@ -510,7 +534,7 @@ func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramVie
 			ZoneRx:        oval.SemiMajorMm,
 			ZoneRy:        oval.SemiMinorMm,
 			ZoneTransform: fmt.Sprintf("translate(%.2f %.2f) rotate(%.2f)", tSVG.X, tSVG.Y, -float64(oval.MajorAxisHeadingDeg)),
-			Tooltip:       fmt.Sprintf("Target HandGrip (%.1f, %.1f) mm — %s (R = %.2f, miss %+.1f, %+.1f mm)", target.X(), target.Y(), status, gripR, cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05)),
+			Tooltip:       gripTooltip(parsed, target, status, gripR, miss),
 			ShowLabel:     view == diagramViewBike || view == diagramViewStem,
 			LabelX:        tSVG.X,
 			LabelY:        tSVG.Y,
@@ -904,8 +928,8 @@ func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
 	if parsed.BrpTarget != nil {
 		pts = append(pts, brpTargetFramingPts(*parsed.BrpTarget)...)
 	}
-	if parsed.GripTarget != nil {
-		pts = append(pts, gripTargetFramingPts(*parsed.GripTarget)...)
+	if target, ok := coupledGripTarget(parsed, bike); ok {
+		pts = append(pts, gripTargetFramingPts(target)...)
 	}
 	wholeBox := computeViewBoxFromPoints(pts, 95.0, 95.0, 95.0, 100.0)
 
@@ -939,8 +963,8 @@ func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
 			handlebar.BarCenter.Origin(), handlebar.HandGrip.Origin(),
 		}
 		framingOutlines = stemParts
-		if parsed.GripTarget != nil {
-			extraFramingPts = gripTargetFramingPts(*parsed.GripTarget)
+		if target, ok := coupledGripTarget(parsed, bike); ok {
+			extraFramingPts = gripTargetFramingPts(target)
 		}
 	}
 	viewBox := wholeBox

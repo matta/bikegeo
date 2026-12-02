@@ -536,7 +536,16 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 			return assembly.Fitting{}, err
 		}
 		var fl []bounds.InputField
-		build, fl, err = front.FitToGrip(*target.HandGrip)
+		// The hand target moves with the saddle when BRP fitting left it off
+		// target; the offset is applied here by plain arithmetic.
+		gripGoal := *target.HandGrip
+		if target.BRP != nil {
+			placedBrp := seated.DynamicSaddle().BRP.Origin()
+			gripGoal = pose.NewPoint(bounds.DynamicWorld,
+				target.HandGrip.X()+placedBrp.X()-target.BRP.X(),
+				target.HandGrip.Y()+placedBrp.Y()-target.BRP.Y())
+		}
+		build, fl, err = front.FitToGrip(gripGoal)
 		if err != nil {
 			return assembly.Fitting{}, err
 		}

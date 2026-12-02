@@ -329,12 +329,14 @@ func TestCompareDefaultPage(t *testing.T) {
 	}
 
 	// Check that the last three rendered rows share their rank and geometry.
+	// Rows 5 and 6 have saddles stopped short of their BRP targets, so their
+	// HandGrip targets move with the saddle and their grip scores drop.
 	for _, row := range []struct {
 		rank, frame, frameID, tier, score, chainstay string
 	}{
 		{"4", "Salsa Cutthroat", "salsa-cutthroat", "fits_brp", "52.4", "445.0"},
-		{"5", "Esker Hayduke*", "esker-hayduke", "fits_grip", "80.1", "454.0*"},
-		{"6", "Otso Fenrir Stainless", "otso-fenrir-stainless", "fits_grip", "65.7", "440.0"},
+		{"5", "Esker Hayduke*", "esker-hayduke", "fits_grip", "75.7", "454.0*"},
+		{"6", "Otso Fenrir Stainless", "otso-fenrir-stainless", "fits_neither", "46.4", "440.0"},
 	} {
 		fit := doc.Find(fmt.Sprintf(`tr[data-compare-rank="%s"]`, row.rank))
 		if got := strings.TrimSpace(fit.Find(`[data-compare-cell="frame"]`).Text()); got != row.frame {
@@ -837,11 +839,14 @@ func TestCompareBinaryHavokGateTradeoff(t *testing.T) {
 		t.Errorf("brp-fit title = %q, want target − placed (-10.0, -0.4) mm", got)
 	}
 	grip := fit1.Find(`[data-compare-cell="grip-fit"]`)
-	if got := strings.TrimSpace(grip.Text()); got != "59.2 mm back, 3.4 mm low" {
-		t.Errorf("grip-fit = %q, want 59.2 mm back, 3.4 mm low", got)
+	if got := strings.TrimSpace(grip.Text()); got != "69.2 mm back, 3.8 mm low" {
+		t.Errorf("grip-fit = %q, want 69.2 mm back, 3.8 mm low", got)
 	}
-	if got, _ := grip.Attr("title"); got != "Oval R 5.22 · target − placed (+59.2, +3.4) mm (59.3 mm)" {
-		t.Errorf("grip-fit title = %q, want Oval R 5.22 · target − placed (+59.2, +3.4) mm (59.3 mm)", got)
+	// The saddle sits 10.0 mm forward and 0.4 mm high of its BRP target, so the
+	// HandGrip target moved forward and up by the same amount (it was
+	// +59.2, +3.4 mm back/low of the entered target).
+	if got, _ := grip.Attr("title"); got != "Oval R 6.10 · target − placed (+69.2, +3.8) mm (69.3 mm)" {
+		t.Errorf("grip-fit title = %q, want Oval R 6.10 · target − placed (+69.2, +3.8) mm (69.3 mm)", got)
 	}
 }
 

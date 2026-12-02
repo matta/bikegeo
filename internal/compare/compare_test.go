@@ -267,14 +267,18 @@ func TestRankFullFixture(t *testing.T) {
 			{frameID, size, forkID, sagPct, tier, total, gripR, stemLen, stemAng, spacers, false, 0},
 		})
 	}
-	checkRow(0, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 80.897752513, 0.227208, 110, -17, 10)
-	checkRow(1, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 79.459062959, 0.121191, 110, -17, 10)
-	checkRow(2, krampusFrameID, "L", foxFork51ID, 20, scoring.FitsAll, 78.592911314, 0.909793, 120, -10, 0)
-	checkRow(3, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 77.734608761, 1.015032, 120, -17, 5)
-	checkRow(4, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 73.958865631, 0.741170, 90, -17, 15)
-	checkRow(7, fenrirFrameID, "XL", sidForkID, 15, scoring.FitsGrip, 64.092775806, 0.817186, 120, -30, 0)
-	checkRow(11, fenrirFrameID, "L", sidForkID, 15, scoring.FitsNeither, 50.797372385, 1.767563, 120, -30, 0)
-	checkRow(13, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 48.555826106, 1.897639, 120, -30, 0)
+	// Every row's saddle stops short of its BRP target (a rail or insertion
+	// limit), so each row's HandGrip target moves with it: by 1.6 to 3.5 mm
+	// for the Krampus fork-travel rows, and by 18 to 43 mm for the rest, which
+	// pushes the Fenrir rows' targets beyond the longest stem.
+	checkRow(0, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 80.751277014, 0.305328, 110, -17, 5)
+	checkRow(1, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 78.995275788, 0.368544, 110, -17, 10)
+	checkRow(2, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 76.071126128, 1.113609, 120, -17, 5)
+	checkRow(3, krampusFrameID, "L", foxFork51ID, 20, scoring.FitsBRP, 74.368172729, 1.143110, 120, -17, 5)
+	checkRow(4, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 70.763835864, 0.153519, 120, -10, 10)
+	checkRow(7, fenrirFrameID, "XL", sidForkID, 15, scoring.FitsNeither, 46.875000000, 4.455132, 120, -30, 0)
+	checkRow(11, fenrirFrameID, "L", sidForkID, 15, scoring.FitsNeither, 46.875000000, 5.099970, 120, -30, 0)
+	checkRow(13, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 46.828492029, 5.119862, 120, -30, 0)
 }
 
 func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
@@ -363,7 +367,9 @@ func TestRankAllHandlebars(t *testing.T) {
 		}
 	}
 	assertRows(t, ranking.Rows[:1], []wantRow{
-		{krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 82.122394923, 0.846581, 90, -17, 0, true, 1},
+		// With the HandGrip target moving with the rail-limited saddle (1.76 mm),
+		// the stock bar wins at 110 mm / 5 mm spacers instead of the SQlab 311.
+		{krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 80.751277014, 0.305328, 110, -17, 5, true, 0},
 	})
 }
 

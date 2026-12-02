@@ -111,7 +111,7 @@ type BuildScore struct {
 }
 
 // FitOval defines the HandGrip acceptance ellipse. Its major and minor axes
-// pass through the HandGrip target center (not BB), with the major axis
+// pass through the coupled HandGrip target center (not BB), with the major axis
 // oriented at MajorAxisHeadingDeg in DynamicWorld.
 type FitOval struct {
 	SemiMinorMm, SemiMajorMm float64
@@ -421,9 +421,10 @@ func (b seatedScoreBase) buildScore(gripR, stemScore, sweepScore, spacersScore f
 	}
 }
 
-// ScoreBuild classifies a clamped build against the fit gates and scores its 11
-// attributes 0–100, combined by weights. The four saddle attributes count only
-// when target.BRP is set.
+// ScoreBuild classifies a clamped build against the fit gates and scores its 10
+// attributes 0–100, combined by weights. The three saddle attributes count only
+// when target.BRP is set. Grip is scored against the HandGrip target coupled to
+// the build's own dynamic saddle BRP (see assembly.FitTarget.CoupledHandGrip).
 func ScoreBuild(build *assembly.Build, target assembly.FitTarget, stemScore float64, weights ScoreWeights) (BuildScore, error) {
 	seated := build.SeatedFrameset()
 	if target.HandGrip == nil {
@@ -447,7 +448,8 @@ func ScoreBuild(build *assembly.Build, target assembly.FitTarget, stemScore floa
 		return BuildScore{}, err
 	}
 
-	gripR := DefaultGripOval().NormalizedRadius(*target.HandGrip, build.DynamicHandlebar().HandGrip.Origin())
+	coupledGrip, _ := target.CoupledHandGrip(build.SeatedFrameset().DynamicSaddle().BRP.Origin())
+	gripR := DefaultGripOval().NormalizedRadius(coupledGrip, build.DynamicHandlebar().HandGrip.Origin())
 	if !isFinite(gripR) {
 		return BuildScore{}, fmt.Errorf("build scoring metric is not finite")
 	}

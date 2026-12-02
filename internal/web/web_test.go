@@ -1725,7 +1725,7 @@ func TestBikeWorkbenchViewsShareReadoutsAndDifferInFraming(t *testing.T) {
 	cases := []struct{ path, view, viewBox string }{
 		{"/bike?view=bike", "bike", "-902.07 -849.84 2079.62 1256.17"},
 		{"/bike?view=seat", "seat", "-289.48 -725.05 179.11 108.19"},
-		{"/bike?view=stem", "stem", "319.10 -768.08 238.25 143.91"},
+		{"/bike?view=stem", "stem", "316.38 -783.70 289.99 175.16"}, // frames the grip oval moved with the saddle (46.3 mm forward, 41.2 mm low)
 		{"/bike?brp=off&grip=off&view=seat", "seat", "-269.60 -694.89 139.34 84.17"},
 		{"/bike?brp=off&grip=off&view=stem", "stem", "301.17 -768.08 238.25 143.91"},
 	}
@@ -2242,23 +2242,26 @@ func TestBikeWorkbenchFitsBuildsAcrossAllBars(t *testing.T) {
 	if got := doc.Find("[data-build-evaluated]").Parent().Text(); !strings.Contains(got, "handlebar, stem, and spacer combinations") {
 		t.Errorf("build count note = %q", got)
 	}
+	// The saddle stops at the rail limit 32.5 mm forward of its BRP target, so
+	// the HandGrip target moves forward with it and every bar's best build is
+	// far outside the oval at maximum reach.
 	want := []barOptionRow{
-		{barFLX12x15, "120 mm, -7°", "0 mm", "0.93", "64.5"},
-		{barAlloy50, "120 mm, -30°", "0 mm", "0.61", "64.3"},
-		{barFLX12x15, "120 mm, -10°", "0 mm", "0.43", "63.8"},
-		{barFLX16x30, "120 mm, -20°", "0 mm", "0.96", "63.7"},
-		{barAlloy50, "120 mm, -30°", "5 mm", "0.98", "63.6"},
+		{barFLX12x30, "120 mm, -30°", "0 mm", "2.19", "40.5"},
+		{barFLX12x30, "120 mm, -30°", "5 mm", "2.37", "40.5"},
+		{barFLX12x15, "120 mm, -20°", "0 mm", "2.40", "40.5"},
+		{barFLX12x30, "120 mm, -20°", "0 mm", "2.49", "40.5"},
+		{"SQlab 3OX 12°, 45 mm rise (780 mm)", "120 mm, -30°", "0 mm", "2.53", "40.5"},
 	}
 	assertBarOptionRows(t, doc, want)
-	if got := buildCell(doc.Find(`tr[data-build-rank="1"]`), "tier"); got != "Fits grip" {
-		t.Errorf("row 1 tier = %q, want Fits grip", got)
+	if got := buildCell(doc.Find(`tr[data-build-rank="1"]`), "tier"); got != "Fits neither" {
+		t.Errorf("row 1 tier = %q, want Fits neither", got)
 	}
 
 	const rowTwoApply = `tr[data-build-rank="2"] a[data-build-apply]`
 	q := hrefQuery(t, doc, rowTwoApply)
 	for name, value := range map[string]string{
-		"bar": "sqlab311_20_16_50", "bar_options": "all", "stem_length": "120", "stem_angle": "-30",
-		"spacers": "0", "bar_roll": "0", "rail_offset": "15", "brp_x": "-219", "grip_x": "481",
+		"bar": "sqlab311_flx_12_30", "bar_options": "all", "stem_length": "120", "stem_angle": "-30",
+		"spacers": "5", "bar_roll": "0", "rail_offset": "15", "brp_x": "-219", "grip_x": "481",
 	} {
 		if got := q.Get(name); got != value {
 			t.Errorf("row 2 apply %s = %q, want %q", name, got, value)
@@ -2277,7 +2280,7 @@ func TestBikeWorkbenchFitsBuildsAcrossAllBars(t *testing.T) {
 	t.Run("apply row two", func(t *testing.T) {
 		href, _ := doc.Find(rowTwoApply).Attr("href")
 		applied := loadBikeDoc(t, href)
-		assertSelectedHandlebar(t, applied, "sqlab311_20_16_50")
+		assertSelectedHandlebar(t, applied, "sqlab311_flx_12_30")
 		assertSelectedBarOptions(t, applied, "all")
 		assertBarOptionRows(t, applied, want)
 	})
@@ -2417,7 +2420,7 @@ func TestBikeWorkbenchAppliesFreeScoredBuild(t *testing.T) {
 func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726")
 	row := doc.Find(`tr[data-build-rank="1"]`)
-	for name, want := range map[string]string{"tier": "Fits neither", "score": "54.0", "brp-miss": "(-32.5, +0.0) mm"} {
+	for name, want := range map[string]string{"tier": "Fits neither", "score": "46.7", "brp-miss": "(-32.5, +0.0) mm"} {
 		if got := buildCell(row, name); got != want {
 			t.Errorf("row 1 %s = %q, want %q", name, got, want)
 		}
@@ -2962,12 +2965,16 @@ func TestBikeWorkbenchFitsBuildsAcrossAllForks(t *testing.T) {
 func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&fork_options=all&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726")
 	cells := []string{"fork", "stem", "spacers", "score"}
+	// Every fork's saddle stops at the rail limit forward of the BRP target,
+	// which moves the HandGrip target forward with it (by 41 to 56 mm). Every
+	// build then reaches at maximum stem length and the forks rank by how
+	// little the moved target pulls away.
 	want := [][]string{
-		{forkFirestarter, "120 mm, -17°", "0 mm", "67.1", "0.0"},
-		{forkKrampus483, "120 mm, -20°", "0 mm", "64.0", "0.0"},
-		{forkFirestarter, "120 mm, -20°", "0 mm", "63.6", "0.0"},
-		{forkSklar, "120 mm, -20°", "0 mm", "63.3", "0.0"},
-		{forkFirestarter, "120 mm, -20°", "5 mm", "62.7", "0.0"},
+		{forkFirestarter, "120 mm, -30°", "0 mm", "46.3", "0.0"},
+		{forkSklar, "120 mm, -30°", "0 mm", "46.2", "0.0"},
+		{forkKrampus483, "120 mm, -30°", "0 mm", "46.9", "0.0"},
+		{"RockShox SID 100mm, 15% sag (491/51)", "120 mm, -30°", "0 mm", "46.7", "0.0"},
+		{"ENVE Mountain Carbon Boost (492/52)", "120 mm, -30°", "0 mm", "46.6", "0.0"},
 	}
 	assertForkOptionRows(t, doc, cells, "Saddle BRP X", want)
 	if got := buildCell(doc.Find(`tr[data-build-rank="1"]`), "brp-miss"); got != "(-41.2, +0.0) mm" {
@@ -3011,11 +3018,11 @@ func TestBikeWorkbenchForkOptionsAndBarOptions(t *testing.T) {
 		fox36SL20 = "Fox 36 SL 120mm, 20% sag (512/44)"
 	)
 	assertForkOptionRows(t, doc, []string{"bar", "fork", "stem", "spacers", "score"}, "", [][]string{
-		{flx12x15, fox36SL20, "120 mm, -17°", "0 mm", "66.5"},
-		{flx12x15, fox36SL20, "120 mm, -20°", "0 mm", "63.0"},
-		{threeOx45, fox36SL20, "120 mm, -30°", "0 mm", "62.9"},
-		{flx12x30, fox36SL20, "120 mm, -30°", "5 mm", "62.9"},
-		{flx12x30, fox36SL20, "120 mm, -30°", "10 mm", "62.7"},
+		{flx12x30, fox36SL20, "120 mm, -30°", "0 mm", "59.4"},
+		{flx12x30, fox36SL20, "120 mm, -30°", "5 mm", "57.2"},
+		{flx12x15, fox36SL20, "120 mm, -20°", "0 mm", "56.4"},
+		{"SQlab 3OX 12°, 30 mm rise (780 mm)", fox36SL20, "120 mm, -30°", "0 mm", "54.4"},
+		{threeOx45, fox36SL20, "120 mm, -30°", "0 mm", "53.8"},
 	})
 }
 
@@ -3633,7 +3640,7 @@ func TestBikeSubmittedBuildScore(t *testing.T) {
 		t.Errorf("tier = %q, want fits_neither", got)
 	}
 	for name, want := range map[string]string{
-		"submitted-score": "47.7", "submitted-oval-r": "9.19", "submitted-brp-miss": "(-46.3, +41.2) mm",
+		"submitted-score": "47.7", "submitted-oval-r": "15.20", "submitted-brp-miss": "(-46.3, +41.2) mm",
 	} {
 		if got := metricText(doc, name); got != want {
 			t.Errorf("default %s = %q, want %q", name, got, want)
@@ -4050,5 +4057,39 @@ func TestBikeSelectedInsertionWarning(t *testing.T) {
 				t.Errorf("warning = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// A saddle held off its BRP target carries the HandGrip target with it, and
+// the cockpit readout and diagram tooltip say so; with no BRP target nothing
+// moves.
+func TestBikeWorkbenchSaysGripTargetMovedWithSaddle(t *testing.T) {
+	doc := loadBikeDoc(t, "/bike")
+	const want = "moved with the saddle by (+46.3, -41.2) mm"
+	if got := metricText(doc, "fit-grip-shift"); !strings.Contains(got, want) {
+		t.Errorf("fit-grip-shift = %q, want it to contain %q", got, want)
+	}
+	title := strings.TrimSpace(doc.Find(`[data-target-marker="grip"] title`).Text())
+	if !strings.Contains(title, want) {
+		t.Errorf("grip marker title = %q, want it to contain %q", title, want)
+	}
+
+	// The fitted saddle stops at the rail limit 19.5 mm forward of the BRP
+	// target (-219, 713.1), so the fitted cockpit aims 19.5 mm forward of the
+	// entered HandGrip (481, 726).
+	if x, y := metricText(doc, "fit-grip-target-x"), metricText(doc, "fit-grip-target-y"); x != "500.5" || y != "726.0" {
+		t.Errorf("fitted grip target = (%s, %s), want (500.5, 726.0)", x, y)
+	}
+
+	doc = loadBikeDoc(t, "/bike?brp=off")
+	if x, y := metricText(doc, "fit-grip-target-x"), metricText(doc, "fit-grip-target-y"); x != "481.0" || y != "726.0" {
+		t.Errorf("fitted grip target without BRP = (%s, %s), want the entered (481.0, 726.0)", x, y)
+	}
+	if n := doc.Find(`[data-metric="fit-grip-shift"]`).Length(); n != 0 {
+		t.Errorf("fit-grip-shift present without a BRP target")
+	}
+	title = strings.TrimSpace(doc.Find(`[data-target-marker="grip"] title`).Text())
+	if strings.Contains(title, "moved with the saddle") {
+		t.Errorf("grip marker title = %q, want no saddle-move note without a BRP target", title)
 	}
 }

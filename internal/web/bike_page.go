@@ -549,9 +549,18 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 		}
 	}
 	if grip := fitting.Target.HandGrip; grip != nil {
-		miss := bike.Handlebar.HandGrip.Origin().OffsetTo(*grip)
+		// The submitted build is judged against the target coupled to its own
+		// saddle, matching its score.
+		coupled, _ := fitting.Target.CoupledHandGrip(bike.Saddle.BRP.Origin())
+		miss := bike.Handlebar.HandGrip.Origin().OffsetTo(coupled)
+		// The fitted cockpit aims at the target coupled to the fitted saddle,
+		// which differs from the submitted build's when the saddle fit moved it.
+		fittedTarget, _ := fitting.Target.CoupledHandGrip(fitting.Placement.Saddle.BRP.Origin())
+		fittedMiss, _ := fitting.GripMiss()
 		fv.Cockpit = &cockpitFittingView{
 			TargetX: grip.X(), TargetY: grip.Y(),
+			ShiftNote:     gripShiftNote(*grip, coupled),
+			FittedTargetX: fittedTarget.X(), FittedTargetY: fittedTarget.Y(), FittedMissMm: fittedMiss.Norm(),
 			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
 			SpacersMm:       fitted.SpacersMm,
 			MaxSpacersMm:    bike.Bounds.StemSpacers.Max,

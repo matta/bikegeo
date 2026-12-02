@@ -527,7 +527,12 @@ func TestApplyFittingBothLandmarksMatchSingleFits(t *testing.T) {
 		t.Fatalf("LimitedBy = %v, want %v", both.LimitedBy, want)
 	}
 	saddle := mustFit(t, setup, fitReportBRP)
-	cockpit := mustFitGrip(t, setup, fitReportGrip)
+	// The hand target moves with the rail-limited saddle, so the combined
+	// cockpit matches a grip-only fit to the entered target shifted by the
+	// saddle's BRP miss.
+	brpMiss, _ := saddle.BrpMiss()
+	coupledGrip := pose.NewPoint(bounds.DynamicWorld, fitReportGrip.X()-brpMiss.X(), fitReportGrip.Y()-brpMiss.Y())
+	cockpit := mustFitGrip(t, setup, coupledGrip)
 	ext, rail := fittedValues(both)
 	sExt, sRail := fittedValues(saddle)
 	spacers, length := stemValues(both)
@@ -776,4 +781,65 @@ func TestFitPostSetbackRedshiftForwardLimit(t *testing.T) {
 	}
 	assertNear(t, "held setback", held.SetbackMm, 1.993870, 1e-6)
 	assertNear(t, "held insertion", held.Placement.Settings.PostInsertMm, 100.191488, 1e-6)
+}
+
+func TestCoupledHandGrip(t *testing.T) {
+	at := func(x, y float64) pose.Point { return pose.NewPoint(bounds.DynamicWorld, x, y) }
+	brpTarget, gripTarget := at(-219, 713.1), at(481, 726)
+
+	t.Run("no HandGrip target", func(t *testing.T) {
+		got, ok := assembly.FitTarget{BRP: &brpTarget}.CoupledHandGrip(at(-200, 700))
+		if ok {
+			t.Fatalf("ok = true, point %v; want false", got)
+		}
+	})
+	t.Run("no BRP target leaves HandGrip unchanged", func(t *testing.T) {
+		got, ok := assembly.FitTarget{HandGrip: &gripTarget}.CoupledHandGrip(at(-200, 700))
+		if !ok || got != gripTarget {
+			t.Fatalf("got %v, %v; want %v, true", got, ok, gripTarget)
+		}
+	})
+	t.Run("saddle on target leaves HandGrip unchanged", func(t *testing.T) {
+		got, ok := assembly.FitTarget{BRP: &brpTarget, HandGrip: &gripTarget}.CoupledHandGrip(brpTarget)
+		if !ok {
+			t.Fatal("ok = false")
+		}
+		assertNear(t, "x", got.X(), gripTarget.X(), 1e-12)
+		assertNear(t, "y", got.Y(), gripTarget.Y(), 1e-12)
+	})
+	t.Run("displaced saddle carries HandGrip by the same displacement", func(t *testing.T) {
+		dx, dy := -53.4, -12.25
+		got, ok := assembly.FitTarget{BRP: &brpTarget, HandGrip: &gripTarget}.CoupledHandGrip(at(brpTarget.X()+dx, brpTarget.Y()+dy))
+		if !ok {
+			t.Fatal("ok = false")
+		}
+		assertNear(t, "x", got.X(), gripTarget.X()+dx, 1e-12)
+		assertNear(t, "y", got.Y(), gripTarget.Y()+dy, 1e-12)
+	})
+}
+
+// A rail-limited saddle leaves its BRP off target, so the cockpit is fit to
+// the HandGrip target shifted by that miss and GripMiss measures against the
+// shifted target while Target still echoes the entered one.
+func TestFittingGripMissUsesCoupledTarget(t *testing.T) {
+	brp, grip := fitReportBRP, fitReportGrip
+	fit, err := applyFitting(fenrirFittingSetup(), assembly.FitTarget{BRP: &brp, HandGrip: &grip})
+	if err != nil {
+		t.Fatal(err)
+	}
+	brpMiss, _ := fit.BrpMiss()
+	if brpMiss.Norm() < 50 {
+		t.Fatalf("BRP miss %v mm: saddle is not limited, test premise broken", brpMiss.Norm())
+	}
+	if *fit.Target.HandGrip != grip {
+		t.Fatalf("Target.HandGrip = %v, want the entered %v", *fit.Target.HandGrip, grip)
+	}
+	placedGrip := fit.Placement.Handlebar.HandGrip.Origin()
+	miss, ok := fit.GripMiss()
+	if !ok {
+		t.Fatal("GripMiss ok = false")
+	}
+	// Independent arithmetic: entered target − BRP miss − placed HandGrip.
+	assertNear(t, "miss.X", miss.X(), grip.X()-brpMiss.X()-placedGrip.X(), 1e-9)
+	assertNear(t, "miss.Y", miss.Y(), grip.Y()-brpMiss.Y()-placedGrip.Y(), 1e-9)
 }

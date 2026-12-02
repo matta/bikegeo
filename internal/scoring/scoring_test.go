@@ -271,8 +271,16 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		setup.Saddle.RailOffsetMm = fit.Placement.Settings.RailOffsetMm
 		setup = withCockpit(setup, 70, 0, 10)
 		b := mustBuild(t, setup)
-		g := b.DynamicHandlebar().HandGrip.Origin()
+		// The hand target moves with the saddle, which sits off its BRP target
+		// here. Enter the target that moves onto the placed HandGrip so grip
+		// R stays 0 and the BRP attributes are isolated.
+		placedGrip := b.DynamicHandlebar().HandGrip.Origin()
+		placedBrp := b.SeatedFrameset().DynamicSaddle().BRP.Origin()
+		g := pose.NewPoint(bounds.DynamicWorld,
+			placedGrip.X()+(brp.X()-placedBrp.X()),
+			placedGrip.Y()+(brp.Y()-placedBrp.Y()))
 		s := mustScore(t, b, assembly.FitTarget{HandGrip: &g, BRP: &brp}, 100)
+		assertNear(t, c.name+" grip R", s.GripR, 0, tol)
 		if s.Tier != c.tier {
 			t.Errorf("%s tier = %v, want %v", c.name, s.Tier, c.tier)
 		}
