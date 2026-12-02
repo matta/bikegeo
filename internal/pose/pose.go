@@ -25,6 +25,12 @@
 //     Turn, and Face chain fluently as methods. Anchor(childSystem) returns a
 //     rigid Transform mapping childSystem into the parent Pose's
 //     CoordinateSystem.
+//
+//  4. Origin-free Rotation: a Rotation maps Vectors (never Points or Poses)
+//     from coordinate system Src into Dst by turning them through the angle
+//     between the two systems' +X axes. It names a change of axes that has no
+//     meaningful datum origin, such as carrying a displacement measured along
+//     a seatpost shaft into a world, without inventing a fake origin.
 package pose
 
 import (
@@ -127,6 +133,17 @@ func (d Deg) sincos() (sin, cos float64) {
 
 func (d Deg) tan() float64 {
 	return math.Tan(d.rad())
+}
+
+// Wrapped returns the angle equivalent to d modulo a full turn, in
+// [−180°, 180°). Two headings point the same way exactly when the wrapped
+// difference between them is zero.
+func (d Deg) Wrapped() Deg {
+	wrapped := Deg(math.Mod(float64(d)+180, 360))
+	if wrapped < 0 {
+		wrapped += 360
+	}
+	return wrapped - 180
 }
 
 // Heading is an absolute orientation angle in degrees within a specific
@@ -589,5 +606,94 @@ func Compose(ab, bc Transform) Transform {
 		cos:    ab.cos*bc.cos - ab.sin*bc.sin,
 		sin:    ab.sin*bc.cos + ab.cos*bc.sin,
 		rotDeg: ab.rotDeg + bc.rotDeg,
+	}
+}
+
+// Rotation is an origin-free 2D change of axes mapping displacement Vectors
+// from coordinate system Src into coordinate system Dst. Because it carries no
+// translation, it cannot map Points or Poses; use a Transform when both
+// systems' datum origins are meaningful. The zero value is invalid.
+type Rotation struct {
+	src, dst CoordinateSystem
+	cos, sin float64
+}
+
+// UnsafeNewRotation declares that src's +X axis points along srcHeadingInDst in
+// dst. It is an unchecked axiom about how two coordinate systems are turned
+// relative to each other, so prefer deriving a Rotation from a Transform,
+// Inverse, or ComposeRotation. It panics if either system is invalid or
+// src == dst.
+func UnsafeNewRotation(src, dst CoordinateSystem, srcHeadingInDst Deg) Rotation {
+	requireValidSystem(src)
+	requireValidSystem(dst)
+	if src == dst {
+		panic(fmt.Sprintf("pose: UnsafeNewRotation requires distinct coordinate systems (%s == %s)", src, dst))
+	}
+	sin, cos := srcHeadingInDst.sincos()
+	requireFiniteRotation(cos, sin)
+	return Rotation{src: src, dst: dst, cos: cos, sin: sin}
+}
+
+// Src returns r's source coordinate system.
+func (r Rotation) Src() CoordinateSystem {
+	return r.src
+}
+
+// Dst returns r's destination coordinate system.
+func (r Rotation) Dst() CoordinateSystem {
+	return r.dst
+}
+
+// ApplyVector expresses displacement vector v (in r.Src()) in r.Dst(). Its
+// length is unchanged.
+func (r Rotation) ApplyVector(v Vector) Vector {
+	requireValidSystem(r.dst)
+	requireSameSystem(v.system, r.src)
+	return Vector{
+		x:      v.x*r.cos - v.y*r.sin,
+		y:      v.x*r.sin + v.y*r.cos,
+		system: r.dst,
+	}
+}
+
+// Inverse returns the rotation mapping r.Dst() back into r.Src().
+func (r Rotation) Inverse() Rotation {
+	requireValidSystem(r.src)
+	requireValidSystem(r.dst)
+	return Rotation{src: r.dst, dst: r.src, cos: r.cos, sin: -r.sin}
+}
+
+// ComposeRotation chains ab (A → B) with bc (B → C) to produce the composite
+// rotation (A → C).
+func ComposeRotation(ab, bc Rotation) Rotation {
+	requireValidSystem(ab.src)
+	requireValidSystem(ab.dst)
+	requireValidSystem(bc.src)
+	requireValidSystem(bc.dst)
+	if ab.dst != bc.src {
+		panic(fmt.Sprintf("pose: rotation compose mismatch (%s → %s cannot compose with %s → %s)", ab.src, ab.dst, bc.src, bc.dst))
+	}
+	return Rotation{
+		src: ab.src,
+		dst: bc.dst,
+		cos: ab.cos*bc.cos - ab.sin*bc.sin,
+		sin: ab.sin*bc.cos + ab.cos*bc.sin,
+	}
+}
+
+// Rotation returns t without its translation: the origin-free rotation mapping
+// Vectors from t.Src() into t.Dst() exactly as t.ApplyVector does.
+func (t Transform) Rotation() Rotation {
+	requireValidSystem(t.src)
+	requireValidSystem(t.dst)
+	requireFiniteRotation(t.cos, t.sin)
+	return Rotation{src: t.src, dst: t.dst, cos: t.cos, sin: t.sin}
+}
+
+// requireFiniteRotation panics when a rotation's coefficients came from a NaN
+// or infinite angle, which would turn every vector into (NaN, NaN).
+func requireFiniteRotation(cos, sin float64) {
+	if math.IsNaN(cos) || math.IsNaN(sin) || math.IsInf(cos, 0) || math.IsInf(sin, 0) {
+		panic("pose: rotation angle must be finite")
 	}
 }

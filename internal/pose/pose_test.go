@@ -380,3 +380,89 @@ func TestPoseMarshalJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestRotation(t *testing.T) {
+	postToWorld := pose.UnsafeNewRotation(postLocal, testWorld, 104.75)
+	worldToStatic := pose.UnsafeNewRotation(testWorld, staticWorld, -2.5)
+	if postToWorld.Src() != postLocal || postToWorld.Dst() != testWorld {
+		t.Fatalf("rotation coordinate systems = %s → %s", postToWorld.Src(), postToWorld.Dst())
+	}
+
+	sag := pose.NewVector(postLocal, -4.3, 5.5)
+	inWorld := postToWorld.ApplyVector(sag)
+	if inWorld.CoordinateSystem() != testWorld {
+		t.Fatalf("ApplyVector system = %s, want %s", inWorld.CoordinateSystem(), testWorld)
+	}
+	assertNear(t, "norm preserved", inWorld.Norm(), sag.Norm(), 1e-12)
+	sagHeading, _ := sag.Heading()
+	worldHeading, _ := inWorld.Heading()
+	turn := math.Mod(float64(worldHeading.Deg()-sagHeading.Deg())+360, 360)
+	assertNear(t, "turned by the rotation angle", turn, 104.75, 1e-12)
+
+	inv := postToWorld.Inverse()
+	if inv.Src() != testWorld || inv.Dst() != postLocal {
+		t.Fatalf("inverse coordinate systems = %s → %s", inv.Src(), inv.Dst())
+	}
+	assertNear(t, "round trip", inv.ApplyVector(inWorld).Sub(sag).Norm(), 0, 1e-12)
+
+	composed := pose.ComposeRotation(postToWorld, worldToStatic)
+	if composed.Src() != postLocal || composed.Dst() != staticWorld {
+		t.Fatalf("composed coordinate systems = %s → %s", composed.Src(), composed.Dst())
+	}
+	sequential := worldToStatic.ApplyVector(postToWorld.ApplyVector(sag))
+	assertNear(t, "composed vs. sequential", composed.ApplyVector(sag).Sub(sequential).Norm(), 0, 1e-12)
+	direct := pose.UnsafeNewRotation(postLocal, staticWorld, 104.75-2.5)
+	assertNear(t, "composed vs. summed angle", composed.ApplyVector(sag).Sub(direct.ApplyVector(sag)).Norm(), 0, 1e-12)
+
+	// A Transform's Rotation turns vectors exactly as the Transform does and
+	// ignores its translation.
+	transform := pose.NewPose(pose.NewPoint(testWorld, 63, -147), 104.75).Anchor(postLocal)
+	fromTransform := transform.Rotation()
+	if fromTransform.Src() != postLocal || fromTransform.Dst() != testWorld {
+		t.Fatalf("Transform.Rotation systems = %s → %s", fromTransform.Src(), fromTransform.Dst())
+	}
+	assertNear(t, "Transform.Rotation vs. ApplyVector", fromTransform.ApplyVector(sag).Sub(transform.ApplyVector(sag)).Norm(), 0, 1e-12)
+	assertNear(t, "Transform.Rotation vs. UnsafeNewRotation", fromTransform.ApplyVector(sag).Sub(inWorld).Norm(), 0, 1e-12)
+	assertNear(t, "Inverse Transform.Rotation", transform.Inverse().Rotation().ApplyVector(inWorld).Sub(inv.ApplyVector(inWorld)).Norm(), 0, 1e-12)
+}
+
+func TestRotationNegativeSafeguards(t *testing.T) {
+	var zeroSystem pose.CoordinateSystem
+	var zeroRotation pose.Rotation
+	var zeroTransform pose.Transform
+	postToWorld := pose.UnsafeNewRotation(postLocal, testWorld, 30)
+
+	assertPanicsWith(t, "UnsafeNewRotation zero src", "uninitialized zero-value CoordinateSystem", func() { _ = pose.UnsafeNewRotation(zeroSystem, testWorld, 0) })
+	assertPanicsWith(t, "UnsafeNewRotation zero dst", "uninitialized zero-value CoordinateSystem", func() { _ = pose.UnsafeNewRotation(testWorld, zeroSystem, 0) })
+	assertPanicsWith(t, "UnsafeNewRotation same system", "distinct coordinate systems", func() { _ = pose.UnsafeNewRotation(testWorld, testWorld, 0) })
+	assertPanicsWith(t, "UnsafeNewRotation NaN angle", "rotation angle must be finite", func() { _ = pose.UnsafeNewRotation(postLocal, testWorld, pose.Deg(math.NaN())) })
+	assertPanicsWith(t, "UnsafeNewRotation infinite angle", "rotation angle must be finite", func() { _ = pose.UnsafeNewRotation(postLocal, testWorld, pose.Deg(math.Inf(1))) })
+	assertPanicsWith(t, "Transform.Rotation NaN angle", "rotation angle must be finite", func() {
+		_ = pose.NewTransform(postLocal, testWorld, pose.Origin(testWorld), pose.Deg(math.NaN())).Rotation()
+	})
+	assertPanicsWith(t, "Transform.Rotation infinite angle", "rotation angle must be finite", func() {
+		_ = pose.NewTransform(postLocal, testWorld, pose.Origin(testWorld), pose.Deg(math.Inf(-1))).Rotation()
+	})
+	assertPanicsWith(t, "zero Rotation.ApplyVector", "uninitialized zero-value CoordinateSystem", func() { _ = zeroRotation.ApplyVector(pose.NewVector(testWorld, 1, 0)) })
+	assertPanicsWith(t, "zero Rotation.Inverse", "uninitialized zero-value CoordinateSystem", func() { _ = zeroRotation.Inverse() })
+	assertPanicsWith(t, "zero Transform.Rotation", "uninitialized zero-value CoordinateSystem", func() { _ = zeroTransform.Rotation() })
+	assertPanicsWith(t, "ApplyVector zero vector", "uninitialized zero-value CoordinateSystem", func() { _ = postToWorld.ApplyVector(pose.Vector{}) })
+	assertPanicsWith(t, "ApplyVector wrong system", "coordinate system mismatch", func() { _ = postToWorld.ApplyVector(pose.NewVector(testWorld, 1, 0)) })
+	assertPanicsWith(t, "ComposeRotation zero", "uninitialized zero-value CoordinateSystem", func() { _ = pose.ComposeRotation(postToWorld, zeroRotation) })
+	assertPanicsWith(t, "ComposeRotation mismatch", "rotation compose mismatch", func() {
+		_ = pose.ComposeRotation(postToWorld, pose.UnsafeNewRotation(cradleLocal, staticWorld, 0))
+	})
+}
+
+func TestDegWrapped(t *testing.T) {
+	for _, tc := range []struct{ in, want pose.Deg }{
+		{0, 0}, {360, 0}, {-360, 0}, {720, 0}, {-2, -2}, {358, -2}, {179, 179}, {180, -180}, {-180, -180}, {-190, 170}, {540, -180},
+	} {
+		if got := tc.in.Wrapped(); got != tc.want {
+			t.Errorf("Deg(%v).Wrapped() = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+	if got := pose.Deg(math.NaN()).Wrapped(); !math.IsNaN(float64(got)) {
+		t.Errorf("Deg(NaN).Wrapped() = %v, want NaN", got)
+	}
+}

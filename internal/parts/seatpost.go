@@ -38,6 +38,63 @@ type RailClampPort struct {
 	ClampLengthMm  float64
 }
 
+// requireCollarInFrame panics unless s.CollarInFrame maps SeatTubeCollar into
+// FrameLocal.
+func (s SeatTubeSocket) requireCollarInFrame() {
+	if !s.CollarInFrame.Src().Valid() || !s.CollarInFrame.Dst().Valid() {
+		panic("parts: SeatTubeSocket.CollarInFrame has invalid CoordinateSystem")
+	}
+	if s.CollarInFrame.Src() != SeatTubeCollar || s.CollarInFrame.Dst() != FrameLocal {
+		panic(fmt.Sprintf("parts: SeatTubeSocket.CollarInFrame must map %s → %s, got %s → %s",
+			SeatTubeCollar, FrameLocal, s.CollarInFrame.Src(), s.CollarInFrame.Dst()))
+	}
+}
+
+// PostRotationInFrame returns the origin-free rotation carrying SeatpostLocal
+// vectors into FrameLocal. A seatpost slides along the seat axis without
+// turning, so SeatpostLocal's +X always points up the shaft exactly as
+// SeatTubeCollar's +X does, whatever the insertion depth. That lets a
+// displacement measured on the post (such as its sag step) be expressed in the
+// frame before the post is clamped. It panics if s.CollarInFrame does not map
+// SeatTubeCollar into FrameLocal.
+func (s SeatTubeSocket) PostRotationInFrame() pose.Rotation {
+	s.requireCollarInFrame()
+	postInCollar := pose.UnsafeNewRotation(SeatpostLocal, SeatTubeCollar, 0)
+	return pose.ComposeRotation(postInCollar, s.CollarInFrame.Rotation())
+}
+
+// PostSagStep returns the displacement in SeatpostLocal that moves post's
+// rail-clamp pivot from its Static position to its Dynamic position: (0, 0)
+// for a rigid post, the linkage chord for a parallelogram suspension post.
+// Because the head translates without turning relative to the shaft, everything
+// clamped to it (rails, saddle, BRP) moves by this same displacement. It
+// returns an error if either rail clamp is non-finite or invalid, or if the
+// head turns between Static and Dynamic, since a single displacement would
+// then not describe the saddle's motion. Headings a whole number of turns
+// apart (such as 0° and 360°) point the same way and do not count as turning. It panics if a rail clamp does not map
+// SeatpostCradle into SeatpostLocal.
+func PostSagStep(post Seatpost) (pose.Vector, error) {
+	if post == nil {
+		return pose.Vector{}, fmt.Errorf("seatpost must not be nil")
+	}
+	staticClamp := post.RailClamp(bounds.Static)
+	dynamicClamp := post.RailClamp(bounds.Dynamic)
+	if err := validateRailClampPort("static", staticClamp); err != nil {
+		return pose.Vector{}, err
+	}
+	if err := validateRailClampPort("dynamic", dynamicClamp); err != nil {
+		return pose.Vector{}, err
+	}
+	staticHeading := staticClamp.CradleInParent.HeadingInDst()
+	dynamicHeading := dynamicClamp.CradleInParent.HeadingInDst()
+	if turn := dynamicHeading.Sub(staticHeading).Wrapped(); turn != 0 {
+		return pose.Vector{}, fmt.Errorf("seatpost rail clamp turns %v° between static and dynamic, so its sag is not a pure displacement", turn)
+	}
+	staticOrigin := staticClamp.CradleInParent.OriginInDst()
+	dynamicOrigin := dynamicClamp.CradleInParent.OriginInDst()
+	return dynamicOrigin.Sub(staticOrigin), nil
+}
+
 func validatePostShaft(totalLengthMm, minInsertionMm, maxInsertionMm, setbackMm, railClampLengthMm float64) (bounds.BoundedRange, error) {
 	for _, v := range []float64{totalLengthMm, maxInsertionMm, minInsertionMm} {
 		if !isFinite(v) {
@@ -302,13 +359,7 @@ func MateSeatpost(socket SeatTubeSocket, post Seatpost) (*SeatpostDoF, error) {
 	if post == nil {
 		return nil, fmt.Errorf("seatpost must not be nil")
 	}
-	if !socket.CollarInFrame.Src().Valid() || !socket.CollarInFrame.Dst().Valid() {
-		panic("parts: SeatTubeSocket.CollarInFrame has invalid CoordinateSystem")
-	}
-	if socket.CollarInFrame.Src() != SeatTubeCollar || socket.CollarInFrame.Dst() != FrameLocal {
-		panic(fmt.Sprintf("parts: SeatTubeSocket.CollarInFrame must map %s → %s, got %s → %s",
-			SeatTubeCollar, FrameLocal, socket.CollarInFrame.Src(), socket.CollarInFrame.Dst()))
-	}
+	socket.requireCollarInFrame()
 	if !socket.AllowedInsertion.Valid() {
 		return nil, fmt.Errorf("seat tube socket allowed insertion range is invalid")
 	}

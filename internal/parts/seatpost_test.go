@@ -428,3 +428,103 @@ func TestMateSeatpostValidatesCustomImplementations(t *testing.T) {
 		_, _ = parts.MateSeatpost(socket, fakePost{totalLengthMm: 350, limits: goodLimits, staticClamp: badClamp, dynamicClamp: goodClamp})
 	})
 }
+
+func TestPostRotationInFrame(t *testing.T) {
+	collarInFrame := pose.NewPose(pose.NewPoint(parts.FrameLocal, -120, 470), 105).Anchor(parts.SeatTubeCollar)
+	frameRange, _ := bounds.NewBoundedRange(100, 290, "frame min insertion", "frame max insertion")
+	socket := parts.SeatTubeSocket{CollarInFrame: collarInFrame, AllowedInsertion: frameRange}
+
+	rotation := socket.PostRotationInFrame()
+	if rotation.Src() != parts.SeatpostLocal || rotation.Dst() != parts.FrameLocal {
+		t.Fatalf("PostRotationInFrame systems = %s → %s", rotation.Src(), rotation.Dst())
+	}
+
+	// The rotation matches the clamped post's full transform at any insertion.
+	post, err := parts.NewRigidPost(350, 100, 250, 12, 30)
+	if err != nil {
+		t.Fatalf("NewRigidPost: %v", err)
+	}
+	dof, err := parts.MateSeatpost(socket, post)
+	if err != nil {
+		t.Fatalf("MateSeatpost: %v", err)
+	}
+	step := pose.NewVector(parts.SeatpostLocal, -4.3, 5.5)
+	for _, insertionMm := range []float64{100, 175, 250} {
+		clamped, err := dof.Clamp(insertionMm)
+		if err != nil {
+			t.Fatalf("Clamp(%v): %v", insertionMm, err)
+		}
+		postInFrame := pose.Compose(clamped.PostInCollar(), socket.CollarInFrame)
+		assertNear(t, "rotation vs. clamped transform", rotation.ApplyVector(step).Sub(postInFrame.ApplyVector(step)).Norm(), 0, 1e-12)
+	}
+
+	assertPanics(t, "zero socket", func() { _ = parts.SeatTubeSocket{}.PostRotationInFrame() })
+	assertPanics(t, "wrong CollarInFrame Src", func() {
+		bad := pose.NewPose(pose.NewPoint(parts.FrameLocal, 0, 0), 105).Anchor(parts.SteererLocal)
+		_ = parts.SeatTubeSocket{CollarInFrame: bad, AllowedInsertion: frameRange}.PostRotationInFrame()
+	})
+}
+
+func TestPostSagStep(t *testing.T) {
+	rigid, err := parts.NewRigidPost(350, 100, 250, 12, 30)
+	if err != nil {
+		t.Fatalf("NewRigidPost: %v", err)
+	}
+	linkage, err := parts.NewLinkagePost(350, 100, 250, 7, 30, pose.NewVector(parts.SeatpostLocal, -4.3, 5.5))
+	if err != nil {
+		t.Fatalf("NewLinkagePost: %v", err)
+	}
+	for _, tc := range []struct {
+		name         string
+		post         parts.Seatpost
+		wantX, wantY float64
+	}{
+		{"rigid", rigid, 0, 0},
+		{"linkage", linkage, -4.3, 5.5},
+	} {
+		step, err := parts.PostSagStep(tc.post)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if step.CoordinateSystem() != parts.SeatpostLocal {
+			t.Errorf("%s: step system = %s, want %s", tc.name, step.CoordinateSystem(), parts.SeatpostLocal)
+		}
+		assertNear(t, tc.name+" step X", step.X(), tc.wantX, 1e-12)
+		assertNear(t, tc.name+" step Y", step.Y(), tc.wantY, 1e-12)
+	}
+
+	limits, _ := bounds.NewBoundedRange(100, 250, "post min", "post max")
+	cradle := func(x, y float64, turn pose.Deg) parts.RailClampPort {
+		return parts.RailClampPort{
+			CradleInParent: pose.NewTransform(parts.SeatpostCradle, parts.SeatpostLocal, pose.NewPoint(parts.SeatpostLocal, x, y), turn),
+			ClampLengthMm:  30,
+		}
+	}
+	tilting := fakePost{totalLengthMm: 350, limits: limits, staticClamp: cradle(350, 7, 0), dynamicClamp: cradle(346, 12, -2)}
+	if _, err := parts.PostSagStep(tilting); err == nil {
+		t.Error("tilting post: want error")
+	}
+	fullTurn := fakePost{totalLengthMm: 350, limits: limits, staticClamp: cradle(350, 7, 0), dynamicClamp: cradle(346, 12, 360)}
+	step, err := parts.PostSagStep(fullTurn)
+	if err != nil {
+		t.Errorf("full-turn cradle heading: %v", err)
+	} else {
+		assertNear(t, "full-turn step X", step.X(), -4, 1e-12)
+		assertNear(t, "full-turn step Y", step.Y(), 5, 1e-12)
+	}
+	nonFinite := fakePost{totalLengthMm: 350, limits: limits, staticClamp: cradle(350, 7, 0), dynamicClamp: cradle(math.NaN(), 12, 0)}
+	if _, err := parts.PostSagStep(nonFinite); err == nil {
+		t.Error("non-finite dynamic cradle: want error")
+	}
+	if _, err := parts.PostSagStep(nil); err == nil {
+		t.Error("nil post: want error")
+	}
+	assertPanics(t, "wrong clamp CoordinateSystem", func() {
+		bad := parts.RailClampPort{
+			CradleInParent: pose.NewTransform(parts.SteererLocal, parts.FrameLocal, pose.Origin(parts.FrameLocal), 0),
+			ClampLengthMm:  30,
+		}
+		_, _ = parts.PostSagStep(fakePost{totalLengthMm: 350, limits: limits, staticClamp: bad, dynamicClamp: cradle(350, 7, 0)})
+	})
+}
