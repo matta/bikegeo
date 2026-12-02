@@ -253,8 +253,8 @@ func TestChartAllowances(t *testing.T) {
 	}
 }
 
-// TestForkListsPlace places every size with every listed fork at every
-// enumerated sag, plus its basis fork.
+// TestForkListsPlace places every size with every listed fork at its travel
+// class's seated sag, plus its basis fork.
 func TestForkListsPlace(t *testing.T) {
 	placements, bases := 0, 0
 	for _, f := range catalog.Frames() {
@@ -264,11 +264,7 @@ func TestForkListsPlace(t *testing.T) {
 				t.Fatalf("%s/%s InstalledFrame: %v", f.ID, s.Name, err)
 			}
 			for _, opt := range f.ForkOptions() {
-				sags := []float64{0}
-				if opt.Fork.Travel.IsSuspension() {
-					sags = opt.Fork.Travel.SagPcts()
-				}
-				for _, sag := range sags {
+				for _, sag := range []float64{opt.Fork.Travel.SeatedSagPct()} {
 					fork, err := opt.PhysicalFork(sag)
 					if err != nil {
 						t.Errorf("%s/%s with %s at %v%% sag: %v", f.ID, s.Name, opt.ID(), sag, err)
@@ -297,8 +293,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 2821 || bases != 112 {
-		t.Errorf("got %d fork-list and %d basis placements, want 2821 and 112", placements, bases)
+	if placements != 1355 || bases != 112 {
+		t.Errorf("got %d fork-list and %d basis placements, want 1355 and 112", placements, bases)
 	}
 }
 
@@ -522,7 +518,7 @@ func TestCompatibleForksRules(t *testing.T) {
 
 	fenrir := mustFrame(t, "otso-fenrir-stainless")
 	fenrirGot := compatibleIDs(fenrir)
-	wantFenrirPrefix := []string{"lithic_carbon_mountain", "enve_mountain_boost", "sid_100", "fox34_120"}
+	wantFenrirPrefix := []string{"lithic_carbon_mountain", "enve_mountain_boost", "sid_100", "sid_d1_110", "fox34_120"}
 	if len(fenrirGot) < len(wantFenrirPrefix) || !slices.Equal(fenrirGot[:len(wantFenrirPrefix)], wantFenrirPrefix) {
 		t.Errorf("otso-fenrir-stainless compatible forks prefix = %v, want %v", fenrirGot, wantFenrirPrefix)
 	}

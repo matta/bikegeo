@@ -171,7 +171,7 @@ func fixtureRequest() compare.Request {
 		DynamicBarRoll:    0,
 		Target:            assembly.FitTarget{BRP: &brp, HandGrip: &grip},
 		Weights: scoring.ScoreWeights{
-			HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3, ForkSag: 3,
+			HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3,
 			Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, LeveledBbDrop: 1, Trail: 1,
 		},
 		TopPerFrame: 0,
@@ -246,20 +246,20 @@ func TestRankFullFixture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Rank: %v", err)
 	}
-	if ranking.RowCount != 26 {
-		t.Fatalf("RowCount = %d, want 26", ranking.RowCount)
+	if ranking.RowCount != 14 {
+		t.Fatalf("RowCount = %d, want 14", ranking.RowCount)
 	}
-	if ranking.Evaluated != 1820 {
-		t.Fatalf("Evaluated = %d, want 1820", ranking.Evaluated)
+	if ranking.Evaluated != 980 {
+		t.Fatalf("Evaluated = %d, want 980", ranking.Evaluated)
 	}
 	for i, row := range ranking.Rows {
 		if row.Evaluated != 70 {
 			t.Fatalf("row %d Evaluated = %d, want 70", i, row.Evaluated)
 		}
 	}
-	assertNear(t, "row 1 RailOffsetMm", ranking.Rows[0].Build.Placement.Settings.RailOffsetMm, 13.233528556, 1e-9)
-	if len(ranking.Rows) != 26 {
-		t.Fatalf("len(Rows) = %d, want 26", len(ranking.Rows))
+	assertNear(t, "row 1 RailOffsetMm", ranking.Rows[0].Build.Placement.Settings.RailOffsetMm, 15, 1e-9)
+	if len(ranking.Rows) != 14 {
+		t.Fatalf("len(Rows) = %d, want 14", len(ranking.Rows))
 	}
 	checkRow := func(idx int, frameID, size, forkID string, sagPct float64, tier scoring.FitTier, total, gripR, stemLen float64, stemAng pose.Deg, spacers float64) {
 		t.Helper()
@@ -267,18 +267,14 @@ func TestRankFullFixture(t *testing.T) {
 			{frameID, size, forkID, sagPct, tier, total, gripR, stemLen, stemAng, spacers, false, 0},
 		})
 	}
-	checkRow(0, krampusFrameID, "XL", foxForkID, 15, scoring.FitsAll, 82.452936740, 0.309902, 110, -17, 5)
-	checkRow(1, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 82.106516583, 0.227208, 110, -17, 10)
-	checkRow(2, krampusFrameID, "XL", foxFork51ID, 15, scoring.FitsAll, 81.523275, 0.241906, 110, -17, 5)
-	checkRow(3, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 80.791144, 0.121191, 110, -17, 10)
-	checkRow(4, krampusFrameID, "XL", foxForkID, 25, scoring.FitsAll, 80.746547, 0.186563, 110, -17, 15)
-	checkRow(5, krampusFrameID, "L", foxFork51ID, 20, scoring.FitsAll, 79.999233201, 0.909793, 120, -10, 0)
-	checkRow(7, krampusFrameID, "XL", foxFork51ID, 25, scoring.FitsAll, 79.288241860, 0.007809, 110, -17, 15)
-	checkRow(9, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 79.214499438, 1.015032, 120, -17, 5)
-	checkRow(12, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 76.190962862, 0.741170, 90, -17, 15)
-	checkRow(14, fenrirFrameID, "XL", sidForkID, 20, scoring.FitsGrip, 67.579301041, 0.578741, 120, -30, 0)
-	checkRow(21, fenrirFrameID, "L", sidForkID, 20, scoring.FitsNeither, 57.346490015, 1.616431, 120, -20, 0)
-	checkRow(25, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 52.965326725, 1.897639, 120, -30, 0)
+	checkRow(0, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 80.897752513, 0.227208, 110, -17, 10)
+	checkRow(1, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 79.459062959, 0.121191, 110, -17, 10)
+	checkRow(2, krampusFrameID, "L", foxFork51ID, 20, scoring.FitsAll, 78.592911314, 0.909793, 120, -10, 0)
+	checkRow(3, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 77.734608761, 1.015032, 120, -17, 5)
+	checkRow(4, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 73.958865631, 0.741170, 90, -17, 15)
+	checkRow(7, fenrirFrameID, "XL", sidForkID, 15, scoring.FitsGrip, 64.092775806, 0.817186, 120, -30, 0)
+	checkRow(11, fenrirFrameID, "L", sidForkID, 15, scoring.FitsNeither, 50.797372385, 1.767563, 120, -30, 0)
+	checkRow(13, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 48.555826106, 1.897639, 120, -30, 0)
 }
 
 func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
@@ -355,11 +351,11 @@ func TestRankAllHandlebars(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Rank: %v", err)
 	}
-	if ranking.RowCount != 26 {
-		t.Fatalf("RowCount = %d, want 26", ranking.RowCount)
+	if ranking.RowCount != 14 {
+		t.Fatalf("RowCount = %d, want 14", ranking.RowCount)
 	}
-	if ranking.Evaluated != 3640 {
-		t.Fatalf("Evaluated = %d, want 3640", ranking.Evaluated)
+	if ranking.Evaluated != 1960 {
+		t.Fatalf("Evaluated = %d, want 1960", ranking.Evaluated)
 	}
 	for i, row := range ranking.Rows {
 		if !row.Build.HasHandlebarOption {
@@ -367,7 +363,7 @@ func TestRankAllHandlebars(t *testing.T) {
 		}
 	}
 	assertRows(t, ranking.Rows[:1], []wantRow{
-		{krampusFrameID, "XL", foxForkID, 25, scoring.FitsAll, 83.634707234, 0.647636, 90, -17, 0, true, 1},
+		{krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 82.122394923, 0.846581, 90, -17, 0, true, 1},
 	})
 }
 
@@ -401,11 +397,11 @@ func TestRankPrunes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Rank: %v", err)
 			}
-			if ranking.RowCount != 26 {
-				t.Fatalf("RowCount = %d, want 26", ranking.RowCount)
+			if ranking.RowCount != 14 {
+				t.Fatalf("RowCount = %d, want 14", ranking.RowCount)
 			}
-			if ranking.Evaluated != 1820 {
-				t.Fatalf("Evaluated = %d, want 1820", ranking.Evaluated)
+			if ranking.Evaluated != 980 {
+				t.Fatalf("Evaluated = %d, want 980", ranking.Evaluated)
 			}
 			if !reflect.DeepEqual(ranking.Rows, tc.want) {
 				t.Fatalf("pruned rows mismatch")
@@ -434,7 +430,7 @@ func TestRankRejectsInvalidRequests(t *testing.T) {
 		{"empty fork ID", func(r *compare.Request) { r.Frames[0].Forks[1].ID = "" }, []string{`frame "surly-krampus" fork 1 has an empty ID`}},
 		{"duplicate fork", func(r *compare.Request) { r.Frames[0].Forks[1].ID = krampusForkID }, []string{`frame "surly-krampus" has duplicate fork "surly_krampus_483"`}},
 		{"missing fork builder", func(r *compare.Request) { r.Frames[0].Forks[0].Build = nil }, []string{"has no fork builder"}},
-		{"unsupported travel", func(r *compare.Request) { r.Frames[0].Forks[1].Travel = parts.ForkTravel(110) }, []string{"has unsupported travel 110 mm"}},
+		{"unsupported travel", func(r *compare.Request) { r.Frames[0].Forks[1].Travel = parts.ForkTravel(115) }, []string{"has unsupported travel 115 mm"}},
 		{"no seatpost", func(r *compare.Request) { r.Seatpost = nil }, []string{"compare needs a seatpost"}},
 		{"no handlebars", func(r *compare.Request) { r.Handlebars = nil }, []string{"compare needs at least one handlebar"}},
 		{"no BRP", func(r *compare.Request) { r.Target.BRP = nil }, []string{"compare needs a BRP target"}},

@@ -31,18 +31,18 @@ func rigidClassValidFor(c catalog.RigidClass, travel parts.ForkTravel) bool {
 		default:
 			return false
 		}
-	case parts.Travel100, parts.Travel120, parts.Travel130:
+	case parts.Travel100, parts.Travel110, parts.Travel120, parts.Travel130:
 		return c == catalog.RigidClassNone
 	default:
 		return false
 	}
 }
 
-// TestForks checks the 16 fork models, their variants, IDs, and physical steerers.
+// TestForks checks the 17 fork models, their variants, IDs, and physical steerers.
 func TestForks(t *testing.T) {
 	forks := catalog.Forks()
-	if len(forks) != 16 {
-		t.Fatalf("got %d forks, want 16", len(forks))
+	if len(forks) != 17 {
+		t.Fatalf("got %d forks, want 17", len(forks))
 	}
 	for _, id := range []string{"rigid_483", "rigid_485", "rigid_490", "rigid_500", "rigid_510"} {
 		if _, ok := forkByID(id); ok {
@@ -356,7 +356,7 @@ func TestRigidClassValidFor(t *testing.T) {
 			t.Errorf("rigidClassValidFor(%q, rigid) = false, want true", c)
 		}
 	}
-	for _, tr := range []parts.ForkTravel{parts.Travel100, parts.Travel120, parts.Travel130} {
+	for _, tr := range []parts.ForkTravel{parts.Travel100, parts.Travel110, parts.Travel120, parts.Travel130} {
 		if !rigidClassValidFor(catalog.RigidClassNone, tr) {
 			t.Errorf("rigidClassValidFor(none, %v) = false, want true", tr)
 		}

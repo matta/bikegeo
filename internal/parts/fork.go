@@ -208,6 +208,7 @@ type ForkTravel int
 const (
 	TravelRigid ForkTravel = 0
 	Travel100   ForkTravel = 100
+	Travel110   ForkTravel = 110
 	Travel120   ForkTravel = 120
 	Travel130   ForkTravel = 130
 )
@@ -215,7 +216,7 @@ const (
 // Valid reports whether t is one of the supported fork travel values.
 func (t ForkTravel) Valid() bool {
 	switch t {
-	case TravelRigid, Travel100, Travel120, Travel130:
+	case TravelRigid, Travel100, Travel110, Travel120, Travel130:
 		return true
 	default:
 		return false
@@ -229,6 +230,8 @@ func (t ForkTravel) Mm() float64 {
 		return 0
 	case Travel100:
 		return 100
+	case Travel110:
+		return 110
 	case Travel120:
 		return 120
 	case Travel130:
@@ -241,7 +244,7 @@ func (t ForkTravel) Mm() float64 {
 // IsSuspension reports whether t is a suspension fork travel.
 func (t ForkTravel) IsSuspension() bool {
 	switch t {
-	case Travel100, Travel120, Travel130:
+	case Travel100, Travel110, Travel120, Travel130:
 		return true
 	case TravelRigid:
 		return false
@@ -250,47 +253,22 @@ func (t ForkTravel) IsSuspension() bool {
 	}
 }
 
-// SagRange returns the travel class's recommended [minPct, maxPct] sag range.
-func (t ForkTravel) SagRange() (minPct, maxPct float64, ok bool) {
-	switch t {
-	case Travel100:
-		return 15, 20, true
-	case Travel120:
-		return 15, 25, true
-	case Travel130:
-		return 20, 25, true
-	case TravelRigid:
-		return 0, 0, false
-	default:
-		return 0, 0, false
-	}
-}
-
-// SagPcts returns a fresh slice of the standard sag percentages evaluated for t.
-func (t ForkTravel) SagPcts() []float64 {
-	switch t {
-	case Travel100:
-		return []float64{15, 20}
-	case Travel120:
-		return []float64{15, 20, 25}
-	case Travel130:
-		return []float64{20, 25}
-	case TravelRigid:
-		return nil
-	default:
-		return nil
-	}
-}
-
-// DefaultSagPct returns the default sag percentage for t when sag is omitted.
-func (t ForkTravel) DefaultSagPct() float64 {
+// SeatedSagPct returns the seated sag percentage a fork of travel class t is
+// placed at in the dynamic state (0 for rigid or unknown travel). Each class
+// has one sag, the value riders typically run on that travel, with shorter
+// travel running slightly less. Fixing sag per class keeps fitting from
+// trading sag against fork length and producing implausible pairings such as
+// a long-travel fork run nearly topped out.
+func (t ForkTravel) SeatedSagPct() float64 {
 	switch t {
 	case TravelRigid:
 		return 0
 	case Travel100:
-		return 20
+		return 15
+	case Travel110:
+		return 15
 	case Travel120:
-		return 25
+		return 20
 	case Travel130:
 		return 25
 	default:
@@ -305,6 +283,8 @@ func (t ForkTravel) String() string {
 		return "rigid"
 	case Travel100:
 		return "100mm"
+	case Travel110:
+		return "110mm"
 	case Travel120:
 		return "120mm"
 	case Travel130:

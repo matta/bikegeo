@@ -231,3 +231,39 @@ func TestConcreteForksSagStatusAndSketch(t *testing.T) {
 	assertPanics(t, "zero SuspensionFork SagStatus", func() { _, _, _ = zeroSusp.SagStatus() })
 	assertPanics(t, "zero BasisFork SagStatus", func() { _, _, _ = zeroBasis.SagStatus() })
 }
+
+// TestForkTravelClasses checks every travel class's length and its single
+// seated class sag, including the 110 mm class.
+func TestForkTravelClasses(t *testing.T) {
+	for _, tc := range []struct {
+		travel     parts.ForkTravel
+		suspension bool
+		mm, sagPct float64
+		label      string
+	}{
+		{parts.TravelRigid, false, 0, 0, "rigid"},
+		{parts.Travel100, true, 100, 15, "100mm"},
+		{parts.Travel110, true, 110, 15, "110mm"},
+		{parts.Travel120, true, 120, 20, "120mm"},
+		{parts.Travel130, true, 130, 25, "130mm"},
+	} {
+		if !tc.travel.Valid() || tc.travel.IsSuspension() != tc.suspension || tc.travel.Mm() != tc.mm ||
+			tc.travel.SeatedSagPct() != tc.sagPct || tc.travel.String() != tc.label {
+			t.Errorf("%v: valid %v, suspension %v, %v mm, %v%% sag, label %q; want true, %v, %v mm, %v%% sag, %q",
+				tc.travel, tc.travel.Valid(), tc.travel.IsSuspension(), tc.travel.Mm(), tc.travel.SeatedSagPct(), tc.travel.String(),
+				tc.suspension, tc.mm, tc.sagPct, tc.label)
+		}
+	}
+	if unsupported := parts.ForkTravel(115); unsupported.Valid() || unsupported.IsSuspension() || unsupported.SeatedSagPct() != 0 {
+		t.Errorf("115 mm travel is accepted: valid %v, suspension %v, sag %v", unsupported.Valid(), unsupported.IsSuspension(), unsupported.SeatedSagPct())
+	}
+
+	// The SID D1 110 at its class sag drops 16.5 mm from 521 mm.
+	fork, err := parts.NewSuspensionFork(521, 44, parts.Travel110, parts.PhysicalSteererTapered, parts.Travel110.SeatedSagPct())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a2c := fork.AxleInFork(bounds.Dynamic).X(); math.Abs(a2c-504.5) > 1e-9 {
+		t.Errorf("dynamic A2C = %v, want 504.5", a2c)
+	}
+}

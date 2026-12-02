@@ -50,7 +50,9 @@ func (t FitTier) Rank() int {
 	}
 }
 
-// AttributeName names one of the 12 weighted build-scoring attributes.
+// AttributeName names one of the 10 weighted build-scoring attributes. Fork
+// sag is not among them: each fork sits at its travel class's seated sag, so
+// there is nothing to rank.
 type AttributeName string
 
 const (
@@ -59,7 +61,6 @@ const (
 	AttrSaddleBrpX       AttributeName = "Saddle BRP X"
 	AttrStem             AttributeName = "Stem"
 	AttrHandlebarSweep   AttributeName = "Handlebar sweep"
-	AttrForkSag          AttributeName = "Fork sag"
 	AttrSpacers          AttributeName = "Spacers"
 	AttrSaddleRailOffset AttributeName = "Saddle rail offset"
 	AttrRcWbRatio        AttributeName = "RC / WB ratio"
@@ -68,7 +69,7 @@ const (
 )
 
 // AttributeScore holds one attribute's 0–100 score and weight for a build.
-// Active is false for the four saddle-dependent attributes when no BRP target is active.
+// Active is false for the three saddle-dependent attributes when no BRP target is active.
 type AttributeScore struct {
 	Attribute AttributeName
 	Weight    float64
@@ -76,14 +77,13 @@ type AttributeScore struct {
 	Active    bool
 }
 
-// ScoreWeights holds the non-negative weights for the 12 scoring attributes.
+// ScoreWeights holds the non-negative weights for the 10 scoring attributes.
 type ScoreWeights struct {
 	HandGrip         float64
 	SaddleBrpY       float64
 	SaddleBrpX       float64
 	Stem             float64
 	HandlebarSweep   float64
-	ForkSag          float64
 	Spacers          float64
 	SaddleRailOffset float64
 	RcWbRatio        float64
@@ -169,9 +169,9 @@ func (s StemOption) Validate() error {
 	return nil
 }
 
-func (w ScoreWeights) all() [11]float64 {
-	return [11]float64{
-		w.HandGrip, w.SaddleBrpY, w.SaddleBrpX, w.Stem, w.HandlebarSweep, w.ForkSag,
+func (w ScoreWeights) all() [10]float64 {
+	return [10]float64{
+		w.HandGrip, w.SaddleBrpY, w.SaddleBrpX, w.Stem, w.HandlebarSweep,
 		w.Spacers, w.SaddleRailOffset, w.RcWbRatio, w.LeveledBbDrop, w.Trail,
 	}
 }
@@ -192,10 +192,10 @@ func (w ScoreWeights) Validate() error {
 	return nil
 }
 
-// ActiveTotal returns the sum of the weights that count: the 8 non-saddle
-// weights, plus the 4 saddle weights when hasBrp.
+// ActiveTotal returns the sum of the weights that count: the 7 non-saddle
+// weights, plus the 3 saddle weights when hasBrp.
 func (w ScoreWeights) ActiveTotal(hasBrp bool) float64 {
-	total := w.HandGrip + w.Stem + w.HandlebarSweep + w.ForkSag + w.Spacers + w.RcWbRatio + w.LeveledBbDrop + w.Trail
+	total := w.HandGrip + w.Stem + w.HandlebarSweep + w.Spacers + w.RcWbRatio + w.LeveledBbDrop + w.Trail
 	if hasBrp {
 		total += w.SaddleBrpY + w.SaddleBrpX + w.SaddleRailOffset
 	}
@@ -231,25 +231,6 @@ func scoreRange(v, idealMin, idealMax, worstMin, worstMax float64) float64 {
 		return 100 * clamp01((worstMax-v)/(worstMax-idealMax))
 	}
 	return 100
-}
-
-func scoreForkSag(fork parts.Fork) float64 {
-	travel, sagPct, ok := fork.SagStatus()
-	if !ok {
-		return 100
-	}
-	minSag, maxSag, ok := travel.SagRange()
-	if !ok {
-		return 100
-	}
-	switch {
-	case sagPct >= maxSag:
-		return 100 * clamp01((maxSag+10-sagPct)/10)
-	case sagPct >= minSag:
-		return 90 + 10*(sagPct-minSag)/(maxSag-minSag)
-	default:
-		return 90 * clamp01((sagPct-(minSag-10))/10)
-	}
 }
 
 func scoreHandGrip(gripR float64) float64 {
@@ -315,21 +296,19 @@ type seatedScoreBase struct {
 	activeWeight float64
 	weights      ScoreWeights
 
-	brpYScore    float64
-	brpXScore    float64
-	forkSagScore float64
-	railScore    float64
-	rcWbScore    float64
-	bbDropScore  float64
-	trailScore   float64
+	brpYScore   float64
+	brpXScore   float64
+	railScore   float64
+	rcWbScore   float64
+	bbDropScore float64
+	trailScore  float64
 
-	brpYW    float64
-	brpXW    float64
-	forkSagW float64
-	railW    float64
-	rcWbW    float64
-	bbDropW  float64
-	trailW   float64
+	brpYW   float64
+	brpXW   float64
+	railW   float64
+	rcWbW   float64
+	bbDropW float64
+	trailW  float64
 }
 
 func scoreSeatedFrameset(seated *assembly.SeatedFrameset, brpTarget *pose.Point, weights ScoreWeights) (seatedScoreBase, error) {
@@ -352,7 +331,6 @@ func scoreSeatedFrameset(seated *assembly.SeatedFrameset, brpTarget *pose.Point,
 		return seatedScoreBase{}, fmt.Errorf("score weights have zero active weight")
 	}
 
-	forkSagScore := scoreForkSag(seated.Frameset().Fork())
 	rcWbScore := scoreRcWbRatio(rcWb)
 	bbDropScore := scoreLeveledBbDrop(bbDrop)
 	trailScore := scoreTrail(trail)
@@ -363,11 +341,9 @@ func scoreSeatedFrameset(seated *assembly.SeatedFrameset, brpTarget *pose.Point,
 		brpMissYMm:   brpMiss.Y(),
 		activeWeight: activeWeight,
 		weights:      weights,
-		forkSagScore: forkSagScore,
 		rcWbScore:    rcWbScore,
 		bbDropScore:  bbDropScore,
 		trailScore:   trailScore,
-		forkSagW:     weights.ForkSag * forkSagScore,
 		rcWbW:        weights.RcWbRatio * rcWbScore,
 		bbDropW:      weights.LeveledBbDrop * bbDropScore,
 		trailW:       weights.Trail * trailScore,
@@ -395,7 +371,6 @@ func (b seatedScoreBase) rankScore(gripR, stemW, sweepW, spacersW float64) Build
 	}
 	weighted += stemW
 	weighted += sweepW
-	weighted += b.forkSagW
 	weighted += spacersW
 	if b.hasBrp {
 		weighted += b.railW
@@ -423,7 +398,6 @@ func (b seatedScoreBase) buildScore(gripR, stemScore, sweepScore, spacersScore f
 		{Attribute: AttrSaddleBrpX, Weight: w.SaddleBrpX, Score: b.brpXScore, Active: b.hasBrp},
 		{Attribute: AttrStem, Weight: w.Stem, Score: stemScore, Active: true},
 		{Attribute: AttrHandlebarSweep, Weight: w.HandlebarSweep, Score: sweepScore, Active: true},
-		{Attribute: AttrForkSag, Weight: w.ForkSag, Score: b.forkSagScore, Active: true},
 		{Attribute: AttrSpacers, Weight: w.Spacers, Score: spacersScore, Active: true},
 		{Attribute: AttrSaddleRailOffset, Weight: w.SaddleRailOffset, Score: b.railScore, Active: b.hasBrp},
 		{Attribute: AttrRcWbRatio, Weight: w.RcWbRatio, Score: b.rcWbScore, Active: true},

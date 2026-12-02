@@ -10,7 +10,7 @@ RockShox lists these dimensions for the 29-inch SID Ultimate 3P, model `FS-SID-U
 | 110 mm | 521 mm | 44 mm |
 | 120 mm | 531 mm | 44 mm |
 
-Matt identified his Fenrir fork as the 110 mm version on 2026-11-29. The owner record supplies the model and serial number. The dimensions come from RockShox. Its table labels the length “axle to crown” without specifying the measurement direction. The Fenrir prediction uses 521 mm parallel to the steerer. The on-bike length check is pending. [Owner record HM1](../../docs/fit-audit/fenrir-measurements-manual.md#phase-0-fork-identification) · [Fenrir prediction](frame_otso_fenrir_stainless.md#matts-installed-fork)
+Matt identified his Fenrir fork as the 110 mm version on 2026-11-29. The owner record supplies the model and serial number. The dimensions come from RockShox. Its table labels the length “axle to crown” without specifying the measurement direction. The Fenrir prediction uses 521 mm parallel to the steerer. The on-bike length check is pending. The catalog carries this fork as `sid_d1_110`, named "RockShox SID D1 110mm". `D1` is the chassis generation in the model code. It separates this 35 mm fork from the 32 mm SID SL (`FS-SIDS-…`), which the catalog does not model separately. "Ultimate" and "3P" describe the damper and trim, not the geometry, so the name leaves them out. [Owner record HM1](../../docs/fit-audit/fenrir-measurements-manual.md#phase-0-fork-identification) · [Fenrir prediction](frame_otso_fenrir_stainless.md#matts-installed-fork)
 
 ## SID variants in the catalog
 
@@ -18,6 +18,7 @@ The identifiers in [forks.go](forks.go) group forks by travel. A model year and 
 
 | Catalog ID | Travel | Axle to crown | Offset | Source for this pair |
 | --- | --- | --- | --- | --- |
+| `sid_d1_110` | 110 mm | 521 mm | 44 mm | Matt's installed fork, from the D1 table above. [2024 RockShox specifications, p. 25](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2024-front-suspension-specifications.pdf#page=25) |
 | `sid_100` | 100 mm | 506 mm | 44 mm | Matches the 29-inch SID **SL** Ultimate 3P, `FS-SIDS-ULT3-D1`, with 32 mm upper tubes. [2024 RockShox specifications, p. 24](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2024-front-suspension-specifications.pdf#page=24) |
 | `sid_100` | 100 mm | 506 mm | 51 mm | Matches the 2017 29-inch SID with a 15 × 100 mm axle and the 51 mm offset option. [2017 RockShox specifications, SID table](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2017-front-suspension-oil-air-coil-specifications-french.pdf) |
 | `sid_120` | 120 mm | 530 mm | 44 mm | The project's El Jefe notes use this pair for its stock SID Ultimate. The fork generation and manufacturer specification remain unverified. [Legacy frame notes](legacy_frame_notes.md) |

@@ -47,7 +47,7 @@ func standInRigidClasses(travel parts.ForkTravel) []RigidClass {
 	switch travel {
 	case parts.Travel100:
 		return []RigidClass{RigidClass485}
-	case parts.Travel120:
+	case parts.Travel110, parts.Travel120:
 		return []RigidClass{RigidClass495}
 	case parts.TravelRigid, parts.Travel130:
 		return nil
@@ -117,7 +117,7 @@ func (o ForkOption) PhysicalForkWithA2c(staticA2cMm, sagPct float64) (parts.Phys
 	return fork, nil
 }
 
-// The 16 fork models and their published variants.
+// The 17 fork models and their published variants.
 var (
 	sunliner440 = Fork{
 		ID: "sunliner_440", Name: "Tumbleweed Chromoly Steel Unicrown 440mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass440,
@@ -151,6 +151,10 @@ var (
 		ID: "sid_100", Name: "RockShox SID 100mm", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 506, RakeMm: 44}, {StaticA2cMm: 506, RakeMm: 51}},
 	} // catalog
+	sidD1110 = Fork{
+		ID: "sid_d1_110", Name: "RockShox SID D1 110mm", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
+		Variants: []ForkVariant{{StaticA2cMm: 521, RakeMm: 44}},
+	} // published (fork_rockshox_sid.md)
 	fox34SL120 = Fork{
 		ID: "fox34_sl_120", Name: "Fox 34 SL 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 530.5, RakeMm: 44}},
@@ -185,12 +189,12 @@ var (
 	} // published (fork_fox_36_sl.md)
 )
 
-// Forks returns the 16 fork models in catalog order.
+// Forks returns the 17 fork models in catalog order.
 func Forks() []Fork {
 	return []Fork{
 		sunliner440, surlyEcr468, firestarterDeluxe483, surlyKrampus483,
 		sklarSteel485, enveMountainBoost, lithicCarbonMountain,
-		sid100, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
+		sid100, sidD1110, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
 		fox34SL130, fox34_130, fox36SL130,
 	}
 }

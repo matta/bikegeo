@@ -119,8 +119,8 @@ func assertNear(t *testing.T, name string, got, want, tol float64) {
 
 func assertScoreAttributes(t *testing.T, attributes []scoring.AttributeScore) {
 	t.Helper()
-	if len(attributes) != 11 {
-		t.Errorf("got %d attributes, want 11", len(attributes))
+	if len(attributes) != 10 {
+		t.Errorf("got %d attributes, want 10", len(attributes))
 	}
 	for _, attr := range attributes {
 		if attr.Attribute == "Seatpost insertion" {
@@ -139,8 +139,8 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if r.PostID != "redshift_shockstop_pro" || r.BarID != "persuader20_800" || r.AllBarOptions {
 		t.Errorf("PostID %q, BarID %q, AllBarOptions %v", r.PostID, r.BarID, r.AllBarOptions)
 	}
-	if r.RowCount != 3 || r.Evaluated != 3*749 || len(r.Rows) != 3 {
-		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 3, %d, 3", r.RowCount, r.Evaluated, len(r.Rows), 3*749)
+	if r.RowCount != 1 || r.Evaluated != 749 || len(r.Rows) != 1 {
+		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 1, 749, 1", r.RowCount, r.Evaluated, len(r.Rows))
 	}
 	row := r.Rows[sag20Row(t, r)]
 	if row.FrameID != "surly-krampus" || row.Size != "XL" || row.ForkID != "fox34_120-534x44" || row.SagPct != 20 {
@@ -153,7 +153,7 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if score.Tier != "fits_all" {
 		t.Errorf("Tier = %q, want fits_all", score.Tier)
 	}
-	assertNear(t, "Total", score.Total, 91.311952430, 1e-6)
+	assertNear(t, "Total", score.Total, 90.966197970, 1e-6)
 	assertNear(t, "GripR", score.GripR, 0.661466370, 1e-6)
 	assertScoreAttributes(t, score.Attributes)
 	ins := row.Build.Placement.Bounds.SeatpostInsertion
@@ -189,14 +189,14 @@ func TestRunCompareAllBarsJSON(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
 	}
 	r := decodeResult(t, stdout)
-	if !r.AllBarOptions || r.RowCount != 3 || r.Evaluated != 3*11235 || len(r.Rows) != 3 {
-		t.Fatalf("AllBarOptions %v, RowCount %d, Evaluated %d, %d rows; want true, 3, %d, 3", r.AllBarOptions, r.RowCount, r.Evaluated, len(r.Rows), 3*11235)
+	if !r.AllBarOptions || r.RowCount != 1 || r.Evaluated != 11235 || len(r.Rows) != 1 {
+		t.Fatalf("AllBarOptions %v, RowCount %d, Evaluated %d, %d rows; want true, 1, 11235, 1", r.AllBarOptions, r.RowCount, r.Evaluated, len(r.Rows))
 	}
 	row := r.Rows[sag20Row(t, r)]
 	if row.HandlebarID != "sqlab311_20_16_15" {
 		t.Errorf("HandlebarID = %q, want sqlab311_20_16_15", row.HandlebarID)
 	}
-	assertNear(t, "Total", row.Build.Score.Total, 93.332672624, 1e-6)
+	assertNear(t, "Total", row.Build.Score.Total, 93.176360682, 1e-6)
 }
 
 func TestRunCompareHelpAndUsage(t *testing.T) {
@@ -330,7 +330,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_neither" {
 		t.Fatalf("Score = %+v, want fits_neither", r.Score)
 	}
-	assertNear(t, "Total", r.Score.Total, 52.218025265, 1e-5)
+	assertNear(t, "Total", r.Score.Total, 47.738465133, 1e-5)
 	assertScoreAttributes(t, r.Score.Attributes)
 	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, -46.289307942, 0.05)
 	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, 41.150763154, 0.05)
@@ -350,8 +350,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_all" || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("winning = %+v", r)
 	}
-	assertNear(t, "winning Total", r.Score.Total, 91.311952430, 1e-6)
-	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 91.311952430, 1e-6)
+	assertNear(t, "winning Total", r.Score.Total, 90.966197970, 1e-6)
+	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 90.966197970, 1e-6)
 	code2, stdout2, stderr2 := runCLI("bike", winning)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)

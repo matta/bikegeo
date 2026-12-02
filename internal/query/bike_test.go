@@ -84,7 +84,7 @@ func TestParseBikeAllFramesAndSlidingDropouts(t *testing.T) {
 	}
 
 	b = mustParseBike(t, "frame=binary-havok&size=L")
-	if b.ForkID != "sid_100-506x44" || b.Params.SagPct != 20 || frameChainstay(t, b) != 460 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != 175.0 {
+	if b.ForkID != "sid_100-506x44" || b.Params.SagPct != 15 || frameChainstay(t, b) != 460 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != 175.0 {
 		t.Errorf("havok default = %s chainstay %v cup %s ins %v", b.ForkID, frameChainstay(t, b), cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
@@ -123,7 +123,7 @@ func TestParseBikeManualSwitches(t *testing.T) {
 	}
 	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&fork=sid_100-506x44&fork_a2c=506&cup=12&sag=20&stem_length=80&bar=sqlab3ox_16_30")
 	if b.Size.Name != "S3" || b.ForkID != "pike_120" || b.Params.ForkA2cMm != 531 ||
-		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 25 || b.Params.StemLengthMm != 80 || b.Bar.ID != "sqlab3ox_16_30" {
+		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 20 || b.Params.StemLengthMm != 80 || b.Bar.ID != "sqlab3ox_16_30" {
 		t.Errorf("esker switch (sid->pike) = %s %s a2c %v cup %s sag %v stem %v bar %s", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct, b.Params.StemLengthMm, b.Bar.ID)
 	}
 
@@ -144,7 +144,7 @@ func TestParseBikeManualSwitches(t *testing.T) {
 
 	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=salsa-cutthroat&size=L&fork=sid_100-506x44&fork_a2c=506&cup=12&sag=25")
 	if b.Size.Name != "56cm" || b.ForkID != "sid_100-506x44" || cupString(b.LowerCup()) != "IS52 1" ||
-		b.Params.ForkA2cMm != 506 || b.ForkOption.Variant.RakeMm != 44 || b.Params.SagPct != 20 {
+		b.Params.ForkA2cMm != 506 || b.ForkOption.Variant.RakeMm != 44 || b.Params.SagPct != 15 {
 		t.Errorf("cutthroat switch = %s %s cup %s a2c %v rake %v sag %v", b.Size.Name, b.ForkID, cupString(b.LowerCup()), b.Params.ForkA2cMm, b.ForkOption.Variant.RakeMm, b.Params.SagPct)
 	}
 
@@ -167,7 +167,7 @@ func TestParseBikeManualSwitches(t *testing.T) {
 	}
 
 	b = mustParseBike(t, "prev_fork=basis&fork=fox34_120-534x44&fork_a2c=495&cup=0&sag=0")
-	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 25 {
+	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 20 {
 		t.Errorf("basis->fox = a2c %v cup %s sag %v", b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct)
 	}
 	// Leaving the basis restores the physical cup even when the cup standard is
@@ -177,7 +177,7 @@ func TestParseBikeManualSwitches(t *testing.T) {
 		t.Errorf("basis->physical cup = %s, want EC44 12", cupString(b.LowerCup()))
 	}
 	b = mustParseBike(t, "prev_fork=lithic_carbon_mountain-495x44&fork=fox34_120-534x44&fork_a2c=495&cup=14&sag=0")
-	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 14" || b.Params.SagPct != 25 {
+	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 14" || b.Params.SagPct != 20 {
 		t.Errorf("fork switch = a2c %v cup %s sag %v", b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct)
 	}
 }
@@ -278,7 +278,7 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score.Tier != scoring.FitsNeither {
 		t.Errorf("tier = %v", r.Score.Tier)
 	}
-	near(t, "score", r.Score.Total, 52.218025265, 1e-5)
+	near(t, "score", r.Score.Total, 47.738465133, 1e-5)
 	near(t, "gripR", r.Score.GripR, 9.185040, 1e-5)
 	near(t, "brp miss x", r.Score.BrpMissXMm, -46.289307942, 1e-5)
 	near(t, "brp miss y", r.Score.BrpMissYMm, 41.150763154, 1e-5)
@@ -306,7 +306,7 @@ func TestBikeEvaluate(t *testing.T) {
 		st.StemLengthMm != 120 || st.StemAngleDeg != -30 || st.SpacersMm != 0 {
 		t.Errorf("top build = %v %s %s stem %+v", top.Score.Tier, top.HandlebarID, top.ForkID, st)
 	}
-	near(t, "top total", top.Score.Total, 58.203511916, 1e-5)
+	near(t, "top total", top.Score.Total, 54.285091158, 1e-5)
 	near(t, "top gripR", top.Score.GripR, 1.569811, 1e-5)
 
 	r = eval("stem_length=65&stem_angle=-6")
@@ -318,8 +318,8 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp || r.SetbackCentered != nil || r.SetbackReach != nil {
 		t.Fatalf("brp off = %+v", r)
 	}
-	near(t, "brp off total", r.Score.Total, 70.766560, 1e-5)
-	near(t, "brp off top total", r.Builds.Builds[0].Score.Total, 62.062299, 1e-5)
+	near(t, "brp off total", r.Score.Total, 66.381544, 1e-5)
+	near(t, "brp off top total", r.Builds.Builds[0].Score.Total, 56.371644, 1e-5)
 
 	r = eval("grip=off")
 	if r.Score != nil || r.Builds != nil || r.Fitting == nil || r.SetbackCentered == nil {
@@ -335,7 +335,7 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != scoring.FitsAll {
 		t.Fatalf("krampus score = %+v", r.Score)
 	}
-	near(t, "krampus total", r.Score.Total, 91.311952430, 1e-6)
+	near(t, "krampus total", r.Score.Total, 90.966197970, 1e-6)
 	near(t, "krampus gripR", r.Score.GripR, 0.661466370, 1e-6)
 	near(t, "krampus miss x", r.Score.BrpMissXMm, 0, 1e-6)
 	near(t, "krampus miss y", r.Score.BrpMissYMm, 0, 1e-6)
@@ -345,8 +345,8 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("fork_options=all")
-	if r.Builds.Evaluated != 23968 {
-		t.Errorf("all forks evaluated = %d, want 23968", r.Builds.Evaluated)
+	if r.Builds.Evaluated != 12733 {
+		t.Errorf("all forks evaluated = %d, want 12733", r.Builds.Evaluated)
 	}
 	top = r.Builds.Builds[0]
 	if top.ForkID != "fox36_sl_120" || top.Placement.Settings.SagPct != 20 {
@@ -357,7 +357,7 @@ func TestBikeEvaluate(t *testing.T) {
 	if top.Score.Tier != scoring.FitsBRP {
 		t.Errorf("all forks top tier = %v, want %v", top.Score.Tier, scoring.FitsBRP)
 	}
-	near(t, "all forks total", top.Score.Total, 55.321359451, 1e-6)
+	near(t, "all forks total", top.Score.Total, 51.601486900, 1e-6)
 	near(t, "all forks gripR", top.Score.GripR, 2.206528297, 1e-6)
 
 	_, err := mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275").Evaluate(query.RankedBuildLimit)
@@ -379,8 +379,8 @@ func TestBasisFrameset(t *testing.T) {
 // rejects incompatible or deleted ones.
 func TestParseBikeOpenForkChoice(t *testing.T) {
 	b := mustParseBike(t, "frame=surly-krampus&size=L&fork=pike_120")
-	if b.ForkID != "pike_120" || b.Params.SagPct != 25 || cupString(b.LowerCup()) != "EC44 12" {
-		t.Errorf("krampus pike_120 = %s sag %v cup %s, want pike_120 25%% EC44 12", b.ForkID, b.Params.SagPct, cupString(b.LowerCup()))
+	if b.ForkID != "pike_120" || b.Params.SagPct != 20 || cupString(b.LowerCup()) != "EC44 12" {
+		t.Errorf("krampus pike_120 = %s sag %v cup %s, want pike_120 20%% EC44 12", b.ForkID, b.Params.SagPct, cupString(b.LowerCup()))
 	}
 	b = mustParseBike(t, "frame=binary-havok&size=L&fork=sklar_steel_485")
 	if b.ForkID != "sklar_steel_485" || b.Params.SagPct != 0 || cupString(b.LowerCup()) != "EC44 12" {

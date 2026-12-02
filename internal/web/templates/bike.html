@@ -1050,7 +1050,7 @@
               </div>
               <div class="field">
                 <label for="ctrl-sag">Fork Sag (%)</label>
-                <input id="ctrl-sag" type="number" name="sag" step="1" min="0" max="100" value="{{.Form.Sag}}"{{if .SagReadOnly}} readonly{{end}}{{if and $.ErrorMessage (eq $.InvalidField "sag")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <input id="ctrl-sag" type="number" name="sag" step="0.5" min="0" max="100" value="{{.Form.Sag}}"{{if .SagReadOnly}} readonly{{end}}{{if and $.ErrorMessage (eq $.InvalidField "sag")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
             </div>
           </div>
@@ -1452,7 +1452,7 @@
             {{if .Scored}}
             <div class="submitted-summary">
               <span class="tier-badge tier-{{.TierClass}}" data-submitted-tier="{{.Tier}}">{{.TierLabel}}</span>
-              <span>Score <strong class="mono" data-metric="submitted-score">{{printf "%.1f" .Score}}</strong> (0–100, total weight {{printf "%.0f" .ActiveWeight}}{{if not .HasBrp}}; 4 saddle attributes omitted without BRP target{{end}})</span>
+              <span>Score <strong class="mono" data-metric="submitted-score">{{printf "%.1f" .Score}}</strong> (0–100, total weight {{printf "%.0f" .ActiveWeight}}{{if not .HasBrp}}; 3 saddle attributes omitted without BRP target{{end}})</span>
               <span>Oval R <strong class="mono" data-metric="submitted-oval-r">{{printf "%.2f" .GripR}}</strong></span>
               <span>BRP miss (target − placed) <strong class="mono" data-metric="submitted-brp-miss">{{if .HasBrp}}{{printf "(%+.1f, %+.1f) mm" .BrpMissXMm .BrpMissYMm}}{{else}}—{{end}}</strong></span>
             </div>
@@ -1483,7 +1483,7 @@
             <h2 id="ranked-builds-heading">Ranked Builds</h2>
             <p class="panel-subtitle">Catalog part combinations evaluated for this frame/size; click Apply to load a build into the inspector above. Misses are target − placed.</p>
           </div>
-          <p class="table-note build-summary-note" data-build-summary><span data-build-evaluated>{{.Evaluated}}</span> {{.PartsText}} combinations placed; top {{len .Rows}} by fit tier and 0–100 weighted score (total weight {{printf "%.0f" .ActiveWeight}}{{if not .HasBrp}}; 4 saddle attributes omitted without BRP target{{end}}). {{if .AllForks}}The saddle is refitted for each fork.{{else}}The saddle fit is kept.{{end}}</p>
+          <p class="table-note build-summary-note" data-build-summary><span data-build-evaluated>{{.Evaluated}}</span> {{.PartsText}} combinations placed; top {{len .Rows}} by fit tier and 0–100 weighted score (total weight {{printf "%.0f" .ActiveWeight}}{{if not .HasBrp}}; 3 saddle attributes omitted without BRP target{{end}}). {{if .AllForks}}The saddle is refitted for each fork.{{else}}The saddle fit is kept.{{end}}</p>
 
           <div class="tier-strip">
             <div class="tier-strip-bar">

@@ -15,7 +15,7 @@ import (
 
 func testDefaultScoreWeights() scoring.ScoreWeights {
 	return scoring.ScoreWeights{
-		HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3, ForkSag: 3,
+		HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5, HandlebarSweep: 3,
 		Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, LeveledBbDrop: 1, Trail: 1,
 	}
 }
@@ -83,8 +83,8 @@ func TestScoreWeightsValidation(t *testing.T) {
 	if err := w.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	assertNear(t, "active total with BRP", w.ActiveTotal(true), 35, 0)
-	assertNear(t, "active total without BRP", w.ActiveTotal(false), 23, 0)
+	assertNear(t, "active total with BRP", w.ActiveTotal(true), 32, 0)
+	assertNear(t, "active total without BRP", w.ActiveTotal(false), 20, 0)
 
 	mutate := func(f func(*scoring.ScoreWeights)) scoring.ScoreWeights {
 		w := testDefaultScoreWeights()
@@ -158,36 +158,6 @@ func TestAttributeCurves(t *testing.T) {
 			assertNear(t, "sweep", attrScore(t, s, scoring.AttrHandlebarSweep).Score, c.want, tol)
 		}
 	})
-	t.Run("Fork sag", func(t *testing.T) {
-		s := scoreExact(t, base, false, 100)
-		assertNear(t, "rigid", attrScore(t, s, scoring.AttrForkSag).Score, 100, tol)
-		s = scoreExact(t, basisSetup(), false, 100)
-		assertNear(t, "Basis", attrScore(t, s, scoring.AttrForkSag).Score, 100, tol)
-		for _, c := range []struct{ sag, want float64 }{
-			{0, 0}, {5, 0}, {10, 45}, {15, 90}, {17.5, 95}, {18, 96}, {20, 100}, {22, 80}, {22.5, 75}, {25, 50}, {30, 0}, {35, 0}, {50, 0},
-		} {
-			setup := base
-			setup.Fork = sidFork(c.sag)
-			s := scoreExact(t, setup, false, 100)
-			assertNear(t, "100mm sag", attrScore(t, s, scoring.AttrForkSag).Score, c.want, tol)
-		}
-		for _, c := range []struct{ sag, want float64 }{
-			{0, 0}, {5, 0}, {10, 45}, {15, 90}, {17.5, 92.5}, {18, 93}, {20, 95}, {22, 97}, {22.5, 97.5}, {25, 100}, {30, 50}, {35, 0}, {50, 0},
-		} {
-			setup := base
-			setup.Fork = fox34Fork(c.sag)
-			s := scoreExact(t, setup, false, 100)
-			assertNear(t, "120mm sag", attrScore(t, s, scoring.AttrForkSag).Score, c.want, tol)
-		}
-		for _, c := range []struct{ sag, want float64 }{
-			{0, 0}, {5, 0}, {10, 0}, {15, 45}, {17.5, 67.5}, {18, 72}, {20, 90}, {22, 94}, {22.5, 95}, {25, 100}, {30, 50}, {35, 0}, {50, 0},
-		} {
-			setup := base
-			setup.Fork = fox34_130Fork(c.sag)
-			s := scoreExact(t, setup, false, 100)
-			assertNear(t, "130mm sag", attrScore(t, s, scoring.AttrForkSag).Score, c.want, tol)
-		}
-	})
 	t.Run("Spacers", func(t *testing.T) {
 		for _, c := range []struct{ mm, want float64 }{{0, 100}, {10, 100}, {20, 100}, {25, 50}, {30, 0}} {
 			setup := base
@@ -251,7 +221,7 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		t.Errorf("SID no-BRP tier = %v", s.Tier)
 	}
 	assertNear(t, "SID no-BRP total", s.Total, 100, tol)
-	if len(s.Attributes) != 11 {
+	if len(s.Attributes) != 10 {
 		t.Fatalf("attributes = %d", len(s.Attributes))
 	}
 	for _, name := range []scoring.AttributeName{scoring.AttrSaddleBrpY, scoring.AttrSaddleBrpX, scoring.AttrSaddleRailOffset} {
@@ -264,9 +234,9 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 	if s.Tier != scoring.FitsAll {
 		t.Errorf("Lithic tier = %v", s.Tier)
 	}
-	assertNear(t, "Lithic total", s.Total, 99.446184, tol)
+	assertNear(t, "Lithic total", s.Total, 99.394264, tol)
 	s = scoreExact(t, lithic, false, 100)
-	assertNear(t, "Lithic no-BRP total", s.Total, 99.157237, tol)
+	assertNear(t, "Lithic no-BRP total", s.Total, 99.030822, tol)
 
 	basis := withCockpit(basisSetup(), 120, -20, 0)
 	grip := fitReportGrip
@@ -274,10 +244,9 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 	if s.Tier != scoring.FitsNeither {
 		t.Errorf("basis tier = %v", s.Tier)
 	}
-	assertNear(t, "basis total", s.Total, 69.082428, tol)
+	assertNear(t, "basis total", s.Total, 64.444792, tol)
 	assertNear(t, "basis R", s.GripR, 1.207581, tol)
 	assertNear(t, "basis grip", attrScore(t, s, scoring.AttrHandGrip).Score, 71.317744, tol)
-	assertNear(t, "basis sag", attrScore(t, s, scoring.AttrForkSag).Score, 100, tol)
 	assertNear(t, "basis trail", attrScore(t, s, scoring.AttrTrail).Score, 60.989388, tol)
 
 	for _, c := range []struct {
@@ -289,8 +258,8 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		railScore      float64
 		checkRail      bool
 	}{
-		{"gate boundary", gateTradeOffBRP, scoring.FitsAll, 84.603585, -10, -1.097455, 80.084835, 50, 0, true},
-		{"just outside", pose.NewPoint(bounds.DynamicWorld, -175.542919, 710.580028), scoring.FitsGrip, 87.674755, -10.6, 0, 100, 46.999999, 0, false},
+		{"gate boundary", gateTradeOffBRP, scoring.FitsAll, 83.160170, -10, -1.097455, 80.084835, 50, 0, true},
+		{"just outside", pose.NewPoint(bounds.DynamicWorld, -175.542919, 710.580028), scoring.FitsGrip, 86.519264, -10.6, 0, 100, 46.999999, 0, false},
 	} {
 		brp := c.brp
 		fit, err := applyFitting(fenrirFittingSetup(), assembly.FitTarget{BRP: &brp})

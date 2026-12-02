@@ -185,7 +185,7 @@ func TestPlaceFramesetAndForkSpecRejectInvalidInputs(t *testing.T) {
 	}{
 		{"zero static A2C", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 0, RakeMm: 54, Steerer: parts.SteererTapered}}, bounds.InputForkA2c},
 		{"negative travel", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: -10, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
-		{"unsupported 110mm travel", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: 110, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
+		{"unsupported 115mm travel", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, Travel: 115, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
 		{"unsupported 140mm travel", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 551, Travel: 140, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
 		{"unsupported 150mm travel", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 561, Travel: 150, RakeMm: 44, Steerer: parts.SteererTapered}}, ""},
 		{"NaN rake", ec44Cup, testForkSetup{Spec: testForkSpec{StaticA2cMm: 506, RakeMm: math.NaN(), Steerer: parts.SteererTapered}}, ""},

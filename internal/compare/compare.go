@@ -1,13 +1,12 @@
-// Package compare ranks bikes across frames. It expands frame, size, fork, and
-// sag rows, fits each row's winning build with scoring.FitFrontBuilds, and
-// ranks and prunes the rows. It never imports catalog: callers pass frames,
+// Package compare ranks bikes across frames. It expands frame, size, and fork
+// rows (each fork at its class sag), fits each row's winning build with
+// scoring.FitFrontBuilds, and ranks and prunes the rows. It never imports catalog: callers pass frames,
 // parts, and weights as arguments.
 package compare
 
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"runtime"
 	"slices"
 	"sync"
@@ -44,9 +43,8 @@ type Fork struct {
 	Build func(sagPct float64) (parts.PhysicalFork, error)
 }
 
-// Request is one comparison. Rank ranks every size, fork, and sag of every
-// frame: 0% for a rigid fork and each of Fork.Travel.SagPcts() for a
-// suspension fork.
+// Request is one comparison. Rank ranks every size and fork of every frame,
+// each fork at its travel class's seated sag (0% for a rigid fork).
 type Request struct {
 	Frames            []Frame
 	Wheels            assembly.WheelSetup
@@ -67,7 +65,8 @@ type Request struct {
 	Top               int // most rows kept overall; 0 keeps all
 }
 
-// Row is one distinct (frame, size, fork, sag) and its winning build.
+// Row is one distinct (frame, size, fork) at the fork's class sag, and its
+// winning build.
 type Row struct {
 	FrameID   string
 	Size      string
@@ -86,9 +85,6 @@ type Ranking struct {
 	RowCount  int   // distinct rows ranked before pruning
 	Evaluated int   // combinations placed across every row
 }
-
-// idealSagPct is the suspension sag percentage preferred by cross-row tie-breaks.
-const idealSagPct = 20.0
 
 type expandedRow struct {
 	frameID   string
@@ -163,20 +159,14 @@ func Rank(req Request) (Ranking, error) {
 	for _, f := range req.Frames {
 		for si, sz := range f.Sizes {
 			for fi, fk := range f.Forks {
-				sags := []float64{0}
-				if fk.Travel != parts.TravelRigid {
-					sags = fk.Travel.SagPcts()
-				}
-				for _, sag := range sags {
-					expanded = append(expanded, expandedRow{
-						frameID:   f.ID,
-						size:      sz,
-						sizeIndex: si,
-						fork:      fk,
-						forkIndex: fi,
-						sagPct:    sag,
-					})
-				}
+				expanded = append(expanded, expandedRow{
+					frameID:   f.ID,
+					size:      sz,
+					sizeIndex: si,
+					fork:      fk,
+					forkIndex: fi,
+					sagPct:    fk.Travel.SeatedSagPct(),
+				})
 			}
 		}
 	}
@@ -323,15 +313,14 @@ func (r Request) validate() error {
 }
 
 // compareRows orders rows best first: by CompareFitRank on the winning
-// builds, then cross-row tie-breaks (frame ID, declared size order, declared
-// fork order, sag closest to 20%, then lower sag).
+// builds, then cross-row tie-breaks (frame ID, declared size order, then
+// declared fork order). Each fork has one row at its class sag, so sag needs
+// no tie-break.
 func compareRows(a, b Row) int {
 	return cmp.Or(
 		scoring.CompareFitRank(a.Build.Score, b.Build.Score),
 		cmp.Compare(a.FrameID, b.FrameID),
 		cmp.Compare(a.sizeIndex, b.sizeIndex),
 		cmp.Compare(a.forkIndex, b.forkIndex),
-		cmp.Compare(math.Abs(a.SagPct-idealSagPct), math.Abs(b.SagPct-idealSagPct)),
-		cmp.Compare(a.SagPct, b.SagPct),
 	)
 }

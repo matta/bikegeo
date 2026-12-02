@@ -15,8 +15,6 @@ func TestCompareRowsTieBreaks(t *testing.T) {
 	expected := []Row{
 		{FrameID: "z", sizeIndex: 9, forkIndex: 9, SagPct: 0, Build: better},
 		{FrameID: "a", sizeIndex: 0, forkIndex: 0, SagPct: 20, Build: shared},
-		{FrameID: "a", sizeIndex: 0, forkIndex: 0, SagPct: 15, Build: shared},
-		{FrameID: "a", sizeIndex: 0, forkIndex: 0, SagPct: 25, Build: shared},
 		{FrameID: "a", sizeIndex: 0, forkIndex: 1, SagPct: 20, Build: shared},
 		{FrameID: "a", sizeIndex: 1, forkIndex: 0, SagPct: 20, Build: shared},
 		{FrameID: "b", sizeIndex: 0, forkIndex: 0, SagPct: 20, Build: shared},

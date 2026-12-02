@@ -119,14 +119,11 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `RigidFork`: physical steerer (`Straight 1-1/8"` or `Tapered`), `StaticA2cMm > 0`, finite `RakeMm`; `AxleInFork(_)` is `(StaticA2cMm, RakeMm)` in both states; `SagStatus()` returns `(TravelRigid, 0, false)`.
   - `SuspensionFork`: physical steerer, `StaticA2cMm > 0`, closed `ForkTravel`, `SagPct ∈ [0, 100]` with dynamic `A2C > 0`; `AxleInFork(Static)` is `(StaticA2cMm, RakeMm)`, `AxleInFork(Dynamic)` is `(StaticA2cMm − Travel·SagPct/100, RakeMm)`, and `SagStatus()` returns `(Travel, SagPct, true)`.
   - `BasisFork`: chart-basis hypothesis (no physical steerer, no travel); `CheckHeadset` accepts `LowerCupBareHeadTube` or any physical cup fitting `LowerBore`; `AxleInFork(_)` is `(BasisA2cMm, RakeMm)`; `SagStatus()` returns `(TravelRigid, 0, false)`.
-- **Closed travel & compatibility table:**
-
-| Travel | Recommended Sag | Current Compare Sweep | `/bike` Default Sag | Seated Class Sag (Milestone 6) | Stand-In Rigid Class Unlocked |
-| --- | --- | --- | --- | --- | --- |
-| `Travel100` (`100 mm`) | `15–20%` | `15%, 20%` | `20%` | `15%` | `RigidClass485` |
-| `Travel120` (`120 mm`) | `15–25%` | `15%, 20%, 25%` | `25%` | `20%` | `RigidClass495` |
-| `Travel130` (`130 mm`) | `20–25%` | `20%, 25%` | `25%` | `25%` | None |
-
+- **Closed travel classes and seated class sag:** each suspension travel class has one seated sag, the sag a rider typically runs on a fork of that travel. Forks with less travel run slightly less sag. Fitting never chooses sag and scoring never ranks it, so a fitter varies front-end height by choosing among travel classes and rigid forks. Compare places each suspension fork at its class sag. `/bike` defaults to it and accepts an explicit `sag=` override within `[0, 100]%` to inspect a real bike.
+  - `Travel100` (`100 mm`): `15%` seated sag; also unlocks `RigidClass485`.
+  - `Travel110` (`110 mm`): `15%` seated sag; also unlocks `RigidClass495`.
+  - `Travel120` (`120 mm`): `20%` seated sag; also unlocks `RigidClass495`.
+  - `Travel130` (`130 mm`): `25%` seated sag; unlocks no rigid class.
 - **Open fork compatibility (`catalog`):** Each fork model owns its published `(StaticA2cMm, RakeMm)` variants; a model is compatible in all its variants or none. A frame's listed forks are a minimum set: a listed rigid fork unlocks only its own `RigidClass` (`440`, `470`, `485`, `495`); a listed suspension fork unlocks its `ForkTravel` row and any stand-in rigid class above (one-way: rigid never unlocks suspension). Every compatible fork must also fit the frame's `LowerBore` in a valid lower cup. Multi-variant query IDs format as `<Fork.ID>-<StaticA2cMm>x<RakeMm>`.
 
 ### Seatpost & Head Clamp (`internal/parts/seatpost.go`)
@@ -206,9 +203,9 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 - **Stem catalog (`docs/stems.yaml` → `internal/catalog/stems.go`):** 107 concrete `(length, angle)` stems across `40–120 mm`, each carrying a composite `0–100` score from four sub-attributes: length availability (35), angle availability (30), length room in `40–100 mm` (20), and angle room in the length's mainstream span (15).
 - **HandGrip Fit Oval:** centered on the HandGrip target, semi-minor `10 mm`, semi-major `20 mm`, major axis tilted `30°` clockwise from vertical (`60°` world heading). Normalized radius `R ≤ 1.0` passes the grip gate.
-- **11 scored attributes.** The default weights total 35. With `brp=off` on `/bike`, the three saddle attributes are inactive and the weights total 23.
+- **10 scored attributes.** The default weights total 32. With `brp=off` on `/bike`, the three saddle attributes are inactive and the weights total 20. Fork sag is not scored: each fork sits at its travel class's seated sag.
   - Overall score (`0–100`) = `Σ(weight × score) / Σ(active weight)`.
-  - Fit-gate attributes use 3-breakpoint piecewise linear ramps (`100` ideal → gate-edge score → `0` worst); non-fit range attributes use single linear ramps; rigid and basis forks score `100` on `Fork sag`.
+  - Fit-gate attributes use 3-breakpoint piecewise linear ramps (`100` ideal → gate-edge score → `0` worst); non-fit range attributes use single linear ramps.
 
 | Attribute | Fit Gate | Weight | `100` (Ideal) | Gate Edge | `0` (Worst) |
 | --- | --- | ---: | --- | --- | --- |
@@ -217,7 +214,6 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 | Saddle BRP X | `|ΔX| ≤ 10.0 mm` | 4 | `|ΔX| ≤ 1.0 mm` | `50` at `10.0 mm` | `|ΔX| ≥ 20.0 mm` |
 | Stem (composite) | No | 5 | Mainstream `70–80 mm` (`100`) | — | Extreme (`0`) |
 | Handlebar sweep | No | 3 | `16°–20°` | — | `≤ 10°` or `≥ 26°` |
-| Fork sag | No | 3 | Travel `maxSag` (rigid/basis = `100`) | Travel `minSag` = `90` | `10%` past `[min, max]` |
 | Spacers | No | 2 | `0–20 mm` | — | `30 mm` |
 | Saddle rail offset | No | 2 | `−5` to `+5 mm` | — | `±15 mm` |
 | RC / WB ratio | No | 2 | `37–39%` | — | `≤ 34%` or `≥ 42%` |
@@ -232,7 +228,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
   4. `FitsNeither`: ascending `GripR` → descending `Total` → ascending `|ΔY|` → ascending `|ΔX|`.
 - **Deterministic tie-breaks:**
   - Within a bike (cockpit choice): fewer spacers → shorter stem → smaller `|stem angle|` (`+` over `−`) → handlebar order → fork order.
-  - Across rows (`compare`): `FrameID` ascending → declared size order → declared fork order → smaller `|sag − 20%|` → lower sag.
+  - Across rows (`compare`): `FrameID` ascending → declared size order → declared fork order.
 
 ---
 
@@ -245,7 +241,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 - Compare and the single-bike inspector default to the saddle’s level installation. An explicit `/bike?rail_pitch=…` describes the submitted build’s rail heading in `DynamicWorld`. Its placement and submitted-build score use that heading. Automatically fitted builds use the level saddle, and their links carry the fitted settings.
 - **Cleared targets:** `brp=off` / `grip=off` (or empty submitted pairs) persist across links on `/bike`; `/` compare requires both targets and returns `400` with a Reset Defaults link if either is cleared.
 - The comparison and bike inspector warn when the fitted or selected seatpost insertion is within 30 mm of either limit, including exactly 30 mm. The warning names each nearby limit, gives the remaining travel, and explains that the limits are approximate (roughly ±5 mm).
-- **`/` Compare Workbench:** ranks every size, compatible fork, and sag of all 19 catalog entries (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 11-attribute score breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
+- **`/` Compare Workbench:** ranks every size and compatible fork (each suspension fork at its seated class sag) of all 19 catalog entries (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 10-attribute score breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
 - **`/bike` Single-Bike Inspector:** unified workbench toolbar (`prev_*` manual-switch clamping on frame/size/fork/post changes while direct invalid URLs return `400` with echoed values and explicit `Invalid: ...` `<option>` markers), 2-column hero pairing the schematic SVG (`view=bike|seat|stem`, target crosshairs, tolerance zones, miss vectors, curated per-view labels with collision avoidance) with structured geometry readouts, submitted-build score for catalog stems, continuous fitting, setback notes, and ranked builds. `fork=basis` locks chart A2C, basis cup, and `0%` sag read-only.
 
 ### Catalog Validation (`internal/catalog`)
@@ -253,7 +249,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 - **Provenance:** every catalog value is labelled `published`, `catalog`, `measured`, `owner-reported`, or `illustrative`. Each newly ingested or updated frame keeps a source record at `internal/catalog/frame_<id>.md`.
 - **Chart consistency (`chart_consistency_test.go`):** runs `Frameset.Unpitched()` on every frame size's published chart with its `BasisFork` and `BasisLowerCup`, nudges each rounded chart column by `±ChartPrecision`, sums per-column rounding terms, and verifies axle-height and wheelbase (when `PublishedWheelbaseMm > 0`) mismatches stay within rounding budget plus any documented `ChartAllowance` (strictly necessary, mandatory `Reason`, within `0.5 mm` of excess).
 - **Basis search (`basis_search_test.go`):** committed helper and regression tests used as the template for temporary ingestion tests per the `ingest-frame` skill.
-- **Fork-list & seatpost checks (`frames_test.go`, `parts_test.go`):** verify every frame size mates with every compatible fork/sag and every catalog seatpost without error.
+- **Fork-list & seatpost checks (`frames_test.go`, `parts_test.go`):** verify every frame size mates with every compatible fork at its seated class sag and every catalog seatpost without error.
 
 ---
 

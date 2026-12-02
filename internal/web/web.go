@@ -327,7 +327,7 @@ func fitTierLegend() []fitTierLegendItem {
 	return legend
 }
 
-// buildAttributeHeaders labels the 11 attribute score columns with their weights.
+// buildAttributeHeaders labels the 10 attribute score columns with their weights.
 func buildAttributeHeaders(w scoring.ScoreWeights) []buildAttributeHeader {
 	weight := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 	return []buildAttributeHeader{
@@ -336,7 +336,6 @@ func buildAttributeHeaders(w scoring.ScoreWeights) []buildAttributeHeader {
 		{scoring.AttrSaddleBrpX, "BRP X (" + weight(w.SaddleBrpX) + ")"},
 		{scoring.AttrStem, "Stem (" + weight(w.Stem) + ")"},
 		{scoring.AttrHandlebarSweep, "Sweep (" + weight(w.HandlebarSweep) + ")"},
-		{scoring.AttrForkSag, "Sag (" + weight(w.ForkSag) + ")"},
 		{scoring.AttrSpacers, "Spacers (" + weight(w.Spacers) + ")"},
 		{scoring.AttrSaddleRailOffset, "Rail (" + weight(w.SaddleRailOffset) + ")"},
 		{scoring.AttrRcWbRatio, "RC/WB (" + weight(w.RcWbRatio) + ")"},
