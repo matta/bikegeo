@@ -15,12 +15,12 @@ This document contains the manual measurements made against Matt's personal Otso
 - SQLab 610 ERGOLUX active 2.1 (14 cm) saddle
   - **Bench measurements (2026-11-28; straight `7.0 mm` round saddle rails resting flat on workbench):**
     - Workbench (bottom of rails) to `BRP` (`W70`), perpendicular to workbench: `40.5–41.0 mm` (measured). Subtracting `3.5 mm` rail radius gives rail-centerline to `BRP` (`RailToBrpHeightMm`): **`37.0–37.5 mm`** (midpoint `37.25 mm`; supersedes the `45.0 mm` illustrative guess in `internal/catalog/saddle.go`).
-    - Workbench (bottom of rails) to `SIT` (sit-bone support landmark), perpendicular to workbench: `53–54 mm` (measured). Subtracting `3.5 mm` rail radius gives rail-centerline to `SIT`: **`49.5–50.5 mm`**.
-    - `SIT` elevation above `BRP` perpendicular to the straight rails (`SitBonesElevationMm`): **`12.0–13.5 mm`** (midpoint `12.75 mm`; reconciled 2026-11-28 — supersedes prior `+10.0 mm` in `docs/SQLAB_SADDLE.md`).
+    - Workbench (bottom of rails) to `SitBones` (sit-bone support landmark), perpendicular to workbench: `53–54 mm` (measured). Subtracting `3.5 mm` rail radius gives rail-centerline to `SitBones`: **`49.5–50.5 mm`**.
+    - `SitBones` elevation above `BRP` perpendicular to the straight rails (`SitBonesElevationMm`): **`12.0–13.5 mm`** (midpoint `12.75 mm`; reconciled 2026-11-28 — supersedes prior `+10.0 mm` in `docs/SQLAB_SADDLE.md`).
     - `BRP` (`W70`) longitudinal position on rails (`RailCenterToBrpMm`): **`+20.0 mm ± 2 mm`** (measured directly at the `+20 mm` rail graduation; supersedes the unverified `+32.0 mm` derivation in `docs/SQLAB_SADDLE.md` and agrees within `3 mm` of its `+23.0 mm` external estimate).
     - Overall length (`TIP` to `TAIL`): **`275 mm`** (`27.5 cm`, measured; supersedes prior `280 mm`).
     - `R-30` (`-30 mm` rail mark) to `TAIL` (rear of saddle), parallel to workbench: **`97 mm`** (measured; agrees within `1 mm` of prior `98 mm`, and implies `TIP` to `R+30 = 275 − 97 − 60 = 118 mm`).
-    - `TAIL` (rear of saddle) to `SIT`: **`80 mm`** (reconciled 2026-11-28 — prior value retained; earlier `70 mm` bench reading was a mis-measurement) → implies `R-30` to `SIT = 97 − 80 = 17 mm` (`RailCenterToSitBonesMm = −47.0 mm`, agreeing within `1 mm` of prior `−48.0 mm`).
+    - `TAIL` (rear of saddle) to `SitBones`: **`80 mm`** (reconciled 2026-11-28 — prior value retained; earlier `70 mm` bench reading was a mis-measurement) → implies `R-30` to `SitBones = 97 − 80 = 17 mm` (`RailCenterToSitBonesMm = −47.0 mm`, agreeing within `1 mm` of prior `−48.0 mm`).
   - **Prior hand-measured dimensions retained from `docs/SQLAB_SADDLE.md`:**
     - Marked straight rail span (`R+30` to `R-30` → `RailLengthMm`): **`60.0 mm`** (measured).
     - Rail pitch with flat nose horizontal: **`~+5°`** rising rear-to-front (owner-reported 2026-11-23).

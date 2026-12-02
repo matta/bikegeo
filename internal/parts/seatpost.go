@@ -783,7 +783,7 @@ func (c *ClampedRailHead) Place(cradleInTarget pose.Transform) SaddlePlacement {
 	railClamp := railClampInTarget.PoseInDst()
 	railCenter := saddleInTarget.PoseInDst()
 	brp := saddleInTarget.ApplyPose(pose.NewPose(c.saddle.BRP(), 0))
-	sitBones := saddleInTarget.ApplyPose(pose.NewPose(c.saddle.SIT(), 0))
+	sitBones := saddleInTarget.ApplyPose(pose.NewPose(c.saddle.SitBones(), 0))
 	return SaddlePlacement{
 		RailPivot:         railPivot,
 		RailClamp:         railClamp,

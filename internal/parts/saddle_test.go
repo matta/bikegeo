@@ -300,14 +300,14 @@ func TestSaddleIsolatedAndSketch(t *testing.T) {
 		t.Errorf("unexpected saddle metadata: railLen=%v dims=%+v", saddle.RailLengthMm(), saddle.Dimensions())
 	}
 	brp := saddle.BRP()
-	sit := saddle.SIT()
-	if brp.CoordinateSystem() != parts.SaddleLocal || sit.CoordinateSystem() != parts.SaddleLocal {
-		t.Errorf("landmark systems = %s, %s; want %s", brp.CoordinateSystem(), sit.CoordinateSystem(), parts.SaddleLocal)
+	sitBones := saddle.SitBones()
+	if brp.CoordinateSystem() != parts.SaddleLocal || sitBones.CoordinateSystem() != parts.SaddleLocal {
+		t.Errorf("landmark systems = %s, %s; want %s", brp.CoordinateSystem(), sitBones.CoordinateSystem(), parts.SaddleLocal)
 	}
 	assertNear(t, "BRP.X", brp.X(), 32.0, 1e-12)
 	assertNear(t, "BRP.Y", brp.Y(), 45.0, 1e-12)
-	assertNear(t, "SIT.X", sit.X(), -48.0, 1e-12)
-	assertNear(t, "SIT.Y", sit.Y(), 55.0, 1e-12)
+	assertNear(t, "SitBones.X", sitBones.X(), -48.0, 1e-12)
+	assertNear(t, "SitBones.Y", sitBones.Y(), 55.0, 1e-12)
 
 	sketch := saddle.LocalSketch()
 	if len(sketch.Spans) != 1 || len(sketch.Segments) != 1 {
@@ -318,7 +318,7 @@ func TestSaddleIsolatedAndSketch(t *testing.T) {
 		t.Errorf("unexpected SpanSaddleRail: %+v", span)
 	}
 	seg := sketch.Segments[0]
-	if seg.Kind != parts.SegSaddleProfile || seg.From != sit || seg.To != brp {
+	if seg.Kind != parts.SegSaddleProfile || seg.From != sitBones || seg.To != brp {
 		t.Errorf("unexpected SegSaddleProfile: %+v", seg)
 	}
 

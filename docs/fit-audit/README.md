@@ -52,7 +52,7 @@ Follow the naming rules in [`AGENTS.md`](../../AGENTS.md). Define what something
 
 - **Working glossary.** The Stage 1 note keeps a glossary table of current terms and meanings, and [`DESIGN.md`](../DESIGN.md) stays the single source of truth for confirmed `Q#` rulings.
 - **Renaming.** A rename of code, form, URL, or CLI follows a ruling and lands as a dedicated slice or commit under [`WORKFLOW.md`](../WORKFLOW.md), separate from behavior changes, so it is easy to review.
-- Q170 settles the landmark currently called `SitBones`: use **SIT** for the physical saddle support reference and **SIT-to-grip rise** for the vertical distance to HB. See [Rider fit provenance](../RIDER_FIT.md).
+- Q170 keeps the name `SitBones` for the physical saddle support reference (Matt dropped the planned rename to SIT on 2026-12-01) and `SitBonesToGripRiseMm` (the "Grip rise vs SitBones" readout on `/bike`) for the vertical distance to HB. See [Rider fit provenance](../RIDER_FIT.md).
 
 ## Physical check on the Fenrir
 
@@ -90,7 +90,7 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 
 - **Done:** Runtime coordinate-system (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`, plus per-part local systems), affine (`Point` vs. `Vector`), fluent turtle `Pose`, and rigid `Transform` enforcement in `internal/pose`, plus package-sealed component delegation (`internal/bounds`, `internal/parts`, `internal/assembly`, `internal/scoring`) and rigidly clamped saddle and handlebar orientation across `Static` and `Dynamic` placements (`Build.Place`), seated fork sag per travel class (Q161) with Matt's SID D1 110 in `Travel110`, and T5 saddle-to-cockpit coupling (`FitTarget.CoupledHandGrip`).
 - Single fixed handlebar (Q163) and seatpost option fitting.
-- Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/` (Q159–Q160), the remaining saddle-rail proximity warning, and `SIT` / `BRP.x` terminology updates (Q170–Q171).
+- Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/` (Q159–Q160), the remaining saddle-rail proximity warning, and `BRP.x` terminology updates (Q171).
 
 ### Phase 3: Audit solver, ranking, sensitivity, and surface on the new code (Stages 4–6)
 

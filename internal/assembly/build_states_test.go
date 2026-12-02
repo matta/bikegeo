@@ -92,7 +92,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		x, y   float64
 	}{
 		{"BRP", dyn.Saddle.BRP.Origin(), 20, 37.25},
-		{"SIT", dyn.Saddle.SitBones.Origin(), -47, 50},
+		{"SitBones", dyn.Saddle.SitBones.Origin(), -47, 50},
 	} {
 		offset := landmark.placed.Sub(dyn.Saddle.RailCenter.Origin())
 		assertNear(t, landmark.name+" offset X", offset.X(), landmark.x*railCos-landmark.y*railSin, 1e-9)

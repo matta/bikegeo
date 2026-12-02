@@ -144,7 +144,7 @@ Change nothing on the bike before or during this phase. The frame and cockpit do
     - BRP sits 145.5 mm ahead of the tail. At the measured 6.5° rail angle the saddle model gives 146.4–147.5 mm, depending on the unknown height of the tail's rearmost point. That agrees within 1–2 mm.
   - **Nose (HM34, HM37), a finding about the saddle model.** On the bike the nose is 279 mm ahead of the tail and 133.5–134 mm ahead of BRP.
     - At 6.5°, the bench figures give about 275.5 mm and 127–129 mm. The tail check passes, so the bench's nose station, 148 mm ahead of the rail center, is the likely error, by about 5 mm. Matt thinks the bench length was short.
-    - It affects only how the saddle is drawn, not BRP or SIT.
+    - It affects only how the saddle is drawn, not BRP or SitBones.
 - **Static HB,** to ±2 mm in X and Y, on both grips.
   - **Result: (444.5, 748.8) mm,** relative to BB in the axle-line frame, about ±2 mm in each direction. HB's center is 666.6 mm ahead of BRP and 23.4 mm above it. Revised 2026-11-30 from (446.6, 749.6) mm.
     - **Fore-aft is the mean of four routes:** 446.5 (HM45, glass), 445.7 (HM40, BRP), 443.8 (HM61, BRP) and 442.1 mm (HM64 and HM68, saddle tip). See the bar clamp entry for the saddle-tip route.

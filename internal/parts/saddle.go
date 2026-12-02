@@ -38,13 +38,13 @@ type SaddleDimensions struct {
 // clamp head (OpenRailClamp / RailClampDoF / ClampedRailHead). Construct
 // instances with NewSaddle.
 type Saddle struct {
-	dims  SaddleDimensions
-	brp   pose.Point
-	sit   pose.Point
-	valid bool
+	dims     SaddleDimensions
+	brp      pose.Point
+	sitBones pose.Point
+	valid    bool
 }
 
-// NewSaddle validates dims and constructs a Saddle whose BRP and SIT landmarks
+// NewSaddle validates dims and constructs a Saddle whose BRP and SitBones landmarks
 // are precomputed in SaddleLocal.
 func NewSaddle(dims SaddleDimensions) (Saddle, error) {
 	if !isFinite(dims.RailCenterToBrpMm) {
@@ -69,15 +69,15 @@ func NewSaddle(dims SaddleDimensions) (Saddle, error) {
 	if !isFinite(float64(dims.LevelRailPitchDeg)) {
 		return Saddle{}, fmt.Errorf("saddle rail pitch with the leveling surface horizontal must be finite, got %v°", dims.LevelRailPitchDeg)
 	}
-	sitHeight := dims.RailToBrpHeightMm + dims.SitBonesElevationMm
-	if !isFinite(sitHeight) {
-		return Saddle{}, fmt.Errorf("saddle sit-bones height must be finite, got %v mm", sitHeight)
+	sitBonesHeight := dims.RailToBrpHeightMm + dims.SitBonesElevationMm
+	if !isFinite(sitBonesHeight) {
+		return Saddle{}, fmt.Errorf("saddle sit-bones height must be finite, got %v mm", sitBonesHeight)
 	}
 	return Saddle{
-		dims:  dims,
-		brp:   pose.NewPoint(SaddleLocal, dims.RailCenterToBrpMm, dims.RailToBrpHeightMm),
-		sit:   pose.NewPoint(SaddleLocal, dims.RailCenterToSitBonesMm, sitHeight),
-		valid: true,
+		dims:     dims,
+		brp:      pose.NewPoint(SaddleLocal, dims.RailCenterToBrpMm, dims.RailToBrpHeightMm),
+		sitBones: pose.NewPoint(SaddleLocal, dims.RailCenterToSitBonesMm, sitBonesHeight),
+		valid:    true,
 	}, nil
 }
 
@@ -98,10 +98,10 @@ func (s Saddle) BRP() pose.Point {
 	return s.brp
 }
 
-// SIT returns the sit-bone support landmark in SaddleLocal.
-func (s Saddle) SIT() pose.Point {
+// SitBones returns the sit-bone support landmark in SaddleLocal.
+func (s Saddle) SitBones() pose.Point {
 	s.requireValid()
-	return s.sit
+	return s.sitBones
 }
 
 // RailLengthMm returns the straight clamping span of the saddle rails.
@@ -130,7 +130,7 @@ func (s Saddle) Dimensions() SaddleDimensions {
 }
 
 // LocalSketch returns the passive saddle's rail span (centered at RailCenter
-// (0, 0) along +X) and schematic profile segment (from SIT to BRP) in SaddleLocal.
+// (0, 0) along +X) and schematic profile segment (from SitBones to BRP) in SaddleLocal.
 func (s Saddle) LocalSketch() Sketch {
 	s.requireValid()
 	return Sketch{
@@ -145,7 +145,7 @@ func (s Saddle) LocalSketch() Sketch {
 		Segments: []LocalSegment{
 			{
 				Kind: SegSaddleProfile,
-				From: s.sit,
+				From: s.sitBones,
 				To:   s.brp,
 			},
 		},

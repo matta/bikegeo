@@ -16,7 +16,7 @@ The two offsets differ by **5 mm**. The 25% figure identifies the state at which
 
 The chart says neither how travel and rearward offset are measured nor what drop goes with 25% travel. The linkage geometry below supplies both: travel measured along the arc, and offsets relative to the ground.
 
-With the same saddle, installed pitch and bicycle attitude, the linkage translates BRP and the modeled SIT landmark together. A measured BB-relative displacement of either landmark between unloaded and seated states can be applied directly to BRP and reversed for a transfer in the other direction. Matt’s idmatch BRP was taken unloaded. His seated displacement remains unmeasured. [Rider fit record](../../docs/RIDER_FIT.md)
+With the same saddle, installed pitch and bicycle attitude, the linkage translates BRP and the modeled SitBones landmark together. A measured BB-relative displacement of either landmark between unloaded and seated states can be applied directly to BRP and reversed for a transfer in the other direction. Matt’s idmatch BRP was taken unloaded. His seated displacement remains unmeasured. [Rider fit record](../../docs/RIDER_FIT.md)
 
 ### What the setup manuals establish
 

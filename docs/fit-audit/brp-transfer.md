@@ -52,7 +52,7 @@ In the seatpost's invariant `(alongShaft, rearwardSetback)` coordinates ([source
 
 1. **Frameset:** Place the frame with the fork's dynamic A2C (at class sag, Q161) and level the axles (`dynamicFrameset`).
 2. **Seatpost:** From `dynamicFrameset.SeatTubeTop`, walk to `staticCradle` and apply the seatpost sag step `.Translate(-6, +5)` to reach `dynamicCradle`.
-3. **Saddle:** At `dynamicCradle`, face the dynamic world rail heading (`Face(+5°)` on SQlab 610, Q165), slide by `−RailOffsetMm`, and place `BRP_dynamic` and `SIT_dynamic`.
+3. **Saddle:** At `dynamicCradle`, face the dynamic world rail heading (`Face(+5°)` on SQlab 610, Q165), slide by `−RailOffsetMm`, and place `BRP_dynamic` and `SitBones_dynamic`.
    - Record the clamped post-to-rail angle: `clampedRailTurn = +5° − dynamicCradle.HeadingDeg()`.
    - Fit `InsertionMm` and `RailOffsetMm` to `BRP_target` (Q168), yielding the fitted `BRP_dynamic`.
 4. **Cockpit (Q172 coupling):**

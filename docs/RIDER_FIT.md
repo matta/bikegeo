@@ -11,7 +11,7 @@ This is the persistent record of Matt's fit history, confirmed directly by Matt 
 
 The confirmed saddle matches bikegeo's reference `sqlab-610-ergolux` / SQlab 610 Ergolux Active 2.1. An earlier conversational description of it as an Ergowave was superseded by the exact order description above.
 
-The owner-measured geometry of that saddle uses a 12.75 mm SIT elevation above BRP, perpendicular to the rails. [SQlab saddle specification](SQLAB_SADDLE.md)
+The owner-measured geometry of that saddle uses a 12.75 mm SitBones elevation above BRP, perpendicular to the rails. [SQlab saddle specification](SQLAB_SADDLE.md)
 
 Redshift’s published offsets at rest and at 25% travel, the linkage’s effect on saddle pitch, and the catalog’s placement assumptions are documented in the [ShockStop PRO source record](../internal/catalog/seatpost_redshift_shockstop_pro.md).
 
@@ -50,15 +50,15 @@ Matt confirmed these facts on 2026-11-28. The question had already come up sever
 - **Matt's convention on his swept bar.** On his Tumbleweed Persuader, the backsweep moves the side-view position as the hand moves along the grip. Matt chose the point 80 mm inward from each cut bar end. This is his convention, not the fitter's. The catalog applies the same 80 mm inset to every handlebar. [Catalog handlebars](../internal/catalog/handlebars.go)
 - **What follows.** The report's HandGrip `(481, 726) mm` belongs to the jig's flat bar. A hand position measured 80 mm in on the Persuader belongs to a different bar. A difference between them shows where the hands sit on two bars and isn't evidence of a measurement error by itself.
 
-## Saddle Measurements and Derived SIT Coordinates
+## Saddle Measurements and Derived SitBones Coordinates
 
-**SIT** denotes the physical saddle landmark at the front foot of the raised rear lip, on the middle seating shelf. It is a support reference, not an independently measured location of Matt's pelvis, sit bones or contact-pressure center. **W70** names the saddle-local longitudinal station of the physical BRP landmark; bicycle-relative BRP coordinates describe that landmark after installation. BRP is not a term reserved for bicycle-coordinate values.
+**SitBones** denotes the physical saddle landmark at the front foot of the raised rear lip, on the middle seating shelf. It is a support reference, not an independently measured location of Matt's pelvis, sit bones or contact-pressure center. **W70** names the saddle-local longitudinal station of the physical BRP landmark; bicycle-relative BRP coordinates describe that landmark after installation. BRP is not a term reserved for bicycle-coordinate values.
 
-The November 28 bench measurements place BRP at `(+20, +37.25) mm` and SIT at `(−47, +50) mm` in `SaddleLocal`. The origin is the center of the marked rail span. X runs forward along the rails and Y runs perpendicular to the rails toward the saddle surface. The resulting BRP-to-SIT displacement in that coordinate system is `(−67, +12.75) mm`. [SQlab saddle specification](SQLAB_SADDLE.md)
+The November 28 bench measurements place BRP at `(+20, +37.25) mm` and SitBones at `(−47, +50) mm` in `SaddleLocal`. The origin is the center of the marked rail span. X runs forward along the rails and Y runs perpendicular to the rails toward the saddle surface. The resulting BRP-to-SitBones displacement in that coordinate system is `(−67, +12.75) mm`. [SQlab saddle specification](SQLAB_SADDLE.md)
 
-For a **modeled level-nose installation**, use the rigid transform from `SaddleLocal` to `DynamicWorld` with +5° rail pitch and BRP anchored to the report coordinates `(−219, 713.1) mm`. Transforming the BRP-to-SIT displacement gives about `(−67.86, +6.86) mm` in `DynamicWorld`. The resulting modeled SIT is approximately `(−286.9, 720.0) mm`, or **286.9 mm behind BB**.
+For a **modeled level-nose installation**, use the rigid transform from `SaddleLocal` to `DynamicWorld` with +5° rail pitch and BRP anchored to the report coordinates `(−219, 713.1) mm`. Transforming the BRP-to-SitBones displacement gives about `(−67.86, +6.86) mm` in `DynamicWorld`. The resulting modeled SitBones is approximately `(−286.9, 720.0) mm`, or **286.9 mm behind BB**.
 
-This example uses the report BRP as a target for a level-nose riding setup. The report records a transfer from the unsagged source bike, and the rail pitch during the transfer is unknown. SIT is a model-derived support landmark. [Default BRP target](../internal/catalog/catalog.go)
+This example uses the report BRP as a target for a level-nose riding setup. The report records a transfer from the unsagged source bike, and the rail pitch during the transfer is unknown. SitBones is a model-derived support landmark. [Default BRP target](../internal/catalog/catalog.go)
 
 ## Owner-Reported Riding History and Observations
 

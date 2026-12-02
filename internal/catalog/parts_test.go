@@ -232,11 +232,11 @@ func TestDefaultSaddleAndTargets(t *testing.T) {
 	if brp := saddle.Part.BRP(); brp != pose.NewPoint(parts.SaddleLocal, 20, 37.25) {
 		t.Errorf("BRP = %v, want (+20, +37.25) in SaddleLocal", brp)
 	}
-	if sit := saddle.Part.SIT(); sit != pose.NewPoint(parts.SaddleLocal, -47, 50) {
-		t.Errorf("SIT = %v, want (−47, +50) in SaddleLocal", sit)
+	if sitBones := saddle.Part.SitBones(); sitBones != pose.NewPoint(parts.SaddleLocal, -47, 50) {
+		t.Errorf("SitBones = %v, want (−47, +50) in SaddleLocal", sitBones)
 	}
-	if offset := saddle.Part.SIT().Sub(saddle.Part.BRP()); offset != pose.NewVector(parts.SaddleLocal, -67, 12.75) {
-		t.Errorf("BRP to SIT = %v, want (−67, +12.75) in SaddleLocal", offset)
+	if offset := saddle.Part.SitBones().Sub(saddle.Part.BRP()); offset != pose.NewVector(parts.SaddleLocal, -67, 12.75) {
+		t.Errorf("BRP to SitBones = %v, want (−67, +12.75) in SaddleLocal", offset)
 	}
 	if length := saddle.Part.OverallLengthMm(); length != 275 {
 		t.Errorf("overall saddle length = %v mm, want 275 mm", length)
