@@ -190,7 +190,8 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	}
 
 	unloadInShaft := pose.NewVector(parts.SeatpostLocal, 6.0, -5.0)
-	unloadInStaticWorld := stat.Seatpost.SeatTubeTop.Anchor(parts.SeatpostLocal).ApplyVector(unloadInShaft)
+	postToStaticWorld := pose.Compose(build.SeatedFrameset().Seatpost().PostInCollar(), stat.Seatpost.CollarInWorld)
+	unloadInStaticWorld := postToStaticWorld.ApplyVector(unloadInShaft)
 
 	// Project the nose station onto the rails because the tip height is unmeasured.
 	noseStation := pose.NewPoint(parts.SaddleLocal, saddle.Dimensions().NoseXMm, 0)
