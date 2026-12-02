@@ -50,6 +50,12 @@ func (s SeatTubeSocket) requireCollarInFrame() {
 	}
 }
 
+// postTurnInCollarDeg is SeatpostLocal's fixed rotation in SeatTubeCollar: a
+// post slides along the seat axis without turning. The insertion joint and
+// PostRotationInFrame both read it, so the clamped post and the static-to-dynamic
+// transfer cannot disagree about it.
+const postTurnInCollarDeg pose.Deg = 0
+
 // PostRotationInFrame returns the origin-free rotation carrying SeatpostLocal
 // vectors into FrameLocal. A seatpost slides along the seat axis without
 // turning, so SeatpostLocal's +X always points up the shaft exactly as
@@ -59,7 +65,7 @@ func (s SeatTubeSocket) requireCollarInFrame() {
 // SeatTubeCollar into FrameLocal.
 func (s SeatTubeSocket) PostRotationInFrame() pose.Rotation {
 	s.requireCollarInFrame()
-	postInCollar := seatpostMint.UnsafeRotation(SeatTubeCollar, 0)
+	postInCollar := seatpostMint.UnsafeRotation(SeatTubeCollar, postTurnInCollarDeg)
 	return pose.ComposeRotation(postInCollar, s.CollarInFrame.Rotation())
 }
 
@@ -391,7 +397,7 @@ func MateSeatpost(socket SeatTubeSocket, post Seatpost) (*SeatpostDoF, error) {
 		allowed,
 		seatTubeCollarMint.Origin(),
 		seatTubeCollarMint.Vector(-1, 0),
-		0,
+		postTurnInCollarDeg,
 		seatpostMint,
 	)
 	return &SeatpostDoF{

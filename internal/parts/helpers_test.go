@@ -113,7 +113,15 @@ func genericPostSpec(setbackMm float64) testPostSpec {
 	}
 }
 
-func seatTubeSocketFromDims(dims parts.FrameDimensions) (parts.SeatTubeSocket, error) {
+// frameAtBB places FrameLocal in world with BB at world's datum and the frame's
+// chart +X axis at pitchDeg, as Frame.PlaceAtBB does for a real frame.
+func frameAtBB(world pose.CoordinateSystem, pitchDeg pose.Deg) pose.Transform {
+	return parts.FrameMint.UnsafeAnchor(bounds.WorldOriginPose(world, pitchDeg))
+}
+
+// seatTubeSocketFromDims returns a seat tube socket with dims' insertion limits
+// and its collar at collarInFrame, a FrameLocal pose.
+func seatTubeSocketFromDims(dims parts.FrameDimensions, collarInFrame pose.Pose) (parts.SeatTubeSocket, error) {
 	if !isFiniteVal(dims.SeatTubeLengthMm) || dims.SeatTubeLengthMm <= 0 {
 		return parts.SeatTubeSocket{}, fmt.Errorf("seat tube length must be finite and positive, got %v mm", dims.SeatTubeLengthMm)
 	}
@@ -132,16 +140,20 @@ func seatTubeSocketFromDims(dims parts.FrameDimensions) (parts.SeatTubeSocket, e
 		return parts.SeatTubeSocket{}, fmt.Errorf("frame allows no seatpost insertion: %w", err)
 	}
 	return parts.SeatTubeSocket{
-		CollarInFrame:    parts.SeatTubeCollarMint.UnsafeTransform(parts.FrameLocal, parts.FrameMint.Origin(), 0),
+		CollarInFrame:    parts.SeatTubeCollarMint.UnsafeAnchor(collarInFrame),
 		AllowedInsertion: allowed,
 	}, nil
 }
 
+// placeSeatpost places a rigid post in a frame whose collar sits at
+// seatTubeTop, a pose in an ambient world, with the frame's BB at the world's
+// datum.
 func placeSeatpost(seatTubeTop pose.Pose, dims parts.FrameDimensions, spec testPostSpec, insertionMm float64) (parts.SeatpostPlacement, error) {
 	if err := validateTestPose("seatTubeTop", seatTubeTop); err != nil {
 		return parts.SeatpostPlacement{}, err
 	}
-	socket, err := seatTubeSocketFromDims(dims)
+	frameToWorld := frameAtBB(seatTubeTop.CoordinateSystem(), 0)
+	socket, err := seatTubeSocketFromDims(dims, frameToWorld.Inverse().ApplyPose(seatTubeTop))
 	if err != nil {
 		return parts.SeatpostPlacement{}, err
 	}
@@ -157,7 +169,7 @@ func placeSeatpost(seatTubeTop pose.Pose, dims parts.FrameDimensions, spec testP
 	if err != nil {
 		return parts.SeatpostPlacement{}, err
 	}
-	placed := clamped.PlaceInWorld(parts.FrameMint.UnsafeAnchor(seatTubeTop))
+	placed := clamped.PlaceInWorld(frameToWorld)
 	if err := validateTestPoints("seatpost", seatTubeTop.Origin(), placed.ShaftTop.Origin(), placed.RailPivot.Origin()); err != nil {
 		return parts.SeatpostPlacement{}, err
 	}
@@ -201,13 +213,16 @@ type testStemSetup struct {
 	AngleDeg      pose.Deg
 }
 
+// placeStem mounts a stem on a frame whose steerer is placed by
+// steererInWorld, with the frame's BB at the world's datum.
 func placeStem(steererInWorld pose.Transform, setup testStemSetup) (parts.StemPlacement, error) {
 	headTubeTop := steererInWorld.ApplyPose(parts.SteererMint.OriginPose())
 	if err := validateTestPose("steererUp", headTubeTop); err != nil {
 		return parts.StemPlacement{}, err
 	}
+	frameToWorld := frameAtBB(steererInWorld.Dst(), 0)
 	port, err := parts.NewSteererPort(
-		parts.SteererMint.UnsafeTransform(parts.FrameLocal, parts.FrameMint.Origin(), 0),
+		pose.Compose(steererInWorld, frameToWorld.Inverse()),
 		setup.UpperStackMm,
 		setup.MaxSpacersMm,
 	)
@@ -222,13 +237,15 @@ func placeStem(steererInWorld pose.Transform, setup testStemSetup) (parts.StemPl
 	if err != nil {
 		return parts.StemPlacement{}, err
 	}
-	placed := clamped.Place(parts.FrameMint.UnsafeAnchor(headTubeTop))
+	placed := clamped.Place(frameToWorld)
 	if err := validateTestPoints("stem", headTubeTop.Origin(), placed.SteererClamp.Origin(), placed.BarClamp.Origin()); err != nil {
 		return parts.StemPlacement{}, err
 	}
 	return placed, nil
 }
 
+// placeHandlebar clamps a handlebar level in the world onto a stem bar clamp at
+// barClamp, a pose in an ambient world, on a frame with BB at the world's datum.
 func placeHandlebar(barClamp pose.Pose, gripX, gripY float64) (parts.HandlebarPlacement, error) {
 	clampTurn := parts.BarTurnForWorldHorizontal(barClamp.Heading())
 	if err := validateTestPose("barClamp", barClamp); err != nil {
@@ -238,12 +255,13 @@ func placeHandlebar(barClamp pose.Pose, gripX, gripY float64) (parts.HandlebarPl
 	if err != nil {
 		return parts.HandlebarPlacement{}, err
 	}
-	barClampInWorld := parts.StemMint.UnsafeAnchor(barClamp)
-	clamped, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: barClampInWorld}, bar, clampTurn)
+	frameToWorld := frameAtBB(barClamp.CoordinateSystem(), 0)
+	barClampInFrame := parts.StemMint.UnsafeAnchor(frameToWorld.Inverse().ApplyPose(barClamp))
+	clamped, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: barClampInFrame}, bar, clampTurn)
 	if err != nil {
 		return parts.HandlebarPlacement{}, err
 	}
-	placed := clamped.Place(barClampInWorld)
+	placed := clamped.Place(pose.Compose(barClampInFrame, frameToWorld))
 	if err := validateTestPoints("handlebar", barClamp.Origin(), placed.BarCenter.Origin(), placed.HandGrip.Origin()); err != nil {
 		return parts.HandlebarPlacement{}, err
 	}

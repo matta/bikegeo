@@ -15,7 +15,8 @@ func redshiftPostSpec() testPostSpec {
 }
 
 func seatpostInsertionBounds(frame parts.FrameDimensions, post testPostSpec) (minIns, maxIns float64, err error) {
-	socket, err := seatTubeSocketFromDims(frame)
+	collar := parts.FrameMint.OriginPose().Turn(180 - frame.SeatTubeAngleDeg).Advance(frame.SeatTubeLengthMm)
+	socket, err := seatTubeSocketFromDims(frame, collar)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -355,8 +356,8 @@ func TestMateSeatpostJointsSketchesAndPlacement(t *testing.T) {
 	assertNear(t, "dynamic setback To.X", dynSketch.Segments[1].To.X(), 194, 1e-12)
 	assertNear(t, "dynamic setback To.Y", dynSketch.Segments[1].To.Y(), 12, 1e-12)
 
-	frameToStatic := parts.FrameMint.UnsafeTransform(bounds.StaticWorld, bounds.WorldOriginPose(bounds.StaticWorld, 0).Origin(), -2.5)
-	frameToDynamic := parts.FrameMint.UnsafeTransform(bounds.DynamicWorld, bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), -2.5)
+	frameToStatic := frameAtBB(bounds.StaticWorld, -2.5)
+	frameToDynamic := frameAtBB(bounds.DynamicWorld, -2.5)
 	staticPlaced := clamped.PlaceInWorld(frameToStatic)
 	dynamicPlaced := clamped.PlaceInWorld(frameToDynamic)
 
@@ -368,7 +369,7 @@ func TestMateSeatpostJointsSketchesAndPlacement(t *testing.T) {
 	}
 
 	assertPanics(t, "PlaceInWorld UnpitchedChart Dst", func() {
-		chart := parts.FrameMint.UnsafeTransform(bounds.UnpitchedChart, bounds.WorldOriginPose(bounds.UnpitchedChart, 0).Origin(), 0)
+		chart := frameAtBB(bounds.UnpitchedChart, 0)
 		_ = clamped.PlaceInWorld(chart)
 	})
 }

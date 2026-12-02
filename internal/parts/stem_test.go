@@ -262,6 +262,6 @@ func TestStemExtensionJointMatchesMountStemAndSketches(t *testing.T) {
 	assertPanics(t, "MountStem zero Stem", func() { _, _ = parts.MountStem(port, 10, zeroStem) })
 	assertPanics(t, "nil ClampedStem Place", func() {
 		var nilStem *parts.ClampedStem
-		_ = nilStem.Place(parts.FrameMint.UnsafeTransform(bounds.DynamicWorld, bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), 0))
+		_ = nilStem.Place(frameAtBB(bounds.DynamicWorld, 0))
 	})
 }

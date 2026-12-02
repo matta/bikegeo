@@ -115,8 +115,8 @@ func TestHandlebarIsolatedSketchAndMountHandlebar(t *testing.T) {
 		t.Fatalf("MountStem: %v", err)
 	}
 
-	frameToDynamic := parts.FrameMint.UnsafeTransform(bounds.DynamicWorld, bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), -2.0)
-	frameToStatic := parts.FrameMint.UnsafeTransform(bounds.StaticWorld, bounds.WorldOriginPose(bounds.StaticWorld, 0).Origin(), -0.5)
+	frameToDynamic := frameAtBB(bounds.DynamicWorld, -2.0)
+	frameToStatic := frameAtBB(bounds.StaticWorld, -0.5)
 	dynStem := clampedStem.Place(frameToDynamic)
 	statStem := clampedStem.Place(frameToStatic)
 
