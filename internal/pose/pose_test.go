@@ -458,3 +458,44 @@ func TestDegWrapped(t *testing.T) {
 		t.Errorf("Deg(NaN).Wrapped() = %v, want NaN", got)
 	}
 }
+
+func TestSystemMint(t *testing.T) {
+	child, mint := pose.NewCoordinateSystemWithMint("test:minted_child")
+
+	if p := mint.Point(1, 2); p != pose.NewPoint(child, 1, 2) {
+		t.Errorf("Point = %+v", p)
+	}
+	if v := mint.Vector(3, 4); v != pose.NewVector(child, 3, 4) {
+		t.Errorf("Vector = %+v", v)
+	}
+	if h := mint.Heading(30); h != pose.NewHeading(child, 30) {
+		t.Errorf("Heading = %+v", h)
+	}
+	if mint.Origin() != pose.Origin(child) || mint.OriginPose() != pose.OriginPose(child) {
+		t.Errorf("Origin/OriginPose = %+v, %+v", mint.Origin(), mint.OriginPose())
+	}
+
+	originInWorld := pose.NewPoint(testWorld, 10, 20)
+	tf := mint.UnsafeTransform(testWorld, originInWorld, 90)
+	if tf.Src() != child || tf.Dst() != testWorld || tf.OriginInDst() != originInWorld || tf.HeadingInDst().Deg() != 90 {
+		t.Errorf("UnsafeTransform = %+v", tf)
+	}
+	if anchored := mint.UnsafeAnchor(pose.NewPose(originInWorld, 90)); anchored != tf {
+		t.Errorf("UnsafeAnchor = %+v, want %+v", anchored, tf)
+	}
+	rotation := mint.UnsafeRotation(testWorld, 90)
+	if rotation.Src() != child || rotation.Dst() != testWorld || rotation != tf.Rotation() {
+		t.Errorf("UnsafeRotation = %+v, want %+v", rotation, tf.Rotation())
+	}
+
+	var zero pose.SystemMint
+	assertPanicsWith(t, "zero Point", "", func() { _ = zero.Point(0, 0) })
+	assertPanicsWith(t, "zero Vector", "", func() { _ = zero.Vector(0, 0) })
+	assertPanicsWith(t, "zero Heading", "", func() { _ = zero.Heading(0) })
+	assertPanicsWith(t, "zero Origin", "", func() { _ = zero.Origin() })
+	assertPanicsWith(t, "zero OriginPose", "", func() { _ = zero.OriginPose() })
+	assertPanicsWith(t, "zero UnsafeTransform", "", func() { _ = zero.UnsafeTransform(testWorld, originInWorld, 0) })
+	assertPanicsWith(t, "zero UnsafeRotation", "", func() { _ = zero.UnsafeRotation(testWorld, 0) })
+	assertPanicsWith(t, "zero UnsafeAnchor", "", func() { _ = zero.UnsafeAnchor(pose.NewPose(originInWorld, 0)) })
+	assertPanicsWith(t, "UnsafeTransform into itself", "", func() { _ = mint.UnsafeTransform(child, mint.Origin(), 0) })
+}

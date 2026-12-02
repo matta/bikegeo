@@ -137,17 +137,24 @@ func TestSolvePlanar2DoFBRPGateClipping(t *testing.T) {
 }
 
 func TestProjectSlideJoint(t *testing.T) {
-	// Insertion joint steps along (-1, 0) in SeatTubeCollar; a collar oriented
-	// at 105° in DynamicWorld rotates (-1, 0) to -75° (down the seat tube).
+	// An insertion-style joint steps along (-1, 0) in a collar system; a collar
+	// oriented at 105° in DynamicWorld rotates (-1, 0) to -75° (down the seat
+	// tube).
+	collar, collarMint := pose.NewCoordinateSystemWithMint("test:collar")
+	post, postMint := pose.NewCoordinateSystemWithMint("test:post")
+	_, cradleMint := pose.NewCoordinateSystemWithMint("test:cradle")
 	insJoint := bounds.NewSlideJoint(
 		bounds.InputSeatpostInsertion,
 		mustRange(t, 100, 250),
-		pose.Origin(parts.SeatTubeCollar),
-		pose.NewVector(parts.SeatTubeCollar, -1, 0),
+		collarMint.Origin(),
+		collarMint.Vector(-1, 0),
 		0,
-		parts.SeatpostLocal,
+		postMint,
 	)
-	collarToWorld := pose.NewTransform(parts.SeatTubeCollar, bounds.DynamicWorld, pose.NewPoint(bounds.DynamicWorld, -100, 400), 105)
+	if insJoint.ParentSystem() != collar || insJoint.ChildSystem() != post {
+		t.Fatalf("joint systems = (%s, %s)", insJoint.ParentSystem(), insJoint.ChildSystem())
+	}
+	collarToWorld := collarMint.UnsafeTransform(bounds.DynamicWorld, bounds.UnsafeDynamicPoint(-100, 400), 105)
 	dof := assembly.ProjectSlideJoint(insJoint, 250, collarToWorld)
 	if dof.Field != bounds.InputSeatpostInsertion {
 		t.Errorf("Field = %q, want %q", dof.Field, bounds.InputSeatpostInsertion)
@@ -160,12 +167,17 @@ func TestProjectSlideJoint(t *testing.T) {
 	assertNear(t, "Range.Min", dof.Range.Min(), 100, 0)
 	assertNear(t, "Range.Max", dof.Range.Max(), 250, 0)
 
-	// Setback joint steps along (0, +1) in SeatpostLocal; rotating by 105° yields -165° (= 195°).
-	setbackJoint, err := parts.RigidSetbackJoint(350)
-	if err != nil {
-		t.Fatalf("RigidSetbackJoint: %v", err)
-	}
-	postToWorld := pose.NewTransform(parts.SeatpostLocal, bounds.DynamicWorld, pose.NewPoint(bounds.DynamicWorld, -100, 400), 105)
+	// A setback-style joint steps along (0, +1) in the post system; rotating by
+	// 105° yields -165° (= 195°).
+	setbackJoint := bounds.NewSlideJoint(
+		bounds.InputSeatpostSetback,
+		mustRange(t, 0, 40),
+		postMint.Point(350, 0),
+		postMint.Vector(0, 1),
+		0,
+		cradleMint,
+	)
+	postToWorld := postMint.UnsafeTransform(bounds.DynamicWorld, bounds.UnsafeDynamicPoint(-100, 400), 105)
 	setbackDoF := assembly.ProjectSlideJoint(setbackJoint, 0, postToWorld)
 	assertNear(t, "projected (0, 1) heading", float64(setbackDoF.Heading.Deg()), -165, 1e-12)
 

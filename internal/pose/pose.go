@@ -54,6 +54,14 @@ type CoordinateSystem struct{ id uint16 }
 // NewCoordinateSystem allocates a unique non-zero CoordinateSystem and records
 // its human-readable name.
 func NewCoordinateSystem(name string) CoordinateSystem {
+	system, _ := NewCoordinateSystemWithMint(name)
+	return system
+}
+
+// NewCoordinateSystemWithMint allocates a unique non-zero CoordinateSystem,
+// records its human-readable name, and returns it with the only SystemMint for
+// it.
+func NewCoordinateSystemWithMint(name string) (CoordinateSystem, SystemMint) {
 	if name == "" {
 		panic("pose: NewCoordinateSystem requires a non-empty name")
 	}
@@ -64,7 +72,8 @@ func NewCoordinateSystem(name string) CoordinateSystem {
 	}
 	id := uint16(len(systemNames))
 	systemNames = append(systemNames, name)
-	return CoordinateSystem{id: id}
+	system := CoordinateSystem{id: id}
+	return system, SystemMint{system: system}
 }
 
 // Valid reports whether s is a registered non-zero CoordinateSystem.
@@ -84,6 +93,60 @@ func (s CoordinateSystem) String() string {
 		return systemNames[s.id]
 	}
 	return fmt.Sprintf("CoordinateSystem(%d)", s.id)
+}
+
+// SystemMint is the authority to originate values in one CoordinateSystem from
+// raw numbers, and to declare how that system sits in or is turned relative to
+// another. A CoordinateSystem is a freely shareable tag that only identifies
+// and checks; whoever registers the system holds its mint and decides what to
+// expose. The zero value is invalid.
+type SystemMint struct{ system CoordinateSystem }
+
+// Point returns the Point at (x, y) mm.
+func (m SystemMint) Point(x, y float64) Point {
+	return NewPoint(m.system, x, y)
+}
+
+// Vector returns the Vector with signed components (dx, dy) mm.
+func (m SystemMint) Vector(dx, dy float64) Vector {
+	return NewVector(m.system, dx, dy)
+}
+
+// Heading returns the Heading at angle deg.
+func (m SystemMint) Heading(deg Deg) Heading {
+	return NewHeading(m.system, deg)
+}
+
+// Origin returns the datum origin (0, 0).
+func (m SystemMint) Origin() Point {
+	return Origin(m.system)
+}
+
+// OriginPose returns the Pose at the datum origin (0, 0) with heading 0°.
+func (m SystemMint) OriginPose() Pose {
+	return OriginPose(m.system)
+}
+
+// UnsafeTransform declares that this system's datum origin sits at originInDst
+// with its +X axis along headingInDst in dst. It is an unchecked axiom about
+// how two coordinate systems are placed, so prefer deriving a Transform from
+// existing ones with Inverse or Compose.
+func (m SystemMint) UnsafeTransform(dst CoordinateSystem, originInDst Point, headingInDst Deg) Transform {
+	return NewTransform(m.system, dst, originInDst, headingInDst)
+}
+
+// UnsafeRotation declares that this system's +X axis points along headingInDst
+// in dst. It is an unchecked axiom about how two coordinate systems are turned
+// relative to each other, so prefer deriving a Rotation from a Transform,
+// Inverse, or ComposeRotation.
+func (m SystemMint) UnsafeRotation(dst CoordinateSystem, headingInDst Deg) Rotation {
+	return UnsafeNewRotation(m.system, dst, headingInDst)
+}
+
+// UnsafeAnchor declares that this system's datum origin sits at
+// parentPose.Origin() with its +X axis along parentPose.Heading().
+func (m SystemMint) UnsafeAnchor(parentPose Pose) Transform {
+	return parentPose.Anchor(m.system)
 }
 
 //go:noinline

@@ -22,17 +22,20 @@ type SlideJoint struct {
 	originAtZero pose.Point
 	stepPerMm    pose.Vector
 	turnDeg      pose.Deg
-	childSystem  pose.CoordinateSystem
+	childMint    pose.SystemMint
 	valid        bool
 }
 
 // NewSlideJoint constructs a validated 1-DoF translational SlideJoint placing
-// childSystem in originAtZero's CoordinateSystem.
+// childMint's coordinate system in originAtZero's CoordinateSystem. Taking the
+// mint rather than the tag means only the child system's owner can declare
+// where it slides.
 //
 // Invariants enforced at construction (panics on violation):
 //   - allowed must be valid.
 //   - originAtZero and stepPerMm must share a valid parent CoordinateSystem.
-//   - childSystem must be valid and distinct from the parent CoordinateSystem.
+//   - childMint must be valid and its system distinct from the parent
+//     CoordinateSystem.
 //   - stepPerMm must be unit-length (|stepPerMm.Norm() - 1| <= 1e-9), expressing
 //     the parent-system displacement per +1 mm of parameter increase.
 func NewSlideJoint(
@@ -41,7 +44,7 @@ func NewSlideJoint(
 	originAtZero pose.Point,
 	stepPerMm pose.Vector,
 	turnDeg pose.Deg,
-	childSystem pose.CoordinateSystem,
+	childMint pose.SystemMint,
 ) SlideJoint {
 	if !allowed.Valid() {
 		panic("bounds: NewSlideJoint requires a valid BoundedRange")
@@ -54,9 +57,7 @@ func NewSlideJoint(
 		panic(fmt.Sprintf("bounds: NewSlideJoint coordinate system mismatch (originAtZero %s vs stepPerMm %s)",
 			parentSystem, stepPerMm.CoordinateSystem()))
 	}
-	if !childSystem.Valid() {
-		panic("bounds: NewSlideJoint requires a valid child CoordinateSystem")
-	}
+	childSystem := childMint.Origin().CoordinateSystem()
 	if childSystem == parentSystem {
 		panic(fmt.Sprintf("bounds: NewSlideJoint requires distinct parent and child CoordinateSystems (%s)", parentSystem))
 	}
@@ -70,7 +71,7 @@ func NewSlideJoint(
 		originAtZero: originAtZero,
 		stepPerMm:    stepPerMm,
 		turnDeg:      turnDeg,
-		childSystem:  childSystem,
+		childMint:    childMint,
 		valid:        true,
 	}
 }
@@ -109,7 +110,7 @@ func (j SlideJoint) ParentSystem() pose.CoordinateSystem {
 // ChildSystem returns the coordinate system carried by the sliding child part.
 func (j SlideJoint) ChildSystem() pose.CoordinateSystem {
 	j.requireValid()
-	return j.childSystem
+	return j.childMint.Origin().CoordinateSystem()
 }
 
 // TransformAt returns the rigid Transform mapping ChildSystem() into
@@ -121,7 +122,7 @@ func (j SlideJoint) ChildSystem() pose.CoordinateSystem {
 func (j SlideJoint) TransformAt(val float64) pose.Transform {
 	j.requireValid()
 	origin := j.originAtZero.Add(j.stepPerMm.Scale(val))
-	return pose.NewTransform(j.childSystem, j.originAtZero.CoordinateSystem(), origin, j.turnDeg)
+	return j.childMint.UnsafeTransform(j.originAtZero.CoordinateSystem(), origin, j.turnDeg)
 }
 
 // Bind validates val against Allowed() (returning an *InputError attributed to

@@ -217,7 +217,7 @@ func RigidSetbackJoint(totalLengthMm float64) (bounds.SlideJoint, error) {
 		pose.NewPoint(SeatpostLocal, totalLengthMm, 0),
 		pose.NewVector(SeatpostLocal, 0, 1),
 		0,
-		SeatpostCradle,
+		seatpostCradleMint,
 	), nil
 }
 
@@ -397,7 +397,7 @@ func MateSeatpost(socket SeatTubeSocket, post Seatpost) (*SeatpostDoF, error) {
 		pose.Origin(SeatTubeCollar),
 		pose.NewVector(SeatTubeCollar, -1, 0),
 		0,
-		SeatpostLocal,
+		seatpostMint,
 	)
 	return &SeatpostDoF{
 		socket:         socket,
@@ -643,7 +643,7 @@ func OpenRailClamp(clamp RailClampPort, saddle Saddle) (*RailClampDoF, error) {
 		pose.Origin(RailClampLocal),
 		pose.NewVector(RailClampLocal, -1, 0),
 		0,
-		SaddleLocal,
+		saddleMint,
 	)
 	return &RailClampDoF{
 		saddle:        saddle,

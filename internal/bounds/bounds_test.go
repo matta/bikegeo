@@ -356,7 +356,7 @@ func TestBoundStatusJSON(t *testing.T) {
 
 func TestSlideJointBindAndTransformAt(t *testing.T) {
 	parentSys := pose.NewCoordinateSystem("test:slide_parent")
-	childSys := pose.NewCoordinateSystem("test:slide_child")
+	childSys, childMint := pose.NewCoordinateSystemWithMint("test:slide_child")
 
 	t.Run("negative X direction", func(t *testing.T) {
 		allowed, err := bounds.NewBoundedRange(100, 290, "post min", "frame max")
@@ -365,7 +365,7 @@ func TestSlideJointBindAndTransformAt(t *testing.T) {
 		}
 		originAtZero := pose.NewPoint(parentSys, 400, 0)
 		step := pose.NewVector(parentSys, -1, 0)
-		joint := bounds.NewSlideJoint(bounds.InputSeatpostInsertion, allowed, originAtZero, step, 0, childSys)
+		joint := bounds.NewSlideJoint(bounds.InputSeatpostInsertion, allowed, originAtZero, step, 0, childMint)
 
 		if joint.Field() != bounds.InputSeatpostInsertion {
 			t.Errorf("Field() = %q, want %q", joint.Field(), bounds.InputSeatpostInsertion)
@@ -416,7 +416,7 @@ func TestSlideJointBindAndTransformAt(t *testing.T) {
 		}
 		originAtZero := pose.NewPoint(parentSys, 12, 0)
 		step := pose.NewVector(parentSys, 1, 0)
-		joint := bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, originAtZero, step, 0, childSys)
+		joint := bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, originAtZero, step, 0, childMint)
 
 		tr, status, err := joint.Bind(25)
 		if err != nil {
@@ -440,7 +440,7 @@ func TestSlideJointBindAndTransformAt(t *testing.T) {
 		turn := pose.Deg(-84) // e.g., -90° + 6° stem angle in steerer coordinates
 		originAtZero := pose.NewPoint(parentSys, 50, 0)
 		step := pose.Along(pose.NewHeading(parentSys, turn), 1)
-		joint := bounds.NewSlideJoint(bounds.InputStemLength, allowed, originAtZero, step, turn, childSys)
+		joint := bounds.NewSlideJoint(bounds.InputStemLength, allowed, originAtZero, step, turn, childMint)
 
 		tr, status, err := joint.Bind(80)
 		if err != nil {
@@ -465,8 +465,8 @@ func TestSlideJointBindAndTransformAt(t *testing.T) {
 }
 
 func TestSlideJointValidationPanics(t *testing.T) {
-	parentSys := pose.NewCoordinateSystem("test:panic_parent")
-	childSys := pose.NewCoordinateSystem("test:panic_child")
+	parentSys, parentMint := pose.NewCoordinateSystemWithMint("test:panic_parent")
+	_, childMint := pose.NewCoordinateSystemWithMint("test:panic_child")
 	otherSys := pose.NewCoordinateSystem("test:panic_other")
 	allowed, err := bounds.NewBoundedRange(0, 50, "lo", "hi")
 	if err != nil {
@@ -487,27 +487,27 @@ func TestSlideJointValidationPanics(t *testing.T) {
 
 	// Invalid constructor arguments panic deterministically.
 	var zeroRange bounds.BoundedRange
-	var zeroSys pose.CoordinateSystem
+	var zeroMint pose.SystemMint
 	var zeroPt pose.Point
 	var zeroVec pose.Vector
 
 	assertPanics(t, "invalid BoundedRange", func() {
-		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, zeroRange, origin, unitX, 0, childSys)
+		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, zeroRange, origin, unitX, 0, childMint)
 	})
 	assertPanics(t, "uninitialized originAtZero", func() {
-		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, zeroPt, unitX, 0, childSys)
+		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, zeroPt, unitX, 0, childMint)
 	})
 	assertPanics(t, "uninitialized stepPerMm", func() {
-		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, zeroVec, 0, childSys)
+		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, zeroVec, 0, childMint)
 	})
 	assertPanics(t, "mismatched origin and step systems", func() {
-		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, pose.NewVector(otherSys, 1, 0), 0, childSys)
+		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, pose.NewVector(otherSys, 1, 0), 0, childMint)
 	})
-	assertPanics(t, "uninitialized childSystem", func() {
-		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, unitX, 0, zeroSys)
+	assertPanics(t, "uninitialized childMint", func() {
+		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, unitX, 0, zeroMint)
 	})
 	assertPanics(t, "identical parent and child systems", func() {
-		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, unitX, 0, parentSys)
+		_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, unitX, 0, parentMint)
 	})
 
 	for _, tc := range []struct {
@@ -522,7 +522,43 @@ func TestSlideJointValidationPanics(t *testing.T) {
 		{"Inf", math.Inf(1), 0},
 	} {
 		assertPanics(t, "non-unit stepPerMm "+tc.name, func() {
-			_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, pose.NewVector(parentSys, tc.dx, tc.dy), 0, childSys)
+			_ = bounds.NewSlideJoint(bounds.InputStemSpacers, allowed, origin, pose.NewVector(parentSys, tc.dx, tc.dy), 0, childMint)
 		})
+	}
+}
+
+func TestWorldOriginPoseAndHeading(t *testing.T) {
+	for _, world := range []pose.CoordinateSystem{bounds.UnpitchedChart, bounds.StaticWorld, bounds.DynamicWorld} {
+		datum := bounds.WorldOriginPose(world, -2.5)
+		if datum.CoordinateSystem() != world || datum.Origin().X() != 0 || datum.Origin().Y() != 0 || datum.HeadingDeg() != -2.5 {
+			t.Errorf("WorldOriginPose(%s) = %+v, want BB with heading -2.5° in %s", world, datum, world)
+		}
+		if h := bounds.WorldHeading(world, 90); h.CoordinateSystem() != world || h.Deg() != 90 {
+			t.Errorf("WorldHeading(%s) = %+v, want 90° in %s", world, h, world)
+		}
+	}
+	other, _ := pose.NewCoordinateSystemWithMint("test:not_a_world")
+	for name, system := range map[string]pose.CoordinateSystem{"non-world": other, "zero": {}} {
+		assertPanics(t, "WorldOriginPose "+name, func() { _ = bounds.WorldOriginPose(system, 0) })
+		assertPanics(t, "WorldHeading "+name, func() { _ = bounds.WorldHeading(system, 0) })
+	}
+}
+
+func TestUnsafeWorldCoordinates(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		point  pose.Point
+		vector pose.Vector
+		world  pose.CoordinateSystem
+	}{
+		{"static", bounds.UnsafeStaticPoint(3, 4), bounds.UnsafeStaticVector(5, 6), bounds.StaticWorld},
+		{"dynamic", bounds.UnsafeDynamicPoint(3, 4), bounds.UnsafeDynamicVector(5, 6), bounds.DynamicWorld},
+	} {
+		if tc.point.CoordinateSystem() != tc.world || tc.point.X() != 3 || tc.point.Y() != 4 {
+			t.Errorf("%s point = %+v", tc.name, tc.point)
+		}
+		if tc.vector.CoordinateSystem() != tc.world || tc.vector.X() != 5 || tc.vector.Y() != 6 {
+			t.Errorf("%s vector = %+v", tc.name, tc.vector)
+		}
 	}
 }

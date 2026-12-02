@@ -23,24 +23,24 @@ var (
 	SeatTubeCollar = pose.NewCoordinateSystem("part:seat_tube_collar")
 
 	// SeatpostLocal has datum origin (0, 0) at the bottom tip of the seatpost shaft, +X pointing up along the shaft centerline, and +Y 90° CCW (perpendicular rearward).
-	SeatpostLocal = pose.NewCoordinateSystem("part:seatpost")
+	SeatpostLocal, seatpostMint = pose.NewCoordinateSystemWithMint("part:seatpost")
 
 	// SeatpostCradle has datum origin (0, 0) at the rail-clamp pivot (where saddle rails sit and tilt), +X parallel to the shaft centerline, and +Y 90° CCW (perpendicular rearward).
-	SeatpostCradle = pose.NewCoordinateSystem("part:seatpost_cradle")
+	SeatpostCradle, seatpostCradleMint = pose.NewCoordinateSystemWithMint("part:seatpost_cradle")
 
 	// RailClampLocal has datum origin (0, 0) at the rail-clamp pivot, +X pointing forward along the tilted rail-clamp jaws, and +Y 90° CCW (perpendicular upward from the jaws).
 	RailClampLocal = pose.NewCoordinateSystem("part:rail_clamp")
 
 	// SaddleLocal has datum origin (0, 0) at RailCenter (midpoint of the straight rail clamping span), +X pointing forward along the rails toward the nose, and +Y 90° CCW (perpendicular upward from the rail line).
-	SaddleLocal = pose.NewCoordinateSystem("part:saddle")
+	SaddleLocal, saddleMint = pose.NewCoordinateSystemWithMint("part:saddle")
 
 	// StemLocal has datum origin (0, 0) at BarClamp center, +X pointing along the stem extension direction away from SteererClamp, and +Y 90° CCW.
-	StemLocal = pose.NewCoordinateSystem("part:stem")
+	StemLocal, stemMint = pose.NewCoordinateSystemWithMint("part:stem")
 
 	// HandlebarLocal has datum origin (0, 0) at BarClamp center, +X pointing horizontally forward in DynamicWorld as the stem clamps the bar, and +Y 90° CCW (upward along rise and upsweep).
 	HandlebarLocal = pose.NewCoordinateSystem("part:handlebar")
 
 	// spacerTopLocal is the internal child coordinate system carried by SteererPort.SpacersJoint,
 	// with datum origin (0, 0) at SpacerTop and +X pointing up the steerer.
-	spacerTopLocal = pose.NewCoordinateSystem("part:spacer_top")
+	spacerTopLocal, spacerTopMint = pose.NewCoordinateSystemWithMint("part:spacer_top")
 )

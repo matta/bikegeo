@@ -68,7 +68,7 @@ func NewSteererPort(steererInFrame pose.Transform, upperStackMm, maxSpacersMm fl
 		pose.NewPoint(SteererLocal, upperStackMm, 0),
 		pose.NewVector(SteererLocal, 1, 0),
 		0,
-		spacerTopLocal,
+		spacerTopMint,
 	)
 	return SteererPort{
 		steererInFrame: steererInFrame,
@@ -170,7 +170,7 @@ func (p SteererPort) StemExtensionJoint(spacersMm, clampHeightMm float64, angleD
 		extensionAxis.Origin(),
 		pose.Along(extensionAxis.Heading(), 1),
 		extensionAxis.HeadingDeg(),
-		StemLocal,
+		stemMint,
 	)
 	return joint, status, nil
 }
