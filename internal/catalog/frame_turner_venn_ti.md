@@ -50,14 +50,25 @@ S1 build table: FORK "PIKE Ultimate 140mm"; HEADSET "Enduro Maxhit".
 
 - Stack (S, M, L), Head tube angle, Seat tube angle, Head tube length, BB drop, Chainstay, Seat tube length, Wheelbase: published, S1, digit for digit.
 - Stack XL 690: Matt's ruled correction of S1's 670 (2026-12-01; Discrepancy 2).
-- Reach: derived (Matt's ruling, 2026-12-01) as effective top tube − stack / tan(seat tube angle) from S1's ETT, STA and the catalog stack, computed in the Go file by `reachFromEffectiveTopTube`: 409.92 / 435.05 / 447.61 / 469.05 mm. It replaces legacy's unsourced 410 / 434 / 448 / 470 (Discrepancy 1).
-- ChartPrecision ReachMm 0.65 mm: the ETT's 0.5 mm rounding plus the stack's 0.5 mm / tan 73°, treating the printed whole-degree seat angles as exact. If Turner rounded those angles by up to 0.5°, the derived reach could be off by up to about 6 mm.
+- Reach: derived (Matt's ruling, 2026-12-01) as effective top tube − stack / tan(seat tube angle) from S1's ETT, STA and the catalog stack, computed from each size's `ReachFromEffectiveTopTubeMm`: 409.92 / 435.05 / 447.61 / 469.05 mm. It replaces legacy's unsourced 410 / 434 / 448 / 470 (Discrepancy 1).
+- ChartPrecision: reach is derived, so ReachMm is 0 and the effective top tube gets 0.5 mm (whole millimeters). The chart-consistency check nudges the effective top tube, stack and seat tube angle (0.5°, whole degrees) and re-derives reach each time (2026-12-01). The whole-degree seat angles alone could move the derived reach by about 6 mm.
 - MaxPostInsertionMm: added in this pass for S and M only (270 / 380); L and XL stay undeclared (0) because S1 prints words.
 - LowerBore and DefaultLowerCup ZS56 4 mm: published standard (S1 "ZS 44/56 semi integrated"); stack illustrative.
 - BasisFork 541 mm, 44 mm offset, 0% sag: hypothesis (legacy) for S1's "Geo based on 130mm fork".
 - BasisLowerCup bare head tube: hypothesis (legacy).
 
 ## Chart consistency
+
+**2026-12-01, coupled derived-reach rounding.** The check now nudges the effective top tube, stack and seat angle and re-derives reach, instead of nudging reach by ±0.65 mm. Axle height is unchanged. Wheelbase, from a temporary test (deleted):
+
+- S: +0.20 mm (budget ±12.79, excess -12.59)
+- M: +0.14 mm (budget ±13.12, excess -12.97)
+- L: +0.95 mm (budget ±13.51, excess -12.56)
+- XL: +0.11 mm (budget ±14.02, excess -13.91)
+
+The seat angle's ±0.5° contributes 5.9–6.6 mm of each budget. So the printed wheelbases no longer test the derived reach closely: they agree within 1 mm, but would pass even if reach were several millimeters off.
+
+The entry below is the earlier run.
 
 **2026-12-01, after deriving reach.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.
 

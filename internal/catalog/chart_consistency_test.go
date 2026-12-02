@@ -26,24 +26,29 @@ const consistencyEpsilonMm = 1e-9
 var consistencyCheckNames = [2]string{"axle height", "wheelbase"}
 
 // chartColumns lists the published columns the consistency checks read, in chart
-// order, with how to read each column's half-width and how to move it.
+// order, with how to read each column's half-width and how to move it. A size
+// with derived reach re-derives it after every nudge (rederiveReach), so the
+// effective top tube, stack and seat tube angle each move reach as the chart's
+// own numbers would; the seat tube angle moves nothing else either check reads.
 var chartColumns = []struct {
 	name      string
 	halfWidth func(catalog.ChartPrecision) float64
 	nudge     func(*catalog.FrameSize, float64)
 }{
 	{"Reach", func(p catalog.ChartPrecision) float64 { return p.ReachMm }, func(s *catalog.FrameSize, d float64) { s.ChartDims.ReachMm += d }},
+	{"ETT", func(p catalog.ChartPrecision) float64 { return p.EffectiveTopTubeMm }, func(s *catalog.FrameSize, d float64) { s.ReachFromEffectiveTopTubeMm += d }},
 	{"Stack", func(p catalog.ChartPrecision) float64 { return p.StackMm }, func(s *catalog.FrameSize, d float64) { s.ChartDims.StackMm += d }},
 	{"HTA", func(p catalog.ChartPrecision) float64 { return float64(p.HeadTubeAngleDeg) }, func(s *catalog.FrameSize, d float64) { s.ChartDims.HeadTubeAngleDeg += pose.Deg(d) }},
 	{"HTL", func(p catalog.ChartPrecision) float64 { return p.HeadTubeLengthMm }, func(s *catalog.FrameSize, d float64) { s.ChartDims.HeadTubeLengthMm += d }},
 	{"BB drop", func(p catalog.ChartPrecision) float64 { return p.BbDropMm }, func(s *catalog.FrameSize, d float64) { s.ChartDims.BbDropMm += d }},
 	{"Chainstay", func(p catalog.ChartPrecision) float64 { return p.ChainstayMm }, func(s *catalog.FrameSize, d float64) { s.ChartDims.ChainstayMm += d }},
+	{"STA", func(p catalog.ChartPrecision) float64 { return float64(p.SeatTubeAngleDeg) }, func(s *catalog.FrameSize, d float64) { s.ChartDims.SeatTubeAngleDeg += pose.Deg(d) }},
 	{"Wheelbase", func(p catalog.ChartPrecision) float64 { return p.WheelbaseMm }, func(s *catalog.FrameSize, d float64) { s.PublishedWheelbaseMm += d }},
 }
 
 // roundingTerm is one published column's contribution to a check's rounding budget.
 type roundingTerm struct {
-	Column string // "Reach", "Stack", "HTA", "HTL", "BB drop", "Chainstay", or "Wheelbase"
+	Column string // "Reach", "ETT", "Stack", "HTA", "HTL", "BB drop", "Chainstay", "STA", or "Wheelbase"
 	Mm     float64
 }
 
@@ -86,6 +91,16 @@ func unpitchedBasisFrameset(dims parts.FrameDimensions, cup parts.LowerCupSetup,
 	return fs.Unpitched(), nil
 }
 
+// rederiveReach recomputes a nudged size's reach from its effective top tube,
+// stack and seat tube angle when the chart derives reach; a published reach is
+// left alone.
+func rederiveReach(s *catalog.FrameSize) {
+	if s.ReachFromEffectiveTopTubeMm == 0 {
+		return
+	}
+	s.ChartDims.ReachMm = catalog.ReachFromEffectiveTopTube(s.ReachFromEffectiveTopTubeMm, s.ChartDims.StackMm, s.ChartDims.SeatTubeAngleDeg)
+}
+
 // measureChartConsistency places the chart's unpitched basis frameset and each
 // ±half-width column nudge, and returns every check. Its error reports input
 // the check cannot measure.
@@ -125,6 +140,12 @@ func measureChartConsistency(f catalog.Frame, s catalog.FrameSize) (chartConsist
 			return chartConsistency{}, fmt.Errorf("chart precision: %s half-width must be finite and non-negative, got %v", col.name, hw)
 		}
 	}
+	if s.ReachFromEffectiveTopTubeMm != 0 && f.ChartPrecision.ReachMm != 0 {
+		return chartConsistency{}, errors.New("chart precision: reach is derived from the effective top tube, so it has no half-width of its own; give the effective top tube's instead")
+	}
+	if s.ReachFromEffectiveTopTubeMm == 0 && f.ChartPrecision.EffectiveTopTubeMm != 0 {
+		return chartConsistency{}, errors.New("chart precision: an effective top tube half-width on a chart that publishes reach")
+	}
 
 	mismatches := chartMismatches(unpitched, s.PublishedWheelbaseMm)
 	var budgets [2]float64
@@ -137,6 +158,8 @@ func measureChartConsistency(f catalog.Frame, s catalog.FrameSize) (chartConsist
 		up, down := s, s
 		col.nudge(&up, hw)
 		col.nudge(&down, -hw)
+		rederiveReach(&up)
+		rederiveReach(&down)
 		upPlaced, err := unpitchedBasisFrameset(up.ChartDims, f.BasisLowerCup, f.BasisFork)
 		if err != nil {
 			return chartConsistency{}, fmt.Errorf("chart precision: %s ±%v moves the chart out of range: %w", col.name, hw, err)
@@ -304,6 +327,11 @@ func TestCheckChartConsistencyInvalidPrecision(t *testing.T) {
 			mutate: func(f *catalog.Frame) { f.ChartPrecision.HeadTubeAngleDeg = -0.1 },
 			want:   "chart precision: HTA half-width must be finite and non-negative, got -0.1",
 		},
+		{
+			name:   "ETT half-width with published reach",
+			mutate: func(f *catalog.Frame) { f.ChartPrecision.EffectiveTopTubeMm = 0.5 },
+			want:   "chart precision: an effective top tube half-width on a chart that publishes reach",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -312,6 +340,65 @@ func TestCheckChartConsistencyInvalidPrecision(t *testing.T) {
 			requireChartConsistency(t, f, s, tc.want)
 		})
 	}
+}
+
+func turnerVennTiL(t *testing.T) (catalog.Frame, catalog.FrameSize) {
+	t.Helper()
+	f := mustFrame(t, "turner-venn-ti")
+	return f, mustSize(t, f, "L")
+}
+
+func termMm(chk chartCheck, column string) (float64, bool) {
+	for _, term := range chk.Terms {
+		if term.Column == column {
+			return term.Mm, true
+		}
+	}
+	return 0, false
+}
+
+// A chart that prints no reach derives it from the effective top tube, stack
+// and seat tube angle, so the wheelbase budget carries each of those through
+// reach. Turner prints whole-degree seat angles, and ±0.5° at 662 mm stack
+// moves the derived reach, and so the front axle, by about 6 mm.
+func TestCheckChartConsistencyDerivedReachNudgesItsInputs(t *testing.T) {
+	f, s := turnerVennTiL(t)
+	m, err := measureChartConsistency(f, s)
+	if err != nil {
+		t.Fatalf("measureChartConsistency(turner-venn-ti L): %v", err)
+	}
+	wheelbase := m.Checks[1]
+	if _, ok := termMm(wheelbase, "Reach"); ok {
+		t.Errorf("wheelbase terms %v include Reach, which the chart doesn't publish", wheelbase.Terms)
+	}
+	if ett, ok := termMm(wheelbase, "ETT"); !ok || math.Abs(ett-0.5) > 1e-9 {
+		t.Errorf("wheelbase ETT term = %v (present %v), want 0.50 mm", ett, ok)
+	}
+	if sta, ok := termMm(wheelbase, "STA"); !ok || sta < 6 || sta > 7 {
+		t.Errorf("wheelbase STA term = %v (present %v), want about 6.3 mm", sta, ok)
+	}
+
+	// The same chart with reach published instead: the seat tube angle then
+	// moves nothing either check reads.
+	f.ChartPrecision.ReachMm = 0.5
+	f.ChartPrecision.EffectiveTopTubeMm = 0
+	s.ReachFromEffectiveTopTubeMm = 0
+	m, err = measureChartConsistency(f, s)
+	if err != nil {
+		t.Fatalf("measureChartConsistency(turner-venn-ti L, published reach): %v", err)
+	}
+	for _, chk := range m.Checks {
+		if sta, ok := termMm(chk, "STA"); ok {
+			t.Errorf("%s STA term = %v with published reach, want none", chk.Name, sta)
+		}
+	}
+}
+
+func TestCheckChartConsistencyDerivedReachRejectsReachHalfWidth(t *testing.T) {
+	f, s := turnerVennTiL(t)
+	f.ChartPrecision.ReachMm = 0.65
+	want := "chart precision: reach is derived from the effective top tube, so it has no half-width of its own; give the effective top tube's instead"
+	requireChartConsistency(t, f, s, want)
 }
 
 func TestCheckChartConsistencyNudgeOutOfRange(t *testing.T) {

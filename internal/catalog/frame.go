@@ -13,21 +13,29 @@ import (
 // ChartPrecision holds the rounding half-width of each published chart
 // column: a length printed as 642 could be anything in 642 ± 0.5 before the
 // manufacturer rounded it. Zero means the column is exact and gets no term.
-// The chart-consistency test reads every column except the seat tube's, which
-// no consistency check involves; the Fenrir workshop reconciliation reads
-// them all to bound how far rounding can move each catalog landmark. The
-// basis fork and basis lower cup are hypotheses, not rounded chart numbers,
-// so they have no half-width.
+// The chart-consistency test reads every column except the seat tube length,
+// which no consistency check involves; the Fenrir workshop reconciliation
+// reads the frame columns to bound how far rounding can move each catalog
+// landmark. The basis fork and basis lower cup are hypotheses, not rounded
+// chart numbers, so they have no half-width.
+//
+// A chart either publishes reach or derives it from the effective top tube
+// (FrameSize.ReachFromEffectiveTopTubeMm). A derived reach is not a rounded
+// column of its own: its uncertainty is the effective top tube's, stack's and
+// seat tube angle's rounding carried through the derivation. So a frame with
+// derived reach gives ReachMm 0 and EffectiveTopTubeMm its top tube's
+// half-width, and a frame with published reach gives EffectiveTopTubeMm 0.
 type ChartPrecision struct {
-	ReachMm          float64
-	StackMm          float64
-	HeadTubeAngleDeg pose.Deg
-	HeadTubeLengthMm float64
-	BbDropMm         float64
-	ChainstayMm      float64
-	WheelbaseMm      float64
-	SeatTubeAngleDeg pose.Deg
-	SeatTubeLengthMm float64
+	ReachMm            float64
+	EffectiveTopTubeMm float64
+	StackMm            float64
+	HeadTubeAngleDeg   pose.Deg
+	HeadTubeLengthMm   float64
+	BbDropMm           float64
+	ChainstayMm        float64
+	WheelbaseMm        float64
+	SeatTubeAngleDeg   pose.Deg
+	SeatTubeLengthMm   float64
 }
 
 // ChartAllowance widens one size's consistency checks beyond what rounding of
@@ -77,6 +85,10 @@ type FrameSize struct {
 	ChartDims            parts.FrameDimensions
 	PublishedWheelbaseMm float64        // 0 = unpublished; skips the wheelbase check
 	Allowance            ChartAllowance // documented widening beyond rounding
+	// ReachFromEffectiveTopTubeMm is the published effective top tube length
+	// that ChartDims.ReachMm is derived from, for a chart that prints no reach.
+	// 0 means the chart publishes reach.
+	ReachFromEffectiveTopTubeMm float64
 }
 
 func mustBasisFork(a2cMm, rakeMm float64) parts.BasisFork {
@@ -89,6 +101,8 @@ func mustBasisFork(a2cMm, rakeMm float64) parts.BasisFork {
 
 // reachFromEffectiveTopTube derives reach for a chart that prints an effective
 // top tube but no reach: reach = top tube − stack · tan(90° − seat tube angle).
+// The effective top tube runs level from the top of the head tube back to the
+// seat tube axis, which at stack height sits that far behind the BB.
 func reachFromEffectiveTopTube(effectiveTopTubeMm, stackMm float64, seatTubeAngleDeg pose.Deg) float64 {
 	return effectiveTopTubeMm - pose.DeflectionOverSpan(stackMm, 90-seatTubeAngleDeg)
 }
@@ -275,16 +289,27 @@ type publishedSize struct {
 	WheelbaseMm                        float64 // 0 = unpublished
 	MaxPostInsertionMm                 float64 // 0 = unpublished
 	Allowance                          ChartAllowance
+	// ReachFromEffectiveTopTubeMm, for a chart that prints no reach, is the
+	// published effective top tube length; sizes derives reach from it, the
+	// stack and the seat tube angle, and ReachMm must be left 0.
+	ReachFromEffectiveTopTubeMm float64
 }
 
 // sizes builds each published size's chart on the family's shared values.
 func (f frameFamily) sizes(published ...publishedSize) []FrameSize {
 	out := make([]FrameSize, len(published))
 	for i, p := range published {
+		reachMm := p.ReachMm
+		if p.ReachFromEffectiveTopTubeMm != 0 {
+			if p.ReachMm != 0 {
+				panic(fmt.Sprintf("catalog: size %s gives both a reach and an effective top tube to derive reach from", p.Name))
+			}
+			reachMm = reachFromEffectiveTopTube(p.ReachFromEffectiveTopTubeMm, p.StackMm, p.SeatTubeAngleDeg)
+		}
 		out[i] = FrameSize{
 			Name: p.Name,
 			ChartDims: parts.FrameDimensions{
-				ReachMm:             p.ReachMm,
+				ReachMm:             reachMm,
 				StackMm:             p.StackMm,
 				HeadTubeAngleDeg:    p.HeadTubeAngleDeg,
 				HeadTubeLengthMm:    p.HeadTubeLengthMm,
@@ -297,8 +322,9 @@ func (f frameFamily) sizes(published ...publishedSize) []FrameSize {
 				MaxPostInsertionMm:  p.MaxPostInsertionMm,
 				MinFrameInsertionMm: 0,
 			},
-			PublishedWheelbaseMm: p.WheelbaseMm,
-			Allowance:            p.Allowance,
+			PublishedWheelbaseMm:        p.WheelbaseMm,
+			Allowance:                   p.Allowance,
+			ReachFromEffectiveTopTubeMm: p.ReachFromEffectiveTopTubeMm,
 		}
 	}
 	return out

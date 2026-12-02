@@ -37,34 +37,35 @@ func sevenCustom() Frame {
 		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 11},
 		// hypothesis: legacy enve_mountain_boost (rigid) → 492 mm effective
 		BasisFork: mustBasisFork(492, 52),
-		// inferred from published digits (legacy); reach carries the effective top
-		// tube's 0.5 plus the stack's 0.5 / tan 73°, taking the seat angle as exact
+		// inferred from published digits (legacy); reach is derived, so its
+		// rounding comes from the effective top tube, stack and seat angle
 		ChartPrecision: ChartPrecision{
-			ReachMm:          0.65,
-			StackMm:          0.5,
-			HeadTubeAngleDeg: 0.05,
-			HeadTubeLengthMm: 0.5,
-			BbDropMm:         0.5,
-			ChainstayMm:      0.5,
-			WheelbaseMm:      0.05,
-			SeatTubeAngleDeg: 0.05,
-			SeatTubeLengthMm: 0.5,
+			ReachMm:            0,
+			EffectiveTopTubeMm: 0.5,
+			StackMm:            0.5,
+			HeadTubeAngleDeg:   0.05,
+			HeadTubeLengthMm:   0.5,
+			BbDropMm:           0.5,
+			ChainstayMm:        0.5,
+			WheelbaseMm:        0.05,
+			SeatTubeAngleDeg:   0.05,
+			SeatTubeLengthMm:   0.5,
 		},
 		// catalog: compatible forks
 		Forks: []Fork{enveMountainBoost, sid100, fox34_120},
 		// published
 		Sizes: family.sizes(
 			publishedSize{
-				Name:             "Custom",
-				ReachMm:          reachFromEffectiveTopTube(618, 631, 73), // derived: printed ETT, drawing stack, STA
-				StackMm:          631,
-				HeadTubeAngleDeg: 70,
-				SeatTubeAngleDeg: 73,
-				HeadTubeLengthMm: 103,
-				BbDropMm:         79,
-				ChainstayMm:      463,
-				SeatTubeLengthMm: 425 + sevenSeatTubeTopOffsetMm, // published C-C
-				WheelbaseMm:      1136.2,
+				Name:                        "Custom",
+				ReachFromEffectiveTopTubeMm: 618, // printed ETT; reach derived from it, the drawing stack and the STA
+				StackMm:                     631,
+				HeadTubeAngleDeg:            70,
+				SeatTubeAngleDeg:            73,
+				HeadTubeLengthMm:            103,
+				BbDropMm:                    79,
+				ChainstayMm:                 463,
+				SeatTubeLengthMm:            425 + sevenSeatTubeTopOffsetMm, // published C-C
+				WheelbaseMm:                 1136.2,
 			},
 		),
 	}

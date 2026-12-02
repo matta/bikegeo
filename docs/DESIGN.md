@@ -249,6 +249,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 - **Provenance:** every catalog value is labelled `published`, `catalog`, `measured`, `owner-reported`, or `illustrative`. Each newly ingested or updated frame keeps a source record at `internal/catalog/frame_<id>.md`.
 - **Chart consistency (`chart_consistency_test.go`):** runs `Frameset.Unpitched()` on every frame size's published chart with its `BasisFork` and `BasisLowerCup`, nudges each rounded chart column by `±ChartPrecision`, sums per-column rounding terms, and verifies axle-height and wheelbase (when `PublishedWheelbaseMm > 0`) mismatches stay within rounding budget plus any documented `ChartAllowance` (strictly necessary, mandatory `Reason`, within `0.5 mm` of excess).
+  - **Derived reach:** a chart that prints no reach sets `FrameSize.ReachFromEffectiveTopTubeMm`, and reach is derived as `ETT − stack · cot(STA)`. Its rounding is the effective top tube's, stack's and seat tube angle's carried through that derivation, so `ChartPrecision.ReachMm` is `0`, `ChartPrecision.EffectiveTopTubeMm` holds the top tube's half-width, and every nudge of `ETT`, `Stack` or `STA` re-derives reach. A chart that publishes reach gives `EffectiveTopTubeMm` `0`, and its `STA` nudge moves nothing either check reads.
 - **Basis search (`basis_search_test.go`):** committed helper and regression tests used as the template for temporary ingestion tests per the `ingest-frame` skill.
 - **Fork-list & seatpost checks (`frames_test.go`, `parts_test.go`):** verify every frame size mates with every compatible fork at its seated class sag and every catalog seatpost without error.
 
@@ -267,7 +268,6 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
   - **Riding state.** The vector keeps the world orientation measured on the Fenrir, rotated by the Fenrir's fork-sag pitch change. Each build installs the bar at whatever roll gives that orientation. The bar then stays clamped to the stem when the build unloads.
   - **Removals.** Remove the other catalog handlebars, handlebar options, the bar roll input, the rise, sweep, and upsweep projection, and the handlebar sweep score attribute.
 - Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop warnings at `≤ 5 mm` of usable rail slide, and `BRP.x` terminology updates.
-- **Coupled `ETT`-derived reach uncertainty:** when a frame chart omits reach and derives it from effective top tube, stack, and seat tube angle (`reachFromEffectiveTopTube`), chart-consistency and sensitivity perturbations must vary `(ETT, Stack, STA)` together rather than treating `Reach` as a small `±0.65 mm` independent rounding half-width (which understates BB-relative reach uncertainty by roughly an order of magnitude when `STA` is rounded to whole degrees and misses the `ETT` coupling between seat tube and head tube).
 
 ### Deferred Follow-Ups
 

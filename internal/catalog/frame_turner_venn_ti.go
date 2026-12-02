@@ -31,73 +31,74 @@ func turnerVennTi() Frame {
 		BasisLowerCup: parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube, StackMm: 0},
 		// hypothesis: legacy fox34_130 @ 0% sag → 541 mm effective
 		BasisFork: mustBasisFork(541, 44),
-		// inferred from published digits (legacy); reach carries the effective top
-		// tube's 0.5 plus the stack's 0.5 / tan 73°, taking the printed seat angles
-		// as exact
+		// inferred from published digits (legacy); reach is derived, so its
+		// rounding comes from the effective top tube, stack and whole-degree seat
+		// angles
 		ChartPrecision: ChartPrecision{
-			ReachMm:          0.65,
-			StackMm:          0.5,
-			HeadTubeAngleDeg: 0.5,
-			HeadTubeLengthMm: 0.5,
-			BbDropMm:         0.5,
-			ChainstayMm:      0.5,
-			WheelbaseMm:      0.5,
-			SeatTubeAngleDeg: 0.5,
-			SeatTubeLengthMm: 0.5,
+			ReachMm:            0,
+			EffectiveTopTubeMm: 0.5,
+			StackMm:            0.5,
+			HeadTubeAngleDeg:   0.5,
+			HeadTubeLengthMm:   0.5,
+			BbDropMm:           0.5,
+			ChainstayMm:        0.5,
+			WheelbaseMm:        0.5,
+			SeatTubeAngleDeg:   0.5,
+			SeatTubeLengthMm:   0.5,
 		},
 		// catalog: compatible forks
 		Forks: []Fork{fox34_130, fox34_120},
 		// published
 		Sizes: family.sizes(
 			publishedSize{
-				Name:               "S",
-				ReachMm:            reachFromEffectiveTopTube(590, 628, 74), // derived: published ETT, stack, STA
-				StackMm:            628,
-				HeadTubeAngleDeg:   67,
-				SeatTubeAngleDeg:   74,
-				HeadTubeLengthMm:   90,
-				BbDropMm:           65,
-				ChainstayMm:        445,
-				SeatTubeLengthMm:   410,
-				WheelbaseMm:        1137,
-				MaxPostInsertionMm: 270,
+				Name:                        "S",
+				ReachFromEffectiveTopTubeMm: 590, // published ETT; reach derived from it, the stack and the STA
+				StackMm:                     628,
+				HeadTubeAngleDeg:            67,
+				SeatTubeAngleDeg:            74,
+				HeadTubeLengthMm:            90,
+				BbDropMm:                    65,
+				ChainstayMm:                 445,
+				SeatTubeLengthMm:            410,
+				WheelbaseMm:                 1137,
+				MaxPostInsertionMm:          270,
 			},
 			publishedSize{
-				Name:               "M",
-				ReachMm:            reachFromEffectiveTopTube(620, 645, 74), // derived: published ETT, stack, STA
-				StackMm:            645,
-				HeadTubeAngleDeg:   67,
-				SeatTubeAngleDeg:   74,
-				HeadTubeLengthMm:   110,
-				BbDropMm:           65,
-				ChainstayMm:        445,
-				SeatTubeLengthMm:   450,
-				WheelbaseMm:        1170,
-				MaxPostInsertionMm: 380,
+				Name:                        "M",
+				ReachFromEffectiveTopTubeMm: 620, // published ETT; reach derived from it, the stack and the STA
+				StackMm:                     645,
+				HeadTubeAngleDeg:            67,
+				SeatTubeAngleDeg:            74,
+				HeadTubeLengthMm:            110,
+				BbDropMm:                    65,
+				ChainstayMm:                 445,
+				SeatTubeLengthMm:            450,
+				WheelbaseMm:                 1170,
+				MaxPostInsertionMm:          380,
 			},
 			publishedSize{
-				Name:             "L",
-				ReachMm:          reachFromEffectiveTopTube(650, 662, 73), // derived: published ETT, stack, STA
-				StackMm:          662,
-				HeadTubeAngleDeg: 67,
-				SeatTubeAngleDeg: 73,
-				HeadTubeLengthMm: 130,
-				BbDropMm:         62,
-				ChainstayMm:      445,
-				SeatTubeLengthMm: 490,
-				WheelbaseMm:      1190,
+				Name:                        "L",
+				ReachFromEffectiveTopTubeMm: 650, // published ETT; reach derived from it, the stack and the STA
+				StackMm:                     662,
+				HeadTubeAngleDeg:            67,
+				SeatTubeAngleDeg:            73,
+				HeadTubeLengthMm:            130,
+				BbDropMm:                    62,
+				ChainstayMm:                 445,
+				SeatTubeLengthMm:            490,
+				WheelbaseMm:                 1190,
 			},
 			publishedSize{
-				Name:             "XL",
-				ReachMm:          reachFromEffectiveTopTube(680, 690, 73), // derived: published ETT, stack, STA
-				StackMm:          690,                                     // Matt's ruled correction of the printed 670
-				HeadTubeAngleDeg: 67,
-				SeatTubeAngleDeg: 73,
-				HeadTubeLengthMm: 160,
-				BbDropMm:         62,
-				ChainstayMm:      445,
-				SeatTubeLengthMm: 530,
-				WheelbaseMm:      1224,
+				Name:                        "XL",
+				ReachFromEffectiveTopTubeMm: 680, // published ETT; reach derived from it, the stack and the STA
+				StackMm:                     690, // Matt's ruled correction of the printed 670
+				HeadTubeAngleDeg:            67,
+				SeatTubeAngleDeg:            73,
+				HeadTubeLengthMm:            160,
+				BbDropMm:                    62,
+				ChainstayMm:                 445,
+				SeatTubeLengthMm:            530,
+				WheelbaseMm:                 1224,
 			},
 		),
 	}

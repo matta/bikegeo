@@ -86,14 +86,20 @@ S1 prints no stack, reach or wheelbase, and no dimension to the top of the seat 
 
 - Head tube angle 70, Seat tube angle 73, Head tube length 103, BB drop 79, Chainstay 463: published, S1, digit for digit.
 - Stack 631, Wheelbase 1136.2: measured by legacy off the S1 drawing (Discrepancy 1).
-- Reach: derived (Matt's ruling, 2026-12-01) as effective top tube − stack / tan(seat tube angle) = 618 − 631 / tan 73° ≈ 425.08 mm, computed in the Go file by `reachFromEffectiveTopTube`. It replaces legacy's 424 mm drawing measurement. The stack it uses is itself a drawing measurement.
-- ChartPrecision ReachMm 0.65 mm: the ETT's 0.5 mm rounding plus the stack's 0.5 mm / tan 73°, treating the 73°0' seat angle as exact.
+- Reach: derived (Matt's ruling, 2026-12-01) as effective top tube − stack / tan(seat tube angle) = 618 − 631 / tan 73° ≈ 425.08 mm, computed from the size's `ReachFromEffectiveTopTubeMm` (618). It replaces legacy's 424 mm drawing measurement. The stack it uses is itself a drawing measurement.
+- ChartPrecision: reach is derived, so ReachMm is 0 and the effective top tube gets 0.5 mm (whole millimeters). The chart-consistency check nudges the effective top tube, stack and seat tube angle (0.05°, from the printed "73.0") and re-derives reach each time (2026-12-01).
 - SeatTubeLengthMm: S1's 425 mm C-C plus `sevenSeatTubeTopOffsetMm` (45 mm, from S2). This pass changed the offset from an illustrative 35 mm.
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: S1 "Head Tube Diameter: 44mm" and a tapered steerer; EC44 and stack illustrative.
 - BasisFork 492 mm, 52 mm rake: S1's ENVE Mountain Fork Boost at rake 5.2; the 492 mm A2C is ENVE's figure for that fork (see `forks_rigid.md`).
 - BasisLowerCup EC44 11 mm: hypothesis (legacy). S1's head tube spacer recommendation is 0.0 cm, which says nothing about the lower cup.
 
 ## Chart consistency
+
+**2026-12-01, coupled derived-reach rounding.** The check now nudges the effective top tube, stack and seat angle and re-derives reach, instead of nudging reach by ±0.65 mm. Values from a temporary test (deleted):
+
+- Custom: axle height +0.33 mm (budget ±1.69, excess -1.36); wheelbase +1.22 mm (budget ±2.55, excess -1.33). The seat angle's 0.05° contributes 0.60 mm to the wheelbase budget.
+
+The entry below is the earlier run.
 
 **2026-12-01, after deriving reach.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.
 
