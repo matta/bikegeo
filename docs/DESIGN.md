@@ -260,16 +260,12 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 
 ### Milestone 6: Static/Dynamic Model & Rider Fit Updates
 
-- Seated fork sag per travel class (`15%` / `20%` / `25%`) and seatpost option fitting.
-- **Matt's SID Ultimate 3P 110.** Add his installed fork, `521 mm` A2C with `44 mm` offset ([fork record](../internal/catalog/fork_rockshox_sid.md)), and add it to the Otso Fenrir Stainless fork list.
-  - **New travel class.** Add `Travel110` to the closed `ForkTravel` set, revising Q129. Settle its row in the travel table above: recommended sag, default sag, seated class sag, and the stand-in rigid class it unlocks. Matt's measured seated sag is `16 mm`, or `14.5%` (HM2).
-  - **Why with this milestone.** The seated class sag work above already revises each travel class, so adding the class here avoids reworking sag twice. The Fenrir check doesn't need it, because its analysis uses the installed fork directly.
+- Seatpost option fitting.
 - **One measured handlebar.** bikegeo supports only Matt's Tumbleweed Persuader.
   - **Model.** The bar is the side-view vector from the bar clamp center to the hand point 80 mm from the cut bar end, measured on the Fenrir ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)).
   - **Why.** There's no settled convention for the reference that rise and sweep are quoted from, or for bar roll. Roll also sets grip and wrist orientation. So bikegeo neither derives the bar's position from published specs nor adjusts roll during fitting.
   - **Riding state.** The vector keeps the world orientation measured on the Fenrir, rotated by the Fenrir's fork-sag pitch change. Each build installs the bar at whatever roll gives that orientation. The bar then stays clamped to the stem when the build unloads.
   - **Removals.** Remove the other catalog handlebars, handlebar options, the bar roll input, the rise, sweep, and upsweep projection, and the handlebar sweep score attribute.
-- Saddle-to-cockpit coupling (`coupledHbTarget = BRP_dynamic + (HB_target − BRP_target)`).
 - Static-to-dynamic target entry on `/bike` → `/`, static workshop readouts alongside dynamic fit results, workshop warnings at `≤ 5 mm` of usable rail slide, and `SIT` / `BRP.x` terminology updates.
 - **Coupled `ETT`-derived reach uncertainty:** when a frame chart omits reach and derives it from effective top tube, stack, and seat tube angle (`reachFromEffectiveTopTube`), chart-consistency and sensitivity perturbations must vary `(ETT, Stack, STA)` together rather than treating `Reach` as a small `±0.65 mm` independent rounding half-width (which understates BB-relative reach uncertainty by roughly an order of magnitude when `STA` is rounded to whole degrees and misses the `ETT` coupling between seat tube and head tube).
 
