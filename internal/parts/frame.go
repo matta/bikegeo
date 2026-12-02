@@ -235,6 +235,14 @@ func (f Frame) Dimensions() FrameDimensions {
 	return f.dims
 }
 
+// PlaceAtBB returns the rigid transform mapping FrameLocal into bbInWorld's
+// coordinate system with the bottom bracket at bbInWorld's origin and the
+// frame's chart +X axis along bbInWorld's heading.
+func (f Frame) PlaceAtBB(bbInWorld pose.Pose) pose.Transform {
+	f.requireValid()
+	return bbInWorld.Anchor(FrameLocal)
+}
+
 // LocalSketch returns the frame's four schematic tube segments in FrameLocal.
 func (f Frame) LocalSketch() Sketch {
 	f.requireValid()

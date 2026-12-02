@@ -247,8 +247,7 @@ func TestRigidPostIsolatedAndSetbackJoint(t *testing.T) {
 }
 
 func TestLinkagePostStaticVsDynamic(t *testing.T) {
-	sag := pose.NewVector(parts.SeatpostLocal, -6, 5)
-	post, err := parts.NewLinkagePost(350, 100, 250, 7, 30, sag)
+	post, err := parts.NewLinkagePost(350, 100, 250, 7, 30, -6, 5)
 	if err != nil {
 		t.Fatalf("NewLinkagePost: %v", err)
 	}
@@ -269,19 +268,16 @@ func TestLinkagePostStaticVsDynamic(t *testing.T) {
 	assertNear(t, "dynamic X", dynamicOrigin.X(), 344, 1e-12)
 	assertNear(t, "dynamic Y", dynamicOrigin.Y(), 12, 1e-12)
 
-	if _, err := parts.NewLinkagePost(350, 100, 250, 7, 30, pose.NewVector(parts.SeatpostLocal, math.NaN(), 5)); err == nil {
-		t.Error("NaN sagStep: want error")
+	if _, err := parts.NewLinkagePost(350, 100, 250, 7, 30, math.NaN(), 5); err == nil {
+		t.Error("NaN sag along shaft: want error")
 	}
-	if _, err := parts.NewLinkagePost(350, 100, 250, 7, 30, pose.NewVector(parts.SeatpostLocal, -350, 5)); err == nil {
-		t.Error("sagStep reaching shaft bottom: want error")
+	if _, err := parts.NewLinkagePost(350, 100, 250, 7, 30, -6, math.Inf(1)); err == nil {
+		t.Error("infinite sag rearward: want error")
+	}
+	if _, err := parts.NewLinkagePost(350, 100, 250, 7, 30, -350, 5); err == nil {
+		t.Error("sag along shaft reaching shaft bottom: want error")
 	}
 
-	assertPanics(t, "wrong CoordinateSystem sagStep", func() {
-		_, _ = parts.NewLinkagePost(350, 100, 250, 7, 30, pose.NewVector(parts.FrameLocal, -6, 5))
-	})
-	assertPanics(t, "zero sagStep", func() {
-		_, _ = parts.NewLinkagePost(350, 100, 250, 7, 30, pose.Vector{})
-	})
 	assertPanics(t, "LinkagePost invalid LoadState", func() {
 		_ = post.RailClamp(bounds.LoadState("bad"))
 	})
@@ -298,8 +294,7 @@ func TestMateSeatpostJointsSketchesAndPlacement(t *testing.T) {
 		AllowedInsertion: frameRange,
 	}
 
-	sag := pose.NewVector(parts.SeatpostLocal, -6, 5)
-	linkage, err := parts.NewLinkagePost(350, 100, 250, 7, 30, sag)
+	linkage, err := parts.NewLinkagePost(350, 100, 250, 7, 30, -6, 5)
 	if err != nil {
 		t.Fatalf("NewLinkagePost: %v", err)
 	}
@@ -470,7 +465,7 @@ func TestPostSagStep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRigidPost: %v", err)
 	}
-	linkage, err := parts.NewLinkagePost(350, 100, 250, 7, 30, pose.NewVector(parts.SeatpostLocal, -4.3, 5.5))
+	linkage, err := parts.NewLinkagePost(350, 100, 250, 7, 30, -4.3, 5.5)
 	if err != nil {
 		t.Fatalf("NewLinkagePost: %v", err)
 	}

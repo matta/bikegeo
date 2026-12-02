@@ -400,8 +400,8 @@ func TestFenrirChipChartsDescribeTheSameMainFrame(t *testing.T) {
 		}
 		// Looking from the top of the head tube along the steerer, the BB
 		// and the seat tube top must occupy the same positions on both charts.
-		fromMiddle := before.SteererInWorld().Inverse()
-		fromRear := after.SteererInWorld().Inverse()
+		fromMiddle := before.SteererInWorld.Inverse()
+		fromRear := after.SteererInWorld.Inverse()
 		for _, pair := range [][2]pose.Pose{{before.BB, after.BB}, {before.SeatTubeTop, after.SeatTubeTop}} {
 			if gap := fromMiddle.ApplyPoint(pair[0].Origin()).DistanceTo(fromRear.ApplyPoint(pair[1].Origin())); gap > 0.01 {
 				t.Errorf("%s landmark moved %.3f mm within the main frame", size.Name, gap)

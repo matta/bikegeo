@@ -125,6 +125,15 @@ func (c LowerCupSetup) LocalSketch() Sketch {
 	}
 }
 
+// ForkInLowerHeadset returns the rigid transform mapping ForkLocal into
+// LowerHeadsetLocal for a fork seated on this cup: advancing StackMm down the
+// steerer from HeadTubeBottom reaches LowerCupBottom (the crown race seat),
+// where ForkLocal's (0, 0) attaches with +X down the steerer and +Y in the rake
+// direction.
+func (c LowerCupSetup) ForkInLowerHeadset() pose.Transform {
+	return pose.OriginPose(LowerHeadsetLocal).Advance(c.StackMm).Anchor(ForkLocal)
+}
+
 // cupBore returns the head tube bore a physical lower cup standard fits, and
 // false for the bare head tube (which fits any bore).
 func cupBore(std LowerCupStandard) (LowerBore, bool) {
@@ -310,13 +319,25 @@ type PhysicalFork interface {
 	Steerer() PhysicalSteerer
 }
 
+func requireForkAxle(function string, axleInFork pose.Point) {
+	if axleInFork.CoordinateSystem() != ForkLocal {
+		panic(fmt.Sprintf("parts: %s requires %s point, got %s", function, ForkLocal, axleInFork.CoordinateSystem()))
+	}
+}
+
+// ForkSteererBase returns the point in ForkLocal on the steerer axis level with
+// axleInFork: where the leg's run down the steerer ends and the rake offset to
+// the axle begins. It panics unless axleInFork is in ForkLocal.
+func ForkSteererBase(axleInFork pose.Point) pose.Point {
+	requireForkAxle("ForkSteererBase", axleInFork)
+	return pose.NewPoint(ForkLocal, axleInFork.X(), 0)
+}
+
 // ForkSketch returns the fork's steerer-leg and rake schematic segments in
 // ForkLocal for axleInFork (which must belong to ForkLocal).
 func ForkSketch(axleInFork pose.Point) Sketch {
-	if !axleInFork.CoordinateSystem().Valid() || axleInFork.CoordinateSystem() != ForkLocal {
-		panic(fmt.Sprintf("parts: ForkSketch requires %s point, got %s", ForkLocal, axleInFork.CoordinateSystem()))
-	}
-	steererBase := pose.NewPoint(ForkLocal, axleInFork.X(), 0)
+	requireForkAxle("ForkSketch", axleInFork)
+	steererBase := ForkSteererBase(axleInFork)
 	return Sketch{
 		Segments: []LocalSegment{
 			{Kind: SegForkSteerer, From: pose.Origin(ForkLocal), To: steererBase},

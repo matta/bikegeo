@@ -336,8 +336,7 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 		t.Fatalf("NewSaddle: %v", err)
 	}
 
-	sag := pose.NewVector(parts.SeatpostLocal, -6, 5)
-	post, err := parts.NewLinkagePost(350, 100, 250, 7, 30, sag)
+	post, err := parts.NewLinkagePost(350, 100, 250, 7, 30, -6, 5)
 	if err != nil {
 		t.Fatalf("NewLinkagePost: %v", err)
 	}

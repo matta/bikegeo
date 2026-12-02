@@ -233,14 +233,15 @@ type LinkagePost struct {
 	sagStep           pose.Vector
 }
 
-// NewLinkagePost validates and constructs a LinkagePost. sagStep is a signed
-// millimeter displacement vector in SeatpostLocal added to the static cradle
-// position (totalLengthMm, staticSetbackMm) in the Dynamic state (for example
-// (-4.3, +5.5) mm shifts the cradle 4.3 mm down the shaft and 5.5 mm rearward).
-// Passing a zero-value or wrong-CoordinateSystem sagStep panics deterministically.
-func NewLinkagePost(totalLengthMm, minInsertionMm, maxInsertionMm, staticSetbackMm, railClampLengthMm float64, sagStep pose.Vector) (LinkagePost, error) {
-	staticCradle := pose.NewPoint(SeatpostLocal, totalLengthMm, staticSetbackMm)
-	dynamicCradle := staticCradle.Add(sagStep)
+// NewLinkagePost validates and constructs a LinkagePost. The sag arguments are
+// the signed millimeter displacement in SeatpostLocal added to the static cradle
+// position (totalLengthMm, staticSetbackMm) in the Dynamic state:
+// sagAlongShaftMm is positive up the shaft (+X) and sagRearwardMm is positive
+// rearward perpendicular to it (+Y). For example (-4.3, +5.5) mm shifts the
+// cradle 4.3 mm down the shaft and 5.5 mm rearward.
+func NewLinkagePost(totalLengthMm, minInsertionMm, maxInsertionMm, staticSetbackMm, railClampLengthMm, sagAlongShaftMm, sagRearwardMm float64) (LinkagePost, error) {
+	sagStep := pose.NewVector(SeatpostLocal, sagAlongShaftMm, sagRearwardMm)
+	dynamicCradle := pose.NewPoint(SeatpostLocal, totalLengthMm, staticSetbackMm).Add(sagStep)
 
 	limits, err := validatePostShaft(totalLengthMm, minInsertionMm, maxInsertionMm, staticSetbackMm, railClampLengthMm)
 	if err != nil {

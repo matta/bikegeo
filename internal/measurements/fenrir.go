@@ -134,7 +134,7 @@ func fenrirSeatpost() (parts.LinkagePost, error) {
 		250.0, // maximum insertion: illustrative
 		7.0,   // published rest setback
 		30.0,  // rail clamp length: illustrative
-		// 4.3 mm down the shaft and 5.5 mm rearward.
-		pose.NewVector(parts.SeatpostLocal, -4.3, 5.5),
+		-4.3,  // sag along the shaft: 4.3 mm down
+		5.5,   // sag rearward, perpendicular to the shaft
 	)
 }

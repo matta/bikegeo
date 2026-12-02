@@ -337,7 +337,7 @@ func TestPlaceStemRejectsLowerHeadsetTransform(t *testing.T) {
 			t.Fatalf("panic = %v, want coordinate system mismatch", r)
 		}
 	}()
-	_, _ = placeStem(frameset.LowerHeadsetInWorld(), setup)
+	_, _ = placeStem(frameset.LowerHeadsetInWorld, setup)
 }
 
 func TestHeadsetPairingMatrixOnFrameset(t *testing.T) {

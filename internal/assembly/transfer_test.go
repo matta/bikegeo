@@ -54,7 +54,7 @@ func assertSamePoint(t *testing.T, name string, got, want pose.Point) {
 }
 
 func TestStaticTransferMatchesBuildPlacement(t *testing.T) {
-	linkage, err := parts.NewLinkagePost(350.0, 100.0, 250.0, 7.0, 30.0, pose.NewVector(parts.SeatpostLocal, -4.3, 5.5))
+	linkage, err := parts.NewLinkagePost(350.0, 100.0, 250.0, 7.0, 30.0, -4.3, 5.5)
 	if err != nil {
 		t.Fatalf("NewLinkagePost: %v", err)
 	}

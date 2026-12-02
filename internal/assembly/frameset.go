@@ -96,11 +96,7 @@ func mateFrameset(frame parts.Frame, lowerCup parts.LowerCupSetup, upperStackMm 
 		return Frameset{}, err
 	}
 
-	// LowerHeadsetLocal sits at HeadTubeBottom with +X down the steerer.
-	// Advancing lowerCup.StackMm reaches LowerCupBottom (the crown race seat),
-	// where ForkLocal's (0, 0) attaches with +X down the steerer and +Y in the rake direction.
-	lowerCupBottomLocal := pose.OriginPose(parts.LowerHeadsetLocal).Advance(lowerCup.StackMm)
-	forkInFrame := pose.Compose(lowerCupBottomLocal.Anchor(parts.ForkLocal), frame.HeadTube().LowerHeadsetInFrame())
+	forkInFrame := pose.Compose(lowerCup.ForkInLowerHeadset(), frame.HeadTube().LowerHeadsetInFrame())
 
 	staticAxleInFrame := forkInFrame.ApplyPoint(staticAxle)
 	dynamicAxleInFrame := forkInFrame.ApplyPoint(dynamicAxle)
@@ -214,14 +210,14 @@ func (fs *Frameset) FrameToWorld(state bounds.LoadState) pose.Transform {
 	// Add +0° to normalize -0° when the axle line is already level.
 	pitch := 0 - fs.frame.RearAxle().AngleTo(frontInFrame).Deg()
 	world := state.WorldSystem()
-	return pose.NewTransform(parts.FrameLocal, world, pose.Origin(world), pitch)
+	return fs.frame.PlaceAtBB(pose.NewPose(pose.Origin(world), pitch))
 }
 
 // Unpitched places the frameset in UnpitchedChart at 0° frame pitch using the
 // fork's dynamic axle position (identical to static for rigid and basis forks).
 func (fs *Frameset) Unpitched() FramesetPlacement {
 	fs.requireValid()
-	frameToChart := pose.NewTransform(parts.FrameLocal, bounds.UnpitchedChart, pose.Origin(bounds.UnpitchedChart), 0)
+	frameToChart := fs.frame.PlaceAtBB(pose.OriginPose(bounds.UnpitchedChart))
 	return fs.placeWithTransform(frameToChart, fs.dynamicAxleInFork)
 }
 
@@ -241,13 +237,14 @@ func (fs *Frameset) placeWithTransform(frameToWorld pose.Transform, axleInFork p
 	seatAxis := frameToWorld.ApplyPose(fs.frame.SeatAxis())
 	seatTubeTop := pose.Compose(fs.frame.SeatTube().CollarInFrame, frameToWorld).PoseInDst()
 
-	headTubeTop := pose.Compose(fs.frame.HeadTube().SteererInFrame(), frameToWorld).PoseInDst()
+	steererInWorld := pose.Compose(fs.frame.HeadTube().SteererInFrame(), frameToWorld)
+	headTubeTop := steererInWorld.PoseInDst()
 	lowerHeadsetInWorld := pose.Compose(fs.frame.HeadTube().LowerHeadsetInFrame(), frameToWorld)
 	headTubeBottom := lowerHeadsetInWorld.PoseInDst()
 
 	forkInWorld := pose.Compose(fs.forkInFrame, frameToWorld)
 	lowerCupBottom := forkInWorld.PoseInDst()
-	forkSteererBase := forkInWorld.ApplyPose(pose.NewPose(pose.NewPoint(parts.ForkLocal, axleInFork.X(), 0), 0))
+	forkSteererBase := forkInWorld.ApplyPose(pose.NewPose(parts.ForkSteererBase(axleInFork), 0))
 	// Turning 90° from steerer-down (+X in ForkLocal) points along +Y: the fork rake direction.
 	frontAxle := forkInWorld.ApplyPose(pose.NewPose(axleInFork, 90.0))
 
@@ -278,7 +275,10 @@ func (fs *Frameset) placeWithTransform(frameToWorld pose.Transform, axleInFork p
 		ForkRakeMm:       axleInFork.Y(),
 		WheelRadiusMm:    fs.wheels.RadiusMm,
 		FrameToWorld:     frameToWorld,
+		SteererInWorld:   steererInWorld,
 		Nodes:            nodes,
+
+		LowerHeadsetInWorld: lowerHeadsetInWorld,
 	}
 }
 
@@ -306,9 +306,12 @@ type PlacedNode struct {
 //   - RearTireContact and FrontTireContact point straight down (−90°).
 //   - EffectiveA2cMm, ForkRakeMm, and WheelRadiusMm carry the placed fork and
 //     wheel measurements for this load state.
-//   - FrameToWorld maps FrameLocal into the placement's world coordinate system,
-//     and Nodes holds the FrameLocal, LowerHeadsetLocal, and ForkLocal sketch
-//     nodes (both omitted from JSON snapshots).
+//   - FrameToWorld, SteererInWorld, and LowerHeadsetInWorld map FrameLocal,
+//     SteererLocal ((0, 0) at HeadTubeTop, +X up the steerer), and
+//     LowerHeadsetLocal ((0, 0) at HeadTubeBottom, +X down the steerer) into the
+//     placement's world coordinate system, and Nodes holds the FrameLocal,
+//     LowerHeadsetLocal, and ForkLocal sketch nodes (all omitted from JSON
+//     snapshots).
 type FramesetPlacement struct {
 	BB               pose.Pose
 	RearAxle         pose.Pose
@@ -325,19 +328,10 @@ type FramesetPlacement struct {
 	ForkRakeMm       float64
 	WheelRadiusMm    float64
 	FrameToWorld     pose.Transform `json:"-"`
+	SteererInWorld   pose.Transform `json:"-"`
 	Nodes            []PlacedNode   `json:"-"`
-}
 
-// SteererInWorld returns the rigid transform mapping SteererLocal
-// ((0, 0) at HeadTubeTop, +X up the steerer) into HeadTubeTop's world coordinate system.
-func (f FramesetPlacement) SteererInWorld() pose.Transform {
-	return f.HeadTubeTop.Anchor(parts.SteererLocal)
-}
-
-// LowerHeadsetInWorld returns the rigid transform mapping LowerHeadsetLocal
-// ((0, 0) at HeadTubeBottom, +X down the steerer) into HeadTubeBottom's world coordinate system.
-func (f FramesetPlacement) LowerHeadsetInWorld() pose.Transform {
-	return f.HeadTubeBottom.Anchor(parts.LowerHeadsetLocal)
+	LowerHeadsetInWorld pose.Transform `json:"-"`
 }
 
 // PitchDeg returns the counter-clockwise frame leveling pitch applied at BB.

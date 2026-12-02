@@ -267,3 +267,23 @@ func TestForkTravelClasses(t *testing.T) {
 		t.Errorf("dynamic A2C = %v, want 504.5", a2c)
 	}
 }
+
+func TestForkInLowerHeadset(t *testing.T) {
+	tf := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12}.ForkInLowerHeadset()
+	if tf.Src() != parts.ForkLocal || tf.Dst() != parts.LowerHeadsetLocal {
+		t.Fatalf("ForkInLowerHeadset maps %s → %s", tf.Src(), tf.Dst())
+	}
+	assertNear(t, "crown race seat X", tf.OriginInDst().X(), 12, 1e-12)
+	assertNear(t, "crown race seat Y", tf.OriginInDst().Y(), 0, 1e-12)
+	assertNear(t, "fork heading", float64(tf.HeadingInDst().Deg()), 0, 1e-12)
+}
+
+func TestForkSteererBase(t *testing.T) {
+	base := parts.ForkSteererBase(pose.NewPoint(parts.ForkLocal, 500, 44))
+	if base != pose.NewPoint(parts.ForkLocal, 500, 0) {
+		t.Errorf("ForkSteererBase = %+v, want (500, 0) in %s", base, parts.ForkLocal)
+	}
+	assertPanics(t, "ForkSteererBase wrong system", func() {
+		_ = parts.ForkSteererBase(pose.NewPoint(parts.FrameLocal, 500, 44))
+	})
+}

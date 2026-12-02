@@ -7,7 +7,6 @@ import (
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/parts"
-	"github.com/matta/bikegeo/internal/pose"
 )
 
 // Seatpost is one seatpost the workbench can install. Its insertion comes from
@@ -51,8 +50,8 @@ func mustRigidPost(total, minIns, maxIns, setback, clampLen float64) parts.Rigid
 	return p
 }
 
-func mustLinkagePost(total, minIns, maxIns, staticSetback, clampLen float64, sagStep pose.Vector) parts.LinkagePost {
-	p, err := parts.NewLinkagePost(total, minIns, maxIns, staticSetback, clampLen, sagStep)
+func mustLinkagePost(total, minIns, maxIns, staticSetback, clampLen, sagAlongShaft, sagRearward float64) parts.LinkagePost {
+	p, err := parts.NewLinkagePost(total, minIns, maxIns, staticSetback, clampLen, sagAlongShaft, sagRearward)
 	if err != nil {
 		panic(fmt.Sprintf("catalog: invalid linkage seatpost: %v", err))
 	}
@@ -100,7 +99,8 @@ func Seatposts() []Seatpost {
 				7.0,   // catalog: published rest offset
 				30.0,  // illustrative
 				// inferred: 20% sag chord of the linkage measured from Redshift's dimension photo
-				pose.NewVector(parts.SeatpostLocal, -4.3, 5.5),
+				-4.3, // sag along the shaft (negative is down)
+				5.5,  // sag rearward, perpendicular to the shaft
 			),
 		},
 	}

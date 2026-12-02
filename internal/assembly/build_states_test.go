@@ -25,8 +25,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		t.Fatalf("MateFrameset: %v", err)
 	}
 
-	sagStep := pose.NewVector(parts.SeatpostLocal, -4.3, 5.5)
-	post, err := parts.NewLinkagePost(350.0, 100.0, 250.0, 7.0, 30.0, sagStep)
+	post, err := parts.NewLinkagePost(350.0, 100.0, 250.0, 7.0, 30.0, -4.3, 5.5)
 	if err != nil {
 		t.Fatalf("NewLinkagePost: %v", err)
 	}
