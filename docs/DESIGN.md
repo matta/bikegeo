@@ -272,6 +272,7 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 
 ### Milestone 6: Static/Dynamic Model & Rider Fit Updates
 
+- **Next:** Switch `/compare` and `/bike` default fit targets (`catalog.DefaultBrpTarget()`, `catalog.DefaultGripTarget()`) from `measurements.IdmatchJig()` to Matt's measured Fenrir survey (after reviewing the idmatch vs. Fenrir comparison), and update `catalog.DefaultHandlebar()` (and `internal/measurements`) to adopt the 2026-12-01 `geosolve` Fenrir survey clamp-to-grip estimate (`(−58.68, +35.99) mm` static, `(−58.22, +36.73) mm` dynamic).
 - Seatpost option fitting.
 - Static-to-dynamic target entry on `/bike` → `/compare` and static workshop readouts alongside dynamic fit results. Matt's dated static workshop readings already live as Go code in `internal/measurements`.
 
