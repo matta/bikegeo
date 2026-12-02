@@ -113,12 +113,6 @@ func genericPostSpec(setbackMm float64) testPostSpec {
 	}
 }
 
-// frameAtBB places FrameLocal in world with BB at world's datum and the frame's
-// chart +X axis at pitchDeg, as Frame.PlaceAtBB does for a real frame.
-func frameAtBB(world pose.CoordinateSystem, pitchDeg pose.Deg) pose.Transform {
-	return parts.FrameMint.UnsafeAnchor(bounds.WorldOriginPose(world, pitchDeg))
-}
-
 // seatTubeSocketFromDims returns a seat tube socket with dims' insertion limits
 // and its collar at collarInFrame, a FrameLocal pose.
 func seatTubeSocketFromDims(dims parts.FrameDimensions, collarInFrame pose.Pose) (parts.SeatTubeSocket, error) {
@@ -140,7 +134,7 @@ func seatTubeSocketFromDims(dims parts.FrameDimensions, collarInFrame pose.Pose)
 		return parts.SeatTubeSocket{}, fmt.Errorf("frame allows no seatpost insertion: %w", err)
 	}
 	return parts.SeatTubeSocket{
-		CollarInFrame:    parts.SeatTubeCollarMint.UnsafeAnchor(collarInFrame),
+		CollarInFrame:    parts.CollarAtSeatTubeTop(collarInFrame),
 		AllowedInsertion: allowed,
 	}, nil
 }
@@ -152,7 +146,7 @@ func placeSeatpost(seatTubeTop pose.Pose, dims parts.FrameDimensions, spec testP
 	if err := validateTestPose("seatTubeTop", seatTubeTop); err != nil {
 		return parts.SeatpostPlacement{}, err
 	}
-	frameToWorld := frameAtBB(seatTubeTop.CoordinateSystem(), 0)
+	frameToWorld := parts.FrameAtBB(seatTubeTop.CoordinateSystem(), 0)
 	socket, err := seatTubeSocketFromDims(dims, frameToWorld.Inverse().ApplyPose(seatTubeTop))
 	if err != nil {
 		return parts.SeatpostPlacement{}, err
@@ -185,7 +179,7 @@ func placeSaddle(railPivot pose.Pose, clampLengthMm float64, dims parts.SaddleDi
 	if err != nil {
 		return parts.SaddlePlacement{}, err
 	}
-	cradleInWorld := parts.SeatpostCradleMint.UnsafeAnchor(railPivot)
+	cradleInWorld := parts.CradleAtRailPivot(railPivot)
 	dof, err := parts.OpenRailClamp(parts.RailClampPort{
 		CradleInParent: cradleInWorld,
 		ClampLengthMm:  clampLengthMm,
@@ -216,11 +210,11 @@ type testStemSetup struct {
 // placeStem mounts a stem on a frame whose steerer is placed by
 // steererInWorld, with the frame's BB at the world's datum.
 func placeStem(steererInWorld pose.Transform, setup testStemSetup) (parts.StemPlacement, error) {
-	headTubeTop := steererInWorld.ApplyPose(parts.SteererMint.OriginPose())
+	headTubeTop := steererInWorld.ApplyPose(parts.SteererHeadTubeTopPose())
 	if err := validateTestPose("steererUp", headTubeTop); err != nil {
 		return parts.StemPlacement{}, err
 	}
-	frameToWorld := frameAtBB(steererInWorld.Dst(), 0)
+	frameToWorld := parts.FrameAtBB(steererInWorld.Dst(), 0)
 	port, err := parts.NewSteererPort(
 		pose.Compose(steererInWorld, frameToWorld.Inverse()),
 		setup.UpperStackMm,
@@ -255,8 +249,8 @@ func placeHandlebar(barClamp pose.Pose, gripX, gripY float64) (parts.HandlebarPl
 	if err != nil {
 		return parts.HandlebarPlacement{}, err
 	}
-	frameToWorld := frameAtBB(barClamp.CoordinateSystem(), 0)
-	barClampInFrame := parts.StemMint.UnsafeAnchor(frameToWorld.Inverse().ApplyPose(barClamp))
+	frameToWorld := parts.FrameAtBB(barClamp.CoordinateSystem(), 0)
+	barClampInFrame := parts.StemAtBarClamp(frameToWorld.Inverse().ApplyPose(barClamp))
 	clamped, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: barClampInFrame}, bar, clampTurn)
 	if err != nil {
 		return parts.HandlebarPlacement{}, err

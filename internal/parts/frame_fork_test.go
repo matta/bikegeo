@@ -41,7 +41,7 @@ func TestFrameIsolatedAndSketch(t *testing.T) {
 	if st.CollarInFrame.Src() != parts.SeatTubeCollar || st.CollarInFrame.Dst() != parts.FrameLocal {
 		t.Errorf("SeatTube CollarInFrame = %s -> %s", st.CollarInFrame.Src(), st.CollarInFrame.Dst())
 	}
-	assertNear(t, "SeatTubeTop distance from BB", parts.FrameMint.Origin().DistanceTo(st.CollarInFrame.OriginInDst()), 490.0, 1e-9)
+	assertNear(t, "SeatTubeTop distance from BB", parts.FrameBB().DistanceTo(st.CollarInFrame.OriginInDst()), 490.0, 1e-9)
 	if st.AllowedInsertion.Min() != 0 || st.AllowedInsertion.Max() != 290 || st.AllowedInsertion.MaxSource() != "frame max insertion" {
 		t.Errorf("declared AllowedInsertion = %+v", st.AllowedInsertion)
 	}
@@ -220,7 +220,7 @@ func TestConcreteForksSagStatusAndSketch(t *testing.T) {
 	assertNear(t, "SegForkSteerer length", fkSketch.Segments[0].From.DistanceTo(fkSketch.Segments[0].To), 506.0, 1e-12)
 	assertNear(t, "SegForkRake length", fkSketch.Segments[1].From.DistanceTo(fkSketch.Segments[1].To), 44.0, 1e-12)
 	assertPanics(t, "ForkSketch wrong CoordinateSystem", func() {
-		_ = parts.ForkSketch(parts.FrameMint.Point(500, 44))
+		_ = parts.ForkSketch(parts.FramePoint(500, 44))
 	})
 
 	var zeroRigid parts.RigidFork
@@ -278,11 +278,11 @@ func TestForkInLowerHeadset(t *testing.T) {
 }
 
 func TestForkSteererBase(t *testing.T) {
-	base := parts.ForkSteererBase(parts.ForkMint.Point(500, 44))
-	if base != parts.ForkMint.Point(500, 0) {
+	base := parts.ForkSteererBase(parts.ForkPoint(500, 44))
+	if base != parts.ForkPoint(500, 0) {
 		t.Errorf("ForkSteererBase = %+v, want (500, 0) in %s", base, parts.ForkLocal)
 	}
 	assertPanics(t, "ForkSteererBase wrong system", func() {
-		_ = parts.ForkSteererBase(parts.FrameMint.Point(500, 44))
+		_ = parts.ForkSteererBase(parts.FramePoint(500, 44))
 	})
 }

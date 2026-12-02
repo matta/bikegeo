@@ -15,7 +15,7 @@ func redshiftPostSpec() testPostSpec {
 }
 
 func seatpostInsertionBounds(frame parts.FrameDimensions, post testPostSpec) (minIns, maxIns float64, err error) {
-	collar := parts.FrameMint.OriginPose().Turn(180 - frame.SeatTubeAngleDeg).Advance(frame.SeatTubeLengthMm)
+	collar := parts.FrameBBPose().Turn(180 - frame.SeatTubeAngleDeg).Advance(frame.SeatTubeLengthMm)
 	socket, err := seatTubeSocketFromDims(frame, collar)
 	if err != nil {
 		return 0, 0, err
@@ -285,7 +285,7 @@ func TestLinkagePostStaticVsDynamic(t *testing.T) {
 }
 
 func TestMateSeatpostJointsSketchesAndPlacement(t *testing.T) {
-	collarInFrame := parts.SeatTubeCollarMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(-120, 470), 105))
+	collarInFrame := parts.CollarAtSeatTubeTop(pose.NewPose(parts.FramePoint(-120, 470), 105))
 	frameRange, err := bounds.NewBoundedRange(125, 290, "frame min insertion", "frame max insertion")
 	if err != nil {
 		t.Fatalf("frameRange: %v", err)
@@ -331,7 +331,7 @@ func TestMateSeatpostJointsSketchesAndPlacement(t *testing.T) {
 		t.Error("uninitialized AllowedInsertion: want error")
 	}
 	assertPanics(t, "wrong CollarInFrame Src", func() {
-		bad := parts.SteererMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(0, 0), 105))
+		bad := parts.SteererAtHeadTubeTop(pose.NewPose(parts.FramePoint(0, 0), 105))
 		_, _ = parts.MateSeatpost(parts.SeatTubeSocket{CollarInFrame: bad, AllowedInsertion: frameRange}, linkage)
 	})
 
@@ -356,8 +356,8 @@ func TestMateSeatpostJointsSketchesAndPlacement(t *testing.T) {
 	assertNear(t, "dynamic setback To.X", dynSketch.Segments[1].To.X(), 194, 1e-12)
 	assertNear(t, "dynamic setback To.Y", dynSketch.Segments[1].To.Y(), 12, 1e-12)
 
-	frameToStatic := frameAtBB(bounds.StaticWorld, -2.5)
-	frameToDynamic := frameAtBB(bounds.DynamicWorld, -2.5)
+	frameToStatic := parts.FrameAtBB(bounds.StaticWorld, -2.5)
+	frameToDynamic := parts.FrameAtBB(bounds.DynamicWorld, -2.5)
 	staticPlaced := clamped.PlaceInWorld(frameToStatic)
 	dynamicPlaced := clamped.PlaceInWorld(frameToDynamic)
 
@@ -369,7 +369,7 @@ func TestMateSeatpostJointsSketchesAndPlacement(t *testing.T) {
 	}
 
 	assertPanics(t, "PlaceInWorld UnpitchedChart Dst", func() {
-		chart := frameAtBB(bounds.UnpitchedChart, 0)
+		chart := parts.FrameAtBB(bounds.UnpitchedChart, 0)
 		_ = clamped.PlaceInWorld(chart)
 	})
 }
@@ -391,12 +391,12 @@ func (f fakePost) RailClamp(s bounds.LoadState) parts.RailClampPort {
 }
 
 func TestMateSeatpostValidatesCustomImplementations(t *testing.T) {
-	collarInFrame := parts.SeatTubeCollarMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(-120, 470), 105))
+	collarInFrame := parts.CollarAtSeatTubeTop(pose.NewPose(parts.FramePoint(-120, 470), 105))
 	frameRange, _ := bounds.NewBoundedRange(100, 290, "frame min insertion", "frame max insertion")
 	socket := parts.SeatTubeSocket{CollarInFrame: collarInFrame, AllowedInsertion: frameRange}
 
 	goodClamp := parts.RailClampPort{
-		CradleInParent: parts.SeatpostCradleMint.UnsafeTransform(parts.SeatpostLocal, parts.SeatpostMint.Point(350, 0), 0),
+		CradleInParent: parts.CradleAtRailPivot(pose.NewPose(parts.SeatpostPoint(350, 0), 0)),
 		ClampLengthMm:  30,
 	}
 	goodLimits, _ := bounds.NewBoundedRange(100, 250, "post min", "post max")
@@ -409,7 +409,7 @@ func TestMateSeatpostValidatesCustomImplementations(t *testing.T) {
 		{"non-finite total length", fakePost{totalLengthMm: math.Inf(1), limits: goodLimits, staticClamp: goodClamp, dynamicClamp: goodClamp}},
 		{"max insertion >= total length", fakePost{totalLengthMm: 250, limits: goodLimits, staticClamp: goodClamp, dynamicClamp: goodClamp}},
 		{"zero clamp length", fakePost{totalLengthMm: 350, limits: goodLimits, staticClamp: parts.RailClampPort{CradleInParent: goodClamp.CradleInParent, ClampLengthMm: 0}, dynamicClamp: goodClamp}},
-		{"non-finite cradle origin", fakePost{totalLengthMm: 350, limits: goodLimits, staticClamp: goodClamp, dynamicClamp: parts.RailClampPort{CradleInParent: parts.SeatpostCradleMint.UnsafeTransform(parts.SeatpostLocal, parts.SeatpostMint.Point(math.NaN(), 0), 0), ClampLengthMm: 30}}},
+		{"non-finite cradle origin", fakePost{totalLengthMm: 350, limits: goodLimits, staticClamp: goodClamp, dynamicClamp: parts.RailClampPort{CradleInParent: parts.CradleAtRailPivot(pose.NewPose(parts.SeatpostPoint(math.NaN(), 0), 0)), ClampLengthMm: 30}}},
 	} {
 		if _, err := parts.MateSeatpost(socket, tc.post); err == nil {
 			t.Errorf("%s: want error", tc.name)
@@ -418,7 +418,7 @@ func TestMateSeatpostValidatesCustomImplementations(t *testing.T) {
 
 	assertPanics(t, "wrong clamp CoordinateSystem", func() {
 		badClamp := parts.RailClampPort{
-			CradleInParent: parts.SteererMint.UnsafeTransform(parts.FrameLocal, parts.FrameMint.Origin(), 0),
+			CradleInParent: parts.SteererAtHeadTubeTop(parts.FrameBBPose()),
 			ClampLengthMm:  30,
 		}
 		_, _ = parts.MateSeatpost(socket, fakePost{totalLengthMm: 350, limits: goodLimits, staticClamp: badClamp, dynamicClamp: goodClamp})
@@ -426,7 +426,7 @@ func TestMateSeatpostValidatesCustomImplementations(t *testing.T) {
 }
 
 func TestPostRotationInFrame(t *testing.T) {
-	collarInFrame := parts.SeatTubeCollarMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(-120, 470), 105))
+	collarInFrame := parts.CollarAtSeatTubeTop(pose.NewPose(parts.FramePoint(-120, 470), 105))
 	frameRange, _ := bounds.NewBoundedRange(100, 290, "frame min insertion", "frame max insertion")
 	socket := parts.SeatTubeSocket{CollarInFrame: collarInFrame, AllowedInsertion: frameRange}
 
@@ -444,7 +444,7 @@ func TestPostRotationInFrame(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MateSeatpost: %v", err)
 	}
-	step := parts.SeatpostMint.Vector(-4.3, 5.5)
+	step := parts.SeatpostVector(-4.3, 5.5)
 	for _, insertionMm := range []float64{100, 175, 250} {
 		clamped, err := dof.Clamp(insertionMm)
 		if err != nil {
@@ -456,7 +456,7 @@ func TestPostRotationInFrame(t *testing.T) {
 
 	assertPanics(t, "zero socket", func() { _ = parts.SeatTubeSocket{}.PostRotationInFrame() })
 	assertPanics(t, "wrong CollarInFrame Src", func() {
-		bad := parts.SteererMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(0, 0), 105))
+		bad := parts.SteererAtHeadTubeTop(pose.NewPose(parts.FramePoint(0, 0), 105))
 		_ = parts.SeatTubeSocket{CollarInFrame: bad, AllowedInsertion: frameRange}.PostRotationInFrame()
 	})
 }
@@ -493,7 +493,7 @@ func TestPostSagStep(t *testing.T) {
 	limits, _ := bounds.NewBoundedRange(100, 250, "post min", "post max")
 	cradle := func(x, y float64, turn pose.Deg) parts.RailClampPort {
 		return parts.RailClampPort{
-			CradleInParent: parts.SeatpostCradleMint.UnsafeTransform(parts.SeatpostLocal, parts.SeatpostMint.Point(x, y), turn),
+			CradleInParent: parts.CradleAtRailPivot(pose.NewPose(parts.SeatpostPoint(x, y), turn)),
 			ClampLengthMm:  30,
 		}
 	}
@@ -518,7 +518,7 @@ func TestPostSagStep(t *testing.T) {
 	}
 	assertPanics(t, "wrong clamp CoordinateSystem", func() {
 		bad := parts.RailClampPort{
-			CradleInParent: parts.SteererMint.UnsafeTransform(parts.FrameLocal, parts.FrameMint.Origin(), 0),
+			CradleInParent: parts.SteererAtHeadTubeTop(parts.FrameBBPose()),
 			ClampLengthMm:  30,
 		}
 		_, _ = parts.PostSagStep(fakePost{totalLengthMm: 350, limits: limits, staticClamp: bad, dynamicClamp: cradle(350, 7, 0)})

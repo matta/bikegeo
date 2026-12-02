@@ -13,7 +13,7 @@ func TestPlaceHandlebarWorldOrientationAcrossAttitudesAndStems(t *testing.T) {
 	const dx, dy = -57.24, 36.73
 
 	placeFor := func(hta, stemAngle pose.Deg) (parts.StemPlacement, parts.HandlebarPlacement) {
-		steerer := parts.SteererMint.UnsafeAnchor(pose.NewPose(dynPt(430, 625), 180.0-hta))
+		steerer := parts.SteererAtHeadTubeTop(pose.NewPose(dynPt(430, 625), 180.0-hta))
 		stem, err := placeStem(steerer, testStemSetup{
 			UpperStackMm:  11,
 			SpacersMm:     15,
@@ -72,13 +72,13 @@ func TestPlaceHandlebarValidationAndRejectsLocalPose(t *testing.T) {
 	}
 
 	assertPanics(t, "PlaceHandlebar SteererLocal pose", func() {
-		_, _ = placeHandlebar(parts.SteererMint.OriginPose(), -57.24, 36.73)
+		_, _ = placeHandlebar(parts.SteererHeadTubeTopPose(), -57.24, 36.73)
 	})
 	assertPanics(t, "NewHandlebar wrong coordinate system", func() {
 		_, _ = parts.NewHandlebar(bounds.UnsafeStaticVector(-57.7, 36.0))
 	})
 	assertPanics(t, "NewHandlebar already in HandlebarLocal", func() {
-		_, _ = parts.NewHandlebar(parts.HandlebarMint.Vector(-57.24, 36.73))
+		_, _ = parts.NewHandlebar(parts.HandlebarVector(-57.24, 36.73))
 	})
 	assertPanics(t, "NewHandlebar zero vector", func() {
 		_, _ = parts.NewHandlebar(pose.Vector{})
@@ -90,18 +90,18 @@ func TestHandlebarIsolatedSketchAndMountHandlebar(t *testing.T) {
 	if !bar.Valid() || bar.ClampToGrip().CoordinateSystem() != parts.HandlebarLocal || bar.GripInBar().CoordinateSystem() != parts.HandlebarLocal {
 		t.Fatalf("unexpected Handlebar metadata")
 	}
-	if got := bar.ClampToGrip(); got != parts.HandlebarMint.Vector(-57.24, 36.73) {
+	if got := bar.ClampToGrip(); got != parts.HandlebarVector(-57.24, 36.73) {
 		t.Errorf("ClampToGrip() = %+v, want the DynamicWorld components in HandlebarLocal", got)
 	}
 	sketch := bar.LocalSketch()
 	if len(sketch.Spans) != 0 || len(sketch.Segments) != 1 ||
 		sketch.Segments[0].Kind != parts.SegHandlebarSweep ||
-		sketch.Segments[0].From != parts.HandlebarMint.Origin() ||
+		sketch.Segments[0].From != parts.HandlebarClampCenter() ||
 		sketch.Segments[0].To != bar.GripInBar() {
 		t.Errorf("unexpected Handlebar LocalSketch: %+v", sketch)
 	}
 
-	steererInFrame := parts.SteererMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(428, 642), 111.75))
+	steererInFrame := parts.SteererAtHeadTubeTop(pose.NewPose(parts.FramePoint(428, 642), 111.75))
 	port, err := parts.NewSteererPort(steererInFrame, 11, 30)
 	if err != nil {
 		t.Fatalf("NewSteererPort: %v", err)
@@ -115,8 +115,8 @@ func TestHandlebarIsolatedSketchAndMountHandlebar(t *testing.T) {
 		t.Fatalf("MountStem: %v", err)
 	}
 
-	frameToDynamic := frameAtBB(bounds.DynamicWorld, -2.0)
-	frameToStatic := frameAtBB(bounds.StaticWorld, -0.5)
+	frameToDynamic := parts.FrameAtBB(bounds.DynamicWorld, -2.0)
+	frameToStatic := parts.FrameAtBB(bounds.StaticWorld, -0.5)
 	dynStem := clampedStem.Place(frameToDynamic)
 	statStem := clampedStem.Place(frameToStatic)
 

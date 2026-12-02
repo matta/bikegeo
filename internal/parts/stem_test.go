@@ -12,7 +12,7 @@ import (
 )
 
 func steererTransform(x, y float64, headingDeg pose.Deg) pose.Transform {
-	return parts.SteererMint.UnsafeAnchor(pose.NewPose(dynPt(x, y), headingDeg))
+	return parts.SteererAtHeadTubeTop(pose.NewPose(dynPt(x, y), headingDeg))
 }
 
 func TestPlaceStemWorkedExample60DegHTA(t *testing.T) {
@@ -67,7 +67,7 @@ func TestPlaceStemDimensions(t *testing.T) {
 	heading := pose.Deg(180.0 - 68.25)
 	origin := dynPt(428.0, 642.0)
 
-	got, err := placeStem(parts.SteererMint.UnsafeAnchor(pose.NewPose(origin, heading)), setup)
+	got, err := placeStem(parts.SteererAtHeadTubeTop(pose.NewPose(origin, heading)), setup)
 	if err != nil {
 		t.Fatalf("PlaceStem() error = %v", err)
 	}
@@ -125,7 +125,7 @@ func TestPlaceStemValidationAndCeiling(t *testing.T) {
 }
 
 func TestSteererPortIsolatedAndLowerHeadsetSafeguard(t *testing.T) {
-	steererInFrame := parts.SteererMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(428, 642), 111.75))
+	steererInFrame := parts.SteererAtHeadTubeTop(pose.NewPose(parts.FramePoint(428, 642), 111.75))
 	port, err := parts.NewSteererPort(steererInFrame, parts.DefaultUpperStackMm, parts.DefaultMaxSpacersMm)
 	if err != nil {
 		t.Fatalf("NewSteererPort: %v", err)
@@ -144,7 +144,7 @@ func TestSteererPortIsolatedAndLowerHeadsetSafeguard(t *testing.T) {
 	assertNear(t, "SpacersJoint origin at 20", spacersJoint.TransformAt(20).OriginInDst().X(), parts.DefaultUpperStackMm+20, 1e-12)
 
 	t.Run("rejects LowerHeadsetLocal to FrameLocal", func(t *testing.T) {
-		lowerInFrame := parts.LowerHeadsetMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(460, 560), -68.25))
+		lowerInFrame := parts.LowerHeadsetAtHeadTubeBottom(pose.NewPose(parts.FramePoint(460, 560), -68.25))
 		defer func() {
 			r := recover()
 			if r == nil {
@@ -166,7 +166,7 @@ func TestSteererPortIsolatedAndLowerHeadsetSafeguard(t *testing.T) {
 }
 
 func TestStemExtensionJointMatchesMountStemAndSketches(t *testing.T) {
-	steererInFrame := parts.SteererMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(428, 642), 111.75))
+	steererInFrame := parts.SteererAtHeadTubeTop(pose.NewPose(parts.FramePoint(428, 642), 111.75))
 	// Use a non-zero UpperStackMm (13.5 mm) to prove UpperStackMm is shared identically.
 	port, err := parts.NewSteererPort(steererInFrame, 13.5, 30)
 	if err != nil {
@@ -262,6 +262,6 @@ func TestStemExtensionJointMatchesMountStemAndSketches(t *testing.T) {
 	assertPanics(t, "MountStem zero Stem", func() { _, _ = parts.MountStem(port, 10, zeroStem) })
 	assertPanics(t, "nil ClampedStem Place", func() {
 		var nilStem *parts.ClampedStem
-		_ = nilStem.Place(frameAtBB(bounds.DynamicWorld, 0))
+		_ = nilStem.Place(parts.FrameAtBB(bounds.DynamicWorld, 0))
 	})
 }

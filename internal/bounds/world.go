@@ -41,7 +41,10 @@ func WorldHeading(world pose.CoordinateSystem, deg pose.Deg) pose.Heading {
 
 // UnsafeStaticPoint declares raw (x, y) mm from BB to be a position in
 // StaticWorld. Nothing checks that the numbers were measured or computed on the
-// static bike, so use it only where coordinates enter the program.
+// static bike, so use it only where coordinates enter the program: survey
+// readings, published reports, user input, and test fixtures. Values the
+// program computes come from WorldOriginPose, WorldHeading, and arithmetic on
+// existing values, never from this function.
 func UnsafeStaticPoint(x, y float64) pose.Point {
 	return staticWorldMint.Point(x, y)
 }
@@ -54,7 +57,8 @@ func UnsafeStaticVector(dx, dy float64) pose.Vector {
 
 // UnsafeDynamicPoint declares raw (x, y) mm from BB to be a position in
 // DynamicWorld. Nothing checks that the numbers describe the dynamic bike, so
-// use it only where coordinates enter the program.
+// use it only where coordinates enter the program, as UnsafeStaticPoint
+// describes.
 func UnsafeDynamicPoint(x, y float64) pose.Point {
 	return dynamicWorldMint.Point(x, y)
 }

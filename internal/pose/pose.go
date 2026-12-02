@@ -133,6 +133,9 @@ func (m SystemMint) OriginPose() Pose {
 // how two coordinate systems are placed, so prefer deriving a Transform from
 // existing ones with Inverse or Compose. It panics if either system is invalid,
 // originInDst is not in dst, or dst is this system.
+//
+// See UnsafeAnchor for the contract on what originInDst and headingInDst must
+// be.
 func (m SystemMint) UnsafeTransform(dst CoordinateSystem, originInDst Point, headingInDst Deg) Transform {
 	requireValidSystem(m.system)
 	requireValidSystem(dst)
@@ -157,6 +160,10 @@ func (m SystemMint) UnsafeTransform(dst CoordinateSystem, originInDst Point, hea
 // relative to each other, so prefer deriving a Rotation from a Transform,
 // Inverse, or ComposeRotation. It panics if either system is invalid, dst is
 // this system, or the angle is not finite.
+//
+// headingInDst must be the physical direction of this system's +X axis as
+// expressed in dst. Declare each such fact once, next to the definition of the
+// system, and derive every other use from it.
 func (m SystemMint) UnsafeRotation(dst CoordinateSystem, headingInDst Deg) Rotation {
 	requireValidSystem(m.system)
 	requireValidSystem(dst)
@@ -170,6 +177,22 @@ func (m SystemMint) UnsafeRotation(dst CoordinateSystem, headingInDst Deg) Rotat
 
 // UnsafeAnchor declares that this system's datum origin sits at
 // parentPose.Origin() with its +X axis along parentPose.Heading().
+//
+// Nothing checks the declaration, so the call is correct only if parentPose is
+// the physical landmark that defines this system's datum, expressed in the
+// parent system: BB for FrameLocal, HeadTubeTop facing up the steerer for
+// SteererLocal, and so on as each system's definition states. Anchoring a
+// system at any other pose produces a Transform whose tags are false even when
+// its numbers look right, and every value placed through it inherits the
+// error. In particular:
+//   - Never anchor a system at a stand-in pose to carry another part's
+//     coordinates into position (for example FrameLocal at the seat tube top
+//     so a collar declared at FrameLocal's origin lands there). Place each
+//     system at its own landmark and derive the rest with Compose and Inverse.
+//   - Declare each placement once, next to the definition of the system or the
+//     part that owns it, and wrap it in a function named for the landmark
+//     (Frame.PlaceAtBB). Callers outside that package use the wrapper, never
+//     the mint.
 func (m SystemMint) UnsafeAnchor(parentPose Pose) Transform {
 	requireSameSystem(parentPose.origin.system, parentPose.heading.system)
 	return m.UnsafeTransform(parentPose.origin.system, parentPose.origin, parentPose.heading.deg)

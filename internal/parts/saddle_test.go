@@ -286,7 +286,7 @@ func TestPlaceSaddleRailToBrpHeightRotatesWithRailPitch(t *testing.T) {
 
 func TestPlaceSaddleRejectsLocalPose(t *testing.T) {
 	assertPanics(t, "PlaceSaddle SteererLocal pose", func() {
-		_, _ = placeSaddle(parts.SteererMint.OriginPose(), 30, sqlab610Dims(), 0, 0)
+		_, _ = placeSaddle(parts.SteererHeadTubeTopPose(), 30, sqlab610Dims(), 0, 0)
 	})
 }
 
@@ -373,7 +373,7 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 		t.Errorf("NaN rail turn = %v, want InputSaddleRailPitch", err)
 	}
 
-	collarInFrame := parts.SeatTubeCollarMint.UnsafeAnchor(pose.NewPose(parts.FrameMint.Point(-120, 470), 105))
+	collarInFrame := parts.CollarAtSeatTubeTop(pose.NewPose(parts.FramePoint(-120, 470), 105))
 	frameRange, _ := bounds.NewBoundedRange(100, 290, "frame min", "frame max")
 	postDoF, err := parts.MateSeatpost(parts.SeatTubeSocket{CollarInFrame: collarInFrame, AllowedInsertion: frameRange}, post)
 	if err != nil {
@@ -384,8 +384,8 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 		t.Fatalf("postDoF.Clamp: %v", err)
 	}
 
-	frameToDynamic := frameAtBB(bounds.DynamicWorld, -2.0)
-	frameToStatic := frameAtBB(bounds.StaticWorld, -0.5)
+	frameToDynamic := parts.FrameAtBB(bounds.DynamicWorld, -2.0)
+	frameToStatic := parts.FrameAtBB(bounds.StaticWorld, -0.5)
 	dynPost := clampedPost.PlaceInWorld(frameToDynamic)
 	statPost := clampedPost.PlaceInWorld(frameToStatic)
 
@@ -429,14 +429,14 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 		_, _ = parts.OpenRailClamp(post.RailClamp(bounds.Static), parts.Saddle{})
 	})
 	assertPanics(t, "OpenRailClamp wrong Src", func() {
-		bad := parts.SteererMint.UnsafeTransform(parts.FrameLocal, parts.FrameMint.Origin(), 0)
+		bad := parts.SteererAtHeadTubeTop(parts.FrameBBPose())
 		_, _ = parts.OpenRailClamp(parts.RailClampPort{CradleInParent: bad, ClampLengthMm: 30}, saddle)
 	})
 	assertPanics(t, "RailTurnForWorldPitch FrameLocal", func() {
-		_ = parts.RailTurnForWorldPitch(parts.FrameMint.Heading(105), 0)
+		_ = parts.RailTurnForWorldPitch(parts.FrameHeading(105), 0)
 	})
 	assertPanics(t, "ClampedRailHead.Place wrong Src", func() {
-		wrong := parts.SteererMint.UnsafeTransform(bounds.DynamicWorld, bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin(), 0)
+		wrong := parts.SteererAtHeadTubeTop(bounds.WorldOriginPose(bounds.DynamicWorld, 0))
 		_ = clampedHead.Place(wrong)
 	})
 }
