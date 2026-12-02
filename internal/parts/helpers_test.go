@@ -94,7 +94,7 @@ func sqlab610Dims() parts.SaddleDimensions {
 }
 
 func testHandlebar() parts.Handlebar {
-	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, -57.24, 36.73))
+	bar, err := parts.NewHandlebar(pose.NewVector(bounds.DynamicWorld, -57.24, 36.73))
 	if err != nil {
 		panic(err)
 	}
@@ -230,16 +230,16 @@ func placeStem(steererInWorld pose.Transform, setup testStemSetup) (parts.StemPl
 }
 
 func placeHandlebar(barClamp pose.Pose, gripX, gripY float64) (parts.HandlebarPlacement, error) {
-	rollTurn := parts.BarTurnForWorldHorizontal(barClamp.Heading())
+	clampTurn := parts.BarTurnForWorldHorizontal(barClamp.Heading())
 	if err := validateTestPose("barClamp", barClamp); err != nil {
 		return parts.HandlebarPlacement{}, err
 	}
-	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, gripX, gripY))
+	bar, err := parts.NewHandlebar(pose.NewVector(bounds.DynamicWorld, gripX, gripY))
 	if err != nil {
 		return parts.HandlebarPlacement{}, err
 	}
 	barClampInWorld := barClamp.Anchor(parts.StemLocal)
-	clamped, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: barClampInWorld}, bar, rollTurn)
+	clamped, err := parts.MountHandlebar(parts.BarClampPort{ClampInParent: barClampInWorld}, bar, clampTurn)
 	if err != nil {
 		return parts.HandlebarPlacement{}, err
 	}

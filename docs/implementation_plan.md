@@ -1,6 +1,6 @@
 # Affine Geometry Safety, `pose.Rotation`, and Dated Measurement Transfer Plan
 
-Status: Partly implemented 2026-12-02; stopped after Stage 2
+Status: Partly implemented 2026-12-02; stopped after Stage 3 item 7
 Implementer: Stage 1: Low · Stage 2: High (Frontier) · Stage 3: Medium · Stage 4: Medium (mapped to Gemini, Claude, and Codex models in [WORKFLOW.md](WORKFLOW.md#complexity--model-tier-guide))
 Review: required — geometry invariants, static-to-dynamic transfer math, and package-boundary sealing
 
@@ -11,7 +11,8 @@ Review: required — geometry invariants, static-to-dynamic transfer math, and p
 - `go vet ./...` and `go test -count=1 ./...` pass on `a77056b`.
 - Stage 2 is done: `751603d` (`pose.Rotation`, `PostRotationInFrame`, `PostSagStep`), `da70f13` (`assembly.StaticTransfer`), `1305107` (Fenrir reconciliation on `StaticTransfer`, `brp-transfer.md`, and the remaining `(−6, +5) mm` mentions).
 - `make pre-commit` passes on `1305107`.
-- Next: Stage 3.
+- Stage 3 item 7 is done: `NewHandlebar` takes a `DynamicWorld` vector, and handlebar "roll" identifiers are now `clampTurn…`. `make pre-commit` passes.
+- Next: Stage 3 item 8.
 
 ## Goal
 

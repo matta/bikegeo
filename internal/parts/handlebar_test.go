@@ -77,6 +77,9 @@ func TestPlaceHandlebarValidationAndRejectsLocalPose(t *testing.T) {
 	assertPanics(t, "NewHandlebar wrong coordinate system", func() {
 		_, _ = parts.NewHandlebar(pose.NewVector(bounds.StaticWorld, -57.7, 36.0))
 	})
+	assertPanics(t, "NewHandlebar already in HandlebarLocal", func() {
+		_, _ = parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, -57.24, 36.73))
+	})
 	assertPanics(t, "NewHandlebar zero vector", func() {
 		_, _ = parts.NewHandlebar(pose.Vector{})
 	})
@@ -86,6 +89,9 @@ func TestHandlebarIsolatedSketchAndMountHandlebar(t *testing.T) {
 	bar := testHandlebar()
 	if !bar.Valid() || bar.ClampToGrip().CoordinateSystem() != parts.HandlebarLocal || bar.GripInBar().CoordinateSystem() != parts.HandlebarLocal {
 		t.Fatalf("unexpected Handlebar metadata")
+	}
+	if got := bar.ClampToGrip(); got != pose.NewVector(parts.HandlebarLocal, -57.24, 36.73) {
+		t.Errorf("ClampToGrip() = %+v, want the DynamicWorld components in HandlebarLocal", got)
 	}
 	sketch := bar.LocalSketch()
 	if len(sketch.Spans) != 0 || len(sketch.Segments) != 1 ||
@@ -114,8 +120,8 @@ func TestHandlebarIsolatedSketchAndMountHandlebar(t *testing.T) {
 	dynStem := clampedStem.Place(frameToDynamic)
 	statStem := clampedStem.Place(frameToStatic)
 
-	rollTurn := parts.BarTurnForWorldHorizontal(dynStem.BarClampInWorld.HeadingInDst())
-	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, rollTurn)
+	clampTurn := parts.BarTurnForWorldHorizontal(dynStem.BarClampInWorld.HeadingInDst())
+	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, clampTurn)
 	if err != nil {
 		t.Fatalf("MountHandlebar: %v", err)
 	}

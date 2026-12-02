@@ -226,8 +226,8 @@ func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar par
 	if err := validatePlacementPoints("stem", stemDyn.HeadTubeTop.Origin(), stemDyn.SteererClamp.Origin(), stemDyn.BarClamp.Origin()); err != nil {
 		return nil, err
 	}
-	rollTurn := parts.BarTurnForWorldHorizontal(stemDyn.BarClampInWorld.HeadingInDst())
-	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, rollTurn)
+	clampTurn := parts.BarTurnForWorldHorizontal(stemDyn.BarClampInWorld.HeadingInDst())
+	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, clampTurn)
 	if err != nil {
 		return nil, err
 	}

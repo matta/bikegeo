@@ -111,7 +111,7 @@ func fixtureStems() []scoring.StemOption {
 }
 
 func persuaderBar() parts.Handlebar {
-	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, -195.0*math.Tan(20.0*math.Pi/180.0), 50.0-70.0*math.Tan(4.0*math.Pi/180.0)))
+	bar, err := parts.NewHandlebar(pose.NewVector(bounds.DynamicWorld, -195.0*math.Tan(20.0*math.Pi/180.0), 50.0-70.0*math.Tan(4.0*math.Pi/180.0)))
 	if err != nil {
 		panic(err)
 	}

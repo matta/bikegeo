@@ -51,7 +51,7 @@ func mustHandlebar(clampToGrip pose.Vector) parts.Handlebar {
 // with the stem and frame when unloaded to StaticWorld.
 func DefaultHandlebar() Handlebar {
 	staticGrip := pose.NewVector(bounds.StaticWorld, persuaderStaticGripOffsetXMm, persuaderStaticGripOffsetYMm)
-	dynamicGrip := staticGrip.RotateInto(parts.HandlebarLocal, persuaderFenrirSagPitchDeltaDeg)
+	dynamicGrip := staticGrip.RotateInto(bounds.DynamicWorld, persuaderFenrirSagPitchDeltaDeg)
 	return Handlebar{
 		ID:   "persuader",
 		Name: "Tumbleweed Persuader 20°",

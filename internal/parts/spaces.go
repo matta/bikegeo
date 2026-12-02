@@ -37,7 +37,7 @@ var (
 	// StemLocal has datum origin (0, 0) at BarClamp center, +X pointing along the stem extension direction away from SteererClamp, and +Y 90° CCW.
 	StemLocal = pose.NewCoordinateSystem("part:stem")
 
-	// HandlebarLocal has datum origin (0, 0) at BarClamp center, +X pointing forward at 0° bar roll, and +Y 90° CCW (upward along rise and upsweep).
+	// HandlebarLocal has datum origin (0, 0) at BarClamp center, +X pointing horizontally forward in DynamicWorld as the stem clamps the bar, and +Y 90° CCW (upward along rise and upsweep).
 	HandlebarLocal = pose.NewCoordinateSystem("part:handlebar")
 
 	// spacerTopLocal is the internal child coordinate system carried by SteererPort.SpacersJoint,

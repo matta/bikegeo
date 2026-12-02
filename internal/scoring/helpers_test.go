@@ -272,6 +272,10 @@ func forkFromSetup(f testForkSetup) (parts.Fork, error) {
 	}
 }
 
+func handlebarFromSetup(h testHandlebarSetup) (parts.Handlebar, error) {
+	return parts.NewHandlebar(pose.NewVector(bounds.DynamicWorld, h.GripOffsetXMm, h.GripOffsetYMm))
+}
+
 func setupToParts(s testBikeSetup) (*assembly.Frameset, parts.RigidPost, parts.Saddle, parts.Stem, parts.Handlebar, error) {
 	frame, err := parts.NewFrame(frameDims(s.Frame))
 	if err != nil {
@@ -311,7 +315,7 @@ func setupToParts(s testBikeSetup) (*assembly.Frameset, parts.RigidPost, parts.S
 	if err != nil {
 		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
-	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, s.Handlebar.GripOffsetXMm, s.Handlebar.GripOffsetYMm))
+	bar, err := handlebarFromSetup(s.Handlebar)
 	if err != nil {
 		return nil, parts.RigidPost{}, parts.Saddle{}, parts.Stem{}, parts.Handlebar{}, err
 	}
@@ -403,7 +407,7 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, setup.Handlebar.GripOffsetXMm, setup.Handlebar.GripOffsetYMm))
+	bar, err := handlebarFromSetup(setup.Handlebar)
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
@@ -522,7 +526,7 @@ func fitBuilds(setup testBikeSetup, target assembly.FitTarget, opts testPartOpti
 	if err != nil {
 		return scoring.BuildRanking{}, err
 	}
-	bar, err := parts.NewHandlebar(pose.NewVector(parts.HandlebarLocal, setup.Handlebar.GripOffsetXMm, setup.Handlebar.GripOffsetYMm))
+	bar, err := handlebarFromSetup(setup.Handlebar)
 	if err != nil {
 		return scoring.BuildRanking{}, err
 	}

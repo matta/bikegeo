@@ -10,26 +10,31 @@ import (
 )
 
 // Handlebar is a validated handlebar defined by its side-view clamp-to-grip
-// displacement vector in HandlebarLocal (origin at BarClamp, +X horizontally
-// forward and +Y vertically up in the installed dynamic riding orientation).
-// Construct instances with NewHandlebar.
+// displacement vector in HandlebarLocal (origin at BarClamp). The stem clamp
+// holds the bar at one fixed turn that puts HandlebarLocal's +X axis
+// horizontally forward and +Y vertically up in DynamicWorld. Construct
+// instances with NewHandlebar.
 type Handlebar struct {
 	clampToGrip pose.Vector
 	valid       bool
 }
 
-// NewHandlebar validates the sagittal clamp-to-grip displacement vector in
-// HandlebarLocal and returns an immutable Handlebar. Passing a zero-value or
-// wrong-CoordinateSystem vector panics deterministically.
+// NewHandlebar validates the sagittal clamp-to-grip displacement vector, given
+// in DynamicWorld (the millimeter offset from BarClamp center to the hand-grip
+// point as the bike is ridden), and returns an immutable Handlebar holding it in
+// HandlebarLocal. Passing a zero-value or wrong-CoordinateSystem vector panics
+// deterministically.
 func NewHandlebar(clampToGrip pose.Vector) (Handlebar, error) {
-	if clampToGrip.CoordinateSystem() != HandlebarLocal {
-		panic(fmt.Sprintf("parts: NewHandlebar requires %s vector, got %s", HandlebarLocal, clampToGrip.CoordinateSystem()))
+	if clampToGrip.CoordinateSystem() != bounds.DynamicWorld {
+		panic(fmt.Sprintf("parts: NewHandlebar requires %s vector, got %s", bounds.DynamicWorld, clampToGrip.CoordinateSystem()))
 	}
 	if !isFinite(clampToGrip.X()) || !isFinite(clampToGrip.Y()) {
 		return Handlebar{}, fmt.Errorf("handlebar grip offset must be finite, got (%v, %v) mm", clampToGrip.X(), clampToGrip.Y())
 	}
+	// HandlebarLocal's axes are parallel to DynamicWorld's once clamped.
+	barToDynamic := pose.UnsafeNewRotation(HandlebarLocal, bounds.DynamicWorld, 0)
 	return Handlebar{
-		clampToGrip: clampToGrip,
+		clampToGrip: barToDynamic.Inverse().ApplyVector(clampToGrip),
 		valid:       true,
 	}, nil
 }
@@ -91,16 +96,16 @@ func BarTurnForWorldHorizontal(stemHeadingInWorld pose.Heading) pose.Deg {
 // (StaticWorld vs. DynamicWorld) moves the bar rigidly with the stem without
 // re-leveling to gravity.
 type ClampedHandlebar struct {
-	bar              Handlebar
-	rollTurnFromStem pose.Deg
-	barInStem        pose.Transform
+	bar               Handlebar
+	clampTurnFromStem pose.Deg
+	barInStem         pose.Transform
 }
 
-// MountHandlebar clamps bar onto barClamp at physical rotation rollTurnFromStem
+// MountHandlebar clamps bar onto barClamp at physical rotation clampTurnFromStem
 // (CCW from StemLocal's +X axis to HandlebarLocal's +X axis). It panics
 // deterministically on a zero Handlebar or wrong-CoordinateSystem BarClampPort,
-// and returns an error if barClamp.ClampInParent or rollTurnFromStem is non-finite.
-func MountHandlebar(barClamp BarClampPort, bar Handlebar, rollTurnFromStem pose.Deg) (ClampedHandlebar, error) {
+// and returns an error if barClamp.ClampInParent or clampTurnFromStem is non-finite.
+func MountHandlebar(barClamp BarClampPort, bar Handlebar, clampTurnFromStem pose.Deg) (ClampedHandlebar, error) {
 	if !bar.Valid() {
 		panic("parts: invalid Handlebar")
 	}
@@ -114,14 +119,14 @@ func MountHandlebar(barClamp BarClampPort, bar Handlebar, rollTurnFromStem pose.
 	if !isFinitePoint(barClamp.ClampInParent.OriginInDst()) || !isFinite(float64(barClamp.ClampInParent.HeadingInDst().Deg())) {
 		return ClampedHandlebar{}, fmt.Errorf("bar clamp transform must be finite")
 	}
-	if !isFinite(float64(rollTurnFromStem)) {
-		return ClampedHandlebar{}, fmt.Errorf("handlebar clamp rotation must be finite, got %v°", rollTurnFromStem)
+	if !isFinite(float64(clampTurnFromStem)) {
+		return ClampedHandlebar{}, fmt.Errorf("handlebar clamp rotation must be finite, got %v°", clampTurnFromStem)
 	}
-	barInStem := pose.OriginPose(StemLocal).Turn(rollTurnFromStem).Anchor(HandlebarLocal)
+	barInStem := pose.OriginPose(StemLocal).Turn(clampTurnFromStem).Anchor(HandlebarLocal)
 	return ClampedHandlebar{
-		bar:              bar,
-		rollTurnFromStem: rollTurnFromStem,
-		barInStem:        barInStem,
+		bar:               bar,
+		clampTurnFromStem: clampTurnFromStem,
+		barInStem:         barInStem,
 	}, nil
 }
 
