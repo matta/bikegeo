@@ -76,6 +76,7 @@ type compareRowView struct {
 	RailPositionText     string
 	RailOffsetText       string
 	RailTitle            string
+	SaddleRailWarning    string
 	PostInsertionText    string
 	PostInsertionWarning string
 	LeveledReachMm       float64
@@ -303,6 +304,7 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			RailPositionText:     formatRailPosition(settings.RailOffsetMm, railLimit),
 			RailOffsetText:       railOffsetText,
 			RailTitle:            fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railOffsetText, railLimit),
+			SaddleRailWarning:    saddleRailWarning(row.Build.Placement.Bounds.SaddleRailOffset),
 			PostInsertionText:    fmt.Sprintf("%.1f mm", settings.PostInsertMm),
 			PostInsertionWarning: postInsertionWarning(row.Build.Placement.Bounds.SeatpostInsertion),
 			LeveledReachMm:       fs.LeveledReachMm(),

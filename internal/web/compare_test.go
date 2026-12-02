@@ -863,3 +863,30 @@ func TestPostInsertionWarningWithNoRemainingTravel(t *testing.T) {
 		t.Errorf("warning = %q, want %q", got, want)
 	}
 }
+
+func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
+	spec := frameSpec{"otso-fenrir-stainless", "L", "firestarter_deluxe_483"}
+	const post = "post=setback_0"
+	bikeQuery := fmt.Sprintf("frame=%s&size=%s&fork=%s&%s&post_insert=180", spec.frame, spec.size, spec.fork, post)
+	placed := mustPlace(t, mustBike(t, bikeQuery+"&rail_offset=12&brp=off&grip=off"))
+	brp := placed.Saddle.BRP.Origin()
+	target := fmt.Sprintf("brp_x=%.10f&brp_y=%.10f", brp.X(), brp.Y())
+
+	const want = "Check saddle rail slide · 3.0 mm to rearward stop"
+	status, comparison := loadCompareDoc(t, "/compare?"+post+"&"+target, spec)
+	if status != http.StatusOK {
+		t.Fatalf("GET /compare status = %d", status)
+	}
+	fit := comparison.Find(`[data-compare-rank="1"]`)
+	if got := fit.Find(`[data-compare-cell="rail"] [data-note="saddle-rail-warning"]`).Text(); got != want {
+		t.Errorf("comparison warning = %q, want %q", got, want)
+	}
+
+	bike := loadBikeDoc(t, "/bike?"+bikeQuery+"&rail_offset=0&grip=off&"+target)
+	if got := bike.Find(`[data-note="fitted-saddle-rail-warning"]`).Text(); got != want {
+		t.Errorf("inspector fitted warning = %q, want %q", got, want)
+	}
+	if n := bike.Find(`[data-note="saddle-rail-warning"]`).Length(); n != 0 {
+		t.Errorf("unexpected warning for the selected rail offset")
+	}
+}

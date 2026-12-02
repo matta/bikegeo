@@ -3665,6 +3665,37 @@ func TestBikeSelectedInsertionWarning(t *testing.T) {
 	}
 }
 
+func TestBikeSelectedSaddleRailWarning(t *testing.T) {
+	for _, tc := range []struct {
+		offset, want string
+	}{
+		{"-15", "0.0 mm to forward stop"},
+		{"-10", "5.0 mm to forward stop"},
+		{"-9.9", ""},
+		{"9.9", ""},
+		{"10", "5.0 mm to rearward stop"},
+		{"12", "3.0 mm to rearward stop"},
+		{"15", "0.0 mm to rearward stop"},
+	} {
+		t.Run(tc.offset, func(t *testing.T) {
+			doc := loadBikeDoc(t, "/bike?brp=off&grip=off&rail_offset="+tc.offset)
+			note := doc.Find(`[data-note="saddle-rail-warning"]`)
+			if tc.want == "" {
+				if note.Length() != 0 {
+					t.Errorf("unexpected warning %q", note.Text())
+				}
+				return
+			}
+			if want := "Check saddle rail slide · " + tc.want; note.Text() != want {
+				t.Errorf("warning = %q, want %q", note.Text(), want)
+			}
+			if got, _ := doc.Find("#ctrl-rail-offset").Attr("aria-describedby"); got != "saddle-rail-warning" {
+				t.Errorf("rail offset aria-describedby = %q, want saddle-rail-warning", got)
+			}
+		})
+	}
+}
+
 // A saddle held off its BRP target carries the HandGrip target with it, and
 // the cockpit readout and diagram tooltip say so; with no BRP target nothing
 // moves.

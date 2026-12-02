@@ -79,6 +79,7 @@ type bikeView struct {
 	DrawScale              float64 // view width / whole-bike width; 1 for the whole bike
 	UnitsPerPx             float64 // SVG units per on-screen px at the nominal width
 	PostInsertionWarning   string
+	SaddleRailWarning      string
 	MinPostInsertionMm     float64
 	MaxPostInsertionMm     float64
 	PostTotalLengthMm      float64
@@ -247,6 +248,7 @@ type saddleFittingView struct {
 	TargetX, TargetY, MissX, MissY, MissMm float64 // miss: target − the submitted build's BRP
 	InsertionMm, RailOffsetMm, RailLimitMm float64 // fitted values; ±RailLimitMm range
 	PostInsertionWarning                   string
+	SaddleRailWarning                      string
 	LimitedBy                              []bounds.InputField
 	Centered                               postSetbackView  // rails centered
 	Reach                                  *postSetbackView // rails held at the fitted offset; nil unless saddle fitting is limited
@@ -448,6 +450,23 @@ func postInsertionWarning(insertion bounds.BoundStatus) string {
 	return "Check seatpost insertion · " + strings.Join(margins, ", ") + " (limits approximate, ±5 mm)"
 }
 
+// saddleRailWarning reports the remaining slide toward each nearby stop.
+// Positive rail offset moves the saddle rearward, so the maximum is the rearward stop.
+func saddleRailWarning(rail bounds.BoundStatus) string {
+	const warningMarginMm = 5
+	var margins []string
+	if rail.AtMin(warningMarginMm) {
+		margins = append(margins, fmt.Sprintf("%.1f mm to forward stop", rail.Value-rail.Min))
+	}
+	if rail.AtMax(warningMarginMm) {
+		margins = append(margins, fmt.Sprintf("%.1f mm to rearward stop", rail.Max-rail.Value))
+	}
+	if len(margins) == 0 {
+		return ""
+	}
+	return "Check saddle rail slide · " + strings.Join(margins, ", ")
+}
+
 // buildBikeView renders the placed bike for the parsed query.
 func buildBikeView(
 	parsed query.Bike,
@@ -463,6 +482,7 @@ func buildBikeView(
 	v.PageTitle = v.BikeName + " — bikegeo"
 	v.HasBuild = true
 	v.PostInsertionWarning = postInsertionWarning(bike.Bounds.SeatpostInsertion)
+	v.SaddleRailWarning = saddleRailWarning(bike.Bounds.SaddleRailOffset)
 	v.DefaultsURL = query.DefaultBike().WithView(string(diagram.View)).URL()
 	v.BasisForkURL = parsed.WithView(string(diagram.View)).WithBasisFork().URL()
 	if parsed.BrpTarget != nil || parsed.GripTarget != nil {

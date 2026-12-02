@@ -261,7 +261,7 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 ### Milestone 6: Static/Dynamic Model & Rider Fit Updates
 
 - Seatpost option fitting.
-- Static-to-dynamic target entry on `/bike` → `/compare`, static workshop readouts alongside dynamic fit results, workshop warnings at `≤ 5 mm` of usable rail slide, and `BRP.x` terminology updates.
+- Static-to-dynamic target entry on `/bike` → `/compare`, static workshop readouts alongside dynamic fit results, and `BRP.x` terminology updates.
 
 ### Deferred Follow-Ups
 

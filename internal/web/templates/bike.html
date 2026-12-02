@@ -1074,7 +1074,8 @@
                 </div>
                 <div class="field">
                   <label for="ctrl-rail-offset">Rail Offset (mm)</label>
-                  <input id="ctrl-rail-offset" type="number" name="rail_offset" step="0.5" min="{{.MinRailOffsetMm}}" max="{{.MaxRailOffsetMm}}" value="{{.Form.RailOffset}}"{{if and $.ErrorMessage (eq $.InvalidField "rail_offset")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-rail-offset" type="number" name="rail_offset" step="0.5" min="{{.MinRailOffsetMm}}" max="{{.MaxRailOffsetMm}}" value="{{.Form.RailOffset}}"{{if and $.ErrorMessage (eq $.InvalidField "rail_offset")}} aria-invalid="true" aria-describedby="form-error"{{else if .SaddleRailWarning}} aria-describedby="saddle-rail-warning"{{end}}>
+                  {{if .SaddleRailWarning}}<span class="field-hint" id="saddle-rail-warning" data-note="saddle-rail-warning">{{.SaddleRailWarning}}</span>{{end}}
                 </div>
               </div>
               <div class="field-grid-2">
@@ -1403,6 +1404,7 @@
                 {{end}}
               </dl>
               {{if .PostInsertionWarning}}<p class="subpanel-note" data-note="fitted-post-insertion-warning">{{.PostInsertionWarning}}</p>{{end}}
+              {{if .SaddleRailWarning}}<p class="subpanel-note" data-note="fitted-saddle-rail-warning">{{.SaddleRailWarning}}</p>{{end}}
               <p class="subpanel-note">Setback notes keep the frame and post insertion limits and are not applied.</p>
             </div>
             {{end}}

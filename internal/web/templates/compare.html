@@ -598,7 +598,8 @@
       color: var(--muted);
       font-weight: 400;
     }
-    .post-insertion-warning {
+    .post-insertion-warning,
+    .saddle-rail-warning {
       max-inline-size: 15rem;
       white-space: normal;
     }
@@ -909,7 +910,7 @@
                 <td class="fit-cell" data-compare-cell="brp-fit" title="{{.BrpFitTitle}}"><span class="fit-primary">{{.BrpFitText}}</span>{{if .BrpFitNote}}<span class="fit-note">{{.BrpFitNote}}</span>{{end}}</td>
                 <td data-compare-cell="stem" class="num">{{.StemText}}</td>
                 <td class="num" data-compare-cell="spacers">{{.SpacersText}}</td>
-                <td class="fit-cell" data-compare-cell="rail" title="{{.RailTitle}}"><span class="fit-primary">{{.RailPositionText}}</span><span class="fit-note">{{.RailOffsetText}}</span></td>
+                <td class="fit-cell" data-compare-cell="rail" title="{{.RailTitle}}"><span class="fit-primary">{{.RailPositionText}}</span><span class="fit-note">{{.RailOffsetText}}</span>{{if .SaddleRailWarning}}<span class="fit-note saddle-rail-warning" data-note="saddle-rail-warning">{{.SaddleRailWarning}}</span>{{end}}</td>
                 <td class="num" data-compare-cell="post-insert">{{.PostInsertionText}}{{if .PostInsertionWarning}}<span class="fit-note post-insertion-warning" data-note="post-insertion-warning">{{.PostInsertionWarning}}</span>{{end}}</td>
               </tr>
               {{end}}

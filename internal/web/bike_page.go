@@ -513,6 +513,7 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
 			InsertionMm:          fitted.PostInsertMm,
 			PostInsertionWarning: postInsertionWarning(fitting.Placement.Bounds.SeatpostInsertion),
+			SaddleRailWarning:    saddleRailWarning(fitting.Placement.Bounds.SaddleRailOffset),
 			RailOffsetMm:         fitted.RailOffsetMm,
 			RailLimitMm:          railLimit,
 			LimitedBy:            saddleLimits,
