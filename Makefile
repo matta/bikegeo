@@ -1,4 +1,4 @@
-.PHONY: all fix fmt vet boundary exhaustive deadcode test check pre-commit bench profile build serve watch clean
+.PHONY: all fix fmt vet boundary exhaustive deadcode md-links test check pre-commit bench profile build serve watch clean
 
 export PATH := $(HOME)/go/bin:$(PATH)
 
@@ -43,9 +43,18 @@ deadcode:
 test:
 	go test -v ./...
 
+# Reject machine-local file:// URIs in Markdown files; use relative paths.
+md-links:
+	@bad="$$(grep -rn --include='*.md' --exclude-dir=.git --exclude-dir=tmp 'file://' . || true)"; \
+	if [ -n "$$bad" ]; then \
+	  echo "$$bad"; \
+	  echo "md-links: use relative paths instead of file:// URIs in Markdown files"; \
+	  exit 1; \
+	fi
+
 # `deadcode` is deliberately not part of `check` (Q144): run `make deadcode` by
 # hand, periodically. Its findings don't block a commit.
-check: vet boundary exhaustive test
+check: vet boundary exhaustive md-links test
 
 # Required pre-commit workflow: modernize with go fix, then run full check.
 pre-commit: fix check

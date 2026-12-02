@@ -16,21 +16,21 @@ In `bikegeo`, every geometric value (`pose.Point`, `pose.Vector`, `pose.Heading`
 **The problem:**
 Sometimes we need to convert a pure displacement (`pose.Vector`, which has direction and length but no origin) from one coordinate system's orientation into another when we **do not know or care about the translation between their origins**.
 
-The single current example is `catalog.DefaultHandlebar()` in [internal/catalog/handlebars.go](file:///Users/matt/src/bikegeo/internal/catalog/handlebars.go#L52-L59):
+The single current example is `catalog.DefaultHandlebar()` in [internal/catalog/handlebars.go](../../internal/catalog/handlebars.go#L52-L59):
 - We measured the clamp-to-handgrip displacement vector on a static bike (`StaticWorld`, origin at BB).
 - We need to rotate it by the Fenrir's fork-sag pitch change (`−0.726°`) and express the resulting vector in `parts.HandlebarLocal` (origin at the bar clamp, aligned with `DynamicWorld` axes).
 
 Why the two obvious approaches are flawed:
 1. **Fake-origin `pose.Transform`:** Building a `Transform` with a dummy `(0, 0)` origin just to call `ApplyVector` is a footgun because `Transform` also exposes `ApplyPoint`, which would silently produce garbage positions when the two systems' real origins differ.
-2. **Current `Vector.RotateInto(dst, deltaDeg)`** ([internal/pose/pose.go](file:///Users/matt/src/bikegeo/internal/pose/pose.go#L320-L332)): This was added as a pragmatic "worse-is-better" stopgap. It avoids raw `(X, Y)` unpacking and fake-origin transforms, **but** it acts as a general escape hatch — any caller can relabel any `Vector` into any arbitrary `CoordinateSystem` with a hand-supplied angle (and an easy-to-flip sign).
+2. **Current `Vector.RotateInto(dst, deltaDeg)`** ([internal/pose/pose.go](../../internal/pose/pose.go#L320-L332)): This was added as a pragmatic "worse-is-better" stopgap. It avoids raw `(X, Y)` unpacking and fake-origin transforms, **but** it acts as a general escape hatch — any caller can relabel any `Vector` into any arbitrary `CoordinateSystem` with a hand-supplied angle (and an easy-to-flip sign).
 
 **What to investigate:**
-Revisit `internal/pose` (see [DESIGN.md §7 Deferred Follow-Ups](file:///Users/matt/src/bikegeo/docs/DESIGN.md#L268)) and evaluate whether orientation-only cross-system vector conversions can be made genuinely harder to misuse — without violating `bikegeo`'s Go idioms (no phantom generics or over-engineered type ceremony, per [docs/WRITE_CODE.md](file:///Users/matt/src/bikegeo/docs/WRITE_CODE.md)).
+Revisit `internal/pose` (see [DESIGN.md §7 Deferred Follow-Ups](../DESIGN.md#L268)) and evaluate whether orientation-only cross-system vector conversions can be made genuinely harder to misuse — without violating `bikegeo`'s Go idioms (no phantom generics or over-engineered type ceremony, per [docs/WRITE_CODE.md](../WRITE_CODE.md)).
 
 Questions to answer:
 - Is there a cleaner, safer `pose` primitive or API (e.g., an orientation-only rotation type, explicit `src → dst` orientation mapping, or a same-system `Vector.Rotate` paired with a narrow conversion) that prevents arbitrary relabeling and sign errors while keeping `ApplyPoint` impossible?
 - Or is `RotateInto` (possibly with tighter semantics, naming, or docs) actually the right trade-off given the single call site and future static-to-dynamic transfer needs?
-- Check any upcoming callers (e.g., static-to-dynamic target transfer in [docs/fit-audit/brp-transfer.md](file:///Users/matt/src/bikegeo/docs/fit-audit/brp-transfer.md)) to see whether this pattern recurs before locking in a design.
+- Check any upcoming callers (e.g., static-to-dynamic target transfer in [docs/fit-audit/brp-transfer.md](../fit-audit/brp-transfer.md)) to see whether this pattern recurs before locking in a design.
 
 ## Turn Protocol
 
