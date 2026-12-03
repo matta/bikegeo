@@ -1,95 +1,40 @@
-# Plan: Fork Scenarios and Comparison Clarity on `/compare`
+# Fork scenarios on /compare
 
-## Goal
+Keep the full catalog comparison as the default. Give it a visible scope selector so a rider shopping for a complete bike can switch to the forks sold with each frame, while a rider moving a fork between bikes can select that exact fork across all compatible frames. Both operations choose the forks *before* ranking. The score still answers the same fit question in each scenario.
 
-Replace `/compare`'s single "kitchen sink" fork expansion with explicit, switchable fork scenarios and filters so a user can compare frames under:
+## What each scope tries
 
-1. **Stock forks** — only the exact fork model(s) each frame can be purchased with (complete bike or frameset+fork bundle). When a frame is sold with multiple fork options, all of them are evaluated.
-2. **Same-class forks** — any catalog fork in the same travel class (for suspension) or rigid length class (for rigid) as one of the frame's stock forks, with a compatible steerer.
-3. **Supported forks** — any catalog fork in any travel class or rigid length class the manufacturer supports for that frame (including suspension forks on frames sold rigid, or adjacent travel classes), with a compatible steerer.
-4. **Targeted filters** — narrowing any of the above to rigid only, suspension only, one suspension travel class (`100`, `110`, `120`, `130`), or one specific catalog fork / variant ID (such as `sid_d1_110_fenrir` for verifying Matt's bike or testing one fork across compatible frames).
+| Fork scope | Forks evaluated for each frame |
+| --- | --- |
+| All compatible (default) | Today's compatible fork options, including rigid equivalents and the measured SID wherever its class fits. Include newly documented options as the catalog is filled in. |
+| Sold with frame | Each concrete fork configuration offered with the cataloged frame as a complete bike or a frame-and-fork bundle. For a frame sold bare, use the representative fork selected at ingestion and label it as a fallback. |
+| Same class as sold | Start with the sold or fallback configurations. For each suspension fork, try catalog forks of the same travel. For each rigid fork, try catalog forks in the same rigid length class. A frame sold both ways gets both classes. |
+| Manufacturer-supported | Include the sold configurations and catalog options within the manufacturer's documented suspension or rigid specifications. Honor bounds such as maximum axle-to-crown length when the source gives them. Eligibility here needs evidence independent of the catalog's general rigid-equivalence rule. |
 
-## Why today's model produces unwanted pairings
+All scopes use the frame's steerer and lower-cup compatibility checks. A rigid equivalent that independently satisfies the frame maker's rigid specification belongs in the supported scope too. Choosing **Manufacturer-supported** opts out of substitutions justified solely by the catalog. Choosing **Suspension only** filters out every rigid fork, including a factory rigid fork. Today's equivalence is directional: 100 mm suspension admits the 485 mm rigid class, and 110 or 120 mm admits the 495 mm class. Listing a rigid fork alone never establishes a supported suspension travel. [Fork classes](../../internal/catalog/forks.go) · [Frame resolver](../../internal/catalog/frame.go)
 
-In `internal/catalog/frame.go`, `Frame.Forks` conflates three distinct facts into one list:
-- what the frame is **sold with**,
-- what the frame **supports**, and
-- what `CompatibleForks()` implicitly expands via `standInRigidClasses` (which silently unlocks 485 mm or 495 mm rigid forks on every 100–120 mm suspension frame, letting rigid stand-ins outrank suspension builds).
+## Catalog work
 
-In addition, `sid_d1_110_fenrir` (Matt's personal workshop-measured 514.5 mm SID) sits in `catalog.Forks()`, so `CompatibleForks()` currently injects it into every catalog frame that accepts a 110 mm tapered fork.
+1. Audit each cataloged frame against its source record for the relevant model year and build offerings. Record every sold fork, including the supplied variant where specified, and the manufacturer's supported classes or dimensional limits. Distinguish adjustable settings available on the supplied fork from separate forks a rider could buy. Keep legacy compatibility entries traceable in the broad scope. Record gaps where a known sold fork or travel still needs adding. Turner's source, for example, lists a 140 mm Pike build and a 130 mm chart basis. The sold scenario needs the 140 mm fork's sourced dimensions. [Turner source record](../../internal/catalog/frame_turner_venn_ti.md)
+2. For a frame sold bare, select a real, compatible catalog fork during ingestion. Prefer the manufacturer's recommended setup, using the published chart dimensions to guide the choice. Record the exact option, the reason for selecting it, and any dimensional difference. Show its fallback status in narrow-scope results. Backfill existing frames and update the frame-ingestion instructions and catalog checks in the same work. A missing catalog entry for a known factory fork is a data gap to fill.
+3. Use the Binary Havok to verify the distinctions. Binary gives a 485 mm rigid design length, a chart offset of 45 mm, and support for a 100 mm 29er suspension fork. Select a concrete rigid fallback near 485/45 if the sales audit confirms a bare frame. Same-class then tries rigid alternatives. Supported also tries 100 mm suspension. The current broad list additionally admits 110 and 120 mm. The source record's inventory of catalog forks already lags the Go declaration, so check both during the audit. [Havok source record](../../internal/catalog/frame_binary_havok.md) · [Havok catalog entry](../../internal/catalog/frame_binary_havok.go)
+4. Keep the published and measured SID entries eligible under the ordinary scenario rules. The existing names explain the difference a buyer needs to know. The same commercial 110 mm SID D1 has a published 521 mm axle-to-crown length and a 514.5 mm static measurement on Matt's bike. The latter lets a rider compare moving that fork between frames. A result obtained with it depends on that resting length. [SID source record](../../internal/catalog/fork_rockshox_sid.md)
 
-Note: `salsa-cutthroat` currently lists only `firestarter_deluxe_483` and `sid_100` (not 120 mm), so it does not evaluate 120 mm forks today; however, under today's default it still evaluates 100 mm suspension and three 485 mm rigid forks even when you only want its stock Cutthroat fork.
+## Query and results
 
-## Proposed Design
+Use two GET controls shared by the web and CLI. Proposed query values for the scopes above are `fork_scope=all|stock|stock_class|supported`. Independently, `fork` accepts all forks (default), rigid, suspension, a cataloged suspension travel in millimeters, a model ID, or a concrete variant ID. A model ID selects every eligible variant of that model. A variant ID selects just that configuration. Always intersect with the chosen scope. For example, `fork_scope=stock&fork=100` asks which frames come with 100 mm suspension, including any labeled fallback that meets the filter. Bare `fork=100` asks which frames the catalog will try with 100 mm suspension.
 
-### 1. Catalog Data Model (`internal/catalog`)
+Show the selected scope and filter, how many catalog frames matched before ranking limits, and which rows used a fallback in both HTML and CLI output. A valid combination with zero matches gives an empty result. An unknown scope, travel or fork ID gives a field error. Keep each row's inspect link tied to its exact fork variant and fitted settings. [Shared query and row resolution](../../internal/query/compare.go) · [Original use cases](../compare-fork-options.md)
 
-Separate factory-sold forks from manufacturer-supported compatibility on `catalog.Frame`:
+## Delivery and verification
 
-- **`StockForks []Fork`** — the exact catalog fork model(s) the manufacturer sells with the frame (complete bike or frameset+fork). Empty only for frames sold strictly bare (frameset-only with no factory fork).
-- **`SupportedForks []Fork`** (or explicit **`SupportedTravels []parts.ForkTravel`** and **`SupportedRigidClasses []RigidClass`**) — the additional forks/classes the manufacturer explicitly approves beyond `StockForks`, backed by each frame's `frame_<id>.md` source record.
-  - Declaring supported rigid classes explicitly per frame removes the silent `standInRigidClasses` expansion: frames that actually support rigid forks (e.g., Fenrir, Hayduke, Cutthroat, Fargo, Krampus, PBJ, Havok, Kinetik, Seven, Sunliner, ECR, El Jefe) declare it directly, while suspension-only frames do not silently pull in rigid stand-ins.
-- **Personal / measured forks (`Fork.Measured` or `Fork.Personal bool`)** — flag `sid_d1_110_fenrir` so broad catalog sweeps (`stock`, `stock_class`, `supported`) skip it unless it is explicitly selected by ID (or inspected on `/bike`).
+First establish the catalog evidence, fallback choices, scope resolution and ingestion checks. Then connect the resolver to the shared compare query, CLI help and JSON, and the two server-rendered controls. Check a frame with multiple sold forks, a bare frame with a fallback, a supported suspension upgrade to a rigid build, a rigid equivalent admitted only by the broad scope, and both SID entries on a compatible frame. Verify model-versus-variant filtering, valid empty results, and that an unrestricted query still admits the existing compatible options in their existing order. New catalog options can legitimately change rankings.
 
-Add a scoped resolver on `Frame`:
+At adoption, move these two items out of the provisional fork document into separate entries under [Deferred Follow-Ups](../DESIGN.md#deferred-follow-ups). Each can ship independently of fork scenarios.
 
-```go
-type ForkScope string
-
-const (
-    ForkScopeStock      ForkScope = "stock"
-    ForkScopeStockClass ForkScope = "stock_class"
-    ForkScopeSupported  ForkScope = "supported"
-)
-
-func (f Frame) ForkOptionsForScope(scope ForkScope) []ForkOption
-```
-
-- `ForkScopeStock`: expands only `f.StockForks` (exact models/variants; no class expansion).
-- `ForkScopeStockClass`: expands `f.StockForks` plus any catalog fork (excluding personal measured forks) matching a `StockForks` travel class or rigid class with a compatible steerer. No rigid-for-suspension stand-ins unless a rigid fork is itself in `StockForks`.
-- `ForkScopeSupported`: expands `f.StockForks` and all manufacturer-supported travel/rigid classes for `f` (excluding personal measured forks), with a compatible steerer.
-- Keep `f.ForkOptions()` delegating to `ForkOptionsForScope(ForkScopeSupported)` (plus explicit lookup support for personal forks on `/bike`) so existing `/bike` behavior remains intact.
-
-### 2. `/compare` and CLI Query Surface (`internal/query`, `internal/web`, `cmd/bikegeo`)
-
-Add two orthogonal noun query keys to `knownCompareKeys` (preserving plain `GET` forms and zero JS):
-
-- **`fork_scope`**: `stock`, `stock_class`, or `supported`.
-- **`fork`**: optional filter narrowing the forks permitted by `fork_scope`:
-  - omitted or `all` — no extra filter.
-  - `rigid` — rigid forks only.
-  - `suspension` — suspension forks only.
-  - `100`, `110`, `120`, `130` — suspension forks of that travel class only.
-  - `<fork_id>` or `<variant_id>` (e.g., `sid_d1_110_fenrir`, `fox34_sl_120`, `enve_mountain_boost-492x52`) — that specific fork/variant only, evaluated on every frame whose scope allows its class and steerer (allowing personal measured forks like `sid_d1_110_fenrir` when explicitly named).
-
-**Frame omission behavior:** When a frame has zero forks matching `(fork_scope, fork)` (for example, `salsa-cutthroat` under `fork=110`, or a bare frameset under `fork_scope=stock`), omit that frame from `compare.Request.Frames` rather than failing `compare.Rank`. Show the active count in the scope bar (e.g., `Comparing 12 of 18 catalog frames · Supported forks · 110 mm`). If zero frames match the combination, return a clean empty-state notice (or `400` on invalid parameter values).
-
-**UI controls (`templates/compare.html`):** Place `Fork scope` and `Fork filter` as `<select>` controls inside the existing Components fieldset alongside `Seatpost`, and preserve both in `compareUsage` in `cmd/bikegeo/main.go`.
-
-### 3. Follow-on Clarity Improvements from `compare-fork-options.md`
-
-Keep these decoupled from the fork-scope core so they can land together or immediately after:
-
-- **Single-frame filter (`frame=<id>`):** Optional `frame` query key on `/compare` to rank every size and matching fork of one frame (auto-setting `top_per_frame=0` when not explicitly supplied), plus a "Compare all sizes & forks" link from `/bike`.
-- **Score delta from best:** Display `Δ` from the rank #1 score (e.g., `−1.2`) alongside the total score so near-ties within fit-target uncertainty read as near-ties without altering the scoring rubric.
-
-## Implementation Plan
-
-1. **Slice 1 — Catalog fork-scope audit & data model (`internal/catalog`)**
-   - Audit all 18 frame source records (`internal/catalog/frame_*.md`) to populate `StockForks` and explicit supported classes, documenting any gaps (such as frameset-only models or missing stock forks like Esker's steel 495 or Turner's Pike 140) in each frame's `.md` record.
-   - Replace implicit `standInRigidClasses` expansion with explicit supported rigid classes per frame and flag `sid_d1_110_fenrir` as a personal measured fork.
-   - Add `ForkScope`, `Frame.ForkOptionsForScope`, and unit tests covering all three scopes and steerer/class boundaries.
-2. **Slice 2 — `/compare` & CLI fork scenario controls (`internal/query`, `internal/web`, `cmd/bikegeo`)**
-   - Add `fork_scope` and `fork` parsing and filtering to `query.ParseCompare` and `query.CatalogFramesForCompare(...)`.
-   - Handle omitted non-matching frames cleanly in `compare_page.go` and `compare.html` (scope bar summary, `<select>` controls, invalid-field error echoing).
-   - Update `bikegeo compare` help text, JSON metadata (echoing active `ForkScope` / `ForkFilter`), and browserless `httptest` + CLI tests.
-3. **Slice 3 — Comparison clarity (optional, per T01-4)**
-   - Add `frame=<id>` filter on `/compare` and link from `/bike`.
-   - Add score delta (`−X.X`) display in the `/compare` table.
+- **Compare one frame.** Rank its sizes and eligible forks together and link to that comparison from the single-bike inspector.
+- **Show score distance from the leader.** Display the point difference from the best result so a reader can distinguish a small score gap from a large rank gap.
 
 ## Open issues
 
-- `T01-1` (`awaiting Matt`): Default `fork_scope` on bare `/compare` (`stock`, `stock_class`, or `supported`) — see [turn01.md](turn01.md#1-default-fork-scope-on-bare-compare).
-- `T01-2` (`awaiting Matt`): How frameset-only frames with no factory fork (e.g., Binary Havok, Binary Kinetik) should behave under `stock` and `stock_class` — see [turn01.md](turn01.md#2-frameset-only-frames-in-stock-and-stock_class).
-- `T01-3` (`awaiting Matt`): Whether Matt's measured `sid_d1_110_fenrir` should be excluded from broad sweeps and appear only when explicitly chosen via `fork=sid_d1_110_fenrir` (or on `/bike`) — see [turn01.md](turn01.md#3-personal-measured-fork-sid_d1_110_fenrir-in-broad-sweeps).
-- `T01-4` (`awaiting Matt`): Whether to bundle the `frame=<id>` filter and score-delta display from `compare-fork-options.md` into this plan or defer them to a follow-on slice — see [turn01.md](turn01.md#4-scope-of-follow-on-items-from-compare-fork-optionsmd).
+- `T01-1` (proposed-resolved) — Which fork scope should bare /compare use? Keep today's full search as its own default scope and verify that the narrower scopes are easy to select. [Turn 02](turn02.md)
