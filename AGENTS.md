@@ -58,7 +58,7 @@ These rules say where this project's types, interfaces, and encapsulation depart
 
 ## Workflow
 
-Work uses a Rolling-Wave workflow described in [docs/WORKFLOW.md](docs/WORKFLOW.md): [docs/DESIGN.md](docs/DESIGN.md) holds the present-tense normative specification and Active Roadmap; [docs/fit-audit/README.md](docs/fit-audit/README.md) tracks the fit audit and physical Fenrir verification stages; `docs/SLICE<n>.md` (or the active stage in `docs/implementation_plan.md`, whose final stage deletes `docs/implementation_plan.md`) is the just-in-time plan for the next slice only. When asked what's next, check `git status`, `docs/SLICE*.md`, `docs/implementation_plan.md`, `docs/fit-audit/README.md`, and the `DESIGN.md` Active Roadmap per `WORKFLOW.md`, state the current phase, and recommend the model tier (Frontier for direction, audit stages, slice planning, and review; lower-tier for planned slice implementation).
+Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review. When asked what's next, run its "What's Next?" checks.
 
 ## Architecture
 
