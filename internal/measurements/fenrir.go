@@ -53,9 +53,13 @@ const (
 	fenrirForkA2cMm     = 514.50
 	fenrirForkRakeMm    = 44.0
 	fenrirForkSeatedSag = 16.0
-	// EC44 lower cup stack: 12 mm as read in the workshop (HM18), matching the
-	// catalog's Fenrir default.
-	fenrirLowerCupStackMm = 12.0
+	// Wolf Tooth Premium/Performance EC44/40 published assembled lower stack,
+	// from the bare head tube face to the fork crown-race seat
+	// (internal/catalog/lower_cups.md). Matches the survey's frameset
+	// (internal/survey/fenrir/fenrir.go). The 11 mm reading (HM81 − HM80) is
+	// the visible cup projection to the cup's bottom face, excluding the crown
+	// race, so it is shorter than the assembled stack by design.
+	fenrirLowerCupStackMm = 12.25
 	// Upper headset bearing and dust cover stack: illustrative.
 	fenrirUpperStackMm = 11.0
 	// Equal front and rear wheel radius: illustrative 29" × 2.4".
