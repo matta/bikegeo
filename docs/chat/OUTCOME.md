@@ -11,7 +11,7 @@ Keep empirical provenance and active working plans in Markdown, and move behavio
 - **Shrink persistent prose:** Keep `docs/TESTING.md` as the testing contract and slim `docs/DESIGN.md` and `docs/WORKFLOW.md` down so agents stop cross-checking duplicate prose against code (see [turn01.md](turn01.md)).
 - **Thin `DESIGN.md`:** Cut it to about 60–100 lines of cross-cutting physical laws (coordinate conventions, Static/Dynamic, scoring intent) plus the Active Roadmap. Move per-package contracts into Go doc comments and tests, and edit `DESIGN.md` only when a law or roadmap item changes.
 - **Short `WORKFLOW.md`:** Keep a lifecycle checklist (plan, atomic commits, risk-tiered review, delete the plan on acceptance). Drop the prompt bank, model-name table, and handoff template.
-- **Code wins over prose:** When a test or doc comment disagrees with Markdown, fix the code or delete the prose; never keep both and reconcile them by hand.
+- **Code wins over prose:** When a test or doc comment disagrees with behavioral prose (such as `DESIGN.md` or workflow notes), fix the code or delete the prose; never keep both and reconcile them by hand. Empirical provenance records are data, not behavioral prose—verify them against primary sources instead.
 - **Use `docs/chat` for hard design questions:** Iterate complex design issues through this cross-agent protocol, then apply the adopted outcome and archive the thread.
 - **Encode repeated mistakes as checks:** Turn recurring review catches into automated linters, `Makefile` checks, or invariant tests instead of adding narrative rules to `AGENTS.md`.
 - **No unrequested standalone notes:** Remove stale design notes once their behavior is covered by tests, and do not add permanent status logs or changelogs.
@@ -30,7 +30,7 @@ Keep the lightweight Rolling-Wave cadence without heavy prompt or handoff ceremo
 
 Use static analysis aggressively in `make check` while preserving zero runtime dependencies in `cmd/bikegeo` (`make boundary`).
 
-- **Run them through `golangci-lint`:** One `.golangci.yml` (config `version: "2"`) enables the linters below plus `nolintlint` and `forbidigo`. Pin the linter as a `go.mod` `tool` like `exhaustive` and `deadcode`, so it is built with the module's Go version (see [turn02.md](turn02.md#golangci-lint-must-be-built-with-the-repositorys-go)).
+- **Run them through `golangci-lint`:** One `.golangci.yml` (config `version: "2"`) enables the linters below plus `nolintlint` and `forbidigo`. Install `golangci-lint` as an external pre-built release binary (via Homebrew or the official release script) rather than a `go.mod` `tool`, matching upstream guidance and keeping `go.mod` clean (see [turn03.md](turn03.md#golangci-lint-installation-best-practice)). Upgrade the external binary when bumping `go.mod`'s Go version.
 - **Catch silent footguns:** Enforce `errcheck` (no ignored errors), `staticcheck`, `exhaustive` (already wired), and stricter `go vet` analyzers (`shadow`, `nilness`, `unusedwrite`).
 - **Ban unexplained suppressions:** Require specific linter names and a short justification on every `//nolint` directive.
 - **Automate project rules:** Move prose-only rules into mechanical checks—starting with banning direct `math` trig calls outside `internal/pose` and `internal/survey` in non-test code, alongside existing `make boundary` and `make unsafe-entry`.
@@ -42,8 +42,8 @@ Prefer code-enforced invariants over "idiomatic Go" habits that weaken safety.
 
 - **Reject useful zero values for domain objects:** Keep unexported fields, validating constructors, and `Valid()` on domain types (`pose`, `bounds`, `parts`, `assembly`).
 - **Retire generic Go dogma:** Delete [WRITE_CODE.md](../WRITE_CODE.md). Root `AGENTS.md` ("Idiomatic Go & Encapsulation") already holds the project-specific rules, so only its lead sentence needs to stop pointing at the essay.
-- **Use distinct scalar types for physical units:** Follow `pose.Deg` by wrapping other physical quantities (such as millimeters and dimensionless sag ratios) where bare `float64` risks unit mix-ups.
-- **Seal closed variant families:** Keep `parts.Fork` and `parts.Seatpost` narrow and sealed so variant handling stays bounded and predictable.
+- **Add scalar unit newtypes on demand:** Follow `pose.Deg` by wrapping other physical quantities (such as millimeters or dimensionless sag ratios) when a unit mix-up occurs or a new API introduces a confusable quantity, rather than sweeping existing `float64` lengths upfront.
+- **Keep polymorphic part interfaces narrow:** Keep `parts.Fork` and `parts.Seatpost` narrow and behavioral; add an unexported sealing marker only if closed-variant enforcement is needed.
 - **Keep runtime coordinate-system tags:** Don't add phantom-typed coordinate systems to `pose`. Go lacks parameterized methods and sum types, and runtime checks plus tests already catch these mistakes.
 
 ## 5. Invariant Testing & Rust-Migration Readiness
@@ -59,12 +59,11 @@ Stabilize and harden the Go codebase first; design module boundaries and tests s
 
 Land these as separate commits, each green under `make pre-commit`:
 
-- **Linter:** Add `golangci-lint` as a `go.mod` tool and `.golangci.yml`, swap it into `make check` in place of `go vet` and `exhaustive`, and fix or annotate the baseline findings.
+- **Linter:** Upgrade the external `golangci-lint` binary for Go 1.27+, add `.golangci.yml`, swap it into `make check` in place of `go vet` and `exhaustive` (removing `exhaustive` from `go.mod` once replaced), and fix or annotate the baseline findings.
 - **Trig rule:** Add the `forbidigo` rule and change root `AGENTS.md` from "Enforced by code review" to naming the check.
 - **Prose:** Delete `WRITE_CODE.md`, trim `WORKFLOW.md` and `DESIGN.md`, then rewrite root `AGENTS.md` "Workflow" so it no longer sends agents through four documents.
 - **Fuzz tests:** Add `Fuzz*` invariant tests one package at a time, starting with `pose`.
 
 ## Open issues
 
-- **T02-1 (`awaiting Matt`):** Scalar newtypes (`Mm`, `SagFraction`) were adopted, but Matt notes unit mix-ups haven't happened; sweep them in now, or add one only where a mix-up occurs? See [turn02.md](turn02.md#1-newtypes-now-or-on-demand).
-- **T02-2 (`awaiting Matt`):** Pin `golangci-lint` as a `go.mod` `tool` or as a Makefile `go install ...@version` into `bin/`? See [turn02.md](turn02.md#2-where-to-pin-golangci-lint).
+- **T02-2 (`proposed-resolved`):** Confirmed official `golangci-lint` docs discourage `go.mod` `tool` and `go install` builds and recommend an external pre-built binary; updated sections 3 and 6 accordingly. See [turn03.md](turn03.md#golangci-lint-installation-best-practice).
