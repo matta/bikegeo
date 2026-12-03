@@ -55,7 +55,7 @@ Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review.
 ## Architecture
 
 - **Zero runtime dependencies:** the binary uses only the standard library; `goquery` is for tests only. `make boundary` enforces it.
-- **Web:** server-rendered HTML/SVG driven by plain `GET` forms and the URL query, with no JavaScript, framework, `package.json`, npm, or build step, no cookies, and controls filled from the parsed query. `/compare` is the multi-frame comparison matrix and `/bike` is the single-bike inspector. Requests to `/` redirect to `/compare` with the query intact. Web tests are browserless Go (`httptest` + `goquery`).
+- **Web:** server-rendered HTML and SVG with no JavaScript, framework, build step, or cookies. All state lives in the URL query: plain `GET` forms, with controls filled from the parsed query.
 - **CLI:** the web is for people and the CLI is for agents. `bikegeo compare` and `bikegeo bike` take URL-query arguments, parse them through `internal/query`, and print JSON. The CLI never depends on `internal/web`; both call `internal/query`, `internal/`, `internal/scoring`, and `internal/assembly` directly.
 - **Data is Go structs:** frames, forks, handlebars, seatposts, stems, the SQlab 610 saddle, and default fit targets are Go values in `internal/catalog` (dated workshop and fit-jig sessions, which catalog defaults delegate to, live in `internal/measurements`), validated by its `go test` (chart consistency, fork-list placement, seatpost bounds). There are no data or persistence files. Published chart values are never nudged.
 - **Angles use `pose.Deg`; lengths are `float64`.**
