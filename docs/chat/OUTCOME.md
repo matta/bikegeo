@@ -2,16 +2,16 @@
 
 Keep the full catalog comparison as the default. Give it a visible scope selector so a rider shopping for a complete bike can switch to the forks sold with each frame, while a rider moving a fork between bikes can select that exact fork across all compatible frames. Both operations choose the forks *before* ranking. The score still answers the same fit question in each scenario.
 
-No scope may try a suspension fork longer than the frame maker allows. The broad default is wide about substitutions, not about stressing a frame beyond its specification. Today's catalog breaks that rule on some frames; see the travel-increase defect below.
+Every scope must respect the frame maker’s maximum suspension travel and any maximum axle-to-crown length for the fork type being tried. Today’s catalog exceeds the stated suspension travel on some frames, as detailed below.
 
 ## What each scope tries
 
-- **All compatible (default).** Today's compatible fork options, including rigid equivalents and the measured SID wherever its class fits, minus any suspension travel or length above the maker's limit. Include newly documented options as the catalog is filled in.
+- **All compatible (default).** Today's compatible fork options, including rigid equivalents and the measured SID wherever its class fits, within the applicable travel and length limits. Include newly documented options as the catalog is filled in.
 - **Sold with frame.** Each concrete fork configuration offered with the cataloged frame as a complete bike or a frame-and-fork bundle. For a frame sold bare, use the representative fork selected at ingestion and label it as a fallback.
 - **Same class as sold.** Start with the sold or fallback configurations. For each suspension fork, try catalog forks of the same travel. For each rigid fork, try catalog forks in the same rigid length class. A frame sold both ways gets both classes.
 - **Manufacturer-supported.** Include the sold configurations and catalog options within the manufacturer's documented suspension or rigid specifications. Honor bounds such as maximum axle-to-crown length when the source gives them. Eligibility here needs evidence independent of the catalog's general rigid-equivalence rule.
 
-All scopes use the frame's steerer and lower-cup compatibility checks. A rigid equivalent that independently satisfies the frame maker's rigid specification belongs in the supported scope too. Choosing **Manufacturer-supported** opts out of substitutions justified solely by the catalog. Choosing **Suspension only** filters out every rigid fork, including a factory rigid fork. Today's equivalence is directional: 100 mm suspension admits the 485 mm rigid class, and 110 or 120 mm admits the 495 mm class. Listing a rigid fork alone never establishes a supported suspension travel. A rigid fork no longer than the frame's allowed suspension fork is not a travel increase. [Fork classes](../../internal/catalog/forks.go) · [Frame resolver](../../internal/catalog/frame.go)
+All scopes use the frame's steerer and lower-cup compatibility checks. A rigid equivalent that independently satisfies the frame maker's rigid specification belongs in the supported scope too. Choosing **Manufacturer-supported** opts out of substitutions justified solely by the catalog. Choosing **Suspension only** filters out every rigid fork, including a factory rigid fork. Today's equivalence is directional: 100 mm suspension admits the 485 mm rigid class, and 110 or 120 mm admits the 495 mm class. Listing a rigid fork alone never establishes a supported suspension travel. [Fork classes](../../internal/catalog/forks.go) · [Frame resolver](../../internal/catalog/frame.go)
 
 ## Travel-increase defect
 
@@ -33,7 +33,7 @@ Preliminary findings from the source records (not yet checked against live manuf
 
 General rule for ambiguous limits (Matt's turn 03 ruling): whenever a frame's maximum travel or specification is missing, informal, or self-contradictory, do not guess or apply a blanket heuristic — ask the human in the loop for a ruling and record the decision in the frame's source record.
 
-Fix: record each frame's maximum travel and, where published, its maximum axle-to-crown length. Restrict suspension classes to that maximum in every scope. Add a catalog check that every compatible suspension variant respects the limits. Catalog work step 1 already gathers this evidence, so the fix can land with it at little extra cost.
+Record the frame’s maximum suspension travel and any published axle-to-crown limits for rigid and suspension forks separately. Check each concrete variant after expanding its class. For example, Salsa lists 483–486 mm rigid and 501–511 mm suspension for the Fargo. A 490 mm rigid fork exceeds its rigid limit even though it is shorter than a permitted suspension fork. Use that case to check that the resolver applies the right limit when an option qualifies as a stand-in. [Fargo source record](../../internal/catalog/frame_salsa_fargo.md)
 
 ## Catalog work
 
