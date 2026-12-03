@@ -50,6 +50,19 @@ Matt confirmed these facts on 2026-11-28. The question had already come up sever
 - **Matt's convention on his swept bar.** On his Tumbleweed Persuader, the backsweep moves the side-view position as the hand moves along the grip. Matt chose the point 80 mm inward from each cut bar end. This is his convention, not the fitter's. The catalog applies the same 80 mm inset to every handlebar. [Catalog handlebars](../internal/catalog/handlebars.go)
 - **What follows.** The report's HandGrip `(481, 726) mm` belongs to the jig's flat bar. A hand position measured 80 mm in on the Persuader belongs to a different bar. A difference between them shows where the hands sit on two bars and isn't evidence of a measurement error by itself.
 
+## Measured Positions on the Fenrir
+
+Matt's saddle and hand positions as ridden on his Otso Fenrir, with the Drop Best installed, from the workshop survey of readings taken 2026-11-29 through 2026-12-01. These are the current fit targets. Coordinates are millimeters from BB, X forward and Y up, and ± is 1σ. [Fenrir physical check](fit-audit/fenrir-measurements.md) · [Measured session](../internal/measurements/fenrir.go)
+
+- **Static** (no rider, fork and ShockStop at full extension), the state that was measured:
+  - BRP: (−221.39 ± 1.58, 725.33 ± 0.72)
+  - HandGrip, 80 mm in from each cut bar end of the Persuader: (444.30 ± 1.68, 748.65 ± 1.27)
+- **Dynamic** (seated sag), calculated from the static positions:
+  - BRP: (−216.29 ± 1.58, 722.44 ± 0.72)
+  - HandGrip: (453.75 ± 1.68, 742.96 ± 1.27)
+- **How the dynamic positions are derived.** The frame pitches by the change from 16 mm of measured fork sag, and BRP also moves by the catalog ShockStop's 20% sag step. That step is inferred from Redshift's dimension photo and wasn't measured on Matt's post. The ± values don't include its uncertainty.
+- **Default targets.** `/compare` and `/bike` use the dynamic positions rounded to 0.1 mm: BRP (−216.3, 722.4) and HandGrip (453.8, 743.0).
+
 ## Saddle Measurements and Derived SitBones Coordinates
 
 **SitBones** denotes the physical saddle landmark at the front foot of the raised rear lip, on the middle seating shelf. It is a support reference, not an independently measured location of Matt's pelvis, sit bones or contact-pressure center. **W70** names the saddle-local longitudinal station of the physical BRP landmark; bicycle-relative BRP coordinates describe that landmark after installation. BRP is not a term reserved for bicycle-coordinate values.
