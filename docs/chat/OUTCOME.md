@@ -1,5 +1,7 @@
 # Fork scenarios on /compare
 
+Adopted 2026-12-03. The design now lives in [compare-fork-options.md](../compare-fork-options.md), with the roadmap item, fork-limit contract, defect and follow-ups in [DESIGN.md](../DESIGN.md). Edit those files, not this one.
+
 Keep the full catalog comparison as the default. Give it a visible scope selector so a rider shopping for a complete bike can switch to the forks sold with each frame, while a rider moving a fork between bikes can select that exact fork across all compatible frames. Both operations choose the forks *before* ranking. The score still answers the same fit question in each scenario.
 
 Every scope must respect the frame maker’s maximum suspension travel and any maximum axle-to-crown length for the fork type being tried. Today’s catalog exceeds the stated suspension travel on some frames, as detailed below.

@@ -136,7 +136,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
   - `Travel110` (`110 mm`): `15%` seated sag; also unlocks `RigidClass495`.
   - `Travel120` (`120 mm`): `20%` seated sag; also unlocks `RigidClass495`.
   - `Travel130` (`130 mm`): `25%` seated sag; unlocks no rigid class.
-- **Open fork compatibility (`catalog`):** Each fork model owns its published `(StaticA2cMm, RakeMm)` variants; a model is compatible in all its variants or none. A frame's listed forks are a minimum set: a listed rigid fork unlocks only its own `RigidClass` (`440`, `470`, `485`, `495`); a listed suspension fork unlocks its `ForkTravel` row and any stand-in rigid class above (one-way: rigid never unlocks suspension). Every compatible fork must also fit the frame's `LowerBore` in a valid lower cup. Multi-variant query IDs format as `<Fork.ID>-<StaticA2cMm>x<RakeMm>`.
+- **Open fork compatibility (`catalog`):** Each fork model owns its published `(StaticA2cMm, RakeMm)` variants; a model is compatible in all its variants or none. A frame's listed forks are a minimum set: a listed rigid fork unlocks only its own `RigidClass` (`440`, `470`, `485`, `495`); a listed suspension fork unlocks its `ForkTravel` row and any stand-in rigid class above (one-way: rigid never unlocks suspension). Every compatible fork must also fit the frame's `LowerBore` in a valid lower cup. Multi-variant query IDs format as `<Fork.ID>-<StaticA2cMm>x<RakeMm>`. No compatible fork may exceed the frame maker's maximum suspension travel or published axle-to-crown limit for its fork type; where the maker publishes no rigid maximum, rigid substitutes may run up to 10 mm (a tool heuristic, not a published limit) beyond the frame's reference rigid length. When the maker's limits are missing, informal or contradictory, ask Matt and record the ruling in the frame's source record. Some frames' listed travel classes currently break this rule; see the travel-increase defect under Deferred Follow-Ups and [fork scenarios](compare-fork-options.md#travel-increase-defect).
 
 ### Seatpost & Head Clamp (`internal/parts/seatpost.go`)
 
@@ -275,6 +275,7 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 
 - **Next:** Seatpost option fitting.
 - Static-to-dynamic target entry on `/bike` → `/compare` and static workshop readouts alongside dynamic fit results. Matt's dated static workshop readings already live as Go code in `internal/measurements`.
+- Fork scenarios on `/compare`: a fork-scope selector (all compatible, sold with frame, same class as sold, manufacturer-supported) and a fork filter, preceded by a catalog audit of sold forks and fork limits. Design: [compare-fork-options.md](compare-fork-options.md).
 
 ### Deferred Follow-Ups
 
@@ -285,3 +286,6 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 - Additional saddle models (Berthoud Aspin Open, Selle Italia SLR Boost) with sit-bone transfer.
 - Vendored single-file HTMX if plain `GET` forms feel clunky in daily use.
 - Further compare performance optimizations if benchmarks show a need.
+- **Defect — fork travel above the maker's limit.** Some frames' listed suspension classes exceed the maker's stated travel (Binary Havok at 110 and 120 mm against 100 mm; Seven Expedition 926d at 120 mm against 100 mm), and no catalog check enforces published axle-to-crown limits per fork type. Fix with the fork-scenario catalog audit or sooner. [Findings](compare-fork-options.md#travel-increase-defect)
+- Compare one frame: rank all its sizes and eligible forks together on `/compare`, linked from `/bike`.
+- Show each row's score distance from the leader on `/compare`, so near-ties don't read as decisive ranks. If rows are grouped into a near-tie band, derive its width from score sensitivity to the fit targets' measured uncertainty, not from an arbitrary constant.
