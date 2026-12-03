@@ -41,9 +41,9 @@ These rules say where this project's types, interfaces, and encapsulation depart
 
 - **Seal invariants with packages and constructors:** draw package boundaries where one layer's invariants end. Give invariant-carrying types unexported fields and validating constructors; give result-reporting types exported fields.
 - **Use constructors and methods even within a package:** no struct literals or cross-file reads of unexported fields. When a validity check such as `Valid()` fails, report the value as invalid without restating why.
-- **Consumer-side thin interfaces by default, with the standard-library exception for polymorphic part families:**
+- **Consumer-side thin interfaces by default, with an exception for shared roles:**
   - *Single concrete role:* export the concrete struct with no producer interface. A consumer that abstracts over orthogonal behaviors defines a **1–3 method** interface right next to the caller.
-  - *Polymorphic part family:* when callers across several packages must store and pass interchangeable implementations of one physical part role, `internal/parts` exports one minimal **2–3 method** interface for that role (like `io.Reader` or `fs.File`) rather than each package defining its own. Keep non-physical concerns (scoring weights, SVG styling) out of that interface.
+  - *Shared role:* when several packages store and pass interchangeable implementations of one role, the package that defines the role exports one small interface for it, as the standard library does with `io.Reader`, rather than each consumer defining its own. Keep any one consumer's concerns out of that interface.
 - **Prefer delegation to type-switching:** rather than type-switching on an interface's concrete types to reach their data, prefer a method on the implementations or a consumer-side interface in the layer that needs the behavior.
 - **Read an `Unsafe…` function's doc comment before calling it:** these calls declare facts nothing checks, and each doc comment states the only correct uses.
 
