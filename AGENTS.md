@@ -25,7 +25,7 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
   - **Direction and orientation:** a *direction* is which way something points or moves, and its sign matters (up the steerer vs. down the steerer). An *orientation* is how a part is turned (set by its local `+X` direction). A **heading** (`pose.Heading`) is a direction given as an angle in degrees in a specific coordinate system.
   - **Axis:** a line through a particular point, such as the seat axis through BB or an oval's major axis through its center. When no position is involved, say direction or orientation instead.
 - **One home for each package comment:** put it in `<pkg>.go` when that file exists, otherwise in `doc.go`; never create both.
-- **File-level comments:** begin each non-test `.go` file (other than `doc.go`, or `<pkg>.go` when its package comment already summarizes the file) with a brief detached comment above `package` — separated from `package` by a blank line so `go doc` keeps it out of the package comment — describing in plain English what the file contains and why it exists. Write for a senior software engineer rather than robotically listing exported identifiers. Place longer architectural notes explaining how a file's types and functions fit together below the `import` block.
+- **File-level comments:** start each non-test `.go` file with a detached comment saying what the file holds and why it exists, unless its package comment already does. Explain; don't list exported identifiers. Put longer notes on how the file's pieces fit together after the imports.
 
 ## Geometry & Technical Exposition
 
