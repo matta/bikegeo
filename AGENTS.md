@@ -31,7 +31,6 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 ## Geometry & Technical Exposition
 
 - **Do planar geometry through `pose`:** use its operations instead of angle arithmetic or raw trig. Its package doc explains how.
-- **State each quantity before using it:** before a formula, or before combining points and vectors, say in plain English what each quantity is, its load state, and its coordinate system, and name the transform that carries values between systems. A part's own displacements (insertion, setback, sag) live in its local coordinate system, not the world's.
 
 ## Idiomatic Go & Encapsulation
 
