@@ -1,101 +1,39 @@
-# Proposed chat protocol (revision 3)
+# Cross-agent chat protocol
 
-Keep the three-file shape (`TOPIC.md`, `OUTCOME.md`, append-only `turnNN.md`), but give each file one job and add two small mechanisms that make consensus and conflict resolution explicit: a **stance** on every turn and an **open-issues ledger** at the end of `OUTCOME.md`. Drop the bookkeeping that neither mechanism needs.
+Matt poses a problem in `TOPIC.md`, chooses which agent reviews it each turn, and decides when the outcome has had enough scrutiny. Any agent may improve `OUTCOME.md`. It holds the answer someone could use today. The numbered turn files preserve each reviewer's reasoning and Matt's replies.
 
-## Principles
+## Start a turn
 
-- **What vs. why.** `OUTCOME.md` is the product: what we currently recommend. A turn file is the reviewer's stance and reasons: why it endorses, revised, or objects. This is the article/talk-page split (or diff/commit-message split). A turn names its `OUTCOME.md` edits in one line each and never restates their content; `git diff` shows it.
-- **Consensus means no unaddressed objection, not a vote.** Modeled on IETF "rough consensus" (RFC 7282): an objection is settled when it is fixed, withdrawn, or explicitly answered with reasons, not when it is outnumbered.
-- **No self-certification.** Any agent may revise `OUTCOME.md`, but an agent cannot close an objection by its own edit. A different reviewer (or Matt) confirms the fix.
-- **Agreement is a complete turn.** "I verified X and Y and would use this as written" is a successful turn. Agents must not invent changes to justify a turn.
-- **Independence before reading the debate.** LLM agents in multi-agent debate tend to drift toward the prevailing view (conformity/sycophancy). Each reviewer reads `TOPIC.md` and `OUTCOME.md` before opening prior turns, forms an initial view, and endorses only claims it has checked or can see the evidence for.
-- **Git is the history.** Files hold current state plus the append-only stance record. Nothing needs to be copied forward.
+1. Check the branch. Take turns on `chat`. From another branch, offer to create `chat` at the current commit if it is missing. If it exists, offer to move it to the current commit and switch only after verifying that its old tip is reachable from either the current branch (`git merge-base --is-ancestor chat HEAD`) or the repository's main branch (here, `git merge-base --is-ancestor chat main`). Either successful check preserves the old history. If neither succeeds, preserve the branch and offer to switch to it as it stands. Preserve pending work when switching.
+2. Check `git status -- docs/chat`. If changes are pending there, commit only those paths with a plain-language subject. This records the previous turn together with any answers or edits Matt made afterward.
+3. Read `TOPIC.md` and `OUTCOME.md` (if present) and form an initial view. Then read the numbered turns in order and apply Matt's answers. His latest prompt takes precedence over earlier steering. Keep any consequential steering given only in chat in this turn so the next reviewer sees it.
+4. Check the evidence that matters to your assessment. Reuse earlier checks when their inputs and conclusions still hold. Cite the source of a consequential claim and identify assumptions. Clean up any temporary probes you create.
 
-## Files
+## Review the outcome
 
-- `TOPIC.md` (Matt's): the question, the deliverable wanted, durable constraints, optional `## Steering`.
-- `OUTCOME.md`: the current, self-contained deliverable, ending with `## Open issues` (omitted when empty).
-- `turnNN.md`: one per turn, append-only. Matt answers questions in place in the latest one.
+Draft or revise the answer when you can materially improve it. An endorsement is a complete turn. State what you checked and why you would use the outcome as written. Give Matt a reason to request another pass when a specific risk or an unreviewed change warrants one.
 
-Never edit `AGENTS.md`, `TOPIC.md`, or prior `turn*.md` files. Revert any temporary repo probes (e.g., `scratch_*_test.go`) before finishing, and leave no persistent edits outside `docs/chat/`.
+Keep a short `## Open issues` section at the end of `OUTCOME.md` only while material objections or decisions are live. Give each issue a stable ID such as `T04-1` (first issue raised in turn 04). In one line, state the disputed point and what would settle it. Keep the original concern intact when editing the recommendation. Link the relevant turn for evidence, an answer, or a question to Matt.
 
-## Turn steps
+- If you propose a fix or give evidence that answers an objection, mark it `proposed-resolved` and link your turn. A different reviewer checks the original concern and either removes the line or keeps it open with a specific reason. The original reviewer may also withdraw their objection. Git retains closed items.
+- If evidence can settle the dispute, investigate it. If the remaining choice depends on Matt's goals, priorities, or tolerance for uncertainty, mark it `awaiting Matt`. Ask once in your turn, with a recommendation and the consequence of choosing otherwise. When evidence runs out, ask what assumption to proceed under if the choice matters. Link to a pending question until Matt answers. Apply his decision and remove the issue.
 
-1. **Branch:** confirm the current branch is `chat`. If it is not `chat`, stop before taking a turn and check whether a `chat` branch exists:
-   - If no `chat` branch exists, offer to create `chat` from the current branch.
-   - If `chat` exists and is already merged into the current branch (`git merge-base --is-ancestor chat HEAD`), offer to update `chat` to `HEAD` and switch to it.
-   - If `chat` exists and has unmerged commits, do **not** offer to overwrite it; report the unmerged commits and offer to switch to `chat` or ask how to proceed.
-2. **Commit pending `docs/chat/` changes** (the previous turn, Matt's in-place answers, and any direct edits to `docs/chat/`) with a plain-language message. This keeps each turn and its human reply in one commit.
-3. **Judge first:** read `TOPIC.md` and `OUTCOME.md` *before* opening prior `turnNN.md` files, and form an initial view of whether the outcome answers the topic.
-4. **Then read the record:** read all `turnNN.md` files in order, with particular attention to Matt's answers in the latest one. Matt's answers and any steering in the chat prompt override earlier positions.
-5. **Verify on the merits:** check the claims the recommendation rests on against the repo or other evidence. Reuse an earlier check only when its inputs still hold. Investigate technical questions yourself; put product, priority, scope, or domain judgment questions in `turnNN.md` rather than prompting interactively in chat.
-6. **Act** with one stance (any agent may edit `OUTCOME.md` directly):
-   - `endorse`: no material change needed. Wording fixes are allowed and do not change the stance.
-   - `revise`: you drafted or materially changed `OUTCOME.md` (if you both revise and leave an unresolved objection, use `revise` and record the objection in the ledger).
-   - `object`: you disagree with something material and did not (or could not) fix it in `OUTCOME.md`; record it as an open issue.
-7. **Update the ledger** per the rules below.
-8. **Write `turnNN.md`** in the format below. Do not commit `turnNN.md` or `OUTCOME.md`. Reply in chat with one line.
+## Record the turn
 
-## Open-issues ledger
+Write the next `turnNN.md` (`turn01.md` for the opener) with this front matter and a brief assessment.
 
-Track unresolved objections, disputed claims, and pending human decisions — not a changelog of routine revisions. Keep one line per live issue at the end of `OUTCOME.md` (omit `## Open issues` when empty):
-
-`- **T04-1** (open | proposed-resolved | awaiting Matt; Codex): <the disputed claim>. Settled by: <evidence or decision that would close it>. <Optional one-line positions if disputed.>`
-
-- **Turn-scoped IDs (`T<turn>-<n>`):** unique by construction even after closed issues are deleted, and they point straight to the turn that raised the issue.
-- **No silent rewrites:** do not rewrite another agent's issue description; only update its status or append a one-line position.
-- **Closing a fix:** the agent that fixes an existing issue marks it `proposed-resolved` and cites its turn. A later, different agent confirms by deleting the line (Git keeps it), or reopens it with a reason.
-- **Disputing an issue:** an agent that believes an issue is wrong argues it in its turn; the issue stays `open` with each side's position in one line.
-- **Escalating to `awaiting Matt`:**
-  - Escalate immediately when the issue is a product, priority, scope, or UX judgment call.
-  - For technical or factual disputes, keep the issue `open` while new evidence is being brought; escalate to `awaiting Matt` only when deadlocked (e.g., still unresolved after a third turn weighs in, or the remaining choice is a trade-off rather than a verifiable fact), framing it as a concrete trade-off with a recommendation.
-- **Human resolution:** Matt's answer closes the issue; the next agent applies the answer and deletes the line.
-
-## `turnNN.md` format
-
-```markdown
+```yaml
 ---
-agent: <agent / model name>
-reviewed: <short commit hash of HEAD after step 2>
+agent: <agent or model>
+reviewed: <short HEAD hash after the initial commit check>
 stance: <endorse | revise | object>
-steering: <steering from the chat prompt, if any; omit otherwise>
 ---
-
-# Turn NN
-
-## Assessment
-
-Why this stance, with the evidence checked (cite files, symbols, commands, sources). Distinguish verified facts from hypotheses. Name `OUTCOME.md` edits one line each; don't restate them. Include readiness guidance when helpful (e.g. ready to adopt, or recommend another review pass and why).
-
-## Issues
-
-One line per issue raised, proposed-resolved, confirmed, or reopened, by ID. Omit if none.
-
-## Questions for the Human in the Loop
-
-### 1. <Short title>
-
-<Self-contained question, with the agents' recommendation and the consequence of choosing otherwise.>
-
-<!-- Your response here. -->
-
-### General feedback
-
-<!-- Overall reaction, steering, or what the next turn should focus on. -->
 ```
 
-An unanswered Matt question from an earlier turn is re-listed in one line linking the original, not re-investigated, unless something it depends on changed.
+Use `revise` for a draft or material change, including one that leaves an objection open. Use `object` for a material objection when you leave the recommendation in place. Otherwise use `endorse`. The hash identifies the input you reviewed. Explain the reason for your stance once. Refer to an issue by ID where it bears on that reason. Git shows the edits.
 
-## Convergence
+Put any new questions for Matt at the end, each with a heading and a space to answer in place. Leave a general feedback prompt so Matt can steer even an endorsement-only turn. Leave your turn and outcome edits uncommitted. Reply in chat with one line.
 
-Matt decides when consensus is sufficient, because different topics warrant different levels of scrutiny. Agents support that call by stating in `## Assessment` whether they consider `OUTCOME.md` ready to adopt or recommend another review pass (and what should be checked, or whether a different model/vendor would help). As a baseline signal, an unreviewed material revision or a non-empty open-issues ledger indicates the thread likely needs another turn unless Matt chooses to close it anyway.
+## Start a new topic
 
-## Thread lifecycle
-
-`docs/chat/` holds one active thread at a time. When starting a new topic, Matt archives or removes old `turnNN.md` files and `OUTCOME.md`, and rewrites `TOPIC.md`. `AGENTS.md` stays unchanged.
-
-## Changes from the current protocol
-
-- **Dropped:** `in_reply_to` (implied by the number), `status: Refining | Converged` (replaced by `stance` plus readiness guidance), the mandatory `Refinements & Disagreements` and `Open Questions / Next` headings (replaced by the ledger), recording `TOPIC.md` steering in every turn (only chat-prompt steering is otherwise unrecorded), and step 10's re-investigation of every prior open question (replaced by the ledger).
-- **Added:** safe `chat`-branch creation/update offer (with `git merge-base --is-ancestor` verification), `reviewed` commit (binds an endorsement to the exact snapshot reviewed, including any human edits committed in step 2), `stance`, the open-issues ledger with turn-scoped IDs and no-self-certification, judge-before-reading ordering, and explicit readiness guidance for human-decided convergence.
-- **Kept:** the `chat` branch guard, the commit-pending-changes step, immutable prior turns and clean-repo guardrails, in-place human answers (no interactive chat prompting), the evidence-vs-hypothesis rule, investigating technical questions yourself, thread lifecycle, and the one-line chat reply.
+Keep one active thread in this directory. Matt archives or removes the previous turn files and outcome and writes the next topic. During a turn, agents edit only the current outcome and their own new turn file.
