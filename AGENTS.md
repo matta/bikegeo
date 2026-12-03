@@ -71,7 +71,7 @@ Add or change a fork by following the [ingest-fork](.agents/skills/ingest-fork/S
 
 ## One-off investigations
 
-When no existing test, `/bike`, or `compare` answers a question about geometry, a frame chart, or fitting, answer it with a temporary Go test in the package that owns the data. Call the real functions instead of restating their formulas. Never write a Python or standalone reimplementation.
+When no existing test or program feature answers a question about geometry, a frame chart, or fitting, answer it with a temporary Go test in the package that owns the data. Call the real functions instead of restating their formulas. Never write a Python or standalone reimplementation.
 
 - Name the file `scratch_<topic>_test.go` and its tests `TestScratch…`; the file pattern is gitignored.
 - Delete the file when you're done.
