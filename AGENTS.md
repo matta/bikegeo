@@ -69,8 +69,6 @@ Add or change a frame by following the [ingest-frame](.agents/skills/ingest-fram
 
 Keep fork dimensions and their sources beside `internal/catalog/forks.go`. Record the catalog ID when applicable, model year or model code, wheel size, travel, axle-to-crown length and offset. Cite the manufacturer's drawing or specification page for each combination. For a workshop measurement, link the dated reading with its endpoints and fork load state. Label estimates, assumptions and gaps in the source record.
 
-Existing records cover [RockShox SID](internal/catalog/fork_rockshox_sid.md), [RockShox Pike](internal/catalog/fork_rockshox_pike.md), [FOX 34](internal/catalog/fork_fox_34.md), [FOX 34 SL](internal/catalog/fork_fox_34_sl.md), [FOX 36 SL](internal/catalog/fork_fox_36_sl.md) and [rigid forks](internal/catalog/forks_rigid.md).
-
 ## One-off investigations
 
 When no existing test, `/bike`, or `compare` answers a question about geometry, a frame chart, or fitting, answer it with a temporary Go test in the package that owns the data. For frame charts, that package is `internal/catalog`. Never write a Python or standalone Go reimplementation.
