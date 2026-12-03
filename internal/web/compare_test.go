@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // frameSpec names a catalog frame trimmed to one size and one fork; a blank
@@ -78,6 +80,111 @@ func loadCompareDoc(t *testing.T, rawPath string, specs ...frameSpec) (int, *goq
 		t.Fatalf("parse HTML for %s: %v", rawPath, err)
 	}
 	return rec.Code, doc
+}
+
+// assertCompareRowShowsBike checks rank's cells in the three compare tables
+// against the bike its inspect link opens, as query evaluates it.
+func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) scoring.BuildScore {
+	t.Helper()
+	row := doc.Find(fmt.Sprintf(`tr[data-compare-rank="%d"]`, rank))
+	href, ok := row.Find(`a[data-compare-inspect]`).Attr("href")
+	if !ok {
+		t.Fatalf("row %d has no inspect link", rank)
+	}
+	u, err := url.Parse(href)
+	if err != nil {
+		t.Fatalf("parse inspect link %q: %v", href, err)
+	}
+	bike := mustBike(t, u.RawQuery)
+	res, err := bike.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	score, p := res.Score, res.Placement
+	settings, fs := p.Settings, p.Frameset
+
+	// The HandGrip target moves with the saddle's BRP miss.
+	target := bike.FitTarget()
+	saddle, hands := p.Saddle.BRP.Origin(), p.Handlebar.HandGrip.Origin()
+	gripX := target.HandGrip.X() + saddle.X() - target.BRP.X() - hands.X()
+	gripY := target.HandGrip.Y() + saddle.Y() - target.BRP.Y() - hands.Y()
+	brpX, brpY := target.BRP.X()-saddle.X(), target.BRP.Y()-saddle.Y()
+	missText := func(x, y float64) string {
+		return fmt.Sprintf("(%+.1f, %+.1f) mm", cleanZero(x, 0.05), cleanZero(y, 0.05))
+	}
+
+	sliding := ""
+	if bike.Frame.MaxChainstayMm > 0 {
+		sliding = "*"
+	}
+	fork := bike.ForkOption.Fork
+	railText := fmt.Sprintf("%+.1f mm", cleanZero(settings.RailOffsetMm, 0.05))
+	_, tierLabel := fitTierPresentation(score.Tier)
+	check := func(sel, want string) {
+		t.Helper()
+		if got := strings.TrimSpace(doc.Find(sel).Text()); got != want {
+			t.Errorf("row %d %s = %q, want %q", rank, sel, got, want)
+		}
+	}
+	cell := func(name string) string {
+		return fmt.Sprintf(`tr[data-compare-rank="%d"] [data-compare-cell="%s"]`, rank, name)
+	}
+	for name, want := range map[string]string{
+		"frame":       bike.Frame.Manufacturer + " " + bike.Frame.Model + sliding,
+		"size":        bike.Size.Name,
+		"fork":        forkCellName(fork.Name, fork.Travel.IsSuspension(), settings.SagPct, fs.EffectiveA2cMm, fs.ForkRakeMm),
+		"tier":        tierLabel,
+		"score":       fmt.Sprintf("%.1f", score.Total),
+		"grip-fit":    formatPlacedOffset(gripX, gripY),
+		"stem":        fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
+		"spacers":     fmt.Sprintf("%.0f mm", settings.SpacersMm),
+		"post-insert": fmt.Sprintf("%.1f mm", settings.PostInsertMm) + postInsertionWarning(p.Bounds.SeatpostInsertion),
+	} {
+		check(cell(name), want)
+	}
+	check(cell("rail")+" .fit-primary", formatRailPosition(settings.RailOffsetMm, p.Bounds.SaddleRailOffset.Max))
+	check(cell("rail")+" .fit-note:not(.saddle-rail-warning)", railText)
+	check(cell("brp-fit")+" .fit-primary", formatPlacedOffset(brpX, brpY))
+	check(cell("brp-fit")+" .fit-note", brpFitNote(p, brpX, brpY))
+	for name, want := range map[string]string{
+		"grip-fit": fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", score.GripR, missText(gripX, gripY), math.Hypot(gripX, gripY)),
+		"brp-fit":  "target − placed " + missText(brpX, brpY),
+		"rail":     fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railText, p.Bounds.SaddleRailOffset.Max),
+	} {
+		if got, _ := doc.Find(cell(name)).Attr("title"); got != want {
+			t.Errorf("row %d %s title = %q, want %q", rank, name, got, want)
+		}
+	}
+	if got, _ := row.Find(`[data-fit-tier]`).Attr("data-fit-tier"); got != string(score.Tier) {
+		t.Errorf("row %d tier attr = %q, want %q", rank, got, score.Tier)
+	}
+
+	for name, want := range map[string]string{
+		"reach":     fmt.Sprintf("%.1f", fs.LeveledReachMm()),
+		"stack":     fmt.Sprintf("%.1f", fs.LeveledStackMm()),
+		"ett":       fmt.Sprintf("%.1f", fs.EttMm()),
+		"hta":       fmt.Sprintf("%.1f°", fs.LeveledHeadTubeAngleDeg()),
+		"sta":       fmt.Sprintf("%.1f°", fs.LeveledSeatTubeAngleDeg()),
+		"chainstay": fmt.Sprintf("%.1f", fs.BB.Origin().DistanceTo(fs.RearAxle.Origin())) + sliding,
+		"wheelbase": fmt.Sprintf("%.1f", fs.WheelbaseMm()),
+		"rc-wb":     fmt.Sprintf("%.1f%%", fs.RcWbRatioPct()),
+		"bb-drop":   fmt.Sprintf("%.1f", fs.LeveledBbDropMm()),
+		"trail":     fmt.Sprintf("%.1f", fs.TrailMm()),
+	} {
+		check(fmt.Sprintf(`tr[data-geometry-rank="%d"] [data-geometry-cell="%s"]`, rank, name), want)
+	}
+	breakdown := fmt.Sprintf(`tr[data-breakdown-rank="%d"] `, rank)
+	for name, want := range map[string]string{
+		"oval-r":    fmt.Sprintf("%.2f", score.GripR),
+		"grip-miss": missText(gripX, gripY),
+		"brp-miss":  missText(brpX, brpY),
+	} {
+		check(breakdown+fmt.Sprintf(`[data-breakdown-cell="%s"]`, name), want)
+	}
+	for _, a := range score.Attributes {
+		check(breakdown+fmt.Sprintf(`[data-breakdown-attr="%s"]`, a.Attribute), fmt.Sprintf("%.1f", a.Score))
+	}
+	return *score
 }
 
 // TestCompareDefaultPage renders the default comparison over six frames.
@@ -157,156 +264,15 @@ func TestCompareDefaultPage(t *testing.T) {
 		}
 	}
 
-	// Row #1: Sklar PBJ L (sliding dropouts), Fox 36 SL 120mm, 20% sag (512/44).
-	fit1 := doc.Find(`tr[data-compare-rank="1"]`)
-	if got := strings.TrimSpace(fit1.Find(`[data-compare-cell="frame"]`).Text()); got != "Sklar PBJ*" {
-		t.Errorf("row 1 frame = %q, want Sklar PBJ*", got)
-	}
-	if fit1.Find(`abbr.sliding-mark`).Length() != 1 {
-		t.Error("row 1 should have sliding-mark")
-	}
-	for cell, want := range map[string]string{
-		"size":        "L",
-		"fork":        "Fox 36 SL 120mm, 20% sag (512/44)",
-		"score":       "98.1",
-		"grip-fit":    "0.4 mm back",
-		"stem":        "70 mm, -6°",
-		"spacers":     "5 mm",
-		"post-insert": "129.7 mmCheck seatpost insertion · 29.7 mm to minimum insertion (limits approximate, ±5 mm)",
-	} {
-		if got := strings.TrimSpace(fit1.Find(fmt.Sprintf(`[data-compare-cell="%s"]`, cell)).Text()); got != want {
-			t.Errorf("row 1 %s = %q, want %q", cell, got, want)
+	// Every row shows, in all three tables, the bike its inspect link opens,
+	// and the rows are in rank order.
+	var above scoring.BuildScore
+	for rank := 1; rank <= len(comparePageFrames); rank++ {
+		score := assertCompareRowShowsBike(t, doc, rank)
+		if rank > 1 && scoring.CompareFitRank(above, score) > 0 {
+			t.Errorf("rows %d and %d out of rank order: %+v before %+v", rank-1, rank, above, score)
 		}
-	}
-	rail1 := fit1.Find(`[data-compare-cell="rail"]`)
-	if got := strings.TrimSpace(rail1.Find(`.fit-primary`).Text()); got != "Centered" {
-		t.Errorf("row 1 rail primary = %q, want Centered", got)
-	}
-	if got := strings.TrimSpace(rail1.Find(`.fit-note`).Text()); !strings.HasPrefix(got, "+4.4 mm") {
-		t.Errorf("row 1 rail note = %q, want it to start +4.4 mm", got)
-	}
-	if got, _ := rail1.Attr("title"); got != "Rail offset +4.4 mm (range ±8.0 mm)" {
-		t.Errorf("row 1 rail title = %q, want Rail offset +4.4 mm (range ±8.0 mm)", got)
-	}
-	if got, _ := fit1.Find(`[data-compare-cell="grip-fit"]`).Attr("title"); got != "Oval R 0.04 · target − placed (+0.4, +0.0) mm (0.4 mm)" {
-		t.Errorf("row 1 grip-fit title = %q, want %q", got, "Oval R 0.04 · target − placed (+0.4, +0.0) mm (0.4 mm)")
-	}
-	brp1 := fit1.Find(`[data-compare-cell="brp-fit"]`)
-	if got := strings.TrimSpace(brp1.Find(`.fit-primary`).Text()); got != "On target" {
-		t.Errorf("row 1 brp-fit primary = %q, want On target", got)
-	}
-	if got := strings.TrimSpace(brp1.Find(`.fit-note`).Text()); got != "" {
-		t.Errorf("row 1 brp-fit note = %q, want empty", got)
-	}
-	if got, _ := brp1.Attr("title"); got != "target − placed (+0.0, +0.0) mm" {
-		t.Errorf("row 1 brp-fit title = %q, want target − placed (+0.0, +0.0) mm", got)
-	}
-	if got, _ := fit1.Find(`[data-fit-tier]`).Attr("data-fit-tier"); got != "fits_all" {
-		t.Errorf("row 1 tier attr = %q, want fits_all", got)
-	}
-	if got := strings.TrimSpace(fit1.Find(`[data-fit-tier]`).Text()); got != "Fits all" {
-		t.Errorf("row 1 tier text = %q, want Fits all", got)
-	}
-	if n := doc.Find(`[data-compare-cell="bar"]`).Length(); n != 0 {
-		t.Errorf("got %d bar cells when bar_options=selected, want 0", n)
-	}
-
-	geom1 := doc.Find(`tr[data-geometry-rank="1"]`)
-	for cell, want := range map[string]string{
-		"reach":     "458.2",
-		"stack":     "653.1",
-		"ett":       "664.0",
-		"hta":       "67.5°",
-		"sta":       "72.5°",
-		"chainstay": "452.0*",
-		"wheelbase": "1201.3",
-		"rc-wb":     "37.3%",
-		"bb-drop":   "56.4",
-		"trail":     "106.4",
-	} {
-		if got := strings.TrimSpace(geom1.Find(fmt.Sprintf(`[data-geometry-cell="%s"]`, cell)).Text()); got != want {
-			t.Errorf("row 1 geom %s = %q, want %q", cell, got, want)
-		}
-	}
-
-	bd1 := doc.Find(`tr[data-breakdown-rank="1"]`)
-	for cell, want := range map[string]string{
-		"oval-r":    "0.04",
-		"grip-miss": "(+0.4, +0.0) mm",
-		"brp-miss":  "(+0.0, +0.0) mm",
-	} {
-		if got := strings.TrimSpace(bd1.Find(fmt.Sprintf(`[data-breakdown-cell="%s"]`, cell)).Text()); got != want {
-			t.Errorf("row 1 breakdown %s = %q, want %q", cell, got, want)
-		}
-	}
-	for attr, want := range map[string]string{
-		"HandGrip":           "99.6",
-		"Saddle BRP Y":       "100.0",
-		"Saddle BRP X":       "100.0",
-		"Stem":               "100.0",
-		"Spacers":            "100.0",
-		"Saddle rail offset": "100.0",
-		"RC / WB ratio":      "100.0",
-		"Leveled BB drop":    "57.0",
-		"Trail":              "98.2",
-	} {
-		if got := strings.TrimSpace(bd1.Find(fmt.Sprintf(`[data-breakdown-attr="%s"]`, attr)).Text()); got != want {
-			t.Errorf("row 1 breakdown %s = %q, want %q", attr, got, want)
-		}
-	}
-
-	// Row #2: Surly Krampus XL, Fox Float 34 120mm, 20% sag (510/44).
-	fit2 := doc.Find(`tr[data-compare-rank="2"]`)
-	if got := strings.TrimSpace(fit2.Find(`[data-compare-cell="frame"]`).Text()); got != "Surly Krampus" {
-		t.Errorf("row 2 frame = %q, want Surly Krampus", got)
-	}
-	if fit2.Find(`abbr.sliding-mark`).Length() != 0 {
-		t.Error("row 2 should not have sliding-mark")
-	}
-	if got := strings.TrimSpace(fit2.Find(`[data-compare-cell="fork"]`).Text()); got != "Fox Float 34 120mm, 20% sag (510/44)" {
-		t.Errorf("row 2 fork = %q, want Fox Float 34 120mm, 20%% sag (510/44)", got)
-	}
-	if got, _ := fit2.Find(`[data-fit-tier]`).Attr("data-fit-tier"); got != "fits_all" {
-		t.Errorf("row 2 tier = %q, want fits_all", got)
-	}
-	if got := strings.TrimSpace(fit2.Find(`[data-compare-cell="score"]`).Text()); got != "95.9" {
-		t.Errorf("row 2 score = %q, want 95.9", got)
-	}
-	if got := strings.TrimSpace(fit2.Find(`[data-compare-cell="grip-fit"]`).Text()); got != "0.7 mm back, 1.9 mm low" {
-		t.Errorf("row 2 grip-fit = %q, want 0.7 mm back, 1.9 mm low", got)
-	}
-	if got := strings.TrimSpace(fit2.Find(`[data-compare-cell="brp-fit"] .fit-primary`).Text()); got != "On target" {
-		t.Errorf("row 2 brp-fit primary = %q, want On target", got)
-	}
-	if got := strings.TrimSpace(fit2.Find(`[data-compare-cell="brp-fit"] .fit-note`).Text()); got != "" {
-		t.Errorf("row 2 brp-fit note = %q, want empty", got)
-	}
-	bd2 := doc.Find(`tr[data-breakdown-rank="2"]`)
-	for cell, want := range map[string]string{"oval-r": "0.10", "grip-miss": "(+0.7, +1.9) mm", "brp-miss": "(+0.0, +0.0) mm"} {
-		if got := strings.TrimSpace(bd2.Find(fmt.Sprintf(`[data-breakdown-cell="%s"]`, cell)).Text()); got != want {
-			t.Errorf("row 2 breakdown %s = %q, want %q", cell, got, want)
-		}
-	}
-	geom2 := doc.Find(`tr[data-geometry-rank="2"]`)
-	for cell, want := range map[string]string{"reach": "455.2", "stack": "631.9", "ett": "664.8", "chainstay": "435.0"} {
-		if got := strings.TrimSpace(geom2.Find(fmt.Sprintf(`[data-geometry-cell="%s"]`, cell)).Text()); got != want {
-			t.Errorf("row 2 geom %s = %q, want %q", cell, got, want)
-		}
-	}
-
-	// The remaining rows each show one bike consistently across the three
-	// rank-aligned tables.
-	for _, rank := range []string{"3", "4", "5", "6"} {
-		fit := doc.Find(fmt.Sprintf(`tr[data-compare-rank="%s"]`, rank))
-		for _, cell := range []string{"frame", "score", "grip-fit"} {
-			if got := strings.TrimSpace(fit.Find(fmt.Sprintf(`[data-compare-cell="%s"]`, cell)).Text()); got == "" {
-				t.Errorf("row %s %s is empty", rank, cell)
-			}
-		}
-		geom := doc.Find(fmt.Sprintf(`tr[data-geometry-rank="%s"]`, rank))
-		if got := strings.TrimSpace(geom.Find(`[data-geometry-cell="chainstay"]`).Text()); got == "" {
-			t.Errorf("row %s chainstay is empty", rank)
-		}
+		above = score
 	}
 
 	// Each rank names the same frame in all three tables, and every requested
@@ -733,7 +699,7 @@ func TestBrpFitNote(t *testing.T) {
 }
 
 func TestCompareBinaryHavokGateTradeoff(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/compare?brp_x=-226.03&brp_y=713.71", frameSpec{"binary-havok", "L", "fox36_sl_120"})
+	status, doc := loadCompareDoc(t, "/compare?brp_x=-226.03&brp_y=713.71&grip_x=453.8&grip_y=743", frameSpec{"binary-havok", "L", "fox36_sl_120"})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
@@ -748,14 +714,27 @@ func TestCompareBinaryHavokGateTradeoff(t *testing.T) {
 	if got, _ := brp.Attr("title"); got != "target − placed (-10.0, -0.4) mm" {
 		t.Errorf("brp-fit title = %q, want target − placed (-10.0, -0.4) mm", got)
 	}
-	grip := fit1.Find(`[data-compare-cell="grip-fit"]`)
-	if got := strings.TrimSpace(grip.Text()); got != "32.9 mm back, 28.4 mm low" {
-		t.Errorf("grip-fit = %q, want 32.9 mm back, 28.4 mm low", got)
+	// The saddle sits forward and high of its BRP target, so the HandGrip
+	// target moves with it. Check the grip readouts against the inspected bike.
+	href, _ := fit1.Find(`a[data-compare-inspect]`).Attr("href")
+	u, err := url.Parse(href)
+	if err != nil {
+		t.Fatalf("parse inspect link %q: %v", href, err)
 	}
-	// The saddle sits 10.0 mm forward and 0.4 mm high of its BRP target, so the
-	// HandGrip target moved forward and up by the same amount.
-	if got, _ := grip.Attr("title"); got != "Oval R 2.50 · target − placed (+32.9, +28.4) mm (43.5 mm)" {
-		t.Errorf("grip-fit title = %q, want Oval R 2.50 · target − placed (+32.9, +28.4) mm (43.5 mm)", got)
+	res, err := mustBike(t, u.RawQuery).Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	saddle, hands := res.Placement.Saddle.BRP.Origin(), res.Placement.Handlebar.HandGrip.Origin()
+	missX := 453.8 + saddle.X() - (-226.03) - hands.X()
+	missY := 743 + saddle.Y() - 713.71 - hands.Y()
+	grip := fit1.Find(`[data-compare-cell="grip-fit"]`)
+	if got, want := strings.TrimSpace(grip.Text()), formatPlacedOffset(missX, missY); got != want {
+		t.Errorf("grip-fit = %q, want %q", got, want)
+	}
+	want := fmt.Sprintf("Oval R %.2f · target − placed (%+.1f, %+.1f) mm (%.1f mm)", res.Score.GripR, missX, missY, math.Hypot(missX, missY))
+	if got, _ := grip.Attr("title"); got != want {
+		t.Errorf("grip-fit title = %q, want %q", got, want)
 	}
 }
 

@@ -10,11 +10,15 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// DefaultUpperStackMm is the illustrative upper headset bearing and dust cover
-// stack above HeadTubeTop. DefaultMaxSpacersMm is the conservative spacer stack
-// ceiling every physical build must respect.
+// DefaultUpperStackMm is the upper headset stack from the head tube's top face
+// to the bottom of the first spacer or stem. It is the figure for the Wolf Tooth
+// ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover, the
+// headset type on Matt's Fenrir. Every frame uses it because the others' upper
+// headsets are unknown. The source is in
+// internal/catalog/frame_otso_fenrir_stainless.md. DefaultMaxSpacersMm is the
+// conservative spacer stack ceiling every physical build must respect.
 const (
-	DefaultUpperStackMm = 11.0
+	DefaultUpperStackMm = 6.0
 	DefaultMaxSpacersMm = 30.0
 )
 

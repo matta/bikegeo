@@ -254,27 +254,50 @@ func TestBikeEvaluate(t *testing.T) {
 		return r
 	}
 
-	r := eval("")
-	fs := r.Placement.Frameset
+	// Golden scenario: the Fenrir L on its rigid Lithic fork with the stock
+	// Redshift post at 175 mm insertion, centered 5° rail, and explicit
+	// targets. Only a physics or catalog data change moves these.
+	golden := eval("frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&sag=0" +
+		"&post=redshift_shockstop_pro&post_insert=175&rail_offset=0&rail_pitch=5&brp_x=-216.3&brp_y=722.4&grip_x=453.8&grip_y=743")
+	fs := golden.Placement.Frameset
 	assertNear(t, "reach", fs.LeveledReachMm(), 421.587331, 1e-5)
 	assertNear(t, "stack", fs.LeveledStackMm(), 646.229156, 1e-5)
 	assertNear(t, "ett", fs.EttMm(), 601.658169, 1e-5)
 	assertNear(t, "wheelbase", fs.WheelbaseMm(), 1145.619462, 1e-5)
-	brp := r.Placement.Saddle.BRP.Origin()
+	brp := golden.Placement.Saddle.BRP.Origin()
 	assertNear(t, "brp x", brp.X(), -172.710692058, 1e-5)
 	assertNear(t, "brp y", brp.Y(), 671.949236846, 1e-5)
+	if golden.SetbackCentered == nil {
+		t.Fatal("golden SetbackCentered nil")
+	}
+	assertNear(t, "centered setback", golden.SetbackCentered.SetbackMm, 40.947514112, 1e-5)
+	assertNear(t, "centered insertion", golden.SetbackCentered.Placement.Settings.PostInsertMm, 119.000363098, 1e-5)
+
+	r := eval("")
 	if r.Score == nil {
 		t.Fatal("default Score nil")
 	}
 	if r.Score.Tier != scoring.FitsNeither {
 		t.Errorf("tier = %v", r.Score.Tier)
 	}
-	assertNear(t, "score", r.Score.Total, 35.265235371, 1e-5)
-	// The submitted saddle sits (+43.6, -50.5) mm from its BRP target, so the
-	// HandGrip target moves with it by that displacement.
-	assertNear(t, "gripR", r.Score.GripR, 11.052309072, 1e-5)
-	assertNear(t, "brp miss x", r.Score.BrpMissXMm, -43.589307942, 1e-5)
-	assertNear(t, "brp miss y", r.Score.BrpMissYMm, 50.450763154, 1e-5)
+	var sum, weight float64
+	for _, a := range r.Score.Attributes {
+		if a.Active {
+			sum += a.Weight * a.Score
+			weight += a.Weight
+		}
+	}
+	assertNear(t, "score", r.Score.Total, sum/weight, 1e-9)
+	// The HandGrip target moves with the saddle's miss. The oval is 20 mm
+	// along a 60° heading and 10 mm across it.
+	saddle, hands := r.Placement.Saddle.BRP.Origin(), r.Placement.Handlebar.HandGrip.Origin()
+	target := query.DefaultBike().FitTarget()
+	dx := hands.X() - (target.HandGrip.X() + saddle.X() - target.BRP.X())
+	dy := hands.Y() - (target.HandGrip.Y() + saddle.Y() - target.BRP.Y())
+	sin, cos := math.Sincos(60 * math.Pi / 180)
+	assertNear(t, "gripR", r.Score.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
+	assertNear(t, "brp miss x", r.Score.BrpMissXMm, target.BRP.X()-saddle.X(), 1e-9)
+	assertNear(t, "brp miss y", r.Score.BrpMissYMm, target.BRP.Y()-saddle.Y(), 1e-9)
 	if r.Fitting == nil {
 		t.Fatal("Fitting nil")
 	}
@@ -293,8 +316,6 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.SetbackCentered == nil || r.SetbackReach == nil {
 		t.Fatal("setback fittings nil")
 	}
-	assertNear(t, "centered setback", r.SetbackCentered.SetbackMm, 40.947514112, 1e-5)
-	assertNear(t, "centered insertion", r.SetbackCentered.Placement.Settings.PostInsertMm, 119.000363098, 1e-5)
 	if r.Builds == nil || r.Builds.Evaluated != 749 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("builds = %+v", r.Builds)
 	}

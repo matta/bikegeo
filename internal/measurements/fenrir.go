@@ -60,9 +60,6 @@ const (
 	// the visible cup projection to the cup's bottom face, excluding the crown
 	// race, so it is shorter than the assembled stack by design.
 	fenrirLowerCupStackMm = 12.25
-	// Upper headset bearing and top cover stack, head tube top to the bottom
-	// of the stem: measured (workshop reading HM84).
-	fenrirUpperStackMm = 7.11
 	// Equal front and rear wheel radius: illustrative 29" × 2.4".
 	fenrirWheelRadiusMm = 372.0
 )
@@ -139,7 +136,7 @@ func fenrirFrameset() (*assembly.Frameset, error) {
 	if err != nil {
 		return nil, err
 	}
-	return assembly.MateFrameset(frame, cup, fenrirUpperStackMm, fork,
+	return assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork,
 		assembly.WheelSetup{RadiusMm: fenrirWheelRadiusMm})
 }
 

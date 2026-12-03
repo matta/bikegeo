@@ -60,7 +60,7 @@ The plan and results are in [`fenrir-measurements.md`](fenrir-measurements.md), 
 
 - **As ridden, with the Drop Best.** Measure Matt's static saddle and hand positions directly, along with the frame and cockpit. These positions become the fit targets. Matt has changed his fit since the idmatch session, so the comparison with the report is a curiosity.
 - **Stock Redshift head (Phase 4).** The loose stock clamp's rail-clamping length is measured at 44 mm (HM83) and is in the catalog. Optional: swap heads to confirm setback (already established as 7 mm rearward from Redshift's spec chart and photo), shaft length, and the centered-saddle prediction.
-- **On-bike front-cockpit check (Phase 5).** Upper headset height (7.11 mm, HM84), steerer clamp height (41.1 mm, HM85) and stem angle (HM86) are recorded. The Klein stem angle's disagreement with the surveyed bar clamp is open.
+- **On-bike front-cockpit check (Phase 5).** Upper headset height (measured 7.11 mm, HM84; bikegeo uses 6 mm for the Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover), steerer clamp height (41.1 mm, HM85) and stem angle (HM86) are recorded. The Klein stem angle's disagreement with the surveyed bar clamp is open.
 
 The fit targets are measured directly with the Drop Best installed. The Drop Best's model, from separate bench readings, predicts the same saddle position as a test. Each comparison with the model follows these rules:
 

@@ -125,6 +125,12 @@ Both flip-chip positions put the axle at almost the same height below the crown 
 
 **Wolf Tooth Performance EC headset** (S8): lower assembly "12.25mm stack". Upper "5mm top cover = 16mm total stack".
 
+## Upper headset stack
+
+bikegeo uses **6 mm** from the head tube's top face to the bottom of the first spacer or stem, for this frame and, as the default, for every other (`parts.DefaultUpperStackMm`). It is the figure for the Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover, including the cup lip and the factory preload shims (±0.25 mm per shim). Matt relayed it on 2026-12-03 from a Google search summary; it has not been checked against a Wolf Tooth page, which rate-limited automated reads that day.
+
+Matt measured 7.11 mm on his bike (workshop reading HM84, cover seating not rechecked) and chose the 6 mm figure for the Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover. Other frames' upper headsets are unknown. [Workshop readings](../../docs/fit-audit/fenrir-measurements-manual.md#phase-5-stem-off-the-bike)
+
 ## Discrepancies
 
 1. **A2C and offset rows (S1/S2/S4) match no fork position.** The geometry table's `495mm` with `51mm` isn't an ENVE position (490/44, 492/52) or a Lithic one (495/44, 498/51.5). It predates the Lithic fork (S4, 2022).

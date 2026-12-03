@@ -121,7 +121,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
 | `IS52` | `1 mm` (`≥ 0`) | `Bore52Integrated` | `Straight 1-1/8"`, `Tapered` |
 | `LowerCupBareHeadTube` | `0 mm` (exact) | Any recognized bore | `BasisFork` only |
 
-- **Upper headset & steerer limit:** shared `DefaultUpperStackMm = 11 mm` (illustrative) above `HeadTubeTop` and conservative `DefaultMaxSpacersMm = 30 mm` spacer cap above the upper cover.
+- **Upper headset & steerer limit:** shared `DefaultUpperStackMm = 6 mm` (Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover, applied to every frame; [source](../internal/catalog/frame_otso_fenrir_stainless.md#upper-headset-stack)) above `HeadTubeTop` and conservative `DefaultMaxSpacersMm = 30 mm` spacer cap above the upper cover.
 - **Cup resolution in `catalog`:** when pairing a compatible physical fork with a frame, keep the frame's `DefaultLowerCup.Standard` whenever it accepts the steerer (so a straight steerer in a `Bore44Pressed` frame keeps `ZS44` if the frame defaults to `ZS44` and `EC44` otherwise; a tapered steerer always takes `EC44`).
 
 ### Fork (`internal/parts/fork.go`)

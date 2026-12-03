@@ -168,7 +168,7 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 
 - **HM80 — Bare head tube, 2026-12-01.** Bottom face to top face, **140 mm**.
 - **HM81 — Lower cup bottom to bare head tube top, 2026-12-01.** From the bottom face of the lower headset cup to the same bare upper face as HM80, **151 mm**. Subtracting HM80 gives **11 mm** of visible cup projection. This refines HM18’s 12 mm reading. [Lower headset specifications](../../internal/catalog/lower_cups.md#fenrir-stainless-lower-headset)
-- **HM84 — Upper headset height, 2026-12-03.** Serves the upper headset stack, head tube top to the bottom of the stem with 0 mm spacers. Stem removed from the steerer, T-square laid along the steerer, from the top of the headset top cap to the top of the head tube: **7.11 mm**.
+- **HM84 — Upper headset height, 2026-12-03.** Serves the upper headset stack, head tube top to the bottom of the stem with 0 mm spacers. Stem removed from the steerer, T-square laid along the steerer, from the top of the headset top cover to the top of the head tube: **7.11 mm**.
 - **HM85 — Stem steerer clamp height, 2026-12-03.** Serves the stem's steerer clamp height, along the steerer, taken with the stem off. R1–R3: **41.3**, **41.01**, **41.01 mm**. Measuring tool not recorded. Matt had reinstalled the stem and bar before HM84's seating could be rechecked, and saw no markings on the clamp faces or underside.
 - **HM86 — Stem angle, Klein, 2026-12-03.** Serves the stem angle from perpendicular to the steerer. Gauge zeroed on the steerer tube, then placed on the centermost part of the stem body's flattest portion, which is slightly concave. R1–R6: **7.6**, **7.6**, **7.6**, **7.8**, **7.8**, **7.9°**, all down from the steerer's perpendicular. A spot check.
 

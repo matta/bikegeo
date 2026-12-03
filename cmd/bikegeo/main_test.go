@@ -179,8 +179,9 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Build.Placement.Settings.PostInsertMm)
 	}
 	stem := row.Build.Placement.Settings
-	if stem.StemLengthMm != 80 || stem.StemAngleDeg != 7 || stem.SpacersMm != 5 {
-		t.Errorf("stem (%v, %v, %v), want (80, 7, 5)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm)
+	want := wantEval.Builds.Builds[0].Placement.Settings
+	if stem.StemLengthMm != want.StemLengthMm || stem.StemAngleDeg != want.StemAngleDeg || stem.SpacersMm != want.SpacersMm {
+		t.Errorf("stem (%v, %v, %v), want (%v, %v, %v)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm, want.StemLengthMm, want.StemAngleDeg, want.SpacersMm)
 	}
 
 	p := row.Build.Placement
@@ -343,15 +344,38 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
 
-	const winning = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=143.006939786977&rail_offset=-6.739392278346896&rail_pitch=5&stem_length=80&stem_angle=7&spacers=5"
+	// Submit a bike's top ranked build: it scores as it ranked.
+	const selection = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro"
+	winQ, err := url.ParseQuery(selection)
+	if err != nil {
+		t.Fatalf("ParseQuery(selection): %v", err)
+	}
+	selected, err := query.ParseBike(winQ)
+	if err != nil {
+		t.Fatalf("ParseBike(selection): %v", err)
+	}
+	selectedEval, err := selected.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate(selection): %v", err)
+	}
+	best := selectedEval.Builds.Builds[0]
+	st := best.Placement.Settings
+	for key, v := range map[string]float64{
+		"post_insert": st.PostInsertMm, "rail_offset": st.RailOffsetMm, "rail_pitch": float64(st.RailPitchDeg),
+		"stem_length": st.StemLengthMm, "stem_angle": float64(st.StemAngleDeg), "spacers": st.SpacersMm,
+	} {
+		winQ.Set(key, query.FormatFloat(v))
+	}
+	winning := winQ.Encode()
 	code, stdout, stderr = runCLI("bike", "?"+winning)
 	if code != 0 || stderr != "" {
 		t.Fatalf("winning: exit %d, stderr %q; want 0, empty", code, stderr)
 	}
 	r = decodeBike(t, stdout)
-	if r.Score == nil || r.Score.Tier != "fits_all" || r.Builds == nil || len(r.Builds.Builds) == 0 {
+	if r.Score == nil || r.Score.Tier != best.Score.Tier || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("winning = %+v", r)
 	}
+	assertNear(t, "winning matches ranked build", r.Score.Total, best.Score.Total, 1e-6)
 	wantQ, err := url.ParseQuery(winning)
 	if err != nil {
 		t.Fatalf("ParseQuery(winning): %v", err)

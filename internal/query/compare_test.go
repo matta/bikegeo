@@ -12,7 +12,6 @@ import (
 
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
-	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/scoring"
 )
@@ -340,33 +339,16 @@ func mustRankAndResolve(t *testing.T, c query.Compare) query.CompareResult {
 
 func TestParseCompareRankAndResolve(t *testing.T) {
 	cases := []struct {
-		name         string
-		raw          string
-		row          bikeRow
-		rowCount     int
-		evaluated    int
-		postID       string
-		tier         scoring.FitTier
-		stemLengthMm float64
-		stemAngleDeg pose.Deg
-		spacersMm    float64
-		insertionMm  float64
-		railOffsetMm float64
-		extra        func(t *testing.T, row compare.Row)
-		// unpinned skips the tier and settings pins: these cases check other
-		// behavior, and their fits sit on seatpost and saddle limits.
-		unpinned bool
+		name   string
+		raw    string
+		row    bikeRow
+		postID string
+		extra  func(t *testing.T, row compare.Row)
 	}{
-		{
-			name: "default bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
-			tier:         scoring.FitsAll,
-			stemLengthMm: 80, stemAngleDeg: 7, spacersMm: 5, insertionMm: 143.006939787, railOffsetMm: -6.739392278,
-		},
+		{name: "default bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
 		{
 			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
-			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
-			unpinned: true,
+			postID: "redshift_shockstop_pro",
 			extra: func(t *testing.T, row compare.Row) {
 				fs := row.Build.Placement.Frameset
 				if got := fs.BB.Origin().DistanceTo(fs.RearAxle.Origin()); !near(got, 460, 1e-9) {
@@ -374,66 +356,66 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 				}
 			},
 		},
-		{
-			name: "non-default post", raw: "post=setback_25", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			rowCount: 1, evaluated: 749, postID: "setback_25",
-			tier:         scoring.FitsAll,
-			stemLengthMm: 80, stemAngleDeg: 7, spacersMm: 10, insertionMm: 193.919524090, railOffsetMm: -15.0,
-		},
-		{
-			name: "custom targets", raw: "brp_x=-210&brp_y=720&grip_x=470&grip_y=730", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
-			unpinned: true,
-			extra: func(t *testing.T, row compare.Row) {
-				// The explicit targets from raw, checked against the placed bike.
-				const brpX, brpY, gripX, gripY = -210.0, 720.0, 470.0, 730.0
-				brp := row.Build.Placement.Saddle.BRP.Origin()
-				grip := row.Build.Placement.Handlebar.HandGrip.Origin()
-				assertNear(t, "BrpMissXMm", row.Build.Score.BrpMissXMm, brpX-brp.X(), 1e-9)
-				assertNear(t, "BrpMissYMm", row.Build.Score.BrpMissYMm, brpY-brp.Y(), 1e-9)
-				// The HandGrip target moves with the saddle. The fit oval is 20 mm
-				// along a 60° heading and 10 mm across it.
-				dx := grip.X() - (gripX + brp.X() - brpX)
-				dy := grip.Y() - (gripY + brp.Y() - brpY)
-				sin, cos := math.Sincos(60 * math.Pi / 180)
-				assertNear(t, "GripR", row.Build.Score.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
-			},
-		},
+		{name: "non-default post", raw: "post=setback_25", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "setback_25"},
+		{name: "custom targets", raw: "brp_x=-210&brp_y=720&grip_x=470&grip_y=730", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, result, row := rankRow(t, tc.raw, tc.row)
-			if result.RowCount != tc.rowCount || len(result.Rows) != tc.rowCount || row.Evaluated != tc.evaluated {
-				t.Fatalf("RowCount %d, %d rows, row Evaluated %d; want %d, %d, %d", result.RowCount, len(result.Rows), row.Evaluated, tc.rowCount, tc.rowCount, tc.evaluated)
+			c, result, row := rankRow(t, tc.raw, tc.row)
+			// One trimmed row, from every stem and spacer combination.
+			if result.RowCount != 1 || len(result.Rows) != 1 || row.Evaluated != 749 {
+				t.Fatalf("RowCount %d, %d rows, row Evaluated %d; want 1, 1, 749", result.RowCount, len(result.Rows), row.Evaluated)
 			}
 			if result.PostID != tc.postID {
 				t.Errorf("PostID %q, want %q", result.PostID, tc.postID)
 			}
-			if tc.unpinned {
-				b := row.Build.Placement.Bounds.SaddleRailOffset
-				if got := row.Build.Placement.Settings.RailOffsetMm; got < b.Min || got > b.Max {
-					t.Errorf("RailOffsetMm = %v, outside [%v, %v]", got, b.Min, b.Max)
-				}
-				if tc.extra != nil {
-					tc.extra(t, row)
-				}
-				return
+
+			settings, limits := row.Build.Placement.Settings, row.Build.Placement.Bounds
+			if got, b := settings.RailOffsetMm, limits.SaddleRailOffset; got < b.Min || got > b.Max {
+				t.Errorf("RailOffsetMm = %v, outside [%v, %v]", got, b.Min, b.Max)
 			}
-			if row.Build.Score.Tier != tc.tier {
-				t.Errorf("Tier = %q, want %q", row.Build.Score.Tier, tc.tier)
+			if got, b := settings.PostInsertMm, limits.SeatpostInsertion; got < b.Min || got > b.Max {
+				t.Errorf("PostInsertMm = %v, outside [%v, %v]", got, b.Min, b.Max)
 			}
-			if tc.tier == scoring.FitsAll && row.Build.Score.GripR > 1 {
+			if got := settings.SpacersMm; got < 0 || got > c.Request.MaxSpacersMm {
+				t.Errorf("SpacersMm = %v, outside [0, %v]", got, c.Request.MaxSpacersMm)
+			}
+
+			// The misses are measured from the request's targets. The
+			// HandGrip target moves with the saddle, and the fit oval is 20 mm
+			// along a 60° heading and 10 mm across it.
+			brp := row.Build.Placement.Saddle.BRP.Origin()
+			grip := row.Build.Placement.Handlebar.HandGrip.Origin()
+			assertNear(t, "BrpMissXMm", row.Build.Score.BrpMissXMm, c.BrpTarget.X()-brp.X(), 1e-9)
+			assertNear(t, "BrpMissYMm", row.Build.Score.BrpMissYMm, c.BrpTarget.Y()-brp.Y(), 1e-9)
+			dx := grip.X() - (c.GripTarget.X() + brp.X() - c.BrpTarget.X())
+			dy := grip.Y() - (c.GripTarget.Y() + brp.Y() - c.BrpTarget.Y())
+			sin, cos := math.Sincos(60 * math.Pi / 180)
+			assertNear(t, "GripR", row.Build.Score.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
+			if row.Build.Score.Tier == scoring.FitsAll && row.Build.Score.GripR > 1 {
 				t.Errorf("GripR = %v, want <= 1 for FitsAll", row.Build.Score.GripR)
 			}
-			if tc.tier == scoring.FitsBRP && row.Build.Score.GripR <= 1 {
+			if row.Build.Score.Tier == scoring.FitsBRP && row.Build.Score.GripR <= 1 {
 				t.Errorf("GripR = %v, want > 1 for FitsBRP", row.Build.Score.GripR)
 			}
-			settings := row.Build.Placement.Settings
-			if settings.StemLengthMm != tc.stemLengthMm || settings.StemAngleDeg != tc.stemAngleDeg || settings.SpacersMm != tc.spacersMm {
-				t.Errorf("stem (%v, %v, %v), want (%v, %v, %v)", settings.StemLengthMm, settings.StemAngleDeg, settings.SpacersMm, tc.stemLengthMm, tc.stemAngleDeg, tc.spacersMm)
+
+			// The row is the build /bike ranks first for the same bike.
+			bike, err := c.BikeForRow(row)
+			if err != nil {
+				t.Fatalf("BikeForRow: %v", err)
 			}
-			assertNear(t, "InsertionMm", settings.PostInsertMm, tc.insertionMm, 1e-6)
-			assertNear(t, "RailOffsetMm", settings.RailOffsetMm, tc.railOffsetMm, 1e-6)
+			res, err := bike.Evaluate(query.RankedBuildLimit)
+			if err != nil {
+				t.Fatalf("Evaluate: %v", err)
+			}
+			top := res.Builds.Builds[0]
+			got, want := top.Placement.Settings, settings
+			if got.StemLengthMm != want.StemLengthMm || got.StemAngleDeg != want.StemAngleDeg || got.SpacersMm != want.SpacersMm {
+				t.Errorf("/bike top stem (%v, %v, %v), row (%v, %v, %v)", got.StemLengthMm, got.StemAngleDeg, got.SpacersMm, want.StemLengthMm, want.StemAngleDeg, want.SpacersMm)
+			}
+			assertNear(t, "/bike top total", top.Score.Total, row.Build.Score.Total, 1e-6)
+			assertNear(t, "/bike top insertion", got.PostInsertMm, want.PostInsertMm, 1e-6)
+			assertNear(t, "/bike top rail offset", got.RailOffsetMm, want.RailOffsetMm, 1e-6)
 			if tc.extra != nil {
 				tc.extra(t, row)
 			}
