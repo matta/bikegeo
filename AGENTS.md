@@ -4,7 +4,7 @@ This repository is a zero-dependency **Go** command-line application (`bikegeo`)
 
 ## Python
 
-**Never run bare `python` or `python3`.** Run all Python through `uv`, including one-off scripts, inline heredocs, and file-editing helpers: `uv run python script.py` or `uv run python - <<'EOF' ... EOF`. Only if `command -v uv` finds nothing may you fall back to `python3`, and say so.
+Run Python with `uv run python`, not bare `python` or `python3`. If `uv` is missing, fall back to `python3` and say so.
 
 ## Commit Messages
 
@@ -71,7 +71,7 @@ Add or change a fork by following the [ingest-fork](.agents/skills/ingest-fork/S
 
 ## One-off investigations
 
-When no existing test or program feature answers a question about geometry, a frame chart, or fitting, answer it with a temporary Go test in the package that owns the data. Call the real functions instead of restating their formulas. Never write a Python or standalone reimplementation.
+When no existing test or program feature answers a question about geometry, a frame chart, or fitting, compute the answer with the real code, usually through a temporary Go test in the package that owns the data. Never restate its formulas, in any language.
 
 - Name the file `scratch_<topic>_test.go` and its tests `TestScratch…`; the file pattern is gitignored.
 - Delete the file when you're done.
