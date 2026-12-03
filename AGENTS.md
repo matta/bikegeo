@@ -67,7 +67,7 @@ Add or change a frame by following the [ingest-frame](.agents/skills/ingest-fram
 
 ## Fork measurements
 
-Keep fork dimensions and their sources beside `internal/catalog/forks.go`. Record the catalog ID when applicable, model year or model code, wheel size, travel, axle-to-crown length and offset. Cite the manufacturer's drawing or specification page for each combination. For a workshop measurement, link the dated reading with its endpoints and fork load state. Label estimates, assumptions and gaps in the source record.
+Add or change a fork by following the [ingest-fork](.agents/skills/ingest-fork/SKILL.md) skill.
 
 ## One-off investigations
 
