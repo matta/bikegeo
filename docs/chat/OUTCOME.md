@@ -1,5 +1,9 @@
 # Suspension fork sag on frames designed around a rigid fork
 
+**Question:** Does the tool need a sag-based rule, beyond seated class sag and each maker's stated limits, to decide which forks a frame tries or how they sit?
+
+**Answer:** No. Makers' sag figures explain their charts, but they vary too much in intent to drive a general rule. Eligibility stays with each maker's stated limits plus the existing 10 mm rigid tolerance, and fit stays with seated class sag. Sag statements become recorded evidence. [Turn 04](turn04.md)
+
 Several frame makers publish charts at 20–30% fork sag. A rigid fork and a supported suspension fork can also give deliberately different handling. Keep the catalog’s seated class sag for fit and record the maker’s chart assumptions separately.
 
 ## What the catalog's frames show
@@ -48,3 +52,7 @@ In both copies of `ingest-frame/SKILL.md` under `.agents/skills` and `.claude/sk
 ```markdown
   Record the maker’s rigid A2C, reference suspension fork and stated chart sag when available. For a comparison using a catalog fork, name the variant and label the percentage as an estimate of matching length. Keep a maximum A2C or supported travel range as a compatibility limit. If an implied correction falls outside about 20–30%, ask Matt and record his ruling.
 ```
+
+## Open issues
+
+- `T04-1` (`awaiting Matt`): Drop the 20–30% implied-sag prompt from ingestion, which Matt approved in turn 01, and record sag statements only. See [turn04.md](turn04.md#1-drop-the-implied-sag-band).
