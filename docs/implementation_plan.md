@@ -29,16 +29,9 @@ Keep the lightweight Rolling-Wave cadence without heavy prompt or handoff ceremo
 - **Protect tests:** Never weaken assertions, skip cases, or refresh expected numbers just to get a green build (enforced by [TESTING.md](TESTING.md)).
 - **Risk-tiered review:** Focus human and frontier-model review on geometry math, physical invariants, state transitions, public interfaces, and test non-circularity; let automated checks carry routine refactors and wiring.
 
-## 3. Go Linting & Deterministic Guardrails
+## 3. Checks
 
-Use static analysis aggressively in `make check` while preserving zero runtime dependencies in `cmd/bikegeo` (`make boundary`).
-
-- **Run them through `golangci-lint`:** One `.golangci.yml` (config `version: "2"`) enables the linters below plus `nolintlint` and `forbidigo`. Install `golangci-lint` as an external pre-built release binary (via Homebrew or the official release script) rather than a `go.mod` `tool`, matching upstream guidance and keeping `go.mod` clean (see `docs/chat/turn03.md` at commit 6f3f90f). Upgrade the external binary when bumping `go.mod`'s Go version.
-- **Pin the external version:** The Makefile records the expected release (`v2.15.0` today). `make check` fails with the install command when `golangci-lint version` reports a different one, so every machine runs the same checks (see `docs/chat/turn04.md` at commit 6f3f90f).
-- **Catch silent footguns:** Enforce `errcheck` (no ignored errors), `staticcheck`, `exhaustive` (already wired), and stricter `go vet` analyzers (`nilness`, `unusedwrite`). Leave out `shadow`: 29 of its 32 baseline findings are routine `err` redeclarations (see `docs/chat/turn04.md` at commit 6f3f90f).
-- **Ban unexplained suppressions:** Require specific linter names and a short justification on every `//nolint` directive.
-- **Automate project rules:** Move prose-only rules into mechanical checks—starting with banning direct `math` trig calls outside `internal/pose` and `internal/survey` in non-test code, alongside existing `make boundary` and `make unsafe-entry`.
-- **Keep checks fast and local:** Every guardrail belongs in `make check` with deterministic pass/fail output.
+- **Keep checks fast and local:** Every guardrail belongs in `make check`, with deterministic pass/fail output.
 
 ## 4. Invariant Testing & Rust-Migration Readiness
 
