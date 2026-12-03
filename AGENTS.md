@@ -71,15 +71,12 @@ Add or change a fork by following the [ingest-fork](.agents/skills/ingest-fork/S
 
 ## One-off investigations
 
-When no existing test, `/bike`, or `compare` answers a question about geometry, a frame chart, or fitting, answer it with a temporary Go test in the package that owns the data. For frame charts, that package is `internal/catalog`. Never write a Python or standalone Go reimplementation.
+When no existing test, `/bike`, or `compare` answers a question about geometry, a frame chart, or fitting, answer it with a temporary Go test in the package that owns the data. Call the real functions instead of restating their formulas. Never write a Python or standalone reimplementation.
 
-- Name the file `scratch_<topic>_test.go` and its tests `TestScratch…`. The file pattern is gitignored, so it can't be committed.
-- Print results with `t.Logf`.
-- Run it with `go test -run TestScratch -v ./internal/catalog`.
+- Name the file `scratch_<topic>_test.go` and its tests `TestScratch…`; the file pattern is gitignored.
 - Delete the file when you're done.
-- Call the real placement and chart-consistency functions, and never restate geometry formulas. Published chart values stay untouched in catalog files; a temporary test may only change copies.
 - If you write the same scratch helper twice, propose promoting it into a shared test helper.
-- For a new frame chart, follow the [ingest-frame](.agents/skills/ingest-frame/SKILL.md) skill; its basis-finding test is the template for chart questions.
+- For a frame chart question, start from the [ingest-frame](.agents/skills/ingest-frame/SKILL.md) skill's basis-finding test.
 
 ## Rider Fit Provenance
 
