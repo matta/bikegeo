@@ -32,7 +32,6 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 
 - **Name the coordinate system before combining vectors:** a component displacement (insertion, setback, seatpost sag) lives in that component's invariant local coordinate system (e.g., `SeatpostLocal`), never world coordinates. State the rigid `pose.Transform` between a component's local coordinate system and the world before combining points or vectors.
 - **Do planar geometry through `pose`:** use its operations instead of angle arithmetic or raw trig. Its package doc explains how.
-- **Keep clamped joints rigid across load states:** a built bike stores clamped physical joint angles (relative turns between mating parts) so placing it in `StaticWorld` and `DynamicWorld` runs the same forward `pose.Compose` chain. Setting saddle rail pitch or bar roll against world horizontal is a clamping/fitting step in `DynamicWorld`, never a gyroscope that re-levels on unload.
 - **Define variables in plain English first:** state what each variable represents, its load state (`Static` vs. `Dynamic`), and its coordinate system before writing formulas. Drop tables and ceremony when direct prose and turtle steps say it better.
 
 ## Idiomatic Go & Encapsulation

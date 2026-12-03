@@ -7,6 +7,12 @@
 // by a mating or clamping step that checks that stage's physical invariants
 // once, so later stages can rely on them.
 //
+// A clamped joint keeps its physical angle between mating parts in every load
+// state, so the static and dynamic placements run the same chain of
+// transforms. Saddle rail pitch and bar roll are set against world horizontal
+// once, in the dynamic state, and clamped; the static placement does not
+// re-level them.
+//
 // Code outside the package reads results from readout structs with exported
 // fields, such as Placement and FittedSettings, rather than from a stage's
 // internals. Scoring and rendering therefore never rebuild a flat bag of bike
