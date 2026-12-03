@@ -78,11 +78,9 @@ When no existing test or program feature answers a question about geometry, a fr
 - If you write the same scratch helper twice, propose promoting it into a shared test helper.
 - For a frame chart question, start from the [ingest-frame](.agents/skills/ingest-frame/SKILL.md) skill's basis-finding test.
 
-## Rider Fit Provenance
+## Rider fit
 
-Before analyzing Matt's personal bike fit, read [docs/RIDER_FIT.md](docs/RIDER_FIT.md). It records his confirmed saddle and seatpost, riding observations, and the idmatch transfer from his bike with an **unsagged Redshift post** to the test jig using the **same physical saddle**. Treat these owner-confirmed facts as established; do not ask him to repeat them. Keep reported measurements, model-derived sit-bone coordinates, and untested fit preferences distinct.
-
-For Matt’s Redshift ShockStop PRO, use the manufacturer’s recommended 20% seated sag and the linkage displacement documented in [internal/catalog/seatpost_redshift_shockstop_pro.md](internal/catalog/seatpost_redshift_shockstop_pro.md). Direct measurement of seated post sag is impractical for this setup. Treat the sag fraction as a model assumption and consider the workshop measurement question settled.
+Matt's confirmed fit facts and settled measurement rulings are in [docs/RIDER_FIT.md](docs/RIDER_FIT.md). Read it before asking him about his fit, and treat what it records as established.
 
 ## Testing
 

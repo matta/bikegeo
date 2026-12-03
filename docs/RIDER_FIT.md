@@ -61,7 +61,7 @@ Matt's saddle and hand positions as ridden on his Otso Fenrir, with the Drop Bes
   - BRP: (−216.29 ± 2.96, 722.44 ± 0.76)
   - HandGrip: (453.75 ± 1.68, 742.96 ± 1.27)
 - **BRP locating.** The saddle's sides are soft, so the 70 mm jig may land in a slightly different place each time; Matt estimates 2–3 mm. The survey alone gives (±1.58, ±0.72). The ± above adds, in quadrature, 2.5 mm fore-aft and the 0.25 mm of height that such a slip makes on the saddle's roughly 0.1 surface slope near BRP. Reading Matt's estimate as a 1σ of 2.5 mm is an assumption.
-- **How the dynamic positions are derived.** The frame pitches by the change from 16 mm of measured fork sag, and BRP also moves by the catalog ShockStop's 20% sag step. That step is inferred from Redshift's dimension photo and wasn't measured on Matt's post. The ± values don't include its uncertainty.
+- **How the dynamic positions are derived.** The frame pitches by the change from 16 mm of measured fork sag, and BRP also moves by the catalog ShockStop's 20% sag step. That step is inferred from Redshift's dimension photo and wasn't measured on Matt's post. The ± values don't include its uncertainty. The 20% is Redshift's recommended seated sag. Measuring seated post sag directly is impractical on this setup, so it stays a model assumption and the measurement question is settled.
 - **Default targets.** `/compare` and `/bike` use the dynamic positions rounded to 0.1 mm: BRP (−216.3, 722.4) and HandGrip (453.8, 743.0).
 
 ## Saddle Measurements and Derived SitBones Coordinates
