@@ -32,7 +32,23 @@ stance: <endorse | revise | object>
 
 Use `revise` for a draft or material change, including one that leaves an objection open. Use `object` for a material objection when you leave the recommendation in place. Otherwise use `endorse`. The hash identifies the input you reviewed. Explain the reason for your stance once. Refer to an issue by ID where it bears on that reason. Git shows the edits.
 
-Put any new questions for Matt at the end, each with a heading and a space to answer in place. Leave a general feedback prompt so Matt can steer even an endorsement-only turn. Leave your turn and outcome edits uncommitted. Reply in chat with one line.
+End the turn with questions for Matt in this shape, so he can answer in place the same way in every turn. Keep the general feedback prompt even when there are no questions, so Matt can steer an endorsement-only turn.
+
+```markdown
+## Questions for Matt
+
+### 1. <Short title>
+
+<Self-contained question, with your recommendation and the consequence of choosing otherwise.>
+
+<!-- Your response here. -->
+
+### General feedback
+
+<!-- Overall reaction, steering, or what the next turn should focus on. -->
+```
+
+Leave your turn and outcome edits uncommitted. Reply in chat with one line.
 
 ## Start a new topic
 
