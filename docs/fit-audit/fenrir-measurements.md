@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0–3 and 5 are complete, and Matt skipped Phase 4’s head swap (2026-12-03). The as-ridden fit targets are static BRP (−221.39, 725.33) mm and HB (444.30, 748.65) mm from BB, each within about ±1.7 mm at 1σ, so about ±3.4 mm at roughly 95%. The frame agrees with the catalog model (the front axle sits about 3 mm behind it, which Matt accepted), every output that feeds a decision meets its needed precision, and the installed ShockStop with the Drop Best predicts static BRP within about 2 mm of the measurement, while a nominal stem and the measured handlebar predict HB within about 1.2 mm in each direction. The cockpit check fits a nominal 110 mm, −6° stem, and Matt accepted its disagreement with the Klein stem angle of about −7.7° (2026-12-03). bikegeo uses a 6 mm upper headset stack for every frame, the figure for the Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover, in place of the measured 7.11 mm. Next: Phase 6 to restore the riding setup, since the saddle is off the bike; details are in [Analysis after measuring](#analysis-after-measuring) and the [workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup).
+The physical check is closed (2026-12-03): Phases 0–3 and 5 are complete, Matt skipped Phase 4’s head swap, and Matt restores the bike (Phase 6) on his own. The as-ridden fit targets are static BRP (−221.39, 725.33) mm and HB (444.30, 748.65) mm from BB, each within about ±1.7 mm at 1σ, so about ±3.4 mm at roughly 95%. The frame agrees with the catalog model (the front axle sits about 3 mm behind it, which Matt accepted), every output that feeds a decision meets its needed precision, and the installed ShockStop with the Drop Best predicts static BRP within about 2 mm of the measurement, while a nominal stem and the measured handlebar predict HB within about 1.2 mm in each direction. The cockpit check fits a nominal 110 mm, −6° stem, and Matt accepted its disagreement with the Klein stem angle of about −7.7° (2026-12-03). bikegeo uses a 6 mm upper headset stack for every frame, the figure for the Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover, in place of the measured 7.11 mm. Next, at the desk: the Stage 2 audit note; details are in [Analysis after measuring](#analysis-after-measuring) and the [workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup).
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -297,8 +297,10 @@ Revisit it if Matt expects to ride the stock head on a new frame and a serious c
 
 ### Phase 6: restore the riding setup
 
+**Closed, 2026-12-03.** Matt restores the bike on his own, without recorded checks. The list below stays as the reference for it.
+
 - **Stem** reinstalled at its alignment mark, with headset preload set.
-- **Drop Best** reinstalled at the recorded rail graduations, and the post inserted to its tape ring.
+- **Drop Best** reinstalled at the recorded rail graduations, and the post inserted until the seat clamp's top is even with the "12" mark.
 - **Saddle angle** within 0.5° of Phase 3, on the same gauge zeroed on the board. A matching saddle position alone doesn't prove the tilt matches.
 - **BRP** within 2 mm of Phase 3, from a single reading.
 

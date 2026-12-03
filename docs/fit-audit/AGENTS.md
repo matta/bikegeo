@@ -9,7 +9,7 @@ This directory holds the `bikegeo` fit audit, physical Fenrir verification, and 
 | [`README.md`](README.md) | Audit method, evidence labels (`Proved`, `Tested`, `Observed`, `Measured`, `Assumed`), audit questions `T1`–`T7`, execution sequence (Phases 1–3, Stages 1–6), and stage-note structure | Overview & stage tracker |
 | [`01-definitions-and-states.md`](01-definitions-and-states.md) | Stage 1 note: code-vs-physical definitions, coordinate axes, working glossary, build inputs, static vs. dynamic load states, and `Q159`–`Q172` rulings | Stage 1 (ruled) |
 | [`brp-transfer.md`](brp-transfer.md) | Stage 3 specification: static/dynamic placement, target conversion, and saddle-to-cockpit coupling (`coupledHbTarget`), with the ShockStop sag step and `assembly.StaticTransfer` | Stage 3 (ruled) |
-| [`fenrir-measurements.md`](fenrir-measurements.md) | Stage 2 / Fenrir physical check plan: purpose, live measurement workflow, settled bike facts, known pitfalls, Phases 0–6, and post-measurement analysis | Active workshop plan & progress |
+| [`fenrir-measurements.md`](fenrir-measurements.md) | Stage 2 / Fenrir physical check plan: purpose, live measurement workflow, settled bike facts, known pitfalls, Phases 0–6, and post-measurement analysis | Workshop record; physical check closed |
 | [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md) | Raw bench and workshop measurement log: 2026-11-24 Drop Best bench readings, 2026-11-28 SQlab 610 saddle bench measurements, and `HM#` Fenrir check entries | Raw measurement log |
 | [`solver/README.md`](solver/README.md) | Usage and mathematical spec for `cmd/geosolve` (`internal/survey` & `internal/survey/fenrir`), the 3D least-squares workshop metrology solver | Diagnostic solver guide |
 
