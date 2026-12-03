@@ -13,6 +13,7 @@ Keep empirical provenance and active working plans in Markdown, and move behavio
 - **Short `WORKFLOW.md`:** Keep a lifecycle checklist (plan, atomic commits, risk-tiered review, delete the plan on acceptance). Drop the prompt bank, model-name table, and handoff template.
 - **Code wins over prose:** When a test or doc comment disagrees with behavioral prose (such as `DESIGN.md` or workflow notes), fix the code or delete the prose; never keep both and reconcile them by hand. Empirical provenance records are data, not behavioral prose—verify them against primary sources instead.
 - **Use `docs/chat` for hard design questions:** Iterate complex design issues through this cross-agent protocol, then apply the adopted outcome and archive the thread.
+- **Apply existing rules instead of restating them:** Before adding a rule, check whether one already implies it. If so, follow that rule and add nothing. Add a rule only when none covers the case, and write it in general form, folding in any narrower rule it replaces.
 - **Encode repeated mistakes as checks:** Turn recurring review catches into automated linters, `Makefile` checks, or invariant tests instead of adding narrative rules to `AGENTS.md`.
 - **No unrequested standalone notes:** Remove stale design notes once their behavior is covered by tests, and do not add permanent status logs or changelogs.
 
