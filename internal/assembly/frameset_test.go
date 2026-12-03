@@ -223,6 +223,57 @@ func TestPlaceFramesetAndForkSpecRejectInvalidInputs(t *testing.T) {
 	}
 }
 
+// TestPlaceFramesetHandCalculatedFrontEnd checks the direction and sign of
+// every step of the front-end chain on a frame solvable by hand: a 60° head
+// tube, with the BB drop chosen so the axles are already level in FrameLocal.
+func TestPlaceFramesetHandCalculatedFrontEnd(t *testing.T) {
+	// From BB, with (cos 60°, sin 60°) = (0.5, 0.8660254037844386):
+	//   head tube top     (400, 600)
+	//   head tube bottom  top + 100 × (0.5, −0.866) = (450, 513.397460)
+	//   lower cup bottom  + 10 × (0.5, −0.866)      = (455, 504.737206)
+	//   steerer base      + 490 × (0.5, −0.866)     = (700, 80.384758)
+	//   front axle        + 40 × (0.866, 0.5)       = (734.641016, 100.384758)
+	//   rear axle         (−√(450² − drop²), drop), drop = front axle height
+	//   seat tube top     490 × (−cos 75°, sin 75°)
+	//   trail             (372 × 0.5 − 40) / 0.866  = 168.586279
+	const drop = 100.3847577293368
+	frame := fenrirSizeLFrame()
+	frame.ReachMm = 400
+	frame.StackMm = 600
+	frame.HeadTubeAngleDeg = 60
+	frame.HeadTubeLengthMm = 100
+	frame.SeatTubeAngleDeg = 75
+	frame.SeatTubeLengthMm = 490
+	frame.BbDropMm = drop
+	frame.ChainstayMm = 450
+	cup := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 10}
+	fork := testForkSetup{Spec: testForkSpec{StaticA2cMm: 490, RakeMm: 40, Steerer: parts.SteererTapered}}
+
+	placed, err := placeFrameset(frame, cup, fork, assembly.WheelSetup{RadiusMm: 372})
+	if err != nil {
+		t.Fatalf("PlaceFrameset: %v", err)
+	}
+
+	assertNear(t, "pitch", float64(placed.PitchDeg()), 0, 1e-9)
+	for _, tc := range []struct {
+		name         string
+		got          pose.Point
+		wantX, wantY float64
+	}{
+		{"head tube top", placed.HeadTubeTop.Origin(), 400, 600},
+		{"head tube bottom", placed.HeadTubeBottom.Origin(), 450, 513.397460},
+		{"lower cup bottom", placed.LowerCupBottom.Origin(), 455, 504.737206},
+		{"fork steerer base", placed.ForkSteererBase.Origin(), 700, 80.384758},
+		{"front axle", placed.FrontAxle.Origin(), 734.641016, 100.384758},
+		{"rear axle", placed.RearAxle.Origin(), -438.660347, 100.384758},
+		{"seat tube top", placed.SeatTubeTop.Origin(), -126.821332, 473.303655},
+	} {
+		assertNear(t, tc.name+" X", tc.got.X(), tc.wantX, 1e-6)
+		assertNear(t, tc.name+" Y", tc.got.Y(), tc.wantY, 1e-6)
+	}
+	assertNear(t, "trail", placed.TrailMm(), 168.586279, 1e-6)
+}
+
 func TestPlaceFramesetExactlyLevelPitch(t *testing.T) {
 	frame := fenrirSizeLFrame()
 	frame.HeadTubeAngleDeg = 90

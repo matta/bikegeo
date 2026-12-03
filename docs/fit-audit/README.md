@@ -1,6 +1,6 @@
 # Method for auditing bikegeo fit
 
-**Stage 2 is next.** The measured SQlab saddle and level dynamic fit are in place. Stages 1 and 3 are ruled. The Fenrir physical check, which gated the remaining Milestone 6 changes with the rest of Stage 2, is closed (2026-12-03); the Stage 2 note is still to be written. See the [Fenrir measurement plan](fenrir-measurements.md).
+**Stage 2 is written (2026-12-03).** The forward placement math holds, and the model's static Fenrir agrees with the measured bike (T4). The remaining Milestone 6 slices are next. Matt ruled that the fit targets' stated uncertainty includes how repeatably BRP can be located on the saddle. Stages 1 and 3 are ruled, and the Fenrir physical check is closed. See the [Stage 2 note](02-forward-placement.md).
 
 The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking before Matt uses it to specify a custom frame. It has three outcomes:
 
@@ -81,7 +81,7 @@ Finish settling the physical geometry and domain rules before writing the new mo
 | Stage | Note | Status | Open questions to settle |
 | --- | --- | --- | --- |
 | 1. Definitions, coordinates, and load states | [`01-definitions-and-states.md`](01-definitions-and-states.md) | Ruled (Q159–Q172) | None. The Fenrir check measures the saddle directly with the FAIR Drop Best installed, so the adapter's model can't affect the fit targets. |
-| 2. Forward placement & Fenrir check | `02-forward-placement.md` · [`fenrir-measurements.md`](fenrir-measurements.md) | **Next** | Verify forward placement math and compare Matt’s static Fenrir measurements with the matching installed components (T4). |
+| 2. Forward placement & Fenrir check | [`02-forward-placement.md`](02-forward-placement.md) · [`fenrir-measurements.md`](fenrir-measurements.md) | Written (T2, T4 hold) | None. The fit targets' stated uncertainty includes BRP locating repeatability. |
 | 3. Measurement, transfer, and coupling | [`brp-transfer.md`](brp-transfer.md) | Ruled (Q159, Q160, Q169, Q172) | Specified in [`brp-transfer.md`](brp-transfer.md) and implemented by `Build.Place` and `assembly.StaticTransfer`. |
 
 ### Phase 2: Implement the ruled model slices (`WORKFLOW.md`)

@@ -52,14 +52,15 @@ Matt confirmed these facts on 2026-11-28. The question had already come up sever
 
 ## Measured Positions on the Fenrir
 
-Matt's saddle and hand positions as ridden on his Otso Fenrir, with the Drop Best installed, from the workshop survey of readings taken 2026-11-29 through 2026-12-01. These are the current fit targets. Coordinates are millimeters from BB, X forward and Y up, and ± is 1σ. [Fenrir physical check](fit-audit/fenrir-measurements.md) · [Measured session](../internal/measurements/fenrir.go)
+Matt's saddle and hand positions as ridden on his Otso Fenrir, with the Drop Best installed, from the workshop survey of readings taken 2026-11-29 through 2026-12-01. These are the current fit targets. Coordinates are millimeters from BB, X forward and Y up, and ± is 1σ. The BRP ± includes how repeatably BRP can be located on the saddle. [Fenrir physical check](fit-audit/fenrir-measurements.md) · [Measured session](../internal/measurements/fenrir.go)
 
 - **Static** (no rider, fork and ShockStop at full extension), the state that was measured:
-  - BRP: (−221.39 ± 1.58, 725.33 ± 0.72)
+  - BRP: (−221.39 ± 2.96, 725.33 ± 0.76)
   - HandGrip, 80 mm in from each cut bar end of the Persuader: (444.30 ± 1.68, 748.65 ± 1.27)
 - **Dynamic** (seated sag), calculated from the static positions:
-  - BRP: (−216.29 ± 1.58, 722.44 ± 0.72)
+  - BRP: (−216.29 ± 2.96, 722.44 ± 0.76)
   - HandGrip: (453.75 ± 1.68, 742.96 ± 1.27)
+- **BRP locating.** The saddle's sides are soft, so the 70 mm jig may land in a slightly different place each time; Matt estimates 2–3 mm. The survey alone gives (±1.58, ±0.72). The ± above adds, in quadrature, 2.5 mm fore-aft and the 0.25 mm of height that such a slip makes on the saddle's roughly 0.1 surface slope near BRP. Reading Matt's estimate as a 1σ of 2.5 mm is an assumption.
 - **How the dynamic positions are derived.** The frame pitches by the change from 16 mm of measured fork sag, and BRP also moves by the catalog ShockStop's 20% sag step. That step is inferred from Redshift's dimension photo and wasn't measured on Matt's post. The ± values don't include its uncertainty.
 - **Default targets.** `/compare` and `/bike` use the dynamic positions rounded to 0.1 mm: BRP (−216.3, 722.4) and HandGrip (453.8, 743.0).
 
