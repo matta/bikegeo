@@ -15,7 +15,7 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 - **Define semantics first:** before proposing names for a non-obvious concept, state in plain English what it is and does, and discuss conversationally before locking in names.
 - **Use real English and domain meanings:** never repurpose an existing word with a non-standard meaning (for example, calling discrete part options "stock" in cycling).
 - **Don't force one prefix across every layer:** name each role for what it represents, and omit adjectives when plain prose is already clear.
-- **Avoid vague or architecture-leaking names:** confine generic terms (`Catalog`, `Candidate`) to their natural roles and don't bake incidental implementation choices into names.
+- **Avoid vague or architecture-leaking names:** use generic words only in their natural role, and keep incidental implementation choices out of names.
 - **Match part of speech to role:** functions are accurate verbs; URL query keys, state keys, and data fields are nouns (never verb+noun commands like `try_bars`).
 - **Use descriptive names in math too:** no single-letter placeholders or cryptic abbreviations, in code or in prose.
 - **Explain rationale in plain English, never cite `Q#` or `Slice #`:** code comments and docstrings should state physical or engineering reasons directly so a file is readable in isolation without cross-referencing decision logs.
