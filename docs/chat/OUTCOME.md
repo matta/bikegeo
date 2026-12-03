@@ -88,7 +88,3 @@ Add to root `AGENTS.md` under `## Output Formatting`:
 ```markdown
 Use bullet lists (`- **Label:** ...`), never Markdown tables, in docs and chat replies. Matt reads Markdown as raw text.
 ```
-
-## Open issues
-
-- `T02-1` (`awaiting Matt`): Where to keep the unrecorded fork-sag feedback in the untracked `docs/chat/turn05.md` before deleting that file. See [turn02.md](turn02.md#1-save-the-stray-fork-sag-feedback).
