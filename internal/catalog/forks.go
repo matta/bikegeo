@@ -153,14 +153,14 @@ var (
 		ID: "sid_100", Name: "RockShox SID 100mm", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 506, RakeMm: 44}, {StaticA2cMm: 506, RakeMm: 51}},
 	} // catalog
-	sidD1110 = Fork{
+	sidD1_110 = Fork{
 		ID: "sid_d1_110", Name: "RockShox SID D1 110mm", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 521, RakeMm: 44}},
 	} // published (fork_rockshox_sid.md)
 	// Matt's SID D1 110 as it rests on his Fenrir, 6.5 mm short of the
 	// published length, from the 2026-11-30 workshop survey. It is placed at
 	// the 110 mm class's 15% sag, against his measured 14.5%.
-	sidD1110Fenrir = Fork{
+	sidD1_110Fenrir = Fork{
 		ID: "sid_d1_110_fenrir", Name: "RockShox SID D1 110mm, as measured on Matt's Fenrir", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{
 			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
@@ -206,7 +206,7 @@ func Forks() []Fork {
 	return []Fork{
 		sunliner440, surlyEcr468, firestarterDeluxe483, surlyKrampus483,
 		sklarSteel485, enveMountainBoost, lithicCarbonMountain,
-		sid100, sidD1110, sidD1110Fenrir, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
+		sid100, sidD1_110, sidD1_110Fenrir, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
 		fox34SL130, fox34_130, fox36SL130,
 	}
 }

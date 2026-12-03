@@ -42,7 +42,7 @@ func fairlightHolt2() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{pike120, sid100},
+		Forks: []Fork{pike120, sidD1_110, sid100},
 		// published
 		Sizes: family.sizes(
 			publishedSize{

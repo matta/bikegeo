@@ -43,7 +43,7 @@ func revelElJefe() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{sid120, sid100, fox34_130},
+		Forks: []Fork{sid120, sidD1_110, sid100, fox34_130},
 		// published
 		Sizes: family.sizes(
 			publishedSize{

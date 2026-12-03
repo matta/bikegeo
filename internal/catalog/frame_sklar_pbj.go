@@ -45,7 +45,7 @@ func sklarPbj() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{sklarSteel485, sid100, fox34_120},
+		Forks: []Fork{sklarSteel485, sid100, sidD1_110, fox34_120},
 		// published
 		Sizes: family.sizes(
 			publishedSize{

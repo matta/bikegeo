@@ -419,8 +419,8 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 // other compare test ranks trimmed frames.
 func TestParseCompareDefaultAllFrames(t *testing.T) {
 	result := mustRankAndResolve(t, mustParseCompare(t, ""))
-	if result.RowCount != 1365 || result.Evaluated != 1022385 || len(result.Rows) != 17 {
-		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 1365, 1022385, 17", result.RowCount, result.Evaluated, len(result.Rows))
+	if result.RowCount != 1423 || result.Evaluated != 1065827 || len(result.Rows) != 17 {
+		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 1423, 1065827, 17", result.RowCount, result.Evaluated, len(result.Rows))
 	}
 	if result.PostID != "redshift_shockstop_pro" {
 		t.Errorf("PostID %q, want redshift_shockstop_pro", result.PostID)
@@ -581,7 +581,7 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	for _, f := range query.CatalogFrames() {
 		forks += len(f.Forks)
 	}
-	if forks != 216 {
-		t.Errorf("catalog frames carry %d fork variants, want 216", forks)
+	if forks != 230 {
+		t.Errorf("catalog frames carry %d fork variants, want 230", forks)
 	}
 }

@@ -42,7 +42,7 @@ func binaryKinetik() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{fox34_120, sid100},
+		Forks: []Fork{fox34_120, sidD1_110, sid100},
 		// published
 		Sizes: family.sizes(
 			publishedSize{

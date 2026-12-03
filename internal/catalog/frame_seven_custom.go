@@ -52,7 +52,7 @@ func sevenCustom() Frame {
 			SeatTubeLengthMm:   0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{enveMountainBoost, sid100, fox34_120},
+		Forks: []Fork{enveMountainBoost, sid100, sidD1_110, fox34_120},
 		// published
 		Sizes: family.sizes(
 			publishedSize{
