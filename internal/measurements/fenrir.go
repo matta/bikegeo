@@ -138,20 +138,43 @@ func fenrirFrameset() (*assembly.Frameset, error) {
 		assembly.WheelSetup{RadiusMm: fenrirWheelRadiusMm})
 }
 
-// fenrirSeatpost is the installed Redshift ShockStop PRO 27.2 × 350 mm with
-// the FAIR Drop Best, from its bench readings
-// (internal/catalog/seatpost_redshift_shockstop_pro_drop_best.md). The
-// transfer reads only its sag step, a model assumption taken from Redshift's
-// linkage rather than a session reading
-// (internal/catalog/seatpost_redshift_shockstop_pro.md).
+// Redshift ShockStop PRO shaft and linkage constants shared between the stock
+// post in the catalog and Matt's Drop Best assembly.
+const (
+	// ShockStopMinInsertionMm is the minimum insertion matching the 100 mm
+	// Cane Creek ST27316 shim (published).
+	ShockStopMinInsertionMm = 100.0
+	// ShockStopSagAlongShaftMm and ShockStopSagRearwardMm are the
+	// parallelogram linkage's chord at 20% of its 35 mm travel, in
+	// SeatpostLocal (+X up the shaft, +Y rearward perpendicular to it),
+	// inferred from Redshift's dimension photo. The head translates without
+	// tilting, so everything clamped to it moves by this step.
+	ShockStopSagAlongShaftMm = -4.3
+	ShockStopSagRearwardMm   = 5.5
+)
+
+// FenrirSeatpost returns the installed Redshift ShockStop PRO 27.2 × 350 mm
+// with the FAIR Drop Best bolted onto the linkage head in place of Redshift's
+// clamp, from the 2026-11-24 bench readings
+// (internal/catalog/seatpost_redshift_shockstop_pro_drop_best.md). Both the
+// catalog entry and the 2026-11-30 session transfer (which uses its sag step,
+// internal/catalog/seatpost_redshift_shockstop_pro.md) read from here.
+func FenrirSeatpost() parts.LinkagePost {
+	post, err := fenrirSeatpost()
+	if err != nil {
+		panic(fmt.Sprintf("measurements: invalid Fenrir Drop Best seatpost: %v", err))
+	}
+	return post
+}
+
 func fenrirSeatpost() (parts.LinkagePost, error) {
 	return parts.NewLinkagePost(
-		357.0, // total length: shaft bottom to rail-clamp center
-		100.0, // minimum insertion
-		260.0, // maximum insertion: Redshift's drawing
-		37.1,  // static setback
-		45.0,  // rail clamp length
-		-4.3,  // sag along the shaft: 4.3 mm down
-		5.5,   // sag rearward, perpendicular to the shaft
+		357.0,                    // measured (2026-11-24): shaft bottom to rail-clamp center, along the shaft
+		ShockStopMinInsertionMm,  // published: matches the 100 mm Cane Creek ST27316 shim
+		260.0,                    // published: Redshift's 350 mm drawing, shaft bottom to linkage flare
+		37.1,                     // derived from 2026-11-24 bench readings: rail-clamp center behind the shaft centerline
+		45.0,                     // measured (2026-11-24): rail clamp length
+		ShockStopSagAlongShaftMm, // inferred: sag along the shaft, 4.3 mm down
+		ShockStopSagRearwardMm,   // inferred: sag rearward, perpendicular to the shaft
 	)
 }

@@ -63,10 +63,7 @@ func TestFenrirHandlebarRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FenrirFrameset: %v", err)
 	}
-	post, err := measurements.FenrirSeatpost()
-	if err != nil {
-		t.Fatalf("FenrirSeatpost: %v", err)
-	}
+	post := measurements.FenrirSeatpost()
 	// The saddle, its clamping, the spacers and the stem are illustrative:
 	// the session didn't record the stem, and the bar is leveled in the
 	// dynamic state whatever its clamp heading, so none of them move the

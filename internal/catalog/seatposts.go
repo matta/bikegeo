@@ -44,19 +44,6 @@ const (
 	genericPostMinInsertionMm = 100.0
 )
 
-// The Redshift ShockStop PRO's shaft and linkage, shared by the stock post and
-// the post with the FAIR Drop Best, which bolts rigidly onto the same head.
-const (
-	// catalog: matches the 100 mm Cane Creek ST27316 shim
-	shockStopMinInsertionMm = 100.0
-	// inferred: the parallelogram linkage's chord at 20% of its 35 mm travel,
-	// in SeatpostLocal (+X up the shaft, +Y rearward perpendicular to it),
-	// measured from Redshift's dimension photo. The head translates without
-	// tilting, so everything clamped to it moves by this step.
-	shockStopSagAlongShaftMm = -4.3
-	shockStopSagRearwardMm   = 5.5
-)
-
 func mustRigidPost(total, minIns, maxIns, setback, clampLen float64) parts.RigidPost {
 	p, err := parts.NewRigidPost(total, minIns, maxIns, setback, clampLen)
 	if err != nil {
@@ -106,23 +93,23 @@ func Seatposts() []Seatpost {
 			Name: "Redshift ShockStop PRO (7 mm static setback, 20% sag step)",
 			Part: mustLinkagePost(
 				350.0, // catalog
-				shockStopMinInsertionMm,
+				measurements.ShockStopMinInsertionMm,
 				250.0, // illustrative: 100 mm linkage stack height
 				7.0,   // catalog: published rest offset
 				30.0,  // illustrative
-				shockStopSagAlongShaftMm,
-				shockStopSagRearwardMm,
+				measurements.ShockStopSagAlongShaftMm,
+				measurements.ShockStopSagRearwardMm,
 			),
 		},
 		// Matt's installed post: the same ShockStop PRO 27.2 × 350 mm with the
 		// FAIR Drop Best bolted onto the linkage head in place of Redshift's
-		// clamp, as measured on the bench (measurements.Fenrir2026_11_30).
+		// clamp, from the 2026-11-24 bench readings (measurements.FenrirSeatpost).
 		// seatpost_redshift_shockstop_pro_drop_best.md gives the readings and
 		// their closure checks.
 		{
 			ID:   "redshift_shockstop_pro_drop_best",
 			Name: "Redshift ShockStop PRO + FAIR Drop Best (37 mm static setback, 20% sag step)",
-			Part: measurements.Fenrir2026_11_30().Seatpost,
+			Part: measurements.FenrirSeatpost(),
 		},
 	}
 }

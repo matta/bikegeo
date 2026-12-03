@@ -8,7 +8,7 @@ Put Matt's installed post into the catalog so the Fenrir can be built in `/bike`
 
 ## Done
 
-- **Catalog entry.** `redshift_shockstop_pro_drop_best`, a `parts.LinkagePost`: 357 mm long, 100–260 mm insertion, 37.1 mm static setback, 45 mm clamp, and the stock post's (−4.3, +5.5) mm sag step. The stock `redshift_shockstop_pro` entry and the default seatpost are unchanged. [Catalog entry](../../internal/catalog/seatposts.go)
+- **Catalog entry.** `redshift_shockstop_pro_drop_best`, a `parts.LinkagePost`: 357 mm long, 100–260 mm insertion, 37.1 mm static setback, 45 mm clamp, and the stock post's (−4.3, +5.5) mm sag step. The stock `redshift_shockstop_pro` entry and the default seatpost are unchanged. [Bench dimensions](../../internal/measurements/fenrir.go) · [Catalog entry](../../internal/catalog/seatposts.go)
 - **Source record.** The bench readings, derivations, closure checks, and installed reference marks are in the [Drop Best source record](../../internal/catalog/seatpost_redshift_shockstop_pro_drop_best.md). The raw readings are in the [bench log](fenrir-measurements-manual.md).
 - **Survey transfer.** The Fenrir reconciliation and the 2026-11-30 session record now name this post. They read only its sag step, the same as the stock post's, so the fit targets didn't change.
 
