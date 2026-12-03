@@ -89,7 +89,7 @@ Finish settling the physical geometry and domain rules before writing the new mo
 With the package-sealing and delegation refactor complete, once Stage 2 (including the Fenrir check) finishes, plan and implement the Milestone 6 physical-model slices under [`WORKFLOW.md`](../WORKFLOW.md) (Horizon 2 → Horizon 3):
 
 - **Done:** Runtime coordinate-system (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`, plus per-part local systems), affine (`Point` vs. `Vector`), fluent turtle `Pose`, and rigid `Transform` enforcement in `internal/pose`, plus package-sealed component delegation (`internal/bounds`, `internal/parts`, `internal/assembly`, `internal/scoring`) and rigidly clamped saddle and handlebar orientation across `Static` and `Dynamic` placements (`Build.Place`), seated fork sag per travel class (Q161) with Matt's SID D1 110 in `Travel110`, T5 saddle-to-cockpit coupling (`FitTarget.CoupledHandGrip`), and one measured handlebar (Tumbleweed Persuader 20°).
-- **Done:** Saddle-rail proximity warnings on `/compare` and `/bike`. See [Web Surfaces](../DESIGN.md#web-surfaces-internalweb-internalquery).
+- **Done:** Saddle-rail proximity warnings on `/compare` and `/bike`. See `postInsertionWarning` in [internal/web/web.go](../../internal/web/web.go).
 - **Done:** `/compare`, `/bike` and the CLI default to Matt's as-ridden Fenrir fit targets and the `geosolve` Fenrir clamp-to-grip handlebar (`(−58.68, +35.99) mm` static).
 - **Next:** Seatpost option fitting.
 - **Done:** `BRP.x` terminology (Q171) across `/compare`, `/bike`, CLI help and JSON, SVG labels, and project documentation. Setback denotes the seatpost dimension.

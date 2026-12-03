@@ -51,14 +51,18 @@ type BikeForkOption struct {
 // Keeping raw numbers allows error pages to echo rejected values while
 // Bike.Assemble validates and clamps the physical parts.
 type BikeParams struct {
-	ForkA2cMm     float64
-	LowerCupMm    float64
-	SagPct        float64
-	SpacersMm     float64
-	StemLengthMm  float64
-	StemAngleDeg  pose.Deg
-	PostInsertMm  float64
-	RailOffsetMm  float64
+	ForkA2cMm    float64
+	LowerCupMm   float64
+	SagPct       float64
+	SpacersMm    float64
+	StemLengthMm float64
+	StemAngleDeg pose.Deg
+	PostInsertMm float64
+	RailOffsetMm float64
+	// RailPitchDeg is the submitted build's saddle rail heading in
+	// DynamicWorld, defaulting to the saddle's level installation. The
+	// submitted build is placed and scored at it; automatic fits ignore it
+	// and level the saddle.
 	RailPitchDeg  pose.Deg
 	WheelRadiusMm float64
 }
