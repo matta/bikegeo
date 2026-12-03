@@ -12,7 +12,6 @@ This directory holds the `bikegeo` fit audit, physical Fenrir verification, and 
 | [`fenrir-measurements.md`](fenrir-measurements.md) | Stage 2 / Fenrir physical check plan: purpose, live measurement workflow, settled bike facts, known pitfalls, Phases 0–6, and post-measurement analysis | Active workshop plan & progress |
 | [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md) | Raw bench and workshop measurement log: 2026-11-24 Drop Best bench readings, 2026-11-28 SQlab 610 saddle bench measurements, and `HM#` Fenrir check entries | Raw measurement log |
 | [`solver/README.md`](solver/README.md) | Usage and mathematical spec for `cmd/geosolve` (`internal/survey` & `internal/survey/fenrir`), the 3D least-squares workshop metrology solver | Diagnostic solver guide |
-| [`redshift-drop-best-plan.md`](redshift-drop-best-plan.md) | Plan for the Redshift ShockStop PRO + FAIR Drop Best catalog post and its saddle prediction against the Fenrir survey | Active (BRP prediction done; HB waits on Phase 5) |
 
 ## Directory-Specific Rules
 
