@@ -16,7 +16,7 @@ The on-bike check found the fork resting short of full extension. The 2026-11-30
 
 The identifiers in [forks.go](forks.go) group forks by travel. A model year and wheel size matter when choosing a specification for a particular fork.
 
-- **`sid_d1_110`:** 110 mm travel, 521 mm axle to crown, 44 mm offset. Matt's installed fork, from the D1 table above. [2024 RockShox specifications, p. 25](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2024-front-suspension-specifications.pdf#page=25)
+- **`sid_d1_110`:** 110 mm travel, 521 mm axle to crown, 44 mm offset. Matt's installed fork, from the D1 list above. [2024 RockShox specifications, p. 25](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2024-front-suspension-specifications.pdf#page=25)
 - **`sid_d1_110_fenrir`:** 110 mm travel, 514.5 mm axle to crown, 44 mm offset. Matt's installed fork as it rests on his Fenrir, from the 2026-11-30 workshop survey, with RockShox's offset. [Session values](../measurements/fenrir.go)
 - **`sid_100`:** 100 mm travel, 506 mm axle to crown, 44 mm offset. Matches the 29-inch SID **SL** Ultimate 3P, `FS-SIDS-ULT3-D1`, with 32 mm upper tubes. [2024 RockShox specifications, p. 24](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2024-front-suspension-specifications.pdf#page=24)
 - **`sid_100`:** 100 mm travel, 506 mm axle to crown, 51 mm offset. Matches the 2017 29-inch SID with a 15 × 100 mm axle and the 51 mm offset option. [2017 RockShox specifications, SID table](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2017-front-suspension-oil-air-coil-specifications-french.pdf)
