@@ -109,3 +109,5 @@ Follow [docs/TESTING.md](docs/TESTING.md) for where expected values come from, w
 ## Output Formatting
 
 No LaTeX or MathJax; the chat UI doesn't render it. Write formulas in plain text or inline code, with Unicode symbols (`±1.0 mm`, `70.0°`).
+
+Use bullet lists (`- **Label:** ...`), never Markdown tables, in docs and chat replies. Matt reads Markdown as raw text.
