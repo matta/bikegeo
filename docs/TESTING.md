@@ -1,6 +1,6 @@
 # Testing Guidelines
 
-How tests in this repository should choose their inputs, where their expected values come from, and what to do when one fails. AGENTS.md covers the mechanics: browserless `httptest` + `goquery` web tests, CLI tests on JSON, scratch tests for one-off questions.
+How tests in this repository should choose their inputs, where their expected values come from, and what to do when one fails.
 
 ## Core principle
 
@@ -71,6 +71,12 @@ Pins added before a refactor to show that behavior didn't change are temporary s
 - **Never change an expected value just to make a test pass.** If the new value is correct, the commit says why, with reference to the requirement, the measurement, or the physics.
 - **A test that fails for a reason unrelated to its name has a bug.** Fix its coupling, usually by giving it its own inputs or asserting a relationship, rather than refreshing its literal.
 - **If fixing a test is always "paste the new output", it costs more than it protects.** Rewrite it or delete it.
+
+## Mechanics
+
+- **Web tests are browserless:** serve each request through `web.New().ServeHTTP` with `httptest`, and read the HTML with `goquery` selectors.
+- **CLI tests read JSON:** assert on the JSON the subcommands print, not on its formatting.
+- **One-off questions:** use a scratch test, as AGENTS.md "One-off investigations" describes.
 
 ## Review checklist
 

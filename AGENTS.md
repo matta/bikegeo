@@ -84,10 +84,7 @@ Matt's confirmed fit facts and settled measurement rulings are in [docs/RIDER_FI
 
 ## Testing
 
-Follow [docs/TESTING.md](docs/TESTING.md) for where expected values come from, which inputs a test uses, and when exact pins are right. When a test fails after a data or default change, fix its coupling; don't refresh its literal.
-
-- Web tests are browserless: `httptest` (set `req.Host = "127.0.0.1:8080"`) → `web.New().ServeHTTP` → `goquery` selectors. No Playwright or Selenium.
-- CLI tests assert on the JSON the `compare` and `bike` subcommands print, not on formatting.
+Follow [docs/TESTING.md](docs/TESTING.md) when writing, changing, or fixing a test.
 
 ## Output Formatting
 
