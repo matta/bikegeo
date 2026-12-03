@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
 )
 
@@ -115,22 +116,13 @@ func Seatposts() []Seatpost {
 		},
 		// Matt's installed post: the same ShockStop PRO 27.2 × 350 mm with the
 		// FAIR Drop Best bolted onto the linkage head in place of Redshift's
-		// clamp. Length, setback, and clamp footprint are bench measurements
-		// of the assembled post. The shaft and linkage are the stock post's.
+		// clamp, as measured on the bench (measurements.Fenrir2026_11_30).
 		// seatpost_redshift_shockstop_pro_drop_best.md gives the readings and
 		// their closure checks.
 		{
 			ID:   "redshift_shockstop_pro_drop_best",
 			Name: "Redshift ShockStop PRO + FAIR Drop Best (37 mm static setback, 20% sag step)",
-			Part: mustLinkagePost(
-				357.0, // measured: shaft bottom to rail-clamp center, along the shaft
-				shockStopMinInsertionMm,
-				260.0, // catalog: Redshift's 350 mm drawing, shaft bottom to linkage flare
-				37.1,  // derived from bench readings: rail-clamp center behind the shaft centerline
-				45.0,  // measured
-				shockStopSagAlongShaftMm,
-				shockStopSagRearwardMm,
-			),
+			Part: measurements.Fenrir2026_11_30().Seatpost,
 		},
 	}
 }

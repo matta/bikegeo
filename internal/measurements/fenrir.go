@@ -19,6 +19,9 @@ type FenrirSession struct {
 	Fit FitLandmarks
 	// Handlebar is the Tumbleweed Persuader 20° as clamped on the bike.
 	Handlebar parts.Handlebar
+	// Seatpost is the installed Redshift ShockStop PRO 27.2 × 350 mm with the
+	// FAIR Drop Best adapter, from its bench readings.
+	Seatpost parts.LinkagePost
 	// ForkStaticA2cMm and ForkRakeMm are the installed 110 mm RockShox SID as
 	// it rests on the bike: the survey's solved axle to crown and the
 	// published offset.
@@ -96,6 +99,7 @@ func fenrirSession() (FenrirSession, error) {
 			HandGrip: transfer.FramePoint(bounds.UnsafeStaticPoint(fenrirStaticGripXMm, fenrirStaticGripYMm)),
 		},
 		Handlebar:       bar,
+		Seatpost:        post,
 		ForkStaticA2cMm: fenrirForkA2cMm,
 		ForkRakeMm:      fenrirForkRakeMm,
 	}, nil
