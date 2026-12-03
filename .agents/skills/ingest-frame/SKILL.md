@@ -29,10 +29,10 @@ Gather:
 - **The launch-era page,** only when the live site lacks what you need. The Wayback Machine (`https://web.archive.org/web/<year>/<url>`) shows the chart the frame launched with, usually drawn for the fork it first shipped with. Use it only when necessary, and sparingly, to avoid loading the service.
 - **The parts' own specs:** the fork maker's A2C and offset for each dropout position, and the specified headset's lower cup stack. For discontinued parts, use archived pages only when no live source exists.
 
-Write `internal/catalog/frame_<id>.md` before any Go. Copy the section shape of `frame_otso_fenrir_stainless.md`, but write rows as bullet lists rather than Markdown tables (Matt reads records as raw text; `frame_surly_krampus.md` is a bullet-style example):
+Write `internal/catalog/frame_<id>.md` before any Go. Copy the section shape of `frame_otso_fenrir_stainless.md`, writing its rows as bullet lists (`frame_surly_krampus.md` is a bullet-style example):
 
 - **Sources:** each URL, what it holds, the date you read it, and the saved file in `sources/` or an archived copy when one exists.
-- **Published geometry:** the chart transcribed as printed. Ranges stay ranges, typos stay typos, and units and digits stay as shown. Add one table per copy that differs, or list the differences.
+- **Published geometry:** the chart transcribed as printed. Ranges stay ranges, typos stay typos, and units and digits stay as shown. Add one list per copy that differs, or list the differences.
 - **Published specs:** the frame spec lines, verbatim.
 - **Component specs:** fork positions, headset cup stack, and which fork shipped when.
 - **Discrepancies:** every disagreement between sources.
@@ -112,5 +112,5 @@ The `/compare` page's labels count the catalog on their own (Q124). Don't edit D
 ### 6. Verify
 
 - `go test ./internal/catalog` passes, including `TestEveryChartIsConsistent` and `TestFrameStructure`.- `make pre-commit` passes.
-- The record's Catalog values table matches the Go file, value for value and label for label.
+- The record's Catalog values section matches the Go file, value for value and label for label.
 - In the `bikegeo` preview, `/bike?frame=<id>` and `/bike?frame=<id>&fork=basis` render, and the Chart Basis Fork readout's wheelbase is close to the published one. The new frame appears on `/compare`.
