@@ -25,10 +25,6 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 - **One home for each package comment:** put it in `<pkg>.go` when that file exists, otherwise in `doc.go`; never create both.
 - **File-level comments:** start each non-test `.go` file with a detached comment saying what the file holds and why it exists, unless its package comment already does. Explain; don't list exported identifiers. Put longer notes on how the file's pieces fit together after the imports.
 
-## Geometry & Technical Exposition
-
-- **Do planar geometry through `pose`:** use its operations instead of angle arithmetic or raw trig. Its package doc explains how.
-
 ## Idiomatic Go & Encapsulation
 
 These rules say where this project's types, interfaces, and encapsulation depart from common Go habits, and why:
@@ -57,6 +53,7 @@ Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review.
 - **Zero runtime dependencies:** the binary uses only the standard library; `goquery` is for tests only. `make boundary` enforces it.
 - **Web:** server-rendered HTML and SVG with no JavaScript, framework, build step, or cookies. All state lives in the URL query: plain `GET` forms, with controls filled from the parsed query.
 - **CLI:** the web is for people and the CLI is for agents. `bikegeo compare` and `bikegeo bike` take the same URL query as the web pages, parsed by `internal/query`, and print JSON. The CLI's query and result paths never go through `internal/web`.
+- **Planar geometry goes through `pose`:** use its operations instead of angle arithmetic or raw trig. Its package doc explains how.
 - **Data is Go values:** catalog and measurement data live in Go and are checked by their packages' tests. There are no data or persistence files.
 - **Terminology:** "catalog" names only the `internal/catalog` data layer, and "option" names a discrete part choice offered to fitting.
 - **Load states:** say "static" and "dynamic", as `bounds.LoadState` defines them, not "riding", "ridden", "loaded", "sagged", or "unsagged". Fit positions such as BRP and HandGrip compare across bikes only in the dynamic state.
