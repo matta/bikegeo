@@ -31,12 +31,10 @@ Matt described the procedure as follows:
 
 Matt confirmed that the fit report's BRP and handlebar X/Y coordinates match the values already recorded in bikegeo:
 
-| Quantity | Recorded value |
-| --- | --- |
-| `BRP.x` (horizontal position relative to BB) | −219 mm |
-| BB-to-BRP radial saddle height | 746 mm |
-| BRP coordinates, X forward / Y upward | Approximately (−219, 713.1) mm |
-| Report handlebar coordinates (HandGrip) | Approximately (481, 726) mm |
+- **`BRP.x` (horizontal position relative to BB):** −219 mm
+- **BB-to-BRP radial saddle height:** 746 mm
+- **BRP coordinates, X forward / Y upward:** Approximately (−219, 713.1) mm
+- **Report handlebar coordinates (HandGrip):** Approximately (481, 726) mm
 
 Confirmed by Matt on 2026-11-20: `(481, 726) mm` represents the physical hand grip (`HandGrip`) location rather than the stem clamp. See [DESIGN.md](DESIGN.md) (coordinate and sign conventions, cockpit placement) for the coordinate definitions, and `IdmatchJig` in [`internal/measurements/idmatch.go`](../internal/measurements/idmatch.go) for these report values as a dated session (the default targets now come from the Fenrir workshop session); the transfer procedure above separately establishes the unsagged saddle measurement state.
 
