@@ -250,6 +250,7 @@ func Frames() []Frame {
 		salsaCutthroat(),
 		salsaFargo(),
 		sevenCustom(),
+		sevenCustomRev2(),
 		sevenExpedition926d(),
 		sevenExpedition926f(),
 		sklarPbj(),
