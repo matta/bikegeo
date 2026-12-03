@@ -3,21 +3,19 @@
 
 ## 1. Identification and manufacturer specifications
 
-| Property | Value |
-|---|---|
-| Manufacturer | SQlab |
-| Model | 610 ERGOLUX active 2.1 |
-| Color | Black |
-| Effective width | 140 mm |
-| Overall length | Approximately 280 mm |
-| Effective height | Approximately 55 mm |
-| Weight (14 cm model) | Approximately 334 g |
-| Rails | Hollow CrMo steel |
-| Base | Glass-fiber-reinforced polyamide |
-| Padding | Light Foam, 50 SQ-Shore |
-| Active mechanism | Active Sport 2.1 |
-| Intended use | Sport trekking / touring |
-| Maximum rider weight | 100 kg |
+- **Manufacturer:** SQlab
+- **Model:** 610 ERGOLUX active 2.1
+- **Color:** Black
+- **Effective width:** 140 mm
+- **Overall length:** Approximately 280 mm
+- **Effective height:** Approximately 55 mm
+- **Weight (14 cm model):** Approximately 334 g
+- **Rails:** Hollow CrMo steel
+- **Base:** Glass-fiber-reinforced polyamide
+- **Padding:** Light Foam, 50 SQ-Shore
+- **Active mechanism:** Active Sport 2.1
+- **Intended use:** Sport trekking / touring
+- **Maximum rider weight:** 100 kg
 
 **Source:** SQlab manufacturer specifications.
 
@@ -37,43 +35,37 @@ W70 is the longitudinal station where the saddle reaches 70 mm external width. B
 
 Matt measured his actual 14 cm saddle with its straight 7 mm round rails flat on the bench. Subtracting the 3.5 mm rail radius converts a bench height to the perpendicular height above the rail centerline. [Raw measurements, 2026-11-28](fit-audit/fenrir-measurements-manual.md)
 
-| Quantity | Value | Evidence |
-|---|---:|---|
-| TIP to TAIL | 275 mm | Measured on this saddle |
-| R+30 to R−30 | 60 mm | Marked straight span |
-| R−30 to TAIL | 97 mm | Measured parallel to the rails |
-| TAIL to SitBones | 80 mm | Reconciled owner measurement |
-| R0 to W70 | +20 ±2 mm | Observed at the +20 rail graduation |
-| Bench to BRP | 40.5–41.0 mm | Measured perpendicular to the bench |
-| Bench to SitBones | 53–54 mm | Measured perpendicular to the bench |
+- **TIP to TAIL:** 275 mm. Measured on this saddle.
+- **R+30 to R−30:** 60 mm. Marked straight span.
+- **R−30 to TAIL:** 97 mm. Measured parallel to the rails.
+- **TAIL to SitBones:** 80 mm. Reconciled owner measurement.
+- **R0 to W70:** +20 ±2 mm. Observed at the +20 rail graduation.
+- **Bench to BRP:** 40.5–41.0 mm. Measured perpendicular to the bench.
+- **Bench to SitBones:** 53–54 mm. Measured perpendicular to the bench.
 
 The saddle model uses the midpoint of 37.0–37.5 mm for BRP height and of 49.5–50.5 mm for SitBones height. This gives 12.75 mm elevation of SitBones above BRP along local +Y, within the measured difference of 12.0–13.5 mm. The earlier external estimate of W70 at +23 mm is within 3 mm of the new observation. The catalog uses the direct +20 mm measurement. [Catalog saddle](../internal/catalog/saddle.go)
 
-| Reference | X from R0 | X from TIP | Height above rail centerline |
-|---|---:|---:|---:|
-| TIP | +148 mm | 0 mm | Unmeasured |
-| R+30 | +30 mm | −118 mm | 0 mm |
-| W70 / BRP | +20 mm | −128 mm | 37.25 mm |
-| R0 | 0 mm | −148 mm | 0 mm |
-| R−30 | −30 mm | −178 mm | 0 mm |
-| SitBones | −47 mm | −195 mm | 50 mm |
-| TAIL | −127 mm | −275 mm | Unmeasured |
+- **TIP:** X from R0 +148 mm, X from TIP 0 mm, height above rail centerline Unmeasured
+- **R+30:** X from R0 +30 mm, X from TIP −118 mm, height above rail centerline 0 mm
+- **W70 / BRP:** X from R0 +20 mm, X from TIP −128 mm, height above rail centerline 37.25 mm
+- **R0:** X from R0 0 mm, X from TIP −148 mm, height above rail centerline 0 mm
+- **R−30:** X from R0 −30 mm, X from TIP −178 mm, height above rail centerline 0 mm
+- **SitBones:** X from R0 −47 mm, X from TIP −195 mm, height above rail centerline 50 mm
+- **TAIL:** X from R0 −127 mm, X from TIP −275 mm, height above rail centerline Unmeasured
 
 TAIL is 97 mm behind R−30, giving `−30 − 97 = −127 mm`. TIP is 275 mm forward of TAIL, giving `−127 + 275 = +148 mm`. SitBones is 80 mm forward of TAIL, giving `−127 + 80 = −47 mm`. The local BRP-to-SitBones displacement is `(−67, +12.75) mm`.
 
 ### Longitudinal translations
 
-Each cell is the destination X minus the source X, in millimeters. Positive displacement points toward the nose.
+Each value is the destination X minus the source X, in millimeters. Positive displacement points toward the nose.
 
-| From / to | TIP | R+30 | W70 | R0 | R−30 | SitBones | TAIL |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| TIP | 0 | −118 | −128 | −148 | −178 | −195 | −275 |
-| R+30 | +118 | 0 | −10 | −30 | −60 | −77 | −157 |
-| W70 | +128 | +10 | 0 | −20 | −50 | −67 | −147 |
-| R0 | +148 | +30 | +20 | 0 | −30 | −47 | −127 |
-| R−30 | +178 | +60 | +50 | +30 | 0 | −17 | −97 |
-| SitBones | +195 | +77 | +67 | +47 | +17 | 0 | −80 |
-| TAIL | +275 | +157 | +147 | +127 | +97 | +80 | 0 |
+- **From TIP:** to TIP 0, to R+30 −118, to W70 −128, to R0 −148, to R−30 −178, to SitBones −195, to TAIL −275
+- **From R+30:** to TIP +118, to R+30 0, to W70 −10, to R0 −30, to R−30 −60, to SitBones −77, to TAIL −157
+- **From W70:** to TIP +128, to R+30 +10, to W70 0, to R0 −20, to R−30 −50, to SitBones −67, to TAIL −147
+- **From R0:** to TIP +148, to R+30 +30, to W70 +20, to R0 0, to R−30 −30, to SitBones −47, to TAIL −127
+- **From R−30:** to TIP +178, to R+30 +60, to W70 +50, to R0 +30, to R−30 0, to SitBones −17, to TAIL −97
+- **From SitBones:** to TIP +195, to R+30 +77, to W70 +67, to R0 +47, to R−30 +17, to SitBones 0, to TAIL −80
+- **From TAIL:** to TIP +275, to R+30 +157, to W70 +147, to R0 +127, to R−30 +97, to SitBones +80, to TAIL 0
 
 For a clamp centered at a given station along the rail, subtract that station's X from each landmark's X to get the longitudinal offset from the clamp. Positive `RailOffsetMm` puts the clamp ahead of R0 and moves the saddle body rearward on the bike. The usable offsets depend on the clamp footprint and the 60 mm marked span.
 
