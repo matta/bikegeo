@@ -60,7 +60,6 @@ Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review.
 - **Data is Go values:** catalog and measurement data live in Go and are checked by their packages' tests. There are no data or persistence files.
 - **Terminology:** "catalog" names only the `internal/catalog` data layer, and "option" names a discrete part choice offered to fitting.
 - **Load states:** say "static" and "dynamic", as `bounds.LoadState` defines them, not "riding", "ridden", "loaded", "sagged", or "unsagged". Fit positions such as BRP and HandGrip compare across bikes only in the dynamic state.
-- **`deadcode`:** not part of `make check` or `make pre-commit`. Run `make deadcode` by hand, periodically; its findings don't block a commit. When you choose to clean one up, delete the unreachable function or move a test-only helper into a `*_test.go` file.
 
 ## Frame Datasets
 
