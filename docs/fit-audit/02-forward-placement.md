@@ -112,7 +112,7 @@ A scratch test in `internal/query` (since deleted) parsed `frame=otso-fenrir-sta
 - With `sag=14.545454545&rail_pitch=5.7626`, static BRP is (−219.650, 723.531), within 0.01 mm of the survey's saddle prediction. Dynamic BRP is (−214.575, 720.615): 1.7 mm forward of and 1.8 mm below the default target (−216.3, 722.4).
 - At 15% with `rail_pitch=5.8`, dynamic BRP is (−214.330, 720.725): 2.0 mm forward and 1.7 mm below.
 
-The recorded hand position prediction matches the 16 mm runs. Its listed query omits the `sag` setting, and the value it gives for `/bike` with a 40 mm clamp, (454.80, 741.28), is also the 16 mm one. `/bike` at its defaults for this fork uses 15%. The difference is under 0.3 mm and changes no verdict.
+The recorded hand position prediction matches the 16 mm runs. Its listed query omitted the `sag` setting (added to the record 2026-12-03), and the value it gives for `/bike` with a 40 mm clamp, (454.80, 741.28), is also the 16 mm one. `/bike` at its defaults for this fork uses 15%. The difference is under 0.3 mm and changes no verdict.
 
 The catalog entry for the measured fork (`sid_d1_110_fenrir`) uses the 110 mm travel class's 15% sag (Q161). The measured session's target transfer uses the measured 16 mm. The 0.5 mm of fork length between them is intended and documented in [`forks.go`](../../internal/catalog/forks.go).
 
@@ -131,8 +131,8 @@ The catalog entry for the measured fork (`sid_d1_110_fenrir`) uses the 110 mm tr
 
 - **Placement defects:** none found.
 - **Test gap, closed.** Existing front-end tests checked lengths, a published wheelbase, or unsourced pinned readouts. `TestPlaceFramesetHandCalculatedFrontEnd` in [`frameset_test.go`](../../internal/assembly/frameset_test.go) now checks direction and sign at each step against hand arithmetic.
-- **Record inaccuracy, not fixed here:** the missing `sag` setting in the hand position prediction, described above.
-- **Stale design text, not fixed here:** [`DESIGN.md`](../DESIGN.md#stem--handlebar-internalpartsstemgo-internalpartshandlebargo) gives the steerer's upper stack as 11 mm where the code and the rest of the document say 6 mm. Its seatpost section also gives the rail clamp length as 30 mm, which now holds only for the generic posts, and calls the sag step inferred from the Endurance manual, where the source record derives it from a photo of the PRO.
+- **Record inaccuracy, fixed 2026-12-03:** the missing `sag` setting in the hand position prediction, described above.
+- **Stale design text, fixed 2026-12-03:** [`DESIGN.md`](../DESIGN.md#stem--handlebar-internalpartsstemgo-internalpartshandlebargo) gave the steerer's upper stack as 11 mm, gave 30 mm as the rail clamp length of every post, and called the sag step inferred from the Endurance manual rather than from the PRO photo.
 - **Model changes:** none proposed by this stage.
 
 ## 5. Handoff
