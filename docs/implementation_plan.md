@@ -55,7 +55,7 @@ Prefer code-enforced invariants over "idiomatic Go" habits that weaken safety.
 Stabilize and harden the Go codebase first; design module boundaries and tests so a future Rust port (core-only or full) has an exact behavioral oracle.
 
 - **Preserve the pure calculation core:** Keep `pose`, `bounds`, `parts`, `assembly`, `scoring`, and `compare` free of I/O, HTTP, and global state that changes after package initialization. The `pose` coordinate-system registry is filled only by package-level `var` declarations, so it maps to fixed Rust markers or an enum.
-- **Keep value semantics and explicit errors:** Continue passing immutable domain structs by value and returning typed errors (`bounds.InputError`) for invalid inputs, reserving panics for programmer/invariant violations.
+- **Errors for bad input, panics for bugs:** Return typed errors for invalid input; panic only on programmer errors and broken invariants.
 - **Add property and fuzz tests:** Add Go native `Fuzz*` and property-based invariant tests over `pose`, `bounds`, `assembly`, and `scoring` (finiteness, no NaN/Inf, Static/Dynamic round-trips, clamped-length invariance, solver zero-miss when feasible).
 - **Use CLI JSON and invariant tests as the parity oracle:** Treat `bikegeo compare` and `bikegeo bike` JSON outputs plus the core invariant suite as the exact contract if any core package is later ported to Rust.
 
