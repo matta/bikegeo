@@ -34,6 +34,13 @@
 //     between the two systems' +X axes. It names a change of axes that has no
 //     meaningful datum origin, such as carrying a displacement measured along
 //     a seatpost shaft into a world, without inventing a fake origin.
+//
+// Callers build 2D placements by turning and advancing a Pose
+// (p.Turn(...).Advance(...)) and chaining rigid transforms with Compose, never
+// by computing angles such as 90° − seat tube angle by hand. A local Point
+// offset suits a coupled 2D displacement, such as a frame's (reach, stack) from
+// the bottom bracket to the head tube top, and the 2D projection of a 3D
+// offset, such as a handlebar grip.
 package pose
 
 import (
