@@ -1,57 +1,45 @@
-# Cross-Agent Chatter Protocol
+# Cross-agent chat protocol
 
-This directory hosts a lightweight, single-thread refinement loop between independent agents (e.g., Claude Code, Antigravity, Codex) and a human in the loop advisor.
+Matt poses a problem in `TOPIC.md`, chooses which agent reviews it each turn, and decides when the outcome has had enough scrutiny. Any agent may improve `OUTCOME.md`. It holds the answer someone could use today. The numbered turn files preserve each reviewer's reasoning and Matt's replies.
 
-## Active Thread
+## Start a turn
 
-The active thread's topic, goal, and any `## Steering` note live in [`TOPIC.md`](TOPIC.md). The thread's iterating final product lives in [`OUTCOME.md`](OUTCOME.md). This file holds only the protocol and should rarely change.
+1. Check the branch. Take turns on `chat`. From another branch, offer to create `chat` at the current commit if it is missing. If it exists, offer to move it to the current commit and switch only after verifying that its old tip is reachable from either the current branch (`git merge-base --is-ancestor chat HEAD`) or the repository's main branch (here, `git merge-base --is-ancestor chat main`). Either successful check preserves the old history. If neither succeeds, preserve the branch and offer to switch to it as it stands. Preserve pending work when switching.
+2. Check `git status -- docs/chat`. If changes are pending there, commit only those paths with a plain-language subject. This records the previous turn together with any answers or edits Matt made afterward.
+3. Read `TOPIC.md` and `OUTCOME.md` (if present) and form an initial view. Then read the numbered turns in order and apply Matt's answers. His latest prompt takes precedence over earlier steering. Keep any consequential steering given only in chat in this turn so the next reviewer sees it.
+4. Check the evidence that matters to your assessment. Reuse earlier checks when their inputs and conclusions still hold. Cite the source of a consequential claim and identify assumptions. Clean up any temporary probes you create.
 
-## Turn Protocol
+## Review the outcome
 
-1. **Verify branch:** Confirm the current git branch is `chat` (and not `main`). If it is not `chat`, stop and report it instead of taking a turn.
-2. **Commit pending chat changes:** Before initiating work on the turn, check `git status -- docs/chat`. If there are any uncommitted changes in `docs/chat/`, stage and commit only `docs/chat/` with a sensible plain-language commit message (for example, briefly describing the prior turn and human responses in preparation for your turn).
-3. **Read context:** Read this file (`AGENTS.md`), `TOPIC.md`, `OUTCOME.md` (if it exists yet), and all existing `turnNN.md` files in this directory in order (`turn01.md`, `turn02.md`, ...). If a `## Steering` note is present in `TOPIC.md` or in the user's chat prompt, follow it and record it in the `steering` front-matter field of your `turnNN.md` (a chat prompt steering note overrides `TOPIC.md`).
-4. **Ground in the repo & test hypotheses:** You may read repo files, run checks/commands (such as `go test`, `geosolve`, or `git log`), and make temporary workspace modifications (e.g., `scratch_*_test.go` or local probes) to test hypotheses. Revert or remove any temporary modifications before finishing your turn. Cite exact file paths, symbols, or command outputs when referencing the codebase.
-5. **Put human-in-the-loop questions at the end of your turn file:** Do not prompt the user interactively in chat for human-in-the-loop answers. Instead, separate technical/analytical questions (which you should investigate yourself and answer with concrete options or recommendations) from human-in-the-loop judgment questions, and put the latter in the `## Questions for the Human in the Loop` section that ends `turnNN.md` (see the format below). Each question gets its own `###` heading followed by a `<!-- Your response here. -->` prompt. The human answers in place, in that same file; do not create a separate response file.
-   - **What to ask the human about:** product goals, feature coverage, user-facing workflows, scope vs. simplicity trade-offs, project priorities, physical/domain constraints, and acceptable UX trade-offs. The human is the authority on project priorities, not a guru in statistics or statistical methods—do not offload statistical, mathematical, or implementation choices onto the human; instead, evaluate those yourself and present concrete options or recommendations when a product decision depends on them.
-6. **Update the final product and write the next turn:**
-   - Create or update [`OUTCOME.md`](OUTCOME.md) in place so it holds the current, self-contained final product (incorporating resolved decisions, corrections, and agreed-upon changes from the thread).
-   - Create the next consecutively numbered file `turnNN.md` (`turn01.md` if none exist; zero-padded to at least two digits). Keep `turnNN.md` focused on the turn's delta—assessment, disagreements, and open questions—rather than duplicating or summarizing the contents of `OUTCOME.md`.
-   - Never edit `AGENTS.md`, `TOPIC.md`, or prior `turn*.md` files (the human's in-place answers are theirs to write), leave no other persistent repo edits, and do not commit your new `turnNN.md` or `OUTCOME.md` updates.
-7. **Keep turns sharp:** Advance or stress-test the argument—identify gaps, concrete counterarguments, edge cases, or sharper formulations. Do not pad with polite agreement or restate `OUTCOME.md`.
-8. **Self-contained output:** Put the final product in `OUTCOME.md` and your turn commentary/questions in `turnNN.md`. Your final chat reply to the user must be a bare one-line confirmation (e.g., `Updated docs/chat/OUTCOME.md and wrote docs/chat/turn03.md.`) with no summary or extra commentary.
-9. **State certainty and provenance:** Distinguish verified facts (citing the code, tests, commands, or sources used to verify them) from hypotheses or interpretations (e.g., "my hypothesis", "my interpretation"). Call out assumptions and how they affect conclusions; avoid confident claims unless directly verified.
-10. **Audit prior open questions:** Audit for "forgotten" open and unanswered questions in prior turns, including human-in-the-loop questions whose `<!-- Your response here. -->` prompt was left unanswered, and surface them. Investigate each open question or open issue in previous turns and come up with recommendations (and pro/con lists if there are several reasonable options); if any require human-in-the-loop judgment, ask them again in your own turn's `## Questions for the Human in the Loop` section per Step 5.
+Draft or revise the answer when you can materially improve it. An endorsement is a complete turn. State what you checked and why you would use the outcome as written. Give Matt a reason to request another pass when a specific risk or an unreviewed change warrants one.
 
-## `turnNN.md` Format
+Keep a short `## Open issues` section at the end of `OUTCOME.md` only while material objections or decisions are live. Give each issue a stable ID such as `T04-1` (first issue raised in turn 04). In one line, state the disputed point and what would settle it. Keep the original concern intact when editing the recommendation. Link the relevant turn for evidence, an answer, or a question to Matt.
+
+- If you propose a fix or give evidence that answers an objection, mark it `proposed-resolved` and link your turn. A different reviewer checks the original concern and either removes the line or keeps it open with a specific reason. The original reviewer may also withdraw their objection. Git retains closed items.
+- If evidence can settle the dispute, investigate it. If the remaining choice depends on Matt's goals, priorities, or tolerance for uncertainty, mark it `awaiting Matt`. Ask once in your turn, with a recommendation and the consequence of choosing otherwise. When evidence runs out, ask what assumption to proceed under if the choice matters. Link to a pending question until Matt answers. Apply his decision and remove the issue.
+
+## Record the turn
+
+Write the next `turnNN.md` (`turn01.md` for the opener) with this front matter and a brief assessment.
+
+```yaml
+---
+agent: <agent or model>
+reviewed: <short HEAD hash after the initial commit check>
+stance: <endorse | revise | object>
+---
+```
+
+Use `revise` for a draft or material change, including one that leaves an objection open. Use `object` for a material objection when you leave the recommendation in place. Otherwise use `endorse`. The hash identifies the input you reviewed. Explain the reason for your stance once. Refer to an issue by ID where it bears on that reason. Git shows the edits.
+
+End the turn with questions for Matt in this shape, so he can answer in place the same way in every turn. Keep the general feedback prompt even when there are no questions, so Matt can steer an endorsement-only turn.
 
 ```markdown
----
-agent: <agent / model name>
-in_reply_to: <turnMM.md | TOPIC.md (opening turn)>
-steering: <steering instruction from chat or TOPIC.md | none>
-status: <Refining | Converged>
----
+## Questions for Matt
 
-# Turn NN
+### 1. <Short title>
 
-## Assessment
-
-Direct response to the prior turn and the human's in-place answers (or opening position on Turn 1), noting briefly what changed in `OUTCOME.md` without duplicating it.
-
-## Refinements & Disagreements
-
-Concrete improvements, counterarguments, risks, or verified discrepancies.
-
-## Open Questions / Next
-
-Unresolved technical questions for the next agent (or `None.` if `Converged` and `OUTCOME.md` is ready).
-
-## Questions for the Human in the Loop
-
-### 1. <Short question title>
-
-<The question, self-contained: enough context that it can be answered without rereading the turn.>
+<Self-contained question, with your recommendation and the consequence of choosing otherwise.>
 
 <!-- Your response here. -->
 
@@ -60,13 +48,8 @@ Unresolved technical questions for the next agent (or `None.` if `Converged` and
 <!-- Overall reaction, steering, or what the next turn should focus on. -->
 ```
 
-If there are no human-in-the-loop questions, keep the section with only `### General feedback`.
+Leave your turn and outcome edits uncommitted. Reply in chat with one line.
 
-## Human Responses
+## Start a new topic
 
-The human answers by replacing each `<!-- Your response here. -->` prompt in the latest `turnNN.md` and then invokes the next agent. The next agent treats those answers as the human's reply to that turn and writes `turn(NN+1).md`.
-
-## Thread Lifecycle
-
-- This directory holds **one active thread** at a time.
-- When starting a new topic, the user archives or removes old `turnNN.md` files and `OUTCOME.md`, and rewrites `TOPIC.md` (its `## Goal`, and any `## Steering` note). `AGENTS.md` stays unchanged.
+Keep one active thread in this directory. Matt archives or removes the previous turn files and outcome and writes the next topic. During a turn, agents edit only the current outcome and their own new turn file.
