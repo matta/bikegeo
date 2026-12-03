@@ -22,16 +22,14 @@ For the static prediction, the test mated the installed L frame, the catalog's 1
 
 ## Sources
 
-| # | URL | What | Read | Archived copy |
-| --- | --- | --- | --- | --- |
-| S1 | https://otsocycles.com/products/fenrir-stainless-frameset | Live product page: Build Specs, Frame Specs, and Geometry tables (HTML) | 2026-11-21 | — |
-| S2 | S1's product gallery, `otsocycles.com/cdn/shop/products/Otso-Fenrir_size_chart_69d560f9-….jpg?v=1664562021` (the full file name trips `make boundary`) | Geometry image, uploaded 2022-09-30 (`v=` timestamp) | 2026-11-21 | — |
-| S3 | https://otsocycles.com/pages/bike-specs-tables | "Fenrir Stainless Frame" spec list (no geometry) | 2026-11-21 | — |
-| S4 | https://web.archive.org/web/20221205004229/https://otsocycles.com/products/fenrir-stainless-frameset | Launch-era product page, 2022-12-05 | 2026-11-21 | (is the archive) |
-| S5 | https://web.archive.org/web/20220526235331/https://www.enve.com/product/mountain-fork/ | ENVE Mountain Fork spec table, 2022-05-26 | 2026-11-21 | (is the archive) |
-| S6 | https://cdn.shopify.com/s/files/1/1225/6884/files/Lithic-MTN-FORK_Dimensions_08b7b414-b334-4ef3-9e7d-e76e2634810e.jpg?v=1738005543 | Lithic Mountain Fork dimension drawing | 2026-11-21 | linked from S7 |
-| S7 | https://web.archive.org/web/20250328115844/https://otsocycles.com/products/lithic-carbon-mountain-fork | Lithic Carbon Mountain Fork product page, 2025-03-28 (no longer live) | 2026-11-21 | (is the archive) |
-| S8 | https://www.wolftoothcomponents.com/products/wolf-tooth-performance-ec-headsets-external-cup | Wolf Tooth Performance EC headset (the headset in S1/S4 Build Specs) | 2026-11-21 | — |
+- **S1:** https://otsocycles.com/products/fenrir-stainless-frameset — Live product page: Build Specs, Frame Specs, and Geometry tables (HTML). Read 2026-11-21.
+- **S2:** S1's product gallery, `otsocycles.com/cdn/shop/products/Otso-Fenrir_size_chart_69d560f9-….jpg?v=1664562021` (the full file name trips `make boundary`) — Geometry image, uploaded 2022-09-30 (`v=` timestamp). Read 2026-11-21.
+- **S3:** https://otsocycles.com/pages/bike-specs-tables — "Fenrir Stainless Frame" spec list (no geometry). Read 2026-11-21.
+- **S4:** https://web.archive.org/web/20221205004229/https://otsocycles.com/products/fenrir-stainless-frameset — Launch-era product page, 2022-12-05. Read 2026-11-21. This is the archived copy.
+- **S5:** https://web.archive.org/web/20220526235331/https://www.enve.com/product/mountain-fork/ — ENVE Mountain Fork spec table, 2022-05-26. Read 2026-11-21. This is the archived copy.
+- **S6:** https://cdn.shopify.com/s/files/1/1225/6884/files/Lithic-MTN-FORK_Dimensions_08b7b414-b334-4ef3-9e7d-e76e2634810e.jpg?v=1738005543 — Lithic Mountain Fork dimension drawing. Read 2026-11-21. Archived copy: linked from S7.
+- **S7:** https://web.archive.org/web/20250328115844/https://otsocycles.com/products/lithic-carbon-mountain-fork — Lithic Carbon Mountain Fork product page, 2025-03-28 (no longer live). Read 2026-11-21. This is the archived copy.
+- **S8:** https://www.wolftoothcomponents.com/products/wolf-tooth-performance-ec-headsets-external-cup — Wolf Tooth Performance EC headset (the headset in S1/S4 Build Specs). Read 2026-11-21.
 
 Also read with nothing new: `/collections/fenrir-stainless`, `/products/fenrir-stainless-drop-bar` (same Geometry table as S1), `/search?q=fenrir`, `/collections/bikepacking-bikes`, and `/pages/tech-documents-and-manuals` (Slice 16b P1).
 
@@ -39,25 +37,25 @@ Also read with nothing new: `/collections/fenrir-stainless`, `/products/fenrir-s
 
 S1 (live HTML), transcribed as printed:
 
-| Row | XS | S | M | L | XL |
-| --- | --- | --- | --- | --- | --- |
-| Recommended rider height | 4'10"-5'4" | 5'3"-5'7" | 5'7"-5'11" | 5'11"-6'3" | 6'3"-6'6" |
-| Inseam | 29"-30" | 30"-31" | 31"-32" | 32"-33" | 33"-34" |
-| Effective top tube | 547mm | 565mm | 583mm | 600mm | 618mm |
-| Nominal head tube angle | 68° | 68° | 68° | 68° | 68° |
-| Tuning Chip-induced head/seat tube angle change from middle position | ±0.25° | ±0.25° | ±0.25° | ±0.25° | ±0.25° |
-| Head tube length | 90mm | 100mm | 120mm | 140mm | 160mm |
-| Nominal seat tube angle | 75° | 75° | 75° | 75° | 75° |
-| Seat tube length | 360mm | 400mm | 450mm | 490mm | 530mm |
-| Bottom bracket drop | 68-72mm | 68-72mm | 68-72mm | 68-72mm | 68-72mm |
-| Chainstay length | 430-450mm | 430-450mm | 430-450mm | 430-450mm | 430-450mm |
-| Wheelbase | 1090-1110mm | 1110-1120mm | 1130-1150mm | 1150-1170mm | 1170-1190mm |
-| Trail | 88mm | 88mm | 88mm | 88mm | 88mm |
-| Fork offset | 51mm | 51mm | 51mm | 51mm | 51mm |
-| Rigid fork axle to crown length | 495mm | 495mm | 495mm | 495mm | 495mm |
-| Stack | 595mm | 605mm | 623mm | 642mm | 660mm |
-| Reach | 387mm | 403mm | 416mm | 428mm | 441mm |
-| Standover | 754mm | 777mm | 810mm | 838mm | 866mm |
+Sizes in order XS / S / M / L / XL.
+
+- **Recommended rider height:** 4'10"-5'4" / 5'3"-5'7" / 5'7"-5'11" / 5'11"-6'3" / 6'3"-6'6"
+- **Inseam:** 29"-30" / 30"-31" / 31"-32" / 32"-33" / 33"-34"
+- **Effective top tube:** 547mm / 565mm / 583mm / 600mm / 618mm
+- **Nominal head tube angle:** 68° in every size
+- **Tuning Chip-induced head/seat tube angle change from middle position:** ±0.25° in every size
+- **Head tube length:** 90mm / 100mm / 120mm / 140mm / 160mm
+- **Nominal seat tube angle:** 75° in every size
+- **Seat tube length:** 360mm / 400mm / 450mm / 490mm / 530mm
+- **Bottom bracket drop:** 68-72mm in every size
+- **Chainstay length:** 430-450mm in every size
+- **Wheelbase:** 1090-1110mm / 1110-1120mm / 1130-1150mm / 1150-1170mm / 1170-1190mm
+- **Trail:** 88mm in every size
+- **Fork offset:** 51mm in every size
+- **Rigid fork axle to crown length:** 495mm in every size
+- **Stack:** 595mm / 605mm / 623mm / 642mm / 660mm
+- **Reach:** 387mm / 403mm / 416mm / 428mm / 441mm
+- **Standover:** 754mm / 777mm / 810mm / 838mm / 866mm
 
 S2 (image) differs from S1 only in:
 
@@ -105,12 +103,10 @@ Build Specs, fork row: S4 (2022) "Carbon Enve Mountain Fork, 15mm thru axle"; S1
 
 **ENVE Mountain Fork** (S5; the fork the frame shipped with in 2022, per S4):
 
-| Version | Offset | Axle to crown |
-| --- | --- | --- |
-| Boost 15 x 110mm | 44mm | 490mm |
-| Boost 15 x 110mm | 52mm | 492mm |
-| Non-Boost 15 x 100mm | 44mm | 470mm |
-| Non-Boost 15 x 100mm | 52mm | 472mm |
+- **Boost 15 x 110mm:** 44mm offset, 490mm axle to crown
+- **Boost 15 x 110mm:** 52mm offset, 492mm axle to crown
+- **Non-Boost 15 x 100mm:** 44mm offset, 470mm axle to crown
+- **Non-Boost 15 x 100mm:** 52mm offset, 472mm axle to crown
 
 Crown race diameter 1.5". The Fenrir's 110x15 front hub (S1) makes it the Boost version. S1's "490mm … 44mm or 52mm" Frame Specs lines are this fork's numbers.
 
@@ -144,22 +140,20 @@ Matt measured 7.11 mm on his bike (workshop reading HM84, cover seating not rech
 
 As of Slice 16e (`Q126`, `Q128`, `Q133`, `Q136`, `Q140`–`Q143`).
 
-| Field | Catalog value | Actual provenance | Source or derivation |
-| --- | --- | --- | --- |
-| Reach, Stack, Head tube length, Seat tube length | as S1 | published | S1 |
-| HeadTubeAngleDeg | 68 | published | S1 nominal middle Tuning Chip |
-| SeatTubeAngleDeg | 75 | published | S1 nominal middle Tuning Chip |
-| BbDropMm | 70 | derived | Midpoint of S1 `68-72mm` range (`Q140`) |
-| ChainstayMm | 440 | derived | Midpoint of S1 `430-450mm` range (`Q140`) |
-| MaxChainstayMm | 0 | catalog | `Q140`: Tuning Chip alters drop/angles/chainstay together rather than sliding horizontally |
-| WheelbaseMm | 0 | unpublished | `Q57`, `Q141`: S1 prints only 10-mm-rounded ranges (`1090-1110` to `1170-1190mm`) |
-| MaxPostInsertionMm | 170 / 210 / 260 / 290 / 330 | published | S1 / S3 across XS–XL (`Q143`) |
-| LowerBore, DefaultLowerCup | `44_pressed`, `EC44 12 mm` | published standard; illustrative stack | S1 headset (`ZS44/28.6` upper, `EC44/40.0` lower); Cane Creek 40 typical lower stack (`Q136`; S8 Wolf Tooth is `12.25 mm`) |
-| BasisLowerCup | bare head tube (`0 mm`) | hypothesis | `Q142` (S1 omits lower cup stack) |
-| BasisFork | `495 mm`, `51 mm` offset | hypothesis | `Q142` (matches S1's printed `495mm` A2C, `51mm` offset, `88mm` trail) |
-| Forks | `lithic_carbon_mountain`, `enve_mountain_boost`, `sid_100`, `sid_d1_110`, `fox34_120` | catalog | `Q128`, `Q133` (`enve_mountain_boost` 490/44 & 492/52 from S5; `lithic_carbon_mountain` 495/44 & 498/51.5 from S6); `sid_d1_110` is Matt's installed fork, added 2026-12-01 ([SID record](fork_rockshox_sid.md#sid-ultimate-3p-d1)) |
-| ChartPrecision | lengths `0.5`, HTA `0.5`, STA `0.5` | derived | Inferred from S1 printed digits (`68°`, `75°`, whole mm) (`Q80`, `Q142`) |
-| Year | 2024 | catalog | Chart dates to 2022 (`S2` upload, `S4`) |
+- **Reach, Stack, Head tube length, Seat tube length:** as S1. Provenance: published. Source or derivation: S1.
+- **HeadTubeAngleDeg:** 68. Provenance: published. Source or derivation: S1 nominal middle Tuning Chip.
+- **SeatTubeAngleDeg:** 75. Provenance: published. Source or derivation: S1 nominal middle Tuning Chip.
+- **BbDropMm:** 70. Provenance: derived. Source or derivation: Midpoint of S1 `68-72mm` range (`Q140`).
+- **ChainstayMm:** 440. Provenance: derived. Source or derivation: Midpoint of S1 `430-450mm` range (`Q140`).
+- **MaxChainstayMm:** 0. Provenance: catalog. Source or derivation: `Q140`: Tuning Chip alters drop/angles/chainstay together rather than sliding horizontally.
+- **WheelbaseMm:** 0. Provenance: unpublished. Source or derivation: `Q57`, `Q141`: S1 prints only 10-mm-rounded ranges (`1090-1110` to `1170-1190mm`).
+- **MaxPostInsertionMm:** 170 / 210 / 260 / 290 / 330. Provenance: published. Source or derivation: S1 / S3 across XS–XL (`Q143`).
+- **LowerBore, DefaultLowerCup:** `44_pressed`, `EC44 12 mm`. Provenance: published standard; illustrative stack. Source or derivation: S1 headset (`ZS44/28.6` upper, `EC44/40.0` lower); Cane Creek 40 typical lower stack (`Q136`; S8 Wolf Tooth is `12.25 mm`).
+- **BasisLowerCup:** bare head tube (`0 mm`). Provenance: hypothesis. Source or derivation: `Q142` (S1 omits lower cup stack).
+- **BasisFork:** `495 mm`, `51 mm` offset. Provenance: hypothesis. Source or derivation: `Q142` (matches S1's printed `495mm` A2C, `51mm` offset, `88mm` trail).
+- **Forks:** `lithic_carbon_mountain`, `enve_mountain_boost`, `sid_100`, `sid_d1_110`, `fox34_120`. Provenance: catalog. Source or derivation: `Q128`, `Q133` (`enve_mountain_boost` 490/44 & 492/52 from S5; `lithic_carbon_mountain` 495/44 & 498/51.5 from S6); `sid_d1_110` is Matt's installed fork, added 2026-12-01 ([SID record](fork_rockshox_sid.md#sid-ultimate-3p-d1)).
+- **ChartPrecision:** lengths `0.5`, HTA `0.5`, STA `0.5`. Provenance: derived. Source or derivation: Inferred from S1 printed digits (`68°`, `75°`, whole mm) (`Q80`, `Q142`).
+- **Year:** 2024. Provenance: catalog. Source or derivation: Chart dates to 2022 (`S2` upload, `S4`).
 
 ## Fork limits
 
