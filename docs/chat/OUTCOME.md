@@ -34,7 +34,7 @@ The stand-in rule unlocks the 485 mm class at 100 mm travel and the 495 mm class
 - **Keep seated class sag (15/15/20/25%).** Matt agreed in [turn01.md](turn01.md#1-keep-seated-class-sag). The score models seated fit. A given fork keeps its class setting across frames.
 - **Accept the offset it produces.** For example, the 506 mm SID at 15% of 100 mm has a dynamic A2C of 491 mm, 6 mm longer than a 485 mm rigid fork. The score uses the actual fork placement.
 - **Name the correction convention in `docs/DESIGN.md`.** Explain the one-way eligibility rule and use a concrete length example. Frame limits still apply.
-- **Record each maker's correction in source records.** During ingestion, note the stated rigid length, travel, and stated or implied sag. When the implied sag falls outside about 20–30%, ask Matt under the existing ambiguity rule and record his ruling. Matt chose this over a catalog test in [turn01.md](turn01.md#2-flag-unusual-correction-sag), since several frames have no recorded correction to test.
+- **Record each maker's correction in source records.** During ingestion, note the stated rigid length, travel, and stated or implied sag. Ask Matt only when the maker's own statements conflict, under the existing ambiguity rule. Matt dropped the 20–30% band check in [turn04.md](turn04.md#1-drop-the-implied-sag-band).
 - **Replace the Deferred Follow-Up.** The fork-sag bullet added to `docs/DESIGN.md` in `3b3646a` should give way to the two notes above once adopted.
 
 ## Proposed wording
@@ -50,9 +50,5 @@ In `docs/DESIGN.md`, delete the Deferred Follow-Up that begins "Assess suspensio
 In both copies of `ingest-frame/SKILL.md` under `.agents/skills` and `.claude/skills`, append to “The frame specs” bullet:
 
 ```markdown
-  Record the maker’s rigid A2C, reference suspension fork and stated chart sag when available. For a comparison using a catalog fork, name the variant and label the percentage as an estimate of matching length. Keep a maximum A2C or supported travel range as a compatibility limit. If an implied correction falls outside about 20–30%, ask Matt and record his ruling.
+  Record the maker’s rigid A2C, reference suspension fork and stated chart sag when available. For a comparison using a catalog fork, name the variant and label the percentage as an estimate of matching length. Keep a maximum A2C or supported travel range as a compatibility limit. If the maker's statements conflict, ask Matt and record his ruling.
 ```
-
-## Open issues
-
-- `T04-1` (`awaiting Matt`): Drop the 20–30% implied-sag prompt from ingestion, which Matt approved in turn 01, and record sag statements only. See [turn04.md](turn04.md#1-drop-the-implied-sag-band).
