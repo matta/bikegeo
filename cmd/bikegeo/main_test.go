@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
@@ -175,7 +176,8 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	assertNear(t, "GripR", score.GripR, wantTop.GripR, 1e-9)
 	assertScoreAttributes(t, score.Attributes)
 	ins := row.Build.Placement.Bounds.SeatpostInsertion
-	if ins.Min != 100 || ins.Max != 250 || ins.Value != row.Build.Placement.Settings.PostInsertMm {
+	wantIns := wantEval.Builds.Builds[0].Placement.Bounds.SeatpostInsertion
+	if ins.Min != wantIns.Min || ins.Max != wantIns.Max || ins.Value != row.Build.Placement.Settings.PostInsertMm {
 		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Build.Placement.Settings.PostInsertMm)
 	}
 	stem := row.Build.Placement.Settings
@@ -326,17 +328,26 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		r.PostID != "redshift_shockstop_pro" {
 		t.Errorf("IDs = %s %s %s %s", r.FrameID, r.Size, r.ForkID, r.PostID)
 	}
-	if r.Placement.Settings.PostInsertMm != 175 {
-		t.Errorf("PostInsertMm = %v, want 175", r.Placement.Settings.PostInsertMm)
+	post, ok := catalog.SeatpostByID(catalog.DefaultSeatpostID)
+	if !ok {
+		t.Fatal("catalog has no default seatpost")
+	}
+	if want := post.Part.InsertionLimits().Midpoint(); r.Placement.Settings.PostInsertMm != want {
+		t.Errorf("PostInsertMm = %v, want the %v midpoint", r.Placement.Settings.PostInsertMm, want)
 	}
 	assertNear(t, "default rail pitch", r.Placement.Settings.RailPitchDeg, 5, 1e-9)
 	if r.Score == nil || r.Score.Tier != "fits_neither" {
 		t.Fatalf("Score = %+v, want fits_neither", r.Score)
 	}
-	assertNear(t, "Total", r.Score.Total, 35.265235371, 1e-5)
+	defaults, err := query.DefaultBike().Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate(default): %v", err)
+	}
+	assertNear(t, "Total", r.Score.Total, defaults.Score.Total, 1e-9)
 	assertScoreAttributes(t, r.Score.Attributes)
-	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, -43.589307942, 0.05)
-	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, 50.450763154, 0.05)
+	target := catalog.DefaultBrpTarget()
+	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, target.X()-r.Placement.Saddle.BRP.Origin.X, 1e-9)
+	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, target.Y()-r.Placement.Saddle.BRP.Origin.Y, 1e-9)
 	if r.Builds == nil || r.Builds.Evaluated != 749 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("Builds = %+v, want 749 evaluated, 5 builds", r.Builds)
 	}

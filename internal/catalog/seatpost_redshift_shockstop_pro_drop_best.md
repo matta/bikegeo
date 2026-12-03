@@ -14,7 +14,7 @@ Each value is in `SeatpostLocal`: origin at the bottom tip of the shaft, `+X` up
 - **Static setback: 37.1 mm, derived.** The shaft's lower edge sat 128.0 mm above the bench, so its centerline sat 128.0 + 13.6 = 141.6 mm above it (Ø27.2 mm shaft). The clamp's rear and front edges sat 83.0 and 126.0 mm above the bench. Their midpoint, 104.5 mm, gives 141.6 − 104.5 = 37.1 mm. The clamp's rear edge plus half its 45 mm length along rails tilted 8° gives 141.6 − (83.0 + 22.5 × cos 8°) = 36.3 mm, which agrees within 0.8 mm. Estimated uncertainty ±1.5–2 mm.
 - **Rail clamp length: 45 mm, measured.** With a ruler along the center of the saddle rails.
 - **Minimum insertion: 100 mm, catalog.** The stock post's value, set by the 100 mm Cane Creek ST27316 shim. The adapter doesn't change it.
-- **Maximum insertion: 260 mm, published.** Redshift's 350 mm dimension drawing gives 260 mm from the bottom of the shaft to the linkage flare. The adapter doesn't change it. The stock catalog entry still uses an illustrative 250 mm.
+- **Maximum insertion: 260 mm, published.** Redshift's 350 mm dimension drawing gives 260 mm from the bottom of the shaft to the linkage flare. The adapter doesn't change it. The stock catalog entry uses the same figure.
 - **Sag step: (−4.3, +5.5) mm, inferred.** The stock post's 20% sag chord: 4.3 mm down the shaft and 5.5 mm rearward. The linkage is a parallelogram, so its head translates without tilting, and every point on it moves by the same displacement. The Drop Best is rigid on the head, so the step applies to its clamp unchanged. The [ShockStop PRO source record](seatpost_redshift_shockstop_pro.md#linkage-geometry-and-the-20-sag-step) gives the derivation and its assumptions.
 
 ## Closure checks

@@ -94,7 +94,7 @@ func Seatposts() []Seatpost {
 			Part: mustLinkagePost(
 				350.0, // catalog
 				measurements.ShockStopMinInsertionMm,
-				250.0, // illustrative: 100 mm linkage stack height
+				260.0, // published: Redshift's 350 mm drawing, shaft bottom to linkage flare
 				7.0,   // catalog: published rest offset
 				44.0,  // measured: Matt's stock clamp, along the rails
 				measurements.ShockStopSagAlongShaftMm,

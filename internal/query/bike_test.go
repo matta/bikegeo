@@ -37,6 +37,18 @@ func frameChainstay(t *testing.T, b query.Bike) float64 {
 	return fr.Dimensions().ChainstayMm
 }
 
+// stockRedshiftLimits returns the stock Redshift post's own insertion limits.
+// They lie inside the frames' limits used here, so their midpoint is the
+// default insertion.
+func stockRedshiftLimits(t *testing.T) bounds.BoundedRange {
+	t.Helper()
+	post, ok := catalog.SeatpostByID("redshift_shockstop_pro")
+	if !ok {
+		t.Fatal("catalog has no redshift_shockstop_pro")
+	}
+	return post.Part.InsertionLimits()
+}
+
 func TestParseBikeDefaults(t *testing.T) {
 	for name, q := range map[string]url.Values{"nil": nil, "empty": {}} {
 		b, err := query.ParseBike(q)
@@ -52,7 +64,7 @@ func TestParseBikeDefaults(t *testing.T) {
 			p.ForkA2cMm != 495 || p.SagPct != 0 {
 			t.Errorf("%s: cup/fork = %+v / a2c %v sag %v", name, b.LowerCup(), p.ForkA2cMm, p.SagPct)
 		}
-		if p.PostInsertMm != 175.0 || p.SpacersMm != 20 || p.StemLengthMm != 60 || p.StemAngleDeg != -6 {
+		if p.PostInsertMm != stockRedshiftLimits(t).Midpoint() || p.SpacersMm != 20 || p.StemLengthMm != 60 || p.StemAngleDeg != -6 {
 			t.Errorf("%s: post/stem = %v / spacers %v len %v ang %v", name, p.PostInsertMm, p.SpacersMm, p.StemLengthMm, p.StemAngleDeg)
 		}
 		if b.BrpTarget == nil || *b.BrpTarget != dynPt(-216.3, 722.4) ||
@@ -71,12 +83,12 @@ func TestParseBikeDefaults(t *testing.T) {
 func TestParseBikeAllFramesAndSlidingDropouts(t *testing.T) {
 	b := mustParseBike(t, "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20")
 	if b.Frame.ID != "surly-krampus" || b.Size.Name != "XL" || b.ForkID != "fox34_120-534x44" ||
-		b.Params.SagPct != 20 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != 175.0 {
+		b.Params.SagPct != 20 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
 		t.Errorf("krampus = %s %s %s sag %v cup %s ins %v", b.Frame.ID, b.Size.Name, b.ForkID, b.Params.SagPct, cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
 	b = mustParseBike(t, "frame=binary-havok&size=L")
-	if b.ForkID != "sid_100-506x44" || b.Params.SagPct != 15 || frameChainstay(t, b) != 460 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != 175.0 {
+	if b.ForkID != "sid_100-506x44" || b.Params.SagPct != 15 || frameChainstay(t, b) != 460 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
 		t.Errorf("havok default = %s chainstay %v cup %s ins %v", b.ForkID, frameChainstay(t, b), cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
@@ -146,8 +158,8 @@ func TestParseBikeManualSwitches(t *testing.T) {
 	}
 
 	b = mustParseBike(t, "prev_post=setback_0&post=redshift_shockstop_pro&post_insert=275")
-	if b.Params.PostInsertMm != 250 {
-		t.Errorf("post switch insertion = %v, want 250", b.Params.PostInsertMm)
+	if want := stockRedshiftLimits(t).Max(); b.Params.PostInsertMm != want {
+		t.Errorf("post switch insertion = %v, want %v", b.Params.PostInsertMm, want)
 	}
 	b = mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275")
 	if b.Params.PostInsertMm != 275 {

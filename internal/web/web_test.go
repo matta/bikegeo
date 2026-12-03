@@ -206,8 +206,9 @@ func TestBikeWorkbenchRendersAndRespondsToForkQuery(t *testing.T) {
 	if got := strings.TrimSpace(doc.Find(`[data-metric="leveled-sta"]`).Text()); got != fmt.Sprintf("%.2f°", placed.LeveledSeatTubeAngleDeg()) {
 		t.Errorf("leveled-sta = %q, want %.2f°", got, placed.LeveledSeatTubeAngleDeg())
 	}
-	if got := strings.TrimSpace(doc.Find(`[data-metric="seat-axis-post-top"]`).Text()); got != "665.0 mm" {
-		t.Errorf("seat-axis-post-top = %q, want 665.0 mm", got)
+	wantPostTop := fmt.Sprintf("%.1f mm", bike.SeatAxisToPostTopMm())
+	if got := strings.TrimSpace(doc.Find(`[data-metric="seat-axis-post-top"]`).Text()); got != wantPostTop {
+		t.Errorf("seat-axis-post-top = %q, want %s", got, wantPostTop)
 	}
 	wantSaddleHeight := fmt.Sprintf("%.1f mm", bike.SaddleHeightMm())
 	if got := strings.TrimSpace(doc.Find(`[data-metric="brp-height"]`).Text()); got != wantSaddleHeight {
@@ -2771,22 +2772,39 @@ func TestBikeWorkbenchShowsInsertionBoundsAndExposedLength(t *testing.T) {
 		t.Errorf("exposed length = %q, want 205.0 mm", got)
 	}
 
+	// The Redshift's own limits are inside the default frame's, so they bound
+	// the input, and insertion defaults to their midpoint.
+	post := stockRedshift(t)
+	limits, mid := post.Part.InsertionLimits(), post.Part.InsertionLimits().Midpoint()
 	redshift := loadBikeDoc(t, "/bike")
 	input = redshift.Find("#ctrl-post-insert")
-	for attr, want := range map[string]string{"min": "100", "max": "250", "value": "175.0"} {
+	for attr, want := range map[string]string{"min": fmt.Sprintf("%.0f", limits.Min()), "max": fmt.Sprintf("%.0f", limits.Max()), "value": fmt.Sprintf("%.1f", mid)} {
 		if got, _ := input.Attr(attr); got != want {
 			t.Errorf("Redshift insertion %s = %q, want %q", attr, got, want)
 		}
 	}
-	if got := metricText(redshift, "post-exposed"); got != "175.0 mm" {
-		t.Errorf("Redshift exposed length = %q, want 175.0 mm", got)
+	if got, want := metricText(redshift, "post-exposed"), fmt.Sprintf("%.1f mm", post.TotalLengthMm()-mid); got != want {
+		t.Errorf("Redshift exposed length = %q, want %q", got, want)
 	}
+}
+
+func stockRedshift(t *testing.T) catalog.Seatpost {
+	t.Helper()
+	post, ok := catalog.SeatpostByID("redshift_shockstop_pro")
+	if !ok {
+		t.Fatal("catalog has no redshift_shockstop_pro")
+	}
+	return post
 }
 
 // Switching to a shorter-travel post keeps the submitted insertion and
 // validates it against the new post; the correction link path uses its bounds.
 func TestBikeWorkbenchPostSwitchKeepsInsertionAndRecovers(t *testing.T) {
-	// 275 mm is legal for the generic post (100–290) but not the Redshift (100–250).
+	// 275 mm is legal for the generic post (100–290) but beyond the Redshift's
+	// maximum.
+	post := stockRedshift(t)
+	maxIns := post.Part.InsertionLimits().Max()
+	maxExposed := fmt.Sprintf("%.1f mm", post.TotalLengthMm()-maxIns)
 	generic := loadBikeDoc(t, "/bike?post=setback_0&post_insert=275")
 	if got := metricText(generic, "post-exposed"); got != "125.0 mm" {
 		t.Errorf("generic exposed length = %q, want 125.0 mm", got)
@@ -2799,16 +2817,16 @@ func TestBikeWorkbenchPostSwitchKeepsInsertionAndRecovers(t *testing.T) {
 	if inv, _ := input.Attr("aria-invalid"); inv != "true" {
 		t.Errorf("aria-invalid = %q, want true", inv)
 	}
-	if max, _ := input.Attr("max"); max != "250" {
-		t.Errorf("error page max = %q, want the Redshift's 250", max)
+	if got, want := input.AttrOr("max", ""), fmt.Sprintf("%.0f", maxIns); got != want {
+		t.Errorf("error page max = %q, want the Redshift's %q", got, want)
 	}
 	if got, _ := errDoc.Find(`select[name="post"] option[selected]`).Attr("value"); got != "redshift_shockstop_pro" {
 		t.Errorf("selected post = %q, want redshift_shockstop_pro", got)
 	}
 
-	fixed := loadBikeDoc(t, "/bike?post=redshift_shockstop_pro&post_insert=250")
-	if got := metricText(fixed, "post-exposed"); got != "100.0 mm" {
-		t.Errorf("corrected exposed length = %q, want 100.0 mm", got)
+	fixed := loadBikeDoc(t, fmt.Sprintf("/bike?post=redshift_shockstop_pro&post_insert=%v", maxIns))
+	if got := metricText(fixed, "post-exposed"); got != maxExposed {
+		t.Errorf("corrected exposed length = %q, want %q", got, maxExposed)
 	}
 
 	// Switching the post in the form clamps the carried insertion into the new
@@ -2817,11 +2835,11 @@ func TestBikeWorkbenchPostSwitchKeepsInsertionAndRecovers(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("post switch status = %d, want 200", rec.Code)
 	}
-	if got, _ := switched.Find("#ctrl-post-insert").Attr("value"); got != "250.0" {
-		t.Errorf("post switch insertion = %q, want the clamped 250.0", got)
+	if got, want := switched.Find("#ctrl-post-insert").AttrOr("value", ""), fmt.Sprintf("%.1f", maxIns); got != want {
+		t.Errorf("post switch insertion = %q, want the clamped %q", got, want)
 	}
-	if got := metricText(switched, "post-exposed"); got != "100.0 mm" {
-		t.Errorf("post switch exposed length = %q, want 100.0 mm", got)
+	if got := metricText(switched, "post-exposed"); got != maxExposed {
+		t.Errorf("post switch exposed length = %q, want %q", got, maxExposed)
 	}
 }
 
@@ -2938,24 +2956,28 @@ func assertWebNear(t *testing.T, label string, got, want, tol float64) {
 	}
 }
 
-// the default build puts the leveled Lithic BRP at (-155.065, 729.317) mm and the basis fork at 746.008 mm.
+// Insertion defaults to the midpoint of its allowed range, and the default
+// build is placed there.
 func TestBikeWorkbenchDefaultInsertionMidpointQ109(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike")
 	if got, _ := doc.Find(`select[name="post"] option[selected]`).Attr("value"); got != "redshift_shockstop_pro" {
 		t.Errorf("selected post = %q, want redshift_shockstop_pro", got)
 	}
-	if got, _ := doc.Find("#ctrl-post-insert").Attr("value"); got != "175.0" {
-		t.Errorf("post_insert = %q, want the 175.0 midpoint", got)
+	post := stockRedshift(t)
+	mid := post.Part.InsertionLimits().Midpoint()
+	if got, want := doc.Find("#ctrl-post-insert").AttrOr("value", ""), fmt.Sprintf("%.1f", mid); got != want {
+		t.Errorf("post_insert = %q, want the %q midpoint", got, want)
 	}
-	if got := metricText(doc, "post-exposed"); got != "175.0 mm" {
-		t.Errorf("exposed length = %q, want 175.0 mm", got)
+	if got, want := metricText(doc, "post-exposed"), fmt.Sprintf("%.1f mm", post.TotalLengthMm()-mid); got != want {
+		t.Errorf("exposed length = %q, want %q", got, want)
 	}
-	if got := metricText(doc, "brp-height"); got != "693.8 mm" {
-		t.Errorf("BRP height = %q, want 693.8 mm", got)
+	atMid := mustPlace(t, mustBike(t, fmt.Sprintf("post_insert=%v", mid)))
+	if got, want := metricText(doc, "brp-height"), fmt.Sprintf("%.1f mm", atMid.SaddleHeightMm()); got != want {
+		t.Errorf("BRP height = %q, want %q", got, want)
 	}
-	brp := mustPlace(t, mustBike(t, "")).Saddle.BRP.Origin()
-	assertWebNear(t, "BRP.X", brp.X(), -172.711, 0.001)
-	assertWebNear(t, "BRP.Y", brp.Y(), 671.949, 0.001)
+	brp, want := mustPlace(t, mustBike(t, "")).Saddle.BRP.Origin(), atMid.Saddle.BRP.Origin()
+	assertWebNear(t, "BRP.X", brp.X(), want.X(), 1e-9)
+	assertWebNear(t, "BRP.Y", brp.Y(), want.Y(), 1e-9)
 
 	setback := loadBikeDoc(t, "/bike?post=setback_0")
 	if got, _ := setback.Find("#ctrl-post-insert").Attr("value"); got != "195.0" {
@@ -3785,7 +3807,8 @@ func TestBikeSelectedSaddleRailWarning(t *testing.T) {
 // moves.
 func TestBikeWorkbenchSaysGripTargetMovedWithSaddle(t *testing.T) {
 	const targets = "brp_x=-216.3&brp_y=722.4&grip_x=453.8&grip_y=743"
-	doc := loadBikeDoc(t, "/bike?"+targets)
+	// The default bike with its saddle held at 175 mm insertion, centered.
+	doc := loadBikeDoc(t, "/bike?post_insert=175&rail_offset=0&"+targets)
 	const want = "moved with the saddle by (+43.6, -50.5) mm"
 	if got := metricText(doc, "fit-grip-shift"); !strings.Contains(got, want) {
 		t.Errorf("fit-grip-shift = %q, want it to contain %q", got, want)

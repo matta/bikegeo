@@ -283,7 +283,7 @@ The Drop Best bench model already tested bikegeo's end-to-end saddle prediction 
 
 Revisit it if Matt expects to ride the stock head on a new frame and a serious candidate sits at a rail stop.
 
-**Low-priority note:** `maxIns = 250.0` in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go) is illustrative (Redshift's drawing gives 260 mm). It only matters when a fit wants very deep insertion; the deepest Fenrir fit is 122.7 mm.
+**Maximum insertion, updated 2026-12-03:** the stock post's catalog maximum is **260 mm**, the figure on Redshift's 350 mm ShockStop PRO clearance drawing, in place of an illustrative 250 mm. [Source record](../../internal/catalog/seatpost_redshift_shockstop_pro.md#dimensions-and-compatibility)
 
 ### Phase 5: front-cockpit check
 
