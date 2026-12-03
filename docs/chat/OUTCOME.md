@@ -31,7 +31,8 @@ Keep the lightweight Rolling-Wave cadence without heavy prompt or handoff ceremo
 Use static analysis aggressively in `make check` while preserving zero runtime dependencies in `cmd/bikegeo` (`make boundary`).
 
 - **Run them through `golangci-lint`:** One `.golangci.yml` (config `version: "2"`) enables the linters below plus `nolintlint` and `forbidigo`. Install `golangci-lint` as an external pre-built release binary (via Homebrew or the official release script) rather than a `go.mod` `tool`, matching upstream guidance and keeping `go.mod` clean (see [turn03.md](turn03.md#golangci-lint-installation-best-practice)). Upgrade the external binary when bumping `go.mod`'s Go version.
-- **Catch silent footguns:** Enforce `errcheck` (no ignored errors), `staticcheck`, `exhaustive` (already wired), and stricter `go vet` analyzers (`shadow`, `nilness`, `unusedwrite`).
+- **Pin the external version:** The Makefile records the expected release (`v2.15.0` today). `make check` fails with the install command when `golangci-lint version` reports a different one, so every machine runs the same checks (see [turn04.md](turn04.md#pin-the-version-without-touching-gomod)).
+- **Catch silent footguns:** Enforce `errcheck` (no ignored errors), `staticcheck`, `exhaustive` (already wired), and stricter `go vet` analyzers (`nilness`, `unusedwrite`). Leave out `shadow`: 29 of its 32 baseline findings are routine `err` redeclarations (see [turn04.md](turn04.md#baseline-findings)).
 - **Ban unexplained suppressions:** Require specific linter names and a short justification on every `//nolint` directive.
 - **Automate project rules:** Move prose-only rules into mechanical checks—starting with banning direct `math` trig calls outside `internal/pose` and `internal/survey` in non-test code, alongside existing `make boundary` and `make unsafe-entry`.
 - **Keep checks fast and local:** Every guardrail belongs in `make check` with deterministic pass/fail output.
@@ -59,11 +60,7 @@ Stabilize and harden the Go codebase first; design module boundaries and tests s
 
 Land these as separate commits, each green under `make pre-commit`:
 
-- **Linter:** Upgrade the external `golangci-lint` binary for Go 1.27+, add `.golangci.yml`, swap it into `make check` in place of `go vet` and `exhaustive` (removing `exhaustive` from `go.mod` once replaced), and fix or annotate the baseline findings.
+- **Linter:** Upgrade the external `golangci-lint` binary for Go 1.27+, add `.golangci.yml`, swap it into `make check` in place of `go vet` and `exhaustive` (removing `exhaustive` from `go.mod` once replaced), and fix or annotate the baseline findings (34 ignored CLI `fmt.Fprint*` errors and one unused test value at v2.15.0).
 - **Trig rule:** Add the `forbidigo` rule and change root `AGENTS.md` from "Enforced by code review" to naming the check.
 - **Prose:** Delete `WRITE_CODE.md`, trim `WORKFLOW.md` and `DESIGN.md`, then rewrite root `AGENTS.md` "Workflow" so it no longer sends agents through four documents.
 - **Fuzz tests:** Add `Fuzz*` invariant tests one package at a time, starting with `pose`.
-
-## Open issues
-
-- **T02-2 (`proposed-resolved`):** Confirmed official `golangci-lint` docs discourage `go.mod` `tool` and `go install` builds and recommend an external pre-built binary; updated sections 3 and 6 accordingly. See [turn03.md](turn03.md#golangci-lint-installation-best-practice).
