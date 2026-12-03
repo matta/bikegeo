@@ -17,7 +17,7 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 - **Don't force one prefix across every layer:** name each role for what it represents, and omit adjectives when plain prose is already clear.
 - **Avoid vague or architecture-leaking names:** confine generic terms (`Catalog`, `Candidate`) to their natural roles and don't bake incidental implementation choices into names.
 - **Match part of speech to role:** functions are accurate verbs; URL query keys, state keys, and data fields are nouns (never verb+noun commands like `try_bars`).
-- **Use descriptive names in math and specs too:** prefer `brpToHbOffset`, `coupledHbTarget`, `HB_dynamic`, and `forkSagPitchDelta` over single-letter placeholders (`V`) or cryptic abbreviations (`HB_dyn`, `pitch_source`).
+- **Use descriptive names in math too:** no single-letter placeholders or cryptic abbreviations, in code or in prose.
 - **Explain rationale in plain English, never cite `Q#` or `Slice #`:** code comments and docstrings should state physical or engineering reasons directly so a file is readable in isolation without cross-referencing decision logs.
 - **Distinguish `world`, `coordinate system`, `direction`, `orientation`, and `axis`:**
   - **World:** a bike-wide coordinate system with BB at `(0, 0)`, `+X` forward, and `+Y` up. Worlds differ only in the bike's state (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`). Convert between coordinate systems with a `pose.Transform` rather than mixing coordinates across systems.
