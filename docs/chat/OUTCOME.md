@@ -21,12 +21,17 @@ Cause: a frame's `Forks` entry for a suspension fork unlocks every catalog fork 
 
 Preliminary findings from the source records (not yet checked against live manufacturer pages):
 
-- Binary Havok: Binary states 100 mm suspension correction. The catalog lists 110 and 120 mm classes. Out of spec. Removing them also removes the 495 mm rigid stand-ins, which reach the frame only through the 110/120 entries. [Havok source record](../../internal/catalog/frame_binary_havok.md)
-- Seven Expedition 926d: Seven offers "100 mm suspension fork". The catalog lists the 120 mm class. Out of spec. [926d source record](../../internal/catalog/frame_seven_expedition_926d.md)
-- Sklar PBJ: suspension corrected for 100 mm. The catalog lists 110 and 120 mm classes. Sklar's FAQ calls 110 and 120 mm forks "fun" while recommending 100 mm. Depends on `T03-1`. [PBJ source record](../../internal/catalog/frame_sklar_pbj.md)
-- Seven Custom (both revisions): ordered with a rigid ENVE fork. The records contain no suspension statement. The catalog lists 100, 110 and 120 mm classes. Depends on `T03-1`. [Seven Custom source record](../../internal/catalog/frame_seven_custom.md)
-- Otso Fenrir Stainless: the current frame specs say corrected for 120 mm; the older page, image label and 2022 specs say 100 mm. The catalog lists 100, 110 and 120 mm. In spec only if the current page governs. Depends on `T03-1`. [Fenrir source record](../../internal/catalog/frame_otso_fenrir_stainless.md)
-- Within stated limits: Binary Kinetik (100–120 mm), Fairlight Holt 2 (100–120 mm), Esker Hayduke (120 ±10 mm), Turner Venn Ti (130 mm chart, 140 mm sold), Seven Expedition 926f (120 mm), Surly Krampus (550 mm static maximum), Salsa Cutthroat and Fargo (506 and 511 mm maximum against the 506 mm SID 100). Revel El Jefe lists 100 and 110 mm below Revel's 120 mm minimum. That shortens the fork rather than stressing the frame, so it stays in the broad scope and leaves the supported scope.
+- **Out of spec:**
+  - Binary Havok: Binary states 100 mm suspension correction. The catalog lists 110 and 120 mm classes. Removing them also removes the 495 mm rigid stand-ins, which reach the frame only through the 110/120 entries. [Havok source record](../../internal/catalog/frame_binary_havok.md)
+  - Seven Expedition 926d: Seven offers "100 mm suspension fork". The catalog lists the 120 mm class. [926d source record](../../internal/catalog/frame_seven_expedition_926d.md)
+- **Within stated limits (including turn 03 rulings):**
+  - Sklar PBJ: Sklar recommends 100 mm and calls 110 and 120 mm "fun"; Matt's turn 03 ruling sets 120 mm as the maximum. [PBJ source record](../../internal/catalog/frame_sklar_pbj.md)
+  - Otso Fenrir Stainless: sold with both 100 mm and 120 mm forks; Matt's turn 03 ruling confirms both are supported. [Fenrir source record](../../internal/catalog/frame_otso_fenrir_stainless.md)
+  - Binary Kinetik (100–120 mm), Fairlight Holt 2 (100–120 mm), Esker Hayduke (120 ±10 mm), Turner Venn Ti (130 mm chart, 140 mm sold), Seven Expedition 926f (120 mm), Surly Krampus (550 mm static maximum), Salsa Cutthroat and Fargo (506 and 511 mm maximum against the 506 mm SID 100). Revel El Jefe lists 100 and 110 mm below Revel's 120 mm minimum. That shortens the fork rather than stressing the frame, so it stays in the broad scope and leaves the supported scope.
+- **Ambiguous — ask the human in the loop:**
+  - Seven Custom (both revisions): ordered with a rigid ENVE fork and the records contain no suspension statement, while the catalog lists 100, 110 and 120 mm classes. Because it is a custom bike, do not judge unilaterally — ask Matt for a ruling during the catalog audit. [Seven Custom source record](../../internal/catalog/frame_seven_custom.md)
+
+General rule for ambiguous limits (Matt's turn 03 ruling): whenever a frame's maximum travel or specification is missing, informal, or self-contradictory, do not guess or apply a blanket heuristic — ask the human in the loop for a ruling and record the decision in the frame's source record.
 
 Fix: record each frame's maximum travel and, where published, its maximum axle-to-crown length. Restrict suspension classes to that maximum in every scope. Add a catalog check that every compatible suspension variant respects the limits. Catalog work step 1 already gathers this evidence, so the fix can land with it at little extra cost.
 
@@ -45,13 +50,9 @@ Show the selected scope and filter, how many catalog frames matched before ranki
 
 ## Delivery and verification
 
-First establish the catalog evidence, fallback choices, scope resolution and ingestion checks. Then connect the resolver to the shared compare query, CLI help and JSON, and the two server-rendered controls. Check a frame with multiple sold forks, a bare frame with a fallback, a supported suspension upgrade to a rigid build, a rigid equivalent admitted only by the broad scope, and both SID entries on a compatible frame. Verify model-versus-variant filtering, valid empty results, and that an unrestricted query still admits the existing compatible options in their existing order, except those removed by the travel-increase fix. New catalog options can legitimately change rankings.
+First establish the catalog evidence, fallback choices, scope resolution and ingestion checks. Then connect the resolver to the shared compare query, CLI help and JSON, and the two server-rendered controls. Two wiring details to account for in `internal/web` and `cmd/bikegeo`: both currently inject `compareFrames func() []compare.Frame` after `query.ParseCompare`, so scope/filter selection must compose with that test hook rather than being overwritten by it; and `compare.Rank` currently errors when `len(r.Frames) == 0`, so valid zero-match queries should short-circuit to an empty `Ranking` (or relax that check) instead of returning `400`. Check a frame with multiple sold forks, a bare frame with a fallback, a supported suspension upgrade to a rigid build, a rigid equivalent admitted only by the broad scope, and both SID entries on a compatible frame. Verify model-versus-variant filtering, valid empty results, and that an unrestricted query still admits the existing compatible options in their existing order, except those removed by the travel-increase fix. New catalog options can legitimately change rankings.
 
 At adoption, add the travel-increase defect to the repository's tracked work, and move these two items out of the provisional fork document into separate entries under [Deferred Follow-Ups](../DESIGN.md#deferred-follow-ups). Each can ship independently of fork scenarios.
 
 - **Compare one frame.** Rank its sizes and eligible forks together and link to that comparison from the single-bike inspector.
 - **Show score distance from the leader.** Display the point difference from the best result so a reader can distinguish a small score gap from a large rank gap.
-
-## Open issues
-
-- `T03-1` (awaiting Matt) — What sets a frame's maximum travel when the maker is silent, informal or self-contradictory (Seven Custom, Sklar PBJ, Otso Fenrir)? [Turn 03 question](turn03.md#1-maximum-travel-when-the-maker-is-unclear)
