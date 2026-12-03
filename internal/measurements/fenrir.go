@@ -19,6 +19,11 @@ type FenrirSession struct {
 	Fit FitLandmarks
 	// Handlebar is the Tumbleweed Persuader 20° as clamped on the bike.
 	Handlebar parts.Handlebar
+	// ForkStaticA2cMm and ForkRakeMm are the installed 110 mm RockShox SID as
+	// it rests on the bike: the survey's solved axle to crown and the
+	// published offset.
+	ForkStaticA2cMm float64
+	ForkRakeMm      float64
 }
 
 // Static landmarks solved by the converged least-squares survey of every
@@ -90,7 +95,9 @@ func fenrirSession() (FenrirSession, error) {
 			BRP:      transfer.SaddlePoint(bounds.UnsafeStaticPoint(fenrirStaticBrpXMm, fenrirStaticBrpYMm)),
 			HandGrip: transfer.FramePoint(bounds.UnsafeStaticPoint(fenrirStaticGripXMm, fenrirStaticGripYMm)),
 		},
-		Handlebar: bar,
+		Handlebar:       bar,
+		ForkStaticA2cMm: fenrirForkA2cMm,
+		ForkRakeMm:      fenrirForkRakeMm,
 	}, nil
 }
 
@@ -127,17 +134,19 @@ func fenrirFrameset() (*assembly.Frameset, error) {
 		assembly.WheelSetup{RadiusMm: fenrirWheelRadiusMm})
 }
 
-// fenrirSeatpost is the installed Redshift ShockStop PRO 27.2 × 350 mm. Its
-// 20% sag step is a model assumption taken from Redshift's linkage, not a
-// session reading
+// fenrirSeatpost is the installed Redshift ShockStop PRO 27.2 × 350 mm with
+// the FAIR Drop Best, from its bench readings
+// (internal/catalog/seatpost_redshift_shockstop_pro_drop_best.md). The
+// transfer reads only its sag step, a model assumption taken from Redshift's
+// linkage rather than a session reading
 // (internal/catalog/seatpost_redshift_shockstop_pro.md).
 func fenrirSeatpost() (parts.LinkagePost, error) {
 	return parts.NewLinkagePost(
-		350.0, // total length
+		357.0, // total length: shaft bottom to rail-clamp center
 		100.0, // minimum insertion
-		250.0, // maximum insertion: illustrative
-		7.0,   // published rest setback
-		30.0,  // rail clamp length: illustrative
+		260.0, // maximum insertion: Redshift's drawing
+		37.1,  // static setback
+		45.0,  // rail clamp length
 		-4.3,  // sag along the shaft: 4.3 mm down
 		5.5,   // sag rearward, perpendicular to the shaft
 	)

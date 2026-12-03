@@ -77,11 +77,12 @@ type ReconciliationReport struct {
 	ClampToHBStatic     LandmarkWithSigma    `json:"clamp_to_hb_static"`
 	ClampToHBDynamic    LandmarkWithSigma    `json:"clamp_to_hb_dynamic"`
 	FrameComparisons    []QuantityComparison `json:"frame_comparisons"`
+	SaddlePrediction    *SaddlePrediction    `json:"saddle_prediction"`
 }
 
-// shockStopSeatpostID is the catalog entry for the Redshift ShockStop PRO
-// installed on the surveyed Fenrir.
-const shockStopSeatpostID = "redshift_shockstop_pro"
+// shockStopSeatpostID is the catalog entry for the post installed on the
+// surveyed Fenrir: the Redshift ShockStop PRO with the FAIR Drop Best.
+const shockStopSeatpostID = "redshift_shockstop_pro_drop_best"
 
 // Reconcile evaluates catalog Otso Fenrir Stainless (rear chip, size L) at the
 // survey's solved resting fork A2C (or 515.0 mm fallback), compares every
@@ -159,6 +160,10 @@ func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 	if err != nil {
 		return nil, err
 	}
+	saddlePrediction, err := predictInstalledSaddle(rep, fs, transfer, post)
+	if err != nil {
+		return nil, err
+	}
 
 	return &ReconciliationReport{
 		RestingForkA2cMm:    math.Round(restingA2c*100) / 100,
@@ -203,6 +208,7 @@ func Reconcile(rep *survey.Report) (*ReconciliationReport, error) {
 			SigmaY: math.Round(dynClampSigY*1000) / 1000,
 		},
 		FrameComparisons: comps,
+		SaddlePrediction: saddlePrediction,
 	}, nil
 }
 
@@ -235,6 +241,7 @@ func (rr *ReconciliationReport) FormatText() string {
 		fmt.Fprintf(&b, "  - %-22s: meas=%7.2f | model=%7.2f | gap=%+6.2f%s | survey σ %.2f, chart ±%.2f | z=%+5.2f [%s]\n",
 			c.Name, c.Measured, c.Catalog, c.Diff, unit, c.DiffSigma, c.ChartRange, c.ZScore, c.verdict())
 	}
+	rr.SaddlePrediction.formatText(&b)
 	return b.String()
 }
 

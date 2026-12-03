@@ -154,7 +154,7 @@ func fenrirStainlessChart(id, model string, sizes ...publishedSize) Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{lithicCarbonMountain, enveMountainBoost, sid100, sidD1110, fox34_120},
+		Forks: []Fork{lithicCarbonMountain, enveMountainBoost, sid100, sidD1110, sidD1110Fenrir, fox34_120},
 		Sizes: family.sizes(sizes...),
 	}
 }

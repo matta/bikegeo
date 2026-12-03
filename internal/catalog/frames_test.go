@@ -293,8 +293,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 1355 || bases != 112 {
-		t.Errorf("got %d fork-list and %d basis placements, want 1355 and 112", placements, bases)
+	if placements != 1365 || bases != 112 {
+		t.Errorf("got %d fork-list and %d basis placements, want 1365 and 112", placements, bases)
 	}
 }
 
@@ -518,7 +518,7 @@ func TestCompatibleForksRules(t *testing.T) {
 
 	fenrir := mustFrame(t, "otso-fenrir-stainless")
 	fenrirGot := compatibleIDs(fenrir)
-	wantFenrirPrefix := []string{"lithic_carbon_mountain", "enve_mountain_boost", "sid_100", "sid_d1_110", "fox34_120"}
+	wantFenrirPrefix := []string{"lithic_carbon_mountain", "enve_mountain_boost", "sid_100", "sid_d1_110", "sid_d1_110_fenrir", "fox34_120"}
 	if len(fenrirGot) < len(wantFenrirPrefix) || !slices.Equal(fenrirGot[:len(wantFenrirPrefix)], wantFenrirPrefix) {
 		t.Errorf("otso-fenrir-stainless compatible forks prefix = %v, want %v", fenrirGot, wantFenrirPrefix)
 	}

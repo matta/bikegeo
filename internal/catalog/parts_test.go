@@ -38,11 +38,11 @@ func rigidClassValidFor(c catalog.RigidClass, travel parts.ForkTravel) bool {
 	}
 }
 
-// TestForks checks the 17 fork models, their variants, IDs, and physical steerers.
+// TestForks checks the 18 fork models, their variants, IDs, and physical steerers.
 func TestForks(t *testing.T) {
 	forks := catalog.Forks()
-	if len(forks) != 17 {
-		t.Fatalf("got %d forks, want 17", len(forks))
+	if len(forks) != 18 {
+		t.Fatalf("got %d forks, want 18", len(forks))
 	}
 	for _, id := range []string{"rigid_483", "rigid_485", "rigid_490", "rigid_500", "rigid_510"} {
 		if _, ok := forkByID(id); ok {
@@ -173,53 +173,70 @@ func TestDefaultHandlebar(t *testing.T) {
 	}
 }
 
-// TestSeatposts checks the four seatposts (three RigidPost and one LinkagePost).
+// TestSeatposts checks the five seatposts (three RigidPost and two LinkagePost).
 func TestSeatposts(t *testing.T) {
+	// Dynamic setback is the static setback plus the 5.5 mm rearward sag step
+	// for the two linkage posts.
+	want := []struct {
+		id                        string
+		linkage                   bool
+		setback, length, max, min float64
+		clampLength               float64
+	}{
+		{"setback_0", false, 0, 400, 365, 100, 30},
+		{"setback_15", false, 15, 400, 365, 100, 30},
+		{"setback_25", false, 25, 400, 365, 100, 30},
+		{"redshift_shockstop_pro", true, 7 + 5.5, 350, 250, 100, 30},
+		{"redshift_shockstop_pro_drop_best", true, 37.1 + 5.5, 357, 260, 100, 45},
+	}
 	posts := catalog.Seatposts()
-	var ids []string
-	for _, p := range posts {
-		ids = append(ids, p.ID)
+	if len(posts) != len(want) {
+		t.Fatalf("seatpost count = %d, want %d", len(posts), len(want))
 	}
-	if want := []string{"setback_0", "setback_15", "setback_25", "redshift_shockstop_pro"}; !slices.Equal(ids, want) {
-		t.Fatalf("seatpost IDs = %v, want %v", ids, want)
-	}
-	for i, setback := range []float64{0, 15, 25, 12.5} {
+	for i, w := range want {
 		p := posts[i]
-		if p.SetbackMm() != setback {
-			t.Errorf("seatpost %q setback = %v mm, want %v", p.ID, p.SetbackMm(), setback)
+		if p.ID != w.id {
+			t.Errorf("seatpost %d ID = %q, want %q", i, p.ID, w.id)
+			continue
 		}
-		want := [3]float64{400, 365, 100}
-		if p.ID == "redshift_shockstop_pro" {
-			want = [3]float64{350, 250, 100}
-			if _, ok := p.Part.(parts.LinkagePost); !ok {
-				t.Errorf("redshift_shockstop_pro type = %T, want parts.LinkagePost", p.Part)
-			}
-		} else if _, ok := p.Part.(parts.RigidPost); !ok {
-			t.Errorf("%s type = %T, want parts.RigidPost", p.ID, p.Part)
+		if _, isLinkage := p.Part.(parts.LinkagePost); isLinkage != w.linkage {
+			t.Errorf("%s type = %T, want LinkagePost = %v", p.ID, p.Part, w.linkage)
+		}
+		if !near(p.SetbackMm(), w.setback, 1e-9) {
+			t.Errorf("%s dynamic setback = %v mm, want %v", p.ID, p.SetbackMm(), w.setback)
 		}
 		limits := p.Part.InsertionLimits()
-		if got := [3]float64{p.TotalLengthMm(), limits.Max(), limits.Min()}; got != want {
-			t.Errorf("seatpost %q length/max/min = %v, want %v", p.ID, got, want)
+		if got := [4]float64{p.TotalLengthMm(), limits.Max(), limits.Min(), p.RailClampLengthMm()}; got != [4]float64{w.length, w.max, w.min, w.clampLength} {
+			t.Errorf("%s length/max/min/clamp = %v, want %v", p.ID, got, [4]float64{w.length, w.max, w.min, w.clampLength})
 		}
 	}
 }
 
-// TestRedshiftStaticSetbackAndSagStep pins the Redshift's static rail-clamp
-// setback and the sag step that carries it to the dynamic state, both in
-// SeatpostLocal (+X up the shaft, +Y rearward).
+// TestRedshiftStaticSetbackAndSagStep pins each Redshift post's static
+// rail-clamp setback and the sag step that carries it to the dynamic state,
+// both in SeatpostLocal (+X up the shaft, +Y rearward). The Drop Best is rigid
+// on the same linkage head, so it shares the stock post's step.
 func TestRedshiftStaticSetbackAndSagStep(t *testing.T) {
-	post, ok := catalog.SeatpostByID("redshift_shockstop_pro")
-	if !ok {
-		t.Fatal("redshift_shockstop_pro missing from catalog")
-	}
-	static := post.Part.RailClamp(bounds.Static).CradleInParent.OriginInDst()
-	dynamic := post.Part.RailClamp(bounds.Dynamic).CradleInParent.OriginInDst()
-	if got := static.Y(); got != 7 {
-		t.Errorf("static setback = %v mm, want 7", got)
-	}
-	step := dynamic.Sub(static)
-	if step.CoordinateSystem() != parts.SeatpostLocal || !near(step.X(), -4.3, 1e-9) || !near(step.Y(), 5.5, 1e-9) {
-		t.Errorf("sag step = (%v, %v) in %s, want (-4.3, 5.5) in %s", step.X(), step.Y(), step.CoordinateSystem(), parts.SeatpostLocal)
+	for _, tc := range []struct {
+		id            string
+		staticSetback float64
+	}{
+		{"redshift_shockstop_pro", 7},
+		{"redshift_shockstop_pro_drop_best", 37.1},
+	} {
+		post, ok := catalog.SeatpostByID(tc.id)
+		if !ok {
+			t.Fatalf("%s missing from catalog", tc.id)
+		}
+		static := post.Part.RailClamp(bounds.Static).CradleInParent.OriginInDst()
+		dynamic := post.Part.RailClamp(bounds.Dynamic).CradleInParent.OriginInDst()
+		if got := static.Y(); got != tc.staticSetback {
+			t.Errorf("%s static setback = %v mm, want %v", tc.id, got, tc.staticSetback)
+		}
+		step := dynamic.Sub(static)
+		if step.CoordinateSystem() != parts.SeatpostLocal || !near(step.X(), -4.3, 1e-9) || !near(step.Y(), 5.5, 1e-9) {
+			t.Errorf("%s sag step = (%v, %v) in %s, want (-4.3, 5.5) in %s", tc.id, step.X(), step.Y(), step.CoordinateSystem(), parts.SeatpostLocal)
+		}
 	}
 }
 

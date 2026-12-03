@@ -6,10 +6,15 @@ This document contains the manual measurements made against Matt's personal Otso
 
 # Measurements
 
-- Redshift Seat Post shaft inserted to the 12mm marking on the shaft.
+- Redshift Seat Post shaft inserted to the "12" mark printed on the shaft.
+- Redshift shaft graduations: the printed marks run from "1", 23.6 cm above the bottom tip of the shaft, down to "12", 12.6 cm above it, in 1 cm steps. They are reference marks only. Matt confirmed the "12" position and its unit on 2026-12-02.
 
 - Redshift with Drop Best installed
   - Static shaft-edge-to-saddle-tail distance with Drop Best installed. Measured by removing the seatpost and saddle from the frame, then leveling the seatpost shaft on a flat surface (the shop workbench) and measuring the distance from the bottom of the seatpost shaft (the edge closer to the workbench, the bottom edge in this orientation) to the workbench. I leveled the shaft relative to the workbench by ensuring the shaft was equidistant from the workbench at all points along its visible length. The rear edge of the saddle rests square on the workbench. The rearmost tail of the seat is touching the workbench. In seatpost relative coordinates, this measures the perpendicular rearward distance from the rear edge of the seatpost shaft (specifically, the rearmost point on the shaft) to the rear of the seat. Measurement: 12.8 cm using a ruler, eyeballing while viewing from the side. Accuracy is likely ±1 mm. I eyeballed the curved tangent of the round shaft from the side while holding a ruler upright by hand with the ruler squared to the bench and read at shaft-edge eye level. The 0 graduation on the ruler was flush with the workbench.
+    - The 12.8 cm reading above is the height of the shaft's lower edge, so the shaft centerline sat 128.0 + 13.6 = 141.6 mm above the workbench (Ø27.2 mm shaft).
+    - Drop Best rail-clamp edges above the workbench, in the same setup: rear edge **83.0 mm**, front edge **126.0 mm**.
+    - Drop Best rail-clamp length, along the center of the saddle rails with a ruler: **45 mm**.
+    - Bottom tip of the shaft to the Drop Best rail-clamp center, parallel to the shaft: **35.6**, **35.7**, **35.8 cm** (three readings). The clamp center sits well behind the shaft, so the ruler reading carries an estimated ±2–3 mm.
     - With this exact setup, the forward +30 mm graduation on the saddle rails (at the center of the rail) measured 14.4 cm vertically from the workbench using the same flush-0 ruler method. The saddle rails leaned ~8° from vertical, with the nose end tilting toward the bottom (open end) of the seatpost shaft (82° between the lower shaft and the noseward rails). The angle was measured with a Klein electronic digital angle gauge zeroed to 0° on the workbench, lined up with the rails by eye (approximate reading, higher uncertainty).
 
 - SQLab 610 ERGOLUX active 2.1 (14 cm) saddle
@@ -153,6 +158,7 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM77 — Seat tube collar above the axle-to-axle level, both sides.** The level lay on the board just outside the vertical plane of the chainstays, first on the non-drive side, then on the drive side. Matt stood the tape on the level close to the seat stay and sighted horizontally across to the front and rear of the seat tube collar. Non-drive side: front **73 cm**, rear **72.1 cm**. Drive side: front **72.9 cm**, rear **72 cm**. Matt's error sources: the level's top may not be at the same height on the two sides, the frame may lean left or right, and the sight line and tape reading.
 - **HM78 — Board to the front of the seat tube top.** Non-drive side: **78.8 cm**. Drive side: **78.7 cm**.
 - **HM79 — BB above the axle-to-axle level, both sides.** Matt took two readings on each side to the BB's axial circles visible on the frame and averaged them. Non-drive side: **25.7 cm**. Drive side: **25.5 cm**. The circles' exact positions aren't worth modeling.
+- **HM82 — Seat clamp above the seat tube, 2026-12-02.** Serves the installed seatpost insertion, which bikegeo measures from the seat tube's top face. From the seat tube's top face to the top of the seat clamp collar: **3.3 mm**. Matt's breakdown: the Cane Creek seatpost shim's top lip, **2 mm**, and the Paul Components Quick Release seat clamp above it, **1.3 mm**.
 
 ## Phase 4: stock Redshift head, saddle centered
 

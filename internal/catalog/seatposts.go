@@ -1,4 +1,5 @@
-// Generic rigid seatposts and the Redshift ShockStop PRO linkage seatpost.
+// Generic rigid seatposts and the Redshift ShockStop PRO linkage seatpost, stock
+// and with the FAIR Drop Best adapter.
 
 package catalog
 
@@ -42,6 +43,19 @@ const (
 	genericPostMinInsertionMm = 100.0
 )
 
+// The Redshift ShockStop PRO's shaft and linkage, shared by the stock post and
+// the post with the FAIR Drop Best, which bolts rigidly onto the same head.
+const (
+	// catalog: matches the 100 mm Cane Creek ST27316 shim
+	shockStopMinInsertionMm = 100.0
+	// inferred: the parallelogram linkage's chord at 20% of its 35 mm travel,
+	// in SeatpostLocal (+X up the shaft, +Y rearward perpendicular to it),
+	// measured from Redshift's dimension photo. The head translates without
+	// tilting, so everything clamped to it moves by this step.
+	shockStopSagAlongShaftMm = -4.3
+	shockStopSagRearwardMm   = 5.5
+)
+
 func mustRigidPost(total, minIns, maxIns, setback, clampLen float64) parts.RigidPost {
 	p, err := parts.NewRigidPost(total, minIns, maxIns, setback, clampLen)
 	if err != nil {
@@ -74,33 +88,48 @@ func genericSeatpost(id string, setbackMm float64) Seatpost {
 	}
 }
 
-// Seatposts returns the three generic setback posts and the Redshift ShockStop PRO.
+// Seatposts returns the three generic setback posts, the Redshift ShockStop
+// PRO, and the ShockStop PRO with the FAIR Drop Best installed on Matt's Fenrir.
 func Seatposts() []Seatpost {
 	return []Seatpost{
 		genericSeatpost("setback_0", 0),
 		genericSeatpost("setback_15", 15),
 		genericSeatpost("setback_25", 25),
-		// Static setback is Redshift's published rest offset (7 mm). The linkage
-		// is a parallelogram, so the rail clamp translates along an arc without
-		// tilting. The sag step is that arc's chord at 20% of the 35 mm travel,
-		// expressed in SeatpostLocal (+X up the shaft, +Y rearward perpendicular
-		// to it): 4.3 mm down the shaft and 5.5 mm rearward. Because the step is
-		// fixed to the post, its world direction follows each frame's seat tube
-		// angle and dynamic pitch. The link angle comes from Redshift's
-		// dimension photo; seatpost_redshift_shockstop_pro.md gives the
-		// measurement and its check against Redshift's published figures.
+		// Static setback is Redshift's published rest offset (7 mm). The sag
+		// step is fixed to the post, so its world direction follows each
+		// frame's seat tube angle and dynamic pitch.
+		// seatpost_redshift_shockstop_pro.md gives the link-angle measurement
+		// and its check against Redshift's published figures.
 		{
 			ID:   "redshift_shockstop_pro",
 			Name: "Redshift ShockStop PRO (7 mm static setback, 20% sag step)",
 			Part: mustLinkagePost(
 				350.0, // catalog
-				100.0, // catalog: matches 100 mm Cane Creek ST27316 shim
+				shockStopMinInsertionMm,
 				250.0, // illustrative: 100 mm linkage stack height
 				7.0,   // catalog: published rest offset
 				30.0,  // illustrative
-				// inferred: 20% sag chord of the linkage measured from Redshift's dimension photo
-				-4.3, // sag along the shaft (negative is down)
-				5.5,  // sag rearward, perpendicular to the shaft
+				shockStopSagAlongShaftMm,
+				shockStopSagRearwardMm,
+			),
+		},
+		// Matt's installed post: the same ShockStop PRO 27.2 × 350 mm with the
+		// FAIR Drop Best bolted onto the linkage head in place of Redshift's
+		// clamp. Length, setback, and clamp footprint are bench measurements
+		// of the assembled post. The shaft and linkage are the stock post's.
+		// seatpost_redshift_shockstop_pro_drop_best.md gives the readings and
+		// their closure checks.
+		{
+			ID:   "redshift_shockstop_pro_drop_best",
+			Name: "Redshift ShockStop PRO + FAIR Drop Best (37 mm static setback, 20% sag step)",
+			Part: mustLinkagePost(
+				357.0, // measured: shaft bottom to rail-clamp center, along the shaft
+				shockStopMinInsertionMm,
+				260.0, // catalog: Redshift's 350 mm drawing, shaft bottom to linkage flare
+				37.1,  // derived from bench readings: rail-clamp center behind the shaft centerline
+				45.0,  // measured
+				shockStopSagAlongShaftMm,
+				shockStopSagRearwardMm,
 			),
 		},
 	}

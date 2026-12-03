@@ -343,8 +343,8 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("fork_options=all")
-	if r.Builds.Evaluated != 12733 {
-		t.Errorf("all forks evaluated = %d, want 12733", r.Builds.Evaluated)
+	if r.Builds.Evaluated != 13482 {
+		t.Errorf("all forks evaluated = %d, want 13482", r.Builds.Evaluated)
 	}
 	top = r.Builds.Builds[0]
 	if top.ForkID != "fox36_sl_120" || top.Placement.Settings.SagPct != 20 {

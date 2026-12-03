@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
 )
 
@@ -117,7 +118,8 @@ func (o ForkOption) PhysicalForkWithA2c(staticA2cMm, sagPct float64) (parts.Phys
 	return fork, nil
 }
 
-// The 17 fork models and their published variants.
+// The 18 fork models and their variants: published, except Matt's SID as
+// measured on his Fenrir.
 var (
 	sunliner440 = Fork{
 		ID: "sunliner_440", Name: "Tumbleweed Chromoly Steel Unicrown 440mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass440,
@@ -155,6 +157,16 @@ var (
 		ID: "sid_d1_110", Name: "RockShox SID D1 110mm", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 521, RakeMm: 44}},
 	} // published (fork_rockshox_sid.md)
+	// Matt's SID D1 110 as it rests on his Fenrir, 6.5 mm short of the
+	// published length, from the 2026-11-30 workshop survey. It is placed at
+	// the 110 mm class's 15% sag, against his measured 14.5%.
+	sidD1110Fenrir = Fork{
+		ID: "sid_d1_110_fenrir", Name: "RockShox SID D1 110mm, as measured on Matt's Fenrir", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
+		Variants: []ForkVariant{{
+			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
+			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
+		}},
+	} // measured (fork_rockshox_sid.md)
 	fox34SL120 = Fork{
 		ID: "fox34_sl_120", Name: "Fox 34 SL 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 530.5, RakeMm: 44}},
@@ -189,12 +201,12 @@ var (
 	} // published (fork_fox_36_sl.md)
 )
 
-// Forks returns the 17 fork models in catalog order.
+// Forks returns the 18 fork models in catalog order.
 func Forks() []Fork {
 	return []Fork{
 		sunliner440, surlyEcr468, firestarterDeluxe483, surlyKrampus483,
 		sklarSteel485, enveMountainBoost, lithicCarbonMountain,
-		sid100, sidD1110, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
+		sid100, sidD1110, sidD1110Fenrir, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
 		fox34SL130, fox34_130, fox36SL130,
 	}
 }
