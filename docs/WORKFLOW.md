@@ -19,7 +19,8 @@ Plan just in time, one slice ahead, against committed code. Code and tests are t
 
 ## Planning a Slice
 
-- **Gate:** don't plan a new slice while any `SLICE*.md` exists. Report its `Status:` line instead.
+- **Gate:** don't plan a new slice while any `SLICE*.md` exists, whatever its status, even when asked for a new plan. Report its `Status:` line and follow "What's Next?" instead.
+- **Settle choices first:** before writing the plan, ask Matt the genuine slice-local choices, and update `DESIGN.md` if a lasting law changes.
 - **Split** a slice (`24` into `24a`, `24b`) when it mixes two risk areas, needs more than about four commits, or has an intermediate state worth testing on its own. Split when the slice reaches planning, not earlier.
 - **Header lines** under the title:
   - `Status: Planned <YYYY-MM-DD>`
@@ -32,24 +33,32 @@ Plan just in time, one slice ahead, against committed code. Code and tests are t
 ## Implementing and Accepting
 
 - **Escalate design forks:** if implementation hits a design choice the plan doesn't cover, stop, set `Status: Blocked <date> on <question>`, and ask for a High-tier model.
-- **Finish:** in the last implementation commit, set `Status:` to implemented (awaiting review or acceptance), partly implemented, or blocked, and add a short handoff: commits, deviations with reasons, verification, and open issues.
-- **Accept:** after Matt accepts, one cleanup commit updates `DESIGN.md` if a law or the roadmap changed and deletes the plan. A multi-stage `implementation_plan.md` does this in its final stage.
+- **Finish:** in the last implementation commit (or uncommitted beside partial work), set `Status:` to `Implemented <date>; awaiting review` (review required), `Implemented <date>; awaiting Matt's acceptance` (review optional), `Partly implemented <date>; stopped after <step>`, or `Blocked <date> on <question>`. Add a short `## Implementation handoff` under the header: model and date, commits, deviations with reasons (or none), verification (`make pre-commit`, plus a live check if the UI changed), and open issues.
+- **Leave the roadmap alone:** don't edit the `DESIGN.md` Active Roadmap during implementation.
+- **Accept:** after Matt accepts, one cleanup commit updates `DESIGN.md` if a law or the roadmap changed, deletes the plan, and fixes links to it. A multi-stage `implementation_plan.md` does this in its final stage, including the fit audit overview's roadmap and links.
 
 ## What's Next?
 
-Check these in order, state the current phase, and recommend a tier:
+Inspect `git status`, `docs/SLICE*.md` and `docs/implementation_plan.md` (their `Status:`, `Implementer:`, and `Review:` lines), the [fit audit overview](fit-audit/README.md), and the `DESIGN.md` Active Roadmap. Take the first state that applies, state the phase, recommend a tier, and don't edit files or investigate future slices until asked to act:
 
-- `git status` for uncommitted work.
-- `docs/SLICE*.md` and `docs/implementation_plan.md` for an active plan and its `Status:`, `Implementer:`, and `Review:` lines. A blocked plan comes first.
-- The [fit audit overview](fit-audit/README.md) for an audit stage or physical check that blocks planning.
-- The `DESIGN.md` Active Roadmap for the next slice to plan.
+- **Plan blocked** (checked first, even with uncommitted work): resolve the question with Matt, High tier.
+- **Uncommitted work:** finish it, pass `make pre-commit`, and commit before starting anything new, at the plan's `Implementer:` tier.
+- **Plan planned or partly implemented:** implement it at its `Implementer:` tier.
+- **Implemented, review required and not done:** diff-only review, High tier.
+- **Implemented, review optional or done:** Matt accepts, then any model makes the cleanup commit.
+- **No plan, and the fit audit names an active stage or physical check:** follow that stage, High tier, with Matt for measurements on the bike ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)). Record audit progress only in `docs/fit-audit/`.
+- **No plan, next roadmap item has an unresolved cross-slice fork:** resolve it with Matt, High tier.
+- **No plan, next roadmap item is clear:** plan the next slice, High tier.
 
-Direction, planning, audit stages, review, and unblocking use a High-tier model.
+Direction, planning, audit stages, review, and unblocking use a High-tier model with high reasoning effort where configurable.
 
 ## Review
 
 - **Diff-only judgment:** read the diff against the plan, `DESIGN.md` laws, and `AGENTS.md`. Spend attention on what checks can't catch: geometry and physics math, edge cases, NaN safety, invariants, interface shape, and test quality.
 - **Trust reported verification:** don't re-run builds or tests unless proving a specific finding or the handoff reports a skipped check.
-- **Match rigor to the file:** full rigor for code and tests. For docs, report only contradictions between active rules, broken provenance, and broken links.
-- **No nits:** skip stylistic preferences and ULP-level floating-point drift, which is meaningless at millimeter and 0.1° scale. NaN, Inf, cancellation, and drift that crosses a tolerance still count.
+- **Record findings:** append them under the plan's `## Implementation handoff` without rewriting the implementer's record, and say whether the slice is ready for acceptance.
+- **Match rigor to the file:** full rigor for code and tests. For docs, report only contradictions between active rules, broken provenance (such as an illustrative value labeled as measured), and broken links or workflow routing.
+- **No nits:** skip stylistic preferences. Practical git-hygiene catches, such as a newly linked untracked file, are still welcome.
+- **Floating-point drift:** ULP-level differences are meaningless at millimeter and 0.1° scale. Compare floats with tolerances in tests, and don't contort code to avoid drift or treat a JSON last-digit change as a behavior change. NaN, Inf, cancellation, and drift that crosses a fit or bound tolerance still count.
+- **Competent reader:** don't flag a doc omission that the compiler or committed code makes obvious.
 - **Senior-engineer bar:** report a finding only if a senior engineer would ask for the change. Never invent contrived misuse to justify one.
