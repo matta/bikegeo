@@ -52,7 +52,8 @@ Follow the generics, interface, and encapsulation guidelines in [docs/WRITE_CODE
 ## Verification
 
 - After **every** code change: `go vet ./... && go test ./...`
-- Before committing or finishing: `make pre-commit`. It runs `fix` (`go fix`, `go fmt`) and then `check` (vet, `boundary`, `exhaustive`, and Go tests; not `deadcode`, which runs only by hand). If `go fix` changes anything, re-run until it's clean.
+- Before committing or finishing: `make pre-commit`. If `go fix` changes anything, re-run until it's clean.
+- When a check fails, fix the cause. Don't weaken the check, and never add a suppression without a reason.
 - Markdown-only changes don't need `make pre-commit`.
 
 ## Workflow
@@ -61,14 +62,13 @@ Work uses a Rolling-Wave workflow described in [docs/WORKFLOW.md](docs/WORKFLOW.
 
 ## Architecture
 
-- **Zero runtime dependencies:** the binary uses only the standard library. `goquery` is allowed only in `_test.go` files. `go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./cmd/bikegeo` must list only `github.com/matta/bikegeo/...` (`make boundary`). `exhaustive` and `deadcode` are `go.mod` tool dependencies and are never linked into the binary.
+- **Zero runtime dependencies:** the binary uses only the standard library. `goquery` is allowed only in `_test.go` files. `go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./cmd/bikegeo` must list only `github.com/matta/bikegeo/...` (`make boundary`).
 - **Web:** server-rendered HTML/SVG driven by plain `GET` forms and the URL query, with no JavaScript, framework, `package.json`, npm, or build step, no cookies, and controls filled from the parsed query. `/compare` is the multi-frame comparison matrix and `/bike` is the single-bike inspector. Requests to `/` redirect to `/compare` with the query intact. Web tests are browserless Go (`httptest` + `goquery`).
 - **CLI:** the web is for people and the CLI is for agents. `bikegeo compare` and `bikegeo bike` take URL-query arguments, parse them through `internal/query`, and print JSON. The CLI never depends on `internal/web`; both call `internal/query`, `internal/`, `internal/scoring`, and `internal/assembly` directly.
 - **Data is Go structs:** frames, forks, handlebars, seatposts, stems, the SQlab 610 saddle, and default fit targets are Go values in `internal/catalog` (dated workshop and fit-jig sessions, which catalog defaults delegate to, live in `internal/measurements`), validated by its `go test` (chart consistency, fork-list placement, seatpost bounds). There are no data or persistence files. Published chart values are never nudged.
 - **Angles use `pose.Deg`; lengths are `float64`.** Trig lives in `internal/pose`: outside `pose`, non-test code in the 2D `bikegeo` packages uses `pose`'s semantic operations for all trig, radian conversion, and geometric math (3D workshop metrology in `internal/survey`, unimported by `cmd/bikegeo`, encapsulates its own 3D geometry in `internal/survey/space3d.go`). Inside `pose`, raw trig stays unexported. `Abs`, `IsNaN`, `IsInf`, and independent `math` in tests are fine. Enforced by code review.
 - **Terminology:** **Frame** is the bare frame. **Frameset** is the mated frame + lower cup + fork + wheels. **SeatedFrameset** is a frameset with mated seatpost and saddle. **Build** is a complete mated, clamped bike (`Place(Static)` / `Place(Dynamic)` produce `Placement` readouts; `ScoreBuild`, `BuildScore`, `FitBuilds`, `BuildRanking`, `ScoredBuild` score builds). **Part / Option** (`PartOptions`, `StemOption`, `ForkOption`) names discrete component inputs; **Catalog** belongs only to the `internal/catalog` data-provider layer; **`stock`** keeps its cycling meaning (factory-installed or uncut, e.g. `StockWidthMm`) and is not used for discrete fitting options. URL query keys are nouns (`bar_options`, `fork_options`, `post_insert`, `rail_offset`), never verb+noun commands.
 - **Load states: static and dynamic.** **Static** is the bike unridden, with no rider weight and no sag applied to any suspension parts. **Dynamic** is the bike as ridden: the rider's weight compresses the fork and any suspension seatpost or stem by their sag, which also pitches the frame. Say "static" and "dynamic" for these states in code and docs, not "riding", "ridden", "loaded", "sagged" or "unsagged". Fit positions such as BRP and HB compare across bikes only in the dynamic state. The static and dynamic geometry are equivalent only on a bike with no suspension parts (no suspension fork, no suspension frame, no suspension seat post, no suspension stem).
-- **`exhaustive`:** every `switch` on an enum-like type names every constant, even when it has a `default`.
 - **`deadcode`:** not part of `make check` or `make pre-commit`. Run `make deadcode` by hand, periodically; its findings don't block a commit. When you choose to clean one up, delete the unreachable function or move a test-only helper into a `*_test.go` file.
 
 ## Frame Datasets

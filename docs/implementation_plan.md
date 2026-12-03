@@ -60,8 +60,7 @@ Stabilize and harden the Go codebase first; design module boundaries and tests s
 
 Land each stage as its own commit (or short series), each green under `make pre-commit`:
 
-- **Linter:** Upgrade the external `golangci-lint` binary for Go 1.27+, add `.golangci.yml`, swap it into `make check` in place of `go vet` and `exhaustive` (removing `exhaustive` from `go.mod` once replaced), and fix or annotate the baseline findings (34 ignored CLI `fmt.Fprint*` errors and one unused test value at v2.15.0).
-- **Trig rule:** Add the `forbidigo` rule and change root `AGENTS.md` from "Enforced by code review" to naming the check.
+- **Trig rule:** Add the `forbidigo` rule and delete the trig rule from root `AGENTS.md`.
 - **Prose:** Delete `WRITE_CODE.md`, trim `WORKFLOW.md` and `DESIGN.md`, then rewrite root `AGENTS.md` "Workflow" so it no longer sends agents through four documents.
 - **Fuzz tests:** Add `Fuzz*` invariant tests for `pose`. Fuzz tests for `bounds`, `assembly`, and `scoring` become their own slices on the `DESIGN.md` Active Roadmap.
 - **Cleanup:** Move any rules from sections 1–5 that are not yet in code or root `AGENTS.md` to where they belong, then delete this file.

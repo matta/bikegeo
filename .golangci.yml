@@ -1,0 +1,30 @@
+# golangci-lint configuration for `make lint` (part of `make check`).
+# golangci-lint is an external pre-built binary, not a go.mod tool; the
+# Makefile pins its version (GOLANGCI_LINT_VERSION).
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck    # no ignored error returns
+    - exhaustive  # every switch on an enum-like type names every constant
+    - govet       # go vet's analyzers, plus the extras below
+    - nolintlint  # every //nolint names its linter and says why
+    - staticcheck
+  settings:
+    exhaustive:
+      # A default case does not count as handling the remaining constants.
+      default-signifies-exhaustive: false
+    govet:
+      # shadow is left out: nearly all its findings are routine err
+      # redeclarations.
+      enable:
+        - nilness
+        - unusedwrite
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

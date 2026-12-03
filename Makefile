@@ -1,4 +1,4 @@
-.PHONY: all fix fmt vet boundary unsafe-entry exhaustive deadcode md-links test check pre-commit bench profile build serve watch clean
+.PHONY: all fix fmt vet lint boundary unsafe-entry deadcode md-links test check pre-commit bench profile build serve watch clean
 
 export PATH := $(HOME)/go/bin:$(PATH)
 
@@ -11,7 +11,6 @@ fmt:
 	go fmt ./...
 
 vet:
-	go fmt ./...
 	go vet ./...
 
 # Enforce the zero-dependency rule.
@@ -37,16 +36,27 @@ unsafe-entry:
 	  exit 1; \
 	fi
 
-# Every switch on an enum-like type must list all of its constants, even when it
-# has a default case. The linter is a `tool` dependency in go.mod, so it is
-# built with the pinned Go version and never linked into the bikegeo binary.
-exhaustive:
-	go tool exhaustive ./...
+# golangci-lint runs the linters .golangci.yml enables. It is an external
+# pre-built binary rather than a go.mod tool, as upstream recommends, so this
+# target checks its version to make every machine run the same checks. When
+# upgrading, bump the version here and pick a release built with a Go at least
+# as new as go.mod's.
+GOLANGCI_LINT_VERSION := 2.15.0
+
+lint:
+	@have="$$(golangci-lint version --short 2>/dev/null || true)"; \
+	if [ "$${have#v}" != "$(GOLANGCI_LINT_VERSION)" ]; then \
+	  echo "lint: need golangci-lint $(GOLANGCI_LINT_VERSION), found '$${have:-none}'"; \
+	  echo "  brew install golangci-lint, or the official release script:"; \
+	  echo "  curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b \"\$$(go env GOPATH)/bin\" v$(GOLANGCI_LINT_VERSION)"; \
+	  exit 1; \
+	fi
+	golangci-lint run ./...
 
 # Fails when a function is unreachable from main (plain deadcode) or from main
 # and tests (-test). Running both ensures test-only helpers stay in *_test.go
-# files and neither production code nor test helpers rot. Like exhaustive,
-# deadcode is a `tool` dependency in go.mod and is never linked into the binary.
+# files and neither production code nor test helpers rot. deadcode is a `tool`
+# dependency in go.mod and is never linked into the binary.
 deadcode:
 	@out="$$(go tool deadcode ./...)"; \
 	if [ -n "$$out" ]; then echo "$$out"; echo "deadcode: unreachable functions from main found"; exit 1; fi
@@ -67,7 +77,7 @@ md-links:
 
 # `deadcode` is deliberately not part of `check` (Q144): run `make deadcode` by
 # hand, periodically. Its findings don't block a commit.
-check: vet boundary unsafe-entry exhaustive md-links test
+check: fmt lint boundary unsafe-entry md-links test
 
 # Required pre-commit workflow: modernize with go fix, then run full check.
 pre-commit: fix check

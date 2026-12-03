@@ -6,13 +6,13 @@ package main
 import (
 	"encoding/json"
 	"flag"
-	"fmt"
 	"io"
 	"maps"
 	"os"
 	"slices"
 	"strings"
 
+	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/survey"
 	"github.com/matta/bikegeo/internal/survey/fenrir"
 )
@@ -28,6 +28,13 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	out, errOut := cliout.New(stdout), cliout.New(stderr)
+	return cliout.ExitCode(solve(args, out, errOut), out, errOut)
+}
+
+// solve parses args, solves the chosen survey, prints its report, and returns
+// the exit code.
+func solve(args []string, stdout, stderr *cliout.Writer) int {
 	fs := flag.NewFlagSet("geosolve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -57,11 +64,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *format != "text" && *format != "json" {
-		fmt.Fprintf(stderr, "invalid --format %q (want text or json)\n", *format)
+		stderr.Printf("invalid --format %q (want text or json)\n", *format)
 		return 2
 	}
 	if len(posArgs) > 1 {
-		fmt.Fprintf(stderr, "usage: geosolve [fenrir|fenrir-catalog|fenrir-free] [flags]\n")
+		stderr.Printf("usage: geosolve [fenrir|fenrir-catalog|fenrir-free] [flags]\n")
 		return 2
 	}
 
@@ -82,7 +89,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "fenrir-free":
 		model = fenrir.BuildSurvey(fenrir.FrameFree)
 	default:
-		fmt.Fprintf(stderr, "geosolve: unknown survey %q (want fenrir, fenrir-catalog, or fenrir-free)\n", target)
+		stderr.Printf("geosolve: unknown survey %q (want fenrir, fenrir-catalog, or fenrir-free)\n", target)
 		return 2
 	}
 
@@ -96,7 +103,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if rep.Status == survey.StatusConverged {
 		rec, err = fenrir.Reconcile(rep)
 		if err != nil {
-			fmt.Fprintf(stderr, "geosolve: reconcile error: %v\n", err)
+			stderr.Printf("geosolve: reconcile error: %v\n", err)
 			return 2
 		}
 		rec.FlagDisagreements(rep)
@@ -106,32 +113,32 @@ func run(args []string, stdout, stderr io.Writer) int {
 		payload := combinedJSON{Report: rep, Legend: rep.Legend(true), Reconciliation: rec}
 		enc, mErr := json.MarshalIndent(payload, "", "  ")
 		if mErr != nil {
-			fmt.Fprintf(stderr, "geosolve: json error: %v\n", mErr)
+			stderr.Printf("geosolve: json error: %v\n", mErr)
 			return 2
 		}
-		fmt.Fprintln(stdout, string(enc))
+		stdout.Println(string(enc))
 		return rep.Status.ExitCode()
 	}
 
-	fmt.Fprint(stdout, rep.FormatText())
+	stdout.Print(rep.FormatText())
 	if *showObs && len(rep.Observations) > 0 {
-		fmt.Fprintln(stdout, "\nAll Observations:")
+		stdout.Println("\nAll Observations:")
 		for _, o := range rep.Observations {
-			fmt.Fprintf(stdout, "  - %-16s [%-16s]: meas=%8.2f | pred=%8.2f | diff=%+7.2f (σ=%.2f, w=%+6.2fσ, red=%.2f) %s\n",
+			stdout.Printf("  - %-16s [%-16s]: meas=%8.2f | pred=%8.2f | diff=%+7.2f (σ=%.2f, w=%+6.2fσ, red=%.2f) %s\n",
 				o.ID, o.Status, o.Measured, o.Predicted, o.Residual, o.Sigma, o.StdResidual, o.Redundancy, o.Note)
 		}
 	}
 	if rec != nil {
-		fmt.Fprint(stdout, rec.FormatText())
+		stdout.Print(rec.FormatText())
 	}
-	fmt.Fprintln(stdout, "\nLegend")
+	stdout.Println("\nLegend")
 	legend := rep.Legend(*showObs)
 	if len(legend) == 0 {
-		fmt.Fprintln(stdout, "  No measurement IDs in this report.")
+		stdout.Println("  No measurement IDs in this report.")
 	} else {
-		fmt.Fprintln(stdout, "  Positions are relative to the bottom bracket. Forward, up, and toward the drive side are positive. Static means the bike has no rider on it.")
+		stdout.Println("  Positions are relative to the bottom bracket. Forward, up, and toward the drive side are positive. Static means the bike has no rider on it.")
 		for _, id := range slices.Sorted(maps.Keys(legend)) {
-			fmt.Fprintf(stdout, "  %-24s %s\n", id, legend[id])
+			stdout.Printf("  %-24s %s\n", id, legend[id])
 		}
 	}
 	return rep.Status.ExitCode()

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/web"
@@ -83,8 +83,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 // runWith is run with compare ranking the frames compareFrames returns. Tests
 // pass a few catalog frames trimmed to a size or fork.
 func runWith(compareFrames func() []compare.Frame, args []string, stdout, stderr io.Writer) int {
+	out, errOut := cliout.New(stdout), cliout.New(stderr)
+	return cliout.ExitCode(dispatch(compareFrames, args, out, errOut), out, errOut)
+}
+
+// dispatch runs the subcommand args names and returns its exit code.
+func dispatch(compareFrames func() []compare.Frame, args []string, stdout, stderr *cliout.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprint(stdout, usage)
+		stdout.Print(usage)
 		return 0
 	}
 	switch args[0] {
@@ -95,18 +101,18 @@ func runWith(compareFrames func() []compare.Frame, args []string, stdout, stderr
 	case "bike":
 		return runBike(args[1:], stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "Unknown command %q\n%s", args[0], usage)
+		stderr.Printf("Unknown command %q\n%s", args[0], usage)
 		return 2
 	}
 }
 
-func runCompare(compareFrames func() []compare.Frame, args []string, stdout, stderr io.Writer) int {
+func runCompare(compareFrames func() []compare.Frame, args []string, stdout, stderr *cliout.Writer) int {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		fmt.Fprint(stdout, compareUsage)
+		stdout.Print(compareUsage)
 		return 0
 	}
 	if len(args) > 1 {
-		fmt.Fprintln(stderr, "Usage: bikegeo compare [query]")
+		stderr.Println("Usage: bikegeo compare [query]")
 		return 2
 	}
 	raw := ""
@@ -115,42 +121,42 @@ func runCompare(compareFrames func() []compare.Frame, args []string, stdout, std
 	}
 	values, err := url.ParseQuery(raw)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: invalid query: %v\n", err)
+		stderr.Printf("Error: invalid query: %v\n", err)
 		return 2
 	}
 	parsed, err := query.ParseCompare(values)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
+		stderr.Printf("Error: %v\n", err)
 		return 2
 	}
 	parsed.Request.Frames = compareFrames()
 	ranking, err := compare.Rank(parsed.Request)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
+		stderr.Printf("Error: %v\n", err)
 		return 2
 	}
 	result, err := parsed.ResolveResult(ranking)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
+		stderr.Printf("Error: %v\n", err)
 		return 1
 	}
 
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(result); err != nil {
-		fmt.Fprintf(stderr, "Error: encode JSON: %v\n", err)
+		stderr.Printf("Error: encode JSON: %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-func runBike(args []string, stdout, stderr io.Writer) int {
+func runBike(args []string, stdout, stderr *cliout.Writer) int {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		fmt.Fprint(stdout, bikeUsage)
+		stdout.Print(bikeUsage)
 		return 0
 	}
 	if len(args) > 1 {
-		fmt.Fprintln(stderr, "Usage: bikegeo bike [query]")
+		stderr.Println("Usage: bikegeo bike [query]")
 		return 2
 	}
 	raw := ""
@@ -159,30 +165,30 @@ func runBike(args []string, stdout, stderr io.Writer) int {
 	}
 	values, err := url.ParseQuery(raw)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: invalid query: %v\n", err)
+		stderr.Printf("Error: invalid query: %v\n", err)
 		return 2
 	}
 	parsed, err := query.ParseBike(values)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
+		stderr.Printf("Error: %v\n", err)
 		return 2
 	}
 	result, err := parsed.Evaluate(query.RankedBuildLimit)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
+		stderr.Printf("Error: %v\n", err)
 		return 2
 	}
 
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(result); err != nil {
-		fmt.Fprintf(stderr, "Error: encode JSON: %v\n", err)
+		stderr.Printf("Error: encode JSON: %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-func runServe(args []string, stdout, stderr io.Writer) int {
+func runServe(args []string, stdout, stderr *cliout.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	port := fs.Int("port", 8080, "TCP port to listen on (0 picks a free port)")
@@ -194,25 +200,25 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *port < 0 || *port > 65535 {
-		fmt.Fprintf(stderr, "Error: invalid port %d\n", *port)
+		stderr.Printf("Error: invalid port %d\n", *port)
 		return 2
 	}
 
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
 	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
+		stderr.Printf("Error: %v\n", err)
 		return 1
 	}
 	url := "http://" + ln.Addr().String() + "/compare"
-	fmt.Fprintf(stdout, "bikegeo serving on %s (Ctrl-C to stop)\n", url)
+	stdout.Printf("bikegeo serving on %s (Ctrl-C to stop)\n", url)
 	if *open {
 		if err := openBrowser(url); err != nil {
-			fmt.Fprintf(stderr, "Warning: could not open browser: %v\n", err)
+			stderr.Printf("Warning: could not open browser: %v\n", err)
 		}
 	}
 
 	if err := http.Serve(ln, web.NewHandler()); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
+		stderr.Printf("Error: %v\n", err)
 		return 1
 	}
 	return 0

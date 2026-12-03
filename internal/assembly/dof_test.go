@@ -74,7 +74,7 @@ func TestSolvePlanar2DoFInteriorEdgeCornerAndUnbounded(t *testing.T) {
 	assertNear(t, "unbounded valB", vb, 250, 1e-12)
 
 	// Unbounded axis still clamps at its finite lower bound (0) when target is negative X.
-	va, vb, limited, ok = assembly.SolvePlanar2DoF(unbounded, dynPt(-10, 550), assembly.PriorityNearest)
+	_, vb, limited, ok = assembly.SolvePlanar2DoF(unbounded, dynPt(-10, 550), assembly.PriorityNearest)
 	if !ok || !slices.Equal(limited, []bounds.InputField{bounds.InputSaddleRailOffset}) {
 		t.Fatalf("unbounded lower bound: ok=%v limited=%v", ok, limited)
 	}
