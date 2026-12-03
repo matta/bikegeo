@@ -1,10 +1,10 @@
 # Implementation Plan: Development Workflow & Codebase Guardrails
 
-This plan defines how `bikegeo` manages specifications, linting, Go type discipline, and Rust-migration readiness while keeping Go's fast iteration loop. It was adopted from the `docs/chat` workflow thread (last commit holding it: 6f3f90f). Sections 1–5 are the rules each stage applies; section 6 lists the stages.
+This plan defines how `bikegeo` manages specifications, linting, Go type discipline, and Rust-migration readiness while keeping Go's fast iteration loop. It was adopted from the `docs/chat` workflow thread (last commit holding it: 6f3f90f). Sections 1–4 are the rules each stage applies; section 5 lists the stages.
 
 ## 1. Source of Truth & Markdown Hygiene
 
-Keep empirical provenance and active working plans in Markdown, and move behavioral specifications into Go types, doc comments, and tests.
+Keep empirical provenance and active working plans in Markdown. Express design constraints in code: enforce them with types, constructors, checks, and tests where possible, and explain them in comments beside that code, rather than in separate specifications that must be kept in sync with it.
 
 - **Keep provenance records:** Retain manufacturer and workshop evidence (`internal/catalog/*.md`, `docs/RIDER_FIT.md`, `docs/SQLAB_SADDLE.md`, `docs/fit-audit/`). These are primary data sources, not spec duplication.
 - **Keep plans ephemeral:** Check in a slice plan (`docs/SLICE<n>.md` or active `docs/implementation_plan.md`) while the work is active, then delete it on acceptance so Git history serves as the archive.
@@ -40,17 +40,7 @@ Use static analysis aggressively in `make check` while preserving zero runtime d
 - **Automate project rules:** Move prose-only rules into mechanical checks—starting with banning direct `math` trig calls outside `internal/pose` and `internal/survey` in non-test code, alongside existing `make boundary` and `make unsafe-entry`.
 - **Keep checks fast and local:** Every guardrail belongs in `make check` with deterministic pass/fail output.
 
-## 4. Expressing Design Constraints in Go
-
-Prefer code-enforced invariants over "idiomatic Go" habits that weaken safety.
-
-- **Reject useful zero values for domain objects:** Keep unexported fields, validating constructors, and `Valid()` on domain types (`pose`, `bounds`, `parts`, `assembly`).
-- **Retire generic Go dogma:** Delete [WRITE_CODE.md](WRITE_CODE.md). Root `AGENTS.md` ("Idiomatic Go & Encapsulation") already holds the project-specific rules, so only its lead sentence needs to stop pointing at the essay.
-- **Add scalar unit newtypes on demand:** Follow `pose.Deg` by wrapping other physical quantities (such as millimeters or dimensionless sag ratios) when a unit mix-up occurs or a new API introduces a confusable quantity, rather than sweeping existing `float64` lengths upfront.
-- **Keep polymorphic part interfaces narrow:** Keep `parts.Fork` and `parts.Seatpost` narrow and behavioral; add an unexported sealing marker only if closed-variant enforcement is needed.
-- **Keep runtime coordinate-system tags:** Don't add phantom-typed coordinate systems to `pose`. Go lacks parameterized methods and sum types, and runtime checks plus tests already catch these mistakes.
-
-## 5. Invariant Testing & Rust-Migration Readiness
+## 4. Invariant Testing & Rust-Migration Readiness
 
 Stabilize and harden the Go codebase first; design module boundaries and tests so a future Rust port (core-only or full) has an exact behavioral oracle.
 
@@ -59,11 +49,11 @@ Stabilize and harden the Go codebase first; design module boundaries and tests s
 - **Add property and fuzz tests:** Add Go native `Fuzz*` and property-based invariant tests over `pose`, `bounds`, `assembly`, and `scoring` (finiteness, no NaN/Inf, Static/Dynamic round-trips, clamped-length invariance, solver zero-miss when feasible).
 - **Use CLI JSON and invariant tests as the parity oracle:** Treat `bikegeo compare` and `bikegeo bike` JSON outputs plus the core invariant suite as the exact contract if any core package is later ported to Rust.
 
-## 6. Stages
+## 5. Stages
 
 Land each stage as its own commit (or short series), each green under `make pre-commit`:
 
 - **`AGENTS.md`:** Apply "Code wins over prose" to root `AGENTS.md`. Keep rules, their reasons, and definitions the code can't carry; drop lists of current types, files, and call paths that the code already shows. Do it before the remaining `DESIGN.md` sections, so their overlap with `AGENTS.md` is easy to judge.
 - **`DESIGN.md`:** Trim it one section per commit. Move each contract a section states into the owning Go doc comment or test (or confirm it is already there) before deleting it, and repoint links from `docs/fit-audit/` and other docs. Start with sections the fit audit doesn't link to. Start slowly: the first few changes stay small and each gets Matt's review before the next begins, until he says to take bigger steps.
 - **Fuzz tests:** Add `Fuzz*` invariant tests for `pose`. Fuzz tests for `bounds`, `assembly`, and `scoring` become their own slices on the `DESIGN.md` Active Roadmap.
-- **Cleanup:** Move any rules from sections 1–5 that are not yet in code or root `AGENTS.md` to where they belong. The rules for judging and trimming statements go into a repository document on how to update `AGENTS.md`. Then delete this file.
+- **Cleanup:** Move any rules from sections 1–4 that are not yet in code or root `AGENTS.md` to where they belong. The rules for judging and trimming statements go into a repository document on how to update `AGENTS.md`. Then delete this file.
