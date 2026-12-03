@@ -1,35 +1,35 @@
 # Suspension fork sag on frames designed around a rigid fork
 
-Makers that design around a rigid fork assume about 20–30% sag when they call it "suspension corrected." The catalog places suspension forks at 15–20% seated sag. Both are reasonable: the maker's figure is a design convention for riding sag, and the catalog's is how a seated rider actually sits. Keep the catalog's seated class sag, and state the correction convention separately.
+Several frame makers publish charts at 20–30% fork sag. A rigid fork and a supported suspension fork can also give deliberately different handling. Keep the catalog’s seated class sag for fit and record the maker’s chart assumptions separately.
 
 ## What the catalog's frames show
 
-Implied correction sag is the suspension fork's static length minus the rigid design length, divided by travel. Static lengths are the catalog's: 506 mm at 100 mm (`sid_100`), 521 mm at 110 mm, 530.5–536 mm at 120 mm, and about 541 mm at 130 mm. Evidence is in [turn01.md](turn01.md).
+For a specified pair, subtracting rigid axle-to-crown length (A2C) from static suspension A2C and dividing by travel estimates the sag at which their lengths match. The catalog examples use 506 mm at 100 mm, 521 mm for the published 110 mm SID D1, 530–536 mm at 120 mm and 540.5–546 mm at 130 mm. [Catalog forks](../../internal/catalog/forks.go) · [Turn 01](turn01.md)
 
 - **Salsa Fargo:** chart drawn on a 480 mm fork, stated as "an average 100mm fork at 20% sag." Rigid 483–486 mm against a 506 mm fork implies 20–23%; against the 511 mm maximum, 25–28%.
-- **Salsa Cutthroat:** rigid 483 mm, suspension up to 506 mm at 100 mm: 23%.
+- **Salsa Cutthroat:** the chart uses a 483 mm rigid fork. A 100 mm fork at Salsa’s 506 mm maximum would match that length at 23%. Salsa gives a compatibility limit and leaves the design sag unspecified.
 - **Binary Havok:** rigid 485 mm, "suspension corrected for 100mm": 21%.
 - **Sklar PBJ:** rigid 485 mm, and "a 100mm fork will keep the PBJ geometry the same": 21%.
 - **Esker Hayduke:** stated outright, "120mm suspension fork at 30% sag (495mm A-C)."
-- **Binary Kinetik:** rigid about 500 mm for 100–120 mm forks: about 26% at 120 mm.
-- **Revel El Jefe:** rigid "as close to 510mm as possible", chart "measured at sag", 120–130 mm: 17–24%.
+- **Binary Kinetik:** the maker suggests about 500 mm rigid and recommends 100 mm travel for the two smallest sizes. A catalog 100 mm SID matches 500 mm at 6%, while the 120 mm forks match it at 25–30%. The chart itself lists 512 mm. [Kinetik source record](../../internal/catalog/frame_binary_kinetik.md)
+- **Revel El Jefe:** rigid “as close to 510mm as possible”, chart “measured at sag”, 120–130 mm. Catalog fork lengths imply about 17–28%, depending on the model.
 - **Fairlight Holt 2:** charts drawn at 20% sag for 100, 110 and 120 mm.
 - **Otso Fenrir:** 490 mm rigid (its geometry table prints 495 mm), "suspension-corrected for 120mm" on one Otso page and "100mm" on others. At 490 mm that's 34% or 16%, so Otso's claim doesn't settle anything.
 
-The catalog's own rigid stand-in rule already follows the makers' convention. 100 mm unlocks the 485 mm class (21%), while 110 and 120 mm unlock the 495 mm class (24% and 30%).
+The stand-in rule unlocks the 485 mm class at 100 mm travel and the 495 mm class at 110 and 120 mm. Individual variants in a rigid class have different lengths.
 
 ## How to read the pattern
 
-- **Correction sag is a design convention, not a setup target.** Makers pick the rigid length for clearance and handling, then quote the sag at which a common fork matches it. A higher assumed sag lets them approve a standard 100 mm fork on a shorter rigid design.
-- **It describes riding sag, not seated sag.** RockShox measures sag in the rider's normal riding position, and fork makers' setup range is about 15–20%. Seated sag runs lower, and Matt's SID measured 14.5% seated on the Fenrir. On the trail, with weight forward and the fork working, the front runs deeper than at static sag.
-- **Matt's explanation fits.** If the rigid length equals the fork at 20–30%, the sagged geometry stays near the rigid design while trail riding instead of dropping below it.
-- **The era explanation is plausible but unverified.** The catalog has no dated pairs to test whether older 100 mm forks ran 20–30% and newer ones less. Current fork-maker guidance (15–20%) is consistent with it.
+- **Chart sag.** Nordest draws the Sardinha 3 at 20% of 100 mm and separately allows up to 120 mm travel. The chart percentage belongs to the stated reference fork. [Market examples](turn03.md)
+- **Setup sag.** Fork setup guides specify a rider position. Matt measured 14.5% seated on the Fenrir. A chart percentage alone tells us neither the rider’s posture nor how deep the fork runs on a trail.
+- **Matt’s explanation fits frames designed to match lengths.** Other makers intend a handling change. Surly describes the Wednesday as quicker with its rigid fork and slacker with suspension. [Manufacturer evidence](turn03.md)
+- **Historical evidence.** FOX’s guidance for a 100 mm XC fork narrowed from 15–25% in 2008 to 15–20% in 2025. The two manuals document a change in recommended settings for those models. Actual rider setups across the market remain unknown. [FOX manuals](turn03.md)
 
 ## What the tool should do
 
-- **Keep seated class sag (15/15/20/25%).** Matt agreed in [turn01.md](turn01.md#1-keep-seated-class-sag). It models the seated fit the score measures, and Matt's measurement supports it. Adopting each maker's correction sag would lower every suspension front by 5–15 mm, make sag depend on the frame, and invite odd pairings.
-- **Accept the offset it produces.** In seated fit, a suspension fork sits above its rigid equivalent by roughly 6 mm at 100 mm, 10 mm at 110 mm, and 12 mm at 120 mm. The score already sees that height, which is the honest answer.
-- **Name the correction convention in `docs/DESIGN.md`.** State that rigid stand-in classes follow makers' suspension-correction convention (about 20–30% riding sag), not seated class sag. This explains why a 100 mm fork and a 485 mm rigid fork are equivalent for eligibility but not for fit.
+- **Keep seated class sag (15/15/20/25%).** Matt agreed in [turn01.md](turn01.md#1-keep-seated-class-sag). The score models seated fit. A given fork keeps its class setting across frames.
+- **Accept the offset it produces.** For example, the 506 mm SID at 15% of 100 mm has a dynamic A2C of 491 mm, 6 mm longer than a 485 mm rigid fork. The score uses the actual fork placement.
+- **Name the correction convention in `docs/DESIGN.md`.** Explain the one-way eligibility rule and use a concrete length example. Frame limits still apply.
 - **Record each maker's correction in source records.** During ingestion, note the stated rigid length, travel, and stated or implied sag. When the implied sag falls outside about 20–30%, ask Matt under the existing ambiguity rule and record his ruling. Matt chose this over a catalog test in [turn01.md](turn01.md#2-flag-unusual-correction-sag), since several frames have no recorded correction to test.
 - **Replace the Deferred Follow-Up.** The fork-sag bullet added to `docs/DESIGN.md` in `3b3646a` should give way to the two notes above once adopted.
 
@@ -38,13 +38,13 @@ The catalog's own rigid stand-in rule already follows the makers' convention. 10
 In `docs/DESIGN.md`, add a sub-bullet after `Travel130` under "Closed travel classes and seated class sag":
 
 ```markdown
-  - Rigid stand-in classes follow makers' suspension-correction convention: a rigid fork about as long as a suspension fork at 20–30% riding sag. Seated class sag is lower, so in fit a suspension fork sits about 6–12 mm above its rigid stand-in. The two are equivalent for eligibility, not for fit.
+  - A listed suspension travel can unlock a rigid stand-in class within the frame’s limits. For example, 100 mm travel unlocks the 485 mm class. Several makers use 20–30% sag for chart geometry. Fit uses seated class sag and the selected fork’s actual length.
 ```
 
 In `docs/DESIGN.md`, delete the Deferred Follow-Up that begins "Assess suspension fork sag on frames designed around a rigid fork."
 
-In `.claude/skills/ingest-frame/SKILL.md`, append to "The frame specs" bullet:
+In both copies of `ingest-frame/SKILL.md` under `.agents/skills` and `.claude/skills`, append to “The frame specs” bullet:
 
 ```markdown
-  When the maker calls a rigid length suspension corrected, or pairs a rigid length with a supported travel, record the implied sag: the catalog's static A2C for that travel minus the rigid A2C, divided by travel. If it falls outside about 20–30%, ask Matt and record his ruling in the source record.
+  Record the maker’s rigid A2C, reference suspension fork and stated chart sag when available. For a comparison using a catalog fork, name the variant and label the percentage as an estimate of matching length. Keep a maximum A2C or supported travel range as a compatibility limit. If an implied correction falls outside about 20–30%, ask Matt and record his ruling.
 ```
