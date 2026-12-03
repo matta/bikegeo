@@ -46,7 +46,7 @@ Fit gates referenced throughout are the `FitGate*` constants and `fitBoundTolMm`
 
 Follow the naming rules in [`AGENTS.md`](../../AGENTS.md). Define what something is and does in plain English, and discuss it with Matt, before proposing a name.
 
-- **Working glossary.** The Stage 1 note keeps a glossary table of current terms and meanings, and [`DESIGN.md`](../DESIGN.md) stays the single source of truth for confirmed `Q#` rulings.
+- **Working glossary.** The Stage 1 note keeps a glossary of current terms and meanings, and [`DESIGN.md`](../DESIGN.md) stays the single source of truth for confirmed `Q#` rulings.
 - **Renaming.** A rename of code, form, URL, or CLI follows a ruling and lands as a dedicated slice or commit under [`WORKFLOW.md`](../WORKFLOW.md), separate from behavior changes, so it is easy to review.
 - Q170 keeps the name `SitBones` for the physical saddle support reference (Matt dropped the planned rename to SIT on 2026-12-01) and `SitBonesToGripRiseMm` (the "Grip rise vs SitBones" readout on `/bike`) for the vertical distance to HB. See [Rider fit provenance](../RIDER_FIT.md).
 

@@ -39,30 +39,28 @@ Each item is a question about meaning, not yet about names.
 
 ## Working glossary
 
-Every row has the status *as in code*: it records the current meaning so it can be discussed, not a proposed name. "World" means the placement's leveled world axes (item 1 above).
+Every entry has the status *as in code*: it records the current meaning so it can be discussed, not a proposed name. "World" means the placement's leveled world axes (item 1 above).
 
-| Term (code) | Meaning in code | Type | Owner and axes | Changed by | Value known from | Consumed by |
-| --- | --- | --- | --- | --- | --- | --- |
-| `BB` | Bottom bracket center; world origin | Pose (origin + frame pitch) | Frame | Nothing; it is the datum | Definition | Every coordinate |
-| World axes | `+X` along the leveled axle line, `+Y` up | Axes | Placement | Fork, cup, sag, chart | Construction | Every coordinate |
-| Frame pitch (`PitchDeg`) | Rotation from the chart's unpitched attitude to leveled | Angle | Frame, about `BB` | Fork A2C and rake, lower cup, sag | Calculated | All landmarks |
-| Chart values (`ReachMm`, `StackMm`, `HeadTubeAngleDeg`, `SeatTubeAngleDeg`, `BbDropMm`, `ChainstayMm`) | Frame dimensions in the unpitched attitude | Scalars | Frame | Choosing a frame or size | Manufacturer chart | Placement |
-| `Leveled…` readouts | Chart-like values measured in world axes after leveling | Scalars | Placement | Anything that pitches the frame | Calculated | Display, scoring |
-| `SagPct` | Fork compression as a percentage of travel | Scalar | Fork | Load | Input (default per travel) | Effective A2C, so frame pitch |
-| `RadiusMm` | One radius for both wheels | Scalar | Wheels | Choosing tires | Input (catalog default 372 mm) | Ground line, BB height |
-| `InsertionMm` | Post shaft length below the seat tube top | Scalar | Post, along seat axis | Adjustment | Input or fitting | Rail cradle |
-| `SetbackMm` (post) | Rail cradle offset perpendicular to the shaft, rearward | Scalar | Post-local | Choosing a post | Catalog (ShockStop: owner-reported, sagged) | Rail cradle |
-| `RailPivot` | Post head's clamp point | Pose | Post-local coordinates | Post, insertion | Calculated | Saddle |
-| `RailPitchDeg` | Rail heading in world axes | Angle | **World** (not the post) | Input | Input | Saddle landmarks |
-| `RailOffsetMm` | Saddle slide along rails; positive is rearward | Scalar | Rails | Adjustment | Input or fitting | Saddle landmarks |
-| `BRP` | Saddle landmark at W70, `RailCenterToBrpMm` forward of and `RailToBrpHeightMm` above rail center | Landmark (stored as Pose) | Saddle-local, placed in world | Everything upstream | Saddle data (height illustrative) | BRP target, gates, scores |
-| `SitBones` | Saddle support landmark, 67 mm behind and 12.75 mm above BRP on Matt’s SQlab | Landmark (stored as Pose) | Saddle-local | Everything upstream | Owner-measured saddle | Rise readout |
-| `AngleDeg` (stem) | Stem angle from perpendicular to the steerer | Angle | Steerer axis | Choosing a stem | Catalog or input | Bar clamp |
-| `SpacersMm`, `UpperStackMm` | Axial stack below the stem; upper stack fixed at 11 mm | Scalars | Steerer axis | Adjustment (spacers) | Input; 11 mm illustrative | Bar clamp |
-| `BarRollDeg` | Bar roll in world axes; positive rolls the top forward | Angle | **World** (not the stem) | Input | Input | HandGrip |
-| `HandGrip` | Side projection of the grip point `GripInsetMm` in from the cut bar end | Landmark (stored as Pose) | Bar-local, placed in world | Everything upstream | Calculated | Grip target, `GripR` |
-| BRP target, HandGrip target | Desired landmark positions relative to BB, in world axes | Points | Rider | Rider's choice | idmatch report (load state not attached) | Fitting, scoring |
-| BRP miss | `target − placed` | Displacement | World | Placement, target | Calculated | Gates, scores |
+- **`BB`:** Bottom bracket center; world origin. Type: Pose (origin + frame pitch). Owner and axes: Frame. Changed by: Nothing; it is the datum. Value known from: Definition. Consumed by: Every coordinate.
+- **World axes:** `+X` along the leveled axle line, `+Y` up. Type: Axes. Owner and axes: Placement. Changed by: Fork, cup, sag, chart. Value known from: Construction. Consumed by: Every coordinate.
+- **Frame pitch (`PitchDeg`):** Rotation from the chart's unpitched attitude to leveled. Type: Angle. Owner and axes: Frame, about `BB`. Changed by: Fork A2C and rake, lower cup, sag. Value known from: Calculated. Consumed by: All landmarks.
+- **Chart values (`ReachMm`, `StackMm`, `HeadTubeAngleDeg`, `SeatTubeAngleDeg`, `BbDropMm`, `ChainstayMm`):** Frame dimensions in the unpitched attitude. Type: Scalars. Owner and axes: Frame. Changed by: Choosing a frame or size. Value known from: Manufacturer chart. Consumed by: Placement.
+- **`Leveled…` readouts:** Chart-like values measured in world axes after leveling. Type: Scalars. Owner and axes: Placement. Changed by: Anything that pitches the frame. Value known from: Calculated. Consumed by: Display, scoring.
+- **`SagPct`:** Fork compression as a percentage of travel. Type: Scalar. Owner and axes: Fork. Changed by: Load. Value known from: Input (default per travel). Consumed by: Effective A2C, so frame pitch.
+- **`RadiusMm`:** One radius for both wheels. Type: Scalar. Owner and axes: Wheels. Changed by: Choosing tires. Value known from: Input (catalog default 372 mm). Consumed by: Ground line, BB height.
+- **`InsertionMm`:** Post shaft length below the seat tube top. Type: Scalar. Owner and axes: Post, along seat axis. Changed by: Adjustment. Value known from: Input or fitting. Consumed by: Rail cradle.
+- **`SetbackMm` (post):** Rail cradle offset perpendicular to the shaft, rearward. Type: Scalar. Owner and axes: Post-local. Changed by: Choosing a post. Value known from: Catalog (ShockStop: owner-reported, sagged). Consumed by: Rail cradle.
+- **`RailPivot`:** Post head's clamp point. Type: Pose. Owner and axes: Post-local coordinates. Changed by: Post, insertion. Value known from: Calculated. Consumed by: Saddle.
+- **`RailPitchDeg`:** Rail heading in world axes. Type: Angle. Owner and axes: **World** (not the post). Changed by: Input. Value known from: Input. Consumed by: Saddle landmarks.
+- **`RailOffsetMm`:** Saddle slide along rails; positive is rearward. Type: Scalar. Owner and axes: Rails. Changed by: Adjustment. Value known from: Input or fitting. Consumed by: Saddle landmarks.
+- **`BRP`:** Saddle landmark at W70, `RailCenterToBrpMm` forward of and `RailToBrpHeightMm` above rail center. Type: Landmark (stored as Pose). Owner and axes: Saddle-local, placed in world. Changed by: Everything upstream. Value known from: Saddle data (height illustrative). Consumed by: BRP target, gates, scores.
+- **`SitBones`:** Saddle support landmark, 67 mm behind and 12.75 mm above BRP on Matt’s SQlab. Type: Landmark (stored as Pose). Owner and axes: Saddle-local. Changed by: Everything upstream. Value known from: Owner-measured saddle. Consumed by: Rise readout.
+- **`AngleDeg` (stem):** Stem angle from perpendicular to the steerer. Type: Angle. Owner and axes: Steerer axis. Changed by: Choosing a stem. Value known from: Catalog or input. Consumed by: Bar clamp.
+- **`SpacersMm`, `UpperStackMm`:** Axial stack below the stem; upper stack fixed at 11 mm. Type: Scalars. Owner and axes: Steerer axis. Changed by: Adjustment (spacers). Value known from: Input; 11 mm illustrative. Consumed by: Bar clamp.
+- **`BarRollDeg`:** Bar roll in world axes; positive rolls the top forward. Type: Angle. Owner and axes: **World** (not the stem). Changed by: Input. Value known from: Input. Consumed by: HandGrip.
+- **`HandGrip`:** Side projection of the grip point `GripInsetMm` in from the cut bar end. Type: Landmark (stored as Pose). Owner and axes: Bar-local, placed in world. Changed by: Everything upstream. Value known from: Calculated. Consumed by: Grip target, `GripR`.
+- **BRP target, HandGrip target:** Desired landmark positions relative to BB, in world axes. Type: Points. Owner and axes: Rider. Changed by: Rider's choice. Value known from: idmatch report (load state not attached). Consumed by: Fitting, scoring.
+- **BRP miss:** `target − placed`. Type: Displacement. Owner and axes: World. Changed by: Placement, target. Value known from: Calculated. Consumed by: Gates, scores.
 
 ## What a build is
 
@@ -77,16 +75,14 @@ Earlier drafts of this note said "installation." In every case that word meant a
 
 This is the complete list of `BikeSetup` inputs at `b4a46e974e02`. A **part** is chosen from the catalog. A **setting** is adjusted on an installed part. A **fitting range** isn't physical: it bounds what fitting may choose.
 
-| Group | Parts | Settings | Fitting ranges |
-| --- | --- | --- | --- |
-| Frame | frame and size (`FrameSetup`: chart values, head tube bore, insertion limits) | none | none |
-| Headset | lower cup (`LowerCupSetup`); upper stack (`StemSetup.UpperStackMm`, fixed 11 mm) | none | none |
-| Fork | fork (`ForkSpec`: static A2C, travel, rake, steerer) | sag (`ForkSetup.SagPct`) | none |
-| Wheels | wheel radius, one for both (`WheelSetup.RadiusMm`) | none | none |
-| Seatpost | seatpost (`SeatpostSpec`: length, insertion limits, setback, clamp length) | insertion (`InsertionMm`) | none |
-| Saddle | saddle (rail-to-BRP and rail-to-SitBones geometry, rail length) | rail offset (`RailOffsetMm`); rail angle (`RailPitchDeg`) | none |
-| Stem | stem length and angle; steerer clamp height | spacers (`SpacersMm`) | spacer allowance (`MaxSpacersMm`); stem length range (`MinLengthMm`, `MaxLengthMm`) |
-| Handlebar | bar (stock width, backsweep, upsweep, rise and its convention, bend start) | cut width (`CurrentWidthMm`); grip position (`GripInsetMm`); roll (`BarRollDeg`) | none |
+- **Frame:** Parts: frame and size (`FrameSetup`: chart values, head tube bore, insertion limits). Settings: none. Fitting ranges: none.
+- **Headset:** Parts: lower cup (`LowerCupSetup`); upper stack (`StemSetup.UpperStackMm`, fixed 11 mm). Settings: none. Fitting ranges: none.
+- **Fork:** Parts: fork (`ForkSpec`: static A2C, travel, rake, steerer). Settings: sag (`ForkSetup.SagPct`). Fitting ranges: none.
+- **Wheels:** Parts: wheel radius, one for both (`WheelSetup.RadiusMm`). Settings: none. Fitting ranges: none.
+- **Seatpost:** Parts: seatpost (`SeatpostSpec`: length, insertion limits, setback, clamp length). Settings: insertion (`InsertionMm`). Fitting ranges: none.
+- **Saddle:** Parts: saddle (rail-to-BRP and rail-to-SitBones geometry, rail length). Settings: rail offset (`RailOffsetMm`); rail angle (`RailPitchDeg`). Fitting ranges: none.
+- **Stem:** Parts: stem length and angle; steerer clamp height. Settings: spacers (`SpacersMm`). Fitting ranges: spacer allowance (`MaxSpacersMm`); stem length range (`MinLengthMm`, `MaxLengthMm`).
+- **Handlebar:** Parts: bar (stock width, backsweep, upsweep, rise and its convention, bend start). Settings: cut width (`CurrentWidthMm`); grip position (`GripInsetMm`); roll (`BarRollDeg`). Fitting ranges: none.
 
 Things a real bike has that `BikeSetup` lacks (examples, not a complete list): the Fenrir's Tuning Chip position (the catalog uses the middle chart only), a seatpost's static state, a setback adapter such as the FAIR Drop Best, and the static position of a suspension post's head.
 
@@ -99,27 +95,23 @@ Two inputs don't fit the part/setting split cleanly:
 
 This is the complete list for each fitting operation at `b4a46e974e02`. Every input not listed is held at the submitted value.
 
-| Operation | Varies continuously | Varies by discrete choice | Fits to |
-| --- | --- | --- | --- |
-| `ApplyFitting` (`/bike`) | insertion and rail offset; spacers and stem length | none | BRP target; HandGrip target |
-| `FitPostSetback` | insertion and the post's setback (a hypothetical post) | none | BRP target, at a given rail offset |
-| `FitBuilds` (per compare row) | insertion and rail offset (through `ApplyFitting`) | catalog stem (length and angle); spacer stack in steps; handlebar from the listed options; fork configuration (fork, sag, cup) from the listed options | BRP target, then a scored HandGrip match |
-| `compare.Rank` (rows) | none | frame, size, fork, and fork sag (each travel's standard sag values) | ranks each row's best build |
+- **`ApplyFitting` (`/bike`):** Varies continuously: insertion and rail offset; spacers and stem length. Varies by discrete choice: none. Fits to: BRP target; HandGrip target.
+- **`FitPostSetback`:** Varies continuously: insertion and the post's setback (a hypothetical post). Varies by discrete choice: none. Fits to: BRP target, at a given rail offset.
+- **`FitBuilds` (per compare row):** Varies continuously: insertion and rail offset (through `ApplyFitting`). Varies by discrete choice: catalog stem (length and angle); spacer stack in steps; handlebar from the listed options; fork configuration (fork, sag, cup) from the listed options. Fits to: BRP target, then a scored HandGrip match.
+- **`compare.Rank` (rows):** Varies continuously: none. Varies by discrete choice: frame, size, fork, and fork sag (each travel's standard sag values). Fits to: ranks each row's best build.
 
 No fitting operation varies the saddle model, seatpost model, wheel radius, lower cup (except through a fork option), upper stack, rail angle, bar roll, cut width, or grip position.
 
 ### What fitting may vary: Matt's rulings, 2026-11-23
 
-Matt decided the role of every build input in matching a dynamic fit. The table assigns roles to the choices available to the rider and fitting. Placement also uses the fixed angle assumptions described below.
+Matt decided the role of every build input in matching a dynamic fit. The list assigns roles to the choices available to the rider and fitting. Placement also uses the fixed angle assumptions described below.
 
-| Role | Inputs | Notes |
-| --- | --- | --- |
-| **Compared** (never fitted) | frame and size, with the wheel size that comes with the frame | What compare ranks. |
-| **Fixed by the rider** (never fitted) | saddle; handlebar, including its cut width (Q162 fixes the HB inset at 8 cm); sag of each suspension part | The handlebar is chosen once and applied to every frame. Because it never changes, hand width needs no separate model. |
-| **Part choices fitting may make** | fork, from the frame's supported forks (only frames that support more than one); seatpost, from an option list unless the rider fixes one post; stem, from the catalog; spacer stack, in steps; lower cup, which follows from the fork | |
-| **Settings fitting solves for** | insertion; rail offset; stem length, only where stems are hypothetical (`/bike`) | |
+- **Compared (never fitted):** Inputs: frame and size, with the wheel size that comes with the frame. Notes: What compare ranks.
+- **Fixed by the rider (never fitted):** Inputs: saddle; handlebar, including its cut width (Q162 fixes the HB inset at 8 cm); sag of each suspension part. Notes: The handlebar is chosen once and applied to every frame. Because it never changes, hand width needs no separate model.
+- **Part choices fitting may make:** Inputs: fork, from the frame's supported forks (only frames that support more than one); seatpost, from an option list unless the rider fixes one post; stem, from the catalog; spacer stack, in steps; lower cup, which follows from the fork.
+- **Settings fitting solves for:** Inputs: insertion; rail offset; stem length, only where stems are hypothetical (`/bike`).
 
-Rulings behind the table:
+Rulings behind the list:
 
 1. **Fork sag is a property of the fork.** Each fork class gets one sag value. Examples of classes: 100 mm XC, 120 mm XC, 130 mm trail. Fitting never chooses sag. Use seated sag of 15% for 100 mm, 20% for 120 mm, and 25% for 130 mm (Q161).
 2. **The seatpost is a fitting choice, but can be fixed.** Fitting may choose the post from an option list. The rider must also be able to fix the fit to a single post: for example, a rider who needs the ShockStop, or a zero-offset post such as a dropper.
@@ -191,16 +183,14 @@ Collisions to define away in the glossary:
 
 Rejected pairs and why:
 
-| Pair | Reason |
-| --- | --- |
-| static / seated | Asymmetric: a reader seeing `Static…` doesn't expect `Seated…`. |
-| static / ridden | "Ridden" covers seated and standing. |
-| unridden / ridden | "Unridden" can suggest a new, never-ridden bike. |
-| unsagged / sagged | Reads oddly on rigid parts. |
-| installed / ridden | The words name different things: a ridden bike is still a build. |
-| unloaded / loaded | "Loaded" means carrying bags on bikepacking frames, which make up most of the catalog. |
-| unweighted / weighted | Collides with scoring's `ScoreWeights` and "weighted score". |
-| nominal / effective | "Effective" is already overloaded (next section). |
+- **static / seated:** Asymmetric: a reader seeing `Static…` doesn't expect `Seated…`.
+- **static / ridden:** "Ridden" covers seated and standing.
+- **unridden / ridden:** "Unridden" can suggest a new, never-ridden bike.
+- **unsagged / sagged:** Reads oddly on rigid parts.
+- **installed / ridden:** The words name different things: a ridden bike is still a build.
+- **unloaded / loaded:** "Loaded" means carrying bags on bikepacking frames, which make up most of the catalog.
+- **unweighted / weighted:** Collides with scoring's `ScoreWeights` and "weighted score".
+- **nominal / effective:** "Effective" is already overloaded (next section).
 
 Placement can derive the static angles internally from the dynamic assumptions and the motion of the clamped parts.
 
