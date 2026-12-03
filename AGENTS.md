@@ -39,8 +39,8 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 
 These rules say where this project's types, interfaces, and encapsulation depart from common Go habits, and why:
 
-- **Seal invariants with packages and constructors:** Go's unexported fields are private to the package, not the file, so put package boundaries where one layer's invariants end. Types that carry invariants keep unexported fields set only through validating constructors, so outer layers can't build or reach into invalid values. Types that only report results use exported fields.
-- **Use constructors and methods even within a package:** the compiler doesn't stop a file from building a struct literal or reading another file's unexported fields, so don't. Create and query values through their constructors and methods. A caller that checks a value with its validity method (such as `Valid()`) reports the value as invalid without restating why, because that method owns the invariant.
+- **Seal invariants with packages and constructors:** draw package boundaries where one layer's invariants end. Give invariant-carrying types unexported fields and validating constructors; give result-reporting types exported fields.
+- **Use constructors and methods even within a package:** no struct literals or cross-file reads of unexported fields. When a validity check such as `Valid()` fails, report the value as invalid without restating why.
 - **Consumer-side thin interfaces by default, with the standard-library exception for polymorphic part families:**
   - *Single concrete role:* export the concrete struct with no producer interface. A consumer that abstracts over orthogonal behaviors defines a **1–3 method** interface right next to the caller.
   - *Polymorphic part family:* when callers across several packages must store and pass interchangeable implementations of one physical part role, `internal/parts` exports one minimal **2–3 method** interface for that role (like `io.Reader` or `fs.File`) rather than each package defining its own. Keep non-physical concerns (scoring weights, SVG styling) out of that interface.
