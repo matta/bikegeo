@@ -238,7 +238,7 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 
 ---
 
-## 6. Web, CLI JSON, and Catalog Validation
+## 6. Web and CLI JSON
 
 ### Web Surfaces (`internal/web`, `internal/query`)
 
@@ -249,14 +249,6 @@ Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projec
 - The comparison and bike inspector warn when the fitted or selected seatpost insertion is within 30 mm of either limit, including exactly 30 mm. The warning names each nearby limit, gives the remaining travel, and explains that the limits are approximate (roughly ±5 mm).
 - **`/compare` Compare Workbench:** ranks every size and compatible fork (each suspension fork at its seated class sag) of all 19 catalog entries (`top_per_frame` default `1`, `top` default `0`/unlimited), presenting three rank-aligned one-row-per-bike tables (Fit & Winning Build, Leveled Geometry & Handling, and collapsed 9-attribute score breakdown) with lossless `/bike?...` inspect links (`strconv.FormatFloat(v, 'f', -1, 64)`).
 - **`/bike` Single-Bike Inspector:** unified workbench toolbar (`prev_*` manual-switch clamping on frame/size/fork/post changes while direct invalid URLs return `400` with echoed values and explicit `Invalid: ...` `<option>` markers), 2-column hero pairing the schematic SVG (`view=bike|seat|stem`, target crosshairs, tolerance zones, miss vectors, curated per-view labels with collision avoidance) with structured geometry readouts, submitted-build score for catalog stems, continuous fitting, setback notes, and ranked builds. `fork=basis` locks chart A2C, basis cup, and `0%` sag read-only.
-
-### Catalog Validation (`internal/catalog`)
-
-- **Provenance:** every catalog value is labelled `published`, `catalog`, `measured`, `owner-reported`, or `illustrative`. Each newly ingested or updated frame keeps a source record at `internal/catalog/frame_<id>.md`.
-- **Chart consistency (`chart_consistency_test.go`):** runs `Frameset.Unpitched()` on every frame size's published chart with its `BasisFork` and `BasisLowerCup`, nudges each rounded chart column by `±ChartPrecision`, sums per-column rounding terms, and verifies axle-height and wheelbase (when `PublishedWheelbaseMm > 0`) mismatches stay within rounding budget plus any documented `ChartAllowance` (strictly necessary, mandatory `Reason`, within `0.5 mm` of excess).
-  - **Derived reach:** a chart that prints no reach sets `FrameSize.ReachFromEffectiveTopTubeMm`, and reach is derived as `ETT − stack · cot(STA)`. Its rounding is the effective top tube's, stack's and seat tube angle's carried through that derivation, so `ChartPrecision.ReachMm` is `0`, `ChartPrecision.EffectiveTopTubeMm` holds the top tube's half-width, and every nudge of `ETT`, `Stack` or `STA` re-derives reach. A chart that publishes reach gives `EffectiveTopTubeMm` `0`, and its `STA` nudge moves nothing either check reads.
-- **Basis search (`basis_search_test.go`):** committed helper and regression tests used as the template for temporary ingestion tests per the `ingest-frame` skill.
-- **Fork-list & seatpost checks (`frames_test.go`, `parts_test.go`):** verify every frame size mates with every compatible fork at its seated class sag and every catalog seatpost without error.
 
 ---
 
