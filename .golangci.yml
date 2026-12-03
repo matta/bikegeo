@@ -8,6 +8,7 @@ linters:
   enable:
     - errcheck    # no ignored error returns
     - exhaustive  # every switch on an enum-like type names every constant
+    - forbidigo   # trig stays in internal/pose
     - govet       # go vet's analyzers, plus the extras below
     - nolintlint  # every //nolint names its linter and says why
     - staticcheck
@@ -15,6 +16,20 @@ linters:
     exhaustive:
       # A default case does not count as handling the remaining constants.
       default-signifies-exhaustive: false
+    forbidigo:
+      # Match by import path, so renaming the math import can't hide a call.
+      analyze-types: true
+      forbid:
+        # Angles are pose.Deg and planar geometry goes through pose's
+        # semantic operations, so degree/radian conversion and sign
+        # conventions live in one place. internal/survey (3D workshop
+        # metrology) keeps its own geometry; tests may use math freely.
+        - pattern: ^math\.(Sin|Cos|Tan|Sincos|Asin|Acos|Atan|Atan2|Sinh|Cosh|Tanh|Asinh|Acosh|Atanh|Pi)$
+          pkg: ^math$
+          msg: >-
+            trig and angle math live in internal/pose; use pose operations
+            (Heading, Along, ProjectOnto, DecomposeAlong, RightTriangleLeg,
+            Pose.Turn/Advance, Compose) instead
     govet:
       # shadow is left out: nearly all its findings are routine err
       # redeclarations.
@@ -24,6 +39,10 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+  exclusions:
+    rules:
+      - linters: [forbidigo]
+        path: (_test\.go$|^internal/pose/|^internal/survey/)
 
 issues:
   max-issues-per-linter: 0
