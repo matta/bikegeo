@@ -61,6 +61,6 @@ Stabilize and harden the Go codebase first; design module boundaries and tests s
 
 Land each stage as its own commit (or short series), each green under `make pre-commit`:
 
-- **Prose:** Delete `WRITE_CODE.md`, trim `WORKFLOW.md` and `DESIGN.md`, then rewrite root `AGENTS.md` "Workflow" so it no longer sends agents through four documents.
+- **`DESIGN.md`:** Trim it one section per commit. Move each contract a section states into the owning Go doc comment or test (or confirm it is already there) before deleting it, list where each went in the commit message, and repoint links from `docs/fit-audit/` and other docs. Start with sections the fit audit doesn't link to.
 - **Fuzz tests:** Add `Fuzz*` invariant tests for `pose`. Fuzz tests for `bounds`, `assembly`, and `scoring` become their own slices on the `DESIGN.md` Active Roadmap.
 - **Cleanup:** Move any rules from sections 1–5 that are not yet in code or root `AGENTS.md` to where they belong, then delete this file.
