@@ -18,13 +18,11 @@ Every stage separates three questions:
 
 Label each claim in a stage note with the strongest evidence it has:
 
-| Label | Meaning |
-| --- | --- |
-| **Proved** | Derived in plain text from stated premises over the whole stated domain. A committed test guards the implementation of it. |
-| **Tested** | A committed test checks the claim on chosen cases, but no derivation covers the whole domain. |
-| **Observed** | A numerical result from a scratch test or tool run, with its exact inputs recorded. It is not guarded against regression. |
-| **Measured** | A physical measurement on a real bike, with its procedure, load state, and uncertainty. |
-| **Assumed** | A premise taken without evidence, such as an unmeasured value, a manufacturer figure applied to a different part, or a domain preference. |
+- **Proved:** Derived in plain text from stated premises over the whole stated domain. A committed test guards the implementation of it.
+- **Tested:** A committed test checks the claim on chosen cases, but no derivation covers the whole domain.
+- **Observed:** A numerical result from a scratch test or tool run, with its exact inputs recorded. It is not guarded against regression.
+- **Measured:** A physical measurement on a real bike, with its procedure, load state, and uncertainty.
+- **Assumed:** A premise taken without evidence, such as an unmeasured value, a manufacturer figure applied to a different part, or a domain preference.
 
 A test is evidence for a proof, not a substitute for one. A grid of samples that contains no better point is **Observed** unless an argument rules out a better point between the samples.
 
@@ -32,15 +30,13 @@ A test is evidence for a proof, not a substitute for one. A grid of samples that
 
 The audit gives Matt a verdict on each question below: *holds*, *defect found*, or *open* (a physical premise or ruling is still missing).
 
-| # | Question | Delivered by |
-| --- | --- | --- |
-| T1 | **Nomenclature.** Does every quantity used in fitting have a ruled meaning and name, its type (point, displacement, pose, or scalar), its owning part and axes, and the things that can change it? Do the code, form, URL, CLI, and diagram use those names? | Stage 1 (Q160–Q171 ruled), enforced in Phase 2 & Stage 6 |
-| T2 | **Load states.** During a dynamic fit attempt, `PlaceBike` sets the fork's dynamic A2C at sag, pitches the frame so the axles are level, and sets saddle tilt and bar roll in that leveled world frame. When converting a single fitted build between static and dynamic states (Q160, Q169), do clamped parts rotate and translate rigidly with the frame and post, and are static measurements kept distinct from dynamic targets and part dimensions? | Stages 1–2 (Q160, Q163, Q169 ruled) |
-| T3 | **Measurement.** For each landmark that can be observed, is there a procedure to reproduce its static BB-relative coordinates with a tape measure and level, naming the BB datum, the axes, and how the bike is supported and leveled? For a derived or inaccessible landmark, what are the observable inputs, the inference, and its uncertainty? | Stage 1 (Q162 ruled), applied in the [Fenrir check](#physical-check-on-the-fenrir) |
-| T4 | **Fenrir agreement.** Do Matt’s measurements of his static Fenrir agree with the model’s static placement of the same build within the stated uncertainty? | Stage 2 |
-| T5 | **Saddle-to-cockpit coupling.** When a seat tube or rail limit leaves `BRP_dynamic` displaced from `BRP_target` (Q168), cockpit fitting targets `coupledHbTarget = BRP_dynamic + brpToHbOffset` where `brpToHbOffset = HB_target − BRP_target` in both `X` and `Y`. | Stage 3 (Q172 ruled); implemented, audited in Stage 4 |
-| T6 | **Solver and ranking correctness.** What is the objective of each `fitBox` caller, and why does its result satisfy that objective over the continuous feasible region, including boundaries and any unbounded adjustment? For `FitBuilds`, does the ordered top list match an exhaustive `ScoreBuild` ranking of the same candidates, including ties at the cutoff? | Stages 4–5 (on post-Phase 2 code) |
-| T7 | **Fit sensitivity.** How far do the saddle and hands move on a fixed build, and how much of that change can adjustment absorb? Use the same pair of dynamic targets for every candidate in a comparison. Report the remaining miss and adjustment travel as described under [Stage 5](#stage-5-sensitivity-check). | Stage 5 (after Milestone 6) |
+- **T1:** **Nomenclature.** Does every quantity used in fitting have a ruled meaning and name, its type (point, displacement, pose, or scalar), its owning part and axes, and the things that can change it? Do the code, form, URL, CLI, and diagram use those names? Delivered by: Stage 1 (Q160–Q171 ruled), enforced in Phase 2 & Stage 6.
+- **T2:** **Load states.** During a dynamic fit attempt, `PlaceBike` sets the fork's dynamic A2C at sag, pitches the frame so the axles are level, and sets saddle tilt and bar roll in that leveled world frame. When converting a single fitted build between static and dynamic states (Q160, Q169), do clamped parts rotate and translate rigidly with the frame and post, and are static measurements kept distinct from dynamic targets and part dimensions? Delivered by: Stages 1–2 (Q160, Q163, Q169 ruled).
+- **T3:** **Measurement.** For each landmark that can be observed, is there a procedure to reproduce its static BB-relative coordinates with a tape measure and level, naming the BB datum, the axes, and how the bike is supported and leveled? For a derived or inaccessible landmark, what are the observable inputs, the inference, and its uncertainty? Delivered by: Stage 1 (Q162 ruled), applied in the [Fenrir check](#physical-check-on-the-fenrir).
+- **T4:** **Fenrir agreement.** Do Matt’s measurements of his static Fenrir agree with the model’s static placement of the same build within the stated uncertainty? Delivered by: Stage 2.
+- **T5:** **Saddle-to-cockpit coupling.** When a seat tube or rail limit leaves `BRP_dynamic` displaced from `BRP_target` (Q168), cockpit fitting targets `coupledHbTarget = BRP_dynamic + brpToHbOffset` where `brpToHbOffset = HB_target − BRP_target` in both `X` and `Y`. Delivered by: Stage 3 (Q172 ruled); implemented, audited in Stage 4.
+- **T6:** **Solver and ranking correctness.** What is the objective of each `fitBox` caller, and why does its result satisfy that objective over the continuous feasible region, including boundaries and any unbounded adjustment? For `FitBuilds`, does the ordered top list match an exhaustive `ScoreBuild` ranking of the same candidates, including ties at the cutoff? Delivered by: Stages 4–5 (on post-Phase 2 code).
+- **T7:** **Fit sensitivity.** How far do the saddle and hands move on a fixed build, and how much of that change can adjustment absorb? Use the same pair of dynamic targets for every candidate in a comparison. Report the remaining miss and adjustment travel as described under [Stage 5](#stage-5-sensitivity-check). Delivered by: Stage 5 (after Milestone 6).
 
 For T6, sample a grid of legal points and look for one that beats the solver under the caller’s objective. A sample that beats it by more than the tolerance stated in the note is a counterexample. A finite grid can miss an optimum between samples, so a clean grid alone leaves the claim **Observed**.
 
@@ -78,11 +74,9 @@ Auditing `fitBox`, `FitBuilds`, sensitivity sweeps, or UI/CLI labels against the
 
 Finish settling the physical geometry and domain rules before writing the new model slices:
 
-| Stage | Note | Status | Open questions to settle |
-| --- | --- | --- | --- |
-| 1. Definitions, coordinates, and load states | [`01-definitions-and-states.md`](01-definitions-and-states.md) | Ruled (Q159–Q172) | None. The Fenrir check measures the saddle directly with the FAIR Drop Best installed, so the adapter's model can't affect the fit targets. |
-| 2. Forward placement & Fenrir check | [`02-forward-placement.md`](02-forward-placement.md) · [`fenrir-measurements.md`](fenrir-measurements.md) | Written (T2, T4 hold) | None. The fit targets' stated uncertainty includes BRP locating repeatability. |
-| 3. Measurement, transfer, and coupling | [`brp-transfer.md`](brp-transfer.md) | Ruled (Q159, Q160, Q169, Q172) | Specified in [`brp-transfer.md`](brp-transfer.md) and implemented by `Build.Place` and `assembly.StaticTransfer`. |
+- **1. Definitions, coordinates, and load states:** Note [`01-definitions-and-states.md`](01-definitions-and-states.md). Status: Ruled (Q159–Q172). Open questions to settle: None. The Fenrir check measures the saddle directly with the FAIR Drop Best installed, so the adapter's model can't affect the fit targets.
+- **2. Forward placement & Fenrir check:** Note [`02-forward-placement.md`](02-forward-placement.md) · [`fenrir-measurements.md`](fenrir-measurements.md). Status: Written (T2, T4 hold). Open questions to settle: None. The fit targets' stated uncertainty includes BRP locating repeatability.
+- **3. Measurement, transfer, and coupling:** Note [`brp-transfer.md`](brp-transfer.md). Status: Ruled (Q159, Q160, Q169, Q172). Open questions to settle: Specified in [`brp-transfer.md`](brp-transfer.md) and implemented by `Build.Place` and `assembly.StaticTransfer`.
 
 ### Phase 2: Implement the ruled model slices (`WORKFLOW.md`)
 
@@ -99,11 +93,9 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 
 Run Stages 4–6 once against the post-Phase 2 implementation:
 
-| Stage | Note | Status | Questions to verify on the new code |
-| --- | --- | --- | --- |
-| 4. Inverse fitting | `04-inverse-fitting.md` | After Phase 2 | Does `fitBox` / bounded saddle and cockpit fitting satisfy the Q168 and T5 objectives across the entire legal region, including boundaries? (T6) |
-| 5. Build fitting, scoring, and sensitivity | `05-build-fitting-and-ranking.md` | After Phase 2 | Does `FitBuilds` match exhaustive `ScoreBuild` ranking? Do tiers and weights behave as intended across coordinate and sag perturbations? (T6, T7) |
-| 6. End-to-end surface | `06-end-to-end-surface.md` | After Phase 2 | Do `/compare`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions? (T1, T2) |
+- **4. Inverse fitting:** Note `04-inverse-fitting.md`. Status: After Phase 2. Questions to verify on the new code: Does `fitBox` / bounded saddle and cockpit fitting satisfy the Q168 and T5 objectives across the entire legal region, including boundaries? (T6)
+- **5. Build fitting, scoring, and sensitivity:** Note `05-build-fitting-and-ranking.md`. Status: After Phase 2. Questions to verify on the new code: Does `FitBuilds` match exhaustive `ScoreBuild` ranking? Do tiers and weights behave as intended across coordinate and sag perturbations? (T6, T7)
+- **6. End-to-end surface:** Note `06-end-to-end-surface.md`. Status: After Phase 2. Questions to verify on the new code: Do `/compare`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions? (T1, T2)
 
 ### Stage 5 sensitivity check
 
