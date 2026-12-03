@@ -1987,8 +1987,13 @@ func TestBikeWorkbenchFitsFitReportGripAtLimits(t *testing.T) {
 			t.Errorf("apply %s = %q, want %q", k, q.Get(k), want)
 		}
 	}
-	if got, err := strconv.ParseFloat(q.Get("stem_length"), 64); err != nil || !near(got, 128.261619, 1e-4) {
-		t.Errorf("apply stem_length = %q, want ≈128.261619", q.Get("stem_length"))
+	wantEval, err := mustBike(t, "brp=off&grip_x=481&grip_y=726&view=stem").Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	wantStem := wantEval.Fitting.Placement.Settings.StemLengthMm
+	if got, err := strconv.ParseFloat(q.Get("stem_length"), 64); err != nil || !near(got, wantStem, 1e-6) {
+		t.Errorf("apply stem_length = %q, want %v", q.Get("stem_length"), wantStem)
 	}
 	if q.Has("brp_x") {
 		t.Errorf("apply link has brp_x: %v", q)

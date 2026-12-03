@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -156,8 +157,22 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if score.Tier != "fits_all" {
 		t.Errorf("Tier = %q, want fits_all", score.Tier)
 	}
-	assertNear(t, "Total", score.Total, 95.884230025, 1e-6)
-	assertNear(t, "GripR", score.GripR, 0.103545351, 1e-6)
+	// Compare CLI JSON against direct query/compare evaluation rather than a
+	// hardcoded literal tied to the default handlebar's transfer pitch.
+	wantBike, err := query.ParseBike(url.Values{
+		"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"}, "sag": {"20"},
+		"post": {"redshift_shockstop_pro"},
+	})
+	if err != nil {
+		t.Fatalf("ParseBike: %v", err)
+	}
+	wantEval, err := wantBike.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	wantTop := wantEval.Builds.Builds[0].Score
+	assertNear(t, "Total", score.Total, wantTop.Total, 1e-9)
+	assertNear(t, "GripR", score.GripR, wantTop.GripR, 1e-9)
 	assertScoreAttributes(t, score.Attributes)
 	ins := row.Build.Placement.Bounds.SeatpostInsertion
 	if ins.Min != 100 || ins.Max != 250 || ins.Value != row.Build.Placement.Settings.PostInsertMm {
@@ -337,8 +352,21 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_all" || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("winning = %+v", r)
 	}
-	assertNear(t, "winning Total", r.Score.Total, 95.884230025, 1e-6)
-	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 95.884230025, 1e-6)
+	wantQ, err := url.ParseQuery(winning)
+	if err != nil {
+		t.Fatalf("ParseQuery(winning): %v", err)
+	}
+	wantBike, err := query.ParseBike(wantQ)
+	if err != nil {
+		t.Fatalf("ParseBike(winning): %v", err)
+	}
+	wantEval, err := wantBike.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate(winning): %v", err)
+	}
+	assertNear(t, "winning Total", r.Score.Total, wantEval.Score.Total, 1e-9)
+	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, wantEval.Builds.Builds[0].Score.Total, 1e-9)
+	assertNear(t, "winning matches top build", r.Score.Total, r.Builds.Builds[0].Score.Total, 1e-6)
 	code2, stdout2, stderr2 := runCLI("bike", winning)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)
