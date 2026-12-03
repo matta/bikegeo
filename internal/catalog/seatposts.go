@@ -96,7 +96,7 @@ func Seatposts() []Seatpost {
 				measurements.ShockStopMinInsertionMm,
 				250.0, // illustrative: 100 mm linkage stack height
 				7.0,   // catalog: published rest offset
-				30.0,  // illustrative
+				44.0,  // measured: Matt's stock clamp, along the rails
 				measurements.ShockStopSagAlongShaftMm,
 				measurements.ShockStopSagRearwardMm,
 			),

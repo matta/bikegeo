@@ -186,7 +186,7 @@ func TestSeatposts(t *testing.T) {
 		{"setback_0", false, 0, 400, 365, 100, 30},
 		{"setback_15", false, 15, 400, 365, 100, 30},
 		{"setback_25", false, 25, 400, 365, 100, 30},
-		{"redshift_shockstop_pro", true, 7 + 5.5, 350, 250, 100, 30},
+		{"redshift_shockstop_pro", true, 7 + 5.5, 350, 250, 100, 44},
 		{"redshift_shockstop_pro_drop_best", true, 37.1 + 5.5, 357, 260, 100, 45},
 	}
 	posts := catalog.Seatposts()

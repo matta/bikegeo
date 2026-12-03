@@ -71,7 +71,7 @@ The two manufacturer sources disagree on mass. The technical chart specifies 606
 ## Mapping to bikegeo
 
 - The catalog uses a 7 mm static setback, measured perpendicular to the shaft, and a `(−4.3, +5.5) mm` sag step in `SeatpostLocal` that applies in the dynamic state (4.3 mm down the shaft, 5.5 mm rearward). Together they give a 12.5 mm dynamic setback. [Linkage geometry and the 20% sag step](#linkage-geometry-and-the-20-sag-step) gives the derivation. [Catalog entry](seatposts.go) · [Seatpost placement](../assembly/seatpost.go)
-- The catalog uses 100 mm minimum insertion for the assembly with the 100 mm Cane Creek ST27316 shim. Its 250 mm maximum insertion comes from an illustrative 100 mm stack. Redshift’s drawing gives 90 mm stack and 260 mm maximum insertion for the 350 mm post. The catalog’s 30 mm clamp footprint is also illustrative. [Catalog entry](seatposts.go) · [Design rulings Q75c and Q78](../../docs/DESIGN.md)
+- The catalog uses 100 mm minimum insertion for the assembly with the 100 mm Cane Creek ST27316 shim. Its 250 mm maximum insertion comes from an illustrative 100 mm stack. Redshift’s drawing gives 90 mm stack and 260 mm maximum insertion for the 350 mm post. The catalog’s 44 mm clamp length along the rails is measured on Matt’s stock Redshift clamp (HM83, 2026-12-03). [Workshop readings](../../docs/fit-audit/fenrir-measurements-manual.md#phase-4-stock-redshift-head-saddle-centered) [Catalog entry](seatposts.go) · [Design rulings Q75c and Q78](../../docs/DESIGN.md)
 
 ## Archived sources
 

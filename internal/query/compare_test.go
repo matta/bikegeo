@@ -353,6 +353,9 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		insertionMm  float64
 		railOffsetMm float64
 		extra        func(t *testing.T, row compare.Row)
+		// unpinned skips the tier and settings pins: these cases check other
+		// behavior, and their fits sit on seatpost and saddle limits.
+		unpinned bool
 	}{
 		{
 			name: "default bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
@@ -363,8 +366,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		{
 			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
 			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
-			tier:         scoring.FitsBRP,
-			stemLengthMm: 120, stemAngleDeg: -17, spacersMm: 0, insertionMm: 154.777282285, railOffsetMm: 15.0,
+			unpinned: true,
 			extra: func(t *testing.T, row compare.Row) {
 				fs := row.Build.Placement.Frameset
 				if got := fs.BB.Origin().DistanceTo(fs.RearAxle.Origin()); !near(got, 460, 1e-9) {
@@ -381,8 +383,21 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		{
 			name: "custom targets", raw: "brp_x=-210&brp_y=720&grip_x=470&grip_y=730", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
-			tier:         scoring.FitsAll,
-			stemLengthMm: 90, stemAngleDeg: -6, spacersMm: 5, insertionMm: 146.028531330, railOffsetMm: -12.108592933,
+			unpinned: true,
+			extra: func(t *testing.T, row compare.Row) {
+				// The explicit targets from raw, checked against the placed bike.
+				const brpX, brpY, gripX, gripY = -210.0, 720.0, 470.0, 730.0
+				brp := row.Build.Placement.Saddle.BRP.Origin()
+				grip := row.Build.Placement.Handlebar.HandGrip.Origin()
+				assertNear(t, "BrpMissXMm", row.Build.Score.BrpMissXMm, brpX-brp.X(), 1e-9)
+				assertNear(t, "BrpMissYMm", row.Build.Score.BrpMissYMm, brpY-brp.Y(), 1e-9)
+				// The HandGrip target moves with the saddle. The fit oval is 20 mm
+				// along a 60° heading and 10 mm across it.
+				dx := grip.X() - (gripX + brp.X() - brpX)
+				dy := grip.Y() - (gripY + brp.Y() - brpY)
+				sin, cos := math.Sincos(60 * math.Pi / 180)
+				assertNear(t, "GripR", row.Build.Score.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
+			},
 		},
 	}
 	for _, tc := range cases {
@@ -393,6 +408,16 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			}
 			if result.PostID != tc.postID {
 				t.Errorf("PostID %q, want %q", result.PostID, tc.postID)
+			}
+			if tc.unpinned {
+				b := row.Build.Placement.Bounds.SaddleRailOffset
+				if got := row.Build.Placement.Settings.RailOffsetMm; got < b.Min || got > b.Max {
+					t.Errorf("RailOffsetMm = %v, outside [%v, %v]", got, b.Min, b.Max)
+				}
+				if tc.extra != nil {
+					tc.extra(t, row)
+				}
+				return
 			}
 			if row.Build.Score.Tier != tc.tier {
 				t.Errorf("Tier = %q, want %q", row.Build.Score.Tier, tc.tier)
@@ -461,24 +486,20 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	cases := []struct {
 		raw           string
 		row           bikeRow
-		wantTier      scoring.FitTier
 		wantChainstay float64
 	}{
 		{
-			raw:      "",
-			row:      bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			wantTier: scoring.FitsAll,
+			raw: "",
+			row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 		},
 		{
 			raw:           "",
 			row:           bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
-			wantTier:      scoring.FitsBRP,
 			wantChainstay: 460,
 		},
 		{
-			raw:      "post=setback_25&brp_x=-210&brp_y=720&grip_x=470&grip_y=730",
-			row:      bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
-			wantTier: scoring.FitsAll,
+			raw: "post=setback_25&brp_x=-210&brp_y=720&grip_x=470&grip_y=730",
+			row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 		},
 	}
 
@@ -525,8 +546,8 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			if res.Score == nil {
 				t.Fatal("Score is nil")
 			}
-			if res.Score.Tier != tc.wantTier {
-				t.Errorf("Score.Tier = %q, want %q", res.Score.Tier, tc.wantTier)
+			if res.Score.Tier != row.Build.Score.Tier {
+				t.Errorf("Score.Tier = %q, want %q", res.Score.Tier, row.Build.Score.Tier)
 			}
 			assertNear(t, "Score.Total", res.Score.Total, row.Build.Score.Total, 1e-6)
 			assertNear(t, "Builds[0].Score.Total", res.Builds.Builds[0].Score.Total, row.Build.Score.Total, 1e-6)

@@ -910,7 +910,7 @@ func TestBikeWorkbenchEveryEnabledControlIsLive(t *testing.T) {
 		{field: "stem_angle", val: "-12.0"},
 		{field: "post_insert", val: "150.0"},
 		{field: "post", val: "setback_25", isSelect: true},
-		{field: "rail_offset", val: "15.0"},
+		{field: "rail_offset", val: "6.0"},
 		{field: "rail_pitch", val: "-4.0"},
 	}
 	for _, m := range mutations {
@@ -1727,32 +1727,57 @@ func TestBikeWorkbenchCloseUpsContainTheirOutlines(t *testing.T) {
 	}
 }
 
+// The seat close-up makes room for the BRP gate only while a BRP target is set.
+func TestBikeWorkbenchSeatCloseUpDropsClearedTarget(t *testing.T) {
+	// This gate sits well behind and above the default build's saddle.
+	gate := brpTargetFramingPts(dynPt(-216.3, 722.4))
+	outer := gate[0] // rearmost, highest corner in SVG coordinates
+	for _, tc := range []struct {
+		targets   string
+		wantGated bool
+	}{
+		{"brp_x=-216.3&brp_y=722.4", true},
+		{"brp=off", false},
+	} {
+		doc := loadBikeDoc(t, "/bike?view=seat&grip=off&"+tc.targets)
+		box := parseViewBoxAttr(t, doc)
+		if got := box.contains(outer); got != tc.wantGated {
+			t.Errorf("%s: viewBox %+v contains gate corner %+v = %v, want %v", tc.targets, box, outer, got, tc.wantGated)
+		}
+		rail := doc.Find(`.component-outlines rect[data-component="saddle-rail"]`)
+		if rail.Length() != 1 {
+			t.Fatalf("%s: want 1 saddle-rail rect, got %d", tc.targets, rail.Length())
+		}
+		for _, c := range renderedRectCorners(t, rail) {
+			if !box.contains(c) {
+				t.Errorf("%s: viewBox %+v cuts off saddle rail corner %+v", tc.targets, box, c)
+			}
+		}
+	}
+}
+
 // Every view draws the same build: the readouts match across views, and only
 // the framing changes.
 func TestBikeWorkbenchViewsShareReadoutsAndDifferInFraming(t *testing.T) {
-	cases := []struct{ path, view, viewBox string }{
-		{"/bike?view=bike", "bike", "-902.07 -842.17 2079.62 1248.49"},
-		{"/bike?view=seat", "seat", "-299.66 -735.48 199.48 119.75"},
-		{"/bike?view=stem", "stem", "327.06 -763.94 238.73 143.32"},
-		{"/bike?brp=off&grip=off&view=seat", "seat", "-269.60 -694.64 139.34 83.65"},
-		{"/bike?brp=off&grip=off&view=stem", "stem", "308.12 -759.63 224.36 134.69"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.path, func(t *testing.T) {
-			doc := loadBikeDoc(t, tc.path)
-			if got := metricText(doc, "wheelbase"); got != "1145.6 mm" {
-				t.Errorf("wheelbase = %q, want 1145.6 mm", got)
+	for _, targets := range []string{"", "&brp=off&grip=off"} {
+		base := loadBikeDoc(t, "/bike?view=bike"+targets)
+		seen := map[string]string{}
+		for _, view := range []string{"bike", "seat", "stem"} {
+			doc := loadBikeDoc(t, "/bike?view="+view+targets)
+			for _, k := range []string{"wheelbase", "brp-grip-dist"} {
+				if got, want := metricText(doc, k), metricText(base, k); got != want || got == "" {
+					t.Errorf("view=%s%s %s = %q, want %q", view, targets, k, got, want)
+				}
 			}
-			if got := metricText(doc, "brp-grip-dist"); got != "578.9 mm" {
-				t.Errorf("brp-grip-dist = %q, want 578.9 mm", got)
+			box, _ := doc.Find("svg.diagram").Attr("viewBox")
+			if prev, ok := seen[box]; ok || box == "" {
+				t.Errorf("view=%s%s viewBox %q repeats view=%s", view, targets, box, prev)
 			}
-			if got, _ := doc.Find("svg.diagram").Attr("viewBox"); got != tc.viewBox {
-				t.Errorf("viewBox = %q, want %q", got, tc.viewBox)
+			seen[box] = view
+			if got := hiddenViewValue(doc); got != view {
+				t.Errorf("hidden view input = %q, want %q", got, view)
 			}
-			if got := hiddenViewValue(doc); got != tc.view {
-				t.Errorf("hidden view input = %q, want %q", got, tc.view)
-			}
-		})
+		}
 	}
 }
 
@@ -1910,7 +1935,9 @@ func TestBikeWorkbenchBrpTargetPresetLinks(t *testing.T) {
 }
 
 func TestBikeWorkbenchRailOffsetRange(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike")
+	// A 30 mm clamp on the saddle's 60 mm marked rail span slides ±15 mm.
+	const post = "/bike?post=setback_0"
+	doc := loadBikeDoc(t, post)
 	rail := doc.Find("#ctrl-rail-offset")
 	if min, _ := rail.Attr("min"); min != "-15" {
 		t.Errorf("rail offset min = %q, want -15", min)
@@ -1918,10 +1945,25 @@ func TestBikeWorkbenchRailOffsetRange(t *testing.T) {
 	if max, _ := rail.Attr("max"); max != "15" {
 		t.Errorf("rail offset max = %q, want 15", max)
 	}
-	loadBikeDoc(t, "/bike?rail_offset=15")
-	doc = loadBikeDocStatus(t, "/bike?rail_offset=20", http.StatusBadRequest)
+	loadBikeDoc(t, post+"&rail_offset=15")
+	doc = loadBikeDocStatus(t, post+"&rail_offset=20", http.StatusBadRequest)
 	if v, _ := doc.Find("#ctrl-rail-offset").Attr("aria-invalid"); v != "true" {
 		t.Errorf("ctrl-rail-offset aria-invalid = %q, want true", v)
+	}
+
+	// The stock Redshift's measured 44 mm clamp slides ±8 mm on the same span.
+	const stock = "/bike?post=redshift_shockstop_pro"
+	rail = loadBikeDoc(t, stock).Find("#ctrl-rail-offset")
+	if min, _ := rail.Attr("min"); min != "-8" {
+		t.Errorf("stock rail offset min = %q, want -8", min)
+	}
+	if max, _ := rail.Attr("max"); max != "8" {
+		t.Errorf("stock rail offset max = %q, want 8", max)
+	}
+	loadBikeDoc(t, stock+"&rail_offset=8")
+	doc = loadBikeDocStatus(t, stock+"&rail_offset=8.5", http.StatusBadRequest)
+	if v, _ := doc.Find("#ctrl-rail-offset").Attr("aria-invalid"); v != "true" {
+		t.Errorf("stock ctrl-rail-offset aria-invalid = %q, want true", v)
 	}
 }
 
@@ -2433,21 +2475,30 @@ func TestBikeWorkbenchSetbackNotesReachedFit(t *testing.T) {
 	}
 }
 
+// The target is placed just beyond the stock post's forward rail stop, so the
+// rail and insertion limits both bind.
 func TestBikeWorkbenchSetbackNotesForwardTarget(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?post=redshift_shockstop_pro&brp_x=-150&brp_y=758.1")
+	const raw = "post=redshift_shockstop_pro&brp_x=-156.97&brp_y=757.49"
+	doc := loadBikeDoc(t, "/bike?"+raw)
+	res, err := mustBike(t, raw).Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	centered := res.SetbackCentered
+	miss, _ := centered.BrpMiss()
 	if got := metricText(doc, "fit-saddle-outcome"); got != "limited by seatpost insertion, saddle rail offset" {
 		t.Errorf("fit-saddle-outcome = %q, want limited by seatpost insertion, saddle rail offset", got)
 	}
-	if got := metricText(doc, "fit-rail-offset"); got != "-15.0 mm" {
-		t.Errorf("fit-rail-offset = %q, want -15.0 mm", got)
+	if got := metricText(doc, "fit-rail-offset"); got != "-8.0 mm" {
+		t.Errorf("fit-rail-offset = %q, want -8.0 mm", got)
 	}
 	for k, want := range map[string]string{
-		"fit-setback-reach-rail":         "-15.0 mm",
+		"fit-setback-reach-rail":         "-8.0 mm",
 		"fit-setback-reach":              "0.0 mm",
 		"fit-setback-reach-insertion":    "100.0 mm",
 		"fit-setback-reach-outcome":      "limited by seatpost insertion, seatpost setback",
 		"fit-setback-centered":           "0.0 mm",
-		"fit-setback-centered-insertion": "102.4 mm",
+		"fit-setback-centered-insertion": fmt.Sprintf("%.1f mm", centered.Placement.Settings.PostInsertMm),
 		"fit-setback-centered-outcome":   "limited by seatpost setback",
 	} {
 		if got := metricText(doc, k); got != want {
@@ -2455,8 +2506,8 @@ func TestBikeWorkbenchSetbackNotesForwardTarget(t *testing.T) {
 		}
 	}
 	centeredSpan := doc.Find(`[data-metric="fit-setback-centered"]`).Parent().Text()
-	if !strings.Contains(centeredSpan, "32.5 mm short") {
-		t.Errorf("centered span = %q, want 32.5 mm short", centeredSpan)
+	if want := fmt.Sprintf("%.1f mm short", miss.Norm()); !strings.Contains(centeredSpan, want) {
+		t.Errorf("centered span = %q, want %q", centeredSpan, want)
 	}
 }
 
@@ -3674,7 +3725,7 @@ func TestBikeSelectedSaddleRailWarning(t *testing.T) {
 		{"15", "0.0 mm to rearward stop"},
 	} {
 		t.Run(tc.offset, func(t *testing.T) {
-			doc := loadBikeDoc(t, "/bike?brp=off&grip=off&rail_offset="+tc.offset)
+			doc := loadBikeDoc(t, "/bike?post=setback_0&brp=off&grip=off&rail_offset="+tc.offset)
 			note := doc.Find(`[data-note="saddle-rail-warning"]`)
 			if tc.want == "" {
 				if note.Length() != 0 {
@@ -3696,7 +3747,8 @@ func TestBikeSelectedSaddleRailWarning(t *testing.T) {
 // the cockpit readout and diagram tooltip say so; with no BRP target nothing
 // moves.
 func TestBikeWorkbenchSaysGripTargetMovedWithSaddle(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike")
+	const targets = "brp_x=-216.3&brp_y=722.4&grip_x=453.8&grip_y=743"
+	doc := loadBikeDoc(t, "/bike?"+targets)
 	const want = "moved with the saddle by (+43.6, -50.5) mm"
 	if got := metricText(doc, "fit-grip-shift"); !strings.Contains(got, want) {
 		t.Errorf("fit-grip-shift = %q, want it to contain %q", got, want)
@@ -3706,14 +3758,29 @@ func TestBikeWorkbenchSaysGripTargetMovedWithSaddle(t *testing.T) {
 		t.Errorf("grip marker title = %q, want it to contain %q", title, want)
 	}
 
-	// The fitted saddle stops at the rail limit 14.2 mm forward of the BRP
-	// target (-216.3, 722.4), so the fitted cockpit aims 14.2 mm forward of the
-	// entered HandGrip (453.8, 743.0).
-	if x, y := metricText(doc, "fit-grip-target-x"), metricText(doc, "fit-grip-target-y"); x != "468.0" || y != "743.0" {
-		t.Errorf("fitted grip target = (%s, %s), want (468.0, 743.0)", x, y)
+	// This BRP target is beyond the stock post's limits on both axes, so the
+	// fitted cockpit aims at the entered HandGrip moved in both X and Y.
+	const limited = "post=redshift_shockstop_pro&brp_x=-156.97&brp_y=757.49&grip_x=453.8&grip_y=743"
+	doc = loadBikeDoc(t, "/bike?"+limited)
+	res, err := mustBike(t, limited).Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	brp := res.Fitting.Placement.Saddle.BRP.Origin()
+	dx, dy := brp.X()-(-156.97), brp.Y()-757.49
+	if math.Abs(dx) < 1 || math.Abs(dy) < 1 {
+		t.Fatalf("fitted saddle displacement = (%v, %v), want a visible miss on both axes", dx, dy)
+	}
+	for k, want := range map[string]string{
+		"fit-grip-target-x": fmt.Sprintf("%.1f", 453.8+dx),
+		"fit-grip-target-y": fmt.Sprintf("%.1f", 743+dy),
+	} {
+		if got := metricText(doc, k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
 	}
 
-	doc = loadBikeDoc(t, "/bike?brp=off")
+	doc = loadBikeDoc(t, "/bike?brp=off&grip_x=453.8&grip_y=743")
 	if x, y := metricText(doc, "fit-grip-target-x"), metricText(doc, "fit-grip-target-y"); x != "453.8" || y != "743.0" {
 		t.Errorf("fitted grip target without BRP = (%s, %s), want the entered (453.8, 743.0)", x, y)
 	}

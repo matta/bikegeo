@@ -162,6 +162,8 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 
 ## Phase 4: stock Redshift head, saddle centered
 
+- **HM83 — Stock Redshift clamp length, 2026-12-03.** Serves the stock post's rail-offset stop. The stock ShockStop PRO rail clamp's length along the rails: **44 mm**. Used a straight edge ruler. Measured both top and bottom rails.
+
 ## Phase 5: stem off the bike
 
 - **HM80 — Bare head tube, 2026-12-01.** Bottom face to top face, **140 mm**.
