@@ -63,7 +63,7 @@ Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review.
 
 ## Frame Datasets
 
-New frames go into `internal/catalog`, following the [ingest-frame](.agents/skills/ingest-frame/SKILL.md) skill. Every value gathered for a frame, published or not, goes with its source into the frame's source record, `internal/catalog/frame_<id>.md`. Published chart numbers are never nudged, and a chart allowance must be necessary and give its reason.
+Add or change a frame by following the [ingest-frame](.agents/skills/ingest-frame/SKILL.md) skill.
 
 ## Fork measurements
 
