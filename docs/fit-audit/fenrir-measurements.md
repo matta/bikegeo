@@ -1,6 +1,6 @@
 # Fenrir physical check
 
-Phases 0–3 and 5 are complete: the as-ridden fit targets are static BRP (−221.39, 725.33) mm and HB (444.30, 748.65) mm from BB, each within about ±1.7 mm at 1σ, so about ±3.4 mm at roughly 95%. The frame agrees with the catalog model (the front axle sits about 3 mm behind it, which Matt accepted), every output that feeds a decision meets its needed precision, and the installed ShockStop with the Drop Best predicts static BRP within about 2 mm of the measurement, while a nominal stem and the measured handlebar predict HB within about 1.2 mm in each direction. The cockpit check fits a nominal 110 mm, −6° stem, and Matt accepted its disagreement with the Klein stem angle of about −7.7° (2026-12-03). bikegeo uses a 6 mm upper headset stack for every frame, the figure for the Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover, in place of the measured 7.11 mm. Next: the optional Phase 4 head swap, then Phase 6 to restore the riding setup, since the saddle is off the bike; details are in [Analysis after measuring](#analysis-after-measuring) and the [workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup).
+Phases 0–3 and 5 are complete, and Matt skipped Phase 4’s head swap (2026-12-03). The as-ridden fit targets are static BRP (−221.39, 725.33) mm and HB (444.30, 748.65) mm from BB, each within about ±1.7 mm at 1σ, so about ±3.4 mm at roughly 95%. The frame agrees with the catalog model (the front axle sits about 3 mm behind it, which Matt accepted), every output that feeds a decision meets its needed precision, and the installed ShockStop with the Drop Best predicts static BRP within about 2 mm of the measurement, while a nominal stem and the measured handlebar predict HB within about 1.2 mm in each direction. The cockpit check fits a nominal 110 mm, −6° stem, and Matt accepted its disagreement with the Klein stem angle of about −7.7° (2026-12-03). bikegeo uses a 6 mm upper headset stack for every frame, the figure for the Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover, in place of the measured 7.11 mm. Next: Phase 6 to restore the riding setup, since the saddle is off the bike; details are in [Analysis after measuring](#analysis-after-measuring) and the [workshop readings](fenrir-measurements-manual.md#phase-2-jig-setup).
 
 This plan is self-contained. Any agent can run it from this file, [`fenrir-measurements-manual.md`](fenrir-measurements-manual.md), and the repository, without relying on memory from earlier conversations.
 
@@ -273,14 +273,15 @@ The Drop Best bench model already tested bikegeo's end-to-end saddle prediction 
 
 **Clamp length along the rails, recorded 2026-12-03:** **44 mm** (HM83). It replaced the 30 mm illustrative placeholder in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go), with provenance in [`seatpost_redshift_shockstop_pro.md`](../../internal/catalog/seatpost_redshift_shockstop_pro.md).
 
-**Optional (requires a head swap onto the post):**
+**Head swap skipped, 2026-12-03.** Matt ruled that swapping the stock head onto the post isn't worth the work. The swap would have measured the stock head's setback, the shaft bottom to clamp center length, the insertion and the clamp angle, and repeated the saddle check on the bike with a centered saddle.
 
-- **The saddle is centered:** the rail graduations at the two clamp edges are equal and opposite.
-- **Stock head setback,** to ±1 mm, confirming Redshift's published 7 mm rearward offset (supported by the archived technical chart and ~8 mm photo reading in [`seatpost_redshift_shockstop_pro.md`](../../internal/catalog/seatpost_redshift_shockstop_pro.md)).
-- **Shaft bottom to clamp center,** to ±2 mm. The catalog uses 350 mm.
-- **Insertion,** the shaft bottom to the seat tube top mark, to ±1 mm.
-- **Saddle clamp angle relative to the shaft,** to about ±1°. Each degree moves the predicted BRP only about 0.7 mm.
-- **End-to-end centered-saddle check back on the bike:** static BRP to ±2 mm, static saddle angle spot check, and one BB reference check.
+- **Setback** stays at Redshift's published 7 mm. A reading of their dimension photo gave about 8 mm. This is the doubt most able to change a comparison: in that day's default `/compare`, 8 of the 18 rows had the saddle at a rail stop (7 rearward, 1 forward), and a 1 mm setback error moves a truly limited build's saddle miss by up to 1 mm.
+- **Length** stays at 350 mm, which agrees with Redshift's drawing. An error mostly shifts the reported insertion.
+- **Clamp angle** barely matters: each degree moves the predicted BRP only about 0.7 mm.
+- **Saddle placement** already passed an end-to-end test with the Drop Best, within about 2 mm.
+- **Unaffected:** the fit targets, measured with the Drop Best, and the stock post's sag step, which this phase wouldn't have measured.
+
+Revisit it if Matt expects to ride the stock head on a new frame and a serious candidate sits at a rail stop.
 
 **Low-priority note:** `maxIns = 250.0` in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go) is illustrative (Redshift's drawing gives 260 mm). It only matters when a fit wants very deep insertion; the deepest Fenrir fit is 122.7 mm.
 
@@ -315,7 +316,7 @@ Use the rear-position chart identified in Phase 0. Run the analysis in a tempora
      - Dynamic HB (454.0, 743.1) mm against idmatch (481, 726): 27.0 mm less forward, 17.1 mm higher. Updated 2026-11-30 for the revised static HB.
      - Dynamic BRP to HB: 671.0 mm forward and 20.6 mm up, against 700 and 12.9: 29.0 mm shorter, 7.7 mm higher.
      - The HB definitions differ: the Persuader's 80 mm inset against the jig's flat-bar grip center.
-4. **Post check.** Compare the stock head's setback and its direction, length to the clamp center, and clamp length with the stock Redshift model. Record the insertion.
+4. **Post check.** Not run beyond the clamp length: Phase 4's head swap was skipped.
 5. **Frame check.** Compare the BB drop, chainstay length, wheelbase, and any optional frame landmarks with the model's static placement at the rear Tuning Chip, using the measured fork A2C and offset. Compare the measured A2C with RockShox's published value.
    - **Interim frame check, 2026-11-30.** A temporary Go test (now deleted) placed the installed L rear-chip frame with a 12 mm EC44 cup, 372 mm wheels and a rigid fork with 44 mm offset, static with the axles level. Outputs relative to BB, in mm:
      - A2C 515: rear axle (−445.91, 60.54), front axle (717.22, 60.54). Head tube top (409.50, 653.95), head tube bottom (465.63, 525.70), lower cup bottom (470.44, 514.70). Seat tube top (−140.28, 469.49). Chainstay 450.00, wheelbase 1163.13, rear center 445.91, BB drop 60.54. HTA 66.365°, STA 73.365°. Leveled reach 409.50, leveled stack 653.95, effective top tube 604.90. Frame pitch 1.475°.
@@ -374,7 +375,7 @@ Use the rear-position chart identified in Phase 0. Run the analysis in a tempora
      - From the solved seat tube top, which leaves out the frame chart: X gap +0.21 (z +0.07), Y gap +2.23 (z +0.79).
      - So the catalog places the saddle within about 2 mm of where it is. The seat tube top comparison puts nearly all of the X gap in the frame, and leaves a 2 mm height gap for the post and saddle, inside their uncertainty.
      - Fitting instead of predicting gives the same answer. `bikegeo bike` with the rear-chip frame, this post, and the fork as measured (`sid_d1_110_fenrir`, 514.5 mm at rest) reaches the default BRP target. It chooses 120.5 mm insertion against the installed 122.7 mm, and a −5.4 mm rail offset against the installed −7.5 mm: the saddle about 2 mm higher and 2 mm farther back, the same 2 mm gap as the prediction. With the published 521 mm SID, the fit instead stops 1.8 mm short of the target at the forward rail limit. Pinning the installed settings in `/bike` puts dynamic BRP 1.9 mm forward of and 1.7 mm below the target, matching the prediction. Fitting sets the rails at the SQlab's 5° level pitch, a little under Matt's 5.8° as ridden.
-   - **With the stock head (Phase 4).** From the measured insertion, a centered saddle, and the measured clamp angle, also predict the saddle's rearmost point.
+   - **With the stock head.** Not run: Phase 4's head swap was skipped.
 7. **Cockpit check.** With the Phase 5 stem and headset dimensions, predict the static bar clamp from the surveyed head tube top and steering direction, and compare it with the measured clamp. Report the surveyed head tube top’s horizontal and vertical offsets from the catalog prediction separately. Record the clamp-to-HB vector with its uncertainty, both as measured and rotated into the dynamic state by the fork-sag pitch change. This vector is the handlebar model.
    - **Stem check, 2026-12-03.** A temporary Go test (now deleted) in `internal/survey/fenrir` placed stems with a 41.11 mm clamp, 0 mm spacers and the 6 mm upper stack on the rear-chip size L frame, and laid each clamp offset along the surveyed steerer from the surveyed head tube top. The surveyed clamp sits 15.29 mm up the steerer and 110.93 mm forward of it from that top, which a 111.5 mm stem at −5.8° reproduces. Gaps are measured minus predicted clamp (X, Y), in mm:
      - 110 mm at −6°: (+1.3, +0.8).
@@ -390,7 +391,7 @@ Use the rear-position chart identified in Phase 0. Run the analysis in a tempora
      - `/bike` uses the catalog's 40 mm stem clamp instead, and puts dynamic HB at (454.80, 741.28).
 8. **Updates.** Replace placeholders and targets with measured values:
    - ~~the upper headset height in `parts.DefaultUpperStackMm`~~ done 2026-12-03: 6 mm (Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover), which the measured session also uses
-   - the stock Redshift setback, length, and clamp length in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go), with provenance in [`seatpost_redshift_shockstop_pro.md`](../../internal/catalog/seatpost_redshift_shockstop_pro.md)
+   - the stock Redshift clamp length (done; its setback and length stay as published) in [`internal/catalog/seatposts.go`](../../internal/catalog/seatposts.go), with provenance in [`seatpost_redshift_shockstop_pro.md`](../../internal/catalog/seatpost_redshift_shockstop_pro.md)
    - the static and dynamic targets in [`RIDER_FIT.md`](../RIDER_FIT.md) and the catalog's default fit targets
    - the clamp-to-HB vector, the input to the one-handlebar model on the Active Roadmap
 
