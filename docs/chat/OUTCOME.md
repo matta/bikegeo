@@ -22,19 +22,26 @@ Cause: a frame's `Forks` entry for a suspension fork unlocks every catalog fork 
 Preliminary findings from the source records (not yet checked against live manufacturer pages):
 
 - **Out of spec:**
-  - Binary Havok: Binary states 100 mm suspension correction. The catalog lists 110 and 120 mm classes. Removing them also removes the 495 mm rigid stand-ins (490–498 mm), which reach the frame only through the 110/120 entries. Binary says the frame is optimized for a 485 mm rigid fork but gives no rigid maximum, so whether those stand-ins should stay needs Matt's ruling (`T06-1`). [Havok source record](../../internal/catalog/frame_binary_havok.md)
+  - Binary Havok: Binary states 100 mm suspension correction. The catalog lists 110 and 120 mm classes. Removing them also removes the 495 mm rigid stand-ins (490–498 mm), which reach the frame only through the 110/120 entries. Binary says the frame is optimized for a 485 mm rigid fork but gives no rigid maximum. Under the proposed rigid tolerance below, the ENVE (490 and 492 mm) and the 495 mm Lithic position return; the 498 mm Lithic position stays out. [Havok source record](../../internal/catalog/frame_binary_havok.md)
   - Seven Expedition 926d: Seven offers "100 mm suspension fork". The catalog lists the 120 mm class. [926d source record](../../internal/catalog/frame_seven_expedition_926d.md)
 - **Within stated limits (including turn 03 rulings):**
   - Sklar PBJ: Sklar recommends 100 mm and calls 110 and 120 mm "fun"; Matt's turn 03 ruling sets 120 mm as the maximum. [PBJ source record](../../internal/catalog/frame_sklar_pbj.md)
   - Otso Fenrir Stainless: sold with both 100 mm and 120 mm forks; Matt's turn 03 ruling confirms both are supported. [Fenrir source record](../../internal/catalog/frame_otso_fenrir_stainless.md)
   - Binary Kinetik (100–120 mm), Fairlight Holt 2 (100–120 mm), Esker Hayduke (120 ±10 mm), Turner Venn Ti (130 mm chart, 140 mm sold), Seven Expedition 926f (120 mm), Surly Krampus (550 mm static maximum), Salsa Cutthroat and Fargo (506 and 511 mm maximum against the 506 mm SID 100).
-  - Revel El Jefe: the catalog's 100 and 110 mm classes fall below Revel's stated 120 mm minimum. Revel also accepts a rigid fork near 510 mm. Whether the broad scope keeps forks below a stated minimum needs Matt's ruling (`T06-2`). [El Jefe source record](../../internal/catalog/frame_revel_el_jefe.md)
+  - Revel El Jefe: the catalog's 100 and 110 mm classes fall below Revel's stated 120 mm minimum. Matt's turn 06 ruling: the broad scope keeps forks below a stated minimum, because a shorter fork steepens the geometry rather than stressing the frame. The supported scope excludes them. [El Jefe source record](../../internal/catalog/frame_revel_el_jefe.md)
 - **Ambiguous — ask the human in the loop:**
   - Seven Custom (both revisions): ordered with a rigid ENVE fork and the records contain no suspension statement, while the catalog lists 100, 110 and 120 mm classes. Because it is a custom bike, do not judge unilaterally — ask Matt for a ruling during the catalog audit. [Seven Custom source record](../../internal/catalog/frame_seven_custom.md)
 
 General rule for ambiguous limits (Matt's turn 03 ruling): whenever a frame's maximum travel or specification is missing, informal, or self-contradictory, do not guess or apply a blanket heuristic — ask the human in the loop for a ruling and record the decision in the frame's source record.
 
 Record the frame’s maximum suspension travel and any published axle-to-crown limits for rigid and suspension forks separately. Check each concrete variant after expanding its class. For example, Salsa lists 483–486 mm rigid and 501–511 mm suspension for the Fargo. A 490 mm rigid fork exceeds its rigid limit even though it is shorter than a permitted suspension fork. Use that case to check that the resolver applies the right limit when an option qualifies as a stand-in. [Fargo source record](../../internal/catalog/frame_salsa_fargo.md)
+
+Rigid length when the maker publishes no rigid maximum (proposed, `T06-1`): allow catalog rigid forks up to 10 mm longer than the frame's reference rigid length. The reference is the longest rigid fork the maker sells or names for the frame. Otherwise it is the maker's stated rigid design length, and otherwise the chart's basis axle-to-crown length. A published rigid maximum always wins, as on the Fargo. Forks the maker sells or names always qualify. The tolerance never admits suspension travel. If the reference itself is unclear, ask Matt. Ten millimeters of extra length slackens the head angle by about half a degree and raises the bottom bracket by about 4 mm on a 1100 mm wheelbase, and the fit score already reports both. Preliminary effect on today's catalog, from the fork and frame declarations:
+
+- Binary Havok (485 mm design): ENVE 490 and 492 mm and Lithic 495 mm stay; Lithic 498 mm leaves.
+- Sklar PBJ (485 mm sold fork): Lithic 498 mm leaves.
+- Surly Krampus (483 mm sold fork): Lithic 495 and 498 mm leave; ENVE stays.
+- Other frames lose nothing. Their reference is a longer sold or named fork (Fenrir, Hayduke, Seven), a longer stated length (Kinetik ~500 mm, El Jefe ~510 mm), or a suspension chart basis (Holt 507 mm), or they reach only the 485 mm class.
 
 ## Catalog work
 
@@ -60,5 +67,4 @@ At adoption, add the travel-increase defect to the repository's tracked work, an
 
 ## Open issues
 
-- `T06-1` (awaiting Matt) — Should the broad scope keep 495 mm rigid forks on the Binary Havok once its 110/120 mm classes are removed? [Turn 06 question](turn06.md#1-havok-rigid-forks-longer-than-its-485-mm-design)
-- `T06-2` (awaiting Matt) — Should the broad scope keep suspension forks below a maker's stated minimum travel, as on the Revel El Jefe? [Turn 06 question](turn06.md#2-forks-below-a-stated-minimum-travel)
+- `T06-1` (awaiting Matt) — Where is the line for rigid forks longer than a frame's design length? Proposed: reference rigid length + 10 mm when the maker publishes no rigid maximum. [Turn 07 question](turn07.md#1-rigid-length-tolerance)
