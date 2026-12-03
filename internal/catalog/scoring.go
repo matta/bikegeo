@@ -10,7 +10,7 @@ func DefaultScoreWeights() scoring.ScoreWeights {
 		HandGrip:         6,
 		SaddleBrpY:       6,
 		SaddleBrpX:       4,
-		Stem:             5,
+		Stem:             1,
 		Spacers:          2,
 		SaddleRailOffset: 2,
 		RcWbRatio:        2,

@@ -269,7 +269,7 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score.Tier != scoring.FitsNeither {
 		t.Errorf("tier = %v", r.Score.Tier)
 	}
-	assertNear(t, "score", r.Score.Total, 42.332099458, 1e-5)
+	assertNear(t, "score", r.Score.Total, 35.265235371, 1e-5)
 	// The submitted saddle sits (+43.6, -50.5) mm from its BRP target, so the
 	// HandGrip target moves with it by that displacement.
 	assertNear(t, "gripR", r.Score.GripR, 11.052309072, 1e-5)
@@ -297,13 +297,13 @@ func TestBikeEvaluate(t *testing.T) {
 	top := r.Builds.Builds[0]
 	st := top.Placement.Settings
 	if top.Score.Tier != scoring.FitsGrip || top.ForkID != "lithic_carbon_mountain-495x44" ||
-		st.StemLengthMm != 110 || st.StemAngleDeg != -7 || st.SpacersMm != 0 {
+		st.StemLengthMm != 120 || st.StemAngleDeg != -7 || st.SpacersMm != 0 {
 		t.Errorf("top build = %v %s stem %+v", top.Score.Tier, top.ForkID, st)
 	}
 	// The top build's saddle is also off its BRP target, so its grip R is
 	// measured against the moved target.
-	assertNear(t, "top total", top.Score.Total, 73.907956555, 1e-5)
-	assertNear(t, "top gripR", top.Score.GripR, 0.892813587, 1e-5)
+	assertNear(t, "top total", top.Score.Total, 77.930199761, 1e-5)
+	assertNear(t, "top gripR", top.Score.GripR, 0.123242689, 1e-5)
 
 	r = eval("stem_length=65&stem_angle=-6")
 	if r.Score != nil || r.Fitting == nil || r.Builds == nil {
@@ -314,8 +314,8 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp || r.SetbackCentered != nil || r.SetbackReach != nil {
 		t.Fatalf("brp off = %+v", r)
 	}
-	assertNear(t, "brp off total", r.Score.Total, 60.448875545, 1e-5)
-	assertNear(t, "brp off top total", r.Builds.Builds[0].Score.Total, 90.171370108, 1e-5)
+	assertNear(t, "brp off total", r.Score.Total, 52.433144944, 1e-5)
+	assertNear(t, "brp off top total", r.Builds.Builds[0].Score.Total, 95.591742076, 1e-5)
 
 	r = eval("grip=off")
 	if r.Score != nil || r.Builds != nil || r.Fitting == nil || r.SetbackCentered == nil {
@@ -333,11 +333,11 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != scoring.FitsAll {
 		t.Fatalf("krampus score = %+v", r.Score)
 	}
-	assertNear(t, "krampus total", r.Score.Total, 93.510471331, 1e-6)
+	assertNear(t, "krampus total", r.Score.Total, 95.192146744, 1e-6)
 	assertNear(t, "krampus gripR", r.Score.GripR, 0.688377477, 1e-6)
 	assertNear(t, "krampus miss x", r.Score.BrpMissXMm, 0, 1e-6)
 	assertNear(t, "krampus miss y", r.Score.BrpMissYMm, 0, 1e-6)
-	assertNear(t, "krampus top", r.Builds.Builds[0].Score.Total, r.Score.Total, 1e-9)
+	assertNear(t, "krampus top", r.Builds.Builds[0].Score.Total, 96.328139963, 1e-6)
 	if r.Builds.Builds[0].Score.Tier != scoring.FitsAll {
 		t.Errorf("krampus top tier = %v", r.Builds.Builds[0].Score.Tier)
 	}
@@ -353,8 +353,8 @@ func TestBikeEvaluate(t *testing.T) {
 	if top.Score.Tier != scoring.FitsAll {
 		t.Errorf("all forks top tier = %v, want %v", top.Score.Tier, scoring.FitsAll)
 	}
-	assertNear(t, "all forks total", top.Score.Total, 78.070508470, 1e-6)
-	assertNear(t, "all forks gripR", top.Score.GripR, 0.547270631, 1e-6)
+	assertNear(t, "all forks total", top.Score.Total, 83.999369482, 1e-6)
+	assertNear(t, "all forks gripR", top.Score.GripR, 0.106612441, 1e-6)
 
 	_, err := mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275").Evaluate(query.RankedBuildLimit)
 	var ie *bounds.InputError

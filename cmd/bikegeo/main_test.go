@@ -156,7 +156,7 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if score.Tier != "fits_all" {
 		t.Errorf("Tier = %q, want fits_all", score.Tier)
 	}
-	assertNear(t, "Total", score.Total, 96.451922435, 1e-6)
+	assertNear(t, "Total", score.Total, 95.884230025, 1e-6)
 	assertNear(t, "GripR", score.GripR, 0.103545351, 1e-6)
 	assertScoreAttributes(t, score.Attributes)
 	ins := row.Build.Placement.Bounds.SeatpostInsertion
@@ -317,7 +317,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_neither" {
 		t.Fatalf("Score = %+v, want fits_neither", r.Score)
 	}
-	assertNear(t, "Total", r.Score.Total, 42.332099458, 1e-5)
+	assertNear(t, "Total", r.Score.Total, 35.265235371, 1e-5)
 	assertScoreAttributes(t, r.Score.Attributes)
 	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, -43.589307942, 0.05)
 	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, 50.450763154, 0.05)
@@ -337,8 +337,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if r.Score == nil || r.Score.Tier != "fits_all" || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("winning = %+v", r)
 	}
-	assertNear(t, "winning Total", r.Score.Total, 96.451922435, 1e-6)
-	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 96.451922435, 1e-6)
+	assertNear(t, "winning Total", r.Score.Total, 95.884230025, 1e-6)
+	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, 95.884230025, 1e-6)
 	code2, stdout2, stderr2 := runCLI("bike", winning)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)

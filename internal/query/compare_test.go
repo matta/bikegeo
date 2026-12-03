@@ -100,8 +100,8 @@ func assertNear(t *testing.T, name string, got, want, tol float64) {
 func TestCatalogFrames(t *testing.T) {
 	frames := catalog.Frames()
 	got := query.CatalogFrames()
-	if len(got) != 17 || len(got) != len(frames) {
-		t.Fatalf("got %d frames, want 17 (catalog has %d)", len(got), len(frames))
+	if len(got) != 18 || len(got) != len(frames) {
+		t.Fatalf("got %d frames, want 18 (catalog has %d)", len(got), len(frames))
 	}
 	totalSizes := 0
 	for i, f := range frames {
@@ -147,8 +147,8 @@ func TestCatalogFrames(t *testing.T) {
 			}
 		}
 	}
-	if totalSizes != 112 {
-		t.Errorf("got %d sizes, want 112", totalSizes)
+	if totalSizes != 113 {
+		t.Errorf("got %d sizes, want 113", totalSizes)
 	}
 
 	havok, ok := catalog.FrameByID("binary-havok")
@@ -359,13 +359,13 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		{
 			name: "default bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
-			tier: scoring.FitsAll, total: 96.451922435, gripR: 0.103545351,
+			tier: scoring.FitsAll, total: 95.884230025, gripR: 0.103545351,
 			stemLengthMm: 80, stemAngleDeg: 7, spacersMm: 5, insertionMm: 143.006939787, railOffsetMm: -6.739392278,
 		},
 		{
 			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
 			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
-			tier: scoring.FitsBRP, total: 65.748621734, gripR: 1.081409787,
+			tier: scoring.FitsBRP, total: 72.428401211, gripR: 1.081409787,
 			stemLengthMm: 120, stemAngleDeg: -17, spacersMm: 0, insertionMm: 154.777282285, railOffsetMm: 15.0,
 			extra: func(t *testing.T, row compare.Row) {
 				fs := row.Build.Placement.Frameset
@@ -377,14 +377,14 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		{
 			name: "non-default post", raw: "post=setback_25", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 1, evaluated: 749, postID: "setback_25",
-			tier: scoring.FitsAll, total: 87.768393868, gripR: 0.176066137,
+			tier: scoring.FitsAll, total: 85.811336887, gripR: 0.176066137,
 			stemLengthMm: 80, stemAngleDeg: 7, spacersMm: 10, insertionMm: 193.919524090, railOffsetMm: -15.0,
 		},
 		{
 			name: "custom targets", raw: "brp_x=-210&brp_y=720&grip_x=470&grip_y=730", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			rowCount: 1, evaluated: 749, postID: "redshift_shockstop_pro",
-			tier: scoring.FitsAll, total: 91.584196320, gripR: 0.666546088,
-			stemLengthMm: 80, stemAngleDeg: -6, spacersMm: 0, insertionMm: 146.028531330, railOffsetMm: -12.108592933,
+			tier: scoring.FitsAll, total: 90.753843507, gripR: 0.168139515,
+			stemLengthMm: 90, stemAngleDeg: -6, spacersMm: 5, insertionMm: 146.028531330, railOffsetMm: -12.108592933,
 		},
 	}
 	for _, tc := range cases {
@@ -419,8 +419,8 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 // other compare test ranks trimmed frames.
 func TestParseCompareDefaultAllFrames(t *testing.T) {
 	result := mustRankAndResolve(t, mustParseCompare(t, ""))
-	if result.RowCount != 1423 || result.Evaluated != 1065827 || len(result.Rows) != 17 {
-		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 1423, 1065827, 17", result.RowCount, result.Evaluated, len(result.Rows))
+	if result.RowCount != 1441 || result.Evaluated != 1079309 || len(result.Rows) != 18 {
+		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 1441, 1079309, 18", result.RowCount, result.Evaluated, len(result.Rows))
 	}
 	if result.PostID != "redshift_shockstop_pro" {
 		t.Errorf("PostID %q, want redshift_shockstop_pro", result.PostID)
@@ -436,14 +436,15 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		total  float64
 		gripR  float64
 	}{
-		{0, "surly-krampus", "XL", "enve_mountain_boost-490x44", 0, scoring.FitsAll, 98.860906480, 0.252082489},
-		{1, "sklar-pbj", "L", "fox36_sl_120", 20, scoring.FitsAll, 98.378590727, 0.037463019},
-		{2, "surly-ecr", "XL", "surly_ecr_468", 0, scoring.FitsAll, 93.983785846, 0.217557129},
-		{5, "seven-expedition-926f", "S 64cm", "enve_mountain_boost-490x44", 0, scoring.FitsAll, 87.513725075, 0.865591272},
-		{7, "seven-expedition-926d", "S 61cm", "enve_mountain_boost-490x44", 0, scoring.FitsAll, 81.642205780, 0.528645919},
-		{13, "seven-custom", "Custom", "firestarter_deluxe_483", 0, scoring.FitsAll, 69.021010132, 0.830104912},
-		{14, "binary-kinetik", "L", "fox36_sl_120", 20, scoring.FitsGrip, 80.222237916, 0.651739208},
-		{16, "revel-el-jefe", "XL", "surly_krampus_483", 0, scoring.FitsGrip, 73.646240900, 0.917287298},
+		{0, "surly-krampus", "XL", "enve_mountain_boost-490x44", 0, scoring.FitsAll, 98.678651517, 0.252082489},
+		{1, "sklar-pbj", "L", "fox36_sl_120", 20, scoring.FitsAll, 98.119165243, 0.037463019},
+		{2, "seven-custom-rev2", "Custom", "fox36_sl_120", 20, scoring.FitsAll, 96.866847481, 0.151659075},
+		{3, "surly-ecr", "XL", "surly_ecr_468", 0, scoring.FitsAll, 95.741191582, 0.217557129},
+		{6, "seven-expedition-926d", "S 63cm", "lithic_carbon_mountain-495x44", 0, scoring.FitsAll, 92.714131908, 0.247549499},
+		{8, "salsa-cutthroat", "60cm", "sid_100-506x44", 15, scoring.FitsAll, 89.865911046, 0.488443254},
+		{14, "seven-custom", "Custom", "firestarter_deluxe_483", 0, scoring.FitsAll, 69.204895482, 0.225720025},
+		{15, "fairlight-holt-2", "L", "sid_120-534x44", 20, scoring.FitsGrip, 78.655599956, 0.277044354},
+		{17, "revel-el-jefe", "XL", "surly_krampus_483", 0, scoring.FitsGrip, 70.165437755, 0.327371335},
 	}
 	for _, w := range want {
 		row := result.Rows[w.index]
@@ -474,20 +475,20 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			raw:       "",
 			row:       bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			wantTier:  scoring.FitsAll,
-			wantScore: 96.451922435,
+			wantScore: 95.884230025,
 		},
 		{
 			raw:           "",
 			row:           bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
 			wantTier:      scoring.FitsBRP,
-			wantScore:     65.748621734,
+			wantScore:     72.428401211,
 			wantChainstay: 460,
 		},
 		{
 			raw:       "post=setback_25&brp_x=-210&brp_y=720&grip_x=470&grip_y=730",
 			row:       bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 			wantTier:  scoring.FitsAll,
-			wantScore: 83.008566062,
+			wantScore: 80.289936632,
 		},
 	}
 
@@ -581,7 +582,7 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	for _, f := range query.CatalogFrames() {
 		forks += len(f.Forks)
 	}
-	if forks != 230 {
-		t.Errorf("catalog frames carry %d fork variants, want 230", forks)
+	if forks != 248 {
+		t.Errorf("catalog frames carry %d fork variants, want 248", forks)
 	}
 }
