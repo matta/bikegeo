@@ -37,7 +37,7 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 
 ## Idiomatic Go & Encapsulation
 
-Follow the generics, interface, and encapsulation guidelines in [docs/WRITE_CODE.md](docs/WRITE_CODE.md):
+These rules say where this project's types, interfaces, and encapsulation depart from common Go habits, and why:
 
 - **Packages are the true sealing boundary — respect constructors even within a package:** in Go, unexported fields are private to the *package*, not the *file*. Align package boundaries with real invariant layers (`pose` → `bounds` → `parts` → `assembly` → `scoring`) so outer layers cannot scrape inner private fields. Even inside the same package, construct and query collaborators through their constructors and methods rather than literal-initializing structs or reading unexported fields across files. When checking a collaborator's `Valid()` method, do not restate what makes it invalid (such as `"uninitialized zero-value Saddle"`) — `Valid()` owns that invariant, so callers report `"invalid Saddle"` generally.
 - **Consumer-side thin interfaces by default, with the standard-library exception for polymorphic part families:**
