@@ -30,9 +30,8 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 
 ## Geometry & Technical Exposition
 
-- **Name the coordinate system before combining vectors:** a component displacement (insertion, setback, seatpost sag) lives in that component's invariant local coordinate system (e.g., `SeatpostLocal`), never world coordinates. State the rigid `pose.Transform` between a component's local coordinate system and the world before combining points or vectors.
 - **Do planar geometry through `pose`:** use its operations instead of angle arithmetic or raw trig. Its package doc explains how.
-- **Define variables in plain English first:** state what each variable represents, its load state (`Static` vs. `Dynamic`), and its coordinate system before writing formulas. Drop tables and ceremony when direct prose and turtle steps say it better.
+- **State each quantity before using it:** before a formula, or before combining points and vectors, say in plain English what each quantity is, its load state, and its coordinate system, and name the transform that carries values between systems. A part's own displacements (insertion, setback, sag) live in its local coordinate system, not the world's.
 
 ## Idiomatic Go & Encapsulation
 
