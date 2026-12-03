@@ -43,14 +43,6 @@ internal/web/         pure Web 1.0 handlers, HTML/SVG views, PlacedNode SVG proj
 - Neither `parts`, `assembly`, `scoring`, nor `compare` imports `catalog`; callers pass catalog data explicitly so domain packages unit-test with small fixtures.
 - `cmd/bikegeo` depends only on `bikegeo` packages and the Go standard library (`make boundary`).
 
-### Go Idioms & Encapsulation Policy
-
-- **Package-level sealing:** Go's privacy boundary is the package, not the struct. Separating `bounds`, `parts`, `assembly`, and `scoring` ensures outer layers cannot scrape private component or build fields or construct domain structs outside their validating constructors. Even within a package, files collaborate through constructors and methods rather than cross-file private field access.
-- **Consumer-side thin interfaces + polymorphic part families:**
-  - Single-implementation roles (`Frame`, `Saddle`, `Stem`, `Handlebar`, `Frameset`, `SeatedFrameset`, `Build`) export concrete structs with zero producer interfaces; orthogonal consumers (such as `web/diagram.go`) define 1–3 method interfaces at the point of use.
-  - Polymorphic part families (`RigidPost` / `LinkagePost`; `RigidFork` / `SuspensionFork` / `BasisFork`) export one minimal 2–3 method physical interface from `internal/parts` (`parts.Seatpost`, `parts.Fork`, `parts.PhysicalFork`) so `catalog`, `compare`, and `assembly` hold and pass polymorphic part values without duplicating interface definitions across packages.
-- **Delegation over type-switching & shadow bags:** `assembly`, `scoring`, and `web` never type-switch on concrete part types or reconstruct raw `BikeSetup` property bags. Adjustable joints carry their own local unit movement vectors (`bounds.SlideJoint`), parts expose their own local millimeter `Sketch` geometry in `PartLocal`, and readout structs (`Placement`, `FittedSettings`, `BoundStatus`, `BuildScore`, `Fitting`) use **exported fields** restricted to placed poses, bound statuses, and compact query settings.
-
 ---
 
 ## 2. Coordinate Systems, Affine Primitives, and `pose` Invariants
