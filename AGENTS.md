@@ -19,8 +19,7 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 - **Match part of speech to role:** functions are accurate verbs; URL query keys, state keys, and data fields are nouns (never verb+noun commands like `try_bars`).
 - **Use descriptive names in math too:** no single-letter placeholders or cryptic abbreviations, in code or in prose.
 - **Explain rationale in plain English, never cite `Q#` or `Slice #`:** code comments and docstrings should state physical or engineering reasons directly so a file is readable in isolation without cross-referencing decision logs.
-- **Distinguish `world`, `coordinate system`, `direction`, `orientation`, and `axis`:**
-  - **World:** a bike-wide coordinate system with BB at `(0, 0)`, `+X` forward, and `+Y` up. Worlds differ only in the bike's state (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`). Convert between coordinate systems with a `pose.Transform` rather than mixing coordinates across systems.
+- **Distinguish `direction`, `orientation`, and `axis`:**
   - **Direction and orientation:** a *direction* is which way something points or moves, and its sign matters (up the steerer vs. down the steerer). An *orientation* is how a part is turned (set by its local `+X` direction). A **heading** (`pose.Heading`) is a direction given as an angle in degrees in a specific coordinate system.
   - **Axis:** a line through a particular point, such as the seat axis through BB or an oval's major axis through its center. When no position is involved, say direction or orientation instead.
 - **One home for each package comment:** put it in `<pkg>.go` when that file exists, otherwise in `doc.go`; never create both.
@@ -101,6 +100,4 @@ Follow [docs/TESTING.md](docs/TESTING.md) for where expected values come from, w
 
 ## Output Formatting
 
-No LaTeX or MathJax; the chat UI doesn't render it. Write formulas in plain text or inline code, with Unicode symbols (`±1.0 mm`, `70.0°`).
-
-Use bullet lists (`- **Label:** ...`), never Markdown tables, in docs and chat replies. Matt reads Markdown as raw text.
+Use bullet lists (`- **Label:** ...`), never Markdown tables, in docs and chat replies.
