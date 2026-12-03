@@ -57,6 +57,13 @@ S1 build table: FORK "PIKE Ultimate 140mm"; HEADSET "Enduro Maxhit".
 - BasisFork 541 mm, 44 mm offset, 0% sag: hypothesis (legacy) for S1's "Geo based on 130mm fork".
 - BasisLowerCup bare head tube: hypothesis (legacy).
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 140 mm: S1 "FORK LENGTH: 120-140mm max".
+- Rigid reference 541 mm, longest admitted 551 mm: no rigid fork is sold or named, so the chart's basis axle-to-crown. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, coupled derived-reach rounding.** The check now nudges the effective top tube, stack and seat angle and re-derives reach, instead of nudging reach by ±0.65 mm. Axle height is unchanged. Wheelbase, from a temporary test (deleted):

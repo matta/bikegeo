@@ -161,6 +161,13 @@ As of Slice 16e (`Q126`, `Q128`, `Q133`, `Q136`, `Q140`–`Q143`).
 | ChartPrecision | lengths `0.5`, HTA `0.5`, STA `0.5` | derived | Inferred from S1 printed digits (`68°`, `75°`, whole mm) (`Q80`, `Q142`) |
 | Year | 2024 | catalog | Chart dates to 2022 (`S2` upload, `S4`) |
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 120 mm: sold with 100 and 120 mm forks; Matt ruled both supported. Applies to both Tuning Chip charts.
+- Rigid reference 498 mm, longest admitted 508 mm: the Lithic fork's 498 mm position, the longest Otso sells. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-11-22, Slice 16e.** Committed `TestEveryChartIsConsistent` and `TestBasisSearchCatalogFrames` on the nominal S1 chart (`68°`, `70 mm` drop, `440 mm` CS, `PublishedWheelbaseMm = 0`, HTA half-width `0.5°`, bare head tube):

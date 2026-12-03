@@ -131,12 +131,19 @@ func TestParseBikeManualSwitches(t *testing.T) {
 		t.Errorf("esker switch (sid->pike) = %s %s a2c %v cup %s sag %v stem %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct, b.Params.StemLengthMm)
 	}
 
-	// Krampus lists fox34_120, which unlocks the 495 rigid class, so Fenrir's
-	// lithic fork stays.
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-krampus&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12&sag=0")
-	if b.Size.Name != "L" || b.ForkID != "lithic_carbon_mountain-495x44" || b.Params.ForkA2cMm != 495 ||
+	// Krampus lists fox34_120, which unlocks the 495 rigid class up to 493 mm,
+	// so the 490 mm ENVE position stays.
+	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-krampus&size=L&fork=enve_mountain_boost-490x44&fork_a2c=490&cup=12&sag=0")
+	if b.Size.Name != "L" || b.ForkID != "enve_mountain_boost-490x44" || b.Params.ForkA2cMm != 490 ||
 		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 0 {
 		t.Errorf("krampus switch = %s %s a2c %v cup %s sag %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct)
+	}
+
+	// The Lithic's 495 mm position shares that class and steerer but is longer
+	// than 493 mm, so the switch falls back to the Krampus's own fork.
+	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-krampus&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12&sag=0")
+	if b.ForkID != "surly_krampus_483" || b.Params.ForkA2cMm != 483 {
+		t.Errorf("krampus switch (lithic) = %s a2c %v, want surly_krampus_483 at 483", b.ForkID, b.Params.ForkA2cMm)
 	}
 
 	// The tapered lithic fork does not fit the Surly ECR's 34 mm bore, so a

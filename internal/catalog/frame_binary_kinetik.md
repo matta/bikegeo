@@ -67,6 +67,13 @@ S1 "Key features", verbatim:
 - ChartPrecision: legacy, inferred from printed digits.
 - Year 2026: S2's file name.
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 120 mm: published travel "100mm up to 120mm".
+- Rigid reference 500 mm, longest admitted 510 mm: "Rigid forks ~500mm axle to crown". No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

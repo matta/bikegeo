@@ -26,7 +26,8 @@ For adjustable dropouts, each row gives the length and offset at one axle positi
 
 A listed rigid fork unlocks only its own class. A listed suspension fork
 unlocks its own travel and the rigid classes that stand in for it; the
-stand-in is one way.
+stand-in is one way. A frame may also declare a class in `RigidClasses`. Every
+variant must then fit the frame's `ForkLimits`.
 
 | Class | Forks | Stands in for |
 | --- | --- | --- |

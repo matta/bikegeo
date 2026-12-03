@@ -43,7 +43,9 @@ func sevenExpedition926d() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{enveMountainBoost, lithicCarbonMountain, fox34_120},
+		Forks: []Fork{enveMountainBoost, lithicCarbonMountain, sid100},
+		// published: 100 mm suspension fork; ENVE Mountain Boost named for the frame
+		ForkLimits: ForkLimits{MaxTravelMm: 100, RigidReferenceA2cMm: 492},
 		// published
 		Sizes: family.sizes(
 			publishedSize{

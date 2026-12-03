@@ -56,7 +56,14 @@ S1 key feature: "Modern trail standards: dropper post compatibility, 44mm headtu
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: published standard (S1 EC44/30 lower); stack illustrative.
 - BasisFork 483 mm, 47 mm offset: published (S1 rigid fork rows).
 - BasisLowerCup EC44 12 mm: hypothesis (legacy).
-- Forks `surlyKrampus483`, `sid100`, `fox34_120`: catalog. S1 caps suspension forks at 550 mm (static) with 51 mm offset.
+- Forks `surlyKrampus483`, `sid100`, `fox34_120`: catalog. S1 caps suspension forks at 550 mm (static) with 51 mm offset (see Fork limits).
+
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 120 mm and 550 mm static axle-to-crown: published, S1.
+- Rigid reference 483 mm, longest admitted 493 mm: the Krampus fork. No rigid maximum published.
 
 ## Chart consistency
 

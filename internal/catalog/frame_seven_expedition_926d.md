@@ -89,6 +89,14 @@ S1 features table, verbatim:
 - BasisFork 472 mm, 55 mm rake: hypothesis (legacy analysis), consistent with S1's "Non-Boost … 5.5 cm rake setting".
 - BasisLowerCup EC44 10 mm: hypothesis (legacy).
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 100 mm: S1 "Fork: Enve Mountain, carbon, or 100 mm suspension fork". No maximum stated; rechecked live 2026-12-03.
+- Rigid reference 492 mm, longest admitted 502 mm: the ENVE Mountain Boost S1's order form names. No rigid maximum published.
+- A page linked from S1 (https://sevencycles.com/category/bikepacking/frameset-details-758-bikepacking.php, read 2026-12-03) certifies only an Enve Adventure fork. Its 700c tire figures and name suggest it describes another model, so it sets no limit here.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

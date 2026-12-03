@@ -84,6 +84,13 @@ Before this pass the catalog held S2's 2026 values (reach 357/372/385/394/406, s
 - BasisLowerCup bare head tube: hypothesis (legacy).
 - Forks `firestarterDeluxe483`, `sid100`: catalog.
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 100 mm and 506 mm axle-to-crown: S1 and S2 FAQ, "up to 506mm (typically 100mm of travel)".
+- Rigid reference 483 mm, longest admitted 493 mm: the 483 mm Cutthroat Carbon fork. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

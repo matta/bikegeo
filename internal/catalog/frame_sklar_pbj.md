@@ -66,6 +66,13 @@ S1 FAQ, verbatim:
 - BasisLowerCup EC44 12 mm: hypothesis (legacy).
 - Size L axle-height allowance 0.4 mm: catalog, reason in the Go file.
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 120 mm: Sklar recommends 100 mm and calls 110 and 120 mm "fun"; Matt ruled 120 mm the maximum.
+- Rigid reference 485 mm, longest admitted 495 mm: the included Sklar fork. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

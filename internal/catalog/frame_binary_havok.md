@@ -64,9 +64,17 @@ S1 "Complete Frame Specifications", verbatim:
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: standard published (S1 "ZS44 upper / EC44 lower"); 12 mm stack illustrative.
 - BasisFork 485 mm, 45 mm offset: matches S2's "Fork Length" and "Fork Offset" rows and S1's note. The catalog comment still calls it a legacy hypothesis.
 - BasisLowerCup EC44 10 mm: hypothesis (legacy); no source states a cup.
-- Forks `sid100`, `fox34_120`: catalog. S1 says "Suspension corrected for 100mm 29er fork".
+- Forks `sid100`: catalog. S1 says "Suspension corrected for 100mm 29er fork". See Fork limits.
 - ChartPrecision: legacy, inferred from printed digits.
 - Year 2026: S2's file name ("…-2026").
+
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 100 mm: S1 "Suspension corrected for 100mm 29er fork". S1 states no maximum; the stated correction is treated as the limit. Live page rechecked 2026-12-03, with Binary's general FAQ: no fork maximum on either.
+- Rigid reference 485 mm, longest admitted 495 mm: S1's "Optimized for 485mm axle-to-crown rigid fork". No rigid maximum published.
+- The 495 rigid class is declared in `RigidClasses`, since the 100 mm listing unlocks only 485. The Lithic 498 mm position is beyond the limit.
 
 ## Chart consistency
 

@@ -66,6 +66,13 @@ S1 features table, Fork row, verbatim: "Enve Mountain fork, carbon, Boost 110 mm
 - BasisFork 472 mm, 52 mm rake: A2C hypothesis (legacy analysis); rake changed in this pass from 55 mm to S1's stated 5.2 cm (Discrepancy 3, Chart consistency).
 - BasisLowerCup EC44 10 mm: hypothesis (legacy).
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 120 mm: S1 "Fork: Enve Mountain, carbon, or 120 mm suspension fork".
+- Rigid reference 492 mm, longest admitted 502 mm: the ENVE Mountain Boost S1's order form names. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

@@ -44,6 +44,8 @@ func eskerHayduke() Frame {
 		},
 		// catalog: compatible forks
 		Forks: []Fork{pike120, fox34_130, enveMountainBoost, lithicCarbonMountain},
+		// published: 120 mm travel, within 10 mm approved; Esker's 495 mm steel fork
+		ForkLimits: ForkLimits{MaxTravelMm: 130, RigidReferenceA2cMm: 495},
 		// published
 		Sizes: family.sizes(
 			publishedSize{

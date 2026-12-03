@@ -121,6 +121,13 @@ S2 FAQ, verbatim:
 - ChartPrecision: half-widths from the printed digits. Lengths 0.5 mm (whole millimeters), head angle 0.25° (68.5 and 69.0), seat angle 0.5° (73 and 74), seat tube length 0.05 mm (printed to 0.1 mm).
 - Forks `firestarterDeluxe483`, `sid100`: catalog. S1 and S3 allow rigid forks of 483–486 mm and suspension forks up to 511 mm A2C.
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 100 mm and 511 mm axle-to-crown: published, S1 and S3.
+- Rigid maximum 486 mm: published, S3's warning.
+
 ## Chart consistency
 
 **2026-12-01, 2024 re-ingest.** From a temporary test (deleted).

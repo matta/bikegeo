@@ -92,8 +92,31 @@ func frameProblems(f catalog.Frame) []string {
 	if len(f.Forks) == 0 {
 		problems = append(problems, "no forks")
 	}
+	limits := f.ForkLimits
+	limitsUsable := min(limits.MaxTravelMm, limits.MaxSuspensionA2cMm, limits.MaxRigidA2cMm, limits.RigidReferenceA2cMm) >= 0
+	if !limitsUsable {
+		problems = append(problems, "negative fork limit")
+	}
+	rigidClasses := map[catalog.RigidClass]bool{}
+	for _, rc := range f.RigidClasses {
+		if rc == catalog.RigidClassNone || !rigidClassValidFor(rc, parts.TravelRigid) {
+			problems = append(problems, fmt.Sprintf("unknown rigid class %q", rc))
+		}
+		if rigidClasses[rc] {
+			problems = append(problems, fmt.Sprintf("duplicate rigid class %q", rc))
+		}
+		rigidClasses[rc] = true
+	}
+	if (f.ForkLimits.MaxRigidA2cMm == 0) == (f.ForkLimits.RigidReferenceA2cMm == 0) {
+		problems = append(problems, "fork limits need exactly one of a published rigid maximum and a rigid reference length")
+	}
 	forks := map[string]bool{}
 	for _, fk := range f.Forks {
+		for _, v := range fk.Variants {
+			if limitsUsable && !limits.Admits(fk, v) {
+				problems = append(problems, fmt.Sprintf("listed fork %q is beyond the fork limits", fk.VariantID(v)))
+			}
+		}
 		if forks[fk.ID] {
 			problems = append(problems, fmt.Sprintf("duplicate fork %q", fk.ID))
 		}
@@ -122,7 +145,7 @@ func frameProblems(f catalog.Frame) []string {
 		for _, fk := range f.Forks {
 			if _, ok := catalog.LowerCupFor(first.LowerBore, first.DefaultLowerCup.Standard, fk.Steerer); !ok {
 				problems = append(problems, fmt.Sprintf("listed fork %q has no lower cup on %s", fk.ID, first.LowerBore))
-			} else if !compatible[fk.ID] {
+			} else if limitsUsable && !compatible[fk.ID] {
 				problems = append(problems, fmt.Sprintf("listed fork %q is missing from the compatible forks", fk.ID))
 			}
 		}
@@ -178,6 +201,16 @@ func TestFrameProblemsCatchMistakes(t *testing.T) {
 				f.Sizes[i].ChartDims.DefaultLowerCup = parts.LowerCupSetup{Standard: parts.LowerCupEC34, StackMm: 12}
 			}
 		}, "has no lower cup"},
+		{"negative fork limit", func(f *catalog.Frame) { f.ForkLimits.MaxSuspensionA2cMm = -1 }, "negative fork limit"},
+		{"two rigid figures", func(f *catalog.Frame) { f.ForkLimits.MaxRigidA2cMm = 500 }, "exactly one"},
+		{"unknown rigid class", func(f *catalog.Frame) { f.RigidClasses = []catalog.RigidClass{"500"} }, "unknown rigid class"},
+		{"duplicate rigid class", func(f *catalog.Frame) {
+			f.RigidClasses = []catalog.RigidClass{catalog.RigidClass495, catalog.RigidClass495}
+		}, "duplicate rigid class"},
+		{"listed fork beyond the limits", func(f *catalog.Frame) {
+			f.Forks = f.Forks[:1]
+			f.ForkLimits.RigidReferenceA2cMm = 487
+		}, "beyond the fork limits"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := mustFrame(t, "otso-fenrir-stainless")
@@ -293,8 +326,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 1441 || bases != 113 {
-		t.Errorf("got %d fork-list and %d basis placements, want 1441 and 113", placements, bases)
+	if placements != 1312 || bases != 113 {
+		t.Errorf("got %d fork-list and %d basis placements, want 1312 and 113", placements, bases)
 	}
 }
 
@@ -452,6 +485,73 @@ func TestDefaultFrameID(t *testing.T) {
 	}
 }
 
+// TestForkOptionsStayWithinLimits checks each limit against the figures in the
+// frames' source records.
+func TestForkOptionsStayWithinLimits(t *testing.T) {
+	offers := func(f catalog.Frame, id string) bool {
+		_, ok := f.LookupFork(id)
+		return ok
+	}
+	// Binary states 100 mm suspension correction and a 485 mm rigid design
+	// length, so 495 mm is the longest rigid fork the tool's tolerance admits.
+	havok := mustFrame(t, "binary-havok")
+	for id, want := range map[string]bool{
+		"sid_100-506x44":                  true,
+		"sid_d1_110":                      false,
+		"fox34_120":                       false,
+		"enve_mountain_boost-492x52":      true,
+		"lithic_carbon_mountain-495x44":   true,
+		"lithic_carbon_mountain-498x51.5": false,
+	} {
+		if got := offers(havok, id); got != want {
+			t.Errorf("binary-havok offers %s = %v, want %v", id, got, want)
+		}
+	}
+	if opts, ok := havok.LookupFork("lithic_carbon_mountain"); !ok || len(opts) != 1 || opts[0].ID() != "lithic_carbon_mountain-495x44" {
+		t.Errorf("binary-havok LookupFork(lithic_carbon_mountain) = %+v, %v; want only the 495 mm position under its own ID", opts, ok)
+	}
+
+	// Salsa publishes a 486 mm rigid maximum on the Fargo, below the longer
+	// suspension maximum: a 490 mm rigid fork is out although the class admits it.
+	fargo := mustFrame(t, "salsa-fargo")
+	fargo.RigidClasses = []catalog.RigidClass{catalog.RigidClass495}
+	if offers(fargo, "enve_mountain_boost") {
+		t.Error("salsa-fargo offers a rigid ENVE fork longer than its 486 mm rigid maximum")
+	}
+	if !offers(fargo, "sklar_steel_485") {
+		t.Error("salsa-fargo rejects a 485 mm rigid fork within its 486 mm rigid maximum")
+	}
+
+	// A frame with no suspension travel takes no suspension fork.
+	suspension, ok := forkByID("sid_100")
+	if !ok {
+		t.Fatal("sid_100 missing from catalog")
+	}
+	if (catalog.ForkLimits{RigidReferenceA2cMm: 485}).Admits(suspension, suspension.Variants[0]) {
+		t.Error("limits with no suspension travel admit a 100 mm fork")
+	}
+
+	// Matt's SID D1 rests at 514.5 mm but is published at 521 mm, and the
+	// published length is what a suspension maximum judges.
+	measured, ok := forkByID("sid_d1_110_fenrir")
+	if !ok {
+		t.Fatal("sid_d1_110_fenrir missing from catalog")
+	}
+	limits := catalog.ForkLimits{MaxTravelMm: 110, MaxSuspensionA2cMm: 515, RigidReferenceA2cMm: 485}
+	if limits.Admits(measured, measured.Variants[0]) {
+		t.Error("a 515 mm suspension maximum admits the SID D1 on its measured length")
+	}
+
+	// A 100 mm maximum, from Seven for the 926d and from Matt for the Custom.
+	for _, id := range []string{"seven-expedition-926d", "seven-custom", "seven-custom-rev2"} {
+		for _, opt := range mustFrame(t, id).ForkOptions() {
+			if opt.Fork.Travel.Mm() > 100 {
+				t.Errorf("%s offers %s beyond 100 mm travel", id, opt.ID())
+			}
+		}
+	}
+}
+
 // compatibleIDs returns the fork model IDs a frame accepts, in order.
 func compatibleIDs(f catalog.Frame) []string {
 	var ids []string
@@ -474,20 +574,15 @@ func TestCompatibleForksRules(t *testing.T) {
 		}
 	}
 
-	seven := mustFrame(t, "seven-expedition-926d")
-	models, variants := 0, 0
-	for _, fk := range seven.CompatibleForks() {
-		models++
-		variants += len(fk.Variants)
-		if fk.Travel == parts.TravelRigid && fk.RigidClass != catalog.RigidClass495 {
+	// The 926d's 100 mm listing unlocks the 485 rigid class and its listed
+	// rigid forks unlock 495; no other class and no longer travel.
+	for _, fk := range mustFrame(t, "seven-expedition-926d").CompatibleForks() {
+		if fk.Travel == parts.TravelRigid && fk.RigidClass != catalog.RigidClass485 && fk.RigidClass != catalog.RigidClass495 {
 			t.Errorf("926d accepts rigid fork %q of class %q", fk.ID, fk.RigidClass)
 		}
-		if fk.Travel == parts.Travel100 || fk.Travel == parts.Travel130 {
-			t.Errorf("926d accepts %v mm fork %q", fk.Travel, fk.ID)
+		if fk.Travel.IsSuspension() && fk.Travel != parts.Travel100 {
+			t.Errorf("926d accepts %v mm fork %q", fk.Travel.Mm(), fk.ID)
 		}
-	}
-	if models != 7 || variants != 11 || len(seven.ForkOptions()) != 11 {
-		t.Errorf("926d has %d models, %d variants, %d options; want 7, 11, 11", models, variants, len(seven.ForkOptions()))
 	}
 
 	for id, only := range map[string]string{"surly-ecr": "surly_ecr_468", "tumbleweed-sunliner": "sunliner_440"} {

@@ -48,6 +48,8 @@ func turnerVennTi() Frame {
 		},
 		// catalog: compatible forks
 		Forks: []Fork{fox34_130, fox34_120},
+		// published: 140 mm maximum travel; rigid reference is the chart's basis length
+		ForkLimits: ForkLimits{MaxTravelMm: 140, RigidReferenceA2cMm: 541},
 		// published
 		Sizes: family.sizes(
 			publishedSize{

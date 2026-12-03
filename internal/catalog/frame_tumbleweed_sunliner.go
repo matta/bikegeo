@@ -42,6 +42,8 @@ func tumbleweedSunliner() Frame {
 		},
 		// catalog: compatible forks
 		Forks: []Fork{sunliner440},
+		// published: not suspension corrected; 440 mm sold rigid fork
+		ForkLimits: ForkLimits{RigidReferenceA2cMm: 440},
 		// published
 		Sizes: family.sizes(
 			publishedSize{

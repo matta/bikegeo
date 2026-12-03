@@ -77,6 +77,13 @@ S1 Frame Specs, verbatim:
 - BasisFork 468 mm, 43 mm rake: published (S1 29+ fork rows and Rigid Fork Spec).
 - BasisLowerCup EC34 12 mm: hypothesis (legacy).
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- No suspension fork: S1 "Max Suspension Fork Length: N/A".
+- Rigid reference 468 mm, longest admitted 478 mm: the 29in rigid fork. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

@@ -71,6 +71,13 @@ S1 FAQ, verbatim:
 - BasisFork 506 mm, 44 mm offset: hypothesis (legacy). S1 prints 510 mm (Discrepancy 3).
 - BasisLowerCup bare head tube: hypothesis (legacy); with an integrated IS52 cup this is nearly the same.
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 130 mm: published "Front Travel: 120mm min / 130mm max". Forks below the minimum stay (Matt's ruling: a shorter fork steepens the geometry rather than stressing the frame).
+- Rigid reference 510 mm, longest admitted 520 mm: the chart's 510 mm and the FAQ's "as close to 510mm as possible". No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

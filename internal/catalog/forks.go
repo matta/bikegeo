@@ -16,6 +16,18 @@ import (
 type ForkVariant struct {
 	StaticA2cMm float64
 	RakeMm      float64
+	// PublishedA2cMm is the maker's axle-to-crown length when StaticA2cMm is a
+	// measured specimen's instead; 0 means StaticA2cMm is the published length.
+	PublishedA2cMm float64
+}
+
+// ratedA2cMm is the length a frame's axle-to-crown limit applies to: the
+// maker's, because a specimen that rests short doesn't make a longer fork fit.
+func (v ForkVariant) ratedA2cMm() float64 {
+	if v.PublishedA2cMm != 0 {
+		return v.PublishedA2cMm
+	}
+	return v.StaticA2cMm
 }
 
 // Fork is a catalog fork model with its published A2C and rake variants.
@@ -165,6 +177,8 @@ var (
 		Variants: []ForkVariant{{
 			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
 			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
+			// published SID D1 110 length, as on sidD1_110
+			PublishedA2cMm: 521,
 		}},
 	} // measured (fork_rockshox_sid.md)
 	fox34SL120 = Fork{

@@ -59,6 +59,13 @@ S1 build-option fork list: "Esker Cycles Fork Yeah! - Steel: 495 A-C// 44mm offs
 - BasisLowerCup EC44 12 mm: hypothesis (legacy); unsourced.
 - S4 axle-height/wheelbase allowance: catalog, documented in the Go file.
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 130 mm: S1 recommends 120 mm travel, "Forks within +/- 10mm approved".
+- Rigid reference 495 mm, longest admitted 505 mm: Esker's own steel fork, 495 mm. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

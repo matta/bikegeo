@@ -5,6 +5,7 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -58,6 +59,12 @@ type Frame struct {
 	DefaultSize  string
 	Sizes        []FrameSize // declared order
 	Forks        []Fork      // declared order
+	// RigidClasses are rigid fork classes the frame accepts that no listed fork
+	// unlocks.
+	RigidClasses []RigidClass
+	// ForkLimits bounds the travel and axle-to-crown length of every fork the
+	// frame accepts.
+	ForkLimits ForkLimits
 	// MaxChainstayMm is the rearmost sliding-dropout position, where /compare and
 	// /bike evaluate the frame; 0 means fixed dropouts.
 	MaxChainstayMm float64
@@ -159,14 +166,19 @@ func (f Frame) IsListedFork(modelID string) bool {
 
 // CompatibleForks returns the forks the frame accepts: its listed forks first
 // in declared order, then every other catalog fork, in catalog order, whose
-// steerer fits the head tube and whose class a listed fork unlocks. A listed
-// rigid fork unlocks only its own rigid class; a listed suspension fork
-// unlocks its own travel and the rigid classes that stand in for it.
+// steerer fits the head tube, whose class is unlocked and which has a variant
+// within ForkLimits. A listed rigid fork unlocks only its own rigid class; a
+// listed suspension fork unlocks its own travel and the rigid classes that
+// stand in for it; RigidClasses unlocks the rest. A returned Fork keeps all its
+// variants, including any the limits reject; ForkOptions leaves those out.
 func (f Frame) CompatibleForks() []Fork {
 	bore, std := f.headset()
 	seen := make(map[string]bool, len(f.Forks))
 	allowedRigid := make(map[RigidClass]bool)
 	allowedTravel := make(map[parts.ForkTravel]bool)
+	for _, rc := range f.RigidClasses {
+		allowedRigid[rc] = true
+	}
 	out := make([]Fork, 0, len(f.Forks))
 	for _, fk := range f.Forks {
 		out = append(out, fk)
@@ -194,6 +206,9 @@ func (f Frame) CompatibleForks() []Fork {
 		} else if !allowedTravel[fk.Travel] {
 			continue
 		}
+		if !slices.ContainsFunc(fk.Variants, func(v ForkVariant) bool { return f.ForkLimits.Admits(fk, v) }) {
+			continue
+		}
 		out = append(out, fk)
 		seen[fk.ID] = true
 	}
@@ -201,7 +216,8 @@ func (f Frame) CompatibleForks() []Fork {
 }
 
 // ForkOptions expands CompatibleForks into concrete ForkOptions in fork and
-// variant order, each with the typical lower cup it installs with.
+// variant order, leaving out variants beyond ForkLimits, each with the typical
+// lower cup it installs with.
 func (f Frame) ForkOptions() []ForkOption {
 	bore, std := f.headset()
 	var out []ForkOption
@@ -211,6 +227,9 @@ func (f Frame) ForkOptions() []ForkOption {
 			continue // frameProblems forbids this for listed forks
 		}
 		for _, v := range fk.Variants {
+			if !f.ForkLimits.Admits(fk, v) {
+				continue
+			}
 			out = append(out, ForkOption{Fork: fk, Variant: v, LowerCup: cup})
 		}
 	}

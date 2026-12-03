@@ -58,6 +58,13 @@ S1 description: "The Sunliner’s non-suspension corrected fork design creates a
 - BasisLowerCup EC44 13 mm: hypothesis (legacy).
 - Forks `sunliner440`: catalog (the stock unicrown fork; S1 says the frame is not suspension corrected).
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- No suspension fork: S1 says the fork design is not suspension corrected.
+- Rigid reference 440 mm, longest admitted 450 mm: the unicrown fork. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

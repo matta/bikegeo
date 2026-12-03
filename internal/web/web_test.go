@@ -3164,19 +3164,20 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 		}
 	})
 	t.Run("switch to surly-krampus keeps size and the compatible fork", func(t *testing.T) {
-		rec, next := submitForm(t, doc, map[string]string{"frame": "surly-krampus"})
+		enve := loadBikeDoc(t, "/bike?fork=enve_mountain_boost-490x44&cup=12&sag=0")
+		rec, next := submitForm(t, enve, map[string]string{"frame": "surly-krampus"})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200", rec.Code)
 		}
 		if got := selectedValue(next, "size"); got != "L" {
 			t.Errorf("selected size = %q, want L", got)
 		}
-		// the Krampus lists fox34_120, which unlocks the 495 rigid class.
-		if got := selectedValue(next, "fork"); got != "lithic_carbon_mountain-495x44" {
-			t.Errorf("selected fork = %q, want lithic_carbon_mountain-495x44", got)
+		// the Krampus lists fox34_120, which unlocks the 495 rigid class up to 493 mm.
+		if got := selectedValue(next, "fork"); got != "enve_mountain_boost-490x44" {
+			t.Errorf("selected fork = %q, want enve_mountain_boost-490x44", got)
 		}
-		if got := inputValue(next, "fork_a2c"); got != "495.0" {
-			t.Errorf("fork_a2c = %q, want 495.0", got)
+		if got := inputValue(next, "fork_a2c"); got != "490.0" {
+			t.Errorf("fork_a2c = %q, want 490.0", got)
 		}
 		if got := inputValue(next, "sag"); got != "0.0" {
 			t.Errorf("sag = %q, want 0.0", got)

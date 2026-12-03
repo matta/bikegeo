@@ -93,6 +93,13 @@ S1 prints no stack, reach or wheelbase, and no dimension to the top of the seat 
 - BasisFork 492 mm, 52 mm rake: S1's ENVE Mountain Fork Boost at rake 5.2; the 492 mm A2C is ENVE's figure for that fork (see `forks_rigid.md`).
 - BasisLowerCup EC44 11 mm: hypothesis (legacy). S1's head tube spacer recommendation is 0.0 cm, which says nothing about the lower cup.
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 100 mm: Matt's ruling, 2026-12-03. The sources contain no suspension statement.
+- Rigid reference 492 mm, longest admitted 502 mm: the ordered ENVE Mountain Boost fork. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, coupled derived-reach rounding.** The check now nudges the effective top tube, stack and seat angle and re-derives reach, instead of nudging reach by ±0.65 mm. Values from a temporary test (deleted):

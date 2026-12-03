@@ -214,6 +214,13 @@ Full-bike headset (S1 build spec): "Headset - FSA Orbit ITA [C]".
 - ChartPrecision, seat tube angle 0.05°: the effective seat angles 75.3 / 75.3 / 75.3 / 75.2 sit on a 0.1° step.
 - ChartPrecision, other columns: 0.5 mm, legacy, inferred from whole-millimeter values.
 
+## Fork limits
+
+`ForkLimits` in the catalog file. Where no rigid maximum is published, rigid forks may run 10 mm past the reference length, a heuristic invented for this tool (Matt's ruling), not a published limit.
+
+- Suspension 120 mm: published "Compatible with 100 - 120mm travel forks".
+- Rigid reference 507 mm, longest admitted 517 mm: no rigid fork is sold or named, so the chart's basis axle-to-crown. No rigid maximum published.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.

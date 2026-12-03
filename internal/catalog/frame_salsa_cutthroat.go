@@ -44,6 +44,8 @@ func salsaCutthroat() Frame {
 		},
 		// catalog: compatible forks
 		Forks: []Fork{firestarterDeluxe483, sid100},
+		// published: suspension up to 506 mm (typically 100 mm travel); 483 mm rigid fork
+		ForkLimits: ForkLimits{MaxTravelMm: 100, MaxSuspensionA2cMm: 506, RigidReferenceA2cMm: 483},
 		// published
 		Sizes: family.sizes(
 			publishedSize{

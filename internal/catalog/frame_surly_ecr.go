@@ -42,6 +42,8 @@ func surlyEcr() Frame {
 		},
 		// catalog: compatible forks
 		Forks: []Fork{surlyEcr468},
+		// published: no suspension fork; 468 mm sold rigid fork
+		ForkLimits: ForkLimits{RigidReferenceA2cMm: 468},
 		// published
 		Sizes: family.sizes(
 			publishedSize{
