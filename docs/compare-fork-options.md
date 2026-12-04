@@ -1,6 +1,6 @@
 # Fork scenarios on /compare
 
-Status: **Adopted** (2026-12-03). The [active roadmap](DESIGN.md#2-active-roadmap) calls for checking a finalist with the exact fork Matt would buy or reuse. The four-way scope selector and catalog-wide survey of sold forks are deferred.
+Status: **Deferred** (2026-12-03). `Frame.ForkLimits` is enforced in the catalog; `/compare` fork filtering (both single-fork filtering and the four-way scope selector / sold-fork survey) is under [Deferred Follow-Ups](DESIGN.md#deferred-follow-ups).
 
 ## Use cases
 
@@ -55,7 +55,6 @@ Show the selected scope and filter, how many catalog frames matched before ranki
 
 First establish the catalog evidence, fallback choices, scope resolution and ingestion checks. Then connect the resolver to the shared compare query, CLI help and JSON, and the two server-rendered controls. Two wiring details to account for in `internal/web` and `cmd/bikegeo`: both currently inject `compareFrames func() []compare.Frame` after `query.ParseCompare`, so scope/filter selection must compose with that test hook rather than being overwritten by it; and `compare.Rank` currently errors when `len(r.Frames) == 0`, so valid zero-match queries should short-circuit to an empty `Ranking` (or relax that check) instead of returning `400`. Check a frame with multiple sold forks, a bare frame with a fallback, a supported suspension upgrade to a rigid build, a rigid equivalent admitted only by the broad scope, and both SID entries on a compatible frame. Verify model-versus-variant filtering, valid empty results, and that an unrestricted query still admits the existing compatible options in their existing order. New catalog options can legitimately change rankings.
 
-Two related ideas are tracked separately under [Deferred Follow-Ups](DESIGN.md#deferred-follow-ups). Each idea can ship independently of fork scenarios.
+One related idea is tracked separately under [Deferred Follow-Ups](DESIGN.md#deferred-follow-ups) and can ship independently of fork scenarios:
 
-- **Compare one frame.** Rank its sizes and eligible forks together and link to that comparison from the single-bike inspector.
 - **Show score distance from the leader.** Display the point difference from the best result so a reader can distinguish a small score gap from a large rank gap.
