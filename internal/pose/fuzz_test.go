@@ -81,3 +81,31 @@ func FuzzComposeMatchesSteps(f *testing.F) {
 		}
 	})
 }
+
+// FuzzRotationRoundTrip checks that a rotation preserves a vector's length and
+// that its inverse brings the vector back.
+func FuzzRotationRoundTrip(f *testing.F) {
+	f.Add(0.0, 1.0, 0.0)
+	f.Add(73.5, -4.3, 5.5)
+	f.Add(-1e4, 1e5, -1e5)
+	f.Fuzz(func(t *testing.T, headingDeg, dX, dY float64) {
+		if !fuzzInRange(fuzzMaxMm, dX, dY) || !fuzzInRange(fuzzMaxDeg, headingDeg) {
+			t.Skip("input outside the fuzzed domain")
+		}
+		postToWorld := postLocalMint.UnsafeRotation(testWorld, pose.Deg(headingDeg))
+		v := postLocalMint.Vector(dX, dY)
+		tol := 1e-9 * (1 + math.Abs(dX) + math.Abs(dY))
+
+		inWorld := postToWorld.ApplyVector(v)
+		if got, want := inWorld.Norm(), v.Norm(); !near(got, want, tol) {
+			t.Fatalf("length after rotation = %v, want %v (tol %v)", got, want, tol)
+		}
+		back := postToWorld.Inverse().ApplyVector(inWorld)
+		if back.CoordinateSystem() != postLocal {
+			t.Fatalf("inverse returned a vector in %v, want %v", back.CoordinateSystem(), postLocal)
+		}
+		if !near(back.X(), dX, tol) || !near(back.Y(), dY, tol) {
+			t.Fatalf("round trip = (%v, %v), want (%v, %v) (tol %v)", back.X(), back.Y(), dX, dY, tol)
+		}
+	})
+}
