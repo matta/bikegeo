@@ -40,7 +40,7 @@ func (l ForkLimits) LongestRigidA2cMm() float64 {
 
 // Admits reports whether variant v of fork fk is within the limits.
 func (l ForkLimits) Admits(fk Fork, v ForkVariant) bool {
-	a2cMm := v.ratedA2cMm()
+	a2cMm := v.StaticA2cMm
 	if !fk.Travel.IsSuspension() {
 		return a2cMm <= l.LongestRigidA2cMm()
 	}

@@ -12,22 +12,12 @@ import (
 	"github.com/matta/bikegeo/internal/parts"
 )
 
-// ForkVariant is one published axle-to-crown and rake configuration of a Fork.
+// ForkVariant is one axle-to-crown and rake configuration of a Fork.
+// StaticA2cMm is the fork's one static length, chosen at ingestion: geometry
+// places the fork at it and frame limits judge the fork by it.
 type ForkVariant struct {
 	StaticA2cMm float64
 	RakeMm      float64
-	// PublishedA2cMm is the maker's axle-to-crown length when StaticA2cMm is a
-	// measured specimen's instead; 0 means StaticA2cMm is the published length.
-	PublishedA2cMm float64
-}
-
-// ratedA2cMm is the length a frame's axle-to-crown limit applies to: the
-// maker's, because a specimen that rests short doesn't make a longer fork fit.
-func (v ForkVariant) ratedA2cMm() float64 {
-	if v.PublishedA2cMm != 0 {
-		return v.PublishedA2cMm
-	}
-	return v.StaticA2cMm
 }
 
 // Fork is a catalog fork model with its published A2C and rake variants.
@@ -196,18 +186,16 @@ var (
 	sidD1_100Fenrir = Fork{
 		ID: "sid_d1_100_fenrir", Name: "RockShox SID D1 100mm, Matt's Fenrir fork converted from 110mm (derived)", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{
-			StaticA2cMm:    measurements.Fenrir2026_11_30().ForkStaticA2cMm - (sidD1PublishedA2c110Mm - sidD1PublishedA2c100Mm),
-			RakeMm:         measurements.Fenrir2026_11_30().ForkRakeMm,
-			PublishedA2cMm: sidD1PublishedA2c100Mm,
+			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm - (sidD1PublishedA2c110Mm - sidD1PublishedA2c100Mm),
+			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
 		}},
 	} // derived (fork_rockshox_sid.md)
 	// The same converted fork at 20% seated sag, 20 mm of the 100 mm travel.
 	sidD1_100FenrirSag20 = Fork{
 		ID: "sid_d1_100_fenrir_sag20", Name: "RockShox SID D1 100mm, Matt's Fenrir fork converted from 110mm (derived), seated at 20%", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{
-			StaticA2cMm:    measurements.Fenrir2026_11_30().ForkStaticA2cMm - (sidD1PublishedA2c110Mm - sidD1PublishedA2c100Mm),
-			RakeMm:         measurements.Fenrir2026_11_30().ForkRakeMm,
-			PublishedA2cMm: sidD1PublishedA2c100Mm,
+			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm - (sidD1PublishedA2c110Mm - sidD1PublishedA2c100Mm),
+			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
 		}},
 		SeatedSagPctOverride: 20,
 	} // derived (fork_rockshox_sid.md)
@@ -223,8 +211,6 @@ var (
 		Variants: []ForkVariant{{
 			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
 			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
-			// published SID D1 110 length, as on sidD1_110
-			PublishedA2cMm: sidD1PublishedA2c110Mm,
 		}},
 	} // measured (fork_rockshox_sid.md)
 	// The same measured SID held at Matt's measured 16 mm of seated sag (HM2),
@@ -235,8 +221,6 @@ var (
 		Variants: []ForkVariant{{
 			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
 			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
-			// published SID D1 110 length, as on sidD1_110
-			PublishedA2cMm: sidD1PublishedA2c110Mm,
 		}},
 		SeatedSagPctOverride: measurements.Fenrir2026_11_30().ForkSeatedSagMm / parts.Travel110.Mm() * 100,
 	} // measured (fork_rockshox_sid.md)
@@ -246,8 +230,6 @@ var (
 		Variants: []ForkVariant{{
 			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
 			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
-			// published SID D1 110 length, as on sidD1_110
-			PublishedA2cMm: sidD1PublishedA2c110Mm,
 		}},
 		SeatedSagPctOverride: 20,
 	} // measured (fork_rockshox_sid.md)
