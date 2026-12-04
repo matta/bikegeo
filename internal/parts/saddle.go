@@ -92,13 +92,17 @@ func (s Saddle) Valid() bool {
 	return s.valid
 }
 
-// BRP returns the Biomechanical Reference Point in SaddleLocal.
+// BRP returns the Biomechanical Reference Point in SaddleLocal: the top surface
+// on the centerline where the saddle is 70 mm wide (W70). Placed in a world,
+// its X is BRP.x ("BRP X" in the UI), the horizontal position relative to BB,
+// positive forward.
 func (s Saddle) BRP() pose.Point {
 	s.requireValid()
 	return s.brp
 }
 
-// SitBones returns the sit-bone support landmark in SaddleLocal.
+// SitBones returns the sit-bone support landmark in SaddleLocal. It is a
+// physical saddle reference, not a pelvic location.
 func (s Saddle) SitBones() pose.Point {
 	s.requireValid()
 	return s.sitBones

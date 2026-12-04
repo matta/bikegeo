@@ -84,17 +84,6 @@ All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` 
 
 Each physical component lives in its own file under `internal/parts`, owns its local coordinate system and millimeter `Sketch` (`LocalSpan` and `LocalSegment` primitives with zero SVG/CSS knowledge), validates its own dimensions, and connects to neighbors exclusively through typed ports and `bounds.SlideJoint`s.
 
-### Saddle (`internal/parts/saddle.go`)
-
-- **Local coordinate system (`SaddleLocal`):** origin `(0, 0)` at `RailCenter` (midpoint of the straight clamping span), `+X` forward along the rails toward the nose, `+Y` perpendicular upward (`90°` CCW).
-- **Passive intrinsic geometry (`Saddle`):**
-  - `Saddle` is a purely passive rigid component owning its rail clamping span (`RailLengthMm`), landmarks, and local `Sketch` (`SpanSaddleRail` centered at `(0, 0)` along `+X`, plus `SegSaddleProfile` from `SitBones` to `BRP`), with zero tilt or clamp state.
-  - `BRP` (top surface on centerline where saddle is 70 mm wide, W70): `(RailCenterToBrpMm, RailToBrpHeightMm)` in `SaddleLocal`.
-  - `BRP.x` (`BRP X` in the UI) is the signed horizontal position of the installed BRP relative to BB, positive forward. Setback denotes the seatpost dimension measured perpendicular to its shaft, from the shaft axis to the rail clamp center.
-  - `SitBones` (saddle support landmark, a physical saddle reference rather than a pelvic location): `(RailCenterToSitBonesMm, RailToBrpHeightMm + SitBonesElevationMm)` in `SaddleLocal` (`SitBonesElevationMm` is height above BRP).
-  - On Matt’s 14 cm SQlab 610 ERGOLUX active 2.1, BRP is at `(+20, +37.25) mm` and SitBones at `(−47, +50) mm` in `SaddleLocal`. SitBones is 12.75 mm above BRP along local +Y. The marked clamping span is 60 mm. The nose and tail have signed longitudinal positions of +148 mm and −127 mm from rail center, giving 275 mm overall length along the rails. Their surface heights are unknown. [Owner’s bench measurements](fit-audit/fenrir-measurements-manual.md)
-  - Dynamic fitting mounts the saddle level. On this SQlab the leveling surface is the flat top of the nose. When it is horizontal, the straight rails rise toward the nose by an owner-estimated 5°. Fitting uses a rail heading of +5° counterclockwise from horizontal in `DynamicWorld`. The saddle owns the angle between its leveling surface and its rails. The seatpost clamp sets the installation angle once. BRP, SitBones, and rail travel all follow that clamped orientation through placement and scoring in the fitted build.
-
 ### Stem & Handlebar (`internal/parts/stem.go`, `internal/parts/handlebar.go`)
 
 - **Steerer mate (`SteererPort` + `MountStem`):**
