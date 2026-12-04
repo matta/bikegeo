@@ -14,6 +14,10 @@ import (
 // holds the bar at one fixed turn that puts HandlebarLocal's +X axis
 // horizontally forward and +Y vertically up in DynamicWorld. Construct
 // instances with NewHandlebar.
+//
+// The vector is measured, not derived from published rise and sweep: makers'
+// conventions for those differ, and bar roll, which also sets grip and wrist
+// orientation, varies by rider. Fitting never adjusts roll.
 type Handlebar struct {
 	clampToGrip pose.Vector
 	valid       bool

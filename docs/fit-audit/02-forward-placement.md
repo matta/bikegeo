@@ -132,7 +132,7 @@ The catalog entry for the measured fork (`sid_d1_110_fenrir`) uses the 110 mm tr
 - **Placement defects:** none found.
 - **Test gap, closed.** Existing front-end tests checked lengths, a published wheelbase, or unsourced pinned readouts. `TestPlaceFramesetHandCalculatedFrontEnd` in [`frameset_test.go`](../../internal/assembly/frameset_test.go) now checks direction and sign at each step against hand arithmetic.
 - **Record inaccuracy, fixed 2026-12-03:** the missing `sag` setting in the hand position prediction, described above.
-- **Stale design text, fixed 2026-12-03:** [`DESIGN.md`](../DESIGN.md#stem--handlebar-internalpartsstemgo-internalpartshandlebargo) gave the steerer's upper stack as 11 mm, gave 30 mm as the rail clamp length of every post, and called the sag step inferred from the Endurance manual rather than from the PRO photo.
+- **Stale design text, fixed 2026-12-03:** `DESIGN.md`'s Stem & Handlebar section, since deleted, gave the steerer's upper stack as 11 mm, gave 30 mm as the rail clamp length of every post, and called the sag step inferred from the Endurance manual rather than from the PRO photo.
 - **Model changes:** none proposed by this stage.
 
 ## 5. Handoff

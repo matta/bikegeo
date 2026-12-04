@@ -84,17 +84,6 @@ All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` 
 
 Each physical component lives in its own file under `internal/parts`, owns its local coordinate system and millimeter `Sketch` (`LocalSpan` and `LocalSegment` primitives with zero SVG/CSS knowledge), validates its own dimensions, and connects to neighbors exclusively through typed ports and `bounds.SlideJoint`s.
 
-### Stem & Handlebar (`internal/parts/stem.go`, `internal/parts/handlebar.go`)
-
-- **Steerer mate (`SteererPort` + `MountStem`):**
-  - `SteererPort` carries a sealed `SteererInFrame` transform (`SteererLocal → FrameLocal`, constructed by `Frame`/`Frameset` with `(0, 0)` at `HeadTubeTop` and `+X` pointing up the steerer), `UpperStackMm` (`DefaultUpperStackMm`, `6 mm`), and `AllowedSpacers` (`[0, 30] mm`).
-  - `Stem` holds pure physical dimensions (`ClampHeightMm > 0`, `LengthMm > 0`, finite `AngleDeg` CCW from perpendicular to the steerer) with no solver search bounds.
-  - `SteererPort` owns both `SpacersJoint()` and `StemExtensionJoint(spacersMm, clampHeightMm, angleDeg, lengthRange)`, sharing the exact steerer-clamp center datum (`UpperStackMm + spacersMm + clampHeightMm/2`, turned `−90° + angleDeg`) with `MountStem` so continuous stem fitting and forward stem placement can never diverge.
-- **Handlebar (`HandlebarLocal`):**
-  - Origin `(0, 0)` at `BarClamp` center, `+X` forward and `+Y` upward in the riding orientation (`0°` heading in `DynamicWorld`).
-  - `NewHandlebar(clampToGrip pose.Vector) (Handlebar, error)` takes the clamp-to-hand offset as a `DynamicWorld` vector (any other system panics), and `Handlebar` holds it in `HandlebarLocal` as `ClampToGrip() pose.Vector` and `GripInBar() pose.Point`. The sole catalog handlebar is Matt's Tumbleweed Persuader 20°, measured on his static Otso Fenrir at `(−58.68, +35.99) mm` from clamp center to the hand point 80 mm inboard of the cut bar end, as solved by the `geosolve fenrir` survey ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)), and carried into `DynamicWorld` by `assembly.StaticTransfer.FrameVector` (a `0.726°` nose-down fork-sag pitch change from the fork's surveyed 514.50 mm resting axle to crown), giving `(−58.22, +36.73) mm`. The dated session is `measurements.Fenrir2026_11_30` in `internal/measurements`. Because published rise and sweep conventions and bar roll vary, and roll also sets grip and wrist orientation, `bikegeo` neither derives grip position from 3D specs nor adjusts bar roll during fitting.
-  - `MountHandlebar` locks the physical `clampTurnFromStem` relative to `Stem` via `BarTurnForWorldHorizontal` so `HandlebarLocal` sits at `0°` heading in `DynamicWorld`; when the build unloads to `StaticWorld`, the clamped bar rotates rigidly with the stem and frame.
-
 ---
 
 ## 4. Active Roadmap

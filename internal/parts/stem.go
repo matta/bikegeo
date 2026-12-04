@@ -263,7 +263,9 @@ type ClampedStem struct {
 
 // MountStem binds spacersMm against steerer.SpacersJoint(), computes the shared
 // steerer clamp-center extension pose, advances stem.LengthMm() to BarClamp,
-// and composes with steerer.SteererInFrame() into FrameLocal.
+// and composes with steerer.SteererInFrame() into FrameLocal. Sharing the
+// clamp-center pose with StemExtensionJoint keeps continuous stem fitting and
+// forward placement from diverging.
 func MountStem(steerer SteererPort, spacersMm float64, stem Stem) (ClampedStem, error) {
 	if !steerer.Valid() {
 		panic("parts: invalid SteererPort")
