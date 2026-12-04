@@ -1,0 +1,123 @@
+// Package layering_test checks the import layering of the module's packages.
+//
+// Each package has a layer, and production code may import only packages in
+// lower layers. Domain packages below catalog never import it: callers pass
+// catalog data in, so those packages unit-test with small fixtures.
+package layering_test
+
+import (
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const modulePath = "github.com/matta/bikegeo/"
+
+// layers assigns every package in the module a layer. A new package must be
+// added here, which forces a decision about where it sits.
+var layers = map[string]int{
+	"internal/pose":          0,
+	"internal/cliout":        0,
+	"internal/bounds":        1,
+	"internal/survey":        1,
+	"internal/parts":         2,
+	"internal/assembly":      3,
+	"internal/scoring":       4,
+	"internal/measurements":  4,
+	"internal/catalog":       5,
+	"internal/compare":       5,
+	"internal/query":         6,
+	"internal/survey/fenrir": 6,
+	"internal/web":           7,
+	"cmd/bikegeo":            8,
+	"cmd/geosolve":           8,
+}
+
+// TestImportLayering fails when a package imports one in its own or a higher
+// layer, or when a package has no layer.
+func TestImportLayering(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	imports := productionImports(t, root)
+	for pkg := range layers {
+		if _, ok := imports[pkg]; !ok {
+			t.Errorf("layer listed for %s, which has no production Go files", pkg)
+		}
+	}
+	for pkg, deps := range imports {
+		layer, ok := layers[pkg]
+		if !ok {
+			t.Errorf("package %s has no layer; add it to layers", pkg)
+			continue
+		}
+		for dep := range deps {
+			depLayer, ok := layers[dep]
+			if !ok {
+				continue // reported as its own package
+			}
+			if depLayer >= layer {
+				t.Errorf("%s (layer %d) imports %s (layer %d); imports must go to a lower layer", pkg, layer, dep, depLayer)
+			}
+		}
+	}
+}
+
+// productionImports returns, for each module directory with non-test Go
+// files, the module packages those files import, keyed by path relative to
+// the module root.
+func productionImports(t *testing.T, root string) map[string]map[string]bool {
+	t.Helper()
+	out := map[string]map[string]bool{}
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if path != root && (strings.HasPrefix(name, ".") || name == "testdata") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, filepath.Dir(path))
+		if err != nil {
+			return err
+		}
+		pkg := filepath.ToSlash(rel)
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		if _, ok := out[pkg]; !ok {
+			out[pkg] = map[string]bool{}
+		}
+		for _, spec := range file.Imports {
+			imp, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return err
+			}
+			if dep, ok := strings.CutPrefix(imp, modulePath); ok {
+				out[pkg][dep] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+		t.Fatalf("module root %s has no go.mod: %v", root, err)
+	}
+	return out
+}
