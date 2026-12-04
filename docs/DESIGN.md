@@ -80,13 +80,7 @@ All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` 
 
 ---
 
-## 3. Component & Mate Specifications
-
-Each physical component lives in its own file under `internal/parts`, owns its local coordinate system and millimeter `Sketch` (`LocalSpan` and `LocalSegment` primitives with zero SVG/CSS knowledge), validates its own dimensions, and connects to neighbors exclusively through typed ports and `bounds.SlideJoint`s.
-
----
-
-## 4. Active Roadmap
+## 3. Active Roadmap
 
 The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
 
