@@ -1,7 +1,9 @@
-// Package compare ranks bikes across frames. It expands frame, size, and fork
-// rows (each fork at its class sag), fits each row's winning build with
-// scoring.FitFrontBuilds, and ranks and prunes the rows. It never imports catalog: callers pass frames,
-// parts, and weights as arguments.
+// Package compare compares bikes across frames. It expands frame, size, and
+// fork rows (each fork at its class sag) and either ranks each row's winning
+// build, fitted with scoring.FitFrontBuilds, or counts each row's fit coverage
+// around a set of target scenarios and shortlists the rows no other row
+// dominates. It never imports catalog: callers pass frames, parts, weights,
+// and targets as arguments.
 package compare
 
 import (
@@ -93,36 +95,71 @@ type expandedRow struct {
 	sagPct    float64
 }
 
-func rankExpandedRow(req Request, frontOpts scoring.FrontBuildOptions, item expandedRow) (Row, error) {
+// mate builds item's frameset: its fork at item's sag on its lower cup, with
+// the steerer's spacer limit set to maxSpacersMm.
+func (item expandedRow) mate(wheels assembly.WheelSetup, upperStackMm, maxSpacersMm float64) (*assembly.Frameset, error) {
 	fk, err := item.fork.Build(item.sagPct)
 	if err != nil {
-		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
+		return nil, item.wrap(err)
 	}
 	lowerCup := item.size.Frame.DefaultLowerCup()
 	if item.fork.LowerCup != (parts.LowerCupSetup{}) {
 		lowerCup = item.fork.LowerCup
 	}
-	fs, err := assembly.MateFrameset(item.size.Frame, lowerCup, req.UpperStackMm, fk, req.Wheels)
+	fs, err := assembly.MateFrameset(item.size.Frame, lowerCup, upperStackMm, fk, wheels)
 	if err != nil {
-		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
+		return nil, item.wrap(err)
 	}
-	if req.MaxSpacersMm != parts.DefaultMaxSpacersMm {
-		fs, err = fs.WithMaxSpacers(req.MaxSpacersMm)
+	if maxSpacersMm != parts.DefaultMaxSpacersMm {
+		fs, err = fs.WithMaxSpacers(maxSpacersMm)
 		if err != nil {
-			return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
+			return nil, item.wrap(err)
 		}
+	}
+	return fs, nil
+}
+
+func (item expandedRow) wrap(err error) error {
+	return fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
+}
+
+// expandRows lists every size and fork of every frame, each fork at its travel
+// class's seated sag, in declared order.
+func expandRows(frames []Frame) []expandedRow {
+	var expanded []expandedRow
+	for _, f := range frames {
+		for si, sz := range f.Sizes {
+			for fi, fk := range f.Forks {
+				expanded = append(expanded, expandedRow{
+					frameID:   f.ID,
+					size:      sz,
+					sizeIndex: si,
+					fork:      fk,
+					forkIndex: fi,
+					sagPct:    fk.Travel.SeatedSagPct(),
+				})
+			}
+		}
+	}
+	return expanded
+}
+
+func rankExpandedRow(req Request, frontOpts scoring.FrontBuildOptions, item expandedRow) (Row, error) {
+	fs, err := item.mate(req.Wheels, req.UpperStackMm, req.MaxSpacersMm)
+	if err != nil {
+		return Row{}, err
 	}
 	rear, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.DynamicRailPitch)
 	if err != nil {
-		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
+		return Row{}, item.wrap(err)
 	}
 	seated, _, err := rear.FitToBRP(*req.Target.BRP)
 	if err != nil {
-		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
+		return Row{}, item.wrap(err)
 	}
 	ranking, err := scoring.FitFrontBuilds(seated, req.Target, frontOpts, req.Weights, 1)
 	if err != nil {
-		return Row{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
+		return Row{}, item.wrap(err)
 	}
 	return Row{
 		FrameID:   item.frameID,
@@ -150,22 +187,7 @@ func Rank(req Request) (Ranking, error) {
 		Handlebar:         req.Handlebar,
 	}
 
-	var expanded []expandedRow
-
-	for _, f := range req.Frames {
-		for si, sz := range f.Sizes {
-			for fi, fk := range f.Forks {
-				expanded = append(expanded, expandedRow{
-					frameID:   f.ID,
-					size:      sz,
-					sizeIndex: si,
-					fork:      fk,
-					forkIndex: fi,
-					sagPct:    fk.Travel.SeatedSagPct(),
-				})
-			}
-		}
-	}
+	expanded := expandRows(req.Frames)
 
 	rows := make([]Row, len(expanded))
 	workers := min(runtime.GOMAXPROCS(0), len(expanded))
@@ -237,12 +259,41 @@ func Rank(req Request) (Ranking, error) {
 }
 
 func (r Request) validate() error {
-	if len(r.Frames) == 0 {
+	if err := validateFrames(r.Frames); err != nil {
+		return err
+	}
+	if r.Seatpost == nil {
+		return fmt.Errorf("compare needs a seatpost")
+	}
+	if !r.Handlebar.Valid() {
+		return fmt.Errorf("compare needs a handlebar")
+	}
+	if r.Target.BRP == nil {
+		return fmt.Errorf("compare needs a BRP target")
+	}
+	if r.Target.HandGrip == nil {
+		return fmt.Errorf("compare needs a HandGrip target")
+	}
+	return validatePruning(r.TopPerFrame, r.Top)
+}
+
+func validatePruning(topPerFrame, top int) error {
+	if topPerFrame < 0 {
+		return fmt.Errorf("top per frame must be 0 or more, got %d", topPerFrame)
+	}
+	if top < 0 {
+		return fmt.Errorf("top must be 0 or more, got %d", top)
+	}
+	return nil
+}
+
+func validateFrames(frames []Frame) error {
+	if len(frames) == 0 {
 		return fmt.Errorf("compare needs at least one frame")
 	}
 
-	framesByID := make(map[string]Frame, len(r.Frames))
-	for i, f := range r.Frames {
+	framesByID := make(map[string]Frame, len(frames))
+	for i, f := range frames {
 		if f.ID == "" {
 			return fmt.Errorf("frame %d has an empty ID", i)
 		}
@@ -287,24 +338,6 @@ func (r Request) validate() error {
 		}
 	}
 
-	if r.Seatpost == nil {
-		return fmt.Errorf("compare needs a seatpost")
-	}
-	if !r.Handlebar.Valid() {
-		return fmt.Errorf("compare needs a handlebar")
-	}
-	if r.Target.BRP == nil {
-		return fmt.Errorf("compare needs a BRP target")
-	}
-	if r.Target.HandGrip == nil {
-		return fmt.Errorf("compare needs a HandGrip target")
-	}
-	if r.TopPerFrame < 0 {
-		return fmt.Errorf("top per frame must be 0 or more, got %d", r.TopPerFrame)
-	}
-	if r.Top < 0 {
-		return fmt.Errorf("top must be 0 or more, got %d", r.Top)
-	}
 	return nil
 }
 

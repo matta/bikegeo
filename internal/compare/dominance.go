@@ -1,0 +1,321 @@
+// Fit coverage across frames: every (frame, size, fork) row's coverage in
+// every target scenario, and the rows no other row beats in every scenario.
+//
+// A row's coverage is a count of passing fits per scenario. One row beats
+// another only when it covers at least as many fits in every scenario and
+// more in at least one (statewise dominance), so the comparison needs no
+// weights: a row that wins some scenarios and loses others stays on the
+// shortlist next to its rival, and the reader weighs the tradeoff.
+
+package compare
+
+import (
+	"cmp"
+	"fmt"
+	"runtime"
+	"slices"
+	"sync"
+	"sync/atomic"
+
+	"github.com/matta/bikegeo/internal/assembly"
+)
+
+// CoverageRequest is one fit coverage comparison across frames.
+type CoverageRequest struct {
+	Frames       []Frame
+	Wheels       assembly.WheelSetup
+	UpperStackMm float64
+	MaxSpacersMm float64
+	Cockpit      CockpitSetup
+	Neighborhood FitNeighborhood
+	// Scenarios are the target fits to cover around; Scenarios[0] is the
+	// nominal target, which orders rows and is mapped for each kept row.
+	Scenarios []assembly.FitTarget
+	// TopPerFrame caps the kept rows of each frame, counting its shortlist
+	// rows first; shortlist rows are always kept. 0 keeps all.
+	TopPerFrame int
+	// Top caps the kept rows overall, counting the shortlist first; shortlist
+	// rows are always kept. 0 keeps all.
+	Top int
+	// Workers is how many rows are covered at once; 0 uses GOMAXPROCS.
+	Workers int
+}
+
+// RowKey names one (frame, size, fork) row.
+type RowKey struct {
+	FrameID, Size, ForkID string
+}
+
+// CoverageRow is one distinct (frame, size, fork), with its fork at its class
+// sag, and its fit coverage.
+type CoverageRow struct {
+	FrameID string
+	Size    string
+	ForkID  string
+	SagPct  float64
+	// ScenarioPassed counts the passing fits in each scenario, in request order.
+	ScenarioPassed []int
+	// MinFrameRank and MaxFrameRank are the best and worst competition rank
+	// this row would take against every other frame's best row across the
+	// scenarios: 1 plus the number of other frames whose best row covers
+	// strictly more fits in that scenario.
+	MinFrameRank, MaxFrameRank int
+	// DominatedBy lists the shortlist rows that dominate this row, in shortlist
+	// order; nil for a shortlist row.
+	DominatedBy []RowKey
+	// SaddleMap and Directions describe the nominal scenario.
+	SaddleMap  SaddleMap
+	Directions DirectionalCoverage
+
+	sizeIndex int // position of Size in Frame.Sizes for deterministic tie-breaking
+	forkIndex int // position of ForkID in Frame.Forks for deterministic tie-breaking
+}
+
+// Key returns the row's frame, size, and fork.
+func (r CoverageRow) Key() RowKey {
+	return RowKey{FrameID: r.FrameID, Size: r.Size, ForkID: r.ForkID}
+}
+
+// CoverageResult is the result of CompareCoverage. Shortlist and Dominated
+// are each ordered by nominal coverage, most first, then by frame ID and
+// declared size and fork order.
+type CoverageResult struct {
+	FitTotal  int           // fits sampled in each scenario
+	Shortlist []CoverageRow // rows no other row dominates; never pruned
+	Dominated []CoverageRow // dominated rows kept after pruning
+	RowCount  int           // distinct rows covered before pruning
+}
+
+// Dominates reports whether coverage a dominates coverage b: a covers at least
+// as many fits as b in every scenario and more in at least one. It panics when
+// a and b count different numbers of scenarios.
+func Dominates(a, b []int) bool {
+	if len(a) != len(b) {
+		panic(fmt.Sprintf("compare: Dominates over %d and %d scenarios", len(a), len(b)))
+	}
+	strictly := false
+	for s := range a {
+		if a[s] < b[s] {
+			return false
+		}
+		if a[s] > b[s] {
+			strictly = true
+		}
+	}
+	return strictly
+}
+
+// CompareCoverage covers every size and fork of every frame, each fork at its
+// travel class's seated sag, then splits the rows into the shortlist and the
+// dominated rows and prunes the dominated rows.
+func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
+	if err := req.validate(); err != nil {
+		return CoverageResult{}, err
+	}
+	expanded := expandRows(req.Frames)
+	rows := make([]CoverageRow, len(expanded))
+	err := forEachRow(len(expanded), req.Workers, func(i int) error {
+		row, err := coverExpandedRow(req, expanded[i])
+		rows[i] = row
+		return err
+	})
+	if err != nil {
+		return CoverageResult{}, err
+	}
+	result := rankCoverage(rows, req.TopPerFrame, req.Top)
+	result.FitTotal = req.Neighborhood.FitCount()
+	return result, nil
+}
+
+func (r CoverageRequest) validate() error {
+	if err := validateFrames(r.Frames); err != nil {
+		return err
+	}
+	if err := r.Cockpit.validate(); err != nil {
+		return err
+	}
+	if !r.Neighborhood.Valid() {
+		return fmt.Errorf("fit coverage needs a fit neighborhood")
+	}
+	if len(r.Scenarios) == 0 {
+		return fmt.Errorf("fit coverage needs at least one target scenario")
+	}
+	for i, scenario := range r.Scenarios {
+		if _, err := newPolarCenter(scenario, r.Neighborhood); err != nil {
+			return fmt.Errorf("target scenario %d: %w", i, err)
+		}
+	}
+	if r.Workers < 0 {
+		return fmt.Errorf("workers must be 0 or more, got %d", r.Workers)
+	}
+	return validatePruning(r.TopPerFrame, r.Top)
+}
+
+func coverExpandedRow(req CoverageRequest, item expandedRow) (CoverageRow, error) {
+	fs, err := item.mate(req.Wheels, req.UpperStackMm, req.MaxSpacersMm)
+	if err != nil {
+		return CoverageRow{}, err
+	}
+	reach, err := NewFramesetReach(fs, req.Cockpit)
+	if err != nil {
+		return CoverageRow{}, item.wrap(err)
+	}
+	coverage, err := reach.Cover(req.Neighborhood, req.Scenarios)
+	if err != nil {
+		return CoverageRow{}, item.wrap(err)
+	}
+	return CoverageRow{
+		FrameID:        item.frameID,
+		Size:           item.size.Name,
+		ForkID:         item.fork.ID,
+		SagPct:         item.sagPct,
+		ScenarioPassed: coverage.ScenarioPassed,
+		SaddleMap:      coverage.SaddleMap,
+		Directions:     coverage.Directions,
+		sizeIndex:      item.sizeIndex,
+		forkIndex:      item.forkIndex,
+	}, nil
+}
+
+// forEachRow calls cover for each index below count on up to workers
+// goroutines (GOMAXPROCS when workers is 0), and returns the error of the
+// lowest failing index it reached. Each call writes only its own index's
+// result, so the results do not depend on the number of workers.
+func forEachRow(count, workers int, cover func(i int) error) error {
+	if workers == 0 {
+		workers = runtime.GOMAXPROCS(0)
+	}
+	workers = min(workers, count)
+	errs := make([]error, count)
+	var next atomic.Int64
+	var failed atomic.Bool
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for !failed.Load() {
+				i := int(next.Add(1) - 1)
+				if i >= count {
+					return
+				}
+				if err := cover(i); err != nil {
+					errs[i] = err
+					failed.Store(true)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// rankCoverage sets each row's frame rank range and dominators, splits the
+// rows into the shortlist and the dominated rows, orders both, and prunes the
+// dominated rows.
+func rankCoverage(rows []CoverageRow, topPerFrame, top int) CoverageResult {
+	setFrameRanks(rows)
+
+	var shortlist, dominated []CoverageRow
+	for i, row := range rows {
+		isDominated := false
+		for j, other := range rows {
+			if i != j && Dominates(other.ScenarioPassed, row.ScenarioPassed) {
+				isDominated = true
+				break
+			}
+		}
+		if isDominated {
+			dominated = append(dominated, row)
+		} else {
+			shortlist = append(shortlist, row)
+		}
+	}
+	slices.SortFunc(shortlist, compareCoverageRows)
+	slices.SortFunc(dominated, compareCoverageRows)
+
+	// Strict dominance is a finite partial order, so every dominated row has
+	// a dominator that nothing dominates: one on the shortlist.
+	for i := range dominated {
+		for _, leader := range shortlist {
+			if Dominates(leader.ScenarioPassed, dominated[i].ScenarioPassed) {
+				dominated[i].DominatedBy = append(dominated[i].DominatedBy, leader.Key())
+			}
+		}
+	}
+
+	perFrame := make(map[string]int)
+	for _, row := range shortlist {
+		perFrame[row.FrameID]++
+	}
+	kept := make([]CoverageRow, 0, len(dominated))
+	for _, row := range dominated {
+		if top > 0 && len(shortlist)+len(kept) >= top {
+			break
+		}
+		if topPerFrame > 0 && perFrame[row.FrameID] >= topPerFrame {
+			continue
+		}
+		kept = append(kept, row)
+		perFrame[row.FrameID]++
+	}
+	return CoverageResult{Shortlist: shortlist, Dominated: kept, RowCount: len(rows)}
+}
+
+// setFrameRanks sets each row's MinFrameRank and MaxFrameRank against the
+// best row of every other frame in each scenario.
+func setFrameRanks(rows []CoverageRow) {
+	if len(rows) == 0 {
+		return
+	}
+	best := make(map[string][]int)
+	var frameIDs []string
+	for _, row := range rows {
+		frameBest, ok := best[row.FrameID]
+		if !ok {
+			frameBest = slices.Clone(row.ScenarioPassed)
+			best[row.FrameID] = frameBest
+			frameIDs = append(frameIDs, row.FrameID)
+			continue
+		}
+		for s, passed := range row.ScenarioPassed {
+			frameBest[s] = max(frameBest[s], passed)
+		}
+	}
+	for i := range rows {
+		row := &rows[i]
+		row.MinFrameRank, row.MaxFrameRank = 0, 0
+		for s, passed := range row.ScenarioPassed {
+			rank := 1
+			for _, id := range frameIDs {
+				if id != row.FrameID && best[id][s] > passed {
+					rank++
+				}
+			}
+			if s == 0 {
+				row.MinFrameRank, row.MaxFrameRank = rank, rank
+				continue
+			}
+			row.MinFrameRank = min(row.MinFrameRank, rank)
+			row.MaxFrameRank = max(row.MaxFrameRank, rank)
+		}
+	}
+}
+
+// compareCoverageRows orders rows by nominal coverage, most first, then by
+// frame ID and declared size and fork order. Each fork has one row at its
+// class sag, so sag needs no tie-break.
+func compareCoverageRows(a, b CoverageRow) int {
+	return cmp.Or(
+		cmp.Compare(b.ScenarioPassed[0], a.ScenarioPassed[0]),
+		cmp.Compare(a.FrameID, b.FrameID),
+		cmp.Compare(a.sizeIndex, b.sizeIndex),
+		cmp.Compare(a.forkIndex, b.forkIndex),
+	)
+}

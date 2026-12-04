@@ -1,8 +1,49 @@
 # Slice 31a: Fit Coverage and Statewise Dominance Core
 
-Status: Planned 2026-12-03
+Status: Implemented 2026-12-03; awaiting review
 Implementer: High — polar fit-neighborhood geometry, exact precomputed rear/front reachability parity against `FitToBRP`/`AttachFront`, statewise dominance and Pareto shortlist invariants, and catalog resolution convergence check
 Review: required — geometry math, reachability parity proofs, dominance partial-order invariants, and convergence evidence
+
+## Implementation handoff
+
+- **Model and date:** Claude Opus 5.5, 2026-12-03.
+- **Commits:**
+  - `0afb437` Record the Fenrir fit targets' 1σ uncertainty
+  - `73abb92` Add the fit neighborhood and target uncertainty scenarios
+  - `76ca8f5` Add exact fit coverage for one frameset
+  - The last commit: cross-frame coverage, statewise dominance, shortlist, frame rank ranges, pruning, and this handoff.
+- **Deviations:**
+  - **Hand-worked coverage case built from geometry, not a frameset.** Leveling pitches a 90° frame, so its saddle region is not an axis-aligned rectangle in DynamicWorld. The test builds `FramesetReach` from a hand-specified BRP sheet, stem base, spacer direction and stacks through the internal constructor `NewFramesetReach` calls; the parity tests cover extracting that geometry from real framesets.
+  - **Cockpit hardware grouped.** `CoverageRequest` takes `Cockpit CockpitSetup` (seatpost, saddle, rail pitch, stem clamp height, stems, spacer step, handlebar), the same value `NewFramesetReach` takes, instead of flat fields. `CoverageRequest.Workers` (0 = GOMAXPROCS) was added so the determinism test can compare one worker against many.
+  - **Default ranges come through `DefaultNeighborhoodSpec(angleStepDeg, distanceStepMm)`.** It fills the settled ranges with one angle step and one distance step, matching the probe's resolution pairs; the range constants are unexported.
+  - **Uncertainty types.** `measurements.FitUncertainty` and `compare.TargetUncertainty` have identical fields, so a caller converts with `compare.TargetUncertainty(session.FitUncertainty)`; `measurements` (layer 4) cannot import `compare` (layer 5).
+  - **Shared helpers in `compare.go`.** Row expansion, frameset mating, the row error prefix, and frame and pruning validation moved into helpers that `Rank` and `CompareCoverage` share. `Rank`'s behavior and tests are unchanged.
+  - **`compare` keeps its own `fitBoundTolMm` (1e-9 mm)**, as `scoring` does; the parity tests guard agreement with `assembly`.
+- **Defaults chosen where the plan was silent:**
+  - Hand offsets are taken from each moved BRP, not from the target BRP, because the hands are placed relative to where the rider sits (as `FitTarget.CoupledHandGrip` does).
+  - `Top` caps the combined kept list with the shortlist counted first, and never drops a shortlist row; `TopPerFrame` counts a frame's shortlist rows first and also never drops them.
+  - A single-sample axis (`[0, 0]`) accepts any finite non-negative step, since it is unused.
+  - "Saddle higher/lower" counts the saddle distance offset (BB to BRP, the same radial distance `Placement.SaddleHeightMm` reports).
+- **Verification:**
+  - `make pre-commit` passes on every commit.
+  - What each new check caught when the code was broken on purpose:
+    - Fenrir uncertainty: `GripYMm` set to 1.72 failed with `FitUncertainty = {... GripYMm:1.72}, want {... GripYMm:1.27}`.
+    - Neighborhood: a flipped saddle angle sign failed `BRP at +1° = (12.22, 699.89), want (-12.22, 699.89)`; reversed corner sign bits failed `scenario 10 shift = [-3 1 2 0.5], want [3 1 2 -0.5]`.
+    - Reach parity: a 1e-5 mm bound tolerance failed `SaddleReachable = true, FitToBRP says false`; an undilated hand envelope failed `HandReachable = false, placement says true`; a spacer direction turned 0.01° failed the linear-model check against `AttachFront`; keeping only the lower or only the upper stack around the continuous minimum failed `HandReachable = false, placement says true` and `Cover passed 862 fits, oracle 863`.
+    - Hand-worked coverage: crediting hand-farther fits to hand-closer failed the `Directions` comparison (`HandFarther:{0 0} HandCloser:{6 18}`).
+    - Dominance: `Dominates` without the strict-improvement requirement failed `Shortlist = [{b S F}], want [{b S F} {a S F} {a S G}]`; counting a row's own frame in its rank failed `{b T F} frame ranks = [2 4], want [2 3]`; listing dominated rows in `DominatedBy` failed `Dominated[2] = {d S F} by [... {c S G} {b T F}]`; skipping the per-frame cap, or not counting shortlist rows toward it, failed the pruning cases; ascending nominal order failed the shortlist order.
+- **Resolution convergence probe:** Run on 2026-12-03 at code identical to the last commit, with a temporary `internal/query` test (deleted). Inputs: all 18 catalog frames (1312 rows), each catalog seatpost, the catalog stems, saddle (at its level rail pitch), handlebar and wheels, 1 mm spacer steps, the default fit targets, and the 49 scenarios of the Fenrir 1σ box. The reference grid is 0.1° and 1 mm (287,091 fits per scenario). Each coarser grid is compared with it: how many of its shortlist rows are on the reference shortlist, how many of the reference shortlist's frames it keeps, the largest coverage-fraction difference over every row and scenario, and wall-clock time on all cores (the setback_15 reference ran beside another test, so its time is inflated).
+  - **setback_0:** reference 42 rows over 2 frames, 2 min 5 s. 0.2°/2.5 mm: 32 rows (27 on the reference shortlist), 2/2 frames, drift 0.081, 7.0 s. 0.25°/3.33 mm: 23 (23), 2/2, 0.114, 2.7 s. 0.5°/5 mm: 20 (20), 2/2, 0.224, 0.5 s.
+  - **setback_15:** reference 43 rows over 7 frames, 3 min 50 s. 0.2°/2.5 mm: 33 (20), 7/7 plus Salsa Fargo, 0.091, 11.8 s. 0.25°/3.33 mm: 21 (14), 5/7 plus Tumbleweed Sunliner, 0.149, 4.8 s. 0.5°/5 mm: 7 (4), 4/7 plus Sunliner, 0.254, 0.8 s.
+  - **setback_25:** reference 42 rows over 8 frames, 4 min 27 s. 0.2°/2.5 mm: 19 (12), 8/8, 0.080, 14.2 s. 0.25°/3.33 mm: 8 (6), 3/8, 0.145, 5.9 s. 0.5°/5 mm: 6 (6), 4/8, 0.241, 0.9 s.
+  - **redshift_shockstop_pro:** reference 40 rows over 6 frames, 1 min 47 s. 0.2°/2.5 mm: 22 (18), 4/6 plus Fargo, 0.066, 5.3 s. 0.25°/3.33 mm: 31 (24), 5/6, 0.139, 2.2 s. 0.5°/5 mm: 33 (25), 6/6 plus Sunliner, 0.200, 0.4 s.
+  - **redshift_shockstop_pro_drop_best:** reference 83 rows over 7 frames, 1 min 7 s. 0.2°/2.5 mm: 20 (19), 3/7, 0.075, 3.8 s. 0.25°/3.33 mm: 45 (40), 6/7, 0.127, 1.6 s. 0.5°/5 mm: 30 (26), 6/7, 0.187, 0.3 s.
+  - **Observed:** no coarser grid reproduces the reference shortlist. Even 0.2°/2.5 mm drops up to 4 of 7 reference frames (Drop Best) and moves some row's coverage by up to 0.09, and shortlist size does not shrink steadily with coarser grids. Dominance is all-or-nothing, so the many near-ties among leading rows break differently on each grid. The reference grid takes 1 to 4.5 minutes per seatpost.
+  - **Not settled:** the resolution default for Slice 31b. Options are the reference grid (too slow for a page request), something between it and 0.2°/2.5 mm (not measured), or a change to how near-ties are treated; this is Matt's call when planning Slice 31b.
+- **Matt's feedback (2026-12-03) on the coverage ceiling:** The probe showed many frames tied at exactly 0.714 nominal coverage (15 of 21 saddle angle steps). On the Sklar PBJ M row checked, every hand offset passes at every reachable saddle position, and only the saddle angles +0.5° to +1° (rearward) fail at every distance: at BRP height the rails reach a region about 20 mm wide, while ±1° spans about 25 mm. Matt confirmed this is the code working as planned. The wide range is there to characterize exactly where the valid fits are, so a rider can see "I'll be able to move the saddle forward a lot", the opposite, or both, and that is valuable. If it fouls up ranking, that is a separate problem.
+- **Open issues:**
+  - Ties at the rail-travel ceiling (0.714 on the generic posts, 0.571 on the ShockStop) may weaken shortlist discrimination; per Matt's feedback, deal with that as a ranking question, not by narrowing the neighborhood.
+  - The resolution default for Slice 31b is open (see the probe readout).
 
 ## Goal
 
