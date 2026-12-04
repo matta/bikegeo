@@ -433,6 +433,7 @@ func TestParseBikeOpenForkChoice(t *testing.T) {
 		"frame=surly-ecr&size=L&fork=firestarter_deluxe_483", // tapered steerer on a 34 mm bore
 		"frame=binary-havok&size=L&fork=rigid_485-485x45",    // deleted placeholder
 		"frame=surly-krampus&size=L&fork=fox34_130",          // 130 mm travel is not unlocked
+		"frame=sklar-pbj&size=L&fork=fox34_120",              // beyond the PBJ's 110 mm ruled cap
 	} {
 		if _, err := query.ParseBike(mustParseQuery(t, raw)); err == nil {
 			t.Errorf("ParseBike(%q) succeeded, want an error", raw)

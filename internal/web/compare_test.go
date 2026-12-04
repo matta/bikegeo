@@ -32,7 +32,7 @@ var havokLEnve = frameSpec{"binary-havok", "L", "enve_mountain_boost-490x44"}
 // readouts with a small selection of catalog configurations.
 var comparePageFrames = []frameSpec{
 	{"surly-krampus", "XL", "fox34_120-534x44"},
-	{"sklar-pbj", "L", "fox36_sl_120"},
+	{"sklar-pbj", "L", "sid_d1_110"},
 	{"seven-custom-rev2", "Custom", "sid_100-506x44"},
 	{"esker-hayduke", "S3", "enve_mountain_boost-492x52"},
 	{"otso-fenrir-stainless", "XL", "enve_mountain_boost-490x44"},

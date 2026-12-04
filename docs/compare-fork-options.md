@@ -29,7 +29,7 @@ Matt's ruling: matching a fork with more travel than the maker allows is a defec
 
 Rulings behind those figures:
 
-- Sklar PBJ: Sklar recommends 100 mm and calls 110 and 120 mm "fun"; 120 mm is the maximum.
+- Sklar PBJ: Sklar recommends 100 mm and calls 110 and 120 mm "fun"; 120 mm is the maximum in `ForkLimits`. Matt also ruled 110 mm as the longest travel he will consider (2026-12-04), kept apart as `Frame.RuledMaxTravelMm`, so no 120 mm fork is offered.
 - Otso Fenrir Stainless: sold with both 100 mm and 120 mm forks; both are supported.
 - Revel El Jefe: the broad scope keeps forks below Revel's stated 120 mm minimum, because a shorter fork steepens the geometry rather than stressing the frame. The supported scope excludes them.
 - Seven Custom Rev 2: 100 mm maximum (2026-12-03), Matt's ruling pending Seven's answer on the frame's suspension limit. (Revision 1 has been deleted from the catalog.)

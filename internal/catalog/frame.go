@@ -65,6 +65,10 @@ type Frame struct {
 	// ForkLimits bounds the travel and axle-to-crown length of every fork the
 	// frame accepts.
 	ForkLimits ForkLimits
+	// RuledMaxTravelMm is the longest suspension travel Matt will consider on
+	// the frame, applied on top of ForkLimits: lower than what the frame
+	// accepts, and leaving ForkLimits unchanged. 0 means no ruling.
+	RuledMaxTravelMm float64
 	// MaxChainstayMm is the rearmost sliding-dropout position, where /compare and
 	// /bike evaluate the frame; 0 means fixed dropouts.
 	MaxChainstayMm float64
@@ -154,6 +158,12 @@ func (f Frame) headset() (parts.LowerBore, parts.LowerCupStandard) {
 	return fr.LowerBore, fr.DefaultLowerCup.Standard
 }
 
+// beyondRuledTravel reports whether fk is a suspension fork with more travel
+// than the frame's ruled cap.
+func (f Frame) beyondRuledTravel(fk Fork) bool {
+	return f.RuledMaxTravelMm != 0 && fk.Travel.IsSuspension() && fk.Travel.Mm() > f.RuledMaxTravelMm
+}
+
 // IsListedFork reports whether modelID is one of f's listed forks.
 func (f Frame) IsListedFork(modelID string) bool {
 	for _, fk := range f.Forks {
@@ -168,7 +178,8 @@ func (f Frame) IsListedFork(modelID string) bool {
 // in declared order, then every other catalog fork, in catalog order, whose
 // steerer fits the head tube, whose class is unlocked and which has a variant
 // within ForkLimits; a fork with a FrameMaker is offered only on that maker's
-// frames. A listed rigid fork unlocks only its own rigid class; a
+// frames. A catalog fork with more travel than RuledMaxTravelMm is left out
+// (a frame may not list one). A listed rigid fork unlocks only its own rigid class; a
 // listed suspension fork unlocks its own travel and the rigid classes that
 // stand in for it; RigidClasses unlocks the rest. A returned Fork keeps all its
 // variants, including any the limits reject; ForkOptions leaves those out.
@@ -198,6 +209,9 @@ func (f Frame) CompatibleForks() []Fork {
 			continue
 		}
 		if fk.FrameMaker != "" && fk.FrameMaker != f.Manufacturer {
+			continue
+		}
+		if f.beyondRuledTravel(fk) {
 			continue
 		}
 		if _, ok := LowerCupFor(bore, std, fk.Steerer); !ok {

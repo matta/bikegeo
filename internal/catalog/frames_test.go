@@ -107,11 +107,17 @@ func frameProblems(f catalog.Frame) []string {
 		}
 		rigidClasses[rc] = true
 	}
+	if f.RuledMaxTravelMm < 0 || (f.RuledMaxTravelMm != 0 && f.RuledMaxTravelMm >= limits.MaxTravelMm) {
+		problems = append(problems, "ruled travel cap is not below the fork limits' travel")
+	}
 	if (f.ForkLimits.MaxRigidA2cMm == 0) == (f.ForkLimits.RigidReferenceA2cMm == 0) {
 		problems = append(problems, "fork limits need exactly one of a published rigid maximum and a rigid reference length")
 	}
 	forks := map[string]bool{}
 	for _, fk := range f.Forks {
+		if f.RuledMaxTravelMm != 0 && fk.Travel.IsSuspension() && fk.Travel.Mm() > f.RuledMaxTravelMm {
+			problems = append(problems, fmt.Sprintf("listed fork %q is beyond the ruled travel cap", fk.ID))
+		}
 		for _, v := range fk.Variants {
 			if limitsUsable && !limits.Admits(fk, v) {
 				problems = append(problems, fmt.Sprintf("listed fork %q is beyond the fork limits", fk.VariantID(v)))
@@ -202,6 +208,15 @@ func TestFrameProblemsCatchMistakes(t *testing.T) {
 			}
 		}, "has no lower cup"},
 		{"negative fork limit", func(f *catalog.Frame) { f.ForkLimits.MaxSuspensionA2cMm = -1 }, "negative fork limit"},
+		{"ruled cap not below the limit", func(f *catalog.Frame) { f.RuledMaxTravelMm = f.ForkLimits.MaxTravelMm }, "ruled travel cap"},
+		{"listed fork beyond the ruled cap", func(f *catalog.Frame) {
+			fk, ok := forkByID("sid_d1_110")
+			if !ok {
+				t.Fatal("sid_d1_110 missing from catalog")
+			}
+			f.Forks = []catalog.Fork{fk}
+			f.RuledMaxTravelMm = 100
+		}, "ruled travel cap"},
 		{"two rigid figures", func(f *catalog.Frame) { f.ForkLimits.MaxRigidA2cMm = 500 }, "exactly one"},
 		{"unknown rigid class", func(f *catalog.Frame) { f.RigidClasses = []catalog.RigidClass{"500"} }, "unknown rigid class"},
 		{"duplicate rigid class", func(f *catalog.Frame) {
@@ -326,8 +341,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 1103 || bases != 112 {
-		t.Errorf("got %d fork-list and %d basis placements, want 1103 and 112", placements, bases)
+	if placements != 1068 || bases != 112 {
+		t.Errorf("got %d fork-list and %d basis placements, want 1068 and 112", placements, bases)
 	}
 }
 
@@ -603,6 +618,37 @@ func TestForkFrameMaker(t *testing.T) {
 				t.Errorf("%s lists %s, which only %s frames offer", f.ID, fk.ID, fk.FrameMaker)
 			}
 		}
+	}
+}
+
+// TestRuledMaxTravel checks the Sklar PBJ's 110 mm ruled cap: no option beyond
+// it, the 100 and 110 mm options kept, the frame limit untouched, and a frame
+// with no ruling unaffected.
+func TestRuledMaxTravel(t *testing.T) {
+	pbj := mustFrame(t, "sklar-pbj")
+	if pbj.RuledMaxTravelMm != 110 {
+		t.Fatalf("PBJ RuledMaxTravelMm = %v, want 110", pbj.RuledMaxTravelMm)
+	}
+	if pbj.ForkLimits.MaxTravelMm != 120 {
+		t.Errorf("PBJ ForkLimits.MaxTravelMm = %v, want 120", pbj.ForkLimits.MaxTravelMm)
+	}
+	var has100, has110 bool
+	for _, opt := range pbj.ForkOptions() {
+		if opt.Fork.Travel.Mm() > 110 {
+			t.Errorf("PBJ offers %s with %v mm travel", opt.ID(), opt.Fork.Travel.Mm())
+		}
+		has100 = has100 || opt.Fork.Travel.Mm() == 100
+		has110 = has110 || opt.Fork.Travel.Mm() == 110
+	}
+	if !has100 || !has110 {
+		t.Errorf("PBJ keeps 100 mm = %v and 110 mm = %v options, want both", has100, has110)
+	}
+	if got := compatibleIDs(pbj); slices.Contains(got, "fox34_120") || slices.Contains(got, "fox34_sl_120") {
+		t.Errorf("PBJ compatible forks %v include a 120 mm fork", got)
+	}
+	// A frame with no ruling still offers its 120 mm fork.
+	if !slices.Contains(compatibleIDs(mustFrame(t, "surly-krampus")), "fox34_120") {
+		t.Error("surly-krampus lost fox34_120")
 	}
 }
 

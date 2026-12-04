@@ -45,9 +45,11 @@ func sklarPbj() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{sklarSteel485, sid100, sidD1_110, fox34_120},
+		Forks: []Fork{sklarSteel485, sid100, sidD1_110},
 		// travel: Matt's ruling; Sklar's 485 mm sold fork
 		ForkLimits: ForkLimits{MaxTravelMm: 120, RigidReferenceA2cMm: 485},
+		// travel: Matt's ruling (2026-12-04); Sklar's 120 mm stays in ForkLimits
+		RuledMaxTravelMm: 110,
 		// published
 		Sizes: family.sizes(
 			publishedSize{

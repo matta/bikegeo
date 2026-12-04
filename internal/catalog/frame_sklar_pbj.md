@@ -73,6 +73,13 @@ S1 FAQ, verbatim:
 - Suspension 120 mm: Sklar recommends 100 mm and calls 110 and 120 mm "fun"; Matt ruled 120 mm the maximum.
 - Rigid reference 485 mm, longest admitted 495 mm: the included Sklar fork. No rigid maximum published.
 
+## Ruled travel cap
+
+`RuledMaxTravelMm` in the catalog file, on top of `ForkLimits`.
+
+- Suspension 110 mm: Matt's ruling, 2026-12-04. The PBJ keeps Sklar's 120 mm in `ForkLimits`, but no catalog fork with more than 110 mm of travel is offered. Sklar calls 110 and 120 mm "fun" and recommends 100 mm (S1 and the footnote above); the cap is Matt's preference, not a Sklar limit.
+- The PBJ's listed forks no longer include the Fox Float 34 120 mm, which the cap would exclude. A frame may not list a fork beyond its ruled cap.
+
 ## Chart consistency
 
 **2026-12-01, this source pass.** `measureChartConsistency` on the catalog values after this pass's corrections, from a temporary test (deleted). Mismatch, rounding budget and excess per size; excess ≤ 0 passes.
