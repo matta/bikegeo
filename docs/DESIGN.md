@@ -35,12 +35,12 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 
 ### Milestone 6: Static/Dynamic Model & Rider Fit Updates
 
-- **Next:** Seatpost option fitting.
-- Show static workshop readouts alongside dynamic fit results so Matt can reproduce a candidate setup.
+- **Next:** Show static workshop readouts alongside dynamic fit results so Matt can reproduce a candidate setup.
 - On `/compare`, check a finalist with the exact fork Matt would buy or reuse, within the frame maker's fork limits.
 
 ### Deferred Follow-Ups
 
+- Seatpost option fitting: let `/compare` choose each frame's post from the catalog options, with a control to fix one post. Until then, run `/compare` once per post.
 - Enter static workshop targets on `/bike` and carry the derived dynamic targets to `/compare`. The measured Fenrir session already supplies targets for the current comparison.
 - Add the four fork scopes to `/compare` (all compatible, sold with frame, same class as sold, manufacturer-supported) and survey sold forks and fork limits across the catalog. [Fork scenario design](compare-fork-options.md)
 - Radial BB-to-saddle distance (`|BRP − BB|`) fitting when rails clamp.
