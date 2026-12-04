@@ -1,6 +1,6 @@
 # bikegeo 🚲
 
-A zero-dependency Go application that compares bicycle frames the way a fitter does. It assembles each candidate bike physically (frame, fork, headset, stem, spacers, handlebar, seatpost, saddle), finds the best-fitting build for a rider's saddle and hand-position targets, and scores it. Two interfaces share one engine: a **local web app** (`bikegeo serve`) for people, and a **JSON command line** (`bikegeo compare`, `bikegeo bike`) for agents and scripts.
+A zero-dependency Go application that compares bicycle frames the way a fitter does. It assembles each candidate bike physically (frame, fork, headset, stem, spacers, handlebar, seatpost, saddle), finds the best-fitting build for a rider's saddle and hand-position targets, and scores it. Two interfaces share one engine: a **local web app** (`bikegeo serve`) for people, and a **JSON command line** for agents and scripts.
 
 Every frame, fork, handlebar, stem, seatpost, and saddle is compiled into Go structs under [`internal/catalog/`](internal/catalog), with no data or configuration files. Each frame has a source record (`frame_<id>.md`) that lists every value gathered and where it came from.
 
@@ -37,6 +37,8 @@ Everything is a plain `GET` URL that you can bookmark or share, for example `/co
 
 `compare` and `bike` take the same URL query as the web pages and print indented JSON. `--help` lists every query key.
 
+`coverage` reports how many sampled fits each frame, size, and fork reaches around the nominal fit target. It accepts the same seatpost and targets as `compare` and keeps all builds by default. `fit_total` gives the number of sampled fits per build, and `row_count` gives the number of builds before caps. Each build includes its passing `fit_count` and a `bike_query` you can pass to `bikegeo bike`.
+
 ```bash
 ./bin/bikegeo --help
 ./bin/bikegeo compare --help
@@ -46,6 +48,9 @@ Everything is a plain `GET` URL that you can bookmark or share, for example `/co
 
 # Every size and fork row of every frame, on a 25 mm setback post:
 ./bin/bikegeo compare 'top_per_frame=0&post=setback_25'
+
+# Report fit coverage, keeping up to 10 builds and all builds tied for first:
+./bin/bikegeo coverage 'top=10&post=setback_25'
 
 # Evaluate one bike, with or without fit targets:
 ./bin/bikegeo bike

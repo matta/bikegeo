@@ -53,6 +53,7 @@ type CoverageRow struct {
 	Size    string
 	ForkID  string
 	SagPct  float64
+	Rigid   bool
 	// ScenarioPassed counts the passing fits in each scenario, in request order.
 	ScenarioPassed []int
 	// MinFrameRank and MaxFrameRank are the best and worst competition rank
@@ -169,6 +170,7 @@ func coverExpandedRow(req CoverageRequest, item expandedRow) (CoverageRow, error
 		Size:           item.size.Name,
 		ForkID:         item.fork.ID,
 		SagPct:         item.sagPct,
+		Rigid:          !item.fork.Travel.IsSuspension(),
 		ScenarioPassed: coverage.ScenarioPassed,
 		SaddleMap:      coverage.SaddleMap,
 		Directions:     coverage.Directions,

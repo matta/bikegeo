@@ -1,5 +1,5 @@
 // Coverage query parsing builds a nominal fit coverage request with the same
-// hardware as the frame ranking.
+// hardware as the frame ranking and makes each build inspectable in bikegeo bike.
 
 package query
 
@@ -16,6 +16,24 @@ import (
 type Coverage struct {
 	Post    catalog.Seatpost
 	Request compare.CoverageRequest
+}
+
+// CoverageBuild is the nominal coverage of one frame, size, and fork.
+type CoverageBuild struct {
+	FrameID   string  `json:"frame_id"`
+	Size      string  `json:"size"`
+	ForkID    string  `json:"fork_id"`
+	SagPct    float64 `json:"sag_pct"`
+	Rigid     bool    `json:"rigid"`
+	FitCount  int     `json:"fit_count"`
+	BikeQuery string  `json:"bike_query"`
+}
+
+// CoverageResult is the CLI JSON readout for a nominal coverage request.
+type CoverageResult struct {
+	FitTotal int             `json:"fit_total"` // fits sampled per build
+	RowCount int             `json:"row_count"` // builds before applying caps
+	Builds   []CoverageBuild `json:"builds"`    // kept builds, most fits first
 }
 
 // ParseCoverage parses a coverage query at the nominal target, using the
@@ -76,4 +94,37 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 			Top:          top,
 		},
 	}, nil
+}
+
+// ResolveResult reports the kept rows of the nominal comparison. With one
+// scenario, every shortlist row ties for the highest coverage, so the core's
+// shortlist followed by its dominated rows is already ordered by fit count.
+func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
+	target := c.Request.Scenarios[0]
+	values := url.Values{}
+	values.Set("post", c.Post.ID)
+	values.Set("brp_x", FormatFloat(target.BRP.X()))
+	values.Set("brp_y", FormatFloat(target.BRP.Y()))
+	values.Set("grip_x", FormatFloat(target.HandGrip.X()))
+	values.Set("grip_y", FormatFloat(target.HandGrip.Y()))
+	values.Set("fork_options", ForkOptionsSelected)
+
+	builds := make([]CoverageBuild, 0, len(result.Shortlist)+len(result.Dominated))
+	for _, rows := range [][]compare.CoverageRow{result.Shortlist, result.Dominated} {
+		for _, row := range rows {
+			values.Set("frame", row.FrameID)
+			values.Set("size", row.Size)
+			values.Set("fork", row.ForkID)
+			builds = append(builds, CoverageBuild{
+				FrameID:   row.FrameID,
+				Size:      row.Size,
+				ForkID:    row.ForkID,
+				SagPct:    row.SagPct,
+				Rigid:     row.Rigid,
+				FitCount:  row.ScenarioPassed[0],
+				BikeQuery: values.Encode(),
+			})
+		}
+	}
+	return CoverageResult{FitTotal: result.FitTotal, RowCount: result.RowCount, Builds: builds}
 }

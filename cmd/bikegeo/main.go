@@ -1,3 +1,5 @@
+// The bikegeo entry point dispatches catalog queries and starts the local web app.
+
 package main
 
 import (
@@ -23,6 +25,7 @@ import (
 const usage = `Usage:
   bikegeo serve [--port N] [--open]
   bikegeo compare [query]
+  bikegeo coverage [query]
   bikegeo bike [query]
 `
 
@@ -75,13 +78,13 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run runs the CLI with compare ranking every catalog frame.
+// run runs the CLI with every catalog frame available for comparison.
 func run(args []string, stdout, stderr io.Writer) int {
 	return runWith(query.CatalogFrames, args, stdout, stderr)
 }
 
-// runWith is run with compare ranking the frames compareFrames returns. Tests
-// pass a few catalog frames trimmed to a size or fork.
+// runWith uses compareFrames for ranking and coverage. Tests pass a few
+// catalog frames trimmed to specific sizes and forks.
 func runWith(compareFrames func() []compare.Frame, args []string, stdout, stderr io.Writer) int {
 	out, errOut := cliout.New(stdout), cliout.New(stderr)
 	return cliout.ExitCode(dispatch(compareFrames, args, out, errOut), out, errOut)
@@ -98,6 +101,8 @@ func dispatch(compareFrames func() []compare.Frame, args []string, stdout, stder
 		return runServe(args[1:], stdout, stderr)
 	case "compare":
 		return runCompare(compareFrames, args[1:], stdout, stderr)
+	case "coverage":
+		return runCoverage(compareFrames, args[1:], stdout, stderr)
 	case "bike":
 		return runBike(args[1:], stdout, stderr)
 	default:

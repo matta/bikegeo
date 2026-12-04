@@ -261,11 +261,17 @@ func newPolarCenter(target assembly.FitTarget, n FitNeighborhood) (polarCenter, 
 	brp, grip := *target.BRP, *target.HandGrip
 	saddleDistance := bb.DistanceTo(brp)
 	handDistance := brp.DistanceTo(grip)
+	if !isFinite(saddleDistance) {
+		return polarCenter{}, bounds.NewInputError(bounds.InputFitTargetBRP, "BB to BRP distance must be finite, got %v mm", saddleDistance)
+	}
+	if !isFinite(handDistance) {
+		return polarCenter{}, bounds.NewInputError(bounds.InputFitTargetGrip, "BRP to HandGrip distance must be finite, got %v mm", handDistance)
+	}
 	if saddleDistance+n.saddleDistances[0] <= 0 {
-		return polarCenter{}, fmt.Errorf("BB to BRP distance %v mm collapses at the %v mm saddle distance offset", saddleDistance, n.saddleDistances[0])
+		return polarCenter{}, bounds.NewInputError(bounds.InputFitTargetBRP, "BB to BRP distance %v mm collapses at the %v mm saddle distance offset", saddleDistance, n.saddleDistances[0])
 	}
 	if handDistance+n.handDistances[0] <= 0 {
-		return polarCenter{}, fmt.Errorf("BRP to HandGrip distance %v mm collapses at the %v mm hand distance offset", handDistance, n.handDistances[0])
+		return polarCenter{}, bounds.NewInputError(bounds.InputFitTargetGrip, "BRP to HandGrip distance %v mm collapses at the %v mm hand distance offset", handDistance, n.handDistances[0])
 	}
 	return polarCenter{
 		bb:               bb,

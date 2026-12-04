@@ -1,8 +1,19 @@
 # Slice 35a: Bare `bikegeo coverage` command
 
-Status: Planned 2026-12-04
+Status: Implemented 2026-12-04; awaiting Matt's acceptance
 Implementer: Medium — specified query and CLI wiring across a few files, reusing compare's parsing and the tested coverage core; no geometry or scoring math.
 Review: optional — no math, scoring, or package-boundary change; the one silent risk (coverage installing different hardware than compare) has its own test.
+
+## Implementation handoff
+
+- **Model and date** Codex (GPT-6), 2026-12-04.
+- **Commits** `caec81c` shares the hardware defaults, `aea07b9` parses the coverage query, and `Add bikegeo coverage` delivers the CLI and this handoff.
+- **Deviations** None. Coverage reports collapsed or non-finite fit distances as input errors so the CLI can distinguish them from internal failures.
+- **Verification** `go vet ./...`, `go test ./...`, and `make pre-commit` passed. A full-catalog CLI run returned every build in descending fit-count order, and its first `bike_query` resolved to the reported frame, size, fork, and sag in `bikegeo bike`.
+- **Parser failure checks** An alternate grid step and default cap failed the defaults test. An incremented explicit cap failed the explicit-query test. A changed spacer step failed the hardware parity test. Bypassing key checks made the rejection test receive no error for unknown and repeated keys.
+- **Result failure checks** Reversing the row groups made fit counts increase and broke the kept-row comparison. Zeroing reported sag made the bike query round trip disagree on the suspension fork. Inverting `rigid` failed both fork classifications. Disabling indentation failed the JSON output check.
+- **CLI failure checks** Removing the tied-leaders note failed the help test. Returning exit 1 for bad input and exit 2 for internal failures failed their respective tests, including the encoder write failure.
+- **Open issues** None.
 
 ## Goal
 
