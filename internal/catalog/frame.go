@@ -217,7 +217,8 @@ func (f Frame) CompatibleForks() []Fork {
 
 // ForkOptions expands CompatibleForks into concrete ForkOptions in fork and
 // variant order, leaving out variants beyond ForkLimits, each with the typical
-// lower cup it installs with.
+// lower cup it installs with. A variant keeps its multi-variant ID even when
+// the limits admit only one, so a query ID doesn't depend on the frame.
 func (f Frame) ForkOptions() []ForkOption {
 	bore, std := f.headset()
 	var out []ForkOption

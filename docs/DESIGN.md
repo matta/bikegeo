@@ -84,21 +84,6 @@ All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` 
 
 Each physical component lives in its own file under `internal/parts`, owns its local coordinate system and millimeter `Sketch` (`LocalSpan` and `LocalSegment` primitives with zero SVG/CSS knowledge), validates its own dimensions, and connects to neighbors exclusively through typed ports and `bounds.SlideJoint`s.
 
-### Fork (`internal/parts/fork.go`)
-
-- **Local coordinate system (`ForkLocal`):** origin `(0, 0)` at the crown race seat (mating `LowerCupBottom`), `+X` down the steerer axis, `+Y` forward perpendicular to the steerer (rake direction, `90°` CCW from steerer-down).
-- **Polymorphic fork family** (`parts.Fork` exports `CheckHeadset`, `AxleInFork(LoadState)`, and physical `SagStatus() (ForkTravel, float64, bool)`; `parts.PhysicalFork` embeds `Fork` and adds `Steerer() PhysicalSteerer`):
-  - `RigidFork`: physical steerer (`Straight 1-1/8"` or `Tapered`), `StaticA2cMm > 0`, finite `RakeMm`; `AxleInFork(_)` is `(StaticA2cMm, RakeMm)` in both states; `SagStatus()` returns `(TravelRigid, 0, false)`.
-  - `SuspensionFork`: physical steerer, `StaticA2cMm > 0`, closed `ForkTravel`, `SagPct ∈ [0, 100]` with dynamic `A2C > 0`; `AxleInFork(Static)` is `(StaticA2cMm, RakeMm)`, `AxleInFork(Dynamic)` is `(StaticA2cMm − Travel·SagPct/100, RakeMm)`, and `SagStatus()` returns `(Travel, SagPct, true)`.
-  - `BasisFork`: chart-basis hypothesis (no physical steerer, no travel); `CheckHeadset` accepts `LowerCupBareHeadTube` or any physical cup fitting `LowerBore`; `AxleInFork(_)` is `(BasisA2cMm, RakeMm)`; `SagStatus()` returns `(TravelRigid, 0, false)`.
-- **Closed travel classes and seated class sag:** each suspension travel class has one seated sag, the sag a rider typically runs on a fork of that travel. Forks with less travel run slightly less sag. Fitting never chooses sag and scoring never ranks it, so a fitter varies front-end height by choosing among travel classes and rigid forks. Compare places each suspension fork at its class sag. `/bike` defaults to it and accepts an explicit `sag=` override within `[0, 100]%` to inspect a real bike.
-  - `Travel100` (`100 mm`): `15%` seated sag; also unlocks `RigidClass485`.
-  - `Travel110` (`110 mm`): `15%` seated sag; also unlocks `RigidClass495`.
-  - `Travel120` (`120 mm`): `20%` seated sag; also unlocks `RigidClass495`.
-  - `Travel130` (`130 mm`): `25%` seated sag; unlocks no rigid class.
-  - A listed suspension travel can unlock a rigid stand-in class within the frame’s limits. For example, 100 mm travel unlocks the 485 mm class. Several makers use 20–30% sag for chart geometry. Fit uses seated class sag and the selected fork’s actual length.
-- **Open fork compatibility (`catalog`):** Each fork model owns its published `(StaticA2cMm, RakeMm)` variants; each variant is compatible only within the frame's `ForkLimits`, and keeps its ID when it is the only one admitted. A frame's listed forks are a minimum set: a listed rigid fork unlocks only its own `RigidClass` (`440`, `470`, `485`, `495`); a listed suspension fork unlocks its `ForkTravel` row and any stand-in rigid class above (one-way: rigid never unlocks suspension); a frame's `RigidClasses` unlocks further rigid classes. Every compatible fork must also fit the frame's `LowerBore` in a valid lower cup. Multi-variant query IDs format as `<Fork.ID>-<StaticA2cMm>x<RakeMm>`. No compatible fork may exceed the frame maker's maximum suspension travel or published axle-to-crown limit for its fork type; where the maker publishes no rigid maximum, rigid forks may run up to 10 mm (a tool heuristic, not a published limit) beyond the frame's reference rigid length. When the maker's limits are missing, informal or contradictory, ask Matt and record the ruling in the frame's source record. A suspension fork measured shorter than published is judged by its published length.
-
 ### Seatpost & Head Clamp (`internal/parts/seatpost.go`)
 
 - **Local coordinate systems:**
