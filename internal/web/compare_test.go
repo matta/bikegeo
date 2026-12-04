@@ -33,7 +33,7 @@ var havokLEnve = frameSpec{"binary-havok", "L", "enve_mountain_boost-490x44"}
 var comparePageFrames = []frameSpec{
 	{"surly-krampus", "XL", "fox34_120-534x44"},
 	{"sklar-pbj", "L", "sid_d1_110_sag15"},
-	{"seven-custom-rev2", "Custom", "sid_100-506x44"},
+	{"seven-custom-rev2", "Custom", "sid_d1_100_sag15"},
 	{"esker-hayduke", "S3", "enve_mountain_boost-492x52"},
 	{"otso-fenrir-stainless", "XL", "enve_mountain_boost-490x44"},
 	{"salsa-cutthroat", "60cm", "firestarter_deluxe_483"},
@@ -699,7 +699,7 @@ func TestBrpFitNote(t *testing.T) {
 }
 
 func TestCompareBinaryHavokGateTradeoff(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/compare?brp_x=-213.5&brp_y=713.71&grip_x=453.8&grip_y=743", frameSpec{"binary-havok", "L", "sid_100-506x44"})
+	status, doc := loadCompareDoc(t, "/compare?brp_x=-212.5&brp_y=713.71&grip_x=453.8&grip_y=743", frameSpec{"binary-havok", "L", "sid_d1_100_sag15"})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
@@ -720,11 +720,11 @@ func TestCompareBinaryHavokGateTradeoff(t *testing.T) {
 		t.Fatalf("Evaluate: %v", err)
 	}
 	saddle, hands := res.Placement.Saddle.BRP.Origin(), res.Placement.Handlebar.HandGrip.Origin()
-	missX := 453.8 + saddle.X() - (-213.5) - hands.X()
+	missX := 453.8 + saddle.X() - (-212.5) - hands.X()
 	missY := 743 + saddle.Y() - 713.71 - hands.Y()
 	// The BRP X target is just beyond rail travel, so the post rises until the
 	// miss is back on the 10 mm X gate, spending part of the 2 mm Y gate.
-	brpMissX, brpMissY := -213.5-saddle.X(), 713.71-saddle.Y()
+	brpMissX, brpMissY := -212.5-saddle.X(), 713.71-saddle.Y()
 	if math.Abs(brpMissX+10) > 0.05 || brpMissY >= 0 || brpMissY < -2 {
 		t.Errorf("BRP miss = (%.2f, %.2f) mm, want X on the -10 mm gate and Y high within 2 mm", brpMissX, brpMissY)
 	}

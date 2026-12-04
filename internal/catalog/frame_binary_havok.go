@@ -42,7 +42,7 @@ func binaryHavok() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{sid100},
+		Forks: []Fork{sidD1_100Sag15},
 		// published: 485 mm design; the 495 class stays open up to ForkLimits
 		RigidClasses: []RigidClass{RigidClass495},
 		// published 100 mm suspension correction and 485 mm rigid design length (S1)

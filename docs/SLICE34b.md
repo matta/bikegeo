@@ -1,8 +1,17 @@
 # Slice 34b: Retire `sid_100`; no SID SL
 
-Status: Planned 2026-12-04
+Status: Implemented 2026-12-04; awaiting Matt's acceptance
 Implementer: Low — catalog listing swap, pins and source records; no model change.
 Review: optional — the D1 100 entry already exists and is already offered wherever 100 mm is unlocked; this changes which fork frames list.
+
+## Implementation handoff
+
+- **Model and date:** Claude Opus 5.5, 2026-12-04.
+- **Commits:** one, retiring `sid_100`, with this handoff.
+- **Deviations:** 11 frames listed `sid_100`, not ten. Comments that counted fork models ("The 20 fork models") are reworded without counts, at Matt's request, so they can't go stale.
+- **Verification:** `make pre-commit` passes. `TestSidD1Set` now also fails if any `sid_` entry outside the five D1 entries appears, or if any of the 11 frames stops listing `sid_d1_100_sag15`.
+- **Pins and fixtures:** forks 20 to 19; fork-list placements 1154 to 1008; default frame's fork setups 16 to 14; `/bike` "all forks" builds 11984 to 10486. Tests that used `sid_100-506x44` as a generic suspension fork use `sid_d1_100_sag15`, 1.5 mm shorter: their A2C readouts drop 1.5 mm, and the Havok L's default-fork geometry pins move (wheelbase 1127.8 to 1127.2 mm, leveled reach 393.4 to 394.2 mm). The Havok gate-tradeoff test's BRP X target moves from −213.5 to −212.5 mm so it again sits just past rail travel (0.27 mm beyond the 10 mm gate at full rail).
+- **Open issues:** none.
 
 ## Goal
 

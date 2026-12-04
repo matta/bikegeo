@@ -134,7 +134,7 @@ func (o ForkOption) PhysicalForkWithA2c(staticA2cMm, sagPct float64) (parts.Phys
 	return fork, nil
 }
 
-// The 20 fork models and their variants: published, except the SID D1
+// The catalog's fork models and their variants: published, except the SID D1
 // entries, which derive from Matt's measured fork (sidD1).
 var (
 	sunliner440 = Fork{
@@ -168,10 +168,6 @@ var (
 		ID: "lithic_carbon_mountain", Name: "Lithic Carbon Mountain", Steerer: parts.PhysicalSteererTapered, RigidClass: RigidClass495,
 		Variants: []ForkVariant{{StaticA2cMm: 495, RakeMm: 44}, {StaticA2cMm: 498, RakeMm: 51.5}},
 	} // published (S6)
-	sid100 = Fork{
-		ID: "sid_100", Name: "RockShox SID 100mm", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 506, RakeMm: 44}, {StaticA2cMm: 506, RakeMm: 51}},
-	} // catalog
 	sidD1_100Sag15 = sidD1(parts.Travel100, 15)
 	sidD1_100Sag20 = sidD1(parts.Travel100, 20)
 	sidD1_110Sag15 = sidD1(parts.Travel110, 15)
@@ -208,12 +204,12 @@ var (
 	} // published (fork_fox_36_sl.md)
 )
 
-// Forks returns the 20 fork models in catalog order.
+// Forks returns the catalog's fork models in catalog order.
 func Forks() []Fork {
 	return []Fork{
 		sunliner440, surlyEcr468, firestarterDeluxe483, surlyKrampus483,
 		sklarSteel485, enveMountainBoost, lithicCarbonMountain,
-		sid100, sidD1_100Sag15, sidD1_100Sag20, sidD1_110Sag15, sidD1_110Sag20, sidD1_120Sag20, fox34SL120, pike120, fox34_120, fox36SL120,
+		sidD1_100Sag15, sidD1_100Sag20, sidD1_110Sag15, sidD1_110Sag20, sidD1_120Sag20, fox34SL120, pike120, fox34_120, fox36SL120,
 		fox34SL130, fox34_130, fox36SL130,
 	}
 }

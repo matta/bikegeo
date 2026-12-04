@@ -278,11 +278,11 @@ func TestBikeWorkbenchForkSwitchAndBasisFork(t *testing.T) {
 			wantCup:     "12.0",
 		},
 		{
-			name:        "switch rigid to SID applies SID default A2C and 15% class sag",
-			query:       "/bike?prev_fork=lithic_carbon_mountain-495x44&fork=sid_100-506x44&fork_a2c=495&cup=12&sag=0",
+			name:        "switch rigid to SID applies SID default A2C and its 15% sag",
+			query:       "/bike?prev_fork=lithic_carbon_mountain-495x44&fork=sid_d1_100_sag15&fork_a2c=495&cup=12&sag=0",
 			wantCode:    http.StatusOK,
-			wantA2C:     "491.0 mm",
-			wantForkA2C: "506.0",
+			wantA2C:     "489.5 mm",
+			wantForkA2C: "504.5",
 			wantSag:     "15.0",
 			wantCup:     "12.0",
 		},
@@ -306,16 +306,16 @@ func TestBikeWorkbenchForkSwitchAndBasisFork(t *testing.T) {
 		},
 		{
 			name:        "staying on SID honors explicit sag=0",
-			query:       "/bike?prev_fork=sid_100-506x44&fork=sid_100-506x44&cup=12&sag=0",
+			query:       "/bike?prev_fork=sid_d1_100_sag15&fork=sid_d1_100_sag15&cup=12&sag=0",
 			wantCode:    http.StatusOK,
-			wantA2C:     "506.0 mm",
-			wantForkA2C: "506.0",
+			wantA2C:     "504.5 mm",
+			wantForkA2C: "504.5",
 			wantSag:     "0.0",
 			wantCup:     "12.0",
 		},
 		{
 			name:        "staying on SID honors explicit fork_a2c=520 and sag=25",
-			query:       "/bike?prev_fork=sid_100-506x44&fork=sid_100-506x44&fork_a2c=520&cup=12&sag=25",
+			query:       "/bike?prev_fork=sid_d1_100_sag15&fork=sid_d1_100_sag15&fork_a2c=520&cup=12&sag=25",
 			wantCode:    http.StatusOK,
 			wantA2C:     "495.0 mm",
 			wantForkA2C: "520.0",
@@ -411,7 +411,7 @@ func TestBikeWorkbenchForkSwitchAndBasisFork(t *testing.T) {
 }
 
 func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
-	query := "/bike?fork=sid_100-506x44&prev_fork=sid_100-506x44&fork_a2c=515&cup=10&sag=20" +
+	query := "/bike?fork=sid_d1_100_sag15&prev_fork=sid_d1_100_sag15&fork_a2c=515&cup=10&sag=20" +
 		"&spacers=25&stem_length=80&stem_angle=7" +
 		"&post=setback_25&post_insert=150&rail_offset=-10&rail_pitch=-2"
 	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+query, nil)
@@ -461,7 +461,7 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 	}
 
 	for name, want := range map[string]string{
-		"prev_fork":   "sid_100-506x44",
+		"prev_fork":   "sid_d1_100_sag15",
 		"fork_a2c":    "515.0",
 		"cup":         "10.0",
 		"sag":         "20.0",
@@ -905,7 +905,7 @@ func TestBikeWorkbenchEveryEnabledControlIsLive(t *testing.T) {
 	}{
 		{field: "frame", val: "surly-krampus", isSelect: true},
 		{field: "size", val: "XL", isSelect: true},
-		{field: "fork", val: "sid_100-506x44", isSelect: true},
+		{field: "fork", val: "sid_d1_100_sag15", isSelect: true},
 		{field: "spacers", val: "30.0"},
 		{field: "stem_length", val: "80.0"},
 		{field: "stem_angle", val: "-12.0"},
@@ -963,9 +963,9 @@ func TestBikeWorkbenchEveryEnabledControlIsLive(t *testing.T) {
 	}
 
 	// On a suspension fork build, sag is also live and changes effective A2C.
-	sidDoc := loadBikeDoc(t, "/bike?fork=sid_100-506x44&cup=12&sag=20")
-	if got := strings.TrimSpace(sidDoc.Find(`[data-metric="effective-a2c"]`).Text()); got != "486.0 mm" {
-		t.Fatalf("initial SID effective-a2c = %q, want 486.0 mm", got)
+	sidDoc := loadBikeDoc(t, "/bike?fork=sid_d1_100_sag15&cup=12&sag=20")
+	if got := strings.TrimSpace(sidDoc.Find(`[data-metric="effective-a2c"]`).Text()); got != "484.5 mm" {
+		t.Fatalf("initial SID effective-a2c = %q, want 484.5 mm", got)
 	}
 	rec, nextSidDoc := submitForm(t, sidDoc, map[string]string{"sag": "15"})
 	if rec.Code != http.StatusOK {
@@ -974,8 +974,8 @@ func TestBikeWorkbenchEveryEnabledControlIsLive(t *testing.T) {
 	if got, _ := nextSidDoc.Find(`input[name="sag"]`).Attr("value"); got != "15.0" {
 		t.Errorf("sag input after submit = %q, want 15.0", got)
 	}
-	if got := strings.TrimSpace(nextSidDoc.Find(`[data-metric="effective-a2c"]`).Text()); got != "491.0 mm" {
-		t.Errorf("SID effective-a2c after sag=15 = %q, want 491.0 mm", got)
+	if got := strings.TrimSpace(nextSidDoc.Find(`[data-metric="effective-a2c"]`).Text()); got != "489.5 mm" {
+		t.Errorf("SID effective-a2c after sag=15 = %q, want 489.5 mm", got)
 	}
 }
 
@@ -2560,14 +2560,14 @@ func assertSelectedForkOptions(t *testing.T, doc *goquery.Document, want string)
 func TestBikeWorkbenchForkOptionsDefaultKeepsSubmittedFork(t *testing.T) {
 	for _, tc := range []struct{ name, query, fork string }{
 		{"rigid", "", "Lithic Carbon Mountain (495/44)"},
-		{"suspension", "&fork=sid_100-506x44&sag=25", "RockShox SID 100mm, 25% sag (481/44)"},
+		{"suspension", "&fork=sid_d1_100_sag15&sag=25", "RockShox SID D1 100mm, 15% sag (from Matt's fork), 25% sag (479.5/44)"},
 		{"Basis", "&fork=basis", "Chart Basis Fork (495/51)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := loadBikeDoc(t, "/bike?brp=off"+tc.query)
 			options := doc.Find(`select[name="fork_options"] option`)
-			if options.Length() != 2 || options.Eq(1).Text() != "All 16 fork setups" {
-				t.Errorf("fork_options options = %v, want Selected fork only and All 16 fork setups", options.Map(func(_ int, option *goquery.Selection) string { return option.Text() }))
+			if options.Length() != 2 || options.Eq(1).Text() != "All 14 fork setups" {
+				t.Errorf("fork_options options = %v, want Selected fork only and All 14 fork setups", options.Map(func(_ int, option *goquery.Selection) string { return option.Text() }))
 			}
 			assertSelectedForkOptions(t, doc, "selected")
 			if got := doc.Find("[data-build-evaluated]").Text(); got != "749" {
@@ -2644,8 +2644,8 @@ func assertBuildRowsShowRanking(t *testing.T, doc *goquery.Document, raw string)
 func TestBikeWorkbenchFitsBuildsAcrossAllForks(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?fork_options=all&brp=off&view=stem")
 	evaluated := doc.Find("[data-build-evaluated]")
-	if got := evaluated.Text(); got != "11984" {
-		t.Errorf("evaluated = %q, want 11984", got)
+	if got := evaluated.Text(); got != "10486" {
+		t.Errorf("evaluated = %q, want 10486", got)
 	}
 	if got := evaluated.Parent().Text(); !strings.Contains(got, "fork, stem, and spacer combinations") || !strings.Contains(got, "The saddle is refitted for each fork.") {
 		t.Errorf("build count note = %q", got)
@@ -3149,7 +3149,7 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 		}
 	})
 	t.Run("switch to esker-hayduke from sid falls back to pike", func(t *testing.T) {
-		sidDoc := loadBikeDoc(t, "/bike?fork=sid_100-506x44&cup=12&sag=20")
+		sidDoc := loadBikeDoc(t, "/bike?fork=sid_d1_100_sag15&cup=12&sag=20")
 		rec, next := submitForm(t, sidDoc, map[string]string{"frame": "esker-hayduke", "stem_length": "80"})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200", rec.Code)
@@ -3195,7 +3195,7 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 		}
 	})
 	t.Run("switch to salsa-cutthroat keeps the shared fork", func(t *testing.T) {
-		sid := loadBikeDoc(t, "/bike?fork=sid_100-506x44&cup=12&sag=25")
+		sid := loadBikeDoc(t, "/bike?fork=sid_d1_100_sag15&cup=12&sag=25")
 		rec, next := submitForm(t, sid, map[string]string{"frame": "salsa-cutthroat"})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200", rec.Code)
@@ -3203,8 +3203,8 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 		if got := selectedValue(next, "size"); got != "56cm" {
 			t.Errorf("selected size = %q, want 56cm", got)
 		}
-		if got := selectedValue(next, "fork"); got != "sid_100-506x44" {
-			t.Errorf("selected fork = %q, want sid_100-506x44", got)
+		if got := selectedValue(next, "fork"); got != "sid_d1_100_sag15" {
+			t.Errorf("selected fork = %q, want sid_d1_100_sag15", got)
 		}
 		if got := inputValue(next, "cup"); got != "1.0" {
 			t.Errorf("IS52 cup = %q, want 1.0", got)
@@ -3242,8 +3242,8 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 func TestBikeSlidingDropoutsAndUnpublishedWheelbase(t *testing.T) {
 	physical := loadBikeDoc(t, "/bike?frame=binary-havok&size=L")
 	for name, want := range map[string]string{
-		"wheelbase": "1127.8 mm", "rear-center": "455.1 mm", "leveled-reach": "393.4 mm",
-		"leveled-stack": "658.8 mm", "ett": "587.3 mm", "delta-pitch": "+0.40°",
+		"wheelbase": "1127.2 mm", "rear-center": "455.0 mm", "leveled-reach": "394.2 mm",
+		"leveled-stack": "658.3 mm", "ett": "587.1 mm", "delta-pitch": "+0.33°",
 	} {
 		if got := metricText(physical, name); got != want {
 			t.Errorf("physical %s = %q, want %q", name, got, want)

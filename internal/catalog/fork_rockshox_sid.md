@@ -21,14 +21,21 @@ Matt's ruling, 2026-12-04: every SID D1 entry derives from his own fork as it re
 - **Sags.** Each entry is one travel at one seated sag, named `sid_d1_TTT_sagSS`. 100 and 110 mm come at 15% and 20%; 120 mm at 20% only (Matt's ruling, 2026-12-04). Matt's measured 16 mm at 110 mm (HM2) is 14.5%, 0.5 mm from the 15% entry; `/bike` accepts `sag=14.5` to match it.
 - **Removed 2026-12-04:** the published-length `sid_d1_110` (521 mm), `sid_d1_110_fenrir` and its sag entries (now the `sid_d1_110_*` entries), the 100 mm `sid_d1_100_fenrir*` entries, and `sid_120` (530 and 534 mm, generation and source unverified).
 
+## No SID SL (Matt's ruling, 2026-12-04)
+
+The catalog models no SID SL, and `sid_100` is retired. Reviewed at ingestion:
+
+- **SID SL E1** (`FS-SIDS-SEL3-E1` and the other E1 SL trims): RockShox lists 511 mm at 100 mm and 521 mm at 110 mm, 44 mm offset, a DebonAir+ spring, 32 mm upper tubes. These are the SID D1's lengths, offset and spring. [2027 RockShox Front Suspension Specifications, p. 23](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2027-front-suspension-specifications.pdf#page=23)
+- **Older SID SL D1** (`FS-SIDS-*-D1`): 506 mm at 100 mm, 516 mm at 110 mm, 44 mm offset, a DebonAir spring. [2024 specifications, p. 24](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2024-front-suspension-specifications.pdf#page=24) (100 mm only) · [2025 specifications, p. 23](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2025-front-suspension-specifications.pdf#page=23)
+- **Why none:** an SL E1 entry at RockShox's lengths would be the D1 at the published figure, the second length the catalog no longer keeps. If it rests short like Matt's D1, it lands on the D1 entries. Nobody has measured an SL, so an entry would add a duplicate or a guess. The older SL D1 differs from the D1 entries by 1.5 mm.
+- **Retired `sid_100`:** its 506 × 44 mm variant was the older SID SL D1 at 100 mm; its 506 × 51 mm variant was the 2017 29-inch SID with the 51 mm offset option ([2017 RockShox specifications, SID table](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2017-front-suspension-oil-air-coil-specifications-french.pdf)). Frames that listed it list `sid_d1_100_sag15`. No 100 mm suspension fork with a 51 mm offset remains.
+
 ## SID variants in the catalog
 
-The identifiers in [forks.go](forks.go) group forks by travel. A model year and wheel size matter when choosing a specification for a particular fork.
+The catalog's SIDs are exactly these D1 entries. The identifiers in [forks.go](forks.go) group forks by travel. A model year and wheel size matter when choosing a specification for a particular fork.
 
 - **`sid_d1_100_sag15`:** 100 mm travel, 504.5 mm static, 44 mm offset, 15% sag (dynamic 489.5 mm). Derived from Matt's fork.
 - **`sid_d1_100_sag20`:** 100 mm travel, 504.5 mm static, 44 mm offset, 20% sag (dynamic 484.5 mm). Derived from Matt's fork.
 - **`sid_d1_110_sag15`:** 110 mm travel, 514.5 mm static, 44 mm offset, 15% sag (dynamic 498.0 mm). Matt's fork as measured. [Session values](../measurements/fenrir.go)
 - **`sid_d1_110_sag20`:** 110 mm travel, 514.5 mm static, 44 mm offset, 20% sag (dynamic 492.5 mm). Matt's fork as measured. [Session values](../measurements/fenrir.go)
 - **`sid_d1_120_sag20`:** 120 mm travel, 524.5 mm static, 44 mm offset, 20% sag (dynamic 500.5 mm). Derived from Matt's fork.
-- **`sid_100`:** 100 mm travel, 506 mm axle to crown, 44 mm offset. Matches the 29-inch SID **SL** Ultimate 3P, `FS-SIDS-ULT3-D1`, with 32 mm upper tubes. [2024 RockShox specifications, p. 24](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2024-front-suspension-specifications.pdf#page=24)
-- **`sid_100`:** 100 mm travel, 506 mm axle to crown, 51 mm offset. Matches the 2017 29-inch SID with a 15 × 100 mm axle and the 51 mm offset option. [2017 RockShox specifications, SID table](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2017-front-suspension-oil-air-coil-specifications-french.pdf)

@@ -63,7 +63,7 @@ S1 "Key features", verbatim:
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: standard published (S1); 12 mm stack illustrative.
 - BasisFork 512 mm, 44 mm offset: the A2C matches S2's Fork Length; 44 mm is one end of S2's offset range. The catalog comment's "120 mm fork at 15% sag" story is legacy and conflicts with S1's "unsagged" note (Discrepancy 1).
 - BasisLowerCup EC44 10 mm: hypothesis (legacy); unsourced.
-- Forks `fox34_120`, `sid100`: catalog.
+- Forks `fox34_120`, `sidD1_110Sag15`, `sidD1_100Sag15`: catalog (`sidD1_100Sag15` in place of `sid100`, retired 2026-12-04).
 - ChartPrecision: legacy, inferred from printed digits.
 - Year 2026: S2's file name.
 

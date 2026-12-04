@@ -58,9 +58,9 @@ func TestForkProblemsCatchOwnSagMistakes(t *testing.T) {
 	if !ok {
 		t.Fatal("surly_krampus_483 missing from catalog")
 	}
-	suspension, ok := forkByID("sid_100")
+	suspension, ok := forkByID("sid_d1_100_sag15")
 	if !ok {
-		t.Fatal("sid_100 missing from catalog")
+		t.Fatal("sid_d1_100_sag15 missing from catalog")
 	}
 	rigid.SeatedSagPctOverride = 15
 	if got := forkProblems(rigid); len(got) != 1 || !strings.Contains(got[0], "rigid fork") {
@@ -78,16 +78,16 @@ func TestForkProblemsCatchOwnSagMistakes(t *testing.T) {
 
 // TestEffectiveSeatedSagPct checks a fork's own sag replaces its travel class's.
 func TestEffectiveSeatedSagPct(t *testing.T) {
-	fork, ok := forkByID("sid_100")
+	fork, ok := forkByID("pike_120")
 	if !ok {
-		t.Fatal("sid_100 missing from catalog")
+		t.Fatal("pike_120 missing from catalog")
 	}
-	if got := fork.EffectiveSeatedSagPct(); got != 15 {
-		t.Errorf("100 mm fork with no own sag = %v%%, want its class's 15", got)
-	}
-	fork.SeatedSagPctOverride = 20
 	if got := fork.EffectiveSeatedSagPct(); got != 20 {
-		t.Errorf("100 mm fork with own sag 20 = %v%%, want 20", got)
+		t.Errorf("120 mm fork with no own sag = %v%%, want its class's 20", got)
+	}
+	fork.SeatedSagPctOverride = 25
+	if got := fork.EffectiveSeatedSagPct(); got != 25 {
+		t.Errorf("120 mm fork with own sag 25 = %v%%, want 25", got)
 	}
 	rigid, _ := forkByID("surly_krampus_483")
 	if got := rigid.EffectiveSeatedSagPct(); got != 0 {
@@ -95,11 +95,11 @@ func TestEffectiveSeatedSagPct(t *testing.T) {
 	}
 }
 
-// TestForks checks the 20 fork models, their variants, IDs, and physical steerers.
+// TestForks checks the catalog's fork models, their variants, IDs, and physical steerers.
 func TestForks(t *testing.T) {
 	forks := catalog.Forks()
-	if len(forks) != 20 {
-		t.Fatalf("got %d forks, want 20", len(forks))
+	if len(forks) != 19 {
+		t.Fatalf("got %d forks, want 19", len(forks))
 	}
 	for _, id := range []string{"rigid_483", "rigid_485", "rigid_490", "rigid_500", "rigid_510"} {
 		if _, ok := forkByID(id); ok {
