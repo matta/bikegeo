@@ -4,7 +4,7 @@
 
 The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking before Matt uses it to specify a custom frame. It has three outcomes:
 
-1. **Clear nomenclature.** Every concept that fitting depends on has one plain-English meaning, one name, and one owner in [`DESIGN.md`](../DESIGN.md) and the code. A name is settled only after its meaning has been discussed and ruled.
+1. **Clear nomenclature.** Every concept that fitting depends on has one plain-English meaning, one name, and one owner in the code. A name is settled only after its meaning has been discussed and ruled.
 2. **Understood correctness.** Each claim about placement, fitting, or ranking comes with its premises and the evidence behind it. Where the mathematics allows, that evidence is a proof.
 3. **A physical check on Matt’s Otso Fenrir.** Matt can measure his unsagged Fenrir with a tape measure and level and compare the results with the model’s placement of the same installed bike. Agreement within the stated measurement uncertainty, or a documented reason for disagreement, validates the frame model he owns.
 
@@ -46,7 +46,7 @@ Fit gates referenced throughout are the `FitGate*` constants and `fitBoundTolMm`
 
 Follow the naming rules in [`AGENTS.md`](../../AGENTS.md). Define what something is and does in plain English, and discuss it with Matt, before proposing a name.
 
-- **Working glossary.** The Stage 1 note keeps a glossary of current terms and meanings, and [`DESIGN.md`](../DESIGN.md) stays the single source of truth for confirmed `Q#` rulings.
+- **Working glossary.** The Stage 1 note keeps a glossary of current terms and meanings, and confirmed rulings live where they take effect: in code, doc comments, or tests.
 - **Renaming.** A rename of code, form, URL, or CLI follows a ruling and lands as a dedicated slice or commit under [`WORKFLOW.md`](../WORKFLOW.md), separate from behavior changes, so it is easy to review.
 - Q170 keeps the name `SitBones` for the physical saddle support reference (Matt dropped the planned rename to SIT on 2026-12-01) and `SitBonesToGripRiseMm` (the "Grip rise vs SitBones" readout on `/bike`) for the vertical distance to HB. See [Rider fit provenance](../RIDER_FIT.md).
 
@@ -111,10 +111,10 @@ If a chart appears to pass axle height and wheelbase only under incompatible per
 
 Keep each stage note concise and focused on substance rather than process bookkeeping:
 
-1. **Scope and premises.** State the physical inputs, coordinate axes, load state, and `Q#` rulings relied on.
+1. **Scope and premises.** State the physical inputs, coordinate axes, load state, and rulings relied on.
 2. **Physical and mathematical check.** Derive what must hold in plain text or inline code math, labeled with its [kind of evidence](#kinds-of-evidence), and call out any **Assumed** premise.
 3. **Code check and tests.** Use temporary `scratch_*_test.go` tests for one-off numerical probes (recording exact inputs and outputs before deleting the scratch file per [`AGENTS.md`](../../AGENTS.md)). When a claim establishes a lasting invariant or catches a bug, cover it with a committed `_test.go` test.
 4. **Defects vs. model changes.**
    - **Small localized bug:** fix it directly with a committed regression test and pass `make pre-commit`.
-   - **Multi-commit change or physical/fitting redesign:** record the ruling as a `Q#` in `DESIGN.md` and schedule it as a slice in Phase 2 under [`WORKFLOW.md`](../WORKFLOW.md).
+   - **Multi-commit change or physical/fitting redesign:** add it to the [`DESIGN.md`](../DESIGN.md) roadmap and schedule it as a slice in Phase 2 under [`WORKFLOW.md`](../WORKFLOW.md); the ruling lands in code with the slice.
 5. **Handoff.** End the active stage note with a brief summary of what is settled, any ruling or measurement needed from Matt, and the next question to tackle.
