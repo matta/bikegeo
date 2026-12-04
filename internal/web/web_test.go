@@ -2690,7 +2690,9 @@ func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
 		}
 	}
 	best := builds[0]
-	wantMiss := fmt.Sprintf("(%+.1f, %+.1f) mm", best.Score.BrpMissXMm, best.Score.BrpMissYMm)
+	// The saddle meets the BRP target height, so the Y miss is rounding noise
+	// whose sign differs between architectures.
+	wantMiss := fmt.Sprintf("(%+.1f, %+.1f) mm", cleanZero(best.Score.BrpMissXMm, 0.05), cleanZero(best.Score.BrpMissYMm, 0.05))
 	if got := buildCell(doc.Find(`tr[data-build-rank="1"]`), "brp-miss"); got != wantMiss {
 		t.Errorf("row 1 BRP miss = %q, want %q", got, wantMiss)
 	}

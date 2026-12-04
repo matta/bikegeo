@@ -1,4 +1,4 @@
-.PHONY: all fix fmt vet lint boundary unsafe-entry deadcode md-links test check pre-commit bench profile build serve watch clean
+.PHONY: all fix fmt vet lint lint-install boundary unsafe-entry deadcode md-links test check pre-commit bench profile build serve watch clean
 
 export PATH := $(HOME)/go/bin:$(PATH)
 
@@ -43,12 +43,15 @@ unsafe-entry:
 # as new as go.mod's.
 GOLANGCI_LINT_VERSION := 2.15.0
 
+# Install the pinned release with the official script, as CI does.
+lint-install:
+	curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b "$$(go env GOPATH)/bin" v$(GOLANGCI_LINT_VERSION)
+
 lint:
 	@have="$$(golangci-lint version --short 2>/dev/null || true)"; \
 	if [ "$${have#v}" != "$(GOLANGCI_LINT_VERSION)" ]; then \
 	  echo "lint: need golangci-lint $(GOLANGCI_LINT_VERSION), found '$${have:-none}'"; \
-	  echo "  brew install golangci-lint, or the official release script:"; \
-	  echo "  curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b \"\$$(go env GOPATH)/bin\" v$(GOLANGCI_LINT_VERSION)"; \
+	  echo "  run 'make lint-install', or brew install golangci-lint"; \
 	  exit 1; \
 	fi
 	golangci-lint run ./...

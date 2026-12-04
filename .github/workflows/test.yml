@@ -20,6 +20,9 @@ jobs:
     - name: Verify dependencies
       run: go mod verify
 
+    - name: Install golangci-lint
+      run: make lint-install
+
     - name: Check
       run: make check
 
