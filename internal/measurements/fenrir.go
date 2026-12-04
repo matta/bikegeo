@@ -29,6 +29,9 @@ type FenrirSession struct {
 	// published offset.
 	ForkStaticA2cMm float64
 	ForkRakeMm      float64
+	// ForkSeatedSagMm is how far the fork compresses at Matt's seated sag, in
+	// millimeters of travel (Phase 1).
+	ForkSeatedSagMm float64
 }
 
 // Static landmarks solved by the converged least-squares survey of every
@@ -126,6 +129,7 @@ func fenrirSession() (FenrirSession, error) {
 		Seatpost:        post,
 		ForkStaticA2cMm: fenrirForkA2cMm,
 		ForkRakeMm:      fenrirForkRakeMm,
+		ForkSeatedSagMm: fenrirForkSeatedSag,
 	}, nil
 }
 

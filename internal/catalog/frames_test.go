@@ -341,8 +341,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 1068 || bases != 112 {
-		t.Errorf("got %d fork-list and %d basis placements, want 1068 and 112", placements, bases)
+	if placements != 1134 || bases != 112 {
+		t.Errorf("got %d fork-list and %d basis placements, want 1134 and 112", placements, bases)
 	}
 }
 

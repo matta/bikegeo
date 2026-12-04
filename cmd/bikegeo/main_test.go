@@ -50,8 +50,9 @@ type jsonResult struct {
 					SpacersMm    float64
 				}
 				Frameset struct {
-					HeadTubeTop jsonPose
-					FrontAxle   jsonPose
+					HeadTubeTop    jsonPose
+					FrontAxle      jsonPose
+					EffectiveA2cMm float64
 				}
 				Saddle struct {
 					BRP jsonPose
@@ -300,6 +301,9 @@ type jsonBike struct {
 				Settings struct {
 					RailPitchDeg float64
 				}
+				Frameset struct {
+					EffectiveA2cMm float64
+				}
 			}
 			Score struct {
 				Tier  string
@@ -482,5 +486,62 @@ func TestRunBikeHelpAndErrors(t *testing.T) {
 	code = run([]string{"bike"}, failingWriter{}, &errOut)
 	if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
 		t.Errorf("failing stdout: exit %d, stderr %q; want 1, containing \"encode JSON\"", code, errOut.String())
+	}
+}
+
+// ownSagForks are the catalog fork entries that carry their own seated sag,
+// with the dynamic axle-to-crown length each places at on the bike.
+var ownSagForks = []struct {
+	id             string
+	dynamicA2cMm   float64
+	wantSagPercent float64
+}{
+	{"sid_d1_110_fenrir_sag16mm", 498.5, 16.0 / 110 * 100}, // Matt's measured 16 mm of seated sag
+	{"sid_d1_110_fenrir_sag20", 492.5, 20},                 // 22 mm of the 110 mm travel
+}
+
+// TestRunBikeOwnSagForks checks `bikegeo bike` places each fork entry with its
+// own sag at that sag, so its ranked builds carry the expected dynamic length.
+func TestRunBikeOwnSagForks(t *testing.T) {
+	for _, tc := range ownSagForks {
+		code, stdout, stderr := runCLI("bike", "fork="+tc.id)
+		if code != 0 || stderr != "" {
+			t.Fatalf("bike fork=%s: exit %d, stderr %q", tc.id, code, stderr)
+		}
+		r := decodeBike(t, stdout)
+		if r.ForkID != tc.id || r.Builds == nil || len(r.Builds.Builds) == 0 {
+			t.Fatalf("%s: fork %q, builds %+v", tc.id, r.ForkID, r.Builds)
+		}
+		for _, build := range r.Builds.Builds {
+			assertNear(t, tc.id+" ranked build dynamic A2C", build.Placement.Frameset.EffectiveA2cMm, tc.dynamicA2cMm, 1e-9)
+		}
+	}
+}
+
+// TestRunCompareOwnSagForks checks the compare CLI ranks each fork entry with
+// its own sag at that sag.
+func TestRunCompareOwnSagForks(t *testing.T) {
+	for _, tc := range ownSagForks {
+		frames := func() []compare.Frame {
+			for _, f := range query.CatalogFrames() {
+				if f.ID == "otso-fenrir-stainless" {
+					f.Sizes = slices.DeleteFunc(f.Sizes, func(sz compare.Size) bool { return sz.Name != "L" })
+					f.Forks = slices.DeleteFunc(f.Forks, func(fk compare.Fork) bool { return fk.ID != tc.id })
+					return []compare.Frame{f}
+				}
+			}
+			panic("catalog has no otso-fenrir-stainless")
+		}
+		var out, errOut bytes.Buffer
+		if code := runWith(frames, []string{"compare", "top_per_frame=0"}, &out, &errOut); code != 0 || errOut.Len() != 0 {
+			t.Fatalf("compare %s: exit %d, stderr %q", tc.id, code, errOut.String())
+		}
+		r := decodeResult(t, out.String())
+		if len(r.Rows) != 1 {
+			t.Fatalf("%s: %d rows, want 1", tc.id, len(r.Rows))
+		}
+		row := r.Rows[0]
+		assertNear(t, tc.id+" row sag", row.SagPct, tc.wantSagPercent, 1e-9)
+		assertNear(t, tc.id+" row dynamic A2C", row.Build.Placement.Frameset.EffectiveA2cMm, tc.dynamicA2cMm, 1e-9)
 	}
 }

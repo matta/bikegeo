@@ -389,8 +389,8 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("fork_options=all")
-	if r.Builds.Evaluated != 11235 {
-		t.Errorf("all forks evaluated = %d, want 11235", r.Builds.Evaluated)
+	if r.Builds.Evaluated != 12733 {
+		t.Errorf("all forks evaluated = %d, want 12733", r.Builds.Evaluated)
 	}
 	top = r.Builds.Builds[0]
 	if top.ForkID != "fox36_sl_120" || top.Placement.Settings.SagPct != 20 {
@@ -437,6 +437,35 @@ func TestParseBikeOpenForkChoice(t *testing.T) {
 	} {
 		if _, err := query.ParseBike(mustParseQuery(t, raw)); err == nil {
 			t.Errorf("ParseBike(%q) succeeded, want an error", raw)
+		}
+	}
+}
+
+// TestParseBikeDefaultSagIsForkOwnSag checks the default sag of a fork entry
+// with its own sag is that sag, not its travel class's, on a first load and
+// when switching to the fork.
+func TestParseBikeDefaultSagIsForkOwnSag(t *testing.T) {
+	for _, tc := range []struct {
+		fork string
+		sag  float64
+	}{
+		{"sid_d1_110_fenrir_sag16mm", 16.0 / 110 * 100},
+		{"sid_d1_110_fenrir_sag20", 20},
+		{"sid_d1_110_fenrir", 15}, // no sag of its own: the 110 mm class's
+	} {
+		b := mustParseBike(t, "fork="+tc.fork)
+		assertNear(t, tc.fork+" default sag", b.Params.SagPct, tc.sag, 1e-9)
+		b = mustParseBike(t, "prev_fork=lithic_carbon_mountain-495x44&fork="+tc.fork+"&sag=0")
+		assertNear(t, tc.fork+" sag after switching to it", b.Params.SagPct, tc.sag, 1e-9)
+		found := false
+		for _, opt := range mustParseBike(t, "").ForkOptions() {
+			if opt.ForkOption.ID() == tc.fork {
+				found = true
+				assertNear(t, tc.fork+" ranked option sag", opt.SagPct, tc.sag, 1e-9)
+			}
+		}
+		if !found {
+			t.Errorf("%s is not among the default frame's fork options", tc.fork)
 		}
 	}
 }

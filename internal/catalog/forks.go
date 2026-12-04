@@ -144,7 +144,7 @@ func (o ForkOption) PhysicalForkWithA2c(staticA2cMm, sagPct float64) (parts.Phys
 	return fork, nil
 }
 
-// The 18 fork models and their variants: published, except Matt's SID as
+// The 20 fork models and their variants: published, except Matt's SID as
 // measured on his Fenrir.
 var (
 	sunliner440 = Fork{
@@ -198,6 +198,30 @@ var (
 			PublishedA2cMm: 521,
 		}},
 	} // measured (fork_rockshox_sid.md)
+	// The same measured SID held at Matt's measured 16 mm of seated sag (HM2),
+	// which is 14.5% of the 110 mm travel, against the 15% sag of the entry
+	// above. The sag is read from the session record so it is written once.
+	sidD1_110FenrirSag16mm = Fork{
+		ID: "sid_d1_110_fenrir_sag16mm", Name: "RockShox SID D1 110mm, as measured on Matt's Fenrir, seated at 16 mm", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
+		Variants: []ForkVariant{{
+			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
+			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
+			// published SID D1 110 length, as on sidD1_110
+			PublishedA2cMm: 521,
+		}},
+		SeatedSagPctOverride: measurements.Fenrir2026_11_30().ForkSeatedSagMm / parts.Travel110.Mm() * 100,
+	} // measured (fork_rockshox_sid.md)
+	// The same measured SID held at 20% seated sag, 22 mm of the 110 mm travel.
+	sidD1_110FenrirSag20 = Fork{
+		ID: "sid_d1_110_fenrir_sag20", Name: "RockShox SID D1 110mm, as measured on Matt's Fenrir, seated at 20%", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
+		Variants: []ForkVariant{{
+			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
+			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
+			// published SID D1 110 length, as on sidD1_110
+			PublishedA2cMm: 521,
+		}},
+		SeatedSagPctOverride: 20,
+	} // measured (fork_rockshox_sid.md)
 	fox34SL120 = Fork{
 		ID: "fox34_sl_120", Name: "Fox 34 SL 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 530.5, RakeMm: 44}},
@@ -232,12 +256,12 @@ var (
 	} // published (fork_fox_36_sl.md)
 )
 
-// Forks returns the 18 fork models in catalog order.
+// Forks returns the 20 fork models in catalog order.
 func Forks() []Fork {
 	return []Fork{
 		sunliner440, surlyEcr468, firestarterDeluxe483, surlyKrampus483,
 		sklarSteel485, enveMountainBoost, lithicCarbonMountain,
-		sid100, sidD1_110, sidD1_110Fenrir, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
+		sid100, sidD1_110, sidD1_110Fenrir, sidD1_110FenrirSag16mm, sidD1_110FenrirSag20, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
 		fox34SL130, fox34_130, fox36SL130,
 	}
 }

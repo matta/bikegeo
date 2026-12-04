@@ -833,3 +833,26 @@ func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 		t.Errorf("unexpected warning for the selected rail offset")
 	}
 }
+
+// TestCompareRowPlacesForkAtItsOwnSag checks a /compare row for a fork entry
+// with its own sag shows the fork at that sag's dynamic length, and that its
+// inspect link opens the same bike.
+func TestCompareRowPlacesForkAtItsOwnSag(t *testing.T) {
+	for _, tc := range []struct {
+		fork    string
+		forkDim string
+	}{
+		{"sid_d1_110_fenrir_sag16mm", "(498.5/44)"},
+		{"sid_d1_110_fenrir_sag20", "(492.5/44)"},
+	} {
+		status, doc := loadCompareDoc(t, "/compare", frameSpec{"otso-fenrir-stainless", "L", tc.fork})
+		if status != http.StatusOK {
+			t.Fatalf("%s: GET /compare status = %d", tc.fork, status)
+		}
+		assertCompareRowShowsBike(t, doc, 1)
+		got := strings.TrimSpace(doc.Find(`tr[data-compare-rank="1"] [data-compare-cell="fork"]`).Text())
+		if !strings.HasSuffix(got, tc.forkDim) {
+			t.Errorf("%s: fork cell = %q, want it to end with %s", tc.fork, got, tc.forkDim)
+		}
+	}
+}

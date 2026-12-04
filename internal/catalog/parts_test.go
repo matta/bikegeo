@@ -95,11 +95,11 @@ func TestEffectiveSeatedSagPct(t *testing.T) {
 	}
 }
 
-// TestForks checks the 18 fork models, their variants, IDs, and physical steerers.
+// TestForks checks the 20 fork models, their variants, IDs, and physical steerers.
 func TestForks(t *testing.T) {
 	forks := catalog.Forks()
-	if len(forks) != 18 {
-		t.Fatalf("got %d forks, want 18", len(forks))
+	if len(forks) != 20 {
+		t.Fatalf("got %d forks, want 20", len(forks))
 	}
 	for _, id := range []string{"rigid_483", "rigid_485", "rigid_490", "rigid_500", "rigid_510"} {
 		if _, ok := forkByID(id); ok {
