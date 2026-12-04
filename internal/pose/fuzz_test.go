@@ -134,3 +134,29 @@ func FuzzAdvanceDistance(f *testing.F) {
 		}
 	})
 }
+
+// FuzzDecomposeAlongRebuilds checks that the coefficients DecomposeAlong
+// returns rebuild the vector it was given. Nearly parallel headings give large
+// coefficients, so the tolerance grows with them.
+func FuzzDecomposeAlongRebuilds(f *testing.F) {
+	f.Add(1.0, 1.0, 0.0, 90.0)
+	f.Add(-4.3, 5.5, 73.5, 163.5)
+	f.Add(1e5, -1e5, -1e4, 1e4-0.5)
+	f.Fuzz(func(t *testing.T, dX, dY, headingADeg, headingBDeg float64) {
+		if !fuzzInRange(fuzzMaxMm, dX, dY) || !fuzzInRange(fuzzMaxDeg, headingADeg, headingBDeg) {
+			t.Skip("input outside the fuzzed domain")
+		}
+		v := testWorldMint.Vector(dX, dY)
+		headingA := testWorldMint.Heading(pose.Deg(headingADeg))
+		headingB := testWorldMint.Heading(pose.Deg(headingBDeg))
+		a, b, ok := pose.DecomposeAlong(v, headingA, headingB)
+		if !ok {
+			t.Skip("parallel headings have no decomposition")
+		}
+		rebuilt := pose.Along(headingA, a).Add(pose.Along(headingB, b))
+		tol := 1e-9 * (1 + math.Abs(dX) + math.Abs(dY) + math.Abs(a) + math.Abs(b))
+		if !near(rebuilt.X(), dX, tol) || !near(rebuilt.Y(), dY, tol) {
+			t.Fatalf("rebuilt = (%v, %v), want (%v, %v) (a %v, b %v, tol %v)", rebuilt.X(), rebuilt.Y(), dX, dY, a, b, tol)
+		}
+	})
+}
