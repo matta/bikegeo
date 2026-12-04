@@ -55,3 +55,29 @@ func FuzzTransformRoundTrip(f *testing.F) {
 		}
 	})
 }
+
+// FuzzComposeMatchesSteps checks that a composed transform maps a point where
+// applying its two parts in turn does.
+func FuzzComposeMatchesSteps(f *testing.F) {
+	f.Add(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0)
+	f.Add(10.0, 350.0, 90.0, 400.0, 600.0, 73.5, -12.0, 30.0)
+	f.Add(-1e5, 1e5, -1e4, 1e5, -1e5, 1e4, 1e5, -1e5)
+	f.Fuzz(func(t *testing.T, innerX, innerY, innerDeg, outerX, outerY, outerDeg, pX, pY float64) {
+		if !fuzzInRange(fuzzMaxMm, innerX, innerY, outerX, outerY, pX, pY) || !fuzzInRange(fuzzMaxDeg, innerDeg, outerDeg) {
+			t.Skip("input outside the fuzzed domain")
+		}
+		cradleToPost := cradleLocalMint.UnsafeTransform(postLocal, postLocalMint.Point(innerX, innerY), pose.Deg(innerDeg))
+		postToWorld := postLocalMint.UnsafeTransform(testWorld, testWorldMint.Point(outerX, outerY), pose.Deg(outerDeg))
+		p := cradleLocalMint.Point(pX, pY)
+		tol := 1e-9 * (1 + math.Abs(innerX) + math.Abs(innerY) + math.Abs(outerX) + math.Abs(outerY) + math.Abs(pX) + math.Abs(pY))
+
+		composed := pose.Compose(cradleToPost, postToWorld).ApplyPoint(p)
+		stepped := postToWorld.ApplyPoint(cradleToPost.ApplyPoint(p))
+		if composed.CoordinateSystem() != testWorld {
+			t.Fatalf("composed transform returned a point in %v, want %v", composed.CoordinateSystem(), testWorld)
+		}
+		if !near(composed.X(), stepped.X(), tol) || !near(composed.Y(), stepped.Y(), tol) {
+			t.Fatalf("composed = (%v, %v), stepped = (%v, %v) (tol %v)", composed.X(), composed.Y(), stepped.X(), stepped.Y(), tol)
+		}
+	})
+}
