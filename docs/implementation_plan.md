@@ -9,7 +9,7 @@ Keep empirical provenance and active working plans in Markdown. Express design c
 - **Keep provenance records:** Retain manufacturer and workshop evidence (`internal/catalog/*.md`, `docs/RIDER_FIT.md`, `docs/SQLAB_SADDLE.md`, `docs/fit-audit/`). These are primary data sources, not spec duplication.
 - **Keep plans ephemeral:** Check in a slice plan (`docs/SLICE<n>.md` or active `docs/implementation_plan.md`) while the work is active, then delete it on acceptance so Git history serves as the archive.
 - **Shrink persistent prose:** Keep `docs/TESTING.md` as the testing contract and slim `docs/DESIGN.md` and `docs/WORKFLOW.md` down so agents stop cross-checking duplicate prose against code (see `docs/chat/turn01.md` at commit 6f3f90f).
-- **Thin `DESIGN.md`:** Cut it to about 60–100 lines of cross-cutting physical laws (coordinate conventions, Static/Dynamic, scoring intent) plus the Active Roadmap. Move per-package contracts into Go doc comments and tests, and edit `DESIGN.md` only when a law or roadmap item changes.
+- **Thin `DESIGN.md`:** Keep only scope (what `bikegeo` deliberately doesn't do) and the Active Roadmap. Physical laws and per-package contracts live in the Go doc comments and tests of the packages that own them.
 - **Short `WORKFLOW.md`:** Keep a lifecycle checklist (plan, atomic commits, risk-tiered review, delete the plan on acceptance). Drop the prompt bank, model-name table, and handoff template.
 - **Code wins over prose:** When a test or doc comment disagrees with behavioral prose (such as `DESIGN.md` or workflow notes), fix the code or delete the prose; never keep both and reconcile them by hand. Empirical provenance records are data, not behavioral prose—verify them against primary sources instead.
 - **Use `docs/chat` for hard design questions:** Iterate complex design issues through this cross-agent protocol, then apply the adopted outcome and archive the thread.
@@ -46,7 +46,5 @@ Stabilize and harden the Go codebase first; design module boundaries and tests s
 
 Land each stage as its own commit (or short series), each green under `make pre-commit`:
 
-- **`AGENTS.md`:** Apply "Code wins over prose" to root `AGENTS.md`. Keep rules, their reasons, and definitions the code can't carry; drop lists of current types, files, and call paths that the code already shows. Do it before the remaining `DESIGN.md` sections, so their overlap with `AGENTS.md` is easy to judge.
-- **`DESIGN.md`:** Trim it one section per commit. Move each contract a section states into the owning Go doc comment or test (or confirm it is already there) before deleting it, and repoint links from `docs/fit-audit/` and other docs. Start with sections the fit audit doesn't link to. Start slowly: the first few changes stay small and each gets Matt's review before the next begins, until he says to take bigger steps.
 - **Fuzz tests:** Add `Fuzz*` invariant tests for `pose`. Fuzz tests for `bounds`, `assembly`, and `scoring` become their own slices on the `DESIGN.md` Active Roadmap.
 - **Cleanup:** Move any rules from sections 1–4 that are not yet in code or root `AGENTS.md` to where they belong. The rules for judging and trimming statements go into a repository document on how to update `AGENTS.md`. Then delete this file.
