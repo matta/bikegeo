@@ -457,6 +457,26 @@ func TestRankRejectsInvalidForkLowerCups(t *testing.T) {
 
 // TestRankUsesForkLowerCup checks that a straight fork with ZS44 and a tapered
 // fork with EC44 each place with their own cup on one 44 mm frame.
+func TestRankUsesForkOwnSag(t *testing.T) {
+	req := fixtureRequest()
+	req.Frames = req.Frames[:1]
+	req.Frames[0].Forks[1].SeatedSagPctOverride = 25
+	ranking, err := compare.Rank(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]float64{}
+	for _, row := range ranking.Rows {
+		seen[row.ForkID] = row.SagPct
+	}
+	if got := seen[foxForkID]; got != 25 {
+		t.Errorf("fork with its own sag ranked at %v%%, want 25", got)
+	}
+	if got := seen[foxFork51ID]; got != 20 {
+		t.Errorf("fork without its own sag ranked at %v%%, want its class's 20", got)
+	}
+}
+
 func TestRankUsesForkLowerCup(t *testing.T) {
 	req := fixtureRequest()
 	req.Frames = req.Frames[:1]

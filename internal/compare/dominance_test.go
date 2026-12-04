@@ -112,9 +112,9 @@ func TestCompareCoverageRowsMatchFramesetReach(t *testing.T) {
 					t.Fatal(err)
 				}
 				row := rows[i]
-				if !slices.Equal(row.ScenarioPassed, want.ScenarioPassed) || row.SagPct != fork.Travel.SeatedSagPct() ||
+				if !slices.Equal(row.ScenarioPassed, want.ScenarioPassed) || row.SagPct != fork.EffectiveSeatedSagPct() ||
 					!reflect.DeepEqual(row.SaddleMap, want.SaddleMap) || row.Directions != want.Directions {
-					t.Errorf("row %v = %v at %v%% sag, FramesetReach says %v at %v%%", key, row.ScenarioPassed, row.SagPct, want.ScenarioPassed, fork.Travel.SeatedSagPct())
+					t.Errorf("row %v = %v at %v%% sag, FramesetReach says %v at %v%%", key, row.ScenarioPassed, row.SagPct, want.ScenarioPassed, fork.EffectiveSeatedSagPct())
 				}
 				if row.ScenarioPassed[0] > 0 {
 					anyPass = true

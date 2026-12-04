@@ -1,7 +1,9 @@
 package catalog_test
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
@@ -37,6 +39,62 @@ func rigidClassValidFor(c catalog.RigidClass, travel parts.ForkTravel) bool {
 	}
 }
 
+// forkProblems reports structural mistakes in a fork's own sag.
+func forkProblems(f catalog.Fork) []string {
+	var problems []string
+	if f.SeatedSagPctOverride < 0 || f.SeatedSagPctOverride >= 100 {
+		problems = append(problems, fmt.Sprintf("fork %q has own sag %v%%, want in [0, 100)", f.ID, f.SeatedSagPctOverride))
+	}
+	if !f.Travel.IsSuspension() && f.SeatedSagPctOverride != 0 {
+		problems = append(problems, fmt.Sprintf("rigid fork %q has own sag %v%%", f.ID, f.SeatedSagPctOverride))
+	}
+	return problems
+}
+
+// TestForkProblemsCatchOwnSagMistakes shows a rigid fork with a sag, or an
+// out-of-range sag, is caught.
+func TestForkProblemsCatchOwnSagMistakes(t *testing.T) {
+	rigid, ok := forkByID("surly_krampus_483")
+	if !ok {
+		t.Fatal("surly_krampus_483 missing from catalog")
+	}
+	suspension, ok := forkByID("sid_100")
+	if !ok {
+		t.Fatal("sid_100 missing from catalog")
+	}
+	rigid.SeatedSagPctOverride = 15
+	if got := forkProblems(rigid); len(got) != 1 || !strings.Contains(got[0], "rigid fork") {
+		t.Errorf("rigid fork with a sag: problems = %q, want one naming a rigid fork", got)
+	}
+	suspension.SeatedSagPctOverride = 100
+	if got := forkProblems(suspension); len(got) != 1 {
+		t.Errorf("sag of 100%%: problems = %q, want one", got)
+	}
+	suspension.SeatedSagPctOverride = 16
+	if got := forkProblems(suspension); len(got) != 0 {
+		t.Errorf("sag of 16%%: problems = %q, want none", got)
+	}
+}
+
+// TestEffectiveSeatedSagPct checks a fork's own sag replaces its travel class's.
+func TestEffectiveSeatedSagPct(t *testing.T) {
+	fork, ok := forkByID("sid_d1_110")
+	if !ok {
+		t.Fatal("sid_d1_110 missing from catalog")
+	}
+	if got := fork.EffectiveSeatedSagPct(); got != 15 {
+		t.Errorf("110 mm fork with no own sag = %v%%, want its class's 15", got)
+	}
+	fork.SeatedSagPctOverride = 20
+	if got := fork.EffectiveSeatedSagPct(); got != 20 {
+		t.Errorf("110 mm fork with own sag 20 = %v%%, want 20", got)
+	}
+	rigid, _ := forkByID("surly_krampus_483")
+	if got := rigid.EffectiveSeatedSagPct(); got != 0 {
+		t.Errorf("rigid fork = %v%%, want 0", got)
+	}
+}
+
 // TestForks checks the 18 fork models, their variants, IDs, and physical steerers.
 func TestForks(t *testing.T) {
 	forks := catalog.Forks()
@@ -67,6 +125,9 @@ func TestForks(t *testing.T) {
 		}
 		if !f.Travel.Valid() {
 			t.Errorf("fork %q has unsupported travel %v", f.ID, f.Travel)
+		}
+		for _, problem := range forkProblems(f) {
+			t.Error(problem)
 		}
 		if len(f.Variants) == 0 {
 			t.Errorf("fork %q has no variants", f.ID)

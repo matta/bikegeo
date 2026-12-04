@@ -106,7 +106,7 @@ func Dominates(a, b []int) bool {
 }
 
 // CompareCoverage covers every size and fork of every frame, each fork at its
-// travel class's seated sag, then splits the rows into the shortlist and the
+// seated sag, then splits the rows into the shortlist and the
 // dominated rows and prunes the dominated rows.
 func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 	if err := req.validate(); err != nil {

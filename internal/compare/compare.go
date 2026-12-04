@@ -41,12 +41,24 @@ type Fork struct {
 	ID       string
 	Travel   parts.ForkTravel
 	LowerCup parts.LowerCupSetup
+	// SeatedSagPctOverride is the sag this fork is ranked at in place of its
+	// travel class's; 0 means the class's sag.
+	SeatedSagPctOverride float64
 	// Build constructs the validated physical fork at sagPct (0 for rigid forks).
 	Build func(sagPct float64) (parts.PhysicalFork, error)
 }
 
+// EffectiveSeatedSagPct returns the sag Rank places the fork at: its own
+// override, otherwise its travel class's (0 for a rigid fork).
+func (f Fork) EffectiveSeatedSagPct() float64 {
+	if f.SeatedSagPctOverride != 0 {
+		return f.SeatedSagPctOverride
+	}
+	return f.Travel.SeatedSagPct()
+}
+
 // Request is one comparison. Rank ranks every size and fork of every frame,
-// each fork at its travel class's seated sag (0% for a rigid fork).
+// each fork at its seated sag (0% for a rigid fork).
 type Request struct {
 	Frames            []Frame
 	Wheels            assembly.WheelSetup
@@ -123,8 +135,8 @@ func (item expandedRow) wrap(err error) error {
 	return fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", item.frameID, item.size.Name, item.fork.ID, item.sagPct, err)
 }
 
-// expandRows lists every size and fork of every frame, each fork at its travel
-// class's seated sag, in declared order.
+// expandRows lists every size and fork of every frame, each fork at its seated
+// sag, in declared order.
 func expandRows(frames []Frame) []expandedRow {
 	var expanded []expandedRow
 	for _, f := range frames {
@@ -136,7 +148,7 @@ func expandRows(frames []Frame) []expandedRow {
 					sizeIndex: si,
 					fork:      fk,
 					forkIndex: fi,
-					sagPct:    fk.Travel.SeatedSagPct(),
+					sagPct:    fk.EffectiveSeatedSagPct(),
 				})
 			}
 		}

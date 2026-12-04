@@ -302,7 +302,7 @@ func TestChartAllowances(t *testing.T) {
 }
 
 // TestForkListsPlace places every size with every listed fork at its travel
-// class's seated sag, plus its basis fork.
+// effective seated sag, plus its basis fork.
 func TestForkListsPlace(t *testing.T) {
 	placements, bases := 0, 0
 	for _, f := range catalog.Frames() {
@@ -312,7 +312,7 @@ func TestForkListsPlace(t *testing.T) {
 				t.Fatalf("%s/%s InstalledFrame: %v", f.ID, s.Name, err)
 			}
 			for _, opt := range f.ForkOptions() {
-				for _, sag := range []float64{opt.Fork.Travel.SeatedSagPct()} {
+				for _, sag := range []float64{opt.Fork.EffectiveSeatedSagPct()} {
 					fork, err := opt.PhysicalFork(sag)
 					if err != nil {
 						t.Errorf("%s/%s with %s at %v%% sag: %v", f.ID, s.Name, opt.ID(), sag, err)

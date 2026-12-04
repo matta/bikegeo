@@ -138,7 +138,7 @@ func TestCatalogFrames(t *testing.T) {
 			if cf.Forks[j].Travel != opt.Fork.Travel {
 				t.Errorf("%s fork %q travel = %v, want %v", f.ID, opt.ID(), cf.Forks[j].Travel, opt.Fork.Travel)
 			}
-			fk, err := cf.Forks[j].Build(opt.Fork.Travel.SeatedSagPct())
+			fk, err := cf.Forks[j].Build(opt.Fork.EffectiveSeatedSagPct())
 			if err != nil {
 				t.Errorf("%s fork %q Build: %v", f.ID, opt.ID(), err)
 			} else if fk.Steerer() != opt.Fork.Steerer {

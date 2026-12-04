@@ -45,6 +45,20 @@ type Fork struct {
 	// whatever rigid class their listed forks unlock. Empty means any frame
 	// whose class, steerer and limits allow it.
 	FrameMaker string
+	// SeatedSagPctOverride is the seated sag this fork entry is placed at, in
+	// place of its travel class's sag; 0 means the class's sag. A rigid fork
+	// must leave it 0. Each sag is a separate entry with its own ID.
+	SeatedSagPctOverride float64
+}
+
+// EffectiveSeatedSagPct returns the seated sag the fork is placed at: its own
+// when SeatedSagPctOverride is set, otherwise its travel class's (0 for a
+// rigid fork).
+func (f Fork) EffectiveSeatedSagPct() float64 {
+	if f.SeatedSagPctOverride != 0 {
+		return f.SeatedSagPctOverride
+	}
+	return f.Travel.SeatedSagPct()
 }
 
 // RigidClass is a hand-assigned length class of commercial rigid forks.

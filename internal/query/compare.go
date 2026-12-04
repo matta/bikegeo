@@ -78,9 +78,10 @@ func CatalogFrames() []compare.Frame {
 		forks := make([]compare.Fork, len(opts))
 		for j, opt := range opts {
 			forks[j] = compare.Fork{
-				ID:       opt.ID(),
-				Travel:   opt.Fork.Travel,
-				LowerCup: opt.LowerCup,
+				ID:                   opt.ID(),
+				Travel:               opt.Fork.Travel,
+				LowerCup:             opt.LowerCup,
+				SeatedSagPctOverride: opt.Fork.SeatedSagPctOverride,
 				Build: func(sagPct float64) (parts.PhysicalFork, error) {
 					return opt.PhysicalFork(sagPct)
 				},

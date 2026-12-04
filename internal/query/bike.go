@@ -351,7 +351,7 @@ func parseBikeFork(q url.Values, b *Bike, frameSwitched bool) (a2cMm, cupMm, sag
 	}
 	b.ForkOption = opt
 
-	defaultSag := opt.Fork.Travel.SeatedSagPct()
+	defaultSag := opt.Fork.EffectiveSeatedSagPct()
 	defaultCup := opt.LowerCup.StackMm
 
 	switch {
@@ -524,12 +524,12 @@ func (b Bike) FitTarget() assembly.FitTarget {
 }
 
 // ForkOptions enumerates the frame's physical fork configurations offered to
-// build fitting, listed forks first, each once at its travel class's seated
+// build fitting, listed forks first, each once at its seated
 // sag (0% for a rigid fork) with its own cup.
 func (b Bike) ForkOptions() []BikeForkOption {
 	var out []BikeForkOption
 	for _, opt := range b.Frame.ForkOptions() {
-		out = append(out, BikeForkOption{ForkOption: opt, SagPct: opt.Fork.Travel.SeatedSagPct(), LowerCup: opt.LowerCup})
+		out = append(out, BikeForkOption{ForkOption: opt, SagPct: opt.Fork.EffectiveSeatedSagPct(), LowerCup: opt.LowerCup})
 	}
 	return out
 }
