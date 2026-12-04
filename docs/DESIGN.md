@@ -84,22 +84,6 @@ All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` 
 
 Each physical component lives in its own file under `internal/parts`, owns its local coordinate system and millimeter `Sketch` (`LocalSpan` and `LocalSegment` primitives with zero SVG/CSS knowledge), validates its own dimensions, and connects to neighbors exclusively through typed ports and `bounds.SlideJoint`s.
 
-### Seatpost & Head Clamp (`internal/parts/seatpost.go`)
-
-- **Local coordinate systems:**
-  - `SeatpostLocal`: origin `(0, 0)` at the bottom tip of the shaft, `+X` upward along the shaft centerline, `+Y` perpendicular rearward (`90°` CCW).
-  - `SeatpostCradle`: origin `(0, 0)` at the rail-clamp pivot (the transverse axis where the clamp head pivots), `+X` parallel to the shaft centerline.
-  - `RailClampLocal`: origin `(0, 0)` at the rail-clamp pivot, rotated by `railTurnFromCradle` so `+X` points forward along the clamped saddle rails; owns the post’s `ClampLengthMm` clamp-jaw footprint (`SpanRailClamp`): `30 mm` on the generic posts, `44 mm` on the stock Redshift clamp, and `45 mm` on the FAIR Drop Best.
-- **Intrinsic invariants:** `0 < MinInsertionMm ≤ MaxInsertionMm < TotalLengthMm` (guaranteeing positive head/linkage stack height `TotalLengthMm − MaxInsertionMm`), `SetbackMm ≥ 0`, `RailClampLengthMm > 0`.
-- **Concrete seatpost types** (immutable value structs satisfying `parts.Seatpost{TotalLengthMm, InsertionLimits, RailClamp}`):
-  - `RigidPost`: constant cradle at `(TotalLengthMm, SetbackMm)` in `SeatpostLocal` at `0°` relative rotation in both `Static` and `Dynamic`.
-  - `LinkagePost` (`NewLinkagePost(totalLengthMm, minInsertionMm, maxInsertionMm, staticSetbackMm, railClampLengthMm, sagAlongShaftMm, sagRearwardMm)`): static cradle at `(TotalLengthMm, StaticSetbackMm)` in `SeatpostLocal`, dynamic cradle shifted by the sag step `(sagAlongShaftMm, sagRearwardMm)`, signed along `+X` and `+Y`, at `0°` relative rotation (keeping rail pitch constant relative to the shaft through travel). Catalog dimensions, shim/illustrative assumptions, and the 20% sag vector, inferred from Redshift’s PRO dimension photo, for the 350 mm Redshift ShockStop PRO Endurance (whose rider-seated sag remains unmeasured) live in [seatpost_redshift_shockstop_pro.md](../internal/catalog/seatpost_redshift_shockstop_pro.md).
-- **Shaft mate (`MateSeatpost(socket SeatTubeSocket, post Seatpost)`):**
-  - Intersects `post.InsertionLimits()` with `socket.AllowedInsertion`; rejects incompatible pairs immediately.
-  - Exposes `InsertionJoint() bounds.SlideJoint` in `SeatTubeCollar` (`stepPerMm = (−1, 0)`). Binding `InsertionMm` places shaft coordinate `X = InsertionMm` at `(0, 0)` of `SeatTubeCollar`, so `SeatpostLocal` sits at `(−InsertionMm, 0)` in `SeatTubeCollar` (`SeatpostPlacement.ExposedMm = TotalLengthMm − InsertionMm`), and records `Insertion BoundStatus`.
-- **Head-clamp mate (`OpenRailClamp` / `ClampedRailHead` on the seatpost head):**
-  - Physically, both saddle tilt and fore-aft rail clamping are adjustments on the seatpost's head clamp. Mating `RailClampPort` with a passive `Saddle` rejects `ClampLengthMm > saddle.RailLengthMm()`, locks physical `railTurnFromCradle` (orienting `RailClampLocal`, solved via `RailTurnForWorldPitch` during dynamic fitting), and slides `SaddleLocal` along `RailClampLocal` via `RailSlideJoint` (`stepPerMm = (−1, 0)` in `RailClampLocal`) within `[−limit, +limit]` where `limit = (RailLengthMm − ClampLengthMm)/2` (positive `RailOffsetMm` slides the saddle rearward).
-
 ### Saddle (`internal/parts/saddle.go`)
 
 - **Local coordinate system (`SaddleLocal`):** origin `(0, 0)` at `RailCenter` (midpoint of the straight clamping span), `+X` forward along the rails toward the nose, `+Y` perpendicular upward (`90°` CCW).
