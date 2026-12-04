@@ -1,8 +1,16 @@
 # Slice 29: Fit Audit Stage 4 — Inverse Fitting
 
-Status: Planned 2026-12-03
+Status: Implemented 2026-12-03; awaiting review
 Implementer: High — inverse-fitting geometry proofs, boundary/clipping invariants, and counterexample grid verification
 Review: required — geometry math, boundary optimization logic, and any solver regression fixes
+
+## Implementation handoff
+
+- **Implementer.** Codex (GPT-6), 2026-12-03. Solver and regressions in `3a7fc2b`. This commit records the audit and updates the tracker.
+- **Deviations.** The production full-bike composition named `ApplyFitting` in the plan now lives in `query.Bike.Evaluate`. The audit traces that path. No change to the physical model.
+- **Verification.** `go vet ./...`, `go test ./...` and `make pre-commit` passed. The [stage note](fit-audit/04-inverse-fitting.md) records all scratch grid cases and outcomes. The scratch file was removed.
+- **Failure evidence.** Before the fixes, both priorities accepted NaN and infinite targets. Nearest reported only stem spacers at the near corner. A near-horizontal edge returned 0 mm instead of the height match at 50000 mm. On a grazing diagonal the solver returned a horizontal miss of 12.0000000012 mm despite a legal gate passage. As a negative control for the forward-build round trip, displacing the front sheet’s length probe by 1 mm produced a 1 mm forward-check error on the slack frame. The original probe was restored.
+- **Open issues.** Geometry review is required. Stage 5 owns the ranking half of T6.
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Method for auditing bikegeo fit
 
-**Stage 2 is written (2026-12-03).** The forward placement math holds, and the model's static Fenrir agrees with the measured bike (T4). Remaining Milestone 6 UI slices are deferred, so Stage 4 (inverse fitting) is next. Matt ruled that the fit targets' stated uncertainty includes how repeatably BRP can be located on the saddle. Stages 1 and 3 are ruled, and the Fenrir physical check is closed. See the [Stage 2 note](02-forward-placement.md).
+**Stage 4 is written (2026-12-03).** Saddle-to-cockpit coupling and continuous inverse fitting hold under the stated model and tolerances. Stage 5 is next for discrete ranking and sensitivity. Stages 1 and 3 are ruled. The Fenrir physical check is closed, with BRP locating repeatability included in the fit targets’ uncertainty. See the [inverse fitting audit](04-inverse-fitting.md) and [forward placement check](02-forward-placement.md).
 
 The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking before Matt uses it to specify a custom frame. It has three outcomes:
 
@@ -92,8 +92,8 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 
 Run Stages 4–5 against the post-Phase 2 implementation; Stage 6 is deferred:
 
-- **4. Inverse fitting:** Note `04-inverse-fitting.md`. Status: Next. Questions to verify on the new code: Does `fitBox` / bounded saddle and cockpit fitting satisfy the Q168 and T5 objectives across the entire legal region, including boundaries? (T6)
-- **5. Build fitting, scoring, and sensitivity:** Note `05-build-fitting-and-ranking.md`. Status: After Stage 4. Questions to verify on the new code: Does `FitBuilds` match exhaustive `ScoreBuild` ranking? Do tiers and weights behave as intended across coordinate and sag perturbations? (T6, T7)
+- **4. Inverse fitting:** [Stage 4 note](04-inverse-fitting.md). Status: Written. T5 and the continuous solver half of T6 hold under the stated model and tolerances.
+- **5. Build fitting, scoring, and sensitivity:** Note `05-build-fitting-and-ranking.md`. Status: Next. Questions to verify on the new code: Does `FitBuilds` match exhaustive `ScoreBuild` ranking? Do tiers and weights behave as intended across coordinate and sag perturbations? (T6, T7)
 - **6. End-to-end surface:** Note `06-end-to-end-surface.md`. Status: [Deferred](../DESIGN.md#deferred-follow-ups) (unless a UI/CLI label discrepancy blocks a decision). Questions to verify on the new code: Do `/compare`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions? (T1, T2)
 
 ### Stage 5 sensitivity check
