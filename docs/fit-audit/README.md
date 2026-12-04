@@ -87,7 +87,7 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 - **Done:** `/compare`, `/bike` and the CLI default to Matt's as-ridden Fenrir fit targets and the `geosolve` Fenrir clamp-to-grip handlebar (`(−58.68, +35.99) mm` static).
 - **Next:** Seatpost option fitting.
 - **Done:** `BRP.x` terminology (Q171) across `/compare`, `/bike`, CLI help and JSON, SVG labels, and project documentation. Setback denotes the seatpost dimension.
-- Static-to-dynamic target conversion and workshop readout derivation on `/bike` and `/compare` (Q159–Q160).
+- Derive static workshop readouts for dynamic fit results on `/bike` and `/compare`. General static target entry is a [deferred follow-up](../DESIGN.md#deferred-follow-ups).
 
 ### Phase 3: Audit solver, ranking, sensitivity, and surface on the new code (Stages 4–6)
 

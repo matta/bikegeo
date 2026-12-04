@@ -1,6 +1,6 @@
 # Fork scenarios on /compare
 
-Status: **Adopted** (2026-12-03). This is the agreed design for fork scenarios on `/compare`. No slice implements it yet; plan slices against it one at a time per [WORKFLOW.md](WORKFLOW.md). It replaces the provisional ideas recorded here on 2026-12-02.
+Status: **Adopted** (2026-12-03). The [active roadmap](DESIGN.md#2-active-roadmap) calls for checking a finalist with the exact fork Matt would buy or reuse. The four-way scope selector and catalog-wide survey of sold forks are deferred.
 
 ## Use cases
 
