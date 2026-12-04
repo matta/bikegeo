@@ -120,6 +120,8 @@ func (w scenarioWalk) passed() int {
 // walk tests every fit of neighborhood around center. Normalized oval
 // coordinates are linear, so each hand grip's coordinates are its BRP's plus
 // its hand offset's, and each hand offset is normalized once per scenario.
+// Neighboring fits are usually reached by the same stem, so each test tries
+// the stem that reached the last passing fit first.
 func (r FramesetReach) walk(n FitNeighborhood, center polarCenter) scenarioWalk {
 	handOffsets := make([]normalPoint, 0, n.HandCount())
 	for _, distance := range n.handDistances {
@@ -136,6 +138,7 @@ func (r FramesetReach) walk(n FitNeighborhood, center polarCenter) scenarioWalk 
 		cellPassed: make([]int, 0, n.SaddleCount()),
 		handPassed: make([]int, len(handOffsets)),
 	}
+	lastStem := 0
 	for _, angle := range n.saddleAngles {
 		for _, distance := range n.saddleDistances {
 			brp := center.brp(angle, distance)
@@ -144,7 +147,8 @@ func (r FramesetReach) walk(n FitNeighborhood, center polarCenter) scenarioWalk 
 			if reachable {
 				base := r.oval.normalize(brp.Sub(r.bb))
 				for j, hand := range handOffsets {
-					if r.handReachable(normalPoint{base.minor + hand.minor, base.major + hand.major}) {
+					if stem := r.reachingStem(normalPoint{base.minor + hand.minor, base.major + hand.major}, lastStem); stem >= 0 {
+						lastStem = stem
 						passing++
 						w.handPassed[j]++
 						if len(w.brps) == zeroSaddle && j == zeroHand {

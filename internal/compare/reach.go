@@ -313,18 +313,34 @@ func (r FramesetReach) Passes(brp, handGrip pose.Point) bool {
 }
 
 // handReachable is HandReachable for a target in normalized oval coordinates.
+func (r FramesetReach) handReachable(target normalPoint) bool {
+	return r.reachingStem(target, 0) >= 0
+}
+
+// reachingStem returns the index of a stem that places the hand grip inside
+// the fit oval centered on target, or -1 when none does. It tries the stems in
+// order starting from first and wrapping around, because neighboring targets
+// are usually reached by the same stem; the starting stem never changes
+// whether one is found.
+//
 // Along each stem's line of spacer stacks the normalized distance to the
 // target is a convex quadratic in the stack, so the nearest stack is one of
 // the two around the continuous minimum.
-func (r FramesetReach) handReachable(target normalPoint) bool {
+func (r FramesetReach) reachingStem(target normalPoint, first int) int {
 	// Written as "not inside" so a NaN target fails.
 	if !(target.minor >= r.envelopeMin.minor && target.minor <= r.envelopeMax.minor &&
 		target.major >= r.envelopeMin.major && target.major <= r.envelopeMax.major) {
-		return false
+		return -1
 	}
 	limit := assembly.FitGateGripNormalizedRadius + fitBoundTolMm
 	limitSquared := limit * limit
-	for _, base := range r.stemBases {
+	count := len(r.stemBases)
+	for tried := range count {
+		i := first + tried
+		if i >= count {
+			i -= count
+		}
+		base := r.stemBases[i]
 		dMinor, dMajor := base.minor-target.minor, base.major-target.major
 		best := -(dMinor*r.spacerPerMm.minor + dMajor*r.spacerPerMm.major) / r.spacerPerMmSquared
 		below, above := r.spacers.around(best)
@@ -333,9 +349,9 @@ func (r FramesetReach) handReachable(target normalPoint) bool {
 			minor := dMinor + stack*r.spacerPerMm.minor
 			major := dMajor + stack*r.spacerPerMm.major
 			if minor*minor+major*major <= limitSquared {
-				return true
+				return i
 			}
 		}
 	}
-	return false
+	return -1
 }
