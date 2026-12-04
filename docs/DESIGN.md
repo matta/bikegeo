@@ -84,30 +84,6 @@ All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` 
 
 Each physical component lives in its own file under `internal/parts`, owns its local coordinate system and millimeter `Sketch` (`LocalSpan` and `LocalSegment` primitives with zero SVG/CSS knowledge), validates its own dimensions, and connects to neighbors exclusively through typed ports and `bounds.SlideJoint`s.
 
-### Frame & Headset (`frame.go`, `fork.go`)
-
-- **Local coordinate system (`FrameLocal`):** origin `(0, 0)` at `BB`, `+X` along chart reach, `+Y` along chart stack.
-- **Parameters (`FrameDimensions` → `NewFrame`):** `ReachMm > 0`, `StackMm > 0`, `HeadTubeAngleDeg ∈ (0°, 180°)`, `HeadTubeLengthMm > 0`, `SeatTubeAngleDeg ∈ (0°, 180°)` (straight effective STA for all catalog frames), `SeatTubeLengthMm > 0` (C-T), `BbDropMm`, `ChainstayMm > |BbDropMm|`, `LowerBore`, physical `DefaultLowerCup`, optional `MaxPostInsertionMm` (`0` = undeclared), optional `MinFrameInsertionMm` (`0` = none).
-- **Sliding dropouts & Tuning Chips:** sliding-dropout frames evaluate at `MaxChainstayMm` on `/compare` and `/bike` (flagged `*`) and at published `ChainstayMm` for chart consistency and `fork=basis`. Discrete dropout settings can have separate catalog charts. The Fenrir has a published middle-position chart and a derived rear-position chart. Each is used as selected for both basis and installed forks.
-- **Exposed ports in `FrameLocal`:**
-  - `RearAxle()`: `Point` at `(-sqrt(ChainstayMm² − BbDropMm²), BbDropMm)`.
-  - `HeadTube() HeadTubePort`: sealed port constructed by `Frame` carrying `SteererInFrame` (`SteererLocal → FrameLocal` at `HeadTubeTop` `(ReachMm, StackMm)` pointing up the steerer, `180° − HTA`), `LowerHeadsetInFrame` (`LowerHeadsetLocal → FrameLocal` at `HeadTubeBottom`, `HeadTubeLengthMm` down the steerer pointing along `-HTA`), `LowerBore`, and `DefaultLowerCup`. Distinct `SteererLocal` and `LowerHeadsetLocal` `CoordinateSystem`s ensure passing the bottom mount where an upper steerer transform is expected panics deterministically.
-  - `SeatTube() SeatTubeSocket`: `CollarInFrame` (`SeatTubeCollar → FrameLocal` at `SeatTubeTop`, `SeatTubeLengthMm` along `180° − STA`), and `AllowedInsertion` (`[MinFrameInsertionMm, frameCap]`, where `frameCap` is `MaxPostInsertionMm` when `> 0`, else `SeatTubeLengthMm − 20 mm` for BB-shell clearance).
-- **SHIS Lower-Headset Compatibility (single canonical rule in `fork.go`):**
-
-| Lower Cup Standard | Typical Stack (Cane Creek 40) | Required `LowerBore` | Accepted Steerers |
-| --- | ---: | --- | --- |
-| `EC34` | `12 mm` (`> 0`) | `Bore34Pressed` | `Straight 1-1/8"` |
-| `EC44` | `12 mm` (`> 0`) | `Bore44Pressed` | `Straight 1-1/8"` (`EC44/30`), `Tapered` (`EC44/40`) |
-| `ZS44` | `4 mm` (`≥ 0`) | `Bore44Pressed` | `Straight 1-1/8"` (`ZS44/30`) only |
-| `ZS56` | `4 mm` (`≥ 0`) | `Bore56Pressed` | `Straight 1-1/8"`, `Tapered` |
-| `IS42` | `1 mm` (`≥ 0`) | `Bore42Integrated` | `Straight 1-1/8"` only |
-| `IS52` | `1 mm` (`≥ 0`) | `Bore52Integrated` | `Straight 1-1/8"`, `Tapered` |
-| `LowerCupBareHeadTube` | `0 mm` (exact) | Any recognized bore | `BasisFork` only |
-
-- **Upper headset & steerer limit:** shared `DefaultUpperStackMm = 6 mm` (Wolf Tooth ZS44/28.6 Performance or Premium Upper Headset with the low-profile cover, applied to every frame; [source](../internal/catalog/frame_otso_fenrir_stainless.md#upper-headset-stack)) above `HeadTubeTop` and conservative `DefaultMaxSpacersMm = 30 mm` spacer cap above the upper cover.
-- **Cup resolution in `catalog`:** when pairing a compatible physical fork with a frame, keep the frame's `DefaultLowerCup.Standard` whenever it accepts the steerer (so a straight steerer in a `Bore44Pressed` frame keeps `ZS44` if the frame defaults to `ZS44` and `EC44` otherwise; a tapered steerer always takes `EC44`).
-
 ### Fork (`internal/parts/fork.go`)
 
 - **Local coordinate system (`ForkLocal`):** origin `(0, 0)` at the crown race seat (mating `LowerCupBottom`), `+X` down the steerer axis, `+Y` forward perpendicular to the steerer (rake direction, `90°` CCW from steerer-down).

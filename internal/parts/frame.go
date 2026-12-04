@@ -20,7 +20,8 @@ const frameInsertionCushionMm = 20.0
 // reference attitude (FrameLocal: BB at (0, 0), +X along chart reach, +Y along
 // chart stack):
 //   - ReachMm, StackMm: horizontal and vertical offsets from BB to HeadTubeTop (> 0).
-//   - HeadTubeAngleDeg, SeatTubeAngleDeg: angles in (0°, 180°).
+//   - HeadTubeAngleDeg, SeatTubeAngleDeg: angles in (0°, 180°). The seat tube
+//     is modeled as straight at the effective seat tube angle.
 //   - HeadTubeLengthMm, SeatTubeLengthMm: tube lengths (> 0).
 //   - BbDropMm, ChainstayMm: rear-triangle geometry with ChainstayMm > |BbDropMm|.
 //   - LowerBore: head tube lower bore standard.
