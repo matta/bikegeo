@@ -33,7 +33,26 @@ What `bikegeo` deliberately does not do:
 
 The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
 
-- **Next:** Run the planned on-bike setback test in [RIDER_FIT.md](RIDER_FIT.md) to narrow the target `BRP.x` range, then use the [Stage 5 audit](fit-audit/05-build-fitting-and-ranking.md) to choose between an off-the-shelf frame and a custom Seven frame.
+- **Next:** Fit coverage replaces the weighted build score as the way finalists are separated. The two steps below can run in parallel. Then choose between an off-the-shelf frame and a custom Seven frame by where each frame's coverage falls relative to Matt's preferred saddle position.
+  - **Why.** The frame is bought once, for about $5,500 if custom, and must fit a rider whose preferred position is not yet known exactly. The current tool can't say whether a frame leaves room for that.
+    - The target is uncertain. Matt's measured BRP.x is −216 mm, his estimate is about −209 mm, and the planned test rides about −204 mm. He has already changed his fit twice: the Drop Best, then an 80 mm to 110 mm stem. A frame that hits one point exactly can still fail the position he settles on.
+    - Gates can't see that uncertainty. `fits_all` tests one target with a ±10 mm fore-aft BRP tolerance, about as wide as the whole uncertain range. A frame can pass while its saddle sits at a rail stop. The Stage 5 audit proved that neither the score nor the ranking reads rail or insertion margin, and found leaders with 2.4 mm of rail left, fits exactly on the X gate, and the El Jefe's rail at its stop in every nominal fit.
+    - The order inside `fits_all` is a weighted total of assumed preference curves (stem length, spacers, rail offset, trail, BB drop, RC/WB ratio) that nothing has validated. The Stage 5 leaders differ by under half a point, and on four of the five posts the leader changes within the target's 1σ box.
+    - The answer already moves with the target. In the Stage 5 sweep toward Matt's estimate, the stock-post leader changes from the Krampus to the Sklar and the number of fitting frames goes from 13 to 16. A single-target ranking is fragile exactly where the decision is.
+    - Saddle and hand room can't be judged separately. Moving the saddle moves the hand target with it (T5), so spare rail travel is useless if no stem follows. Coverage tests whole fits.
+    - The Fenrir's own problem is a coverage failure. It reaches the stock post's positions and the Drop Best's, but not the range between them, around Matt's estimate. Coverage measures that kind of gap directly for every candidate.
+    - It is cheap. It repeats the solver the Stage 4 audit proved correct over a grid of targets, and needs no new physics.
+    - The setback test alone can't settle it. It narrows the target, but it reaches only half of Matt's estimate, and his fit will keep drifting.
+  - **Setback test.** Ride the planned on-bike setback test in [RIDER_FIT.md](RIDER_FIT.md) to narrow the target `BRP.x` range.
+  - **Fit coverage.** Plan and build per-frame fit coverage:
+    - **Neighborhood.** A set of biomechanically related fits around the target:
+      - Saddle: BRP angle about BB ±1°, at BB-to-BRP distance ±10 mm.
+      - Hands: BRP-to-HandGrip distance ±10 mm, at angle −1° to +3°.
+      - These ranges are easy to change. A frame should not earn credit for stack Matt may never use; how to avoid that is open.
+    - **One fit.** A fit passes when its BRP is reached exactly and some stem and spacer stack puts the grip inside the oval around that fit's coupled HandGrip target. The cockpit choices stay the catalog stems, with 1 mm spacer steps to match real spacers. Several passing combinations earn no extra credit.
+    - **A frame's coverage.** Which sampled fits it realizes and where in the neighborhood they lie. The fits are sampled on an even grid and count equally, with no weights. This counts high-stack fits Matt may never use as fully as the rest; the open question above is how to stop that.
+    - **Ranking.** The target is uncertain, so frames are compared across scenarios, not at one target. Each scenario moves the neighborhood's center to a point in the target's uncertainty box, the same trials as the Stage 5 target shifts, and every frame faces the same scenarios. Frame A beats frame B when A's coverage is at least B's in every scenario and greater in at least one; if B wins any scenario, neither beats the other. This is statewise dominance from decision theory, with scenarios as the states; the shortlist below is the non-dominated (Pareto) set. The slice plan, code and docs use these names so a reader can look the method up. "Beats" chains correctly (A beats B and B beats C means A beats C), so no threshold or near-tie band is needed. The shortlist is the frames no other frame beats: each could be best, depending on where the target really is. `/compare` shows them as a tie, and the saddle maps and raw handling differences from the Fenrir (trail, BB drop, chainstay, wheelbase) inform the choice among them. The other frames follow, sorted by coverage at the nominal target, each with the frames that beat it. Each frame's rank range across scenarios stays available as raw detail.
+    - **Display.** A side-view saddle map per frame: the saddle neighborhood shaded by how many hand variations pass at each saddle point, with the post's reachable range drawn over it. `/compare` summarizes each frame in coarse words: how much fit room it has and where. Raw numbers stay available, not in the summary.
 
 ### Deferred Follow-Ups
 
@@ -47,5 +66,3 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 - Bent seat tube offsets (`revel-el-jefe`, `fairlight-holt-2`).
 - Published seatpost insertion depths for frames beyond the Otso Fenrir Stainless.
 - Physical upper headset standards and fork-specific steerer spacer limits.
-- Show each row's score distance from the leader on `/compare`, so near-ties don't read as decisive ranks. If rows are grouped into a near-tie band, derive its width from score sensitivity to the fit targets' measured uncertainty, not from an arbitrary constant.
-- Replace the weighted multi-attribute build score with a fit-sensitivity ("utility") score: define a neighborhood of biomechanically close fits around the target (requiring near-exact BRP, with leeway for discrete stem steps on HandGrip) and score each frame by how much of that neighborhood it can cover via part swaps and adjustments. Revisit only if fit audit Stage 5 still leaves a crowded shortlist that can't be separated by direct physical margins.

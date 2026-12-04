@@ -144,7 +144,7 @@
 
 ## Findings for later scoring work
 
-These are scoring-model behaviors, not defects. Each is evidence for a [deferred follow-up](../DESIGN.md#deferred-follow-ups): the score-distance display and near-tie bands, or the fit-sensitivity score.
+These are scoring-model behaviors, not defects. Each is evidence for replacing the weighted score with [fit coverage](../DESIGN.md#2-active-roadmap).
 
 - **Observed — near-ties change order.** On the Drop Best, the top five totals sit within about 1–2 points, and the leader changes within the 1σ box. A rank there is not a decisive difference.
 - **Observed — height-first fallback.** When minimum insertion stops the saddle too low, the rear fit minimizes the height miss before the fore-aft miss. The Seven Custom on the stock post sits at X −10.00, Y +1.88 at nominal, 1.88 mm below its target with the post at minimum insertion. Moving BRP 2.96 mm rearward (1σ) moves the saddle to the forward rail stop, where the nose-up rails raise it: X −27.21, Y +0.63. That trades 14 mm of fore-aft miss for 1.25 mm of height.
