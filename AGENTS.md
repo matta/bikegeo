@@ -47,11 +47,7 @@ These rules say where this project's types, interfaces, and encapsulation depart
 
 ## Workflow
 
-Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review. When asked what's next, run its "What's Next?" checks.
-
-## Updating these rules
-
-Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) when adding, changing, or deleting a rule here, in `docs/WORKFLOW.md` or `docs/TESTING.md`, or in a skill.
+Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review, and [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/WORKFLOW.md`, `docs/TESTING.md`, or a skill. When asked what's next, run WORKFLOW.md's "What's Next?" checks.
 
 ## Architecture
 
