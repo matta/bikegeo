@@ -33,7 +33,7 @@ What `bikegeo` deliberately does not do:
 
 The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
 
-- **Next:** Fit coverage replaces the weighted build score as the way finalists are separated. The two steps below can run in parallel. Then the comparison tooling below lets an agent say what fit freedom the custom Seven Rev 2 buys over an off-the-shelf build, and what it gives up.
+- **Next:** The comparison tooling below lets an agent say what fit freedom the custom Seven Rev 2 buys over an off-the-shelf build, and what it gives up. The setback test below can run in parallel.
   - **Why.** The frame is bought once, for about $5,500 if custom, and must fit a rider whose preferred position is not yet known exactly. The current tool can't say whether a frame leaves room for that.
     - The target is uncertain. Matt's measured BRP.x is −216 mm, his estimate is about −209 mm, and the planned test rides about −204 mm. He has already changed his fit twice: the Drop Best, then an 80 mm to 110 mm stem. A frame that hits one point exactly can still fail the position he settles on.
     - Gates can't see that uncertainty. `fits_all` tests one target with a ±10 mm fore-aft BRP tolerance, about as wide as the whole uncertain range. A frame can pass while its saddle sits at a rail stop. The Stage 5 audit proved that neither the score nor the ranking reads rail or insertion margin, and found leaders with 2.4 mm of rail left, fits exactly on the X gate, and the El Jefe's rail at its stop in every nominal fit.
@@ -44,21 +44,18 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
     - It is cheap. It repeats the solver the Stage 4 audit proved correct over a grid of targets, and needs no new physics.
     - The setback test alone can't settle it. It narrows the target, but it reaches only half of Matt's estimate, and his fit will keep drifting.
   - **Setback test.** Ride the planned on-bike setback test in [RIDER_FIT.md](RIDER_FIT.md) to narrow the target `BRP.x` range.
-  - **Fit coverage.** Plan and build per-frame fit coverage:
+  - **Fit coverage (built in `internal/compare`).** Per-frame fit coverage and statewise dominance:
     - **Neighborhood.** A set of biomechanically related fits around the target:
       - Saddle: BRP angle about BB ±1°, at BB-to-BRP distance ±10 mm.
-      - Hands: BRP-to-HandGrip distance ±10 mm, at angle −1° to +3°.
+      - Hands: BRP-to-HandGrip distance ±10 mm, at angle −1° to +2°.
       - Hand angle is the BRP-to-HandGrip direction above horizontal, so positive is higher hands. The range leans toward stack on purpose.
       - These ranges are starting values and easy to change.
     - **One fit.** A fit passes when its BRP is reached exactly and some stem and spacer stack puts the grip inside the oval around that fit's coupled HandGrip target. The cockpit choices stay the catalog stems, with 1 mm spacer steps to match real spacers. Several passing combinations earn no extra credit: Matt rides one build. If how far inside the oval a fit lands ever matters, measure that depth, not a count of combinations.
     - **A frame's coverage.** Which sampled fits it realizes and where in the neighborhood they lie. The fits are sampled on an even grid and count equally, with no weights. Sampling matters most for the hands. The saddle's reachable BRPs form a parallelogram (rail range by insertion range) with no holes, but stems come in steps, so the hand positions a frame reaches are separate patches with possible gaps between them.
     - **Ranking.** The target is uncertain, so frames are compared across scenarios, not at one target. Each scenario moves the neighborhood's center to a point in the target's uncertainty box, the same trials as the Stage 5 target shifts, and every frame faces the same scenarios. Frame A beats frame B when A's coverage is at least B's in every scenario and greater in at least one; if B wins any scenario, neither beats the other. This is statewise dominance from decision theory, with scenarios as the states; the shortlist below is the non-dominated (Pareto) set. The slice plan, code and docs use these names so a reader can look the method up. "Beats" chains correctly (A beats B and B beats C means A beats C), so no threshold or near-tie band is needed. The shortlist is the frames no other frame beats: each could be best, depending on where the target really is. The comparison tooling below reports each build's saddle range and handling to inform the choice among them. The other frames follow, sorted by coverage at the nominal target, each with the frames that beat it. Each frame's rank range across scenarios stays available as raw detail.
     - **Display.** Superseded by the comparison tooling below: a CLI readout replaces the saddle maps and coarse words on `/compare`, which move to Deferred Follow-Ups.
-    - **Open for planning.**
-      - **Unused stack.** Equal weights count high-stack fits Matt may never use as fully as the rest, so a frame could earn credit for stack alone. How to prevent that is unsettled; narrowing the hand-angle range is the simplest lever.
-      - **Reuse across scenarios.** Neighboring scenarios share most of their fits. Testing each fit once per frame on one grid that spans every scenario, then counting each scenario's window of it, turns 49 fitting runs into one. That needs the scenario shifts, which are in X and Y millimeters, to line up with a neighborhood grid laid out in angle and distance around BB, with the hands relative to the saddle.
-      - **Grid density.** Settled: the reference grid (0.1°, 1 mm). Coverage runs from the CLI, where its run time is acceptable.
-  - **Comparison tooling.** After Slice 31a is accepted, two slices let an agent compare any build with any other from the CLI, without writing code. They replace Slice 31b's `/compare` wiring.
+    - **Grid and scenarios.** Settled: 0.1° angles and 1 mm distances (the reference grid), evaluated across exact X/Y shifts of the target's uncertainty box via precomputed frameset reach.
+  - **Comparison tooling.** Two slices let an agent compare any build with any other from the CLI, without writing code. They replace Slice 31b's `/compare` wiring.
     - **Why.** Comparing the Seven with off-the-shelf builds took a temporary Go test each time. Each one rebuilt the same setup, worked around missing catalog facts, and inferred results the coverage output didn't carry.
     - **Catalog framing.** Each item is a lasting fact that every comparison depends on.
       - Delete the superseded Seven Custom Revision 1.
@@ -77,6 +74,7 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 ### Deferred Follow-Ups
 
 - Coverage on `/compare` (Slice 31b's original scope): saddle maps, coarse-word summaries, and retiring the cross-frame weighted ranking. Also a web view of two builds' fit maps, if the CLI readout leaves a question only a picture answers.
+- Retire the weighted build score on `/bike` and `bikegeo bike`.
 - Show static workshop readouts alongside dynamic fit results on `/bike` and `/compare` so a candidate setup can be reproduced in the workshop.
 - On `/compare`, filter by a specific fork Matt would buy or reuse, within the frame maker's fork limits (for checking individual finalists, `/bike` already takes `fork=<id>`).
 - Fit audit Stage 6 (end-to-end surface check on `/compare`, `/bike`, CLI JSON, and SVG diagrams), unless a label or convention discrepancy blocks a decision.
