@@ -48,3 +48,4 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 - Published seatpost insertion depths for frames beyond the Otso Fenrir Stainless.
 - Physical upper headset standards and fork-specific steerer spacer limits.
 - Show each row's score distance from the leader on `/compare`, so near-ties don't read as decisive ranks. If rows are grouped into a near-tie band, derive its width from score sensitivity to the fit targets' measured uncertainty, not from an arbitrary constant.
+- Replace the weighted multi-attribute build score with a fit-sensitivity ("utility") score: define a neighborhood of biomechanically close fits around the target (requiring near-exact BRP, with leeway for discrete stem steps on HandGrip) and score each frame by how much of that neighborhood it can cover via part swaps and adjustments. Revisit only if fit audit Stage 5 still leaves a crowded shortlist that can't be separated by direct physical margins.
