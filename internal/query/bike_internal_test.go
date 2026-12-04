@@ -1,6 +1,7 @@
 package query
 
 import (
+	"math"
 	"reflect"
 	"slices"
 	"testing"
@@ -158,6 +159,55 @@ func TestFitAcrossForksMatchesExhaustiveScoring(t *testing.T) {
 	for _, limit := range []int{0, -1} {
 		if _, err := b.fitAcrossForks(installed, b.ForkOptions(), build.Saddle(), b.FitTarget(), front, catalog.DefaultScoreWeights(), limit); err == nil {
 			t.Errorf("limit %d accepted", limit)
+		}
+	}
+}
+
+// TestFitAcrossForksReportsDynamicForkA2c checks the fork reading of builds
+// ranked by the all-fork path, which places each offered fork itself rather
+// than taking the selected bike's fork. Offering one SID at a time keeps the
+// result independent of which catalog forks would otherwise lead the list.
+func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
+	b := DefaultBike()
+	installed, err := b.Frame.InstalledFrame(b.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	build, err := b.Assemble()
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := scoring.FrontBuildOptions{
+		StemClampHeightMm: catalog.DefaultStemClampHeightMm,
+		Stems:             catalog.StemOptions(),
+		SpacerStepMm:      catalog.SpacerStepMm,
+		Handlebar:         b.Bar.Part,
+	}
+	for _, tc := range []struct {
+		forkID  string
+		wantA2c float64
+	}{
+		// 521 mm published static length, less 15% of 110 mm travel.
+		{"sid_d1_110", 504.5},
+		// 514.5 mm measured static length, less 15% of 110 mm travel.
+		{"sid_d1_110_fenrir", 498},
+	} {
+		offered := slices.DeleteFunc(b.ForkOptions(), func(o BikeForkOption) bool { return o.ForkOption.ID() != tc.forkID })
+		if len(offered) != 1 {
+			t.Fatalf("%s: offered %d times, want 1", tc.forkID, len(offered))
+		}
+		got, err := b.fitAcrossForks(installed, offered, build.Saddle(), b.FitTarget(), front, catalog.DefaultScoreWeights(), RankedBuildLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Builds) == 0 {
+			t.Fatalf("%s: no ranked builds", tc.forkID)
+		}
+		for i, ranked := range got.Builds {
+			fs := ranked.Placement.Frameset
+			if math.Abs(fs.EffectiveA2cMm-tc.wantA2c) > 0.05 || math.Abs(fs.ForkRakeMm-44) > 0.05 {
+				t.Errorf("%s ranked build %d fork = %v/%v, want %v/44", tc.forkID, i, fs.EffectiveA2cMm, fs.ForkRakeMm, tc.wantA2c)
+			}
 		}
 	}
 }
