@@ -223,3 +223,65 @@ func TestSolvePlanar2DoFCoordinateSystemPanics(t *testing.T) {
 		_, _, _, _ = assembly.SolvePlanar2DoF(badProbe, dynPt(0, 550), assembly.PriorityNearest)
 	})
 }
+
+func TestSolvePlanar2DoFRejectsNonFiniteTargets(t *testing.T) {
+	sheet := assembly.Planar2DoF{
+		Origin: dynPt(0, 0),
+		AxisA:  assembly.LinearDoF{Heading: bounds.WorldHeading(bounds.DynamicWorld, 0), Range: mustRange(t, 0, 20)},
+		AxisB:  assembly.LinearDoF{Heading: bounds.WorldHeading(bounds.DynamicWorld, 90), Range: mustRange(t, 0, 20)},
+	}
+	for _, target := range []pose.Point{dynPt(math.NaN(), 0), dynPt(0, math.Inf(1)), dynPt(math.Inf(-1), 0)} {
+		for _, priority := range []assembly.FitPriority{assembly.PriorityNearest, assembly.PriorityBRPGate} {
+			if _, _, _, ok := assembly.SolvePlanar2DoF(sheet, target, priority); ok {
+				t.Errorf("accepted target %v with priority %v", target, priority)
+			}
+		}
+	}
+}
+
+func TestSolvePlanar2DoFNearestReportsBothCornerLimits(t *testing.T) {
+	sheet := assembly.Planar2DoF{
+		Origin: dynPt(0, 0),
+		AxisA:  assembly.LinearDoF{Field: bounds.InputStemSpacers, Heading: bounds.WorldHeading(bounds.DynamicWorld, 0), Range: mustRange(t, 0, 20)},
+		AxisB:  assembly.LinearDoF{Field: bounds.InputStemLength, Heading: bounds.WorldHeading(bounds.DynamicWorld, 90), Range: mustRange(t, 0, 20)},
+	}
+	// Orthogonal projection onto the right edge lands within the bound
+	// tolerance of the upper corner while the target is 5 mm outside.
+	_, _, limited, ok := assembly.SolvePlanar2DoF(sheet, dynPt(25, 20-5e-10), assembly.PriorityNearest)
+	if !ok || !slices.Equal(limited, []bounds.InputField{sheet.AxisA.Field, sheet.AxisB.Field}) {
+		t.Fatalf("near corner: ok=%v limited=%v", ok, limited)
+	}
+}
+
+func TestSolvePlanar2DoFLongNearlyHorizontalEdge(t *testing.T) {
+	// At half travel the landmark exactly matches the target height. The
+	// near-horizontal edge gains several bound tolerances over its length.
+	sheet := assembly.Planar2DoF{
+		Origin: dynPt(0, 0),
+		AxisA:  assembly.LinearDoF{Heading: bounds.WorldHeading(bounds.DynamicWorld, 90), Range: mustRange(t, 0, 0)},
+		AxisB:  assembly.LinearDoF{Heading: bounds.WorldHeading(bounds.DynamicWorld, 4e-11), Range: mustRange(t, 0, 100000)},
+	}
+	middle := pose.Along(sheet.AxisB.Heading, 50000)
+	target := dynPt(-20, middle.Y())
+	_, travel, _, ok := assembly.SolvePlanar2DoF(sheet, target, assembly.PriorityBRPGate)
+	if !ok || math.Abs(pose.Along(sheet.AxisB.Heading, travel).Y()-target.Y()) > 1e-9 {
+		t.Fatalf("disjoint gate: travel=%v, want target height at 50000 mm", travel)
+	}
+}
+
+func TestSolvePlanar2DoFGateCornerWithinRoundoff(t *testing.T) {
+	// The diagonal passes through (10, 10). The two nominal gate strips
+	// miss each other along the edge by more than 1e-9 mm of travel, but
+	// (10-0.6e-9, 10-0.6e-9) passes both scoring thresholds.
+	sheet := assembly.Planar2DoF{
+		Origin: dynPt(0, 0),
+		AxisA:  assembly.LinearDoF{Heading: bounds.WorldHeading(bounds.DynamicWorld, 90), Range: mustRange(t, 0, 0)},
+		AxisB:  assembly.LinearDoF{Heading: bounds.WorldHeading(bounds.DynamicWorld, 45), Range: mustRange(t, 0, 30)},
+	}
+	target := dynPt(20, 8-1.2e-9)
+	_, travel, _, ok := assembly.SolvePlanar2DoF(sheet, target, assembly.PriorityBRPGate)
+	miss := target.Sub(sheet.Origin.Add(pose.Along(sheet.AxisB.Heading, travel)))
+	if !ok || math.Abs(miss.X()) > assembly.FitGateBrpXMm+1e-9 || math.Abs(miss.Y()) > assembly.FitGateBrpYMm+1e-9 {
+		t.Fatalf("gate corner: miss (%g, %g)", miss.X(), miss.Y())
+	}
+}

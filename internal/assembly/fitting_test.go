@@ -843,3 +843,30 @@ func TestFittingGripMissUsesCoupledTarget(t *testing.T) {
 	assertNear(t, "miss.X", miss.X(), grip.X()-brpMiss.X()-placedGrip.X(), 1e-9)
 	assertNear(t, "miss.Y", miss.Y(), grip.Y()-brpMiss.Y()-placedGrip.Y(), 1e-9)
 }
+
+// Each target comes from the forward build with both ends installed.
+// Inverting both sheets must recover all four slides even at their stops.
+func TestCockpitSheetsRecoverForwardSettings(t *testing.T) {
+	for _, angles := range []struct{ head, seat pose.Deg }{{63, 70}, {68.25, 75.25}, {74, 80}} {
+		setup := fenrirFittingSetup()
+		setup.Frame.HeadTubeAngleDeg, setup.Frame.SeatTubeAngleDeg = angles.head, angles.seat
+		setup.Saddle.RailPitchDeg = 5
+		for _, settings := range []struct{ insertion, rail, spacers, length float64 }{
+			{100, -15, 0, 40}, {173, 7, 13, 85}, {290, 15, setup.Stem.MaxSpacersMm, 120},
+		} {
+			known := withStem(setup, settings.spacers, settings.length)
+			known.Seatpost.InsertionMm, known.Saddle.RailOffsetMm = settings.insertion, settings.rail
+			forward := gripPlacement(t, known)
+			brp, grip := forward.Saddle.BRP.Origin(), forward.Handlebar.HandGrip.Origin()
+			fit, err := applyFitting(setup, assembly.FitTarget{BRP: &brp, HandGrip: &grip})
+			if err != nil || fit.LimitedBy != nil {
+				t.Fatalf("angles %+v, settings %+v: limited %v, err %v", angles, settings, fit.LimitedBy, err)
+			}
+			got := fit.Placement.Settings
+			assertNear(t, "insertion", got.PostInsertMm, settings.insertion, 1e-9)
+			assertNear(t, "rail offset", got.RailOffsetMm, settings.rail, 1e-9)
+			assertNear(t, "spacers", got.SpacersMm, settings.spacers, 1e-9)
+			assertNear(t, "length", got.StemLengthMm, settings.length, 1e-9)
+		}
+	}
+}

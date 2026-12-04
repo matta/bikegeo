@@ -98,7 +98,7 @@ func (d LinearDoF) paramFromTravel(travel float64) float64 {
 // bounded box so the affine landmark reaches target (or optimizes the boundary
 // miss according to priority). For a reachable target, limited is nil
 // (including at a bound within round-off). Otherwise limited lists the limiting
-// inputs in (AxisA, AxisB) order. Parallel axes return ok = false.
+// inputs in (AxisA, AxisB) order. Parallel axes and non-finite targets return ok = false.
 // Coordinate-system mismatches between Origin, target, and axis headings panic
 // deterministically.
 func SolvePlanar2DoF(sheet Planar2DoF, target pose.Point, priority FitPriority) (valA, valB float64, limited []bounds.InputField, ok bool) {
@@ -129,20 +129,16 @@ func (r fitInterval) contains(value float64) bool {
 // clip clips the interval to the portion where the line with intercept c and
 // slope -s lies between -limit and +limit.
 func (r fitInterval) clip(c, s, limit float64) (fitInterval, bool) {
-	if math.Abs(s) < fitDirectionTol {
-		if math.Abs(c) <= limit+fitBoundTolMm {
+	if s == 0 {
+		if math.Abs(c) <= limit {
 			return r, true
 		}
 		return fitInterval{}, false
 	}
 	left, right := (c-limit)/s, (c+limit)/s
 	lo, hi := max(r.lo, min(left, right)), min(r.hi, max(left, right))
-	if lo > hi+fitBoundTolMm {
-		return fitInterval{}, false
-	}
 	if lo > hi {
-		touch := r.clamp((lo + hi) / 2)
-		return fitInterval{touch, touch}, true
+		return fitInterval{}, false
 	}
 	return fitInterval{lo, hi}, true
 }
@@ -151,13 +147,13 @@ func (r fitInterval) clip(c, s, limit float64) (fitInterval, bool) {
 // closest to target in Y, breaking ties by distance in X. direction is a
 // unit-length direction vector in target's coordinate system.
 func (r fitInterval) heightFirst(target, direction pose.Vector) float64 {
-	if math.Abs(direction.Y()) >= fitDirectionTol {
+	// A tiny slope can still change height appreciably over a long slide.
+	// Break the height tie by X only if the whole edge is effectively level.
+	slope := direction.Y()
+	if slope != 0 && (math.Abs(slope) >= fitDirectionTol || math.Abs(slope)*(r.hi-r.lo) > fitBoundTolMm) {
 		return r.clamp(target.Y() / direction.Y())
 	}
-	if math.Abs(direction.X()) >= fitDirectionTol {
-		return r.clamp(target.X() / direction.X())
-	}
-	return r.lo
+	return r.clamp(target.X() / direction.X())
 }
 
 // fitAdjustment is one fitting input in travel coordinates relative to the probe
@@ -184,10 +180,22 @@ func (edge fitEdge) candidates(delta pose.Vector, priority FitPriority) []float6
 		target := delta.Sub(fixedDir.Scale(edge.bound))
 		dir := pose.Along(edge.moving.heading, 1) // unit vector along moving direction
 		travel := edge.moving.heightFirst(target, dir)
-		gate, ok := edge.moving.clip(target.Y(), dir.Y(), FitGateBrpYMm)
-		if ok {
-			if gate, ok = gate.clip(target.X(), dir.X(), FitGateBrpXMm); ok {
-				return []float64{travel, gate.heightFirst(target, dir)}
+		// Prefer the nominal rectangle. At a grazing corner the coordinate
+		// tolerances can admit a point even when the nominal strips miss.
+		for _, tolerance := range [...]float64{0, fitBoundTolMm} {
+			gate, ok := edge.moving.clip(target.Y(), dir.Y(), FitGateBrpYMm+tolerance)
+			if !ok {
+				continue
+			}
+			gate, ok = gate.clip(target.X(), dir.X(), FitGateBrpXMm+tolerance)
+			if ok {
+				heightFirst := gate.heightFirst(target, dir)
+				if tolerance == 0 {
+					return []float64{travel, heightFirst}
+				}
+				// A rounded endpoint of the expanded gate can fall one ULP
+				// outside it. Its midpoint also witnesses the intersection.
+				return []float64{travel, heightFirst, gate.lo/2 + gate.hi/2}
 			}
 		}
 		return []float64{travel}
@@ -233,7 +241,7 @@ func (p FitPriority) prefers(miss, best pose.Vector) bool {
 // fitBox returns signed travel (in mm) along directions a and b to reach delta.
 func fitBox(delta pose.Vector, a, b fitAdjustment, priority FitPriority) (da, db float64, limited []bounds.InputField, ok bool) {
 	da, db, ok = pose.DecomposeAlong(delta, a.heading, b.heading)
-	if !ok {
+	if !ok || !isFinite(delta.X()) || !isFinite(delta.Y()) {
 		return 0, 0, nil, false
 	}
 	if a.contains(da) && b.contains(db) {
@@ -262,12 +270,8 @@ func fitBox(delta pose.Vector, a, b fitAdjustment, priority FitPriority) (da, db
 		}
 	}
 
-	boundTol := 0.0
-	if priority == PriorityBRPGate {
-		boundTol = fitBoundTolMm
-	}
 	for i, adj := range adjustments {
-		if math.Abs(best[i]-adj.lo) <= boundTol || math.Abs(best[i]-adj.hi) <= boundTol {
+		if math.Abs(best[i]-adj.lo) <= fitBoundTolMm || math.Abs(best[i]-adj.hi) <= fitBoundTolMm {
 			limited = append(limited, adj.field)
 		}
 	}
