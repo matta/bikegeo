@@ -84,14 +84,6 @@ All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` 
 
 Each physical component lives in its own file under `internal/parts`, owns its local coordinate system and millimeter `Sketch` (`LocalSpan` and `LocalSegment` primitives with zero SVG/CSS knowledge), validates its own dimensions, and connects to neighbors exclusively through typed ports and `bounds.SlideJoint`s.
 
-### Shared Bounds, Load States, and Sliding Joints (`internal/bounds`)
-
-- `LoadState` is a closed enum (`Static`, `Dynamic`), checked by `exhaustive`, paired with the ambient world `CoordinateSystem`s (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`).
-- `InputField` and `*InputError` attribute validation failures and hardware bound clamps to a canonical physical input across `bounds`, `parts`, `assembly`, `scoring`, `query`, and `web`.
-- `BoundedRange` holds a validated `[Min, Max]` interval with provenance labels (`MinSource`, `MaxSource`), supporting `IntersectRanges(a, b)` (taking the tighter bound and preserving its source), `Midpoint()`, `Clamp(v)`, and `Bind(field, value) (BoundStatus, error)`.
-- `BoundStatus` is an exported readout struct (`Field`, `Value`, `Min`, `Max`, `MinSource`, `MaxSource`) with `MarginMm()`, `WithinMargin(mm)`, `AtMin(tol)`, and `AtMax(tol)`, serving fitting limits, UI notes, and workshop proximity warnings from one source of truth.
-- `SlideJoint` encapsulates a bounded 1-DoF translational joint placing a child `CoordinateSystem` (named at construction by its `SystemMint`) in a parent `CoordinateSystem` with fixed relative rotation `turnDeg` and unit-length movement vector `stepPerMm` (displacement of child origin per `+1 mm` of parameter increase), binding scalar values into `(pose.Transform, BoundStatus, error)` and projecting directly into world `LinearDoF` axes without external sign conventions.
-
 ### Frame & Headset (`frame.go`, `fork.go`)
 
 - **Local coordinate system (`FrameLocal`):** origin `(0, 0)` at `BB`, `+X` along chart reach, `+Y` along chart stack.
