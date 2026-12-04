@@ -33,7 +33,7 @@ Plan just in time, one slice ahead, against committed code. Code and tests are t
 ## Implementing and Accepting
 
 - **Escalate design forks:** if implementation hits a design choice the plan doesn't cover, stop, set `Status: Blocked <date> on <question>`, and ask for a High-tier model.
-- **Finish:** in the last implementation commit (or uncommitted beside partial work), set `Status:` to `Implemented <date>; awaiting review` (review required), `Implemented <date>; awaiting Matt's acceptance` (review optional), `Partly implemented <date>; stopped after <step>`, or `Blocked <date> on <question>`. Add a short `## Implementation handoff` under the header: model and date, commits, deviations with reasons (or none), verification (`make pre-commit`, plus a live check if the UI changed), and open issues.
+- **Finish:** in the last implementation commit (or uncommitted beside partial work), set `Status:` to `Implemented <date>; awaiting review` (review required), `Implemented <date>; awaiting Matt's acceptance` (review optional), `Partly implemented <date>; stopped after <step>`, or `Blocked <date> on <question>`. Add a short `## Implementation handoff` under the header: model and date, commits, deviations with reasons (or none), verification (`make pre-commit`, a live check if the UI changed, and for each new check what was broken and the failure it produced), and open issues.
 - **Leave the roadmap alone:** don't edit the `DESIGN.md` Active Roadmap during implementation.
 - **Accept:** after Matt accepts, one cleanup commit updates the `DESIGN.md` roadmap if it changed, deletes the plan, and fixes links to it. A multi-stage `implementation_plan.md` does this in its final stage, including the fit audit overview's roadmap and links.
 
@@ -56,6 +56,9 @@ Direction, planning, audit stages, review, and unblocking use a High-tier model 
 
 - **Diff-only judgment:** read the diff against the plan, the doc comments it touches, and `AGENTS.md`. Spend attention on what checks can't catch: geometry and physics math, edge cases, NaN safety, invariants, interface shape, and test quality.
 - **Trust reported verification:** don't re-run builds or tests unless proving a specific finding or the handoff reports a skipped check.
+- **Prose the diff contradicts:** when a change alters behavior, a doc comment, README, or doc still describing the old behavior is a finding. So is a new count or list of current types, files, or commands in prose: it goes stale.
+- **A new check's failure evidence:** a new test, lint rule, or `Makefile` check needs the handoff or commit message to say what was broken and how the check failed. Missing evidence, or a failure of the wrong kind (a build error instead of a test failure), is a finding. Don't rerun the experiment.
+- **Rule edits:** in `AGENTS.md`, `WORKFLOW.md`, `TESTING.md`, or a skill, an added rule that an existing rule, check, or the code already covers is a finding, and so is a removed statement the commit message doesn't account for.
 - **Record findings:** append them under the plan's `## Implementation handoff` without rewriting the implementer's record, and say whether the slice is ready for acceptance.
 - **Match rigor to the file:** full rigor for code and tests. For docs, report only contradictions between active rules, broken provenance (such as an illustrative value labeled as measured), and broken links or workflow routing.
 - **No nits:** skip stylistic preferences. Practical git-hygiene catches, such as a newly linked untracked file, are still welcome.
