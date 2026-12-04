@@ -45,6 +45,15 @@ Review: required — geometry math, reachability parity proofs, dominance partia
   - Ties at the rail-travel ceiling (0.714 on the generic posts, 0.571 on the ShockStop) may weaken shortlist discrimination; per Matt's feedback, deal with that as a ranking question, not by narrowing the neighborhood.
   - The resolution default for Slice 31b is open (see the probe readout).
 
+### Diff-only review, 2026-12-03
+
+- **Acceptance.** Changes requested after reviewing `ad17e9e..f602bd4`. The reported verification was taken as given.
+- **Grid can lose the nominal fit.** In `neighborhood.go`, `wholeSteps` accepts a positive span that rounds to zero steps within the division tolerance. With bounds [−1e−10, 1] and step 1, `gridAxis` returns [−1e−10, 1]. The constructor succeeds, then `Cover` panics looking for zero. Reject a nonzero span that rounds to zero and cover this case in the constructor test.
+- **The fit count can overflow.** Four valid axes with 65,536 samples each fit comfortably in memory as separate axes. Their product is 2⁶⁴, so `FitCount` returns zero on a 64-bit build. Check the products during construction and return an error if an exact count cannot fit in an `int`.
+- **Spacer resolution can exhaust memory.** In `reach.go`, a 30 mm maximum and a positive step of 0.000001 mm allocate about 240 MB of stack values per frameset before the constructor copies them. Several workers can make these allocations together. The reach calculation only looks up the two stacks around the minimum. Store the step, last index and clipped endpoint, and validate the index before converting it to an integer.
+- **Hand-height breakdown lacks an independent check.** The hand-worked case in `reach_internal_test.go` samples only a zero hand angle. Swapping the higher and lower tallies would pass that test, the coverage-count parity test, and the comparison against `Cover` itself. Exercise both signs with different expected counts so the test catches a reversed rider-facing result.
+- **Missing failure evidence.** The handoff and commit messages give observed failures for placement and ranking mutations, but omit what broke and how the tests failed for the worker-count agreement check and input-rejection checks, among others. Supply the missing evidence required by the review workflow.
+
 ## Goal
 
 Build and verify the pure calculation core for per-frameset **fit coverage** and cross-frame **statewise dominance** in `internal/compare` (plus the Fenrir target uncertainty record in `internal/measurements`), proved equivalent to the existing `assembly` and `scoring` placement laws at 1 mm spacer steps, and run a catalog convergence check on the 18 frames across all 5 seatposts to determine the resolution default for Slice 31b.
