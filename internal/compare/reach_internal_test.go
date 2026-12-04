@@ -60,12 +60,12 @@ func TestFramesetReachHandWorked(t *testing.T) {
 			Range: mustRange(t, -10, 10), Probe: -10,
 		},
 	}
-	var stacks []float64
-	for s := 0; s <= 200; s++ {
-		stacks = append(stacks, float64(s))
+	spacers, err := newSpacerLadder(200, 1)
+	if err != nil {
+		t.Fatal(err)
 	}
 	reach, err := newFramesetReach(sheet, []pose.Point{bounds.UnsafeDynamicPoint(500, 600)},
-		bounds.WorldHeading(bounds.DynamicWorld, 90), stacks, 1)
+		bounds.WorldHeading(bounds.DynamicWorld, 90), spacers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,4 +135,62 @@ func TestFramesetReachHandWorked(t *testing.T) {
 func dynamicTarget(brpX, brpY, gripX, gripY float64) assembly.FitTarget {
 	brp, grip := bounds.UnsafeDynamicPoint(brpX, brpY), bounds.UnsafeDynamicPoint(gripX, gripY)
 	return assembly.FitTarget{BRP: &brp, HandGrip: &grip}
+}
+
+// TestFramesetReachHandAngleWorked covers hand angles above and below the
+// target with different expected counts, so a swap of higher and lower hands
+// fails. One saddle position: BRP (0, 700) mm, inside the same reachable
+// rectangle as TestFramesetReachHandWorked. HandGrip targets sit 500 mm from
+// BRP at hand angles −4°, −2°, 0°, +2°, +4°, so 500 sin β above BRP: −34.9,
+// −17.4, 0, +17.4, +34.9 mm, and 500 (1 − cos β) = 0.30 or 1.22 mm behind
+// x = 500.
+//
+// One stem's grip rises straight up along x = 500 from 40 mm below BRP's
+// height to 5 mm above it (0 to 45 mm of spacers). Hands within that span
+// lie 0.3 or 1.2 mm from the line, well inside the 10 mm semi-minor axis, so
+// −4°, −2° and 0° pass. Above the top stack the miss is d = (dx, dy) from it,
+// with the oval's minor direction (0.866, −0.5) over 10 mm and major
+// direction (0.5, 0.866) over 20 mm:
+//   - +2°: d = (−0.30, 12.45); normalized (−0.649, 0.532), radius 0.84: passes.
+//   - +4°: d = (−1.22, 29.88); normalized (−1.600, 1.263), radius 2.04: fails.
+func TestFramesetReachHandAngleWorked(t *testing.T) {
+	sheet := assembly.Planar2DoF{
+		Origin: bounds.UnsafeDynamicPoint(-15, 705),
+		AxisA: assembly.LinearDoF{
+			Field: bounds.InputSeatpostInsertion, Heading: bounds.WorldHeading(bounds.DynamicWorld, 270),
+			Range: mustRange(t, 100, 125), Probe: 100,
+		},
+		AxisB: assembly.LinearDoF{
+			Field: bounds.InputSaddleRailOffset, Heading: bounds.WorldHeading(bounds.DynamicWorld, 0),
+			Range: mustRange(t, -10, 10), Probe: -10,
+		},
+	}
+	spacers, err := newSpacerLadder(45, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reach, err := newFramesetReach(sheet, []pose.Point{bounds.UnsafeDynamicPoint(500, 660)},
+		bounds.WorldHeading(bounds.DynamicWorld, 90), spacers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := NewFitNeighborhood(NeighborhoodSpec{HandAngleMinDeg: -4, HandAngleMaxDeg: 4, HandAngleStepDeg: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	coverage, err := reach.Cover(n, []assembly.FitTarget{dynamicTarget(0, 700, 500, 700)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := coverage.ScenarioPassed[0]; got != 4 {
+		t.Errorf("ScenarioPassed = %d, want 4 of 5", got)
+	}
+	want := DirectionalCoverage{
+		NominalCenterPasses: true,
+		HandHigher:          DirectionCount{Passed: 1, Total: 2},
+		HandLower:           DirectionCount{Passed: 2, Total: 2},
+	}
+	if coverage.Directions != want {
+		t.Errorf("Directions = %+v,\nwant %+v", coverage.Directions, want)
+	}
 }

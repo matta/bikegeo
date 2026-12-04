@@ -54,6 +54,33 @@ Review: required — geometry math, reachability parity proofs, dominance partia
 - **Hand-height breakdown lacks an independent check.** The hand-worked case in `reach_internal_test.go` samples only a zero hand angle. Swapping the higher and lower tallies would pass that test, the coverage-count parity test, and the comparison against `Cover` itself. Exercise both signs with different expected counts so the test catches a reversed rider-facing result.
 - **Missing failure evidence.** The handoff and commit messages give observed failures for placement and ranking mutations, but omit what broke and how the tests failed for the worker-count agreement check and input-rejection checks, among others. Supply the missing evidence required by the review workflow.
 
+### Review fixes, 2026-12-04
+
+- **Model and date:** Claude Opus 5.5, 2026-12-04, in the commit after the review record.
+- **Grid can lose the nominal fit:** `wholeSteps` now rejects a nonzero span that rounds to zero steps. The new constructor case (bounds [−1e−10, 1], step 1) failed on the old code with `NewFitNeighborhood error = <nil>, want one containing "does not divide the range minimum"`.
+- **The fit count can overflow:** `NewFitNeighborhood` checks that the product of the four axis lengths fits in an `int` and otherwise returns `fit neighborhood samples too many fits to count`. The new case (65,536 samples on each axis) failed on the old code with `NewFitNeighborhood error = <nil>, want one containing "too many fits"`.
+- **Spacer resolution can exhaust memory:** `FramesetReach` keeps a `spacerLadder` (step, steerer limit, last index) and computes each stack from its index, as `min(k × step, limit)`, the value build fitting offers. The last index is settled in floating point and rejected above `math.MaxInt32` before conversion to `int`.
+  - `TestFramesetReachFineSpacerStep` (1e-6 mm step) failed on the old code with `NewFramesetReach allocated 1442361472 bytes for a 1e-6 mm spacer step, want under 16 MiB`. Appending to the slice cost more than the review's 240 MB estimate.
+  - The new rejection case (1e-300 mm step) never finished on the old code: the old stack loop appended without end, and the run was stopped by hand.
+  - The existing parity tests still pass, including the stack-list comparison for 30, 27.5 and 0 mm limits.
+- **Hand-height breakdown:** `TestFramesetReachHandAngleWorked` samples hand angles −4° to +4° at one saddle position, with expected counts of 1 of 2 above the target and 2 of 2 below, worked by hand in its comment. Swapping the higher and lower tallies failed with `HandHigher:{Passed:2 Total:2} HandLower:{Passed:1 Total:2}`.
+- **Missing failure evidence:** each check below was broken on purpose, and this is how it failed.
+  - `TestCompareCoverageWorkersAgree`:
+    - Parallel workers claiming row indices in strides of the worker count left rows unfilled, and the parallel run panicked: `index out of range [0] with length 0`, from sorting a row with no counts.
+    - A row variable shared by every worker (a data race) passed in three plain runs. Under `go test -race` it failed with `race detected during execution of test`. `make pre-commit` does not run the race detector, so this check catches lost or misplaced rows but not races. The package passes `go test -race`.
+  - `TestNewFitNeighborhoodRejects`: dropping the `hi < 0` half of the contains-0 check failed `NewFitNeighborhood error = <nil>, want one containing "must contain 0"`. Dropping the whole check made the constructor panic (`makeslice: cap out of range`) before the assertion.
+  - `TestTargetBoxScenariosRejects`: accepting negative σ failed `TargetBoxScenarios error = <nil>, want one containing "not negative"`.
+  - `TestNewFramesetReachRejects`: accepting duplicate stems failed `NewFramesetReach error = <nil>, want one containing "stem 1 duplicates"`; skipping the uncountable-ladder check failed the 1e-300 mm case with `error = <nil>, want one containing "spacer step"`.
+  - `TestFramesetReachCoverRejects`: dropping the scenario index from `Cover`'s error failed `Cover with a collapsing scenario: error = BRP to HandGrip distance 3 mm collapses ...`.
+  - `TestCompareCoverageRejects`: accepting a negative `Top` failed `CompareCoverage error = <nil>, want one containing "top must be 0 or more"`.
+  - `TestPolarCenterRejectsCollapsedDistance`: skipping the hand distance check failed `newPolarCenter error = <nil>, want a collapsed hand distance`.
+  - `TestCompareCoverageRowsMatchFramesetReach`: building every fork unsagged failed `row {surly-krampus L fox34_120-534x44} = [357 308 ...] at 20% sag, FramesetReach says [374 375 ...]`.
+  - `TestCompareCoverageInvariants`: leaving dominated rows unsorted failed `rows {surly-krampus L surly_krampus_483} then {surly-krampus L fox34_120-534x44} are out of order`.
+  - `TestCompareCoveragePruningKeepsShortlist`: letting `Top` ignore the shortlist failed `Top 1 kept 1 dominated rows beside a 1-row shortlist`.
+  - `TestDominatesIsStrictPartialOrder`: `Dominates` without strict improvement failed `[1 0 2] dominates itself`.
+  - `TestFitNeighborhoodSamples`: a grid loop that stops one sample early failed `SaddleAngles = [-1 -0.5 0 0.5], want [-1 -0.5 0 0.5 1]`.
+  - The spacer ladder returning only the lower stack around the continuous minimum failed `HandReachable(440.38, 733.12) = false, placement says true`.
+
 ## Goal
 
 Build and verify the pure calculation core for per-frameset **fit coverage** and cross-frame **statewise dominance** in `internal/compare` (plus the Fenrir target uncertainty record in `internal/measurements`), proved equivalent to the existing `assembly` and `scoring` placement laws at 1 mm spacer steps, and run a catalog convergence check on the 18 frames across all 5 seatposts to determine the resolution default for Slice 31b.

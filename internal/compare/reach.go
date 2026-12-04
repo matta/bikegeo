@@ -122,8 +122,7 @@ type FramesetReach struct {
 	spacerHeading            pose.Heading
 	spacerPerMm              normalPoint // normalized hand grip travel per mm of spacers
 	spacerPerMmSquared       float64
-	stacks                   []float64 // spacer stacks in ascending order
-	spacerStepMm             float64
+	spacers                  spacerLadder
 	envelopeMin, envelopeMax normalPoint // every passing HandGrip lies inside this box
 }
 
@@ -162,28 +161,74 @@ func NewFramesetReach(fs *assembly.Frameset, setup CockpitSetup) (FramesetReach,
 			spacerHeading = assembly.ProjectSlideJoint(steerer.SpacersJoint(), 0, build.DynamicStem().SteererInWorld).Heading
 		}
 	}
-	stacks := spacerStacks(steerer.AllowedSpacers().Max(), setup.SpacerStepMm)
-	return newFramesetReach(sheet, bases, spacerHeading, stacks, setup.SpacerStepMm)
+	spacers, err := newSpacerLadder(steerer.AllowedSpacers().Max(), setup.SpacerStepMm)
+	if err != nil {
+		return FramesetReach{}, err
+	}
+	return newFramesetReach(sheet, bases, spacerHeading, spacers)
 }
 
-// spacerStacks lists the spacer stacks from 0 by stepMm up to maxMm, the same
-// stacks build fitting offers: a stack within fitBoundTolMm above maxMm is
-// trimmed to maxMm.
-func spacerStacks(maxMm, stepMm float64) []float64 {
-	stacks := []float64{0}
-	for i := 1; ; i++ {
-		v := float64(i) * stepMm
-		if v > maxMm+fitBoundTolMm {
-			return stacks
-		}
-		stacks = append(stacks, min(v, maxMm))
+// maxSpacerStacks bounds how many spacer stacks a ladder may count, so stack
+// indices stay well inside an int.
+const maxSpacerStacks = math.MaxInt32
+
+// spacerLadder is the spacer stacks build fitting offers on one steerer: 0,
+// one step, two steps, and so on while within fitBoundTolMm of the steerer's
+// limit, each trimmed to the limit. It keeps only the step, the limit, and the
+// last index, so a fine step costs no memory per stack.
+type spacerLadder struct {
+	stepMm, maxMm float64
+	last          int
+}
+
+// newSpacerLadder returns the ladder from 0 by stepMm up to maxMm, and an error
+// when the step is so fine the stacks cannot be counted.
+func newSpacerLadder(maxMm, stepMm float64) (spacerLadder, error) {
+	if !isFinite(maxMm) || maxMm < 0 {
+		return spacerLadder{}, fmt.Errorf("spacer limit must be finite and not negative, got %v mm", maxMm)
 	}
+	if !isFinite(stepMm) || stepMm <= 0 {
+		return spacerLadder{}, fmt.Errorf("spacer step must be positive and finite, got %v mm", stepMm)
+	}
+	if maxMm == 0 {
+		return spacerLadder{stepMm: stepMm, maxMm: 0, last: 0}, nil
+	}
+	count := math.Floor((maxMm + fitBoundTolMm) / stepMm)
+	if !(count <= maxSpacerStacks) {
+		return spacerLadder{}, fmt.Errorf("spacer step %v mm is too fine: more than %d stacks up to %v mm", stepMm, maxSpacerStacks, maxMm)
+	}
+	last := int(count)
+	// Division rounds; settle the last index on the same comparison build
+	// fitting makes for each stack.
+	for last > 0 && float64(last)*stepMm > maxMm+fitBoundTolMm {
+		last--
+	}
+	for last < maxSpacerStacks && float64(last+1)*stepMm <= maxMm+fitBoundTolMm {
+		last++
+	}
+	return spacerLadder{stepMm: stepMm, maxMm: maxMm, last: last}, nil
+}
+
+// stack returns the k-th stack in millimeters, for 0 <= k <= l.last.
+func (l spacerLadder) stack(k int) float64 {
+	return min(float64(k)*l.stepMm, l.maxMm)
+}
+
+// around returns the indices of the stacks on either side of valueMm, both
+// clamped to the ladder; a NaN value counts as 0.
+func (l spacerLadder) around(valueMm float64) (below, above int) {
+	index := math.Floor(valueMm / l.stepMm)
+	if !(index >= 0) {
+		index = 0
+	}
+	below = int(min(index, float64(l.last)))
+	return below, min(below+1, l.last)
 }
 
 // newFramesetReach prepares a reach from its geometry: the BRP parallelogram
 // sheet, each stem's hand grip at zero spacers, the direction spacers move the
-// grip, and the spacer stacks (ascending, each stepMm apart but the last).
-func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeading pose.Heading, stacks []float64, stepMm float64) (FramesetReach, error) {
+// grip, and the spacer stacks.
+func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeading pose.Heading, spacers spacerLadder) (FramesetReach, error) {
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
 	headingA, headingB := sheet.AxisA.Heading, sheet.AxisB.Heading
 	if _, _, ok := pose.DecomposeAlong(bb.Sub(bb), headingA, headingB); !ok {
@@ -221,11 +266,10 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 		stemBaseGrips: append([]pose.Point(nil), bases...),
 		spacerHeading: spacerHeading,
 		spacerPerMm:   oval.normalize(pose.Along(spacerHeading, 1)),
-		stacks:        append([]float64(nil), stacks...),
-		spacerStepMm:  stepMm,
+		spacers:       spacers,
 	}
 	r.spacerPerMmSquared = r.spacerPerMm.minor*r.spacerPerMm.minor + r.spacerPerMm.major*r.spacerPerMm.major
-	top := stacks[len(stacks)-1]
+	top := spacers.stack(spacers.last)
 	limit := assembly.FitGateGripNormalizedRadius + fitBoundTolMm
 	r.envelopeMin = normalPoint{math.Inf(1), math.Inf(1)}
 	r.envelopeMax = normalPoint{math.Inf(-1), math.Inf(-1)}
@@ -240,7 +284,7 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 }
 
 func (r FramesetReach) requireValid() {
-	if len(r.stemBases) == 0 || len(r.stacks) == 0 {
+	if len(r.stemBases) == 0 || r.spacers.stepMm == 0 {
 		panic("compare: uninitialized FramesetReach")
 	}
 }
@@ -280,13 +324,12 @@ func (r FramesetReach) handReachable(target normalPoint) bool {
 	}
 	limit := assembly.FitGateGripNormalizedRadius + fitBoundTolMm
 	limitSquared := limit * limit
-	last := len(r.stacks) - 1
 	for _, base := range r.stemBases {
 		dMinor, dMajor := base.minor-target.minor, base.major-target.major
 		best := -(dMinor*r.spacerPerMm.minor + dMajor*r.spacerPerMm.major) / r.spacerPerMmSquared
-		below := int(math.Floor(best / r.spacerStepMm))
-		for _, k := range [2]int{below, below + 1} {
-			stack := r.stacks[min(max(k, 0), last)]
+		below, above := r.spacers.around(best)
+		for _, k := range [2]int{below, above} {
+			stack := r.spacers.stack(k)
 			minor := dMinor + stack*r.spacerPerMm.minor
 			major := dMajor + stack*r.spacerPerMm.major
 			if minor*minor+major*major <= limitSquared {

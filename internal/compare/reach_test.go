@@ -3,6 +3,7 @@ package compare_test
 import (
 	"fmt"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -333,6 +334,7 @@ func TestNewFramesetReachRejects(t *testing.T) {
 		{"NaN stem angle", func(s *compare.CockpitSetup) {
 			s.Stems = []compare.StemSpec{{LengthMm: 90, AngleDeg: pose.Deg(math.NaN())}}
 		}, "stem 0"},
+		{"spacer step too fine to count", func(s *compare.CockpitSetup) { s.SpacerStepMm = 1e-300 }, "spacer step"},
 		{"duplicate stem", func(s *compare.CockpitSetup) {
 			s.Stems = []compare.StemSpec{{LengthMm: 90, AngleDeg: -6}, {LengthMm: 90, AngleDeg: -6}}
 		}, "stem 1 duplicates"},
@@ -364,5 +366,29 @@ func TestFramesetReachCoverRejects(t *testing.T) {
 	collapsed := dynTarget(-200, 700, -197, 700) // HandGrip 3 mm from BRP, under the −10 mm hand offset
 	if _, err := reach.Cover(n, []assembly.FitTarget{dynTarget(-200, 700, 450, 750), collapsed}); err == nil || !strings.Contains(err.Error(), "target scenario 1: BRP to HandGrip distance") {
 		t.Errorf("Cover with a collapsing scenario: error = %v", err)
+	}
+}
+
+// TestFramesetReachFineSpacerStep checks that a micrometer spacer step, 30
+// million stacks on the 30 mm steerer, costs no memory per stack: the reach
+// finds stacks from their index. Holding the stacks as float64 values would
+// allocate 240 MB.
+func TestFramesetReachFineSpacerStep(t *testing.T) {
+	c := parityCases(t)[0]
+	c.setup.SpacerStepMm = 1e-6
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	reach, err := compare.NewFramesetReach(c.frameset, c.setup)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 16<<20 {
+		t.Fatalf("NewFramesetReach allocated %d bytes for a 1e-6 mm spacer step, want under 16 MiB", allocated)
+	}
+	// The reach still finds the stack: a grip the first stem places on a
+	// 12.3456 mm stack passes.
+	if grip := reach.GripAt(0, 12.3456); !reach.HandReachable(grip) {
+		t.Fatalf("HandReachable(GripAt(0, 12.3456 mm)) = false, want true")
 	}
 }

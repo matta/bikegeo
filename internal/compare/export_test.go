@@ -9,4 +9,10 @@ func (r FramesetReach) GripAt(stem int, spacersMm float64) pose.Point {
 }
 
 // SpacerStacks returns the spacer stacks r tries.
-func (r FramesetReach) SpacerStacks() []float64 { return append([]float64(nil), r.stacks...) }
+func (r FramesetReach) SpacerStacks() []float64 {
+	stacks := make([]float64, 0, r.spacers.last+1)
+	for k := 0; k <= r.spacers.last; k++ {
+		stacks = append(stacks, r.spacers.stack(k))
+	}
+	return stacks
+}
