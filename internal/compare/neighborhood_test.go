@@ -107,6 +107,16 @@ func TestNewFitNeighborhoodRejects(t *testing.T) {
 		{"NaN step", func(s *compare.NeighborhoodSpec) { s.HandAngleStepDeg = pose.Deg(math.NaN()) }, "hand angle step must be positive"},
 		{"step misses min", func(s *compare.NeighborhoodSpec) { s.SaddleDistanceMinMm = -7 }, "does not divide the range minimum"},
 		{"step misses max", func(s *compare.NeighborhoodSpec) { s.HandAngleMaxDeg = 1.75 }, "does not divide the range maximum"},
+		{"nonzero end rounds to no steps", func(s *compare.NeighborhoodSpec) {
+			s.SaddleDistanceMinMm, s.SaddleDistanceMaxMm, s.SaddleDistanceStepMm = -1e-10, 1, 1
+		}, "does not divide the range minimum"},
+		{"fit count overflows", func(s *compare.NeighborhoodSpec) {
+			// 65,536 samples on each axis is cheap to hold, but 65,536⁴ = 2⁶⁴ fits.
+			s.SaddleAngleMinDeg, s.SaddleAngleMaxDeg, s.SaddleAngleStepDeg = -32768, 32767, 1
+			s.SaddleDistanceMinMm, s.SaddleDistanceMaxMm, s.SaddleDistanceStepMm = -32768, 32767, 1
+			s.HandDistanceMinMm, s.HandDistanceMaxMm, s.HandDistanceStepMm = -32768, 32767, 1
+			s.HandAngleMinDeg, s.HandAngleMaxDeg, s.HandAngleStepDeg = -32768, 32767, 1
+		}, "too many fits"},
 		{"single sample with negative step", func(s *compare.NeighborhoodSpec) {
 			s.HandDistanceMinMm, s.HandDistanceMaxMm, s.HandDistanceStepMm = 0, 0, -1
 		}, "hand distance step must be finite and not negative"},

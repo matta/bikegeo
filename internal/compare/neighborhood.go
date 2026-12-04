@@ -109,6 +109,10 @@ func NewFitNeighborhood(spec NeighborhoodSpec) (FitNeighborhood, error) {
 	if err != nil {
 		return FitNeighborhood{}, err
 	}
+	if _, ok := countProduct(len(saddleAngles), len(saddleDistances), len(handDistances), len(handAngles)); !ok {
+		return FitNeighborhood{}, fmt.Errorf("fit neighborhood samples too many fits to count: %d × %d × %d × %d",
+			len(saddleAngles), len(saddleDistances), len(handDistances), len(handAngles))
+	}
 	return FitNeighborhood{
 		saddleAngles:    degrees(saddleAngles),
 		saddleDistances: saddleDistances,
@@ -166,14 +170,28 @@ func gridAxis(name string, lo, hi, step float64) ([]float64, error) {
 }
 
 // wholeSteps returns span/step as a whole number, and false when it is not one
-// within gridDivisionTol.
+// within gridDivisionTol. A nonzero span must be at least one step, or its end
+// would replace the 0 sample.
 func wholeSteps(span, step float64) (int, bool) {
 	count := span / step
 	rounded := math.Round(count)
-	if math.Abs(count-rounded) > gridDivisionTol || rounded > math.MaxInt32 {
+	if math.Abs(count-rounded) > gridDivisionTol || rounded > math.MaxInt32 || (span != 0 && rounded == 0) {
 		return 0, false
 	}
 	return int(rounded), true
+}
+
+// countProduct returns the product of counts, and false when it does not fit
+// in an int.
+func countProduct(counts ...int) (int, bool) {
+	product := 1
+	for _, c := range counts {
+		if c != 0 && product > math.MaxInt/c {
+			return 0, false
+		}
+		product *= c
+	}
+	return product, true
 }
 
 // SaddleAngles returns the saddle angle offsets in ascending order.
