@@ -35,6 +35,7 @@ These rules say where this project's types, interfaces, and encapsulation depart
   - *Single concrete role:* export the concrete struct with no producer interface. A consumer that abstracts over orthogonal behaviors defines a **1–3 method** interface right next to the caller.
   - *Shared role:* when several packages store and pass interchangeable implementations of one role, the package that defines the role exports one small interface for it, as the standard library does with `io.Reader`, rather than each consumer defining its own. Keep any one consumer's concerns out of that interface.
 - **Prefer delegation to type-switching:** rather than type-switching on an interface's concrete types to reach their data, prefer a method on the implementations or a consumer-side interface in the layer that needs the behavior.
+- **Errors for bad input, panics for bugs:** return typed errors for invalid input; panic only on programmer errors and broken invariants.
 - **Read an `Unsafe…` function's doc comment before calling it:** these calls declare facts nothing checks, and each doc comment states the only correct uses.
 
 ## Verification
@@ -53,6 +54,7 @@ Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review.
 - **Zero runtime dependencies:** the binary uses only the standard library; `goquery` is for tests only. `make boundary` enforces it.
 - **Web:** server-rendered HTML and SVG with no JavaScript, framework, build step, or cookies. All state lives in the URL query: plain `GET` forms, with controls filled from the parsed query.
 - **CLI:** the web is for people and the CLI is for agents. `bikegeo compare` and `bikegeo bike` take the same URL query as the web pages, parsed by `internal/query`, and print JSON. The CLI's query and result paths never go through `internal/web`.
+- **No mutable global state in the calculation core:** `pose`, `bounds`, `parts`, `assembly`, `scoring`, and `compare` hold no package state that changes after initialization. Register coordinate systems only in package-level `var` declarations.
 - **Planar geometry goes through `pose`:** use its operations instead of angle arithmetic or raw trig. Its package doc explains how.
 - **Data is Go values:** catalog and measurement data live in Go and are checked by their packages' tests. There are no data or persistence files.
 - **Terminology:** "catalog" names only the `internal/catalog` data layer, and "option" names a discrete part choice offered to fitting.
