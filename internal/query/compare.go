@@ -140,7 +140,12 @@ func ParseCompare(q url.Values) (Compare, error) {
 		return Compare{}, &InputError{Field: "grip", Err: fmt.Errorf("compare requires a HandGrip target")}
 	}
 
-	saddle := catalog.DefaultSaddle().Part
+	request := defaultCompareHardware(post, bar)
+	request.Frames = CatalogFrames()
+	request.Target = assembly.FitTarget{BRP: brp, HandGrip: grip}
+	request.Weights = catalog.DefaultScoreWeights()
+	request.TopPerFrame = topPerFrame
+	request.Top = top
 	return Compare{
 		Post:                post,
 		Bar:                 bar,
@@ -150,24 +155,25 @@ func ParseCompare(q url.Values) (Compare, error) {
 		Top:                 top,
 		TopPerFrameExplicit: topPerFrameExplicit,
 		TopExplicit:         topExplicit,
-		Request: compare.Request{
-			Frames:            CatalogFrames(),
-			Wheels:            assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm},
-			Seatpost:          post.Part,
-			Saddle:            saddle,
-			DynamicRailPitch:  saddle.LevelRailPitchDeg(),
-			UpperStackMm:      parts.DefaultUpperStackMm,
-			MaxSpacersMm:      parts.DefaultMaxSpacersMm,
-			StemClampHeightMm: catalog.DefaultStemClampHeightMm,
-			Stems:             catalog.StemOptions(),
-			SpacerStepMm:      catalog.SpacerStepMm,
-			Handlebar:         bar.Part,
-			Target:            assembly.FitTarget{BRP: brp, HandGrip: grip},
-			Weights:           catalog.DefaultScoreWeights(),
-			TopPerFrame:       topPerFrame,
-			Top:               top,
-		},
+		Request:             request,
 	}, nil
+}
+
+// defaultCompareHardware fills the hardware fields shared by ranking and coverage.
+func defaultCompareHardware(post catalog.Seatpost, bar catalog.Handlebar) compare.Request {
+	saddle := catalog.DefaultSaddle().Part
+	return compare.Request{
+		Wheels:            assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm},
+		Seatpost:          post.Part,
+		Saddle:            saddle,
+		DynamicRailPitch:  saddle.LevelRailPitchDeg(),
+		UpperStackMm:      parts.DefaultUpperStackMm,
+		MaxSpacersMm:      parts.DefaultMaxSpacersMm,
+		StemClampHeightMm: catalog.DefaultStemClampHeightMm,
+		Stems:             catalog.StemOptions(),
+		SpacerStepMm:      catalog.SpacerStepMm,
+		Handlebar:         bar.Part,
+	}
 }
 
 // BikeForRow constructs the exact single-bike workbench state represented by a
