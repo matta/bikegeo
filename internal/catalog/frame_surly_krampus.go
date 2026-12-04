@@ -40,7 +40,7 @@ func surlyKrampus() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{surlyKrampus483, sid100, sidD1_110, fox34_120},
+		Forks: []Fork{surlyKrampus483, sid100, sidD1_110Sag15, fox34_120},
 		// published: suspension up to 550 mm (120 mm); 483 mm sold rigid fork
 		ForkLimits: ForkLimits{MaxTravelMm: 120, MaxSuspensionA2cMm: 550, RigidReferenceA2cMm: 483},
 		// published

@@ -4,7 +4,7 @@ Status: **Deferred** (2026-12-03). `Frame.ForkLimits` is enforced in the catalog
 
 ## Use cases
 
-- **Verify the current bike.** Select the installed equipment, such as `redshift_shockstop_pro_drop_best` and `sid_d1_110_fenrir`, and confirm the current fit targets on the Fenrir L with a realistic cockpit.
+- **Verify the current bike.** Select the installed equipment, such as `redshift_shockstop_pro_drop_best` and `sid_d1_110_sag15`, and confirm the current fit targets on the Fenrir L with a realistic cockpit.
 - **Test a component set across candidate frames.** Hold a seatpost and a fork or travel class fixed and see which frames are compatible and worth buying.
 - **Guide custom frame geometry.** Use what the comparison shows about off-the-shelf frames to decide whether a custom frame is needed and what geometry it should have. Don't flatten the rubric's stem, rail-offset or trail preferences to make the current bike rank first; those preferences are the signal this case needs.
 

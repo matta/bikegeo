@@ -32,7 +32,7 @@ var havokLEnve = frameSpec{"binary-havok", "L", "enve_mountain_boost-490x44"}
 // readouts with a small selection of catalog configurations.
 var comparePageFrames = []frameSpec{
 	{"surly-krampus", "XL", "fox34_120-534x44"},
-	{"sklar-pbj", "L", "sid_d1_110"},
+	{"sklar-pbj", "L", "sid_d1_110_sag15"},
 	{"seven-custom-rev2", "Custom", "sid_100-506x44"},
 	{"esker-hayduke", "S3", "enve_mountain_boost-492x52"},
 	{"otso-fenrir-stainless", "XL", "enve_mountain_boost-490x44"},
@@ -842,10 +842,11 @@ func TestCompareRowPlacesForkAtItsOwnSag(t *testing.T) {
 		fork    string
 		forkDim string
 	}{
-		{"sid_d1_110_fenrir_sag16mm", "(498.5/44)"},
-		{"sid_d1_110_fenrir_sag20", "(492.5/44)"},
-		{"sid_d1_100_fenrir", "(489.5/44)"},
-		{"sid_d1_100_fenrir_sag20", "(484.5/44)"},
+		{"sid_d1_100_sag15", "(489.5/44)"},
+		{"sid_d1_100_sag20", "(484.5/44)"},
+		{"sid_d1_110_sag15", "(498/44)"},
+		{"sid_d1_110_sag20", "(492.5/44)"},
+		{"sid_d1_120_sag20", "(500.5/44)"},
 	} {
 		status, doc := loadCompareDoc(t, "/compare", frameSpec{"otso-fenrir-stainless", "L", tc.fork})
 		if status != http.StatusOK {

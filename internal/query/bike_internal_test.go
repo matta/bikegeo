@@ -187,10 +187,10 @@ func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
 		forkID  string
 		wantA2c float64
 	}{
-		// 521 mm published static length, less 15% of 110 mm travel.
-		{"sid_d1_110", 504.5},
-		// 514.5 mm measured static length, less 15% of 110 mm travel.
-		{"sid_d1_110_fenrir", 498},
+		// Matt's fork, 514.5 mm static, less 15% of 110 mm travel.
+		{"sid_d1_110_sag15", 498},
+		// The same fork less 20% of 110 mm travel.
+		{"sid_d1_110_sag20", 492.5},
 	} {
 		offered := slices.DeleteFunc(b.ForkOptions(), func(o BikeForkOption) bool { return o.ForkOption.ID() != tc.forkID })
 		if len(offered) != 1 {

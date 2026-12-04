@@ -13,18 +13,21 @@ import (
 // builds and compare rows carry the placed fork, so their readings must match
 // the dynamic values even though the catalog stores static lengths.
 //
-// The static lengths are the catalog's published SID D1 110 (521 mm), the
-// measured Fenrir SID (514.5 mm, which the workshop compression of 16 mm
-// reduces to 498.5 mm), and the Lithic's published axle settings.
+// The static lengths are the SID D1 entries', derived from Matt's fork:
+// 504.5, 514.5 and 524.5 mm at 100, 110 and 120 mm travel. The Lithic's are
+// its published axle settings.
 
 const fenrirFrameQuery = "frame=otso-fenrir-stainless&size=L&"
 
 // Compression the Fenrir session measured on the SID, in mm of its 110 mm travel.
 const fenrirMeasuredCompressionMm = 16.0
 
-// staticFullExtensionNegativeMm are the static A2C lengths of the SID forks.
+// staticFullExtensionNegativeMm are the static A2C lengths of the SID D1 forks.
 // A ranked SID build that reports one of them is stating the unsagged length.
-var staticFullExtensionNegativeMm = []float64{521, 514.5}
+var staticFullExtensionNegativeMm = []float64{504.5, 514.5, 524.5}
+
+// sidD1Forks are the SID D1 entries the Fenrir offers.
+var sidD1Forks = []string{"sid_d1_100_sag15", "sid_d1_100_sag20", "sid_d1_110_sag15", "sid_d1_110_sag20", "sid_d1_120_sag20"}
 
 // rankedBuilds evaluates raw's ranked builds and fails if there are none.
 func rankedBuilds(t *testing.T, raw string) []query.BikeScoredBuild {
@@ -58,12 +61,16 @@ func TestRankedBuildsReportDynamicForkA2c(t *testing.T) {
 		wantA2c  float64
 		wantRake float64
 	}{
-		// Catalog SID D1 110: 521 static, less 15% of 110 mm travel.
-		{"catalog SID D1 110 at default sag", fenrirFrameQuery + "fork=sid_d1_110", "sid_d1_110", 504.5, 44},
-		// Measured Fenrir SID: 514.5 static, less 15% of 110 mm travel.
-		{"measured Fenrir SID at default sag", fenrirFrameQuery + "fork=sid_d1_110_fenrir", "sid_d1_110_fenrir", 498, 44},
+		// SID D1 100: 504.5 static, less 15% or 20% of 100 mm travel.
+		{"SID D1 100 at 15% sag", fenrirFrameQuery + "fork=sid_d1_100_sag15", "sid_d1_100_sag15", 489.5, 44},
+		{"SID D1 100 at 20% sag", fenrirFrameQuery + "fork=sid_d1_100_sag20", "sid_d1_100_sag20", 484.5, 44},
+		// SID D1 110: 514.5 static, less 15% or 20% of 110 mm travel.
+		{"SID D1 110 at 15% sag", fenrirFrameQuery + "fork=sid_d1_110_sag15", "sid_d1_110_sag15", 498, 44},
+		{"SID D1 110 at 20% sag", fenrirFrameQuery + "fork=sid_d1_110_sag20", "sid_d1_110_sag20", 492.5, 44},
 		// Same fork at the measured 16 mm compression: 514.5 less 16 mm.
-		{"measured Fenrir SID at 16 mm compression", fenrirFrameQuery + "fork=sid_d1_110_fenrir&sag=" + sag16MmPct, "sid_d1_110_fenrir", 498.5, 44},
+		{"SID D1 110 at 16 mm compression", fenrirFrameQuery + "fork=sid_d1_110_sag15&sag=" + sag16MmPct, "sid_d1_110_sag15", 498.5, 44},
+		// SID D1 120: 524.5 static, less 20% of 120 mm travel.
+		{"SID D1 120 at 20% sag", fenrirFrameQuery + "fork=sid_d1_120_sag20", "sid_d1_120_sag20", 500.5, 44},
 		// Rigid Lithic: dynamic equals static.
 		{"Lithic 495 mm axle", fenrirFrameQuery + "fork=lithic_carbon_mountain-495x44", "lithic_carbon_mountain-495x44", 495, 44},
 		{"Lithic 498 mm axle", fenrirFrameQuery + "fork=lithic_carbon_mountain-498x51.5", "lithic_carbon_mountain-498x51.5", 498, 51.5},
@@ -83,15 +90,15 @@ func TestRankedBuildsReportDynamicForkA2c(t *testing.T) {
 // TestRankedBuildsFollowSagOverride changes sag on one fork and checks that the
 // ranked builds read the new sag's dynamic A2C, not the default sag's.
 func TestRankedBuildsFollowSagOverride(t *testing.T) {
-	defaultSag := rankedBuilds(t, fenrirFrameQuery+"fork=sid_d1_110")
-	overridden := rankedBuilds(t, fenrirFrameQuery+"fork=sid_d1_110&sag=20")
+	defaultSag := rankedBuilds(t, fenrirFrameQuery+"fork=sid_d1_110_sag15")
+	overridden := rankedBuilds(t, fenrirFrameQuery+"fork=sid_d1_110_sag15&sag=20")
 
-	// 20% of the 110 mm travel is 22 mm, taken from the 521 mm static length.
+	// 20% of the 110 mm travel is 22 mm, taken from the 514.5 mm static length.
 	for i, b := range overridden {
 		if b.Placement.Settings.SagPct != 20 {
 			t.Fatalf("ranked build %d SagPct = %v, want 20", i, b.Placement.Settings.SagPct)
 		}
-		assertBuildA2c(t, "overridden ranked build", b, 499, 44)
+		assertBuildA2c(t, "overridden ranked build", b, 492.5, 44)
 	}
 	if got := defaultSag[0].Placement.Frameset.EffectiveA2cMm; got == overridden[0].Placement.Frameset.EffectiveA2cMm {
 		t.Errorf("sag override left the top build's A2C at %v, want it to change", got)
@@ -99,21 +106,19 @@ func TestRankedBuildsFollowSagOverride(t *testing.T) {
 }
 
 // TestCompareRowReportsDynamicForkA2c checks the Fenrir compare row for the
-// catalog SID D1 110 at its class sag.
+// SID D1 110 at 15% sag.
 func TestCompareRowReportsDynamicForkA2c(t *testing.T) {
-	_, _, row := rankRow(t, "", bikeRow{"otso-fenrir-stainless", "L", "sid_d1_110", 15})
+	_, _, row := rankRow(t, "", bikeRow{"otso-fenrir-stainless", "L", "sid_d1_110_sag15", 15})
 	fs := row.Build.Placement.Frameset
-	assertNear(t, "compare A2C", fs.EffectiveA2cMm, 504.5, 0.05)
+	assertNear(t, "compare A2C", fs.EffectiveA2cMm, 498, 0.05)
 	assertNear(t, "compare rake", fs.ForkRakeMm, 44, 0.05)
 }
 
 // TestRankedBuildsOmitStaticForkA2c checks that no ranked SID build at its
 // default sag reports the static full-extension length.
 func TestRankedBuildsOmitStaticForkA2c(t *testing.T) {
-	for _, raw := range []string{
-		fenrirFrameQuery + "fork=sid_d1_110",
-		fenrirFrameQuery + "fork=sid_d1_110_fenrir",
-	} {
+	for _, id := range sidD1Forks {
+		raw := fenrirFrameQuery + "fork=" + id
 		for i, b := range rankedBuilds(t, raw) {
 			a2c := b.Placement.Frameset.EffectiveA2cMm
 			for _, static := range staticFullExtensionNegativeMm {

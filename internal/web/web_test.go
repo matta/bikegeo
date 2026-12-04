@@ -287,20 +287,20 @@ func TestBikeWorkbenchForkSwitchAndBasisFork(t *testing.T) {
 			wantCup:     "12.0",
 		},
 		{
-			name:        "switch to the SID D1 110 applies its 521 mm A2C and 15% class sag",
-			query:       "/bike?prev_fork=lithic_carbon_mountain-495x44&fork=sid_d1_110&fork_a2c=495&cup=12&sag=0",
+			name:        "switch to the SID D1 110 applies its 514.5 mm A2C and 15% sag",
+			query:       "/bike?prev_fork=lithic_carbon_mountain-495x44&fork=sid_d1_110_sag15&fork_a2c=495&cup=12&sag=0",
 			wantCode:    http.StatusOK,
-			wantA2C:     "504.5 mm",
-			wantForkA2C: "521.0",
+			wantA2C:     "498.0 mm",
+			wantForkA2C: "514.5",
 			wantSag:     "15.0",
 			wantCup:     "12.0",
 		},
 		{
 			name:        "staying on the SID D1 110 honors a fractional measured sag",
-			query:       "/bike?prev_fork=sid_d1_110&fork=sid_d1_110&fork_a2c=521&cup=12&sag=14.5",
+			query:       "/bike?prev_fork=sid_d1_110_sag15&fork=sid_d1_110_sag15&fork_a2c=514.5&cup=12&sag=14.5",
 			wantCode:    http.StatusOK,
-			wantA2C:     "505.1 mm",
-			wantForkA2C: "521.0",
+			wantA2C:     "498.6 mm",
+			wantForkA2C: "514.5",
 			wantSag:     "14.5",
 			wantCup:     "12.0",
 		},
@@ -2566,8 +2566,8 @@ func TestBikeWorkbenchForkOptionsDefaultKeepsSubmittedFork(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := loadBikeDoc(t, "/bike?brp=off"+tc.query)
 			options := doc.Find(`select[name="fork_options"] option`)
-			if options.Length() != 2 || options.Eq(1).Text() != "All 19 fork setups" {
-				t.Errorf("fork_options options = %v, want Selected fork only and All 19 fork setups", options.Map(func(_ int, option *goquery.Selection) string { return option.Text() }))
+			if options.Length() != 2 || options.Eq(1).Text() != "All 16 fork setups" {
+				t.Errorf("fork_options options = %v, want Selected fork only and All 16 fork setups", options.Map(func(_ int, option *goquery.Selection) string { return option.Text() }))
 			}
 			assertSelectedForkOptions(t, doc, "selected")
 			if got := doc.Find("[data-build-evaluated]").Text(); got != "749" {
@@ -2644,8 +2644,8 @@ func assertBuildRowsShowRanking(t *testing.T, doc *goquery.Document, raw string)
 func TestBikeWorkbenchFitsBuildsAcrossAllForks(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?fork_options=all&brp=off&view=stem")
 	evaluated := doc.Find("[data-build-evaluated]")
-	if got := evaluated.Text(); got != "14231" {
-		t.Errorf("evaluated = %q, want 14231", got)
+	if got := evaluated.Text(); got != "11984" {
+		t.Errorf("evaluated = %q, want 11984", got)
 	}
 	if got := evaluated.Parent().Text(); !strings.Contains(got, "fork, stem, and spacer combinations") || !strings.Contains(got, "The saddle is refitted for each fork.") {
 		t.Errorf("build count note = %q", got)

@@ -134,15 +134,8 @@ func (o ForkOption) PhysicalForkWithA2c(staticA2cMm, sagPct float64) (parts.Phys
 	return fork, nil
 }
 
-// RockShox's published axle-to-crown lengths for the SID Ultimate 3P D1 at 110
-// and 100 mm travel (fork_rockshox_sid.md).
-const (
-	sidD1PublishedA2c110Mm = 521
-	sidD1PublishedA2c100Mm = 511
-)
-
-// The 22 fork models and their variants: published, except Matt's SID as
-// measured on his Fenrir and its derived 100 mm conversion.
+// The 20 fork models and their variants: published, except the SID D1
+// entries, which derive from Matt's measured fork (sidD1).
 var (
 	sunliner440 = Fork{
 		ID: "sunliner_440", Name: "Tumbleweed Chromoly Steel Unicrown 440mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass440,
@@ -179,68 +172,16 @@ var (
 		ID: "sid_100", Name: "RockShox SID 100mm", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 506, RakeMm: 44}, {StaticA2cMm: 506, RakeMm: 51}},
 	} // catalog
-	// Matt's measured SID D1 converted to 100 mm travel. RockShox publishes the
-	// D1 10 mm shorter at 100 mm than at 110 mm (511 and 521 mm), so the static
-	// length is the measured resting length less that difference: derived, not
-	// measured. Placed at the 100 mm class's 15% seated sag.
-	sidD1_100Fenrir = Fork{
-		ID: "sid_d1_100_fenrir", Name: "RockShox SID D1 100mm, Matt's Fenrir fork converted from 110mm (derived)", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{
-			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm - (sidD1PublishedA2c110Mm - sidD1PublishedA2c100Mm),
-			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
-		}},
-	} // derived (fork_rockshox_sid.md)
-	// The same converted fork at 20% seated sag, 20 mm of the 100 mm travel.
-	sidD1_100FenrirSag20 = Fork{
-		ID: "sid_d1_100_fenrir_sag20", Name: "RockShox SID D1 100mm, Matt's Fenrir fork converted from 110mm (derived), seated at 20%", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{
-			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm - (sidD1PublishedA2c110Mm - sidD1PublishedA2c100Mm),
-			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
-		}},
-		SeatedSagPctOverride: 20,
-	} // derived (fork_rockshox_sid.md)
-	sidD1_110 = Fork{
-		ID: "sid_d1_110", Name: "RockShox SID D1 110mm", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: sidD1PublishedA2c110Mm, RakeMm: 44}},
-	} // published (fork_rockshox_sid.md)
-	// Matt's SID D1 110 as it rests on his Fenrir, 6.5 mm short of the
-	// published length, from the 2026-11-30 workshop survey. It is placed at
-	// the 110 mm class's 15% sag, against his measured 14.5%.
-	sidD1_110Fenrir = Fork{
-		ID: "sid_d1_110_fenrir", Name: "RockShox SID D1 110mm, as measured on Matt's Fenrir", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{
-			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
-			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
-		}},
-	} // measured (fork_rockshox_sid.md)
-	// The same measured SID held at Matt's measured 16 mm of seated sag (HM2),
-	// which is 14.5% of the 110 mm travel, against the 15% sag of the entry
-	// above. The sag is read from the session record so it is written once.
-	sidD1_110FenrirSag16mm = Fork{
-		ID: "sid_d1_110_fenrir_sag16mm", Name: "RockShox SID D1 110mm, as measured on Matt's Fenrir, seated at 16 mm", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{
-			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
-			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
-		}},
-		SeatedSagPctOverride: measurements.Fenrir2026_11_30().ForkSeatedSagMm / parts.Travel110.Mm() * 100,
-	} // measured (fork_rockshox_sid.md)
-	// The same measured SID held at 20% seated sag, 22 mm of the 110 mm travel.
-	sidD1_110FenrirSag20 = Fork{
-		ID: "sid_d1_110_fenrir_sag20", Name: "RockShox SID D1 110mm, as measured on Matt's Fenrir, seated at 20%", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{
-			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
-			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
-		}},
-		SeatedSagPctOverride: 20,
-	} // measured (fork_rockshox_sid.md)
+	sidD1_100Sag15 = sidD1(parts.Travel100, 15)
+	sidD1_100Sag20 = sidD1(parts.Travel100, 20)
+	sidD1_110Sag15 = sidD1(parts.Travel110, 15)
+	sidD1_110Sag20 = sidD1(parts.Travel110, 20)
+	sidD1_120Sag20 = sidD1(parts.Travel120, 20)
+
 	fox34SL120 = Fork{
 		ID: "fox34_sl_120", Name: "Fox 34 SL 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 530.5, RakeMm: 44}},
 	} // published (fork_fox_34_sl.md)
-	sid120 = Fork{
-		ID: "sid_120", Name: "RockShox SID 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 530, RakeMm: 44}, {StaticA2cMm: 534, RakeMm: 44}},
-	} // catalog
 	pike120 = Fork{
 		ID: "pike_120", Name: "RockShox Pike 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 531, RakeMm: 44}},
@@ -267,12 +208,38 @@ var (
 	} // published (fork_fox_36_sl.md)
 )
 
-// Forks returns the 22 fork models in catalog order.
+// Forks returns the 20 fork models in catalog order.
 func Forks() []Fork {
 	return []Fork{
 		sunliner440, surlyEcr468, firestarterDeluxe483, surlyKrampus483,
 		sklarSteel485, enveMountainBoost, lithicCarbonMountain,
-		sid100, sidD1_100Fenrir, sidD1_100FenrirSag20, sidD1_110, sidD1_110Fenrir, sidD1_110FenrirSag16mm, sidD1_110FenrirSag20, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
+		sid100, sidD1_100Sag15, sidD1_100Sag20, sidD1_110Sag15, sidD1_110Sag20, sidD1_120Sag20, fox34SL120, pike120, fox34_120, fox36SL120,
 		fox34SL130, fox34_130, fox36SL130,
 	}
+}
+
+// sidD1A2cPerTravelStepMm is how much longer RockShox publishes the 29-inch
+// SID Ultimate 3P D1 per 10 mm travel step: 511, 521 and 531 mm at 100, 110
+// and 120 mm (fork_rockshox_sid.md).
+const sidD1A2cPerTravelStepMm = 10
+
+// sidD1 returns the SID D1 entry at travel and seated sag. Every D1 entry
+// derives from Matt's own SID Ultimate 3P D1 110 mm as it rests on his Fenrir
+// (2026-11-30 workshop survey): that resting length is how a D1 rests (Matt's
+// ruling, 2026-12-04), and other travels move it by RockShox's published step.
+// The offset is RockShox's 44 mm, as the session records it.
+func sidD1(travel parts.ForkTravel, sagPct float64) Fork {
+	session := measurements.Fenrir2026_11_30()
+	steps := (travel.Mm() - parts.Travel110.Mm()) / 10
+	return Fork{
+		ID:      fmt.Sprintf("sid_d1_%d_sag%d", int(travel.Mm()), int(sagPct)),
+		Name:    fmt.Sprintf("RockShox SID D1 %dmm, %d%% sag (from Matt's fork)", int(travel.Mm()), int(sagPct)),
+		Travel:  travel,
+		Steerer: parts.PhysicalSteererTapered,
+		Variants: []ForkVariant{{
+			StaticA2cMm: session.ForkStaticA2cMm + steps*sidD1A2cPerTravelStepMm,
+			RakeMm:      session.ForkRakeMm,
+		}},
+		SeatedSagPctOverride: sagPct,
+	} // derived from measured (fork_rockshox_sid.md)
 }

@@ -78,16 +78,16 @@ func TestForkProblemsCatchOwnSagMistakes(t *testing.T) {
 
 // TestEffectiveSeatedSagPct checks a fork's own sag replaces its travel class's.
 func TestEffectiveSeatedSagPct(t *testing.T) {
-	fork, ok := forkByID("sid_d1_110")
+	fork, ok := forkByID("sid_100")
 	if !ok {
-		t.Fatal("sid_d1_110 missing from catalog")
+		t.Fatal("sid_100 missing from catalog")
 	}
 	if got := fork.EffectiveSeatedSagPct(); got != 15 {
-		t.Errorf("110 mm fork with no own sag = %v%%, want its class's 15", got)
+		t.Errorf("100 mm fork with no own sag = %v%%, want its class's 15", got)
 	}
 	fork.SeatedSagPctOverride = 20
 	if got := fork.EffectiveSeatedSagPct(); got != 20 {
-		t.Errorf("110 mm fork with own sag 20 = %v%%, want 22", got)
+		t.Errorf("100 mm fork with own sag 20 = %v%%, want 20", got)
 	}
 	rigid, _ := forkByID("surly_krampus_483")
 	if got := rigid.EffectiveSeatedSagPct(); got != 0 {
@@ -95,10 +95,10 @@ func TestEffectiveSeatedSagPct(t *testing.T) {
 	}
 }
 
-// TestForks checks the 22 fork models, their variants, IDs, and physical steerers.
+// TestForks checks the 20 fork models, their variants, IDs, and physical steerers.
 func TestForks(t *testing.T) {
 	forks := catalog.Forks()
-	if len(forks) != 22 {
+	if len(forks) != 20 {
 		t.Fatalf("got %d forks, want 20", len(forks))
 	}
 	for _, id := range []string{"rigid_483", "rigid_485", "rigid_490", "rigid_500", "rigid_510"} {

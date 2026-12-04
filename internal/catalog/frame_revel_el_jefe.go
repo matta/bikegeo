@@ -43,7 +43,7 @@ func revelElJefe() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{sid120, sidD1_110, sid100, fox34_130},
+		Forks: []Fork{sidD1_120Sag20, sidD1_110Sag15, sid100, fox34_130},
 		// published: 130 mm maximum travel, rigid forks close to 510 mm
 		ForkLimits: ForkLimits{MaxTravelMm: 130, RigidReferenceA2cMm: 510},
 		// published

@@ -10,6 +10,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
@@ -210,9 +211,9 @@ func TestFrameProblemsCatchMistakes(t *testing.T) {
 		{"negative fork limit", func(f *catalog.Frame) { f.ForkLimits.MaxSuspensionA2cMm = -1 }, "negative fork limit"},
 		{"ruled cap not below the limit", func(f *catalog.Frame) { f.RuledMaxTravelMm = f.ForkLimits.MaxTravelMm }, "ruled travel cap"},
 		{"listed fork beyond the ruled cap", func(f *catalog.Frame) {
-			fk, ok := forkByID("sid_d1_110")
+			fk, ok := forkByID("sid_d1_110_sag15")
 			if !ok {
-				t.Fatal("sid_d1_110 missing from catalog")
+				t.Fatal("sid_d1_110_sag15 missing from catalog")
 			}
 			f.Forks = []catalog.Fork{fk}
 			f.RuledMaxTravelMm = 100
@@ -341,8 +342,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 1280 || bases != 112 {
-		t.Errorf("got %d fork-list and %d basis placements, want 1280 and 112", placements, bases)
+	if placements != 1154 || bases != 112 {
+		t.Errorf("got %d fork-list and %d basis placements, want 1154 and 112", placements, bases)
 	}
 }
 
@@ -548,9 +549,9 @@ func TestForkOptionsStayWithinLimits(t *testing.T) {
 
 	// A suspension maximum judges a fork's one static length: Matt's SID D1
 	// at 514.5 mm fits 515 mm and not 514 mm.
-	measured, ok := forkByID("sid_d1_110_fenrir")
+	measured, ok := forkByID("sid_d1_110_sag15")
 	if !ok {
-		t.Fatal("sid_d1_110_fenrir missing from catalog")
+		t.Fatal("sid_d1_110_sag15 missing from catalog")
 	}
 	for maxMm, want := range map[float64]bool{515: true, 514: false} {
 		limits := catalog.ForkLimits{MaxTravelMm: 110, MaxSuspensionA2cMm: maxMm, RigidReferenceA2cMm: 485}
@@ -654,34 +655,52 @@ func TestRuledMaxTravel(t *testing.T) {
 	}
 }
 
-// TestSidD1ConvertedTo100mm checks Matt's SID converted to 100 mm is offered
-// on frames that list a 100 mm fork and the limits admit, and nowhere else.
-func TestSidD1ConvertedTo100mm(t *testing.T) {
-	for _, id := range []string{"sid_d1_100_fenrir", "sid_d1_100_fenrir_sag20"} {
-		fork, ok := forkByID(id)
+// TestSidD1Set checks the SID D1 entries: one per travel and sag, each ID
+// naming its travel and sag, every length derived from Matt's measured fork.
+func TestSidD1Set(t *testing.T) {
+	session := measurements.Fenrir2026_11_30()
+	want := map[string]struct {
+		travel              parts.ForkTravel
+		sagPct, staticA2cMm float64
+	}{
+		"sid_d1_100_sag15": {parts.Travel100, 15, 504.5},
+		"sid_d1_100_sag20": {parts.Travel100, 20, 504.5},
+		"sid_d1_110_sag15": {parts.Travel110, 15, 514.5},
+		"sid_d1_110_sag20": {parts.Travel110, 20, 514.5},
+		"sid_d1_120_sag20": {parts.Travel120, 20, 524.5},
+	}
+	var got []string
+	for _, fk := range catalog.Forks() {
+		if !strings.HasPrefix(fk.ID, "sid_d1_") {
+			continue
+		}
+		got = append(got, fk.ID)
+		w, ok := want[fk.ID]
 		if !ok {
-			t.Fatalf("%s missing from catalog", id)
+			t.Errorf("unexpected SID D1 entry %s", fk.ID)
+			continue
 		}
-		// Derived: the measured 514.5 mm less RockShox's 10 mm difference
-		// between the 110 mm and 100 mm D1 (521 and 511 mm).
-		if v := fork.Variants[0]; v.StaticA2cMm != 504.5 {
-			t.Errorf("%s variant = %+v, want static 504.5", id, v)
+		if fk.Travel != w.travel || fk.EffectiveSeatedSagPct() != w.sagPct {
+			t.Errorf("%s: travel %v at %v%% sag, want %v at %v%%", fk.ID, fk.Travel, fk.EffectiveSeatedSagPct(), w.travel, w.sagPct)
 		}
+		if len(fk.Variants) != 1 || fk.Variants[0].StaticA2cMm != w.staticA2cMm || fk.Variants[0].RakeMm != 44 {
+			t.Errorf("%s variants = %+v, want one at %v x 44", fk.ID, fk.Variants, w.staticA2cMm)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("SID D1 entries = %v, want the %d in %v", got, len(want), want)
+	}
+	// The 110 mm length is Matt's fork as it rests, read from the session.
+	if session.ForkStaticA2cMm != 514.5 || session.ForkRakeMm != 44 {
+		t.Errorf("Fenrir session fork = %v x %v, want 514.5 x 44", session.ForkStaticA2cMm, session.ForkRakeMm)
+	}
+	// Judged at its one static length, 504.5 mm, the D1 100 fits the
+	// Cutthroat's 506 mm and the Fargo's 511 mm maximum.
+	for _, id := range []string{"sid_d1_100_sag15", "sid_d1_100_sag20"} {
 		offeredOn := framesOffering(id)
-		// Judged at its one static length, 504.5 mm, it fits the Cutthroat's
-		// 506 mm and the Fargo's 511 mm maximum.
-		for _, want := range []string{"seven-custom-rev2", "surly-krampus", "salsa-cutthroat", "salsa-fargo"} {
-			if !slices.Contains(offeredOn, want) {
-				t.Errorf("%s is not offered on %s; offered on %v", id, want, offeredOn)
-			}
-		}
-		for _, frameID := range offeredOn {
-			listsTravel100 := false
-			for _, fk := range mustFrame(t, frameID).Forks {
-				listsTravel100 = listsTravel100 || fk.Travel == parts.Travel100
-			}
-			if !listsTravel100 {
-				t.Errorf("%s is offered on %s, which lists no 100 mm fork", id, frameID)
+		for _, frameID := range []string{"salsa-cutthroat", "salsa-fargo", "seven-custom-rev2", "surly-krampus"} {
+			if !slices.Contains(offeredOn, frameID) {
+				t.Errorf("%s is not offered on %s; offered on %v", id, frameID, offeredOn)
 			}
 		}
 	}
@@ -690,7 +709,7 @@ func TestSidD1ConvertedTo100mm(t *testing.T) {
 // TestCompatibleForksRules checks the fork compatibility rules.
 func TestCompatibleForksRules(t *testing.T) {
 	cutthroat := compatibleIDs(mustFrame(t, "salsa-cutthroat"))
-	wantCutthroat := []string{"firestarter_deluxe_483", "sid_100", "sid_d1_100_fenrir", "sid_d1_100_fenrir_sag20"}
+	wantCutthroat := []string{"firestarter_deluxe_483", "sid_100", "sid_d1_100_sag15", "sid_d1_100_sag20"}
 	if !slices.Equal(cutthroat, wantCutthroat) {
 		t.Errorf("salsa-cutthroat compatible forks = %v, want %v", cutthroat, wantCutthroat)
 	}
@@ -739,7 +758,7 @@ func TestCompatibleForksRules(t *testing.T) {
 
 	fenrir := mustFrame(t, "otso-fenrir-stainless")
 	fenrirGot := compatibleIDs(fenrir)
-	wantFenrirPrefix := []string{"lithic_carbon_mountain", "enve_mountain_boost", "sid_100", "sid_d1_110", "sid_d1_110_fenrir", "fox34_120"}
+	wantFenrirPrefix := []string{"lithic_carbon_mountain", "enve_mountain_boost", "sid_100", "sid_d1_110_sag15", "fox34_120"}
 	if len(fenrirGot) < len(wantFenrirPrefix) || !slices.Equal(fenrirGot[:len(wantFenrirPrefix)], wantFenrirPrefix) {
 		t.Errorf("otso-fenrir-stainless compatible forks prefix = %v, want %v", fenrirGot, wantFenrirPrefix)
 	}

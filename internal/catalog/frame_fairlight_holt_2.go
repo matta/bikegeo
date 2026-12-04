@@ -42,7 +42,7 @@ func fairlightHolt2() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{pike120, sidD1_110, sid100},
+		Forks: []Fork{pike120, sidD1_110Sag15, sid100},
 		// published: 100 to 120 mm travel; rigid reference is the chart's basis length
 		ForkLimits: ForkLimits{MaxTravelMm: 120, RigidReferenceA2cMm: 507},
 		// published

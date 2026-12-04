@@ -496,10 +496,11 @@ var ownSagForks = []struct {
 	dynamicA2cMm   float64
 	wantSagPercent float64
 }{
-	{"sid_d1_110_fenrir_sag16mm", 498.5, 16.0 / 110 * 100}, // Matt's measured 16 mm of seated sag
-	{"sid_d1_110_fenrir_sag20", 492.5, 20},                 // 22 mm of the 110 mm travel
-	{"sid_d1_100_fenrir", 489.5, 15},                       // the 100 mm class's 15%
-	{"sid_d1_100_fenrir_sag20", 484.5, 20},
+	{"sid_d1_100_sag15", 489.5, 15}, // 504.5 mm less 15 mm
+	{"sid_d1_100_sag20", 484.5, 20}, // 504.5 mm less 20 mm
+	{"sid_d1_110_sag15", 498, 15},   // 514.5 mm less 16.5 mm
+	{"sid_d1_110_sag20", 492.5, 20}, // 514.5 mm less 22 mm
+	{"sid_d1_120_sag20", 500.5, 20}, // 524.5 mm less 24 mm
 }
 
 // TestRunBikeOwnSagForks checks `bikegeo bike` places each fork entry with its
