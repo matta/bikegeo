@@ -34,6 +34,16 @@ variant must then fit the frame's `ForkLimits`.
 
 130 mm suspension forks unlock no rigid class.
 
+## Maker's frames only
+
+Matt's rulings, 2026-12-04: a frame maker's own rigid fork is offered only on that maker's frames, whatever rigid class a frame's listed forks unlock. `Fork.FrameMaker` records the maker and `Frame.CompatibleForks` compares it with `Frame.Manufacturer`. A fork with no frame maker still crosses frames by class.
+
+- **`surly_krampus_483`:** Surly frames only. Matt's reason beyond the maker's-frames rule is not recorded.
+- **`sklar_steel_485`:** Sklar frames only. Matt's reason beyond the maker's-frames rule is not recorded.
+- **`firestarter_deluxe_483`:** Salsa frames only (the Cutthroat and the Fargo). Matt's reason: he would never buy one that didn't come with a frame. The ENVE Mountain Boost covers other frames.
+
+Not ruled on: the Sunliner and ECR forks. Their classes are unlocked by no other frame, so they already reach only their own frames.
+
 ## Forks
 
 - **`sunliner_440`:** class `440`, straight steerer. Not suspension-corrected.

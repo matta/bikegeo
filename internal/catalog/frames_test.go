@@ -326,8 +326,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 1303 || bases != 112 {
-		t.Errorf("got %d fork-list and %d basis placements, want 1303 and 112", placements, bases)
+	if placements != 1103 || bases != 112 {
+		t.Errorf("got %d fork-list and %d basis placements, want 1103 and 112", placements, bases)
 	}
 }
 
@@ -518,8 +518,8 @@ func TestForkOptionsStayWithinLimits(t *testing.T) {
 	if offers(fargo, "enve_mountain_boost") {
 		t.Error("salsa-fargo offers a rigid ENVE fork longer than its 486 mm rigid maximum")
 	}
-	if !offers(fargo, "sklar_steel_485") {
-		t.Error("salsa-fargo rejects a 485 mm rigid fork within its 486 mm rigid maximum")
+	if !offers(fargo, "firestarter_deluxe_483") {
+		t.Error("salsa-fargo rejects a 483 mm rigid fork within its 486 mm rigid maximum")
 	}
 
 	// A frame with no suspension travel takes no suspension fork.
@@ -561,10 +561,55 @@ func compatibleIDs(f catalog.Frame) []string {
 	return ids
 }
 
+// framesOffering returns the IDs of the frames whose compatible forks include
+// the fork model.
+func framesOffering(modelID string) []string {
+	var ids []string
+	for _, f := range catalog.Frames() {
+		if slices.Contains(compatibleIDs(f), modelID) {
+			ids = append(ids, f.ID)
+		}
+	}
+	return ids
+}
+
+// TestForkFrameMaker checks that a fork with a frame maker is offered only on
+// that maker's frames, while a fork with none still crosses frames by class.
+func TestForkFrameMaker(t *testing.T) {
+	for modelID, want := range map[string][]string{
+		"surly_krampus_483":      {"surly-krampus"},
+		"sklar_steel_485":        {"sklar-pbj"},
+		"firestarter_deluxe_483": {"salsa-cutthroat", "salsa-fargo"},
+	} {
+		if got := framesOffering(modelID); !slices.Equal(got, want) {
+			t.Errorf("%s is offered on %v, want %v", modelID, got, want)
+		}
+	}
+	if slices.Contains(compatibleIDs(mustFrame(t, "seven-expedition-926d")), "surly_krampus_483") {
+		t.Error("926d still offers the Surly Krampus fork")
+	}
+	// The ENVE Mountain Boost has no frame maker, so the Krampus's listed
+	// 120 mm fork, which unlocks the 495 class, still admits it.
+	if fk, ok := forkByID("enve_mountain_boost"); !ok || fk.FrameMaker != "" {
+		t.Errorf("enve_mountain_boost = %+v, %v; want no frame maker", fk, ok)
+	}
+	if !slices.Contains(compatibleIDs(mustFrame(t, "surly-krampus")), "enve_mountain_boost") {
+		t.Error("surly-krampus does not offer the ENVE Mountain Boost, which has no frame maker")
+	}
+	// Every listed fork with a frame maker is on that maker's frame.
+	for _, f := range catalog.Frames() {
+		for _, fk := range f.Forks {
+			if fk.FrameMaker != "" && fk.FrameMaker != f.Manufacturer {
+				t.Errorf("%s lists %s, which only %s frames offer", f.ID, fk.ID, fk.FrameMaker)
+			}
+		}
+	}
+}
+
 // TestCompatibleForksRules checks the fork compatibility rules.
 func TestCompatibleForksRules(t *testing.T) {
 	cutthroat := compatibleIDs(mustFrame(t, "salsa-cutthroat"))
-	wantCutthroat := []string{"firestarter_deluxe_483", "sid_100", "surly_krampus_483", "sklar_steel_485"}
+	wantCutthroat := []string{"firestarter_deluxe_483", "sid_100"}
 	if !slices.Equal(cutthroat, wantCutthroat) {
 		t.Errorf("salsa-cutthroat compatible forks = %v, want %v", cutthroat, wantCutthroat)
 	}

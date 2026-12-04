@@ -167,7 +167,8 @@ func (f Frame) IsListedFork(modelID string) bool {
 // CompatibleForks returns the forks the frame accepts: its listed forks first
 // in declared order, then every other catalog fork, in catalog order, whose
 // steerer fits the head tube, whose class is unlocked and which has a variant
-// within ForkLimits. A listed rigid fork unlocks only its own rigid class; a
+// within ForkLimits; a fork with a FrameMaker is offered only on that maker's
+// frames. A listed rigid fork unlocks only its own rigid class; a
 // listed suspension fork unlocks its own travel and the rigid classes that
 // stand in for it; RigidClasses unlocks the rest. A returned Fork keeps all its
 // variants, including any the limits reject; ForkOptions leaves those out.
@@ -194,6 +195,9 @@ func (f Frame) CompatibleForks() []Fork {
 	}
 	for _, fk := range Forks() {
 		if seen[fk.ID] {
+			continue
+		}
+		if fk.FrameMaker != "" && fk.FrameMaker != f.Manufacturer {
 			continue
 		}
 		if _, ok := LowerCupFor(bore, std, fk.Steerer); !ok {

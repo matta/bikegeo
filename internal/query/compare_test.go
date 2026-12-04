@@ -347,7 +347,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 	}{
 		{name: "default bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
 		{
-			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
+			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "enve_mountain_boost-490x44", 0},
 			postID: "redshift_shockstop_pro",
 			extra: func(t *testing.T, row compare.Row) {
 				fs := row.Build.Placement.Frameset
@@ -481,7 +481,7 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 		},
 		{
 			raw:           "",
-			row:           bikeRow{"binary-havok", "L", "sklar_steel_485", 0},
+			row:           bikeRow{"binary-havok", "L", "enve_mountain_boost-490x44", 0},
 			wantChainstay: 460,
 		},
 		{

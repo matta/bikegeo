@@ -183,7 +183,7 @@ func TestParseBikeManualSwitches(t *testing.T) {
 	}
 	// Leaving the basis restores the physical cup even when the cup standard is
 	// shared (binary-havok: basis EC44 10 mm, physical EC44 12 mm).
-	b = mustParseBike(t, "frame=binary-havok&size=L&prev_fork=basis&fork=sklar_steel_485&fork_a2c=485&cup=10&sag=0")
+	b = mustParseBike(t, "frame=binary-havok&size=L&prev_fork=basis&fork=enve_mountain_boost-490x44&fork_a2c=490&cup=10&sag=0")
 	if cupString(b.LowerCup()) != "EC44 12" {
 		t.Errorf("basis->physical cup = %s, want EC44 12", cupString(b.LowerCup()))
 	}
@@ -389,8 +389,8 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("fork_options=all")
-	if r.Builds.Evaluated != 13482 {
-		t.Errorf("all forks evaluated = %d, want 13482", r.Builds.Evaluated)
+	if r.Builds.Evaluated != 11235 {
+		t.Errorf("all forks evaluated = %d, want 11235", r.Builds.Evaluated)
 	}
 	top = r.Builds.Builds[0]
 	if top.ForkID != "fox36_sl_120" || top.Placement.Settings.SagPct != 20 {
@@ -425,9 +425,9 @@ func TestParseBikeOpenForkChoice(t *testing.T) {
 	if b.ForkID != "pike_120" || b.Params.SagPct != 20 || cupString(b.LowerCup()) != "EC44 12" {
 		t.Errorf("krampus pike_120 = %s sag %v cup %s, want pike_120 20%% EC44 12", b.ForkID, b.Params.SagPct, cupString(b.LowerCup()))
 	}
-	b = mustParseBike(t, "frame=binary-havok&size=L&fork=sklar_steel_485")
-	if b.ForkID != "sklar_steel_485" || b.Params.SagPct != 0 || cupString(b.LowerCup()) != "EC44 12" {
-		t.Errorf("havok sklar = %s sag %v cup %s, want sklar_steel_485 0%% EC44 12", b.ForkID, b.Params.SagPct, cupString(b.LowerCup()))
+	b = mustParseBike(t, "frame=binary-havok&size=L&fork=enve_mountain_boost-490x44")
+	if b.ForkID != "enve_mountain_boost-490x44" || b.Params.SagPct != 0 || cupString(b.LowerCup()) != "EC44 12" {
+		t.Errorf("havok enve = %s sag %v cup %s, want enve_mountain_boost-490x44 0%% EC44 12", b.ForkID, b.Params.SagPct, cupString(b.LowerCup()))
 	}
 	for _, raw := range []string{
 		"frame=surly-ecr&size=L&fork=firestarter_deluxe_483", // tapered steerer on a 34 mm bore

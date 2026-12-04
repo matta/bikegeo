@@ -40,6 +40,11 @@ type Fork struct {
 	// suspension forks have RigidClassNone.
 	RigidClass RigidClass
 	Variants   []ForkVariant
+	// FrameMaker is the frame maker that sells this fork for its own frames.
+	// When set, only that maker's frames (Frame.Manufacturer) offer the fork,
+	// whatever rigid class their listed forks unlock. Empty means any frame
+	// whose class, steerer and limits allow it.
+	FrameMaker string
 }
 
 // RigidClass is a hand-assigned length class of commercial rigid forks.
@@ -138,15 +143,18 @@ var (
 	} // catalog
 	firestarterDeluxe483 = Fork{
 		ID: "firestarter_deluxe_483", Name: "Salsa Firestarter / Cutthroat Carbon Deluxe 483mm", Steerer: parts.PhysicalSteererTapered, RigidClass: RigidClass485,
-		Variants: []ForkVariant{{StaticA2cMm: 483, RakeMm: 51}},
+		FrameMaker: "Salsa",
+		Variants:   []ForkVariant{{StaticA2cMm: 483, RakeMm: 51}},
 	} // catalog
 	surlyKrampus483 = Fork{
 		ID: "surly_krampus_483", Name: "Surly Krampus 4130 Chromoly 483mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass485,
-		Variants: []ForkVariant{{StaticA2cMm: 483, RakeMm: 47}},
+		FrameMaker: "Surly",
+		Variants:   []ForkVariant{{StaticA2cMm: 483, RakeMm: 47}},
 	} // catalog
 	sklarSteel485 = Fork{
 		ID: "sklar_steel_485", Name: "Sklar Chromoly Steel 485mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass485,
-		Variants: []ForkVariant{{StaticA2cMm: 485, RakeMm: 52}},
+		FrameMaker: "Sklar",
+		Variants:   []ForkVariant{{StaticA2cMm: 485, RakeMm: 52}},
 	} // catalog
 	enveMountainBoost = Fork{
 		ID: "enve_mountain_boost", Name: "ENVE Mountain Carbon Boost", Steerer: parts.PhysicalSteererTapered, RigidClass: RigidClass495,

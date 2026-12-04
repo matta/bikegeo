@@ -25,8 +25,8 @@ type frameSpec struct{ frame, size, fork string }
 // krampusXLFox34 ranks the Surly Krampus XL on the Fox 34 534x44: three sag rows.
 var krampusXLFox34 = frameSpec{"surly-krampus", "XL", "fox34_120-534x44"}
 
-// havokLSklar ranks the sliding-dropout Binary Havok L on its rigid Sklar fork: one row.
-var havokLSklar = frameSpec{"binary-havok", "L", "sklar_steel_485"}
+// havokLEnve ranks the sliding-dropout Binary Havok L on its rigid ENVE fork at 490x44: one row.
+var havokLEnve = frameSpec{"binary-havok", "L", "enve_mountain_boost-490x44"}
 
 // comparePageFrames exercises exact fits, limited fits, and sliding dropout
 // readouts with a small selection of catalog configurations.
@@ -35,7 +35,7 @@ var comparePageFrames = []frameSpec{
 	{"sklar-pbj", "L", "fox36_sl_120"},
 	{"seven-custom-rev2", "Custom", "sid_100-506x44"},
 	{"esker-hayduke", "S3", "enve_mountain_boost-492x52"},
-	{"otso-fenrir-stainless", "XL", "firestarter_deluxe_483"},
+	{"otso-fenrir-stainless", "XL", "enve_mountain_boost-490x44"},
 	{"salsa-cutthroat", "60cm", "firestarter_deluxe_483"},
 }
 
@@ -483,7 +483,7 @@ func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 		frame frameSpec
 	}{
 		{"", krampusXLFox34},
-		{"", havokLSklar},
+		{"", havokLEnve},
 		{"post=setback_25&brp_x=-210&brp_y=720&grip_x=470&grip_y=730", krampusXLFox34},
 	}
 
@@ -767,7 +767,7 @@ func TestFormatRailPosition(t *testing.T) {
 }
 
 func TestCompareAndInspectorWarnForExactSaddleFit(t *testing.T) {
-	spec := frameSpec{"otso-fenrir-stainless", "L", "firestarter_deluxe_483"}
+	spec := frameSpec{"otso-fenrir-stainless", "L", "enve_mountain_boost-490x44"}
 	const post = "post=setback_0"
 	bikeQuery := fmt.Sprintf("frame=%s&size=%s&fork=%s&%s", spec.frame, spec.size, spec.fork, post)
 	placed := mustPlace(t, mustBike(t, bikeQuery+"&post_insert=130&brp=off&grip=off"))
@@ -808,7 +808,7 @@ func TestPostInsertionWarningWithNoRemainingTravel(t *testing.T) {
 }
 
 func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
-	spec := frameSpec{"otso-fenrir-stainless", "L", "firestarter_deluxe_483"}
+	spec := frameSpec{"otso-fenrir-stainless", "L", "enve_mountain_boost-490x44"}
 	const post = "post=setback_0"
 	bikeQuery := fmt.Sprintf("frame=%s&size=%s&fork=%s&%s&post_insert=180", spec.frame, spec.size, spec.fork, post)
 	placed := mustPlace(t, mustBike(t, bikeQuery+"&rail_offset=7&brp=off&grip=off"))
