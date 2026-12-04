@@ -79,6 +79,9 @@ Basis: 495.0 mm A2C, 44.0 mm offset, lower cup EC44 12 mm.
 
 With the basis cup and offset, the published stacks imply 494.01–497.78 mm A2C (minimax 495.89 mm).
 
+**2026-12-03, shared-input check (fit audit Stage 5).** The check above gives axle height and wheelbase separate worst-case rounding budgets. A temporary test (deleted) asked instead whether one set of column values, each within its rounding half-width, passes both checks at once. It linearized each check in each column and tested exactly whether the reachable pair of mismatches meets the allowances. S1–S3 have such a realization. S4 does not; the nearest misses by 0.66 mm. Explanation: the S4 wheelbase is 5.42 mm long, and the 1.2 mm allowance was sized assuming a 0.25° steeper head angle shortens it by 2.54 mm. That same head angle lowers the front axle by 1.26 mm, and the axle is already 0.91 mm low; the other columns can raise it by only about 1.46 mm. With no axle-height allowance, a shared realization needs a 2.69 mm wheelbase allowance; with a 0.5 mm axle-height allowance, 1.68 mm. The allowances do not enter fitting, and no nominal fit uses S4.
+
 ## Open questions
 
 - None new beyond the unsourced basis cup.
+- Should the S4 wheelbase allowance widen to 2.69 mm, so one chart realization passes both checks (Chart consistency, 2026-12-03)?

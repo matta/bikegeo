@@ -1,8 +1,34 @@
 # Slice 30: Fit Audit Stage 5 — Build Fitting, Scoring, and Sensitivity
 
-Status: Planned 2026-12-03
+Status: Implemented 2026-12-03; awaiting review
 Implementer: High — discrete ranking/tie-break verification, multi-perturbation fit sensitivity across the catalog, and any localized scoring, compare, or provenance fixes
 Review: required — scoring and ranking invariants, sensitivity methodology and verdicts, and any code or catalog-record fixes
+
+## Implementation handoff
+
+- **Implementer.** Claude Opus 5.5, 2026-12-03.
+- **Commits.** `1608ab1` holds the scoring fix and the ranking regression tests. This commit holds the [stage note](fit-audit/05-build-fitting-and-ranking.md), the tracker update, and the shared-input explanations in the Cutthroat and Esker source records. The clamp-length fix the note records was already committed in `a827ceb`.
+- **Deviations.**
+  - The catalog has 18 frame entries, not 16. The Fenrir appears once per Tuning Chip position, and the sensitivity runs rank all 18.
+  - `spacerSteps` offers whole steps up to the largest multiple at or below the maximum. A 27 mm maximum in 5 mm steps stops at 25. I read “without skipping bounds” as “never above the maximum, and 0 always offered”, because spacers come in whole steps.
+  - The scoring test helper `testPartOptions.Validate` no longer repeats `FitFrontBuilds`’s stem and spacer checks. The new `TestFitFrontBuildsRejectsInvalidOptions` tests them through `FitFrontBuilds`.
+  - The plan put source-record fixes in the first commit. The shared-input explanations went in the docs commit instead, because they record audit results and change no catalog value.
+- **Verification.** `go vet ./...`, `go test ./...` and `make pre-commit` passed before each commit. The scratch probes (`scratch_stage5_*_test.go` in `internal/catalog` and `internal/query`) were deleted. Their inputs and outputs are in the stage note.
+- **Failure evidence.**
+  - Before the fix, `TestPruneScoreMatchesStoredScore` failed. With no BRP target, grip radius `1 + 5e−10`, stem score 0 and 25 mm of spacers, the prune total was `60.93890536146714` and the stored total `60.938905361467135`.
+  - Mutations to production code, each reverted after its run:
+    - Dropping `compareRows`’ frame-ID key failed `TestCompareRowsIsStrictWeakOrder` and `TestRankMatchesExhaustiveReference`.
+    - Pruning with `len(kept) > Top` failed the reference test at `Top` 1.
+    - Making `mergeBestBuild` insert ahead of equals failed `TestFitAcrossForksMatchesExhaustiveScoring` at limit 2.
+    - Removing the BRP Y gate tolerance failed `TestScoreBuildGateBoundaries`: a `+5e−10` miss became `fits_grip`.
+    - Renormalizing over all nine weights failed `TestScoreBuildRenormalizesWithoutBRP`: a total of 30.71 against 52.39.
+    - Dropping the `fits_all` grip tie-break left a valid order. The new tests don’t catch it, and the existing `TestFitTierRankAndCompareFitRank` does.
+- **Open issues.**
+  - Review is required.
+  - Two chart-basis questions are for Matt, and neither changes a fit:
+    - Should the Cutthroat’s basis fork be the 481.2 mm the chart implies?
+    - Should the Esker S4 wheelbase allowance widen to 2.69 mm?
+  - Three scoring behaviors are recorded as evidence for the deferred near-tie and utility-score follow-ups: near-tie order changes, the height-first rear fallback, and saturating BRP curves within one tier.
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Method for auditing bikegeo fit
 
-**Stage 4 is written (2026-12-03).** Saddle-to-cockpit coupling and continuous inverse fitting hold under the stated model and tolerances. Stage 5 is next for discrete ranking and sensitivity. Stages 1 and 3 are ruled. The Fenrir physical check is closed, with BRP locating repeatability included in the fit targets’ uncertainty. See the [inverse fitting audit](04-inverse-fitting.md) and [forward placement check](02-forward-placement.md).
+**Stage 5 is written (2026-12-03).** Discrete build ranking matches an exhaustive scoring sort, ties at every cutoff included, after a fix to make the pruning score equal the stored score. The fit sensitivity study covers all five catalog seatposts: with the stock ShockStop the Krampus and Sklar lead every tested perturbation, while on the other posts the leaders are near-ties. Two chart-basis questions (the Cutthroat basis fork and the Esker S4 allowance) are open and change no fit. Stage 6 stays deferred. See the [build fitting and ranking audit](05-build-fitting-and-ranking.md) and the [inverse fitting audit](04-inverse-fitting.md).
 
 The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking before Matt uses it to specify a custom frame. It has three outcomes:
 
@@ -93,7 +93,7 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 Run Stages 4–5 against the post-Phase 2 implementation; Stage 6 is deferred:
 
 - **4. Inverse fitting:** [Stage 4 note](04-inverse-fitting.md). Status: Written. T5 and the continuous solver half of T6 hold under the stated model and tolerances.
-- **5. Build fitting, scoring, and sensitivity:** Note `05-build-fitting-and-ranking.md`. Status: Next. Questions to verify on the new code: Does `FitBuilds` match exhaustive `ScoreBuild` ranking? Do tiers and weights behave as intended across coordinate and sag perturbations? (T6, T7)
+- **5. Build fitting, scoring, and sensitivity:** [Stage 5 note](05-build-fitting-and-ranking.md). Status: Written. The discrete ranking half of T6 holds after one fix; T7 is answered, with near-ties and marginal fits named per seatpost.
 - **6. End-to-end surface:** Note `06-end-to-end-surface.md`. Status: [Deferred](../DESIGN.md#deferred-follow-ups) (unless a UI/CLI label discrepancy blocks a decision). Questions to verify on the new code: Do `/compare`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions? (T1, T2)
 
 ### Stage 5 sensitivity check
