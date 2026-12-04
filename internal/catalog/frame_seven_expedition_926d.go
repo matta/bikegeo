@@ -4,6 +4,12 @@ package catalog
 
 import "github.com/matta/bikegeo/internal/parts"
 
+// sevenSeatTubeTopOffsetMm converts Seven's published C-C seat tube lengths (bottom
+// bracket center to the top tube centerline) to C-T. Seven's bikepacking pages
+// say to "add about 4.5 cm" for the length from the bottom bracket center to
+// the top edge of the seat tube (frame_seven_expedition_926d.md).
+const sevenSeatTubeTopOffsetMm = 45.0 // published (approximate): Seven's "add about 4.5 cm"
+
 // sevenExpedition926d returns the Seven Expedition 926d.
 //
 // The frame is a titanium drop-bar adventure frame in Standard ('S') and

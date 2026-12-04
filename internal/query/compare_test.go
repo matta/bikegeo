@@ -99,8 +99,8 @@ func assertNear(t *testing.T, name string, got, want, tol float64) {
 func TestCatalogFrames(t *testing.T) {
 	frames := catalog.Frames()
 	got := query.CatalogFrames()
-	if len(got) != 18 || len(got) != len(frames) {
-		t.Fatalf("got %d frames, want 18 (catalog has %d)", len(got), len(frames))
+	if len(got) != 17 || len(got) != len(frames) {
+		t.Fatalf("got %d frames, want 17 (catalog has %d)", len(got), len(frames))
 	}
 	totalSizes := 0
 	for i, f := range frames {
@@ -146,8 +146,8 @@ func TestCatalogFrames(t *testing.T) {
 			}
 		}
 	}
-	if totalSizes != 113 {
-		t.Errorf("got %d sizes, want 113", totalSizes)
+	if totalSizes != 112 {
+		t.Errorf("got %d sizes, want 112", totalSizes)
 	}
 
 	havok, ok := catalog.FrameByID("binary-havok")

@@ -33,7 +33,7 @@ var havokLSklar = frameSpec{"binary-havok", "L", "sklar_steel_485"}
 var comparePageFrames = []frameSpec{
 	{"surly-krampus", "XL", "fox34_120-534x44"},
 	{"sklar-pbj", "L", "fox36_sl_120"},
-	{"seven-custom", "Custom", "sid_100-506x44"},
+	{"seven-custom-rev2", "Custom", "sid_100-506x44"},
 	{"esker-hayduke", "S3", "enve_mountain_boost-492x52"},
 	{"otso-fenrir-stainless", "XL", "firestarter_deluxe_483"},
 	{"salsa-cutthroat", "60cm", "firestarter_deluxe_483"},

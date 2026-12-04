@@ -269,7 +269,6 @@ func Frames() []Frame {
 		revelElJefe(),
 		salsaCutthroat(),
 		salsaFargo(),
-		sevenCustom(),
 		sevenCustomRev2(),
 		sevenExpedition926d(),
 		sevenExpedition926f(),

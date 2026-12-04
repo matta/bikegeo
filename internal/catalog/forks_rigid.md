@@ -47,7 +47,7 @@ variant must then fit the frame's `ForkLimits`.
 ## Frames that list a rigid fork
 
 `tumbleweed-sunliner`, `surly-ecr`, `salsa-cutthroat`, `salsa-fargo`,
-`surly-krampus`, `sklar-pbj`, `otso-fenrir-stainless`, `seven-custom`,
+`surly-krampus`, `sklar-pbj`, `otso-fenrir-stainless`, `seven-custom-rev2`,
 `seven-expedition-926d`, `seven-expedition-926f`, and `esker-hayduke`.
 
 ## Removed placeholders (Q137)
