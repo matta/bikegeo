@@ -603,7 +603,7 @@ func TestBikeWorkbenchAcceptsSeatpostInsertionLimits(t *testing.T) {
 }
 
 func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
-	parsed := mustBike(t, "fork=fox34_120-534x44&cup=12&sag=20&post=setback_15&post_insert=160&rail_offset=12&rail_pitch=-1.5&spacers=15&stem_length=70&stem_angle=6")
+	parsed := mustBike(t, "fork=fox34_120-534x44&cup=12&sag=20&post=setback_15&post_insert=160&rail_offset=8&rail_pitch=-1.5&spacers=15&stem_length=70&stem_angle=6")
 	customWheels := assembly.WheelSetup{RadiusMm: 340.0}
 	parsed.Params.WheelRadiusMm = customWheels.RadiusMm
 
@@ -650,7 +650,7 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 		StemLength:  "70.0",
 		StemAngle:   "6.0",
 		PostInsert:  "160.0",
-		RailOffset:  "12.0",
+		RailOffset:  "8.0",
 		RailPitch:   "-1.5",
 		BrpX:        "-216.3",
 		BrpY:        "722.4",
@@ -1828,18 +1828,18 @@ func TestBikeWorkbenchFitsFitReportBrpAtRailLimit(t *testing.T) {
 	if got := metric("fit-saddle-outcome"); got != "limited by saddle rail offset" {
 		t.Errorf("fit-saddle-outcome = %q", got)
 	}
-	if got := metric("fit-rail-offset"); got != "15.0 mm" {
-		t.Errorf("fit-rail-offset = %q, want 15.0 mm", got)
+	if got := metric("fit-rail-offset"); got != "10.0 mm" {
+		t.Errorf("fit-rail-offset = %q, want 10.0 mm", got)
 	}
-	if got := metric("fit-insertion"); got != "188.7 mm" {
-		t.Errorf("fit-insertion = %q, want 188.7 mm", got)
+	if got := metric("fit-insertion"); got != "189.2 mm" {
+		t.Errorf("fit-insertion = %q, want 189.2 mm", got)
 	}
 	q := hrefQuery(t, doc, "a#apply-fitting")
-	if got := q.Get("rail_offset"); got != "15" {
-		t.Errorf("apply rail_offset = %q, want 15", got)
+	if got := q.Get("rail_offset"); got != "10" {
+		t.Errorf("apply rail_offset = %q, want 10", got)
 	}
-	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 188.707489, 1e-6) {
-		t.Errorf("apply post_insert = %q (%v), want ≈188.707489", q.Get("post_insert"), err)
+	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
+		t.Errorf("apply post_insert = %q (%v), want ≈189.159869", q.Get("post_insert"), err)
 	}
 	if q.Get("brp_x") != "-219" || q.Get("brp_y") != "713.1" || q.Get("grip") != "off" {
 		t.Errorf("apply link lost the targets: %v", q)
@@ -1936,18 +1936,18 @@ func TestBikeWorkbenchBrpTargetPresetLinks(t *testing.T) {
 }
 
 func TestBikeWorkbenchRailOffsetRange(t *testing.T) {
-	// A 30 mm clamp on the saddle's 60 mm marked rail span slides ±15 mm.
+	// A 40 mm clamp on the saddle's 60 mm marked rail span slides ±10 mm.
 	const post = "/bike?post=setback_0"
 	doc := loadBikeDoc(t, post)
 	rail := doc.Find("#ctrl-rail-offset")
-	if min, _ := rail.Attr("min"); min != "-15" {
-		t.Errorf("rail offset min = %q, want -15", min)
+	if min, _ := rail.Attr("min"); min != "-10" {
+		t.Errorf("rail offset min = %q, want -10", min)
 	}
-	if max, _ := rail.Attr("max"); max != "15" {
-		t.Errorf("rail offset max = %q, want 15", max)
+	if max, _ := rail.Attr("max"); max != "10" {
+		t.Errorf("rail offset max = %q, want 10", max)
 	}
-	loadBikeDoc(t, post+"&rail_offset=15")
-	doc = loadBikeDocStatus(t, post+"&rail_offset=20", http.StatusBadRequest)
+	loadBikeDoc(t, post+"&rail_offset=10")
+	doc = loadBikeDocStatus(t, post+"&rail_offset=15", http.StatusBadRequest)
 	if v, _ := doc.Find("#ctrl-rail-offset").Attr("aria-invalid"); v != "true" {
 		t.Errorf("ctrl-rail-offset aria-invalid = %q, want true", v)
 	}
@@ -2067,11 +2067,11 @@ func TestBikeWorkbenchBothFitTargets(t *testing.T) {
 		t.Fatalf("apply links = %d, want 1", n)
 	}
 	q := hrefQuery(t, doc, "a#apply-fitting")
-	if q.Get("rail_offset") != "15" || q.Get("spacers") != "0" || q.Get("stem_length") != "130" {
+	if q.Get("rail_offset") != "10" || q.Get("spacers") != "0" || q.Get("stem_length") != "130" {
 		t.Errorf("apply link values: %v", q)
 	}
-	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 188.707489, 1e-6) {
-		t.Errorf("apply post_insert = %q, want ≈188.707489", q.Get("post_insert"))
+	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
+		t.Errorf("apply post_insert = %q, want ≈189.159869", q.Get("post_insert"))
 	}
 	for _, k := range []string{"brp_x", "brp_y", "grip_x", "grip_y"} {
 		if !q.Has(k) {
@@ -2249,22 +2249,22 @@ func TestBikeWorkbenchAppliesFreeScoredBuild(t *testing.T) {
 func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726")
 	row := doc.Find(`tr[data-build-rank="1"]`)
-	for name, want := range map[string]string{"tier": "Fits neither", "score": "47.8", "brp-miss": "(-32.5, +0.0) mm"} {
+	for name, want := range map[string]string{"tier": "Fits neither", "score": "51.8", "brp-miss": "(-37.6, +0.0) mm"} {
 		if got := buildCell(row, name); got != want {
 			t.Errorf("row 1 %s = %q, want %q", name, got, want)
 		}
 	}
 	q := hrefQuery(t, doc, `tr[data-build-rank="1"] a[data-build-apply]`)
 	for k, want := range map[string]string{
-		"rail_offset": "15", "stem_angle": "-30", "stem_length": "120", "spacers": "0",
+		"rail_offset": "10", "stem_angle": "-30", "stem_length": "120", "spacers": "0",
 		"brp_x": "-219", "brp_y": "713.1", "grip_x": "481", "grip_y": "726",
 	} {
 		if got := q.Get(k); got != want {
 			t.Errorf("build apply %s = %q, want %q", k, got, want)
 		}
 	}
-	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 188.707489, 1e-6) {
-		t.Errorf("build apply post_insert = %q, want ≈188.707489", q.Get("post_insert"))
+	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
+		t.Errorf("build apply post_insert = %q, want ≈189.159869", q.Get("post_insert"))
 	}
 	if n := doc.Find("#apply-fitting").Length(); n != 1 {
 		t.Errorf("continuous apply links = %d, want 1", n)
@@ -2324,8 +2324,8 @@ func TestBikeWorkbenchSeatpostSelect(t *testing.T) {
 	if got := strings.TrimSpace(doc.Find(`[data-metric="post-setback"]`).Text()); got != "0.0 mm" {
 		t.Errorf("post-setback = %q, want 0.0 mm", got)
 	}
-	if note := doc.Find(`[data-note="post-setback"]`).Text(); !strings.Contains(note, "insertion 100–290 mm (frame and post) · length 400 mm · clamp 30 mm") {
-		t.Errorf("post-setback note = %q, want insertion 100–290 mm (frame and post) · length 400 mm · clamp 30 mm", note)
+	if note := doc.Find(`[data-note="post-setback"]`).Text(); !strings.Contains(note, "insertion 100–290 mm (frame and post) · length 400 mm · clamp 40 mm") {
+		t.Errorf("post-setback note = %q, want insertion 100–290 mm (frame and post) · length 400 mm · clamp 40 mm", note)
 	}
 	canonHref := activeViewHref(t, doc)
 	if canonURL, err := url.Parse(canonHref); err != nil || canonURL.Query().Get("post") != "setback_0" || canonURL.Query().Has("post_setback") {
@@ -2421,9 +2421,9 @@ func TestBikeWorkbenchSetbackNotesFitReport(t *testing.T) {
 		"fit-setback-centered":           "46.0 mm",
 		"fit-setback-centered-insertion": "177.2 mm",
 		"fit-setback-centered-outcome":   "reached",
-		"fit-setback-reach-rail":         "+15.0 mm",
-		"fit-setback-reach":              "31.3 mm",
-		"fit-setback-reach-insertion":    "180.0 mm",
+		"fit-setback-reach-rail":         "+10.0 mm",
+		"fit-setback-reach":              "36.2 mm",
+		"fit-setback-reach-insertion":    "179.1 mm",
 		"fit-setback-reach-outcome":      "reached",
 	} {
 		if got := metricText(doc, k); got != want {
@@ -2523,8 +2523,8 @@ func TestBikeWorkbenchSetbackNotesInsertionLimit(t *testing.T) {
 		"fit-setback-centered":           "4.0 mm",
 		"fit-setback-centered-insertion": "100.0 mm",
 		"fit-setback-centered-outcome":   "limited by seatpost insertion",
-		"fit-setback-reach-rail":         "-15.0 mm",
-		"fit-setback-reach":              "18.8 mm",
+		"fit-setback-reach-rail":         "-10.0 mm",
+		"fit-setback-reach":              "13.9 mm",
 		"fit-setback-reach-insertion":    "100.0 mm",
 		"fit-setback-reach-outcome":      "limited by seatpost insertion",
 	} {
@@ -2537,8 +2537,8 @@ func TestBikeWorkbenchSetbackNotesInsertionLimit(t *testing.T) {
 		t.Errorf("centered span = %q, want 151.8 mm short", centeredSpan)
 	}
 	reachSpan := doc.Find(`[data-metric="fit-setback-reach"]`).Parent().Text()
-	if !strings.Contains(reachSpan, "154.5 mm short") {
-		t.Errorf("reach span = %q, want 154.5 mm short", reachSpan)
+	if !strings.Contains(reachSpan, "153.6 mm short") {
+		t.Errorf("reach span = %q, want 153.6 mm short", reachSpan)
 	}
 }
 
@@ -2695,7 +2695,7 @@ func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
 		t.Errorf("row 1 BRP miss = %q, want %q", got, wantMiss)
 	}
 	q := hrefQuery(t, doc, firstBuildApply)
-	for key, value := range map[string]string{"fork": best.ForkID, "rail_offset": "15"} {
+	for key, value := range map[string]string{"fork": best.ForkID, "rail_offset": "10"} {
 		if got := q.Get(key); got != value {
 			t.Errorf("row 1 Apply %s = %q, want %q", key, got, value)
 		}
@@ -3776,13 +3776,13 @@ func TestBikeSelectedSaddleRailWarning(t *testing.T) {
 	for _, tc := range []struct {
 		offset, want string
 	}{
-		{"-15", "0.0 mm to forward stop"},
-		{"-10", "5.0 mm to forward stop"},
-		{"-9.9", ""},
-		{"9.9", ""},
-		{"10", "5.0 mm to rearward stop"},
-		{"12", "3.0 mm to rearward stop"},
-		{"15", "0.0 mm to rearward stop"},
+		{"-10", "0.0 mm to forward stop"},
+		{"-5", "5.0 mm to forward stop"},
+		{"-4.9", ""},
+		{"4.9", ""},
+		{"5", "5.0 mm to rearward stop"},
+		{"7", "3.0 mm to rearward stop"},
+		{"10", "0.0 mm to rearward stop"},
 	} {
 		t.Run(tc.offset, func(t *testing.T) {
 			doc := loadBikeDoc(t, "/bike?post=setback_0&brp=off&grip=off&rail_offset="+tc.offset)

@@ -42,6 +42,15 @@ const (
 	genericPostLengthMm       = 400.0
 	genericPostMaxInsertionMm = 365.0
 	genericPostMinInsertionMm = 100.0
+
+	// Assumed: two-bolt cradle clamps run about 41–46 mm along the rails.
+	// Thomson publishes 41 mm for the Elite's grip and Specialized a 46 mm
+	// cradle for the Roval Alpinist; Matt's stock Redshift clamp measures
+	// 44 mm and the FAIR Drop Best 45 mm. 40 mm sits just under that range, so
+	// the generic posts never allow less fore-aft travel than a real clamp.
+	// https://bikethomson.com/products/elite-seatpost
+	// https://www.specialized.com/us/en/roval-alpinist-seatpost/p/187098
+	genericPostClampLengthMm = 40.0
 )
 
 func mustRigidPost(total, minIns, maxIns, setback, clampLen float64) parts.RigidPost {
@@ -71,7 +80,7 @@ func genericSeatpost(id string, setbackMm float64) Seatpost {
 			genericPostMinInsertionMm,
 			genericPostMaxInsertionMm,
 			setbackMm,
-			30.0, // measured
+			genericPostClampLengthMm,
 		),
 	}
 }

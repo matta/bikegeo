@@ -811,7 +811,7 @@ func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 	spec := frameSpec{"otso-fenrir-stainless", "L", "firestarter_deluxe_483"}
 	const post = "post=setback_0"
 	bikeQuery := fmt.Sprintf("frame=%s&size=%s&fork=%s&%s&post_insert=180", spec.frame, spec.size, spec.fork, post)
-	placed := mustPlace(t, mustBike(t, bikeQuery+"&rail_offset=12&brp=off&grip=off"))
+	placed := mustPlace(t, mustBike(t, bikeQuery+"&rail_offset=7&brp=off&grip=off"))
 	brp := placed.Saddle.BRP.Origin()
 	target := fmt.Sprintf("brp_x=%.10f&brp_y=%.10f", brp.X(), brp.Y())
 
