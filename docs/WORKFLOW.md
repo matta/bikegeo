@@ -8,6 +8,7 @@ Plan just in time, one slice ahead, against committed code. Code and tests are t
 - **Slice plan:** `docs/SLICE<n>.md`, or the active stage of a multi-stage `docs/implementation_plan.md`. It exists only while its work is active.
 - **[docs/chat](chat/AGENTS.md):** cross-agent threads for hard design questions. An adopted outcome moves into code, a plan, or the roadmap, and the thread is archived.
 - **[Fit audit overview](fit-audit/README.md):** audit stage status and the work it blocks.
+- **No standing notes:** don't add status logs, changelogs, or design notes nobody asked for. Delete a note once tests cover what it describes.
 
 ## Decisions
 
@@ -32,6 +33,7 @@ Plan just in time, one slice ahead, against committed code. Code and tests are t
 
 ## Implementing and Accepting
 
+- **Atomic commits:** keep each commit single-purpose and green under `make pre-commit`.
 - **Escalate design forks:** if implementation hits a design choice the plan doesn't cover, stop, set `Status: Blocked <date> on <question>`, and ask for a High-tier model.
 - **Finish:** in the last implementation commit (or uncommitted beside partial work), set `Status:` to `Implemented <date>; awaiting review` (review required), `Implemented <date>; awaiting Matt's acceptance` (review optional), `Partly implemented <date>; stopped after <step>`, or `Blocked <date> on <question>`. Add a short `## Implementation handoff` under the header: model and date, commits, deviations with reasons (or none), verification (`make pre-commit`, a live check if the UI changed, and for each new check what was broken and the failure it produced), and open issues.
 - **Leave the roadmap alone:** don't edit the `DESIGN.md` Active Roadmap during implementation.
