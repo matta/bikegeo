@@ -657,17 +657,20 @@ func TestRuledMaxTravel(t *testing.T) {
 
 // TestSidD1Set checks the SID D1 entries: one per travel and sag, each ID
 // naming its travel and sag, every length derived from Matt's measured fork.
+// The static and dynamic lengths are pinned as literals because the catalog
+// computes them indirectly (session length, travel step, sag), so a change to
+// any input shows up here as a number, not only as a moved fit.
 func TestSidD1Set(t *testing.T) {
 	session := measurements.Fenrir2026_11_30()
 	want := map[string]struct {
-		travel              parts.ForkTravel
-		sagPct, staticA2cMm float64
+		travel                            parts.ForkTravel
+		sagPct, staticA2cMm, dynamicA2cMm float64
 	}{
-		"sid_d1_100_sag15": {parts.Travel100, 15, 504.5},
-		"sid_d1_100_sag20": {parts.Travel100, 20, 504.5},
-		"sid_d1_110_sag15": {parts.Travel110, 15, 514.5},
-		"sid_d1_110_sag20": {parts.Travel110, 20, 514.5},
-		"sid_d1_120_sag20": {parts.Travel120, 20, 524.5},
+		"sid_d1_100_sag15": {parts.Travel100, 15, 504.5, 489.5}, // less 15 mm
+		"sid_d1_100_sag20": {parts.Travel100, 20, 504.5, 484.5}, // less 20 mm
+		"sid_d1_110_sag15": {parts.Travel110, 15, 514.5, 498.0}, // less 16.5 mm
+		"sid_d1_110_sag20": {parts.Travel110, 20, 514.5, 492.5}, // less 22 mm
+		"sid_d1_120_sag20": {parts.Travel120, 20, 524.5, 500.5}, // less 24 mm
 	}
 	var got []string
 	for _, fk := range catalog.Forks() {
@@ -685,6 +688,22 @@ func TestSidD1Set(t *testing.T) {
 		}
 		if len(fk.Variants) != 1 || fk.Variants[0].StaticA2cMm != w.staticA2cMm || fk.Variants[0].RakeMm != 44 {
 			t.Errorf("%s variants = %+v, want one at %v x 44", fk.ID, fk.Variants, w.staticA2cMm)
+			continue
+		}
+		// Placed the way /bike and /compare place it: at its own sag.
+		opt := catalog.ForkOption{Fork: fk, Variant: fk.Variants[0]}
+		placed, err := opt.PhysicalFork(fk.EffectiveSeatedSagPct())
+		if err != nil {
+			t.Errorf("%s: %v", fk.ID, err)
+			continue
+		}
+		susp, ok := placed.(parts.SuspensionFork)
+		if !ok {
+			t.Errorf("%s placed as %T, want a suspension fork", fk.ID, placed)
+			continue
+		}
+		if math.Abs(susp.StaticA2cMm()-w.staticA2cMm) > 1e-9 || math.Abs(susp.DynamicA2cMm()-w.dynamicA2cMm) > 1e-9 {
+			t.Errorf("%s placed static %v, dynamic %v; want %v, %v", fk.ID, susp.StaticA2cMm(), susp.DynamicA2cMm(), w.staticA2cMm, w.dynamicA2cMm)
 		}
 	}
 	if len(got) != len(want) {
