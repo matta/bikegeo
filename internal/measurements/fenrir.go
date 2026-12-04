@@ -17,6 +17,8 @@ import (
 type FenrirSession struct {
 	// Fit holds the measured BRP and HandGrip, transferred into DynamicWorld.
 	Fit FitLandmarks
+	// FitUncertainty is the 1σ uncertainty of each Fit coordinate.
+	FitUncertainty FitUncertainty
 	// Handlebar is the Tumbleweed Persuader 20° as clamped on the bike.
 	Handlebar parts.Handlebar
 	// Seatpost is the installed Redshift ShockStop PRO 27.2 × 350 mm with the
@@ -43,6 +45,20 @@ const (
 	// Side-view displacement from bar clamp center to the hand-grip point.
 	fenrirStaticClampToGripXMm = -58.68
 	fenrirStaticClampToGripYMm = 35.99
+)
+
+// 1σ uncertainty of the measured landmarks, in millimeters. The survey alone
+// gives BRP (±1.58, ±0.72); BRP's values add, in quadrature, 2.5 mm fore-aft
+// and 0.25 mm of height for how repeatably the jig lands on the soft saddle
+// (Matt's 2–3 mm estimate read as a 1σ of 2.5 mm, and the saddle's roughly
+// 0.1 surface slope near BRP). The dynamic positions carry the same values;
+// they leave out the uncertainty of the seatpost's inferred sag step
+// (docs/RIDER_FIT.md).
+const (
+	fenrirBrpSigmaXMm  = 2.96
+	fenrirBrpSigmaYMm  = 0.76
+	fenrirGripSigmaXMm = 1.68
+	fenrirGripSigmaYMm = 1.27
 )
 
 // The bike as measured.
@@ -99,6 +115,12 @@ func fenrirSession() (FenrirSession, error) {
 		Fit: FitLandmarks{
 			BRP:      transfer.SaddlePoint(bounds.UnsafeStaticPoint(fenrirStaticBrpXMm, fenrirStaticBrpYMm)),
 			HandGrip: transfer.FramePoint(bounds.UnsafeStaticPoint(fenrirStaticGripXMm, fenrirStaticGripYMm)),
+		},
+		FitUncertainty: FitUncertainty{
+			BrpXMm:  fenrirBrpSigmaXMm,
+			BrpYMm:  fenrirBrpSigmaYMm,
+			GripXMm: fenrirGripSigmaXMm,
+			GripYMm: fenrirGripSigmaYMm,
 		},
 		Handlebar:       bar,
 		Seatpost:        post,

@@ -114,3 +114,15 @@ func TestFenrirHandlebarRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// TestFenrir2026_11_30Uncertainty checks the session's 1σ target uncertainty
+// against the dynamic positions recorded in docs/RIDER_FIT.md: BRP
+// (±2.96, ±0.76) mm and HandGrip (±1.68, ±1.27) mm. The session only copies
+// these values, so they compare exactly.
+func TestFenrir2026_11_30Uncertainty(t *testing.T) {
+	got := measurements.Fenrir2026_11_30().FitUncertainty
+	want := measurements.FitUncertainty{BrpXMm: 2.96, BrpYMm: 0.76, GripXMm: 1.68, GripYMm: 1.27}
+	if got != want {
+		t.Errorf("FitUncertainty = %+v, want %+v", got, want)
+	}
+}

@@ -14,3 +14,10 @@ type FitLandmarks struct {
 	// HandGrip is the point where the hand holds the bar.
 	HandGrip pose.Point
 }
+
+// FitUncertainty is the 1σ uncertainty, in millimeters, of each coordinate of
+// a FitLandmarks pair: X forward and Y up, as DynamicWorld measures them.
+type FitUncertainty struct {
+	BrpXMm, BrpYMm   float64
+	GripXMm, GripYMm float64
+}
