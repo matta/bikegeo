@@ -36,7 +36,7 @@ func makeForkOption(opt catalog.ForkOption, selected bool) selectOption {
 	}
 	return selectOption{
 		Value:    opt.ID(),
-		Label:    fmt.Sprintf("%s (%s, %s mm A2C / %s mm rake)", opt.Fork.Name, kind, query.FormatFloat(opt.Variant.StaticA2cMm), query.FormatFloat(opt.Variant.RakeMm)),
+		Label:    fmt.Sprintf("%s (%s, %s mm static A2C / %s mm rake)", opt.Fork.Name, kind, query.FormatFloat(opt.Variant.StaticA2cMm), query.FormatFloat(opt.Variant.RakeMm)),
 		Selected: selected,
 	}
 }
