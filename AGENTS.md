@@ -49,6 +49,10 @@ These rules say where this project's types, interfaces, and encapsulation depart
 
 Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review. When asked what's next, run its "What's Next?" checks.
 
+## Updating these rules
+
+Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) when adding, changing, or deleting a rule here, in `docs/WORKFLOW.md` or `docs/TESTING.md`, or in a skill.
+
 ## Architecture
 
 - **Zero runtime dependencies:** the binary uses only the standard library; `goquery` is for tests only. `make boundary` enforces it.
