@@ -13,7 +13,8 @@ import (
 )
 
 // WheelSetup specifies the wheel radius used to locate tire-ground contact
-// points below the leveled axles.
+// points below the leveled axles. One radius serves both wheels in both load
+// states; tire compression under load is not modeled.
 type WheelSetup struct {
 	RadiusMm float64
 }

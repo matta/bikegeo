@@ -171,29 +171,7 @@ Each physical component lives in its own file under `internal/parts`, owns its l
 
 ---
 
-## 4. Incremental Assembly & Load States
-
-Assembly progresses monotonically through immutable, unforgeable domain objects:
-
-1. **`Frameset` (`MateFrameset`):**
-   - Validates SHIS `(LowerBore, LowerCup, fork)` and positive `WheelSetup.RadiusMm` (`372 mm` catalog default, equal front and rear radii; tire compression ignored).
-   - Computes `rearAxle` and `frontAxle(state)` in `FrameLocal`.
-   - **Single-pass placement:**
-     - `Unpitched()` maps `FrameLocal → UnpitchedChart` at `0°` pitch (used by catalog chart-consistency tests).
-     - `Place(state)` (`Static` or `Dynamic`) computes `pitch = −rearAxle.AngleTo(frontAxle(state)).Deg()`, builds `frameToWorld` (`FrameLocal → StaticWorld` or `DynamicWorld`) in one pass, transforms all frame/headset/fork landmarks, and drops plumb-down (`−90°`) tire contacts one wheel radius below each leveled axle.
-2. **`RearCockpitDoF` → `SeatedFrameset` (`OpenRearCockpit`):**
-   - Mates `SeatTubeSocket`, `postMounter`, and `Saddle` immediately, checking insertion and rail bounds upfront.
-   - Clamping via `.Clamp(insertionMm, railOffsetMm)` or solving via `.FitToBRP(brpTarget)` locks the rear cockpit and returns `*SeatedFrameset`.
-3. **`Build` (`(*SeatedFrameset).AttachFront`):**
-   - Single canonical front-cockpit assembly path: mates `(spacersMm, Stem, Handlebar)` at `SteererPort`, locks physical `clampTurnFromStem`, retains the already-computed `DynamicStem` and `DynamicHandlebar` placements (so `scoring.FitFrontBuilds` evaluates candidates directly via `AttachFront` without duplicating front-cockpit mounting steps), and returns `*Build`.
-4. **Unified Multi-State Evaluation (`(*Build).Place(state LoadState) Placement`):**
-   - Placing a `*Build` in `Static` and `Dynamic` runs the **exact same `pose.Compose` chain** using `Frameset.Place(state)` and `ClampedSeatpost.PlaceInWorld(frameToWorld)`.
-   - Clamped saddle and handlebar orientations move rigidly with the post head and frame pitch between states without re-leveling to gravity.
-   - Returns an exported-field `Placement` readout snapshot (`State`, `Settings`, `Frameset`, `Seatpost`, `Saddle`, `Stem`, `Handlebar`, `Bounds`, `Summary`, plus `Nodes []PlacedNode` carrying `json:"-"` for uniform SVG `Sketch` projection) with derived readout methods (`SeatAxisToPostTopMm`, `SaddleHeightMm`, `BrpToGripDistMm`, `SitBonesToGripRiseMm`). `Settings` (`FittedSettings`) holds strictly the 10 scalar installation settings mirroring `query.BikeParams` for lossless `/bike` URL round-tripping and CLI JSON output, while placed measurements (`FramesetPlacement.EffectiveA2cMm`, `ForkRakeMm`, `WheelRadiusMm`, and `SeatpostPlacement.ExposedMm`) live on their owning placement structs.
-
----
-
-## 5. Active Roadmap
+## 4. Active Roadmap
 
 The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
 
