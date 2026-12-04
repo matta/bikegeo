@@ -11,6 +11,18 @@ I think one issue with the way the Pareto frontier is computed is that it consid
 
 I like the CLI/WEB split ideas that emerged in the conversation below.
 
+Do not jump too quickly into interactive UI features and state management (fork vetoes, undo, URL state, veto-granularity rules) and miss the high-level principles for post-Pareto choice-making.
+
+Let's reset around three principles:
+
+Legibility over manipulation. Once the Pareto frontier is computed, the software's job is to make the physical trade-offs between finalists obvious—not to give me interactive controls to prune the frontier until one row is left.
+
+Separate problem framing from finalist comparison. Excluding forks or requiring parts I already own is a problem-framing input (e.g., a config or CLI flag), not an interactive web workflow with undo and diffing. Drop the interactive fork-veto feature and T01-1.
+
+Optimize for a one-time decision, not a reusable product. The stopping condition is being able to explain what fit freedom a custom Seven buys over the top 1–2 off-the-shelf builds. If a feature doesn't directly clarify that comparison, we don't need it.
+
+Keep the First interaction (comparing two concrete builds on a common map and inspecting a point), because that directly serves legibility. Re-scope the rest of the plan around the smallest set of read-only views or CLI queries needed to understand the trade-offs among the finalists.
+
 Conversation responses, separated by '---', below:
 
 ---
