@@ -101,7 +101,9 @@ func prepareStems(clampHeightMm float64, stems []StemOption, weights ScoreWeight
 
 // FitFrontBuilds evaluates every discrete (spacers, stem) combination on
 // seated via SeatedFrameset.AttachFront and Build.Place(Dynamic), returning
-// the top limit builds ordered by CompareScoredBuilds.
+// the top limit builds ordered by CompareScoredBuilds. Saddle fit is primary:
+// seated already carries the fitted saddle, which every front option is judged
+// against unchanged.
 func FitFrontBuilds(
 	seated *assembly.SeatedFrameset,
 	target assembly.FitTarget,

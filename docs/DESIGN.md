@@ -195,17 +195,6 @@ Assembly progresses monotonically through immutable, unforgeable domain objects:
 
 ## 5. Degrees of Freedom, Fitting, and `0–100` Scoring
 
-### Explicit 2-DoF Affine Solver (`internal/assembly`)
-
-Continuous fitting (`FitToBRP`, `OpenFrontCockpit`, and `FitPostSetback`) projects pairs of `bounds.SlideJoint`s through their parent-to-world `pose.Transform`s into a standalone `Planar2DoF` value (origin point plus two bounded `LinearDoF` movement headings in `DynamicWorld`) solved via `SolvePlanar2DoF`:
-
-- **Reachable target:** exact 2×2 decomposition (`pose.DecomposeAlong`) within bounds (`fitBoundTolMm = 1e-9 mm`).
-- **`PriorityNearest` (cockpit & setback):** minimizes Euclidean miss over the feasible boundary.
-- **`PriorityBRPGate` (saddle):** prefers any legal point passing the BRP fit gate (`|ΔY| ≤ 2.0 mm` and `|ΔX| ≤ 10.0 mm`) first; within the same pass/fail class, minimizes `(|ΔY|, |ΔX|)` lexicographically (height first, fore-aft second).
-- Every fitted result is verified by forward `Build.Place(Dynamic)`.
-- **Saddle-first rule:** saddle fit is primary; build fitting fits the saddle once per fork configuration and holds it fixed while evaluating front-cockpit options.
-- **Saddle-to-cockpit coupling:** the rider's hands sit relative to the saddle, so the HandGrip target is defined relative to the BRP target. `brpToHbOffset = HandGrip target − BRP target` (dynamic world, X and Y), and every cockpit fit and grip score aims at `coupledHbTarget = BRP_dynamic + brpToHbOffset`, where `BRP_dynamic` is the placed saddle BRP of the build being fit or scored (`FitTarget.CoupledHandGrip`). When a seat-tube insertion stop or rail-slide limit holds the saddle off its BRP target, the HandGrip target moves with it by the same displacement; when the saddle reaches its target exactly, or there is no BRP target (`brp=off` on `/bike`), the coupled target is the entered HandGrip target. `Fitting.Target` and the `/bike` URL keep the entered targets; `Fitting.GripMiss`, `ScoredBuild.Target`, the grip oval, and the diagram's grip target use the coupled one.
-
 ### Discrete Build Fitting & `0–100` Weighted Scoring (`internal/scoring`)
 
 - **Stem catalog (`docs/stems.yaml` → `internal/catalog/stems.go`):** 107 concrete `(length, angle)` stems across `40–120 mm`, each carrying a composite `0–100` score from four sub-attributes: length availability (35), angle availability (30), length room in `40–100 mm` (20), and angle room in the length's mainstream span (15).
