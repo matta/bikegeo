@@ -3,6 +3,11 @@
 // Each package has a layer, and production code may import only packages in
 // lower layers. Domain packages below catalog never import it: callers pass
 // catalog data in, so those packages unit-test with small fixtures.
+//
+// The pure calculation core also imports only an allowlist of standard
+// packages: no I/O, network, or OS access. A core that is pure computation can
+// be ported, for example to Rust, against the CLI JSON and invariant tests as
+// its oracle.
 package layering_test
 
 import (
@@ -60,7 +65,7 @@ func TestImportLayering(t *testing.T) {
 		for dep := range deps {
 			depLayer, ok := layers[dep]
 			if !ok {
-				continue // reported as its own package
+				continue // a standard package, or one reported on its own
 			}
 			if depLayer >= layer {
 				t.Errorf("%s (layer %d) imports %s (layer %d); imports must go to a lower layer", pkg, layer, dep, depLayer)
@@ -69,9 +74,63 @@ func TestImportLayering(t *testing.T) {
 	}
 }
 
+// corePackages are the pure calculation core.
+var corePackages = []string{
+	"internal/pose",
+	"internal/bounds",
+	"internal/parts",
+	"internal/assembly",
+	"internal/scoring",
+	"internal/compare",
+}
+
+// coreStandardImports are the standard packages the core may import: pure
+// computation, formatting, and concurrency, with no I/O. Add one only after
+// checking it does no I/O.
+var coreStandardImports = map[string]bool{
+	"bytes":         true,
+	"cmp":           true,
+	"encoding/json": true,
+	"errors":        true,
+	"fmt":           true,
+	"math":          true,
+	"runtime":       true,
+	"slices":        true,
+	"sort":          true,
+	"strings":       true,
+	"sync":          true,
+	"sync/atomic":   true,
+}
+
+// TestPureCoreImports fails when a core package imports a standard package
+// outside coreStandardImports.
+func TestPureCoreImports(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	imports := productionImports(t, root)
+	for _, pkg := range corePackages {
+		deps, ok := imports[pkg]
+		if !ok {
+			t.Errorf("core package %s has no production Go files", pkg)
+			continue
+		}
+		for dep := range deps {
+			if _, inModule := layers[dep]; inModule {
+				continue // TestImportLayering checks module imports
+			}
+			if !coreStandardImports[dep] {
+				t.Errorf("core package %s imports %s, which is not on the core allowlist", pkg, dep)
+			}
+		}
+	}
+}
+
 // productionImports returns, for each module directory with non-test Go
-// files, the module packages those files import, keyed by path relative to
-// the module root.
+// files, the packages those files import, keyed by path relative to the
+// module root. Module packages are given relative to the root as well;
+// standard packages keep their import paths.
 func productionImports(t *testing.T, root string) map[string]map[string]bool {
 	t.Helper()
 	out := map[string]map[string]bool{}
@@ -107,9 +166,7 @@ func productionImports(t *testing.T, root string) map[string]map[string]bool {
 			if err != nil {
 				return err
 			}
-			if dep, ok := strings.CutPrefix(imp, modulePath); ok {
-				out[pkg][dep] = true
-			}
+			out[pkg][strings.TrimPrefix(imp, modulePath)] = true
 		}
 		return nil
 	})
