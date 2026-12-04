@@ -1,6 +1,6 @@
 # Method for auditing bikegeo fit
 
-**Stage 5 is written (2026-12-03).** Discrete build ranking matches an exhaustive scoring sort, ties at every cutoff included, after a fix to make the pruning score equal the stored score. The fit sensitivity study covers all five catalog seatposts: with the stock ShockStop the Krampus and Sklar lead every tested perturbation, while on the other posts the leaders are near-ties. Two chart-basis questions (the Cutthroat basis fork and the Esker S4 allowance) are open and change no fit. Stage 6 stays deferred. See the [build fitting and ranking audit](05-build-fitting-and-ranking.md) and the [inverse fitting audit](04-inverse-fitting.md).
+**Stage 5 is written (2026-12-03).** Discrete build ranking matches an exhaustive scoring sort, ties at every cutoff included, after a fix to make the pruning score equal the stored score. The fit sensitivity study covers all five catalog seatposts: with the stock ShockStop the Krampus and Sklar lead every tested perturbation, while on the other posts the leaders are near-ties. Two chart-basis questions (the Cutthroat basis fork and the Esker S4 allowance) are open and change no fit. The [dynamic fork A2C defect](#immediate-fix-report-dynamic-fork-a2c) is active under Stage 6. See the [build fitting and ranking audit](05-build-fitting-and-ranking.md) and the [inverse fitting audit](04-inverse-fitting.md).
 
 The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking before Matt uses it to specify a custom frame. It has three outcomes:
 
@@ -13,6 +13,12 @@ Every stage separates three questions:
 1. **Physical reality and evidence:** What physical state does the model represent? How is it measured on a real bike? What assumptions fill in missing measurements?
 2. **Mathematical consequence:** If those physical premises hold, what must follow geometrically? When a target can’t be reached exactly, what objective does the fitting or ranking promise?
 3. **Implementation and tests:** Does the argument cover the code’s whole supported domain, including clamped and degenerate cases? Which committed tests guard against a regression?
+
+## Immediate fix: report dynamic fork A2C
+
+- **Open, 2026-12-04.** The ShockStop PRO build summary showed the RockShox SID D1 110 as “521/44” beside rigid forks. That 521 mm is its full-extension length. Every A2C stated as a fit result must be the dynamic axle-to-crown length of the actual build at its selected seated sag. Report the rigid fork on the same basis.
+- **Audit and fix every path.** Trace placement through web and CLI results, JSON, fork names and selectors used in fit summaries, diagram labels, comparisons, shortlists, documentation, and generated or agent-written build reports. Correct the existing ShockStop PRO breakdown and its reporting convention. Use the placed fork as the source so a sag override or measured fork changes the reported value. Keep published specifications and static workshop inputs explicitly labeled wherever those values are needed.
+- **Acceptance check.** Exercise the same builds through the fit outputs and verify every A2C/offset pair in millimeters. At the 110 mm class default of 15% seated sag, the catalog SID D1 must read **504.5/44** and the measured Fenrir SID **498/44**. With the Fenrir session’s measured 16 mm compression, the latter must read **498.5/44**. The rigid Lithic must read **495/44** or **498/51.5** according to its axle setting. Add regression coverage that changes sag on the same fork and checks the resulting fit readout. [SID provenance](../../internal/catalog/fork_rockshox_sid.md) · [Lithic provenance](../../internal/catalog/frame_otso_fenrir_stainless.md)
 
 ## Kinds of evidence
 
@@ -90,11 +96,11 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 
 ### Phase 3: Audit solver, ranking, sensitivity, and surface on the new code (Stages 4–6)
 
-Run Stages 4–5 against the post-Phase 2 implementation; Stage 6 is deferred:
+Stages 4–5 cover the post-Phase 2 implementation. Stage 6 is active for the fork A2C defect.
 
 - **4. Inverse fitting:** [Stage 4 note](04-inverse-fitting.md). Status: Written. T5 and the continuous solver half of T6 hold under the stated model and tolerances.
 - **5. Build fitting, scoring, and sensitivity:** [Stage 5 note](05-build-fitting-and-ranking.md). Status: Written. The discrete ranking half of T6 holds after one fix; T7 is answered, with near-ties and marginal fits named per seatpost.
-- **6. End-to-end surface:** Note `06-end-to-end-surface.md`. Status: [Deferred](../DESIGN.md#deferred-follow-ups) (unless a UI/CLI label discrepancy blocks a decision). Questions to verify on the new code: Do `/compare`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions? (T1, T2)
+- **6. End-to-end surface:** Note `06-end-to-end-surface.md`. Status: [Dynamic fork A2C reporting is active](#immediate-fix-report-dynamic-fork-a2c). The wider surface audit is [deferred](../DESIGN.md#deferred-follow-ups). Questions to verify on the new code: Do `/compare`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions? (T1, T2)
 
 ### Stage 5 sensitivity check
 
