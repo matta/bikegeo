@@ -52,16 +52,19 @@ Close the fit audit's [immediate fix for dynamic fork A2C](fit-audit/README.md#i
   - `781728d` Label the /bike fork menu's A2C as static.
   - `bf367ff` Pin dynamic fork A2C through ranked builds and compare rows.
   - `b6d0aa4` Record the dynamic fork A2C fix in the fit audit.
+  - `b019a2c` and `b21c258` Record this handoff.
+  - `8449805` Pin dynamic fork A2C through the all-fork ranking (Claude Sonnet 5.5).
 - **Deviations:**
   - The plan's sag `16/110` is not a valid `sag` query value, which takes a percentage. The test sets sag to 100 × 16 / 110 percent instead. The expected 498.5 mm still comes from the measured 16 mm compression.
   - The fork menu label reads "N mm static A2C / N mm rake". The plan did not fix the exact wording.
+  - The plan says a `sag` override reaches the ranked builds. That holds for the selected fork's ranking. With `fork_options=all`, each offered fork is ranked at its class sag and the override does not apply; this slice leaves that unchanged.
   - The chart basis fork label still says "mm A2C / mm rake", as the plan's decision said.
 - **Verification:**
-  - `make pre-commit` exits 0 on the final code commit (`bf367ff`). `go vet ./...` and `go test ./...` pass after the docs commit.
+  - `make pre-commit` exits 0 on the final code commit (`8449805`).
   - Live `/bike` check: I started `bikegeo serve` and fetched `/bike?frame=otso-fenrir-stainless&size=L`. Every fork option in the menu reads "static A2C" (for example "Lithic Carbon Mountain (Rigid, 495 mm static A2C / 44 mm rake)" and "RockShox SID 100mm (100 mm travel, 506 mm static A2C / 44 mm rake)"). `/bike?...&fork=sid_d1_110` returns 200 and renders its "Effective A2C" row.
-  - New checks, and what each would catch:
-    - Mutation: I made `ForkOption.PhysicalFork` ignore sag (passed 0 instead of `sagPct`), ran the new tests, then reverted the change with `git checkout`. Only `TestCompareRowReportsDynamicForkA2c` failed, with "compare A2C = 521.000, want 504.500". This is the only check I ran against a real regression.
-    - The ranked-build tests (`TestRankedBuildsReportDynamicForkA2c`, `TestRankedBuildsFollowSagOverride`) and the negative check (`TestRankedBuildsOmitStaticForkA2c`) did not fail under that mutation. Ranked builds get their fork readings through a different path than `PhysicalFork`, so this mutation does not reach them.
+  - New checks, what was broken (each edit temporary and reverted), and the failure:
+    - Selected fork placed at sag 0 (`Bike.Assemble`): `TestRankedBuildsReportDynamicForkA2c` failed on all three SID cases (521 for 504.5; 514.5 for 498 and 498.5), `TestRankedBuildsFollowSagOverride` failed (SagPct 0, want 20), and `TestRankedBuildsOmitStaticForkA2c` reported the static 521 and 514.5.
+    - Offered forks placed at sag 0 (`fitAcrossForks`): `TestFitAcrossForksReportsDynamicForkA2c` failed (521 for 504.5, 514.5 for 498). The existing `TestFitAcrossForksMatchesExhaustiveScoring` and `TestBikeEvaluate` failed too.
+    - `ForkOption.PhysicalFork` ignoring sag, which `/compare` uses: `TestCompareRowReportsDynamicForkA2c` failed (521 for 504.5).
 - **Open issues:**
-  - The ranked-build tests are not proven to guard the ranked-build readings. A second mutation, making `internal/query/bike.go`'s `fitAcrossForks` place each offered fork at sag 0 (`PhysicalFork(0 * o.SagPct)`), left all four new query tests passing. The path that the pinned ranked builds take is not yet identified, so the next step is to find which code builds their placed fork and mutate that.
   - The ShockStop PRO breakdown is not in the repository, so it is not corrected here.
