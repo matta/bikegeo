@@ -45,6 +45,14 @@ These rules say where this project's types, interfaces, and encapsulation depart
 - When a check fails, fix the cause. Don't weaken the check, and never add a suppression without a reason.
 - Markdown-only changes don't need `make pre-commit`.
 
+## Goal
+
+The Goal in [docs/DESIGN.md](docs/DESIGN.md) decides what work is worth doing.
+
+- **Flag drift:** when a plan, task, or discussion stops serving the Goal, say so in one line, even if Matt started it. Name what it displaces and offer to add it to the roadmap's Deferred Follow-Ups.
+- **Change the Goal only on Matt's instruction:** never edit, reinterpret, or widen it on your own.
+- **Deliberate check:** when Matt asks whether work is on track, follow the [project-manager](.agents/skills/project-manager/SKILL.md) skill.
+
 ## Workflow
 
 Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review, and [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/WORKFLOW.md`, `docs/TESTING.md`, or a skill. When asked what's next, run WORKFLOW.md's "What's Next?" checks.

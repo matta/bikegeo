@@ -4,7 +4,7 @@ Plan just in time, one slice ahead, against committed code. Code and tests are t
 
 ## Documents
 
-- **[DESIGN.md](DESIGN.md):** scope and the Active Roadmap. Physical laws and package contracts live in the doc comments and tests of the code that owns them.
+- **[DESIGN.md](DESIGN.md):** the project goal, scope, and the Active Roadmap. Physical laws and package contracts live in the doc comments and tests of the code that owns them.
 - **Slice plan:** `docs/SLICE<n>.md`, or the active stage of a multi-stage `docs/implementation_plan.md`. It exists only while its work is active.
 - **[docs/chat](chat/AGENTS.md):** cross-agent threads for hard design questions. An adopted outcome moves into code, a plan, or the roadmap, and the thread is archived.
 - **[Fit audit overview](fit-audit/README.md):** audit stage status and the work it blocks.

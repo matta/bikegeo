@@ -1,8 +1,23 @@
-# bikegeo: Scope and Roadmap
+# bikegeo: Goal, Scope, and Roadmap
 
-This document records `bikegeo`'s scope and its Active Roadmap. Package contracts live in Go doc comments and tests, history in `git log`, and workflow rules in [WORKFLOW.md](WORKFLOW.md).
+This document records `bikegeo`'s goal, its scope, and its Active Roadmap. Package contracts live in Go doc comments and tests, history in `git log`, and workflow rules in [WORKFLOW.md](WORKFLOW.md).
 
 ---
+
+## 0. Goal
+
+Decide whether a custom Seven Cycles frame is warranted or an off-the-shelf frame can work.
+
+On the Otso Fenrir, I can't get the saddle far enough back. [RIDER_FIT.md](RIDER_FIT.md) holds the fit details: equipment, measurements, the current setback estimate, and what is still untested.
+
+This goal is met when I can confidently order a new frame—either custom from Seven or off-the-shelf.
+
+Non-goals:
+
+- Porting to Rust or another language.
+- Code perfection (though correctness and trust are paramount).
+- Performance optimization beyond "fast enough."
+- Features unrelated to the goal.
 
 ## 1. Scope
 

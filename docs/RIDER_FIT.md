@@ -80,4 +80,6 @@ This example uses the report BRP as a target for a level-nose riding setup. The 
 - That support made reaching farther forward feel more comfortable, prompting a stem change from **80 mm to 110 mm**. The longer-stem setup felt better again.
 - **Matt has changed his fit himself since the idmatch session** (confirmed 2026-11-28). The Fenrir's current saddle and hand positions aren't expected to match the report, so comparing them with it is a curiosity, not a correctness check.
 - The idmatch session subsequently assessed the copied position described above. Matt has limited ride time on the final setup and wants more scrutiny before basing a roughly $5,500 custom frame on it.
-- Matt explicitly considers it possible that a smaller rearward saddle movement would also have worked. His preferred `BRP.x` range remains untested.
+- Matt explicitly considers it possible that a smaller rearward saddle movement would also have worked. His preferred `BRP.x` range remains untested because his current hardware can't reach the positions in question (below).
+- **Setback estimate (2026-12-03):** Matt estimates the saddle would feel right about 10 mm behind the rearmost rail position on the ShockStop PRO without the Drop Best. This is an estimate, not a ridden position: neither the post alone nor the post with the Drop Best lets him place the saddle there.
+- **Planned test (2026-12-03):** temporarily clamp the saddle rails about 5 mm beyond the saddle's rail marks on the post alone, to ride an intermediate position. It reaches about half of the estimated 10 mm.
