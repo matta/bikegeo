@@ -29,6 +29,17 @@ Review: required — scoring and ranking invariants, sensitivity methodology and
     - Should the Cutthroat’s basis fork be the 481.2 mm the chart implies?
     - Should the Esker S4 wheelbase allowance widen to 2.69 mm?
   - Three scoring behaviors are recorded as evidence for the deferred near-tie and utility-score follow-ups: near-tie order changes, the height-first rear fallback, and saturating BRP curves within one tier.
+- **Review fixes (2026-12-03).** I fixed the three findings in the stage note:
+  - The height-first fallback example is a saddle stopped too low at minimum insertion, not too high.
+  - The 40 mm clamp is the longer one.
+  - The drift figures are per-coordinate maxima, not displacement vectors. The scratch aggregator kept each coordinate’s largest change independently. The note now says so, and gives one real sag displacement from `bikegeo bike`.
+
+### Review findings (2026-12-03)
+
+- **Verdict:** Needs minor doc fixes in [docs/fit-audit/05-build-fitting-and-ranking.md](fit-audit/05-build-fitting-and-ranking.md) before acceptance. The code changes (`a827ceb`, `1608ab1`), new ranking/reference tests, tracker update, and Cutthroat/Esker source-record additions are clean, with no code or test defects found.
+- **Inverted insertion-stop direction (`05-build-fitting-and-ranking.md`, line 150):** Line 150 says *"When insertion stops the saddle too high"* for the Seven Custom stock-post example (`X −10.00, Y +1.88`, jumping to the forward rail stop at `X −27.21, Y +0.63`). By line 11's sign convention and verified via `bikegeo bike`, `Y +1.88` is **below** target — the 350 mm post hits its 100 mm minimum insertion on the 470 mm seat tube, stopping the saddle **too low**, and sliding to the forward rail stop raises BRP on the `+5°` rails. Change *"too high"* to *"too low"*.
+- **Inverted clamp-length phrasing (`05-build-fitting-and-ranking.md`, line 9):** Line 9 says *"The shorter clamp cut the generic posts' rail slide from ±15 to ±10 mm"* for the 30 mm → 40 mm change in `a827ceb`. A **longer** clamp reduces rail slide; change *"The shorter clamp"* to *"The longer clamp"*.
+- **Mixed-sign fixed-build drift pairs (`05-build-fitting-and-ranking.md`, lines 99 and 120):** Line 120 reports fork-sag drift as `BRP (+3.5, −1.1)` alongside `HandGrip (+3.6, −2.7)` mm, and line 99 reports chart-rounding drift as `BRP (+8.44, −2.68)` / `(±1.6, −0.5)` mm. Under rigid rotation about BB from fork sag (fixed dynamic rail pitch), BRP (`X < 0, Y > 0`) moves `(+X, +Y)` at `+5%` sag and `(−X, −Y)` at `−5%` sag (verified on Fenrir L at 15% → 20% sag: `ΔBRP = (+2.78, +0.83) mm`, `ΔHandGrip = (+3.13, −2.04) mm`). Formatting independent per-coordinate max-magnitude extrema from opposite perturbation signs as a single signed `(ΔX, ΔY)` vector makes the displacement look physically impossible. Report either paired vectors from one perturbation direction or explicit per-coordinate magnitudes (`±X`, `±Y`) on both lines 99 and 120.
 
 ## Goal
 
