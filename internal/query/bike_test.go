@@ -389,8 +389,8 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("fork_options=all")
-	if r.Builds.Evaluated != 12733 {
-		t.Errorf("all forks evaluated = %d, want 12733", r.Builds.Evaluated)
+	if r.Builds.Evaluated != 14231 {
+		t.Errorf("all forks evaluated = %d, want 14231", r.Builds.Evaluated)
 	}
 	top = r.Builds.Builds[0]
 	if top.ForkID != "fox36_sl_120" || top.Placement.Settings.SagPct != 20 {
@@ -451,7 +451,9 @@ func TestParseBikeDefaultSagIsForkOwnSag(t *testing.T) {
 	}{
 		{"sid_d1_110_fenrir_sag16mm", 16.0 / 110 * 100},
 		{"sid_d1_110_fenrir_sag20", 20},
+		{"sid_d1_100_fenrir_sag20", 20},
 		{"sid_d1_110_fenrir", 15}, // no sag of its own: the 110 mm class's
+		{"sid_d1_100_fenrir", 15}, // no sag of its own: the 100 mm class's
 	} {
 		b := mustParseBike(t, "fork="+tc.fork)
 		assertNear(t, tc.fork+" default sag", b.Params.SagPct, tc.sag, 1e-9)

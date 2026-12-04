@@ -844,6 +844,8 @@ func TestCompareRowPlacesForkAtItsOwnSag(t *testing.T) {
 	}{
 		{"sid_d1_110_fenrir_sag16mm", "(498.5/44)"},
 		{"sid_d1_110_fenrir_sag20", "(492.5/44)"},
+		{"sid_d1_100_fenrir", "(489.5/44)"},
+		{"sid_d1_100_fenrir_sag20", "(484.5/44)"},
 	} {
 		status, doc := loadCompareDoc(t, "/compare", frameSpec{"otso-fenrir-stainless", "L", tc.fork})
 		if status != http.StatusOK {

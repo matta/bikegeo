@@ -498,6 +498,8 @@ var ownSagForks = []struct {
 }{
 	{"sid_d1_110_fenrir_sag16mm", 498.5, 16.0 / 110 * 100}, // Matt's measured 16 mm of seated sag
 	{"sid_d1_110_fenrir_sag20", 492.5, 20},                 // 22 mm of the 110 mm travel
+	{"sid_d1_100_fenrir", 489.5, 15},                       // the 100 mm class's 15%
+	{"sid_d1_100_fenrir_sag20", 484.5, 20},
 }
 
 // TestRunBikeOwnSagForks checks `bikegeo bike` places each fork entry with its

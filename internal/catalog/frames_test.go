@@ -341,8 +341,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 1134 || bases != 112 {
-		t.Errorf("got %d fork-list and %d basis placements, want 1134 and 112", placements, bases)
+	if placements != 1270 || bases != 112 {
+		t.Errorf("got %d fork-list and %d basis placements, want 1270 and 112", placements, bases)
 	}
 }
 
@@ -649,6 +649,41 @@ func TestRuledMaxTravel(t *testing.T) {
 	// A frame with no ruling still offers its 120 mm fork.
 	if !slices.Contains(compatibleIDs(mustFrame(t, "surly-krampus")), "fox34_120") {
 		t.Error("surly-krampus lost fox34_120")
+	}
+}
+
+// TestSidD1ConvertedTo100mm checks Matt's SID converted to 100 mm is offered
+// on frames that list a 100 mm fork and the limits admit, and nowhere else.
+func TestSidD1ConvertedTo100mm(t *testing.T) {
+	for _, id := range []string{"sid_d1_100_fenrir", "sid_d1_100_fenrir_sag20"} {
+		fork, ok := forkByID(id)
+		if !ok {
+			t.Fatalf("%s missing from catalog", id)
+		}
+		// Derived: the measured 514.5 mm less RockShox's 10 mm difference
+		// between the 110 mm and 100 mm D1 (521 and 511 mm).
+		if v := fork.Variants[0]; v.StaticA2cMm != 504.5 || v.PublishedA2cMm != 511 {
+			t.Errorf("%s variant = %+v, want static 504.5 and published 511", id, v)
+		}
+		offeredOn := framesOffering(id)
+		for _, want := range []string{"seven-custom-rev2", "surly-krampus"} {
+			if !slices.Contains(offeredOn, want) {
+				t.Errorf("%s is not offered on %s; offered on %v", id, want, offeredOn)
+			}
+		}
+		// Rated at its published 511 mm, it is longer than the Cutthroat's 506 mm maximum.
+		if slices.Contains(offeredOn, "salsa-cutthroat") {
+			t.Errorf("%s is offered on the Cutthroat despite its 506 mm maximum", id)
+		}
+		for _, frameID := range offeredOn {
+			listsTravel100 := false
+			for _, fk := range mustFrame(t, frameID).Forks {
+				listsTravel100 = listsTravel100 || fk.Travel == parts.Travel100
+			}
+			if !listsTravel100 {
+				t.Errorf("%s is offered on %s, which lists no 100 mm fork", id, frameID)
+			}
+		}
 	}
 }
 

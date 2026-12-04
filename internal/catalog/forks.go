@@ -144,7 +144,14 @@ func (o ForkOption) PhysicalForkWithA2c(staticA2cMm, sagPct float64) (parts.Phys
 	return fork, nil
 }
 
-// The 20 fork models and their variants: published, except Matt's SID as
+// RockShox's published axle-to-crown lengths for the SID Ultimate 3P D1 at 110
+// and 100 mm travel (fork_rockshox_sid.md).
+const (
+	sidD1PublishedA2c110Mm = 521
+	sidD1PublishedA2c100Mm = 511
+)
+
+// The 22 fork models and their variants: published, except Matt's SID as
 // measured on his Fenrir.
 var (
 	sunliner440 = Fork{
@@ -182,9 +189,31 @@ var (
 		ID: "sid_100", Name: "RockShox SID 100mm", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
 		Variants: []ForkVariant{{StaticA2cMm: 506, RakeMm: 44}, {StaticA2cMm: 506, RakeMm: 51}},
 	} // catalog
+	// Matt's measured SID D1 converted to 100 mm travel. RockShox publishes the
+	// D1 10 mm shorter at 100 mm than at 110 mm (511 and 521 mm), so the static
+	// length is the measured resting length less that difference: derived, not
+	// measured. Placed at the 100 mm class's 15% seated sag.
+	sidD1_100Fenrir = Fork{
+		ID: "sid_d1_100_fenrir", Name: "RockShox SID D1 100mm, Matt's Fenrir fork converted from 110mm (derived)", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
+		Variants: []ForkVariant{{
+			StaticA2cMm:    measurements.Fenrir2026_11_30().ForkStaticA2cMm - (sidD1PublishedA2c110Mm - sidD1PublishedA2c100Mm),
+			RakeMm:         measurements.Fenrir2026_11_30().ForkRakeMm,
+			PublishedA2cMm: sidD1PublishedA2c100Mm,
+		}},
+	} // derived (fork_rockshox_sid.md)
+	// The same converted fork at 20% seated sag, 20 mm of the 100 mm travel.
+	sidD1_100FenrirSag20 = Fork{
+		ID: "sid_d1_100_fenrir_sag20", Name: "RockShox SID D1 100mm, Matt's Fenrir fork converted from 110mm (derived), seated at 20%", Travel: parts.Travel100, Steerer: parts.PhysicalSteererTapered,
+		Variants: []ForkVariant{{
+			StaticA2cMm:    measurements.Fenrir2026_11_30().ForkStaticA2cMm - (sidD1PublishedA2c110Mm - sidD1PublishedA2c100Mm),
+			RakeMm:         measurements.Fenrir2026_11_30().ForkRakeMm,
+			PublishedA2cMm: sidD1PublishedA2c100Mm,
+		}},
+		SeatedSagPctOverride: 20,
+	} // derived (fork_rockshox_sid.md)
 	sidD1_110 = Fork{
 		ID: "sid_d1_110", Name: "RockShox SID D1 110mm", Travel: parts.Travel110, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 521, RakeMm: 44}},
+		Variants: []ForkVariant{{StaticA2cMm: sidD1PublishedA2c110Mm, RakeMm: 44}},
 	} // published (fork_rockshox_sid.md)
 	// Matt's SID D1 110 as it rests on his Fenrir, 6.5 mm short of the
 	// published length, from the 2026-11-30 workshop survey. It is placed at
@@ -195,7 +224,7 @@ var (
 			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
 			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
 			// published SID D1 110 length, as on sidD1_110
-			PublishedA2cMm: 521,
+			PublishedA2cMm: sidD1PublishedA2c110Mm,
 		}},
 	} // measured (fork_rockshox_sid.md)
 	// The same measured SID held at Matt's measured 16 mm of seated sag (HM2),
@@ -207,7 +236,7 @@ var (
 			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
 			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
 			// published SID D1 110 length, as on sidD1_110
-			PublishedA2cMm: 521,
+			PublishedA2cMm: sidD1PublishedA2c110Mm,
 		}},
 		SeatedSagPctOverride: measurements.Fenrir2026_11_30().ForkSeatedSagMm / parts.Travel110.Mm() * 100,
 	} // measured (fork_rockshox_sid.md)
@@ -218,7 +247,7 @@ var (
 			StaticA2cMm: measurements.Fenrir2026_11_30().ForkStaticA2cMm,
 			RakeMm:      measurements.Fenrir2026_11_30().ForkRakeMm,
 			// published SID D1 110 length, as on sidD1_110
-			PublishedA2cMm: 521,
+			PublishedA2cMm: sidD1PublishedA2c110Mm,
 		}},
 		SeatedSagPctOverride: 20,
 	} // measured (fork_rockshox_sid.md)
@@ -256,12 +285,12 @@ var (
 	} // published (fork_fox_36_sl.md)
 )
 
-// Forks returns the 20 fork models in catalog order.
+// Forks returns the 22 fork models in catalog order.
 func Forks() []Fork {
 	return []Fork{
 		sunliner440, surlyEcr468, firestarterDeluxe483, surlyKrampus483,
 		sklarSteel485, enveMountainBoost, lithicCarbonMountain,
-		sid100, sidD1_110, sidD1_110Fenrir, sidD1_110FenrirSag16mm, sidD1_110FenrirSag20, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
+		sid100, sidD1_100Fenrir, sidD1_100FenrirSag20, sidD1_110, sidD1_110Fenrir, sidD1_110FenrirSag16mm, sidD1_110FenrirSag20, fox34SL120, sid120, pike120, fox34_120, fox36SL120,
 		fox34SL130, fox34_130, fox36SL130,
 	}
 }
