@@ -75,12 +75,11 @@ type FrontBuildOptions struct {
 }
 
 type preparedStem struct {
-	opt    StemOption
-	part   parts.Stem
-	weight float64
+	opt  StemOption
+	part parts.Stem
 }
 
-func prepareStems(clampHeightMm float64, stems []StemOption, weights ScoreWeights) ([]preparedStem, error) {
+func prepareStems(clampHeightMm float64, stems []StemOption) ([]preparedStem, error) {
 	if !isFinite(clampHeightMm) || clampHeightMm <= 0 {
 		return nil, fmt.Errorf("clamp height must be finite and positive, got %v mm", clampHeightMm)
 	}
@@ -90,11 +89,7 @@ func prepareStems(clampHeightMm float64, stems []StemOption, weights ScoreWeight
 		if err != nil {
 			return nil, err
 		}
-		out[i] = preparedStem{
-			opt:    opt,
-			part:   part,
-			weight: weights.Stem * opt.Score,
-		}
+		out[i] = preparedStem{opt: opt, part: part}
 	}
 	return out, nil
 }
@@ -156,7 +151,7 @@ func FitFrontBuilds(
 		seen[k] = true
 	}
 
-	stems, err := prepareStems(front.StemClampHeightMm, front.Stems, weights)
+	stems, err := prepareStems(front.StemClampHeightMm, front.Stems)
 	if err != nil {
 		return BuildRanking{}, err
 	}
@@ -174,16 +169,13 @@ func FitFrontBuilds(
 
 	stacks := spacerSteps(0, maxSpacers, front.SpacerStepMm)
 	spacerScores := make([]float64, len(stacks))
-	spacerWeights := make([]float64, len(stacks))
 	for i, s := range stacks {
-		sc := scoreSpacers(s)
-		spacerScores[i] = sc
-		spacerWeights[i] = weights.Spacers * sc
+		spacerScores[i] = scoreSpacers(s)
 	}
 
 	best, evaluated, err := evalFrontOnSeated(
 		seated, brp, grip, oval, weights,
-		stacks, spacerScores, spacerWeights,
+		stacks, spacerScores,
 		stems, front.Handlebar,
 		best, limit,
 	)
@@ -199,7 +191,7 @@ func evalFrontOnSeated(
 	grip pose.Point,
 	oval gripOvalProjection,
 	weights ScoreWeights,
-	stacks, spacerScores, spacerWeights []float64,
+	stacks, spacerScores []float64,
 	stems []preparedStem,
 	bar parts.Handlebar,
 	best []ScoredBuild,
@@ -213,7 +205,6 @@ func evalFrontOnSeated(
 
 	for si, spacers := range stacks {
 		spacersScore := spacerScores[si]
-		spacersW := spacerWeights[si]
 		for ti := range stems {
 			st := stems[ti]
 			buildObj, err := seated.AttachFront(spacers, st.part, bar)
@@ -225,7 +216,7 @@ func evalFrontOnSeated(
 				return nil, evaluated, fmt.Errorf("build scoring metric is not finite")
 			}
 			evaluated++
-			rank := seatedScore.rankScore(gripR, st.weight, spacersW)
+			rank := seatedScore.rankScore(gripR, st.opt.Score, spacersScore)
 			if len(best) == limit && compareBuildRank(rank, spacers, st.opt.LengthMm, st.opt.AngleDeg, 0, &best[len(best)-1]) >= 0 {
 				continue
 			}

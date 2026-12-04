@@ -585,30 +585,10 @@ func TestFitBuildsErrors(t *testing.T) {
 	}
 }
 
+// TestPartOptionsValidation checks the test helper's fork option checks;
+// TestFitFrontBuildsRejectsInvalidOptions covers stems and the spacer step.
 func TestPartOptionsValidation(t *testing.T) {
-	for _, step := range []float64{0, -5, math.NaN(), math.Inf(1)} {
-		opts := fenrirPartOptions()
-		opts.SpacerStepMm = step
-		if opts.Validate() == nil {
-			t.Errorf("accepted spacer step %v", step)
-		}
-	}
-	opts := fenrirPartOptions()
-	opts.Stems = nil
-	if opts.Validate() == nil {
-		t.Error("accepted empty stems")
-	}
-	opts = fenrirPartOptions()
-	opts.Stems = append(opts.Stems, scoring.StemOption{LengthMm: 70, AngleDeg: 0, Score: 50})
-	if err := opts.Validate(); err == nil || !strings.Contains(err.Error(), "duplicates") {
-		t.Errorf("expected duplicate stem error, got %v", err)
-	}
-	opts = fenrirPartOptions()
-	opts.Stems[0].Score = 101
-	if opts.Validate() == nil {
-		t.Error("accepted invalid stem")
-	}
-	opts = fenrirMultiForkOptions()
+	opts := fenrirMultiForkOptions()
 	if err := opts.Validate(); err != nil {
 		t.Errorf("valid fork configurations: %v", err)
 	}

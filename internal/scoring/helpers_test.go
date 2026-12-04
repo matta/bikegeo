@@ -471,28 +471,9 @@ type testPartOptions struct {
 	Forks        []testForkOption
 }
 
+// Validate checks the fork options, which FitFrontBuilds never sees; it
+// checks stems and the spacer step itself.
 func (p testPartOptions) Validate() error {
-	if !isFiniteVal(p.SpacerStepMm) || p.SpacerStepMm <= 0 {
-		return fmt.Errorf("spacer step must be positive and finite")
-	}
-	if len(p.Stems) == 0 {
-		return fmt.Errorf("build fitting needs at least one stem option")
-	}
-	type stemKey struct {
-		length float64
-		angle  pose.Deg
-	}
-	seen := make(map[stemKey]bool, len(p.Stems))
-	for i, stem := range p.Stems {
-		if err := stem.Validate(); err != nil {
-			return fmt.Errorf("stem option %d: %w", i, err)
-		}
-		key := stemKey{stem.LengthMm, stem.AngleDeg}
-		if seen[key] {
-			return fmt.Errorf("stem option %d duplicates %v mm at %v°", i, stem.LengthMm, stem.AngleDeg)
-		}
-		seen[key] = true
-	}
 	for i, f := range p.Forks {
 		if err := validateForkSetup(f.Fork); err != nil {
 			return fmt.Errorf("fork option %d: %w", i, err)
