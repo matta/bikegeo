@@ -109,3 +109,28 @@ func FuzzRotationRoundTrip(f *testing.F) {
 		}
 	})
 }
+
+// FuzzAdvanceDistance checks that Advance moves a pose exactly its distance,
+// and that turning around and advancing the same distance returns it to where
+// it started.
+func FuzzAdvanceDistance(f *testing.F) {
+	f.Add(0.0, 0.0, 0.0, 1.0)
+	f.Add(400.0, 600.0, 106.5, 120.0)
+	f.Add(-1e5, 1e5, -1e4, -1e5)
+	f.Fuzz(func(t *testing.T, originX, originY, headingDeg, distMm float64) {
+		if !fuzzInRange(fuzzMaxMm, originX, originY, distMm) || !fuzzInRange(fuzzMaxDeg, headingDeg) {
+			t.Skip("input outside the fuzzed domain")
+		}
+		start := pose.NewPose(testWorldMint.Point(originX, originY), pose.Deg(headingDeg))
+		tol := 1e-9 * (1 + math.Abs(originX) + math.Abs(originY) + math.Abs(distMm))
+
+		moved := start.Advance(distMm)
+		if got, want := start.Origin().DistanceTo(moved.Origin()), math.Abs(distMm); !near(got, want, tol) {
+			t.Fatalf("Advance(%v) moved %v, want %v (tol %v)", distMm, got, want, tol)
+		}
+		back := moved.Turn(180).Advance(distMm).Origin()
+		if !near(back.X(), originX, tol) || !near(back.Y(), originY, tol) {
+			t.Fatalf("there and back = (%v, %v), want (%v, %v) (tol %v)", back.X(), back.Y(), originX, originY, tol)
+		}
+	})
+}
