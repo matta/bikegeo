@@ -193,41 +193,7 @@ Assembly progresses monotonically through immutable, unforgeable domain objects:
 
 ---
 
-## 5. Degrees of Freedom, Fitting, and `0–100` Scoring
-
-### Discrete Build Fitting & `0–100` Weighted Scoring (`internal/scoring`)
-
-- **Stem catalog (`docs/stems.yaml` → `internal/catalog/stems.go`):** 107 concrete `(length, angle)` stems across `40–120 mm`, each carrying a composite `0–100` score from four sub-attributes: length availability (35), angle availability (30), length room in `40–100 mm` (20), and angle room in the length's mainstream span (15).
-- **HandGrip Fit Oval:** centered on the coupled HandGrip target (the entered target moved with the placed saddle BRP; see Saddle-to-cockpit coupling), semi-minor `10 mm`, semi-major `20 mm`, major axis tilted `30°` clockwise from vertical (`60°` world heading). Normalized radius `R ≤ 1.0` passes the grip gate.
-- **9 scored attributes.** The default weights total 29. With `brp=off` on `/bike`, the three saddle attributes are inactive and the weights total 17. Fork sag is not scored: each fork sits at its travel class's seated sag.
-  - Overall score (`0–100`) = `Σ(weight × score) / Σ(active weight)`.
-  - Fit-gate attributes use 3-breakpoint piecewise linear ramps (`100` ideal → gate-edge score → `0` worst); non-fit range attributes use single linear ramps.
-
-| Attribute | Fit Gate | Weight | `100` (Ideal) | Gate Edge | `0` (Worst) |
-| --- | --- | ---: | --- | --- | --- |
-| HandGrip (`R`) | `R ≤ 1.0` | 6 | `R = 0` | `90` at `R = 1.0` | `R ≥ 2.0` |
-| Saddle BRP Y | `|ΔY| ≤ 2.0 mm` | 6 | `|ΔY| ≤ 0.5 mm` | `50` at `2.0 mm` | `|ΔY| ≥ 4.0 mm` |
-| Saddle BRP X | `|ΔX| ≤ 10.0 mm` | 4 | `|ΔX| ≤ 1.0 mm` | `50` at `10.0 mm` | `|ΔX| ≥ 20.0 mm` |
-| Stem (composite) | No | 5 | Mainstream `70–80 mm` (`100`) | — | Extreme (`0`) |
-| Spacers | No | 2 | `0–20 mm` | — | `30 mm` |
-| Saddle rail offset | No | 2 | `−5` to `+5 mm` | — | `±15 mm` |
-| RC / WB ratio | No | 2 | `37–39%` | — | `≤ 34%` or `≥ 42%` |
-| Leveled BB drop | No | 1 | `65–75 mm` | — | `≤ 45 mm` or `≥ 95 mm` |
-| Trail | No | 1 | `98–106 mm` | — | `≤ 78 mm` or `≥ 126 mm` |
-
-- Spare insertion travel carries no score or ranking preference. If an insertion stop prevents the saddle from reaching its target, the resulting BRP miss counts under the usual fit criteria.
-- **Unified 4-Tier Ranking Comparator (`CompareFitRank`):**
-  1. `FitsAll` (passes BRP + Grip): descending `Total` → ascending `GripR` → ascending `|ΔY|` → ascending `|ΔX|`.
-  2. `FitsBRP` (passes BRP, misses Grip): ascending `GripR` → descending `Total` → ascending `|ΔY|` → ascending `|ΔX|`.
-  3. `FitsGrip` (passes Grip, misses BRP; also the only passing tier when `brp=off` on `/bike`): descending `Total` → ascending `|ΔY|` → ascending `|ΔX|` → ascending `GripR`.
-  4. `FitsNeither`: ascending `GripR` → descending `Total` → ascending `|ΔY|` → ascending `|ΔX|`.
-- **Deterministic tie-breaks:**
-  - Within a bike (cockpit choice): fewer spacers → shorter stem → smaller `|stem angle|` (`+` over `−`) → fork order.
-  - Across rows (`compare`): `FrameID` ascending → declared size order → declared fork order.
-
----
-
-## 6. Active Roadmap
+## 5. Active Roadmap
 
 The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
 

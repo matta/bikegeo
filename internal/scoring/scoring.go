@@ -52,7 +52,8 @@ func (t FitTier) Rank() int {
 
 // AttributeName names one of the 9 weighted build-scoring attributes. Fork
 // sag is not among them: each fork sits at its travel class's seated sag, so
-// there is nothing to rank.
+// there is nothing to rank. Neither is spare seatpost insertion: an insertion
+// stop that holds the saddle off its target already counts as BRP miss.
 type AttributeName string
 
 const (
