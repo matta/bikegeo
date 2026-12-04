@@ -82,7 +82,7 @@ Before this pass the catalog held S2's 2026 values (reach 357/372/385/394/406, s
 - LowerBore `52_integrated`, DefaultLowerCup IS52 1 mm: legacy; neither page names a head tube standard, only headset models. Stack illustrative.
 - BasisFork 483 mm, 51 mm offset: published (S1 and S2 fork rows); replaces the legacy 481 mm (Discrepancy 4, Chart consistency).
 - BasisLowerCup bare head tube: hypothesis (legacy).
-- Forks `firestarterDeluxe483`, `sidD1_100Sag15`: catalog (in place of `sid100`, retired 2026-12-04). Its 504.5 mm static length fits the 506 mm suspension maximum.
+- Forks `firestarterDeluxe483`, `sidD1_100Sag15`: catalog. Its 504.5 mm static length fits the 506 mm suspension maximum.
 
 ## Fork limits
 

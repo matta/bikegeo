@@ -64,7 +64,7 @@ S1 "Complete Frame Specifications", verbatim:
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: standard published (S1 "ZS44 upper / EC44 lower"); 12 mm stack illustrative.
 - BasisFork 485 mm, 45 mm offset: matches S2's "Fork Length" and "Fork Offset" rows and S1's note. The catalog comment still calls it a legacy hypothesis.
 - BasisLowerCup EC44 10 mm: hypothesis (legacy); no source states a cup.
-- Forks `sidD1_100Sag15`: catalog (in place of `sid100`, retired 2026-12-04). S1 says "Suspension corrected for 100mm 29er fork". See Fork limits.
+- Forks `sidD1_100Sag15`: catalog. S1 says "Suspension corrected for 100mm 29er fork". See Fork limits.
 - ChartPrecision: legacy, inferred from printed digits.
 - Year 2026: S2's file name ("…-2026").
 

@@ -1,6 +1,6 @@
 # Seven Custom Rev 2: source record
 
-Catalog file: `frame_seven_custom_rev2.go`. Record written 2026-12-02 from Seven's Revision 2 confirmation form and frame preview drawing. This is Revision 2 of Matt's custom Seven frame. Revision 1 (dated 11-Nov-26) was deleted from the catalog; its drawing and legacy notes remain as sources S3 and S4. No public manufacturer chart exists.
+Catalog file: `frame_seven_custom_rev2.go`. Record written 2026-12-02 from Seven's Revision 2 confirmation form and frame preview drawing. This is Revision 2 of Matt's custom Seven frame. Revision 1 (dated 11-Nov-26) is not in the catalog; its drawing and legacy notes are sources S3 and S4. No public manufacturer chart exists.
 
 ## Sources
 

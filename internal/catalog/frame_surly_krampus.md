@@ -56,7 +56,7 @@ S1 key feature: "Modern trail standards: dropper post compatibility, 44mm headtu
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: published standard (S1 EC44/30 lower); stack illustrative.
 - BasisFork 483 mm, 47 mm offset: published (S1 rigid fork rows).
 - BasisLowerCup EC44 12 mm: hypothesis (legacy).
-- Forks `surlyKrampus483`, `sidD1_100Sag15`, `sidD1_110Sag15`, `fox34_120`: catalog (`sidD1_100Sag15` in place of `sid100`, retired 2026-12-04). The Fox 34 120's 534 × 51 mm variant keeps a 51 mm suspension offset. S1 caps suspension forks at 550 mm (static) with 51 mm offset (see Fork limits).
+- Forks `surlyKrampus483`, `sidD1_100Sag15`, `sidD1_110Sag15`, `fox34_120`: catalog. The Fox 34 120's 534 × 51 mm variant keeps a 51 mm suspension offset. S1 caps suspension forks at 550 mm (static) with 51 mm offset (see Fork limits).
 
 ## Fork limits
 

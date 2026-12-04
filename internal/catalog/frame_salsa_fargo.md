@@ -119,7 +119,7 @@ S2 FAQ, verbatim:
 - BasisFork 480 mm, 51 mm offset: published, S1's stated chart fork.
 - BasisLowerCup EC44 12 mm: hypothesis. The stated fork fails over the bare head tube and passes over a 12 mm cup (Chart consistency).
 - ChartPrecision: half-widths from the printed digits. Lengths 0.5 mm (whole millimeters), head angle 0.25° (68.5 and 69.0), seat angle 0.5° (73 and 74), seat tube length 0.05 mm (printed to 0.1 mm).
-- Forks `firestarterDeluxe483`, `sidD1_100Sag15`: catalog (in place of `sid100`, retired 2026-12-04). S1 and S3 allow rigid forks of 483–486 mm and suspension forks up to 511 mm A2C.
+- Forks `firestarterDeluxe483`, `sidD1_100Sag15`: catalog. S1 and S3 allow rigid forks of 483–486 mm and suspension forks up to 511 mm A2C.
 
 ## Fork limits
 

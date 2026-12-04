@@ -209,7 +209,7 @@ Full-bike headset (S1 build spec): "Headset - FSA Orbit ITA [C]".
 - LowerBore `44_pressed`, DefaultLowerCup EC44 12 mm: standard published (S1 SHIS ZS44/28.6 | EC44/40); 12 mm stack illustrative.
 - BasisFork 507 mm, 44 mm offset: published (S2 note: SID 120 mm at 20% sag = 507 mm; offset 44).
 - BasisLowerCup EC44 12 mm: hypothesis (legacy); unsourced.
-- Forks `pike120`, `sidD1_110Sag15`, `sidD1_100Sag15`: catalog (`sidD1_100Sag15` in place of `sid100`, retired 2026-12-04).
+- Forks `pike120`, `sidD1_110Sag15`, `sidD1_100Sag15`: catalog.
 - ChartPrecision, head tube angle 0.05° (2026-12-01): S2 page 2's head-angle row prints 67.0° sagged and 65.9° static for the same frame. A row that resolves tenths for one fork state is evidence about the same quantity, so the ingest skill's same-quantity override takes the printed tenths over the 0.5° that four sizes at 67.0 would give.
 - ChartPrecision, seat tube angle 0.05°: the effective seat angles 75.3 / 75.3 / 75.3 / 75.2 sit on a 0.1° step.
 - ChartPrecision, other columns: 0.5 mm, legacy, inferred from whole-millimeter values.

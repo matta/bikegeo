@@ -714,7 +714,7 @@ func TestSidD1Set(t *testing.T) {
 	if session.ForkStaticA2cMm != 514.5 || session.ForkRakeMm != 44 {
 		t.Errorf("Fenrir session fork = %v x %v, want 514.5 x 44", session.ForkStaticA2cMm, session.ForkRakeMm)
 	}
-	// The D1 100 at 15% took sid_100's place on every frame that listed it.
+	// These frames list the D1 100 at 15% as their 100 mm SID.
 	for _, frameID := range []string{
 		"binary-havok", "binary-kinetik", "fairlight-holt-2", "otso-fenrir-stainless", "revel-el-jefe",
 		"salsa-cutthroat", "salsa-fargo", "seven-custom-rev2", "seven-expedition-926d", "sklar-pbj", "surly-krampus",

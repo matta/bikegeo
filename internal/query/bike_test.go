@@ -434,11 +434,11 @@ func TestParseBikeOpenForkChoice(t *testing.T) {
 		"frame=binary-havok&size=L&fork=rigid_485-485x45",    // deleted placeholder
 		"frame=surly-krampus&size=L&fork=fox34_130",          // 130 mm travel is not unlocked
 		"frame=sklar-pbj&size=L&fork=fox34_120",              // beyond the PBJ's 110 mm ruled cap
-		"fork=sid_d1_110",                                    // removed: the published-length SID D1 110
-		"fork=sid_d1_110_fenrir",                             // removed: renamed sid_d1_110_sag15
-		"fork=sid_120",                                       // removed: unverified lengths
+		"fork=sid_d1_110",                                    // D1 IDs name their sag
+		"fork=sid_d1_110_fenrir",                             // D1 IDs name their sag
+		"fork=sid_120",                                       // the only 120 mm SID is sid_d1_120_sag20
 		"fork=sid_d1_120_sag15",                              // no 15% sag entry at 120 mm
-		"fork=sid_100-506x44",                                // removed: the older SID SL D1 length
+		"fork=sid_100-506x44",                                // the only 100 mm SIDs are the D1 entries
 	} {
 		if _, err := query.ParseBike(mustParseQuery(t, raw)); err == nil {
 			t.Errorf("ParseBike(%q) succeeded, want an error", raw)

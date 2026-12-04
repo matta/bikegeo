@@ -16,7 +16,7 @@ Checked 2026-11-29 with a temporary catalog test using the installed frame and t
 
 ### Matt's installed fork
 
-The static prediction uses the published dimensions for Matt's 29-inch, 110 mm RockShox SID Ultimate 3P. Phase 3 checks the fork length on the bike. The catalog now lists it on both Fenrir entries as `sid_d1_110_sag15`, at the measured 514.5 mm rather than the published length. [SID fork source record](fork_rockshox_sid.md#sid-ultimate-3p-d1)
+The static prediction uses the published dimensions for Matt's 29-inch, 110 mm RockShox SID Ultimate 3P. Phase 3 checks the fork length on the bike. The catalog lists it on both Fenrir entries as `sid_d1_110_sag15`, at the measured 514.5 mm. [SID fork source record](fork_rockshox_sid.md#sid-ultimate-3p-d1)
 
 For the static prediction, the test mated the installed L frame, the catalog's 12 mm EC44 lower cup and a tapered fork with its axle fixed at the fully extended 521/44 mm position. Both wheel radii were 372 mm. With level axles, the model gave 1165.55 mm wheelbase, 446.19 mm horizontally from rear axle to BB and 58.44 mm BB drop. Relative to BB, the seat tube top was at (−142.49, 468.82) mm and the head tube top at (406.42, 655.88) mm. The head and seat tube angles were 66.094° and 73.094°. The axle-to-crown diagonal in side view was 522.85 mm. On 2026-12-01 Matt measured an 11 mm exposed cup below the frame. Wolf Tooth publishes 12.25 mm for the assembled lower stack. [Headset sources and workshop endpoints](lower_cups.md#fenrir-stainless-lower-headset)
 
@@ -151,7 +151,7 @@ As of Slice 16e (`Q126`, `Q128`, `Q133`, `Q136`, `Q140`–`Q143`).
 - **LowerBore, DefaultLowerCup:** `44_pressed`, `EC44 12 mm`. Provenance: published standard; illustrative stack. Source or derivation: S1 headset (`ZS44/28.6` upper, `EC44/40.0` lower); Cane Creek 40 typical lower stack (`Q136`; S8 Wolf Tooth is `12.25 mm`).
 - **BasisLowerCup:** bare head tube (`0 mm`). Provenance: hypothesis. Source or derivation: `Q142` (S1 omits lower cup stack).
 - **BasisFork:** `495 mm`, `51 mm` offset. Provenance: hypothesis. Source or derivation: `Q142` (matches S1's printed `495mm` A2C, `51mm` offset, `88mm` trail).
-- **Forks:** `lithic_carbon_mountain`, `enve_mountain_boost`, `sid_d1_100_sag15`, `sid_d1_110_sag15`, `fox34_120`. Provenance: catalog. Source or derivation: `Q128`, `Q133` (`enve_mountain_boost` 490/44 & 492/52 from S5; `lithic_carbon_mountain` 495/44 & 498/51.5 from S6); `sid_d1_110_sag15` is Matt's installed fork at 15% sag, its 514.5 mm length measured on this frame ([SID record](fork_rockshox_sid.md#the-catalogs-sid-d1-is-matts-fork)); it replaced the published-length `sid_d1_110` (added 2026-12-01) on 2026-12-04.
+- **Forks:** `lithic_carbon_mountain`, `enve_mountain_boost`, `sid_d1_100_sag15`, `sid_d1_110_sag15`, `fox34_120`. Provenance: catalog. Source or derivation: `Q128`, `Q133` (`enve_mountain_boost` 490/44 & 492/52 from S5; `lithic_carbon_mountain` 495/44 & 498/51.5 from S6); `sid_d1_110_sag15` is Matt's installed fork at 15% sag, its 514.5 mm length measured on this frame ([SID record](fork_rockshox_sid.md#the-catalogs-sid-d1-is-matts-fork)).
 - **ChartPrecision:** lengths `0.5`, HTA `0.5`, STA `0.5`. Provenance: derived. Source or derivation: Inferred from S1 printed digits (`68°`, `75°`, whole mm) (`Q80`, `Q142`).
 - **Year:** 2024. Provenance: catalog. Source or derivation: Chart dates to 2022 (`S2` upload, `S4`).
 
