@@ -152,7 +152,7 @@ const (
 )
 
 // The 22 fork models and their variants: published, except Matt's SID as
-// measured on his Fenrir.
+// measured on his Fenrir and its derived 100 mm conversion.
 var (
 	sunliner440 = Fork{
 		ID: "sunliner_440", Name: "Tumbleweed Chromoly Steel Unicrown 440mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass440,

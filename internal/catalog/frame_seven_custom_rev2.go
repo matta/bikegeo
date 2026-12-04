@@ -12,8 +12,9 @@ import "github.com/matta/bikegeo/internal/parts"
 // 50 mm stem and 5 mm spacer in place of 70 mm / 0 mm) and the C-C seat tube
 // by 35 mm (425 → 460 mm). Its basis fork is the ENVE Mountain Boost at
 // 492 mm / 52 mm rake with an 11 mm EC44 basis cup. Stack is carried from
-// Revision 1's identical front-end geometry (read off its drawing); reach is derived from the printed
-// effective top tube, that stack, and the seat angle; wheelbase is unpublished.
+// Revision 1's identical front-end geometry (read off its drawing); reach is
+// derived from the printed effective top tube, that stack, and the seat angle;
+// wheelbase is unpublished.
 // Seven publishes C-C seat tubes, converted with Seven's approximate
 // sevenSeatTubeTopOffsetMm.
 //
