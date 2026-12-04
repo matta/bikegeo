@@ -51,8 +51,8 @@ type CompareResult struct {
 	Evaluated int
 }
 
-// knownCompareKeys are every query key / accepts; each may appear at most once.
-var knownCompareKeys = []string{
+// comparisonKeys are accepted by both compare and coverage, once each.
+var comparisonKeys = []string{
 	"top_per_frame", "top",
 	"post",
 	"brp_x", "brp_y", "brp",
@@ -96,10 +96,10 @@ func CatalogFrames() []compare.Frame {
 // ready-to-run compare.Request, applying the catalog compare defaults. Every
 // rejection is an *InputError naming its query key.
 func ParseCompare(q url.Values) (Compare, error) {
-	if err := checkKnownKeys(q, knownCompareKeys); err != nil {
+	if err := checkKnownKeys(q, comparisonKeys); err != nil {
 		return Compare{}, err
 	}
-	if err := checkSingleValueKeys(q, knownCompareKeys); err != nil {
+	if err := checkSingleValueKeys(q, comparisonKeys); err != nil {
 		return Compare{}, err
 	}
 
@@ -114,43 +114,26 @@ func ParseCompare(q url.Values) (Compare, error) {
 		return Compare{}, err
 	}
 
-	postID := strings.TrimSpace(q.Get("post"))
-	if postID == "" {
-		postID = catalog.DefaultSeatpostID
-	}
-	post, ok := catalog.SeatpostByID(postID)
-	if !ok {
-		return Compare{}, &InputError{Field: "post", Err: fmt.Errorf("unknown seatpost %q", postID)}
-	}
-
-	bar := catalog.DefaultHandlebar()
-
-	brp, err := parseTarget(q, "brp", "brp_x", "brp_y", "BRP target", catalog.DefaultBrpTarget())
+	post, err := parseSeatpost(q)
 	if err != nil {
 		return Compare{}, err
 	}
-	if brp == nil {
-		return Compare{}, &InputError{Field: "brp", Err: fmt.Errorf("compare requires a BRP target")}
-	}
-	grip, err := parseTarget(q, "grip", "grip_x", "grip_y", "HandGrip target", catalog.DefaultGripTarget())
+	target, err := parseComparisonTarget(q, "compare")
 	if err != nil {
 		return Compare{}, err
 	}
-	if grip == nil {
-		return Compare{}, &InputError{Field: "grip", Err: fmt.Errorf("compare requires a HandGrip target")}
-	}
 
-	request := defaultCompareHardware(post, bar)
+	request, bar := defaultCompareHardware(post)
 	request.Frames = CatalogFrames()
-	request.Target = assembly.FitTarget{BRP: brp, HandGrip: grip}
+	request.Target = target
 	request.Weights = catalog.DefaultScoreWeights()
 	request.TopPerFrame = topPerFrame
 	request.Top = top
 	return Compare{
 		Post:                post,
 		Bar:                 bar,
-		BrpTarget:           *brp,
-		GripTarget:          *grip,
+		BrpTarget:           *target.BRP,
+		GripTarget:          *target.HandGrip,
 		TopPerFrame:         topPerFrame,
 		Top:                 top,
 		TopPerFrameExplicit: topPerFrameExplicit,
@@ -160,7 +143,8 @@ func ParseCompare(q url.Values) (Compare, error) {
 }
 
 // defaultCompareHardware fills the hardware fields shared by ranking and coverage.
-func defaultCompareHardware(post catalog.Seatpost, bar catalog.Handlebar) compare.Request {
+func defaultCompareHardware(post catalog.Seatpost) (compare.Request, catalog.Handlebar) {
+	bar := catalog.DefaultHandlebar()
 	saddle := catalog.DefaultSaddle().Part
 	return compare.Request{
 		Wheels:            assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm},
@@ -173,7 +157,37 @@ func defaultCompareHardware(post catalog.Seatpost, bar catalog.Handlebar) compar
 		Stems:             catalog.StemOptions(),
 		SpacerStepMm:      catalog.SpacerStepMm,
 		Handlebar:         bar.Part,
+	}, bar
+}
+
+func parseSeatpost(q url.Values) (catalog.Seatpost, error) {
+	postID := strings.TrimSpace(q.Get("post"))
+	if postID == "" {
+		postID = catalog.DefaultSeatpostID
 	}
+	post, ok := catalog.SeatpostByID(postID)
+	if !ok {
+		return catalog.Seatpost{}, &InputError{Field: "post", Err: fmt.Errorf("unknown seatpost %q", postID)}
+	}
+	return post, nil
+}
+
+func parseComparisonTarget(q url.Values, command string) (assembly.FitTarget, error) {
+	brp, err := parseTarget(q, "brp", "brp_x", "brp_y", "BRP target", catalog.DefaultBrpTarget())
+	if err != nil {
+		return assembly.FitTarget{}, err
+	}
+	if brp == nil {
+		return assembly.FitTarget{}, &InputError{Field: "brp", Err: fmt.Errorf("%s requires a BRP target", command)}
+	}
+	grip, err := parseTarget(q, "grip", "grip_x", "grip_y", "HandGrip target", catalog.DefaultGripTarget())
+	if err != nil {
+		return assembly.FitTarget{}, err
+	}
+	if grip == nil {
+		return assembly.FitTarget{}, &InputError{Field: "grip", Err: fmt.Errorf("%s requires a HandGrip target", command)}
+	}
+	return assembly.FitTarget{BRP: brp, HandGrip: grip}, nil
 }
 
 // BikeForRow constructs the exact single-bike workbench state represented by a
