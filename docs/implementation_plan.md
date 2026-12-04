@@ -46,5 +46,4 @@ Stabilize and harden the Go codebase first; design module boundaries and tests s
 
 Land each stage as its own commit (or short series), each green under `make pre-commit`:
 
-- **Fuzz tests:** Add `Fuzz*` invariant tests for `pose`. Fuzz tests for `bounds`, `assembly`, and `scoring` become their own slices on the `DESIGN.md` Active Roadmap.
 - **Cleanup:** Move any rules from sections 1–4 that are not yet in code or root `AGENTS.md` to where they belong. The rules for judging and trimming statements go into a repository document on how to update `AGENTS.md`. Then delete this file.

@@ -33,5 +33,6 @@ The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and depe
 - Additional saddle models (Berthoud Aspin Open, Selle Italia SLR Boost) with sit-bone transfer.
 - Vendored single-file HTMX if plain `GET` forms feel clunky in daily use.
 - Further compare performance optimizations if benchmarks show a need.
+- Fuzz and property tests beyond `pose`, one slice per package: `bounds` (range intersection, slide-joint binding), `assembly` (finite placements, static/dynamic round-trips, clamped lengths unchanged between states), and `scoring` (scores within 0–100, zero miss when the target is reachable).
 - Compare one frame: rank all its sizes and eligible forks together on `/compare`, linked from `/bike`.
 - Show each row's score distance from the leader on `/compare`, so near-ties don't read as decisive ranks. If rows are grouped into a near-tie band, derive its width from score sensitivity to the fit targets' measured uncertainty, not from an arbitrary constant.
