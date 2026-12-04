@@ -21,7 +21,9 @@
 //     also returns the system's only SystemMint, the authority to create values
 //     in it from raw numbers and to declare (with the Unsafe methods) how it
 //     sits in another system; the tag alone can do neither. Other packages
-//     derive values from ones they are handed.
+//     derive values from ones they are handed. Tags are checked at run time
+//     rather than by type parameters, which keeps the API free of generic
+//     boilerplate while unit tests still catch every mix-up.
 //
 //  3. Fluent turtle Pose & rigid Transform: a Pose places a turtle at an
 //     Origin() in its CoordinateSystem whose Heading() sets its local +X

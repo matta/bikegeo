@@ -45,42 +45,7 @@ internal/web/         pure Web 1.0 handlers, HTML/SVG views, PlacedNode SVG proj
 
 ---
 
-## 2. Coordinate Systems, Affine Primitives, and `pose` Invariants
-
-All trigonometry lives unexported inside `internal/pose`. Lengths are `float64` millimeters; scalar angles are `pose.Deg`.
-
-### World & Part Coordinate Systems (`pose.CoordinateSystem`)
-
-`pose.CoordinateSystem` is an opaque `uint16` identifier that names **both** a coordinate system's datum origin `(0, 0)` and its `(+X, +Y)` axes (`+Y` is `90°` counter-clockwise from `+X`). The zero `CoordinateSystem` is invalid, so any uninitialized zero-value geometric struct fails immediately on first use.
-
-`pose.NewCoordinateSystem(name)` returns the tag together with its only `pose.SystemMint`. The two carry different authority:
-
-- **Tag (`CoordinateSystem`):** freely shared and read-only. It identifies and checks, and cannot create a value.
-- **Mint (`SystemMint`):** kept private by the package that registers the system. It creates values from raw numbers (`Point`, `Vector`, `Heading`, `Origin`, `OriginPose`) and declares how the system sits in or is turned relative to another (`UnsafeTransform`, `UnsafeRotation`, `UnsafeAnchor`). A cross-system declaration always takes the mint of the source system, the child being placed; the reverse and composite maps come from `Inverse`, `Compose`, and `ComposeRotation`.
-- **Everyone else** derives values from ones they are handed (arithmetic, turtle steps, `NewPose` on a `Point`, applying a `Transform` or `Rotation`).
-- **`parts`** holds the mints for every part coordinate system, so no other package creates part-local values from raw numbers. A package holding its own mint can still declare, with a loudly `Unsafe` method, how its system sits in a part system it has a point or pose in. `parts` tests get no raw mint either: `parts/export_test.go` offers value makers (`FramePoint`, `SeatpostVector`, ...) and placements named for the landmark each one anchors (`FrameAtBB`, `SteererAtHeadTubeTop`, `CollarAtSeatTubeTop`, ...).
-- **A declaration is a physical fact:** an `Unsafe` declaration's pose must be the landmark that defines the system's datum, expressed in the parent system. Each placement is declared once, next to the system or part that owns it, and wrapped in a function named for that landmark (`Frame.PlaceAtBB`); everything else is derived with `Compose` and `Inverse`.
-- **`bounds`** holds the world mints. `WorldOriginPose(world, headingDeg)` and `WorldHeading(world, deg)` give any package the BB datum and directions in a world, and panic for any other system. Raw world coordinates enter only through `UnsafeStaticPoint`, `UnsafeStaticVector`, `UnsafeDynamicPoint`, and `UnsafeDynamicVector`.
-
-- **Ambient world coordinate systems** (shared datum `BB = (0, 0)`, `+X` horizontally forward, `+Y` vertically up, positive turns CCW):
-  - `UnpitchedChart`: the chart reference attitude (`0°` frame pitch, `+X` along reach, `+Y` along stack).
-  - `StaticWorld`: level-ground workshop attitude with no rider and all suspension at `0%` sag (`RearAxle.Y == FrontAxle.Y`).
-  - `DynamicWorld`: level-ground riding attitude with the rider seated and suspension at seated sag (`RearAxle.Y == FrontAxle.Y`).
-- **Component local coordinate systems** (invariant to the part; mapped into parent/world coordinate systems by rigid `pose.Transform`):
-  - `FrameLocal`, `LowerHeadsetLocal`, `ForkLocal`, `SeatTubeCollar`, `SeatpostLocal`, `SeatpostCradle`, `RailClampLocal`, `SaddleLocal`, `SteererLocal`, `StemLocal`, `HandlebarLocal`.
-
-### Primitives (`internal/pose`)
-
-- **Affine separation (`Point` vs. `Vector`):** `Point` (position in a `CoordinateSystem`) and `Vector` (displacement in a `CoordinateSystem`) are distinct concrete structs. Subtracting two `Point`s in the same `CoordinateSystem` yields a `Vector`; adding a `Vector` to a `Point` in the same `CoordinateSystem` yields a `Point`; adding two `Point`s is unrepresentable; `Norm()` and `Dot(other)` exist only on `Vector`. `Point.MarshalJSON` emits `{"X": ..., "Y": ...}`.
-- **`Heading`:** absolute angle in degrees within one `CoordinateSystem` (`0°` along `+X`, `90°` along `+Y`). `Turn(delta Deg)` rotates CCW; `Sub(other Heading)` asserts matching `CoordinateSystem` and returns `Deg`.
-- **Fluent turtle `Pose`:** immutable `(Origin Point, Heading)` in one `CoordinateSystem` with dot-chained `Advance(distMm)`, `Turn(delta Deg)`, and `Face(heading)` (asserting matching `CoordinateSystem`). `Pose.MarshalJSON` emits `{"Origin": ..., "HeadingDeg": ...}`.
-- **Rigid `Transform`:** maps `Src CoordinateSystem → Dst CoordinateSystem` via rotation + translation. `ApplyPoint`, `ApplyVector`, and `ApplyPose` assert `input.CoordinateSystem() == t.Src()`; `Compose(ab, bc)` asserts `ab.Dst() == bc.Src()` and returns `ab.Src() → bc.Dst()`; `Inverse()` returns `t.Dst() → t.Src()`.
-- **Origin-free `Rotation`:** maps `Vector`s from `Src` to `Dst` by the angle between the two systems' `+X` axes. It has no origin, so it has no way to map a `Point` or `Pose`. It comes from `SystemMint.UnsafeRotation`, `Transform.Rotation()`, `Inverse()`, or `ComposeRotation(ab, bc)`; it preserves length, asserts `v.CoordinateSystem() == r.Src()`, and its zero value is invalid. Use it when a displacement changes axes and no datum is meaningful, such as a seatpost sag step carried into a world.
-- **Deterministic runtime checks:** any `CoordinateSystem` mismatch or uninitialized zero `CoordinateSystem` panics immediately with both coordinate system names, catching both world-state mix-ups and origin mix-ups (`RailClamp` vs. `SaddleLocal`) deterministically in unit tests without generic type-parameter boilerplate.
-
----
-
-## 3. Active Roadmap
+## 2. Active Roadmap
 
 The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
 
