@@ -22,13 +22,10 @@ Turns 03–05 answered comparison questions with temporary Go tests. Each one re
    - **Add Matt's SID converted to 100 mm.** Its length comes from his measured 110 mm fork, shortened by RockShox's published difference between the two travels.
    - **Let a fork entry carry its own sag**, so his fork can appear at today's 16 mm and at 20%. Sag is fixed per travel class today.
    - **Anchor on Rev 2 with his SID at 100 mm**, keeping the ordered ENVE build as a reference. Matt is asking Seven what suspension the frame supports. Until Seven answers, the catalog's 100 mm limit stands.
-2. **Give agents one coverage readout in the CLI.** This replaces the temporary tests. It takes the compare query's post and targets, and an anchor build. For each eligible build it reports:
-   - where its range of saddle positions starts and ends, fore and aft of the target, and which of the measured, estimated and planned-test positions it covers;
-   - where in that range the hands fall short, if anywhere;
-   - which fits only the anchor reaches, only this build reaches, and both reach, computed from the actual passing fits;
-   - its dynamic handling (trail, leveled BB drop, chainstay, wheelbase) beside the anchor's.
-
-   Rigid builds appear as reference lines. The 49-scenario frontier is left out unless Matt asks for it (T06-2).
+2. **Add `bikegeo coverage [query]` in the CLI.** This replaces the temporary tests with one reviewed, JSON-output command (same URL-query and exit-code conventions as `bikegeo compare` and `bikegeo bike`, running at the `0.1°`, `1 mm` reference grid on the nominal scenario). [Spec details and design notes](turn07.md#cli-spec-bikegeo-coverage-query)
+   - **Query keys:** `post`, `brp_x`, `brp_y`, `grip_x`, `grip_y` (same defaults as `compare`); optional `anchor_frame`, `anchor_size`, `anchor_fork` (all three together); repeatable `fork` (fork model ID, variant ID, or `rigid`, omitted = all compatible; the anchor is always included); repeatable `mark_brp_x` (saddle X landmarks at target `brp_y`, with coupled HandGrip shifted by the same ΔX); optional `top_per_frame` and `top` (default `0` = keep all).
+   - **Per-build JSON fields:** identity and dynamic fork readout (`frame_id`, `size`, `fork_id`, `rigid`, `travel_mm`, `sag_pct`, `dynamic_a2c_mm`, `fork_rake_mm`); exact continuous saddle X range at target `brp_y` (`saddle_x_min_mm`, `saddle_x_max_mm`, fore/aft room from target) plus reachability and passing hands at each `mark_brp_x`; coverage and hand-limit summary (`passed`, `reachable_saddle_cells`, `full_hand_cells`, `min_passing_hands`, `directions`); exact fit-set difference vs. the anchor (`both`, `anchor_only`, `build_only`); and dynamic handling (`trail_mm`, `bb_drop_mm`, `chainstay_mm`, `wheelbase_mm`) with build-minus-anchor deltas.
+   - **Ordering and scope:** sorted by ascending `anchor_only` (then descending `build_only`) when anchored, or descending `passed` when unanchored. Rigid builds carry `rigid: true` so agents can separate them as reference lines. Omits the 441-cell saddle matrix and the 49-scenario frontier (pending confirmation of T07-1).
 3. **Have readouts for Matt lead with a plain-English conclusion.** A list of numbers without an interpretation is hard for him to digest. That rule belongs in root `AGENTS.md` under Output Formatting, where it covers every reply.
 
 The web map from earlier turns is not planned. If the readout leaves a question that only a picture answers, revisit it then.
@@ -46,5 +43,4 @@ The web map from earlier turns is not planned. If the readout leaves a question 
 
 ## Open issues
 
-- **T06-1 · awaiting Matt.** Should Step 2 be a CLI command or a shared test helper? It decides whether the coverage work gets a reviewed interface. [Question](turn06.md#1-cli-command-or-shared-test-helper)
-- **T06-2 · awaiting Matt.** Should the readout keep the 49-scenario frontier as an option? [Question](turn06.md#2-keep-the-frontier)
+- **T07-1 · awaiting Matt.** Confirm whether your `"Yes."` to T06-2 meant leaving the 49-scenario frontier out of `bikegeo coverage` (as turn 06 recommended) or adding it as an option. [Question](turn07.md#1-confirm-leaving-the-49-scenario-frontier-out)
