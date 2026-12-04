@@ -102,11 +102,6 @@ func (o ForkOption) ID() string {
 	return o.Fork.VariantID(o.Variant)
 }
 
-// Name returns the display name for o with "(<A2C>/<Rake>)" appended.
-func (o ForkOption) Name() string {
-	return fmt.Sprintf("%s (%s/%s)", o.Fork.Name, formatDim(o.Variant.StaticA2cMm), formatDim(o.Variant.RakeMm))
-}
-
 // PhysicalFork constructs the concrete parts.RigidFork or
 // parts.SuspensionFork for o at sagPct using o's published StaticA2cMm.
 func (o ForkOption) PhysicalFork(sagPct float64) (parts.PhysicalFork, error) {

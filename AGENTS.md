@@ -96,3 +96,5 @@ Follow [docs/TESTING.md](docs/TESTING.md) when writing, changing, or fixing a te
 ## Output Formatting
 
 Use bullet lists (`- **Label:** ...`), never Markdown tables, in docs and chat replies: Matt reads Markdown as raw text.
+
+Lead any readout of figures with its conclusion in plain English, and say what each figure means: Matt can't act on a bare list of numbers.
