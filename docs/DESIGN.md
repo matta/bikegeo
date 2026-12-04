@@ -33,7 +33,7 @@ What `bikegeo` deliberately does not do:
 
 The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
 
-- **Next:** Run the planned on-bike setback test in [RIDER_FIT.md](RIDER_FIT.md) to narrow the target `BRP.x` range, and run [fit audit](fit-audit/README.md) Stages 4 and 5 (inverse fitting, build fitting/scoring, and sensitivity) on the current code.
+- **Next:** Run the planned on-bike setback test in [RIDER_FIT.md](RIDER_FIT.md) to narrow the target `BRP.x` range, and run [fit audit](fit-audit/README.md) Stage 5 (build fitting, scoring, and sensitivity) on the current code.
 
 ### Deferred Follow-Ups
 
