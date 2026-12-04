@@ -1,8 +1,17 @@
 # Slice 34a: One static A2C per fork, and the SID D1 set from Matt's fork
 
-Status: Planned 2026-12-04
+Status: Implemented 2026-12-04; awaiting Matt's acceptance
 Implementer: Medium — specified catalog and model changes across several files; no geometry or scoring math.
 Review: required — frame limits change rule, so which builds every page offers changes.
+
+## Implementation handoff
+
+- **Model and date:** Claude Opus 5.5, 2026-12-04, with a self-review of the whole diff.
+- **Commits:** `cbad282` one static A2C per fork; `3b45f11` the SID D1 set; `3981e5e` literal static and dynamic pins for each D1 entry (Matt asked for these during implementation); a last commit drops stale "published" wording from fork comments and records this handoff.
+- **Deviations:** the extra pin commit. `FenrirSession.ForkSeatedSagMm` was removed, as planned, since only the 16 mm entry read it.
+- **Verification:** `make pre-commit` passes after each commit. Mutation checks on `TestSidD1Set`: an 11 mm travel step fails three entries; a 21% sag fails the ID check. The old limit test, which expected a 515 mm maximum to reject the 514.5 mm fork, now checks it admits at 515 mm and rejects at 514 mm.
+- **Pins:** forks 22 to 20; fork-list placements 1270 to 1280 (commit 1, D1 100 on the Cutthroat) then 1154; default frame's fork setups 19 to 16; `/bike` "all forks" evaluated builds 14231 to 11984. No top-ranked build changed.
+- **Open issues:** a `/compare` fork cell repeats the sag ("RockShox SID D1 110mm, 15% sag (from Matt's fork), 15% sag (498/44)"), because the name must carry the sag to tell the `/bike` options apart.
 
 ## Goal
 

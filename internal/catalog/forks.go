@@ -1,4 +1,4 @@
-// Commercial rigid and suspension fork models, published axle-to-crown/rake
+// Commercial rigid and suspension fork models, their axle-to-crown/rake
 // variants, and rigid-for-suspension compatibility classes.
 
 package catalog
@@ -20,7 +20,7 @@ type ForkVariant struct {
 	RakeMm      float64
 }
 
-// Fork is a catalog fork model with its published A2C and rake variants.
+// Fork is a catalog fork model with its A2C and rake variants.
 type Fork struct {
 	ID      string
 	Name    string
@@ -78,7 +78,7 @@ func standInRigidClasses(travel parts.ForkTravel) []RigidClass {
 	}
 }
 
-// IsMultiVariant reports whether f has more than one published variant.
+// IsMultiVariant reports whether f has more than one variant.
 func (f Fork) IsMultiVariant() bool {
 	return len(f.Variants) > 1
 }
@@ -112,7 +112,7 @@ func (o ForkOption) ID() string {
 }
 
 // PhysicalFork constructs the concrete parts.RigidFork or
-// parts.SuspensionFork for o at sagPct using o's published StaticA2cMm.
+// parts.SuspensionFork for o at sagPct using o's StaticA2cMm.
 func (o ForkOption) PhysicalFork(sagPct float64) (parts.PhysicalFork, error) {
 	return o.PhysicalForkWithA2c(o.Variant.StaticA2cMm, sagPct)
 }
