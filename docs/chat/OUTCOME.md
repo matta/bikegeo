@@ -1,52 +1,50 @@
-# Choosing among fit-coverage finalists
+# Feature work after Slice 31a: comparing the Seven with off-the-shelf builds
 
 ## The problem
 
-Slice 31a counts, for each frame-size-fork build, how many nearby fits it can reach. It keeps every build that no other build beats in all 49 measurement scenarios. With the standard ShockStop PRO post, 40 builds across six frame models survive, and by construction none is better than another everywhere.
+Slice 31a counts, for each frame-size-fork build, how many nearby fits it can reach. It keeps every build that no other build beats across 49 measurement scenarios. With the standard ShockStop PRO post, 40 builds across six frame models survive, and by construction none is better than another everywhere.
 
-The decision behind it is narrower than "pick one of 40". Matt has a custom Seven on order (Revision 2, drawn 18 Nov 2026) and needs to know whether it is warranted. The work can stop when he can say what fit freedom that Seven buys over the best one or two off-the-shelf builds, and what it gives up. The principles in [TOPIC.md](TOPIC.md) follow from that: make the difference legible, keep framing out of the comparison, build nothing else.
+Matt's decision is narrower than "pick one of 40". He has a custom Seven Rev 2 on order and needs to know whether it is warranted. This thread plans the bikegeo work that lets an agent answer that question reliably. Answering it is the work's job, not the thread's. The principles in [TOPIC.md](TOPIC.md) bound the plan: make the difference legible, keep framing out of the comparison, build nothing else.
+
+## What the thread has learned
+
+Turns 03–05 answered comparison questions with temporary Go tests. Each one rebuilt the same setup and worked around missing pieces, and none recorded its recipe. The workarounds show which missing features would make the answers trustworthy. [Turn 05's recipe and workarounds](turn06.md#how-turn-05-produced-its-numbers)
+
+- **The question is cheap to compute.** Covering every eligible build at one target takes under a second. Only the 49-scenario frontier takes minutes.
+- **The useful answer is a saddle range, not a percentage.** On the leading builds every hand position passes wherever the saddle can go. Those builds differ only in where the post's fixed range of saddle positions sits, so one sentence per build can describe it.
+- **Matt's framing is settled.** Compare on his own SID D1, not published Fox figures, and keep rigid builds as reference lines because he may ride the frame with its rigid fork. [Answers](turn05.md#questions-for-matt)
 
 ## Plan
 
-1. **Settle the framing, then compute the frontier once.** These are inputs fixed before any comparison.
-   - **Apply Matt's fork choices before comparing.** Keep the Krampus rigid fork on the Krampus, the Sklar steel fork on the PBJ, and the Firestarter Deluxe on Salsa frames. Exclude 120 mm forks on the PBJ. Record the purchasing reasons alongside the catalog choices so a later reader can distinguish them from the makers' physical limits. [Matt's rulings](turn03.md#2-other-class-485-rigid-forks-across-frames)
-   - **Compare on Matt's own suspension fork.** He expects to run his SID D1, not a rigid fork, and doesn't trust published Fox figures. [Matt's steering](turn04.md#general-feedback)
-     - Model four forks: his SID at 110 mm as measured (514.5 mm static) and converted to 100 mm (504.5 mm, 10 mm shorter, as RockShox's own 100 and 110 mm lengths differ), each at today's 16 mm sag and at 20%.
-     - Sag is currently fixed per travel class, so per-fork sag is a small new catalog capability.
-     - Frames that accept neither travel drop out: the Sunliner, ECR, 926f, Hayduke and Venn. [Which frames remain](turn05.md#what-matts-fork-does-to-the-field)
-   - **"The Seven" is named, not found.** Delete the superseded Revision 1 `seven-custom` entry. Use Custom Rev 2 and include it in every comparison whether or not it is on the frontier. Its 100 mm limit means Matt's SID goes on it only at 100 mm. Keep the ordered ENVE 492/52 build as a reference until Matt picks (T05-1).
-   - **Center the CLI frontier and the partner comparison on the same setback estimate** (BRP X −208.88 mm, coupled HandGrip X 461.22 mm). Use the reference grid (0.1°, 1 mm). It takes about two minutes per post, which suits a one-time decision and retires 31a's open question about a coarser default. Print it grouped by frame and size, with forks nested at dynamic axle-to-crown.
-2. **Rank off-the-shelf partners in the CLI, then pause before building the web view.** Center the comparison on Matt's setback estimate (BRP X −208.9 mm, coupled HandGrip X 461.2 mm).
-   - For every eligible off-the-shelf build—not only frontier survivors—count the fits only the Seven reaches, only that build reaches, and both reach, grouped by frame and size alongside dynamic handling deltas (trail, leveled BB drop, chainstay, wheelbase). [Why scan all builds](turn03.md#why-step-2-scans-all-eligible-builds-at-the-estimate-center)
-   - The builds with the fewest Seven-only fits are where custom buys the least, so they are the honest comparison. For the top one or two partners, locate the differences and check whether the conclusion holds when the target shifts. Review that evidence and the handling deltas before deciding on Step 3.
-   - **Report each build's saddle window, not only counts.** Among the leading suspension builds, every hand variation passes wherever the saddle reaches. Each one's coverage is the same window, about 14 mm fore-aft, set by the ShockStop's rail travel; builds differ in where that window sits. A line per build giving the window's ends relative to the three marked positions, and any place hands limit, can be read without a map. [Evidence](turn05.md#the-leaders-differ-only-in-where-the-saddle-window-sits)
-   - **First result with Matt's fork.** The Sklar PBJ L with his 110 mm SID at today's sag reaches the same window as the Seven, shifted by one 0.1° step (about 1.3 mm). Its handling differs far more: about 15–22 mm more trail, 18–19 mm less BB drop and 37–48 mm more wheelbase than the Seven, and close to the Fenrir. [Pair readout](turn05.md#first-readout-sklar-pbj-l-against-the-seven)
-3. **Compare the Seven with each partner on one map, if the CLI numbers leave spatial questions open.** This is the first interaction from turn 01, exposed in the CLI and—if needed after Step 2—on the web.
-   - Center the map on the setback estimate, where ±1° spans all three markers: measured, estimated, and planned-test saddle positions. Shade each saddle cell by hand positions both reach, only the Seven reaches, and only the partner reaches.
-   - Show the raw dynamic handling differences between the Seven and the partner (trail, leveled BB drop, chainstay, wheelbase) next to the map so the fit and handling trade-offs sit in one place.
-   - Selecting a saddle cell shows both builds' reachable hand region there. Selecting a hand point shows each build's stem and spacer setup, or which check failed: saddle out of range, or no stem and stack inside the grip oval.
-   - Swapping one build keeps the selected point, the other build and the map axes.
-4. **Write the answer and stop.** In a few sentences: where the Seven gains room, where it loses room, and whether either falls near the position Matt expects to ride. Fits the partner reaches and the Seven misses are input to the Seven drawing, not only a vote for off-the-shelf.
+1. **Record the framing as catalog facts.** Every later answer depends on these, whatever else is built.
+   - **Delete the superseded Seven Custom Revision 1** entry.
+   - **Record Matt's fork rulings with his reasons**, kept distinct from the makers' limits. The Krampus rigid fork stays on the Krampus, the Sklar steel fork on the PBJ, and the Firestarter Deluxe on Salsa frames. 120 mm forks are ruled out on the PBJ. [Rulings](turn03.md#2-other-class-485-rigid-forks-across-frames)
+   - **Add Matt's SID converted to 100 mm.** Its length comes from his measured 110 mm fork, shortened by RockShox's published difference between the two travels.
+   - **Let a fork entry carry its own sag**, so his fork can appear at today's 16 mm and at 20%. Sag is fixed per travel class today.
+   - **Anchor on Rev 2 with his SID at 100 mm**, keeping the ordered ENVE build as a reference. Matt is asking Seven what suspension the frame supports. Until Seven answers, the catalog's 100 mm limit stands.
+2. **Give agents one coverage readout in the CLI.** This replaces the temporary tests. It takes the compare query's post and targets, and an anchor build. For each eligible build it reports:
+   - where its range of saddle positions starts and ends, fore and aft of the target, and which of the measured, estimated and planned-test positions it covers;
+   - where in that range the hands fall short, if anywhere;
+   - which fits only the anchor reaches, only this build reaches, and both reach, computed from the actual passing fits;
+   - its dynamic handling (trail, leveled BB drop, chainstay, wheelbase) beside the anchor's.
 
-## Why it stays small
+   Rigid builds appear as reference lines. The 49-scenario frontier is left out unless Matt asks for it (T06-2).
+3. **Have readouts for Matt lead with a plain-English conclusion.** A list of numbers without an interpretation is hard for him to digest. That rule belongs in root `AGENTS.md` under Output Formatting, where it covers every reply.
 
-- **Only the frontier is slow.** It runs 49 scenarios over the eligible builds; the reported timings precede Matt's final fork restrictions. The comparison needs one scenario on two or three builds, so a page can compute it on request at the reference grid. [Cost evidence](turn02.md#the-comparison-is-cheap-the-frontier-is-not) · [Measured timing](turn03.md#measured-timings-and-stage-6-fork-readouts)
-- **The comparison needs which fits pass, not counts.** A 31a saddle cell stores how many hands pass. Two equal counts can be different hands, so the page recomputes the selected builds' passing fits rather than reading stored counts.
+The web map from earlier turns is not planned. If the readout leaves a question that only a picture answers, revisit it then.
 
 ## Left out on purpose
 
-- **Interactive fork veto, undo and veto URL state.** Matt's reset drops them; catalog rulings replace them.
-- **The frontier on the web, retiring the weighted ranking on `/compare`, and coarse-word summaries.** None clarifies the Seven comparison. Defer them.
-- **The nine-build test, minimax regret and weighted scores.** They answer other questions. An agent can run them from the CLI if one comes up.
+- **Interactive fork veto, undo and veto URL state.** Catalog rulings replace them.
+- **Coverage on `/compare`, retiring the weighted ranking, and coarse-word summaries.** None helps the Seven comparison. Defer them.
+- **The nine-build test, minimax regret and weighted scores.** They answer other questions.
 
 ## Alternatives
 
-- **CLI and agent only.** An agent writes the comparison as text, like the ShockStop breakdown. Cheapest. The map was needed to show two Krampus forks putting equal room in opposite directions, but a saddle-window readout states the same thing in one line. With Matt's fork the leaders differ only in window position, so this may be enough.
-- **A static report per pair.** One generated map with no selection. Cheaper than a page, but you can't ask why a region is missing.
-- **Partners chosen by eye** from the grouped frontier instead of step 2. Fine if favorites already exist (PBJ L and Krampus XL earlier); risks comparing against a build that isn't the Seven's strongest rival.
-- **Setback test first.** If the ride test narrows the saddle position, center the comparison there before reading it. Steps 1–3 can be built meanwhile.
+- **Promote the temporary test into a shared test helper and stop there.** Root `AGENTS.md` already calls for this when the same scratch helper is written twice, and three turns wrote this one. It is cheaper than a CLI command. But answers would still come from test output with no reviewed interface, and the sag and fork-length workarounds would remain. [Rule](../../AGENTS.md#one-off-investigations)
+- **Slice 31b as first planned:** coverage on `/compare`, a web map, and the weighted ranking retired. That builds a reusable product, which the third principle rules out.
 
 ## Open issues
 
-- **T05-1 · awaiting Matt.** Which Seven build is the comparison's anchor: Rev 2 with the ordered ENVE rigid fork, or Rev 2 with his SID converted to 100 mm? The two windows sit two 0.1° steps apart, which changes which partner is closest. [Question](turn05.md#1-which-seven-build-anchors-the-comparison)
-- **T05-2 · awaiting Matt.** Should rigid off-the-shelf builds leave the field entirely, or stay as a reference? The Sunliner was turn 04's closest partner and accepts only its rigid fork. [Question](turn05.md#2-rigid-builds-out-or-kept-for-reference)
+- **T06-1 · awaiting Matt.** Should Step 2 be a CLI command or a shared test helper? It decides whether the coverage work gets a reviewed interface. [Question](turn06.md#1-cli-command-or-shared-test-helper)
+- **T06-2 · awaiting Matt.** Should the readout keep the 49-scenario frontier as an option? [Question](turn06.md#2-keep-the-frontier)
