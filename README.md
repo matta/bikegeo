@@ -39,6 +39,10 @@ Everything is a plain `GET` URL that you can bookmark or share, for example `/co
 
 `coverage` reports how many sampled fits each frame, size, and fork reaches around the nominal fit target. It accepts the same seatpost and targets as `compare` and keeps all builds by default. `fit_total` gives the number of sampled fits per build, and `row_count` gives the number of builds before caps. Each build includes its passing `fit_count` and a `bike_query` you can pass to `bikegeo bike`.
 
+Supply `anchor_frame`, `anchor_size`, and `anchor_fork` together to compare builds against one reference. Use the exact `fork_id` from a coverage build on that frame. The `anchor` object identifies the reference and gives its `fit_count`. Each build's `overlap` counts the nominal fits only the anchor reaches (`anchor_only`), only the build reaches (`build_only`), and both reach (`shared`). Each fork uses its own seated sag, so the anchor is evaluated as it would be in an ordinary coverage run.
+
+Anchored coverage sorts by fewest `anchor_only` fits first, so the builds that preserve the most of the anchor's fit range lead. Ties keep the unanchored order of most fits first, followed by frame ID and declared size and fork order. `top` and `top_per_frame` apply after that sort. The anchor counts toward the caps when its ranked position qualifies. Otherwise it appears as an extra build, so its `bike_query` is always available.
+
 ```bash
 ./bin/bikegeo --help
 ./bin/bikegeo compare --help
@@ -51,6 +55,9 @@ Everything is a plain `GET` URL that you can bookmark or share, for example `/co
 
 # Report fit coverage, keeping up to 10 builds and all builds tied for first:
 ./bin/bikegeo coverage 'top=10&post=setback_25'
+
+# Find builds that preserve the most fits from a Fenrir L with a SID:
+./bin/bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&top=10'
 
 # Evaluate one bike, with or without fit targets:
 ./bin/bikegeo bike

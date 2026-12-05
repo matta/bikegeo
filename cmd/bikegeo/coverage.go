@@ -17,23 +17,32 @@ import (
 const coverageUsage = `Usage: bikegeo coverage [query]
 
 Counts passing fits around the nominal target for each catalog frame, size,
-and compatible fork. Prints indented JSON with the most fits first. The
-query is URL-encoded and may start with "?".
+and compatible fork. Prints indented JSON. The query is URL-encoded and may
+start with "?".
 
 Query keys:
   top_per_frame, top       caps per frame and overall (both default to 0, keep all)
   post                    seatpost ID
   brp_x, brp_y, brp        BRP coordinates (a pair overrides brp=off)
   grip_x, grip_y, grip     HandGrip coordinates (a pair overrides grip=off)
+  anchor_frame            reference frame ID (supply all three anchor keys together)
+  anchor_size             size on the reference frame
+  anchor_fork             fork_id from a coverage build on the reference frame
 
 Both targets are required and default to the Fenrir fit. Coordinates use mm
 from BB (+X forward, +Y up).
-All builds tied for the most fits are kept, so top=1 can return multiple builds.
+Without an anchor, most fits sort first. All builds tied for the most fits
+are kept, so top=1 can return multiple builds.
+With an anchor, overlap counts the nominal fits only the anchor reaches,
+only the build reaches, and both reach. Fewest anchor-only fits sort first,
+with the unanchored order breaking ties. Caps apply in that order. The anchor
+is included even when its ranked position falls outside the caps.
 Pass a build's bike_query to bikegeo bike to fit it.
 
 Examples:
   bikegeo coverage
   bikegeo coverage 'top=10&post=setback_25'
+  bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&top=10'
 `
 
 func runCoverage(compareFrames func() []compare.Frame, args []string, stdout, stderr *cliout.Writer) int {

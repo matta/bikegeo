@@ -1,8 +1,18 @@
 # Slice 35b: Anchor build and fit overlap in `bikegeo coverage`
 
-Status: Planned 2026-12-04
+Status: Implemented 2026-12-04; awaiting review
 Implementer: Medium — specified wiring across compare, query and the CLI; the only new math is set counting over fits the core already tests.
 Review: required — it changes the core's hot walk and the order agents read as a ranking.
+
+## Implementation handoff
+
+- **Implementation.** Codex, 2026-12-04. `549d7d6` counts nominal overlap, `fbcb3ed` parses the anchor, and `Report anchor overlap in bikegeo coverage` adds JSON, ordering, caps, help, and documentation.
+- **Defaults.** The readout puts the builds that preserve the most anchor fits first because losing a fit the rider may settle on is the comparison an anchor is meant to expose. Stable ties preserve the ordinary coverage order. The query layer applies caps after sorting so the dominance calculation cannot discard a candidate based on the earlier order. An anchor outside the caps is included as an extra build to preserve its inspection link. When it ranks inside the caps it uses an ordinary slot. An anchor requires the three exact row identifiers so it refers to one build at the same seated sag that coverage uses for that row.
+- **Verification.** `go vet ./...`, `go test ./...`, and `make pre-commit` passed for each implementation commit. The anchored overlap and worker checks passed under `go test -race`. A full-catalog CLI run with `top=1` returned its leader and the Fenrir L SID anchor, verified both overlap identities, and ran the anchor's `bike_query` through `bikegeo bike`. Unanchored JSON was byte-for-byte identical to the pre-slice build on the default query and a query using both caps. There was no web UI change.
+- **Core regression probes.** Counting a union as shared disagreed with direct `Passes` probes. Adding overlap to an unanchored row failed the absence assertion. Changing the count according to the worker setting produced a serial and parallel disagreement. Accepting a missing anchor returned success where the test expected an error.
+- **Parser regression probes.** An implicit anchor failed the default assertion. Forwarding the readout caps to the core left caps of 5 and 2 where the anchor test expects all candidates. Accepting partial keys, an invalid frame, an invalid size, an unavailable fork, or a repeated key returned success where the tests expected a keyed `InputError`.
+- **CLI regression probes.** Serializing absent metadata emitted `anchor: null`, and renaming `shared` failed the JSON key assertion. A wrong anchor total disagreed with the ordinary build row. Sorting by total fits defeated the overlap ordering, and reversing the input order defeated the tie check. Dropping the anchor at the caps left only one build. Wrong exit handling produced 1 for invalid query keys and 2 for the anchor missing through the frame hook.
+- **Deviations and open issues.** The pure-core import allowlist now includes `math/bits` for the population count. The required review and acceptance cleanup are pending.
 
 ## Goal
 
