@@ -1,8 +1,18 @@
 # Slice 35g: BRP angle range and landmarks in bikegeo coverage
 
-Status: Planned 2026-12-05
+Status: Implemented 2026-12-05; awaiting review
 Implementer: High — new geometry (where the target's circle meets the post's reachable BRP region, and that region's nearest and farthest BRP heights) and an exhaustive-sampling requirement that must not lean on today's catalog.
 Review: required — geometry math. `FramesetReach.SaddleReachable` and `HandReachable`, which the Stage 4 audit proved, are the independent oracles for every new value.
+
+## Implementation handoff
+
+- Codex (GPT-6), 2026-12-05. `d2fd4ef` adds the core geometry and coverage fields. `98a5ce0` handles roundoff at rotated tangencies. The commit containing this handoff adds the query, JSON, help, and readout tests.
+- The readout uses `[]` for `landmarks` when the query supplies no landmarks. A synthetic interval crossing the signed-angle boundary stays continuous on the turn whose midpoint is closest to the target. The tangency correction is a separate core commit.
+- `go vet ./... && go test ./...` and `make pre-commit` passed. Live full-catalog and anchored queries returned the target, the expected tagged cases, and landmarks in query order. The full-catalog readout contained no JSON nulls.
+- Shifting a range end by 0.01° made `SaddleReachable` pass outside the reported range. Reversing the height miss failed the catalog and synthetic height checks. Allowing a second interval failed the two-arc and isolated-contact checks. Before the tangency correction, a rectangle rotated by 4° reported a multiple-interval error at one point of contact.
+- Zeroing the landmark hand count and reversing the front miss failed the checks against the saddle map and signed range ends. Skipping tenths and moving the end samples inward caused `HandReachable` mismatches on the default cockpit and inside the single-stem gap.
+- Before the CLI readout, a repeated landmark key was rejected, the target fields decoded to zero, and the new help and JSON fields were missing. Removing finite and duplicate validation let invalid marks through. Omitting zero and empty fields dropped `front_delta_deg: 0` and `hands_short: []`. Letting marks cap the result changed the build list under both orders.
+- The existing 5 mm spacer step applies to landmark hand counts and hands-short stretches. Geometry review is pending.
 
 ## Goal
 

@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
@@ -61,14 +64,31 @@ func coverageJSON(t *testing.T, raw string, frames func() []compare.Frame) []byt
 	return stdout.Bytes()
 }
 
-func runCoverageJSON(t *testing.T, raw string) query.CoverageResult {
+type coverageWireBuild struct {
+	query.CoverageBuild
+	BRPReach  json.RawMessage   `json:"brp_reach"`
+	Landmarks []json.RawMessage `json:"landmarks"`
+}
+
+type coverageWireResult struct {
+	FitTotal int                 `json:"fit_total"`
+	RowCount int                 `json:"row_count"`
+	Anchor   *coverageWireBuild  `json:"anchor"`
+	Builds   []coverageWireBuild `json:"builds"`
+	Target   struct {
+		BRPHeightMm float64 `json:"brp_height_mm"`
+		BRPAngleDeg float64 `json:"brp_angle_deg"`
+	} `json:"target"`
+}
+
+func runCoverageJSON(t *testing.T, raw string) coverageWireResult {
 	t.Helper()
 	return runCoverageWithFrames(t, raw, coverageFrames)
 }
 
-func runCoverageWithFrames(t *testing.T, raw string, frames func() []compare.Frame) query.CoverageResult {
+func runCoverageWithFrames(t *testing.T, raw string, frames func() []compare.Frame) coverageWireResult {
 	t.Helper()
-	var result query.CoverageResult
+	var result coverageWireResult
 	if err := json.Unmarshal(coverageJSON(t, raw, frames), &result); err != nil {
 		t.Fatalf("decode coverage JSON: %v", err)
 	}
@@ -111,11 +131,53 @@ func TestRunCoverageJSONFields(t *testing.T) {
 	}
 }
 
+func TestRunCoverageTargetBRPHeightAndAngle(t *testing.T) {
+	result := runCoverageJSON(t, "")
+	brp := catalog.DefaultBrpTarget()
+	assertNear(t, "BRP height", result.Target.BRPHeightMm, math.Hypot(brp.X(), brp.Y()), 0.05)
+	assertNear(t, "BRP angle", result.Target.BRPAngleDeg, math.Atan2(brp.Y(), brp.X())*180/math.Pi, 0.05)
+}
+
+func TestRunCoverageBRPLandmarksAreReferences(t *testing.T) {
+	for _, order := range []string{"coverage", "anchor_overlap"} {
+		t.Run(order, func(t *testing.T) {
+			raw := coverageAnchorFit + "&" + coverageAnchor + "&order=" + order
+			plain := runCoverageJSON(t, raw)
+			marked := runCoverageJSON(t, raw+"&mark_brp_angle_delta=0.7&mark_brp_angle_delta=-2&mark_brp_angle_delta=0")
+			if plain.Anchor == nil || marked.Anchor == nil {
+				t.Fatal("fixture needs an anchor")
+			}
+			for _, build := range append(marked.Builds, *marked.Anchor) {
+				var deltas []float64
+				for _, data := range build.Landmarks {
+					var landmark struct {
+						Delta *float64 `json:"brp_angle_delta_deg"`
+					}
+					if err := json.Unmarshal(data, &landmark); err != nil || landmark.Delta == nil {
+						t.Fatalf("landmark did not report a degree delta: %s (%v)", data, err)
+					}
+					deltas = append(deltas, *landmark.Delta)
+				}
+				if want := []float64{0.7, -2, 0}; !slices.Equal(deltas, want) {
+					t.Errorf("%s %s %s deltas = %v, want %v", build.FrameID, build.Size, build.ForkID, deltas, want)
+				}
+			}
+			for index := range marked.Builds {
+				marked.Builds[index].Landmarks = []json.RawMessage{}
+			}
+			marked.Anchor.Landmarks = []json.RawMessage{}
+			if !reflect.DeepEqual(marked, plain) {
+				t.Error("adding landmarks changed other coverage fields or build order")
+			}
+		})
+	}
+}
+
 func assertCoverageBuildFields(t *testing.T, fields map[string]json.RawMessage, withAnchor bool) {
 	t.Helper()
-	want := []string{"bike_query", "fit_count", "fork", "fork_id", "frame_id", "handling", "size"}
+	want := []string{"bike_query", "brp_reach", "fit_count", "fork", "fork_id", "frame_id", "handling", "landmarks", "size"}
 	if withAnchor {
-		want = []string{"bike_query", "fit_count", "fork", "fork_id", "frame_id", "handling", "handling_vs_anchor", "overlap", "size"}
+		want = []string{"bike_query", "brp_reach", "fit_count", "fork", "fork_id", "frame_id", "handling", "handling_vs_anchor", "landmarks", "overlap", "size"}
 	}
 	if got := slices.Sorted(maps.Keys(fields)); !slices.Equal(got, want) {
 		t.Fatalf("build keys = %v, want %v", got, want)
@@ -380,7 +442,7 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 	if code := runWith(frames, []string{"coverage", coverageFit + "&fork=rigid"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
 	}
-	var result query.CoverageResult
+	var result coverageWireResult
 	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +458,7 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 }
 
 // buildKeys lists the builds' keys in readout order.
-func buildKeys(builds []query.CoverageBuild) []string {
+func buildKeys(builds []coverageWireBuild) []string {
 	keys := make([]string, len(builds))
 	for i, b := range builds {
 		keys[i] = b.FrameID + "/" + b.Size + "/" + b.ForkID
@@ -434,7 +496,7 @@ func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
 	}
 
 	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&fork=rigid")
-	if result.Anchor == nil || *result.Anchor != *unfiltered.Anchor {
+	if !reflect.DeepEqual(result.Anchor, unfiltered.Anchor) {
 		t.Fatalf("anchor = %+v, want unfiltered anchor %+v", result.Anchor, unfiltered.Anchor)
 	}
 	// M and L each offer the rigid fork; the excluded SID anchor stays out of builds.
@@ -495,7 +557,7 @@ func TestRunCoverageAnchorCapsAreUniform(t *testing.T) {
 	if capped.Builds[0].FrameID == capped.Anchor.FrameID && capped.Builds[0].Size == capped.Anchor.Size && capped.Builds[0].ForkID == capped.Anchor.ForkID {
 		t.Errorf("anchored top=1 kept the out-of-cap anchor in builds: %+v", capped.Builds[0])
 	}
-	if capped.Anchor == nil || *capped.Anchor != *unbounded.Anchor {
+	if !reflect.DeepEqual(capped.Anchor, unbounded.Anchor) {
 		t.Errorf("capped anchor = %+v, want %+v", capped.Anchor, unbounded.Anchor)
 	}
 }
@@ -535,6 +597,10 @@ func TestRunCoverageHelp(t *testing.T) {
 		"catalog model ID, or variant ID",
 		"Repeat to keep any match",
 		"anchor                   full build readout",
+		"mark_brp_angle_delta",
+		"target                   brp_height_mm and brp_angle_deg",
+		"builds[].brp_reach",
+		"builds[].landmarks",
 		"builds[].fork            travel_mm, sag_pct, rigid, a2c_mm and offset_mm",
 		"builds[].handling        dynamic trail_mm, leveled bb_drop_mm",
 		"horizontal rear_center_mm and wheelbase_mm",
@@ -571,6 +637,9 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 		{[]string{"fork=90"}, "fork"},
 		{[]string{"fork=sid_d1_999_sag15"}, "fork"},
 		{[]string{"top=1&top=2"}, "top"},
+		{[]string{"mark_brp_angle_delta=rearward"}, "mark_brp_angle_delta"},
+		{[]string{"mark_brp_angle_delta=NaN"}, "mark_brp_angle_delta"},
+		{[]string{"mark_brp_angle_delta=2&mark_brp_angle_delta=2.0"}, "mark_brp_angle_delta"},
 		{[]string{"post=nope"}, "nope"},
 		{[]string{"top=-1"}, "top"},
 		{[]string{"brp_x=bad&brp_y=700"}, "brp_x"},

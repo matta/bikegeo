@@ -1,7 +1,9 @@
 package query_test
 
 import (
+	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -9,6 +11,7 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
 
@@ -50,6 +53,78 @@ func TestParseCoverageDefaults(t *testing.T) {
 	}
 	if !reflect.DeepEqual(request.Neighborhood, grid) {
 		t.Error("neighborhood differs from the 0.1° and 1 mm reference grid")
+	}
+}
+
+func TestParseCoverageBRPAngleDeltas(t *testing.T) {
+	parsed := mustParseCoverage(t, "mark_brp_angle_delta=0.4&mark_brp_angle_delta=-1&mark_brp_angle_delta=0")
+	if got, want := parsed.Request.BRPAngleDeltas, []pose.Deg{0.4, -1, 0}; !slices.Equal(got, want) {
+		t.Errorf("BRP angle deltas = %v, want %v in query order", got, want)
+	}
+}
+
+func TestParseCoverageRejectsBRPAngleDeltas(t *testing.T) {
+	for _, marks := range []string{"", "rearward", "NaN", "Inf", "-Inf", "2&mark_brp_angle_delta=2.0", "0&mark_brp_angle_delta=-0"} {
+		t.Run(marks, func(t *testing.T) {
+			_, err := query.ParseCoverage(mustParseQuery(t, "mark_brp_angle_delta="+marks))
+			if input, ok := errors.AsType[*query.InputError](err); !ok || input.Field != "mark_brp_angle_delta" {
+				t.Errorf("error = %v, want an input error for mark_brp_angle_delta", err)
+			}
+		})
+	}
+}
+
+func TestCoverageBRPReachJSONCases(t *testing.T) {
+	parsed := mustParseCoverage(t, "")
+	result := parsed.ResolveResult(compare.CoverageResult{Shortlist: []compare.CoverageRow{
+		{
+			ScenarioPassed: []int{0},
+			BRPReach: compare.BRPReach{
+				InRange:       true,
+				BRPAngleRange: compare.BRPAngleRange{FrontDelta: 0, RearDelta: 2},
+			},
+			Landmarks: []compare.BRPLandmark{{Delta: 0, HandsPassing: 0}, {Delta: -1, Miss: -1}, {Delta: 3, Miss: 1}},
+		},
+		{
+			ScenarioPassed: []int{0},
+			BRPReach:       compare.BRPReach{HeightMissMm: 20},
+			Landmarks:      []compare.BRPLandmark{{Delta: 0}},
+		},
+	}})
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Builds []struct {
+			Reach     map[string]json.RawMessage   `json:"brp_reach"`
+			Landmarks []map[string]json.RawMessage `json:"landmarks"`
+		} `json:"builds"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if len(wire.Builds[0].Landmarks) != 3 || len(wire.Builds[1].Landmarks) != 1 {
+		t.Fatalf("landmarks = %v and %v, want three and one", wire.Builds[0].Landmarks, wire.Builds[1].Landmarks)
+	}
+	for _, test := range []struct {
+		got  map[string]json.RawMessage
+		want map[string]string
+	}{
+		{wire.Builds[0].Reach, map[string]string{"status": `"in_range"`, "front_delta_deg": "0", "rear_delta_deg": "2", "hands_short": "[]"}},
+		{wire.Builds[1].Reach, map[string]string{"status": `"height_miss"`, "brp_height_miss_mm": "20"}},
+		{wire.Builds[0].Landmarks[0], map[string]string{"status": `"reachable"`, "brp_angle_delta_deg": "0", "hands_passing": "0"}},
+		{wire.Builds[0].Landmarks[1], map[string]string{"status": `"out_of_range"`, "brp_angle_delta_deg": "-1", "miss_deg": "-1"}},
+		{wire.Builds[0].Landmarks[2], map[string]string{"status": `"out_of_range"`, "brp_angle_delta_deg": "3", "miss_deg": "1"}},
+		{wire.Builds[1].Landmarks[0], map[string]string{"status": `"height_miss"`, "brp_angle_delta_deg": "0"}},
+	} {
+		got := make(map[string]string, len(test.got))
+		for key, raw := range test.got {
+			got[key] = string(raw)
+		}
+		if !maps.Equal(got, test.want) {
+			t.Errorf("case = %v, want %v", got, test.want)
+		}
 	}
 }
 

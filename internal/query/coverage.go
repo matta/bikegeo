@@ -11,8 +11,10 @@ import (
 	"strings"
 
 	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/pose"
 )
 
 // Coverage holds the selected seatpost and the ready-to-run coverage request.
@@ -37,7 +39,9 @@ const (
 
 var coverageAnchorKeys = []string{"anchor_frame", "anchor_size", "anchor_fork"}
 var coverageSingleValueKeys = slices.Concat(comparisonKeys, coverageAnchorKeys, []string{"order"})
-var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork"})
+var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork", coverageLandmarkKey})
+
+const coverageLandmarkKey = "mark_brp_angle_delta"
 
 // CoverageBuild is the nominal coverage of one frame, size, and fork.
 type CoverageBuild struct {
@@ -46,6 +50,8 @@ type CoverageBuild struct {
 	ForkID           string            `json:"fork_id"`
 	Fork             CoverageFork      `json:"fork"`
 	Handling         CoverageHandling  `json:"handling"`
+	BRPReach         BRPReach          `json:"brp_reach"`
+	Landmarks        []LandmarkReach   `json:"landmarks"`
 	FitCount         int               `json:"fit_count"`
 	BikeQuery        string            `json:"bike_query"`
 	Overlap          *CoverageOverlap  `json:"overlap,omitempty"`
@@ -79,10 +85,17 @@ type CoverageOverlap struct {
 
 // CoverageResult is the CLI JSON readout for a nominal coverage request.
 type CoverageResult struct {
+	Target   CoverageTarget  `json:"target"`
 	FitTotal int             `json:"fit_total"`        // fits sampled per build
 	RowCount int             `json:"row_count"`        // builds selected by the filter, before applying caps
 	Anchor   *CoverageBuild  `json:"anchor,omitempty"` // full anchor build when anchored
 	Builds   []CoverageBuild `json:"builds"`           // kept builds, in readout order
+}
+
+// CoverageTarget gives the nominal BRP height from BB and its angle from +X.
+type CoverageTarget struct {
+	BRPHeightMm float64  `json:"brp_height_mm"`
+	BRPAngleDeg pose.Deg `json:"brp_angle_deg"`
 }
 
 // ParseCoverage parses a coverage query at the nominal target, using the
@@ -93,6 +106,8 @@ type CoverageResult struct {
 //   - reference (anchor_frame, anchor_size, anchor_fork): names the anchor
 //     for overlap counts and handling differences without adding, removing
 //     or reordering builds
+//   - reference (mark_brp_angle_delta): adds per-build figures at each marked
+//     saddle angle delta, in query order
 //   - setting (post, targets): changes how every build is fitted
 //   - order (order): coverage (default) or anchor_overlap, which needs an anchor
 //   - limit (top, top_per_frame): caps the ordered list
@@ -106,6 +121,10 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		return Coverage{}, err
 	}
 	forkFilter, err := parseCoverageForkFilter(q["fork"])
+	if err != nil {
+		return Coverage{}, err
+	}
+	landmarks, err := parseCoverageLandmarks(q[coverageLandmarkKey])
 	if err != nil {
 		return Coverage{}, err
 	}
@@ -162,11 +181,12 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 				SpacerStepMm:      hardware.SpacerStepMm,
 				Handlebar:         hardware.Handlebar,
 			},
-			Neighborhood: neighborhood,
-			Scenarios:    []assembly.FitTarget{target},
-			Anchor:       anchor,
-			TopPerFrame:  topPerFrame,
-			Top:          top,
+			Neighborhood:   neighborhood,
+			Scenarios:      []assembly.FitTarget{target},
+			BRPAngleDeltas: landmarks,
+			Anchor:         anchor,
+			TopPerFrame:    topPerFrame,
+			Top:            top,
 		},
 	}
 	if order == coverageOrderAnchorOverlap {
@@ -176,6 +196,24 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		parsed.Request.TopPerFrame, parsed.Request.Top = 0, 0
 	}
 	return parsed, nil
+}
+
+func parseCoverageLandmarks(values []string) ([]pose.Deg, error) {
+	deltas := make([]pose.Deg, 0, len(values))
+	seen := make(map[pose.Deg]bool, len(values))
+	for _, raw := range values {
+		value, finite := parseFiniteFloat(strings.TrimSpace(raw))
+		if !finite {
+			return nil, &InputError{Field: coverageLandmarkKey, Err: fmt.Errorf("%s must be a finite angle delta in degrees, got %q", coverageLandmarkKey, raw)}
+		}
+		delta := pose.Deg(value)
+		if seen[delta] {
+			return nil, &InputError{Field: coverageLandmarkKey, Err: fmt.Errorf("%s repeats %v°", coverageLandmarkKey, delta)}
+		}
+		seen[delta] = true
+		deltas = append(deltas, delta)
+	}
+	return deltas, nil
 }
 
 func parseCoverageAnchor(q url.Values, frames []compare.Frame) (*compare.RowKey, error) {
@@ -234,6 +272,8 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	}
 
 	target := c.Request.Scenarios[0]
+	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
+	brp := CoverageTarget{BRPHeightMm: bb.DistanceTo(*target.BRP), BRPAngleDeg: bb.AngleTo(*target.BRP).Deg()}
 	values := url.Values{}
 	values.Set("post", c.Post.ID)
 	values.Set("brp_x", FormatFloat(target.BRP.X()))
@@ -263,6 +303,8 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 				RearCenterMm: row.RearCenterMm,
 				WheelbaseMm:  row.WheelbaseMm,
 			},
+			BRPReach:  coverageBRPReach(row.BRPReach),
+			Landmarks: coverageLandmarks(row.BRPReach.InRange, row.Landmarks),
 			FitCount:  row.ScenarioPassed[0],
 			BikeQuery: values.Encode(),
 		}
@@ -288,7 +330,7 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 		}
 		builds = append(builds, b)
 	}
-	return CoverageResult{FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
+	return CoverageResult{Target: brp, FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
 }
 
 // orderByAnchorOverlap sorts rows by the fits each build shares with the
