@@ -32,11 +32,15 @@ type CoverageRequest struct {
 	// Scenarios are the target fits to cover around; Scenarios[0] is the
 	// nominal target, which orders rows and is mapped for each kept row.
 	Scenarios []assembly.FitTarget
-	// Anchor optionally names the row whose nominal passing fits each row
-	// is compared with. Dominance and its pruning still use scenario counts.
+	// Anchor optionally names an offered (frame, size, fork) build as a
+	// nominal overlap reference. It is covered once and reported in
+	// CoverageResult.Anchor, and never adds or removes a row or joins
+	// dominance or frame ranks when ForkFilter excludes it.
 	Anchor *RowKey
-	// ForkFilter optionally selects which offered forks to cover. The exact
-	// anchor build is always covered, even if its fork fails the filter.
+	// ForkFilter optionally selects which offered forks appear as ranked rows.
+	// When Anchor is excluded by ForkFilter, it is still covered for
+	// CoverageResult.Anchor and AnchorOverlap, while Shortlist, Dominated,
+	// RowCount, dominance, and frame ranks see only filtered rows.
 	ForkFilter func(Fork) bool
 	// TopPerFrame caps the kept rows of each frame, counting its shortlist
 	// rows first; shortlist rows are always kept. 0 keeps all.
@@ -94,12 +98,15 @@ func (r CoverageRow) Key() RowKey {
 
 // CoverageResult is the result of CompareCoverage. Shortlist and Dominated
 // are each ordered by nominal coverage, most first, then by frame ID and
-// declared size and fork order.
+// declared size and fork order. When the request names an Anchor, Anchor
+// carries that build's coverage (with all-shared AnchorOverlap and zero
+// frame ranks and DominatedBy) whether or not ForkFilter kept it as a row.
 type CoverageResult struct {
 	FitTotal  int           // fits sampled in each scenario
-	Shortlist []CoverageRow // rows no other row dominates; never pruned
-	Dominated []CoverageRow // dominated rows kept after pruning
-	RowCount  int           // distinct rows covered before pruning
+	Anchor    *CoverageRow  // covered anchor reference when requested; nil otherwise
+	Shortlist []CoverageRow // filtered rows no other filtered row dominates; never pruned
+	Dominated []CoverageRow // filtered dominated rows kept after pruning
+	RowCount  int           // distinct filtered rows covered before pruning
 }
 
 // Dominates reports whether coverage a dominates coverage b: a covers at least
@@ -121,45 +128,46 @@ func Dominates(a, b []int) bool {
 	return strictly
 }
 
-// CompareCoverage covers every size of every frame with each fork the fork
-// filter keeps, plus the exact anchor build, each fork at its seated sag,
-// then splits the rows into the shortlist and the dominated rows and prunes
-// the dominated rows.
+// CompareCoverage covers the anchor (when requested, once) and every size of
+// every frame with each fork ForkFilter keeps, each fork at its seated sag,
+// then computes frame ranks, splits the filtered rows into Shortlist and
+// Dominated, and prunes Dominated.
 func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 	if err := req.validate(); err != nil {
 		return CoverageResult{}, err
 	}
 	expanded := expandRows(req.Frames)
+	fitTotal := req.Neighborhood.FitCount()
 	isAnchor := func(item expandedRow) bool {
 		return req.Anchor != nil && *req.Anchor == (RowKey{
 			FrameID: item.frameID, Size: item.size.Name, ForkID: item.fork.ID,
 		})
 	}
-	if req.ForkFilter != nil {
-		expanded = slices.DeleteFunc(expanded, func(item expandedRow) bool {
-			return !isAnchor(item) && !req.ForkFilter(item.fork)
-		})
-	}
-	rows := make([]CoverageRow, len(expanded))
-	fitTotal := req.Neighborhood.FitCount()
-	anchorIndex := -1
+	var anchor *CoverageRow
 	var anchorPasses fitPassSet
 	if req.Anchor != nil {
-		anchorIndex = slices.IndexFunc(expanded, isAnchor)
+		anchorIndex := slices.IndexFunc(expanded, isAnchor)
 		if anchorIndex < 0 {
 			return CoverageResult{}, fmt.Errorf("coverage anchor frame %q size %q fork %q names no row", req.Anchor.FrameID, req.Anchor.Size, req.Anchor.ForkID)
 		}
 		// Workers share this set read-only once the anchor has been covered.
 		anchorPasses = newFitPassSet(fitTotal)
-		anchor, err := coverExpandedRow(req, expanded[anchorIndex], anchorPasses)
+		covered, err := coverExpandedRow(req, expanded[anchorIndex], anchorPasses)
 		if err != nil {
 			return CoverageResult{}, err
 		}
-		anchor.AnchorOverlap = &AnchorOverlap{Shared: anchor.ScenarioPassed[0]}
-		rows[anchorIndex] = anchor
+		covered.AnchorOverlap = &AnchorOverlap{Shared: covered.ScenarioPassed[0]}
+		anchor = &covered
 	}
+	if req.ForkFilter != nil {
+		expanded = slices.DeleteFunc(expanded, func(item expandedRow) bool {
+			return !req.ForkFilter(item.fork)
+		})
+	}
+	rows := make([]CoverageRow, len(expanded))
 	err := forEachRow(len(expanded), req.Workers, func(i int) error {
-		if i == anchorIndex {
+		if isAnchor(expanded[i]) {
+			rows[i] = *anchor
 			return nil
 		}
 		var passes fitPassSet
@@ -176,7 +184,7 @@ func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 				shared += bits.OnesCount64(anchorWord & passes[word])
 			}
 			row.AnchorOverlap = &AnchorOverlap{
-				AnchorOnly: rows[anchorIndex].ScenarioPassed[0] - shared,
+				AnchorOnly: anchor.ScenarioPassed[0] - shared,
 				BuildOnly:  row.ScenarioPassed[0] - shared,
 				Shared:     shared,
 			}
@@ -189,6 +197,7 @@ func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 	}
 	result := rankCoverage(rows, req.TopPerFrame, req.Top)
 	result.FitTotal = fitTotal
+	result.Anchor = anchor
 	return result, nil
 }
 

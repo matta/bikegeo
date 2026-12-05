@@ -88,8 +88,8 @@ func TestRunCoverageOverlapJSON(t *testing.T) {
 				if err := json.Unmarshal(wire.Anchor, &fields); err != nil {
 					t.Fatal(err)
 				}
-				if keys := slices.Sorted(maps.Keys(fields)); !slices.Equal(keys, []string{"fit_count", "fork_id", "frame_id", "size"}) {
-					t.Errorf("anchor keys = %v, want fit_count, fork_id, frame_id, size", keys)
+				if keys := slices.Sorted(maps.Keys(fields)); !slices.Equal(keys, []string{"bike_query", "fit_count", "fork_id", "frame_id", "rigid", "sag_pct", "size"}) {
+					t.Errorf("anchor keys = %v, want bike_query, fit_count, fork_id, frame_id, rigid, sag_pct, size", keys)
 				}
 			}
 			if len(wire.Builds) == 0 {
@@ -269,31 +269,19 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 	}
 }
 
-func TestRunCoverageForkFilterKeepsExactAnchor(t *testing.T) {
+func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
 	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&fork=rigid")
-	if result.Anchor == nil {
-		t.Fatal("filtered coverage omitted the reference build")
+	if result.Anchor == nil || result.Anchor.FrameID != "otso-fenrir-stainless" || result.Anchor.Size != "L" || result.Anchor.ForkID != coverageSuspension {
+		t.Fatalf("anchor = %+v, want the full SID reference build", result.Anchor)
 	}
-	// M and L each offer the rigid fork. Only the anchor size keeps the SID.
-	if result.RowCount != 3 || len(result.Builds) != 3 {
-		t.Fatalf("row count = %d, kept builds = %d, want two rigid builds and the anchor", result.RowCount, len(result.Builds))
+	// M and L each offer the rigid fork; the excluded SID anchor stays out of builds.
+	if result.RowCount != 2 || len(result.Builds) != 2 {
+		t.Fatalf("row count = %d, kept builds = %d, want two rigid builds", result.RowCount, len(result.Builds))
 	}
-	anchorRows := 0
 	for _, build := range result.Builds {
-		if build.Rigid {
-			continue
+		if !build.Rigid || build.ForkID == coverageSuspension {
+			t.Errorf("unexpected build in rigid-only result: %+v", build)
 		}
-		if build.FrameID != "otso-fenrir-stainless" || build.Size != "L" || build.ForkID != coverageSuspension {
-			t.Errorf("unexpected suspension build: %s %s %s", build.FrameID, build.Size, build.ForkID)
-			continue
-		}
-		anchorRows++
-		if build.Overlap == nil || *build.Overlap != (query.CoverageOverlap{Shared: result.Anchor.FitCount}) {
-			t.Errorf("anchor overlap = %+v, want %d shared and zero exclusive", build.Overlap, result.Anchor.FitCount)
-		}
-	}
-	if anchorRows != 1 {
-		t.Errorf("anchor appears %d times, want once", anchorRows)
 	}
 }
 
@@ -306,8 +294,11 @@ func TestRunCoverageForkFilterCanMatchNoBuilds(t *testing.T) {
 	}
 
 	result = runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+filter)
-	if result.RowCount != 1 || len(result.Builds) != 1 || result.Builds[0].ForkID != coverageSuspension || result.Builds[0].Size != "L" {
-		t.Errorf("result = %+v, want the SID anchor as the sole build", result)
+	if result.RowCount != 0 || result.Builds == nil || len(result.Builds) != 0 {
+		t.Errorf("result = %+v, want zero rows and an empty builds array", result)
+	}
+	if result.Anchor == nil || result.Anchor.FrameID != "otso-fenrir-stainless" || result.Anchor.Size != "L" || result.Anchor.ForkID != coverageSuspension {
+		t.Errorf("anchor = %+v, want the full SID reference build", result.Anchor)
 	}
 }
 

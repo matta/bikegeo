@@ -108,12 +108,14 @@ func TestParseCoverageAnchor(t *testing.T) {
 // TestCoverageAnchoredOrderAndCaps resolves synthetic rows, given in the
 // core's most-fits-first order, so the expected orders below are worked by
 // hand from the anchored rule: fewest anchor-only fits first, ties in input
-// order, caps applied in that order, and the anchor kept outside the caps.
+// order, and caps applied uniformly in that order while the anchor object
+// reports the reference build regardless of caps or filter selection.
 func TestCoverageAnchoredOrderAndCaps(t *testing.T) {
 	anchor := findCoverageAnchor(t)
 	row := func(frameID, size string, fits, anchorOnly int) compare.CoverageRow {
 		return compare.CoverageRow{
 			FrameID: frameID, Size: size, ForkID: anchor.fork,
+			SagPct:         15,
 			ScenarioPassed: []int{fits},
 			AnchorOverlap:  &compare.AnchorOverlap{AnchorOnly: anchorOnly, Shared: fits},
 		}
@@ -124,21 +126,25 @@ func TestCoverageAnchoredOrderAndCaps(t *testing.T) {
 	narrow := row("frame-b", "narrow", 70, 0)
 	far := row("frame-c", "far", 60, 5)
 	core := compare.CoverageResult{
+		Anchor:    &anchorRow,
 		Shortlist: []compare.CoverageRow{superset},
 		Dominated: []compare.CoverageRow{misses, anchorRow, narrow, far},
 		RowCount:  5,
 	}
 	for _, test := range []struct {
 		caps string
+		core compare.CoverageResult
 		want []compare.CoverageRow
 	}{
-		{"", []compare.CoverageRow{superset, anchorRow, narrow, misses, far}},
-		{"&top=1", []compare.CoverageRow{superset, anchorRow}},
-		{"&top=2", []compare.CoverageRow{superset, anchorRow}},
-		{"&top_per_frame=1", []compare.CoverageRow{superset, anchorRow, narrow, far}},
+		{"", core, []compare.CoverageRow{superset, anchorRow, narrow, misses, far}},
+		{"&top=1", core, []compare.CoverageRow{superset}},
+		{"&top=2", core, []compare.CoverageRow{superset, anchorRow}},
+		{"&top_per_frame=1", core, []compare.CoverageRow{superset, narrow, far}},
+		{"&top=1", compare.CoverageResult{Anchor: &anchorRow, RowCount: 0}, nil},
 	} {
 		t.Run(test.caps, func(t *testing.T) {
-			result := mustParseCoverage(t, anchor.query()+test.caps).ResolveResult(core)
+			parsed := mustParseCoverage(t, anchor.query()+test.caps)
+			result := parsed.ResolveResult(test.core)
 			var got, want []string
 			for _, build := range result.Builds {
 				got = append(got, build.FrameID+"/"+build.Size)
@@ -146,12 +152,32 @@ func TestCoverageAnchoredOrderAndCaps(t *testing.T) {
 			for _, row := range test.want {
 				want = append(want, row.FrameID+"/"+row.Size)
 			}
+			if result.Builds == nil {
+				t.Error("Builds = nil, want non-nil slice")
+			}
 			if !slices.Equal(got, want) {
 				t.Errorf("builds = %v, want %v", got, want)
 			}
-			wantAnchor := query.CoverageAnchor{FrameID: anchor.frame, Size: anchor.size, ForkID: anchor.fork, FitCount: 80}
-			if result.Anchor == nil || *result.Anchor != wantAnchor {
-				t.Errorf("anchor = %+v, want %+v", result.Anchor, wantAnchor)
+			if result.RowCount != test.core.RowCount {
+				t.Errorf("RowCount = %d, want %d", result.RowCount, test.core.RowCount)
+			}
+			if result.Anchor == nil {
+				t.Fatal("anchor = nil, want full anchor build")
+			}
+			if result.Anchor.Overlap != nil {
+				t.Errorf("anchor.Overlap = %+v, want nil", result.Anchor.Overlap)
+			}
+			if result.Anchor.FrameID != anchor.frame || result.Anchor.Size != anchor.size || result.Anchor.ForkID != anchor.fork ||
+				result.Anchor.SagPct != 15 || result.Anchor.Rigid || result.Anchor.FitCount != 80 || result.Anchor.BikeQuery == "" {
+				t.Errorf("anchor = %+v, want full anchor build fields", result.Anchor)
+			}
+			bike, err := query.ParseBike(mustParseQuery(t, result.Anchor.BikeQuery))
+			if err != nil {
+				t.Fatalf("anchor bike_query %q: %v", result.Anchor.BikeQuery, err)
+			}
+			if bike.Frame.ID != anchor.frame || bike.Size.Name != anchor.size || bike.ForkID != anchor.fork {
+				t.Errorf("anchor bike_query resolved to %s %s %s, want %s %s %s",
+					bike.Frame.ID, bike.Size.Name, bike.ForkID, anchor.frame, anchor.size, anchor.fork)
 			}
 		})
 	}

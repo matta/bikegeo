@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
@@ -178,12 +179,25 @@ func TestCompareCoverageAnchorOverlap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if result.Anchor == nil || result.Anchor.Key() != *req.Anchor {
+		t.Fatalf("result.Anchor = %+v, want %v", result.Anchor, *req.Anchor)
+	}
+	if result.Anchor.MinFrameRank != 0 || result.Anchor.MaxFrameRank != 0 || result.Anchor.DominatedBy != nil {
+		t.Errorf("result.Anchor carried row ranking fields: %+v", result.Anchor)
+	}
 	rows := slices.Concat(result.Shortlist, result.Dominated)
 	anchorIndex := slices.IndexFunc(rows, func(row compare.CoverageRow) bool { return row.Key() == *req.Anchor })
 	if anchorIndex < 0 || len(rows) != len(passes) {
 		t.Fatalf("got anchor at index %d and %d rows, want anchor and %d rows", anchorIndex, len(rows), len(passes))
 	}
 	anchor := rows[anchorIndex]
+	if result.Anchor.SagPct != anchor.SagPct || result.Anchor.Rigid != anchor.Rigid ||
+		!slices.Equal(result.Anchor.ScenarioPassed, anchor.ScenarioPassed) ||
+		!reflect.DeepEqual(result.Anchor.SaddleMap, anchor.SaddleMap) ||
+		result.Anchor.Directions != anchor.Directions ||
+		result.Anchor.AnchorOverlap == nil || *result.Anchor.AnchorOverlap != (compare.AnchorOverlap{Shared: anchor.ScenarioPassed[0]}) {
+		t.Errorf("result.Anchor does not match covered anchor row")
+	}
 	var hasAllCategories bool
 	for _, row := range rows {
 		var want compare.AnchorOverlap
@@ -212,6 +226,188 @@ func TestCompareCoverageAnchorOverlap(t *testing.T) {
 	}
 	if !hasAllCategories {
 		t.Fatal("fixture needs a build with shared and exclusive passes on both sides")
+	}
+}
+
+// TestCompareCoverageExcludedAnchorStaysOutOfRanking checks that when
+// ForkFilter excludes the anchor, the anchor still produces Anchor and row
+// AnchorOverlap values while staying completely out of Shortlist, Dominated,
+// DominatedBy, RowCount, and frame ranks.
+func TestCompareCoverageExcludedAnchorStaysOutOfRanking(t *testing.T) {
+	baseReq := fixtureCoverageRequest(t)
+	unfiltered, err := compare.CompareCoverage(baseReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var anchorKey compare.RowKey
+	var foundDominated bool
+	for _, leader := range unfiltered.Shortlist {
+		for _, dom := range unfiltered.Dominated {
+			if dom.ForkID != leader.ForkID && compare.Dominates(leader.ScenarioPassed, dom.ScenarioPassed) {
+				anchorKey = leader.Key()
+				foundDominated = true
+				break
+			}
+		}
+		if foundDominated {
+			break
+		}
+	}
+	if !foundDominated {
+		t.Fatal("fixture needs a shortlist row that dominates a row with a different fork")
+	}
+
+	filter := func(fork compare.Fork) bool { return fork.ID != anchorKey.ForkID }
+	unanchoredReq := baseReq
+	unanchoredReq.ForkFilter = filter
+	unanchored, err := compare.CompareCoverage(unanchoredReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	anchoredFilteredReq := baseReq
+	anchoredFilteredReq.ForkFilter = filter
+	anchoredFilteredReq.Anchor = &anchorKey
+	anchoredFiltered, err := compare.CompareCoverage(anchoredFilteredReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	anchoredUnfilteredReq := baseReq
+	anchoredUnfilteredReq.Anchor = &anchorKey
+	anchoredUnfiltered, err := compare.CompareCoverage(anchoredUnfilteredReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if anchoredFiltered.RowCount != unanchored.RowCount || anchoredFiltered.RowCount >= unfiltered.RowCount {
+		t.Fatalf("RowCount = %d, unanchored filtered = %d, unfiltered = %d", anchoredFiltered.RowCount, unanchored.RowCount, unfiltered.RowCount)
+	}
+	if anchoredFiltered.Anchor == nil || !reflect.DeepEqual(anchoredFiltered.Anchor, anchoredUnfiltered.Anchor) {
+		t.Fatalf("excluded anchor = %+v, want unfiltered anchor %+v", anchoredFiltered.Anchor, anchoredUnfiltered.Anchor)
+	}
+	if anchoredFiltered.Anchor.MinFrameRank != 0 || anchoredFiltered.Anchor.MaxFrameRank != 0 || anchoredFiltered.Anchor.DominatedBy != nil {
+		t.Errorf("anchor carries row ranking fields: %+v", anchoredFiltered.Anchor)
+	}
+
+	unfilteredOverlap := make(map[compare.RowKey]*compare.AnchorOverlap)
+	for _, row := range slices.Concat(anchoredUnfiltered.Shortlist, anchoredUnfiltered.Dominated) {
+		unfilteredOverlap[row.Key()] = row.AnchorOverlap
+	}
+	unanchoredRows := slices.Concat(unanchored.Shortlist, unanchored.Dominated)
+	filteredRows := slices.Concat(anchoredFiltered.Shortlist, anchoredFiltered.Dominated)
+	if len(filteredRows) != len(unanchoredRows) {
+		t.Fatalf("kept %d rows, unanchored filtered kept %d", len(filteredRows), len(unanchoredRows))
+	}
+	for i, row := range filteredRows {
+		if row.Key() == anchorKey {
+			t.Errorf("excluded anchor %v appeared in ranked rows", anchorKey)
+		}
+		if slices.Contains(row.DominatedBy, anchorKey) {
+			t.Errorf("row %v DominatedBy includes excluded anchor %v", row.Key(), anchorKey)
+		}
+		want := unanchoredRows[i]
+		if row.Key() != want.Key() || row.MinFrameRank != want.MinFrameRank || row.MaxFrameRank != want.MaxFrameRank ||
+			!slices.Equal(row.DominatedBy, want.DominatedBy) || !slices.Equal(row.ScenarioPassed, want.ScenarioPassed) {
+			t.Errorf("row %v ranking = (ranks %d..%d, dom %v, passed %v), unanchored = (ranks %d..%d, dom %v, passed %v)",
+				row.Key(), row.MinFrameRank, row.MaxFrameRank, row.DominatedBy, row.ScenarioPassed,
+				want.MinFrameRank, want.MaxFrameRank, want.DominatedBy, want.ScenarioPassed)
+		}
+		if !reflect.DeepEqual(row.AnchorOverlap, unfilteredOverlap[row.Key()]) {
+			t.Errorf("row %v overlap = %+v, unfiltered = %+v", row.Key(), row.AnchorOverlap, unfilteredOverlap[row.Key()])
+		}
+	}
+
+	// Filtering out every row still covers and returns the anchor.
+	emptyReq := baseReq
+	emptyReq.ForkFilter = func(compare.Fork) bool { return false }
+	emptyReq.Anchor = &anchorKey
+	empty, err := compare.CompareCoverage(emptyReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.RowCount != 0 || len(empty.Shortlist) != 0 || len(empty.Dominated) != 0 {
+		t.Errorf("empty filtered result = (RowCount %d, Shortlist %d, Dominated %d), want all zero", empty.RowCount, len(empty.Shortlist), len(empty.Dominated))
+	}
+	if !reflect.DeepEqual(empty.Anchor, anchoredUnfiltered.Anchor) {
+		t.Errorf("empty filtered anchor = %+v, want %+v", empty.Anchor, anchoredUnfiltered.Anchor)
+	}
+}
+
+// TestCompareCoverageSelectedAnchorCoveredOnceAndRankedNormally checks that
+// when ForkFilter keeps the anchor, CompareCoverage builds and covers the
+// anchor once, ranks its row normally, and keeps ranking fields zero on
+// result.Anchor.
+func TestCompareCoverageSelectedAnchorCoveredOnceAndRankedNormally(t *testing.T) {
+	req := fixtureCoverageRequest(t)
+	anchorKey := compare.RowKey{FrameID: "surly-krampus", Size: "L", ForkID: "surly_krampus_483"}
+	req.Anchor = &anchorKey
+	req.ForkFilter = func(fork compare.Fork) bool {
+		return fork.ID == anchorKey.ForkID || fork.Travel.IsSuspension()
+	}
+
+	var anchorBuilds atomic.Int64
+	for fi := range req.Frames {
+		if req.Frames[fi].ID != anchorKey.FrameID {
+			continue
+		}
+		for ki := range req.Frames[fi].Forks {
+			fork := &req.Frames[fi].Forks[ki]
+			if fork.ID != anchorKey.ForkID {
+				continue
+			}
+			origBuild := fork.Build
+			fork.Build = func(sagPct float64) (parts.PhysicalFork, error) {
+				anchorBuilds.Add(1)
+				return origBuild(sagPct)
+			}
+		}
+	}
+
+	// Only size L should match the anchor key; other sizes of surly-krampus
+	// also carry surly_krampus_483 and are covered once each.
+	expectedAnchorForkBuilds := 0
+	for _, frame := range req.Frames {
+		if frame.ID == anchorKey.FrameID {
+			expectedAnchorForkBuilds = len(frame.Sizes)
+		}
+	}
+
+	result, err := compare.CompareCoverage(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := int(anchorBuilds.Load()); got != expectedAnchorForkBuilds {
+		t.Errorf("anchor fork built %d times across %d sizes, want once per size", got, expectedAnchorForkBuilds)
+	}
+	if result.Anchor == nil || result.Anchor.Key() != anchorKey {
+		t.Fatalf("result.Anchor = %+v, want %v", result.Anchor, anchorKey)
+	}
+	if result.Anchor.MinFrameRank != 0 || result.Anchor.MaxFrameRank != 0 || result.Anchor.DominatedBy != nil {
+		t.Errorf("result.Anchor carries row ranking fields: %+v", result.Anchor)
+	}
+
+	rows := slices.Concat(result.Shortlist, result.Dominated)
+	var found *compare.CoverageRow
+	count := 0
+	for i := range rows {
+		if rows[i].Key() == anchorKey {
+			found = &rows[i]
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("anchor appeared %d times in ranked rows, want 1", count)
+	}
+	if found.MinFrameRank < 1 || found.MaxFrameRank < found.MinFrameRank {
+		t.Errorf("selected anchor row frame ranks = (%d, %d), want >= 1", found.MinFrameRank, found.MaxFrameRank)
+	}
+	if found.SagPct != result.Anchor.SagPct || found.Rigid != result.Anchor.Rigid ||
+		!slices.Equal(found.ScenarioPassed, result.Anchor.ScenarioPassed) ||
+		!reflect.DeepEqual(found.SaddleMap, result.Anchor.SaddleMap) ||
+		found.Directions != result.Anchor.Directions ||
+		found.AnchorOverlap == nil || *found.AnchorOverlap != (compare.AnchorOverlap{Shared: result.Anchor.ScenarioPassed[0]}) {
+		t.Errorf("selected anchor row does not match result.Anchor coverage")
 	}
 }
 

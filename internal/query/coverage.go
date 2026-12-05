@@ -46,25 +46,26 @@ type CoverageOverlap struct {
 	Shared     int `json:"shared"`
 }
 
-// CoverageAnchor identifies the build used as the nominal overlap reference.
-type CoverageAnchor struct {
-	FrameID  string `json:"frame_id"`
-	Size     string `json:"size"`
-	ForkID   string `json:"fork_id"`
-	FitCount int    `json:"fit_count"`
-}
-
 // CoverageResult is the CLI JSON readout for a nominal coverage request.
 type CoverageResult struct {
-	FitTotal int             `json:"fit_total"` // fits sampled per build
-	RowCount int             `json:"row_count"` // builds before applying caps
-	Anchor   *CoverageAnchor `json:"anchor,omitempty"`
-	Builds   []CoverageBuild `json:"builds"` // kept builds, in readout order
+	FitTotal int             `json:"fit_total"`        // fits sampled per build
+	RowCount int             `json:"row_count"`        // builds selected by the filter, before applying caps
+	Anchor   *CoverageBuild  `json:"anchor,omitempty"` // full anchor build when anchored, regardless of filter or caps (omits overlap)
+	Builds   []CoverageBuild `json:"builds"`           // kept builds, in readout order
 }
 
 // ParseCoverage parses a coverage query at the nominal target, using the
-// reference grid and keeping all builds by default. It reports rejected query
-// keys as *InputError.
+// reference grid and keeping all builds by default. Each coverage key has one
+// role:
+//   - filter (fork): removes builds before fitting; different filter keys
+//     combine with AND, and repeated values of one filter key combine with OR
+//   - reference (anchor_frame, anchor_size, anchor_fork): names the overlap
+//     reference reported in anchor and builds[].overlap without adding or
+//     removing builds
+//   - setting (post, targets): changes how every build is fitted
+//   - limit (top, top_per_frame): caps the ordered list
+//
+// It reports rejected query keys as *InputError.
 func ParseCoverage(q url.Values) (Coverage, error) {
 	if err := checkKnownKeys(q, coverageKeys); err != nil {
 		return Coverage{}, err
@@ -168,14 +169,13 @@ func parseCoverageAnchor(q url.Values, frames []compare.Frame) (*compare.RowKey,
 	return anchor, nil
 }
 
-// ResolveResult reports the kept rows of the nominal comparison. Every
-// shortlist row ties for the highest coverage in the single scenario, so
-// the core's shortlist followed by its dominated rows is the unanchored order.
+// ResolveResult reports the kept rows of the nominal comparison and any
+// anchor reference. Unanchored builds keep the core's most-fits-first order;
+// anchored builds sort by fewest anchor-only fits first with uniform caps.
 func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	rows := slices.Concat(result.Shortlist, result.Dominated)
-	var anchor *CoverageAnchor
 	if c.Request.Anchor != nil {
-		rows, anchor = c.orderWithAnchor(rows)
+		rows = c.orderWithAnchor(rows)
 	}
 
 	target := c.Request.Scenarios[0]
@@ -187,12 +187,11 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	values.Set("grip_y", FormatFloat(target.HandGrip.Y()))
 	values.Set("fork_options", ForkOptionsSelected)
 
-	builds := make([]CoverageBuild, 0, len(rows))
-	for _, row := range rows {
+	build := func(row compare.CoverageRow, overlap *CoverageOverlap) CoverageBuild {
 		values.Set("frame", row.FrameID)
 		values.Set("size", row.Size)
 		values.Set("fork", row.ForkID)
-		builds = append(builds, CoverageBuild{
+		return CoverageBuild{
 			FrameID:   row.FrameID,
 			Size:      row.Size,
 			ForkID:    row.ForkID,
@@ -200,41 +199,44 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 			Rigid:     row.Rigid,
 			FitCount:  row.ScenarioPassed[0],
 			BikeQuery: values.Encode(),
-			Overlap:   (*CoverageOverlap)(row.AnchorOverlap),
-		})
+			Overlap:   overlap,
+		}
 	}
-	return CoverageResult{FitTotal: result.FitTotal, RowCount: result.RowCount, Builds: builds, Anchor: anchor}
+
+	var anchor *CoverageBuild
+	if result.Anchor != nil {
+		b := build(*result.Anchor, nil)
+		anchor = &b
+	}
+
+	builds := make([]CoverageBuild, 0, len(rows))
+	for _, row := range rows {
+		builds = append(builds, build(row, (*CoverageOverlap)(row.AnchorOverlap)))
+	}
+	return CoverageResult{FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
 }
 
 // orderWithAnchor sorts rows by the anchor's fits each build misses, fewest
-// first, and applies the readout caps in that order. An anchor stands for a
-// position the rider rides or might settle on, so a build that loses fewer of
-// its fits is the safer replacement, whatever its total. The stable sort keeps
-// the core's most-fits-first order among builds that miss equally many. The
-// anchor is kept even outside the caps so its bike_query stays available.
-func (c Coverage) orderWithAnchor(rows []compare.CoverageRow) ([]compare.CoverageRow, *CoverageAnchor) {
+// first, and applies the readout caps uniformly in that order. An anchor
+// stands for a position the rider rides or might settle on, so a build that
+// loses fewer of its fits is the safer replacement, whatever its total. The
+// stable sort keeps the core's most-fits-first order among builds that miss
+// equally many.
+func (c Coverage) orderWithAnchor(rows []compare.CoverageRow) []compare.CoverageRow {
 	slices.SortStableFunc(rows, func(left, right compare.CoverageRow) int {
 		return cmp.Compare(left.AnchorOverlap.AnchorOnly, right.AnchorOverlap.AnchorOnly)
 	})
-	var anchor *CoverageAnchor
 	kept := rows[:0]
 	perFrame := make(map[string]int)
-	keptWithinCaps := 0
 	for _, row := range rows {
-		isAnchor := row.Key() == *c.Request.Anchor
-		if isAnchor {
-			anchor = &CoverageAnchor{FrameID: row.FrameID, Size: row.Size, ForkID: row.ForkID, FitCount: row.ScenarioPassed[0]}
+		if c.top > 0 && len(kept) >= c.top {
+			break
 		}
-		withinCaps := (c.top == 0 || keptWithinCaps < c.top) && (c.topPerFrame == 0 || perFrame[row.FrameID] < c.topPerFrame)
-		if withinCaps {
-			keptWithinCaps++
-			perFrame[row.FrameID]++
+		if c.topPerFrame > 0 && perFrame[row.FrameID] >= c.topPerFrame {
+			continue
 		}
-		// Keep the reference available for inspection even when its ranked
-		// position falls outside the caps. Its exception uses no cap slot.
-		if withinCaps || isAnchor {
-			kept = append(kept, row)
-		}
+		kept = append(kept, row)
+		perFrame[row.FrameID]++
 	}
-	return kept, anchor
+	return kept
 }
