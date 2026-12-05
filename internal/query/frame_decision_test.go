@@ -428,3 +428,125 @@ func TestFrameDecisionKrampusXL(t *testing.T) {
 		}
 	}
 }
+
+// TestFrameDecisionPBJ is question 4: the SID D1 sags at which the Sklar PBJ
+// L and XL reach question 1's fit, and the cockpit at each.
+func TestFrameDecisionPBJ(t *testing.T) {
+	brp, _ := stockPostSaddleBackBRP(t)
+	var sags []float64
+	for sag := 5.0; sag <= 35; sag++ {
+		sags = append(sags, sag)
+	}
+	base := map[string]string{"100": "sid_d1_100_sag15", "110": "sid_d1_110_sag15"}
+	var sweeps []sagSweep
+	for _, travel := range []string{"100", "110"} {
+		sweeps = append(sweeps, sagSweep{forkID: base[travel], label: travel, sagPcts: sags})
+	}
+	rows := map[string]map[string]compare.CoverageRow{}
+	for _, size := range []string{"L", "XL"} {
+		rows[size] = frameSizeCoverage(t, brp, "sklar-pbj", size, []string{"sklar_steel_485"}, sweeps)
+	}
+	sid := func(size, travel string, sag float64) compare.CoverageRow {
+		return rows[size][travel+"@"+query.FormatFloat(sag)]
+	}
+
+	// A longer fork moves the saddle range rearward: within each size and
+	// travel, the room behind the target shrinks with every 1% softer.
+	for _, size := range []string{"L", "XL"} {
+		for _, travel := range []string{"100", "110"} {
+			for i := 1; i < len(sags); i++ {
+				if softer, firmer := sid(size, travel, sags[i]), sid(size, travel, sags[i-1]); softer.BRPReach.RearDelta >= firmer.BRPReach.RearDelta {
+					t.Errorf("%s SID %s rear end at %v%% sag %.3f°, not ahead of %.3f° at %v%%", size, travel, sags[i], softer.BRPReach.RearDelta, firmer.BRPReach.RearDelta, sags[i-1])
+				}
+			}
+		}
+	}
+	// L: the saddle reaches back to the target exactly when the dynamic A2C
+	// is at least about 490 mm, and that alone decides the fit; Sklar's
+	// 485 mm rigid fork misses.
+	for id, row := range rows["L"] {
+		if want := row.A2cMm >= 489.8; row.Directions.NominalCenterPasses != want || (row.BRPReach.RearDelta >= 0) != want {
+			t.Errorf("L %s at %.1f mm A2C reaches the fit = %v with rear end %.3f°, want both exactly from 489.8 mm", id, row.A2cMm, row.Directions.NominalCenterPasses, row.BRPReach.RearDelta)
+		}
+	}
+	// Sag windows, swept from 5% to 35% in 1% steps. XL needs a longer fork
+	// than its saddle does: at 100 mm and 12% sag the saddle reaches back to
+	// the target but the hands miss.
+	window := map[string]map[string]float64{
+		"L":  {"100": 14, "110": 22},
+		"XL": {"100": 7, "110": 15},
+	}
+	for size, bySize := range window {
+		for travel, softest := range bySize {
+			for _, sag := range sags {
+				if got, want := sid(size, travel, sag).Directions.NominalCenterPasses, sag <= softest; got != want {
+					t.Errorf("%s SID %s at %v%% sag reaches the fit = %v, want %v", size, travel, sag, got, want)
+				}
+			}
+		}
+	}
+	if row := sid("XL", "100", 12); row.BRPReach.RearDelta <= 0 || row.Directions.NominalCenterPasses {
+		t.Errorf("XL SID 100 at 12%% sag: rear end %.3f°, reaches %v; want the saddle to reach and the fit to miss", row.BRPReach.RearDelta, row.Directions.NominalCenterPasses)
+	}
+	// L margin: at 110 mm and Matt's 15% sag, 0.3 to 0.4° (about 4 to 5 mm)
+	// behind the target; the travel is most nearly centered at 10% sag. At
+	// 100 mm more of it is always ahead of the target than behind.
+	if rear := sid("L", "110", 15).BRPReach.RearDelta; rear < 0.3 || rear > 0.4 {
+		t.Errorf("L SID 110 at 15%% sag rear end %.3f°, want 0.3 to 0.4°", rear)
+	}
+	best, bestGap := 0.0, math.Inf(1)
+	for _, sag := range sags {
+		row := sid("L", "110", sag)
+		if gap := math.Abs(float64(row.BRPReach.RearDelta + row.BRPReach.FrontDelta)); gap < bestGap {
+			best, bestGap = sag, gap
+		}
+		if row := sid("L", "100", sag); row.BRPReach.RearDelta+row.BRPReach.FrontDelta >= 0 {
+			t.Errorf("L SID 100 at %v%% sag: %.3f° behind, %.3f° ahead, want more ahead", sag, row.BRPReach.RearDelta, -row.BRPReach.FrontDelta)
+		}
+	}
+	if best != 10 {
+		t.Errorf("L SID 110 is most nearly centered at %v%% sag, want 10%%", best)
+	}
+
+	// Cockpits at 5% steps through each window. L: every passing stem is 50
+	// to 80 mm, and softer sag never needs fewer spacers under a 70 mm 0°
+	// stem, more at 20% than at 10% on the 110 mm fork. XL: only 40 mm stems
+	// pass.
+	flat70 := [2]float64{70, 0}
+	flatFrom := map[string]float64{}
+	cockpitSags := map[string]map[string][]float64{
+		"L":  {"100": {5, 10}, "110": {5, 10, 15, 20}},
+		"XL": {"100": {5}, "110": {5, 10, 15}},
+	}
+	for size, bySize := range cockpitSags {
+		for travel, cs := range bySize {
+			previousFlat := -1.0
+			for _, sag := range cs {
+				cockpits := frameCockpits(t, brp, "sklar-pbj", size, base[travel], query.FormatFloat(sag))
+				t.Logf("%s SID %s at %v%% sag: %d stacks pass", size, travel, sag, countCockpits(cockpits))
+				if len(cockpits) == 0 {
+					t.Errorf("%s SID %s at %v%% sag: no stack passes", size, travel, sag)
+				}
+				for stem := range cockpits {
+					if lo, hi := 50.0, 80.0; size == "XL" && stem[0] != 40 || size == "L" && (stem[0] < lo || stem[0] > hi) {
+						t.Errorf("%s SID %s at %v%% sag: a %.0f mm %+.0f° stem passes", size, travel, sag, stem[0], stem[1])
+					}
+				}
+				if size != "L" {
+					continue
+				}
+				flat := cockpits[flat70]
+				if len(flat) == 0 || flat[0] < previousFlat {
+					t.Errorf("L SID %s at %v%% sag: 70 mm 0° stem spacers %v, want at least the %v mm at the firmer sag", travel, sag, flat, previousFlat)
+					continue
+				}
+				t.Logf("L SID %s at %v%% sag: 70 mm 0° stem from %.0f mm of spacers", travel, sag, flat[0])
+				previousFlat = flat[0]
+				flatFrom[travel+"@"+query.FormatFloat(sag)] = flat[0]
+			}
+		}
+	}
+	if soft, firm := flatFrom["110@20"], flatFrom["110@10"]; soft <= firm {
+		t.Errorf("L SID 110: 70 mm 0° stem from %v mm of spacers at 20%% sag, %v mm at 10%%, want more at 20%%", soft, firm)
+	}
+}

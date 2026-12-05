@@ -2,6 +2,10 @@
 
 Matt's questions about which frame to order, each with its answer, how his words became model inputs, and the committed Go tests that assert the answer's conclusions. When a test fails, the answer it supports is stale.
 
+## 0. Guiding principles
+
+- Realistic sag values for a fork 100, 110 or 120mm travel are 15-25%. Don't consider sag values outside this range as acceptable, though you may probe them for illustrative and informational purposes.
+
 ## 1. Stock post, saddle 1 cm back: which frames are candidates?
 
 **Question (Matt, 2026-12-05).** "I have my fit on my Fenrir, and I want to switch to my stock Redshift seat post, but on the Fenrir in that configuration I feel like I want to move the saddle back 1 cm. If I did this, what frames would be ideal candidates for such a fit?"
@@ -110,3 +114,41 @@ I'd like to characterize the SID D1 sag values that the Surly Krampus works well
 - the sag windows above, at every 1% step from 5% to 35%;
 - the saddle travel ahead of and behind the target is most nearly equal at 21%, 28% and 34% sag for 100, 110 and 120 mm;
 - at 15%, 20%, 25% and 30% sag, every passing stem is 60 to 90 mm; within each travel, softer sag passes fewer stacks and needs more spacers under a 70 mm 0° stem, which stops passing at 30% on the 100 mm fork; and a sag that misses the fit passes no stacks.
+
+## 4. Consider Sklar PBJ
+
+### Question
+
+I'd like to characterize the SID D1 sag values that the Sklar PBJ works well with, and for each, what the cockpit looks like.
+
+### Model inputs
+
+- **Fit:** question 1's, unchanged: the stock `redshift_shockstop_pro`, BRP about (−207.8, 724.9), and the measured HandGrip (453.8, 743.0).
+- **Frame:** `sklar-pbj` sizes L and XL, the PBJ sizes that reach the fit in question 1.
+- **SID D1:** the catalog's SID D1 at 100 and 110 mm, each swept from 5% to 35% sag in 1% steps. The PBJ offers no 120 mm fork, by Matt's ruled 110 mm cap. Sklar designs the frame around its 485 mm rigid fork or a 100 mm suspension fork, and names the SID with 44 or 51 mm offset as a suspension option; its rigid fork has 52 mm, and this answer doesn't weigh the handling difference ([source record](../internal/catalog/frame_sklar_pbj.md)).
+- **"Works well":** as in question 3: reaches the fit, with the saddle travel left ahead of and behind the target reported for each sag.
+- **Cockpit:** which catalog stem and spacer stacks pass at each reaching sag, at 5% steps; summarized by stem lengths and how many spacers a 70 mm 0° stem needs.
+
+### Answer
+
+Sag below 15%, about what Matt runs now, is firmer than he'd run the SID. The sweep starts at 5% only to show where the PBJ's room lies.
+
+- **The PBJ wants a long fork, the opposite of the Krampus.** On the PBJ the saddle range sits forward, so a short fork leaves the saddle unable to reach back to the target; on the Krampus a long fork left it unable to come forward. Firmer sag lengthens the fork and moves the range rearward. Sklar's own 485 mm rigid fork misses on both sizes.
+- **L: works only with the SID at 110 mm, from 15% to 22% sag.** The fit is reached whenever the dynamic axle-to-crown is at least about 490 mm; below that the saddle can't reach back to the target, and the hands never limit it.
+  - **SID at 110 mm:** 22% sag and firmer.
+  - **SID at 100 mm:** 14% sag and firmer, so none of it at realistic sag.
+- **L margin: little room behind the target at realistic sag.** Each 1% softer moves about 0.6 mm of saddle travel from behind the target to ahead of it. With the SID at 110 mm: about 4.5 mm behind and 11 mm ahead at 15%, under 1.5 mm behind at 20%, and none at 22%. Travel splits evenly only at 10% sag. For comparison, the Krampus XL with the SID at 110 mm keeps about 15 mm behind at 17%, the firm end of its window. Matt's position has moved rearward twice, so the PBJ L leaves little of the room he has needed.
+- **XL: works only at 15% sag on the SID at 110 mm.** The saddle reaches back to the target from about 492 mm, as on the L, but the grip lands in the fit oval only from about 497.5 mm: 15% sag and firmer at 110 mm, 7% and firmer at 100 mm. At 15% it has about 3.5 mm behind the target.
+- **Cockpit, L, SID at 110 mm: a 50 to 80 mm stem; softer sag needs more spacers.** About 470 stacks pass at 15% and 20%; a 70 mm 0° stem needs 2 mm of spacers at 15%, 7 mm at 20%.
+- **Cockpit, XL: only a 40 mm stem.** At 15% sag, 11 stacks pass: a 40 mm stem at 0° with 4 to 6 mm of spacers, at +6° with up to 2 mm, or at −6° with 7 to 11 mm.
+- Every stem that passes on either size is shorter than Matt's roughly 110 mm on the Fenrir. The test's log lists every passing stem with its spacer range at each sag, including the firmer ones.
+
+### Evidence
+
+[`TestFrameDecisionPBJ`](../internal/query/frame_decision_test.go), run with `go test ./internal/query -run TestFrameDecisionPBJ -v` to see every sag's axle-to-crown and saddle range and every passing stem with its spacer range. Saddle ranges come from coverage and cockpits from `bikegeo bike`'s ranked builds. It asserts:
+
+- on both sizes, the room behind the target shrinks with every 1% softer sag;
+- on the L, the saddle reaches back to the target, and the fit is reached, exactly when the axle-to-crown is at least 489.8 mm;
+- the sag windows above, at every 1% step from 5% to 35%, and that on the XL the SID at 100 mm and 12% sag reaches the saddle target but misses the fit;
+- on the L with the SID at 110 mm, 0.3° to 0.4° (about 4 to 5 mm) behind the target at 15% sag, the travel most nearly centered at 10%, and with the SID at 100 mm more travel ahead than behind at every sag;
+- at 5% steps through each window, stacks pass; on the L every passing stem is 50 to 80 mm and softer sag never needs fewer spacers under a 70 mm 0° stem (more at 20% than at 10% on the 110 mm fork); on the XL only 40 mm stems pass.
