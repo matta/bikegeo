@@ -1,0 +1,44 @@
+# Slice 35f: fork and handling readout in bikegeo coverage
+
+Status: Planned 2026-12-04
+Implementer: Medium — specified multi-file readout work that reads existing placement accessors; no new geometry.
+Review: optional — no physics, scoring, or package-boundary change, and an equality test against `bikegeo bike` guards every new value.
+
+## Goal
+
+Each `bikegeo coverage` build reports its fork as placed and its handling, so an agent can weigh fit coverage against how the bike steers and sits without running `bikegeo bike` per build. With an anchor, each build also reports its handling differences from the anchor. This is the roadmap's "fork and handling readout" item under Comparison tooling.
+
+## Laws relied on
+
+- `assembly.Frameset.Place(bounds.Dynamic)` levels the axles with the fork at its seated sag. Its `FramesetPlacement` carries `EffectiveA2cMm` and `ForkRakeMm` for the placed fork, and its `TrailMm`, `LeveledBbDropMm`, `RearCenterMm`, and `WheelbaseMm` methods give the handling values. `assembly.BuildSummary` reads the same methods, so `bikegeo bike` reports the same numbers.
+- `Frameset.ForkTravel()` and `ForkSagPct()` give the fork's travel and sag; `ForkTravel.IsSuspension()` decides rigid.
+- The fit audit's dynamic-A2C fix: every A2C reported as a fit result is the placed fork's dynamic length at its sag, never the static length.
+
+## Design decisions (settled with Matt 2026-12-04)
+
+- **Rear center, not chart chainstay.** Report `rear_center_mm`, the leveled horizontal rear-axle-to-BB distance `bikegeo bike` reports. It moves with fork and sag; the chart chainstay does not. The roadmap's "chainstay" becomes "rear center" at acceptance.
+- **Nested objects.** Each build gains:
+  - `fork`: `travel_mm`, `sag_pct`, `rigid`, `a2c_mm` (dynamic, at sag), `offset_mm`. `sag_pct` and `rigid` move here from the top level. `fork_id` stays beside `frame_id` and `size` as part of the build's identity.
+  - `handling`: `trail_mm`, `bb_drop_mm` (leveled), `rear_center_mm`, `wheelbase_mm`.
+- **Anchor deltas.** With an anchor, each build in `builds` gains `handling_vs_anchor` with the same four keys, each build minus anchor (+5 trail is 5 mm more trail than the anchor). It is omitted without an anchor, and the `anchor` object omits it, as it omits `overlap`. A selected anchor's own row reads all zeros.
+- **Computed in the core** (obvious mechanic): `coverExpandedRow` already mates each frameset, so it places the frameset dynamically once and stores the fork and handling facts on `compare.CoverageRow`. The query layer only formats them and computes the deltas from the anchor row. The cost is one placement per build, small beside the coverage walk.
+- **No rounding.** Values are reported at full float precision, like the rest of the JSON.
+
+## Commits
+
+1. **Core.** `compare.CoverageRow` gains the placed fork and handling values from the dynamic placement, for the anchor row too.
+2. **Readout.** `CoverageBuild` gains the `fork` and `handling` objects (moving `sag_pct` and `rigid`) and `handling_vs_anchor`; `coverageUsage` describes the new output fields. Add the tests below.
+
+## Tests
+
+- **Equality with `bikegeo bike`.** For a set of builds, run each build's `bike_query` through `ParseBike` and the bike evaluation, and check that the first ranked build's placement gives the same A2C, offset, trail, BB drop, rear center, and wheelbase within a float tolerance, and the same sag and travel. Cover a suspension fork at its class sag, a fork with a sag override (the measured Fenrir SID), a rigid fork, and a fork with a non-default lower cup or axle setting (the Lithic's two axle settings).
+- **Acceptance values.** The fit audit's pinned pairs read through coverage: catalog SID D1 110 at 15% reads 504.5/44, the Lithic 495/44 and 498/51.5.
+- **Anchor deltas.** Each build's `handling_vs_anchor` equals its handling minus `anchor.handling`; a selected anchor's own row reads zero; the field is absent without an anchor and always absent on `anchor`.
+- **Help text.** `TestRunCoverageHelp` checks the new output lines.
+- **Negative.** None new: the readout adds no query keys.
+
+## Out of scope
+
+- Saddle range and landmarks, the uncertainty frontier, and the target-fit check: each is its own later slice.
+- Head tube angle, RC/WB ratio, static workshop values, and the chart chainstay.
+- Fork deltas against the anchor (travel and A2C differences are read off the `fork` objects).
