@@ -68,6 +68,7 @@ type coverageWireBuild struct {
 	query.CoverageBuild
 	BRPReach  json.RawMessage   `json:"brp_reach"`
 	Landmarks []json.RawMessage `json:"landmarks"`
+	Frontier  json.RawMessage   `json:"frontier"`
 }
 
 type coverageWireResult struct {
@@ -609,6 +610,14 @@ func TestRunCoverageHelp(t *testing.T) {
 		"The anchor is a reference reported in anchor",
 		"It appears in builds only when the filter selects it",
 		"coverage (default): most fits (fit_count) first",
+		"nominal (default) or uncertainty",
+		"how far off the measured position may be",
+		"No key changes the",
+		"builds[].min_fit_count, max_fit_count",
+		"builds[].frontier",
+		"on_frontier",
+		"beaten_by",
+		"the caps never cut the frontier",
 		"(overlap.shared) first; needs an anchor",
 	} {
 		if !strings.Contains(stdout, text) {
@@ -642,6 +651,8 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 		{[]string{"mark_brp_angle_delta=2&mark_brp_angle_delta=2.0"}, "mark_brp_angle_delta"},
 		{[]string{"post=nope"}, "nope"},
 		{[]string{"top=-1"}, "top"},
+		{[]string{"scenarios=foo"}, "scenarios"},
+		{[]string{"scenarios=nominal&scenarios=uncertainty"}, "scenarios"},
 		{[]string{"brp_x=bad&brp_y=700"}, "brp_x"},
 		{[]string{"post=%zz"}, "invalid query"},
 		{[]string{"brp_x=0&brp_y=0"}, "BB to BRP distance"},

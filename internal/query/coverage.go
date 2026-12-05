@@ -23,6 +23,7 @@ type Coverage struct {
 	Request compare.CoverageRequest
 
 	order            coverageOrder
+	scenarios        coverageScenarios
 	topPerFrame, top int // readout caps when the readout orders by anchor overlap
 }
 
@@ -54,16 +55,20 @@ var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork", cover
 
 const coverageLandmarkKey = "mark_brp_angle_delta"
 
-// CoverageBuild is the nominal coverage of one frame, size, and fork.
+// CoverageBuild is the coverage of one frame, size, and fork. Its figures hold
+// at the nominal target, except those only an uncertainty query reports: the
+// embedded fit range and Frontier span every covered target.
 type CoverageBuild struct {
-	FrameID          string            `json:"frame_id"`
-	Size             string            `json:"size"`
-	ForkID           string            `json:"fork_id"`
-	Fork             CoverageFork      `json:"fork"`
-	Handling         CoverageHandling  `json:"handling"`
-	BRPReach         BRPReach          `json:"brp_reach"`
-	Landmarks        []LandmarkReach   `json:"landmarks"`
-	FitCount         int               `json:"fit_count"`
+	FrameID   string           `json:"frame_id"`
+	Size      string           `json:"size"`
+	ForkID    string           `json:"fork_id"`
+	Fork      CoverageFork     `json:"fork"`
+	Handling  CoverageHandling `json:"handling"`
+	BRPReach  BRPReach         `json:"brp_reach"`
+	Landmarks []LandmarkReach  `json:"landmarks"`
+	FitCount  int              `json:"fit_count"`
+	*CoverageFitRange
+	Frontier         Frontier          `json:"frontier,omitempty"`
 	BikeQuery        string            `json:"bike_query"`
 	Overlap          *CoverageOverlap  `json:"overlap,omitempty"`
 	HandlingVsAnchor *CoverageHandling `json:"handling_vs_anchor,omitempty"`
@@ -94,7 +99,7 @@ type CoverageOverlap struct {
 	Shared     int `json:"shared"`
 }
 
-// CoverageResult is the CLI JSON readout for a nominal coverage request.
+// CoverageResult is the CLI JSON readout for a coverage request.
 type CoverageResult struct {
 	Target   CoverageTarget  `json:"target"`
 	FitTotal int             `json:"fit_total"`        // fits sampled per build
@@ -185,8 +190,9 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		stems[i] = compare.StemSpec{LengthMm: stem.LengthMm, AngleDeg: stem.AngleDeg}
 	}
 	parsed := Coverage{
-		Post:  post,
-		order: order,
+		Post:      post,
+		order:     order,
+		scenarios: scenarios,
 		Request: compare.CoverageRequest{
 			Frames:       frames,
 			ForkFilter:   forkFilter,
@@ -310,9 +316,11 @@ func coverageTargets(scenarios coverageScenarios, nominal assembly.FitTarget) ([
 	return targets, nil
 }
 
-// ResolveResult reports the kept rows of the comparison at the nominal target
-// and any anchor reference. The coverage order keeps the core's order; the
-// anchor overlap order sorts by most shared fits first with uniform caps.
+// ResolveResult reports the kept rows of the comparison and any anchor
+// reference. The coverage order keeps the core's order, frontier builds first;
+// the anchor overlap order sorts by most shared fits first with uniform caps.
+// An uncertainty query adds each build's fit range and frontier standing, and
+// the anchor's fit range alone, since an excluded anchor competes with no build.
 func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	rows := slices.Concat(result.Shortlist, result.Dominated)
 	if c.order == coverageOrderAnchorOverlap {
@@ -334,10 +342,15 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 		values.Set("frame", row.FrameID)
 		values.Set("size", row.Size)
 		values.Set("fork", row.ForkID)
+		var fitRange *CoverageFitRange
+		if c.scenarios == coverageScenariosUncertainty {
+			fitRange = coverageFitRange(row.ScenarioPassed)
+		}
 		return CoverageBuild{
-			FrameID: row.FrameID,
-			Size:    row.Size,
-			ForkID:  row.ForkID,
+			CoverageFitRange: fitRange,
+			FrameID:          row.FrameID,
+			Size:             row.Size,
+			ForkID:           row.ForkID,
 			Fork: CoverageFork{
 				TravelMm: row.Travel.Mm(),
 				SagPct:   row.SagPct,
@@ -367,6 +380,9 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	builds := make([]CoverageBuild, 0, len(rows))
 	for _, row := range rows {
 		b := build(row)
+		if c.scenarios == coverageScenariosUncertainty {
+			b.Frontier = coverageFrontier(row.DominatedBy)
+		}
 		if anchor != nil {
 			b.Overlap = (*CoverageOverlap)(row.AnchorOverlap)
 			b.HandlingVsAnchor = &CoverageHandling{

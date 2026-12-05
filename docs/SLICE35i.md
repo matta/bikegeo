@@ -1,8 +1,23 @@
 # Slice 35i: uncertainty frontier in bikegeo coverage
 
-Status: Planned 2026-12-05
+Status: Implemented 2026-12-05; awaiting Matt's acceptance
 Implementer: Medium — specified multi-file readout work over results `compare.CompareCoverage` already computes; no new geometry or ranking math.
 Review: optional — the dominance split, its order and its caps are already in the core and tested there; this slice parses a key, builds the scenarios and reports existing values.
+
+## Implementation handoff
+
+- **Model and date:** Claude Sonnet 5.5, 2026-12-05.
+- **Commits:** "Cover the recorded measurement uncertainty box in coverage", then "Report the uncertainty frontier in coverage" (which carries this handoff).
+- **Deviations:**
+  - Added `compare.CoverageResult.RowsByCoverage`. With 49 scenarios the shortlist followed by the dominated rows is no longer most-fits-first, so `order=anchor_overlap` now sorts from this nominal order to stay unchanged.
+  - The help text says an uncertainty query is much slower than a nominal one instead of giving a time.
+- **Verification:**
+  - `make pre-commit` passes.
+  - Live run of `bikegeo coverage 'scenarios=uncertainty&top=1'` over the whole catalog: 1008 builds, 35 on the frontier from 6 frames, matching the plan's measurement, in 36 s.
+  - Scenario checks: covering only the nominal target made `TestParseCoverageScenarios` report 1 scenario, want 49; sorting anchor overlap from the shortlist-first order made `TestCoverageAnchorOverlapOrderAndCaps` list the build with fewer fits first.
+  - Readout checks: reporting every build on the frontier failed the independent-path, order and caps, and JSON shape tests; reporting the nominal count as the minimum failed the independent-path test; giving the anchor a `frontier` failed the anchor and JSON shape tests; reporting the fit range in nominal mode failed the JSON shape test; taking `fit_count` from the last target failed the independent-path and nominal-figures tests.
+  - The new help text and negative-input assertions extend existing tests and were not broken separately.
+- **Open issues:** none.
 
 ## Goal
 

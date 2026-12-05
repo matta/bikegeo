@@ -28,6 +28,9 @@ Query keys (each key has one role):
     post                    seatpost ID
     brp_x, brp_y, brp       BRP coordinates (a pair overrides brp=off)
     grip_x, grip_y, grip    HandGrip coordinates (a pair overrides grip=off)
+    scenarios               nominal (default) or uncertainty: also cover every
+                            build at the target shifted within the recorded
+                            measurement uncertainty
   Reference (adds figures without adding, removing or reordering builds):
     anchor_frame            reference frame ID (supply all three anchor keys together)
     anchor_size             size on the reference frame
@@ -36,7 +39,8 @@ Query keys (each key has one role):
                             Repeat with distinct finite values. Positive moves
                             BRP counter-clockwise, rearward and lower.
   Order (sorts the builds before the caps apply):
-    order                   coverage (default): most fits (fit_count) first
+    order                   coverage (default): most fits (fit_count) first,
+                            with frontier builds before the rest
                             anchor_overlap: most fits shared with the anchor
                             (overlap.shared) first; needs an anchor
   Limit (cuts the ordered list):
@@ -45,13 +49,22 @@ Query keys (each key has one role):
 Both targets are required and default to the Fenrir fit. Coordinates use mm
 from BB (+X forward, +Y up). Each fork sits at its own seated sag.
 
+scenarios=uncertainty covers 49 targets: the given one, then single coordinate
+shifts and box corners at 1 and 2 standard deviations of the uncertainty
+recorded for the Fenrir fit measurement, whatever target the query gives. They
+model how far off the measured position may be, not where the rider might move
+the saddle; brp_reach and mark_brp_angle_delta answer that. No key changes the
+box. It is much slower than a nominal query; a fork filter narrows it.
+
 Output:
   target                   brp_height_mm and brp_angle_deg, measured from BB
                            with 0° forward and positive counter-clockwise
   fit_total                fits sampled around the target for every build
   row_count                builds selected by the filter, before the caps
   anchor                   full build readout for the reference, always reported
-                           when anchored regardless of filter or caps
+                           when anchored regardless of filter or caps; with
+                           scenarios=uncertainty it has the fit range and no
+                           frontier
   builds[].fork            travel_mm, sag_pct, rigid, a2c_mm and offset_mm;
                            axle-to-crown is dynamic, at the fork's seated sag
   builds[].handling        dynamic trail_mm, leveled bb_drop_mm,
@@ -65,6 +78,15 @@ Output:
                            out_of_range: miss_deg, landmark minus nearer end;
                            height_miss: the target BRP height is out of reach
   builds[].fit_count       sampled fits the build reaches
+  builds[].min_fit_count, max_fit_count
+                           with scenarios=uncertainty: fewest and most fits the
+                           build reaches across the 49 targets; every other
+                           figure holds at the given target
+  builds[].frontier        with scenarios=uncertainty: on_frontier when no other
+                           selected build reaches at least as many fits at every
+                           target and more at one; beaten: beaten_by lists the
+                           frontier builds that do (frame_id, size, fork_id),
+                           in frontier order, even if the caps cut them
   builds[].bike_query      query that rebuilds the build in bikegeo bike
   builds[].overlap         with an anchor: anchor_only, build_only and shared,
                            the fits only the anchor, only the build, or both reach
@@ -72,8 +94,11 @@ Output:
                            with an anchor: each handling value as build minus anchor
 
 Ordering and anchor rules:
-  Under order=coverage, all builds tied for the most fits are kept,
-  so top=1 can return multiple builds.
+  Under order=coverage, frontier builds come first, then the rest, each by most
+  fits at the given target, and the caps never cut the frontier. At that target
+  alone the frontier is all builds tied for the most fits, so
+  top=1 can return multiple builds. With scenarios=uncertainty, top=1 returns
+  exactly the frontier.
   Under order=anchor_overlap, builds sharing equally many fits sort most fits
   first, and the caps apply uniformly in that order. Shared plus anchor-only
   fits always equal the anchor's fit_count, so this is also fewest anchor-only
@@ -87,6 +112,7 @@ Examples:
   bikegeo coverage 'top=10&post=setback_25'
   bikegeo coverage 'mark_brp_angle_delta=-0.5&mark_brp_angle_delta=1'
   bikegeo coverage 'fork=rigid&fork=110'
+  bikegeo coverage 'scenarios=uncertainty&fork=rigid&top=1'
   bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&order=anchor_overlap&top=10'
 `
 

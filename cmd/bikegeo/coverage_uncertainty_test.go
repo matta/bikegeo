@@ -1,0 +1,292 @@
+package main
+
+import (
+	"encoding/json"
+	"maps"
+	"net/url"
+	"reflect"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/query"
+)
+
+// uncertaintyFrames offers enough builds that some are on the frontier and
+// some are beaten.
+func uncertaintyFrames() []compare.Frame {
+	return coverageFenrirFrames(coverageRigidFork, coverageSuspension, coverageFenrirSID, coverageLithicFront)
+}
+
+const (
+	uncertaintyQuery = coverageFit + "&scenarios=uncertainty"
+	// uncertaintyAnchor names a rigid build, which fork=suspension excludes.
+	uncertaintyAnchor = coverageAnchorFrame + "&anchor_size=M&anchor_fork=" + coverageRigidFork
+)
+
+func buildKey(b coverageWireBuild) query.CoverageBuildKey {
+	return query.CoverageBuildKey{FrameID: b.FrameID, Size: b.Size, ForkID: b.ForkID}
+}
+
+type wireFrontier struct {
+	Status   string                   `json:"status"`
+	BeatenBy []query.CoverageBuildKey `json:"beaten_by"`
+}
+
+func decodeFrontier(t *testing.T, b coverageWireBuild) wireFrontier {
+	t.Helper()
+	var f wireFrontier
+	if err := json.Unmarshal(b.Frontier, &f); err != nil {
+		t.Fatalf("%v: frontier %s: %v", buildKey(b), b.Frontier, err)
+	}
+	return f
+}
+
+// scenarioFitCounts covers each uncertainty target as the nominal target of its
+// own query, and returns every build's fit counts in scenario order.
+func scenarioFitCounts(t *testing.T, raw string, frames func() []compare.Frame) map[query.CoverageBuildKey][]int {
+	t.Helper()
+	values, err := url.ParseQuery(raw + "&scenarios=uncertainty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := query.ParseCoverage(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exact := func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
+	counts := make(map[query.CoverageBuildKey][]int)
+	for _, target := range parsed.Request.Scenarios {
+		shifted, err := url.ParseQuery(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shifted.Set("brp_x", exact(target.BRP.X()))
+		shifted.Set("brp_y", exact(target.BRP.Y()))
+		shifted.Set("grip_x", exact(target.HandGrip.X()))
+		shifted.Set("grip_y", exact(target.HandGrip.Y()))
+		for _, b := range runCoverageWithFrames(t, shifted.Encode(), frames).Builds {
+			counts[buildKey(b)] = append(counts[buildKey(b)], b.FitCount)
+		}
+	}
+	return counts
+}
+
+// beats restates dominance so the readout is checked without the core's own
+// shortlist.
+func beats(a, b []int) bool {
+	more := false
+	for i := range a {
+		if a[i] < b[i] {
+			return false
+		}
+		more = more || a[i] > b[i]
+	}
+	return more
+}
+
+func TestRunCoverageUncertaintyMatchesNominalQueries(t *testing.T) {
+	counts := scenarioFitCounts(t, coverageFit, uncertaintyFrames)
+	result := runCoverageWithFrames(t, uncertaintyQuery, uncertaintyFrames)
+	if len(result.Builds) != len(counts) {
+		t.Fatalf("got %d builds, want %d", len(result.Builds), len(counts))
+	}
+	onFrontier := make(map[query.CoverageBuildKey]bool)
+	for key, own := range counts {
+		onFrontier[key] = true
+		for _, other := range counts {
+			if beats(other, own) {
+				onFrontier[key] = false
+			}
+		}
+	}
+	// beaten_by lists frontier builds in the order they head the readout.
+	var frontier []query.CoverageBuildKey
+	for _, b := range result.Builds {
+		if onFrontier[buildKey(b)] {
+			frontier = append(frontier, buildKey(b))
+		}
+	}
+	if len(frontier) == 0 || len(frontier) == len(result.Builds) {
+		t.Fatalf("fixture has %d frontier builds of %d; need both kinds", len(frontier), len(result.Builds))
+	}
+	spread := false
+	for _, b := range result.Builds {
+		key := buildKey(b)
+		own := counts[key]
+		if b.CoverageFitRange == nil {
+			t.Fatalf("%v has no fit range", key)
+		}
+		want := query.CoverageFitRange{MinFitCount: slices.Min(own), MaxFitCount: slices.Max(own)}
+		if *b.CoverageFitRange != want || b.FitCount != own[0] {
+			t.Errorf("%v: fit count %d, range %+v; want %d and %+v", key, b.FitCount, *b.CoverageFitRange, own[0], want)
+		}
+		spread = spread || want.MinFitCount != want.MaxFitCount
+
+		var beatenBy []query.CoverageBuildKey
+		for _, leader := range frontier {
+			if beats(counts[leader], own) {
+				beatenBy = append(beatenBy, leader)
+			}
+		}
+		wantFrontier := wireFrontier{Status: "beaten", BeatenBy: beatenBy}
+		if onFrontier[key] {
+			wantFrontier = wireFrontier{Status: "on_frontier"}
+		}
+		if got := decodeFrontier(t, b); !reflect.DeepEqual(got, wantFrontier) {
+			t.Errorf("%v: frontier = %+v, want %+v", key, got, wantFrontier)
+		}
+	}
+	if !spread {
+		t.Error("fixture needs a build whose fit count changes across the targets")
+	}
+}
+
+func TestRunCoverageUncertaintyLeavesNominalFigures(t *testing.T) {
+	const raw = coverageAnchorFit + "&" + coverageAnchor + "&mark_brp_angle_delta=1"
+	nominal := runCoverageWithFrames(t, raw, uncertaintyFrames)
+	uncertain := runCoverageWithFrames(t, raw+"&scenarios=uncertainty", uncertaintyFrames)
+	strip := func(b coverageWireBuild) coverageWireBuild {
+		b.CoverageFitRange, b.Frontier = nil, nil
+		return b
+	}
+	byKey := func(builds []coverageWireBuild) map[query.CoverageBuildKey]coverageWireBuild {
+		m := make(map[query.CoverageBuildKey]coverageWireBuild)
+		for _, b := range builds {
+			m[buildKey(b)] = strip(b)
+		}
+		return m
+	}
+	want, got := byKey(nominal.Builds), byKey(uncertain.Builds)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("uncertainty changed a build's figures at the given target:\n%+v\nwant\n%+v", got, want)
+	}
+	if nominal.Anchor == nil || uncertain.Anchor == nil || !reflect.DeepEqual(strip(*uncertain.Anchor), strip(*nominal.Anchor)) {
+		t.Errorf("anchor = %+v, want %+v at the given target", uncertain.Anchor, nominal.Anchor)
+	}
+	if nominal.RowCount != uncertain.RowCount || nominal.FitTotal != uncertain.FitTotal || nominal.Target != uncertain.Target {
+		t.Error("uncertainty changed the row count, fit total or target")
+	}
+}
+
+func TestRunCoverageUncertaintyOrderAndCaps(t *testing.T) {
+	all := runCoverageWithFrames(t, uncertaintyQuery, uncertaintyFrames)
+	var frontier []string
+	for i, b := range all.Builds {
+		status := decodeFrontier(t, b).Status
+		if status == "on_frontier" {
+			if len(frontier) != i {
+				t.Errorf("frontier build %v follows a beaten build", buildKey(b))
+			}
+			frontier = append(frontier, buildKeys(all.Builds[i:i+1])...)
+		}
+		if i > 0 && decodeFrontier(t, all.Builds[i-1]).Status == status && b.FitCount > all.Builds[i-1].FitCount {
+			t.Errorf("build %d covers %d fits after a %s build covered %d", i, b.FitCount, status, all.Builds[i-1].FitCount)
+		}
+	}
+	if len(frontier) < 2 || len(frontier) == len(all.Builds) {
+		t.Fatalf("fixture has %d frontier builds of %d; need several and some beaten", len(frontier), len(all.Builds))
+	}
+	capped := runCoverageWithFrames(t, uncertaintyQuery+"&top=1", uncertaintyFrames)
+	if got := buildKeys(capped.Builds); !slices.Equal(got, frontier) {
+		t.Errorf("top=1 builds = %v, want the frontier %v", got, frontier)
+	}
+
+	const anchored = coverageFit + "&" + uncertaintyAnchor + "&order=anchor_overlap"
+	for _, caps := range []string{"", "&top=3", "&top_per_frame=2"} {
+		nominal := runCoverageWithFrames(t, anchored+caps, uncertaintyFrames)
+		uncertain := runCoverageWithFrames(t, anchored+caps+"&scenarios=uncertainty", uncertaintyFrames)
+		if got, want := buildKeys(uncertain.Builds), buildKeys(nominal.Builds); !slices.Equal(got, want) {
+			t.Errorf("anchor_overlap%s builds = %v, want the nominal order %v", caps, got, want)
+		}
+	}
+}
+
+func TestRunCoverageUncertaintyAnchor(t *testing.T) {
+	counts := scenarioFitCounts(t, coverageFit, uncertaintyFrames)
+	own := counts[query.CoverageBuildKey{FrameID: "otso-fenrir-stainless", Size: "M", ForkID: coverageRigidFork}]
+	if len(own) == 0 {
+		t.Fatal("fixture has no anchor build")
+	}
+	want := query.CoverageFitRange{MinFitCount: slices.Min(own), MaxFitCount: slices.Max(own)}
+	for _, test := range []struct {
+		filter string
+		rows   int // builds in the readout that are the anchor
+	}{{"", 1}, {"&fork=suspension", 0}} {
+		result := runCoverageWithFrames(t, uncertaintyQuery+"&"+uncertaintyAnchor+test.filter, uncertaintyFrames)
+		anchor := result.Anchor
+		if anchor == nil || anchor.CoverageFitRange == nil || *anchor.CoverageFitRange != want || anchor.Frontier != nil {
+			t.Fatalf("filter %q: anchor = %+v, want range %+v and no frontier", test.filter, anchor, want)
+		}
+		rows := 0
+		for _, b := range result.Builds {
+			if buildKey(b) == buildKey(*anchor) {
+				rows++
+				decodeFrontier(t, b)
+			}
+		}
+		if rows != test.rows {
+			t.Errorf("filter %q: anchor appears %d times in builds, want %d", test.filter, rows, test.rows)
+		}
+	}
+}
+
+func TestRunCoverageUncertaintyJSONShape(t *testing.T) {
+	type wire struct {
+		Anchor map[string]json.RawMessage   `json:"anchor"`
+		Builds []map[string]json.RawMessage `json:"builds"`
+	}
+	decode := func(raw string) wire {
+		var w wire
+		if err := json.Unmarshal(coverageJSON(t, raw+"&"+uncertaintyAnchor, uncertaintyFrames), &w); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	fields := []string{"frontier", "max_fit_count", "min_fit_count"}
+	for _, raw := range []string{coverageFit, coverageFit + "&scenarios=nominal", coverageFit + "&scenarios="} {
+		w := decode(raw)
+		for _, build := range append(w.Builds, w.Anchor) {
+			for _, field := range fields {
+				if _, ok := build[field]; ok {
+					t.Errorf("%q: nominal build has %s", raw, field)
+				}
+			}
+		}
+	}
+	seen := make(map[string]bool)
+	for _, build := range decode(uncertaintyQuery).Builds {
+		for _, field := range fields {
+			if _, ok := build[field]; !ok {
+				t.Fatalf("uncertainty build has no %s", field)
+			}
+		}
+		var frontier map[string]json.RawMessage
+		if err := json.Unmarshal(build["frontier"], &frontier); err != nil {
+			t.Fatal(err)
+		}
+		status := string(frontier["status"])
+		seen[status] = true
+		keys := slices.Sorted(maps.Keys(frontier))
+		switch status {
+		case `"on_frontier"`:
+			if !slices.Equal(keys, []string{"status"}) {
+				t.Errorf("on_frontier keys = %v", keys)
+			}
+		case `"beaten"`:
+			var beatenBy []map[string]string
+			if err := json.Unmarshal(frontier["beaten_by"], &beatenBy); err != nil || len(beatenBy) == 0 || len(keys) != 2 {
+				t.Fatalf("beaten frontier = %s (%v)", build["frontier"], err)
+			}
+			if got := slices.Sorted(maps.Keys(beatenBy[0])); !slices.Equal(got, []string{"fork_id", "frame_id", "size"}) {
+				t.Errorf("beaten_by keys = %v", got)
+			}
+		default:
+			t.Errorf("frontier status = %s", status)
+		}
+	}
+	if !seen[`"on_frontier"`] || !seen[`"beaten"`] {
+		t.Errorf("fixture produced statuses %v; need both", seen)
+	}
+}
