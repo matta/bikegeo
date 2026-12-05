@@ -65,6 +65,23 @@ func TestBRPCircleSyntheticRegions(t *testing.T) {
 	}
 }
 
+func TestBRPCircleRotatedTangency(t *testing.T) {
+	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
+	// The near edge is perpendicular to the radius and 5 mm from BB.
+	// The circle touches only the midpoint, in any orientation.
+	for degrees := range 360 {
+		heading := bounds.WorldHeading(bounds.DynamicWorld, pose.Deg(degrees))
+		point := func(along, across float64) pose.Point {
+			return bb.Add(pose.Along(heading, along)).Add(pose.Along(heading.Turn(90), across))
+		}
+		corners := [4]pose.Point{point(5, -2), point(7, -2), point(7, 2), point(5, 2)}
+		reach, err := intersectBRPCircle(bb, 5, heading, corners)
+		if err != nil || !reach.InRange || math.Abs(float64(reach.FrontDelta)) > 1e-9 || math.Abs(float64(reach.RearDelta)) > 1e-9 {
+			t.Fatalf("at %d°: reach = %+v, error = %v, want tangency at delta 0°", degrees, reach, err)
+		}
+	}
+}
+
 func TestBRPCircleHandsShortInterior(t *testing.T) {
 	// One stem with two widely spaced stacks reaches near both ends of
 	// the arc. Its two fit ovals leave an interior gap around the target.

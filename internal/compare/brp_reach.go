@@ -168,7 +168,11 @@ func intersectBRPCircle(bb pose.Point, radiusMm float64, target pose.Heading, co
 			// triangle with BB. Factoring the difference of squares keeps the
 			// short leg accurate near tangency.
 			lineDistanceMm := start.Add(direction.Scale(projectionMm)).Norm()
-			halfChordMm := math.Sqrt(max(0, radiusMm-lineDistanceMm)) * math.Sqrt(radiusMm+lineDistanceMm)
+			if math.Abs(radiusMm-lineDistanceMm) <= roundoffMm {
+				addInteriorCrossing(projectionMm)
+				continue
+			}
+			halfChordMm := math.Sqrt(radiusMm-lineDistanceMm) * math.Sqrt(radiusMm+lineDistanceMm)
 			addInteriorCrossing(projectionMm - halfChordMm)
 			addInteriorCrossing(projectionMm + halfChordMm)
 		}
