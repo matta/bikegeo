@@ -535,7 +535,6 @@ func TestRunCoverageHelp(t *testing.T) {
 		"catalog model ID, or variant ID",
 		"Repeat to keep any match",
 		"anchor                   full build readout",
-		"(omits overlap and handling_vs_anchor)",
 		"builds[].fork            travel_mm, sag_pct, rigid, a2c_mm and offset_mm",
 		"builds[].handling        dynamic trail_mm, leveled bb_drop_mm",
 		"horizontal rear_center_mm and wheelbase_mm",
