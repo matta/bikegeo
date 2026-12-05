@@ -31,6 +31,9 @@ func TestParseCoverageDefaults(t *testing.T) {
 	if request.Top != 0 || request.TopPerFrame != 0 {
 		t.Errorf("top = %d, top_per_frame = %d; want both zero", request.Top, request.TopPerFrame)
 	}
+	if request.Anchor != nil {
+		t.Errorf("default anchor = %+v, want none", request.Anchor)
+	}
 	if len(request.Scenarios) != 1 {
 		t.Fatalf("got %d scenarios, want just nominal", len(request.Scenarios))
 	}
@@ -45,6 +48,24 @@ func TestParseCoverageDefaults(t *testing.T) {
 	}
 	if !reflect.DeepEqual(request.Neighborhood, grid) {
 		t.Error("neighborhood differs from the 0.1° and 1 mm reference grid")
+	}
+}
+
+const (
+	coverageAnchorFrame = "anchor_frame=otso-fenrir-stainless"
+	coverageAnchorSize  = "anchor_size=L"
+	coverageAnchorFork  = "anchor_fork=lithic_carbon_mountain-495x44"
+)
+
+func TestParseCoverageAnchor(t *testing.T) {
+	parsed := mustParseCoverage(t, coverageAnchorFrame+"&"+coverageAnchorSize+"&"+coverageAnchorFork+"&top=5&top_per_frame=2")
+	request := parsed.Request
+	want := compare.RowKey{FrameID: "otso-fenrir-stainless", Size: "L", ForkID: "lithic_carbon_mountain-495x44"}
+	if request.Anchor == nil || *request.Anchor != want {
+		t.Errorf("anchor = %+v, want %+v", request.Anchor, want)
+	}
+	if request.Top != 0 || request.TopPerFrame != 0 {
+		t.Errorf("anchored core caps = %d overall, %d per frame; want all candidates available to the readout", request.Top, request.TopPerFrame)
 	}
 }
 
@@ -100,6 +121,18 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 		{"brp_x=bad&brp_y=700", "brp_x"},
 		{"brp=off", "brp"},
 		{"grip=off", "grip"},
+		{coverageAnchorFrame, "anchor_size"},
+		{coverageAnchorSize, "anchor_frame"},
+		{coverageAnchorFork, "anchor_frame"},
+		{coverageAnchorSize + "&" + coverageAnchorFork, "anchor_frame"},
+		{coverageAnchorFrame + "&" + coverageAnchorFork, "anchor_size"},
+		{coverageAnchorFrame + "&" + coverageAnchorSize, "anchor_fork"},
+		{"anchor_frame=unknown&" + coverageAnchorSize + "&" + coverageAnchorFork, "anchor_frame"},
+		{coverageAnchorFrame + "&anchor_size=unknown&" + coverageAnchorFork, "anchor_size"},
+		{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor_fork=surly_krampus_483", "anchor_fork"},
+		{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor_fork=lithic_carbon_mountain", "anchor_fork"},
+		{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor_fork=+", "anchor_fork"},
+		{coverageAnchorFrame + "&" + coverageAnchorSize + "&" + coverageAnchorFork + "&" + coverageAnchorFork, "anchor_fork"},
 	} {
 		t.Run(test.raw, func(t *testing.T) {
 			_, err := query.ParseCoverage(mustParseQuery(t, test.raw))

@@ -6,6 +6,8 @@ package query
 import (
 	"fmt"
 	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/catalog"
@@ -16,7 +18,12 @@ import (
 type Coverage struct {
 	Post    catalog.Seatpost
 	Request compare.CoverageRequest
+
+	topPerFrame, top int // readout caps when an anchor is selected
 }
+
+var coverageAnchorKeys = []string{"anchor_frame", "anchor_size", "anchor_fork"}
+var coverageKeys = slices.Concat(comparisonKeys, coverageAnchorKeys)
 
 // CoverageBuild is the nominal coverage of one frame, size, and fork.
 type CoverageBuild struct {
@@ -40,10 +47,10 @@ type CoverageResult struct {
 // reference grid and keeping all builds by default. It reports rejected query
 // keys as *InputError.
 func ParseCoverage(q url.Values) (Coverage, error) {
-	if err := checkKnownKeys(q, comparisonKeys); err != nil {
+	if err := checkKnownKeys(q, coverageKeys); err != nil {
 		return Coverage{}, err
 	}
-	if err := checkSingleValueKeys(q, comparisonKeys); err != nil {
+	if err := checkSingleValueKeys(q, coverageKeys); err != nil {
 		return Coverage{}, err
 	}
 	topPerFrame, err := parseNonNegInt(q, "top_per_frame", 0)
@@ -62,6 +69,11 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 	if err != nil {
 		return Coverage{}, err
 	}
+	frames := CatalogFrames()
+	anchor, err := parseCoverageAnchor(q, frames)
+	if err != nil {
+		return Coverage{}, err
+	}
 
 	neighborhood, err := compare.NewFitNeighborhood(compare.DefaultNeighborhoodSpec(0.1, 1))
 	if err != nil {
@@ -72,10 +84,10 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 	for i, stem := range hardware.Stems {
 		stems[i] = compare.StemSpec{LengthMm: stem.LengthMm, AngleDeg: stem.AngleDeg}
 	}
-	return Coverage{
+	parsed := Coverage{
 		Post: post,
 		Request: compare.CoverageRequest{
-			Frames:       CatalogFrames(),
+			Frames:       frames,
 			Wheels:       hardware.Wheels,
 			UpperStackMm: hardware.UpperStackMm,
 			MaxSpacersMm: hardware.MaxSpacersMm,
@@ -90,10 +102,46 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 			},
 			Neighborhood: neighborhood,
 			Scenarios:    []assembly.FitTarget{target},
+			Anchor:       anchor,
 			TopPerFrame:  topPerFrame,
 			Top:          top,
 		},
-	}, nil
+	}
+	if anchor != nil {
+		// The core prunes in dominance order. Keep all candidates until the
+		// readout has sorted by the fits each build preserves from the anchor.
+		parsed.topPerFrame, parsed.top = topPerFrame, top
+		parsed.Request.TopPerFrame, parsed.Request.Top = 0, 0
+	}
+	return parsed, nil
+}
+
+func parseCoverageAnchor(q url.Values, frames []compare.Frame) (*compare.RowKey, error) {
+	if !slices.ContainsFunc(coverageAnchorKeys, q.Has) {
+		return nil, nil
+	}
+	for _, key := range coverageAnchorKeys {
+		if strings.TrimSpace(q.Get(key)) == "" {
+			return nil, &InputError{Field: key, Err: fmt.Errorf("%s is required with an anchor; supply anchor_frame, anchor_size and anchor_fork together", key)}
+		}
+	}
+	anchor := &compare.RowKey{
+		FrameID: strings.TrimSpace(q.Get("anchor_frame")),
+		Size:    strings.TrimSpace(q.Get("anchor_size")),
+		ForkID:  strings.TrimSpace(q.Get("anchor_fork")),
+	}
+	frameIndex := slices.IndexFunc(frames, func(frame compare.Frame) bool { return frame.ID == anchor.FrameID })
+	if frameIndex < 0 {
+		return nil, &InputError{Field: "anchor_frame", Err: fmt.Errorf("anchor_frame %q is unknown", anchor.FrameID)}
+	}
+	frame := frames[frameIndex]
+	if !slices.ContainsFunc(frame.Sizes, func(size compare.Size) bool { return size.Name == anchor.Size }) {
+		return nil, &InputError{Field: "anchor_size", Err: fmt.Errorf("anchor_size %q is unavailable on frame %q", anchor.Size, frame.ID)}
+	}
+	if !slices.ContainsFunc(frame.Forks, func(fork compare.Fork) bool { return fork.ID == anchor.ForkID }) {
+		return nil, &InputError{Field: "anchor_fork", Err: fmt.Errorf("anchor_fork %q is unavailable on frame %q; use the fork_id of a coverage build", anchor.ForkID, frame.ID)}
+	}
+	return anchor, nil
 }
 
 // ResolveResult reports the kept rows of the nominal comparison. With one
