@@ -24,7 +24,8 @@ type Coverage struct {
 }
 
 var coverageAnchorKeys = []string{"anchor_frame", "anchor_size", "anchor_fork"}
-var coverageKeys = slices.Concat(comparisonKeys, coverageAnchorKeys)
+var coverageSingleValueKeys = slices.Concat(comparisonKeys, coverageAnchorKeys)
+var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork"})
 
 // CoverageBuild is the nominal coverage of one frame, size, and fork.
 type CoverageBuild struct {
@@ -68,7 +69,11 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 	if err := checkKnownKeys(q, coverageKeys); err != nil {
 		return Coverage{}, err
 	}
-	if err := checkSingleValueKeys(q, coverageKeys); err != nil {
+	if err := checkSingleValueKeys(q, coverageSingleValueKeys); err != nil {
+		return Coverage{}, err
+	}
+	forkFilter, err := parseCoverageForkFilter(q["fork"])
+	if err != nil {
 		return Coverage{}, err
 	}
 	topPerFrame, err := parseNonNegInt(q, "top_per_frame", 0)
@@ -106,6 +111,7 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		Post: post,
 		Request: compare.CoverageRequest{
 			Frames:       frames,
+			ForkFilter:   forkFilter,
 			Wheels:       hardware.Wheels,
 			UpperStackMm: hardware.UpperStackMm,
 			MaxSpacersMm: hardware.MaxSpacersMm,

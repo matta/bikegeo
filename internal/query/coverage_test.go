@@ -8,6 +8,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
 )
 
@@ -202,6 +203,11 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 	anchor := findCoverageAnchor(t)
 	for _, test := range []struct{ raw, field string }{
 		{"fork=basis", "fork"},
+		{"fork=", "fork"},
+		{"fork=unknown", "fork"},
+		{"fork=90", "fork"},
+		{"fork=sid_d1_999_sag15", "fork"},
+		{"fork=all&fork=", "fork"},
 		{"top=1&top=2", "top"},
 		{"post=nope", "post"},
 		{"top=-1", "top"},
@@ -227,6 +233,59 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 			var inputErr *query.InputError
 			if !errors.As(err, &inputErr) || inputErr.Field != test.field {
 				t.Errorf("error = %v, want *query.InputError for %q", err, test.field)
+			}
+		})
+	}
+}
+
+func TestParseCoverageForkFilter(t *testing.T) {
+	// The Fox 34 variants and 485 mm Sklar rigid fork use the IDs from
+	// the catalog's fork records. The two trial forks have synthetic IDs.
+	const (
+		rigid    = "sklar_steel_485"
+		trial100 = "trial-100"
+		trial110 = "trial-110"
+		sid15    = "sid_d1_110_sag15"
+		sid20    = "sid_d1_110_sag20"
+		fox44    = "fox34_120-534x44"
+		fox51    = "fox34_120-534x51"
+	)
+	forks := []compare.Fork{
+		{ID: rigid, Travel: parts.TravelRigid},
+		{ID: trial100, Travel: parts.Travel100},
+		{ID: trial110, Travel: parts.Travel110},
+		{ID: sid15, Travel: parts.Travel110},
+		{ID: sid20, Travel: parts.Travel110},
+		{ID: fox44, Travel: parts.Travel120},
+		{ID: fox51, Travel: parts.Travel120},
+	}
+	all := []string{rigid, trial100, trial110, sid15, sid20, fox44, fox51}
+	for _, test := range []struct {
+		query string
+		want  []string
+	}{
+		{"", all},
+		{"fork=all", all},
+		{"fork=rigid", []string{rigid}},
+		{"fork=suspension", all[1:]},
+		{"fork=100", []string{trial100}},
+		{"fork=110", []string{trial110, sid15, sid20}},
+		{"fork=fox34_120", []string{fox44, fox51}},
+		{"fork=" + fox51, []string{fox51}},
+		{"fork=" + sid15, []string{sid15}},
+		{"fork=rigid&fork=110", []string{rigid, trial110, sid15, sid20}},
+		{"fork=rigid&fork=all", all},
+	} {
+		t.Run(test.query, func(t *testing.T) {
+			filter := mustParseCoverage(t, test.query).Request.ForkFilter
+			var got []string
+			for _, fork := range forks {
+				if filter == nil || filter(fork) {
+					got = append(got, fork.ID)
+				}
+			}
+			if !slices.Equal(got, test.want) {
+				t.Errorf("matching forks = %v, want %v", got, test.want)
 			}
 		})
 	}

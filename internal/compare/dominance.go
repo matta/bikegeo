@@ -35,6 +35,9 @@ type CoverageRequest struct {
 	// Anchor optionally names the row whose nominal passing fits each row
 	// is compared with. Dominance and its pruning still use scenario counts.
 	Anchor *RowKey
+	// ForkFilter optionally selects which offered forks to cover. The exact
+	// anchor build is always covered, even if its fork fails the filter.
+	ForkFilter func(Fork) bool
 	// TopPerFrame caps the kept rows of each frame, counting its shortlist
 	// rows first; shortlist rows are always kept. 0 keeps all.
 	TopPerFrame int
@@ -126,14 +129,22 @@ func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 		return CoverageResult{}, err
 	}
 	expanded := expandRows(req.Frames)
+	isAnchor := func(item expandedRow) bool {
+		return req.Anchor != nil && *req.Anchor == (RowKey{
+			FrameID: item.frameID, Size: item.size.Name, ForkID: item.fork.ID,
+		})
+	}
+	if req.ForkFilter != nil {
+		expanded = slices.DeleteFunc(expanded, func(item expandedRow) bool {
+			return !isAnchor(item) && !req.ForkFilter(item.fork)
+		})
+	}
 	rows := make([]CoverageRow, len(expanded))
 	fitTotal := req.Neighborhood.FitCount()
 	anchorIndex := -1
 	var anchorPasses fitPassSet
 	if req.Anchor != nil {
-		anchorIndex = slices.IndexFunc(expanded, func(item expandedRow) bool {
-			return item.frameID == req.Anchor.FrameID && item.size.Name == req.Anchor.Size && item.fork.ID == req.Anchor.ForkID
-		})
+		anchorIndex = slices.IndexFunc(expanded, isAnchor)
 		if anchorIndex < 0 {
 			return CoverageResult{}, fmt.Errorf("coverage anchor frame %q size %q fork %q names no row", req.Anchor.FrameID, req.Anchor.Size, req.Anchor.ForkID)
 		}
