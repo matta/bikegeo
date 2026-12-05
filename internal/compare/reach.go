@@ -289,6 +289,8 @@ func (r FramesetReach) requireValid() {
 	}
 }
 
+func (r FramesetReach) brpRegion() [4]pose.Point { return r.sheetCorners }
+
 // SaddleReachable reports whether the saddle can place BRP at brp exactly,
 // within fitBoundTolMm of the seatpost insertion and rail offset bounds.
 func (r FramesetReach) SaddleReachable(brp pose.Point) bool {

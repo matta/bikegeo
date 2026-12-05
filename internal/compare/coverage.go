@@ -68,27 +68,35 @@ type DirectionalCoverage struct {
 // DynamicWorld, far enough from BB and from each other that the smallest
 // distance offsets leave both distances positive.
 func (r FramesetReach) Cover(neighborhood FitNeighborhood, scenarios []assembly.FitTarget) (FramesetCoverage, error) {
-	return r.cover(neighborhood, scenarios, nil)
+	r.requireValid()
+	centers, err := coverageCenters(neighborhood, scenarios)
+	if err != nil {
+		return FramesetCoverage{}, err
+	}
+	return r.coverCenters(neighborhood, centers, nil), nil
 }
 
-// cover records individual passes only when the caller needs nominal overlap.
-func (r FramesetReach) cover(neighborhood FitNeighborhood, scenarios []assembly.FitTarget, nominalPasses fitPassSet) (FramesetCoverage, error) {
-	r.requireValid()
+func coverageCenters(neighborhood FitNeighborhood, scenarios []assembly.FitTarget) ([]polarCenter, error) {
 	if !neighborhood.Valid() {
-		return FramesetCoverage{}, fmt.Errorf("fit coverage needs a fit neighborhood")
+		return nil, fmt.Errorf("fit coverage needs a fit neighborhood")
 	}
 	if len(scenarios) == 0 {
-		return FramesetCoverage{}, fmt.Errorf("fit coverage needs at least one target scenario")
+		return nil, fmt.Errorf("fit coverage needs at least one target scenario")
 	}
 	centers := make([]polarCenter, len(scenarios))
 	for i, scenario := range scenarios {
 		center, err := newPolarCenter(scenario, neighborhood)
 		if err != nil {
-			return FramesetCoverage{}, fmt.Errorf("target scenario %d: %w", i, err)
+			return nil, fmt.Errorf("target scenario %d: %w", i, err)
 		}
 		centers[i] = center
 	}
-	passed := make([]int, len(scenarios))
+	return centers, nil
+}
+
+// coverCenters records individual passes only when the caller needs nominal overlap.
+func (r FramesetReach) coverCenters(neighborhood FitNeighborhood, centers []polarCenter, nominalPasses fitPassSet) FramesetCoverage {
+	passed := make([]int, len(centers))
 	var nominal scenarioWalk
 	for i, center := range centers {
 		if i == 0 {
@@ -99,7 +107,7 @@ func (r FramesetReach) cover(neighborhood FitNeighborhood, scenarios []assembly.
 		passed[i] = r.walk(neighborhood, center, nil).passed()
 	}
 	saddleMap, directions := r.describe(neighborhood, nominal)
-	return FramesetCoverage{ScenarioPassed: passed, SaddleMap: saddleMap, Directions: directions}, nil
+	return FramesetCoverage{ScenarioPassed: passed, SaddleMap: saddleMap, Directions: directions}
 }
 
 // fitPassSet records one bit per sampled fit so rows can be compared by the
@@ -203,7 +211,7 @@ func (r FramesetReach) describe(n FitNeighborhood, w scenarioWalk) (SaddleMap, D
 		DistanceOffsetsMm: n.SaddleDistances(),
 		HandTotal:         handTotal,
 		Cells:             make([][]SaddleCell, len(n.saddleAngles)),
-		ReachableRegion:   r.sheetCorners,
+		ReachableRegion:   r.brpRegion(),
 	}
 	d := DirectionalCoverage{NominalCenterPasses: w.centerPassed}
 	tally := func(c *DirectionCount, passed, total int) {

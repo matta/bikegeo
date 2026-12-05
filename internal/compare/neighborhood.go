@@ -287,6 +287,10 @@ func (c polarCenter) brp(angleOffset pose.Deg, distanceOffsetMm float64) pose.Po
 	return c.bb.Add(pose.Along(c.saddleHeading.Turn(angleOffset), c.saddleDistanceMm+distanceOffsetMm))
 }
 
+func (c polarCenter) intersectBRPRegion(corners [4]pose.Point) (BRPReach, error) {
+	return intersectBRPCircle(c.bb, c.saddleDistanceMm, c.saddleHeading, corners)
+}
+
 // handOffset returns the BRP → HandGrip displacement moved by a hand distance
 // and angle offset.
 func (c polarCenter) handOffset(distanceOffsetMm float64, angleOffset pose.Deg) pose.Vector {

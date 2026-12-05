@@ -21,6 +21,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
 )
 
 // CoverageRequest is one fit coverage comparison across frames.
@@ -34,6 +35,8 @@ type CoverageRequest struct {
 	// Scenarios are the target fits to cover around; Scenarios[0] is the
 	// nominal target, which orders rows and is mapped for each kept row.
 	Scenarios []assembly.FitTarget
+	// BRPAngleDeltas are nominal saddle landmarks at the target's BRP height.
+	BRPAngleDeltas []pose.Deg
 	// Anchor optionally names an offered (frame, size, fork) build as a
 	// nominal overlap reference. It is covered once and reported in
 	// CoverageResult.Anchor, and never adds or removes a row or joins
@@ -95,6 +98,8 @@ type CoverageRow struct {
 	// SaddleMap and Directions describe the nominal scenario.
 	SaddleMap  SaddleMap
 	Directions DirectionalCoverage
+	BRPReach   BRPReach
+	Landmarks  []BRPLandmark
 
 	sizeIndex int // position of Size in Frame.Sizes for deterministic tie-breaking
 	forkIndex int // position of ForkID in Frame.Forks for deterministic tie-breaking
@@ -142,7 +147,8 @@ func Dominates(a, b []int) bool {
 // then computes frame ranks, splits the filtered rows into Shortlist and
 // Dominated, and prunes Dominated.
 func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
-	if err := req.validate(); err != nil {
+	centers, err := req.validate()
+	if err != nil {
 		return CoverageResult{}, err
 	}
 	expanded := expandRows(req.Frames)
@@ -161,7 +167,7 @@ func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 		}
 		// Workers share this set read-only once the anchor has been covered.
 		anchorPasses = newFitPassSet(fitTotal)
-		covered, err := coverExpandedRow(req, expanded[anchorIndex], anchorPasses)
+		covered, err := coverExpandedRow(req, expanded[anchorIndex], centers, anchorPasses)
 		if err != nil {
 			return CoverageResult{}, err
 		}
@@ -174,7 +180,7 @@ func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 		})
 	}
 	rows := make([]CoverageRow, len(expanded))
-	err := forEachRow(len(expanded), req.Workers, func(i int) error {
+	err = forEachRow(len(expanded), req.Workers, func(i int) error {
 		if isAnchor(expanded[i]) {
 			rows[i] = *anchor
 			return nil
@@ -183,7 +189,7 @@ func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 		if anchorPasses != nil {
 			passes = newFitPassSet(fitTotal)
 		}
-		row, err := coverExpandedRow(req, expanded[i], passes)
+		row, err := coverExpandedRow(req, expanded[i], centers, passes)
 		if err != nil {
 			return err
 		}
@@ -210,31 +216,29 @@ func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 	return result, nil
 }
 
-func (r CoverageRequest) validate() error {
+func (r CoverageRequest) validate() ([]polarCenter, error) {
 	if err := validateFrames(r.Frames); err != nil {
-		return err
+		return nil, err
 	}
 	if err := r.Cockpit.validate(); err != nil {
-		return err
+		return nil, err
 	}
-	if !r.Neighborhood.Valid() {
-		return fmt.Errorf("fit coverage needs a fit neighborhood")
+	centers, err := coverageCenters(r.Neighborhood, r.Scenarios)
+	if err != nil {
+		return nil, err
 	}
-	if len(r.Scenarios) == 0 {
-		return fmt.Errorf("fit coverage needs at least one target scenario")
-	}
-	for i, scenario := range r.Scenarios {
-		if _, err := newPolarCenter(scenario, r.Neighborhood); err != nil {
-			return fmt.Errorf("target scenario %d: %w", i, err)
+	for _, delta := range r.BRPAngleDeltas {
+		if !isFinite(float64(delta)) {
+			return nil, fmt.Errorf("BRP angle delta must be finite, got %v", delta)
 		}
 	}
 	if r.Workers < 0 {
-		return fmt.Errorf("workers must be 0 or more, got %d", r.Workers)
+		return nil, fmt.Errorf("workers must be 0 or more, got %d", r.Workers)
 	}
-	return validatePruning(r.TopPerFrame, r.Top)
+	return centers, validatePruning(r.TopPerFrame, r.Top)
 }
 
-func coverExpandedRow(req CoverageRequest, item expandedRow, nominalPasses fitPassSet) (CoverageRow, error) {
+func coverExpandedRow(req CoverageRequest, item expandedRow, centers []polarCenter, nominalPasses fitPassSet) (CoverageRow, error) {
 	fs, err := item.mate(req.Wheels, req.UpperStackMm, req.MaxSpacersMm)
 	if err != nil {
 		return CoverageRow{}, err
@@ -243,10 +247,11 @@ func coverExpandedRow(req CoverageRequest, item expandedRow, nominalPasses fitPa
 	if err != nil {
 		return CoverageRow{}, item.wrap(err)
 	}
-	coverage, err := reach.cover(req.Neighborhood, req.Scenarios, nominalPasses)
+	brpReach, landmarks, err := reach.describeBRPReach(centers[0], req.Neighborhood, req.BRPAngleDeltas)
 	if err != nil {
 		return CoverageRow{}, item.wrap(err)
 	}
+	coverage := reach.coverCenters(req.Neighborhood, centers, nominalPasses)
 	placed := fs.Place(bounds.Dynamic)
 	travel := fs.ForkTravel()
 	return CoverageRow{
@@ -265,6 +270,8 @@ func coverExpandedRow(req CoverageRequest, item expandedRow, nominalPasses fitPa
 		ScenarioPassed: coverage.ScenarioPassed,
 		SaddleMap:      coverage.SaddleMap,
 		Directions:     coverage.Directions,
+		BRPReach:       brpReach,
+		Landmarks:      landmarks,
 		sizeIndex:      item.sizeIndex,
 		forkIndex:      item.forkIndex,
 	}, nil
