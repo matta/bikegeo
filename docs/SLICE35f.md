@@ -32,7 +32,7 @@ Each `bikegeo coverage` build reports its fork as placed and its handling, so an
 ## Tests
 
 - **Equality with `bikegeo bike`.** For a set of builds, run each build's `bike_query` through `ParseBike` and the bike evaluation, and check that the first ranked build's placement gives the same A2C, offset, trail, BB drop, rear center, and wheelbase within a float tolerance, and the same sag and travel. Cover a suspension fork at its class sag, a fork with a sag override (the measured Fenrir SID), a rigid fork, and a fork with a non-default lower cup or axle setting (the Lithic's two axle settings).
-- **Acceptance values.** The fit audit's pinned pairs read through coverage: catalog SID D1 110 at 15% reads 504.5/44, the Lithic 495/44 and 498/51.5.
+- **Acceptance values.** The pairs `internal/query/fork_a2c_test.go` pins read the same through coverage: `sid_d1_110_sag15`, Matt's measured fork, reads 498/44 at 15% sag, and the Lithic reads 495/44 and 498/51.5. Use the catalog forks; no fixture.
 - **Anchor deltas.** Each build's `handling_vs_anchor` equals its handling minus `anchor.handling`; a selected anchor's own row reads zero; the field is absent without an anchor and always absent on `anchor`.
 - **Help text.** `TestRunCoverageHelp` checks the new output lines.
 - **Negative.** None new: the readout adds no query keys.
