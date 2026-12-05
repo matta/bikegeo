@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 
 	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/parts"
 )
 
 // CoverageRequest is one fit coverage comparison across frames.
@@ -63,14 +65,21 @@ type AnchorOverlap struct {
 	AnchorOnly, BuildOnly, Shared int
 }
 
-// CoverageRow is one distinct (frame, size, fork), with its fork at its class
-// sag, and its fit coverage.
+// CoverageRow is one distinct (frame, size, fork), with its dynamic geometry
+// at seated sag and its fit coverage.
 type CoverageRow struct {
-	FrameID string
-	Size    string
-	ForkID  string
-	SagPct  float64
-	Rigid   bool
+	FrameID      string
+	Size         string
+	ForkID       string
+	Travel       parts.ForkTravel
+	SagPct       float64
+	Rigid        bool
+	A2cMm        float64
+	OffsetMm     float64
+	TrailMm      float64
+	BbDropMm     float64
+	RearCenterMm float64
+	WheelbaseMm  float64
 	// ScenarioPassed counts the passing fits in each scenario, in request order.
 	ScenarioPassed []int
 	// AnchorOverlap is nil when the request has no anchor.
@@ -238,12 +247,21 @@ func coverExpandedRow(req CoverageRequest, item expandedRow, nominalPasses fitPa
 	if err != nil {
 		return CoverageRow{}, item.wrap(err)
 	}
+	placed := fs.Place(bounds.Dynamic)
+	travel := fs.ForkTravel()
 	return CoverageRow{
 		FrameID:        item.frameID,
 		Size:           item.size.Name,
 		ForkID:         item.fork.ID,
-		SagPct:         item.sagPct,
-		Rigid:          !item.fork.Travel.IsSuspension(),
+		Travel:         travel,
+		SagPct:         fs.ForkSagPct(),
+		Rigid:          !travel.IsSuspension(),
+		A2cMm:          placed.EffectiveA2cMm,
+		OffsetMm:       placed.ForkRakeMm,
+		TrailMm:        placed.TrailMm(),
+		BbDropMm:       placed.LeveledBbDropMm(),
+		RearCenterMm:   placed.RearCenterMm(),
+		WheelbaseMm:    placed.WheelbaseMm(),
 		ScenarioPassed: coverage.ScenarioPassed,
 		SaddleMap:      coverage.SaddleMap,
 		Directions:     coverage.Directions,
