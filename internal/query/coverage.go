@@ -81,7 +81,7 @@ type CoverageOverlap struct {
 type CoverageResult struct {
 	FitTotal int             `json:"fit_total"`        // fits sampled per build
 	RowCount int             `json:"row_count"`        // builds selected by the filter, before applying caps
-	Anchor   *CoverageBuild  `json:"anchor,omitempty"` // full anchor build when anchored, regardless of filter or caps
+	Anchor   *CoverageBuild  `json:"anchor,omitempty"` // full anchor build when anchored
 	Builds   []CoverageBuild `json:"builds"`           // kept builds, in readout order
 }
 
