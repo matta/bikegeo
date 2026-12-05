@@ -1,8 +1,17 @@
 # Slice 35d: The anchor as a reference in `bikegeo coverage`
 
-Status: Planned 2026-12-04
+Status: Implemented 2026-12-04; awaiting review
 Implementer: High — changes which rows the coverage core ranks and how it covers the anchor beside the worker pool, and rewrites the readout's anchor and cap rules.
 Review: required — it changes the coverage core's result and the set of rows its dominance and frame ranks cover.
+
+## Implementation handoff
+
+- **Model and date.** Gemini 4 Hydrogen (High), 2026-12-04.
+- **Commits.** `26cf7c8` moves the anchor to `CoverageResult.Anchor` in `internal/compare`, reuses it when selected by `ForkFilter`, reports `query.CoverageBuild` (without `overlap`) in `anchor`, and makes anchored caps uniform in `orderWithAnchor`. This commit updates `bikegeo coverage --help` with the query language semantics and adds the CLI tests.
+- **Deviations.** None (`query.CoverageResult.Anchor` reuses `*CoverageBuild` with `Overlap: nil`, as the plan suggested).
+- **Verification.** `make pre-commit` (`go fix`, `go fmt`, `golangci-lint`, `boundary`, `unsafe-entry`, `md-links`, `go test -v ./...`) and `go test -race ./internal/compare ./internal/query ./cmd/bikegeo` passed. Live CLI checks confirmed `go run ./cmd/bikegeo coverage --help` prints the query roles and anchor rules and `go run ./cmd/bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&fork=rigid&top=1'` prints `row_count: 388`, the full `anchor` object (without `overlap`), and `1` rigid build in `builds`.
+- **Failure evidence.** Temporarily restoring the old `ForkFilter` exemption failed `TestCompareCoverageExcludedAnchorStaysOutOfRanking` (`RowCount = 13, unanchored filtered = 12`); removing the selected-anchor reuse in `forEachRow` failed `TestCompareCoverageSelectedAnchorCoveredOnceAndRankedNormally` (`anchor fork built 3 times across 2 sizes, want once per size`); restoring the cap exception in `orderWithAnchor` failed `TestCoverageAnchoredOrderAndCaps` under `&top=1` and `&top_per_frame=1` by keeping `binary-havok/S` outside the caps. Running `TestRunCoverageHelp` before updating `coverageUsage` failed on the missing role/AND-OR/anchor-reference lines and the two stale anchor sentences.
+- **Open issues.** None.
 
 ## Goal
 

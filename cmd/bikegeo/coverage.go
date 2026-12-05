@@ -20,35 +20,42 @@ Counts passing fits around the nominal target for each catalog frame, size,
 and compatible fork. Prints indented JSON. The query is URL-encoded and may
 start with "?".
 
-Query keys:
-  top_per_frame, top       caps per frame and overall (both default to 0, keep all)
-  post                    seatpost ID
-  fork                    all (default), rigid, suspension, suspension travel in mm,
-                          catalog model ID, or variant ID. Repeat to keep any match.
-  brp_x, brp_y, brp        BRP coordinates (a pair overrides brp=off)
-  grip_x, grip_y, grip     HandGrip coordinates (a pair overrides grip=off)
-  anchor_frame            reference frame ID (supply all three anchor keys together)
-  anchor_size             size on the reference frame
-  anchor_fork             fork_id from a coverage build on the reference frame
+Query keys (each key has one role):
+  Filter (Different filter keys combine with AND; repeats of one key with OR):
+    fork                    all (default), rigid, suspension, suspension travel in mm,
+                            catalog model ID, or variant ID. Repeat to keep any match.
+  Reference (adds anchor and overlap readout fields without adding or removing builds):
+    anchor_frame            reference frame ID (supply all three anchor keys together)
+    anchor_size             size on the reference frame
+    anchor_fork             fork_id from a coverage build on the reference frame
+  Setting (changes how every build is fitted):
+    post                    seatpost ID
+    brp_x, brp_y, brp       BRP coordinates (a pair overrides brp=off)
+    grip_x, grip_y, grip    HandGrip coordinates (a pair overrides grip=off)
+  Limit (cuts the ordered list):
+    top_per_frame, top      caps per frame and overall (both default to 0, keep all)
 
 Both targets are required and default to the Fenrir fit. Coordinates use mm
 from BB (+X forward, +Y up). Each fork sits at its own seated sag.
 
 Output:
   fit_total                fits sampled around the target for every build
-  row_count                builds covered before the caps
-  anchor                   the anchor's frame_id, size, fork_id and fit_count
+  row_count                builds selected by the filter, before the caps
+  anchor                   full build readout for the reference (omits overlap),
+                           always reported when anchored regardless of filter or caps
   builds[].fit_count       sampled fits the build reaches
   builds[].bike_query      query that rebuilds the build in bikegeo bike
   builds[].overlap         with an anchor: anchor_only, build_only and shared,
                            the fits only the anchor, only the build, or both reach
 
-Without an anchor, most fits sort first. All builds tied for the most fits
-are kept, so top=1 can return multiple builds.
-With an anchor, fewest anchor-only fits sort first, with the unanchored order
-breaking ties, and the caps apply in that order. The anchor stays in the list
-even when its fork falls outside the filter. It takes a cap slot only when
-its position falls within the caps.
+Ordering and anchor rules:
+  Without an anchor, most fits sort first. All builds tied for the most fits
+  are kept, so top=1 can return multiple builds.
+  With an anchor, fewest anchor-only fits sort first, with the unanchored order
+  breaking ties, and the caps apply uniformly in that order.
+  The anchor is a reference reported in anchor.
+  It appears in builds only when the filter selects it (and the caps keep it),
+  as an ordinary row with anchor_only 0 taking a cap slot by its position.
 
 Examples:
   bikegeo coverage

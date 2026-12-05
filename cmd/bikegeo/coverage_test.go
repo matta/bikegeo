@@ -269,10 +269,45 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 	}
 }
 
+func buildKeys(builds []query.CoverageBuild) []string {
+	keys := make([]string, len(builds))
+	for i, b := range builds {
+		keys[i] = b.FrameID + "/" + b.Size + "/" + b.ForkID
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func TestRunCoverageAnchorNeverChangesSelectedBuilds(t *testing.T) {
+	for _, filter := range []string{"", "&fork=rigid"} {
+		t.Run("filter="+filter, func(t *testing.T) {
+			unanchored := runCoverageJSON(t, coverageAnchorFit+filter)
+			anchored := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+filter)
+			if anchored.RowCount != unanchored.RowCount {
+				t.Errorf("anchored RowCount = %d, unanchored = %d", anchored.RowCount, unanchored.RowCount)
+			}
+			if got, want := buildKeys(anchored.Builds), buildKeys(unanchored.Builds); !slices.Equal(got, want) {
+				t.Errorf("anchored builds = %v, unanchored = %v", got, want)
+			}
+		})
+	}
+}
+
 func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
+	unfiltered := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor)
+	if unfiltered.Anchor == nil {
+		t.Fatal("unfiltered anchored coverage omitted anchor")
+	}
+	unfilteredOverlap := make(map[string]query.CoverageOverlap)
+	for _, build := range unfiltered.Builds {
+		if build.Overlap != nil {
+			unfilteredOverlap[build.FrameID+"/"+build.Size+"/"+build.ForkID] = *build.Overlap
+		}
+	}
+
 	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&fork=rigid")
-	if result.Anchor == nil || result.Anchor.FrameID != "otso-fenrir-stainless" || result.Anchor.Size != "L" || result.Anchor.ForkID != coverageSuspension {
-		t.Fatalf("anchor = %+v, want the full SID reference build", result.Anchor)
+	if result.Anchor == nil || *result.Anchor != *unfiltered.Anchor {
+		t.Fatalf("anchor = %+v, want unfiltered anchor %+v", result.Anchor, unfiltered.Anchor)
 	}
 	// M and L each offer the rigid fork; the excluded SID anchor stays out of builds.
 	if result.RowCount != 2 || len(result.Builds) != 2 {
@@ -282,6 +317,58 @@ func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
 		if !build.Rigid || build.ForkID == coverageSuspension {
 			t.Errorf("unexpected build in rigid-only result: %+v", build)
 		}
+		key := build.FrameID + "/" + build.Size + "/" + build.ForkID
+		want := unfilteredOverlap[key]
+		if build.Overlap == nil || *build.Overlap != want {
+			t.Errorf("%s overlap = %+v, want unfiltered %+v", key, build.Overlap, want)
+		}
+	}
+}
+
+func TestRunCoverageForkFilterSelectsAnchor(t *testing.T) {
+	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&fork=100")
+	if result.Anchor == nil || result.Anchor.FrameID != "otso-fenrir-stainless" || result.Anchor.Size != "L" || result.Anchor.ForkID != coverageSuspension {
+		t.Fatalf("anchor = %+v, want full SID reference build", result.Anchor)
+	}
+	anchorRows := 0
+	for _, build := range result.Builds {
+		if build.FrameID == result.Anchor.FrameID && build.Size == result.Anchor.Size && build.ForkID == result.Anchor.ForkID {
+			anchorRows++
+			if build.Overlap == nil || *build.Overlap != (query.CoverageOverlap{Shared: result.Anchor.FitCount}) {
+				t.Errorf("selected anchor overlap = %+v, want %d shared and zero exclusive", build.Overlap, result.Anchor.FitCount)
+			}
+		}
+	}
+	if anchorRows != 1 {
+		t.Errorf("selected anchor appeared %d times in builds, want 1", anchorRows)
+	}
+}
+
+func TestRunCoverageAnchorCapsAreUniform(t *testing.T) {
+	// Anchor on size M with the rigid fork, which does not place first under
+	// coverageFit, so top=1 drops it from builds while keeping it in anchor.
+	const anchor = coverageAnchorFrame + "&anchor_size=M&anchor_fork=" + coverageRigidFork
+	unbounded := runCoverageJSON(t, coverageFit+"&"+anchor)
+	if unbounded.Anchor == nil || unbounded.Anchor.Size != "M" || unbounded.Anchor.ForkID != coverageRigidFork {
+		t.Fatalf("unbounded anchor = %+v, want Fenrir M rigid", unbounded.Anchor)
+	}
+	if len(unbounded.Builds) < 2 {
+		t.Fatalf("fixture returned %d builds, want at least 2", len(unbounded.Builds))
+	}
+	first := unbounded.Builds[0]
+	if first.FrameID == unbounded.Anchor.FrameID && first.Size == unbounded.Anchor.Size && first.ForkID == unbounded.Anchor.ForkID {
+		t.Fatalf("fixture puts anchor first (%+v); need an anchor outside top=1", first)
+	}
+
+	capped := runCoverageJSON(t, coverageFit+"&"+anchor+"&top=1")
+	if len(capped.Builds) != 1 {
+		t.Fatalf("anchored top=1 returned %d builds, want 1", len(capped.Builds))
+	}
+	if capped.Builds[0].FrameID == capped.Anchor.FrameID && capped.Builds[0].Size == capped.Anchor.Size && capped.Builds[0].ForkID == capped.Anchor.ForkID {
+		t.Errorf("anchored top=1 kept the out-of-cap anchor in builds: %+v", capped.Builds[0])
+	}
+	if capped.Anchor == nil || *capped.Anchor != *unbounded.Anchor {
+		t.Errorf("capped anchor = %+v, want %+v", capped.Anchor, unbounded.Anchor)
 	}
 }
 
@@ -314,13 +401,25 @@ func TestRunCoverageHelp(t *testing.T) {
 		t.Error("coverage help omits the exception to the top cap for tied leaders")
 	}
 	for _, text := range []string{
+		"each key has one role",
+		"Different filter keys combine with AND; repeats of one key with OR",
 		"all (default), rigid, suspension, suspension travel in mm",
 		"catalog model ID, or variant ID",
 		"Repeat to keep any match",
-		"even when its fork falls outside the filter",
+		"anchor                   full build readout",
+		"The anchor is a reference reported in anchor",
+		"It appears in builds only when the filter selects it",
 	} {
 		if !strings.Contains(stdout, text) {
 			t.Errorf("coverage help omits %q", text)
+		}
+	}
+	for _, stale := range []string{
+		"even when its fork falls outside the filter",
+		"takes a cap slot only when",
+	} {
+		if strings.Contains(stdout, stale) {
+			t.Errorf("coverage help still contains old anchor wording %q", stale)
 		}
 	}
 }
@@ -346,6 +445,8 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 		{[]string{"brp_x=-1.7e308&brp_y=700&grip_x=1.7e308&grip_y=700"}, "BRP to HandGrip distance must be finite"},
 		{[]string{"top=1", "top=2"}, "Usage: bikegeo coverage [query]"},
 		{[]string{coverageAnchorFrame}, "anchor_size"},
+		{[]string{"anchor_frame=missing&" + coverageAnchorSize + "&" + coverageAnchorFork}, "anchor_frame"},
+		{[]string{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor_fork=missing"}, "anchor_fork"},
 	} {
 		code, stdout, stderr := runCLI(append([]string{"coverage"}, test.args...)...)
 		if code != 2 || stdout != "" || !strings.Contains(stderr, test.want) {
