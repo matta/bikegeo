@@ -80,6 +80,7 @@ Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review,
   - **Order:** sorts the rows.
   - **Limit:** cuts the sorted rows.
 - **Report what the query specifies:** every reported figure holds for the build as the query specifies it. A figure that assumes a different part or setting belongs to a second query, not a field.
+- **No nulls in readouts:** when a figure's presence depends on the computed result, model the alternatives as an object whose `status` names its case and that carries only that case's fields. Fields present only because of a query key need no `status`.
 - **Use the coordinates the motion follows:** name and measure an input or reported quantity in the coordinates its physical motion follows. Saddle fore-aft at a fixed BRP height moves on a circle about BB, so it is an angle about BB, not horizontal millimeters. Measurements keep the Cartesian form they are taken in.
 
 ## Frame Datasets
