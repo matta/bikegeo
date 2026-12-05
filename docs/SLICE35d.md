@@ -38,7 +38,7 @@ This replaces the 2026-12-04 choice that an anchor "survives the filter" as a co
   - `rankCoverage` sees only the filtered rows, so `RowCount`, dominance, `DominatedBy` and frame ranks never involve an anchor the filter excluded. An anchor that names no expanded row is still an error.
   - Doc comments on `CoverageRequest.Anchor`, `ForkFilter`, `CoverageResult` and `CompareCoverage` state these rules.
 - **Readout.**
-  - `CoverageResult.Anchor` in `internal/query` reports the anchor with the build fields (`frame_id`, `size`, `fork_id`, `sag_pct`, `rigid`, `fit_count`, `bike_query`), reusing `CoverageBuild` if that reads cleanly. Default, unless Matt vetoes: the anchor object omits `overlap`, since it is the reference itself.
+  - `CoverageResult.Anchor` in `internal/query` reports the anchor with the build fields (`frame_id`, `size`, `fork_id`, `sag_pct`, `rigid`, `fit_count`, `bike_query`), reusing `CoverageBuild` if that reads cleanly. The anchor object omits `overlap` (Matt confirmed 2026-12-04): against itself it is always zero anchor-only, zero build-only and all shared, which its `fit_count` already says.
   - `orderWithAnchor` applies the caps uniformly. The exception that keeps the anchor outside the caps goes, since its `bike_query` now lives in the `anchor` object.
   - `row_count` counts the builds the filter selected, before the caps.
   - The one-role-per-key rule and the AND/OR rule go in `ParseCoverage`'s doc comment, where the keys are parsed.
