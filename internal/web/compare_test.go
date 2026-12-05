@@ -242,7 +242,7 @@ func TestCompareDefaultPage(t *testing.T) {
 	}
 
 	configsText := doc.Find(`[data-summary="configs"]`).Text()
-	for _, want := range []string{"6", "4494"} {
+	for _, want := range []string{"6", "builds evaluated"} {
 		if !strings.Contains(configsText, want) {
 			t.Errorf("configs summary %q missing %q", configsText, want)
 		}

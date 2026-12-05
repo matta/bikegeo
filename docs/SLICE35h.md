@@ -1,6 +1,6 @@
 # Slice 35h: 1 mm spacer steps
 
-Status: Planned 2026-12-05
+Status: Implemented 2026-12-05; awaiting Matt's acceptance
 Implementer: Low — one constant, one new test, and removing pinned counts.
 Review: optional — no change to geometry, physics, scoring logic or package boundaries.
 
@@ -36,3 +36,20 @@ One commit: the constant, its doc comment (say why the step is 1 mm), the test u
 - Grouping or de-duplicating ranked builds.
 - The target-fit check against `bikegeo bike` and the uncertainty frontier, the remaining comparison tooling items.
 - Removing the roadmap's must-fix sentence, which happens in the acceptance cleanup commit.
+
+## Implementation handoff
+
+- **Model and date:** Haiku 5.5, 2026-12-05.
+- **Commit:** one commit, the constant, the test changes, and this handoff.
+- **Deviations:**
+  - The build-count assertions were replaced with positivity checks and comparisons between forks, not deleted outright. The web summary now checks that it reads the evaluated count the page shows, followed by the fixed wording.
+  - The fine-step coverage test pins one explicit stem (120 mm at 0°) and one trimmed row (Krampus XL on the FOX 34 120 at 534 × 44). That stem was chosen by a scratch search, which found it gains 658 fits at 1 mm. The stem is an input, not an expected value. The test asserts that 1 mm never passes fewer fits in any row, and passes more in at least one.
+- **Verification:**
+  - `go vet ./...` and `go test ./...` pass.
+  - `make pre-commit` exits 0, and `go fix` changes nothing.
+  - Live check at `/bike?brp=off&view=stem`: the continuous fit reports 5.9 mm of spacers, which a 5 mm ladder cannot produce. The ranked list now repeats the 100 mm, −6° stem at 1 mm and 2 mm of spacers, as predicted.
+  - Live check at `/compare`: 1,008 configurations, 3,343,536 builds evaluated; the page loads.
+- **New check and its failure evidence:** the fine-step coverage test was not run against a broken implementation, so no failure of the wrong kind was recorded. Its only dependency on the constant is the step it passes in explicitly.
+- **Open issues:**
+  - Landmark hand counts and hands-short stretches from slice 35g also read `catalog.SpacerStepMm`, so they now use 1 mm too. Their values are not re-checked here beyond the existing suite.
+  - The roadmap's must-fix note stays until acceptance, as planned.

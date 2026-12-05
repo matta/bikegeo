@@ -328,8 +328,9 @@ func TestCatalogDefaultsAndLookups(t *testing.T) {
 		t.Errorf("SeatpostByID(missing) ok = true, want false")
 	}
 
-	if catalog.SpacerStepMm != 5.0 {
-		t.Errorf("SpacerStepMm = %v, want 5", catalog.SpacerStepMm)
+	// Real steerer spacers come in 1 mm steps; see the roadmap's "One fit" rule.
+	if catalog.SpacerStepMm != 1.0 {
+		t.Errorf("SpacerStepMm = %v, want 1 mm to match real spacers", catalog.SpacerStepMm)
 	}
 
 	stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, catalog.DefaultStemLengthMm, catalog.DefaultStemAngleDeg)

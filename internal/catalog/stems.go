@@ -258,11 +258,13 @@ func StemOptions() []scoring.StemOption {
 	return out
 }
 
-// SpacerStepMm is the steerer spacer increment build fitting enumerates.
+// SpacerStepMm is the steerer spacer increment build fitting enumerates. It is
+// 1 mm to match real steerer spacers, which come in 1 mm steps, so a fit that
+// needs a 7 mm stack is found rather than missed at the next 5 mm stack.
 // The default stem clamp height (40 mm), length/angle (60 mm, -6°), spacer
 // stack (20 mm), and continuous-fit length range (40–130 mm) are illustrative.
 const (
-	SpacerStepMm             = 5.0
+	SpacerStepMm             = 1.0
 	DefaultSpacersMm         = 20.0
 	DefaultStemClampHeightMm = 40.0
 	DefaultStemLengthMm      = 60.0

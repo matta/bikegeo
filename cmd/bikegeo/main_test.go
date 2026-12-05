@@ -148,8 +148,8 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if r.PostID != "redshift_shockstop_pro" {
 		t.Errorf("PostID %q", r.PostID)
 	}
-	if r.RowCount != 1 || r.Evaluated != 749 || len(r.Rows) != 1 {
-		t.Fatalf("RowCount %d, Evaluated %d, %d rows; want 1, 749, 1", r.RowCount, r.Evaluated, len(r.Rows))
+	if r.RowCount != 1 || len(r.Rows) != 1 {
+		t.Fatalf("RowCount %d, %d rows; want 1, 1", r.RowCount, len(r.Rows))
 	}
 	row := r.Rows[sag20Row(t, r)]
 	if row.FrameID != "surly-krampus" || row.Size != "XL" || row.ForkID != "fox34_120-534x44" || row.SagPct != 20 {
@@ -352,8 +352,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	target := catalog.DefaultBrpTarget()
 	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, target.X()-r.Placement.Saddle.BRP.Origin.X, 1e-9)
 	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, target.Y()-r.Placement.Saddle.BRP.Origin.Y, 1e-9)
-	if r.Builds == nil || r.Builds.Evaluated != 749 || len(r.Builds.Builds) != 5 {
-		t.Fatalf("Builds = %+v, want 749 evaluated, 5 builds", r.Builds)
+	if r.Builds == nil || r.Builds.Evaluated == 0 || len(r.Builds.Builds) != 5 {
+		t.Fatalf("Builds = %+v, want some evaluated, 5 builds", r.Builds)
 	}
 	if r.Placement.Frameset.HeadTubeTop.Origin == (struct{ X, Y float64 }{}) || r.Placement.Saddle.BRP.Origin == (struct{ X, Y float64 }{}) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
