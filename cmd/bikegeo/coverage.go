@@ -30,14 +30,22 @@ Query keys:
   anchor_fork             fork_id from a coverage build on the reference frame
 
 Both targets are required and default to the Fenrir fit. Coordinates use mm
-from BB (+X forward, +Y up).
+from BB (+X forward, +Y up). Each fork sits at its own seated sag.
+
+Output:
+  fit_total                fits sampled around the target for every build
+  row_count                builds covered before the caps
+  anchor                   the anchor's frame_id, size, fork_id and fit_count
+  builds[].fit_count       sampled fits the build reaches
+  builds[].bike_query      query that rebuilds the build in bikegeo bike
+  builds[].overlap         with an anchor: anchor_only, build_only and shared,
+                           the fits only the anchor, only the build, or both reach
+
 Without an anchor, most fits sort first. All builds tied for the most fits
 are kept, so top=1 can return multiple builds.
-With an anchor, overlap counts the nominal fits only the anchor reaches,
-only the build reaches, and both reach. Fewest anchor-only fits sort first,
-with the unanchored order breaking ties. Caps apply in that order. The anchor
-is included even when its ranked position falls outside the caps.
-Pass a build's bike_query to bikegeo bike to fit it.
+With an anchor, fewest anchor-only fits sort first, with the unanchored order
+breaking ties, and the caps apply in that order. The anchor is always listed;
+it takes a cap slot only when its position falls within the caps.
 
 Examples:
   bikegeo coverage

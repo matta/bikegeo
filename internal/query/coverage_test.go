@@ -3,6 +3,7 @@ package query_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/catalog"
@@ -51,21 +52,107 @@ func TestParseCoverageDefaults(t *testing.T) {
 	}
 }
 
-const (
-	coverageAnchorFrame = "anchor_frame=otso-fenrir-stainless"
-	coverageAnchorSize  = "anchor_size=L"
-	coverageAnchorFork  = "anchor_fork=lithic_carbon_mountain-495x44"
-)
+// coverageAnchor is a catalog build to anchor on, found rather than named so
+// catalog changes don't break the parser tests.
+type coverageAnchor struct {
+	frame, size, fork string
+	// modelID names the anchor fork's model, which isn't itself a variant
+	// the frame offers; otherFrameFork is a variant only other frames offer.
+	modelID, otherFrameFork string
+}
+
+func findCoverageAnchor(t *testing.T) coverageAnchor {
+	t.Helper()
+	frames := catalog.Frames()
+	for _, frame := range frames {
+		var offered []string
+		for _, opt := range frame.ForkOptions() {
+			offered = append(offered, opt.ID())
+		}
+		for _, opt := range frame.ForkOptions() {
+			if slices.Contains(offered, opt.Fork.ID) {
+				continue
+			}
+			for _, other := range frames {
+				for _, otherOpt := range other.ForkOptions() {
+					if !slices.Contains(offered, otherOpt.ID()) {
+						return coverageAnchor{frame.ID, frame.Sizes[0].Name, opt.ID(), opt.Fork.ID, otherOpt.ID()}
+					}
+				}
+			}
+		}
+	}
+	t.Fatal("catalog has no frame with a fork model distinct from its variants and a fork it doesn't offer")
+	return coverageAnchor{}
+}
+
+func (a coverageAnchor) frameKey() string { return "anchor_frame=" + a.frame }
+func (a coverageAnchor) sizeKey() string  { return "anchor_size=" + a.size }
+func (a coverageAnchor) forkKey() string  { return "anchor_fork=" + a.fork }
+func (a coverageAnchor) query() string    { return a.frameKey() + "&" + a.sizeKey() + "&" + a.forkKey() }
 
 func TestParseCoverageAnchor(t *testing.T) {
-	parsed := mustParseCoverage(t, coverageAnchorFrame+"&"+coverageAnchorSize+"&"+coverageAnchorFork+"&top=5&top_per_frame=2")
+	anchor := findCoverageAnchor(t)
+	parsed := mustParseCoverage(t, anchor.query()+"&top=5&top_per_frame=2")
 	request := parsed.Request
-	want := compare.RowKey{FrameID: "otso-fenrir-stainless", Size: "L", ForkID: "lithic_carbon_mountain-495x44"}
+	want := compare.RowKey{FrameID: anchor.frame, Size: anchor.size, ForkID: anchor.fork}
 	if request.Anchor == nil || *request.Anchor != want {
 		t.Errorf("anchor = %+v, want %+v", request.Anchor, want)
 	}
 	if request.Top != 0 || request.TopPerFrame != 0 {
 		t.Errorf("anchored core caps = %d overall, %d per frame; want all candidates available to the readout", request.Top, request.TopPerFrame)
+	}
+}
+
+// TestCoverageAnchoredOrderAndCaps resolves synthetic rows, given in the
+// core's most-fits-first order, so the expected orders below are worked by
+// hand from the anchored rule: fewest anchor-only fits first, ties in input
+// order, caps applied in that order, and the anchor kept outside the caps.
+func TestCoverageAnchoredOrderAndCaps(t *testing.T) {
+	anchor := findCoverageAnchor(t)
+	row := func(frameID, size string, fits, anchorOnly int) compare.CoverageRow {
+		return compare.CoverageRow{
+			FrameID: frameID, Size: size, ForkID: anchor.fork,
+			ScenarioPassed: []int{fits},
+			AnchorOverlap:  &compare.AnchorOverlap{AnchorOnly: anchorOnly, Shared: fits},
+		}
+	}
+	superset := row(anchor.frame, "superset", 95, 0)
+	misses := row("frame-b", "misses", 90, 5)
+	anchorRow := row(anchor.frame, anchor.size, 80, 0)
+	narrow := row("frame-b", "narrow", 70, 0)
+	far := row("frame-c", "far", 60, 5)
+	core := compare.CoverageResult{
+		Shortlist: []compare.CoverageRow{superset},
+		Dominated: []compare.CoverageRow{misses, anchorRow, narrow, far},
+		RowCount:  5,
+	}
+	for _, test := range []struct {
+		caps string
+		want []compare.CoverageRow
+	}{
+		{"", []compare.CoverageRow{superset, anchorRow, narrow, misses, far}},
+		{"&top=1", []compare.CoverageRow{superset, anchorRow}},
+		{"&top=2", []compare.CoverageRow{superset, anchorRow}},
+		{"&top_per_frame=1", []compare.CoverageRow{superset, anchorRow, narrow, far}},
+	} {
+		t.Run(test.caps, func(t *testing.T) {
+			result := mustParseCoverage(t, anchor.query()+test.caps).ResolveResult(core)
+			var got, want []string
+			for _, build := range result.Builds {
+				got = append(got, build.FrameID+"/"+build.Size)
+			}
+			for _, row := range test.want {
+				want = append(want, row.FrameID+"/"+row.Size)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("builds = %v, want %v", got, want)
+			}
+			wantAnchor := query.CoverageAnchor{FrameID: anchor.frame, Size: anchor.size, ForkID: anchor.fork, FitCount: 80}
+			if result.Anchor == nil || *result.Anchor != wantAnchor {
+				t.Errorf("anchor = %+v, want %+v", result.Anchor, wantAnchor)
+			}
+		})
 	}
 }
 
@@ -112,6 +199,7 @@ func TestParseCoverageUsesCompareHardware(t *testing.T) {
 }
 
 func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
+	anchor := findCoverageAnchor(t)
 	for _, test := range []struct{ raw, field string }{
 		{"fork=basis", "fork"},
 		{"top=1&top=2", "top"},
@@ -121,18 +209,18 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 		{"brp_x=bad&brp_y=700", "brp_x"},
 		{"brp=off", "brp"},
 		{"grip=off", "grip"},
-		{coverageAnchorFrame, "anchor_size"},
-		{coverageAnchorSize, "anchor_frame"},
-		{coverageAnchorFork, "anchor_frame"},
-		{coverageAnchorSize + "&" + coverageAnchorFork, "anchor_frame"},
-		{coverageAnchorFrame + "&" + coverageAnchorFork, "anchor_size"},
-		{coverageAnchorFrame + "&" + coverageAnchorSize, "anchor_fork"},
-		{"anchor_frame=unknown&" + coverageAnchorSize + "&" + coverageAnchorFork, "anchor_frame"},
-		{coverageAnchorFrame + "&anchor_size=unknown&" + coverageAnchorFork, "anchor_size"},
-		{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor_fork=surly_krampus_483", "anchor_fork"},
-		{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor_fork=lithic_carbon_mountain", "anchor_fork"},
-		{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor_fork=+", "anchor_fork"},
-		{coverageAnchorFrame + "&" + coverageAnchorSize + "&" + coverageAnchorFork + "&" + coverageAnchorFork, "anchor_fork"},
+		{anchor.frameKey(), "anchor_size"},
+		{anchor.sizeKey(), "anchor_frame"},
+		{anchor.forkKey(), "anchor_frame"},
+		{anchor.sizeKey() + "&" + anchor.forkKey(), "anchor_frame"},
+		{anchor.frameKey() + "&" + anchor.forkKey(), "anchor_size"},
+		{anchor.frameKey() + "&" + anchor.sizeKey(), "anchor_fork"},
+		{"anchor_frame=unknown&" + anchor.sizeKey() + "&" + anchor.forkKey(), "anchor_frame"},
+		{anchor.frameKey() + "&anchor_size=unknown&" + anchor.forkKey(), "anchor_size"},
+		{anchor.frameKey() + "&" + anchor.sizeKey() + "&anchor_fork=" + anchor.otherFrameFork, "anchor_fork"},
+		{anchor.frameKey() + "&" + anchor.sizeKey() + "&anchor_fork=" + anchor.modelID, "anchor_fork"},
+		{anchor.frameKey() + "&" + anchor.sizeKey() + "&anchor_fork=+", "anchor_fork"},
+		{anchor.query() + "&" + anchor.forkKey(), "anchor_fork"},
 	} {
 		t.Run(test.raw, func(t *testing.T) {
 			_, err := query.ParseCoverage(mustParseQuery(t, test.raw))

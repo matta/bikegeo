@@ -200,9 +200,13 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	return CoverageResult{FitTotal: result.FitTotal, RowCount: result.RowCount, Builds: builds, Anchor: anchor}
 }
 
+// orderWithAnchor sorts rows by the anchor's fits each build misses, fewest
+// first, and applies the readout caps in that order. An anchor stands for a
+// position the rider rides or might settle on, so a build that loses fewer of
+// its fits is the safer replacement, whatever its total. The stable sort keeps
+// the core's most-fits-first order among builds that miss equally many. The
+// anchor is kept even outside the caps so its bike_query stays available.
 func (c Coverage) orderWithAnchor(rows []compare.CoverageRow) ([]compare.CoverageRow, *CoverageAnchor) {
-	// Preserve the core's fit-count and identity tie-breaks where builds
-	// preserve the same number of the anchor's fits.
 	slices.SortStableFunc(rows, func(left, right compare.CoverageRow) int {
 		return cmp.Compare(left.AnchorOverlap.AnchorOnly, right.AnchorOverlap.AnchorOnly)
 	})

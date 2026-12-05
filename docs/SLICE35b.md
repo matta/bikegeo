@@ -64,3 +64,13 @@ Each commit passes `make pre-commit`.
 - The `fork` filter and keeping an anchor the filter would exclude.
 - Saddle range, landmarks and hand shortfall.
 - Any change to `/compare` or the web.
+
+### Review (Claude Opus 5.5, 2026-12-04)
+
+Ready for acceptance once the uncommitted review fixes below are committed. Diff-only review of `549d7d6..550a474` against the plan. The core and query code is correct: the anchor is covered first and its set of passing fits shared read-only, each row's set is dropped after counting, the overlap identities hold, and the anchored sort is stable over the core's order.
+
+- **Fixed: tests depended on catalog geometry.** `TestRunCoverageAnchorOrder` and `TestRunCoverageAnchorSurvivesCaps` needed the real Fenrir rows at a hand-picked target to fall in a particular order. One required the rigid L to lead and the anchor to come second. Any Fenrir, SID or default-hardware change could break them without a bug. Replaced by `TestCoverageAnchoredOrderAndCaps` in `internal/query`, which passes synthetic rows to `ResolveResult` and checks orders worked out by hand from the rule. Failure evidence: keeping the anchor only within the caps failed `top=1` and `top_per_frame=1`; sorting by fit count failed the uncapped order; letting the anchor skip its cap slot failed `top=2`.
+- **Fixed: parser tests named catalog IDs.** `TestParseCoverageAnchor` and the anchor rejections now find their frame, size, fork, model ID and other frame's fork in the catalog, instead of naming the Fenrir, Lithic and Krampus entries.
+- **Fixed: repeated rejection cases.** The CLI rejection test repeated all nine parser anchor cases. It keeps one, which shows that an anchor input error exits 2.
+- **Fixed: README held command help and rationale.** The CLI section now gives each command one sentence. `bikegeo coverage --help` lists the output fields and the anchored order, and the reason for that order is in `orderWithAnchor`'s doc comment.
+- **Left as is:** the core overlap test's fixture uses test-only frames, so catalog changes can't break it. The CLI tests' `coverageFrames` fixture from Slice 35a still names Fenrir fork IDs, but only to pick rows. Its remaining assertions are relationships: anchor overlap equals its own fit count, `bike_query` round trips, and JSON key names, which are a contract.

@@ -144,66 +144,6 @@ func TestRunCoverageAnchorReportsReferenceBuild(t *testing.T) {
 	}
 }
 
-func TestRunCoverageAnchorOrder(t *testing.T) {
-	for _, test := range []struct {
-		name, fit, anchor string
-		wantReordered     bool
-	}{
-		{"overlap before fit count", coverageAnchorFit, coverageAnchor, true},
-		{"ties preserve unanchored order", coverageFit, coverageAnchorFrame + "&anchor_size=M&" + coverageAnchorFork, false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			unanchored := runCoverageJSON(t, test.fit)
-			anchored := runCoverageJSON(t, test.fit+"&"+test.anchor)
-			if len(anchored.Builds) != len(unanchored.Builds) || len(anchored.Builds) < 2 {
-				t.Fatalf("anchored and unanchored runs should keep all fixture builds, got %d and %d", len(anchored.Builds), len(unanchored.Builds))
-			}
-			positions := make(map[string]int)
-			for index, build := range unanchored.Builds {
-				positions[build.BikeQuery] = index
-			}
-			var reordered, tied bool
-			for index := 1; index < len(anchored.Builds); index++ {
-				previous, current := anchored.Builds[index-1], anchored.Builds[index]
-				if previous.Overlap == nil || current.Overlap == nil {
-					t.Fatal("anchored builds must report overlap")
-				}
-				sameLoss := previous.Overlap.AnchorOnly == current.Overlap.AnchorOnly
-				aheadWithoutAnchor := positions[current.BikeQuery] < positions[previous.BikeQuery]
-				if previous.Overlap.AnchorOnly > current.Overlap.AnchorOnly || (sameLoss && aheadWithoutAnchor) {
-					t.Errorf("build %d has overlap %+v and unanchored position %d before build %d with overlap %+v and unanchored position %d",
-						index-1, previous.Overlap, positions[previous.BikeQuery], index, current.Overlap, positions[current.BikeQuery])
-				}
-				reordered = reordered || aheadWithoutAnchor
-				tied = tied || (sameLoss && previous.FitCount == current.FitCount)
-			}
-			if test.wantReordered && !reordered {
-				t.Error("fixture should place a lower-coverage build ahead because it preserves more of the anchor's fits")
-			}
-			if !test.wantReordered && (!tied || reordered) {
-				t.Error("fixture should exercise tied builds in unanchored order")
-			}
-		})
-	}
-}
-
-func TestRunCoverageAnchorSurvivesCaps(t *testing.T) {
-	raw := coverageAnchorFit + "&" + coverageAnchor
-	full := runCoverageJSON(t, raw)
-	if len(full.Builds) < 3 || full.Builds[0].Size != "L" || full.Builds[0].ForkID != coverageRigidFork || full.Builds[1].ForkID != coverageSuspension {
-		t.Fatal("fixture needs a non-anchor first, then the anchor, with more builds following")
-	}
-	for _, capQuery := range []string{"top=1", "top_per_frame=1"} {
-		t.Run(capQuery, func(t *testing.T) {
-			result := runCoverageJSON(t, raw+"&"+capQuery)
-			if result.RowCount != full.RowCount || len(result.Builds) != 2 ||
-				result.Builds[0].BikeQuery != full.Builds[0].BikeQuery || result.Builds[1].BikeQuery != full.Builds[1].BikeQuery {
-				t.Errorf("got %d total rows and builds %+v, want %d rows with the anchored leader and the anchor kept", result.RowCount, result.Builds, full.RowCount)
-			}
-		})
-	}
-}
-
 func TestRunCoverageKeepsCoreRowsInOrder(t *testing.T) {
 	const raw = coverageFit + "&top=2&top_per_frame=2"
 	values, err := url.ParseQuery(raw)
@@ -323,14 +263,6 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 		{[]string{"brp_x=-1.7e308&brp_y=700&grip_x=1.7e308&grip_y=700"}, "BRP to HandGrip distance must be finite"},
 		{[]string{"top=1", "top=2"}, "Usage: bikegeo coverage [query]"},
 		{[]string{coverageAnchorFrame}, "anchor_size"},
-		{[]string{coverageAnchorSize}, "anchor_frame"},
-		{[]string{coverageAnchorFork}, "anchor_frame"},
-		{[]string{coverageAnchorSize + "&" + coverageAnchorFork}, "anchor_frame"},
-		{[]string{coverageAnchorFrame + "&" + coverageAnchorFork}, "anchor_size"},
-		{[]string{coverageAnchorFrame + "&" + coverageAnchorSize}, "anchor_fork"},
-		{[]string{"anchor_frame=unknown&" + coverageAnchorSize + "&" + coverageAnchorFork}, "anchor_frame"},
-		{[]string{coverageAnchorFrame + "&anchor_size=unknown&" + coverageAnchorFork}, "anchor_size"},
-		{[]string{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor_fork=surly_krampus_483"}, "anchor_fork"},
 	} {
 		code, stdout, stderr := runCLI(append([]string{"coverage"}, test.args...)...)
 		if code != 2 || stdout != "" || !strings.Contains(stderr, test.want) {
