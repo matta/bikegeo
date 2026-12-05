@@ -1,8 +1,17 @@
 # Slice 35c: Fork filter in `bikegeo coverage`
 
-Status: Planned 2026-12-04
+Status: Implemented 2026-12-04; awaiting Matt's acceptance
 Implementer: Medium — specified parsing and selection in the query layer and CLI wiring; no new math and no change to the coverage core.
 Review: optional — it narrows which builds the existing walk covers and changes no fit, score or order.
+
+## Implementation handoff
+
+- **Model and date.** Codex (GPT-6), 2026-12-04.
+- **Commits.** `5d13683` parses and applies the filter. This commit documents the filter in CLI help and adds CLI tests.
+- **Deviation.** The parsed fork filter travels with the coverage request and applies to expanded builds before fitting. The engine pairs each frame size with every offered fork, so applying the exception to expanded builds keeps an excluded fork only on the anchor's exact size. This also lets a valid filter select zero rows while retaining the engine's request validation. The catalog rules stay in the query layer.
+- **Verification.** `go vet ./...`, `go test ./...` and `make pre-commit` passed. The built CLI kept rigid and 110 mm builds plus the single 100 mm SID anchor, and rejected `fork=90` with exit 2.
+- **Failure evidence.** Bypassing fork parsing made the selector tests admit every fixture fork, the query rejection tests receive no error, and the CLI rejection tests exit 0. Skipping row selection made the hook test try to build the excluded fork and exit 1, the anchor test return four builds instead of three, and the empty-selection test return four builds instead of zero. The help test failed on the missing filter syntax, repeat behavior and anchor exception in the previous help text.
+- **Open issues.** None.
 
 ## Goal
 

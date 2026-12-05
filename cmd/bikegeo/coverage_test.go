@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/url"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
 )
 
@@ -233,6 +235,82 @@ func TestRunCoverageMarksRigidForks(t *testing.T) {
 	}
 }
 
+func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
+	const syntheticRigid = "trial-rigid"
+	frames := func() []compare.Frame {
+		frames := coverageFrames()
+		for i, fork := range frames[0].Forks {
+			if fork.ID == coverageRigidFork {
+				frames[0].Forks[i].ID = syntheticRigid
+			} else {
+				frames[0].Forks[i].Build = func(float64) (parts.PhysicalFork, error) {
+					return nil, errors.New("excluded suspension fork was built")
+				}
+			}
+		}
+		return frames
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runWith(frames, []string{"coverage", coverageFit + "&fork=rigid"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	var result query.CoverageResult
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	// The hook offers one rigid fork on its M and L sizes.
+	if result.RowCount != 2 || len(result.Builds) != 2 {
+		t.Fatalf("row count = %d, kept builds = %d, want two of each", result.RowCount, len(result.Builds))
+	}
+	for _, build := range result.Builds {
+		if build.ForkID != syntheticRigid {
+			t.Errorf("fork = %q, want %q", build.ForkID, syntheticRigid)
+		}
+	}
+}
+
+func TestRunCoverageForkFilterKeepsExactAnchor(t *testing.T) {
+	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&fork=rigid")
+	if result.Anchor == nil {
+		t.Fatal("filtered coverage omitted the reference build")
+	}
+	// M and L each offer the rigid fork. Only the anchor size keeps the SID.
+	if result.RowCount != 3 || len(result.Builds) != 3 {
+		t.Fatalf("row count = %d, kept builds = %d, want two rigid builds and the anchor", result.RowCount, len(result.Builds))
+	}
+	anchorRows := 0
+	for _, build := range result.Builds {
+		if build.Rigid {
+			continue
+		}
+		if build.FrameID != "otso-fenrir-stainless" || build.Size != "L" || build.ForkID != coverageSuspension {
+			t.Errorf("unexpected suspension build: %s %s %s", build.FrameID, build.Size, build.ForkID)
+			continue
+		}
+		anchorRows++
+		if build.Overlap == nil || *build.Overlap != (query.CoverageOverlap{Shared: result.Anchor.FitCount}) {
+			t.Errorf("anchor overlap = %+v, want %d shared and zero exclusive", build.Overlap, result.Anchor.FitCount)
+		}
+	}
+	if anchorRows != 1 {
+		t.Errorf("anchor appears %d times, want once", anchorRows)
+	}
+}
+
+func TestRunCoverageForkFilterCanMatchNoBuilds(t *testing.T) {
+	// The fixture offers the Lithic rigid fork and a SID, no Fox 34 variants.
+	const filter = "&fork=fox34_120-534x51"
+	result := runCoverageJSON(t, coverageFit+filter)
+	if result.RowCount != 0 || result.Builds == nil || len(result.Builds) != 0 || result.Anchor != nil {
+		t.Fatalf("result = %+v, want zero rows, an empty builds array and no anchor", result)
+	}
+
+	result = runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+filter)
+	if result.RowCount != 1 || len(result.Builds) != 1 || result.Builds[0].ForkID != coverageSuspension || result.Builds[0].Size != "L" {
+		t.Errorf("result = %+v, want the SID anchor as the sole build", result)
+	}
+}
+
 func TestRunCoverageHelp(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"coverage", "--help"}} {
 		code, stdout, stderr := runCLI(args...)
@@ -244,6 +322,16 @@ func TestRunCoverageHelp(t *testing.T) {
 	if !strings.Contains(stdout, "top=1 can return multiple builds") {
 		t.Error("coverage help omits the exception to the top cap for tied leaders")
 	}
+	for _, text := range []string{
+		"all (default), rigid, suspension, suspension travel in mm",
+		"catalog model ID, or variant ID",
+		"Repeat to keep any match",
+		"even when its fork falls outside the filter",
+	} {
+		if !strings.Contains(stdout, text) {
+			t.Errorf("coverage help omits %q", text)
+		}
+	}
 }
 
 func TestRunCoverageRejectsInvalidInput(t *testing.T) {
@@ -252,6 +340,10 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 		want string
 	}{
 		{[]string{"fork=basis"}, "fork"},
+		{[]string{"fork="}, "fork"},
+		{[]string{"fork=unknown"}, "fork"},
+		{[]string{"fork=90"}, "fork"},
+		{[]string{"fork=sid_d1_999_sag15"}, "fork"},
 		{[]string{"top=1&top=2"}, "top"},
 		{[]string{"post=nope"}, "nope"},
 		{[]string{"top=-1"}, "top"},

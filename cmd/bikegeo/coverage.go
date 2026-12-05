@@ -23,6 +23,8 @@ start with "?".
 Query keys:
   top_per_frame, top       caps per frame and overall (both default to 0, keep all)
   post                    seatpost ID
+  fork                    all (default), rigid, suspension, suspension travel in mm,
+                          catalog model ID, or variant ID. Repeat to keep any match.
   brp_x, brp_y, brp        BRP coordinates (a pair overrides brp=off)
   grip_x, grip_y, grip     HandGrip coordinates (a pair overrides grip=off)
   anchor_frame            reference frame ID (supply all three anchor keys together)
@@ -44,12 +46,14 @@ Output:
 Without an anchor, most fits sort first. All builds tied for the most fits
 are kept, so top=1 can return multiple builds.
 With an anchor, fewest anchor-only fits sort first, with the unanchored order
-breaking ties, and the caps apply in that order. The anchor is always listed;
-it takes a cap slot only when its position falls within the caps.
+breaking ties, and the caps apply in that order. The anchor stays in the list
+even when its fork falls outside the filter. It takes a cap slot only when
+its position falls within the caps.
 
 Examples:
   bikegeo coverage
   bikegeo coverage 'top=10&post=setback_25'
+  bikegeo coverage 'fork=rigid&fork=110'
   bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&top=10'
 `
 
