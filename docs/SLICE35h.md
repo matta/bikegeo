@@ -53,3 +53,21 @@ One commit: the constant, its doc comment (say why the step is 1 mm), the test u
 - **Open issues:**
   - Landmark hand counts and hands-short stretches from slice 35g also read `catalog.SpacerStepMm`, so they now use 1 mm too. Their values are not re-checked here beyond the existing suite.
   - The roadmap's must-fix note stays until acceptance, as planned.
+
+### Review (Opus 5.5, 2026-12-05)
+
+The production change is correct: one constant, and every consumer reads it. The findings are all in the tests. Not ready for acceptance until they are fixed.
+
+- **Count displays aren't checked against `internal/query`.** The plan says a test about showing the count asserts that the page shows what `internal/query` returns for the same query. `TestBikeWorkbenchRanksBuilds` only checks that the count is positive and that the summary repeats it. `TestCompareDefaultPage` only checks for the words "builds evaluated", and `TestBikeWorkbenchFitsBuildsAcrossAllForks` only checks that all forks show more than one fork. A page that showed the number of returned builds (5) instead of the number evaluated would pass all three. The commit message says these tests now check that "the page or JSON shows what the query returns", which the diff doesn't do. Fix: compare each shown count with `Evaluated` from the same query parsed and evaluated through `internal/query`.
+- **`TestBikeEvaluate` compares counts from two different bikes.** `singleFork` is taken from the Krampus XL at the idmatch targets, but the `fork_options=all` count is for the default Fenrir. The message calls it "the single fork's", but the claim it makes isn't about one bike. Fix: take the single-fork count from the same default query without `fork_options=all`, as the web test does.
+- **The fine-step coverage test doesn't use the production step.** The plan asks for coverage "with the parsed request's step" against 5 mm. The test sets 1 mm explicitly, so it would still pass if `catalog.SpacerStepMm` went back to 5. The handoff doesn't list this as a deviation. The step is still guarded by a chain of other tests (the catalog constant test, `TestParseCompareDefaults`, `TestParseCoverageUsesCompareHardware`). Fix: use `mustParseCoverage(...).Request.Cockpit.SpacerStepMm` as the fine step. Then record the failure the test gives with the constant set to 5, which also supplies the failure evidence the handoff says is missing.
+
+### Review fixes (Opus 5.5, 2026-12-05)
+
+All three findings are fixed. `make pre-commit` exits 0.
+
+- **Count displays.** `TestBikeWorkbenchRanksBuilds` and `TestBikeWorkbenchFitsBuildsAcrossAllForks` compare the shown count with `Evaluated` from the same query evaluated through `internal/query` (new helper `evaluatedBuilds`). `TestCompareDefaultPage` compares its summary with `compare.Rank` on the same parsed query and trimmed frames. With `/bike` and `/compare` changed to show the number of returned builds or rows instead, all three failed: `evaluated = "5", want "3317" from internal/query`, `evaluated = "5", want "46438" from internal/query`, and `configs summary "… · 6 builds evaluated" missing "19902 builds evaluated"`.
+- **Same bike.** `TestBikeEvaluate` takes its single-fork count from the default query, the same bike as `fork_options=all`.
+- **Production step.** `TestCoverageFineSpacerStepPassesMoreFits` covers with the step the coverage query parses and compares it with 5 mm. With `catalog.SpacerStepMm` set back to 5 it failed: `the parsed step passes no more fits than 5 mm in any row; coverage should step spacers by 1 mm`.
+
+Ready for acceptance.

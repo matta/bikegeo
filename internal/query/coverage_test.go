@@ -415,10 +415,11 @@ func TestParseCoverageForkFilter(t *testing.T) {
 	}
 }
 
-// TestCoverageFineSpacerStepPassesMoreFits checks the spacer step's effect on
-// coverage with one stem, so other stems cannot fill the gaps between 5 mm
-// stacks. Every 5 mm stack is also a 1 mm stack, so the 1 mm step never passes
-// fewer fits in any row, and here passes more in the Krampus XL row.
+// TestCoverageFineSpacerStepPassesMoreFits checks that coverage steps spacers
+// finer than 5 mm, with one stem so other stems cannot fill the gaps between
+// 5 mm stacks. Every 5 mm stack is also a stack of the 1 mm production step,
+// so the parsed step never passes fewer fits in any row, and here passes more
+// in the Krampus XL row.
 func TestCoverageFineSpacerStepPassesMoreFits(t *testing.T) {
 	const raw = "post=redshift_shockstop_pro&" + idmatchTargets
 	coverage := func(stepMm float64) map[compare.RowKey]int {
@@ -426,7 +427,9 @@ func TestCoverageFineSpacerStepPassesMoreFits(t *testing.T) {
 		request := mustParseCoverage(t, raw).Request
 		request.Frames = trimFrames(t, "surly-krampus", "XL", "fox34_120-534x44")
 		request.Cockpit.Stems = []compare.StemSpec{{LengthMm: 120, AngleDeg: 0}}
-		request.Cockpit.SpacerStepMm = stepMm
+		if stepMm > 0 {
+			request.Cockpit.SpacerStepMm = stepMm
+		}
 		result, err := compare.CompareCoverage(request)
 		if err != nil {
 			t.Fatal(err)
@@ -437,21 +440,22 @@ func TestCoverageFineSpacerStepPassesMoreFits(t *testing.T) {
 		}
 		return passed
 	}
-	coarse, fine := coverage(5), coverage(1)
+	// 0 keeps the step the coverage query parses.
+	coarse, fine := coverage(5), coverage(0)
 	if len(fine) == 0 || len(fine) != len(coarse) {
-		t.Fatalf("1 mm covers %d rows, 5 mm covers %d; want the same nonzero set", len(fine), len(coarse))
+		t.Fatalf("the parsed step covers %d rows, 5 mm covers %d; want the same nonzero set", len(fine), len(coarse))
 	}
 	gained := false
 	for key, coarseFits := range coarse {
 		fineFits := fine[key]
 		if fineFits < coarseFits {
-			t.Errorf("%v: 1 mm passes %d fits, fewer than 5 mm's %d", key, fineFits, coarseFits)
+			t.Errorf("%v: the parsed step passes %d fits, fewer than 5 mm's %d", key, fineFits, coarseFits)
 		}
 		if fineFits > coarseFits {
 			gained = true
 		}
 	}
 	if !gained {
-		t.Error("1 mm passes no more fits than 5 mm in any row; a fine step should find fits a coarse one misses")
+		t.Error("the parsed step passes no more fits than 5 mm in any row; coverage should step spacers by 1 mm")
 	}
 }

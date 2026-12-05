@@ -388,7 +388,7 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("krampus top tier = %v", r.Builds.Builds[0].Score.Tier)
 	}
 
-	singleFork := r.Builds.Evaluated
+	singleFork := eval("").Builds.Evaluated
 	r = eval("fork_options=all")
 	if allForks := r.Builds.Evaluated; allForks <= singleFork {
 		t.Errorf("all forks evaluated = %d, want more than the single fork's %d", allForks, singleFork)

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -241,8 +242,17 @@ func TestCompareDefaultPage(t *testing.T) {
 		t.Errorf("a#preset-defaults href = %q, want /compare", href)
 	}
 
+	parsed, err := query.ParseCompare(url.Values{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed.Request.Frames = trimmedFrames(t, comparePageFrames...)()
+	ranking, err := compare.Rank(parsed.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
 	configsText := doc.Find(`[data-summary="configs"]`).Text()
-	for _, want := range []string{"6", "builds evaluated"} {
+	for _, want := range []string{"6", strconv.Itoa(ranking.Evaluated) + " builds evaluated"} {
 		if !strings.Contains(configsText, want) {
 			t.Errorf("configs summary %q missing %q", configsText, want)
 		}

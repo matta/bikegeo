@@ -31,6 +31,20 @@ func mustBike(t *testing.T, raw string) query.Bike {
 }
 
 // mustBikeValues parses /bike query values.
+// evaluatedBuilds returns the evaluated build count internal/query reports for
+// the /bike query raw, formatted as the page shows it.
+func evaluatedBuilds(t *testing.T, raw string) string {
+	t.Helper()
+	r, err := mustBike(t, raw).Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate(%q): %v", raw, err)
+	}
+	if r.Builds == nil {
+		t.Fatalf("Evaluate(%q) ranks no builds", raw)
+	}
+	return strconv.Itoa(r.Builds.Evaluated)
+}
+
 func mustBikeValues(t *testing.T, q url.Values) query.Bike {
 	t.Helper()
 	b, err := query.ParseBike(q)
@@ -2123,9 +2137,9 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 	if rows.Length() != 5 {
 		t.Fatalf("build rows = %d, want 5", rows.Length())
 	}
-	evaluated := doc.Find("[data-build-evaluated]").Text()
-	if n, err := strconv.Atoi(evaluated); err != nil || n <= 0 {
-		t.Errorf("evaluated = %q, want a positive count", evaluated)
+	evaluated := evaluatedBuilds(t, "brp=off&grip_x=481&grip_y=726&view=stem")
+	if got := doc.Find("[data-build-evaluated]").Text(); got != evaluated {
+		t.Errorf("evaluated = %q, want %q from internal/query", got, evaluated)
 	}
 	const summaryTail = " stem and spacer combinations placed; top 5 by fit tier and 0–100 weighted score (total weight 13; 3 saddle attributes omitted without BRP target). The saddle fit is kept."
 	if got := doc.Find("[data-build-summary]").Text(); got != evaluated+summaryTail {
@@ -2645,16 +2659,8 @@ func assertBuildRowsShowRanking(t *testing.T, doc *goquery.Document, raw string)
 func TestBikeWorkbenchFitsBuildsAcrossAllForks(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?fork_options=all&brp=off&view=stem")
 	evaluated := doc.Find("[data-build-evaluated]")
-	allForks, err := strconv.Atoi(evaluated.Text())
-	if err != nil {
-		t.Fatalf("evaluated = %q, want a count", evaluated.Text())
-	}
-	singleFork, err := strconv.Atoi(loadBikeDoc(t, "/bike?brp=off&view=stem").Find("[data-build-evaluated]").Text())
-	if err != nil {
-		t.Fatalf("single-fork evaluated count: %v", err)
-	}
-	if allForks <= singleFork {
-		t.Errorf("all-forks evaluated = %d, want more than the single fork's %d", allForks, singleFork)
+	if got, want := evaluated.Text(), evaluatedBuilds(t, "fork_options=all&brp=off&view=stem"); got != want {
+		t.Errorf("evaluated = %q, want %q from internal/query", got, want)
 	}
 	if got := evaluated.Parent().Text(); !strings.Contains(got, "fork, stem, and spacer combinations") || !strings.Contains(got, "The saddle is refitted for each fork.") {
 		t.Errorf("build count note = %q", got)
