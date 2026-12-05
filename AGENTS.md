@@ -66,7 +66,21 @@ Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review,
 - **Planar geometry goes through `pose`:** use its operations instead of angle arithmetic or raw trig. Its package doc explains how.
 - **Data is Go values:** catalog and measurement data live in Go and are checked by their packages' tests. There are no data or persistence files.
 - **Terminology:** "catalog" names only the `internal/catalog` data layer, and "option" names a discrete part choice offered to fitting.
+- **BRP height:** new code and designs say "BRP height" for the BB-to-BRP distance. In the bicycle industry, "saddle height" usually means BB to the saddle top along the seat tube, a different length.
+- **Angle conventions:** angles run counter-clockwise from +X (forward) with +Y up, so a positive turn about BB moves BRP rearward and lower. A quantity named for a frame chart angle, such as the seat tube or head tube angle, instead follows the bicycle industry's geometry-chart convention, measured from horizontal, so it reads like the published charts it is compared with.
 - **Load states:** say "static" and "dynamic", as `bounds.LoadState` defines them, not "riding", "ridden", "loaded", "sagged", or "unsagged". Fit positions such as BRP and HandGrip compare across bikes only in the dynamic state.
+
+## Query Keys
+
+- **One role per key:** every URL query key plays exactly one role, stated in one sentence; a key that needs two roles is a design flaw, so split it. Like SQL's clauses, the roles apply in a fixed order, so their interactions follow without special cases:
+  - **Rows:** the candidates the catalog offers; no key selects them.
+  - **Filter:** removes rows. Different filter keys combine with AND, and repeats of one key with OR.
+  - **Setting:** changes how every row is computed.
+  - **Reference:** adds figures measured against it, and never adds, removes, or reorders a row.
+  - **Order:** sorts the rows.
+  - **Limit:** cuts the sorted rows.
+- **Report what the query specifies:** every reported figure holds for the build as the query specifies it. A figure that assumes a different part or setting belongs to a second query, not a field.
+- **Use the coordinates the motion follows:** name and measure an input or reported quantity in the coordinates its physical motion follows. Saddle fore-aft at a fixed BRP height moves on a circle about BB, so it is an angle about BB, not horizontal millimeters. Measurements keep the Cartesian form they are taken in.
 
 ## Frame Datasets
 

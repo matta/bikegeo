@@ -32,7 +32,7 @@ Matt described the procedure as follows:
 Matt confirmed that the fit report's BRP and handlebar X/Y coordinates match the values already recorded in bikegeo:
 
 - **`BRP.x` (horizontal position relative to BB):** −219 mm
-- **BB-to-BRP radial saddle height:** 746 mm
+- **BRP height (BB-to-BRP distance):** 746 mm
 - **BRP coordinates, X forward / Y upward:** Approximately (−219, 713.1) mm
 - **Report handlebar coordinates (HandGrip):** Approximately (481, 726) mm
 
@@ -71,6 +71,8 @@ The November 28 bench measurements place BRP at `(+20, +37.25) mm` and SitBones 
 For a **modeled level-nose installation**, use the rigid transform from `SaddleLocal` to `DynamicWorld` with +5° rail pitch and BRP anchored to the report coordinates `(−219, 713.1) mm`. Transforming the BRP-to-SitBones displacement gives about `(−67.86, +6.86) mm` in `DynamicWorld`. The resulting modeled SitBones is approximately `(−286.9, 720.0) mm`, or **286.9 mm behind BB**.
 
 This example uses the report BRP as a target for a level-nose riding setup. The report records a transfer from the unsagged source bike, and the rail pitch during the transfer is unknown. SitBones is a model-derived support landmark. [Report BRP session](../internal/measurements/idmatch.go)
+
+**Fore-aft saddle moves hold BRP height constant.** Holding the BB-to-SitBones distance instead changes height by about 0.09 mm per mm of fore-aft, under 1 mm across a typical 14–18 mm range, so BRP stands in. Computed with the real code on 2026-12-05.
 
 ## Owner-Reported Riding History and Observations
 
