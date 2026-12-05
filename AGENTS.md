@@ -79,6 +79,8 @@ Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review,
   - **Reference:** adds figures measured against it, and never adds, removes, or reorders a row.
   - **Order:** sorts the rows.
   - **Limit:** cuts the sorted rows.
+- **Key and field word order:** a query key is its role prefix (such as `anchor_` or `mark_`), then the quantity, with no unit. A readout field is the quantity, then its unit.
+- **Relative positions say `delta`:** a key or field that locates a position relative to a reference in the query contains `delta`; an absolute one never does. A difference between two figures, such as a miss, is not a position and doesn't.
 - **Report what the query specifies:** every reported figure holds for the build as the query specifies it. A figure that assumes a different part or setting belongs to a second query, not a field.
 - **No nulls in readouts:** when a figure's presence depends on the computed result, model the alternatives as an object whose `status` names its case and that carries only that case's fields. Fields present only because of a query key need no `status`.
 - **Use the coordinates the motion follows:** name and measure an input or reported quantity in the coordinates its physical motion follows. Saddle fore-aft at a fixed BRP height moves on a circle about BB, so it is an angle about BB, not horizontal millimeters. Measurements keep the Cartesian form they are taken in.
