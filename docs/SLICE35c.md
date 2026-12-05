@@ -13,6 +13,19 @@ Review: optional — it narrows which builds the existing walk covers and change
 - **Failure evidence.** Bypassing fork parsing made the selector tests admit every fixture fork, the query rejection tests receive no error, and the CLI rejection tests exit 0. Skipping row selection made the hook test try to build the excluded fork and exit 1, the anchor test return four builds instead of three, and the empty-selection test return four builds instead of zero. The help test failed on the missing filter syntax, repeat behavior and anchor exception in the previous help text.
 - **Open issues.** None.
 
+### Review findings (Claude Opus 5.5, 2026-12-04)
+
+- **Deviation accepted on its merits, but it changed the core.** The filter now lives in `compare.CoverageRequest.ForkFilter` and `CompareCoverage`, which the plan excluded and on which its "Review: optional" rested. The deviation is right: the plan's frame-level selection would keep the anchor's fork on every size of the anchor frame, against Matt's choice and the plan's own anchor test, and `compare.Frame` has no per-size fork list. A `func(Fork) bool` keeps the catalog rules in the query layer. Matt should accept the core change explicitly; no code change asked.
+- **Doc comment the diff contradicts.** `CompareCoverage`'s doc comment still says it covers every size and fork of every frame; with a filter it covers only matching forks plus the exact anchor build.
+- **Question for Matt, not a defect.** An anchor whose fork the filter excludes still takes part in dominance and frame ranks, so with `fork=rigid` and a SID anchor a rigid build's `dominated_by` can name the SID anchor, and its frame ranks count it. That matches the plan's "covered and listed", but Matt's choice spoke only to overlap counts.
+- **Tests.** Each plan case is covered, the hook test proves excluded forks are never built, and the failure evidence is of the right kind.
+- **Readiness.** Ready for acceptance once the doc comment is fixed and Matt rules on the dominance question.
+
+### Follow-up (2026-12-04)
+
+- **Doc comment fixed.** `CompareCoverage`'s comment now names the fork filter and the anchor exception.
+- **Matt's ruling on the dominance question: the anchor stays a reference only.** An anchor whose fork the filter excludes is shown with its overlap numbers but takes no part in dominance, frame ranks or the caps, so the filter alone decides which builds are compared. Deferred to its own slice: it changes the core's coverage result and its ranking, the query readout's anchor ordering and `row_count`, and the help text. Add it to the roadmap at acceptance.
+
 ## Goal
 
 Let an agent ask coverage questions about the forks it would actually buy or reuse, such as "which frames work with a rigid fork" or "how does every frame do with Matt's SID". `bikegeo coverage` gains a repeatable `fork` filter in the vocabulary of [compare-fork-options.md](compare-fork-options.md#query-and-results). This is the roadmap's `fork` filter item under Comparison tooling in [DESIGN.md](DESIGN.md#2-active-roadmap).

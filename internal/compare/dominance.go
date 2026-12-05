@@ -121,9 +121,10 @@ func Dominates(a, b []int) bool {
 	return strictly
 }
 
-// CompareCoverage covers every size and fork of every frame, each fork at its
-// seated sag, then splits the rows into the shortlist and the
-// dominated rows and prunes the dominated rows.
+// CompareCoverage covers every size of every frame with each fork the fork
+// filter keeps, plus the exact anchor build, each fork at its seated sag,
+// then splits the rows into the shortlist and the dominated rows and prunes
+// the dominated rows.
 func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 	if err := req.validate(); err != nil {
 		return CoverageResult{}, err
