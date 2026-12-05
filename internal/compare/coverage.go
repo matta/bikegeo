@@ -68,6 +68,11 @@ type DirectionalCoverage struct {
 // DynamicWorld, far enough from BB and from each other that the smallest
 // distance offsets leave both distances positive.
 func (r FramesetReach) Cover(neighborhood FitNeighborhood, scenarios []assembly.FitTarget) (FramesetCoverage, error) {
+	return r.cover(neighborhood, scenarios, nil)
+}
+
+// cover records individual passes only when the caller needs nominal overlap.
+func (r FramesetReach) cover(neighborhood FitNeighborhood, scenarios []assembly.FitTarget, nominalPasses fitPassSet) (FramesetCoverage, error) {
 	r.requireValid()
 	if !neighborhood.Valid() {
 		return FramesetCoverage{}, fmt.Errorf("fit coverage needs a fit neighborhood")
@@ -86,17 +91,27 @@ func (r FramesetReach) Cover(neighborhood FitNeighborhood, scenarios []assembly.
 	passed := make([]int, len(scenarios))
 	var nominal scenarioWalk
 	for i, center := range centers {
-		walk := r.walk(neighborhood, center)
-		passed[i] = walk.passed()
 		if i == 0 {
-			nominal = walk
+			nominal = r.walk(neighborhood, center, nominalPasses)
+			passed[i] = nominal.passed()
+			continue
 		}
+		passed[i] = r.walk(neighborhood, center, nil).passed()
 	}
 	saddleMap, directions := r.describe(neighborhood, nominal)
 	return FramesetCoverage{ScenarioPassed: passed, SaddleMap: saddleMap, Directions: directions}, nil
 }
 
-// scenarioWalk records which fits of one scenario pass.
+// fitPassSet records one bit per sampled fit so rows can be compared by the
+// positions they reach. The fit index runs by saddle position, then hand
+// offset, independent of the frameset's reach.
+type fitPassSet []uint64
+
+func newFitPassSet(fitCount int) fitPassSet {
+	return make(fitPassSet, 1+(fitCount-1)/64)
+}
+
+// scenarioWalk tallies the passing fits of one scenario.
 type scenarioWalk struct {
 	brps []pose.Point // by saddle position: angle-major, then distance
 	// reachable and cellPassed are by saddle position; handPassed counts, for
@@ -122,7 +137,7 @@ func (w scenarioWalk) passed() int {
 // its hand offset's, and each hand offset is normalized once per scenario.
 // Neighboring fits are usually reached by the same stem, so each test tries
 // the stem that reached the last passing fit first.
-func (r FramesetReach) walk(n FitNeighborhood, center polarCenter) scenarioWalk {
+func (r FramesetReach) walk(n FitNeighborhood, center polarCenter, passes fitPassSet) scenarioWalk {
 	handOffsets := make([]normalPoint, 0, n.HandCount())
 	for _, distance := range n.handDistances {
 		for _, angle := range n.handAngles {
@@ -141,6 +156,7 @@ func (r FramesetReach) walk(n FitNeighborhood, center polarCenter) scenarioWalk 
 	lastStem := 0
 	for _, angle := range n.saddleAngles {
 		for _, distance := range n.saddleDistances {
+			saddleIndex := len(w.brps)
 			brp := center.brp(angle, distance)
 			reachable := r.SaddleReachable(brp)
 			passing := 0
@@ -151,7 +167,11 @@ func (r FramesetReach) walk(n FitNeighborhood, center polarCenter) scenarioWalk 
 						lastStem = stem
 						passing++
 						w.handPassed[j]++
-						if len(w.brps) == zeroSaddle && j == zeroHand {
+						if passes != nil {
+							fitIndex := saddleIndex*len(handOffsets) + j
+							passes[fitIndex/64] |= uint64(1) << (fitIndex % 64)
+						}
+						if saddleIndex == zeroSaddle && j == zeroHand {
 							w.centerPassed = true
 						}
 					}

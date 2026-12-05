@@ -9,8 +9,10 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
 )
 
 // TestDominatesIsStrictPartialOrder checks irreflexivity, asymmetry, and
@@ -112,6 +114,9 @@ func TestCompareCoverageRowsMatchFramesetReach(t *testing.T) {
 					t.Fatal(err)
 				}
 				row := rows[i]
+				if row.AnchorOverlap != nil {
+					t.Errorf("unanchored row %v carries overlap: %+v", key, row.AnchorOverlap)
+				}
 				if !slices.Equal(row.ScenarioPassed, want.ScenarioPassed) || row.SagPct != fork.EffectiveSeatedSagPct() ||
 					!reflect.DeepEqual(row.SaddleMap, want.SaddleMap) || row.Directions != want.Directions {
 					t.Errorf("row %v = %v at %v%% sag, FramesetReach says %v at %v%%", key, row.ScenarioPassed, row.SagPct, want.ScenarioPassed, fork.EffectiveSeatedSagPct())
@@ -127,6 +132,86 @@ func TestCompareCoverageRowsMatchFramesetReach(t *testing.T) {
 	}
 	if !anyPass {
 		t.Fatal("no row passes a nominal fit; the fixture proves little")
+	}
+}
+
+// nominalPasses asks Passes about each fit directly, bypassing the walk's
+// normalization and last-stem shortcut.
+func nominalPasses(reach compare.FramesetReach, grid compare.FitNeighborhood, target assembly.FitTarget) []bool {
+	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
+	saddleHeading, saddleLength := bb.AngleTo(*target.BRP), bb.DistanceTo(*target.BRP)
+	handHeading, handLength := target.BRP.AngleTo(*target.HandGrip), target.BRP.DistanceTo(*target.HandGrip)
+	saddleDistances, handDistances, handAngles := grid.SaddleDistances(), grid.HandDistances(), grid.HandAngles()
+	passes := make([]bool, 0, grid.FitCount())
+	for _, saddleAngle := range grid.SaddleAngles() {
+		for _, saddleDistance := range saddleDistances {
+			brp := bb.Add(pose.Along(saddleHeading.Turn(saddleAngle), saddleLength+saddleDistance))
+			for _, handDistance := range handDistances {
+				for _, handAngle := range handAngles {
+					grip := brp.Add(pose.Along(handHeading.Turn(handAngle), handLength+handDistance))
+					passes = append(passes, reach.Passes(brp, grip))
+				}
+			}
+		}
+	}
+	return passes
+}
+
+func TestCompareCoverageAnchorOverlap(t *testing.T) {
+	req := fixtureCoverageRequest(t)
+	req.Anchor = &compare.RowKey{FrameID: "surly-krampus", Size: "L", ForkID: "surly_krampus_483"}
+	passes := make(map[compare.RowKey][]bool)
+	for _, frame := range req.Frames {
+		for _, size := range frame.Sizes {
+			for _, fork := range frame.Forks {
+				key := compare.RowKey{FrameID: frame.ID, Size: size.Name, ForkID: fork.ID}
+				frameset := mustFrameset(t, size.Frame, fork.Build, fork.Travel, req.MaxSpacersMm)
+				reach, err := compare.NewFramesetReach(frameset, req.Cockpit)
+				if err != nil {
+					t.Fatal(err)
+				}
+				passes[key] = nominalPasses(reach, req.Neighborhood, req.Scenarios[0])
+			}
+		}
+	}
+	result, err := compare.CompareCoverage(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := slices.Concat(result.Shortlist, result.Dominated)
+	anchorIndex := slices.IndexFunc(rows, func(row compare.CoverageRow) bool { return row.Key() == *req.Anchor })
+	if anchorIndex < 0 || len(rows) != len(passes) {
+		t.Fatalf("got anchor at index %d and %d rows, want anchor and %d rows", anchorIndex, len(rows), len(passes))
+	}
+	anchor := rows[anchorIndex]
+	var hasAllCategories bool
+	for _, row := range rows {
+		var want compare.AnchorOverlap
+		for index, anchorPass := range passes[*req.Anchor] {
+			buildPass := passes[row.Key()][index]
+			switch {
+			case anchorPass && buildPass:
+				want.Shared++
+			case anchorPass:
+				want.AnchorOnly++
+			case buildPass:
+				want.BuildOnly++
+			}
+		}
+		if want.Shared > 0 && want.AnchorOnly > 0 && want.BuildOnly > 0 {
+			hasAllCategories = true
+		}
+		got := row.AnchorOverlap
+		if got == nil || *got != want {
+			t.Errorf("row %v: overlap = %+v, direct fit probes give %+v", row.Key(), got, want)
+			continue
+		}
+		if got.Shared+got.BuildOnly != row.ScenarioPassed[0] || got.Shared+got.AnchorOnly != anchor.ScenarioPassed[0] {
+			t.Errorf("row %v: overlap %+v does not account for the build's %d and anchor's %d passing fits", row.Key(), got, row.ScenarioPassed[0], anchor.ScenarioPassed[0])
+		}
+	}
+	if !hasAllCategories {
+		t.Fatal("fixture needs a build with shared and exclusive passes on both sides")
 	}
 }
 
@@ -179,19 +264,30 @@ func TestCompareCoverageInvariants(t *testing.T) {
 // TestCompareCoverageWorkersAgree checks that one worker and GOMAXPROCS
 // workers give the same result.
 func TestCompareCoverageWorkersAgree(t *testing.T) {
-	req := fixtureCoverageRequest(t)
-	req.Workers = 1
-	serial, err := compare.CompareCoverage(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Workers = 0
-	parallel, err := compare.CompareCoverage(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(serial, parallel) {
-		t.Fatal("one worker and GOMAXPROCS workers disagree")
+	for _, test := range []struct {
+		name   string
+		anchor *compare.RowKey
+	}{
+		{name: "unanchored"},
+		{name: "anchored", anchor: &compare.RowKey{FrameID: "surly-krampus", Size: "L", ForkID: "surly_krampus_483"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req := fixtureCoverageRequest(t)
+			req.Anchor = test.anchor
+			req.Workers = 1
+			serial, err := compare.CompareCoverage(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Workers = 2
+			parallel, err := compare.CompareCoverage(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(serial, parallel) {
+				t.Fatal("one worker and two workers disagree")
+			}
+		})
 	}
 }
 
@@ -224,6 +320,7 @@ func TestCompareCoverageRejects(t *testing.T) {
 		want   string
 	}{
 		{"no frames", func(r *compare.CoverageRequest) { r.Frames = nil }, "at least one frame"},
+		{"missing anchor", func(r *compare.CoverageRequest) { r.Anchor = &compare.RowKey{FrameID: "missing"} }, "names no row"},
 		{"duplicate frame", func(r *compare.CoverageRequest) { r.Frames = append(r.Frames, r.Frames[0]) }, "duplicate frame"},
 		{"no sizes", func(r *compare.CoverageRequest) { r.Frames[0].Sizes = nil }, "has no sizes"},
 		{"duplicate size", func(r *compare.CoverageRequest) { r.Frames[0].Sizes[1].Name = r.Frames[0].Sizes[0].Name }, "duplicate size"},

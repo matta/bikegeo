@@ -12,6 +12,7 @@ package compare
 import (
 	"cmp"
 	"fmt"
+	"math/bits"
 	"runtime"
 	"slices"
 	"sync"
@@ -31,6 +32,9 @@ type CoverageRequest struct {
 	// Scenarios are the target fits to cover around; Scenarios[0] is the
 	// nominal target, which orders rows and is mapped for each kept row.
 	Scenarios []assembly.FitTarget
+	// Anchor optionally names the row whose nominal passing fits each row
+	// is compared with. Dominance and its pruning still use scenario counts.
+	Anchor *RowKey
 	// TopPerFrame caps the kept rows of each frame, counting its shortlist
 	// rows first; shortlist rows are always kept. 0 keeps all.
 	TopPerFrame int
@@ -46,6 +50,12 @@ type RowKey struct {
 	FrameID, Size, ForkID string
 }
 
+// AnchorOverlap counts the nominal fits only the anchor reaches, only this
+// build reaches, and both reach.
+type AnchorOverlap struct {
+	AnchorOnly, BuildOnly, Shared int
+}
+
 // CoverageRow is one distinct (frame, size, fork), with its fork at its class
 // sag, and its fit coverage.
 type CoverageRow struct {
@@ -56,6 +66,8 @@ type CoverageRow struct {
 	Rigid   bool
 	// ScenarioPassed counts the passing fits in each scenario, in request order.
 	ScenarioPassed []int
+	// AnchorOverlap is nil when the request has no anchor.
+	AnchorOverlap *AnchorOverlap
 	// MinFrameRank and MaxFrameRank are the best and worst competition rank
 	// this row would take against every other frame's best row across the
 	// scenarios: 1 plus the number of other frames whose best row covers
@@ -115,16 +127,56 @@ func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 	}
 	expanded := expandRows(req.Frames)
 	rows := make([]CoverageRow, len(expanded))
+	fitTotal := req.Neighborhood.FitCount()
+	anchorIndex := -1
+	var anchorPasses fitPassSet
+	if req.Anchor != nil {
+		anchorIndex = slices.IndexFunc(expanded, func(item expandedRow) bool {
+			return item.frameID == req.Anchor.FrameID && item.size.Name == req.Anchor.Size && item.fork.ID == req.Anchor.ForkID
+		})
+		if anchorIndex < 0 {
+			return CoverageResult{}, fmt.Errorf("coverage anchor frame %q size %q fork %q names no row", req.Anchor.FrameID, req.Anchor.Size, req.Anchor.ForkID)
+		}
+		// Workers share this set read-only once the anchor has been covered.
+		anchorPasses = newFitPassSet(fitTotal)
+		anchor, err := coverExpandedRow(req, expanded[anchorIndex], anchorPasses)
+		if err != nil {
+			return CoverageResult{}, err
+		}
+		anchor.AnchorOverlap = &AnchorOverlap{Shared: anchor.ScenarioPassed[0]}
+		rows[anchorIndex] = anchor
+	}
 	err := forEachRow(len(expanded), req.Workers, func(i int) error {
-		row, err := coverExpandedRow(req, expanded[i])
+		if i == anchorIndex {
+			return nil
+		}
+		var passes fitPassSet
+		if anchorPasses != nil {
+			passes = newFitPassSet(fitTotal)
+		}
+		row, err := coverExpandedRow(req, expanded[i], passes)
+		if err != nil {
+			return err
+		}
+		if anchorPasses != nil {
+			shared := 0
+			for word, anchorWord := range anchorPasses {
+				shared += bits.OnesCount64(anchorWord & passes[word])
+			}
+			row.AnchorOverlap = &AnchorOverlap{
+				AnchorOnly: rows[anchorIndex].ScenarioPassed[0] - shared,
+				BuildOnly:  row.ScenarioPassed[0] - shared,
+				Shared:     shared,
+			}
+		}
 		rows[i] = row
-		return err
+		return nil
 	})
 	if err != nil {
 		return CoverageResult{}, err
 	}
 	result := rankCoverage(rows, req.TopPerFrame, req.Top)
-	result.FitTotal = req.Neighborhood.FitCount()
+	result.FitTotal = fitTotal
 	return result, nil
 }
 
@@ -152,7 +204,7 @@ func (r CoverageRequest) validate() error {
 	return validatePruning(r.TopPerFrame, r.Top)
 }
 
-func coverExpandedRow(req CoverageRequest, item expandedRow) (CoverageRow, error) {
+func coverExpandedRow(req CoverageRequest, item expandedRow, nominalPasses fitPassSet) (CoverageRow, error) {
 	fs, err := item.mate(req.Wheels, req.UpperStackMm, req.MaxSpacersMm)
 	if err != nil {
 		return CoverageRow{}, err
@@ -161,7 +213,7 @@ func coverExpandedRow(req CoverageRequest, item expandedRow) (CoverageRow, error
 	if err != nil {
 		return CoverageRow{}, item.wrap(err)
 	}
-	coverage, err := reach.Cover(req.Neighborhood, req.Scenarios)
+	coverage, err := reach.cover(req.Neighborhood, req.Scenarios, nominalPasses)
 	if err != nil {
 		return CoverageRow{}, item.wrap(err)
 	}

@@ -94,6 +94,7 @@ var coreStandardImports = map[string]bool{
 	"errors":        true,
 	"fmt":           true,
 	"math":          true,
+	"math/bits":     true, // Pure population count for sampled fit overlap.
 	"runtime":       true,
 	"slices":        true,
 	"sort":          true,
