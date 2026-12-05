@@ -24,18 +24,24 @@ const (
 	coverageAnchorSize  = "anchor_size=L"
 	coverageAnchorFork  = "anchor_fork=" + coverageSuspension
 	coverageAnchor      = coverageAnchorFrame + "&" + coverageAnchorSize + "&" + coverageAnchorFork
+	coverageFenrirSID   = "sid_d1_110_sag15"
+	coverageLithicFront = "lithic_carbon_mountain-498x51.5"
 )
 
 // coverageFrames keeps two Fenrir sizes with a rigid fork and a suspension
 // fork that overrides its travel class's sag.
 func coverageFrames() []compare.Frame {
+	return coverageFenrirFrames(coverageRigidFork, coverageSuspension)
+}
+
+func coverageFenrirFrames(forkIDs ...string) []compare.Frame {
 	for _, frame := range query.CatalogFrames() {
 		if frame.ID == "otso-fenrir-stainless" {
 			frame.Sizes = slices.DeleteFunc(frame.Sizes, func(size compare.Size) bool {
 				return size.Name != "M" && size.Name != "L"
 			})
 			frame.Forks = slices.DeleteFunc(frame.Forks, func(fork compare.Fork) bool {
-				return fork.ID != coverageRigidFork && fork.ID != coverageSuspension
+				return !slices.Contains(forkIDs, fork.ID)
 			})
 			return []compare.Frame{frame}
 		}
@@ -43,10 +49,10 @@ func coverageFrames() []compare.Frame {
 	panic("catalog has no otso-fenrir-stainless")
 }
 
-func coverageJSON(t *testing.T, raw string) []byte {
+func coverageJSON(t *testing.T, raw string, frames func() []compare.Frame) []byte {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if code := runWith(coverageFrames, []string{"coverage", "?" + raw}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+	if code := runWith(frames, []string{"coverage", "?" + raw}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("coverage %q: exit %d, stderr %q", raw, code, stderr.String())
 	}
 	if !strings.HasPrefix(stdout.String(), "{\n  \"") {
@@ -57,14 +63,19 @@ func coverageJSON(t *testing.T, raw string) []byte {
 
 func runCoverageJSON(t *testing.T, raw string) query.CoverageResult {
 	t.Helper()
+	return runCoverageWithFrames(t, raw, coverageFrames)
+}
+
+func runCoverageWithFrames(t *testing.T, raw string, frames func() []compare.Frame) query.CoverageResult {
+	t.Helper()
 	var result query.CoverageResult
-	if err := json.Unmarshal(coverageJSON(t, raw), &result); err != nil {
+	if err := json.Unmarshal(coverageJSON(t, raw, frames), &result); err != nil {
 		t.Fatalf("decode coverage JSON: %v", err)
 	}
 	return result
 }
 
-func TestRunCoverageOverlapJSON(t *testing.T) {
+func TestRunCoverageJSONFields(t *testing.T) {
 	for _, test := range []struct {
 		name, raw string
 		anchored  bool
@@ -77,7 +88,7 @@ func TestRunCoverageOverlapJSON(t *testing.T) {
 				Anchor json.RawMessage              `json:"anchor"`
 				Builds []map[string]json.RawMessage `json:"builds"`
 			}
-			if err := json.Unmarshal(coverageJSON(t, test.raw), &wire); err != nil {
+			if err := json.Unmarshal(coverageJSON(t, test.raw, coverageFrames), &wire); err != nil {
 				t.Fatal(err)
 			}
 			if (wire.Anchor != nil) != test.anchored {
@@ -88,29 +99,42 @@ func TestRunCoverageOverlapJSON(t *testing.T) {
 				if err := json.Unmarshal(wire.Anchor, &fields); err != nil {
 					t.Fatal(err)
 				}
-				if keys := slices.Sorted(maps.Keys(fields)); !slices.Equal(keys, []string{"bike_query", "fit_count", "fork_id", "frame_id", "rigid", "sag_pct", "size"}) {
-					t.Errorf("anchor keys = %v, want bike_query, fit_count, fork_id, frame_id, rigid, sag_pct, size", keys)
-				}
+				assertCoverageBuildFields(t, fields, false)
 			}
 			if len(wire.Builds) == 0 {
 				t.Fatal("coverage returned no builds")
 			}
 			for _, build := range wire.Builds {
-				overlap, present := build["overlap"]
-				if present != test.anchored {
-					t.Fatalf("build overlap JSON = %s, want present = %t", overlap, test.anchored)
-				}
-				if present {
-					var counts map[string]int
-					if err := json.Unmarshal(overlap, &counts); err != nil {
-						t.Fatal(err)
-					}
-					if keys := slices.Sorted(maps.Keys(counts)); !slices.Equal(keys, []string{"anchor_only", "build_only", "shared"}) {
-						t.Errorf("overlap keys = %v, want anchor_only, build_only, shared", keys)
-					}
-				}
+				assertCoverageBuildFields(t, build, test.anchored)
 			}
 		})
+	}
+}
+
+func assertCoverageBuildFields(t *testing.T, fields map[string]json.RawMessage, withAnchor bool) {
+	t.Helper()
+	want := []string{"bike_query", "fit_count", "fork", "fork_id", "frame_id", "handling", "size"}
+	if withAnchor {
+		want = []string{"bike_query", "fit_count", "fork", "fork_id", "frame_id", "handling", "handling_vs_anchor", "overlap", "size"}
+	}
+	if got := slices.Sorted(maps.Keys(fields)); !slices.Equal(got, want) {
+		t.Fatalf("build keys = %v, want %v", got, want)
+	}
+	checkKeys := func(field string, want []string) {
+		var nested map[string]json.RawMessage
+		if err := json.Unmarshal(fields[field], &nested); err != nil {
+			t.Fatalf("%s: %v", field, err)
+		}
+		if got := slices.Sorted(maps.Keys(nested)); !slices.Equal(got, want) {
+			t.Errorf("%s keys = %v, want %v", field, got, want)
+		}
+	}
+	handlingKeys := []string{"bb_drop_mm", "rear_center_mm", "trail_mm", "wheelbase_mm"}
+	checkKeys("fork", []string{"a2c_mm", "offset_mm", "rigid", "sag_pct", "travel_mm"})
+	checkKeys("handling", handlingKeys)
+	if withAnchor {
+		checkKeys("handling_vs_anchor", handlingKeys)
+		checkKeys("overlap", []string{"anchor_only", "build_only", "shared"})
 	}
 }
 
@@ -137,8 +161,8 @@ func TestRunCoverageAnchorReportsReferenceBuild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bike.Frame.ID != anchor.FrameID || bike.Size.Name != anchor.Size || bike.ForkID != anchor.ForkID || bike.Params.SagPct != build.SagPct {
-			t.Errorf("bike_query %q did not rebuild the anchor at %v%% sag", build.BikeQuery, build.SagPct)
+		if bike.Frame.ID != anchor.FrameID || bike.Size.Name != anchor.Size || bike.ForkID != anchor.ForkID || bike.Params.SagPct != build.Fork.SagPct {
+			t.Errorf("bike_query %q did not rebuild the anchor at %v%% sag", build.BikeQuery, build.Fork.SagPct)
 		}
 	}
 	if anchorRows != 1 {
@@ -199,9 +223,9 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("bike_query %q: %v", build.BikeQuery, err)
 		}
-		if bike.Frame.ID != build.FrameID || bike.Size.Name != build.Size || bike.ForkID != build.ForkID || bike.Params.SagPct != build.SagPct {
+		if bike.Frame.ID != build.FrameID || bike.Size.Name != build.Size || bike.ForkID != build.ForkID || bike.Params.SagPct != build.Fork.SagPct {
 			t.Errorf("bike_query %q resolved to %s %s %s at %v%% sag, want %s %s %s at %v%% sag",
-				build.BikeQuery, bike.Frame.ID, bike.Size.Name, bike.ForkID, bike.Params.SagPct, build.FrameID, build.Size, build.ForkID, build.SagPct)
+				build.BikeQuery, bike.Frame.ID, bike.Size.Name, bike.ForkID, bike.Params.SagPct, build.FrameID, build.Size, build.ForkID, build.Fork.SagPct)
 		}
 		if bike.Post.ID != "setback_25" || bike.AllForkOptions {
 			t.Errorf("bike_query %q should select setback_25 and only the reported fork", build.BikeQuery)
@@ -213,6 +237,108 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 	}
 }
 
+func TestRunCoverageGeometryMatchesBike(t *testing.T) {
+	forkIDs := []string{"fox34_120-534x44", coverageFenrirSID, coverageRigidFork, coverageLithicFront}
+	frames := func() []compare.Frame { return coverageFenrirFrames(forkIDs...) }
+	result := runCoverageWithFrames(t, coverageFit+"&"+coverageAnchorFrame+"&"+coverageAnchorSize+"&anchor_fork="+coverageFenrirSID, frames)
+	if result.Anchor == nil {
+		t.Fatal("coverage returned no anchor")
+	}
+	seen := make(map[string]bool)
+	for _, build := range append(result.Builds, *result.Anchor) {
+		t.Run(build.Size+"/"+build.ForkID, func(t *testing.T) {
+			seen[build.ForkID] = true
+			values, err := url.ParseQuery(build.BikeQuery)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bike, err := query.ParseBike(values)
+			if err != nil {
+				t.Fatal(err)
+			}
+			evaluated, err := bike.Evaluate(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if evaluated.Builds == nil || len(evaluated.Builds.Builds) == 0 {
+				t.Fatal("bike returned no ranked builds")
+			}
+			placed := evaluated.Builds.Builds[0].Placement
+			travel := bike.ForkOption.Fork.Travel
+			if build.Fork.TravelMm != travel.Mm() || build.Fork.SagPct != placed.Settings.SagPct || build.Fork.Rigid != !travel.IsSuspension() {
+				t.Errorf("coverage fork = %+v, bike uses %g mm travel at %g%% sag", build.Fork, travel.Mm(), placed.Settings.SagPct)
+			}
+			const toleranceMm = 0.05
+			assertNear(t, "A2C", build.Fork.A2cMm, placed.Frameset.EffectiveA2cMm, toleranceMm)
+			assertNear(t, "offset", build.Fork.OffsetMm, placed.Frameset.ForkRakeMm, toleranceMm)
+			assertNear(t, "trail", build.Handling.TrailMm, placed.Summary.TrailMm, toleranceMm)
+			assertNear(t, "BB drop", build.Handling.BbDropMm, placed.Summary.LeveledBbDropMm, toleranceMm)
+			assertNear(t, "rear center", build.Handling.RearCenterMm, placed.Summary.RearCenterMm, toleranceMm)
+			assertNear(t, "wheelbase", build.Handling.WheelbaseMm, placed.Summary.WheelbaseMm, toleranceMm)
+		})
+	}
+	for _, id := range forkIDs {
+		if !seen[id] {
+			t.Errorf("no coverage row for %s", id)
+		}
+	}
+}
+
+func TestRunCoveragePlacedForkDimensions(t *testing.T) {
+	for _, test := range []struct {
+		forkID          string
+		a2cMm, offsetMm float64
+	}{
+		// The SID source record gives 514.5 mm static and 44 mm offset for
+		// Matt's measured fork. At 15% sag it shortens by 16.5 mm.
+		{coverageFenrirSID, 498, 44},
+		// The Fenrir source record gives the Lithic's published axle settings.
+		{coverageRigidFork, 495, 44},
+		{coverageLithicFront, 498, 51.5},
+	} {
+		t.Run(test.forkID, func(t *testing.T) {
+			frames := func() []compare.Frame { return coverageFenrirFrames(test.forkID) }
+			result := runCoverageWithFrames(t, coverageFit, frames)
+			if len(result.Builds) == 0 {
+				t.Fatal("coverage returned no builds")
+			}
+			for _, build := range result.Builds {
+				assertNear(t, "A2C", build.Fork.A2cMm, test.a2cMm, 0.05)
+				assertNear(t, "offset", build.Fork.OffsetMm, test.offsetMm, 0.05)
+			}
+		})
+	}
+}
+
+func TestRunCoverageHandlingDifferencesFromAnchor(t *testing.T) {
+	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor)
+	if result.Anchor == nil {
+		t.Fatal("coverage returned no anchor")
+	}
+	anchor := result.Anchor
+	seenAnchor := false
+	for _, build := range result.Builds {
+		delta := build.HandlingVsAnchor
+		if delta == nil {
+			t.Fatalf("%s/%s: handling_vs_anchor is absent", build.Size, build.ForkID)
+		}
+		// Each delta is a subtraction of the exact values in the JSON.
+		assertNear(t, "trail delta", delta.TrailMm, build.Handling.TrailMm-anchor.Handling.TrailMm, 0)
+		assertNear(t, "BB drop delta", delta.BbDropMm, build.Handling.BbDropMm-anchor.Handling.BbDropMm, 0)
+		assertNear(t, "rear center delta", delta.RearCenterMm, build.Handling.RearCenterMm-anchor.Handling.RearCenterMm, 0)
+		assertNear(t, "wheelbase delta", delta.WheelbaseMm, build.Handling.WheelbaseMm-anchor.Handling.WheelbaseMm, 0)
+		if build.FrameID == anchor.FrameID && build.Size == anchor.Size && build.ForkID == anchor.ForkID {
+			seenAnchor = true
+			if *delta != (query.CoverageHandling{}) {
+				t.Errorf("selected anchor's handling delta = %+v, want all zeros", *delta)
+			}
+		}
+	}
+	if !seenAnchor {
+		t.Error("selected anchor is missing from builds")
+	}
+}
+
 func TestRunCoverageMarksRigidForks(t *testing.T) {
 	result := runCoverageJSON(t, coverageFit)
 	rigid, suspension := false, false
@@ -220,12 +346,12 @@ func TestRunCoverageMarksRigidForks(t *testing.T) {
 		switch build.ForkID {
 		case coverageRigidFork:
 			rigid = true
-			if !build.Rigid {
+			if !build.Fork.Rigid {
 				t.Errorf("%s: rigid = false, want true", build.ForkID)
 			}
 		case coverageSuspension:
 			suspension = true
-			if build.Rigid {
+			if build.Fork.Rigid {
 				t.Errorf("%s: rigid = true, want false", build.ForkID)
 			}
 		}
@@ -316,7 +442,7 @@ func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
 		t.Fatalf("row count = %d, kept builds = %d, want two rigid builds", result.RowCount, len(result.Builds))
 	}
 	for _, build := range result.Builds {
-		if !build.Rigid || build.ForkID == coverageSuspension {
+		if !build.Fork.Rigid || build.ForkID == coverageSuspension {
 			t.Errorf("unexpected build in rigid-only result: %+v", build)
 		}
 		key := build.FrameID + "/" + build.Size + "/" + build.ForkID
@@ -409,6 +535,11 @@ func TestRunCoverageHelp(t *testing.T) {
 		"catalog model ID, or variant ID",
 		"Repeat to keep any match",
 		"anchor                   full build readout",
+		"builds[].fork            travel_mm, sag_pct, rigid, a2c_mm and offset_mm",
+		"builds[].handling        dynamic trail_mm, leveled bb_drop_mm",
+		"horizontal rear_center_mm and wheelbase_mm",
+		"builds[].handling_vs_anchor",
+		"each handling value as build minus anchor",
 		"The anchor is a reference reported in anchor",
 		"It appears in builds only when the filter selects it",
 		"coverage (default): most fits (fit_count) first",

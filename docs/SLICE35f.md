@@ -1,8 +1,16 @@
 # Slice 35f: fork and handling readout in bikegeo coverage
 
-Status: Planned 2026-12-04
+Status: Implemented 2026-12-04; awaiting Matt's acceptance
 Implementer: Medium — specified multi-file readout work that reads existing placement accessors; no new geometry.
 Review: optional — no physics, scoring, or package-boundary change, and an equality test against `bikegeo bike` guards every new value.
+
+## Implementation handoff
+
+- GPT-6, 2026-12-04. Core commit `4c34ff6` records dynamic geometry in coverage rows. The commit containing this handoff adds the JSON readout, help, and tests.
+- The acceptance checks use the catalog forks specified in the refreshed plan. The measured SID D1 110 reads 498 mm A2C and 44 mm offset at 15% sag. The Lithic checks cover both axle positions.
+- `go vet ./... && go test ./...` and `make pre-commit` passed. A live `bikegeo coverage` query confirmed the measured SID dimensions, zero handling deltas for the selected anchor row, and omission of `handling_vs_anchor` from the reference object.
+- With static placement substituted, both the `bikegeo bike` comparison and the pinned fork dimensions failed, including the SID reading 514.5 mm A2C instead of 498 mm. Reversing trail subtraction failed the anchor delta check. Making `handling_vs_anchor` unconditional failed the JSON field check on the reference and on unanchored builds. Removing the new help lines failed the help check.
+- Awaiting acceptance and the roadmap wording update from chainstay to rear center.
 
 ## Goal
 

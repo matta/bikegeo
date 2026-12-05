@@ -41,14 +41,33 @@ var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork"})
 
 // CoverageBuild is the nominal coverage of one frame, size, and fork.
 type CoverageBuild struct {
-	FrameID   string           `json:"frame_id"`
-	Size      string           `json:"size"`
-	ForkID    string           `json:"fork_id"`
-	SagPct    float64          `json:"sag_pct"`
-	Rigid     bool             `json:"rigid"`
-	FitCount  int              `json:"fit_count"`
-	BikeQuery string           `json:"bike_query"`
-	Overlap   *CoverageOverlap `json:"overlap,omitempty"`
+	FrameID          string            `json:"frame_id"`
+	Size             string            `json:"size"`
+	ForkID           string            `json:"fork_id"`
+	Fork             CoverageFork      `json:"fork"`
+	Handling         CoverageHandling  `json:"handling"`
+	FitCount         int               `json:"fit_count"`
+	BikeQuery        string            `json:"bike_query"`
+	Overlap          *CoverageOverlap  `json:"overlap,omitempty"`
+	HandlingVsAnchor *CoverageHandling `json:"handling_vs_anchor,omitempty"`
+}
+
+// CoverageFork describes the fork as placed at its seated sag.
+type CoverageFork struct {
+	TravelMm float64 `json:"travel_mm"`
+	SagPct   float64 `json:"sag_pct"`
+	Rigid    bool    `json:"rigid"`
+	A2cMm    float64 `json:"a2c_mm"`
+	OffsetMm float64 `json:"offset_mm"`
+}
+
+// CoverageHandling holds dynamic geometry in millimeters or its signed
+// difference from the anchor.
+type CoverageHandling struct {
+	TrailMm      float64 `json:"trail_mm"`
+	BbDropMm     float64 `json:"bb_drop_mm"`
+	RearCenterMm float64 `json:"rear_center_mm"`
+	WheelbaseMm  float64 `json:"wheelbase_mm"`
 }
 
 // CoverageOverlap describes how a build's nominal fits overlap with the anchor's.
@@ -62,7 +81,7 @@ type CoverageOverlap struct {
 type CoverageResult struct {
 	FitTotal int             `json:"fit_total"`        // fits sampled per build
 	RowCount int             `json:"row_count"`        // builds selected by the filter, before applying caps
-	Anchor   *CoverageBuild  `json:"anchor,omitempty"` // full anchor build when anchored, regardless of filter or caps (omits overlap)
+	Anchor   *CoverageBuild  `json:"anchor,omitempty"` // full anchor build when anchored, regardless of filter or caps
 	Builds   []CoverageBuild `json:"builds"`           // kept builds, in readout order
 }
 
@@ -71,9 +90,9 @@ type CoverageResult struct {
 // role:
 //   - filter (fork): removes builds before fitting; different filter keys
 //     combine with AND, and repeated values of one filter key combine with OR
-//   - reference (anchor_frame, anchor_size, anchor_fork): names the overlap
-//     reference reported in anchor and builds[].overlap without adding,
-//     removing or reordering builds
+//   - reference (anchor_frame, anchor_size, anchor_fork): names the anchor
+//     for overlap counts and handling differences without adding, removing
+//     or reordering builds
 //   - setting (post, targets): changes how every build is fitted
 //   - order (order): coverage (default) or anchor_overlap, which needs an anchor
 //   - limit (top, top_per_frame): caps the ordered list
@@ -223,31 +242,51 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	values.Set("grip_y", FormatFloat(target.HandGrip.Y()))
 	values.Set("fork_options", ForkOptionsSelected)
 
-	build := func(row compare.CoverageRow, overlap *CoverageOverlap) CoverageBuild {
+	build := func(row compare.CoverageRow) CoverageBuild {
 		values.Set("frame", row.FrameID)
 		values.Set("size", row.Size)
 		values.Set("fork", row.ForkID)
 		return CoverageBuild{
-			FrameID:   row.FrameID,
-			Size:      row.Size,
-			ForkID:    row.ForkID,
-			SagPct:    row.SagPct,
-			Rigid:     row.Rigid,
+			FrameID: row.FrameID,
+			Size:    row.Size,
+			ForkID:  row.ForkID,
+			Fork: CoverageFork{
+				TravelMm: row.Travel.Mm(),
+				SagPct:   row.SagPct,
+				Rigid:    row.Rigid,
+				A2cMm:    row.A2cMm,
+				OffsetMm: row.OffsetMm,
+			},
+			Handling: CoverageHandling{
+				TrailMm:      row.TrailMm,
+				BbDropMm:     row.BbDropMm,
+				RearCenterMm: row.RearCenterMm,
+				WheelbaseMm:  row.WheelbaseMm,
+			},
 			FitCount:  row.ScenarioPassed[0],
 			BikeQuery: values.Encode(),
-			Overlap:   overlap,
 		}
 	}
 
 	var anchor *CoverageBuild
 	if result.Anchor != nil {
-		b := build(*result.Anchor, nil)
+		b := build(*result.Anchor)
 		anchor = &b
 	}
 
 	builds := make([]CoverageBuild, 0, len(rows))
 	for _, row := range rows {
-		builds = append(builds, build(row, (*CoverageOverlap)(row.AnchorOverlap)))
+		b := build(row)
+		if anchor != nil {
+			b.Overlap = (*CoverageOverlap)(row.AnchorOverlap)
+			b.HandlingVsAnchor = &CoverageHandling{
+				TrailMm:      b.Handling.TrailMm - anchor.Handling.TrailMm,
+				BbDropMm:     b.Handling.BbDropMm - anchor.Handling.BbDropMm,
+				RearCenterMm: b.Handling.RearCenterMm - anchor.Handling.RearCenterMm,
+				WheelbaseMm:  b.Handling.WheelbaseMm - anchor.Handling.WheelbaseMm,
+			}
+		}
+		builds = append(builds, b)
 	}
 	return CoverageResult{FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
 }

@@ -24,7 +24,7 @@ Query keys (each key has one role):
   Filter (Different filter keys combine with AND; repeats of one key with OR):
     fork                    all (default), rigid, suspension, suspension travel in mm,
                             catalog model ID, or variant ID. Repeat to keep any match.
-  Reference (adds anchor and overlap readout fields without adding, removing or reordering builds):
+  Reference (adds anchor, overlap and handling differences without adding, removing or reordering builds):
     anchor_frame            reference frame ID (supply all three anchor keys together)
     anchor_size             size on the reference frame
     anchor_fork             fork_id from a coverage build on the reference frame
@@ -45,12 +45,18 @@ from BB (+X forward, +Y up). Each fork sits at its own seated sag.
 Output:
   fit_total                fits sampled around the target for every build
   row_count                builds selected by the filter, before the caps
-  anchor                   full build readout for the reference (omits overlap),
-                           always reported when anchored regardless of filter or caps
+  anchor                   full build readout for the reference, always reported
+                           when anchored regardless of filter or caps
+  builds[].fork            travel_mm, sag_pct, rigid, a2c_mm and offset_mm;
+                           axle-to-crown is dynamic, at the fork's seated sag
+  builds[].handling        dynamic trail_mm, leveled bb_drop_mm,
+                           horizontal rear_center_mm and wheelbase_mm
   builds[].fit_count       sampled fits the build reaches
   builds[].bike_query      query that rebuilds the build in bikegeo bike
   builds[].overlap         with an anchor: anchor_only, build_only and shared,
                            the fits only the anchor, only the build, or both reach
+  builds[].handling_vs_anchor
+                           with an anchor: each handling value as build minus anchor
 
 Ordering and anchor rules:
   Under order=coverage, all builds tied for the most fits are kept,

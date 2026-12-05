@@ -188,7 +188,7 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 				t.Errorf("anchor.Overlap = %+v, want nil", result.Anchor.Overlap)
 			}
 			if result.Anchor.FrameID != anchor.frame || result.Anchor.Size != anchor.size || result.Anchor.ForkID != anchor.fork ||
-				result.Anchor.SagPct != 15 || result.Anchor.Rigid || result.Anchor.FitCount != 80 || result.Anchor.BikeQuery == "" {
+				result.Anchor.Fork.SagPct != 15 || result.Anchor.Fork.Rigid || result.Anchor.FitCount != 80 || result.Anchor.BikeQuery == "" {
 				t.Errorf("anchor = %+v, want full anchor build fields", result.Anchor)
 			}
 			bike, err := query.ParseBike(mustParseQuery(t, result.Anchor.BikeQuery))
