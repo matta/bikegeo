@@ -27,3 +27,9 @@ func DefaultBrpTarget() pose.Point {
 func DefaultGripTarget() pose.Point {
 	return measurements.Fenrir2026_11_30().Fit.HandGrip.RoundedToTenthMm()
 }
+
+// DefaultFitUncertainty returns the 1σ uncertainty of each coordinate of
+// DefaultBrpTarget and DefaultGripTarget, as the same session records it.
+func DefaultFitUncertainty() measurements.FitUncertainty {
+	return measurements.Fenrir2026_11_30().FitUncertainty
+}

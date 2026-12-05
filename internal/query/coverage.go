@@ -1,5 +1,5 @@
-// Coverage query parsing builds a nominal fit coverage request with the same
-// hardware as the frame ranking and makes each build inspectable in bikegeo bike.
+// Coverage query parsing builds a fit coverage request with the same hardware
+// as the frame ranking and makes each build inspectable in bikegeo bike.
 
 package query
 
@@ -37,8 +37,19 @@ const (
 	coverageOrderAnchorOverlap coverageOrder = "anchor_overlap"
 )
 
+// coverageScenarios names the set of targets every build is covered at.
+type coverageScenarios string
+
+const (
+	// coverageScenariosNominal covers only the target the query gives.
+	coverageScenariosNominal coverageScenarios = "nominal"
+	// coverageScenariosUncertainty also covers that target shifted within the
+	// recorded measurement uncertainty.
+	coverageScenariosUncertainty coverageScenarios = "uncertainty"
+)
+
 var coverageAnchorKeys = []string{"anchor_frame", "anchor_size", "anchor_fork"}
-var coverageSingleValueKeys = slices.Concat(comparisonKeys, coverageAnchorKeys, []string{"order"})
+var coverageSingleValueKeys = slices.Concat(comparisonKeys, coverageAnchorKeys, []string{"order", "scenarios"})
 var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork", coverageLandmarkKey})
 
 const coverageLandmarkKey = "mark_brp_angle_delta"
@@ -98,12 +109,14 @@ type CoverageTarget struct {
 	BRPAngleDeg pose.Deg `json:"brp_angle_deg"`
 }
 
-// ParseCoverage parses a coverage query at the nominal target, using the
+// ParseCoverage parses a coverage query around its target, using the
 // reference grid and keeping all builds by default. Each coverage key has one
 // role:
 //   - filter (fork): removes builds before fitting; different filter keys
 //     combine with AND, and repeated values of one filter key combine with OR
-//   - setting (post, targets): changes how every build is fitted
+//   - setting (post, targets, scenarios): changes how every build is fitted;
+//     scenarios is nominal (default) or uncertainty, which also covers the
+//     target shifted within the recorded measurement uncertainty
 //   - reference (anchor_frame, anchor_size, anchor_fork): names the anchor
 //     for overlap counts and handling differences without adding, removing
 //     or reordering builds
@@ -141,6 +154,14 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		return Coverage{}, err
 	}
 	target, err := parseComparisonTarget(q, "coverage")
+	if err != nil {
+		return Coverage{}, err
+	}
+	scenarios, err := parseCoverageScenarios(q)
+	if err != nil {
+		return Coverage{}, err
+	}
+	targets, err := coverageTargets(scenarios, target)
 	if err != nil {
 		return Coverage{}, err
 	}
@@ -182,7 +203,7 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 				Handlebar:         hardware.Handlebar,
 			},
 			Neighborhood:   neighborhood,
-			Scenarios:      []assembly.FitTarget{target},
+			Scenarios:      targets,
 			BRPAngleDeltas: landmarks,
 			Anchor:         anchor,
 			TopPerFrame:    topPerFrame,
@@ -261,14 +282,41 @@ func parseCoverageOrder(q url.Values, anchored bool) (coverageOrder, error) {
 	}
 }
 
-// ResolveResult reports the kept rows of the nominal comparison and any
-// anchor reference. The coverage order keeps the core's most-fits-first
-// order; the anchor overlap order sorts by most shared fits first with
-// uniform caps.
+// parseCoverageScenarios reads which targets to cover, by default only the
+// nominal one.
+func parseCoverageScenarios(q url.Values) (coverageScenarios, error) {
+	raw := strings.TrimSpace(q.Get("scenarios"))
+	switch scenarios := coverageScenarios(raw); scenarios {
+	case "", coverageScenariosNominal:
+		return coverageScenariosNominal, nil
+	case coverageScenariosUncertainty:
+		return scenarios, nil
+	default:
+		return "", &InputError{Field: "scenarios", Err: fmt.Errorf("scenarios must be %s or %s, got %q", coverageScenariosNominal, coverageScenariosUncertainty, raw)}
+	}
+}
+
+// coverageTargets lists the targets to cover, nominal first. The uncertainty
+// shifts model how far off the measured position may be, so their size is the
+// default fit's recorded uncertainty whatever target the query gives.
+func coverageTargets(scenarios coverageScenarios, nominal assembly.FitTarget) ([]assembly.FitTarget, error) {
+	if scenarios == coverageScenariosNominal {
+		return []assembly.FitTarget{nominal}, nil
+	}
+	targets, err := compare.TargetBoxScenarios(nominal, compare.TargetUncertainty(catalog.DefaultFitUncertainty()))
+	if err != nil {
+		return nil, fmt.Errorf("target uncertainty scenarios: %w", err)
+	}
+	return targets, nil
+}
+
+// ResolveResult reports the kept rows of the comparison at the nominal target
+// and any anchor reference. The coverage order keeps the core's order; the
+// anchor overlap order sorts by most shared fits first with uniform caps.
 func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	rows := slices.Concat(result.Shortlist, result.Dominated)
 	if c.order == coverageOrderAnchorOverlap {
-		rows = c.orderByAnchorOverlap(rows)
+		rows = c.orderByAnchorOverlap(result.RowsByCoverage())
 	}
 
 	target := c.Request.Scenarios[0]
@@ -338,8 +386,9 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 // An anchor stands for a position the rider rides or might settle on, so a
 // build that keeps more of its fits is the safer replacement, whatever its
 // total. Every build's shared and anchor-only fits add up to the anchor's fit
-// count, so this is also fewest anchor-only fits first. The stable sort keeps
-// the core's most-fits-first order among builds that share equally many.
+// count, so this is also fewest anchor-only fits first. The rows arrive most
+// fits first, and the stable sort keeps that order among builds that share
+// equally many.
 func (c Coverage) orderByAnchorOverlap(rows []compare.CoverageRow) []compare.CoverageRow {
 	slices.SortStableFunc(rows, func(left, right compare.CoverageRow) int {
 		return cmp.Compare(right.AnchorOverlap.Shared, left.AnchorOverlap.Shared)

@@ -123,6 +123,15 @@ type CoverageResult struct {
 	RowCount  int           // distinct filtered rows covered before pruning
 }
 
+// RowsByCoverage returns the shortlist and the kept dominated rows as one list
+// in the order each of them has: nominal coverage, most first, then frame ID
+// and declared size and fork order.
+func (r CoverageResult) RowsByCoverage() []CoverageRow {
+	rows := slices.Concat(r.Shortlist, r.Dominated)
+	slices.SortFunc(rows, compareCoverageRows)
+	return rows
+}
+
 // Dominates reports whether coverage a dominates coverage b: a covers at least
 // as many fits as b in every scenario and more in at least one. It panics when
 // a and b count different numbers of scenarios.

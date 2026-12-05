@@ -8,8 +8,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
@@ -53,6 +55,43 @@ func TestParseCoverageDefaults(t *testing.T) {
 	}
 	if !reflect.DeepEqual(request.Neighborhood, grid) {
 		t.Error("neighborhood differs from the 0.1° and 1 mm reference grid")
+	}
+}
+
+// TestParseCoverageScenarios checks that the uncertainty box surrounds whatever
+// target the query gives, at the uncertainty the default fit's session records.
+func TestParseCoverageScenarios(t *testing.T) {
+	session := measurements.Fenrir2026_11_30().FitUncertainty
+	sigma := compare.TargetUncertainty{BrpXMm: session.BrpXMm, BrpYMm: session.BrpYMm, GripXMm: session.GripXMm, GripYMm: session.GripYMm}
+	defaultBrp, defaultGrip := catalog.DefaultBrpTarget(), catalog.DefaultGripTarget()
+	explicitBrp, explicitGrip := dynPt(-219, 713.1), dynPt(481, 726)
+	for _, target := range []struct {
+		name, raw string
+		nominal   assembly.FitTarget
+	}{
+		{"default", "", assembly.FitTarget{BRP: &defaultBrp, HandGrip: &defaultGrip}},
+		{"explicit", idmatchTargets, assembly.FitTarget{BRP: &explicitBrp, HandGrip: &explicitGrip}},
+	} {
+		box, err := compare.TargetBoxScenarios(target.nominal, sigma)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, test := range []struct {
+			scenarios string
+			want      []assembly.FitTarget
+		}{
+			{"", []assembly.FitTarget{target.nominal}},
+			{"&scenarios=", []assembly.FitTarget{target.nominal}},
+			{"&scenarios=nominal", []assembly.FitTarget{target.nominal}},
+			{"&scenarios=uncertainty", box},
+		} {
+			t.Run(target.name+test.scenarios, func(t *testing.T) {
+				got := mustParseCoverage(t, target.raw+test.scenarios).Request.Scenarios
+				if !reflect.DeepEqual(got, test.want) {
+					t.Errorf("got %d scenarios, want %d around the parsed target", len(got), len(test.want))
+				}
+			})
+		}
 	}
 }
 
@@ -214,10 +253,20 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 		}
 	}
 	superset := row(anchor.frame, "superset", 95, 0)
-	misses := row("frame-b", "misses", 90, 5)
+	misses := row("zz-frame-b", "misses", 90, 5)
 	anchorRow := row(anchor.frame, anchor.size, anchorFits, 0)
-	twin := row("frame-b", "twin", anchorFits, 0)
-	far := row("frame-c", "far", 60, 20)
+	twin := row("zz-frame-b", "twin", anchorFits, 0)
+	far := row("zz-frame-c", "far", 60, 20)
+	// With several scenarios a dominated row can reach more nominal fits than a
+	// shortlist row it shares equally many with.
+	fewer := row("zz-frame-b", "fewer", 70, 20)
+	more := row("zz-frame-c", "more", 75, 20)
+	split := compare.CoverageResult{
+		Anchor:    &anchorRow,
+		Shortlist: []compare.CoverageRow{fewer},
+		Dominated: []compare.CoverageRow{more},
+		RowCount:  2,
+	}
 	core := compare.CoverageResult{
 		Anchor:    &anchorRow,
 		Shortlist: []compare.CoverageRow{superset},
@@ -236,6 +285,7 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 		{"&order=anchor_overlap&top=1", compare.CoverageResult{Anchor: &anchorRow, RowCount: 0}, nil},
 		{"", core, []compare.CoverageRow{superset, misses, anchorRow, twin, far}},
 		{"&order=coverage", core, []compare.CoverageRow{superset, misses, anchorRow, twin, far}},
+		{"&order=anchor_overlap&scenarios=uncertainty", split, []compare.CoverageRow{more, fewer}},
 	} {
 		t.Run(test.query, func(t *testing.T) {
 			parsed := mustParseCoverage(t, anchor.query()+test.query)
@@ -350,6 +400,8 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 		{anchor.query() + "&" + anchor.forkKey(), "anchor_fork"},
 		{"order=anchor_overlap", "order"},
 		{"order=fit_count", "order"},
+		{"scenarios=foo", "scenarios"},
+		{"scenarios=nominal&scenarios=uncertainty", "scenarios"},
 		{anchor.query() + "&order=coverage&order=anchor_overlap", "order"},
 	} {
 		t.Run(test.raw, func(t *testing.T) {
