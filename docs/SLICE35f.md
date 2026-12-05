@@ -12,6 +12,15 @@ Review: optional — no physics, scoring, or package-boundary change, and an equ
 - With static placement substituted, both the `bikegeo bike` comparison and the pinned fork dimensions failed, including the SID reading 514.5 mm A2C instead of 498 mm. Reversing trail subtraction failed the anchor delta check. Making `handling_vs_anchor` unconditional failed the JSON field check on the reference and on unanchored builds. Removing the new help lines failed the help check.
 - Awaiting acceptance and the roadmap wording update from chainstay to rear center.
 
+### Review (Claude Opus 5.5, 2026-12-04)
+
+The core and readout code match the plan: one dynamic placement per row, values read from the same `FramesetPlacement` methods `BuildSummary` uses, deltas computed only when anchored, and the anchor object omitting overlap and deltas. The failure evidence covers each new check.
+
+- **Finding: the equality test skips the sag-override fork.** `TestRunCoverageGeometryMatchesBike` covers `fox34_120-534x44`, `sid_d1_110_sag15`, and both Lithic settings, all at their travel class's sag (110 mm class sag is 15%). The plan asked for a sag-override fork and wrongly named the measured SID as one; the plan's error, not the implementer's. A build whose sag differs from its class's is where coverage and `bikegeo bike` could pick different sags, so it is the case most worth pinning. `coverageSuspension` (`sid_d1_100_sag20`, 20% against a 15% class) is that fork; add it to the test's `forkIDs`.
+- **Minor: the help lost what the anchor omits.** The `anchor` output line and the `CoverageResult.Anchor` comment dropped "(omits overlap)" and don't say the anchor also omits `handling_vs_anchor`. Restore one short note, such as "(omits overlap and handling_vs_anchor)".
+
+Ready for acceptance once the sag-override fork is in the equality test.
+
 ## Goal
 
 Each `bikegeo coverage` build reports its fork as placed and its handling, so an agent can weigh fit coverage against how the bike steers and sits without running `bikegeo bike` per build. With an anchor, each build also reports its handling differences from the anchor. This is the roadmap's "fork and handling readout" item under Comparison tooling.
