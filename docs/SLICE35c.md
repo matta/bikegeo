@@ -1,0 +1,59 @@
+# Slice 35c: Fork filter in `bikegeo coverage`
+
+Status: Planned 2026-12-04
+Implementer: Medium — specified parsing and selection in the query layer and CLI wiring; no new math and no change to the coverage core.
+Review: optional — it narrows which builds the existing walk covers and changes no fit, score or order.
+
+## Goal
+
+Let an agent ask coverage questions about the forks it would actually buy or reuse, such as "which frames work with a rigid fork" or "how does every frame do with Matt's SID". `bikegeo coverage` gains a repeatable `fork` filter in the vocabulary of [compare-fork-options.md](compare-fork-options.md#query-and-results). This is the roadmap's `fork` filter item under Comparison tooling in [DESIGN.md](DESIGN.md#2-active-roadmap).
+
+## Matt's choices (settled 2026-12-04)
+
+- **The anchor survives the filter.** An anchor whose fork the filter excludes is still covered and listed, so its overlap counts keep their meaning. The filter narrows only the other builds.
+- **Repeated values combine as a union.** A build is kept when its fork matches any `fork` value, so `fork=rigid&fork=110` keeps rigid forks and 110 mm forks.
+
+## Laws and code relied on
+
+- **Offered forks:** `catalog.Frame.ForkOptions` already applies each frame's steerer, cup, rigid-class and travel limits. The filter only removes offered forks; it never adds one.
+- **Fork identity:** `catalog.Fork.VariantID` gives the ID each build reports as `fork_id`. A single-variant model's variant ID is its model ID.
+- **Sag entries are separate models:** each SID sag (`sid_d1_110_sag15`, Matt's measured entries) is its own catalog fork, so a model ID selects exactly one sag.
+
+## Design
+
+- **Values.** Each `fork` value is one of:
+  - `all`: every offered fork (the default when `fork` is absent).
+  - `rigid` or `suspension`.
+  - A suspension travel in millimeters that some catalog fork has, such as `100` or `110`. It selects suspension forks of that travel only, not the rigid forks that stand in for it.
+  - A catalog fork model ID: every offered variant of that model.
+  - A catalog variant ID: just that variant.
+- **Rejections.** An empty value, an unknown word, a travel no catalog suspension fork has, or an ID that names no catalog model or variant is an `*InputError` on `fork`. A valid filter that no frame offers is not an error: the result has no builds except an anchor.
+- **Selection composes with the frame hook.** `ParseCoverage` validates the values and keeps the filter on `Coverage`. A method on `Coverage` (name to suit, such as `SelectForks`) takes the frames to cover and returns them with unmatched forks removed and frames left with no forks dropped, keeping the anchor's fork on its frame. The CLI passes `compareFrames()` through it before running, so the test hook and the filter both apply.
+- **Model and variant matching reads the catalog, not `compare.Fork`** (Matt kept this default, 2026-12-04). The query layer maps each catalog variant ID to its model and travel from `catalog.Forks()`, so the coverage core stays unchanged. `rigid`, `suspension` and travel values read `compare.Fork.Travel`, so they also work on synthetic hook frames; a model or variant value matches no synthetic fork ID.
+- **Readout.** No new fields. `row_count` counts the builds covered before the caps, the anchor included, so it already reports how many builds matched. Each `bike_query` is unchanged.
+- **Help** lists `fork`, its value forms, that it repeats as a union, and that the anchor survives it. The README's one-line sketch stays.
+
+## Commits
+
+1. **Parse the coverage fork filter.** Validation, the selection method, query tests.
+2. **Filter forks in `bikegeo coverage`.** CLI wiring through the selection method, help text, CLI tests.
+
+Each commit passes `make pre-commit`.
+
+## Tests
+
+- **Each value form** keeps exactly the matching forks on a small fixture: `rigid`, `suspension`, a travel, a multi-variant model ID (all its offered variants), and one variant ID of that model (only it).
+- **Travel excludes rigid stand-ins:** `fork=100` keeps no rigid fork on a frame that offers a 485 mm rigid fork beside a 100 mm suspension fork.
+- **Union:** `fork=rigid&fork=110` keeps the union of the two single-value results, and `all` with anything keeps every offered fork.
+- **Unfiltered is unchanged:** no `fork`, and `fork=all`, give the same frames as Slice 35b.
+- **Anchor kept:** with an anchor on a SID fork and `fork=rigid`, the anchor is covered, listed and has zero anchor-only fits against itself; no other suspension build appears.
+- **Valid empty:** a variant ID that no frame offers gives an empty build list and exit 0 from the CLI.
+- **Rejections (negative cases):** an empty value, an unknown word, `fork=90`, and an unknown model ID are each an `*InputError` on `fork`, with exit 2 from the CLI.
+- **Hook composition:** through the CLI test frame hook, `fork=rigid` removes the hook frames' suspension forks rather than being replaced by the hook's frames.
+
+## Out of scope
+
+- `fork_scope` (sold, same class as sold, manufacturer-supported) and the sold-fork survey.
+- A family filter across SID sag entries.
+- Fork and handling readouts, saddle range and landmarks, the uncertainty frontier, and the target-fit check.
+- Any change to `/compare`, `bikegeo compare` or the web.
