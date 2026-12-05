@@ -103,12 +103,12 @@ type CoverageTarget struct {
 // role:
 //   - filter (fork): removes builds before fitting; different filter keys
 //     combine with AND, and repeated values of one filter key combine with OR
+//   - setting (post, targets): changes how every build is fitted
 //   - reference (anchor_frame, anchor_size, anchor_fork): names the anchor
 //     for overlap counts and handling differences without adding, removing
 //     or reordering builds
 //   - reference (mark_brp_angle_delta): adds per-build figures at each marked
 //     saddle angle delta, in query order
-//   - setting (post, targets): changes how every build is fitted
 //   - order (order): coverage (default) or anchor_overlap, which needs an anchor
 //   - limit (top, top_per_frame): caps the ordered list
 //

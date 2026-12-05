@@ -17,7 +17,7 @@ type BRPAngleRange struct {
 
 // BRPReach describes the intersection of the target's BRP circle and the
 // seatpost and rails' reachable region. When InRange is false, HeightMissMm
-// is the target height minus the closest reachable height.
+// is the target BRP height minus the closest reachable BRP height.
 type BRPReach struct {
 	InRange bool
 	BRPAngleRange
@@ -28,7 +28,7 @@ type BRPReach struct {
 }
 
 // BRPLandmark describes one requested delta. When the build reaches the
-// target height, Miss is zero if the landmark is reachable and otherwise
+// target BRP height, Miss is zero if the landmark is reachable and otherwise
 // gives the landmark minus the nearer end. HandsPassing counts neighborhood
 // hand targets only at a reachable landmark.
 type BRPLandmark struct {
@@ -56,9 +56,12 @@ func (r FramesetReach) describeBRPReach(center polarCenter, neighborhood FitNeig
 		return reach, landmarks, nil
 	}
 	handDistances, handAngles := neighborhood.HandDistances(), neighborhood.HandAngles()
+	midpoint := (reach.FrontDelta + reach.RearDelta) / 2
 	for index := range landmarks {
 		landmark := &landmarks[index]
-		delta := landmark.Delta
+		// Place the landmark on the turn nearest the range's midpoint so a
+		// range crossing ±180° agrees with circular equivalence.
+		delta := midpoint + (landmark.Delta - midpoint).Wrapped()
 		switch {
 		case delta < reach.FrontDelta:
 			landmark.Miss = delta - reach.FrontDelta
@@ -149,10 +152,17 @@ func intersectBRPCircle(bb pose.Point, radiusMm float64, target pose.Heading, co
 		}
 		addInteriorCrossing := func(alongMm float64) {
 			// Vertices are already considered on their own, including when
-			// adjacent edges are collinear or have zero length.
-			if alongMm > 0 && alongMm < lengthMm {
+			// adjacent edges are collinear, tangent at a vertex, or have zero length.
+			if alongMm > roundoffMm && alongMm < lengthMm-roundoffMm {
 				addCrossing(start.Add(direction.Scale(alongMm)))
 			}
+		}
+		lineDistanceMm := start.Add(direction.Scale(projectionMm)).Norm()
+		if math.Abs(radiusMm-lineDistanceMm) <= roundoffMm {
+			if !startOnCircle && !endOnCircle {
+				addInteriorCrossing(projectionMm)
+			}
+			continue
 		}
 		switch {
 		case startOnCircle && endOnCircle:
@@ -167,11 +177,6 @@ func intersectBRPCircle(bb pose.Point, radiusMm float64, target pose.Heading, co
 			// The line's closest point and either intersection form a right
 			// triangle with BB. Factoring the difference of squares keeps the
 			// short leg accurate near tangency.
-			lineDistanceMm := start.Add(direction.Scale(projectionMm)).Norm()
-			if math.Abs(radiusMm-lineDistanceMm) <= roundoffMm {
-				addInteriorCrossing(projectionMm)
-				continue
-			}
 			halfChordMm := math.Sqrt(radiusMm-lineDistanceMm) * math.Sqrt(radiusMm+lineDistanceMm)
 			addInteriorCrossing(projectionMm - halfChordMm)
 			addInteriorCrossing(projectionMm + halfChordMm)

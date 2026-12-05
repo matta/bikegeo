@@ -67,18 +67,80 @@ func TestBRPCircleSyntheticRegions(t *testing.T) {
 
 func TestBRPCircleRotatedTangency(t *testing.T) {
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
-	// The near edge is perpendicular to the radius and 5 mm from BB.
-	// The circle touches only the midpoint, in any orientation.
-	for degrees := range 360 {
-		heading := bounds.WorldHeading(bounds.DynamicWorld, pose.Deg(degrees))
-		point := func(along, across float64) pose.Point {
-			return bb.Add(pose.Along(heading, along)).Add(pose.Along(heading.Turn(90), across))
-		}
-		corners := [4]pose.Point{point(5, -2), point(7, -2), point(7, 2), point(5, 2)}
-		reach, err := intersectBRPCircle(bb, 5, heading, corners)
-		if err != nil || !reach.InRange || math.Abs(float64(reach.FrontDelta)) > 1e-9 || math.Abs(float64(reach.RearDelta)) > 1e-9 {
-			t.Fatalf("at %d°: reach = %+v, error = %v, want tangency at delta 0°", degrees, reach, err)
-		}
+	for _, tc := range []struct {
+		name                 string
+		acrossMin, acrossMax float64
+	}{
+		// Near edge perpendicular to the radius and 5 mm from BB: touches at
+		// the edge midpoint, or at a corner whose edge is tangent to the circle.
+		{"edge midpoint", -2, 2},
+		{"tangent vertex", 0, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for degrees := range 360 {
+				heading := bounds.WorldHeading(bounds.DynamicWorld, pose.Deg(degrees))
+				point := func(along, across float64) pose.Point {
+					return bb.Add(pose.Along(heading, along)).Add(pose.Along(heading.Turn(90), across))
+				}
+				corners := [4]pose.Point{
+					point(5, tc.acrossMin), point(7, tc.acrossMin),
+					point(7, tc.acrossMax), point(5, tc.acrossMax),
+				}
+				reach, err := intersectBRPCircle(bb, 5, heading, corners)
+				if err != nil || !reach.InRange || math.Abs(float64(reach.FrontDelta)) > 1e-9 || math.Abs(float64(reach.RearDelta)) > 1e-9 {
+					t.Fatalf("at %d°: reach = %+v, error = %v, want tangency at delta 0°", degrees, reach, err)
+				}
+			}
+		})
+	}
+}
+
+func TestBRPCircleWrappedLandmark(t *testing.T) {
+	// Region centered opposite the target so its range wraps across ±180°.
+	sheet := assembly.Planar2DoF{
+		Origin: bounds.UnsafeDynamicPoint(-600, -400),
+		AxisA: assembly.LinearDoF{
+			Field: bounds.InputSeatpostInsertion, Heading: bounds.WorldHeading(bounds.DynamicWorld, 0),
+			Range: mustRange(t, 0, 200),
+		},
+		AxisB: assembly.LinearDoF{
+			Field: bounds.InputSaddleRailOffset, Heading: bounds.WorldHeading(bounds.DynamicWorld, 90),
+			Range: mustRange(t, 0, 800),
+		},
+	}
+	spacers, err := newSpacerLadder(0, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reach, err := newFramesetReach(sheet, []pose.Point{bounds.UnsafeDynamicPoint(0, 0)}, bounds.WorldHeading(bounds.DynamicWorld, 0), spacers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	neighborhood, err := NewFitNeighborhood(DefaultNeighborhoodSpec(0.1, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Radius 500 mm along +X (0°). Region x ∈ [-600, -400], y ∈ [-400, 400]
+	// meets the circle on [-180° - atan2(3,4), -180° + atan2(3,4)].
+	target := dynamicTarget(500, 0, 1000, 0)
+	center, err := newPolarCenter(target, neighborhood)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// +170° is equivalent to -190°, inside the wrapped range; +120° is outside.
+	brpReach, landmarks, err := reach.describeBRPReach(center, neighborhood, []pose.Deg{170, 120})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !brpReach.InRange {
+		t.Fatalf("reach = %+v, want in range", brpReach)
+	}
+	if landmarks[0].Delta != 170 || landmarks[0].Miss != 0 {
+		t.Errorf("wrapped interior landmark = %+v, want delta 170° with miss 0°", landmarks[0])
+	}
+	wantMiss := pose.Deg(-240) - brpReach.FrontDelta // 120° wraps to -240°, past FrontDelta ≈ -216.87°
+	if landmarks[1].Delta != 120 || math.Abs(float64(landmarks[1].Miss-wantMiss)) > 1e-9 {
+		t.Errorf("wrapped exterior landmark = %+v, want delta 120° with miss %v°", landmarks[1], wantMiss)
 	}
 }
 

@@ -24,6 +24,10 @@ Query keys (each key has one role):
   Filter (Different filter keys combine with AND; repeats of one key with OR):
     fork                    all (default), rigid, suspension, suspension travel in mm,
                             catalog model ID, or variant ID. Repeat to keep any match.
+  Setting (changes how every build is fitted):
+    post                    seatpost ID
+    brp_x, brp_y, brp       BRP coordinates (a pair overrides brp=off)
+    grip_x, grip_y, grip    HandGrip coordinates (a pair overrides grip=off)
   Reference (adds figures without adding, removing or reordering builds):
     anchor_frame            reference frame ID (supply all three anchor keys together)
     anchor_size             size on the reference frame
@@ -31,10 +35,6 @@ Query keys (each key has one role):
     mark_brp_angle_delta    landmark in degrees at the target's BRP height.
                             Repeat with distinct finite values. Positive moves
                             BRP counter-clockwise, rearward and lower.
-  Setting (changes how every build is fitted):
-    post                    seatpost ID
-    brp_x, brp_y, brp       BRP coordinates (a pair overrides brp=off)
-    grip_x, grip_y, grip    HandGrip coordinates (a pair overrides grip=off)
   Order (sorts the builds before the caps apply):
     order                   coverage (default): most fits (fit_count) first
                             anchor_overlap: most fits shared with the anchor
@@ -56,14 +56,14 @@ Output:
                            axle-to-crown is dynamic, at the fork's seated sag
   builds[].handling        dynamic trail_mm, leveled bb_drop_mm,
                            horizontal rear_center_mm and wheelbase_mm
-  builds[].brp_reach        in_range: front_delta_deg and rear_delta_deg at the
-                           target height, plus hands_short stretches sampled
+  builds[].brp_reach       in_range: front_delta_deg and rear_delta_deg at the
+                           target BRP height, plus hands_short stretches sampled
                            at each tenth of a degree and both exact ends;
                            height_miss: brp_height_miss_mm, target minus nearest
   builds[].landmarks       requested brp_angle_delta_deg values in query order;
                            reachable: hands_passing in the hand neighborhood;
                            out_of_range: miss_deg, landmark minus nearer end;
-                           height_miss: the target height is out of reach
+                           height_miss: the target BRP height is out of reach
   builds[].fit_count       sampled fits the build reaches
   builds[].bike_query      query that rebuilds the build in bikegeo bike
   builds[].overlap         with an anchor: anchor_only, build_only and shared,

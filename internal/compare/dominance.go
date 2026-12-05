@@ -95,7 +95,7 @@ type CoverageRow struct {
 	// DominatedBy lists the shortlist rows that dominate this row, in shortlist
 	// order; nil for a shortlist row.
 	DominatedBy []RowKey
-	// SaddleMap and Directions describe the nominal scenario.
+	// SaddleMap, Directions, BRPReach, and Landmarks describe the nominal scenario.
 	SaddleMap  SaddleMap
 	Directions DirectionalCoverage
 	BRPReach   BRPReach
