@@ -145,35 +145,49 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 	}
 }
 
-// haydukeS4Coverage covers the Hayduke S4 at question 1's fit with the Fox
-// forks the tool favored, at their class sag, and the SID D1 120 at each of
-// sagPcts, labeled "sid_d1_120@<sag>".
-func haydukeS4Coverage(t *testing.T, brp pose.Point, sagPcts []float64) map[string]compare.CoverageRow {
+// sagSweep places one catalog fork at each of several sags, labeling each
+// "<label>@<sag>".
+type sagSweep struct {
+	forkID, label string
+	sagPcts       []float64
+}
+
+// frameSizeCoverage covers one frame size at question 1's fit with forks at
+// their class sag and each sweep's fork at each of its sags. Rows are keyed by
+// fork ID, or by sweep label for swept forks.
+func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkIDs []string, sweeps []sagSweep) map[string]compare.CoverageRow {
 	t.Helper()
 	parsed := mustParseCoverage(t, "post=redshift_shockstop_pro"+
 		"&brp_x="+query.FormatFloat(brp.X())+"&brp_y="+query.FormatFloat(brp.Y()))
-	i := slices.IndexFunc(parsed.Request.Frames, func(f compare.Frame) bool { return f.ID == "esker-hayduke" })
+	i := slices.IndexFunc(parsed.Request.Frames, func(f compare.Frame) bool { return f.ID == frameID })
 	if i < 0 {
-		t.Fatal("the catalog has no esker-hayduke")
+		t.Fatalf("the catalog has no %s", frameID)
 	}
 	frame := parsed.Request.Frames[i]
-	frame.Sizes = slices.DeleteFunc(slices.Clone(frame.Sizes), func(s compare.Size) bool { return s.Name != "S4" })
+	frame.Sizes = slices.DeleteFunc(slices.Clone(frame.Sizes), func(s compare.Size) bool { return s.Name != size })
+	want := len(forkIDs)
+	for _, sweep := range sweeps {
+		want += len(sweep.sagPcts)
+	}
 	var forks []compare.Fork
 	for _, fork := range frame.Forks {
-		switch fork.ID {
-		case "fox34_120-534x44", "fox36_sl_120", "fox36_sl_130":
+		if slices.Contains(forkIDs, fork.ID) {
 			forks = append(forks, fork)
-		case "sid_d1_120_sag20":
-			for _, sag := range sagPcts {
+		}
+		for _, sweep := range sweeps {
+			if fork.ID != sweep.forkID {
+				continue
+			}
+			for _, sag := range sweep.sagPcts {
 				atSag := fork
-				atSag.ID = "sid_d1_120@" + query.FormatFloat(sag)
+				atSag.ID = sweep.label + "@" + query.FormatFloat(sag)
 				atSag.SeatedSagPctOverride = sag
 				forks = append(forks, atSag)
 			}
 		}
 	}
-	if len(forks) != 3+len(sagPcts) {
-		t.Fatalf("the Hayduke offers %d of the wanted forks, want all 4 (the SID D1 120 at %d sags)", len(forks), len(sagPcts))
+	if len(frame.Sizes) != 1 || len(forks) != want {
+		t.Fatalf("%s %s offers %d of the %d wanted fork settings", frameID, size, len(forks), want)
 	}
 	frame.Forks = forks
 	parsed.Request.Frames = []compare.Frame{frame}
@@ -190,13 +204,13 @@ func haydukeS4Coverage(t *testing.T, brp pose.Point, sagPcts []float64) map[stri
 	return rows
 }
 
-// haydukeS4Cockpits returns, for each catalog stem, the spacer stacks that put
-// the grip inside the fit oval on the Hayduke S4 with fork at sag (empty for
-// the class sag), the saddle at brp and the hands at the measured HandGrip.
-// It goes through bikegeo bike's ranked builds, not coverage.
-func haydukeS4Cockpits(t *testing.T, brp pose.Point, fork, sag string) map[[2]float64][]float64 {
+// frameCockpits returns, for each catalog stem, the spacer stacks that put the
+// grip inside the fit oval on one frame size with fork at sag (empty for the
+// class sag), the saddle at brp and the hands at the measured HandGrip. It goes
+// through bikegeo bike's ranked builds, not coverage.
+func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string) map[[2]float64][]float64 {
 	t.Helper()
-	raw := "frame=esker-hayduke&size=S4&fork=" + fork + "&post=redshift_shockstop_pro" +
+	raw := "frame=" + frameID + "&size=" + size + "&fork=" + fork + "&post=redshift_shockstop_pro" +
 		"&brp_x=" + query.FormatFloat(brp.X()) + "&brp_y=" + query.FormatFloat(brp.Y())
 	if sag != "" {
 		raw += "&sag=" + sag
@@ -225,9 +239,18 @@ func haydukeS4Cockpits(t *testing.T, brp pose.Point, fork, sag string) map[[2]fl
 	}
 	for stem, spacers := range cockpits {
 		slices.Sort(spacers)
-		t.Logf("%s: %.0f mm %+.0f° stem with %.0f to %.0f mm of spacers", label, stem[0], stem[1], spacers[0], spacers[len(spacers)-1])
+		t.Logf("%s %s, %s: %.0f mm %+.0f° stem with %.0f to %.0f mm of spacers", frameID, size, label, stem[0], stem[1], spacers[0], spacers[len(spacers)-1])
 	}
 	return cockpits
+}
+
+// countCockpits returns how many stem and spacer stacks pass.
+func countCockpits(cockpits map[[2]float64][]float64) int {
+	n := 0
+	for _, spacers := range cockpits {
+		n += len(spacers)
+	}
+	return n
 }
 
 // TestFrameDecisionHaydukeS4SID is question 2: whether the Hayduke S4 reaches
@@ -236,7 +259,9 @@ func haydukeS4Cockpits(t *testing.T, brp pose.Point, fork, sag string) map[[2]fl
 func TestFrameDecisionHaydukeS4SID(t *testing.T) {
 	brp, _ := stockPostSaddleBackBRP(t)
 	sags := []float64{10, 15, 20, 25, 30}
-	rows := haydukeS4Coverage(t, brp, sags)
+	rows := frameSizeCoverage(t, brp, "esker-hayduke", "S4",
+		[]string{"fox34_120-534x44", "fox36_sl_120", "fox36_sl_130"},
+		[]sagSweep{{forkID: "sid_d1_120_sag20", label: "sid_d1_120", sagPcts: sags}})
 
 	// A longer fork tilts the frame back and moves the saddle range rearward:
 	// the range's rear end moves forward with every increase in sag.
@@ -268,8 +293,8 @@ func TestFrameDecisionHaydukeS4SID(t *testing.T) {
 	// sag fewer stacks pass than with any Fox fork, and each stem that passes
 	// with both it and the Fox 34 120 needs at least as many spacers, the
 	// 40 mm 0° stem strictly more. At 20% sag none pass.
-	fox34 := haydukeS4Cockpits(t, brp, "fox34_120-534x44", "")
-	sid15 := haydukeS4Cockpits(t, brp, "sid_d1_120_sag20", "15")
+	fox34 := frameCockpits(t, brp, "esker-hayduke", "S4", "fox34_120-534x44", "")
+	sid15 := frameCockpits(t, brp, "esker-hayduke", "S4", "sid_d1_120_sag20", "15")
 	count := func(cockpits map[[2]float64][]float64) int {
 		n := 0
 		for stem, spacers := range cockpits {
@@ -284,7 +309,7 @@ func TestFrameDecisionHaydukeS4SID(t *testing.T) {
 	for _, fork := range []string{"fox34_120-534x44", "fox36_sl_120", "fox36_sl_130"} {
 		cockpits := fox34
 		if fork != "fox34_120-534x44" {
-			cockpits = haydukeS4Cockpits(t, brp, fork, "")
+			cockpits = frameCockpits(t, brp, "esker-hayduke", "S4", fork, "")
 		}
 		if n := count(cockpits); n <= sidCount {
 			t.Errorf("%s passes %d stem and spacer stacks, want more than the SID at 15%% sag's %d", fork, n, sidCount)
@@ -298,7 +323,108 @@ func TestFrameDecisionHaydukeS4SID(t *testing.T) {
 	if s, f := sid15[[2]float64{40, 0}], fox34[[2]float64{40, 0}]; len(s) == 0 || len(f) == 0 || s[0] <= f[0] {
 		t.Errorf("40 mm 0° stem: SID at 15%% sag needs spacers %v, the Fox 34 120 %v, want strictly more", s, f)
 	}
-	if n := count(haydukeS4Cockpits(t, brp, "sid_d1_120_sag20", "20")); n != 0 {
+	if n := count(frameCockpits(t, brp, "esker-hayduke", "S4", "sid_d1_120_sag20", "20")); n != 0 {
 		t.Errorf("%d stacks pass with the SID at 20%% sag, want none", n)
+	}
+}
+
+// TestFrameDecisionKrampusXL is question 3: the SID D1 sags at which the
+// Krampus XL reaches question 1's fit, and the cockpit at each.
+func TestFrameDecisionKrampusXL(t *testing.T) {
+	brp, _ := stockPostSaddleBackBRP(t)
+	var sags []float64
+	for sag := 5.0; sag <= 35; sag++ {
+		sags = append(sags, sag)
+	}
+	base := map[string]string{"100": "sid_d1_100_sag15", "110": "sid_d1_110_sag15", "120": "sid_d1_120_sag20"}
+	var sweeps []sagSweep
+	for _, travel := range []string{"100", "110", "120"} {
+		sweeps = append(sweeps, sagSweep{forkID: base[travel], label: travel, sagPcts: sags})
+	}
+	rows := frameSizeCoverage(t, brp, "surly-krampus", "XL", []string{"surly_krampus_483"}, sweeps)
+	sid := func(travel string, sag float64) compare.CoverageRow {
+		return rows[travel+"@"+query.FormatFloat(sag)]
+	}
+
+	// Only the dynamic axle-to-crown matters: settings with equal A2C have
+	// equal saddle ranges, and the fit is reached exactly when the A2C is
+	// between about 470.5 and 496.5 mm.
+	for a, rowA := range rows {
+		if rowA.Directions.NominalCenterPasses != (rowA.A2cMm >= 470 && rowA.A2cMm <= 496.7) {
+			t.Errorf("%s at %.1f mm A2C reaches the fit = %v, want it exactly between 470 and 496.7 mm", a, rowA.A2cMm, rowA.Directions.NominalCenterPasses)
+		}
+		for b, rowB := range rows {
+			if a < b && math.Abs(rowA.A2cMm-rowB.A2cMm) < 0.05 && rowA.ForkID != "surly_krampus_483" && rowB.ForkID != "surly_krampus_483" &&
+				(math.Abs(float64(rowA.BRPReach.FrontDelta-rowB.BRPReach.FrontDelta)) > 0.01 || math.Abs(float64(rowA.BRPReach.RearDelta-rowB.BRPReach.RearDelta)) > 0.01) {
+				t.Errorf("%s and %s share %.1f mm A2C but not their saddle range", a, b, rowA.A2cMm)
+			}
+		}
+	}
+	// In sag, swept from 5% to 35% in 1% steps: the SID at 100 mm reaches the
+	// fit from 8% to 34%, at 110 mm from 17%, at 120 mm from 24%.
+	window := map[string][2]float64{"100": {8, 34}, "110": {17, 35}, "120": {24, 35}}
+	for travel, w := range window {
+		for _, sag := range sags {
+			if got, want := sid(travel, sag).Directions.NominalCenterPasses, sag >= w[0] && sag <= w[1]; got != want {
+				t.Errorf("SID %s at %v%% sag reaches the fit = %v, want %v", travel, sag, got, want)
+			}
+		}
+	}
+	// Firmer sag leaves more saddle travel behind the target and less ahead.
+	// The two are nearly equal at about Surly's own 483 mm: 21% sag at
+	// 100 mm, 28% at 110 mm and 34% at 120 mm.
+	balanced := map[string]float64{"100": 21, "110": 28, "120": 34}
+	for travel, want := range balanced {
+		best, bestGap := 0.0, math.Inf(1)
+		for _, sag := range sags {
+			row := sid(travel, sag)
+			if gap := math.Abs(float64(row.BRPReach.RearDelta + row.BRPReach.FrontDelta)); gap < bestGap {
+				best, bestGap = sag, gap
+			}
+		}
+		if best != want {
+			t.Errorf("SID %s is most nearly centered at %v%% sag, want %v%%", travel, best, want)
+		}
+	}
+
+	// Cockpits at 5% steps: every passing stem is 60 to 90 mm. Softer sag
+	// lowers the bars, so within each travel fewer stacks pass and a 70 mm 0°
+	// stem needs more spacers, until at 30% sag on the 100 mm fork it passes
+	// with none. Where the fit isn't reached, nothing passes.
+	flat70 := [2]float64{70, 0}
+	for _, travel := range []string{"100", "110", "120"} {
+		previous, previousFlat := math.MaxInt, -1.0
+		for _, sag := range []float64{15, 20, 25, 30} {
+			cockpits := frameCockpits(t, brp, "surly-krampus", "XL", base[travel], query.FormatFloat(sag))
+			n := countCockpits(cockpits)
+			reached := sid(travel, sag).Directions.NominalCenterPasses
+			if !reached {
+				if n != 0 {
+					t.Errorf("SID %s at %v%% sag misses the fit but passes %d stacks", travel, sag, n)
+				}
+				continue
+			}
+			for stem := range cockpits {
+				if stem[0] < 60 || stem[0] > 90 {
+					t.Errorf("SID %s at %v%% sag: a %.0f mm %+.0f° stem passes, want 60 to 90 mm", travel, sag, stem[0], stem[1])
+				}
+			}
+			if n >= previous {
+				t.Errorf("SID %s at %v%% sag passes %d stacks, want fewer than %d at the firmer sag", travel, sag, n, previous)
+			}
+			previous = n
+			flat := cockpits[flat70]
+			if travel == "100" && sag == 30 {
+				if len(flat) != 0 {
+					t.Errorf("SID 100 at 30%% sag: 70 mm 0° stem passes with %v mm of spacers, want none", flat)
+				}
+				continue
+			}
+			if len(flat) == 0 || flat[0] <= previousFlat {
+				t.Errorf("SID %s at %v%% sag: 70 mm 0° stem spacers %v, want more than %v mm at the firmer sag", travel, sag, flat, previousFlat)
+				continue
+			}
+			previousFlat = flat[0]
+		}
 	}
 }

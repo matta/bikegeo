@@ -76,6 +76,37 @@ If I were to ever put the Hayduke S4 back into consideration I'd also want it to
 
 ## 3. Consider Surly Krampus
 
-## Question
+### Question
 
-Similar to question 2, I'd like to evaluate the Surly Krampus for the same attributes.
+I'd like to characterize the SID D1 sag values that the Surly Krampus works well with, and for each, what the cockpit looks like.
+
+### Model inputs
+
+- **Fit:** question 1's, unchanged: the stock `redshift_shockstop_pro`, BRP about (−207.8, 724.9), and the measured HandGrip (453.8, 743.0).
+- **Frame:** `surly-krampus` size XL, the only Krampus size that reaches the fit in question 1.
+- **SID D1:** the catalog's SID D1 at 100, 110 and 120 mm, built from Matt's measured 110 mm fork with RockShox's 10 mm of axle-to-crown per travel step, each swept from 5% to 35% sag in 1% steps. Surly allows suspension forks up to 120 mm travel and 550 mm static axle-to-crown, so all three fit its limits. Surly lists a 51 mm offset for suspension forks; the SID's is 44 mm, and this answer doesn't weigh the handling difference ([source record](../internal/catalog/frame_surly_krampus.md)).
+- **"Works well":** reaches the fit (the saddle at the target, and some catalog stem and spacer stack puts the grip inside the fit oval), with the saddle travel left ahead of and behind the target reported for each sag so Matt can weigh margin.
+- **Cockpit:** which catalog stem and spacer stacks pass at each reaching sag, at 15%, 20%, 25% and 30%; summarized by how many pass, which stem lengths, and how many spacers a 70 mm 0° stem needs.
+
+### Answer
+
+- **Only the SID's dynamic axle-to-crown matters, and the Krampus XL reaches the fit between about 470.5 and 496.5 mm.** Travel and sag only set where the fork sits: equal axle-to-crown gives the same saddle range whatever the travel. A longer fork tilts the frame back and moves the saddle range rearward, until past about 496.5 mm the saddle can't come forward to the target.
+- **Sag windows:**
+  - **SID at 100 mm:** 8% to 34% sag.
+  - **SID at 110 mm, as Matt runs it:** 17% sag and softer, through the softest swept, 35%. The 15% he runs now misses by under 1 mm.
+  - **SID at 120 mm:** 24% sag and softer.
+- **Margin within each window:** at the firm end almost all the saddle travel is behind the target, about 15 mm, and under 1 mm is ahead. Each 1% softer moves about 0.6 to 0.7 mm from behind to ahead. Travel splits evenly, about 8 mm each way, near 483.5 mm, Surly's own rigid fork length: 21% sag at 100 mm, 28% at 110 mm, 34% at 120 mm. Matt's position has moved rearward twice, so the firmer half of each window keeps the room he has needed.
+- **Cockpit: always a 60 to 90 mm stem; softer sag lowers the bars and needs more rise or spacers.**
+  - **SID at 100 mm:** 15% sag, 360 stacks pass, a 70 mm 0° stem from 20 mm of spacers; 20%, 312 stacks, from 24 mm; 25%, 262 stacks, from 28 mm; 30%, 219 stacks, and a 70 mm 0° stem no longer passes, so the stem needs rise.
+  - **SID at 110 mm:** 20% sag, 374 stacks, from 18 mm; 25%, 336 stacks, from 22 mm; 30%, 281 stacks, from 26 mm.
+  - **SID at 120 mm:** 25% sag, 381 stacks, from 17 mm; 30%, 352 stacks, from 21 mm.
+  - Every stem that passes is shorter than Matt's roughly 110 mm on the Fenrir. The test's log lists every passing stem with its spacer range at each sag.
+
+### Evidence
+
+[`TestFrameDecisionKrampusXL`](../internal/query/frame_decision_test.go), run with `go test ./internal/query -run TestFrameDecisionKrampusXL -v` to see every sag's axle-to-crown and saddle range and every passing stem with its spacer range. Saddle ranges come from coverage and cockpits from `bikegeo bike`'s ranked builds. It asserts:
+
+- fork settings with equal axle-to-crown have equal saddle ranges, and the fit is reached exactly when the axle-to-crown is between 470 and 496.7 mm;
+- the sag windows above, at every 1% step from 5% to 35%;
+- the saddle travel ahead of and behind the target is most nearly equal at 21%, 28% and 34% sag for 100, 110 and 120 mm;
+- at 15%, 20%, 25% and 30% sag, every passing stem is 60 to 90 mm; within each travel, softer sag passes fewer stacks and needs more spacers under a 70 mm 0° stem, which stops passing at 30% on the 100 mm fork; and a sag that misses the fit passes no stacks.
