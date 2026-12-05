@@ -269,20 +269,22 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 	}
 }
 
+// buildKeys lists the builds' keys in readout order.
 func buildKeys(builds []query.CoverageBuild) []string {
 	keys := make([]string, len(builds))
 	for i, b := range builds {
 		keys[i] = b.FrameID + "/" + b.Size + "/" + b.ForkID
 	}
-	slices.Sort(keys)
 	return keys
 }
 
+// TestRunCoverageAnchorNeverChangesSelectedBuilds checks that under the
+// default coverage order an anchor neither selects, caps nor reorders builds.
 func TestRunCoverageAnchorNeverChangesSelectedBuilds(t *testing.T) {
-	for _, filter := range []string{"", "&fork=rigid"} {
-		t.Run("filter="+filter, func(t *testing.T) {
-			unanchored := runCoverageJSON(t, coverageAnchorFit+filter)
-			anchored := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+filter)
+	for _, extra := range []string{"", "&fork=rigid", "&top=1", "&top_per_frame=1"} {
+		t.Run("query="+extra, func(t *testing.T) {
+			unanchored := runCoverageJSON(t, coverageAnchorFit+extra)
+			anchored := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+extra)
 			if anchored.RowCount != unanchored.RowCount {
 				t.Errorf("anchored RowCount = %d, unanchored = %d", anchored.RowCount, unanchored.RowCount)
 			}
@@ -409,6 +411,8 @@ func TestRunCoverageHelp(t *testing.T) {
 		"anchor                   full build readout",
 		"The anchor is a reference reported in anchor",
 		"It appears in builds only when the filter selects it",
+		"coverage (default): most fits (fit_count) first",
+		"(overlap.shared) first; needs an anchor",
 	} {
 		if !strings.Contains(stdout, text) {
 			t.Errorf("coverage help omits %q", text)
@@ -417,6 +421,7 @@ func TestRunCoverageHelp(t *testing.T) {
 	for _, stale := range []string{
 		"even when its fork falls outside the filter",
 		"takes a cap slot only when",
+		"With an anchor, fewest anchor-only fits sort first",
 	} {
 		if strings.Contains(stdout, stale) {
 			t.Errorf("coverage help still contains old anchor wording %q", stale)
@@ -472,5 +477,30 @@ func TestRunCoverageInternalFailure(t *testing.T) {
 	stderr.Reset()
 	if code := runWith(coverageFrames, []string{"coverage", coverageFit}, failingWriter{}, &stderr); code != 1 || !strings.Contains(stderr.String(), "encode JSON") {
 		t.Errorf("failing stdout: exit %d, stderr %q; want exit 1 with an encoder error", code, stderr.String())
+	}
+}
+
+func TestRunCoverageOrdersByAnchorOverlap(t *testing.T) {
+	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&order=anchor_overlap")
+	if result.Anchor == nil || len(result.Builds) < 2 {
+		t.Fatalf("got anchor %+v and %d builds, want an anchor and several builds", result.Anchor, len(result.Builds))
+	}
+	for i, build := range result.Builds {
+		if build.Overlap == nil {
+			t.Fatalf("build %d has no overlap", i)
+		}
+		if build.Overlap.Shared+build.Overlap.AnchorOnly != result.Anchor.FitCount {
+			t.Errorf("build %d: shared %d + anchor-only %d, want the anchor's %d fits",
+				i, build.Overlap.Shared, build.Overlap.AnchorOnly, result.Anchor.FitCount)
+		}
+		if i == 0 {
+			continue
+		}
+		previous := result.Builds[i-1]
+		if build.Overlap.Shared > previous.Overlap.Shared ||
+			build.Overlap.Shared == previous.Overlap.Shared && build.FitCount > previous.FitCount {
+			t.Errorf("build %d (%d shared, %d fits) sorts after build %d (%d shared, %d fits)",
+				i, build.Overlap.Shared, build.FitCount, i-1, previous.Overlap.Shared, previous.FitCount)
+		}
 	}
 }

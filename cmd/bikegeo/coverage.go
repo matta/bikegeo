@@ -24,7 +24,7 @@ Query keys (each key has one role):
   Filter (Different filter keys combine with AND; repeats of one key with OR):
     fork                    all (default), rigid, suspension, suspension travel in mm,
                             catalog model ID, or variant ID. Repeat to keep any match.
-  Reference (adds anchor and overlap readout fields without adding or removing builds):
+  Reference (adds anchor and overlap readout fields without adding, removing or reordering builds):
     anchor_frame            reference frame ID (supply all three anchor keys together)
     anchor_size             size on the reference frame
     anchor_fork             fork_id from a coverage build on the reference frame
@@ -32,6 +32,10 @@ Query keys (each key has one role):
     post                    seatpost ID
     brp_x, brp_y, brp       BRP coordinates (a pair overrides brp=off)
     grip_x, grip_y, grip    HandGrip coordinates (a pair overrides grip=off)
+  Order (sorts the builds before the caps apply):
+    order                   coverage (default): most fits (fit_count) first
+                            anchor_overlap: most fits shared with the anchor
+                            (overlap.shared) first; needs an anchor
   Limit (cuts the ordered list):
     top_per_frame, top      caps per frame and overall (both default to 0, keep all)
 
@@ -49,10 +53,12 @@ Output:
                            the fits only the anchor, only the build, or both reach
 
 Ordering and anchor rules:
-  Without an anchor, most fits sort first. All builds tied for the most fits
-  are kept, so top=1 can return multiple builds.
-  With an anchor, fewest anchor-only fits sort first, with the unanchored order
-  breaking ties, and the caps apply uniformly in that order.
+  Under order=coverage, all builds tied for the most fits are kept,
+  so top=1 can return multiple builds.
+  Under order=anchor_overlap, builds sharing equally many fits sort most fits
+  first, and the caps apply uniformly in that order. Shared plus anchor-only
+  fits always equal the anchor's fit_count, so this is also fewest anchor-only
+  fits first.
   The anchor is a reference reported in anchor.
   It appears in builds only when the filter selects it (and the caps keep it),
   as an ordinary row with anchor_only 0 taking a cap slot by its position.
@@ -61,7 +67,7 @@ Examples:
   bikegeo coverage
   bikegeo coverage 'top=10&post=setback_25'
   bikegeo coverage 'fork=rigid&fork=110'
-  bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&top=10'
+  bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&order=anchor_overlap&top=10'
 `
 
 func runCoverage(compareFrames func() []compare.Frame, args []string, stdout, stderr *cliout.Writer) int {

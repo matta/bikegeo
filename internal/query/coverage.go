@@ -20,11 +20,23 @@ type Coverage struct {
 	Post    catalog.Seatpost
 	Request compare.CoverageRequest
 
-	topPerFrame, top int // readout caps when an anchor is selected
+	order            coverageOrder
+	topPerFrame, top int // readout caps when the readout orders by anchor overlap
 }
 
+// coverageOrder names the quantity that orders the coverage readout.
+type coverageOrder string
+
+const (
+	// coverageOrderCoverage puts the builds that reach the most fits first.
+	coverageOrderCoverage coverageOrder = "coverage"
+	// coverageOrderAnchorOverlap puts the builds that share the most fits
+	// with the anchor first.
+	coverageOrderAnchorOverlap coverageOrder = "anchor_overlap"
+)
+
 var coverageAnchorKeys = []string{"anchor_frame", "anchor_size", "anchor_fork"}
-var coverageSingleValueKeys = slices.Concat(comparisonKeys, coverageAnchorKeys)
+var coverageSingleValueKeys = slices.Concat(comparisonKeys, coverageAnchorKeys, []string{"order"})
 var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork"})
 
 // CoverageBuild is the nominal coverage of one frame, size, and fork.
@@ -60,9 +72,10 @@ type CoverageResult struct {
 //   - filter (fork): removes builds before fitting; different filter keys
 //     combine with AND, and repeated values of one filter key combine with OR
 //   - reference (anchor_frame, anchor_size, anchor_fork): names the overlap
-//     reference reported in anchor and builds[].overlap without adding or
-//     removing builds
+//     reference reported in anchor and builds[].overlap without adding,
+//     removing or reordering builds
 //   - setting (post, targets): changes how every build is fitted
+//   - order (order): coverage (default) or anchor_overlap, which needs an anchor
 //   - limit (top, top_per_frame): caps the ordered list
 //
 // It reports rejected query keys as *InputError.
@@ -98,6 +111,10 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 	if err != nil {
 		return Coverage{}, err
 	}
+	order, err := parseCoverageOrder(q, anchor != nil)
+	if err != nil {
+		return Coverage{}, err
+	}
 
 	neighborhood, err := compare.NewFitNeighborhood(compare.DefaultNeighborhoodSpec(0.1, 1))
 	if err != nil {
@@ -109,7 +126,8 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		stems[i] = compare.StemSpec{LengthMm: stem.LengthMm, AngleDeg: stem.AngleDeg}
 	}
 	parsed := Coverage{
-		Post: post,
+		Post:  post,
+		order: order,
 		Request: compare.CoverageRequest{
 			Frames:       frames,
 			ForkFilter:   forkFilter,
@@ -132,9 +150,9 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 			Top:          top,
 		},
 	}
-	if anchor != nil {
+	if order == coverageOrderAnchorOverlap {
 		// The core prunes in dominance order. Keep all candidates until the
-		// readout has sorted by the fits each build preserves from the anchor.
+		// readout has sorted by the fits each build shares with the anchor.
 		parsed.topPerFrame, parsed.top = topPerFrame, top
 		parsed.Request.TopPerFrame, parsed.Request.Top = 0, 0
 	}
@@ -169,13 +187,31 @@ func parseCoverageAnchor(q url.Values, frames []compare.Frame) (*compare.RowKey,
 	return anchor, nil
 }
 
+// parseCoverageOrder reads the readout order, which defaults to coverage.
+// Ordering by anchor overlap needs an anchor to overlap with.
+func parseCoverageOrder(q url.Values, anchored bool) (coverageOrder, error) {
+	raw := strings.TrimSpace(q.Get("order"))
+	switch order := coverageOrder(raw); order {
+	case "", coverageOrderCoverage:
+		return coverageOrderCoverage, nil
+	case coverageOrderAnchorOverlap:
+		if !anchored {
+			return "", &InputError{Field: "order", Err: fmt.Errorf("order=%s needs an anchor; supply anchor_frame, anchor_size and anchor_fork", order)}
+		}
+		return order, nil
+	default:
+		return "", &InputError{Field: "order", Err: fmt.Errorf("order must be %s or %s, got %q", coverageOrderCoverage, coverageOrderAnchorOverlap, raw)}
+	}
+}
+
 // ResolveResult reports the kept rows of the nominal comparison and any
-// anchor reference. Unanchored builds keep the core's most-fits-first order;
-// anchored builds sort by fewest anchor-only fits first with uniform caps.
+// anchor reference. The coverage order keeps the core's most-fits-first
+// order; the anchor overlap order sorts by most shared fits first with
+// uniform caps.
 func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	rows := slices.Concat(result.Shortlist, result.Dominated)
-	if c.Request.Anchor != nil {
-		rows = c.orderWithAnchor(rows)
+	if c.order == coverageOrderAnchorOverlap {
+		rows = c.orderByAnchorOverlap(rows)
 	}
 
 	target := c.Request.Scenarios[0]
@@ -216,15 +252,16 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	return CoverageResult{FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
 }
 
-// orderWithAnchor sorts rows by the anchor's fits each build misses, fewest
-// first, and applies the readout caps uniformly in that order. An anchor
-// stands for a position the rider rides or might settle on, so a build that
-// loses fewer of its fits is the safer replacement, whatever its total. The
-// stable sort keeps the core's most-fits-first order among builds that miss
-// equally many.
-func (c Coverage) orderWithAnchor(rows []compare.CoverageRow) []compare.CoverageRow {
+// orderByAnchorOverlap sorts rows by the fits each build shares with the
+// anchor, most first, and applies the readout caps uniformly in that order.
+// An anchor stands for a position the rider rides or might settle on, so a
+// build that keeps more of its fits is the safer replacement, whatever its
+// total. Every build's shared and anchor-only fits add up to the anchor's fit
+// count, so this is also fewest anchor-only fits first. The stable sort keeps
+// the core's most-fits-first order among builds that share equally many.
+func (c Coverage) orderByAnchorOverlap(rows []compare.CoverageRow) []compare.CoverageRow {
 	slices.SortStableFunc(rows, func(left, right compare.CoverageRow) int {
-		return cmp.Compare(left.AnchorOverlap.AnchorOnly, right.AnchorOverlap.AnchorOnly)
+		return cmp.Compare(right.AnchorOverlap.Shared, left.AnchorOverlap.Shared)
 	})
 	kept := rows[:0]
 	perFrame := make(map[string]int)
