@@ -29,6 +29,7 @@ This directory holds the `bikegeo` fit audit, physical Fenrir verification, and 
 
 The solver measures, the agent recommends, and the human in the loop decides. `geosolve --suggest-next` reports what each reading would do to each output's uncertainty. It doesn't know what matters.
 
+- **While the purchase work is parked:** the custom frame spec is not a live decision. A reading is worth proposing only if its result could distinguish a model defect from an uncertain input.
 - **Needs come from decisions.** Each `NeedPrecision` in [`fenrir.go`](../../internal/survey/fenrir/fenrir.go) names the decision the output feeds, such as the custom frame spec, the Phase 4 saddle prediction, the Phase 5 cockpit check, or a frame-model check, and the precision that decision requires. Precisions written in the plan before measuring are starting guesses; Matt confirms each need.
 - **A disagreement needs a reason to matter.** A catalog CHECK matters only if a difference that size could change a decision. The solver flags a disagreement only when it's beyond 2σ and beyond twice the output's need. If a flagged one couldn't change a decision, recommend accepting it. Once Matt agrees, record it in [`fenrir-measurements.md`](fenrir-measurements.md) as accepted, with the reason, and widen the output's need to match what the decision tolerates, so the solver stops suggesting readings for it.
 - **Ask whether any result would change a decision.** Before proposing a reading, say which decision its result could change. If none, don't propose it.

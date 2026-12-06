@@ -63,16 +63,18 @@ No engineering slice is selected.
 
 ### Deferred Follow-Ups
 
-- The coverage target-fit check: each build's fork readout and handling equal `bikegeo bike`'s for its `bike_query`, and the target fit passes exactly when the first of `bikegeo bike`'s `Builds` reaches the target BRP exactly with its grip inside the oval (not `Fitting`, which solves for any stem length). Until then, a question that recommends a build checks it in `bikegeo bike` itself.
-- Coverage on `/compare` (Slice 31b's original scope): saddle maps, coarse-word summaries, and retiring the cross-frame weighted ranking. Also a web view of two builds' fit maps, if the CLI readout leaves a question only a picture answers.
-- Retire the weighted build score on `/bike` and `bikegeo bike`.
-- Show static workshop readouts alongside dynamic fit results on `/bike` and `/compare` so a candidate setup can be reproduced in the workshop.
-- On `/compare`, filter by a specific fork Matt would buy or reuse, within the frame maker's fork limits (for checking individual finalists, `/bike` already takes `fork=<id>`).
-- Fit audit Stage 6 (end-to-end surface check on `/compare`, `/bike`, CLI JSON, and SVG diagrams), unless a label or convention discrepancy blocks a decision.
-- Seatpost option fitting: let `/compare` choose each frame's post from the catalog options, with a control to fix one post. Until then, run `/compare` once per post.
-- Enter static workshop targets on `/bike` and carry the derived dynamic targets to `/compare`. The measured Fenrir session already supplies targets for the current comparison.
-- Add the four fork scopes to `/compare` (all compatible, sold with frame, same class as sold, manufacturer-supported) and survey sold forks and fork limits across the catalog. [Fork scenario design](compare-fork-options.md)
-- Radial BB-to-saddle distance (`|BRP − BB|`) fitting when rails clamp.
-- Bent seat tube offsets (`revel-el-jefe`, `fairlight-holt-2`).
-- Published seatpost insertion depths for frames beyond the Otso Fenrir Stainless.
-- Physical upper headset standards and fork-specific steerer spacer limits.
+- **Engineering:**
+  - The coverage target-fit check: each build's fork readout and handling equal `bikegeo bike`'s for its `bike_query`, and the target fit passes exactly when the first of `bikegeo bike`'s `Builds` reaches the target BRP exactly with its grip inside the oval (not `Fitting`, which solves for any stem length). Until then, a question that recommends a build checks it in `bikegeo bike` itself.
+  - Retire the weighted build score on `/bike` and `bikegeo bike`.
+  - Fit audit Stage 6 (end-to-end surface check on `/compare`, `/bike`, CLI JSON, and SVG diagrams).
+  - Radial BB-to-saddle distance (`|BRP − BB|`) fitting when rails clamp.
+  - Bent seat tube offsets (`revel-el-jefe`, `fairlight-holt-2`).
+  - Physical upper headset standards and fork-specific steerer spacer limits.
+- **Parked with the purchase work:**
+  - Coverage on `/compare` (Slice 31b's original scope): saddle maps, coarse-word summaries, and retiring the cross-frame weighted ranking. Also a web view of two builds' fit maps, if the CLI readout leaves a question only a picture answers.
+  - Show static workshop readouts alongside dynamic fit results on `/bike` and `/compare` so a candidate setup can be reproduced in the workshop.
+  - On `/compare`, filter by a specific fork Matt would buy or reuse, within the frame maker's fork limits (for checking individual finalists, `/bike` already takes `fork=<id>`).
+  - Seatpost option fitting: let `/compare` choose each frame's post from the catalog options, with a control to fix one post. Until then, run `/compare` once per post.
+  - Enter static workshop targets on `/bike` and carry the derived dynamic targets to `/compare`. The measured Fenrir session already supplies targets for the current comparison.
+  - Add the four fork scopes to `/compare` (all compatible, sold with frame, same class as sold, manufacturer-supported) and survey sold forks and fork limits across the catalog. [Fork scenario design](compare-fork-options.md)
+  - Published seatpost insertion depths for frames beyond the Otso Fenrir Stainless.

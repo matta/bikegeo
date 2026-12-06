@@ -22,11 +22,11 @@ Use the Goal in [docs/DESIGN.md](../../../docs/DESIGN.md) to judge what is worth
 - **Correctness:** judge changes to established results by the evidence required in the Goal.
 - **Fit investigations:** prioritize a measurement when it can distinguish a model defect from an uncertain input. Leave measurements for choosing a frame with the parked purchase work.
 - **Plans and diffs:** apply WORKFLOW.md's planning and review rules, and add one check: flag edits that serve neither the plan nor the Goal.
-- **Roadmap review:** flag each active roadmap item that conflicts with a non-goal or doesn't serve the Goal, and propose dropping or deferring it.
+- **Roadmap review:** flag each active roadmap item that doesn't serve the Goal, and propose dropping or deferring it.
 
 ## Verdict
 
 - **Verdict:** on track, drifting, or off track.
-- **Why:** quote the Goal phrase or non-goal the work serves or competes with.
+- **Why:** quote the Goal phrase the work serves or competes with.
 - **Drop or defer:** each item, and whether it goes to Deferred Follow-Ups or nowhere.
 - **Next step:** one concrete step, and why it beats the alternatives.

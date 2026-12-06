@@ -2,7 +2,7 @@
 
 **Stage 5 is written (2026-12-03).** Discrete build ranking matches an exhaustive scoring sort, ties at every cutoff included, after a fix to make the pruning score equal the stored score. The fit sensitivity study covers all five catalog seatposts: with the stock ShockStop the Krampus and Sklar lead every tested perturbation, while on the other posts the leaders are near-ties. Two chart-basis questions (the Cutthroat basis fork and the Esker S4 allowance) are open and change no fit. The [dynamic fork A2C fix](#immediate-fix-report-dynamic-fork-a2c) is in the fit outputs; its wider surface audit is deferred under Stage 6. See the [build fitting and ranking audit](05-build-fitting-and-ranking.md) and the [inverse fitting audit](04-inverse-fitting.md).
 
-The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking before Matt uses it to specify a custom frame. It has three outcomes:
+The audit has one purpose: to earn trust in `bikegeo`’s geometry, fitting, and ranking. Its proofs and tests are the reference a refactor or port reproduces, and the evidence a correction to the physical model must answer. It has three outcomes:
 
 1. **Clear nomenclature.** Every concept that fitting depends on has one plain-English meaning, one name, and one owner in the code. A name is settled only after its meaning has been discussed and ruled.
 2. **Understood correctness.** Each claim about placement, fitting, or ranking comes with its premises and the evidence behind it. Where the mathematics allows, that evidence is a proof.
@@ -95,7 +95,7 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 - **Done:** Saddle-rail proximity warnings on `/compare` and `/bike`. See `postInsertionWarning` in [internal/web/web.go](../../internal/web/web.go).
 - **Done:** `/compare`, `/bike` and the CLI default to Matt's as-ridden Fenrir fit targets and the `geosolve` Fenrir clamp-to-grip handlebar (`(−58.68, +35.99) mm` static).
 - **Done:** `BRP.x` terminology (Q171) across `/compare`, `/bike`, CLI help and JSON, SVG labels, and project documentation. Setback denotes the seatpost dimension.
-- **Deferred:** Static workshop readouts for dynamic fit results on `/bike` and `/compare`, exact-fork filtering on `/compare`, seatpost option fitting, and general static target entry are [deferred follow-ups](../DESIGN.md#deferred-follow-ups). Phase 2 is complete for the frame decision.
+- **Deferred:** Static workshop readouts for dynamic fit results on `/bike` and `/compare`, exact-fork filtering on `/compare`, seatpost option fitting, and general static target entry are [deferred follow-ups](../DESIGN.md#deferred-follow-ups). Phase 2 is complete apart from these.
 
 ### Phase 3: Audit solver, ranking, sensitivity, and surface on the new code (Stages 4–6)
 

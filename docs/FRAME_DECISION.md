@@ -1,5 +1,7 @@
 # Frame decision: questions, answers and evidence
 
+**Status:** on hiatus while Matt's fit settles. See [section 7](#7-pause-investigation-while-settling-fit) for the re-entry point.
+
 Matt's questions about which frame to order, each with its answer, how his words became model inputs, and the committed Go tests that assert the answer's conclusions. When a test fails, the answer it supports is stale.
 
 ## 0. Guiding principles
