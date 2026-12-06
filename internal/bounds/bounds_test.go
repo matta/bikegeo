@@ -562,3 +562,34 @@ func TestUnsafeWorldCoordinates(t *testing.T) {
 		}
 	}
 }
+
+func TestBRPPolar(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		brp        pose.Point
+		heightMm   float64
+		headingDeg pose.Deg
+	}{
+		// Straight above BB: BRP height is y, heading 90°.
+		{"above BB", bounds.UnsafeDynamicPoint(0, 700), 700, 90},
+		// A 3-4-5 triangle behind BB: height 500, heading 180° − atan(4/3).
+		{"3-4-5 behind BB", bounds.UnsafeDynamicPoint(-300, 400), 500, 180 - 53.13010235415598},
+		// The same position in StaticWorld keeps its world.
+		{"static", bounds.UnsafeStaticPoint(-300, 400), 500, 180 - 53.13010235415598},
+	} {
+		polar := bounds.NewBRPPolar(tc.brp)
+		if math.Abs(polar.HeightMm-tc.heightMm) > 1e-9 || math.Abs(float64(polar.Heading.Deg()-tc.headingDeg)) > 1e-9 {
+			t.Errorf("%s: NewBRPPolar = %v mm at %v°, want %v mm at %v°", tc.name, polar.HeightMm, polar.Heading.Deg(), tc.heightMm, tc.headingDeg)
+		}
+		if polar.Heading.CoordinateSystem() != tc.brp.CoordinateSystem() {
+			t.Errorf("%s: heading in %s, want %s", tc.name, polar.Heading.CoordinateSystem(), tc.brp.CoordinateSystem())
+		}
+		back := polar.Point()
+		if back.CoordinateSystem() != tc.brp.CoordinateSystem() || back.DistanceTo(tc.brp) > 1e-9 {
+			t.Errorf("%s: Point() = %+v, want %+v", tc.name, back, tc.brp)
+		}
+	}
+	_, mint := pose.NewCoordinateSystem("test:not_a_brp_world")
+	assertPanics(t, "NewBRPPolar non-world", func() { _ = bounds.NewBRPPolar(mint.Point(0, 700)) })
+	assertPanics(t, "BRPPolar.Point non-world", func() { _ = bounds.BRPPolar{HeightMm: 700, Heading: mint.Heading(90)}.Point() })
+}

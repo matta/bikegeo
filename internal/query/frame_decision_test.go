@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
@@ -32,14 +33,54 @@ func stockPostSaddleBackBRP(t *testing.T) (pose.Point, pose.Deg) {
 		t.Fatalf("the Fenrir's stock post misses the measured BRP height by %v mm", reach.HeightMissMm)
 	}
 	measured := *parsed.Request.Scenarios[0].BRP
-	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
-	radiusMm := bb.DistanceTo(measured)
+	polar := bounds.NewBRPPolar(measured)
 	// An arc of length s on a circle of radius r turns s/r radians.
-	delta := reach.RearDelta + pose.Deg(setbackMm/radiusMm*180/math.Pi)
-	brp := bb.Add(pose.Along(bb.AngleTo(measured).Turn(delta), radiusMm))
+	delta := reach.RearDelta + pose.Deg(setbackMm/polar.HeightMm*180/math.Pi)
+	polar.Heading = polar.Heading.Turn(delta)
+	brp := polar.Point()
 	t.Logf("Fenrir stock-post rearmost delta %.2f°; target delta %.2f°, BRP (%.1f, %.1f); measured BRP (%.1f, %.1f)",
 		reach.RearDelta, delta, brp.X(), brp.Y(), measured.X(), measured.Y())
 	return brp, delta
+}
+
+// TestFrameDecisionTrialBRP checks question 1's BRP, the trial BRP the later
+// questions reuse, in both the Cartesian form the doc states and polar form
+// about BB.
+func TestFrameDecisionTrialBRP(t *testing.T) {
+	brp, _ := stockPostSaddleBackBRP(t)
+	measured := catalog.DefaultBrpTarget()
+	trial, start := bounds.NewBRPPolar(brp), bounds.NewBRPPolar(measured)
+	vertical := bounds.WorldHeading(bounds.DynamicWorld, 90)
+	t.Logf("trial BRP (%.2f, %.2f): BRP height %.2f mm, heading %.3f°, %.3f° behind vertical",
+		brp.X(), brp.Y(), trial.HeightMm, trial.Heading.Deg(), trial.Heading.Sub(vertical))
+	t.Logf("measured BRP (%.2f, %.2f): BRP height %.2f mm, heading %.3f°",
+		measured.X(), measured.Y(), start.HeightMm, start.Heading.Deg())
+
+	// Cartesian, as the doc states it to 0.1 mm.
+	if math.Abs(brp.X()-(-207.8)) > 0.05 || math.Abs(brp.Y()-724.9) > 0.05 {
+		t.Errorf("trial BRP = (%.2f, %.2f), want about (-207.8, 724.9)", brp.X(), brp.Y())
+	}
+	// A fore-aft move keeps the measured BRP height, about 754.1 mm.
+	if math.Abs(trial.HeightMm-start.HeightMm) > 1e-9 {
+		t.Errorf("trial BRP height %v mm, want the measured %v mm", trial.HeightMm, start.HeightMm)
+	}
+	if math.Abs(trial.HeightMm-754.1) > 0.05 {
+		t.Errorf("trial BRP height %.2f mm, want about 754.1 mm", trial.HeightMm)
+	}
+	// Heading about 106.0° from forward, 16.0° behind vertical; the measured
+	// BRP is at about 106.67°, 0.67° further rearward.
+	if d := trial.Heading.Deg(); math.Abs(float64(d)-106.0) > 0.05 {
+		t.Errorf("trial BRP heading %.3f°, want about 106.0°", d)
+	}
+	if d := trial.Heading.Sub(vertical); math.Abs(float64(d)-16.0) > 0.05 {
+		t.Errorf("trial BRP %.3f° behind vertical, want about 16.0°", d)
+	}
+	if d := start.Heading.Deg(); math.Abs(float64(d)-106.67) > 0.005 {
+		t.Errorf("measured BRP heading %.3f°, want about 106.67°", d)
+	}
+	if d := start.Heading.Sub(trial.Heading); math.Abs(float64(d)-0.67) > 0.005 {
+		t.Errorf("measured BRP is %.3f° rearward of the trial BRP, want about 0.67°", d)
+	}
 }
 
 // TestFrameDecisionStockPostSaddleBack is question 1: with the stock post,
