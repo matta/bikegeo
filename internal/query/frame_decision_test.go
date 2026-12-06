@@ -4,6 +4,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
@@ -723,5 +724,170 @@ func TestFrameDecisionFitTests(t *testing.T) {
 	}
 	if math.Abs(move.X()-15) > 1.5 {
 		t.Errorf("445 mm: %.2f mm forward against the tape's 15 mm", move.X())
+	}
+}
+
+// TestFrameDecisionNarrowing is question 6: narrowing the catalog against
+// question 5's ridden landmarks (450 to 470 mm), the 49-scenario uncertainty
+// frontier around 460 mm, handling archetypes anchored to the Fenrir, and
+// fit-set overlap against the Krampus XL and Seven Custom Rev 2.
+func TestFrameDecisionNarrowing(t *testing.T) {
+	// Landmarks at the 460 mm BRP height, matching question 5's dynamic
+	// headings: 450 (-0.75°), 455 (-0.38°), 460 (0°), 465 (+0.37°), 470 (+0.74°).
+	parsed := mustParseCoverage(t, "post="+stockPost+"&scenarios=uncertainty"+
+		"&anchor_frame=otso-fenrir-stainless-rear&anchor_size=L&anchor_fork=sid_d1_110_sag15"+
+		"&mark_brp_angle_delta=-0.75&mark_brp_angle_delta=-0.38&mark_brp_angle_delta=0"+
+		"&mark_brp_angle_delta=0.37&mark_brp_angle_delta=0.74")
+	res, err := compare.CompareCoverage(parsed.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	radius := bounds.NewBRPPolar(*parsed.Request.Scenarios[0].BRP).HeightMm
+	degToMm := func(deg pose.Deg) float64 { return float64(deg) * math.Pi / 180 * radius }
+	passes := func(r compare.CoverageRow, idx int) bool {
+		lm := r.Landmarks[idx]
+		return r.BRPReach.InRange && lm.Miss == 0 && lm.HandsPassing > 0
+	}
+
+	rows := res.RowsByCoverage()
+	var both455_460, through465, sid110_120 []compare.CoverageRow
+	frames455_460 := map[string]bool{}
+	frames465 := map[string]bool{}
+	framesSID110_120 := map[string]bool{}
+	type frameSize struct{ frame, size string }
+	hasRigid := map[frameSize]bool{}
+	hasSID := map[frameSize]bool{}
+
+	var bestMin compare.CoverageRow
+	bestMinCount := -1
+	var krampus110_15, rev2SID100, seven926f492 *compare.CoverageRow
+	rev2MaxRearMm := -1e9
+	for i := range rows {
+		r := &rows[i]
+		minPassed := slices.Min(r.ScenarioPassed)
+		if minPassed > bestMinCount {
+			bestMin = *r
+			bestMinCount = minPassed
+		}
+		if r.FrameID == "surly-krampus" && r.Size == "XL" && r.ForkID == "sid_d1_110_sag15" {
+			krampus110_15 = r
+		}
+		if r.FrameID == "seven-custom-rev2" && r.ForkID == "sid_d1_100_sag15" {
+			rev2SID100 = r
+		}
+		if r.FrameID == "seven-expedition-926f" && r.Size == "S 63cm" && r.ForkID == "enve_mountain_boost-492x52" {
+			seven926f492 = r
+		}
+		if passes(*r, 1) && passes(*r, 2) {
+			both455_460 = append(both455_460, *r)
+			frames455_460[r.FrameID] = true
+			fs := frameSize{r.FrameID, r.Size}
+			if r.Rigid {
+				hasRigid[fs] = true
+			} else if strings.HasPrefix(r.ForkID, "sid_d1_") {
+				hasSID[fs] = true
+			}
+			if r.FrameID == "seven-custom-rev2" {
+				if mm := degToMm(r.BRPReach.RearDelta); mm > rev2MaxRearMm {
+					rev2MaxRearMm = mm
+				}
+			}
+			if passes(*r, 3) {
+				through465 = append(through465, *r)
+				frames465[r.FrameID] = true
+			}
+			if strings.HasPrefix(r.ForkID, "sid_d1_110") || strings.HasPrefix(r.ForkID, "sid_d1_120") {
+				sid110_120 = append(sid110_120, *r)
+				framesSID110_120[r.FrameID] = true
+			}
+		}
+	}
+
+	t.Logf("455+460 mm: %d builds across %v", len(both455_460), slices.Sorted(maps.Keys(frames455_460)))
+	t.Logf("455+460+465 mm: %d builds across %v", len(through465), slices.Sorted(maps.Keys(frames465)))
+	t.Logf("455+460 mm with SID 110/120: %d builds across %v", len(sid110_120), slices.Sorted(maps.Keys(framesSID110_120)))
+	t.Logf("highest worst-case coverage: %s %s %s (min %d, nom %d)", bestMin.FrameID, bestMin.Size, bestMin.ForkID, bestMinCount, bestMin.ScenarioPassed[0])
+
+	// Constraint funnel.
+	want455_460 := []string{"salsa-fargo", "seven-custom-rev2", "seven-expedition-926d", "seven-expedition-926f", "surly-ecr", "surly-krampus"}
+	if got := slices.Sorted(maps.Keys(frames455_460)); !slices.Equal(got, want455_460) || len(both455_460) != 54 {
+		t.Errorf("455+460 mm: %d builds across %v, want 54 builds across %v", len(both455_460), got, want455_460)
+	}
+	want465 := []string{"seven-expedition-926d", "seven-expedition-926f", "surly-krampus"}
+	if got := slices.Sorted(maps.Keys(frames465)); !slices.Equal(got, want465) || len(through465) != 27 {
+		t.Errorf("455+460+465 mm: %d builds across %v, want 27 builds across %v", len(through465), got, want465)
+	}
+	if got := slices.Sorted(maps.Keys(framesSID110_120)); !slices.Equal(got, []string{"surly-krampus"}) || len(sid110_120) != 3 {
+		t.Errorf("SID 110/120 covering 455+460 mm: %d builds across %v, want 3 builds on surly-krampus only", len(sid110_120), got)
+	}
+
+	// Only Krampus XL and Seven 926d cover 455+460 mm with both rigid and SID forks.
+	bothForkTypes := map[string]bool{}
+	for fs := range hasRigid {
+		if hasSID[fs] {
+			bothForkTypes[fs.frame] = true
+		}
+	}
+	if got := slices.Sorted(maps.Keys(bothForkTypes)); !slices.Equal(got, []string{"seven-expedition-926d", "surly-krampus"}) {
+		t.Errorf("frames covering 455+460 mm on both rigid and SID forks: %v, want [seven-expedition-926d surly-krampus]", got)
+	}
+
+	// Uncertainty frontier leader: Krampus XL with Matt's SID 110 at 15% sag.
+	if krampus110_15 == nil || seven926f492 == nil || rev2SID100 == nil {
+		t.Fatal("missing expected builds in coverage result")
+	}
+	if bestMin.FrameID != "surly-krampus" || bestMin.Size != "XL" || bestMin.ForkID != "sid_d1_110_sag15" {
+		t.Errorf("highest worst-case build = %s %s %s, want surly-krampus XL sid_d1_110_sag15", bestMin.FrameID, bestMin.Size, bestMin.ForkID)
+	}
+	if len(krampus110_15.DominatedBy) != 0 {
+		t.Errorf("Krampus XL SID 110 15%% dominated by %v, want on frontier", krampus110_15.DominatedBy)
+	}
+	if len(seven926f492.DominatedBy) != 0 || slices.Min(seven926f492.ScenarioPassed) >= bestMinCount {
+		t.Errorf("Seven 926f S 63cm ENVE 492: dominated=%v min=%d, want on frontier below Krampus %d",
+			seven926f492.DominatedBy, slices.Min(seven926f492.ScenarioPassed), bestMinCount)
+	}
+
+	// Seven Custom Rev 2 with SID 100 at 15% misses 460 mm, and its rigid
+	// builds leave under 2 mm behind 460 mm.
+	if passes(*rev2SID100, 2) {
+		t.Error("Seven Custom Rev 2 SID 100 15% reaches 460 mm, want it short")
+	}
+	if rev2MaxRearMm >= 2.0 {
+		t.Errorf("Seven Custom Rev 2 max rearward margin behind 460 mm = %.1f mm, want < 2 mm", rev2MaxRearMm)
+	}
+
+	// Anchor-and-delta overlap at 460 mm.
+	krampusAnchor := mustParseCoverage(t, "post="+stockPost+
+		"&anchor_frame=surly-krampus&anchor_size=XL&anchor_fork=sid_d1_110_sag20&order=anchor_overlap")
+	krampusRes, err := compare.CompareCoverage(krampusAnchor.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ecrXL *compare.CoverageRow
+	for _, r := range krampusRes.RowsByCoverage() {
+		if r.FrameID == "surly-ecr" && r.Size == "XL" && r.ForkID == "surly_ecr_468" {
+			ecrXL = &r
+			break
+		}
+	}
+	if ecrXL == nil || ecrXL.AnchorOverlap == nil || ecrXL.AnchorOverlap.AnchorOnly != 0 || ecrXL.AnchorOverlap.BuildOnly != 0 {
+		t.Errorf("ECR XL vs Krampus XL SID 110 20%% overlap = %+v, want identical fit sets", ecrXL)
+	}
+
+	rev2Anchor := mustParseCoverage(t, "post="+stockPost+
+		"&anchor_frame=seven-custom-rev2&anchor_size=Custom&anchor_fork=sid_d1_100_sag15&order=anchor_overlap")
+	rev2Res, err := compare.CompareCoverage(rev2Anchor.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var krampus100_20 *compare.CoverageRow
+	for _, r := range rev2Res.RowsByCoverage() {
+		if r.FrameID == "surly-krampus" && r.Size == "XL" && r.ForkID == "sid_d1_100_sag20" {
+			krampus100_20 = &r
+			break
+		}
+	}
+	if krampus100_20 == nil || krampus100_20.AnchorOverlap == nil || krampus100_20.AnchorOverlap.AnchorOnly != 0 || krampus100_20.AnchorOverlap.BuildOnly <= 0 {
+		t.Errorf("Krampus XL SID 100 20%% vs Seven Rev 2 SID 100 15%% overlap = %+v, want strict superset", krampus100_20)
 	}
 }

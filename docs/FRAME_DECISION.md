@@ -236,3 +236,67 @@ BRP for each test, from BB in mm, with polar coordinates about BB as BRP height 
 - the 460 mm test is the measured static BRP;
 - each Drop Best test moves BRP along the rails by exactly the change in the measure, forward for a shorter one, and where the saddle stays within the rail marks, clamping it there moves BRP the same way;
 - the stock post at 445 mm moves BRP about (+14.45, 0) mm static, within 1.5 mm of the tape's 15 mm.
+
+## 6. Suggest next avenues of investigations
+
+### Question
+
+Suggest actions I might take to whittle down the set of frames which might be candidates. I am a little bit at a loss as to how to proceed.
+
+In the analysis, consider decision-making approaches applicable to multi-variable decisions like this one, and computational attribute analysis, clustering, summarization, etc., available in `bikegeo` that haven't been used in this document yet.
+
+### Model inputs
+
+- **Post:** the stock `redshift_shockstop_pro`, as in questions 1–4.
+- **Target:** the 460 mm balanced fit from question 5 — the default measured dynamic BRP (−216.3, 722.4), BRP height 754.1 mm at 106.67° (16.67° behind vertical), and HandGrip (453.8, 743.0).
+- **Ridden landmarks (`mark_brp_angle_delta`):** evaluated at the 460 mm BRP height (within 1–2 mm of question 5's rail-slide heights), matching question 5's dynamic headings: 450 mm (−0.75°), 455 mm (−0.38°), 460 mm (0°), 465 mm (+0.37°, midpoint to rearward limit), and 470 mm (+0.74°).
+- **Uncertainty frontier (`scenarios=uncertainty`):** all 49 measurement-uncertainty shifts around the 460 mm target across all 1,008 catalog builds.
+- **Anchors:**
+  - Handling anchor: Matt's Fenrir (`otso-fenrir-stainless-rear`, size L, `sid_d1_110_sag15`) — trail 109.1 mm, BB drop 66.5 mm, rear center 445.1 mm, wheelbase 1156.4 mm.
+  - Fit-set overlap anchors: `surly-krampus` XL with `sid_d1_110_sag20`, and `seven-custom-rev2` with `sid_d1_100_sag15`.
+
+### Answer
+
+- **Decision-making approach.** Because only a handful of frames survive hard fit constraints while the target is a band (455–460 mm) and the remaining trade-offs (fit margin, handling, fork versatility, cost) are incommensurable, avoid weighted point scores and combine five tools:
+  - **Elimination by aspects (sequential hard gates):** cut frames on non-negotiable gates in order (covers 455–460 mm with rearward margin, then fork requirement, then handling/cockpit).
+  - **Pareto / dominance filtering (`scenarios=uncertainty`):** drop any build beaten across all 49 uncertainty scenarios before weighing personal trade-offs.
+  - **Minimax robustness:** favor builds with the highest worst-case coverage (`min_fit_count`) across uncertainty shifts and across fork swaps.
+  - **Anchor-and-delta comparison (`anchor_*`, `order=anchor_overlap`):** judge candidates by concrete fit-set overlap and handling deltas from a reference build rather than abstract scores.
+  - **Value of information:** only run another ride test or ingest another frame if its outcome could change the winner.
+- **Constraint funnel (elimination trace) cuts 17 frames down to 3 serious contenders:**
+  - **All catalog builds:** 1,008 builds, 17 frames.
+  - **Reaches 455 mm (−0.38°):** 85 builds, 10 frames (drops Fenrir, Binary Havok and Kinetik, Fairlight Holt 2, Revel El Jefe, Turner Venn Ti).
+  - **Covers both 455 and 460 mm (−0.38° and 0°):** 54 builds, 6 frames (`surly-krampus`, `surly-ecr`, `salsa-fargo`, `seven-expedition-926f`, `seven-expedition-926d`, `seven-custom-rev2`; drops Esker Hayduke, Sklar PBJ, Tumbleweed Sunliner, Salsa Cutthroat).
+  - **Also reaches 465 mm (+0.37°, ~5 mm behind 460):** 27 builds, **3 frames** (`surly-krampus`, `seven-expedition-926f`, `seven-expedition-926d`; drops Salsa Fargo at max 3.5 mm behind, Surly ECR at 4.2 mm, and Seven Custom Rev 2 at max 1.4 mm).
+  - **Fork gate on the 455+460 mm survivors:**
+    - **SID D1 110 or 120 mm:** 3 builds, **1 frame (`surly-krampus` XL)**.
+    - **Any SID D1 (100/110/120 mm):** 19 builds, 3 frames (`surly-krampus` XL, `seven-expedition-926d`, `salsa-fargo` XL).
+    - **Both rigid and SID D1 on the same frame+size:** only **Surly Krampus XL** (100/110/120 mm SID + ENVE 490/492) and **Seven 926d** (100 mm SID + ENVE 490/492, sizes S 59–63cm and E 62–63cm).
+- **Uncertainty Pareto frontier around 460 mm (out of 287,091 sampled fits):** 35 builds sit on the non-dominated frontier. Leading minimax-robust builds covering 455, 460 and 465 mm:
+  - **Surly Krampus XL, `sid_d1_110_sag15` (Matt's exact fork and sag):** `156,891` min fits (`162,099` nominal), **7.5 mm behind / 8.1 mm ahead** of 460 mm — the highest worst-case coverage in the entire catalog.
+  - **Seven 926f S 63cm, `enve_mountain_boost-492x52` (rigid):** `155,589` min fits (`162,750` nominal), **8.0 mm behind / 7.7 mm ahead** (with `enve_mountain_boost-490x44`: `150,381` min, `164,052` nominal, 8.5 mm behind / 7.1 mm ahead).
+  - **Surly Krampus XL, `sid_d1_120_sag20`:** `150,381` min fits (`159,495` nominal), **8.9 mm behind / 6.7 mm ahead**.
+  - **Seven 926d S 63cm, `sid_d1_100_sag15`:** `130,776` min fits (`160,039` nominal), **8.2 mm behind / 7.4 mm ahead** (with `enve_mountain_boost-490x44`: `124,935` min, 8.5 mm behind / 7.1 mm ahead).
+  - **Surly ECR XL, `surly_ecr_468` (rigid):** `123,039` min fits (`164,052` nominal), **4.2 mm behind / 11.5 mm ahead** — covers 450, 455 and 460 mm, stopping just short of 465 mm.
+  - **Seven Custom Rev 2:** as drawn, stops about 2.0 mm short of 460 mm with `sid_d1_100_sag15` and reaches 460 mm only on 495–498 mm rigid forks with 1.2–1.4 mm of rearward margin (`95,697` min fits). A custom Seven ordered around 460 mm needs a slacker seat tube than the Rev 2.
+- **Handling archetypes among the 6 frames covering 455+460 mm (deltas vs. Matt's Fenrir L rear-chip):**
+  - **Archetype A — Trail / ATB (`surly-krampus` XL):** closest to Fenrir trail (90–102 mm, −7 to −19 mm), higher BB (58–62 mm drop, −5 to −8 mm), shorter rear center (431 mm, −14 mm), longer wheelbase (1164–1172 mm, +8 to +16 mm). Highest fit robustness and widest fork versatility.
+  - **Archetype B — Low-BB, long-rear touring/bikepacking (`seven-expedition-926f`, `seven-expedition-926d`, `seven-custom-rev2`, `surly-ecr`):** less trail (81–93 mm, −16 to −28 mm), deeper BB drop (70–80 mm, +4 to +13 mm), longer rear center (444–457 mm, 0 to +12 mm), and shorter-to-equal wheelbase (1112–1161 mm; 926d is shortest at −25 to −36 mm).
+  - **Archetype C — Fenrir-like BB, thin fit margin (`salsa-fargo` XL):** Fenrir-like BB drop (66–68 mm) and wheelbase (1153–1155 mm) with a longer rear center (457 mm, +12 mm), but only reaches 455+460 mm on a 100 mm SID with 0.6–3.5 mm behind 460 mm and much lower worst-case coverage (`52,642–67,486` min fits).
+- **Fit-set overlap (anchor-and-delta at 460 mm):**
+  - **Krampus XL (`sid_d1_110_sag20`) vs. Surly ECR XL:** identical fit sets (`164,052` shared, `0` unique to either). The choice between them is pure archetype and fork (ECR is rigid-only, +19 mm deeper BB drop, +13 mm longer rear center, −32 mm shorter wheelbase).
+  - **Krampus XL (`sid_d1_110_sag20`) vs. Seven 926d S 63cm (`sid_d1_100_sag20`):** 93% shared (`151,952` shared, `12,100` Krampus-only, `3,255` 926d-only); 926d trades −12 mm trail, +13 mm deeper BB drop, +16 mm longer rear center and −36 mm shorter wheelbase.
+  - **Seven Custom Rev 2 (`sid_d1_100_sag15`) vs. Krampus XL (`sid_d1_100_sag20`):** Rev 2 has `0` unique fits (`123,039` shared, `13,671` Krampus-only), confirming Rev 2 as drawn buys no fit freedom at 460 mm.
+- **Two decisions left to whittle the shortlist down to a frame:**
+  - **1. Archetype & fork:** choose between **Archetype A (`surly-krampus` XL)** with Matt's 110–120 mm SID D1 (plus rigid-fork swap option) and **Archetype B (low-BB, long-rear touring/bikepacking)**.
+  - **2. If Archetype B:** decide whether a **rigid fork or 100 mm SID** works (putting **Seven 926f/926d** or **Surly ECR** in play) or whether Matt wants **Archetype B handling with his 110 mm SID D1** — the one combination no off-the-shelf frame in the catalog offers, which would be the clearest case for a **custom Seven** with a slacker seat tube than the Rev 2.
+
+### Evidence
+
+[`TestFrameDecisionNarrowing`](../internal/query/frame_decision_test.go), run with `go test ./internal/query -run TestFrameDecisionNarrowing -v` to see the funnel counts and frontier leader. It asserts:
+
+- 54 builds from 6 frames cover both 455 and 460 mm, 27 builds from 3 frames (`seven-expedition-926d`, `seven-expedition-926f`, `surly-krampus`) also reach 465 mm, and only `surly-krampus` XL (3 builds) covers 455 and 460 mm with a 110 or 120 mm SID D1;
+- only `surly-krampus` and `seven-expedition-926d` cover 455 and 460 mm on the same frame+size with both rigid and SID D1 forks;
+- `surly-krampus` XL with `sid_d1_110_sag15` is on the 49-scenario uncertainty frontier and has the highest worst-case coverage in the catalog, ahead of `seven-expedition-926f` S 63cm with `enve_mountain_boost-492x52`;
+- `seven-custom-rev2` with `sid_d1_100_sag15` stops short of 460 mm, and its rigid builds leave under 2 mm behind 460 mm;
+- at 460 mm, `surly-ecr` XL has the exact same passing fit set as `surly-krampus` XL (`sid_d1_110_sag20`), and `surly-krampus` XL (`sid_d1_100_sag20`) strictly covers every fit `seven-custom-rev2` (`sid_d1_100_sag15`) covers plus more.
