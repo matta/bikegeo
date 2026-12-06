@@ -293,10 +293,15 @@ In the analysis, consider decision-making approaches applicable to multi-variabl
 
 ### Evidence
 
-[`TestFrameDecisionNarrowing`](../internal/query/frame_decision_test.go), run with `go test ./internal/query -run TestFrameDecisionNarrowing -v` to see the funnel counts and frontier leader. It asserts:
+Computed by [`cmd/narrowing`](../cmd/narrowing/main.go), which runs `bikegeo coverage` via `internal/query` and `internal/compare` and summarizes the funnel, Pareto frontier, multi-fork versatility, handling archetypes, and anchor overlaps (no committed Go test, since the 49-scenario uncertainty sweep across all 1,008 builds takes about 33 s):
 
-- 54 builds from 6 frames cover both 455 and 460 mm, 27 builds from 3 frames (`seven-expedition-926d`, `seven-expedition-926f`, `surly-krampus`) also reach 465 mm, and only `surly-krampus` XL (3 builds) covers 455 and 460 mm with a 110 or 120 mm SID D1;
-- only `surly-krampus` and `seven-expedition-926d` cover 455 and 460 mm on the same frame+size with both rigid and SID D1 forks;
-- `surly-krampus` XL with `sid_d1_110_sag15` is on the 49-scenario uncertainty frontier and has the highest worst-case coverage in the catalog, ahead of `seven-expedition-926f` S 63cm with `enve_mountain_boost-492x52`;
-- `seven-custom-rev2` with `sid_d1_100_sag15` stops short of 460 mm, and its rigid builds leave under 2 mm behind 460 mm;
-- at 460 mm, `surly-ecr` XL has the exact same passing fit set as `surly-krampus` XL (`sid_d1_110_sag20`), and `surly-krampus` XL (`sid_d1_100_sag20`) strictly covers every fit `seven-custom-rev2` (`sid_d1_100_sag15`) covers plus more.
+- **Re-run:** `go run ./cmd/narrowing` (default `-scenarios=uncertainty`; pass `-scenarios=nominal` for a ~2 s pass when iterating on catalog changes, or `-post=<id>` to try another seatpost).
+- **Underlying `bikegeo coverage` queries:**
+  - **Landmarks, uncertainty frontier, and Fenrir handling deltas:** `post=redshift_shockstop_pro&scenarios=uncertainty&anchor_frame=otso-fenrir-stainless-rear&anchor_size=L&anchor_fork=sid_d1_110_sag15&mark_brp_angle_delta=-0.75&mark_brp_angle_delta=-0.38&mark_brp_angle_delta=0&mark_brp_angle_delta=0.37&mark_brp_angle_delta=0.74`
+  - **Fit-set overlap anchored to Krampus XL (`sid_d1_110_sag20`):** `post=redshift_shockstop_pro&anchor_frame=surly-krampus&anchor_size=XL&anchor_fork=sid_d1_110_sag20&order=anchor_overlap`
+  - **Fit-set overlap anchored to Seven Custom Rev 2 (`sid_d1_100_sag15`):** `post=redshift_shockstop_pro&anchor_frame=seven-custom-rev2&anchor_size=Custom&anchor_fork=sid_d1_100_sag15&order=anchor_overlap`
+- **How the output is interpreted:**
+  - **Constraint funnel:** a build covers a landmark when that entry in `landmarks` has `status == "reachable"` and `hands_passing > 0`; fork gates filter on `fork.rigid` and `fork_id`.
+  - **Saddle travel behind/ahead of 460 mm:** `brp_reach.rear_delta_deg` and `-brp_reach.front_delta_deg` converted to arc length in mm at `target.brp_height_mm` (754.1 mm).
+  - **Uncertainty frontier:** builds with `frontier.status == "on_frontier"`, sorted by worst-case `min_fit_count` against `fit_total` (287,091).
+  - **Handling archetypes and overlap:** survivors covering 455 and 460 mm grouped by `handling` and `handling_vs_anchor` (Fenrir anchor); fit-set overlap read from `overlap.shared`, `overlap.anchor_only`, and `overlap.build_only`.

@@ -41,6 +41,7 @@ var layers = map[string]int{
 	"internal/web":           7,
 	"cmd/bikegeo":            8,
 	"cmd/geosolve":           8,
+	"cmd/narrowing":          8,
 }
 
 // TestImportLayering fails when a package imports one in its own or a higher
