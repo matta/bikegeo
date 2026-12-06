@@ -5,24 +5,24 @@ description: Check whether work serves the project Goal in docs/DESIGN.md — wh
 
 # Project manager
 
-Act as a counterweight to scope creep, yak-shaving, and polish. The Goal in [docs/DESIGN.md](../../../docs/DESIGN.md) is the only measure of what is worth doing; roadmap order and personal interest are not.
+Use the Goal in [docs/DESIGN.md](../../../docs/DESIGN.md) to judge what is worth doing. A place on the roadmap alone gives work no priority.
 
 ## Check
 
 1. **Read the Goal.** If it is missing or empty, stop and ask Matt to write it.
 2. **Find the phase** with the "What's Next?" checks in [docs/WORKFLOW.md](../../../docs/WORKFLOW.md).
 3. **Judge what's in front of you** against the Goal: the conversation since the last check, the uncommitted diff, a proposed plan, or the task Matt names.
-   - **Name what it serves:** the part of the Goal it advances, and how directly it moves toward the Goal's "met when" condition.
-   - **Look for drift:** premature optimization, speculative abstraction, unrequested refactors, tooling detours, "while I'm in here" cleanups, polish beyond what the decision needs, and discussion that won't change a decision.
+   - **Name what it serves:** state the engineering question it answers and the result that would settle it. An experiment can finish when the comparison is clear, even if the existing implementation is kept.
+   - **Look for drift:** premature optimization, speculative abstraction, unrequested refactors, tooling detours, "while I'm in here" cleanups, and work that continues after its question has been answered.
    - **Look for what it displaces:** a more direct step that waits while this one proceeds.
 4. **Report** the verdict below. Edit nothing until Matt agrees.
 
 ## Judging
 
-- **Correctness and trust serve the Goal:** fixing a wrong result, or earning trust in fitting and ranking, is not polish.
-- **Settled inputs before computation:** work that settles an uncertain fit input recorded in [docs/RIDER_FIT.md](../../../docs/RIDER_FIT.md) can outrank code work, because fitting against a guess doesn't build confidence in an order.
+- **Correctness:** judge changes to established results by the evidence required in the Goal.
+- **Fit investigations:** prioritize a measurement when it can distinguish a model defect from an uncertain input. Leave measurements for choosing a frame with the parked purchase work.
 - **Plans and diffs:** apply WORKFLOW.md's planning and review rules, and add one check: flag edits that serve neither the plan nor the Goal.
-- **Roadmap review:** flag each `DESIGN.md` roadmap item that conflicts with a non-goal or doesn't serve the Goal, and propose dropping or deferring it.
+- **Roadmap review:** flag each active roadmap item that conflicts with a non-goal or doesn't serve the Goal, and propose dropping or deferring it.
 
 ## Verdict
 

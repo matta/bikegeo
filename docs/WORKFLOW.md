@@ -51,6 +51,7 @@ Inspect `git status`, `docs/SLICE*.md` and `docs/implementation_plan.md` (their 
 - **No plan, and the fit audit names an active stage or physical check:** follow that stage, High tier, with Matt for measurements on the bike ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)). Record audit progress only in `docs/fit-audit/`.
 - **No plan, next roadmap item has an unresolved cross-slice fork:** resolve it with Matt, High tier.
 - **No plan, next roadmap item is clear:** plan the next slice, High tier.
+- **No plan or active roadmap item:** recommend one question that serves the Goal and say what would answer it. Leave selection to Matt.
 
 Direction, planning, audit stages, review, and unblocking use a High-tier model with high reasoning effort where configurable.
 

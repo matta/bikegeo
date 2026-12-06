@@ -10,10 +10,7 @@ Polish `bikegeo`'s implementation, problem representation, and software architec
 
 The original purchase-decision goal (*decide whether a custom Seven Cycles frame is warranted or an off-the-shelf frame can work*) is **on hiatus** while Matt's fit settles; see [FRAME_DECISION.md](FRAME_DECISION.md#7-pause-investigation-while-settling-fit) for the parked shortlist and re-entry point. [RIDER_FIT.md](RIDER_FIT.md) continues to hold the established fit facts and measurements.
 
-Non-goals:
-
-- Resuming frame-buying or shortlist-narrowing investigations before fit settles.
-- Silently changing geometric or physical behavior without preserving or updating the existing test suite as the behavioral oracle.
+For a refactor or port, use the existing tests as a reference and reproduce established results within their stated tolerances. For a correction to the physical model, identify the measurement, published dimension, or independently derived invariant that explains the changed result, and update the affected tests.
 
 ## 1. Scope
 
@@ -27,11 +24,11 @@ What `bikegeo` deliberately does not do:
 
 ## 2. Active Roadmap
 
-**Status:** Decision-driven roadmap items below (such as the setback test and frame-purchase follow-ups) are **parked while the purchase decision is on hiatus**. Active work is open to implementation polish, problem representation, architecture changes, and re-implementation in other languages.
+No engineering slice is selected.
 
-The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
+### Parked purchase work
 
-- **Next:** The comparison tooling below lets an agent say what fit freedom the custom Seven Rev 2 buys over an off-the-shelf build, and what it gives up. The setback test below can run in parallel.
+- **Comparison and setback test.** The comparison tooling below was built to show what fit freedom the custom Seven Rev 2 buys over an off-the-shelf build, and what it gives up. The planned setback test belongs to the same purchase investigation.
   - **Why.** The frame is bought once, for about $5,500 if custom, and must fit a rider whose preferred position is not yet known exactly. The current tool can't say whether a frame leaves room for that.
     - The target is uncertain. Matt's measured BRP.x is −216 mm, his estimate is about −209 mm, and the planned test rides about −204 mm. He has already changed his fit twice: the Drop Best, then an 80 mm to 110 mm stem. A frame that hits one point exactly can still fail the position he settles on.
     - Gates can't see that uncertainty. `fits_all` tests one target with a ±10 mm fore-aft BRP tolerance, about as wide as the whole uncertain range. A frame can pass while its saddle sits at a rail stop. The Stage 5 audit proved that neither the score nor the ranking reads rail or insertion margin, and found leaders with 2.4 mm of rail left, fits exactly on the X gate, and the El Jefe's rail at its stop in every nominal fit.

@@ -99,11 +99,11 @@ With the package-sealing and delegation refactor complete, once Stage 2 (includi
 
 ### Phase 3: Audit solver, ranking, sensitivity, and surface on the new code (Stages 4–6)
 
-Stages 4–5 cover the post-Phase 2 implementation. Stage 6 is active for the fork A2C defect.
+Stages 4–5 cover the post-Phase 2 implementation. No audit stage is active.
 
 - **4. Inverse fitting:** [Stage 4 note](04-inverse-fitting.md). Status: Written. T5 and the continuous solver half of T6 hold under the stated model and tolerances.
 - **5. Build fitting, scoring, and sensitivity:** [Stage 5 note](05-build-fitting-and-ranking.md). Status: Written. The discrete ranking half of T6 holds after one fix; T7 is answered, with near-ties and marginal fits named per seatpost.
-- **6. End-to-end surface:** Note `06-end-to-end-surface.md`. Status: [Dynamic fork A2C reporting is active](#immediate-fix-report-dynamic-fork-a2c). The wider surface audit is [deferred](../DESIGN.md#deferred-follow-ups). Questions to verify on the new code: Do `/compare`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions? (T1, T2)
+- **6. End-to-end surface:** [Dynamic fork A2C reporting is fixed in the fit outputs](#immediate-fix-report-dynamic-fork-a2c). The wider surface audit is [deferred](../DESIGN.md#deferred-follow-ups). Its open question is whether `/compare`, `/bike`, CLI JSON, and SVG diagrams present static workshop measurements and dynamic fit results consistently with the ruled names and sign conventions (T1, T2).
 
 ### Stage 5 sensitivity check
 
