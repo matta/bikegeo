@@ -44,8 +44,8 @@ func stockPostSaddleBackBRP(t *testing.T) (pose.Point, pose.Deg) {
 
 // TestFrameDecisionStockPostSaddleBack is question 1: with the stock post,
 // the saddle 10 mm behind its rearmost position on the Fenrir and the hands
-// where Matt measured them, which builds reach that fit, and how much room
-// each has in the coverage neighborhood around it.
+// where Matt measured them, which builds reach that fit, and each one's
+// coverage around it.
 func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 	brp, delta := stockPostSaddleBackBRP(t)
 	// The target sits about 0.67° (about 9 mm) ahead of the measured BRP.
@@ -60,7 +60,7 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Candidates reach the fit itself; they are listed by room, most first.
+	// Candidates reach the fit itself; they are listed by coverage, most first.
 	var candidates []compare.CoverageRow
 	frames := map[string]bool{}
 	for _, row := range result.RowsByCoverage() {
@@ -82,7 +82,7 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 		t.Error("a Fenrir build reaches the fit, want none")
 	}
 
-	// The most room any candidate has, with every reachable saddle position
+	// The most coverage any candidate has, with every reachable saddle position
 	// passing every hand position: the stock post's rails and insertion,
 	// not the frame or cockpit, set the limit.
 	leaders := []compare.RowKey{
@@ -121,16 +121,16 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 			}
 		}
 	}
-	// No build has more than 1% more room than the leaders.
+	// No build has more than 1% more coverage than the leaders.
 	for _, row := range candidates {
 		if float64(row.ScenarioPassed[0]) > 1.01*float64(leaderFits) {
 			t.Errorf("%v has %d fits, more than 1%% above the leaders' %d", row.Key(), row.ScenarioPassed[0], leaderFits)
 		}
 	}
 
-	// Where the room lies differs among the leaders: the Krampus XL with the
-	// ENVE 492/52 keeps most of its room rearward, the Hayduke S4 with the
-	// Fox 34 120 almost none.
+	// Where the coverage lies differs among the leaders: the Krampus XL with
+	// the ENVE 492/52 has most of its coverage rearward, the Hayduke S4 with
+	// the Fox 34 120 almost none.
 	rearward := func(key compare.RowKey) int {
 		i := slices.IndexFunc(candidates, func(row compare.CoverageRow) bool { return row.Key() == key })
 		if i < 0 {
@@ -455,8 +455,8 @@ func TestFrameDecisionPBJ(t *testing.T) {
 		return rows[size][travel+"@"+query.FormatFloat(sag)]
 	}
 
-	// A longer fork moves the saddle range rearward: within each size and
-	// travel, the room behind the target shrinks with every 1% softer.
+	// A longer fork moves the saddle range rearward: for each size and fork,
+	// the saddle travel behind the target shrinks with every 1% softer sag.
 	for _, size := range []string{"L", "XL"} {
 		for _, travel := range []string{"100", "110"} {
 			for i := 1; i < len(sags); i++ {

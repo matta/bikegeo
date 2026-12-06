@@ -5,6 +5,8 @@ Matt's questions about which frame to order, each with its answer, how his words
 ## 0. Guiding principles
 
 - Realistic sag values for a fork 100, 110 or 120mm travel are 15-25%. Don't consider sag values outside this range as acceptable, though you may probe them for illustrative and informational purposes.
+- **Coverage** is how many fits a build reaches in the neighborhood of related fits around the target, as [DESIGN.md](DESIGN.md) defines it under "Fit coverage". More coverage means the build still fits if Matt's position drifts. Rearward and forward coverage count the covered fits with the saddle behind or ahead of the target.
+- **Saddle travel behind (or ahead of) the target** is how far, in mm along the arc about BB, the saddle can still move rearward (or forward) from the target BRP at its height, within the post's rail and insertion range.
 
 ## 1. Stock post, saddle 1 cm back: which frames are candidates?
 
@@ -17,21 +19,21 @@ Matt's questions about which frame to order, each with its answer, how his words
 - **Fenrir reference build:** `otso-fenrir-stainless` size L with the SID D1 110 at its class sag of 15%. The measured session's 16 mm fork compression changes its dynamic axle-to-crown by 0.5 mm, which is insignificant.
 - **Where that puts the saddle:** at the measured BRP height, the stock post's rearmost BRP on the Fenrir is 1.43° ahead of the measured Drop Best position (`bikegeo coverage` `brp_reach.rear_delta_deg`). 10 mm back from there is about 0.67°, or about 9 mm, ahead of the measured position: BRP about (−207.8, 724.9) against the measured (−216.3, 722.4).
 - **Hands:** Hand position stays as measured with my approx 11cm stem. That is the measured HandGrip (453.8, 743.0); moving the saddle doesn't change the stem.
-- **Candidate:** a build that reaches this fit exactly (saddle at the BRP, and some catalog stem and spacer stack puts the grip inside the fit oval), ordered by its room: how many fits it reaches in the coverage neighborhood around this one. That neighborhood moves the saddle ±1° about BB (about ±13 mm along the circle) and ±10 mm in BRP height, and the hands ±10 mm in distance from BRP and −1° to +2° in angle.
+- **Candidate:** a build that reaches this fit exactly (saddle at the BRP, and some catalog stem and spacer stack puts the grip inside the fit oval), ordered by its coverage around this fit. The neighborhood moves the saddle ±1° about BB (about ±13 mm along the circle) and ±10 mm in BRP height, and the hands ±10 mm in distance from BRP and −1° to +2° in angle.
 
 **Answer.**
 
 - **76 of the catalog's 1008 builds reach this fit, from 10 frames:** Esker Hayduke, Seven Rev 2, Sklar PBJ, Surly Krampus, Tumbleweed Sunliner, Seven Expedition 926d, Salsa Fargo, Surly ECR, Salsa Cutthroat and Binary Havok. No Fenrir build reaches it, as the question expects: the stock post stops 10 mm short on the Fenrir.
-- **Room doesn't pick a winner.** Eleven builds tie for the most room: the Hayduke S4 (Fox 34 120, Fox 36 SL 120), the Rev 2 (ENVE 490/44, SID 100 at 15%), the PBJ L (SID 110 at 15% and 20%, Lithic 495/44), the Krampus XL (stock fork, ENVE 492/52, SID 100 at 20%) and the Sunliner XL. One more Hayduke S4 build has under 1% more. For all eleven, every saddle position the post can reach in the neighborhood also passes every hand position. So the stock post's rail and insertion range limits their room, not the frame or the cockpit.
-- **Where the room lies does separate them.** The Krampus XL with the ENVE 492/52 keeps most of its room behind the target, about 10 mm of saddle travel rearward. The Hayduke S4 with the Fox 34 120 has about 1 mm rearward and the rest forward. Matt's position has moved rearward twice, so rearward room is the figure to compare next; question 2 (saddle centered on its rails) asks about it directly.
+- **Coverage doesn't pick a winner.** Eleven builds tie for the most coverage, reaching the same number of nearby fits: the Hayduke S4 (Fox 34 120, Fox 36 SL 120), the Rev 2 (ENVE 490/44, SID 100 at 15%), the PBJ L (SID 110 at 15% and 20%, Lithic 495/44), the Krampus XL (stock fork, ENVE 492/52, SID 100 at 20%) and the Sunliner XL. One more Hayduke S4 build has under 1% more. For all eleven, every saddle position the post can reach in the neighborhood also passes every hand position. So the stock post's rail and insertion range limits their coverage, not the frame or the cockpit.
+- **Where the coverage lies does separate them.** The Krampus XL with the ENVE 492/52 has most of its coverage rearward, with about 10 mm of saddle travel behind the target. The Hayduke S4 with the Fox 34 120 has about 1 mm behind and the rest ahead. Matt's position has moved rearward twice, so saddle travel behind the target is the figure to compare next; questions 2 to 4 report it for each frame.
 
-**Evidence.** [`TestFrameDecisionStockPostSaddleBack`](../internal/query/frame_decision_test.go), run with `go test ./internal/query -run TestFrameDecisionStockPostSaddleBack -v` to see every candidate's room, rearward and forward. It asserts:
+**Evidence.** [`TestFrameDecisionStockPostSaddleBack`](../internal/query/frame_decision_test.go), run with `go test ./internal/query -run TestFrameDecisionStockPostSaddleBack -v` to see every candidate's coverage, total, rearward and forward. It asserts:
 
 - the target sits about 0.67° ahead of the measured BRP;
 - 76 builds from 10 frames reach the fit, and no Fenrir build does;
-- the eleven leaders reach it with equal room, every reachable saddle position passing every hand position;
-- no build has more than 1% more room than the leaders;
-- the Krampus XL with the ENVE 492/52 has at least five times the rearward room of the Hayduke S4 with the Fox 34 120.
+- the eleven leaders reach it with equal coverage, every reachable saddle position passing every hand position;
+- no build has more than 1% more coverage than the leaders;
+- the Krampus XL with the ENVE 492/52 has at least five times the rearward coverage of the Hayduke S4 with the Fox 34 120.
 
 ## 2. Consider Esker Hayduke S4
 
@@ -50,7 +52,7 @@ The Hayduke was considered, but I notice that high travel forks were chosen almo
 
 ### Answer
 
-- **Yes, but only at 15% sag, the firm end of realistic, and with no saddle room behind the target.** Fork length decides it: a longer fork tilts the frame back, slackening the seat tube and moving the whole saddle range rearward. At 20% sag the SID at 120 is 500.5 mm axle-to-crown, against 510 to 513.5 mm for the Fox forks.
+- **Yes, but only at 15% sag, the firm end of realistic, and with almost no saddle travel behind the target.** Fork length decides it: a longer fork tilts the frame back, slackening the seat tube and moving the whole saddle range rearward. At 20% sag the SID at 120 is 500.5 mm axle-to-crown, against 510 to 513.5 mm for the Fox forks.
   - **10% sag (512.5 mm), firmer than realistic:** reaches the fit, with about 3.5 mm of saddle travel behind it.
   - **15% sag (506.5 mm), about what Matt runs now:** reaches it with under 1 mm behind it.
   - **20% sag:** misses by about 3 mm; **25%** by about 6 mm. **30%, Esker's design sag but softer than realistic,** misses by about 9 mm.
@@ -103,7 +105,7 @@ I'd like to characterize the SID D1 sag values that the Surly Krampus works well
   - **SID at 100 mm:** about 11.5 mm behind and 4 mm ahead at 15%, splitting evenly (about 8 mm each way) at 21%, near Surly's own 483 mm rigid fork, and 5.5 mm behind and 10 mm ahead at 25%.
   - **SID at 110 mm:** about 15 mm behind and under 1 mm ahead at 17%, 13 mm behind and 2.5 mm ahead at 20%, 10 mm behind and 5.5 mm ahead at 25%.
   - **SID at 120 mm:** about 15 mm behind and only about 1 mm ahead.
-  - Matt's position has moved rearward twice, so the SID at 110 mm, at 20% to 25%, keeps the room he has needed with some left ahead.
+  - Matt's position has moved rearward twice, so the SID at 110 mm, at 20% to 25%, keeps the saddle travel behind the target he has needed, with some left ahead.
 - **Cockpit: always a 60 to 90 mm stem; softer sag lowers the bars and needs more rise or spacers.**
   - **SID at 100 mm:** 15% sag, 360 stacks pass, a 70 mm 0° stem from 20 mm of spacers; 20%, 312 stacks, from 24 mm; 25%, 262 stacks, from 28 mm.
   - **SID at 110 mm:** 20% sag, 374 stacks, from 18 mm; 25%, 336 stacks, from 22 mm.
@@ -139,7 +141,7 @@ I'd like to characterize the SID D1 sag values that the Sklar PBJ works well wit
 - **L: works only with the SID at 110 mm, from 15% to 22% sag.** The fit is reached whenever the dynamic axle-to-crown is at least about 490 mm; below that the saddle can't reach back to the target, and the hands never limit it.
   - **SID at 110 mm:** 22% sag and firmer.
   - **SID at 100 mm:** 14% sag and firmer, so none of it at realistic sag.
-- **L margin: little room behind the target at realistic sag.** Each 1% softer moves about 0.6 mm of saddle travel from behind the target to ahead of it. With the SID at 110 mm: about 4.5 mm behind and 11 mm ahead at 15%, under 1.5 mm behind at 20%, and none at 22%. At every realistic sag more travel is ahead of the target than behind; it would split evenly only at 10%, firmer than realistic. For comparison, the Krampus XL with the SID at 110 mm keeps about 15 mm behind at 17%, the firm end of its window. Matt's position has moved rearward twice, so the PBJ L leaves little of the room he has needed.
+- **L margin: little saddle travel behind the target at realistic sag.** Each 1% softer moves about 0.6 mm of saddle travel from behind the target to ahead of it. With the SID at 110 mm: about 4.5 mm behind and 11 mm ahead at 15%, under 1.5 mm behind at 20%, and none at 22%. At every realistic sag more travel is ahead of the target than behind; it would split evenly only at 10%, firmer than realistic. For comparison, the Krampus XL with the SID at 110 mm keeps about 15 mm behind at 17%, the firm end of its window. Matt's position has moved rearward twice, so the PBJ L leaves little of the rearward travel he has needed.
 - **XL: works only at 15% sag on the SID at 110 mm.** The saddle reaches back to the target from about 492 mm, as on the L, but the grip lands in the fit oval only from about 497.5 mm: 15% sag and firmer at 110 mm, 7% and firmer at 100 mm. At 15% it has about 3.5 mm behind the target.
 - **Cockpit, L, SID at 110 mm: a 50 to 80 mm stem; softer sag needs more spacers.** About 470 stacks pass at 15% and 20%; a 70 mm 0° stem needs 2 mm of spacers at 15%, 7 mm at 20%.
 - **Cockpit, XL: only a 40 mm stem.** At 15% sag, 11 stacks pass: a 40 mm stem at 0° with 4 to 6 mm of spacers, at +6° with up to 2 mm, or at −6° with 7 to 11 mm.
@@ -149,7 +151,7 @@ I'd like to characterize the SID D1 sag values that the Sklar PBJ works well wit
 
 [`TestFrameDecisionPBJ`](../internal/query/frame_decision_test.go), run with `go test ./internal/query -run TestFrameDecisionPBJ -v` to see every sag's axle-to-crown and saddle range and every passing stem with its spacer range. Saddle ranges come from coverage and cockpits from `bikegeo bike`'s ranked builds. It asserts:
 
-- on both sizes, the room behind the target shrinks with every 1% softer sag;
+- on both sizes, the saddle travel behind the target shrinks with every 1% softer sag;
 - on the L, the saddle reaches back to the target, and the fit is reached, exactly when the axle-to-crown is at least 489.8 mm;
 - the sag windows above, at every 1% step from 5% to 35%, and that on the XL the SID at 100 mm and 12% sag reaches the saddle target but misses the fit;
 - on the L with the SID at 110 mm, 0.3° to 0.4° (about 4 to 5 mm) behind the target at 15% sag, and on either fork more travel ahead than behind at every sag from 15% to 25%;
