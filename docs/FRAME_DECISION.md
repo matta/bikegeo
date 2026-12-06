@@ -59,7 +59,7 @@ The Hayduke was considered, but I notice that high travel forks were chosen almo
 
 ### Answer
 
-- **No. Nothing on the Hayduke S4 reaches the fit, with the SID at any sag or with the Fox forks.** The stock post's rearmost saddle position stops ahead of the target on every build. Fork length sets how far: a longer fork tilts the frame back, slackening the seat tube and moving the whole saddle range rearward. At 20% sag the SID at 120 is 500.5 mm axle-to-crown, against 510 to 513.5 mm for the Fox forks.
+- **No. Nothing on the Hayduke S4 reaches the fit, with the SID at any sag from 10% to 30% or with the Fox forks.** The stock post's rearmost saddle position stops ahead of the target on every build. Fork length sets how far: a longer fork tilts the frame back, slackening the seat tube and moving the whole saddle range rearward. At 20% sag the SID at 120 is 500.5 mm axle-to-crown, against 510 to 513.5 mm for the Fox forks.
   - **SID at 10% sag (512.5 mm), firmer than realistic:** misses by about 1.4 mm.
   - **SID at 15% sag (506.5 mm), about what Matt runs now:** misses by about 4.6 mm.
   - **SID at 20%:** misses by about 7.8 mm; **25%** by about 11.1 mm. **30%, Esker's design sag but softer than realistic,** misses by about 14.3 mm.
@@ -71,7 +71,7 @@ The Hayduke was considered, but I notice that high travel forks were chosen almo
 [`TestFrameDecisionHaydukeS4SID`](../internal/query/frame_decision_test.go), run with `go test ./internal/query -run TestFrameDecisionHaydukeS4SID -v` to see each fork's saddle range and how far it misses the target. The saddle ranges come from coverage; the cockpits come separately from `bikegeo bike`'s ranked builds. It asserts:
 
 - the SID's saddle range moves forward with every step up in sag;
-- no fork reaches the fit at any sag;
+- no fork reaches the fit at any sag tested;
 - each Fox fork misses by under 0.25° (about 3.3 mm), and the SID at 15% by more than 0.3° (about 4 mm);
 - no stem and spacer stack passes with the Fox 34 120 or with the SID at 15%.
 
@@ -195,10 +195,18 @@ All fits that follow use the Fair Bicycles Drop Best device to get the seat fart
 ### Answer
 
 - **The anchor is the measured BRP.** The 460 mm test is the configuration the survey measured, so its BRP is the measured one. Each other Drop Best test slides the saddle along its rails by the change in the measure, a shorter measure sliding it forward. Along the 6.5° rails each millimeter forward raises BRP about 0.11 mm, and BRP height falls slightly, since the saddle moves toward the line above BB.
-- **The tape reads changes 1:1.** The tape runs about 7.5° off the rails, so a rail slide changes it by the slide times cos 7.5°: under 0.2 mm across 449 to 470 mm, below the tape's own 0 to 3 mm. The absolute tape agrees with the survey model within about 2 mm too; readings on 2026-12-05 tying the top cap to the saddle, bar and seat clamp all fit the survey within 1σ ([analysis](fit-audit/fenrir-measurements.md#analysis-after-measuring)).
+- **The tape reads changes 1:1.** The tape runs about 7.5° off the rails, so a rail slide changes it by the slide times cos 7.5°: under 0.2 mm across 449 to 470 mm, below the tape's own 0 to 3 mm. The absolute tape agrees with the survey model too. Solved without the 455 mm reading, the survey predicts that saddle tip to cap distance at 455.9 ± 1.4 mm from the rail marks, the cap stack and the other cap readings of 2026-12-05; the tape's 455 is 0.9 mm short, inside 1σ ([analysis](fit-audit/fenrir-measurements.md#analysis-after-measuring)). The BRP horizontal reading that dominates that prediction also runs from the cap socket, so a bias at the cap end common to both would not show.
 - **The stock post at 445 mm puts BRP about 14.5 mm ahead of the 460 mm test at practically the same height.** The stock clamp sits 30 mm farther forward of the shaft than the Drop Best's and 7 mm lower along it, and its rearmost rail position is 16.5 mm farther back along the rails; those nearly cancel in height. Matt's tape put it 15 mm ahead, so the model and the tape agree within 0.6 mm.
   - **Angle and BRP height:** about 1.05° ahead of the 460 mm test about BB, and 4 mm less BRP height, because at the same height a point farther forward is closer to BB.
-  - **How far it could be off.** The answer moves BRP by the difference between the two posts placed on the same frame, so frame and saddle errors cancel; what's left is the two post models. The Drop Best's setback and length are bench readings (±1.5 to 2 mm and ±2 to 3 mm). The stock post's 350 mm length and 7 mm setback are Redshift's figures, never measured on Matt's post, since the head swap was skipped; its rail clamp is measured (44 mm). The stock head's clamp angle is assumed to match the surveyed 6.5°; each degree moves BRP about 0.7 mm. Together they put the 445 mm BRP within roughly ±2.5 mm fore-aft and ±4 mm in height, at 1σ: setback errors move it mostly fore-aft and length errors mostly up and down. The tape's agreement within 0.6 mm fore-aft is a check on the fore-aft part; nothing checks the height.
+  - **How far it could be off.** The answer moves BRP by the difference between the two posts placed on the same frame, so frame and saddle errors cancel, and so does the shared insertion; what's left is the two post models. The stock post's 350 mm length and 7 mm setback are Redshift's figures, never measured on Matt's post, since the head swap was skipped; its 44 mm rail clamp is measured. Assumed tolerances at 1σ, each with its effect on the displacement (fore-aft, height), in mm:
+    - stock post length ±3 mm: (0.9, 2.9);
+    - stock post setback ±2 mm: (1.9, 0.6);
+    - stock head clamp angle ±1° against the surveyed 6.5°: (0.7, 0.1);
+    - stock clamp's rearmost rail position ±1 mm along the rails: (1.0, 0.1);
+    - Drop Best length ±2.5 mm, from its bench readings: (0.7, 2.4);
+    - Drop Best setback ±1.75 mm, from its bench readings: (1.7, 0.5).
+  - Together the displacement from the 460 mm test is uncertain by about ±3.0 mm fore-aft and ±3.8 mm in height. Setback errors move it mostly fore-aft and length errors mostly up and down. The tape's agreement within 0.6 mm checks the fore-aft part of the displacement; nothing checks the height.
+  - The absolute 445 mm BRP adds the anchor's own uncertainty, the measured BRP's ±3.0 mm fore-aft and ±0.8 mm in height, for about ±4.2 mm fore-aft and ±3.9 mm in height. The Drop Best tests carry the anchor's uncertainty and about 1 mm more along the rails from the tape.
 
 BRP for each test, from BB in mm, with polar coordinates about BB as BRP height and heading (counter-clockwise from forward; also as degrees behind vertical):
 

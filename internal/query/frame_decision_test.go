@@ -385,7 +385,7 @@ func TestFrameDecisionHaydukeS4SID(t *testing.T) {
 			t.Errorf("SID rear end at %v%% sag %.3f°, not ahead of %.3f° at %v%%", sags[i], softer.BRPReach.RearDelta, firmer.BRPReach.RearDelta, sags[i-1])
 		}
 	}
-	// No fork reaches the fit at any sag: each range's rear end stops ahead of
+	// No fork reaches the fit at any sag swept: each range's rear end stops ahead of
 	// the target. The Fox forks miss by under 0.25° (about 3.3 mm), the SID at
 	// 15% sag by more than 0.3° (about 4 mm).
 	radiusMm := bounds.NewBRPPolar(brp).HeightMm
