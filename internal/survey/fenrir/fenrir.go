@@ -332,7 +332,9 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 		}
 		return top.Add(up.Scale(seatClampAboveTubeTopMm)), nil
 	})
-	m.AddDerivedPoint(barBesideStem, true, func(s *survey.Scene) (survey.Point3, error) {
+	// The tube center is out of a tape's reach; HM90 reads the near surface
+	// with the bar's radius subtracted.
+	m.AddDerivedPoint(barBesideStem, false, func(s *survey.Scene) (survey.Point3, error) {
 		c := s.Point(barClamp)
 		return survey.NewPoint3(c.X(), c.Y(), c.Z()-barBesideStemLateralMm), nil
 	})
