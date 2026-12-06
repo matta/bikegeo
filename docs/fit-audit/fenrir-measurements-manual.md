@@ -95,6 +95,7 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM24 — Head tube top, non-drive side.** From the board to the top edge of the head tube, not including the headset cap, sighting horizontally by eye across to the point in the bike's center plane. Rearward, lowest point: **96 cm**. Forward, highest point: **97.4 cm** or **97.5 cm**, which was harder to read.
 - **HM25 — Head tube end diameters.** Lower headset cup: **55 mm**. The frame's head tube at its lower end: **50 mm**.
 - **Method note.** Matt sighted horizontally by eye to each point for HM24, so these readings carry that error.
+  - The rearward 96 cm reading is discarded (2026-12-05): against the head tube's rim geometry and the forward reading, it's misread by about 5.6 mm.
 - **HM26 — Lower headset cup and head tube bottom, non-drive side.** From the board to each lowest point, sighting horizontally by eye as in HM24. Lowest point of the lower headset cup: **81.4 cm**. Lowest point of the frame's head tube: **82.7 cm**.
 - **HM27 — Head tube top diameter.** Matt reports **50 mm**, the same as at the bottom.
 - **HM28 — Board warp, non-drive side, at the head tube.** With the long level laid from axle to axle, the board rises right about where the head tube readings were taken. A **2 mm** shim fits under the level directly under the front axle. No shim fits under it directly under the head tube.
@@ -174,3 +175,14 @@ Reported 2026-11-29. The bike is on the board with the rear tire pressed against
 - **HM86 — Stem angle, Klein, 2026-12-03.** Serves the stem angle from perpendicular to the steerer. Gauge zeroed on the steerer tube, then placed on the centermost part of the stem body's flattest portion, which is slightly concave. R1–R6: **7.6**, **7.6**, **7.6**, **7.8**, **7.8**, **7.9°**, all down from the steerer's perpendicular. A spot check.
 
 ## Phase 6: restore the riding setup
+
+## Saddle fore-aft tests, 2026-12-05
+
+Taken with the saddle in the 455 mm fore-aft test of [frame decision question 5](../FRAME_DECISION.md#5-brp-investigation-and-adjustment): the Drop Best installed, the post at the "12" mark, and the saddle slid forward of the surveyed position. Static, no rider.
+
+- **HM87 — Stack above the stem.** Serves the top cap's height on the steerer. Spacers above the stem: **26 mm**. Spacers plus the Wolf Tooth-style top cap above the stem: **34 mm**. No spacers below the stem, as Matt confirmed during Phase 5.
+- **HM88 — Drop Best clamp position on the rails.** Serves the saddle's fore-aft slide from the surveyed position. The clamp hides the rear marks; the clamp's front edge is at the rails' **+8** mark, ±1 mm.
+- **HM89 — Saddle tip to top cap center, straight line.** Serves the saddle's fore-aft position against the steerer. A corner of the tape's tab in the top cap's hex socket, the tape pulled to the saddle tip, read on a sight line above the tip: **455 mm**. Repeats agree within 1 mm. Matt's estimate of error: 0 to 3 mm, possibly a consistent bias.
+- **HM90 — Top cap center to the handlebar, straight line.** Serves the stem and stack between the steerer and the bar. From the center of the top cap to the near surface of the bar just to the side of the steerer and stem clamp, the shortest distance: **115 mm**, ±3 mm. The bar center inside the clamp can't be reached directly.
+- **HM91 — Seat clamp top to top cap center, straight line.** Serves the frame and stack between the seat tube and steerer, with no saddle in the path. From the center of the seat tube at the top of the seat clamp, just above the tube, to the center of the top cap: **580 mm**, ±2 mm.
+- **HM92 — Top cap center to BRP, horizontal.** Serves the saddle's fore-aft position against the steerer. **589 mm**. Method and error not recorded.

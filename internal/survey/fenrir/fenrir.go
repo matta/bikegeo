@@ -47,6 +47,8 @@ const (
 	gripRadiusAtHbMm            = 33.83 / 2.0 // HM65: 6-reading caliper mean (33.83 mm)
 	levelHeightMm               = 57.0        // HM48: the long level's height
 	tSquareWidthMm              = 25.6        // HM59: T-square blade width
+	seatClampAboveTubeTopMm     = 3.3         // HM82: shim lip and seat clamp above the seat tube's top face
+	barBesideStemLateralMm      = 25.0        // assumed: about half a stem's bar clamp width, for HM90
 	seatTubeRadiusMm            = 34.9 / 2.0  // Otso S1 Frame Specs: Ø34.9 mm seatpost clamp, the seat tube's outside diameter
 	sidPublishedRakeMm          = 44.0        // HM1: RockShox SID Ultimate 3P D1 offset
 	sidSeatedSagMm              = 16.0        // HM2: R1 = 16 mm, R2 = 16 mm seated sag
@@ -301,6 +303,52 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.AddSteeredPoint(hbMarkS2Ds, hbMarkUnsteeredDs, htTop, htBot, steerRightS2Deg, false)
 	m.AddSteeredSymmetricPair(barClamp, bar30S2Nds, bar30S2Ds, htTop, htBot, steerRightS2Deg, 30.0, false)
 
+	// Top cap and today's saddle position (2026-12-05, HM87–HM92). The top cap's
+	// hex socket sits on the steering axis, so steering doesn't move it, and
+	// distances from it to the bar don't depend on the steering angle. The
+	// saddle slid forward along its rails from the surveyed position; the line
+	// from the saddle tail to BRP stands in for the rail direction, as HM38 does.
+	capCenter := survey.NewPointRef("cap_center", "center of the top cap's hex socket on the steerer")
+	capHeightMm := survey.NewParamRef("cap_height_mm", "distance along the steerer from the head tube's top face to the top cap's hex socket")
+	seatClampTop := survey.NewPointRef("seat_clamp_top", "center of the seat tube at the top of the seat clamp")
+	barBesideStem := survey.NewPointRef("bar_beside_stem", "center of the handlebar tube just beside the stem's bar clamp")
+	saddleSlideMm := survey.NewParamRef("saddle_slide_mm", "how far the saddle slid forward along its rails from the surveyed position for the 2026-12-05 readings")
+	brpSlid := survey.NewPointRef("brp_slid", "BRP with the saddle slid forward for the 2026-12-05 readings")
+	saddleTipSlid := survey.NewPointRef("saddle_tip_slid", "saddle tip with the saddle slid forward for the 2026-12-05 readings")
+	m.AddParam(capHeightMm, 82, false)
+	m.AddDerivedPoint(capCenter, true, func(s *survey.Scene) (survey.Point3, error) {
+		top := s.Point(htTop)
+		up, ok := top.Sub(s.Point(htBot)).Unit()
+		if !ok {
+			return survey.Point3{}, fmt.Errorf("degenerate head tube")
+		}
+		return top.Add(up.Scale(s.Param(capHeightMm))), nil
+	})
+	m.AddDerivedPoint(seatClampTop, true, func(s *survey.Scene) (survey.Point3, error) {
+		top := s.Point(stTop)
+		up, ok := top.Sub(s.Point(bb)).Unit()
+		if !ok {
+			return survey.Point3{}, fmt.Errorf("degenerate seat tube")
+		}
+		return top.Add(up.Scale(seatClampAboveTubeTopMm)), nil
+	})
+	m.AddDerivedPoint(barBesideStem, true, func(s *survey.Scene) (survey.Point3, error) {
+		c := s.Point(barClamp)
+		return survey.NewPoint3(c.X(), c.Y(), c.Z()-barBesideStemLateralMm), nil
+	})
+	m.AddParam(saddleSlideMm, 5, false)
+	slid := func(p survey.PointRef) func(s *survey.Scene) (survey.Point3, error) {
+		return func(s *survey.Scene) (survey.Point3, error) {
+			forward, ok := s.Point(brp).Sub(s.Point(saddleTailC)).Unit()
+			if !ok {
+				return survey.Point3{}, fmt.Errorf("degenerate saddle")
+			}
+			return s.Point(p).Add(forward.Scale(s.Param(saddleSlideMm))), nil
+		}
+	}
+	m.AddDerivedPoint(brpSlid, false, slid(brp))
+	m.AddDerivedPoint(saddleTipSlid, false, slid(saddleTip))
+
 	// Reference planes & auxiliary workshop levels.
 	m.AddParam(glassOffsetMm, -821.0, false)
 	m.AddParam(glassYawDeg, 1.8, false)
@@ -382,7 +430,17 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	m.ObserveDist(survey.NewDefinition("HM81", "Distance from the lower cup bottom to the bare upper head tube face."), lowerCupBot, htTop, 151.0, 1.0, 0, "lower cup bottom to bare head tube top")
 	m.ObserveDist(survey.NewDefinition("HM19", "Approximate straight-line distance from the front axle center to the bottom center of the lower headset cup on the static bike."), frontAxleC, lowerCupBot, 518.0, 4.0, 0, "rough unloaded fork diagonal (low weight)")
 	m.ObserveAftTubeAngle(survey.NewDefinition("HM23", "Steering-axis angle above horizontal, measured with an angle gauge on the fork."), htBot, htTop, 66.58, 0.35, "Klein gauge on fork (mean of 66.6, 66.4, 66.6, 66.7)")
-	m.ObservePlaneDist(survey.NewDefinition("HM24.aft", "Board to head tube top aft/lowest rim point."), board, htTopAftRim, 960.0, 1.5, 0, "board to HT top aft/lowest rim point")
+	// HM24.aft is excluded by name: its rim points read 14.5 mm apart where the
+	// 50 mm head tube needs 20.1 mm, and the rear one is the misread, by about
+	// 5.6 mm (docs/fit-audit/fenrir-measurements.md). It sits near the 3σ
+	// blunder cut, so leaving it to the cut let unrelated readings decide it.
+	m.AddObservation(survey.Observation{
+		Definition: survey.NewDefinition("HM24.aft", "Board to head tube top aft/lowest rim point."), Measured: 960.0, Sigma: 1.5, Disabled: true,
+		Note: "discarded: misread by about 5.6 mm against the head tube's rim geometry and HM24.fore",
+		Eval: func(s *survey.Scene) (float64, error) {
+			return s.Plane(board).SignedDistance(s.Point(htTopAftRim)), nil
+		},
+	})
 	m.ObservePlaneDist(survey.NewDefinition("HM24.fore", "Board to head tube top fore/highest rim point (harder to read)."), board, htTopForeRim, 974.5, 1.5, 0, "board to HT top fore/highest rim point (harder to read)")
 	m.ObservePlaneDist(survey.NewDefinition("HM26.cup", "Board to lower cup lowest point."), board, lowerCupAftRim, 814.0, 1.5, 0, "board to lower cup lowest point")
 	m.ObservePlaneDist(survey.NewDefinition("HM26.ht_bot", "Board to head tube bottom lowest point."), board, htBotAftRim, 827.0, 1.5, 0, "board to HT bottom lowest point")
@@ -574,6 +632,18 @@ func BuildSurvey(mode FrameMode) *survey.Model {
 	// bottom rim's aft point is hard to sight at the down tube junction.
 	m.ObserveDist(survey.NewDefinition("HM76.fore", "Head tube top aft rim to seat tube top fore rim."), htTopAftRim, stTopForeRim, 538.0, 1.0, 0, "HT top aft rim to seat tube top fore rim")
 	m.ObserveDist(survey.NewDefinition("HM76.aft", "Head tube top aft rim to seat tube top aft rim."), htTopAftRim, stTopAftRim, 572.0, 1.0, 0, "HT top aft rim to seat tube top aft rim")
+
+	// 2026-12-05, with the saddle slid forward (HM87–HM92). The cap's height
+	// adds the upper headset (HM84), the stem's steerer clamp (HM85), and the
+	// spacers and cap above the stem (HM87); the hex socket's depth is unknown.
+	// The Drop Best's 43 mm clamp ran from the rails' −30 mark to +13 at the
+	// surveyed position, so HM88's front edge at +8 is a 5 mm slide forward.
+	m.ObserveParam(survey.NewDefinition("HM87", "Stack from the head tube's top face to the top cap's hex socket: upper headset, stem clamp, spacers and cap."), capHeightMm, 7.11+41.11+34.0, 1.5, false, "HM84 7.11 + HM85 41.11 + HM87 34 mm")
+	m.ObserveParam(survey.NewDefinition("HM88", "Saddle slide forward from the surveyed position, from the Drop Best clamp's front edge on the rail marks."), saddleSlideMm, 13.0-8.0, 1.0, false, "front edge at +8 against +13 at the surveyed position")
+	m.ObserveDist(survey.NewDefinition("HM89", "Saddle tip to top cap center, saddle slid forward."), saddleTipSlid, capCenter, 455.0, 1.5, 0, "tape tab in the cap's hex socket, sighted above the saddle tip")
+	m.ObserveDist(survey.NewDefinition("HM90", "Top cap center to the near surface of the handlebar just beside the stem clamp."), capCenter, barBesideStem, 115.0, 3.5, -barClampRadiusMm, "shortest distance; lateral station assumed, see barBesideStemLateralMm")
+	m.ObserveDist(survey.NewDefinition("HM91", "Seat clamp top center to top cap center."), seatClampTop, capCenter, 580.0, 2.0, 0, "seat tube center at the top of the seat clamp to the cap's hex socket")
+	m.ObserveDelta(survey.NewDefinition("HM92", "Horizontal distance from the saddle reference point to the top cap center, saddle slid forward."), survey.AxisX, brpSlid, capCenter, 589.0, 2.0, 0, "BRP to top cap center, horizontal")
 
 	// --- Derived 2D Center-Plane Outputs (StaticWorld, z = 0, unsteered) ---
 	m.OutputPointXY(survey.NewDefinition("brp_static", brp.Description()+" on the static bike"), brp)

@@ -71,7 +71,9 @@ func TestFenrirForkCoupledAndCatalogSurveys(t *testing.T) {
 		for _, b := range rep.Blunders {
 			blunders[b.ID] = true
 		}
-		for _, want := range []string{"HM49.nds_near", "HM24.aft"} {
+		// HM24.aft is excluded by name in the survey, so it never reaches the
+		// blunder check.
+		for _, want := range []string{"HM49.nds_near"} {
 			if !blunders[want] {
 				t.Errorf("expected %s to be detected as a blunder against catalog frame, got %+v", want, rep.Blunders)
 			}
