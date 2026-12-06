@@ -8,12 +8,60 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
 
 // Evidence for docs/FRAME_DECISION.md. Each test asserts the conclusions its
 // question's answer states, so a failure means that answer is stale.
+
+// Matt's Fenrir as surveyed: the rear-chip size L with the measured fork
+// resting at 514.5 mm and 16 mm of seated sag, on the measured 12.25 mm lower
+// cup, with the saddle rails at the surveyed 6.5° static (HM38).
+const (
+	fenrirAsSurveyed     = "frame=otso-fenrir-stainless-rear&size=L&fork=sid_d1_110_sag15&sag=14.545454545&cup=12.25"
+	dropBestPost         = "redshift_shockstop_pro_drop_best"
+	stockPost            = "redshift_shockstop_pro"
+	installedInsertionMm = 122.7 // the "12" mark
+	dropBestForwardMm    = -8.5  // the Drop Best's 43 mm clamp at the forward rail mark, as surveyed
+	stockRearmostMm      = 8.0   // the stock 44 mm clamp at the rearward rail mark
+)
+
+// fenrirRear places a seatpost and the saddle on Matt's Fenrir as surveyed.
+type fenrirRear struct {
+	t            *testing.T
+	dynamicPitch pose.Deg
+}
+
+// newFenrirRear finds the dynamic rail pitch /bike needs, since it sets the
+// rails in DynamicWorld, to put them at the surveyed 6.5° static.
+func newFenrirRear(t *testing.T) fenrirRear {
+	t.Helper()
+	f := fenrirRear{t, 5}
+	probe, _ := f.place(dropBestPost, installedInsertionMm, dropBestForwardMm)
+	f.dynamicPitch = pose.Deg(6.5) - (probe.HeadingDeg() - 5)
+	if s, _ := f.place(dropBestPost, installedInsertionMm, dropBestForwardMm); math.Abs(float64(s.HeadingDeg()-6.5)) > 1e-6 {
+		t.Fatalf("static rail pitch %v°, want 6.5°", s.HeadingDeg())
+	}
+	return f
+}
+
+// place returns BRP's static and dynamic poses, their headings the rails'.
+func (f fenrirRear) place(post string, insertionMm, railOffsetMm float64) (static, dynamic pose.Pose) {
+	f.t.Helper()
+	bike, err := query.ParseBike(mustParseQuery(f.t, fenrirAsSurveyed+"&post="+post+
+		"&post_insert="+query.FormatFloat(insertionMm)+"&rail_offset="+query.FormatFloat(railOffsetMm)+
+		"&rail_pitch="+query.FormatFloat(float64(f.dynamicPitch))))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	build, err := bike.Assemble()
+	if err != nil {
+		f.t.Fatalf("%s at insertion %v mm, rail offset %v mm: %v", post, insertionMm, railOffsetMm, err)
+	}
+	return build.Place(bounds.Static).Saddle.BRP, build.Place(bounds.Dynamic).Saddle.BRP
+}
 
 // stockPostSaddleBackBRP returns question 1's BRP: 10 mm, along the circle
 // about BB at the measured BRP height, behind the rearmost BRP the stock
@@ -586,5 +634,122 @@ func TestFrameDecisionPBJ(t *testing.T) {
 				previousFlat = flat[0]
 			}
 		}
+	}
+}
+
+// fitTest is one of question 5's saddle fore-aft tests: the tip-to-steerer
+// measure Matt wrote down, and where its BRP sits.
+type fitTest struct {
+	measureMm        float64
+	static, dynamic  pose.Point
+	staticRailOffset float64 // the rail offset the test's own post would be clamped at
+}
+
+// question5Tests returns question 5's BRP for each test, static and dynamic.
+// The 460 mm test is the surveyed configuration, so its BRP is the session's
+// measured BRP. Each other Drop Best test slides the saddle along its rails by
+// the change in the measure, a shorter measure sliding it forward; the rails'
+// direction in each load state comes from placing the installed build. The
+// 445 mm test swaps in the stock post at the same "12" insertion with the
+// saddle at its rearmost marked rail position; it moves BRP by the difference
+// between the two posts' placements on the same frame, so the frame chart's
+// error cancels.
+func question5Tests(t *testing.T) (anchor fitTest, tests []fitTest) {
+	t.Helper()
+	session := measurements.Fenrir2026_11_30()
+	f := newFenrirRear(t)
+	place := func(post string, railOffsetMm float64) (static, dynamic pose.Pose) {
+		return f.place(post, installedInsertionMm, railOffsetMm)
+	}
+	const forwardLimitMm = dropBestForwardMm
+	modelStatic, modelDynamic := place(dropBestPost, forwardLimitMm)
+	anchor = fitTest{460, session.StaticFit.BRP, session.Fit.BRP, forwardLimitMm}
+	slide := func(measureMm float64) fitTest {
+		forwardMm := anchor.measureMm - measureMm
+		return fitTest{
+			measureMm:        measureMm,
+			static:           anchor.static.Add(pose.Along(modelStatic.Heading(), forwardMm)),
+			dynamic:          anchor.dynamic.Add(pose.Along(modelDynamic.Heading(), forwardMm)),
+			staticRailOffset: forwardLimitMm - forwardMm,
+		}
+	}
+	stockStatic, stockDynamic := place(stockPost, stockRearmostMm)
+	tests = []fitTest{
+		{
+			measureMm:        445,
+			static:           anchor.static.Add(stockStatic.Origin().Sub(modelStatic.Origin())),
+			dynamic:          anchor.dynamic.Add(stockDynamic.Origin().Sub(modelDynamic.Origin())),
+			staticRailOffset: stockRearmostMm,
+		},
+		slide(449), slide(450), slide(455), anchor, slide(470),
+	}
+
+	// The slide along the rails is the placement code's own: where a slide
+	// stays within the rail marks, clamping the saddle there moves BRP the
+	// same way.
+	for _, test := range tests[1:] {
+		if test.staticRailOffset < forwardLimitMm || test.measureMm == 445 {
+			continue
+		}
+		s, d := place(dropBestPost, test.staticRailOffset)
+		gotS := s.Origin().Sub(modelStatic.Origin())
+		gotD := d.Origin().Sub(modelDynamic.Origin())
+		wantS := test.static.Sub(anchor.static)
+		wantD := test.dynamic.Sub(anchor.dynamic)
+		if gotS.Sub(wantS).Norm() > 1e-6 || gotD.Sub(wantD).Norm() > 1e-6 {
+			t.Errorf("%v mm: clamped move static %v dynamic %v, slide %v and %v", test.measureMm, gotS, gotD, wantS, wantD)
+		}
+	}
+	return anchor, tests
+}
+
+// TestFrameDecisionFitTests is question 5: the BRP of each saddle fore-aft
+// test, static and dynamic, Cartesian and polar.
+func TestFrameDecisionFitTests(t *testing.T) {
+	anchor, tests := question5Tests(t)
+	vertical := map[bool]pose.Heading{
+		false: bounds.WorldHeading(bounds.StaticWorld, 90),
+		true:  bounds.WorldHeading(bounds.DynamicWorld, 90),
+	}
+	for _, test := range tests {
+		for _, dynamic := range []bool{false, true} {
+			p := test.static
+			if dynamic {
+				p = test.dynamic
+			}
+			polar := bounds.NewBRPPolar(p)
+			t.Logf("%v mm dynamic=%v: (%.1f, %.1f); BRP height %.1f mm, heading %.2f° (%.2f° behind vertical)",
+				test.measureMm, dynamic, p.X(), p.Y(), polar.HeightMm, polar.Heading.Deg(), polar.Heading.Sub(vertical[dynamic]))
+		}
+	}
+
+	// The 460 mm test is the measured BRP.
+	if anchor.static.DistanceTo(measurements.Fenrir2026_11_30().StaticFit.BRP) != 0 {
+		t.Error("460 mm test is not the measured static BRP")
+	}
+
+	// Drop Best tests: each mm shorter on the tape moves BRP 1 mm forward along
+	// the rails, and each mm longer 1 mm rearward.
+	for _, test := range tests[1:] {
+		forward := anchor.measureMm - test.measureMm
+		move := test.static.Sub(anchor.static)
+		if math.Abs(move.Norm()-math.Abs(forward)) > 1e-9 {
+			t.Errorf("%v mm: static move %.3f mm, want %.3f", test.measureMm, move.Norm(), math.Abs(forward))
+		}
+		if forward != 0 && math.Signbit(move.X()) != math.Signbit(forward) {
+			t.Errorf("%v mm: static move %v, want it %s", test.measureMm, move, map[bool]string{true: "forward", false: "rearward"}[forward > 0])
+		}
+	}
+
+	// 445 mm, the stock post: about 14.5 mm ahead of the measured BRP at
+	// practically the same height. The tape had it 15 mm ahead, and the tape
+	// line runs within a few degrees of horizontal.
+	stock := tests[0]
+	move := stock.static.Sub(anchor.static)
+	if math.Abs(move.X()-14.45) > 0.05 || math.Abs(move.Y()) > 0.1 {
+		t.Errorf("445 mm: static move %v, want about (+14.45, 0)", move)
+	}
+	if math.Abs(move.X()-15) > 1.5 {
+		t.Errorf("445 mm: %.2f mm forward against the tape's 15 mm", move.X())
 	}
 }

@@ -17,6 +17,8 @@ import (
 type FenrirSession struct {
 	// Fit holds the measured BRP and HandGrip, transferred into DynamicWorld.
 	Fit FitLandmarks
+	// StaticFit holds the same BRP and HandGrip in StaticWorld, as surveyed.
+	StaticFit FitLandmarks
 	// FitUncertainty is the 1σ uncertainty of each Fit coordinate.
 	FitUncertainty FitUncertainty
 	// Handlebar is the Tumbleweed Persuader 20° as clamped on the bike.
@@ -115,6 +117,10 @@ func fenrirSession() (FenrirSession, error) {
 		Fit: FitLandmarks{
 			BRP:      transfer.SaddlePoint(bounds.UnsafeStaticPoint(fenrirStaticBrpXMm, fenrirStaticBrpYMm)),
 			HandGrip: transfer.FramePoint(bounds.UnsafeStaticPoint(fenrirStaticGripXMm, fenrirStaticGripYMm)),
+		},
+		StaticFit: FitLandmarks{
+			BRP:      bounds.UnsafeStaticPoint(fenrirStaticBrpXMm, fenrirStaticBrpYMm),
+			HandGrip: bounds.UnsafeStaticPoint(fenrirStaticGripXMm, fenrirStaticGripYMm),
 		},
 		FitUncertainty: FitUncertainty{
 			BrpXMm:  fenrirBrpSigmaXMm,

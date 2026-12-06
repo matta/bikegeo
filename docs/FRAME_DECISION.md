@@ -156,3 +156,79 @@ I'd like to characterize the SID D1 sag values that the Sklar PBJ works well wit
 - the sag windows above, at every 1% step from 5% to 35%, and that on the XL the SID at 100 mm and 12% sag reaches the saddle target but misses the fit;
 - on the L with the SID at 110 mm, 0.3° to 0.4° (about 4 to 5 mm) behind the target at 15% sag, and on either fork more travel ahead than behind at every sag from 15% to 25%;
 - with the SID at 110 mm, stacks pass on the L at 15% and 20% sag, every stem 50 to 80 mm and a 70 mm 0° stem needing more spacers at 20%; on the XL at 15%, only 40 mm stems.
+
+## 5. BRP investigation and adjustment
+
+I have been moving my saddle fore and aft to test various changes to my fit. For each, I have measured the saddle fit by measuring tip of saddle to the center of the top of my steerer tube, which has been at a constant height thru-out. This measure serves as a rough indicator of the BRP angle change, but in reality I haven't been raising or lowering my saddle with each test, as you might expect if I wanted to keep my BRP radius constant. Instead, I've simply been moving the saddle fore aft while keeping the saddle at a constant height. The saddle has remained at an insertion depth defined by the numbered mark on the saddle labeled "12".
+
+What I need you to do is ingest the following notes, estimate the BRP used for each, and append the notes to include the cartesian and polar coordinates of BRP used for the test.
+
+Procedure:
+
+1. Anchor the BRP position at the 460 mm test. It is the configuration the Fenrir survey measured for the fit audit: the Drop Best installed, the post inserted to the "12" mark, and the saddle at the farthest-forward position its rail marks allow, with the Drop Best's 43 mm rail clamp running from the −30 mark to about +12 or +13. A recheck of the 455 mm test on 2026-12-05 put the clamp's front edge at the +8 mark, ±1 mm: 5 mm forward of the anchor, as the tape says. I'd like to know whether my absolute tape readings agree with the survey model, and to find any modeling error if they don't. I measure from the center of the Wolf Tooth-style top cap, which with its 26 mm of spacers stands 34 mm above the stem, with a corner of the tape's tab in the cap's hex socket, to a sight line above the saddle tip. Readings repeat within 1 mm and could carry 0 to 3 mm of error.
+2. For the other Drop Best tests, model the saddle sliding along its rails through the Drop Best's clamp by the change in the tip-to-steerer measure, and calculate the resulting BRP. Nothing else moved between these tests: the Drop Best stayed in the same orientation, the post stayed at "12", and the rail pitch stayed as surveyed.
+3. For the 445 mm test, which used the stock Redshift clamp without the Drop Best, place the catalog's stock ShockStop PRO at the same "12" insertion with the saddle at its rearmost marked rail position and the same rail pitch, and calculate the resulting BRP; its tip-to-steerer measure then checks the model rather than setting the position. I'm curious how the stock clamp changes the BRP angle and BRP height. The survey audited only the Drop Best configuration, so explain how far the stock configuration's result could be off.
+4. In a list below the notes, report the association from the measures given (e.g. 460 mm) to the resulting BRP, static as I measured it and dynamic for comparison with the other questions, each in Cartesian and polar coordinates.
+
+```
+Redshift ShockStop Pro, possibly with a Drop Best installed to give more rear offset to the saddle. All measurements are taken with the saddle un-sagged!
+
+All measurements are using the SQlab 610 ERGOLUX® active 2.1, 14 cm saddle.
+
+I went through a series of fit tests. In each I measured tip of saddle to top of steerer tube (e.g. 445 mm) and the distance from center of the bottom bracket to the sit bone position (the position slightly ahead of the rear lip, on the middle shelf). I then noted ride impressions.
+
+445 mm  - this is the rear-most position available when using the Redshift ShockStop Pro alone while keeping the saddle rails in a legal position. I felt too far forward with this fit, though I successfuly rode the length of Washington State in this configuration. In part, I did so with a shorter (80mm stem) using the Tumbleweed Prospector 20 degree bars. With a 110mm stem the reach feels less cramped but with this seat position the weight on the bars was noticeable.
+
+All fits that follow use the Fair Bicycles Drop Best device to get the seat farther back, with the Tumbleweed Prospector 20 degree bar and 110mm stem.
+
+449 mm — Drop Best fully forwarded (beyond limits of seat rail markers).
+
+450 mm  — Drop Best on Redshift un-sagged seat fully forward. Felt much the same as the 445mm position. I can ride this, but I notice weight on hands soon after initiating a ride.
+
+455 mm — Drop Best with saddle shoved forward slightly past saddle rail limit marks. Felt okay. After riding two hours, felt like I wanted the handlebars to be farther forward by about 1cm, not necessarily the saddle farther back.
+
+460 mm  —  — Drop Best with the saddle as far forward as the saddle rails indicate is safe and approved. Felt pretty balanced. Weight on hands was noticeably less.
+
+470 mm — Weight on hands was much less, though I felt like the fit was a hair too far back. This is what I'd consider to be the limit -- about as far back as I’d like to go.
+
+450 mm — Retested this fit. Felt weight on hands, felt a bit too far forward.
+
+460 mm  — Retested this fit. Felt pretty balanced.
+```
+
+### Answer
+
+- **The anchor is the measured BRP.** The 460 mm test is the configuration the survey measured, so its BRP is the measured one. Each other Drop Best test slides the saddle along its rails by the change in the measure, a shorter measure sliding it forward. Along the 6.5° rails each millimeter forward raises BRP about 0.11 mm, and BRP height falls slightly, since the saddle moves toward the line above BB.
+- **The tape reads changes 1:1.** The tape runs about 7.5° off the rails, so a rail slide changes it by the slide times cos 7.5°: under 0.2 mm across 449 to 470 mm, below the tape's own 0 to 3 mm. The absolute tape agrees with the survey model within about 2 mm too; readings on 2026-12-05 tying the top cap to the saddle, bar and seat clamp all fit the survey within 1σ ([analysis](fit-audit/fenrir-measurements.md#analysis-after-measuring)).
+- **The stock post at 445 mm puts BRP about 14.5 mm ahead of the 460 mm test at practically the same height.** The stock clamp sits 30 mm farther forward of the shaft than the Drop Best's and 7 mm lower along it, and its rearmost rail position is 16.5 mm farther back along the rails; those nearly cancel in height. Matt's tape put it 15 mm ahead, so the model and the tape agree within 0.6 mm.
+  - **Angle and BRP height:** about 1.05° ahead of the 460 mm test about BB, and 4 mm less BRP height, because at the same height a point farther forward is closer to BB.
+  - **How far it could be off.** The answer moves BRP by the difference between the two posts placed on the same frame, so frame and saddle errors cancel; what's left is the two post models. The Drop Best's setback and length are bench readings (±1.5 to 2 mm and ±2 to 3 mm). The stock post's 350 mm length and 7 mm setback are Redshift's figures, never measured on Matt's post, since the head swap was skipped; its rail clamp is measured (44 mm). The stock head's clamp angle is assumed to match the surveyed 6.5°; each degree moves BRP about 0.7 mm. Together they put the 445 mm BRP within roughly ±2.5 mm fore-aft and ±4 mm in height, at 1σ: setback errors move it mostly fore-aft and length errors mostly up and down. The tape's agreement within 0.6 mm fore-aft is a check on the fore-aft part; nothing checks the height.
+
+BRP for each test, from BB in mm, with polar coordinates about BB as BRP height and heading (counter-clockwise from forward; also as degrees behind vertical):
+
+- **445 mm, stock post at its rearmost marked rail position:**
+  - Static: (−206.9, 725.4); 754.3 mm at 105.92° (15.92° behind vertical).
+  - Dynamic: (−201.8, 722.3); 750.0 mm at 105.61° (15.61° behind vertical).
+- **449 mm, Drop Best, 11 mm forward of the anchor along the rails:**
+  - Static: (−210.5, 726.6); 756.4 mm at 106.15° (16.15°).
+  - Dynamic: (−205.3, 723.5); 752.1 mm at 105.84° (15.84°).
+- **450 mm, 10 mm forward:**
+  - Static: (−211.5, 726.5); 756.6 mm at 106.23° (16.23°).
+  - Dynamic: (−206.3, 723.4); 752.3 mm at 105.92° (15.92°).
+- **455 mm, 5 mm forward:**
+  - Static: (−216.4, 725.9); 757.5 mm at 106.60° (16.60°).
+  - Dynamic: (−211.3, 722.9); 753.2 mm at 106.29° (16.29°).
+- **460 mm, the anchor, the measured BRP:**
+  - Static: (−221.4, 725.3); 758.4 mm at 106.97° (16.97°).
+  - Dynamic: (−216.3, 722.4); 754.1 mm at 106.67° (16.67°).
+- **470 mm, 10 mm rearward:**
+  - Static: (−231.3, 724.2); 760.2 mm at 107.71° (17.71°).
+  - Dynamic: (−226.2, 721.4); 756.1 mm at 107.41° (17.41°).
+
+### Evidence
+
+[`TestFrameDecisionFitTests`](../internal/query/frame_decision_test.go), run with `go test ./internal/query -run TestFrameDecisionFitTests -v` to see every test's coordinates. It places the installed build with `bikegeo bike`'s code on the rear-chip Fenrir L with the measured fork and its 16 mm of sag, the post at the "12" mark and the rails at 6.5° static. It asserts:
+
+- the 460 mm test is the measured static BRP;
+- each Drop Best test moves BRP along the rails by exactly the change in the measure, forward for a shorter one, and where the saddle stays within the rail marks, clamping it there moves BRP the same way;
+- the stock post at 445 mm moves BRP about (+14.45, 0) mm static, within 1.5 mm of the tape's 15 mm.
