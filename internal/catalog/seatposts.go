@@ -46,7 +46,7 @@ const (
 	// Assumed: two-bolt cradle clamps run about 41–46 mm along the rails.
 	// Thomson publishes 41 mm for the Elite's grip and Specialized a 46 mm
 	// cradle for the Roval Alpinist; Matt's stock Redshift clamp measures
-	// 44 mm and the FAIR Drop Best 45 mm. 40 mm sits just under that range, so
+	// 44 mm and the FAIR Drop Best 43 mm. 40 mm sits just under that range, so
 	// the generic posts never allow less fore-aft travel than a real clamp.
 	// https://bikethomson.com/products/elite-seatpost
 	// https://www.specialized.com/us/en/roval-alpinist-seatpost/p/187098

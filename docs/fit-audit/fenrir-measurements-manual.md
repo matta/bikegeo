@@ -14,6 +14,7 @@ This document contains the manual measurements made against Matt's personal Otso
     - The 12.8 cm reading above is the height of the shaft's lower edge, so the shaft centerline sat 128.0 + 13.6 = 141.6 mm above the workbench (Ø27.2 mm shaft).
     - Drop Best rail-clamp edges above the workbench, in the same setup: rear edge **83.0 mm**, front edge **126.0 mm**.
     - Drop Best rail-clamp length, along the center of the saddle rails with a ruler: **45 mm**.
+      - Re-measured 2026-12-05 along the rails: **43 mm**. This reading replaces the 45 mm one; the clamp-edge heights above (43.0 mm apart) and the rail marks on the bike (rear edge at −30, front edge at +12 or +13) agree with it.
     - Bottom tip of the shaft to the Drop Best rail-clamp center, parallel to the shaft: **35.6**, **35.7**, **35.8 cm** (three readings). The clamp center sits well behind the shaft, so the ruler reading carries an estimated ±2–3 mm.
     - With this exact setup, the forward +30 mm graduation on the saddle rails (at the center of the rail) measured 14.4 cm vertically from the workbench using the same flush-0 ruler method. The saddle rails leaned ~8° from vertical, with the nose end tilting toward the bottom (open end) of the seatpost shaft (82° between the lower shaft and the noseward rails). The angle was measured with a Klein electronic digital angle gauge zeroed to 0° on the workbench, lined up with the rails by eye (approximate reading, higher uncertainty).
 

@@ -90,9 +90,9 @@ Frame and fork against the chart, from the free-frame run, as gap and z:
 
 Saddle, predicted from the installed settings and the part models:
 
-- Inputs: FAIR Drop Best saddle adapter on the Redshift ShockStop PRO 27.2 × 350 mm seatpost, insertion 122.7 mm, rail offset −7.5 mm (the forward limit), static rail angle 6.5° (`HM38`), SQlab 610 saddle.
-- Static BRP from the BB (`brp_static.x`, `brp_static.y`): measured (−221.39, 725.33), model (−219.66, 723.54), gap (−1.73, +1.79) mm, z (−0.52, +0.65). The z values combine the survey's 1σ of (1.58, 0.72) mm with the parts' 1σ of (2.94, 2.66) mm.
-- Static BRP from the surveyed seat tube top, which leaves out the frame chart (`brp_from_st_top.x`, `brp_from_st_top.y`): gap (+0.21, +2.23) mm, z (+0.07, +0.79).
+- Inputs: FAIR Drop Best saddle adapter on the Redshift ShockStop PRO 27.2 × 350 mm seatpost, insertion 122.7 mm, rail offset −8.5 mm (the forward limit for the 43 mm clamp), static rail angle 6.5° (`HM38`), SQlab 610 saddle.
+- Static BRP from the BB (`brp_static.x`, `brp_static.y`): measured (−221.39, 725.33), model (−218.66, 723.65), gap (−2.73, +1.68) mm, z (−0.82, +0.61). The z values combine the survey's 1σ of (1.58, 0.72) mm with the parts' 1σ of (2.94, 2.66) mm.
+- Static BRP from the surveyed seat tube top, which leaves out the frame chart (`brp_from_st_top.x`, `brp_from_st_top.y`): gap (−0.78, +2.12) mm, z (−0.24, +0.75).
 
 Front cockpit (**Observed**, temporary tests recorded in the [analysis](fenrir-measurements.md#analysis-after-measuring)):
 

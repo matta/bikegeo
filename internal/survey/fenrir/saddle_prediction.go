@@ -27,7 +27,7 @@ const (
 	installedClampTopMarkMm       = 126.0
 	installedClampAboveTubeTopMm  = 3.3
 	installedPostInsertionMm      = installedClampTopMarkMm - installedClampAboveTubeTopMm
-	installedSaddleRailOffsetMm   = -7.5 // HM56: slammed forward, the model's limit for a 45 mm clamp on 60 mm of rail
+	installedSaddleRailOffsetMm   = -8.5 // HM56: slammed forward, the model's limit for a 43 mm clamp on 60 mm of rail
 	installedStaticRailPitchDeg   = 6.5  // HM38: Klein spot check, rails rising toward the front
 	installedStaticRailPitchSigma = 0.8
 )

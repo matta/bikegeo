@@ -197,7 +197,7 @@ func fenrirSeatpost() (parts.LinkagePost, error) {
 		ShockStopMinInsertionMm,  // published: matches the 100 mm Cane Creek ST27316 shim
 		260.0,                    // published: Redshift's 350 mm drawing, shaft bottom to linkage flare
 		37.1,                     // derived from 2026-11-24 bench readings: rail-clamp center behind the shaft centerline
-		45.0,                     // measured (2026-11-24): rail clamp length
+		43.0,                     // measured (2026-12-05): rail clamp length along the rails
 		ShockStopSagAlongShaftMm, // inferred: sag along the shaft, 4.3 mm down
 		ShockStopSagRearwardMm,   // inferred: sag rearward, perpendicular to the shaft
 	)
