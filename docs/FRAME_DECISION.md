@@ -305,3 +305,11 @@ Computed by [`cmd/narrowing`](../cmd/narrowing/main.go), which runs `bikegeo cov
   - **Saddle travel behind/ahead of 460 mm:** `brp_reach.rear_delta_deg` and `-brp_reach.front_delta_deg` converted to arc length in mm at `target.brp_height_mm` (754.1 mm).
   - **Uncertainty frontier:** builds with `frontier.status == "on_frontier"`, sorted by worst-case `min_fit_count` against `fit_total` (287,091).
   - **Handling archetypes and overlap:** survivors covering 455 and 460 mm grouped by `handling` and `handling_vs_anchor` (Fenrir anchor); fit-set overlap read from `overlap.shared`, `overlap.anchor_only`, and `overlap.build_only`.
+
+## 7. Pause Investigation While Settling Fit
+
+This program has helped me understand that my bike fit has not settled, and so I cannot justify purchase of a bespoke frame designed to a moving target.
+
+- **Status (on hiatus):** The frame-buying decision is paused while my fit settles. No further frame ingestions, ride-test sweeps, or shortlist-narrowing work is active.
+- **Parked re-entry point:** If I revisit the purchase later, resume from Section 6's shortlist (`surly-krampus` XL vs. Archetype B / custom Seven), [`cmd/narrowing`](../cmd/narrowing/main.go), and the committed assertions in [`internal/query/frame_decision_test.go`](../internal/query/frame_decision_test.go).
+- **Engineering work remains open:** Pausing the purchase decision does not freeze software work. Polishing the implementation, rethinking the problem representation, changing the architecture, and re-implementing in other languages are all open under [DESIGN.md](DESIGN.md).

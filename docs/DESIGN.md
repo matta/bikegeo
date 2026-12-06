@@ -6,18 +6,14 @@ This document records `bikegeo`'s goal, its scope, and its Active Roadmap. Packa
 
 ## 0. Goal
 
-Decide whether a custom Seven Cycles frame is warranted or an off-the-shelf frame can work.
+Polish `bikegeo`'s implementation, problem representation, and software architecture—including exploring or re-implementing it in other languages—while preserving geometric and physical correctness.
 
-On the Otso Fenrir, I can't get the saddle far enough back. [RIDER_FIT.md](RIDER_FIT.md) holds the fit details: equipment, measurements, the current setback estimate, and what is still untested.
-
-This goal is met when I can confidently order a new frame—either custom from Seven or off-the-shelf.
+The original purchase-decision goal (*decide whether a custom Seven Cycles frame is warranted or an off-the-shelf frame can work*) is **on hiatus** while Matt's fit settles; see [FRAME_DECISION.md](FRAME_DECISION.md#7-pause-investigation-while-settling-fit) for the parked shortlist and re-entry point. [RIDER_FIT.md](RIDER_FIT.md) continues to hold the established fit facts and measurements.
 
 Non-goals:
 
-- Porting to Rust or another language.
-- Code perfection (though correctness and trust are paramount).
-- Performance optimization beyond "fast enough."
-- Features unrelated to the goal.
+- Resuming frame-buying or shortlist-narrowing investigations before fit settles.
+- Silently changing geometric or physical behavior without preserving or updating the existing test suite as the behavioral oracle.
 
 ## 1. Scope
 
@@ -30,6 +26,8 @@ What `bikegeo` deliberately does not do:
 ---
 
 ## 2. Active Roadmap
+
+**Status:** Decision-driven roadmap items below (such as the setback test and frame-purchase follow-ups) are **parked while the purchase decision is on hiatus**. Active work is open to implementation polish, problem representation, architecture changes, and re-implementation in other languages.
 
 The [fit audit](fit-audit/README.md) owns the audit sequence, progress, and dependencies on implementation work.
 
