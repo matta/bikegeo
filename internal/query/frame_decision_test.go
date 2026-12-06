@@ -1,12 +1,12 @@
 package query_test
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
-	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/pose"
@@ -63,31 +63,49 @@ func (f fenrirRear) place(post string, insertionMm, railOffsetMm float64) (stati
 	return build.Place(bounds.Static).Saddle.BRP, build.Place(bounds.Dynamic).Saddle.BRP
 }
 
-// stockPostSaddleBackBRP returns question 1's BRP: 10 mm, along the circle
-// about BB at the measured BRP height, behind the rearmost BRP the stock
-// ShockStop reaches on Matt's Fenrir, and its angle delta from the measured
-// BRP (positive is rearward).
+// stockPostSaddleBackBRP returns question 1's BRP, the trial BRP: 10 mm,
+// along the circle about BB at the measured BRP height, behind the rearmost
+// BRP the stock ShockStop reaches on Matt's Fenrir, and its angle delta from
+// the measured BRP (positive is rearward). The stock post's rearmost BRP is
+// the measured BRP moved by the difference between two placements on the
+// same frame, the stock post at its rearward rail mark and the installed Drop
+// Best, so the frame chart's error cancels. Its insertion is the one that
+// keeps the measured BRP height.
 func stockPostSaddleBackBRP(t *testing.T) (pose.Point, pose.Deg) {
 	t.Helper()
 	const setbackMm = 10
-	parsed := mustParseCoverage(t, "post=redshift_shockstop_pro"+
-		"&anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_110_sag15&fork=rigid")
-	result, err := compare.CompareCoverage(parsed.Request)
-	if err != nil {
-		t.Fatal(err)
+	measured := measurements.Fenrir2026_11_30().Fit.BRP
+	f := newFenrirRear(t)
+	_, installed := f.place(dropBestPost, installedInsertionMm, dropBestForwardMm)
+	chartError := measured.Sub(installed.Origin())
+	stockAt := func(insertionMm float64) pose.Point {
+		_, d := f.place(stockPost, insertionMm, stockRearmostMm)
+		return d.Origin().Add(chartError)
 	}
-	reach := result.Anchor.BRPReach
-	if !reach.InRange {
-		t.Fatalf("the Fenrir's stock post misses the measured BRP height by %v mm", reach.HeightMissMm)
+	measuredPolar := bounds.NewBRPPolar(measured)
+	// More insertion lowers the saddle; bisect for the measured BRP height.
+	lo, hi := 100.0, 260.0
+	for range 60 {
+		mid := (lo + hi) / 2
+		if bounds.NewBRPPolar(stockAt(mid)).HeightMm > measuredPolar.HeightMm {
+			lo = mid
+		} else {
+			hi = mid
+		}
 	}
-	measured := *parsed.Request.Scenarios[0].BRP
-	polar := bounds.NewBRPPolar(measured)
+	insertionMm := (lo + hi) / 2
+	rearmost := bounds.NewBRPPolar(stockAt(insertionMm))
+	if math.Abs(rearmost.HeightMm-measuredPolar.HeightMm) > 1e-6 {
+		t.Fatalf("stock post misses the measured BRP height: %v mm against %v", rearmost.HeightMm, measuredPolar.HeightMm)
+	}
+	rearDelta := rearmost.Heading.Sub(measuredPolar.Heading)
 	// An arc of length s on a circle of radius r turns s/r radians.
-	delta := reach.RearDelta + pose.Deg(setbackMm/polar.HeightMm*180/math.Pi)
-	polar.Heading = polar.Heading.Turn(delta)
-	brp := polar.Point()
-	t.Logf("Fenrir stock-post rearmost delta %.2f°; target delta %.2f°, BRP (%.1f, %.1f); measured BRP (%.1f, %.1f)",
-		reach.RearDelta, delta, brp.X(), brp.Y(), measured.X(), measured.Y())
+	delta := rearDelta + pose.Deg(setbackMm/measuredPolar.HeightMm*180/math.Pi)
+	trial := measuredPolar
+	trial.Heading = trial.Heading.Turn(delta)
+	brp := trial.Point()
+	t.Logf("stock-post rearmost at %.1f mm insertion: delta %.3f°; trial delta %.3f°, BRP (%.2f, %.2f); measured BRP (%.2f, %.2f)",
+		insertionMm, rearDelta, delta, brp.X(), brp.Y(), measured.X(), measured.Y())
 	return brp, delta
 }
 
@@ -96,7 +114,7 @@ func stockPostSaddleBackBRP(t *testing.T) (pose.Point, pose.Deg) {
 // about BB.
 func TestFrameDecisionTrialBRP(t *testing.T) {
 	brp, _ := stockPostSaddleBackBRP(t)
-	measured := catalog.DefaultBrpTarget()
+	measured := measurements.Fenrir2026_11_30().Fit.BRP
 	trial, start := bounds.NewBRPPolar(brp), bounds.NewBRPPolar(measured)
 	vertical := bounds.WorldHeading(bounds.DynamicWorld, 90)
 	t.Logf("trial BRP (%.2f, %.2f): BRP height %.2f mm, heading %.3f°, %.3f° behind vertical",
@@ -105,8 +123,8 @@ func TestFrameDecisionTrialBRP(t *testing.T) {
 		measured.X(), measured.Y(), start.HeightMm, start.Heading.Deg())
 
 	// Cartesian, as the doc states it to 0.1 mm.
-	if math.Abs(brp.X()-(-207.8)) > 0.05 || math.Abs(brp.Y()-724.9) > 0.05 {
-		t.Errorf("trial BRP = (%.2f, %.2f), want about (-207.8, 724.9)", brp.X(), brp.Y())
+	if math.Abs(brp.X()-(-212.6)) > 0.05 || math.Abs(brp.Y()-723.5) > 0.05 {
+		t.Errorf("trial BRP = (%.2f, %.2f), want about (-212.6, 723.5)", brp.X(), brp.Y())
 	}
 	// A fore-aft move keeps the measured BRP height, about 754.1 mm.
 	if math.Abs(trial.HeightMm-start.HeightMm) > 1e-9 {
@@ -115,19 +133,19 @@ func TestFrameDecisionTrialBRP(t *testing.T) {
 	if math.Abs(trial.HeightMm-754.1) > 0.05 {
 		t.Errorf("trial BRP height %.2f mm, want about 754.1 mm", trial.HeightMm)
 	}
-	// Heading about 106.0° from forward, 16.0° behind vertical; the measured
-	// BRP is at about 106.67°, 0.67° further rearward.
-	if d := trial.Heading.Deg(); math.Abs(float64(d)-106.0) > 0.05 {
-		t.Errorf("trial BRP heading %.3f°, want about 106.0°", d)
+	// Heading about 106.37° from forward, 16.37° behind vertical; the
+	// measured BRP is at about 106.67°, 0.29° further rearward.
+	if d := trial.Heading.Deg(); math.Abs(float64(d)-106.37) > 0.005 {
+		t.Errorf("trial BRP heading %.3f°, want about 106.37°", d)
 	}
-	if d := trial.Heading.Sub(vertical); math.Abs(float64(d)-16.0) > 0.05 {
-		t.Errorf("trial BRP %.3f° behind vertical, want about 16.0°", d)
+	if d := trial.Heading.Sub(vertical); math.Abs(float64(d)-16.37) > 0.005 {
+		t.Errorf("trial BRP %.3f° behind vertical, want about 16.37°", d)
 	}
 	if d := start.Heading.Deg(); math.Abs(float64(d)-106.67) > 0.005 {
 		t.Errorf("measured BRP heading %.3f°, want about 106.67°", d)
 	}
-	if d := start.Heading.Sub(trial.Heading); math.Abs(float64(d)-0.67) > 0.005 {
-		t.Errorf("measured BRP is %.3f° rearward of the trial BRP, want about 0.67°", d)
+	if d := start.Heading.Sub(trial.Heading); math.Abs(float64(d)-0.29) > 0.005 {
+		t.Errorf("measured BRP is %.3f° rearward of the trial BRP, want about 0.29°", d)
 	}
 }
 
@@ -137,9 +155,9 @@ func TestFrameDecisionTrialBRP(t *testing.T) {
 // coverage around it.
 func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 	brp, delta := stockPostSaddleBackBRP(t)
-	// The target sits about 0.67° (about 9 mm) ahead of the measured BRP.
-	if delta > -0.6 || delta < -0.75 {
-		t.Errorf("target delta = %.3f°, want about -0.67° (ahead of the measured BRP)", delta)
+	// The target sits about 0.29° (about 4 mm) ahead of the measured BRP.
+	if delta > -0.25 || delta < -0.35 {
+		t.Errorf("target delta = %.3f°, want about -0.29° (ahead of the measured BRP)", delta)
 	}
 
 	parsed := mustParseCoverage(t, "post=redshift_shockstop_pro"+
@@ -159,13 +177,17 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 		}
 	}
 	slices.SortStableFunc(candidates, func(a, b compare.CoverageRow) int { return b.ScenarioPassed[0] - a.ScenarioPassed[0] })
+	// Saddle travel along the circle about BB, behind and ahead of the target.
+	radiusMm := bounds.NewBRPPolar(brp).HeightMm
+	travelMm := func(d pose.Deg) float64 { return float64(d) * math.Pi / 180 * radiusMm }
 	for _, row := range candidates {
-		t.Logf("%s %s %s: %d fits, rearward %d, forward %d", row.FrameID, row.Size, row.ForkID,
-			row.ScenarioPassed[0], row.Directions.SaddleRearward.Passed, row.Directions.SaddleForward.Passed)
+		t.Logf("%s %s %s: %d fits, rearward %d, forward %d; saddle travel %.1f mm behind, %.1f mm ahead", row.FrameID, row.Size, row.ForkID,
+			row.ScenarioPassed[0], row.Directions.SaddleRearward.Passed, row.Directions.SaddleForward.Passed,
+			travelMm(row.BRPReach.RearDelta), -travelMm(row.BRPReach.FrontDelta))
 	}
 
-	if len(candidates) != 76 || len(frames) != 10 {
-		t.Errorf("%d builds from %d frames reach the fit, want 76 from 10", len(candidates), len(frames))
+	if len(candidates) != 76 || len(frames) != 7 {
+		t.Errorf("%d builds from %d frames reach the fit, want 76 from 7", len(candidates), len(frames))
 	}
 	if frames["otso-fenrir-stainless"] || frames["otso-fenrir-stainless-rear"] {
 		t.Error("a Fenrir build reaches the fit, want none")
@@ -175,17 +197,15 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 	// passing every hand position: the stock post's rails and insertion,
 	// not the frame or cockpit, set the limit.
 	leaders := []compare.RowKey{
-		{FrameID: "esker-hayduke", Size: "S4", ForkID: "fox34_120-534x44"},
-		{FrameID: "esker-hayduke", Size: "S4", ForkID: "fox36_sl_120"},
 		{FrameID: "seven-custom-rev2", Size: "Custom", ForkID: "enve_mountain_boost-490x44"},
+		{FrameID: "seven-custom-rev2", Size: "Custom", ForkID: "enve_mountain_boost-492x52"},
 		{FrameID: "seven-custom-rev2", Size: "Custom", ForkID: "sid_d1_100_sag15"},
-		{FrameID: "sklar-pbj", Size: "L", ForkID: "sid_d1_110_sag15"},
-		{FrameID: "sklar-pbj", Size: "L", ForkID: "sid_d1_110_sag20"},
-		{FrameID: "sklar-pbj", Size: "L", ForkID: "lithic_carbon_mountain-495x44"},
+		{FrameID: "seven-expedition-926f", Size: "S 63cm", ForkID: "enve_mountain_boost-490x44"},
+		{FrameID: "surly-ecr", Size: "L", ForkID: "surly_ecr_468"},
+		{FrameID: "surly-ecr", Size: "XL", ForkID: "surly_ecr_468"},
 		{FrameID: "surly-krampus", Size: "XL", ForkID: "surly_krampus_483"},
-		{FrameID: "surly-krampus", Size: "XL", ForkID: "enve_mountain_boost-492x52"},
-		{FrameID: "surly-krampus", Size: "XL", ForkID: "sid_d1_100_sag20"},
-		{FrameID: "tumbleweed-sunliner", Size: "XL", ForkID: "sunliner_440"},
+		{FrameID: "surly-krampus", Size: "XL", ForkID: "enve_mountain_boost-490x44"},
+		{FrameID: "surly-krampus", Size: "XL", ForkID: "sid_d1_110_sag20"},
 	}
 	leaderFits := 0
 	for _, key := range leaders {
@@ -217,9 +237,9 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 		}
 	}
 
-	// Where the coverage lies differs among the leaders: the Krampus XL with
-	// the ENVE 492/52 has most of its coverage rearward, the Hayduke S4 with
-	// the Fox 34 120 almost none.
+	// Where the coverage lies differs among the leaders: the Seven Expedition
+	// 926f S 63cm with the ENVE 490/44 has most of its coverage rearward, the
+	// Rev2 with the same fork little.
 	rearward := func(key compare.RowKey) int {
 		i := slices.IndexFunc(candidates, func(row compare.CoverageRow) bool { return row.Key() == key })
 		if i < 0 {
@@ -227,10 +247,10 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 		}
 		return candidates[i].Directions.SaddleRearward.Passed
 	}
-	krampus := rearward(compare.RowKey{FrameID: "surly-krampus", Size: "XL", ForkID: "enve_mountain_boost-492x52"})
-	hayduke := rearward(compare.RowKey{FrameID: "esker-hayduke", Size: "S4", ForkID: "fox34_120-534x44"})
-	if krampus < 5*hayduke {
-		t.Errorf("rearward fits: Krampus XL ENVE 492/52 %d, Hayduke S4 Fox 34 120 %d, want the Krampus at least 5 times more", krampus, hayduke)
+	seven := rearward(compare.RowKey{FrameID: "seven-expedition-926f", Size: "S 63cm", ForkID: "enve_mountain_boost-490x44"})
+	rev2 := rearward(compare.RowKey{FrameID: "seven-custom-rev2", Size: "Custom", ForkID: "enve_mountain_boost-490x44"})
+	if seven < 5*rev2 {
+		t.Errorf("rearward fits: 926f S 63cm ENVE 490/44 %d, Rev2 ENVE 490/44 %d, want the 926f at least 5 times more", seven, rev2)
 	}
 }
 
@@ -365,60 +385,32 @@ func TestFrameDecisionHaydukeS4SID(t *testing.T) {
 			t.Errorf("SID rear end at %v%% sag %.3f°, not ahead of %.3f° at %v%%", sags[i], softer.BRPReach.RearDelta, firmer.BRPReach.RearDelta, sags[i-1])
 		}
 	}
-	// The SID reaches the fit at 10% and 15% sag and misses it from 20% on.
-	for _, sag := range sags {
-		row := rows["sid_d1_120@"+query.FormatFloat(sag)]
-		if want := sag <= 15; row.Directions.NominalCenterPasses != want {
-			t.Errorf("SID at %v%% sag reaches the fit = %v, want %v", sag, row.Directions.NominalCenterPasses, want)
+	// No fork reaches the fit at any sag: each range's rear end stops ahead of
+	// the target. The Fox forks miss by under 0.25° (about 3.3 mm), the SID at
+	// 15% sag by more than 0.3° (about 4 mm).
+	radiusMm := bounds.NewBRPPolar(brp).HeightMm
+	for _, key := range slices.Sorted(maps.Keys(rows)) {
+		row := rows[key]
+		if row.Directions.NominalCenterPasses {
+			t.Errorf("%s reaches the fit, want no Hayduke S4 build to", key)
 		}
-	}
-	// At 15% sag it has under 0.1° (about 1.3 mm) of saddle travel behind the
-	// target; each Fox fork has more than 0.15° (about 2 mm).
-	if rear := rows["sid_d1_120@15"].BRPReach.RearDelta; rear < 0 || rear >= 0.1 {
-		t.Errorf("SID at 15%% sag rear end %.3f°, want 0 to 0.1° behind the target", rear)
+		t.Logf("%s misses the target by %.1f mm", key, -float64(row.BRPReach.RearDelta)*math.Pi/180*radiusMm)
 	}
 	for _, id := range []string{"fox34_120-534x44", "fox36_sl_120", "fox36_sl_130"} {
-		if rear := rows[id].BRPReach.RearDelta; rear <= 0.15 {
-			t.Errorf("%s rear end %.3f°, want more than 0.15° behind the target", id, rear)
+		if rear := rows[id].BRPReach.RearDelta; rear >= 0 || rear <= -0.25 {
+			t.Errorf("%s rear end %.3f°, want 0 to 0.25° ahead of the target", id, rear)
 		}
+	}
+	if rear := rows["sid_d1_120@15"].BRPReach.RearDelta; rear >= -0.3 {
+		t.Errorf("SID at 15%% sag rear end %.3f°, want more than 0.3° ahead of the target", rear)
 	}
 
-	// Cockpits: every passing stem is 60 mm or shorter. With the SID at 15%
-	// sag fewer stacks pass than with any Fox fork, and each stem that passes
-	// with both it and the Fox 34 120 needs at least as many spacers, the
-	// 40 mm 0° stem strictly more. At 20% sag none pass.
-	fox34 := frameCockpits(t, brp, "esker-hayduke", "S4", "fox34_120-534x44", "")
-	sid15 := frameCockpits(t, brp, "esker-hayduke", "S4", "sid_d1_120_sag20", "15")
-	count := func(cockpits map[[2]float64][]float64) int {
-		n := 0
-		for stem, spacers := range cockpits {
-			if stem[0] > 60 {
-				t.Errorf("a %.0f mm %+.0f° stem passes, want none longer than 60 mm", stem[0], stem[1])
-			}
-			n += len(spacers)
+	// Cockpits: with the saddle short of the target, no stem and spacer stack
+	// passes, with the Fox 34 120 or the SID at 15% sag.
+	for _, c := range []struct{ forkID, sag string }{{"fox34_120-534x44", ""}, {"sid_d1_120_sag20", "15"}} {
+		if n := len(frameCockpits(t, brp, "esker-hayduke", "S4", c.forkID, c.sag)); n != 0 {
+			t.Errorf("%d stems pass with %s at sag %q, want none", n, c.forkID, c.sag)
 		}
-		return n
-	}
-	sidCount := count(sid15)
-	for _, fork := range []string{"fox34_120-534x44", "fox36_sl_120", "fox36_sl_130"} {
-		cockpits := fox34
-		if fork != "fox34_120-534x44" {
-			cockpits = frameCockpits(t, brp, "esker-hayduke", "S4", fork, "")
-		}
-		if n := count(cockpits); n <= sidCount {
-			t.Errorf("%s passes %d stem and spacer stacks, want more than the SID at 15%% sag's %d", fork, n, sidCount)
-		}
-	}
-	for stem, spacers := range sid15 {
-		if other, ok := fox34[stem]; ok && spacers[0] < other[0] {
-			t.Errorf("%.0f mm %+.0f° stem: SID at 15%% sag needs %.0f mm of spacers, the Fox 34 120 %.0f mm, want at least as many", stem[0], stem[1], spacers[0], other[0])
-		}
-	}
-	if s, f := sid15[[2]float64{40, 0}], fox34[[2]float64{40, 0}]; len(s) == 0 || len(f) == 0 || s[0] <= f[0] {
-		t.Errorf("40 mm 0° stem: SID at 15%% sag needs spacers %v, the Fox 34 120 %v, want strictly more", s, f)
-	}
-	if n := count(frameCockpits(t, brp, "esker-hayduke", "S4", "sid_d1_120_sag20", "20")); n != 0 {
-		t.Errorf("%d stacks pass with the SID at 20%% sag, want none", n)
 	}
 }
 
@@ -442,10 +434,10 @@ func TestFrameDecisionKrampusXL(t *testing.T) {
 
 	// Only the dynamic axle-to-crown matters: settings with equal A2C have
 	// equal saddle ranges, and the fit is reached exactly when the A2C is
-	// between about 470.5 and 496.5 mm.
+	// between about 478.3 and 505.5 mm.
 	for a, rowA := range rows {
-		if rowA.Directions.NominalCenterPasses != (rowA.A2cMm >= 470 && rowA.A2cMm <= 496.7) {
-			t.Errorf("%s at %.1f mm A2C reaches the fit = %v, want it exactly between 470 and 496.7 mm", a, rowA.A2cMm, rowA.Directions.NominalCenterPasses)
+		if rowA.Directions.NominalCenterPasses != (rowA.A2cMm >= 478.3 && rowA.A2cMm <= 505.5) {
+			t.Errorf("%s at %.1f mm A2C reaches the fit = %v, want it exactly between 478.3 and 505.5 mm", a, rowA.A2cMm, rowA.Directions.NominalCenterPasses)
 		}
 		for b, rowB := range rows {
 			if a < b && math.Abs(rowA.A2cMm-rowB.A2cMm) < 0.05 && rowA.ForkID != "surly_krampus_483" && rowB.ForkID != "surly_krampus_483" &&
@@ -455,8 +447,8 @@ func TestFrameDecisionKrampusXL(t *testing.T) {
 		}
 	}
 	// In sag, swept from 5% to 35% in 1% steps: the SID at 100 mm reaches the
-	// fit from 8% to 34%, at 110 mm from 17%, at 120 mm from 24%.
-	window := map[string][2]float64{"100": {8, 34}, "110": {17, 35}, "120": {24, 35}}
+	// fit from 5% to 26%, at 110 mm from 9% to 32%, at 120 mm from 16%.
+	window := map[string][2]float64{"100": {5, 26}, "110": {9, 32}, "120": {16, 35}}
 	for travel, w := range window {
 		for _, sag := range sags {
 			if got, want := sid(travel, sag).Directions.NominalCenterPasses, sag >= w[0] && sag <= w[1]; got != want {
@@ -465,35 +457,44 @@ func TestFrameDecisionKrampusXL(t *testing.T) {
 		}
 	}
 	// Firmer sag leaves more saddle travel behind the target and less ahead.
-	// At realistic sag the two are nearly equal only at 100 mm, at 21%, about
-	// Surly's own 483 mm; at 110 and 120 mm more is behind at every
-	// realistic sag that reaches the fit.
+	// At realistic sag the two are nearly equal only at 110 mm, at 21%; at
+	// 100 mm more is ahead at every realistic sag, and at 120 mm more is
+	// behind at every realistic sag that reaches the fit.
+	radiusMm := bounds.NewBRPPolar(brp).HeightMm
+	travelMm := func(d pose.Deg) float64 { return float64(d) * math.Pi / 180 * radiusMm }
 	best, bestGap := 0.0, math.Inf(1)
 	for _, sag := range sags {
 		if !realisticSag(sag) {
 			continue
 		}
-		row := sid("100", sag)
+		for _, travel := range []string{"100", "110", "120"} {
+			row := sid(travel, sag)
+			if !row.Directions.NominalCenterPasses {
+				continue
+			}
+			t.Logf("SID %s at %v%% sag: saddle travel %.1f mm behind, %.1f mm ahead", travel, sag,
+				travelMm(row.BRPReach.RearDelta), -travelMm(row.BRPReach.FrontDelta))
+			moreBehind := row.BRPReach.RearDelta+row.BRPReach.FrontDelta > 0
+			if travel == "100" && moreBehind || travel == "120" && !moreBehind {
+				t.Errorf("SID %s at %v%% sag: %.3f° behind, %.3f° ahead, want more %s", travel, sag,
+					row.BRPReach.RearDelta, -row.BRPReach.FrontDelta, map[string]string{"100": "ahead", "120": "behind"}[travel])
+			}
+		}
+		row := sid("110", sag)
 		if gap := math.Abs(float64(row.BRPReach.RearDelta + row.BRPReach.FrontDelta)); gap < bestGap {
 			best, bestGap = sag, gap
 		}
-		for _, travel := range []string{"110", "120"} {
-			if row := sid(travel, sag); row.Directions.NominalCenterPasses && row.BRPReach.RearDelta+row.BRPReach.FrontDelta <= 0 {
-				t.Errorf("SID %s at %v%% sag: %.3f° behind, %.3f° ahead, want more behind", travel, sag, row.BRPReach.RearDelta, -row.BRPReach.FrontDelta)
-			}
-		}
 	}
 	if best != 21 {
-		t.Errorf("SID 100 is most nearly centered at %v%% sag, want 21%%", best)
+		t.Errorf("SID 110 is most nearly centered at %v%% sag, want 21%%", best)
 	}
 
 	// Cockpits at 15%, 20% and 25% sag: every passing stem is 60 to 90 mm.
-	// Softer sag lowers the bars, so within each travel fewer stacks pass and
-	// a 70 mm 0° stem needs more spacers. Where the fit isn't reached,
-	// nothing passes.
+	// Softer sag lowers the bars, so within each travel a 70 mm 0° stem needs
+	// more spacers. Where the fit isn't reached, nothing passes.
 	flat70 := [2]float64{70, 0}
 	for _, travel := range []string{"100", "110", "120"} {
-		previous, previousFlat := math.MaxInt, -1.0
+		previousFlat := -1.0
 		for _, sag := range []float64{15, 20, 25} {
 			cockpits := frameCockpits(t, brp, "surly-krampus", "XL", base[travel], query.FormatFloat(sag))
 			n := countCockpits(cockpits)
@@ -509,11 +510,8 @@ func TestFrameDecisionKrampusXL(t *testing.T) {
 					t.Errorf("SID %s at %v%% sag: a %.0f mm %+.0f° stem passes, want 60 to 90 mm", travel, sag, stem[0], stem[1])
 				}
 			}
-			if n >= previous {
-				t.Errorf("SID %s at %v%% sag passes %d stacks, want fewer than %d at the firmer sag", travel, sag, n, previous)
-			}
-			previous = n
 			flat := cockpits[flat70]
+			t.Logf("SID %s at %v%% sag: %d stacks pass, 70 mm 0° stem with %v mm of spacers", travel, sag, n, flat)
 			if len(flat) == 0 || flat[0] <= previousFlat {
 				t.Errorf("SID %s at %v%% sag: 70 mm 0° stem spacers %v, want more than %v mm at the firmer sag", travel, sag, flat, previousFlat)
 				continue
@@ -555,20 +553,24 @@ func TestFrameDecisionPBJ(t *testing.T) {
 			}
 		}
 	}
-	// L: the saddle reaches back to the target exactly when the dynamic A2C
-	// is at least about 490 mm, and that alone decides the fit; Sklar's
-	// 485 mm rigid fork misses.
-	for id, row := range rows["L"] {
-		if want := row.A2cMm >= 489.8; row.Directions.NominalCenterPasses != want || (row.BRPReach.RearDelta >= 0) != want {
-			t.Errorf("L %s at %.1f mm A2C reaches the fit = %v with rear end %.3f°, want both exactly from 489.8 mm", id, row.A2cMm, row.Directions.NominalCenterPasses, row.BRPReach.RearDelta)
+	// On each size the saddle reaches back to the target exactly when the
+	// dynamic A2C is at least a threshold, about 499 mm on the L and 501 mm on
+	// the XL, and that alone decides the fit; Sklar's 485 mm rigid fork
+	// misses.
+	threshold := map[string]float64{"L": 498.8, "XL": 500.8}
+	for _, size := range []string{"L", "XL"} {
+		for id, row := range rows[size] {
+			if want := row.A2cMm >= threshold[size]; row.Directions.NominalCenterPasses != want || (row.BRPReach.RearDelta >= 0) != want {
+				t.Errorf("%s %s at %.1f mm A2C reaches the fit = %v with rear end %.3f°, want both exactly from %.1f mm", size, id, row.A2cMm, row.Directions.NominalCenterPasses, row.BRPReach.RearDelta, threshold[size])
+			}
 		}
 	}
-	// Sag windows, swept from 5% to 35% in 1% steps. XL needs a longer fork
-	// than its saddle does: at 100 mm and 12% sag the saddle reaches back to
-	// the target but the hands miss.
+	// Sag windows, swept from 5% to 35% in 1% steps: each fork reaches the
+	// fit from 5% up to its softest sag, and the XL with the SID at 100 mm
+	// never does. None reaches at realistic sag.
 	window := map[string]map[string]float64{
-		"L":  {"100": 14, "110": 22},
-		"XL": {"100": 7, "110": 15},
+		"L":  {"100": 5, "110": 14},
+		"XL": {"100": 0, "110": 12},
 	}
 	for size, bySize := range window {
 		for travel, softest := range bySize {
@@ -579,60 +581,30 @@ func TestFrameDecisionPBJ(t *testing.T) {
 			}
 		}
 	}
-	if row := sid("XL", "100", 12); row.BRPReach.RearDelta <= 0 || row.Directions.NominalCenterPasses {
-		t.Errorf("XL SID 100 at 12%% sag: rear end %.3f°, reaches %v; want the saddle to reach and the fit to miss", row.BRPReach.RearDelta, row.Directions.NominalCenterPasses)
-	}
-	// L margin: at 110 mm and Matt's 15% sag, 0.3 to 0.4° (about 4 to 5 mm)
-	// behind the target, and at every realistic sag more travel ahead of the
-	// target than behind.
-	if rear := sid("L", "110", 15).BRPReach.RearDelta; rear < 0.3 || rear > 0.4 {
-		t.Errorf("L SID 110 at 15%% sag rear end %.3f°, want 0.3 to 0.4°", rear)
-	}
-	for _, sag := range sags {
-		if !realisticSag(sag) {
-			continue
-		}
+	// How far the saddle stops short of the target at Matt's 15% sag with the
+	// SID at 110 mm: under 0.05° (about 0.7 mm) on the L, 0.05° to 0.15°
+	// (about 0.7 to 2 mm) on the XL.
+	radiusMm := bounds.NewBRPPolar(brp).HeightMm
+	for _, size := range []string{"L", "XL"} {
 		for _, travel := range []string{"100", "110"} {
-			if row := sid("L", travel, sag); row.BRPReach.RearDelta+row.BRPReach.FrontDelta >= 0 {
-				t.Errorf("L SID %s at %v%% sag: %.3f° behind, %.3f° ahead, want more ahead", travel, sag, row.BRPReach.RearDelta, -row.BRPReach.FrontDelta)
+			for _, sag := range []float64{15, 20, 25} {
+				t.Logf("%s SID %s at %v%% sag misses the target by %.1f mm", size, travel, sag,
+					-float64(sid(size, travel, sag).BRPReach.RearDelta)*math.Pi/180*radiusMm)
 			}
 		}
+	}
+	if rear := sid("L", "110", 15).BRPReach.RearDelta; rear >= 0 || rear < -0.05 {
+		t.Errorf("L SID 110 at 15%% sag rear end %.3f°, want 0 to 0.05° ahead of the target", rear)
+	}
+	if rear := sid("XL", "110", 15).BRPReach.RearDelta; rear > -0.05 || rear < -0.15 {
+		t.Errorf("XL SID 110 at 15%% sag rear end %.3f°, want 0.05° to 0.15° ahead of the target", rear)
 	}
 
-	// Cockpits at the realistic sags that reach the fit, in 5% steps, all on
-	// the 110 mm fork. L at 15% and 20%: every passing stem is 50 to 80 mm,
-	// and a 70 mm 0° stem needs more spacers at 20%. XL at 15%: only 40 mm
-	// stems pass.
-	flat70 := [2]float64{70, 0}
-	cockpitSags := map[string]map[string][]float64{
-		"L":  {"110": {15, 20}},
-		"XL": {"110": {15}},
-	}
-	for size, bySize := range cockpitSags {
-		for travel, cs := range bySize {
-			previousFlat := -1.0
-			for _, sag := range cs {
-				cockpits := frameCockpits(t, brp, "sklar-pbj", size, base[travel], query.FormatFloat(sag))
-				t.Logf("%s SID %s at %v%% sag: %d stacks pass", size, travel, sag, countCockpits(cockpits))
-				if len(cockpits) == 0 {
-					t.Errorf("%s SID %s at %v%% sag: no stack passes", size, travel, sag)
-				}
-				for stem := range cockpits {
-					if lo, hi := 50.0, 80.0; size == "XL" && stem[0] != 40 || size == "L" && (stem[0] < lo || stem[0] > hi) {
-						t.Errorf("%s SID %s at %v%% sag: a %.0f mm %+.0f° stem passes", size, travel, sag, stem[0], stem[1])
-					}
-				}
-				if size != "L" {
-					continue
-				}
-				flat := cockpits[flat70]
-				if len(flat) == 0 || flat[0] <= previousFlat {
-					t.Errorf("L SID %s at %v%% sag: 70 mm 0° stem spacers %v, want more than %v mm at the firmer sag", travel, sag, flat, previousFlat)
-					continue
-				}
-				t.Logf("L SID %s at %v%% sag: 70 mm 0° stem from %.0f mm of spacers", travel, sag, flat[0])
-				previousFlat = flat[0]
-			}
+	// Cockpits: with the saddle short of the target, no stem and spacer stack
+	// passes on either size with the SID at 110 mm and 15% sag.
+	for _, size := range []string{"L", "XL"} {
+		if n := countCockpits(frameCockpits(t, brp, "sklar-pbj", size, base["110"], "15")); n != 0 {
+			t.Errorf("%s SID 110 at 15%% sag: %d stacks pass, want none", size, n)
 		}
 	}
 }
