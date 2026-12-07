@@ -1,5 +1,5 @@
 use std::marker::PhantomData;
-use std::ops::{Add, Sub};
+use std::ops::{Add, Neg, Sub};
 
 use crate::units::{Deg, LoadState, Mm};
 
@@ -259,6 +259,24 @@ impl<S> Vector<S> {
     }
 
     #[inline]
+    pub fn heading(self) -> Option<Heading<S>> {
+        if self.dx == 0.0 && self.dy == 0.0 {
+            None
+        } else {
+            Some(Heading::new(Deg::from_radians(self.dy.atan2(self.dx))))
+        }
+    }
+
+    #[inline]
+    pub fn scale(self, factor: f64) -> Self {
+        Self {
+            dx: self.dx * factor,
+            dy: self.dy * factor,
+            _space: PhantomData,
+        }
+    }
+
+    #[inline]
     pub fn dot(self, other: Self) -> f64 {
         self.dx * other.dx + self.dy * other.dy
     }
@@ -287,6 +305,42 @@ impl<S> Vector<S> {
             return None;
         }
         Some((Mm(self.cross(dir_b) / den), Mm(dir_a.cross(self) / den)))
+    }
+}
+
+impl<S> Add for Vector<S> {
+    type Output = Self;
+    #[inline]
+    fn add(self, rhs: Self) -> Self {
+        Self {
+            dx: self.dx + rhs.dx,
+            dy: self.dy + rhs.dy,
+            _space: PhantomData,
+        }
+    }
+}
+
+impl<S> Sub for Vector<S> {
+    type Output = Self;
+    #[inline]
+    fn sub(self, rhs: Self) -> Self {
+        Self {
+            dx: self.dx - rhs.dx,
+            dy: self.dy - rhs.dy,
+            _space: PhantomData,
+        }
+    }
+}
+
+impl<S> Neg for Vector<S> {
+    type Output = Self;
+    #[inline]
+    fn neg(self) -> Self {
+        Self {
+            dx: -self.dx,
+            dy: -self.dy,
+            _space: PhantomData,
+        }
     }
 }
 

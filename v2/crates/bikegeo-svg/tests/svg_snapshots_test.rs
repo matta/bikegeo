@@ -1,0 +1,225 @@
+use std::path::Path;
+
+use bikegeo_core::bike::Frameset;
+use bikegeo_core::parts::Steerer;
+use bikegeo_core::reach::FramesetReach;
+use bikegeo_core::scene::{
+    ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
+};
+use bikegeo_core::units::Mm;
+use bikegeo_data::{Catalog, RiderFit};
+use bikegeo_svg::{render_overlay_svg, render_sag_sensitivity_svg};
+
+fn assert_or_update_snapshot(path: &Path, actual: &str) {
+    assert!(actual.starts_with("<svg "), "missing <svg header");
+    assert!(actual.trim_end().ends_with("</svg>"), "missing </svg> footer");
+    assert!(!actual.contains("NaN"), "SVG contains NaN");
+    assert!(!actual.contains("inf"), "SVG contains inf");
+
+    if std::env::var("UPDATE_SNAPSHOTS").as_deref() == Ok("1") {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, actual).unwrap();
+        return;
+    }
+
+    let expected = std::fs::read_to_string(path).unwrap_or_else(|e| {
+        panic!(
+            "missing snapshot {}: {e} (run with UPDATE_SNAPSHOTS=1)",
+            path.display()
+        )
+    });
+    assert_eq!(
+        actual,
+        expected,
+        "SVG snapshot mismatch at {} (run with UPDATE_SNAPSHOTS=1 to update)",
+        path.display()
+    );
+}
+
+#[test]
+fn golden_svg_snapshots_are_deterministic_and_valid() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data_dir = workspace_dir.join("data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
+    let stock_post = catalog.seatpost("redshift_shockstop_pro").unwrap();
+
+    let specs = [
+        (
+            "Otso Fenrir L (rear chip, SID 110 @15%)",
+            "otso-fenrir-stainless-rear",
+            "L",
+            "sid_d1_110_sag15",
+            true,
+        ),
+        (
+            "Surly Krampus XL (SID 110 @20%)",
+            "surly-krampus",
+            "XL",
+            "sid_d1_110_sag20",
+            false,
+        ),
+        (
+            "Seven Rev 2 Custom (SID 100 @15%)",
+            "seven-custom-rev2",
+            "Custom",
+            "sid_d1_100_sag15",
+            false,
+        ),
+    ];
+
+    let anchor_target = session.coupled_anchor;
+    let brp_height = anchor_target.brp.height;
+
+    let mut frame_overlays = Vec::new();
+    for (idx, &(label, frame_id, size, fork_id, show_tubes)) in specs.iter().enumerate() {
+        let frame = catalog.frame(frame_id, size).unwrap();
+        let fork = catalog.fork(fork_id).unwrap();
+        let fs = Frameset::mate(
+            frame,
+            frame.default_lower_cup(),
+            catalog.defaults.upper_stack,
+            catalog.defaults.max_spacers,
+            fork,
+            catalog.defaults.wheel_radius,
+        )
+        .unwrap();
+        let reach = FramesetReach::new(
+            fs,
+            stock_post,
+            catalog.saddle,
+            catalog.defaults.dynamic_rail_pitch,
+            session.handlebar,
+            &catalog.stems,
+            catalog.defaults.spacer_step,
+            rider_fit.grip_oval,
+        )
+        .unwrap();
+        let brp_arc = reach.brp().intersect_height(brp_height);
+        let stem_segments = reach
+            .cockpit()
+            .stem_segments()
+            .into_iter()
+            .map(|(_, a, b)| (a, b))
+            .collect();
+        frame_overlays.push(FrameOverlay {
+            label: label.to_string(),
+            color_index: idx,
+            brp_corners: reach.brp().corners(),
+            brp_arc,
+            stem_segments,
+            anchor_tubes: show_tubes.then(|| FrameOverlay::tubes_from_frameset(&fs)),
+        });
+    }
+
+    let t460 = rider_fit.trials.iter().find(|t| t.label == "460mm").unwrap();
+    let t455 = rider_fit.trials.iter().find(|t| t.label == "455mm").unwrap();
+    let p460 = anchor_target.shift_seat_angle(t460.seat_angle_delta);
+    let p455 = anchor_target.shift_seat_angle(t455.seat_angle_delta);
+
+    let overlay_scene = OverlayScene {
+        title: "BB-Anchored Fit-Envelope Overlay (Redshift ShockStop PRO)".into(),
+        load_state_label: "DynamicWorld",
+        brp_height,
+        frames: frame_overlays,
+        landmarks: vec![
+            LandmarkMarker {
+                label: "460mm balanced".into(),
+                point: p460.brp_point(),
+                seat_angle: p460.brp.seat_angle,
+            },
+            LandmarkMarker {
+                label: "455mm trial".into(),
+                point: p455.brp_point(),
+                seat_angle: p455.brp.seat_angle,
+            },
+        ],
+        uncertainty_center: session.dynamic_brp,
+        sigma_brp_x: session.uncertainty.brp_x,
+        sigma_brp_y: session.uncertainty.brp_y,
+        target_grip: anchor_target.grip_point(),
+        grip_oval: rider_fit.grip_oval,
+    };
+
+    let overlay_svg = render_overlay_svg(&overlay_scene);
+    assert!(overlay_svg.contains("DynamicWorld"));
+    assert!(overlay_svg.contains("Surly Krampus XL"));
+    assert!(overlay_svg.contains("Seven Rev 2 Custom"));
+    assert!(overlay_svg.contains("460mm balanced"));
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/bb_fit_envelope_overlay.svg"),
+        &overlay_svg,
+    );
+
+    // Fork-A2C / Sag Sensitivity Chart
+    let a2c_samples: Vec<Mm> = (475..=515).map(|x| Mm(x as f64)).collect();
+    let sag_specs = [
+        ("Otso Fenrir L (rear chip)", "otso-fenrir-stainless-rear", "L"),
+        ("Surly Krampus XL", "surly-krampus", "XL"),
+        ("Seven Rev 2 Custom", "seven-custom-rev2", "Custom"),
+    ];
+    let mut curves = Vec::new();
+    for (idx, &(label, frame_id, size)) in sag_specs.iter().enumerate() {
+        let frame = catalog.frame(frame_id, size).unwrap();
+        curves.push(
+            SagCurve::sweep(
+                label,
+                idx,
+                frame,
+                frame.default_lower_cup(),
+                catalog.defaults.upper_stack,
+                catalog.defaults.max_spacers,
+                Mm(44.0),
+                Steerer::Tapered,
+                catalog.defaults.wheel_radius,
+                stock_post,
+                catalog.saddle,
+                catalog.defaults.dynamic_rail_pitch,
+                brp_height,
+                &a2c_samples,
+            )
+            .unwrap(),
+        );
+    }
+
+    let sag_scene = SagSensitivityScene {
+        title: "Fork Dynamic A2C vs. Reachable Effective BRP Seat Angle".into(),
+        brp_height,
+        a2c_range: (Mm(475.0), Mm(515.0)),
+        target_angle_band: (p460.brp.seat_angle, p455.brp.seat_angle),
+        curves,
+        fork_markers: vec![
+            ForkMarker {
+                label: "Krampus 483".into(),
+                dynamic_a2c: Mm(483.0),
+            },
+            ForkMarker {
+                label: "SID 100 @15% (489.5)".into(),
+                dynamic_a2c: Mm(489.5),
+            },
+            ForkMarker {
+                label: "ENVE 492".into(),
+                dynamic_a2c: Mm(492.0),
+            },
+            ForkMarker {
+                label: "SID 110 @20% (492.5)".into(),
+                dynamic_a2c: Mm(492.5),
+            },
+            ForkMarker {
+                label: "SID 110 @15% (498.0)".into(),
+                dynamic_a2c: Mm(498.0),
+            },
+        ],
+    };
+
+    let sag_svg = render_sag_sensitivity_svg(&sag_scene);
+    assert!(sag_svg.contains("Target band 460–455 mm"));
+    assert!(sag_svg.contains("SID 110 @20%"));
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/fork_a2c_sag_sensitivity.svg"),
+        &sag_svg,
+    );
+}

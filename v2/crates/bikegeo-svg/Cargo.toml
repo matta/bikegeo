@@ -1,0 +1,10 @@
+[package]
+name = "bikegeo-svg"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bikegeo-core = { path = "../bikegeo-core" }
+
+[dev-dependencies]
+bikegeo-data = { path = "../bikegeo-data" }

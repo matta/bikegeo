@@ -344,37 +344,15 @@ impl Build {
             });
         }
 
-        let post_in_collar: Transform<SeatpostLocal, SeatTubeCollar> =
-            Transform::from_origin_pose(Pose::new(
-                Point::new(-settings.insertion, Mm::ZERO),
-                Heading::new(Deg::ZERO),
-            ));
-        let post_in_frame = post_in_collar.compose(frameset.frame().collar_in_frame());
-
-        let dyn_fs = frameset.place_dynamic();
-        let dyn_cradle_in_world = post
-            .cradle_in_post(LoadState::Dynamic)
-            .compose(post_in_frame)
-            .compose(dyn_fs.frame_to_world);
-        let rail_turn = settings.dynamic_rail_pitch - dyn_cradle_in_world.heading_in_dst().deg();
-        let rail_clamp_in_cradle: Transform<RailClampLocal, SeatpostCradle> =
-            Transform::from_origin_pose(Pose::at_origin().turn(rail_turn));
-        let saddle_in_cradle =
-            saddle_in_rail_clamp(settings.rail_offset).compose(rail_clamp_in_cradle);
-
-        let steerer_clamp_x =
-            frameset.upper_stack() + settings.spacers + Mm(stem.clamp_height().0 / 2.0);
-        let extension_axis: Pose<SteererLocal> = Pose::at_origin()
-            .advance(steerer_clamp_x)
-            .turn(Deg(-90.0) + stem.angle());
-        let bar_clamp_in_steerer: Transform<StemLocal, SteererLocal> =
-            Transform::from_origin_pose(extension_axis.advance(stem.length()));
-        let bar_clamp_in_frame = bar_clamp_in_steerer.compose(frameset.frame().steerer_in_frame());
-
-        let dyn_bar_clamp_in_world = bar_clamp_in_frame.compose(dyn_fs.frame_to_world);
-        let bar_turn = Deg(0.0) - dyn_bar_clamp_in_world.heading_in_dst().deg();
-        let bar_in_stem: Transform<HandlebarLocal, StemLocal> =
-            Transform::from_origin_pose(Pose::at_origin().turn(bar_turn));
+        let (post_in_frame, saddle_in_cradle) = clamp_rear_transforms(
+            &frameset,
+            post,
+            settings.dynamic_rail_pitch,
+            settings.insertion,
+            settings.rail_offset,
+        );
+        let (bar_clamp_in_frame, bar_in_stem) =
+            mount_front_transforms(&frameset, stem, settings.spacers);
 
         Ok(Self {
             frameset,
@@ -469,4 +447,89 @@ impl<W> BuildPlacement<W> {
     pub fn brp_to_grip_dist(&self) -> Mm {
         self.brp.origin().distance_to(self.hand_grip.origin())
     }
+}
+
+pub(crate) fn clamp_rear_transforms(
+    frameset: &Frameset,
+    post: Seatpost,
+    dynamic_rail_pitch: Deg,
+    insertion: Mm,
+    rail_offset: Mm,
+) -> (
+    Transform<SeatpostLocal, FrameLocal>,
+    Transform<SaddleLocal, SeatpostCradle>,
+) {
+    let post_in_collar: Transform<SeatpostLocal, SeatTubeCollar> =
+        Transform::from_origin_pose(Pose::new(
+            Point::new(-insertion, Mm::ZERO),
+            Heading::new(Deg::ZERO),
+        ));
+    let post_in_frame = post_in_collar.compose(frameset.frame().collar_in_frame());
+
+    let dyn_fs = frameset.place_dynamic();
+    let dyn_cradle_in_world = post
+        .cradle_in_post(LoadState::Dynamic)
+        .compose(post_in_frame)
+        .compose(dyn_fs.frame_to_world);
+    let rail_turn = dynamic_rail_pitch - dyn_cradle_in_world.heading_in_dst().deg();
+    let rail_clamp_in_cradle: Transform<RailClampLocal, SeatpostCradle> =
+        Transform::from_origin_pose(Pose::at_origin().turn(rail_turn));
+    let saddle_in_cradle = saddle_in_rail_clamp(rail_offset).compose(rail_clamp_in_cradle);
+    (post_in_frame, saddle_in_cradle)
+}
+
+pub(crate) fn mount_front_transforms(
+    frameset: &Frameset,
+    stem: Stem,
+    spacers: Mm,
+) -> (
+    Transform<StemLocal, FrameLocal>,
+    Transform<HandlebarLocal, StemLocal>,
+) {
+    let dyn_fs = frameset.place_dynamic();
+    let steerer_clamp_x = frameset.upper_stack() + spacers + Mm(stem.clamp_height().0 / 2.0);
+    let extension_axis: Pose<SteererLocal> = Pose::at_origin()
+        .advance(steerer_clamp_x)
+        .turn(Deg(-90.0) + stem.angle());
+    let bar_clamp_in_steerer: Transform<StemLocal, SteererLocal> =
+        Transform::from_origin_pose(extension_axis.advance(stem.length()));
+    let bar_clamp_in_frame = bar_clamp_in_steerer.compose(frameset.frame().steerer_in_frame());
+
+    let dyn_bar_clamp_in_world = bar_clamp_in_frame.compose(dyn_fs.frame_to_world);
+    let bar_turn = Deg(0.0) - dyn_bar_clamp_in_world.heading_in_dst().deg();
+    let bar_in_stem: Transform<HandlebarLocal, StemLocal> =
+        Transform::from_origin_pose(Pose::at_origin().turn(bar_turn));
+    (bar_clamp_in_frame, bar_in_stem)
+}
+
+pub(crate) fn rear_brp_in_dynamic(
+    frameset: &Frameset,
+    post: Seatpost,
+    saddle: Saddle,
+    dynamic_rail_pitch: Deg,
+    insertion: Mm,
+    rail_offset: Mm,
+) -> Point<DynamicWorld> {
+    let dyn_fs = frameset.place_dynamic();
+    let (post_in_frame, saddle_in_cradle) =
+        clamp_rear_transforms(frameset, post, dynamic_rail_pitch, insertion, rail_offset);
+    let cradle_in_world = post
+        .cradle_in_post(LoadState::Dynamic)
+        .compose(post_in_frame)
+        .compose(dyn_fs.frame_to_world);
+    let saddle_in_world = saddle_in_cradle.compose(cradle_in_world);
+    saddle_in_world.apply_point(saddle.brp())
+}
+
+pub(crate) fn front_grip_in_dynamic(
+    frameset: &Frameset,
+    stem: Stem,
+    handlebar: Handlebar,
+    spacers: Mm,
+) -> Point<DynamicWorld> {
+    let dyn_fs = frameset.place_dynamic();
+    let (bar_clamp_in_frame, bar_in_stem) = mount_front_transforms(frameset, stem, spacers);
+    let bar_clamp_in_world = bar_clamp_in_frame.compose(dyn_fs.frame_to_world);
+    let bar_in_world = bar_in_stem.compose(bar_clamp_in_world);
+    bar_in_world.apply_point(handlebar.grip_in_bar())
 }

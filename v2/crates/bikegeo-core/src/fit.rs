@@ -165,7 +165,7 @@ impl GripOval {
     }
 }
 
-/// Outcome of fitting a build to a `FitTarget` (solver implemented in Step 3).
+/// Outcome of fitting a build to a `FitTarget`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FitOutcome {
     Reachable {
@@ -180,7 +180,11 @@ pub enum FitOutcome {
         miss: Mm,
     },
     RailLimit {
-        miss: Mm,
+        /// Signed effective seat-angle miss (`target_seat_angle - nearest_seat_angle`):
+        /// positive when target is steeper than the steepest reachable angle,
+        /// negative when target is slacker than the slackest reachable angle.
+        angle_miss: Deg,
+        clamped_insertion: Mm,
         clamped_rail_offset: Mm,
     },
     HandsOutOfRange {

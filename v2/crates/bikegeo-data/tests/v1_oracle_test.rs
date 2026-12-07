@@ -4,9 +4,10 @@ use serde::Deserialize;
 
 use bikegeo_core::BikeError;
 use bikegeo_core::bike::{Build, BuildPlacement, BuildSettings, Frameset};
-use bikegeo_core::fit::BrpPosture;
-use bikegeo_core::geometry::WorldSpace;
+use bikegeo_core::fit::{BrpPosture, FitOutcome, FitTarget};
+use bikegeo_core::geometry::{DynamicWorld, Point, WorldSpace};
 use bikegeo_core::parts::{Fork, LowerBore, LowerCup, LowerCupStandard, Steerer, Stem, check_shis};
+use bikegeo_core::reach::{BrpArcReach, FramesetReach};
 use bikegeo_core::units::{Deg, Mm, SagPct};
 use bikegeo_data::{Catalog, RiderFit};
 
@@ -14,6 +15,40 @@ use bikegeo_data::{Catalog, RiderFit};
 struct OracleRoot {
     fenrir_session: OracleFenrirSession,
     forward_builds: Vec<OracleBuild>,
+    coverage_snapshots: Vec<OracleCoverageRow>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OracleCoverageRow {
+    frame_id: String,
+    size: String,
+    fork_id: String,
+    brp_reach: OracleBrpReach,
+    landmarks: Vec<OracleLandmark>,
+    handling: OracleHandling,
+}
+
+#[derive(Debug, Deserialize)]
+struct OracleBrpReach {
+    in_range: bool,
+    min_effective_seat_angle_deg: f64,
+    max_effective_seat_angle_deg: f64,
+    brp_height_miss_mm: f64,
+}
+
+#[derive(Debug, Deserialize)]
+struct OracleLandmark {
+    angle_delta_deg: f64,
+    miss_deg: f64,
+    hands_passing: usize,
+}
+
+#[derive(Debug, Deserialize)]
+struct OracleHandling {
+    trail_mm: f64,
+    bb_drop_mm: f64,
+    rear_center_mm: f64,
+    wheelbase_mm: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -293,6 +328,241 @@ fn v1_oracle_parity() {
 
         assert_placement_close(&format!("{}.static", ob.name), &build.place_static(), &ob.static_place);
         assert_placement_close(&format!("{}.dynamic", ob.name), &build.place_dynamic(), &ob.dynamic);
+    }
+
+    // 3. v1 coverage_snapshots parity (using rounded default target, matching v1 query.ParseCoverage)
+    assert_eq!(oracle.coverage_snapshots.len(), 7);
+    let nominal_brp = Point::<DynamicWorld>::new(
+        Mm(fs.default_brp_rounded.x),
+        Mm(fs.default_brp_rounded.y),
+    );
+    let nominal_grip = Point::<DynamicWorld>::new(
+        Mm(fs.default_grip_rounded.x),
+        Mm(fs.default_grip_rounded.y),
+    );
+    let nominal_target = FitTarget::coupled_from_points(nominal_brp, nominal_grip).unwrap();
+    let (nominal_dist, nominal_elev) = match nominal_target.hands {
+        bikegeo_core::fit::HandRelation::CoupledToBrp {
+            distance,
+            elevation_angle,
+        } => (distance, elevation_angle),
+        _ => unreachable!(),
+    };
+    let stock_post = catalog.seatpost("redshift_shockstop_pro").unwrap();
+
+    for row in &oracle.coverage_snapshots {
+        let label = format!("{} {} {}", row.frame_id, row.size, row.fork_id);
+        let frame = catalog.frame(&row.frame_id, &row.size).unwrap();
+        let fork = catalog.fork(&row.fork_id).unwrap();
+        let frameset = Frameset::mate(
+            frame,
+            frame.default_lower_cup(),
+            catalog.defaults.upper_stack,
+            catalog.defaults.max_spacers,
+            fork,
+            catalog.defaults.wheel_radius,
+        )
+        .unwrap();
+        let dyn_fs = frameset.place_dynamic();
+        assert_close(&format!("{label}.trail_mm"), dyn_fs.trail().0, row.handling.trail_mm);
+        assert_close(
+            &format!("{label}.bb_drop_mm"),
+            dyn_fs.leveled_bb_drop().0,
+            row.handling.bb_drop_mm,
+        );
+        assert_close(
+            &format!("{label}.rear_center_mm"),
+            dyn_fs.rear_center().0,
+            row.handling.rear_center_mm,
+        );
+        assert_close(
+            &format!("{label}.wheelbase_mm"),
+            dyn_fs.wheelbase().0,
+            row.handling.wheelbase_mm,
+        );
+
+        let fs_reach = FramesetReach::new(
+            frameset,
+            stock_post,
+            catalog.saddle,
+            catalog.defaults.dynamic_rail_pitch,
+            session.handlebar,
+            &catalog.stems,
+            catalog.defaults.spacer_step,
+            rider_fit.grip_oval,
+        )
+        .unwrap();
+
+        match fs_reach.brp().intersect_height(nominal_target.brp.height) {
+            BrpArcReach::InRange {
+                min_seat_angle,
+                max_seat_angle,
+            } => {
+                assert!(row.brp_reach.in_range, "{label}: expected height in range");
+                assert_close(
+                    &format!("{label}.min_effective_seat_angle_deg"),
+                    min_seat_angle.0,
+                    row.brp_reach.min_effective_seat_angle_deg,
+                );
+                assert_close(
+                    &format!("{label}.max_effective_seat_angle_deg"),
+                    max_seat_angle.0,
+                    row.brp_reach.max_effective_seat_angle_deg,
+                );
+                assert_close(
+                    &format!("{label}.brp_height_miss_mm"),
+                    0.0,
+                    row.brp_reach.brp_height_miss_mm,
+                );
+
+                for lm in &row.landmarks {
+                    // v1 landmark delta is CCW heading delta; EffectiveSeatAngle delta has opposite sign.
+                    let shifted = nominal_target.shift_seat_angle(Deg(-lm.angle_delta_deg));
+                    match fs_reach.evaluate(shifted) {
+                        FitOutcome::Reachable { .. } | FitOutcome::HandsOutOfRange { .. } => {
+                            assert_close(
+                                &format!("{label}.lm({}).miss_deg", lm.angle_delta_deg),
+                                0.0,
+                                lm.miss_deg,
+                            );
+                            let passing = fs_reach.count_passing_hands_in_v1_neighborhood(
+                                shifted.brp_point(),
+                                nominal_dist,
+                                nominal_elev,
+                            );
+                            assert_eq!(
+                                passing, lm.hands_passing,
+                                "{label} landmark {}: hands_passing mismatch",
+                                lm.angle_delta_deg
+                            );
+                        }
+                        FitOutcome::RailLimit { angle_miss, .. } => {
+                            assert_close(
+                                &format!("{label}.lm({}).abs_miss_deg", lm.angle_delta_deg),
+                                angle_miss.0.abs(),
+                                lm.miss_deg.abs(),
+                            );
+                            assert_eq!(lm.hands_passing, 0);
+                        }
+                        FitOutcome::BrpHeightOutOfRange { .. } => {
+                            panic!("{label}: unexpected height miss");
+                        }
+                    }
+                }
+            }
+            BrpArcReach::HeightOutOfRange { miss } => {
+                assert!(!row.brp_reach.in_range);
+                assert_close(
+                    &format!("{label}.brp_height_miss_mm"),
+                    miss.0,
+                    row.brp_reach.brp_height_miss_mm,
+                );
+            }
+        }
+    }
+
+    // 4. Three charter FitOutcome cases on the 460 mm anchor
+    let make_reach = |frame_id: &str, size: &str, fork_id: &str| {
+        let frame = catalog.frame(frame_id, size).unwrap();
+        let fork = catalog.fork(fork_id).unwrap();
+        let frameset = Frameset::mate(
+            frame,
+            frame.default_lower_cup(),
+            catalog.defaults.upper_stack,
+            catalog.defaults.max_spacers,
+            fork,
+            catalog.defaults.wheel_radius,
+        )
+        .unwrap();
+        (
+            frameset,
+            FramesetReach::new(
+                frameset,
+                stock_post,
+                catalog.saddle,
+                catalog.defaults.dynamic_rail_pitch,
+                session.handlebar,
+                &catalog.stems,
+                catalog.defaults.spacer_step,
+                rider_fit.grip_oval,
+            )
+            .unwrap(),
+        )
+    };
+
+    // (a) Reachable setup: Krampus XL + SID 110 @20% at 460 mm
+    let (krampus_fs, krampus_reach) = make_reach("surly-krampus", "XL", "sid_d1_110_sag20");
+    match krampus_reach.evaluate(nominal_target) {
+        FitOutcome::Reachable {
+            insertion,
+            rail_offset,
+            spacers,
+            stem_length,
+            stem_angle,
+            grip_oval_r,
+        } => {
+            assert!(grip_oval_r <= 1.0);
+            let rebuilt = Build::assemble(
+                krampus_fs,
+                stock_post,
+                catalog.saddle,
+                Stem::new(catalog.defaults.stem_clamp_height, stem_length, stem_angle).unwrap(),
+                session.handlebar,
+                BuildSettings {
+                    insertion,
+                    rail_offset,
+                    dynamic_rail_pitch: catalog.defaults.dynamic_rail_pitch,
+                    spacers,
+                },
+            )
+            .unwrap()
+            .place_dynamic();
+            assert!(rebuilt.brp.origin().distance_to(nominal_target.brp_point()).0 < 1e-9);
+        }
+        other => panic!("expected Krampus XL Reachable at 460 mm, got {other:?}"),
+    }
+
+    // (b) Rail-stop miss: Seven Rev 2 + SID 100 @15% at 460 mm
+    let (_, rev2_reach) = make_reach("seven-custom-rev2", "Custom", "sid_d1_100_sag15");
+    match rev2_reach.evaluate(nominal_target) {
+        FitOutcome::RailLimit { angle_miss, .. } => {
+            assert_close("rev2 460mm miss", angle_miss.0.abs(), 0.15187631176092964);
+        }
+        other => panic!("expected Seven Rev 2 RailLimit at 460 mm, got {other:?}"),
+    }
+
+    // (c) Reachable saddle with hand miss: Krampus XL with +150 mm longer reach target
+    let far_hands_target = nominal_target.with_hands(
+        bikegeo_core::fit::HandRelation::CoupledToBrp {
+            distance: nominal_dist + Mm(150.0),
+            elevation_angle: nominal_elev,
+        },
+    );
+    match krampus_reach.evaluate(far_hands_target) {
+        FitOutcome::HandsOutOfRange {
+            best_grip_oval_r,
+            insertion,
+            rail_offset,
+        } => {
+            assert!(best_grip_oval_r > 1.0);
+            let rebuilt = Build::assemble(
+                krampus_fs,
+                stock_post,
+                catalog.saddle,
+                catalog.stems[0],
+                session.handlebar,
+                BuildSettings {
+                    insertion,
+                    rail_offset,
+                    dynamic_rail_pitch: catalog.defaults.dynamic_rail_pitch,
+                    spacers: Mm(0.0),
+                },
+            )
+            .unwrap()
+            .place_dynamic();
+            assert!(rebuilt.brp.origin().distance_to(far_hands_target.brp_point()).0 < 1e-9);
+        }
+        other => panic!("expected HandsOutOfRange, got {other:?}"),
     }
 }
 
