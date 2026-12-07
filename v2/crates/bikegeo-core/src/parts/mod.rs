@@ -9,4 +9,3 @@ pub use frame::{
     Frame, FrameDimensions, LowerBore, LowerCup, LowerCupStandard, Steerer, check_shis,
 };
 pub use seatpost::Seatpost;
-pub(crate) use seatpost::saddle_in_rail_clamp;

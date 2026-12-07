@@ -4,9 +4,8 @@ use crate::geometry::{
     SaddleLocal, SeatTubeCollar, SeatpostCradle, SeatpostLocal, StaticWorld, SteererLocal,
     StemLocal, Transform, Vector, WorldSpace,
 };
-use crate::parts::{
-    Fork, Frame, Handlebar, LowerCup, Saddle, Seatpost, Stem, check_shis, saddle_in_rail_clamp,
-};
+use crate::mates::{BoundedSlide, DynamicAngleClamp, LoadDeflection, SlideDirection, level_axles};
+use crate::parts::{Fork, Frame, Handlebar, LowerCup, Saddle, Seatpost, Stem, check_shis};
 use crate::units::{Deg, LoadState, Mm};
 
 /// Validated, immutable frameset: bare frame + lower cup + upper stack + fork + wheels.
@@ -92,9 +91,8 @@ impl Frameset {
     fn place_in<W: WorldSpace>(&self) -> FramesetPlacement<W> {
         let axle_in_fork = self.fork.axle_in_fork(W::LOAD_STATE);
         let axle_in_frame = self.fork_in_frame.apply_point(axle_in_fork);
-        let pitch = Deg(0.0) - self.frame.rear_axle().angle_to(axle_in_frame).deg();
-        let frame_to_world: Transform<FrameLocal, W> =
-            Transform::from_origin_pose(Pose::new(Point::origin(), Heading::new(pitch)));
+        let (frame_to_world, rear_tire_contact, front_tire_contact) =
+            level_axles::<W>(self.frame.rear_axle(), axle_in_frame, self.wheel_radius);
 
         let bb = frame_to_world.pose_in_dst();
         let rear_axle = frame_to_world.apply_pose(Pose::new(
@@ -119,13 +117,6 @@ impl Frameset {
             axle_in_fork,
             Heading::new(Deg(90.0)),
         ));
-
-        let plumb_down = Heading::<W>::new(Deg(-90.0));
-        let rear_tire_contact = rear_axle.origin().face(plumb_down).advance(self.wheel_radius);
-        let front_tire_contact = front_axle
-            .origin()
-            .face(plumb_down)
-            .advance(self.wheel_radius);
 
         FramesetPlacement {
             bb,
@@ -264,6 +255,308 @@ impl StaticTransfer {
     }
 }
 
+/// Rear fit landmarks placed in world space `W`.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct RearPlacement<W> {
+    pub shaft_top: Pose<W>,
+    pub rail_pivot: Pose<W>,
+    pub rail_center: Pose<W>,
+    pub brp: Pose<W>,
+    pub sit_bones: Pose<W>,
+}
+
+/// Complete rear fit assembly (`Frame` seat tube -> `Seatpost` -> `Saddle`), shared by
+/// forward placement and exact BRP reachability.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct RearAssembly {
+    frameset: Frameset,
+    post: Seatpost,
+    saddle: Saddle,
+    insertion: BoundedSlide,
+    post_cradle: LoadDeflection,
+    rail_offset: BoundedSlide,
+    rail_clamp: DynamicAngleClamp,
+}
+
+impl RearAssembly {
+    pub fn new(
+        frameset: Frameset,
+        post: Seatpost,
+        saddle: Saddle,
+        dynamic_rail_pitch: Deg,
+    ) -> Result<Self, BikeError> {
+        let (frame_min_ins, frame_max_ins) = frameset.frame().allowed_insertion();
+        let (post_min_ins, post_max_ins) = post.insertion_limits();
+        let insertion = BoundedSlide::new(
+            "seatpost_insertion",
+            Mm(frame_min_ins.0.max(post_min_ins.0)),
+            Mm(frame_max_ins.0.min(post_max_ins.0)),
+            SlideDirection::DownIntoTube,
+        )?;
+        let rail_limit = saddle.rail_offset_limit(post.rail_clamp_length())?;
+        let rail_offset = BoundedSlide::new(
+            "saddle_rail_offset",
+            -rail_limit,
+            rail_limit,
+            SlideDirection::RearwardAlongRail,
+        )?;
+        if !dynamic_rail_pitch.is_finite() {
+            return Err(BikeError::InvalidInput(
+                "dynamic rail pitch must be finite".into(),
+            ));
+        }
+
+        let static_origin = post.cradle_in_post(LoadState::Static).pose_in_dst().origin();
+        let dynamic_origin = post.cradle_in_post(LoadState::Dynamic).pose_in_dst().origin();
+        let post_cradle = LoadDeflection::Translate {
+            static_xy: (static_origin.x(), static_origin.y()),
+            dynamic_xy: (dynamic_origin.x(), dynamic_origin.y()),
+        };
+
+        let dyn_fs = frameset.place_dynamic();
+        let min_post_in_collar: Transform<SeatpostLocal, SeatTubeCollar> =
+            insertion.transform(insertion.min())?;
+        let dyn_cradle_in_world = post_cradle
+            .transform::<SeatpostCradle, SeatpostLocal>(LoadState::Dynamic)
+            .compose(min_post_in_collar.compose(dyn_fs.collar_in_world));
+        let rail_clamp =
+            DynamicAngleClamp::solve(dyn_cradle_in_world, Heading::new(dynamic_rail_pitch))?;
+
+        Ok(Self {
+            frameset,
+            post,
+            saddle,
+            insertion,
+            post_cradle,
+            rail_offset,
+            rail_clamp,
+        })
+    }
+
+    pub const fn insertion_slide(&self) -> BoundedSlide {
+        self.insertion
+    }
+
+    pub const fn rail_slide(&self) -> BoundedSlide {
+        self.rail_offset
+    }
+
+    pub fn place<W: WorldSpace>(
+        &self,
+        frameset_placed: &FramesetPlacement<W>,
+        insertion: Mm,
+        rail_offset: Mm,
+    ) -> Result<RearPlacement<W>, BikeError> {
+        let post_in_collar: Transform<SeatpostLocal, SeatTubeCollar> =
+            self.insertion.transform(insertion)?;
+        let rail_in_clamp: Transform<SaddleLocal, RailClampLocal> =
+            self.rail_offset.transform(rail_offset)?;
+
+        let exposed = self.post.total_length() - insertion;
+        let shaft_top = frameset_placed.collar_in_world.apply_pose(Pose::new(
+            Point::new(exposed, Mm::ZERO),
+            Heading::new(Deg::ZERO),
+        ));
+
+        let post_in_world = post_in_collar.compose(frameset_placed.collar_in_world);
+        let cradle_in_world = self
+            .post_cradle
+            .transform::<SeatpostCradle, SeatpostLocal>(W::LOAD_STATE)
+            .compose(post_in_world);
+        let rail_pivot = cradle_in_world.pose_in_dst();
+
+        let rail_clamp_in_world = self
+            .rail_clamp
+            .transform::<RailClampLocal, SeatpostCradle>()
+            .compose(cradle_in_world);
+        let saddle_in_world = rail_in_clamp.compose(rail_clamp_in_world);
+        let rail_center = saddle_in_world.pose_in_dst();
+        let brp = saddle_in_world.apply_pose(Pose::new(
+            self.saddle.brp(),
+            Heading::new(Deg::ZERO),
+        ));
+        let sit_bones = saddle_in_world.apply_pose(Pose::new(
+            self.saddle.sit_bones(),
+            Heading::new(Deg::ZERO),
+        ));
+
+        Ok(RearPlacement {
+            shaft_top,
+            rail_pivot,
+            rail_center,
+            brp,
+            sit_bones,
+        })
+    }
+
+    /// Derives the dynamic BRP parallelogram origin, slide headings, ranges, and corners
+    /// directly from this assembly's `BoundedSlide` mates.
+    pub(crate) fn brp_reach_basis(&self) -> BrpReachBasis {
+        let dyn_fs = self.frameset.place_dynamic();
+        let (min_ins, max_ins) = self.insertion.range();
+        let (min_rail, max_rail) = self.rail_offset.range();
+        let corner = |ins, rail| {
+            self.place(&dyn_fs, ins, rail)
+                .expect("slide extremes stay in bounds")
+                .brp
+                .origin()
+        };
+        let c0 = corner(min_ins, min_rail);
+        let c1 = corner(max_ins, min_rail);
+        let c2 = corner(max_ins, max_rail);
+        let c3 = corner(min_ins, max_rail);
+
+        let ins_heading = self.insertion.heading_in(dyn_fs.collar_in_world);
+        let min_post_in_world = self
+            .insertion
+            .transform::<SeatpostLocal, SeatTubeCollar>(min_ins)
+            .expect("min insertion valid")
+            .compose(dyn_fs.collar_in_world);
+        let cradle_in_world = self
+            .post_cradle
+            .transform::<SeatpostCradle, SeatpostLocal>(LoadState::Dynamic)
+            .compose(min_post_in_world);
+        let rail_clamp_in_world = self
+            .rail_clamp
+            .transform::<RailClampLocal, SeatpostCradle>()
+            .compose(cradle_in_world);
+        let rail_heading = self.rail_offset.heading_in(rail_clamp_in_world);
+
+        BrpReachBasis {
+            origin: c0,
+            ins_heading,
+            ins_range: (min_ins, max_ins),
+            rail_heading,
+            rail_range: (min_rail, max_rail),
+            corners: [c0, c1, c2, c3],
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
+pub(crate) struct BrpReachBasis {
+    pub origin: Point<DynamicWorld>,
+    pub ins_heading: Heading<DynamicWorld>,
+    pub ins_range: (Mm, Mm),
+    pub rail_heading: Heading<DynamicWorld>,
+    pub rail_range: (Mm, Mm),
+    pub corners: [Point<DynamicWorld>; 4],
+}
+
+/// Front cockpit landmarks placed in world space `W`.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct FrontPlacement<W> {
+    pub bar_clamp: Pose<W>,
+    pub hand_grip: Pose<W>,
+}
+
+/// Complete front cockpit assembly (`Frame` steerer -> spacers -> `Stem` -> `Handlebar`),
+/// shared by forward placement and exact cockpit reachability.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct FrontAssembly {
+    frameset: Frameset,
+    stem: Stem,
+    handlebar: Handlebar,
+    spacers: BoundedSlide,
+    stem_deflection: LoadDeflection,
+    bar_clamp: DynamicAngleClamp,
+}
+
+impl FrontAssembly {
+    pub fn new(frameset: Frameset, stem: Stem, handlebar: Handlebar) -> Result<Self, BikeError> {
+        let spacers = BoundedSlide::new(
+            "stem_spacers",
+            Mm::ZERO,
+            frameset.max_spacers(),
+            SlideDirection::UpAlongTube,
+        )?;
+        let stem_deflection = LoadDeflection::Rigid;
+        let dyn_fs = frameset.place_dynamic();
+        let base_bar_clamp_in_world =
+            Self::bar_clamp_in_world(&frameset, stem, spacers, stem_deflection, &dyn_fs, Mm::ZERO)?;
+        let bar_clamp =
+            DynamicAngleClamp::solve(base_bar_clamp_in_world, Heading::new(Deg::ZERO))?;
+        Ok(Self {
+            frameset,
+            stem,
+            handlebar,
+            spacers,
+            stem_deflection,
+            bar_clamp,
+        })
+    }
+
+    pub const fn spacers_slide(&self) -> BoundedSlide {
+        self.spacers
+    }
+
+    fn bar_clamp_in_world<W: WorldSpace>(
+        frameset: &Frameset,
+        stem: Stem,
+        spacers_slide: BoundedSlide,
+        stem_deflection: LoadDeflection,
+        frameset_placed: &FramesetPlacement<W>,
+        spacers: Mm,
+    ) -> Result<Transform<StemLocal, W>, BikeError> {
+        let upper_stack_tf: Transform<SteererLocal, SteererLocal> =
+            Transform::from_origin_pose(Pose::at_origin().advance(frameset.upper_stack()));
+        let spacers_tf: Transform<SteererLocal, SteererLocal> = spacers_slide.transform(spacers)?;
+        let stem_extension_tf: Transform<StemLocal, SteererLocal> = Transform::from_origin_pose(
+            Pose::at_origin()
+                .advance(Mm(stem.clamp_height().0 / 2.0))
+                .turn(Deg(-90.0) + stem.angle())
+                .advance(stem.length()),
+        );
+        let spacer_mount_in_world = spacers_tf
+            .compose(upper_stack_tf)
+            .compose(frameset_placed.steerer_in_world);
+        Ok(stem_deflection
+            .transform::<StemLocal, StemLocal>(W::LOAD_STATE)
+            .compose(stem_extension_tf.compose(spacer_mount_in_world)))
+    }
+
+    pub fn place<W: WorldSpace>(
+        &self,
+        frameset_placed: &FramesetPlacement<W>,
+        spacers: Mm,
+    ) -> Result<FrontPlacement<W>, BikeError> {
+        let bar_clamp_in_world = Self::bar_clamp_in_world(
+            &self.frameset,
+            self.stem,
+            self.spacers,
+            self.stem_deflection,
+            frameset_placed,
+            spacers,
+        )?;
+        let bar_clamp = bar_clamp_in_world.pose_in_dst();
+        let bar_in_world = self
+            .bar_clamp
+            .transform::<HandlebarLocal, StemLocal>()
+            .compose(bar_clamp_in_world);
+        let hand_grip = bar_in_world.apply_pose(Pose::new(
+            self.handlebar.grip_in_bar(),
+            Heading::new(Deg::ZERO),
+        ));
+        Ok(FrontPlacement {
+            bar_clamp,
+            hand_grip,
+        })
+    }
+
+    /// Derives the base grip at zero spacers, spacer travel heading, and spacer range
+    /// directly from this assembly's `BoundedSlide` mate.
+    pub fn grip_segment(&self) -> (Point<DynamicWorld>, Heading<DynamicWorld>, (Mm, Mm)) {
+        let dyn_fs = self.frameset.place_dynamic();
+        let base_grip = self
+            .place(&dyn_fs, self.spacers.min())
+            .expect("min spacers stay in bounds")
+            .hand_grip
+            .origin();
+        let spacer_heading = self.spacers.heading_in(dyn_fs.steerer_in_world);
+        (base_grip, spacer_heading, self.spacers.range())
+    }
+}
+
 /// Scalar installation settings for a complete bicycle build.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct BuildSettings {
@@ -277,15 +570,9 @@ pub struct BuildSettings {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Build {
     frameset: Frameset,
-    post: Seatpost,
-    saddle: Saddle,
-    stem: Stem,
-    handlebar: Handlebar,
+    rear: RearAssembly,
+    front: FrontAssembly,
     settings: BuildSettings,
-    post_in_frame: Transform<SeatpostLocal, FrameLocal>,
-    saddle_in_cradle: Transform<SaddleLocal, SeatpostCradle>,
-    bar_clamp_in_frame: Transform<StemLocal, FrameLocal>,
-    bar_in_stem: Transform<HandlebarLocal, StemLocal>,
 }
 
 impl Build {
@@ -297,74 +584,17 @@ impl Build {
         handlebar: Handlebar,
         settings: BuildSettings,
     ) -> Result<Self, BikeError> {
-        let (frame_min_ins, frame_max_ins) = frameset.frame().allowed_insertion();
-        let (post_min_ins, post_max_ins) = post.insertion_limits();
-        let min_ins = frame_min_ins.0.max(post_min_ins.0);
-        let max_ins = frame_max_ins.0.min(post_max_ins.0);
-        if min_ins > max_ins {
-            return Err(BikeError::InvalidInput(format!(
-                "frame and seatpost have no overlapping insertion range [{min_ins}, {max_ins}]"
-            )));
-        }
-        if !settings.insertion.is_finite() || settings.insertion.0 < min_ins || settings.insertion.0 > max_ins {
-            return Err(BikeError::OutOfBounds {
-                field: "seatpost_insertion",
-                value: settings.insertion.0,
-                min: min_ins,
-                max: max_ins,
-            });
-        }
-
-        let rail_limit = saddle.rail_offset_limit(post.rail_clamp_length())?;
-        if !settings.rail_offset.is_finite()
-            || settings.rail_offset.0 < -rail_limit.0
-            || settings.rail_offset.0 > rail_limit.0
-        {
-            return Err(BikeError::OutOfBounds {
-                field: "saddle_rail_offset",
-                value: settings.rail_offset.0,
-                min: -rail_limit.0,
-                max: rail_limit.0,
-            });
-        }
-        if !settings.dynamic_rail_pitch.is_finite() {
-            return Err(BikeError::InvalidInput(
-                "dynamic rail pitch must be finite".into(),
-            ));
-        }
-        if !settings.spacers.is_finite()
-            || settings.spacers.0 < 0.0
-            || settings.spacers.0 > frameset.max_spacers().0
-        {
-            return Err(BikeError::OutOfBounds {
-                field: "stem_spacers",
-                value: settings.spacers.0,
-                min: 0.0,
-                max: frameset.max_spacers().0,
-            });
-        }
-
-        let (post_in_frame, saddle_in_cradle) = clamp_rear_transforms(
-            &frameset,
-            post,
-            settings.dynamic_rail_pitch,
-            settings.insertion,
-            settings.rail_offset,
-        );
-        let (bar_clamp_in_frame, bar_in_stem) =
-            mount_front_transforms(&frameset, stem, settings.spacers);
+        let rear = RearAssembly::new(frameset, post, saddle, settings.dynamic_rail_pitch)?;
+        let front = FrontAssembly::new(frameset, stem, handlebar)?;
+        rear.insertion_slide().check(settings.insertion)?;
+        rear.rail_slide().check(settings.rail_offset)?;
+        front.spacers_slide().check(settings.spacers)?;
 
         Ok(Self {
             frameset,
-            post,
-            saddle,
-            stem,
-            handlebar,
+            rear,
+            front,
             settings,
-            post_in_frame,
-            saddle_in_cradle,
-            bar_clamp_in_frame,
-            bar_in_stem,
         })
     }
 
@@ -378,50 +608,28 @@ impl Build {
 
     fn place_in<W: WorldSpace>(&self) -> BuildPlacement<W> {
         let frameset_placed = self.frameset.place_in::<W>();
-        let exposed = self.post.total_length() - self.settings.insertion;
-        let shaft_top = frameset_placed.collar_in_world.apply_pose(Pose::new(
-            Point::new(exposed, Mm::ZERO),
-            Heading::new(Deg::ZERO),
-        ));
-
-        let cradle_in_world = self
-            .post
-            .cradle_in_post(W::LOAD_STATE)
-            .compose(self.post_in_frame)
-            .compose(frameset_placed.frame_to_world);
-        let rail_pivot = cradle_in_world.pose_in_dst();
-
-        let saddle_in_world = self.saddle_in_cradle.compose(cradle_in_world);
-        let rail_center = saddle_in_world.pose_in_dst();
-        let brp = saddle_in_world.apply_pose(Pose::new(
-            self.saddle.brp(),
-            Heading::new(Deg::ZERO),
-        ));
-        let sit_bones = saddle_in_world.apply_pose(Pose::new(
-            self.saddle.sit_bones(),
-            Heading::new(Deg::ZERO),
-        ));
-
-        let bar_clamp_in_world = self
-            .bar_clamp_in_frame
-            .compose(frameset_placed.frame_to_world);
-        let bar_clamp = bar_clamp_in_world.pose_in_dst();
-
-        let bar_in_world = self.bar_in_stem.compose(bar_clamp_in_world);
-        let hand_grip = bar_in_world.apply_pose(Pose::new(
-            self.handlebar.grip_in_bar(),
-            Heading::new(Deg::ZERO),
-        ));
+        let rear_placed = self
+            .rear
+            .place(
+                &frameset_placed,
+                self.settings.insertion,
+                self.settings.rail_offset,
+            )
+            .expect("validated build settings stay in bounds");
+        let front_placed = self
+            .front
+            .place(&frameset_placed, self.settings.spacers)
+            .expect("validated build settings stay in bounds");
 
         BuildPlacement {
             frameset: frameset_placed,
-            shaft_top,
-            rail_pivot,
-            rail_center,
-            brp,
-            sit_bones,
-            bar_clamp,
-            hand_grip,
+            shaft_top: rear_placed.shaft_top,
+            rail_pivot: rear_placed.rail_pivot,
+            rail_center: rear_placed.rail_center,
+            brp: rear_placed.brp,
+            sit_bones: rear_placed.sit_bones,
+            bar_clamp: front_placed.bar_clamp,
+            hand_grip: front_placed.hand_grip,
         }
     }
 }
@@ -447,89 +655,4 @@ impl<W> BuildPlacement<W> {
     pub fn brp_to_grip_dist(&self) -> Mm {
         self.brp.origin().distance_to(self.hand_grip.origin())
     }
-}
-
-pub(crate) fn clamp_rear_transforms(
-    frameset: &Frameset,
-    post: Seatpost,
-    dynamic_rail_pitch: Deg,
-    insertion: Mm,
-    rail_offset: Mm,
-) -> (
-    Transform<SeatpostLocal, FrameLocal>,
-    Transform<SaddleLocal, SeatpostCradle>,
-) {
-    let post_in_collar: Transform<SeatpostLocal, SeatTubeCollar> =
-        Transform::from_origin_pose(Pose::new(
-            Point::new(-insertion, Mm::ZERO),
-            Heading::new(Deg::ZERO),
-        ));
-    let post_in_frame = post_in_collar.compose(frameset.frame().collar_in_frame());
-
-    let dyn_fs = frameset.place_dynamic();
-    let dyn_cradle_in_world = post
-        .cradle_in_post(LoadState::Dynamic)
-        .compose(post_in_frame)
-        .compose(dyn_fs.frame_to_world);
-    let rail_turn = dynamic_rail_pitch - dyn_cradle_in_world.heading_in_dst().deg();
-    let rail_clamp_in_cradle: Transform<RailClampLocal, SeatpostCradle> =
-        Transform::from_origin_pose(Pose::at_origin().turn(rail_turn));
-    let saddle_in_cradle = saddle_in_rail_clamp(rail_offset).compose(rail_clamp_in_cradle);
-    (post_in_frame, saddle_in_cradle)
-}
-
-pub(crate) fn mount_front_transforms(
-    frameset: &Frameset,
-    stem: Stem,
-    spacers: Mm,
-) -> (
-    Transform<StemLocal, FrameLocal>,
-    Transform<HandlebarLocal, StemLocal>,
-) {
-    let dyn_fs = frameset.place_dynamic();
-    let steerer_clamp_x = frameset.upper_stack() + spacers + Mm(stem.clamp_height().0 / 2.0);
-    let extension_axis: Pose<SteererLocal> = Pose::at_origin()
-        .advance(steerer_clamp_x)
-        .turn(Deg(-90.0) + stem.angle());
-    let bar_clamp_in_steerer: Transform<StemLocal, SteererLocal> =
-        Transform::from_origin_pose(extension_axis.advance(stem.length()));
-    let bar_clamp_in_frame = bar_clamp_in_steerer.compose(frameset.frame().steerer_in_frame());
-
-    let dyn_bar_clamp_in_world = bar_clamp_in_frame.compose(dyn_fs.frame_to_world);
-    let bar_turn = Deg(0.0) - dyn_bar_clamp_in_world.heading_in_dst().deg();
-    let bar_in_stem: Transform<HandlebarLocal, StemLocal> =
-        Transform::from_origin_pose(Pose::at_origin().turn(bar_turn));
-    (bar_clamp_in_frame, bar_in_stem)
-}
-
-pub(crate) fn rear_brp_in_dynamic(
-    frameset: &Frameset,
-    post: Seatpost,
-    saddle: Saddle,
-    dynamic_rail_pitch: Deg,
-    insertion: Mm,
-    rail_offset: Mm,
-) -> Point<DynamicWorld> {
-    let dyn_fs = frameset.place_dynamic();
-    let (post_in_frame, saddle_in_cradle) =
-        clamp_rear_transforms(frameset, post, dynamic_rail_pitch, insertion, rail_offset);
-    let cradle_in_world = post
-        .cradle_in_post(LoadState::Dynamic)
-        .compose(post_in_frame)
-        .compose(dyn_fs.frame_to_world);
-    let saddle_in_world = saddle_in_cradle.compose(cradle_in_world);
-    saddle_in_world.apply_point(saddle.brp())
-}
-
-pub(crate) fn front_grip_in_dynamic(
-    frameset: &Frameset,
-    stem: Stem,
-    handlebar: Handlebar,
-    spacers: Mm,
-) -> Point<DynamicWorld> {
-    let dyn_fs = frameset.place_dynamic();
-    let (bar_clamp_in_frame, bar_in_stem) = mount_front_transforms(frameset, stem, spacers);
-    let bar_clamp_in_world = bar_clamp_in_frame.compose(dyn_fs.frame_to_world);
-    let bar_in_world = bar_in_stem.compose(bar_clamp_in_world);
-    bar_in_world.apply_point(handlebar.grip_in_bar())
 }

@@ -1,4 +1,4 @@
-use crate::bike::{Frameset, front_grip_in_dynamic, rear_brp_in_dynamic};
+use crate::bike::{Frameset, FrontAssembly, RearAssembly};
 use crate::error::BikeError;
 use crate::fit::{FitOutcome, FitTarget, GripOval};
 use crate::geometry::{DynamicWorld, Heading, Point, Vector};
@@ -39,35 +39,10 @@ impl BrpParallelogram {
         saddle: Saddle,
         dynamic_rail_pitch: Deg,
     ) -> Result<Self, BikeError> {
-        if !dynamic_rail_pitch.is_finite() {
-            return Err(BikeError::InvalidInput(
-                "dynamic rail pitch must be finite".into(),
-            ));
-        }
-        let (frame_min_ins, frame_max_ins) = frameset.frame().allowed_insertion();
-        let (post_min_ins, post_max_ins) = post.insertion_limits();
-        let min_ins = Mm(frame_min_ins.0.max(post_min_ins.0));
-        let max_ins = Mm(frame_max_ins.0.min(post_max_ins.0));
-        if min_ins.0 > max_ins.0 {
-            return Err(BikeError::InvalidInput(format!(
-                "frame and seatpost have no overlapping insertion range [{min_ins}, {max_ins}]"
-            )));
-        }
-        let rail_limit = saddle.rail_offset_limit(post.rail_clamp_length())?;
-        let rail_range = (-rail_limit, rail_limit);
-
-        let c0 = rear_brp_in_dynamic(frameset, post, saddle, dynamic_rail_pitch, min_ins, -rail_limit);
-        let c1 = rear_brp_in_dynamic(frameset, post, saddle, dynamic_rail_pitch, max_ins, -rail_limit);
-        let c2 = rear_brp_in_dynamic(frameset, post, saddle, dynamic_rail_pitch, max_ins, rail_limit);
-        let c3 = rear_brp_in_dynamic(frameset, post, saddle, dynamic_rail_pitch, min_ins, rail_limit);
-
-        let dyn_fs = frameset.place_dynamic();
-        // Increasing insertion moves the seatpost down the seat tube;
-        // increasing rail_offset slides the saddle rearward along the rails.
-        let ins_heading = dyn_fs.seat_axis.turn(Deg(180.0)).heading();
-        let rail_heading = Heading::<DynamicWorld>::new(dynamic_rail_pitch + Deg(180.0));
-        if (c1 - c0)
-            .decompose_along(ins_heading, rail_heading)
+        let rear = RearAssembly::new(*frameset, post, saddle, dynamic_rail_pitch)?;
+        let basis = rear.brp_reach_basis();
+        if (basis.corners[1] - basis.corners[0])
+            .decompose_along(basis.ins_heading, basis.rail_heading)
             .is_none()
         {
             return Err(BikeError::InvalidInput(
@@ -76,12 +51,12 @@ impl BrpParallelogram {
         }
 
         Ok(Self {
-            origin: c0,
-            ins_heading,
-            rail_heading,
-            ins_range: (min_ins, max_ins),
-            rail_range,
-            corners: [c0, c1, c2, c3],
+            origin: basis.origin,
+            ins_heading: basis.ins_heading,
+            rail_heading: basis.rail_heading,
+            ins_range: basis.ins_range,
+            rail_range: basis.rail_range,
+            corners: basis.corners,
         })
     }
 
@@ -357,15 +332,12 @@ impl CockpitReach {
             major: v.dot(major_per_mm),
         };
 
-        let dyn_fs = frameset.place_dynamic();
-        let spacer_heading = dyn_fs.head_tube_top.heading();
-        let spacer_per_mm = normalize(Vector::along(spacer_heading, Mm(1.0)));
-        let spacer_per_mm_sq =
-            spacer_per_mm.minor * spacer_per_mm.minor + spacer_per_mm.major * spacer_per_mm.major;
-
+        let mut spacer_heading = None;
         let mut entries = Vec::with_capacity(stems.len());
         for &stem in stems {
-            let base_grip = front_grip_in_dynamic(frameset, stem, handlebar, Mm::ZERO);
+            let front = FrontAssembly::new(*frameset, stem, handlebar)?;
+            let (base_grip, heading, _) = front.grip_segment();
+            spacer_heading.get_or_insert(heading);
             let base_norm = normalize(base_grip - bb);
             entries.push(StemEntry {
                 stem,
@@ -373,6 +345,10 @@ impl CockpitReach {
                 base_norm,
             });
         }
+        let spacer_heading = spacer_heading.expect("non-empty stems");
+        let spacer_per_mm = normalize(Vector::along(spacer_heading, Mm(1.0)));
+        let spacer_per_mm_sq =
+            spacer_per_mm.minor * spacer_per_mm.minor + spacer_per_mm.major * spacer_per_mm.major;
 
         Ok(Self {
             bb,

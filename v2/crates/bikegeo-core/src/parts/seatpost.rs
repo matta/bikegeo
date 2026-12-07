@@ -1,8 +1,5 @@
 use crate::error::BikeError;
-use crate::geometry::{
-    Heading, Point, Pose, RailClampLocal, SaddleLocal, SeatpostCradle, SeatpostLocal, Transform,
-    Vector,
-};
+use crate::geometry::{Heading, Point, Pose, SeatpostCradle, SeatpostLocal, Transform, Vector};
 use crate::units::{Deg, LoadState, Mm};
 
 /// Physical seatpost: either rigid or a parallelogram linkage post.
@@ -184,12 +181,4 @@ impl Seatpost {
         };
         Transform::from_origin_pose(Pose::new(origin, Heading::new(Deg::ZERO)))
     }
-}
-
-/// Computes `rail_offset` transform in `RailClampLocal` (positive `rail_offset` moves saddle rearward).
-pub(crate) fn saddle_in_rail_clamp(rail_offset: Mm) -> Transform<SaddleLocal, RailClampLocal> {
-    Transform::from_origin_pose(Pose::new(
-        Point::new(-rail_offset, Mm::ZERO),
-        Heading::new(Deg::ZERO),
-    ))
 }
