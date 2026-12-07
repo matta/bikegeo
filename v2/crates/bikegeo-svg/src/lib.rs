@@ -82,7 +82,10 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         svg,
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="700" viewBox="0 0 1160 700" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
     );
-    let _ = writeln!(svg, r##"  <rect width="1160" height="700" fill="#ffffff"/>"##);
+    let _ = writeln!(
+        svg,
+        r##"  <rect width="1160" height="700" fill="#ffffff"/>"##
+    );
 
     // Header
     let _ = writeln!(
@@ -461,7 +464,10 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
         svg,
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
     );
-    let _ = writeln!(svg, r##"  <rect width="960" height="560" fill="#ffffff"/>"##);
+    let _ = writeln!(
+        svg,
+        r##"  <rect width="960" height="560" fill="#ffffff"/>"##
+    );
 
     let _ = writeln!(
         svg,

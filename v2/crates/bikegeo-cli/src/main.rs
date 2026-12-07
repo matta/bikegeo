@@ -37,7 +37,11 @@ const SPIKE_SPECS: [(&str, &str, &str, &str, bool); 3] = [
 ];
 
 const SAG_SPECS: [(&str, &str, &str); 3] = [
-    ("Otso Fenrir L (rear chip)", "otso-fenrir-stainless-rear", "L"),
+    (
+        "Otso Fenrir L (rear chip)",
+        "otso-fenrir-stainless-rear",
+        "L",
+    ),
     ("Surly Krampus XL", "surly-krampus", "XL"),
     ("Seven Rev 2 Custom", "seven-custom-rev2", "Custom"),
 ];
@@ -53,7 +57,9 @@ impl HandsMode {
         match raw {
             "coupled" => Ok(Self::Coupled),
             "fixed" => Ok(Self::Fixed),
-            _ => Err(format!("invalid --hands value {raw:?} (expected coupled|fixed)")),
+            _ => Err(format!(
+                "invalid --hands value {raw:?} (expected coupled|fixed)"
+            )),
         }
     }
 
@@ -213,7 +219,9 @@ fn anchor_for_mode(
     let session = rider_fit.resolve_survey_session(catalog)?;
     let anchor = match hands {
         HandsMode::Coupled => session.coupled_anchor,
-        HandsMode::Fixed => FitTarget::fixed_from_points(session.dynamic_brp, session.dynamic_grip)?,
+        HandsMode::Fixed => {
+            FitTarget::fixed_from_points(session.dynamic_brp, session.dynamic_grip)?
+        }
     };
     Ok((session, anchor))
 }
@@ -511,8 +519,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
         "render" => {
-            let (overlay_path, sag_path) =
-                render_svgs(&data_dir, hands, &trial_label, &out_dir)?;
+            let (overlay_path, sag_path) = render_svgs(&data_dir, hands, &trial_label, &out_dir)?;
             println!("{}", overlay_path.display());
             println!("{}", sag_path.display());
         }

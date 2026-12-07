@@ -6,35 +6,70 @@ use bikegeo_core::bike::Frameset;
 use bikegeo_core::geometry::Pose;
 use bikegeo_core::parts::Stem;
 use bikegeo_core::reach::FramesetReach;
-use bikegeo_core::units::{LoadState, Mm, Deg};
+use bikegeo_core::units::{Deg, LoadState, Mm};
 use bikegeo_data::{Catalog, RiderFit};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
-fn pose<S>(p: Pose<S>) -> Value { json!({"x": p.origin().x().0, "y": p.origin().y().0, "h": p.heading().deg().0}) }
+fn pose<S>(p: Pose<S>) -> Value {
+    json!({"x": p.origin().x().0, "y": p.origin().y().0, "h": p.heading().deg().0})
+}
 
 fn main() {
     let ws = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&ws.join("data")).unwrap();
     let rider = RiderFit::load_file(&ws.join("data/rider_fit.toml")).unwrap();
     let session = rider.resolve_survey_session(&catalog).unwrap();
-    let oracle: Value = serde_json::from_str(&std::fs::read_to_string(ws.join("tests/oracle.json")).unwrap()).unwrap();
+    let oracle: Value =
+        serde_json::from_str(&std::fs::read_to_string(ws.join("tests/oracle.json")).unwrap())
+            .unwrap();
     let d = &catalog.defaults;
     let mut builds = vec![];
     for ob in oracle["forward_builds"].as_array().unwrap() {
-        let frame = catalog.frame(ob["frame_id"].as_str().unwrap(), ob["size"].as_str().unwrap()).unwrap();
+        let frame = catalog
+            .frame(
+                ob["frame_id"].as_str().unwrap(),
+                ob["size"].as_str().unwrap(),
+            )
+            .unwrap();
         let fork = catalog.fork(ob["fork_id"].as_str().unwrap()).unwrap();
         let post = catalog.seatpost(ob["post_id"].as_str().unwrap()).unwrap();
-        let stem = Stem::new(d.stem_clamp_height, Mm(ob["stem_length_mm"].as_f64().unwrap()), Deg(ob["stem_angle_deg"].as_f64().unwrap())).unwrap();
+        let stem = Stem::new(
+            d.stem_clamp_height,
+            Mm(ob["stem_length_mm"].as_f64().unwrap()),
+            Deg(ob["stem_angle_deg"].as_f64().unwrap()),
+        )
+        .unwrap();
         let cup = frame.default_lower_cup();
         let saddle = catalog.saddle;
         let cd = post.cradle_deflection();
         let ad = fork.axle_deflection();
-        let fs = Frameset::mate(frame, cup, d.upper_stack, d.max_spacers, fork, d.wheel_radius).unwrap();
+        let fs = Frameset::mate(
+            frame,
+            cup,
+            d.upper_stack,
+            d.max_spacers,
+            fork,
+            d.wheel_radius,
+        )
+        .unwrap();
         // The core's own inverse solve for the session's dynamic BRP/grip, for the IK comparison.
-        let reach = FramesetReach::new(fs, post, saddle, d.dynamic_rail_pitch, session.handlebar, &[stem], Mm(1.0), rider.grip_oval).unwrap();
+        let reach = FramesetReach::new(
+            fs,
+            post,
+            saddle,
+            d.dynamic_rail_pitch,
+            session.handlebar,
+            &[stem],
+            Mm(1.0),
+            rider.grip_oval,
+        )
+        .unwrap();
         let (bp, gp) = (session.dynamic_brp, session.dynamic_grip);
-        let solve = reach.brp().solve_unclamped(bp).map(|(i, r)| json!({"insertion": i.0, "rail_offset": r.0}));
+        let solve = reach
+            .brp()
+            .solve_unclamped(bp)
+            .map(|(i, r)| json!({"insertion": i.0, "rail_offset": r.0}));
         let best = reach.cockpit().best_setup(gp);
         builds.push(json!({
             "name": ob["name"],
@@ -66,5 +101,8 @@ fn main() {
                         "brp_solve": solve, "spacers_continuous_best": best.spacers.0, "grip_oval_r": best.grip_oval_r},
         }));
     }
-    println!("{}", serde_json::to_string_pretty(&json!({"builds": builds})).unwrap());
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&json!({"builds": builds})).unwrap()
+    );
 }

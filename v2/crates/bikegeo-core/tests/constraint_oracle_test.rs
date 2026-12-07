@@ -96,7 +96,10 @@ fn ground_mate_matches_independent_newton_solve() {
         let fs = Frameset::mate(frame, cup, Mm(16.0), Mm(30.0), fork, Mm(372.0)).unwrap();
 
         let st = fs.place_static();
-        let front_in_frame_static = st.frame_to_world.inverse().apply_point(st.front_axle.origin());
+        let front_in_frame_static = st
+            .frame_to_world
+            .inverse()
+            .apply_point(st.front_axle.origin());
         let expected_static_pitch = newton_level_pitch_deg(
             frame.rear_axle().x().0,
             frame.rear_axle().y().0,
@@ -104,7 +107,10 @@ fn ground_mate_matches_independent_newton_solve() {
             front_in_frame_static.y().0,
         );
         assert!((st.pitch().0 - expected_static_pitch).abs() < 1e-12);
-        assert!((st.rear_tire_contact.origin().y().0 - st.front_tire_contact.origin().y().0).abs() < 1e-12);
+        assert!(
+            (st.rear_tire_contact.origin().y().0 - st.front_tire_contact.origin().y().0).abs()
+                < 1e-12
+        );
         assert!(
             (st.rear_axle.origin().distance_to(st.front_axle.origin()).0
                 - frame.rear_axle().distance_to(front_in_frame_static).0)
@@ -113,7 +119,10 @@ fn ground_mate_matches_independent_newton_solve() {
         );
 
         let dy = fs.place_dynamic();
-        let front_in_frame_dyn = dy.frame_to_world.inverse().apply_point(dy.front_axle.origin());
+        let front_in_frame_dyn = dy
+            .frame_to_world
+            .inverse()
+            .apply_point(dy.front_axle.origin());
         let expected_dyn_pitch = newton_level_pitch_deg(
             frame.rear_axle().x().0,
             frame.rear_axle().y().0,
@@ -121,7 +130,10 @@ fn ground_mate_matches_independent_newton_solve() {
             front_in_frame_dyn.y().0,
         );
         assert!((dy.pitch().0 - expected_dyn_pitch).abs() < 1e-12);
-        assert!((dy.rear_tire_contact.origin().y().0 - dy.front_tire_contact.origin().y().0).abs() < 1e-12);
+        assert!(
+            (dy.rear_tire_contact.origin().y().0 - dy.front_tire_contact.origin().y().0).abs()
+                < 1e-12
+        );
     }
 }
 
@@ -167,17 +179,32 @@ fn dynamic_angle_clamps_satisfy_world_residuals_and_static_rigidity() {
     assert!((dyn_bar_vec.dy().0 - bar.clamp_to_grip().dy().0).abs() < 1e-12);
 
     // Rigid bolt angles stay locked between static and dynamic world, so static tilts by frame pitch delta.
-    let dyn_rail_bolt = (dy.rail_center.heading() - dy.rail_pivot.heading()).wrapped().0;
-    let st_rail_bolt = (st.rail_center.heading() - st.rail_pivot.heading()).wrapped().0;
+    let dyn_rail_bolt = (dy.rail_center.heading() - dy.rail_pivot.heading())
+        .wrapped()
+        .0;
+    let st_rail_bolt = (st.rail_center.heading() - st.rail_pivot.heading())
+        .wrapped()
+        .0;
     assert!((dyn_rail_bolt - st_rail_bolt).abs() < 1e-12);
 
     let expected_pitch_delta = (dy.frameset.pitch() - st.frameset.pitch()).0;
-    let actual_rail_delta =
-        (dy.rail_center.heading().deg() - st.rail_center.heading().deg()).wrapped().0;
+    let actual_rail_delta = (dy.rail_center.heading().deg() - st.rail_center.heading().deg())
+        .wrapped()
+        .0;
     assert!((actual_rail_delta - expected_pitch_delta).abs() < 1e-12);
 
-    let dyn_bar_heading = dy.bar_clamp.origin().angle_to(dy.hand_grip.origin()).deg().0;
-    let st_bar_heading = st.bar_clamp.origin().angle_to(st.hand_grip.origin()).deg().0;
+    let dyn_bar_heading = dy
+        .bar_clamp
+        .origin()
+        .angle_to(dy.hand_grip.origin())
+        .deg()
+        .0;
+    let st_bar_heading = st
+        .bar_clamp
+        .origin()
+        .angle_to(st.hand_grip.origin())
+        .deg()
+        .0;
     let dyn_bar_bolt = dyn_bar_heading - dy.bar_clamp.heading().deg().0;
     let st_bar_bolt = st_bar_heading - st.bar_clamp.heading().deg().0;
     assert!(((dyn_bar_bolt - st_bar_bolt + 540.0) % 360.0 - 180.0).abs() < 1e-12);
@@ -222,8 +249,16 @@ fn bounded_slides_match_exact_reach_axes_and_preserve_rigid_bones() {
     assert!((d_rail - expected_rail_dir.scale(8.0)).norm().0 < 1e-11);
 
     // Saddle rigid bone length rail_center <-> brp stays invariant across slides.
-    let bone_base = p_base.rail_center.origin().distance_to(p_base.brp.origin()).0;
-    let bone_shifted = p_rail.rail_center.origin().distance_to(p_rail.brp.origin()).0;
+    let bone_base = p_base
+        .rail_center
+        .origin()
+        .distance_to(p_base.brp.origin())
+        .0;
+    let bone_shifted = p_rail
+        .rail_center
+        .origin()
+        .distance_to(p_rail.brp.origin())
+        .0;
     assert!((bone_base - bone_shifted).abs() < 1e-12);
 
     // Front stem-spacer slide translates grip strictly along spacer_heading.
@@ -233,9 +268,20 @@ fn bounded_slides_match_exact_reach_axes_and_preserve_rigid_bones() {
     let (base_grip, spacer_heading, (_, max_sp)) = front.grip_segment();
     let top_front = front.place(&dyn_fs, max_sp).unwrap();
     let expected_top_grip = base_grip + Vector::along(spacer_heading, max_sp);
-    assert!(top_front.hand_grip.origin().distance_to(expected_top_grip).0 < 1e-11);
     assert!(
-        (top_front.bar_clamp.origin().distance_to(top_front.hand_grip.origin()).0
+        top_front
+            .hand_grip
+            .origin()
+            .distance_to(expected_top_grip)
+            .0
+            < 1e-11
+    );
+    assert!(
+        (top_front
+            .bar_clamp
+            .origin()
+            .distance_to(top_front.hand_grip.origin())
+            .0
             - bar.clamp_to_grip().norm().0)
             .abs()
             < 1e-12
@@ -264,7 +310,9 @@ fn dynamic_clamp_headings_are_invariant_across_slide_ranges_and_sag_deflections_
     let (min_rail, max_rail) = rear.rail_slide().range();
     let r_min = rear.place(&dyn_fs, min_ins, min_rail).unwrap();
     let r_max = rear.place(&dyn_fs, max_ins, max_rail).unwrap();
-    assert!((r_min.rail_center.heading().deg().0 - r_max.rail_center.heading().deg().0).abs() < 1e-12);
+    assert!(
+        (r_min.rail_center.heading().deg().0 - r_max.rail_center.heading().deg().0).abs() < 1e-12
+    );
 
     let stem = Stem::new(Mm(40.0), Mm(90.0), Deg(10.0)).unwrap();
     let bar = sample_handlebar();

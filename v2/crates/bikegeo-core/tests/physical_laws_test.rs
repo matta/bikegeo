@@ -7,7 +7,7 @@ use bikegeo_core::parts::{
     Fork, Frame, FrameDimensions, Handlebar, LowerBore, LowerCup, LowerCupStandard, Saddle,
     SaddleDimensions, Seatpost, Steerer, Stem,
 };
-use bikegeo_core::units::{Deg, BrpAngle, Mm, SagPct};
+use bikegeo_core::units::{BrpAngle, Deg, Mm, SagPct};
 
 fn make_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
     Frame::new(FrameDimensions {

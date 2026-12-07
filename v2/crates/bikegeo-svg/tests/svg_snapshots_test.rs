@@ -12,7 +12,10 @@ use bikegeo_svg::{render_overlay_svg, render_sag_sensitivity_svg};
 
 fn assert_or_update_snapshot(path: &Path, actual: &str) {
     assert!(actual.starts_with("<svg "), "missing <svg header");
-    assert!(actual.trim_end().ends_with("</svg>"), "missing </svg> footer");
+    assert!(
+        actual.trim_end().ends_with("</svg>"),
+        "missing </svg> footer"
+    );
     assert!(!actual.contains("NaN"), "SVG contains NaN");
     assert!(!actual.contains("inf"), "SVG contains inf");
 
@@ -115,8 +118,16 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         });
     }
 
-    let t460 = rider_fit.trials.iter().find(|t| t.label == "460mm").unwrap();
-    let t455 = rider_fit.trials.iter().find(|t| t.label == "455mm").unwrap();
+    let t460 = rider_fit
+        .trials
+        .iter()
+        .find(|t| t.label == "460mm")
+        .unwrap();
+    let t455 = rider_fit
+        .trials
+        .iter()
+        .find(|t| t.label == "455mm")
+        .unwrap();
     let p460 = anchor_target.shift_brp_angle(t460.brp_angle_delta);
     let p455 = anchor_target.shift_brp_angle(t455.brp_angle_delta);
 
@@ -158,7 +169,11 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     // Fork-A2C / Sag Sensitivity Chart
     let a2c_samples: Vec<Mm> = (475..=515).map(|x| Mm(x as f64)).collect();
     let sag_specs = [
-        ("Otso Fenrir L (rear chip)", "otso-fenrir-stainless-rear", "L"),
+        (
+            "Otso Fenrir L (rear chip)",
+            "otso-fenrir-stainless-rear",
+            "L",
+        ),
         ("Surly Krampus XL", "surly-krampus", "XL"),
         ("Seven Rev 2 Custom", "seven-custom-rev2", "Custom"),
     ];

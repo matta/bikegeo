@@ -147,7 +147,11 @@ fn assert_placement_close<W: WorldSpace>(
     got: &BuildPlacement<W>,
     want: &OraclePlacement,
 ) {
-    assert_close(&format!("{label}.pitch_deg"), got.frameset.pitch().0, want.pitch_deg);
+    assert_close(
+        &format!("{label}.pitch_deg"),
+        got.frameset.pitch().0,
+        want.pitch_deg,
+    );
     assert_close(
         &format!("{label}.leveled_hta_deg"),
         got.frameset.leveled_hta().0,
@@ -163,7 +167,11 @@ fn assert_placement_close<W: WorldSpace>(
         got.frameset.wheelbase().0,
         want.wheelbase_mm,
     );
-    assert_close(&format!("{label}.trail_mm"), got.frameset.trail().0, want.trail_mm);
+    assert_close(
+        &format!("{label}.trail_mm"),
+        got.frameset.trail().0,
+        want.trail_mm,
+    );
     assert_close(
         &format!("{label}.rear_center_mm"),
         got.frameset.rear_center().0,
@@ -184,7 +192,11 @@ fn assert_placement_close<W: WorldSpace>(
         got.frameset.leveled_stack().0,
         want.leveled_stack_mm,
     );
-    assert_close(&format!("{label}.ett_mm"), got.frameset.ett().0, want.ett_mm);
+    assert_close(
+        &format!("{label}.ett_mm"),
+        got.frameset.ett().0,
+        want.ett_mm,
+    );
     assert_close(
         &format!("{label}.brp_height_mm"),
         got.brp_height().0,
@@ -196,19 +208,67 @@ fn assert_placement_close<W: WorldSpace>(
         want.brp_to_grip_dist_mm,
     );
 
-    assert_pt_close(&format!("{label}.rear_axle"), got.frameset.rear_axle.origin(), &want.rear_axle);
-    assert_pt_close(&format!("{label}.front_axle"), got.frameset.front_axle.origin(), &want.front_axle);
-    assert_pt_close(&format!("{label}.seat_tube_top"), got.frameset.seat_tube_top.origin(), &want.seat_tube_top);
-    assert_pt_close(&format!("{label}.head_tube_top"), got.frameset.head_tube_top.origin(), &want.head_tube_top);
-    assert_pt_close(&format!("{label}.head_tube_bottom"), got.frameset.head_tube_bottom.origin(), &want.head_tube_bottom);
-    assert_pt_close(&format!("{label}.lower_cup_bottom"), got.frameset.lower_cup_bottom.origin(), &want.lower_cup_bottom);
-    assert_pt_close(&format!("{label}.shaft_top"), got.shaft_top.origin(), &want.shaft_top);
-    assert_pt_close(&format!("{label}.rail_pivot"), got.rail_pivot.origin(), &want.rail_pivot);
-    assert_pt_close(&format!("{label}.rail_center"), got.rail_center.origin(), &want.rail_center);
+    assert_pt_close(
+        &format!("{label}.rear_axle"),
+        got.frameset.rear_axle.origin(),
+        &want.rear_axle,
+    );
+    assert_pt_close(
+        &format!("{label}.front_axle"),
+        got.frameset.front_axle.origin(),
+        &want.front_axle,
+    );
+    assert_pt_close(
+        &format!("{label}.seat_tube_top"),
+        got.frameset.seat_tube_top.origin(),
+        &want.seat_tube_top,
+    );
+    assert_pt_close(
+        &format!("{label}.head_tube_top"),
+        got.frameset.head_tube_top.origin(),
+        &want.head_tube_top,
+    );
+    assert_pt_close(
+        &format!("{label}.head_tube_bottom"),
+        got.frameset.head_tube_bottom.origin(),
+        &want.head_tube_bottom,
+    );
+    assert_pt_close(
+        &format!("{label}.lower_cup_bottom"),
+        got.frameset.lower_cup_bottom.origin(),
+        &want.lower_cup_bottom,
+    );
+    assert_pt_close(
+        &format!("{label}.shaft_top"),
+        got.shaft_top.origin(),
+        &want.shaft_top,
+    );
+    assert_pt_close(
+        &format!("{label}.rail_pivot"),
+        got.rail_pivot.origin(),
+        &want.rail_pivot,
+    );
+    assert_pt_close(
+        &format!("{label}.rail_center"),
+        got.rail_center.origin(),
+        &want.rail_center,
+    );
     assert_pt_close(&format!("{label}.brp"), got.brp.origin(), &want.brp);
-    assert_pt_close(&format!("{label}.sit_bones"), got.sit_bones.origin(), &want.sit_bones);
-    assert_pt_close(&format!("{label}.bar_clamp"), got.bar_clamp.origin(), &want.bar_clamp);
-    assert_pt_close(&format!("{label}.hand_grip"), got.hand_grip.origin(), &want.hand_grip);
+    assert_pt_close(
+        &format!("{label}.sit_bones"),
+        got.sit_bones.origin(),
+        &want.sit_bones,
+    );
+    assert_pt_close(
+        &format!("{label}.bar_clamp"),
+        got.bar_clamp.origin(),
+        &want.bar_clamp,
+    );
+    assert_pt_close(
+        &format!("{label}.hand_grip"),
+        got.hand_grip.origin(),
+        &want.hand_grip,
+    );
 }
 
 #[test]
@@ -216,7 +276,8 @@ fn v1_oracle_parity() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
     let catalog = Catalog::load_dir(&data_dir).expect("load catalog TOML");
-    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).expect("load rider_fit TOML");
+    let rider_fit =
+        RiderFit::load_file(&data_dir.join("rider_fit.toml")).expect("load rider_fit TOML");
     let session = rider_fit
         .resolve_survey_session(&catalog)
         .expect("resolve survey session");
@@ -248,7 +309,11 @@ fn v1_oracle_parity() {
     );
 
     let polar = BrpPosture::from_dynamic_point(session.dynamic_brp).expect("polar");
-    assert_close("polar.height_mm", polar.height.0, fs.dynamic_brp_polar.height_mm);
+    assert_close(
+        "polar.height_mm",
+        polar.height.0,
+        fs.dynamic_brp_polar.height_mm,
+    );
     assert_close(
         "polar.heading_deg",
         polar.brp_angle.to_ccw_heading().0,
@@ -282,8 +347,14 @@ fn v1_oracle_parity() {
         fs.default_grip_rounded.y,
     );
 
-    let trial_455 = rider_fit.trials.iter().find(|t| t.label == "455mm").unwrap();
-    let shifted_455 = session.coupled_anchor.shift_brp_angle(trial_455.brp_angle_delta);
+    let trial_455 = rider_fit
+        .trials
+        .iter()
+        .find(|t| t.label == "455mm")
+        .unwrap();
+    let shifted_455 = session
+        .coupled_anchor
+        .shift_brp_angle(trial_455.brp_angle_delta);
     assert_close(
         "455mm heading",
         shifted_455.brp.brp_angle.to_ccw_heading().0,
@@ -326,20 +397,24 @@ fn v1_oracle_parity() {
         )
         .unwrap();
 
-        assert_placement_close(&format!("{}.static", ob.name), &build.place_static(), &ob.static_place);
-        assert_placement_close(&format!("{}.dynamic", ob.name), &build.place_dynamic(), &ob.dynamic);
+        assert_placement_close(
+            &format!("{}.static", ob.name),
+            &build.place_static(),
+            &ob.static_place,
+        );
+        assert_placement_close(
+            &format!("{}.dynamic", ob.name),
+            &build.place_dynamic(),
+            &ob.dynamic,
+        );
     }
 
     // 3. v1 coverage_snapshots parity (using rounded default target, matching v1 query.ParseCoverage)
     assert_eq!(oracle.coverage_snapshots.len(), 7);
-    let nominal_brp = Point::<DynamicWorld>::new(
-        Mm(fs.default_brp_rounded.x),
-        Mm(fs.default_brp_rounded.y),
-    );
-    let nominal_grip = Point::<DynamicWorld>::new(
-        Mm(fs.default_grip_rounded.x),
-        Mm(fs.default_grip_rounded.y),
-    );
+    let nominal_brp =
+        Point::<DynamicWorld>::new(Mm(fs.default_brp_rounded.x), Mm(fs.default_brp_rounded.y));
+    let nominal_grip =
+        Point::<DynamicWorld>::new(Mm(fs.default_grip_rounded.x), Mm(fs.default_grip_rounded.y));
     let nominal_target = FitTarget::coupled_from_points(nominal_brp, nominal_grip).unwrap();
     let (nominal_dist, nominal_elev) = match nominal_target.hands {
         bikegeo_core::fit::HandRelation::CoupledToBrp {
@@ -364,7 +439,11 @@ fn v1_oracle_parity() {
         )
         .unwrap();
         let dyn_fs = frameset.place_dynamic();
-        assert_close(&format!("{label}.trail_mm"), dyn_fs.trail().0, row.handling.trail_mm);
+        assert_close(
+            &format!("{label}.trail_mm"),
+            dyn_fs.trail().0,
+            row.handling.trail_mm,
+        );
         assert_close(
             &format!("{label}.bb_drop_mm"),
             dyn_fs.leveled_bb_drop().0,
@@ -517,7 +596,14 @@ fn v1_oracle_parity() {
             )
             .unwrap()
             .place_dynamic();
-            assert!(rebuilt.brp.origin().distance_to(nominal_target.brp_point()).0 < 1e-9);
+            assert!(
+                rebuilt
+                    .brp
+                    .origin()
+                    .distance_to(nominal_target.brp_point())
+                    .0
+                    < 1e-9
+            );
         }
         other => panic!("expected Krampus XL Reachable at 460 mm, got {other:?}"),
     }
@@ -532,12 +618,11 @@ fn v1_oracle_parity() {
     }
 
     // (c) Reachable saddle with hand miss: Krampus XL with +150 mm longer reach target
-    let far_hands_target = nominal_target.with_hands(
-        bikegeo_core::fit::HandRelation::CoupledToBrp {
+    let far_hands_target =
+        nominal_target.with_hands(bikegeo_core::fit::HandRelation::CoupledToBrp {
             distance: nominal_dist + Mm(150.0),
             elevation_angle: nominal_elev,
-        },
-    );
+        });
     match krampus_reach.evaluate(far_hands_target) {
         FitOutcome::HandsOutOfRange {
             best_grip_oval_r,
@@ -560,7 +645,14 @@ fn v1_oracle_parity() {
             )
             .unwrap()
             .place_dynamic();
-            assert!(rebuilt.brp.origin().distance_to(far_hands_target.brp_point()).0 < 1e-9);
+            assert!(
+                rebuilt
+                    .brp
+                    .origin()
+                    .distance_to(far_hands_target.brp_point())
+                    .0
+                    < 1e-9
+            );
         }
         other => panic!("expected HandsOutOfRange, got {other:?}"),
     }
@@ -575,7 +667,13 @@ fn domain_validation_rejects_invalid_combinations() {
     let sag_err = SagPct::new(120.0).unwrap_err();
     assert!(matches!(sag_err, BikeError::InvalidSag(v) if (v - 120.0).abs() < 1e-12));
 
-    let fork_err = Fork::suspension(Mm(500.0), Mm(44.0), Mm(100.0), SagPct::new(15.0).unwrap(), Steerer::Tapered);
+    let fork_err = Fork::suspension(
+        Mm(500.0),
+        Mm(44.0),
+        Mm(100.0),
+        SagPct::new(15.0).unwrap(),
+        Steerer::Tapered,
+    );
     assert!(fork_err.is_ok());
 
     // Bounds error check on build assembly

@@ -376,14 +376,7 @@ impl Catalog {
                 ),
             };
             if seatposts
-                .insert(
-                    id.clone(),
-                    CatalogSeatpost {
-                        id,
-                        name,
-                        seatpost,
-                    },
-                )
+                .insert(id.clone(), CatalogSeatpost { id, name, seatpost })
                 .is_some()
             {
                 return Err(DataError::Schema("duplicate seatpost id".into()));

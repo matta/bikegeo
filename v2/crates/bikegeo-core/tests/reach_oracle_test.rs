@@ -125,7 +125,10 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
             )
             .unwrap();
             let brp_pt = build.place_dynamic().brp.origin();
-            assert!(brp_para.contains(brp_pt), "legal ({ins}, {rail}) missed parallelogram");
+            assert!(
+                brp_para.contains(brp_pt),
+                "legal ({ins}, {rail}) missed parallelogram"
+            );
             let (solved_ins, solved_rail) = brp_para.solve_exact(brp_pt).unwrap();
             assert!((solved_ins.0 - ins.0).abs() < 1e-9);
             assert!((solved_rail.0 - rail.0).abs() < 1e-9);
@@ -138,7 +141,10 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     );
     for c in corners {
         let outside = c + (c - centroid).scale(0.05);
-        assert!(!brp_para.contains(outside), "point outside corner passed contains");
+        assert!(
+            !brp_para.contains(outside),
+            "point outside corner passed contains"
+        );
     }
 
     // 2. Arc-intersection endpoints match forward BRP height and bound contains().
@@ -154,7 +160,10 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
         let pt = BrpPosture::new(target_height, boundary_sa)
             .unwrap()
             .to_dynamic_point();
-        assert!(brp_para.contains(pt), "arc boundary {boundary_sa} should be contained");
+        assert!(
+            brp_para.contains(pt),
+            "arc boundary {boundary_sa} should be contained"
+        );
         assert!((pt.distance_to(Point::origin()).0 - target_height.0).abs() < 1e-9);
     }
     let slacker_outside = BrpPosture::new(target_height, min_brp_angle.shift(Deg(-0.01)))
@@ -224,8 +233,8 @@ fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
     let bar = test_bar();
     let stems = vec![Stem::new(Mm(40.0), Mm(80.0), Deg(0.0)).unwrap()];
     let oval = test_oval();
-    let reach = FramesetReach::new(frameset, post, saddle, Deg(5.0), bar, &stems, Mm(1.0), oval)
-        .unwrap();
+    let reach =
+        FramesetReach::new(frameset, post, saddle, Deg(5.0), bar, &stems, Mm(1.0), oval).unwrap();
 
     // Place a known reachable build at 160 mm insertion, 0 mm rail, 0 mm spacers.
     // Since spacers >= 0 only move the grip up-and-rearward, putting the target grip
