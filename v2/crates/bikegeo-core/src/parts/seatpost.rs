@@ -1,12 +1,13 @@
 //! Seatpost: a shaft that slides into the seat tube, topped by a rail cradle.
 //!
-//! `PartLocal` origin is the bottom of the shaft on its axis, with `+X` up the
-//! shaft and `+Y` rearward. The cradle sits the post's total length up the
-//! shaft and its setback rearward of it.
+//! `PartLocal` origin is the bottom of the shaft on its axis, with `+Y` up the
+//! shaft and `+X` forward, square to it. The cradle sits the post's total
+//! length up the shaft and its setback rearward of it. Both features head up
+//! the shaft, as the frame's collar does.
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector};
 use crate::mates::LoadDeflection;
 use crate::provenance::Sourced;
 use crate::units::{Deg, Mm};
@@ -146,10 +147,11 @@ impl SeatpostSpec {
 
 /// The post's shaft bottom and unloaded cradle.
 pub fn features(spec: &SeatpostSpec) -> Features {
+    let up_shaft = Heading::new(Deg(90.0));
     Features::new(vec![
         Feature {
             name: FeatureName::SeatpostShaftBottom,
-            pose: Pose::at_origin(),
+            pose: Pose::new(Point::origin(), up_shaft),
             kind: FeatureKind::SeatpostShaft {
                 min_insertion: spec.min_insertion.value,
                 max_insertion: spec.max_insertion.value,
@@ -158,8 +160,8 @@ pub fn features(spec: &SeatpostSpec) -> Features {
         Feature {
             name: FeatureName::SeatpostCradle,
             pose: Pose::new(
-                Point::new(spec.total_length.value, spec.setback.value),
-                Heading::new(Deg::ZERO),
+                Point::new(-spec.setback.value, spec.total_length.value),
+                up_shaft,
             ),
             kind: FeatureKind::RailCradle {
                 clamp_length: spec.rail_clamp_length.value,
@@ -176,19 +178,21 @@ pub struct Seatpost {
 }
 
 impl Seatpost {
+    /// `cradle_deflection` is in the shaft bottom's frame (`+X` up the shaft,
+    /// `+Y` rearward), which the insertion slide places at the collar.
     pub fn from_spec(spec: SeatpostSpec) -> Self {
-        let cradle = features(&spec)
-            .get(FeatureName::SeatpostCradle)
-            .pose
-            .origin();
+        let f = features(&spec);
+        let shaft_bottom = Transform::<PartLocal, PartLocal>::from_origin_pose(
+            f.get(FeatureName::SeatpostShaftBottom).pose,
+        );
+        let cradle = shaft_bottom
+            .inverse()
+            .apply_point(f.get(FeatureName::SeatpostCradle).pose.origin());
         let cradle_deflection = match spec.sag {
             None => LoadDeflection::rigid(cradle),
             Some(s) => LoadDeflection::translate(
                 cradle,
-                Point::new(
-                    cradle.x() + s.along_shaft.value,
-                    cradle.y() + s.rearward.value,
-                ),
+                cradle + Vector::new(s.along_shaft.value, s.rearward.value),
             ),
         };
         Self {
@@ -280,11 +284,11 @@ mod tests {
         let f = features(&shockstop(-4.3, 5.5));
         assert_eq!(
             f.get(FeatureName::SeatpostCradle).pose.origin(),
-            Point::new(Mm(350.0), Mm(7.0))
+            Point::new(Mm(-7.0), Mm(350.0))
         );
         assert_eq!(
-            f.get(FeatureName::SeatpostShaftBottom).pose,
-            Pose::at_origin()
+            f.get(FeatureName::SeatpostShaftBottom).pose.origin(),
+            Point::origin()
         );
     }
 
@@ -299,8 +303,10 @@ mod tests {
     #[test]
     fn seated_cradle_moves_by_the_sag_step() {
         let post = Seatpost::from_spec(shockstop(-4.3, 5.5));
+        // In the shaft bottom's frame: `+X` up the shaft, `+Y` rearward.
         let seated = post.cradle_deflection().origin(LoadState::Dynamic);
-        assert_eq!(seated, Point::new(Mm(350.0 - 4.3), Mm(7.0 + 5.5)));
+        assert!((seated.x().0 - (350.0 - 4.3)).abs() < 1e-12);
+        assert!((seated.y().0 - (7.0 + 5.5)).abs() < 1e-12);
         let rigid = Seatpost::rigid(Mm(380.0), Mm(100.0), Mm(280.0), Mm(0.0), Mm(42.0)).unwrap();
         assert_eq!(
             rigid.cradle_deflection().origin(LoadState::Dynamic),
