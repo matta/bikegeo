@@ -8,6 +8,8 @@ This document records `bikegeo`'s goal, its scope, and its Active Roadmap. Packa
 
 Polish `bikegeo`'s implementation, problem representation, and software architecture—including exploring or re-implementing it in other languages—while preserving geometric and physical correctness.
 
+Prefer established engineering paradigms to bespoke representations: parametric CAD for parts and a robotics kinematic tree for assembly, load, and fit. Reason: a known paradigm is easier to design with, because its vocabulary and checklists come with it, and easier to verify, because off-the-shelf tools that share no code with `bikegeo` can check it. [V2_CHARTER.md](V2_CHARTER.md) applies this to v2.
+
 The original purchase-decision goal (*decide whether a custom Seven Cycles frame is warranted or an off-the-shelf frame can work*) is **on hiatus** while Matt's fit settles; see [FRAME_DECISION.md](FRAME_DECISION.md#7-pause-investigation-while-settling-fit) for the parked shortlist and re-entry point. [RIDER_FIT.md](RIDER_FIT.md) continues to hold the established fit facts and measurements.
 
 For a refactor or port, use the existing tests as a reference and reproduce established results within their stated tolerances. For a correction to the physical model, identify the measurement, published dimension, or independently derived invariant that explains the changed result, and update the affected tests.

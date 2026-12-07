@@ -74,7 +74,7 @@ Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review,
 - **BRP height:** new code and designs say "BRP height" for the BB-to-BRP distance. In the bicycle industry, "saddle height" usually means BB to the saddle top along the seat tube, a different length.
 - **Angle conventions:** angles run counter-clockwise from +X (forward) with +Y up, so a positive turn about BB moves BRP rearward and lower. A quantity named for a frame chart angle, such as the seat tube or head tube angle, instead follows the bicycle industry's geometry-chart convention, measured from horizontal, so it reads like the published charts it is compared with.
 - **Load states:** say "static" and "dynamic", as `bounds.LoadState` defines them, not "riding", "ridden", "loaded", "sagged", or "unsagged". Fit positions such as BRP and HandGrip compare across bikes only in the dynamic state.
-- **Model layers (v2):** "layer 1" is parametric definition (parameters to part features), "layer 2" is the kinematic tree (links, joints, forward and inverse kinematics), and "layer 3" is analysis and optimization. [docs/V2_CHARTER.md](docs/V2_CHARTER.md) section 6 defines them.
+- **Model layers (v2):** "layer 1" is parametric definition (parameters to part features), "layer 2" is the kinematic tree (links, joints, forward and inverse kinematics), and "layer 3" is analysis and optimization. [docs/V2_CHARTER.md](docs/V2_CHARTER.md) section 6 defines them. Layer 2 computes facts and never chooses: any "best", tie-break, default pick, or score is a layer-3 preference the user sets and can see.
 
 ## Query Keys
 
