@@ -123,7 +123,12 @@ impl LowerCup {
 
 /// Checks that a lower cup fits the frame's bore and takes the fork's steerer.
 pub fn check_shis(bore: LowerBore, cup: LowerCup, steerer: Steerer) -> Result<(), BikeError> {
-    let standard = cup.standard();
+    check_cup_fits_bore(bore, cup.standard())?;
+    check_cup_takes_steerer(cup.standard(), steerer)
+}
+
+/// Checks that a lower cup of `standard` presses into, or sits in, a head tube `bore`.
+pub fn check_cup_fits_bore(bore: LowerBore, standard: LowerCupStandard) -> Result<(), BikeError> {
     let cup_bore = match standard {
         LowerCupStandard::Ec34 => LowerBore::Pressed34,
         LowerCupStandard::Ec44 | LowerCupStandard::Zs44 => LowerBore::Pressed44,
@@ -136,6 +141,14 @@ pub fn check_shis(bore: LowerBore, cup: LowerCup, steerer: Steerer) -> Result<()
             "{standard:?} lower cup requires {cup_bore:?} bore, got {bore:?}"
         )));
     }
+    Ok(())
+}
+
+/// Checks that a lower cup of `standard` takes a fork whose steerer is `steerer`.
+pub fn check_cup_takes_steerer(
+    standard: LowerCupStandard,
+    steerer: Steerer,
+) -> Result<(), BikeError> {
     if steerer == Steerer::Tapered
         && !matches!(
             standard,

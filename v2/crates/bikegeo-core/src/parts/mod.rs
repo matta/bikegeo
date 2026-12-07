@@ -12,7 +12,9 @@ pub use frame::{
     Steerer,
 };
 pub use handlebar::{Handlebar, HandlebarSpec};
-pub use lower_cup::{LowerCup, LowerCupSpec, check_shis};
+pub use lower_cup::{
+    LowerCup, LowerCupSpec, check_cup_fits_bore, check_cup_takes_steerer, check_shis,
+};
 pub use saddle::{Saddle, SaddleMeasurements, SaddleSpec};
 pub use seatpost::{Seatpost, SeatpostSag, SeatpostSpec};
 pub use stem::{Stem, StemSpec};

@@ -10,7 +10,7 @@ use bikegeo_core::parts::{Fork, ForkSpec, Seatpost, fork, lower_cup, seatpost};
 use bikegeo_core::provenance::Sourced;
 use bikegeo_core::standards::Steerer;
 use bikegeo_core::tree::{
-    Attachment, Configuration, Joint, JointKind, JointRole, JointValue, Link, build_tree, place,
+    Attachment, Configuration, Joint, JointKind, JointValue, Link, build_tree, place,
 };
 use bikegeo_core::units::{Deg, Mm};
 
@@ -167,9 +167,7 @@ fn seatpost_insertion_matches_the_rear_assembly() {
                     link: "seatpost".into(),
                     feature: FeatureName::SeatpostShaftBottom,
                 },
-                JointKind::Prismatic {
-                    role: JointRole::Active,
-                },
+                JointKind::Prismatic,
             )
             .expect("joint is valid"),
         ],

@@ -3,9 +3,8 @@
 //! A [`Link`] is a rigid body that carries its part's named [`Features`]. A
 //! [`Joint`] connects one link's feature (the parent) to another link's
 //! feature (the child) and says how the child may move relative to the parent:
-//! fixed, prismatic (sliding), or revolute (turning). A movable joint is either
-//! [`JointRole::Active`] (the rider's configuration sets it) or
-//! [`JointRole::Passive`] (the load sets it, as fork and post sag do).
+//! fixed, prismatic (sliding), or revolute (turning). The rider's configuration
+//! sets every movable joint.
 //!
 //! [`build_tree`] is the only way to make a [`Tree`]. It checks the structure:
 //! names are unique, every joint attaches to features that exist, every child
@@ -22,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName, Features};
 use crate::geometry::{PartLocal, Pose, Transform};
+use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
 use crate::units::{Deg, Mm};
 
 /// A rigid body in the tree, named, carrying the features its part defines.
@@ -59,15 +59,6 @@ pub struct Attachment {
     pub feature: FeatureName,
 }
 
-/// Whether a movable joint's value comes from the rider or from the load.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum JointRole {
-    /// The rider's configuration sets the value, such as insertion or saddle tilt.
-    Active,
-    /// The load sets the value, such as fork sag or post sag.
-    Passive,
-}
-
 /// How a joint lets its child move relative to its parent.
 ///
 /// Limits and direction are not part of it: [`build_tree`] works them out from
@@ -77,30 +68,19 @@ pub enum JointKind {
     /// The child stays at its attachment, with no value to set.
     Fixed,
     /// The child slides relative to the parent.
-    Prismatic { role: JointRole },
+    Prismatic,
     /// The child turns relative to the parent. No feature pair accepts a
     /// revolute joint today, so [`build_tree`] rejects one.
-    Revolute { role: JointRole },
+    Revolute,
 }
 
 impl JointKind {
     fn describe(self) -> &'static str {
         match self {
             Self::Fixed => "fixed",
-            Self::Prismatic { .. } => "prismatic",
-            Self::Revolute { .. } => "revolute",
+            Self::Prismatic => "prismatic",
+            Self::Revolute => "revolute",
         }
-    }
-
-    fn is_passive(self) -> bool {
-        matches!(
-            self,
-            Self::Prismatic {
-                role: JointRole::Passive
-            } | Self::Revolute {
-                role: JointRole::Passive
-            }
-        )
     }
 }
 
@@ -153,6 +133,8 @@ impl Joint {
 }
 
 /// How a joint in a built tree moves, worked out from the two features it joins.
+// TODO: add motions the load sets rather than the rider (fork sag and post sag), and
+// let `place` take a load to set them.
 #[derive(Copy, Clone, Debug, PartialEq)]
 enum Motion {
     Fixed,
@@ -168,7 +150,8 @@ enum Motion {
 ///
 /// Each accepted pair is a connection `bike.rs` makes between real parts: a seatpost
 /// shaft slides in a seat tube, and the lower cup seats in the head tube and takes the
-/// fork's crown race. Landmarks are measurement frames, so nothing joins to them.
+/// fork's crown race. The cup must fit the head tube's bore and take the fork's
+/// steerer. Landmarks are measurement frames, so nothing joins to them.
 ///
 /// The saddle clamp and the bar clamp are rejected. A fixed joint lines up the two
 /// features' axes, but these point different ways: a seatpost cradle points up the
@@ -188,10 +171,16 @@ fn motion_for(joint: &Joint, parent: FeatureKind, child: FeatureKind) -> Result<
                 min_insertion: post_min,
                 max_insertion: post_max,
             },
-            JointKind::Prismatic { .. },
+            JointKind::Prismatic,
         ) => insertion_motion(joint.name(), (frame_min, frame_max), (post_min, post_max)),
-        (F::LowerHeadsetBore { .. }, F::LowerCupInBore { .. }, JointKind::Fixed)
-        | (F::CrownRaceSeat { .. }, F::CrownRace { .. }, JointKind::Fixed) => Ok(Motion::Fixed),
+        (F::LowerHeadsetBore { bore }, F::LowerCupInBore { standard }, JointKind::Fixed) => {
+            check_cup_fits_bore(bore, standard).map_err(|e| name_joint(joint, e))?;
+            Ok(Motion::Fixed)
+        }
+        (F::CrownRaceSeat { standard }, F::CrownRace { steerer }, JointKind::Fixed) => {
+            check_cup_takes_steerer(standard, steerer).map_err(|e| name_joint(joint, e))?;
+            Ok(Motion::Fixed)
+        }
         _ => Err(BikeError::InvalidInput(format!(
             "joint {} cannot connect {:?} to {:?} with a {} joint",
             joint.name(),
@@ -199,6 +188,16 @@ fn motion_for(joint: &Joint, parent: FeatureKind, child: FeatureKind) -> Result<
             child,
             joint.kind().describe()
         ))),
+    }
+}
+
+/// Says which joint a headset check failed at.
+fn name_joint(joint: &Joint, err: BikeError) -> BikeError {
+    match err {
+        BikeError::IncompatibleHeadset(message) => {
+            BikeError::IncompatibleHeadset(format!("joint {}: {message}", joint.name()))
+        }
+        other => other,
     }
 }
 
@@ -437,15 +436,23 @@ impl Placement {
 /// feature, offset by the joint's motion. Joints are visited outward from the
 /// base, so a child is placed after its parent.
 ///
-/// Errors when a joint has no value, when a value has the wrong kind or lies
-/// outside the limits [`build_tree`] worked out, when the configuration names a
-/// joint not in the tree, and when a joint is passive (those need a load).
+/// Errors when a movable joint has no value, when a value has the wrong kind or
+/// lies outside the limits [`build_tree`] worked out, and when the configuration
+/// names a joint that is fixed or not in the tree.
 pub fn place(tree: &Tree, configuration: &Configuration) -> Result<Placement, BikeError> {
     for name in configuration.values.keys() {
-        if !tree.joints().iter().any(|joint| joint.name() == name) {
-            return Err(BikeError::InvalidInput(format!(
-                "configuration sets joint {name}, which is not in the tree"
-            )));
+        match tree.joints().iter().position(|joint| joint.name() == name) {
+            None => {
+                return Err(BikeError::InvalidInput(format!(
+                    "configuration sets joint {name}, which is not in the tree"
+                )));
+            }
+            Some(index) if tree.motions[index] == Motion::Fixed => {
+                return Err(BikeError::InvalidInput(format!(
+                    "configuration sets joint {name}, which is fixed"
+                )));
+            }
+            Some(_) => {}
         }
     }
 
@@ -497,33 +504,21 @@ fn joint_motion(
 ) -> Result<Pose<PartLocal>, BikeError> {
     match motion {
         Motion::Fixed => Ok(Pose::at_origin()),
-        Motion::IntoBore { min, max } => {
-            if joint.kind().is_passive() {
-                return Err(passive_joint(joint.name()));
+        Motion::IntoBore { min, max } => match configuration.values.get(joint.name()).copied() {
+            Some(JointValue::Distance(distance)) => {
+                check_range(joint.name(), distance, min, max)?;
+                Ok(Pose::at_origin().advance(-distance))
             }
-            match configuration.values.get(joint.name()).copied() {
-                Some(JointValue::Distance(distance)) => {
-                    check_range(joint.name(), distance, min, max)?;
-                    Ok(Pose::at_origin().advance(-distance))
-                }
-                Some(JointValue::Angle(_)) => Err(BikeError::InvalidInput(format!(
-                    "joint {} takes the wrong kind of value",
-                    joint.name()
-                ))),
-                None => Err(BikeError::InvalidInput(format!(
-                    "joint {} has no configured value",
-                    joint.name()
-                ))),
-            }
-        }
+            Some(JointValue::Angle(_)) => Err(BikeError::InvalidInput(format!(
+                "joint {} takes the wrong kind of value",
+                joint.name()
+            ))),
+            None => Err(BikeError::InvalidInput(format!(
+                "joint {} has no configured value",
+                joint.name()
+            ))),
+        },
     }
-}
-
-// TODO: accept a load so that passive joints (fork and post sag) can be placed.
-fn passive_joint(name: &str) -> BikeError {
-    BikeError::InvalidInput(format!(
-        "joint {name} is passive, and placement takes only active joints"
-    ))
 }
 
 fn check_range(name: &str, value: Mm, min: Mm, max: Mm) -> Result<(), BikeError> {
@@ -564,7 +559,7 @@ mod tests {
     use super::*;
     use crate::features::Feature;
     use crate::geometry::{Heading, Point, Pose};
-    use crate::standards::{LowerBore, LowerCupStandard};
+    use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 
     fn head_tube_bottom() -> FeatureKind {
         FeatureKind::LowerHeadsetBore {
@@ -638,18 +633,61 @@ mod tests {
         Joint::new(name, parent, child, JointKind::Fixed).expect("test joint is valid")
     }
 
-    /// An active sliding joint for a seatpost in a seat tube. [`build_tree`] takes
-    /// its limits from the two features it joins.
+    /// A sliding joint for a seatpost in a seat tube. [`build_tree`] takes its
+    /// limits from the two features it joins.
     fn insertion(name: &str, parent: Attachment, child: Attachment) -> Joint {
-        Joint::new(
-            name,
-            parent,
-            child,
-            JointKind::Prismatic {
-                role: JointRole::Active,
-            },
+        Joint::new(name, parent, child, JointKind::Prismatic).expect("test joint is valid")
+    }
+
+    /// A frame whose head tube takes `bore`, holding a lower cup of `standard`.
+    fn cup_in_frame(bore: LowerBore, standard: LowerCupStandard) -> Result<Tree, BikeError> {
+        build_tree(
+            vec![
+                link(
+                    "frame",
+                    &[(
+                        FeatureName::HeadTubeBottom,
+                        FeatureKind::LowerHeadsetBore { bore },
+                    )],
+                ),
+                link(
+                    "lower_cup",
+                    &[(
+                        FeatureName::LowerCupHeadTubeSeat,
+                        FeatureKind::LowerCupInBore { standard },
+                    )],
+                ),
+            ],
+            vec![fixed(
+                "cup_in_head_tube",
+                attach("frame", FeatureName::HeadTubeBottom),
+                attach("lower_cup", FeatureName::LowerCupHeadTubeSeat),
+            )],
         )
-        .expect("test joint is valid")
+    }
+
+    /// A lower cup of `standard` holding a fork whose steerer is `steerer`.
+    fn fork_in_cup(standard: LowerCupStandard, steerer: Steerer) -> Result<Tree, BikeError> {
+        build_tree(
+            vec![
+                link(
+                    "lower_cup",
+                    &[(
+                        FeatureName::LowerCupCrownRaceSeat,
+                        FeatureKind::CrownRaceSeat { standard },
+                    )],
+                ),
+                link(
+                    "fork",
+                    &[(FeatureName::CrownRace, FeatureKind::CrownRace { steerer })],
+                ),
+            ],
+            vec![fixed(
+                "fork_in_cup",
+                attach("lower_cup", FeatureName::LowerCupCrownRaceSeat),
+                attach("fork", FeatureName::CrownRace),
+            )],
+        )
     }
 
     fn frame_and_seatpost() -> (Vec<Link>, Vec<Joint>) {
@@ -725,26 +763,27 @@ mod tests {
 
     #[test]
     fn slide_limits_are_none_for_a_fixed_joint_or_an_unknown_name() {
-        let tree = build_tree(
-            vec![
-                link(
-                    "frame",
-                    &[(FeatureName::HeadTubeBottom, head_tube_bottom())],
-                ),
-                link(
-                    "lower_cup",
-                    &[(FeatureName::LowerCupHeadTubeSeat, cup_in_bore())],
-                ),
-            ],
-            vec![fixed(
-                "cup_in_head_tube",
-                attach("frame", FeatureName::HeadTubeBottom),
-                attach("lower_cup", FeatureName::LowerCupHeadTubeSeat),
-            )],
-        )
-        .expect("tree is valid");
+        let tree =
+            cup_in_frame(LowerBore::Pressed44, LowerCupStandard::Ec44).expect("tree is valid");
         assert_eq!(tree.slide_limits("cup_in_head_tube"), None);
         assert_eq!(tree.slide_limits("no_such_joint"), None);
+    }
+
+    #[test]
+    fn the_lower_cup_must_fit_the_head_tube_bore() {
+        assert!(cup_in_frame(LowerBore::Pressed44, LowerCupStandard::Ec44).is_ok());
+        let err = cup_in_frame(LowerBore::Pressed56, LowerCupStandard::Ec44).unwrap_err();
+        assert!(matches!(err, BikeError::IncompatibleHeadset(_)));
+        assert!(err.to_string().contains("joint cup_in_head_tube"));
+    }
+
+    #[test]
+    fn the_lower_cup_must_take_the_fork_steerer() {
+        assert!(fork_in_cup(LowerCupStandard::Ec44, Steerer::Tapered).is_ok());
+        assert!(fork_in_cup(LowerCupStandard::Zs44, Steerer::Straight118).is_ok());
+        let err = fork_in_cup(LowerCupStandard::Zs44, Steerer::Tapered).unwrap_err();
+        assert!(matches!(err, BikeError::IncompatibleHeadset(_)));
+        assert!(err.to_string().contains("joint fork_in_cup"));
     }
 
     #[test]
@@ -1109,30 +1148,17 @@ mod tests {
     }
 
     #[test]
-    fn placement_refuses_a_passive_joint() {
-        let tree = build_tree(
-            vec![
-                link("frame", &[(FeatureName::Collar, seat_tube_bore())]),
-                link(
-                    "seatpost",
-                    &[(FeatureName::SeatpostShaftBottom, seatpost_shaft())],
-                ),
-            ],
-            vec![
-                Joint::new(
-                    "post_sag",
-                    attach("frame", FeatureName::Collar),
-                    attach("seatpost", FeatureName::SeatpostShaftBottom),
-                    JointKind::Prismatic {
-                        role: JointRole::Passive,
-                    },
-                )
-                .expect("test joint is valid"),
-            ],
-        )
-        .expect("tree is valid");
-        let err = place(&tree, &Configuration::default()).unwrap_err();
-        assert!(err.to_string().contains("is passive"));
+    fn placement_rejects_a_value_for_a_fixed_joint() {
+        let tree =
+            cup_in_frame(LowerBore::Pressed44, LowerCupStandard::Ec44).expect("tree is valid");
+        assert!(place(&tree, &Configuration::default()).is_ok());
+        let config = Configuration::new(vec![(
+            "cup_in_head_tube".into(),
+            JointValue::Distance(Mm::from_const(5.0)),
+        )])
+        .expect("test configuration is valid");
+        let err = place(&tree, &config).unwrap_err();
+        assert!(err.to_string().contains("cup_in_head_tube, which is fixed"));
     }
 
     #[test]
