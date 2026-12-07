@@ -210,17 +210,9 @@ fn motion_for(joint: &Joint, parent: FeatureKind, child: FeatureKind) -> Result<
 fn insertion_motion(name: &str, frame: (Mm, Mm), post: (Mm, Mm)) -> Result<Motion, BikeError> {
     let (frame_min, frame_max) = frame;
     let (post_min, post_max) = post;
-    if ![frame_min, frame_max, post_min, post_max]
-        .iter()
-        .all(|limit| limit.is_finite())
-    {
-        return Err(BikeError::InvalidInput(format!(
-            "joint {name} has an insertion limit that is not a finite number"
-        )));
-    }
-    let min = Mm(frame_min.0.max(post_min.0));
-    let max = Mm(frame_max.0.min(post_max.0));
-    if min.0 > max.0 {
+    let min = frame_min.max(post_min);
+    let max = frame_max.min(post_max);
+    if min > max {
         return Err(BikeError::InvalidInput(format!(
             "joint {name} has no insertion both parts allow: the post must go in at least {min}, \
              but can go in at most {max}"
@@ -502,7 +494,7 @@ fn joint_motion(
             }
             match configuration.values.get(joint.name()).copied() {
                 Some(JointValue::Distance(distance)) => {
-                    check_range(joint.name(), distance.0, min.0, max.0)?;
+                    check_range(joint.name(), distance, min, max)?;
                     Ok(Pose::at_origin().advance(-distance))
                 }
                 Some(JointValue::Angle(_)) => Err(BikeError::InvalidInput(format!(
@@ -525,7 +517,7 @@ fn passive_joint(name: &str) -> BikeError {
     ))
 }
 
-fn check_range(name: &str, value: f64, min: f64, max: f64) -> Result<(), BikeError> {
+fn check_range(name: &str, value: Mm, min: Mm, max: Mm) -> Result<(), BikeError> {
     if value < min || value > max {
         return Err(BikeError::InvalidInput(format!(
             "joint {name} value {value} is outside its limits [{min}, {max}]"
@@ -587,27 +579,27 @@ mod tests {
 
     fn bore(min_insertion: f64, max_insertion: f64) -> FeatureKind {
         FeatureKind::SeatTubeBore {
-            min_insertion: Mm(min_insertion),
-            max_insertion: Mm(max_insertion),
+            min_insertion: Mm::try_new(min_insertion).unwrap(),
+            max_insertion: Mm::try_new(max_insertion).unwrap(),
         }
     }
 
     fn shaft(min_insertion: f64, max_insertion: f64) -> FeatureKind {
         FeatureKind::SeatpostShaft {
-            min_insertion: Mm(min_insertion),
-            max_insertion: Mm(max_insertion),
+            min_insertion: Mm::try_new(min_insertion).unwrap(),
+            max_insertion: Mm::try_new(max_insertion).unwrap(),
         }
     }
 
     fn rail_cradle() -> FeatureKind {
         FeatureKind::RailCradle {
-            clamp_length: Mm(40.0),
+            clamp_length: Mm::from_const(40.0),
         }
     }
 
     fn saddle_rails() -> FeatureKind {
         FeatureKind::SaddleRails {
-            rail_length: Mm(250.0),
+            rail_length: Mm::from_const(250.0),
         }
     }
 
@@ -707,13 +699,19 @@ mod tests {
         let post_limits = seatpost_in_frame(bore(80.0, 290.0), shaft(100.0, 270.0))
             .expect("ranges overlap")
             .slide_limits("seat_insertion");
-        assert_eq!(post_limits, Some((Mm(100.0), Mm(270.0))));
+        assert_eq!(
+            post_limits,
+            Some((Mm::from_const(100.0), Mm::from_const(270.0)))
+        );
 
         // The frame's minimum is deeper and its maximum shallower than the post's.
         let frame_limits = seatpost_in_frame(bore(120.0, 250.0), shaft(100.0, 270.0))
             .expect("ranges overlap")
             .slide_limits("seat_insertion");
-        assert_eq!(frame_limits, Some((Mm(120.0), Mm(250.0))));
+        assert_eq!(
+            frame_limits,
+            Some((Mm::from_const(120.0), Mm::from_const(250.0)))
+        );
     }
 
     #[test]
@@ -749,8 +747,7 @@ mod tests {
 
     #[test]
     fn rejects_insertion_limits_that_are_not_finite() {
-        let err = seatpost_in_frame(bore(80.0, f64::NAN), seatpost_shaft()).unwrap_err();
-        assert!(err.to_string().contains("not a finite number"));
+        assert!(Mm::try_new(f64::NAN).is_err());
     }
 
     #[test]
@@ -939,7 +936,10 @@ mod tests {
     }
 
     fn pose(x: f64, y: f64, heading_deg: f64) -> Pose<PartLocal> {
-        Pose::new(Point::new(Mm(x), Mm(y)), Heading::new(Deg(heading_deg)))
+        Pose::new(
+            Point::new(Mm::try_new(x).unwrap(), Mm::try_new(y).unwrap()),
+            Heading::new(Deg::try_new(heading_deg).unwrap()),
+        )
     }
 
     /// A frame with a seat tube bore at `collar` and a seatpost with its shaft bottom
@@ -965,19 +965,19 @@ mod tests {
     fn insertion_config(distance: f64) -> Configuration {
         Configuration::new(vec![(
             "seat_insertion".into(),
-            JointValue::Distance(Mm(distance)),
+            JointValue::Distance(Mm::try_new(distance).unwrap()),
         )])
         .expect("test configuration is valid")
     }
 
     fn assert_point_near(actual: Point<PartLocal>, x: f64, y: f64) {
-        let dx = actual.x().0 - x;
-        let dy = actual.y().0 - y;
+        let dx = actual.x().value() - x;
+        let dy = actual.y().value() - y;
         assert!(
             dx.abs() < 1e-9 && dy.abs() < 1e-9,
             "expected ({x}, {y}), got ({}, {})",
-            actual.x().0,
-            actual.y().0
+            actual.x().value(),
+            actual.y().value()
         );
     }
 
@@ -1012,7 +1012,7 @@ mod tests {
             .link_in_base("seatpost")
             .expect("seatpost is placed");
         assert_point_near(
-            seatpost.apply_point(Point::new(Mm(0.0), Mm(30.0))),
+            seatpost.apply_point(Point::new(Mm::ZERO, Mm::from_const(30.0))),
             -100.0,
             0.0,
         );
@@ -1023,7 +1023,11 @@ mod tests {
         let tree = frame_and_seatpost_tree(pose(0.0, 0.0, 0.0), pose(0.0, 0.0, 0.0));
         let placement = place(&tree, &insertion_config(150.0)).expect("placement succeeds");
         let frame = placement.link_in_base("frame").expect("base is placed");
-        assert_point_near(frame.apply_point(Point::new(Mm(7.0), Mm(-3.0))), 7.0, -3.0);
+        assert_point_near(
+            frame.apply_point(Point::new(Mm::from_const(7.0), Mm::from_const(-3.0))),
+            7.0,
+            -3.0,
+        );
     }
 
     #[test]
@@ -1040,7 +1044,7 @@ mod tests {
 
         let wrong_kind = Configuration::new(vec![(
             "seat_insertion".into(),
-            JointValue::Angle(Deg(10.0)),
+            JointValue::Angle(Deg::from_const(10.0)),
         )])
         .expect("test configuration is valid");
         assert!(
@@ -1061,8 +1065,14 @@ mod tests {
         }
 
         let unknown = Configuration::new(vec![
-            ("seat_insertion".into(), JointValue::Distance(Mm(150.0))),
-            ("stem_reach".into(), JointValue::Distance(Mm(10.0))),
+            (
+                "seat_insertion".into(),
+                JointValue::Distance(Mm::from_const(150.0)),
+            ),
+            (
+                "stem_reach".into(),
+                JointValue::Distance(Mm::from_const(10.0)),
+            ),
         ])
         .expect("test configuration is valid");
         assert!(
@@ -1074,8 +1084,14 @@ mod tests {
 
         assert!(
             Configuration::new(vec![
-                ("seat_insertion".into(), JointValue::Distance(Mm(150.0))),
-                ("seat_insertion".into(), JointValue::Distance(Mm(160.0))),
+                (
+                    "seat_insertion".into(),
+                    JointValue::Distance(Mm::from_const(150.0))
+                ),
+                (
+                    "seat_insertion".into(),
+                    JointValue::Distance(Mm::from_const(160.0))
+                ),
             ])
             .unwrap_err()
             .to_string()

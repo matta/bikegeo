@@ -20,14 +20,18 @@ fn test_saddle() -> Saddle {
 }
 
 fn test_bar() -> Handlebar {
-    Handlebar::from_dynamic_vector(Vector::<DynamicWorld>::new(Mm(-58.2), Mm(36.7))).unwrap()
+    Handlebar::from_dynamic_vector(Vector::<DynamicWorld>::new(
+        Mm::from_const(-58.2),
+        Mm::from_const(36.7),
+    ))
+    .unwrap()
 }
 
 fn test_oval() -> GripOval {
     GripOval {
-        semi_minor: Mm(10.0),
-        semi_major: Mm(20.0),
-        major_axis_heading: Heading::new(Deg(60.0)),
+        semi_minor: Mm::from_const(10.0),
+        semi_major: Mm::from_const(20.0),
+        major_axis_heading: Heading::new(Deg::from_const(60.0)),
     }
 }
 
@@ -35,7 +39,14 @@ fn test_stems() -> Vec<Stem> {
     let mut out = Vec::new();
     for len in [50.0, 70.0, 90.0, 110.0] {
         for ang in [-6.0, 0.0, 6.0, 17.0] {
-            out.push(Stem::new(Mm(40.0), Mm(len), Deg(ang)).unwrap());
+            out.push(
+                Stem::new(
+                    Mm::from_const(40.0),
+                    Mm::try_new(len).unwrap(),
+                    Deg::try_new(ang).unwrap(),
+                )
+                .unwrap(),
+            );
         }
     }
     out
@@ -45,9 +56,9 @@ fn test_stems() -> Vec<Stem> {
 fn brute_force_forward_oracle_matches_exact_reachability() {
     let frame = test_frame(430.0, 635.0, 68.0, 74.0);
     let fork = Fork::suspension(
-        Mm(514.5),
-        Mm(44.0),
-        Mm(110.0),
+        Mm::from_const(514.5),
+        Mm::from_const(44.0),
+        Mm::from_const(110.0),
         SagPct::new(15.0).unwrap(),
         Steerer::Tapered,
     )
@@ -55,20 +66,20 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     let frameset = Frameset::mate(
         frame,
         frame.default_lower_cup(),
-        Mm(6.0),
-        Mm(30.0),
+        Mm::from_const(6.0),
+        Mm::from_const(30.0),
         fork,
-        Mm(372.0),
+        Mm::from_const(372.0),
     )
     .unwrap();
     let post = Seatpost::linkage(
-        Mm(350.0),
-        Mm(100.0),
-        Mm(260.0),
-        Mm(7.0),
-        Mm(44.0),
-        Mm(-4.3),
-        Mm(5.5),
+        Mm::from_const(350.0),
+        Mm::from_const(100.0),
+        Mm::from_const(260.0),
+        Mm::from_const(7.0),
+        Mm::from_const(44.0),
+        Mm::from_const(-4.3),
+        Mm::from_const(5.5),
     )
     .unwrap();
     let saddle = test_saddle();
@@ -76,17 +87,22 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     let stems = test_stems();
     let oval = test_oval();
 
-    let brp_para = BrpParallelogram::new(&frameset, post, saddle, Deg(5.0)).unwrap();
-    let cockpit = CockpitReach::new(&frameset, bar, &stems, Mm(1.0), oval).unwrap();
+    let brp_para = BrpParallelogram::new(&frameset, post, saddle, Deg::from_const(5.0)).unwrap();
+    let cockpit = CockpitReach::new(&frameset, bar, &stems, Mm::from_const(1.0), oval).unwrap();
 
     // 1. Brute-force BRP grid check: every legal (insertion, rail_offset) is inside
     // BrpParallelogram, and points beyond bounds are outside.
     let (min_ins, max_ins) = brp_para.insertion_range();
     let (min_rail, max_rail) = brp_para.rail_range();
     for i in 0..=8 {
-        let ins = Mm(min_ins.0 + (max_ins.0 - min_ins.0) * (i as f64) / 8.0);
+        let ins =
+            Mm::try_new(min_ins.value() + (max_ins.value() - min_ins.value()) * (i as f64) / 8.0)
+                .unwrap();
         for j in 0..=6 {
-            let rail = Mm(min_rail.0 + (max_rail.0 - min_rail.0) * (j as f64) / 6.0);
+            let rail = Mm::try_new(
+                min_rail.value() + (max_rail.value() - min_rail.value()) * (j as f64) / 6.0,
+            )
+            .unwrap();
             let build = Build::assemble(
                 frameset,
                 post,
@@ -96,8 +112,8 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                 BuildSettings {
                     insertion: ins,
                     rail_offset: rail,
-                    dynamic_rail_pitch: Deg(5.0),
-                    spacers: Mm(0.0),
+                    dynamic_rail_pitch: Deg::from_const(5.0),
+                    spacers: Mm::from_const(0.0),
                 },
             )
             .unwrap();
@@ -107,14 +123,14 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                 "legal ({ins}, {rail}) missed parallelogram"
             );
             let (solved_ins, solved_rail) = brp_para.solve_exact(brp_pt).unwrap();
-            assert!((solved_ins.0 - ins.0).abs() < 1e-9);
-            assert!((solved_rail.0 - rail.0).abs() < 1e-9);
+            assert!((solved_ins.value() - ins.value()).abs() < 1e-9);
+            assert!((solved_rail.value() - rail.value()).abs() < 1e-9);
         }
     }
     let corners = brp_para.corners();
     let centroid = Point::<DynamicWorld>::new(
-        Mm(corners.iter().map(|c| c.x().0).sum::<f64>() / 4.0),
-        Mm(corners.iter().map(|c| c.y().0).sum::<f64>() / 4.0),
+        Mm::try_new(corners.iter().map(|c| c.x().value()).sum::<f64>() / 4.0).unwrap(),
+        Mm::try_new(corners.iter().map(|c| c.y().value()).sum::<f64>() / 4.0).unwrap(),
     );
     for c in corners {
         let outside = c + (c - centroid).scale(0.05);
@@ -125,7 +141,7 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     }
 
     // 2. Arc-intersection endpoints match forward BRP height and bound contains().
-    let target_height = Mm(centroid.distance_to(Point::origin()).0);
+    let target_height = centroid.distance_to(Point::origin());
     let BrpArcReach::InRange {
         min_brp_angle,
         max_brp_angle,
@@ -141,22 +157,24 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
             brp_para.contains(pt),
             "arc boundary {boundary_sa} should be contained"
         );
-        assert!((pt.distance_to(Point::origin()).0 - target_height.0).abs() < 1e-9);
+        assert!((pt.distance_to(Point::origin()).value() - target_height.value()).abs() < 1e-9);
     }
-    let slacker_outside = BrpPosture::new(target_height, min_brp_angle.shift(Deg(-0.01)))
-        .unwrap()
-        .to_dynamic_point();
-    let steeper_outside = BrpPosture::new(target_height, max_brp_angle.shift(Deg(0.01)))
-        .unwrap()
-        .to_dynamic_point();
+    let slacker_outside =
+        BrpPosture::new(target_height, min_brp_angle.shift(Deg::from_const(-0.01)))
+            .unwrap()
+            .to_dynamic_point();
+    let steeper_outside =
+        BrpPosture::new(target_height, max_brp_angle.shift(Deg::from_const(0.01)))
+            .unwrap()
+            .to_dynamic_point();
     assert!(!brp_para.contains(slacker_outside));
     assert!(!brp_para.contains(steeper_outside));
 
     // 3. Brute-force cockpit check: exhaustive stems × 1mm spacers vs CockpitReach::best_setup.
     for target_grip in [
-        Point::<DynamicWorld>::new(Mm(450.0), Mm(740.0)),
-        Point::<DynamicWorld>::new(Mm(410.0), Mm(710.0)),
-        Point::<DynamicWorld>::new(Mm(560.0), Mm(780.0)),
+        Point::<DynamicWorld>::new(Mm::from_const(450.0), Mm::from_const(740.0)),
+        Point::<DynamicWorld>::new(Mm::from_const(410.0), Mm::from_const(710.0)),
+        Point::<DynamicWorld>::new(Mm::from_const(560.0), Mm::from_const(780.0)),
     ] {
         let fast = cockpit.best_setup(target_grip);
         let mut brute_best_r = f64::INFINITY;
@@ -169,10 +187,10 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                     stem,
                     bar,
                     BuildSettings {
-                        insertion: Mm(160.0),
-                        rail_offset: Mm(0.0),
-                        dynamic_rail_pitch: Deg(5.0),
-                        spacers: Mm(sp as f64),
+                        insertion: Mm::from_const(160.0),
+                        rail_offset: Mm::from_const(0.0),
+                        dynamic_rail_pitch: Deg::from_const(5.0),
+                        spacers: Mm::try_new(sp as f64).unwrap(),
                     },
                 )
                 .unwrap();
@@ -195,23 +213,51 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
 #[test]
 fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
     let frame = test_frame(440.0, 625.0, 69.0, 73.0);
-    let fork = Fork::rigid(Mm(490.0), Mm(47.0), Steerer::Tapered).unwrap();
+    let fork = Fork::rigid(
+        Mm::from_const(490.0),
+        Mm::from_const(47.0),
+        Steerer::Tapered,
+    )
+    .unwrap();
     let frameset = Frameset::mate(
         frame,
         frame.default_lower_cup(),
-        Mm(6.0),
-        Mm(30.0),
+        Mm::from_const(6.0),
+        Mm::from_const(30.0),
         fork,
-        Mm(372.0),
+        Mm::from_const(372.0),
     )
     .unwrap();
-    let post = Seatpost::rigid(Mm(380.0), Mm(100.0), Mm(280.0), Mm(0.0), Mm(42.0)).unwrap();
+    let post = Seatpost::rigid(
+        Mm::from_const(380.0),
+        Mm::from_const(100.0),
+        Mm::from_const(280.0),
+        Mm::from_const(0.0),
+        Mm::from_const(42.0),
+    )
+    .unwrap();
     let saddle = test_saddle();
     let bar = test_bar();
-    let stems = vec![Stem::new(Mm(40.0), Mm(80.0), Deg(0.0)).unwrap()];
+    let stems = vec![
+        Stem::new(
+            Mm::from_const(40.0),
+            Mm::from_const(80.0),
+            Deg::from_const(0.0),
+        )
+        .unwrap(),
+    ];
     let oval = test_oval();
-    let reach =
-        FramesetReach::new(frameset, post, saddle, Deg(5.0), bar, &stems, Mm(1.0), oval).unwrap();
+    let reach = FramesetReach::new(
+        frameset,
+        post,
+        saddle,
+        Deg::from_const(5.0),
+        bar,
+        &stems,
+        Mm::from_const(1.0),
+        oval,
+    )
+    .unwrap();
 
     // Place a known reachable build at 160 mm insertion, 0 mm rail, 0 mm spacers.
     // Since spacers >= 0 only move the grip up-and-rearward, putting the target grip
@@ -225,23 +271,24 @@ fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
         stems[0],
         bar,
         BuildSettings {
-            insertion: Mm(160.0),
-            rail_offset: Mm(0.0),
-            dynamic_rail_pitch: Deg(5.0),
-            spacers: Mm(0.0),
+            insertion: Mm::from_const(160.0),
+            rail_offset: Mm::from_const(0.0),
+            dynamic_rail_pitch: Deg::from_const(5.0),
+            spacers: Mm::from_const(0.0),
         },
     )
     .unwrap()
     .place_dynamic();
     let brp0 = build0.brp.origin();
-    let grip_edge = build0.hand_grip.origin() + Vector::new(Mm(9.5), Mm(0.0));
+    let grip_edge =
+        build0.hand_grip.origin() + Vector::new(Mm::from_const(9.5), Mm::from_const(0.0));
 
     let coupled = FitTarget::coupled_from_points(brp0, grip_edge)
         .unwrap()
-        .shift_brp_angle(Deg(0.4));
+        .shift_brp_angle(Deg::from_const(0.4));
     let fixed = FitTarget::fixed_from_points(brp0, grip_edge)
         .unwrap()
-        .shift_brp_angle(Deg(0.4));
+        .shift_brp_angle(Deg::from_const(0.4));
 
     assert!(matches!(
         reach.evaluate(fixed),
@@ -267,28 +314,28 @@ proptest! {
     ) {
         let frame = test_frame(reach, stack, hta, sta);
         let fork = Fork::suspension(
-            Mm(514.5),
-            Mm(44.0),
-            Mm(110.0),
+            Mm::from_const(514.5),
+            Mm::from_const(44.0),
+            Mm::from_const(110.0),
             SagPct::new(15.0).unwrap(),
             Steerer::Tapered,
         ).unwrap();
         let frameset = Frameset::mate(
             frame,
             frame.default_lower_cup(),
-            Mm(6.0),
-            Mm(30.0),
+            Mm::from_const(6.0),
+            Mm::from_const(30.0),
             fork,
-            Mm(372.0),
+            Mm::from_const(372.0),
         ).unwrap();
         let post = Seatpost::linkage(
-            Mm(350.0),
-            Mm(100.0),
-            Mm(260.0),
-            Mm(7.0),
-            Mm(44.0),
-            Mm(-4.3),
-            Mm(5.5),
+            Mm::from_const(350.0),
+            Mm::from_const(100.0),
+            Mm::from_const(260.0),
+            Mm::from_const(7.0),
+            Mm::from_const(44.0),
+            Mm::from_const(-4.3),
+            Mm::from_const(5.5),
         ).unwrap();
         let saddle = test_saddle();
         let bar = test_bar();
@@ -302,10 +349,10 @@ proptest! {
             stems[stem_idx],
             bar,
             BuildSettings {
-                insertion: Mm(insertion),
-                rail_offset: Mm(rail_offset),
-                dynamic_rail_pitch: Deg(5.0),
-                spacers: Mm(spacers as f64),
+                insertion: Mm::try_new(insertion).unwrap(),
+                rail_offset: Mm::try_new(rail_offset).unwrap(),
+                dynamic_rail_pitch: Deg::from_const(5.0),
+                spacers: Mm::try_new(spacers as f64).unwrap(),
             },
         ).unwrap().place_dynamic();
 
@@ -318,10 +365,10 @@ proptest! {
             frameset,
             post,
             saddle,
-            Deg(5.0),
+            Deg::from_const(5.0),
             bar,
             &stems,
-            Mm(1.0),
+            Mm::from_const(1.0),
             oval,
         ).unwrap();
 
@@ -338,16 +385,18 @@ proptest! {
                     frameset,
                     post,
                     saddle,
-                    Stem::new(Mm(40.0), stem_length, stem_angle).unwrap(),
+                    Stem::new(Mm::from_const(40.0), stem_length, stem_angle).unwrap(),
                     bar,
                     BuildSettings {
                         insertion: solved_ins,
                         rail_offset: solved_rail,
-                        dynamic_rail_pitch: Deg(5.0),
+                        dynamic_rail_pitch: Deg::from_const(5.0),
                         spacers: solved_sp,
                     },
                 ).unwrap().place_dynamic();
-                prop_assert!(rebuilt.brp.origin().distance_to(target.brp_point()).0 < 1e-9);
+                prop_assert!(
+                    rebuilt.brp.origin().distance_to(target.brp_point()).value() < 1e-9
+                );
                 let actual_r = oval.normalized_radius(target.grip_point(), rebuilt.hand_grip.origin());
                 prop_assert!((actual_r - grip_oval_r).abs() < 1e-9);
                 prop_assert!(actual_r <= 1e-9);

@@ -28,22 +28,16 @@ impl StemSpec {
         length: Sourced<Mm>,
         angle: Sourced<Deg>,
     ) -> Result<Self, BikeError> {
-        if !clamp_height.value.is_finite() || clamp_height.value.0 <= 0.0 {
+        if clamp_height.value <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "stem clamp height must be positive, got {}",
                 clamp_height.value
             )));
         }
-        if !length.value.is_finite() || length.value.0 <= 0.0 {
+        if length.value <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "stem length must be positive, got {}",
                 length.value
-            )));
-        }
-        if !angle.value.is_finite() {
-            return Err(BikeError::InvalidInput(format!(
-                "stem angle must be finite, got {}",
-                angle.value
             )));
         }
         Ok(Self {
@@ -68,19 +62,22 @@ impl StemSpec {
 pub fn features(spec: &StemSpec) -> Features {
     let clamp_height = spec.clamp_height.value;
     let bar_clamp = Pose::<PartLocal>::new(
-        Point::new(Mm::ZERO, Mm(clamp_height.0 / 2.0)),
+        Point::new(Mm::ZERO, clamp_height.checked_div(2.0).expect("finite")),
         Heading::new(spec.angle.value),
     )
     .advance(spec.length.value);
     Features::new(vec![
         Feature {
             name: FeatureName::SteererClampBottom,
-            pose: Pose::new(Point::origin(), Heading::new(Deg(90.0))),
+            pose: Pose::new(Point::origin(), Heading::new(Deg::from_const(90.0))),
             kind: FeatureKind::SteererClamp { clamp_height },
         },
         Feature {
             name: FeatureName::SteererClampTop,
-            pose: Pose::new(Point::new(Mm::ZERO, clamp_height), Heading::new(Deg(90.0))),
+            pose: Pose::new(
+                Point::new(Mm::ZERO, clamp_height),
+                Heading::new(Deg::from_const(90.0)),
+            ),
             kind: FeatureKind::SpacerSeat,
         },
         Feature {
@@ -148,9 +145,9 @@ mod tests {
 
     fn spec(length: f64, angle: f64) -> StemSpec {
         StemSpec::new(
-            Sourced::assumed(Mm(40.0)),
-            Sourced::assumed(Mm(length)),
-            Sourced::assumed(Deg(angle)),
+            Sourced::assumed(Mm::from_const(40.0)),
+            Sourced::assumed(Mm::try_new(length).unwrap()),
+            Sourced::assumed(Deg::try_new(angle).unwrap()),
         )
         .unwrap()
     }
@@ -158,21 +155,25 @@ mod tests {
     #[test]
     fn zero_degree_stem_points_square_to_the_steerer() {
         let bar = features(&spec(80.0, 0.0)).get(FeatureName::BarClamp).pose;
-        assert!((bar.origin().x().0 - 80.0).abs() < 1e-12);
-        assert!((bar.origin().y().0 - 20.0).abs() < 1e-12);
-        assert!(bar.heading().deg().0.abs() < 1e-12);
+        assert!((bar.origin().x().value() - 80.0).abs() < 1e-12);
+        assert!((bar.origin().y().value() - 20.0).abs() < 1e-12);
+        assert!(bar.heading().deg().value().abs() < 1e-12);
     }
 
     #[test]
     fn extension_mate_keeps_the_steerer_clamp_frame() {
         // In the steerer clamp's frame `+X` is up the steerer and `+Y` rearward.
-        let mate = Stem::new(Mm(40.0), Mm(80.0), Deg(0.0))
-            .unwrap()
-            .extension_mate();
+        let mate = Stem::new(
+            Mm::from_const(40.0),
+            Mm::from_const(80.0),
+            Deg::from_const(0.0),
+        )
+        .unwrap()
+        .extension_mate();
         let bar = mate.transform().pose_in_dst();
-        assert!((bar.origin().x().0 - 20.0).abs() < 1e-12);
-        assert!((bar.origin().y().0 + 80.0).abs() < 1e-12);
-        assert!((bar.heading().deg().0 + 90.0).abs() < 1e-12);
+        assert!((bar.origin().x().value() - 20.0).abs() < 1e-12);
+        assert!((bar.origin().y().value() + 80.0).abs() < 1e-12);
+        assert!((bar.heading().deg().value() + 90.0).abs() < 1e-12);
     }
 
     #[test]
@@ -183,7 +184,7 @@ mod tests {
         assert_eq!(
             clamp.kind,
             FeatureKind::SteererClamp {
-                clamp_height: Mm(40.0)
+                clamp_height: Mm::from_const(40.0)
             }
         );
     }
@@ -193,7 +194,7 @@ mod tests {
         let f = features(&spec(80.0, 6.0));
         let bottom = f.get(FeatureName::SteererClampBottom).pose;
         let top = f.get(FeatureName::SteererClampTop).pose;
-        assert_eq!(top.origin(), Point::new(Mm::ZERO, Mm(40.0)));
+        assert_eq!(top.origin(), Point::new(Mm::ZERO, Mm::from_const(40.0)));
         assert_eq!(top.heading(), bottom.heading());
         assert_eq!(
             f.get(FeatureName::SteererClampTop).kind,
@@ -203,10 +204,10 @@ mod tests {
 
     #[test]
     fn invalid_values_are_rejected() {
-        let ok = Sourced::assumed(Mm(40.0));
-        let angle = Sourced::assumed(Deg(0.0));
-        assert!(StemSpec::new(Sourced::assumed(Mm(0.0)), ok, angle).is_err());
-        assert!(StemSpec::new(ok, Sourced::assumed(Mm(-1.0)), angle).is_err());
-        assert!(StemSpec::new(ok, ok, Sourced::assumed(Deg(f64::NAN))).is_err());
+        let ok = Sourced::assumed(Mm::from_const(40.0));
+        let angle = Sourced::assumed(Deg::from_const(0.0));
+        assert!(StemSpec::new(Sourced::assumed(Mm::from_const(0.0)), ok, angle).is_err());
+        assert!(StemSpec::new(ok, Sourced::assumed(Mm::from_const(-1.0)), angle).is_err());
+        assert!(Deg::try_new(f64::NAN).is_err());
     }
 }

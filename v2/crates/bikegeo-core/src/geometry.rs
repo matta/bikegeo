@@ -1,6 +1,7 @@
 use std::marker::PhantomData;
 use std::ops::{Add, Neg, Sub};
 
+use crate::error::BikeError;
 use crate::units::{Deg, LoadState, Mm};
 
 // Phantom coordinate-space markers.
@@ -64,7 +65,11 @@ impl<S> Heading<S> {
 
     #[inline]
     pub fn turn(self, delta: Deg) -> Self {
-        Self::new(self.deg + delta)
+        Self::new(
+            self.deg
+                .checked_add(delta)
+                .expect("Heading::turn overflowed to non-finite"),
+        )
     }
 }
 
@@ -72,7 +77,9 @@ impl<S> Sub for Heading<S> {
     type Output = Deg;
     #[inline]
     fn sub(self, other: Self) -> Deg {
-        self.deg - other.deg
+        self.deg
+            .checked_sub(other.deg)
+            .expect("Heading::sub overflowed to non-finite")
     }
 }
 
@@ -102,8 +109,8 @@ impl<S> Point<S> {
     #[inline]
     pub const fn new(x: Mm, y: Mm) -> Self {
         Self {
-            x: x.0,
-            y: y.0,
+            x: x.value(),
+            y: y.value(),
             _space: PhantomData,
         }
     }
@@ -119,17 +126,12 @@ impl<S> Point<S> {
 
     #[inline]
     pub const fn x(self) -> Mm {
-        Mm(self.x)
+        Mm::from_const(self.x)
     }
 
     #[inline]
     pub const fn y(self) -> Mm {
-        Mm(self.y)
-    }
-
-    #[inline]
-    pub fn is_finite(self) -> bool {
-        self.x.is_finite() && self.y.is_finite()
+        Mm::from_const(self.y)
     }
 
     #[inline]
@@ -139,7 +141,7 @@ impl<S> Point<S> {
 
     #[inline]
     pub fn vertical_offset_to(self, other: Self) -> Mm {
-        Mm(other.y - self.y)
+        Mm::try_new(other.y - self.y).expect("vertical_offset_to overflowed to non-finite")
     }
 
     #[inline]
@@ -204,8 +206,8 @@ impl<S> Vector<S> {
     #[inline]
     pub const fn new(dx: Mm, dy: Mm) -> Self {
         Self {
-            dx: dx.0,
-            dy: dy.0,
+            dx: dx.value(),
+            dy: dy.value(),
             _space: PhantomData,
         }
     }
@@ -213,31 +215,32 @@ impl<S> Vector<S> {
     #[inline]
     pub fn along(heading: Heading<S>, length: Mm) -> Self {
         let (sin, cos) = heading.deg().sin_cos();
+        let dx = length.value() * cos;
+        let dy = length.value() * sin;
+        assert!(
+            dx.is_finite() && dy.is_finite(),
+            "Vector::along overflowed to non-finite"
+        );
         Self {
-            dx: length.0 * cos,
-            dy: length.0 * sin,
+            dx,
+            dy,
             _space: PhantomData,
         }
     }
 
     #[inline]
     pub const fn dx(self) -> Mm {
-        Mm(self.dx)
+        Mm::from_const(self.dx)
     }
 
     #[inline]
     pub const fn dy(self) -> Mm {
-        Mm(self.dy)
-    }
-
-    #[inline]
-    pub fn is_finite(self) -> bool {
-        self.dx.is_finite() && self.dy.is_finite()
+        Mm::from_const(self.dy)
     }
 
     #[inline]
     pub fn norm(self) -> Mm {
-        Mm(self.dx.hypot(self.dy))
+        Mm::try_new(self.dx.hypot(self.dy)).expect("Vector::norm overflowed to non-finite")
     }
 
     #[inline]
@@ -250,12 +253,16 @@ impl<S> Vector<S> {
     }
 
     #[inline]
+    pub fn try_scale(self, factor: f64) -> Result<Self, BikeError> {
+        let dx = Mm::try_new(self.dx * factor)?;
+        let dy = Mm::try_new(self.dy * factor)?;
+        Ok(Self::new(dx, dy))
+    }
+
+    #[inline]
     pub fn scale(self, factor: f64) -> Self {
-        Self {
-            dx: self.dx * factor,
-            dy: self.dy * factor,
-            _space: PhantomData,
-        }
+        self.try_scale(factor)
+            .expect("Vector::scale produced non-finite component")
     }
 
     #[inline]
@@ -280,13 +287,16 @@ impl<S> Vector<S> {
 
     /// Decomposes `self` as `a * dir(heading_a) + b * dir(heading_b)`.
     pub fn decompose_along(self, heading_a: Heading<S>, heading_b: Heading<S>) -> Option<(Mm, Mm)> {
-        let dir_a = Self::along(heading_a, Mm(1.0));
-        let dir_b = Self::along(heading_b, Mm(1.0));
+        let dir_a = Self::along(heading_a, Mm::from_const(1.0));
+        let dir_b = Self::along(heading_b, Mm::from_const(1.0));
         let den = dir_a.cross(dir_b);
         if den.abs() < 1e-12 {
             return None;
         }
-        Some((Mm(self.cross(dir_b) / den), Mm(dir_a.cross(self) / den)))
+        Some((
+            Mm::try_new(self.cross(dir_b) / den).ok()?,
+            Mm::try_new(dir_a.cross(self) / den).ok()?,
+        ))
     }
 }
 
@@ -500,7 +510,10 @@ impl<From, To> Transform<From, To> {
             ty: outer.ty + outer.sin * self.tx + outer.cos * self.ty,
             cos: outer.cos * self.cos - outer.sin * self.sin,
             sin: outer.sin * self.cos + outer.cos * self.sin,
-            rot_deg: self.rot_deg + outer.rot_deg,
+            rot_deg: self
+                .rot_deg
+                .checked_add(outer.rot_deg)
+                .expect("Transform::compose rotation overflowed to non-finite"),
             _spaces: PhantomData,
         }
     }
@@ -550,14 +563,22 @@ impl<From, To> Transform<From, To> {
     pub fn apply_pose(self, p: Pose<From>) -> Pose<To> {
         Pose::new(
             self.apply_point(p.origin()),
-            Heading::new(p.heading().deg() + self.rot_deg),
+            Heading::new(
+                p.heading()
+                    .deg()
+                    .checked_add(self.rot_deg)
+                    .expect("Transform::apply_pose rotation overflowed to non-finite"),
+            ),
         )
     }
 
     #[inline]
     pub fn pose_in_dst(self) -> Pose<To> {
         Pose::new(
-            Point::new(Mm(self.tx), Mm(self.ty)),
+            Point::new(
+                Mm::try_new(self.tx).expect("Transform tx must be finite"),
+                Mm::try_new(self.ty).expect("Transform ty must be finite"),
+            ),
             Heading::new(self.rot_deg),
         )
     }
@@ -571,11 +592,14 @@ impl<From, To> Transform<From, To> {
 /// Length of the remaining leg of a right triangle given hypotenuse and other leg.
 #[inline]
 pub fn right_triangle_leg(hypotenuse: Mm, other_leg: Mm) -> Mm {
-    Mm((hypotenuse.0 * hypotenuse.0 - other_leg.0 * other_leg.0).sqrt())
+    let h = hypotenuse.value();
+    let leg = other_leg.value();
+    Mm::try_new((h * h - leg * leg).sqrt()).expect("right_triangle_leg produced non-finite length")
 }
 
 /// Perpendicular deflection over an orthogonal span at `angle` (`span * tan(angle)`).
 #[inline]
 pub fn deflection_over_span(span: Mm, angle: Deg) -> Mm {
-    Mm(span.0 * angle.tan())
+    Mm::try_new(span.value() * angle.tan())
+        .expect("deflection_over_span produced non-finite length")
 }

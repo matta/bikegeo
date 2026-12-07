@@ -66,7 +66,7 @@ impl Viewport {
     }
 
     fn px(&self, pt: Point<DynamicWorld>) -> (f64, f64) {
-        self.px_xy(pt.x().0, pt.y().0)
+        self.px_xy(pt.x().value(), pt.y().value())
     }
 
     fn px_xy(&self, wx: f64, wy: f64) -> (f64, f64) {
@@ -98,31 +98,31 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         svg,
         r##"  <text x="36" y="54" font-size="12" fill="#4b5563">State: {} · Units: mm / deg · BRP height R = {:.1} mm · Target HandGrip = ({:.1}, {:.1}) mm</text>"##,
         escape_xml(scene.load_state_label),
-        scene.brp_height.0,
-        scene.target_grip.x().0,
-        scene.target_grip.y().0
+        scene.brp_height.value(),
+        scene.target_grip.x().value(),
+        scene.target_grip.y().value()
     );
 
     // Left full-bike viewport + right zoomed BRP viewport
     let full_vp = Viewport::from_bounds(44.0, 74.0, 620.0, 560.0, -520.0, 780.0, -40.0, 860.0);
 
-    let mut zoom_min_x = scene.uncertainty_center.x().0;
-    let mut zoom_max_x = scene.uncertainty_center.x().0;
-    let mut zoom_min_y = scene.uncertainty_center.y().0;
-    let mut zoom_max_y = scene.uncertainty_center.y().0;
+    let mut zoom_min_x = scene.uncertainty_center.x().value();
+    let mut zoom_max_x = scene.uncertainty_center.x().value();
+    let mut zoom_min_y = scene.uncertainty_center.y().value();
+    let mut zoom_max_y = scene.uncertainty_center.y().value();
     for f in &scene.frames {
         for c in f.brp_corners {
-            zoom_min_x = zoom_min_x.min(c.x().0);
-            zoom_max_x = zoom_max_x.max(c.x().0);
-            zoom_min_y = zoom_min_y.min(c.y().0);
-            zoom_max_y = zoom_max_y.max(c.y().0);
+            zoom_min_x = zoom_min_x.min(c.x().value());
+            zoom_max_x = zoom_max_x.max(c.x().value());
+            zoom_min_y = zoom_min_y.min(c.y().value());
+            zoom_max_y = zoom_max_y.max(c.y().value());
         }
     }
     for lm in &scene.landmarks {
-        zoom_min_x = zoom_min_x.min(lm.point.x().0);
-        zoom_max_x = zoom_max_x.max(lm.point.x().0);
-        zoom_min_y = zoom_min_y.min(lm.point.y().0);
-        zoom_max_y = zoom_max_y.max(lm.point.y().0);
+        zoom_min_x = zoom_min_x.min(lm.point.x().value());
+        zoom_max_x = zoom_max_x.max(lm.point.x().value());
+        zoom_min_y = zoom_min_y.min(lm.point.y().value());
+        zoom_max_y = zoom_max_y.max(lm.point.y().value());
     }
     let zoom_pad = 18.0;
     let zoom_vp = Viewport::from_bounds(
@@ -232,10 +232,10 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
 
     // Target HandGrip + acceptance GripOval in full view
     let (gx, gy) = full_vp.px(scene.target_grip);
-    let oval_rx = scene.grip_oval.semi_major.0 * full_vp.scale;
-    let oval_ry = scene.grip_oval.semi_minor.0 * full_vp.scale;
+    let oval_rx = scene.grip_oval.semi_major.value() * full_vp.scale;
+    let oval_ry = scene.grip_oval.semi_minor.value() * full_vp.scale;
     // SVG Y is downward, so CCW math heading rotates clockwise by -heading in SVG coords.
-    let oval_rot_svg = -scene.grip_oval.major_axis_heading.deg().0;
+    let oval_rot_svg = -scene.grip_oval.major_axis_heading.deg().value();
     let _ = writeln!(
         svg,
         r##"    <ellipse cx="{gx:.2}" cy="{gy:.2}" rx="{oval_rx:.2}" ry="{oval_ry:.2}" transform="rotate({oval_rot_svg:.2} {gx:.2} {gy:.2})" fill="#111827" fill-opacity="0.08" stroke="#111827" stroke-width="1.5"/>"##
@@ -255,8 +255,8 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         r##"    <text x="{:.2}" y="{:.2}" font-size="10" fill="#374151">({:.1}, {:.1}) mm</text>"##,
         gx - 115.0,
         gy - 15.0,
-        scene.target_grip.x().0,
-        scene.target_grip.y().0
+        scene.target_grip.x().value(),
+        scene.target_grip.y().value()
     );
 
     draw_brp_elements(&mut svg, scene, &full_vp, false);
@@ -350,7 +350,7 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         svg,
         r##"  <text x="{:.2}" y="{note_y:.2}" font-size="11" fill="#4b5563">Constant BRP height arc (R = {:.1} mm)</text>"##,
         leg_x + 34.0,
-        scene.brp_height.0
+        scene.brp_height.value()
     );
     let ell_y = note_y + 20.0;
     let _ = writeln!(
@@ -363,8 +363,8 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         svg,
         r##"  <text x="{:.2}" y="{ell_y:.2}" font-size="11" fill="#4b5563">1σ / 2σ survey BRP uncertainty (±{:.2}, ±{:.2} mm)</text>"##,
         leg_x + 34.0,
-        scene.sigma_brp_x.0,
-        scene.sigma_brp_y.0
+        scene.sigma_brp_x.value(),
+        scene.sigma_brp_y.value()
     );
     let grip_y = ell_y + 20.0;
     let _ = writeln!(
@@ -383,8 +383,8 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         svg,
         r##"  <text x="{:.2}" y="{grip_y:.2}" font-size="11" fill="#4b5563">Target HandGrip: ({:.1}, {:.1}) mm</text>"##,
         leg_x + 34.0,
-        scene.target_grip.x().0,
-        scene.target_grip.y().0
+        scene.target_grip.x().value(),
+        scene.target_grip.y().value()
     );
 
     let _ = writeln!(svg, "</svg>");
@@ -413,10 +413,10 @@ fn draw_brp_elements(svg: &mut String, scene: &OverlayScene, vp: &Viewport, draw
     // Constant-height BRP arc across [68°..78°] BRP angle
     let mut arc_pts = Vec::new();
     for step in 0..=80 {
-        let sa = BrpAngle(68.0 + (step as f64) * 0.125);
+        let sa = BrpAngle::try_new(68.0 + (step as f64) * 0.125).expect("step is finite");
         let h = sa.to_ccw_heading().to_radians();
-        let wx = scene.brp_height.0 * h.cos();
-        let wy = scene.brp_height.0 * h.sin();
+        let wx = scene.brp_height.value() * h.cos();
+        let wy = scene.brp_height.value() * h.sin();
         let (px, py) = vp.px_xy(wx, wy);
         arc_pts.push(format!("{px:.2},{py:.2}"));
     }
@@ -429,8 +429,8 @@ fn draw_brp_elements(svg: &mut String, scene: &OverlayScene, vp: &Viewport, draw
     // 1σ and 2σ survey uncertainty ellipses around uncertainty_center
     let (ux, uy) = vp.px(scene.uncertainty_center);
     for (k, opacity) in [(2.0, "0.6"), (1.0, "0.95")] {
-        let rx = scene.sigma_brp_x.0 * k * vp.scale;
-        let ry = scene.sigma_brp_y.0 * k * vp.scale;
+        let rx = scene.sigma_brp_x.value() * k * vp.scale;
+        let ry = scene.sigma_brp_y.value() * k * vp.scale;
         let _ = writeln!(
             svg,
             r##"    <ellipse cx="{ux:.2}" cy="{uy:.2}" rx="{rx:.2}" ry="{ry:.2}" fill="none" stroke="#dc2626" stroke-opacity="{opacity}" stroke-width="1.4" stroke-dasharray="3 2"/>"##
@@ -452,7 +452,7 @@ fn draw_brp_elements(svg: &mut String, scene: &OverlayScene, vp: &Viewport, draw
                 lx + 8.0,
                 ly + dy,
                 escape_xml(&lm.label),
-                lm.brp_angle.0
+                lm.brp_angle.value()
             );
         }
     }
@@ -478,7 +478,7 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     let _ = writeln!(
         svg,
         r##"  <text x="40" y="54" font-size="12" fill="#4b5563">State: DynamicWorld · Units: mm / deg · Fixed BRP height = {:.1} mm</text>"##,
-        scene.brp_height.0
+        scene.brp_height.value()
     );
 
     let plot_x0 = 84.0;
@@ -486,15 +486,23 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     let plot_w = 820.0;
     let plot_h = 390.0;
 
-    let min_a2c = scene.a2c_range.0.0;
-    let max_a2c = scene.a2c_range.1.0;
+    let min_a2c = scene.a2c_range.0.value();
+    let max_a2c = scene.a2c_range.1.value();
 
-    let mut min_sa = scene.target_angle_band.0.0.min(scene.target_angle_band.1.0);
-    let mut max_sa = scene.target_angle_band.0.0.max(scene.target_angle_band.1.0);
+    let mut min_sa = scene
+        .target_angle_band
+        .0
+        .value()
+        .min(scene.target_angle_band.1.value());
+    let mut max_sa = scene
+        .target_angle_band
+        .0
+        .value()
+        .max(scene.target_angle_band.1.value());
     for c in &scene.curves {
         for s in &c.samples {
-            min_sa = min_sa.min(s.min_brp_angle.0);
-            max_sa = max_sa.max(s.max_brp_angle.0);
+            min_sa = min_sa.min(s.min_brp_angle.value());
+            max_sa = max_sa.max(s.max_brp_angle.value());
         }
     }
     let y_min = (min_sa - 0.35).floor();
@@ -547,8 +555,16 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     }
 
     // Target BRP-angle band (460 mm to 455 mm)
-    let band_lo = scene.target_angle_band.0.0.min(scene.target_angle_band.1.0);
-    let band_hi = scene.target_angle_band.0.0.max(scene.target_angle_band.1.0);
+    let band_lo = scene
+        .target_angle_band
+        .0
+        .value()
+        .min(scene.target_angle_band.1.value());
+    let band_hi = scene
+        .target_angle_band
+        .0
+        .value()
+        .max(scene.target_angle_band.1.value());
     let (_, by_hi) = to_px(min_a2c, band_hi);
     let (_, by_lo) = to_px(min_a2c, band_lo);
     let _ = writeln!(
@@ -577,8 +593,8 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     let mut visible_markers: Vec<(f64, &str)> = scene
         .fork_markers
         .iter()
-        .filter(|m| m.dynamic_a2c.0 >= min_a2c && m.dynamic_a2c.0 <= max_a2c)
-        .map(|m| (to_px(m.dynamic_a2c.0, y_min).0, m.label.as_str()))
+        .filter(|m| m.dynamic_a2c.value() >= min_a2c && m.dynamic_a2c.value() <= max_a2c)
+        .map(|m| (to_px(m.dynamic_a2c.value(), y_min).0, m.label.as_str()))
         .collect();
     visible_markers.sort_by(|a, b| a.0.total_cmp(&b.0));
 
@@ -617,8 +633,8 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
         let mut top_pts = Vec::with_capacity(curve.samples.len());
         let mut bot_pts = Vec::with_capacity(curve.samples.len());
         for s in &curve.samples {
-            let (tx, ty) = to_px(s.dynamic_a2c.0, s.max_brp_angle.0);
-            let (bx, by) = to_px(s.dynamic_a2c.0, s.min_brp_angle.0);
+            let (tx, ty) = to_px(s.dynamic_a2c.value(), s.max_brp_angle.value());
+            let (bx, by) = to_px(s.dynamic_a2c.value(), s.min_brp_angle.value());
             top_pts.push(format!("{tx:.2},{ty:.2}"));
             bot_pts.push(format!("{bx:.2},{by:.2}"));
             poly_pts.push(format!("{tx:.2},{ty:.2}"));
@@ -680,7 +696,7 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
 fn feature_kind_label(kind: FeatureKind) -> String {
     match kind {
         FeatureKind::SteererClamp { clamp_height } => {
-            format!("steerer clamp, {:.1} mm tall", clamp_height.0)
+            format!("steerer clamp, {:.1} mm tall", clamp_height.value())
         }
         FeatureKind::BarClamp => "bar clamp".to_string(),
         FeatureKind::SpacerSeat => "spacer seat".to_string(),
@@ -691,20 +707,22 @@ fn feature_kind_label(kind: FeatureKind) -> String {
             max_insertion,
         } => format!(
             "seat tube bore, insert {:.0}-{:.0} mm",
-            min_insertion.0, max_insertion.0
+            min_insertion.value(),
+            max_insertion.value()
         ),
         FeatureKind::SeatpostShaft {
             min_insertion,
             max_insertion,
         } => format!(
             "seatpost shaft, insert {:.0}-{:.0} mm",
-            min_insertion.0, max_insertion.0
+            min_insertion.value(),
+            max_insertion.value()
         ),
         FeatureKind::RailCradle { clamp_length } => {
-            format!("rail cradle, {:.0} mm clamp", clamp_length.0)
+            format!("rail cradle, {:.0} mm clamp", clamp_length.value())
         }
         FeatureKind::SaddleRails { rail_length } => {
-            format!("saddle rails, {:.0} mm", rail_length.0)
+            format!("saddle rails, {:.0} mm", rail_length.value())
         }
         FeatureKind::ClampedBar => "clamped bar".to_string(),
         FeatureKind::LowerCupInBore { standard } => format!("{standard:?} cup in head tube bore"),
@@ -728,10 +746,10 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
     let (mut min_x, mut max_x, mut min_y, mut max_y) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     for f in features.iter() {
         let p = f.pose.origin();
-        min_x = min_x.min(p.x().0);
-        max_x = max_x.max(p.x().0);
-        min_y = min_y.min(p.y().0);
-        max_y = max_y.max(p.y().0);
+        min_x = min_x.min(p.x().value());
+        max_x = max_x.max(p.x().value());
+        min_y = min_y.min(p.y().value());
+        max_y = max_y.max(p.y().value());
     }
     let vp = Viewport::from_bounds(
         40.0,
@@ -783,14 +801,14 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
     let mut placed: Vec<(f64, f64, f64, f64)> = Vec::new();
     for f in features.iter() {
         let p = f.pose.origin();
-        let (x, y) = vp.px_xy(p.x().0, p.y().0);
+        let (x, y) = vp.px_xy(p.x().value(), p.y().value());
         let (s, c) = f.pose.heading().deg().sin_cos();
         let detail = format!(
             "{} · ({:.1}, {:.1}) · {:.1}°",
             feature_kind_label(f.kind),
-            p.x().0,
-            p.y().0,
-            f.pose.heading().deg().0
+            p.x().value(),
+            p.y().value(),
+            f.pose.heading().deg().value()
         );
         let (hx, hy) = (x + c * ARROW_PX, y - s * ARROW_PX);
         let _ = writeln!(

@@ -31,20 +31,15 @@ pub struct SaddleSpec {
 
 impl SaddleSpec {
     pub fn new(m: SaddleMeasurements) -> Result<Self, BikeError> {
-        if !m.rail_center_to_brp.value.is_finite()
-            || !m.rail_center_to_sit_bones.value.is_finite()
-            || !m.rail_to_brp_height.value.is_finite()
-            || m.rail_to_brp_height.value.0 < 0.0
-            || !m.sit_bones_elevation.value.is_finite()
-            || !m.rail_length.value.is_finite()
-            || m.rail_length.value.0 <= 0.0
-            || !m.nose_x.value.is_finite()
-            || !m.tail_x.value.is_finite()
-            || m.nose_x.value.0 <= m.tail_x.value.0
-            || !m.level_rail_pitch.value.is_finite()
+        if m.rail_to_brp_height.value < Mm::ZERO
+            || m.rail_length.value <= Mm::ZERO
+            || m.nose_x.value <= m.tail_x.value
         {
             return Err(BikeError::InvalidInput("invalid saddle dimensions".into()));
         }
+        m.rail_to_brp_height
+            .value
+            .checked_add(m.sit_bones_elevation.value)?;
         Ok(Self { m })
     }
 
@@ -75,7 +70,9 @@ pub fn features(spec: &SaddleSpec) -> Features {
             name: FeatureName::SitBones,
             pose: at(
                 spec.rail_center_to_sit_bones.value,
-                brp_height + spec.sit_bones_elevation.value,
+                brp_height
+                    .checked_add(spec.sit_bones_elevation.value)
+                    .expect("validated saddle sit bones height is finite"),
             ),
             kind: FeatureKind::Landmark,
         },
@@ -118,13 +115,13 @@ impl Saddle {
 
     pub fn rail_offset_limit(&self, clamp_length: Mm) -> Result<Mm, BikeError> {
         let rail_length = self.rail_length();
-        let limit = (rail_length.0 - clamp_length.0) / 2.0;
-        if !limit.is_finite() || limit < 0.0 {
+        let limit = rail_length.checked_sub(clamp_length)?.checked_div(2.0)?;
+        if limit < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "seatpost clamp length ({clamp_length}) exceeds saddle rail length ({rail_length})"
             )));
         }
-        Ok(Mm(limit))
+        Ok(limit)
     }
 }
 
@@ -135,14 +132,14 @@ mod tests {
     fn sqlab() -> SaddleMeasurements {
         let a = Sourced::assumed;
         SaddleMeasurements {
-            rail_center_to_brp: a(Mm(20.0)),
-            rail_center_to_sit_bones: a(Mm(-47.0)),
-            rail_to_brp_height: a(Mm(37.25)),
-            sit_bones_elevation: a(Mm(12.75)),
-            rail_length: a(Mm(60.0)),
-            nose_x: a(Mm(148.0)),
-            tail_x: a(Mm(-127.0)),
-            level_rail_pitch: Sourced::assumed(Deg(5.0)),
+            rail_center_to_brp: a(Mm::from_const(20.0)),
+            rail_center_to_sit_bones: a(Mm::from_const(-47.0)),
+            rail_to_brp_height: a(Mm::from_const(37.25)),
+            sit_bones_elevation: a(Mm::from_const(12.75)),
+            rail_length: a(Mm::from_const(60.0)),
+            nose_x: a(Mm::from_const(148.0)),
+            tail_x: a(Mm::from_const(-127.0)),
+            level_rail_pitch: Sourced::assumed(Deg::from_const(5.0)),
         }
     }
 
@@ -151,32 +148,35 @@ mod tests {
         let f = features(&SaddleSpec::new(sqlab()).unwrap());
         assert_eq!(
             f.get(FeatureName::Brp).pose.origin(),
-            Point::new(Mm(20.0), Mm(37.25))
+            Point::new(Mm::from_const(20.0), Mm::from_const(37.25))
         );
         assert_eq!(
             f.get(FeatureName::SitBones).pose.origin(),
-            Point::new(Mm(-47.0), Mm(50.0))
+            Point::new(Mm::from_const(-47.0), Mm::from_const(50.0))
         );
     }
 
     #[test]
     fn rail_offset_limit_is_half_the_spare_rail() {
         let saddle = Saddle::from_spec(SaddleSpec::new(sqlab()).unwrap());
-        assert_eq!(saddle.rail_offset_limit(Mm(44.0)).unwrap(), Mm(8.0));
-        assert!(saddle.rail_offset_limit(Mm(61.0)).is_err());
+        assert_eq!(
+            saddle.rail_offset_limit(Mm::from_const(44.0)).unwrap(),
+            Mm::from_const(8.0)
+        );
+        assert!(saddle.rail_offset_limit(Mm::from_const(61.0)).is_err());
     }
 
     #[test]
     fn invalid_values_are_rejected() {
         let a = Sourced::assumed;
         let mut m = sqlab();
-        m.nose_x = a(Mm(-200.0));
+        m.nose_x = a(Mm::from_const(-200.0));
         assert!(SaddleSpec::new(m).is_err());
         let mut m = sqlab();
-        m.rail_length = a(Mm(0.0));
+        m.rail_length = a(Mm::from_const(0.0));
         assert!(SaddleSpec::new(m).is_err());
         let mut m = sqlab();
-        m.rail_to_brp_height = a(Mm(-1.0));
+        m.rail_to_brp_height = a(Mm::from_const(-1.0));
         assert!(SaddleSpec::new(m).is_err());
     }
 }

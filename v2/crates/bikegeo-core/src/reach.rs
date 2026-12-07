@@ -75,19 +75,22 @@ impl BrpParallelogram {
     pub fn solve_unclamped(&self, target: Point<DynamicWorld>) -> Option<(Mm, Mm)> {
         let (d_ins, d_rail) =
             (target - self.origin).decompose_along(self.ins_heading, self.rail_heading)?;
-        Some((self.ins_range.0 + d_ins, self.rail_range.0 + d_rail))
+        Some((
+            self.ins_range.0.checked_add(d_ins).ok()?,
+            self.rail_range.0.checked_add(d_rail).ok()?,
+        ))
     }
 
     pub fn solve_exact(&self, target: Point<DynamicWorld>) -> Option<(Mm, Mm)> {
         let (ins, rail) = self.solve_unclamped(target)?;
-        if ins.0 >= self.ins_range.0.0 - FIT_BOUND_TOL_MM
-            && ins.0 <= self.ins_range.1.0 + FIT_BOUND_TOL_MM
-            && rail.0 >= self.rail_range.0.0 - FIT_BOUND_TOL_MM
-            && rail.0 <= self.rail_range.1.0 + FIT_BOUND_TOL_MM
+        if ins.value() >= self.ins_range.0.value() - FIT_BOUND_TOL_MM
+            && ins.value() <= self.ins_range.1.value() + FIT_BOUND_TOL_MM
+            && rail.value() >= self.rail_range.0.value() - FIT_BOUND_TOL_MM
+            && rail.value() <= self.rail_range.1.value() + FIT_BOUND_TOL_MM
         {
             Some((
-                Mm(ins.0.clamp(self.ins_range.0.0, self.ins_range.1.0)),
-                Mm(rail.0.clamp(self.rail_range.0.0, self.rail_range.1.0)),
+                ins.clamp(self.ins_range.0, self.ins_range.1),
+                rail.clamp(self.rail_range.0, self.rail_range.1),
             ))
         } else {
             None
@@ -102,39 +105,39 @@ impl BrpParallelogram {
         let Some((ins, rail)) = self.solve_unclamped(target) else {
             return false;
         };
-        ins.0 >= self.ins_range.0.0
-            && ins.0 <= self.ins_range.1.0
-            && rail.0 >= self.rail_range.0.0
-            && rail.0 <= self.rail_range.1.0
+        ins >= self.ins_range.0
+            && ins <= self.ins_range.1
+            && rail >= self.rail_range.0
+            && rail <= self.rail_range.1
     }
 
     /// Exact analytical intersection between the BRP parallelogram and the
     /// circle centered at BB of radius `height`.
     pub fn intersect_height(&self, height: Mm) -> BrpArcReach {
-        let r = height.0;
-        if !r.is_finite() || r <= 0.0 {
+        let r = height.value();
+        if r <= 0.0 {
             return BrpArcReach::HeightOutOfRange { miss: height };
         }
         let roundoff = 4.0 * (r - f64::from_bits(r.to_bits() - 1));
         let bb = Point::<DynamicWorld>::origin();
         let ref_heading = (self.corners[0] - bb)
             .heading()
-            .unwrap_or_else(|| Heading::new(Deg(90.0)));
+            .unwrap_or_else(|| Heading::new(Deg::from_const(90.0)));
 
         let mut nearest = f64::INFINITY;
         let mut farthest = 0.0_f64;
         let mut crossings: Vec<f64> = Vec::new();
         let mut push_crossing = |radial: Vector<DynamicWorld>| {
             if let Some(h) = radial.heading() {
-                crossings.push((h - ref_heading).wrapped().0);
+                crossings.push((h - ref_heading).wrapped().value());
             }
         };
 
         for i in 0..4 {
             let start = self.corners[i] - bb;
             let end = self.corners[(i + 1) % 4] - bb;
-            let start_h = start.norm().0;
-            let end_h = end.norm().0;
+            let start_h = start.norm().value();
+            let end_h = end.norm().value();
             farthest = farthest.max(start_h);
             let start_on = (start_h - r).abs() <= roundoff;
             let end_on = (end_h - r).abs() <= roundoff;
@@ -142,20 +145,20 @@ impl BrpParallelogram {
                 push_crossing(start);
             }
             let edge = end - start;
-            let length = edge.norm().0;
+            let length = edge.norm().value();
             if length == 0.0 {
                 nearest = nearest.min(start_h);
                 continue;
             }
             let dir = edge.scale(1.0 / length);
             let proj = (-start).dot(dir);
-            let closest = (start + dir.scale(proj.clamp(0.0, length))).norm().0;
+            let closest = (start + dir.scale(proj.clamp(0.0, length))).norm().value();
             nearest = nearest.min(closest);
 
             if r < closest - roundoff || r > start_h.max(end_h) + roundoff {
                 continue;
             }
-            let line_dist = (start + dir.scale(proj)).norm().0;
+            let line_dist = (start + dir.scale(proj)).norm().value();
             let mut push_interior = |along: f64| {
                 if along > roundoff && along < length - roundoff {
                     push_crossing(start + dir.scale(along));
@@ -184,12 +187,12 @@ impl BrpParallelogram {
         }
         if r < nearest - roundoff {
             return BrpArcReach::HeightOutOfRange {
-                miss: Mm(r - nearest),
+                miss: Mm::try_new(r - nearest).expect("nearest is finite"),
             };
         }
         if r > farthest + roundoff {
             return BrpArcReach::HeightOutOfRange {
-                miss: Mm(r - farthest),
+                miss: Mm::try_new(r - farthest).expect("farthest is finite"),
             };
         }
 
@@ -208,7 +211,8 @@ impl BrpParallelogram {
                 } else {
                     next
                 };
-                let mid_heading = ref_heading.turn(Deg((before + after) / 2.0));
+                let mid_heading = ref_heading
+                    .turn(Deg::try_new((before + after) / 2.0).expect("crossings are finite"));
                 let midpoint = bb + Vector::along(mid_heading, height);
                 if self.contains_strict(midpoint) {
                     continue;
@@ -231,8 +235,14 @@ impl BrpParallelogram {
             }
         }
 
-        let min_heading = ref_heading.deg() + Deg(front_delta);
-        let max_heading = ref_heading.deg() + Deg(rear_delta);
+        let min_heading = ref_heading
+            .deg()
+            .checked_add(Deg::try_new(front_delta).expect("front_delta is finite"))
+            .expect("min_heading is finite");
+        let max_heading = ref_heading
+            .deg()
+            .checked_add(Deg::try_new(rear_delta).expect("rear_delta is finite"))
+            .expect("max_heading is finite");
         BrpArcReach::InRange {
             min_brp_angle: BrpAngle::from_ccw_heading(max_heading),
             max_brp_angle: BrpAngle::from_ccw_heading(min_heading),
@@ -290,30 +300,31 @@ impl CockpitReach {
                 "cockpit reach requires at least one stem".into(),
             ));
         }
-        if !spacer_step.is_finite() || spacer_step.0 <= 0.0 {
+        if spacer_step <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "spacer step must be positive, got {spacer_step}"
             )));
         }
-        if !grip_oval.semi_minor.is_finite()
-            || grip_oval.semi_minor.0 <= 0.0
-            || !grip_oval.semi_major.is_finite()
-            || grip_oval.semi_major.0 <= 0.0
-        {
+        if grip_oval.semi_minor <= Mm::ZERO || grip_oval.semi_major <= Mm::ZERO {
             return Err(BikeError::InvalidInput(
                 "grip oval semi-axes must be positive".into(),
             ));
         }
 
         let max_spacers = frameset.max_spacers();
-        let last_spacer_idx = if max_spacers.0 == 0.0 {
+        let last_spacer_idx = if max_spacers == Mm::ZERO {
             0
         } else {
-            let mut last = ((max_spacers.0 + FIT_BOUND_TOL_MM) / spacer_step.0).floor() as usize;
-            while last > 0 && (last as f64) * spacer_step.0 > max_spacers.0 + FIT_BOUND_TOL_MM {
+            let mut last =
+                ((max_spacers.value() + FIT_BOUND_TOL_MM) / spacer_step.value()).floor() as usize;
+            while last > 0
+                && (last as f64) * spacer_step.value() > max_spacers.value() + FIT_BOUND_TOL_MM
+            {
                 last -= 1;
             }
-            while ((last + 1) as f64) * spacer_step.0 <= max_spacers.0 + FIT_BOUND_TOL_MM {
+            while ((last + 1) as f64) * spacer_step.value()
+                <= max_spacers.value() + FIT_BOUND_TOL_MM
+            {
                 last += 1;
             }
             last
@@ -322,11 +333,11 @@ impl CockpitReach {
         let bb = Point::<DynamicWorld>::origin();
         let major_per_mm = Vector::along(
             grip_oval.major_axis_heading,
-            Mm(1.0 / grip_oval.semi_major.0),
+            Mm::try_new(1.0 / grip_oval.semi_major.value())?,
         );
         let minor_per_mm = Vector::along(
-            grip_oval.major_axis_heading.turn(Deg(-90.0)),
-            Mm(1.0 / grip_oval.semi_minor.0),
+            grip_oval.major_axis_heading.turn(Deg::from_const(-90.0)),
+            Mm::try_new(1.0 / grip_oval.semi_minor.value())?,
         );
         let normalize = |v: Vector<DynamicWorld>| NormalPt {
             minor: v.dot(minor_per_mm),
@@ -340,7 +351,7 @@ impl CockpitReach {
             let (base_grip, heading, _) = front.grip_segment();
             match spacer_heading {
                 Some(first) => assert!(
-                    (heading - first).wrapped().0.abs() < 1e-12,
+                    (heading - first).wrapped().value().abs() < 1e-12,
                     "all stems on one frameset must share one steerer spacer heading"
                 ),
                 None => spacer_heading = Some(heading),
@@ -353,7 +364,7 @@ impl CockpitReach {
             });
         }
         let spacer_heading = spacer_heading.expect("non-empty stems");
-        let spacer_per_mm = normalize(Vector::along(spacer_heading, Mm(1.0)));
+        let spacer_per_mm = normalize(Vector::along(spacer_heading, Mm::from_const(1.0)));
         let spacer_per_mm_sq =
             spacer_per_mm.minor * spacer_per_mm.minor + spacer_per_mm.major * spacer_per_mm.major;
 
@@ -372,7 +383,9 @@ impl CockpitReach {
     }
 
     fn spacer_stack(&self, idx: usize) -> Mm {
-        Mm(((idx as f64) * self.spacer_step.0).min(self.max_spacers.0))
+        self.spacer_step
+            .checked_mul(idx as f64)
+            .map_or(self.max_spacers, |stack| stack.min(self.max_spacers))
     }
 
     /// Exact `[spacers = 0, spacers = max_spacers]` grip line segments in `DynamicWorld`.
@@ -402,7 +415,7 @@ impl CockpitReach {
             } else {
                 0.0
             };
-            let below_f = (ideal_mm / self.spacer_step.0).floor();
+            let below_f = (ideal_mm / self.spacer_step.value()).floor();
             let below = if below_f.is_finite() && below_f >= 0.0 {
                 (below_f as usize).min(self.last_spacer_idx)
             } else {
@@ -412,8 +425,8 @@ impl CockpitReach {
 
             for k in [below, above] {
                 let stack = self.spacer_stack(k);
-                let minor = d_minor + stack.0 * self.spacer_per_mm.minor;
-                let major = d_major + stack.0 * self.spacer_per_mm.major;
+                let minor = d_minor + stack.value() * self.spacer_per_mm.minor;
+                let major = d_major + stack.value() * self.spacer_per_mm.major;
                 let r = minor.hypot(major);
                 let better = match best {
                     None => true,
@@ -495,12 +508,16 @@ impl FramesetReach {
 
         let brp_pt = target.brp_point();
         let Some((insertion, rail_offset)) = self.brp.solve_exact(brp_pt) else {
-            let mid = (min_sa.0 + max_sa.0) / 2.0;
-            let wrapped_sa = mid + Deg(target.brp.brp_angle.0 - mid).wrapped().0;
-            let angle_miss = if wrapped_sa < min_sa.0 {
-                Deg(wrapped_sa - min_sa.0)
-            } else if wrapped_sa > max_sa.0 {
-                Deg(wrapped_sa - max_sa.0)
+            let mid = (min_sa.value() + max_sa.value()) / 2.0;
+            let wrapped_sa = mid
+                + Deg::try_new(target.brp.brp_angle.value() - mid)
+                    .expect("finite")
+                    .wrapped()
+                    .value();
+            let angle_miss = if wrapped_sa < min_sa.value() {
+                Deg::try_new(wrapped_sa - min_sa.value()).expect("finite")
+            } else if wrapped_sa > max_sa.value() {
+                Deg::try_new(wrapped_sa - max_sa.value()).expect("finite")
             } else {
                 Deg::ZERO
             };
@@ -512,8 +529,8 @@ impl FramesetReach {
             let (rail_min, rail_max) = self.brp.rail_range();
             return FitOutcome::RailLimit {
                 angle_miss,
-                clamped_insertion: Mm(raw_ins.0.clamp(ins_min.0, ins_max.0)),
-                clamped_rail_offset: Mm(raw_rail.0.clamp(rail_min.0, rail_max.0)),
+                clamped_insertion: raw_ins.clamp(ins_min, ins_max),
+                clamped_rail_offset: raw_rail.clamp(rail_min, rail_max),
             };
         };
 
@@ -547,9 +564,17 @@ impl FramesetReach {
     ) -> usize {
         let mut passing = 0;
         for d_mm in -10..=10 {
-            let dist = Mm(nominal_distance.0 + d_mm as f64);
+            let dist = nominal_distance
+                .checked_add(Mm::try_new(d_mm as f64).expect("integer offset is finite"))
+                .expect("neighborhood distance is finite");
             for tenth in -10..=20 {
-                let elev = Heading::new(nominal_elevation + Deg(tenth as f64 / 10.0));
+                let elev = Heading::new(
+                    nominal_elevation
+                        .checked_add(
+                            Deg::try_new(tenth as f64 / 10.0).expect("tenth offset is finite"),
+                        )
+                        .expect("neighborhood elevation is finite"),
+                );
                 let grip = brp_pt + Vector::along(elev, dist);
                 if self.cockpit.hand_reachable(grip) {
                     passing += 1;

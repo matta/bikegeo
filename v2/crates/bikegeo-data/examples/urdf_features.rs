@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 fn pose<S>(p: Pose<S>) -> Value {
-    json!({"x": p.origin().x().0, "y": p.origin().y().0, "h": p.heading().deg().0})
+    json!({"x": p.origin().x().value(), "y": p.origin().y().value(), "h": p.heading().deg().value()})
 }
 
 fn main() {
@@ -36,8 +36,8 @@ fn main() {
         let post = catalog.seatpost(ob["post_id"].as_str().unwrap()).unwrap();
         let stem = Stem::new(
             d.stem_clamp_height,
-            Mm(ob["stem_length_mm"].as_f64().unwrap()),
-            Deg(ob["stem_angle_deg"].as_f64().unwrap()),
+            Mm::try_new(ob["stem_length_mm"].as_f64().unwrap()).unwrap(),
+            Deg::try_new(ob["stem_angle_deg"].as_f64().unwrap()).unwrap(),
         )
         .unwrap();
         let cup = frame.default_lower_cup();
@@ -61,7 +61,7 @@ fn main() {
             d.dynamic_rail_pitch,
             session.handlebar,
             &[stem],
-            Mm(1.0),
+            Mm::from_const(1.0),
             rider.grip_oval,
         )
         .unwrap();
@@ -69,36 +69,36 @@ fn main() {
         let solve = reach
             .brp()
             .solve_unclamped(bp)
-            .map(|(i, r)| json!({"insertion": i.0, "rail_offset": r.0}));
+            .map(|(i, r)| json!({"insertion": i.value(), "rail_offset": r.value()}));
         let best = reach.cockpit().best_setup(gp);
         builds.push(json!({
             "name": ob["name"],
             "settings": {"insertion": ob["insertion_mm"], "rail_offset": ob["rail_offset_mm"], "spacers": ob["spacers_mm"]},
-            "dynamic_rail_pitch_deg": d.dynamic_rail_pitch.0,
-            "wheel_radius": d.wheel_radius.0,
+            "dynamic_rail_pitch_deg": d.dynamic_rail_pitch.value(),
+            "wheel_radius": d.wheel_radius.value(),
             "frame": {
-                "rear_axle": {"x": frame.rear_axle().x().0, "y": frame.rear_axle().y().0},
+                "rear_axle": {"x": frame.rear_axle().x().value(), "y": frame.rear_axle().y().value()},
                 "collar": pose(frame.collar_mate().transform().pose_in_dst()),
                 "steerer": pose(frame.steerer_mate().transform().pose_in_dst()),
                 "lower_headset": pose(frame.lower_headset_mate().transform().pose_in_dst()),
-                "insertion_range": [frame.allowed_insertion().0.0, frame.allowed_insertion().1.0],
+                "insertion_range": [frame.allowed_insertion().0.value(), frame.allowed_insertion().1.value()],
             },
-            "lower_cup_stack": cup.stack().0,
-            "fork": {"axle_static": {"x": ad.origin(LoadState::Static).x().0, "y": ad.origin(LoadState::Static).y().0},
-                     "axle_dynamic": {"x": ad.origin(LoadState::Dynamic).x().0, "y": ad.origin(LoadState::Dynamic).y().0}},
-            "post": {"total_length": post.total_length().0,
-                     "insertion_range": [post.insertion_limits().0.0, post.insertion_limits().1.0],
-                     "cradle_static": {"x": cd.origin(LoadState::Static).x().0, "y": cd.origin(LoadState::Static).y().0},
-                     "cradle_dynamic": {"x": cd.origin(LoadState::Dynamic).x().0, "y": cd.origin(LoadState::Dynamic).y().0},
-                     "rail_clamp_length": post.rail_clamp_length().0},
-            "saddle": {"brp": {"x": saddle.brp().x().0, "y": saddle.brp().y().0},
-                       "sit_bones": {"x": saddle.sit_bones().x().0, "y": saddle.sit_bones().y().0},
-                       "rail_limit": saddle.rail_offset_limit(post.rail_clamp_length()).unwrap().0},
-            "upper_stack": d.upper_stack.0, "max_spacers": d.max_spacers.0,
+            "lower_cup_stack": cup.stack().value(),
+            "fork": {"axle_static": {"x": ad.origin(LoadState::Static).x().value(), "y": ad.origin(LoadState::Static).y().value()},
+                     "axle_dynamic": {"x": ad.origin(LoadState::Dynamic).x().value(), "y": ad.origin(LoadState::Dynamic).y().value()}},
+            "post": {"total_length": post.total_length().value(),
+                     "insertion_range": [post.insertion_limits().0.value(), post.insertion_limits().1.value()],
+                     "cradle_static": {"x": cd.origin(LoadState::Static).x().value(), "y": cd.origin(LoadState::Static).y().value()},
+                     "cradle_dynamic": {"x": cd.origin(LoadState::Dynamic).x().value(), "y": cd.origin(LoadState::Dynamic).y().value()},
+                     "rail_clamp_length": post.rail_clamp_length().value()},
+            "saddle": {"brp": {"x": saddle.brp().x().value(), "y": saddle.brp().y().value()},
+                       "sit_bones": {"x": saddle.sit_bones().x().value(), "y": saddle.sit_bones().y().value()},
+                       "rail_limit": saddle.rail_offset_limit(post.rail_clamp_length()).unwrap().value()},
+            "upper_stack": d.upper_stack.value(), "max_spacers": d.max_spacers.value(),
             "stem_extension": pose(stem.extension_mate().transform().pose_in_dst()),
-            "bar_grip": {"x": session.handlebar.grip_in_bar().x().0, "y": session.handlebar.grip_in_bar().y().0},
-            "rust_ik": {"target_brp": {"x": bp.x().0, "y": bp.y().0}, "target_grip": {"x": gp.x().0, "y": gp.y().0},
-                        "brp_solve": solve, "spacers_continuous_best": best.spacers.0, "grip_oval_r": best.grip_oval_r},
+            "bar_grip": {"x": session.handlebar.grip_in_bar().x().value(), "y": session.handlebar.grip_in_bar().y().value()},
+            "rust_ik": {"target_brp": {"x": bp.x().value(), "y": bp.y().value()}, "target_grip": {"x": gp.x().value(), "y": gp.y().value()},
+                        "brp_solve": solve, "spacers_continuous_best": best.spacers.value(), "grip_oval_r": best.grip_oval_r},
         }));
     }
     println!(

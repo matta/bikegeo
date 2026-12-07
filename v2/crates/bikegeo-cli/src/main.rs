@@ -160,10 +160,12 @@ impl From<BrpArcReach> for BrpArcReport {
                 min_brp_angle,
                 max_brp_angle,
             } => Self::InRange {
-                min_brp_angle_deg: min_brp_angle.0,
-                max_brp_angle_deg: max_brp_angle.0,
+                min_brp_angle_deg: min_brp_angle.value(),
+                max_brp_angle_deg: max_brp_angle.value(),
             },
-            BrpArcReach::HeightOutOfRange { miss } => Self::HeightOutOfRange { miss_mm: miss.0 },
+            BrpArcReach::HeightOutOfRange { miss } => Self::HeightOutOfRange {
+                miss_mm: miss.value(),
+            },
         }
     }
 }
@@ -179,24 +181,24 @@ impl From<FitOutcome> for OutcomeReport {
                 stem_angle,
                 grip_oval_r,
             } => Self::Reachable {
-                insertion_mm: insertion.0,
-                rail_offset_mm: rail_offset.0,
-                spacers_mm: spacers.0,
-                stem_length_mm: stem_length.0,
-                stem_angle_deg: stem_angle.0,
+                insertion_mm: insertion.value(),
+                rail_offset_mm: rail_offset.value(),
+                spacers_mm: spacers.value(),
+                stem_length_mm: stem_length.value(),
+                stem_angle_deg: stem_angle.value(),
                 grip_oval_r,
             },
-            FitOutcome::BrpHeightOutOfRange { miss } => {
-                Self::BrpHeightOutOfRange { miss_mm: miss.0 }
-            }
+            FitOutcome::BrpHeightOutOfRange { miss } => Self::BrpHeightOutOfRange {
+                miss_mm: miss.value(),
+            },
             FitOutcome::RailLimit {
                 angle_miss,
                 clamped_insertion,
                 clamped_rail_offset,
             } => Self::RailLimit {
-                angle_miss_deg: angle_miss.0,
-                clamped_insertion_mm: clamped_insertion.0,
-                clamped_rail_offset_mm: clamped_rail_offset.0,
+                angle_miss_deg: angle_miss.value(),
+                clamped_insertion_mm: clamped_insertion.value(),
+                clamped_rail_offset_mm: clamped_rail_offset.value(),
             },
             FitOutcome::HandsOutOfRange {
                 best_grip_oval_r,
@@ -204,8 +206,8 @@ impl From<FitOutcome> for OutcomeReport {
                 rail_offset,
             } => Self::HandsOutOfRange {
                 best_grip_oval_r,
-                insertion_mm: insertion.0,
-                rail_offset_mm: rail_offset.0,
+                insertion_mm: insertion.value(),
+                rail_offset_mm: rail_offset.value(),
             },
         }
     }
@@ -242,10 +244,10 @@ fn evaluate_report(
         let grip_pt = target.grip_point();
         trials.push(TrialTargetReport {
             label: trial.label.clone(),
-            brp_height_mm: target.brp.height.0,
-            brp_angle_deg: target.brp.brp_angle.0,
-            brp_mm: [brp_pt.x().0, brp_pt.y().0],
-            target_grip_mm: [grip_pt.x().0, grip_pt.y().0],
+            brp_height_mm: target.brp.height.value(),
+            brp_angle_deg: target.brp.brp_angle.value(),
+            brp_mm: [brp_pt.x().value(), brp_pt.y().value()],
+            target_grip_mm: [grip_pt.x().value(), grip_pt.y().value()],
         });
     }
 
@@ -288,9 +290,9 @@ fn evaluate_report(
             frame_id: frame_id.to_string(),
             size: size.to_string(),
             fork_id: fork_id.to_string(),
-            dynamic_head_angle_deg: dyn_fs.leveled_hta().0,
-            trail_mm: dyn_fs.trail().0,
-            wheelbase_mm: dyn_fs.wheelbase().0,
+            dynamic_head_angle_deg: dyn_fs.leveled_hta().value(),
+            trail_mm: dyn_fs.trail().value(),
+            wheelbase_mm: dyn_fs.wheelbase().value(),
             brp_arc,
             trial_outcomes,
         });
@@ -403,7 +405,9 @@ fn render_svgs(
         grip_oval: rider_fit.grip_oval,
     };
 
-    let a2c_samples: Vec<Mm> = (475..=515).map(|x| Mm(x as f64)).collect();
+    let a2c_samples: Vec<Mm> = (475..=515)
+        .map(|x| Mm::try_new(x as f64).unwrap())
+        .collect();
     let mut curves = Vec::with_capacity(SAG_SPECS.len());
     for (idx, &(label, frame_id, size)) in SAG_SPECS.iter().enumerate() {
         let frame = catalog.frame(frame_id, size)?;
@@ -414,7 +418,7 @@ fn render_svgs(
             frame.default_lower_cup(),
             catalog.defaults.upper_stack,
             catalog.defaults.max_spacers,
-            Mm(44.0),
+            Mm::from_const(44.0),
             Steerer::Tapered,
             catalog.defaults.wheel_radius,
             stock_post,
@@ -428,29 +432,29 @@ fn render_svgs(
     let sag_scene = SagSensitivityScene {
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         brp_height,
-        a2c_range: (Mm(475.0), Mm(515.0)),
+        a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
         target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
         curves,
         fork_markers: vec![
             ForkMarker {
                 label: "Krampus 483".into(),
-                dynamic_a2c: Mm(483.0),
+                dynamic_a2c: Mm::from_const(483.0),
             },
             ForkMarker {
                 label: "SID 100 @15% (489.5)".into(),
-                dynamic_a2c: Mm(489.5),
+                dynamic_a2c: Mm::from_const(489.5),
             },
             ForkMarker {
                 label: "ENVE 492".into(),
-                dynamic_a2c: Mm(492.0),
+                dynamic_a2c: Mm::from_const(492.0),
             },
             ForkMarker {
                 label: "SID 110 @20% (492.5)".into(),
-                dynamic_a2c: Mm(492.5),
+                dynamic_a2c: Mm::from_const(492.5),
             },
             ForkMarker {
                 label: "SID 110 @15% (498.0)".into(),
-                dynamic_a2c: Mm(498.0),
+                dynamic_a2c: Mm::from_const(498.0),
             },
         ],
     };

@@ -167,7 +167,9 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     );
 
     // Fork-A2C / Sag Sensitivity Chart
-    let a2c_samples: Vec<Mm> = (475..=515).map(|x| Mm(x as f64)).collect();
+    let a2c_samples: Vec<Mm> = (475..=515)
+        .map(|x| Mm::try_new(x as f64).unwrap())
+        .collect();
     let sag_specs = [
         (
             "Otso Fenrir L (rear chip)",
@@ -188,7 +190,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
                 frame.default_lower_cup(),
                 catalog.defaults.upper_stack,
                 catalog.defaults.max_spacers,
-                Mm(44.0),
+                Mm::from_const(44.0),
                 Steerer::Tapered,
                 catalog.defaults.wheel_radius,
                 stock_post,
@@ -204,29 +206,29 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     let sag_scene = SagSensitivityScene {
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         brp_height,
-        a2c_range: (Mm(475.0), Mm(515.0)),
+        a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
         target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
         curves,
         fork_markers: vec![
             ForkMarker {
                 label: "Krampus 483".into(),
-                dynamic_a2c: Mm(483.0),
+                dynamic_a2c: Mm::from_const(483.0),
             },
             ForkMarker {
                 label: "SID 100 @15% (489.5)".into(),
-                dynamic_a2c: Mm(489.5),
+                dynamic_a2c: Mm::from_const(489.5),
             },
             ForkMarker {
                 label: "ENVE 492".into(),
-                dynamic_a2c: Mm(492.0),
+                dynamic_a2c: Mm::from_const(492.0),
             },
             ForkMarker {
                 label: "SID 110 @20% (492.5)".into(),
-                dynamic_a2c: Mm(492.5),
+                dynamic_a2c: Mm::from_const(492.5),
             },
             ForkMarker {
                 label: "SID 110 @15% (498.0)".into(),
-                dynamic_a2c: Mm(498.0),
+                dynamic_a2c: Mm::from_const(498.0),
             },
         ],
     };
@@ -249,7 +251,7 @@ fn stem_feature_view_snapshot() {
     let stem = catalog
         .stems
         .iter()
-        .find(|s| s.length() == Mm(80.0) && s.angle() == Deg(-6.0))
+        .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
         .expect("catalog has an 80 mm -6° stem");
     let svg = render_feature_view("Stem 80 mm, -6° (catalog)", &stem::features(&stem.spec()));
     assert_or_update_snapshot(

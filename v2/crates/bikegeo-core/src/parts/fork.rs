@@ -54,24 +54,18 @@ impl ForkSpec {
         sag: Option<ForkSag>,
     ) -> Result<Self, BikeError> {
         let a2c = static_a2c.value;
-        if !a2c.is_finite() || a2c.0 <= 0.0 {
+        if a2c <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "fork static A2C must be positive, got {a2c}"
             )));
         }
         if let Some(s) = sag {
             let travel = s.travel.value;
-            if !travel.is_finite() || travel.0 <= 0.0 {
+            if travel <= Mm::ZERO {
                 return Err(BikeError::InvalidInput(format!(
                     "suspension fork travel must be positive, got {travel}"
                 )));
             }
-        }
-        if !rake.value.is_finite() {
-            return Err(BikeError::InvalidInput(format!(
-                "fork rake must be finite, got {}",
-                rake.value
-            )));
         }
         let spec = Self {
             static_a2c,
@@ -79,10 +73,10 @@ impl ForkSpec {
             steerer,
             sag,
         };
-        let dyn_a2c = spec.dynamic_a2c().0;
-        if !dyn_a2c.is_finite() || dyn_a2c <= 0.0 {
+        let dyn_a2c = spec.try_dynamic_a2c()?;
+        if dyn_a2c <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
-                "fork dynamic A2C must be positive, got {dyn_a2c} mm"
+                "fork dynamic A2C must be positive, got {dyn_a2c}"
             )));
         }
         Ok(spec)
@@ -102,12 +96,20 @@ impl ForkSpec {
         self.sag
     }
 
+    fn try_dynamic_a2c(&self) -> Result<Mm, BikeError> {
+        match self.sag {
+            None => Ok(self.static_a2c.value),
+            Some(s) => {
+                let sagged = s.travel.value.checked_mul(s.sag.value.fraction())?;
+                self.static_a2c.value.checked_sub(sagged)
+            }
+        }
+    }
+
     /// Axle-to-crown with the rider seated: static less the sagged travel.
     pub fn dynamic_a2c(&self) -> Mm {
-        match self.sag {
-            None => self.static_a2c.value,
-            Some(s) => Mm(self.static_a2c.value.0 - s.travel.value.0 * s.sag.value.fraction()),
-        }
+        self.try_dynamic_a2c()
+            .expect("validated fork dynamic A2C is finite")
     }
 }
 
@@ -207,9 +209,9 @@ mod tests {
 
     fn sid(sag: f64) -> ForkSpec {
         ForkSpec::suspension(
-            Sourced::assumed(Mm(514.5)),
-            Sourced::assumed(Mm(44.0)),
-            Sourced::assumed(Mm(110.0)),
+            Sourced::assumed(Mm::from_const(514.5)),
+            Sourced::assumed(Mm::from_const(44.0)),
+            Sourced::assumed(Mm::from_const(110.0)),
             Sourced::assumed(SagPct::new(sag).unwrap()),
             Steerer::Tapered,
         )
@@ -222,7 +224,10 @@ mod tests {
             .get(FeatureName::FrontAxle)
             .pose
             .origin();
-        assert_eq!(axle, Point::new(Mm(514.5), Mm(44.0)));
+        assert_eq!(
+            axle,
+            Point::new(Mm::from_const(514.5), Mm::from_const(44.0))
+        );
     }
 
     #[test]
@@ -234,8 +239,16 @@ mod tests {
     fn seated_axle_rises_by_sagged_travel() {
         let fork = Fork::from_spec(sid(20.0));
         let seated = fork.axle_deflection().origin(LoadState::Dynamic);
-        assert_eq!(seated, Point::new(Mm(514.5 - 22.0), Mm(44.0)));
-        let rigid = Fork::rigid(Mm(490.0), Mm(44.0), Steerer::Tapered).unwrap();
+        assert_eq!(
+            seated,
+            Point::new(Mm::from_const(514.5 - 22.0), Mm::from_const(44.0))
+        );
+        let rigid = Fork::rigid(
+            Mm::from_const(490.0),
+            Mm::from_const(44.0),
+            Steerer::Tapered,
+        )
+        .unwrap();
         assert_eq!(
             rigid.axle_deflection().origin(LoadState::Dynamic),
             rigid.axle_deflection().origin(LoadState::Static)
@@ -245,14 +258,21 @@ mod tests {
     #[test]
     fn invalid_values_are_rejected() {
         let a = Sourced::assumed;
-        assert!(ForkSpec::rigid(a(Mm(0.0)), a(Mm(44.0)), Steerer::Tapered).is_err());
-        assert!(ForkSpec::rigid(a(Mm(490.0)), a(Mm(f64::NAN)), Steerer::Tapered).is_err());
+        assert!(
+            ForkSpec::rigid(
+                a(Mm::from_const(0.0)),
+                a(Mm::from_const(44.0)),
+                Steerer::Tapered
+            )
+            .is_err()
+        );
+        assert!(Mm::try_new(f64::NAN).is_err());
         let full_sag = Sourced::assumed(SagPct::new(100.0).unwrap());
         assert!(
             ForkSpec::suspension(
-                a(Mm(100.0)),
-                a(Mm(44.0)),
-                a(Mm(110.0)),
+                a(Mm::from_const(100.0)),
+                a(Mm::from_const(44.0)),
+                a(Mm::from_const(110.0)),
                 full_sag,
                 Steerer::Tapered
             )
@@ -260,8 +280,14 @@ mod tests {
         );
         let sag = Sourced::assumed(SagPct::new(15.0).unwrap());
         assert!(
-            ForkSpec::suspension(a(Mm(500.0)), a(Mm(44.0)), a(Mm(0.0)), sag, Steerer::Tapered)
-                .is_err()
+            ForkSpec::suspension(
+                a(Mm::from_const(500.0)),
+                a(Mm::from_const(44.0)),
+                a(Mm::from_const(0.0)),
+                sag,
+                Steerer::Tapered
+            )
+            .is_err()
         );
     }
 }

@@ -18,11 +18,6 @@ pub struct HandlebarSpec {
 
 impl HandlebarSpec {
     pub fn new(clamp_to_grip: Sourced<Vector<PartLocal>>) -> Result<Self, BikeError> {
-        if !clamp_to_grip.value.is_finite() {
-            return Err(BikeError::InvalidInput(
-                "handlebar clamp-to-grip vector must be finite".into(),
-            ));
-        }
         Ok(Self { clamp_to_grip })
     }
 
@@ -97,16 +92,19 @@ mod tests {
 
     #[test]
     fn grip_sits_at_the_clamp_to_grip_vector() {
-        let spec = HandlebarSpec::new(Sourced::assumed(Vector::new(Mm(-58.2), Mm(36.7)))).unwrap();
+        let spec = HandlebarSpec::new(Sourced::assumed(Vector::new(
+            Mm::from_const(-58.2),
+            Mm::from_const(36.7),
+        )))
+        .unwrap();
         assert_eq!(
             features(&spec).get(FeatureName::HandGrip).pose.origin(),
-            Point::new(Mm(-58.2), Mm(36.7))
+            Point::new(Mm::from_const(-58.2), Mm::from_const(36.7))
         );
     }
 
     #[test]
     fn non_finite_vector_is_rejected() {
-        let v = Vector::new(Mm(f64::NAN), Mm(36.7));
-        assert!(HandlebarSpec::new(Sourced::assumed(v)).is_err());
+        assert!(Mm::try_new(f64::NAN).is_err());
     }
 }

@@ -11,14 +11,9 @@ pub struct BrpPosture {
 
 impl BrpPosture {
     pub fn new(height: Mm, brp_angle: BrpAngle) -> Result<Self, BikeError> {
-        if !height.is_finite() || height.0 <= 0.0 {
+        if height <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "BRP height must be positive, got {height}"
-            )));
-        }
-        if !brp_angle.is_finite() {
-            return Err(BikeError::InvalidInput(format!(
-                "BRP angle must be finite, got {brp_angle}"
             )));
         }
         Ok(Self { height, brp_angle })
@@ -30,12 +25,9 @@ impl BrpPosture {
     }
 
     pub fn from_dynamic_point(point: Point<DynamicWorld>) -> Result<Self, BikeError> {
-        if !point.is_finite() {
-            return Err(BikeError::InvalidInput("BRP point must be finite".into()));
-        }
         let origin = Point::<DynamicWorld>::origin();
         let height = origin.distance_to(point);
-        if height.0 <= 0.0 {
+        if height <= Mm::ZERO {
             return Err(BikeError::InvalidInput(
                 "BRP point cannot coincide with BB origin".into(),
             ));
@@ -70,11 +62,6 @@ impl FitTarget {
         grip_pt: Point<DynamicWorld>,
     ) -> Result<Self, BikeError> {
         let brp = BrpPosture::from_dynamic_point(brp_pt)?;
-        if !grip_pt.is_finite() {
-            return Err(BikeError::InvalidInput(
-                "HandGrip point must be finite".into(),
-            ));
-        }
         let distance = brp_pt.distance_to(grip_pt);
         let elevation_angle = brp_pt.angle_to(grip_pt).deg();
         Ok(Self {
@@ -91,11 +78,6 @@ impl FitTarget {
         grip_pt: Point<DynamicWorld>,
     ) -> Result<Self, BikeError> {
         let brp = BrpPosture::from_dynamic_point(brp_pt)?;
-        if !grip_pt.is_finite() {
-            return Err(BikeError::InvalidInput(
-                "HandGrip point must be finite".into(),
-            ));
-        }
         Ok(Self {
             brp,
             hands: HandRelation::FixedHands { grip: grip_pt },
@@ -129,7 +111,8 @@ impl FitTarget {
     }
 
     pub fn shift_brp_height(self, delta: Mm) -> Result<Self, BikeError> {
-        let brp = BrpPosture::new(self.brp.height + delta, self.brp.brp_angle)?;
+        let height = self.brp.height.checked_add(delta)?;
+        let brp = BrpPosture::new(height, self.brp.brp_angle)?;
         Ok(Self {
             brp,
             hands: self.hands,
@@ -158,11 +141,14 @@ impl GripOval {
         center: Point<DynamicWorld>,
         placed: Point<DynamicWorld>,
     ) -> f64 {
-        let major_dir = Vector::along(self.major_axis_heading, Mm(1.0));
-        let minor_dir = Vector::along(self.major_axis_heading.turn(Deg(-90.0)), Mm(1.0));
+        let major_dir = Vector::along(self.major_axis_heading, Mm::from_const(1.0));
+        let minor_dir = Vector::along(
+            self.major_axis_heading.turn(Deg::from_const(-90.0)),
+            Mm::from_const(1.0),
+        );
         let d = placed - center;
-        let minor = d.dot(minor_dir) / self.semi_minor.0;
-        let major = d.dot(major_dir) / self.semi_major.0;
+        let minor = d.dot(minor_dir) / self.semi_minor.value();
+        let major = d.dot(major_dir) / self.semi_major.value();
         minor.hypot(major)
     }
 }

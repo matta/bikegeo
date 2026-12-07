@@ -1,5 +1,4 @@
 //! Test-only part builders whose values are all assumed.
-
 use bikegeo_core::parts::{
     Frame, FrameChart, FrameSpec, LowerBore, LowerCupSpec, LowerCupStandard, ReachDimension,
     Saddle, SaddleMeasurements, SaddleSpec, SeatTubeDimension,
@@ -10,8 +9,8 @@ use bikegeo_core::units::{Deg, Mm};
 /// A frame chart with the given reach, stack, and angles; the rest are fixed
 /// test values that a test may override field by field.
 pub fn assumed_chart(reach: f64, stack: f64, hta: f64, sta: f64) -> FrameChart {
-    let mm = |v| Sourced::assumed(Mm(v));
-    let deg = |v| Sourced::assumed(Deg(v));
+    let mm = |v| Sourced::assumed(Mm::try_new(v).unwrap());
+    let deg = |v| Sourced::assumed(Deg::try_new(v).unwrap());
     FrameChart {
         reach: ReachDimension::Reach(mm(reach)),
         stack: mm(stack),
@@ -34,7 +33,7 @@ pub fn frame(chart: FrameChart) -> Frame {
 
 /// The SQlab 610's catalog measurements.
 pub fn sqlab_saddle() -> Saddle {
-    let mm = |v| Sourced::assumed(Mm(v));
+    let mm = |v| Sourced::assumed(Mm::try_new(v).unwrap());
     Saddle::from_spec(
         SaddleSpec::new(SaddleMeasurements {
             rail_center_to_brp: mm(20.0),
@@ -44,7 +43,7 @@ pub fn sqlab_saddle() -> Saddle {
             rail_length: mm(60.0),
             nose_x: mm(148.0),
             tail_x: mm(-127.0),
-            level_rail_pitch: Sourced::assumed(Deg(5.0)),
+            level_rail_pitch: Sourced::assumed(Deg::from_const(5.0)),
         })
         .unwrap(),
     )

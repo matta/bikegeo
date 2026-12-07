@@ -53,7 +53,7 @@ pub struct FrameChart {
 
 /// Without a published insertion limit, a post may go in to the seat tube's
 /// length minus this cushion.
-const FRAME_INSERTION_CUSHION: Mm = Mm(20.0);
+const FRAME_INSERTION_CUSHION: Mm = Mm::from_const(20.0);
 
 /// A validated frame chart.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -71,17 +71,17 @@ impl FrameSpec {
         let bb_drop = chart.bb_drop.value;
         let chainstay = chart.chainstay.value;
         let min_insertion = chart.min_frame_insertion.value;
-        if !stack.is_finite() || stack.0 <= 0.0 {
+        if stack <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "frame stack must be positive, got {stack}"
             )));
         }
-        if !hta.is_finite() || hta.0 <= 0.0 || hta.0 >= 180.0 {
+        if hta <= Deg::ZERO || hta >= Deg::from_const(180.0) {
             return Err(BikeError::InvalidInput(format!(
                 "head tube angle must be in (0°, 180°), got {hta}"
             )));
         }
-        if !sta.is_finite() || sta.0 <= 0.0 || sta.0 >= 180.0 {
+        if sta <= Deg::ZERO || sta >= Deg::from_const(180.0) {
             return Err(BikeError::InvalidInput(format!(
                 "seat tube angle must be in (0°, 180°), got {sta}"
             )));
@@ -89,7 +89,7 @@ impl FrameSpec {
         // Reach and seat tube length derive from stack and seat tube angle, so
         // they are checked after them.
         let positive = |what: &str, v: Mm| {
-            if v.is_finite() && v.0 > 0.0 {
+            if v > Mm::ZERO {
                 Ok(())
             } else {
                 Err(BikeError::InvalidInput(format!(
@@ -101,7 +101,7 @@ impl FrameSpec {
             ReachDimension::Reach(reach) => positive("frame reach", reach.value)?,
             ReachDimension::EffectiveTopTube(ett) => {
                 positive("effective top tube", ett.value)?;
-                positive("frame reach from effective top tube", spec.reach())?;
+                positive("frame reach from effective top tube", spec.try_reach()?)?;
             }
         }
         match chart.seat_tube {
@@ -111,39 +111,40 @@ impl FrameSpec {
                 top_offset,
             } => {
                 positive("seat tube center to center", center_to_center.value)?;
-                if !top_offset.value.is_finite() || top_offset.value.0 < 0.0 {
+                if top_offset.value < Mm::ZERO {
                     return Err(BikeError::InvalidInput(format!(
                         "seat tube top offset must be non-negative, got {}",
                         top_offset.value
                     )));
                 }
+                center_to_center.value.checked_add(top_offset.value)?;
             }
         }
-        if !htl.is_finite() || htl.0 <= 0.0 {
+        if htl <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "head tube length must be positive, got {htl}"
             )));
         }
-        if !bb_drop.is_finite() || !chainstay.is_finite() || chainstay.0 <= bb_drop.0.abs() {
+        if chainstay <= bb_drop.abs() {
             return Err(BikeError::InvalidInput(format!(
                 "chainstay ({chainstay}) must exceed |bb_drop| ({bb_drop})"
             )));
         }
-        if !min_insertion.is_finite() || min_insertion.0 < 0.0 {
+        if min_insertion < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "min_frame_insertion must be non-negative, got {min_insertion}"
             )));
         }
         if let Some(cap) = chart.max_post_insertion
-            && (!cap.value.is_finite() || cap.value.0 <= 0.0)
+            && cap.value <= Mm::ZERO
         {
             return Err(BikeError::InvalidInput(format!(
                 "max_post_insertion must be positive, got {}",
                 cap.value
             )));
         }
-        let (min, max) = spec.allowed_insertion();
-        if max.0 < min.0 {
+        let (min, max) = spec.try_allowed_insertion()?;
+        if max < min {
             return Err(BikeError::InvalidInput(format!(
                 "frame allows no insertion: min {min} > max {max}"
             )));
@@ -161,38 +162,52 @@ impl FrameSpec {
         self.chart
     }
 
+    fn try_reach(&self) -> Result<Mm, BikeError> {
+        match self.chart.reach {
+            ReachDimension::Reach(reach) => Ok(reach.value),
+            ReachDimension::EffectiveTopTube(ett) => {
+                let slope = Deg::from_const(90.0).checked_sub(self.chart.seat_tube_angle.value)?;
+                ett.value
+                    .checked_sub(deflection_over_span(self.chart.stack.value, slope))
+            }
+        }
+    }
+
     /// Reach as charted, or derived from the effective top tube.
     pub fn reach(&self) -> Mm {
-        match self.chart.reach {
-            ReachDimension::Reach(reach) => reach.value,
-            ReachDimension::EffectiveTopTube(ett) => {
-                ett.value
-                    - deflection_over_span(
-                        self.chart.stack.value,
-                        Deg(90.0 - self.chart.seat_tube_angle.value.0),
-                    )
-            }
+        self.try_reach().expect("validated frame reach is finite")
+    }
+
+    fn try_seat_tube_length(&self) -> Result<Mm, BikeError> {
+        match self.chart.seat_tube {
+            SeatTubeDimension::Length(length) => Ok(length.value),
+            SeatTubeDimension::CenterToCenter {
+                center_to_center,
+                top_offset,
+            } => center_to_center.value.checked_add(top_offset.value),
         }
     }
 
     /// Seat tube length from the BB center, as charted or summed.
     pub fn seat_tube_length(&self) -> Mm {
-        match self.chart.seat_tube {
-            SeatTubeDimension::Length(length) => length.value,
-            SeatTubeDimension::CenterToCenter {
-                center_to_center,
-                top_offset,
-            } => Mm(center_to_center.value.0 + top_offset.value.0),
-        }
+        self.try_seat_tube_length()
+            .expect("validated seat tube length is finite")
+    }
+
+    fn try_allowed_insertion(&self) -> Result<(Mm, Mm), BikeError> {
+        let cap = match self.chart.max_post_insertion {
+            Some(cap) => cap.value,
+            None => self
+                .try_seat_tube_length()?
+                .checked_sub(FRAME_INSERTION_CUSHION)?,
+        };
+        Ok((self.chart.min_frame_insertion.value, cap))
     }
 
     /// Post insertion the frame allows, measured from the top of the seat tube.
     pub fn allowed_insertion(&self) -> (Mm, Mm) {
-        let cap = match self.chart.max_post_insertion {
-            Some(cap) => cap.value,
-            None => self.seat_tube_length() - FRAME_INSERTION_CUSHION,
-        };
-        (self.chart.min_frame_insertion.value, cap)
+        self.try_allowed_insertion()
+            .expect("validated allowed insertion is finite")
     }
 }
 
@@ -205,12 +220,20 @@ pub fn features(spec: &FrameSpec) -> Features {
     );
     let head_tube_top = Pose::new(
         Point::new(spec.reach(), c.stack.value),
-        Heading::new(Deg(180.0) - c.head_tube_angle.value),
+        Heading::new(
+            Deg::from_const(180.0)
+                .checked_sub(c.head_tube_angle.value)
+                .expect("validated HTA"),
+        ),
     );
     let head_tube_bottom = head_tube_top
-        .turn(Deg(180.0))
+        .turn(Deg::from_const(180.0))
         .advance(c.head_tube_length.value);
-    let seat_tube_axis = Pose::at_origin().turn(Deg(180.0) - c.seat_tube_angle.value);
+    let seat_tube_axis = Pose::at_origin().turn(
+        Deg::from_const(180.0)
+            .checked_sub(c.seat_tube_angle.value)
+            .expect("validated STA"),
+    );
     let collar = seat_tube_axis.advance(spec.seat_tube_length());
     let (min, max) = spec.allowed_insertion();
     Features::new(vec![
@@ -318,18 +341,19 @@ mod tests {
     fn test_chart() -> FrameChart {
         let a = Sourced::assumed;
         FrameChart {
-            reach: ReachDimension::Reach(a(Mm(426.2))),
-            stack: a(Mm(643.2)),
-            head_tube_angle: Sourced::assumed(Deg(67.8)),
-            seat_tube_angle: Sourced::assumed(Deg(74.8)),
-            head_tube_length: a(Mm(140.0)),
-            seat_tube: SeatTubeDimension::Length(a(Mm(490.0))),
-            bb_drop: a(Mm(72.0)),
-            chainstay: a(Mm(450.0)),
+            reach: ReachDimension::Reach(a(Mm::from_const(426.2))),
+            stack: a(Mm::from_const(643.2)),
+            head_tube_angle: Sourced::assumed(Deg::from_const(67.8)),
+            seat_tube_angle: Sourced::assumed(Deg::from_const(74.8)),
+            head_tube_length: a(Mm::from_const(140.0)),
+            seat_tube: SeatTubeDimension::Length(a(Mm::from_const(490.0))),
+            bb_drop: a(Mm::from_const(72.0)),
+            chainstay: a(Mm::from_const(450.0)),
             lower_bore: LowerBore::Pressed44,
-            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, a(Mm(12.0))).unwrap(),
+            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, a(Mm::from_const(12.0)))
+                .unwrap(),
             max_post_insertion: None,
-            min_frame_insertion: a(Mm(0.0)),
+            min_frame_insertion: a(Mm::from_const(0.0)),
         }
     }
 
@@ -337,23 +361,30 @@ mod tests {
     fn effective_top_tube_reach_is_ett_less_seat_tube_setback_at_stack() {
         let mut chart = test_chart();
         let setback = 643.2 / 74.8_f64.to_radians().tan();
-        chart.reach = ReachDimension::EffectiveTopTube(Sourced::assumed(Mm(426.2 + setback)));
+        chart.reach = ReachDimension::EffectiveTopTube(Sourced::assumed(
+            Mm::try_new(426.2 + setback).unwrap(),
+        ));
         let reach = FrameSpec::new(chart).unwrap().reach();
-        assert!((reach.0 - 426.2).abs() < 1e-9, "reach {reach}");
+        assert!((reach.value() - 426.2).abs() < 1e-9, "reach {reach}");
     }
 
     #[test]
     fn center_to_center_seat_tube_adds_top_offset() {
         let mut chart = test_chart();
         chart.seat_tube = SeatTubeDimension::CenterToCenter {
-            center_to_center: Sourced::assumed(Mm(470.0)),
-            top_offset: Sourced::assumed(Mm(20.0)),
+            center_to_center: Sourced::assumed(Mm::from_const(470.0)),
+            top_offset: Sourced::assumed(Mm::from_const(20.0)),
         };
         let spec = FrameSpec::new(chart).unwrap();
-        assert_eq!(spec.seat_tube_length(), Mm(490.0));
+        assert_eq!(spec.seat_tube_length(), Mm::from_const(490.0));
         assert_eq!(
             spec.allowed_insertion(),
-            (Mm(0.0), Mm(490.0) - FRAME_INSERTION_CUSHION)
+            (
+                Mm::from_const(0.0),
+                Mm::from_const(490.0)
+                    .checked_sub(FRAME_INSERTION_CUSHION)
+                    .unwrap()
+            )
         );
     }
 
@@ -364,37 +395,43 @@ mod tests {
         let collar = f.get(FeatureName::Collar).pose;
         let p = collar.origin();
         let (s, c) = axis.heading().deg().sin_cos();
-        assert!((p.x().0 - 490.0 * c).abs() < 1e-9);
-        assert!((p.y().0 - 490.0 * s).abs() < 1e-9);
+        assert!((p.x().value() - 490.0 * c).abs() < 1e-9);
+        assert!((p.y().value() - 490.0 * s).abs() < 1e-9);
         assert_eq!(collar.heading(), axis.heading());
     }
 
     #[test]
     fn rejects_invalid_charts() {
         let mut chart = test_chart();
-        chart.chainstay = Sourced::assumed(Mm(60.0));
+        chart.chainstay = Sourced::assumed(Mm::from_const(60.0));
         assert!(FrameSpec::new(chart).is_err());
         let mut chart = test_chart();
-        chart.min_frame_insertion = Sourced::assumed(Mm(500.0));
+        chart.min_frame_insertion = Sourced::assumed(Mm::from_const(500.0));
         assert!(FrameSpec::new(chart).is_err());
         let mut chart = test_chart();
-        chart.reach = ReachDimension::EffectiveTopTube(Sourced::assumed(Mm(100.0)));
+        chart.reach = ReachDimension::EffectiveTopTube(Sourced::assumed(Mm::from_const(100.0)));
+        assert!(FrameSpec::new(chart).is_err());
+        let mut chart = test_chart();
+        chart.seat_tube = SeatTubeDimension::CenterToCenter {
+            center_to_center: Sourced::assumed(Mm::from_const(1e308)),
+            top_offset: Sourced::assumed(Mm::from_const(1e308)),
+        };
         assert!(FrameSpec::new(chart).is_err());
     }
 
     #[test]
     fn effective_top_tube_chart_names_the_bad_field() {
         let mut chart = test_chart();
-        chart.reach = ReachDimension::EffectiveTopTube(Sourced::assumed(Mm(600.0)));
-        chart.stack = Sourced::assumed(Mm(f64::NAN));
+        chart.reach = ReachDimension::EffectiveTopTube(Sourced::assumed(Mm::from_const(600.0)));
+        chart.stack = Sourced::assumed(Mm::from_const(-1.0));
         let err = FrameSpec::new(chart).unwrap_err().to_string();
         assert!(err.contains("stack"), "{err}");
 
         // An obtuse seat tube angle makes the setback negative; a negative
         // effective top tube must still be rejected.
         let mut chart = test_chart();
-        chart.seat_tube_angle = Sourced::assumed(Deg(120.0));
-        chart.reach = ReachDimension::EffectiveTopTube(Sourced::assumed(Mm(-10.0)));
+        chart.seat_tube_angle = Sourced::assumed(Deg::from_const(120.0));
+        chart.reach = ReachDimension::EffectiveTopTube(Sourced::assumed(Mm::from_const(-10.0)));
         let err = FrameSpec::new(chart).unwrap_err().to_string();
         assert!(err.contains("effective top tube"), "{err}");
     }
@@ -404,8 +441,8 @@ mod tests {
         for (cc, offset) in [(-10.0, 500.0), (510.0, -10.0)] {
             let mut chart = test_chart();
             chart.seat_tube = SeatTubeDimension::CenterToCenter {
-                center_to_center: Sourced::assumed(Mm(cc)),
-                top_offset: Sourced::assumed(Mm(offset)),
+                center_to_center: Sourced::assumed(Mm::try_new(cc).unwrap()),
+                top_offset: Sourced::assumed(Mm::try_new(offset).unwrap()),
             };
             assert!(FrameSpec::new(chart).is_err(), "cc {cc} offset {offset}");
         }

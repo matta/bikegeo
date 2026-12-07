@@ -217,10 +217,10 @@ impl Catalog {
                 r.as_ref().map(|r| v(field, r)).transpose()
             };
             let mm = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
-                Ok(v(field, r)?.map(Mm))
+                Ok(v(field, r)?.try_map(Mm::try_new)?)
             };
             let deg = |field: &str, r: &SourcedRecord| -> Result<Sourced<Deg>, DataError> {
-                Ok(v(field, r)?.map(Deg))
+                Ok(v(field, r)?.try_map(Deg::try_new)?)
             };
             let default_lower_cup = LowerCupSpec::new(
                 parse_cup_standard(&rec.default_lower_cup.standard)?,
@@ -233,8 +233,8 @@ impl Catalog {
                 opt("reach_mm", &g.reach_mm)?,
                 opt("effective_top_tube_mm", &g.effective_top_tube_mm)?,
             ) {
-                (Some(r), None) => ReachDimension::Reach(r.map(Mm)),
-                (None, Some(ett)) => ReachDimension::EffectiveTopTube(ett.map(Mm)),
+                (Some(r), None) => ReachDimension::Reach(r.try_map(Mm::try_new)?),
+                (None, Some(ett)) => ReachDimension::EffectiveTopTube(ett.try_map(Mm::try_new)?),
                 _ => {
                     return Err(DataError::Schema(format!(
                         "{what} must specify exactly one of reach_mm or effective_top_tube_mm"
@@ -246,10 +246,10 @@ impl Catalog {
                 opt("seat_tube_cc_mm", &g.seat_tube_cc_mm)?,
                 opt("seat_tube_top_offset_mm", &g.seat_tube_top_offset_mm)?,
             ) {
-                (Some(stl), None, None) => SeatTubeDimension::Length(stl.map(Mm)),
+                (Some(stl), None, None) => SeatTubeDimension::Length(stl.try_map(Mm::try_new)?),
                 (None, Some(cc), Some(off)) => SeatTubeDimension::CenterToCenter {
-                    center_to_center: cc.map(Mm),
-                    top_offset: off.map(Mm),
+                    center_to_center: cc.try_map(Mm::try_new)?,
+                    top_offset: off.try_map(Mm::try_new)?,
                 },
                 _ => {
                     return Err(DataError::Schema(format!(
@@ -269,9 +269,10 @@ impl Catalog {
                 lower_bore: parse_lower_bore(&rec.lower_bore)?,
                 default_lower_cup,
                 max_post_insertion: opt("max_post_insertion_mm", &g.max_post_insertion_mm)?
-                    .map(|s| s.map(Mm)),
+                    .map(|s| s.try_map(Mm::try_new))
+                    .transpose()?,
                 min_frame_insertion: opt("min_frame_insertion_mm", &g.min_frame_insertion_mm)?
-                    .map_or(Sourced::assumed(Mm(0.0)), |s| s.map(Mm)),
+                    .map_or(Ok(Sourced::assumed(Mm::ZERO)), |s| s.try_map(Mm::try_new))?,
             })?);
             let key = (rec.id.clone(), rec.size.clone());
             if frames
@@ -303,7 +304,9 @@ impl Catalog {
                     steerer,
                 } => {
                     let mm = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
-                        Ok(sources.resolve(&format!("fork {id} {field}"), r)?.map(Mm))
+                        Ok(sources
+                            .resolve(&format!("fork {id} {field}"), r)?
+                            .try_map(Mm::try_new)?)
                     };
                     let spec = ForkSpec::rigid(
                         mm("static_a2c_mm", &static_a2c_mm)?,
@@ -325,9 +328,9 @@ impl Catalog {
                         sources.resolve(&format!("fork {id} {field}"), r)
                     };
                     let spec = ForkSpec::suspension(
-                        v("static_a2c_mm", &static_a2c_mm)?.map(Mm),
-                        v("rake_mm", &rake_mm)?.map(Mm),
-                        v("travel_mm", &travel_mm)?.map(Mm),
+                        v("static_a2c_mm", &static_a2c_mm)?.try_map(Mm::try_new)?,
+                        v("rake_mm", &rake_mm)?.try_map(Mm::try_new)?,
+                        v("travel_mm", &travel_mm)?.try_map(Mm::try_new)?,
                         v("sag_pct", &sag_pct)?.try_map(SagPct::new)?,
                         parse_steerer(&steerer)?,
                     )?;
@@ -357,7 +360,7 @@ impl Catalog {
                     let v = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
                         Ok(sources
                             .resolve(&format!("seatpost {id} {field}"), r)?
-                            .map(Mm))
+                            .try_map(Mm::try_new)?)
                     };
                     let post = SeatpostSpec::rigid(
                         v("total_length_mm", &total_length_mm)?,
@@ -382,7 +385,7 @@ impl Catalog {
                     let v = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
                         Ok(sources
                             .resolve(&format!("seatpost {id} {field}"), r)?
-                            .map(Mm))
+                            .try_map(Mm::try_new)?)
                     };
                     let post = SeatpostSpec::linkage(
                         v("total_length_mm", &total_length_mm)?,
@@ -409,22 +412,25 @@ impl Catalog {
             Ok(sources.resolve(what, r)?.value)
         };
         let defaults = CockpitDefaults {
-            upper_stack: Mm(v("defaults upper_stack_mm", &d.upper_stack_mm)?),
-            max_spacers: Mm(v("defaults max_spacers_mm", &d.max_spacers_mm)?),
-            spacer_step: Mm(v("defaults spacer_step_mm", &d.spacer_step_mm)?),
-            stem_clamp_height: Mm(v("defaults stem_clamp_height_mm", &d.stem_clamp_height_mm)?),
-            wheel_radius: Mm(v("defaults wheel_radius_mm", &d.wheel_radius_mm)?),
-            dynamic_rail_pitch: Deg(v(
+            upper_stack: Mm::try_new(v("defaults upper_stack_mm", &d.upper_stack_mm)?)?,
+            max_spacers: Mm::try_new(v("defaults max_spacers_mm", &d.max_spacers_mm)?)?,
+            spacer_step: Mm::try_new(v("defaults spacer_step_mm", &d.spacer_step_mm)?)?,
+            stem_clamp_height: Mm::try_new(v(
+                "defaults stem_clamp_height_mm",
+                &d.stem_clamp_height_mm,
+            )?)?,
+            wheel_radius: Mm::try_new(v("defaults wheel_radius_mm", &d.wheel_radius_mm)?)?,
+            dynamic_rail_pitch: Deg::try_new(v(
                 "defaults dynamic_rail_pitch_deg",
                 &d.dynamic_rail_pitch_deg,
-            )?),
+            )?)?,
         };
 
         let s = &cockpit_file.saddle;
         let mm = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
             Ok(sources
                 .resolve(&format!("saddle {} {field}", s.id), r)?
-                .map(Mm))
+                .try_map(Mm::try_new)?)
         };
         let saddle = Saddle::from_spec(SaddleSpec::new(SaddleMeasurements {
             rail_center_to_brp: mm("rail_center_to_brp_mm", &s.rail_center_to_brp_mm)?,
@@ -442,12 +448,12 @@ impl Catalog {
                     &format!("saddle {} level_rail_pitch_deg", s.id),
                     &s.level_rail_pitch_deg,
                 )?
-                .map(Deg),
+                .try_map(Deg::try_new)?,
         })?);
 
         let clamp_height = sources
             .resolve("defaults stem_clamp_height_mm", &d.stem_clamp_height_mm)?
-            .map(Mm);
+            .try_map(Mm::try_new)?;
         let mut stems = Vec::new();
         for group in &cockpit_file.stem_groups {
             let source = sources.check(
@@ -459,8 +465,8 @@ impl Catalog {
             for &angle in &group.angles_deg {
                 stems.push(Stem::from_spec(StemSpec::new(
                     clamp_height,
-                    Sourced::new(Mm(group.length_mm), provenance, source),
-                    Sourced::new(Deg(angle), provenance, source),
+                    Sourced::new(Mm::try_new(group.length_mm)?, provenance, source),
+                    Sourced::new(Deg::try_new(angle)?, provenance, source),
                 )?));
             }
         }

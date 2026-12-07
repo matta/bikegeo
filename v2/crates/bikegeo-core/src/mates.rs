@@ -63,15 +63,6 @@ pub enum SlideDirection {
     NegativeX,
 }
 
-impl SlideDirection {
-    const fn sign(self) -> f64 {
-        match self {
-            Self::PositiveX => 1.0,
-            Self::NegativeX => -1.0,
-        }
-    }
-}
-
 /// Validated 1-DoF bounded slide mate fixing its `<From, To>` coordinate spaces at construction.
 #[derive(Debug)]
 pub struct BoundedSlide<From, To> {
@@ -106,12 +97,7 @@ impl<From, To> BoundedSlide<From, To> {
         max: Mm,
         direction: SlideDirection,
     ) -> Result<Self, BikeError> {
-        if !min.is_finite() || !max.is_finite() {
-            return Err(BikeError::InvalidInput(format!(
-                "{field} slide bounds must be finite"
-            )));
-        }
-        if min.0 > max.0 {
+        if min > max {
             return Err(BikeError::InvalidInput(format!(
                 "{field} has empty slide range [{min}, {max}]"
             )));
@@ -142,12 +128,12 @@ impl<From, To> BoundedSlide<From, To> {
     }
 
     pub fn check(self, value: Mm) -> Result<Mm, BikeError> {
-        if !value.is_finite() || value.0 < self.min.0 || value.0 > self.max.0 {
+        if value < self.min || value > self.max {
             return Err(BikeError::OutOfBounds {
                 field: self.field,
-                value: value.0,
-                min: self.min.0,
-                max: self.max.0,
+                value: value.value(),
+                min: self.min.value(),
+                max: self.max.value(),
             });
         }
         Ok(value)
@@ -155,7 +141,10 @@ impl<From, To> BoundedSlide<From, To> {
 
     pub fn transform(self, value: Mm) -> Result<Transform<From, To>, BikeError> {
         let checked = self.check(value)?;
-        let offset = Mm(self.direction.sign() * checked.0);
+        let offset = match self.direction {
+            SlideDirection::PositiveX => checked,
+            SlideDirection::NegativeX => -checked,
+        };
         Ok(Transform::from_origin_pose(Pose::new(
             Point::new(offset, Mm::ZERO),
             Heading::new(Deg::ZERO),
@@ -167,7 +156,7 @@ impl<From, To> BoundedSlide<From, To> {
         let axis = upstream.heading_in_dst();
         match self.direction {
             SlideDirection::PositiveX => axis,
-            SlideDirection::NegativeX => axis.turn(Deg(180.0)),
+            SlideDirection::NegativeX => axis.turn(Deg::from_const(180.0)),
         }
     }
 
@@ -260,12 +249,9 @@ impl<From, To> DynamicAngleClamp<From, To> {
         upstream_in_dynamic: Transform<To, DynamicWorld>,
         target_in_dynamic: Heading<DynamicWorld>,
     ) -> Result<Self, BikeError> {
-        if !target_in_dynamic.deg().is_finite() {
-            return Err(BikeError::InvalidInput(
-                "dynamic clamp target heading must be finite".into(),
-            ));
-        }
-        let locked_turn = target_in_dynamic.deg() - upstream_in_dynamic.heading_in_dst().deg();
+        let locked_turn = target_in_dynamic
+            .deg()
+            .checked_sub(upstream_in_dynamic.heading_in_dst().deg())?;
         Ok(Self {
             target_in_dynamic,
             locked_turn,
@@ -293,12 +279,12 @@ pub fn level_axles<W: WorldSpace>(
     front_axle_in_frame: Point<PartLocal>,
     wheel_radius: Mm,
 ) -> (Transform<PartLocal, W>, Pose<W>, Pose<W>) {
-    let pitch = Deg(0.0) - rear_axle_in_frame.angle_to(front_axle_in_frame).deg();
+    let pitch = -rear_axle_in_frame.angle_to(front_axle_in_frame).deg();
     let frame_to_world: Transform<PartLocal, W> =
         Transform::from_origin_pose(Pose::new(Point::origin(), Heading::new(pitch)));
     let rear_axle = frame_to_world.apply_point(rear_axle_in_frame);
     let front_axle = frame_to_world.apply_point(front_axle_in_frame);
-    let plumb_down = Heading::<W>::new(Deg(-90.0));
+    let plumb_down = Heading::<W>::new(Deg::from_const(-90.0));
     let rear_tire_contact = rear_axle.face(plumb_down).advance(wheel_radius);
     let front_tire_contact = front_axle.face(plumb_down).advance(wheel_radius);
     (frame_to_world, rear_tire_contact, front_tire_contact)

@@ -80,39 +80,29 @@ impl SeatpostSpec {
         sag: Option<SeatpostSag>,
     ) -> Result<Self, BikeError> {
         let (total, min, max) = (total_length.value, min_insertion.value, max_insertion.value);
-        if !total.is_finite() || !min.is_finite() || !max.is_finite() {
-            return Err(BikeError::InvalidInput(
-                "seatpost length and insertion limits must be finite".into(),
-            ));
-        }
-        if !(0.0 < min.0 && min.0 <= max.0 && max.0 < total.0) {
+        if !(Mm::ZERO < min && min <= max && max < total) {
             return Err(BikeError::InvalidInput(format!(
                 "seatpost needs 0 < min ({min}) <= max ({max}) < total ({total})"
             )));
         }
         let setback_mm = setback.value;
-        if !setback_mm.is_finite() || setback_mm.0 < 0.0 {
+        if setback_mm < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "seatpost setback must be non-negative, got {setback_mm}"
             )));
         }
         let clamp = rail_clamp_length.value;
-        if !clamp.is_finite() || clamp.0 <= 0.0 {
+        if clamp <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "seatpost clamp length must be positive, got {clamp}"
             )));
         }
-        if let Some(s) = sag {
-            if !s.along_shaft.value.is_finite() || !s.rearward.value.is_finite() {
-                return Err(BikeError::InvalidInput(
-                    "linkage post sag step must be finite".into(),
-                ));
-            }
-            if total.0 + s.along_shaft.value.0 <= 0.0 {
-                return Err(BikeError::InvalidInput(
-                    "linkage post dynamic cradle axial position must be positive".into(),
-                ));
-            }
+        if let Some(s) = sag
+            && total.checked_add(s.along_shaft.value)? <= Mm::ZERO
+        {
+            return Err(BikeError::InvalidInput(
+                "linkage post dynamic cradle axial position must be positive".into(),
+            ));
         }
         Ok(Self {
             total_length,
@@ -147,7 +137,7 @@ impl SeatpostSpec {
 
 /// The post's shaft bottom and unloaded cradle.
 pub fn features(spec: &SeatpostSpec) -> Features {
-    let up_shaft = Heading::new(Deg(90.0));
+    let up_shaft = Heading::new(Deg::from_const(90.0));
     Features::new(vec![
         Feature {
             name: FeatureName::SeatpostShaftBottom,
@@ -268,13 +258,13 @@ mod tests {
     fn shockstop(along: f64, rearward: f64) -> SeatpostSpec {
         let a = Sourced::assumed;
         SeatpostSpec::linkage(
-            a(Mm(350.0)),
-            a(Mm(100.0)),
-            a(Mm(260.0)),
-            a(Mm(7.0)),
-            a(Mm(44.0)),
-            a(Mm(along)),
-            a(Mm(rearward)),
+            a(Mm::from_const(350.0)),
+            a(Mm::from_const(100.0)),
+            a(Mm::from_const(260.0)),
+            a(Mm::from_const(7.0)),
+            a(Mm::from_const(44.0)),
+            a(Mm::try_new(along).unwrap()),
+            a(Mm::try_new(rearward).unwrap()),
         )
         .unwrap()
     }
@@ -284,7 +274,7 @@ mod tests {
         let f = features(&shockstop(-4.3, 5.5));
         assert_eq!(
             f.get(FeatureName::SeatpostCradle).pose.origin(),
-            Point::new(Mm(-7.0), Mm(350.0))
+            Point::new(Mm::from_const(-7.0), Mm::from_const(350.0))
         );
         assert_eq!(
             f.get(FeatureName::SeatpostShaftBottom).pose.origin(),
@@ -305,9 +295,16 @@ mod tests {
         let post = Seatpost::from_spec(shockstop(-4.3, 5.5));
         // In the shaft bottom's frame: `+X` up the shaft, `+Y` rearward.
         let seated = post.cradle_deflection().origin(LoadState::Dynamic);
-        assert!((seated.x().0 - (350.0 - 4.3)).abs() < 1e-12);
-        assert!((seated.y().0 - (7.0 + 5.5)).abs() < 1e-12);
-        let rigid = Seatpost::rigid(Mm(380.0), Mm(100.0), Mm(280.0), Mm(0.0), Mm(42.0)).unwrap();
+        assert!((seated.x().value() - (350.0 - 4.3)).abs() < 1e-12);
+        assert!((seated.y().value() - (7.0 + 5.5)).abs() < 1e-12);
+        let rigid = Seatpost::rigid(
+            Mm::from_const(380.0),
+            Mm::from_const(100.0),
+            Mm::from_const(280.0),
+            Mm::from_const(0.0),
+            Mm::from_const(42.0),
+        )
+        .unwrap();
         assert_eq!(
             rigid.cradle_deflection().origin(LoadState::Dynamic),
             rigid.cradle_deflection().origin(LoadState::Static)
@@ -319,11 +316,11 @@ mod tests {
         let a = Sourced::assumed;
         let rigid = |total, min, max, setback, clamp| {
             SeatpostSpec::rigid(
-                a(Mm(total)),
-                a(Mm(min)),
-                a(Mm(max)),
-                a(Mm(setback)),
-                a(Mm(clamp)),
+                a(Mm::try_new(total).unwrap()),
+                a(Mm::try_new(min).unwrap()),
+                a(Mm::try_new(max).unwrap()),
+                a(Mm::try_new(setback).unwrap()),
+                a(Mm::try_new(clamp).unwrap()),
             )
         };
         assert!(rigid(350.0, 0.0, 260.0, 7.0, 44.0).is_err());
@@ -333,13 +330,13 @@ mod tests {
         assert!(rigid(350.0, 100.0, 260.0, 7.0, 0.0).is_err());
         assert!(
             SeatpostSpec::linkage(
-                a(Mm(350.0)),
-                a(Mm(100.0)),
-                a(Mm(260.0)),
-                a(Mm(7.0)),
-                a(Mm(44.0)),
-                a(Mm(-400.0)),
-                a(Mm(0.0)),
+                a(Mm::from_const(350.0)),
+                a(Mm::from_const(100.0)),
+                a(Mm::from_const(260.0)),
+                a(Mm::from_const(7.0)),
+                a(Mm::from_const(44.0)),
+                a(Mm::from_const(-400.0)),
+                a(Mm::from_const(0.0)),
             )
             .is_err()
         );

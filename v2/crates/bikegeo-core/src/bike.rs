@@ -30,17 +30,17 @@ impl Frameset {
         wheel_radius: Mm,
     ) -> Result<Self, BikeError> {
         check_shis(frame.lower_bore(), lower_cup, fork.steerer())?;
-        if !upper_stack.is_finite() || upper_stack.0 < 0.0 {
+        if upper_stack < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "upper headset stack must be non-negative, got {upper_stack}"
             )));
         }
-        if !max_spacers.is_finite() || max_spacers.0 < 0.0 {
+        if max_spacers < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "max spacers must be non-negative, got {max_spacers}"
             )));
         }
-        if !wheel_radius.is_finite() || wheel_radius.0 <= 0.0 {
+        if wheel_radius <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "wheel radius must be positive, got {wheel_radius}"
             )));
@@ -119,7 +119,7 @@ impl Frameset {
         let lower_cup_bottom = fork_in_world.pose_in_dst();
         let axle_in_world = axle_in_frame.compose(frame_to_world);
         // PartLocal +X points down the steerer axis, so +90° CCW aligns the axle pose with the forward rake direction.
-        let front_axle = axle_in_world.apply_pose(Pose::at_origin().turn(Deg(90.0)));
+        let front_axle = axle_in_world.apply_pose(Pose::at_origin().turn(Deg::from_const(90.0)));
 
         FramesetPlacement {
             bb,
@@ -163,11 +163,15 @@ impl<W> FramesetPlacement<W> {
     }
 
     pub fn leveled_hta(&self) -> Deg {
-        Deg(180.0) - self.head_tube_top.heading().deg()
+        Deg::from_const(180.0)
+            .checked_sub(self.head_tube_top.heading().deg())
+            .expect("leveled_hta is finite")
     }
 
     pub fn leveled_sta(&self) -> Deg {
-        Deg(180.0) - self.seat_axis.heading().deg()
+        Deg::from_const(180.0)
+            .checked_sub(self.seat_axis.heading().deg())
+            .expect("leveled_sta is finite")
     }
 
     pub fn wheelbase(&self) -> Mm {
@@ -195,7 +199,7 @@ impl<W> FramesetPlacement<W> {
     }
 
     pub fn trail(&self) -> Mm {
-        let steerer_down = self.head_tube_top.turn(Deg(180.0)).heading();
+        let steerer_down = self.head_tube_top.turn(Deg::from_const(180.0)).heading();
         let world_horiz = Heading::new(Deg::ZERO);
         let (_, ahead) = (self.front_tire_contact.origin() - self.head_tube_top.origin())
             .decompose_along(steerer_down, world_horiz)
@@ -231,7 +235,10 @@ impl StaticTransfer {
         let post_in_dynamic =
             BoundedSlide::<PartLocal, PartLocal>::rotation_in(dynamic_fs.collar_in_world);
         let post_sag_in_dynamic = post_in_dynamic.apply_vector(post.cradle_deflection().delta());
-        let frame_pitch_delta = dynamic_fs.pitch() - static_fs.pitch();
+        let frame_pitch_delta = dynamic_fs
+            .pitch()
+            .checked_sub(static_fs.pitch())
+            .expect("frame pitch delta is finite");
         Self {
             frame_motion,
             post_sag_in_dynamic,
@@ -291,8 +298,8 @@ impl RearAssembly {
         // Positive insertion slides the seatpost down into the seat tube (opposite outward collar +X).
         let insertion = BoundedSlide::new(
             "seatpost_insertion",
-            Mm(frame_min_ins.0.max(post_min_ins.0)),
-            Mm(frame_max_ins.0.min(post_max_ins.0)),
+            frame_min_ins.max(post_min_ins),
+            frame_max_ins.min(post_max_ins),
             SlideDirection::NegativeX,
         )?;
         let rail_limit = saddle.rail_offset_limit(post.rail_clamp_length())?;
@@ -303,11 +310,6 @@ impl RearAssembly {
             rail_limit,
             SlideDirection::NegativeX,
         )?;
-        if !dynamic_rail_pitch.is_finite() {
-            return Err(BikeError::InvalidInput(
-                "dynamic rail pitch must be finite".into(),
-            ));
-        }
 
         let post_cradle = post.cradle_deflection();
 
@@ -351,7 +353,7 @@ impl RearAssembly {
         let post_in_collar = self.insertion.transform(insertion)?;
         let rail_in_clamp = self.rail_offset.transform(rail_offset)?;
 
-        let exposed = self.post.total_length() - insertion;
+        let exposed = self.post.total_length().checked_sub(insertion)?;
         let shaft_top = frameset_placed.collar_in_world.apply_pose(Pose::new(
             Point::new(exposed, Mm::ZERO),
             Heading::new(Deg::ZERO),

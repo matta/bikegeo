@@ -15,15 +15,15 @@ use bikegeo_core::tree::{
 use bikegeo_core::units::{Deg, Mm};
 
 fn assert_point_near(actual: Point<PartLocal>, expected: Point<PartLocal>) {
-    let dx = actual.x().0 - expected.x().0;
-    let dy = actual.y().0 - expected.y().0;
+    let dx = actual.x().value() - expected.x().value();
+    let dy = actual.y().value() - expected.y().value();
     assert!(
         dx.abs() < 1e-9 && dy.abs() < 1e-9,
         "expected ({}, {}), got ({}, {})",
-        expected.x().0,
-        expected.y().0,
-        actual.x().0,
-        actual.y().0
+        expected.x().value(),
+        expected.y().value(),
+        actual.x().value(),
+        actual.y().value()
     );
 }
 
@@ -32,8 +32,8 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
     let frame = common::frame(common::assumed_chart(420.0, 610.0, 71.0, 73.0));
     let cup = frame.default_lower_cup();
     let fork_spec = ForkSpec::rigid(
-        Sourced::assumed(Mm(370.0)),
-        Sourced::assumed(Mm(43.0)),
+        Sourced::assumed(Mm::from_const(370.0)),
+        Sourced::assumed(Mm::from_const(43.0)),
         Steerer::Straight118,
     )
     .expect("fork spec is valid");
@@ -105,8 +105,8 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
     let fork_in_frame = placement.link_in_base("fork").expect("fork is placed");
     for point in [
         Point::origin(),
-        Point::new(Mm(30.0), Mm(12.0)),
-        Point::new(Mm(-5.0), Mm(-100.0)),
+        Point::new(Mm::from_const(30.0), Mm::from_const(12.0)),
+        Point::new(Mm::from_const(-5.0), Mm::from_const(-100.0)),
     ] {
         assert_point_near(
             fork_in_frame.apply_point(point),
@@ -121,21 +121,32 @@ fn seatpost_insertion_matches_the_rear_assembly() {
     // 100 mm and allows 270 mm. So the minimum comes from the frame and the maximum
     // from the post.
     let mut chart = common::assumed_chart(426.2, 643.196, 67.8395, 74.8395);
-    chart.min_frame_insertion = Sourced::assumed(Mm(120.0));
+    chart.min_frame_insertion = Sourced::assumed(Mm::from_const(120.0));
     let frame = common::frame(chart);
-    let fork = Fork::rigid(Mm(490.0), Mm(44.0), Steerer::Tapered).expect("fork is valid");
+    let fork = Fork::rigid(
+        Mm::from_const(490.0),
+        Mm::from_const(44.0),
+        Steerer::Tapered,
+    )
+    .expect("fork is valid");
     let frameset = Frameset::mate(
         frame,
         frame.default_lower_cup(),
-        Mm(16.0),
-        Mm(30.0),
+        Mm::from_const(16.0),
+        Mm::from_const(30.0),
         fork,
-        Mm(372.0),
+        Mm::from_const(372.0),
     )
     .expect("frameset is valid");
-    let post = Seatpost::rigid(Mm(350.0), Mm(100.0), Mm(270.0), Mm(12.0), Mm(44.0))
-        .expect("post is valid");
-    let rear = RearAssembly::new(frameset, post, common::sqlab_saddle(), Deg(5.0))
+    let post = Seatpost::rigid(
+        Mm::from_const(350.0),
+        Mm::from_const(100.0),
+        Mm::from_const(270.0),
+        Mm::from_const(12.0),
+        Mm::from_const(44.0),
+    )
+    .expect("post is valid");
+    let rear = RearAssembly::new(frameset, post, common::sqlab_saddle(), Deg::from_const(5.0))
         .expect("rear assembly is valid");
 
     let post_features = seatpost::features(&post.spec());
@@ -167,7 +178,7 @@ fn seatpost_insertion_matches_the_rear_assembly() {
 
     assert_eq!(
         tree.slide_limits("seat_insertion"),
-        Some((Mm(120.0), Mm(270.0)))
+        Some((Mm::from_const(120.0), Mm::from_const(270.0)))
     );
     assert_eq!(
         tree.slide_limits("seat_insertion"),
@@ -182,13 +193,17 @@ fn seatpost_insertion_matches_the_rear_assembly() {
     for insertion in [120.0, 200.0, 270.0] {
         let configuration = Configuration::new(vec![(
             "seat_insertion".into(),
-            JointValue::Distance(Mm(insertion)),
+            JointValue::Distance(Mm::try_new(insertion).unwrap()),
         )])
         .expect("configuration is valid");
         let placement = place(&tree, &configuration).expect("placement succeeds");
         let post_in_frame = placement.link_in_base("seatpost").expect("post is placed");
         let rear_placement = rear
-            .place(&static_frameset, Mm(insertion), Mm(0.0))
+            .place(
+                &static_frameset,
+                Mm::try_new(insertion).unwrap(),
+                Mm::from_const(0.0),
+            )
             .expect("insertion is within the rear assembly's range");
         assert_point_near(
             post_in_frame.apply_point(cradle_in_post),

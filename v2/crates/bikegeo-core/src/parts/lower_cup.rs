@@ -24,13 +24,8 @@ pub struct LowerCupSpec {
 impl LowerCupSpec {
     pub fn new(standard: LowerCupStandard, stack: Sourced<Mm>) -> Result<Self, BikeError> {
         let mm = stack.value;
-        if !mm.is_finite() {
-            return Err(BikeError::InvalidInput(format!(
-                "lower cup stack must be finite, got {mm}"
-            )));
-        }
         match standard {
-            LowerCupStandard::Ec34 | LowerCupStandard::Ec44 if mm.0 <= 0.0 => {
+            LowerCupStandard::Ec34 | LowerCupStandard::Ec44 if mm <= Mm::ZERO => {
                 return Err(BikeError::InvalidInput(format!(
                     "{standard:?} external lower cup must have positive stack, got {mm}"
                 )));
@@ -39,7 +34,7 @@ impl LowerCupSpec {
             | LowerCupStandard::Zs56
             | LowerCupStandard::Is42
             | LowerCupStandard::Is52
-                if mm.0 < 0.0 =>
+                if mm < Mm::ZERO =>
             {
                 return Err(BikeError::InvalidInput(format!(
                     "{standard:?} lower cup must have non-negative stack, got {mm}"
@@ -60,7 +55,7 @@ impl LowerCupSpec {
 
 /// The cup's seat in the head tube and its crown race seat.
 pub fn features(spec: &LowerCupSpec) -> Features {
-    let down_axis = Heading::new(Deg(-90.0));
+    let down_axis = Heading::new(Deg::from_const(-90.0));
     Features::new(vec![
         Feature {
             name: FeatureName::LowerCupHeadTubeSeat,
@@ -160,10 +155,14 @@ mod tests {
 
     #[test]
     fn crown_race_seat_sits_the_stack_down_the_steering_axis() {
-        let spec = LowerCupSpec::new(LowerCupStandard::Ec44, Sourced::assumed(Mm(12.25))).unwrap();
+        let spec = LowerCupSpec::new(
+            LowerCupStandard::Ec44,
+            Sourced::assumed(Mm::from_const(12.25)),
+        )
+        .unwrap();
         let f = features(&spec);
         let seat = f.get(FeatureName::LowerCupCrownRaceSeat).pose;
-        assert_eq!(seat.origin(), Point::new(Mm::ZERO, Mm(-12.25)));
+        assert_eq!(seat.origin(), Point::new(Mm::ZERO, Mm::from_const(-12.25)));
         assert_eq!(
             seat.heading(),
             f.get(FeatureName::LowerCupHeadTubeSeat).pose.heading()
@@ -172,28 +171,28 @@ mod tests {
 
     #[test]
     fn fork_mate_advances_the_stack_down_the_steering_axis() {
-        let mate = LowerCup::new(LowerCupStandard::Ec44, Mm(12.25))
+        let mate = LowerCup::new(LowerCupStandard::Ec44, Mm::from_const(12.25))
             .unwrap()
             .fork_mate();
         let pose = mate.transform().pose_in_dst();
-        assert!((pose.origin().x().0 - 12.25).abs() < 1e-12);
-        assert!(pose.origin().y().0.abs() < 1e-12);
-        assert!(pose.heading().deg().0.abs() < 1e-12);
+        assert!((pose.origin().x().value() - 12.25).abs() < 1e-12);
+        assert!(pose.origin().y().value().abs() < 1e-12);
+        assert!(pose.heading().deg().value().abs() < 1e-12);
     }
 
     #[test]
     fn invalid_stacks_are_rejected() {
         let a = Sourced::assumed;
-        assert!(LowerCupSpec::new(LowerCupStandard::Ec44, a(Mm(0.0))).is_err());
-        assert!(LowerCupSpec::new(LowerCupStandard::Zs44, a(Mm(-1.0))).is_err());
-        assert!(LowerCupSpec::new(LowerCupStandard::Zs44, a(Mm(0.0))).is_ok());
-        assert!(LowerCupSpec::new(LowerCupStandard::Is52, a(Mm(f64::NAN))).is_err());
+        assert!(LowerCupSpec::new(LowerCupStandard::Ec44, a(Mm::from_const(0.0))).is_err());
+        assert!(LowerCupSpec::new(LowerCupStandard::Zs44, a(Mm::from_const(-1.0))).is_err());
+        assert!(LowerCupSpec::new(LowerCupStandard::Zs44, a(Mm::from_const(0.0))).is_ok());
+        assert!(Mm::try_new(f64::NAN).is_err());
     }
 
     #[test]
     fn shis_rejects_wrong_bore_and_straight_cup_with_tapered_steerer() {
-        let ec44 = LowerCup::new(LowerCupStandard::Ec44, Mm(12.0)).unwrap();
-        let zs44 = LowerCup::new(LowerCupStandard::Zs44, Mm(4.0)).unwrap();
+        let ec44 = LowerCup::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap();
+        let zs44 = LowerCup::new(LowerCupStandard::Zs44, Mm::from_const(4.0)).unwrap();
         assert!(check_shis(LowerBore::Pressed44, ec44, Steerer::Tapered).is_ok());
         assert!(check_shis(LowerBore::Pressed56, ec44, Steerer::Tapered).is_err());
         assert!(check_shis(LowerBore::Pressed44, zs44, Steerer::Tapered).is_err());

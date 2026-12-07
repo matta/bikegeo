@@ -134,20 +134,24 @@ impl RiderFit {
     pub fn load_file(path: &Path) -> Result<Self, DataError> {
         let parsed: RiderFitFile = read_toml(path)?;
         let grip_oval = GripOval {
-            semi_minor: Mm(parsed.grip_oval.semi_minor_mm),
-            semi_major: Mm(parsed.grip_oval.semi_major_mm),
-            major_axis_heading: Heading::new(Deg(parsed.grip_oval.major_axis_heading_deg)),
+            semi_minor: Mm::try_new(parsed.grip_oval.semi_minor_mm)?,
+            semi_major: Mm::try_new(parsed.grip_oval.semi_major_mm)?,
+            major_axis_heading: Heading::new(Deg::try_new(
+                parsed.grip_oval.major_axis_heading_deg,
+            )?),
         };
         let trials = parsed
             .trials
             .into_iter()
-            .map(|t| RiderTrial {
-                label: t.label,
-                brp_angle_delta: Deg(t.brp_angle_delta_deg),
-                status: t.status,
-                notes: t.notes,
+            .map(|t| {
+                Ok(RiderTrial {
+                    label: t.label,
+                    brp_angle_delta: Deg::try_new(t.brp_angle_delta_deg)?,
+                    status: t.status,
+                    notes: t.notes,
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>, DataError>>()?;
         Ok(Self {
             survey: parsed.survey_session,
             grip_oval,
@@ -175,7 +179,7 @@ impl RiderFit {
         };
         let cup = LowerCup::from_spec(LowerCupSpec::new(
             parse_cup_standard(&s.lower_cup.standard)?,
-            sourced("lower_cup stack_mm", &s.lower_cup.stack_mm)?.map(Mm),
+            sourced("lower_cup stack_mm", &s.lower_cup.stack_mm)?.try_map(Mm::try_new)?,
         )?);
         let fork_spec = match &s.fork {
             SurveyForkRecord::Rigid {
@@ -184,8 +188,8 @@ impl RiderFit {
                 steerer,
                 ..
             } => ForkSpec::rigid(
-                sourced("fork static_a2c_mm", static_a2c_mm)?.map(Mm),
-                sourced("fork rake_mm", rake_mm)?.map(Mm),
+                sourced("fork static_a2c_mm", static_a2c_mm)?.try_map(Mm::try_new)?,
+                sourced("fork rake_mm", rake_mm)?.try_map(Mm::try_new)?,
                 parse_steerer(steerer)?,
             )?,
             SurveyForkRecord::Suspension {
@@ -210,9 +214,9 @@ impl RiderFit {
                     }
                 };
                 ForkSpec::suspension(
-                    sourced("fork static_a2c_mm", static_a2c_mm)?.map(Mm),
-                    sourced("fork rake_mm", rake_mm)?.map(Mm),
-                    travel.map(Mm),
+                    sourced("fork static_a2c_mm", static_a2c_mm)?.try_map(Mm::try_new)?,
+                    sourced("fork rake_mm", rake_mm)?.try_map(Mm::try_new)?,
+                    travel.try_map(Mm::try_new)?,
                     pct.try_map(SagPct::new)?,
                     parse_steerer(steerer)?,
                 )?
@@ -226,16 +230,22 @@ impl RiderFit {
             catalog.defaults.upper_stack,
             catalog.defaults.max_spacers,
             fork,
-            Mm(v("wheel_radius_mm", &s.wheel_radius_mm)?),
+            Mm::try_new(v("wheel_radius_mm", &s.wheel_radius_mm)?)?,
         )?;
         let transfer = StaticTransfer::new(&frameset, seatpost);
 
-        let static_brp = Point::<StaticWorld>::new(Mm(s.static_brp_mm[0]), Mm(s.static_brp_mm[1]));
-        let static_grip =
-            Point::<StaticWorld>::new(Mm(s.static_grip_mm[0]), Mm(s.static_grip_mm[1]));
+        let static_brp = Point::<StaticWorld>::new(
+            Mm::try_new(s.static_brp_mm[0])?,
+            Mm::try_new(s.static_brp_mm[1])?,
+        );
+        let static_grip = Point::<StaticWorld>::new(
+            Mm::try_new(s.static_grip_mm[0])?,
+            Mm::try_new(s.static_grip_mm[1])?,
+        );
         let dx = sourced("static_clamp_to_grip_dx_mm", &s.static_clamp_to_grip_dx_mm)?;
         let dy = sourced("static_clamp_to_grip_dy_mm", &s.static_clamp_to_grip_dy_mm)?;
-        let static_clamp_to_grip = Vector::<StaticWorld>::new(Mm(dx.value), Mm(dy.value));
+        let static_clamp_to_grip =
+            Vector::<StaticWorld>::new(Mm::try_new(dx.value)?, Mm::try_new(dy.value)?);
 
         let dynamic_brp = transfer.saddle_point(static_brp);
         let dynamic_grip = transfer.frame_point(static_grip);
@@ -261,10 +271,10 @@ impl RiderFit {
             lower_cup: cup,
             frame_pitch_delta: transfer.frame_pitch_delta(),
             uncertainty: FitUncertainty {
-                brp_x: Mm(s.sigma_mm.brp_x),
-                brp_y: Mm(s.sigma_mm.brp_y),
-                grip_x: Mm(s.sigma_mm.grip_x),
-                grip_y: Mm(s.sigma_mm.grip_y),
+                brp_x: Mm::try_new(s.sigma_mm.brp_x)?,
+                brp_y: Mm::try_new(s.sigma_mm.brp_y)?,
+                grip_x: Mm::try_new(s.sigma_mm.grip_x)?,
+                grip_y: Mm::try_new(s.sigma_mm.grip_y)?,
             },
             coupled_anchor,
         })

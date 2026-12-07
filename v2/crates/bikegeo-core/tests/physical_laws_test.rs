@@ -19,7 +19,11 @@ fn make_saddle() -> Saddle {
 }
 
 fn make_handlebar() -> Handlebar {
-    Handlebar::from_dynamic_vector(Vector::<DynamicWorld>::new(Mm(-58.0), Mm(36.0))).unwrap()
+    Handlebar::from_dynamic_vector(Vector::<DynamicWorld>::new(
+        Mm::from_const(-58.0),
+        Mm::from_const(36.0),
+    ))
+    .unwrap()
 }
 
 proptest! {
@@ -41,32 +45,32 @@ proptest! {
     ) {
         let frame = make_frame(reach, stack, hta, sta);
         let fork = Fork::suspension(
-            Mm(a2c),
-            Mm(44.0),
-            Mm(110.0),
+            Mm::try_new(a2c).unwrap(),
+            Mm::from_const(44.0),
+            Mm::from_const(110.0),
             SagPct::new(sag_pct).unwrap(),
             Steerer::Tapered,
         ).unwrap();
         let post = Seatpost::linkage(
-            Mm(350.0),
-            Mm(100.0),
-            Mm(260.0),
-            Mm(7.0),
-            Mm(44.0),
-            Mm(sag_along),
-            Mm(sag_rear),
+            Mm::from_const(350.0),
+            Mm::from_const(100.0),
+            Mm::from_const(260.0),
+            Mm::from_const(7.0),
+            Mm::from_const(44.0),
+            Mm::try_new(sag_along).unwrap(),
+            Mm::try_new(sag_rear).unwrap(),
         ).unwrap();
         let saddle = make_saddle();
-        let stem = Stem::new(Mm(40.0), Mm(stem_len), Deg(stem_ang)).unwrap();
+        let stem = Stem::new(Mm::from_const(40.0), Mm::try_new(stem_len).unwrap(), Deg::try_new(stem_ang).unwrap()).unwrap();
         let bar = make_handlebar();
 
         let frameset = Frameset::mate(
             frame,
             frame.default_lower_cup(),
-            Mm(6.0),
-            Mm(30.0),
+            Mm::from_const(6.0),
+            Mm::from_const(30.0),
             fork,
-            Mm(372.0),
+            Mm::from_const(372.0),
         ).unwrap();
         let build = Build::assemble(
             frameset,
@@ -75,10 +79,10 @@ proptest! {
             stem,
             bar,
             BuildSettings {
-                insertion: Mm(insertion),
-                rail_offset: Mm(rail_offset),
-                dynamic_rail_pitch: Deg(5.0),
-                spacers: Mm(spacers),
+                insertion: Mm::try_new(insertion).unwrap(),
+                rail_offset: Mm::try_new(rail_offset).unwrap(),
+                dynamic_rail_pitch: Deg::from_const(5.0),
+                spacers: Mm::try_new(spacers).unwrap(),
             },
         ).unwrap();
 
@@ -86,8 +90,8 @@ proptest! {
         let dy = build.place_dynamic();
 
         // Both load states level rear and front axles cleanly.
-        prop_assert!((st.frameset.rear_axle.origin().y().0 - st.frameset.front_axle.origin().y().0).abs() < 1e-9);
-        prop_assert!((dy.frameset.rear_axle.origin().y().0 - dy.frameset.front_axle.origin().y().0).abs() < 1e-9);
+        prop_assert!((st.frameset.rear_axle.origin().y().value() - st.frameset.front_axle.origin().y().value()).abs() < 1e-9);
+        prop_assert!((dy.frameset.rear_axle.origin().y().value() - dy.frameset.front_axle.origin().y().value()).abs() < 1e-9);
 
         // Frame-bolted landmarks preserve rigid pairwise distances across load states.
         let st_frame_pts = [
@@ -108,8 +112,8 @@ proptest! {
         ];
         for i in 0..st_frame_pts.len() {
             for j in (i + 1)..st_frame_pts.len() {
-                let d_st = st_frame_pts[i].distance_to(st_frame_pts[j]).0;
-                let d_dy = dy_frame_pts[i].distance_to(dy_frame_pts[j]).0;
+                let d_st = st_frame_pts[i].distance_to(st_frame_pts[j]).value();
+                let d_dy = dy_frame_pts[i].distance_to(dy_frame_pts[j]).value();
                 prop_assert!((d_st - d_dy).abs() < 1e-6);
             }
         }
@@ -129,8 +133,8 @@ proptest! {
         ];
         for i in 0..st_saddle_pts.len() {
             for j in (i + 1)..st_saddle_pts.len() {
-                let d_st = st_saddle_pts[i].distance_to(st_saddle_pts[j]).0;
-                let d_dy = dy_saddle_pts[i].distance_to(dy_saddle_pts[j]).0;
+                let d_st = st_saddle_pts[i].distance_to(st_saddle_pts[j]).value();
+                let d_dy = dy_saddle_pts[i].distance_to(dy_saddle_pts[j]).value();
                 prop_assert!((d_st - d_dy).abs() < 1e-6);
             }
         }
@@ -142,14 +146,14 @@ proptest! {
         delta_a2c in 1.0..40.0_f64,
     ) {
         let frame = make_frame(430.0, 630.0, 68.0, 74.0);
-        let post = Seatpost::rigid(Mm(400.0), Mm(100.0), Mm(365.0), Mm(0.0), Mm(40.0)).unwrap();
+        let post = Seatpost::rigid(Mm::from_const(400.0), Mm::from_const(100.0), Mm::from_const(365.0), Mm::from_const(0.0), Mm::from_const(40.0)).unwrap();
         let saddle = make_saddle();
-        let stem = Stem::new(Mm(40.0), Mm(70.0), Deg(6.0)).unwrap();
+        let stem = Stem::new(Mm::from_const(40.0), Mm::from_const(70.0), Deg::from_const(6.0)).unwrap();
         let bar = make_handlebar();
 
         let build_with_a2c = |a2c: f64| {
-            let fork = Fork::rigid(Mm(a2c), Mm(44.0), Steerer::Tapered).unwrap();
-            let fs = Frameset::mate(frame, frame.default_lower_cup(), Mm(6.0), Mm(30.0), fork, Mm(372.0)).unwrap();
+            let fork = Fork::rigid(Mm::try_new(a2c).unwrap(), Mm::from_const(44.0), Steerer::Tapered).unwrap();
+            let fs = Frameset::mate(frame, frame.default_lower_cup(), Mm::from_const(6.0), Mm::from_const(30.0), fork, Mm::from_const(372.0)).unwrap();
             Build::assemble(
                 fs,
                 post,
@@ -157,10 +161,10 @@ proptest! {
                 stem,
                 bar,
                 BuildSettings {
-                    insertion: Mm(160.0),
-                    rail_offset: Mm(0.0),
-                    dynamic_rail_pitch: Deg(5.0),
-                    spacers: Mm(15.0),
+                    insertion: Mm::from_const(160.0),
+                    rail_offset: Mm::from_const(0.0),
+                    dynamic_rail_pitch: Deg::from_const(5.0),
+                    spacers: Mm::from_const(15.0),
                 },
             ).unwrap().place_dynamic()
         };
@@ -182,35 +186,35 @@ proptest! {
         grip_dist in 550.0..750.0_f64,
         grip_elev in -5.0..15.0_f64,
     ) {
-        let brp = BrpPosture::new(Mm(height), BrpAngle(brp_angle)).unwrap();
+        let brp = BrpPosture::new(Mm::try_new(height).unwrap(), BrpAngle::try_new(brp_angle).unwrap()).unwrap();
         let pt = brp.to_dynamic_point();
         let back = BrpPosture::from_dynamic_point(pt).unwrap();
-        prop_assert!((back.height.0 - height).abs() < 1e-9);
-        prop_assert!((back.brp_angle.0 - brp_angle).abs() < 1e-9);
+        prop_assert!((back.height.value() - height).abs() < 1e-9);
+        prop_assert!((back.brp_angle.value() - brp_angle).abs() < 1e-9);
 
         let coupled = FitTarget {
             brp,
             hands: HandRelation::CoupledToBrp {
-                distance: Mm(grip_dist),
-                elevation_angle: Deg(grip_elev),
+                distance: Mm::try_new(grip_dist).unwrap(),
+                elevation_angle: Deg::try_new(grip_elev).unwrap(),
             },
         };
-        let coupled_shifted = coupled.shift_brp_angle(Deg(delta));
-        let d_before = coupled.brp_point().distance_to(coupled.grip_point()).0;
-        let d_after = coupled_shifted.brp_point().distance_to(coupled_shifted.grip_point()).0;
+        let coupled_shifted = coupled.shift_brp_angle(Deg::try_new(delta).unwrap());
+        let d_before = coupled.brp_point().distance_to(coupled.grip_point()).value();
+        let d_after = coupled_shifted.brp_point().distance_to(coupled_shifted.grip_point()).value();
         prop_assert!((d_before - d_after).abs() < 1e-9);
-        let elev_after = coupled_shifted.brp_point().angle_to(coupled_shifted.grip_point()).deg().0;
+        let elev_after = coupled_shifted.brp_point().angle_to(coupled_shifted.grip_point()).deg().value();
         prop_assert!((elev_after - grip_elev).abs() < 1e-9);
 
-        let fixed_grip = Point::<DynamicWorld>::new(Mm(450.0), Mm(740.0));
+        let fixed_grip = Point::<DynamicWorld>::new(Mm::from_const(450.0), Mm::from_const(740.0));
         let fixed = FitTarget {
             brp,
             hands: HandRelation::FixedHands { grip: fixed_grip },
         };
-        let fixed_shifted = fixed.shift_brp_angle(Deg(delta));
+        let fixed_shifted = fixed.shift_brp_angle(Deg::try_new(delta).unwrap());
         prop_assert_eq!(fixed_shifted.grip_point(), fixed_grip);
         prop_assert!(
-            (fixed_shifted.brp.brp_angle.0 - (brp_angle + delta)).abs() < 1e-12
+            (fixed_shifted.brp.brp_angle.value() - (brp_angle + delta)).abs() < 1e-12
         );
     }
 }

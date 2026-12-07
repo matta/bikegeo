@@ -138,8 +138,8 @@ fn assert_close(label: &str, got: f64, want: f64) {
 }
 
 fn assert_pt_close<W>(label: &str, got: bikegeo_core::geometry::Point<W>, want: &OraclePt) {
-    assert_close(&format!("{label}.x"), got.x().0, want.x);
-    assert_close(&format!("{label}.y"), got.y().0, want.y);
+    assert_close(&format!("{label}.x"), got.x().value(), want.x);
+    assert_close(&format!("{label}.y"), got.y().value(), want.y);
 }
 
 fn assert_placement_close<W: WorldSpace>(
@@ -149,62 +149,62 @@ fn assert_placement_close<W: WorldSpace>(
 ) {
     assert_close(
         &format!("{label}.pitch_deg"),
-        got.frameset.pitch().0,
+        got.frameset.pitch().value(),
         want.pitch_deg,
     );
     assert_close(
         &format!("{label}.leveled_hta_deg"),
-        got.frameset.leveled_hta().0,
+        got.frameset.leveled_hta().value(),
         want.leveled_hta_deg,
     );
     assert_close(
         &format!("{label}.leveled_sta_deg"),
-        got.frameset.leveled_sta().0,
+        got.frameset.leveled_sta().value(),
         want.leveled_sta_deg,
     );
     assert_close(
         &format!("{label}.wheelbase_mm"),
-        got.frameset.wheelbase().0,
+        got.frameset.wheelbase().value(),
         want.wheelbase_mm,
     );
     assert_close(
         &format!("{label}.trail_mm"),
-        got.frameset.trail().0,
+        got.frameset.trail().value(),
         want.trail_mm,
     );
     assert_close(
         &format!("{label}.rear_center_mm"),
-        got.frameset.rear_center().0,
+        got.frameset.rear_center().value(),
         want.rear_center_mm,
     );
     assert_close(
         &format!("{label}.leveled_bb_drop_mm"),
-        got.frameset.leveled_bb_drop().0,
+        got.frameset.leveled_bb_drop().value(),
         want.leveled_bb_drop_mm,
     );
     assert_close(
         &format!("{label}.leveled_reach_mm"),
-        got.frameset.leveled_reach().0,
+        got.frameset.leveled_reach().value(),
         want.leveled_reach_mm,
     );
     assert_close(
         &format!("{label}.leveled_stack_mm"),
-        got.frameset.leveled_stack().0,
+        got.frameset.leveled_stack().value(),
         want.leveled_stack_mm,
     );
     assert_close(
         &format!("{label}.ett_mm"),
-        got.frameset.ett().0,
+        got.frameset.ett().value(),
         want.ett_mm,
     );
     assert_close(
         &format!("{label}.brp_height_mm"),
-        got.brp_height().0,
+        got.brp_height().value(),
         want.brp_height_mm,
     );
     assert_close(
         &format!("{label}.brp_to_grip_dist_mm"),
-        got.brp_to_grip_dist().0,
+        got.brp_to_grip_dist().value(),
         want.brp_to_grip_dist_mm,
     );
 
@@ -294,56 +294,56 @@ fn v1_oracle_parity() {
     assert_pt_close("dynamic_grip", session.dynamic_grip, &fs.dynamic_grip);
     assert_close(
         "dynamic_clamp_to_grip.dx",
-        session.dynamic_clamp_to_grip.dx().0,
+        session.dynamic_clamp_to_grip.dx().value(),
         fs.dynamic_clamp_to_grip.dx,
     );
     assert_close(
         "dynamic_clamp_to_grip.dy",
-        session.dynamic_clamp_to_grip.dy().0,
+        session.dynamic_clamp_to_grip.dy().value(),
         fs.dynamic_clamp_to_grip.dy,
     );
     assert_close(
         "frame_pitch_delta_deg",
-        session.frame_pitch_delta.0,
+        session.frame_pitch_delta.value(),
         fs.frame_pitch_delta_deg,
     );
 
     let polar = BrpPosture::from_dynamic_point(session.dynamic_brp).expect("polar");
     assert_close(
         "polar.height_mm",
-        polar.height.0,
+        polar.height.value(),
         fs.dynamic_brp_polar.height_mm,
     );
     assert_close(
         "polar.heading_deg",
-        polar.brp_angle.to_ccw_heading().0,
+        polar.brp_angle.to_ccw_heading().value(),
         fs.dynamic_brp_polar.heading_deg,
     );
     assert_close(
         "polar.effective_seat_angle_deg",
-        polar.brp_angle.0,
+        polar.brp_angle.value(),
         fs.dynamic_brp_polar.effective_seat_angle_deg,
     );
 
     // Check rounded default target agreement and 455/460 trial landmarks.
     assert_close(
         "default_brp_rounded.x",
-        (session.dynamic_brp.x().0 * 10.0).round() / 10.0,
+        (session.dynamic_brp.x().value() * 10.0).round() / 10.0,
         fs.default_brp_rounded.x,
     );
     assert_close(
         "default_brp_rounded.y",
-        (session.dynamic_brp.y().0 * 10.0).round() / 10.0,
+        (session.dynamic_brp.y().value() * 10.0).round() / 10.0,
         fs.default_brp_rounded.y,
     );
     assert_close(
         "default_grip_rounded.x",
-        (session.dynamic_grip.x().0 * 10.0).round() / 10.0,
+        (session.dynamic_grip.x().value() * 10.0).round() / 10.0,
         fs.default_grip_rounded.x,
     );
     assert_close(
         "default_grip_rounded.y",
-        (session.dynamic_grip.y().0 * 10.0).round() / 10.0,
+        (session.dynamic_grip.y().value() * 10.0).round() / 10.0,
         fs.default_grip_rounded.y,
     );
 
@@ -357,7 +357,7 @@ fn v1_oracle_parity() {
         .shift_brp_angle(trial_455.brp_angle_delta);
     assert_close(
         "455mm heading",
-        shifted_455.brp.brp_angle.to_ccw_heading().0,
+        shifted_455.brp.brp_angle.to_ccw_heading().value(),
         fs.dynamic_brp_polar.heading_deg - 0.38,
     );
 
@@ -369,8 +369,8 @@ fn v1_oracle_parity() {
         let post = catalog.seatpost(&ob.post_id).unwrap();
         let stem = Stem::new(
             catalog.defaults.stem_clamp_height,
-            Mm(ob.stem_length_mm),
-            Deg(ob.stem_angle_deg),
+            Mm::try_new(ob.stem_length_mm).unwrap(),
+            Deg::try_new(ob.stem_angle_deg).unwrap(),
         )
         .unwrap();
         let frameset = Frameset::mate(
@@ -389,10 +389,10 @@ fn v1_oracle_parity() {
             stem,
             session.handlebar,
             BuildSettings {
-                insertion: Mm(ob.insertion_mm),
-                rail_offset: Mm(ob.rail_offset_mm),
+                insertion: Mm::try_new(ob.insertion_mm).unwrap(),
+                rail_offset: Mm::try_new(ob.rail_offset_mm).unwrap(),
                 dynamic_rail_pitch: catalog.defaults.dynamic_rail_pitch,
-                spacers: Mm(ob.spacers_mm),
+                spacers: Mm::try_new(ob.spacers_mm).unwrap(),
             },
         )
         .unwrap();
@@ -411,10 +411,14 @@ fn v1_oracle_parity() {
 
     // 3. v1 coverage_snapshots parity (using rounded default target, matching v1 query.ParseCoverage)
     assert_eq!(oracle.coverage_snapshots.len(), 7);
-    let nominal_brp =
-        Point::<DynamicWorld>::new(Mm(fs.default_brp_rounded.x), Mm(fs.default_brp_rounded.y));
-    let nominal_grip =
-        Point::<DynamicWorld>::new(Mm(fs.default_grip_rounded.x), Mm(fs.default_grip_rounded.y));
+    let nominal_brp = Point::<DynamicWorld>::new(
+        Mm::try_new(fs.default_brp_rounded.x).unwrap(),
+        Mm::try_new(fs.default_brp_rounded.y).unwrap(),
+    );
+    let nominal_grip = Point::<DynamicWorld>::new(
+        Mm::try_new(fs.default_grip_rounded.x).unwrap(),
+        Mm::try_new(fs.default_grip_rounded.y).unwrap(),
+    );
     let nominal_target = FitTarget::coupled_from_points(nominal_brp, nominal_grip).unwrap();
     let (nominal_dist, nominal_elev) = match nominal_target.hands {
         bikegeo_core::fit::HandRelation::CoupledToBrp {
@@ -441,22 +445,22 @@ fn v1_oracle_parity() {
         let dyn_fs = frameset.place_dynamic();
         assert_close(
             &format!("{label}.trail_mm"),
-            dyn_fs.trail().0,
+            dyn_fs.trail().value(),
             row.handling.trail_mm,
         );
         assert_close(
             &format!("{label}.bb_drop_mm"),
-            dyn_fs.leveled_bb_drop().0,
+            dyn_fs.leveled_bb_drop().value(),
             row.handling.bb_drop_mm,
         );
         assert_close(
             &format!("{label}.rear_center_mm"),
-            dyn_fs.rear_center().0,
+            dyn_fs.rear_center().value(),
             row.handling.rear_center_mm,
         );
         assert_close(
             &format!("{label}.wheelbase_mm"),
-            dyn_fs.wheelbase().0,
+            dyn_fs.wheelbase().value(),
             row.handling.wheelbase_mm,
         );
 
@@ -480,12 +484,12 @@ fn v1_oracle_parity() {
                 assert!(row.brp_reach.in_range, "{label}: expected height in range");
                 assert_close(
                     &format!("{label}.min_effective_seat_angle_deg"),
-                    min_brp_angle.0,
+                    min_brp_angle.value(),
                     row.brp_reach.min_effective_seat_angle_deg,
                 );
                 assert_close(
                     &format!("{label}.max_effective_seat_angle_deg"),
-                    max_brp_angle.0,
+                    max_brp_angle.value(),
                     row.brp_reach.max_effective_seat_angle_deg,
                 );
                 assert_close(
@@ -496,7 +500,8 @@ fn v1_oracle_parity() {
 
                 for lm in &row.landmarks {
                     // v1 landmark delta is CCW heading delta; BrpAngle delta has opposite sign.
-                    let shifted = nominal_target.shift_brp_angle(Deg(-lm.angle_delta_deg));
+                    let shifted =
+                        nominal_target.shift_brp_angle(Deg::try_new(-lm.angle_delta_deg).unwrap());
                     match fs_reach.evaluate(shifted) {
                         FitOutcome::Reachable { .. } | FitOutcome::HandsOutOfRange { .. } => {
                             assert_close(
@@ -518,7 +523,7 @@ fn v1_oracle_parity() {
                         FitOutcome::RailLimit { angle_miss, .. } => {
                             assert_close(
                                 &format!("{label}.lm({}).abs_miss_deg", lm.angle_delta_deg),
-                                angle_miss.0.abs(),
+                                angle_miss.value().abs(),
                                 lm.miss_deg.abs(),
                             );
                             assert_eq!(lm.hands_passing, 0);
@@ -533,7 +538,7 @@ fn v1_oracle_parity() {
                 assert!(!row.brp_reach.in_range);
                 assert_close(
                     &format!("{label}.brp_height_miss_mm"),
-                    miss.0,
+                    miss.value(),
                     row.brp_reach.brp_height_miss_mm,
                 );
             }
@@ -601,7 +606,7 @@ fn v1_oracle_parity() {
                     .brp
                     .origin()
                     .distance_to(nominal_target.brp_point())
-                    .0
+                    .value()
                     < 1e-9
             );
         }
@@ -612,7 +617,11 @@ fn v1_oracle_parity() {
     let (_, rev2_reach) = make_reach("seven-custom-rev2", "Custom", "sid_d1_100_sag15");
     match rev2_reach.evaluate(nominal_target) {
         FitOutcome::RailLimit { angle_miss, .. } => {
-            assert_close("rev2 460mm miss", angle_miss.0.abs(), 0.15187631176092964);
+            assert_close(
+                "rev2 460mm miss",
+                angle_miss.value().abs(),
+                0.15187631176092964,
+            );
         }
         other => panic!("expected Seven Rev 2 RailLimit at 460 mm, got {other:?}"),
     }
@@ -620,7 +629,7 @@ fn v1_oracle_parity() {
     // (c) Reachable saddle with hand miss: Krampus XL with +150 mm longer reach target
     let far_hands_target =
         nominal_target.with_hands(bikegeo_core::fit::HandRelation::CoupledToBrp {
-            distance: nominal_dist + Mm(150.0),
+            distance: nominal_dist.checked_add(Mm::from_const(150.0)).unwrap(),
             elevation_angle: nominal_elev,
         });
     match krampus_reach.evaluate(far_hands_target) {
@@ -640,7 +649,7 @@ fn v1_oracle_parity() {
                     insertion,
                     rail_offset,
                     dynamic_rail_pitch: catalog.defaults.dynamic_rail_pitch,
-                    spacers: Mm(0.0),
+                    spacers: Mm::from_const(0.0),
                 },
             )
             .unwrap()
@@ -650,7 +659,7 @@ fn v1_oracle_parity() {
                     .brp
                     .origin()
                     .distance_to(far_hands_target.brp_point())
-                    .0
+                    .value()
                     < 1e-9
             );
         }
@@ -660,7 +669,7 @@ fn v1_oracle_parity() {
 
 #[test]
 fn domain_validation_rejects_invalid_combinations() {
-    let cup_zs44 = LowerCup::new(LowerCupStandard::Zs44, Mm(4.0)).unwrap();
+    let cup_zs44 = LowerCup::new(LowerCupStandard::Zs44, Mm::from_const(4.0)).unwrap();
     let err = check_shis(LowerBore::Pressed44, cup_zs44, Steerer::Tapered).unwrap_err();
     assert!(matches!(err, BikeError::IncompatibleHeadset(_)));
 
@@ -668,9 +677,9 @@ fn domain_validation_rejects_invalid_combinations() {
     assert!(matches!(sag_err, BikeError::InvalidSag(v) if (v - 120.0).abs() < 1e-12));
 
     let fork_err = Fork::suspension(
-        Mm(500.0),
-        Mm(44.0),
-        Mm(100.0),
+        Mm::from_const(500.0),
+        Mm::from_const(44.0),
+        Mm::from_const(100.0),
         SagPct::new(15.0).unwrap(),
         Steerer::Tapered,
     );
@@ -684,7 +693,12 @@ fn domain_validation_rejects_invalid_combinations() {
     let frame = catalog.frame("otso-fenrir-stainless-rear", "L").unwrap();
     let fork = catalog.fork("sid_d1_110_sag15").unwrap();
     let post = catalog.seatpost("redshift_shockstop_pro").unwrap();
-    let stem = Stem::new(Mm(40.0), Mm(80.0), Deg(6.0)).unwrap();
+    let stem = Stem::new(
+        Mm::from_const(40.0),
+        Mm::from_const(80.0),
+        Deg::from_const(6.0),
+    )
+    .unwrap();
     let frameset = Frameset::mate(
         frame,
         frame.default_lower_cup(),
@@ -702,10 +716,10 @@ fn domain_validation_rejects_invalid_combinations() {
         stem,
         session.handlebar,
         BuildSettings {
-            insertion: Mm(150.0),
-            rail_offset: Mm(25.0), // limit for 60 mm rails / 44 mm clamp is 8 mm
-            dynamic_rail_pitch: Deg(5.0),
-            spacers: Mm(10.0),
+            insertion: Mm::from_const(150.0),
+            rail_offset: Mm::from_const(25.0), // limit for 60 mm rails / 44 mm clamp is 8 mm
+            dynamic_rail_pitch: Deg::from_const(5.0),
+            spacers: Mm::from_const(10.0),
         },
     )
     .unwrap_err();
