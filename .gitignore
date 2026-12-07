@@ -7,3 +7,4 @@ playwright-report/
 test-results/
 tmp/
 scratch_*_test.go
+v2/target/
