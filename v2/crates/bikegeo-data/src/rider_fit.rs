@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::catalog::Catalog;
 use crate::error::DataError;
 use crate::parse::{LowerCupRecord, parse_cup_standard, parse_steerer, read_toml};
+use crate::sources::SourcedRecord;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,7 +27,7 @@ struct SurveySessionRecord {
     frame_id: String,
     size: String,
     seatpost_id: String,
-    wheel_radius_mm: f64,
+    wheel_radius_mm: SourcedRecord,
     static_brp_mm: [f64; 2],
     static_grip_mm: [f64; 2],
     static_clamp_to_grip_mm: [f64; 2],
@@ -43,21 +44,17 @@ struct SurveySessionRecord {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum SurveyForkRecord {
     Rigid {
-        static_a2c_mm: f64,
-        rake_mm: f64,
+        static_a2c_mm: SourcedRecord,
+        rake_mm: SourcedRecord,
         steerer: String,
-        #[allow(dead_code)]
-        provenance: String,
     },
     Suspension {
-        static_a2c_mm: f64,
-        rake_mm: f64,
-        travel_mm: f64,
-        seated_sag_mm: Option<f64>,
-        sag_pct: Option<f64>,
+        static_a2c_mm: SourcedRecord,
+        rake_mm: SourcedRecord,
+        travel_mm: SourcedRecord,
+        seated_sag_mm: Option<SourcedRecord>,
+        sag_pct: Option<SourcedRecord>,
         steerer: String,
-        #[allow(dead_code)]
-        provenance: String,
     },
 }
 
@@ -162,9 +159,15 @@ impl RiderFit {
         let s = &self.survey;
         let frame = catalog.frame(&s.frame_id, &s.size)?;
         let seatpost = catalog.seatpost(&s.seatpost_id)?;
+        let v = |field: &str, r: &SourcedRecord| -> Result<f64, DataError> {
+            Ok(catalog
+                .sources
+                .resolve(&format!("survey session {} {field}", s.date), r)?
+                .value)
+        };
         let cup = LowerCup::new(
             parse_cup_standard(&s.lower_cup.standard)?,
-            Mm(s.lower_cup.stack_mm),
+            Mm(v("lower_cup stack_mm", &s.lower_cup.stack_mm)?),
         )?;
         let fork = match &s.fork {
             SurveyForkRecord::Rigid {
@@ -172,7 +175,11 @@ impl RiderFit {
                 rake_mm,
                 steerer,
                 ..
-            } => Fork::rigid(Mm(*static_a2c_mm), Mm(*rake_mm), parse_steerer(steerer)?)?,
+            } => Fork::rigid(
+                Mm(v("fork static_a2c_mm", static_a2c_mm)?),
+                Mm(v("fork rake_mm", rake_mm)?),
+                parse_steerer(steerer)?,
+            )?,
             SurveyForkRecord::Suspension {
                 static_a2c_mm,
                 rake_mm,
@@ -182,9 +189,10 @@ impl RiderFit {
                 steerer,
                 ..
             } => {
+                let travel = v("fork travel_mm", travel_mm)?;
                 let pct = match (seated_sag_mm, sag_pct) {
-                    (Some(mm), None) => mm / travel_mm * 100.0,
-                    (None, Some(pct)) => *pct,
+                    (Some(mm), None) => v("fork seated_sag_mm", mm)? / travel * 100.0,
+                    (None, Some(pct)) => v("fork sag_pct", pct)?,
                     _ => {
                         return Err(DataError::Schema(
                             "survey fork must specify either seated_sag_mm or sag_pct".into(),
@@ -192,9 +200,9 @@ impl RiderFit {
                     }
                 };
                 Fork::suspension(
-                    Mm(*static_a2c_mm),
-                    Mm(*rake_mm),
-                    Mm(*travel_mm),
+                    Mm(v("fork static_a2c_mm", static_a2c_mm)?),
+                    Mm(v("fork rake_mm", rake_mm)?),
+                    Mm(travel),
                     SagPct::new(pct)?,
                     parse_steerer(steerer)?,
                 )?
@@ -207,7 +215,7 @@ impl RiderFit {
             catalog.defaults.upper_stack,
             catalog.defaults.max_spacers,
             fork,
-            Mm(s.wheel_radius_mm),
+            Mm(v("wheel_radius_mm", &s.wheel_radius_mm)?),
         )?;
         let transfer = StaticTransfer::new(&frameset, seatpost);
 

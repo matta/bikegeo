@@ -1,0 +1,78 @@
+# Sources cited by `source` in the other data files.
+# Each `record` is a repository path to the source record that holds the full
+# citation (URLs, read dates, archived copies) and any derivation.
+
+[[sources]]
+id = "otso-fenrir-chart"
+record = "internal/catalog/frame_otso_fenrir_stainless.md#sources"
+note = "Otso Fenrir Stainless product page geometry and frame specs (S1)."
+
+[[sources]]
+id = "otso-fenrir-rear-chip"
+record = "internal/catalog/frame_otso_fenrir_stainless.md#installed-rear-tuning-chip"
+note = "Rear Tuning Chip chart derived from the published middle-position chart."
+
+[[sources]]
+id = "wolf-tooth-headset"
+record = "internal/catalog/frame_otso_fenrir_stainless.md#sources"
+note = "Wolf Tooth Performance EC headset on Matt's Fenrir (S8): upper stack and EC44 lower cup."
+
+[[sources]]
+id = "surly-krampus-chart"
+record = "internal/catalog/frame_surly_krampus.md#sources"
+note = "Surly Krampus frameset page metric geometry table (S1)."
+
+[[sources]]
+id = "surly-krampus-fork"
+record = "internal/catalog/forks_rigid.md"
+note = "Surly Krampus geometry chart, rigid fork length and rake."
+
+[[sources]]
+id = "seven-rev2-spec"
+record = "internal/catalog/frame_seven_custom_rev2.md#sources"
+note = "Seven Custom Revision 2 frame specification and drawing (S1)."
+
+[[sources]]
+id = "seven-rev1-stack"
+record = "internal/catalog/frame_seven_custom_rev2.md#catalog-values"
+note = "Stack carried from the Revision 1 drawing measurement (S3, S4); same HTA, HTL, BB drop, and fork."
+
+[[sources]]
+id = "seven-seat-tube-convention"
+record = "internal/catalog/frame_seven_custom_rev2.md#sources"
+note = "Seven's public geometry footnote 9: seat tube top offset above center-to-center (S2)."
+
+[[sources]]
+id = "enve-mountain-fork"
+record = "internal/catalog/forks_rigid.md"
+note = "ENVE Mountain Fork Boost specification, both axle positions."
+
+[[sources]]
+id = "rockshox-sid-d1"
+record = "internal/catalog/fork_rockshox_sid.md#the-catalogs-sid-d1-is-matts-fork"
+note = "SID D1 offset and travel, length steps per travel, and the catalog's sag settings."
+
+[[sources]]
+id = "fenrir-survey-2026-11-30"
+record = "docs/fit-audit/fenrir-measurements.md"
+note = "Matt's 2026-11-30 Fenrir workshop survey: SID resting length and seated sag."
+
+[[sources]]
+id = "redshift-shockstop-pro"
+record = "internal/catalog/seatpost_redshift_shockstop_pro.md"
+note = "Redshift ShockStop PRO 27.2 x 350 mm: published dimensions, shim rule, photo-derived sag step, measured stock clamp."
+
+[[sources]]
+id = "redshift-drop-best-bench"
+record = "internal/catalog/seatpost_redshift_shockstop_pro_drop_best.md#parameters"
+note = "Bench measurements of Matt's ShockStop PRO with the FAIR Drop Best adapter."
+
+[[sources]]
+id = "sqlab-610-owner"
+record = "docs/SQLAB_SADDLE.md"
+note = "Owner's measurements of one 14 cm SQlab 610 Ergolux Active 2.1."
+
+[[sources]]
+id = "stem-market"
+record = "docs/stems.yaml"
+note = "Trail and XC stem lengths and angles on sale."

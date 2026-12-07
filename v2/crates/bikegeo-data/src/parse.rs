@@ -5,14 +5,13 @@ use bikegeo_core::parts::{LowerBore, LowerCupStandard, Steerer};
 use serde::Deserialize;
 
 use crate::error::DataError;
+use crate::sources::SourcedRecord;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LowerCupRecord {
     pub standard: String,
-    pub stack_mm: f64,
-    #[allow(dead_code)]
-    pub provenance: String,
+    pub stack_mm: SourcedRecord,
 }
 
 pub(crate) fn read_toml<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, DataError> {

@@ -1,27 +1,28 @@
 # Seatposts used in the v2.0 three-frame spike.
+# Every numeric value carries its provenance and, unless assumed, its source
+# (v2/data/sources.toml). Minimum insertion is the 100 mm shim Redshift requires
+# in a larger seat tube, not the post's own 75 mm mark.
 
 [[seatposts]]
 id = "redshift_shockstop_pro"
 name = "Redshift ShockStop PRO (7 mm static setback, 20% sag step)"
 kind = "linkage"
-total_length_mm = 350.0
-min_insertion_mm = 100.0
-max_insertion_mm = 260.0
-static_setback_mm = 7.0
-rail_clamp_length_mm = 44.0
-sag_along_shaft_mm = -4.3
-sag_rearward_mm = 5.5
-provenance = "catalog_measured_and_inferred"
+total_length_mm = { value = 350.0, provenance = "published", source = "redshift-shockstop-pro" }
+min_insertion_mm = { value = 100.0, provenance = "derived", source = "redshift-shockstop-pro" }
+max_insertion_mm = { value = 260.0, provenance = "published", source = "redshift-shockstop-pro" }
+static_setback_mm = { value = 7.0, provenance = "published", source = "redshift-shockstop-pro" }
+rail_clamp_length_mm = { value = 44.0, provenance = "measured", source = "redshift-shockstop-pro" }
+sag_along_shaft_mm = { value = -4.3, provenance = "derived", source = "redshift-shockstop-pro" }
+sag_rearward_mm = { value = 5.5, provenance = "derived", source = "redshift-shockstop-pro" }
 
 [[seatposts]]
 id = "redshift_shockstop_pro_drop_best"
 name = "Redshift ShockStop PRO + FAIR Drop Best (37.1 mm static setback, 20% sag step)"
 kind = "linkage"
-total_length_mm = 357.0
-min_insertion_mm = 100.0
-max_insertion_mm = 260.0
-static_setback_mm = 37.1
-rail_clamp_length_mm = 43.0
-sag_along_shaft_mm = -4.3
-sag_rearward_mm = 5.5
-provenance = "measured_and_inferred"
+total_length_mm = { value = 357.0, provenance = "measured", source = "redshift-drop-best-bench" }
+min_insertion_mm = { value = 100.0, provenance = "derived", source = "redshift-shockstop-pro" }
+max_insertion_mm = { value = 260.0, provenance = "published", source = "redshift-shockstop-pro" }
+static_setback_mm = { value = 37.1, provenance = "derived", source = "redshift-drop-best-bench" }
+rail_clamp_length_mm = { value = 43.0, provenance = "measured", source = "redshift-drop-best-bench" }
+sag_along_shaft_mm = { value = -4.3, provenance = "derived", source = "redshift-shockstop-pro" }
+sag_rearward_mm = { value = 5.5, provenance = "derived", source = "redshift-shockstop-pro" }

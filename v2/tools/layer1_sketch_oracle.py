@@ -315,8 +315,19 @@ def frame_features(s: State) -> dict[str, tuple[float, ...]]:
     }
 
 
+def unwrap_values(node):
+    """Replaces each `{ value, provenance, source }` inline table with its value."""
+    if isinstance(node, dict):
+        if "value" in node and "provenance" in node:
+            return node["value"]
+        return {k: unwrap_values(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [unwrap_values(v) for v in node]
+    return node
+
+
 def load_toml(name: str) -> dict:
-    return tomllib.loads((V2_DIR / "data" / name).read_text())
+    return unwrap_values(tomllib.loads((V2_DIR / "data" / name).read_text()))
 
 
 def find(records: list[dict], **keys: str) -> dict:

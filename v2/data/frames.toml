@@ -1,5 +1,6 @@
 # Frames included in the v2.0 three-frame spike.
-# Every dimension carries explicit provenance matching the v1 source records.
+# Every numeric value carries its provenance and, unless assumed, its source
+# (v2/data/sources.toml).
 
 [[frames]]
 id = "otso-fenrir-stainless-rear"
@@ -11,20 +12,18 @@ lower_bore = "44_pressed"
 
 [frames.default_lower_cup]
 standard = "EC44"
-stack_mm = 12.0
-provenance = "illustrative"
+stack_mm = { value = 12.0, provenance = "assumed" }
 
 [frames.geometry]
-reach_mm = 426.200
-stack_mm = 643.196
-head_tube_angle_deg = 67.8395
-seat_tube_angle_deg = 74.8395
-head_tube_length_mm = 140.0
-seat_tube_length_mm = 490.0
-bb_drop_mm = 72.0
-chainstay_mm = 450.0
-max_post_insertion_mm = 290.0
-provenance = "derived_from_published_middle_chart"
+reach_mm = { value = 426.200, provenance = "derived", source = "otso-fenrir-rear-chip" }
+stack_mm = { value = 643.196, provenance = "derived", source = "otso-fenrir-rear-chip" }
+head_tube_angle_deg = { value = 67.8395, provenance = "derived", source = "otso-fenrir-rear-chip" }
+seat_tube_angle_deg = { value = 74.8395, provenance = "derived", source = "otso-fenrir-rear-chip" }
+head_tube_length_mm = { value = 140.0, provenance = "published", source = "otso-fenrir-chart" }
+seat_tube_length_mm = { value = 490.0, provenance = "published", source = "otso-fenrir-chart" }
+bb_drop_mm = { value = 72.0, provenance = "derived", source = "otso-fenrir-rear-chip" }
+chainstay_mm = { value = 450.0, provenance = "derived", source = "otso-fenrir-rear-chip" }
+max_post_insertion_mm = { value = 290.0, provenance = "published", source = "otso-fenrir-chart" }
 
 [[frames]]
 id = "surly-krampus"
@@ -36,19 +35,17 @@ lower_bore = "44_pressed"
 
 [frames.default_lower_cup]
 standard = "EC44"
-stack_mm = 12.0
-provenance = "inferred"
+stack_mm = { value = 12.0, provenance = "assumed" }
 
 [frames.geometry]
-reach_mm = 470.0
-stack_mm = 621.0
-head_tube_angle_deg = 69.0
-seat_tube_angle_deg = 73.0
-head_tube_length_mm = 120.0
-seat_tube_length_mm = 521.0
-bb_drop_mm = 65.0
-chainstay_mm = 435.0
-provenance = "published"
+reach_mm = { value = 470.0, provenance = "published", source = "surly-krampus-chart" }
+stack_mm = { value = 621.0, provenance = "published", source = "surly-krampus-chart" }
+head_tube_angle_deg = { value = 69.0, provenance = "published", source = "surly-krampus-chart" }
+seat_tube_angle_deg = { value = 73.0, provenance = "published", source = "surly-krampus-chart" }
+head_tube_length_mm = { value = 120.0, provenance = "published", source = "surly-krampus-chart" }
+seat_tube_length_mm = { value = 521.0, provenance = "published", source = "surly-krampus-chart" }
+bb_drop_mm = { value = 65.0, provenance = "published", source = "surly-krampus-chart" }
+chainstay_mm = { value = 435.0, provenance = "published", source = "surly-krampus-chart" }
 
 [[frames]]
 id = "seven-custom-rev2"
@@ -60,17 +57,15 @@ lower_bore = "44_pressed"
 
 [frames.default_lower_cup]
 standard = "EC44"
-stack_mm = 12.0
-provenance = "illustrative"
+stack_mm = { value = 12.0, provenance = "assumed" }
 
 [frames.geometry]
-effective_top_tube_mm = 639.0
-stack_mm = 631.0
-head_tube_angle_deg = 70.0
-seat_tube_angle_deg = 73.0
-head_tube_length_mm = 103.0
-seat_tube_cc_mm = 460.0
-seat_tube_top_offset_mm = 45.0
-bb_drop_mm = 79.0
-chainstay_mm = 463.0
-provenance = "published_and_derived"
+effective_top_tube_mm = { value = 639.0, provenance = "published", source = "seven-rev2-spec" }
+stack_mm = { value = 631.0, provenance = "derived", source = "seven-rev1-stack" }
+head_tube_angle_deg = { value = 70.0, provenance = "published", source = "seven-rev2-spec" }
+seat_tube_angle_deg = { value = 73.0, provenance = "published", source = "seven-rev2-spec" }
+head_tube_length_mm = { value = 103.0, provenance = "published", source = "seven-rev2-spec" }
+seat_tube_cc_mm = { value = 460.0, provenance = "published", source = "seven-rev2-spec" }
+seat_tube_top_offset_mm = { value = 45.0, provenance = "published", source = "seven-seat-tube-convention" }
+bb_drop_mm = { value = 79.0, provenance = "published", source = "seven-rev2-spec" }
+chainstay_mm = { value = 463.0, provenance = "published", source = "seven-rev2-spec" }
