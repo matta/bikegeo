@@ -1,6 +1,7 @@
 use crate::error::BikeError;
-use crate::geometry::{Heading, Point, Pose, SeatpostCradle, SeatpostLocal, Transform, Vector};
-use crate::units::{Deg, LoadState, Mm};
+use crate::geometry::{Point, SeatpostCradle, SeatpostLocal};
+use crate::mates::LoadDeflection;
+use crate::units::Mm;
 
 /// Physical seatpost: either rigid or a parallelogram linkage post.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -151,34 +152,23 @@ impl Seatpost {
         }
     }
 
-    pub fn sag_step(self) -> Vector<SeatpostLocal> {
+    pub fn cradle_deflection(self) -> LoadDeflection<SeatpostCradle, SeatpostLocal> {
         match self {
-            Seatpost::Rigid { .. } => Vector::new(Mm::ZERO, Mm::ZERO),
-            Seatpost::Linkage {
-                sag_along_shaft,
-                sag_rearward,
-                ..
-            } => Vector::new(sag_along_shaft, sag_rearward),
-        }
-    }
-
-    pub fn cradle_in_post(self, state: LoadState) -> Transform<SeatpostCradle, SeatpostLocal> {
-        let base = match self {
             Seatpost::Rigid {
                 total_length,
                 setback,
                 ..
-            } => Point::new(total_length, setback),
+            } => LoadDeflection::rigid(Point::new(total_length, setback)),
             Seatpost::Linkage {
                 total_length,
                 static_setback,
+                sag_along_shaft,
+                sag_rearward,
                 ..
-            } => Point::new(total_length, static_setback),
-        };
-        let origin = match state {
-            LoadState::Static => base,
-            LoadState::Dynamic => base + self.sag_step(),
-        };
-        Transform::from_origin_pose(Pose::new(origin, Heading::new(Deg::ZERO)))
+            } => LoadDeflection::translate(
+                Point::new(total_length, static_setback),
+                Point::new(total_length + sag_along_shaft, static_setback + sag_rearward),
+            ),
+        }
     }
 }

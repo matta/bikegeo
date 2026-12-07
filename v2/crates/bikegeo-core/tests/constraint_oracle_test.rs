@@ -1,12 +1,11 @@
 use bikegeo_core::bike::{Build, BuildSettings, Frameset, FrontAssembly, RearAssembly};
-use bikegeo_core::geometry::{DynamicWorld, StemLocal, Vector};
-use bikegeo_core::mates::LoadDeflection;
+use bikegeo_core::geometry::{DynamicWorld, Vector};
 use bikegeo_core::parts::{
     Fork, Frame, FrameDimensions, Handlebar, LowerBore, LowerCup, LowerCupStandard, Saddle,
     SaddleDimensions, Seatpost, Steerer, Stem,
 };
 use bikegeo_core::reach::BrpParallelogram;
-use bikegeo_core::units::{Deg, LoadState, Mm, SagPct};
+use bikegeo_core::units::{Deg, Mm, SagPct};
 
 fn sample_frame() -> Frame {
     Frame::new(FrameDimensions {
@@ -244,22 +243,44 @@ fn bounded_slides_match_exact_reach_axes_and_preserve_rigid_bones() {
 }
 
 #[test]
-fn load_deflection_pivot_preserves_arm_length_and_applies_sag_rotation() {
-    let pivot_deflection = LoadDeflection::Pivot {
-        pivot_from_bore: Mm(80.0),
-        static_angle: Deg(0.0),
-        dynamic_angle: Deg(-14.0),
-    };
-    let pivot_point = bikegeo_core::geometry::Point::<StemLocal>::new(Mm(-80.0), Mm::ZERO);
+fn dynamic_clamp_headings_are_invariant_across_slide_ranges_and_sag_deflections_match() {
+    let frame = sample_frame();
+    let fork = sample_suspension_fork();
+    let fs = Frameset::mate(
+        frame,
+        frame.default_lower_cup(),
+        Mm(16.0),
+        Mm(30.0),
+        fork,
+        Mm(372.0),
+    )
+    .unwrap();
+    let dyn_fs = fs.place_dynamic();
+    let post = sample_linkage_post();
+    let saddle = sample_saddle();
+    let rear = RearAssembly::new(fs, post, saddle, Deg(5.0)).unwrap();
 
-    let tf_static = pivot_deflection.transform::<StemLocal, StemLocal>(LoadState::Static);
-    let tf_dynamic = pivot_deflection.transform::<StemLocal, StemLocal>(LoadState::Dynamic);
+    let (min_ins, max_ins) = rear.insertion_slide().range();
+    let (min_rail, max_rail) = rear.rail_slide().range();
+    let r_min = rear.place(&dyn_fs, min_ins, min_rail).unwrap();
+    let r_max = rear.place(&dyn_fs, max_ins, max_rail).unwrap();
+    assert!((r_min.rail_center.heading().deg().0 - r_max.rail_center.heading().deg().0).abs() < 1e-12);
 
-    let bore_static = tf_static.pose_in_dst();
-    let bore_dynamic = tf_dynamic.pose_in_dst();
+    let stem = Stem::new(Mm(40.0), Mm(90.0), Deg(10.0)).unwrap();
+    let bar = sample_handlebar();
+    let front = FrontAssembly::new(fs, stem, bar).unwrap();
+    let (min_sp, max_sp) = front.spacers_slide().range();
+    let f_min = front.place(&dyn_fs, min_sp).unwrap();
+    let f_max = front.place(&dyn_fs, max_sp).unwrap();
+    assert!((f_min.bar_clamp.heading().deg().0 - f_max.bar_clamp.heading().deg().0).abs() < 1e-12);
+    assert!((f_min.hand_grip.heading().deg().0 - f_max.hand_grip.heading().deg().0).abs() < 1e-12);
 
-    assert!((bore_static.origin().distance_to(pivot_point).0 - 80.0).abs() < 1e-12);
-    assert!((bore_dynamic.origin().distance_to(pivot_point).0 - 80.0).abs() < 1e-12);
-    assert!((bore_static.heading().deg().0 - 0.0).abs() < 1e-12);
-    assert!((bore_dynamic.heading().deg().0 - (-14.0)).abs() < 1e-12);
+    // Unified LoadDeflection captures fork and linkage seatpost sag deltas exactly.
+    let fork_sag = fork.axle_deflection().delta();
+    assert!((fork_sag.dx().0 - (-110.0 * 0.15)).abs() < 1e-12);
+    assert!(fork_sag.dy().0.abs() < 1e-12);
+
+    let post_sag = post.cradle_deflection().delta();
+    assert!((post_sag.dx().0 - (-9.5)).abs() < 1e-12);
+    assert!((post_sag.dy().0 - 9.5).abs() < 1e-12);
 }

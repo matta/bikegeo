@@ -1,7 +1,8 @@
 use crate::error::BikeError;
-use crate::geometry::{ForkLocal, Point};
+use crate::geometry::{ForkAxleLocal, ForkLocal, Point};
+use crate::mates::LoadDeflection;
 use crate::parts::frame::Steerer;
-use crate::units::{LoadState, Mm, SagPct};
+use crate::units::{Mm, SagPct};
 
 /// Physical bicycle fork: either rigid or suspension with seated sag.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -106,11 +107,14 @@ impl Fork {
         }
     }
 
-    pub fn axle_in_fork(self, state: LoadState) -> Point<ForkLocal> {
-        let a2c = match state {
-            LoadState::Static => self.static_a2c(),
-            LoadState::Dynamic => self.dynamic_a2c(),
-        };
-        Point::new(a2c, self.rake())
+    pub fn axle_deflection(self) -> LoadDeflection<ForkAxleLocal, ForkLocal> {
+        let rake = self.rake();
+        match self {
+            Fork::Rigid { static_a2c, .. } => LoadDeflection::rigid(Point::new(static_a2c, rake)),
+            Fork::Suspension { static_a2c, .. } => LoadDeflection::translate(
+                Point::new(static_a2c, rake),
+                Point::new(self.dynamic_a2c(), rake),
+            ),
+        }
     }
 }

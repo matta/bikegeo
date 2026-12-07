@@ -1,7 +1,7 @@
 //! Pure, zero-I/O bicycle geometry, parts, fit-target, and kinematics core.
 //!
 //! Internal dependency order (bottom to top):
-//! `error` -> `units` -> `geometry` -> `parts` -> `fit` -> `mates` -> `bike` -> `reach` -> `scene`.
+//! `error` -> `units` -> `geometry` -> `mates` -> `parts` -> `fit` -> `bike` -> `reach` -> `scene`.
 
 pub mod bike;
 pub mod error;

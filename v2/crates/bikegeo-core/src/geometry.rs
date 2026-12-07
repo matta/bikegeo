@@ -9,9 +9,15 @@ pub struct FrameLocal;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ForkLocal;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct ForkAxleLocal;
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct LowerHeadsetLocal;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SteererLocal;
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct SpacerBaseLocal;
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct SpacerMountLocal;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SeatTubeCollar;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

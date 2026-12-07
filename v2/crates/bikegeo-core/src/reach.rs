@@ -332,12 +332,18 @@ impl CockpitReach {
             major: v.dot(major_per_mm),
         };
 
-        let mut spacer_heading = None;
+        let mut spacer_heading: Option<Heading<DynamicWorld>> = None;
         let mut entries = Vec::with_capacity(stems.len());
         for &stem in stems {
             let front = FrontAssembly::new(*frameset, stem, handlebar)?;
             let (base_grip, heading, _) = front.grip_segment();
-            spacer_heading.get_or_insert(heading);
+            match spacer_heading {
+                Some(first) => assert!(
+                    (heading - first).wrapped().0.abs() < 1e-12,
+                    "all stems on one frameset must share one steerer spacer heading"
+                ),
+                None => spacer_heading = Some(heading),
+            }
             let base_norm = normalize(base_grip - bb);
             entries.push(StemEntry {
                 stem,

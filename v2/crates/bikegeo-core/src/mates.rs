@@ -1,41 +1,59 @@
-//! Audited mechanical mates bridging parts, forward placement, and reach geometry.
+//! Audited, coordinate-typed mechanical mates bridging parts, placement, and reach.
+
+use std::marker::PhantomData;
 
 use crate::error::BikeError;
 use crate::geometry::{
-    DynamicWorld, FrameLocal, Heading, Point, Pose, Transform, WorldSpace,
+    DynamicWorld, FrameLocal, Heading, Point, Pose, Transform, Vector, WorldSpace,
 };
 use crate::units::{Deg, LoadState, Mm};
 
-/// Physical direction a 1-DoF slide moves relative to its mating feature.
+/// Direction a 1-DoF slide translates downstream geometry along its local `X` axis.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SlideDirection {
-    /// Slides down into a tube (opposite the tube's outward `+X` axis).
-    DownIntoTube,
-    /// Slides up along a tube (with the tube's outward `+X` axis).
-    UpAlongTube,
-    /// Slides rearward along saddle rails (opposite forward `+X`).
-    RearwardAlongRail,
+    /// Positive `value` translates along `+X`.
+    PositiveX,
+    /// Positive `value` translates along `-X`.
+    NegativeX,
 }
 
 impl SlideDirection {
     const fn sign(self) -> f64 {
         match self {
-            Self::UpAlongTube => 1.0,
-            Self::DownIntoTube | Self::RearwardAlongRail => -1.0,
+            Self::PositiveX => 1.0,
+            Self::NegativeX => -1.0,
         }
     }
 }
 
-/// Validated 1-DoF bounded slide mate shared by placement bounds and exact reach axes.
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct BoundedSlide {
+/// Validated 1-DoF bounded slide mate fixing its `<From, To>` coordinate spaces at construction.
+#[derive(Debug)]
+pub struct BoundedSlide<From, To> {
     field: &'static str,
     min: Mm,
     max: Mm,
     direction: SlideDirection,
+    _spaces: PhantomData<(From, To)>,
 }
 
-impl BoundedSlide {
+impl<From, To> Copy for BoundedSlide<From, To> {}
+impl<From, To> Clone for BoundedSlide<From, To> {
+    #[inline]
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<From, To> PartialEq for BoundedSlide<From, To> {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.field == other.field
+            && self.min == other.min
+            && self.max == other.max
+            && self.direction == other.direction
+    }
+}
+
+impl<From, To> BoundedSlide<From, To> {
     pub fn new(
         field: &'static str,
         min: Mm,
@@ -57,6 +75,7 @@ impl BoundedSlide {
             min,
             max,
             direction,
+            _spaces: PhantomData,
         })
     }
 
@@ -88,7 +107,7 @@ impl BoundedSlide {
         Ok(value)
     }
 
-    pub fn transform<From, To>(self, value: Mm) -> Result<Transform<From, To>, BikeError> {
+    pub fn transform(self, value: Mm) -> Result<Transform<From, To>, BikeError> {
         let checked = self.check(value)?;
         let offset = Mm(self.direction.sign() * checked.0);
         Ok(Transform::from_origin_pose(Pose::new(
@@ -98,76 +117,100 @@ impl BoundedSlide {
     }
 
     /// Returns the world heading along which increasing `value` translates downstream points.
-    pub fn heading_in<From, W>(self, upstream: Transform<From, W>) -> Heading<W> {
+    pub fn heading_in<W>(self, upstream: Transform<To, W>) -> Heading<W> {
         let axis = upstream.heading_in_dst();
-        if self.direction.sign() >= 0.0 {
-            axis
-        } else {
-            axis.turn(Deg(180.0))
+        match self.direction {
+            SlideDirection::PositiveX => axis,
+            SlideDirection::NegativeX => axis.turn(Deg(180.0)),
         }
     }
 }
 
-/// Load-state deflection on a rigid part (fork/seatpost sag or pivoting suspension stem).
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub enum LoadDeflection {
-    Rigid,
-    Translate {
-        static_xy: (Mm, Mm),
-        dynamic_xy: (Mm, Mm),
-    },
-    Pivot {
-        pivot_from_bore: Mm,
-        static_angle: Deg,
-        dynamic_angle: Deg,
-    },
+/// Load-state deflection placing coordinate space `From` at `Static` or `Dynamic` origin in `To`.
+#[derive(Debug)]
+pub struct LoadDeflection<From, To> {
+    static_origin: Point<To>,
+    dynamic_origin: Point<To>,
+    _spaces: PhantomData<(From, To)>,
 }
 
-impl LoadDeflection {
-    pub fn transform<From, To>(self, state: LoadState) -> Transform<From, To> {
-        match self {
-            Self::Rigid => Transform::from_origin_pose(Pose::at_origin()),
-            Self::Translate {
-                static_xy,
-                dynamic_xy,
-            } => {
-                let (x, y) = match state {
-                    LoadState::Static => static_xy,
-                    LoadState::Dynamic => dynamic_xy,
-                };
-                Transform::from_origin_pose(Pose::new(Point::new(x, y), Heading::new(Deg::ZERO)))
-            }
-            Self::Pivot {
-                pivot_from_bore,
-                static_angle,
-                dynamic_angle,
-            } => {
-                let angle = match state {
-                    LoadState::Static => static_angle,
-                    LoadState::Dynamic => dynamic_angle,
-                };
-                Transform::from_origin_pose(
-                    Pose::at_origin()
-                        .advance(Mm(-pivot_from_bore.0))
-                        .turn(angle)
-                        .advance(pivot_from_bore),
-                )
-            }
-        }
+impl<From, To> Copy for LoadDeflection<From, To> {}
+impl<From, To> Clone for LoadDeflection<From, To> {
+    #[inline]
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<From, To> PartialEq for LoadDeflection<From, To> {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.static_origin == other.static_origin && self.dynamic_origin == other.dynamic_origin
     }
 }
 
-/// Revolute clamp bolted once so the downstream feature meets `target_in_dynamic`,
-/// then moves rigidly with the upstream part between `DynamicWorld` and `StaticWorld`.
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct DynamicAngleClamp {
+impl<From, To> LoadDeflection<From, To> {
+    pub const fn rigid(origin: Point<To>) -> Self {
+        Self {
+            static_origin: origin,
+            dynamic_origin: origin,
+            _spaces: PhantomData,
+        }
+    }
+
+    pub fn identity() -> Self {
+        Self::rigid(Point::origin())
+    }
+
+    pub const fn translate(static_origin: Point<To>, dynamic_origin: Point<To>) -> Self {
+        Self {
+            static_origin,
+            dynamic_origin,
+            _spaces: PhantomData,
+        }
+    }
+
+    pub const fn origin(self, state: LoadState) -> Point<To> {
+        match state {
+            LoadState::Static => self.static_origin,
+            LoadState::Dynamic => self.dynamic_origin,
+        }
+    }
+
+    pub fn delta(self) -> Vector<To> {
+        self.dynamic_origin - self.static_origin
+    }
+
+    pub fn transform(self, state: LoadState) -> Transform<From, To> {
+        Transform::from_origin_pose(Pose::new(self.origin(state), Heading::new(Deg::ZERO)))
+    }
+}
+
+/// Revolute clamp bolted once so space `From` meets `target_in_dynamic` relative to `To`,
+/// then rides rigidly with `To` between `DynamicWorld` and `StaticWorld`.
+#[derive(Debug)]
+pub struct DynamicAngleClamp<From, To> {
     target_in_dynamic: Heading<DynamicWorld>,
     locked_turn: Deg,
+    _spaces: PhantomData<(From, To)>,
 }
 
-impl DynamicAngleClamp {
-    pub fn solve<From>(
-        upstream_in_dynamic: Transform<From, DynamicWorld>,
+impl<From, To> Copy for DynamicAngleClamp<From, To> {}
+impl<From, To> Clone for DynamicAngleClamp<From, To> {
+    #[inline]
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<From, To> PartialEq for DynamicAngleClamp<From, To> {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.target_in_dynamic == other.target_in_dynamic && self.locked_turn == other.locked_turn
+    }
+}
+
+impl<From, To> DynamicAngleClamp<From, To> {
+    pub fn solve(
+        upstream_in_dynamic: Transform<To, DynamicWorld>,
         target_in_dynamic: Heading<DynamicWorld>,
     ) -> Result<Self, BikeError> {
         if !target_in_dynamic.deg().is_finite() {
@@ -179,6 +222,7 @@ impl DynamicAngleClamp {
         Ok(Self {
             target_in_dynamic,
             locked_turn,
+            _spaces: PhantomData,
         })
     }
 
@@ -190,7 +234,7 @@ impl DynamicAngleClamp {
         self.locked_turn
     }
 
-    pub fn transform<From, To>(self) -> Transform<From, To> {
+    pub fn transform(self) -> Transform<From, To> {
         Transform::from_origin_pose(Pose::at_origin().turn(self.locked_turn))
     }
 }
