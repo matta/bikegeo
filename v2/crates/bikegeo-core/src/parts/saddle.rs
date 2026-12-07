@@ -53,37 +53,6 @@ impl SaddleSpec {
     }
 }
 
-/// Saddle dimensions, every value
-/// [`Provenance::Assumed`](crate::provenance::Provenance::Assumed). Shorthand
-/// for tests and hand-built saddles; catalog saddles use [`SaddleMeasurements`].
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct SaddleDimensions {
-    pub rail_center_to_brp: Mm,
-    pub rail_center_to_sit_bones: Mm,
-    pub rail_to_brp_height: Mm,
-    pub sit_bones_elevation: Mm,
-    pub rail_length: Mm,
-    pub nose_x: Mm,
-    pub tail_x: Mm,
-    pub level_rail_pitch: Deg,
-}
-
-impl SaddleDimensions {
-    pub fn measurements(self) -> SaddleMeasurements {
-        let a = Sourced::assumed;
-        SaddleMeasurements {
-            rail_center_to_brp: a(self.rail_center_to_brp),
-            rail_center_to_sit_bones: a(self.rail_center_to_sit_bones),
-            rail_to_brp_height: a(self.rail_to_brp_height),
-            sit_bones_elevation: a(self.sit_bones_elevation),
-            rail_length: a(self.rail_length),
-            nose_x: a(self.nose_x),
-            tail_x: a(self.tail_x),
-            level_rail_pitch: Sourced::assumed(self.level_rail_pitch),
-        }
-    }
-}
-
 /// The saddle's rails, BRP, and sit bones.
 pub fn features(spec: &SaddleSpec) -> Features {
     let spec = &spec.m;
@@ -131,12 +100,6 @@ impl Saddle {
         }
     }
 
-    /// A saddle whose values are all
-    /// [`Provenance::Assumed`](crate::provenance::Provenance::Assumed).
-    pub fn new(dims: SaddleDimensions) -> Result<Self, BikeError> {
-        Ok(Self::from_spec(SaddleSpec::new(dims.measurements())?))
-    }
-
     pub const fn spec(&self) -> SaddleSpec {
         self.spec
     }
@@ -169,22 +132,23 @@ impl Saddle {
 mod tests {
     use super::*;
 
-    fn sqlab() -> SaddleDimensions {
-        SaddleDimensions {
-            rail_center_to_brp: Mm(20.0),
-            rail_center_to_sit_bones: Mm(-47.0),
-            rail_to_brp_height: Mm(37.25),
-            sit_bones_elevation: Mm(12.75),
-            rail_length: Mm(60.0),
-            nose_x: Mm(148.0),
-            tail_x: Mm(-127.0),
-            level_rail_pitch: Deg(5.0),
+    fn sqlab() -> SaddleMeasurements {
+        let a = Sourced::assumed;
+        SaddleMeasurements {
+            rail_center_to_brp: a(Mm(20.0)),
+            rail_center_to_sit_bones: a(Mm(-47.0)),
+            rail_to_brp_height: a(Mm(37.25)),
+            sit_bones_elevation: a(Mm(12.75)),
+            rail_length: a(Mm(60.0)),
+            nose_x: a(Mm(148.0)),
+            tail_x: a(Mm(-127.0)),
+            level_rail_pitch: Sourced::assumed(Deg(5.0)),
         }
     }
 
     #[test]
     fn sit_bones_sit_their_elevation_above_the_brp() {
-        let f = features(&SaddleSpec::new(sqlab().measurements()).unwrap());
+        let f = features(&SaddleSpec::new(sqlab()).unwrap());
         assert_eq!(
             f.get(FeatureName::Brp).pose.origin(),
             Point::new(Mm(20.0), Mm(37.25))
@@ -197,21 +161,22 @@ mod tests {
 
     #[test]
     fn rail_offset_limit_is_half_the_spare_rail() {
-        let saddle = Saddle::new(sqlab()).unwrap();
+        let saddle = Saddle::from_spec(SaddleSpec::new(sqlab()).unwrap());
         assert_eq!(saddle.rail_offset_limit(Mm(44.0)).unwrap(), Mm(8.0));
         assert!(saddle.rail_offset_limit(Mm(61.0)).is_err());
     }
 
     #[test]
     fn invalid_values_are_rejected() {
-        let mut d = sqlab();
-        d.nose_x = Mm(-200.0);
-        assert!(Saddle::new(d).is_err());
-        let mut d = sqlab();
-        d.rail_length = Mm(0.0);
-        assert!(Saddle::new(d).is_err());
-        let mut d = sqlab();
-        d.rail_to_brp_height = Mm(-1.0);
-        assert!(Saddle::new(d).is_err());
+        let a = Sourced::assumed;
+        let mut m = sqlab();
+        m.nose_x = a(Mm(-200.0));
+        assert!(SaddleSpec::new(m).is_err());
+        let mut m = sqlab();
+        m.rail_length = a(Mm(0.0));
+        assert!(SaddleSpec::new(m).is_err());
+        let mut m = sqlab();
+        m.rail_to_brp_height = a(Mm(-1.0));
+        assert!(SaddleSpec::new(m).is_err());
     }
 }

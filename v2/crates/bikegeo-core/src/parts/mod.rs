@@ -8,11 +8,11 @@ pub mod stem;
 
 pub use fork::{Fork, ForkSag, ForkSpec};
 pub use frame::{
-    Frame, FrameChart, FrameDimensions, FrameSpec, LowerBore, LowerCupStandard, ReachDimension,
-    SeatTubeDimension, Steerer,
+    Frame, FrameChart, FrameSpec, LowerBore, LowerCupStandard, ReachDimension, SeatTubeDimension,
+    Steerer,
 };
 pub use handlebar::{Handlebar, HandlebarSpec};
 pub use lower_cup::{LowerCup, LowerCupSpec, check_shis};
-pub use saddle::{Saddle, SaddleDimensions, SaddleMeasurements, SaddleSpec};
+pub use saddle::{Saddle, SaddleMeasurements, SaddleSpec};
 pub use seatpost::{Seatpost, SeatpostSag, SeatpostSpec};
 pub use stem::{Stem, StemSpec};

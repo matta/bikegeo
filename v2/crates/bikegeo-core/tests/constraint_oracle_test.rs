@@ -1,28 +1,18 @@
+mod common;
+
 use bikegeo_core::bike::{Build, BuildSettings, Frameset, FrontAssembly, RearAssembly};
 use bikegeo_core::geometry::{DynamicWorld, Vector};
-use bikegeo_core::parts::{
-    Fork, Frame, FrameDimensions, Handlebar, LowerBore, LowerCup, LowerCupStandard, Saddle,
-    SaddleDimensions, Seatpost, Steerer, Stem,
-};
+use bikegeo_core::parts::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
+use bikegeo_core::provenance::Sourced;
 use bikegeo_core::reach::BrpParallelogram;
 use bikegeo_core::units::{Deg, Mm, SagPct};
 
 fn sample_frame() -> Frame {
-    Frame::new(FrameDimensions {
-        reach: Mm(426.200),
-        stack: Mm(643.196),
-        head_tube_angle: Deg(67.8395),
-        seat_tube_angle: Deg(74.8395),
-        head_tube_length: Mm(140.0),
-        seat_tube_length: Mm(490.0),
-        bb_drop: Mm(72.0),
-        chainstay: Mm(450.0),
-        lower_bore: LowerBore::Pressed44,
-        default_lower_cup: LowerCup::new(LowerCupStandard::Ec44, Mm(12.0)).unwrap(),
-        max_post_insertion: Some(Mm(290.0)),
-        min_frame_insertion: Mm(0.0),
-    })
-    .unwrap()
+    let mut chart = common::assumed_chart(426.200, 643.196, 67.8395, 74.8395);
+    chart.head_tube_length = Sourced::assumed(Mm(140.0));
+    chart.bb_drop = Sourced::assumed(Mm(72.0));
+    chart.chainstay = Sourced::assumed(Mm(450.0));
+    common::frame(chart)
 }
 
 fn sample_suspension_fork() -> Fork {
@@ -54,17 +44,7 @@ fn sample_linkage_post() -> Seatpost {
 }
 
 fn sample_saddle() -> Saddle {
-    Saddle::new(SaddleDimensions {
-        rail_center_to_brp: Mm(20.0),
-        rail_center_to_sit_bones: Mm(-47.0),
-        rail_to_brp_height: Mm(37.25),
-        sit_bones_elevation: Mm(12.75),
-        rail_length: Mm(60.0),
-        nose_x: Mm(148.0),
-        tail_x: Mm(-127.0),
-        level_rail_pitch: Deg(5.0),
-    })
-    .unwrap()
+    common::sqlab_saddle()
 }
 
 fn sample_handlebar() -> Handlebar {

@@ -2,46 +2,21 @@
 
 use proptest::prelude::*;
 
+mod common;
+
 use bikegeo_core::bike::{Build, BuildSettings, Frameset};
 use bikegeo_core::fit::{BrpPosture, FitOutcome, FitTarget, GripOval};
 use bikegeo_core::geometry::{DynamicWorld, Heading, Point, Vector};
-use bikegeo_core::parts::{
-    Fork, Frame, FrameDimensions, Handlebar, LowerBore, LowerCup, LowerCupStandard, Saddle,
-    SaddleDimensions, Seatpost, Steerer, Stem,
-};
+use bikegeo_core::parts::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
 use bikegeo_core::reach::{BrpArcReach, BrpParallelogram, CockpitReach, FramesetReach};
 use bikegeo_core::units::{Deg, Mm, SagPct};
 
 fn test_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
-    Frame::new(FrameDimensions {
-        reach: Mm(reach),
-        stack: Mm(stack),
-        head_tube_angle: Deg(hta),
-        seat_tube_angle: Deg(sta),
-        head_tube_length: Mm(120.0),
-        seat_tube_length: Mm(490.0),
-        bb_drop: Mm(70.0),
-        chainstay: Mm(445.0),
-        lower_bore: LowerBore::Pressed44,
-        default_lower_cup: LowerCup::new(LowerCupStandard::Ec44, Mm(12.0)).unwrap(),
-        max_post_insertion: Some(Mm(290.0)),
-        min_frame_insertion: Mm(0.0),
-    })
-    .unwrap()
+    common::frame(common::assumed_chart(reach, stack, hta, sta))
 }
 
 fn test_saddle() -> Saddle {
-    Saddle::new(SaddleDimensions {
-        rail_center_to_brp: Mm(20.0),
-        rail_center_to_sit_bones: Mm(-47.0),
-        rail_to_brp_height: Mm(37.25),
-        sit_bones_elevation: Mm(12.75),
-        rail_length: Mm(60.0),
-        nose_x: Mm(148.0),
-        tail_x: Mm(-127.0),
-        level_rail_pitch: Deg(5.0),
-    })
-    .unwrap()
+    common::sqlab_saddle()
 }
 
 fn test_bar() -> Handlebar {
