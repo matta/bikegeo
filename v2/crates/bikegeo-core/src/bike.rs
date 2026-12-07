@@ -4,7 +4,9 @@ use crate::geometry::{
     SaddleLocal, SeatTubeCollar, SeatpostCradle, SeatpostLocal, SpacerBaseLocal, SpacerMountLocal,
     StaticWorld, SteererLocal, StemLocal, Transform, Vector, WorldSpace,
 };
-use crate::mates::{BoundedSlide, DynamicAngleClamp, LoadDeflection, SlideDirection, level_axles};
+use crate::mates::{
+    BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, SlideDirection, level_axles,
+};
 use crate::parts::{Fork, Frame, Handlebar, LowerCup, Saddle, Seatpost, Stem, check_shis};
 use crate::units::{Deg, LoadState, Mm};
 
@@ -17,7 +19,7 @@ pub struct Frameset {
     max_spacers: Mm,
     fork: Fork,
     wheel_radius: Mm,
-    fork_in_frame: Transform<ForkLocal, FrameLocal>,
+    fork_mate: RigidMate<ForkLocal, FrameLocal>,
 }
 
 impl Frameset {
@@ -46,9 +48,7 @@ impl Frameset {
             )));
         }
 
-        let fork_in_frame = lower_cup
-            .fork_in_lower_headset()
-            .compose(frame.lower_headset_in_frame());
+        let fork_mate = lower_cup.fork_mate().compose(frame.lower_headset_mate());
 
         Ok(Self {
             frame,
@@ -57,7 +57,7 @@ impl Frameset {
             max_spacers,
             fork,
             wheel_radius,
-            fork_in_frame,
+            fork_mate,
         })
     }
 
@@ -89,10 +89,13 @@ impl Frameset {
     }
 
     fn place_in<W: WorldSpace>(&self) -> FramesetPlacement<W> {
-        let axle_in_fork = self.fork.axle_deflection().origin(W::LOAD_STATE);
-        let axle_in_frame = self.fork_in_frame.apply_point(axle_in_fork);
-        let (frame_to_world, rear_tire_contact, front_tire_contact) =
-            level_axles::<W>(self.frame.rear_axle(), axle_in_frame, self.wheel_radius);
+        let axle_in_fork = self.fork.axle_deflection().transform(W::LOAD_STATE);
+        let axle_in_frame = axle_in_fork.compose(self.fork_mate.transform());
+        let (frame_to_world, rear_tire_contact, front_tire_contact) = level_axles::<W>(
+            self.frame.rear_axle(),
+            axle_in_frame.pose_in_dst().origin(),
+            self.wheel_radius,
+        );
 
         let bb = frame_to_world.pose_in_dst();
         let rear_axle = frame_to_world.apply_pose(Pose::new(
@@ -100,23 +103,23 @@ impl Frameset {
             Heading::new(Deg::ZERO),
         ));
         let seat_axis = frame_to_world.apply_pose(self.frame.seat_axis());
-        let collar_in_world = self.frame.collar_in_frame().compose(frame_to_world);
+        let collar_in_world = self.frame.collar_mate().transform().compose(frame_to_world);
         let seat_tube_top = collar_in_world.pose_in_dst();
 
-        let steerer_in_world = self.frame.steerer_in_frame().compose(frame_to_world);
+        let steerer_in_world = self.frame.steerer_mate().transform().compose(frame_to_world);
         let head_tube_top = steerer_in_world.pose_in_dst();
         let lower_headset_in_world = self
             .frame
-            .lower_headset_in_frame()
+            .lower_headset_mate()
+            .transform()
             .compose(frame_to_world);
         let head_tube_bottom = lower_headset_in_world.pose_in_dst();
 
-        let fork_in_world = self.fork_in_frame.compose(frame_to_world);
+        let fork_in_world = self.fork_mate.transform().compose(frame_to_world);
         let lower_cup_bottom = fork_in_world.pose_in_dst();
-        let front_axle = fork_in_world.apply_pose(Pose::new(
-            axle_in_fork,
-            Heading::new(Deg(90.0)),
-        ));
+        let axle_in_world = axle_in_frame.compose(frame_to_world);
+        // ForkLocal +X points down the steerer axis, so +90° CCW aligns the axle pose with the forward rake direction.
+        let front_axle = axle_in_world.apply_pose(Pose::at_origin().turn(Deg(90.0)));
 
         FramesetPlacement {
             bb,
@@ -225,10 +228,8 @@ impl StaticTransfer {
             .frame_to_world
             .inverse()
             .compose(dynamic_fs.frame_to_world);
-        let post_in_dynamic = frameset
-            .frame()
-            .post_rotation_in_frame()
-            .compose(dynamic_fs.frame_to_world.rotation());
+        let post_in_dynamic =
+            BoundedSlide::<SeatpostLocal, SeatTubeCollar>::rotation_in(dynamic_fs.collar_in_world);
         let post_sag_in_dynamic = post_in_dynamic.apply_vector(post.cradle_deflection().delta());
         let frame_pitch_delta = dynamic_fs.pitch() - static_fs.pitch();
         Self {
@@ -287,6 +288,7 @@ impl RearAssembly {
     ) -> Result<Self, BikeError> {
         let (frame_min_ins, frame_max_ins) = frameset.frame().allowed_insertion();
         let (post_min_ins, post_max_ins) = post.insertion_limits();
+        // Positive insertion slides the seatpost down into the seat tube (opposite outward collar +X).
         let insertion = BoundedSlide::new(
             "seatpost_insertion",
             Mm(frame_min_ins.0.max(post_min_ins.0)),
@@ -294,6 +296,7 @@ impl RearAssembly {
             SlideDirection::NegativeX,
         )?;
         let rail_limit = saddle.rail_offset_limit(post.rail_clamp_length())?;
+        // Positive rail_offset slides the saddle rearward along the rails (opposite forward +X).
         let rail_offset = BoundedSlide::new(
             "saddle_rail_offset",
             -rail_limit,
@@ -451,35 +454,41 @@ pub struct FrontPlacement<W> {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct FrontAssembly {
     frameset: Frameset,
-    stem: Stem,
     handlebar: Handlebar,
+    upper_stack: RigidMate<SpacerBaseLocal, SteererLocal>,
     spacers: BoundedSlide<SpacerMountLocal, SpacerBaseLocal>,
-    stem_deflection: LoadDeflection<StemLocal, StemLocal>,
+    stem_extension: RigidMate<StemLocal, SpacerMountLocal>,
     bar_clamp: DynamicAngleClamp<HandlebarLocal, StemLocal>,
 }
 
 impl FrontAssembly {
     pub fn new(frameset: Frameset, stem: Stem, handlebar: Handlebar) -> Result<Self, BikeError> {
+        let upper_stack = RigidMate::advance_along_x(frameset.upper_stack());
+        // Positive spacers slide the stem mount up along the steerer above the upper headset stack.
         let spacers = BoundedSlide::new(
             "stem_spacers",
             Mm::ZERO,
             frameset.max_spacers(),
             SlideDirection::PositiveX,
         )?;
-        let stem_deflection = LoadDeflection::identity();
+        let stem_extension = stem.extension_mate();
+
         // Solving the bar clamp at zero spacers is exact across all spacer stacks
         // because spacers only translate along SpacerBaseLocal without turning headings.
         let dyn_fs = frameset.place_dynamic();
-        let base_bar_clamp_in_world =
-            Self::bar_clamp_in_world(&frameset, stem, spacers, stem_deflection, &dyn_fs, Mm::ZERO)?;
+        let spacer_base_in_world = upper_stack.transform().compose(dyn_fs.steerer_in_world);
+        let base_mount_in_world = spacers
+            .transform(spacers.min())?
+            .compose(spacer_base_in_world);
+        let base_bar_clamp_in_world = stem_extension.transform().compose(base_mount_in_world);
         let bar_clamp =
             DynamicAngleClamp::solve(base_bar_clamp_in_world, Heading::new(Deg::ZERO))?;
         Ok(Self {
             frameset,
-            stem,
             handlebar,
+            upper_stack,
             spacers,
-            stem_deflection,
+            stem_extension,
             bar_clamp,
         })
     }
@@ -488,31 +497,30 @@ impl FrontAssembly {
         self.spacers
     }
 
-    fn upper_stack_transform(frameset: &Frameset) -> Transform<SpacerBaseLocal, SteererLocal> {
-        Transform::from_origin_pose(Pose::at_origin().advance(frameset.upper_stack()))
-    }
-
-    fn bar_clamp_in_world<W: WorldSpace>(
-        frameset: &Frameset,
-        stem: Stem,
-        spacers_slide: BoundedSlide<SpacerMountLocal, SpacerBaseLocal>,
-        stem_deflection: LoadDeflection<StemLocal, StemLocal>,
+    fn eval<W: WorldSpace>(
+        &self,
         frameset_placed: &FramesetPlacement<W>,
         spacers: Mm,
-    ) -> Result<Transform<StemLocal, W>, BikeError> {
-        let upper_stack_tf = Self::upper_stack_transform(frameset);
-        let spacers_tf = spacers_slide.transform(spacers)?;
-        let stem_extension_tf: Transform<StemLocal, SpacerMountLocal> = Transform::from_origin_pose(
-            Pose::at_origin()
-                .advance(Mm(stem.clamp_height().0 / 2.0))
-                .turn(Deg(-90.0) + stem.angle())
-                .advance(stem.length()),
-        );
-        let spacer_base_in_world = upper_stack_tf.compose(frameset_placed.steerer_in_world);
-        let stem_mount_in_world = spacers_tf.compose(spacer_base_in_world);
-        Ok(stem_deflection
-            .transform(W::LOAD_STATE)
-            .compose(stem_extension_tf.compose(stem_mount_in_world)))
+    ) -> Result<(FrontPlacement<W>, Transform<SpacerBaseLocal, W>), BikeError> {
+        let spacer_base_in_world = self
+            .upper_stack
+            .transform()
+            .compose(frameset_placed.steerer_in_world);
+        let stem_mount_in_world = self.spacers.transform(spacers)?.compose(spacer_base_in_world);
+        let bar_clamp_in_world = self.stem_extension.transform().compose(stem_mount_in_world);
+        let bar_clamp = bar_clamp_in_world.pose_in_dst();
+        let bar_in_world = self.bar_clamp.transform().compose(bar_clamp_in_world);
+        let hand_grip = bar_in_world.apply_pose(Pose::new(
+            self.handlebar.grip_in_bar(),
+            Heading::new(Deg::ZERO),
+        ));
+        Ok((
+            FrontPlacement {
+                bar_clamp,
+                hand_grip,
+            },
+            spacer_base_in_world,
+        ))
     }
 
     pub fn place<W: WorldSpace>(
@@ -520,39 +528,23 @@ impl FrontAssembly {
         frameset_placed: &FramesetPlacement<W>,
         spacers: Mm,
     ) -> Result<FrontPlacement<W>, BikeError> {
-        let bar_clamp_in_world = Self::bar_clamp_in_world(
-            &self.frameset,
-            self.stem,
-            self.spacers,
-            self.stem_deflection,
-            frameset_placed,
-            spacers,
-        )?;
-        let bar_clamp = bar_clamp_in_world.pose_in_dst();
-        let bar_in_world = self.bar_clamp.transform().compose(bar_clamp_in_world);
-        let hand_grip = bar_in_world.apply_pose(Pose::new(
-            self.handlebar.grip_in_bar(),
-            Heading::new(Deg::ZERO),
-        ));
-        Ok(FrontPlacement {
-            bar_clamp,
-            hand_grip,
-        })
+        self.eval(frameset_placed, spacers)
+            .map(|(placement, _)| placement)
     }
 
     /// Derives the base grip at zero spacers, spacer travel heading, and spacer range
-    /// directly from this assembly's `BoundedSlide` mate.
+    /// directly from this assembly's `BoundedSlide` mate using `eval`.
     pub fn grip_segment(&self) -> (Point<DynamicWorld>, Heading<DynamicWorld>, (Mm, Mm)) {
         let dyn_fs = self.frameset.place_dynamic();
-        let base_grip = self
-            .place(&dyn_fs, self.spacers.min())
-            .expect("min spacers stay in bounds")
-            .hand_grip
-            .origin();
-        let spacer_base_in_world =
-            Self::upper_stack_transform(&self.frameset).compose(dyn_fs.steerer_in_world);
+        let (placement, spacer_base_in_world) = self
+            .eval(&dyn_fs, self.spacers.min())
+            .expect("min spacers stay in bounds");
         let spacer_heading = self.spacers.heading_in(spacer_base_in_world);
-        (base_grip, spacer_heading, self.spacers.range())
+        (
+            placement.hand_grip.origin(),
+            spacer_heading,
+            self.spacers.range(),
+        )
     }
 }
 

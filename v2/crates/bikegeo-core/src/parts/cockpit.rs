@@ -1,5 +1,8 @@
 use crate::error::BikeError;
-use crate::geometry::{DynamicWorld, HandlebarLocal, Point, SaddleLocal, Vector};
+use crate::geometry::{
+    DynamicWorld, HandlebarLocal, Point, Pose, SaddleLocal, SpacerMountLocal, StemLocal, Vector,
+};
+use crate::mates::RigidMate;
 use crate::units::{Deg, Mm};
 
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -118,6 +121,15 @@ impl Stem {
     }
     pub const fn angle(self) -> Deg {
         self.angle
+    }
+
+    pub fn extension_mate(self) -> RigidMate<StemLocal, SpacerMountLocal> {
+        RigidMate::from_origin_pose(
+            Pose::at_origin()
+                .advance(Mm(self.clamp_height.0 / 2.0))
+                .turn(Deg(-90.0) + self.angle)
+                .advance(self.length),
+        )
     }
 }
 

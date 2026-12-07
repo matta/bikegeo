@@ -4,9 +4,55 @@ use std::marker::PhantomData;
 
 use crate::error::BikeError;
 use crate::geometry::{
-    DynamicWorld, FrameLocal, Heading, Point, Pose, Transform, Vector, WorldSpace,
+    DynamicWorld, FrameLocal, Heading, Point, Pose, Rotation, Transform, Vector, WorldSpace,
 };
 use crate::units::{Deg, LoadState, Mm};
+
+/// Validated rigid transform mate fixing `<From, To>` coordinate spaces at construction.
+#[derive(Debug)]
+pub struct RigidMate<From, To> {
+    transform: Transform<From, To>,
+}
+
+impl<From, To> Copy for RigidMate<From, To> {}
+impl<From, To> Clone for RigidMate<From, To> {
+    #[inline]
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<From, To> PartialEq for RigidMate<From, To> {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.transform == other.transform
+    }
+}
+
+impl<From, To> RigidMate<From, To> {
+    pub fn from_origin_pose(pose_in_dst: Pose<To>) -> Self {
+        Self {
+            transform: Transform::from_origin_pose(pose_in_dst),
+        }
+    }
+
+    pub fn advance_along_x(offset: Mm) -> Self {
+        Self::from_origin_pose(Pose::at_origin().advance(offset))
+    }
+
+    pub const fn transform(self) -> Transform<From, To> {
+        self.transform
+    }
+
+    pub fn rotation(self) -> Rotation<From, To> {
+        self.transform.rotation()
+    }
+
+    pub fn compose<Next>(self, outer: RigidMate<To, Next>) -> RigidMate<From, Next> {
+        RigidMate {
+            transform: self.transform.compose(outer.transform),
+        }
+    }
+}
 
 /// Direction a 1-DoF slide translates downstream geometry along its local `X` axis.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -124,6 +170,11 @@ impl<From, To> BoundedSlide<From, To> {
             SlideDirection::NegativeX => axis.turn(Deg(180.0)),
         }
     }
+
+    /// Rotation carrying vectors from `From` into `W` across a pure-translation slide.
+    pub fn rotation_in<W>(upstream: Transform<To, W>) -> Rotation<From, W> {
+        Rotation::<From, To>::from_heading(Heading::new(Deg::ZERO)).compose(upstream.rotation())
+    }
 }
 
 /// Load-state deflection placing coordinate space `From` at `Static` or `Dynamic` origin in `To`.
@@ -155,10 +206,6 @@ impl<From, To> LoadDeflection<From, To> {
             dynamic_origin: origin,
             _spaces: PhantomData,
         }
-    }
-
-    pub fn identity() -> Self {
-        Self::rigid(Point::origin())
     }
 
     pub const fn translate(static_origin: Point<To>, dynamic_origin: Point<To>) -> Self {

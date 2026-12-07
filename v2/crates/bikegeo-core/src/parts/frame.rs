@@ -1,8 +1,9 @@
 use crate::error::BikeError;
 use crate::geometry::{
-    ForkLocal, FrameLocal, Heading, LowerHeadsetLocal, Point, Pose, Rotation, SeatTubeCollar,
-    SeatpostLocal, SteererLocal, Transform, deflection_over_span, right_triangle_leg,
+    ForkLocal, FrameLocal, Heading, LowerHeadsetLocal, Point, Pose, SeatTubeCollar,
+    SteererLocal, deflection_over_span, right_triangle_leg,
 };
+use crate::mates::RigidMate;
 use crate::units::{Deg, Mm};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -64,8 +65,8 @@ impl LowerCup {
         Ok(Self { standard, stack })
     }
 
-    pub fn fork_in_lower_headset(self) -> Transform<ForkLocal, LowerHeadsetLocal> {
-        Transform::from_origin_pose(Pose::at_origin().advance(self.stack))
+    pub fn fork_mate(self) -> RigidMate<ForkLocal, LowerHeadsetLocal> {
+        RigidMate::advance_along_x(self.stack)
     }
 }
 
@@ -132,12 +133,9 @@ pub struct Frame {
     allowed_insertion: (Mm, Mm),
     rear_axle: Point<FrameLocal>,
     seat_axis: Pose<FrameLocal>,
-    seat_tube_top: Point<FrameLocal>,
-    head_tube_top: Pose<FrameLocal>,
-    head_tube_bottom: Pose<FrameLocal>,
-    steerer_in_frame: Transform<SteererLocal, FrameLocal>,
-    lower_headset_in_frame: Transform<LowerHeadsetLocal, FrameLocal>,
-    collar_in_frame: Transform<SeatTubeCollar, FrameLocal>,
+    steerer_mate: RigidMate<SteererLocal, FrameLocal>,
+    lower_headset_mate: RigidMate<LowerHeadsetLocal, FrameLocal>,
+    collar_mate: RigidMate<SeatTubeCollar, FrameLocal>,
 }
 
 const FRAME_INSERTION_CUSHION: Mm = Mm(20.0);
@@ -239,12 +237,9 @@ impl Frame {
             allowed_insertion: (dims.min_frame_insertion, frame_cap),
             rear_axle,
             seat_axis,
-            seat_tube_top: seat_tube_top.origin(),
-            head_tube_top,
-            head_tube_bottom,
-            steerer_in_frame: Transform::from_origin_pose(head_tube_top),
-            lower_headset_in_frame: Transform::from_origin_pose(head_tube_bottom),
-            collar_in_frame: Transform::from_origin_pose(seat_tube_top),
+            steerer_mate: RigidMate::from_origin_pose(head_tube_top),
+            lower_headset_mate: RigidMate::from_origin_pose(head_tube_bottom),
+            collar_mate: RigidMate::from_origin_pose(seat_tube_top),
         })
     }
 
@@ -266,30 +261,22 @@ impl Frame {
     pub const fn seat_axis(&self) -> Pose<FrameLocal> {
         self.seat_axis
     }
-    pub const fn seat_tube_top(&self) -> Point<FrameLocal> {
-        self.seat_tube_top
+    pub fn seat_tube_top(&self) -> Point<FrameLocal> {
+        self.collar_mate.transform().pose_in_dst().origin()
     }
-    pub const fn head_tube_top(&self) -> Pose<FrameLocal> {
-        self.head_tube_top
+    pub fn head_tube_top(&self) -> Pose<FrameLocal> {
+        self.steerer_mate.transform().pose_in_dst()
     }
-    pub const fn head_tube_bottom(&self) -> Pose<FrameLocal> {
-        self.head_tube_bottom
+    pub fn head_tube_bottom(&self) -> Pose<FrameLocal> {
+        self.lower_headset_mate.transform().pose_in_dst()
     }
-    pub const fn steerer_in_frame(&self) -> Transform<SteererLocal, FrameLocal> {
-        self.steerer_in_frame
+    pub const fn steerer_mate(&self) -> RigidMate<SteererLocal, FrameLocal> {
+        self.steerer_mate
     }
-    pub const fn lower_headset_in_frame(&self) -> Transform<LowerHeadsetLocal, FrameLocal> {
-        self.lower_headset_in_frame
+    pub const fn lower_headset_mate(&self) -> RigidMate<LowerHeadsetLocal, FrameLocal> {
+        self.lower_headset_mate
     }
-    pub const fn collar_in_frame(&self) -> Transform<SeatTubeCollar, FrameLocal> {
-        self.collar_in_frame
-    }
-
-    /// Rotation carrying `SeatpostLocal` vectors into `FrameLocal`.
-    /// A seatpost slides along the seat axis without turning (`0°` turn in collar).
-    pub fn post_rotation_in_frame(&self) -> Rotation<SeatpostLocal, FrameLocal> {
-        let post_in_collar: Rotation<SeatpostLocal, SeatTubeCollar> =
-            Rotation::from_heading(Heading::new(Deg::ZERO));
-        post_in_collar.compose(self.collar_in_frame.rotation())
+    pub const fn collar_mate(&self) -> RigidMate<SeatTubeCollar, FrameLocal> {
+        self.collar_mate
     }
 }
