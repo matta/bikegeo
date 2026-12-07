@@ -11,11 +11,22 @@
 //! any adjustment setting; they describe the part itself.
 
 use crate::geometry::{PartLocal, Pose};
+use crate::standards::LowerBore;
 use crate::units::Mm;
 
 /// Which feature of a part this is.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FeatureName {
+    /// Frame: the rear axle, `+X` forward.
+    RearAxle,
+    /// Frame: the BB center, `+X` up the seat tube axis.
+    SeatTubeAxis,
+    /// Frame: the top of the seat tube, `+X` up the seat tube axis.
+    Collar,
+    /// Frame: the top of the head tube, `+X` up the steering axis.
+    HeadTubeTop,
+    /// Frame: the bottom of the head tube, `+X` down the steering axis.
+    HeadTubeBottom,
     /// Stem: the bottom of the steerer clamp, on the steerer axis, `+X` up the steerer.
     SteererClamp,
     /// Stem: the handlebar clamp center, `+X` along the stem's extension.
@@ -25,6 +36,19 @@ pub enum FeatureName {
 /// What kind of interface a feature is, with that interface's data.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum FeatureKind {
+    /// Holds a wheel axle.
+    Axle,
+    /// A named reference frame for reading or measuring geometry; nothing attaches to it.
+    Landmark,
+    /// Takes a seatpost, inserted between these depths below its pose.
+    SeatTubeBore {
+        min_insertion: Mm,
+        max_insertion: Mm,
+    },
+    /// Seats an upper headset around the steerer.
+    UpperHeadset,
+    /// Takes a lower headset cup of this bore.
+    LowerHeadsetBore { bore: LowerBore },
     /// Clamps around a steerer tube; occupies `clamp_height` of steerer above its pose.
     SteererClamp { clamp_height: Mm },
     /// Clamps a handlebar.

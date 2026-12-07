@@ -683,16 +683,29 @@ fn feature_kind_label(kind: FeatureKind) -> String {
             format!("steerer clamp, {:.1} mm tall", clamp_height.0)
         }
         FeatureKind::BarClamp => "bar clamp".to_string(),
+        FeatureKind::Axle => "axle".to_string(),
+        FeatureKind::Landmark => "landmark".to_string(),
+        FeatureKind::SeatTubeBore {
+            min_insertion,
+            max_insertion,
+        } => format!(
+            "seat tube bore, insert {:.0}-{:.0} mm",
+            min_insertion.0, max_insertion.0
+        ),
+        FeatureKind::UpperHeadset => "upper headset".to_string(),
+        FeatureKind::LowerHeadsetBore { bore } => format!("lower headset bore, {bore:?}"),
     }
 }
 
 /// Renders one part's features in its own `PartLocal` space: the local axes at
 /// the origin, and each feature as a dot with a heading arrow and a label.
 pub fn render_feature_view(title: &str, features: &Features) -> String {
-    const WIDTH: f64 = 640.0;
-    const HEIGHT: f64 = 420.0;
+    const WIDTH: f64 = 900.0;
+    const HEIGHT: f64 = 480.0;
     const PAD_MM: f64 = 30.0;
     const ARROW_PX: f64 = 36.0;
+    // Room right of the plot for the labels of the rightmost features.
+    const LABEL_PX: f64 = 380.0;
 
     let (mut min_x, mut max_x, mut min_y, mut max_y) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     for f in features.iter() {
@@ -705,7 +718,7 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
     let vp = Viewport::from_bounds(
         40.0,
         70.0,
-        WIDTH - 80.0,
+        WIDTH - 80.0 - LABEL_PX,
         HEIGHT - 110.0,
         min_x - PAD_MM,
         max_x + PAD_MM,
@@ -761,18 +774,24 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
             svg,
             r##"  <circle cx="{x:.2}" cy="{y:.2}" r="4" fill="#1f77b4"/>"##
         );
+        // Labels sit below and right of the dot, starting past the arrow tip
+        // when the arrow points down and right into them.
+        let label_x = if c > 0.0 && s < 0.0 {
+            hx + 8.0
+        } else {
+            x + 8.0
+        };
+        let (name_y, detail_y) = (y + 16.0, y + 30.0);
         let _ = writeln!(
             svg,
             r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="#111827">{:?}</text>"##,
-            x + 8.0,
-            y + 16.0,
-            f.name
+            label_x, name_y, f.name
         );
         let _ = writeln!(
             svg,
             r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="#4b5563">{} · ({:.1}, {:.1}) · {:.1}°</text>"##,
-            x + 8.0,
-            y + 30.0,
+            label_x,
+            detail_y,
             escape_xml(&feature_kind_label(f.kind)),
             p.x().0,
             p.y().0,

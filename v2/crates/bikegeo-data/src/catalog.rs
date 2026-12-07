@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use bikegeo_core::parts::{
-    Fork, Frame, FrameDimensions, LowerCup, Saddle, SaddleDimensions, Seatpost, Stem, StemSpec,
+    Fork, Frame, FrameChart, FrameSpec, LowerCup, ReachDimension, Saddle, SaddleDimensions,
+    SeatTubeDimension, Seatpost, Stem, StemSpec,
 };
 use bikegeo_core::provenance::Sourced;
 use bikegeo_core::units::{Deg, Mm, SagPct};
@@ -211,67 +212,68 @@ impl Catalog {
         for rec in frames_file.frames {
             let what = format!("frame {} {}", rec.id, rec.size);
             let g = &rec.geometry;
-            let v = |field: &str, r: &SourcedRecord| -> Result<f64, DataError> {
-                Ok(sources.resolve(&format!("{what} {field}"), r)?.value)
-            };
-            let opt = |field: &str, r: &Option<SourcedRecord>| -> Result<Option<f64>, DataError> {
+            let v = |field: &str, r: &SourcedRecord| sources.resolve(&format!("{what} {field}"), r);
+            let opt = |field: &str, r: &Option<SourcedRecord>| {
                 r.as_ref().map(|r| v(field, r)).transpose()
             };
-            let stack = v("stack_mm", &g.stack_mm)?;
-            let seat_tube_angle = v("seat_tube_angle_deg", &g.seat_tube_angle_deg)?;
-            let lower_bore = parse_lower_bore(&rec.lower_bore)?;
+            let mm = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
+                Ok(v(field, r)?.map(Mm))
+            };
+            let deg = |field: &str, r: &SourcedRecord| -> Result<Sourced<Deg>, DataError> {
+                Ok(v(field, r)?.map(Deg))
+            };
             let default_lower_cup = LowerCup::new(
                 parse_cup_standard(&rec.default_lower_cup.standard)?,
                 Mm(v(
                     "default_lower_cup stack_mm",
                     &rec.default_lower_cup.stack_mm,
-                )?),
+                )?
+                .value),
             )?;
             let reach = match (
                 opt("reach_mm", &g.reach_mm)?,
                 opt("effective_top_tube_mm", &g.effective_top_tube_mm)?,
             ) {
-                (Some(r), None) => Mm(r),
-                (None, Some(ett)) => FrameDimensions::reach_from_effective_top_tube(
-                    Mm(ett),
-                    Mm(stack),
-                    Deg(seat_tube_angle),
-                ),
+                (Some(r), None) => ReachDimension::Reach(r.map(Mm)),
+                (None, Some(ett)) => ReachDimension::EffectiveTopTube(ett.map(Mm)),
                 _ => {
                     return Err(DataError::Schema(format!(
                         "{what} must specify exactly one of reach_mm or effective_top_tube_mm"
                     )));
                 }
             };
-            let seat_tube_length = match (
+            let seat_tube = match (
                 opt("seat_tube_length_mm", &g.seat_tube_length_mm)?,
                 opt("seat_tube_cc_mm", &g.seat_tube_cc_mm)?,
                 opt("seat_tube_top_offset_mm", &g.seat_tube_top_offset_mm)?,
             ) {
-                (Some(stl), None, None) => Mm(stl),
-                (None, Some(cc), Some(off)) => Mm(cc + off),
+                (Some(stl), None, None) => SeatTubeDimension::Length(stl.map(Mm)),
+                (None, Some(cc), Some(off)) => SeatTubeDimension::CenterToCenter {
+                    center_to_center: cc.map(Mm),
+                    top_offset: off.map(Mm),
+                },
                 _ => {
                     return Err(DataError::Schema(format!(
                         "{what} must specify seat_tube_length_mm or (seat_tube_cc_mm + seat_tube_top_offset_mm)"
                     )));
                 }
             };
-            let frame = Frame::new(FrameDimensions {
+            let frame = Frame::from_spec(FrameSpec::new(FrameChart {
                 reach,
-                stack: Mm(stack),
-                head_tube_angle: Deg(v("head_tube_angle_deg", &g.head_tube_angle_deg)?),
-                seat_tube_angle: Deg(seat_tube_angle),
-                head_tube_length: Mm(v("head_tube_length_mm", &g.head_tube_length_mm)?),
-                seat_tube_length,
-                bb_drop: Mm(v("bb_drop_mm", &g.bb_drop_mm)?),
-                chainstay: Mm(v("chainstay_mm", &g.chainstay_mm)?),
-                lower_bore,
+                stack: mm("stack_mm", &g.stack_mm)?,
+                head_tube_angle: deg("head_tube_angle_deg", &g.head_tube_angle_deg)?,
+                seat_tube_angle: deg("seat_tube_angle_deg", &g.seat_tube_angle_deg)?,
+                head_tube_length: mm("head_tube_length_mm", &g.head_tube_length_mm)?,
+                seat_tube,
+                bb_drop: mm("bb_drop_mm", &g.bb_drop_mm)?,
+                chainstay: mm("chainstay_mm", &g.chainstay_mm)?,
+                lower_bore: parse_lower_bore(&rec.lower_bore)?,
                 default_lower_cup,
-                max_post_insertion: opt("max_post_insertion_mm", &g.max_post_insertion_mm)?.map(Mm),
-                min_frame_insertion: Mm(
-                    opt("min_frame_insertion_mm", &g.min_frame_insertion_mm)?.unwrap_or(0.0)
-                ),
-            })?;
+                max_post_insertion: opt("max_post_insertion_mm", &g.max_post_insertion_mm)?
+                    .map(|s| s.map(Mm)),
+                min_frame_insertion: opt("min_frame_insertion_mm", &g.min_frame_insertion_mm)?
+                    .map_or(Sourced::assumed(Mm(0.0)), |s| s.map(Mm)),
+            })?);
             let key = (rec.id.clone(), rec.size.clone());
             if frames
                 .insert(

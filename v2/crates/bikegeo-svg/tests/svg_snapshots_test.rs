@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use bikegeo_core::bike::Frameset;
-use bikegeo_core::parts::{Steerer, stem};
+use bikegeo_core::parts::{Steerer, frame, stem};
 use bikegeo_core::reach::FramesetReach;
 use bikegeo_core::scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
@@ -254,6 +254,21 @@ fn stem_feature_view_snapshot() {
     let svg = render_feature_view("Stem 80 mm, -6° (catalog)", &stem::features(&stem.spec()));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/stem_features.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn frame_feature_view_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let svg = render_feature_view(
+        "Seven custom Rev 2 frame (catalog)",
+        &frame::features(&frame.spec()),
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/frame_features.svg"),
         &svg,
     );
 }

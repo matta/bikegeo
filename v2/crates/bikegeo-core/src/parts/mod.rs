@@ -7,7 +7,8 @@ pub mod stem;
 pub use cockpit::{Handlebar, Saddle, SaddleDimensions};
 pub use fork::Fork;
 pub use frame::{
-    Frame, FrameDimensions, LowerBore, LowerCup, LowerCupStandard, Steerer, check_shis,
+    Frame, FrameChart, FrameDimensions, FrameSpec, LowerBore, LowerCup, LowerCupStandard,
+    ReachDimension, SeatTubeDimension, Steerer, check_shis,
 };
 pub use seatpost::Seatpost;
 pub use stem::{Stem, StemSpec};
