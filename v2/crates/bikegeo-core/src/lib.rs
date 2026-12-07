@@ -1,7 +1,17 @@
 //! Pure, zero-I/O bicycle geometry, parts, fit-target, and kinematics core.
 //!
-//! Internal dependency order (bottom to top):
-//! `error` -> `units` -> `geometry` -> `mates` -> `parts` -> `fit` -> `bike` -> `reach` -> `scene`.
+//! Internal dependency order: each module uses only modules earlier in this list.
+//!
+//! 1. `error`
+//! 2. `units`
+//! 3. `provenance`
+//! 4. `geometry`
+//! 5. `mates`
+//! 6. `parts`
+//! 7. `fit`
+//! 8. `bike`
+//! 9. `reach`
+//! 10. `scene`
 //!
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
@@ -12,6 +22,7 @@ pub mod fit;
 pub mod geometry;
 pub mod mates;
 pub mod parts;
+pub mod provenance;
 pub mod reach;
 pub mod scene;
 pub mod units;
