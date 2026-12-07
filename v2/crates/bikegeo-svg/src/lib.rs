@@ -705,6 +705,7 @@ fn feature_kind_label(kind: FeatureKind) -> String {
         FeatureKind::SaddleRails { rail_length } => {
             format!("saddle rails, {:.0} mm", rail_length.0)
         }
+        FeatureKind::ClampedBar => "clamped bar".to_string(),
         FeatureKind::CrownRace { steerer } => format!("crown race, {steerer:?} steerer"),
         FeatureKind::UpperHeadset => "upper headset".to_string(),
         FeatureKind::LowerHeadsetBore { bore } => format!("lower headset bore, {bore:?}"),

@@ -55,7 +55,7 @@ note = "SID D1 offset and travel, length steps per travel, and the catalog's sag
 [[sources]]
 id = "fenrir-survey-2026-11-30"
 record = "docs/fit-audit/fenrir-measurements.md"
-note = "Matt's 2026-11-30 Fenrir workshop survey: SID resting length and seated sag."
+note = "Matt's 2026-11-30 Fenrir workshop survey: SID resting length, seated sag, and the geosolve clamp-to-grip vector."
 
 [[sources]]
 id = "redshift-shockstop-pro"

@@ -41,6 +41,10 @@ pub enum FeatureName {
     Brp,
     /// Saddle: where the sit bones rest, `+X` forward along the rails.
     SitBones,
+    /// Handlebar: the clamp section's center, `+X` horizontal forward when mounted.
+    HandlebarClamp,
+    /// Handlebar: the center of the hand grip, `+X` horizontal forward when mounted.
+    HandGrip,
     /// Stem: the bottom of the steerer clamp, on the steerer axis, `+X` up the steerer.
     SteererClamp,
     /// Stem: the handlebar clamp center, `+X` along the stem's extension.
@@ -68,6 +72,8 @@ pub enum FeatureKind {
     RailCradle { clamp_length: Mm },
     /// Rails of this length, clamped by a seatpost cradle.
     SaddleRails { rail_length: Mm },
+    /// The section of a handlebar a stem's bar clamp grips.
+    ClampedBar,
     /// Seats on a lower headset cup, with a steerer of this standard above it.
     CrownRace { steerer: Steerer },
     /// Seats an upper headset around the steerer.

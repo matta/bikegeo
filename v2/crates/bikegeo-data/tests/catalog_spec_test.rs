@@ -5,7 +5,7 @@ use std::path::Path;
 use bikegeo_core::parts::{ReachDimension, SeatTubeDimension};
 use bikegeo_core::provenance::Provenance;
 use bikegeo_core::units::{Mm, SagPct};
-use bikegeo_data::Catalog;
+use bikegeo_data::{Catalog, RiderFit};
 
 #[test]
 fn seven_rev2_chart_keeps_published_forms_and_provenance() {
@@ -109,4 +109,22 @@ fn sqlab_saddle_keeps_owner_measurements_and_assumed_pitch() {
     assert_eq!(m.sit_bones_elevation.provenance, Provenance::Measured);
     assert_eq!(m.level_rail_pitch.provenance, Provenance::Assumed);
     assert_eq!(source(m.level_rail_pitch.source), Some("sqlab-610-owner"));
+}
+
+#[test]
+fn survey_handlebar_is_derived_from_the_fenrir_survey() {
+    let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
+    let v = session.handlebar.spec().clamp_to_grip();
+
+    assert_eq!(v.provenance, Provenance::Derived);
+    assert_eq!(
+        v.source.map(|id| catalog.sources.get(id).id.as_str()),
+        Some("fenrir-survey-2026-11-30")
+    );
+    // The seated vector is the static one rotated, so its length is unchanged.
+    let static_len = (58.68_f64).hypot(35.99);
+    assert!((v.value.norm().0 - static_len).abs() < 1e-9);
 }

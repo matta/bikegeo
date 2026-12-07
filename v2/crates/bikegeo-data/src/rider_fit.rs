@@ -3,7 +3,8 @@ use std::path::Path;
 use bikegeo_core::bike::{Frameset, StaticTransfer};
 use bikegeo_core::fit::{FitTarget, GripOval};
 use bikegeo_core::geometry::{DynamicWorld, Heading, Point, StaticWorld, Vector};
-use bikegeo_core::parts::{Fork, ForkSpec, Handlebar, LowerCup};
+use bikegeo_core::parts::{Fork, ForkSpec, Handlebar, HandlebarSpec, LowerCup};
+use bikegeo_core::provenance::{Provenance, Sourced};
 use bikegeo_core::units::{Deg, Mm, SagPct};
 use serde::Deserialize;
 
@@ -30,7 +31,8 @@ struct SurveySessionRecord {
     wheel_radius_mm: SourcedRecord,
     static_brp_mm: [f64; 2],
     static_grip_mm: [f64; 2],
-    static_clamp_to_grip_mm: [f64; 2],
+    static_clamp_to_grip_dx_mm: SourcedRecord,
+    static_clamp_to_grip_dy_mm: SourcedRecord,
     handlebar_id: String,
     handlebar_name: String,
     lower_cup: LowerCupRecord,
@@ -230,15 +232,19 @@ impl RiderFit {
         let static_brp = Point::<StaticWorld>::new(Mm(s.static_brp_mm[0]), Mm(s.static_brp_mm[1]));
         let static_grip =
             Point::<StaticWorld>::new(Mm(s.static_grip_mm[0]), Mm(s.static_grip_mm[1]));
-        let static_clamp_to_grip = Vector::<StaticWorld>::new(
-            Mm(s.static_clamp_to_grip_mm[0]),
-            Mm(s.static_clamp_to_grip_mm[1]),
-        );
+        let dx = sourced("static_clamp_to_grip_dx_mm", &s.static_clamp_to_grip_dx_mm)?;
+        let dy = sourced("static_clamp_to_grip_dy_mm", &s.static_clamp_to_grip_dy_mm)?;
+        let static_clamp_to_grip = Vector::<StaticWorld>::new(Mm(dx.value), Mm(dy.value));
 
         let dynamic_brp = transfer.saddle_point(static_brp);
         let dynamic_grip = transfer.frame_point(static_grip);
         let dynamic_clamp_to_grip = transfer.frame_vector(static_clamp_to_grip);
-        let handlebar = Handlebar::from_dynamic_vector(dynamic_clamp_to_grip)?;
+        // Rotated into the seated pose, so derived, citing the survey.
+        let handlebar = Handlebar::from_spec(HandlebarSpec::from_dynamic_vector(Sourced::new(
+            dynamic_clamp_to_grip,
+            Provenance::Derived,
+            dx.source,
+        ))?);
         let coupled_anchor = FitTarget::coupled_from_points(dynamic_brp, dynamic_grip)?;
 
         Ok(ResolvedSurveySession {
