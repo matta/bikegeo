@@ -1,5 +1,5 @@
 use crate::error::BikeError;
-use crate::geometry::{Point, SeatpostCradle, SeatpostLocal};
+use crate::geometry::{PartLocal, Point};
 use crate::mates::LoadDeflection;
 use crate::units::Mm;
 
@@ -152,7 +152,7 @@ impl Seatpost {
         }
     }
 
-    pub fn cradle_deflection(self) -> LoadDeflection<SeatpostCradle, SeatpostLocal> {
+    pub fn cradle_deflection(self) -> LoadDeflection<PartLocal, PartLocal> {
         match self {
             Seatpost::Rigid {
                 total_length,
@@ -167,7 +167,10 @@ impl Seatpost {
                 ..
             } => LoadDeflection::translate(
                 Point::new(total_length, static_setback),
-                Point::new(total_length + sag_along_shaft, static_setback + sag_rearward),
+                Point::new(
+                    total_length + sag_along_shaft,
+                    static_setback + sag_rearward,
+                ),
             ),
         }
     }

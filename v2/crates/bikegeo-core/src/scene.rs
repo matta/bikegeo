@@ -4,7 +4,7 @@ use crate::fit::GripOval;
 use crate::geometry::{DynamicWorld, Point};
 use crate::parts::{Fork, Frame, LowerCup, Saddle, Seatpost, Steerer};
 use crate::reach::{BrpArcReach, BrpParallelogram};
-use crate::units::{Deg, BrpAngle, Mm};
+use crate::units::{BrpAngle, Deg, Mm};
 
 /// One frame/fork option in a BB-anchored fit-envelope overlay.
 #[derive(Clone, Debug)]
@@ -19,7 +19,9 @@ pub struct FrameOverlay {
 
 impl FrameOverlay {
     /// Extracts structural frame+fork tube segments in `DynamicWorld` for reference silhouettes.
-    pub fn tubes_from_frameset(frameset: &Frameset) -> Vec<(Point<DynamicWorld>, Point<DynamicWorld>)> {
+    pub fn tubes_from_frameset(
+        frameset: &Frameset,
+    ) -> Vec<(Point<DynamicWorld>, Point<DynamicWorld>)> {
         let p = frameset.place_dynamic();
         vec![
             (p.rear_axle.origin(), p.bb.origin()),
@@ -91,7 +93,14 @@ impl SagCurve {
         let mut samples = Vec::with_capacity(a2c_samples.len());
         for &a2c in a2c_samples {
             let fork = Fork::rigid(a2c, rake, steerer)?;
-            let fs = Frameset::mate(frame, lower_cup, upper_stack, max_spacers, fork, wheel_radius)?;
+            let fs = Frameset::mate(
+                frame,
+                lower_cup,
+                upper_stack,
+                max_spacers,
+                fork,
+                wheel_radius,
+            )?;
             let para = BrpParallelogram::new(&fs, post, saddle, dynamic_rail_pitch)?;
             if let BrpArcReach::InRange {
                 min_brp_angle,

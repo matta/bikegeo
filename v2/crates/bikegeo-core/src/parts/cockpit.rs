@@ -1,7 +1,5 @@
 use crate::error::BikeError;
-use crate::geometry::{
-    DynamicWorld, HandlebarLocal, Point, Pose, SaddleLocal, SpacerMountLocal, StemLocal, Vector,
-};
+use crate::geometry::{DynamicWorld, PartLocal, Point, Pose, Vector};
 use crate::mates::RigidMate;
 use crate::units::{Deg, Mm};
 
@@ -20,8 +18,8 @@ pub struct SaddleDimensions {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Saddle {
     dims: SaddleDimensions,
-    brp: Point<SaddleLocal>,
-    sit_bones: Point<SaddleLocal>,
+    brp: Point<PartLocal>,
+    sit_bones: Point<PartLocal>,
 }
 
 impl Saddle {
@@ -38,9 +36,7 @@ impl Saddle {
             || dims.nose_x.0 <= dims.tail_x.0
             || !dims.level_rail_pitch.is_finite()
         {
-            return Err(BikeError::InvalidInput(
-                "invalid saddle dimensions".into(),
-            ));
+            return Err(BikeError::InvalidInput("invalid saddle dimensions".into()));
         }
         let brp = Point::new(dims.rail_center_to_brp, dims.rail_to_brp_height);
         let sit_bones = Point::new(
@@ -54,10 +50,10 @@ impl Saddle {
         })
     }
 
-    pub const fn brp(&self) -> Point<SaddleLocal> {
+    pub const fn brp(&self) -> Point<PartLocal> {
         self.brp
     }
-    pub const fn sit_bones(&self) -> Point<SaddleLocal> {
+    pub const fn sit_bones(&self) -> Point<PartLocal> {
         self.sit_bones
     }
     pub const fn rail_length(&self) -> Mm {
@@ -123,7 +119,7 @@ impl Stem {
         self.angle
     }
 
-    pub fn extension_mate(self) -> RigidMate<StemLocal, SpacerMountLocal> {
+    pub fn extension_mate(self) -> RigidMate<PartLocal, PartLocal> {
         RigidMate::from_origin_pose(
             Pose::at_origin()
                 .advance(Mm(self.clamp_height.0 / 2.0))
@@ -134,10 +130,10 @@ impl Stem {
 }
 
 /// Validated handlebar defined by its side-view `BarClamp -> HandGrip` vector
-/// in `DynamicWorld` orientation (since `HandlebarLocal`'s `+X` is horizontal forward when mounted).
+/// in `DynamicWorld` orientation (since `PartLocal`'s `+X` is horizontal forward when mounted).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Handlebar {
-    clamp_to_grip: Vector<HandlebarLocal>,
+    clamp_to_grip: Vector<PartLocal>,
 }
 
 impl Handlebar {
@@ -152,11 +148,11 @@ impl Handlebar {
         })
     }
 
-    pub const fn clamp_to_grip(self) -> Vector<HandlebarLocal> {
+    pub const fn clamp_to_grip(self) -> Vector<PartLocal> {
         self.clamp_to_grip
     }
 
-    pub fn grip_in_bar(self) -> Point<HandlebarLocal> {
+    pub fn grip_in_bar(self) -> Point<PartLocal> {
         Point::origin() + self.clamp_to_grip
     }
 }

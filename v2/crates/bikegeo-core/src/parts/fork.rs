@@ -1,5 +1,5 @@
 use crate::error::BikeError;
-use crate::geometry::{ForkAxleLocal, ForkLocal, Point};
+use crate::geometry::{PartLocal, Point};
 use crate::mates::LoadDeflection;
 use crate::parts::frame::Steerer;
 use crate::units::{Mm, SagPct};
@@ -107,7 +107,7 @@ impl Fork {
         }
     }
 
-    pub fn axle_deflection(self) -> LoadDeflection<ForkAxleLocal, ForkLocal> {
+    pub fn axle_deflection(self) -> LoadDeflection<PartLocal, PartLocal> {
         let rake = self.rake();
         match self {
             Fork::Rigid { static_a2c, .. } => LoadDeflection::rigid(Point::new(static_a2c, rake)),

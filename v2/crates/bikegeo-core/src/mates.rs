@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 
 use crate::error::BikeError;
 use crate::geometry::{
-    DynamicWorld, FrameLocal, Heading, Point, Pose, Rotation, Transform, Vector, WorldSpace,
+    DynamicWorld, Heading, PartLocal, Point, Pose, Rotation, Transform, Vector, WorldSpace,
 };
 use crate::units::{Deg, LoadState, Mm};
 
@@ -289,12 +289,12 @@ impl<From, To> DynamicAngleClamp<From, To> {
 /// Closed-loop ground mate: levels `rear_axle -> front_axle` horizontally around BB `(0, 0)`
 /// and places both tire contact patches plumb down by `wheel_radius`.
 pub fn level_axles<W: WorldSpace>(
-    rear_axle_in_frame: Point<FrameLocal>,
-    front_axle_in_frame: Point<FrameLocal>,
+    rear_axle_in_frame: Point<PartLocal>,
+    front_axle_in_frame: Point<PartLocal>,
     wheel_radius: Mm,
-) -> (Transform<FrameLocal, W>, Pose<W>, Pose<W>) {
+) -> (Transform<PartLocal, W>, Pose<W>, Pose<W>) {
     let pitch = Deg(0.0) - rear_axle_in_frame.angle_to(front_axle_in_frame).deg();
-    let frame_to_world: Transform<FrameLocal, W> =
+    let frame_to_world: Transform<PartLocal, W> =
         Transform::from_origin_pose(Pose::new(Point::origin(), Heading::new(pitch)));
     let rear_axle = frame_to_world.apply_point(rear_axle_in_frame);
     let front_axle = frame_to_world.apply_point(front_axle_in_frame);

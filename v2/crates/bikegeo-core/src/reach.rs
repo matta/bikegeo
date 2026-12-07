@@ -3,7 +3,7 @@ use crate::error::BikeError;
 use crate::fit::{FitOutcome, FitTarget, GripOval};
 use crate::geometry::{DynamicWorld, Heading, Point, Vector};
 use crate::parts::{Handlebar, Saddle, Seatpost, Stem};
-use crate::units::{Deg, BrpAngle, Mm};
+use crate::units::{BrpAngle, Deg, Mm};
 
 /// Tolerance matching v1 `fitBoundTolMm` so analytical reachability agrees with
 /// forward placement and discrete coverage at hardware limits.
@@ -73,7 +73,8 @@ impl BrpParallelogram {
     }
 
     pub fn solve_unclamped(&self, target: Point<DynamicWorld>) -> Option<(Mm, Mm)> {
-        let (d_ins, d_rail) = (target - self.origin).decompose_along(self.ins_heading, self.rail_heading)?;
+        let (d_ins, d_rail) =
+            (target - self.origin).decompose_along(self.ins_heading, self.rail_heading)?;
         Some((self.ins_range.0 + d_ins, self.rail_range.0 + d_rail))
     }
 

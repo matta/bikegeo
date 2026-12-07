@@ -1,8 +1,5 @@
 use crate::error::BikeError;
-use crate::geometry::{
-    ForkLocal, FrameLocal, Heading, LowerHeadsetLocal, Point, Pose, SeatTubeCollar,
-    SteererLocal, deflection_over_span, right_triangle_leg,
-};
+use crate::geometry::{Heading, PartLocal, Point, Pose, deflection_over_span, right_triangle_leg};
 use crate::mates::RigidMate;
 use crate::units::{Deg, Mm};
 
@@ -65,7 +62,7 @@ impl LowerCup {
         Ok(Self { standard, stack })
     }
 
-    pub fn fork_mate(self) -> RigidMate<ForkLocal, LowerHeadsetLocal> {
+    pub fn fork_mate(self) -> RigidMate<PartLocal, PartLocal> {
         RigidMate::advance_along_x(self.stack)
     }
 }
@@ -126,16 +123,16 @@ impl FrameDimensions {
     }
 }
 
-/// Validated bare bicycle frame in `FrameLocal` (`BB` at `(0, 0)`, `+X` forward, `+Y` up).
+/// Validated bare bicycle frame in `PartLocal` (`BB` at `(0, 0)`, `+X` forward, `+Y` up).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Frame {
     dims: FrameDimensions,
     allowed_insertion: (Mm, Mm),
-    rear_axle: Point<FrameLocal>,
-    seat_axis: Pose<FrameLocal>,
-    steerer_mate: RigidMate<SteererLocal, FrameLocal>,
-    lower_headset_mate: RigidMate<LowerHeadsetLocal, FrameLocal>,
-    collar_mate: RigidMate<SeatTubeCollar, FrameLocal>,
+    rear_axle: Point<PartLocal>,
+    seat_axis: Pose<PartLocal>,
+    steerer_mate: RigidMate<PartLocal, PartLocal>,
+    lower_headset_mate: RigidMate<PartLocal, PartLocal>,
+    collar_mate: RigidMate<PartLocal, PartLocal>,
 }
 
 const FRAME_INSERTION_CUSHION: Mm = Mm(20.0);
@@ -200,7 +197,11 @@ impl Frame {
             )));
         }
         // Validate default cup fits frame bore (basis/tapered check).
-        check_shis(dims.lower_bore, dims.default_lower_cup, Steerer::Straight118)?;
+        check_shis(
+            dims.lower_bore,
+            dims.default_lower_cup,
+            Steerer::Straight118,
+        )?;
 
         let frame_cap = match dims.max_post_insertion {
             Some(cap) => {
@@ -227,7 +228,9 @@ impl Frame {
             Point::new(dims.reach, dims.stack),
             Heading::new(Deg(180.0) - dims.head_tube_angle),
         );
-        let head_tube_bottom = head_tube_top.turn(Deg(180.0)).advance(dims.head_tube_length);
+        let head_tube_bottom = head_tube_top
+            .turn(Deg(180.0))
+            .advance(dims.head_tube_length);
 
         let seat_axis = Pose::at_origin().turn(Deg(180.0) - dims.seat_tube_angle);
         let seat_tube_top = seat_axis.advance(dims.seat_tube_length);
@@ -255,28 +258,28 @@ impl Frame {
     pub const fn allowed_insertion(&self) -> (Mm, Mm) {
         self.allowed_insertion
     }
-    pub const fn rear_axle(&self) -> Point<FrameLocal> {
+    pub const fn rear_axle(&self) -> Point<PartLocal> {
         self.rear_axle
     }
-    pub const fn seat_axis(&self) -> Pose<FrameLocal> {
+    pub const fn seat_axis(&self) -> Pose<PartLocal> {
         self.seat_axis
     }
-    pub fn seat_tube_top(&self) -> Point<FrameLocal> {
+    pub fn seat_tube_top(&self) -> Point<PartLocal> {
         self.collar_mate.transform().pose_in_dst().origin()
     }
-    pub fn head_tube_top(&self) -> Pose<FrameLocal> {
+    pub fn head_tube_top(&self) -> Pose<PartLocal> {
         self.steerer_mate.transform().pose_in_dst()
     }
-    pub fn head_tube_bottom(&self) -> Pose<FrameLocal> {
+    pub fn head_tube_bottom(&self) -> Pose<PartLocal> {
         self.lower_headset_mate.transform().pose_in_dst()
     }
-    pub const fn steerer_mate(&self) -> RigidMate<SteererLocal, FrameLocal> {
+    pub const fn steerer_mate(&self) -> RigidMate<PartLocal, PartLocal> {
         self.steerer_mate
     }
-    pub const fn lower_headset_mate(&self) -> RigidMate<LowerHeadsetLocal, FrameLocal> {
+    pub const fn lower_headset_mate(&self) -> RigidMate<PartLocal, PartLocal> {
         self.lower_headset_mate
     }
-    pub const fn collar_mate(&self) -> RigidMate<SeatTubeCollar, FrameLocal> {
+    pub const fn collar_mate(&self) -> RigidMate<PartLocal, PartLocal> {
         self.collar_mate
     }
 }

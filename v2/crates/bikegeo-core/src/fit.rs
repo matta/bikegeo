@@ -31,9 +31,7 @@ impl BrpPosture {
 
     pub fn from_dynamic_point(point: Point<DynamicWorld>) -> Result<Self, BikeError> {
         if !point.is_finite() {
-            return Err(BikeError::InvalidInput(
-                "BRP point must be finite".into(),
-            ));
+            return Err(BikeError::InvalidInput("BRP point must be finite".into()));
         }
         let origin = Point::<DynamicWorld>::origin();
         let height = origin.distance_to(point);
@@ -155,7 +153,11 @@ pub struct GripOval {
 }
 
 impl GripOval {
-    pub fn normalized_radius(self, center: Point<DynamicWorld>, placed: Point<DynamicWorld>) -> f64 {
+    pub fn normalized_radius(
+        self,
+        center: Point<DynamicWorld>,
+        placed: Point<DynamicWorld>,
+    ) -> f64 {
         let major_dir = Vector::along(self.major_axis_heading, Mm(1.0));
         let minor_dir = Vector::along(self.major_axis_heading.turn(Deg(-90.0)), Mm(1.0));
         let d = placed - center;

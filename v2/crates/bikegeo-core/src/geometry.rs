@@ -4,34 +4,10 @@ use std::ops::{Add, Neg, Sub};
 use crate::units::{Deg, LoadState, Mm};
 
 // Phantom coordinate-space markers.
+/// Coordinates local to one part or sub-body. Which part a value belongs to is
+/// carried by its field or variable name, not by its type.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct FrameLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct ForkLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct ForkAxleLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct LowerHeadsetLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct SteererLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct SpacerBaseLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct SpacerMountLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct SeatTubeCollar;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct SeatpostLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct SeatpostCradle;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct RailClampLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct SaddleLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct StemLocal;
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct HandlebarLocal;
+pub struct PartLocal;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct StaticWorld;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
