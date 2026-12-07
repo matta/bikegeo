@@ -17,7 +17,7 @@ This charter sets the starting architecture, agent-trust guardrails, and exit cr
 - **Typed Library Errors (`thiserror`):** Library modules use `thiserror` v2 with typed error enums separating pure-core errors (`BikeError`) from I/O and TOML parsing errors (`DataError`), with no `Result<_, String>` or `anyhow` in library code (CLI binaries may use `anyhow` at top-level entrypoints).
 - **Biomechanical Fit Coordinates:** Express saddle targets as **BRP height + BRP angle** in frame-chart convention (slacker = rearward, steeper = forward; e.g., `73.33°` at `754.1 mm`). Keep raw workshop measurements and their uncertainties in Cartesian coordinates strictly at the ingestion boundary.
 - **Explicit Hand-Target Coupling:** Represent the saddle-to-hand relationship as an explicit `enum` per experiment — `CoupledToBrp` for whole-fit comparisons vs. `FixedHands` for saddle-only fixed-stem ride trials. Accidental uncoupled world-coordinate shifts become unrepresentable, while real fixed-stem trials remain first-class.
-- **Core Kinematics & Reachability:** Use concrete bike-domain parts and composable verbs; the target shape (parts with features, assemblies of connections, operations as functions) is section 6. Compute **exact 2D reach geometry** (convex BRP parallelogram, exact arc-polygon intersection for saddle travel, stem-spacer grip segments/capsules) with **on-demand concrete setup reconstruction** (concrete settings for passes, explicit failing constraint for misses), cross-checked against both a brute-force oracle and v1's discrete coverage grid.
+- **Core Kinematics & Reachability:** Use concrete bike-domain parts and composable verbs; the target shape (parametric parts, a kinematic tree of links and joints, operations as functions) is section 6. Compute **exact 2D reach geometry** (convex BRP parallelogram, exact arc-polygon intersection for saddle travel, stem-spacer grip segments/capsules) with **on-demand concrete setup reconstruction** (concrete settings for passes, explicit failing constraint for misses), cross-checked against both a brute-force oracle and v1's discrete coverage grid.
 - **Declarative Data & Interface:** Store frames, parts, and the rider record (`rider_fit.toml`: confirmed equipment, dated workshop sessions with uncertainty, and dated ride trials with provenance) in schema-validated TOML files. Drive the spike through typed Rust library calls and a thin JSON/SVG CLI; defer Python (`PyO3`) and SQL (`DuckDB`/`Polars`) layers until the core Rust API stabilizes.
 - **Visualization First:** Emit deterministic, self-contained SVGs directly from core scene primitives — serving both human intuition and git-diffable visual verification. Defer an interactive WASM browser viewer until the core model proves itself.
 - **3D Workshop Metrology (`geosolve`):** Leave v1's Go `geosolve` untouched during the spike and consume its settled Fenrir survey session via `rider_fit.toml`. Decide after the spike whether to generalize `geosolve` in Rust or replace it with a small Python/SciPy script.
@@ -62,95 +62,115 @@ This charter sets the starting architecture, agent-trust guardrails, and exit cr
 
 This is the settled target for the next phase; each piece moves into crate and module doc comments as it lands, per [AGENTS.md](../AGENTS.md).
 
+### Layers
+
+The target splits into three layers. Each has one job, and the sections below describe their parts.
+
+- **Layer 1, parametric definition:** turns parameters into part features. It holds chart and spec ingestion, features measured in a workshop survey, and the choice of which dimensions drive a part's geometry. It is the CAD-like layer: a frame chart is a small sketch whose driving dimensions are reach, stack, and the tube angles.
+- **Layer 2, kinematic tree:** turns features and connections into links and joints (fixed, prismatic, revolute, with limits), as in robotics. It holds forward kinematics, ground leveling, the fit step (inverse kinematics), reach (workspace), frame lookup by name, and later mass properties.
+- **Layer 3, analysis and optimization:** works on many layer-2 evaluations. It holds coverage, dominance, ranking, and design optimization.
+- **Optimization loops through layer 1:** a design question such as a better seat tube angle changes layer-1 parameters, regenerates the parts, and re-evaluates through layers 2 and 3. Reason: the tree then never has to know which dimensions are being designed.
+- **Keep layer 1 parametric:** a part's features are always regenerated from its parameters, never stored in the tree as fixed numbers, so any parameter can be varied.
+- **Layer 2 is a standard paradigm, not a bespoke one:** a URDF spike expressed the four oracle builds as kinematic trees, built only from part features, and an off-the-shelf URDF library reproduced every v1 oracle landmark, static and dynamic, to about 1e-13 mm. Static vs. dynamic was two sets of passive joint values for the fork and post sag. Ground leveling (both wheels on the ground) and the dynamic clamp angles were the only steps outside the tree, as sections E and F expect.
+- **URDF is an export, never the core:** the core implements the kinematic-tree paradigm in Rust. URDF output serves as an independent forward-kinematics oracle and for outside tools.
+- **Layer 1 is still open:** whether parts share one parameters-to-features pattern, and whether swapping which dimensions drive is a data change rather than a code change, is untested. Today each part has its own hand-written constructor.
+- **Which layer owns what:** chart numbers and part dimensions are data. How a kind of part is built from them is layer-1 code, and how parts connect is layer-2 rules. The tree itself is a runtime value, built by code from data and never hand-edited.
+
 ### A. Why
 
 - **Read like a rider or mechanic:** a seatpost is a shaft with a clamp (possibly offset) and a saddle rotation point; a saddle has rails at an angle to its top; a stem is a steerer bore and a bar bore with an angle and distance between them. Putting a bike together is like CAD mates or Lego, and the code should say so.
 - **One representation for every operation:** v1 Go grew separately vetted subsystems that answer overlapping questions about one mechanism: `assembly/` and its fitting solvers (`SolvePlanar2DoF`, `fitBox`, `FitToGrip`, `FitPostSetback`), `scoring/` (`build_fitting`, `FitFrontBuilds`), `compare/` (`brp_reach`, `reach`, `neighborhood`, `coverage`, `dominance`), and `survey/` with its own 3D world. Current v2 has one path per chain, but it is organized around joints and coordinate types rather than parts and features, so it reads unlike how anyone thinks about the bike.
+- **Use standard vocabulary:** layer 2 uses robotics' kinematic-tree terms (link, joint, configuration, forward and inverse kinematics, workspace) for concepts this project otherwise rediscovered one review at a time. Reason: a known paradigm brings its checklists with it, such as counting degrees of freedom and giving every joint limits.
 
 ### B. Plain data plus functions
 
 - **Composition, not object orientation:** like ECS components and systems, data values carry no behavior beyond construction and validation, and operations are free functions in their own modules. Reason: a new operation then never needs to touch part code.
-- **Data values:**
-  - **Spec:** catalog dimensions as numbers, each with a provenance enum (section 6C), one enum variant per part kind.
+- **Layer 1 data:**
+  - **Spec:** a part's parameters as numbers, each with a provenance enum (section 6C), one enum variant per part kind.
   - **Features:** named feature poses, each with a kind and interface data, in the part's local space.
   - **Sketch:** outline primitives in part-local space. Drawing data stays separate from features so geometry never depends on how a part is drawn.
-  - **Connection:** two feature references and a joint.
-  - **Assembly:** one build: its parts, their connections, and each adjustment's range. Choosing among catalog options (stems, posts, forks, sizes) means enumerating assemblies, not widening one.
-  - **Settings:** one value per joint; it is the choice within one assembly.
-  - **Placement:** body id (parts and their sub-bodies) to world transform, tagged with its load case.
-  - **Goal and Measurement:** each tagged with its load case; a Measurement also records the body it was taken on.
-  - **FitFrame:** the BB spindle position and load case that fit quantities are measured from (section 6G).
+- **Layer 2 data:**
+  - **Tree:** one build's links and joints. A link is a rigid body (a part, or a sub-body of one); a joint connects a parent link's feature to a child link's feature, with a kind, limits, and an active or passive role. Choosing among catalog options (stems, posts, forks, sizes) means building several trees, not widening one.
+  - **Configuration:** one value per active joint; it is the rider's choice within one tree. Today's `BuildSettings`.
+  - **Load:** the values of the passive joints (fork sag, post sag, and later shock stroke) for one load case.
+  - **Placement:** link name to world transform, the output of forward kinematics, tagged with its load case.
+  - **Goal and Measurement:** each tagged with its load case; a Measurement also records the link it was taken on.
   - **FitOutcome:** the result of `fit` (section 6F).
-- **Functions:** `features(spec)`, `sketch(spec)`, `place(assembly, settings, load) -> Placement`, `transfer(static_placement, dynamic_placement, body, point) -> point`, `fit_frame(dynamic_placement) -> FitFrame`, `fit(assembly, goals) -> FitOutcome`, `reach(...)`, `coverage(...)`, `render(assembly, placement, view) -> Scene`.
-- **Compose by id, never embed copies:** today `RearAssembly`, `FrontAssembly`, and `Build` each hold their own `Frameset`. Referring by id keeps one owner for each part and lets sub-assemblies share it.
+- **Functions:**
+  - **Layer 1:** `features(spec)`, `sketch(spec)`.
+  - **Layer 2:** `build_tree(parts) -> Tree`, `place(tree, configuration, load) -> Placement`, `transfer(static_placement, dynamic_placement, link, point)`, `fit_frame(dynamic_placement) -> FitFrame`, `fit(tree, goals) -> FitOutcome`, `reach(tree, ...)`.
+  - **Layer 3:** `coverage(...)`, `dominance(...)`, ranking, design optimization.
+  - **Views:** `render(tree, placement, view) -> Scene`.
+- **Compose by name, never embed copies:** today `RearAssembly`, `FrontAssembly`, and `Build` each hold their own `Frameset`. A tree refers to each link once by name, so each part has one owner and sub-trees share it.
 - **Prefer data over traits:** parts produce a `Sketch` rather than implementing a `Draw` trait. Add a trait only where several real implementations swap at runtime, such as SVG now and a WASM renderer later.
-- **Trade-off, stated plainly:** adding a part kind touches its `features` and `sketch` arms; adding an operation touches no part code. Operations have grown far more often than part kinds in this project, so this side is chosen.
+- **Trade-off, stated plainly:** adding a part kind touches its `features` and `sketch` arms and its joint rules; adding an operation touches no part code. Operations have grown far more often than part kinds in this project, so this side is chosen.
 
-### C. Parts
+### C. Layer 1: parts
 
-- **Features are canonical:** a chart Spec and a survey Measurement are two ways to build Features, so both feed everything downstream the same way.
-- **Spec stays attached:** it is kept for display and provenance and records the state it was quoted in (static, dynamic, or at a nominal eccentric-BB position). Building features undoes that state, so features describe the part itself, independent of load and settings.
+- **Features are canonical:** a chart Spec and a survey Measurement are two ways to build Features, so both feed layer 2 the same way.
+- **Spec stays attached:** it is kept for display and provenance and records the state it was quoted in (static, dynamic, or at a nominal eccentric-BB position). Building features undoes that state, so features describe the part itself, independent of load and configuration.
 - **What undoing means varies:** for a rigid hardtail, undoing a chart quoted at sag is only a rotation, which ground leveling cancels. Undoing a nominal eccentric-BB position, or full-suspension sag, genuinely moves features relative to the frame.
 - **Provenance is per value:** each Spec value carries a small `Copy` enum (`Published`, `Measured`, `Derived`, `Assumed`, `Hypothesis`) and optionally a small `Copy` source id. Details such as a chart URL or workshop session live in `bikegeo-data`, keyed by that id, so the core Spec stays numeric and `Copy`. Reason for per value, not per part: one frame mixes published and derived numbers. It lets results that depend on a hypothesis be excluded, separates chart rounding from measurement uncertainty, and lets SVGs mark assumed values.
-- **Deflecting parts are two rigid bodies:** a part that deflects under load is a pair of sub-bodies joined by a `LoadDeflection` joint: a suspension fork's crown and steerer vs. its lowers, and a linkage seatpost's shaft vs. its cradle. Each Measurement records which body it was taken on, because a point on the lowers moves under load and a point on the crown does not.
-- **Wheels are parts:** a wheel attaches at an axle feature, so wheel radius, including mixed wheel sizes, lives in the assembly and ground leveling needs no extra radius parameter.
+- **Features carry interface data:** rail length and rail clamp length, bore, cup, and steerer standards, insertion limits, and similar, with a feature kind such as `SteererTube`, `SteererBore`, `BarClamp`, or `RailClamp`.
+- **Wheels are parts:** a wheel attaches at an axle feature, so wheel radius, including mixed wheel sizes, lives in the tree and ground leveling needs no extra radius parameter.
 
-### D. Connections
+### D. Layer 2: links and joints
 
-- **Lego-style feature kinds with interface data:** `SteererTube`, `SteererBore`, `BarClamp`, `RailClamp`, and so on, as a plain runtime enum checked once when an Assembly is built, with clear errors. Reason: type-level ports would make assemblies static types, which blocks ad hoc sub-assemblies (a saddle and post alone) and uniform rendering.
-- **Features carry the data that decides a fit:** rail length and rail clamp length, bore, cup, and steerer standards, insertion limits, and similar.
-- **Compatibility and ranges come from both sides:** making a connection computes them. The insertion range comes from the frame and the post, the rail slide range from rail length and clamp length, and the headset check from bore, cup, and steerer.
-- **Joint kinds:** `Fixed`, `Slide { range }`, `LoadDeflection`, and rotating joints (an eccentric BB, saddle tilt, the stem-to-bar interface; pivots for full suspension later). Each joint is one simple kind.
-- **The saddle clamp is a clamp-head sub-body:** a rotating joint (tilt) and then a slide (rail offset), so neither joint needs to be compound.
-- **An assembly is a tree:** a closed linkage, such as a full-suspension rear, is encapsulated as one sub-assembly. Its loop is solved inside one function that exposes one input (shock stroke) and one output (rear axle on the front triangle), so the outer tree stays a tree.
+- **Joint kinds:** fixed, prismatic (insertion, rail offset, spacers), and revolute (saddle tilt, the stem-to-bar interface, an eccentric BB; pivots for full suspension later), each with limits. Each joint is one simple kind.
+- **Active and passive joints:** an active joint is set by the configuration; a passive joint is set by the load. Fork and post sag are passive prismatic joints.
+- **A deflecting part is two links:** a suspension fork's crown and steerer vs. its lowers, and a linkage seatpost's shaft vs. its cradle, joined by a passive joint. Each Measurement records which link it was taken on, because a point on the lowers moves under load and a point on the crown does not.
+- **The saddle clamp is a clamp-head link:** a revolute joint (tilt) and then a prismatic joint (rail offset), so neither joint is compound.
+- **Joint rules check features and compute limits from both sides:** `build_tree` checks feature kinds once, as a plain runtime enum, with clear errors. The insertion limits come from the frame and the post, the rail limits from rail length and clamp length, and the headset check from bore, cup, and steerer. Reason for runtime kinds over type-level ports: typed ports would make trees static types, which blocks ad hoc sub-trees (a saddle and post alone) and uniform rendering.
+- **A build is a tree:** a closed linkage, such as a full-suspension rear, is encapsulated as one sub-tree. Its loop is solved inside one function that exposes one input (shock stroke) and one output (rear axle on the front triangle), so the outer structure stays a tree.
+- **The frame is the base link:** every other link hangs from it.
 
-### E. Load as an argument to `place`
+### E. Layer 2: load and forward kinematics
 
-- **Only placements change with load:** part-local geometry and settings never do. A clamped saddle keeps its bolt angle when you sit, and insertion, rail offset, and spacers don't change either.
-- **One walk:** `place(assembly, settings, load)` returns a Placement for the static or dynamic load case. Deflection joints read the load; the full-suspension linkage loop solve and ground leveling happen inside the same walk.
-- **Two calls, one build:** static and dynamic placements come from the same assembly and settings, so a bike cannot be sagged twice or sagged with different settings.
-- **`transfer`:** `transfer(static_placement, dynamic_placement, body, point)` moves a workshop measurement from static to dynamic using that body's two transforms. It replaces `StaticTransfer`.
-- **Why not a separate sag step:** fork sag changes frame pitch, which moves every part, so sag is always a full re-placement anyway.
+- **Only passive joint values change with load:** link-local geometry and the configuration never do. A clamped saddle keeps its bolt angle when you sit, and insertion, rail offset, and spacers don't change either.
+- **One walk:** `place(tree, configuration, load)` sets the passive joints from the load, solves any encapsulated linkage loop, levels the base link so both wheels touch the ground, and runs forward kinematics. Ground leveling is the one closed loop outside the tree, as in robotics' floating base.
+- **Two calls, one build:** static and dynamic placements come from the same tree and configuration, so a bike cannot be sagged twice or sagged with a different configuration.
+- **Why not a separate sag step:** fork sag changes frame pitch, which moves every link, so sag is always a full re-placement anyway.
+- **`transfer`:** `transfer(static_placement, dynamic_placement, link, point)` moves a workshop measurement from static to dynamic using that link's two transforms. It replaces `StaticTransfer`.
 - **Tag and check:** load case is a field on Placement, Goal, Measurement, and FitFrame; comparing one against another checks that the cases match. Variable names carry the state (`static_placement`, `dynamic_placement`).
 - **The tag lives at the boundary:** comparisons happen on tagged values. A raw world point pulled out of one loses its tag, so extract late.
 - **Mismatches from input are errors:** a load-case mismatch that comes from input returns a typed `BikeError`, not a panic; a panic is for a bug (per [AGENTS.md](../AGENTS.md)).
 - **Why not types:** the static/dynamic phantom types were added because agents misapplied the distinction. A tagged field with a runtime check, visible in TOML (for example `load = "static"` on a measurement), is easier to audit than a type parameter through every signature, and it generalizes beyond two fixed states.
-- **Limit:** this works because deflection does not depend on settings. If it ever did, fit would have to iterate.
+- **Limit:** this works because passive joint values do not depend on the configuration. If they ever did, fit would have to iterate.
 
-### F. Fit
+### F. Layer 2: fit (inverse kinematics) and reach (workspace)
 
-- **Signature:** `fit(assembly, goals) -> FitOutcome`; the assembly never sees goals.
-- **Outcome:** settings on a pass; on a miss, the clamped settings plus the miss reason. Misses are normal outcomes that callers and SVGs need, not errors.
-- **Method:** walk the tree from the frame outward and solve each joint in the goal's load case. Slides and clamp angles are closed form (saddle bolt angle = target dynamic rail angle - dynamic cradle heading). A rotating fit variable such as an eccentric BB is a one-variable sweep, with the slides solved in closed form at each angle.
+- **Signature:** `fit(tree, goals) -> FitOutcome`; the tree never sees goals.
+- **Outcome:** a configuration on a pass; on a miss, the clamped configuration plus the miss reason. Misses are normal outcomes that callers and SVGs need, not errors.
+- **Method:** walk the tree from the base link outward and solve each active joint in the goal's load case. Prismatic joints and clamp angles are closed form (saddle bolt angle = target dynamic rail angle - dynamic cradle heading). A revolute fit variable such as an eccentric BB is a one-variable sweep, with the prismatic joints solved in closed form at each angle.
 - **Rider-chosen joints are fit variables, whatever their kind:** solving dynamic clamp angles here replaces `DynamicAngleClamp`.
-- **Bar orientation is a goal:** the stem-to-bar interface is a rotating joint, and fit includes a dynamic bar-orientation goal (today's convention: level), solved the same way as saddle tilt.
+- **Bar orientation is a goal:** fit includes a dynamic bar-orientation goal (today's convention: level), solved the same way as saddle tilt.
 - **Hand fitting is a projection:** spacers are discrete steps, so the hands are fit by projecting onto the available steps and scoring against the grip oval, not by an exact point solve.
 - **Eccentric BB couples the ends:** one EBB angle shifts the seat tube and head tube together relative to the spindle, so under `CoupledToBrp` it must satisfy the rear and front goals together.
-- **Rear tie-break:** the rear has three variables (insertion, rail offset, EBB angle) for two BRP coordinates, so fit picks the setting that maximizes the smallest margin to any stop (insertion, rails, spacers, EBB range). Reason: it is the most robust to fit uncertainty.
-- **Reach regions derive from the joints:** the BRP parallelogram from two slides, swept along the EBB arc when present. BRP-only reach is exact (convex only for a full 360-degree EBB). Combined BRP-and-hand reach comes from fit and coverage over the EBB sweep.
+- **Tie-break is joint-limit avoidance:** the rear has three active joints (insertion, rail offset, EBB angle) for two BRP coordinates, so fit picks the configuration that maximizes the smallest margin to any joint limit (insertion, rails, spacers, EBB range). This is robotics' standard secondary objective for redundant inverse kinematics, and it is the most robust to fit uncertainty.
+- **Reach is exact workspace geometry:** the BRP parallelogram comes from two prismatic joints, swept along the EBB arc when present. BRP-only reach is exact (convex only for a full 360-degree EBB). Combined BRP-and-hand reach comes from fit and coverage over the EBB sweep. Robotics usually samples a workspace; for prismatic and revolute pairs this project computes it exactly.
 - **No general numeric solver in the core:** a small generic solver is acceptable only as a test oracle or inside an encapsulated linkage loop.
 
-### G. Datum
+### G. Datum and frame lookup
 
-- **World origin is the BB shell center:** a fixed point on the frame, so world (0,0) does not move with sag or settings; the frame rotates about it during leveling. Reasons: frame charts quote stack, reach, and BB drop from the BB center, and CAD practice puts the origin on a fixed feature of the base part.
+- **World origin is the BB shell center:** a fixed point on the base link, so world (0,0) does not move with load or configuration; the frame rotates about it during leveling. Reasons: frame charts quote stack, reach, and BB drop from the BB center, and CAD practice puts the origin on a fixed feature of the base part.
 - **Fit quantities are measured from the BB spindle:** BRP, HandGrip, goals, and reach regions are measured in the dynamic placement, matching bike-fitting convention.
-- **FitFrame makes that explicit:** `fit_frame(&dynamic_placement) -> FitFrame` checks the load case and records the spindle position. Every fit-to-world conversion takes a FitFrame, and none has a default origin.
+- **FitFrame is a frame lookup:** `fit_frame(&dynamic_placement) -> FitFrame` checks the load case and records the spindle link's position with world-level axes. Every fit-to-world conversion takes a FitFrame, and none has a default origin.
 - **Translation-invariance test:** shift the whole world by a random vector and give test frames a random EBB offset; every fit output must be unchanged. It catches any origin dependence anywhere.
 - **Rendering picks its own reference origin** (BB-aligned, ground-aligned, and so on) at view time, so it does not constrain the model.
-- **One model for both BB kinds:** a concentric BB is an eccentric BB with zero offset. The Jones LWB frame, a candidate, uses an EBB and is geared; the rider chooses where in its range it sits.
+- **One model for both BB kinds:** the spindle is a link on a revolute joint offset from the shell; a concentric BB has zero offset. The Jones LWB frame, a candidate, uses an EBB and is geared; the rider chooses where in its range it sits.
 
 ### H. Types
 
 - **Keep:** point vs. vector, one split between part-local and world, and the unit newtypes.
-- **Drop:** per-joint coordinate types and static/dynamic types.
+- **Drop:** per-joint coordinate types and static/dynamic types. Links and frames are looked up by name at runtime.
 - **No separate fit-space type:** FitFrame plus the translation-invariance test cover the "measured from the spindle" bug class more widely at far lower cost. Every type must carry its weight.
 
 ### I. Visualization
 
-- **First milestones, all from the same Assembly + Placement:**
-  - An assembled side view with parts drawn from their own sketches and connections marked.
-  - Sub-assembly views, such as saddle + post.
-  - An exploded view pushing parts apart along their connection axes.
+- **First milestones, all from the same Tree + Placement:**
+  - An assembled side view with each link drawn from its part's sketch and joints marked.
+  - Sub-tree views, such as saddle + post.
+  - An exploded view pushing links apart along their joint axes.
   - Overlays of static vs. dynamic, and of an EBB at its range limits.
 - **Reason:** seeing the assembly steps is the main human review artifact for a new part.
 
@@ -160,9 +180,9 @@ Small reviewed steps, each keeping the v1 oracle parity test, brute-force reach 
 
 - **1:** record this design.
 - **2:** collapse the per-joint local coordinate types into one part-local space; keep `StaticWorld` and `DynamicWorld` until step 5.
-- **3:** parts as Spec + `features()` + `sketch()`, feature kinds with interface data, and the per-value provenance enum.
-- **4:** Assembly, Connection, Settings, and `place()` built alongside `bike.rs`, with the world origin at the BB shell, FitFrame, and the translation-invariance test.
-- **5:** load as `place(.., load)` with deflection sub-bodies and `transfer()`, replacing static/dynamic types and `StaticTransfer`.
-- **6:** `fit(assembly, goals) -> FitOutcome`, extending today's `FitOutcome` so its variants carry `Settings`, with reach derived from joints and the max-margin tie-breaker; switch callers from `bike.rs`, replacing `DynamicAngleClamp`.
-- **7:** renderers (assembled, sub-assembly, exploded, static vs. dynamic and EBB-limit overlays).
-- **Survivors:** `BoundedSlide`, `LoadDeflection`, and `RigidMate` survive as joint kinds; per-joint coordinate types and `DynamicAngleClamp` do not.
+- **3:** layer 1: parts as Spec + `features()` + `sketch()`, feature kinds with interface data, and the per-value provenance enum.
+- **4:** layer 2: `Tree`, joint rules, and forward kinematics built alongside `bike.rs`, with the world origin at the BB shell, FitFrame, the translation-invariance test, and URDF export run through the spike's library as an independent forward-kinematics oracle.
+- **5:** load as passive joint values in `place(.., load)` with `transfer()`, replacing static/dynamic types and `StaticTransfer`.
+- **6:** `fit(tree, goals) -> FitOutcome`, extending today's `FitOutcome` so its variants carry a configuration, with reach derived from joints and the joint-limit-avoidance tie-break; switch callers from `bike.rs`, replacing `DynamicAngleClamp`.
+- **7:** renderers (assembled, sub-tree, exploded, static vs. dynamic and EBB-limit overlays).
+- **What survives:** `BoundedSlide` becomes a prismatic joint with limits, `LoadDeflection` a passive joint, and `RigidMate` a fixed joint's origin; per-joint coordinate types and `DynamicAngleClamp` do not.
