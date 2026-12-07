@@ -2,16 +2,16 @@
   <rect width="900" height="480" fill="#ffffff"/>
   <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Stem 80 mm, -6° (catalog)</text>
   <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>
-  <line x1="244.57" y1="149.53" x2="298.57" y2="149.53" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="302.57" y="145.53" font-size="11" fill="#b91c1c">+X</text>
-  <line x1="244.57" y1="149.53" x2="244.57" y2="95.53" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="248.57" y="91.53" font-size="11" fill="#15803d">+Y</text>
-  <line x1="244.57" y1="149.53" x2="280.57" y2="149.53" stroke="#1f2937" stroke-width="2"/>
-  <circle cx="244.57" cy="149.53" r="4" fill="#1f77b4"/>
-  <text x="252.57" y="165.53" font-size="12" font-weight="600" fill="#111827">SteererClamp</text>
-  <text x="252.57" y="179.53" font-size="11" fill="#4b5563">steerer clamp, 40.0 mm tall · (0.0, 0.0) · 0.0°</text>
-  <line x1="275.43" y1="360.47" x2="271.66" y2="396.27" stroke="#1f2937" stroke-width="2"/>
-  <circle cx="275.43" cy="360.47" r="4" fill="#1f77b4"/>
-  <text x="283.43" y="376.47" font-size="12" font-weight="600" fill="#111827">BarClamp</text>
-  <text x="283.43" y="390.47" font-size="11" fill="#4b5563">bar clamp · (11.6, -79.6) · -96.0°</text>
+  <line x1="134.58" y1="273.35" x2="188.58" y2="273.35" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="192.58" y="269.35" font-size="11" fill="#b91c1c">+X</text>
+  <line x1="134.58" y1="273.35" x2="134.58" y2="219.35" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="138.58" y="215.35" font-size="11" fill="#15803d">+Y</text>
+  <line x1="134.58" y1="273.35" x2="134.58" y2="237.35" stroke="#1f2937" stroke-width="2"/>
+  <circle cx="134.58" cy="273.35" r="4" fill="#1f77b4"/>
+  <text x="142.58" y="289.35" font-size="12" font-weight="600" fill="#111827">SteererClamp</text>
+  <text x="142.58" y="303.35" font-size="11" fill="#4b5563">steerer clamp, 40.0 mm tall · (0.0, 0.0) · 90.0°</text>
+  <line x1="385.42" y1="236.65" x2="421.22" y2="240.42" stroke="#1f2937" stroke-width="2"/>
+  <circle cx="385.42" cy="236.65" r="4" fill="#1f77b4"/>
+  <text x="429.22" y="252.65" font-size="12" font-weight="600" fill="#111827">BarClamp</text>
+  <text x="429.22" y="266.65" font-size="11" fill="#4b5563">bar clamp · (79.6, 11.6) · -6.0°</text>
 </svg>

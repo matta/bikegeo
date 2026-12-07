@@ -1,14 +1,15 @@
 //! Stem: a steerer clamp and a handlebar clamp joined by an extension.
 //!
 //! `PartLocal` origin is the bottom of the steerer clamp on the steerer axis,
-//! with `+X` up the steerer. The bar clamp sits half the clamp height up the
-//! steerer, then `length` along a direction turned `angle - 90°` from `+X`:
-//! a 0° stem points straight forward, square to the steerer, and a positive
-//! angle rises.
+//! with `+Y` up the steerer and `+X` forward, square to it. The bar clamp sits
+//! half the clamp height up the steerer, then `length` along a direction
+//! `angle` from `+X`: a 0° stem points straight forward, square to the
+//! steerer, and a positive angle rises. The steerer clamp heads up the
+//! steerer, as the frame's head tube top does.
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{PartLocal, Pose};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Transform};
 use crate::mates::RigidMate;
 use crate::provenance::Sourced;
 use crate::units::{Deg, Mm};
@@ -66,14 +67,15 @@ impl StemSpec {
 /// The stem's steerer clamp and bar clamp.
 pub fn features(spec: &StemSpec) -> Features {
     let clamp_height = spec.clamp_height.value;
-    let bar_clamp = Pose::<PartLocal>::at_origin()
-        .advance(Mm(clamp_height.0 / 2.0))
-        .turn(Deg(-90.0) + spec.angle.value)
-        .advance(spec.length.value);
+    let bar_clamp = Pose::<PartLocal>::new(
+        Point::new(Mm::ZERO, Mm(clamp_height.0 / 2.0)),
+        Heading::new(spec.angle.value),
+    )
+    .advance(spec.length.value);
     Features::new(vec![
         Feature {
             name: FeatureName::SteererClamp,
-            pose: Pose::at_origin(),
+            pose: Pose::new(Point::origin(), Heading::new(Deg(90.0))),
             kind: FeatureKind::SteererClamp { clamp_height },
         },
         Feature {
@@ -92,8 +94,16 @@ pub struct Stem {
 }
 
 impl Stem {
+    /// `extension_mate` places the bar clamp in the steerer clamp's frame,
+    /// which the spacer slide places on the steerer.
     pub fn from_spec(spec: StemSpec) -> Self {
-        let bar_clamp = features(&spec).get(FeatureName::BarClamp).pose;
+        let f = features(&spec);
+        let steerer_clamp = Transform::<PartLocal, PartLocal>::from_origin_pose(
+            f.get(FeatureName::SteererClamp).pose,
+        );
+        let bar_clamp = steerer_clamp
+            .inverse()
+            .apply_pose(f.get(FeatureName::BarClamp).pose);
         Self {
             spec,
             extension_mate: RigidMate::from_origin_pose(bar_clamp),
@@ -143,6 +153,18 @@ mod tests {
     #[test]
     fn zero_degree_stem_points_square_to_the_steerer() {
         let bar = features(&spec(80.0, 0.0)).get(FeatureName::BarClamp).pose;
+        assert!((bar.origin().x().0 - 80.0).abs() < 1e-12);
+        assert!((bar.origin().y().0 - 20.0).abs() < 1e-12);
+        assert!(bar.heading().deg().0.abs() < 1e-12);
+    }
+
+    #[test]
+    fn extension_mate_keeps_the_steerer_clamp_frame() {
+        // In the steerer clamp's frame `+X` is up the steerer and `+Y` rearward.
+        let mate = Stem::new(Mm(40.0), Mm(80.0), Deg(0.0))
+            .unwrap()
+            .extension_mate();
+        let bar = mate.transform().pose_in_dst();
         assert!((bar.origin().x().0 - 20.0).abs() < 1e-12);
         assert!((bar.origin().y().0 + 80.0).abs() < 1e-12);
         assert!((bar.heading().deg().0 + 90.0).abs() < 1e-12);
@@ -152,7 +174,7 @@ mod tests {
     fn steerer_clamp_carries_its_clamp_height() {
         let f = features(&spec(80.0, 6.0));
         let clamp = f.get(FeatureName::SteererClamp);
-        assert_eq!(clamp.pose, Pose::at_origin());
+        assert_eq!(clamp.pose.origin(), Point::origin());
         assert_eq!(
             clamp.kind,
             FeatureKind::SteererClamp {
