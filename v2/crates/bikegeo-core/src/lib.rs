@@ -2,6 +2,9 @@
 //!
 //! Internal dependency order (bottom to top):
 //! `error` -> `units` -> `geometry` -> `mates` -> `parts` -> `fit` -> `bike` -> `reach` -> `scene`.
+//!
+//! The planned next-phase architecture (parts with features, assemblies, placements) is in
+//! `docs/V2_CHARTER.md` section 6.
 
 pub mod bike;
 pub mod error;
