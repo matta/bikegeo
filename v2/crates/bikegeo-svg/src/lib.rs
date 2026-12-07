@@ -706,6 +706,8 @@ fn feature_kind_label(kind: FeatureKind) -> String {
             format!("saddle rails, {:.0} mm", rail_length.0)
         }
         FeatureKind::ClampedBar => "clamped bar".to_string(),
+        FeatureKind::LowerCupInBore { standard } => format!("{standard:?} cup in head tube bore"),
+        FeatureKind::CrownRaceSeat { standard } => format!("{standard:?} crown race seat"),
         FeatureKind::CrownRace { steerer } => format!("crown race, {steerer:?} steerer"),
         FeatureKind::UpperHeadset => "upper headset".to_string(),
         FeatureKind::LowerHeadsetBore { bore } => format!("lower headset bore, {bore:?}"),
@@ -776,10 +778,19 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
         );
     }
 
+    // Label boxes already drawn, as (left, top, right, bottom) in px.
+    let mut placed: Vec<(f64, f64, f64, f64)> = Vec::new();
     for f in features.iter() {
         let p = f.pose.origin();
         let (x, y) = vp.px_xy(p.x().0, p.y().0);
         let (s, c) = f.pose.heading().deg().sin_cos();
+        let detail = format!(
+            "{} · ({:.1}, {:.1}) · {:.1}°",
+            feature_kind_label(f.kind),
+            p.x().0,
+            p.y().0,
+            f.pose.heading().deg().0
+        );
         let (hx, hy) = (x + c * ARROW_PX, y - s * ARROW_PX);
         let _ = writeln!(
             svg,
@@ -796,7 +807,30 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
         } else {
             x + 8.0
         };
-        let (name_y, detail_y) = (y + 16.0, y + 30.0);
+        // A label that would overlap one already drawn moves down past it.
+        // Each text line gets a box: about 7 px per character for the 12 px
+        // bold name and 5.6 px for the 11 px detail, from cap height to
+        // descenders.
+        let name_w = 7.0 * format!("{:?}", f.name).len() as f64;
+        let detail_w = 5.6 * detail.chars().count() as f64;
+        let boxes = |top: f64| {
+            [
+                (label_x, top + 2.0, label_x + name_w, top + 15.0),
+                (label_x, top + 17.0, label_x + detail_w, top + 29.0),
+            ]
+        };
+        let hits = |a: &(f64, f64, f64, f64), b: &(f64, f64, f64, f64)| {
+            a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
+        };
+        let mut top = y + 4.0;
+        while let Some(&(_, _, _, bottom)) = placed
+            .iter()
+            .find(|p| boxes(top).iter().any(|b| hits(b, p)))
+        {
+            top = bottom + 2.0;
+        }
+        placed.extend(boxes(top));
+        let (name_y, detail_y) = (top + 12.0, top + 26.0);
         let _ = writeln!(
             svg,
             r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="#111827">{:?}</text>"##,
@@ -804,13 +838,10 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="#4b5563">{} · ({:.1}, {:.1}) · {:.1}°</text>"##,
+            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="#4b5563">{}</text>"##,
             label_x,
             detail_y,
-            escape_xml(&feature_kind_label(f.kind)),
-            p.x().0,
-            p.y().0,
-            f.pose.heading().deg().0
+            escape_xml(&detail)
         );
     }
 

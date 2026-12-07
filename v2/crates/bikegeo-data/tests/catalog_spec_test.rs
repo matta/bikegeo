@@ -128,3 +128,33 @@ fn survey_handlebar_is_derived_from_the_fenrir_survey() {
     let static_len = (58.68_f64).hypot(35.99);
     assert!((v.value.norm().0 - static_len).abs() < 1e-9);
 }
+
+#[test]
+fn lower_cups_keep_their_stack_provenance() {
+    let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+
+    let default = catalog
+        .frame("seven-custom-rev2", "Custom")
+        .unwrap()
+        .default_lower_cup()
+        .spec()
+        .stack();
+    assert_eq!(default.value, Mm(12.0));
+    assert_eq!(default.provenance, Provenance::Assumed);
+    assert_eq!(default.source, None);
+
+    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+    let survey = rider_fit
+        .resolve_survey_session(&catalog)
+        .unwrap()
+        .lower_cup
+        .spec()
+        .stack();
+    assert_eq!(survey.value, Mm(12.25));
+    assert_eq!(survey.provenance, Provenance::Published);
+    assert_eq!(
+        survey.source.map(|id| catalog.sources.get(id).id.as_str()),
+        Some("wolf-tooth-headset")
+    );
+}

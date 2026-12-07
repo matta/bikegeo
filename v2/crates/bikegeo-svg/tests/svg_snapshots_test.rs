@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use bikegeo_core::bike::Frameset;
-use bikegeo_core::parts::{Steerer, fork, frame, handlebar, saddle, seatpost, stem};
+use bikegeo_core::parts::{Steerer, fork, frame, handlebar, lower_cup, saddle, seatpost, stem};
 use bikegeo_core::reach::FramesetReach;
 use bikegeo_core::scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
@@ -334,6 +334,25 @@ fn handlebar_feature_view_snapshot() {
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/handlebar_features.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn lower_cup_feature_view_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data_dir = workspace_dir.join("data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let session = RiderFit::load_file(&data_dir.join("rider_fit.toml"))
+        .unwrap()
+        .resolve_survey_session(&catalog)
+        .unwrap();
+    let svg = render_feature_view(
+        "EC44 lower cup, 12.25 mm stack (Fenrir survey)",
+        &lower_cup::features(&session.lower_cup.spec()),
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/lower_cup_features.svg"),
         &svg,
     );
 }

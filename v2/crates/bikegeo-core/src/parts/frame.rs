@@ -7,77 +7,10 @@ use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, deflection_over_span, right_triangle_leg};
 use crate::mates::RigidMate;
+use crate::parts::lower_cup::{LowerCup, LowerCupSpec, check_shis};
 use crate::provenance::Sourced;
 pub use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 use crate::units::{Deg, Mm};
-
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct LowerCup {
-    pub standard: LowerCupStandard,
-    pub stack: Mm,
-}
-
-impl LowerCup {
-    pub fn new(standard: LowerCupStandard, stack: Mm) -> Result<Self, BikeError> {
-        if !stack.is_finite() {
-            return Err(BikeError::InvalidInput(format!(
-                "lower cup stack must be finite, got {stack}"
-            )));
-        }
-        match standard {
-            LowerCupStandard::Ec34 | LowerCupStandard::Ec44 if stack.0 <= 0.0 => {
-                return Err(BikeError::InvalidInput(format!(
-                    "{standard:?} external lower cup must have positive stack, got {stack}"
-                )));
-            }
-            LowerCupStandard::Zs44
-            | LowerCupStandard::Zs56
-            | LowerCupStandard::Is42
-            | LowerCupStandard::Is52
-                if stack.0 < 0.0 =>
-            {
-                return Err(BikeError::InvalidInput(format!(
-                    "{standard:?} lower cup must have non-negative stack, got {stack}"
-                )));
-            }
-            _ => {}
-        }
-        Ok(Self { standard, stack })
-    }
-
-    pub fn fork_mate(self) -> RigidMate<PartLocal, PartLocal> {
-        RigidMate::advance_along_x(self.stack)
-    }
-}
-
-pub fn check_shis(bore: LowerBore, cup: LowerCup, steerer: Steerer) -> Result<(), BikeError> {
-    LowerCup::new(cup.standard, cup.stack)?;
-    let cup_bore = match cup.standard {
-        LowerCupStandard::Ec34 => LowerBore::Pressed34,
-        LowerCupStandard::Ec44 | LowerCupStandard::Zs44 => LowerBore::Pressed44,
-        LowerCupStandard::Zs56 => LowerBore::Pressed56,
-        LowerCupStandard::Is42 => LowerBore::Integrated42,
-        LowerCupStandard::Is52 => LowerBore::Integrated52,
-    };
-    if cup_bore != bore {
-        return Err(BikeError::IncompatibleHeadset(format!(
-            "{:?} lower cup requires {:?} bore, got {:?}",
-            cup.standard, cup_bore, bore
-        )));
-    }
-    if steerer == Steerer::Tapered
-        && !matches!(
-            cup.standard,
-            LowerCupStandard::Ec44 | LowerCupStandard::Zs56 | LowerCupStandard::Is52
-        )
-    {
-        return Err(BikeError::IncompatibleHeadset(format!(
-            "{:?} lower cup does not accept a tapered steerer",
-            cup.standard
-        )));
-    }
-    Ok(())
-}
 
 /// How a chart gives the head tube's horizontal position.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -113,7 +46,7 @@ pub struct FrameChart {
     pub bb_drop: Sourced<Mm>,
     pub chainstay: Sourced<Mm>,
     pub lower_bore: LowerBore,
-    pub default_lower_cup: LowerCup,
+    pub default_lower_cup: LowerCupSpec,
     pub max_post_insertion: Option<Sourced<Mm>>,
     pub min_frame_insertion: Sourced<Mm>,
 }
@@ -149,7 +82,7 @@ impl FrameDimensions {
             bb_drop: Sourced::assumed(self.bb_drop),
             chainstay: Sourced::assumed(self.chainstay),
             lower_bore: self.lower_bore,
-            default_lower_cup: self.default_lower_cup,
+            default_lower_cup: self.default_lower_cup.spec(),
             max_post_insertion: self.max_post_insertion.map(Sourced::assumed),
             min_frame_insertion: Sourced::assumed(self.min_frame_insertion),
         }
@@ -256,7 +189,7 @@ impl FrameSpec {
         // Validate default cup fits frame bore (basis/tapered check).
         check_shis(
             chart.lower_bore,
-            chart.default_lower_cup,
+            LowerCup::from_spec(chart.default_lower_cup),
             Steerer::Straight118,
         )?;
         Ok(spec)
@@ -389,8 +322,8 @@ impl Frame {
     pub const fn lower_bore(&self) -> LowerBore {
         self.spec.chart.lower_bore
     }
-    pub const fn default_lower_cup(&self) -> LowerCup {
-        self.spec.chart.default_lower_cup
+    pub fn default_lower_cup(&self) -> LowerCup {
+        LowerCup::from_spec(self.spec.chart.default_lower_cup)
     }
     pub const fn allowed_insertion(&self) -> (Mm, Mm) {
         self.allowed_insertion

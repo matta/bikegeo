@@ -11,7 +11,7 @@
 //! any adjustment setting; they describe the part itself.
 
 use crate::geometry::{PartLocal, Pose};
-use crate::standards::{LowerBore, Steerer};
+use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 use crate::units::Mm;
 
 /// Which feature of a part this is.
@@ -45,6 +45,10 @@ pub enum FeatureName {
     HandlebarClamp,
     /// Handlebar: the center of the hand grip, `+X` horizontal forward when mounted.
     HandGrip,
+    /// Lower cup: where it meets the head tube's bottom face, `+X` down the steering axis.
+    LowerCupHeadTubeSeat,
+    /// Lower cup: where the fork's crown race seats, `+X` down the steering axis.
+    LowerCupCrownRaceSeat,
     /// Stem: the bottom of the steerer clamp, on the steerer axis, `+X` up the steerer.
     SteererClamp,
     /// Stem: the handlebar clamp center, `+X` along the stem's extension.
@@ -74,6 +78,10 @@ pub enum FeatureKind {
     SaddleRails { rail_length: Mm },
     /// The section of a handlebar a stem's bar clamp grips.
     ClampedBar,
+    /// Fits a head tube's lower bore, as a cup of this standard.
+    LowerCupInBore { standard: LowerCupStandard },
+    /// Holds a fork's crown race, as a cup of this standard.
+    CrownRaceSeat { standard: LowerCupStandard },
     /// Seats on a lower headset cup, with a steerer of this standard above it.
     CrownRace { steerer: Steerer },
     /// Seats an upper headset around the steerer.

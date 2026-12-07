@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use bikegeo_core::parts::{
-    Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCup, ReachDimension, Saddle,
+    Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCupSpec, ReachDimension, Saddle,
     SaddleMeasurements, SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSpec, Stem, StemSpec,
 };
 use bikegeo_core::provenance::Sourced;
@@ -222,13 +222,12 @@ impl Catalog {
             let deg = |field: &str, r: &SourcedRecord| -> Result<Sourced<Deg>, DataError> {
                 Ok(v(field, r)?.map(Deg))
             };
-            let default_lower_cup = LowerCup::new(
+            let default_lower_cup = LowerCupSpec::new(
                 parse_cup_standard(&rec.default_lower_cup.standard)?,
-                Mm(v(
+                mm(
                     "default_lower_cup stack_mm",
                     &rec.default_lower_cup.stack_mm,
-                )?
-                .value),
+                )?,
             )?;
             let reach = match (
                 opt("reach_mm", &g.reach_mm)?,

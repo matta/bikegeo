@@ -3,7 +3,7 @@ use std::path::Path;
 use bikegeo_core::bike::{Frameset, StaticTransfer};
 use bikegeo_core::fit::{FitTarget, GripOval};
 use bikegeo_core::geometry::{DynamicWorld, Heading, Point, StaticWorld, Vector};
-use bikegeo_core::parts::{Fork, ForkSpec, Handlebar, HandlebarSpec, LowerCup};
+use bikegeo_core::parts::{Fork, ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
 use bikegeo_core::provenance::{Provenance, Sourced};
 use bikegeo_core::units::{Deg, Mm, SagPct};
 use serde::Deserialize;
@@ -124,6 +124,7 @@ pub struct ResolvedSurveySession {
     pub handlebar_id: String,
     pub handlebar_name: String,
     pub handlebar: Handlebar,
+    pub lower_cup: LowerCup,
     pub frame_pitch_delta: Deg,
     pub uncertainty: FitUncertainty,
     pub coupled_anchor: FitTarget,
@@ -167,15 +168,15 @@ impl RiderFit {
                 .resolve(&format!("survey session {} {field}", s.date), r)?
                 .value)
         };
-        let cup = LowerCup::new(
-            parse_cup_standard(&s.lower_cup.standard)?,
-            Mm(v("lower_cup stack_mm", &s.lower_cup.stack_mm)?),
-        )?;
         let sourced = |field: &str, r: &SourcedRecord| {
             catalog
                 .sources
                 .resolve(&format!("survey session {} {field}", s.date), r)
         };
+        let cup = LowerCup::from_spec(LowerCupSpec::new(
+            parse_cup_standard(&s.lower_cup.standard)?,
+            sourced("lower_cup stack_mm", &s.lower_cup.stack_mm)?.map(Mm),
+        )?);
         let fork_spec = match &s.fork {
             SurveyForkRecord::Rigid {
                 static_a2c_mm,
@@ -257,6 +258,7 @@ impl RiderFit {
             handlebar_id: s.handlebar_id.clone(),
             handlebar_name: s.handlebar_name.clone(),
             handlebar,
+            lower_cup: cup,
             frame_pitch_delta: transfer.frame_pitch_delta(),
             uncertainty: FitUncertainty {
                 brp_x: Mm(s.sigma_mm.brp_x),

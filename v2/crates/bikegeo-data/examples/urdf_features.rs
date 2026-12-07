@@ -83,7 +83,7 @@ fn main() {
                 "lower_headset": pose(frame.lower_headset_mate().transform().pose_in_dst()),
                 "insertion_range": [frame.allowed_insertion().0.0, frame.allowed_insertion().1.0],
             },
-            "lower_cup_stack": cup.stack.0,
+            "lower_cup_stack": cup.stack().0,
             "fork": {"axle_static": {"x": ad.origin(LoadState::Static).x().0, "y": ad.origin(LoadState::Static).y().0},
                      "axle_dynamic": {"x": ad.origin(LoadState::Dynamic).x().0, "y": ad.origin(LoadState::Dynamic).y().0}},
             "post": {"total_length": post.total_length().0,
