@@ -1,4 +1,4 @@
-.PHONY: all fix fmt vet lint lint-install boundary unsafe-entry deadcode md-links test check v2-check pre-commit bench profile build serve watch clean
+.PHONY: all fix fmt vet lint lint-install boundary unsafe-entry deadcode md-links test check v2-fmt v2-check pre-commit bench profile build serve watch clean
 
 export PATH := $(HOME)/go/bin:$(PATH)
 
@@ -81,6 +81,10 @@ md-links:
 # `deadcode` is deliberately not part of `check` (Q144): run `make deadcode` by
 # hand, periodically. Its findings don't block a commit.
 check: fmt lint boundary unsafe-entry md-links test
+
+# Rewrite the Rust v2 spike's sources in place with rustfmt.
+v2-fmt:
+	cargo fmt --manifest-path v2/Cargo.toml --all
 
 # The Rust v2 spike: formatting, tests, and the independent Python oracles.
 v2-check:
