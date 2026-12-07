@@ -1,5 +1,10 @@
 [workspace]
-members = ["crates/bikegeo-core", "crates/bikegeo-data", "crates/bikegeo-svg"]
+members = [
+    "crates/bikegeo-core",
+    "crates/bikegeo-data",
+    "crates/bikegeo-svg",
+    "crates/bikegeo-cli",
+]
 resolver = "3"
 
 [workspace.package]
