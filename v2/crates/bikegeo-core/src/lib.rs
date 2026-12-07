@@ -14,6 +14,7 @@
 //! 10. `bike`
 //! 11. `reach`
 //! 12. `scene`
+//! 13. `tree` (layer 2 kinematic tree; uses `features`, `error`, `units`)
 //!
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
@@ -29,6 +30,7 @@ pub mod provenance;
 pub mod reach;
 pub mod scene;
 pub mod standards;
+pub mod tree;
 pub mod units;
 
 pub use error::BikeError;

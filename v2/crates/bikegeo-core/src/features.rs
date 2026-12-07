@@ -122,12 +122,16 @@ impl Features {
         Self(features)
     }
 
+    /// Returns `None` when this part has no such feature, for callers that
+    /// take the name from input and must report a miss rather than panic.
+    pub fn find(&self, name: FeatureName) -> Option<&Feature> {
+        self.0.iter().find(|f| f.name == name)
+    }
+
     /// Panics if this part has no such feature: asking a part kind for a
     /// feature it does not have is a bug in the caller.
     pub fn get(&self, name: FeatureName) -> &Feature {
-        self.0
-            .iter()
-            .find(|f| f.name == name)
+        self.find(name)
             .unwrap_or_else(|| panic!("part has no feature {name:?}"))
     }
 
