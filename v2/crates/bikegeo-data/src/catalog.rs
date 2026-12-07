@@ -2,8 +2,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use bikegeo_core::parts::{
-    Fork, Frame, FrameDimensions, LowerCup, Saddle, SaddleDimensions, Seatpost, Stem,
+    Fork, Frame, FrameDimensions, LowerCup, Saddle, SaddleDimensions, Seatpost, Stem, StemSpec,
 };
+use bikegeo_core::provenance::Sourced;
 use bikegeo_core::units::{Deg, Mm, SagPct};
 use serde::Deserialize;
 
@@ -436,19 +437,23 @@ impl Catalog {
             level_rail_pitch: Deg(sv("level_rail_pitch_deg", &s.level_rail_pitch_deg)?),
         })?;
 
+        let clamp_height = sources
+            .resolve("defaults stem_clamp_height_mm", &d.stem_clamp_height_mm)?
+            .map(Mm);
         let mut stems = Vec::new();
         for group in &cockpit_file.stem_groups {
-            sources.check(
+            let source = sources.check(
                 &format!("stem group {} mm", group.length_mm),
                 group.provenance,
                 group.source.as_deref(),
             )?;
+            let provenance = group.provenance.into();
             for &angle in &group.angles_deg {
-                stems.push(Stem::new(
-                    defaults.stem_clamp_height,
-                    Mm(group.length_mm),
-                    Deg(angle),
-                )?);
+                stems.push(Stem::from_spec(StemSpec::new(
+                    clamp_height,
+                    Sourced::new(Mm(group.length_mm), provenance, source),
+                    Sourced::new(Deg(angle), provenance, source),
+                )?));
             }
         }
 

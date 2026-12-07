@@ -6,18 +6,20 @@
 //! 2. `units`
 //! 3. `provenance`
 //! 4. `geometry`
-//! 5. `mates`
-//! 6. `parts`
-//! 7. `fit`
-//! 8. `bike`
-//! 9. `reach`
-//! 10. `scene`
+//! 5. `features`
+//! 6. `mates`
+//! 7. `parts`
+//! 8. `fit`
+//! 9. `bike`
+//! 10. `reach`
+//! 11. `scene`
 //!
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
 
 pub mod bike;
 pub mod error;
+pub mod features;
 pub mod fit;
 pub mod geometry;
 pub mod mates;

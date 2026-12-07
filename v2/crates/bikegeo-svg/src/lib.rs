@@ -2,6 +2,7 @@
 
 use std::fmt::Write;
 
+use bikegeo_core::features::{FeatureKind, Features};
 use bikegeo_core::geometry::{DynamicWorld, Point};
 use bikegeo_core::scene::{OverlayScene, SagSensitivityScene};
 use bikegeo_core::units::BrpAngle;
@@ -669,6 +670,113 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
             r##"  <text x="{:.2}" y="{ly:.2}" font-size="11" fill="#1f2937">{}</text>"##,
             lx + 20.0,
             escape_xml(&curve.label)
+        );
+    }
+
+    let _ = writeln!(svg, "</svg>");
+    svg
+}
+
+fn feature_kind_label(kind: FeatureKind) -> String {
+    match kind {
+        FeatureKind::SteererClamp { clamp_height } => {
+            format!("steerer clamp, {:.1} mm tall", clamp_height.0)
+        }
+        FeatureKind::BarClamp => "bar clamp".to_string(),
+    }
+}
+
+/// Renders one part's features in its own `PartLocal` space: the local axes at
+/// the origin, and each feature as a dot with a heading arrow and a label.
+pub fn render_feature_view(title: &str, features: &Features) -> String {
+    const WIDTH: f64 = 640.0;
+    const HEIGHT: f64 = 420.0;
+    const PAD_MM: f64 = 30.0;
+    const ARROW_PX: f64 = 36.0;
+
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    for f in features.iter() {
+        let p = f.pose.origin();
+        min_x = min_x.min(p.x().0);
+        max_x = max_x.max(p.x().0);
+        min_y = min_y.min(p.y().0);
+        max_y = max_y.max(p.y().0);
+    }
+    let vp = Viewport::from_bounds(
+        40.0,
+        70.0,
+        WIDTH - 80.0,
+        HEIGHT - 110.0,
+        min_x - PAD_MM,
+        max_x + PAD_MM,
+        min_y - PAD_MM,
+        max_y + PAD_MM,
+    );
+
+    let mut svg = String::with_capacity(4_096);
+    let _ = writeln!(
+        svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <rect width="{WIDTH}" height="{HEIGHT}" fill="#ffffff"/>"##
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">{}</text>"##,
+        escape_xml(title)
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>"##
+    );
+
+    // Local axes at the origin.
+    let (ox, oy) = vp.px_xy(0.0, 0.0);
+    for (dx, dy, label, color) in [(1.0, 0.0, "+X", "#b91c1c"), (0.0, 1.0, "+Y", "#15803d")] {
+        let (ex, ey) = (ox + dx * ARROW_PX * 1.5, oy - dy * ARROW_PX * 1.5);
+        let _ = writeln!(
+            svg,
+            r##"  <line x1="{ox:.2}" y1="{oy:.2}" x2="{ex:.2}" y2="{ey:.2}" stroke="{color}" stroke-width="1.5" stroke-dasharray="4 3"/>"##
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="{color}">{label}</text>"##,
+            ex + 4.0,
+            ey - 4.0
+        );
+    }
+
+    for f in features.iter() {
+        let p = f.pose.origin();
+        let (x, y) = vp.px_xy(p.x().0, p.y().0);
+        let (s, c) = f.pose.heading().deg().sin_cos();
+        let (hx, hy) = (x + c * ARROW_PX, y - s * ARROW_PX);
+        let _ = writeln!(
+            svg,
+            r##"  <line x1="{x:.2}" y1="{y:.2}" x2="{hx:.2}" y2="{hy:.2}" stroke="#1f2937" stroke-width="2"/>"##
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <circle cx="{x:.2}" cy="{y:.2}" r="4" fill="#1f77b4"/>"##
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="#111827">{:?}</text>"##,
+            x + 8.0,
+            y + 16.0,
+            f.name
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="#4b5563">{} · ({:.1}, {:.1}) · {:.1}°</text>"##,
+            x + 8.0,
+            y + 30.0,
+            escape_xml(&feature_kind_label(f.kind)),
+            p.x().0,
+            p.y().0,
+            f.pose.heading().deg().0
         );
     }
 

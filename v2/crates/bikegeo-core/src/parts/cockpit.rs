@@ -1,6 +1,5 @@
 use crate::error::BikeError;
-use crate::geometry::{DynamicWorld, PartLocal, Point, Pose, Vector};
-use crate::mates::RigidMate;
+use crate::geometry::{DynamicWorld, PartLocal, Point, Vector};
 use crate::units::{Deg, Mm};
 
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -75,57 +74,6 @@ impl Saddle {
             )));
         }
         Ok(Mm(limit))
-    }
-}
-
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct Stem {
-    clamp_height: Mm,
-    length: Mm,
-    angle: Deg,
-}
-
-impl Stem {
-    pub fn new(clamp_height: Mm, length: Mm, angle: Deg) -> Result<Self, BikeError> {
-        if !clamp_height.is_finite() || clamp_height.0 <= 0.0 {
-            return Err(BikeError::InvalidInput(format!(
-                "stem clamp height must be positive, got {clamp_height}"
-            )));
-        }
-        if !length.is_finite() || length.0 <= 0.0 {
-            return Err(BikeError::InvalidInput(format!(
-                "stem length must be positive, got {length}"
-            )));
-        }
-        if !angle.is_finite() {
-            return Err(BikeError::InvalidInput(format!(
-                "stem angle must be finite, got {angle}"
-            )));
-        }
-        Ok(Self {
-            clamp_height,
-            length,
-            angle,
-        })
-    }
-
-    pub const fn clamp_height(self) -> Mm {
-        self.clamp_height
-    }
-    pub const fn length(self) -> Mm {
-        self.length
-    }
-    pub const fn angle(self) -> Deg {
-        self.angle
-    }
-
-    pub fn extension_mate(self) -> RigidMate<PartLocal, PartLocal> {
-        RigidMate::from_origin_pose(
-            Pose::at_origin()
-                .advance(Mm(self.clamp_height.0 / 2.0))
-                .turn(Deg(-90.0) + self.angle)
-                .advance(self.length),
-        )
     }
 }
 

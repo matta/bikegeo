@@ -1,14 +1,14 @@
 use std::path::Path;
 
 use bikegeo_core::bike::Frameset;
-use bikegeo_core::parts::Steerer;
+use bikegeo_core::parts::{Steerer, stem};
 use bikegeo_core::reach::FramesetReach;
 use bikegeo_core::scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
 };
-use bikegeo_core::units::Mm;
+use bikegeo_core::units::{Deg, Mm};
 use bikegeo_data::{Catalog, RiderFit};
-use bikegeo_svg::{render_overlay_svg, render_sag_sensitivity_svg};
+use bikegeo_svg::{render_feature_view, render_overlay_svg, render_sag_sensitivity_svg};
 
 fn assert_or_update_snapshot(path: &Path, actual: &str) {
     assert!(actual.starts_with("<svg "), "missing <svg header");
@@ -239,5 +239,21 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/fork_a2c_sag_sensitivity.svg"),
         &sag_svg,
+    );
+}
+
+#[test]
+fn stem_feature_view_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let stem = catalog
+        .stems
+        .iter()
+        .find(|s| s.length() == Mm(80.0) && s.angle() == Deg(-6.0))
+        .expect("catalog has an 80 mm -6° stem");
+    let svg = render_feature_view("Stem 80 mm, -6° (catalog)", &stem::features(&stem.spec()));
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/stem_features.svg"),
+        &svg,
     );
 }

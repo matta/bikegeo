@@ -1,0 +1,111 @@
+//! Named feature frames on a part, in the part's own local space.
+//!
+//! A part's features are where other parts attach to it and where fit
+//! landmarks sit. Each [`Feature`] has a [`FeatureName`] saying which feature
+//! of the part it is, a pose in `PartLocal`, and a [`FeatureKind`] saying what
+//! kind of interface it is, carrying that interface's data. Kind and data share
+//! one enum so a kind can never carry another kind's data.
+//!
+//! Every part kind returns the same [`Features`] list, so assembly, rendering,
+//! and export walk all parts the same way. Features never depend on load or on
+//! any adjustment setting; they describe the part itself.
+
+use crate::geometry::{PartLocal, Pose};
+use crate::units::Mm;
+
+/// Which feature of a part this is.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub enum FeatureName {
+    /// Stem: the bottom of the steerer clamp, on the steerer axis, `+X` up the steerer.
+    SteererClamp,
+    /// Stem: the handlebar clamp center, `+X` along the stem's extension.
+    BarClamp,
+}
+
+/// What kind of interface a feature is, with that interface's data.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum FeatureKind {
+    /// Clamps around a steerer tube; occupies `clamp_height` of steerer above its pose.
+    SteererClamp { clamp_height: Mm },
+    /// Clamps a handlebar.
+    BarClamp,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Feature {
+    pub name: FeatureName,
+    pub pose: Pose<PartLocal>,
+    pub kind: FeatureKind,
+}
+
+/// One part's features, each name at most once.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Features(Vec<Feature>);
+
+impl Features {
+    /// Panics on a repeated name: a part's `features` function produced it, which is a bug.
+    pub fn new(features: Vec<Feature>) -> Self {
+        for (i, f) in features.iter().enumerate() {
+            assert!(
+                features[..i].iter().all(|g| g.name != f.name),
+                "feature {:?} listed twice",
+                f.name
+            );
+        }
+        Self(features)
+    }
+
+    /// Panics if this part has no such feature: asking a part kind for a
+    /// feature it does not have is a bug in the caller.
+    pub fn get(&self, name: FeatureName) -> &Feature {
+        self.0
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("part has no feature {name:?}"))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Feature> {
+        self.0.iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn feature(name: FeatureName) -> Feature {
+        Feature {
+            name,
+            pose: Pose::at_origin(),
+            kind: FeatureKind::BarClamp,
+        }
+    }
+
+    #[test]
+    fn get_finds_a_feature_by_name() {
+        let features = Features::new(vec![
+            feature(FeatureName::SteererClamp),
+            feature(FeatureName::BarClamp),
+        ]);
+        assert_eq!(
+            features.get(FeatureName::BarClamp).name,
+            FeatureName::BarClamp
+        );
+        assert_eq!(features.iter().count(), 2);
+    }
+
+    #[test]
+    #[should_panic(expected = "listed twice")]
+    fn repeated_name_panics() {
+        Features::new(vec![
+            feature(FeatureName::BarClamp),
+            feature(FeatureName::BarClamp),
+        ]);
+    }
+
+    #[test]
+    #[should_panic(expected = "no feature")]
+    fn missing_feature_panics() {
+        Features::new(vec![feature(FeatureName::BarClamp)]).get(FeatureName::SteererClamp);
+    }
+}

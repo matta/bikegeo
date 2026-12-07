@@ -70,4 +70,9 @@ impl<T> Sourced<T> {
     pub const fn assumed(value: T) -> Self {
         Self::new(value, Provenance::Assumed, None)
     }
+
+    /// The same provenance and source on a converted value, such as `f64` to `Mm`.
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Sourced<U> {
+        Sourced::new(f(self.value), self.provenance, self.source)
+    }
 }
