@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use bikegeo_core::geometry::{DynamicWorld, Point};
 use bikegeo_core::scene::{OverlayScene, SagSensitivityScene};
-use bikegeo_core::units::EffectiveSeatAngle;
+use bikegeo_core::units::BrpAngle;
 
 const PALETTE: [&str; 4] = ["#1f77b4", "#d95f02", "#1b9e77", "#7570b3"];
 
@@ -92,9 +92,11 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="36" y="54" font-size="12" fill="#4b5563">State: {} · Units: mm / deg · BRP height R = {:.1} mm about BB (0, 0)</text>"##,
+        r##"  <text x="36" y="54" font-size="12" fill="#4b5563">State: {} · Units: mm / deg · BRP height R = {:.1} mm · Target HandGrip = ({:.1}, {:.1}) mm</text>"##,
         escape_xml(scene.load_state_label),
-        scene.brp_height.0
+        scene.brp_height.0,
+        scene.target_grip.x().0,
+        scene.target_grip.y().0
     );
 
     // Left full-bike viewport + right zoomed BRP viewport
@@ -242,7 +244,15 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         svg,
         r##"    <text x="{:.2}" y="{:.2}" font-size="11" font-weight="600" fill="#111827">Target HandGrip + Oval</text>"##,
         gx - 115.0,
-        gy - 18.0
+        gy - 28.0
+    );
+    let _ = writeln!(
+        svg,
+        r##"    <text x="{:.2}" y="{:.2}" font-size="10" fill="#374151">({:.1}, {:.1}) mm</text>"##,
+        gx - 115.0,
+        gy - 15.0,
+        scene.target_grip.x().0,
+        scene.target_grip.y().0
     );
 
     draw_brp_elements(&mut svg, scene, &full_vp, false);
@@ -352,6 +362,26 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         scene.sigma_brp_x.0,
         scene.sigma_brp_y.0
     );
+    let grip_y = ell_y + 20.0;
+    let _ = writeln!(
+        svg,
+        r##"  <ellipse cx="{:.2}" cy="{:.2}" rx="7" ry="4" fill="#111827" fill-opacity="0.08" stroke="#111827" stroke-width="1.3"/>"##,
+        leg_x + 20.0,
+        grip_y - 4.0
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <circle cx="{:.2}" cy="{:.2}" r="2.2" fill="#111827"/>"##,
+        leg_x + 20.0,
+        grip_y - 4.0
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <text x="{:.2}" y="{grip_y:.2}" font-size="11" fill="#4b5563">Target HandGrip: ({:.1}, {:.1}) mm</text>"##,
+        leg_x + 34.0,
+        scene.target_grip.x().0,
+        scene.target_grip.y().0
+    );
 
     let _ = writeln!(svg, "</svg>");
     svg
@@ -376,10 +406,10 @@ fn draw_brp_elements(svg: &mut String, scene: &OverlayScene, vp: &Viewport, draw
         );
     }
 
-    // Constant-height BRP arc across [68°..78°] effective seat angle
+    // Constant-height BRP arc across [68°..78°] BRP angle
     let mut arc_pts = Vec::new();
     for step in 0..=80 {
-        let sa = EffectiveSeatAngle(68.0 + (step as f64) * 0.125);
+        let sa = BrpAngle(68.0 + (step as f64) * 0.125);
         let h = sa.to_ccw_heading().to_radians();
         let wx = scene.brp_height.0 * h.cos();
         let wy = scene.brp_height.0 * h.sin();
@@ -418,13 +448,13 @@ fn draw_brp_elements(svg: &mut String, scene: &OverlayScene, vp: &Viewport, draw
                 lx + 8.0,
                 ly + dy,
                 escape_xml(&lm.label),
-                lm.seat_angle.0
+                lm.brp_angle.0
             );
         }
     }
 }
 
-/// Renders a fork-A2C / sag sensitivity chart showing reachable effective seat angles.
+/// Renders a fork-A2C / sag sensitivity chart showing reachable BRP angles.
 pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     let mut svg = String::with_capacity(12_288);
     let _ = writeln!(
@@ -456,8 +486,8 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     let mut max_sa = scene.target_angle_band.0.0.max(scene.target_angle_band.1.0);
     for c in &scene.curves {
         for s in &c.samples {
-            min_sa = min_sa.min(s.min_seat_angle.0);
-            max_sa = max_sa.max(s.max_seat_angle.0);
+            min_sa = min_sa.min(s.min_brp_angle.0);
+            max_sa = max_sa.max(s.max_brp_angle.0);
         }
     }
     let y_min = (min_sa - 0.35).floor();
@@ -509,7 +539,7 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
         x_tick += 5.0;
     }
 
-    // Target effective seat-angle band (460 mm to 455 mm)
+    // Target BRP-angle band (460 mm to 455 mm)
     let band_lo = scene.target_angle_band.0.0.min(scene.target_angle_band.1.0);
     let band_hi = scene.target_angle_band.0.0.max(scene.target_angle_band.1.0);
     let (_, by_hi) = to_px(min_a2c, band_hi);
@@ -536,23 +566,37 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
         by_hi - 5.0
     );
 
-    // Fork dynamic A2C vertical markers
-    for (idx, marker) in scene.fork_markers.iter().enumerate() {
-        if marker.dynamic_a2c.0 < min_a2c || marker.dynamic_a2c.0 > max_a2c {
-            continue;
-        }
-        let (mx, _) = to_px(marker.dynamic_a2c.0, y_min);
+    // Fork dynamic A2C vertical markers (greedy lane-packing avoids horizontal collisions)
+    let mut visible_markers: Vec<(f64, &str)> = scene
+        .fork_markers
+        .iter()
+        .filter(|m| m.dynamic_a2c.0 >= min_a2c && m.dynamic_a2c.0 <= max_a2c)
+        .map(|m| (to_px(m.dynamic_a2c.0, y_min).0, m.label.as_str()))
+        .collect();
+    visible_markers.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let mut lane_end_x: Vec<f64> = Vec::new();
+    for (mx, label) in visible_markers {
         let _ = writeln!(
             svg,
             r##"  <line x1="{mx:.2}" y1="{plot_y0:.2}" x2="{mx:.2}" y2="{:.2}" stroke="#6b7280" stroke-width="1.1" stroke-dasharray="3 3"/>"##,
             plot_y0 + plot_h
         );
-        let label_y = plot_y0 + 16.0 + ((idx % 2) as f64) * 14.0;
+        let label_x = mx + 4.0;
+        let est_w = (label.chars().count() as f64) * 6.5 + 10.0;
+        let lane = lane_end_x
+            .iter()
+            .position(|&end_x| end_x <= label_x)
+            .unwrap_or_else(|| {
+                lane_end_x.push(0.0);
+                lane_end_x.len() - 1
+            });
+        lane_end_x[lane] = label_x + est_w;
+        let label_y = plot_y0 + 16.0 + (lane as f64) * 14.0;
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{label_y:.2}" font-size="10" fill="#374151">{}</text>"##,
-            mx + 4.0,
-            escape_xml(&marker.label)
+            r##"  <text x="{label_x:.2}" y="{label_y:.2}" font-size="10" fill="#374151" paint-order="stroke" stroke="#fafafa" stroke-width="3" stroke-linejoin="round">{}</text>"##,
+            escape_xml(label)
         );
     }
 
@@ -566,8 +610,8 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
         let mut top_pts = Vec::with_capacity(curve.samples.len());
         let mut bot_pts = Vec::with_capacity(curve.samples.len());
         for s in &curve.samples {
-            let (tx, ty) = to_px(s.dynamic_a2c.0, s.max_seat_angle.0);
-            let (bx, by) = to_px(s.dynamic_a2c.0, s.min_seat_angle.0);
+            let (tx, ty) = to_px(s.dynamic_a2c.0, s.max_brp_angle.0);
+            let (bx, by) = to_px(s.dynamic_a2c.0, s.min_brp_angle.0);
             top_pts.push(format!("{tx:.2},{ty:.2}"));
             bot_pts.push(format!("{bx:.2},{by:.2}"));
             poly_pts.push(format!("{tx:.2},{ty:.2}"));
@@ -600,7 +644,7 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="24" y="{:.2}" text-anchor="middle" font-size="12" font-weight="600" fill="#374151" transform="rotate(-90 24 {:.2})">Effective BRP Seat Angle (° · slacker ↓ / steeper ↑)</text>"##,
+        r##"  <text x="24" y="{:.2}" text-anchor="middle" font-size="12" font-weight="600" fill="#374151" transform="rotate(-90 24 {:.2})">BRP Angle (° · slacker ↓ / steeper ↑)</text>"##,
         plot_y0 + plot_h / 2.0,
         plot_y0 + plot_h / 2.0
     );

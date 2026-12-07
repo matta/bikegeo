@@ -3,7 +3,7 @@ use crate::error::BikeError;
 use crate::fit::{FitOutcome, FitTarget, GripOval};
 use crate::geometry::{DynamicWorld, Heading, Point, Vector};
 use crate::parts::{Handlebar, Saddle, Seatpost, Stem};
-use crate::units::{Deg, EffectiveSeatAngle, Mm};
+use crate::units::{Deg, BrpAngle, Mm};
 
 /// Tolerance matching v1 `fitBoundTolMm` so analytical reachability agrees with
 /// forward placement and discrete coverage at hardware limits.
@@ -13,8 +13,8 @@ pub const FIT_BOUND_TOL_MM: f64 = 1e-9;
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum BrpArcReach {
     InRange {
-        min_seat_angle: EffectiveSeatAngle,
-        max_seat_angle: EffectiveSeatAngle,
+        min_brp_angle: BrpAngle,
+        max_brp_angle: BrpAngle,
     },
     HeightOutOfRange {
         miss: Mm,
@@ -258,8 +258,8 @@ impl BrpParallelogram {
         let min_heading = ref_heading.deg() + Deg(front_delta);
         let max_heading = ref_heading.deg() + Deg(rear_delta);
         BrpArcReach::InRange {
-            min_seat_angle: EffectiveSeatAngle::from_ccw_heading(max_heading),
-            max_seat_angle: EffectiveSeatAngle::from_ccw_heading(min_heading),
+            min_brp_angle: BrpAngle::from_ccw_heading(max_heading),
+            max_brp_angle: BrpAngle::from_ccw_heading(min_heading),
         }
     }
 }
@@ -505,15 +505,15 @@ impl FramesetReach {
                 return FitOutcome::BrpHeightOutOfRange { miss };
             }
             BrpArcReach::InRange {
-                min_seat_angle,
-                max_seat_angle,
-            } => (min_seat_angle, max_seat_angle),
+                min_brp_angle,
+                max_brp_angle,
+            } => (min_brp_angle, max_brp_angle),
         };
 
         let brp_pt = target.brp_point();
         let Some((insertion, rail_offset)) = self.brp.solve_exact(brp_pt) else {
             let mid = (min_sa.0 + max_sa.0) / 2.0;
-            let wrapped_sa = mid + Deg(target.brp.seat_angle.0 - mid).wrapped().0;
+            let wrapped_sa = mid + Deg(target.brp.brp_angle.0 - mid).wrapped().0;
             let angle_miss = if wrapped_sa < min_sa.0 {
                 Deg(wrapped_sa - min_sa.0)
             } else if wrapped_sa > max_sa.0 {

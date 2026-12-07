@@ -251,12 +251,12 @@ fn v1_oracle_parity() {
     assert_close("polar.height_mm", polar.height.0, fs.dynamic_brp_polar.height_mm);
     assert_close(
         "polar.heading_deg",
-        polar.seat_angle.to_ccw_heading().0,
+        polar.brp_angle.to_ccw_heading().0,
         fs.dynamic_brp_polar.heading_deg,
     );
     assert_close(
         "polar.effective_seat_angle_deg",
-        polar.seat_angle.0,
+        polar.brp_angle.0,
         fs.dynamic_brp_polar.effective_seat_angle_deg,
     );
 
@@ -283,10 +283,10 @@ fn v1_oracle_parity() {
     );
 
     let trial_455 = rider_fit.trials.iter().find(|t| t.label == "455mm").unwrap();
-    let shifted_455 = session.coupled_anchor.shift_seat_angle(trial_455.seat_angle_delta);
+    let shifted_455 = session.coupled_anchor.shift_brp_angle(trial_455.brp_angle_delta);
     assert_close(
         "455mm heading",
-        shifted_455.brp.seat_angle.to_ccw_heading().0,
+        shifted_455.brp.brp_angle.to_ccw_heading().0,
         fs.dynamic_brp_polar.heading_deg - 0.38,
     );
 
@@ -395,18 +395,18 @@ fn v1_oracle_parity() {
 
         match fs_reach.brp().intersect_height(nominal_target.brp.height) {
             BrpArcReach::InRange {
-                min_seat_angle,
-                max_seat_angle,
+                min_brp_angle,
+                max_brp_angle,
             } => {
                 assert!(row.brp_reach.in_range, "{label}: expected height in range");
                 assert_close(
                     &format!("{label}.min_effective_seat_angle_deg"),
-                    min_seat_angle.0,
+                    min_brp_angle.0,
                     row.brp_reach.min_effective_seat_angle_deg,
                 );
                 assert_close(
                     &format!("{label}.max_effective_seat_angle_deg"),
-                    max_seat_angle.0,
+                    max_brp_angle.0,
                     row.brp_reach.max_effective_seat_angle_deg,
                 );
                 assert_close(
@@ -416,8 +416,8 @@ fn v1_oracle_parity() {
                 );
 
                 for lm in &row.landmarks {
-                    // v1 landmark delta is CCW heading delta; EffectiveSeatAngle delta has opposite sign.
-                    let shifted = nominal_target.shift_seat_angle(Deg(-lm.angle_delta_deg));
+                    // v1 landmark delta is CCW heading delta; BrpAngle delta has opposite sign.
+                    let shifted = nominal_target.shift_brp_angle(Deg(-lm.angle_delta_deg));
                     match fs_reach.evaluate(shifted) {
                         FitOutcome::Reachable { .. } | FitOutcome::HandsOutOfRange { .. } => {
                             assert_close(

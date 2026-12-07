@@ -84,7 +84,7 @@ struct EvaluationReport {
 struct TrialTargetReport {
     label: String,
     brp_height_mm: f64,
-    effective_seat_angle_deg: f64,
+    brp_angle_deg: f64,
     brp_mm: [f64; 2],
     target_grip_mm: [f64; 2],
 }
@@ -106,8 +106,8 @@ struct FrameEvaluationReport {
 #[serde(tag = "status", rename_all = "snake_case")]
 enum BrpArcReport {
     InRange {
-        min_seat_angle_deg: f64,
-        max_seat_angle_deg: f64,
+        min_brp_angle_deg: f64,
+        max_brp_angle_deg: f64,
     },
     HeightOutOfRange {
         miss_mm: f64,
@@ -151,11 +151,11 @@ impl From<BrpArcReach> for BrpArcReport {
     fn from(arc: BrpArcReach) -> Self {
         match arc {
             BrpArcReach::InRange {
-                min_seat_angle,
-                max_seat_angle,
+                min_brp_angle,
+                max_brp_angle,
             } => Self::InRange {
-                min_seat_angle_deg: min_seat_angle.0,
-                max_seat_angle_deg: max_seat_angle.0,
+                min_brp_angle_deg: min_brp_angle.0,
+                max_brp_angle_deg: max_brp_angle.0,
             },
             BrpArcReach::HeightOutOfRange { miss } => Self::HeightOutOfRange { miss_mm: miss.0 },
         }
@@ -229,13 +229,13 @@ fn evaluate_report(
 
     let mut trials = Vec::with_capacity(rider_fit.trials.len());
     for trial in &rider_fit.trials {
-        let target = anchor.shift_seat_angle(trial.seat_angle_delta);
+        let target = anchor.shift_brp_angle(trial.brp_angle_delta);
         let brp_pt = target.brp_point();
         let grip_pt = target.grip_point();
         trials.push(TrialTargetReport {
             label: trial.label.clone(),
             brp_height_mm: target.brp.height.0,
-            effective_seat_angle_deg: target.brp.seat_angle.0,
+            brp_angle_deg: target.brp.brp_angle.0,
             brp_mm: [brp_pt.x().0, brp_pt.y().0],
             target_grip_mm: [grip_pt.x().0, grip_pt.y().0],
         });
@@ -268,7 +268,7 @@ fn evaluate_report(
         let brp_arc = BrpArcReport::from(reach.brp().intersect_height(anchor.brp.height));
         let mut trial_outcomes = Vec::with_capacity(rider_fit.trials.len());
         for trial in &rider_fit.trials {
-            let target = anchor.shift_seat_angle(trial.seat_angle_delta);
+            let target = anchor.shift_brp_angle(trial.brp_angle_delta);
             trial_outcomes.push(TrialOutcomeReport {
                 label: trial.label.clone(),
                 outcome: OutcomeReport::from(reach.evaluate(target)),
@@ -312,7 +312,7 @@ fn render_svgs(
         .iter()
         .find(|t| t.label == trial_label)
         .ok_or_else(|| format!("unknown trial label {trial_label:?}"))?;
-    let active_target = anchor.shift_seat_angle(active_trial.seat_angle_delta);
+    let active_target = anchor.shift_brp_angle(active_trial.brp_angle_delta);
     let brp_height = active_target.brp.height;
 
     let mut frame_overlays = Vec::with_capacity(SPIKE_SPECS.len());
@@ -364,8 +364,8 @@ fn render_svgs(
         .iter()
         .find(|t| t.label == "455mm")
         .ok_or("missing 455mm trial")?;
-    let p460 = anchor.shift_seat_angle(t460.seat_angle_delta);
-    let p455 = anchor.shift_seat_angle(t455.seat_angle_delta);
+    let p460 = anchor.shift_brp_angle(t460.brp_angle_delta);
+    let p455 = anchor.shift_brp_angle(t455.brp_angle_delta);
 
     let overlay_scene = OverlayScene {
         title: format!(
@@ -380,12 +380,12 @@ fn render_svgs(
             LandmarkMarker {
                 label: "460mm balanced".into(),
                 point: p460.brp_point(),
-                seat_angle: p460.brp.seat_angle,
+                brp_angle: p460.brp.brp_angle,
             },
             LandmarkMarker {
                 label: "455mm trial".into(),
                 point: p455.brp_point(),
-                seat_angle: p455.brp.seat_angle,
+                brp_angle: p455.brp.brp_angle,
             },
         ],
         uncertainty_center: session.dynamic_brp,
@@ -418,10 +418,10 @@ fn render_svgs(
     }
 
     let sag_scene = SagSensitivityScene {
-        title: "Fork Dynamic A2C vs. Reachable Effective BRP Seat Angle".into(),
+        title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         brp_height,
         a2c_range: (Mm(475.0), Mm(515.0)),
-        target_angle_band: (p460.brp.seat_angle, p455.brp.seat_angle),
+        target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
         curves,
         fork_markers: vec![
             ForkMarker {

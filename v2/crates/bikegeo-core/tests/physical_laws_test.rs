@@ -7,7 +7,7 @@ use bikegeo_core::parts::{
     Fork, Frame, FrameDimensions, Handlebar, LowerBore, LowerCup, LowerCupStandard, Saddle,
     SaddleDimensions, Seatpost, Steerer, Stem,
 };
-use bikegeo_core::units::{Deg, EffectiveSeatAngle, Mm, SagPct};
+use bikegeo_core::units::{Deg, BrpAngle, Mm, SagPct};
 
 fn make_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
     Frame::new(FrameDimensions {
@@ -200,16 +200,16 @@ proptest! {
     #[test]
     fn fit_target_polar_roundtrip_and_hand_relation_laws(
         height in 650.0..850.0_f64,
-        seat_angle in 70.0..78.0_f64,
+        brp_angle in 70.0..78.0_f64,
         delta in -2.5..2.5_f64,
         grip_dist in 550.0..750.0_f64,
         grip_elev in -5.0..15.0_f64,
     ) {
-        let brp = BrpPosture::new(Mm(height), EffectiveSeatAngle(seat_angle)).unwrap();
+        let brp = BrpPosture::new(Mm(height), BrpAngle(brp_angle)).unwrap();
         let pt = brp.to_dynamic_point();
         let back = BrpPosture::from_dynamic_point(pt).unwrap();
         prop_assert!((back.height.0 - height).abs() < 1e-9);
-        prop_assert!((back.seat_angle.0 - seat_angle).abs() < 1e-9);
+        prop_assert!((back.brp_angle.0 - brp_angle).abs() < 1e-9);
 
         let coupled = FitTarget {
             brp,
@@ -218,7 +218,7 @@ proptest! {
                 elevation_angle: Deg(grip_elev),
             },
         };
-        let coupled_shifted = coupled.shift_seat_angle(Deg(delta));
+        let coupled_shifted = coupled.shift_brp_angle(Deg(delta));
         let d_before = coupled.brp_point().distance_to(coupled.grip_point()).0;
         let d_after = coupled_shifted.brp_point().distance_to(coupled_shifted.grip_point()).0;
         prop_assert!((d_before - d_after).abs() < 1e-9);
@@ -230,10 +230,10 @@ proptest! {
             brp,
             hands: HandRelation::FixedHands { grip: fixed_grip },
         };
-        let fixed_shifted = fixed.shift_seat_angle(Deg(delta));
+        let fixed_shifted = fixed.shift_brp_angle(Deg(delta));
         prop_assert_eq!(fixed_shifted.grip_point(), fixed_grip);
         prop_assert!(
-            (fixed_shifted.brp.seat_angle.0 - (seat_angle + delta)).abs() < 1e-12
+            (fixed_shifted.brp.brp_angle.0 - (brp_angle + delta)).abs() < 1e-12
         );
     }
 }

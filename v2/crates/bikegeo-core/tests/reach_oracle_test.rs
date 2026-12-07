@@ -144,23 +144,23 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     // 2. Arc-intersection endpoints match forward BRP height and bound contains().
     let target_height = Mm(centroid.distance_to(Point::origin()).0);
     let BrpArcReach::InRange {
-        min_seat_angle,
-        max_seat_angle,
+        min_brp_angle,
+        max_brp_angle,
     } = brp_para.intersect_height(target_height)
     else {
         panic!("expected centroid height to be in range");
     };
-    for boundary_sa in [min_seat_angle, max_seat_angle] {
+    for boundary_sa in [min_brp_angle, max_brp_angle] {
         let pt = BrpPosture::new(target_height, boundary_sa)
             .unwrap()
             .to_dynamic_point();
         assert!(brp_para.contains(pt), "arc boundary {boundary_sa} should be contained");
         assert!((pt.distance_to(Point::origin()).0 - target_height.0).abs() < 1e-9);
     }
-    let slacker_outside = BrpPosture::new(target_height, min_seat_angle.shift(Deg(-0.01)))
+    let slacker_outside = BrpPosture::new(target_height, min_brp_angle.shift(Deg(-0.01)))
         .unwrap()
         .to_dynamic_point();
-    let steeper_outside = BrpPosture::new(target_height, max_seat_angle.shift(Deg(0.01)))
+    let steeper_outside = BrpPosture::new(target_height, max_brp_angle.shift(Deg(0.01)))
         .unwrap()
         .to_dynamic_point();
     assert!(!brp_para.contains(slacker_outside));
@@ -252,10 +252,10 @@ fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
 
     let coupled = FitTarget::coupled_from_points(brp0, grip_edge)
         .unwrap()
-        .shift_seat_angle(Deg(0.4));
+        .shift_brp_angle(Deg(0.4));
     let fixed = FitTarget::fixed_from_points(brp0, grip_edge)
         .unwrap()
-        .shift_seat_angle(Deg(0.4));
+        .shift_brp_angle(Deg(0.4));
 
     assert!(matches!(
         reach.evaluate(fixed),

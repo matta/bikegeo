@@ -117,8 +117,8 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
 
     let t460 = rider_fit.trials.iter().find(|t| t.label == "460mm").unwrap();
     let t455 = rider_fit.trials.iter().find(|t| t.label == "455mm").unwrap();
-    let p460 = anchor_target.shift_seat_angle(t460.seat_angle_delta);
-    let p455 = anchor_target.shift_seat_angle(t455.seat_angle_delta);
+    let p460 = anchor_target.shift_brp_angle(t460.brp_angle_delta);
+    let p455 = anchor_target.shift_brp_angle(t455.brp_angle_delta);
 
     let overlay_scene = OverlayScene {
         title: "BB-Anchored Fit-Envelope Overlay (Redshift ShockStop PRO)".into(),
@@ -129,12 +129,12 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
             LandmarkMarker {
                 label: "460mm balanced".into(),
                 point: p460.brp_point(),
-                seat_angle: p460.brp.seat_angle,
+                brp_angle: p460.brp.brp_angle,
             },
             LandmarkMarker {
                 label: "455mm trial".into(),
                 point: p455.brp_point(),
-                seat_angle: p455.brp.seat_angle,
+                brp_angle: p455.brp.brp_angle,
             },
         ],
         uncertainty_center: session.dynamic_brp,
@@ -146,6 +146,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
 
     let overlay_svg = render_overlay_svg(&overlay_scene);
     assert!(overlay_svg.contains("DynamicWorld"));
+    assert!(overlay_svg.contains("Target HandGrip = (453.8, 743.0) mm"));
     assert!(overlay_svg.contains("Surly Krampus XL"));
     assert!(overlay_svg.contains("Seven Rev 2 Custom"));
     assert!(overlay_svg.contains("460mm balanced"));
@@ -186,10 +187,10 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     }
 
     let sag_scene = SagSensitivityScene {
-        title: "Fork Dynamic A2C vs. Reachable Effective BRP Seat Angle".into(),
+        title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         brp_height,
         a2c_range: (Mm(475.0), Mm(515.0)),
-        target_angle_band: (p460.brp.seat_angle, p455.brp.seat_angle),
+        target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
         curves,
         fork_markers: vec![
             ForkMarker {
@@ -218,6 +219,8 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     let sag_svg = render_sag_sensitivity_svg(&sag_scene);
     assert!(sag_svg.contains("Target band 460–455 mm"));
     assert!(sag_svg.contains("SID 110 @20%"));
+    assert!(sag_svg.contains("BRP Angle"));
+    assert!(!sag_svg.contains("Seat Angle"));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/fork_a2c_sag_sensitivity.svg"),
         &sag_svg,

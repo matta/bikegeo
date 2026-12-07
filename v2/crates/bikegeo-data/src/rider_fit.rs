@@ -84,7 +84,7 @@ struct GripOvalRecord {
 #[serde(deny_unknown_fields)]
 struct TrialRecord {
     label: String,
-    seat_angle_delta_deg: f64,
+    brp_angle_delta_deg: f64,
     status: String,
     notes: String,
     #[allow(dead_code)]
@@ -94,7 +94,7 @@ struct TrialRecord {
 #[derive(Clone, Debug)]
 pub struct RiderTrial {
     pub label: String,
-    pub seat_angle_delta: Deg,
+    pub brp_angle_delta: Deg,
     pub status: String,
     pub notes: String,
 }
@@ -143,7 +143,7 @@ impl RiderFit {
             .into_iter()
             .map(|t| RiderTrial {
                 label: t.label,
-                seat_angle_delta: Deg(t.seat_angle_delta_deg),
+                brp_angle_delta: Deg(t.brp_angle_delta_deg),
                 status: t.status,
                 notes: t.notes,
             })

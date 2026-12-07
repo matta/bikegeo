@@ -128,13 +128,13 @@ impl fmt::Display for Deg {
     }
 }
 
-/// Effective BRP seat angle in bicycle geometry-chart convention (`180° - heading`):
+/// BRP angle about BB in bicycle geometry-chart convention (`180° - heading`):
 /// e.g. `73.33°` corresponds to a `106.67°` CCW heading from `+X`.
 /// Smaller (slacker) values sit further rearward; larger (steeper) values sit further forward.
 #[derive(Copy, Clone, Debug, PartialEq, PartialOrd)]
-pub struct EffectiveSeatAngle(pub f64);
+pub struct BrpAngle(pub f64);
 
-impl EffectiveSeatAngle {
+impl BrpAngle {
     #[inline]
     pub fn is_finite(self) -> bool {
         self.0.is_finite()
@@ -156,7 +156,7 @@ impl EffectiveSeatAngle {
     }
 }
 
-impl fmt::Display for EffectiveSeatAngle {
+impl fmt::Display for BrpAngle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}°", self.0)
     }

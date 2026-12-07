@@ -4,7 +4,7 @@ use crate::fit::GripOval;
 use crate::geometry::{DynamicWorld, Point};
 use crate::parts::{Fork, Frame, LowerCup, Saddle, Seatpost, Steerer};
 use crate::reach::{BrpArcReach, BrpParallelogram};
-use crate::units::{Deg, EffectiveSeatAngle, Mm};
+use crate::units::{Deg, BrpAngle, Mm};
 
 /// One frame/fork option in a BB-anchored fit-envelope overlay.
 #[derive(Clone, Debug)]
@@ -36,7 +36,7 @@ impl FrameOverlay {
 pub struct LandmarkMarker {
     pub label: String,
     pub point: Point<DynamicWorld>,
-    pub seat_angle: EffectiveSeatAngle,
+    pub brp_angle: BrpAngle,
 }
 
 /// Pure scene primitives for a BB-anchored multi-frame fit-envelope overlay.
@@ -54,15 +54,15 @@ pub struct OverlayScene {
     pub grip_oval: GripOval,
 }
 
-/// One dynamic fork A2C sample along a frame's reachable effective seat-angle band.
+/// One dynamic fork A2C sample along a frame's reachable BRP angle band.
 #[derive(Copy, Clone, Debug)]
 pub struct SagSample {
     pub dynamic_a2c: Mm,
-    pub min_seat_angle: EffectiveSeatAngle,
-    pub max_seat_angle: EffectiveSeatAngle,
+    pub min_brp_angle: BrpAngle,
+    pub max_brp_angle: BrpAngle,
 }
 
-/// Reachable effective BRP seat-angle ribbon across dynamic fork A2C for one frame.
+/// Reachable BRP angle ribbon across dynamic fork A2C for one frame.
 #[derive(Clone, Debug)]
 pub struct SagCurve {
     pub label: String,
@@ -94,14 +94,14 @@ impl SagCurve {
             let fs = Frameset::mate(frame, lower_cup, upper_stack, max_spacers, fork, wheel_radius)?;
             let para = BrpParallelogram::new(&fs, post, saddle, dynamic_rail_pitch)?;
             if let BrpArcReach::InRange {
-                min_seat_angle,
-                max_seat_angle,
+                min_brp_angle,
+                max_brp_angle,
             } = para.intersect_height(brp_height)
             {
                 samples.push(SagSample {
                     dynamic_a2c: a2c,
-                    min_seat_angle,
-                    max_seat_angle,
+                    min_brp_angle,
+                    max_brp_angle,
                 });
             }
         }
@@ -126,7 +126,7 @@ pub struct SagSensitivityScene {
     pub title: String,
     pub brp_height: Mm,
     pub a2c_range: (Mm, Mm),
-    pub target_angle_band: (EffectiveSeatAngle, EffectiveSeatAngle),
+    pub target_angle_band: (BrpAngle, BrpAngle),
     pub curves: Vec<SagCurve>,
     pub fork_markers: Vec<ForkMarker>,
 }

@@ -41,15 +41,15 @@ provenance = "assumed"
 
 [[trials]]
 label = "455mm"
-# v1 heading delta = -0.38° (CCW); in chart effective seat angle (+ = steeper/forward), delta = +0.38°.
-seat_angle_delta_deg = 0.38
+# v1 heading delta = -0.38° (CCW); in chart BRP angle (+ = steeper/forward), delta = +0.38°.
+brp_angle_delta_deg = 0.38
 status = "tested"
 notes = "Saddle-tip-to-steerer 455 mm ride trial"
 provenance = "measured"
 
 [[trials]]
 label = "460mm"
-seat_angle_delta_deg = 0.0
+brp_angle_delta_deg = 0.0
 status = "balanced"
 notes = "Saddle-tip-to-steerer 460 mm balanced anchor trial"
 provenance = "measured"

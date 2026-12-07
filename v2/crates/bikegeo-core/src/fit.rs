@@ -1,31 +1,31 @@
 use crate::error::BikeError;
 use crate::geometry::{DynamicWorld, Heading, Point, Vector};
-use crate::units::{Deg, EffectiveSeatAngle, Mm};
+use crate::units::{BrpAngle, Deg, Mm};
 
-/// Biomechanical BRP target in chart seat-angle convention around BB.
+/// Biomechanical BRP target around BB in frame-chart angle convention.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct BrpPosture {
     pub height: Mm,
-    pub seat_angle: EffectiveSeatAngle,
+    pub brp_angle: BrpAngle,
 }
 
 impl BrpPosture {
-    pub fn new(height: Mm, seat_angle: EffectiveSeatAngle) -> Result<Self, BikeError> {
+    pub fn new(height: Mm, brp_angle: BrpAngle) -> Result<Self, BikeError> {
         if !height.is_finite() || height.0 <= 0.0 {
             return Err(BikeError::InvalidInput(format!(
                 "BRP height must be positive, got {height}"
             )));
         }
-        if !seat_angle.is_finite() {
+        if !brp_angle.is_finite() {
             return Err(BikeError::InvalidInput(format!(
-                "effective seat angle must be finite, got {seat_angle}"
+                "BRP angle must be finite, got {brp_angle}"
             )));
         }
-        Ok(Self { height, seat_angle })
+        Ok(Self { height, brp_angle })
     }
 
     pub fn to_dynamic_point(self) -> Point<DynamicWorld> {
-        let heading = Heading::<DynamicWorld>::new(self.seat_angle.to_ccw_heading());
+        let heading = Heading::<DynamicWorld>::new(self.brp_angle.to_ccw_heading());
         Point::origin() + Vector::along(heading, self.height)
     }
 
@@ -45,7 +45,7 @@ impl BrpPosture {
         let heading = origin.angle_to(point);
         Ok(Self {
             height,
-            seat_angle: EffectiveSeatAngle::from_ccw_heading(heading.deg()),
+            brp_angle: BrpAngle::from_ccw_heading(heading.deg()),
         })
     }
 }
@@ -118,20 +118,20 @@ impl FitTarget {
         }
     }
 
-    /// Shifts effective seat angle (`+` steeper/forward, `-` slacker/rearward)
+    /// Shifts BRP angle (`+` steeper/forward, `-` slacker/rearward)
     /// while honoring `HandRelation` automatically.
-    pub fn shift_seat_angle(self, delta: Deg) -> Self {
+    pub fn shift_brp_angle(self, delta: Deg) -> Self {
         Self {
             brp: BrpPosture {
                 height: self.brp.height,
-                seat_angle: self.brp.seat_angle.shift(delta),
+                brp_angle: self.brp.brp_angle.shift(delta),
             },
             hands: self.hands,
         }
     }
 
     pub fn shift_brp_height(self, delta: Mm) -> Result<Self, BikeError> {
-        let brp = BrpPosture::new(self.brp.height + delta, self.brp.seat_angle)?;
+        let brp = BrpPosture::new(self.brp.height + delta, self.brp.brp_angle)?;
         Ok(Self {
             brp,
             hands: self.hands,
@@ -180,7 +180,7 @@ pub enum FitOutcome {
         miss: Mm,
     },
     RailLimit {
-        /// Signed effective seat-angle miss (`target_seat_angle - nearest_seat_angle`):
+        /// Signed BRP-angle miss (`target_brp_angle - nearest_brp_angle`):
         /// positive when target is steeper than the steepest reachable angle,
         /// negative when target is slacker than the slackest reachable angle.
         angle_miss: Deg,
