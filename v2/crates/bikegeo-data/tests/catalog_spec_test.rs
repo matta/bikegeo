@@ -106,6 +106,8 @@ fn sqlab_saddle_keeps_owner_measurements_and_assumed_pitch() {
     assert_eq!(m.rail_center_to_brp.value, Mm::from_const(20.0));
     assert_eq!(m.rail_center_to_brp.provenance, Provenance::Measured);
     assert_eq!(source(m.rail_center_to_brp.source), Some("sqlab-610-owner"));
+    // TODO: docs/SQLAB_SADDLE.md computes this elevation from two bench-height
+    // ranges, so it is derived. Change this with the record in v2/data/cockpit.toml.
     assert_eq!(m.sit_bones_elevation.provenance, Provenance::Measured);
     assert_eq!(m.level_rail_pitch.provenance, Provenance::Assumed);
     assert_eq!(source(m.level_rail_pitch.source), Some("sqlab-610-owner"));

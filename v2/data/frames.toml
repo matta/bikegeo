@@ -21,6 +21,10 @@ head_tube_angle_deg = { value = 67.8395, provenance = "derived", source = "otso-
 seat_tube_angle_deg = { value = 74.8395, provenance = "derived", source = "otso-fenrir-rear-chip" }
 head_tube_length_mm = { value = 140.0, provenance = "published", source = "otso-fenrir-chart" }
 seat_tube_length_mm = { value = 490.0, provenance = "published", source = "otso-fenrir-chart" }
+# TODO: Otso publishes the rear-chip BB drop and chainstay, and the
+# reconstruction derives reach, stack and tube angles from them. Marked derived,
+# they are dropped by anything that selects published chart values. Settle in
+# the provenance review (docs/V2_CHARTER.md, section 6J).
 bb_drop_mm = { value = 72.0, provenance = "derived", source = "otso-fenrir-rear-chip" }
 chainstay_mm = { value = 450.0, provenance = "derived", source = "otso-fenrir-rear-chip" }
 max_post_insertion_mm = { value = 290.0, provenance = "published", source = "otso-fenrir-chart" }

@@ -334,6 +334,16 @@ def find(records: list[dict], **keys: str) -> dict:
     return next(r for r in records if all(r[k] == v for k, v in keys.items()))
 
 
+# TODO: export frame features from Rust for every frames.toml row, not just the
+# complete bikes. Today the Rust side runs only the bikes in oracle.json's
+# forward_builds, so a frame size with no complete-bike fixture there makes
+# check_1_parity raise KeyError before it compares anything.
+# Why it can wait: every frame in frames.toml has a fixture today, and the
+# KeyError stops `make v2-check` loudly, so it cannot hide a bad frame.
+# Suggested work: add a bikegeo-data example (or a mode of urdf_features) that
+# prints features per (frame_id, size) straight from frames.toml, and key this
+# function on that output instead of on oracle.json.
+# When: the next time a frame size is added to frames.toml.
 def rust_frame_features() -> dict[tuple[str, str], dict]:
     """Runs `urdf_features` and maps (frame_id, size) -> frame features via oracle.json."""
     oracle = json.loads((V2_DIR / "tests/oracle.json").read_text())

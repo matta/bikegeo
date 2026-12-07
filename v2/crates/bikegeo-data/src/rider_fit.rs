@@ -203,6 +203,12 @@ impl RiderFit {
             } => {
                 let travel = sourced("fork travel_mm", travel_mm)?;
                 let pct = match (seated_sag_mm, sag_pct) {
+                    // TODO: this percentage depends on both the sag reading and the
+                    // travel, but `map` keeps only the reading's provenance and source,
+                    // so a measured sag over published travel is labelled measured and
+                    // cites the reading alone. Decide how a value computed from two
+                    // inputs records its sources in the provenance review
+                    // (docs/V2_CHARTER.md, section 6J).
                     (Some(mm), None) => {
                         sourced("fork seated_sag_mm", mm)?.map(|mm| mm / travel.value * 100.0)
                     }
@@ -251,6 +257,10 @@ impl RiderFit {
         let dynamic_grip = transfer.frame_point(static_grip);
         let dynamic_clamp_to_grip = transfer.frame_vector(static_clamp_to_grip);
         // Rotated into the seated pose, so derived, citing the survey.
+        // TODO: the schema gives dx and dy their own provenance and source, but only
+        // dx's source is kept, so a cited dy is lost when dx is uncited. Decide how a
+        // value computed from two inputs records its sources in the provenance
+        // review (docs/V2_CHARTER.md, section 6J).
         let handlebar = Handlebar::from_spec(HandlebarSpec::from_dynamic_vector(Sourced::new(
             dynamic_clamp_to_grip,
             Provenance::Derived,

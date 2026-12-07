@@ -4,6 +4,11 @@
 # and every angle in it.
 
 [defaults]
+# TODO: upper_stack_mm cites Wolf Tooth's EC lower-headset specification, which
+# says nothing about a ZS upper headset. The upper-stack ruling in
+# internal/catalog/frame_otso_fenrir_stainless.md says Matt chose 6 mm from a
+# search summary and the manufacturer page was not checked, so the value is
+# assumed. Settle in the provenance review (docs/V2_CHARTER.md, section 6J).
 upper_stack_mm = { value = 6.0, provenance = "published", source = "wolf-tooth-headset" }
 max_spacers_mm = { value = 30.0, provenance = "assumed" }
 spacer_step_mm = { value = 1.0, provenance = "assumed" }
@@ -17,6 +22,12 @@ name = "SQlab 610 Ergolux Active 2.1"
 rail_center_to_brp_mm = { value = 20.0, provenance = "measured", source = "sqlab-610-owner" }
 rail_center_to_sit_bones_mm = { value = -47.0, provenance = "measured", source = "sqlab-610-owner" }
 rail_to_brp_height_mm = { value = 37.25, provenance = "measured", source = "sqlab-610-owner" }
+# TODO: rail_center_to_sit_bones_mm, nose_x_mm and tail_x_mm are marked
+# measured, but docs/SQLAB_SADDLE.md section 3 computes them from the marked
+# rail span and distances measured from other landmarks. It also computes
+# sit_bones_elevation_mm from two bench-height ranges. Read as independent
+# measurements, the same bench readings count more than once. Settle in the
+# provenance review (docs/V2_CHARTER.md, section 6J).
 sit_bones_elevation_mm = { value = 12.75, provenance = "measured", source = "sqlab-610-owner" }
 rail_length_mm = { value = 60.0, provenance = "measured", source = "sqlab-610-owner" }
 nose_x_mm = { value = 148.0, provenance = "measured", source = "sqlab-610-owner" }
