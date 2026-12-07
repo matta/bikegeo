@@ -46,6 +46,7 @@ These rules say where this project's types, interfaces, and encapsulation depart
 ## Verification
 
 - After **every** code change: `go vet ./... && go test ./...`
+- After any change under `v2/`: `make v2-check`.
 - Before committing or finishing: `make pre-commit`. If `go fix` changes anything, re-run until it's clean.
 - When a check fails, fix the cause. Don't weaken the check, and never add a suppression without a reason.
 - Markdown-only changes don't need `make pre-commit`.

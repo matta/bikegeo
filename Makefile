@@ -1,4 +1,4 @@
-.PHONY: all fix fmt vet lint lint-install boundary unsafe-entry deadcode md-links test check pre-commit bench profile build serve watch clean
+.PHONY: all fix fmt vet lint lint-install boundary unsafe-entry deadcode md-links test check v2-check pre-commit bench profile build serve watch clean
 
 export PATH := $(HOME)/go/bin:$(PATH)
 
@@ -81,6 +81,13 @@ md-links:
 # `deadcode` is deliberately not part of `check` (Q144): run `make deadcode` by
 # hand, periodically. Its findings don't block a commit.
 check: fmt lint boundary unsafe-entry md-links test
+
+# The Rust v2 spike: formatting, tests, and the independent Python oracles.
+v2-check:
+	cargo fmt --manifest-path v2/Cargo.toml --all -- --check
+	cargo test --manifest-path v2/Cargo.toml -q
+	uv run v2/tools/urdf_oracle.py
+	uv run v2/tools/layer1_sketch_oracle.py
 
 # Required pre-commit workflow: modernize with go fix, then run full check.
 pre-commit: fix check
