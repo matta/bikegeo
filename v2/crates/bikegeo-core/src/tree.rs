@@ -1,9 +1,9 @@
-//! Layer 2 kinematic tree: links joined by joints into one tree rooted at a base link.
+//! Kinematic tree: links joined by joints into one tree rooted at a base link.
 //!
 //! A [`Link`] is a rigid body that carries its part's named [`Features`]. A
 //! [`Joint`] connects one link's feature (the parent) to another link's
 //! feature (the child) and says how the child may move relative to the parent:
-//! fixed, prismatic, or revolute with limits. A movable joint is either
+//! fixed, prismatic (sliding), or revolute (turning). A movable joint is either
 //! [`JointRole::Active`] (the rider's configuration sets it) or
 //! [`JointRole::Passive`] (the load sets it, as fork and post sag do).
 //!
@@ -12,12 +12,16 @@
 //! link has exactly one parent joint, and all links hang from one base link.
 //! It also checks that each joint is valid: the two features it joins must be a
 //! pair that the current assembly in `bike.rs` connects, and the joint's motion
-//! must be one that connection uses. Forward kinematics is not here yet.
+//! must be one that connection uses. A sliding joint's limits come from the two
+//! features it joins, never from the caller.
+//!
+//! [`place`] computes where each link sits for a set of joint values.
 
 use std::collections::{HashMap, HashSet};
 
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName, Features};
+use crate::geometry::{PartLocal, Pose, Transform};
 use crate::units::{Deg, Mm};
 
 /// A rigid body in the tree, named, carrying the features its part defines.
@@ -64,15 +68,40 @@ pub enum JointRole {
     Passive,
 }
 
-/// How a joint lets its child move relative to its parent, with limits on that motion.
+/// How a joint lets its child move relative to its parent.
+///
+/// Limits and direction are not part of it: [`build_tree`] works them out from
+/// the two features the joint joins.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum JointKind {
     /// The child stays at its attachment, with no value to set.
     Fixed,
-    /// The child slides along the parent's feature `+X` axis, between these distances.
-    Prismatic { min: Mm, max: Mm, role: JointRole },
-    /// The child turns about the parent's feature origin, between these angles.
-    Revolute { min: Deg, max: Deg, role: JointRole },
+    /// The child slides relative to the parent.
+    Prismatic { role: JointRole },
+    /// The child turns relative to the parent. No feature pair accepts a
+    /// revolute joint today, so [`build_tree`] rejects one.
+    Revolute { role: JointRole },
+}
+
+impl JointKind {
+    fn describe(self) -> &'static str {
+        match self {
+            Self::Fixed => "fixed",
+            Self::Prismatic { .. } => "prismatic",
+            Self::Revolute { .. } => "revolute",
+        }
+    }
+
+    fn is_passive(self) -> bool {
+        matches!(
+            self,
+            Self::Prismatic {
+                role: JointRole::Passive
+            } | Self::Revolute {
+                role: JointRole::Passive
+            }
+        )
+    }
 }
 
 /// A connection from a parent link's feature to a child link's feature.
@@ -85,7 +114,7 @@ pub struct Joint {
 }
 
 impl Joint {
-    /// Rejects an empty name, non-finite limits, and limits with `min` above `max`.
+    /// Rejects an empty name: joints are looked up by name, so a blank one cannot be found.
     pub fn new(
         name: impl Into<String>,
         parent: Attachment,
@@ -98,7 +127,6 @@ impl Joint {
                 "joint name must not be empty".into(),
             ));
         }
-        check_limits(&name, kind)?;
         Ok(Self {
             name,
             parent,
@@ -124,71 +152,92 @@ impl Joint {
     }
 }
 
-fn check_limits(name: &str, kind: JointKind) -> Result<(), BikeError> {
-    match kind {
-        JointKind::Fixed => Ok(()),
-        JointKind::Prismatic { min, max, .. } => {
-            if !min.is_finite() || !max.is_finite() || min.0 > max.0 {
-                return Err(BikeError::InvalidInput(format!(
-                    "joint {name} needs finite prismatic limits with min <= max, got [{min}, {max}]"
-                )));
-            }
-            Ok(())
-        }
-        JointKind::Revolute { min, max, .. } => {
-            if !min.is_finite() || !max.is_finite() || min.0 > max.0 {
-                return Err(BikeError::InvalidInput(format!(
-                    "joint {name} needs finite revolute limits with min <= max, got [{min}, {max}]"
-                )));
-            }
-            Ok(())
-        }
-    }
-}
-
-/// The three joint motions, without their limits or role.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-enum JointFamily {
+/// How a joint in a built tree moves, worked out from the two features it joins.
+#[derive(Copy, Clone, Debug, PartialEq)]
+enum Motion {
     Fixed,
-    Prismatic,
-    Revolute,
+    /// The child slides into the parent's bore. The bore feature's `+X` points out
+    /// of the bore, so a value of `d` puts the child feature `d` along `-X`.
+    IntoBore {
+        min: Mm,
+        max: Mm,
+    },
 }
 
-fn joint_family(kind: JointKind) -> JointFamily {
-    match kind {
-        JointKind::Fixed => JointFamily::Fixed,
-        JointKind::Prismatic { .. } => JointFamily::Prismatic,
-        JointKind::Revolute { .. } => JointFamily::Revolute,
-    }
-}
-
-/// The joint motions allowed when a parent's `parent` feature is joined to a child's `child`
-/// feature. An empty slice means the pair may not be joined at all.
+/// Works out how a joint between these two features moves, from the features' own data.
 ///
-/// Each allowed pair is a connection `bike.rs` already makes between real parts: a seatpost shaft slides in a seat tube,
-/// a saddle's rails clamp to a seatpost cradle (fixed, or slid for rail offset), a bar's
-/// clamped section is held by a stem's bar clamp, and the lower cup seats in the head tube
-/// and takes the fork's crown race. Landmarks are measurement frames, so nothing joins to them.
-fn permitted_families(parent: FeatureKind, child: FeatureKind) -> &'static [JointFamily] {
+/// Each accepted pair is a connection `bike.rs` makes between real parts: a seatpost
+/// shaft slides in a seat tube, and the lower cup seats in the head tube and takes the
+/// fork's crown race. Landmarks are measurement frames, so nothing joins to them.
+///
+/// The saddle clamp and the bar clamp are rejected. A fixed joint lines up the two
+/// features' axes, but these point different ways: a seatpost cradle points up the
+/// shaft while saddle rails point forward, and a stem's bar clamp points along the
+/// stem while a handlebar's clamped section points forward.
+// TODO: accept the saddle clamp and the bar clamp once a revolute joint can set the
+// angle between each pair (saddle tilt, and the bar's rotation in the stem).
+fn motion_for(joint: &Joint, parent: FeatureKind, child: FeatureKind) -> Result<Motion, BikeError> {
     use FeatureKind as F;
-    use JointFamily::{Fixed, Prismatic};
-    match (parent, child) {
-        (F::SeatTubeBore { .. }, F::SeatpostShaft { .. }) => &[Prismatic],
-        (F::RailCradle { .. }, F::SaddleRails { .. }) => &[Fixed, Prismatic],
-        (F::BarClamp, F::ClampedBar) => &[Fixed],
-        (F::LowerHeadsetBore { .. }, F::LowerCupInBore { .. }) => &[Fixed],
-        (F::CrownRaceSeat { .. }, F::CrownRace { .. }) => &[Fixed],
-        _ => &[],
+    match (parent, child, joint.kind()) {
+        (
+            F::SeatTubeBore {
+                min_insertion: frame_min,
+                max_insertion: frame_max,
+            },
+            F::SeatpostShaft {
+                min_insertion: post_min,
+                max_insertion: post_max,
+            },
+            JointKind::Prismatic { .. },
+        ) => insertion_motion(joint.name(), (frame_min, frame_max), (post_min, post_max)),
+        (F::LowerHeadsetBore { .. }, F::LowerCupInBore { .. }, JointKind::Fixed)
+        | (F::CrownRaceSeat { .. }, F::CrownRace { .. }, JointKind::Fixed) => Ok(Motion::Fixed),
+        _ => Err(BikeError::InvalidInput(format!(
+            "joint {} cannot connect {:?} to {:?} with a {} joint",
+            joint.name(),
+            parent,
+            child,
+            joint.kind().describe()
+        ))),
     }
 }
 
-/// A validated kinematic tree. Fields are private so the structure checks in
+/// The insertion range both the frame and the post allow.
+///
+/// The post must go in at least as far as each part requires, so the minimum is
+/// the larger of the two minimums. It can go in no farther than either part
+/// allows, so the maximum is the smaller of the two maximums.
+fn insertion_motion(name: &str, frame: (Mm, Mm), post: (Mm, Mm)) -> Result<Motion, BikeError> {
+    let (frame_min, frame_max) = frame;
+    let (post_min, post_max) = post;
+    if ![frame_min, frame_max, post_min, post_max]
+        .iter()
+        .all(|limit| limit.is_finite())
+    {
+        return Err(BikeError::InvalidInput(format!(
+            "joint {name} has an insertion limit that is not a finite number"
+        )));
+    }
+    let min = Mm(frame_min.0.max(post_min.0));
+    let max = Mm(frame_max.0.min(post_max.0));
+    if min.0 > max.0 {
+        return Err(BikeError::InvalidInput(format!(
+            "joint {name} has no insertion both parts allow: the post must go in at least {min}, \
+             but can go in at most {max}"
+        )));
+    }
+    Ok(Motion::IntoBore { min, max })
+}
+
+/// A validated kinematic tree. Fields are private so the checks in
 /// [`build_tree`] cannot be bypassed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tree {
     base: String,
     links: Vec<Link>,
     joints: Vec<Joint>,
+    /// One per joint, in the same order as `joints`.
+    motions: Vec<Motion>,
 }
 
 impl Tree {
@@ -204,16 +253,28 @@ impl Tree {
     pub fn joints(&self) -> &[Joint] {
         &self.joints
     }
+
+    /// The range of values a sliding joint accepts, worked out from the two
+    /// features it joins. `None` for a fixed joint or a name not in the tree.
+    pub fn slide_limits(&self, joint: &str) -> Option<(Mm, Mm)> {
+        let index = self.joints.iter().position(|j| j.name() == joint)?;
+        match self.motions[index] {
+            Motion::IntoBore { min, max } => Some((min, max)),
+            Motion::Fixed => None,
+        }
+    }
 }
 
-/// Builds a [`Tree`] from links and joints, checking its structure.
+/// Builds a [`Tree`] from links and joints, checking its structure and working out
+/// how each joint moves.
 ///
 /// Rejects: duplicate link or joint names; a joint naming a missing link or
-/// feature; a joint whose parent and child are the same link; a joint whose
-/// feature kinds, or whose motion, that connection does not use; a child link with more than
-/// one parent joint; anything other than exactly one base link; and links that
-/// do not all hang from the base (which also catches cycles among links that
-/// have no path to the base).
+/// feature; a joint whose parent and child are the same link; a joint joining a
+/// pair of features, or using a motion, that the connections in `bike.rs` do not
+/// use; a sliding joint whose two features allow no common range; a child link
+/// with more than one parent joint; anything other than exactly one base link;
+/// and links that do not all hang from the base (which also catches cycles among
+/// links that have no path to the base).
 pub fn build_tree(links: Vec<Link>, joints: Vec<Joint>) -> Result<Tree, BikeError> {
     if links.is_empty() {
         return Err(BikeError::InvalidInput(
@@ -234,6 +295,7 @@ pub fn build_tree(links: Vec<Link>, joints: Vec<Joint>) -> Result<Tree, BikeErro
     let mut joint_names: HashSet<&str> = HashSet::new();
     let mut parent_joint_of: HashMap<&str, &str> = HashMap::new();
     let mut children_of: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut motions = Vec::with_capacity(joints.len());
     for joint in &joints {
         if !joint_names.insert(joint.name()) {
             return Err(BikeError::InvalidInput(format!(
@@ -267,16 +329,7 @@ pub fn build_tree(links: Vec<Link>, joints: Vec<Joint>) -> Result<Tree, BikeErro
         // Both features were checked to exist just above.
         let parent_kind = parent_link.features().get(joint.parent().feature).kind;
         let child_kind = child_link.features().get(joint.child().feature).kind;
-        let family = joint_family(joint.kind());
-        if !permitted_families(parent_kind, child_kind).contains(&family) {
-            return Err(BikeError::InvalidInput(format!(
-                "joint {} cannot connect {:?} to {:?} as a {:?} joint",
-                joint.name(),
-                parent_kind,
-                child_kind,
-                family
-            )));
-        }
+        motions.push(motion_for(joint, parent_kind, child_kind)?);
         if parent_joint_of
             .insert(child_link.name(), joint.name())
             .is_some()
@@ -329,7 +382,174 @@ pub fn build_tree(links: Vec<Link>, joints: Vec<Joint>) -> Result<Tree, BikeErro
         base: base.to_owned(),
         links,
         joints,
+        motions,
     })
+}
+
+/// The value the rider sets for one active joint: a distance for a sliding joint,
+/// an angle for a turning one.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum JointValue {
+    Distance(Mm),
+    Angle(Deg),
+}
+
+/// The rider's value for each active joint, keyed by joint name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Configuration {
+    values: HashMap<String, JointValue>,
+}
+
+impl Configuration {
+    /// Rejects a joint named twice, since one joint cannot take two values.
+    pub fn new(values: Vec<(String, JointValue)>) -> Result<Self, BikeError> {
+        let mut by_name = HashMap::new();
+        for (name, value) in values {
+            if by_name.insert(name.clone(), value).is_some() {
+                return Err(BikeError::InvalidInput(format!(
+                    "joint {name} is given a value twice"
+                )));
+            }
+        }
+        Ok(Self { values: by_name })
+    }
+}
+
+/// Where each link sits in the base link's frame, keyed by link name.
+#[derive(Clone, Debug)]
+pub struct Placement {
+    links: HashMap<String, Transform<PartLocal, PartLocal>>,
+}
+
+impl Placement {
+    /// Transform from the link's own frame into the base link's frame, or `None`
+    /// when the tree has no link of that name.
+    pub fn link_in_base(&self, name: &str) -> Option<Transform<PartLocal, PartLocal>> {
+        self.links.get(name).copied()
+    }
+}
+
+/// Places every link for the given configuration, with the base link at the
+/// identity transform.
+///
+/// Each joint moves its child so the child's feature lands on the parent's
+/// feature, offset by the joint's motion. Joints are visited outward from the
+/// base, so a child is placed after its parent.
+///
+/// Errors when a joint has no value, when a value has the wrong kind or lies
+/// outside the limits [`build_tree`] worked out, when the configuration names a
+/// joint not in the tree, and when a joint is passive (those need a load).
+pub fn place(tree: &Tree, configuration: &Configuration) -> Result<Placement, BikeError> {
+    for name in configuration.values.keys() {
+        if !tree.joints().iter().any(|joint| joint.name() == name) {
+            return Err(BikeError::InvalidInput(format!(
+                "configuration sets joint {name}, which is not in the tree"
+            )));
+        }
+    }
+
+    // TODO: level the base link so both wheels touch the ground.
+    let mut placed: HashMap<String, Transform<PartLocal, PartLocal>> = HashMap::new();
+    placed.insert(
+        tree.base_name().to_owned(),
+        Transform::from_origin_pose(Pose::at_origin()),
+    );
+    let mut pending: Vec<(&Joint, Motion)> = tree
+        .joints
+        .iter()
+        .zip(tree.motions.iter().copied())
+        .collect();
+    while !pending.is_empty() {
+        let mut still_pending = Vec::new();
+        let count_before = pending.len();
+        for (joint, motion) in pending {
+            let Some(parent_in_base) = placed.get(&joint.parent().link).copied() else {
+                still_pending.push((joint, motion));
+                continue;
+            };
+            let moved = joint_motion(joint, motion, configuration)?;
+            let parent_feature = feature_pose(tree, joint.parent())?;
+            let child_feature = feature_pose(tree, joint.child())?;
+            // Child link -> child feature -> parent feature (after the motion) -> parent link -> base.
+            let child_in_base = Transform::<PartLocal, PartLocal>::from_origin_pose(child_feature)
+                .inverse()
+                .compose(Transform::from_origin_pose(moved))
+                .compose(Transform::from_origin_pose(parent_feature))
+                .compose(parent_in_base);
+            placed.insert(joint.child().link.clone(), child_in_base);
+        }
+        if still_pending.len() == count_before {
+            return Err(BikeError::InvalidInput(
+                "some links cannot be reached from the base link".into(),
+            ));
+        }
+        pending = still_pending;
+    }
+    Ok(Placement { links: placed })
+}
+
+/// The child feature's pose in the parent feature's frame for this joint's value.
+fn joint_motion(
+    joint: &Joint,
+    motion: Motion,
+    configuration: &Configuration,
+) -> Result<Pose<PartLocal>, BikeError> {
+    match motion {
+        Motion::Fixed => Ok(Pose::at_origin()),
+        Motion::IntoBore { min, max } => {
+            if joint.kind().is_passive() {
+                return Err(passive_joint(joint.name()));
+            }
+            match configuration.values.get(joint.name()).copied() {
+                Some(JointValue::Distance(distance)) => {
+                    check_range(joint.name(), distance.0, min.0, max.0)?;
+                    Ok(Pose::at_origin().advance(-distance))
+                }
+                Some(JointValue::Angle(_)) => Err(BikeError::InvalidInput(format!(
+                    "joint {} takes the wrong kind of value",
+                    joint.name()
+                ))),
+                None => Err(BikeError::InvalidInput(format!(
+                    "joint {} has no configured value",
+                    joint.name()
+                ))),
+            }
+        }
+    }
+}
+
+// TODO: accept a load so that passive joints (fork and post sag) can be placed.
+fn passive_joint(name: &str) -> BikeError {
+    BikeError::InvalidInput(format!(
+        "joint {name} is passive, and placement takes only active joints"
+    ))
+}
+
+fn check_range(name: &str, value: f64, min: f64, max: f64) -> Result<(), BikeError> {
+    if value < min || value > max {
+        return Err(BikeError::InvalidInput(format!(
+            "joint {name} value {value} is outside its limits [{min}, {max}]"
+        )));
+    }
+    Ok(())
+}
+
+/// The pose of an attachment's feature in its own link's frame.
+fn feature_pose(tree: &Tree, attachment: &Attachment) -> Result<Pose<PartLocal>, BikeError> {
+    let link = tree
+        .links()
+        .iter()
+        .find(|link| link.name() == attachment.link)
+        .ok_or_else(|| BikeError::InvalidInput(format!("no link named {}", attachment.link)))?;
+    link.features()
+        .find(attachment.feature)
+        .map(|feature| feature.pose)
+        .ok_or_else(|| {
+            BikeError::InvalidInput(format!(
+                "link {} has no feature {:?}",
+                attachment.link, attachment.feature
+            ))
+        })
 }
 
 fn missing_link(joint: &str, link: &str) -> BikeError {
@@ -342,19 +562,40 @@ fn missing_link(joint: &str, link: &str) -> BikeError {
 mod tests {
     use super::*;
     use crate::features::Feature;
-    use crate::geometry::Pose;
+    use crate::geometry::{Heading, Point, Pose};
+    use crate::standards::{LowerBore, LowerCupStandard};
 
-    fn seat_tube_bore() -> FeatureKind {
-        FeatureKind::SeatTubeBore {
-            min_insertion: Mm(0.0),
-            max_insertion: Mm(100.0),
+    fn head_tube_bottom() -> FeatureKind {
+        FeatureKind::LowerHeadsetBore {
+            bore: LowerBore::Pressed44,
         }
     }
 
+    fn cup_in_bore() -> FeatureKind {
+        FeatureKind::LowerCupInBore {
+            standard: LowerCupStandard::Ec44,
+        }
+    }
+
+    fn seat_tube_bore() -> FeatureKind {
+        bore(80.0, 290.0)
+    }
+
     fn seatpost_shaft() -> FeatureKind {
+        shaft(100.0, 270.0)
+    }
+
+    fn bore(min_insertion: f64, max_insertion: f64) -> FeatureKind {
+        FeatureKind::SeatTubeBore {
+            min_insertion: Mm(min_insertion),
+            max_insertion: Mm(max_insertion),
+        }
+    }
+
+    fn shaft(min_insertion: f64, max_insertion: f64) -> FeatureKind {
         FeatureKind::SeatpostShaft {
-            min_insertion: Mm(0.0),
-            max_insertion: Mm(100.0),
+            min_insertion: Mm(min_insertion),
+            max_insertion: Mm(max_insertion),
         }
     }
 
@@ -396,14 +637,14 @@ mod tests {
         Joint::new(name, parent, child, JointKind::Fixed).expect("test joint is valid")
     }
 
+    /// An active sliding joint for a seatpost in a seat tube. [`build_tree`] takes
+    /// its limits from the two features it joins.
     fn insertion(name: &str, parent: Attachment, child: Attachment) -> Joint {
         Joint::new(
             name,
             parent,
             child,
             JointKind::Prismatic {
-                min: Mm(0.0),
-                max: Mm(100.0),
                 role: JointRole::Active,
             },
         )
@@ -429,6 +670,28 @@ mod tests {
         (links, joints)
     }
 
+    /// A frame whose seat tube bore is `frame_bore`, holding a seatpost whose shaft is
+    /// `post_shaft`, joined by the `insertion` joint.
+    fn seatpost_in_frame(
+        frame_bore: FeatureKind,
+        post_shaft: FeatureKind,
+    ) -> Result<Tree, BikeError> {
+        build_tree(
+            vec![
+                link("frame", &[(FeatureName::Collar, frame_bore)]),
+                link(
+                    "seatpost",
+                    &[(FeatureName::SeatpostShaftBottom, post_shaft)],
+                ),
+            ],
+            vec![insertion(
+                "seat_insertion",
+                attach("frame", FeatureName::Collar),
+                attach("seatpost", FeatureName::SeatpostShaftBottom),
+            )],
+        )
+    }
+
     #[test]
     fn builds_a_chain_and_names_its_base() {
         let (links, joints) = frame_and_seatpost();
@@ -439,26 +702,55 @@ mod tests {
     }
 
     #[test]
-    fn builds_a_saddle_on_the_seatpost_cradle_with_a_rail_offset() {
-        let (mut links, mut joints) = frame_and_seatpost();
-        links.push(link(
-            "saddle",
-            &[(FeatureName::SaddleRails, saddle_rails())],
-        ));
-        joints.push(
-            Joint::new(
-                "rail_offset",
-                attach("seatpost", FeatureName::SeatpostCradle),
-                attach("saddle", FeatureName::SaddleRails),
-                JointKind::Prismatic {
-                    min: Mm(-20.0),
-                    max: Mm(20.0),
-                    role: JointRole::Active,
-                },
-            )
-            .expect("test joint is valid"),
-        );
-        assert!(build_tree(links, joints).is_ok());
+    fn insertion_limits_honor_the_stricter_part_at_each_end() {
+        // The post's minimum is deeper and its maximum shallower than the frame's.
+        let post_limits = seatpost_in_frame(bore(80.0, 290.0), shaft(100.0, 270.0))
+            .expect("ranges overlap")
+            .slide_limits("seat_insertion");
+        assert_eq!(post_limits, Some((Mm(100.0), Mm(270.0))));
+
+        // The frame's minimum is deeper and its maximum shallower than the post's.
+        let frame_limits = seatpost_in_frame(bore(120.0, 250.0), shaft(100.0, 270.0))
+            .expect("ranges overlap")
+            .slide_limits("seat_insertion");
+        assert_eq!(frame_limits, Some((Mm(120.0), Mm(250.0))));
+    }
+
+    #[test]
+    fn slide_limits_are_none_for_a_fixed_joint_or_an_unknown_name() {
+        let tree = build_tree(
+            vec![
+                link(
+                    "frame",
+                    &[(FeatureName::HeadTubeBottom, head_tube_bottom())],
+                ),
+                link(
+                    "lower_cup",
+                    &[(FeatureName::LowerCupHeadTubeSeat, cup_in_bore())],
+                ),
+            ],
+            vec![fixed(
+                "cup_in_head_tube",
+                attach("frame", FeatureName::HeadTubeBottom),
+                attach("lower_cup", FeatureName::LowerCupHeadTubeSeat),
+            )],
+        )
+        .expect("tree is valid");
+        assert_eq!(tree.slide_limits("cup_in_head_tube"), None);
+        assert_eq!(tree.slide_limits("no_such_joint"), None);
+    }
+
+    #[test]
+    fn rejects_insertion_ranges_that_do_not_overlap() {
+        // The frame needs at least 200 mm in the tube, but the post allows at most 150 mm.
+        let err = seatpost_in_frame(bore(200.0, 290.0), shaft(100.0, 150.0)).unwrap_err();
+        assert!(err.to_string().contains("no insertion both parts allow"));
+    }
+
+    #[test]
+    fn rejects_insertion_limits_that_are_not_finite() {
+        let err = seatpost_in_frame(bore(80.0, f64::NAN), seatpost_shaft()).unwrap_err();
+        assert!(err.to_string().contains("not a finite number"));
     }
 
     #[test]
@@ -473,20 +765,20 @@ mod tests {
 
     #[test]
     fn rejects_a_cycle_away_from_the_base() {
-        // Both joints use pairs that `permitted_families` allows, so the cycle is the only defect.
+        // Both joints use pairs that `motion_for` accepts, so the cycle is the only defect.
         let links = vec![
             link("frame", &[(FeatureName::Collar, FeatureKind::Landmark)]),
             link(
                 "a",
                 &[
-                    (FeatureName::BarClamp, FeatureKind::BarClamp),
+                    (FeatureName::HeadTubeBottom, head_tube_bottom()),
                     (FeatureName::SeatpostShaftBottom, seatpost_shaft()),
                 ],
             ),
             link(
                 "b",
                 &[
-                    (FeatureName::HandlebarClamp, FeatureKind::ClampedBar),
+                    (FeatureName::LowerCupHeadTubeSeat, cup_in_bore()),
                     (FeatureName::Collar, seat_tube_bore()),
                 ],
             ),
@@ -494,8 +786,8 @@ mod tests {
         let joints = vec![
             fixed(
                 "a_to_b",
-                attach("a", FeatureName::BarClamp),
-                attach("b", FeatureName::HandlebarClamp),
+                attach("a", FeatureName::HeadTubeBottom),
+                attach("b", FeatureName::LowerCupHeadTubeSeat),
             ),
             insertion(
                 "b_to_a",
@@ -509,37 +801,16 @@ mod tests {
 
     #[test]
     fn rejects_a_child_with_two_parents() {
-        let (mut links, mut joints) = frame_and_seatpost();
-        links.push(link(
-            "other_post",
-            &[
-                (FeatureName::SeatpostShaftBottom, seatpost_shaft()),
-                (FeatureName::SeatpostCradle, rail_cradle()),
-            ],
-        ));
-        links.push(link(
-            "saddle",
-            &[(FeatureName::SaddleRails, saddle_rails())],
-        ));
+        let (links, mut joints) = frame_and_seatpost();
         joints.push(insertion(
             "second_insertion",
             attach("frame", FeatureName::Collar),
-            attach("other_post", FeatureName::SeatpostShaftBottom),
-        ));
-        joints.push(fixed(
-            "seatpost_to_saddle",
-            attach("seatpost", FeatureName::SeatpostCradle),
-            attach("saddle", FeatureName::SaddleRails),
-        ));
-        joints.push(fixed(
-            "other_post_to_saddle",
-            attach("other_post", FeatureName::SeatpostCradle),
-            attach("saddle", FeatureName::SaddleRails),
+            attach("seatpost", FeatureName::SeatpostShaftBottom),
         ));
         let err = build_tree(links, joints).unwrap_err();
         assert!(
             err.to_string()
-                .contains("saddle has more than one parent joint")
+                .contains("seatpost has more than one parent joint")
         );
     }
 
@@ -572,17 +843,51 @@ mod tests {
         let links = vec![link(
             "frame",
             &[
-                (FeatureName::BarClamp, FeatureKind::BarClamp),
-                (FeatureName::HandlebarClamp, FeatureKind::ClampedBar),
+                (FeatureName::HeadTubeBottom, head_tube_bottom()),
+                (FeatureName::LowerCupHeadTubeSeat, cup_in_bore()),
             ],
         )];
         let joints = vec![fixed(
             "loop",
-            attach("frame", FeatureName::BarClamp),
-            attach("frame", FeatureName::HandlebarClamp),
+            attach("frame", FeatureName::HeadTubeBottom),
+            attach("frame", FeatureName::LowerCupHeadTubeSeat),
         )];
         let err = build_tree(links, joints).unwrap_err();
         assert!(err.to_string().contains("connects link frame to itself"));
+    }
+
+    #[test]
+    fn rejects_the_saddle_clamp_and_the_bar_clamp() {
+        // A fixed joint would line up axes that point different ways, so these pairs
+        // wait for a revolute joint that sets the angle between them.
+        let saddle = build_tree(
+            vec![
+                link("seatpost", &[(FeatureName::SeatpostCradle, rail_cradle())]),
+                link("saddle", &[(FeatureName::SaddleRails, saddle_rails())]),
+            ],
+            vec![fixed(
+                "saddle_clamp",
+                attach("seatpost", FeatureName::SeatpostCradle),
+                attach("saddle", FeatureName::SaddleRails),
+            )],
+        );
+        assert!(saddle.unwrap_err().to_string().contains("cannot connect"));
+
+        let bar = build_tree(
+            vec![
+                link("stem", &[(FeatureName::BarClamp, FeatureKind::BarClamp)]),
+                link(
+                    "bar",
+                    &[(FeatureName::HandlebarClamp, FeatureKind::ClampedBar)],
+                ),
+            ],
+            vec![fixed(
+                "bar_clamp",
+                attach("stem", FeatureName::BarClamp),
+                attach("bar", FeatureName::HandlebarClamp),
+            )],
+        );
+        assert!(bar.unwrap_err().to_string().contains("cannot connect"));
     }
 
     #[test]
@@ -623,32 +928,186 @@ mod tests {
         assert!(err.to_string().contains("seat_insertion is listed twice"));
     }
 
-    #[test]
-    fn rejects_inverted_or_non_finite_limits() {
-        let attachment = || attach("frame", FeatureName::Collar);
-        let inverted = Joint::new(
-            "inverted",
-            attachment(),
-            attachment(),
-            JointKind::Revolute {
-                min: Deg(10.0),
-                max: Deg(-10.0),
-                role: JointRole::Passive,
-            },
+    fn posed_link(name: &str, features: &[(FeatureName, Pose<PartLocal>, FeatureKind)]) -> Link {
+        let features = Features::new(
+            features
+                .iter()
+                .map(|&(name, pose, kind)| Feature { name, pose, kind })
+                .collect(),
         );
-        assert!(inverted.is_err());
+        Link::new(name, features).expect("test link name is non-empty")
+    }
 
-        let infinite = Joint::new(
-            "infinite",
-            attachment(),
-            attachment(),
-            JointKind::Prismatic {
-                min: Mm(0.0),
-                max: Mm(f64::INFINITY),
-                role: JointRole::Active,
-            },
+    fn pose(x: f64, y: f64, heading_deg: f64) -> Pose<PartLocal> {
+        Pose::new(Point::new(Mm(x), Mm(y)), Heading::new(Deg(heading_deg)))
+    }
+
+    /// A frame with a seat tube bore at `collar` and a seatpost with its shaft bottom
+    /// at `shaft`, joined by the `insertion` joint. Both poses are in their own links.
+    fn frame_and_seatpost_tree(collar: Pose<PartLocal>, shaft: Pose<PartLocal>) -> Tree {
+        build_tree(
+            vec![
+                posed_link("frame", &[(FeatureName::Collar, collar, seat_tube_bore())]),
+                posed_link(
+                    "seatpost",
+                    &[(FeatureName::SeatpostShaftBottom, shaft, seatpost_shaft())],
+                ),
+            ],
+            vec![insertion(
+                "seat_insertion",
+                attach("frame", FeatureName::Collar),
+                attach("seatpost", FeatureName::SeatpostShaftBottom),
+            )],
+        )
+        .expect("frame and seatpost tree is valid")
+    }
+
+    fn insertion_config(distance: f64) -> Configuration {
+        Configuration::new(vec![(
+            "seat_insertion".into(),
+            JointValue::Distance(Mm(distance)),
+        )])
+        .expect("test configuration is valid")
+    }
+
+    fn assert_point_near(actual: Point<PartLocal>, x: f64, y: f64) {
+        let dx = actual.x().0 - x;
+        let dy = actual.y().0 - y;
+        assert!(
+            dx.abs() < 1e-9 && dy.abs() < 1e-9,
+            "expected ({x}, {y}), got ({}, {})",
+            actual.x().0,
+            actual.y().0
         );
-        assert!(infinite.is_err());
+    }
+
+    #[test]
+    fn insertion_slides_the_post_into_the_bore() {
+        // The bore's +X points out of the tube, so inserting the post moves it along -X.
+        let tree = frame_and_seatpost_tree(pose(0.0, 0.0, 0.0), pose(0.0, 0.0, 0.0));
+        let placement = place(&tree, &insertion_config(150.0)).expect("placement succeeds");
+        let seatpost = placement
+            .link_in_base("seatpost")
+            .expect("seatpost is placed");
+        assert_point_near(seatpost.apply_point(Point::origin()), -150.0, 0.0);
+    }
+
+    #[test]
+    fn a_bore_pointing_up_takes_the_post_downward() {
+        let tree = frame_and_seatpost_tree(pose(0.0, 0.0, 90.0), pose(0.0, 0.0, 0.0));
+        let placement = place(&tree, &insertion_config(150.0)).expect("placement succeeds");
+        let seatpost = placement
+            .link_in_base("seatpost")
+            .expect("seatpost is placed");
+        assert_point_near(seatpost.apply_point(Point::origin()), 0.0, -150.0);
+    }
+
+    #[test]
+    fn the_child_feature_lands_on_the_parent_feature_plus_the_motion() {
+        // The shaft bottom is offset 30 mm along the post's own +Y. Wherever the post
+        // is inserted, that offset point is the one that moves into the bore.
+        let tree = frame_and_seatpost_tree(pose(0.0, 0.0, 0.0), pose(0.0, 30.0, 0.0));
+        let placement = place(&tree, &insertion_config(100.0)).expect("placement succeeds");
+        let seatpost = placement
+            .link_in_base("seatpost")
+            .expect("seatpost is placed");
+        assert_point_near(
+            seatpost.apply_point(Point::new(Mm(0.0), Mm(30.0))),
+            -100.0,
+            0.0,
+        );
+    }
+
+    #[test]
+    fn base_link_is_placed_at_the_identity() {
+        let tree = frame_and_seatpost_tree(pose(0.0, 0.0, 0.0), pose(0.0, 0.0, 0.0));
+        let placement = place(&tree, &insertion_config(150.0)).expect("placement succeeds");
+        let frame = placement.link_in_base("frame").expect("base is placed");
+        assert_point_near(frame.apply_point(Point::new(Mm(7.0), Mm(-3.0))), 7.0, -3.0);
+    }
+
+    #[test]
+    fn placement_rejects_bad_configurations() {
+        let tree = frame_and_seatpost_tree(pose(0.0, 0.0, 0.0), pose(0.0, 0.0, 0.0));
+
+        let missing = place(&tree, &Configuration::default());
+        assert!(
+            missing
+                .unwrap_err()
+                .to_string()
+                .contains("has no configured value")
+        );
+
+        let wrong_kind = Configuration::new(vec![(
+            "seat_insertion".into(),
+            JointValue::Angle(Deg(10.0)),
+        )])
+        .expect("test configuration is valid");
+        assert!(
+            place(&tree, &wrong_kind)
+                .unwrap_err()
+                .to_string()
+                .contains("wrong kind of value")
+        );
+
+        // The derived range is 100 to 270 mm.
+        for outside in [99.0, 271.0] {
+            assert!(
+                place(&tree, &insertion_config(outside))
+                    .unwrap_err()
+                    .to_string()
+                    .contains("outside its limits")
+            );
+        }
+
+        let unknown = Configuration::new(vec![
+            ("seat_insertion".into(), JointValue::Distance(Mm(150.0))),
+            ("stem_reach".into(), JointValue::Distance(Mm(10.0))),
+        ])
+        .expect("test configuration is valid");
+        assert!(
+            place(&tree, &unknown)
+                .unwrap_err()
+                .to_string()
+                .contains("stem_reach")
+        );
+
+        assert!(
+            Configuration::new(vec![
+                ("seat_insertion".into(), JointValue::Distance(Mm(150.0))),
+                ("seat_insertion".into(), JointValue::Distance(Mm(160.0))),
+            ])
+            .unwrap_err()
+            .to_string()
+            .contains("given a value twice")
+        );
+    }
+
+    #[test]
+    fn placement_refuses_a_passive_joint() {
+        let tree = build_tree(
+            vec![
+                link("frame", &[(FeatureName::Collar, seat_tube_bore())]),
+                link(
+                    "seatpost",
+                    &[(FeatureName::SeatpostShaftBottom, seatpost_shaft())],
+                ),
+            ],
+            vec![
+                Joint::new(
+                    "post_sag",
+                    attach("frame", FeatureName::Collar),
+                    attach("seatpost", FeatureName::SeatpostShaftBottom),
+                    JointKind::Prismatic {
+                        role: JointRole::Passive,
+                    },
+                )
+                .expect("test joint is valid"),
+            ],
+        )
+        .expect("tree is valid");
+        let err = place(&tree, &Configuration::default()).unwrap_err();
+        assert!(err.to_string().contains("is passive"));
     }
 
     #[test]

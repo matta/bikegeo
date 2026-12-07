@@ -14,7 +14,7 @@
 //! 10. `bike`
 //! 11. `reach`
 //! 12. `scene`
-//! 13. `tree` (layer 2 kinematic tree; uses `features`, `error`, `units`)
+//! 13. `tree` (kinematic tree; uses `features`, `error`, `units`)
 //!
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
