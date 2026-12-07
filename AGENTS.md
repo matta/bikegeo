@@ -22,6 +22,11 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 - **Distinguish `direction`, `orientation`, and `axis`:**
   - **Direction and orientation:** a *direction* is which way something points or moves, and its sign matters (up the steerer vs. down the steerer). An *orientation* is how a part is turned (set by its local `+X` direction). A **heading** (`pose.Heading`) is a direction given as an angle in degrees in a specific coordinate system.
   - **Axis:** a line through a particular point, such as the seat axis through BB or an oval's major axis through its center. When no position is involved, say direction or orientation instead.
+- **Put documentation as close to the code as it fits:**
+  - **Code and tests:** express behavior and enforceable invariants here; never mirror them in prose.
+  - **Doc comments (item, module/package, crate):** record settled contracts, boundaries, and non-obvious "why" at the narrowest code scope that owns them.
+  - **`docs/`:** hold what has no single code home—project goals, cross-package or cross-crate design rationale, pre-code specs and active plans, and domain provenance. When planned work lands, move local details down into code and doc comments.
+  - **`AGENTS.md`:** reserve for rules, terminology, and bans every session needs in context—not design specs or plans.
 - **One home for each package comment:** put it in `<pkg>.go` when that file exists, otherwise in `doc.go`; never create both.
 - **File-level comments:** start each non-test `.go` file with a detached comment saying what the file holds and why it exists, unless its package comment already does. Explain; don't list exported identifiers. Put longer notes on how the file's pieces fit together after the imports.
 
