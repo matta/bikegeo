@@ -11,7 +11,7 @@
 //! any adjustment setting; they describe the part itself.
 
 use crate::geometry::{PartLocal, Pose};
-use crate::standards::LowerBore;
+use crate::standards::{LowerBore, Steerer};
 use crate::units::Mm;
 
 /// Which feature of a part this is.
@@ -27,6 +27,10 @@ pub enum FeatureName {
     HeadTubeTop,
     /// Frame: the bottom of the head tube, `+X` down the steering axis.
     HeadTubeBottom,
+    /// Fork: the crown race on the steering axis, `+X` down the steering axis.
+    CrownRace,
+    /// Fork: the front axle, unloaded, `+X` down the steering axis.
+    FrontAxle,
     /// Stem: the bottom of the steerer clamp, on the steerer axis, `+X` up the steerer.
     SteererClamp,
     /// Stem: the handlebar clamp center, `+X` along the stem's extension.
@@ -45,6 +49,8 @@ pub enum FeatureKind {
         min_insertion: Mm,
         max_insertion: Mm,
     },
+    /// Seats on a lower headset cup, with a steerer of this standard above it.
+    CrownRace { steerer: Steerer },
     /// Seats an upper headset around the steerer.
     UpperHeadset,
     /// Takes a lower headset cup of this bore.

@@ -75,4 +75,9 @@ impl<T> Sourced<T> {
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Sourced<U> {
         Sourced::new(f(self.value), self.provenance, self.source)
     }
+
+    /// [`Sourced::map`] with a conversion that can fail, such as a validating constructor.
+    pub fn try_map<U, E>(self, f: impl FnOnce(T) -> Result<U, E>) -> Result<Sourced<U>, E> {
+        Ok(Sourced::new(f(self.value)?, self.provenance, self.source))
+    }
 }

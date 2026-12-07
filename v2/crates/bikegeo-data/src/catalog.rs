@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use bikegeo_core::parts::{
-    Fork, Frame, FrameChart, FrameSpec, LowerCup, ReachDimension, Saddle, SaddleDimensions,
-    SeatTubeDimension, Seatpost, Stem, StemSpec,
+    Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCup, ReachDimension, Saddle,
+    SaddleDimensions, SeatTubeDimension, Seatpost, Stem, StemSpec,
 };
 use bikegeo_core::provenance::Sourced;
 use bikegeo_core::units::{Deg, Mm, SagPct};
@@ -303,15 +303,15 @@ impl Catalog {
                     rake_mm,
                     steerer,
                 } => {
-                    let v = |field: &str, r: &SourcedRecord| -> Result<Mm, DataError> {
-                        Ok(Mm(sources.resolve(&format!("fork {id} {field}"), r)?.value))
+                    let mm = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
+                        Ok(sources.resolve(&format!("fork {id} {field}"), r)?.map(Mm))
                     };
-                    let fork = Fork::rigid(
-                        v("static_a2c_mm", &static_a2c_mm)?,
-                        v("rake_mm", &rake_mm)?,
+                    let spec = ForkSpec::rigid(
+                        mm("static_a2c_mm", &static_a2c_mm)?,
+                        mm("rake_mm", &rake_mm)?,
                         parse_steerer(&steerer)?,
                     )?;
-                    (id, name, fork)
+                    (id, name, Fork::from_spec(spec))
                 }
                 ForkRecord::Suspension {
                     id,
@@ -322,17 +322,17 @@ impl Catalog {
                     sag_pct,
                     steerer,
                 } => {
-                    let v = |field: &str, r: &SourcedRecord| -> Result<f64, DataError> {
-                        Ok(sources.resolve(&format!("fork {id} {field}"), r)?.value)
+                    let v = |field: &str, r: &SourcedRecord| {
+                        sources.resolve(&format!("fork {id} {field}"), r)
                     };
-                    let fork = Fork::suspension(
-                        Mm(v("static_a2c_mm", &static_a2c_mm)?),
-                        Mm(v("rake_mm", &rake_mm)?),
-                        Mm(v("travel_mm", &travel_mm)?),
-                        SagPct::new(v("sag_pct", &sag_pct)?)?,
+                    let spec = ForkSpec::suspension(
+                        v("static_a2c_mm", &static_a2c_mm)?.map(Mm),
+                        v("rake_mm", &rake_mm)?.map(Mm),
+                        v("travel_mm", &travel_mm)?.map(Mm),
+                        v("sag_pct", &sag_pct)?.try_map(SagPct::new)?,
                         parse_steerer(&steerer)?,
                     )?;
-                    (id, name, fork)
+                    (id, name, Fork::from_spec(spec))
                 }
             };
             if forks

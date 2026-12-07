@@ -1,10 +1,10 @@
-//! Catalog frames keep each chart's published form and per-value provenance.
+//! Catalog parts keep each spec's published form and per-value provenance.
 
 use std::path::Path;
 
 use bikegeo_core::parts::{ReachDimension, SeatTubeDimension};
 use bikegeo_core::provenance::Provenance;
-use bikegeo_core::units::Mm;
+use bikegeo_core::units::{Mm, SagPct};
 use bikegeo_data::Catalog;
 
 #[test]
@@ -46,4 +46,26 @@ fn seven_rev2_chart_keeps_published_forms_and_provenance() {
     assert_eq!(chart.min_frame_insertion.value, Mm(0.0));
     assert_eq!(chart.min_frame_insertion.provenance, Provenance::Assumed);
     assert_eq!(chart.min_frame_insertion.source, None);
+}
+
+#[test]
+fn sid_fork_keeps_measured_a2c_and_assumed_sag() {
+    let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let spec = catalog.fork("sid_d1_110_sag15").unwrap().spec();
+    let source = |id: Option<_>| id.map(|id| catalog.sources.get(id).id.as_str());
+
+    assert_eq!(spec.static_a2c().value, Mm(514.5));
+    assert_eq!(spec.static_a2c().provenance, Provenance::Measured);
+    assert_eq!(
+        source(spec.static_a2c().source),
+        Some("fenrir-survey-2026-11-30")
+    );
+    assert_eq!(spec.rake().provenance, Provenance::Published);
+
+    let suspension = spec.sag().expect("SID is a suspension fork");
+    assert_eq!(suspension.travel.provenance, Provenance::Published);
+    assert_eq!(suspension.sag.value, SagPct::new(15.0).unwrap());
+    assert_eq!(suspension.sag.provenance, Provenance::Assumed);
+    assert_eq!(source(suspension.sag.source), Some("rockshox-sid-d1"));
 }

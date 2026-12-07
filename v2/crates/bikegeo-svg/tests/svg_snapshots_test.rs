@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use bikegeo_core::bike::Frameset;
-use bikegeo_core::parts::{Steerer, frame, stem};
+use bikegeo_core::parts::{Steerer, fork, frame, stem};
 use bikegeo_core::reach::FramesetReach;
 use bikegeo_core::scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
@@ -269,6 +269,21 @@ fn frame_feature_view_snapshot() {
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/frame_features.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn fork_feature_view_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let fork = catalog.fork("sid_d1_110_sag15").unwrap();
+    let svg = render_feature_view(
+        "RockShox SID D1 110 mm fork (catalog)",
+        &fork::features(&fork.spec()),
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/fork_features.svg"),
         &svg,
     );
 }

@@ -3,7 +3,7 @@ use std::path::Path;
 use bikegeo_core::bike::{Frameset, StaticTransfer};
 use bikegeo_core::fit::{FitTarget, GripOval};
 use bikegeo_core::geometry::{DynamicWorld, Heading, Point, StaticWorld, Vector};
-use bikegeo_core::parts::{Fork, Handlebar, LowerCup};
+use bikegeo_core::parts::{Fork, ForkSpec, Handlebar, LowerCup};
 use bikegeo_core::units::{Deg, Mm, SagPct};
 use serde::Deserialize;
 
@@ -169,15 +169,20 @@ impl RiderFit {
             parse_cup_standard(&s.lower_cup.standard)?,
             Mm(v("lower_cup stack_mm", &s.lower_cup.stack_mm)?),
         )?;
-        let fork = match &s.fork {
+        let sourced = |field: &str, r: &SourcedRecord| {
+            catalog
+                .sources
+                .resolve(&format!("survey session {} {field}", s.date), r)
+        };
+        let fork_spec = match &s.fork {
             SurveyForkRecord::Rigid {
                 static_a2c_mm,
                 rake_mm,
                 steerer,
                 ..
-            } => Fork::rigid(
-                Mm(v("fork static_a2c_mm", static_a2c_mm)?),
-                Mm(v("fork rake_mm", rake_mm)?),
+            } => ForkSpec::rigid(
+                sourced("fork static_a2c_mm", static_a2c_mm)?.map(Mm),
+                sourced("fork rake_mm", rake_mm)?.map(Mm),
                 parse_steerer(steerer)?,
             )?,
             SurveyForkRecord::Suspension {
@@ -189,25 +194,28 @@ impl RiderFit {
                 steerer,
                 ..
             } => {
-                let travel = v("fork travel_mm", travel_mm)?;
+                let travel = sourced("fork travel_mm", travel_mm)?;
                 let pct = match (seated_sag_mm, sag_pct) {
-                    (Some(mm), None) => v("fork seated_sag_mm", mm)? / travel * 100.0,
-                    (None, Some(pct)) => v("fork sag_pct", pct)?,
+                    (Some(mm), None) => {
+                        sourced("fork seated_sag_mm", mm)?.map(|mm| mm / travel.value * 100.0)
+                    }
+                    (None, Some(pct)) => sourced("fork sag_pct", pct)?,
                     _ => {
                         return Err(DataError::Schema(
                             "survey fork must specify either seated_sag_mm or sag_pct".into(),
                         ));
                     }
                 };
-                Fork::suspension(
-                    Mm(v("fork static_a2c_mm", static_a2c_mm)?),
-                    Mm(v("fork rake_mm", rake_mm)?),
-                    Mm(travel),
-                    SagPct::new(pct)?,
+                ForkSpec::suspension(
+                    sourced("fork static_a2c_mm", static_a2c_mm)?.map(Mm),
+                    sourced("fork rake_mm", rake_mm)?.map(Mm),
+                    travel.map(Mm),
+                    pct.try_map(SagPct::new)?,
                     parse_steerer(steerer)?,
                 )?
             }
         };
+        let fork = Fork::from_spec(fork_spec);
 
         let frameset = Frameset::mate(
             frame,
