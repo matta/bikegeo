@@ -10,5 +10,5 @@ pub use frame::{
     Frame, FrameChart, FrameDimensions, FrameSpec, LowerBore, LowerCup, LowerCupStandard,
     ReachDimension, SeatTubeDimension, Steerer, check_shis,
 };
-pub use seatpost::Seatpost;
+pub use seatpost::{Seatpost, SeatpostSag, SeatpostSpec};
 pub use stem::{Stem, StemSpec};

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use bikegeo_core::bike::Frameset;
-use bikegeo_core::parts::{Steerer, fork, frame, stem};
+use bikegeo_core::parts::{Steerer, fork, frame, seatpost, stem};
 use bikegeo_core::reach::FramesetReach;
 use bikegeo_core::scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
@@ -284,6 +284,23 @@ fn fork_feature_view_snapshot() {
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/fork_features.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn seatpost_feature_view_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let post = catalog
+        .seatpost("redshift_shockstop_pro_drop_best")
+        .unwrap();
+    let svg = render_feature_view(
+        "Redshift ShockStop PRO + FAIR Drop Best seatpost (catalog)",
+        &seatpost::features(&post.spec()),
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/seatpost_features.svg"),
         &svg,
     );
 }

@@ -69,3 +69,29 @@ fn sid_fork_keeps_measured_a2c_and_assumed_sag() {
     assert_eq!(suspension.sag.provenance, Provenance::Assumed);
     assert_eq!(source(suspension.sag.source), Some("rockshox-sid-d1"));
 }
+
+#[test]
+fn drop_best_post_keeps_bench_measurements_and_derived_sag() {
+    let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let spec = catalog
+        .seatpost("redshift_shockstop_pro_drop_best")
+        .unwrap()
+        .spec();
+    let source = |id: Option<_>| id.map(|id| catalog.sources.get(id).id.as_str());
+
+    assert_eq!(spec.total_length().value, Mm(357.0));
+    assert_eq!(spec.total_length().provenance, Provenance::Measured);
+    assert_eq!(
+        source(spec.total_length().source),
+        Some("redshift-drop-best-bench")
+    );
+    assert_eq!(spec.setback().provenance, Provenance::Derived);
+    assert_eq!(spec.min_insertion().provenance, Provenance::Derived);
+    assert_eq!(spec.max_insertion().provenance, Provenance::Published);
+
+    let sag = spec.sag().expect("ShockStop is a linkage post");
+    assert_eq!(sag.along_shaft.value, Mm(-4.3));
+    assert_eq!(sag.along_shaft.provenance, Provenance::Derived);
+    assert_eq!(source(sag.rearward.source), Some("redshift-shockstop-pro"));
+}

@@ -692,6 +692,16 @@ fn feature_kind_label(kind: FeatureKind) -> String {
             "seat tube bore, insert {:.0}-{:.0} mm",
             min_insertion.0, max_insertion.0
         ),
+        FeatureKind::SeatpostShaft {
+            min_insertion,
+            max_insertion,
+        } => format!(
+            "seatpost shaft, insert {:.0}-{:.0} mm",
+            min_insertion.0, max_insertion.0
+        ),
+        FeatureKind::RailCradle { clamp_length } => {
+            format!("rail cradle, {:.0} mm clamp", clamp_length.0)
+        }
         FeatureKind::CrownRace { steerer } => format!("crown race, {steerer:?} steerer"),
         FeatureKind::UpperHeadset => "upper headset".to_string(),
         FeatureKind::LowerHeadsetBore { bore } => format!("lower headset bore, {bore:?}"),

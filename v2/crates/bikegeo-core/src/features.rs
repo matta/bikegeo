@@ -31,6 +31,10 @@ pub enum FeatureName {
     CrownRace,
     /// Fork: the front axle, unloaded, `+X` down the steering axis.
     FrontAxle,
+    /// Seatpost: the bottom of the shaft, `+X` up the shaft.
+    SeatpostShaftBottom,
+    /// Seatpost: the rail cradle, unloaded, `+X` up the shaft.
+    SeatpostCradle,
     /// Stem: the bottom of the steerer clamp, on the steerer axis, `+X` up the steerer.
     SteererClamp,
     /// Stem: the handlebar clamp center, `+X` along the stem's extension.
@@ -49,6 +53,13 @@ pub enum FeatureKind {
         min_insertion: Mm,
         max_insertion: Mm,
     },
+    /// Slides into a seat tube bore, inserted between these depths above its pose.
+    SeatpostShaft {
+        min_insertion: Mm,
+        max_insertion: Mm,
+    },
+    /// Clamps saddle rails over this length.
+    RailCradle { clamp_length: Mm },
     /// Seats on a lower headset cup, with a steerer of this standard above it.
     CrownRace { steerer: Steerer },
     /// Seats an upper headset around the steerer.

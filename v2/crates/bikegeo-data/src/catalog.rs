@@ -3,7 +3,7 @@ use std::path::Path;
 
 use bikegeo_core::parts::{
     Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCup, ReachDimension, Saddle,
-    SaddleDimensions, SeatTubeDimension, Seatpost, Stem, StemSpec,
+    SaddleDimensions, SeatTubeDimension, Seatpost, SeatpostSpec, Stem, StemSpec,
 };
 use bikegeo_core::provenance::Sourced;
 use bikegeo_core::units::{Deg, Mm, SagPct};
@@ -355,19 +355,19 @@ impl Catalog {
                     setback_mm,
                     rail_clamp_length_mm,
                 } => {
-                    let v = |field: &str, r: &SourcedRecord| -> Result<Mm, DataError> {
-                        Ok(Mm(sources
+                    let v = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
+                        Ok(sources
                             .resolve(&format!("seatpost {id} {field}"), r)?
-                            .value))
+                            .map(Mm))
                     };
-                    let post = Seatpost::rigid(
+                    let post = SeatpostSpec::rigid(
                         v("total_length_mm", &total_length_mm)?,
                         v("min_insertion_mm", &min_insertion_mm)?,
                         v("max_insertion_mm", &max_insertion_mm)?,
                         v("setback_mm", &setback_mm)?,
                         v("rail_clamp_length_mm", &rail_clamp_length_mm)?,
                     )?;
-                    (id, name, post)
+                    (id, name, Seatpost::from_spec(post))
                 }
                 SeatpostRecord::Linkage {
                     id,
@@ -380,12 +380,12 @@ impl Catalog {
                     sag_along_shaft_mm,
                     sag_rearward_mm,
                 } => {
-                    let v = |field: &str, r: &SourcedRecord| -> Result<Mm, DataError> {
-                        Ok(Mm(sources
+                    let v = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
+                        Ok(sources
                             .resolve(&format!("seatpost {id} {field}"), r)?
-                            .value))
+                            .map(Mm))
                     };
-                    let post = Seatpost::linkage(
+                    let post = SeatpostSpec::linkage(
                         v("total_length_mm", &total_length_mm)?,
                         v("min_insertion_mm", &min_insertion_mm)?,
                         v("max_insertion_mm", &max_insertion_mm)?,
@@ -394,7 +394,7 @@ impl Catalog {
                         v("sag_along_shaft_mm", &sag_along_shaft_mm)?,
                         v("sag_rearward_mm", &sag_rearward_mm)?,
                     )?;
-                    (id, name, post)
+                    (id, name, Seatpost::from_spec(post))
                 }
             };
             if seatposts
