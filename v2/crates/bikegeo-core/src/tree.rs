@@ -267,6 +267,15 @@ impl Tree {
 /// with more than one parent joint; anything other than exactly one base link;
 /// and links that do not all hang from the base (which also catches cycles among
 /// links that have no path to the base).
+///
+/// It checks how parts connect, not whether the parts themselves or the build as a
+/// whole make sense:
+///
+/// - A part's own dimensions are checked where the part is built, before its
+///   features reach the tree.
+/// - Which parts make up a build, such as one seatpost per seat tube, belongs to the
+///   code that picks the parts. Several children may attach at one feature, as a
+///   steerer carries spacers, a stem, and a top cap.
 pub fn build_tree(links: Vec<Link>, joints: Vec<Joint>) -> Result<Tree, BikeError> {
     if links.is_empty() {
         return Err(BikeError::InvalidInput(

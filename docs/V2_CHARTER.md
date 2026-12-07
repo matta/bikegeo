@@ -95,7 +95,7 @@ The target splits into three layers. Each has one job, and the sections below de
   - **Features:** named feature poses, each with a kind and interface data, in the part's local space.
   - **Sketch:** outline primitives in part-local space. Drawing data stays separate from features so geometry never depends on how a part is drawn.
 - **Layer 2 data:**
-  - **Tree:** one build's links and joints. A link is a rigid body (a part, or a sub-body of one); a joint connects a parent link's feature to a child link's feature, with a kind, limits, and an active or passive role. Choosing among catalog options (stems, posts, forks, sizes) means building several trees, not widening one.
+  - **Tree:** one build's links and joints. A link is a rigid body (a part, or a sub-body of one); a joint connects a parent link's feature to a child link's feature, with a kind, limits, and an active or passive role. Choosing among catalog options (stems, posts, forks, sizes) means building several trees, not widening one. The code that makes those choices also decides which parts make up a build, such as one seatpost per frame; the tree checks only how its parts connect.
   - **Configuration:** one value per active joint; it is the rider's choice within one tree. Today's `BuildSettings`.
   - **Load:** the values of the passive joints (fork sag, post sag, and later shock stroke) for one load case.
   - **Placement:** link name to world transform, the output of forward kinematics, tagged with its load case.
