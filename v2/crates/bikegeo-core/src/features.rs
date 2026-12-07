@@ -50,7 +50,9 @@ pub enum FeatureName {
     /// Lower cup: where the fork's crown race seats, `+X` down the steering axis.
     LowerCupCrownRaceSeat,
     /// Stem: the bottom of the steerer clamp, on the steerer axis, `+X` up the steerer.
-    SteererClamp,
+    SteererClampBottom,
+    /// Stem: the top of the steerer clamp, on the steerer axis, `+X` up the steerer.
+    SteererClampTop,
     /// Stem: the handlebar clamp center, `+X` along the stem's extension.
     BarClamp,
 }
@@ -92,6 +94,8 @@ pub enum FeatureKind {
     SteererClamp { clamp_height: Mm },
     /// Clamps a handlebar.
     BarClamp,
+    /// Seats spacers or a top cap above it, around the steerer.
+    SpacerSeat,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -147,7 +151,7 @@ mod tests {
     #[test]
     fn get_finds_a_feature_by_name() {
         let features = Features::new(vec![
-            feature(FeatureName::SteererClamp),
+            feature(FeatureName::SteererClampBottom),
             feature(FeatureName::BarClamp),
         ]);
         assert_eq!(
@@ -169,6 +173,6 @@ mod tests {
     #[test]
     #[should_panic(expected = "no feature")]
     fn missing_feature_panics() {
-        Features::new(vec![feature(FeatureName::BarClamp)]).get(FeatureName::SteererClamp);
+        Features::new(vec![feature(FeatureName::BarClamp)]).get(FeatureName::SteererClampBottom);
     }
 }

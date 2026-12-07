@@ -683,6 +683,7 @@ fn feature_kind_label(kind: FeatureKind) -> String {
             format!("steerer clamp, {:.1} mm tall", clamp_height.0)
         }
         FeatureKind::BarClamp => "bar clamp".to_string(),
+        FeatureKind::SpacerSeat => "spacer seat".to_string(),
         FeatureKind::Axle => "axle".to_string(),
         FeatureKind::Landmark => "landmark".to_string(),
         FeatureKind::SeatTubeBore {

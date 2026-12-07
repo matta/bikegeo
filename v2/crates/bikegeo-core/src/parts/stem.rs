@@ -64,7 +64,7 @@ impl StemSpec {
     }
 }
 
-/// The stem's steerer clamp and bar clamp.
+/// The stem's steerer clamp bottom and top, and its bar clamp.
 pub fn features(spec: &StemSpec) -> Features {
     let clamp_height = spec.clamp_height.value;
     let bar_clamp = Pose::<PartLocal>::new(
@@ -74,9 +74,14 @@ pub fn features(spec: &StemSpec) -> Features {
     .advance(spec.length.value);
     Features::new(vec![
         Feature {
-            name: FeatureName::SteererClamp,
+            name: FeatureName::SteererClampBottom,
             pose: Pose::new(Point::origin(), Heading::new(Deg(90.0))),
             kind: FeatureKind::SteererClamp { clamp_height },
+        },
+        Feature {
+            name: FeatureName::SteererClampTop,
+            pose: Pose::new(Point::new(Mm::ZERO, clamp_height), Heading::new(Deg(90.0))),
+            kind: FeatureKind::SpacerSeat,
         },
         Feature {
             name: FeatureName::BarClamp,
@@ -99,7 +104,7 @@ impl Stem {
     pub fn from_spec(spec: StemSpec) -> Self {
         let f = features(&spec);
         let steerer_clamp = Transform::<PartLocal, PartLocal>::from_origin_pose(
-            f.get(FeatureName::SteererClamp).pose,
+            f.get(FeatureName::SteererClampBottom).pose,
         );
         let bar_clamp = steerer_clamp
             .inverse()
@@ -173,13 +178,26 @@ mod tests {
     #[test]
     fn steerer_clamp_carries_its_clamp_height() {
         let f = features(&spec(80.0, 6.0));
-        let clamp = f.get(FeatureName::SteererClamp);
+        let clamp = f.get(FeatureName::SteererClampBottom);
         assert_eq!(clamp.pose.origin(), Point::origin());
         assert_eq!(
             clamp.kind,
             FeatureKind::SteererClamp {
                 clamp_height: Mm(40.0)
             }
+        );
+    }
+
+    #[test]
+    fn steerer_clamp_top_sits_the_clamp_height_above_the_bottom() {
+        let f = features(&spec(80.0, 6.0));
+        let bottom = f.get(FeatureName::SteererClampBottom).pose;
+        let top = f.get(FeatureName::SteererClampTop).pose;
+        assert_eq!(top.origin(), Point::new(Mm::ZERO, Mm(40.0)));
+        assert_eq!(top.heading(), bottom.heading());
+        assert_eq!(
+            f.get(FeatureName::SteererClampTop).kind,
+            FeatureKind::SpacerSeat
         );
     }
 
