@@ -1,0 +1,248 @@
+use std::path::Path;
+
+use bikegeo_core::bike::{Frameset, StaticTransfer};
+use bikegeo_core::fit::{FitTarget, GripOval};
+use bikegeo_core::geometry::{DynamicWorld, Heading, Point, StaticWorld, Vector};
+use bikegeo_core::parts::{Fork, Handlebar, LowerCup};
+use bikegeo_core::units::{Deg, Mm, SagPct};
+use serde::Deserialize;
+
+use crate::catalog::Catalog;
+use crate::error::DataError;
+use crate::parse::{LowerCupRecord, parse_cup_standard, parse_steerer, read_toml};
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RiderFitFile {
+    survey_session: SurveySessionRecord,
+    grip_oval: GripOvalRecord,
+    trials: Vec<TrialRecord>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SurveySessionRecord {
+    date: String,
+    frame_id: String,
+    size: String,
+    seatpost_id: String,
+    wheel_radius_mm: f64,
+    static_brp_mm: [f64; 2],
+    static_grip_mm: [f64; 2],
+    static_clamp_to_grip_mm: [f64; 2],
+    handlebar_id: String,
+    handlebar_name: String,
+    lower_cup: LowerCupRecord,
+    fork: SurveyForkRecord,
+    sigma_mm: SigmaRecord,
+    #[allow(dead_code)]
+    provenance: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum SurveyForkRecord {
+    Rigid {
+        static_a2c_mm: f64,
+        rake_mm: f64,
+        steerer: String,
+        #[allow(dead_code)]
+        provenance: String,
+    },
+    Suspension {
+        static_a2c_mm: f64,
+        rake_mm: f64,
+        travel_mm: f64,
+        seated_sag_mm: Option<f64>,
+        sag_pct: Option<f64>,
+        steerer: String,
+        #[allow(dead_code)]
+        provenance: String,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SigmaRecord {
+    brp_x: f64,
+    brp_y: f64,
+    grip_x: f64,
+    grip_y: f64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GripOvalRecord {
+    semi_minor_mm: f64,
+    semi_major_mm: f64,
+    major_axis_heading_deg: f64,
+    #[allow(dead_code)]
+    provenance: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TrialRecord {
+    label: String,
+    seat_angle_delta_deg: f64,
+    status: String,
+    notes: String,
+    #[allow(dead_code)]
+    provenance: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct RiderTrial {
+    pub label: String,
+    pub seat_angle_delta: Deg,
+    pub status: String,
+    pub notes: String,
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct FitUncertainty {
+    pub brp_x: Mm,
+    pub brp_y: Mm,
+    pub grip_x: Mm,
+    pub grip_y: Mm,
+}
+
+#[derive(Clone, Debug)]
+pub struct RiderFit {
+    survey: SurveySessionRecord,
+    pub grip_oval: GripOval,
+    pub trials: Vec<RiderTrial>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ResolvedSurveySession {
+    pub date: String,
+    pub static_brp: Point<StaticWorld>,
+    pub static_grip: Point<StaticWorld>,
+    pub dynamic_brp: Point<DynamicWorld>,
+    pub dynamic_grip: Point<DynamicWorld>,
+    pub dynamic_clamp_to_grip: Vector<DynamicWorld>,
+    pub handlebar_id: String,
+    pub handlebar_name: String,
+    pub handlebar: Handlebar,
+    pub frame_pitch_delta: Deg,
+    pub uncertainty: FitUncertainty,
+    pub coupled_anchor: FitTarget,
+}
+
+impl RiderFit {
+    pub fn load_file(path: &Path) -> Result<Self, DataError> {
+        let parsed: RiderFitFile = read_toml(path)?;
+        let grip_oval = GripOval {
+            semi_minor: Mm(parsed.grip_oval.semi_minor_mm),
+            semi_major: Mm(parsed.grip_oval.semi_major_mm),
+            major_axis_heading: Heading::new(Deg(parsed.grip_oval.major_axis_heading_deg)),
+        };
+        let trials = parsed
+            .trials
+            .into_iter()
+            .map(|t| RiderTrial {
+                label: t.label,
+                seat_angle_delta: Deg(t.seat_angle_delta_deg),
+                status: t.status,
+                notes: t.notes,
+            })
+            .collect();
+        Ok(Self {
+            survey: parsed.survey_session,
+            grip_oval,
+            trials,
+        })
+    }
+
+    pub fn resolve_survey_session(
+        &self,
+        catalog: &Catalog,
+    ) -> Result<ResolvedSurveySession, DataError> {
+        let s = &self.survey;
+        let frame = catalog.frame(&s.frame_id, &s.size)?;
+        let seatpost = catalog.seatpost(&s.seatpost_id)?;
+        let cup = LowerCup::new(
+            parse_cup_standard(&s.lower_cup.standard)?,
+            Mm(s.lower_cup.stack_mm),
+        )?;
+        let fork = match &s.fork {
+            SurveyForkRecord::Rigid {
+                static_a2c_mm,
+                rake_mm,
+                steerer,
+                ..
+            } => Fork::rigid(Mm(*static_a2c_mm), Mm(*rake_mm), parse_steerer(steerer)?)?,
+            SurveyForkRecord::Suspension {
+                static_a2c_mm,
+                rake_mm,
+                travel_mm,
+                seated_sag_mm,
+                sag_pct,
+                steerer,
+                ..
+            } => {
+                let pct = match (seated_sag_mm, sag_pct) {
+                    (Some(mm), None) => mm / travel_mm * 100.0,
+                    (None, Some(pct)) => *pct,
+                    _ => {
+                        return Err(DataError::Schema(
+                            "survey fork must specify either seated_sag_mm or sag_pct".into(),
+                        ));
+                    }
+                };
+                Fork::suspension(
+                    Mm(*static_a2c_mm),
+                    Mm(*rake_mm),
+                    Mm(*travel_mm),
+                    SagPct::new(pct)?,
+                    parse_steerer(steerer)?,
+                )?
+            }
+        };
+
+        let frameset = Frameset::mate(
+            frame,
+            cup,
+            catalog.defaults.upper_stack,
+            catalog.defaults.max_spacers,
+            fork,
+            Mm(s.wheel_radius_mm),
+        )?;
+        let transfer = StaticTransfer::new(&frameset, seatpost);
+
+        let static_brp = Point::<StaticWorld>::new(Mm(s.static_brp_mm[0]), Mm(s.static_brp_mm[1]));
+        let static_grip =
+            Point::<StaticWorld>::new(Mm(s.static_grip_mm[0]), Mm(s.static_grip_mm[1]));
+        let static_clamp_to_grip = Vector::<StaticWorld>::new(
+            Mm(s.static_clamp_to_grip_mm[0]),
+            Mm(s.static_clamp_to_grip_mm[1]),
+        );
+
+        let dynamic_brp = transfer.saddle_point(static_brp);
+        let dynamic_grip = transfer.frame_point(static_grip);
+        let dynamic_clamp_to_grip = transfer.frame_vector(static_clamp_to_grip);
+        let handlebar = Handlebar::from_dynamic_vector(dynamic_clamp_to_grip)?;
+        let coupled_anchor = FitTarget::coupled_from_points(dynamic_brp, dynamic_grip)?;
+
+        Ok(ResolvedSurveySession {
+            date: s.date.clone(),
+            static_brp,
+            static_grip,
+            dynamic_brp,
+            dynamic_grip,
+            dynamic_clamp_to_grip,
+            handlebar_id: s.handlebar_id.clone(),
+            handlebar_name: s.handlebar_name.clone(),
+            handlebar,
+            frame_pitch_delta: transfer.frame_pitch_delta(),
+            uncertainty: FitUncertainty {
+                brp_x: Mm(s.sigma_mm.brp_x),
+                brp_y: Mm(s.sigma_mm.brp_y),
+                grip_x: Mm(s.sigma_mm.grip_x),
+                grip_y: Mm(s.sigma_mm.grip_y),
+            },
+            coupled_anchor,
+        })
+    }
+}

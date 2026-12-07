@@ -1,0 +1,76 @@
+# Frames included in the v2.0 three-frame spike.
+# Every dimension carries explicit provenance matching the v1 source records.
+
+[[frames]]
+id = "otso-fenrir-stainless-rear"
+manufacturer = "Otso"
+model = "Fenrir Stainless (rear chip)"
+year = 2024
+size = "L"
+lower_bore = "44_pressed"
+
+[frames.default_lower_cup]
+standard = "EC44"
+stack_mm = 12.0
+provenance = "illustrative"
+
+[frames.geometry]
+reach_mm = 426.200
+stack_mm = 643.196
+head_tube_angle_deg = 67.8395
+seat_tube_angle_deg = 74.8395
+head_tube_length_mm = 140.0
+seat_tube_length_mm = 490.0
+bb_drop_mm = 72.0
+chainstay_mm = 450.0
+max_post_insertion_mm = 290.0
+provenance = "derived_from_published_middle_chart"
+
+[[frames]]
+id = "surly-krampus"
+manufacturer = "Surly"
+model = "Krampus"
+year = 2024
+size = "XL"
+lower_bore = "44_pressed"
+
+[frames.default_lower_cup]
+standard = "EC44"
+stack_mm = 12.0
+provenance = "inferred"
+
+[frames.geometry]
+reach_mm = 470.0
+stack_mm = 621.0
+head_tube_angle_deg = 69.0
+seat_tube_angle_deg = 73.0
+head_tube_length_mm = 120.0
+seat_tube_length_mm = 521.0
+bb_drop_mm = 65.0
+chainstay_mm = 435.0
+provenance = "published"
+
+[[frames]]
+id = "seven-custom-rev2"
+manufacturer = "Seven"
+model = "Custom Rev 2"
+year = 2026
+size = "Custom"
+lower_bore = "44_pressed"
+
+[frames.default_lower_cup]
+standard = "EC44"
+stack_mm = 12.0
+provenance = "illustrative"
+
+[frames.geometry]
+effective_top_tube_mm = 639.0
+stack_mm = 631.0
+head_tube_angle_deg = 70.0
+seat_tube_angle_deg = 73.0
+head_tube_length_mm = 103.0
+seat_tube_cc_mm = 460.0
+seat_tube_top_offset_mm = 45.0
+bb_drop_mm = 79.0
+chainstay_mm = 463.0
+provenance = "published_and_derived"

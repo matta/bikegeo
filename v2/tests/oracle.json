@@ -1,0 +1,842 @@
+{
+  "coverage_snapshots": [
+    {
+      "frame_id": "surly-krampus",
+      "size": "XL",
+      "fork_id": "sid_d1_110_sag20",
+      "fit_count": 164052,
+      "brp_reach": {
+        "in_range": true,
+        "min_heading_deg": 105.81114638729831,
+        "max_heading_deg": 106.99802883018297,
+        "min_effective_seat_angle_deg": 73.00197116981703,
+        "max_effective_seat_angle_deg": 74.18885361270169,
+        "brp_height_miss_mm": 0
+      },
+      "landmarks": [
+        {
+          "angle_delta_deg": -0.38,
+          "miss_deg": 0,
+          "hands_passing": 651
+        },
+        {
+          "angle_delta_deg": 0,
+          "miss_deg": 0,
+          "hands_passing": 651
+        }
+      ],
+      "handling": {
+        "trail_mm": 99.62742019249328,
+        "bb_drop_mm": 60.84263048705776,
+        "rear_center_mm": 430.7240117702,
+        "wheelbase_mm": 1165.0489311758204
+      }
+    },
+    {
+      "frame_id": "surly-krampus",
+      "size": "XL",
+      "fork_id": "sid_d1_110_sag15",
+      "fit_count": 162099,
+      "brp_reach": {
+        "in_range": true,
+        "min_heading_deg": 106.05221872220254,
+        "max_heading_deg": 107.23793576965254,
+        "min_effective_seat_angle_deg": 72.76206423034746,
+        "max_effective_seat_angle_deg": 73.94778127779746,
+        "brp_height_miss_mm": 0
+      },
+      "landmarks": [
+        {
+          "angle_delta_deg": -0.38,
+          "miss_deg": 0,
+          "hands_passing": 651
+        },
+        {
+          "angle_delta_deg": 0,
+          "miss_deg": 0,
+          "hands_passing": 651
+        }
+      ],
+      "handling": {
+        "trail_mm": 101.43309883134812,
+        "bb_drop_mm": 58.95414547915793,
+        "rear_center_mm": 430.986552842223,
+        "wheelbase_mm": 1167.0806678039066
+      }
+    },
+    {
+      "frame_id": "seven-custom-rev2",
+      "size": "Custom",
+      "fork_id": "enve_mountain_boost-492x52",
+      "fit_count": 123039,
+      "brp_reach": {
+        "in_range": true,
+        "min_heading_deg": 105.30895110946476,
+        "max_heading_deg": 106.49818883159155,
+        "min_effective_seat_angle_deg": 73.50181116840845,
+        "max_effective_seat_angle_deg": 74.69104889053524,
+        "brp_height_miss_mm": 0
+      },
+      "landmarks": [
+        {
+          "angle_delta_deg": -0.38,
+          "miss_deg": 0,
+          "hands_passing": 651
+        },
+        {
+          "angle_delta_deg": 0,
+          "miss_deg": 0.17048950532142726,
+          "hands_passing": 0
+        }
+      ],
+      "handling": {
+        "trail_mm": 80.27032134425993,
+        "bb_drop_mm": 78.76047001538343,
+        "rear_center_mm": 456.25189135274377,
+        "wheelbase_mm": 1158.7648207231482
+      }
+    },
+    {
+      "frame_id": "seven-custom-rev2",
+      "size": "Custom",
+      "fork_id": "sid_d1_100_sag15",
+      "fit_count": 123039,
+      "brp_reach": {
+        "in_range": true,
+        "min_heading_deg": 105.32765024390362,
+        "max_heading_deg": 106.51680202515205,
+        "min_effective_seat_angle_deg": 73.48319797484795,
+        "max_effective_seat_angle_deg": 74.67234975609638,
+        "brp_height_miss_mm": 0
+      },
+      "landmarks": [
+        {
+          "angle_delta_deg": -0.38,
+          "miss_deg": 0,
+          "hands_passing": 651
+        },
+        {
+          "angle_delta_deg": 0,
+          "miss_deg": 0.15187631176092964,
+          "hands_passing": 0
+        }
+      ],
+      "handling": {
+        "trail_mm": 88.92293877781013,
+        "bb_drop_mm": 78.60526372301426,
+        "rear_center_mm": 456.27865665077445,
+        "wheelbase_mm": 1150.3925002557417
+      }
+    },
+    {
+      "frame_id": "surly-krampus",
+      "size": "XL",
+      "fork_id": "surly_krampus_483",
+      "fit_count": 123039,
+      "brp_reach": {
+        "in_range": true,
+        "min_heading_deg": 105.3418725422063,
+        "max_heading_deg": 106.53095886692309,
+        "min_effective_seat_angle_deg": 73.46904113307691,
+        "max_effective_seat_angle_deg": 74.6581274577937,
+        "brp_height_miss_mm": 0
+      },
+      "landmarks": [
+        {
+          "angle_delta_deg": -0.38,
+          "miss_deg": 0,
+          "hands_passing": 651
+        },
+        {
+          "angle_delta_deg": 0,
+          "miss_deg": 0.1377194699899036,
+          "hands_passing": 0
+        }
+      ],
+      "handling": {
+        "trail_mm": 92.91175320417439,
+        "bb_drop_mm": 64.51654795996976,
+        "rear_center_mm": 430.18904569889844,
+        "wheelbase_mm": 1164.391567779498
+      }
+    },
+    {
+      "frame_id": "otso-fenrir-stainless-rear",
+      "size": "L",
+      "fork_id": "enve_mountain_boost-490x44",
+      "fit_count": 0,
+      "brp_reach": {
+        "in_range": true,
+        "min_heading_deg": 103.83950330178943,
+        "max_heading_deg": 105.03506768704158,
+        "min_effective_seat_angle_deg": 74.96493231295842,
+        "max_effective_seat_angle_deg": 76.16049669821057,
+        "brp_height_miss_mm": 0
+      },
+      "landmarks": [
+        {
+          "angle_delta_deg": -0.38,
+          "miss_deg": 1.2536106498713906,
+          "hands_passing": 0
+        },
+        {
+          "angle_delta_deg": 0,
+          "miss_deg": 1.6336106498714145,
+          "hands_passing": 0
+        }
+      ],
+      "handling": {
+        "trail_mm": 106.44384990559048,
+        "bb_drop_mm": 69.38627203177275,
+        "rear_center_mm": 444.6184265789406,
+        "wheelbase_mm": 1153.3362997200225
+      }
+    },
+    {
+      "frame_id": "otso-fenrir-stainless-rear",
+      "size": "L",
+      "fork_id": "sid_d1_110_sag15",
+      "fit_count": 0,
+      "brp_reach": {
+        "in_range": true,
+        "min_heading_deg": 104.1904446083934,
+        "max_heading_deg": 105.38457483889162,
+        "min_effective_seat_angle_deg": 74.61542516110838,
+        "max_effective_seat_angle_deg": 75.8095553916066,
+        "brp_height_miss_mm": 0
+      },
+      "landmarks": [
+        {
+          "angle_delta_deg": -0.38,
+          "miss_deg": 0.9041034980213567,
+          "hands_passing": 0
+        },
+        {
+          "angle_delta_deg": 0,
+          "miss_deg": 1.2841034980213522,
+          "hands_passing": 0
+        }
+      ],
+      "handling": {
+        "trail_mm": 109.10936081317479,
+        "bb_drop_mm": 66.54311227526102,
+        "rear_center_mm": 445.05282181862634,
+        "wheelbase_mm": 1156.421061705394
+      }
+    }
+  ],
+  "fenrir_session": {
+    "default_brp_rounded": {
+      "x": -216.3,
+      "y": 722.4
+    },
+    "default_grip_rounded": {
+      "x": 453.8,
+      "y": 743
+    },
+    "dynamic_brp": {
+      "x": -216.29181283764595,
+      "y": 722.4353313770276
+    },
+    "dynamic_brp_polar": {
+      "effective_seat_angle_deg": 73.33268754021123,
+      "heading_deg": 106.66731245978877,
+      "height_mm": 754.1186619640381
+    },
+    "dynamic_clamp_to_grip": {
+      "dx": -58.219183385743115,
+      "dy": 36.730766203514094
+    },
+    "dynamic_grip": {
+      "x": 453.7520224438586,
+      "y": 742.9592281061647
+    },
+    "frame_pitch_delta_deg": -0.7261335409794607,
+    "static_brp": {
+      "x": -221.39,
+      "y": 725.33
+    },
+    "static_grip": {
+      "x": 444.3,
+      "y": 748.65
+    }
+  },
+  "forward_builds": [
+    {
+      "name": "fenrir_rear_l_drop_best",
+      "frame_id": "otso-fenrir-stainless-rear",
+      "size": "L",
+      "fork_id": "sid_d1_110_sag15",
+      "post_id": "redshift_shockstop_pro_drop_best",
+      "insertion_mm": 150,
+      "rail_offset_mm": 0,
+      "spacers_mm": 20,
+      "stem_length_mm": 110,
+      "stem_angle_deg": 6,
+      "static": {
+        "pitch_deg": 1.4522584424492455,
+        "leveled_hta_deg": 66.38724155755075,
+        "leveled_sta_deg": 73.38724155755075,
+        "wheelbase_mm": 1162.9313570005943,
+        "trail_mm": 114.6008668241918,
+        "rear_center_mm": 445.8847404141467,
+        "leveled_bb_drop_mm": 60.7190107446508,
+        "leveled_reach_mm": 409.76195527937125,
+        "leveled_stack_mm": 653.79100209595,
+        "ett_mm": 604.8240509008293,
+        "brp_height_mm": 729.887598915422,
+        "brp_to_grip_dist_mm": 653.147300279342,
+        "rear_axle": {
+          "x": -445.8847404141467,
+          "y": 60.7190107446508
+        },
+        "front_axle": {
+          "x": 717.0466165864475,
+          "y": 60.71901074465081
+        },
+        "seat_tube_top": {
+          "x": -140.09186071024817,
+          "y": 469.54687791821215
+        },
+        "head_tube_top": {
+          "x": 409.76195527937125,
+          "y": 653.79100209595
+        },
+        "head_tube_bottom": {
+          "x": 465.8393858319594,
+          "y": 525.5127039211626
+        },
+        "lower_cup_bottom": {
+          "x": 470.646022736467,
+          "y": 514.5174212204665
+        },
+        "shaft_top": {
+          "x": -199.27352431641424,
+          "y": 667.9064773652937
+        },
+        "rail_pivot": {
+          "x": -234.8249307873646,
+          "y": 657.299522197232
+        },
+        "rail_center": {
+          "x": -234.8249307873646,
+          "y": 657.299522197232
+        },
+        "brp": {
+          "x": -218.65693832214643,
+          "y": 696.3656010847355
+        },
+        "sit_bones": {
+          "x": -286.59713089261214,
+          "y": 702.3399406706676
+        },
+        "bar_clamp": {
+          "x": 486.9688548516066,
+          "y": 750.2944875600068
+        },
+        "hand_grip": {
+          "x": 428.2744459768552,
+          "y": 786.2609840093901
+        }
+      },
+      "dynamic": {
+        "pitch_deg": 0.7031786008439951,
+        "leveled_hta_deg": 67.136321399156,
+        "leveled_sta_deg": 74.136321399156,
+        "wheelbase_mm": 1156.421061705394,
+        "trail_mm": 109.10936081317479,
+        "rear_center_mm": 445.05282181862634,
+        "leveled_bb_drop_mm": 66.54311227526102,
+        "leveled_reach_mm": 418.2742970198338,
+        "leveled_stack_mm": 648.3780894420815,
+        "ett_mm": 602.525357337301,
+        "brp_height_mm": 725.6879987695346,
+        "brp_to_grip_dist_mm": 657.9530679135491,
+        "rear_axle": {
+          "x": -445.05282181862634,
+          "y": 66.54311227526102
+        },
+        "front_axle": {
+          "x": 711.3682398867678,
+          "y": 66.54311227526097
+        },
+        "seat_tube_top": {
+          "x": -133.94124957916662,
+          "y": 471.3382454895543
+        },
+        "head_tube_top": {
+          "x": 418.2742970198338,
+          "y": 648.3780894420815
+        },
+        "head_tube_bottom": {
+          "x": 472.6698839670847,
+          "y": 519.3776238589525
+        },
+        "lower_cup_bottom": {
+          "x": 477.3323628482776,
+          "y": 508.32044109468416
+        },
+        "shaft_top": {
+          "x": -190.52459378914108,
+          "y": 670.4546063392232
+        },
+        "rail_pivot": {
+          "x": -230.3267609007015,
+          "y": 654.6736845276364
+        },
+        "rail_center": {
+          "x": -230.3267609007015,
+          "y": 654.6736845276364
+        },
+        "brp": {
+          "x": -213.6494183562168,
+          "y": 693.5250518865071
+        },
+        "sit_bones": {
+          "x": -281.50569884839643,
+          "y": 700.3870995230837
+        },
+        "bar_clamp": {
+          "x": 496.73624021236833,
+          "y": 743.8639602226328
+        },
+        "hand_grip": {
+          "x": 438.5170568266252,
+          "y": 780.594726426147
+        }
+      }
+    },
+    {
+      "name": "fenrir_rear_l_stock_post",
+      "frame_id": "otso-fenrir-stainless-rear",
+      "size": "L",
+      "fork_id": "sid_d1_110_sag15",
+      "post_id": "redshift_shockstop_pro",
+      "insertion_mm": 150,
+      "rail_offset_mm": 5,
+      "spacers_mm": 20,
+      "stem_length_mm": 90,
+      "stem_angle_deg": 6,
+      "static": {
+        "pitch_deg": 1.4522584424492455,
+        "leveled_hta_deg": 66.38724155755075,
+        "leveled_sta_deg": 73.38724155755075,
+        "wheelbase_mm": 1162.9313570005943,
+        "trail_mm": 114.6008668241918,
+        "rear_center_mm": 445.8847404141467,
+        "leveled_bb_drop_mm": 60.7190107446508,
+        "leveled_reach_mm": 409.76195527937125,
+        "leveled_stack_mm": 653.79100209595,
+        "ett_mm": 604.8240509008293,
+        "brp_height_mm": 723.9056483032601,
+        "brp_to_grip_dist_mm": 608.7711235084096,
+        "rear_axle": {
+          "x": -445.8847404141467,
+          "y": 60.7190107446508
+        },
+        "front_axle": {
+          "x": 717.0466165864475,
+          "y": 60.71901074465081
+        },
+        "seat_tube_top": {
+          "x": -140.09186071024817,
+          "y": 469.54687791821215
+        },
+        "head_tube_top": {
+          "x": 409.76195527937125,
+          "y": 653.79100209595
+        },
+        "head_tube_bottom": {
+          "x": 465.8393858319594,
+          "y": 525.5127039211626
+        },
+        "lower_cup_bottom": {
+          "x": 470.646022736467,
+          "y": 514.5174212204665
+        },
+        "shaft_top": {
+          "x": -197.27221202055355,
+          "y": 661.1986648236049
+        },
+        "rail_pivot": {
+          "x": -203.98002456224228,
+          "y": 659.1973525277442
+        },
+        "rail_center": {
+          "x": -208.95487519785326,
+          "y": 658.6964921146938
+        },
+        "brp": {
+          "x": -192.7868827326351,
+          "y": 697.7625710021973
+        },
+        "sit_bones": {
+          "x": -260.7270753031008,
+          "y": 703.7369105881294
+        },
+        "bar_clamp": {
+          "x": 469.58115648078586,
+          "y": 740.4117781458149
+        },
+        "hand_grip": {
+          "x": 410.8867476060345,
+          "y": 776.3782745951981
+        }
+      },
+      "dynamic": {
+        "pitch_deg": 0.7031786008439951,
+        "leveled_hta_deg": 67.136321399156,
+        "leveled_sta_deg": 74.136321399156,
+        "wheelbase_mm": 1156.421061705394,
+        "trail_mm": 109.10936081317479,
+        "rear_center_mm": 445.05282181862634,
+        "leveled_bb_drop_mm": 66.54311227526102,
+        "leveled_reach_mm": 418.2742970198338,
+        "leveled_stack_mm": 648.3780894420815,
+        "ett_mm": 602.525357337301,
+        "brp_height_mm": 719.5148102221611,
+        "brp_to_grip_dist_mm": 613.5349065153562,
+        "rear_axle": {
+          "x": -445.05282181862634,
+          "y": 66.54311227526102
+        },
+        "front_axle": {
+          "x": 711.3682398867678,
+          "y": 66.54311227526097
+        },
+        "seat_tube_top": {
+          "x": -133.94124957916662,
+          "y": 471.3382454895543
+        },
+        "head_tube_top": {
+          "x": 418.2742970198338,
+          "y": 648.3780894420815
+        },
+        "head_tube_bottom": {
+          "x": 472.6698839670847,
+          "y": 519.3776238589525
+        },
+        "lower_cup_bottom": {
+          "x": 477.3323628482776,
+          "y": 508.32044109468416
+        },
+        "shaft_top": {
+          "x": -188.61114736658155,
+          "y": 663.7212028322296
+        },
+        "rail_pivot": {
+          "x": -199.45967939806934,
+          "y": 656.1681006376486
+        },
+        "rail_center": {
+          "x": -204.44065288852806,
+          "y": 655.7323219239104
+        },
+        "brp": {
+          "x": -187.7633103440434,
+          "y": 694.583689282781
+        },
+        "sit_bones": {
+          "x": -255.619590836223,
+          "y": 701.4457369193577
+        },
+        "bar_clamp": {
+          "x": 479.22082586622753,
+          "y": 734.2094141285378
+        },
+        "hand_grip": {
+          "x": 421.0016424804844,
+          "y": 770.9401803320519
+        }
+      }
+    },
+    {
+      "name": "krampus_xl_sid110_sag20",
+      "frame_id": "surly-krampus",
+      "size": "XL",
+      "fork_id": "sid_d1_110_sag20",
+      "post_id": "redshift_shockstop_pro",
+      "insertion_mm": 140,
+      "rail_offset_mm": 0,
+      "spacers_mm": 15,
+      "stem_length_mm": 70,
+      "stem_angle_deg": 6,
+      "static": {
+        "pitch_deg": 1.5526551101272277,
+        "leveled_hta_deg": 67.44734488987277,
+        "leveled_sta_deg": 71.44734488987277,
+        "wheelbase_mm": 1173.3094666560432,
+        "trail_mm": 106.8447102332669,
+        "rear_center_mm": 431.71956025563696,
+        "leveled_bb_drop_mm": 53.32186505252292,
+        "leveled_reach_mm": 453.00105314426474,
+        "leveled_stack_mm": 633.5069422273027,
+        "ett_mm": 665.6170854616241,
+        "brp_height_mm": 763.2910251366729,
+        "brp_to_grip_dist_mm": 663.2224691680387,
+        "rear_axle": {
+          "x": -431.71956025563696,
+          "y": 53.32186505252292
+        },
+        "front_axle": {
+          "x": 741.5899064004063,
+          "y": 53.32186505252296
+        },
+        "seat_tube_top": {
+          "x": -165.76971502056776,
+          "y": 493.9244897572905
+        },
+        "head_tube_top": {
+          "x": 453.00105314426474,
+          "y": 633.5069422273027
+        },
+        "head_tube_bottom": {
+          "x": 499.02493161512916,
+          "y": 522.6836476972306
+        },
+        "lower_cup_bottom": {
+          "x": 503.6273194622156,
+          "y": 511.6013182442234
+        },
+        "shaft_top": {
+          "x": -232.58668268720737,
+          "y": 693.0111363005361
+        },
+        "rail_pivot": {
+          "x": -239.22290423864888,
+          "y": 690.7839040449815
+        },
+        "rail_center": {
+          "x": -239.22290423864888,
+          "y": 690.7839040449815
+        },
+        "brp": {
+          "x": -223.22563743455777,
+          "y": 729.9202037525256
+        },
+        "sit_bones": {
+          "x": -291.1912677469196,
+          "y": 735.5978437766346
+        },
+        "bar_clamp": {
+          "x": 498.7627041215352,
+          "y": 704.8292015787198
+        },
+        "hand_grip": {
+          "x": 439.91181667137073,
+          "y": 740.53908181274
+        }
+      },
+      "dynamic": {
+        "pitch_deg": 0.5534078318609378,
+        "leveled_hta_deg": 68.44659216813906,
+        "leveled_sta_deg": 72.44659216813906,
+        "wheelbase_mm": 1165.0489311758204,
+        "trail_mm": 99.62742019249328,
+        "rear_center_mm": 430.7240117702,
+        "leveled_bb_drop_mm": 60.84263048705776,
+        "leveled_reach_mm": 463.9800619380615,
+        "leveled_stack_mm": 625.5105931348826,
+        "ett_mm": 661.8440124747799,
+        "brp_height_mm": 758.863111432762,
+        "brp_to_grip_dist_mm": 667.1861820274145,
+        "rear_axle": {
+          "x": -430.7240117702,
+          "y": 60.84263048705776
+        },
+        "front_axle": {
+          "x": 734.3249194056203,
+          "y": 60.84263048705777
+        },
+        "seat_tube_top": {
+          "x": -157.13082247083898,
+          "y": 496.74027884764655
+        },
+        "head_tube_top": {
+          "x": 463.9800619380615,
+          "y": 625.5105931348826
+        },
+        "head_tube_bottom": {
+          "x": 508.0642638352791,
+          "y": 513.9015292418217
+        },
+        "lower_cup_bottom": {
+          "x": 512.4726840250008,
+          "y": 502.74062285251557
+        },
+        "shaft_top": {
+          "x": -220.46570292933455,
+          "y": 696.9618883639724
+        },
+        "rail_pivot": {
+          "x": -231.08679880068,
+          "y": 689.0921791894419
+        },
+        "rail_center": {
+          "x": -231.08679880068,
+          "y": 689.0921791894419
+        },
+        "brp": {
+          "x": -214.40945625619534,
+          "y": 727.9435465483126
+        },
+        "sit_bones": {
+          "x": -282.26573674837493,
+          "y": 734.8055941848893
+        },
+        "bar_clamp": {
+          "x": 510.9785618891422,
+          "y": 696.0239562762375
+        },
+        "hand_grip": {
+          "x": 452.7593785033991,
+          "y": 732.7547224797516
+        }
+      }
+    },
+    {
+      "name": "seven_rev2_sid100_sag15",
+      "frame_id": "seven-custom-rev2",
+      "size": "Custom",
+      "fork_id": "sid_d1_100_sag15",
+      "post_id": "redshift_shockstop_pro",
+      "insertion_mm": 160,
+      "rail_offset_mm": 0,
+      "spacers_mm": 5,
+      "stem_length_mm": 50,
+      "stem_angle_deg": 0,
+      "static": {
+        "pitch_deg": 0.7482190285752381,
+        "leveled_hta_deg": 69.25178097142476,
+        "leveled_sta_deg": 72.25178097142476,
+        "wheelbase_mm": 1155.6209070567918,
+        "trail_mm": 93.87350435124716,
+        "rear_center_mm": 457.2032011205492,
+        "leveled_bb_drop_mm": 73.03583288443164,
+        "leveled_reach_mm": 437.8059815964946,
+        "leveled_stack_mm": 636.7713906920469,
+        "ett_mm": 641.6162895791866,
+        "brp_height_mm": 727.5383835852932,
+        "brp_to_grip_dist_mm": 617.5884333194396,
+        "rear_axle": {
+          "x": -457.2032011205492,
+          "y": 73.03583288443164
+        },
+        "front_axle": {
+          "x": 698.4177059362426,
+          "y": 73.0358328844317
+        },
+        "seat_tube_top": {
+          "x": -153.94152086675723,
+          "y": 480.964664142003
+        },
+        "head_tube_top": {
+          "x": 437.8059815964946,
+          "y": 636.7713906920469
+        },
+        "head_tube_bottom": {
+          "x": 474.2949645329114,
+          "y": 540.4513298310515
+        },
+        "lower_cup_bottom": {
+          "x": 478.5461081759891,
+          "y": 529.2295751676346
+        },
+        "shaft_top": {
+          "x": -211.86011287603222,
+          "y": 661.9216664924596
+        },
+        "rail_pivot": {
+          "x": -218.52694980473322,
+          "y": 659.7878236289599
+        },
+        "rail_center": {
+          "x": -218.52694980473322,
+          "y": 659.7878236289599
+        },
+        "brp": {
+          "x": -202.32457726672175,
+          "y": 698.8396561613712
+        },
+        "sit_bones": {
+          "x": -270.2594848474042,
+          "y": 704.873795039797
+        },
+        "bar_clamp": {
+          "x": 473.58117161611455,
+          "y": 683.4740220853644
+        },
+        "hand_grip": {
+          "x": 414.9184435326037,
+          "y": 719.492167981566
+        }
+      },
+      "dynamic": {
+        "pitch_deg": 0.04957148623205895,
+        "leveled_hta_deg": 69.95042851376795,
+        "leveled_sta_deg": 72.95042851376795,
+        "wheelbase_mm": 1150.3925002557417,
+        "trail_mm": 88.92293877781013,
+        "rear_center_mm": 456.27865665077445,
+        "leveled_bb_drop_mm": 78.60526372301426,
+        "leveled_reach_mm": 445.5378409654245,
+        "leveled_stack_mm": 631.3857092090552,
+        "ett_mm": 639.1693083042819,
+        "brp_height_mm": 723.1063287941424,
+        "brp_to_grip_dist_mm": 621.7322514286627,
+        "rear_axle": {
+          "x": -456.27865665077445,
+          "y": 78.60526372301426
+        },
+        "front_axle": {
+          "x": 694.1138436049671,
+          "y": 78.60526372301423
+        },
+        "seat_tube_top": {
+          "x": -148.06548305392425,
+          "y": 482.80597834741855
+        },
+        "head_tube_top": {
+          "x": 445.5378409654245,
+          "y": 631.3857092090552
+        },
+        "head_tube_bottom": {
+          "x": 480.84964241539143,
+          "y": 534.6278843143311
+        },
+        "lower_cup_bottom": {
+          "x": 484.96363870082445,
+          "y": 523.3551280159166
+        },
+        "shaft_top": {
+          "x": -203.7732885593611,
+          "y": 664.4557523791206
+        },
+        "rail_pivot": {
+          "x": -214.4631759894816,
+          "y": 656.6797439730454
+        },
+        "rail_center": {
+          "x": -214.4631759894816,
+          "y": 656.6797439730454
+        },
+        "brp": {
+          "x": -197.78583344499697,
+          "y": 695.5311113319161
+        },
+        "sit_bones": {
+          "x": -265.64211393717653,
+          "y": 702.3931589684927
+        },
+        "bar_clamp": {
+          "x": 481.87983513811605,
+          "y": 677.6486475025969
+        },
+        "hand_grip": {
+          "x": 423.6606517523729,
+          "y": 714.379413706111
+        }
+      }
+    }
+  ]
+}

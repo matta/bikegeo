@@ -1,0 +1,55 @@
+# Rider survey session, grip acceptance oval, and ridden trial landmarks.
+
+[survey_session]
+date = "2026-11-30"
+frame_id = "otso-fenrir-stainless-rear"
+size = "L"
+seatpost_id = "redshift_shockstop_pro_drop_best"
+wheel_radius_mm = 372.0
+static_brp_mm = [-221.39, 725.33]
+static_grip_mm = [444.30, 748.65]
+static_clamp_to_grip_mm = [-58.68, 35.99]
+handlebar_id = "persuader"
+handlebar_name = "Tumbleweed Persuader 20°"
+provenance = "measured"
+
+[survey_session.lower_cup]
+standard = "EC44"
+stack_mm = 12.25
+provenance = "published"
+
+[survey_session.fork]
+kind = "suspension"
+static_a2c_mm = 514.50
+rake_mm = 44.0
+travel_mm = 110.0
+seated_sag_mm = 16.0
+steerer = "tapered"
+provenance = "measured_and_published"
+
+[survey_session.sigma_mm]
+brp_x = 2.96
+brp_y = 0.76
+grip_x = 1.68
+grip_y = 1.27
+
+[grip_oval]
+semi_minor_mm = 10.0
+semi_major_mm = 20.0
+major_axis_heading_deg = 60.0
+provenance = "assumed"
+
+[[trials]]
+label = "455mm"
+# v1 heading delta = -0.38° (CCW); in chart effective seat angle (+ = steeper/forward), delta = +0.38°.
+seat_angle_delta_deg = 0.38
+status = "tested"
+notes = "Saddle-tip-to-steerer 455 mm ride trial"
+provenance = "measured"
+
+[[trials]]
+label = "460mm"
+seat_angle_delta_deg = 0.0
+status = "balanced"
+notes = "Saddle-tip-to-steerer 460 mm balanced anchor trial"
+provenance = "measured"
