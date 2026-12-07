@@ -95,3 +95,18 @@ fn drop_best_post_keeps_bench_measurements_and_derived_sag() {
     assert_eq!(sag.along_shaft.provenance, Provenance::Derived);
     assert_eq!(source(sag.rearward.source), Some("redshift-shockstop-pro"));
 }
+
+#[test]
+fn sqlab_saddle_keeps_owner_measurements_and_assumed_pitch() {
+    let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let m = catalog.saddle.spec().measurements();
+    let source = |id: Option<_>| id.map(|id| catalog.sources.get(id).id.as_str());
+
+    assert_eq!(m.rail_center_to_brp.value, Mm(20.0));
+    assert_eq!(m.rail_center_to_brp.provenance, Provenance::Measured);
+    assert_eq!(source(m.rail_center_to_brp.source), Some("sqlab-610-owner"));
+    assert_eq!(m.sit_bones_elevation.provenance, Provenance::Measured);
+    assert_eq!(m.level_rail_pitch.provenance, Provenance::Assumed);
+    assert_eq!(source(m.level_rail_pitch.source), Some("sqlab-610-owner"));
+}

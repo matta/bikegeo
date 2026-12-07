@@ -3,7 +3,7 @@ use std::path::Path;
 
 use bikegeo_core::parts::{
     Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCup, ReachDimension, Saddle,
-    SaddleDimensions, SeatTubeDimension, Seatpost, SeatpostSpec, Stem, StemSpec,
+    SaddleMeasurements, SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSpec, Stem, StemSpec,
 };
 use bikegeo_core::provenance::Sourced;
 use bikegeo_core::units::{Deg, Mm, SagPct};
@@ -422,22 +422,29 @@ impl Catalog {
         };
 
         let s = &cockpit_file.saddle;
-        let sv = |field: &str, r: &SourcedRecord| -> Result<f64, DataError> {
-            v(&format!("saddle {} {field}", s.id), r)
+        let mm = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
+            Ok(sources
+                .resolve(&format!("saddle {} {field}", s.id), r)?
+                .map(Mm))
         };
-        let saddle = Saddle::new(SaddleDimensions {
-            rail_center_to_brp: Mm(sv("rail_center_to_brp_mm", &s.rail_center_to_brp_mm)?),
-            rail_center_to_sit_bones: Mm(sv(
+        let saddle = Saddle::from_spec(SaddleSpec::new(SaddleMeasurements {
+            rail_center_to_brp: mm("rail_center_to_brp_mm", &s.rail_center_to_brp_mm)?,
+            rail_center_to_sit_bones: mm(
                 "rail_center_to_sit_bones_mm",
                 &s.rail_center_to_sit_bones_mm,
-            )?),
-            rail_to_brp_height: Mm(sv("rail_to_brp_height_mm", &s.rail_to_brp_height_mm)?),
-            sit_bones_elevation: Mm(sv("sit_bones_elevation_mm", &s.sit_bones_elevation_mm)?),
-            rail_length: Mm(sv("rail_length_mm", &s.rail_length_mm)?),
-            nose_x: Mm(sv("nose_x_mm", &s.nose_x_mm)?),
-            tail_x: Mm(sv("tail_x_mm", &s.tail_x_mm)?),
-            level_rail_pitch: Deg(sv("level_rail_pitch_deg", &s.level_rail_pitch_deg)?),
-        })?;
+            )?,
+            rail_to_brp_height: mm("rail_to_brp_height_mm", &s.rail_to_brp_height_mm)?,
+            sit_bones_elevation: mm("sit_bones_elevation_mm", &s.sit_bones_elevation_mm)?,
+            rail_length: mm("rail_length_mm", &s.rail_length_mm)?,
+            nose_x: mm("nose_x_mm", &s.nose_x_mm)?,
+            tail_x: mm("tail_x_mm", &s.tail_x_mm)?,
+            level_rail_pitch: sources
+                .resolve(
+                    &format!("saddle {} level_rail_pitch_deg", s.id),
+                    &s.level_rail_pitch_deg,
+                )?
+                .map(Deg),
+        })?);
 
         let clamp_height = sources
             .resolve("defaults stem_clamp_height_mm", &d.stem_clamp_height_mm)?
