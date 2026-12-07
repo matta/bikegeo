@@ -6,5 +6,5 @@ edition.workspace = true
 [dependencies]
 thiserror.workspace = true
 
-[dev-dependencies]
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 proptest.workspace = true

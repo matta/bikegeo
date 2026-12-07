@@ -1,3 +1,5 @@
+#![cfg(not(target_arch = "wasm32"))]
+
 use proptest::prelude::*;
 
 use bikegeo_core::bike::{Build, BuildSettings, Frameset};
