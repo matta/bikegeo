@@ -71,15 +71,17 @@ This is the settled target for the next phase; each piece moves into crate and m
 
 - **Composition, not object orientation:** like ECS components and systems, data values carry no behavior beyond construction and validation, and operations are free functions in their own modules. Reason: a new operation then never needs to touch part code.
 - **Data values:**
-  - **Spec:** catalog dimensions plus provenance, one enum variant per part kind.
-  - **Features:** named feature poses, each with a kind, in the part's local space.
+  - **Spec:** catalog dimensions as numbers, each with a provenance enum (section 6C), one enum variant per part kind.
+  - **Features:** named feature poses, each with a kind and interface data, in the part's local space.
   - **Sketch:** outline primitives in part-local space. Drawing data stays separate from features so geometry never depends on how a part is drawn.
   - **Connection:** two feature references and a joint.
-  - **Assembly:** part ids plus connections; it describes the options.
-  - **Settings:** one value per joint; it is the choice.
-  - **Placement:** part id to world transform, tagged with its load case.
-  - **Goal and Measurement:** each tagged with its load case.
-- **Functions:** `features(spec)`, `sketch(spec)`, `place(assembly, settings) -> Placement`, `sag(placement, load) -> Placement`, `fit(assembly, goals) -> Settings`, `reach(...)`, `coverage(...)`, `render(assembly, placement, view) -> Scene`.
+  - **Assembly:** one build: its parts, their connections, and each adjustment's range. Choosing among catalog options (stems, posts, forks, sizes) means enumerating assemblies, not widening one.
+  - **Settings:** one value per joint; it is the choice within one assembly.
+  - **Placement:** body id (parts and their sub-bodies) to world transform, tagged with its load case.
+  - **Goal and Measurement:** each tagged with its load case; a Measurement also records the body it was taken on.
+  - **FitFrame:** the BB spindle position and load case that fit quantities are measured from (section 6G).
+  - **FitOutcome:** the result of `fit` (section 6F).
+- **Functions:** `features(spec)`, `sketch(spec)`, `place(assembly, settings, load) -> Placement`, `transfer(static_placement, dynamic_placement, body, point) -> point`, `fit_frame(dynamic_placement) -> FitFrame`, `fit(assembly, goals) -> FitOutcome`, `reach(...)`, `coverage(...)`, `render(assembly, placement, view) -> Scene`.
 - **Compose by id, never embed copies:** today `RearAssembly`, `FrontAssembly`, and `Build` each hold their own `Frameset`. Referring by id keeps one owner for each part and lets sub-assemblies share it.
 - **Prefer data over traits:** parts produce a `Sketch` rather than implementing a `Draw` trait. Add a trait only where several real implementations swap at runtime, such as SVG now and a WASM renderer later.
 - **Trade-off, stated plainly:** adding a part kind touches its `features` and `sketch` arms; adding an operation touches no part code. Operations have grown far more often than part kinds in this project, so this side is chosen.
@@ -87,39 +89,61 @@ This is the settled target for the next phase; each piece moves into crate and m
 ### C. Parts
 
 - **Features are canonical:** a chart Spec and a survey Measurement are two ways to build Features, so both feed everything downstream the same way.
-- **Spec stays attached:** it is kept for display and provenance and records the state it was quoted in (unloaded, at sag, or at a nominal eccentric-BB position). Building features undoes that state, so features describe the part itself, independent of load and settings.
+- **Spec stays attached:** it is kept for display and provenance and records the state it was quoted in (static, dynamic, or at a nominal eccentric-BB position). Building features undoes that state, so features describe the part itself, independent of load and settings.
+- **What undoing means varies:** for a rigid hardtail, undoing a chart quoted at sag is only a rotation, which ground leveling cancels. Undoing a nominal eccentric-BB position, or full-suspension sag, genuinely moves features relative to the frame.
+- **Provenance is per value:** each Spec value carries a small `Copy` enum (`Published`, `Measured`, `Derived`, `Assumed`, `Hypothesis`) and optionally a small `Copy` source id. Details such as a chart URL or workshop session live in `bikegeo-data`, keyed by that id, so the core Spec stays numeric and `Copy`. Reason for per value, not per part: one frame mixes published and derived numbers. It lets results that depend on a hypothesis be excluded, separates chart rounding from measurement uncertainty, and lets SVGs mark assumed values.
+- **Deflecting parts are two rigid bodies:** a part that deflects under load is a pair of sub-bodies joined by a `LoadDeflection` joint: a suspension fork's crown and steerer vs. its lowers, and a linkage seatpost's shaft vs. its cradle. Each Measurement records which body it was taken on, because a point on the lowers moves under load and a point on the crown does not.
+- **Wheels are parts:** a wheel attaches at an axle feature, so wheel radius, including mixed wheel sizes, lives in the assembly and ground leveling needs no extra radius parameter.
 
 ### D. Connections
 
-- **Lego-style feature kinds:** `SteererTube`, `SteererBore`, `BarClamp`, `RailClamp`, and so on, as a plain runtime enum checked once when an Assembly is built, with clear errors. Reason: type-level ports would make assemblies static types, which blocks ad hoc sub-assemblies (a saddle and post alone) and uniform rendering.
-- **Joint kinds:** `Fixed`, `Slide { range }`, and rotating joints (an eccentric BB now; pivots for full suspension later).
+- **Lego-style feature kinds with interface data:** `SteererTube`, `SteererBore`, `BarClamp`, `RailClamp`, and so on, as a plain runtime enum checked once when an Assembly is built, with clear errors. Reason: type-level ports would make assemblies static types, which blocks ad hoc sub-assemblies (a saddle and post alone) and uniform rendering.
+- **Features carry the data that decides a fit:** rail length and rail clamp length, bore, cup, and steerer standards, insertion limits, and similar.
+- **Compatibility and ranges come from both sides:** making a connection computes them. The insertion range comes from the frame and the post, the rail slide range from rail length and clamp length, and the headset check from bore, cup, and steerer.
+- **Joint kinds:** `Fixed`, `Slide { range }`, `LoadDeflection`, and rotating joints (an eccentric BB, saddle tilt, the stem-to-bar interface; pivots for full suspension later). Each joint is one simple kind.
+- **The saddle clamp is a clamp-head sub-body:** a rotating joint (tilt) and then a slide (rail offset), so neither joint needs to be compound.
 - **An assembly is a tree:** a closed linkage, such as a full-suspension rear, is encapsulated as one sub-assembly. Its loop is solved inside one function that exposes one input (shock stroke) and one output (rear axle on the front triangle), so the outer tree stays a tree.
 
-### E. Load as a pipeline
+### E. Load as an argument to `place`
 
 - **Only placements change with load:** part-local geometry and settings never do. A clamped saddle keeps its bolt angle when you sit, and insertion, rail offset, and spacers don't change either.
-- **Pipeline:** `place` gives an unloaded Placement; `sag(.., seated)` gives a seated Placement. Sag steps: rear linkage (when present), fork sag, ground mate leveling, post deflection.
-- **Tag and check:** load case is a field on Placement, Goal, and Measurement; comparing one against another asserts the cases match. Variable names carry the state (`unloaded`, `seated`).
-- **Why not types:** the static/dynamic phantom types were added because agents misapplied the distinction. A tagged field with a runtime check, visible in TOML (for example `load = "unloaded"` on a measurement), is easier to audit than a type parameter through every signature, and it generalizes beyond two fixed states.
-- **Limit:** this works because sag does not depend on settings. If sag ever depended on fit, fit would have to iterate.
+- **One walk:** `place(assembly, settings, load)` returns a Placement for the static or dynamic load case. Deflection joints read the load; the full-suspension linkage loop solve and ground leveling happen inside the same walk.
+- **Two calls, one build:** static and dynamic placements come from the same assembly and settings, so a bike cannot be sagged twice or sagged with different settings.
+- **`transfer`:** `transfer(static_placement, dynamic_placement, body, point)` moves a workshop measurement from static to dynamic using that body's two transforms. It replaces `StaticTransfer`.
+- **Why not a separate sag step:** fork sag changes frame pitch, which moves every part, so sag is always a full re-placement anyway.
+- **Tag and check:** load case is a field on Placement, Goal, Measurement, and FitFrame; comparing one against another checks that the cases match. Variable names carry the state (`static_placement`, `dynamic_placement`).
+- **The tag lives at the boundary:** comparisons happen on tagged values. A raw world point pulled out of one loses its tag, so extract late.
+- **Mismatches from input are errors:** a load-case mismatch that comes from input returns a typed `BikeError`, not a panic; a panic is for a bug (per [AGENTS.md](../AGENTS.md)).
+- **Why not types:** the static/dynamic phantom types were added because agents misapplied the distinction. A tagged field with a runtime check, visible in TOML (for example `load = "static"` on a measurement), is easier to audit than a type parameter through every signature, and it generalizes beyond two fixed states.
+- **Limit:** this works because deflection does not depend on settings. If it ever did, fit would have to iterate.
 
 ### F. Fit
 
-- **Signature:** `fit(assembly, goals) -> Settings`; the assembly never sees goals.
-- **Method:** walk the tree from the frame outward and solve each joint in the goal's load state. Slides and clamp angles are closed form (saddle bolt angle = target seated rail angle - seated cradle heading). A rotating fit variable such as an eccentric BB is a one-variable sweep, with the slides solved in closed form at each angle.
-- **Rider-chosen joints are fit variables, whatever their kind:** solving seated clamp angles here replaces `DynamicAngleClamp`.
-- **Reach regions derive from the joints:** the BRP parallelogram from two slides, swept along the EBB arc when present, so reach stays exact.
+- **Signature:** `fit(assembly, goals) -> FitOutcome`; the assembly never sees goals.
+- **Outcome:** settings on a pass; on a miss, the clamped settings plus the miss reason. Misses are normal outcomes that callers and SVGs need, not errors.
+- **Method:** walk the tree from the frame outward and solve each joint in the goal's load case. Slides and clamp angles are closed form (saddle bolt angle = target dynamic rail angle - dynamic cradle heading). A rotating fit variable such as an eccentric BB is a one-variable sweep, with the slides solved in closed form at each angle.
+- **Rider-chosen joints are fit variables, whatever their kind:** solving dynamic clamp angles here replaces `DynamicAngleClamp`.
+- **Bar orientation is a goal:** the stem-to-bar interface is a rotating joint, and fit includes a dynamic bar-orientation goal (today's convention: level), solved the same way as saddle tilt.
+- **Hand fitting is a projection:** spacers are discrete steps, so the hands are fit by projecting onto the available steps and scoring against the grip oval, not by an exact point solve.
+- **Eccentric BB couples the ends:** one EBB angle shifts the seat tube and head tube together relative to the spindle, so under `CoupledToBrp` it must satisfy the rear and front goals together.
+- **Rear tie-break:** the rear has three variables (insertion, rail offset, EBB angle) for two BRP coordinates, so fit picks the setting that maximizes the smallest margin to any stop (insertion, rails, spacers, EBB range). Reason: it is the most robust to fit uncertainty.
+- **Reach regions derive from the joints:** the BRP parallelogram from two slides, swept along the EBB arc when present. BRP-only reach is exact (convex only for a full 360-degree EBB). Combined BRP-and-hand reach comes from fit and coverage over the EBB sweep.
 - **No general numeric solver in the core:** a small generic solver is acceptable only as a test oracle or inside an encapsulated linkage loop.
 
 ### G. Datum
 
-- **Measure from a named feature:** fit coordinates are measured from the BB spindle, not the world origin, and the ground mate does not assume BB at (0,0).
+- **World origin is the BB shell center:** a fixed point on the frame, so world (0,0) does not move with sag or settings; the frame rotates about it during leveling. Reasons: frame charts quote stack, reach, and BB drop from the BB center, and CAD practice puts the origin on a fixed feature of the base part.
+- **Fit quantities are measured from the BB spindle:** BRP, HandGrip, goals, and reach regions are measured in the dynamic placement, matching bike-fitting convention.
+- **FitFrame makes that explicit:** `fit_frame(&dynamic_placement) -> FitFrame` checks the load case and records the spindle position. Every fit-to-world conversion takes a FitFrame, and none has a default origin.
+- **Translation-invariance test:** shift the whole world by a random vector and give test frames a random EBB offset; every fit output must be unchanged. It catches any origin dependence anywhere.
+- **Rendering picks its own reference origin** (BB-aligned, ground-aligned, and so on) at view time, so it does not constrain the model.
 - **One model for both BB kinds:** a concentric BB is an eccentric BB with zero offset. The Jones LWB frame, a candidate, uses an EBB and is geared; the rider chooses where in its range it sits.
 
 ### H. Types
 
 - **Keep:** point vs. vector, one split between part-local and world, and the unit newtypes.
 - **Drop:** per-joint coordinate types and static/dynamic types.
+- **No separate fit-space type:** FitFrame plus the translation-invariance test cover the "measured from the spindle" bug class more widely at far lower cost. Every type must carry its weight.
 
 ### I. Visualization
 
@@ -127,18 +151,18 @@ This is the settled target for the next phase; each piece moves into crate and m
   - An assembled side view with parts drawn from their own sketches and connections marked.
   - Sub-assembly views, such as saddle + post.
   - An exploded view pushing parts apart along their connection axes.
-  - Overlays of unloaded vs. seated, and of an EBB at its range limits.
+  - Overlays of static vs. dynamic, and of an EBB at its range limits.
 - **Reason:** seeing the assembly steps is the main human review artifact for a new part.
 
 ### J. Migration
 
-Small reviewed steps, each keeping the v1 oracle parity test, brute-force reach sampler, proptest physical laws, and SVG snapshots passing unchanged:
+Small reviewed steps, each keeping the v1 oracle parity test, brute-force reach sampler, proptest physical laws, `constraint_oracle_test.rs`, and SVG snapshots passing unchanged:
 
 - **1:** record this design.
-- **2:** geometry types to point/vector plus local/world, with load case as a runtime tag.
-- **3:** parts as Spec + `features()` + `sketch()` with a feature-kind enum.
-- **4:** Assembly, Connection, Settings, and `place()`, with the datum at the BB spindle.
-- **5:** the `sag()` pipeline, replacing static/dynamic types and `StaticTransfer`.
-- **6:** `fit(assembly, goals)` with reach derived from joints, replacing `DynamicAngleClamp`.
-- **7:** renderers.
-- **Survivors:** the current mates (`BoundedSlide`, `LoadDeflection`, `RigidMate`) survive as joint kinds; per-joint coordinate types and `DynamicAngleClamp` do not.
+- **2:** collapse the per-joint local coordinate types into one part-local space; keep `StaticWorld` and `DynamicWorld` until step 5.
+- **3:** parts as Spec + `features()` + `sketch()`, feature kinds with interface data, and the per-value provenance enum.
+- **4:** Assembly, Connection, Settings, and `place()` built alongside `bike.rs`, with the world origin at the BB shell, FitFrame, and the translation-invariance test.
+- **5:** load as `place(.., load)` with deflection sub-bodies and `transfer()`, replacing static/dynamic types and `StaticTransfer`.
+- **6:** `fit(assembly, goals) -> FitOutcome`, extending today's `FitOutcome` so its variants carry `Settings`, with reach derived from joints and the max-margin tie-breaker; switch callers from `bike.rs`, replacing `DynamicAngleClamp`.
+- **7:** renderers (assembled, sub-assembly, exploded, static vs. dynamic and EBB-limit overlays).
+- **Survivors:** `BoundedSlide`, `LoadDeflection`, and `RigidMate` survive as joint kinds; per-joint coordinate types and `DynamicAngleClamp` do not.
