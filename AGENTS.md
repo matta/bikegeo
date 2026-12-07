@@ -63,6 +63,8 @@ The Goal in [docs/DESIGN.md](docs/DESIGN.md) decides what work is worth doing.
 
 Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review, and [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/WORKFLOW.md`, `docs/TESTING.md`, or a skill. When asked what's next, run WORKFLOW.md's "What's Next?" checks.
 
+WORKFLOW.md and the `DESIGN.md` Active Roadmap govern v1 only. v2 (`v2/`) is a separate effort outside them: no slice plans, roadmap entries, "What's Next?" checks, or tiered review. Plan v2 work with Matt in conversation; [docs/V2_CHARTER.md](docs/V2_CHARTER.md) section 3 gives the reason and section 6 the migration steps.
+
 ## Architecture
 
 - **Zero runtime dependencies:** the binary uses only the standard library; `goquery` is for tests only. `make boundary` enforces it.
