@@ -29,6 +29,7 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
   - **`AGENTS.md`:** reserve for rules, terminology, and bans every session needs in context—not design specs or plans.
 - **One home for each package comment:** put it in `<pkg>.go` when that file exists, otherwise in `doc.go`; never create both.
 - **File-level comments:** start each non-test `.go` file with a detached comment saying what the file holds and why it exists, unless its package comment already does. Explain; don't list exported identifiers. Put longer notes on how the file's pieces fit together after the imports.
+- **Rust comments:** follow [docs/COMMENTS.md](docs/COMMENTS.md) when writing comments and doc comments in Rust code.
 
 ## Idiomatic Go & Encapsulation
 
