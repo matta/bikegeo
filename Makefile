@@ -86,9 +86,10 @@ check: fmt lint boundary unsafe-entry md-links test
 v2-fmt:
 	cargo fmt --manifest-path v2/Cargo.toml --all
 
-# The Rust v2 spike: formatting, tests, and the independent Python oracles.
+# The Rust v2 spike: formatting, lints, tests, and the independent Python oracles.
 v2-check:
 	cargo fmt --manifest-path v2/Cargo.toml --all -- --check
+	cargo clippy --manifest-path v2/Cargo.toml --all-targets -- -D warnings
 	cargo test --manifest-path v2/Cargo.toml -q
 	uv run v2/tools/urdf_oracle.py
 	uv run v2/tools/layer1_sketch_oracle.py

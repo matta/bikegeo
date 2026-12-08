@@ -9,3 +9,6 @@ bikegeo-data = { path = "../bikegeo-data" }
 bikegeo-svg = { path = "../bikegeo-svg" }
 serde.workspace = true
 serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -8,3 +8,6 @@ bikegeo-core = { path = "../bikegeo-core" }
 
 [dev-dependencies]
 bikegeo-data = { path = "../bikegeo-data" }
+
+[lints]
+workspace = true
