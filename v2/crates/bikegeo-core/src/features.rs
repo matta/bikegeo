@@ -55,6 +55,10 @@ pub enum FeatureName {
     LowerCupHeadTubeSeat,
     /// Lower cup: where the fork's crown race seats, `+X` down the steering axis.
     LowerCupCrownRaceSeat,
+    /// Upper headset: where it meets the head tube's top face, `+X` up the steering axis.
+    UpperHeadsetHeadTubeSeat,
+    /// Upper headset: where spacers or the stem seat above it, `+X` up the steering axis.
+    UpperHeadsetTop,
     /// Stem: the bottom of the steerer clamp, on the steerer axis, `+X` up the steerer.
     SteererClampBottom,
     /// Stem: the top of the steerer clamp, on the steerer axis, `+X` up the steerer.
@@ -100,6 +104,10 @@ pub enum FeatureKind {
     CrownRace { steerer: Steerer },
     /// Seats an upper headset around the steerer.
     UpperHeadset,
+    /// Fits a head tube's top face around the steerer.
+    UpperHeadsetCup,
+    /// Supports up to `max_spacers` of steerer spacers beneath a stem.
+    SpacerStack { max_spacers: Mm },
     /// Takes a lower headset cup of this bore.
     LowerHeadsetBore { bore: LowerBore },
     /// Clamps around a steerer tube; occupies `clamp_height` of steerer above its pose.

@@ -55,9 +55,10 @@ pub use parts::{
     Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar, HandlebarSpec, LowerBore,
     LowerCup, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle, SaddleMeasurements,
     SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSag, SeatpostSpec, Steerer, Stem, StemSpec,
-    WheelSpec, check_cup_fits_bore, check_cup_takes_steerer, check_shis, fork_features,
-    frame_features, handlebar_features, lower_cup_features, saddle_features,
-    seatpost_clamp_head_features, seatpost_features, stem_features, wheel_features,
+    UpperHeadsetSpec, WheelSpec, check_cup_fits_bore, check_cup_takes_steerer, check_shis,
+    fork_features, frame_features, handlebar_features, lower_cup_features, saddle_features,
+    seatpost_clamp_head_features, seatpost_features, stem_features, upper_headset_features,
+    wheel_features,
 };
 pub use provenance::{Provenance, SourceId, Sourced};
 pub use reach::{

@@ -839,6 +839,10 @@ fn feature_kind_label(kind: FeatureKind) -> String {
         FeatureKind::CrownRaceSeat { standard } => format!("{standard:?} crown race seat"),
         FeatureKind::CrownRace { steerer } => format!("crown race, {steerer:?} steerer"),
         FeatureKind::UpperHeadset => "upper headset".to_string(),
+        FeatureKind::UpperHeadsetCup => "upper headset cup".to_string(),
+        FeatureKind::SpacerStack { max_spacers } => {
+            format!("spacer stack, up to {:.0} mm", max_spacers.value())
+        }
         FeatureKind::LowerHeadsetBore { bore } => format!("lower headset bore, {bore:?}"),
     }
 }

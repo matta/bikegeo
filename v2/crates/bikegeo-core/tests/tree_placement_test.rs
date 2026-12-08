@@ -13,11 +13,13 @@ use bikegeo_core::{
 use bikegeo_core::{Deg, Mm};
 use bikegeo_core::{FeatureKind, FeatureName};
 use bikegeo_core::{
-    Fork, ForkSpec, Seatpost, WheelSpec, fork_features, frame_features, lower_cup_features,
-    saddle_features, seatpost_clamp_head_features, seatpost_features, wheel_features,
+    Fork, ForkSpec, Handlebar, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, fork_features,
+    frame_features, handlebar_features, lower_cup_features, saddle_features,
+    seatpost_clamp_head_features, seatpost_features, stem_features, upper_headset_features,
+    wheel_features,
 };
-use bikegeo_core::{Frameset, RearAssembly};
-use bikegeo_core::{Heading, Point, StaticWorld};
+use bikegeo_core::{Frameset, FrontAssembly, RearAssembly};
+use bikegeo_core::{Heading, Point, StaticWorld, Vector};
 
 fn assert_point_near<Space>(actual: Point<Space>, expected: Point<Space>) {
     let horizontal_error = actual.x().value() - expected.x().value();
@@ -464,5 +466,166 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
                 world_to_frame.apply_point(legacy_point),
             );
         }
+    }
+}
+
+#[test]
+fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
+    use FeatureName as F;
+
+    let frame = common::frame(common::assumed_chart(426.2, 643.196, 67.8395, 74.8395));
+    let cup = frame.default_lower_cup();
+    let fork = Fork::rigid(
+        Mm::from_const(490.0),
+        Mm::from_const(44.0),
+        Steerer::Tapered,
+    )
+    .expect("fork is valid");
+    let upper_stack = Mm::from_const(6.0);
+    let max_spacers = Mm::from_const(40.0);
+    let wheel_radius = Mm::from_const(372.0);
+    let frameset = Frameset::mate(frame, cup, upper_stack, max_spacers, fork, wheel_radius)
+        .expect("frameset is valid");
+
+    let upper_headset_spec =
+        UpperHeadsetSpec::new(Sourced::assumed(upper_stack), Sourced::assumed(max_spacers))
+            .expect("upper headset spec is valid");
+    let stem = Stem::new(
+        Mm::from_const(40.0),
+        Mm::from_const(70.0),
+        Deg::from_const(7.0),
+    )
+    .expect("stem is valid");
+    let handlebar =
+        Handlebar::from_dynamic_vector(Vector::new(Mm::from_const(-58.2), Mm::from_const(36.7)))
+            .expect("handlebar is valid");
+    let wheel_spec = WheelSpec::new(Sourced::assumed(wheel_radius)).expect("wheel spec is valid");
+
+    let stem_features = stem_features(&stem.spec());
+    let handlebar_features = handlebar_features(&handlebar.spec());
+
+    let link = |name, features| PartLink::new(name, features).expect("name is non-empty");
+    let attachment = |link: &str, feature| FeatureAttachment {
+        link: link.into(),
+        feature,
+    };
+    let connection = |name, parent, child, kind| {
+        Connection::new(name, parent, child, kind).expect("name is non-empty")
+    };
+
+    let tree = build_bike_tree(
+        vec![
+            link("frame", frame_features(&frame.spec())),
+            link("lower_cup", lower_cup_features(&cup.spec())),
+            link("fork", fork_features(&fork.spec())),
+            link("rear_wheel", wheel_features(&wheel_spec)),
+            link("front_wheel", wheel_features(&wheel_spec)),
+            link("upper_headset", upper_headset_features(&upper_headset_spec)),
+            link("stem", stem_features.clone()),
+            link("handlebar", handlebar_features.clone()),
+        ],
+        vec![
+            connection(
+                "cup_in_head_tube",
+                attachment("frame", F::HeadTubeBottom),
+                attachment("lower_cup", F::LowerCupHeadTubeSeat),
+                ConnectionKind::Fixed,
+            ),
+            connection(
+                "fork_on_crown_seat",
+                attachment("lower_cup", F::LowerCupCrownRaceSeat),
+                attachment("fork", F::CrownRace),
+                ConnectionKind::Fixed,
+            ),
+            connection(
+                "rear_wheel",
+                attachment("frame", F::RearAxle),
+                attachment("rear_wheel", F::WheelHub),
+                ConnectionKind::Fixed,
+            ),
+            connection(
+                "front_wheel",
+                attachment("fork", F::FrontAxle),
+                attachment("front_wheel", F::WheelHub),
+                ConnectionKind::Fixed,
+            ),
+            connection(
+                "upper_headset_on_frame",
+                attachment("frame", F::HeadTubeTop),
+                attachment("upper_headset", F::UpperHeadsetHeadTubeSeat),
+                ConnectionKind::Fixed,
+            ),
+            connection(
+                "stem_spacers",
+                attachment("upper_headset", F::UpperHeadsetTop),
+                attachment("stem", F::SteererClampBottom),
+                ConnectionKind::Prismatic,
+            ),
+            connection(
+                "bar_clamp",
+                attachment("stem", F::BarClamp),
+                attachment("handlebar", F::HandlebarClamp),
+                ConnectionKind::Revolute,
+            ),
+        ],
+    )
+    .expect("front cockpit forms a valid tree");
+
+    let front = FrontAssembly::new(frameset, stem, handlebar).expect("front assembly is valid");
+    let static_frameset = frameset.place_static();
+    let (min_spacers, max_spacers) = front.spacers_slide().range();
+    assert_eq!(
+        tree.slide_limits("stem_spacers"),
+        Some((min_spacers, max_spacers))
+    );
+
+    // Find the bar-clamp angle that levels the handlebar in world space, matching FrontAssembly.
+    let zero_config = Configuration::new(vec![
+        ("stem_spacers".into(), JointValue::Distance(Mm::ZERO)),
+        ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
+    ])
+    .expect("configuration is valid");
+    let zero_ground =
+        place_on_ground::<StaticWorld>(&tree, &zero_config).expect("ground placement succeeds");
+    let bar_clamp_in_world = zero_ground
+        .link_in_world("stem")
+        .expect("stem is placed")
+        .apply_pose(stem_features.get(F::BarClamp).pose);
+    let level_bar_angle = Heading::new(Deg::ZERO) - bar_clamp_in_world.heading();
+    assert_ne!(level_bar_angle, Deg::ZERO);
+
+    for spacers in [min_spacers, Mm::from_const(15.0), max_spacers] {
+        let configuration = Configuration::new(vec![
+            ("stem_spacers".into(), JointValue::Distance(spacers)),
+            ("bar_clamp".into(), JointValue::Angle(level_bar_angle)),
+        ])
+        .expect("configuration is valid");
+        let ground = place_on_ground::<StaticWorld>(&tree, &configuration)
+            .expect("ground placement succeeds");
+        let legacy = front
+            .place(&static_frameset, spacers)
+            .expect("spacers are within range");
+
+        let stem_in_world = ground.link_in_world("stem").expect("stem is placed");
+        let bar_in_world = ground
+            .link_in_world("handlebar")
+            .expect("handlebar is placed");
+        assert_point_near(
+            stem_in_world.apply_point(stem_features.get(F::BarClamp).pose.origin()),
+            legacy.bar_clamp.origin(),
+        );
+        assert_point_near(
+            bar_in_world.apply_point(handlebar_features.get(F::HandGrip).pose.origin()),
+            legacy.hand_grip.origin(),
+        );
+    }
+
+    for out_of_range in [Mm::from_const(-1.0), Mm::from_const(41.0)] {
+        let configuration = Configuration::new(vec![
+            ("stem_spacers".into(), JointValue::Distance(out_of_range)),
+            ("bar_clamp".into(), JointValue::Angle(level_bar_angle)),
+        ])
+        .expect("configuration is valid");
+        assert!(place_on_ground::<StaticWorld>(&tree, &configuration).is_err());
     }
 }

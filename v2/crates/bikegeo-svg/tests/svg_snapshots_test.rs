@@ -14,9 +14,9 @@ use bikegeo_core::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
 };
 use bikegeo_core::{
-    Steerer, WheelSpec, fork_features, frame_features, handlebar_features, lower_cup_features,
-    saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
-    wheel_features,
+    Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec, fork_features, frame_features,
+    handlebar_features, lower_cup_features, saddle_features, seatpost_clamp_head_features,
+    seatpost_features, stem_features, upper_headset_features, wheel_features,
 };
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
@@ -562,6 +562,112 @@ fn rear_saddle_placement_snapshot() {
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/rear_saddle_placement.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn front_cockpit_placement_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data_dir = workspace_dir.join("data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
+    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let upper_headset = UpperHeadsetSpec::new(
+        Sourced::assumed(catalog.defaults.upper_stack),
+        Sourced::assumed(catalog.defaults.max_spacers),
+    )
+    .unwrap();
+    let stem = Stem::new(
+        catalog.defaults.stem_clamp_height,
+        Mm::from_const(70.0),
+        Deg::from_const(7.0),
+    )
+    .unwrap();
+    let stem_f = stem_features(&stem.spec());
+
+    let tree = build_bike_tree(
+        vec![
+            PartLink::new("frame", frame_features(&frame.spec())).unwrap(),
+            PartLink::new("upper_headset", upper_headset_features(&upper_headset)).unwrap(),
+            PartLink::new("stem", stem_f.clone()).unwrap(),
+            PartLink::new("handlebar", handlebar_features(&session.handlebar.spec())).unwrap(),
+        ],
+        vec![
+            Connection::new(
+                "upper_headset_on_frame",
+                FeatureAttachment {
+                    link: "frame".into(),
+                    feature: FeatureName::HeadTubeTop,
+                },
+                FeatureAttachment {
+                    link: "upper_headset".into(),
+                    feature: FeatureName::UpperHeadsetHeadTubeSeat,
+                },
+                ConnectionKind::Fixed,
+            )
+            .unwrap(),
+            Connection::new(
+                "stem_spacers",
+                FeatureAttachment {
+                    link: "upper_headset".into(),
+                    feature: FeatureName::UpperHeadsetTop,
+                },
+                FeatureAttachment {
+                    link: "stem".into(),
+                    feature: FeatureName::SteererClampBottom,
+                },
+                ConnectionKind::Prismatic,
+            )
+            .unwrap(),
+            Connection::new(
+                "bar_clamp",
+                FeatureAttachment {
+                    link: "stem".into(),
+                    feature: FeatureName::BarClamp,
+                },
+                FeatureAttachment {
+                    link: "handlebar".into(),
+                    feature: FeatureName::HandlebarClamp,
+                },
+                ConnectionKind::Revolute,
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+
+    // Level the handlebar in the frame's base coordinates so HandGrip's +X arrow is horizontal.
+    let zero_config = Configuration::new(vec![
+        ("stem_spacers".into(), JointValue::Distance(Mm::ZERO)),
+        ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
+    ])
+    .unwrap();
+    let zero_placement = place(&tree, &zero_config).unwrap();
+    let bar_clamp_in_frame = zero_placement
+        .link_in_base("stem")
+        .unwrap()
+        .apply_pose(stem_f.get(FeatureName::BarClamp).pose);
+    let level_bar_angle = Heading::new(Deg::ZERO) - bar_clamp_in_frame.heading();
+
+    let config = Configuration::new(vec![
+        (
+            "stem_spacers".into(),
+            JointValue::Distance(Mm::from_const(20.0)),
+        ),
+        ("bar_clamp".into(), JointValue::Angle(level_bar_angle)),
+    ])
+    .unwrap();
+    let placement = place(&tree, &config).unwrap();
+    let svg = render_tree_placement(
+        "Front cockpit placement (Seven Rev 2 + 6 mm upper headset + 70 mm / +7° stem + handlebar)",
+        "Base: frame · spacers = 20 mm · bar leveled to frame horizontal · dashed line shows spacer slide",
+        &tree,
+        &placement,
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/front_cockpit_placement.svg"),
         &svg,
     );
 }

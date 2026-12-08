@@ -5,6 +5,7 @@ mod lower_cup;
 mod saddle;
 mod seatpost;
 mod stem;
+mod upper_headset;
 mod wheel;
 
 pub use fork::features as fork_features;
@@ -29,5 +30,7 @@ pub use seatpost::{
 };
 pub use stem::features as stem_features;
 pub use stem::{Stem, StemSpec};
+pub use upper_headset::UpperHeadsetSpec;
+pub use upper_headset::features as upper_headset_features;
 pub use wheel::WheelSpec;
 pub use wheel::features as wheel_features;

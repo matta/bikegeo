@@ -388,6 +388,15 @@ fn motion_for(
             check_cup_takes_steerer(standard, steerer).map_err(|e| name_joint(connection, e))?;
             Ok(JointMotion::Fixed)
         }
+        (F::UpperHeadset, F::UpperHeadsetCup, ConnectionKind::Fixed) => Ok(JointMotion::Fixed),
+        (F::SpacerStack { max_spacers }, F::SteererClamp { .. }, ConnectionKind::Prismatic) => {
+            Ok(JointMotion::Prismatic {
+                direction: SlideDirection::PositiveX,
+                min: Mm::ZERO,
+                max: max_spacers,
+            })
+        }
+        (F::BarClamp, F::ClampedBar, ConnectionKind::Revolute) => Ok(JointMotion::Revolute),
         _ => Err(BikeError::InvalidInput(format!(
             "joint {} cannot connect {:?} to {:?} with a {} joint",
             connection.name(),
@@ -454,6 +463,8 @@ pub const fn feature_frame_name(feature: FeatureName) -> &'static str {
         FeatureName::HandGrip => "hand_grip",
         FeatureName::LowerCupHeadTubeSeat => "lower_cup_head_tube_seat",
         FeatureName::LowerCupCrownRaceSeat => "lower_cup_crown_race_seat",
+        FeatureName::UpperHeadsetHeadTubeSeat => "upper_headset_head_tube_seat",
+        FeatureName::UpperHeadsetTop => "upper_headset_top",
         FeatureName::SteererClampBottom => "steerer_clamp_bottom",
         FeatureName::SteererClampTop => "steerer_clamp_top",
         FeatureName::BarClamp => "bar_clamp",
@@ -867,5 +878,110 @@ mod tests {
             head_tube_bottom(),
             FeatureKind::LowerHeadsetBore { .. }
         ));
+    }
+
+    #[test]
+    fn cockpit_mating_derives_spacer_limits_and_allows_revolute_bar_clamp() {
+        let tree = build_bike_tree(
+            vec![
+                part_link(
+                    "frame",
+                    &[(FeatureName::HeadTubeTop, FeatureKind::UpperHeadset)],
+                ),
+                part_link(
+                    "upper_headset",
+                    &[
+                        (
+                            FeatureName::UpperHeadsetHeadTubeSeat,
+                            FeatureKind::UpperHeadsetCup,
+                        ),
+                        (
+                            FeatureName::UpperHeadsetTop,
+                            FeatureKind::SpacerStack {
+                                max_spacers: Mm::from_const(40.0),
+                            },
+                        ),
+                    ],
+                ),
+                part_link(
+                    "stem",
+                    &[
+                        (
+                            FeatureName::SteererClampBottom,
+                            FeatureKind::SteererClamp {
+                                clamp_height: Mm::from_const(40.0),
+                            },
+                        ),
+                        (FeatureName::BarClamp, FeatureKind::BarClamp),
+                    ],
+                ),
+                part_link(
+                    "handlebar",
+                    &[(FeatureName::HandlebarClamp, FeatureKind::ClampedBar)],
+                ),
+            ],
+            vec![
+                fixed(
+                    "upper_headset_on_frame",
+                    attach("frame", FeatureName::HeadTubeTop),
+                    attach("upper_headset", FeatureName::UpperHeadsetHeadTubeSeat),
+                ),
+                Connection::new(
+                    "stem_spacers",
+                    attach("upper_headset", FeatureName::UpperHeadsetTop),
+                    attach("stem", FeatureName::SteererClampBottom),
+                    ConnectionKind::Prismatic,
+                )
+                .unwrap(),
+                Connection::new(
+                    "bar_clamp",
+                    attach("stem", FeatureName::BarClamp),
+                    attach("handlebar", FeatureName::HandlebarClamp),
+                    ConnectionKind::Revolute,
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            tree.slide_limits("stem_spacers"),
+            Some((Mm::ZERO, Mm::from_const(40.0)))
+        );
+    }
+
+    #[test]
+    fn rejects_negative_max_spacers_on_spacer_stack() {
+        let result = build_bike_tree(
+            vec![
+                part_link(
+                    "upper_headset",
+                    &[(
+                        FeatureName::UpperHeadsetTop,
+                        FeatureKind::SpacerStack {
+                            max_spacers: Mm::from_const(-5.0),
+                        },
+                    )],
+                ),
+                part_link(
+                    "stem",
+                    &[(
+                        FeatureName::SteererClampBottom,
+                        FeatureKind::SteererClamp {
+                            clamp_height: Mm::from_const(40.0),
+                        },
+                    )],
+                ),
+            ],
+            vec![
+                Connection::new(
+                    "stem_spacers",
+                    attach("upper_headset", FeatureName::UpperHeadsetTop),
+                    attach("stem", FeatureName::SteererClampBottom),
+                    ConnectionKind::Prismatic,
+                )
+                .unwrap(),
+            ],
+        );
+        assert!(result.is_err());
     }
 }
