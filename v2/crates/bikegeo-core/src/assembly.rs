@@ -15,7 +15,7 @@
 //! leveling the base link so both wheels touch the ground — belong here rather
 //! than in `tree.rs`.
 
-// TODO: add two-wheel ground leveling around `tree::place` once wheels are part links.
+// TODO: level the bike around the BB shell using the placed wheel hubs and their tire radii.
 
 use std::collections::HashMap;
 
@@ -240,6 +240,8 @@ fn motion_for(
     use FeatureKind as F;
     let child = child_features.get(connection.child().feature).kind;
     match (parent, child, connection.kind()) {
+        // Wheel spin leaves the side-view tire geometry unchanged.
+        (F::Axle, F::WheelHub { .. }, ConnectionKind::Fixed) => Ok(JointMotion::Fixed),
         (
             F::SeatTubeBore {
                 min_insertion: frame_min,
@@ -342,6 +344,7 @@ pub const fn feature_frame_name(feature: FeatureName) -> &'static str {
         FeatureName::HeadTubeBottom => "head_tube_bottom",
         FeatureName::CrownRace => "crown_race",
         FeatureName::FrontAxle => "front_axle",
+        FeatureName::WheelHub => "wheel_hub",
         FeatureName::SeatpostShaftBottom => "seatpost_shaft_bottom",
         FeatureName::SeatpostCradle => "seatpost_cradle",
         FeatureName::SaddleClampHeadPivot => "saddle_clamp_head_pivot",

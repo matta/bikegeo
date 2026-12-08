@@ -803,6 +803,9 @@ fn feature_kind_label(kind: FeatureKind) -> String {
         FeatureKind::BarClamp => "bar clamp".to_string(),
         FeatureKind::SpacerSeat => "spacer seat".to_string(),
         FeatureKind::Axle => "axle".to_string(),
+        FeatureKind::WheelHub { radius } => {
+            format!("wheel hub, {:.1} mm tire radius", radius.value())
+        }
         FeatureKind::Landmark => "landmark".to_string(),
         FeatureKind::SeatTubeBore {
             min_insertion,
@@ -1412,150 +1415,6 @@ mod tests {
                 "normal",
                 [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             ),
-            (
-                "deuteranopia",
-                [
-                    [0.29031, 0.70969, 0.0],
-                    [0.29031, 0.70969, 0.0],
-                    [-0.02197, 0.02197, 1.0],
-                ],
-            ),
-            (
-                "protanopia",
-                [
-                    [0.10889, 0.89111, 0.0],
-                    [0.10889, 0.89111, 0.0],
-                    [0.00447, -0.00447, 1.0],
-                ],
-            ),
-            (
-                "tritanopia",
-                [
-                    [1.0, 0.15236, -0.15236],
-                    [0.0, 0.86717, 0.13283],
-                    [0.0, 0.86717, 0.13283],
-                ],
-            ),
-        ];
-        for (mode, matrix) in vision_modes {
-            for i in 0..colors::PALETTE.len() {
-                for j in (i + 1)..colors::PALETTE.len() {
-                    let de = delta_e(colors::PALETTE[i], colors::PALETTE[j], matrix);
-                    assert!(
-                        de >= 10.0,
-                        "palette[{i}] ({}) vs palette[{j}] ({}) too close under {mode}: dE = {de:.1}",
-                        colors::PALETTE[i],
-                        colors::PALETTE[j]
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::colors;
-
-    fn linearize_channel(hex: &str) -> f64 {
-        let c = u8::from_str_radix(hex, 16).expect("valid hex channel") as f64 / 255.0;
-        if c <= 0.04045 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    }
-
-    fn hex_to_linear_rgb(hex: &str) -> [f64; 3] {
-        let h = hex.strip_prefix('#').expect("hex starts with #");
-        [
-            linearize_channel(&h[0..2]),
-            linearize_channel(&h[2..4]),
-            linearize_channel(&h[4..6]),
-        ]
-    }
-
-    fn relative_luminance(hex: &str) -> f64 {
-        let [r, g, b] = hex_to_linear_rgb(hex);
-        0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
-
-    fn contrast_ratio(a: &str, b: &str) -> f64 {
-        let la = relative_luminance(a);
-        let lb = relative_luminance(b);
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-    }
-
-    fn linear_rgb_to_lab(rgb: [f64; 3]) -> [f64; 3] {
-        let [r, g, b] = rgb.map(|c| c.clamp(0.0, 1.0));
-        let x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
-        let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
-        let z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
-        let f = |t: f64| {
-            if t > 0.008856 {
-                t.cbrt()
-            } else {
-                7.787 * t + 16.0 / 116.0
-            }
-        };
-        let (fx, fy, fz) = (f(x), f(y), f(z));
-        [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
-    }
-
-    fn simulate_cvd(hex: &str, matrix: [[f64; 3]; 3]) -> [f64; 3] {
-        let rgb = hex_to_linear_rgb(hex);
-        [
-            matrix[0][0] * rgb[0] + matrix[0][1] * rgb[1] + matrix[0][2] * rgb[2],
-            matrix[1][0] * rgb[0] + matrix[1][1] * rgb[1] + matrix[1][2] * rgb[2],
-            matrix[2][0] * rgb[0] + matrix[2][1] * rgb[1] + matrix[2][2] * rgb[2],
-        ]
-    }
-
-    fn delta_e(a: &str, b: &str, matrix: [[f64; 3]; 3]) -> f64 {
-        let la = linear_rgb_to_lab(simulate_cvd(a, matrix));
-        let lb = linear_rgb_to_lab(simulate_cvd(b, matrix));
-        ((la[0] - lb[0]).powi(2) + (la[1] - lb[1]).powi(2) + (la[2] - lb[2]).powi(2)).sqrt()
-    }
-
-    #[test]
-    fn text_and_series_colors_meet_wcag_aa_contrast() {
-        let text_colors = [
-            ("INK_PRIMARY", colors::INK_PRIMARY),
-            ("INK_BODY", colors::INK_BODY),
-            ("INK_LABEL", colors::INK_LABEL),
-            ("INK_MUTED", colors::INK_MUTED),
-            ("STROKE_SECONDARY", colors::STROKE_SECONDARY),
-            ("AXIS_X", colors::AXIS_X),
-            ("AXIS_Y", colors::AXIS_Y),
-            ("UNCERTAINTY", colors::UNCERTAINTY),
-            ("SERIES_BLUE", colors::SERIES_BLUE),
-            ("SERIES_ORANGE", colors::SERIES_ORANGE),
-            ("SERIES_TEAL", colors::SERIES_TEAL),
-            ("SERIES_MAGENTA", colors::SERIES_MAGENTA),
-        ];
-        for (name, color) in text_colors {
-            for (bg_name, bg) in [("CANVAS_BG", colors::CANVAS_BG), ("PLOT_BG", colors::PLOT_BG)] {
-                let ratio = contrast_ratio(color, bg);
-                assert!(
-                    ratio >= 4.5,
-                    "{name} ({color}) contrast vs {bg_name} ({bg}) is {ratio:.2}:1, below 4.5:1"
-                );
-            }
-        }
-        for (bg_name, bg) in [("CANVAS_BG", colors::CANVAS_BG), ("PLOT_BG", colors::PLOT_BG)] {
-            let ratio = contrast_ratio(colors::STROKE_SUBTLE, bg);
-            assert!(
-                ratio >= 3.0,
-                "STROKE_SUBTLE contrast vs {bg_name} is {ratio:.2}:1, below 3.0:1"
-            );
-        }
-    }
-
-    #[test]
-    fn categorical_palette_stays_distinct_under_color_vision_deficiency() {
-        // Viénot et al. (1999) linear-RGB simulation matrices.
-        let vision_modes: [(&str, [[f64; 3]; 3]); 4] = [
-            ("normal", [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
             (
                 "deuteranopia",
                 [

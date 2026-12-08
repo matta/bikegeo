@@ -7,9 +7,11 @@ use bikegeo_core::assembly::{
     Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree,
 };
 use bikegeo_core::bike::{Frameset, RearAssembly};
-use bikegeo_core::features::FeatureName;
+use bikegeo_core::features::{FeatureKind, FeatureName};
 use bikegeo_core::geometry::{Heading, PartLocal, Point};
-use bikegeo_core::parts::{Fork, ForkSpec, Seatpost, fork, frame, lower_cup, saddle, seatpost};
+use bikegeo_core::parts::{
+    Fork, ForkSpec, Seatpost, WheelSpec, fork, frame, lower_cup, saddle, seatpost, wheel,
+};
 use bikegeo_core::provenance::Sourced;
 use bikegeo_core::standards::Steerer;
 use bikegeo_core::tree::{Configuration, JointValue, place};
@@ -113,6 +115,75 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
             fork_in_frame.apply_point(point),
             frameset_fork_in_frame.apply_point(point),
         );
+    }
+}
+
+#[test]
+fn each_wheel_hub_lands_on_its_own_axle() {
+    let frame = common::frame(common::assumed_chart(420.0, 610.0, 71.0, 73.0));
+    let cup = frame.default_lower_cup();
+    let fork = Fork::rigid(
+        Mm::from_const(370.0),
+        Mm::from_const(43.0),
+        Steerer::Straight118,
+    )
+    .expect("fork is valid");
+
+    use FeatureName as F;
+    let link = |name, features| PartLink::new(name, features).expect("name is non-empty");
+    let attachment = |link: &str, feature| FeatureAttachment {
+        link: link.into(),
+        feature,
+    };
+    let fixed = |name, parent, child| {
+        Connection::new(name, parent, child, ConnectionKind::Fixed).expect("name is non-empty")
+    };
+    let mut links = vec![
+        link("frame", frame::features(&frame.spec())),
+        link("lower_cup", lower_cup::features(&cup.spec())),
+        link("fork", fork::features(&fork.spec())),
+    ];
+    let mut connections = vec![
+        fixed(
+            "cup_in_head_tube",
+            attachment("frame", F::HeadTubeBottom),
+            attachment("lower_cup", F::LowerCupHeadTubeSeat),
+        ),
+        fixed(
+            "fork_on_crown_seat",
+            attachment("lower_cup", F::LowerCupCrownRaceSeat),
+            attachment("fork", F::CrownRace),
+        ),
+    ];
+    let wheels = [
+        ("rear_wheel", "frame", F::RearAxle, Mm::from_const(350.0)),
+        ("front_wheel", "fork", F::FrontAxle, Mm::from_const(372.0)),
+    ];
+    for (name, parent, axle, radius) in wheels {
+        let spec = WheelSpec::new(Sourced::assumed(radius)).expect("positive radius");
+        let features = wheel::features(&spec);
+        assert_eq!(
+            features.get(F::WheelHub).kind,
+            FeatureKind::WheelHub { radius }
+        );
+        links.push(link(name, features));
+        connections.push(fixed(
+            name,
+            attachment(parent, axle),
+            attachment(name, F::WheelHub),
+        ));
+    }
+    let tree = build_bike_tree(links, connections).expect("wheels mate with the axles");
+    let placement = place(&tree, &Configuration::default()).expect("placement succeeds");
+
+    let fork_in_base = placement.link_in_base("fork").expect("fork is placed");
+    let front_axle_in_fork = fork::features(&fork.spec()).get(F::FrontAxle).pose.origin();
+    for (name, axle_in_base) in [
+        ("rear_wheel", frame.rear_axle()),
+        ("front_wheel", fork_in_base.apply_point(front_axle_in_fork)),
+    ] {
+        let wheel_in_base = placement.link_in_base(name).expect("wheel is placed");
+        assert_point_near(wheel_in_base.apply_point(Point::origin()), axle_in_base);
     }
 }
 

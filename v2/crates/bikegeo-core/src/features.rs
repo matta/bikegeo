@@ -31,6 +31,8 @@ pub enum FeatureName {
     CrownRace,
     /// Fork: the front axle, unloaded, `+X` down the steering axis.
     FrontAxle,
+    /// Wheel: the hub center. Heading is immaterial to the circular tire.
+    WheelHub,
     /// Seatpost: the bottom of the shaft, `+X` up the shaft.
     SeatpostShaftBottom,
     /// Seatpost: the rail cradle, unloaded, `+X` up the shaft.
@@ -66,6 +68,8 @@ pub enum FeatureName {
 pub enum FeatureKind {
     /// Holds a wheel axle.
     Axle,
+    /// Mounts on an axle and carries the distance from the hub to the tire tread.
+    WheelHub { radius: Mm },
     /// A named reference frame for reading or measuring geometry; nothing attaches to it.
     Landmark,
     /// Takes a seatpost, inserted between these depths below its pose.

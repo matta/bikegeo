@@ -5,6 +5,7 @@ pub mod lower_cup;
 pub mod saddle;
 pub mod seatpost;
 pub mod stem;
+pub mod wheel;
 
 pub use fork::{Fork, ForkSag, ForkSpec};
 pub use frame::{
@@ -18,3 +19,4 @@ pub use lower_cup::{
 pub use saddle::{Saddle, SaddleMeasurements, SaddleSpec};
 pub use seatpost::{Seatpost, SeatpostSag, SeatpostSpec};
 pub use stem::{Stem, StemSpec};
+pub use wheel::WheelSpec;
