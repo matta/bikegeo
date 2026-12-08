@@ -2,11 +2,11 @@
 //! frame, fork, seatpost, saddle, stem, and bar features in their own local spaces,
 //! never assembled placements. `tools/urdf_oracle.py` builds an independent URDF
 //! kinematic tree from them, so the oracle checks assembly, not part geometry.
-use bikegeo_core::bike::Frameset;
-use bikegeo_core::geometry::Pose;
-use bikegeo_core::parts::Stem;
-use bikegeo_core::reach::FramesetReach;
-use bikegeo_core::units::{Deg, LoadState, Mm};
+use bikegeo_core::Frameset;
+use bikegeo_core::FramesetReach;
+use bikegeo_core::Pose;
+use bikegeo_core::Stem;
+use bikegeo_core::{Deg, LoadState, Mm};
 use bikegeo_data::{Catalog, RiderFit};
 use serde_json::{Value, json};
 use std::path::Path;

@@ -2,12 +2,12 @@
 
 use std::fmt::Write;
 
-use bikegeo_core::assembly::GroundPlacement;
-use bikegeo_core::features::{FeatureKind, Features};
-use bikegeo_core::geometry::{DynamicWorld, PartLocal, Point, Transform};
-use bikegeo_core::scene::{OverlayScene, SagSensitivityScene};
-use bikegeo_core::tree::{Placement, Tree};
-use bikegeo_core::units::{BrpAngle, Mm};
+use bikegeo_core::GroundPlacement;
+use bikegeo_core::{BrpAngle, Mm};
+use bikegeo_core::{DynamicWorld, PartLocal, Point, Transform};
+use bikegeo_core::{FeatureKind, Features};
+use bikegeo_core::{OverlayScene, SagSensitivityScene};
+use bikegeo_core::{Placement, Tree};
 
 /// Shared color scheme for every generated SVG so plots, feature views, and
 /// placement diagrams use one consistent palette and neutral hierarchy.

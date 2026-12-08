@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
-use bikegeo_core::parts::{ReachDimension, SeatTubeDimension};
-use bikegeo_core::provenance::Provenance;
-use bikegeo_core::units::{Mm, SagPct};
+use bikegeo_core::Provenance;
+use bikegeo_core::{Mm, SagPct};
+use bikegeo_core::{ReachDimension, SeatTubeDimension};
 use bikegeo_data::{Catalog, RiderFit};
 
 #[test]

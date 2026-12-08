@@ -3,12 +3,12 @@ use std::path::Path;
 use serde::Deserialize;
 
 use bikegeo_core::BikeError;
-use bikegeo_core::bike::{Build, BuildPlacement, BuildSettings, Frameset};
-use bikegeo_core::fit::{BrpPosture, FitOutcome, FitTarget};
-use bikegeo_core::geometry::{DynamicWorld, Point, WorldSpace};
-use bikegeo_core::parts::{Fork, LowerBore, LowerCup, LowerCupStandard, Steerer, Stem, check_shis};
-use bikegeo_core::reach::{BrpArcReach, FramesetReach};
-use bikegeo_core::units::{Deg, Mm, SagPct};
+use bikegeo_core::{BrpArcReach, FramesetReach};
+use bikegeo_core::{BrpPosture, FitOutcome, FitTarget};
+use bikegeo_core::{Build, BuildPlacement, BuildSettings, Frameset};
+use bikegeo_core::{Deg, Mm, SagPct};
+use bikegeo_core::{DynamicWorld, Point, WorldSpace};
+use bikegeo_core::{Fork, LowerBore, LowerCup, LowerCupStandard, Steerer, Stem, check_shis};
 use bikegeo_data::{Catalog, RiderFit};
 
 #[derive(Debug, Deserialize)]
@@ -137,7 +137,7 @@ fn assert_close(label: &str, got: f64, want: f64) {
     );
 }
 
-fn assert_pt_close<W>(label: &str, got: bikegeo_core::geometry::Point<W>, want: &OraclePt) {
+fn assert_pt_close<W>(label: &str, got: bikegeo_core::Point<W>, want: &OraclePt) {
     assert_close(&format!("{label}.x"), got.x().value(), want.x);
     assert_close(&format!("{label}.y"), got.y().value(), want.y);
 }
@@ -421,7 +421,7 @@ fn v1_oracle_parity() {
     );
     let nominal_target = FitTarget::coupled_from_points(nominal_brp, nominal_grip).unwrap();
     let (nominal_dist, nominal_elev) = match nominal_target.hands {
-        bikegeo_core::fit::HandRelation::CoupledToBrp {
+        bikegeo_core::HandRelation::CoupledToBrp {
             distance,
             elevation_angle,
         } => (distance, elevation_angle),
@@ -627,11 +627,10 @@ fn v1_oracle_parity() {
     }
 
     // (c) Reachable saddle with hand miss: Krampus XL with +150 mm longer reach target
-    let far_hands_target =
-        nominal_target.with_hands(bikegeo_core::fit::HandRelation::CoupledToBrp {
-            distance: nominal_dist.checked_add(Mm::from_const(150.0)).unwrap(),
-            elevation_angle: nominal_elev,
-        });
+    let far_hands_target = nominal_target.with_hands(bikegeo_core::HandRelation::CoupledToBrp {
+        distance: nominal_dist.checked_add(Mm::from_const(150.0)).unwrap(),
+        elevation_angle: nominal_elev,
+    });
     match krampus_reach.evaluate(far_hands_target) {
         FitOutcome::HandsOutOfRange {
             best_grip_oval_r,

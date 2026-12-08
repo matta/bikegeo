@@ -1,10 +1,10 @@
 //! Test-only part builders whose values are all assumed.
-use bikegeo_core::parts::{
+use bikegeo_core::Sourced;
+use bikegeo_core::{Deg, Mm};
+use bikegeo_core::{
     Frame, FrameChart, FrameSpec, LowerBore, LowerCupSpec, LowerCupStandard, ReachDimension,
     Saddle, SaddleMeasurements, SaddleSpec, SeatTubeDimension,
 };
-use bikegeo_core::provenance::Sourced;
-use bikegeo_core::units::{Deg, Mm};
 
 /// A frame chart with the given reach, stack, and angles; the rest are fixed
 /// test values that a test may override field by field.

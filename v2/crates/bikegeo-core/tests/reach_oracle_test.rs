@@ -4,12 +4,12 @@ use proptest::prelude::*;
 
 mod common;
 
-use bikegeo_core::bike::{Build, BuildSettings, Frameset};
-use bikegeo_core::fit::{BrpPosture, FitOutcome, FitTarget, GripOval};
-use bikegeo_core::geometry::{DynamicWorld, Heading, Point, Vector};
-use bikegeo_core::parts::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
-use bikegeo_core::reach::{BrpArcReach, BrpParallelogram, CockpitReach, FramesetReach};
-use bikegeo_core::units::{Deg, Mm, SagPct};
+use bikegeo_core::{BrpArcReach, BrpParallelogram, CockpitReach, FramesetReach};
+use bikegeo_core::{BrpPosture, FitOutcome, FitTarget, GripOval};
+use bikegeo_core::{Build, BuildSettings, Frameset};
+use bikegeo_core::{Deg, Mm, SagPct};
+use bikegeo_core::{DynamicWorld, Heading, Point, Vector};
+use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
 
 fn test_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
     common::frame(common::assumed_chart(reach, stack, hta, sta))

@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use bikegeo_core::bike::{Frameset, StaticTransfer};
-use bikegeo_core::fit::{FitTarget, GripOval};
-use bikegeo_core::geometry::{DynamicWorld, Heading, Point, StaticWorld, Vector};
-use bikegeo_core::parts::{Fork, ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
-use bikegeo_core::provenance::{Provenance, Sourced};
-use bikegeo_core::units::{Deg, Mm, SagPct};
+use bikegeo_core::{Deg, Mm, SagPct};
+use bikegeo_core::{DynamicWorld, Heading, Point, StaticWorld, Vector};
+use bikegeo_core::{FitTarget, GripOval};
+use bikegeo_core::{Fork, ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
+use bikegeo_core::{Frameset, StaticTransfer};
+use bikegeo_core::{Provenance, Sourced};
 use serde::Deserialize;
 
 use crate::catalog::Catalog;

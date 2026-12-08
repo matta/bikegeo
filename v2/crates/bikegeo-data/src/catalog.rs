@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use bikegeo_core::parts::{
+use bikegeo_core::Sourced;
+use bikegeo_core::{Deg, Mm, SagPct};
+use bikegeo_core::{
     Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCupSpec, ReachDimension, Saddle,
     SaddleMeasurements, SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSpec, Stem, StemSpec,
 };
-use bikegeo_core::provenance::Sourced;
-use bikegeo_core::units::{Deg, Mm, SagPct};
 use serde::Deserialize;
 
 use crate::error::DataError;

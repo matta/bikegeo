@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use bikegeo_core::provenance::{Provenance, SourceId, Sourced};
+use bikegeo_core::{Provenance, SourceId, Sourced};
 use serde::Deserialize;
 
 use crate::error::DataError;

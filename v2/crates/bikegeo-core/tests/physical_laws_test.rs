@@ -4,11 +4,11 @@ use proptest::prelude::*;
 
 mod common;
 
-use bikegeo_core::bike::{Build, BuildSettings, Frameset};
-use bikegeo_core::fit::{BrpPosture, FitTarget, HandRelation};
-use bikegeo_core::geometry::{DynamicWorld, Point, Vector};
-use bikegeo_core::parts::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
-use bikegeo_core::units::{BrpAngle, Deg, Mm, SagPct};
+use bikegeo_core::{BrpAngle, Deg, Mm, SagPct};
+use bikegeo_core::{BrpPosture, FitTarget, HandRelation};
+use bikegeo_core::{Build, BuildSettings, Frameset};
+use bikegeo_core::{DynamicWorld, Point, Vector};
+use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
 
 fn make_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
     common::frame(common::assumed_chart(reach, stack, hta, sta))

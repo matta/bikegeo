@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, WorldSpace};
-use crate::parts::saddle::rail_offset_limit;
+use crate::parts::rail_offset_limit;
 use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
 use crate::tree::{
     self, Attachment, Configuration, Frame, Joint, JointMotion, Link, Placement, SlideDirection,

@@ -1,22 +1,33 @@
-pub mod fork;
-pub mod frame;
-pub mod handlebar;
-pub mod lower_cup;
-pub mod saddle;
-pub mod seatpost;
-pub mod stem;
-pub mod wheel;
+mod fork;
+mod frame;
+mod handlebar;
+mod lower_cup;
+mod saddle;
+mod seatpost;
+mod stem;
+mod wheel;
 
+pub use fork::features as fork_features;
 pub use fork::{Fork, ForkSag, ForkSpec};
+pub use frame::features as frame_features;
 pub use frame::{
     Frame, FrameChart, FrameSpec, LowerBore, LowerCupStandard, ReachDimension, SeatTubeDimension,
     Steerer,
 };
+pub use handlebar::features as handlebar_features;
 pub use handlebar::{Handlebar, HandlebarSpec};
+pub use lower_cup::features as lower_cup_features;
 pub use lower_cup::{
     LowerCup, LowerCupSpec, check_cup_fits_bore, check_cup_takes_steerer, check_shis,
 };
+pub use saddle::features as saddle_features;
+pub(crate) use saddle::rail_offset_limit;
 pub use saddle::{Saddle, SaddleMeasurements, SaddleSpec};
-pub use seatpost::{Seatpost, SeatpostSag, SeatpostSpec};
+pub use seatpost::{
+    Seatpost, SeatpostSag, SeatpostSpec, clamp_head_features as seatpost_clamp_head_features,
+    features as seatpost_features,
+};
+pub use stem::features as stem_features;
 pub use stem::{Stem, StemSpec};
 pub use wheel::WheelSpec;
+pub use wheel::features as wheel_features;

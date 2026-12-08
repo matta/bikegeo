@@ -3,20 +3,21 @@
 
 mod common;
 
-use bikegeo_core::assembly::{
+use bikegeo_core::Sourced;
+use bikegeo_core::Steerer;
+use bikegeo_core::{Configuration, JointValue, Tree, place};
+use bikegeo_core::{
     Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree, feature_frame_name,
     place_on_ground,
 };
-use bikegeo_core::bike::{Frameset, RearAssembly};
-use bikegeo_core::features::{FeatureKind, FeatureName};
-use bikegeo_core::geometry::{Heading, Point, StaticWorld};
-use bikegeo_core::parts::{
-    Fork, ForkSpec, Seatpost, WheelSpec, fork, frame, lower_cup, saddle, seatpost, wheel,
+use bikegeo_core::{Deg, Mm};
+use bikegeo_core::{FeatureKind, FeatureName};
+use bikegeo_core::{
+    Fork, ForkSpec, Seatpost, WheelSpec, fork_features, frame_features, lower_cup_features,
+    saddle_features, seatpost_clamp_head_features, seatpost_features, wheel_features,
 };
-use bikegeo_core::provenance::Sourced;
-use bikegeo_core::standards::Steerer;
-use bikegeo_core::tree::{Configuration, JointValue, Tree, place};
-use bikegeo_core::units::{Deg, Mm};
+use bikegeo_core::{Frameset, RearAssembly};
+use bikegeo_core::{Heading, Point, StaticWorld};
 
 fn assert_point_near<Space>(actual: Point<Space>, expected: Point<Space>) {
     let horizontal_error = actual.x().value() - expected.x().value();
@@ -42,9 +43,9 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
     )
     .expect("fork spec is valid");
 
-    let frame_features = bikegeo_core::parts::frame::features(&frame.spec());
-    let cup_features = lower_cup::features(&cup.spec());
-    let fork_features = fork::features(&fork_spec);
+    let frame_features = bikegeo_core::frame_features(&frame.spec());
+    let cup_features = lower_cup_features(&cup.spec());
+    let fork_features = fork_features(&fork_spec);
 
     let tree = build_bike_tree(
         vec![
@@ -139,9 +140,9 @@ fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (Tree<FeatureKind>, Fr
         Connection::new(name, parent, child, ConnectionKind::Fixed).expect("name is non-empty")
     };
     let mut links = vec![
-        link("frame", frame::features(&frame.spec())),
-        link("lower_cup", lower_cup::features(&cup.spec())),
-        link("fork", fork::features(&fork.spec())),
+        link("frame", frame_features(&frame.spec())),
+        link("lower_cup", lower_cup_features(&cup.spec())),
+        link("fork", fork_features(&fork.spec())),
     ];
     let mut connections = vec![
         fixed(
@@ -161,7 +162,7 @@ fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (Tree<FeatureKind>, Fr
     ];
     for (name, parent, axle, radius) in wheels {
         let spec = WheelSpec::new(Sourced::assumed(radius)).expect("positive radius");
-        links.push(link(name, wheel::features(&spec)));
+        links.push(link(name, wheel_features(&spec)));
         connections.push(fixed(
             name,
             attachment(parent, axle),
@@ -180,7 +181,7 @@ fn each_wheel_hub_lands_on_its_own_axle() {
     let placement = place(&tree, &Configuration::default()).expect("placement succeeds");
 
     let fork_in_base = placement.link_in_base("fork").expect("fork is placed");
-    let front_axle_in_fork = fork::features(&frameset.fork().spec())
+    let front_axle_in_fork = fork_features(&frameset.fork().spec())
         .get(FeatureName::FrontAxle)
         .pose
         .origin();
@@ -196,7 +197,7 @@ fn each_wheel_hub_lands_on_its_own_axle() {
 #[test]
 fn frames_preserve_bike_feature_metadata() {
     let (tree, frameset) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
-    let frame_features = frame::features(&frameset.frame().spec());
+    let frame_features = frame_features(&frameset.frame().spec());
     let link = tree.link("frame").expect("frame link is present");
     for feature in frame_features.iter() {
         let frame = link
@@ -259,7 +260,7 @@ fn rejects_a_radius_difference_beyond_the_hub_separation() {
     let (tree, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(2000.0));
     assert!(matches!(
         place_on_ground::<StaticWorld>(&tree, &Configuration::default()),
-        Err(bikegeo_core::error::BikeError::InvalidInput(_))
+        Err(bikegeo_core::BikeError::InvalidInput(_))
     ));
 }
 
@@ -297,10 +298,10 @@ fn seatpost_insertion_matches_the_rear_assembly() {
     let rear = RearAssembly::new(frameset, post, common::sqlab_saddle(), Deg::from_const(5.0))
         .expect("rear assembly is valid");
 
-    let post_features = seatpost::features(&post.spec());
+    let post_features = seatpost_features(&post.spec());
     let tree = build_bike_tree(
         vec![
-            PartLink::new("frame", bikegeo_core::parts::frame::features(&frame.spec()))
+            PartLink::new("frame", bikegeo_core::frame_features(&frame.spec()))
                 .expect("name is non-empty"),
             PartLink::new("seatpost", post_features.clone()).expect("name is non-empty"),
         ],
@@ -387,7 +388,7 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
     )
     .expect("post is valid");
     let saddle = common::sqlab_saddle();
-    let saddle_features = saddle::features(&saddle.spec());
+    let saddle_features = saddle_features(&saddle.spec());
     let link = |name, features| PartLink::new(name, features).expect("name is non-empty");
     let attachment = |link: &str, feature| FeatureAttachment {
         link: link.into(),
@@ -398,9 +399,9 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
     };
     let tree = build_bike_tree(
         vec![
-            link("frame", frame::features(&frame.spec())),
-            link("seatpost", seatpost::features(&post.spec())),
-            link("clamp_head", seatpost::clamp_head_features(&post.spec())),
+            link("frame", frame_features(&frame.spec())),
+            link("seatpost", seatpost_features(&post.spec())),
+            link("clamp_head", seatpost_clamp_head_features(&post.spec())),
             link("saddle", saddle_features.clone()),
         ],
         vec![

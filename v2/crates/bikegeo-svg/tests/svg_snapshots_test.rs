@@ -1,21 +1,23 @@
 use std::path::Path;
 
-use bikegeo_core::assembly::{
+use bikegeo_core::FeatureName;
+use bikegeo_core::Frameset;
+use bikegeo_core::FramesetReach;
+use bikegeo_core::Sourced;
+use bikegeo_core::StaticWorld;
+use bikegeo_core::{Configuration, JointValue, place};
+use bikegeo_core::{
     Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree, place_on_ground,
 };
-use bikegeo_core::bike::Frameset;
-use bikegeo_core::features::FeatureName;
-use bikegeo_core::geometry::StaticWorld;
-use bikegeo_core::parts::{
-    Steerer, WheelSpec, fork, frame, handlebar, lower_cup, saddle, seatpost, stem, wheel,
-};
-use bikegeo_core::provenance::Sourced;
-use bikegeo_core::reach::FramesetReach;
-use bikegeo_core::scene::{
+use bikegeo_core::{Deg, Mm};
+use bikegeo_core::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
 };
-use bikegeo_core::tree::{Configuration, JointValue, place};
-use bikegeo_core::units::{Deg, Mm};
+use bikegeo_core::{
+    Steerer, WheelSpec, fork_features, frame_features, handlebar_features, lower_cup_features,
+    saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
+    wheel_features,
+};
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
     render_feature_view, render_ground_placement, render_overlay_svg, render_sag_sensitivity_svg,
@@ -265,7 +267,7 @@ fn stem_feature_view_snapshot() {
         .iter()
         .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
         .expect("catalog has an 80 mm -6° stem");
-    let svg = render_feature_view("Stem 80 mm, -6° (catalog)", &stem::features(&stem.spec()));
+    let svg = render_feature_view("Stem 80 mm, -6° (catalog)", &stem_features(&stem.spec()));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/stem_features.svg"),
         &svg,
@@ -279,7 +281,7 @@ fn frame_feature_view_snapshot() {
     let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
     let svg = render_feature_view(
         "Seven custom Rev 2 frame (catalog)",
-        &frame::features(&frame.spec()),
+        &frame_features(&frame.spec()),
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/frame_features.svg"),
@@ -294,7 +296,7 @@ fn fork_feature_view_snapshot() {
     let fork = catalog.fork("sid_d1_110_sag15").unwrap();
     let svg = render_feature_view(
         "RockShox SID D1 110 mm fork (catalog)",
-        &fork::features(&fork.spec()),
+        &fork_features(&fork.spec()),
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/fork_features.svg"),
@@ -311,7 +313,7 @@ fn seatpost_feature_view_snapshot() {
         .unwrap();
     let svg = render_feature_view(
         "Redshift ShockStop PRO + FAIR Drop Best seatpost (catalog)",
-        &seatpost::features(&post.spec()),
+        &seatpost_features(&post.spec()),
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/seatpost_features.svg"),
@@ -325,7 +327,7 @@ fn saddle_feature_view_snapshot() {
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
     let svg = render_feature_view(
         "SQlab 610 Ergolux Active 2.1 saddle (catalog)",
-        &saddle::features(&catalog.saddle.spec()),
+        &saddle_features(&catalog.saddle.spec()),
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/saddle_features.svg"),
@@ -344,7 +346,7 @@ fn handlebar_feature_view_snapshot() {
         .unwrap();
     let svg = render_feature_view(
         "Tumbleweed Persuader 20° handlebar (Fenrir survey)",
-        &handlebar::features(&session.handlebar.spec()),
+        &handlebar_features(&session.handlebar.spec()),
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/handlebar_features.svg"),
@@ -363,7 +365,7 @@ fn lower_cup_feature_view_snapshot() {
         .unwrap();
     let svg = render_feature_view(
         "EC44 lower cup, 12.25 mm stack (Fenrir survey)",
-        &lower_cup::features(&session.lower_cup.spec()),
+        &lower_cup_features(&session.lower_cup.spec()),
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/lower_cup_features.svg"),
@@ -378,9 +380,9 @@ fn front_frameset_parts(catalog: &Catalog) -> (Vec<PartLink>, Vec<Connection>) {
 
     (
         vec![
-            PartLink::new("frame", frame::features(&frame.spec())).unwrap(),
-            PartLink::new("lower_cup", lower_cup::features(&cup.spec())).unwrap(),
-            PartLink::new("fork", fork::features(&fork.spec())).unwrap(),
+            PartLink::new("frame", frame_features(&frame.spec())).unwrap(),
+            PartLink::new("lower_cup", lower_cup_features(&cup.spec())).unwrap(),
+            PartLink::new("fork", fork_features(&fork.spec())).unwrap(),
         ],
         vec![
             Connection::new(
@@ -444,7 +446,7 @@ fn mixed_wheel_ground_placement_snapshot() {
         ("front_wheel", "fork", FeatureName::FrontAxle, front_radius),
     ] {
         let spec = WheelSpec::new(Sourced::assumed(radius)).unwrap();
-        links.push(PartLink::new(wheel, wheel::features(&spec)).unwrap());
+        links.push(PartLink::new(wheel, wheel_features(&spec)).unwrap());
         connections.push(
             Connection::new(
                 wheel,
@@ -488,10 +490,10 @@ fn rear_saddle_placement_snapshot() {
 
     let tree = build_bike_tree(
         vec![
-            PartLink::new("frame", frame::features(&frame.spec())).unwrap(),
-            PartLink::new("seatpost", seatpost::features(&post.spec())).unwrap(),
-            PartLink::new("clamp_head", seatpost::clamp_head_features(&post.spec())).unwrap(),
-            PartLink::new("saddle", saddle::features(&saddle.spec())).unwrap(),
+            PartLink::new("frame", frame_features(&frame.spec())).unwrap(),
+            PartLink::new("seatpost", seatpost_features(&post.spec())).unwrap(),
+            PartLink::new("clamp_head", seatpost_clamp_head_features(&post.spec())).unwrap(),
+            PartLink::new("saddle", saddle_features(&saddle.spec())).unwrap(),
         ],
         vec![
             Connection::new(

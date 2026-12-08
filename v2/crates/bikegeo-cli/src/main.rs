@@ -1,13 +1,13 @@
 use std::path::{Path, PathBuf};
 
-use bikegeo_core::bike::Frameset;
-use bikegeo_core::fit::{FitOutcome, FitTarget};
-use bikegeo_core::parts::Steerer;
-use bikegeo_core::reach::{BrpArcReach, FramesetReach};
-use bikegeo_core::scene::{
+use bikegeo_core::Frameset;
+use bikegeo_core::Mm;
+use bikegeo_core::Steerer;
+use bikegeo_core::{BrpArcReach, FramesetReach};
+use bikegeo_core::{FitOutcome, FitTarget};
+use bikegeo_core::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
 };
-use bikegeo_core::units::Mm;
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{render_overlay_svg, render_sag_sensitivity_svg};
 use serde::Serialize;

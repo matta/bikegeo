@@ -20,19 +20,55 @@
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
 
-pub mod assembly;
-pub mod bike;
-pub mod error;
-pub mod features;
-pub mod fit;
-pub mod geometry;
-pub mod mates;
-pub mod parts;
-pub mod provenance;
-pub mod reach;
-pub mod scene;
-pub mod standards;
-pub mod tree;
-pub mod units;
+mod assembly;
+mod bike;
+mod error;
+mod features;
+mod fit;
+mod geometry;
+mod mates;
+mod parts;
+mod provenance;
+mod reach;
+mod scene;
+mod standards;
+mod tree;
+mod units;
 
+pub use assembly::{
+    Connection, ConnectionKind, FeatureAttachment, GroundPlacement, PartLink, build_bike_tree,
+    feature_frame_name, place_on_ground,
+};
+pub use bike::{
+    Build, BuildPlacement, BuildSettings, Frameset, FramesetPlacement, FrontAssembly,
+    FrontPlacement, RearAssembly, RearPlacement, StaticTransfer,
+};
 pub use error::BikeError;
+pub use features::{Feature, FeatureKind, FeatureName, Features};
+pub use fit::{BrpPosture, FitOutcome, FitTarget, GripOval, HandRelation};
+pub use geometry::{
+    DynamicWorld, Heading, PartLocal, Point, Pose, Rotation, StaticWorld, Transform, Vector,
+    WorldSpace, deflection_over_span, right_triangle_leg,
+};
+pub use mates::{BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, level_axles};
+pub use parts::{
+    Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar, HandlebarSpec, LowerBore,
+    LowerCup, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle, SaddleMeasurements,
+    SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSag, SeatpostSpec, Steerer, Stem, StemSpec,
+    WheelSpec, check_cup_fits_bore, check_cup_takes_steerer, check_shis, fork_features,
+    frame_features, handlebar_features, lower_cup_features, saddle_features,
+    seatpost_clamp_head_features, seatpost_features, stem_features, wheel_features,
+};
+pub use provenance::{Provenance, SourceId, Sourced};
+pub use reach::{
+    BrpArcReach, BrpParallelogram, CockpitReach, CockpitSolution, FIT_BOUND_TOL_MM, FramesetReach,
+};
+pub use scene::{
+    ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSample,
+    SagSensitivityScene,
+};
+pub use tree::{
+    Attachment, Configuration, Joint, JointMotion, JointValue, Link, Placement, Tree, build_tree,
+    place,
+};
+pub use units::{BrpAngle, Deg, LoadState, Mm, SagPct};

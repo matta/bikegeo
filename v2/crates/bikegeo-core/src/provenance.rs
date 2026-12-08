@@ -42,8 +42,8 @@ impl SourceId {
 /// A value with its provenance and optional source.
 ///
 /// ```
-/// use bikegeo_core::provenance::{Provenance, Sourced};
-/// use bikegeo_core::units::Mm;
+/// use bikegeo_core::{Provenance, Sourced};
+/// use bikegeo_core::Mm;
 ///
 /// let stack = Sourced::assumed(Mm::from_const(12.0));
 /// assert_eq!(stack.value, Mm::from_const(12.0));

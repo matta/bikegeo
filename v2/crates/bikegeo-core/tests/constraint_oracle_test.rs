@@ -1,11 +1,11 @@
 mod common;
 
-use bikegeo_core::bike::{Build, BuildSettings, Frameset, FrontAssembly, RearAssembly};
-use bikegeo_core::geometry::{DynamicWorld, Vector};
-use bikegeo_core::parts::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
-use bikegeo_core::provenance::Sourced;
-use bikegeo_core::reach::BrpParallelogram;
-use bikegeo_core::units::{Deg, Mm, SagPct};
+use bikegeo_core::BrpParallelogram;
+use bikegeo_core::Sourced;
+use bikegeo_core::{Build, BuildSettings, Frameset, FrontAssembly, RearAssembly};
+use bikegeo_core::{Deg, Mm, SagPct};
+use bikegeo_core::{DynamicWorld, Vector};
+use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
 
 fn sample_frame() -> Frame {
     let mut chart = common::assumed_chart(426.200, 643.196, 67.8395, 74.8395);
