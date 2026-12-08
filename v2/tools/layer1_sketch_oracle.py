@@ -316,9 +316,9 @@ def frame_features(s: State) -> dict[str, tuple[float, ...]]:
 
 
 def unwrap_values(node):
-    """Replaces each `{ value, provenance, source }` inline table with its value."""
+    """Replaces each `{ value, ... }` inline value dict with its value."""
     if isinstance(node, dict):
-        if "value" in node and "provenance" in node:
+        if "value" in node and ("source" in node or "sources" in node or "assumed" in node):
             return node["value"]
         return {k: unwrap_values(v) for k, v in node.items()}
     if isinstance(node, list):

@@ -62,6 +62,16 @@ Several concrete incidents in v1 match the pattern of rough guesses or unverifie
 
 ## 3. A Fresh Look: Separate Input Provenance from Pure Kinematics
 
+### Metrological Basis: Why Unifying Input Uncertainties Fails
+
+Experience from `fit-audit` gives a clear **metrological basis** for why unifying chart rounding, workshop measurements, and unverified estimates into one per-field tolerance schema would be a mistake:
+
+- **Chart rounding is typography, not physical tolerance:** Designers usually pick exact round driving angles in CAD (`68°`, `73°`) and round driven outputs, while some brands print `.0` on every integer cell. Decimal-place rounding budgets are mathematically valid **only for ingestion self-consistency checks** (catching typos like Turner's `670 mm` stack or wrong basis forks in [layer1_sketch_oracle.py](../v2/tools/layer1_sketch_oracle.py)), not as physical frame tolerances in [frames.toml](../v2/data/frames.toml).
+- **Workshop accuracy is tool-, span-, and network-dependent:** Calipers on a loose clamp (`~±0.3 mm`), soft-saddle BRP locating (`~±3 mm`), and a two-hand tape stretched past arm's reach across a `1161 mm` wheelbase (`~±1.5–3 mm`) combine through 3D geometry into correlated landmark `1σ` values (`sigma_mm` in [rider_fit.toml](../v2/data/rider_fit.toml)), not independent part-field boxes.
+- **Unverified assumptions (`assumed`) are epistemic gaps:** A `12 mm` typical EC44 cup or `6 mm` search-summary upper cover isn't measurement noise — it's an unchecked part spec.
+
+### Two Out-of-Band Jobs Outside `bikegeo-core`
+
 When we separate *what we actually want to know*, provenance splits cleanly into two out-of-band jobs outside `bikegeo-core`:
 
 - **Job 1 — Input Auditability in `bikegeo-data` ("Where did each stored physical dimension come from, and which ones are unverified estimates?"):**
@@ -112,7 +122,7 @@ When we separate *what we actually want to know*, provenance splits cleanly into
 
 ---
 
-## 6. Follow-Up Design Trade-Offs & Recommendations
+## 6. Follow-Up Design Trade-Offs & Recommendations (Adopted Option 1A + Option 2B on 2026-12-08)
 
 ### Question 1: Scope of sensitivity checks in v2 right now
 

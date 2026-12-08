@@ -11,33 +11,28 @@ use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform};
 use crate::mates::RigidMate;
-use crate::provenance::Sourced;
 use crate::units::{Deg, Mm};
 
-/// A stem's parameters as published or assumed.
+/// A stem's steerer-clamp height, extension length, and angle.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct StemSpec {
-    clamp_height: Sourced<Mm>,
-    length: Sourced<Mm>,
-    angle: Sourced<Deg>,
+    clamp_height: Mm,
+    length: Mm,
+    angle: Deg,
 }
 
 impl StemSpec {
-    pub fn new(
-        clamp_height: Sourced<Mm>,
-        length: Sourced<Mm>,
-        angle: Sourced<Deg>,
-    ) -> Result<Self, BikeError> {
-        if clamp_height.value <= Mm::ZERO {
+    pub fn new(clamp_height: Mm, length: Mm, angle: Deg) -> Result<Self, BikeError> {
+        if clamp_height <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "stem clamp height must be positive, got {}",
-                clamp_height.value
+                clamp_height
             )));
         }
-        if length.value <= Mm::ZERO {
+        if length <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "stem length must be positive, got {}",
-                length.value
+                length
             )));
         }
         Ok(Self {
@@ -47,25 +42,25 @@ impl StemSpec {
         })
     }
 
-    pub const fn clamp_height(&self) -> Sourced<Mm> {
+    pub const fn clamp_height(&self) -> Mm {
         self.clamp_height
     }
-    pub const fn length(&self) -> Sourced<Mm> {
+    pub const fn length(&self) -> Mm {
         self.length
     }
-    pub const fn angle(&self) -> Sourced<Deg> {
+    pub const fn angle(&self) -> Deg {
         self.angle
     }
 }
 
 /// The stem's steerer clamp bottom and top, and its bar clamp.
 pub fn features(spec: &StemSpec) -> Features {
-    let clamp_height = spec.clamp_height.value;
+    let clamp_height = spec.clamp_height;
     let bar_clamp = Pose::<PartLocal>::new(
         Point::new(Mm::ZERO, clamp_height.checked_div(2.0).expect("finite")),
-        Heading::new(spec.angle.value),
+        Heading::new(spec.angle),
     )
-    .advance(spec.length.value);
+    .advance(spec.length);
     Features::new(vec![
         Feature {
             name: FeatureName::SteererClampBottom,
@@ -112,26 +107,21 @@ impl Stem {
         }
     }
 
-    /// A stem whose values are all [`Provenance::Assumed`](crate::provenance::Provenance::Assumed).
     pub fn new(clamp_height: Mm, length: Mm, angle: Deg) -> Result<Self, BikeError> {
-        Ok(Self::from_spec(StemSpec::new(
-            Sourced::assumed(clamp_height),
-            Sourced::assumed(length),
-            Sourced::assumed(angle),
-        )?))
+        Ok(Self::from_spec(StemSpec::new(clamp_height, length, angle)?))
     }
 
     pub const fn spec(self) -> StemSpec {
         self.spec
     }
     pub const fn clamp_height(self) -> Mm {
-        self.spec.clamp_height.value
+        self.spec.clamp_height
     }
     pub const fn length(self) -> Mm {
-        self.spec.length.value
+        self.spec.length
     }
     pub const fn angle(self) -> Deg {
-        self.spec.angle.value
+        self.spec.angle
     }
 
     pub const fn extension_mate(self) -> RigidMate<PartLocal, PartLocal> {
@@ -145,9 +135,9 @@ mod tests {
 
     fn spec(length: f64, angle: f64) -> StemSpec {
         StemSpec::new(
-            Sourced::assumed(Mm::from_const(40.0)),
-            Sourced::assumed(Mm::try_new(length).unwrap()),
-            Sourced::assumed(Deg::try_new(angle).unwrap()),
+            Mm::from_const(40.0),
+            Mm::try_new(length).unwrap(),
+            Deg::try_new(angle).unwrap(),
         )
         .unwrap()
     }
@@ -204,10 +194,10 @@ mod tests {
 
     #[test]
     fn invalid_values_are_rejected() {
-        let ok = Sourced::assumed(Mm::from_const(40.0));
-        let angle = Sourced::assumed(Deg::from_const(0.0));
-        assert!(StemSpec::new(Sourced::assumed(Mm::from_const(0.0)), ok, angle).is_err());
-        assert!(StemSpec::new(ok, Sourced::assumed(Mm::from_const(-1.0)), angle).is_err());
+        let ok = Mm::from_const(40.0);
+        let angle = Deg::from_const(0.0);
+        assert!(StemSpec::new(Mm::from_const(0.0), ok, angle).is_err());
+        assert!(StemSpec::new(ok, Mm::from_const(-1.0), angle).is_err());
         assert!(Deg::try_new(f64::NAN).is_err());
     }
 }

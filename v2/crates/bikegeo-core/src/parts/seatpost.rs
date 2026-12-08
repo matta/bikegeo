@@ -9,34 +9,34 @@ use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector};
 use crate::mates::LoadDeflection;
-use crate::provenance::Sourced;
 use crate::units::{Deg, Mm};
 
 /// How a linkage post's cradle moves from static to seated.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct SeatpostSag {
-    pub along_shaft: Sourced<Mm>,
-    pub rearward: Sourced<Mm>,
+    pub along_shaft: Mm,
+    pub rearward: Mm,
 }
 
-/// A seatpost as published or measured. `sag` is `None` for a rigid post.
+/// A seatpost's dimensions and optional linkage sag step. `sag` is `None` for a
+/// rigid post.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct SeatpostSpec {
-    total_length: Sourced<Mm>,
-    min_insertion: Sourced<Mm>,
-    max_insertion: Sourced<Mm>,
-    setback: Sourced<Mm>,
-    rail_clamp_length: Sourced<Mm>,
+    total_length: Mm,
+    min_insertion: Mm,
+    max_insertion: Mm,
+    setback: Mm,
+    rail_clamp_length: Mm,
     sag: Option<SeatpostSag>,
 }
 
 impl SeatpostSpec {
     pub fn rigid(
-        total_length: Sourced<Mm>,
-        min_insertion: Sourced<Mm>,
-        max_insertion: Sourced<Mm>,
-        setback: Sourced<Mm>,
-        rail_clamp_length: Sourced<Mm>,
+        total_length: Mm,
+        min_insertion: Mm,
+        max_insertion: Mm,
+        setback: Mm,
+        rail_clamp_length: Mm,
     ) -> Result<Self, BikeError> {
         Self::new(
             total_length,
@@ -50,13 +50,13 @@ impl SeatpostSpec {
 
     /// A linkage post; `setback` is its static setback.
     pub fn linkage(
-        total_length: Sourced<Mm>,
-        min_insertion: Sourced<Mm>,
-        max_insertion: Sourced<Mm>,
-        setback: Sourced<Mm>,
-        rail_clamp_length: Sourced<Mm>,
-        sag_along_shaft: Sourced<Mm>,
-        sag_rearward: Sourced<Mm>,
+        total_length: Mm,
+        min_insertion: Mm,
+        max_insertion: Mm,
+        setback: Mm,
+        rail_clamp_length: Mm,
+        sag_along_shaft: Mm,
+        sag_rearward: Mm,
     ) -> Result<Self, BikeError> {
         Self::new(
             total_length,
@@ -72,33 +72,33 @@ impl SeatpostSpec {
     }
 
     fn new(
-        total_length: Sourced<Mm>,
-        min_insertion: Sourced<Mm>,
-        max_insertion: Sourced<Mm>,
-        setback: Sourced<Mm>,
-        rail_clamp_length: Sourced<Mm>,
+        total_length: Mm,
+        min_insertion: Mm,
+        max_insertion: Mm,
+        setback: Mm,
+        rail_clamp_length: Mm,
         sag: Option<SeatpostSag>,
     ) -> Result<Self, BikeError> {
-        let (total, min, max) = (total_length.value, min_insertion.value, max_insertion.value);
-        if !(Mm::ZERO < min && min <= max && max < total) {
+        if !(Mm::ZERO < min_insertion
+            && min_insertion <= max_insertion
+            && max_insertion < total_length)
+        {
             return Err(BikeError::InvalidInput(format!(
-                "seatpost needs 0 < min ({min}) <= max ({max}) < total ({total})"
+                "seatpost needs 0 < min ({min_insertion}) <= max ({max_insertion}) < total ({total_length})"
             )));
         }
-        let setback_mm = setback.value;
-        if setback_mm < Mm::ZERO {
+        if setback < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
-                "seatpost setback must be non-negative, got {setback_mm}"
+                "seatpost setback must be non-negative, got {setback}"
             )));
         }
-        let clamp = rail_clamp_length.value;
-        if clamp <= Mm::ZERO {
+        if rail_clamp_length <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
-                "seatpost clamp length must be positive, got {clamp}"
+                "seatpost clamp length must be positive, got {rail_clamp_length}"
             )));
         }
         if let Some(s) = sag
-            && total.checked_add(s.along_shaft.value)? <= Mm::ZERO
+            && total_length.checked_add(s.along_shaft)? <= Mm::ZERO
         {
             return Err(BikeError::InvalidInput(
                 "linkage post dynamic cradle axial position must be positive".into(),
@@ -114,19 +114,19 @@ impl SeatpostSpec {
         })
     }
 
-    pub const fn total_length(&self) -> Sourced<Mm> {
+    pub const fn total_length(&self) -> Mm {
         self.total_length
     }
-    pub const fn min_insertion(&self) -> Sourced<Mm> {
+    pub const fn min_insertion(&self) -> Mm {
         self.min_insertion
     }
-    pub const fn max_insertion(&self) -> Sourced<Mm> {
+    pub const fn max_insertion(&self) -> Mm {
         self.max_insertion
     }
-    pub const fn setback(&self) -> Sourced<Mm> {
+    pub const fn setback(&self) -> Mm {
         self.setback
     }
-    pub const fn rail_clamp_length(&self) -> Sourced<Mm> {
+    pub const fn rail_clamp_length(&self) -> Mm {
         self.rail_clamp_length
     }
     /// The linkage's sag step, or `None` for a rigid post.
@@ -144,18 +144,15 @@ pub fn features(spec: &SeatpostSpec) -> Features {
             name: FeatureName::SeatpostShaftBottom,
             pose: Pose::new(Point::origin(), up_shaft),
             kind: FeatureKind::SeatpostShaft {
-                min_insertion: spec.min_insertion.value,
-                max_insertion: spec.max_insertion.value,
+                min_insertion: spec.min_insertion,
+                max_insertion: spec.max_insertion,
             },
         },
         Feature {
             name: FeatureName::SeatpostCradle,
-            pose: Pose::new(
-                Point::new(-spec.setback.value, spec.total_length.value),
-                up_shaft,
-            ),
+            pose: Pose::new(Point::new(-spec.setback, spec.total_length), up_shaft),
             kind: FeatureKind::RailCradle {
-                clamp_length: spec.rail_clamp_length.value,
+                clamp_length: spec.rail_clamp_length,
             },
         },
     ])
@@ -178,7 +175,7 @@ pub fn clamp_head_features(spec: &SeatpostSpec) -> Features {
             name: FeatureName::SaddleRailClamp,
             pose: Pose::at_origin(),
             kind: FeatureKind::RailClamp {
-                clamp_length: spec.rail_clamp_length.value,
+                clamp_length: spec.rail_clamp_length,
             },
         },
     ])
@@ -204,10 +201,9 @@ impl Seatpost {
             .apply_point(f.get(FeatureName::SeatpostCradle).pose.origin());
         let cradle_deflection = match spec.sag {
             None => LoadDeflection::rigid(cradle),
-            Some(s) => LoadDeflection::translate(
-                cradle,
-                cradle + Vector::new(s.along_shaft.value, s.rearward.value),
-            ),
+            Some(s) => {
+                LoadDeflection::translate(cradle, cradle + Vector::new(s.along_shaft, s.rearward))
+            }
         };
         Self {
             spec,
@@ -215,8 +211,6 @@ impl Seatpost {
         }
     }
 
-    /// A rigid post whose values are all
-    /// [`Provenance::Assumed`](crate::provenance::Provenance::Assumed).
     pub fn rigid(
         total_length: Mm,
         min_insertion: Mm,
@@ -224,18 +218,15 @@ impl Seatpost {
         setback: Mm,
         rail_clamp_length: Mm,
     ) -> Result<Self, BikeError> {
-        let a = Sourced::assumed;
         Ok(Self::from_spec(SeatpostSpec::rigid(
-            a(total_length),
-            a(min_insertion),
-            a(max_insertion),
-            a(setback),
-            a(rail_clamp_length),
+            total_length,
+            min_insertion,
+            max_insertion,
+            setback,
+            rail_clamp_length,
         )?))
     }
 
-    /// A linkage post whose values are all
-    /// [`Provenance::Assumed`](crate::provenance::Provenance::Assumed).
     pub fn linkage(
         total_length: Mm,
         min_insertion: Mm,
@@ -245,15 +236,14 @@ impl Seatpost {
         sag_along_shaft: Mm,
         sag_rearward: Mm,
     ) -> Result<Self, BikeError> {
-        let a = Sourced::assumed;
         Ok(Self::from_spec(SeatpostSpec::linkage(
-            a(total_length),
-            a(min_insertion),
-            a(max_insertion),
-            a(static_setback),
-            a(rail_clamp_length),
-            a(sag_along_shaft),
-            a(sag_rearward),
+            total_length,
+            min_insertion,
+            max_insertion,
+            static_setback,
+            rail_clamp_length,
+            sag_along_shaft,
+            sag_rearward,
         )?))
     }
 
@@ -261,13 +251,13 @@ impl Seatpost {
         self.spec
     }
     pub const fn total_length(self) -> Mm {
-        self.spec.total_length.value
+        self.spec.total_length
     }
     pub const fn insertion_limits(self) -> (Mm, Mm) {
-        (self.spec.min_insertion.value, self.spec.max_insertion.value)
+        (self.spec.min_insertion, self.spec.max_insertion)
     }
     pub const fn rail_clamp_length(self) -> Mm {
-        self.spec.rail_clamp_length.value
+        self.spec.rail_clamp_length
     }
     pub const fn cradle_deflection(self) -> LoadDeflection<PartLocal, PartLocal> {
         self.cradle_deflection
@@ -280,15 +270,14 @@ mod tests {
     use crate::units::LoadState;
 
     fn shockstop(along: f64, rearward: f64) -> SeatpostSpec {
-        let a = Sourced::assumed;
         SeatpostSpec::linkage(
-            a(Mm::from_const(350.0)),
-            a(Mm::from_const(100.0)),
-            a(Mm::from_const(260.0)),
-            a(Mm::from_const(7.0)),
-            a(Mm::from_const(44.0)),
-            a(Mm::try_new(along).unwrap()),
-            a(Mm::try_new(rearward).unwrap()),
+            Mm::from_const(350.0),
+            Mm::from_const(100.0),
+            Mm::from_const(260.0),
+            Mm::from_const(7.0),
+            Mm::from_const(44.0),
+            Mm::try_new(along).unwrap(),
+            Mm::try_new(rearward).unwrap(),
         )
         .unwrap()
     }
@@ -337,14 +326,13 @@ mod tests {
 
     #[test]
     fn invalid_values_are_rejected() {
-        let a = Sourced::assumed;
-        let rigid = |total, min, max, setback, clamp| {
+        let rigid = |total: f64, min: f64, max: f64, setback: f64, clamp: f64| {
             SeatpostSpec::rigid(
-                a(Mm::try_new(total).unwrap()),
-                a(Mm::try_new(min).unwrap()),
-                a(Mm::try_new(max).unwrap()),
-                a(Mm::try_new(setback).unwrap()),
-                a(Mm::try_new(clamp).unwrap()),
+                Mm::try_new(total).unwrap(),
+                Mm::try_new(min).unwrap(),
+                Mm::try_new(max).unwrap(),
+                Mm::try_new(setback).unwrap(),
+                Mm::try_new(clamp).unwrap(),
             )
         };
         assert!(rigid(350.0, 0.0, 260.0, 7.0, 44.0).is_err());
@@ -354,13 +342,13 @@ mod tests {
         assert!(rigid(350.0, 100.0, 260.0, 7.0, 0.0).is_err());
         assert!(
             SeatpostSpec::linkage(
-                a(Mm::from_const(350.0)),
-                a(Mm::from_const(100.0)),
-                a(Mm::from_const(260.0)),
-                a(Mm::from_const(7.0)),
-                a(Mm::from_const(44.0)),
-                a(Mm::from_const(-400.0)),
-                a(Mm::from_const(0.0)),
+                Mm::from_const(350.0),
+                Mm::from_const(100.0),
+                Mm::from_const(260.0),
+                Mm::from_const(7.0),
+                Mm::from_const(44.0),
+                Mm::from_const(-400.0),
+                Mm::from_const(0.0),
             )
             .is_err()
         );

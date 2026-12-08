@@ -10,7 +10,6 @@ use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform};
 use crate::mates::RigidMate;
-use crate::provenance::Sourced;
 use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 use crate::units::{Deg, Mm};
 
@@ -18,26 +17,25 @@ use crate::units::{Deg, Mm};
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct LowerCupSpec {
     standard: LowerCupStandard,
-    stack: Sourced<Mm>,
+    stack: Mm,
 }
 
 impl LowerCupSpec {
-    pub fn new(standard: LowerCupStandard, stack: Sourced<Mm>) -> Result<Self, BikeError> {
-        let mm = stack.value;
+    pub fn new(standard: LowerCupStandard, stack: Mm) -> Result<Self, BikeError> {
         match standard {
-            LowerCupStandard::Ec34 | LowerCupStandard::Ec44 if mm <= Mm::ZERO => {
+            LowerCupStandard::Ec34 | LowerCupStandard::Ec44 if stack <= Mm::ZERO => {
                 return Err(BikeError::InvalidInput(format!(
-                    "{standard:?} external lower cup must have positive stack, got {mm}"
+                    "{standard:?} external lower cup must have positive stack, got {stack}"
                 )));
             }
             LowerCupStandard::Zs44
             | LowerCupStandard::Zs56
             | LowerCupStandard::Is42
             | LowerCupStandard::Is52
-                if mm < Mm::ZERO =>
+                if stack < Mm::ZERO =>
             {
                 return Err(BikeError::InvalidInput(format!(
-                    "{standard:?} lower cup must have non-negative stack, got {mm}"
+                    "{standard:?} lower cup must have non-negative stack, got {stack}"
                 )));
             }
             _ => {}
@@ -48,7 +46,7 @@ impl LowerCupSpec {
     pub const fn standard(&self) -> LowerCupStandard {
         self.standard
     }
-    pub const fn stack(&self) -> Sourced<Mm> {
+    pub const fn stack(&self) -> Mm {
         self.stack
     }
 }
@@ -66,7 +64,7 @@ pub fn features(spec: &LowerCupSpec) -> Features {
         },
         Feature {
             name: FeatureName::LowerCupCrownRaceSeat,
-            pose: Pose::new(Point::new(Mm::ZERO, -spec.stack.value), down_axis),
+            pose: Pose::new(Point::new(Mm::ZERO, -spec.stack), down_axis),
             kind: FeatureKind::CrownRaceSeat {
                 standard: spec.standard,
             },
@@ -98,13 +96,8 @@ impl LowerCup {
         }
     }
 
-    /// A cup whose stack is
-    /// [`Provenance::Assumed`](crate::provenance::Provenance::Assumed).
     pub fn new(standard: LowerCupStandard, stack: Mm) -> Result<Self, BikeError> {
-        Ok(Self::from_spec(LowerCupSpec::new(
-            standard,
-            Sourced::assumed(stack),
-        )?))
+        Ok(Self::from_spec(LowerCupSpec::new(standard, stack)?))
     }
 
     pub const fn spec(self) -> LowerCupSpec {
@@ -114,7 +107,7 @@ impl LowerCup {
         self.spec.standard
     }
     pub const fn stack(self) -> Mm {
-        self.spec.stack.value
+        self.spec.stack
     }
     pub const fn fork_mate(self) -> RigidMate<PartLocal, PartLocal> {
         self.fork_mate
@@ -168,11 +161,7 @@ mod tests {
 
     #[test]
     fn crown_race_seat_sits_the_stack_down_the_steering_axis() {
-        let spec = LowerCupSpec::new(
-            LowerCupStandard::Ec44,
-            Sourced::assumed(Mm::from_const(12.25)),
-        )
-        .unwrap();
+        let spec = LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.25)).unwrap();
         let f = features(&spec);
         let seat = f.get(FeatureName::LowerCupCrownRaceSeat).pose;
         assert_eq!(seat.origin(), Point::new(Mm::ZERO, Mm::from_const(-12.25)));
@@ -195,10 +184,9 @@ mod tests {
 
     #[test]
     fn invalid_stacks_are_rejected() {
-        let a = Sourced::assumed;
-        assert!(LowerCupSpec::new(LowerCupStandard::Ec44, a(Mm::from_const(0.0))).is_err());
-        assert!(LowerCupSpec::new(LowerCupStandard::Zs44, a(Mm::from_const(-1.0))).is_err());
-        assert!(LowerCupSpec::new(LowerCupStandard::Zs44, a(Mm::from_const(0.0))).is_ok());
+        assert!(LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(0.0)).is_err());
+        assert!(LowerCupSpec::new(LowerCupStandard::Zs44, Mm::from_const(-1.0)).is_err());
+        assert!(LowerCupSpec::new(LowerCupStandard::Zs44, Mm::from_const(0.0)).is_ok());
         assert!(Mm::try_new(f64::NAN).is_err());
     }
 

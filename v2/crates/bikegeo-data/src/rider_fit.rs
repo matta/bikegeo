@@ -5,13 +5,12 @@ use bikegeo_core::{DynamicWorld, Heading, Point, StaticWorld, Vector};
 use bikegeo_core::{FitTarget, GripOval};
 use bikegeo_core::{Fork, ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
 use bikegeo_core::{Frameset, StaticTransfer};
-use bikegeo_core::{Provenance, Sourced};
 use serde::Deserialize;
 
 use crate::catalog::Catalog;
 use crate::error::DataError;
 use crate::parse::{LowerCupRecord, parse_cup_standard, parse_steerer, read_toml};
-use crate::sources::SourcedRecord;
+use crate::sources::{AssumedInput, InputProvenance, ValueRecord};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,34 +27,35 @@ struct SurveySessionRecord {
     frame_id: String,
     size: String,
     seatpost_id: String,
-    wheel_radius_mm: SourcedRecord,
+    source: Option<String>,
+    wheel_radius_mm: ValueRecord,
     static_brp_mm: [f64; 2],
     static_grip_mm: [f64; 2],
-    static_clamp_to_grip_dx_mm: SourcedRecord,
-    static_clamp_to_grip_dy_mm: SourcedRecord,
+    static_clamp_to_grip_dx_mm: ValueRecord,
+    static_clamp_to_grip_dy_mm: ValueRecord,
     handlebar_id: String,
     handlebar_name: String,
     lower_cup: LowerCupRecord,
     fork: SurveyForkRecord,
     sigma_mm: SigmaRecord,
-    #[allow(dead_code)]
-    provenance: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum SurveyForkRecord {
     Rigid {
-        static_a2c_mm: SourcedRecord,
-        rake_mm: SourcedRecord,
+        source: Option<String>,
+        static_a2c_mm: ValueRecord,
+        rake_mm: ValueRecord,
         steerer: String,
     },
     Suspension {
-        static_a2c_mm: SourcedRecord,
-        rake_mm: SourcedRecord,
-        travel_mm: SourcedRecord,
-        seated_sag_mm: Option<SourcedRecord>,
-        sag_pct: Option<SourcedRecord>,
+        source: Option<String>,
+        static_a2c_mm: ValueRecord,
+        rake_mm: ValueRecord,
+        travel_mm: ValueRecord,
+        seated_sag_mm: Option<ValueRecord>,
+        sag_pct: Option<f64>,
         steerer: String,
     },
 }
@@ -75,8 +75,6 @@ struct GripOvalRecord {
     semi_minor_mm: f64,
     semi_major_mm: f64,
     major_axis_heading_deg: f64,
-    #[allow(dead_code)]
-    provenance: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -86,8 +84,6 @@ struct TrialRecord {
     brp_angle_delta_deg: f64,
     status: String,
     notes: String,
-    #[allow(dead_code)]
-    provenance: String,
 }
 
 #[derive(Clone, Debug)]
@@ -128,6 +124,17 @@ pub struct ResolvedSurveySession {
     pub frame_pitch_delta: Deg,
     pub uncertainty: FitUncertainty,
     pub coupled_anchor: FitTarget,
+    pub provenance: Vec<InputProvenance>,
+}
+
+impl ResolvedSurveySession {
+    /// Lists every unverified (`assumed = true`) physical input in the survey session.
+    pub fn assumptions(&self) -> Vec<AssumedInput> {
+        self.provenance
+            .iter()
+            .filter_map(InputProvenance::to_assumed)
+            .collect()
+    }
 }
 
 impl RiderFit {
@@ -164,55 +171,72 @@ impl RiderFit {
         catalog: &Catalog,
     ) -> Result<ResolvedSurveySession, DataError> {
         let s = &self.survey;
+        let owner = format!("survey session {}", s.date);
+        if let Some(src) = &s.source {
+            catalog.sources.check_source(&owner, src)?;
+        }
+        let default_src = s.source.as_deref();
         let frame = catalog.frame(&s.frame_id, &s.size)?;
         let seatpost = catalog.seatpost(&s.seatpost_id)?;
-        let v = |field: &str, r: &SourcedRecord| -> Result<f64, DataError> {
-            Ok(catalog
-                .sources
-                .resolve(&format!("survey session {} {field}", s.date), r)?
-                .value)
-        };
-        let sourced = |field: &str, r: &SourcedRecord| {
-            catalog
-                .sources
-                .resolve(&format!("survey session {} {field}", s.date), r)
-        };
+
+        let mut provenance = Vec::new();
+        let mut resolve =
+            |field: &str, src: Option<&str>, r: &ValueRecord| -> Result<f64, DataError> {
+                let (val, prov) = catalog.sources.resolve(&owner, field, src, r)?;
+                provenance.push(prov);
+                Ok(val)
+            };
+
         let cup = LowerCup::from_spec(LowerCupSpec::new(
             parse_cup_standard(&s.lower_cup.standard)?,
-            sourced("lower_cup stack_mm", &s.lower_cup.stack_mm)?.try_map(Mm::try_new)?,
+            Mm::try_new(resolve(
+                "lower_cup.stack_mm",
+                default_src,
+                &s.lower_cup.stack_mm,
+            )?)?,
         )?);
         let fork_spec = match &s.fork {
             SurveyForkRecord::Rigid {
+                source,
                 static_a2c_mm,
                 rake_mm,
                 steerer,
-                ..
-            } => ForkSpec::rigid(
-                sourced("fork static_a2c_mm", static_a2c_mm)?.try_map(Mm::try_new)?,
-                sourced("fork rake_mm", rake_mm)?.try_map(Mm::try_new)?,
-                parse_steerer(steerer)?,
-            )?,
+            } => {
+                if let Some(src) = source {
+                    catalog
+                        .sources
+                        .check_source(&format!("{owner} fork"), src)?;
+                }
+                let fork_src = source.as_deref().or(default_src);
+                ForkSpec::rigid(
+                    Mm::try_new(resolve("fork.static_a2c_mm", fork_src, static_a2c_mm)?)?,
+                    Mm::try_new(resolve("fork.rake_mm", fork_src, rake_mm)?)?,
+                    parse_steerer(steerer)?,
+                )?
+            }
             SurveyForkRecord::Suspension {
+                source,
                 static_a2c_mm,
                 rake_mm,
                 travel_mm,
                 seated_sag_mm,
                 sag_pct,
                 steerer,
-                ..
             } => {
-                let travel = sourced("fork travel_mm", travel_mm)?;
+                if let Some(src) = source {
+                    catalog
+                        .sources
+                        .check_source(&format!("{owner} fork"), src)?;
+                }
+                let fork_src = source.as_deref().or(default_src);
+                let static_a2c = resolve("fork.static_a2c_mm", fork_src, static_a2c_mm)?;
+                let rake = resolve("fork.rake_mm", fork_src, rake_mm)?;
+                let travel = resolve("fork.travel_mm", fork_src, travel_mm)?;
                 let pct = match (seated_sag_mm, sag_pct) {
-                    // TODO: this percentage depends on both the sag reading and the
-                    // travel, but `map` keeps only the reading's provenance and source,
-                    // so a measured sag over published travel is labelled measured and
-                    // cites the reading alone. Decide how a value computed from two
-                    // inputs records its sources in the provenance review
-                    // (docs/V2_CHARTER.md, section 6J).
                     (Some(mm), None) => {
-                        sourced("fork seated_sag_mm", mm)?.map(|mm| mm / travel.value * 100.0)
+                        resolve("fork.seated_sag_mm", fork_src, mm)? / travel * 100.0
                     }
-                    (None, Some(pct)) => sourced("fork sag_pct", pct)?,
+                    (None, Some(pct)) => *pct,
                     _ => {
                         return Err(DataError::Schema(
                             "survey fork must specify either seated_sag_mm or sag_pct".into(),
@@ -220,10 +244,10 @@ impl RiderFit {
                     }
                 };
                 ForkSpec::suspension(
-                    sourced("fork static_a2c_mm", static_a2c_mm)?.try_map(Mm::try_new)?,
-                    sourced("fork rake_mm", rake_mm)?.try_map(Mm::try_new)?,
-                    travel.try_map(Mm::try_new)?,
-                    pct.try_map(SagPct::new)?,
+                    Mm::try_new(static_a2c)?,
+                    Mm::try_new(rake)?,
+                    Mm::try_new(travel)?,
+                    SagPct::new(pct)?,
                     parse_steerer(steerer)?,
                 )?
             }
@@ -236,7 +260,7 @@ impl RiderFit {
             catalog.defaults.upper_stack,
             catalog.defaults.max_spacers,
             fork,
-            Mm::try_new(v("wheel_radius_mm", &s.wheel_radius_mm)?)?,
+            Mm::try_new(resolve("wheel_radius_mm", default_src, &s.wheel_radius_mm)?)?,
         )?;
         let transfer = StaticTransfer::new(&frameset, seatpost);
 
@@ -248,24 +272,24 @@ impl RiderFit {
             Mm::try_new(s.static_grip_mm[0])?,
             Mm::try_new(s.static_grip_mm[1])?,
         );
-        let dx = sourced("static_clamp_to_grip_dx_mm", &s.static_clamp_to_grip_dx_mm)?;
-        let dy = sourced("static_clamp_to_grip_dy_mm", &s.static_clamp_to_grip_dy_mm)?;
-        let static_clamp_to_grip =
-            Vector::<StaticWorld>::new(Mm::try_new(dx.value)?, Mm::try_new(dy.value)?);
+        let dx = resolve(
+            "static_clamp_to_grip_dx_mm",
+            default_src,
+            &s.static_clamp_to_grip_dx_mm,
+        )?;
+        let dy = resolve(
+            "static_clamp_to_grip_dy_mm",
+            default_src,
+            &s.static_clamp_to_grip_dy_mm,
+        )?;
+        let static_clamp_to_grip = Vector::<StaticWorld>::new(Mm::try_new(dx)?, Mm::try_new(dy)?);
 
         let dynamic_brp = transfer.saddle_point(static_brp);
         let dynamic_grip = transfer.frame_point(static_grip);
+        // Rotated into the seated pose so the handlebar spec holds its dynamic vector.
         let dynamic_clamp_to_grip = transfer.frame_vector(static_clamp_to_grip);
-        // Rotated into the seated pose, so derived, citing the survey.
-        // TODO: the schema gives dx and dy their own provenance and source, but only
-        // dx's source is kept, so a cited dy is lost when dx is uncited. Decide how a
-        // value computed from two inputs records its sources in the provenance
-        // review (docs/V2_CHARTER.md, section 6J).
-        let handlebar = Handlebar::from_spec(HandlebarSpec::from_dynamic_vector(Sourced::new(
-            dynamic_clamp_to_grip,
-            Provenance::Derived,
-            dx.source,
-        ))?);
+        let handlebar =
+            Handlebar::from_spec(HandlebarSpec::from_dynamic_vector(dynamic_clamp_to_grip)?);
         let coupled_anchor = FitTarget::coupled_from_points(dynamic_brp, dynamic_grip)?;
 
         Ok(ResolvedSurveySession {
@@ -287,6 +311,7 @@ impl RiderFit {
                 grip_y: Mm::try_new(s.sigma_mm.grip_y)?,
             },
             coupled_anchor,
+            provenance,
         })
     }
 }

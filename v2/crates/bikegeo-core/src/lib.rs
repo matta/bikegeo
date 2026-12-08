@@ -4,18 +4,17 @@
 //!
 //! 1. `error`
 //! 2. `units`
-//! 3. `provenance`
-//! 4. `standards`
-//! 5. `geometry`
-//! 6. `tree` (generic kinematic tree; uses only `error`, `units`, `geometry`)
-//! 7. `features`
-//! 8. `mates`
-//! 9. `parts`
-//! 10. `assembly` (bike mating and assembly rules on top of `tree`)
-//! 11. `fit`
-//! 12. `bike`
-//! 13. `reach`
-//! 14. `scene`
+//! 3. `standards`
+//! 4. `geometry`
+//! 5. `tree` (generic kinematic tree; uses only `error`, `units`, `geometry`)
+//! 6. `features`
+//! 7. `mates`
+//! 8. `parts`
+//! 9. `assembly` (bike mating and assembly rules on top of `tree`)
+//! 10. `fit`
+//! 11. `bike`
+//! 12. `reach`
+//! 13. `scene`
 //!
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
@@ -28,7 +27,6 @@ mod fit;
 mod geometry;
 mod mates;
 mod parts;
-mod provenance;
 mod reach;
 mod scene;
 mod standards;
@@ -60,7 +58,6 @@ pub use parts::{
     seatpost_clamp_head_features, seatpost_features, stem_features, upper_headset_features,
     wheel_features,
 };
-pub use provenance::{Provenance, SourceId, Sourced};
 pub use reach::{
     BrpArcReach, BrpParallelogram, CockpitReach, CockpitSolution, FIT_BOUND_TOL_MM, FramesetReach,
 };

@@ -1,32 +1,31 @@
 # Rider survey session, grip acceptance oval, and ridden trial landmarks.
-# Part values (wheel, lower cup, fork, handlebar clamp-to-grip) carry per-value provenance and source
-# (v2/data/sources.toml); each session, oval, and trial keeps one provenance
-# for its measurements.
+# Physical survey inputs inherit `[survey_session]`'s `source` in
+# `v2/data/sources.toml` unless overridden inline or marked `assumed = true`.
 
 [survey_session]
 date = "2026-11-30"
 frame_id = "otso-fenrir-stainless-rear"
 size = "L"
 seatpost_id = "redshift_shockstop_pro_drop_best"
-wheel_radius_mm = { value = 372.0, provenance = "assumed" }
+source = "fenrir-survey-2026-11-30"
+wheel_radius_mm = { value = 372.0, assumed = true, note = "Nominal 29 in wheel radius used in the 2026-11-30 Fenrir survey reconciliation; cancels out for equal front and rear wheels." }
 static_brp_mm = [-221.39, 725.33]
 static_grip_mm = [444.30, 748.65]
-static_clamp_to_grip_dx_mm = { value = -58.68, provenance = "derived", source = "fenrir-survey-2026-11-30" }
-static_clamp_to_grip_dy_mm = { value = 35.99, provenance = "derived", source = "fenrir-survey-2026-11-30" }
+static_clamp_to_grip_dx_mm = -58.68
+static_clamp_to_grip_dy_mm = 35.99
 handlebar_id = "persuader"
 handlebar_name = "Tumbleweed Persuader 20°"
-provenance = "measured"
 
 [survey_session.lower_cup]
 standard = "EC44"
-stack_mm = { value = 12.25, provenance = "published", source = "wolf-tooth-headset" }
+stack_mm = { value = 12.25, source = "wolf-tooth-headset" }
 
 [survey_session.fork]
 kind = "suspension"
-static_a2c_mm = { value = 514.50, provenance = "measured", source = "fenrir-survey-2026-11-30" }
-rake_mm = { value = 44.0, provenance = "published", source = "rockshox-sid-d1" }
-travel_mm = { value = 110.0, provenance = "published", source = "rockshox-sid-d1" }
-seated_sag_mm = { value = 16.0, provenance = "measured", source = "fenrir-survey-2026-11-30" }
+static_a2c_mm = 514.50
+rake_mm = { value = 44.0, source = "rockshox-sid-d1" }
+travel_mm = { value = 110.0, source = "rockshox-sid-d1" }
+seated_sag_mm = 16.0
 steerer = "tapered"
 
 [survey_session.sigma_mm]
@@ -39,7 +38,6 @@ grip_y = 1.27
 semi_minor_mm = 10.0
 semi_major_mm = 20.0
 major_axis_heading_deg = 60.0
-provenance = "assumed"
 
 [[trials]]
 label = "455mm"
@@ -47,11 +45,9 @@ label = "455mm"
 brp_angle_delta_deg = 0.38
 status = "tested"
 notes = "Saddle-tip-to-steerer 455 mm ride trial"
-provenance = "measured"
 
 [[trials]]
 label = "460mm"
 brp_angle_delta_deg = 0.0
 status = "balanced"
 notes = "Saddle-tip-to-steerer 460 mm balanced anchor trial"
-provenance = "measured"

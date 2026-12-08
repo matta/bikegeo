@@ -1,91 +1,73 @@
 # Shared cockpit defaults, saddle, and stem matrix.
-# Every numeric value carries its provenance and, unless assumed, its source
-# (v2/data/sources.toml). A stem group's provenance and source cover its length
-# and every angle in it.
+# Physical dimensions cite `v2/data/sources.toml` (via a record-level `source`
+# or inline override) or carry `assumed = true` with an explanatory `note`;
+# policy and rider settings (`max_spacers_mm`, `spacer_step_mm`,
+# `dynamic_rail_pitch_deg`) are plain numbers.
 
 [defaults]
-# TODO: upper_stack_mm cites Wolf Tooth's EC lower-headset specification, which
-# says nothing about a ZS upper headset. The upper-stack ruling in
-# internal/catalog/frame_otso_fenrir_stainless.md says Matt chose 6 mm from a
-# search summary and the manufacturer page was not checked, so the value is
-# assumed. Settle in the provenance review (docs/V2_CHARTER.md, section 6J).
-upper_stack_mm = { value = 6.0, provenance = "published", source = "wolf-tooth-headset" }
-max_spacers_mm = { value = 30.0, provenance = "assumed" }
-spacer_step_mm = { value = 1.0, provenance = "assumed" }
-stem_clamp_height_mm = { value = 40.0, provenance = "assumed" }
-wheel_radius_mm = { value = 372.0, provenance = "assumed" }
-dynamic_rail_pitch_deg = { value = 5.0, provenance = "assumed" }
+upper_stack_mm = { value = 6.0, assumed = true, note = "Wolf Tooth ZS44/28.6 low-profile upper headset figure from search summary (not verified against manufacturer page; workshop reading HM84 measured 7.11 mm); applied across frames whose upper headsets are unspecified." }
+max_spacers_mm = 30.0
+spacer_step_mm = 1.0
+stem_clamp_height_mm = { value = 40.0, assumed = true, note = "Representative commercial stem steerer-clamp height (Matt's Klein stem measured 41.1 mm in HM85)." }
+wheel_radius_mm = { value = 372.0, assumed = true, note = "Nominal 29 x 2.35-2.4 in outside wheel radius used across candidate builds." }
+dynamic_rail_pitch_deg = 5.0
 
 [saddle]
 id = "sqlab_610"
 name = "SQlab 610 Ergolux Active 2.1"
-rail_center_to_brp_mm = { value = 20.0, provenance = "measured", source = "sqlab-610-owner" }
-rail_center_to_sit_bones_mm = { value = -47.0, provenance = "measured", source = "sqlab-610-owner" }
-rail_to_brp_height_mm = { value = 37.25, provenance = "measured", source = "sqlab-610-owner" }
-# TODO: rail_center_to_sit_bones_mm, nose_x_mm and tail_x_mm are marked
-# measured, but docs/SQLAB_SADDLE.md section 3 computes them from the marked
-# rail span and distances measured from other landmarks. It also computes
-# sit_bones_elevation_mm from two bench-height ranges. Read as independent
-# measurements, the same bench readings count more than once. Settle in the
-# provenance review (docs/V2_CHARTER.md, section 6J).
-sit_bones_elevation_mm = { value = 12.75, provenance = "measured", source = "sqlab-610-owner" }
-rail_length_mm = { value = 60.0, provenance = "measured", source = "sqlab-610-owner" }
-nose_x_mm = { value = 148.0, provenance = "measured", source = "sqlab-610-owner" }
-tail_x_mm = { value = -127.0, provenance = "measured", source = "sqlab-610-owner" }
-level_rail_pitch_deg = { value = 5.0, provenance = "assumed", source = "sqlab-610-owner" }
+source = "sqlab-610-owner"
+rail_center_to_brp_mm = 20.0
+rail_center_to_sit_bones_mm = -47.0
+rail_to_brp_height_mm = 37.25
+sit_bones_elevation_mm = 12.75
+rail_length_mm = 60.0
+nose_x_mm = 148.0
+tail_x_mm = -127.0
+level_rail_pitch_deg = { value = 5.0, assumed = true, note = "Estimated rail pitch at which the stepped SQlab 610 top sits level (docs/SQLAB_SADDLE.md)." }
 
 # Commercial stems by length (mm) and signed angle (deg).
 # Positive angle rises; negative angle drops.
 [[stem_groups]]
 length_mm = 40.0
-provenance = "published"
 source = "stem-market"
 angles_deg = [-6.0, 0.0, 6.0]
 
 [[stem_groups]]
 length_mm = 50.0
-provenance = "published"
 source = "stem-market"
 angles_deg = [-20.0, -17.0, -6.0, -5.0, 0.0, 5.0, 6.0]
 
 [[stem_groups]]
 length_mm = 60.0
-provenance = "published"
 source = "stem-market"
 angles_deg = [-30.0, -20.0, -17.0, -12.0, -7.0, -6.0, 0.0, 6.0, 7.0, 12.0, 17.0, 30.0]
 
 [[stem_groups]]
 length_mm = 70.0
-provenance = "published"
 source = "stem-market"
 angles_deg = [-30.0, -20.0, -17.0, -15.0, -12.0, -10.0, -7.0, -6.0, 0.0, 6.0, 7.0, 10.0, 12.0, 15.0, 17.0, 30.0]
 
 [[stem_groups]]
 length_mm = 80.0
-provenance = "published"
 source = "stem-market"
 angles_deg = [-30.0, -20.0, -17.0, -12.0, -10.0, -7.0, -6.0, 0.0, 6.0, 7.0, 10.0, 12.0, 17.0, 30.0]
 
 [[stem_groups]]
 length_mm = 90.0
-provenance = "published"
 source = "stem-market"
 angles_deg = [-30.0, -20.0, -17.0, -15.0, -12.0, -10.0, -7.0, -6.0, 0.0, 6.0, 7.0, 10.0, 15.0, 17.0, 30.0]
 
 [[stem_groups]]
 length_mm = 100.0
-provenance = "published"
 source = "stem-market"
 angles_deg = [-30.0, -20.0, -17.0, -12.0, -10.0, -7.0, -6.0, 0.0, 6.0, 7.0, 10.0, 17.0, 30.0]
 
 [[stem_groups]]
 length_mm = 110.0
-provenance = "published"
 source = "stem-market"
 angles_deg = [-30.0, -20.0, -12.0, -10.0, -7.0, -6.0, 0.0, 6.0, 7.0, 10.0, 17.0, 30.0]
 
 [[stem_groups]]
 length_mm = 120.0
-provenance = "published"
 source = "stem-market"
 angles_deg = [-30.0, -20.0, -17.0, -12.0, -10.0, -7.0, -6.0, 0.0, 6.0, 7.0, 10.0, 12.0, 17.0, 30.0]

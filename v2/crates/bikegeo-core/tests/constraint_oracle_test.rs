@@ -1,17 +1,17 @@
 mod common;
 
 use bikegeo_core::BrpParallelogram;
-use bikegeo_core::Sourced;
+
 use bikegeo_core::{Build, BuildSettings, Frameset, FrontAssembly, RearAssembly};
 use bikegeo_core::{Deg, Mm, SagPct};
 use bikegeo_core::{DynamicWorld, Vector};
 use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
 
 fn sample_frame() -> Frame {
-    let mut chart = common::assumed_chart(426.200, 643.196, 67.8395, 74.8395);
-    chart.head_tube_length = Sourced::assumed(Mm::from_const(140.0));
-    chart.bb_drop = Sourced::assumed(Mm::from_const(72.0));
-    chart.chainstay = Sourced::assumed(Mm::from_const(450.0));
+    let mut chart = common::test_chart(426.200, 643.196, 67.8395, 74.8395);
+    chart.head_tube_length = Mm::from_const(140.0);
+    chart.bb_drop = Mm::from_const(72.0);
+    chart.chainstay = Mm::from_const(450.0);
     common::frame(chart)
 }
 

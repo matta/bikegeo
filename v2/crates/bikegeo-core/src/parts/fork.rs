@@ -8,64 +8,59 @@ use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose};
 use crate::mates::LoadDeflection;
-use crate::provenance::Sourced;
 use crate::standards::Steerer;
 use crate::units::{Deg, Mm, SagPct};
 
 /// A suspension fork's travel and the seated sag to load it with.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ForkSag {
-    pub travel: Sourced<Mm>,
-    pub sag: Sourced<SagPct>,
+    pub travel: Mm,
+    pub sag: SagPct,
 }
 
-/// A fork as published or measured. `sag` is `None` for a rigid fork.
+/// A fork's dimensions and optional suspension travel and sag. `sag` is `None`
+/// for a rigid fork.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ForkSpec {
-    static_a2c: Sourced<Mm>,
-    rake: Sourced<Mm>,
+    static_a2c: Mm,
+    rake: Mm,
     steerer: Steerer,
     sag: Option<ForkSag>,
 }
 
 impl ForkSpec {
-    pub fn rigid(
-        static_a2c: Sourced<Mm>,
-        rake: Sourced<Mm>,
-        steerer: Steerer,
-    ) -> Result<Self, BikeError> {
+    pub fn rigid(static_a2c: Mm, rake: Mm, steerer: Steerer) -> Result<Self, BikeError> {
         Self::new(static_a2c, rake, steerer, None)
     }
 
     pub fn suspension(
-        static_a2c: Sourced<Mm>,
-        rake: Sourced<Mm>,
-        travel: Sourced<Mm>,
-        sag: Sourced<SagPct>,
+        static_a2c: Mm,
+        rake: Mm,
+        travel: Mm,
+        sag: SagPct,
         steerer: Steerer,
     ) -> Result<Self, BikeError> {
         Self::new(static_a2c, rake, steerer, Some(ForkSag { travel, sag }))
     }
 
     fn new(
-        static_a2c: Sourced<Mm>,
-        rake: Sourced<Mm>,
+        static_a2c: Mm,
+        rake: Mm,
         steerer: Steerer,
         sag: Option<ForkSag>,
     ) -> Result<Self, BikeError> {
-        let a2c = static_a2c.value;
-        if a2c <= Mm::ZERO {
+        if static_a2c <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
-                "fork static A2C must be positive, got {a2c}"
+                "fork static A2C must be positive, got {static_a2c}"
             )));
         }
-        if let Some(s) = sag {
-            let travel = s.travel.value;
-            if travel <= Mm::ZERO {
-                return Err(BikeError::InvalidInput(format!(
-                    "suspension fork travel must be positive, got {travel}"
-                )));
-            }
+        if let Some(s) = sag
+            && s.travel <= Mm::ZERO
+        {
+            return Err(BikeError::InvalidInput(format!(
+                "suspension fork travel must be positive, got {}",
+                s.travel
+            )));
         }
         let spec = Self {
             static_a2c,
@@ -82,10 +77,10 @@ impl ForkSpec {
         Ok(spec)
     }
 
-    pub const fn static_a2c(&self) -> Sourced<Mm> {
+    pub const fn static_a2c(&self) -> Mm {
         self.static_a2c
     }
-    pub const fn rake(&self) -> Sourced<Mm> {
+    pub const fn rake(&self) -> Mm {
         self.rake
     }
     pub const fn steerer(&self) -> Steerer {
@@ -98,10 +93,10 @@ impl ForkSpec {
 
     fn try_dynamic_a2c(&self) -> Result<Mm, BikeError> {
         match self.sag {
-            None => Ok(self.static_a2c.value),
+            None => Ok(self.static_a2c),
             Some(s) => {
-                let sagged = s.travel.value.checked_mul(s.sag.value.fraction())?;
-                self.static_a2c.value.checked_sub(sagged)
+                let sagged = s.travel.checked_mul(s.sag.fraction())?;
+                self.static_a2c.checked_sub(sagged)
             }
         }
     }
@@ -126,7 +121,7 @@ pub fn features(spec: &ForkSpec) -> Features {
         Feature {
             name: FeatureName::FrontAxle,
             pose: Pose::new(
-                Point::new(spec.static_a2c.value, spec.rake.value),
+                Point::new(spec.static_a2c, spec.rake),
                 Heading::new(Deg::ZERO),
             ),
             kind: FeatureKind::Axle,
@@ -154,18 +149,10 @@ impl Fork {
         }
     }
 
-    /// A rigid fork whose values are all
-    /// [`Provenance::Assumed`](crate::provenance::Provenance::Assumed).
     pub fn rigid(static_a2c: Mm, rake: Mm, steerer: Steerer) -> Result<Self, BikeError> {
-        Ok(Self::from_spec(ForkSpec::rigid(
-            Sourced::assumed(static_a2c),
-            Sourced::assumed(rake),
-            steerer,
-        )?))
+        Ok(Self::from_spec(ForkSpec::rigid(static_a2c, rake, steerer)?))
     }
 
-    /// A suspension fork whose values are all
-    /// [`Provenance::Assumed`](crate::provenance::Provenance::Assumed).
     pub fn suspension(
         static_a2c: Mm,
         rake: Mm,
@@ -174,11 +161,7 @@ impl Fork {
         steerer: Steerer,
     ) -> Result<Self, BikeError> {
         Ok(Self::from_spec(ForkSpec::suspension(
-            Sourced::assumed(static_a2c),
-            Sourced::assumed(rake),
-            Sourced::assumed(travel),
-            Sourced::assumed(sag),
-            steerer,
+            static_a2c, rake, travel, sag, steerer,
         )?))
     }
 
@@ -189,10 +172,10 @@ impl Fork {
         self.spec.steerer
     }
     pub const fn rake(self) -> Mm {
-        self.spec.rake.value
+        self.spec.rake
     }
     pub const fn static_a2c(self) -> Mm {
-        self.spec.static_a2c.value
+        self.spec.static_a2c
     }
     pub fn dynamic_a2c(self) -> Mm {
         self.spec.dynamic_a2c()
@@ -209,10 +192,10 @@ mod tests {
 
     fn sid(sag: f64) -> ForkSpec {
         ForkSpec::suspension(
-            Sourced::assumed(Mm::from_const(514.5)),
-            Sourced::assumed(Mm::from_const(44.0)),
-            Sourced::assumed(Mm::from_const(110.0)),
-            Sourced::assumed(SagPct::new(sag).unwrap()),
+            Mm::from_const(514.5),
+            Mm::from_const(44.0),
+            Mm::from_const(110.0),
+            SagPct::new(sag).unwrap(),
             Steerer::Tapered,
         )
         .unwrap()
@@ -257,33 +240,27 @@ mod tests {
 
     #[test]
     fn invalid_values_are_rejected() {
-        let a = Sourced::assumed;
         assert!(
-            ForkSpec::rigid(
-                a(Mm::from_const(0.0)),
-                a(Mm::from_const(44.0)),
-                Steerer::Tapered
-            )
-            .is_err()
+            ForkSpec::rigid(Mm::from_const(0.0), Mm::from_const(44.0), Steerer::Tapered).is_err()
         );
         assert!(Mm::try_new(f64::NAN).is_err());
-        let full_sag = Sourced::assumed(SagPct::new(100.0).unwrap());
+        let full_sag = SagPct::new(100.0).unwrap();
         assert!(
             ForkSpec::suspension(
-                a(Mm::from_const(100.0)),
-                a(Mm::from_const(44.0)),
-                a(Mm::from_const(110.0)),
+                Mm::from_const(100.0),
+                Mm::from_const(44.0),
+                Mm::from_const(110.0),
                 full_sag,
                 Steerer::Tapered
             )
             .is_err()
         );
-        let sag = Sourced::assumed(SagPct::new(15.0).unwrap());
+        let sag = SagPct::new(15.0).unwrap();
         assert!(
             ForkSpec::suspension(
-                a(Mm::from_const(500.0)),
-                a(Mm::from_const(44.0)),
-                a(Mm::from_const(0.0)),
+                Mm::from_const(500.0),
+                Mm::from_const(44.0),
+                Mm::from_const(0.0),
                 sag,
                 Steerer::Tapered
             )

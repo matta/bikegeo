@@ -10,38 +10,37 @@
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose};
-use crate::provenance::Sourced;
 use crate::units::{Deg, Mm};
 
 /// An upper headset's stack above the head tube and maximum allowed spacer stack.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct UpperHeadsetSpec {
-    stack: Sourced<Mm>,
-    max_spacers: Sourced<Mm>,
+    stack: Mm,
+    max_spacers: Mm,
 }
 
 impl UpperHeadsetSpec {
-    pub fn new(stack: Sourced<Mm>, max_spacers: Sourced<Mm>) -> Result<Self, BikeError> {
-        if stack.value < Mm::ZERO {
+    pub fn new(stack: Mm, max_spacers: Mm) -> Result<Self, BikeError> {
+        if stack < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "upper headset stack must be non-negative, got {}",
-                stack.value
+                stack
             )));
         }
-        if max_spacers.value < Mm::ZERO {
+        if max_spacers < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "max spacers must be non-negative, got {}",
-                max_spacers.value
+                max_spacers
             )));
         }
         Ok(Self { stack, max_spacers })
     }
 
-    pub const fn stack(&self) -> Sourced<Mm> {
+    pub const fn stack(&self) -> Mm {
         self.stack
     }
 
-    pub const fn max_spacers(&self) -> Sourced<Mm> {
+    pub const fn max_spacers(&self) -> Mm {
         self.max_spacers
     }
 }
@@ -57,9 +56,9 @@ pub fn features(spec: &UpperHeadsetSpec) -> Features {
         },
         Feature {
             name: FeatureName::UpperHeadsetTop,
-            pose: Pose::<PartLocal>::new(Point::new(Mm::ZERO, spec.stack.value), up_axis),
+            pose: Pose::<PartLocal>::new(Point::new(Mm::ZERO, spec.stack), up_axis),
             kind: FeatureKind::SpacerStack {
-                max_spacers: spec.max_spacers.value,
+                max_spacers: spec.max_spacers,
             },
         },
     ])
@@ -72,25 +71,19 @@ mod tests {
     #[test]
     fn rejects_negative_stack_or_max_spacers() {
         assert!(matches!(
-            UpperHeadsetSpec::new(
-                Sourced::assumed(Mm::from_const(-1.0)),
-                Sourced::assumed(Mm::from_const(40.0)),
-            ),
+            UpperHeadsetSpec::new(Mm::from_const(-1.0), Mm::from_const(40.0),),
             Err(BikeError::InvalidInput(_))
         ));
         assert!(matches!(
-            UpperHeadsetSpec::new(
-                Sourced::assumed(Mm::from_const(6.0)),
-                Sourced::assumed(Mm::from_const(-1.0)),
-            ),
+            UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(-1.0),),
             Err(BikeError::InvalidInput(_))
         ));
     }
 
     #[test]
     fn zero_stack_and_zero_spacers_are_allowed() {
-        let spec = UpperHeadsetSpec::new(Sourced::assumed(Mm::ZERO), Sourced::assumed(Mm::ZERO))
-            .expect("zero stack and spacers are valid");
+        let spec =
+            UpperHeadsetSpec::new(Mm::ZERO, Mm::ZERO).expect("zero stack and spacers are valid");
         let f = features(&spec);
         assert_eq!(
             f.get(FeatureName::UpperHeadsetTop).pose.origin(),
@@ -106,11 +99,8 @@ mod tests {
 
     #[test]
     fn top_seat_sits_stack_above_head_tube_seat_heading_up_steerer() {
-        let spec = UpperHeadsetSpec::new(
-            Sourced::assumed(Mm::from_const(6.0)),
-            Sourced::assumed(Mm::from_const(40.0)),
-        )
-        .expect("spec is valid");
+        let spec = UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(40.0))
+            .expect("spec is valid");
         let f = features(&spec);
         let bottom = f.get(FeatureName::UpperHeadsetHeadTubeSeat);
         let top = f.get(FeatureName::UpperHeadsetTop);

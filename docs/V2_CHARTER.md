@@ -93,7 +93,7 @@ The target splits into three layers. Each has one job, and the sections below de
 
 - **Composition, not object orientation:** like ECS components and systems, data values carry no behavior beyond construction and validation, and operations are free functions in their own modules. Reason: a new operation then never needs to touch part code.
 - **Layer 1 data:**
-  - **Spec:** a part's parameters as numbers, each with a provenance enum (section 6C), one enum variant per part kind.
+  - **Spec:** a part's parameters as plain typed numbers, one variant or struct per part kind; provenance lives out-of-band in `bikegeo-data` (section 6C).
   - **Features:** named feature poses, each with a kind and interface data, in the part's local space.
   - **Sketch:** outline primitives in part-local space. Drawing data stays separate from features so geometry never depends on how a part is drawn.
 - **Layer 2 data:**
@@ -115,9 +115,9 @@ The target splits into three layers. Each has one job, and the sections below de
 ### C. Layer 1: parts
 
 - **Features are canonical:** a chart Spec and a survey Measurement are two ways to build Features, so both feed layer 2 the same way.
-- **Spec stays attached:** it is kept for display and provenance and records the state it was quoted in (static, dynamic, or at a nominal eccentric-BB position). Building features undoes that state, so features describe the part itself, independent of load and configuration.
+- **Spec stays attached:** it is kept for display and records the state it was quoted in (static, dynamic, or at a nominal eccentric-BB position). Building features undoes that state, so features describe the part itself, independent of load and configuration.
 - **What undoing means varies:** for a rigid hardtail, undoing a chart quoted at sag is only a rotation, which ground leveling cancels. Undoing a nominal eccentric-BB position, or full-suspension sag, genuinely moves features relative to the frame.
-- **Provenance is per value:** each Spec value carries a small `Copy` enum (`Published`, `Measured`, `Derived`, `Assumed`, `Hypothesis`) and optionally a small `Copy` source id. Details such as a chart URL or workshop session live in `bikegeo-data`, keyed by that id, so the core Spec stays numeric and `Copy`. Reason for per value, not per part: one frame mixes published and derived numbers. It lets results that depend on a hypothesis be excluded, separates chart rounding from measurement uncertainty, and lets SVGs mark assumed values.
+- **Provenance lives out-of-band in `bikegeo-data`, never in `bikegeo-core`:** `Spec`s hold pure typed numbers (`Mm`, `Deg`, `SagPct`) so constructing, comparing, or sweeping parameters needs no dummy wrappers and never combines provenance across arithmetic. In `v2/data/*.toml`, each physical part or chart record declares a default `source` in `sources.toml`, while individual physical fields stay plain numbers unless overriding `source`/`sources` or flagging `assumed = true` with a required explanatory `note`. Policy and scenario settings (spacer step, max spacers, nominal rail pitch, nominal fork sag scenario) are plain numbers, not physical assumptions. Chart-rounding budgets stay in the ingestion consistency oracle, and workshop `1σ` stays on the survey session.
 - **Features carry interface data:** rail length and rail clamp length, bore, cup, and steerer standards, insertion limits, and similar, with a feature kind such as `SteererTube`, `SteererBore`, `BarClamp`, or `RailClamp`.
 - **Wheels are parts:** a wheel attaches at an axle feature, so wheel radius, including mixed wheel sizes, lives in the tree and ground leveling needs no extra radius parameter.
 
@@ -189,16 +189,9 @@ Small reviewed steps, each keeping the v1 oracle parity test, brute-force reach 
 
 - **1:** record this design.
 - **2:** collapse the per-joint local coordinate types into one part-local space; keep `StaticWorld` and `DynamicWorld` until step 5.
-- **3:** layer 1: parts as Spec + `features()` + `sketch()`, feature kinds with interface data, and the per-value provenance enum.
+- **3:** layer 1: parts as Spec + `features()` + `sketch()`, and feature kinds with interface data.
 - **4:** layer 2: generic kinematic `Tree` and forward kinematics (`tree.rs`) separated from bike feature-mating rules and assembly (`assembly.rs`) built alongside `bike.rs`, with minimal `Tree + Placement` sub-tree SVG snapshots for visual review, the world origin at the BB shell, FitFrame, the translation-invariance test, and URDF export run through the spike's library as an independent forward-kinematics oracle.
 - **5:** load as passive joint values in `place(.., load)` with `transfer()`, replacing static/dynamic types and `StaticTransfer`.
 - **6:** `fit(tree, goals) -> FitOutcome`, extending today's `FitOutcome` so a pass carries every setup that meets the goals with its measurements and a miss carries the clamped setups, with reach derived from joints; move setup choice, such as `best_setup` picking the stem and spacers closest to the grip target, into layer-3 preferences; switch callers from `bike.rs`, replacing `DynamicAngleClamp`.
 - **7:** full part-sketch renderers (assembled bike from part sketches, exploded view, static vs. dynamic and EBB-limit overlays).
 - **What survives:** `BoundedSlide` becomes a prismatic joint with limits, `LoadDeflection` a passive joint, and `RigidMate` a fixed joint's origin; per-joint coordinate types and `DynamicAngleClamp` do not.
-- **Open: design review of provenance.** Per-value provenance (section 6C) has had no design review. Name the specific problems it must solve, check whether the enum and source ids solve them, and change or cut what doesn't. Section 6C's reasons are the candidates: excluding results that depend on a hypothesis, separating chart rounding from measurement uncertainty, and marking assumed values in SVGs. The cockpit defaults and the survey's wheel radius still drop provenance on load; settle them here or when the wheel and upper headset become parts.
-  - **Recorded values the review should judge.** A code review found these records whose provenance does not match their sources. The last two show a design question: a value computed from two inputs keeps only one input's source. Decide how such a value should record its sources before patching the individual records.
-    - The 6 mm upper headset stack (`v2/data/cockpit.toml`) cites Wolf Tooth's EC lower-headset specification. The upper-stack ruling in `internal/catalog/frame_otso_fenrir_stainless.md` says Matt chose 6 mm from a search summary, and the manufacturer page was not checked. The value is assumed, not published.
-    - The Otso Fenrir Stainless rear-chip BB drop (72 mm) and chainstay (450 mm) in `v2/data/frames.toml` are marked derived. Otso publishes both. The reconstruction derives reach, stack and tube angles from them.
-    - The SQlab saddle's nose, tail and sit-bones X coordinates in `v2/data/cockpit.toml` are marked measured. `docs/SQLAB_SADDLE.md` section 3 computes them from the marked rail span and distances measured from other landmarks. It also computes the 12.75 mm sit-bones elevation from two bench-height ranges. A catalog test pins that elevation as measured.
-    - The survey grip vector (`v2/crates/bikegeo-data/src/rider_fit.rs`, the loader): the schema takes separate provenance for the horizontal and vertical parts. The loader rotates both values but keeps only the horizontal part's source.
-    - The survey fork sag percentage (`v2/crates/bikegeo-data/src/rider_fit.rs`): the loader divides the measured 16 mm sag by the published 110 mm travel with `Sourced::map`. The result is labelled measured, and its source is the 16 mm reading alone.

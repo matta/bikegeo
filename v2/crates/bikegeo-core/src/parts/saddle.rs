@@ -6,21 +6,20 @@
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose};
-use crate::provenance::Sourced;
 use crate::units::{Deg, Mm};
 
 /// A saddle's measurements. `nose_x` and `tail_x` are fore-aft along the
 /// rails; `level_rail_pitch` is the rail pitch at which the saddle top is level.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct SaddleMeasurements {
-    pub rail_center_to_brp: Sourced<Mm>,
-    pub rail_center_to_sit_bones: Sourced<Mm>,
-    pub rail_to_brp_height: Sourced<Mm>,
-    pub sit_bones_elevation: Sourced<Mm>,
-    pub rail_length: Sourced<Mm>,
-    pub nose_x: Sourced<Mm>,
-    pub tail_x: Sourced<Mm>,
-    pub level_rail_pitch: Sourced<Deg>,
+    pub rail_center_to_brp: Mm,
+    pub rail_center_to_sit_bones: Mm,
+    pub rail_to_brp_height: Mm,
+    pub sit_bones_elevation: Mm,
+    pub rail_length: Mm,
+    pub nose_x: Mm,
+    pub tail_x: Mm,
+    pub level_rail_pitch: Deg,
 }
 
 /// Validated [`SaddleMeasurements`].
@@ -31,15 +30,10 @@ pub struct SaddleSpec {
 
 impl SaddleSpec {
     pub fn new(m: SaddleMeasurements) -> Result<Self, BikeError> {
-        if m.rail_to_brp_height.value < Mm::ZERO
-            || m.rail_length.value <= Mm::ZERO
-            || m.nose_x.value <= m.tail_x.value
-        {
+        if m.rail_to_brp_height < Mm::ZERO || m.rail_length <= Mm::ZERO || m.nose_x <= m.tail_x {
             return Err(BikeError::InvalidInput("invalid saddle dimensions".into()));
         }
-        m.rail_to_brp_height
-            .value
-            .checked_add(m.sit_bones_elevation.value)?;
+        m.rail_to_brp_height.checked_add(m.sit_bones_elevation)?;
         Ok(Self { m })
     }
 
@@ -52,26 +46,26 @@ impl SaddleSpec {
 pub fn features(spec: &SaddleSpec) -> Features {
     let spec = &spec.m;
     let at = |x: Mm, y: Mm| Pose::new(Point::new(x, y), Heading::new(Deg::ZERO));
-    let brp_height = spec.rail_to_brp_height.value;
+    let brp_height = spec.rail_to_brp_height;
     Features::new(vec![
         Feature {
             name: FeatureName::SaddleRails,
             pose: Pose::at_origin(),
             kind: FeatureKind::SaddleRails {
-                rail_length: spec.rail_length.value,
+                rail_length: spec.rail_length,
             },
         },
         Feature {
             name: FeatureName::Brp,
-            pose: at(spec.rail_center_to_brp.value, brp_height),
+            pose: at(spec.rail_center_to_brp, brp_height),
             kind: FeatureKind::Landmark,
         },
         Feature {
             name: FeatureName::SitBones,
             pose: at(
-                spec.rail_center_to_sit_bones.value,
+                spec.rail_center_to_sit_bones,
                 brp_height
-                    .checked_add(spec.sit_bones_elevation.value)
+                    .checked_add(spec.sit_bones_elevation)
                     .expect("validated saddle sit bones height is finite"),
             ),
             kind: FeatureKind::Landmark,
@@ -107,10 +101,10 @@ impl Saddle {
         self.sit_bones
     }
     pub const fn rail_length(&self) -> Mm {
-        self.spec.m.rail_length.value
+        self.spec.m.rail_length
     }
     pub const fn level_rail_pitch(&self) -> Deg {
-        self.spec.m.level_rail_pitch.value
+        self.spec.m.level_rail_pitch
     }
 
     pub fn rail_offset_limit(&self, clamp_length: Mm) -> Result<Mm, BikeError> {
@@ -138,16 +132,15 @@ mod tests {
     use super::*;
 
     fn sqlab() -> SaddleMeasurements {
-        let a = Sourced::assumed;
         SaddleMeasurements {
-            rail_center_to_brp: a(Mm::from_const(20.0)),
-            rail_center_to_sit_bones: a(Mm::from_const(-47.0)),
-            rail_to_brp_height: a(Mm::from_const(37.25)),
-            sit_bones_elevation: a(Mm::from_const(12.75)),
-            rail_length: a(Mm::from_const(60.0)),
-            nose_x: a(Mm::from_const(148.0)),
-            tail_x: a(Mm::from_const(-127.0)),
-            level_rail_pitch: Sourced::assumed(Deg::from_const(5.0)),
+            rail_center_to_brp: Mm::from_const(20.0),
+            rail_center_to_sit_bones: Mm::from_const(-47.0),
+            rail_to_brp_height: Mm::from_const(37.25),
+            sit_bones_elevation: Mm::from_const(12.75),
+            rail_length: Mm::from_const(60.0),
+            nose_x: Mm::from_const(148.0),
+            tail_x: Mm::from_const(-127.0),
+            level_rail_pitch: Deg::from_const(5.0),
         }
     }
 
@@ -182,15 +175,14 @@ mod tests {
 
     #[test]
     fn invalid_values_are_rejected() {
-        let a = Sourced::assumed;
         let mut m = sqlab();
-        m.nose_x = a(Mm::from_const(-200.0));
+        m.nose_x = Mm::from_const(-200.0);
         assert!(SaddleSpec::new(m).is_err());
         let mut m = sqlab();
-        m.rail_length = a(Mm::from_const(0.0));
+        m.rail_length = Mm::from_const(0.0);
         assert!(SaddleSpec::new(m).is_err());
         let mut m = sqlab();
-        m.rail_to_brp_height = a(Mm::from_const(-1.0));
+        m.rail_to_brp_height = Mm::from_const(-1.0);
         assert!(SaddleSpec::new(m).is_err());
     }
 }

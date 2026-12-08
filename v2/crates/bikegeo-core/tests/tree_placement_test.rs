@@ -3,7 +3,6 @@
 
 mod common;
 
-use bikegeo_core::Sourced;
 use bikegeo_core::Steerer;
 use bikegeo_core::{Configuration, JointValue, Tree, place};
 use bikegeo_core::{
@@ -36,11 +35,11 @@ fn assert_point_near<Space>(actual: Point<Space>, expected: Point<Space>) {
 
 #[test]
 fn lower_cup_and_fork_placement_match_the_frameset_composition() {
-    let frame = common::frame(common::assumed_chart(420.0, 610.0, 71.0, 73.0));
+    let frame = common::frame(common::test_chart(420.0, 610.0, 71.0, 73.0));
     let cup = frame.default_lower_cup();
     let fork_spec = ForkSpec::rigid(
-        Sourced::assumed(Mm::from_const(370.0)),
-        Sourced::assumed(Mm::from_const(43.0)),
+        Mm::from_const(370.0),
+        Mm::from_const(43.0),
         Steerer::Straight118,
     )
     .expect("fork spec is valid");
@@ -123,7 +122,7 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
 }
 
 fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (Tree<FeatureKind>, Frameset) {
-    let frame = common::frame(common::assumed_chart(420.0, 610.0, 71.0, 73.0));
+    let frame = common::frame(common::test_chart(420.0, 610.0, 71.0, 73.0));
     let cup = frame.default_lower_cup();
     let fork = Fork::rigid(
         Mm::from_const(370.0),
@@ -163,7 +162,7 @@ fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (Tree<FeatureKind>, Fr
         ("front_wheel", "fork", F::FrontAxle, front_radius),
     ];
     for (name, parent, axle, radius) in wheels {
-        let spec = WheelSpec::new(Sourced::assumed(radius)).expect("positive radius");
+        let spec = WheelSpec::new(radius).expect("positive radius");
         links.push(link(name, wheel_features(&spec)));
         connections.push(fixed(
             name,
@@ -271,8 +270,8 @@ fn seatpost_insertion_matches_the_rear_assembly() {
     // The frame requires 120 mm of insertion and allows 290 mm; the post requires
     // 100 mm and allows 270 mm. So the minimum comes from the frame and the maximum
     // from the post.
-    let mut chart = common::assumed_chart(426.2, 643.196, 67.8395, 74.8395);
-    chart.min_frame_insertion = Sourced::assumed(Mm::from_const(120.0));
+    let mut chart = common::test_chart(426.2, 643.196, 67.8395, 74.8395);
+    chart.min_frame_insertion = Mm::from_const(120.0);
     let frame = common::frame(chart);
     let fork = Fork::rigid(
         Mm::from_const(490.0),
@@ -365,7 +364,7 @@ fn seatpost_insertion_matches_the_rear_assembly() {
 fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
     use FeatureName as F;
 
-    let frame = common::frame(common::assumed_chart(426.2, 643.196, 67.8395, 74.8395));
+    let frame = common::frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
     let fork = Fork::rigid(
         Mm::from_const(490.0),
         Mm::from_const(44.0),
@@ -473,7 +472,7 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
 fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
     use FeatureName as F;
 
-    let frame = common::frame(common::assumed_chart(426.2, 643.196, 67.8395, 74.8395));
+    let frame = common::frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
     let cup = frame.default_lower_cup();
     let fork = Fork::rigid(
         Mm::from_const(490.0),
@@ -488,8 +487,7 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
         .expect("frameset is valid");
 
     let upper_headset_spec =
-        UpperHeadsetSpec::new(Sourced::assumed(upper_stack), Sourced::assumed(max_spacers))
-            .expect("upper headset spec is valid");
+        UpperHeadsetSpec::new(upper_stack, max_spacers).expect("upper headset spec is valid");
     let stem = Stem::new(
         Mm::from_const(40.0),
         Mm::from_const(70.0),
@@ -499,7 +497,7 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
     let handlebar =
         Handlebar::from_dynamic_vector(Vector::new(Mm::from_const(-58.2), Mm::from_const(36.7)))
             .expect("handlebar is valid");
-    let wheel_spec = WheelSpec::new(Sourced::assumed(wheel_radius)).expect("wheel spec is valid");
+    let wheel_spec = WheelSpec::new(wheel_radius).expect("wheel spec is valid");
 
     let stem_features = stem_features(&stem.spec());
     let handlebar_features = handlebar_features(&handlebar.spec());

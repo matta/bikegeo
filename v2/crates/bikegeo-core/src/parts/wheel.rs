@@ -4,27 +4,26 @@
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::Pose;
-use crate::provenance::Sourced;
 use crate::units::Mm;
 
 /// Outside radius of a wheel with its tire mounted.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct WheelSpec {
-    radius: Sourced<Mm>,
+    radius: Mm,
 }
 
 impl WheelSpec {
-    pub fn new(radius: Sourced<Mm>) -> Result<Self, BikeError> {
-        if radius.value <= Mm::ZERO {
+    pub fn new(radius: Mm) -> Result<Self, BikeError> {
+        if radius <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "wheel radius must be positive, got {}",
-                radius.value
+                radius
             )));
         }
         Ok(Self { radius })
     }
 
-    pub const fn radius(&self) -> Sourced<Mm> {
+    pub const fn radius(&self) -> Mm {
         self.radius
     }
 }
@@ -34,7 +33,7 @@ pub fn features(spec: &WheelSpec) -> Features {
         name: FeatureName::WheelHub,
         pose: Pose::at_origin(),
         kind: FeatureKind::WheelHub {
-            radius: spec.radius().value,
+            radius: spec.radius(),
         },
     }])
 }
@@ -47,7 +46,7 @@ mod tests {
     fn rejects_nonpositive_tire_radii() {
         for radius in [Mm::ZERO, Mm::from_const(-1.0)] {
             assert!(matches!(
-                WheelSpec::new(Sourced::assumed(radius)),
+                WheelSpec::new(radius),
                 Err(BikeError::InvalidInput(_))
             ));
         }

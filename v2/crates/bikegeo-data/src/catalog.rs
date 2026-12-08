@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use bikegeo_core::Sourced;
 use bikegeo_core::{Deg, Mm, SagPct};
 use bikegeo_core::{
     Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCupSpec, ReachDimension, Saddle,
@@ -13,7 +12,7 @@ use crate::error::DataError;
 use crate::parse::{
     LowerCupRecord, parse_cup_standard, parse_lower_bore, parse_steerer, read_toml,
 };
-use crate::sources::{ProvenanceRecord, SourcedRecord, Sources};
+use crate::sources::{AssumedInput, InputProvenance, Sources, ValueRecord};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,6 +29,7 @@ struct FrameRecord {
     year: u16,
     size: String,
     lower_bore: String,
+    source: Option<String>,
     default_lower_cup: LowerCupRecord,
     geometry: FrameGeometryRecord,
 }
@@ -37,19 +37,19 @@ struct FrameRecord {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FrameGeometryRecord {
-    reach_mm: Option<SourcedRecord>,
-    effective_top_tube_mm: Option<SourcedRecord>,
-    stack_mm: SourcedRecord,
-    head_tube_angle_deg: SourcedRecord,
-    seat_tube_angle_deg: SourcedRecord,
-    head_tube_length_mm: SourcedRecord,
-    seat_tube_length_mm: Option<SourcedRecord>,
-    seat_tube_cc_mm: Option<SourcedRecord>,
-    seat_tube_top_offset_mm: Option<SourcedRecord>,
-    bb_drop_mm: SourcedRecord,
-    chainstay_mm: SourcedRecord,
-    max_post_insertion_mm: Option<SourcedRecord>,
-    min_frame_insertion_mm: Option<SourcedRecord>,
+    reach_mm: Option<ValueRecord>,
+    effective_top_tube_mm: Option<ValueRecord>,
+    stack_mm: ValueRecord,
+    head_tube_angle_deg: ValueRecord,
+    seat_tube_angle_deg: ValueRecord,
+    head_tube_length_mm: ValueRecord,
+    seat_tube_length_mm: Option<ValueRecord>,
+    seat_tube_cc_mm: Option<ValueRecord>,
+    seat_tube_top_offset_mm: Option<ValueRecord>,
+    bb_drop_mm: ValueRecord,
+    chainstay_mm: ValueRecord,
+    max_post_insertion_mm: Option<ValueRecord>,
+    min_frame_insertion_mm: Option<ValueRecord>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -64,17 +64,19 @@ enum ForkRecord {
     Rigid {
         id: String,
         name: String,
-        static_a2c_mm: SourcedRecord,
-        rake_mm: SourcedRecord,
+        source: Option<String>,
+        static_a2c_mm: ValueRecord,
+        rake_mm: ValueRecord,
         steerer: String,
     },
     Suspension {
         id: String,
         name: String,
-        static_a2c_mm: SourcedRecord,
-        rake_mm: SourcedRecord,
-        travel_mm: SourcedRecord,
-        sag_pct: SourcedRecord,
+        source: Option<String>,
+        static_a2c_mm: ValueRecord,
+        rake_mm: ValueRecord,
+        travel_mm: ValueRecord,
+        sag_pct: f64,
         steerer: String,
     },
 }
@@ -91,22 +93,24 @@ enum SeatpostRecord {
     Rigid {
         id: String,
         name: String,
-        total_length_mm: SourcedRecord,
-        min_insertion_mm: SourcedRecord,
-        max_insertion_mm: SourcedRecord,
-        setback_mm: SourcedRecord,
-        rail_clamp_length_mm: SourcedRecord,
+        source: Option<String>,
+        total_length_mm: ValueRecord,
+        min_insertion_mm: ValueRecord,
+        max_insertion_mm: ValueRecord,
+        setback_mm: ValueRecord,
+        rail_clamp_length_mm: ValueRecord,
     },
     Linkage {
         id: String,
         name: String,
-        total_length_mm: SourcedRecord,
-        min_insertion_mm: SourcedRecord,
-        max_insertion_mm: SourcedRecord,
-        static_setback_mm: SourcedRecord,
-        rail_clamp_length_mm: SourcedRecord,
-        sag_along_shaft_mm: SourcedRecord,
-        sag_rearward_mm: SourcedRecord,
+        source: Option<String>,
+        total_length_mm: ValueRecord,
+        min_insertion_mm: ValueRecord,
+        max_insertion_mm: ValueRecord,
+        static_setback_mm: ValueRecord,
+        rail_clamp_length_mm: ValueRecord,
+        sag_along_shaft_mm: ValueRecord,
+        sag_rearward_mm: ValueRecord,
     },
 }
 
@@ -121,12 +125,12 @@ struct CockpitFile {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CockpitDefaultsRecord {
-    upper_stack_mm: SourcedRecord,
-    max_spacers_mm: SourcedRecord,
-    spacer_step_mm: SourcedRecord,
-    stem_clamp_height_mm: SourcedRecord,
-    wheel_radius_mm: SourcedRecord,
-    dynamic_rail_pitch_deg: SourcedRecord,
+    upper_stack_mm: ValueRecord,
+    max_spacers_mm: f64,
+    spacer_step_mm: f64,
+    stem_clamp_height_mm: ValueRecord,
+    wheel_radius_mm: ValueRecord,
+    dynamic_rail_pitch_deg: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -134,22 +138,22 @@ struct CockpitDefaultsRecord {
 struct SaddleRecord {
     id: String,
     name: String,
-    rail_center_to_brp_mm: SourcedRecord,
-    rail_center_to_sit_bones_mm: SourcedRecord,
-    rail_to_brp_height_mm: SourcedRecord,
-    sit_bones_elevation_mm: SourcedRecord,
-    rail_length_mm: SourcedRecord,
-    nose_x_mm: SourcedRecord,
-    tail_x_mm: SourcedRecord,
-    level_rail_pitch_deg: SourcedRecord,
+    source: Option<String>,
+    rail_center_to_brp_mm: ValueRecord,
+    rail_center_to_sit_bones_mm: ValueRecord,
+    rail_to_brp_height_mm: ValueRecord,
+    sit_bones_elevation_mm: ValueRecord,
+    rail_length_mm: ValueRecord,
+    nose_x_mm: ValueRecord,
+    tail_x_mm: ValueRecord,
+    level_rail_pitch_deg: ValueRecord,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StemGroupRecord {
     length_mm: f64,
-    provenance: ProvenanceRecord,
-    source: Option<String>,
+    source: String,
     angles_deg: Vec<f64>,
 }
 
@@ -161,6 +165,7 @@ pub struct CatalogFrame {
     pub year: u16,
     pub size: String,
     pub frame: Frame,
+    pub provenance: Vec<InputProvenance>,
 }
 
 #[derive(Clone, Debug)]
@@ -168,6 +173,7 @@ pub struct CatalogFork {
     pub id: String,
     pub name: String,
     pub fork: Fork,
+    pub provenance: Vec<InputProvenance>,
 }
 
 #[derive(Clone, Debug)]
@@ -175,6 +181,7 @@ pub struct CatalogSeatpost {
     pub id: String,
     pub name: String,
     pub seatpost: Seatpost,
+    pub provenance: Vec<InputProvenance>,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -194,10 +201,63 @@ pub struct Catalog {
     pub forks: HashMap<String, CatalogFork>,
     pub seatposts: HashMap<String, CatalogSeatpost>,
     pub defaults: CockpitDefaults,
+    pub defaults_provenance: Vec<InputProvenance>,
     pub saddle_id: String,
     pub saddle_name: String,
     pub saddle: Saddle,
+    pub saddle_provenance: Vec<InputProvenance>,
     pub stems: Vec<Stem>,
+}
+
+struct ProvenanceCollector<'a> {
+    sources: &'a Sources,
+    owner: String,
+    default_source: Option<&'a str>,
+    entries: Vec<InputProvenance>,
+}
+
+impl<'a> ProvenanceCollector<'a> {
+    fn new(
+        sources: &'a Sources,
+        owner: String,
+        default_source: Option<&'a str>,
+    ) -> Result<Self, DataError> {
+        if let Some(src) = default_source {
+            sources.check_source(&owner, src)?;
+        }
+        Ok(Self {
+            sources,
+            owner,
+            default_source,
+            entries: Vec::new(),
+        })
+    }
+
+    fn mm(&mut self, field: &str, rec: &ValueRecord) -> Result<Mm, DataError> {
+        let (val, prov) = self
+            .sources
+            .resolve(&self.owner, field, self.default_source, rec)?;
+        self.entries.push(prov);
+        Ok(Mm::try_new(val)?)
+    }
+
+    fn mm_without_default(&mut self, field: &str, rec: &ValueRecord) -> Result<Mm, DataError> {
+        let (val, prov) = self.sources.resolve(&self.owner, field, None, rec)?;
+        self.entries.push(prov);
+        Ok(Mm::try_new(val)?)
+    }
+
+    fn opt_mm(&mut self, field: &str, rec: &Option<ValueRecord>) -> Result<Option<Mm>, DataError> {
+        rec.as_ref().map(|r| self.mm(field, r)).transpose()
+    }
+
+    fn deg(&mut self, field: &str, rec: &ValueRecord) -> Result<Deg, DataError> {
+        let (val, prov) = self
+            .sources
+            .resolve(&self.owner, field, self.default_source, rec)?;
+        self.entries.push(prov);
+        Ok(Deg::try_new(val)?)
+    }
 }
 
 impl Catalog {
@@ -212,29 +272,22 @@ impl Catalog {
         for rec in frames_file.frames {
             let what = format!("frame {} {}", rec.id, rec.size);
             let g = &rec.geometry;
-            let v = |field: &str, r: &SourcedRecord| sources.resolve(&format!("{what} {field}"), r);
-            let opt = |field: &str, r: &Option<SourcedRecord>| {
-                r.as_ref().map(|r| v(field, r)).transpose()
-            };
-            let mm = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
-                Ok(v(field, r)?.try_map(Mm::try_new)?)
-            };
-            let deg = |field: &str, r: &SourcedRecord| -> Result<Sourced<Deg>, DataError> {
-                Ok(v(field, r)?.try_map(Deg::try_new)?)
-            };
+            let mut c = ProvenanceCollector::new(&sources, what.clone(), rec.source.as_deref())?;
+            // Lower cup stack never inherits the frame's geometry-chart source,
+            // because charts closed on a bare head tube state no physical cup stack.
             let default_lower_cup = LowerCupSpec::new(
                 parse_cup_standard(&rec.default_lower_cup.standard)?,
-                mm(
-                    "default_lower_cup stack_mm",
+                c.mm_without_default(
+                    "default_lower_cup.stack_mm",
                     &rec.default_lower_cup.stack_mm,
                 )?,
             )?;
             let reach = match (
-                opt("reach_mm", &g.reach_mm)?,
-                opt("effective_top_tube_mm", &g.effective_top_tube_mm)?,
+                c.opt_mm("reach_mm", &g.reach_mm)?,
+                c.opt_mm("effective_top_tube_mm", &g.effective_top_tube_mm)?,
             ) {
-                (Some(r), None) => ReachDimension::Reach(r.try_map(Mm::try_new)?),
-                (None, Some(ett)) => ReachDimension::EffectiveTopTube(ett.try_map(Mm::try_new)?),
+                (Some(r), None) => ReachDimension::Reach(r),
+                (None, Some(ett)) => ReachDimension::EffectiveTopTube(ett),
                 _ => {
                     return Err(DataError::Schema(format!(
                         "{what} must specify exactly one of reach_mm or effective_top_tube_mm"
@@ -242,14 +295,14 @@ impl Catalog {
                 }
             };
             let seat_tube = match (
-                opt("seat_tube_length_mm", &g.seat_tube_length_mm)?,
-                opt("seat_tube_cc_mm", &g.seat_tube_cc_mm)?,
-                opt("seat_tube_top_offset_mm", &g.seat_tube_top_offset_mm)?,
+                c.opt_mm("seat_tube_length_mm", &g.seat_tube_length_mm)?,
+                c.opt_mm("seat_tube_cc_mm", &g.seat_tube_cc_mm)?,
+                c.opt_mm("seat_tube_top_offset_mm", &g.seat_tube_top_offset_mm)?,
             ) {
-                (Some(stl), None, None) => SeatTubeDimension::Length(stl.try_map(Mm::try_new)?),
+                (Some(stl), None, None) => SeatTubeDimension::Length(stl),
                 (None, Some(cc), Some(off)) => SeatTubeDimension::CenterToCenter {
-                    center_to_center: cc.try_map(Mm::try_new)?,
-                    top_offset: off.try_map(Mm::try_new)?,
+                    center_to_center: cc,
+                    top_offset: off,
                 },
                 _ => {
                     return Err(DataError::Schema(format!(
@@ -259,20 +312,19 @@ impl Catalog {
             };
             let frame = Frame::from_spec(FrameSpec::new(FrameChart {
                 reach,
-                stack: mm("stack_mm", &g.stack_mm)?,
-                head_tube_angle: deg("head_tube_angle_deg", &g.head_tube_angle_deg)?,
-                seat_tube_angle: deg("seat_tube_angle_deg", &g.seat_tube_angle_deg)?,
-                head_tube_length: mm("head_tube_length_mm", &g.head_tube_length_mm)?,
+                stack: c.mm("stack_mm", &g.stack_mm)?,
+                head_tube_angle: c.deg("head_tube_angle_deg", &g.head_tube_angle_deg)?,
+                seat_tube_angle: c.deg("seat_tube_angle_deg", &g.seat_tube_angle_deg)?,
+                head_tube_length: c.mm("head_tube_length_mm", &g.head_tube_length_mm)?,
                 seat_tube,
-                bb_drop: mm("bb_drop_mm", &g.bb_drop_mm)?,
-                chainstay: mm("chainstay_mm", &g.chainstay_mm)?,
+                bb_drop: c.mm("bb_drop_mm", &g.bb_drop_mm)?,
+                chainstay: c.mm("chainstay_mm", &g.chainstay_mm)?,
                 lower_bore: parse_lower_bore(&rec.lower_bore)?,
                 default_lower_cup,
-                max_post_insertion: opt("max_post_insertion_mm", &g.max_post_insertion_mm)?
-                    .map(|s| s.try_map(Mm::try_new))
-                    .transpose()?,
-                min_frame_insertion: opt("min_frame_insertion_mm", &g.min_frame_insertion_mm)?
-                    .map_or(Ok(Sourced::assumed(Mm::ZERO)), |s| s.try_map(Mm::try_new))?,
+                max_post_insertion: c.opt_mm("max_post_insertion_mm", &g.max_post_insertion_mm)?,
+                min_frame_insertion: c
+                    .opt_mm("min_frame_insertion_mm", &g.min_frame_insertion_mm)?
+                    .unwrap_or(Mm::ZERO),
             })?);
             let key = (rec.id.clone(), rec.size.clone());
             if frames
@@ -285,6 +337,7 @@ impl Catalog {
                         year: rec.year,
                         size: rec.size,
                         frame,
+                        provenance: c.entries,
                     },
                 )
                 .is_some()
@@ -295,50 +348,62 @@ impl Catalog {
 
         let mut forks = HashMap::new();
         for rec in forks_file.forks {
-            let (id, name, fork) = match rec {
+            let (id, name, fork, provenance) = match rec {
                 ForkRecord::Rigid {
                     id,
                     name,
+                    source,
                     static_a2c_mm,
                     rake_mm,
                     steerer,
                 } => {
-                    let mm = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
-                        Ok(sources
-                            .resolve(&format!("fork {id} {field}"), r)?
-                            .try_map(Mm::try_new)?)
-                    };
+                    let mut c = ProvenanceCollector::new(
+                        &sources,
+                        format!("fork {id}"),
+                        source.as_deref(),
+                    )?;
                     let spec = ForkSpec::rigid(
-                        mm("static_a2c_mm", &static_a2c_mm)?,
-                        mm("rake_mm", &rake_mm)?,
+                        c.mm("static_a2c_mm", &static_a2c_mm)?,
+                        c.mm("rake_mm", &rake_mm)?,
                         parse_steerer(&steerer)?,
                     )?;
-                    (id, name, Fork::from_spec(spec))
+                    (id, name, Fork::from_spec(spec), c.entries)
                 }
                 ForkRecord::Suspension {
                     id,
                     name,
+                    source,
                     static_a2c_mm,
                     rake_mm,
                     travel_mm,
                     sag_pct,
                     steerer,
                 } => {
-                    let v = |field: &str, r: &SourcedRecord| {
-                        sources.resolve(&format!("fork {id} {field}"), r)
-                    };
+                    let mut c = ProvenanceCollector::new(
+                        &sources,
+                        format!("fork {id}"),
+                        source.as_deref(),
+                    )?;
                     let spec = ForkSpec::suspension(
-                        v("static_a2c_mm", &static_a2c_mm)?.try_map(Mm::try_new)?,
-                        v("rake_mm", &rake_mm)?.try_map(Mm::try_new)?,
-                        v("travel_mm", &travel_mm)?.try_map(Mm::try_new)?,
-                        v("sag_pct", &sag_pct)?.try_map(SagPct::new)?,
+                        c.mm("static_a2c_mm", &static_a2c_mm)?,
+                        c.mm("rake_mm", &rake_mm)?,
+                        c.mm("travel_mm", &travel_mm)?,
+                        SagPct::new(sag_pct)?,
                         parse_steerer(&steerer)?,
                     )?;
-                    (id, name, Fork::from_spec(spec))
+                    (id, name, Fork::from_spec(spec), c.entries)
                 }
             };
             if forks
-                .insert(id.clone(), CatalogFork { id, name, fork })
+                .insert(
+                    id.clone(),
+                    CatalogFork {
+                        id,
+                        name,
+                        fork,
+                        provenance,
+                    },
+                )
                 .is_some()
             {
                 return Err(DataError::Schema("duplicate fork id".into()));
@@ -347,33 +412,35 @@ impl Catalog {
 
         let mut seatposts = HashMap::new();
         for rec in seatposts_file.seatposts {
-            let (id, name, seatpost) = match rec {
+            let (id, name, seatpost, provenance) = match rec {
                 SeatpostRecord::Rigid {
                     id,
                     name,
+                    source,
                     total_length_mm,
                     min_insertion_mm,
                     max_insertion_mm,
                     setback_mm,
                     rail_clamp_length_mm,
                 } => {
-                    let v = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
-                        Ok(sources
-                            .resolve(&format!("seatpost {id} {field}"), r)?
-                            .try_map(Mm::try_new)?)
-                    };
-                    let post = SeatpostSpec::rigid(
-                        v("total_length_mm", &total_length_mm)?,
-                        v("min_insertion_mm", &min_insertion_mm)?,
-                        v("max_insertion_mm", &max_insertion_mm)?,
-                        v("setback_mm", &setback_mm)?,
-                        v("rail_clamp_length_mm", &rail_clamp_length_mm)?,
+                    let mut c = ProvenanceCollector::new(
+                        &sources,
+                        format!("seatpost {id}"),
+                        source.as_deref(),
                     )?;
-                    (id, name, Seatpost::from_spec(post))
+                    let post = SeatpostSpec::rigid(
+                        c.mm("total_length_mm", &total_length_mm)?,
+                        c.mm("min_insertion_mm", &min_insertion_mm)?,
+                        c.mm("max_insertion_mm", &max_insertion_mm)?,
+                        c.mm("setback_mm", &setback_mm)?,
+                        c.mm("rail_clamp_length_mm", &rail_clamp_length_mm)?,
+                    )?;
+                    (id, name, Seatpost::from_spec(post), c.entries)
                 }
                 SeatpostRecord::Linkage {
                     id,
                     name,
+                    source,
                     total_length_mm,
                     min_insertion_mm,
                     max_insertion_mm,
@@ -382,25 +449,33 @@ impl Catalog {
                     sag_along_shaft_mm,
                     sag_rearward_mm,
                 } => {
-                    let v = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
-                        Ok(sources
-                            .resolve(&format!("seatpost {id} {field}"), r)?
-                            .try_map(Mm::try_new)?)
-                    };
-                    let post = SeatpostSpec::linkage(
-                        v("total_length_mm", &total_length_mm)?,
-                        v("min_insertion_mm", &min_insertion_mm)?,
-                        v("max_insertion_mm", &max_insertion_mm)?,
-                        v("static_setback_mm", &static_setback_mm)?,
-                        v("rail_clamp_length_mm", &rail_clamp_length_mm)?,
-                        v("sag_along_shaft_mm", &sag_along_shaft_mm)?,
-                        v("sag_rearward_mm", &sag_rearward_mm)?,
+                    let mut c = ProvenanceCollector::new(
+                        &sources,
+                        format!("seatpost {id}"),
+                        source.as_deref(),
                     )?;
-                    (id, name, Seatpost::from_spec(post))
+                    let post = SeatpostSpec::linkage(
+                        c.mm("total_length_mm", &total_length_mm)?,
+                        c.mm("min_insertion_mm", &min_insertion_mm)?,
+                        c.mm("max_insertion_mm", &max_insertion_mm)?,
+                        c.mm("static_setback_mm", &static_setback_mm)?,
+                        c.mm("rail_clamp_length_mm", &rail_clamp_length_mm)?,
+                        c.mm("sag_along_shaft_mm", &sag_along_shaft_mm)?,
+                        c.mm("sag_rearward_mm", &sag_rearward_mm)?,
+                    )?;
+                    (id, name, Seatpost::from_spec(post), c.entries)
                 }
             };
             if seatposts
-                .insert(id.clone(), CatalogSeatpost { id, name, seatpost })
+                .insert(
+                    id.clone(),
+                    CatalogSeatpost {
+                        id,
+                        name,
+                        seatpost,
+                        provenance,
+                    },
+                )
                 .is_some()
             {
                 return Err(DataError::Schema("duplicate seatpost id".into()));
@@ -408,65 +483,46 @@ impl Catalog {
         }
 
         let d = &cockpit_file.defaults;
-        let v = |what: &str, r: &SourcedRecord| -> Result<f64, DataError> {
-            Ok(sources.resolve(what, r)?.value)
-        };
+        let mut defaults_c = ProvenanceCollector::new(&sources, "cockpit defaults".into(), None)?;
         let defaults = CockpitDefaults {
-            upper_stack: Mm::try_new(v("defaults upper_stack_mm", &d.upper_stack_mm)?)?,
-            max_spacers: Mm::try_new(v("defaults max_spacers_mm", &d.max_spacers_mm)?)?,
-            spacer_step: Mm::try_new(v("defaults spacer_step_mm", &d.spacer_step_mm)?)?,
-            stem_clamp_height: Mm::try_new(v(
-                "defaults stem_clamp_height_mm",
-                &d.stem_clamp_height_mm,
-            )?)?,
-            wheel_radius: Mm::try_new(v("defaults wheel_radius_mm", &d.wheel_radius_mm)?)?,
-            dynamic_rail_pitch: Deg::try_new(v(
-                "defaults dynamic_rail_pitch_deg",
-                &d.dynamic_rail_pitch_deg,
-            )?)?,
+            upper_stack: defaults_c.mm("upper_stack_mm", &d.upper_stack_mm)?,
+            max_spacers: Mm::try_new(d.max_spacers_mm)?,
+            spacer_step: Mm::try_new(d.spacer_step_mm)?,
+            stem_clamp_height: defaults_c.mm("stem_clamp_height_mm", &d.stem_clamp_height_mm)?,
+            wheel_radius: defaults_c.mm("wheel_radius_mm", &d.wheel_radius_mm)?,
+            dynamic_rail_pitch: Deg::try_new(d.dynamic_rail_pitch_deg)?,
         };
 
+        let defaults_provenance = defaults_c.entries;
+
         let s = &cockpit_file.saddle;
-        let mm = |field: &str, r: &SourcedRecord| -> Result<Sourced<Mm>, DataError> {
-            Ok(sources
-                .resolve(&format!("saddle {} {field}", s.id), r)?
-                .try_map(Mm::try_new)?)
-        };
+        let mut saddle_c =
+            ProvenanceCollector::new(&sources, format!("saddle {}", s.id), s.source.as_deref())?;
         let saddle = Saddle::from_spec(SaddleSpec::new(SaddleMeasurements {
-            rail_center_to_brp: mm("rail_center_to_brp_mm", &s.rail_center_to_brp_mm)?,
-            rail_center_to_sit_bones: mm(
+            rail_center_to_brp: saddle_c.mm("rail_center_to_brp_mm", &s.rail_center_to_brp_mm)?,
+            rail_center_to_sit_bones: saddle_c.mm(
                 "rail_center_to_sit_bones_mm",
                 &s.rail_center_to_sit_bones_mm,
             )?,
-            rail_to_brp_height: mm("rail_to_brp_height_mm", &s.rail_to_brp_height_mm)?,
-            sit_bones_elevation: mm("sit_bones_elevation_mm", &s.sit_bones_elevation_mm)?,
-            rail_length: mm("rail_length_mm", &s.rail_length_mm)?,
-            nose_x: mm("nose_x_mm", &s.nose_x_mm)?,
-            tail_x: mm("tail_x_mm", &s.tail_x_mm)?,
-            level_rail_pitch: sources
-                .resolve(
-                    &format!("saddle {} level_rail_pitch_deg", s.id),
-                    &s.level_rail_pitch_deg,
-                )?
-                .try_map(Deg::try_new)?,
+            rail_to_brp_height: saddle_c.mm("rail_to_brp_height_mm", &s.rail_to_brp_height_mm)?,
+            sit_bones_elevation: saddle_c
+                .mm("sit_bones_elevation_mm", &s.sit_bones_elevation_mm)?,
+            rail_length: saddle_c.mm("rail_length_mm", &s.rail_length_mm)?,
+            nose_x: saddle_c.mm("nose_x_mm", &s.nose_x_mm)?,
+            tail_x: saddle_c.mm("tail_x_mm", &s.tail_x_mm)?,
+            level_rail_pitch: saddle_c.deg("level_rail_pitch_deg", &s.level_rail_pitch_deg)?,
         })?);
 
-        let clamp_height = sources
-            .resolve("defaults stem_clamp_height_mm", &d.stem_clamp_height_mm)?
-            .try_map(Mm::try_new)?;
+        let saddle_provenance = saddle_c.entries;
+
         let mut stems = Vec::new();
         for group in &cockpit_file.stem_groups {
-            let source = sources.check(
-                &format!("stem group {} mm", group.length_mm),
-                group.provenance,
-                group.source.as_deref(),
-            )?;
-            let provenance = group.provenance.into();
+            sources.check_source(&format!("stem group {} mm", group.length_mm), &group.source)?;
             for &angle in &group.angles_deg {
                 stems.push(Stem::from_spec(StemSpec::new(
-                    clamp_height,
-                    Sourced::new(Mm::try_new(group.length_mm)?, provenance, source),
-                    Sourced::new(Deg::try_new(angle)?, provenance, source),
+                    defaults.stem_clamp_height,
+                    Mm::try_new(group.length_mm)?,
+                    Deg::try_new(angle)?,
                 )?));
             }
         }
@@ -477,9 +533,11 @@ impl Catalog {
             forks,
             seatposts,
             defaults,
+            defaults_provenance,
             saddle_id: cockpit_file.saddle.id,
             saddle_name: cockpit_file.saddle.name,
             saddle,
+            saddle_provenance,
             stems,
         })
     }
@@ -503,5 +561,40 @@ impl Catalog {
             .get(id)
             .map(|s| s.seatpost)
             .ok_or_else(|| DataError::Schema(format!("unknown seatpost {id}")))
+    }
+
+    /// Lists every unverified (`assumed = true`) physical dimension entering a
+    /// candidate build, excluding policy/scenario settings and unused catalog items.
+    pub fn build_assumptions(
+        &self,
+        frame_id: &str,
+        size: &str,
+        fork_id: &str,
+        seatpost_id: &str,
+    ) -> Result<Vec<AssumedInput>, DataError> {
+        let frame_entry = self
+            .frames
+            .get(&(frame_id.to_string(), size.to_string()))
+            .ok_or_else(|| DataError::Schema(format!("unknown frame {frame_id} size {size}")))?;
+        let fork_entry = self
+            .forks
+            .get(fork_id)
+            .ok_or_else(|| DataError::Schema(format!("unknown fork {fork_id}")))?;
+        let seatpost_entry = self
+            .seatposts
+            .get(seatpost_id)
+            .ok_or_else(|| DataError::Schema(format!("unknown seatpost {seatpost_id}")))?;
+
+        let mut assumed = Vec::new();
+        for group in [
+            &frame_entry.provenance,
+            &fork_entry.provenance,
+            &seatpost_entry.provenance,
+            &self.defaults_provenance,
+            &self.saddle_provenance,
+        ] {
+            assumed.extend(group.iter().filter_map(InputProvenance::to_assumed));
+        }
+        Ok(assumed)
     }
 }

@@ -3,7 +3,7 @@ use std::path::Path;
 use bikegeo_core::FeatureName;
 use bikegeo_core::Frameset;
 use bikegeo_core::FramesetReach;
-use bikegeo_core::Sourced;
+
 use bikegeo_core::StaticWorld;
 use bikegeo_core::{Configuration, JointValue, place};
 use bikegeo_core::{
@@ -445,7 +445,7 @@ fn mixed_wheel_ground_placement_snapshot() {
         ("rear_wheel", "frame", FeatureName::RearAxle, rear_radius),
         ("front_wheel", "fork", FeatureName::FrontAxle, front_radius),
     ] {
-        let spec = WheelSpec::new(Sourced::assumed(radius)).unwrap();
+        let spec = WheelSpec::new(radius).unwrap();
         links.push(PartLink::new(wheel, wheel_features(&spec)).unwrap());
         connections.push(
             Connection::new(
@@ -574,11 +574,8 @@ fn front_cockpit_placement_snapshot() {
     let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
     let session = rider_fit.resolve_survey_session(&catalog).unwrap();
     let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
-    let upper_headset = UpperHeadsetSpec::new(
-        Sourced::assumed(catalog.defaults.upper_stack),
-        Sourced::assumed(catalog.defaults.max_spacers),
-    )
-    .unwrap();
+    let upper_headset =
+        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
     let stem = Stem::new(
         catalog.defaults.stem_clamp_height,
         Mm::from_const(70.0),

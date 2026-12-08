@@ -1,57 +1,64 @@
 # Forks used in the v2.0 three-frame spike.
-# Every numeric value carries its provenance and, unless assumed, its source
-# (v2/data/sources.toml). Each SID entry is one travel at one seated sag.
+# Each fork names its default `source` in `v2/data/sources.toml`; fields stay
+# plain numbers unless overriding `source`/`sources` or marking `assumed = true`.
+# Each SID entry is one travel at one nominal seated sag scenario.
 
 [[forks]]
 id = "sid_d1_110_sag15"
 name = "RockShox SID D1 110mm, 15% sag (from Matt's fork)"
 kind = "suspension"
-static_a2c_mm = { value = 514.5, provenance = "measured", source = "fenrir-survey-2026-11-30" }
-rake_mm = { value = 44.0, provenance = "published", source = "rockshox-sid-d1" }
-travel_mm = { value = 110.0, provenance = "published", source = "rockshox-sid-d1" }
-sag_pct = { value = 15.0, provenance = "assumed", source = "rockshox-sid-d1" }
+source = "rockshox-sid-d1"
+static_a2c_mm = { value = 514.5, source = "fenrir-survey-2026-11-30" }
+rake_mm = 44.0
+travel_mm = 110.0
+sag_pct = 15.0
 steerer = "tapered"
 
 [[forks]]
 id = "sid_d1_110_sag20"
 name = "RockShox SID D1 110mm, 20% sag (from Matt's fork)"
 kind = "suspension"
-static_a2c_mm = { value = 514.5, provenance = "measured", source = "fenrir-survey-2026-11-30" }
-rake_mm = { value = 44.0, provenance = "published", source = "rockshox-sid-d1" }
-travel_mm = { value = 110.0, provenance = "published", source = "rockshox-sid-d1" }
-sag_pct = { value = 20.0, provenance = "assumed", source = "rockshox-sid-d1" }
+source = "rockshox-sid-d1"
+static_a2c_mm = { value = 514.5, source = "fenrir-survey-2026-11-30" }
+rake_mm = 44.0
+travel_mm = 110.0
+sag_pct = 20.0
 steerer = "tapered"
 
 [[forks]]
 id = "sid_d1_100_sag15"
 name = "RockShox SID D1 100mm, 15% sag (from Matt's fork)"
 kind = "suspension"
-static_a2c_mm = { value = 504.5, provenance = "derived", source = "rockshox-sid-d1" }
-rake_mm = { value = 44.0, provenance = "published", source = "rockshox-sid-d1" }
-travel_mm = { value = 100.0, provenance = "published", source = "rockshox-sid-d1" }
-sag_pct = { value = 15.0, provenance = "assumed", source = "rockshox-sid-d1" }
+source = "rockshox-sid-d1"
+static_a2c_mm = { value = 504.5, sources = ["fenrir-survey-2026-11-30", "rockshox-sid-d1"], note = "Matt's measured 514.5 mm 110 mm SID less RockShox's 10 mm travel-spacer step." }
+rake_mm = 44.0
+travel_mm = 100.0
+sag_pct = 15.0
 steerer = "tapered"
 
 [[forks]]
 id = "enve_mountain_boost-490x44"
 name = "ENVE Mountain Carbon Boost 490x44"
 kind = "rigid"
-static_a2c_mm = { value = 490.0, provenance = "published", source = "enve-mountain-fork" }
-rake_mm = { value = 44.0, provenance = "published", source = "enve-mountain-fork" }
+source = "enve-mountain-fork"
+static_a2c_mm = 490.0
+rake_mm = 44.0
 steerer = "tapered"
 
 [[forks]]
 id = "enve_mountain_boost-492x52"
 name = "ENVE Mountain Carbon Boost 492x52"
 kind = "rigid"
-static_a2c_mm = { value = 492.0, provenance = "published", source = "enve-mountain-fork" }
-rake_mm = { value = 52.0, provenance = "published", source = "enve-mountain-fork" }
+source = "enve-mountain-fork"
+static_a2c_mm = 492.0
+rake_mm = 52.0
 steerer = "tapered"
 
 [[forks]]
 id = "surly_krampus_483"
 name = "Surly Krampus 4130 Chromoly 483mm"
 kind = "rigid"
-static_a2c_mm = { value = 483.0, provenance = "published", source = "surly-krampus-fork" }
-rake_mm = { value = 47.0, provenance = "published", source = "surly-krampus-fork" }
+source = "surly-krampus-fork"
+static_a2c_mm = 483.0
+rake_mm = 47.0
 steerer = "straight_118"

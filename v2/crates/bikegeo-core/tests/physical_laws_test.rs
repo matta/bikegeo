@@ -11,7 +11,7 @@ use bikegeo_core::{DynamicWorld, Point, Vector};
 use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
 
 fn make_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
-    common::frame(common::assumed_chart(reach, stack, hta, sta))
+    common::frame(common::test_chart(reach, stack, hta, sta))
 }
 
 fn make_saddle() -> Saddle {
