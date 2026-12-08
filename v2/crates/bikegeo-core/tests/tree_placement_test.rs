@@ -3,15 +3,16 @@
 
 mod common;
 
+use bikegeo_core::assembly::{
+    Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree,
+};
 use bikegeo_core::bike::{Frameset, RearAssembly};
 use bikegeo_core::features::FeatureName;
 use bikegeo_core::geometry::{Heading, PartLocal, Point};
 use bikegeo_core::parts::{Fork, ForkSpec, Seatpost, fork, frame, lower_cup, saddle, seatpost};
 use bikegeo_core::provenance::Sourced;
 use bikegeo_core::standards::Steerer;
-use bikegeo_core::tree::{
-    Attachment, Configuration, Joint, JointKind, JointValue, Link, build_tree, place,
-};
+use bikegeo_core::tree::{Configuration, JointValue, place};
 use bikegeo_core::units::{Deg, Mm};
 
 fn assert_point_near(actual: Point<PartLocal>, expected: Point<PartLocal>) {
@@ -42,39 +43,39 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
     let cup_features = lower_cup::features(&cup.spec());
     let fork_features = fork::features(&fork_spec);
 
-    let tree = build_tree(
+    let tree = build_bike_tree(
         vec![
-            Link::new("frame", frame_features.clone()).expect("name is non-empty"),
-            Link::new("lower_cup", cup_features.clone()).expect("name is non-empty"),
-            Link::new("fork", fork_features).expect("name is non-empty"),
+            PartLink::new("frame", frame_features.clone()).expect("name is non-empty"),
+            PartLink::new("lower_cup", cup_features.clone()).expect("name is non-empty"),
+            PartLink::new("fork", fork_features).expect("name is non-empty"),
         ],
         vec![
-            Joint::new(
+            Connection::new(
                 "cup_in_head_tube",
-                Attachment {
+                FeatureAttachment {
                     link: "frame".into(),
                     feature: FeatureName::HeadTubeBottom,
                 },
-                Attachment {
+                FeatureAttachment {
                     link: "lower_cup".into(),
                     feature: FeatureName::LowerCupHeadTubeSeat,
                 },
-                JointKind::Fixed,
+                ConnectionKind::Fixed,
             )
-            .expect("joint is valid"),
-            Joint::new(
+            .expect("connection is valid"),
+            Connection::new(
                 "fork_on_crown_seat",
-                Attachment {
+                FeatureAttachment {
                     link: "lower_cup".into(),
                     feature: FeatureName::LowerCupCrownRaceSeat,
                 },
-                Attachment {
+                FeatureAttachment {
                     link: "fork".into(),
                     feature: FeatureName::CrownRace,
                 },
-                JointKind::Fixed,
+                ConnectionKind::Fixed,
             )
-            .expect("joint is valid"),
+            .expect("connection is valid"),
         ],
     )
     .expect("frame, cup and fork form a valid tree");
@@ -150,26 +151,26 @@ fn seatpost_insertion_matches_the_rear_assembly() {
         .expect("rear assembly is valid");
 
     let post_features = seatpost::features(&post.spec());
-    let tree = build_tree(
+    let tree = build_bike_tree(
         vec![
-            Link::new("frame", bikegeo_core::parts::frame::features(&frame.spec()))
+            PartLink::new("frame", bikegeo_core::parts::frame::features(&frame.spec()))
                 .expect("name is non-empty"),
-            Link::new("seatpost", post_features.clone()).expect("name is non-empty"),
+            PartLink::new("seatpost", post_features.clone()).expect("name is non-empty"),
         ],
         vec![
-            Joint::new(
+            Connection::new(
                 "seat_insertion",
-                Attachment {
+                FeatureAttachment {
                     link: "frame".into(),
                     feature: FeatureName::Collar,
                 },
-                Attachment {
+                FeatureAttachment {
                     link: "seatpost".into(),
                     feature: FeatureName::SeatpostShaftBottom,
                 },
-                JointKind::Prismatic,
+                ConnectionKind::Prismatic,
             )
-            .expect("joint is valid"),
+            .expect("connection is valid"),
         ],
     )
     .expect("frame and post form a valid tree");
@@ -240,15 +241,15 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
     .expect("post is valid");
     let saddle = common::sqlab_saddle();
     let saddle_features = saddle::features(&saddle.spec());
-    let link = |name, features| Link::new(name, features).expect("name is non-empty");
-    let attachment = |link: &str, feature| Attachment {
+    let link = |name, features| PartLink::new(name, features).expect("name is non-empty");
+    let attachment = |link: &str, feature| FeatureAttachment {
         link: link.into(),
         feature,
     };
-    let joint = |name, parent, child, kind| {
-        Joint::new(name, parent, child, kind).expect("name is non-empty")
+    let connection = |name, parent, child, kind| {
+        Connection::new(name, parent, child, kind).expect("name is non-empty")
     };
-    let tree = build_tree(
+    let tree = build_bike_tree(
         vec![
             link("frame", frame::features(&frame.spec())),
             link("seatpost", seatpost::features(&post.spec())),
@@ -256,23 +257,23 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
             link("saddle", saddle_features.clone()),
         ],
         vec![
-            joint(
+            connection(
                 "seat_insertion",
                 attachment("frame", F::Collar),
                 attachment("seatpost", F::SeatpostShaftBottom),
-                JointKind::Prismatic,
+                ConnectionKind::Prismatic,
             ),
-            joint(
+            connection(
                 "saddle_tilt",
                 attachment("seatpost", F::SeatpostCradle),
                 attachment("clamp_head", F::SaddleClampHeadPivot),
-                JointKind::Revolute,
+                ConnectionKind::Revolute,
             ),
-            joint(
+            connection(
                 "rail_offset",
                 attachment("clamp_head", F::SaddleRailClamp),
                 attachment("saddle", F::SaddleRails),
-                JointKind::Prismatic,
+                ConnectionKind::Prismatic,
             ),
         ],
     )
