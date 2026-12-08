@@ -410,11 +410,11 @@ fn front_frameset_placement_snapshot() {
         ],
     )
     .unwrap();
-    let placement = place(&tree, &Configuration::default()).unwrap();
+    let placement = place(tree.tree(), &Configuration::default()).unwrap();
     let svg = render_tree_placement(
         "Front frameset placement (Seven Rev 2 + lower cup + SID 110)",
         "Base frame: frame (BB at origin) · Units: mm · arrows show each frame's +X heading",
-        &tree,
+        tree.tree(),
         &placement,
     );
     assert_or_update_snapshot(
@@ -496,11 +496,11 @@ fn rear_saddle_placement_snapshot() {
         ),
     ])
     .unwrap();
-    let placement = place(&tree, &config).unwrap();
+    let placement = place(tree.tree(), &config).unwrap();
     let svg = render_tree_placement(
         "Rear saddle placement (Seven Rev 2 + ShockStop PRO + SQlab)",
         "Base: frame · insertion = 180 mm · tilt = +15° · rail_offset = +8 mm · dashed lines show slide displacements",
-        &tree,
+        tree.tree(),
         &placement,
     );
     assert_or_update_snapshot(

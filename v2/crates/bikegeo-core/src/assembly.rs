@@ -15,16 +15,18 @@
 //! leveling the base link so both wheels touch the ground — belong here rather
 //! than in `tree.rs`.
 
-// TODO: level the bike around the BB shell using the placed wheel hubs and their tire radii.
-
 use std::collections::HashMap;
 
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName, Features};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, WorldSpace};
 use crate::parts::saddle::rail_offset_limit;
 use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
-use crate::tree::{self, Attachment, Frame, Joint, JointMotion, Link, SlideDirection, Tree};
-use crate::units::Mm;
+use crate::tree::{
+    self, Attachment, Configuration, Frame, Joint, JointMotion, Link, Placement, SlideDirection,
+    Tree,
+};
+use crate::units::{Deg, Mm};
 
 /// A bike part (or sub-body) carrying its named [`Features`], ready to be
 /// connected into a kinematic [`Tree`].
@@ -149,8 +151,30 @@ impl Connection {
     }
 }
 
-/// Validates bike feature connections, derives each joint's motion and limits
-/// from the two parts' features, and builds a generic kinematic [`Tree`].
+/// A validated bike assembly. Wheel and axle data stay here so the rigid-body
+/// tree can place the same links without knowing how they contact the ground.
+#[derive(Clone, Debug)]
+pub struct BikeTree {
+    tree: Tree,
+    wheels: Vec<MountedWheel>,
+}
+
+impl BikeTree {
+    pub fn tree(&self) -> &Tree {
+        &self.tree
+    }
+}
+
+#[derive(Clone, Debug)]
+struct MountedWheel {
+    link: String,
+    axle: FeatureName,
+    hub: Point<PartLocal>,
+    radius: Mm,
+}
+
+/// Validates bike feature connections and derives each joint's motion and limits
+/// before building the underlying kinematic tree.
 ///
 /// It checks how parts connect, not whether the parts themselves or the build
 /// as a whole make sense:
@@ -163,7 +187,7 @@ impl Connection {
 pub fn build_bike_tree(
     links: Vec<PartLink>,
     connections: Vec<Connection>,
-) -> Result<Tree, BikeError> {
+) -> Result<BikeTree, BikeError> {
     let mut link_by_name: HashMap<&str, &PartLink> = HashMap::new();
     for link in &links {
         if link_by_name.insert(link.name(), link).is_some() {
@@ -175,6 +199,7 @@ pub fn build_bike_tree(
     }
 
     let mut joints = Vec::with_capacity(connections.len());
+    let mut wheels = Vec::new();
     for connection in &connections {
         let parent_link = link_by_name
             .get(connection.parent().link.as_str())
@@ -210,6 +235,15 @@ pub fn build_bike_tree(
         // Both features were checked to exist just above.
         let parent_kind = parent_link.features().get(connection.parent().feature).kind;
         let motion = motion_for(connection, parent_kind, child_link.features())?;
+        let child_feature = child_link.features().get(connection.child().feature);
+        if let FeatureKind::WheelHub { radius } = child_feature.kind {
+            wheels.push(MountedWheel {
+                link: child_link.name().to_owned(),
+                axle: connection.parent().feature,
+                hub: child_feature.pose.origin(),
+                radius,
+            });
+        }
         joints.push(Joint::new(
             connection.name().to_owned(),
             connection.parent().to_tree_attachment(),
@@ -222,7 +256,93 @@ pub fn build_bike_tree(
         .iter()
         .map(PartLink::to_tree_link)
         .collect::<Result<Vec<_>, _>>()?;
-    tree::build_tree(tree_links, joints)
+    Ok(BikeTree {
+        tree: tree::build_tree(tree_links, joints)?,
+        wheels,
+    })
+}
+
+/// World placement with a common ground height for both tires. The frame base
+/// remains at the world origin, so ground height is measured from the BB shell.
+#[derive(Clone, Debug)]
+pub struct GroundPlacement<W> {
+    placement: Placement,
+    base_to_world: Transform<PartLocal, W>,
+    pub rear_tire_contact: Point<W>,
+    pub front_tire_contact: Point<W>,
+}
+
+impl<W> GroundPlacement<W> {
+    pub fn link_in_world(&self, name: &str) -> Option<Transform<PartLocal, W>> {
+        self.placement
+            .link_in_base(name)
+            .map(|link_in_base| link_in_base.compose(self.base_to_world))
+    }
+}
+
+/// Places the assembly and rotates it about its base origin so both tires touch
+/// the same horizontal ground, with the front wheel ahead. Requires exactly
+/// one wheel mounted at each named axle and enough hub separation to level them.
+pub fn place_on_ground<W: WorldSpace>(
+    bike: &BikeTree,
+    configuration: &Configuration,
+) -> Result<GroundPlacement<W>, BikeError> {
+    let placement = tree::place(bike.tree(), configuration)?;
+    let (rear_hub, rear_radius) = placed_wheel(bike, &placement, FeatureName::RearAxle)?;
+    let (front_hub, front_radius) = placed_wheel(bike, &placement, FeatureName::FrontAxle)?;
+    let between_hubs = front_hub - rear_hub;
+    let separation = between_hubs.norm();
+    let rise = front_radius.checked_sub(rear_radius)?;
+    let base_heading = between_hubs
+        .heading()
+        .filter(|_| rise.abs() < separation)
+        .ok_or_else(|| {
+            BikeError::InvalidInput(
+                "wheel hubs must be farther apart than the radius difference".into(),
+            )
+        })?;
+
+    // Equal contact heights require the front hub to be higher by the radius
+    // difference. The principal arcsine keeps the front hub ahead of the rear.
+    let ground_heading = Heading::new(Deg::try_from_radians(
+        (rise.value() / separation.value()).asin(),
+    )?);
+    let pitch = ground_heading - base_heading;
+    let base_to_world = Transform::from_origin_pose(Pose::at_origin().turn(pitch));
+    let down = Heading::new(Deg::from_const(-90.0));
+    let contact = |hub, radius| {
+        base_to_world
+            .apply_point(hub)
+            .face(down)
+            .advance(radius)
+            .origin()
+    };
+    Ok(GroundPlacement {
+        rear_tire_contact: contact(rear_hub, rear_radius),
+        front_tire_contact: contact(front_hub, front_radius),
+        placement,
+        base_to_world,
+    })
+}
+
+fn placed_wheel(
+    bike: &BikeTree,
+    placement: &Placement,
+    axle: FeatureName,
+) -> Result<(Point<PartLocal>, Mm), BikeError> {
+    let mut wheels = bike.wheels.iter().filter(|wheel| wheel.axle == axle);
+    let wheel = match (wheels.next(), wheels.next()) {
+        (Some(wheel), None) => wheel,
+        _ => {
+            return Err(BikeError::InvalidInput(format!(
+                "ground placement requires exactly one wheel at {axle:?}"
+            )));
+        }
+    };
+    let wheel_in_base = placement.link_in_base(&wheel.link).ok_or_else(|| {
+        BikeError::InvalidInput(format!("wheel {} is missing from placement", wheel.link))
+    })?;
+    Ok((wheel_in_base.apply_point(wheel.hub), wheel.radius))
 }
 
 /// Translates a bike feature pair into a generic kinematic [`JointMotion`].
@@ -439,7 +559,7 @@ mod tests {
             .expect("test joint is valid")
     }
 
-    fn cup_in_frame(bore: LowerBore, standard: LowerCupStandard) -> Result<Tree, BikeError> {
+    fn cup_in_frame(bore: LowerBore, standard: LowerCupStandard) -> Result<BikeTree, BikeError> {
         build_bike_tree(
             vec![
                 part_link(
@@ -465,7 +585,7 @@ mod tests {
         )
     }
 
-    fn fork_in_cup(standard: LowerCupStandard, steerer: Steerer) -> Result<Tree, BikeError> {
+    fn fork_in_cup(standard: LowerCupStandard, steerer: Steerer) -> Result<BikeTree, BikeError> {
         build_bike_tree(
             vec![
                 part_link(
@@ -491,7 +611,7 @@ mod tests {
     fn seatpost_in_frame(
         frame_bore: FeatureKind,
         post_shaft: FeatureKind,
-    ) -> Result<Tree, BikeError> {
+    ) -> Result<BikeTree, BikeError> {
         build_bike_tree(
             vec![
                 part_link("frame", &[(FeatureName::Collar, frame_bore)]),
@@ -531,6 +651,7 @@ mod tests {
     fn insertion_limits_honor_the_stricter_part_at_each_end() {
         let post_limits = seatpost_in_frame(bore(80.0, 290.0), shaft(100.0, 270.0))
             .expect("ranges overlap")
+            .tree()
             .slide_limits("seat_insertion");
         assert_eq!(
             post_limits,
@@ -539,6 +660,7 @@ mod tests {
 
         let frame_limits = seatpost_in_frame(bore(120.0, 250.0), shaft(100.0, 270.0))
             .expect("ranges overlap")
+            .tree()
             .slide_limits("seat_insertion");
         assert_eq!(
             frame_limits,
@@ -601,7 +723,7 @@ mod tests {
         assert!(bar.unwrap_err().to_string().contains("cannot connect"));
     }
 
-    fn post_and_clamp_head(post_length: Mm, head_length: Mm) -> Result<Tree, BikeError> {
+    fn post_and_clamp_head(post_length: Mm, head_length: Mm) -> Result<BikeTree, BikeError> {
         let links = vec![
             part_link(
                 "post",
@@ -649,7 +771,7 @@ mod tests {
     fn clamp_head_and_saddle(
         clamp_feature: FeatureName,
         clamp_length: Mm,
-    ) -> Result<Tree, BikeError> {
+    ) -> Result<BikeTree, BikeError> {
         let links = vec![
             part_link(
                 "head",
@@ -681,7 +803,10 @@ mod tests {
     fn the_clamp_may_fill_the_marked_rail_with_zero_travel() {
         let tree =
             clamp_head_and_saddle(FeatureName::SaddleRailClamp, Mm::from_const(250.0)).unwrap();
-        assert_eq!(tree.slide_limits("offset"), Some((Mm::ZERO, Mm::ZERO)));
+        assert_eq!(
+            tree.tree().slide_limits("offset"),
+            Some((Mm::ZERO, Mm::ZERO))
+        );
     }
 
     #[test]
