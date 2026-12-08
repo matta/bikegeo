@@ -62,9 +62,9 @@ Both axes rest on the paradigm principle in the [DESIGN.md](DESIGN.md) Goal: lay
 
 ---
 
-## 6. Target Architecture (Planned)
+## 6. Target Architecture
 
-This is the settled target for the next phase; each piece moves into crate and module doc comments as it lands, per [AGENTS.md](../AGENTS.md).
+This is the settled target for the migration in progress. Section 6J records which steps have landed. Each piece moves into crate and module doc comments as it lands, per [AGENTS.md](../AGENTS.md).
 
 ### Layers
 
@@ -79,13 +79,13 @@ The target splits into three layers. Each has one job, and the sections below de
 - **Keep layer 1 parametric:** a part's features are always regenerated from its parameters, never stored in the tree as fixed numbers, so any parameter can be varied.
 - **Layer 2 is a standard paradigm, not a bespoke one:** a URDF spike expressed the four oracle builds as kinematic trees, built only from part features, and an off-the-shelf URDF library reproduced every v1 oracle landmark, static and dynamic, to about 1e-13 mm. Static vs. dynamic was two sets of passive joint values for the fork and post sag. Ground leveling (both wheels on the ground) and the dynamic clamp angles were the only steps outside the tree, as sections E and F expect.
 - **URDF is an export, never the core:** the core implements the kinematic-tree paradigm in Rust. URDF output serves as an independent forward-kinematics oracle and for outside tools.
-- **Layer 1 is still open:** whether parts share one parameters-to-features pattern, and whether swapping which dimensions drive is a data change rather than a code change, is untested. Today each part has its own hand-written constructor.
+- **Layer 1 is still open.** Rust uses part-specific feature builders. The [frame sketch oracle](../v2/tools/layer1_sketch_oracle.py) tests swaps of driving dimensions on the Seven Rev 2. How broadly that approach applies across parts, and how to expose such swaps in Rust or in data, remain open.
 - **Which layer owns what:** chart numbers and part dimensions are data. How a kind of part is built from them is layer-1 code. How bike features connect, what limits they yield, and how a bike levels on the ground are bike-assembly rules in layer 2. How a validated tree of links and joints is placed is generic kinematic-tree code in layer 2. The tree itself is a runtime value, built by code from data and never hand-edited.
 
 ### A. Why
 
 - **Read like a rider or mechanic:** a seatpost is a shaft with a clamp (possibly offset) and a saddle rotation point; a saddle has rails at an angle to its top; a stem is a steerer bore and a bar bore with an angle and distance between them. Putting a bike together is like CAD mates or Lego, and the code should say so.
-- **One representation for every operation:** v1 Go grew separately vetted subsystems that answer overlapping questions about one mechanism: `assembly/` and its fitting solvers (`SolvePlanar2DoF`, `fitBox`, `FitToGrip`, `FitPostSetback`), `scoring/` (`build_fitting`, `FitFrontBuilds`), `compare/` (`brp_reach`, `reach`, `neighborhood`, `coverage`, `dominance`), and `survey/` with its own 3D world. Current v2 has one path per chain, but it is organized around joints and coordinate types rather than parts and features, so it reads unlike how anyone thinks about the bike.
+- **One representation for every operation:** v1 Go grew separately vetted subsystems that answer overlapping questions about one mechanism: `assembly/` and its fitting solvers (`SolvePlanar2DoF`, `fitBox`, `FitToGrip`, `FitPostSetback`), `scoring/` (`build_fitting`, `FitFrontBuilds`), `compare/` (`brp_reach`, `reach`, `neighborhood`, `coverage`, `dominance`), and `survey/` with its own 3D world. The v2 spike organized each chain around joints and coordinate types. The migration gives placement, fit, reach, and rendering a shared tree built from bike parts and their mating features.
 - **Use standard vocabulary:** layer 2 uses robotics' kinematic-tree terms (link, joint, configuration, forward and inverse kinematics, workspace) for concepts this project otherwise rediscovered one review at a time. Reason: a known paradigm brings its checklists with it, such as counting degrees of freedom and giving every joint limits.
 - **Adopt a paradigm's structure, but check each convention's reason:** a borrowed convention can serve a purpose this project lacks. Robotics picks one inverse-kinematics solution because a motor controller must execute it; here the rider explores options, so fit returns every setup (section 6F). Apply the same check to CAD conventions in layer 1, such as how over-constrained chart dimensions are resolved.
 
@@ -185,13 +185,16 @@ The target splits into three layers. Each has one job, and the sections below de
 
 ### J. Migration
 
-Small reviewed steps, each keeping the v1 oracle parity test, brute-force reach sampler, proptest physical laws, `constraint_oracle_test.rs`, and SVG snapshots passing unchanged:
+Each reviewed step must keep the v1 oracle parity test, brute-force reach sampler, proptest physical laws, `constraint_oracle_test.rs`, and SVG snapshots passing unchanged. Status below reflects the repository on 2026-12-08.
 
-- **1:** record this design.
-- **2:** collapse the per-joint local coordinate types into one part-local space; keep `StaticWorld` and `DynamicWorld` until step 5.
-- **3:** layer 1: parts as Spec + `features()` + `sketch()`, and feature kinds with interface data.
-- **4:** layer 2: generic kinematic `Tree` and forward kinematics (`tree.rs`) separated from bike feature-mating rules and assembly (`assembly.rs`) built alongside `bike.rs`, with minimal `Tree + Placement` sub-tree SVG snapshots for visual review, the world origin at the BB shell, FitFrame, the translation-invariance test, and URDF export run through the spike's library as an independent forward-kinematics oracle.
-- **5:** load as passive joint values in `place(.., load)` with `transfer()`, replacing static/dynamic types and `StaticTransfer`.
-- **6:** `fit(tree, goals) -> FitOutcome`, extending today's `FitOutcome` so a pass carries every setup that meets the goals with its measurements and a miss carries the clamped setups, with reach derived from joints; move setup choice, such as `best_setup` picking the stem and spacers closest to the grip target, into layer-3 preferences; switch callers from `bike.rs`, replacing `DynamicAngleClamp`.
-- **7:** full part-sketch renderers (assembled bike from part sketches, exploded view, static vs. dynamic and EBB-limit overlays).
+- **1. Design recorded (done).** The three layers and their boundaries are documented above.
+- **2. Shared part-local space (done).** Per-joint local coordinate types collapsed into `PartLocal` in `198525e`. `StaticWorld` and `DynamicWorld` are scheduled for replacement in step 5.
+- **3. Parametric parts (in progress).** Typed specs, `features()` builders, and feature kinds with interface data are committed. The provenance redesign landed in `423a32c`, with source citations and physical assumptions in `bikegeo-data`. Rust part-outline `sketch()` builders are still pending. Section 6C's shared path for survey-derived features and normalization of specs quoted at a particular load or eccentric BB position are also pending.
+- **4. Tree, assembly, and fit datum (in progress).** The generic tree and its forward-kinematics walk are separate from bike mating rules and run alongside `bike.rs`. [Placement tests](../v2/crates/bikegeo-core/tests/tree_placement_test.rs) cover the fork and lower headset, wheels and mixed-radius ground leveling, the post and saddle, and the upper headset, stem, and bar. [Sub-tree SVG snapshots](../v2/crates/bikegeo-svg/tests/svg_snapshots_test.rs) support visual review. Ground leveling already rotates about the frame origin at the BB shell.
+  - The working diff adds a frame shell feature and a bottom-bracket spec that locates the spindle for both concentric and eccentric inserts. The remaining work is mounting the insert with its allowed rotation, looking up the spindle in `FitFrame`, and testing translation invariance with spindle offsets. The working diff currently stops `make v2-check` during compilation because assembly's feature-name mapping is missing the three new BB names.
+  - [The existing URDF oracle](../v2/tools/urdf_oracle.py) builds its own trees from exported part features. Exporting the Rust `Tree` itself and checking its placement through the independent library are still pending.
+- **5. Load and measurement transfer (planned).** Add passive fork and post joints and a load argument to `place`. Tag and check load cases at the boundaries, and replace `StaticWorld`, `DynamicWorld`, and the survey's `StaticTransfer` with link-based `transfer()`.
+- **6. Tree-based fit and reach (planned).** The CLI and v1 parity tests still use the spike's `bike.rs` path and `FramesetReach` still chooses a single cockpit setup. Move callers to tree-based fit and joint-derived reach, replace `DynamicAngleClamp`, report every passing setup with its measurements or clamped setups with the miss reason, and move cockpit selection into layer-3 preferences.
+- **7. Part-sketch rendering (planned).** Use the part outlines from step 3 to render assembled, sub-tree, and exploded views, plus overlays for static versus dynamic placement and the eccentric BB at its range limits. Step 4 supplies the existing feature and joint previews.
+- **Layer 3 analysis (planned).** Coverage on the migrated fit path, dominance, ranking, and design optimization follow layer 2. Quantitative sensitivity to uncertain inputs remains deferred to layer 3.
 - **What survives:** `BoundedSlide` becomes a prismatic joint with limits, `LoadDeflection` a passive joint, and `RigidMate` a fixed joint's origin; per-joint coordinate types and `DynamicAngleClamp` do not.
