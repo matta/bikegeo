@@ -136,6 +136,7 @@ impl SeatpostSpec {
 }
 
 /// The post's shaft bottom and unloaded cradle.
+/// Positive insertion moves the shaft bottom deeper into the seat tube.
 pub fn features(spec: &SeatpostSpec) -> Features {
     let up_shaft = Heading::new(Deg::from_const(90.0));
     Features::new(vec![
@@ -154,6 +155,29 @@ pub fn features(spec: &SeatpostSpec) -> Features {
                 up_shaft,
             ),
             kind: FeatureKind::RailCradle {
+                clamp_length: spec.rail_clamp_length.value,
+            },
+        },
+    ])
+}
+
+/// Features of the clamp head link that mounts on this post's cradle.
+///
+/// Its origin is the tilt pivot, which is also the center of the rail
+/// footprint. At zero tilt the rails point forward, perpendicular to the shaft.
+/// Positive tilt raises the saddle nose. Positive rail offset slides the saddle
+/// rearward along the rails through the clamp.
+pub fn clamp_head_features(spec: &SeatpostSpec) -> Features {
+    Features::new(vec![
+        Feature {
+            name: FeatureName::SaddleClampHeadPivot,
+            pose: Pose::at_origin().turn(Deg::from_const(90.0)),
+            kind: FeatureKind::ClampHeadPivot,
+        },
+        Feature {
+            name: FeatureName::SaddleRailClamp,
+            pose: Pose::at_origin(),
+            kind: FeatureKind::RailClamp {
                 clamp_length: spec.rail_clamp_length.value,
             },
         },

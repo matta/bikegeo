@@ -21,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName, Features};
 use crate::geometry::{PartLocal, Pose, Transform};
+use crate::parts::saddle::rail_offset_limit;
 use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
 use crate::units::{Deg, Mm};
 
@@ -69,8 +70,8 @@ pub enum JointKind {
     Fixed,
     /// The child slides relative to the parent.
     Prismatic,
-    /// The child turns relative to the parent. No feature pair accepts a
-    /// revolute joint today, so [`build_tree`] rejects one.
+    /// The feature frames coincide at zero. A positive angle turns the child
+    /// counterclockwise about the parent feature's origin.
     Revolute,
 }
 
@@ -138,29 +139,27 @@ impl Joint {
 #[derive(Copy, Clone, Debug, PartialEq)]
 enum Motion {
     Fixed,
-    /// The child slides into the parent's bore. The bore feature's `+X` points out
-    /// of the bore, so a value of `d` puts the child feature `d` along `-X`.
-    IntoBore {
+    /// A positive distance moves the child along the parent feature's `-X`.
+    SlideAlongNegativeX {
         min: Mm,
         max: Mm,
     },
+    Turn,
 }
 
 /// Works out how a joint between these two features moves, from the features' own data.
 ///
 /// Each accepted pair is a connection `bike.rs` makes between real parts: a seatpost
-/// shaft slides in a seat tube, and the lower cup seats in the head tube and takes the
-/// fork's crown race. The cup must fit the head tube's bore and take the fork's
-/// steerer. Landmarks are measurement frames, so nothing joins to them.
-///
-/// The saddle clamp and the bar clamp are rejected. A fixed joint lines up the two
-/// features' axes, but these point different ways: a seatpost cradle points up the
-/// shaft while saddle rails point forward, and a stem's bar clamp points along the
-/// stem while a handlebar's clamped section points forward.
-// TODO: accept the saddle clamp and the bar clamp once a revolute joint can set the
-// angle between each pair (saddle tilt, and the bar's rotation in the stem).
-fn motion_for(joint: &Joint, parent: FeatureKind, child: FeatureKind) -> Result<Motion, BikeError> {
+/// shaft slides in a seat tube, the clamp head turns on the cradle and grips
+/// the saddle rails, and the lower cup seats in the head tube and takes the fork's
+/// crown race. Landmarks are measurement frames, so nothing joins to them.
+fn motion_for(
+    joint: &Joint,
+    parent: FeatureKind,
+    child_features: &Features,
+) -> Result<Motion, BikeError> {
     use FeatureKind as F;
+    let child = child_features.get(joint.child().feature).kind;
     match (parent, child, joint.kind()) {
         (
             F::SeatTubeBore {
@@ -173,6 +172,28 @@ fn motion_for(joint: &Joint, parent: FeatureKind, child: FeatureKind) -> Result<
             },
             JointKind::Prismatic,
         ) => insertion_motion(joint.name(), (frame_min, frame_max), (post_min, post_max)),
+        (F::RailCradle { clamp_length }, F::ClampHeadPivot, JointKind::Revolute) => {
+            let head_clamp = child_features.find(FeatureName::SaddleRailClamp);
+            if !matches!(head_clamp.map(|feature| feature.kind),
+                Some(F::RailClamp { clamp_length: head_length })
+                    if head_length == clamp_length && head_length > Mm::ZERO)
+            {
+                return Err(BikeError::InvalidInput(format!(
+                    "joint {} needs a positive rail footprint matching the post's {clamp_length}",
+                    joint.name()
+                )));
+            }
+            Ok(Motion::Turn)
+        }
+        (F::RailClamp { clamp_length }, F::SaddleRails { rail_length }, JointKind::Prismatic)
+            if joint.parent().feature == FeatureName::SaddleRailClamp =>
+        {
+            let limit = rail_offset_limit(rail_length, clamp_length)?;
+            Ok(Motion::SlideAlongNegativeX {
+                min: -limit,
+                max: limit,
+            })
+        }
         (F::LowerHeadsetBore { bore }, F::LowerCupInBore { standard }, JointKind::Fixed) => {
             check_cup_fits_bore(bore, standard).map_err(|e| name_joint(joint, e))?;
             Ok(Motion::Fixed)
@@ -217,7 +238,7 @@ fn insertion_motion(name: &str, frame: (Mm, Mm), post: (Mm, Mm)) -> Result<Motio
              but can go in at most {max}"
         )));
     }
-    Ok(Motion::IntoBore { min, max })
+    Ok(Motion::SlideAlongNegativeX { min, max })
 }
 
 /// A validated kinematic tree. Fields are private so the checks in
@@ -246,12 +267,12 @@ impl Tree {
     }
 
     /// The range of values a sliding joint accepts, worked out from the two
-    /// features it joins. `None` for a fixed joint or a name not in the tree.
+    /// features it joins. `None` for a joint that does not slide or is absent.
     pub fn slide_limits(&self, joint: &str) -> Option<(Mm, Mm)> {
         let index = self.joints.iter().position(|j| j.name() == joint)?;
         match self.motions[index] {
-            Motion::IntoBore { min, max } => Some((min, max)),
-            Motion::Fixed => None,
+            Motion::SlideAlongNegativeX { min, max } => Some((min, max)),
+            Motion::Fixed | Motion::Turn => None,
         }
     }
 }
@@ -328,8 +349,7 @@ pub fn build_tree(links: Vec<Link>, joints: Vec<Joint>) -> Result<Tree, BikeErro
         }
         // Both features were checked to exist just above.
         let parent_kind = parent_link.features().get(joint.parent().feature).kind;
-        let child_kind = child_link.features().get(joint.child().feature).kind;
-        motions.push(motion_for(joint, parent_kind, child_kind)?);
+        motions.push(motion_for(joint, parent_kind, child_link.features())?);
         if parent_joint_of
             .insert(child_link.name(), joint.name())
             .is_some()
@@ -390,7 +410,9 @@ pub fn build_tree(links: Vec<Link>, joints: Vec<Joint>) -> Result<Tree, BikeErro
 /// an angle for a turning one.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum JointValue {
+    /// Signed displacement along the joint's sliding direction.
     Distance(Mm),
+    /// Counterclockwise from the aligned feature frames at zero.
     Angle(Deg),
 }
 
@@ -502,22 +524,22 @@ fn joint_motion(
     motion: Motion,
     configuration: &Configuration,
 ) -> Result<Pose<PartLocal>, BikeError> {
-    match motion {
-        Motion::Fixed => Ok(Pose::at_origin()),
-        Motion::IntoBore { min, max } => match configuration.values.get(joint.name()).copied() {
-            Some(JointValue::Distance(distance)) => {
-                check_range(joint.name(), distance, min, max)?;
-                Ok(Pose::at_origin().advance(-distance))
-            }
-            Some(JointValue::Angle(_)) => Err(BikeError::InvalidInput(format!(
-                "joint {} takes the wrong kind of value",
-                joint.name()
-            ))),
-            None => Err(BikeError::InvalidInput(format!(
-                "joint {} has no configured value",
-                joint.name()
-            ))),
-        },
+    let value = configuration.values.get(joint.name()).copied();
+    match (motion, value) {
+        (Motion::Fixed, _) => Ok(Pose::at_origin()),
+        (Motion::SlideAlongNegativeX { min, max }, Some(JointValue::Distance(distance))) => {
+            check_range(joint.name(), distance, min, max)?;
+            Ok(Pose::at_origin().advance(-distance))
+        }
+        (Motion::Turn, Some(JointValue::Angle(angle))) => Ok(Pose::at_origin().turn(angle)),
+        (_, None) => Err(BikeError::InvalidInput(format!(
+            "joint {} has no configured value",
+            joint.name()
+        ))),
+        (_, Some(_)) => Err(BikeError::InvalidInput(format!(
+            "joint {} takes the wrong kind of value",
+            joint.name()
+        ))),
     }
 }
 
@@ -902,9 +924,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_the_saddle_clamp_and_the_bar_clamp() {
-        // A fixed joint would line up axes that point different ways, so these pairs
-        // wait for a revolute joint that sets the angle between them.
+    fn rejects_a_direct_fixed_connection_to_the_saddle_or_handlebar() {
+        // A fixed joint would line up axes that point different ways. The
+        // saddle needs a clamp head, and the bar needs a rotation setting.
         let saddle = build_tree(
             vec![
                 link("seatpost", &[(FeatureName::SeatpostCradle, rail_cradle())]),
@@ -933,6 +955,96 @@ mod tests {
             )],
         );
         assert!(bar.unwrap_err().to_string().contains("cannot connect"));
+    }
+
+    fn post_and_clamp_head(post_length: Mm, head_length: Mm) -> Result<Tree, BikeError> {
+        let links = vec![
+            link(
+                "post",
+                &[(
+                    FeatureName::SeatpostCradle,
+                    FeatureKind::RailCradle {
+                        clamp_length: post_length,
+                    },
+                )],
+            ),
+            link(
+                "head",
+                &[
+                    (
+                        FeatureName::SaddleClampHeadPivot,
+                        FeatureKind::ClampHeadPivot,
+                    ),
+                    (
+                        FeatureName::SaddleRailClamp,
+                        FeatureKind::RailClamp {
+                            clamp_length: head_length,
+                        },
+                    ),
+                ],
+            ),
+        ];
+        let joint = Joint::new(
+            "tilt",
+            attach("post", FeatureName::SeatpostCradle),
+            attach("head", FeatureName::SaddleClampHeadPivot),
+            JointKind::Revolute,
+        )
+        .unwrap();
+        build_tree(links, vec![joint])
+    }
+
+    #[test]
+    fn the_clamp_head_footprint_must_be_positive_and_match_the_post() {
+        assert!(post_and_clamp_head(Mm::from_const(40.0), Mm::from_const(41.0)).is_err());
+        for length in [Mm::ZERO, Mm::from_const(-1.0)] {
+            assert!(post_and_clamp_head(length, length).is_err());
+        }
+    }
+
+    fn clamp_head_and_saddle(
+        clamp_feature: FeatureName,
+        clamp_length: Mm,
+    ) -> Result<Tree, BikeError> {
+        let links = vec![
+            link(
+                "head",
+                &[(clamp_feature, FeatureKind::RailClamp { clamp_length })],
+            ),
+            link("saddle", &[(FeatureName::SaddleRails, saddle_rails())]),
+        ];
+        let joint = Joint::new(
+            "offset",
+            attach("head", clamp_feature),
+            attach("saddle", FeatureName::SaddleRails),
+            JointKind::Prismatic,
+        )
+        .unwrap();
+        build_tree(links, vec![joint])
+    }
+
+    #[test]
+    fn rejects_invalid_rail_clamp_lengths() {
+        for length in [-1.0, 0.0, 251.0] {
+            assert!(
+                clamp_head_and_saddle(FeatureName::SaddleRailClamp, Mm::try_new(length).unwrap())
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn the_clamp_may_fill_the_marked_rail_with_zero_travel() {
+        let tree =
+            clamp_head_and_saddle(FeatureName::SaddleRailClamp, Mm::from_const(250.0)).unwrap();
+        assert_eq!(tree.slide_limits("offset"), Some((Mm::ZERO, Mm::ZERO)));
+    }
+
+    #[test]
+    fn rail_offset_must_use_the_clamp_heads_named_rail_clamp() {
+        assert!(
+            clamp_head_and_saddle(FeatureName::SaddleClampHeadPivot, Mm::from_const(40.0)).is_err()
+        );
     }
 
     #[test]

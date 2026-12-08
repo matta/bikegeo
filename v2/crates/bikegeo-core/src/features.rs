@@ -35,6 +35,10 @@ pub enum FeatureName {
     SeatpostShaftBottom,
     /// Seatpost: the rail cradle, unloaded, `+X` up the shaft.
     SeatpostCradle,
+    /// Clamp head: tilt pivot, `+X` up the shaft at zero tilt.
+    SaddleClampHeadPivot,
+    /// Clamp head: center of the rail footprint, `+X` forward along the rails.
+    SaddleRailClamp,
     /// Saddle: the rail center, `+X` forward along the rails.
     SaddleRails,
     /// Saddle: the saddle reference point (BRP), `+X` forward along the rails.
@@ -76,7 +80,11 @@ pub enum FeatureKind {
     },
     /// Clamps saddle rails over this length.
     RailCradle { clamp_length: Mm },
-    /// Rails of this length, clamped by a seatpost cradle.
+    /// Turns on the seatpost cradle to set saddle tilt.
+    ClampHeadPivot,
+    /// Grips the rails over this length, centered at the feature origin.
+    RailClamp { clamp_length: Mm },
+    /// Marked clamping section, centered at the feature origin.
     SaddleRails { rail_length: Mm },
     /// The section of a handlebar a stem's bar clamp grips.
     ClampedBar,

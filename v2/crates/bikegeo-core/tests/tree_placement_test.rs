@@ -5,8 +5,8 @@ mod common;
 
 use bikegeo_core::bike::{Frameset, RearAssembly};
 use bikegeo_core::features::FeatureName;
-use bikegeo_core::geometry::{PartLocal, Point};
-use bikegeo_core::parts::{Fork, ForkSpec, Seatpost, fork, lower_cup, seatpost};
+use bikegeo_core::geometry::{Heading, PartLocal, Point};
+use bikegeo_core::parts::{Fork, ForkSpec, Seatpost, fork, frame, lower_cup, saddle, seatpost};
 use bikegeo_core::provenance::Sourced;
 use bikegeo_core::standards::Steerer;
 use bikegeo_core::tree::{
@@ -207,5 +207,113 @@ fn seatpost_insertion_matches_the_rear_assembly() {
             post_in_frame.apply_point(cradle_in_post),
             world_to_frame.apply_point(rear_placement.rail_pivot.origin()),
         );
+    }
+}
+
+#[test]
+fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
+    use FeatureName as F;
+
+    let frame = common::frame(common::assumed_chart(426.2, 643.196, 67.8395, 74.8395));
+    let fork = Fork::rigid(
+        Mm::from_const(490.0),
+        Mm::from_const(44.0),
+        Steerer::Tapered,
+    )
+    .expect("fork is valid");
+    let frameset = Frameset::mate(
+        frame,
+        frame.default_lower_cup(),
+        Mm::from_const(16.0),
+        Mm::from_const(30.0),
+        fork,
+        Mm::from_const(372.0),
+    )
+    .expect("frameset is valid");
+    let post = Seatpost::rigid(
+        Mm::from_const(350.0),
+        Mm::from_const(100.0),
+        Mm::from_const(270.0),
+        Mm::from_const(12.0),
+        Mm::from_const(44.0),
+    )
+    .expect("post is valid");
+    let saddle = common::sqlab_saddle();
+    let saddle_features = saddle::features(&saddle.spec());
+    let link = |name, features| Link::new(name, features).expect("name is non-empty");
+    let attachment = |link: &str, feature| Attachment {
+        link: link.into(),
+        feature,
+    };
+    let joint = |name, parent, child, kind| {
+        Joint::new(name, parent, child, kind).expect("name is non-empty")
+    };
+    let tree = build_tree(
+        vec![
+            link("frame", frame::features(&frame.spec())),
+            link("seatpost", seatpost::features(&post.spec())),
+            link("clamp_head", seatpost::clamp_head_features(&post.spec())),
+            link("saddle", saddle_features.clone()),
+        ],
+        vec![
+            joint(
+                "seat_insertion",
+                attachment("frame", F::Collar),
+                attachment("seatpost", F::SeatpostShaftBottom),
+                JointKind::Prismatic,
+            ),
+            joint(
+                "saddle_tilt",
+                attachment("seatpost", F::SeatpostCradle),
+                attachment("clamp_head", F::SaddleClampHeadPivot),
+                JointKind::Revolute,
+            ),
+            joint(
+                "rail_offset",
+                attachment("clamp_head", F::SaddleRailClamp),
+                attachment("saddle", F::SaddleRails),
+                JointKind::Prismatic,
+            ),
+        ],
+    )
+    .expect("rear assembly forms a valid tree");
+
+    let rail_pitch = Deg::from_const(5.0);
+    let rear =
+        RearAssembly::new(frameset, post, saddle, rail_pitch).expect("rear assembly is valid");
+    let dynamic_frameset = frameset.place_dynamic();
+    let world_to_frame = dynamic_frameset.frame_to_world.inverse();
+    // RearAssembly takes a world pitch. The tree takes the rotation from rails
+    // perpendicular to the shaft, so both settings describe the same tilt.
+    let zero_tilt_heading = dynamic_frameset
+        .collar_in_world
+        .heading_in_dst()
+        .turn(Deg::from_const(-90.0));
+    let tilt = Heading::new(rail_pitch) - zero_tilt_heading;
+    assert_ne!(tilt, Deg::ZERO);
+    let insertion = Mm::from_const(200.0);
+    let (rear_min, rear_max) = rear.rail_slide().range();
+    assert_eq!(tree.slide_limits("rail_offset"), Some((rear_min, rear_max)));
+    for offset in [rear_min, Mm::from_const(2.0), rear_max] {
+        let configuration = Configuration::new(vec![
+            ("seat_insertion".into(), JointValue::Distance(insertion)),
+            ("saddle_tilt".into(), JointValue::Angle(tilt)),
+            ("rail_offset".into(), JointValue::Distance(offset)),
+        ])
+        .expect("configuration is valid");
+        let placement = place(&tree, &configuration).expect("placement succeeds");
+        let saddle_in_frame = placement.link_in_base("saddle").expect("saddle is placed");
+        let legacy = rear
+            .place(&dynamic_frameset, insertion, offset)
+            .expect("offset is within the rear assembly's range");
+        for (feature, legacy_point) in [
+            (F::Brp, legacy.brp.origin()),
+            (F::SitBones, legacy.sit_bones.origin()),
+        ] {
+            assert_point_near(
+                saddle_in_frame.apply_point(saddle_features.get(feature).pose.origin()),
+                world_to_frame.apply_point(legacy_point),
+            );
+        }
     }
 }

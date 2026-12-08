@@ -721,6 +721,10 @@ fn feature_kind_label(kind: FeatureKind) -> String {
         FeatureKind::RailCradle { clamp_length } => {
             format!("rail cradle, {:.0} mm clamp", clamp_length.value())
         }
+        FeatureKind::ClampHeadPivot => "clamp head pivot".to_string(),
+        FeatureKind::RailClamp { clamp_length } => {
+            format!("rail clamp, {:.0} mm", clamp_length.value())
+        }
         FeatureKind::SaddleRails { rail_length } => {
             format!("saddle rails, {:.0} mm", rail_length.value())
         }

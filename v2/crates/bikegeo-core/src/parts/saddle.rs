@@ -114,15 +114,23 @@ impl Saddle {
     }
 
     pub fn rail_offset_limit(&self, clamp_length: Mm) -> Result<Mm, BikeError> {
-        let rail_length = self.rail_length();
-        let limit = rail_length.checked_sub(clamp_length)?.checked_div(2.0)?;
-        if limit < Mm::ZERO {
-            return Err(BikeError::InvalidInput(format!(
-                "seatpost clamp length ({clamp_length}) exceeds saddle rail length ({rail_length})"
-            )));
-        }
-        Ok(limit)
+        rail_offset_limit(self.rail_length(), clamp_length)
     }
+}
+
+/// Travel to either side of center keeps the clamp inside the rail markings.
+pub(crate) fn rail_offset_limit(rail_length: Mm, clamp_length: Mm) -> Result<Mm, BikeError> {
+    if rail_length <= Mm::ZERO || clamp_length <= Mm::ZERO {
+        return Err(BikeError::InvalidInput(format!(
+            "rail length ({rail_length}) and clamp length ({clamp_length}) must be positive"
+        )));
+    }
+    if clamp_length > rail_length {
+        return Err(BikeError::InvalidInput(format!(
+            "seatpost clamp length ({clamp_length}) exceeds saddle rail length ({rail_length})"
+        )));
+    }
+    rail_length.checked_sub(clamp_length)?.checked_div(2.0)
 }
 
 #[cfg(test)]
@@ -163,7 +171,13 @@ mod tests {
             saddle.rail_offset_limit(Mm::from_const(44.0)).unwrap(),
             Mm::from_const(8.0)
         );
+        assert_eq!(
+            saddle.rail_offset_limit(Mm::from_const(60.0)).unwrap(),
+            Mm::ZERO
+        );
         assert!(saddle.rail_offset_limit(Mm::from_const(61.0)).is_err());
+        assert!(saddle.rail_offset_limit(Mm::ZERO).is_err());
+        assert!(saddle.rail_offset_limit(Mm::from_const(-10.0)).is_err());
     }
 
     #[test]
