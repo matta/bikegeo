@@ -1,6 +1,6 @@
 //! Frame: a geometry chart as published, and the features it places.
 //!
-//! `PartLocal` origin is the BB center, with `+X` forward and `+Y` up. Each
+//! `PartLocal` origin is the BB shell center, with `+X` forward and `+Y` up. Each
 //! feature's heading points along the tube or axis it sits on.
 
 use crate::error::BikeError;
@@ -235,6 +235,11 @@ pub fn features(spec: &FrameSpec) -> Features {
             name: FeatureName::RearAxle,
             pose: Pose::new(rear_axle, Heading::new(Deg::ZERO)),
             kind: FeatureKind::Axle,
+        },
+        Feature {
+            name: FeatureName::BbShell,
+            pose: Pose::at_origin(),
+            kind: FeatureKind::BbShell,
         },
         Feature {
             name: FeatureName::SeatTubeAxis,

@@ -10,16 +10,27 @@
 //! and export walk all parts the same way. Features never depend on load or on
 //! any adjustment setting; they describe the part itself.
 
+use crate::error::BikeError;
 use crate::geometry::{PartLocal, Pose};
 use crate::standards::{LowerBore, LowerCupStandard, Steerer};
-use crate::units::Mm;
+use crate::units::{Deg, Mm};
 
 /// Which feature of a part this is.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FeatureName {
     /// Frame: the rear axle, `+X` forward.
     RearAxle,
-    /// Frame: the BB center, `+X` up the seat tube axis.
+    /// Bottom bracket shell center at the frame origin. Its forward `+X`
+    /// sets the zero angle for either kind of bottom bracket.
+    BbShell,
+    /// Mounting center of the bottom bracket insert. It coincides with
+    /// [`Self::BbShell`] when installed and is the pivot for eccentric adjustment.
+    BbShellSeat,
+    /// Crank spindle center. It shares the pose of [`Self::BbShellSeat`] in a
+    /// concentric bottom bracket. In an eccentric bottom bracket, it is offset
+    /// along the shell seat's `+X` and shares its heading.
+    BbSpindle,
+    /// Frame: the BB shell center, `+X` up the seat tube axis.
     SeatTubeAxis,
     /// Frame: the top of the seat tube, `+X` up the seat tube axis.
     Collar,
@@ -67,11 +78,50 @@ pub enum FeatureName {
     BarClamp,
 }
 
+/// Inclusive adjustment range for an eccentric bottom bracket insert.
+///
+/// Angles increase counterclockwise from the frame shell's `+X`. For travel
+/// across 180°, use a continuous range such as [160°, 200°].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct EccentricRotationLimits {
+    min: Deg,
+    max: Deg,
+}
+
+impl EccentricRotationLimits {
+    /// Defines the insert's allowed adjustment angles.
+    ///
+    /// # Errors
+    ///
+    /// Rejects inverted limits or more than a full turn of travel.
+    pub fn new(min: Deg, max: Deg) -> Result<Self, BikeError> {
+        if min > max || max.checked_sub(min)? > Deg::from_const(360.0) {
+            return Err(BikeError::InvalidInput(format!(
+                "invalid bottom bracket rotation limits [{min}, {max}]"
+            )));
+        }
+        Ok(Self { min, max })
+    }
+
+    pub const fn bounds(self) -> (Deg, Deg) {
+        (self.min, self.max)
+    }
+}
+
 /// What kind of interface a feature is, with that interface's data.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum FeatureKind {
     /// Holds a wheel axle.
     Axle,
+    /// Mates with [`Self::BbShellSeat`] for either kind of bottom bracket.
+    BbShell,
+    /// Mounts a bottom bracket in the frame shell. An eccentric insert carries
+    /// its rotation limits. A concentric insert mounts fixed and carries none.
+    BbShellSeat {
+        rotation_limits: Option<EccentricRotationLimits>,
+    },
+    /// Crank spindle center, the datum for fit coordinates.
+    BbSpindle,
     /// Mounts on an axle and carries the distance from the hub to the tire tread.
     WheelHub { radius: Mm },
     /// A named reference frame for reading or measuring geometry; nothing attaches to it.

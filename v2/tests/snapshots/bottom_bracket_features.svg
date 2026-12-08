@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="480" viewBox="0 0 900 480" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <rect width="900" height="480" fill="#ffffff"/>
+  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Eccentric bottom bracket, 8.5 mm offset</text>
+  <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>
+  <line x1="233.79" y1="255.00" x2="281.79" y2="255.00" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="285.79" y="251.00" font-size="11" fill="#b91c1c">+X</text>
+  <line x1="233.79" y1="255.00" x2="233.79" y2="207.00" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="237.79" y="203.00" font-size="11" fill="#15803d">+Y</text>
+  <line x1="233.79" y1="255.00" x2="245.29" y2="255.00" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="251.79,255.00 245.29,258.20 245.29,251.80" fill="#1f2937"/>
+  <circle cx="233.79" cy="255.00" r="3.5" fill="#004488"/>
+  <text x="241.79" y="271.00" font-size="12" font-weight="600" fill="#111827">BbShellSeat</text>
+  <text x="241.79" y="285.00" font-size="11" fill="#4b5563">eccentric shell seat, rotation -180° to 180° · (0.0, 0.0) · 0.0°</text>
+  <line x1="286.21" y1="255.00" x2="297.71" y2="255.00" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="304.21,255.00 297.71,258.20 297.71,251.80" fill="#1f2937"/>
+  <circle cx="286.21" cy="255.00" r="3.5" fill="#004488"/>
+  <text x="294.21" y="302.00" font-size="12" font-weight="600" fill="#111827">BbSpindle</text>
+  <text x="294.21" y="316.00" font-size="11" fill="#4b5563">crank spindle · (8.5, 0.0) · 0.0°</text>
+</svg>

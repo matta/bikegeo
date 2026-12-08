@@ -136,7 +136,8 @@ pub enum JointMotion {
     },
     /// The frames coincide at zero. A positive angle turns the child
     /// counterclockwise about the parent frame's origin.
-    Revolute,
+    /// `limits` is an optional inclusive range of angles measured from that alignment.
+    Revolute { limits: Option<(Deg, Deg)> },
 }
 
 /// A connection from a parent link's frame to a child link's frame.
@@ -149,7 +150,7 @@ pub struct Joint {
 }
 
 impl Joint {
-    /// Rejects an empty name or inverted prismatic limits (`min > max`).
+    /// Rejects an empty name or inverted motion limits (`min > max`).
     pub fn new(
         name: impl Into<String>,
         parent: Attachment,
@@ -167,6 +168,15 @@ impl Joint {
         {
             return Err(BikeError::InvalidInput(format!(
                 "joint {name} has inverted slide limits [{min}, {max}]"
+            )));
+        }
+        if let JointMotion::Revolute {
+            limits: Some((min, max)),
+        } = motion
+            && min > max
+        {
+            return Err(BikeError::InvalidInput(format!(
+                "joint {name} has inverted rotation limits [{min}, {max}]"
             )));
         }
         Ok(Self {
@@ -227,7 +237,17 @@ impl<Data> Tree<Data> {
         let joint = self.joints.iter().find(|j| j.name() == joint)?;
         match joint.motion() {
             JointMotion::Prismatic { min, max, .. } => Some((min, max)),
-            JointMotion::Fixed | JointMotion::Revolute => None,
+            JointMotion::Fixed | JointMotion::Revolute { .. } => None,
+        }
+    }
+
+    /// Returns the inclusive angle range a bounded revolute joint accepts, or
+    /// `None` for an unbounded revolute joint, a non-revolute joint, or an absent joint.
+    pub fn rotation_limits(&self, joint: &str) -> Option<(Deg, Deg)> {
+        let joint = self.joints.iter().find(|j| j.name() == joint)?;
+        match joint.motion() {
+            JointMotion::Revolute { limits } => limits,
+            JointMotion::Fixed | JointMotion::Prismatic { .. } => None,
         }
     }
 }
@@ -484,7 +504,10 @@ fn joint_motion_pose(
             };
             Ok(Pose::at_origin().advance(signed))
         }
-        (JointMotion::Revolute, Some(JointValue::Angle(angle))) => {
+        (JointMotion::Revolute { limits }, Some(JointValue::Angle(angle))) => {
+            if let Some((min, max)) = limits {
+                check_range(joint.name(), angle, min, max)?;
+            }
             Ok(Pose::at_origin().turn(angle))
         }
         (_, None) => Err(BikeError::InvalidInput(format!(
@@ -498,7 +521,12 @@ fn joint_motion_pose(
     }
 }
 
-fn check_range(name: &str, value: Mm, min: Mm, max: Mm) -> Result<(), BikeError> {
+fn check_range<T: Ord + std::fmt::Display>(
+    name: &str,
+    value: T,
+    min: T,
+    max: T,
+) -> Result<(), BikeError> {
     if value < min || value > max {
         return Err(BikeError::InvalidInput(format!(
             "joint {name} value {value} is outside its limits [{min}, {max}]"
@@ -586,7 +614,8 @@ mod tests {
     }
 
     fn turn(name: &str, parent: Attachment, child: Attachment) -> Joint {
-        Joint::new(name, parent, child, JointMotion::Revolute).expect("test joint is valid")
+        Joint::new(name, parent, child, JointMotion::Revolute { limits: None })
+            .expect("test joint is valid")
     }
 
     fn assert_point_near(actual: Point<PartLocal>, x: f64, y: f64) {
@@ -695,6 +724,20 @@ mod tests {
                 },
             )
             .is_err()
+        );
+        let bad_rotation = Joint::new(
+            "bad_rotation",
+            attach("a", "f"),
+            attach("b", "f"),
+            JointMotion::Revolute {
+                limits: Some((Deg::from_const(90.0), Deg::from_const(45.0))),
+            },
+        )
+        .unwrap_err();
+        assert!(
+            bad_rotation
+                .to_string()
+                .contains("inverted rotation limits")
         );
     }
 
@@ -982,5 +1025,110 @@ mod tests {
         .unwrap();
         let err = place(&tree, &config).unwrap_err();
         assert!(err.to_string().contains("rigid, which is fixed"));
+    }
+
+    #[test]
+    fn rotation_limits_returns_bounds_only_for_bounded_revolute_joints() {
+        let min = Deg::from_const(-30.0);
+        let max = Deg::from_const(60.0);
+        let tree = build_tree(
+            vec![
+                link(
+                    "base",
+                    &[
+                        ("a", Pose::at_origin()),
+                        ("b", Pose::at_origin()),
+                        ("c", Pose::at_origin()),
+                        ("d", Pose::at_origin()),
+                    ],
+                ),
+                link("fixed_child", &[("in", Pose::at_origin())]),
+                link("slide_child", &[("in", Pose::at_origin())]),
+                link("free_pivot", &[("in", Pose::at_origin())]),
+                link("bounded_pivot", &[("in", Pose::at_origin())]),
+            ],
+            vec![
+                fixed("rigid", attach("base", "a"), attach("fixed_child", "in")),
+                slide(
+                    "slider",
+                    attach("base", "b"),
+                    attach("slide_child", "in"),
+                    SlideDirection::PositiveX,
+                    0.0,
+                    50.0,
+                ),
+                turn(
+                    "free_hinge",
+                    attach("base", "c"),
+                    attach("free_pivot", "in"),
+                ),
+                Joint::new(
+                    "bounded_hinge",
+                    attach("base", "d"),
+                    attach("bounded_pivot", "in"),
+                    JointMotion::Revolute {
+                        limits: Some((min, max)),
+                    },
+                )
+                .unwrap(),
+            ],
+        )
+        .expect("tree is valid");
+        assert_eq!(tree.rotation_limits("bounded_hinge"), Some((min, max)));
+        assert_eq!(tree.rotation_limits("free_hinge"), None);
+        assert_eq!(tree.rotation_limits("rigid"), None);
+        assert_eq!(tree.rotation_limits("slider"), None);
+        assert_eq!(tree.rotation_limits("no_such_joint"), None);
+    }
+
+    #[test]
+    fn bounded_revolute_enforces_angle_limits_and_kind() {
+        let min = Deg::from_const(-45.0);
+        let max = Deg::from_const(90.0);
+        let tree = build_tree(
+            vec![
+                link("base", &[("pivot", Pose::at_origin())]),
+                link("lever", &[("hub", Pose::at_origin())]),
+            ],
+            vec![
+                Joint::new(
+                    "hinge",
+                    attach("base", "pivot"),
+                    attach("lever", "hub"),
+                    JointMotion::Revolute {
+                        limits: Some((min, max)),
+                    },
+                )
+                .unwrap(),
+            ],
+        )
+        .expect("tree is valid");
+
+        for angle in [-45.0, 15.0, 90.0] {
+            let config = Configuration::new(vec![(
+                "hinge".into(),
+                JointValue::Angle(Deg::from_const(angle)),
+            )])
+            .unwrap();
+            assert!(place(&tree, &config).is_ok(), "angle {angle} should pass");
+        }
+
+        for outside in [-45.1, 90.1] {
+            let config = Configuration::new(vec![(
+                "hinge".into(),
+                JointValue::Angle(Deg::from_const(outside)),
+            )])
+            .unwrap();
+            let err = place(&tree, &config).unwrap_err();
+            assert!(err.to_string().contains("outside its limits"), "{err}");
+        }
+
+        let wrong_kind = Configuration::new(vec![(
+            "hinge".into(),
+            JointValue::Distance(Mm::from_const(10.0)),
+        )])
+        .unwrap();
+        let err = place(&tree, &wrong_kind).unwrap_err();
+        assert!(err.to_string().contains("wrong kind of value"), "{err}");
     }
 }

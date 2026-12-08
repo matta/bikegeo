@@ -11,11 +11,16 @@
   <circle cx="53.23" cy="359.32" r="3.5" fill="#004488"/>
   <text x="61.23" y="375.32" font-size="12" font-weight="600" fill="#111827">RearAxle</text>
   <text x="61.23" y="389.32" font-size="11" fill="#4b5563">axle · (-456.2, 79.0) · 0.0°</text>
+  <line x1="254.46" y1="394.16" x2="265.96" y2="394.16" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="272.46,394.16 265.96,397.36 265.96,390.96" fill="#1f2937"/>
+  <circle cx="254.46" cy="394.16" r="3.5" fill="#004488"/>
+  <text x="262.46" y="410.16" font-size="12" font-weight="600" fill="#111827">BbShell</text>
+  <text x="262.46" y="424.16" font-size="11" fill="#4b5563">bottom bracket shell · (0.0, 0.0) · 0.0°</text>
   <line x1="254.46" y1="394.16" x2="251.10" y2="383.17" stroke="#1f2937" stroke-width="1.8"/>
   <polygon points="249.20,376.95 254.16,382.23 248.04,384.10" fill="#1f2937"/>
   <circle cx="254.46" cy="394.16" r="3.5" fill="#004488"/>
-  <text x="262.46" y="410.16" font-size="12" font-weight="600" fill="#111827">SeatTubeAxis</text>
-  <text x="262.46" y="424.16" font-size="11" fill="#4b5563">landmark · (0.0, 0.0) · 107.0°</text>
+  <text x="262.46" y="441.16" font-size="12" font-weight="600" fill="#111827">SeatTubeAxis</text>
+  <text x="262.46" y="455.16" font-size="11" fill="#4b5563">landmark · (0.0, 0.0) · 107.0°</text>
   <line x1="189.34" y1="181.15" x2="185.98" y2="170.15" stroke="#1f2937" stroke-width="1.8"/>
   <polygon points="184.07,163.93 189.04,169.21 182.92,171.08" fill="#1f2937"/>
   <circle cx="189.34" cy="181.15" r="3.5" fill="#004488"/>

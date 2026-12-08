@@ -24,10 +24,14 @@
   <polyline points="164.22,356.44 668.00,358.00 684.00,358.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
   <polyline points="164.22,356.44 668.00,392.00 684.00,392.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
   <polyline points="308.58,375.45 668.00,426.00 684.00,426.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
-  <polyline points="164.22,356.44 308.58,375.45 256.03,225.58 440.71,171.49 453.01,201.45" fill="none" stroke="#004488" stroke-width="2.2" stroke-opacity="0.45"/>
+  <polyline points="308.58,375.45 668.00,460.00 684.00,460.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="164.22,356.44 308.58,375.45 308.58,375.45 256.03,225.58 440.71,171.49 453.01,201.45" fill="none" stroke="#004488" stroke-width="2.2" stroke-opacity="0.45"/>
   <line x1="164.22" y1="356.44" x2="175.71" y2="355.98" stroke="#004488" stroke-width="1.8"/>
   <polygon points="182.21,355.71 175.84,359.17 175.58,352.78" fill="#004488"/>
   <circle cx="164.22" cy="356.44" r="3.5" fill="#004488"/>
+  <line x1="308.58" y1="375.45" x2="320.07" y2="374.98" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="326.57,374.72 320.20,378.18 319.94,371.79" fill="#004488"/>
+  <circle cx="308.58" cy="375.45" r="3.5" fill="#004488"/>
   <line x1="308.58" y1="375.45" x2="304.78" y2="364.60" stroke="#004488" stroke-width="1.8"/>
   <polygon points="302.63,358.46 307.80,363.54 301.76,365.66" fill="#004488"/>
   <circle cx="308.58" cy="375.45" r="3.5" fill="#004488"/>
@@ -80,8 +84,10 @@
   <text x="690.00" y="373.00" font-size="10" fill="#4b5563">(-459.0, 60.4) · 2.3°</text>
   <text x="690.00" y="395.00" font-size="11" font-weight="600" fill="#992266">rear_wheel.wheel_hub</text>
   <text x="690.00" y="407.00" font-size="10" fill="#4b5563">(-459.0, 60.4) · 2.3°</text>
-  <text x="690.00" y="429.00" font-size="11" font-weight="600" fill="#004488">frame.seat_tube_axis</text>
-  <text x="690.00" y="441.00" font-size="10" fill="#4b5563">(0.0, 0.0) · 109.3°</text>
+  <text x="690.00" y="429.00" font-size="11" font-weight="600" fill="#004488">frame.bb_shell</text>
+  <text x="690.00" y="441.00" font-size="10" fill="#4b5563">(0.0, 0.0) · 2.3°</text>
+  <text x="690.00" y="463.00" font-size="11" font-weight="600" fill="#004488">frame.seat_tube_axis</text>
+  <text x="690.00" y="475.00" font-size="10" fill="#4b5563">(0.0, 0.0) · 109.3°</text>
   <rect x="40.00" y="589.00" width="12" height="10" fill="#004488"/>
   <text x="57.00" y="598.00" font-size="11" fill="#1f2937">frame (base)</text>
   <rect x="162.40" y="589.00" width="12" height="10" fill="#b84a00"/>

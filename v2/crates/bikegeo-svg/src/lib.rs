@@ -804,6 +804,17 @@ fn feature_kind_label(kind: FeatureKind) -> String {
         FeatureKind::BarClamp => "bar clamp".to_string(),
         FeatureKind::SpacerSeat => "spacer seat".to_string(),
         FeatureKind::Axle => "axle".to_string(),
+        FeatureKind::BbShell => "bottom bracket shell".to_string(),
+        FeatureKind::BbShellSeat {
+            rotation_limits: None,
+        } => "concentric bottom bracket shell seat".to_string(),
+        FeatureKind::BbShellSeat {
+            rotation_limits: Some(limits),
+        } => {
+            let (min_rotation, max_rotation) = limits.bounds();
+            format!("eccentric shell seat, rotation {min_rotation} to {max_rotation}")
+        }
+        FeatureKind::BbSpindle => "crank spindle".to_string(),
         FeatureKind::WheelHub { radius } => {
             format!("wheel hub, {:.1} mm tire radius", radius.value())
         }

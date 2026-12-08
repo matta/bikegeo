@@ -34,15 +34,15 @@ mod tree;
 mod units;
 
 pub use assembly::{
-    Connection, ConnectionKind, FeatureAttachment, GroundPlacement, PartLink, build_bike_tree,
-    feature_frame_name, place_on_ground,
+    Connection, ConnectionKind, FeatureAttachment, FitFrame, GroundPlacement, PartLink,
+    build_bike_tree, feature_frame_name, fit_frame, place_on_ground,
 };
 pub use bike::{
     Build, BuildPlacement, BuildSettings, Frameset, FramesetPlacement, FrontAssembly,
     FrontPlacement, RearAssembly, RearPlacement, StaticTransfer,
 };
 pub use error::BikeError;
-pub use features::{Feature, FeatureKind, FeatureName, Features};
+pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
 pub use fit::{BrpPosture, FitOutcome, FitTarget, GripOval, HandRelation};
 pub use geometry::{
     DynamicWorld, Heading, PartLocal, Point, Pose, Rotation, StaticWorld, Transform, Vector,
@@ -50,13 +50,13 @@ pub use geometry::{
 };
 pub use mates::{BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, level_axles};
 pub use parts::{
-    Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar, HandlebarSpec, LowerBore,
-    LowerCup, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle, SaddleMeasurements,
-    SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSag, SeatpostSpec, Steerer, Stem, StemSpec,
-    UpperHeadsetSpec, WheelSpec, check_cup_fits_bore, check_cup_takes_steerer, check_shis,
-    fork_features, frame_features, handlebar_features, lower_cup_features, saddle_features,
-    seatpost_clamp_head_features, seatpost_features, stem_features, upper_headset_features,
-    wheel_features,
+    BottomBracketSpec, Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar,
+    HandlebarSpec, LowerBore, LowerCup, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle,
+    SaddleMeasurements, SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSag, SeatpostSpec,
+    Steerer, Stem, StemSpec, UpperHeadsetSpec, WheelSpec, bottom_bracket_features,
+    check_cup_fits_bore, check_cup_takes_steerer, check_shis, fork_features, frame_features,
+    handlebar_features, lower_cup_features, saddle_features, seatpost_clamp_head_features,
+    seatpost_features, stem_features, upper_headset_features, wheel_features,
 };
 pub use reach::{
     BrpArcReach, BrpParallelogram, CockpitReach, CockpitSolution, FIT_BOUND_TOL_MM, FramesetReach,

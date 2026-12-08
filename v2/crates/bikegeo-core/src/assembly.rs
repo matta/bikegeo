@@ -7,8 +7,8 @@
 //! [`build_bike_tree`] checks that every requested [`Connection`] joins a valid
 //! pair of bike features with a motion that connection allows, verifies
 //! interface compatibility (such as headset bore/cup/steerer fit and clamp-head
-//! footprint matching), derives each sliding joint's direction and limits from
-//! both parts' features, and hands plain links and joints to [`tree::build_tree`]
+//! footprint matching), derives joint directions and limits from the part
+//! features, and hands plain links and joints to [`tree::build_tree`]
 //! for structural validation.
 //!
 //! Bike-specific operations that live outside the kinematic tree — such as
@@ -19,7 +19,9 @@ use std::collections::HashMap;
 
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, WorldSpace};
+use crate::geometry::{
+    DynamicWorld, Heading, PartLocal, Point, Pose, Transform, Vector, WorldSpace,
+};
 use crate::parts::rail_offset_limit;
 use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
 use crate::tree::{
@@ -235,6 +237,7 @@ pub fn build_bike_tree(
 pub struct GroundPlacement<W> {
     placement: Placement,
     base_to_world: Transform<PartLocal, W>,
+    spindle_in_base: Option<Point<PartLocal>>,
     pub rear_tire_contact: Point<W>,
     pub front_tire_contact: Point<W>,
 }
@@ -247,9 +250,48 @@ impl<W> GroundPlacement<W> {
     }
 }
 
+/// Fit coordinates measured from the placed crank spindle along the dynamic world's axes.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct FitFrame {
+    spindle: Point<DynamicWorld>,
+}
+
+impl FitFrame {
+    pub fn spindle(self) -> Point<DynamicWorld> {
+        self.spindle
+    }
+
+    /// Measures the forward and upward displacement from the spindle to `point`.
+    pub fn offset_to(self, point: Point<DynamicWorld>) -> Vector<DynamicWorld> {
+        point - self.spindle
+    }
+
+    /// Locates a spindle-relative displacement in the dynamic world.
+    pub fn point_at(self, offset: Vector<DynamicWorld>) -> Point<DynamicWorld> {
+        self.spindle + offset
+    }
+}
+
+/// Looks up the spindle in a dynamic ground placement, keeping the world axes level.
+///
+/// # Errors
+///
+/// Returns an error when the assembly has no crank spindle.
+pub fn fit_frame(placement: &GroundPlacement<DynamicWorld>) -> Result<FitFrame, BikeError> {
+    let spindle = placement
+        .spindle_in_base
+        .map(|spindle| placement.base_to_world.apply_point(spindle))
+        .ok_or_else(|| BikeError::InvalidInput("fit frame requires a crank spindle".into()))?;
+    Ok(FitFrame { spindle })
+}
+
 /// Places the assembly and rotates it about its base origin so both tires touch
-/// the same horizontal ground, with the front wheel ahead. Requires exactly
-/// one wheel mounted at each named axle and enough hub separation to level them.
+/// the same horizontal ground, with the front wheel ahead.
+///
+/// # Errors
+///
+/// Rejects an invalid configuration, missing or duplicate wheels at either named
+/// axle, insufficient hub separation for leveling, or multiple crank spindles.
 pub fn place_on_ground<W: WorldSpace>(
     tree: &Tree<FeatureKind>,
     configuration: &Configuration,
@@ -287,9 +329,32 @@ pub fn place_on_ground<W: WorldSpace>(
     Ok(GroundPlacement {
         rear_tire_contact: contact(rear_hub, rear_radius),
         front_tire_contact: contact(front_hub, front_radius),
+        spindle_in_base: placed_spindle(tree, &placement)?,
         placement,
         base_to_world,
     })
+}
+
+/// Finds the optional crank spindle so the dynamic placement can serve as a fit datum.
+fn placed_spindle(
+    tree: &Tree<FeatureKind>,
+    placement: &Placement,
+) -> Result<Option<Point<PartLocal>>, BikeError> {
+    let mut spindles = tree.links().iter().filter_map(|link| {
+        let spindle = link.frame(feature_frame_name(FeatureName::BbSpindle))?;
+        if *spindle.data() != FeatureKind::BbSpindle {
+            return None;
+        }
+        let link_in_base = placement.link_in_base(link.name())?;
+        Some(link_in_base.apply_point(spindle.pose().origin()))
+    });
+    let spindle = spindles.next();
+    if spindles.next().is_some() {
+        return Err(BikeError::InvalidInput(
+            "ground placement has multiple crank spindles".into(),
+        ));
+    }
+    Ok(spindle)
 }
 
 fn placed_wheel(
@@ -327,8 +392,8 @@ fn placed_wheel(
 ///
 /// This is the single place where bike-specific interface rules enter the
 /// kinematic tree: it enforces which [`FeatureKind`] pairs may mate, validates
-/// part standards and cross-feature invariants, and computes each sliding
-/// joint's direction and limits from both parts' dimensions. Landmarks are
+/// part standards and cross-feature invariants, and derives joint directions
+/// and limits from feature data. Landmarks are
 /// measurement frames, so nothing joins to them.
 fn motion_for(
     connection: &Connection,
@@ -340,6 +405,22 @@ fn motion_for(
     match (parent, child, connection.kind()) {
         // Wheel spin leaves the side-view tire geometry unchanged.
         (F::Axle, F::WheelHub { .. }, ConnectionKind::Fixed) => Ok(JointMotion::Fixed),
+        (
+            F::BbShell,
+            F::BbShellSeat {
+                rotation_limits: None,
+            },
+            ConnectionKind::Fixed,
+        ) => Ok(JointMotion::Fixed),
+        (
+            F::BbShell,
+            F::BbShellSeat {
+                rotation_limits: Some(limits),
+            },
+            ConnectionKind::Revolute,
+        ) => Ok(JointMotion::Revolute {
+            limits: Some(limits.bounds()),
+        }),
         (
             F::SeatTubeBore {
                 min_insertion: frame_min,
@@ -366,7 +447,7 @@ fn motion_for(
                     connection.name()
                 )));
             }
-            Ok(JointMotion::Revolute)
+            Ok(JointMotion::Revolute { limits: None })
         }
         (
             F::RailClamp { clamp_length },
@@ -396,7 +477,9 @@ fn motion_for(
                 max: max_spacers,
             })
         }
-        (F::BarClamp, F::ClampedBar, ConnectionKind::Revolute) => Ok(JointMotion::Revolute),
+        (F::BarClamp, F::ClampedBar, ConnectionKind::Revolute) => {
+            Ok(JointMotion::Revolute { limits: None })
+        }
         _ => Err(BikeError::InvalidInput(format!(
             "joint {} cannot connect {:?} to {:?} with a {} joint",
             connection.name(),
@@ -445,6 +528,9 @@ fn insertion_motion(name: &str, frame: (Mm, Mm), post: (Mm, Mm)) -> Result<Joint
 pub const fn feature_frame_name(feature: FeatureName) -> &'static str {
     match feature {
         FeatureName::RearAxle => "rear_axle",
+        FeatureName::BbShell => "bb_shell",
+        FeatureName::BbShellSeat => "bb_shell_seat",
+        FeatureName::BbSpindle => "bb_spindle",
         FeatureName::SeatTubeAxis => "seat_tube_axis",
         FeatureName::Collar => "collar",
         FeatureName::HeadTubeTop => "head_tube_top",
@@ -477,6 +563,290 @@ mod tests {
     use crate::features::Feature;
     use crate::geometry::Pose;
     use crate::standards::{LowerBore, LowerCupStandard, Steerer};
+
+    fn wheeled_frameset_parts(
+        rear_radius: Mm,
+        front_radius: Mm,
+    ) -> (Vec<PartLink>, Vec<Connection>, Features, Features) {
+        use crate::parts::{
+            ForkSpec, FrameChart, FrameSpec, LowerCupSpec, ReachDimension, SeatTubeDimension,
+            WheelSpec, fork_features, frame_features, lower_cup_features, wheel_features,
+        };
+        use FeatureName as F;
+
+        let cup_spec = LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap();
+        let frame_spec = FrameSpec::new(FrameChart {
+            reach: ReachDimension::Reach(Mm::from_const(420.0)),
+            stack: Mm::from_const(610.0),
+            head_tube_angle: Deg::from_const(71.0),
+            seat_tube_angle: Deg::from_const(73.0),
+            head_tube_length: Mm::from_const(120.0),
+            seat_tube: SeatTubeDimension::Length(Mm::from_const(490.0)),
+            bb_drop: Mm::from_const(70.0),
+            chainstay: Mm::from_const(445.0),
+            lower_bore: LowerBore::Pressed44,
+            default_lower_cup: cup_spec,
+            max_post_insertion: Some(Mm::from_const(290.0)),
+            min_frame_insertion: Mm::ZERO,
+        })
+        .unwrap();
+        let fork_spec = ForkSpec::rigid(
+            Mm::from_const(490.0),
+            Mm::from_const(45.0),
+            Steerer::Tapered,
+        )
+        .unwrap();
+        let frame_f = frame_features(&frame_spec);
+        let fork_f = fork_features(&fork_spec);
+        let mut links = vec![
+            PartLink::new("frame", frame_f.clone()).unwrap(),
+            PartLink::new("lower_cup", lower_cup_features(&cup_spec)).unwrap(),
+            PartLink::new("fork", fork_f.clone()).unwrap(),
+        ];
+        let mut connections = vec![
+            fixed(
+                "cup_in_head_tube",
+                attach("frame", F::HeadTubeBottom),
+                attach("lower_cup", F::LowerCupHeadTubeSeat),
+            ),
+            fixed(
+                "fork_on_crown_seat",
+                attach("lower_cup", F::LowerCupCrownRaceSeat),
+                attach("fork", F::CrownRace),
+            ),
+        ];
+        for (wheel, parent, axle, radius) in [
+            ("rear_wheel", "frame", F::RearAxle, rear_radius),
+            ("front_wheel", "fork", F::FrontAxle, front_radius),
+        ] {
+            let spec = WheelSpec::new(radius).unwrap();
+            links.push(PartLink::new(wheel, wheel_features(&spec)).unwrap());
+            connections.push(fixed(
+                wheel,
+                attach(parent, axle),
+                attach(wheel, F::WheelHub),
+            ));
+        }
+        (links, connections, frame_f, fork_f)
+    }
+
+    fn wheeled_frameset_parts(
+        rear_radius: Mm,
+        front_radius: Mm,
+    ) -> (
+        Vec<PartLink>,
+        Vec<Connection>,
+        Features,
+        Features,
+    ) {
+        use crate::parts::{
+            ForkSpec, FrameChart, FrameSpec, LowerCupSpec, ReachDimension, SeatTubeDimension,
+            WheelSpec, fork_features, frame_features, lower_cup_features, wheel_features,
+        };
+        use FeatureName as F;
+
+        let cup_spec = LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap();
+        let frame_spec = FrameSpec::new(FrameChart {
+            reach: ReachDimension::Reach(Mm::from_const(420.0)),
+            stack: Mm::from_const(610.0),
+            head_tube_angle: Deg::from_const(71.0),
+            seat_tube_angle: Deg::from_const(73.0),
+            head_tube_length: Mm::from_const(120.0),
+            seat_tube: SeatTubeDimension::Length(Mm::from_const(490.0)),
+            bb_drop: Mm::from_const(70.0),
+            chainstay: Mm::from_const(445.0),
+            lower_bore: LowerBore::Pressed44,
+            default_lower_cup: cup_spec,
+            max_post_insertion: Some(Mm::from_const(290.0)),
+            min_frame_insertion: Mm::ZERO,
+        })
+        .unwrap();
+        let fork_spec =
+            ForkSpec::rigid(Mm::from_const(490.0), Mm::from_const(45.0), Steerer::Tapered)
+                .unwrap();
+        let frame_f = frame_features(&frame_spec);
+        let fork_f = fork_features(&fork_spec);
+        let mut links = vec![
+            PartLink::new("frame", frame_f.clone()).unwrap(),
+            PartLink::new("lower_cup", lower_cup_features(&cup_spec)).unwrap(),
+            PartLink::new("fork", fork_f.clone()).unwrap(),
+        ];
+        let mut connections = vec![
+            fixed(
+                "cup_in_head_tube",
+                attach("frame", F::HeadTubeBottom),
+                attach("lower_cup", F::LowerCupHeadTubeSeat),
+            ),
+            fixed(
+                "fork_on_crown_seat",
+                attach("lower_cup", F::LowerCupCrownRaceSeat),
+                attach("fork", F::CrownRace),
+            ),
+        ];
+        for (wheel, parent, axle, radius) in [
+            ("rear_wheel", "frame", F::RearAxle, rear_radius),
+            ("front_wheel", "fork", F::FrontAxle, front_radius),
+        ] {
+            let spec = WheelSpec::new(radius).unwrap();
+            links.push(PartLink::new(wheel, wheel_features(&spec)).unwrap());
+            connections.push(fixed(wheel, attach(parent, axle), attach(wheel, F::WheelHub)));
+        }
+        (links, connections, frame_f, fork_f)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    proptest::proptest! {
+        #[test]
+        fn spindle_relative_coordinates_survive_world_translation(
+            eccentric_offset in 0.1_f64..20.0,
+            rotation in -180.0_f64..180.0,
+            rear_radius in 330.0_f64..380.0,
+            front_radius in 330.0_f64..380.0,
+            forward_shift in -2000.0_f64..2000.0,
+            upward_shift in -2000.0_f64..2000.0,
+        ) {
+            use crate::parts::{BottomBracketSpec, bottom_bracket_features};
+            use crate::tree::JointValue;
+            use FeatureName as F;
+
+            let (mut links, mut connections, frame_f, fork_f) = wheeled_frameset_parts(
+                Mm::try_new(rear_radius).unwrap(),
+                Mm::try_new(front_radius).unwrap(),
+            );
+            let half_turn = Deg::from_const(180.0);
+            let spec = BottomBracketSpec::eccentric(
+                Mm::try_new(eccentric_offset).unwrap(),
+                -half_turn,
+                half_turn,
+            ).unwrap();
+            let bb_f = bottom_bracket_features(&spec);
+            links.push(PartLink::new("bottom_bracket", bb_f.clone()).unwrap());
+            connections.push(Connection::new(
+                "bottom_bracket",
+                attach("frame", F::BbShell),
+                attach("bottom_bracket", F::BbShellSeat),
+                ConnectionKind::Revolute,
+            ).unwrap());
+            let tree = build_bike_tree(links, connections).unwrap();
+            let configuration = Configuration::new(vec![(
+                "bottom_bracket".into(),
+                JointValue::Angle(Deg::try_new(rotation).unwrap()),
+            )]).unwrap();
+            let ground = place_on_ground::<DynamicWorld>(&tree, &configuration).unwrap();
+
+            let shift = Vector::new(
+                Mm::try_new(forward_shift).unwrap(),
+                Mm::try_new(upward_shift).unwrap(),
+            );
+            let world_shift = Transform::from_origin_pose(Pose::new(
+                Point::origin() + shift,
+                Heading::new(Deg::ZERO),
+            ));
+            let translated_ground = GroundPlacement {
+                base_to_world: ground.base_to_world.compose(world_shift),
+                rear_tire_contact: ground.rear_tire_contact + shift,
+                front_tire_contact: ground.front_tire_contact + shift,
+                ..ground.clone()
+            };
+            let fit = fit_frame(&ground).unwrap();
+            let translated_fit = fit_frame(&translated_ground).unwrap();
+
+            let spindle_in_bb = bb_f.get(F::BbSpindle).pose.origin();
+            let placed_spindle = ground
+                .link_in_world("bottom_bracket")
+                .unwrap()
+                .apply_point(spindle_in_bb);
+            proptest::prop_assert!(fit.spindle().distance_to(placed_spindle).value() < 1e-9);
+
+            for (link_name, local_point) in [
+                ("frame", frame_f.get(F::Collar).pose.origin()),
+                ("frame", frame_f.get(F::HeadTubeTop).pose.origin()),
+                ("fork", fork_f.get(F::FrontAxle).pose.origin()),
+            ] {
+                let world_point = ground.link_in_world(link_name).unwrap().apply_point(local_point);
+                let translated_world_point = translated_ground
+                    .link_in_world(link_name)
+                    .unwrap()
+                    .apply_point(local_point);
+                let offset = fit.offset_to(world_point);
+                let translated_offset = translated_fit.offset_to(translated_world_point);
+                let expected_world_offset = Vector::new(
+                    world_point.x().checked_sub(fit.spindle().x()).unwrap(),
+                    world_point.y().checked_sub(fit.spindle().y()).unwrap(),
+                );
+                proptest::prop_assert!((offset - expected_world_offset).norm().value() < 1e-9);
+                proptest::prop_assert!((translated_offset - offset).norm().value() < 1e-9);
+                proptest::prop_assert!(
+                    translated_fit
+                        .point_at(offset)
+                        .distance_to(translated_world_point)
+                        .value()
+                        < 1e-9
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_mismatched_bottom_bracket_connection_kinds() {
+        use crate::parts::{BottomBracketSpec, bottom_bracket_features};
+        use FeatureName as F;
+
+        let build = |spec: &BottomBracketSpec, kind: ConnectionKind| {
+            build_bike_tree(
+                vec![
+                    part_link("frame", &[(F::BbShell, FeatureKind::BbShell)]),
+                    PartLink::new("bottom_bracket", bottom_bracket_features(spec)).unwrap(),
+                ],
+                vec![
+                    Connection::new(
+                        "bottom_bracket",
+                        attach("frame", F::BbShell),
+                        attach("bottom_bracket", F::BbShellSeat),
+                        kind,
+                    )
+                    .unwrap(),
+                ],
+            )
+        };
+
+        let concentric = BottomBracketSpec::concentric();
+        let err = build(&concentric, ConnectionKind::Revolute).unwrap_err();
+        assert!(err.to_string().contains("cannot connect"), "{err}");
+
+        let min = Deg::from_const(-30.0);
+        let max = Deg::from_const(60.0);
+        let eccentric =
+            BottomBracketSpec::eccentric(Mm::from_const(8.5), min, max).expect("valid eccentric");
+        let err = build(&eccentric, ConnectionKind::Fixed).unwrap_err();
+        assert!(err.to_string().contains("cannot connect"), "{err}");
+
+        let tree = build(&eccentric, ConnectionKind::Revolute).expect("valid eccentric mate");
+        assert_eq!(tree.rotation_limits("bottom_bracket"), Some((min, max)));
+    }
+
+    #[test]
+    fn place_on_ground_rejects_multiple_crank_spindles() {
+        use crate::parts::{BottomBracketSpec, bottom_bracket_features};
+        use FeatureName as F;
+
+        let (mut links, mut connections, _, _) =
+            wheeled_frameset_parts(Mm::from_const(350.0), Mm::from_const(350.0));
+        let concentric = bottom_bracket_features(&BottomBracketSpec::concentric());
+        for bb_name in ["bb_one", "bb_two"] {
+            links.push(PartLink::new(bb_name, concentric.clone()).unwrap());
+            connections.push(fixed(
+                bb_name,
+                attach("frame", F::BbShell),
+                attach(bb_name, F::BbShellSeat),
+            ));
+        }
+        let tree = build_bike_tree(links, connections)
+            .expect("structurally valid tree with two spindle links");
+        let err = place_on_ground::<DynamicWorld>(&tree, &Configuration::default()).unwrap_err();
+        assert!(matches!(err, BikeError::InvalidInput(_)));
+        assert!(err.to_string().contains("multiple crank spindles"), "{err}");
+    }
 
     fn head_tube_bottom() -> FeatureKind {
         FeatureKind::LowerHeadsetBore {

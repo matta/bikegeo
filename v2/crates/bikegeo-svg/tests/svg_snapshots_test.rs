@@ -5,6 +5,12 @@ use bikegeo_core::Frameset;
 use bikegeo_core::FramesetReach;
 
 use bikegeo_core::StaticWorld;
+use bikegeo_core::{
+    BottomBracketSpec, Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec,
+    bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
+    saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
+    upper_headset_features, wheel_features,
+};
 use bikegeo_core::{Configuration, JointValue, place};
 use bikegeo_core::{
     Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree, place_on_ground,
@@ -12,11 +18,6 @@ use bikegeo_core::{
 use bikegeo_core::{Deg, Mm};
 use bikegeo_core::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
-};
-use bikegeo_core::{
-    Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec, fork_features, frame_features,
-    handlebar_features, lower_cup_features, saddle_features, seatpost_clamp_head_features,
-    seatpost_features, stem_features, upper_headset_features, wheel_features,
 };
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
@@ -424,7 +425,7 @@ fn front_frameset_placement_snapshot() {
     let placement = place(&tree, &Configuration::default()).unwrap();
     let svg = render_tree_placement(
         "Front frameset placement (Seven Rev 2 + lower cup + SID 110)",
-        "Base frame: frame (BB at origin) · Units: mm · arrows show each frame's +X heading",
+        "Base frame: frame (BB shell at origin) · Units: mm · arrows show each frame's +X heading",
         &tree,
         &placement,
     );
@@ -667,4 +668,88 @@ fn front_cockpit_placement_snapshot() {
         &workspace_dir.join("tests/snapshots/front_cockpit_placement.svg"),
         &svg,
     );
+}
+
+#[test]
+fn bottom_bracket_feature_view_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let spec = BottomBracketSpec::eccentric(
+        Mm::from_const(8.5),
+        Deg::from_const(-180.0),
+        Deg::from_const(180.0),
+    )
+    .unwrap();
+    let svg = render_feature_view(
+        "Eccentric bottom bracket, 8.5 mm offset",
+        &bottom_bracket_features(&spec),
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/bottom_bracket_features.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn eccentric_bottom_bracket_placement_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let bb = BottomBracketSpec::eccentric(
+        Mm::from_const(8.5),
+        Deg::from_const(-180.0),
+        Deg::from_const(180.0),
+    )
+    .unwrap();
+    let tree = build_bike_tree(
+        vec![
+            PartLink::new("frame", frame_features(&frame.spec())).unwrap(),
+            PartLink::new("bottom_bracket", bottom_bracket_features(&bb)).unwrap(),
+        ],
+        vec![
+            Connection::new(
+                "bottom_bracket",
+                FeatureAttachment {
+                    link: "frame".into(),
+                    feature: FeatureName::BbShell,
+                },
+                FeatureAttachment {
+                    link: "bottom_bracket".into(),
+                    feature: FeatureName::BbShellSeat,
+                },
+                ConnectionKind::Revolute,
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+    let config = Configuration::new(vec![(
+        "bottom_bracket".into(),
+        JointValue::Angle(Deg::from_const(60.0)),
+    )])
+    .unwrap();
+    let placement = place(&tree, &config).unwrap();
+    let svg = render_tree_placement(
+        "Eccentric bottom bracket placement (Seven Rev 2 + 8.5 mm insert at +60°)",
+        "Base frame: frame (BB shell at origin) · Units: mm · arrows show each frame's +X heading",
+        &tree,
+        &placement,
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/eccentric_bottom_bracket_placement.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn concentric_bottom_bracket_feature_view_renders_labels() {
+    let svg = render_feature_view(
+        "Concentric bottom bracket",
+        &bottom_bracket_features(&BottomBracketSpec::concentric()),
+    );
+    assert!(svg.starts_with("<svg "), "missing <svg header");
+    assert!(svg.trim_end().ends_with("</svg>"), "missing </svg> footer");
+    assert!(!svg.contains("NaN"), "SVG contains NaN");
+    assert!(!svg.contains("inf"), "SVG contains inf");
+    assert!(svg.contains("concentric bottom bracket shell seat"));
+    assert!(svg.contains("crank spindle"));
 }

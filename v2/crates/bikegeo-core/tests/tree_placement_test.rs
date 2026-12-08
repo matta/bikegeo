@@ -4,21 +4,21 @@
 mod common;
 
 use bikegeo_core::Steerer;
+use bikegeo_core::{BikeError, DynamicWorld, Heading, Point, StaticWorld, Vector};
+use bikegeo_core::{
+    BottomBracketSpec, Fork, ForkSpec, Handlebar, Seatpost, Stem, UpperHeadsetSpec, WheelSpec,
+    bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
+    saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
+    upper_headset_features, wheel_features,
+};
 use bikegeo_core::{Configuration, JointValue, Tree, place};
 use bikegeo_core::{
     Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree, feature_frame_name,
-    place_on_ground,
+    fit_frame, place_on_ground,
 };
 use bikegeo_core::{Deg, Mm};
 use bikegeo_core::{FeatureKind, FeatureName};
-use bikegeo_core::{
-    Fork, ForkSpec, Handlebar, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, fork_features,
-    frame_features, handlebar_features, lower_cup_features, saddle_features,
-    seatpost_clamp_head_features, seatpost_features, stem_features, upper_headset_features,
-    wheel_features,
-};
 use bikegeo_core::{Frameset, FrontAssembly, RearAssembly};
-use bikegeo_core::{Heading, Point, StaticWorld, Vector};
 
 fn assert_point_near<Space>(actual: Point<Space>, expected: Point<Space>) {
     let horizontal_error = actual.x().value() - expected.x().value();
@@ -122,6 +122,14 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
 }
 
 fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (Tree<FeatureKind>, Frameset) {
+    wheeled_frameset_with_bottom_bracket(rear_radius, front_radius, None)
+}
+
+fn wheeled_frameset_with_bottom_bracket(
+    rear_radius: Mm,
+    front_radius: Mm,
+    bottom_bracket: Option<BottomBracketSpec>,
+) -> (Tree<FeatureKind>, Frameset) {
     let frame = common::frame(common::test_chart(420.0, 610.0, 71.0, 73.0));
     let cup = frame.default_lower_cup();
     let fork = Fork::rigid(
@@ -170,10 +178,130 @@ fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (Tree<FeatureKind>, Fr
             attachment(name, F::WheelHub),
         ));
     }
+    if let Some(spec) = bottom_bracket {
+        let connection_kind = if spec.is_eccentric() {
+            ConnectionKind::Revolute
+        } else {
+            ConnectionKind::Fixed
+        };
+        links.push(link("bottom_bracket", bottom_bracket_features(&spec)));
+        connections.push(
+            Connection::new(
+                "bottom_bracket",
+                attachment("frame", F::BbShell),
+                attachment("bottom_bracket", F::BbShellSeat),
+                connection_kind,
+            )
+            .expect("connection name is non-empty"),
+        );
+    }
     let tree = build_bike_tree(links, connections).expect("wheels mate with the axles");
     let frameset = Frameset::mate(frame, cup, Mm::ZERO, Mm::ZERO, fork, rear_radius)
         .expect("frameset is valid");
     (tree, frameset)
+}
+
+fn bottom_bracket_configuration(angle: f64) -> Configuration {
+    Configuration::new(vec![(
+        "bottom_bracket".into(),
+        JointValue::Angle(Deg::try_new(angle).expect("finite angle")),
+    )])
+    .expect("joint is named once")
+}
+
+#[test]
+fn concentric_bottom_bracket_mounts_fixed_at_the_shell_center() {
+    let (tree, _) = wheeled_frameset_with_bottom_bracket(
+        Mm::from_const(350.0),
+        Mm::from_const(372.0),
+        Some(BottomBracketSpec::concentric()),
+    );
+    let ground =
+        place_on_ground(&tree, &Configuration::default()).expect("no adjustment is required");
+    assert_eq!(fit_frame(&ground).unwrap().spindle(), Point::origin());
+    assert!(matches!(
+        place(&tree, &bottom_bracket_configuration(0.0)),
+        Err(BikeError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
+    let eccentric_offset = Mm::from_const(8.5);
+    let eccentric =
+        BottomBracketSpec::eccentric(eccentric_offset, Deg::ZERO, Deg::from_const(90.0))
+            .expect("valid eccentric insert");
+    for (angle, spindle_in_frame) in [
+        (0.0, Point::new(eccentric_offset, Mm::ZERO)),
+        (90.0, Point::new(Mm::ZERO, eccentric_offset)),
+    ] {
+        let (tree, _) = wheeled_frameset_with_bottom_bracket(
+            Mm::from_const(350.0),
+            Mm::from_const(372.0),
+            Some(eccentric),
+        );
+        let ground = place_on_ground(&tree, &bottom_bracket_configuration(angle))
+            .expect("placement succeeds");
+        let frame = ground.link_in_world("frame").expect("frame is placed");
+        assert_eq!(frame.apply_point(Point::origin()), Point::origin());
+
+        let fit = fit_frame(&ground).expect("spindle is present");
+        assert_point_near(fit.spindle(), frame.apply_point(spindle_in_frame));
+
+        let forward = Vector::new(Mm::from_const(10.0), Mm::ZERO);
+        let point = fit.point_at(forward);
+        assert_point_near(point, fit.spindle() + forward);
+        assert!((fit.offset_to(point) - forward).norm().value() < 1e-9);
+
+        let rear_hub_world = ground
+            .link_in_world("rear_wheel")
+            .expect("rear wheel is placed")
+            .apply_point(Point::origin());
+        let expected_offset = Vector::new(
+            rear_hub_world
+                .x()
+                .checked_sub(fit.spindle().x())
+                .expect("finite x"),
+            rear_hub_world
+                .y()
+                .checked_sub(fit.spindle().y())
+                .expect("finite y"),
+        );
+        assert!(
+            (fit.offset_to(rear_hub_world) - expected_offset)
+                .norm()
+                .value()
+                < 1e-9
+        );
+    }
+}
+
+#[test]
+fn bottom_bracket_rejects_angles_outside_its_travel() {
+    let spec = BottomBracketSpec::eccentric(Mm::from_const(8.5), Deg::ZERO, Deg::from_const(90.0))
+        .expect("valid eccentric insert");
+    let (tree, _) = wheeled_frameset_with_bottom_bracket(
+        Mm::from_const(350.0),
+        Mm::from_const(372.0),
+        Some(spec),
+    );
+    for angle in [-0.1, 90.1] {
+        assert!(matches!(
+            place(&tree, &bottom_bracket_configuration(angle)),
+            Err(BikeError::InvalidInput(_))
+        ));
+    }
+}
+
+#[test]
+fn fit_frame_requires_a_spindle() {
+    let (tree, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
+    let ground = place_on_ground::<DynamicWorld>(&tree, &Configuration::default())
+        .expect("a frameset can be leveled without a bottom bracket");
+    assert!(matches!(
+        fit_frame(&ground),
+        Err(BikeError::InvalidInput(_))
+    ));
 }
 
 #[test]

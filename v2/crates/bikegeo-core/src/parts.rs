@@ -1,3 +1,4 @@
+mod bottom_bracket;
 mod fork;
 mod frame;
 mod handlebar;
@@ -8,6 +9,8 @@ mod stem;
 mod upper_headset;
 mod wheel;
 
+pub use bottom_bracket::BottomBracketSpec;
+pub use bottom_bracket::features as bottom_bracket_features;
 pub use fork::features as fork_features;
 pub use fork::{Fork, ForkSag, ForkSpec};
 pub use frame::features as frame_features;
