@@ -20,14 +20,14 @@ The recent git history (`522fd15` back through `bba3adc`) tells a very clear sto
 
 ### What worked genuinely well
 
-- **Strict package layering and a pure calculation core:** Enforcing an explicit 0–8 layer DAG and a zero-I/O pure core (`pose`, `bounds`, `parts`, `assembly`, `scoring`, `compare`) via [`internal/layering/layering_test.go`](internal/layering/layering_test.go) was the strongest architectural choice in the project. The calculation engine has no hidden global state, no I/O, and clean unit boundaries — which is exactly why a v2.0 refactor or port to another language can treat the existing tests as an oracle.
+- **Strict package layering and a pure calculation core:** Enforcing an explicit 0–8 layer DAG and a zero-I/O pure core (`pose`, `bounds`, `parts`, `assembly`, `scoring`, `compare`) via [`internal/layering/layering_test.go`](../internal/layering/layering_test.go) was the strongest architectural choice in the project. The calculation engine has no hidden global state, no I/O, and clean unit boundaries — which is exactly why a v2.0 refactor or port to another language can treat the existing tests as an oracle.
 - **Physically faithful kinematics earned through testing:** Separating `StaticWorld` from `DynamicWorld`, enforcing affine `Point` vs. `Vector` separation (`internal/pose`), locking saddle rail pitch and handlebar orientation rigidly across load states (`assembly.Build.Place`), and coupling the HandGrip target to the placed BRP (`assembly.FitTarget.CoupledHandGrip`) eliminated real modeling errors that standard bicycle geometry calculators silently ignore.
-- **Executable evidence tied to decisions:** Backing [`docs/FRAME_DECISION.md`](docs/FRAME_DECISION.md) with committed assertions in [`internal/query/frame_decision_test.go`](internal/query/frame_decision_test.go) meant that when physical measurements were corrected late in the project (such as correcting the Drop Best rail clamp to 43 mm in `4b634d0` or fixing the Fenrir fork audit in `c439468`), stale conclusions broke tests immediately instead of silently rotting in prose.
+- **Executable evidence tied to decisions:** Backing [`docs/FRAME_DECISION.md`](FRAME_DECISION.md) with committed assertions in [`internal/query/frame_decision_test.go`](../internal/query/frame_decision_test.go) meant that when physical measurements were corrected late in the project (such as correcting the Drop Best rail clamp to 43 mm in `4b634d0` or fixing the Fenrir fork audit in `c439468`), stale conclusions broke tests immediately instead of silently rotting in prose.
 
 ### Where the architecture fought the goal
 
 - **Two unresolved decision paradigms coexist in production:** `internal/scoring` (3,012 lines) implements a 9-attribute weighted 0–100 score whose weights nothing ever validated. Stage 5 of the audit proved that leaders on four of five seatposts flipped inside the 1σ measurement box and that frames could rank well while sitting on a rail stop. `internal/compare` coverage (4,874 lines) replaced that conceptually with set-valued reachability and Pareto dominance — yet `/compare`, `bikegeo compare`, and `bikegeo bike` remained wired to weighted scoring, while coverage existed only as CLI JSON.
-- **Every real decision question outgrew the CLI:** Look at Questions 1 through 6 in [`docs/FRAME_DECISION.md`](docs/FRAME_DECISION.md). Not a single one was answerable directly with `bikegeo`:
+- **Every real decision question outgrew the CLI:** Look at Questions 1 through 6 in [`docs/FRAME_DECISION.md`](FRAME_DECISION.md). Not a single one was answerable directly with `bikegeo`:
   - **Question 1** (stock post 1 cm back from Fenrir rearmost) required custom Go code in `frame_decision_test.go` to manually bisect seatpost insertion (`lo, hi := 100.0, 260.0`), subtract the Fenrir's `chartError` vector so chart error cancels, and invert static-to-dynamic rail pitch (`newFenrirRear`) because `/bike` only accepts dynamic rail pitch.
   - **Questions 2–4** (sweeping SID D1 sag from 5% to 35% on Hayduke S4, Krampus XL, and Sklar PBJ and inspecting cockpits) required bespoke Go loops combining `compare` coverage for saddle ranges with `bikegeo bike` ranked builds for cockpits.
   - **Question 5** (converting Matt's 445–470 mm tape-measure ride tests into BRP coordinates) again lived in custom Go test code.
@@ -46,16 +46,16 @@ The three executables in `cmd/` are not a clean Unix pipeline where one tool fee
   - Because `bikegeo` operates on one query string at a time and emits one monolithic JSON payload, it works well for single lookups ("evaluate this exact build") and poorly for comparative analysis ("sweep sag across three forks, group survivors by frame+size, compare against two anchors").
 - **`cmd/geosolve` (`internal/survey` + `internal/survey/fenrir`; 4,849 prod / 1,057 test LOC):**
   - Technically impressive: a zero-dependency 3D nonlinear weighted least-squares network solver with `soft_l1` robust seeding, cyclic Jacobi observability checks, Baarda iterative data snooping, and Sherman-Morrison optimal experimental design (`--suggest-next`).
-  - Architecturally isolated: it implements its own 3D geometry stack (`internal/survey/space3d.go`) parallel to `internal/pose`, is hardcoded to one bicycle (`fenrir`, `fenrir-catalog`, `fenrir-free`), and feeds downstream `bikegeo` only via **manual transcription of float constants** into [`internal/measurements/fenrir.go`](internal/measurements/fenrir.go) (`fenrirStaticBrpXMm = -221.39`, etc.) and [`docs/RIDER_FIT.md`](docs/RIDER_FIT.md). There is no machine-readable artifact connecting a solved survey to the fit targets.
+  - Architecturally isolated: it implements its own 3D geometry stack (`internal/survey/space3d.go`) parallel to `internal/pose`, is hardcoded to one bicycle (`fenrir`, `fenrir-catalog`, `fenrir-free`), and feeds downstream `bikegeo` only via **manual transcription of float constants** into [`internal/measurements/fenrir.go`](../internal/measurements/fenrir.go) (`fenrirStaticBrpXMm = -221.39`, etc.) and [`docs/RIDER_FIT.md`](RIDER_FIT.md). There is no machine-readable artifact connecting a solved survey to the fit targets.
 - **`cmd/narrowing` (373 prod / 0 test LOC):**
-  - The clearest symptom of an under-expressive modeling API. Created in commit `1c82f62` to replace a 33-second test for `FRAME_DECISION.md` Section 6, `cmd/narrowing` is a standalone Go binary that **literally concatenates URL query strings with `url.QueryEscape` to call `query.ParseCoverage(url.ParseQuery(...))` inside the same Go module** ([`cmd/narrowing/main.go`](cmd/narrowing/main.go#L55-L63)).
+  - The clearest symptom of an under-expressive modeling API. Created in commit `1c82f62` to replace a 33-second test for `FRAME_DECISION.md` Section 6, `cmd/narrowing` is a standalone Go binary that **literally concatenates URL query strings with `url.QueryEscape` to call `query.ParseCoverage(url.ParseQuery(...))` inside the same Go module** ([`cmd/narrowing/main.go`](../cmd/narrowing/main.go#L55-L63)).
   - Having to serialize structured Go values into URL strings and parse them back inside Go — just to run a five-step constraint funnel, sort the Pareto frontier, group by `(frame, size)`, and print two anchor overlaps — is a textbook sign that the analysis layer is missing a real query/composition API.
 
 ---
 
 ## 3. Assessment of `fit-audit`
 
-The fit audit ([`docs/fit-audit/`](docs/fit-audit/README.md)) was simultaneously the **most valuable trust-building exercise** in the project and the **biggest source of scope expansion**.
+The fit audit ([`docs/fit-audit/`](fit-audit/README.md)) was simultaneously the **most valuable trust-building exercise** in the project and the **biggest source of scope expansion**.
 
 ### What it got right
 
@@ -74,13 +74,13 @@ The fit audit ([`docs/fit-audit/`](docs/fit-audit/README.md)) was simultaneously
 
 ## 4. How `docs/RIDER_FIT.md` Went
 
-[`docs/RIDER_FIT.md`](docs/RIDER_FIT.md) evolved across 19 commits into a **useful agent-memory guard rail, but a weak representation of a rider's fit**.
+[`docs/RIDER_FIT.md`](RIDER_FIT.md) evolved across 19 commits into a **useful agent-memory guard rail, but a weak representation of a rider's fit**.
 
 - **Where it succeeded — stopping agent amnesia:** In multi-session agentic workflows, agents kept re-asking settled questions (saddle model name, whether the Redshift post was in its static or dynamic state during the idmatch transfer, what HandGrip means on a swept bar, why the current Fenrir doesn't match the idmatch report). Recording confirmed history in one authoritative file stopped that friction cold.
 - **Where it fell short — prose-vs-code split-brain:** Rider fit facts ended up scattered across three separate homes that could drift:
-  - Historical equipment and transfer prose in [`docs/RIDER_FIT.md`](docs/RIDER_FIT.md).
-  - Hardcoded numeric targets and uncertainties in [`internal/measurements/fenrir.go`](internal/measurements/fenrir.go) and [`internal/measurements/idmatch.go`](internal/measurements/idmatch.go).
-  - The actual on-bike ride experiments that drove the final decision (the 445, 449, 450, 455, 460, and 470 mm saddle-tip-to-steerer trials and Matt's hand-weight/balance impressions) ended up pasted as a raw text block inside Section 5 of [`docs/FRAME_DECISION.md`](docs/FRAME_DECISION.md#L171-L195) rather than in `RIDER_FIT.md` or structured data!
+  - Historical equipment and transfer prose in [`docs/RIDER_FIT.md`](RIDER_FIT.md).
+  - Hardcoded numeric targets and uncertainties in [`internal/measurements/fenrir.go`](../internal/measurements/fenrir.go) and [`internal/measurements/idmatch.go`](../internal/measurements/idmatch.go).
+  - The actual on-bike ride experiments that drove the final decision (the 445, 449, 450, 455, 460, and 470 mm saddle-tip-to-steerer trials and Matt's hand-weight/balance impressions) ended up pasted as a raw text block inside Section 5 of [`docs/FRAME_DECISION.md`](FRAME_DECISION.md#L171-L195) rather than in `RIDER_FIT.md` or structured data!
 - **Wrong mental model (static snapshot vs. experiment log):** `RIDER_FIT.md` treated rider fit as a single target coordinate with historical footnotes (roughly half the document is still dedicated to the superseded idmatch session). In reality, fitting is an **iterative empirical log**: `(date, bike + hardware setup, physical reading, derived biomechanical posture, ride feedback, status: too far forward / balanced / rear limit)`. Because `bikegeo` had no first-class data model for ride experiments and fit bands, agents had to manually translate prose notes into `mark_brp_angle_delta=-0.75&mark_brp_angle_delta=-0.38...` every time.
 - **Reinforced Cartesian framing:** Recording the headline targets primarily as Cartesian `(-216.29, 722.44)` and `(453.75, 742.96)` anchored both human readers and agents to world `(X, Y)` coordinates rather than biomechanical posture.
 
@@ -90,11 +90,11 @@ The fit audit ([`docs/fit-audit/`](docs/fit-audit/README.md)) was simultaneously
 
 ### Observation 1: Biomechanical fit target representation and perturbation
 
-**Diagnosis of v1:** You nailed the root cause. In v1, the core target type [`assembly.FitTarget`](internal/assembly/fitting.go#L17-L20) is literally two Cartesian `DynamicWorld` points (`BRP *pose.Point`, `HandGrip *pose.Point`). Because that was the canonical representation from day one:
+**Diagnosis of v1:** You nailed the root cause. In v1, the core target type [`assembly.FitTarget`](../internal/assembly/fitting.go#L17-L20) is literally two Cartesian `DynamicWorld` points (`BRP *pose.Point`, `HandGrip *pose.Point`). Because that was the canonical representation from day one:
 
 - Agents naturally perturbed `BRP.x` while holding `BRP.y` constant (changing leg extension as a side effect) or shifted `HandGrip` in world coordinates without coupling it to the saddle.
 - Even after `compare/neighborhood.go` introduced polar perturbations for coverage, the 49 uncertainty scenarios in `query/coverage_frontier.go` still shifted targets in raw Cartesian `(±X, ±Y)`, and every CLI command (`compare`, `bike`, `coverage`) still accepted `brp_x`, `brp_y`, `grip_x`, `grip_y` as primary inputs.
-- [`bounds.BRPPolar`](internal/bounds/brp_polar.go) arrived very late (`5ba5098`), and because it inherited `internal/pose`'s math heading (`106.67°` counter-clockwise from `+X`), every document had to translate it in parentheses (`"106.67° (16.67° behind vertical)"`) so a human could read it.
+- [`bounds.BRPPolar`](../internal/bounds/brp_polar.go) arrived very late (`5ba5098`), and because it inherited `internal/pose`'s math heading (`106.67°` counter-clockwise from `+X`), every document had to translate it in parentheses (`"106.67° (16.67° behind vertical)"`) so a human could read it.
 
 **v2.0 proposal — make biomechanical posture the only fit-target representation:**
 
@@ -158,11 +158,11 @@ Be cautious about inventing a full custom DSL (custom lexer/parser/evaluator): b
 
 **Diagnosis of why Go felt hard to review here:** Your observation — *"in a language where everything is code, I can infer less about the behavior of the program by reading individual functions"* — is backed up directly by reading `internal/pose`, `internal/bounds`, `internal/assembly`, and `internal/query`:
 
-- **Invariants are invisible in Go function signatures:** Take `func (d *RearCockpitDoF) FitToBRP(target pose.Point) (*SeatedFrameset, []bounds.InputField, error)` in [`internal/assembly/bike.go`](internal/assembly/bike.go#L126). Reading that signature tells a reviewer *nothing* about:
+- **Invariants are invisible in Go function signatures:** Take `func (d *RearCockpitDoF) FitToBRP(target pose.Point) (*SeatedFrameset, []bounds.InputField, error)` in [`internal/assembly/bike.go`](../internal/assembly/bike.go#L126). Reading that signature tells a reviewer *nothing* about:
   - Which coordinate system `target` must be in (`DynamicWorld`? `StaticWorld`? `SaddleLocal`?) — `pose.CoordinateSystem` is a runtime `uint16` ID enforced only by panics.
   - Whether `d`, `target`, or the returned `*SeatedFrameset` can be nil or uninitialized zero values — so every method starts with `d.requireValid()` and `if !saddle.Valid() { panic(...) }`.
   - Whether the method mutates `d` — Go has no `const` or `&self` vs. `&mut self`, so you must read the body to verify purity.
-  - What valid combinations of result fields exist — Go lacks algebraic sum types (`enum`), so [`query.BikeResult`](internal/query/bike.go#L116-L128) carries five nullable pointer fields governed by doc-comment rules, and `AGENTS.md` had to mandate a manual JSON `"status"` convention to simulate tagged unions.
+  - What valid combinations of result fields exist — Go lacks algebraic sum types (`enum`), so [`query.BikeResult`](../internal/query/bike.go#L116-L128) carries five nullable pointer fields governed by doc-comment rules, and `AGENTS.md` had to mandate a manual JSON `"status"` convention to simulate tagged unions.
 - **High ceremony-to-domain ratio:** Defensive validity checks, `SystemMint` capability tokens, `if err != nil` ladders, manual `slices.SortStableFunc` comparators, and hand-written JSON/URL mappers obscure the underlying 2D geometry during code review.
 
 **How Rust specifically addresses these pain points in `bikegeo` v2.0:**
@@ -180,7 +180,7 @@ Be cautious about inventing a full custom DSL (custom lexer/parser/evaluator): b
 
 - **Slower compile loop than Go:** Incremental builds on a clean pure-computation crate with minimal dependencies stay fast (a few seconds), but adding heavy proc-macro or web-framework crates hurts iteration speed. Keep `bikegeo-core` lean (`serde` + minimal math).
 - **Avoid type-level gymnastics:** Rust can become *less* reviewable than Go if agents over-abstract with deep trait hierarchies, complex lifetimes, or generic unit libraries (`uom` error messages can be brutal). Set an explicit v2.0 rule: **boring, value-oriented, algebraic Rust** — `Copy` structs for geometry, concrete newtypes, simple `enum`s, flat modules, no unnecessary traits or lifetimes.
-- **Keep `internal/layering`'s foresight:** As [`internal/layering/layering_test.go`](internal/layering/layering_test.go#L8-L10) already noted, the existing Go CLI JSON and invariant tests serve as a ready-made cross-language oracle if you port the core to Rust.
+- **Keep `internal/layering`'s foresight:** As [`internal/layering/layering_test.go`](../internal/layering/layering_test.go#L8-L10) already noted, the existing Go CLI JSON and invariant tests serve as a ready-made cross-language oracle if you port the core to Rust.
 
 ---
 
