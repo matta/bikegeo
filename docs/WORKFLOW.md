@@ -25,7 +25,6 @@ Plan just in time, one slice ahead, against committed code. Code and tests are t
 - **Split** a slice (`24` into `24a`, `24b`) when it mixes two risk areas, needs more than about four commits, or has an intermediate state worth testing on its own. Split when the slice reaches planning, not earlier.
 - **Header lines** under the title:
   - `Status: Planned <YYYY-MM-DD>`
-  - `Implementer: Low | Medium | High — <why>`, by difficulty: mechanical refactors and data entry are Low, specified multi-file work is Medium, and geometry, scoring, or tricky invariants are High.
   - `Review: required | optional — <why>`. Geometry or physics math, scoring logic, and package-boundary changes require review.
 - **Contents:** goal, the laws it relies on (by the code that states them), key design and API decisions, a rough commit split, high-level test cases including negative cases, and what is out of scope.
 - **Not in a plan:** dry runs, shell recipes, exhaustive caller lists, diff-stat counts, or pre-measured readouts. The exception is an independent math probe when a physical formula or scoring math changes, so expected values don't come from the code under test.
@@ -34,26 +33,24 @@ Plan just in time, one slice ahead, against committed code. Code and tests are t
 ## Implementing and Accepting
 
 - **Atomic commits:** keep each commit single-purpose and green under `make pre-commit`.
-- **Escalate design forks:** if implementation hits a design choice the plan doesn't cover, stop, set `Status: Blocked <date> on <question>`, and ask for a High-tier model.
-- **Finish:** in the last implementation commit (or uncommitted beside partial work), set `Status:` to `Implemented <date>; awaiting review` (review required), `Implemented <date>; awaiting Matt's acceptance` (review optional), `Partly implemented <date>; stopped after <step>`, or `Blocked <date> on <question>`. Add a short `## Implementation handoff` under the header: model and date, commits, deviations with reasons (or none), verification (`make pre-commit`, a live check if the UI changed, and for each new check what was broken and the failure it produced), and open issues.
+- **Escalate design forks:** if implementation hits a design choice the plan doesn't cover, stop and set `Status: Blocked <date> on <question>`.
+- **Finish:** in the last implementation commit (or uncommitted beside partial work), set `Status:` to `Implemented <date>; awaiting review` (review required), `Implemented <date>; awaiting Matt's acceptance` (review optional), `Partly implemented <date>; stopped after <step>`, or `Blocked <date> on <question>`. Add a short `## Implementation handoff` under the header: date, commits, deviations with reasons (or none), verification (`make pre-commit`, a live check if the UI changed, and for each new check what was broken and the failure it produced), and open issues.
 - **Leave the roadmap alone:** don't edit the `DESIGN.md` Active Roadmap during implementation.
 - **Accept:** after Matt accepts, one cleanup commit updates the `DESIGN.md` roadmap if it changed, deletes the plan, and fixes links to it. A multi-stage `implementation_plan.md` does this in its final stage, including the fit audit overview's roadmap and links.
 
 ## What's Next?
 
-Inspect `git status`, `docs/SLICE*.md` and `docs/implementation_plan.md` (their `Status:`, `Implementer:`, and `Review:` lines), the [fit audit overview](fit-audit/README.md), and the `DESIGN.md` Active Roadmap. Take the first state that applies, state the phase, recommend a tier, and don't edit files or investigate future slices until asked to act:
+Inspect `git status`, `docs/SLICE*.md` and `docs/implementation_plan.md` (their `Status:` and `Review:` lines), the [fit audit overview](fit-audit/README.md), and the `DESIGN.md` Active Roadmap. Take the first state that applies, state the phase, and don't edit files or investigate future slices until asked to act:
 
-- **Plan blocked** (checked first, even with uncommitted work): resolve the question with Matt, High tier.
-- **Uncommitted work:** finish it, pass `make pre-commit`, and commit before starting anything new, at the plan's `Implementer:` tier.
-- **Plan planned or partly implemented:** implement it at its `Implementer:` tier.
-- **Implemented, review required and not done:** diff-only review, High tier.
-- **Implemented, review optional or done:** Matt accepts, then any model makes the cleanup commit.
-- **No plan, and the fit audit names an active stage or physical check:** follow that stage, High tier, with Matt for measurements on the bike ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)). Record audit progress only in `docs/fit-audit/`.
-- **No plan, next roadmap item has an unresolved cross-slice fork:** resolve it with Matt, High tier.
-- **No plan, next roadmap item is clear:** plan the next slice, High tier.
+- **Plan blocked** (checked first, even with uncommitted work): resolve the question with Matt.
+- **Uncommitted work:** finish it, pass `make pre-commit`, and commit before starting anything new.
+- **Plan planned or partly implemented:** implement it.
+- **Implemented, review required and not done:** diff-only review.
+- **Implemented, review optional or done:** Matt accepts, then make the cleanup commit.
+- **No plan, and the fit audit names an active stage or physical check:** follow that stage with Matt for measurements on the bike ([fenrir-measurements.md](fit-audit/fenrir-measurements.md)). Record audit progress only in `docs/fit-audit/`.
+- **No plan, next roadmap item has an unresolved cross-slice fork:** resolve it with Matt.
+- **No plan, next roadmap item is clear:** plan the next slice.
 - **No plan or active roadmap item:** recommend one question that serves the Goal and say what would answer it. Leave selection to Matt.
-
-Direction, planning, audit stages, review, and unblocking use a High-tier model with high reasoning effort where configurable.
 
 ## Review
 
