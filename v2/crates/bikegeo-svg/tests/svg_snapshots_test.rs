@@ -1,11 +1,15 @@
 use std::path::Path;
 
 use bikegeo_core::assembly::{
-    Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree,
+    Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree, place_on_ground,
 };
 use bikegeo_core::bike::Frameset;
 use bikegeo_core::features::FeatureName;
-use bikegeo_core::parts::{Steerer, fork, frame, handlebar, lower_cup, saddle, seatpost, stem};
+use bikegeo_core::geometry::StaticWorld;
+use bikegeo_core::parts::{
+    Steerer, WheelSpec, fork, frame, handlebar, lower_cup, saddle, seatpost, stem, wheel,
+};
+use bikegeo_core::provenance::Sourced;
 use bikegeo_core::reach::FramesetReach;
 use bikegeo_core::scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
@@ -14,7 +18,8 @@ use bikegeo_core::tree::{Configuration, JointValue, place};
 use bikegeo_core::units::{Deg, Mm};
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
-    render_feature_view, render_overlay_svg, render_sag_sensitivity_svg, render_tree_placement,
+    render_feature_view, render_ground_placement, render_overlay_svg, render_sag_sensitivity_svg,
+    render_tree_placement,
 };
 
 fn assert_or_update_snapshot(path: &Path, actual: &str) {
@@ -366,15 +371,12 @@ fn lower_cup_feature_view_snapshot() {
     );
 }
 
-#[test]
-fn front_frameset_placement_snapshot() {
-    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+fn front_frameset_parts(catalog: &Catalog) -> (Vec<PartLink>, Vec<Connection>) {
     let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
     let cup = frame.default_lower_cup();
     let fork = catalog.fork("sid_d1_110_sag15").unwrap();
 
-    let tree = build_bike_tree(
+    (
         vec![
             PartLink::new("frame", frame::features(&frame.spec())).unwrap(),
             PartLink::new("lower_cup", lower_cup::features(&cup.spec())).unwrap(),
@@ -409,16 +411,69 @@ fn front_frameset_placement_snapshot() {
             .unwrap(),
         ],
     )
-    .unwrap();
-    let placement = place(tree.tree(), &Configuration::default()).unwrap();
+}
+
+#[test]
+fn front_frameset_placement_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let (links, connections) = front_frameset_parts(&catalog);
+    let tree = build_bike_tree(links, connections).unwrap();
+    let placement = place(&tree, &Configuration::default()).unwrap();
     let svg = render_tree_placement(
         "Front frameset placement (Seven Rev 2 + lower cup + SID 110)",
         "Base frame: frame (BB at origin) · Units: mm · arrows show each frame's +X heading",
-        tree.tree(),
+        &tree,
         &placement,
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/front_frameset_placement.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn mixed_wheel_ground_placement_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let (mut links, mut connections) = front_frameset_parts(&catalog);
+    let rear_radius = Mm::from_const(350.0);
+    let front_radius = Mm::from_const(372.5);
+    for (wheel, parent, axle, radius) in [
+        ("rear_wheel", "frame", FeatureName::RearAxle, rear_radius),
+        ("front_wheel", "fork", FeatureName::FrontAxle, front_radius),
+    ] {
+        let spec = WheelSpec::new(Sourced::assumed(radius)).unwrap();
+        links.push(PartLink::new(wheel, wheel::features(&spec)).unwrap());
+        connections.push(
+            Connection::new(
+                wheel,
+                FeatureAttachment {
+                    link: parent.into(),
+                    feature: axle,
+                },
+                FeatureAttachment {
+                    link: wheel.into(),
+                    feature: FeatureName::WheelHub,
+                },
+                ConnectionKind::Fixed,
+            )
+            .unwrap(),
+        );
+    }
+
+    let tree = build_bike_tree(links, connections).unwrap();
+    let placement = place_on_ground::<StaticWorld>(&tree, &Configuration::default()).unwrap();
+    let svg = render_ground_placement(
+        "Seven Rev 2 frameset on mixed wheels",
+        &format!(
+            "Static · tire radii {rear_radius} rear / {front_radius} front · BB shell at origin"
+        ),
+        &tree,
+        &placement,
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/mixed_wheel_ground_placement.svg"),
         &svg,
     );
 }
@@ -496,11 +551,11 @@ fn rear_saddle_placement_snapshot() {
         ),
     ])
     .unwrap();
-    let placement = place(tree.tree(), &config).unwrap();
+    let placement = place(&tree, &config).unwrap();
     let svg = render_tree_placement(
         "Rear saddle placement (Seven Rev 2 + ShockStop PRO + SQlab)",
         "Base: frame · insertion = 180 mm · tilt = +15° · rail_offset = +8 mm · dashed lines show slide displacements",
-        tree.tree(),
+        &tree,
         &placement,
     );
     assert_or_update_snapshot(

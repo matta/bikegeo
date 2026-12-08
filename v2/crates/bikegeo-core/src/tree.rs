@@ -23,22 +23,34 @@ use crate::geometry::{PartLocal, Pose, Transform};
 use crate::units::{Deg, Mm};
 
 /// A named coordinate frame on a [`Link`], in the link's own local space.
+/// Callers can attach metadata that the kinematic solver leaves untouched.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Frame {
+pub struct Frame<Data = ()> {
     name: String,
     pose: Pose<PartLocal>,
+    data: Data,
 }
 
 impl Frame {
-    /// Rejects an empty name: frames are looked up by name, so a blank one cannot be found.
     pub fn new(name: impl Into<String>, pose: Pose<PartLocal>) -> Result<Self, BikeError> {
+        Self::with_data(name, pose, ())
+    }
+}
+
+impl<Data> Frame<Data> {
+    /// Rejects an empty name: frames are looked up by name, so a blank one cannot be found.
+    pub fn with_data(
+        name: impl Into<String>,
+        pose: Pose<PartLocal>,
+        data: Data,
+    ) -> Result<Self, BikeError> {
         let name = name.into();
         if name.is_empty() {
             return Err(BikeError::InvalidInput(
                 "frame name must not be empty".into(),
             ));
         }
-        Ok(Self { name, pose })
+        Ok(Self { name, pose, data })
     }
 
     pub fn name(&self) -> &str {
@@ -48,18 +60,22 @@ impl Frame {
     pub fn pose(&self) -> Pose<PartLocal> {
         self.pose
     }
+
+    pub fn data(&self) -> &Data {
+        &self.data
+    }
 }
 
 /// A rigid body in the tree, named, carrying named local [`Frame`]s.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Link {
+pub struct Link<Data = ()> {
     name: String,
-    frames: Vec<Frame>,
+    frames: Vec<Frame<Data>>,
 }
 
-impl Link {
+impl<Data> Link<Data> {
     /// Rejects an empty link name or duplicate frame names on the same link.
-    pub fn new(name: impl Into<String>, frames: Vec<Frame>) -> Result<Self, BikeError> {
+    pub fn new(name: impl Into<String>, frames: Vec<Frame<Data>>) -> Result<Self, BikeError> {
         let name = name.into();
         if name.is_empty() {
             return Err(BikeError::InvalidInput(
@@ -82,11 +98,11 @@ impl Link {
         &self.name
     }
 
-    pub fn frames(&self) -> &[Frame] {
+    pub fn frames(&self) -> &[Frame<Data>] {
         &self.frames
     }
 
-    pub fn frame(&self, name: &str) -> Option<&Frame> {
+    pub fn frame(&self, name: &str) -> Option<&Frame<Data>> {
         self.frames.iter().find(|frame| frame.name() == name)
     }
 }
@@ -181,20 +197,24 @@ impl Joint {
 /// A validated kinematic tree. Fields are private so the structural checks in
 /// [`build_tree`] cannot be bypassed.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Tree {
+pub struct Tree<Data = ()> {
     base: String,
-    links: Vec<Link>,
+    links: Vec<Link<Data>>,
     joints: Vec<Joint>,
 }
 
-impl Tree {
+impl<Data> Tree<Data> {
     /// Name of the base link, the one that no joint's child attaches to.
     pub fn base_name(&self) -> &str {
         &self.base
     }
 
-    pub fn links(&self) -> &[Link] {
+    pub fn links(&self) -> &[Link<Data>] {
         &self.links
+    }
+
+    pub fn link(&self, name: &str) -> Option<&Link<Data>> {
+        self.links.iter().find(|link| link.name() == name)
     }
 
     pub fn joints(&self) -> &[Joint] {
@@ -223,14 +243,17 @@ impl Tree {
 /// Several children may attach to the same parent frame (for example, parts
 /// stacked along one axis). Domain compatibility rules and part-derived joint
 /// limits belong to the caller (`crate::assembly` for bicycles).
-pub fn build_tree(links: Vec<Link>, joints: Vec<Joint>) -> Result<Tree, BikeError> {
+pub fn build_tree<Data>(
+    links: Vec<Link<Data>>,
+    joints: Vec<Joint>,
+) -> Result<Tree<Data>, BikeError> {
     if links.is_empty() {
         return Err(BikeError::InvalidInput(
             "tree needs at least one link".into(),
         ));
     }
 
-    let mut link_by_name: HashMap<&str, &Link> = HashMap::new();
+    let mut link_by_name: HashMap<&str, &Link<Data>> = HashMap::new();
     for link in &links {
         if link_by_name.insert(link.name(), link).is_some() {
             return Err(BikeError::InvalidInput(format!(
@@ -383,7 +406,10 @@ impl Placement {
 /// Errors when a movable joint has no value, when a value has the wrong kind or
 /// lies outside the joint's limits, and when the configuration names a joint
 /// that is fixed or not in the tree.
-pub fn place(tree: &Tree, configuration: &Configuration) -> Result<Placement, BikeError> {
+pub fn place<Data>(
+    tree: &Tree<Data>,
+    configuration: &Configuration,
+) -> Result<Placement, BikeError> {
     for name in configuration.values.keys() {
         match tree.joints().iter().find(|joint| joint.name() == name) {
             None => {
@@ -482,11 +508,12 @@ fn check_range(name: &str, value: Mm, min: Mm, max: Mm) -> Result<(), BikeError>
 }
 
 /// The pose of an attachment's frame in its own link's local space.
-fn frame_pose(tree: &Tree, attachment: &Attachment) -> Result<Pose<PartLocal>, BikeError> {
+fn frame_pose<Data>(
+    tree: &Tree<Data>,
+    attachment: &Attachment,
+) -> Result<Pose<PartLocal>, BikeError> {
     let link = tree
-        .links()
-        .iter()
-        .find(|link| link.name() == attachment.link)
+        .link(&attachment.link)
         .ok_or_else(|| BikeError::InvalidInput(format!("no link named {}", attachment.link)))?;
     link.frame(&attachment.frame)
         .map(Frame::pose)
@@ -644,7 +671,7 @@ mod tests {
     #[test]
     fn rejects_empty_names_duplicate_frames_and_inverted_limits() {
         assert!(Frame::new("", Pose::at_origin()).is_err());
-        assert!(Link::new("", vec![]).is_err());
+        assert!(Link::<()>::new("", vec![]).is_err());
         assert!(
             Link::new(
                 "dup",
@@ -673,7 +700,7 @@ mod tests {
 
     #[test]
     fn rejects_empty_tree_and_two_base_links() {
-        assert!(build_tree(vec![], vec![]).is_err());
+        assert!(build_tree::<()>(vec![], vec![]).is_err());
 
         let links = vec![link("a", &[]), link("b", &[])];
         let err = build_tree(links, vec![]).unwrap_err();

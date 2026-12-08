@@ -4,7 +4,7 @@
 mod common;
 
 use bikegeo_core::assembly::{
-    BikeTree, Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree,
+    Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree, feature_frame_name,
     place_on_ground,
 };
 use bikegeo_core::bike::{Frameset, RearAssembly};
@@ -15,7 +15,7 @@ use bikegeo_core::parts::{
 };
 use bikegeo_core::provenance::Sourced;
 use bikegeo_core::standards::Steerer;
-use bikegeo_core::tree::{Configuration, JointValue, place};
+use bikegeo_core::tree::{Configuration, JointValue, Tree, place};
 use bikegeo_core::units::{Deg, Mm};
 
 fn assert_point_near<Space>(actual: Point<Space>, expected: Point<Space>) {
@@ -83,7 +83,7 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
     )
     .expect("frame, cup and fork form a valid tree");
 
-    let placement = place(tree.tree(), &Configuration::default()).expect("placement succeeds");
+    let placement = place(&tree, &Configuration::default()).expect("placement succeeds");
 
     // The cup's head tube seat lands on the frame's head tube bottom.
     let cup_in_frame = placement.link_in_base("lower_cup").expect("cup is placed");
@@ -119,7 +119,7 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
     }
 }
 
-fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (BikeTree, Frameset) {
+fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (Tree<FeatureKind>, Frameset) {
     let frame = common::frame(common::assumed_chart(420.0, 610.0, 71.0, 73.0));
     let cup = frame.default_lower_cup();
     let fork = Fork::rigid(
@@ -161,12 +161,7 @@ fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (BikeTree, Frameset) {
     ];
     for (name, parent, axle, radius) in wheels {
         let spec = WheelSpec::new(Sourced::assumed(radius)).expect("positive radius");
-        let features = wheel::features(&spec);
-        assert_eq!(
-            features.get(F::WheelHub).kind,
-            FeatureKind::WheelHub { radius }
-        );
-        links.push(link(name, features));
+        links.push(link(name, wheel::features(&spec)));
         connections.push(fixed(
             name,
             attachment(parent, axle),
@@ -182,7 +177,7 @@ fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (BikeTree, Frameset) {
 #[test]
 fn each_wheel_hub_lands_on_its_own_axle() {
     let (tree, frameset) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
-    let placement = place(tree.tree(), &Configuration::default()).expect("placement succeeds");
+    let placement = place(&tree, &Configuration::default()).expect("placement succeeds");
 
     let fork_in_base = placement.link_in_base("fork").expect("fork is placed");
     let front_axle_in_fork = fork::features(&frameset.fork().spec())
@@ -195,6 +190,19 @@ fn each_wheel_hub_lands_on_its_own_axle() {
     ] {
         let wheel_in_base = placement.link_in_base(name).expect("wheel is placed");
         assert_point_near(wheel_in_base.apply_point(Point::origin()), axle_in_base);
+    }
+}
+
+#[test]
+fn frames_preserve_bike_feature_metadata() {
+    let (tree, frameset) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
+    let frame_features = frame::features(&frameset.frame().spec());
+    let link = tree.link("frame").expect("frame link is present");
+    for feature in frame_features.iter() {
+        let frame = link
+            .frame(feature_frame_name(feature.name))
+            .expect("bike feature is present in the tree");
+        assert_eq!(frame.data(), &feature.kind);
     }
 }
 
@@ -315,11 +323,11 @@ fn seatpost_insertion_matches_the_rear_assembly() {
     .expect("frame and post form a valid tree");
 
     assert_eq!(
-        tree.tree().slide_limits("seat_insertion"),
+        tree.slide_limits("seat_insertion"),
         Some((Mm::from_const(120.0), Mm::from_const(270.0)))
     );
     assert_eq!(
-        tree.tree().slide_limits("seat_insertion"),
+        tree.slide_limits("seat_insertion"),
         Some(rear.insertion_slide().range())
     );
 
@@ -334,7 +342,7 @@ fn seatpost_insertion_matches_the_rear_assembly() {
             JointValue::Distance(Mm::try_new(insertion).unwrap()),
         )])
         .expect("configuration is valid");
-        let placement = place(tree.tree(), &configuration).expect("placement succeeds");
+        let placement = place(&tree, &configuration).expect("placement succeeds");
         let post_in_frame = placement.link_in_base("seatpost").expect("post is placed");
         let rear_placement = rear
             .place(
@@ -433,10 +441,7 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
     assert_ne!(tilt, Deg::ZERO);
     let insertion = Mm::from_const(200.0);
     let (rear_min, rear_max) = rear.rail_slide().range();
-    assert_eq!(
-        tree.tree().slide_limits("rail_offset"),
-        Some((rear_min, rear_max))
-    );
+    assert_eq!(tree.slide_limits("rail_offset"), Some((rear_min, rear_max)));
     for offset in [rear_min, Mm::from_const(2.0), rear_max] {
         let configuration = Configuration::new(vec![
             ("seat_insertion".into(), JointValue::Distance(insertion)),
@@ -444,7 +449,7 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
             ("rail_offset".into(), JointValue::Distance(offset)),
         ])
         .expect("configuration is valid");
-        let placement = place(tree.tree(), &configuration).expect("placement succeeds");
+        let placement = place(&tree, &configuration).expect("placement succeeds");
         let saddle_in_frame = placement.link_in_base("saddle").expect("saddle is placed");
         let legacy = rear
             .place(&dynamic_frameset, insertion, offset)

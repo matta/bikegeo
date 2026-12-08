@@ -2,11 +2,12 @@
 
 use std::fmt::Write;
 
+use bikegeo_core::assembly::GroundPlacement;
 use bikegeo_core::features::{FeatureKind, Features};
-use bikegeo_core::geometry::{DynamicWorld, Point};
+use bikegeo_core::geometry::{DynamicWorld, PartLocal, Point, Transform};
 use bikegeo_core::scene::{OverlayScene, SagSensitivityScene};
 use bikegeo_core::tree::{Placement, Tree};
-use bikegeo_core::units::BrpAngle;
+use bikegeo_core::units::{BrpAngle, Mm};
 
 /// Shared color scheme for every generated SVG so plots, feature views, and
 /// placement diagrams use one consistent palette and neutral hierarchy.
@@ -1031,11 +1032,49 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
 /// non-zero joint displacements (such as prismatic slides), short heading
 /// arrows for every placed frame's `+X`, and a dedicated right-hand callout
 /// column with leader lines so labels never overlap the geometry.
-pub fn render_tree_placement(
+pub fn render_tree_placement<Data>(
     title: &str,
     subtitle: &str,
-    tree: &Tree,
+    tree: &Tree<Data>,
     placement: &Placement,
+) -> String {
+    render_placed_frames(
+        title,
+        subtitle,
+        tree,
+        |link| placement.link_in_base(link),
+        |_| None,
+        None,
+    )
+}
+
+/// Draws the leveled frames, tire outlines, and their contacts with the ground.
+pub fn render_ground_placement<W>(
+    title: &str,
+    subtitle: &str,
+    tree: &Tree<FeatureKind>,
+    placement: &GroundPlacement<W>,
+) -> String {
+    render_placed_frames(
+        title,
+        subtitle,
+        tree,
+        |link| placement.link_in_world(link),
+        |kind| match *kind {
+            FeatureKind::WheelHub { radius } => Some(radius),
+            _ => None,
+        },
+        Some([placement.rear_tire_contact, placement.front_tire_contact]),
+    )
+}
+
+fn render_placed_frames<Data, Space>(
+    title: &str,
+    subtitle: &str,
+    tree: &Tree<Data>,
+    link_transform: impl Fn(&str) -> Option<Transform<PartLocal, Space>>,
+    tire_radius: impl Fn(&Data) -> Option<Mm>,
+    ground_contacts: Option<[Point<Space>; 2]>,
 ) -> String {
     const WIDTH: f64 = 1060.0;
     const HEIGHT: f64 = 620.0;
@@ -1049,16 +1088,21 @@ pub fn render_tree_placement(
     const AXIS_PX: f64 = 42.0;
 
     let (mut min_x, mut max_x, mut min_y, mut max_y) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
-    for link in tree.links() {
-        let Some(link_in_base) = placement.link_in_base(link.name()) else {
+    let mut tires = Vec::new();
+    for (link_idx, link) in tree.links().iter().enumerate() {
+        let Some(link_in_view) = link_transform(link.name()) else {
             continue;
         };
         for frame in link.frames() {
-            let p = link_in_base.apply_pose(frame.pose()).origin();
-            min_x = min_x.min(p.x().value());
-            max_x = max_x.max(p.x().value());
-            min_y = min_y.min(p.y().value());
-            max_y = max_y.max(p.y().value());
+            let center = link_in_view.apply_point(frame.pose().origin());
+            let radius = tire_radius(frame.data()).map(Mm::value).unwrap_or(0.0);
+            min_x = min_x.min(center.x().value() - radius);
+            max_x = max_x.max(center.x().value() + radius);
+            min_y = min_y.min(center.y().value() - radius);
+            max_y = max_y.max(center.y().value() + radius);
+            if radius > 0.0 {
+                tires.push((center, radius, palette_color(link_idx)));
+            }
         }
     }
     let vp = Viewport::from_bounds(
@@ -1104,7 +1148,40 @@ pub fn render_tree_placement(
         colors::GRID_LINE
     );
 
-    // Base link origin axes.
+    if let Some([rear, front]) = ground_contacts {
+        let ground_height = rear.y().value();
+        let (left, ground_y) = vp.px_xy(min_x, ground_height);
+        let (right, _) = vp.px_xy(max_x, ground_height);
+        let _ = writeln!(
+            svg,
+            r##"  <line x1="{left:.2}" y1="{ground_y:.2}" x2="{right:.2}" y2="{ground_y:.2}" stroke="{}" stroke-width="1.5"/>"##,
+            colors::STROKE_SECONDARY
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{left:.2}" y="{:.2}" font-size="11" fill="{}">ground (y = {ground_height:.1} mm)</text>"##,
+            ground_y + 15.0,
+            colors::INK_BODY
+        );
+        for contact in [rear, front] {
+            let (px, py) = vp.px_xy(contact.x().value(), contact.y().value());
+            let _ = writeln!(
+                svg,
+                r##"  <circle cx="{px:.2}" cy="{py:.2}" r="4" fill="{}"/>"##,
+                colors::INK_BODY
+            );
+        }
+    }
+    for (hub, radius, color) in tires {
+        let (px, py) = vp.px_xy(hub.x().value(), hub.y().value());
+        let _ = writeln!(
+            svg,
+            r##"  <circle cx="{px:.2}" cy="{py:.2}" r="{:.2}" fill="none" stroke="{color}" stroke-width="1.8"/>"##,
+            radius * vp.scale
+        );
+    }
+
+    // Coordinate axes at the BB shell or sub-tree origin.
     let (ox, oy) = vp.px_xy(0.0, 0.0);
     for (dx, dy, label, color) in [
         (1.0, 0.0, "+X", colors::AXIS_X),
@@ -1126,16 +1203,14 @@ pub fn render_tree_placement(
     // Dashed connectors across joints whose parent and child frames are displaced (slides).
     for joint in tree.joints() {
         let (Some(parent_tf), Some(child_tf)) = (
-            placement.link_in_base(&joint.parent().link),
-            placement.link_in_base(&joint.child().link),
+            link_transform(&joint.parent().link),
+            link_transform(&joint.child().link),
         ) else {
             continue;
         };
         let (Some(parent_link), Some(child_link)) = (
-            tree.links()
-                .iter()
-                .find(|l| l.name() == joint.parent().link),
-            tree.links().iter().find(|l| l.name() == joint.child().link),
+            tree.link(&joint.parent().link),
+            tree.link(&joint.child().link),
         ) else {
             continue;
         };
@@ -1169,12 +1244,12 @@ pub fn render_tree_placement(
 
     // Collect callouts first so we can draw subtle leader lines behind the geometry.
     for (link_idx, link) in tree.links().iter().enumerate() {
-        let Some(link_in_base) = placement.link_in_base(link.name()) else {
+        let Some(link_in_view) = link_transform(link.name()) else {
             continue;
         };
         let color = palette_color(link_idx);
         for frame in link.frames() {
-            let pose = link_in_base.apply_pose(frame.pose());
+            let pose = link_in_view.apply_pose(frame.pose());
             let p = pose.origin();
             let (px, py) = vp.px_xy(p.x().value(), p.y().value());
             callouts.push(Callout {
@@ -1216,7 +1291,7 @@ pub fn render_tree_placement(
 
     // Draw link skeletons, heading arrows, and frame dots on top of leader lines.
     for (link_idx, link) in tree.links().iter().enumerate() {
-        let Some(link_in_base) = placement.link_in_base(link.name()) else {
+        let Some(link_in_view) = link_transform(link.name()) else {
             continue;
         };
         let color = palette_color(link_idx);
@@ -1224,7 +1299,7 @@ pub fn render_tree_placement(
             .frames()
             .iter()
             .map(|frame| {
-                let p = link_in_base.apply_pose(frame.pose()).origin();
+                let p = link_in_view.apply_point(frame.pose().origin());
                 let (x, y) = vp.px_xy(p.x().value(), p.y().value());
                 format!("{x:.2},{y:.2}")
             })
@@ -1238,7 +1313,7 @@ pub fn render_tree_placement(
         }
 
         for frame in link.frames() {
-            let pose = link_in_base.apply_pose(frame.pose());
+            let pose = link_in_view.apply_pose(frame.pose());
             let p = pose.origin();
             let (x, y) = vp.px_xy(p.x().value(), p.y().value());
             write_heading_arrow(

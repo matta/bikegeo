@@ -56,11 +56,13 @@ impl PartLink {
         &self.features
     }
 
-    fn to_tree_link(&self) -> Result<Link, BikeError> {
+    fn to_tree_link(&self) -> Result<Link<FeatureKind>, BikeError> {
         let frames = self
             .features
             .iter()
-            .map(|feature| Frame::new(feature_frame_name(feature.name), feature.pose))
+            .map(|feature| {
+                Frame::with_data(feature_frame_name(feature.name), feature.pose, feature.kind)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         Link::new(self.name.clone(), frames)
     }
@@ -151,30 +153,8 @@ impl Connection {
     }
 }
 
-/// A validated bike assembly. Wheel and axle data stay here so the rigid-body
-/// tree can place the same links without knowing how they contact the ground.
-#[derive(Clone, Debug)]
-pub struct BikeTree {
-    tree: Tree,
-    wheels: Vec<MountedWheel>,
-}
-
-impl BikeTree {
-    pub fn tree(&self) -> &Tree {
-        &self.tree
-    }
-}
-
-#[derive(Clone, Debug)]
-struct MountedWheel {
-    link: String,
-    axle: FeatureName,
-    hub: Point<PartLocal>,
-    radius: Mm,
-}
-
 /// Validates bike feature connections and derives each joint's motion and limits
-/// before building the underlying kinematic tree.
+/// before building a kinematic tree whose frames preserve the feature kinds.
 ///
 /// It checks how parts connect, not whether the parts themselves or the build
 /// as a whole make sense:
@@ -187,7 +167,7 @@ struct MountedWheel {
 pub fn build_bike_tree(
     links: Vec<PartLink>,
     connections: Vec<Connection>,
-) -> Result<BikeTree, BikeError> {
+) -> Result<Tree<FeatureKind>, BikeError> {
     let mut link_by_name: HashMap<&str, &PartLink> = HashMap::new();
     for link in &links {
         if link_by_name.insert(link.name(), link).is_some() {
@@ -199,7 +179,6 @@ pub fn build_bike_tree(
     }
 
     let mut joints = Vec::with_capacity(connections.len());
-    let mut wheels = Vec::new();
     for connection in &connections {
         let parent_link = link_by_name
             .get(connection.parent().link.as_str())
@@ -235,15 +214,6 @@ pub fn build_bike_tree(
         // Both features were checked to exist just above.
         let parent_kind = parent_link.features().get(connection.parent().feature).kind;
         let motion = motion_for(connection, parent_kind, child_link.features())?;
-        let child_feature = child_link.features().get(connection.child().feature);
-        if let FeatureKind::WheelHub { radius } = child_feature.kind {
-            wheels.push(MountedWheel {
-                link: child_link.name().to_owned(),
-                axle: connection.parent().feature,
-                hub: child_feature.pose.origin(),
-                radius,
-            });
-        }
         joints.push(Joint::new(
             connection.name().to_owned(),
             connection.parent().to_tree_attachment(),
@@ -256,10 +226,7 @@ pub fn build_bike_tree(
         .iter()
         .map(PartLink::to_tree_link)
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(BikeTree {
-        tree: tree::build_tree(tree_links, joints)?,
-        wheels,
-    })
+    tree::build_tree(tree_links, joints)
 }
 
 /// World placement with a common ground height for both tires. The frame base
@@ -284,12 +251,12 @@ impl<W> GroundPlacement<W> {
 /// the same horizontal ground, with the front wheel ahead. Requires exactly
 /// one wheel mounted at each named axle and enough hub separation to level them.
 pub fn place_on_ground<W: WorldSpace>(
-    bike: &BikeTree,
+    tree: &Tree<FeatureKind>,
     configuration: &Configuration,
 ) -> Result<GroundPlacement<W>, BikeError> {
-    let placement = tree::place(bike.tree(), configuration)?;
-    let (rear_hub, rear_radius) = placed_wheel(bike, &placement, FeatureName::RearAxle)?;
-    let (front_hub, front_radius) = placed_wheel(bike, &placement, FeatureName::FrontAxle)?;
+    let placement = tree::place(tree, configuration)?;
+    let (rear_hub, rear_radius) = placed_wheel(tree, &placement, FeatureName::RearAxle)?;
+    let (front_hub, front_radius) = placed_wheel(tree, &placement, FeatureName::FrontAxle)?;
     let between_hubs = front_hub - rear_hub;
     let separation = between_hubs.norm();
     let rise = front_radius.checked_sub(rear_radius)?;
@@ -326,12 +293,23 @@ pub fn place_on_ground<W: WorldSpace>(
 }
 
 fn placed_wheel(
-    bike: &BikeTree,
+    tree: &Tree<FeatureKind>,
     placement: &Placement,
     axle: FeatureName,
 ) -> Result<(Point<PartLocal>, Mm), BikeError> {
-    let mut wheels = bike.wheels.iter().filter(|wheel| wheel.axle == axle);
-    let wheel = match (wheels.next(), wheels.next()) {
+    let mut wheels = tree
+        .joints()
+        .iter()
+        .filter(|joint| joint.parent().frame == feature_frame_name(axle))
+        .filter_map(|joint| {
+            let attachment = joint.child();
+            let hub = tree.link(&attachment.link)?.frame(&attachment.frame)?;
+            match *hub.data() {
+                FeatureKind::WheelHub { radius } => Some((&attachment.link, hub, radius)),
+                _ => None,
+            }
+        });
+    let (link, hub, radius) = match (wheels.next(), wheels.next()) {
         (Some(wheel), None) => wheel,
         _ => {
             return Err(BikeError::InvalidInput(format!(
@@ -339,10 +317,10 @@ fn placed_wheel(
             )));
         }
     };
-    let wheel_in_base = placement.link_in_base(&wheel.link).ok_or_else(|| {
-        BikeError::InvalidInput(format!("wheel {} is missing from placement", wheel.link))
+    let wheel_in_base = placement.link_in_base(link).ok_or_else(|| {
+        BikeError::InvalidInput(format!("wheel {link} is missing from placement"))
     })?;
-    Ok((wheel_in_base.apply_point(wheel.hub), wheel.radius))
+    Ok((wheel_in_base.apply_point(hub.pose().origin()), radius))
 }
 
 /// Translates a bike feature pair into a generic kinematic [`JointMotion`].
@@ -559,7 +537,10 @@ mod tests {
             .expect("test joint is valid")
     }
 
-    fn cup_in_frame(bore: LowerBore, standard: LowerCupStandard) -> Result<BikeTree, BikeError> {
+    fn cup_in_frame(
+        bore: LowerBore,
+        standard: LowerCupStandard,
+    ) -> Result<Tree<FeatureKind>, BikeError> {
         build_bike_tree(
             vec![
                 part_link(
@@ -585,7 +566,10 @@ mod tests {
         )
     }
 
-    fn fork_in_cup(standard: LowerCupStandard, steerer: Steerer) -> Result<BikeTree, BikeError> {
+    fn fork_in_cup(
+        standard: LowerCupStandard,
+        steerer: Steerer,
+    ) -> Result<Tree<FeatureKind>, BikeError> {
         build_bike_tree(
             vec![
                 part_link(
@@ -611,7 +595,7 @@ mod tests {
     fn seatpost_in_frame(
         frame_bore: FeatureKind,
         post_shaft: FeatureKind,
-    ) -> Result<BikeTree, BikeError> {
+    ) -> Result<Tree<FeatureKind>, BikeError> {
         build_bike_tree(
             vec![
                 part_link("frame", &[(FeatureName::Collar, frame_bore)]),
@@ -651,7 +635,6 @@ mod tests {
     fn insertion_limits_honor_the_stricter_part_at_each_end() {
         let post_limits = seatpost_in_frame(bore(80.0, 290.0), shaft(100.0, 270.0))
             .expect("ranges overlap")
-            .tree()
             .slide_limits("seat_insertion");
         assert_eq!(
             post_limits,
@@ -660,7 +643,6 @@ mod tests {
 
         let frame_limits = seatpost_in_frame(bore(120.0, 250.0), shaft(100.0, 270.0))
             .expect("ranges overlap")
-            .tree()
             .slide_limits("seat_insertion");
         assert_eq!(
             frame_limits,
@@ -723,7 +705,10 @@ mod tests {
         assert!(bar.unwrap_err().to_string().contains("cannot connect"));
     }
 
-    fn post_and_clamp_head(post_length: Mm, head_length: Mm) -> Result<BikeTree, BikeError> {
+    fn post_and_clamp_head(
+        post_length: Mm,
+        head_length: Mm,
+    ) -> Result<Tree<FeatureKind>, BikeError> {
         let links = vec![
             part_link(
                 "post",
@@ -771,7 +756,7 @@ mod tests {
     fn clamp_head_and_saddle(
         clamp_feature: FeatureName,
         clamp_length: Mm,
-    ) -> Result<BikeTree, BikeError> {
+    ) -> Result<Tree<FeatureKind>, BikeError> {
         let links = vec![
             part_link(
                 "head",
@@ -803,10 +788,7 @@ mod tests {
     fn the_clamp_may_fill_the_marked_rail_with_zero_travel() {
         let tree =
             clamp_head_and_saddle(FeatureName::SaddleRailClamp, Mm::from_const(250.0)).unwrap();
-        assert_eq!(
-            tree.tree().slide_limits("offset"),
-            Some((Mm::ZERO, Mm::ZERO))
-        );
+        assert_eq!(tree.slide_limits("offset"), Some((Mm::ZERO, Mm::ZERO)));
     }
 
     #[test]

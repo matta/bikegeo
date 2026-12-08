@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="620" viewBox="0 0 1060 620" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <rect width="1060" height="620" fill="#ffffff"/>
+  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Seven Rev 2 frameset on mixed wheels</text>
+  <text x="40" y="54" font-size="12" fill="#4b5563">Static · tire radii 350 mm rear / 372.5 mm front · BB shell at origin</text>
+  <line x1="674.00" y1="74.00" x2="674.00" y2="564.00" stroke="#e5e7eb" stroke-width="1"/>
+  <line x1="54.15" y1="466.51" x2="645.85" y2="466.51" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="54.15" y="481.51" font-size="11" fill="#1f2937">ground (y = -289.6 mm)</text>
+  <circle cx="164.22" cy="466.51" r="4" fill="#1f2937"/>
+  <circle cx="528.70" cy="466.51" r="4" fill="#1f2937"/>
+  <circle cx="164.22" cy="356.44" r="110.07" fill="none" stroke="#992266" stroke-width="1.8"/>
+  <circle cx="528.70" cy="349.37" r="117.15" fill="none" stroke="#004488" stroke-width="1.8"/>
+  <line x1="308.58" y1="375.45" x2="350.58" y2="375.45" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="354.58" y="371.45" font-size="11" fill="#b91c1c">+X</text>
+  <line x1="308.58" y1="375.45" x2="308.58" y2="333.45" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="312.58" y="329.45" font-size="11" fill="#15803d">+Y</text>
+  <polyline points="440.71,171.49 668.00,86.00 684.00,86.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="453.01,201.45 668.00,120.00 684.00,120.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="453.01,201.45 668.00,154.00 684.00,154.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="454.45,204.94 668.00,188.00 684.00,188.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="454.45,204.94 668.00,222.00 684.00,222.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="256.03,225.58 668.00,256.00 684.00,256.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="528.70,349.37 668.00,290.00 684.00,290.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="528.70,349.37 668.00,324.00 684.00,324.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="164.22,356.44 668.00,358.00 684.00,358.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="164.22,356.44 668.00,392.00 684.00,392.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="308.58,375.45 668.00,426.00 684.00,426.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="164.22,356.44 308.58,375.45 256.03,225.58 440.71,171.49 453.01,201.45" fill="none" stroke="#004488" stroke-width="2.2" stroke-opacity="0.45"/>
+  <line x1="164.22" y1="356.44" x2="175.71" y2="355.98" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="182.21,355.71 175.84,359.17 175.58,352.78" fill="#004488"/>
+  <circle cx="164.22" cy="356.44" r="3.5" fill="#004488"/>
+  <line x1="308.58" y1="375.45" x2="304.78" y2="364.60" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="302.63,358.46 307.80,363.54 301.76,365.66" fill="#004488"/>
+  <circle cx="308.58" cy="375.45" r="3.5" fill="#004488"/>
+  <line x1="256.03" y1="225.58" x2="252.23" y2="214.73" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="250.08,208.60 255.25,213.67 249.21,215.79" fill="#004488"/>
+  <circle cx="256.03" cy="225.58" r="3.5" fill="#004488"/>
+  <line x1="440.71" y1="171.49" x2="436.34" y2="160.85" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="433.87,154.84 439.30,159.64 433.38,162.07" fill="#004488"/>
+  <circle cx="440.71" cy="171.49" r="3.5" fill="#004488"/>
+  <line x1="453.01" y1="201.45" x2="457.38" y2="212.09" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="459.85,218.10 454.42,213.31 460.34,210.88" fill="#004488"/>
+  <circle cx="453.01" cy="201.45" r="3.5" fill="#004488"/>
+  <polyline points="453.01,201.45 454.45,204.94" fill="none" stroke="#b84a00" stroke-width="2.2" stroke-opacity="0.45"/>
+  <line x1="453.01" y1="201.45" x2="457.38" y2="212.09" stroke="#b84a00" stroke-width="1.8"/>
+  <polygon points="459.85,218.10 454.42,213.31 460.34,210.88" fill="#b84a00"/>
+  <circle cx="453.01" cy="201.45" r="3.5" fill="#b84a00"/>
+  <line x1="454.45" y1="204.94" x2="458.81" y2="215.58" stroke="#b84a00" stroke-width="1.8"/>
+  <polygon points="461.28,221.60 455.85,216.80 461.77,214.37" fill="#b84a00"/>
+  <circle cx="454.45" cy="204.94" r="3.5" fill="#b84a00"/>
+  <polyline points="454.45,204.94 528.70,349.37" fill="none" stroke="#008060" stroke-width="2.2" stroke-opacity="0.45"/>
+  <line x1="454.45" y1="204.94" x2="458.81" y2="215.58" stroke="#008060" stroke-width="1.8"/>
+  <polygon points="461.28,221.60 455.85,216.80 461.77,214.37" fill="#008060"/>
+  <circle cx="454.45" cy="204.94" r="3.5" fill="#008060"/>
+  <line x1="528.70" y1="349.37" x2="533.07" y2="360.00" stroke="#008060" stroke-width="1.8"/>
+  <polygon points="535.54,366.02 530.11,361.22 536.03,358.79" fill="#008060"/>
+  <circle cx="528.70" cy="349.37" r="3.5" fill="#008060"/>
+  <line x1="164.22" y1="356.44" x2="175.71" y2="355.98" stroke="#992266" stroke-width="1.8"/>
+  <polygon points="182.21,355.71 175.84,359.17 175.58,352.78" fill="#992266"/>
+  <circle cx="164.22" cy="356.44" r="3.5" fill="#992266"/>
+  <line x1="528.70" y1="349.37" x2="533.07" y2="360.00" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="535.54,366.02 530.11,361.22 536.03,358.79" fill="#004488"/>
+  <circle cx="528.70" cy="349.37" r="3.5" fill="#004488"/>
+  <text x="690.00" y="89.00" font-size="11" font-weight="600" fill="#004488">frame.head_tube_top</text>
+  <text x="690.00" y="101.00" font-size="10" fill="#4b5563">(420.1, 648.6) · 112.3°</text>
+  <text x="690.00" y="123.00" font-size="11" font-weight="600" fill="#004488">frame.head_tube_bottom</text>
+  <text x="690.00" y="135.00" font-size="10" fill="#4b5563">(459.3, 553.3) · 292.3°</text>
+  <text x="690.00" y="157.00" font-size="11" font-weight="600" fill="#b84a00">lower_cup.lower_cup_head_tube_seat</text>
+  <text x="690.00" y="169.00" font-size="10" fill="#4b5563">(459.3, 553.3) · 292.3°</text>
+  <text x="690.00" y="191.00" font-size="11" font-weight="600" fill="#b84a00">lower_cup.lower_cup_crown_race_seat</text>
+  <text x="690.00" y="203.00" font-size="10" fill="#4b5563">(463.8, 542.2) · 292.3°</text>
+  <text x="690.00" y="225.00" font-size="11" font-weight="600" fill="#008060">fork.crown_race</text>
+  <text x="690.00" y="237.00" font-size="10" fill="#4b5563">(463.8, 542.2) · 292.3°</text>
+  <text x="690.00" y="259.00" font-size="11" font-weight="600" fill="#004488">frame.collar</text>
+  <text x="690.00" y="271.00" font-size="10" fill="#4b5563">(-167.1, 476.6) · 109.3°</text>
+  <text x="690.00" y="293.00" font-size="11" font-weight="600" fill="#008060">fork.front_axle</text>
+  <text x="690.00" y="305.00" font-size="10" fill="#4b5563">(699.9, 82.9) · 292.3°</text>
+  <text x="690.00" y="327.00" font-size="11" font-weight="600" fill="#004488">front_wheel.wheel_hub</text>
+  <text x="690.00" y="339.00" font-size="10" fill="#4b5563">(699.9, 82.9) · 292.3°</text>
+  <text x="690.00" y="361.00" font-size="11" font-weight="600" fill="#004488">frame.rear_axle</text>
+  <text x="690.00" y="373.00" font-size="10" fill="#4b5563">(-459.0, 60.4) · 2.3°</text>
+  <text x="690.00" y="395.00" font-size="11" font-weight="600" fill="#992266">rear_wheel.wheel_hub</text>
+  <text x="690.00" y="407.00" font-size="10" fill="#4b5563">(-459.0, 60.4) · 2.3°</text>
+  <text x="690.00" y="429.00" font-size="11" font-weight="600" fill="#004488">frame.seat_tube_axis</text>
+  <text x="690.00" y="441.00" font-size="10" fill="#4b5563">(0.0, 0.0) · 109.3°</text>
+  <rect x="40.00" y="589.00" width="12" height="10" fill="#004488"/>
+  <text x="57.00" y="598.00" font-size="11" fill="#1f2937">frame (base)</text>
+  <rect x="162.40" y="589.00" width="12" height="10" fill="#b84a00"/>
+  <text x="179.40" y="598.00" font-size="11" fill="#1f2937">lower_cup</text>
+  <rect x="263.20" y="589.00" width="12" height="10" fill="#008060"/>
+  <text x="280.20" y="598.00" font-size="11" fill="#1f2937">fork</text>
+  <rect x="328.00" y="589.00" width="12" height="10" fill="#992266"/>
+  <text x="345.00" y="598.00" font-size="11" fill="#1f2937">rear_wheel</text>
+  <rect x="436.00" y="589.00" width="12" height="10" fill="#004488"/>
+  <text x="453.00" y="598.00" font-size="11" fill="#1f2937">front_wheel</text>
+</svg>
