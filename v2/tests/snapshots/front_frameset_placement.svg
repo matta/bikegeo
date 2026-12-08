@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="620" viewBox="0 0 1060 620" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <rect width="1060" height="620" fill="#ffffff"/>
+  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Front frameset placement (Seven Rev 2 + lower cup + SID 110)</text>
+  <text x="40" y="54" font-size="12" fill="#4b5563">Base frame: frame (BB at origin) · Units: mm · arrows show each frame&apos;s +X heading</text>
+  <line x1="674.00" y1="74.00" x2="674.00" y2="564.00" stroke="#e5e7eb" stroke-width="1"/>
+  <line x1="288.81" y1="475.62" x2="330.81" y2="475.62" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="334.81" y="471.62" font-size="11" fill="#b91c1c">+X</text>
+  <line x1="288.81" y1="475.62" x2="288.81" y2="433.62" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="292.81" y="429.62" font-size="11" fill="#15803d">+Y</text>
+  <polyline points="510.26,162.38 668.00,86.00 684.00,86.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="527.74,210.43 668.00,120.00 684.00,120.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="527.74,210.43 668.00,154.00 684.00,154.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="529.78,216.02 668.00,188.00 684.00,188.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="529.78,216.02 668.00,222.00 684.00,222.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="215.52,235.88 668.00,256.00 684.00,256.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="62.34,436.40 668.00,290.00 684.00,290.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="637.66,448.56 668.00,324.00 684.00,324.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="288.81,475.62 668.00,358.00 684.00,358.00" fill="none" stroke="#d1d5db" stroke-width="1"/>
+  <polyline points="62.34,436.40 288.81,475.62 215.52,235.88 510.26,162.38 527.74,210.43" fill="none" stroke="#004488" stroke-width="2.2" stroke-opacity="0.45"/>
+  <line x1="62.34" y1="436.40" x2="73.84" y2="436.40" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="80.34,436.40 73.84,439.60 73.84,433.20" fill="#004488"/>
+  <circle cx="62.34" cy="436.40" r="3.5" fill="#004488"/>
+  <line x1="288.81" y1="475.62" x2="285.45" y2="464.62" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="283.55,458.41 288.51,463.69 282.39,465.56" fill="#004488"/>
+  <circle cx="288.81" cy="475.62" r="3.5" fill="#004488"/>
+  <line x1="215.52" y1="235.88" x2="212.15" y2="224.88" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="210.25,218.67 215.21,223.95 209.09,225.82" fill="#004488"/>
+  <circle cx="215.52" cy="235.88" r="3.5" fill="#004488"/>
+  <line x1="510.26" y1="162.38" x2="506.32" y2="151.57" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="504.10,145.47 509.33,150.48 503.32,152.67" fill="#004488"/>
+  <circle cx="510.26" cy="162.38" r="3.5" fill="#004488"/>
+  <line x1="527.74" y1="210.43" x2="531.68" y2="221.23" stroke="#004488" stroke-width="1.8"/>
+  <polygon points="533.90,227.34 528.67,222.33 534.68,220.14" fill="#004488"/>
+  <circle cx="527.74" cy="210.43" r="3.5" fill="#004488"/>
+  <polyline points="527.74,210.43 529.78,216.02" fill="none" stroke="#b84a00" stroke-width="2.2" stroke-opacity="0.45"/>
+  <line x1="527.74" y1="210.43" x2="531.68" y2="221.23" stroke="#b84a00" stroke-width="1.8"/>
+  <polygon points="533.90,227.34 528.67,222.33 534.68,220.14" fill="#b84a00"/>
+  <circle cx="527.74" cy="210.43" r="3.5" fill="#b84a00"/>
+  <line x1="529.78" y1="216.02" x2="533.71" y2="226.83" stroke="#b84a00" stroke-width="1.8"/>
+  <polygon points="535.94,232.94 530.71,227.93 536.72,225.74" fill="#b84a00"/>
+  <circle cx="529.78" cy="216.02" r="3.5" fill="#b84a00"/>
+  <polyline points="529.78,216.02 637.66,448.56" fill="none" stroke="#008060" stroke-width="2.2" stroke-opacity="0.45"/>
+  <line x1="529.78" y1="216.02" x2="533.71" y2="226.83" stroke="#008060" stroke-width="1.8"/>
+  <polygon points="535.94,232.94 530.71,227.93 536.72,225.74" fill="#008060"/>
+  <circle cx="529.78" cy="216.02" r="3.5" fill="#008060"/>
+  <line x1="637.66" y1="448.56" x2="641.59" y2="459.37" stroke="#008060" stroke-width="1.8"/>
+  <polygon points="643.82,465.47 638.59,460.46 644.60,458.27" fill="#008060"/>
+  <circle cx="637.66" cy="448.56" r="3.5" fill="#008060"/>
+  <text x="690.00" y="89.00" font-size="11" font-weight="600" fill="#004488">frame.head_tube_top</text>
+  <text x="690.00" y="101.00" font-size="10" fill="#4b5563">(446.1, 631.0) · 110.0°</text>
+  <text x="690.00" y="123.00" font-size="11" font-weight="600" fill="#004488">frame.head_tube_bottom</text>
+  <text x="690.00" y="135.00" font-size="10" fill="#4b5563">(481.3, 534.2) · 290.0°</text>
+  <text x="690.00" y="157.00" font-size="11" font-weight="600" fill="#b84a00">lower_cup.lower_cup_head_tube_seat</text>
+  <text x="690.00" y="169.00" font-size="10" fill="#4b5563">(481.3, 534.2) · 290.0°</text>
+  <text x="690.00" y="191.00" font-size="11" font-weight="600" fill="#b84a00">lower_cup.lower_cup_crown_race_seat</text>
+  <text x="690.00" y="203.00" font-size="10" fill="#4b5563">(485.4, 522.9) · 290.0°</text>
+  <text x="690.00" y="225.00" font-size="11" font-weight="600" fill="#008060">fork.crown_race</text>
+  <text x="690.00" y="237.00" font-size="10" fill="#4b5563">(485.4, 522.9) · 290.0°</text>
+  <text x="690.00" y="259.00" font-size="11" font-weight="600" fill="#004488">frame.collar</text>
+  <text x="690.00" y="271.00" font-size="10" fill="#4b5563">(-147.6, 482.9) · 107.0°</text>
+  <text x="690.00" y="293.00" font-size="11" font-weight="600" fill="#004488">frame.rear_axle</text>
+  <text x="690.00" y="305.00" font-size="10" fill="#4b5563">(-456.2, 79.0) · 0.0°</text>
+  <text x="690.00" y="327.00" font-size="11" font-weight="600" fill="#008060">fork.front_axle</text>
+  <text x="690.00" y="339.00" font-size="10" fill="#4b5563">(702.7, 54.5) · 290.0°</text>
+  <text x="690.00" y="361.00" font-size="11" font-weight="600" fill="#004488">frame.seat_tube_axis</text>
+  <text x="690.00" y="373.00" font-size="10" fill="#4b5563">(0.0, 0.0) · 107.0°</text>
+  <rect x="40.00" y="589.00" width="12" height="10" fill="#004488"/>
+  <text x="57.00" y="598.00" font-size="11" fill="#1f2937">frame (base)</text>
+  <rect x="162.40" y="589.00" width="12" height="10" fill="#b84a00"/>
+  <text x="179.40" y="598.00" font-size="11" fill="#1f2937">lower_cup</text>
+  <rect x="263.20" y="589.00" width="12" height="10" fill="#008060"/>
+  <text x="280.20" y="598.00" font-size="11" fill="#1f2937">fork</text>
+</svg>

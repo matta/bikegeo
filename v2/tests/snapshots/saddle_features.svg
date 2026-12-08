@@ -2,20 +2,23 @@
   <rect width="900" height="480" fill="#ffffff"/>
   <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">SQlab 610 Ergolux Active 2.1 saddle (catalog)</text>
   <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>
-  <line x1="305.41" y1="339.09" x2="359.41" y2="339.09" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="363.41" y="335.09" font-size="11" fill="#b91c1c">+X</text>
-  <line x1="305.41" y1="339.09" x2="305.41" y2="285.09" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="309.41" y="281.09" font-size="11" fill="#15803d">+Y</text>
-  <line x1="305.41" y1="339.09" x2="341.41" y2="339.09" stroke="#1f2937" stroke-width="2"/>
-  <circle cx="305.41" cy="339.09" r="4" fill="#1f77b4"/>
+  <line x1="305.41" y1="339.09" x2="353.41" y2="339.09" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="357.41" y="335.09" font-size="11" fill="#b91c1c">+X</text>
+  <line x1="305.41" y1="339.09" x2="305.41" y2="291.09" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="309.41" y="287.09" font-size="11" fill="#15803d">+Y</text>
+  <line x1="305.41" y1="339.09" x2="316.91" y2="339.09" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="323.41,339.09 316.91,342.29 316.91,335.89" fill="#1f2937"/>
+  <circle cx="305.41" cy="339.09" r="3.5" fill="#004488"/>
   <text x="313.41" y="355.09" font-size="12" font-weight="600" fill="#111827">SaddleRails</text>
   <text x="313.41" y="369.09" font-size="11" fill="#4b5563">saddle rails, 60 mm · (0.0, 0.0) · 0.0°</text>
-  <line x1="372.68" y1="213.80" x2="408.68" y2="213.80" stroke="#1f2937" stroke-width="2"/>
-  <circle cx="372.68" cy="213.80" r="4" fill="#1f77b4"/>
+  <line x1="372.68" y1="213.80" x2="384.18" y2="213.80" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="390.68,213.80 384.18,217.00 384.18,210.60" fill="#1f2937"/>
+  <circle cx="372.68" cy="213.80" r="3.5" fill="#004488"/>
   <text x="380.68" y="229.80" font-size="12" font-weight="600" fill="#111827">Brp</text>
   <text x="380.68" y="243.80" font-size="11" fill="#4b5563">landmark · (20.0, 37.2) · 0.0°</text>
-  <line x1="147.32" y1="170.91" x2="183.32" y2="170.91" stroke="#1f2937" stroke-width="2"/>
-  <circle cx="147.32" cy="170.91" r="4" fill="#1f77b4"/>
+  <line x1="147.32" y1="170.91" x2="158.82" y2="170.91" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="165.32,170.91 158.82,174.11 158.82,167.71" fill="#1f2937"/>
+  <circle cx="147.32" cy="170.91" r="3.5" fill="#004488"/>
   <text x="155.32" y="186.91" font-size="12" font-weight="600" fill="#111827">SitBones</text>
   <text x="155.32" y="200.91" font-size="11" fill="#4b5563">landmark · (-47.0, 50.0) · 0.0°</text>
 </svg>

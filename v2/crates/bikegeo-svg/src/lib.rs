@@ -5,12 +5,49 @@ use std::fmt::Write;
 use bikegeo_core::features::{FeatureKind, Features};
 use bikegeo_core::geometry::{DynamicWorld, Point};
 use bikegeo_core::scene::{OverlayScene, SagSensitivityScene};
+use bikegeo_core::tree::{Placement, Tree};
 use bikegeo_core::units::BrpAngle;
 
-const PALETTE: [&str; 4] = ["#1f77b4", "#d95f02", "#1b9e77", "#7570b3"];
+/// Shared color scheme for every generated SVG so plots, feature views, and
+/// placement diagrams use one consistent palette and neutral hierarchy.
+///
+/// Every text, series, and accent color meets WCAG 2.1 AA (≥ 4.5:1) against
+/// both `CANVAS_BG` and `PLOT_BG`, `STROKE_SUBTLE` meets WCAG 2.1 non-text
+/// contrast (≥ 3.0:1), and `PALETTE` is verified in unit tests for pairwise
+/// separation under normal vision, deuteranopia, protanopia, and tritanopia.
+pub mod colors {
+    // Surfaces & decorative structural lines
+    pub const CANVAS_BG: &str = "#ffffff";
+    pub const PLOT_BG: &str = "#fafafa";
+    pub const GRID_LINE: &str = "#e5e7eb";
+    pub const BORDER: &str = "#d1d5db";
+    pub const LEADER_LINE: &str = "#d1d5db";
+
+    // Typography & neutral strokes (darkest to lightest; all text inks ≥ 4.5:1)
+    pub const INK_PRIMARY: &str = "#111827";
+    pub const INK_BODY: &str = "#1f2937";
+    pub const INK_LABEL: &str = "#374151";
+    pub const INK_MUTED: &str = "#4b5563";
+    pub const STROKE_SECONDARY: &str = "#6b7280";
+    /// Secondary graphical stroke (e.g. reference frame tubes): ≥ 3.0:1 on `PLOT_BG`.
+    pub const STROKE_SUBTLE: &str = "#737b87";
+
+    // Semantic accents (coordinate axes carry +X/+Y labels; uncertainty is dashed)
+    pub const AXIS_X: &str = "#b91c1c";
+    pub const AXIS_Y: &str = "#15803d";
+    pub const UNCERTAINTY: &str = "#dc2626";
+
+    // Categorical series / link palette (Okabe-Ito / Paul Tol derived; ≥ 4.5:1
+    // for text on both white and plot backgrounds, separated under CVD)
+    pub const SERIES_BLUE: &str = "#004488";
+    pub const SERIES_ORANGE: &str = "#b84a00";
+    pub const SERIES_TEAL: &str = "#008060";
+    pub const SERIES_MAGENTA: &str = "#992266";
+    pub const PALETTE: [&str; 4] = [SERIES_BLUE, SERIES_ORANGE, SERIES_TEAL, SERIES_MAGENTA];
+}
 
 fn palette_color(idx: usize) -> &'static str {
-    PALETTE[idx % PALETTE.len()]
+    colors::PALETTE[idx % colors::PALETTE.len()]
 }
 
 fn escape_xml(s: &str) -> String {
@@ -85,18 +122,21 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
     );
     let _ = writeln!(
         svg,
-        r##"  <rect width="1160" height="700" fill="#ffffff"/>"##
+        r##"  <rect width="1160" height="700" fill="{}"/>"##,
+        colors::CANVAS_BG
     );
 
     // Header
     let _ = writeln!(
         svg,
-        r##"  <text x="36" y="34" font-size="18" font-weight="700" fill="#111827">{}</text>"##,
+        r##"  <text x="36" y="34" font-size="18" font-weight="700" fill="{}">{}</text>"##,
+        colors::INK_PRIMARY,
         escape_xml(&scene.title)
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="36" y="54" font-size="12" fill="#4b5563">State: {} · Units: mm / deg · BRP height R = {:.1} mm · Target HandGrip = ({:.1}, {:.1}) mm</text>"##,
+        r##"  <text x="36" y="54" font-size="12" fill="{}">State: {} · Units: mm / deg · BRP height R = {:.1} mm · Target HandGrip = ({:.1}, {:.1}) mm</text>"##,
+        colors::INK_MUTED,
         escape_xml(scene.load_state_label),
         scene.brp_height.value(),
         scene.target_grip.x().value(),
@@ -153,26 +193,38 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
     // Panel frames & titles
     let _ = writeln!(
         svg,
-        r##"  <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" fill="#fafafa" stroke="#d1d5db"/>"##,
-        full_vp.x0, full_vp.y0, full_vp.w, full_vp.h
+        r##"  <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" fill="{}" stroke="{}"/>"##,
+        full_vp.x0,
+        full_vp.y0,
+        full_vp.w,
+        full_vp.h,
+        colors::PLOT_BG,
+        colors::BORDER
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="#374151">BB-Anchored Whole-Bike Envelope (mm from BB)</text>"##,
+        r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="{}">BB-Anchored Whole-Bike Envelope (mm from BB)</text>"##,
         full_vp.x0 + 10.0,
-        full_vp.y0 + 18.0
+        full_vp.y0 + 18.0,
+        colors::INK_LABEL
     );
 
     let _ = writeln!(
         svg,
-        r##"  <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" fill="#fafafa" stroke="#d1d5db"/>"##,
-        zoom_vp.x0, zoom_vp.y0, zoom_vp.w, zoom_vp.h
+        r##"  <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" fill="{}" stroke="{}"/>"##,
+        zoom_vp.x0,
+        zoom_vp.y0,
+        zoom_vp.w,
+        zoom_vp.h,
+        colors::PLOT_BG,
+        colors::BORDER
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="#374151">Zoomed BRP Parallelograms, Arc &amp; Trial Landmarks</text>"##,
+        r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="{}">Zoomed BRP Parallelograms, Arc &amp; Trial Landmarks</text>"##,
         zoom_vp.x0 + 10.0,
-        zoom_vp.y0 + 18.0
+        zoom_vp.y0 + 18.0,
+        colors::INK_LABEL
     );
 
     // Full-bike grid & BB origin
@@ -181,30 +233,34 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         let (x, _) = full_vp.px_xy(gx as f64, 0.0);
         let _ = writeln!(
             svg,
-            r##"    <line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{:.2}" stroke="#e5e7eb" stroke-width="1"/>"##,
+            r##"    <line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
             full_vp.y0,
-            full_vp.y0 + full_vp.h
+            full_vp.y0 + full_vp.h,
+            colors::GRID_LINE
         );
     }
     for gy in (0..=800).step_by(200) {
         let (_, y) = full_vp.px_xy(0.0, gy as f64);
         let _ = writeln!(
             svg,
-            r##"    <line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="#e5e7eb" stroke-width="1"/>"##,
+            r##"    <line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="{}" stroke-width="1"/>"##,
             full_vp.x0,
-            full_vp.x0 + full_vp.w
+            full_vp.x0 + full_vp.w,
+            colors::GRID_LINE
         );
     }
     let (bb_x, bb_y) = full_vp.px_xy(0.0, 0.0);
     let _ = writeln!(
         svg,
-        r##"    <circle cx="{bb_x:.2}" cy="{bb_y:.2}" r="4" fill="#111827"/>"##
+        r##"    <circle cx="{bb_x:.2}" cy="{bb_y:.2}" r="4" fill="{}"/>"##,
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"    <text x="{:.2}" y="{:.2}" font-size="11" fill="#111827">BB (0,0)</text>"##,
+        r##"    <text x="{:.2}" y="{:.2}" font-size="11" fill="{}">BB (0,0)</text>"##,
         bb_x + 7.0,
-        bb_y + 14.0
+        bb_y + 14.0,
+        colors::INK_PRIMARY
     );
 
     // Anchor tubes & stem reach segments & target hand oval in full view
@@ -216,7 +272,8 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
                 let (bx, by) = full_vp.px(b);
                 let _ = writeln!(
                     svg,
-                    r##"    <line x1="{ax:.2}" y1="{ay:.2}" x2="{bx:.2}" y2="{by:.2}" stroke="#9ca3af" stroke-width="2" stroke-dasharray="4 3"/>"##
+                    r##"    <line x1="{ax:.2}" y1="{ay:.2}" x2="{bx:.2}" y2="{by:.2}" stroke="{}" stroke-width="2" stroke-dasharray="4 3"/>"##,
+                    colors::STROKE_SUBTLE
                 );
             }
         }
@@ -238,23 +295,28 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
     let oval_rot_svg = -scene.grip_oval.major_axis_heading.deg().value();
     let _ = writeln!(
         svg,
-        r##"    <ellipse cx="{gx:.2}" cy="{gy:.2}" rx="{oval_rx:.2}" ry="{oval_ry:.2}" transform="rotate({oval_rot_svg:.2} {gx:.2} {gy:.2})" fill="#111827" fill-opacity="0.08" stroke="#111827" stroke-width="1.5"/>"##
+        r##"    <ellipse cx="{gx:.2}" cy="{gy:.2}" rx="{oval_rx:.2}" ry="{oval_ry:.2}" transform="rotate({oval_rot_svg:.2} {gx:.2} {gy:.2})" fill="{}" fill-opacity="0.08" stroke="{}" stroke-width="1.5"/>"##,
+        colors::INK_PRIMARY,
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"    <circle cx="{gx:.2}" cy="{gy:.2}" r="3.5" fill="#111827"/>"##
+        r##"    <circle cx="{gx:.2}" cy="{gy:.2}" r="3.5" fill="{}"/>"##,
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"    <text x="{:.2}" y="{:.2}" font-size="11" font-weight="600" fill="#111827">Target HandGrip + Oval</text>"##,
+        r##"    <text x="{:.2}" y="{:.2}" font-size="11" font-weight="600" fill="{}">Target HandGrip + Oval</text>"##,
         gx - 115.0,
-        gy - 28.0
+        gy - 28.0,
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"    <text x="{:.2}" y="{:.2}" font-size="10" fill="#374151">({:.1}, {:.1}) mm</text>"##,
+        r##"    <text x="{:.2}" y="{:.2}" font-size="10" fill="{}">({:.1}, {:.1}) mm</text>"##,
         gx - 115.0,
         gy - 15.0,
+        colors::INK_LABEL,
         scene.target_grip.x().value(),
         scene.target_grip.y().value()
     );
@@ -270,9 +332,10 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         let (x, _) = zoom_vp.px_xy(gx_mm as f64, 0.0);
         let _ = writeln!(
             svg,
-            r##"    <line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{:.2}" stroke="#e5e7eb" stroke-width="1"/>"##,
+            r##"    <line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
             zoom_vp.y0,
-            zoom_vp.y0 + zoom_vp.h
+            zoom_vp.y0 + zoom_vp.h,
+            colors::GRID_LINE
         );
     }
     let y_start = ((zoom_min_y - zoom_pad) / 10.0).floor() as i32 * 10;
@@ -281,9 +344,10 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         let (_, y) = zoom_vp.px_xy(0.0, gy_mm as f64);
         let _ = writeln!(
             svg,
-            r##"    <line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="#e5e7eb" stroke-width="1"/>"##,
+            r##"    <line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="{}" stroke-width="1"/>"##,
             zoom_vp.x0,
-            zoom_vp.x0 + zoom_vp.w
+            zoom_vp.x0 + zoom_vp.w,
+            colors::GRID_LINE
         );
     }
     draw_brp_elements(&mut svg, scene, &zoom_vp, true);
@@ -294,17 +358,19 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         let (x, _) = full_vp.px_xy(gx as f64, 0.0);
         let _ = writeln!(
             svg,
-            r##"  <text x="{x:.2}" y="{:.2}" text-anchor="middle" font-size="10" fill="#6b7280">{gx}</text>"##,
-            full_vp.y0 + full_vp.h + 15.0
+            r##"  <text x="{x:.2}" y="{:.2}" text-anchor="middle" font-size="10" fill="{}">{gx}</text>"##,
+            full_vp.y0 + full_vp.h + 15.0,
+            colors::STROKE_SECONDARY
         );
     }
     for gy in [0, 200, 400, 600, 800] {
         let (_, y) = full_vp.px_xy(0.0, gy as f64);
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="10" fill="#6b7280">{gy}</text>"##,
+            r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="10" fill="{}">{gy}</text>"##,
             full_vp.x0 - 6.0,
-            y + 3.5
+            y + 3.5,
+            colors::STROKE_SECONDARY
         );
     }
 
@@ -313,13 +379,16 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
     let leg_y = 446.0;
     let _ = writeln!(
         svg,
-        r##"  <rect x="{leg_x:.2}" y="{leg_y:.2}" width="420" height="188" fill="#ffffff" stroke="#d1d5db"/>"##
+        r##"  <rect x="{leg_x:.2}" y="{leg_y:.2}" width="420" height="188" fill="{}" stroke="{}"/>"##,
+        colors::CANVAS_BG,
+        colors::BORDER
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="700" fill="#111827">Legend</text>"##,
+        r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="700" fill="{}">Legend</text>"##,
         leg_x + 12.0,
-        leg_y + 20.0
+        leg_y + 20.0,
+        colors::INK_PRIMARY
     );
     for (idx, frame) in scene.frames.iter().enumerate() {
         let y = leg_y + 42.0 + (idx as f64) * 22.0;
@@ -332,57 +401,66 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{y:.2}" font-size="11" fill="#1f2937">{}</text>"##,
+            r##"  <text x="{:.2}" y="{y:.2}" font-size="11" fill="{}">{}</text>"##,
             leg_x + 34.0,
+            colors::INK_BODY,
             escape_xml(&frame.label)
         );
     }
     let note_y = leg_y + 46.0 + (scene.frames.len() as f64) * 22.0;
     let _ = writeln!(
         svg,
-        r##"  <line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="#111827" stroke-width="1.6" stroke-dasharray="5 3"/>"##,
+        r##"  <line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.6" stroke-dasharray="5 3"/>"##,
         leg_x + 12.0,
         note_y - 4.0,
         leg_x + 28.0,
-        note_y - 4.0
+        note_y - 4.0,
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="{:.2}" y="{note_y:.2}" font-size="11" fill="#4b5563">Constant BRP height arc (R = {:.1} mm)</text>"##,
+        r##"  <text x="{:.2}" y="{note_y:.2}" font-size="11" fill="{}">Constant BRP height arc (R = {:.1} mm)</text>"##,
         leg_x + 34.0,
+        colors::INK_MUTED,
         scene.brp_height.value()
     );
     let ell_y = note_y + 20.0;
     let _ = writeln!(
         svg,
-        r##"  <ellipse cx="{:.2}" cy="{:.2}" rx="7" ry="4" fill="none" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="3 2"/>"##,
+        r##"  <ellipse cx="{:.2}" cy="{:.2}" rx="7" ry="4" fill="none" stroke="{}" stroke-width="1.4" stroke-dasharray="3 2"/>"##,
         leg_x + 20.0,
-        ell_y - 4.0
+        ell_y - 4.0,
+        colors::UNCERTAINTY
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="{:.2}" y="{ell_y:.2}" font-size="11" fill="#4b5563">1σ / 2σ survey BRP uncertainty (±{:.2}, ±{:.2} mm)</text>"##,
+        r##"  <text x="{:.2}" y="{ell_y:.2}" font-size="11" fill="{}">1σ / 2σ survey BRP uncertainty (±{:.2}, ±{:.2} mm)</text>"##,
         leg_x + 34.0,
+        colors::INK_MUTED,
         scene.sigma_brp_x.value(),
         scene.sigma_brp_y.value()
     );
     let grip_y = ell_y + 20.0;
     let _ = writeln!(
         svg,
-        r##"  <ellipse cx="{:.2}" cy="{:.2}" rx="7" ry="4" fill="#111827" fill-opacity="0.08" stroke="#111827" stroke-width="1.3"/>"##,
+        r##"  <ellipse cx="{:.2}" cy="{:.2}" rx="7" ry="4" fill="{}" fill-opacity="0.08" stroke="{}" stroke-width="1.3"/>"##,
         leg_x + 20.0,
-        grip_y - 4.0
+        grip_y - 4.0,
+        colors::INK_PRIMARY,
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"  <circle cx="{:.2}" cy="{:.2}" r="2.2" fill="#111827"/>"##,
+        r##"  <circle cx="{:.2}" cy="{:.2}" r="2.2" fill="{}"/>"##,
         leg_x + 20.0,
-        grip_y - 4.0
+        grip_y - 4.0,
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="{:.2}" y="{grip_y:.2}" font-size="11" fill="#4b5563">Target HandGrip: ({:.1}, {:.1}) mm</text>"##,
+        r##"  <text x="{:.2}" y="{grip_y:.2}" font-size="11" fill="{}">Target HandGrip: ({:.1}, {:.1}) mm</text>"##,
         leg_x + 34.0,
+        colors::INK_MUTED,
         scene.target_grip.x().value(),
         scene.target_grip.y().value()
     );
@@ -422,8 +500,9 @@ fn draw_brp_elements(svg: &mut String, scene: &OverlayScene, vp: &Viewport, draw
     }
     let _ = writeln!(
         svg,
-        r##"    <polyline points="{}" fill="none" stroke="#111827" stroke-width="1.6" stroke-dasharray="5 3"/>"##,
-        arc_pts.join(" ")
+        r##"    <polyline points="{}" fill="none" stroke="{}" stroke-width="1.6" stroke-dasharray="5 3"/>"##,
+        arc_pts.join(" "),
+        colors::INK_PRIMARY
     );
 
     // 1σ and 2σ survey uncertainty ellipses around uncertainty_center
@@ -433,7 +512,8 @@ fn draw_brp_elements(svg: &mut String, scene: &OverlayScene, vp: &Viewport, draw
         let ry = scene.sigma_brp_y.value() * k * vp.scale;
         let _ = writeln!(
             svg,
-            r##"    <ellipse cx="{ux:.2}" cy="{uy:.2}" rx="{rx:.2}" ry="{ry:.2}" fill="none" stroke="#dc2626" stroke-opacity="{opacity}" stroke-width="1.4" stroke-dasharray="3 2"/>"##
+            r##"    <ellipse cx="{ux:.2}" cy="{uy:.2}" rx="{rx:.2}" ry="{ry:.2}" fill="none" stroke="{}" stroke-opacity="{opacity}" stroke-width="1.4" stroke-dasharray="3 2"/>"##,
+            colors::UNCERTAINTY
         );
     }
 
@@ -442,15 +522,18 @@ fn draw_brp_elements(svg: &mut String, scene: &OverlayScene, vp: &Viewport, draw
         let (lx, ly) = vp.px(lm.point);
         let _ = writeln!(
             svg,
-            r##"    <circle cx="{lx:.2}" cy="{ly:.2}" r="4.2" fill="#111827" stroke="#ffffff" stroke-width="1.2"/>"##
+            r##"    <circle cx="{lx:.2}" cy="{ly:.2}" r="4.2" fill="{}" stroke="{}" stroke-width="1.2"/>"##,
+            colors::INK_PRIMARY,
+            colors::CANVAS_BG
         );
         if draw_labels {
             let dy = if idx % 2 == 0 { -10.0 } else { 18.0 };
             let _ = writeln!(
                 svg,
-                r##"    <text x="{:.2}" y="{:.2}" font-size="11" font-weight="600" fill="#111827">{} ({:.2}°)</text>"##,
+                r##"    <text x="{:.2}" y="{:.2}" font-size="11" font-weight="600" fill="{}">{} ({:.2}°)</text>"##,
                 lx + 8.0,
                 ly + dy,
+                colors::INK_PRIMARY,
                 escape_xml(&lm.label),
                 lm.brp_angle.value()
             );
@@ -467,17 +550,20 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     );
     let _ = writeln!(
         svg,
-        r##"  <rect width="960" height="560" fill="#ffffff"/>"##
+        r##"  <rect width="960" height="560" fill="{}"/>"##,
+        colors::CANVAS_BG
     );
 
     let _ = writeln!(
         svg,
-        r##"  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">{}</text>"##,
+        r##"  <text x="40" y="34" font-size="18" font-weight="700" fill="{}">{}</text>"##,
+        colors::INK_PRIMARY,
         escape_xml(&scene.title)
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="40" y="54" font-size="12" fill="#4b5563">State: DynamicWorld · Units: mm / deg · Fixed BRP height = {:.1} mm</text>"##,
+        r##"  <text x="40" y="54" font-size="12" fill="{}">State: DynamicWorld · Units: mm / deg · Fixed BRP height = {:.1} mm</text>"##,
+        colors::INK_MUTED,
         scene.brp_height.value()
     );
 
@@ -516,7 +602,9 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
 
     let _ = writeln!(
         svg,
-        r##"  <rect x="{plot_x0:.2}" y="{plot_y0:.2}" width="{plot_w:.2}" height="{plot_h:.2}" fill="#fafafa" stroke="#d1d5db"/>"##
+        r##"  <rect x="{plot_x0:.2}" y="{plot_y0:.2}" width="{plot_w:.2}" height="{plot_h:.2}" fill="{}" stroke="{}"/>"##,
+        colors::PLOT_BG,
+        colors::BORDER
     );
 
     // Y gridlines (0.5 deg steps)
@@ -525,14 +613,16 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
         let (_, py) = to_px(min_a2c, y_tick);
         let _ = writeln!(
             svg,
-            r##"  <line x1="{plot_x0:.2}" y1="{py:.2}" x2="{:.2}" y2="{py:.2}" stroke="#e5e7eb" stroke-width="1"/>"##,
-            plot_x0 + plot_w
+            r##"  <line x1="{plot_x0:.2}" y1="{py:.2}" x2="{:.2}" y2="{py:.2}" stroke="{}" stroke-width="1"/>"##,
+            plot_x0 + plot_w,
+            colors::GRID_LINE
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="11" fill="#6b7280">{y_tick:.1}°</text>"##,
+            r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="11" fill="{}">{y_tick:.1}°</text>"##,
             plot_x0 - 8.0,
-            py + 4.0
+            py + 4.0,
+            colors::STROKE_SECONDARY
         );
         y_tick += 0.5;
     }
@@ -543,13 +633,15 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
         let (px, _) = to_px(x_tick, y_min);
         let _ = writeln!(
             svg,
-            r##"  <line x1="{px:.2}" y1="{plot_y0:.2}" x2="{px:.2}" y2="{:.2}" stroke="#e5e7eb" stroke-width="1"/>"##,
-            plot_y0 + plot_h
+            r##"  <line x1="{px:.2}" y1="{plot_y0:.2}" x2="{px:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
+            plot_y0 + plot_h,
+            colors::GRID_LINE
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{px:.2}" y="{:.2}" text-anchor="middle" font-size="11" fill="#6b7280">{x_tick:.0}</text>"##,
-            plot_y0 + plot_h + 18.0
+            r##"  <text x="{px:.2}" y="{:.2}" text-anchor="middle" font-size="11" fill="{}">{x_tick:.0}</text>"##,
+            plot_y0 + plot_h + 18.0,
+            colors::STROKE_SECONDARY
         );
         x_tick += 5.0;
     }
@@ -569,24 +661,28 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     let (_, by_lo) = to_px(min_a2c, band_lo);
     let _ = writeln!(
         svg,
-        r##"  <rect x="{plot_x0:.2}" y="{by_hi:.2}" width="{plot_w:.2}" height="{:.2}" fill="#111827" fill-opacity="0.09"/>"##,
-        (by_lo - by_hi).max(1.0)
+        r##"  <rect x="{plot_x0:.2}" y="{by_hi:.2}" width="{plot_w:.2}" height="{:.2}" fill="{}" fill-opacity="0.09"/>"##,
+        (by_lo - by_hi).max(1.0),
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"  <line x1="{plot_x0:.2}" y1="{by_lo:.2}" x2="{:.2}" y2="{by_lo:.2}" stroke="#111827" stroke-width="1.3" stroke-dasharray="4 3"/>"##,
-        plot_x0 + plot_w
+        r##"  <line x1="{plot_x0:.2}" y1="{by_lo:.2}" x2="{:.2}" y2="{by_lo:.2}" stroke="{}" stroke-width="1.3" stroke-dasharray="4 3"/>"##,
+        plot_x0 + plot_w,
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"  <line x1="{plot_x0:.2}" y1="{by_hi:.2}" x2="{:.2}" y2="{by_hi:.2}" stroke="#111827" stroke-width="1.3" stroke-dasharray="4 3"/>"##,
-        plot_x0 + plot_w
+        r##"  <line x1="{plot_x0:.2}" y1="{by_hi:.2}" x2="{:.2}" y2="{by_hi:.2}" stroke="{}" stroke-width="1.3" stroke-dasharray="4 3"/>"##,
+        plot_x0 + plot_w,
+        colors::INK_PRIMARY
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="11" font-weight="600" fill="#111827">Target band 460–455 mm ({band_lo:.2}°–{band_hi:.2}°)</text>"##,
+        r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="11" font-weight="600" fill="{}">Target band 460–455 mm ({band_lo:.2}°–{band_hi:.2}°)</text>"##,
         plot_x0 + plot_w - 8.0,
-        by_hi - 5.0
+        by_hi - 5.0,
+        colors::INK_PRIMARY
     );
 
     // Fork dynamic A2C vertical markers (greedy lane-packing avoids horizontal collisions)
@@ -602,8 +698,9 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     for (mx, label) in visible_markers {
         let _ = writeln!(
             svg,
-            r##"  <line x1="{mx:.2}" y1="{plot_y0:.2}" x2="{mx:.2}" y2="{:.2}" stroke="#6b7280" stroke-width="1.1" stroke-dasharray="3 3"/>"##,
-            plot_y0 + plot_h
+            r##"  <line x1="{mx:.2}" y1="{plot_y0:.2}" x2="{mx:.2}" y2="{:.2}" stroke="{}" stroke-width="1.1" stroke-dasharray="3 3"/>"##,
+            plot_y0 + plot_h,
+            colors::STROKE_SECONDARY
         );
         let label_x = mx + 4.0;
         let est_w = (label.chars().count() as f64) * 6.5 + 10.0;
@@ -618,7 +715,9 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
         let label_y = plot_y0 + 16.0 + (lane as f64) * 14.0;
         let _ = writeln!(
             svg,
-            r##"  <text x="{label_x:.2}" y="{label_y:.2}" font-size="10" fill="#374151" paint-order="stroke" stroke="#fafafa" stroke-width="3" stroke-linejoin="round">{}</text>"##,
+            r##"  <text x="{label_x:.2}" y="{label_y:.2}" font-size="10" fill="{}" paint-order="stroke" stroke="{}" stroke-width="3" stroke-linejoin="round">{}</text>"##,
+            colors::INK_LABEL,
+            colors::PLOT_BG,
             escape_xml(label)
         );
     }
@@ -662,13 +761,15 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     // Axis titles & legend
     let _ = writeln!(
         svg,
-        r##"  <text x="{:.2}" y="502" text-anchor="middle" font-size="12" font-weight="600" fill="#374151">Dynamic Fork Axle-to-Crown (mm)</text>"##,
-        plot_x0 + plot_w / 2.0
+        r##"  <text x="{:.2}" y="502" text-anchor="middle" font-size="12" font-weight="600" fill="{}">Dynamic Fork Axle-to-Crown (mm)</text>"##,
+        plot_x0 + plot_w / 2.0,
+        colors::INK_LABEL
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="24" y="{:.2}" text-anchor="middle" font-size="12" font-weight="600" fill="#374151" transform="rotate(-90 24 {:.2})">BRP Angle (° · slacker ↓ / steeper ↑)</text>"##,
+        r##"  <text x="24" y="{:.2}" text-anchor="middle" font-size="12" font-weight="600" fill="{}" transform="rotate(-90 24 {:.2})">BRP Angle (° · slacker ↓ / steeper ↑)</text>"##,
         plot_y0 + plot_h / 2.0,
+        colors::INK_LABEL,
         plot_y0 + plot_h / 2.0
     );
 
@@ -683,8 +784,9 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{ly:.2}" font-size="11" fill="#1f2937">{}</text>"##,
+            r##"  <text x="{:.2}" y="{ly:.2}" font-size="11" fill="{}">{}</text>"##,
             lx + 20.0,
+            colors::INK_BODY,
             escape_xml(&curve.label)
         );
     }
@@ -737,13 +839,53 @@ fn feature_kind_label(kind: FeatureKind) -> String {
     }
 }
 
+/// Draws a short pose-heading indicator (shaft + filled triangular arrowhead)
+/// starting at `(x, y)` in SVG pixel coordinates, where `heading_deg` runs
+/// counterclockwise from `+X` (math coordinates, Y up).
+fn write_heading_arrow(
+    svg: &mut String,
+    x: f64,
+    y: f64,
+    heading_deg: f64,
+    length_px: f64,
+    color: &str,
+) {
+    const HEAD_LEN: f64 = 6.5;
+    const HEAD_HALF_W: f64 = 3.2;
+
+    let rad = heading_deg.to_radians();
+    // Unit direction in SVG pixel space (+X right, +Y down).
+    let (dx, dy) = (rad.cos(), -rad.sin());
+    // Perpendicular unit vector.
+    let (px, py) = (-dy, dx);
+
+    let tip_x = x + dx * length_px;
+    let tip_y = y + dy * length_px;
+    let base_x = tip_x - dx * HEAD_LEN;
+    let base_y = tip_y - dy * HEAD_LEN;
+    let left_x = base_x + px * HEAD_HALF_W;
+    let left_y = base_y + py * HEAD_HALF_W;
+    let right_x = base_x - px * HEAD_HALF_W;
+    let right_y = base_y - py * HEAD_HALF_W;
+
+    let _ = writeln!(
+        svg,
+        r##"  <line x1="{x:.2}" y1="{y:.2}" x2="{base_x:.2}" y2="{base_y:.2}" stroke="{color}" stroke-width="1.8"/>"##
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <polygon points="{tip_x:.2},{tip_y:.2} {left_x:.2},{left_y:.2} {right_x:.2},{right_y:.2}" fill="{color}"/>"##
+    );
+}
+
 /// Renders one part's features in its own `PartLocal` space: the local axes at
 /// the origin, and each feature as a dot with a heading arrow and a label.
 pub fn render_feature_view(title: &str, features: &Features) -> String {
     const WIDTH: f64 = 900.0;
     const HEIGHT: f64 = 480.0;
     const PAD_MM: f64 = 30.0;
-    const ARROW_PX: f64 = 36.0;
+    const ARROW_PX: f64 = 18.0;
+    const AXIS_PX: f64 = 48.0;
     // Room right of the plot for the labels of the rightmost features.
     const LABEL_PX: f64 = 380.0;
 
@@ -773,22 +915,28 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
     );
     let _ = writeln!(
         svg,
-        r##"  <rect width="{WIDTH}" height="{HEIGHT}" fill="#ffffff"/>"##
+        r##"  <rect width="{WIDTH}" height="{HEIGHT}" fill="{}"/>"##,
+        colors::CANVAS_BG
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">{}</text>"##,
+        r##"  <text x="40" y="34" font-size="18" font-weight="700" fill="{}">{}</text>"##,
+        colors::INK_PRIMARY,
         escape_xml(title)
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>"##
+        r##"  <text x="40" y="54" font-size="12" fill="{}">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>"##,
+        colors::INK_MUTED
     );
 
     // Local axes at the origin.
     let (ox, oy) = vp.px_xy(0.0, 0.0);
-    for (dx, dy, label, color) in [(1.0, 0.0, "+X", "#b91c1c"), (0.0, 1.0, "+Y", "#15803d")] {
-        let (ex, ey) = (ox + dx * ARROW_PX * 1.5, oy - dy * ARROW_PX * 1.5);
+    for (dx, dy, label, color) in [
+        (1.0, 0.0, "+X", colors::AXIS_X),
+        (0.0, 1.0, "+Y", colors::AXIS_Y),
+    ] {
+        let (ex, ey) = (ox + dx * AXIS_PX, oy - dy * AXIS_PX);
         let _ = writeln!(
             svg,
             r##"  <line x1="{ox:.2}" y1="{oy:.2}" x2="{ex:.2}" y2="{ey:.2}" stroke="{color}" stroke-width="1.5" stroke-dasharray="4 3"/>"##
@@ -806,22 +954,21 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
     for f in features.iter() {
         let p = f.pose.origin();
         let (x, y) = vp.px_xy(p.x().value(), p.y().value());
+        let heading_deg = f.pose.heading().deg().value();
         let (s, c) = f.pose.heading().deg().sin_cos();
         let detail = format!(
             "{} · ({:.1}, {:.1}) · {:.1}°",
             feature_kind_label(f.kind),
             p.x().value(),
             p.y().value(),
-            f.pose.heading().deg().value()
+            heading_deg
         );
-        let (hx, hy) = (x + c * ARROW_PX, y - s * ARROW_PX);
+        let hx = x + c * ARROW_PX;
+        write_heading_arrow(&mut svg, x, y, heading_deg, ARROW_PX, colors::INK_BODY);
         let _ = writeln!(
             svg,
-            r##"  <line x1="{x:.2}" y1="{y:.2}" x2="{hx:.2}" y2="{hy:.2}" stroke="#1f2937" stroke-width="2"/>"##
-        );
-        let _ = writeln!(
-            svg,
-            r##"  <circle cx="{x:.2}" cy="{y:.2}" r="4" fill="#1f77b4"/>"##
+            r##"  <circle cx="{x:.2}" cy="{y:.2}" r="3.5" fill="{}"/>"##,
+            colors::SERIES_BLUE
         );
         // Labels sit below and right of the dot, starting past the arrow tip
         // when the arrow points down and right into them.
@@ -856,18 +1003,596 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
         let (name_y, detail_y) = (top + 12.0, top + 26.0);
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="#111827">{:?}</text>"##,
-            label_x, name_y, f.name
+            r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="{}">{:?}</text>"##,
+            label_x,
+            name_y,
+            colors::INK_PRIMARY,
+            f.name
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="#4b5563">{}</text>"##,
+            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="{}">{}</text>"##,
             label_x,
             detail_y,
+            colors::INK_MUTED,
             escape_xml(&detail)
         );
     }
 
     let _ = writeln!(svg, "</svg>");
     svg
+}
+
+/// Renders a placed kinematic [`Tree`] in its base link's frame: each link in
+/// its own color with its frames connected in order, dashed lines across
+/// non-zero joint displacements (such as prismatic slides), short heading
+/// arrows for every placed frame's `+X`, and a dedicated right-hand callout
+/// column with leader lines so labels never overlap the geometry.
+pub fn render_tree_placement(
+    title: &str,
+    subtitle: &str,
+    tree: &Tree,
+    placement: &Placement,
+) -> String {
+    const WIDTH: f64 = 1060.0;
+    const HEIGHT: f64 = 620.0;
+    const PLOT_X0: f64 = 40.0;
+    const PLOT_Y0: f64 = 74.0;
+    const PLOT_W: f64 = 620.0;
+    const PLOT_H: f64 = 490.0;
+    const LABEL_X: f64 = PLOT_X0 + PLOT_W + 30.0;
+    const PAD_MM: f64 = 45.0;
+    const ARROW_PX: f64 = 18.0;
+    const AXIS_PX: f64 = 42.0;
+
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    for link in tree.links() {
+        let Some(link_in_base) = placement.link_in_base(link.name()) else {
+            continue;
+        };
+        for frame in link.frames() {
+            let p = link_in_base.apply_pose(frame.pose()).origin();
+            min_x = min_x.min(p.x().value());
+            max_x = max_x.max(p.x().value());
+            min_y = min_y.min(p.y().value());
+            max_y = max_y.max(p.y().value());
+        }
+    }
+    let vp = Viewport::from_bounds(
+        PLOT_X0,
+        PLOT_Y0,
+        PLOT_W,
+        PLOT_H,
+        min_x - PAD_MM,
+        max_x + PAD_MM,
+        min_y - PAD_MM,
+        max_y + PAD_MM,
+    );
+
+    let mut svg = String::with_capacity(8_192);
+    let _ = writeln!(
+        svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <rect width="{WIDTH}" height="{HEIGHT}" fill="{}"/>"##,
+        colors::CANVAS_BG
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <text x="40" y="34" font-size="18" font-weight="700" fill="{}">{}</text>"##,
+        colors::INK_PRIMARY,
+        escape_xml(title)
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <text x="40" y="54" font-size="12" fill="{}">{}</text>"##,
+        colors::INK_MUTED,
+        escape_xml(subtitle)
+    );
+
+    // Subtle divider separating the geometry plot from the right-hand callout list.
+    let divider_x = PLOT_X0 + PLOT_W + 14.0;
+    let _ = writeln!(
+        svg,
+        r##"  <line x1="{divider_x:.2}" y1="{PLOT_Y0:.2}" x2="{divider_x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
+        PLOT_Y0 + PLOT_H,
+        colors::GRID_LINE
+    );
+
+    // Base link origin axes.
+    let (ox, oy) = vp.px_xy(0.0, 0.0);
+    for (dx, dy, label, color) in [
+        (1.0, 0.0, "+X", colors::AXIS_X),
+        (0.0, 1.0, "+Y", colors::AXIS_Y),
+    ] {
+        let (ex, ey) = (ox + dx * AXIS_PX, oy - dy * AXIS_PX);
+        let _ = writeln!(
+            svg,
+            r##"  <line x1="{ox:.2}" y1="{oy:.2}" x2="{ex:.2}" y2="{ey:.2}" stroke="{color}" stroke-width="1.5" stroke-dasharray="4 3"/>"##
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="{color}">{label}</text>"##,
+            ex + 4.0,
+            ey - 4.0
+        );
+    }
+
+    // Dashed connectors across joints whose parent and child frames are displaced (slides).
+    for joint in tree.joints() {
+        let (Some(parent_tf), Some(child_tf)) = (
+            placement.link_in_base(&joint.parent().link),
+            placement.link_in_base(&joint.child().link),
+        ) else {
+            continue;
+        };
+        let (Some(parent_link), Some(child_link)) = (
+            tree.links()
+                .iter()
+                .find(|l| l.name() == joint.parent().link),
+            tree.links().iter().find(|l| l.name() == joint.child().link),
+        ) else {
+            continue;
+        };
+        let (Some(pf), Some(cf)) = (
+            parent_link.frame(&joint.parent().frame),
+            child_link.frame(&joint.child().frame),
+        ) else {
+            continue;
+        };
+        let p0 = parent_tf.apply_pose(pf.pose()).origin();
+        let p1 = child_tf.apply_pose(cf.pose()).origin();
+        let (x0, y0) = vp.px_xy(p0.x().value(), p0.y().value());
+        let (x1, y1) = vp.px_xy(p1.x().value(), p1.y().value());
+        if (x1 - x0).hypot(y1 - y0) > 1.0 {
+            let _ = writeln!(
+                svg,
+                r##"  <line x1="{x0:.2}" y1="{y0:.2}" x2="{x1:.2}" y2="{y1:.2}" stroke="{}" stroke-width="1.8" stroke-dasharray="5 3"/>"##,
+                colors::STROKE_SECONDARY
+            );
+        }
+    }
+
+    struct Callout {
+        px: f64,
+        py: f64,
+        color: &'static str,
+        name_text: String,
+        detail: String,
+    }
+    let mut callouts: Vec<Callout> = Vec::new();
+
+    // Collect callouts first so we can draw subtle leader lines behind the geometry.
+    for (link_idx, link) in tree.links().iter().enumerate() {
+        let Some(link_in_base) = placement.link_in_base(link.name()) else {
+            continue;
+        };
+        let color = palette_color(link_idx);
+        for frame in link.frames() {
+            let pose = link_in_base.apply_pose(frame.pose());
+            let p = pose.origin();
+            let (px, py) = vp.px_xy(p.x().value(), p.y().value());
+            callouts.push(Callout {
+                px,
+                py,
+                color,
+                name_text: format!("{}.{}", link.name(), frame.name()),
+                detail: format!(
+                    "({:.1}, {:.1}) · {:.1}°",
+                    p.x().value(),
+                    p.y().value(),
+                    pose.heading().deg().value()
+                ),
+            });
+        }
+    }
+
+    // Order callouts top-to-bottom by their frame's y position to keep leader lines untangled.
+    callouts.sort_by(|a, b| a.py.total_cmp(&b.py).then_with(|| b.px.total_cmp(&a.px)));
+    let row_step = if callouts.len() > 1 {
+        ((PLOT_H - 28.0) / (callouts.len() as f64 - 1.0)).min(34.0)
+    } else {
+        34.0
+    };
+    let mut row_ys: Vec<f64> = Vec::with_capacity(callouts.len());
+    for (idx, c) in callouts.iter().enumerate() {
+        let row_y = PLOT_Y0 + 12.0 + (idx as f64) * row_step;
+        row_ys.push(row_y);
+        let elbow_x = divider_x - 6.0;
+        let _ = writeln!(
+            svg,
+            r##"  <polyline points="{:.2},{:.2} {elbow_x:.2},{row_y:.2} {:.2},{row_y:.2}" fill="none" stroke="{}" stroke-width="1"/>"##,
+            c.px,
+            c.py,
+            LABEL_X - 6.0,
+            colors::LEADER_LINE
+        );
+    }
+
+    // Draw link skeletons, heading arrows, and frame dots on top of leader lines.
+    for (link_idx, link) in tree.links().iter().enumerate() {
+        let Some(link_in_base) = placement.link_in_base(link.name()) else {
+            continue;
+        };
+        let color = palette_color(link_idx);
+        let pts: Vec<String> = link
+            .frames()
+            .iter()
+            .map(|frame| {
+                let p = link_in_base.apply_pose(frame.pose()).origin();
+                let (x, y) = vp.px_xy(p.x().value(), p.y().value());
+                format!("{x:.2},{y:.2}")
+            })
+            .collect();
+        if pts.len() >= 2 {
+            let _ = writeln!(
+                svg,
+                r##"  <polyline points="{}" fill="none" stroke="{color}" stroke-width="2.2" stroke-opacity="0.45"/>"##,
+                pts.join(" ")
+            );
+        }
+
+        for frame in link.frames() {
+            let pose = link_in_base.apply_pose(frame.pose());
+            let p = pose.origin();
+            let (x, y) = vp.px_xy(p.x().value(), p.y().value());
+            write_heading_arrow(
+                &mut svg,
+                x,
+                y,
+                pose.heading().deg().value(),
+                ARROW_PX,
+                color,
+            );
+            let _ = writeln!(
+                svg,
+                r##"  <circle cx="{x:.2}" cy="{y:.2}" r="3.5" fill="{color}"/>"##
+            );
+        }
+    }
+
+    // Render the right-hand callout text column (zero overlap with geometry).
+    for (c, &row_y) in callouts.iter().zip(row_ys.iter()) {
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{LABEL_X:.2}" y="{:.2}" font-size="11" font-weight="600" fill="{}">{}</text>"##,
+            row_y + 3.0,
+            c.color,
+            escape_xml(&c.name_text)
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{LABEL_X:.2}" y="{:.2}" font-size="10" fill="{}">{}</text>"##,
+            row_y + 15.0,
+            colors::INK_MUTED,
+            escape_xml(&c.detail)
+        );
+    }
+
+    // Legend along the bottom.
+    let legend_y = HEIGHT - 22.0;
+    let mut legend_x = 40.0;
+    for (link_idx, link) in tree.links().iter().enumerate() {
+        let color = palette_color(link_idx);
+        let label = if link.name() == tree.base_name() {
+            format!("{} (base)", link.name())
+        } else {
+            link.name().to_owned()
+        };
+        let _ = writeln!(
+            svg,
+            r##"  <rect x="{legend_x:.2}" y="{:.2}" width="12" height="10" fill="{color}"/>"##,
+            legend_y - 9.0
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{:.2}" y="{legend_y:.2}" font-size="11" fill="{}">{}</text>"##,
+            legend_x + 17.0,
+            colors::INK_BODY,
+            escape_xml(&label)
+        );
+        legend_x += 36.0 + (label.len() as f64) * 7.2;
+    }
+
+    let _ = writeln!(svg, "</svg>");
+    svg
+}
+
+#[cfg(test)]
+mod tests {
+    use super::colors;
+
+    fn linearize_channel(hex: &str) -> f64 {
+        let c = u8::from_str_radix(hex, 16).expect("valid hex channel") as f64 / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+
+    fn hex_to_linear_rgb(hex: &str) -> [f64; 3] {
+        let h = hex.strip_prefix('#').expect("hex starts with #");
+        [
+            linearize_channel(&h[0..2]),
+            linearize_channel(&h[2..4]),
+            linearize_channel(&h[4..6]),
+        ]
+    }
+
+    fn relative_luminance(hex: &str) -> f64 {
+        let [r, g, b] = hex_to_linear_rgb(hex);
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    fn contrast_ratio(a: &str, b: &str) -> f64 {
+        let la = relative_luminance(a);
+        let lb = relative_luminance(b);
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    fn linear_rgb_to_lab(rgb: [f64; 3]) -> [f64; 3] {
+        let [r, g, b] = rgb.map(|c| c.clamp(0.0, 1.0));
+        let x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+        let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
+        let z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
+        let f = |t: f64| {
+            if t > 0.008856 {
+                t.cbrt()
+            } else {
+                7.787 * t + 16.0 / 116.0
+            }
+        };
+        let (fx, fy, fz) = (f(x), f(y), f(z));
+        [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+    }
+
+    fn simulate_cvd(hex: &str, matrix: [[f64; 3]; 3]) -> [f64; 3] {
+        let rgb = hex_to_linear_rgb(hex);
+        [
+            matrix[0][0] * rgb[0] + matrix[0][1] * rgb[1] + matrix[0][2] * rgb[2],
+            matrix[1][0] * rgb[0] + matrix[1][1] * rgb[1] + matrix[1][2] * rgb[2],
+            matrix[2][0] * rgb[0] + matrix[2][1] * rgb[1] + matrix[2][2] * rgb[2],
+        ]
+    }
+
+    fn delta_e(a: &str, b: &str, matrix: [[f64; 3]; 3]) -> f64 {
+        let la = linear_rgb_to_lab(simulate_cvd(a, matrix));
+        let lb = linear_rgb_to_lab(simulate_cvd(b, matrix));
+        ((la[0] - lb[0]).powi(2) + (la[1] - lb[1]).powi(2) + (la[2] - lb[2]).powi(2)).sqrt()
+    }
+
+    #[test]
+    fn text_and_series_colors_meet_wcag_aa_contrast() {
+        let text_colors = [
+            ("INK_PRIMARY", colors::INK_PRIMARY),
+            ("INK_BODY", colors::INK_BODY),
+            ("INK_LABEL", colors::INK_LABEL),
+            ("INK_MUTED", colors::INK_MUTED),
+            ("STROKE_SECONDARY", colors::STROKE_SECONDARY),
+            ("AXIS_X", colors::AXIS_X),
+            ("AXIS_Y", colors::AXIS_Y),
+            ("UNCERTAINTY", colors::UNCERTAINTY),
+            ("SERIES_BLUE", colors::SERIES_BLUE),
+            ("SERIES_ORANGE", colors::SERIES_ORANGE),
+            ("SERIES_TEAL", colors::SERIES_TEAL),
+            ("SERIES_MAGENTA", colors::SERIES_MAGENTA),
+        ];
+        for (name, color) in text_colors {
+            for (bg_name, bg) in [
+                ("CANVAS_BG", colors::CANVAS_BG),
+                ("PLOT_BG", colors::PLOT_BG),
+            ] {
+                let ratio = contrast_ratio(color, bg);
+                assert!(
+                    ratio >= 4.5,
+                    "{name} ({color}) contrast vs {bg_name} ({bg}) is {ratio:.2}:1, below 4.5:1"
+                );
+            }
+        }
+        for (bg_name, bg) in [
+            ("CANVAS_BG", colors::CANVAS_BG),
+            ("PLOT_BG", colors::PLOT_BG),
+        ] {
+            let ratio = contrast_ratio(colors::STROKE_SUBTLE, bg);
+            assert!(
+                ratio >= 3.0,
+                "STROKE_SUBTLE contrast vs {bg_name} is {ratio:.2}:1, below 3.0:1"
+            );
+        }
+    }
+
+    #[test]
+    fn categorical_palette_stays_distinct_under_color_vision_deficiency() {
+        // Viénot et al. (1999) linear-RGB simulation matrices.
+        let vision_modes: [(&str, [[f64; 3]; 3]); 4] = [
+            (
+                "normal",
+                [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            ),
+            (
+                "deuteranopia",
+                [
+                    [0.29031, 0.70969, 0.0],
+                    [0.29031, 0.70969, 0.0],
+                    [-0.02197, 0.02197, 1.0],
+                ],
+            ),
+            (
+                "protanopia",
+                [
+                    [0.10889, 0.89111, 0.0],
+                    [0.10889, 0.89111, 0.0],
+                    [0.00447, -0.00447, 1.0],
+                ],
+            ),
+            (
+                "tritanopia",
+                [
+                    [1.0, 0.15236, -0.15236],
+                    [0.0, 0.86717, 0.13283],
+                    [0.0, 0.86717, 0.13283],
+                ],
+            ),
+        ];
+        for (mode, matrix) in vision_modes {
+            for i in 0..colors::PALETTE.len() {
+                for j in (i + 1)..colors::PALETTE.len() {
+                    let de = delta_e(colors::PALETTE[i], colors::PALETTE[j], matrix);
+                    assert!(
+                        de >= 10.0,
+                        "palette[{i}] ({}) vs palette[{j}] ({}) too close under {mode}: dE = {de:.1}",
+                        colors::PALETTE[i],
+                        colors::PALETTE[j]
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::colors;
+
+    fn linearize_channel(hex: &str) -> f64 {
+        let c = u8::from_str_radix(hex, 16).expect("valid hex channel") as f64 / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+
+    fn hex_to_linear_rgb(hex: &str) -> [f64; 3] {
+        let h = hex.strip_prefix('#').expect("hex starts with #");
+        [
+            linearize_channel(&h[0..2]),
+            linearize_channel(&h[2..4]),
+            linearize_channel(&h[4..6]),
+        ]
+    }
+
+    fn relative_luminance(hex: &str) -> f64 {
+        let [r, g, b] = hex_to_linear_rgb(hex);
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    fn contrast_ratio(a: &str, b: &str) -> f64 {
+        let la = relative_luminance(a);
+        let lb = relative_luminance(b);
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    fn linear_rgb_to_lab(rgb: [f64; 3]) -> [f64; 3] {
+        let [r, g, b] = rgb.map(|c| c.clamp(0.0, 1.0));
+        let x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+        let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
+        let z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
+        let f = |t: f64| {
+            if t > 0.008856 {
+                t.cbrt()
+            } else {
+                7.787 * t + 16.0 / 116.0
+            }
+        };
+        let (fx, fy, fz) = (f(x), f(y), f(z));
+        [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+    }
+
+    fn simulate_cvd(hex: &str, matrix: [[f64; 3]; 3]) -> [f64; 3] {
+        let rgb = hex_to_linear_rgb(hex);
+        [
+            matrix[0][0] * rgb[0] + matrix[0][1] * rgb[1] + matrix[0][2] * rgb[2],
+            matrix[1][0] * rgb[0] + matrix[1][1] * rgb[1] + matrix[1][2] * rgb[2],
+            matrix[2][0] * rgb[0] + matrix[2][1] * rgb[1] + matrix[2][2] * rgb[2],
+        ]
+    }
+
+    fn delta_e(a: &str, b: &str, matrix: [[f64; 3]; 3]) -> f64 {
+        let la = linear_rgb_to_lab(simulate_cvd(a, matrix));
+        let lb = linear_rgb_to_lab(simulate_cvd(b, matrix));
+        ((la[0] - lb[0]).powi(2) + (la[1] - lb[1]).powi(2) + (la[2] - lb[2]).powi(2)).sqrt()
+    }
+
+    #[test]
+    fn text_and_series_colors_meet_wcag_aa_contrast() {
+        let text_colors = [
+            ("INK_PRIMARY", colors::INK_PRIMARY),
+            ("INK_BODY", colors::INK_BODY),
+            ("INK_LABEL", colors::INK_LABEL),
+            ("INK_MUTED", colors::INK_MUTED),
+            ("STROKE_SECONDARY", colors::STROKE_SECONDARY),
+            ("AXIS_X", colors::AXIS_X),
+            ("AXIS_Y", colors::AXIS_Y),
+            ("UNCERTAINTY", colors::UNCERTAINTY),
+            ("SERIES_BLUE", colors::SERIES_BLUE),
+            ("SERIES_ORANGE", colors::SERIES_ORANGE),
+            ("SERIES_TEAL", colors::SERIES_TEAL),
+            ("SERIES_MAGENTA", colors::SERIES_MAGENTA),
+        ];
+        for (name, color) in text_colors {
+            for (bg_name, bg) in [("CANVAS_BG", colors::CANVAS_BG), ("PLOT_BG", colors::PLOT_BG)] {
+                let ratio = contrast_ratio(color, bg);
+                assert!(
+                    ratio >= 4.5,
+                    "{name} ({color}) contrast vs {bg_name} ({bg}) is {ratio:.2}:1, below 4.5:1"
+                );
+            }
+        }
+        for (bg_name, bg) in [("CANVAS_BG", colors::CANVAS_BG), ("PLOT_BG", colors::PLOT_BG)] {
+            let ratio = contrast_ratio(colors::STROKE_SUBTLE, bg);
+            assert!(
+                ratio >= 3.0,
+                "STROKE_SUBTLE contrast vs {bg_name} is {ratio:.2}:1, below 3.0:1"
+            );
+        }
+    }
+
+    #[test]
+    fn categorical_palette_stays_distinct_under_color_vision_deficiency() {
+        // Viénot et al. (1999) linear-RGB simulation matrices.
+        let vision_modes: [(&str, [[f64; 3]; 3]); 4] = [
+            ("normal", [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+            (
+                "deuteranopia",
+                [
+                    [0.29031, 0.70969, 0.0],
+                    [0.29031, 0.70969, 0.0],
+                    [-0.02197, 0.02197, 1.0],
+                ],
+            ),
+            (
+                "protanopia",
+                [
+                    [0.10889, 0.89111, 0.0],
+                    [0.10889, 0.89111, 0.0],
+                    [0.00447, -0.00447, 1.0],
+                ],
+            ),
+            (
+                "tritanopia",
+                [
+                    [1.0, 0.15236, -0.15236],
+                    [0.0, 0.86717, 0.13283],
+                    [0.0, 0.86717, 0.13283],
+                ],
+            ),
+        ];
+        for (mode, matrix) in vision_modes {
+            for i in 0..colors::PALETTE.len() {
+                for j in (i + 1)..colors::PALETTE.len() {
+                    let de = delta_e(colors::PALETTE[i], colors::PALETTE[j], matrix);
+                    assert!(
+                        de >= 10.0,
+                        "palette[{i}] ({}) vs palette[{j}] ({}) too close under {mode}: dE = {de:.1}",
+                        colors::PALETTE[i],
+                        colors::PALETTE[j]
+                    );
+                }
+            }
+        }
+    }
 }

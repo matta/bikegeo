@@ -1,14 +1,21 @@
 use std::path::Path;
 
+use bikegeo_core::assembly::{
+    Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree,
+};
 use bikegeo_core::bike::Frameset;
+use bikegeo_core::features::FeatureName;
 use bikegeo_core::parts::{Steerer, fork, frame, handlebar, lower_cup, saddle, seatpost, stem};
 use bikegeo_core::reach::FramesetReach;
 use bikegeo_core::scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
 };
+use bikegeo_core::tree::{Configuration, JointValue, place};
 use bikegeo_core::units::{Deg, Mm};
 use bikegeo_data::{Catalog, RiderFit};
-use bikegeo_svg::{render_feature_view, render_overlay_svg, render_sag_sensitivity_svg};
+use bikegeo_svg::{
+    render_feature_view, render_overlay_svg, render_sag_sensitivity_svg, render_tree_placement,
+};
 
 fn assert_or_update_snapshot(path: &Path, actual: &str) {
     assert!(actual.starts_with("<svg "), "missing <svg header");
@@ -355,6 +362,149 @@ fn lower_cup_feature_view_snapshot() {
     );
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/lower_cup_features.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn front_frameset_placement_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let cup = frame.default_lower_cup();
+    let fork = catalog.fork("sid_d1_110_sag15").unwrap();
+
+    let tree = build_bike_tree(
+        vec![
+            PartLink::new("frame", frame::features(&frame.spec())).unwrap(),
+            PartLink::new("lower_cup", lower_cup::features(&cup.spec())).unwrap(),
+            PartLink::new("fork", fork::features(&fork.spec())).unwrap(),
+        ],
+        vec![
+            Connection::new(
+                "cup_in_head_tube",
+                FeatureAttachment {
+                    link: "frame".into(),
+                    feature: FeatureName::HeadTubeBottom,
+                },
+                FeatureAttachment {
+                    link: "lower_cup".into(),
+                    feature: FeatureName::LowerCupHeadTubeSeat,
+                },
+                ConnectionKind::Fixed,
+            )
+            .unwrap(),
+            Connection::new(
+                "fork_on_crown_seat",
+                FeatureAttachment {
+                    link: "lower_cup".into(),
+                    feature: FeatureName::LowerCupCrownRaceSeat,
+                },
+                FeatureAttachment {
+                    link: "fork".into(),
+                    feature: FeatureName::CrownRace,
+                },
+                ConnectionKind::Fixed,
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+    let placement = place(&tree, &Configuration::default()).unwrap();
+    let svg = render_tree_placement(
+        "Front frameset placement (Seven Rev 2 + lower cup + SID 110)",
+        "Base frame: frame (BB at origin) · Units: mm · arrows show each frame's +X heading",
+        &tree,
+        &placement,
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/front_frameset_placement.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn rear_saddle_placement_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let post = catalog.seatpost("redshift_shockstop_pro").unwrap();
+    let saddle = catalog.saddle;
+
+    let tree = build_bike_tree(
+        vec![
+            PartLink::new("frame", frame::features(&frame.spec())).unwrap(),
+            PartLink::new("seatpost", seatpost::features(&post.spec())).unwrap(),
+            PartLink::new("clamp_head", seatpost::clamp_head_features(&post.spec())).unwrap(),
+            PartLink::new("saddle", saddle::features(&saddle.spec())).unwrap(),
+        ],
+        vec![
+            Connection::new(
+                "seat_insertion",
+                FeatureAttachment {
+                    link: "frame".into(),
+                    feature: FeatureName::Collar,
+                },
+                FeatureAttachment {
+                    link: "seatpost".into(),
+                    feature: FeatureName::SeatpostShaftBottom,
+                },
+                ConnectionKind::Prismatic,
+            )
+            .unwrap(),
+            Connection::new(
+                "saddle_tilt",
+                FeatureAttachment {
+                    link: "seatpost".into(),
+                    feature: FeatureName::SeatpostCradle,
+                },
+                FeatureAttachment {
+                    link: "clamp_head".into(),
+                    feature: FeatureName::SaddleClampHeadPivot,
+                },
+                ConnectionKind::Revolute,
+            )
+            .unwrap(),
+            Connection::new(
+                "rail_offset",
+                FeatureAttachment {
+                    link: "clamp_head".into(),
+                    feature: FeatureName::SaddleRailClamp,
+                },
+                FeatureAttachment {
+                    link: "saddle".into(),
+                    feature: FeatureName::SaddleRails,
+                },
+                ConnectionKind::Prismatic,
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+    let config = Configuration::new(vec![
+        (
+            "seat_insertion".into(),
+            JointValue::Distance(Mm::from_const(180.0)),
+        ),
+        (
+            "saddle_tilt".into(),
+            JointValue::Angle(Deg::from_const(15.0)),
+        ),
+        (
+            "rail_offset".into(),
+            JointValue::Distance(Mm::from_const(8.0)),
+        ),
+    ])
+    .unwrap();
+    let placement = place(&tree, &config).unwrap();
+    let svg = render_tree_placement(
+        "Rear saddle placement (Seven Rev 2 + ShockStop PRO + SQlab)",
+        "Base: frame · insertion = 180 mm · tilt = +15° · rail_offset = +8 mm · dashed lines show slide displacements",
+        &tree,
+        &placement,
+    );
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/rear_saddle_placement.svg"),
         &svg,
     );
 }
