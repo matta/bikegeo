@@ -1,73 +1,64 @@
 //! Generic 2D world-space [`Scene`] SVG renderer with automated label placement.
 
-use std::fmt::Write;
-
 use bikegeo_core::{LayerStyle, Mm, Point, Scene, SceneInset, SceneLayer, Shape, StyleRole, World};
 
+use crate::box_layout::{
+    DEFAULT_CANVAS_MARGIN, Edges, HeaderSpec, INSET_TITLE_CLEARANCE, InsetLayoutSpec, LegendEntry,
+    LegendSwatch, PANEL_LABEL_INSET, SinglePanelSpec, draw_header, draw_legend_column,
+    draw_legend_flow, inset_rect, layout_legend_column, layout_legend_flow,
+    layout_panel_with_optional_key,
+};
 use crate::colors::{self, palette_color};
 use crate::common::{
-    LayoutReport, Viewport, escape_xml, grid_ticks, nice_step, normalize_zero, write_badge_key,
-    write_placed_annotations,
+    AxisRange, DataBounds, LayoutReport, Viewport, draw_badge_key, draw_grid_lines,
+    draw_placed_annotations, draw_world_axis_ticks, grid_ticks, nice_step, normalize_zero,
 };
+use crate::drawable::{Drawable, draw_primitives, obstacles_from_drawables};
 use crate::label_layout::{
-    Annotation, FillMode, LayoutResult, LayoutTier, Obstacle, PxPoint, PxRect, Tier1Content,
-    arc_obstacles, badge_label, layout_badges, layout_labels,
+    Annotation, FillMode, LayoutResult, LayoutTier, PxPoint, PxRect, Tier1Content, badge_label,
+    layout_labels,
+};
+use crate::style::{self, StrokeStyle, StyleContext, region_fill_opacity, resolve_stroke};
+use crate::svg_writer::{Fill, PxSize, SvgWriter, TextAnchor};
+
+const SCENE_PANEL_SPEC: SinglePanelSpec =
+    SinglePanelSpec::standard(1060.0, 56.0, 74.0, 516.0, 258.0);
+
+const INSET_SPEC: InsetLayoutSpec = InsetLayoutSpec {
+    base_width: 1160.0,
+    key_canvas_width: 1400.0,
+    min_height: 700.0,
+    main_rect: PxRect {
+        left: 52.0,
+        top: 74.0,
+        right: 664.0,
+        bottom: 634.0,
+    },
+    inset_rect: PxRect {
+        left: 704.0,
+        top: 74.0,
+        right: 1124.0,
+        bottom: 430.0,
+    },
+    legend_top_y: 446.0,
+    legend_min_height: 188.0,
+    key_right_margin: 16.0,
 };
 
-fn scene_stroke(
-    role: StyleRole,
-    style: LayerStyle,
-) -> (&'static str, f64, f64, Option<&'static str>) {
-    let series = style.series_index.map(palette_color);
-    let color = match role {
-        StyleRole::PrimaryOutline | StyleRole::Tire => series.unwrap_or(colors::INK_PRIMARY),
-        StyleRole::SecondaryDetail => series.unwrap_or(colors::STROKE_SUBTLE),
-        StyleRole::Reference | StyleRole::Guide | StyleRole::Ground => colors::STROKE_SECONDARY,
-        StyleRole::Joint | StyleRole::Landmark => colors::INK_PRIMARY,
-        StyleRole::Highlight | StyleRole::Uncertainty => colors::UNCERTAINTY,
-        StyleRole::Region => series.unwrap_or(colors::INK_PRIMARY),
-    };
-    let width = match role {
-        StyleRole::PrimaryOutline => 2.0,
-        StyleRole::Tire | StyleRole::Highlight => 2.2,
-        StyleRole::SecondaryDetail | StyleRole::Reference | StyleRole::Guide => 1.3,
-        StyleRole::Ground => 1.6,
-        StyleRole::Joint => 1.8,
-        StyleRole::Landmark | StyleRole::Uncertainty => 1.4,
-        StyleRole::Region => 1.5,
-    };
-    let opacity = match role {
-        StyleRole::SecondaryDetail => (0.72 * style.opacity()).clamp(0.05, 1.0),
-        _ => style.opacity(),
-    };
-    let dash = match role {
-        StyleRole::Reference | StyleRole::Guide => Some("5 3"),
-        StyleRole::Uncertainty => Some("3 2"),
-        StyleRole::Ground | StyleRole::Joint | StyleRole::Landmark | StyleRole::Highlight => None,
-        StyleRole::PrimaryOutline
-        | StyleRole::SecondaryDetail
-        | StyleRole::Tire
-        | StyleRole::Region => {
-            if style.dashed {
-                Some("6 4")
-            } else {
-                None
-            }
-        }
-    };
-    (color, width, opacity, dash)
-}
-
-fn format_stroke_attrs(color: &str, width: f64, opacity: f64, dash: Option<&str>) -> String {
-    let mut attrs = format!(r##"stroke="{color}" stroke-width="{width:.2}""##);
-    if opacity < 0.999 {
-        let _ = write!(attrs, r##" stroke-opacity="{opacity:.2}""##);
-    }
-    if let Some(d) = dash {
-        let _ = write!(attrs, r##" stroke-dasharray="{d}""##);
-    }
-    attrs
-}
+const SCENE_MIN_HEIGHT: f64 = 700.0;
+const MIN_WORLD_SPAN_MM: f64 = 20.0;
+const MIN_WORLD_PAD_MM: f64 = 24.0;
+const AUTO_BOUNDS_PAD_FRAC: f64 = 0.08;
+const EMPTY_WORLD_EXTENT_MM: f64 = 100.0;
+const SCENE_ORIGIN_AXIS_PX: f64 = 28.0;
+const SCENE_GRID_DIVISOR: f64 = 6.0;
+const INSET_GRID_DIVISOR: f64 = 7.0;
+const GRID_MIN_STEP_MM: f64 = 1.0;
+const SCENE_LEGEND_TOP_GAP: f64 = 40.0;
+const SCENE_LEGEND_ROW_HEIGHT: f64 = 20.0;
+const LEGEND_BOTTOM_PAD: f64 = 24.0;
+const INSET_TITLE_OFFSET_X: f64 = 10.0;
+const INSET_TITLE_OFFSET_Y: f64 = 18.0;
 
 fn representative_world_anchor(shapes: &[Shape<World>]) -> Option<Point<World>> {
     // Prefer the top of a wheel tire so wheel labels sit near open air above/around the tire.
@@ -149,37 +140,19 @@ fn representative_world_anchor(shapes: &[Shape<World>]) -> Option<Point<World>> 
             }
             Shape::Circle { center, .. }
             | Shape::Arc { center, .. }
-            | Shape::Ellipse { center, .. } => return Some(*center),
-            Shape::Marker { point, .. } => return Some(*point),
+            | Shape::Ellipse { center, .. }
+            | Shape::Marker { point: center, .. } => return Some(*center),
             Shape::Segment { start, end, .. } => return Some(*start + (*end - *start).scale(0.5)),
+            Shape::Polyline { points, .. } if !points.is_empty() => return Some(points[0]),
             _ => {}
         }
     }
     None
 }
 
-fn viewport_cull_bounds(vp: &Viewport) -> (f64, f64, f64, f64) {
-    let scale = vp.scale.max(1e-9);
-    let pad = 4.0 / scale;
-    let half_w = (vp.w / 2.0) / scale;
-    let half_h = (vp.h / 2.0) / scale;
-    (
-        vp.world_cx - half_w - pad,
-        vp.world_cx + half_w + pad,
-        vp.world_cy - half_h - pad,
-        vp.world_cy + half_h + pad,
-    )
-}
-
-fn shape_intersects_world_bounds(
-    shape: &Shape<World>,
-    min_x: f64,
-    max_x: f64,
-    min_y: f64,
-    max_y: f64,
-) -> bool {
-    let (s_min_x, s_max_x, s_min_y, s_max_y) = match shape {
-        Shape::Segment { start, end, .. } => (
+fn shape_intersects_bounds(shape: &Shape<World>, bounds: DataBounds) -> bool {
+    let shape_bounds = match shape {
+        Shape::Segment { start, end, .. } => DataBounds::from_extents(
             start.x().value().min(end.x().value()),
             start.x().value().max(end.x().value()),
             start.y().value().min(end.y().value()),
@@ -201,13 +174,13 @@ fn shape_intersects_world_bounds(
                 ly = ly.min(y);
                 hy = hy.max(y);
             }
-            (lx, hx, ly, hy)
+            DataBounds::from_extents(lx, hx, ly, hy)
         }
         Shape::Circle { center, radius, .. } | Shape::Arc { center, radius, .. } => {
             let cx = center.x().value();
             let cy = center.y().value();
             let r = radius.value().abs();
-            (cx - r, cx + r, cy - r, cy + r)
+            DataBounds::from_extents(cx - r, cx + r, cy - r, cy + r)
         }
         Shape::Ellipse {
             center,
@@ -223,59 +196,94 @@ fn shape_intersects_world_bounds(
             let (sin_t, cos_t) = major_axis_angle.value().to_radians().sin_cos();
             let half_w = (a * cos_t).hypot(b * sin_t);
             let half_h = (a * sin_t).hypot(b * cos_t);
-            (cx - half_w, cx + half_w, cy - half_h, cy + half_h)
+            DataBounds::from_extents(cx - half_w, cx + half_w, cy - half_h, cy + half_h)
         }
         Shape::Marker { point, .. } => {
             let x = point.x().value();
             let y = point.y().value();
-            (x, x, y, y)
+            DataBounds::from_extents(x, x, y, y)
         }
     };
-    s_max_x >= min_x && s_min_x <= max_x && s_max_y >= min_y && s_min_y <= max_y
+    shape_bounds.overlaps(bounds)
 }
 
-fn collect_scene_obstacles(
+fn scene_world_bounds(scene: &Scene) -> DataBounds {
+    match scene.view_bounds {
+        Some(bounds) => DataBounds::from_extents(
+            bounds.min().x().value(),
+            bounds.max().x().value(),
+            bounds.min().y().value(),
+            bounds.max().y().value(),
+        ),
+        None => match scene.bounds() {
+            Some((min_pt, max_pt)) => {
+                let raw = DataBounds::from_extents(
+                    min_pt.x().value(),
+                    max_pt.x().value(),
+                    min_pt.y().value(),
+                    max_pt.y().value(),
+                );
+                let span = raw.x.span().max(raw.y.span()).max(MIN_WORLD_SPAN_MM);
+                raw.padded((span * AUTO_BOUNDS_PAD_FRAC).max(MIN_WORLD_PAD_MM))
+            }
+            None => DataBounds::from_extents(
+                -EMPTY_WORLD_EXTENT_MM,
+                EMPTY_WORLD_EXTENT_MM,
+                -EMPTY_WORLD_EXTENT_MM,
+                EMPTY_WORLD_EXTENT_MM,
+            ),
+        },
+    }
+}
+
+fn project_scene_drawables(
     scene: &Scene,
     vp: &Viewport,
-    cull_bounds: Option<(f64, f64, f64, f64)>,
-) -> Vec<Obstacle> {
-    let px_pt = |pt: Point<World>| -> PxPoint {
-        let (x, y) = vp.px(pt);
-        PxPoint::new(x, y)
-    };
-    let mut obstacles = Vec::new();
+    cull_bounds: Option<DataBounds>,
+) -> Vec<Drawable> {
+    let mut drawables = Vec::new();
+    if vp.visible_bounds().contains(0.0, 0.0) {
+        drawables.push(Drawable::OriginAxes {
+            origin: vp.px_xy(0.0, 0.0),
+            length_px: SCENE_ORIGIN_AXIS_PX,
+            labeled: false,
+        });
+    }
+
     for layer in &scene.layers {
         for shape in &layer.shapes {
-            if let Some((cmin_x, cmax_x, cmin_y, cmax_y)) = cull_bounds
-                && !shape_intersects_world_bounds(shape, cmin_x, cmax_x, cmin_y, cmax_y)
+            if let Some(cull) = cull_bounds
+                && !shape_intersects_bounds(shape, cull)
             {
                 continue;
             }
             match shape {
                 Shape::Segment { start, end, role } => {
-                    let (_, width, _, _) = scene_stroke(*role, layer.style);
-                    obstacles.push(Obstacle::Segment {
-                        a: px_pt(*start),
-                        b: px_pt(*end),
-                        half_width: width / 2.0,
+                    drawables.push(Drawable::Line {
+                        a: vp.px_world(*start),
+                        b: vp.px_world(*end),
+                        stroke: resolve_stroke(*role, layer.style, StyleContext::Scene),
+                        round_cap: true,
+                        obstacle: true,
                     });
                 }
                 Shape::Polyline { points, role } if points.len() >= 2 => {
-                    let (_, width, _, _) = scene_stroke(*role, layer.style);
-                    for pair in points.windows(2) {
-                        obstacles.push(Obstacle::Segment {
-                            a: px_pt(pair[0]),
-                            b: px_pt(pair[1]),
-                            half_width: width / 2.0,
-                        });
-                    }
+                    drawables.push(Drawable::Polyline {
+                        points: points.iter().map(|&p| vp.px_world(p)).collect(),
+                        stroke: resolve_stroke(*role, layer.style, StyleContext::Scene),
+                        rounded: true,
+                        obstacle: true,
+                    });
                 }
                 Shape::Polygon { points, role } if points.len() >= 3 => {
-                    let (_, width, _, _) = scene_stroke(*role, layer.style);
-                    obstacles.push(Obstacle::Polygon {
-                        vertices: points.iter().map(|&p| px_pt(p)).collect(),
-                        stroke_half_width: width / 2.0,
-                        fill: FillMode::Filled,
+                    let st = resolve_stroke(*role, layer.style, StyleContext::Scene);
+                    let fill_opacity = region_fill_opacity(*role, layer.style, StyleContext::Scene);
+                    drawables.push(Drawable::Polygon {
+                        points: points.iter().map(|&p| vp.px_world(p)).collect(),
+                        fill: Fill::new(st.color, fill_opacity),
+                        stroke: Some(st),
+                        round_join: true,
+                        obstacle: true,
                     });
                 }
                 Shape::Circle {
@@ -283,12 +291,12 @@ fn collect_scene_obstacles(
                     radius,
                     role,
                 } => {
-                    let (_, width, _, _) = scene_stroke(*role, layer.style);
-                    obstacles.push(Obstacle::Circle {
-                        center: px_pt(*center),
-                        radius: radius.value().abs() * vp.scale,
-                        stroke_half_width: width / 2.0,
-                        fill: FillMode::Hollow,
+                    drawables.push(Drawable::Circle {
+                        center: vp.px_world(*center),
+                        radius: radius.value().abs() * vp.scale(),
+                        fill: None,
+                        stroke: Some(resolve_stroke(*role, layer.style, StyleContext::Scene)),
+                        obstacle_fill: Some(FillMode::Hollow),
                     });
                 }
                 Shape::Arc {
@@ -298,25 +306,13 @@ fn collect_scene_obstacles(
                     sweep_angle,
                     role,
                 } => {
-                    let (_, width, _, _) = scene_stroke(*role, layer.style);
-                    let r_px = radius.value().abs() * vp.scale;
-                    let sweep = sweep_angle.value();
-                    if sweep.abs() >= 360.0 - 1e-6 {
-                        obstacles.push(Obstacle::Circle {
-                            center: px_pt(*center),
-                            radius: r_px,
-                            stroke_half_width: width / 2.0,
-                            fill: FillMode::Hollow,
-                        });
-                    } else {
-                        obstacles.extend(arc_obstacles(
-                            px_pt(*center),
-                            r_px,
-                            -start_angle.value().to_radians(),
-                            -sweep.to_radians(),
-                            width / 2.0,
-                        ));
-                    }
+                    drawables.push(Drawable::Arc {
+                        center: vp.px_world(*center),
+                        radius: radius.value().abs() * vp.scale(),
+                        start_deg: start_angle.value(),
+                        sweep_deg: sweep_angle.value(),
+                        stroke: resolve_stroke(*role, layer.style, StyleContext::Scene),
+                    });
                 }
                 Shape::Ellipse {
                     center,
@@ -325,63 +321,70 @@ fn collect_scene_obstacles(
                     major_axis_angle,
                     role,
                 } => {
-                    const STEPS: usize = 24;
-                    let (_, width, _, _) = scene_stroke(*role, layer.style);
-                    let cx = center.x().value();
-                    let cy = center.y().value();
-                    let a = semi_major.value().abs();
-                    let b = semi_minor.value().abs();
-                    let (sin_t, cos_t) = major_axis_angle.value().to_radians().sin_cos();
-                    let vertices = (0..STEPS)
-                        .map(|i| {
-                            let t = (i as f64) * std::f64::consts::TAU / (STEPS as f64);
-                            let lx = a * t.cos();
-                            let ly = b * t.sin();
-                            let wx = cx + lx * cos_t - ly * sin_t;
-                            let wy = cy + lx * sin_t + ly * cos_t;
-                            let (px, py) = vp.px_xy(wx, wy);
-                            PxPoint::new(px, py)
-                        })
-                        .collect();
-                    obstacles.push(Obstacle::Polygon {
-                        vertices,
-                        stroke_half_width: width / 2.0,
-                        fill: if *role == StyleRole::Region {
+                    let st = resolve_stroke(*role, layer.style, StyleContext::Scene);
+                    let fill = (*role == StyleRole::Region).then_some(Fill::new(
+                        st.color,
+                        region_fill_opacity(*role, layer.style, StyleContext::Scene),
+                    ));
+                    drawables.push(Drawable::Ellipse {
+                        center: vp.px_world(*center),
+                        rx: semi_major.value().abs() * vp.scale(),
+                        ry: semi_minor.value().abs() * vp.scale(),
+                        major_axis_deg: major_axis_angle.value(),
+                        fill,
+                        stroke: st,
+                        obstacle_fill: if *role == StyleRole::Region {
                             FillMode::Filled
                         } else {
                             FillMode::Hollow
                         },
                     });
                 }
-                Shape::Marker { point, .. } => {
-                    obstacles.push(Obstacle::Circle {
-                        center: px_pt(*point),
-                        radius: 4.0,
-                        stroke_half_width: 0.0,
-                        fill: FillMode::Filled,
+                Shape::Marker { point, role, .. } => {
+                    let st = resolve_stroke(*role, layer.style, StyleContext::Scene);
+                    let (radius, fill, stroke) = match role {
+                        StyleRole::Joint => (
+                            style::MARKER_RADIUS_JOINT,
+                            Some(Fill::solid(colors::CANVAS_BG)),
+                            Some(
+                                StrokeStyle::solid(st.color, style::STROKE_JOINT)
+                                    .with_opacity(st.opacity),
+                            ),
+                        ),
+                        StyleRole::Landmark | StyleRole::Highlight => (
+                            style::MARKER_RADIUS_LANDMARK,
+                            Some(Fill::new(st.color, st.opacity)),
+                            Some(StrokeStyle::solid(
+                                colors::CANVAS_BG,
+                                style::STROKE_WORLD_AXES,
+                            )),
+                        ),
+                        _ => (
+                            style::MARKER_RADIUS_SMALL,
+                            Some(Fill::new(st.color, st.opacity)),
+                            None,
+                        ),
+                    };
+                    drawables.push(Drawable::Circle {
+                        center: vp.px_world(*point),
+                        radius,
+                        fill,
+                        stroke,
+                        obstacle_fill: Some(FillMode::Filled),
                     });
                 }
                 Shape::Polyline { .. } | Shape::Polygon { .. } => {}
             }
         }
     }
-    obstacles
+    drawables
 }
 
-fn build_scene_annotations(
-    scene: &Scene,
-    vp: &Viewport,
-    promote_legend_layers: bool,
-) -> Vec<Annotation> {
-    let px_pt = |pt: Point<World>| -> PxPoint {
-        let (x, y) = vp.px(pt);
-        PxPoint::new(x, y)
-    };
+fn scene_annotations(scene: &Scene, vp: &Viewport, promote_legend_layers: bool) -> Vec<Annotation> {
     let drawing_center = scene.bounds().map(|(min_pt, max_pt)| {
-        let cx = (min_pt.x().value() + max_pt.x().value()) / 2.0;
-        let cy = (min_pt.y().value() + max_pt.y().value()) / 2.0;
-        let (px, py) = vp.px_xy(cx, cy);
-        PxPoint::new(px, py)
+        let cx = AxisRange::new(min_pt.x().value(), max_pt.x().value()).center();
+        let cy = AxisRange::new(min_pt.y().value(), max_pt.y().value()).center();
+        vp.px_xy(cx, cy)
     });
 
     let mut annotations = Vec::new();
@@ -396,7 +399,7 @@ fn build_scene_annotations(
                 .map(palette_color)
                 .unwrap_or(colors::INK_PRIMARY);
             annotations.push(Annotation {
-                anchor: px_pt(world_anchor),
+                anchor: vp.px_world(world_anchor),
                 title: legend.clone(),
                 detail: None,
                 color,
@@ -410,38 +413,135 @@ fn build_scene_annotations(
                 role,
             } = shape
             {
-                let (color, _, _, _) = scene_stroke(*role, layer.style);
+                let st = resolve_stroke(*role, layer.style, StyleContext::Scene);
                 let detail = Some(format!(
                     "({:.1}, {:.1}) mm",
                     normalize_zero(point.x().value()),
                     normalize_zero(point.y().value())
                 ));
                 annotations.push(Annotation {
-                    anchor: px_pt(*point),
+                    anchor: vp.px_world(*point),
                     title: text.clone(),
                     detail,
-                    color,
+                    color: st.color,
                     outward_hint: drawing_center,
                 });
             }
         }
         for label in &layer.labels {
-            let (color, _, _, _) = scene_stroke(label.role, layer.style);
+            let st = resolve_stroke(label.role, layer.style, StyleContext::Scene);
             let detail = Some(format!(
                 "({:.1}, {:.1}) mm",
                 normalize_zero(label.point.x().value()),
                 normalize_zero(label.point.y().value())
             ));
             annotations.push(Annotation {
-                anchor: px_pt(label.point),
+                anchor: vp.px_world(label.point),
                 title: label.text.clone(),
                 detail,
-                color,
+                color: st.color,
                 outward_hint: drawing_center,
             });
         }
     }
     annotations
+}
+
+fn layer_legend_swatch(layer: &SceneLayer) -> LegendSwatch {
+    if let Some(Shape::Polygon { role, .. }) = layer
+        .shapes
+        .iter()
+        .find(|s| matches!(s, Shape::Polygon { .. }))
+    {
+        let st = resolve_stroke(*role, layer.style, StyleContext::Scene);
+        return LegendSwatch::Box {
+            fill: Fill::new(
+                st.color,
+                (style::FILL_SWATCH * st.opacity)
+                    .clamp(style::FILL_SWATCH_MIN, style::FILL_SWATCH_MAX),
+            ),
+            stroke: Some(StrokeStyle {
+                width: st.width.min(style::STROKE_JOINT),
+                ..st
+            }),
+        };
+    }
+    if let Some(Shape::Ellipse { role, .. }) = layer
+        .shapes
+        .iter()
+        .find(|s| matches!(s, Shape::Ellipse { .. }))
+    {
+        let st = resolve_stroke(*role, layer.style, StyleContext::Scene);
+        let center_dot = layer.shapes.iter().find_map(|s| match s {
+            Shape::Marker { role: m_role, .. } => {
+                Some(resolve_stroke(*m_role, layer.style, StyleContext::Scene).color)
+            }
+            _ => None,
+        });
+        return LegendSwatch::Ellipse {
+            stroke: StrokeStyle {
+                width: st.width.min(style::STROKE_REGION),
+                ..st
+            },
+            fill_opacity: (*role == StyleRole::Region).then_some(
+                (style::FILL_SUBTLE * st.opacity)
+                    .clamp(style::FILL_ELLIPSE_SWATCH_MIN, style::FILL_SUBTLE_MAX),
+            ),
+            center_dot,
+        };
+    }
+    if let Some(role) = layer.shapes.iter().find_map(|s| match s {
+        Shape::Arc { role, .. } | Shape::Segment { role, .. } | Shape::Polyline { role, .. } => {
+            Some(*role)
+        }
+        _ => None,
+    }) {
+        let st = resolve_stroke(role, layer.style, StyleContext::Scene);
+        return LegendSwatch::Line(StrokeStyle {
+            width: st.width.max(style::STROKE_REGION),
+            ..st
+        });
+    }
+    if let Some(Shape::Circle { role, .. }) = layer
+        .shapes
+        .iter()
+        .find(|s| matches!(s, Shape::Circle { .. }))
+    {
+        let st = resolve_stroke(*role, layer.style, StyleContext::Scene);
+        return LegendSwatch::Circle(StrokeStyle {
+            width: st.width.min(style::STROKE_JOINT),
+            ..st
+        });
+    }
+    if let Some(Shape::Marker { role, .. }) = layer
+        .shapes
+        .iter()
+        .find(|s| matches!(s, Shape::Marker { .. }))
+    {
+        let st = resolve_stroke(*role, layer.style, StyleContext::Scene);
+        return LegendSwatch::Dot(Fill::new(st.color, st.opacity));
+    }
+    let color = layer
+        .style
+        .series_index
+        .map(palette_color)
+        .unwrap_or(colors::INK_PRIMARY);
+    LegendSwatch::Line(
+        StrokeStyle::solid(color, style::STROKE_PRIMARY).with_opacity(layer.style.opacity()),
+    )
+}
+
+fn scene_legend_entries(scene: &Scene) -> Vec<LegendEntry> {
+    scene
+        .layers
+        .iter()
+        .filter_map(|layer| {
+            layer.legend_label.as_ref().map(|label| LegendEntry {
+                label: label.clone(),
+                swatch: layer_legend_swatch(layer),
+            })
+        })
+        .collect()
 }
 
 /// Renders a generic 2D [`Scene`] to a deterministic, self-contained SVG string.
@@ -460,207 +560,80 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
         return render_scene_with_inset(scene, inset);
     }
 
-    const WIDTH: f64 = 1060.0;
-    const HEIGHT: f64 = 700.0;
-    const PLOT_X0: f64 = 56.0;
-    const PLOT_Y0: f64 = 74.0;
-    const FULL_PLOT_W: f64 = 964.0;
-    const KEY_PLOT_W: f64 = 704.0;
-    const PLOT_H: f64 = 516.0;
+    let legend_entries = scene_legend_entries(scene);
+    let promote_legend_layers = legend_entries.len() > colors::PALETTE.len();
+    let world_bounds = scene_world_bounds(scene);
 
-    let legend_count = scene
-        .layers
-        .iter()
-        .filter(|layer| layer.legend_label.is_some())
-        .count();
-    let promote_legend_layers = legend_count > colors::PALETTE.len();
+    let panel =
+        layout_panel_with_optional_key(&SCENE_PANEL_SPEC, Tier1Content::TitleOnly, |rect| {
+            let vp = Viewport::isotropic(rect, world_bounds);
+            let cull = scene.view_bounds.map(|_| vp.cull_bounds());
+            let drawables = project_scene_drawables(scene, &vp, cull);
+            let annotations = scene_annotations(scene, &vp, promote_legend_layers);
+            (vp, drawables, annotations)
+        });
 
-    let (min_x, max_x, min_y, max_y) = match scene.view_bounds {
-        Some(bounds) => (
-            bounds.min().x().value(),
-            bounds.max().x().value(),
-            bounds.min().y().value(),
-            bounds.max().y().value(),
-        ),
-        None => match scene.bounds() {
-            Some((min_pt, max_pt)) => {
-                let lx = min_pt.x().value();
-                let hx = max_pt.x().value();
-                let ly = min_pt.y().value();
-                let hy = max_pt.y().value();
-                let span = (hx - lx).max(hy - ly).max(20.0);
-                let pad = (span * 0.08).max(24.0);
-                (lx - pad, hx + pad, ly - pad, hy + pad)
-            }
-            None => (-100.0, 100.0, -100.0, 100.0),
-        },
-    };
-
-    let full_vp = Viewport::from_bounds(
-        PLOT_X0,
-        PLOT_Y0,
-        FULL_PLOT_W,
-        PLOT_H,
-        min_x,
-        max_x,
-        min_y,
-        max_y,
-    );
-    let full_bounds = PxRect {
-        left: PLOT_X0 + 4.0,
-        top: PLOT_Y0 + 4.0,
-        right: PLOT_X0 + FULL_PLOT_W - 4.0,
-        bottom: PLOT_Y0 + PLOT_H - 4.0,
-    };
-    let full_cull = scene.view_bounds.map(|_| viewport_cull_bounds(&full_vp));
-    let full_obstacles = collect_scene_obstacles(scene, &full_vp, full_cull);
-    let full_annotations = build_scene_annotations(scene, &full_vp, promote_legend_layers);
-    let full_layout = layout_labels(full_bounds, &full_obstacles, &full_annotations);
-
-    let (plot_w, vp, layout): (f64, Viewport, LayoutResult) = if matches!(
-        full_layout.tier,
-        LayoutTier::Empty | LayoutTier::DirectNearby
-    ) {
-        (FULL_PLOT_W, full_vp, full_layout)
+    let legend = if promote_legend_layers {
+        None
     } else {
-        let narrow_vp = Viewport::from_bounds(
-            PLOT_X0, PLOT_Y0, KEY_PLOT_W, PLOT_H, min_x, max_x, min_y, max_y,
-        );
-        let narrow_bounds = PxRect {
-            left: PLOT_X0 + 4.0,
-            top: PLOT_Y0 + 4.0,
-            right: PLOT_X0 + KEY_PLOT_W - 4.0,
-            bottom: PLOT_Y0 + PLOT_H - 4.0,
-        };
-        let narrow_cull = scene.view_bounds.map(|_| viewport_cull_bounds(&narrow_vp));
-        let narrow_obstacles = collect_scene_obstacles(scene, &narrow_vp, narrow_cull);
-        let narrow_annotations = build_scene_annotations(scene, &narrow_vp, promote_legend_layers);
-        let narrow_layout = layout_badges(narrow_bounds, &narrow_obstacles, &narrow_annotations);
-        (KEY_PLOT_W, narrow_vp, narrow_layout)
+        Some(layout_legend_flow(
+            PxPoint::new(
+                SCENE_PANEL_SPEC.left_gutter,
+                panel.plot_rect.bottom + SCENE_LEGEND_TOP_GAP,
+            ),
+            SCENE_PANEL_SPEC.canvas_width - DEFAULT_CANVAS_MARGIN,
+            SCENE_LEGEND_ROW_HEIGHT,
+            LEGEND_BOTTOM_PAD,
+            legend_entries,
+        ))
     };
+    let height = legend
+        .as_ref()
+        .map_or(SCENE_MIN_HEIGHT, |l| SCENE_MIN_HEIGHT.max(l.bottom_y));
 
-    let mut svg = String::with_capacity(12_288);
-    let _ = writeln!(
-        svg,
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
-    );
-    let _ = writeln!(
-        svg,
-        r##"  <rect width="{WIDTH}" height="{HEIGHT}" fill="{}"/>"##,
-        colors::CANVAS_BG
-    );
-    let _ = writeln!(
-        svg,
-        r##"  <text x="40" y="34" font-size="18" font-weight="700" fill="{}">{}</text>"##,
-        colors::INK_PRIMARY,
-        escape_xml(&scene.title)
-    );
-    let _ = writeln!(
-        svg,
-        r##"  <text x="40" y="54" font-size="12" fill="{}">{}</text>"##,
-        colors::INK_MUTED,
-        escape_xml(&scene.subtitle)
-    );
-
-    let _ = writeln!(svg, "  <defs>");
-    let _ = writeln!(
-        svg,
-        r##"    <clipPath id="scene-clip"><rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{plot_w:.2}" height="{PLOT_H:.2}"/></clipPath>"##
-    );
-    let _ = writeln!(svg, "  </defs>");
-    let _ = writeln!(
-        svg,
-        r##"  <rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{plot_w:.2}" height="{PLOT_H:.2}" fill="{}" stroke="{}"/>"##,
-        colors::PLOT_BG,
-        colors::BORDER
-    );
-
-    // Compute visible world bounds inside the plot box so gridlines cover the whole panel.
-    let vis_min_x = vp.world_cx - (vp.w / 2.0) / vp.scale;
-    let vis_max_x = vp.world_cx + (vp.w / 2.0) / vp.scale;
-    let vis_min_y = vp.world_cy - (vp.h / 2.0) / vp.scale;
-    let vis_max_y = vp.world_cy + (vp.h / 2.0) / vp.scale;
+    let vis = panel.viewport.visible_bounds();
     let grid_step = nice_step(
-        (vis_max_x - vis_min_x).max(vis_max_y - vis_min_y) / 6.0,
-        1.0,
+        vis.x.span().max(vis.y.span()) / SCENE_GRID_DIVISOR,
+        GRID_MIN_STEP_MM,
     );
-    let x_ticks = grid_ticks(vis_min_x, vis_max_x, grid_step);
-    let y_ticks = grid_ticks(vis_min_y, vis_max_y, grid_step);
+    let x_ticks = grid_ticks(vis.x, grid_step);
+    let y_ticks = grid_ticks(vis.y, grid_step);
 
-    let _ = writeln!(svg, r##"  <g clip-path="url(#scene-clip)">"##);
-    write_grid_and_origin(
-        &mut svg, &vp, &x_ticks, &y_ticks, vis_min_x, vis_max_x, vis_min_y, vis_max_y,
+    let mut w = SvgWriter::new(PxSize::new(SCENE_PANEL_SPEC.canvas_width, height));
+    draw_header(&mut w, HeaderSpec::STANDARD, &scene.title, &scene.subtitle);
+    w.defs(|w| w.clip_rect("scene-clip", panel.plot_rect));
+    w.rect(
+        panel.plot_rect,
+        Some(Fill::solid(colors::PLOT_BG)),
+        Some(StrokeStyle::solid(colors::BORDER, style::STROKE_HAIRLINE)),
+        None,
     );
-    let main_cull = scene.view_bounds.map(|_| viewport_cull_bounds(&vp));
-    write_world_shapes(&mut svg, scene, &vp, main_cull);
 
-    if scene.layers.is_empty() {
-        let _ = writeln!(
-            svg,
-            r##"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="12" fill="{}">(empty scene)</text>"##,
-            PLOT_X0 + plot_w / 2.0,
-            PLOT_Y0 + PLOT_H / 2.0,
-            colors::INK_MUTED
-        );
-    }
-
-    write_placed_annotations(&mut svg, &layout, Tier1Content::TitleOnly, "    ");
-    let _ = writeln!(svg, "  </g>");
-
-    // Render the Key column when Tier 2 / Tier 4 letter badges are active.
-    if matches!(
-        layout.tier,
-        LayoutTier::LetterBadges | LayoutTier::DegradedBackstop
-    ) {
-        write_badge_key(
-            &mut svg,
-            PLOT_X0 + plot_w + 14.0,
-            PLOT_X0 + plot_w + 26.0,
-            PLOT_Y0,
-            PLOT_H,
-            WIDTH - 16.0,
-            &layout,
-        );
-    }
-
-    // Axis ticks outside the plot border.
-    write_world_axis_ticks(&mut svg, &vp, &x_ticks, &y_ticks);
-
-    // Bottom color legend only when series colors are unambiguous (<= PALETTE.len()).
-    if !promote_legend_layers {
-        let mut legend_x = PLOT_X0;
-        let mut legend_y = PLOT_Y0 + PLOT_H + 40.0;
-        let max_legend_x = WIDTH - 40.0;
-        for layer in &scene.layers {
-            let Some(label) = layer.legend_label.as_deref() else {
-                continue;
-            };
-            let item_w = 38.0 + (label.chars().count() as f64) * 6.8;
-            if legend_x + item_w > max_legend_x && legend_x > PLOT_X0 {
-                legend_x = PLOT_X0;
-                legend_y += 20.0;
-            }
-            write_layer_legend_swatch(&mut svg, legend_x, legend_y, layer);
-            let _ = writeln!(
-                svg,
-                r##"  <text x="{:.2}" y="{legend_y:.2}" font-size="11" fill="{}">{}</text>"##,
-                legend_x + 22.0,
-                colors::INK_BODY,
-                escape_xml(label)
+    w.clipped_group("scene-clip", |w| {
+        draw_grid_lines(w, &panel.viewport, &x_ticks, &y_ticks);
+        draw_primitives(w, &panel.drawables);
+        if scene.layers.is_empty() {
+            w.text(
+                panel.plot_rect.center(),
+                "(empty scene)",
+                style::EMPTY_NOTE,
+                colors::INK_MUTED,
+                TextAnchor::Middle,
             );
-            legend_x += item_w;
         }
+        draw_placed_annotations(w, &panel.label_layout, Tier1Content::TitleOnly);
+    });
+
+    if let Some((divider_x, key_rect)) = panel.key_column {
+        draw_badge_key(&mut w, divider_x, key_rect, &panel.label_layout);
     }
 
-    let _ = writeln!(svg, "</svg>");
-    let report = LayoutReport {
-        tier: layout.tier,
-        annotation_count: layout.placed.len(),
-        overlap_count: layout.overlap_count,
-        leader_box_overlaps: layout.leader_box_overlaps,
-        leader_crossings: layout.leader_crossings,
-    };
-    (svg, report)
+    draw_world_axis_ticks(&mut w, &panel.viewport, &x_ticks, &y_ticks);
+    if let Some(ref flow) = legend {
+        draw_legend_flow(&mut w, flow);
+    }
+
+    (w.finish(), LayoutReport::from_layout(&panel.label_layout))
 }
 
 fn worst_tier(a: LayoutTier, b: LayoutTier) -> LayoutTier {
@@ -674,91 +647,51 @@ fn worst_tier(a: LayoutTier, b: LayoutTier) -> LayoutTier {
 }
 
 fn render_scene_with_inset(scene: &Scene, inset: &SceneInset) -> (String, LayoutReport) {
-    const BASE_WIDTH: f64 = 1160.0;
-    const HEIGHT: f64 = 700.0;
-    const MAIN_X0: f64 = 52.0;
-    const MAIN_Y0: f64 = 74.0;
-    const MAIN_W: f64 = 612.0;
-    const MAIN_H: f64 = 560.0;
-    const INSET_X0: f64 = 704.0;
-    const INSET_Y0: f64 = 74.0;
-    const INSET_W: f64 = 420.0;
-    const INSET_H: f64 = 356.0;
-    const LEG_X: f64 = 704.0;
-    const LEG_Y: f64 = 446.0;
-    const LEG_W: f64 = 420.0;
-
-    let (min_x, max_x, min_y, max_y) = match scene.view_bounds {
-        Some(bounds) => (
-            bounds.min().x().value(),
-            bounds.max().x().value(),
-            bounds.min().y().value(),
-            bounds.max().y().value(),
-        ),
-        None => match scene.bounds() {
-            Some((min_pt, max_pt)) => {
-                let lx = min_pt.x().value();
-                let hx = max_pt.x().value();
-                let ly = min_pt.y().value();
-                let hy = max_pt.y().value();
-                let span = (hx - lx).max(hy - ly).max(20.0);
-                let pad = (span * 0.08).max(24.0);
-                (lx - pad, hx + pad, ly - pad, hy + pad)
-            }
-            None => (-100.0, 100.0, -100.0, 100.0),
-        },
-    };
-
-    let main_vp =
-        Viewport::from_bounds(MAIN_X0, MAIN_Y0, MAIN_W, MAIN_H, min_x, max_x, min_y, max_y);
-    let main_bounds = PxRect {
-        left: MAIN_X0 + 4.0,
-        top: MAIN_Y0 + 4.0,
-        right: MAIN_X0 + MAIN_W - 4.0,
-        bottom: MAIN_Y0 + MAIN_H - 4.0,
-    };
-    let main_cull = scene.view_bounds.map(|_| viewport_cull_bounds(&main_vp));
-    let main_obstacles = collect_scene_obstacles(scene, &main_vp, main_cull);
-    let main_annotations = build_scene_annotations(scene, &main_vp, false);
+    let world_bounds = scene_world_bounds(scene);
+    let main_vp = Viewport::isotropic(INSET_SPEC.main_rect, world_bounds);
+    let main_bounds = inset_rect(INSET_SPEC.main_rect, Edges::uniform(PANEL_LABEL_INSET));
+    let main_cull = scene.view_bounds.map(|_| main_vp.cull_bounds());
+    let main_drawables = project_scene_drawables(scene, &main_vp, main_cull);
+    let main_obstacles = obstacles_from_drawables(&main_drawables);
+    let main_annotations = scene_annotations(scene, &main_vp, false);
     let main_layout = layout_labels(main_bounds, &main_obstacles, &main_annotations);
 
     let imin_pt = inset.bounds.min();
     let imax_pt = inset.bounds.max();
-    let inset_vp = Viewport::from_bounds(
-        INSET_X0,
-        INSET_Y0,
-        INSET_W,
-        INSET_H,
+    let inset_world_bounds = DataBounds::from_extents(
         imin_pt.x().value(),
         imax_pt.x().value(),
         imin_pt.y().value(),
         imax_pt.y().value(),
     );
-    let inset_bounds_rect = PxRect {
-        left: INSET_X0 + 4.0,
-        top: INSET_Y0 + 26.0,
-        right: INSET_X0 + INSET_W - 4.0,
-        bottom: INSET_Y0 + INSET_H - 4.0,
-    };
-    let inset_center = PxPoint::new(INSET_X0 + INSET_W / 2.0, INSET_Y0 + INSET_H / 2.0);
-    let inset_cull = Some(viewport_cull_bounds(&inset_vp));
-    let inset_obstacles = collect_scene_obstacles(scene, &inset_vp, inset_cull);
+    let inset_vp = Viewport::isotropic(INSET_SPEC.inset_rect, inset_world_bounds);
+    let inset_bounds = inset_rect(
+        INSET_SPEC.inset_rect,
+        Edges::new(
+            INSET_TITLE_CLEARANCE,
+            PANEL_LABEL_INSET,
+            PANEL_LABEL_INSET,
+            PANEL_LABEL_INSET,
+        ),
+    );
+    let inset_center = INSET_SPEC.inset_rect.center();
+    let inset_drawables = project_scene_drawables(scene, &inset_vp, Some(inset_vp.cull_bounds()));
+    let inset_obstacles = obstacles_from_drawables(&inset_drawables);
     let inset_annotations: Vec<Annotation> = inset
         .labels
         .iter()
         .map(|label| {
-            let (px, py) = inset_vp.px(label.point);
-            let (color, _, _, _) = scene_stroke(label.role, LayerStyle::neutral());
+            let st = resolve_stroke(label.role, LayerStyle::neutral(), StyleContext::Scene);
             Annotation {
-                anchor: PxPoint::new(px, py),
+                anchor: inset_vp.px_world(label.point),
                 title: label.text.clone(),
                 detail: None,
-                color,
+                color: st.color,
                 outward_hint: Some(inset_center),
             }
         })
         .collect();
-    let mut inset_layout = layout_labels(inset_bounds_rect, &inset_obstacles, &inset_annotations);
+    let mut inset_layout = layout_labels(inset_bounds, &inset_obstacles, &inset_annotations);
 
     let main_has_badges = matches!(
         main_layout.tier,
@@ -782,154 +715,91 @@ fn render_scene_with_inset(scene: &Scene, inset: &SceneInset) -> (String, Layout
         }
     }
     let has_badges = main_has_badges || inset_has_badges;
-    let width = if has_badges { 1400.0 } else { BASE_WIDTH };
+    let width = if has_badges {
+        INSET_SPEC.key_canvas_width
+    } else {
+        INSET_SPEC.base_width
+    };
 
-    let legend_layers: Vec<&SceneLayer> = scene
-        .layers
-        .iter()
-        .filter(|layer| layer.legend_label.is_some())
-        .collect();
-    let leg_h = (34.0 + (legend_layers.len() as f64) * 22.0 + 14.0).max(188.0);
-    let height = HEIGHT.max(LEG_Y + leg_h + 24.0);
+    let col_legend = layout_legend_column(
+        PxPoint::new(INSET_SPEC.inset_rect.left, INSET_SPEC.legend_top_y),
+        INSET_SPEC.inset_rect.width(),
+        INSET_SPEC.legend_min_height,
+        scene_legend_entries(scene),
+    );
+    let height = INSET_SPEC
+        .min_height
+        .max(col_legend.box_rect.bottom + LEGEND_BOTTOM_PAD);
 
-    let mut svg = String::with_capacity(16_384);
-    let _ = writeln!(
-        svg,
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
+    let mut w = SvgWriter::new(PxSize::new(width, height));
+    draw_header(&mut w, HeaderSpec::STANDARD, &scene.title, &scene.subtitle);
+    w.defs(|w| {
+        w.clip_rect("scene-clip", INSET_SPEC.main_rect);
+        w.clip_rect("inset-clip", INSET_SPEC.inset_rect);
+    });
+    let border = StrokeStyle::solid(colors::BORDER, style::STROKE_HAIRLINE);
+    w.rect(
+        INSET_SPEC.main_rect,
+        Some(Fill::solid(colors::PLOT_BG)),
+        Some(border),
+        None,
     );
-    let _ = writeln!(
-        svg,
-        r##"  <rect width="{width}" height="{height}" fill="{}"/>"##,
-        colors::CANVAS_BG
-    );
-    let _ = writeln!(
-        svg,
-        r##"  <text x="36" y="34" font-size="18" font-weight="700" fill="{}">{}</text>"##,
-        colors::INK_PRIMARY,
-        escape_xml(&scene.title)
-    );
-    let _ = writeln!(
-        svg,
-        r##"  <text x="36" y="54" font-size="12" fill="{}">{}</text>"##,
-        colors::INK_MUTED,
-        escape_xml(&scene.subtitle)
-    );
-
-    let _ = writeln!(svg, "  <defs>");
-    let _ = writeln!(
-        svg,
-        r##"    <clipPath id="scene-clip"><rect x="{MAIN_X0:.2}" y="{MAIN_Y0:.2}" width="{MAIN_W:.2}" height="{MAIN_H:.2}"/></clipPath>"##
-    );
-    let _ = writeln!(
-        svg,
-        r##"    <clipPath id="inset-clip"><rect x="{INSET_X0:.2}" y="{INSET_Y0:.2}" width="{INSET_W:.2}" height="{INSET_H:.2}"/></clipPath>"##
-    );
-    let _ = writeln!(svg, "  </defs>");
-
-    let _ = writeln!(
-        svg,
-        r##"  <rect x="{MAIN_X0:.2}" y="{MAIN_Y0:.2}" width="{MAIN_W:.2}" height="{MAIN_H:.2}" fill="{}" stroke="{}"/>"##,
-        colors::PLOT_BG,
-        colors::BORDER
-    );
-    let _ = writeln!(
-        svg,
-        r##"  <rect x="{INSET_X0:.2}" y="{INSET_Y0:.2}" width="{INSET_W:.2}" height="{INSET_H:.2}" fill="{}" stroke="{}"/>"##,
-        colors::PLOT_BG,
-        colors::BORDER
+    w.rect(
+        INSET_SPEC.inset_rect,
+        Some(Fill::solid(colors::PLOT_BG)),
+        Some(border),
+        None,
     );
 
-    // Main panel
-    let vis_min_x = main_vp.world_cx - (main_vp.w / 2.0) / main_vp.scale;
-    let vis_max_x = main_vp.world_cx + (main_vp.w / 2.0) / main_vp.scale;
-    let vis_min_y = main_vp.world_cy - (main_vp.h / 2.0) / main_vp.scale;
-    let vis_max_y = main_vp.world_cy + (main_vp.h / 2.0) / main_vp.scale;
-    let main_step = nice_step(
-        (vis_max_x - vis_min_x).max(vis_max_y - vis_min_y) / 7.0,
-        1.0,
-    );
-    let main_x_ticks = grid_ticks(vis_min_x, vis_max_x, main_step);
-    let main_y_ticks = grid_ticks(vis_min_y, vis_max_y, main_step);
-
-    let _ = writeln!(svg, r##"  <g clip-path="url(#scene-clip)">"##);
-    write_grid_and_origin(
-        &mut svg,
-        &main_vp,
-        &main_x_ticks,
-        &main_y_ticks,
-        vis_min_x,
-        vis_max_x,
-        vis_min_y,
-        vis_max_y,
-    );
-    write_world_shapes(&mut svg, scene, &main_vp, main_cull);
-    write_placed_annotations(&mut svg, &main_layout, Tier1Content::TitleOnly, "    ");
-    let _ = writeln!(svg, "  </g>");
-    write_world_axis_ticks(&mut svg, &main_vp, &main_x_ticks, &main_y_ticks);
-
-    // Inset panel
-    let ivis_min_x = inset_vp.world_cx - (inset_vp.w / 2.0) / inset_vp.scale;
-    let ivis_max_x = inset_vp.world_cx + (inset_vp.w / 2.0) / inset_vp.scale;
-    let ivis_min_y = inset_vp.world_cy - (inset_vp.h / 2.0) / inset_vp.scale;
-    let ivis_max_y = inset_vp.world_cy + (inset_vp.h / 2.0) / inset_vp.scale;
-    let inset_step = nice_step(
-        (ivis_max_x - ivis_min_x).max(ivis_max_y - ivis_min_y) / 7.0,
-        1.0,
-    );
-    let inset_x_ticks = grid_ticks(ivis_min_x, ivis_max_x, inset_step);
-    let inset_y_ticks = grid_ticks(ivis_min_y, ivis_max_y, inset_step);
-
-    let _ = writeln!(svg, r##"  <g clip-path="url(#inset-clip)">"##);
-    write_grid_and_origin(
-        &mut svg,
-        &inset_vp,
-        &inset_x_ticks,
-        &inset_y_ticks,
-        ivis_min_x,
-        ivis_max_x,
-        ivis_min_y,
-        ivis_max_y,
-    );
-    write_world_shapes(&mut svg, scene, &inset_vp, inset_cull);
-    write_placed_annotations(&mut svg, &inset_layout, Tier1Content::TitleOnly, "    ");
-    let _ = writeln!(svg, "  </g>");
-    let _ = writeln!(
-        svg,
-        r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="{}">{}</text>"##,
-        INSET_X0 + 10.0,
-        INSET_Y0 + 18.0,
-        colors::INK_LABEL,
-        escape_xml(&inset.title)
-    );
-
-    // Legend box below inset
-    let _ = writeln!(
-        svg,
-        r##"  <rect x="{LEG_X:.2}" y="{LEG_Y:.2}" width="{LEG_W:.2}" height="{leg_h:.2}" fill="{}" stroke="{}"/>"##,
-        colors::CANVAS_BG,
-        colors::BORDER
-    );
-    let _ = writeln!(
-        svg,
-        r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="700" fill="{}">Legend</text>"##,
-        LEG_X + 12.0,
-        LEG_Y + 20.0,
-        colors::INK_PRIMARY
-    );
-    for (idx, layer) in legend_layers.iter().enumerate() {
-        let Some(label) = layer.legend_label.as_deref() else {
-            continue;
-        };
-        let y = LEG_Y + 42.0 + (idx as f64) * 22.0;
-        write_layer_legend_swatch(&mut svg, LEG_X + 12.0, y, layer);
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{:.2}" y="{y:.2}" font-size="11" fill="{}">{}</text>"##,
-            LEG_X + 34.0,
-            colors::INK_BODY,
-            escape_xml(label)
+    let draw_world_panel = |w: &mut SvgWriter,
+                            clip_id: &str,
+                            vp: &Viewport,
+                            drawables: &[Drawable],
+                            layout: &LayoutResult|
+     -> (Vec<f64>, Vec<f64>) {
+        let vis = vp.visible_bounds();
+        let step = nice_step(
+            vis.x.span().max(vis.y.span()) / INSET_GRID_DIVISOR,
+            GRID_MIN_STEP_MM,
         );
-    }
+        let x_ticks = grid_ticks(vis.x, step);
+        let y_ticks = grid_ticks(vis.y, step);
+        w.clipped_group(clip_id, |w| {
+            draw_grid_lines(w, vp, &x_ticks, &y_ticks);
+            draw_primitives(w, drawables);
+            draw_placed_annotations(w, layout, Tier1Content::TitleOnly);
+        });
+        (x_ticks, y_ticks)
+    };
+
+    let (main_x_ticks, main_y_ticks) = draw_world_panel(
+        &mut w,
+        "scene-clip",
+        &main_vp,
+        &main_drawables,
+        &main_layout,
+    );
+    draw_world_axis_ticks(&mut w, &main_vp, &main_x_ticks, &main_y_ticks);
+
+    draw_world_panel(
+        &mut w,
+        "inset-clip",
+        &inset_vp,
+        &inset_drawables,
+        &inset_layout,
+    );
+    w.text(
+        PxPoint::new(
+            INSET_SPEC.inset_rect.left + INSET_TITLE_OFFSET_X,
+            INSET_SPEC.inset_rect.top + INSET_TITLE_OFFSET_Y,
+        ),
+        &inset.title,
+        style::PANEL_TITLE,
+        colors::INK_LABEL,
+        TextAnchor::Start,
+    );
+
+    draw_legend_column(&mut w, &col_legend);
 
     if has_badges {
         let mut combined_placed: Vec<_> = main_layout
@@ -952,18 +822,10 @@ fn render_scene_with_inset(scene: &Scene, inset: &SceneInset) -> (String, Layout
             leader_box_overlaps: main_layout.leader_box_overlaps + inset_layout.leader_box_overlaps,
             leader_crossings: main_layout.leader_crossings + inset_layout.leader_crossings,
         };
-        write_badge_key(
-            &mut svg,
-            BASE_WIDTH - 16.0,
-            BASE_WIDTH,
-            MAIN_Y0,
-            MAIN_H,
-            width - 16.0,
-            &combined,
-        );
+        let (divider_x, key_rect) = INSET_SPEC.key_column();
+        draw_badge_key(&mut w, divider_x, key_rect, &combined);
     }
 
-    let _ = writeln!(svg, "</svg>");
     let report = LayoutReport {
         tier: worst_tier(main_layout.tier, inset_layout.tier),
         annotation_count: main_layout.placed.len() + inset_layout.placed.len(),
@@ -971,353 +833,7 @@ fn render_scene_with_inset(scene: &Scene, inset: &SceneInset) -> (String, Layout
         leader_box_overlaps: main_layout.leader_box_overlaps + inset_layout.leader_box_overlaps,
         leader_crossings: main_layout.leader_crossings + inset_layout.leader_crossings,
     };
-    (svg, report)
-}
-
-fn write_layer_legend_swatch(svg: &mut String, x: f64, baseline_y: f64, layer: &SceneLayer) {
-    let cy = baseline_y - 4.0;
-    if let Some(Shape::Polygon { role, .. }) = layer
-        .shapes
-        .iter()
-        .find(|s| matches!(s, Shape::Polygon { .. }))
-    {
-        let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
-        let attrs = format_stroke_attrs(color, width.min(1.8), opacity, dash);
-        let fill_op = (0.25 * opacity).clamp(0.08, 0.35);
-        let _ = writeln!(
-            svg,
-            r##"  <rect x="{x:.2}" y="{:.2}" width="14" height="10" fill="{color}" fill-opacity="{fill_op:.2}" {attrs}/>"##,
-            baseline_y - 9.0
-        );
-        return;
-    }
-    if let Some(Shape::Ellipse { role, .. }) = layer
-        .shapes
-        .iter()
-        .find(|s| matches!(s, Shape::Ellipse { .. }))
-    {
-        let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
-        let attrs = format_stroke_attrs(color, width.min(1.5), opacity, dash);
-        let fill_attr = if *role == StyleRole::Region {
-            format!(
-                r##"fill="{color}" fill-opacity="{:.2}""##,
-                (0.08 * opacity).clamp(0.04, 0.20)
-            )
-        } else {
-            String::from(r##"fill="none""##)
-        };
-        let cx = x + 8.0;
-        let _ = writeln!(
-            svg,
-            r##"  <ellipse cx="{cx:.2}" cy="{cy:.2}" rx="7" ry="4" {fill_attr} {attrs}/>"##
-        );
-        if let Some(Shape::Marker { role: m_role, .. }) = layer
-            .shapes
-            .iter()
-            .find(|s| matches!(s, Shape::Marker { .. }))
-        {
-            let (m_color, _, _, _) = scene_stroke(*m_role, layer.style);
-            let _ = writeln!(
-                svg,
-                r##"  <circle cx="{cx:.2}" cy="{cy:.2}" r="2.2" fill="{m_color}"/>"##
-            );
-        }
-        return;
-    }
-    if let Some(role) = layer.shapes.iter().find_map(|s| match s {
-        Shape::Arc { role, .. } | Shape::Segment { role, .. } | Shape::Polyline { role, .. } => {
-            Some(*role)
-        }
-        _ => None,
-    }) {
-        let (color, width, opacity, dash) = scene_stroke(role, layer.style);
-        let attrs = format_stroke_attrs(color, width.max(1.5), opacity, dash);
-        let _ = writeln!(
-            svg,
-            r##"  <line x1="{x:.2}" y1="{cy:.2}" x2="{:.2}" y2="{cy:.2}" {attrs}/>"##,
-            x + 16.0
-        );
-        return;
-    }
-    if let Some(Shape::Circle { role, .. }) = layer
-        .shapes
-        .iter()
-        .find(|s| matches!(s, Shape::Circle { .. }))
-    {
-        let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
-        let attrs = format_stroke_attrs(color, width.min(1.8), opacity, dash);
-        let _ = writeln!(
-            svg,
-            r##"  <circle cx="{:.2}" cy="{cy:.2}" r="5" fill="none" {attrs}/>"##,
-            x + 8.0
-        );
-        return;
-    }
-    let color = layer
-        .style
-        .series_index
-        .map(palette_color)
-        .unwrap_or(colors::INK_PRIMARY);
-    let _ = writeln!(
-        svg,
-        r##"  <circle cx="{:.2}" cy="{cy:.2}" r="3.2" fill="{color}"/>"##,
-        x + 8.0
-    );
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "viewport bounds and ticks are independent coordinates"
-)]
-fn write_grid_and_origin(
-    svg: &mut String,
-    vp: &Viewport,
-    x_ticks: &[f64],
-    y_ticks: &[f64],
-    vis_min_x: f64,
-    vis_max_x: f64,
-    vis_min_y: f64,
-    vis_max_y: f64,
-) {
-    for &gx in x_ticks {
-        let (sx, _) = vp.px_xy(gx, 0.0);
-        let _ = writeln!(
-            svg,
-            r##"    <line x1="{sx:.2}" y1="{:.2}" x2="{sx:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
-            vp.y0,
-            vp.y0 + vp.h,
-            colors::GRID_LINE
-        );
-    }
-    for &gy in y_ticks {
-        let (_, sy) = vp.px_xy(0.0, gy);
-        let _ = writeln!(
-            svg,
-            r##"    <line x1="{:.2}" y1="{sy:.2}" x2="{:.2}" y2="{sy:.2}" stroke="{}" stroke-width="1"/>"##,
-            vp.x0,
-            vp.x0 + vp.w,
-            colors::GRID_LINE
-        );
-    }
-
-    if vis_min_x <= 0.0 && 0.0 <= vis_max_x && vis_min_y <= 0.0 && 0.0 <= vis_max_y {
-        let (ox, oy) = vp.px_xy(0.0, 0.0);
-        let _ = writeln!(
-            svg,
-            r##"    <line x1="{ox:.2}" y1="{oy:.2}" x2="{:.2}" y2="{oy:.2}" stroke="{}" stroke-width="1.2" stroke-dasharray="3 2"/>"##,
-            ox + 28.0,
-            colors::AXIS_X
-        );
-        let _ = writeln!(
-            svg,
-            r##"    <line x1="{ox:.2}" y1="{oy:.2}" x2="{ox:.2}" y2="{:.2}" stroke="{}" stroke-width="1.2" stroke-dasharray="3 2"/>"##,
-            oy - 28.0,
-            colors::AXIS_Y
-        );
-    }
-}
-
-fn write_world_axis_ticks(svg: &mut String, vp: &Viewport, x_ticks: &[f64], y_ticks: &[f64]) {
-    for &gx in x_ticks {
-        let (sx, _) = vp.px_xy(gx, 0.0);
-        let tick = normalize_zero(gx);
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{sx:.2}" y="{:.2}" text-anchor="middle" font-size="10" fill="{}">{tick:.0}</text>"##,
-            vp.y0 + vp.h + 15.0,
-            colors::STROKE_SECONDARY
-        );
-    }
-    for &gy in y_ticks {
-        let (_, sy) = vp.px_xy(0.0, gy);
-        let tick = normalize_zero(gy);
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="10" fill="{}">{tick:.0}</text>"##,
-            vp.x0 - 6.0,
-            sy + 3.5,
-            colors::STROKE_SECONDARY
-        );
-    }
-}
-
-fn write_world_shapes(
-    svg: &mut String,
-    scene: &Scene,
-    vp: &Viewport,
-    cull_bounds: Option<(f64, f64, f64, f64)>,
-) {
-    for layer in &scene.layers {
-        for shape in &layer.shapes {
-            if let Some((cmin_x, cmax_x, cmin_y, cmax_y)) = cull_bounds
-                && !shape_intersects_world_bounds(shape, cmin_x, cmax_x, cmin_y, cmax_y)
-            {
-                continue;
-            }
-            match shape {
-                Shape::Segment { start, end, role } => {
-                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
-                    let attrs = format_stroke_attrs(color, width, opacity, dash);
-                    let (x1, y1) = vp.px(*start);
-                    let (x2, y2) = vp.px(*end);
-                    let _ = writeln!(
-                        svg,
-                        r##"    <line x1="{x1:.2}" y1="{y1:.2}" x2="{x2:.2}" y2="{y2:.2}" {attrs} stroke-linecap="round"/>"##
-                    );
-                }
-                Shape::Polyline { points, role } if points.len() >= 2 => {
-                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
-                    let attrs = format_stroke_attrs(color, width, opacity, dash);
-                    let pts: Vec<String> = points
-                        .iter()
-                        .map(|&p| {
-                            let (x, y) = vp.px(p);
-                            format!("{x:.2},{y:.2}")
-                        })
-                        .collect();
-                    let _ = writeln!(
-                        svg,
-                        r##"    <polyline points="{}" fill="none" {attrs} stroke-linejoin="round" stroke-linecap="round"/>"##,
-                        pts.join(" ")
-                    );
-                }
-                Shape::Polygon { points, role } if points.len() >= 3 => {
-                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
-                    let attrs = format_stroke_attrs(color, width, opacity, dash);
-                    let fill_opacity = if *role == StyleRole::Region {
-                        (0.08 * layer.style.opacity()).clamp(0.03, 0.20)
-                    } else {
-                        (0.14 * layer.style.opacity()).clamp(0.03, 0.25)
-                    };
-                    let pts: Vec<String> = points
-                        .iter()
-                        .map(|&p| {
-                            let (x, y) = vp.px(p);
-                            format!("{x:.2},{y:.2}")
-                        })
-                        .collect();
-                    let _ = writeln!(
-                        svg,
-                        r##"    <polygon points="{}" fill="{color}" fill-opacity="{fill_opacity:.2}" {attrs} stroke-linejoin="round"/>"##,
-                        pts.join(" ")
-                    );
-                }
-                Shape::Circle {
-                    center,
-                    radius,
-                    role,
-                } => {
-                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
-                    let attrs = format_stroke_attrs(color, width, opacity, dash);
-                    let (cx, cy) = vp.px(*center);
-                    let r_px = radius.value().abs() * vp.scale;
-                    let _ = writeln!(
-                        svg,
-                        r##"    <circle cx="{cx:.2}" cy="{cy:.2}" r="{r_px:.2}" fill="none" {attrs}/>"##
-                    );
-                }
-                Shape::Arc {
-                    center,
-                    radius,
-                    start_angle,
-                    sweep_angle,
-                    role,
-                } => {
-                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
-                    let attrs = format_stroke_attrs(color, width, opacity, dash);
-                    let r = radius.value().abs();
-                    let sweep = sweep_angle.value();
-                    if sweep.abs() >= 360.0 - 1e-6 {
-                        let (cx, cy) = vp.px(*center);
-                        let r_px = r * vp.scale;
-                        let _ = writeln!(
-                            svg,
-                            r##"    <circle cx="{cx:.2}" cy="{cy:.2}" r="{r_px:.2}" fill="none" {attrs}/>"##
-                        );
-                    } else if sweep.abs() > 1e-9 && r > 1e-9 {
-                        let a0 = start_angle.value().to_radians();
-                        let a1 = (start_angle.value() + sweep).to_radians();
-                        let (x0, y0) = vp.px_xy(
-                            center.x().value() + r * a0.cos(),
-                            center.y().value() + r * a0.sin(),
-                        );
-                        let (x1, y1) = vp.px_xy(
-                            center.x().value() + r * a1.cos(),
-                            center.y().value() + r * a1.sin(),
-                        );
-                        let r_px = r * vp.scale;
-                        let large_arc = i32::from(sweep.abs() > 180.0);
-                        // Math angles run CCW (+Y up); SVG Y points down, so CCW sweeps need sweep-flag=0.
-                        let sweep_flag = i32::from(sweep < 0.0);
-                        let _ = writeln!(
-                            svg,
-                            r##"    <path d="M {x0:.2} {y0:.2} A {r_px:.2} {r_px:.2} 0 {large_arc} {sweep_flag} {x1:.2} {y1:.2}" fill="none" {attrs} stroke-linecap="round"/>"##
-                        );
-                    }
-                }
-                Shape::Ellipse {
-                    center,
-                    semi_major,
-                    semi_minor,
-                    major_axis_angle,
-                    role,
-                } => {
-                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
-                    let attrs = format_stroke_attrs(color, width, opacity, dash);
-                    let (cx, cy) = vp.px(*center);
-                    let rx = semi_major.value().abs() * vp.scale;
-                    let ry = semi_minor.value().abs() * vp.scale;
-                    let fill_attr = if *role == StyleRole::Region {
-                        let fill_opacity = (0.08 * layer.style.opacity()).clamp(0.03, 0.20);
-                        format!(r##"fill="{color}" fill-opacity="{fill_opacity:.2}""##)
-                    } else {
-                        String::from(r##"fill="none""##)
-                    };
-                    let rot_svg = normalize_zero(-major_axis_angle.value());
-                    let transform_attr = if rot_svg.abs() > 1e-6 {
-                        format!(r##" transform="rotate({rot_svg:.2} {cx:.2} {cy:.2})""##)
-                    } else {
-                        String::new()
-                    };
-                    let _ = writeln!(
-                        svg,
-                        r##"    <ellipse cx="{cx:.2}" cy="{cy:.2}" rx="{rx:.2}" ry="{ry:.2}"{transform_attr} {fill_attr} {attrs}/>"##
-                    );
-                }
-                Shape::Marker {
-                    point,
-                    label: _,
-                    role,
-                } => {
-                    let (color, _, opacity, _) = scene_stroke(*role, layer.style);
-                    let (mx, my) = vp.px(*point);
-                    match role {
-                        StyleRole::Joint => {
-                            let _ = writeln!(
-                                svg,
-                                r##"    <circle cx="{mx:.2}" cy="{my:.2}" r="3.6" fill="{}" stroke="{color}" stroke-width="1.8" stroke-opacity="{opacity:.2}"/>"##,
-                                colors::CANVAS_BG
-                            );
-                        }
-                        StyleRole::Landmark | StyleRole::Highlight => {
-                            let _ = writeln!(
-                                svg,
-                                r##"    <circle cx="{mx:.2}" cy="{my:.2}" r="3.8" fill="{color}" fill-opacity="{opacity:.2}" stroke="{}" stroke-width="1.2"/>"##,
-                                colors::CANVAS_BG
-                            );
-                        }
-                        _ => {
-                            let _ = writeln!(
-                                svg,
-                                r##"    <circle cx="{mx:.2}" cy="{my:.2}" r="3.0" fill="{color}" fill-opacity="{opacity:.2}"/>"##
-                            );
-                        }
-                    }
-                }
-                Shape::Polyline { .. } | Shape::Polygon { .. } => {}
-            }
-        }
-    }
+    (w.finish(), report)
 }
 
 #[cfg(test)]
@@ -1682,7 +1198,6 @@ mod tests {
         assert_eq!(report.overlap_count, 0);
         assert_eq!(report.leader_box_overlaps, 0);
         assert!(!svg.contains(">?<"));
-        // Letters A..P (8 main + 8 inset = 16 unique badges) must appear in the Key without duplicates.
         let key_section = svg.split(">Key<").nth(1).expect("expected Key section");
         for letter in 'A'..='P' {
             let needle = format!(">{letter}</text>");
@@ -1692,7 +1207,6 @@ mod tests {
                 "expected badge {letter} exactly once in Key"
             );
         }
-        // Inset SVG badges in the drawing must use I..P (re-numbered after main's A..H).
         let inset_section = svg
             .split(r#"clip-path="url(#inset-clip)""#)
             .nth(1)

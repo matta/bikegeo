@@ -18,6 +18,58 @@
 
 use std::cmp::Ordering;
 
+// Tier-1 direct pill placement geometry (px). Concentric steps stay tight to
+// keep callouts visually attached to their anchors before escalating to Tier-2 badges.
+const TIER1_RING_RADII: [f64; 6] = [22.0, 32.0, 46.0, 64.0, 84.0, 106.0];
+const TIER1_OBSTACLE_CLEARANCE: f64 = 4.0;
+
+// Tier-2 letter-badge sizing and outer search rings (px). Smaller circular footprints
+// allow more rings out to 204 px before falling back to Tier-4 backstop.
+const BADGE_SINGLE_CHAR_RADIUS: f64 = 9.0;
+const BADGE_WIDE_RADIUS: f64 = 11.5;
+const BADGE_SINGLE_CHAR_BOX_SIZE: f64 = 20.0;
+const BADGE_WIDE_BOX_SIZE: f64 = 26.0;
+const BADGE_RING_RADII: [f64; 9] = [18.0, 28.0, 42.0, 58.0, 78.0, 102.0, 132.0, 166.0, 204.0];
+const BADGE_OBSTACLE_CLEARANCE: f64 = 3.0;
+
+// Angular sampling around each anchor and minimum leader visibility gap (px).
+const RING_CANDIDATE_ANGLES: usize = 16;
+const LEADER_MIN_STUB_GAP: f64 = 1.0;
+
+// Candidate base-cost weights: strongly prefer leaders that stay away from unrelated
+// geometry while allowing short exits across local strokes near the anchor itself.
+const LOCAL_ANCHOR_OBSTACLE_RADIUS: f64 = 12.0;
+const FOREIGN_OBSTACLE_CROSSING_WEIGHT: f64 = 85.0;
+const LOCAL_OBSTACLE_CROSSING_WEIGHT: f64 = 4.0;
+const OUTWARD_HINT_WEIGHT: f64 = 12.0;
+
+// Pairwise placement constraints and soft crossing penalties in clean MRV search.
+const INTER_BOX_GAP: f64 = 3.0;
+const LEADER_BOX_CLEARANCE: f64 = 2.0;
+const COINCIDENT_ANCHOR_TOL_PX: f64 = 2.0;
+const LEADER_CROSSING_PENALTY: f64 = 1500.0;
+const PARALLEL_STUB_DOT_THRESHOLD: f64 = 0.96;
+const PARALLEL_STUB_PENALTY: f64 = 400.0;
+
+// Bounded search and local-improvement pass caps keep worst-case renders deterministic and fast.
+const MRV_MAX_DFS_NODES: usize = 256;
+const MRV_MAX_BRANCH_CANDIDATES: usize = 6;
+const ONE_OPT_MAX_PASSES: usize = 4;
+const TWO_OPT_MAX_PASSES: usize = 2;
+const TWO_OPT_CANDIDATE_CAP: usize = 16;
+
+// Tier-4 degraded-backstop grid/ring fallback and lexicographic violation weights.
+const BACKSTOP_RING_RADII: [f64; 7] = [7.0, 22.0, 38.0, 56.0, 80.0, 110.0, 150.0];
+const BACKSTOP_RING_ANGLES: usize = 12;
+const BACKSTOP_GRID_STEPS: usize = 8;
+const BACKSTOP_BOX_MARGIN: f64 = 1.0;
+const BACKSTOP_OBSTACLE_CLEARANCE: f64 = 2.0;
+const BACKSTOP_BADGE_OVERLAP_WEIGHT: f64 = 10_000.0;
+const BACKSTOP_LEADER_BOX_WEIGHT: f64 = 2_500.0;
+const BACKSTOP_ANCHOR_HIT_WEIGHT: f64 = 2_500.0;
+const BACKSTOP_OBSTACLE_HIT_WEIGHT: f64 = 500.0;
+const BACKSTOP_LEADER_CROSS_WEIGHT: f64 = 200.0;
+
 /// 2D point in SVG pixel coordinates (`+X` right, `+Y` down).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct PxPoint {
@@ -619,9 +671,13 @@ pub fn layout_labels_with_content(
     layout_badges(bounds, obstacles, annotations)
 }
 
-/// Forces Tier 2 (`LetterBadges`) with Tier 4 (`DegradedBackstop`) fallback, bypassing Tier 1.
+/// Returns the visual SVG radius (px) for single- vs. multi-character circular badges.
 pub(crate) fn badge_circle_radius(badge: &str) -> f64 {
-    if badge.len() <= 1 { 9.0 } else { 11.5 }
+    if badge.len() <= 1 {
+        BADGE_SINGLE_CHAR_RADIUS
+    } else {
+        BADGE_WIDE_RADIUS
+    }
 }
 
 pub fn layout_badges(
@@ -656,10 +712,13 @@ pub fn layout_badges(
             let ann = &annotations[orig_idx];
             let badge = badge_label(badge_idx);
             let r = badge_circle_radius(&badge);
-            let size = if badge.len() <= 1 { 20.0 } else { 26.0 };
+            let size = if badge.len() <= 1 {
+                BADGE_SINGLE_CHAR_BOX_SIZE
+            } else {
+                BADGE_WIDE_BOX_SIZE
+            };
             let width = size;
             let height = size;
-            let ring_radii = [18.0, 28.0, 42.0, 58.0, 78.0, 102.0, 132.0, 166.0, 204.0];
             let candidates = generate_ring_candidates(
                 bounds,
                 obstacles,
@@ -667,8 +726,8 @@ pub fn layout_badges(
                 RingSpec {
                     width,
                     height,
-                    clearance: 3.0,
-                    ring_radii: &ring_radii,
+                    clearance: BADGE_OBSTACLE_CLEARANCE,
+                    ring_radii: &BADGE_RING_RADII,
                     badge_radius: Some(r),
                 },
             );
@@ -725,22 +784,20 @@ fn try_tier1_direct(
     annotations: &[Annotation],
     tier1_content: Tier1Content,
 ) -> Option<LayoutResult> {
-    let ring_radii = [22.0, 32.0, 46.0, 64.0, 84.0, 106.0];
     let mut items = Vec::with_capacity(annotations.len());
     for (idx, ann) in annotations.iter().enumerate() {
         let (width, height) = match (tier1_content, ann.detail.as_deref()) {
-            (Tier1Content::TitleOnly, _) => {
-                let (tw, th) = measure_text(&ann.title, 11.0, true);
-                (tw + 6.0, th + 4.0)
-            }
+            (Tier1Content::TitleOnly, _) => crate::style::PILL_TITLE.measure_box(&ann.title),
             (Tier1Content::TitleAndDetail, Some(detail)) => {
-                let (tw, th) = measure_text(&ann.title, 11.5, true);
-                let (dw, dh) = measure_text(detail, 10.0, false);
-                (tw.max(dw) + 10.0, th + dh + 8.0)
+                let (tw, th) = crate::style::PILL_TWO_LINE_TITLE.measure(&ann.title);
+                let (dw, dh) = crate::style::PILL_DETAIL.measure(detail);
+                (
+                    tw.max(dw) + 2.0 * crate::style::PILL_DETAIL.pad_x,
+                    th + dh + 2.0 * crate::style::PILL_DETAIL.pad_y,
+                )
             }
             (Tier1Content::TitleAndDetail, None) => {
-                let (tw, th) = measure_text(&ann.title, 11.5, true);
-                (tw + 8.0, th + 4.0)
+                crate::style::PILL_TWO_LINE_TITLE.measure_box(&ann.title)
             }
         };
         let candidates = generate_ring_candidates(
@@ -750,8 +807,8 @@ fn try_tier1_direct(
             RingSpec {
                 width,
                 height,
-                clearance: 4.0,
-                ring_radii: &ring_radii,
+                clearance: TIER1_OBSTACLE_CLEARANCE,
+                ring_radii: &TIER1_RING_RADII,
                 badge_radius: None,
             },
         );
@@ -798,9 +855,8 @@ fn generate_ring_candidates(
     let hh = spec.height / 2.0;
     let mut out = Vec::new();
     for &ring_dist in spec.ring_radii {
-        let n_angles = 16;
-        for step in 0..n_angles {
-            let angle = (step as f64) * std::f64::consts::TAU / (n_angles as f64);
+        for step in 0..RING_CANDIDATE_ANGLES {
+            let angle = (step as f64) * std::f64::consts::TAU / (RING_CANDIDATE_ANGLES as f64);
             let (sin, cos) = angle.sin_cos();
             // Offset by half-extents toward the quadrant (or cardinal edge when axis-aligned) so
             // the nearest edge or corner lies at exact Euclidean distance `ring_dist` along
@@ -846,7 +902,7 @@ fn leader_endpoint(anchor: PxPoint, rect: PxRect, badge_radius: Option<f64>) -> 
     if let Some(r) = badge_radius {
         let c = rect.center();
         let d = anchor.dist(c);
-        return if d > r + 1.0 {
+        return if d > r + LEADER_MIN_STUB_GAP {
             Some(PxPoint::new(
                 c.x - (c.x - anchor.x) / d * r,
                 c.y - (c.y - anchor.y) / d * r,
@@ -856,7 +912,7 @@ fn leader_endpoint(anchor: PxPoint, rect: PxRect, badge_radius: Option<f64>) -> 
         };
     }
     let closest = rect.closest_point(anchor);
-    if anchor.dist(closest) > 1.0 {
+    if anchor.dist(closest) > LEADER_MIN_STUB_GAP {
         Some(closest)
     } else {
         None
@@ -878,7 +934,7 @@ fn candidate_base_cost(
         let mut local = 0.0;
         for obs in obstacles {
             if leader_crosses_obstacle(ann.anchor, end, obs) {
-                if point_to_obstacle_dist(ann.anchor, obs) <= 12.0 {
+                if point_to_obstacle_dist(ann.anchor, obs) <= LOCAL_ANCHOR_OBSTACLE_RADIUS {
                     local += 1.0;
                 } else {
                     foreign += 1.0;
@@ -899,14 +955,17 @@ fn candidate_base_cost(
             let bx = (box_center.x - ann.anchor.x) / dir_len;
             let by = (box_center.y - ann.anchor.y) / dir_len;
             // Dot product = +1 when extending away from hint, -1 when extending inward.
-            (1.0 - (hx * bx + hy * by)) * 12.0
+            (1.0 - (hx * bx + hy * by)) * OUTWARD_HINT_WEIGHT
         } else {
             0.0
         }
     } else {
         0.0
     };
-    edge_dist + 85.0 * foreign_crossings + 4.0 * local_crossings + outward_penalty
+    edge_dist
+        + FOREIGN_OBSTACLE_CROSSING_WEIGHT * foreign_crossings
+        + LOCAL_OBSTACLE_CROSSING_WEIGHT * local_crossings
+        + outward_penalty
 }
 
 fn candidate_interaction_cost(
@@ -915,10 +974,7 @@ fn candidate_interaction_cost(
     others: &[Option<(PxPoint, PxRect, Option<PxPoint>)>],
     skip_idx: usize,
 ) -> Option<f64> {
-    const BOX_GAP: f64 = 3.0;
-    const LEADER_BOX_CLEARANCE: f64 = 2.0;
-
-    let box_pad = cand.rect.expand(BOX_GAP);
+    let box_pad = cand.rect.expand(INTER_BOX_GAP);
     let my_end = cand.leader_end;
     let mut crossing_cost = 0.0;
     for (j, slot) in others.iter().enumerate() {
@@ -931,7 +987,8 @@ fn candidate_interaction_cost(
         if box_pad.intersects(other_rect) {
             return None;
         }
-        if box_pad.contains_point(other_anchor) || other_rect.expand(BOX_GAP).contains_point(anchor)
+        if box_pad.contains_point(other_anchor)
+            || other_rect.expand(INTER_BOX_GAP).contains_point(anchor)
         {
             return None;
         }
@@ -946,11 +1003,11 @@ fn candidate_interaction_cost(
             return None;
         }
         if let (Some(e1), Some(e2)) = (my_end, other_end) {
-            if anchor.dist(other_anchor) > 2.0 {
+            if anchor.dist(other_anchor) > COINCIDENT_ANCHOR_TOL_PX {
                 if segments_properly_cross(anchor, e1, other_anchor, e2)
                     || segments_intersect_inclusive(anchor, e1, other_anchor, e2)
                 {
-                    crossing_cost += 1500.0;
+                    crossing_cost += LEADER_CROSSING_PENALTY;
                 }
             } else {
                 let len1 = anchor.dist(e1);
@@ -959,8 +1016,8 @@ fn candidate_interaction_cost(
                     let dot = ((e1.x - anchor.x) * (e2.x - other_anchor.x)
                         + (e1.y - anchor.y) * (e2.y - other_anchor.y))
                         / (len1 * len2);
-                    if dot > 0.96 {
-                        crossing_cost += 400.0;
+                    if dot > PARALLEL_STUB_DOT_THRESHOLD {
+                        crossing_cost += PARALLEL_STUB_PENALTY;
                     }
                 }
             }
@@ -980,13 +1037,10 @@ fn search_mrv(
     chosen: &mut [Option<(PxPoint, PxRect, Option<PxPoint>)>],
     chosen_cands: &mut [Option<usize>],
 ) -> bool {
-    const MAX_DFS_NODES: usize = 256;
-    const MAX_BRANCH_CANDIDATES: usize = 6;
-
     if chosen_cands.iter().all(Option::is_some) {
         return true;
     }
-    if ctx.nodes_visited >= MAX_DFS_NODES {
+    if ctx.nodes_visited >= MRV_MAX_DFS_NODES {
         return false;
     }
     ctx.nodes_visited += 1;
@@ -1021,7 +1075,7 @@ fn search_mrv(
         return true;
     };
     let anchor = ctx.annotations[ctx.items[slot].orig_idx].anchor;
-    for (_, cand_idx) in best_valid.into_iter().take(MAX_BRANCH_CANDIDATES) {
+    for (_, cand_idx) in best_valid.into_iter().take(MRV_MAX_BRANCH_CANDIDATES) {
         let cand = ctx.items[slot].candidates[cand_idx];
         chosen[slot] = Some((anchor, cand.rect, cand.leader_end));
         chosen_cands[slot] = Some(cand_idx);
@@ -1052,7 +1106,7 @@ fn solve_clean_mrv(
     }
 
     // 1-opt local refinement passes to untangle any crossing leaders or tighten distances.
-    for _pass in 0..4 {
+    for _pass in 0..ONE_OPT_MAX_PASSES {
         let mut improved = false;
         for (slot_idx, item) in items.iter().enumerate() {
             let anchor = annotations[item.orig_idx].anchor;
@@ -1082,7 +1136,7 @@ fn solve_clean_mrv(
     }
 
     // Lightweight 2-opt pairwise untangler for any remaining crossing leader pair.
-    for _pass in 0..2 {
+    for _pass in 0..TWO_OPT_MAX_PASSES {
         let mut improved = false;
         for i in 0..n {
             for j in (i + 1)..n {
@@ -1114,7 +1168,12 @@ fn solve_clean_mrv(
 
                 let mut best_pair: Option<(usize, usize)> = None;
                 let mut best_pair_cost = orig_cost_i + orig_cost_j;
-                for (ci, &cand_i) in items[i].candidates.iter().enumerate().take(16) {
+                for (ci, &cand_i) in items[i]
+                    .candidates
+                    .iter()
+                    .enumerate()
+                    .take(TWO_OPT_CANDIDATE_CAP)
+                {
                     let Some(cost_i) = candidate_interaction_cost(a_i, cand_i, &chosen, i) else {
                         continue;
                     };
@@ -1122,7 +1181,12 @@ fn solve_clean_mrv(
                         continue;
                     }
                     chosen[i] = Some((a_i, cand_i.rect, cand_i.leader_end));
-                    for (cj, &cand_j) in items[j].candidates.iter().enumerate().take(16) {
+                    for (cj, &cand_j) in items[j]
+                        .candidates
+                        .iter()
+                        .enumerate()
+                        .take(TWO_OPT_CANDIDATE_CAP)
+                    {
                         if let Some(cost_j) = candidate_interaction_cost(a_j, cand_j, &chosen, j)
                             && cost_i + cost_j + 1e-6 < best_pair_cost
                         {
@@ -1216,9 +1280,9 @@ fn solve_degraded_backstop(
         }
         let ann = &annotations[item.orig_idx];
         let mut candidates: Vec<PxRect> = item.candidates.iter().map(|c| c.rect).collect();
-        for ring_dist in [7.0, 22.0, 38.0, 56.0, 80.0, 110.0, 150.0] {
-            for step in 0..12 {
-                let angle = (step as f64) * std::f64::consts::TAU / 12.0;
+        for ring_dist in BACKSTOP_RING_RADII {
+            for step in 0..BACKSTOP_RING_ANGLES {
+                let angle = (step as f64) * std::f64::consts::TAU / (BACKSTOP_RING_ANGLES as f64);
                 let (sin, cos) = angle.sin_cos();
                 let center = PxPoint::new(
                     ann.anchor.x + cos * (ring_dist + item.width * 0.5),
@@ -1227,10 +1291,10 @@ fn solve_degraded_backstop(
                 candidates.push(clamp_rect_inside(bounds, center, item.width, item.height));
             }
         }
-        for gy in 0..8 {
-            for gx in 0..8 {
-                let tx = (gx as f64 + 0.5) / 8.0;
-                let ty = (gy as f64 + 0.5) / 8.0;
+        for gy in 0..BACKSTOP_GRID_STEPS {
+            for gx in 0..BACKSTOP_GRID_STEPS {
+                let tx = (gx as f64 + 0.5) / (BACKSTOP_GRID_STEPS as f64);
+                let ty = (gy as f64 + 0.5) / (BACKSTOP_GRID_STEPS as f64);
                 let center = PxPoint::new(
                     bounds.left + bounds.width() * tx,
                     bounds.top + bounds.height() * ty,
@@ -1249,12 +1313,12 @@ fn solve_degraded_backstop(
                     *j != slot_idx
                         && slot
                             .as_ref()
-                            .is_some_and(|(_, r, _)| r.expand(1.0).intersects(rect))
+                            .is_some_and(|(_, r, _)| r.expand(BACKSTOP_BOX_MARGIN).intersects(rect))
                 })
                 .count() as f64;
             let obs_hits = obstacles
                 .iter()
-                .filter(|obs| rect_intersects_obstacle(rect, obs, 2.0))
+                .filter(|obs| rect_intersects_obstacle(rect, obs, BACKSTOP_OBSTACLE_CLEARANCE))
                 .count() as f64;
             let my_end = leader_endpoint(ann.anchor, rect, item.badge_radius);
             let leader_hits = if let Some(e1) = my_end {
@@ -1281,13 +1345,17 @@ fn solve_degraded_backstop(
                             continue;
                         }
                         if let Some((_, r2, _)) = slot
-                            && segment_intersects_rect(ann.anchor, e1, r2.expand(1.0))
+                            && segment_intersects_rect(
+                                ann.anchor,
+                                e1,
+                                r2.expand(BACKSTOP_BOX_MARGIN),
+                            )
                         {
                             lb_hits += 1;
                         }
                     }
                 }
-                let rect_pad = rect.expand(1.0);
+                let rect_pad = rect.expand(BACKSTOP_BOX_MARGIN);
                 for (j, slot) in chosen.iter().enumerate() {
                     if j == slot_idx {
                         continue;
@@ -1301,7 +1369,7 @@ fn solve_degraded_backstop(
                 lb_hits as f64
             };
             let anchor_hits = {
-                let rect_pad = rect.expand(1.0);
+                let rect_pad = rect.expand(BACKSTOP_BOX_MARGIN);
                 chosen
                     .iter()
                     .enumerate()
@@ -1313,17 +1381,17 @@ fn solve_degraded_backstop(
                     })
                     .count() as f64
             };
-            let self_anchor_hit = if rect.expand(1.0).contains_point(ann.anchor) {
+            let self_anchor_hit = if rect.expand(BACKSTOP_BOX_MARGIN).contains_point(ann.anchor) {
                 1.0
             } else {
                 0.0
             };
             let dist = ann.anchor.dist(rect.closest_point(ann.anchor));
-            let cost = badge_hits * 10_000.0
-                + leader_box_hits * 2_500.0
-                + (anchor_hits + self_anchor_hit) * 2_500.0
-                + obs_hits * 500.0
-                + leader_hits * 200.0
+            let cost = badge_hits * BACKSTOP_BADGE_OVERLAP_WEIGHT
+                + leader_box_hits * BACKSTOP_LEADER_BOX_WEIGHT
+                + (anchor_hits + self_anchor_hit) * BACKSTOP_ANCHOR_HIT_WEIGHT
+                + obs_hits * BACKSTOP_OBSTACLE_HIT_WEIGHT
+                + leader_hits * BACKSTOP_LEADER_CROSS_WEIGHT
                 + dist;
             if cost.total_cmp(&best_cost) == Ordering::Less {
                 best_cost = cost;

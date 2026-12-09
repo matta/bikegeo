@@ -1,38 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
   <rect width="1000" height="520" fill="#ffffff"/>
-  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">SQlab 610 Ergolux Active 2.1 saddle (catalog)</text>
-  <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>
+  <text x="40.00" y="34.00" font-size="18" font-weight="700" fill="#111827">SQlab 610 Ergolux Active 2.1 saddle (catalog)</text>
+  <text x="40.00" y="54.00" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature&apos;s +X heading</text>
   <defs>
     <clipPath id="feature-clip"><rect x="40.00" y="70.00" width="920.00" height="410.00"/></clipPath>
   </defs>
-  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db"/>
+  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db" stroke-width="1.00"/>
   <g clip-path="url(#feature-clip)">
-    <line x1="550.32" y1="368.18" x2="598.32" y2="368.18" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="550.32" y1="368.18" x2="598.32" y2="368.18" stroke="#b91c1c" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="602.32" y="364.18" font-size="11" fill="#b91c1c">+X</text>
-    <line x1="550.32" y1="368.18" x2="550.32" y2="320.18" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="550.32" y1="368.18" x2="550.32" y2="320.18" stroke="#15803d" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="554.32" y="316.18" font-size="11" fill="#15803d">+Y</text>
-    <line x1="550.32" y1="368.18" x2="561.82" y2="368.18" stroke="#1f2937" stroke-width="1.8"/>
+    <line x1="550.32" y1="368.18" x2="561.82" y2="368.18" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="568.32,368.18 561.82,371.38 561.82,364.98" fill="#1f2937"/>
-    <circle cx="550.32" cy="368.18" r="3.5" fill="#004488"/>
-    <line x1="624.86" y1="229.34" x2="636.36" y2="229.34" stroke="#1f2937" stroke-width="1.8"/>
+    <circle cx="550.32" cy="368.18" r="3.50" fill="#004488"/>
+    <line x1="624.86" y1="229.34" x2="636.36" y2="229.34" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="642.86,229.34 636.36,232.54 636.36,226.14" fill="#1f2937"/>
-    <circle cx="624.86" cy="229.34" r="3.5" fill="#004488"/>
-    <line x1="375.14" y1="181.82" x2="386.64" y2="181.82" stroke="#1f2937" stroke-width="1.8"/>
+    <circle cx="624.86" cy="229.34" r="3.50" fill="#004488"/>
+    <line x1="375.14" y1="181.82" x2="386.64" y2="181.82" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="393.14,181.82 386.64,185.02 386.64,178.62" fill="#1f2937"/>
-    <circle cx="375.14" cy="181.82" r="3.5" fill="#004488"/>
-    <line x1="550.32" y1="390.18" x2="550.32" y2="373.68" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="553.12,378.48 550.32,373.68 547.52,378.48" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="640.42" y1="213.78" x2="628.75" y2="225.45" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="630.17,220.08 628.75,225.45 634.13,224.04" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="366.72" y1="161.49" x2="373.03" y2="176.74" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="368.61,173.37 373.03,176.74 373.78,171.23" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="453.72" y="390.18" width="193.20" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <circle cx="375.14" cy="181.82" r="3.50" fill="#004488"/>
+    <line x1="550.32" y1="390.18" x2="550.32" y2="373.68" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="553.12,378.48 550.32,373.68 547.52,378.48" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="640.42" y1="213.78" x2="628.75" y2="225.45" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="630.17,220.08 628.75,225.45 634.13,224.04" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="366.72" y1="161.49" x2="373.03" y2="176.74" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="368.61,173.37 373.03,176.74 373.78,171.23" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="453.72" y="390.18" width="193.20" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="550.32" y="404.68" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SaddleRails</text>
     <text x="550.32" y="418.18" text-anchor="middle" font-size="10" fill="#4b5563">saddle rails, 60 mm · (0.0, 0.0) · 0.0°</text>
-    <rect x="640.42" y="178.91" width="156.10" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="640.42" y="178.91" width="156.10" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="718.47" y="193.41" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">Brp</text>
     <text x="718.47" y="206.91" text-anchor="middle" font-size="10" fill="#4b5563">landmark · (20.0, 37.2) · 0.0°</text>
-    <rect x="206.82" y="126.62" width="159.90" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="206.82" y="126.62" width="159.90" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="286.77" y="141.12" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SitBones</text>
     <text x="286.77" y="154.62" text-anchor="middle" font-size="10" fill="#4b5563">landmark · (-47.0, 50.0) · 0.0°</text>
   </g>

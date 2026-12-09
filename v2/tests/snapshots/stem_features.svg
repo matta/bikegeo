@@ -1,38 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
   <rect width="1000" height="520" fill="#ffffff"/>
-  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Stem 80 mm, -6° (catalog)</text>
-  <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>
+  <text x="40.00" y="34.00" font-size="18" font-weight="700" fill="#111827">Stem 80 mm, -6° (catalog)</text>
+  <text x="40.00" y="54.00" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature&apos;s +X heading</text>
   <defs>
     <clipPath id="feature-clip"><rect x="40.00" y="70.00" width="920.00" height="410.00"/></clipPath>
   </defs>
-  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db"/>
+  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db" stroke-width="1.00"/>
   <g clip-path="url(#feature-clip)">
-    <line x1="336.90" y1="357.00" x2="384.90" y2="357.00" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="336.90" y1="357.00" x2="384.90" y2="357.00" stroke="#b91c1c" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="388.90" y="353.00" font-size="11" fill="#b91c1c">+X</text>
-    <line x1="336.90" y1="357.00" x2="336.90" y2="309.00" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="336.90" y1="357.00" x2="336.90" y2="309.00" stroke="#15803d" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="340.90" y="305.00" font-size="11" fill="#15803d">+Y</text>
-    <line x1="336.90" y1="357.00" x2="336.90" y2="345.50" stroke="#1f2937" stroke-width="1.8"/>
+    <line x1="336.90" y1="357.00" x2="336.90" y2="345.50" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="336.90,339.00 340.10,345.50 333.70,345.50" fill="#1f2937"/>
-    <circle cx="336.90" cy="357.00" r="3.5" fill="#004488"/>
-    <line x1="336.90" y1="193.00" x2="336.90" y2="181.50" stroke="#1f2937" stroke-width="1.8"/>
+    <circle cx="336.90" cy="357.00" r="3.50" fill="#004488"/>
+    <line x1="336.90" y1="193.00" x2="336.90" y2="181.50" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="336.90,175.00 340.10,181.50 333.70,181.50" fill="#1f2937"/>
-    <circle cx="336.90" cy="193.00" r="3.5" fill="#004488"/>
-    <line x1="663.10" y1="309.29" x2="674.54" y2="310.49" stroke="#1f2937" stroke-width="1.8"/>
+    <circle cx="336.90" cy="193.00" r="3.50" fill="#004488"/>
+    <line x1="663.10" y1="309.29" x2="674.54" y2="310.49" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="681.00,311.17 674.20,313.67 674.87,307.30" fill="#1f2937"/>
-    <circle cx="663.10" cy="309.29" r="3.5" fill="#004488"/>
-    <line x1="328.48" y1="377.33" x2="334.79" y2="362.08" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="335.54,367.59 334.79,362.08 330.37,365.44" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="328.48" y1="172.67" x2="334.79" y2="187.92" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="330.37,184.56 334.79,187.92 335.54,182.41" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="678.66" y1="324.84" x2="666.99" y2="313.17" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="672.36,314.59 666.99,313.17 668.40,318.55" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="92.78" y="377.33" width="235.70" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <circle cx="663.10" cy="309.29" r="3.50" fill="#004488"/>
+    <line x1="328.48" y1="377.33" x2="334.79" y2="362.08" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="335.54,367.59 334.79,362.08 330.37,365.44" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="328.48" y1="172.67" x2="334.79" y2="187.92" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="330.37,184.56 334.79,187.92 335.54,182.41" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="678.66" y1="324.84" x2="666.99" y2="313.17" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="672.36,314.59 666.99,313.17 668.40,318.55" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="92.78" y="377.33" width="235.70" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="210.63" y="391.83" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SteererClampBottom</text>
     <text x="210.63" y="405.33" text-anchor="middle" font-size="10" fill="#4b5563">steerer clamp, 40.0 mm tall · (0.0, 0.0) · 90.0°</text>
-    <rect x="160.08" y="137.80" width="168.40" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="160.08" y="137.80" width="168.40" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="244.28" y="152.30" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SteererClampTop</text>
     <text x="244.28" y="165.80" text-anchor="middle" font-size="10" fill="#4b5563">spacer seat · (0.0, 40.0) · 90.0°</text>
-    <rect x="678.66" y="324.84" width="157.30" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="678.66" y="324.84" width="157.30" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="757.31" y="339.34" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">BarClamp</text>
     <text x="757.31" y="352.84" text-anchor="middle" font-size="10" fill="#4b5563">bar clamp · (79.6, 11.6) · -6.0°</text>
   </g>

@@ -1,28 +1,117 @@
-//! Shared SVG formatting, viewport projection, heading/axis helpers, and label
-//! annotation rendering primitives used across all SVG diagram types.
+//! Shared SVG viewport projection, axis range types, tick formatting,
+//! label annotation drawing, and badge Key emission across diagram types.
 
-use std::fmt::Write;
-
-use bikegeo_core::{Point, World};
+use bikegeo_core::{PlotPoint, Point, World};
 
 use crate::colors;
-use crate::label_layout::{
-    self, FillMode, LayoutResult, LayoutTier, Obstacle, PxPoint, Tier1Content, measure_text,
-};
+use crate::label_layout::{LayoutResult, LayoutTier, PxPoint, PxRect, Tier1Content};
+use crate::style::{self, StrokeStyle};
+use crate::svg_writer::{Fill, SvgWriter, TextAnchor};
 
-pub(crate) fn escape_xml(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            _ => out.push(ch),
+// Leader-pointer geometry (px).
+const LEADER_CHEVRON_LEN: f64 = 4.8;
+const LEADER_CHEVRON_HALF_W: f64 = 2.8;
+const LEADER_STOP_SHORT_WITH_DOT: f64 = 5.5;
+const LEADER_STOP_SHORT_NO_DOT: f64 = 3.0;
+
+// Direct-nearby label pill styling & baseline placement (px).
+const PILL_CORNER_RADIUS: f64 = 3.0;
+const PILL_BG_OPACITY: f64 = 0.90;
+const PILL_TWO_LINE_TITLE_Y: f64 = 14.5;
+const PILL_TWO_LINE_DETAIL_Y: f64 = 28.0;
+
+// Tier-2 right-hand Key column layout metrics (px).
+const KEY_HEADER_Y_OFFSET: f64 = 14.0;
+const KEY_FIRST_ROW_Y_OFFSET: f64 = 36.0;
+const KEY_SINGLE_BADGE_X: f64 = 8.0;
+const KEY_WIDE_BADGE_X: f64 = 11.0;
+const KEY_SINGLE_TEXT_X: f64 = 24.0;
+const KEY_WIDE_TEXT_X: f64 = 28.0;
+const KEY_MIN_TEXT_W: f64 = 80.0;
+const KEY_SINGLE_BADGE_R: f64 = 8.2;
+const KEY_WIDE_BADGE_R: f64 = 10.8;
+const KEY_BADGE_CY_OFFSET: f64 = 3.5;
+const KEY_DETAIL_LINE_GAP: f64 = 12.0;
+const KEY_TWO_LINE_MAX_STEP: f64 = 34.0;
+const KEY_ONE_LINE_MAX_STEP: f64 = 28.0;
+const KEY_TWO_LINE_CHROME: f64 = 44.0;
+const KEY_ONE_LINE_CHROME: f64 = 36.0;
+
+// Outer world-space axis tick label offsets relative to the plot box edges (px).
+const WORLD_TICK_X_OFFSET: f64 = 15.0;
+const WORLD_TICK_Y_GAP: f64 = 6.0;
+const WORLD_TICK_Y_BASELINE: f64 = 3.5;
+const CULL_PAD_PX: f64 = 4.0;
+
+/// Closed numeric interval along a single chart or world axis.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct AxisRange {
+    pub min: f64,
+    pub max: f64,
+}
+
+impl AxisRange {
+    pub const fn new(min: f64, max: f64) -> Self {
+        Self { min, max }
+    }
+
+    pub fn span(self) -> f64 {
+        self.max - self.min
+    }
+
+    pub fn center(self) -> f64 {
+        (self.min + self.max) / 2.0
+    }
+
+    pub fn padded(self, pad: f64) -> Self {
+        Self {
+            min: self.min - pad,
+            max: self.max + pad,
         }
     }
-    out
+
+    pub fn contains(self, v: f64) -> bool {
+        self.min <= v && v <= self.max
+    }
+
+    pub fn overlaps(self, other: Self) -> bool {
+        self.max >= other.min && self.min <= other.max
+    }
+}
+
+/// 2D axis-aligned extent in world (`mm`) or plot data coordinates.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct DataBounds {
+    pub x: AxisRange,
+    pub y: AxisRange,
+}
+
+impl DataBounds {
+    pub const fn new(x: AxisRange, y: AxisRange) -> Self {
+        Self { x, y }
+    }
+
+    pub const fn from_extents(min_x: f64, max_x: f64, min_y: f64, max_y: f64) -> Self {
+        Self {
+            x: AxisRange::new(min_x, max_x),
+            y: AxisRange::new(min_y, max_y),
+        }
+    }
+
+    pub fn padded(self, pad: f64) -> Self {
+        Self {
+            x: self.x.padded(pad),
+            y: self.y.padded(pad),
+        }
+    }
+
+    pub fn contains(self, x: f64, y: f64) -> bool {
+        self.x.contains(x) && self.y.contains(y)
+    }
+
+    pub fn overlaps(self, other: Self) -> bool {
+        self.x.overlaps(other.x) && self.y.overlaps(other.y)
+    }
 }
 
 pub(crate) fn normalize_zero(v: f64) -> f64 {
@@ -45,18 +134,18 @@ pub(crate) fn nice_step(raw_step: f64, min_step: f64) -> f64 {
     nice * pow10
 }
 
-pub(crate) fn grid_ticks(vis_min: f64, vis_max: f64, step: f64) -> Vec<f64> {
-    if !vis_min.is_finite()
-        || !vis_max.is_finite()
+pub(crate) fn grid_ticks(range: AxisRange, step: f64) -> Vec<f64> {
+    if !range.min.is_finite()
+        || !range.max.is_finite()
         || !step.is_finite()
         || step <= 0.0
-        || vis_max < vis_min
+        || range.max < range.min
     {
         return Vec::new();
     }
     let tol = step * 1e-9;
-    let start_idx = ((vis_min - tol) / step).ceil() + 0.0;
-    let end_idx = ((vis_max + tol) / step).floor() + 0.0;
+    let start_idx = ((range.min - tol) / step).ceil() + 0.0;
+    let end_idx = ((range.max + tol) / step).floor() + 0.0;
     if !start_idx.is_finite() || !end_idx.is_finite() || end_idx < start_idx {
         return Vec::new();
     }
@@ -68,7 +157,7 @@ pub(crate) fn grid_ticks(vis_min: f64, vis_max: f64, step: f64) -> Vec<f64> {
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let v = (start_idx + i as f64) * step;
-        if !v.is_finite() || v > vis_max + tol || out.last().copied() == Some(v) {
+        if !v.is_finite() || v > range.max + tol || out.last().copied() == Some(v) {
             continue;
         }
         out.push(v);
@@ -76,54 +165,99 @@ pub(crate) fn grid_ticks(vis_min: f64, vis_max: f64, step: f64) -> Vec<f64> {
     out
 }
 
-#[derive(Copy, Clone)]
+pub(crate) fn decimal_places_for_step(step: f64) -> usize {
+    if !step.is_finite() || step <= 0.0 {
+        return 2;
+    }
+    for decimals in 0..=8_usize {
+        let factor = 10.0_f64.powi(decimals as i32);
+        let scaled = step * factor;
+        let rounded = scaled.round();
+        if rounded >= 1.0 && (scaled - rounded).abs() <= 1e-6 * scaled.abs().max(1.0) {
+            return decimals;
+        }
+    }
+    ((-step.log10()).ceil().max(0.0) as usize).min(12)
+}
+
+/// Unified 2D linear viewport mapping [`DataBounds`] into an SVG panel [`PxRect`].
+///
+/// Supports both isotropic 1:1 `mm × mm` geometry ([`Viewport::isotropic`]) and
+/// independent-axis XY plots ([`Viewport::anisotropic`]).
+#[derive(Copy, Clone, Debug)]
 pub(crate) struct Viewport {
-    pub(crate) x0: f64,
-    pub(crate) y0: f64,
-    pub(crate) w: f64,
-    pub(crate) h: f64,
-    pub(crate) world_cx: f64,
-    pub(crate) world_cy: f64,
-    pub(crate) scale: f64,
+    rect: PxRect,
+    world_cx: f64,
+    world_cy: f64,
+    scale_x: f64,
+    scale_y: f64,
 }
 
 impl Viewport {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the drawing bounds and canvas size are independent scalar coordinates"
-    )]
-    pub(crate) fn from_bounds(
-        x0: f64,
-        y0: f64,
-        w: f64,
-        h: f64,
-        min_x: f64,
-        max_x: f64,
-        min_y: f64,
-        max_y: f64,
-    ) -> Self {
-        let span_x = (max_x - min_x).max(1.0);
-        let span_y = (max_y - min_y).max(1.0);
-        let scale = (w / span_x).min(h / span_y);
+    pub(crate) fn isotropic(rect: PxRect, bounds: DataBounds) -> Self {
+        let span_x = bounds.x.span().max(1.0);
+        let span_y = bounds.y.span().max(1.0);
+        let scale = (rect.width() / span_x).min(rect.height() / span_y);
         Self {
-            x0,
-            y0,
-            w,
-            h,
-            world_cx: (min_x + max_x) / 2.0,
-            world_cy: (min_y + max_y) / 2.0,
-            scale,
+            rect,
+            world_cx: bounds.x.center(),
+            world_cy: bounds.y.center(),
+            scale_x: scale,
+            scale_y: scale,
         }
     }
 
-    pub(crate) fn px(&self, pt: Point<World>) -> (f64, f64) {
+    pub(crate) fn anisotropic(rect: PxRect, bounds: DataBounds) -> Self {
+        let span_x = bounds.x.span().max(1e-9);
+        let span_y = bounds.y.span().max(1e-9);
+        Self {
+            rect,
+            world_cx: bounds.x.center(),
+            world_cy: bounds.y.center(),
+            scale_x: rect.width() / span_x,
+            scale_y: rect.height() / span_y,
+        }
+    }
+
+    pub(crate) fn rect(&self) -> PxRect {
+        self.rect
+    }
+
+    pub(crate) fn scale(&self) -> f64 {
+        self.scale_x
+    }
+
+    pub(crate) fn px_xy(&self, wx: f64, wy: f64) -> PxPoint {
+        let sx = self.rect.left + self.rect.width() / 2.0 + (wx - self.world_cx) * self.scale_x;
+        let sy = self.rect.top + self.rect.height() / 2.0 - (wy - self.world_cy) * self.scale_y;
+        PxPoint::new(sx, sy)
+    }
+
+    pub(crate) fn px_world(&self, pt: Point<World>) -> PxPoint {
         self.px_xy(pt.x().value(), pt.y().value())
     }
 
-    pub(crate) fn px_xy(&self, wx: f64, wy: f64) -> (f64, f64) {
-        let sx = self.x0 + self.w / 2.0 + (wx - self.world_cx) * self.scale;
-        let sy = self.y0 + self.h / 2.0 - (wy - self.world_cy) * self.scale;
-        (sx, sy)
+    pub(crate) fn px_plot(&self, pt: PlotPoint) -> PxPoint {
+        self.px_xy(pt.x(), pt.y())
+    }
+
+    pub(crate) fn visible_bounds(&self) -> DataBounds {
+        let half_w = (self.rect.width() / 2.0) / self.scale_x.max(1e-9);
+        let half_h = (self.rect.height() / 2.0) / self.scale_y.max(1e-9);
+        DataBounds::from_extents(
+            self.world_cx - half_w,
+            self.world_cx + half_w,
+            self.world_cy - half_h,
+            self.world_cy + half_h,
+        )
+    }
+
+    pub(crate) fn cull_bounds(&self) -> DataBounds {
+        let vis = self.visible_bounds();
+        DataBounds::new(
+            vis.x.padded(CULL_PAD_PX / self.scale_x.max(1e-9)),
+            vis.y.padded(CULL_PAD_PX / self.scale_y.max(1e-9)),
+        )
     }
 }
 
@@ -142,98 +276,16 @@ pub struct LayoutReport {
     pub leader_crossings: usize,
 }
 
-/// Draws a short pose-heading indicator (shaft + filled triangular arrowhead)
-/// starting at `(x, y)` in SVG pixel coordinates, where `heading_deg` runs
-/// counterclockwise from `+X` (math coordinates, Y up).
-pub(crate) fn write_heading_arrow(
-    svg: &mut String,
-    x: f64,
-    y: f64,
-    heading_deg: f64,
-    length_px: f64,
-    color: &str,
-    indent: &str,
-) {
-    const HEAD_LEN: f64 = 6.5;
-    const HEAD_HALF_W: f64 = 3.2;
-
-    let rad = heading_deg.to_radians();
-    // Unit direction in SVG pixel space (+X right, +Y down).
-    let (dx, dy) = (rad.cos(), -rad.sin());
-    // Perpendicular unit vector.
-    let (px, py) = (-dy, dx);
-
-    let tip_x = x + dx * length_px;
-    let tip_y = y + dy * length_px;
-    let base_x = tip_x - dx * HEAD_LEN;
-    let base_y = tip_y - dy * HEAD_LEN;
-    let left_x = base_x + px * HEAD_HALF_W;
-    let left_y = base_y + py * HEAD_HALF_W;
-    let right_x = base_x - px * HEAD_HALF_W;
-    let right_y = base_y - py * HEAD_HALF_W;
-
-    let _ = writeln!(
-        svg,
-        r##"{indent}<line x1="{x:.2}" y1="{y:.2}" x2="{base_x:.2}" y2="{base_y:.2}" stroke="{color}" stroke-width="1.8"/>"##
-    );
-    let _ = writeln!(
-        svg,
-        r##"{indent}<polygon points="{tip_x:.2},{tip_y:.2} {left_x:.2},{left_y:.2} {right_x:.2},{right_y:.2}" fill="{color}"/>"##
-    );
-}
-
-pub(crate) fn heading_arrow_obstacles(
-    x: f64,
-    y: f64,
-    heading_deg: f64,
-    length_px: f64,
-) -> [Obstacle; 2] {
-    let rad = heading_deg.to_radians();
-    let tip = PxPoint::new(x + rad.cos() * length_px, y - rad.sin() * length_px);
-    let base = PxPoint::new(x, y);
-    [
-        Obstacle::Segment {
-            a: base,
-            b: tip,
-            half_width: 3.5,
-        },
-        Obstacle::Circle {
-            center: base,
-            radius: 3.5,
-            stroke_half_width: 0.0,
-            fill: FillMode::Filled,
-        },
-    ]
-}
-
-pub(crate) fn axis_obstacles(ox: f64, oy: f64, axis_px: f64) -> Vec<Obstacle> {
-    let origin = PxPoint::new(ox, oy);
-    let x_end = PxPoint::new(ox + axis_px, oy);
-    let y_end = PxPoint::new(ox, oy - axis_px);
-    let label_box = |left: f64, top: f64, right: f64, bottom: f64| Obstacle::Polygon {
-        vertices: vec![
-            PxPoint::new(left, top),
-            PxPoint::new(right, top),
-            PxPoint::new(right, bottom),
-            PxPoint::new(left, bottom),
-        ],
-        stroke_half_width: 0.0,
-        fill: FillMode::Filled,
-    };
-    vec![
-        Obstacle::Segment {
-            a: origin,
-            b: x_end,
-            half_width: 1.0,
-        },
-        Obstacle::Segment {
-            a: origin,
-            b: y_end,
-            half_width: 1.0,
-        },
-        label_box(x_end.x + 2.0, x_end.y - 14.0, x_end.x + 22.0, x_end.y),
-        label_box(y_end.x + 2.0, y_end.y - 14.0, y_end.x + 22.0, y_end.y),
-    ]
+impl LayoutReport {
+    pub(crate) fn from_layout(layout: &LayoutResult) -> Self {
+        Self {
+            tier: layout.tier,
+            annotation_count: layout.placed.len(),
+            overlap_count: layout.overlap_count,
+            leader_box_overlaps: layout.leader_box_overlaps,
+            leader_crossings: layout.leader_crossings,
+        }
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -242,95 +294,126 @@ pub(crate) enum BadgeAnchorMark {
     None,
 }
 
-fn write_leader_pointer_with_gap(
-    svg: &mut String,
+fn draw_leader_pointer_with_gap(
+    w: &mut SvgWriter,
     start: PxPoint,
     anchor: PxPoint,
     stop_short_px: f64,
-    indent: &str,
 ) {
-    const CHEVRON_LEN: f64 = 4.8;
-    const CHEVRON_HALF_W: f64 = 2.8;
-
     let dx = anchor.x - start.x;
     let dy = anchor.y - start.y;
     let dist = dx.hypot(dy);
     if dist < 1e-6 {
         return;
     }
-    if dist <= stop_short_px + CHEVRON_LEN {
-        let _ = writeln!(
-            svg,
-            r##"{indent}<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.1" stroke-linecap="round"/>"##,
-            start.x,
-            start.y,
-            anchor.x,
-            anchor.y,
-            colors::STROKE_SECONDARY
-        );
+    let leader_stroke = StrokeStyle::solid(colors::STROKE_SECONDARY, style::STROKE_LEADER);
+    if dist <= stop_short_px + LEADER_CHEVRON_LEN {
+        w.line(start, anchor, leader_stroke, true);
         return;
     }
 
     let (ux, uy) = (dx / dist, dy / dist);
     let (px, py) = (-uy, ux);
-    let tip_x = anchor.x - ux * stop_short_px;
-    let tip_y = anchor.y - uy * stop_short_px;
-    let base_x = tip_x - ux * CHEVRON_LEN;
-    let base_y = tip_y - uy * CHEVRON_LEN;
-    let left_x = base_x + px * CHEVRON_HALF_W;
-    let left_y = base_y + py * CHEVRON_HALF_W;
-    let right_x = base_x - px * CHEVRON_HALF_W;
-    let right_y = base_y - py * CHEVRON_HALF_W;
+    let tip = PxPoint::new(anchor.x - ux * stop_short_px, anchor.y - uy * stop_short_px);
+    let base = PxPoint::new(
+        tip.x - ux * LEADER_CHEVRON_LEN,
+        tip.y - uy * LEADER_CHEVRON_LEN,
+    );
+    let left = PxPoint::new(
+        base.x + px * LEADER_CHEVRON_HALF_W,
+        base.y + py * LEADER_CHEVRON_HALF_W,
+    );
+    let right = PxPoint::new(
+        base.x - px * LEADER_CHEVRON_HALF_W,
+        base.y - py * LEADER_CHEVRON_HALF_W,
+    );
 
-    let _ = writeln!(
-        svg,
-        r##"{indent}<line x1="{:.2}" y1="{:.2}" x2="{tip_x:.2}" y2="{tip_y:.2}" stroke="{}" stroke-width="1.1" stroke-linecap="round"/>"##,
-        start.x,
-        start.y,
-        colors::STROKE_SECONDARY
-    );
-    let _ = writeln!(
-        svg,
-        r##"{indent}<polyline points="{left_x:.2},{left_y:.2} {tip_x:.2},{tip_y:.2} {right_x:.2},{right_y:.2}" fill="none" stroke="{}" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>"##,
-        colors::STROKE_SECONDARY
-    );
+    w.line(start, tip, leader_stroke, true);
+    w.polyline(&[left, tip, right], leader_stroke, true);
 }
 
-pub(crate) fn write_placed_annotations(
-    svg: &mut String,
+pub(crate) fn draw_grid_lines(w: &mut SvgWriter, vp: &Viewport, x_ticks: &[f64], y_ticks: &[f64]) {
+    let rect = vp.rect();
+    let grid_stroke = StrokeStyle::solid(colors::GRID_LINE, style::STROKE_HAIRLINE);
+    for &gx in x_ticks {
+        let p = vp.px_xy(gx, 0.0);
+        w.line(
+            PxPoint::new(p.x, rect.top),
+            PxPoint::new(p.x, rect.bottom),
+            grid_stroke,
+            false,
+        );
+    }
+    for &gy in y_ticks {
+        let p = vp.px_xy(0.0, gy);
+        w.line(
+            PxPoint::new(rect.left, p.y),
+            PxPoint::new(rect.right, p.y),
+            grid_stroke,
+            false,
+        );
+    }
+}
+
+pub(crate) fn draw_world_axis_ticks(
+    w: &mut SvgWriter,
+    vp: &Viewport,
+    x_ticks: &[f64],
+    y_ticks: &[f64],
+) {
+    let rect = vp.rect();
+    for &gx in x_ticks {
+        let p = vp.px_xy(gx, 0.0);
+        let tick = normalize_zero(gx);
+        w.text(
+            PxPoint::new(p.x, rect.bottom + WORLD_TICK_X_OFFSET),
+            &format!("{tick:.0}"),
+            style::WORLD_TICK,
+            colors::STROKE_SECONDARY,
+            TextAnchor::Middle,
+        );
+    }
+    for &gy in y_ticks {
+        let p = vp.px_xy(0.0, gy);
+        let tick = normalize_zero(gy);
+        w.text(
+            PxPoint::new(rect.left - WORLD_TICK_Y_GAP, p.y + WORLD_TICK_Y_BASELINE),
+            &format!("{tick:.0}"),
+            style::WORLD_TICK,
+            colors::STROKE_SECONDARY,
+            TextAnchor::End,
+        );
+    }
+}
+
+pub(crate) fn draw_placed_annotations(
+    w: &mut SvgWriter,
     layout: &LayoutResult,
     tier1_content: Tier1Content,
-    indent: &str,
 ) {
-    write_placed_annotations_with_anchor_mark(
-        svg,
-        layout,
-        tier1_content,
-        BadgeAnchorMark::Dot,
-        indent,
-    );
+    draw_placed_annotations_with_anchor_mark(w, layout, tier1_content, BadgeAnchorMark::Dot);
 }
 
-pub(crate) fn write_placed_annotations_with_anchor_mark(
-    svg: &mut String,
+pub(crate) fn draw_placed_annotations_with_anchor_mark(
+    w: &mut SvgWriter,
     layout: &LayoutResult,
     tier1_content: Tier1Content,
     badge_anchor: BadgeAnchorMark,
-    indent: &str,
 ) {
     let stop_short_px = match badge_anchor {
-        BadgeAnchorMark::Dot => 5.5,
-        BadgeAnchorMark::None => 3.0,
+        BadgeAnchorMark::Dot => LEADER_STOP_SHORT_WITH_DOT,
+        BadgeAnchorMark::None => LEADER_STOP_SHORT_NO_DOT,
     };
     // Draw all leader stubs first, then label pills or badges on top.
     for item in &layout.placed {
         if let Some(end) = item.leader_end {
-            write_leader_pointer_with_gap(svg, end, item.anchor, stop_short_px, indent);
+            draw_leader_pointer_with_gap(w, end, item.anchor, stop_short_px);
             if badge_anchor == BadgeAnchorMark::Dot && item.badge.is_some() {
-                let _ = writeln!(
-                    svg,
-                    r##"{indent}<circle cx="{:.2}" cy="{:.2}" r="2.2" fill="{}"/>"##,
-                    item.anchor.x, item.anchor.y, item.color
+                w.circle(
+                    item.anchor,
+                    style::MARKER_RADIUS_BADGE_ANCHOR,
+                    Some(Fill::solid(item.color)),
+                    None,
                 );
             }
         }
@@ -338,71 +421,63 @@ pub(crate) fn write_placed_annotations_with_anchor_mark(
     for item in &layout.placed {
         let c = item.box_rect.center();
         if let Some(letter) = &item.badge {
-            let r = label_layout::badge_circle_radius(letter);
-            let _ = writeln!(
-                svg,
-                r##"{indent}<circle cx="{:.2}" cy="{:.2}" r="{r:.1}" fill="{}" stroke="{}" stroke-width="1.8"/>"##,
-                c.x,
-                c.y,
-                colors::CANVAS_BG,
-                item.color
+            let r = crate::label_layout::badge_circle_radius(letter);
+            w.circle(
+                c,
+                r,
+                Some(Fill::solid(colors::CANVAS_BG)),
+                Some(StrokeStyle::solid(item.color, style::STROKE_JOINT)),
             );
-            let _ = writeln!(
-                svg,
-                r##"{indent}<text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="10.5" font-weight="700" fill="{}">{}</text>"##,
-                c.x,
-                c.y + 3.6,
+            w.text(
+                PxPoint::new(c.x, style::BADGE.centered_baseline(c.y)),
+                letter,
+                style::BADGE,
                 item.color,
-                escape_xml(letter)
+                TextAnchor::Middle,
             );
         } else {
-            let _ = writeln!(
-                svg,
-                r##"{indent}<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="3" fill="{}" fill-opacity="0.90" stroke="{}" stroke-width="0.8"/>"##,
-                item.box_rect.left,
-                item.box_rect.top,
-                item.box_rect.width(),
-                item.box_rect.height(),
-                colors::CANVAS_BG,
-                colors::BORDER
+            w.rect(
+                item.box_rect,
+                Some(Fill::new(colors::CANVAS_BG, PILL_BG_OPACITY)),
+                Some(StrokeStyle::solid(
+                    colors::BORDER,
+                    style::STROKE_PILL_BORDER,
+                )),
+                Some(PILL_CORNER_RADIUS),
             );
             match (tier1_content, item.detail.as_deref()) {
                 (Tier1Content::TitleAndDetail, Some(detail)) => {
-                    let title_y = item.box_rect.top + 14.5;
-                    let detail_y = item.box_rect.top + 28.0;
-                    let _ = writeln!(
-                        svg,
-                        r##"{indent}<text x="{:.2}" y="{title_y:.2}" text-anchor="middle" font-size="11.5" font-weight="600" fill="{}">{}</text>"##,
-                        c.x,
+                    w.text(
+                        PxPoint::new(c.x, item.box_rect.top + PILL_TWO_LINE_TITLE_Y),
+                        &item.title,
+                        style::PILL_TWO_LINE_TITLE,
                         item.color,
-                        escape_xml(&item.title)
+                        TextAnchor::Middle,
                     );
-                    let _ = writeln!(
-                        svg,
-                        r##"{indent}<text x="{:.2}" y="{detail_y:.2}" text-anchor="middle" font-size="10" fill="{}">{}</text>"##,
-                        c.x,
+                    w.text(
+                        PxPoint::new(c.x, item.box_rect.top + PILL_TWO_LINE_DETAIL_Y),
+                        detail,
+                        style::PILL_DETAIL,
                         colors::INK_MUTED,
-                        escape_xml(detail)
+                        TextAnchor::Middle,
                     );
                 }
                 (Tier1Content::TitleAndDetail, None) => {
-                    let _ = writeln!(
-                        svg,
-                        r##"{indent}<text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11.5" font-weight="600" fill="{}">{}</text>"##,
-                        c.x,
-                        c.y + 4.0,
+                    w.text(
+                        PxPoint::new(c.x, style::PILL_TWO_LINE_TITLE.centered_baseline(c.y)),
+                        &item.title,
+                        style::PILL_TWO_LINE_TITLE,
                         item.color,
-                        escape_xml(&item.title)
+                        TextAnchor::Middle,
                     );
                 }
                 (Tier1Content::TitleOnly, _) => {
-                    let _ = writeln!(
-                        svg,
-                        r##"{indent}<text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11" font-weight="600" fill="{}">{}</text>"##,
-                        c.x,
-                        c.y + 3.8,
+                    w.text(
+                        PxPoint::new(c.x, style::PILL_TITLE.centered_baseline(c.y)),
+                        &item.title,
+                        style::PILL_TITLE,
                         item.color,
-                        escape_xml(&item.title)
+                        TextAnchor::Middle,
                     );
                 }
             }
@@ -410,77 +485,90 @@ pub(crate) fn write_placed_annotations_with_anchor_mark(
     }
 }
 
-pub(crate) fn write_badge_key(
-    svg: &mut String,
+pub(crate) fn draw_badge_key(
+    w: &mut SvgWriter,
     divider_x: f64,
-    key_x: f64,
-    plot_y0: f64,
-    plot_h: f64,
-    key_right: f64,
+    key_rect: PxRect,
     layout: &LayoutResult,
 ) {
-    let _ = writeln!(
-        svg,
-        r##"  <line x1="{divider_x:.2}" y1="{plot_y0:.2}" x2="{divider_x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
-        plot_y0 + plot_h,
-        colors::GRID_LINE
+    w.line(
+        PxPoint::new(divider_x, key_rect.top),
+        PxPoint::new(divider_x, key_rect.bottom),
+        StrokeStyle::solid(colors::GRID_LINE, style::STROKE_HAIRLINE),
+        false,
     );
-    let _ = writeln!(
-        svg,
-        r##"  <text x="{key_x:.2}" y="{:.2}" font-size="12" font-weight="700" fill="{}">Key</text>"##,
-        plot_y0 + 14.0,
-        colors::INK_PRIMARY
+    w.text(
+        PxPoint::new(key_rect.left, key_rect.top + KEY_HEADER_Y_OFFSET),
+        "Key",
+        style::KEY_HEADER,
+        colors::INK_PRIMARY,
+        TextAnchor::Start,
     );
     let has_wide = layout
         .placed
         .iter()
         .any(|i| i.badge.as_deref().is_some_and(|b| b.len() > 1));
-    let badge_cx = key_x + if has_wide { 11.0 } else { 8.0 };
-    let text_x = key_x + if has_wide { 28.0 } else { 24.0 };
-    let avail_text_w = (key_right - text_x).max(80.0);
+    let badge_cx = key_rect.left
+        + if has_wide {
+            KEY_WIDE_BADGE_X
+        } else {
+            KEY_SINGLE_BADGE_X
+        };
+    let text_x = key_rect.left
+        + if has_wide {
+            KEY_WIDE_TEXT_X
+        } else {
+            KEY_SINGLE_TEXT_X
+        };
+    let avail_text_w = (key_rect.right - text_x).max(KEY_MIN_TEXT_W);
     let two_line = layout.placed.iter().any(|item| {
         item.detail.as_ref().is_some_and(|d| {
-            measure_text(&format!("{} · {d}", item.title), 10.5, false).0 > avail_text_w
+            style::KEY_TITLE.measure(&format!("{} · {d}", item.title)).0 > avail_text_w
         })
     });
     let n_items = layout.placed.len().max(1) as f64;
+    let plot_h = key_rect.height();
     let row_step = if two_line {
-        ((plot_h - 44.0) / n_items).min(34.0)
+        ((plot_h - KEY_TWO_LINE_CHROME) / n_items).min(KEY_TWO_LINE_MAX_STEP)
     } else {
-        ((plot_h - 36.0) / n_items).min(28.0)
+        ((plot_h - KEY_ONE_LINE_CHROME) / n_items).min(KEY_ONE_LINE_MAX_STEP)
     };
     for (idx, item) in layout.placed.iter().enumerate() {
-        let row_y = plot_y0 + 36.0 + (idx as f64) * row_step;
+        let row_y = key_rect.top + KEY_FIRST_ROW_Y_OFFSET + (idx as f64) * row_step;
         let letter = item.badge.as_deref().unwrap_or("?");
-        let r = if letter.len() <= 1 { 8.2 } else { 10.8 };
-        let _ = writeln!(
-            svg,
-            r##"  <circle cx="{badge_cx:.2}" cy="{:.2}" r="{r:.1}" fill="{}" stroke="{}" stroke-width="1.6"/>"##,
-            row_y - 3.5,
-            colors::CANVAS_BG,
-            item.color
+        let r = if letter.len() <= 1 {
+            KEY_SINGLE_BADGE_R
+        } else {
+            KEY_WIDE_BADGE_R
+        };
+        w.circle(
+            PxPoint::new(badge_cx, row_y - KEY_BADGE_CY_OFFSET),
+            r,
+            Some(Fill::solid(colors::CANVAS_BG)),
+            Some(StrokeStyle::solid(item.color, style::STROKE_GROUND)),
         );
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{badge_cx:.2}" y="{:.2}" text-anchor="middle" font-size="9.5" font-weight="700" fill="{}">{}</text>"##,
-            row_y,
+        w.text(
+            PxPoint::new(badge_cx, row_y),
+            letter,
+            style::KEY_BADGE,
             item.color,
-            escape_xml(letter)
+            TextAnchor::Middle,
         );
         if two_line {
-            let _ = writeln!(
-                svg,
-                r##"  <text x="{text_x:.2}" y="{row_y:.2}" font-size="10.5" font-weight="600" fill="{}">{}</text>"##,
+            w.text(
+                PxPoint::new(text_x, row_y),
+                &item.title,
+                style::KEY_TITLE,
                 item.color,
-                escape_xml(&item.title)
+                TextAnchor::Start,
             );
             if let Some(detail) = &item.detail {
-                let _ = writeln!(
-                    svg,
-                    r##"  <text x="{text_x:.2}" y="{:.2}" font-size="9.5" fill="{}">{}</text>"##,
-                    row_y + 12.0,
+                w.text(
+                    PxPoint::new(text_x, row_y + KEY_DETAIL_LINE_GAP),
+                    detail,
+                    style::KEY_DETAIL,
                     colors::INK_MUTED,
-                    escape_xml(detail)
+                    TextAnchor::Start,
                 );
             }
         } else {
@@ -488,11 +576,12 @@ pub(crate) fn write_badge_key(
                 Some(d) => format!("{} · {d}", item.title),
                 None => item.title.clone(),
             };
-            let _ = writeln!(
-                svg,
-                r##"  <text x="{text_x:.2}" y="{row_y:.2}" font-size="10.5" fill="{}">{}</text>"##,
+            w.text(
+                PxPoint::new(text_x, row_y),
+                &entry,
+                style::KEY_SINGLE_LINE,
                 colors::INK_BODY,
-                escape_xml(&entry)
+                TextAnchor::Start,
             );
         }
     }
@@ -503,50 +592,68 @@ mod tests {
     use super::*;
 
     #[test]
+    fn axis_range_and_data_bounds_compute_spans_centers_padding_and_overlaps() {
+        let r = AxisRange::new(10.0, 30.0);
+        assert_eq!(r.span(), 20.0);
+        assert_eq!(r.center(), 20.0);
+        assert_eq!(r.padded(5.0), AxisRange::new(5.0, 35.0));
+        assert!(r.contains(10.0));
+        assert!(r.contains(25.0));
+        assert!(!r.contains(31.0));
+        assert!(r.overlaps(AxisRange::new(30.0, 40.0)));
+        assert!(!r.overlaps(AxisRange::new(31.0, 40.0)));
+
+        let b = DataBounds::from_extents(-10.0, 10.0, 0.0, 100.0);
+        assert!(b.contains(0.0, 50.0));
+        assert!(!b.contains(11.0, 50.0));
+        assert!(b.overlaps(DataBounds::from_extents(5.0, 20.0, 90.0, 110.0)));
+        assert!(!b.overlaps(DataBounds::from_extents(5.0, 20.0, 101.0, 110.0)));
+    }
+
+    #[test]
     fn leader_pointer_stops_short_with_open_chevron_and_guards_short_segments() {
-        let mut normal = String::new();
-        write_leader_pointer_with_gap(
+        let mut normal = SvgWriter::fragment();
+        draw_leader_pointer_with_gap(
             &mut normal,
             PxPoint::new(100.0, 100.0),
             PxPoint::new(130.0, 100.0),
-            5.5,
-            "  ",
+            LEADER_STOP_SHORT_WITH_DOT,
         );
-        assert!(normal.contains(r#"x1="100.00" y1="100.00" x2="124.50" y2="100.00""#));
-        assert!(normal.contains(
+        let normal_svg = normal.into_string();
+        assert!(normal_svg.contains(r#"x1="100.00" y1="100.00" x2="124.50" y2="100.00""#));
+        assert!(normal_svg.contains(
             r#"<polyline points="119.70,102.80 124.50,100.00 119.70,97.20" fill="none""#
         ));
 
-        let mut short = String::new();
-        write_leader_pointer_with_gap(
+        let mut short = SvgWriter::fragment();
+        draw_leader_pointer_with_gap(
             &mut short,
             PxPoint::new(100.0, 100.0),
             PxPoint::new(108.0, 100.0),
-            5.5,
-            "  ",
+            LEADER_STOP_SHORT_WITH_DOT,
         );
-        assert!(short.contains(r#"<line x1="100.00" y1="100.00" x2="108.00" y2="100.00""#));
-        assert!(!short.contains("<polyline"));
+        let short_svg = short.into_string();
+        assert!(short_svg.contains(r#"<line x1="100.00" y1="100.00" x2="108.00" y2="100.00""#));
+        assert!(!short_svg.contains("<polyline"));
 
-        let mut zero = String::new();
-        write_leader_pointer_with_gap(
+        let mut zero = SvgWriter::fragment();
+        draw_leader_pointer_with_gap(
             &mut zero,
             PxPoint::new(100.0, 100.0),
             PxPoint::new(100.0, 100.0),
-            5.5,
-            "  ",
+            LEADER_STOP_SHORT_WITH_DOT,
         );
-        assert!(zero.is_empty());
+        assert!(zero.into_string().is_empty());
     }
 
     #[test]
     fn grid_ticks_respects_fine_scale_bounds_without_overshoot() {
-        let t1 = grid_ticks(0.0, 3.5e-6, 1e-6);
+        let t1 = grid_ticks(AxisRange::new(0.0, 3.5e-6), 1e-6);
         assert_eq!(t1.len(), 4);
         assert!(t1.iter().all(|v| (0.0..=3.5e-6 + 1e-15).contains(v)));
         assert!((t1[3] - 3e-6).abs() < 1e-18);
 
-        let t2 = grid_ticks(0.0, 3e-6, 5e-7);
+        let t2 = grid_ticks(AxisRange::new(0.0, 3e-6), 5e-7);
         assert_eq!(t2.len(), 7);
         assert!(t2.iter().all(|v| (0.0..=3e-6 + 1e-15).contains(v)));
         assert!((t2[6] - 3e-6).abs() < 1e-18);
@@ -572,26 +679,26 @@ mod tests {
             leader_crossings: 0,
         };
 
-        let mut with_dot = String::new();
-        write_placed_annotations_with_anchor_mark(
+        let mut with_dot = SvgWriter::fragment();
+        draw_placed_annotations_with_anchor_mark(
             &mut with_dot,
             &result,
             Tier1Content::TitleOnly,
             BadgeAnchorMark::Dot,
-            "  ",
         );
-        assert!(with_dot.contains(r#"r="2.2""#));
-        assert!(with_dot.contains(r#"x2="124.50" y2="100.00""#));
+        let with_dot_svg = with_dot.into_string();
+        assert!(with_dot_svg.contains(r#"r="2.20""#));
+        assert!(with_dot_svg.contains(r#"x2="124.50" y2="100.00""#));
 
-        let mut no_dot = String::new();
-        write_placed_annotations_with_anchor_mark(
+        let mut no_dot = SvgWriter::fragment();
+        draw_placed_annotations_with_anchor_mark(
             &mut no_dot,
             &result,
             Tier1Content::TitleOnly,
             BadgeAnchorMark::None,
-            "  ",
         );
-        assert!(!no_dot.contains(r#"r="2.2""#));
-        assert!(no_dot.contains(r#"x2="127.00" y2="100.00""#));
+        let no_dot_svg = no_dot.into_string();
+        assert!(!no_dot_svg.contains(r#"r="2.20""#));
+        assert!(no_dot_svg.contains(r#"x2="127.00" y2="100.00""#));
     }
 }

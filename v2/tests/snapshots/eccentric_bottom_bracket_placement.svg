@@ -1,85 +1,85 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1060" height="620" viewBox="0 0 1060 620" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
   <rect width="1060" height="620" fill="#ffffff"/>
-  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Eccentric bottom bracket placement (Seven Rev 2 + 8.5 mm insert at +60°)</text>
-  <text x="40" y="54" font-size="12" fill="#4b5563">Base frame: frame (BB shell at origin) · Units: mm · arrows show each frame&apos;s +X heading</text>
+  <text x="40.00" y="34.00" font-size="18" font-weight="700" fill="#111827">Eccentric bottom bracket placement (Seven Rev 2 + 8.5 mm insert at +60°)</text>
+  <text x="40.00" y="54.00" font-size="12" fill="#4b5563">Base frame: frame (BB shell at origin) · Units: mm · arrows show each frame&apos;s +X heading</text>
   <defs>
     <clipPath id="placement-clip"><rect x="40.00" y="74.00" width="980.00" height="490.00"/></clipPath>
   </defs>
-  <rect x="40.00" y="74.00" width="980.00" height="490.00" fill="#fafafa" stroke="#d1d5db"/>
+  <rect x="40.00" y="74.00" width="980.00" height="490.00" fill="#fafafa" stroke="#d1d5db" stroke-width="1.00"/>
   <g clip-path="url(#placement-clip)">
-    <line x1="521.47" y1="533.42" x2="563.47" y2="533.42" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="521.47" y1="533.42" x2="563.47" y2="533.42" stroke="#b91c1c" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="567.47" y="529.42" font-size="11" fill="#b91c1c">+X</text>
-    <line x1="521.47" y1="533.42" x2="521.47" y2="491.42" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="521.47" y1="533.42" x2="521.47" y2="491.42" stroke="#15803d" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="525.47" y="487.42" font-size="11" fill="#15803d">+Y</text>
-    <polyline points="211.42,479.73 521.47,533.42 521.47,533.42 421.13,205.21 824.63,104.58 848.58,170.36" fill="none" stroke="#004488" stroke-width="2.2" stroke-opacity="0.45"/>
-    <line x1="211.42" y1="479.73" x2="222.92" y2="479.73" stroke="#004488" stroke-width="1.8"/>
+    <polyline points="211.42,479.73 521.47,533.42 521.47,533.42 421.13,205.21 824.63,104.58 848.58,170.36" fill="none" stroke="#004488" stroke-width="2.20" stroke-opacity="0.45"/>
+    <line x1="211.42" y1="479.73" x2="222.92" y2="479.73" stroke="#004488" stroke-width="1.80"/>
     <polygon points="229.42,479.73 222.92,482.93 222.92,476.53" fill="#004488"/>
-    <circle cx="211.42" cy="479.73" r="3.5" fill="#004488"/>
-    <line x1="521.47" y1="533.42" x2="532.97" y2="533.42" stroke="#004488" stroke-width="1.8"/>
+    <circle cx="211.42" cy="479.73" r="3.50" fill="#004488"/>
+    <line x1="521.47" y1="533.42" x2="532.97" y2="533.42" stroke="#004488" stroke-width="1.80"/>
     <polygon points="539.47,533.42 532.97,536.62 532.97,530.22" fill="#004488"/>
-    <circle cx="521.47" cy="533.42" r="3.5" fill="#004488"/>
-    <line x1="521.47" y1="533.42" x2="518.11" y2="522.42" stroke="#004488" stroke-width="1.8"/>
+    <circle cx="521.47" cy="533.42" r="3.50" fill="#004488"/>
+    <line x1="521.47" y1="533.42" x2="518.11" y2="522.42" stroke="#004488" stroke-width="1.80"/>
     <polygon points="516.21,516.20 521.17,521.48 515.05,523.36" fill="#004488"/>
-    <circle cx="521.47" cy="533.42" r="3.5" fill="#004488"/>
-    <line x1="421.13" y1="205.21" x2="417.76" y2="194.21" stroke="#004488" stroke-width="1.8"/>
+    <circle cx="521.47" cy="533.42" r="3.50" fill="#004488"/>
+    <line x1="421.13" y1="205.21" x2="417.76" y2="194.21" stroke="#004488" stroke-width="1.80"/>
     <polygon points="415.86,188.00 420.83,193.28 414.70,195.15" fill="#004488"/>
-    <circle cx="421.13" cy="205.21" r="3.5" fill="#004488"/>
-    <line x1="824.63" y1="104.58" x2="820.70" y2="93.78" stroke="#004488" stroke-width="1.8"/>
+    <circle cx="421.13" cy="205.21" r="3.50" fill="#004488"/>
+    <line x1="824.63" y1="104.58" x2="820.70" y2="93.78" stroke="#004488" stroke-width="1.80"/>
     <polygon points="818.48,87.67 823.71,92.68 817.69,94.87" fill="#004488"/>
-    <circle cx="824.63" cy="104.58" r="3.5" fill="#004488"/>
-    <line x1="848.58" y1="170.36" x2="852.51" y2="181.17" stroke="#004488" stroke-width="1.8"/>
+    <circle cx="824.63" cy="104.58" r="3.50" fill="#004488"/>
+    <line x1="848.58" y1="170.36" x2="852.51" y2="181.17" stroke="#004488" stroke-width="1.80"/>
     <polygon points="854.73,187.28 849.50,182.26 855.52,180.07" fill="#004488"/>
-    <circle cx="848.58" cy="170.36" r="3.5" fill="#004488"/>
-    <polyline points="521.47,533.42 524.36,528.41" fill="none" stroke="#b84a00" stroke-width="2.2" stroke-opacity="0.45"/>
-    <line x1="521.47" y1="533.42" x2="527.22" y2="523.46" stroke="#b84a00" stroke-width="1.8"/>
+    <circle cx="848.58" cy="170.36" r="3.50" fill="#004488"/>
+    <polyline points="521.47,533.42 524.36,528.41" fill="none" stroke="#b84a00" stroke-width="2.20" stroke-opacity="0.45"/>
+    <line x1="521.47" y1="533.42" x2="527.22" y2="523.46" stroke="#b84a00" stroke-width="1.80"/>
     <polygon points="530.47,517.83 529.99,525.06 524.45,521.86" fill="#b84a00"/>
-    <circle cx="521.47" cy="533.42" r="3.5" fill="#b84a00"/>
-    <line x1="524.36" y1="528.41" x2="530.11" y2="518.46" stroke="#b84a00" stroke-width="1.8"/>
+    <circle cx="521.47" cy="533.42" r="3.50" fill="#b84a00"/>
+    <line x1="524.36" y1="528.41" x2="530.11" y2="518.46" stroke="#b84a00" stroke-width="1.80"/>
     <polygon points="533.36,512.83 532.88,520.06 527.34,516.86" fill="#b84a00"/>
-    <circle cx="524.36" cy="528.41" r="3.5" fill="#b84a00"/>
-    <line x1="195.87" y1="495.28" x2="207.54" y2="483.62" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="206.12,488.99 207.54,483.62 202.16,485.03" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="605.47" y1="533.42" x2="526.97" y2="533.42" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="531.77,530.62 526.97,533.42 531.77,536.22" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="476.22" y1="488.16" x2="517.58" y2="529.53" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="512.21,528.11 517.58,529.53 516.17,524.15" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="405.57" y1="189.65" x2="417.24" y2="201.32" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="411.86,199.91 417.24,201.32 415.82,195.95" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="846.63" y1="104.58" x2="830.13" y2="104.58" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="834.93,101.78 830.13,104.58 834.93,107.38" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="826.58" y1="170.36" x2="843.08" y2="170.36" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="838.28,173.16 843.08,170.36 838.28,167.56" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="554.00" y1="500.89" x2="525.36" y2="529.53" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="526.77,524.15 525.36,529.53 530.73,528.11" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="556.50" y1="450.81" x2="526.46" y2="523.33" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="525.71,517.83 526.46,523.33 530.89,519.97" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="86.27" y="495.28" width="109.60" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <circle cx="524.36" cy="528.41" r="3.50" fill="#b84a00"/>
+    <line x1="195.87" y1="495.28" x2="207.54" y2="483.62" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="206.12,488.99 207.54,483.62 202.16,485.03" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="605.47" y1="533.42" x2="526.97" y2="533.42" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="531.77,530.62 526.97,533.42 531.77,536.22" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="476.22" y1="488.16" x2="517.58" y2="529.53" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="512.21,528.11 517.58,529.53 516.17,524.15" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="405.57" y1="189.65" x2="417.24" y2="201.32" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="411.86,199.91 417.24,201.32 415.82,195.95" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="846.63" y1="104.58" x2="830.13" y2="104.58" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="834.93,101.78 830.13,104.58 834.93,107.38" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="826.58" y1="170.36" x2="843.08" y2="170.36" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="838.28,173.16 843.08,170.36 838.28,167.56" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="554.00" y1="500.89" x2="525.36" y2="529.53" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="526.77,524.15 525.36,529.53 530.73,528.11" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="556.50" y1="450.81" x2="526.46" y2="523.33" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="525.71,517.83 526.46,523.33 530.89,519.97" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="86.27" y="495.28" width="109.60" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="141.07" y="509.78" text-anchor="middle" font-size="11.5" font-weight="600" fill="#004488">frame.rear_axle</text>
     <text x="141.07" y="523.28" text-anchor="middle" font-size="10" fill="#4b5563">(-456.2, 79.0) · 0.0°</text>
-    <rect x="605.47" y="515.98" width="99.27" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="605.47" y="515.98" width="99.27" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="655.11" y="530.48" text-anchor="middle" font-size="11.5" font-weight="600" fill="#004488">frame.bb_shell</text>
     <text x="655.11" y="543.98" text-anchor="middle" font-size="10" fill="#4b5563">(0.0, 0.0) · 0.0°</text>
-    <rect x="336.58" y="453.29" width="139.63" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="336.58" y="453.29" width="139.63" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="406.40" y="467.79" text-anchor="middle" font-size="11.5" font-weight="600" fill="#004488">frame.seat_tube_axis</text>
     <text x="406.40" y="481.29" text-anchor="middle" font-size="10" fill="#4b5563">(0.0, 0.0) · 107.0°</text>
-    <rect x="284.77" y="154.78" width="120.80" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="284.77" y="154.78" width="120.80" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="345.17" y="169.28" text-anchor="middle" font-size="11.5" font-weight="600" fill="#004488">frame.collar</text>
     <text x="345.17" y="182.78" text-anchor="middle" font-size="10" fill="#4b5563">(-147.6, 482.9) · 107.0°</text>
-    <rect x="846.63" y="87.15" width="136.19" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="846.63" y="87.15" width="136.19" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="914.73" y="101.65" text-anchor="middle" font-size="11.5" font-weight="600" fill="#004488">frame.head_tube_top</text>
     <text x="914.73" y="115.15" text-anchor="middle" font-size="10" fill="#4b5563">(446.1, 631.0) · 110.0°</text>
-    <rect x="668.36" y="152.92" width="158.21" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="668.36" y="152.92" width="158.21" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="747.47" y="167.42" text-anchor="middle" font-size="11.5" font-weight="600" fill="#004488">frame.head_tube_bottom</text>
     <text x="747.47" y="180.92" text-anchor="middle" font-size="10" fill="#4b5563">(481.3, 534.2) · 290.0°</text>
-    <rect x="554.00" y="466.02" width="189.10" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="554.00" y="466.02" width="189.10" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="648.55" y="480.52" text-anchor="middle" font-size="11.5" font-weight="600" fill="#b84a00">bottom_bracket.bb_shell_seat</text>
     <text x="648.55" y="494.02" text-anchor="middle" font-size="10" fill="#4b5563">(0.0, 0.0) · 60.0°</text>
-    <rect x="556.50" y="415.93" width="170.64" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="556.50" y="415.93" width="170.64" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="641.83" y="430.43" text-anchor="middle" font-size="11.5" font-weight="600" fill="#b84a00">bottom_bracket.bb_spindle</text>
     <text x="641.83" y="443.93" text-anchor="middle" font-size="10" fill="#4b5563">(4.3, 7.4) · 60.0°</text>
   </g>
-  <rect x="40.00" y="589.00" width="12" height="10" fill="#004488"/>
-  <text x="57.00" y="598.00" font-size="11" fill="#1f2937">frame (base)</text>
-  <rect x="162.40" y="589.00" width="12" height="10" fill="#b84a00"/>
-  <text x="179.40" y="598.00" font-size="11" fill="#1f2937">bottom_bracket</text>
+  <rect x="40.00" y="589.00" width="14.00" height="10.00" fill="#004488"/>
+  <text x="62.00" y="598.00" font-size="11" fill="#1f2937">frame (base)</text>
+  <rect x="148.33" y="589.00" width="14.00" height="10.00" fill="#b84a00"/>
+  <text x="170.33" y="598.00" font-size="11" fill="#1f2937">bottom_bracket</text>
 </svg>

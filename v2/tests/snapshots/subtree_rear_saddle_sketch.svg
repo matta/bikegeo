@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1060" height="700" viewBox="0 0 1060 700" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
   <rect width="1060" height="700" fill="#ffffff"/>
-  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Rear Saddle Sub-tree (ShockStop PRO + Clamp + SQlab 610)</text>
-  <text x="40" y="54" font-size="12" fill="#4b5563">Base: seatpost_shaft · dynamic sag applied · tilt = -10° · rail_offset = +6 mm</text>
+  <text x="40.00" y="34.00" font-size="18" font-weight="700" fill="#111827">Rear Saddle Sub-tree (ShockStop PRO + Clamp + SQlab 610)</text>
+  <text x="40.00" y="54.00" font-size="12" fill="#4b5563">Base: seatpost_shaft · dynamic sag applied · tilt = -10° · rail_offset = +6 mm</text>
   <defs>
     <clipPath id="scene-clip"><rect x="56.00" y="74.00" width="964.00" height="516.00"/></clipPath>
   </defs>
-  <rect x="56.00" y="74.00" width="964.00" height="516.00" fill="#fafafa" stroke="#d1d5db"/>
+  <rect x="56.00" y="74.00" width="964.00" height="516.00" fill="#fafafa" stroke="#d1d5db" stroke-width="1.00"/>
   <g clip-path="url(#scene-clip)">
-    <line x1="151.75" y1="74.00" x2="151.75" y2="590.00" stroke="#e5e7eb" stroke-width="1"/>
-    <line x1="361.07" y1="74.00" x2="361.07" y2="590.00" stroke="#e5e7eb" stroke-width="1"/>
-    <line x1="570.38" y1="74.00" x2="570.38" y2="590.00" stroke="#e5e7eb" stroke-width="1"/>
-    <line x1="779.69" y1="74.00" x2="779.69" y2="590.00" stroke="#e5e7eb" stroke-width="1"/>
-    <line x1="989.01" y1="74.00" x2="989.01" y2="590.00" stroke="#e5e7eb" stroke-width="1"/>
-    <line x1="56.00" y1="554.41" x2="1020.00" y2="554.41" stroke="#e5e7eb" stroke-width="1"/>
-    <line x1="56.00" y1="345.10" x2="1020.00" y2="345.10" stroke="#e5e7eb" stroke-width="1"/>
-    <line x1="56.00" y1="135.79" x2="1020.00" y2="135.79" stroke="#e5e7eb" stroke-width="1"/>
-    <line x1="570.38" y1="554.41" x2="598.38" y2="554.41" stroke="#b91c1c" stroke-width="1.2" stroke-dasharray="3 2"/>
-    <line x1="570.38" y1="554.41" x2="570.38" y2="526.41" stroke="#15803d" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <line x1="151.75" y1="74.00" x2="151.75" y2="590.00" stroke="#e5e7eb" stroke-width="1.00"/>
+    <line x1="361.07" y1="74.00" x2="361.07" y2="590.00" stroke="#e5e7eb" stroke-width="1.00"/>
+    <line x1="570.38" y1="74.00" x2="570.38" y2="590.00" stroke="#e5e7eb" stroke-width="1.00"/>
+    <line x1="779.69" y1="74.00" x2="779.69" y2="590.00" stroke="#e5e7eb" stroke-width="1.00"/>
+    <line x1="989.01" y1="74.00" x2="989.01" y2="590.00" stroke="#e5e7eb" stroke-width="1.00"/>
+    <line x1="56.00" y1="554.41" x2="1020.00" y2="554.41" stroke="#e5e7eb" stroke-width="1.00"/>
+    <line x1="56.00" y1="345.10" x2="1020.00" y2="345.10" stroke="#e5e7eb" stroke-width="1.00"/>
+    <line x1="56.00" y1="135.79" x2="1020.00" y2="135.79" stroke="#e5e7eb" stroke-width="1.00"/>
+    <line x1="570.38" y1="554.41" x2="598.38" y2="554.41" stroke="#b91c1c" stroke-width="1.20" stroke-dasharray="3 2"/>
+    <line x1="570.38" y1="554.41" x2="570.38" y2="526.41" stroke="#15803d" stroke-width="1.20" stroke-dasharray="3 2"/>
     <polygon points="556.15,554.41 584.61,554.41 584.61,196.49 556.15,196.49" fill="#004488" fill-opacity="0.14" stroke="#004488" stroke-width="2.00" stroke-linejoin="round"/>
     <line x1="552.59" y1="449.76" x2="588.17" y2="449.76" stroke="#004488" stroke-width="1.30" stroke-opacity="0.72" stroke-linecap="round"/>
     <line x1="552.59" y1="282.31" x2="588.17" y2="282.31" stroke="#004488" stroke-width="1.30" stroke-opacity="0.72" stroke-linecap="round"/>
@@ -30,31 +30,31 @@
     <line x1="549.99" y1="192.74" x2="551.08" y2="186.56" stroke="#992266" stroke-width="1.30" stroke-opacity="0.72" stroke-linecap="round"/>
     <line x1="488.69" y1="178.75" x2="430.53" y2="115.36" stroke="#992266" stroke-width="1.30" stroke-opacity="0.72" stroke-linecap="round"/>
     <line x1="550.53" y1="189.65" x2="624.81" y2="167.41" stroke="#992266" stroke-width="1.30" stroke-opacity="0.72" stroke-linecap="round"/>
-    <polyline points="397.81,109.59 480.26,124.12 547.00,149.44 678.19,176.83" fill="none" stroke="#992266" stroke-width="2.00" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="547.00" cy="149.44" r="3.8" fill="#111827" fill-opacity="1.00" stroke="#ffffff" stroke-width="1.2"/>
-    <circle cx="480.26" cy="124.12" r="3.8" fill="#111827" fill-opacity="1.00" stroke="#ffffff" stroke-width="1.2"/>
-    <circle cx="531.55" cy="180.79" r="3.6" fill="#ffffff" stroke="#111827" stroke-width="1.8" stroke-opacity="1.00"/>
+    <polyline points="397.81,109.59 480.26,124.12 547.00,149.44 678.19,176.83" fill="none" stroke="#992266" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="547.00" cy="149.44" r="3.80" fill="#111827" stroke="#ffffff" stroke-width="1.20"/>
+    <circle cx="480.26" cy="124.12" r="3.80" fill="#111827" stroke="#ffffff" stroke-width="1.20"/>
+    <circle cx="531.55" cy="180.79" r="3.60" fill="#ffffff" stroke="#111827" stroke-width="1.80"/>
     <line x1="531.55" y1="180.79" x2="525.80" y2="185.29" stroke="#6b7280" stroke-width="1.30" stroke-dasharray="5 3" stroke-linecap="round"/>
-    <circle cx="525.80" cy="185.29" r="3.6" fill="#ffffff" stroke="#111827" stroke-width="1.8" stroke-opacity="1.00"/>
-    <circle cx="525.80" cy="185.29" r="3.6" fill="#ffffff" stroke="#111827" stroke-width="1.8" stroke-opacity="1.00"/>
-    <circle cx="525.80" cy="185.29" r="3.6" fill="#ffffff" stroke="#111827" stroke-width="1.8" stroke-opacity="1.00"/>
+    <circle cx="525.80" cy="185.29" r="3.60" fill="#ffffff" stroke="#111827" stroke-width="1.80"/>
+    <circle cx="525.80" cy="185.29" r="3.60" fill="#ffffff" stroke="#111827" stroke-width="1.80"/>
+    <circle cx="525.80" cy="185.29" r="3.60" fill="#ffffff" stroke="#111827" stroke-width="1.80"/>
     <line x1="525.80" y1="185.29" x2="519.61" y2="184.20" stroke="#6b7280" stroke-width="1.30" stroke-dasharray="5 3" stroke-linecap="round"/>
-    <circle cx="519.61" cy="184.20" r="3.6" fill="#ffffff" stroke="#111827" stroke-width="1.8" stroke-opacity="1.00"/>
-    <line x1="631.00" y1="149.44" x2="552.50" y2="149.44" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="557.30,146.64 552.50,149.44 557.30,152.24" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="461.80" y1="185.29" x2="520.30" y2="185.29" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="515.50,188.09 520.30,185.29 515.50,182.49" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="520.26" y1="203.37" x2="526.57" y2="188.12" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="527.32,193.63 526.57,188.12 522.15,191.48" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="547.20" y1="125.62" x2="524.81" y2="179.66" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="524.06,174.16 524.81,179.66 529.23,176.30" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="631.00" y="140.57" width="34.01" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <circle cx="519.61" cy="184.20" r="3.60" fill="#ffffff" stroke="#111827" stroke-width="1.80"/>
+    <line x1="631.00" y1="149.44" x2="552.50" y2="149.44" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="557.30,146.64 552.50,149.44 557.30,152.24" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="461.80" y1="185.29" x2="520.30" y2="185.29" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="515.50,188.09 520.30,185.29 515.50,182.49" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="520.26" y1="203.37" x2="526.57" y2="188.12" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="527.32,193.63 526.57,188.12 522.15,191.48" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="547.20" y1="125.62" x2="524.81" y2="179.66" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="524.06,174.16 524.81,179.66 529.23,176.30" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="631.00" y="140.57" width="34.01" height="17.75" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="648.00" y="153.24" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">BRP</text>
-    <rect x="393.42" y="176.42" width="68.38" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="393.42" y="176.42" width="68.38" height="17.75" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="427.61" y="189.09" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">saddle_tilt</text>
-    <rect x="459.65" y="203.37" width="60.61" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="459.65" y="203.37" width="60.61" height="17.75" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="489.95" y="216.04" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">post_sag</text>
-    <rect x="547.20" y="107.87" width="67.44" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="547.20" y="107.87" width="67.44" height="17.75" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="580.92" y="120.54" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">rail_offset</text>
   </g>
   <text x="151.75" y="605.00" text-anchor="middle" font-size="10" fill="#6b7280">-400</text>
@@ -65,12 +65,12 @@
   <text x="50.00" y="557.91" text-anchor="end" font-size="10" fill="#6b7280">0</text>
   <text x="50.00" y="348.60" text-anchor="end" font-size="10" fill="#6b7280">200</text>
   <text x="50.00" y="139.29" text-anchor="end" font-size="10" fill="#6b7280">400</text>
-  <rect x="56.00" y="621.00" width="14" height="10" fill="#004488" fill-opacity="0.25" stroke="#004488" stroke-width="1.80"/>
+  <rect x="56.00" y="621.00" width="14.00" height="10.00" fill="#004488" fill-opacity="0.25" stroke="#004488" stroke-width="1.80"/>
   <text x="78.00" y="630.00" font-size="11" fill="#1f2937">seatpost_shaft</text>
-  <rect x="189.20" y="621.00" width="14" height="10" fill="#b84a00" fill-opacity="0.25" stroke="#b84a00" stroke-width="1.80"/>
-  <text x="211.20" y="630.00" font-size="11" fill="#1f2937">seatpost_cradle</text>
-  <rect x="329.20" y="621.00" width="14" height="10" fill="#008060" fill-opacity="0.25" stroke="#008060" stroke-width="1.80"/>
-  <text x="351.20" y="630.00" font-size="11" fill="#1f2937">clamp_head</text>
-  <line x1="435.20" y1="626.00" x2="451.20" y2="626.00" stroke="#992266" stroke-width="2.00"/>
-  <text x="457.20" y="630.00" font-size="11" fill="#1f2937">saddle</text>
+  <rect x="176.32" y="621.00" width="14.00" height="10.00" fill="#b84a00" fill-opacity="0.25" stroke="#b84a00" stroke-width="1.80"/>
+  <text x="198.32" y="630.00" font-size="11" fill="#1f2937">seatpost_cradle</text>
+  <rect x="301.70" y="621.00" width="14.00" height="10.00" fill="#008060" fill-opacity="0.25" stroke="#008060" stroke-width="1.80"/>
+  <text x="323.70" y="630.00" font-size="11" fill="#1f2937">clamp_head</text>
+  <line x1="405.41" y1="626.00" x2="421.41" y2="626.00" stroke="#992266" stroke-width="2.00"/>
+  <text x="427.41" y="630.00" font-size="11" fill="#1f2937">saddle</text>
 </svg>

@@ -1,30 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
   <rect width="1000" height="520" fill="#ffffff"/>
-  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">RockShox SID D1 110 mm fork (catalog)</text>
-  <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>
+  <text x="40.00" y="34.00" font-size="18" font-weight="700" fill="#111827">RockShox SID D1 110 mm fork (catalog)</text>
+  <text x="40.00" y="54.00" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature&apos;s +X heading</text>
   <defs>
     <clipPath id="feature-clip"><rect x="40.00" y="70.00" width="920.00" height="410.00"/></clipPath>
   </defs>
-  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db"/>
+  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db" stroke-width="1.00"/>
   <g clip-path="url(#feature-clip)">
-    <line x1="88.04" y1="310.23" x2="136.04" y2="310.23" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="88.04" y1="310.23" x2="136.04" y2="310.23" stroke="#b91c1c" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="140.04" y="306.23" font-size="11" fill="#b91c1c">+X</text>
-    <line x1="88.04" y1="310.23" x2="88.04" y2="262.23" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="88.04" y1="310.23" x2="88.04" y2="262.23" stroke="#15803d" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="92.04" y="258.23" font-size="11" fill="#15803d">+Y</text>
-    <line x1="88.04" y1="310.23" x2="99.54" y2="310.23" stroke="#1f2937" stroke-width="1.8"/>
+    <line x1="88.04" y1="310.23" x2="99.54" y2="310.23" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="106.04,310.23 99.54,313.43 99.54,307.03" fill="#1f2937"/>
-    <circle cx="88.04" cy="310.23" r="3.5" fill="#004488"/>
-    <line x1="911.96" y1="239.77" x2="923.46" y2="239.77" stroke="#1f2937" stroke-width="1.8"/>
+    <circle cx="88.04" cy="310.23" r="3.50" fill="#004488"/>
+    <line x1="911.96" y1="239.77" x2="923.46" y2="239.77" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="929.96,239.77 923.46,242.97 923.46,236.57" fill="#1f2937"/>
-    <circle cx="911.96" cy="239.77" r="3.5" fill="#004488"/>
-    <line x1="96.46" y1="330.56" x2="90.15" y2="315.31" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="94.57,318.68 90.15,315.31 89.40,320.82" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="903.54" y1="219.44" x2="909.85" y2="234.69" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="905.43,231.32 909.85,234.69 910.60,229.18" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="96.46" y="330.56" width="235.70" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <circle cx="911.96" cy="239.77" r="3.50" fill="#004488"/>
+    <line x1="96.46" y1="330.56" x2="90.15" y2="315.31" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="94.57,318.68 90.15,315.31 89.40,320.82" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="903.54" y1="219.44" x2="909.85" y2="234.69" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="905.43,231.32 909.85,234.69 910.60,229.18" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="96.46" y="330.56" width="235.70" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="214.31" y="345.06" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">CrownRace</text>
     <text x="214.31" y="358.56" text-anchor="middle" font-size="10" fill="#4b5563">crown race, Tapered steerer · (0.0, 0.0) · 0.0°</text>
-    <rect x="768.14" y="184.57" width="135.40" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="768.14" y="184.57" width="135.40" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="835.84" y="199.07" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">FrontAxle</text>
     <text x="835.84" y="212.57" text-anchor="middle" font-size="10" fill="#4b5563">axle · (514.5, 44.0) · 0.0°</text>
   </g>

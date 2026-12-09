@@ -5,10 +5,14 @@
 pub mod colors;
 pub mod label_layout;
 
+mod box_layout;
 mod common;
+mod drawable;
 mod features;
 mod plot;
 mod scene;
+mod style;
+mod svg_writer;
 
 pub use common::LayoutReport;
 pub use features::{

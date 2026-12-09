@@ -1,30 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
   <rect width="1000" height="520" fill="#ffffff"/>
-  <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Eccentric bottom bracket, 8.5 mm offset</text>
-  <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>
+  <text x="40.00" y="34.00" font-size="18" font-weight="700" fill="#111827">Eccentric bottom bracket, 8.5 mm offset</text>
+  <text x="40.00" y="54.00" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature&apos;s +X heading</text>
   <defs>
     <clipPath id="feature-clip"><rect x="40.00" y="70.00" width="920.00" height="410.00"/></clipPath>
   </defs>
-  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db"/>
+  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db" stroke-width="1.00"/>
   <g clip-path="url(#feature-clip)">
-    <line x1="470.96" y1="275.00" x2="518.96" y2="275.00" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="470.96" y1="275.00" x2="518.96" y2="275.00" stroke="#b91c1c" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="522.96" y="271.00" font-size="11" fill="#b91c1c">+X</text>
-    <line x1="470.96" y1="275.00" x2="470.96" y2="227.00" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="470.96" y1="275.00" x2="470.96" y2="227.00" stroke="#15803d" stroke-width="1.50" stroke-dasharray="4 3"/>
     <text x="474.96" y="223.00" font-size="11" fill="#15803d">+Y</text>
-    <line x1="470.96" y1="275.00" x2="482.46" y2="275.00" stroke="#1f2937" stroke-width="1.8"/>
+    <line x1="470.96" y1="275.00" x2="482.46" y2="275.00" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="488.96,275.00 482.46,278.20 482.46,271.80" fill="#1f2937"/>
-    <circle cx="470.96" cy="275.00" r="3.5" fill="#004488"/>
-    <line x1="529.04" y1="275.00" x2="540.54" y2="275.00" stroke="#1f2937" stroke-width="1.8"/>
+    <circle cx="470.96" cy="275.00" r="3.50" fill="#004488"/>
+    <line x1="529.04" y1="275.00" x2="540.54" y2="275.00" stroke="#1f2937" stroke-width="1.80"/>
     <polygon points="547.04,275.00 540.54,278.20 540.54,271.80" fill="#1f2937"/>
-    <circle cx="529.04" cy="275.00" r="3.5" fill="#004488"/>
-    <line x1="448.96" y1="275.00" x2="465.46" y2="275.00" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="460.66,277.80 465.46,275.00 460.66,272.20" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="549.37" y1="283.42" x2="534.12" y2="277.10" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
-    <polyline points="539.63,276.35 534.12,277.10 537.49,281.53" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="147.96" y="257.56" width="301.00" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <circle cx="529.04" cy="275.00" r="3.50" fill="#004488"/>
+    <line x1="448.96" y1="275.00" x2="465.46" y2="275.00" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="460.66,277.80 465.46,275.00 460.66,272.20" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="549.37" y1="283.42" x2="534.12" y2="277.10" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round"/>
+    <polyline points="539.63,276.35 534.12,277.10 537.49,281.53" fill="none" stroke="#6b7280" stroke-width="1.10" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="147.96" y="257.56" width="301.00" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="298.46" y="272.06" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">BbShellSeat</text>
     <text x="298.46" y="285.56" text-anchor="middle" font-size="10" fill="#4b5563">eccentric shell seat, rotation -180° to 180° · (0.0, 0.0) · 0.0°</text>
-    <rect x="549.37" y="283.42" width="164.60" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <rect x="549.37" y="283.42" width="164.60" height="34.88" rx="3.00" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.80"/>
     <text x="631.67" y="297.92" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">BbSpindle</text>
     <text x="631.67" y="311.42" text-anchor="middle" font-size="10" fill="#4b5563">crank spindle · (8.5, 0.0) · 0.0°</text>
   </g>
