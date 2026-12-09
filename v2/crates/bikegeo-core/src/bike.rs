@@ -11,6 +11,7 @@ use crate::load_state::LoadState;
 use crate::mates::{
     BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, SlideDirection, level_axles,
 };
+use crate::measurement::Measurement;
 use crate::parts::{Fork, Frame, Handlebar, LowerCup, Saddle, Seatpost, Stem, check_shis};
 use crate::units::{Deg, Mm};
 
@@ -224,9 +225,10 @@ impl FramesetPlacement {
     }
 }
 
-/// Rear fit landmarks placed in [`World`].
+/// Rear fit landmarks placed in [`World`], tagged with `load_state`.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct RearPlacement {
+    pub load_state: LoadState,
     pub shaft_top: Pose<World>,
     pub rail_pivot: Pose<World>,
     pub rail_center: Pose<World>,
@@ -336,6 +338,7 @@ impl RearAssembly {
 
         Ok((
             RearPlacement {
+                load_state: frameset_placed.load_state,
                 shaft_top,
                 rail_pivot,
                 rail_center,
@@ -400,9 +403,10 @@ pub(crate) struct BrpReachBasis {
     pub corners: [Point<World>; 4],
 }
 
-/// Front cockpit landmarks placed in [`World`].
+/// Front cockpit landmarks placed in [`World`], tagged with `load_state`.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct FrontPlacement {
+    pub load_state: LoadState,
     pub bar_clamp: Pose<World>,
     pub hand_grip: Pose<World>,
 }
@@ -476,6 +480,7 @@ impl FrontAssembly {
         ));
         Ok((
             FrontPlacement {
+                load_state: frameset_placed.load_state,
                 bar_clamp,
                 hand_grip,
             },
@@ -607,5 +612,15 @@ impl BuildPlacement {
 
     pub fn brp_to_grip_dist(&self) -> Mm {
         self.brp.origin().distance_to(self.hand_grip.origin())
+    }
+
+    pub fn measure_brp(&self) -> Measurement {
+        Measurement::new("saddle", self.brp.origin(), self.load_state)
+            .expect("saddle link name is non-empty")
+    }
+
+    pub fn measure_hand_grip(&self) -> Measurement {
+        Measurement::new("handlebar", self.hand_grip.origin(), self.load_state)
+            .expect("handlebar link name is non-empty")
     }
 }

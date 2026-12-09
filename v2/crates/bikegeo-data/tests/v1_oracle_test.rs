@@ -10,7 +10,7 @@ use bikegeo_core::{BrpPosture, FitOutcome, FitTarget};
 use bikegeo_core::{Build, BuildPlacement, BuildSettings, Frameset};
 use bikegeo_core::{Deg, Mm, SagPct};
 use bikegeo_core::{Fork, LowerBore, LowerCup, LowerCupStandard, Steerer, Stem, check_shis};
-use bikegeo_core::{Point, World};
+use bikegeo_core::{LoadState, Measurement, Point, World};
 use bikegeo_data::{Catalog, RiderFit};
 
 #[derive(Debug, Deserialize)]
@@ -286,18 +286,46 @@ fn v1_oracle_parity() {
 
     // 1. Survey session parity
     let fs = &oracle.fenrir_session;
-    assert_pt_close("static_brp", session.static_brp, &fs.static_brp);
-    assert_pt_close("static_grip", session.static_grip, &fs.static_grip);
-    assert_pt_close("dynamic_brp", session.dynamic_brp, &fs.dynamic_brp);
-    assert_pt_close("dynamic_grip", session.dynamic_grip, &fs.dynamic_grip);
+    assert_eq!(session.static_brp.load_state(), LoadState::Static);
+    assert_eq!(session.static_grip.load_state(), LoadState::Static);
+    assert_eq!(session.dynamic_brp.load_state(), LoadState::Dynamic);
+    assert_eq!(session.dynamic_grip.load_state(), LoadState::Dynamic);
+    assert_eq!(
+        session.dynamic_clamp_to_grip.load_state(),
+        LoadState::Dynamic
+    );
+    assert_eq!(
+        FitTarget::coupled_from_measurements(&session.static_brp, &session.dynamic_grip)
+            .unwrap_err(),
+        BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: LoadState::Static,
+        }
+    );
+    assert_eq!(
+        FitTarget::fixed_from_measurements(&session.dynamic_brp, &session.static_grip).unwrap_err(),
+        BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: LoadState::Static,
+        }
+    );
+
+    assert_pt_close("static_brp", session.static_brp.point(), &fs.static_brp);
+    assert_pt_close("static_grip", session.static_grip.point(), &fs.static_grip);
+    assert_pt_close("dynamic_brp", session.dynamic_brp.point(), &fs.dynamic_brp);
+    assert_pt_close(
+        "dynamic_grip",
+        session.dynamic_grip.point(),
+        &fs.dynamic_grip,
+    );
     assert_close(
         "dynamic_clamp_to_grip.dx",
-        session.dynamic_clamp_to_grip.dx().value(),
+        session.dynamic_clamp_to_grip.vector().dx().value(),
         fs.dynamic_clamp_to_grip.dx,
     );
     assert_close(
         "dynamic_clamp_to_grip.dy",
-        session.dynamic_clamp_to_grip.dy().value(),
+        session.dynamic_clamp_to_grip.vector().dy().value(),
         fs.dynamic_clamp_to_grip.dy,
     );
     assert_close(
@@ -306,7 +334,7 @@ fn v1_oracle_parity() {
         fs.frame_pitch_delta_deg,
     );
 
-    let polar = BrpPosture::from_dynamic_point(session.dynamic_brp).expect("polar");
+    let polar = BrpPosture::from_measurement(&session.dynamic_brp).expect("polar");
     assert_close(
         "polar.height_mm",
         polar.height.value(),
@@ -326,22 +354,22 @@ fn v1_oracle_parity() {
     // Check rounded default target agreement and 455/460 trial landmarks.
     assert_close(
         "default_brp_rounded.x",
-        (session.dynamic_brp.x().value() * 10.0).round() / 10.0,
+        (session.dynamic_brp.point().x().value() * 10.0).round() / 10.0,
         fs.default_brp_rounded.x,
     );
     assert_close(
         "default_brp_rounded.y",
-        (session.dynamic_brp.y().value() * 10.0).round() / 10.0,
+        (session.dynamic_brp.point().y().value() * 10.0).round() / 10.0,
         fs.default_brp_rounded.y,
     );
     assert_close(
         "default_grip_rounded.x",
-        (session.dynamic_grip.x().value() * 10.0).round() / 10.0,
+        (session.dynamic_grip.point().x().value() * 10.0).round() / 10.0,
         fs.default_grip_rounded.x,
     );
     assert_close(
         "default_grip_rounded.y",
-        (session.dynamic_grip.y().value() * 10.0).round() / 10.0,
+        (session.dynamic_grip.point().y().value() * 10.0).round() / 10.0,
         fs.default_grip_rounded.y,
     );
 
@@ -409,15 +437,25 @@ fn v1_oracle_parity() {
 
     // 3. v1 coverage_snapshots parity (using rounded default target, matching v1 query.ParseCoverage)
     assert_eq!(oracle.coverage_snapshots.len(), 7);
-    let nominal_brp = Point::<World>::new(
-        Mm::try_new(fs.default_brp_rounded.x).unwrap(),
-        Mm::try_new(fs.default_brp_rounded.y).unwrap(),
-    );
-    let nominal_grip = Point::<World>::new(
-        Mm::try_new(fs.default_grip_rounded.x).unwrap(),
-        Mm::try_new(fs.default_grip_rounded.y).unwrap(),
-    );
-    let nominal_target = FitTarget::coupled_from_points(nominal_brp, nominal_grip).unwrap();
+    let nominal_brp = Measurement::new(
+        "saddle",
+        Point::<World>::new(
+            Mm::try_new(fs.default_brp_rounded.x).unwrap(),
+            Mm::try_new(fs.default_brp_rounded.y).unwrap(),
+        ),
+        LoadState::Dynamic,
+    )
+    .unwrap();
+    let nominal_grip = Measurement::new(
+        "handlebar",
+        Point::<World>::new(
+            Mm::try_new(fs.default_grip_rounded.x).unwrap(),
+            Mm::try_new(fs.default_grip_rounded.y).unwrap(),
+        ),
+        LoadState::Dynamic,
+    )
+    .unwrap();
+    let nominal_target = FitTarget::coupled_from_measurements(&nominal_brp, &nominal_grip).unwrap();
     let (nominal_dist, nominal_elev) = match nominal_target.hands {
         bikegeo_core::HandRelation::CoupledToBrp {
             distance,

@@ -163,7 +163,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
                 brp_angle: p455.brp.brp_angle,
             },
         ],
-        uncertainty_center: session.dynamic_brp,
+        uncertainty_center: session.dynamic_brp.point(),
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
         target_grip: anchor_target.grip_point(),

@@ -12,7 +12,9 @@
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose, Vector, World};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Vector};
+use crate::load_state::LoadState;
+use crate::measurement::VectorMeasurement;
 use crate::units::Deg;
 
 /// A handlebar's side-view `BarClamp -> HandGrip` vector.
@@ -26,10 +28,21 @@ impl HandlebarSpec {
         Ok(Self { clamp_to_grip })
     }
 
-    /// A spec from a clamp-to-grip vector measured in the dynamic world, which
-    /// shares `PartLocal`'s orientation.
-    pub fn from_dynamic_vector(clamp_to_grip: Vector<World>) -> Result<Self, BikeError> {
-        Self::new(Vector::new(clamp_to_grip.dx(), clamp_to_grip.dy()))
+    /// A spec from a dynamic clamp-to-grip [`VectorMeasurement`], whose
+    /// leveled world shares `PartLocal`'s orientation when the bar is mounted level.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::LoadStateMismatch`] when `clamp_to_grip` is not dynamic.
+    pub fn from_measurement(clamp_to_grip: &VectorMeasurement) -> Result<Self, BikeError> {
+        if clamp_to_grip.load_state() != LoadState::Dynamic {
+            return Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: clamp_to_grip.load_state(),
+            });
+        }
+        let v = clamp_to_grip.vector();
+        Self::new(Vector::new(v.dx(), v.dy()))
     }
 
     pub const fn clamp_to_grip(&self) -> Vector<PartLocal> {
@@ -69,8 +82,8 @@ impl Handlebar {
         Self { spec, grip }
     }
 
-    pub fn from_dynamic_vector(clamp_to_grip: Vector<World>) -> Result<Self, BikeError> {
-        Ok(Self::from_spec(HandlebarSpec::from_dynamic_vector(
+    pub fn from_measurement(clamp_to_grip: &VectorMeasurement) -> Result<Self, BikeError> {
+        Ok(Self::from_spec(HandlebarSpec::from_measurement(
             clamp_to_grip,
         )?))
     }
@@ -104,5 +117,29 @@ mod tests {
     #[test]
     fn non_finite_vector_is_rejected() {
         assert!(Mm::try_new(f64::NAN).is_err());
+    }
+
+    #[test]
+    fn from_measurement_requires_dynamic_load_state() {
+        let vec = Vector::new(Mm::from_const(-58.2), Mm::from_const(36.7));
+        let static_m = VectorMeasurement::new("frame", vec, LoadState::Static).unwrap();
+        assert_eq!(
+            HandlebarSpec::from_measurement(&static_m),
+            Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: LoadState::Static,
+            })
+        );
+        assert_eq!(
+            Handlebar::from_measurement(&static_m),
+            Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: LoadState::Static,
+            })
+        );
+
+        let dyn_m = VectorMeasurement::new("frame", vec, LoadState::Dynamic).unwrap();
+        let bar = Handlebar::from_measurement(&dyn_m).unwrap();
+        assert_eq!(bar.clamp_to_grip(), Vector::new(vec.dx(), vec.dy()));
     }
 }

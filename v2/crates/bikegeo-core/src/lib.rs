@@ -59,7 +59,7 @@ pub use kinematics::{
     Load, Placement, Tree, build_tree, export_urdf, place, urdf_frame_link_name,
 };
 pub use load_state::LoadState;
-pub use mates::{BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, level_axles};
+pub use mates::{BoundedSlide, LoadDeflection, RigidMate, level_axles};
 pub use measurement::{Measurement, VectorMeasurement};
 pub use parts::{
     BottomBracketSpec, Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar,

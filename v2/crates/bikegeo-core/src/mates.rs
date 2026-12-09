@@ -229,7 +229,7 @@ impl<From, To> LoadDeflection<From, To> {
 /// Revolute clamp bolted once so space `From` meets `target_in_dynamic` relative to `To`,
 /// then rides rigidly with `To` across static and dynamic load states.
 #[derive(Debug)]
-pub struct DynamicAngleClamp<From, To> {
+pub(crate) struct DynamicAngleClamp<From, To> {
     target_in_dynamic: Heading<World>,
     locked_turn: Deg,
     _spaces: PhantomData<(From, To)>,
@@ -262,14 +262,6 @@ impl<From, To> DynamicAngleClamp<From, To> {
             locked_turn,
             _spaces: PhantomData,
         })
-    }
-
-    pub const fn target_in_dynamic(self) -> Heading<World> {
-        self.target_in_dynamic
-    }
-
-    pub const fn locked_turn(self) -> Deg {
-        self.locked_turn
     }
 
     pub fn transform(self) -> Transform<From, To> {

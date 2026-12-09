@@ -124,11 +124,11 @@ pub struct RiderFit {
 #[derive(Clone, Debug)]
 pub struct ResolvedSurveySession {
     pub date: String,
-    pub static_brp: Point<World>,
-    pub static_grip: Point<World>,
-    pub dynamic_brp: Point<World>,
-    pub dynamic_grip: Point<World>,
-    pub dynamic_clamp_to_grip: Vector<World>,
+    pub static_brp: Measurement,
+    pub static_grip: Measurement,
+    pub dynamic_brp: Measurement,
+    pub dynamic_grip: Measurement,
+    pub dynamic_clamp_to_grip: VectorMeasurement,
     pub handlebar_id: String,
     pub handlebar_name: String,
     pub handlebar: Handlebar,
@@ -380,14 +380,22 @@ impl RiderFit {
         let static_placement = place_on_ground(&tree, &configuration, &BikeLoad::Static)?;
         let dynamic_placement = place_on_ground(&tree, &configuration, &dynamic_load)?;
 
-        let static_brp = Point::<World>::new(
-            Mm::try_new(s.static_brp_mm[0])?,
-            Mm::try_new(s.static_brp_mm[1])?,
-        );
-        let static_grip = Point::<World>::new(
-            Mm::try_new(s.static_grip_mm[0])?,
-            Mm::try_new(s.static_grip_mm[1])?,
-        );
+        let static_brp = Measurement::new(
+            saddle_link,
+            Point::<World>::new(
+                Mm::try_new(s.static_brp_mm[0])?,
+                Mm::try_new(s.static_brp_mm[1])?,
+            ),
+            LoadState::Static,
+        )?;
+        let static_grip = Measurement::new(
+            "frame",
+            Point::<World>::new(
+                Mm::try_new(s.static_grip_mm[0])?,
+                Mm::try_new(s.static_grip_mm[1])?,
+            ),
+            LoadState::Static,
+        )?;
         let dx = resolve(
             "static_clamp_to_grip_dx_mm",
             default_src,
@@ -398,27 +406,17 @@ impl RiderFit {
             default_src,
             &s.static_clamp_to_grip_dy_mm,
         )?;
-        let static_clamp_to_grip = Vector::<World>::new(Mm::try_new(dx)?, Mm::try_new(dy)?);
+        let static_clamp_to_grip = VectorMeasurement::new(
+            "frame",
+            Vector::<World>::new(Mm::try_new(dx)?, Mm::try_new(dy)?),
+            LoadState::Static,
+        )?;
 
-        let dynamic_brp = transfer(
-            &static_placement,
-            &dynamic_placement,
-            &Measurement::new(saddle_link, static_brp, LoadState::Static)?,
-        )?
-        .point();
-        let dynamic_grip = transfer(
-            &static_placement,
-            &dynamic_placement,
-            &Measurement::new("frame", static_grip, LoadState::Static)?,
-        )?
-        .point();
+        let dynamic_brp = transfer(&static_placement, &dynamic_placement, &static_brp)?;
+        let dynamic_grip = transfer(&static_placement, &dynamic_placement, &static_grip)?;
         // Rotated into the seated pose so the handlebar spec holds its dynamic vector.
-        let dynamic_clamp_to_grip = transfer_vector(
-            &static_placement,
-            &dynamic_placement,
-            &VectorMeasurement::new("frame", static_clamp_to_grip, LoadState::Static)?,
-        )?
-        .vector();
+        let dynamic_clamp_to_grip =
+            transfer_vector(&static_placement, &dynamic_placement, &static_clamp_to_grip)?;
         let static_pitch = static_placement
             .link_in_world("frame")
             .ok_or_else(|| BikeError::InvalidInput("frame missing from static placement".into()))?
@@ -431,8 +429,8 @@ impl RiderFit {
             .deg();
         let frame_pitch_delta = dynamic_pitch.checked_sub(static_pitch)?;
         let handlebar =
-            Handlebar::from_spec(HandlebarSpec::from_dynamic_vector(dynamic_clamp_to_grip)?);
-        let coupled_anchor = FitTarget::coupled_from_points(dynamic_brp, dynamic_grip)?;
+            Handlebar::from_spec(HandlebarSpec::from_measurement(&dynamic_clamp_to_grip)?);
+        let coupled_anchor = FitTarget::coupled_from_measurements(&dynamic_brp, &dynamic_grip)?;
 
         Ok(ResolvedSurveySession {
             date: s.date.clone(),

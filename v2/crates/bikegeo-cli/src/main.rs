@@ -225,7 +225,7 @@ fn anchor_for_mode(
     let anchor = match hands {
         HandsMode::Coupled => session.coupled_anchor,
         HandsMode::Fixed => {
-            FitTarget::fixed_from_points(session.dynamic_brp, session.dynamic_grip)?
+            FitTarget::fixed_from_measurements(&session.dynamic_brp, &session.dynamic_grip)?
         }
     };
     Ok((session, anchor))
@@ -401,7 +401,7 @@ fn render_svgs(
                 brp_angle: p455.brp.brp_angle,
             },
         ],
-        uncertainty_center: session.dynamic_brp,
+        uncertainty_center: session.dynamic_brp.point(),
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
         target_grip: active_target.grip_point(),

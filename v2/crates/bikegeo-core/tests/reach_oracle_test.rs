@@ -11,8 +11,8 @@ use bikegeo_core::{BrpArcReach, BrpParallelogram, CockpitReach, FramesetReach};
 use bikegeo_core::{BrpPosture, FitOutcome, FitTarget, GripOval};
 use bikegeo_core::{Build, BuildSettings, Frameset};
 use bikegeo_core::{Deg, Mm, SagPct};
-use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
-use bikegeo_core::{Heading, Point, Vector, World};
+use bikegeo_core::{Fork, Frame, Handlebar, HandlebarSpec, Saddle, Seatpost, Steerer, Stem};
+use bikegeo_core::{Heading, LoadState, Measurement, PartLocal, Point, Vector, World};
 
 fn test_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
     common::frame(common::test_chart(reach, stack, hta, sta))
@@ -23,11 +23,13 @@ fn test_saddle() -> Saddle {
 }
 
 fn test_bar() -> Handlebar {
-    Handlebar::from_dynamic_vector(Vector::<World>::new(
-        Mm::from_const(-58.2),
-        Mm::from_const(36.7),
-    ))
-    .unwrap()
+    Handlebar::from_spec(
+        HandlebarSpec::new(Vector::<PartLocal>::new(
+            Mm::from_const(-58.2),
+            Mm::from_const(36.7),
+        ))
+        .unwrap(),
+    )
 }
 
 fn test_oval() -> GripOval {
@@ -282,14 +284,18 @@ fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
     )
     .unwrap()
     .place_dynamic();
-    let brp0 = build0.brp.origin();
-    let grip_edge =
-        build0.hand_grip.origin() + Vector::new(Mm::from_const(9.5), Mm::from_const(0.0));
+    let brp0 = build0.measure_brp();
+    let grip_edge = Measurement::new(
+        "handlebar",
+        build0.hand_grip.origin() + Vector::new(Mm::from_const(9.5), Mm::from_const(0.0)),
+        LoadState::Dynamic,
+    )
+    .unwrap();
 
-    let coupled = FitTarget::coupled_from_points(brp0, grip_edge)
+    let coupled = FitTarget::coupled_from_measurements(&brp0, &grip_edge)
         .unwrap()
         .shift_brp_angle(Deg::from_const(0.4));
-    let fixed = FitTarget::fixed_from_points(brp0, grip_edge)
+    let fixed = FitTarget::fixed_from_measurements(&brp0, &grip_edge)
         .unwrap()
         .shift_brp_angle(Deg::from_const(0.4));
 
@@ -359,10 +365,11 @@ proptest! {
             },
         ).unwrap().place_dynamic();
 
-        let target = FitTarget::coupled_from_points(
-            source_build.brp.origin(),
-            source_build.hand_grip.origin(),
-        ).unwrap();
+        let target = FitTarget::coupled_from_measurements(
+            &source_build.measure_brp(),
+            &source_build.measure_hand_grip(),
+        )
+        .unwrap();
 
         let fs_reach = FramesetReach::new(
             frameset,

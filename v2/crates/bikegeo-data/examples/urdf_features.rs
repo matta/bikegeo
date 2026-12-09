@@ -65,7 +65,7 @@ fn main() {
             rider.grip_oval,
         )
         .unwrap();
-        let (bp, gp) = (session.dynamic_brp, session.dynamic_grip);
+        let (bp, gp) = (session.dynamic_brp.point(), session.dynamic_grip.point());
         let solve = reach
             .brp()
             .solve_unclamped(bp)

@@ -413,21 +413,13 @@ impl FitFrame {
         self.spindle
     }
 
-    /// Measures the forward and upward displacement from the spindle to `point`.
-    pub fn offset_to(self, point: Point<World>) -> Vector<World> {
-        point - self.spindle
-    }
-
     /// Measures the displacement from the spindle to a load-tagged [`Measurement`].
     ///
     /// # Errors
     ///
     /// Returns [`BikeError::LoadStateMismatch`] when `measurement.load_state()` differs
     /// from this fit frame's load state.
-    pub fn offset_to_measurement(
-        self,
-        measurement: &Measurement,
-    ) -> Result<Vector<World>, BikeError> {
+    pub fn offset_to(self, measurement: &Measurement) -> Result<Vector<World>, BikeError> {
         if measurement.load_state() != self.load_state {
             return Err(BikeError::LoadStateMismatch {
                 expected: self.load_state,
@@ -917,21 +909,33 @@ mod tests {
                 .apply_point(spindle_in_bb);
             proptest::prop_assert!(fit.spindle().distance_to(placed_spindle).value() < 1e-9);
 
-            for (link_name, local_point) in [
-                ("frame", frame_f.get(F::Collar).pose.origin()),
-                ("frame", frame_f.get(F::HeadTubeTop).pose.origin()),
-                ("fork", fork_f.get(F::FrontAxle).pose.origin()),
+            for (link_name, feature_name) in [
+                ("frame", F::Collar),
+                ("frame", F::HeadTubeTop),
+                ("fork", F::FrontAxle),
             ] {
-                let world_point = ground.link_in_world(link_name).unwrap().apply_point(local_point);
+                let measurement = ground.measure_feature(link_name, feature_name).unwrap();
                 let translated_world_point = translated_ground
                     .link_in_world(link_name)
                     .unwrap()
-                    .apply_point(local_point);
-                let offset = fit.offset_to(world_point);
-                let translated_offset = translated_fit.offset_to(translated_world_point);
+                    .apply_point(
+                        match link_name {
+                            "frame" => frame_f.get(feature_name).pose.origin(),
+                            "fork" => fork_f.get(feature_name).pose.origin(),
+                            _ => unreachable!(),
+                        },
+                    );
+                let translated_measurement = Measurement::new(
+                    link_name,
+                    translated_world_point,
+                    LoadState::Dynamic,
+                )
+                .unwrap();
+                let offset = fit.offset_to(&measurement).unwrap();
+                let translated_offset = translated_fit.offset_to(&translated_measurement).unwrap();
                 let expected_world_offset = Vector::new(
-                    world_point.x().checked_sub(fit.spindle().x()).unwrap(),
-                    world_point.y().checked_sub(fit.spindle().y()).unwrap(),
+                    measurement.point().x().checked_sub(fit.spindle().x()).unwrap(),
+                    measurement.point().y().checked_sub(fit.spindle().y()).unwrap(),
                 );
                 proptest::prop_assert!((offset - expected_world_offset).norm().value() < 1e-9);
                 proptest::prop_assert!((translated_offset - offset).norm().value() < 1e-9);

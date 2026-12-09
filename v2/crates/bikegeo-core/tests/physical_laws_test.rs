@@ -10,8 +10,8 @@ mod common;
 use bikegeo_core::{BrpAngle, Deg, Mm, SagPct};
 use bikegeo_core::{BrpPosture, FitTarget, HandRelation};
 use bikegeo_core::{Build, BuildSettings, Frameset};
-use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
-use bikegeo_core::{Point, Vector, World};
+use bikegeo_core::{Fork, Frame, Handlebar, HandlebarSpec, Saddle, Seatpost, Steerer, Stem};
+use bikegeo_core::{LoadState, Measurement, PartLocal, Point, Vector, World};
 
 fn make_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
     common::frame(common::test_chart(reach, stack, hta, sta))
@@ -22,11 +22,13 @@ fn make_saddle() -> Saddle {
 }
 
 fn make_handlebar() -> Handlebar {
-    Handlebar::from_dynamic_vector(Vector::<World>::new(
-        Mm::from_const(-58.0),
-        Mm::from_const(36.0),
-    ))
-    .unwrap()
+    Handlebar::from_spec(
+        HandlebarSpec::new(Vector::<PartLocal>::new(
+            Mm::from_const(-58.0),
+            Mm::from_const(36.0),
+        ))
+        .unwrap(),
+    )
 }
 
 proptest! {
@@ -191,7 +193,8 @@ proptest! {
     ) {
         let brp = BrpPosture::new(Mm::try_new(height).unwrap(), BrpAngle::try_new(brp_angle).unwrap()).unwrap();
         let pt = brp.to_dynamic_point();
-        let back = BrpPosture::from_dynamic_point(pt).unwrap();
+        let pt_m = Measurement::new("saddle", pt, LoadState::Dynamic).unwrap();
+        let back = BrpPosture::from_measurement(&pt_m).unwrap();
         prop_assert!((back.height.value() - height).abs() < 1e-9);
         prop_assert!((back.brp_angle.value() - brp_angle).abs() < 1e-9);
 

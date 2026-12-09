@@ -10,11 +10,12 @@ use bikegeo_core::{
     build_bike_tree, feature_frame_name, fit_frame, place_on_ground, transfer, transfer_vector,
 };
 use bikegeo_core::{
-    BottomBracketSpec, Build, BuildSettings, Fork, ForkSpec, Handlebar, SagPct, Seatpost, Stem,
-    UpperHeadsetSpec, WheelSpec, bottom_bracket_features, fork_crown_features, fork_features,
-    fork_lowers_features, frame_features, handlebar_features, lower_cup_features, saddle_features,
-    seatpost_clamp_head_features, seatpost_cradle_features, seatpost_features,
-    seatpost_shaft_features, stem_features, upper_headset_features, wheel_features,
+    BottomBracketSpec, Build, BuildSettings, Fork, ForkSpec, Handlebar, HandlebarSpec, PartLocal,
+    SagPct, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, bottom_bracket_features,
+    fork_crown_features, fork_features, fork_lowers_features, frame_features, handlebar_features,
+    lower_cup_features, saddle_features, seatpost_clamp_head_features, seatpost_cradle_features,
+    seatpost_features, seatpost_shaft_features, stem_features, upper_headset_features,
+    wheel_features,
 };
 use bikegeo_core::{Configuration, JointValue, Load, Tree, place};
 use bikegeo_core::{Deg, Mm};
@@ -249,24 +250,26 @@ fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
         let forward = Vector::new(Mm::from_const(10.0), Mm::ZERO);
         let point = fit.point_at(forward);
         assert_point_near(point, fit.spindle() + forward);
-        assert!((fit.offset_to(point) - forward).norm().value() < 1e-9);
+        let point_m = Measurement::new("frame", point, LoadState::Dynamic).unwrap();
+        assert!((fit.offset_to(&point_m).unwrap() - forward).norm().value() < 1e-9);
 
-        let rear_hub_world = ground
-            .link_in_world("rear_wheel")
-            .expect("rear wheel is placed")
-            .apply_point(Point::origin());
+        let rear_hub = ground
+            .measure_feature("rear_wheel", FeatureName::WheelHub)
+            .unwrap();
         let expected_offset = Vector::new(
-            rear_hub_world
+            rear_hub
+                .point()
                 .x()
                 .checked_sub(fit.spindle().x())
                 .expect("finite x"),
-            rear_hub_world
+            rear_hub
+                .point()
                 .y()
                 .checked_sub(fit.spindle().y())
                 .expect("finite y"),
         );
         assert!(
-            (fit.offset_to(rear_hub_world) - expected_offset)
+            (fit.offset_to(&rear_hub).unwrap() - expected_offset)
                 .norm()
                 .value()
                 < 1e-9
@@ -639,9 +642,13 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
         Deg::from_const(7.0),
     )
     .expect("stem is valid");
-    let handlebar =
-        Handlebar::from_dynamic_vector(Vector::new(Mm::from_const(-58.2), Mm::from_const(36.7)))
-            .expect("handlebar is valid");
+    let handlebar = Handlebar::from_spec(
+        HandlebarSpec::new(Vector::<PartLocal>::new(
+            Mm::from_const(-58.2),
+            Mm::from_const(36.7),
+        ))
+        .unwrap(),
+    );
     let wheel_spec = WheelSpec::new(wheel_radius).expect("wheel spec is valid");
 
     let stem_features = stem_features(&stem.spec());
@@ -803,9 +810,13 @@ fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
         Deg::from_const(-6.0),
     )
     .expect("stem is valid");
-    let handlebar =
-        Handlebar::from_dynamic_vector(Vector::new(Mm::from_const(-58.2), Mm::from_const(36.7)))
-            .expect("handlebar is valid");
+    let handlebar = Handlebar::from_spec(
+        HandlebarSpec::new(Vector::<PartLocal>::new(
+            Mm::from_const(-58.2),
+            Mm::from_const(36.7),
+        ))
+        .unwrap(),
+    );
 
     let insertion = Mm::from_const(150.0);
     let rail_offset = Mm::from_const(3.0);
@@ -1264,13 +1275,13 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
     );
     let fit = fit_frame(&dynamic_ground).unwrap();
     assert_eq!(
-        fit.offset_to_measurement(&static_crown_origin).unwrap_err(),
+        fit.offset_to(&static_crown_origin).unwrap_err(),
         BikeError::LoadStateMismatch {
             expected: LoadState::Dynamic,
             actual: LoadState::Static,
         }
     );
-    assert!(fit.offset_to_measurement(&dyn_on_cradle).is_ok());
+    assert!(fit.offset_to(&dyn_on_cradle).is_ok());
     assert_eq!(
         static_crown_origin.vector_to(&dyn_on_crown).unwrap_err(),
         BikeError::LoadStateMismatch {
