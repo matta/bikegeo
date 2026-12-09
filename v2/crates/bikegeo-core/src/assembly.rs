@@ -833,8 +833,10 @@ pub struct HandlingMetrics {
     pub pitch: Deg,
     pub leveled_hta: Deg,
     pub leveled_sta: Deg,
+    /// Horizontal distance between the rear and front axles (and tire contacts) on level ground.
     pub wheelbase: Mm,
     pub rear_center: Mm,
+    /// Vertical drop from the rear axle down to the bottom bracket shell center on level ground.
     pub leveled_bb_drop: Mm,
     pub leveled_reach: Mm,
     pub leveled_stack: Mm,
@@ -884,7 +886,7 @@ pub fn handling_metrics(placement: &GroundPlacement) -> Result<HandlingMetrics, 
     let straight = Deg::from_const(180.0);
     let leveled_hta = straight.checked_sub(head_tube_top.heading().deg())?;
     let leveled_sta = straight.checked_sub(seat_tube_axis.heading().deg())?;
-    let wheelbase = rear_axle.origin().distance_to(front_axle.origin());
+    let wheelbase = (front_axle.origin() - rear_axle.origin()).dx();
     let rear_center = (bb_shell.origin() - rear_axle.origin()).dx();
     let leveled_bb_drop = bb_shell.origin().vertical_offset_to(rear_axle.origin());
     let leveled_reach = (head_tube_top.origin() - bb_shell.origin()).dx();
@@ -2246,5 +2248,30 @@ mod tests {
         let missing_feature = ground.feature_point("frame", FeatureName::Brp).unwrap_err();
         assert!(matches!(missing_feature, BikeError::InvalidInput(_)));
         assert!(missing_feature.to_string().contains("has no feature"));
+    }
+
+    #[test]
+    fn handling_metrics_measures_horizontal_wheelbase_on_mixed_wheels() {
+        let rear_r = Mm::from_const(350.0);
+        let front_r = Mm::from_const(372.0);
+        let (links, connections, _, _) = wheeled_frameset_parts(rear_r, front_r);
+        let tree = build_bike_tree(links, connections).unwrap();
+        let ground = place_on_ground(&tree, &Configuration::default(), &BikeLoad::Static).unwrap();
+        let metrics = handling_metrics(&ground).unwrap();
+
+        let contact_dx =
+            (ground.front_tire_contact().point() - ground.rear_tire_contact().point()).dx();
+        assert!((metrics.wheelbase.value() - contact_dx.value()).abs() < 1e-9);
+
+        let rear_axle = ground
+            .feature_point("frame", FeatureName::RearAxle)
+            .unwrap()
+            .point();
+        let front_axle = ground
+            .feature_point("fork", FeatureName::FrontAxle)
+            .unwrap()
+            .point();
+        let euclidean = rear_axle.distance_to(front_axle);
+        assert!(euclidean.value() - metrics.wheelbase.value() > 0.1);
     }
 }
