@@ -9,5 +9,8 @@ bikegeo-core = { path = "../bikegeo-core" }
 [dev-dependencies]
 bikegeo-data = { path = "../bikegeo-data" }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

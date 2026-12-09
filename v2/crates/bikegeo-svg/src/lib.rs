@@ -2,6 +2,10 @@
 
 #![expect(missing_docs, reason = "not yet documented")]
 
+pub mod label_layout;
+
+pub use label_layout::LayoutTier;
+
 use std::fmt::Write;
 
 use bikegeo_core::GroundPlacement;
