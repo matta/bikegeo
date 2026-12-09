@@ -97,7 +97,7 @@ Read the output this way:
 - **A wheelbase check that fails at the published offset** but passes at another means the chart may be drawn for a different fork. Record what you found and ask Matt.
 - **Only if one size still fails** with the right basis does it get an allowance. Log that size's `m.Checks` (each check's `MismatchMm`, `Terms`, `BudgetMm`, and `ExcessMm`) from `measureChartConsistency` and size the allowance from `ExcessMm`, within rule 4.
 
-Copy the readouts into the record's Chart consistency section with the date, then delete `internal/catalog/scratch_basis_test.go`.
+When ingesting or updating a frame, copy the readouts into the record's Chart consistency section with the date. When only answering a chart question, report the readouts in chat without editing tracked files. Either way, delete `internal/catalog/scratch_basis_test.go`.
 
 ### 4. Apply the basis
 

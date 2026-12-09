@@ -7,9 +7,9 @@ description: Review bikegeo changes thoroughly—combining a general code review
 
 Review the target the user names. When they leave the target open, inspect `git status --short --untracked-files=all` and `git diff main...HEAD`:
 
-- **Branch or detached `HEAD` with commits beyond `main`:** review `git diff main...HEAD`, plus any `git diff --cached`, `git diff`, and relevant untracked files.
-- **At `main` with uncommitted changes:** inspect `git diff --cached` for staged changes, `git diff` for unstaged changes, and the contents of relevant untracked files.
-- **Clean at `main`:** review the latest commit with `git show HEAD`.
+- **`git diff main...HEAD` is non-empty:** review `git diff main...HEAD`, plus any `git diff --cached`, `git diff`, and relevant untracked files.
+- **No commits beyond `main`, with uncommitted changes:** inspect `git diff --cached` for staged changes, `git diff` for unstaged changes, and the contents of relevant untracked files.
+- **No commits beyond `main`, and clean:** review the current tip commit with `git show HEAD`.
 
 State which target you reviewed.
 
