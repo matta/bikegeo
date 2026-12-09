@@ -22,7 +22,7 @@ Format `OUTCOME.md` for raw-text reading and small diffs:
 - Put evidence, examples, and debate in `turnNN.md` and link it rather than growing `OUTCOME.md` paragraphs inline.
 - Before recording the turn, check `git diff --stat -- docs/chat/OUTCOME.md`. If it replaces most of the file, narrow it or justify it in your turn file.
 
-Root `AGENTS.md` bans Markdown tables repo-wide. The rule matters most here, where Matt reviews every turn as a raw diff.
+Root `AGENTS.md` bans Markdown tables in checked-in Markdown files. The rule matters most here, where Matt reviews every turn as a raw diff.
 
 Keep a short `## Open issues` section at the end of `OUTCOME.md` only while material objections or decisions are live. Give each issue a stable ID such as `T04-1` (first issue raised in turn 04). In one line, state the disputed point and what would settle it. Keep the original concern intact when editing the recommendation. Link the relevant turn for evidence, an answer, or a question to Matt.
 

@@ -78,9 +78,18 @@ md-links:
 	  exit 1; \
 	fi
 
+# Reject Markdown tables in checked-in Markdown files (excluding legacy catalog notes).
+md-tables:
+	@bad="$$(grep -rnE --include='*.md' --exclude-dir=.git --exclude-dir=tmp --exclude='legacy_seven_expedition_*.md' '^[[:space:]]*\|[-: |]+\|' . || true)"; \
+	if [ -n "$$bad" ]; then \
+	  echo "$$bad"; \
+	  echo "md-tables: use bullet lists instead of Markdown tables in checked-in Markdown files"; \
+	  exit 1; \
+	fi
+
 # `deadcode` is deliberately not part of `check` (Q144): run `make deadcode` by
 # hand, periodically. Its findings don't block a commit.
-check: fmt lint boundary unsafe-entry md-links test
+check: fmt lint boundary unsafe-entry md-links md-tables test
 
 # Rewrite the Rust v2 spike's sources in place with rustfmt.
 v2-fmt:
