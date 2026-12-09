@@ -17,13 +17,15 @@
   <line x1="500.00" y1="309.76" x2="500.00" y2="321.26" stroke="#1f2937" stroke-width="1.8"/>
   <polygon points="500.00,327.76 496.80,321.26 503.20,321.26" fill="#1f2937"/>
     <circle cx="500.00" cy="309.76" r="3.5" fill="#004488"/>
-    <line x1="500.00" y1="240.24" x2="493.11" y2="223.61" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="500.00" y1="309.76" x2="512.73" y2="322.49" stroke="#6b7280" stroke-width="1.1"/>
-    <rect x="254.51" y="188.74" width="238.60" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="373.81" y="203.24" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">LowerCupHeadTubeSeat</text>
-    <text x="373.81" y="216.74" text-anchor="middle" font-size="10" fill="#4b5563">Ec44 cup in head tube bore · (0.0, 0.0) · -90.0°</text>
-    <rect x="512.73" y="322.49" width="220.70" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="623.08" y="336.99" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">LowerCupCrownRaceSeat</text>
-    <text x="623.08" y="350.49" text-anchor="middle" font-size="10" fill="#4b5563">Ec44 crown race seat · (0.0, -12.2) · -90.0°</text>
+    <line x1="491.58" y1="219.92" x2="497.90" y2="235.16" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="493.47,231.80 497.90,235.16 498.65,229.65" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="508.42" y1="330.08" x2="502.10" y2="314.84" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="506.53,318.20 502.10,314.84 501.35,320.35" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="252.98" y="185.04" width="238.60" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="372.28" y="199.54" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">LowerCupHeadTubeSeat</text>
+    <text x="372.28" y="213.04" text-anchor="middle" font-size="10" fill="#4b5563">Ec44 cup in head tube bore · (0.0, 0.0) · -90.0°</text>
+    <rect x="508.42" y="330.08" width="220.70" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="618.77" y="344.58" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">LowerCupCrownRaceSeat</text>
+    <text x="618.77" y="358.08" text-anchor="middle" font-size="10" fill="#4b5563">Ec44 crown race seat · (0.0, -12.2) · -90.0°</text>
   </g>
 </svg>

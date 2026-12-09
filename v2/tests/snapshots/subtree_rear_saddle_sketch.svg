@@ -40,18 +40,22 @@
     <circle cx="525.80" cy="185.29" r="3.6" fill="#ffffff" stroke="#111827" stroke-width="1.8" stroke-opacity="1.00"/>
     <line x1="525.80" y1="185.29" x2="519.61" y2="184.20" stroke="#6b7280" stroke-width="1.30" stroke-dasharray="5 3" stroke-linecap="round"/>
     <circle cx="519.61" cy="184.20" r="3.6" fill="#ffffff" stroke="#111827" stroke-width="1.8" stroke-opacity="1.00"/>
-    <line x1="547.00" y1="149.44" x2="563.63" y2="142.55" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="525.80" y1="185.29" x2="518.91" y2="201.92" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="528.68" y1="183.04" x2="528.68" y2="123.04" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="522.71" y1="184.74" x2="462.71" y2="184.74" stroke="#6b7280" stroke-width="1.1"/>
-    <rect x="563.63" y="124.80" width="34.01" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="580.63" y="137.48" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">BRP</text>
-    <rect x="450.53" y="201.92" width="68.38" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="484.72" y="214.59" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">saddle_tilt</text>
-    <rect x="498.37" y="105.29" width="60.61" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="528.68" y="117.97" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">post_sag</text>
-    <rect x="395.27" y="175.87" width="67.44" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="428.99" y="188.54" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">rail_offset</text>
+    <line x1="631.00" y1="149.44" x2="552.50" y2="149.44" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="557.30,146.64 552.50,149.44 557.30,152.24" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="461.80" y1="185.29" x2="520.30" y2="185.29" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="515.50,188.09 520.30,185.29 515.50,182.49" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="520.26" y1="203.37" x2="526.57" y2="188.12" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="527.32,193.63 526.57,188.12 522.15,191.48" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="547.20" y1="125.62" x2="524.81" y2="179.66" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="524.06,174.16 524.81,179.66 529.23,176.30" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="631.00" y="140.57" width="34.01" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="648.00" y="153.24" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">BRP</text>
+    <rect x="393.42" y="176.42" width="68.38" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="427.61" y="189.09" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">saddle_tilt</text>
+    <rect x="459.65" y="203.37" width="60.61" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="489.95" y="216.04" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">post_sag</text>
+    <rect x="547.20" y="107.87" width="67.44" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="580.92" y="120.54" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">rail_offset</text>
   </g>
   <text x="151.75" y="605.00" text-anchor="middle" font-size="10" fill="#6b7280">-400</text>
   <text x="361.07" y="605.00" text-anchor="middle" font-size="10" fill="#6b7280">-200</text>

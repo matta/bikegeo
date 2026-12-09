@@ -643,7 +643,7 @@ pub fn layout_badges(
             let badge = badge_label(badge_idx);
             let width = if badge.len() <= 1 { 20.0 } else { 26.0 };
             let height = 20.0;
-            let ring_radii = [14.0, 24.0, 38.0, 54.0, 74.0, 98.0, 128.0, 162.0, 200.0];
+            let ring_radii = [18.0, 28.0, 42.0, 58.0, 78.0, 102.0, 132.0, 166.0, 204.0];
             let candidates =
                 generate_ring_candidates(bounds, obstacles, ann, width, height, 3.0, &ring_radii);
             CandidateItem {
@@ -696,7 +696,7 @@ fn try_tier1_direct(
     annotations: &[Annotation],
     tier1_content: Tier1Content,
 ) -> Option<LayoutResult> {
-    let ring_radii = [18.0, 28.0, 42.0, 60.0, 80.0, 102.0];
+    let ring_radii = [22.0, 32.0, 46.0, 64.0, 84.0, 106.0];
     let mut items = Vec::with_capacity(annotations.len());
     for (idx, ann) in annotations.iter().enumerate() {
         let (width, height) = match (tier1_content, ann.detail.as_deref()) {
@@ -1474,7 +1474,7 @@ mod tests {
         assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
         assert!(res.placed.iter().all(|p| {
             p.leader_end
-                .is_some_and(|end| p.anchor.dist(end) >= 18.0 - 1e-6)
+                .is_some_and(|end| p.anchor.dist(end) >= 22.0 - 1e-6)
         }));
     }
 
@@ -1516,7 +1516,7 @@ mod tests {
         assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
         assert!(res.placed.iter().all(|p| {
             p.leader_end
-                .is_some_and(|end| p.anchor.dist(end) >= 14.0 - 1e-6)
+                .is_some_and(|end| p.anchor.dist(end) >= 18.0 - 1e-6)
         }));
         for (i, p) in res.placed.iter().enumerate() {
             assert_eq!(p.badge.as_deref(), Some(badge_label(i).as_str()));
@@ -1711,8 +1711,8 @@ mod tests {
         let placed = &res.placed[0];
         let end = placed.leader_end.expect("Tier 1 label keeps a leader");
         assert!(
-            placed.anchor.dist(end) >= 18.0 - 1e-6,
-            "expected leader length >= 18 px, got {:.2}",
+            placed.anchor.dist(end) >= 22.0 - 1e-6,
+            "expected leader length >= 22 px, got {:.2}",
             placed.anchor.dist(end)
         );
     }

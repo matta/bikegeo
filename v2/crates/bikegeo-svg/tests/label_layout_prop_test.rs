@@ -76,8 +76,8 @@ proptest! {
             prop_assert_eq!(result.overlap_count, 0);
             prop_assert_eq!(result.leader_box_overlaps, 0);
             let min_leader = match result.tier {
-                LayoutTier::DirectNearby => 18.0 - 1e-6,
-                LayoutTier::LetterBadges => 14.0 - 1e-6,
+                LayoutTier::DirectNearby => 22.0 - 1e-6,
+                LayoutTier::LetterBadges => 18.0 - 1e-6,
                 LayoutTier::Empty => 0.0,
                 LayoutTier::DegradedBackstop => unreachable!(),
             };

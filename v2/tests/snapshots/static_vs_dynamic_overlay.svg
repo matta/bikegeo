@@ -146,18 +146,21 @@
     <circle cx="497.53" cy="167.29" r="3.8" fill="#dc2626" fill-opacity="1.00" stroke="#ffffff" stroke-width="1.2"/>
     <circle cx="500.59" cy="169.05" r="3.8" fill="#dc2626" fill-opacity="1.00" stroke="#ffffff" stroke-width="1.2"/>
     <line x1="497.53" y1="167.29" x2="500.59" y2="169.05" stroke="#dc2626" stroke-width="2.20" stroke-linecap="round"/>
-    <line x1="295.16" y1="171.73" x2="279.80" y2="148.80" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="278.27" y1="145.10" x2="292.21" y2="167.09" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="287.28,164.53 292.21,167.09 292.00,161.53" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="295.16" cy="171.73" r="2.2" fill="#dc2626"/>
-    <line x1="499.06" y1="168.17" x2="514.42" y2="145.23" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="515.95" y1="141.54" x2="502.01" y2="163.52" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="502.21,157.97 502.01,163.52 506.94,160.97" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="499.06" cy="168.17" r="2.2" fill="#dc2626"/>
-    <line x1="592.15" y1="381.85" x2="624.33" y2="401.03" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="628.02" y1="402.56" x2="596.92" y2="384.60" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="602.47,384.57 596.92,384.60 599.67,389.42" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="592.15" cy="381.85" r="2.2" fill="#dc2626"/>
-    <circle cx="279.80" cy="148.80" r="9.0" fill="#ffffff" stroke="#dc2626" stroke-width="1.8"/>
-    <text x="279.80" y="152.40" text-anchor="middle" font-size="10.5" font-weight="700" fill="#dc2626">A</text>
-    <circle cx="514.42" cy="145.23" r="9.0" fill="#ffffff" stroke="#dc2626" stroke-width="1.8"/>
-    <text x="514.42" y="148.83" text-anchor="middle" font-size="10.5" font-weight="700" fill="#dc2626">B</text>
-    <circle cx="624.33" cy="401.03" r="9.0" fill="#ffffff" stroke="#dc2626" stroke-width="1.8"/>
-    <text x="624.33" y="404.63" text-anchor="middle" font-size="10.5" font-weight="700" fill="#dc2626">C</text>
+    <circle cx="278.27" cy="145.10" r="9.0" fill="#ffffff" stroke="#dc2626" stroke-width="1.8"/>
+    <text x="278.27" y="148.70" text-anchor="middle" font-size="10.5" font-weight="700" fill="#dc2626">A</text>
+    <circle cx="515.95" cy="141.54" r="9.0" fill="#ffffff" stroke="#dc2626" stroke-width="1.8"/>
+    <text x="515.95" y="145.14" text-anchor="middle" font-size="10.5" font-weight="700" fill="#dc2626">B</text>
+    <circle cx="628.02" cy="402.56" r="9.0" fill="#ffffff" stroke="#dc2626" stroke-width="1.8"/>
+    <text x="628.02" y="406.16" text-anchor="middle" font-size="10.5" font-weight="700" fill="#dc2626">C</text>
   </g>
   <line x1="774.00" y1="74.00" x2="774.00" y2="590.00" stroke="#e5e7eb" stroke-width="1"/>
   <text x="786.00" y="88.00" font-size="12" font-weight="700" fill="#111827">Key</text>

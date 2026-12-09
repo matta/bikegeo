@@ -20,17 +20,20 @@
   <line x1="663.10" y1="309.29" x2="674.54" y2="310.49" stroke="#1f2937" stroke-width="1.8"/>
   <polygon points="681.00,311.17 674.20,313.67 674.87,307.30" fill="#1f2937"/>
     <circle cx="663.10" cy="309.29" r="3.5" fill="#004488"/>
-    <line x1="336.90" y1="357.00" x2="330.01" y2="373.63" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="336.90" y1="193.00" x2="324.17" y2="180.27" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="663.10" y1="309.29" x2="675.83" y2="322.01" stroke="#6b7280" stroke-width="1.1"/>
-    <rect x="94.31" y="373.63" width="235.70" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="212.16" y="388.13" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SteererClampBottom</text>
-    <text x="212.16" y="401.63" text-anchor="middle" font-size="10" fill="#4b5563">steerer clamp, 40.0 mm tall · (0.0, 0.0) · 90.0°</text>
-    <rect x="155.77" y="145.40" width="168.40" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="239.97" y="159.90" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SteererClampTop</text>
-    <text x="239.97" y="173.40" text-anchor="middle" font-size="10" fill="#4b5563">spacer seat · (0.0, 40.0) · 90.0°</text>
-    <rect x="675.83" y="322.01" width="157.30" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="754.48" y="336.51" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">BarClamp</text>
-    <text x="754.48" y="350.01" text-anchor="middle" font-size="10" fill="#4b5563">bar clamp · (79.6, 11.6) · -6.0°</text>
+    <line x1="328.48" y1="377.33" x2="334.79" y2="362.08" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="335.54,367.59 334.79,362.08 330.37,365.44" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="328.48" y1="172.67" x2="334.79" y2="187.92" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="330.37,184.56 334.79,187.92 335.54,182.41" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="678.66" y1="324.84" x2="666.99" y2="313.17" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
+    <polyline points="672.36,314.59 666.99,313.17 668.40,318.55" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="92.78" y="377.33" width="235.70" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="210.63" y="391.83" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SteererClampBottom</text>
+    <text x="210.63" y="405.33" text-anchor="middle" font-size="10" fill="#4b5563">steerer clamp, 40.0 mm tall · (0.0, 0.0) · 90.0°</text>
+    <rect x="160.08" y="137.80" width="168.40" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="244.28" y="152.30" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SteererClampTop</text>
+    <text x="244.28" y="165.80" text-anchor="middle" font-size="10" fill="#4b5563">spacer seat · (0.0, 40.0) · 90.0°</text>
+    <rect x="678.66" y="324.84" width="157.30" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="757.31" y="339.34" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">BarClamp</text>
+    <text x="757.31" y="352.84" text-anchor="middle" font-size="10" fill="#4b5563">bar clamp · (79.6, 11.6) · -6.0°</text>
   </g>
 </svg>

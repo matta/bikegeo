@@ -971,6 +971,55 @@ fn axis_obstacles(ox: f64, oy: f64, axis_px: f64) -> Vec<Obstacle> {
     ]
 }
 
+fn write_leader_pointer(svg: &mut String, start: PxPoint, anchor: PxPoint, indent: &str) {
+    const STOP_SHORT_PX: f64 = 5.5;
+    const CHEVRON_LEN: f64 = 4.8;
+    const CHEVRON_HALF_W: f64 = 2.8;
+
+    let dx = anchor.x - start.x;
+    let dy = anchor.y - start.y;
+    let dist = dx.hypot(dy);
+    if dist < 1e-6 {
+        return;
+    }
+    if dist <= STOP_SHORT_PX + CHEVRON_LEN {
+        let _ = writeln!(
+            svg,
+            r##"{indent}<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.1" stroke-linecap="round"/>"##,
+            start.x,
+            start.y,
+            anchor.x,
+            anchor.y,
+            colors::STROKE_SECONDARY
+        );
+        return;
+    }
+
+    let (ux, uy) = (dx / dist, dy / dist);
+    let (px, py) = (-uy, ux);
+    let tip_x = anchor.x - ux * STOP_SHORT_PX;
+    let tip_y = anchor.y - uy * STOP_SHORT_PX;
+    let base_x = tip_x - ux * CHEVRON_LEN;
+    let base_y = tip_y - uy * CHEVRON_LEN;
+    let left_x = base_x + px * CHEVRON_HALF_W;
+    let left_y = base_y + py * CHEVRON_HALF_W;
+    let right_x = base_x - px * CHEVRON_HALF_W;
+    let right_y = base_y - py * CHEVRON_HALF_W;
+
+    let _ = writeln!(
+        svg,
+        r##"{indent}<line x1="{:.2}" y1="{:.2}" x2="{tip_x:.2}" y2="{tip_y:.2}" stroke="{}" stroke-width="1.1" stroke-linecap="round"/>"##,
+        start.x,
+        start.y,
+        colors::STROKE_SECONDARY
+    );
+    let _ = writeln!(
+        svg,
+        r##"{indent}<polyline points="{left_x:.2},{left_y:.2} {tip_x:.2},{tip_y:.2} {right_x:.2},{right_y:.2}" fill="none" stroke="{}" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>"##,
+        colors::STROKE_SECONDARY
+    );
+}
+
 fn write_placed_annotations(
     svg: &mut String,
     layout: &LayoutResult,
@@ -980,20 +1029,12 @@ fn write_placed_annotations(
     // Draw all leader stubs first, then label pills or badges on top.
     for item in &layout.placed {
         if let Some(end) = item.leader_end {
-            let target = if item.badge.is_some() {
+            let start = if item.badge.is_some() {
                 item.box_rect.center()
             } else {
                 end
             };
-            let _ = writeln!(
-                svg,
-                r##"{indent}<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.1"/>"##,
-                item.anchor.x,
-                item.anchor.y,
-                target.x,
-                target.y,
-                colors::STROKE_SECONDARY
-            );
+            write_leader_pointer(svg, start, item.anchor, indent);
             if item.badge.is_some() {
                 let _ = writeln!(
                     svg,
@@ -2861,5 +2902,40 @@ mod tests {
         assert_eq!(report.tier, LayoutTier::DirectNearby);
         assert_eq!(report.overlap_count, 0);
         assert_eq!(report.annotation_count, 2);
+    }
+
+    #[test]
+    fn leader_pointer_stops_short_with_open_chevron_and_guards_short_segments() {
+        use super::{PxPoint, write_leader_pointer};
+        let mut normal = String::new();
+        write_leader_pointer(
+            &mut normal,
+            PxPoint::new(100.0, 100.0),
+            PxPoint::new(130.0, 100.0),
+            "  ",
+        );
+        assert!(normal.contains(r#"x1="100.00" y1="100.00" x2="124.50" y2="100.00""#));
+        assert!(normal.contains(
+            r#"<polyline points="119.70,102.80 124.50,100.00 119.70,97.20" fill="none""#
+        ));
+
+        let mut short = String::new();
+        write_leader_pointer(
+            &mut short,
+            PxPoint::new(100.0, 100.0),
+            PxPoint::new(108.0, 100.0),
+            "  ",
+        );
+        assert!(short.contains(r#"<line x1="100.00" y1="100.00" x2="108.00" y2="100.00""#));
+        assert!(!short.contains("<polyline"));
+
+        let mut zero = String::new();
+        write_leader_pointer(
+            &mut zero,
+            PxPoint::new(100.0, 100.0),
+            PxPoint::new(100.0, 100.0),
+            "  ",
+        );
+        assert!(zero.is_empty());
     }
 }
