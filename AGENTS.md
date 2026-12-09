@@ -44,6 +44,14 @@ These rules say where this project's types, interfaces, and encapsulation depart
 - **Errors for bad input, panics for bugs:** return typed errors for invalid input; panic only on programmer errors and broken invariants.
 - **Read an `Unsafe…` function's doc comment before calling it:** these calls declare facts nothing checks, and each doc comment states the only correct uses.
 
+## Boundaries and Tests
+
+- **No inputs that must secretly agree:** make illegal combinations unrepresentable rather than accepting separable inputs, such as tags, coordinates, configurations, or origins, that must agree.
+- **Minimal boundary types:** pass and store only the fields a boundary actually uses; if consumers ignore a field or callers or tests must fabricate dummy values to construct a type, split that field out. Name shared value types for what they mean to consumers rather than one producer's provenance, and re-check the name whenever reuse widens.
+- **Preserve downgraded guarantees:** when replacing a compile-time constraint with a runtime check or broader type, keep rejection at every boundary that relied on it and add a negative test proving each still fails.
+- **Validate the full exposed domain:** enforce invariants across the entire range an API exposes, including extremes and degenerate inputs, not just nominal cases.
+- **Fail closed in tests and oracles:** verification checks and external oracles must fail when expected cases are missing, empty, or skipped rather than passing vacuously.
+
 ## Verification
 
 - After **every** code change: `go vet ./... && go test ./...`
@@ -58,13 +66,10 @@ The Goal in [docs/DESIGN.md](docs/DESIGN.md) decides what work is worth doing.
 
 - **Flag drift:** when a plan, task, or discussion stops serving the Goal, say so in one line, even if Matt started it. Name what it displaces and offer to add it to the roadmap's Deferred Follow-Ups.
 - **Change the Goal only on Matt's instruction:** never edit, reinterpret, or widen it on your own.
-- **Deliberate check:** when Matt asks whether work is on track, follow the [project-manager](.agents/skills/project-manager/SKILL.md) skill.
 
 ## Workflow
 
-Follow [docs/WORKFLOW.md](docs/WORKFLOW.md) for planning, decisions, and review, and [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/WORKFLOW.md`, `docs/TESTING.md`, or a skill. When asked what's next, run WORKFLOW.md's "What's Next?" checks.
-
-WORKFLOW.md and the `DESIGN.md` Active Roadmap govern v1 only. v2 (`v2/`) is a separate effort outside them: no slice plans, roadmap entries, "What's Next?" checks, or tiered review. Plan v2 work with Matt in conversation; [docs/V2_CHARTER.md](docs/V2_CHARTER.md) section 3 gives the reason and section 6 the migration steps.
+Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/TESTING.md`, or a skill. Plan v2 (`v2/`) work with Matt in conversation following [docs/V2_CHARTER.md](docs/V2_CHARTER.md) section 6.
 
 ## Architecture
 
@@ -95,14 +100,6 @@ WORKFLOW.md and the `DESIGN.md` Active Roadmap govern v1 only. v2 (`v2/`) is a s
 - **No nulls in readouts:** when a figure's presence depends on the computed result, model the alternatives as an object whose `status` names its case and that carries only that case's fields. Fields present only because of a query key need no `status`.
 - **Use the coordinates the motion follows:** name and measure an input or reported quantity in the coordinates its physical motion follows. Saddle fore-aft at a fixed BRP height moves on a circle about BB, so it is an angle about BB, not horizontal millimeters. Measurements keep the Cartesian form they are taken in.
 
-## Frame Datasets
-
-Add or change a frame by following the [ingest-frame](.agents/skills/ingest-frame/SKILL.md) skill.
-
-## Fork measurements
-
-Add or change a fork by following the [ingest-fork](.agents/skills/ingest-fork/SKILL.md) skill.
-
 ## One-off investigations
 
 When no existing test or program feature answers a question about geometry, a frame chart, or fitting, compute the answer with the real code, usually through a temporary Go test in the package that owns the data. Never restate its formulas, in any language.
@@ -110,7 +107,7 @@ When no existing test or program feature answers a question about geometry, a fr
 - Name the file `scratch_<topic>_test.go` and its tests `TestScratch…`; the file pattern is gitignored.
 - Delete the file when you're done.
 - If you write the same scratch helper twice, propose promoting it into a shared test helper.
-- For a frame chart question, start from the [ingest-frame](.agents/skills/ingest-frame/SKILL.md) skill's basis-finding test.
+- For a frame chart question, start from [internal/catalog/basis_search_test.go](internal/catalog/basis_search_test.go).
 
 ## Rider fit
 

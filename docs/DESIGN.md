@@ -1,6 +1,6 @@
 # bikegeo: Goal, Scope, and Roadmap
 
-This document records `bikegeo`'s goal, its scope, and its Active Roadmap. Package contracts live in Go doc comments and tests, history in `git log`, and workflow rules in [WORKFLOW.md](WORKFLOW.md).
+This document records `bikegeo`'s goal, its scope, and its Active Roadmap. Package contracts live in Go doc comments and tests, and history lives in `git log`.
 
 ---
 

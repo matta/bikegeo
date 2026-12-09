@@ -55,4 +55,4 @@ make pre-commit  # required before committing: runs go fix, then make check
 make deadcode    # unreachable-function report; run by hand, never a gate
 ```
 
-Scope and roadmap are in [`docs/DESIGN.md`](docs/DESIGN.md), design decisions in each package's Go doc comments, the workflow in [`docs/WORKFLOW.md`](docs/WORKFLOW.md), and the working rules for agents in [`AGENTS.md`](AGENTS.md).
+Scope and roadmap are in [`docs/DESIGN.md`](docs/DESIGN.md), design decisions in each package's Go doc comments, and the working rules for agents in [`AGENTS.md`](AGENTS.md).

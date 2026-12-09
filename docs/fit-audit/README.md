@@ -56,7 +56,7 @@ Fit gates referenced throughout are the `FitGate*` constants and `fitBoundTolMm`
 Follow the naming rules in [`AGENTS.md`](../../AGENTS.md). Define what something is and does in plain English, and discuss it with Matt, before proposing a name.
 
 - **Working glossary.** The Stage 1 note keeps a glossary of current terms and meanings, and confirmed rulings live where they take effect: in code, doc comments, or tests.
-- **Renaming.** A rename of code, form, URL, or CLI follows a ruling and lands as a dedicated slice or commit under [`WORKFLOW.md`](../WORKFLOW.md), separate from behavior changes, so it is easy to review.
+- **Renaming.** A rename of code, form, URL, or CLI follows a ruling and lands as a dedicated commit, separate from behavior changes, so it is easy to review.
 - Q170 keeps the name `SitBones` for the physical saddle support reference (Matt dropped the planned rename to SIT on 2026-12-01) and `SitBonesToGripRiseMm` (the "Grip rise vs SitBones" readout on `/bike`) for the vertical distance to HB. See [Rider fit provenance](../RIDER_FIT.md).
 
 ## Physical check on the Fenrir
@@ -87,9 +87,9 @@ Finish settling the physical geometry and domain rules before writing the new mo
 - **2. Forward placement & Fenrir check:** Note [`02-forward-placement.md`](02-forward-placement.md) · [`fenrir-measurements.md`](fenrir-measurements.md). Status: Written (T2, T4 hold). Open questions to settle: None. The fit targets' stated uncertainty includes BRP locating repeatability.
 - **3. Measurement, transfer, and coupling:** Note [`brp-transfer.md`](brp-transfer.md). Status: Ruled (Q159, Q160, Q169, Q172). Open questions to settle: Specified in [`brp-transfer.md`](brp-transfer.md) and implemented by `Build.Place` and `assembly.StaticTransfer`.
 
-### Phase 2: Implement the ruled model slices (`WORKFLOW.md`)
+### Phase 2: Implement the ruled model slices
 
-With the package-sealing and delegation refactor complete, once Stage 2 (including the Fenrir check) finishes, plan and implement the Milestone 6 physical-model slices under [`WORKFLOW.md`](../WORKFLOW.md) (Horizon 2 → Horizon 3):
+With the package-sealing and delegation refactor complete, once Stage 2 (including the Fenrir check) finishes, plan and implement the Milestone 6 physical-model slices (Horizon 2 → Horizon 3):
 
 - **Done:** Runtime coordinate-system (`UnpitchedChart`, `StaticWorld`, `DynamicWorld`, plus per-part local systems), affine (`Point` vs. `Vector`), fluent turtle `Pose`, and rigid `Transform` enforcement in `internal/pose`, plus package-sealed component delegation (`internal/bounds`, `internal/parts`, `internal/assembly`, `internal/scoring`) and rigidly clamped saddle and handlebar orientation across `Static` and `Dynamic` placements (`Build.Place`), seated fork sag per travel class (Q161) with Matt's SID D1 110 in `Travel110`, T5 saddle-to-cockpit coupling (`FitTarget.CoupledHandGrip`), and one measured handlebar (Tumbleweed Persuader 20°).
 - **Done:** Saddle-rail proximity warnings on `/compare` and `/bike`. See `postInsertionWarning` in [internal/web/web.go](../../internal/web/web.go).
@@ -124,5 +124,5 @@ Keep each stage note concise and focused on substance rather than process bookke
 3. **Code check and tests.** Use temporary `scratch_*_test.go` tests for one-off numerical probes (recording exact inputs and outputs before deleting the scratch file per [`AGENTS.md`](../../AGENTS.md)). When a claim establishes a lasting invariant or catches a bug, cover it with a committed `_test.go` test.
 4. **Defects vs. model changes.**
    - **Small localized bug:** fix it directly with a committed regression test and pass `make pre-commit`.
-   - **Multi-commit change or physical/fitting redesign:** add it to the [`DESIGN.md`](../DESIGN.md) roadmap and schedule it as a slice in Phase 2 under [`WORKFLOW.md`](../WORKFLOW.md); the ruling lands in code with the slice.
+   - **Multi-commit change or physical/fitting redesign:** add it to the [`DESIGN.md`](../DESIGN.md) roadmap; the ruling lands in code with the change.
 5. **Handoff.** End the active stage note with a brief summary of what is settled, any ruling or measurement needed from Matt, and the next question to tackle.

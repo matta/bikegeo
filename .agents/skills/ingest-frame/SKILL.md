@@ -1,6 +1,6 @@
 ---
 name: ingest-frame
-description: Ingest a new bike frame or geometry chart into the catalog (internal/catalog) — record every gathered value and its source in the frame's source record, transcribe the published chart, find its basis with a temporary Go test, update the catalog-size pins, and pass the catalog go test.
+description: Add or change a bike frame or geometry chart in the catalog (internal/catalog) — record every gathered value and its source in the frame's source record, transcribe the published chart, find its basis with a temporary Go test, update the catalog-size pins, and pass the catalog go test. Also use it to answer a question about a frame geometry chart, such as which basis fork it implies or why a size fails chart consistency, with step 3's temporary test and its rules.
 ---
 
 # Frame ingestion
@@ -11,7 +11,7 @@ New frames go into `internal/catalog` only. The legacy app is gone; its history 
 
 1. **Published numbers are ground truth.** Transcribe them exactly. Never nudge a value to make chart consistency pass. Leave an unpublished wheelbase at 0 (Q57) rather than deriving it. Correcting a typo needs a gross, documented error (a transposed digit, a value off by more than 5 mm) and Matt's ruling.
 2. **Keep a source record, and label every value's provenance.** Everything you gather goes into the frame's source record, `internal/catalog/frame_<id>.md`, whether or not the catalog uses it (step 1). In the Go file, label each value's provenance in a comment: published, catalog, measured, owner-reported, illustrative, derived, or hypothesis. Link the record from the frame's doc comment. A value labelled published must appear digit for digit in the record's transcription. If you computed it, it is derived, and the record says how.
-3. **The basis is a hypothesis.** `BasisFork` (static A2C with sag included, rake, `assembly.SteererBasis`, no travel) and `BasisLowerCup` are the front end the chart's numbers are computed on (Q44, Q121). Chart consistency shows agreement, not uniqueness: any cup + A2C pair with the same sum fits. Prefer the basis the manufacturer states. A sagged basis A2C is the fork's A2C minus sag × travel (a 530 mm, 120 mm fork at 20% is 506 mm).
+3. **The basis is a hypothesis.** `BasisFork` (static A2C with sag included, rake, `parts.SteererBasis`, no travel) and `BasisLowerCup` are the front end the chart's numbers are computed on (Q44, Q121). Chart consistency shows agreement, not uniqueness: any cup + A2C pair with the same sum fits. Prefer the basis the manufacturer states. A sagged basis A2C is the fork's A2C minus sag × travel (a 530 mm, 120 mm fork at 20% is 506 mm).
 4. **An allowance is a last resort.** A `ChartAllowance` must be needed (the size fails without it), at most 0.5 mm beyond the excess it covers, and have a `Reason` (Q93). Never use one to cover a wrong basis: the wrong fork, sag, cup, or rake.
 5. **No scripts, no restated geometry.** Call `measureChartConsistency` and the placement functions. Change only copies of catalog values inside a temporary test.
 6. **Adjustable geometry stays as printed.** When a flip chip, Tuning Chip, or sliding dropout changes the geometry, transcribe the position the chart prints (usually the nominal or middle one). Put the published per-position changes in the record. Never compute another position's columns and label them published.
@@ -49,14 +49,14 @@ Copy the shape of `frame_otso_fenrir_stainless.go` and `frame_otso_fenrir_stainl
 - `Forks` lists the fork models the manufacturer specifies (using catalog `Fork` vars, which own their A2C and rake variants; `CompatibleForks()` automatically opens other compatible catalog forks whose travel/rigid class and steerer fit the frame, per Q128–Q130, Q135). Add a `Fork` to `forks.go` only for a real fork model.
 - `ForkLimits` is required: maximum suspension travel (0 for none), any published suspension and rigid axle-to-crown maximums, and without a published rigid maximum a `RigidReferenceA2cMm` (the longest rigid fork the maker sells or names, else its rigid design length, else the chart's basis A2C). If the maker's limits are missing, informal or contradictory, ask Matt. Record the figures and any ruling in the source record under Fork limits. Declare `RigidClasses` only for a rigid class the maker supports that no listed fork unlocks.
 - `MaxChainstayMm` is the rearmost sliding-dropout position (Q67), or 0 for fixed dropouts.
-- Start `BasisFork` and `BasisLowerCup` from the manufacturer's stated basis, or from a guess with the bare head tube (`assembly.LowerCupBareHeadTube`, stack 0).
+- Start `BasisFork` and `BasisLowerCup` from the manufacturer's stated basis, or from a guess with the bare head tube (`parts.LowerCupBareHeadTube`, stack 0).
 - Register the frame in `Frames()` in `frame.go`, in ID order.
 
 `TestEveryChartIsConsistent` and the pins in step 5 fail until steps 3–5 are done. That's expected.
 
 ### 3. Find the basis with a temporary test
 
-Write a short temporary test in `internal/catalog/scratch_basis_test.go` (`package catalog_test`) that calls `searchBasis`, `evalBasis`, and `logBasisSearch` from [internal/catalog/basis_search_test.go](internal/catalog/basis_search_test.go), then run `go test -run TestScratchBasis -v ./internal/catalog`:
+Write a short temporary test in `internal/catalog/scratch_basis_test.go` (`package catalog_test`) that calls `searchBasis`, `evalBasis`, and `logBasisSearch` from [internal/catalog/basis_search_test.go](../../../internal/catalog/basis_search_test.go), then run `go test -run TestScratchBasis -v ./internal/catalog`:
 
 ```go
 package catalog_test
@@ -64,19 +64,19 @@ package catalog_test
 import (
 	"testing"
 
-	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/parts"
 )
 
 func TestScratchBasis(t *testing.T) {
 	f := mustFrame(t, "<frame-id>")
 	for _, tc := range []struct {
 		label        string
-		cup          assembly.LowerCupSetup
+		cup          parts.LowerCupSetup
 		rake         float64
 		compareRakes []float64
 	}{
-		{"bare head tube", assembly.LowerCupSetup{Standard: assembly.LowerCupBareHeadTube}, 51, []float64{44, 51, 52}},
-		{"typical cup", f.Sizes[0].ChartFrame.DefaultLowerCup, 51, []float64{44, 51, 52}},
+		{"bare head tube", parts.LowerCupSetup{Standard: parts.LowerCupBareHeadTube}, 51, []float64{44, 51, 52}},
+		{"typical cup", f.Sizes[0].ChartDims.DefaultLowerCup, 51, []float64{44, 51, 52}},
 	} {
 		res, err := searchBasis(f, tc.cup, tc.rake, tc.compareRakes)
 		if err != nil {

@@ -122,7 +122,7 @@ Rulings behind the list:
 
 ### Behavior changes these rulings imply
 
-These rulings deliberately change behavior. They aren't defects, so they become slice candidates under [`WORKFLOW.md`](../WORKFLOW.md), not audit fixes:
+These rulings deliberately change behavior. They aren't defects, so they become planned follow-up changes rather than audit fixes:
 
 - **Compare and fork sag.** Compare would place each fork at its class sag and stop trying each travel's standard sag values. Q132's sag score would no longer rank sag. It could become a check that the class sag lies in the manufacturer's range. This revises Q129, Q132, and Q134.
 - **Seatposts.** Seatpost options would become a fitting choice, with a control to fix one post.
