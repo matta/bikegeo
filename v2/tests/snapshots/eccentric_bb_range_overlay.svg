@@ -147,18 +147,18 @@
     <circle cx="492.63" cy="423.46" r="3.8" fill="#dc2626" fill-opacity="1.00" stroke="#ffffff" stroke-width="1.2"/>
     <circle cx="495.87" cy="420.21" r="3.8" fill="#dc2626" fill-opacity="1.00" stroke="#ffffff" stroke-width="1.2"/>
     <circle cx="492.62" cy="416.97" r="3.8" fill="#dc2626" fill-opacity="1.00" stroke="#ffffff" stroke-width="1.2"/>
-    <line x1="492.62" y1="420.22" x2="510.59" y2="489.51" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="492.63" y1="423.46" x2="490.94" y2="489.98" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="495.87" y1="420.21" x2="522.85" y2="432.46" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="492.62" y1="416.97" x2="524.62" y2="416.97" stroke="#6b7280" stroke-width="1.1"/>
-    <rect x="510.59" y="489.51" width="120.40" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="570.79" y="502.19" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">BbSpindle Δ17.0 mm</text>
-    <rect x="431.86" y="489.98" width="59.08" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="461.40" y="502.65" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">min -90°</text>
-    <rect x="522.85" y="432.46" width="48.02" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="546.86" y="445.13" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">mid 0°</text>
-    <rect x="524.62" y="408.10" width="57.90" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="553.57" y="420.77" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">max 90°</text>
+    <line x1="492.62" y1="420.22" x2="492.62" y2="434.76" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="492.63" y1="423.46" x2="536.25" y2="402.03" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="495.87" y1="420.21" x2="397.87" y2="420.21" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="492.62" y1="416.97" x2="504.85" y2="326.43" stroke="#6b7280" stroke-width="1.1"/>
+    <rect x="488.96" y="434.76" width="120.40" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="549.16" y="447.43" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">BbSpindle Δ17.0 mm</text>
+    <rect x="536.25" y="384.28" width="59.08" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="565.79" y="396.95" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">min -90°</text>
+    <rect x="349.85" y="411.34" width="48.02" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="373.86" y="424.01" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">mid 0°</text>
+    <rect x="504.85" y="308.68" width="57.90" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="533.80" y="321.36" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">max 90°</text>
   </g>
   <text x="111.04" y="605.00" text-anchor="middle" font-size="10" fill="#6b7280">-1000</text>
   <text x="301.83" y="605.00" text-anchor="middle" font-size="10" fill="#6b7280">-500</text>

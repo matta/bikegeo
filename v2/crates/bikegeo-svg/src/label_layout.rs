@@ -6,8 +6,8 @@
 //! highest-clarity tier that fits every annotation cleanly:
 //!
 //! 1. **Tier 1 (`DirectNearby`):** Full-text labels placed immediately next to
-//!    their anchors (with no leader when hugging the anchor, or a short leader
-//!    stub) with zero geometry or label overlaps.
+//!    their anchors, always connected by a leader line to `anchor`, with zero
+//!    geometry or label overlaps.
 //! 2. **Tier 2 (`LetterBadges`):** Compact `A`–`Z` circular badges placed nearby
 //!    in scan order with zero overlaps, paired with a separate Key.
 //! 3. **Tier 3 (deferred):** Perimeter-rail badge parking is intentionally
@@ -538,7 +538,8 @@ pub struct PlacedAnnotation {
     pub anchor: PxPoint,
     /// Final bounding box in pixel coordinates.
     pub box_rect: PxRect,
-    /// Leader endpoint on `box_rect`, or `None` when the box hugs `anchor` directly.
+    /// Leader endpoint on `box_rect` connecting `anchor` to the box, or `None` when
+    /// `anchor` lies within `1.0 px` of `box_rect` (such as inside a Tier 4 backstop box).
     pub leader_end: Option<PxPoint>,
     /// Primary label text.
     pub title: String,
@@ -621,7 +622,7 @@ pub fn layout_badges(
             let badge = badge_label(badge_idx);
             let width = if badge.len() <= 1 { 20.0 } else { 26.0 };
             let height = 20.0;
-            let ring_radii = [7.0, 18.0, 32.0, 48.0, 68.0, 92.0, 122.0, 158.0, 200.0];
+            let ring_radii = [12.0, 22.0, 36.0, 52.0, 72.0, 96.0, 126.0, 160.0, 200.0];
             let candidates =
                 generate_ring_candidates(bounds, obstacles, ann, width, height, 3.0, &ring_radii);
             CandidateItem {
@@ -673,7 +674,7 @@ fn try_tier1_direct(
     obstacles: &[Obstacle],
     annotations: &[Annotation],
 ) -> Option<LayoutResult> {
-    let ring_radii = [8.0, 18.0, 32.0, 50.0, 72.0, 98.0];
+    let ring_radii = [14.0, 24.0, 38.0, 56.0, 76.0, 98.0];
     let mut items = Vec::with_capacity(annotations.len());
     for (idx, ann) in annotations.iter().enumerate() {
         let (tw, th) = measure_text(&ann.title, 11.0, true);
@@ -749,7 +750,7 @@ fn generate_ring_candidates(
 
 fn leader_endpoint(anchor: PxPoint, rect: PxRect) -> Option<PxPoint> {
     let closest = rect.closest_point(anchor);
-    if anchor.dist(closest) > 14.0 {
+    if anchor.dist(closest) > 1.0 {
         Some(closest)
     } else {
         None
@@ -759,8 +760,7 @@ fn leader_endpoint(anchor: PxPoint, rect: PxRect) -> Option<PxPoint> {
 fn candidate_base_cost(ann: &Annotation, rect: PxRect, obstacles: &[Obstacle]) -> f64 {
     let closest = rect.closest_point(ann.anchor);
     let edge_dist = ann.anchor.dist(closest);
-    let leader_penalty = if edge_dist > 14.0 { 18.0 } else { 0.0 };
-    let (foreign_crossings, local_crossings) = if edge_dist > 14.0 {
+    let (foreign_crossings, local_crossings) = if edge_dist > 1.0 {
         let mut foreign = 0.0;
         let mut local = 0.0;
         for obs in obstacles {
@@ -793,7 +793,7 @@ fn candidate_base_cost(ann: &Annotation, rect: PxRect, obstacles: &[Obstacle]) -
     } else {
         0.0
     };
-    edge_dist + leader_penalty + 85.0 * foreign_crossings + 4.0 * local_crossings + outward_penalty
+    edge_dist + 85.0 * foreign_crossings + 4.0 * local_crossings + outward_penalty
 }
 
 fn candidate_interaction_cost(
@@ -1428,6 +1428,7 @@ mod tests {
         assert_eq!(res.placed.len(), 3);
         assert_eq!(count_overlaps(&res.placed, &obstacles, 4.0), 0);
         assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
+        assert!(res.placed.iter().all(|p| p.leader_end.is_some()));
     }
 
     #[test]
@@ -1466,6 +1467,7 @@ mod tests {
         assert_eq!(res.leader_box_overlaps, 0);
         assert_eq!(count_overlaps(&res.placed, &obstacles, 3.0), 0);
         assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
+        assert!(res.placed.iter().all(|p| p.leader_end.is_some()));
         for (i, p) in res.placed.iter().enumerate() {
             assert_eq!(p.badge.as_deref(), Some(badge_label(i).as_str()));
         }
@@ -1513,6 +1515,7 @@ mod tests {
         assert_eq!(res.overlap_count, 0);
         assert_eq!(res.leader_box_overlaps, 0);
         assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
+        assert!(res.placed.iter().all(|p| p.leader_end.is_some()));
     }
 
     #[test]
@@ -1555,6 +1558,7 @@ mod tests {
         assert_eq!(res.overlap_count, 0);
         assert_eq!(res.leader_box_overlaps, 0);
         assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
+        assert!(res.placed.iter().all(|p| p.leader_end.is_some()));
     }
 
     #[test]

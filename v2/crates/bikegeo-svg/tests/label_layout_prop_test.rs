@@ -75,6 +75,7 @@ proptest! {
         if result.tier != LayoutTier::DegradedBackstop {
             prop_assert_eq!(result.overlap_count, 0);
             prop_assert_eq!(result.leader_box_overlaps, 0);
+            prop_assert!(result.placed.iter().all(|p| p.leader_end.is_some()));
         }
     }
 
