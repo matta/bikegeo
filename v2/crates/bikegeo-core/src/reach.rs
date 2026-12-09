@@ -352,7 +352,7 @@ pub(crate) fn normalize_angle_into_limits(
     let Some((min, max)) = joint.limits else {
         return Ok(wrapped);
     };
-    let shift_turns = ((min.value() - wrapped.value()) / 360.0).ceil();
+    let shift_turns = ((min.value() - FIT_ANGLE_TOL_DEG - wrapped.value()) / 360.0).ceil();
     let candidate = wrapped.value() + shift_turns * 360.0;
     if candidate >= min.value() - FIT_ANGLE_TOL_DEG && candidate <= max.value() + FIT_ANGLE_TOL_DEG
     {
@@ -414,19 +414,20 @@ pub(crate) fn solve_saddle_tilt(
     let rear = topology.rear.as_ref().ok_or_else(|| {
         BikeError::InvalidInput("tree is missing rear saddle/seatpost fit joints".into())
     })?;
+    let probe_tilt = default_angle_in_limits(rear.saddle_tilt.limits);
     let probe_cfg = build_tree_configuration(
         topology,
         Some((
             rear.seat_insertion.min,
-            Deg::ZERO,
+            probe_tilt,
             default_distance_in_limits(rear.rail_offset.min, rear.rail_offset.max),
         )),
         None,
         bb_angle,
     )?;
     let probe = place_on_ground(tree, &probe_cfg, load)?;
-    let zero_rails = probe.feature_pose(&rear.saddle_rails_link, FeatureName::SaddleRails)?;
-    let raw_tilt = Heading::new(rail_pitch) - zero_rails.heading();
+    let probe_rails = probe.feature_pose(&rear.saddle_rails_link, FeatureName::SaddleRails)?;
+    let raw_tilt = probe_tilt.checked_add(Heading::new(rail_pitch) - probe_rails.heading())?;
     normalize_angle_into_limits(&rear.saddle_tilt, raw_tilt)
 }
 
@@ -440,15 +441,16 @@ pub(crate) fn solve_bar_clamp(
     let front = topology.front.as_ref().ok_or_else(|| {
         BikeError::InvalidInput("tree is missing front cockpit fit joints".into())
     })?;
+    let probe_clamp = default_angle_in_limits(front.bar_clamp.limits);
     let probe_cfg = build_tree_configuration(
         topology,
         None,
-        Some((front.stem_spacers.min, Deg::ZERO)),
+        Some((front.stem_spacers.min, probe_clamp)),
         bb_angle,
     )?;
     let probe = place_on_ground(tree, &probe_cfg, load)?;
-    let zero_grip = probe.feature_pose(&front.hand_grip_link, FeatureName::HandGrip)?;
-    let raw_clamp = bar_heading - zero_grip.heading();
+    let probe_grip = probe.feature_pose(&front.hand_grip_link, FeatureName::HandGrip)?;
+    let raw_clamp = probe_clamp.checked_add(bar_heading - probe_grip.heading())?;
     normalize_angle_into_limits(&front.bar_clamp, raw_clamp)
 }
 
@@ -981,5 +983,53 @@ impl CockpitReach {
             }
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bounded_joint(min: f64, max: f64) -> RevoluteJointSpec {
+        RevoluteJointSpec {
+            name: "test_clamp".into(),
+            limits: Some((Deg::try_new(min).unwrap(), Deg::try_new(max).unwrap())),
+        }
+    }
+
+    #[test]
+    fn normalize_angle_into_limits_handles_boundary_tolerances_and_wraparound() {
+        let joint = bounded_joint(-10.0, 10.0);
+        // Just below min within tolerance must clamp to min, not wrap by +360 deg.
+        let slightly_below =
+            normalize_angle_into_limits(&joint, Deg::try_new(-10.0 - 5e-10).unwrap()).unwrap();
+        assert_eq!(slightly_below, Deg::from_const(-10.0));
+
+        // Positive bounds excluding 0 deg must also clamp cleanly just below min.
+        let positive_joint = bounded_joint(10.0, 30.0);
+        let pos_slightly_below =
+            normalize_angle_into_limits(&positive_joint, Deg::try_new(10.0 - 5e-10).unwrap())
+                .unwrap();
+        assert_eq!(pos_slightly_below, Deg::from_const(10.0));
+
+        // Slightly above max within tolerance must clamp to max.
+        let slightly_above =
+            normalize_angle_into_limits(&joint, Deg::try_new(10.0 + 5e-10).unwrap()).unwrap();
+        assert_eq!(slightly_above, Deg::from_const(10.0));
+
+        // Strictly outside tolerance must be rejected with OutOfBounds.
+        assert!(matches!(
+            normalize_angle_into_limits(&joint, Deg::try_new(-10.0 - 1e-6).unwrap()).unwrap_err(),
+            BikeError::OutOfBounds { .. }
+        ));
+        assert!(matches!(
+            normalize_angle_into_limits(&joint, Deg::try_new(10.0 + 1e-6).unwrap()).unwrap_err(),
+            BikeError::OutOfBounds { .. }
+        ));
+
+        // Ranges crossing +-180 deg must map wrapped angles into the interval.
+        let across_180 = bounded_joint(160.0, 200.0);
+        let mapped = normalize_angle_into_limits(&across_180, Deg::from_const(-170.0)).unwrap();
+        assert_eq!(mapped, Deg::from_const(190.0));
     }
 }

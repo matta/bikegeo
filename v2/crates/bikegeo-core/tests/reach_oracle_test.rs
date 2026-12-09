@@ -611,6 +611,162 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
     ));
 }
 
+#[test]
+fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
+    let frame = test_frame_spec(430.0, 635.0, 68.0, 74.0);
+    let fork = ForkSpec::rigid(
+        Mm::from_const(490.0),
+        Mm::from_const(44.0),
+        Steerer::Tapered,
+    )
+    .unwrap();
+    let post = SeatpostSpec::rigid(
+        Mm::from_const(380.0),
+        Mm::from_const(100.0),
+        Mm::from_const(280.0),
+        Mm::ZERO,
+        Mm::from_const(42.0),
+    )
+    .unwrap();
+    let stem = StemSpec::new(
+        Mm::from_const(40.0),
+        Mm::from_const(80.0),
+        Deg::from_const(6.0),
+    )
+    .unwrap();
+    let saddle = common::sqlab_saddle().spec();
+    let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
+    let base = assemble_bike(&BikeParts {
+        frame,
+        bottom_bracket: BottomBracketSpec::concentric(),
+        lower_cup: frame.chart().default_lower_cup,
+        upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
+        fork,
+        rear_wheel: wheel,
+        front_wheel: wheel,
+        seatpost: post,
+        saddle,
+        stem,
+        handlebar: test_bar_spec(),
+    })
+    .unwrap();
+
+    // Find the exact unbounded dynamic clamp angles on a reference placement so we can wrap
+    // narrow revolute bounds around them that strictly exclude 0 deg.
+    let ref_cfg = solve_clamps_cfg(
+        &base.tree,
+        &base.dynamic_load,
+        Mm::from_const(150.0),
+        Mm::ZERO,
+        Mm::from_const(10.0),
+        Deg::from_const(5.0),
+    );
+    let JointValue::Angle(expected_tilt) = ref_cfg.get("saddle_tilt").unwrap() else {
+        panic!("missing saddle_tilt");
+    };
+    let JointValue::Angle(expected_bar) = ref_cfg.get("bar_clamp").unwrap() else {
+        panic!("missing bar_clamp");
+    };
+    assert!(expected_tilt.value() < -5.0 && expected_bar.value() < -5.0);
+
+    let bounded_joints: Vec<bikegeo_core::Joint> = base
+        .tree
+        .joints()
+        .iter()
+        .map(|joint| {
+            let motion = match joint.name() {
+                "saddle_tilt" => bikegeo_core::JointMotion::Revolute {
+                    limits: Some((
+                        Deg::try_new(expected_tilt.value() - 2.0).unwrap(),
+                        Deg::try_new(expected_tilt.value() + 2.0).unwrap(),
+                    )),
+                },
+                "bar_clamp" => bikegeo_core::JointMotion::Revolute {
+                    limits: Some((
+                        Deg::try_new(expected_bar.value() - 2.0).unwrap(),
+                        Deg::try_new(expected_bar.value() + 2.0).unwrap(),
+                    )),
+                },
+                _ => joint.motion(),
+            };
+            match joint.role() {
+                Some(bikegeo_core::JointRole::Passive) => bikegeo_core::Joint::passive(
+                    joint.name(),
+                    joint.parent().clone(),
+                    joint.child().clone(),
+                    motion,
+                )
+                .unwrap(),
+                _ => bikegeo_core::Joint::new(
+                    joint.name(),
+                    joint.parent().clone(),
+                    joint.child().clone(),
+                    motion,
+                )
+                .unwrap(),
+            }
+        })
+        .collect();
+    let bounded_tree =
+        bikegeo_core::build_tree(base.tree.links().to_vec(), bounded_joints).unwrap();
+
+    // Verify all reach/fit entry points succeed even though 0 deg is outside both clamp limits.
+    let para = BrpParallelogram::from_tree(
+        &bounded_tree,
+        &base.dynamic_load,
+        Deg::from_const(5.0),
+        None,
+    )
+    .unwrap();
+    assert_eq!(para.insertion_range().0, Mm::from_const(100.0));
+
+    let ref_placed = place_on_ground(&base.tree, &ref_cfg, &base.dynamic_load).unwrap();
+    let ref_datum = fit_frame(&ref_placed).unwrap();
+    let ref_brp = ref_placed
+        .feature_point("saddle", FeatureName::Brp)
+        .unwrap();
+    let ref_grip = ref_placed
+        .feature_point("handlebar", FeatureName::HandGrip)
+        .unwrap();
+    let target = FitTarget::coupled_from_points(ref_datum, ref_brp, ref_grip).unwrap();
+
+    let cockpit = CockpitReach::from_trees(
+        std::slice::from_ref(&bounded_tree),
+        &base.dynamic_load,
+        Heading::new(Deg::ZERO),
+        None,
+        Mm::from_const(1.0),
+        test_oval(),
+    )
+    .unwrap();
+    assert!(cockpit.hand_reachable(target.grip_offset()));
+
+    let goals = FitGoals {
+        load_state: LoadState::Dynamic,
+        target,
+        rail_pitch: Deg::from_const(5.0),
+        bar_heading: Heading::new(Deg::ZERO),
+        grip_oval: test_oval(),
+        spacer_step: Mm::from_const(5.0),
+        eccentric_bb_step: None,
+    };
+    let FitOutcome::Reachable { setups } = fit(&bounded_tree, &base.dynamic_load, &goals).unwrap()
+    else {
+        panic!("expected Reachable on bounded clamp tree");
+    };
+    let setup = &setups[0];
+    let rebuilt = place_on_ground(&bounded_tree, &setup.configuration, &base.dynamic_load).unwrap();
+    let rebuilt_brp = rebuilt.feature_point("saddle", FeatureName::Brp).unwrap();
+    let rebuilt_datum = fit_frame(&rebuilt).unwrap();
+    assert!(
+        rebuilt_brp
+            .point()
+            .distance_to(target.brp_in_world(rebuilt_datum).point())
+            .value()
+            < 1e-9
+    );
+}
+
 use bikegeo_core::BrpAngle;
 
 proptest! {
