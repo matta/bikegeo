@@ -12,7 +12,7 @@ use crate::assembly::{
 };
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName};
-use crate::geometry::{Heading, Point, Vector, World};
+use crate::geometry::{Heading, PlacedPoint, Vector, World};
 use crate::load_state::LoadState;
 use crate::units::{BrpAngle, Deg, Mm};
 use kinematics::{Configuration, JointMotion, JointRole, JointValue, SlideDirection, Tree};
@@ -49,16 +49,44 @@ impl GripOval {
         Ok(())
     }
 
-    pub fn normalized_radius(self, center: Point<World>, placed: Point<World>) -> f64 {
-        self.normalized_delta(placed - center)
+    /// Normalizes `placed` relative to `center` against the oval semi-axes.
+    ///
+    /// # Errors
+    ///
+    /// Rejects non-dynamic [`PlacedPoint`]s or non-positive semi-axes.
+    pub fn normalized_radius(
+        self,
+        center: PlacedPoint,
+        placed: PlacedPoint,
+    ) -> Result<f64, BikeError> {
+        if center.load_state() != LoadState::Dynamic {
+            return Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: center.load_state(),
+            });
+        }
+        if placed.load_state() != LoadState::Dynamic {
+            return Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: placed.load_state(),
+            });
+        }
+        self.validate()?;
+        Ok(self.normalized_delta(placed.point() - center.point()))
     }
 
+    /// Normalizes a spindle-relative `placed_offset` relative to `target_offset`.
+    ///
+    /// # Errors
+    ///
+    /// Rejects non-positive semi-axes.
     pub fn normalized_radius_offset(
         self,
         target_offset: Vector<World>,
         placed_offset: Vector<World>,
-    ) -> f64 {
-        self.normalized_delta(placed_offset - target_offset)
+    ) -> Result<f64, BikeError> {
+        self.validate()?;
+        Ok(self.normalized_delta(placed_offset - target_offset))
     }
 
     fn normalized_delta(self, delta: Vector<World>) -> f64 {
@@ -918,9 +946,7 @@ impl CockpitReach {
         let placed_grip_offset =
             entry.base_grip_offset + Vector::along(entry.spacer_heading, travel);
         let grip_error = placed_grip_offset - target_grip_offset;
-        let grip_oval_r = self
-            .grip_oval
-            .normalized_radius_offset(target_grip_offset, placed_grip_offset);
+        let grip_oval_r = self.grip_oval.normalized_delta(grip_error);
         CockpitStep {
             tree_index: entry.tree_index,
             spacers,

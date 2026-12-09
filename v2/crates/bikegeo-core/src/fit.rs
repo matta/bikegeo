@@ -368,6 +368,26 @@ pub fn fit(
     validate_dynamic_load(load)?;
     validate_spacer_step(goals.spacer_step)?;
     goals.grip_oval.validate()?;
+    if goals.target.brp.height <= Mm::ZERO {
+        return Err(BikeError::InvalidInput(format!(
+            "BRP height must be positive, got {}",
+            goals.target.brp.height
+        )));
+    }
+    if let HandRelation::CoupledToBrp { distance, .. } = goals.target.hands
+        && distance < Mm::ZERO
+    {
+        return Err(BikeError::InvalidInput(format!(
+            "coupled hand distance must be non-negative, got {distance}"
+        )));
+    }
+    if let Some(step) = goals.eccentric_bb_step
+        && step <= Deg::ZERO
+    {
+        return Err(BikeError::InvalidInput(format!(
+            "eccentric_bb_step must be positive, got {step}"
+        )));
+    }
 
     let topology = discover_tree_topology(tree)?;
     let rear = topology.rear.as_ref().ok_or_else(|| {
@@ -491,7 +511,7 @@ pub fn fit(
             let grip_error = placed_grip_offset - target_grip_offset;
             let grip_oval_r = goals
                 .grip_oval
-                .normalized_radius_offset(target_grip_offset, placed_grip_offset);
+                .normalized_radius_offset(target_grip_offset, placed_grip_offset)?;
             let bb_spindle_height = frame
                 .spindle()
                 .point()
@@ -542,7 +562,7 @@ pub fn fit(
             let grip_error = placed_grip_offset - target_grip_offset;
             let grip_oval_r = goals
                 .grip_oval
-                .normalized_radius_offset(target_grip_offset, placed_grip_offset);
+                .normalized_radius_offset(target_grip_offset, placed_grip_offset)?;
             let cfg = build_tree_configuration(
                 &topology,
                 Some((ins, saddle_tilt, rail)),
@@ -708,5 +728,62 @@ mod tests {
 
         assert!(FitTarget::coupled_from_points(fit_frame, dyn_brp, dyn_grip).is_ok());
         assert!(FitTarget::fixed_from_points(fit_frame, dyn_brp, dyn_grip).is_ok());
+    }
+
+    #[test]
+    fn grip_oval_rejects_static_points_and_non_positive_axes() {
+        let oval = GripOval {
+            semi_minor: Mm::from_const(10.0),
+            semi_major: Mm::from_const(20.0),
+            major_axis_heading: Heading::new(Deg::from_const(45.0)),
+        };
+        let static_center = PlacedPoint::new(
+            Point::new(Mm::from_const(400.0), Mm::from_const(700.0)),
+            LoadState::Static,
+        );
+        let dyn_center = PlacedPoint::new(
+            Point::new(Mm::from_const(400.0), Mm::from_const(700.0)),
+            LoadState::Dynamic,
+        );
+        let static_pt = PlacedPoint::new(
+            Point::new(Mm::from_const(405.0), Mm::from_const(705.0)),
+            LoadState::Static,
+        );
+        let dyn_pt = PlacedPoint::new(
+            Point::new(Mm::from_const(405.0), Mm::from_const(705.0)),
+            LoadState::Dynamic,
+        );
+
+        let mismatch = BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: LoadState::Static,
+        };
+        assert_eq!(
+            oval.normalized_radius(static_center, dyn_pt).unwrap_err(),
+            mismatch
+        );
+        assert_eq!(
+            oval.normalized_radius(dyn_center, static_pt).unwrap_err(),
+            mismatch
+        );
+        assert!(oval.normalized_radius(dyn_center, dyn_pt).is_ok());
+
+        let bad_oval = GripOval {
+            semi_minor: Mm::ZERO,
+            ..oval
+        };
+        assert!(matches!(
+            bad_oval.normalized_radius(dyn_center, dyn_pt).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
+        assert!(matches!(
+            bad_oval
+                .normalized_radius_offset(
+                    Vector::new(Mm::ZERO, Mm::ZERO),
+                    Vector::new(Mm::from_const(5.0), Mm::ZERO),
+                )
+                .unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
     }
 }

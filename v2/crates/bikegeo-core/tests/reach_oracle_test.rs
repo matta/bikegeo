@@ -258,7 +258,9 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                     .feature_point("handlebar", FeatureName::HandGrip)
                     .unwrap();
                 let grip_offset = datum.offset_to(grip_pt).unwrap().vector();
-                let r = oval.normalized_radius_offset(target_grip_offset, grip_offset);
+                let r = oval
+                    .normalized_radius_offset(target_grip_offset, grip_offset)
+                    .unwrap();
                 let step = all_steps
                     .iter()
                     .find(|s| {
@@ -466,6 +468,53 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
             &dyn_load,
             &FitGoals {
                 grip_oval: bad_oval,
+                ..valid_goals
+            }
+        )
+        .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+
+    // Invalid FitTarget dimensions & non-positive eccentric_bb_step on concentric trees rejected
+    assert!(matches!(
+        fit(
+            tree,
+            &dyn_load,
+            &FitGoals {
+                target: FitTarget {
+                    brp: BrpPosture {
+                        height: Mm::ZERO,
+                        brp_angle: valid_goals.target.brp.brp_angle,
+                    },
+                    ..valid_goals.target
+                },
+                ..valid_goals
+            }
+        )
+        .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+    assert!(matches!(
+        fit(
+            tree,
+            &dyn_load,
+            &FitGoals {
+                target: valid_goals.target.with_hands(HandRelation::CoupledToBrp {
+                    distance: Mm::from_const(-1.0),
+                    elevation_angle: Deg::ZERO,
+                }),
+                ..valid_goals
+            }
+        )
+        .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+    assert!(matches!(
+        fit(
+            tree,
+            &dyn_load,
+            &FitGoals {
+                eccentric_bb_step: Some(Deg::ZERO),
                 ..valid_goals
             }
         )
@@ -863,10 +912,12 @@ proptest! {
                             < 1e-9
                     );
 
-                    let actual_r = oval.normalized_radius_offset(
-                        target.grip_offset(),
-                        rebuilt_datum.offset_to(rebuilt_grip).unwrap().vector(),
-                    );
+                    let actual_r = oval
+                        .normalized_radius_offset(
+                            target.grip_offset(),
+                            rebuilt_datum.offset_to(rebuilt_grip).unwrap().vector(),
+                        )
+                        .unwrap();
                     prop_assert!((actual_r - setup.measurements.grip_oval_r).abs() < 1e-9);
                     prop_assert!(actual_r <= 1.0 + bikegeo_core::FIT_BOUND_TOL_MM);
                     if actual_r <= 1e-9 {

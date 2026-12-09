@@ -577,10 +577,12 @@ proptest! {
                         rebuilt_brp.point().distance_to(target.brp_in_world(rebuilt_datum).point()).value()
                             < 1e-8
                     );
-                    let r_check = oval.normalized_radius_offset(
-                        target.grip_offset(),
-                        rebuilt_datum.offset_to(rebuilt_grip).unwrap().vector(),
-                    );
+                    let r_check = oval
+                        .normalized_radius_offset(
+                            target.grip_offset(),
+                            rebuilt_datum.offset_to(rebuilt_grip).unwrap().vector(),
+                        )
+                        .unwrap();
                     prop_assert!((r_check - a.measurements.grip_oval_r).abs() < 1e-8);
                     prop_assert!(r_check <= 1.0 + bikegeo_core::FIT_OVAL_TOL);
                     let spindle_h = rebuilt_datum.spindle().point().y().value()
