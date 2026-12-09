@@ -14,6 +14,7 @@
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, Point, Pose};
+use crate::sketch::{PartSketch, Shape, StyleRole};
 use crate::standards::Steerer;
 use crate::units::{Deg, Mm, SagPct};
 
@@ -148,6 +149,117 @@ pub fn features(spec: &ForkSpec) -> Features {
             kind: FeatureKind::Axle,
         },
     ])
+}
+
+/// Side-view outline of a single-link fork in `PartLocal` (`+X` down steering axis, `+Y` forward).
+pub fn sketch(spec: &ForkSpec) -> PartSketch {
+    let shoulder_x = Mm::try_new((spec.static_a2c.value() * 0.25).min(35.0)).unwrap_or(Mm::ZERO);
+    let axle = Point::new(spec.static_a2c, spec.rake);
+    PartSketch::new(vec![
+        Shape::Segment {
+            start: Point::new(Mm::ZERO, Mm::from_const(-14.0)),
+            end: Point::new(Mm::ZERO, Mm::from_const(14.0)),
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::new(Mm::from_const(-25.0), Mm::ZERO),
+            end: Point::origin(),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Polyline {
+            points: vec![Point::origin(), Point::new(shoulder_x, Mm::ZERO), axle],
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Circle {
+            center: axle,
+            radius: Mm::from_const(8.0),
+            role: StyleRole::SecondaryDetail,
+        },
+    ])
+}
+
+/// Side-view outline of a suspension fork's upper crown and stanchions link.
+///
+/// # Errors
+///
+/// Rejects rigid forks, which have no suspension travel and sketch as one link.
+pub fn crown_sketch(spec: &ForkSpec) -> Result<PartSketch, BikeError> {
+    let sag = spec.sag.ok_or_else(|| {
+        BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
+    })?;
+    let stanchion_len =
+        Mm::try_new((sag.travel.value() + 40.0).min(spec.static_a2c.value() * 0.45))
+            .unwrap_or(spec.static_a2c);
+    let leg_half_w = Mm::from_const(8.0);
+    Ok(PartSketch::new(vec![
+        Shape::Segment {
+            start: Point::new(Mm::ZERO, Mm::from_const(-16.0)),
+            end: Point::new(Mm::ZERO, Mm::from_const(16.0)),
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::new(Mm::from_const(-25.0), Mm::ZERO),
+            end: Point::origin(),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Segment {
+            start: Point::new(Mm::ZERO, -leg_half_w),
+            end: Point::new(stanchion_len, -leg_half_w),
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::new(Mm::ZERO, leg_half_w),
+            end: Point::new(stanchion_len, leg_half_w),
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::origin(),
+            end: Point::new(stanchion_len, Mm::ZERO),
+            role: StyleRole::Reference,
+        },
+    ]))
+}
+
+/// Side-view outline of a suspension fork's lowers link from arch to front axle.
+///
+/// # Errors
+///
+/// Rejects rigid forks, which have no suspension travel and sketch as one link.
+pub fn lowers_sketch(spec: &ForkSpec) -> Result<PartSketch, BikeError> {
+    let sag = spec.sag.ok_or_else(|| {
+        BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
+    })?;
+    let lowers_top_x = Mm::try_new((sag.travel.value() + 15.0).min(spec.static_a2c.value() * 0.55))
+        .unwrap_or(Mm::ZERO);
+    let leg_half_w = Mm::from_const(11.0);
+    let axle = Point::new(spec.static_a2c, spec.rake);
+    Ok(PartSketch::new(vec![
+        Shape::Segment {
+            start: Point::new(lowers_top_x, -leg_half_w),
+            end: Point::new(lowers_top_x, leg_half_w),
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::new(lowers_top_x, -leg_half_w),
+            end: axle,
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::new(lowers_top_x, leg_half_w),
+            end: axle,
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Circle {
+            center: axle,
+            radius: Mm::from_const(8.0),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Marker {
+            point: axle,
+            label: None,
+            role: StyleRole::Landmark,
+        },
+    ]))
 }
 
 /// Features of a suspension fork's upper crown/stanchions link.
@@ -382,5 +494,33 @@ mod tests {
             lowers.get(FeatureName::FrontAxle).pose.origin(),
             Point::new(Mm::from_const(514.5), Mm::from_const(44.0))
         );
+    }
+
+    #[test]
+    fn sketches_reach_front_axle_and_reject_rigid_splits() {
+        let rigid = ForkSpec::rigid(
+            Mm::from_const(490.0),
+            Mm::from_const(44.0),
+            Steerer::Tapered,
+        )
+        .unwrap();
+        assert!(crown_sketch(&rigid).is_err());
+        assert!(lowers_sketch(&rigid).is_err());
+
+        let rigid_sk = sketch(&rigid);
+        let rigid_axle = Point::new(Mm::from_const(490.0), Mm::from_const(44.0));
+        assert!(rigid_sk.shapes().iter().any(|s| matches!(
+            s,
+            Shape::Polyline { points, .. } if points.last() == Some(&rigid_axle)
+        )));
+
+        let susp = sid(15.0);
+        assert!(!crown_sketch(&susp).unwrap().is_empty());
+        let lowers_sk = lowers_sketch(&susp).unwrap();
+        let susp_axle = Point::new(Mm::from_const(514.5), Mm::from_const(44.0));
+        assert!(lowers_sk.shapes().iter().any(|s| matches!(
+            s,
+            Shape::Circle { center, .. } if *center == susp_axle
+        )));
     }
 }

@@ -14,6 +14,7 @@ use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, Point, Pose, deflection_over_span, right_triangle_leg};
 use crate::parts::lower_cup::{LowerCup, LowerCupSpec, check_shis};
+use crate::sketch::{PartSketch, Shape, StyleRole};
 pub use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 use crate::units::{Deg, Mm};
 
@@ -273,6 +274,90 @@ pub fn features(spec: &FrameSpec) -> Features {
     ])
 }
 
+/// Side-view outline of the frame in `PartLocal` (`BB` at `(0, 0)`, `+X` forward, `+Y` up).
+pub fn sketch(spec: &FrameSpec) -> PartSketch {
+    let f = features(spec);
+    let rear_axle = f.get(FeatureName::RearAxle).pose.origin();
+    let bb_shell = f.get(FeatureName::BbShell).pose.origin();
+    let seat_tube_axis = f.get(FeatureName::SeatTubeAxis).pose;
+    let collar = f.get(FeatureName::Collar).pose.origin();
+    let head_tube_top = f.get(FeatureName::HeadTubeTop).pose;
+    let head_tube_bottom = f.get(FeatureName::HeadTubeBottom).pose;
+
+    let junction_dist = match spec.chart.seat_tube {
+        SeatTubeDimension::CenterToCenter {
+            center_to_center, ..
+        } => center_to_center,
+        SeatTubeDimension::Length(len) => {
+            Mm::try_new((len.value() - 40.0).max(len.value() * 0.75)).unwrap_or(len)
+        }
+    };
+    let st_junction = seat_tube_axis.advance(junction_dist).origin();
+    let ht_offset =
+        Mm::try_new((spec.chart.head_tube_length.value() * 0.25).min(20.0)).unwrap_or(Mm::ZERO);
+    let ht_upper = head_tube_top
+        .turn(Deg::from_const(180.0))
+        .advance(ht_offset)
+        .origin();
+    let ht_lower = head_tube_bottom
+        .turn(Deg::from_const(180.0))
+        .advance(ht_offset)
+        .origin();
+
+    PartSketch::new(vec![
+        Shape::Segment {
+            start: rear_axle,
+            end: bb_shell,
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: rear_axle,
+            end: st_junction,
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: bb_shell,
+            end: collar,
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: head_tube_bottom.origin(),
+            end: head_tube_top.origin(),
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: st_junction,
+            end: ht_upper,
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: bb_shell,
+            end: ht_lower,
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Circle {
+            center: bb_shell,
+            radius: Mm::from_const(20.0),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Marker {
+            point: rear_axle,
+            label: None,
+            role: StyleRole::Landmark,
+        },
+        Shape::Marker {
+            point: bb_shell,
+            label: None,
+            role: StyleRole::Landmark,
+        },
+        Shape::Marker {
+            point: collar,
+            label: None,
+            role: StyleRole::Landmark,
+        },
+    ])
+}
+
 /// A frame spec wrapper carrying validated chart dimensions.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Frame {
@@ -301,6 +386,7 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geometry::PartLocal;
 
     fn test_chart() -> FrameChart {
         FrameChart {
@@ -406,6 +492,35 @@ mod tests {
                 top_offset: Mm::try_new(offset).unwrap(),
             };
             assert!(FrameSpec::new(chart).is_err(), "cc {cc} offset {offset}");
+        }
+    }
+
+    #[test]
+    fn sketch_connects_frame_landmarks() {
+        let spec = FrameSpec::new(test_chart()).unwrap();
+        let f = features(&spec);
+        let sk = sketch(&spec);
+        assert!(!sk.is_empty());
+        let has_endpoint = |target: Point<PartLocal>| {
+            sk.shapes().iter().any(|s| match s {
+                Shape::Segment { start, end, .. } => {
+                    start.distance_to(target).value() < 1e-9
+                        || end.distance_to(target).value() < 1e-9
+                }
+                _ => false,
+            })
+        };
+        for name in [
+            FeatureName::RearAxle,
+            FeatureName::BbShell,
+            FeatureName::Collar,
+            FeatureName::HeadTubeTop,
+            FeatureName::HeadTubeBottom,
+        ] {
+            assert!(
+                has_endpoint(f.get(name).pose.origin()),
+                "sketch missing tube endpoint at {name:?}"
+            );
         }
     }
 }

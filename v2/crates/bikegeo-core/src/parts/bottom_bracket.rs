@@ -8,7 +8,8 @@
 
 use crate::error::BikeError;
 use crate::features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::Pose;
+use crate::geometry::{Point, Pose};
+use crate::sketch::{PartSketch, Shape, StyleRole};
 use crate::units::{Deg, Mm};
 
 /// Parameters of a bottom bracket insert. Only eccentric inserts carry an
@@ -100,6 +101,39 @@ pub fn features(spec: &BottomBracketSpec) -> Features {
     ])
 }
 
+/// Side-view outline of the bottom bracket insert in `PartLocal` (`BbShellSeat` at `(0, 0)`).
+pub fn sketch(spec: &BottomBracketSpec) -> PartSketch {
+    let spindle = features(spec).get(FeatureName::BbSpindle).pose.origin();
+    let shell_radius = if spec.is_eccentric() {
+        Mm::from_const(22.0)
+    } else {
+        Mm::from_const(18.0)
+    };
+    let mut shapes = vec![Shape::Circle {
+        center: Point::origin(),
+        radius: shell_radius,
+        role: StyleRole::SecondaryDetail,
+    }];
+    if spec.is_eccentric() {
+        shapes.push(Shape::Circle {
+            center: Point::origin(),
+            radius: spec.spindle_offset(),
+            role: StyleRole::Reference,
+        });
+        shapes.push(Shape::Segment {
+            start: Point::origin(),
+            end: spindle,
+            role: StyleRole::PrimaryOutline,
+        });
+    }
+    shapes.push(Shape::Circle {
+        center: spindle,
+        radius: Mm::from_const(10.0),
+        role: StyleRole::PrimaryOutline,
+    });
+    PartSketch::new(shapes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +196,32 @@ mod tests {
                 Err(BikeError::InvalidInput(_))
             ));
         }
+    }
+
+    #[test]
+    fn sketch_reflects_concentric_and_eccentric_spindle() {
+        let conc = sketch(&BottomBracketSpec::concentric());
+        assert_eq!(conc.shapes().len(), 2);
+
+        let ecc_spec =
+            BottomBracketSpec::eccentric(Mm::from_const(8.5), Deg::ZERO, Deg::from_const(180.0))
+                .unwrap();
+        let ecc = sketch(&ecc_spec);
+        assert!(ecc.shapes().iter().any(|s| matches!(
+            s,
+            Shape::Circle {
+                radius,
+                role: StyleRole::Reference,
+                ..
+            } if *radius == Mm::from_const(8.5)
+        )));
+        assert!(ecc.shapes().iter().any(|s| matches!(
+            s,
+            Shape::Circle {
+                center,
+                role: StyleRole::PrimaryOutline,
+                ..
+            } if *center == Point::new(Mm::from_const(8.5), Mm::ZERO)
+        )));
     }
 }

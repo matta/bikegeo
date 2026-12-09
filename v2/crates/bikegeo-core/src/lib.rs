@@ -12,11 +12,12 @@
 //! 4. `standards`
 //! 5. `geometry` (bike world space, [`PlacedPoint`], [`PlacedVector`], and re-exports from `kinematics`)
 //! 6. `features`
-//! 7. `parts`
-//! 8. `assembly` (bike mating and assembly rules on top of `kinematics`)
-//! 9. `reach` (tree-derived exact 2D reachability geometry)
-//! 10. `fit` (spindle-relative fit targets and tree-based inverse kinematics)
-//! 11. `scene`
+//! 7. `sketch`
+//! 8. `parts`
+//! 9. `assembly` (bike mating and assembly rules on top of `kinematics`)
+//! 10. `reach` (tree-derived exact 2D reachability geometry)
+//! 11. `fit` (spindle-relative fit targets and tree-based inverse kinematics)
+//! 12. `scene`
 
 mod assembly;
 mod error;
@@ -27,6 +28,7 @@ mod load_state;
 mod parts;
 mod reach;
 mod scene;
+mod sketch;
 mod standards;
 mod units;
 
@@ -56,10 +58,12 @@ pub use parts::{
     HandlebarSpec, LowerBore, LowerCup, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle,
     SaddleMeasurements, SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSag, SeatpostSpec,
     Steerer, Stem, StemSpec, UpperHeadsetSpec, WheelSpec, bottom_bracket_features,
-    check_cup_fits_bore, check_cup_takes_steerer, check_shis, fork_crown_features, fork_features,
-    fork_lowers_features, frame_features, handlebar_features, lower_cup_features, saddle_features,
-    seatpost_clamp_head_features, seatpost_cradle_features, seatpost_features,
-    seatpost_shaft_features, stem_features, upper_headset_features, wheel_features,
+    bottom_bracket_sketch, check_cup_fits_bore, check_cup_takes_steerer, check_shis,
+    fork_crown_features, fork_crown_sketch, fork_features, fork_lowers_features,
+    fork_lowers_sketch, fork_sketch, frame_features, frame_sketch, handlebar_features,
+    lower_cup_features, lower_cup_sketch, saddle_features, seatpost_clamp_head_features,
+    seatpost_cradle_features, seatpost_features, seatpost_shaft_features, stem_features,
+    upper_headset_features, upper_headset_sketch, wheel_features, wheel_sketch,
 };
 pub use reach::{
     BrpArcReach, BrpParallelogram, CockpitReach, CockpitStep, FIT_ANGLE_TOLERANCE_DEG,
@@ -69,4 +73,5 @@ pub use scene::{
     BottomBracketSetting, ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve,
     SagSample, SagSensitivityScene, TubeSegment,
 };
+pub use sketch::{LinkSketches, PartSketch, Shape, StyleRole};
 pub use units::{BrpAngle, Deg, Mm, SagPct};

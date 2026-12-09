@@ -15,6 +15,7 @@
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, Point, Pose};
+use crate::sketch::{PartSketch, Shape, StyleRole};
 use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 use crate::units::{Deg, Mm};
 
@@ -73,6 +74,32 @@ pub fn features(spec: &LowerCupSpec) -> Features {
             kind: FeatureKind::CrownRaceSeat {
                 standard: spec.standard,
             },
+        },
+    ])
+}
+
+/// Side-view outline of the lower headset cup in `PartLocal` (`+Y` up steering axis).
+pub fn sketch(spec: &LowerCupSpec) -> PartSketch {
+    let half_width = Mm::from_const(22.0);
+    let cup_height = if spec.stack > Mm::ZERO {
+        spec.stack
+    } else {
+        Mm::from_const(3.0)
+    };
+    PartSketch::new(vec![
+        Shape::Polygon {
+            points: vec![
+                Point::new(-half_width, Mm::ZERO),
+                Point::new(half_width, Mm::ZERO),
+                Point::new(half_width, -cup_height),
+                Point::new(-half_width, -cup_height),
+            ],
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::origin(),
+            end: Point::new(Mm::ZERO, -spec.stack),
+            role: StyleRole::Reference,
         },
     ])
 }
@@ -176,5 +203,16 @@ mod tests {
         assert!(check_shis(LowerBore::Pressed56, ec44, Steerer::Tapered).is_err());
         assert!(check_shis(LowerBore::Pressed44, zs44, Steerer::Tapered).is_err());
         assert!(check_shis(LowerBore::Pressed44, zs44, Steerer::Straight118).is_ok());
+    }
+
+    #[test]
+    fn sketch_spans_cup_stack() {
+        let spec = LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.25)).unwrap();
+        let sk = sketch(&spec);
+        assert!(sk.shapes().iter().any(|s| matches!(
+            s,
+            Shape::Segment { start, end, .. }
+                if *start == Point::origin() && *end == Point::new(Mm::ZERO, Mm::from_const(-12.25))
+        )));
     }
 }

@@ -11,12 +11,15 @@ mod wheel;
 
 pub use bottom_bracket::BottomBracketSpec;
 pub use bottom_bracket::features as bottom_bracket_features;
+pub use bottom_bracket::sketch as bottom_bracket_sketch;
 pub use fork::features as fork_features;
 pub use fork::{
     Fork, ForkSag, ForkSpec, crown_features as fork_crown_features,
-    lowers_features as fork_lowers_features,
+    crown_sketch as fork_crown_sketch, lowers_features as fork_lowers_features,
+    lowers_sketch as fork_lowers_sketch, sketch as fork_sketch,
 };
 pub use frame::features as frame_features;
+pub use frame::sketch as frame_sketch;
 pub use frame::{
     Frame, FrameChart, FrameSpec, LowerBore, LowerCupStandard, ReachDimension, SeatTubeDimension,
     Steerer,
@@ -24,6 +27,7 @@ pub use frame::{
 pub use handlebar::features as handlebar_features;
 pub use handlebar::{Handlebar, HandlebarSpec};
 pub use lower_cup::features as lower_cup_features;
+pub use lower_cup::sketch as lower_cup_sketch;
 pub use lower_cup::{
     LowerCup, LowerCupSpec, check_cup_fits_bore, check_cup_takes_steerer, check_shis,
 };
@@ -39,5 +43,7 @@ pub use stem::features as stem_features;
 pub use stem::{Stem, StemSpec};
 pub use upper_headset::UpperHeadsetSpec;
 pub use upper_headset::features as upper_headset_features;
+pub use upper_headset::sketch as upper_headset_sketch;
 pub use wheel::WheelSpec;
 pub use wheel::features as wheel_features;
+pub use wheel::sketch as wheel_sketch;
