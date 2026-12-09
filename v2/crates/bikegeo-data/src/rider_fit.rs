@@ -433,9 +433,7 @@ impl RiderFit {
             .deg();
         let dynamic_pitch = dynamic_placement
             .link_in_world("frame")
-            .ok_or_else(|| {
-                BikeError::InvalidInput("frame missing from dynamic placement".into())
-            })?
+            .ok_or_else(|| BikeError::InvalidInput("frame missing from dynamic placement".into()))?
             .heading_in_dst()
             .deg();
         let frame_pitch_delta = dynamic_pitch.checked_sub(static_pitch)?;

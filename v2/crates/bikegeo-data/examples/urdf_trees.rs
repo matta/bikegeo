@@ -1,18 +1,19 @@
-//! Prints full 12-link Rust `Tree<FeatureKind>` assemblies as URDF XML along
-//! with their configurations, joint limits, and Rust `place` / `place_on_ground`
-//! results so `tools/urdf_oracle.py` can check the Rust tree itself through
-//! `yourdfpy`.
+//! Prints full Rust `Tree<FeatureKind>` assemblies (with passive fork and
+//! linkage-post joints when present) as URDF XML along with static and dynamic
+//! configurations, joint limits, and Rust `place` / `place_on_ground` results so
+//! `tools/urdf_oracle.py` can check the Rust tree itself through `yourdfpy`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use bikegeo_core::{
     BottomBracketSpec, Configuration, Connection, Deg, FeatureAttachment, FeatureKind, FeatureName,
-    Fork, Frame, Frameset, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState, Mm,
-    PartLink, Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec,
-    bottom_bracket_features, build_bike_tree, export_urdf, fit_frame, fork_features,
-    frame_features, handlebar_features, lower_cup_features, place, place_on_ground,
-    saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
+    Fork, Frame, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState, Mm, PartLink,
+    Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, bottom_bracket_features,
+    build_bike_tree, export_urdf, feature_frame_name, fit_frame, fork_crown_features,
+    fork_features, fork_lowers_features, frame_features, handlebar_features, lower_cup_features,
+    place, place_on_ground, saddle_features, seatpost_clamp_head_features,
+    seatpost_cradle_features, seatpost_features, seatpost_shaft_features, stem_features,
     upper_headset_features, urdf_frame_link_name, wheel_features,
 };
 use bikegeo_data::{Catalog, RiderFit};
@@ -58,7 +59,17 @@ struct BuildParts {
     dynamic_rail_pitch: Deg,
 }
 
-fn assemble_tree(parts: &BuildParts) -> bikegeo_core::Tree<FeatureKind> {
+struct AssembledBuild {
+    tree: bikegeo_core::Tree<FeatureKind>,
+    static_load: Load,
+    dynamic_load: Load,
+    static_passive: Vec<(&'static str, Mm)>,
+    dynamic_passive: Vec<(&'static str, Mm)>,
+    cradle_link: &'static str,
+    oracle_landmarks: BTreeMap<&'static str, String>,
+}
+
+fn assemble_tree(parts: &BuildParts) -> AssembledBuild {
     use FeatureName as F;
 
     let cup = parts.frame.default_lower_cup();
@@ -67,7 +78,7 @@ fn assemble_tree(parts: &BuildParts) -> bikegeo_core::Tree<FeatureKind> {
     let rear_wheel = WheelSpec::new(parts.rear_wheel_radius).expect("valid rear wheel");
     let front_wheel = WheelSpec::new(parts.front_wheel_radius).expect("valid front wheel");
 
-    let links = vec![
+    let mut links = vec![
         PartLink::new("frame", frame_features(&parts.frame.spec())).unwrap(),
         PartLink::new(
             "bottom_bracket",
@@ -75,10 +86,8 @@ fn assemble_tree(parts: &BuildParts) -> bikegeo_core::Tree<FeatureKind> {
         )
         .unwrap(),
         PartLink::new("lower_cup", lower_cup_features(&cup.spec())).unwrap(),
-        PartLink::new("fork", fork_features(&parts.fork.spec())).unwrap(),
         PartLink::new("rear_wheel", wheel_features(&rear_wheel)).unwrap(),
         PartLink::new("front_wheel", wheel_features(&front_wheel)).unwrap(),
-        PartLink::new("seatpost", seatpost_features(&parts.post.spec())).unwrap(),
         PartLink::new(
             "clamp_head",
             seatpost_clamp_head_features(&parts.post.spec()),
@@ -90,7 +99,7 @@ fn assemble_tree(parts: &BuildParts) -> bikegeo_core::Tree<FeatureKind> {
         PartLink::new("handlebar", handlebar_features(&parts.handlebar.spec())).unwrap(),
     ];
 
-    let connections = vec![
+    let mut connections = vec![
         connect(
             "bottom_bracket",
             attach("frame", F::BbShell),
@@ -102,29 +111,9 @@ fn assemble_tree(parts: &BuildParts) -> bikegeo_core::Tree<FeatureKind> {
             attach("lower_cup", F::LowerCupHeadTubeSeat),
         ),
         connect(
-            "fork_on_crown_seat",
-            attach("lower_cup", F::LowerCupCrownRaceSeat),
-            attach("fork", F::CrownRace),
-        ),
-        connect(
             "rear_wheel",
             attach("frame", F::RearAxle),
             attach("rear_wheel", F::WheelHub),
-        ),
-        connect(
-            "front_wheel",
-            attach("fork", F::FrontAxle),
-            attach("front_wheel", F::WheelHub),
-        ),
-        connect(
-            "seat_insertion",
-            attach("frame", F::Collar),
-            attach("seatpost", F::SeatpostShaftBottom),
-        ),
-        connect(
-            "saddle_tilt",
-            attach("seatpost", F::SeatpostCradle),
-            attach("clamp_head", F::SaddleClampHeadPivot),
         ),
         connect(
             "rail_offset",
@@ -148,7 +137,148 @@ fn assemble_tree(parts: &BuildParts) -> bikegeo_core::Tree<FeatureKind> {
         ),
     ];
 
-    build_bike_tree(links, connections).expect("valid 12-link bike tree")
+    let mut static_passive = Vec::new();
+    let mut dynamic_passive = Vec::new();
+
+    let front_axle_link = if let Some(fork_sag) = parts.fork.spec().sag_distance() {
+        links.push(
+            PartLink::new(
+                "fork_crown",
+                fork_crown_features(&parts.fork.spec()).unwrap(),
+            )
+            .unwrap(),
+        );
+        links.push(
+            PartLink::new(
+                "fork_lowers",
+                fork_lowers_features(&parts.fork.spec()).unwrap(),
+            )
+            .unwrap(),
+        );
+        connections.push(connect(
+            "fork_on_crown_seat",
+            attach("lower_cup", F::LowerCupCrownRaceSeat),
+            attach("fork_crown", F::CrownRace),
+        ));
+        connections.push(connect(
+            "fork_sag",
+            attach("fork_crown", F::ForkStanchions),
+            attach("fork_lowers", F::ForkLowers),
+        ));
+        connections.push(connect(
+            "front_wheel",
+            attach("fork_lowers", F::FrontAxle),
+            attach("front_wheel", F::WheelHub),
+        ));
+        static_passive.push(("fork_sag", Mm::ZERO));
+        dynamic_passive.push(("fork_sag", fork_sag));
+        "fork_lowers"
+    } else {
+        links.push(PartLink::new("fork", fork_features(&parts.fork.spec())).unwrap());
+        connections.push(connect(
+            "fork_on_crown_seat",
+            attach("lower_cup", F::LowerCupCrownRaceSeat),
+            attach("fork", F::CrownRace),
+        ));
+        connections.push(connect(
+            "front_wheel",
+            attach("fork", F::FrontAxle),
+            attach("front_wheel", F::WheelHub),
+        ));
+        "fork"
+    };
+
+    let cradle_link = if let Some(post_sag) = parts.post.spec().sag_distance() {
+        links.push(
+            PartLink::new(
+                "seatpost_shaft",
+                seatpost_shaft_features(&parts.post.spec()).unwrap(),
+            )
+            .unwrap(),
+        );
+        links.push(
+            PartLink::new(
+                "seatpost_cradle",
+                seatpost_cradle_features(&parts.post.spec()).unwrap(),
+            )
+            .unwrap(),
+        );
+        connections.push(connect(
+            "seat_insertion",
+            attach("frame", F::Collar),
+            attach("seatpost_shaft", F::SeatpostShaftBottom),
+        ));
+        connections.push(connect(
+            "post_sag",
+            attach("seatpost_shaft", F::SeatpostLinkageBase),
+            attach("seatpost_cradle", F::SeatpostLinkageSlider),
+        ));
+        connections.push(connect(
+            "saddle_tilt",
+            attach("seatpost_cradle", F::SeatpostCradle),
+            attach("clamp_head", F::SaddleClampHeadPivot),
+        ));
+        static_passive.push(("post_sag", Mm::ZERO));
+        dynamic_passive.push(("post_sag", post_sag));
+        "seatpost_cradle"
+    } else {
+        links.push(PartLink::new("seatpost", seatpost_features(&parts.post.spec())).unwrap());
+        connections.push(connect(
+            "seat_insertion",
+            attach("frame", F::Collar),
+            attach("seatpost", F::SeatpostShaftBottom),
+        ));
+        connections.push(connect(
+            "saddle_tilt",
+            attach("seatpost", F::SeatpostCradle),
+            attach("clamp_head", F::SaddleClampHeadPivot),
+        ));
+        "seatpost"
+    };
+
+    let tree = build_bike_tree(links, connections).expect("valid bike tree");
+    let static_load = Load::new(
+        static_passive
+            .iter()
+            .map(|&(name, d)| (name.to_owned(), JointValue::Distance(d)))
+            .collect(),
+    )
+    .expect("unique passive joints");
+    let dynamic_load = Load::new(
+        dynamic_passive
+            .iter()
+            .map(|&(name, d)| (name.to_owned(), JointValue::Distance(d)))
+            .collect(),
+    )
+    .expect("unique passive joints");
+
+    let landmark = |link: &str, feature: F| urdf_frame_link_name(link, feature_frame_name(feature));
+    let mut oracle_landmarks = BTreeMap::new();
+    oracle_landmarks.insert("rear_axle", landmark("frame", F::RearAxle));
+    oracle_landmarks.insert("front_axle", landmark(front_axle_link, F::FrontAxle));
+    oracle_landmarks.insert("seat_tube_top", landmark("frame", F::Collar));
+    oracle_landmarks.insert("head_tube_top", landmark("frame", F::HeadTubeTop));
+    oracle_landmarks.insert("head_tube_bottom", landmark("frame", F::HeadTubeBottom));
+    oracle_landmarks.insert(
+        "lower_cup_bottom",
+        landmark("lower_cup", F::LowerCupCrownRaceSeat),
+    );
+    oracle_landmarks.insert("rail_pivot", landmark(cradle_link, F::SeatpostCradle));
+    oracle_landmarks.insert("rail_center", landmark("saddle", F::SaddleRails));
+    oracle_landmarks.insert("brp", landmark("saddle", F::Brp));
+    oracle_landmarks.insert("sit_bones", landmark("saddle", F::SitBones));
+    oracle_landmarks.insert("bar_clamp", landmark("stem", F::BarClamp));
+    oracle_landmarks.insert("hand_grip", landmark("handlebar", F::HandGrip));
+
+    AssembledBuild {
+        tree,
+        static_load,
+        dynamic_load,
+        static_passive,
+        dynamic_passive,
+        cradle_link,
+        oracle_landmarks,
+    }
 }
 
 fn build_configuration(parts: &BuildParts, saddle_tilt: Deg, bar_clamp: Deg) -> Configuration {
@@ -174,7 +304,12 @@ fn build_configuration(parts: &BuildParts, saddle_tilt: Deg, bar_clamp: Deg) -> 
     Configuration::new(entries).expect("unique joint entries")
 }
 
-fn configuration_json(parts: &BuildParts, saddle_tilt: Deg, bar_clamp: Deg) -> Value {
+fn configuration_json(
+    parts: &BuildParts,
+    saddle_tilt: Deg,
+    bar_clamp: Deg,
+    passive: &[(&'static str, Mm)],
+) -> Value {
     let mut map = BTreeMap::new();
     map.insert(
         "seat_insertion",
@@ -201,6 +336,9 @@ fn configuration_json(parts: &BuildParts, saddle_tilt: Deg, bar_clamp: Deg) -> V
             "bottom_bracket",
             json!({"kind": "angle", "value": angle.value()}),
         );
+    }
+    for &(name, dist) in passive {
+        map.insert(name, json!({"kind": "distance", "value": dist.value()}));
     }
     json!(map)
 }
@@ -265,53 +403,41 @@ fn ground_placements_json(
     (json!(links), json!(frames))
 }
 
-fn export_oracle_build(parts: &BuildParts) -> Value {
-    let tree = assemble_tree(parts);
-    let frameset = Frameset::mate(
-        parts.frame,
-        parts.frame.default_lower_cup(),
-        parts.upper_stack,
-        parts.max_spacers,
-        parts.fork,
-        parts.rear_wheel_radius,
-    )
-    .expect("valid frameset");
-    let dynamic_frameset = frameset.place_dynamic();
-
-    let zero_config = build_configuration(parts, Deg::ZERO, Deg::ZERO);
-    let zero_base = place(&tree, &zero_config, &Load::default()).expect("zero clamp config places");
-    let stem_in_base = zero_base.link_in_base("stem").unwrap();
-    let stem_f = stem_features(&parts.stem.spec());
-    let bar_clamp_in_dynamic = dynamic_frameset
-        .frame_to_world
-        .apply_pose(stem_in_base.apply_pose(stem_f.get(FeatureName::BarClamp).pose));
-    let bar_clamp_angle = Heading::new(Deg::ZERO) - bar_clamp_in_dynamic.heading();
-
-    let zero_tilt_heading = dynamic_frameset
-        .collar_in_world
-        .heading_in_dst()
-        .turn(Deg::from_const(-90.0));
-    let saddle_tilt = Heading::new(parts.dynamic_rail_pitch) - zero_tilt_heading;
-
-    let config = build_configuration(parts, saddle_tilt, bar_clamp_angle);
-    let base = place(&tree, &config, &Load::default()).expect("tree placement succeeds");
-    let ground = place_on_ground(&tree, &config, &Load::default(), LoadState::Static)
-        .expect("ground placement succeeds");
-    let (links_in_base, frames_in_base) = base_placements_json(&tree, &base);
-    let (links_in_ground, frames_in_ground) = ground_placements_json(&tree, &ground);
-    let urdf = export_urdf(&tree, &parts.name).expect("valid URDF export");
+fn export_case(
+    parts: &BuildParts,
+    assembled: &AssembledBuild,
+    config: &Configuration,
+    load_state: LoadState,
+    saddle_tilt: Deg,
+    bar_clamp: Deg,
+) -> Value {
+    let tree = &assembled.tree;
+    let (load, passive, load_label) = match load_state {
+        LoadState::Static => (&assembled.static_load, &assembled.static_passive, "static"),
+        LoadState::Dynamic => (
+            &assembled.dynamic_load,
+            &assembled.dynamic_passive,
+            "dynamic",
+        ),
+    };
+    let base = place(tree, config, load).expect("tree placement succeeds");
+    let ground =
+        place_on_ground(tree, config, load, load_state).expect("ground placement succeeds");
+    let (links_in_base, frames_in_base) = base_placements_json(tree, &base);
+    let (links_in_ground, frames_in_ground) = ground_placements_json(tree, &ground);
+    let spindle_in_ground = if load_state == LoadState::Dynamic {
+        let fit = fit_frame(&ground).expect("tree has a crank spindle");
+        json!({
+            "x": fit.spindle().x().value(),
+            "y": fit.spindle().y().value(),
+        })
+    } else {
+        Value::Null
+    };
 
     json!({
-        "name": parts.name,
-        "oracle_name": parts.oracle_name,
-        "base_link": tree.base_name(),
-        "urdf": urdf,
-        "wheel_radii": {
-            "rear": parts.rear_wheel_radius.value(),
-            "front": parts.front_wheel_radius.value(),
-        },
-        "configuration": configuration_json(parts, saddle_tilt, bar_clamp_angle),
-        "joint_limits": joint_limits_json(&tree),
+        "load_state": load_label,
+        "configuration": configuration_json(parts, saddle_tilt, bar_clamp, passive),
         "links_in_base": links_in_base,
         "frames_in_base": frames_in_base,
         "links_in_ground": links_in_ground,
@@ -324,21 +450,33 @@ fn export_oracle_build(parts: &BuildParts) -> Value {
             "x": ground.front_tire_contact.x().value(),
             "y": ground.front_tire_contact.y().value(),
         },
-        "spindle_in_ground": null,
+        "spindle_in_ground": spindle_in_ground,
     })
 }
 
-fn export_eccentric_build(parts: &BuildParts) -> Value {
-    let tree = assemble_tree(parts);
-    let zero_config = build_configuration(parts, Deg::ZERO, Deg::ZERO);
-    let zero_ground = place_on_ground(&tree, &zero_config, &Load::default(), LoadState::Dynamic)
-        .expect("zero clamp placement succeeds");
+fn export_build(parts: &BuildParts) -> Value {
+    let assembled = assemble_tree(parts);
+    let tree = &assembled.tree;
 
-    let cradle_in_world = zero_ground.link_in_world("seatpost").unwrap().apply_pose(
-        seatpost_features(&parts.post.spec())
-            .get(FeatureName::SeatpostCradle)
-            .pose,
-    );
+    let zero_config = build_configuration(parts, Deg::ZERO, Deg::ZERO);
+    let zero_ground = place_on_ground(
+        tree,
+        &zero_config,
+        &assembled.dynamic_load,
+        LoadState::Dynamic,
+    )
+    .expect("zero clamp placement succeeds");
+
+    let cradle_pose = tree
+        .link(assembled.cradle_link)
+        .unwrap()
+        .frame(feature_frame_name(FeatureName::SeatpostCradle))
+        .unwrap()
+        .pose();
+    let cradle_in_world = zero_ground
+        .link_in_world(assembled.cradle_link)
+        .unwrap()
+        .apply_pose(cradle_pose);
     let zero_tilt_heading = cradle_in_world.heading().turn(Deg::from_const(-90.0));
     let saddle_tilt = Heading::new(parts.dynamic_rail_pitch) - zero_tilt_heading;
 
@@ -350,13 +488,26 @@ fn export_eccentric_build(parts: &BuildParts) -> Value {
     let bar_clamp_angle = Heading::new(Deg::ZERO) - bar_clamp_in_world.heading();
 
     let config = build_configuration(parts, saddle_tilt, bar_clamp_angle);
-    let base = place(&tree, &config, &Load::default()).expect("tree placement succeeds");
-    let ground = place_on_ground(&tree, &config, &Load::default(), LoadState::Dynamic)
-        .expect("ground placement succeeds");
-    let fit = fit_frame(&ground).expect("eccentric build has a crank spindle");
-    let (links_in_base, frames_in_base) = base_placements_json(&tree, &base);
-    let (links_in_ground, frames_in_ground) = ground_placements_json(&tree, &ground);
-    let urdf = export_urdf(&tree, &parts.name).expect("valid URDF export");
+    let urdf = export_urdf(tree, &parts.name).expect("valid URDF export");
+
+    let cases = vec![
+        export_case(
+            parts,
+            &assembled,
+            &config,
+            LoadState::Static,
+            saddle_tilt,
+            bar_clamp_angle,
+        ),
+        export_case(
+            parts,
+            &assembled,
+            &config,
+            LoadState::Dynamic,
+            saddle_tilt,
+            bar_clamp_angle,
+        ),
+    ];
 
     json!({
         "name": parts.name,
@@ -367,24 +518,9 @@ fn export_eccentric_build(parts: &BuildParts) -> Value {
             "rear": parts.rear_wheel_radius.value(),
             "front": parts.front_wheel_radius.value(),
         },
-        "configuration": configuration_json(parts, saddle_tilt, bar_clamp_angle),
-        "joint_limits": joint_limits_json(&tree),
-        "links_in_base": links_in_base,
-        "frames_in_base": frames_in_base,
-        "links_in_ground": links_in_ground,
-        "frames_in_ground": frames_in_ground,
-        "rear_tire_contact": {
-            "x": ground.rear_tire_contact.x().value(),
-            "y": ground.rear_tire_contact.y().value(),
-        },
-        "front_tire_contact": {
-            "x": ground.front_tire_contact.x().value(),
-            "y": ground.front_tire_contact.y().value(),
-        },
-        "spindle_in_ground": {
-            "x": fit.spindle().x().value(),
-            "y": fit.spindle().y().value(),
-        },
+        "joint_limits": joint_limits_json(tree),
+        "oracle_landmarks": assembled.oracle_landmarks,
+        "cases": cases,
     })
 }
 
@@ -436,7 +572,7 @@ fn main() {
             bb_rotation: None,
             dynamic_rail_pitch: defaults.dynamic_rail_pitch,
         };
-        trees.push(export_oracle_build(&parts));
+        trees.push(export_build(&parts));
         if first_parts.is_none() {
             first_parts = Some(parts);
         }
@@ -457,7 +593,7 @@ fn main() {
         bb_rotation: Some(Deg::from_const(45.0)),
         ..base_parts
     };
-    trees.push(export_eccentric_build(&eccentric_parts));
+    trees.push(export_build(&eccentric_parts));
 
     println!(
         "{}",
