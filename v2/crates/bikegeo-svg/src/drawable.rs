@@ -121,7 +121,7 @@ pub(crate) fn obstacles_from_drawables(drawables: &[Drawable]) -> Vec<Obstacle> 
                 stroke,
                 obstacle: true,
                 ..
-            } => {
+            } if stroke.width > 0.0 && stroke.opacity > 0.0 => {
                 obstacles.push(Obstacle::Segment {
                     a: *a,
                     b: *b,
@@ -133,7 +133,7 @@ pub(crate) fn obstacles_from_drawables(drawables: &[Drawable]) -> Vec<Obstacle> 
                 stroke,
                 obstacle: true,
                 ..
-            } if points.len() >= 2 => {
+            } if points.len() >= 2 && stroke.width > 0.0 && stroke.opacity > 0.0 => {
                 let half_width = (stroke.width / 2.0).max(MIN_SEGMENT_OBSTACLE_HALF_WIDTH);
                 for pair in points.windows(2) {
                     obstacles.push(Obstacle::Segment {
@@ -145,27 +145,39 @@ pub(crate) fn obstacles_from_drawables(drawables: &[Drawable]) -> Vec<Obstacle> 
             }
             Drawable::Polygon {
                 points,
+                fill,
                 stroke,
                 obstacle: true,
                 ..
-            } if points.len() >= 3 => {
+            } if points.len() >= 3
+                && (fill.opacity > 0.0
+                    || stroke.is_some_and(|s| s.width > 0.0 && s.opacity > 0.0)) =>
+            {
                 obstacles.push(Obstacle::Polygon {
                     vertices: points.clone(),
-                    stroke_half_width: stroke.map(|s| s.width / 2.0).unwrap_or(0.0),
+                    stroke_half_width: stroke
+                        .filter(|s| s.width > 0.0 && s.opacity > 0.0)
+                        .map(|s| s.width / 2.0)
+                        .unwrap_or(0.0),
                     fill: FillMode::Filled,
                 });
             }
             Drawable::Circle {
                 center,
                 radius,
+                fill,
                 stroke,
                 obstacle_fill: Some(fill_mode),
-                ..
-            } => {
+            } if fill.is_some_and(|f| f.opacity > 0.0)
+                || stroke.is_some_and(|s| s.width > 0.0 && s.opacity > 0.0) =>
+            {
                 obstacles.push(Obstacle::Circle {
                     center: *center,
                     radius: *radius,
-                    stroke_half_width: stroke.map(|s| s.width / 2.0).unwrap_or(0.0),
+                    stroke_half_width: stroke
+                        .filter(|s| s.width > 0.0 && s.opacity > 0.0)
+                        .map(|s| s.width / 2.0)
+                        .unwrap_or(0.0),
                     fill: *fill_mode,
                 });
             }
@@ -175,7 +187,7 @@ pub(crate) fn obstacles_from_drawables(drawables: &[Drawable]) -> Vec<Obstacle> 
                 start_deg,
                 sweep_deg,
                 stroke,
-            } => {
+            } if stroke.width > 0.0 && stroke.opacity > 0.0 => {
                 if sweep_deg.abs() >= 360.0 - FULL_CIRCLE_SWEEP_TOL_DEG {
                     obstacles.push(Obstacle::Circle {
                         center: *center,
@@ -199,10 +211,12 @@ pub(crate) fn obstacles_from_drawables(drawables: &[Drawable]) -> Vec<Obstacle> 
                 rx,
                 ry,
                 major_axis_deg,
+                fill,
                 stroke,
                 obstacle_fill,
-                ..
-            } => {
+            } if fill.is_some_and(|f| f.opacity > 0.0)
+                || (stroke.width > 0.0 && stroke.opacity > 0.0) =>
+            {
                 let (sin_t, cos_t) = major_axis_deg.to_radians().sin_cos();
                 let vertices = (0..ELLIPSE_OBSTACLE_STEPS)
                     .map(|i| {
@@ -217,7 +231,11 @@ pub(crate) fn obstacles_from_drawables(drawables: &[Drawable]) -> Vec<Obstacle> 
                     .collect();
                 obstacles.push(Obstacle::Polygon {
                     vertices,
-                    stroke_half_width: stroke.width / 2.0,
+                    stroke_half_width: if stroke.width > 0.0 && stroke.opacity > 0.0 {
+                        stroke.width / 2.0
+                    } else {
+                        0.0
+                    },
                     fill: *obstacle_fill,
                 });
             }
@@ -280,15 +298,12 @@ pub(crate) fn obstacles_from_drawables(drawables: &[Drawable]) -> Vec<Obstacle> 
             } => {
                 obstacles.push(rect_polygon_obstacle(*rect));
             }
-            Drawable::Line {
-                obstacle: false, ..
-            }
+            Drawable::Line { .. }
             | Drawable::Polyline { .. }
             | Drawable::Polygon { .. }
-            | Drawable::Circle {
-                obstacle_fill: None,
-                ..
-            }
+            | Drawable::Circle { .. }
+            | Drawable::Arc { .. }
+            | Drawable::Ellipse { .. }
             | Drawable::OriginAxes { labeled: false, .. }
             | Drawable::TextTag {
                 obstacle_box: None, ..
@@ -625,5 +640,48 @@ mod tests {
         assert!(svg.contains(">+X</text>"));
         assert!(svg.contains(">+Y</text>"));
         assert!(svg.contains(">ground</text>"));
+    }
+
+    #[test]
+    fn zero_width_strokes_omit_both_svg_elements_and_obstacles() {
+        use crate::style::{StyleContext, resolve_stroke};
+        use bikegeo_core::{LayerStyle, StyleRole};
+
+        let zero_stroke =
+            resolve_stroke(StyleRole::Region, LayerStyle::solid(0), StyleContext::Plot);
+        assert_eq!(zero_stroke.width, 0.0);
+
+        let drawables = vec![
+            Drawable::Line {
+                a: PxPoint::new(10.0, 10.0),
+                b: PxPoint::new(90.0, 10.0),
+                stroke: zero_stroke,
+                round_cap: false,
+                obstacle: true,
+            },
+            Drawable::Polyline {
+                points: vec![
+                    PxPoint::new(10.0, 20.0),
+                    PxPoint::new(50.0, 30.0),
+                    PxPoint::new(90.0, 20.0),
+                ],
+                stroke: zero_stroke,
+                rounded: false,
+                obstacle: true,
+            },
+            Drawable::Arc {
+                center: PxPoint::new(50.0, 50.0),
+                radius: 20.0,
+                start_deg: 0.0,
+                sweep_deg: 90.0,
+                stroke: zero_stroke,
+            },
+        ];
+
+        assert!(obstacles_from_drawables(&drawables).is_empty());
+
+        let mut w = SvgWriter::fragment();
+        draw_primitives(&mut w, &drawables);
+        assert!(w.into_string().is_empty());
     }
 }

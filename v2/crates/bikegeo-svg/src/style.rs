@@ -4,7 +4,26 @@
 use bikegeo_core::{LayerStyle, StyleRole};
 
 use crate::colors::{self, palette_color};
-use crate::label_layout::measure_text;
+
+/// Estimates rendered sans-serif text dimensions `(width_px, height_px)` with safety padding.
+pub fn measure_text(text: &str, font_size: f64, bold: bool) -> (f64, f64) {
+    let weight = if bold { 1.07 } else { 1.0 };
+    let units: f64 = text
+        .chars()
+        .map(|ch| match ch {
+            'i' | 'l' | 'I' | '1' | '|' | '!' | '.' | ',' | ':' | ';' | '\'' => 0.28,
+            'f' | 'j' | 'r' | 't' | '(' | ')' | '[' | ']' | '/' | '-' => 0.38,
+            'm' | 'w' | 'M' | 'W' | '@' | '%' => 0.85,
+            'A'..='Z' => 0.68,
+            ' ' => 0.30,
+            ch if ch.is_ascii() => 0.56,
+            _ => 0.68,
+        })
+        .sum();
+    let width = units * font_size * weight + 4.0;
+    let height = font_size * 1.25;
+    (width, height)
+}
 
 // Stroke widths (px) mapped onto diagram roles.
 pub(crate) const STROKE_PILL_BORDER: f64 = 0.8;
@@ -236,5 +255,111 @@ pub(crate) fn region_fill_opacity(role: StyleRole, style: LayerStyle, ctx: Style
                 (FILL_BAND * opacity).clamp(FILL_MIN, FILL_SOLID_MAX)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_stroke_covers_scene_plot_series_neutral_opacity_and_dashes() {
+        let s0 = LayerStyle::solid(0);
+        let ghost = LayerStyle::ghost(1);
+        let neutral = LayerStyle::neutral();
+
+        let scene_region = resolve_stroke(StyleRole::Region, s0, StyleContext::Scene);
+        assert_eq!(scene_region.width, STROKE_REGION);
+        assert_eq!(scene_region.color, colors::SERIES_BLUE);
+        assert_eq!(scene_region.dash, None);
+
+        let plot_region = resolve_stroke(StyleRole::Region, ghost, StyleContext::Plot);
+        assert_eq!(plot_region.width, 0.0);
+        assert_eq!(plot_region.color, colors::SERIES_ORANGE);
+        assert_eq!(plot_region.dash, None);
+
+        let neutral_outline =
+            resolve_stroke(StyleRole::PrimaryOutline, neutral, StyleContext::Scene);
+        assert_eq!(neutral_outline.color, colors::INK_PRIMARY);
+        assert_eq!(neutral_outline.width, STROKE_PRIMARY);
+        assert_eq!(neutral_outline.dash, None);
+
+        let ghost_outline = resolve_stroke(StyleRole::PrimaryOutline, ghost, StyleContext::Scene);
+        assert_eq!(ghost_outline.dash, Some(DASH_LONG));
+        assert!((ghost_outline.opacity - 0.55).abs() < 1e-12);
+
+        let dim = LayerStyle::new(None, 0.01, false).unwrap();
+        let secondary = resolve_stroke(StyleRole::SecondaryDetail, dim, StyleContext::Scene);
+        assert_eq!(secondary.color, colors::STROKE_SUBTLE);
+        assert_eq!(secondary.opacity, OPACITY_MIN);
+
+        let full_secondary = resolve_stroke(StyleRole::SecondaryDetail, s0, StyleContext::Plot);
+        assert_eq!(full_secondary.color, colors::SERIES_BLUE);
+        assert!((full_secondary.opacity - OPACITY_SECONDARY_SCALE).abs() < 1e-12);
+
+        assert_eq!(
+            resolve_stroke(StyleRole::Reference, neutral, StyleContext::Plot).dash,
+            Some(DASH_MEDIUM)
+        );
+        assert_eq!(
+            resolve_stroke(StyleRole::Guide, neutral, StyleContext::Scene).dash,
+            Some(DASH_MEDIUM)
+        );
+        assert_eq!(
+            resolve_stroke(StyleRole::Uncertainty, ghost, StyleContext::Scene).dash,
+            Some(DASH_SHORT)
+        );
+        assert_eq!(
+            resolve_stroke(StyleRole::Joint, ghost, StyleContext::Scene).dash,
+            None
+        );
+    }
+
+    #[test]
+    fn region_fill_opacity_resolves_contexts_roles_series_and_clamps() {
+        let s0 = LayerStyle::solid(0);
+        let ghost = LayerStyle::ghost(0);
+        let neutral = LayerStyle::neutral();
+        let min_style = LayerStyle::new(Some(0), 0.01, false).unwrap();
+
+        assert!(
+            (region_fill_opacity(StyleRole::Region, s0, StyleContext::Scene) - FILL_SUBTLE).abs()
+                < 1e-12
+        );
+        assert!(
+            (region_fill_opacity(StyleRole::PrimaryOutline, s0, StyleContext::Scene) - FILL_SOFT)
+                .abs()
+                < 1e-12
+        );
+
+        assert!(
+            (region_fill_opacity(StyleRole::Region, s0, StyleContext::Plot) - FILL_BAND).abs()
+                < 1e-12
+        );
+        assert!(
+            (region_fill_opacity(StyleRole::Region, neutral, StyleContext::Plot)
+                - FILL_NEUTRAL_BAND)
+                .abs()
+                < 1e-12
+        );
+        assert!(
+            (region_fill_opacity(StyleRole::Region, ghost, StyleContext::Plot)
+                - FILL_BAND * ghost.opacity())
+            .abs()
+                < 1e-12
+        );
+        assert!(
+            (region_fill_opacity(StyleRole::PrimaryOutline, s0, StyleContext::Plot) - FILL_BAND)
+                .abs()
+                < 1e-12
+        );
+        assert_eq!(
+            region_fill_opacity(StyleRole::Region, min_style, StyleContext::Scene),
+            FILL_MIN
+        );
+        assert_eq!(
+            region_fill_opacity(StyleRole::Region, min_style, StyleContext::Plot),
+            FILL_MIN
+        );
     }
 }

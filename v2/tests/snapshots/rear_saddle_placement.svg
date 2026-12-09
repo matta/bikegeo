@@ -126,56 +126,43 @@
   <text x="686.00" y="88.00" font-size="12" font-weight="700" fill="#111827">Key</text>
   <circle cx="694.00" cy="106.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
   <text x="694.00" y="110.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">A</text>
-  <text x="710.00" y="110.00" font-size="10.5" font-weight="600" fill="#004488">frame.rear_axle</text>
-  <text x="710.00" y="122.00" font-size="9.5" fill="#4b5563">(-456.2, 79.0) · 0.0°</text>
-  <circle cx="694.00" cy="140.50" r="8.20" fill="#ffffff" stroke="#992266" stroke-width="1.60"/>
-  <text x="694.00" y="144.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#992266">B</text>
-  <text x="710.00" y="144.00" font-size="10.5" font-weight="600" fill="#992266">saddle.sit_bones</text>
-  <text x="710.00" y="156.00" font-size="9.5" fill="#4b5563">(-277.2, 656.7) · 32.0°</text>
-  <circle cx="694.00" cy="174.50" r="8.20" fill="#ffffff" stroke="#992266" stroke-width="1.60"/>
-  <text x="694.00" y="178.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#992266">C</text>
-  <text x="710.00" y="178.00" font-size="10.5" font-weight="600" fill="#992266">saddle.brp</text>
-  <text x="710.00" y="190.00" font-size="9.5" fill="#4b5563">(-213.6, 681.4) · 32.0°</text>
-  <circle cx="694.00" cy="208.50" r="8.20" fill="#ffffff" stroke="#992266" stroke-width="1.60"/>
-  <text x="694.00" y="212.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#992266">D</text>
-  <text x="710.00" y="212.00" font-size="10.5" font-weight="600" fill="#992266">saddle.saddle_rails</text>
-  <text x="710.00" y="224.00" font-size="9.5" fill="#4b5563">(-210.8, 639.2) · 32.0°</text>
-  <circle cx="694.00" cy="242.50" r="8.20" fill="#ffffff" stroke="#b84a00" stroke-width="1.60"/>
-  <text x="694.00" y="246.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b84a00">E</text>
-  <text x="710.00" y="246.00" font-size="10.5" font-weight="600" fill="#b84a00">seatpost.seatpost_cradle</text>
-  <text x="710.00" y="258.00" font-size="9.5" fill="#4b5563">(-204.0, 643.5) · 107.0°</text>
-  <circle cx="694.00" cy="276.50" r="8.20" fill="#ffffff" stroke="#008060" stroke-width="1.60"/>
-  <text x="694.00" y="280.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#008060">F</text>
-  <text x="710.00" y="280.00" font-size="10.5" font-weight="600" fill="#008060">clamp_head.saddle_clamp_head_pivot</text>
-  <text x="710.00" y="292.00" font-size="9.5" fill="#4b5563">(-204.0, 643.5) · 122.0°</text>
-  <circle cx="694.00" cy="310.50" r="8.20" fill="#ffffff" stroke="#008060" stroke-width="1.60"/>
-  <text x="694.00" y="314.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#008060">G</text>
-  <text x="710.00" y="314.00" font-size="10.5" font-weight="600" fill="#008060">clamp_head.saddle_rail_clamp</text>
-  <text x="710.00" y="326.00" font-size="9.5" fill="#4b5563">(-204.0, 643.5) · 32.0°</text>
-  <circle cx="694.00" cy="344.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
-  <text x="694.00" y="348.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">H</text>
-  <text x="710.00" y="348.00" font-size="10.5" font-weight="600" fill="#004488">frame.collar</text>
-  <text x="710.00" y="360.00" font-size="9.5" fill="#4b5563">(-147.6, 482.9) · 107.0°</text>
-  <circle cx="694.00" cy="378.50" r="8.20" fill="#ffffff" stroke="#b84a00" stroke-width="1.60"/>
-  <text x="694.00" y="382.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b84a00">I</text>
-  <text x="710.00" y="382.00" font-size="10.5" font-weight="600" fill="#b84a00">seatpost.seatpost_shaft_bottom</text>
-  <text x="710.00" y="394.00" font-size="9.5" fill="#4b5563">(-95.0, 310.8) · 107.0°</text>
-  <circle cx="694.00" cy="412.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
-  <text x="694.00" y="416.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">J</text>
-  <text x="710.00" y="416.00" font-size="10.5" font-weight="600" fill="#004488">frame.bb_shell</text>
-  <text x="710.00" y="428.00" font-size="9.5" fill="#4b5563">(0.0, 0.0) · 0.0°</text>
-  <circle cx="694.00" cy="446.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
-  <text x="694.00" y="450.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">K</text>
-  <text x="710.00" y="450.00" font-size="10.5" font-weight="600" fill="#004488">frame.seat_tube_axis</text>
-  <text x="710.00" y="462.00" font-size="9.5" fill="#4b5563">(0.0, 0.0) · 107.0°</text>
-  <circle cx="694.00" cy="480.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
-  <text x="694.00" y="484.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">L</text>
-  <text x="710.00" y="484.00" font-size="10.5" font-weight="600" fill="#004488">frame.head_tube_top</text>
-  <text x="710.00" y="496.00" font-size="9.5" fill="#4b5563">(446.1, 631.0) · 110.0°</text>
-  <circle cx="694.00" cy="514.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
-  <text x="694.00" y="518.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">M</text>
-  <text x="710.00" y="518.00" font-size="10.5" font-weight="600" fill="#004488">frame.head_tube_bottom</text>
-  <text x="710.00" y="530.00" font-size="9.5" fill="#4b5563">(481.3, 534.2) · 290.0°</text>
+  <text x="710.00" y="110.00" font-size="10.5" fill="#1f2937">frame.rear_axle · (-456.2, 79.0) · 0.0°</text>
+  <circle cx="694.00" cy="134.50" r="8.20" fill="#ffffff" stroke="#992266" stroke-width="1.60"/>
+  <text x="694.00" y="138.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#992266">B</text>
+  <text x="710.00" y="138.00" font-size="10.5" fill="#1f2937">saddle.sit_bones · (-277.2, 656.7) · 32.0°</text>
+  <circle cx="694.00" cy="162.50" r="8.20" fill="#ffffff" stroke="#992266" stroke-width="1.60"/>
+  <text x="694.00" y="166.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#992266">C</text>
+  <text x="710.00" y="166.00" font-size="10.5" fill="#1f2937">saddle.brp · (-213.6, 681.4) · 32.0°</text>
+  <circle cx="694.00" cy="190.50" r="8.20" fill="#ffffff" stroke="#992266" stroke-width="1.60"/>
+  <text x="694.00" y="194.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#992266">D</text>
+  <text x="710.00" y="194.00" font-size="10.5" fill="#1f2937">saddle.saddle_rails · (-210.8, 639.2) · 32.0°</text>
+  <circle cx="694.00" cy="218.50" r="8.20" fill="#ffffff" stroke="#b84a00" stroke-width="1.60"/>
+  <text x="694.00" y="222.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b84a00">E</text>
+  <text x="710.00" y="222.00" font-size="10.5" fill="#1f2937">seatpost.seatpost_cradle · (-204.0, 643.5) · 107.0°</text>
+  <circle cx="694.00" cy="246.50" r="8.20" fill="#ffffff" stroke="#008060" stroke-width="1.60"/>
+  <text x="694.00" y="250.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#008060">F</text>
+  <text x="710.00" y="250.00" font-size="10.5" fill="#1f2937">clamp_head.saddle_clamp_head_pivot · (-204.0, 643.5) · 122.0°</text>
+  <circle cx="694.00" cy="274.50" r="8.20" fill="#ffffff" stroke="#008060" stroke-width="1.60"/>
+  <text x="694.00" y="278.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#008060">G</text>
+  <text x="710.00" y="278.00" font-size="10.5" fill="#1f2937">clamp_head.saddle_rail_clamp · (-204.0, 643.5) · 32.0°</text>
+  <circle cx="694.00" cy="302.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
+  <text x="694.00" y="306.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">H</text>
+  <text x="710.00" y="306.00" font-size="10.5" fill="#1f2937">frame.collar · (-147.6, 482.9) · 107.0°</text>
+  <circle cx="694.00" cy="330.50" r="8.20" fill="#ffffff" stroke="#b84a00" stroke-width="1.60"/>
+  <text x="694.00" y="334.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b84a00">I</text>
+  <text x="710.00" y="334.00" font-size="10.5" fill="#1f2937">seatpost.seatpost_shaft_bottom · (-95.0, 310.8) · 107.0°</text>
+  <circle cx="694.00" cy="358.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
+  <text x="694.00" y="362.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">J</text>
+  <text x="710.00" y="362.00" font-size="10.5" fill="#1f2937">frame.bb_shell · (0.0, 0.0) · 0.0°</text>
+  <circle cx="694.00" cy="386.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
+  <text x="694.00" y="390.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">K</text>
+  <text x="710.00" y="390.00" font-size="10.5" fill="#1f2937">frame.seat_tube_axis · (0.0, 0.0) · 107.0°</text>
+  <circle cx="694.00" cy="414.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
+  <text x="694.00" y="418.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">L</text>
+  <text x="710.00" y="418.00" font-size="10.5" fill="#1f2937">frame.head_tube_top · (446.1, 631.0) · 110.0°</text>
+  <circle cx="694.00" cy="442.50" r="8.20" fill="#ffffff" stroke="#004488" stroke-width="1.60"/>
+  <text x="694.00" y="446.00" text-anchor="middle" font-size="9.5" font-weight="700" fill="#004488">M</text>
+  <text x="710.00" y="446.00" font-size="10.5" fill="#1f2937">frame.head_tube_bottom · (481.3, 534.2) · 290.0°</text>
   <rect x="40.00" y="589.00" width="14.00" height="10.00" fill="#004488"/>
   <text x="62.00" y="598.00" font-size="11" fill="#1f2937">frame (base)</text>
   <rect x="148.33" y="589.00" width="14.00" height="10.00" fill="#b84a00"/>

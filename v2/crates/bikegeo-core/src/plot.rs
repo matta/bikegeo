@@ -45,41 +45,71 @@ impl PlotPoint {
     }
 }
 
-/// Configuration for one axis of a [`Plot`].
+/// Configuration for one axis of a [`Plot`], guaranteeing valid finite `bounds`
+/// (`min < max`) and positive finite `tick_step` when set.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlotAxisSpec {
     /// Axis title displayed alongside the plot.
     pub label: String,
     /// Unit suffix appended to rendered tick labels (such as `"°"` or `""`).
     pub unit_suffix: String,
-    /// Optional explicit `(min, max)` bounds; inferred from data when `None`.
-    pub bounds: Option<(f64, f64)>,
-    /// Optional explicit grid/tick interval; chosen automatically when `None`.
-    pub tick_step: Option<f64>,
+    bounds: Option<(f64, f64)>,
+    tick_step: Option<f64>,
 }
 
 impl PlotAxisSpec {
-    /// Validates explicit bounds (`min < max`, finite) and tick step (`> 0.0`, finite).
+    /// Builds a validated [`PlotAxisSpec`] with optional explicit `(min, max)` bounds
+    /// (`min < max`, both finite) and positive finite `tick_step`.
     ///
     /// # Errors
     ///
-    /// Returns [`BikeError::InvalidInput`] if `bounds` or `tick_step` are invalid.
-    pub fn validate(&self) -> Result<(), BikeError> {
-        if let Some((lo, hi)) = self.bounds
+    /// Returns [`BikeError::InvalidInput`] if `bounds` or `tick_step` violate their invariants.
+    pub fn new(
+        label: impl Into<String>,
+        unit_suffix: impl Into<String>,
+        bounds: Option<(f64, f64)>,
+        tick_step: Option<f64>,
+    ) -> Result<Self, BikeError> {
+        if let Some((lo, hi)) = bounds
             && (!lo.is_finite() || !hi.is_finite() || lo >= hi)
         {
             return Err(BikeError::InvalidInput(format!(
                 "plot axis bounds must satisfy finite min < max, got ({lo}, {hi})"
             )));
         }
-        if let Some(step) = self.tick_step
+        if let Some(step) = tick_step
             && (!step.is_finite() || step <= 0.0)
         {
             return Err(BikeError::InvalidInput(format!(
                 "plot axis tick_step must be positive and finite, got {step}"
             )));
         }
-        Ok(())
+        Ok(Self {
+            label: label.into(),
+            unit_suffix: unit_suffix.into(),
+            bounds,
+            tick_step,
+        })
+    }
+
+    /// Creates a [`PlotAxisSpec`] with data-inferred bounds and automatic tick spacing.
+    pub fn auto(label: impl Into<String>, unit_suffix: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            unit_suffix: unit_suffix.into(),
+            bounds: None,
+            tick_step: None,
+        }
+    }
+
+    /// Optional explicit `(min, max)` bounds; inferred from data when `None`.
+    pub const fn bounds(&self) -> Option<(f64, f64)> {
+        self.bounds
+    }
+
+    /// Optional explicit grid and tick interval; chosen automatically when `None`.
+    pub const fn tick_step(&self) -> Option<f64> {
+        self.tick_step
     }
 }
 
@@ -162,27 +192,21 @@ pub struct Plot {
 }
 
 impl Plot {
-    /// Builds a validated [`Plot`] after checking `x_axis` and `y_axis`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`BikeError::InvalidInput`] if either axis has invalid bounds or tick step.
+    /// Creates a [`Plot`] from validated [`PlotAxisSpec`] axes and layers.
     pub fn new(
         title: impl Into<String>,
         subtitle: impl Into<String>,
         x_axis: PlotAxisSpec,
         y_axis: PlotAxisSpec,
         layers: Vec<PlotLayer>,
-    ) -> Result<Self, BikeError> {
-        x_axis.validate()?;
-        y_axis.validate()?;
-        Ok(Self {
+    ) -> Self {
+        Self {
             title: title.into(),
             subtitle: subtitle.into(),
             x_axis,
             y_axis,
             layers,
-        })
+        }
     }
 
     /// Returns the tight axis-aligned data bounds `(min, max)` across all shapes and labels,
@@ -249,13 +273,13 @@ mod tests {
 
     #[test]
     fn plot_axis_spec_validates_bounds_and_tick_step() {
-        let valid = PlotAxisSpec {
-            label: "A2C".into(),
-            unit_suffix: " mm".into(),
-            bounds: Some((475.0, 515.0)),
-            tick_step: Some(5.0),
-        };
-        assert!(valid.validate().is_ok());
+        let valid = PlotAxisSpec::new("A2C", " mm", Some((475.0, 515.0)), Some(5.0)).unwrap();
+        assert_eq!(valid.bounds(), Some((475.0, 515.0)));
+        assert_eq!(valid.tick_step(), Some(5.0));
+
+        let auto = PlotAxisSpec::auto("Auto", "");
+        assert_eq!(auto.bounds(), None);
+        assert_eq!(auto.tick_step(), None);
 
         for bad_bounds in [
             Some((500.0, 500.0)),
@@ -263,50 +287,25 @@ mod tests {
             Some((f64::NAN, 500.0)),
             Some((475.0, f64::INFINITY)),
         ] {
-            let mut axis = valid.clone();
-            axis.bounds = bad_bounds;
-            assert!(matches!(axis.validate(), Err(BikeError::InvalidInput(_))));
+            assert!(matches!(
+                PlotAxisSpec::new("Bad", "", bad_bounds, Some(5.0)),
+                Err(BikeError::InvalidInput(_))
+            ));
         }
 
         for bad_step in [Some(0.0), Some(-1.0), Some(f64::NAN), Some(f64::INFINITY)] {
-            let mut axis = valid.clone();
-            axis.tick_step = bad_step;
-            assert!(matches!(axis.validate(), Err(BikeError::InvalidInput(_))));
+            assert!(matches!(
+                PlotAxisSpec::new("Bad", "", Some((475.0, 515.0)), bad_step),
+                Err(BikeError::InvalidInput(_))
+            ));
         }
-
-        let bad_plot = Plot::new(
-            "Bad",
-            "bounds",
-            PlotAxisSpec {
-                bounds: Some((10.0, 5.0)),
-                ..valid
-            },
-            PlotAxisSpec {
-                label: "Y".into(),
-                unit_suffix: String::new(),
-                bounds: None,
-                tick_step: None,
-            },
-            Vec::new(),
-        );
-        assert!(matches!(bad_plot, Err(BikeError::InvalidInput(_))));
     }
 
     #[test]
     fn plot_data_bounds_covers_empty_and_all_primitives() {
-        let x_axis = PlotAxisSpec {
-            label: "X".into(),
-            unit_suffix: String::new(),
-            bounds: None,
-            tick_step: None,
-        };
-        let y_axis = PlotAxisSpec {
-            label: "Y".into(),
-            unit_suffix: "°".into(),
-            bounds: None,
-            tick_step: None,
-        };
-        let empty = Plot::new("Empty", "none", x_axis.clone(), y_axis.clone(), Vec::new()).unwrap();
+        let x_axis = PlotAxisSpec::auto("X", "");
+        let y_axis = PlotAxisSpec::auto("Y", "°");
+        let empty = Plot::new("Empty", "none", x_axis.clone(), y_axis.clone(), Vec::new());
         assert_eq!(empty.data_bounds(), None);
 
         let plot = Plot::new(
@@ -351,8 +350,7 @@ mod tests {
                     role: StyleRole::Landmark,
                 }],
             }],
-        )
-        .unwrap();
+        );
 
         let (min_pt, max_pt) = plot.data_bounds().unwrap();
         assert_eq!(min_pt, PlotPoint::new(470.0, 71.5).unwrap());

@@ -42,6 +42,8 @@ const WORLD_TICK_X_OFFSET: f64 = 15.0;
 const WORLD_TICK_Y_GAP: f64 = 6.0;
 const WORLD_TICK_Y_BASELINE: f64 = 3.5;
 const CULL_PAD_PX: f64 = 4.0;
+const MAX_GRID_TICKS: usize = 256;
+const COARSENED_TICK_DIVISOR: f64 = 8.0;
 
 /// Closed numeric interval along a single chart or world axis.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -55,18 +57,18 @@ impl AxisRange {
         Self { min, max }
     }
 
-    pub fn span(self) -> f64 {
-        self.max - self.min
+    pub fn half_span(self) -> f64 {
+        self.max / 2.0 - self.min / 2.0
     }
 
     pub fn center(self) -> f64 {
-        (self.min + self.max) / 2.0
+        self.min / 2.0 + self.max / 2.0
     }
 
     pub fn padded(self, pad: f64) -> Self {
         Self {
-            min: self.min - pad,
-            max: self.max + pad,
+            min: (self.min - pad).clamp(-f64::MAX, f64::MAX),
+            max: (self.max + pad).clamp(-f64::MAX, f64::MAX),
         }
     }
 
@@ -119,7 +121,16 @@ pub(crate) fn normalize_zero(v: f64) -> f64 {
 }
 
 pub(crate) fn nice_step(raw_step: f64, min_step: f64) -> f64 {
-    let raw = raw_step.max(min_step);
+    let min_step = if min_step.is_finite() && min_step > 0.0 {
+        min_step
+    } else {
+        1e-6
+    };
+    let raw = if raw_step.is_finite() && raw_step > 0.0 {
+        raw_step.max(min_step)
+    } else {
+        min_step
+    };
     let pow10 = 10.0_f64.powf(raw.log10().floor());
     let norm = raw / pow10;
     let nice = if norm <= 1.0 {
@@ -131,7 +142,29 @@ pub(crate) fn nice_step(raw_step: f64, min_step: f64) -> f64 {
     } else {
         10.0
     };
-    nice * pow10
+    let step = nice * pow10;
+    if step.is_finite() && step > 0.0 {
+        step
+    } else {
+        raw
+    }
+}
+
+pub(crate) fn resolve_grid_step(range: AxisRange, step: f64) -> f64 {
+    if !range.min.is_finite()
+        || !range.max.is_finite()
+        || !step.is_finite()
+        || step <= 0.0
+        || range.max < range.min
+    {
+        return step;
+    }
+    let half_span = range.half_span();
+    if (half_span / step) * 2.0 + 1.0 > MAX_GRID_TICKS as f64 {
+        nice_step(half_span * (2.0 / COARSENED_TICK_DIVISOR), step)
+    } else {
+        step
+    }
 }
 
 pub(crate) fn grid_ticks(range: AxisRange, step: f64) -> Vec<f64> {
@@ -143,14 +176,15 @@ pub(crate) fn grid_ticks(range: AxisRange, step: f64) -> Vec<f64> {
     {
         return Vec::new();
     }
+    let step = resolve_grid_step(range, step);
     let tol = step * 1e-9;
-    let start_idx = ((range.min - tol) / step).ceil() + 0.0;
-    let end_idx = ((range.max + tol) / step).floor() + 0.0;
+    let start_idx = ((range.min - tol).max(-f64::MAX) / step).ceil() + 0.0;
+    let end_idx = ((range.max + tol).min(f64::MAX) / step).floor() + 0.0;
     if !start_idx.is_finite() || !end_idx.is_finite() || end_idx < start_idx {
         return Vec::new();
     }
     let count_f = end_idx - start_idx + 1.0;
-    if count_f > 256.0 {
+    if count_f > MAX_GRID_TICKS as f64 {
         return Vec::new();
     }
     let count = count_f as usize;
@@ -195,9 +229,9 @@ pub(crate) struct Viewport {
 
 impl Viewport {
     pub(crate) fn isotropic(rect: PxRect, bounds: DataBounds) -> Self {
-        let span_x = bounds.x.span().max(1.0);
-        let span_y = bounds.y.span().max(1.0);
-        let scale = (rect.width() / span_x).min(rect.height() / span_y);
+        let half_span_x = bounds.x.half_span().max(0.5);
+        let half_span_y = bounds.y.half_span().max(0.5);
+        let scale = ((rect.width() / 2.0) / half_span_x).min((rect.height() / 2.0) / half_span_y);
         Self {
             rect,
             world_cx: bounds.x.center(),
@@ -208,14 +242,14 @@ impl Viewport {
     }
 
     pub(crate) fn anisotropic(rect: PxRect, bounds: DataBounds) -> Self {
-        let span_x = bounds.x.span().max(1e-9);
-        let span_y = bounds.y.span().max(1e-9);
+        let half_span_x = bounds.x.half_span().max(0.5e-9);
+        let half_span_y = bounds.y.half_span().max(0.5e-9);
         Self {
             rect,
             world_cx: bounds.x.center(),
             world_cy: bounds.y.center(),
-            scale_x: rect.width() / span_x,
-            scale_y: rect.height() / span_y,
+            scale_x: (rect.width() / 2.0) / half_span_x,
+            scale_y: (rect.height() / 2.0) / half_span_y,
         }
     }
 
@@ -228,8 +262,20 @@ impl Viewport {
     }
 
     pub(crate) fn px_xy(&self, wx: f64, wy: f64) -> PxPoint {
-        let sx = self.rect.left + self.rect.width() / 2.0 + (wx - self.world_cx) * self.scale_x;
-        let sy = self.rect.top + self.rect.height() / 2.0 - (wy - self.world_cy) * self.scale_y;
+        let dx = wx - self.world_cx;
+        let scaled_x = if dx.is_finite() {
+            dx * self.scale_x
+        } else {
+            (wx * 0.5 - self.world_cx * 0.5) * self.scale_x * 2.0
+        };
+        let dy = wy - self.world_cy;
+        let scaled_y = if dy.is_finite() {
+            dy * self.scale_y
+        } else {
+            (wy * 0.5 - self.world_cy * 0.5) * self.scale_y * 2.0
+        };
+        let sx = self.rect.left + self.rect.width() / 2.0 + scaled_x;
+        let sy = self.rect.top + self.rect.height() / 2.0 - scaled_y;
         PxPoint::new(sx, sy)
     }
 
@@ -242,22 +288,37 @@ impl Viewport {
     }
 
     pub(crate) fn visible_bounds(&self) -> DataBounds {
-        let half_w = (self.rect.width() / 2.0) / self.scale_x.max(1e-9);
-        let half_h = (self.rect.height() / 2.0) / self.scale_y.max(1e-9);
+        let half_w = if self.scale_x > 0.0 && self.scale_x.is_finite() {
+            (self.rect.width() / 2.0) / self.scale_x
+        } else {
+            0.0
+        };
+        let half_h = if self.scale_y > 0.0 && self.scale_y.is_finite() {
+            (self.rect.height() / 2.0) / self.scale_y
+        } else {
+            0.0
+        };
         DataBounds::from_extents(
-            self.world_cx - half_w,
-            self.world_cx + half_w,
-            self.world_cy - half_h,
-            self.world_cy + half_h,
+            (self.world_cx - half_w).clamp(-f64::MAX, f64::MAX),
+            (self.world_cx + half_w).clamp(-f64::MAX, f64::MAX),
+            (self.world_cy - half_h).clamp(-f64::MAX, f64::MAX),
+            (self.world_cy + half_h).clamp(-f64::MAX, f64::MAX),
         )
     }
 
     pub(crate) fn cull_bounds(&self) -> DataBounds {
         let vis = self.visible_bounds();
-        DataBounds::new(
-            vis.x.padded(CULL_PAD_PX / self.scale_x.max(1e-9)),
-            vis.y.padded(CULL_PAD_PX / self.scale_y.max(1e-9)),
-        )
+        let pad_x = if self.scale_x > 0.0 && self.scale_x.is_finite() {
+            CULL_PAD_PX / self.scale_x
+        } else {
+            0.0
+        };
+        let pad_y = if self.scale_y > 0.0 && self.scale_y.is_finite() {
+            CULL_PAD_PX / self.scale_y
+        } else {
+            0.0
+        };
+        DataBounds::new(vis.x.padded(pad_x), vis.y.padded(pad_y))
     }
 }
 
@@ -523,7 +584,10 @@ pub(crate) fn draw_badge_key(
     let avail_text_w = (key_rect.right - text_x).max(KEY_MIN_TEXT_W);
     let two_line = layout.placed.iter().any(|item| {
         item.detail.as_ref().is_some_and(|d| {
-            style::KEY_TITLE.measure(&format!("{} · {d}", item.title)).0 > avail_text_w
+            style::KEY_SINGLE_LINE
+                .measure(&format!("{} · {d}", item.title))
+                .0
+                > avail_text_w
         })
     });
     let n_items = layout.placed.len().max(1) as f64;
@@ -594,7 +658,7 @@ mod tests {
     #[test]
     fn axis_range_and_data_bounds_compute_spans_centers_padding_and_overlaps() {
         let r = AxisRange::new(10.0, 30.0);
-        assert_eq!(r.span(), 20.0);
+        assert_eq!(r.half_span(), 10.0);
         assert_eq!(r.center(), 20.0);
         assert_eq!(r.padded(5.0), AxisRange::new(5.0, 35.0));
         assert!(r.contains(10.0));
@@ -700,5 +764,105 @@ mod tests {
         let no_dot_svg = no_dot.into_string();
         assert!(!no_dot_svg.contains(r#"r="2.20""#));
         assert!(no_dot_svg.contains(r#"x2="127.00" y2="100.00""#));
+    }
+
+    #[test]
+    fn draw_badge_key_selects_single_line_or_two_line_using_single_line_font() {
+        use crate::label_layout::{LayoutTier, PlacedAnnotation, PxRect};
+
+        let key_rect = PxRect {
+            left: 600.0,
+            top: 80.0,
+            right: 958.0,
+            bottom: 500.0,
+        };
+        let avail_text_w =
+            (key_rect.right - (key_rect.left + KEY_SINGLE_TEXT_X)).max(KEY_MIN_TEXT_W);
+        let detail = "(-204.0, 643.5) · 122.0°";
+        let title = "clamp_head.saddle_clamp_head_pivot";
+        let combined = format!("{title} · {detail}");
+        assert!(style::KEY_SINGLE_LINE.measure(&combined).0 <= avail_text_w);
+        assert!(style::KEY_TITLE.measure(&combined).0 > avail_text_w);
+
+        let single_layout = LayoutResult {
+            tier: LayoutTier::LetterBadges,
+            placed: vec![PlacedAnnotation {
+                index: 0,
+                badge: Some("A".into()),
+                anchor: PxPoint::new(100.0, 100.0),
+                box_rect: PxRect::from_center_size(PxPoint::new(100.0, 100.0), 20.0, 20.0),
+                leader_end: None,
+                title: title.into(),
+                detail: Some(detail.into()),
+                color: colors::INK_PRIMARY,
+            }],
+            overlap_count: 0,
+            leader_box_overlaps: 0,
+            leader_crossings: 0,
+        };
+        let mut single_w = SvgWriter::fragment();
+        draw_badge_key(&mut single_w, 588.0, key_rect, &single_layout);
+        let single_svg = single_w.into_string();
+        assert!(single_svg.contains(&format!("{title} · {detail}")));
+
+        let long_detail = "(-204.0, 643.5) · extra long coordinate suffix that overflows";
+        assert!(
+            style::KEY_SINGLE_LINE
+                .measure(&format!("{title} · {long_detail}"))
+                .0
+                > avail_text_w
+        );
+        let two_line_layout = LayoutResult {
+            placed: vec![PlacedAnnotation {
+                detail: Some(long_detail.into()),
+                ..single_layout.placed[0].clone()
+            }],
+            ..single_layout
+        };
+        let mut two_w = SvgWriter::fragment();
+        draw_badge_key(&mut two_w, 588.0, key_rect, &two_line_layout);
+        let two_svg = two_w.into_string();
+        assert!(!two_svg.contains(&format!("{title} · {long_detail}")));
+        assert!(two_svg.contains(title));
+        assert!(two_svg.contains(long_detail));
+    }
+
+    #[test]
+    fn grid_ticks_coarsens_dense_step_and_handles_extreme_finite_ranges() {
+        let ticks = grid_ticks(AxisRange::new(0.0, 1000.0), 1.0);
+        assert!(!ticks.is_empty());
+        assert!(ticks.len() <= MAX_GRID_TICKS);
+        assert!(ticks.windows(2).all(|w| w[0] < w[1]));
+        assert!(ticks.iter().all(|v| (0.0..=1000.0).contains(v)));
+
+        let high = AxisRange::new(1e308, 1.5e308);
+        assert!(high.center().is_finite());
+        assert!((high.center() - 1.25e308).abs() <= 1e295);
+        assert!(high.half_span().is_finite());
+
+        let wide = AxisRange::new(-1e308, 1e308);
+        assert_eq!(wide.center(), 0.0);
+        assert_eq!(wide.half_span(), 1e308);
+        assert!(wide.padded(1e308 * 0.12).min.is_finite());
+        assert!(wide.padded(1e308 * 0.12).max.is_finite());
+
+        let rect = PxRect {
+            left: 10.0,
+            top: 10.0,
+            right: 410.0,
+            bottom: 410.0,
+        };
+        for r in [high, wide] {
+            let bounds = DataBounds::new(r, AxisRange::new(0.0, 10.0));
+            let vp = Viewport::anisotropic(rect, bounds);
+            let p_min = vp.px_xy(r.min, 0.0);
+            let p_max = vp.px_xy(r.max, 10.0);
+            assert!(p_min.x.is_finite() && p_min.y.is_finite());
+            assert!(p_max.x.is_finite() && p_max.y.is_finite());
+            let step = resolve_grid_step(r, nice_step(r.half_span() * 0.25, 1e-6));
+            let t = grid_ticks(r, step);
+            assert!(!t.is_empty());
+            assert!(t.iter().all(|v| v.is_finite()));
+        }
     }
 }

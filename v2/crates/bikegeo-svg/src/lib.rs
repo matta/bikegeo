@@ -1,7 +1,5 @@
 //! Deterministic, zero-dependency SVG renderer for `bikegeo-core` scene primitives.
 
-#![expect(missing_docs, reason = "not yet documented")]
-
 pub mod colors;
 pub mod label_layout;
 

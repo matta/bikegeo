@@ -546,18 +546,18 @@ pub fn sag_sensitivity_plot(sensitivity: &SagSensitivity) -> Result<Plot, BikeEr
     let y_max = (max_sa + 0.35).ceil();
 
     let a2c_span = max_a2c - min_a2c;
-    let x_axis = PlotAxisSpec {
-        label: "Dynamic Fork Axle-to-Crown (mm)".into(),
-        unit_suffix: String::new(),
-        bounds: Some((min_a2c, max_a2c)),
-        tick_step: (a2c_span >= 10.0).then_some(5.0),
-    };
-    let y_axis = PlotAxisSpec {
-        label: "BRP Angle (° · slacker ↓ / steeper ↑)".into(),
-        unit_suffix: "°".into(),
-        bounds: Some((y_min, y_max)),
-        tick_step: Some(0.5),
-    };
+    let x_axis = PlotAxisSpec::new(
+        "Dynamic Fork Axle-to-Crown (mm)",
+        "",
+        Some((min_a2c, max_a2c)),
+        (a2c_span >= 10.0).then_some(5.0),
+    )?;
+    let y_axis = PlotAxisSpec::new(
+        "BRP Angle (° · slacker ↓ / steeper ↑)",
+        "°",
+        Some((y_min, y_max)),
+        Some(0.5),
+    )?;
     let subtitle = format!(
         "State: {} · Units: mm / deg · Fixed BRP height = {:.1} mm",
         sensitivity.load_state.label(),
@@ -717,7 +717,13 @@ pub fn sag_sensitivity_plot(sensitivity: &SagSensitivity) -> Result<Plot, BikeEr
         });
     }
 
-    Plot::new(sensitivity.title.clone(), subtitle, x_axis, y_axis, layers)
+    Ok(Plot::new(
+        sensitivity.title.clone(),
+        subtitle,
+        x_axis,
+        y_axis,
+        layers,
+    ))
 }
 
 #[cfg(test)]
@@ -998,7 +1004,7 @@ mod tests {
         };
 
         let plot = sag_sensitivity_plot(&valid).unwrap();
-        assert_eq!(plot.x_axis.bounds, Some((475.0, 515.0)));
+        assert_eq!(plot.x_axis.bounds(), Some((475.0, 515.0)));
         assert_eq!(plot.y_axis.unit_suffix, "°");
         let fork_layer = plot
             .layers
@@ -1051,7 +1057,7 @@ mod tests {
         };
 
         let plot = sag_sensitivity_plot(&sag).unwrap();
-        assert_eq!(plot.x_axis.tick_step, None);
+        assert_eq!(plot.x_axis.tick_step(), None);
         let band_layer = plot
             .layers
             .iter()

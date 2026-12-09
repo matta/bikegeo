@@ -15,8 +15,8 @@ use crate::common::{
 };
 use crate::drawable::{Drawable, draw_primitives, obstacles_from_drawables};
 use crate::label_layout::{
-    Annotation, FillMode, LayoutResult, LayoutTier, PxPoint, PxRect, Tier1Content, badge_label,
-    layout_labels,
+    Annotation, FillMode, LayoutResult, LayoutTier, PxPoint, PxRect, Tier1Content, layout_labels,
+    layout_labels_with_badge_offset,
 };
 use crate::style::{self, StrokeStyle, StyleContext, region_fill_opacity, resolve_stroke};
 use crate::svg_writer::{Fill, PxSize, SvgWriter, TextAnchor};
@@ -223,8 +223,12 @@ fn scene_world_bounds(scene: &Scene) -> DataBounds {
                     min_pt.y().value(),
                     max_pt.y().value(),
                 );
-                let span = raw.x.span().max(raw.y.span()).max(MIN_WORLD_SPAN_MM);
-                raw.padded((span * AUTO_BOUNDS_PAD_FRAC).max(MIN_WORLD_PAD_MM))
+                let half_span = raw
+                    .x
+                    .half_span()
+                    .max(raw.y.half_span())
+                    .max(MIN_WORLD_SPAN_MM / 2.0);
+                raw.padded((half_span * (2.0 * AUTO_BOUNDS_PAD_FRAC)).max(MIN_WORLD_PAD_MM))
             }
             None => DataBounds::from_extents(
                 -EMPTY_WORLD_EXTENT_MM,
@@ -380,18 +384,27 @@ fn project_scene_drawables(
     drawables
 }
 
-fn scene_annotations(scene: &Scene, vp: &Viewport, promote_legend_layers: bool) -> Vec<Annotation> {
+fn scene_annotations(
+    scene: &Scene,
+    vp: &Viewport,
+    promote_legend_layers: bool,
+    cull_bounds: Option<DataBounds>,
+) -> Vec<Annotation> {
     let drawing_center = scene.bounds().map(|(min_pt, max_pt)| {
         let cx = AxisRange::new(min_pt.x().value(), max_pt.x().value()).center();
         let cy = AxisRange::new(min_pt.y().value(), max_pt.y().value()).center();
         vp.px_xy(cx, cy)
     });
+    let in_bounds = |pt: Point<World>| {
+        cull_bounds.is_none_or(|cull| cull.contains(pt.x().value(), pt.y().value()))
+    };
 
     let mut annotations = Vec::new();
     for layer in &scene.layers {
         if promote_legend_layers
             && let Some(legend) = &layer.legend_label
             && let Some(world_anchor) = representative_world_anchor(&layer.shapes)
+            && in_bounds(world_anchor)
         {
             let color = layer
                 .style
@@ -412,6 +425,7 @@ fn scene_annotations(scene: &Scene, vp: &Viewport, promote_legend_layers: bool) 
                 label: Some(text),
                 role,
             } = shape
+                && in_bounds(*point)
             {
                 let st = resolve_stroke(*role, layer.style, StyleContext::Scene);
                 let detail = Some(format!(
@@ -429,6 +443,9 @@ fn scene_annotations(scene: &Scene, vp: &Viewport, promote_legend_layers: bool) 
             }
         }
         for label in &layer.labels {
+            if !in_bounds(label.point) {
+                continue;
+            }
             let st = resolve_stroke(label.role, layer.style, StyleContext::Scene);
             let detail = Some(format!(
                 "({:.1}, {:.1}) mm",
@@ -617,7 +634,7 @@ fn plan_scene(scene: &Scene) -> ScenePlan<'_> {
             let vp = Viewport::isotropic(rect, world_bounds);
             let cull = scene.view_bounds.map(|_| vp.cull_bounds());
             let drawables = project_scene_drawables(scene, &vp, cull);
-            let annotations = scene_annotations(scene, &vp, promote_legend_layers);
+            let annotations = scene_annotations(scene, &vp, promote_legend_layers, cull);
             (vp, drawables, annotations)
         });
 
@@ -641,7 +658,7 @@ fn plan_scene(scene: &Scene) -> ScenePlan<'_> {
 
     let vis = panel.viewport.visible_bounds();
     let grid_step = nice_step(
-        vis.x.span().max(vis.y.span()) / SCENE_GRID_DIVISOR,
+        vis.x.half_span().max(vis.y.half_span()) * (2.0 / SCENE_GRID_DIVISOR),
         GRID_MIN_STEP_MM,
     );
     let x_ticks = grid_ticks(vis.x, grid_step);
@@ -671,7 +688,10 @@ fn worst_tier(a: LayoutTier, b: LayoutTier) -> LayoutTier {
 
 fn world_panel_ticks(vp: &Viewport, divisor: f64) -> (Vec<f64>, Vec<f64>) {
     let vis = vp.visible_bounds();
-    let step = nice_step(vis.x.span().max(vis.y.span()) / divisor, GRID_MIN_STEP_MM);
+    let step = nice_step(
+        vis.x.half_span().max(vis.y.half_span()) * (2.0 / divisor),
+        GRID_MIN_STEP_MM,
+    );
     (grid_ticks(vis.x, step), grid_ticks(vis.y, step))
 }
 
@@ -682,7 +702,7 @@ fn plan_scene_with_inset<'a>(scene: &'a Scene, inset: &'a SceneInset) -> InsetSc
     let main_cull = scene.view_bounds.map(|_| main_vp.cull_bounds());
     let main_drawables = project_scene_drawables(scene, &main_vp, main_cull);
     let main_obstacles = obstacles_from_drawables(&main_drawables);
-    let main_annotations = scene_annotations(scene, &main_vp, false);
+    let main_annotations = scene_annotations(scene, &main_vp, false, main_cull);
     let main_layout = layout_labels(main_bounds, &main_obstacles, &main_annotations);
 
     let imin_pt = inset.bounds.min();
@@ -704,11 +724,13 @@ fn plan_scene_with_inset<'a>(scene: &'a Scene, inset: &'a SceneInset) -> InsetSc
         ),
     );
     let inset_center = INSET_SPEC.inset_rect.center();
-    let inset_drawables = project_scene_drawables(scene, &inset_vp, Some(inset_vp.cull_bounds()));
+    let inset_cull = inset_vp.cull_bounds();
+    let inset_drawables = project_scene_drawables(scene, &inset_vp, Some(inset_cull));
     let inset_obstacles = obstacles_from_drawables(&inset_drawables);
     let inset_annotations: Vec<Annotation> = inset
         .labels
         .iter()
+        .filter(|label| inset_cull.contains(label.point.x().value(), label.point.y().value()))
         .map(|label| {
             let st = resolve_stroke(label.role, LayerStyle::neutral(), StyleContext::Scene);
             Annotation {
@@ -720,7 +742,18 @@ fn plan_scene_with_inset<'a>(scene: &'a Scene, inset: &'a SceneInset) -> InsetSc
             }
         })
         .collect();
-    let mut inset_layout = layout_labels(inset_bounds, &inset_obstacles, &inset_annotations);
+    let main_badge_count = main_layout
+        .placed
+        .iter()
+        .filter(|item| item.badge.is_some())
+        .count();
+    let inset_layout = layout_labels_with_badge_offset(
+        inset_bounds,
+        &inset_obstacles,
+        &inset_annotations,
+        Tier1Content::TitleOnly,
+        main_badge_count,
+    );
 
     let main_has_badges = matches!(
         main_layout.tier,
@@ -730,19 +763,6 @@ fn plan_scene_with_inset<'a>(scene: &'a Scene, inset: &'a SceneInset) -> InsetSc
         inset_layout.tier,
         LayoutTier::LetterBadges | LayoutTier::DegradedBackstop
     );
-    if main_has_badges && inset_has_badges {
-        let mut next_idx = main_layout
-            .placed
-            .iter()
-            .filter(|item| item.badge.is_some())
-            .count();
-        for item in &mut inset_layout.placed {
-            if item.badge.is_some() {
-                item.badge = Some(badge_label(next_idx));
-                next_idx += 1;
-            }
-        }
-    }
     let has_badges = main_has_badges || inset_has_badges;
     let width = if has_badges {
         INSET_SPEC.key_canvas_width
@@ -1498,5 +1518,200 @@ mod tests {
                 .iter()
                 .any(|d| matches!(d, Drawable::Ellipse { .. } | Drawable::Line { .. }))
         );
+    }
+
+    #[test]
+    fn plan_scene_culls_offscreen_annotations_under_explicit_bounds() {
+        let mut scene = Scene::new(
+            "Zoomed View",
+            "offscreen annotation culling",
+            vec![SceneLayer {
+                name: "points".into(),
+                legend_label: None,
+                style: LayerStyle::solid(0),
+                shapes: vec![
+                    Shape::Marker {
+                        point: Point::new(Mm::from_const(50.0), Mm::from_const(50.0)),
+                        label: Some("in_view".into()),
+                        role: StyleRole::Landmark,
+                    },
+                    Shape::Marker {
+                        point: Point::new(Mm::from_const(5000.0), Mm::from_const(5000.0)),
+                        label: Some("far_offscreen".into()),
+                        role: StyleRole::Landmark,
+                    },
+                ],
+                labels: vec![SceneLabel {
+                    point: Point::new(Mm::from_const(-5000.0), Mm::from_const(-5000.0)),
+                    text: "far_label".into(),
+                    role: StyleRole::Landmark,
+                }],
+            }],
+        );
+        scene.view_bounds = Some(
+            bikegeo_core::WorldBounds::new(
+                Point::new(Mm::from_const(0.0), Mm::from_const(0.0)),
+                Point::new(Mm::from_const(100.0), Mm::from_const(100.0)),
+            )
+            .unwrap(),
+        );
+        scene.inset = Some(SceneInset {
+            title: "Tight Inset".into(),
+            bounds: bikegeo_core::WorldBounds::new(
+                Point::new(Mm::from_const(40.0), Mm::from_const(40.0)),
+                Point::new(Mm::from_const(60.0), Mm::from_const(60.0)),
+            )
+            .unwrap(),
+            labels: vec![
+                SceneLabel {
+                    point: Point::new(Mm::from_const(50.0), Mm::from_const(50.0)),
+                    text: "inset_in".into(),
+                    role: StyleRole::Landmark,
+                },
+                SceneLabel {
+                    point: Point::new(Mm::from_const(1000.0), Mm::from_const(1000.0)),
+                    text: "inset_offscreen".into(),
+                    role: StyleRole::Landmark,
+                },
+            ],
+        });
+
+        let ScenePlan::Inset(plan) = plan_scene(&scene) else {
+            panic!("expected inset plan");
+        };
+        assert_eq!(plan.main_layout.tier, LayoutTier::DirectNearby);
+        assert_eq!(plan.main_layout.placed.len(), 1);
+        assert_eq!(plan.main_layout.placed[0].title, "in_view");
+        assert_eq!(plan.inset_layout.tier, LayoutTier::DirectNearby);
+        assert_eq!(plan.inset_layout.placed.len(), 1);
+        assert_eq!(plan.inset_layout.placed[0].title, "inset_in");
+
+        let mut single = scene;
+        single.inset = None;
+        let ScenePlan::Single(single_plan) = plan_scene(&single) else {
+            panic!("expected single plan");
+        };
+        assert_eq!(single_plan.report.tier, LayoutTier::DirectNearby);
+        assert_eq!(single_plan.report.annotation_count, 1);
+    }
+
+    #[test]
+    fn plan_scene_with_inset_sizes_wide_badges_across_z_to_aa_boundary() {
+        let mut main_labels = Vec::new();
+        for i in 0..24 {
+            let col = i % 4;
+            let row = i / 4;
+            main_labels.push(SceneLabel {
+                point: Point::new(
+                    Mm::from_const(-250.0 + (col as f64) * 220.0),
+                    Mm::from_const(60.0 + (row as f64) * 120.0),
+                ),
+                text: format!(
+                    "very_long_crowded_main_landmark_description_name_for_badge_test_{i:02}"
+                ),
+                role: StyleRole::Landmark,
+            });
+        }
+        let mut inset_labels = Vec::new();
+        for i in 0..4 {
+            inset_labels.push(SceneLabel {
+                point: Point::new(
+                    Mm::from_const(-210.0 + (i as f64) * 1.5),
+                    Mm::from_const(720.0),
+                ),
+                text: format!("Inset crowded landmark component description {i:02}"),
+                role: StyleRole::Landmark,
+            });
+        }
+        let mut scene = Scene::new(
+            "Wide Inset Badges",
+            "crosses Z -> AA",
+            vec![SceneLayer {
+                name: "main".into(),
+                legend_label: None,
+                style: LayerStyle::neutral(),
+                shapes: Vec::new(),
+                labels: main_labels,
+            }],
+        );
+        scene.view_bounds = Some(
+            bikegeo_core::WorldBounds::new(
+                Point::new(Mm::from_const(-400.0), Mm::from_const(-50.0)),
+                Point::new(Mm::from_const(600.0), Mm::from_const(850.0)),
+            )
+            .unwrap(),
+        );
+        scene.inset = Some(SceneInset {
+            title: "Zoom".into(),
+            bounds: bikegeo_core::WorldBounds::new(
+                Point::new(Mm::from_const(-230.0), Mm::from_const(700.0)),
+                Point::new(Mm::from_const(-180.0), Mm::from_const(740.0)),
+            )
+            .unwrap(),
+            labels: inset_labels,
+        });
+
+        let ScenePlan::Inset(plan) = plan_scene(&scene) else {
+            panic!("expected inset plan");
+        };
+        assert_eq!(plan.main_layout.tier, LayoutTier::LetterBadges);
+        assert_eq!(plan.inset_layout.tier, LayoutTier::LetterBadges);
+        assert_eq!(plan.report.overlap_count, 0);
+        assert_eq!(plan.report.leader_box_overlaps, 0);
+
+        let inset_badges: Vec<&str> = plan
+            .inset_layout
+            .placed
+            .iter()
+            .map(|item| item.badge.as_deref().expect("inset badge"))
+            .collect();
+        assert_eq!(inset_badges, vec!["Y", "Z", "AA", "AB"]);
+
+        for item in &plan.inset_layout.placed {
+            let badge = item.badge.as_deref().unwrap();
+            if badge.len() > 1 {
+                assert!(
+                    item.box_rect.width() >= 26.0 && item.box_rect.height() >= 26.0,
+                    "wide badge {badge} kept narrow box {:?}",
+                    item.box_rect
+                );
+                if let Some(end) = item.leader_end {
+                    let dist = end.dist(item.box_rect.center());
+                    assert!(
+                        dist >= 11.4,
+                        "wide badge {badge} leader_end too close to center: {dist:.2} px"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn render_scene_handles_extreme_finite_world_bounds_without_non_finite_svg() {
+        let mut scene = Scene::new(
+            "Extreme Scene",
+            "1e308 bounds",
+            vec![SceneLayer {
+                name: "pts".into(),
+                legend_label: None,
+                style: LayerStyle::solid(0),
+                shapes: vec![Shape::Marker {
+                    point: Point::new(Mm::from_const(1.25e308), Mm::from_const(1.25e308)),
+                    label: Some("center".into()),
+                    role: StyleRole::Landmark,
+                }],
+                labels: Vec::new(),
+            }],
+        );
+        scene.view_bounds = Some(
+            bikegeo_core::WorldBounds::new(
+                Point::new(Mm::from_const(1e308), Mm::from_const(1e308)),
+                Point::new(Mm::from_const(1.5e308), Mm::from_const(1.5e308)),
+            )
+            .unwrap(),
+        );
+        let svg = render_scene(&scene);
+        assert!(!svg.contains("NaN"));
+        assert!(!svg.contains("inf"));
     }
 }

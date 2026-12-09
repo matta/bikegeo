@@ -18,6 +18,8 @@
 
 use std::cmp::Ordering;
 
+pub use crate::style::measure_text;
+
 // Tier-1 direct pill placement geometry (px). Concentric steps stay tight to
 // keep callouts visually attached to their anchors before escalating to Tier-2 badges.
 const TIER1_RING_RADII: [f64; 6] = [22.0, 32.0, 46.0, 64.0, 84.0, 106.0];
@@ -527,26 +529,6 @@ fn leader_crosses_obstacle(anchor: PxPoint, end: PxPoint, obstacle: &Obstacle) -
     }
 }
 
-/// Estimates rendered sans-serif text dimensions `(width_px, height_px)` with safety padding.
-pub fn measure_text(text: &str, font_size: f64, bold: bool) -> (f64, f64) {
-    let weight = if bold { 1.07 } else { 1.0 };
-    let units: f64 = text
-        .chars()
-        .map(|ch| match ch {
-            'i' | 'l' | 'I' | '1' | '|' | '!' | '.' | ',' | ':' | ';' | '\'' => 0.28,
-            'f' | 'j' | 'r' | 't' | '(' | ')' | '[' | ']' | '/' | '-' => 0.38,
-            'm' | 'w' | 'M' | 'W' | '@' | '%' => 0.85,
-            'A'..='Z' => 0.68,
-            ' ' => 0.30,
-            ch if ch.is_ascii() => 0.56,
-            _ => 0.68,
-        })
-        .sum();
-    let width = units * font_size * weight + 4.0;
-    let height = font_size * 1.25;
-    (width, height)
-}
-
 /// Converts a zero-based badge index into uppercase Excel-style letters (`A`..`Z`, `AA`, ...).
 pub fn badge_label(mut index: usize) -> String {
     let mut chars = Vec::new();
@@ -654,6 +636,18 @@ pub fn layout_labels_with_content(
     annotations: &[Annotation],
     tier1_content: Tier1Content,
 ) -> LayoutResult {
+    layout_labels_with_badge_offset(bounds, obstacles, annotations, tier1_content, 0)
+}
+
+/// Like [`layout_labels_with_content`], but starts Tier 2/4 badge numbering at `badge_start_index`
+/// so multi-panel diagrams (such as main + inset views) allocate wide `AA`+ boxes during placement.
+pub(crate) fn layout_labels_with_badge_offset(
+    bounds: PxRect,
+    obstacles: &[Obstacle],
+    annotations: &[Annotation],
+    tier1_content: Tier1Content,
+    badge_start_index: usize,
+) -> LayoutResult {
     if annotations.is_empty() {
         return LayoutResult {
             tier: LayoutTier::Empty,
@@ -668,7 +662,7 @@ pub fn layout_labels_with_content(
         return direct;
     }
 
-    layout_badges(bounds, obstacles, annotations)
+    layout_badges_from(bounds, obstacles, annotations, badge_start_index)
 }
 
 /// Returns the visual SVG radius (px) for single- vs. multi-character circular badges.
@@ -680,10 +674,21 @@ pub(crate) fn badge_circle_radius(badge: &str) -> f64 {
     }
 }
 
+/// Places all `annotations` inside `bounds` avoiding `obstacles`, forcing Tier 2
+/// (`LetterBadges`) with Tier 4 (`DegradedBackstop`) fallback and bypassing Tier 1.
 pub fn layout_badges(
     bounds: PxRect,
     obstacles: &[Obstacle],
     annotations: &[Annotation],
+) -> LayoutResult {
+    layout_badges_from(bounds, obstacles, annotations, 0)
+}
+
+pub(crate) fn layout_badges_from(
+    bounds: PxRect,
+    obstacles: &[Obstacle],
+    annotations: &[Annotation],
+    start_index: usize,
 ) -> LayoutResult {
     if annotations.is_empty() {
         return LayoutResult {
@@ -710,7 +715,7 @@ pub fn layout_badges(
         .enumerate()
         .map(|(badge_idx, &orig_idx)| {
             let ann = &annotations[orig_idx];
-            let badge = badge_label(badge_idx);
+            let badge = badge_label(start_index + badge_idx);
             let r = badge_circle_radius(&badge);
             let size = if badge.len() <= 1 {
                 BADGE_SINGLE_CHAR_BOX_SIZE

@@ -7,32 +7,50 @@
 //! separation under normal vision, deuteranopia, protanopia, and tritanopia.
 
 // Surfaces & decorative structural lines
+/// Outer SVG canvas background fill.
 pub const CANVAS_BG: &str = "#ffffff";
+/// Interior plot and scene panel fill behind geometry and grid lines.
 pub const PLOT_BG: &str = "#fafafa";
+/// Coordinate grid lines inside plot and scene panels.
 pub const GRID_LINE: &str = "#e5e7eb";
+/// Panel frames, axis borders, and subtle dividers.
 pub const BORDER: &str = "#d1d5db";
+/// Neutral fallback leader lines connecting anchors to placed labels.
 pub const LEADER_LINE: &str = "#d1d5db";
 
 // Typography & neutral strokes (darkest to lightest; all text inks ≥ 4.5:1)
+/// High-contrast ink for primary titles and headings (≥ 4.5:1 on both backgrounds).
 pub const INK_PRIMARY: &str = "#111827";
+/// Primary ink for body copy, Key titles, and legend labels (≥ 4.5:1 on both backgrounds).
 pub const INK_BODY: &str = "#1f2937";
+/// Secondary ink for axis titles and diagram labels (≥ 4.5:1 on both backgrounds).
 pub const INK_LABEL: &str = "#374151";
+/// Muted ink for subtitles, axis tick values, and footnotes (≥ 4.5:1 on both backgrounds).
 pub const INK_MUTED: &str = "#4b5563";
+/// Secondary neutral strokes and callout accents (≥ 4.5:1 on both backgrounds).
 pub const STROKE_SECONDARY: &str = "#6b7280";
 /// Secondary graphical stroke (e.g. reference frame tubes): ≥ 3.0:1 on `PLOT_BG`.
 pub const STROKE_SUBTLE: &str = "#737b87";
 
 // Semantic accents (coordinate axes carry +X/+Y labels; uncertainty is dashed)
+/// Semantic accent for `+X` coordinate-axis arrows and labels.
 pub const AXIS_X: &str = "#b91c1c";
+/// Semantic accent for `+Y` coordinate-axis arrows and labels.
 pub const AXIS_Y: &str = "#15803d";
+/// Semantic accent for dashed uncertainty bounds and error bands.
 pub const UNCERTAINTY: &str = "#dc2626";
 
 // Categorical series / link palette (Okabe-Ito / Paul Tol derived; ≥ 4.5:1
 // for text on both white and plot backgrounds, separated under CVD)
+/// First Okabe-Ito/Paul Tol derived categorical series color.
 pub const SERIES_BLUE: &str = "#004488";
+/// Second Okabe-Ito/Paul Tol derived categorical series color.
 pub const SERIES_ORANGE: &str = "#b84a00";
+/// Third Okabe-Ito/Paul Tol derived categorical series color.
 pub const SERIES_TEAL: &str = "#008060";
+/// Fourth Okabe-Ito/Paul Tol derived categorical series color.
 pub const SERIES_MAGENTA: &str = "#992266";
+/// Ordered four-color categorical palette cycled across series and links, tested for CVD separation.
 pub const PALETTE: [&str; 4] = [SERIES_BLUE, SERIES_ORANGE, SERIES_TEAL, SERIES_MAGENTA];
 
 pub(crate) fn palette_color(idx: usize) -> &'static str {

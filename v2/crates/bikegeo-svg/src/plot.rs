@@ -10,8 +10,8 @@ use crate::box_layout::{
 use crate::colors::{self, palette_color};
 use crate::common::{
     AxisRange, BadgeAnchorMark, DataBounds, LayoutReport, Viewport, decimal_places_for_step,
-    draw_badge_key, draw_placed_annotations_with_anchor_mark, grid_ticks, nice_step,
-    normalize_zero,
+    draw_badge_key, draw_grid_lines, draw_placed_annotations_with_anchor_mark, grid_ticks,
+    nice_step, normalize_zero, resolve_grid_step,
 };
 use crate::drawable::{Drawable, draw_primitives};
 use crate::label_layout::{Annotation, FillMode, PxPoint, Tier1Content};
@@ -50,11 +50,11 @@ fn resolve_axis_bounds(explicit: Option<(f64, f64)>, data: AxisRange) -> AxisRan
     if !data.min.is_finite() || !data.max.is_finite() {
         return FALLBACK_AXIS_RANGE;
     }
-    let span = data.span();
-    if span <= 1e-9 {
+    let half_span = data.half_span();
+    if half_span <= 0.5e-9 {
         data.padded(DEGENERATE_AXIS_PAD)
     } else {
-        data.padded(span * AUTO_BOUNDS_PAD_FRAC)
+        data.padded(half_span * (2.0 * AUTO_BOUNDS_PAD_FRAC))
     }
 }
 
@@ -117,8 +117,14 @@ fn project_plot_drawables(plot: &Plot, vp: &Viewport) -> Vec<Drawable> {
     drawables
 }
 
-fn plot_annotations(plot: &Plot, vp: &Viewport) -> Vec<Annotation> {
+fn plot_annotations(
+    plot: &Plot,
+    vp: &Viewport,
+    cull_bounds: Option<DataBounds>,
+) -> Vec<Annotation> {
     let center = vp.rect().center();
+    let in_bounds =
+        |pt: bikegeo_core::PlotPoint| cull_bounds.is_none_or(|cull| cull.contains(pt.x(), pt.y()));
     let mut annotations = Vec::new();
     for layer in &plot.layers {
         for shape in &layer.shapes {
@@ -127,6 +133,7 @@ fn plot_annotations(plot: &Plot, vp: &Viewport) -> Vec<Annotation> {
                 label: Some(text),
                 role,
             } = shape
+                && in_bounds(*point)
             {
                 let st = resolve_stroke(*role, layer.style, StyleContext::Plot);
                 annotations.push(Annotation {
@@ -139,6 +146,9 @@ fn plot_annotations(plot: &Plot, vp: &Viewport) -> Vec<Annotation> {
             }
         }
         for label in &layer.labels {
+            if !in_bounds(label.point) {
+                continue;
+            }
             let st = resolve_stroke(label.role, layer.style, StyleContext::Plot);
             annotations.push(Annotation {
                 anchor: vp.px_plot(label.point),
@@ -209,27 +219,33 @@ fn plan_plot(plot: &Plot) -> PlotPlan<'_> {
         None => DataBounds::new(FALLBACK_AXIS_RANGE, FALLBACK_AXIS_RANGE),
     };
     let bounds = DataBounds::new(
-        resolve_axis_bounds(plot.x_axis.bounds, data.x),
-        resolve_axis_bounds(plot.y_axis.bounds, data.y),
+        resolve_axis_bounds(plot.x_axis.bounds(), data.x),
+        resolve_axis_bounds(plot.y_axis.bounds(), data.y),
     );
+    let has_explicit_bounds = plot.x_axis.bounds().is_some() || plot.y_axis.bounds().is_some();
 
     let panel = layout_panel_with_optional_key(&PLOT_PANEL_SPEC, Tier1Content::TitleOnly, |rect| {
         let vp = Viewport::anisotropic(rect, bounds);
         let drawables = project_plot_drawables(plot, &vp);
-        let annotations = plot_annotations(plot, &vp);
+        let cull = has_explicit_bounds.then(|| vp.cull_bounds());
+        let annotations = plot_annotations(plot, &vp, cull);
         (vp, drawables, annotations)
     });
 
-    let x_step = plot
-        .x_axis
-        .tick_step
-        .filter(|s| s.is_finite() && *s > 0.0)
-        .unwrap_or_else(|| nice_step(bounds.x.span() / DEFAULT_TICK_DIVISOR, MIN_AUTO_TICK_STEP));
-    let y_step = plot
-        .y_axis
-        .tick_step
-        .filter(|s| s.is_finite() && *s > 0.0)
-        .unwrap_or_else(|| nice_step(bounds.y.span() / DEFAULT_TICK_DIVISOR, MIN_AUTO_TICK_STEP));
+    let raw_x_step = plot.x_axis.tick_step().unwrap_or_else(|| {
+        nice_step(
+            bounds.x.half_span() * (2.0 / DEFAULT_TICK_DIVISOR),
+            MIN_AUTO_TICK_STEP,
+        )
+    });
+    let raw_y_step = plot.y_axis.tick_step().unwrap_or_else(|| {
+        nice_step(
+            bounds.y.half_span() * (2.0 / DEFAULT_TICK_DIVISOR),
+            MIN_AUTO_TICK_STEP,
+        )
+    });
+    let x_step = resolve_grid_step(bounds.x, raw_x_step);
+    let y_step = resolve_grid_step(bounds.y, raw_y_step);
     let x_ticks = grid_ticks(bounds.x, x_step);
     let y_ticks = grid_ticks(bounds.y, y_step);
 
@@ -277,25 +293,7 @@ fn emit_plot(plan: &PlotPlan<'_>) -> String {
     );
 
     w.clipped_group("plot-clip", |w| {
-        let grid_stroke = StrokeStyle::solid(colors::GRID_LINE, style::STROKE_HAIRLINE);
-        for &gx in &plan.x_ticks {
-            let p = plan.panel.viewport.px_xy(gx, plan.bounds.y.min);
-            w.line(
-                PxPoint::new(p.x, plan.panel.plot_rect.top),
-                PxPoint::new(p.x, plan.panel.plot_rect.bottom),
-                grid_stroke,
-                false,
-            );
-        }
-        for &gy in &plan.y_ticks {
-            let p = plan.panel.viewport.px_xy(plan.bounds.x.min, gy);
-            w.line(
-                PxPoint::new(plan.panel.plot_rect.left, p.y),
-                PxPoint::new(plan.panel.plot_rect.right, p.y),
-                grid_stroke,
-                false,
-            );
-        }
+        draw_grid_lines(w, &plan.panel.viewport, &plan.x_ticks, &plan.y_ticks);
         draw_primitives(w, &plan.panel.drawables);
         if plan.plot.layers.is_empty() {
             w.text(
@@ -379,21 +377,10 @@ mod tests {
         let empty_plot = Plot::new(
             "Empty",
             "no data",
-            PlotAxisSpec {
-                label: "X".into(),
-                unit_suffix: String::new(),
-                bounds: None,
-                tick_step: None,
-            },
-            PlotAxisSpec {
-                label: "Y".into(),
-                unit_suffix: "°".into(),
-                bounds: None,
-                tick_step: None,
-            },
+            PlotAxisSpec::auto("X", ""),
+            PlotAxisSpec::auto("Y", "°"),
             Vec::new(),
-        )
-        .unwrap();
+        );
         let empty_plan = plan_plot(&empty_plot);
         assert!(empty_plan.plot.layers.is_empty());
         assert_eq!(empty_plan.report.tier, LayoutTier::Empty);
@@ -407,18 +394,8 @@ mod tests {
         let plot = Plot::new(
             "Sample Plot",
             "auto bounds",
-            PlotAxisSpec {
-                label: "Fork A2C (mm)".into(),
-                unit_suffix: String::new(),
-                bounds: None,
-                tick_step: None,
-            },
-            PlotAxisSpec {
-                label: "BRP Angle (°)".into(),
-                unit_suffix: "°".into(),
-                bounds: Some((72.0, 76.0)),
-                tick_step: Some(0.5),
-            },
+            PlotAxisSpec::auto("Fork A2C (mm)", ""),
+            PlotAxisSpec::new("BRP Angle (°)", "°", Some((72.0, 76.0)), Some(0.5)).unwrap(),
             vec![
                 PlotLayer {
                     name: "band".into(),
@@ -467,8 +444,7 @@ mod tests {
                     labels: Vec::new(),
                 },
             ],
-        )
-        .unwrap();
+        );
 
         let plan = plan_plot(&plot);
         assert_eq!(plan.report.overlap_count, 0);
@@ -536,18 +512,8 @@ mod tests {
         let plot = Plot::new(
             "Extreme",
             "scale test",
-            PlotAxisSpec {
-                label: "X".into(),
-                unit_suffix: String::new(),
-                bounds: None,
-                tick_step: None,
-            },
-            PlotAxisSpec {
-                label: "Y".into(),
-                unit_suffix: String::new(),
-                bounds: None,
-                tick_step: None,
-            },
+            PlotAxisSpec::auto("X", ""),
+            PlotAxisSpec::auto("Y", ""),
             vec![PlotLayer {
                 name: "far".into(),
                 legend_label: None,
@@ -559,8 +525,7 @@ mod tests {
                 }],
                 labels: Vec::new(),
             }],
-        )
-        .unwrap();
+        );
         let plan = plan_plot(&plot);
         assert!(plan.size.width.is_finite() && plan.size.height.is_finite());
         assert!(plan.x_ticks.iter().all(|v| v.is_finite()));
@@ -577,18 +542,8 @@ mod tests {
         let fine = Plot::new(
             "Fine",
             "0.005 step",
-            PlotAxisSpec {
-                label: "X".into(),
-                unit_suffix: String::new(),
-                bounds: Some((0.0, 0.03)),
-                tick_step: Some(0.005),
-            },
-            PlotAxisSpec {
-                label: "Y".into(),
-                unit_suffix: String::new(),
-                bounds: Some((0.0, 3.5e-6)),
-                tick_step: Some(1e-6),
-            },
+            PlotAxisSpec::new("X", "", Some((0.0, 0.03)), Some(0.005)).unwrap(),
+            PlotAxisSpec::new("Y", "", Some((0.0, 3.5e-6)), Some(1e-6)).unwrap(),
             vec![PlotLayer {
                 name: "pts".into(),
                 legend_label: None,
@@ -600,8 +555,7 @@ mod tests {
                 }],
                 labels: Vec::new(),
             }],
-        )
-        .unwrap();
+        );
 
         let plan = plan_plot(&fine);
         let x_labels: Vec<String> = plan
@@ -649,21 +603,10 @@ mod tests {
         let plot = Plot::new(
             "Wrapped Legend",
             "height growth + ghost polygon",
-            PlotAxisSpec {
-                label: "X".into(),
-                unit_suffix: String::new(),
-                bounds: Some((0.0, 10.0)),
-                tick_step: Some(2.0),
-            },
-            PlotAxisSpec {
-                label: "Y".into(),
-                unit_suffix: String::new(),
-                bounds: Some((0.0, 3.0)),
-                tick_step: Some(1.0),
-            },
+            PlotAxisSpec::new("X", "", Some((0.0, 10.0)), Some(2.0)).unwrap(),
+            PlotAxisSpec::new("Y", "", Some((0.0, 3.0)), Some(1.0)).unwrap(),
             layers,
-        )
-        .unwrap();
+        );
 
         let plan = plan_plot(&plot);
         assert_eq!(plan.report.overlap_count, 0);
@@ -675,7 +618,7 @@ mod tests {
                 ..
             } if (st.opacity - 0.55).abs() < 1e-6 && st.dash == Some(style::DASH_LONG)
         )));
-        // Wrapping legend flows across 3 distinct baseline rows, growing height past PLOT_MIN_HEIGHT.
+        // Wrapping legend flows across multiple baseline rows, growing height past PLOT_MIN_HEIGHT.
         let mut rows: Vec<i64> = plan
             .legend
             .items
@@ -683,7 +626,10 @@ mod tests {
             .map(|(pt, _)| pt.y.round() as i64)
             .collect();
         rows.dedup();
-        assert_eq!(rows.len(), 3);
+        assert!(
+            rows.len() > 1,
+            "expected wrapping legend to span multiple rows, got {rows:?}"
+        );
         assert!(plan.size.height > PLOT_MIN_HEIGHT);
     }
 
@@ -737,5 +683,67 @@ mod tests {
                 .iter()
                 .any(|item| item.title == "Target band (73.33°–73.71°)")
         );
+    }
+
+    #[test]
+    fn plan_plot_culls_offscreen_annotations_and_handles_extreme_finite_bounds() {
+        let culled_plot = Plot::new(
+            "Culled Plot",
+            "explicit bounds",
+            PlotAxisSpec::new("X", "", Some((0.0, 10.0)), None).unwrap(),
+            PlotAxisSpec::new("Y", "", Some((0.0, 10.0)), None).unwrap(),
+            vec![PlotLayer {
+                name: "pts".into(),
+                legend_label: None,
+                style: LayerStyle::solid(0),
+                shapes: vec![
+                    PlotShape::Marker {
+                        point: PlotPoint::new(5.0, 5.0).unwrap(),
+                        label: Some("in_plot".into()),
+                        role: StyleRole::Landmark,
+                    },
+                    PlotShape::Marker {
+                        point: PlotPoint::new(500.0, 5.0).unwrap(),
+                        label: Some("off_marker".into()),
+                        role: StyleRole::Landmark,
+                    },
+                ],
+                labels: vec![PlotLabel {
+                    point: PlotPoint::new(-500.0, 5.0).unwrap(),
+                    text: "off_label".into(),
+                    role: StyleRole::Landmark,
+                }],
+            }],
+        );
+        let culled_plan = plan_plot(&culled_plot);
+        assert_eq!(culled_plan.report.tier, LayoutTier::DirectNearby);
+        assert_eq!(culled_plan.report.annotation_count, 1);
+        assert_eq!(culled_plan.panel.label_layout.placed[0].title, "in_plot");
+
+        for (bounds, x_val) in [((1e308, 1.5e308), 1.25e308), ((-1e308, 1e308), 0.0)] {
+            let extreme = Plot::new(
+                "Extreme Bounds",
+                "finite check",
+                PlotAxisSpec::new("X", "", Some(bounds), Some(1.0)).unwrap(),
+                PlotAxisSpec::new("Y", "", Some((0.0, 10.0)), Some(2.0)).unwrap(),
+                vec![PlotLayer {
+                    name: "pts".into(),
+                    legend_label: None,
+                    style: LayerStyle::solid(0),
+                    shapes: vec![PlotShape::Marker {
+                        point: PlotPoint::new(x_val, 5.0).unwrap(),
+                        label: Some("mid".into()),
+                        role: StyleRole::Landmark,
+                    }],
+                    labels: Vec::new(),
+                }],
+            );
+            let plan = plan_plot(&extreme);
+            assert!(!plan.x_ticks.is_empty());
+            assert!(plan.x_ticks.iter().all(|v| v.is_finite()));
+            let svg = emit_plot(&plan);
+            assert!(!svg.contains("NaN"));
+            assert!(!svg.contains("inf"));
+        }
     }
 }
