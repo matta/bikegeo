@@ -20,17 +20,17 @@
   <line x1="375.14" y1="181.82" x2="386.64" y2="181.82" stroke="#1f2937" stroke-width="1.8"/>
   <polygon points="393.14,181.82 386.64,185.02 386.64,178.62" fill="#1f2937"/>
     <circle cx="375.14" cy="181.82" r="3.5" fill="#004488"/>
-    <line x1="550.32" y1="368.18" x2="550.32" y2="378.08" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="624.86" y1="229.34" x2="624.86" y2="220.16" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="375.14" y1="181.82" x2="375.14" y2="172.63" stroke="#6b7280" stroke-width="1.1"/>
-    <rect x="481.06" y="378.08" width="193.20" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="577.66" y="392.58" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SaddleRails</text>
-    <text x="577.66" y="406.08" text-anchor="middle" font-size="10" fill="#4b5563">saddle rails, 60 mm · (0.0, 0.0) · 0.0°</text>
-    <rect x="611.08" y="185.28" width="156.10" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="689.13" y="199.78" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">Brp</text>
-    <text x="689.13" y="213.28" text-anchor="middle" font-size="10" fill="#4b5563">landmark · (20.0, 37.2) · 0.0°</text>
-    <rect x="230.92" y="137.76" width="159.90" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="310.87" y="152.26" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SitBones</text>
-    <text x="310.87" y="165.76" text-anchor="middle" font-size="10" fill="#4b5563">landmark · (-47.0, 50.0) · 0.0°</text>
+    <line x1="550.32" y1="368.18" x2="550.32" y2="386.18" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="624.86" y1="229.34" x2="637.59" y2="216.61" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="375.14" y1="181.82" x2="368.25" y2="165.19" stroke="#6b7280" stroke-width="1.1"/>
+    <rect x="453.72" y="386.18" width="193.20" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="550.32" y="400.68" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SaddleRails</text>
+    <text x="550.32" y="414.18" text-anchor="middle" font-size="10" fill="#4b5563">saddle rails, 60 mm · (0.0, 0.0) · 0.0°</text>
+    <rect x="637.59" y="181.74" width="156.10" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="715.64" y="196.24" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">Brp</text>
+    <text x="715.64" y="209.74" text-anchor="middle" font-size="10" fill="#4b5563">landmark · (20.0, 37.2) · 0.0°</text>
+    <rect x="208.35" y="130.31" width="159.90" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="288.30" y="144.81" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SitBones</text>
+    <text x="288.30" y="158.31" text-anchor="middle" font-size="10" fill="#4b5563">landmark · (-47.0, 50.0) · 0.0°</text>
   </g>
 </svg>

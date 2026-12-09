@@ -56,45 +56,45 @@
   <line x1="345.96" y1="118.27" x2="355.71" y2="112.17" stroke="#992266" stroke-width="1.8"/>
   <polygon points="361.22,108.73 357.41,114.89 354.02,109.46" fill="#992266"/>
     <circle cx="345.96" cy="118.27" r="3.5" fill="#992266"/>
-    <line x1="232.24" y1="485.23" x2="232.24" y2="494.42" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="522.03" y1="535.42" x2="455.84" y2="497.91" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="522.03" y1="535.42" x2="548.58" y2="506.33" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="428.24" y1="228.66" x2="414.24" y2="228.66" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="805.38" y1="134.60" x2="819.38" y2="134.60" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="827.76" y1="196.08" x2="841.76" y2="196.08" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="461.67" y1="338.00" x2="447.67" y2="338.00" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="392.42" y1="126.69" x2="336.42" y2="126.69" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="392.42" y1="126.69" x2="416.42" y2="126.69" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="392.42" y1="126.69" x2="392.42" y2="195.99" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="388.11" y1="129.38" x2="388.11" y2="143.92" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="386.34" y1="102.58" x2="424.34" y2="102.58" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="345.96" y1="118.27" x2="341.15" y2="103.73" stroke="#6b7280" stroke-width="1.1"/>
-    <rect x="140.03" y="494.42" width="97.22" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="188.64" y="507.09" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.rear_axle</text>
-    <rect x="364.28" y="480.16" width="91.57" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="410.06" y="492.84" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.bb_shell</text>
-    <rect x="548.58" y="488.58" width="130.17" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="613.67" y="501.26" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.seat_tube_axis</text>
-    <rect x="337.98" y="219.78" width="76.27" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="376.11" y="232.46" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.collar</text>
-    <rect x="819.38" y="125.73" width="126.88" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="882.82" y="138.40" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.head_tube_top</text>
-    <rect x="841.76" y="187.21" width="147.94" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="915.73" y="199.88" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.head_tube_bottom</text>
-    <rect x="256.77" y="329.12" width="190.90" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="352.22" y="341.80" text-anchor="middle" font-size="11" font-weight="600" fill="#b84a00">seatpost.seatpost_shaft_bottom</text>
-    <rect x="185.41" y="117.81" width="151.00" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="260.92" y="130.49" text-anchor="middle" font-size="11" font-weight="600" fill="#b84a00">seatpost.seatpost_cradle</text>
-    <rect x="416.42" y="117.81" width="222.33" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="527.58" y="130.49" text-anchor="middle" font-size="11" font-weight="600" fill="#008060">clamp_head.saddle_clamp_head_pivot</text>
-    <rect x="224.50" y="195.99" width="179.49" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="314.25" y="208.66" text-anchor="middle" font-size="11" font-weight="600" fill="#008060">clamp_head.saddle_rail_clamp</text>
-    <rect x="273.26" y="143.92" width="116.64" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="331.57" y="156.60" text-anchor="middle" font-size="11" font-weight="600" fill="#992266">saddle.saddle_rails</text>
-    <rect x="424.34" y="93.71" width="67.20" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="457.94" y="106.38" text-anchor="middle" font-size="11" font-weight="600" fill="#992266">saddle.brp</text>
-    <rect x="237.70" y="85.98" width="103.45" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="289.43" y="98.65" text-anchor="middle" font-size="11" font-weight="600" fill="#992266">saddle.sit_bones</text>
+    <line x1="232.24" y1="485.23" x2="225.35" y2="501.86" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="522.03" y1="535.42" x2="492.33" y2="505.72" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="522.03" y1="535.42" x2="541.83" y2="515.62" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="428.24" y1="228.66" x2="410.24" y2="228.66" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="805.38" y1="134.60" x2="812.27" y2="117.97" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="827.76" y1="196.08" x2="834.65" y2="179.45" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="461.67" y1="338.00" x2="454.78" y2="354.63" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="392.42" y1="126.69" x2="412.22" y2="146.49" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="392.42" y1="126.69" x2="381.70" y2="152.56" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="392.42" y1="126.69" x2="420.42" y2="126.69" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="388.11" y1="129.38" x2="417.81" y2="99.68" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="386.34" y1="102.58" x2="375.63" y2="128.45" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="345.96" y1="118.27" x2="339.07" y2="101.64" stroke="#6b7280" stroke-width="1.1"/>
+    <rect x="128.14" y="501.86" width="97.22" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="176.75" y="514.54" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.rear_axle</text>
+    <rect x="400.76" y="487.97" width="91.57" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="446.55" y="500.64" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.bb_shell</text>
+    <rect x="541.83" y="497.87" width="130.17" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="606.91" y="510.54" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.seat_tube_axis</text>
+    <rect x="333.98" y="219.78" width="76.27" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="372.11" y="232.46" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.collar</text>
+    <rect x="812.27" y="100.22" width="126.88" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="875.71" y="112.90" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.head_tube_top</text>
+    <rect x="834.65" y="161.70" width="147.94" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="908.62" y="174.38" text-anchor="middle" font-size="11" font-weight="600" fill="#004488">frame.head_tube_bottom</text>
+    <rect x="263.88" y="354.63" width="190.90" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="359.33" y="367.30" text-anchor="middle" font-size="11" font-weight="600" fill="#b84a00">seatpost.seatpost_shaft_bottom</text>
+    <rect x="412.22" y="146.49" width="151.00" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="487.72" y="159.16" text-anchor="middle" font-size="11" font-weight="600" fill="#b84a00">seatpost.seatpost_cradle</text>
+    <rect x="159.37" y="152.56" width="222.33" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="270.54" y="165.23" text-anchor="middle" font-size="11" font-weight="600" fill="#008060">clamp_head.saddle_clamp_head_pivot</text>
+    <rect x="420.42" y="117.81" width="179.49" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="510.16" y="130.49" text-anchor="middle" font-size="11" font-weight="600" fill="#008060">clamp_head.saddle_rail_clamp</text>
+    <rect x="417.81" y="81.93" width="116.64" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="476.13" y="94.61" text-anchor="middle" font-size="11" font-weight="600" fill="#992266">saddle.saddle_rails</text>
+    <rect x="308.43" y="128.45" width="67.20" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="342.03" y="141.13" text-anchor="middle" font-size="11" font-weight="600" fill="#992266">saddle.brp</text>
+    <rect x="235.62" y="83.89" width="103.45" height="17.75" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="287.34" y="96.56" text-anchor="middle" font-size="11" font-weight="600" fill="#992266">saddle.sit_bones</text>
   </g>
   <rect x="40.00" y="589.00" width="12" height="10" fill="#004488"/>
   <text x="57.00" y="598.00" font-size="11" fill="#1f2937">frame (base)</text>

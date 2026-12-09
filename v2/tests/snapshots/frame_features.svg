@@ -29,29 +29,29 @@
   <line x1="778.14" y1="145.23" x2="782.07" y2="156.04" stroke="#1f2937" stroke-width="1.8"/>
   <polygon points="784.29,162.14 779.06,157.13 785.08,154.94" fill="#1f2937"/>
     <circle cx="778.14" cy="145.23" r="3.5" fill="#004488"/>
-    <line x1="221.86" y1="415.33" x2="221.86" y2="424.51" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="492.55" y1="462.20" x2="479.59" y2="433.12" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="492.55" y1="462.20" x2="528.22" y2="433.12" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="404.95" y1="175.65" x2="404.95" y2="184.84" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="757.23" y1="87.80" x2="757.23" y2="96.98" stroke="#6b7280" stroke-width="1.1"/>
-    <line x1="778.14" y1="145.23" x2="778.14" y2="180.34" stroke="#6b7280" stroke-width="1.1"/>
-    <rect x="86.59" y="424.51" width="142.00" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="157.59" y="439.01" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">RearAxle</text>
-    <text x="157.59" y="452.51" text-anchor="middle" font-size="10" fill="#4b5563">axle · (-456.2, 79.0) · 0.0°</text>
-    <rect x="280.89" y="398.24" width="198.70" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="380.24" y="412.74" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">BbShell</text>
-    <text x="380.24" y="426.24" text-anchor="middle" font-size="10" fill="#4b5563">bottom bracket shell · (0.0, 0.0) · 0.0°</text>
-    <rect x="528.22" y="398.24" width="153.30" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="604.87" y="412.74" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SeatTubeAxis</text>
-    <text x="604.87" y="426.24" text-anchor="middle" font-size="10" fill="#4b5563">landmark · (0.0, 0.0) · 107.0°</text>
-    <rect x="198.88" y="184.84" width="283.60" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="340.68" y="199.34" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">Collar</text>
-    <text x="340.68" y="212.84" text-anchor="middle" font-size="10" fill="#4b5563">seat tube bore, insert 0-485 mm · (-147.6, 482.9) · 107.0°</text>
-    <rect x="726.10" y="96.98" width="190.80" height="34.87" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="821.50" y="111.48" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">HeadTubeTop</text>
-    <text x="821.50" y="124.98" text-anchor="middle" font-size="10" fill="#4b5563">upper headset · (446.1, 631.0) · 110.0°</text>
-    <rect x="660.65" y="180.34" width="278.50" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
-    <text x="799.90" y="194.84" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">HeadTubeBottom</text>
-    <text x="799.90" y="208.34" text-anchor="middle" font-size="10" fill="#4b5563">lower headset bore, Pressed44 · (481.3, 534.2) · 290.0°</text>
+    <line x1="221.86" y1="415.33" x2="214.98" y2="431.96" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="492.55" y1="462.20" x2="475.92" y2="455.31" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="492.55" y1="462.20" x2="522.25" y2="432.50" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="404.95" y1="175.65" x2="388.32" y2="168.77" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="757.23" y1="87.80" x2="740.60" y2="94.69" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="778.14" y1="145.23" x2="761.51" y2="152.12" stroke="#6b7280" stroke-width="1.1"/>
+    <rect x="72.98" y="431.96" width="142.00" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="143.98" y="446.46" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">RearAxle</text>
+    <text x="143.98" y="459.96" text-anchor="middle" font-size="10" fill="#4b5563">axle · (-456.2, 79.0) · 0.0°</text>
+    <rect x="277.22" y="420.44" width="198.70" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="376.57" y="434.94" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">BbShell</text>
+    <text x="376.57" y="448.44" text-anchor="middle" font-size="10" fill="#4b5563">bottom bracket shell · (0.0, 0.0) · 0.0°</text>
+    <rect x="522.25" y="397.63" width="153.30" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="598.90" y="412.13" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SeatTubeAxis</text>
+    <text x="598.90" y="425.63" text-anchor="middle" font-size="10" fill="#4b5563">landmark · (0.0, 0.0) · 107.0°</text>
+    <rect x="104.72" y="133.89" width="283.60" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="246.52" y="148.39" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">Collar</text>
+    <text x="246.52" y="161.89" text-anchor="middle" font-size="10" fill="#4b5563">seat tube bore, insert 0-485 mm · (-147.6, 482.9) · 107.0°</text>
+    <rect x="549.80" y="94.69" width="190.80" height="34.87" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="645.20" y="109.19" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">HeadTubeTop</text>
+    <text x="645.20" y="122.69" text-anchor="middle" font-size="10" fill="#4b5563">upper headset · (446.1, 631.0) · 110.0°</text>
+    <rect x="483.01" y="152.12" width="278.50" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="622.26" y="166.62" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">HeadTubeBottom</text>
+    <text x="622.26" y="180.12" text-anchor="middle" font-size="10" fill="#4b5563">lower headset bore, Pressed44 · (481.3, 534.2) · 290.0°</text>
   </g>
 </svg>

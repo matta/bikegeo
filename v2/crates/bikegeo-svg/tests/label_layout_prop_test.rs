@@ -75,7 +75,17 @@ proptest! {
         if result.tier != LayoutTier::DegradedBackstop {
             prop_assert_eq!(result.overlap_count, 0);
             prop_assert_eq!(result.leader_box_overlaps, 0);
-            prop_assert!(result.placed.iter().all(|p| p.leader_end.is_some()));
+            let min_leader = match result.tier {
+                LayoutTier::DirectNearby => 18.0 - 1e-6,
+                LayoutTier::LetterBadges => 14.0 - 1e-6,
+                LayoutTier::Empty => 0.0,
+                LayoutTier::DegradedBackstop => unreachable!(),
+            };
+            for placed in &result.placed {
+                let end = placed.leader_end;
+                prop_assert!(end.is_some());
+                prop_assert!(placed.anchor.dist(end.unwrap()) >= min_leader);
+            }
         }
     }
 

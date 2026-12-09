@@ -643,7 +643,7 @@ pub fn layout_badges(
             let badge = badge_label(badge_idx);
             let width = if badge.len() <= 1 { 20.0 } else { 26.0 };
             let height = 20.0;
-            let ring_radii = [12.0, 22.0, 36.0, 52.0, 72.0, 96.0, 126.0, 160.0, 200.0];
+            let ring_radii = [14.0, 24.0, 38.0, 54.0, 74.0, 98.0, 128.0, 162.0, 200.0];
             let candidates =
                 generate_ring_candidates(bounds, obstacles, ann, width, height, 3.0, &ring_radii);
             CandidateItem {
@@ -696,7 +696,7 @@ fn try_tier1_direct(
     annotations: &[Annotation],
     tier1_content: Tier1Content,
 ) -> Option<LayoutResult> {
-    let ring_radii = [14.0, 24.0, 38.0, 56.0, 76.0, 98.0];
+    let ring_radii = [18.0, 28.0, 42.0, 60.0, 80.0, 102.0];
     let mut items = Vec::with_capacity(annotations.len());
     for (idx, ann) in annotations.iter().enumerate() {
         let (width, height) = match (tier1_content, ann.detail.as_deref()) {
@@ -757,12 +757,22 @@ fn generate_ring_candidates(
         for step in 0..n_angles {
             let angle = (step as f64) * std::f64::consts::TAU / (n_angles as f64);
             let (sin, cos) = angle.sin_cos();
-            // Place the box perimeter at distance `ring_dist` along `angle`, ensuring a wide
-            // text box cannot graze the anchor when extending sideways.
-            let t_box = (hw / cos.abs().max(1e-6)).min(hh / sin.abs().max(1e-6));
+            // Offset by half-extents toward the quadrant (or cardinal edge when axis-aligned) so
+            // the nearest edge or corner lies at exact Euclidean distance `ring_dist` along
+            // `angle`, keeping diagonal leaders full-length even on wide label pills.
+            let offset_x = if cos.abs() < 1e-6 {
+                0.0
+            } else {
+                cos.signum() * hw
+            };
+            let offset_y = if sin.abs() < 1e-6 {
+                0.0
+            } else {
+                sin.signum() * hh
+            };
             let center = PxPoint::new(
-                ann.anchor.x + cos * (ring_dist + t_box),
-                ann.anchor.y + sin * (ring_dist + t_box),
+                ann.anchor.x + cos * ring_dist + offset_x,
+                ann.anchor.y + sin * ring_dist + offset_y,
             );
             let rect = PxRect::from_center_size(center, width, height);
             if !bounds.contains_rect(rect) {
@@ -1462,7 +1472,10 @@ mod tests {
         assert_eq!(res.placed.len(), 3);
         assert_eq!(count_overlaps(&res.placed, &obstacles, 4.0), 0);
         assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
-        assert!(res.placed.iter().all(|p| p.leader_end.is_some()));
+        assert!(res.placed.iter().all(|p| {
+            p.leader_end
+                .is_some_and(|end| p.anchor.dist(end) >= 18.0 - 1e-6)
+        }));
     }
 
     #[test]
@@ -1501,7 +1514,10 @@ mod tests {
         assert_eq!(res.leader_box_overlaps, 0);
         assert_eq!(count_overlaps(&res.placed, &obstacles, 3.0), 0);
         assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
-        assert!(res.placed.iter().all(|p| p.leader_end.is_some()));
+        assert!(res.placed.iter().all(|p| {
+            p.leader_end
+                .is_some_and(|end| p.anchor.dist(end) >= 14.0 - 1e-6)
+        }));
         for (i, p) in res.placed.iter().enumerate() {
             assert_eq!(p.badge.as_deref(), Some(badge_label(i).as_str()));
         }
@@ -1657,6 +1673,48 @@ mod tests {
         assert_eq!(crowded_res.tier, LayoutTier::LetterBadges);
         assert_eq!(crowded_res.overlap_count, 0);
         assert_eq!(crowded_res.leader_box_overlaps, 0);
+    }
+
+    #[test]
+    fn wide_two_line_pill_preserves_full_leader_length_on_diagonals() {
+        let bounds = PxRect {
+            left: 0.0,
+            top: 0.0,
+            right: 480.0,
+            bottom: 320.0,
+        };
+        let origin = PxPoint::new(200.0, 160.0);
+        let obstacles = vec![
+            Obstacle::Segment {
+                a: origin,
+                b: PxPoint::new(260.0, 160.0),
+                half_width: 4.0,
+            },
+            Obstacle::Segment {
+                a: origin,
+                b: PxPoint::new(200.0, 100.0),
+                half_width: 4.0,
+            },
+        ];
+        let anns = vec![Annotation {
+            anchor: origin,
+            title: "HandlebarClamp".into(),
+            detail: Some("clamped bar · (0.0, 0.0) · 0.0°".into()),
+            color: "#113355",
+            outward_hint: None,
+        }];
+        let res =
+            layout_labels_with_content(bounds, &obstacles, &anns, Tier1Content::TitleAndDetail);
+        assert_eq!(res.tier, LayoutTier::DirectNearby);
+        assert_eq!(res.overlap_count, 0);
+        assert_eq!(res.leader_box_overlaps, 0);
+        let placed = &res.placed[0];
+        let end = placed.leader_end.expect("Tier 1 label keeps a leader");
+        assert!(
+            placed.anchor.dist(end) >= 18.0 - 1e-6,
+            "expected leader length >= 18 px, got {:.2}",
+            placed.anchor.dist(end)
+        );
     }
 
     #[test]
