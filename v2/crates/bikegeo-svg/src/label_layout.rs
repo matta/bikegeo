@@ -185,17 +185,27 @@ pub fn arc_obstacles(
     sweep_rad: f64,
     half_width: f64,
 ) -> Vec<Obstacle> {
-    if radius <= 1e-6 || sweep_rad.abs() <= 1e-6 {
+    if !center.x.is_finite()
+        || !center.y.is_finite()
+        || !radius.is_finite()
+        || !start_rad.is_finite()
+        || !sweep_rad.is_finite()
+        || !half_width.is_finite()
+        || radius <= 1e-6
+        || sweep_rad.abs() <= 1e-6
+        || half_width < 0.0
+    {
         return Vec::new();
     }
-    let steps = ((sweep_rad.abs() / (10.0_f64.to_radians())).ceil() as usize).max(2);
+    let clamped_sweep = sweep_rad.clamp(-std::f64::consts::TAU, std::f64::consts::TAU);
+    let steps = ((clamped_sweep.abs() / (10.0_f64.to_radians())).ceil() as usize).clamp(2, 36);
     let mut out = Vec::with_capacity(steps);
     let mut prev = PxPoint::new(
         center.x + radius * start_rad.cos(),
         center.y + radius * start_rad.sin(),
     );
     for i in 1..=steps {
-        let angle = start_rad + sweep_rad * (i as f64 / steps as f64);
+        let angle = start_rad + clamped_sweep * (i as f64 / steps as f64);
         let next = PxPoint::new(
             center.x + radius * angle.cos(),
             center.y + radius * angle.sin(),
@@ -610,6 +620,10 @@ pub fn layout_labels_with_content(
 }
 
 /// Forces Tier 2 (`LetterBadges`) with Tier 4 (`DegradedBackstop`) fallback, bypassing Tier 1.
+pub(crate) fn badge_circle_radius(badge: &str) -> f64 {
+    if badge.len() <= 1 { 9.0 } else { 11.5 }
+}
+
 pub fn layout_badges(
     bounds: PxRect,
     obstacles: &[Obstacle],
@@ -641,14 +655,27 @@ pub fn layout_badges(
         .map(|(badge_idx, &orig_idx)| {
             let ann = &annotations[orig_idx];
             let badge = badge_label(badge_idx);
-            let width = if badge.len() <= 1 { 20.0 } else { 26.0 };
-            let height = 20.0;
+            let r = badge_circle_radius(&badge);
+            let size = if badge.len() <= 1 { 20.0 } else { 26.0 };
+            let width = size;
+            let height = size;
             let ring_radii = [18.0, 28.0, 42.0, 58.0, 78.0, 102.0, 132.0, 166.0, 204.0];
-            let candidates =
-                generate_ring_candidates(bounds, obstacles, ann, width, height, 3.0, &ring_radii);
+            let candidates = generate_ring_candidates(
+                bounds,
+                obstacles,
+                ann,
+                RingSpec {
+                    width,
+                    height,
+                    clearance: 3.0,
+                    ring_radii: &ring_radii,
+                    badge_radius: Some(r),
+                },
+            );
             CandidateItem {
                 orig_idx,
                 badge: Some(badge),
+                badge_radius: Some(r),
                 width,
                 height,
                 candidates,
@@ -656,7 +683,7 @@ pub fn layout_badges(
         })
         .collect();
 
-    if let Some(mut placed) = solve_clean_mrv(annotations, &items, obstacles) {
+    if let Some(mut placed) = solve_clean_mrv(annotations, &items) {
         placed.sort_by_key(|p| {
             order
                 .iter()
@@ -679,6 +706,7 @@ pub fn layout_badges(
 struct CandidateItem {
     orig_idx: usize,
     badge: Option<String>,
+    badge_radius: Option<f64>,
     width: f64,
     height: f64,
     candidates: Vec<CandidateBox>,
@@ -687,6 +715,7 @@ struct CandidateItem {
 #[derive(Copy, Clone)]
 struct CandidateBox {
     rect: PxRect,
+    leader_end: Option<PxPoint>,
     base_cost: f64,
 }
 
@@ -714,21 +743,32 @@ fn try_tier1_direct(
                 (tw + 8.0, th + 4.0)
             }
         };
-        let candidates =
-            generate_ring_candidates(bounds, obstacles, ann, width, height, 4.0, &ring_radii);
+        let candidates = generate_ring_candidates(
+            bounds,
+            obstacles,
+            ann,
+            RingSpec {
+                width,
+                height,
+                clearance: 4.0,
+                ring_radii: &ring_radii,
+                badge_radius: None,
+            },
+        );
         if candidates.is_empty() {
             return None;
         }
         items.push(CandidateItem {
             orig_idx: idx,
             badge: None,
+            badge_radius: None,
             width,
             height,
             candidates,
         });
     }
 
-    let mut placed = solve_clean_mrv(annotations, &items, obstacles)?;
+    let mut placed = solve_clean_mrv(annotations, &items)?;
     placed.sort_by_key(|p| p.index);
     let leader_crossings = count_leader_crossings(&placed);
     Some(LayoutResult {
@@ -740,19 +780,24 @@ fn try_tier1_direct(
     })
 }
 
+struct RingSpec<'a> {
+    width: f64,
+    height: f64,
+    clearance: f64,
+    ring_radii: &'a [f64],
+    badge_radius: Option<f64>,
+}
+
 fn generate_ring_candidates(
     bounds: PxRect,
     obstacles: &[Obstacle],
     ann: &Annotation,
-    width: f64,
-    height: f64,
-    clearance: f64,
-    ring_radii: &[f64],
+    spec: RingSpec<'_>,
 ) -> Vec<CandidateBox> {
-    let hw = width / 2.0;
-    let hh = height / 2.0;
+    let hw = spec.width / 2.0;
+    let hh = spec.height / 2.0;
     let mut out = Vec::new();
-    for &ring_dist in ring_radii {
+    for &ring_dist in spec.ring_radii {
         let n_angles = 16;
         for step in 0..n_angles {
             let angle = (step as f64) * std::f64::consts::TAU / (n_angles as f64);
@@ -774,25 +819,42 @@ fn generate_ring_candidates(
                 ann.anchor.x + cos * ring_dist + offset_x,
                 ann.anchor.y + sin * ring_dist + offset_y,
             );
-            let rect = PxRect::from_center_size(center, width, height);
+            let rect = PxRect::from_center_size(center, spec.width, spec.height);
             if !bounds.contains_rect(rect) {
                 continue;
             }
             if obstacles
                 .iter()
-                .any(|obs| rect_intersects_obstacle(rect, obs, clearance))
+                .any(|obs| rect_intersects_obstacle(rect, obs, spec.clearance))
             {
                 continue;
             }
-            let base_cost = candidate_base_cost(ann, rect, obstacles);
-            out.push(CandidateBox { rect, base_cost });
+            let leader_end = leader_endpoint(ann.anchor, rect, spec.badge_radius);
+            let base_cost = candidate_base_cost(ann, rect, obstacles, leader_end);
+            out.push(CandidateBox {
+                rect,
+                leader_end,
+                base_cost,
+            });
         }
     }
     out.sort_by(|a, b| a.base_cost.total_cmp(&b.base_cost));
     out
 }
 
-fn leader_endpoint(anchor: PxPoint, rect: PxRect) -> Option<PxPoint> {
+fn leader_endpoint(anchor: PxPoint, rect: PxRect, badge_radius: Option<f64>) -> Option<PxPoint> {
+    if let Some(r) = badge_radius {
+        let c = rect.center();
+        let d = anchor.dist(c);
+        return if d > r + 1.0 {
+            Some(PxPoint::new(
+                c.x - (c.x - anchor.x) / d * r,
+                c.y - (c.y - anchor.y) / d * r,
+            ))
+        } else {
+            None
+        };
+    }
     let closest = rect.closest_point(anchor);
     if anchor.dist(closest) > 1.0 {
         Some(closest)
@@ -801,14 +863,21 @@ fn leader_endpoint(anchor: PxPoint, rect: PxRect) -> Option<PxPoint> {
     }
 }
 
-fn candidate_base_cost(ann: &Annotation, rect: PxRect, obstacles: &[Obstacle]) -> f64 {
-    let closest = rect.closest_point(ann.anchor);
-    let edge_dist = ann.anchor.dist(closest);
-    let (foreign_crossings, local_crossings) = if edge_dist > 1.0 {
+fn candidate_base_cost(
+    ann: &Annotation,
+    rect: PxRect,
+    obstacles: &[Obstacle],
+    leader_end: Option<PxPoint>,
+) -> f64 {
+    let edge_dist = leader_end.map_or_else(
+        || ann.anchor.dist(rect.closest_point(ann.anchor)),
+        |end| ann.anchor.dist(end),
+    );
+    let (foreign_crossings, local_crossings) = if let Some(end) = leader_end {
         let mut foreign = 0.0;
         let mut local = 0.0;
         for obs in obstacles {
-            if leader_crosses_obstacle(ann.anchor, closest, obs) {
+            if leader_crosses_obstacle(ann.anchor, end, obs) {
                 if point_to_obstacle_dist(ann.anchor, obs) <= 12.0 {
                     local += 1.0;
                 } else {
@@ -843,20 +912,20 @@ fn candidate_base_cost(ann: &Annotation, rect: PxRect, obstacles: &[Obstacle]) -
 fn candidate_interaction_cost(
     anchor: PxPoint,
     cand: CandidateBox,
-    others: &[Option<(PxPoint, PxRect)>],
+    others: &[Option<(PxPoint, PxRect, Option<PxPoint>)>],
     skip_idx: usize,
 ) -> Option<f64> {
     const BOX_GAP: f64 = 3.0;
     const LEADER_BOX_CLEARANCE: f64 = 2.0;
 
     let box_pad = cand.rect.expand(BOX_GAP);
-    let my_end = leader_endpoint(anchor, cand.rect);
+    let my_end = cand.leader_end;
     let mut crossing_cost = 0.0;
     for (j, slot) in others.iter().enumerate() {
         if j == skip_idx {
             continue;
         }
-        let Some((other_anchor, other_rect)) = *slot else {
+        let Some((other_anchor, other_rect, other_end)) = *slot else {
             continue;
         };
         if box_pad.intersects(other_rect) {
@@ -871,7 +940,6 @@ fn candidate_interaction_cost(
         {
             return None;
         }
-        let other_end = leader_endpoint(other_anchor, other_rect);
         if let Some(e2) = other_end
             && segment_intersects_rect(other_anchor, e2, cand.rect.expand(LEADER_BOX_CLEARANCE))
         {
@@ -909,7 +977,7 @@ struct DfsContext<'a> {
 
 fn search_mrv(
     ctx: &mut DfsContext<'_>,
-    chosen: &mut [Option<(PxPoint, PxRect)>],
+    chosen: &mut [Option<(PxPoint, PxRect, Option<PxPoint>)>],
     chosen_cands: &mut [Option<usize>],
 ) -> bool {
     const MAX_DFS_NODES: usize = 256;
@@ -943,10 +1011,7 @@ fn search_mrv(
             return false;
         }
         valid.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-        if best_slot.is_none()
-            || valid.len() < best_valid.len()
-            || (valid.len() == best_valid.len() && best_slot.is_some_and(|prev| slot_idx < prev))
-        {
+        if best_slot.is_none() || valid.len() < best_valid.len() {
             best_slot = Some(slot_idx);
             best_valid = valid;
         }
@@ -957,7 +1022,8 @@ fn search_mrv(
     };
     let anchor = ctx.annotations[ctx.items[slot].orig_idx].anchor;
     for (_, cand_idx) in best_valid.into_iter().take(MAX_BRANCH_CANDIDATES) {
-        chosen[slot] = Some((anchor, ctx.items[slot].candidates[cand_idx].rect));
+        let cand = ctx.items[slot].candidates[cand_idx];
+        chosen[slot] = Some((anchor, cand.rect, cand.leader_end));
         chosen_cands[slot] = Some(cand_idx);
         if search_mrv(ctx, chosen, chosen_cands) {
             return true;
@@ -971,10 +1037,9 @@ fn search_mrv(
 fn solve_clean_mrv(
     annotations: &[Annotation],
     items: &[CandidateItem],
-    _obstacles: &[Obstacle],
 ) -> Option<Vec<PlacedAnnotation>> {
     let n = items.len();
-    let mut chosen: Vec<Option<(PxPoint, PxRect)>> = vec![None; n];
+    let mut chosen: Vec<Option<(PxPoint, PxRect, Option<PxPoint>)>> = vec![None; n];
     let mut chosen_cands: Vec<Option<usize>> = vec![None; n];
 
     let mut ctx = DfsContext {
@@ -1005,8 +1070,9 @@ fn solve_clean_mrv(
                 }
             }
             if best_idx != cur_idx {
+                let best_cand = item.candidates[best_idx];
                 chosen_cands[slot_idx] = Some(best_idx);
-                chosen[slot_idx] = Some((anchor, item.candidates[best_idx].rect));
+                chosen[slot_idx] = Some((anchor, best_cand.rect, best_cand.leader_end));
                 improved = true;
             }
         }
@@ -1020,14 +1086,10 @@ fn solve_clean_mrv(
         let mut improved = false;
         for i in 0..n {
             for j in (i + 1)..n {
-                let Some((a_i, r_i)) = chosen[i] else {
+                let Some((a_i, _, Some(e_i))) = chosen[i] else {
                     continue;
                 };
-                let Some((a_j, r_j)) = chosen[j] else {
-                    continue;
-                };
-                let (Some(e_i), Some(e_j)) = (leader_endpoint(a_i, r_i), leader_endpoint(a_j, r_j))
-                else {
+                let Some((a_j, _, Some(e_j))) = chosen[j] else {
                     continue;
                 };
                 if !segments_properly_cross(a_i, e_i, a_j, e_j) {
@@ -1059,7 +1121,7 @@ fn solve_clean_mrv(
                     if cost_i >= best_pair_cost {
                         continue;
                     }
-                    chosen[i] = Some((a_i, cand_i.rect));
+                    chosen[i] = Some((a_i, cand_i.rect, cand_i.leader_end));
                     for (cj, &cand_j) in items[j].candidates.iter().enumerate().take(16) {
                         if let Some(cost_j) = candidate_interaction_cost(a_j, cand_j, &chosen, j)
                             && cost_i + cost_j + 1e-6 < best_pair_cost
@@ -1072,10 +1134,12 @@ fn solve_clean_mrv(
                 }
 
                 if let Some((new_ci, new_cj)) = best_pair {
+                    let ci_box = items[i].candidates[new_ci];
+                    let cj_box = items[j].candidates[new_cj];
                     chosen_cands[i] = Some(new_ci);
                     chosen_cands[j] = Some(new_cj);
-                    chosen[i] = Some((a_i, items[i].candidates[new_ci].rect));
-                    chosen[j] = Some((a_j, items[j].candidates[new_cj].rect));
+                    chosen[i] = Some((a_i, ci_box.rect, ci_box.leader_end));
+                    chosen[j] = Some((a_j, cj_box.rect, cj_box.leader_end));
                     improved = true;
                 } else {
                     chosen[i] = saved_i;
@@ -1091,13 +1155,13 @@ fn solve_clean_mrv(
     let mut out = Vec::with_capacity(n);
     for (slot_idx, item) in items.iter().enumerate() {
         let ann = &annotations[item.orig_idx];
-        let (_, rect) = chosen[slot_idx]?;
+        let (_, rect, leader_end) = chosen[slot_idx]?;
         out.push(PlacedAnnotation {
             index: item.orig_idx,
             badge: item.badge.clone(),
             anchor: ann.anchor,
             box_rect: rect,
-            leader_end: leader_endpoint(ann.anchor, rect),
+            leader_end,
             title: ann.title.clone(),
             detail: ann.detail.clone(),
             color: ann.color,
@@ -1132,14 +1196,14 @@ fn solve_degraded_backstop(
     order: &[usize],
 ) -> LayoutResult {
     let n = items.len();
-    let mut chosen: Vec<Option<(PxPoint, PxRect)>> = vec![None; n];
+    let mut chosen: Vec<Option<(PxPoint, PxRect, Option<PxPoint>)>> = vec![None; n];
 
     // Greedily keep any clean candidates first so easy badges stay untouched.
     for (slot_idx, item) in items.iter().enumerate() {
         let anchor = annotations[item.orig_idx].anchor;
         for &cand in &item.candidates {
             if candidate_interaction_cost(anchor, cand, &chosen, slot_idx).is_some() {
-                chosen[slot_idx] = Some((anchor, cand.rect));
+                chosen[slot_idx] = Some((anchor, cand.rect, cand.leader_end));
                 break;
             }
         }
@@ -1185,22 +1249,22 @@ fn solve_degraded_backstop(
                     *j != slot_idx
                         && slot
                             .as_ref()
-                            .is_some_and(|(_, r)| r.expand(1.0).intersects(rect))
+                            .is_some_and(|(_, r, _)| r.expand(1.0).intersects(rect))
                 })
                 .count() as f64;
             let obs_hits = obstacles
                 .iter()
                 .filter(|obs| rect_intersects_obstacle(rect, obs, 2.0))
                 .count() as f64;
-            let my_end = leader_endpoint(ann.anchor, rect);
+            let my_end = leader_endpoint(ann.anchor, rect, item.badge_radius);
             let leader_hits = if let Some(e1) = my_end {
                 chosen
                     .iter()
                     .enumerate()
                     .filter(|(j, slot)| {
                         *j != slot_idx
-                            && slot.as_ref().is_some_and(|&(a2, r2)| {
-                                leader_endpoint(a2, r2).is_some_and(|e2| {
+                            && slot.as_ref().is_some_and(|&(a2, _, e2_opt)| {
+                                e2_opt.is_some_and(|e2| {
                                     segments_properly_cross(ann.anchor, e1, a2, e2)
                                 })
                             })
@@ -1216,7 +1280,7 @@ fn solve_degraded_backstop(
                         if j == slot_idx {
                             continue;
                         }
-                        if let Some((_, r2)) = slot
+                        if let Some((_, r2, _)) = slot
                             && segment_intersects_rect(ann.anchor, e1, r2.expand(1.0))
                         {
                             lb_hits += 1;
@@ -1228,8 +1292,7 @@ fn solve_degraded_backstop(
                     if j == slot_idx {
                         continue;
                     }
-                    if let Some(&(a2, r2)) = slot.as_ref()
-                        && let Some(e2) = leader_endpoint(a2, r2)
+                    if let Some(&(a2, _, Some(e2))) = slot.as_ref()
                         && segment_intersects_rect(a2, e2, rect_pad)
                     {
                         lb_hits += 1;
@@ -1246,14 +1309,19 @@ fn solve_degraded_backstop(
                         *j != slot_idx
                             && slot
                                 .as_ref()
-                                .is_some_and(|&(a2, _)| rect_pad.contains_point(a2))
+                                .is_some_and(|&(a2, _, _)| rect_pad.contains_point(a2))
                     })
                     .count() as f64
+            };
+            let self_anchor_hit = if rect.expand(1.0).contains_point(ann.anchor) {
+                1.0
+            } else {
+                0.0
             };
             let dist = ann.anchor.dist(rect.closest_point(ann.anchor));
             let cost = badge_hits * 10_000.0
                 + leader_box_hits * 2_500.0
-                + anchor_hits * 2_500.0
+                + (anchor_hits + self_anchor_hit) * 2_500.0
                 + obs_hits * 500.0
                 + leader_hits * 200.0
                 + dist;
@@ -1262,21 +1330,25 @@ fn solve_degraded_backstop(
                 best_rect = rect;
             }
         }
-        chosen[slot_idx] = Some((ann.anchor, best_rect));
+        chosen[slot_idx] = Some((
+            ann.anchor,
+            best_rect,
+            leader_endpoint(ann.anchor, best_rect, item.badge_radius),
+        ));
     }
 
     let mut placed = Vec::with_capacity(n);
     for (slot_idx, item) in items.iter().enumerate() {
         let ann = &annotations[item.orig_idx];
         let rect = chosen[slot_idx]
-            .map(|(_, r)| r)
+            .map(|(_, r, _)| r)
             .unwrap_or_else(|| clamp_rect_inside(bounds, ann.anchor, item.width, item.height));
         placed.push(PlacedAnnotation {
             index: item.orig_idx,
             badge: item.badge.clone(),
             anchor: ann.anchor,
             box_rect: rect,
-            leader_end: leader_endpoint(ann.anchor, rect),
+            leader_end: leader_endpoint(ann.anchor, rect, item.badge_radius),
             title: ann.title.clone(),
             detail: ann.detail.clone(),
             color: ann.color,
@@ -1292,13 +1364,8 @@ fn solve_degraded_backstop(
     let overlap_count = count_overlaps(&placed, obstacles, 0.0);
     let leader_box_overlaps = count_leader_box_overlaps(&placed, 0.0);
     let leader_crossings = count_leader_crossings(&placed);
-    let tier = if overlap_count == 0 && leader_box_overlaps == 0 {
-        LayoutTier::LetterBadges
-    } else {
-        LayoutTier::DegradedBackstop
-    };
     LayoutResult {
-        tier,
+        tier: LayoutTier::DegradedBackstop,
         placed,
         overlap_count,
         leader_box_overlaps,
@@ -1742,5 +1809,115 @@ mod tests {
         for p in &res.placed {
             assert!(bounds.contains_rect(p.box_rect));
         }
+    }
+
+    #[test]
+    fn arc_obstacles_handles_non_finite_and_multi_turn_sweeps() {
+        let center = PxPoint::new(100.0, 100.0);
+        assert!(arc_obstacles(center, 25.0, 0.0, f64::NAN, 1.5).is_empty());
+        assert!(arc_obstacles(center, 25.0, 0.0, f64::INFINITY, 1.5).is_empty());
+        assert!(arc_obstacles(center, 25.0, f64::NEG_INFINITY, 1.0, 1.5).is_empty());
+        assert!(arc_obstacles(center, 25.0, 0.0, 1.0, -0.5).is_empty());
+
+        let multi = arc_obstacles(center, 25.0, 0.0, 1e12, 1.5);
+        assert_eq!(multi.len(), 36);
+        let neg_multi = arc_obstacles(center, 25.0, 0.5, -10.0 * std::f64::consts::TAU, 1.5);
+        assert_eq!(neg_multi.len(), 36);
+        let quarter = arc_obstacles(center, 25.0, 0.0, std::f64::consts::FRAC_PI_2, 1.5);
+        assert_eq!(quarter.len(), 9);
+    }
+
+    #[test]
+    fn badge_radial_leader_avoids_neighboring_badge_box() {
+        let bounds = PxRect {
+            left: 0.0,
+            top: 0.0,
+            right: 400.0,
+            bottom: 400.0,
+        };
+        let annotations = vec![
+            Annotation {
+                anchor: PxPoint::new(120.0, 120.0),
+                title: "first_item".into(),
+                detail: None,
+                color: "#004488",
+                outward_hint: None,
+            },
+            Annotation {
+                anchor: PxPoint::new(122.0, 120.0),
+                title: "second_item".into(),
+                detail: None,
+                color: "#b84a00",
+                outward_hint: None,
+            },
+        ];
+        let res = layout_badges(bounds, &[], &annotations);
+        assert_eq!(res.tier, LayoutTier::LetterBadges);
+        assert_eq!(res.leader_box_overlaps, 0);
+        assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
+        for p in &res.placed {
+            let letter = p.badge.as_deref().unwrap();
+            let r = badge_circle_radius(letter);
+            let end = p.leader_end.unwrap();
+            let center = p.box_rect.center();
+            assert!(
+                (end.dist(center) - r).abs() < 1e-6,
+                "expected badge leader_end on circle perimeter r={r}, got {:.4}",
+                end.dist(center)
+            );
+            assert!(
+                p.anchor.dist(end) >= 18.0 - 1e-6,
+                "expected badge leader length >= 18 px, got {:.2}",
+                p.anchor.dist(end)
+            );
+        }
+    }
+
+    #[test]
+    fn backstop_never_falsely_promotes_to_tier2_letter_badges() {
+        let bounds = PxRect {
+            left: 375.0,
+            top: 275.0,
+            right: 425.0,
+            bottom: 325.0,
+        };
+        let annotations = vec![Annotation {
+            anchor: PxPoint::new(400.0, 300.0),
+            title: "only_label".into(),
+            detail: None,
+            color: "#111827",
+            outward_hint: None,
+        }];
+        let res = layout_labels(bounds, &[], &annotations);
+        assert_eq!(res.tier, LayoutTier::DegradedBackstop);
+    }
+
+    #[test]
+    fn tiny_bounds_smaller_than_badge_stays_in_degraded_backstop() {
+        let bounds = PxRect {
+            left: 0.0,
+            top: 0.0,
+            right: 10.0,
+            bottom: 10.0,
+        };
+        let annotations = vec![
+            Annotation {
+                anchor: PxPoint::new(5.0, 5.0),
+                title: "alpha".into(),
+                detail: None,
+                color: "#111827",
+                outward_hint: None,
+            },
+            Annotation {
+                anchor: PxPoint::new(5.0, 5.0),
+                title: "beta".into(),
+                detail: None,
+                color: "#004488",
+                outward_hint: None,
+            },
+        ];
+        let res = layout_labels(bounds, &[], &annotations);
+        assert_eq!(res.tier, LayoutTier::DegradedBackstop);
+        assert_eq!(res.placed.len(), 2);
     }
 }

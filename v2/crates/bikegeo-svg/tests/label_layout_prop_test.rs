@@ -3,8 +3,9 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use bikegeo_svg::label_layout::{
-    Annotation, FillMode, LayoutTier, Obstacle, PxPoint, PxRect, count_leader_box_overlaps,
-    count_overlaps, layout_labels,
+    Annotation, FillMode, LayoutResult, LayoutTier, Obstacle, PxPoint, PxRect, Tier1Content,
+    count_leader_box_overlaps, count_overlaps, layout_badges, layout_labels,
+    layout_labels_with_content,
 };
 use proptest::prelude::*;
 
@@ -27,6 +28,15 @@ fn arb_obstacle(bounds: PxRect) -> impl Strategy<Value = Obstacle> {
                 stroke_half_width: 1.5,
                 fill,
             }),
+        (
+            proptest::collection::vec(arb_point(bounds), 3..=6),
+            prop_oneof![Just(FillMode::Hollow), Just(FillMode::Filled)]
+        )
+            .prop_map(|(vertices, fill)| Obstacle::Polygon {
+                vertices,
+                stroke_half_width: 1.5,
+                fill,
+            }),
     ]
 }
 
@@ -39,14 +49,51 @@ fn arb_annotation(bounds: PxRect) -> impl Strategy<Value = Annotation> {
             Just("upper_headset_on_frame".to_string()),
             Just("FrontAxle Δ8.1 mm".to_string()),
         ],
+        prop_oneof![
+            Just(None),
+            Just(Some("axle · (514.5, 44.0) · 0.0°".to_string())),
+            Just(Some("(120.0, 240.0) · 90.0°".to_string())),
+        ],
     )
-        .prop_map(move |(anchor, title)| Annotation {
+        .prop_map(move |(anchor, title, detail)| Annotation {
             anchor,
             title,
-            detail: None,
+            detail,
             color: "#111827",
             outward_hint: Some(bounds.center()),
         })
+}
+
+fn verify_layout_invariants(
+    bounds: PxRect,
+    obstacles: &[Obstacle],
+    annotations: &[Annotation],
+    result: &LayoutResult,
+) -> Result<(), TestCaseError> {
+    prop_assert_eq!(result.placed.len(), annotations.len());
+    for p in &result.placed {
+        prop_assert!(bounds.contains_rect(p.box_rect));
+    }
+    let exact_overlaps = count_overlaps(&result.placed, obstacles, 0.0);
+    let exact_leader_box = count_leader_box_overlaps(&result.placed, 0.0);
+    prop_assert_eq!(result.overlap_count, exact_overlaps);
+    prop_assert_eq!(result.leader_box_overlaps, exact_leader_box);
+    if result.tier != LayoutTier::DegradedBackstop {
+        prop_assert_eq!(result.overlap_count, 0);
+        prop_assert_eq!(result.leader_box_overlaps, 0);
+        let min_leader = match result.tier {
+            LayoutTier::DirectNearby => 22.0 - 1e-6,
+            LayoutTier::LetterBadges => 18.0 - 1e-6,
+            LayoutTier::Empty => 0.0,
+            LayoutTier::DegradedBackstop => unreachable!(),
+        };
+        for placed in &result.placed {
+            let end = placed.leader_end;
+            prop_assert!(end.is_some());
+            prop_assert!(placed.anchor.dist(end.unwrap()) >= min_leader);
+        }
+    }
+    Ok(())
 }
 
 proptest! {
@@ -62,33 +109,27 @@ proptest! {
             arb_annotation(PxRect { left: 80.0, top: 80.0, right: 720.0, bottom: 520.0 }),
             1..12
         ),
+        content_mode in prop_oneof![Just(Tier1Content::TitleOnly), Just(Tier1Content::TitleAndDetail)],
     ) {
         let bounds = PxRect { left: 0.0, top: 0.0, right: 800.0, bottom: 600.0 };
-        let result = layout_labels(bounds, &obstacles, &annotations);
+        let result = layout_labels_with_content(bounds, &obstacles, &annotations, content_mode);
+        verify_layout_invariants(bounds, &obstacles, &annotations, &result)?;
+    }
 
-        prop_assert_eq!(result.placed.len(), annotations.len());
-        for p in &result.placed {
-            prop_assert!(bounds.contains_rect(p.box_rect));
-        }
-        let exact_overlaps = count_overlaps(&result.placed, &obstacles, 0.0);
-        let exact_leader_box = count_leader_box_overlaps(&result.placed, 0.0);
-        prop_assert_eq!(result.overlap_count, exact_overlaps);
-        prop_assert_eq!(result.leader_box_overlaps, exact_leader_box);
-        if result.tier != LayoutTier::DegradedBackstop {
-            prop_assert_eq!(result.overlap_count, 0);
-            prop_assert_eq!(result.leader_box_overlaps, 0);
-            let min_leader = match result.tier {
-                LayoutTier::DirectNearby => 22.0 - 1e-6,
-                LayoutTier::LetterBadges => 18.0 - 1e-6,
-                LayoutTier::Empty => 0.0,
-                LayoutTier::DegradedBackstop => unreachable!(),
-            };
-            for placed in &result.placed {
-                let end = placed.leader_end;
-                prop_assert!(end.is_some());
-                prop_assert!(placed.anchor.dist(end.unwrap()) >= min_leader);
-            }
-        }
+    #[test]
+    fn layout_badges_enforces_clean_invariants_or_degraded_backstop(
+        obstacles in proptest::collection::vec(
+            arb_obstacle(PxRect { left: 40.0, top: 40.0, right: 560.0, bottom: 380.0 }),
+            0..8
+        ),
+        annotations in proptest::collection::vec(
+            arb_annotation(PxRect { left: 70.0, top: 70.0, right: 530.0, bottom: 350.0 }),
+            1..16
+        ),
+    ) {
+        let bounds = PxRect { left: 0.0, top: 0.0, right: 600.0, bottom: 420.0 };
+        let result = layout_badges(bounds, &obstacles, &annotations);
+        verify_layout_invariants(bounds, &obstacles, &annotations, &result)?;
     }
 
     #[test]
@@ -104,15 +145,7 @@ proptest! {
     ) {
         let bounds = PxRect { left: 0.0, top: 0.0, right: 85.0, bottom: 65.0 };
         let result = layout_labels(bounds, &obstacles, &annotations);
-
-        prop_assert_eq!(result.placed.len(), annotations.len());
-        for p in &result.placed {
-            prop_assert!(bounds.contains_rect(p.box_rect));
-        }
-        let exact_overlaps = count_overlaps(&result.placed, &obstacles, 0.0);
-        let exact_leader_box = count_leader_box_overlaps(&result.placed, 0.0);
-        prop_assert_eq!(result.overlap_count, exact_overlaps);
-        prop_assert_eq!(result.leader_box_overlaps, exact_leader_box);
+        verify_layout_invariants(bounds, &obstacles, &annotations, &result)?;
         prop_assert!(matches!(
             result.tier,
             LayoutTier::DirectNearby | LayoutTier::LetterBadges | LayoutTier::DegradedBackstop

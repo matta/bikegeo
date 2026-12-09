@@ -1029,12 +1029,7 @@ fn write_placed_annotations(
     // Draw all leader stubs first, then label pills or badges on top.
     for item in &layout.placed {
         if let Some(end) = item.leader_end {
-            let start = if item.badge.is_some() {
-                item.box_rect.center()
-            } else {
-                end
-            };
-            write_leader_pointer(svg, start, item.anchor, indent);
+            write_leader_pointer(svg, end, item.anchor, indent);
             if item.badge.is_some() {
                 let _ = writeln!(
                     svg,
@@ -1047,7 +1042,7 @@ fn write_placed_annotations(
     for item in &layout.placed {
         let c = item.box_rect.center();
         if let Some(letter) = &item.badge {
-            let r = if letter.len() <= 1 { 9.0 } else { 11.5 };
+            let r = label_layout::badge_circle_radius(letter);
             let _ = writeln!(
                 svg,
                 r##"{indent}<circle cx="{:.2}" cy="{:.2}" r="{r:.1}" fill="{}" stroke="{}" stroke-width="1.8"/>"##,
