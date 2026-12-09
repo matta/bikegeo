@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use bikegeo_core::{
-    BikeLoad, BikeParts, BrpParallelogram, CockpitReach, FeatureName, Point, assemble_bike,
+    BikeLoad, BikeParts, BrpParallelogram, CockpitReach, FeatureName, FitGoals, FitOutcome,
+    LoadState, Point, assemble_bike, assembled_view, bike_sketches, fit, subtree_view,
 };
 use bikegeo_core::{
     BottomBracketSetting, ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve,
@@ -12,16 +13,17 @@ use bikegeo_core::{
 use bikegeo_core::{
     BottomBracketSpec, Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec,
     bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
-    saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
-    upper_headset_features, wheel_features,
+    saddle_features, saddle_sketch, seatpost_clamp_head_features, seatpost_clamp_head_sketch,
+    seatpost_cradle_features, seatpost_cradle_sketch, seatpost_features, seatpost_shaft_features,
+    seatpost_shaft_sketch, stem_features, upper_headset_features, wheel_features,
 };
-use bikegeo_core::{Configuration, JointValue, Load, place};
+use bikegeo_core::{Configuration, JointValue, LinkSketches, Load, place};
 use bikegeo_core::{Connection, FeatureAttachment, PartLink, build_bike_tree, place_on_ground};
 use bikegeo_core::{Deg, Mm};
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
     render_feature_view, render_ground_placement, render_overlay_svg, render_sag_sensitivity_svg,
-    render_tree_placement,
+    render_scene, render_tree_placement,
 };
 
 fn assert_or_update_snapshot(path: &Path, actual: &str) {
@@ -783,4 +785,203 @@ fn concentric_bottom_bracket_feature_view_renders_labels() {
     assert!(!svg.contains("inf"), "SVG contains inf");
     assert!(svg.contains("concentric bottom bracket shell seat"));
     assert!(svg.contains("crank spindle"));
+}
+
+fn fenrir_suspension_bike_parts(catalog: &Catalog, rider_fit: &RiderFit) -> BikeParts {
+    let session = rider_fit.resolve_survey_session(catalog).unwrap();
+    let frame = catalog.frame("otso-fenrir-stainless-rear", "L").unwrap();
+    let fork = catalog.fork("sid_d1_110_sag15").unwrap();
+    let post = catalog
+        .seatpost("redshift_shockstop_pro_drop_best")
+        .unwrap();
+    let stem = catalog
+        .stems
+        .iter()
+        .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
+        .expect("catalog has an 80 mm -6° stem");
+    let upper_headset =
+        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+
+    BikeParts {
+        frame: frame.spec(),
+        bottom_bracket: BottomBracketSpec::concentric(),
+        lower_cup: frame.default_lower_cup().spec(),
+        upper_headset,
+        fork: fork.spec(),
+        rear_wheel: wheel,
+        front_wheel: wheel,
+        seatpost: post.spec(),
+        saddle: catalog.saddle.spec(),
+        stem: stem.spec(),
+        handlebar: session.handlebar.spec(),
+    }
+}
+
+fn fitted_fenrir_configuration(
+    catalog: &Catalog,
+    rider_fit: &RiderFit,
+    assembled: &bikegeo_core::AssembledBike,
+) -> Configuration {
+    let session = rider_fit.resolve_survey_session(catalog).unwrap();
+    let goals = FitGoals {
+        load_state: LoadState::Dynamic,
+        target: session.coupled_anchor,
+        rail_pitch: catalog.defaults.dynamic_rail_pitch,
+        bar_heading: Heading::new(Deg::ZERO),
+        grip_oval: rider_fit.grip_oval,
+        spacer_step: catalog.defaults.spacer_step,
+        eccentric_bb_step: None,
+    };
+    match fit(&assembled.tree, &assembled.dynamic_load, &goals).unwrap() {
+        FitOutcome::Reachable { setups } | FitOutcome::HandsOutOfRange { setups } => {
+            setups[0].configuration.clone()
+        }
+        other => panic!("expected Fenrir 460mm fit configuration, got {other:?}"),
+    }
+}
+
+#[test]
+fn assembled_bike_sketch_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data_dir = workspace_dir.join("data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+    let parts = fenrir_suspension_bike_parts(&catalog, &rider_fit);
+    let assembled = assemble_bike(&parts).unwrap();
+    let sketches = bike_sketches(&parts).unwrap();
+    let config = fitted_fenrir_configuration(&catalog, &rider_fit, &assembled);
+    let placed = place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
+
+    let scene = assembled_view(
+        "Assembled Otso Fenrir L (SID 110 @15% + ShockStop PRO)",
+        "Dynamic load · 460mm balanced fit · part-sketch side view",
+        &placed,
+        &sketches,
+    )
+    .unwrap();
+    let svg = render_scene(&scene);
+    assert!(svg.contains("rear_wheel"));
+    assert!(svg.contains("fork_lowers"));
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/assembled_bike_sketch.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn subtree_rear_saddle_sketch_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let post = catalog
+        .seatpost("redshift_shockstop_pro_drop_best")
+        .unwrap();
+    let saddle = catalog.saddle;
+
+    let tree = build_bike_tree(
+        vec![
+            PartLink::new(
+                "seatpost_shaft",
+                seatpost_shaft_features(&post.spec()).unwrap(),
+            )
+            .unwrap(),
+            PartLink::new(
+                "seatpost_cradle",
+                seatpost_cradle_features(&post.spec()).unwrap(),
+            )
+            .unwrap(),
+            PartLink::new("clamp_head", seatpost_clamp_head_features(&post.spec())).unwrap(),
+            PartLink::new("saddle", saddle_features(&saddle.spec())).unwrap(),
+        ],
+        vec![
+            Connection::new(
+                "post_sag",
+                FeatureAttachment {
+                    link: "seatpost_shaft".into(),
+                    feature: FeatureName::SeatpostLinkageBase,
+                },
+                FeatureAttachment {
+                    link: "seatpost_cradle".into(),
+                    feature: FeatureName::SeatpostLinkageSlider,
+                },
+            )
+            .unwrap(),
+            Connection::new(
+                "saddle_tilt",
+                FeatureAttachment {
+                    link: "seatpost_cradle".into(),
+                    feature: FeatureName::SeatpostCradle,
+                },
+                FeatureAttachment {
+                    link: "clamp_head".into(),
+                    feature: FeatureName::SaddleClampHeadPivot,
+                },
+            )
+            .unwrap(),
+            Connection::new(
+                "rail_offset",
+                FeatureAttachment {
+                    link: "clamp_head".into(),
+                    feature: FeatureName::SaddleRailClamp,
+                },
+                FeatureAttachment {
+                    link: "saddle".into(),
+                    feature: FeatureName::SaddleRails,
+                },
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+
+    let sketches = LinkSketches::from_entries([
+        (
+            "seatpost_shaft".into(),
+            seatpost_shaft_sketch(&post.spec()).unwrap(),
+        ),
+        (
+            "seatpost_cradle".into(),
+            seatpost_cradle_sketch(&post.spec()).unwrap(),
+        ),
+        (
+            "clamp_head".into(),
+            seatpost_clamp_head_sketch(&post.spec()),
+        ),
+        ("saddle".into(), saddle_sketch(&saddle.spec())),
+    ])
+    .unwrap();
+
+    let config = Configuration::new(vec![
+        (
+            "saddle_tilt".into(),
+            JointValue::Angle(Deg::from_const(-10.0)),
+        ),
+        (
+            "rail_offset".into(),
+            JointValue::Distance(Mm::from_const(6.0)),
+        ),
+    ])
+    .unwrap();
+    let load = Load::new(vec![(
+        "post_sag".into(),
+        JointValue::Distance(post.spec().sag_distance().unwrap()),
+    )])
+    .unwrap();
+    let placement = place(&tree, &config, &load).unwrap();
+
+    let scene = subtree_view(
+        "Rear Saddle Sub-tree (ShockStop PRO + Clamp + SQlab 610)",
+        "Base: seatpost_shaft · dynamic sag applied · tilt = -10° · rail_offset = +6 mm",
+        &tree,
+        &placement,
+        &sketches,
+    )
+    .unwrap();
+    let svg = render_scene(&scene);
+    assert!(svg.contains("post_sag"));
+    assert!(svg.contains("rail_offset"));
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/subtree_rear_saddle_sketch.svg"),
+        &svg,
+    );
 }

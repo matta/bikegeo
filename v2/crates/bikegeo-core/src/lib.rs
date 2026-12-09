@@ -79,4 +79,4 @@ pub use scene::{
 };
 pub use sketch::{LinkSketches, PartSketch, Shape, StyleRole};
 pub use units::{BrpAngle, Deg, Mm, SagPct};
-pub use view::{LayerStyle, Scene, SceneLabel, SceneLayer};
+pub use view::{LayerStyle, Scene, SceneLabel, SceneLayer, assembled_view, subtree_view};

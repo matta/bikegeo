@@ -3,10 +3,12 @@
 //! [`Scene`] and its layers are plain, serialization-friendly world-space
 //! drawing values decoupled from any particular chart layout or SVG renderer.
 
+use crate::assembly::GroundPlacement;
 use crate::error::BikeError;
-use crate::geometry::{Heading, Point, Vector, World};
-use crate::sketch::{Shape, StyleRole};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
+use crate::sketch::{LinkSketches, Shape, StyleRole};
 use crate::units::{Deg, Mm};
+use kinematics::{Placement, Tree};
 
 /// Visual style hints attached to a [`SceneLayer`].
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -143,6 +145,216 @@ impl Scene {
     }
 }
 
+fn require_link_sketches<'a, Data>(
+    tree: &Tree<Data>,
+    sketches: &'a LinkSketches,
+) -> Result<Vec<(&'a crate::sketch::PartSketch, usize, String)>, BikeError> {
+    let mut resolved = Vec::with_capacity(tree.links().len());
+    for (idx, link) in tree.links().iter().enumerate() {
+        let sketch = sketches.get(link.name()).ok_or_else(|| {
+            BikeError::InvalidInput(format!("missing sketch for link {}", link.name()))
+        })?;
+        resolved.push((sketch, idx, link.name().to_owned()));
+    }
+    Ok(resolved)
+}
+
+fn joint_attachment_points<Data, Space>(
+    tree: &Tree<Data>,
+    joint: &kinematics::Joint,
+    link_tf: impl Fn(&str) -> Result<Transform<PartLocal, Space>, BikeError>,
+) -> Result<(Point<Space>, Point<Space>), BikeError> {
+    let parent_link = tree.link(&joint.parent().link).ok_or_else(|| {
+        BikeError::InvalidInput(format!(
+            "joint {} names missing parent link {}",
+            joint.name(),
+            joint.parent().link
+        ))
+    })?;
+    let child_link = tree.link(&joint.child().link).ok_or_else(|| {
+        BikeError::InvalidInput(format!(
+            "joint {} names missing child link {}",
+            joint.name(),
+            joint.child().link
+        ))
+    })?;
+    let parent_frame = parent_link.frame(&joint.parent().frame).ok_or_else(|| {
+        BikeError::InvalidInput(format!(
+            "joint {} names missing parent frame {}.{}",
+            joint.name(),
+            joint.parent().link,
+            joint.parent().frame
+        ))
+    })?;
+    let child_frame = child_link.frame(&joint.child().frame).ok_or_else(|| {
+        BikeError::InvalidInput(format!(
+            "joint {} names missing child frame {}.{}",
+            joint.name(),
+            joint.child().link,
+            joint.child().frame
+        ))
+    })?;
+    let p_pt = link_tf(&joint.parent().link)?.apply_point(parent_frame.pose().origin());
+    let c_pt = link_tf(&joint.child().link)?.apply_point(child_frame.pose().origin());
+    Ok((p_pt, c_pt))
+}
+
+fn build_joints_layer<Data>(
+    tree: &Tree<Data>,
+    label_joints: bool,
+    link_tf: impl Fn(&str) -> Result<Transform<PartLocal, World>, BikeError>,
+) -> Result<SceneLayer, BikeError> {
+    let mut shapes = Vec::new();
+    for joint in tree.joints() {
+        let (p_pt, c_pt) = joint_attachment_points(tree, joint, &link_tf)?;
+        let label = if label_joints {
+            Some(joint.name().to_owned())
+        } else {
+            None
+        };
+        shapes.push(Shape::Marker {
+            point: p_pt,
+            label,
+            role: StyleRole::Joint,
+        });
+        if p_pt.distance_to(c_pt) > Mm::from_const(0.5) {
+            shapes.push(Shape::Segment {
+                start: p_pt,
+                end: c_pt,
+                role: StyleRole::Guide,
+            });
+            shapes.push(Shape::Marker {
+                point: c_pt,
+                label: None,
+                role: StyleRole::Joint,
+            });
+        }
+    }
+    Ok(SceneLayer {
+        name: "joints".into(),
+        legend_label: None,
+        style: LayerStyle::neutral(),
+        shapes,
+        labels: Vec::new(),
+    })
+}
+
+/// Builds a full-bicycle [`Scene`] from a [`GroundPlacement`] and its part [`LinkSketches`].
+///
+/// Includes a `"ground"` layer with the ground line and tire contacts, one layer
+/// per link in tree order, and a `"joints"` layer marking kinematic attachments
+/// and prismatic slide offsets.
+///
+/// # Errors
+///
+/// Returns [`BikeError::InvalidInput`] if any link in `placement.tree()` is missing
+/// from `sketches` or `placement`.
+pub fn assembled_view(
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    placement: &GroundPlacement,
+    sketches: &LinkSketches,
+) -> Result<Scene, BikeError> {
+    let tree = placement.tree();
+    let link_entries = require_link_sketches(tree, sketches)?;
+    let rear_contact = placement.rear_tire_contact().point();
+    let front_contact = placement.front_tire_contact().point();
+    let ground_y = rear_contact.y();
+    let pad = Mm::from_const(120.0);
+    let ground_left = rear_contact.x().min(front_contact.x()).checked_sub(pad)?;
+    let ground_right = rear_contact.x().max(front_contact.x()).checked_add(pad)?;
+
+    let mut layers = Vec::with_capacity(link_entries.len() + 2);
+    layers.push(SceneLayer {
+        name: "ground".into(),
+        legend_label: None,
+        style: LayerStyle::neutral(),
+        shapes: vec![
+            Shape::Segment {
+                start: Point::new(ground_left, ground_y),
+                end: Point::new(ground_right, ground_y),
+                role: StyleRole::Ground,
+            },
+            Shape::Marker {
+                point: rear_contact,
+                label: None,
+                role: StyleRole::Ground,
+            },
+            Shape::Marker {
+                point: front_contact,
+                label: None,
+                role: StyleRole::Ground,
+            },
+        ],
+        labels: Vec::new(),
+    });
+
+    for (sketch, idx, name) in link_entries {
+        let tf = placement.link_in_world(&name).ok_or_else(|| {
+            BikeError::InvalidInput(format!("link {name} is missing from placement"))
+        })?;
+        layers.push(SceneLayer {
+            name: name.clone(),
+            legend_label: Some(name),
+            style: LayerStyle::solid(idx),
+            shapes: sketch.transform(tf),
+            labels: Vec::new(),
+        });
+    }
+
+    let joints_layer = build_joints_layer(tree, false, |link| {
+        placement.link_in_world(link).ok_or_else(|| {
+            BikeError::InvalidInput(format!("link {link} is missing from placement"))
+        })
+    })?;
+    layers.push(joints_layer);
+
+    Ok(Scene::new(title, subtitle, layers))
+}
+
+/// Builds a [`Scene`] for any placed sub-tree in its base link's coordinate frame.
+///
+/// # Errors
+///
+/// Returns [`BikeError::InvalidInput`] if any link in `tree` is missing from
+/// `sketches` or `placement`.
+pub fn subtree_view<Data>(
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    tree: &Tree<Data>,
+    placement: &Placement,
+    sketches: &LinkSketches,
+) -> Result<Scene, BikeError> {
+    let link_entries = require_link_sketches(tree, sketches)?;
+    let base_to_view = Transform::<PartLocal, World>::from_origin_pose(Pose::at_origin());
+    let mut layers = Vec::with_capacity(link_entries.len() + 1);
+
+    for (sketch, idx, name) in link_entries {
+        let link_in_base = placement.link_in_base(&name).ok_or_else(|| {
+            BikeError::InvalidInput(format!("link {name} is missing from placement"))
+        })?;
+        layers.push(SceneLayer {
+            name: name.clone(),
+            legend_label: Some(name),
+            style: LayerStyle::solid(idx),
+            shapes: sketch.transform(link_in_base.compose(base_to_view)),
+            labels: Vec::new(),
+        });
+    }
+
+    let joints_layer = build_joints_layer(tree, true, |link| {
+        placement
+            .link_in_base(link)
+            .map(|tf| tf.compose(base_to_view))
+            .ok_or_else(|| {
+                BikeError::InvalidInput(format!("link {link} is missing from placement"))
+            })
+    })?;
+    layers.push(joints_layer);
+
+    Ok(Scene::new(title, subtitle, layers))
+}
+
 #[derive(Default)]
 struct BoundsAcc {
     bounds: Option<(f64, f64, f64, f64)>,
@@ -271,5 +483,150 @@ mod tests {
         assert!((min.y().value() - (10.0 * 45.0_f64.to_radians().sin())).abs() < 1e-9);
         assert!((max.x().value() - (100.0 + 10.0 * 45.0_f64.to_radians().cos())).abs() < 1e-9);
         assert!((max.y().value() - 50.0).abs() < 1e-9);
+    }
+
+    fn sample_bike_parts() -> crate::BikeParts {
+        use crate::parts::{
+            BottomBracketSpec, ForkSpec, FrameChart, FrameSpec, HandlebarSpec, LowerBore,
+            LowerCupSpec, LowerCupStandard, ReachDimension, SaddleMeasurements, SaddleSpec,
+            SeatTubeDimension, SeatpostSpec, Steerer, StemSpec, UpperHeadsetSpec, WheelSpec,
+        };
+        use crate::units::SagPct;
+
+        let frame = FrameSpec::new(FrameChart {
+            reach: ReachDimension::Reach(Mm::from_const(426.2)),
+            stack: Mm::from_const(643.2),
+            head_tube_angle: Deg::from_const(67.84),
+            seat_tube_angle: Deg::from_const(74.84),
+            head_tube_length: Mm::from_const(140.0),
+            seat_tube: SeatTubeDimension::Length(Mm::from_const(490.0)),
+            bb_drop: Mm::from_const(72.0),
+            chainstay: Mm::from_const(450.0),
+            lower_bore: LowerBore::Pressed44,
+            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
+                .unwrap(),
+            max_post_insertion: Some(Mm::from_const(290.0)),
+            min_frame_insertion: Mm::ZERO,
+        })
+        .unwrap();
+        let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
+        crate::BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.chart().default_lower_cup,
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(40.0))
+                .unwrap(),
+            fork: ForkSpec::suspension(
+                Mm::from_const(514.5),
+                Mm::from_const(44.0),
+                Mm::from_const(110.0),
+                SagPct::new(15.0).unwrap(),
+                Steerer::Tapered,
+            )
+            .unwrap(),
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: SeatpostSpec::linkage(
+                Mm::from_const(350.0),
+                Mm::from_const(100.0),
+                Mm::from_const(260.0),
+                Mm::from_const(7.0),
+                Mm::from_const(44.0),
+                Mm::from_const(-4.3),
+                Mm::from_const(5.5),
+            )
+            .unwrap(),
+            saddle: SaddleSpec::new(SaddleMeasurements {
+                rail_center_to_brp: Mm::from_const(20.0),
+                rail_center_to_sit_bones: Mm::from_const(-47.0),
+                rail_to_brp_height: Mm::from_const(37.25),
+                sit_bones_elevation: Mm::from_const(12.75),
+                rail_length: Mm::from_const(60.0),
+                nose_x: Mm::from_const(148.0),
+                tail_x: Mm::from_const(-127.0),
+                level_rail_pitch: Deg::from_const(5.0),
+            })
+            .unwrap(),
+            stem: StemSpec::new(
+                Mm::from_const(40.0),
+                Mm::from_const(80.0),
+                Deg::from_const(-6.0),
+            )
+            .unwrap(),
+            handlebar: HandlebarSpec::new(Vector::new(Mm::from_const(-58.0), Mm::from_const(36.0)))
+                .unwrap(),
+        }
+    }
+
+    fn neutral_config(tree: &Tree<crate::FeatureKind>) -> kinematics::Configuration {
+        let mut entries = Vec::new();
+        for joint in tree.joints() {
+            if joint.role() != Some(kinematics::JointRole::Active) {
+                continue;
+            }
+            let val = match joint.motion() {
+                kinematics::JointMotion::Prismatic { min, max, .. } => {
+                    kinematics::JointValue::Distance(
+                        Mm::try_new((min.value() + max.value()) / 2.0).unwrap(),
+                    )
+                }
+                kinematics::JointMotion::Revolute { .. } => {
+                    kinematics::JointValue::Angle(Deg::ZERO)
+                }
+                kinematics::JointMotion::Fixed => continue,
+            };
+            entries.push((joint.name().to_owned(), val));
+        }
+        kinematics::Configuration::new(entries).unwrap()
+    }
+
+    #[test]
+    fn assembled_view_covers_every_link_and_rejects_missing_sketches() {
+        let parts = sample_bike_parts();
+        let assembled = crate::assemble_bike(&parts).unwrap();
+        let sketches = crate::bike_sketches(&parts).unwrap();
+        let config = neutral_config(&assembled.tree);
+        let placed =
+            crate::place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
+
+        let scene = assembled_view("Test Bike", "dynamic", &placed, &sketches).unwrap();
+        assert_eq!(scene.layers.len(), assembled.tree.links().len() + 2);
+        assert_eq!(scene.layers[0].name, "ground");
+        assert_eq!(scene.layers.last().unwrap().name, "joints");
+        assert!(scene.layers[0].shapes.iter().any(|s| matches!(
+            s,
+            Shape::Marker { point, role: StyleRole::Ground, .. }
+                if *point == placed.rear_tire_contact().point()
+        )));
+
+        let partial = LinkSketches::new();
+        assert!(matches!(
+            assembled_view("Missing", "err", &placed, &partial),
+            Err(BikeError::InvalidInput(_))
+        ));
+    }
+
+    #[test]
+    fn subtree_view_covers_every_link_and_rejects_missing_sketches() {
+        let parts = sample_bike_parts();
+        let assembled = crate::assemble_bike(&parts).unwrap();
+        let sketches = crate::bike_sketches(&parts).unwrap();
+        let config = neutral_config(&assembled.tree);
+        let load = match &assembled.dynamic_load {
+            crate::BikeLoad::Dynamic(l) => l.clone(),
+            crate::BikeLoad::Static => unreachable!(),
+        };
+        let placed = kinematics::place(&assembled.tree, &config, &load).unwrap();
+
+        let scene =
+            subtree_view("Subtree", "base frame", &assembled.tree, &placed, &sketches).unwrap();
+        assert_eq!(scene.layers.len(), assembled.tree.links().len() + 1);
+        assert_eq!(scene.layers.last().unwrap().name, "joints");
+
+        let partial = LinkSketches::new();
+        assert!(matches!(
+            subtree_view("Missing", "err", &assembled.tree, &placed, &partial),
+            Err(BikeError::InvalidInput(_))
+        ));
     }
 }
