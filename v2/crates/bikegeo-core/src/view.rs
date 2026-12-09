@@ -5,13 +5,14 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use crate::assembly::GroundPlacement;
+use crate::assembly::{BikeLoad, GroundPlacement, find_unique_feature_link, place_on_ground};
 use crate::error::BikeError;
-use crate::features::FeatureKind;
+use crate::features::{FeatureKind, FeatureName};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
+use crate::load_state::LoadState;
 use crate::sketch::{LinkSketches, Shape, StyleRole};
 use crate::units::{Deg, Mm};
-use kinematics::{Placement, Tree};
+use kinematics::{Configuration, JointMotion, JointRole, JointValue, Placement, Tree};
 
 /// Visual style hints attached to a [`SceneLayer`].
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -567,6 +568,354 @@ pub fn exploded_view(
     Ok(Scene::new(title, subtitle, layers))
 }
 
+/// One ground placement included in [`placement_overlay_view`].
+#[derive(Clone, Debug)]
+pub struct PlacementOverlayEntry<'a> {
+    /// Legend label identifying this placement in the overlay.
+    pub label: String,
+    /// Ground placement to draw.
+    pub placement: &'a GroundPlacement,
+    /// Style applied across every link of this placement.
+    pub style: LayerStyle,
+}
+
+/// Overlays multiple [`GroundPlacement`]s of the same kinematic tree on a shared canvas.
+///
+/// Each entry becomes one [`SceneLayer`] containing all its links and ground line,
+/// followed by a `"highlights"` layer plotting `highlight_features` across entries
+/// and marking first-to-last displacements larger than `0.1 mm`.
+///
+/// # Errors
+///
+/// Returns [`BikeError::InvalidInput`] if `entries` is empty, if entries use
+/// different kinematic trees, or if any link sketch or highlighted feature is missing.
+pub fn placement_overlay_view(
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    sketches: &LinkSketches,
+    entries: &[PlacementOverlayEntry<'_>],
+    highlight_features: &[FeatureName],
+) -> Result<Scene, BikeError> {
+    let first_entry = entries
+        .first()
+        .ok_or_else(|| BikeError::InvalidInput("overlay requires at least one placement".into()))?;
+    let tree = first_entry.placement.tree();
+    let link_entries = require_link_sketches(tree, sketches)?;
+
+    for entry in entries.iter().skip(1) {
+        if entry.placement.tree() != tree {
+            return Err(BikeError::InvalidInput(
+                "overlay placements must share the same kinematic tree".into(),
+            ));
+        }
+    }
+
+    let mut layers = Vec::with_capacity(entries.len() + 1);
+    let pad = Mm::from_const(100.0);
+    for (idx, entry) in entries.iter().enumerate() {
+        let mut shapes = Vec::new();
+        let rear_contact = entry.placement.rear_tire_contact().point();
+        let front_contact = entry.placement.front_tire_contact().point();
+        let ground_y = rear_contact.y();
+        shapes.push(Shape::Segment {
+            start: Point::new(
+                rear_contact.x().min(front_contact.x()).checked_sub(pad)?,
+                ground_y,
+            ),
+            end: Point::new(
+                rear_contact.x().max(front_contact.x()).checked_add(pad)?,
+                ground_y,
+            ),
+            role: StyleRole::Ground,
+        });
+        for (sketch, _, name) in &link_entries {
+            let tf = entry.placement.link_in_world(name).ok_or_else(|| {
+                BikeError::InvalidInput(format!("link {name} is missing from placement"))
+            })?;
+            shapes.extend(sketch.transform(tf));
+        }
+        layers.push(SceneLayer {
+            name: format!("overlay_{idx}"),
+            legend_label: Some(entry.label.clone()),
+            style: entry.style,
+            shapes,
+            labels: Vec::new(),
+        });
+    }
+
+    if !highlight_features.is_empty() {
+        let mut shapes = Vec::new();
+        let mut labels = Vec::new();
+        for &feature in highlight_features {
+            let link = find_unique_feature_link(tree, feature)?;
+            let mut pts = Vec::with_capacity(entries.len());
+            for entry in entries {
+                let pt = entry.placement.feature_point(link, feature)?.point();
+                pts.push(pt);
+                shapes.push(Shape::Marker {
+                    point: pt,
+                    label: None,
+                    role: StyleRole::Highlight,
+                });
+            }
+            if let (Some(&first), Some(&last)) = (pts.first(), pts.last()) {
+                let delta = first.distance_to(last);
+                if delta > Mm::from_const(0.1) {
+                    shapes.push(Shape::Segment {
+                        start: first,
+                        end: last,
+                        role: StyleRole::Highlight,
+                    });
+                    let mid = first + (last - first).scale(0.5);
+                    labels.push(SceneLabel {
+                        point: mid,
+                        text: format!("{feature:?} Δ{:.1} mm", delta.value()),
+                        role: StyleRole::Highlight,
+                    });
+                } else {
+                    labels.push(SceneLabel {
+                        point: first,
+                        text: format!("{feature:?}"),
+                        role: StyleRole::Highlight,
+                    });
+                }
+            }
+        }
+        layers.push(SceneLayer {
+            name: "highlights".into(),
+            legend_label: None,
+            style: LayerStyle::neutral(),
+            shapes,
+            labels,
+        });
+    }
+
+    Ok(Scene::new(title, subtitle, layers))
+}
+
+/// Overlays a bicycle's [`LoadState::Static`] and [`LoadState::Dynamic`] placements.
+///
+/// Highlights the sag-induced displacement of [`FeatureName::FrontAxle`],
+/// [`FeatureName::Brp`], and [`FeatureName::HandGrip`].
+///
+/// # Errors
+///
+/// Returns [`BikeError::LoadStateMismatch`] if `static_placement` is not static
+/// or `dynamic_placement` is not dynamic, or [`BikeError::InvalidInput`] if
+/// the placements do not share a tree or sketches are missing.
+pub fn static_dynamic_overlay(
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    static_placement: &GroundPlacement,
+    dynamic_placement: &GroundPlacement,
+    sketches: &LinkSketches,
+) -> Result<Scene, BikeError> {
+    if static_placement.load_state() != LoadState::Static {
+        return Err(BikeError::LoadStateMismatch {
+            expected: LoadState::Static,
+            actual: static_placement.load_state(),
+        });
+    }
+    if dynamic_placement.load_state() != LoadState::Dynamic {
+        return Err(BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: dynamic_placement.load_state(),
+        });
+    }
+    placement_overlay_view(
+        title,
+        subtitle,
+        sketches,
+        &[
+            PlacementOverlayEntry {
+                label: "Static (unloaded)".into(),
+                placement: static_placement,
+                style: LayerStyle::ghost(0),
+            },
+            PlacementOverlayEntry {
+                label: "Dynamic (seated sag)".into(),
+                placement: dynamic_placement,
+                style: LayerStyle::solid(1),
+            },
+        ],
+        &[
+            FeatureName::FrontAxle,
+            FeatureName::Brp,
+            FeatureName::HandGrip,
+        ],
+    )
+}
+
+fn configuration_with_bb_angle(
+    tree: &Tree<FeatureKind>,
+    base_config: &Configuration,
+    bb_angle: Deg,
+) -> Result<Configuration, BikeError> {
+    let mut entries = Vec::new();
+    for joint in tree.joints() {
+        if joint.role() != Some(JointRole::Active) {
+            continue;
+        }
+        let value = if joint.name() == "bottom_bracket" {
+            JointValue::Angle(bb_angle)
+        } else {
+            base_config.get(joint.name()).ok_or_else(|| {
+                BikeError::InvalidInput(format!(
+                    "base configuration is missing active joint {}",
+                    joint.name()
+                ))
+            })?
+        };
+        entries.push((joint.name().to_owned(), value));
+    }
+    Ok(Configuration::new(entries)?)
+}
+
+/// Overlays an eccentric-BB bicycle at its minimum and maximum adjustment limits,
+/// together with the crank spindle's circular orbit and midpoint marker.
+///
+/// # Errors
+///
+/// Returns [`BikeError::InvalidInput`] if `tree` has no bounded `"bottom_bracket"`
+/// revolute joint, if the spindle has zero eccentric offset, if `base_config` is
+/// missing an active joint, or if any link sketch is missing.
+pub fn eccentric_bb_range_overlay(
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    tree: &Tree<FeatureKind>,
+    load: &BikeLoad,
+    base_config: &Configuration,
+    sketches: &LinkSketches,
+) -> Result<Scene, BikeError> {
+    let bb_joint = tree
+        .joints()
+        .iter()
+        .find(|j| j.name() == "bottom_bracket")
+        .ok_or_else(|| {
+            BikeError::InvalidInput(
+                "eccentric bottom bracket overlay requires a bottom_bracket joint".into(),
+            )
+        })?;
+    let (min_deg, max_deg) = match bb_joint.motion() {
+        JointMotion::Revolute {
+            limits: Some(limits),
+        } => limits,
+        _ => {
+            return Err(BikeError::InvalidInput(
+                "eccentric bottom bracket overlay requires a bounded bottom_bracket revolute joint"
+                    .into(),
+            ));
+        }
+    };
+
+    let spindle_link = find_unique_feature_link(tree, FeatureName::BbSpindle)?;
+    let shell_seat_link = find_unique_feature_link(tree, FeatureName::BbShellSeat)?;
+    if spindle_link != shell_seat_link {
+        return Err(BikeError::InvalidInput(
+            "BbShellSeat and BbSpindle must reside on the same bottom bracket link".into(),
+        ));
+    }
+    let seat_origin = tree
+        .link(shell_seat_link)
+        .and_then(|l| {
+            l.frame(crate::assembly::feature_frame_name(
+                FeatureName::BbShellSeat,
+            ))
+        })
+        .ok_or_else(|| BikeError::InvalidInput("missing BbShellSeat frame".into()))?
+        .pose()
+        .origin();
+    let spindle_origin = tree
+        .link(spindle_link)
+        .and_then(|l| l.frame(crate::assembly::feature_frame_name(FeatureName::BbSpindle)))
+        .ok_or_else(|| BikeError::InvalidInput("missing BbSpindle frame".into()))?
+        .pose()
+        .origin();
+    let spindle_offset = seat_origin.distance_to(spindle_origin);
+    if spindle_offset <= Mm::ZERO {
+        return Err(BikeError::InvalidInput(
+            "eccentric bottom bracket overlay requires positive spindle offset".into(),
+        ));
+    }
+
+    let mid_deg = Deg::try_new((min_deg.value() + max_deg.value()) / 2.0)?;
+    let cfg_min = configuration_with_bb_angle(tree, base_config, min_deg)?;
+    let cfg_mid = configuration_with_bb_angle(tree, base_config, mid_deg)?;
+    let cfg_max = configuration_with_bb_angle(tree, base_config, max_deg)?;
+
+    let placed_min = place_on_ground(tree, &cfg_min, load)?;
+    let placed_mid = place_on_ground(tree, &cfg_mid, load)?;
+    let placed_max = place_on_ground(tree, &cfg_max, load)?;
+
+    let mut scene = placement_overlay_view(
+        title,
+        subtitle,
+        sketches,
+        &[
+            PlacementOverlayEntry {
+                label: format!("EBB min ({:.0}°)", min_deg.value()),
+                placement: &placed_min,
+                style: LayerStyle::ghost(0),
+            },
+            PlacementOverlayEntry {
+                label: format!("EBB max ({:.0}°)", max_deg.value()),
+                placement: &placed_max,
+                style: LayerStyle::solid(1),
+            },
+        ],
+        &[FeatureName::BbSpindle],
+    )?;
+
+    let frame_link = find_unique_feature_link(tree, FeatureName::BbShell)?;
+    let bb_shell_pose = placed_min.feature_pose(frame_link, FeatureName::BbShell)?;
+    let p_min = placed_min
+        .feature_point(spindle_link, FeatureName::BbSpindle)?
+        .point();
+    let p_mid = placed_mid
+        .feature_point(spindle_link, FeatureName::BbSpindle)?
+        .point();
+    let p_max = placed_max
+        .feature_point(spindle_link, FeatureName::BbSpindle)?
+        .point();
+
+    let sweep = max_deg.checked_sub(min_deg)?;
+    scene.layers.push(SceneLayer {
+        name: "spindle_orbit".into(),
+        legend_label: Some(format!(
+            "Spindle orbit (r = {:.1} mm)",
+            spindle_offset.value()
+        )),
+        style: LayerStyle::neutral(),
+        shapes: vec![
+            Shape::Arc {
+                center: bb_shell_pose.origin(),
+                radius: spindle_offset,
+                start_angle: bb_shell_pose.heading().turn(min_deg).deg(),
+                sweep_angle: sweep,
+                role: StyleRole::Reference,
+            },
+            Shape::Marker {
+                point: p_min,
+                label: Some(format!("min {:.0}°", min_deg.value())),
+                role: StyleRole::Highlight,
+            },
+            Shape::Marker {
+                point: p_mid,
+                label: Some(format!("mid {:.0}°", mid_deg.value())),
+                role: StyleRole::Highlight,
+            },
+            Shape::Marker {
+                point: p_max,
+                label: Some(format!("max {:.0}°", max_deg.value())),
+                role: StyleRole::Highlight,
+            },
+        ],
+        labels: Vec::new(),
+    });
+
+    Ok(scene)
+}
+
 #[derive(Default)]
 struct BoundsAcc {
     bounds: Option<(f64, f64, f64, f64)>,
@@ -930,5 +1279,104 @@ mod tests {
         };
         assert!((rw_custom.x().value() - (rw_zero.x().value() - sep.value())).abs() < 1e-9);
         assert!((rw_custom.y().value() - rw_zero.y().value()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn static_dynamic_overlay_enforces_load_states() {
+        let parts = sample_bike_parts();
+        let assembled = crate::assemble_bike(&parts).unwrap();
+        let sketches = crate::bike_sketches(&parts).unwrap();
+        let config = neutral_config(&assembled.tree);
+        let placed_static = place_on_ground(&assembled.tree, &config, &BikeLoad::Static).unwrap();
+        let placed_dynamic =
+            place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
+
+        assert!(matches!(
+            static_dynamic_overlay("Bad", "swapped", &placed_dynamic, &placed_static, &sketches),
+            Err(BikeError::LoadStateMismatch { .. })
+        ));
+        assert!(matches!(
+            static_dynamic_overlay(
+                "Bad",
+                "both static",
+                &placed_static,
+                &placed_static,
+                &sketches
+            ),
+            Err(BikeError::LoadStateMismatch { .. })
+        ));
+
+        let scene = static_dynamic_overlay(
+            "Static vs Dynamic",
+            "sag comparison",
+            &placed_static,
+            &placed_dynamic,
+            &sketches,
+        )
+        .unwrap();
+        assert!(scene.layers.iter().any(|l| l.name == "highlights"));
+    }
+
+    #[test]
+    fn eccentric_bb_range_overlay_rejects_concentric_and_places_spindle_on_orbit() {
+        let conc_parts = sample_bike_parts();
+        let conc_assembled = crate::assemble_bike(&conc_parts).unwrap();
+        let conc_sketches = crate::bike_sketches(&conc_parts).unwrap();
+        let conc_cfg = neutral_config(&conc_assembled.tree);
+        assert!(matches!(
+            eccentric_bb_range_overlay(
+                "Concentric",
+                "should fail",
+                &conc_assembled.tree,
+                &conc_assembled.dynamic_load,
+                &conc_cfg,
+                &conc_sketches,
+            ),
+            Err(BikeError::InvalidInput(_))
+        ));
+
+        let mut ecc_parts = sample_bike_parts();
+        let offset = Mm::from_const(8.5);
+        ecc_parts.bottom_bracket = crate::BottomBracketSpec::eccentric(
+            offset,
+            Deg::from_const(-90.0),
+            Deg::from_const(90.0),
+        )
+        .unwrap();
+        let ecc_assembled = crate::assemble_bike(&ecc_parts).unwrap();
+        let ecc_sketches = crate::bike_sketches(&ecc_parts).unwrap();
+        let ecc_cfg = neutral_config(&ecc_assembled.tree);
+        let scene = eccentric_bb_range_overlay(
+            "EBB Range",
+            "-90 to +90 deg",
+            &ecc_assembled.tree,
+            &ecc_assembled.dynamic_load,
+            &ecc_cfg,
+            &ecc_sketches,
+        )
+        .unwrap();
+        let orbit_layer = scene
+            .layers
+            .iter()
+            .find(|l| l.name == "spindle_orbit")
+            .unwrap();
+        let placed =
+            place_on_ground(&ecc_assembled.tree, &ecc_cfg, &ecc_assembled.dynamic_load).unwrap();
+        let bb_shell = placed
+            .feature_point("frame", FeatureName::BbShell)
+            .unwrap()
+            .point();
+        let marker_count = orbit_layer
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Marker { point, .. } => Some(*point),
+                _ => None,
+            })
+            .inspect(|pt| {
+                assert!((pt.distance_to(bb_shell).value() - offset.value()).abs() < 1e-9);
+            })
+            .count();
+        assert_eq!(marker_count, 3);
     }
 }

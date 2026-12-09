@@ -4,8 +4,8 @@ use std::path::Path;
 
 use bikegeo_core::{
     BikeLoad, BikeParts, BrpParallelogram, CockpitReach, ExplodeOptions, FeatureName, FitGoals,
-    FitOutcome, LoadState, Point, assemble_bike, assembled_view, bike_sketches, exploded_view, fit,
-    subtree_view,
+    FitOutcome, LoadState, Point, assemble_bike, assembled_view, bike_sketches,
+    eccentric_bb_range_overlay, exploded_view, fit, static_dynamic_overlay, subtree_view,
 };
 use bikegeo_core::{
     BottomBracketSetting, ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve,
@@ -1012,6 +1012,113 @@ fn exploded_bike_sketch_snapshot() {
     assert!(svg.contains("fork_sag"));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/exploded_bike_sketch.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn static_vs_dynamic_overlay_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data_dir = workspace_dir.join("data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+    let parts = fenrir_suspension_bike_parts(&catalog, &rider_fit);
+    let assembled = assemble_bike(&parts).unwrap();
+    let sketches = bike_sketches(&parts).unwrap();
+    let config = fitted_fenrir_configuration(&catalog, &rider_fit, &assembled);
+
+    let placed_static = place_on_ground(&assembled.tree, &config, &BikeLoad::Static).unwrap();
+    let placed_dynamic =
+        place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
+
+    let scene = static_dynamic_overlay(
+        "Static vs. Dynamic Placement (Otso Fenrir L, SID 110 @15% + ShockStop PRO)",
+        "Dashed blue: Static (unloaded) · Solid orange: Dynamic (seated sag) · Delta markers in red",
+        &placed_static,
+        &placed_dynamic,
+        &sketches,
+    )
+    .unwrap();
+    let svg = render_scene(&scene);
+    assert!(svg.contains("Static (unloaded)"));
+    assert!(svg.contains("Dynamic (seated sag)"));
+    assert!(svg.contains("FrontAxle"));
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/static_vs_dynamic_overlay.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn eccentric_bb_range_overlay_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data_dir = workspace_dir.join("data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
+    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let fork = catalog.fork("sid_d1_100_sag15").unwrap();
+    let post = catalog.seatpost("redshift_shockstop_pro").unwrap();
+    let stem = catalog
+        .stems
+        .iter()
+        .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
+        .expect("catalog has an 80 mm -6° stem");
+    let upper_headset =
+        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+
+    let parts = BikeParts {
+        frame: frame.spec(),
+        bottom_bracket: BottomBracketSpec::eccentric(
+            Mm::from_const(8.5),
+            Deg::from_const(-90.0),
+            Deg::from_const(90.0),
+        )
+        .unwrap(),
+        lower_cup: frame.default_lower_cup().spec(),
+        upper_headset,
+        fork: fork.spec(),
+        rear_wheel: wheel,
+        front_wheel: wheel,
+        seatpost: post.spec(),
+        saddle: catalog.saddle.spec(),
+        stem: stem.spec(),
+        handlebar: session.handlebar.spec(),
+    };
+    let assembled = assemble_bike(&parts).unwrap();
+    let sketches = bike_sketches(&parts).unwrap();
+
+    let mut config_entries = Vec::new();
+    for joint in assembled.tree.joints() {
+        if joint.role() != Some(bikegeo_core::JointRole::Active) {
+            continue;
+        }
+        let val = match joint.name() {
+            "seat_insertion" => JointValue::Distance(Mm::from_const(135.0)),
+            "saddle_tilt" | "bar_clamp" | "bottom_bracket" => JointValue::Angle(Deg::ZERO),
+            "rail_offset" | "stem_spacers" => JointValue::Distance(Mm::ZERO),
+            other => panic!("unexpected active joint {other}"),
+        };
+        config_entries.push((joint.name().to_owned(), val));
+    }
+    let base_config = Configuration::new(config_entries).unwrap();
+
+    let scene = eccentric_bb_range_overlay(
+        "Eccentric Bottom Bracket Range Limits (Seven Rev 2, 8.5 mm offset)",
+        "Dynamic load · -90° to +90° adjustment arc around BB shell",
+        &assembled.tree,
+        &assembled.dynamic_load,
+        &base_config,
+        &sketches,
+    )
+    .unwrap();
+    let svg = render_scene(&scene);
+    assert!(svg.contains("EBB min (-90°)"));
+    assert!(svg.contains("EBB max (90°)"));
+    assert!(svg.contains("Spindle orbit"));
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/eccentric_bb_range_overlay.svg"),
         &svg,
     );
 }

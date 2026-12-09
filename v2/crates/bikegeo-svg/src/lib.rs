@@ -1782,12 +1782,14 @@ pub fn render_scene(scene: &Scene) -> String {
     let _ = writeln!(svg, "  </g>");
 
     // Axis ticks outside the plot border.
+    let format_tick = |v: f64| -> f64 { if v.abs() < 1e-9 { 0.0 } else { v } };
     let mut gx = (vis_min_x / grid_step).ceil() * grid_step;
     while gx <= vis_max_x + 1e-6 {
         let (sx, _) = vp.px_xy(gx, 0.0);
+        let tick = format_tick(gx);
         let _ = writeln!(
             svg,
-            r##"  <text x="{sx:.2}" y="{:.2}" text-anchor="middle" font-size="10" fill="{}">{gx:.0}</text>"##,
+            r##"  <text x="{sx:.2}" y="{:.2}" text-anchor="middle" font-size="10" fill="{}">{tick:.0}</text>"##,
             PLOT_Y0 + PLOT_H + 15.0,
             colors::STROKE_SECONDARY
         );
@@ -1796,9 +1798,10 @@ pub fn render_scene(scene: &Scene) -> String {
     let mut gy = (vis_min_y / grid_step).ceil() * grid_step;
     while gy <= vis_max_y + 1e-6 {
         let (_, sy) = vp.px_xy(0.0, gy);
+        let tick = format_tick(gy);
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="10" fill="{}">{gy:.0}</text>"##,
+            r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="10" fill="{}">{tick:.0}</text>"##,
             PLOT_X0 - 6.0,
             sy + 3.5,
             colors::STROKE_SECONDARY

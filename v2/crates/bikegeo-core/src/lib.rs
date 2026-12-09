@@ -80,6 +80,7 @@ pub use scene::{
 pub use sketch::{LinkSketches, PartSketch, Shape, StyleRole};
 pub use units::{BrpAngle, Deg, Mm, SagPct};
 pub use view::{
-    ExplodeOptions, LayerStyle, Scene, SceneLabel, SceneLayer, assembled_view, exploded_view,
-    subtree_view,
+    ExplodeOptions, LayerStyle, PlacementOverlayEntry, Scene, SceneLabel, SceneLayer,
+    assembled_view, eccentric_bb_range_overlay, exploded_view, placement_overlay_view,
+    static_dynamic_overlay, subtree_view,
 };
