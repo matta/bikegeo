@@ -454,10 +454,10 @@ pub fn exploded_view(
     }
 
     let mut offsets: BTreeMap<&str, Vector<World>> = BTreeMap::new();
+    let mut parent_joint_by_child: BTreeMap<&str, &str> = BTreeMap::new();
     offsets.insert(tree.base_name(), Vector::new(Mm::ZERO, Mm::ZERO));
     let mut queue = VecDeque::from([tree.base_name()]);
     let mut guide_shapes = Vec::new();
-    let mut guide_labels = Vec::new();
 
     while let Some(parent_name) = queue.pop_front() {
         let parent_offset = offsets[parent_name];
@@ -506,6 +506,7 @@ pub fn exploded_view(
                 });
             let child_offset = parent_offset + Vector::along(dir, options.separation);
             offsets.insert(child_name, child_offset);
+            parent_joint_by_child.insert(child_name, joint.name());
             queue.push_back(child_name);
 
             let p_exploded = parent_pose_world.origin() + parent_offset;
@@ -526,12 +527,6 @@ pub fn exploded_view(
                     label: None,
                     role: StyleRole::Joint,
                 });
-                let mid = p_exploded + (c_exploded - p_exploded).scale(0.5);
-                guide_labels.push(SceneLabel {
-                    point: mid,
-                    text: joint.name().to_owned(),
-                    role: StyleRole::Guide,
-                });
             }
         }
     }
@@ -548,9 +543,13 @@ pub fn exploded_view(
             Point::origin() + offset,
             Heading::new(Deg::ZERO),
         ));
+        let legend_label = match parent_joint_by_child.get(name.as_str()) {
+            Some(joint_name) => format!("{name} ({joint_name})"),
+            None => format!("{name} (base)"),
+        };
         layers.push(SceneLayer {
-            name: name.clone(),
-            legend_label: Some(name),
+            name,
+            legend_label: Some(legend_label),
             style: LayerStyle::solid(idx),
             shapes: sketch.transform(link_in_world.compose(shift)),
             labels: Vec::new(),
@@ -562,7 +561,7 @@ pub fn exploded_view(
         legend_label: None,
         style: LayerStyle::neutral(),
         shapes: guide_shapes,
-        labels: guide_labels,
+        labels: Vec::new(),
     });
 
     Ok(Scene::new(title, subtitle, layers))

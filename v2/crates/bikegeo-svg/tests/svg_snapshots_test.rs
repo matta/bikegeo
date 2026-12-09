@@ -23,8 +23,8 @@ use bikegeo_core::{Connection, FeatureAttachment, PartLink, build_bike_tree, pla
 use bikegeo_core::{Deg, Mm};
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
-    render_feature_view, render_ground_placement, render_overlay_svg, render_sag_sensitivity_svg,
-    render_scene, render_tree_placement,
+    LayoutTier, render_feature_view, render_ground_placement, render_overlay_svg,
+    render_sag_sensitivity_svg, render_scene_with_layout, render_tree_placement,
 };
 
 fn assert_or_update_snapshot(path: &Path, actual: &str) {
@@ -862,7 +862,9 @@ fn assembled_bike_sketch_snapshot() {
         &sketches,
     )
     .unwrap();
-    let svg = render_scene(&scene);
+    let (svg, report) = render_scene_with_layout(&scene);
+    assert_eq!(report.overlap_count, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("rear_wheel"));
     assert!(svg.contains("fork_lowers"));
     assert_or_update_snapshot(
@@ -979,7 +981,9 @@ fn subtree_rear_saddle_sketch_snapshot() {
         &sketches,
     )
     .unwrap();
-    let svg = render_scene(&scene);
+    let (svg, report) = render_scene_with_layout(&scene);
+    assert_eq!(report.overlap_count, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("post_sag"));
     assert!(svg.contains("rail_offset"));
     assert_or_update_snapshot(
@@ -1008,7 +1012,9 @@ fn exploded_bike_sketch_snapshot() {
         &ExplodeOptions::new(Mm::from_const(65.0)).unwrap(),
     )
     .unwrap();
-    let svg = render_scene(&scene);
+    let (svg, report) = render_scene_with_layout(&scene);
+    assert_eq!(report.overlap_count, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("seat_insertion"));
     assert!(svg.contains("fork_sag"));
     assert_or_update_snapshot(
@@ -1040,7 +1046,9 @@ fn static_vs_dynamic_overlay_snapshot() {
         &sketches,
     )
     .unwrap();
-    let svg = render_scene(&scene);
+    let (svg, report) = render_scene_with_layout(&scene);
+    assert_eq!(report.overlap_count, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("Static (unloaded)"));
     assert!(svg.contains("Dynamic (seated sag)"));
     assert!(svg.contains("FrontAxle"));
@@ -1114,7 +1122,9 @@ fn eccentric_bb_range_overlay_snapshot() {
         &sketches,
     )
     .unwrap();
-    let svg = render_scene(&scene);
+    let (svg, report) = render_scene_with_layout(&scene);
+    assert_eq!(report.overlap_count, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("EBB min (-90°)"));
     assert!(svg.contains("EBB max (90°)"));
     assert!(svg.contains("Spindle orbit"));

@@ -6,6 +6,10 @@ pub mod label_layout;
 
 pub use label_layout::LayoutTier;
 
+use label_layout::{
+    Annotation, FillMode, LayoutResult, Obstacle, PxPoint, PxRect, arc_obstacles, layout_badges,
+    layout_labels,
+};
 use std::fmt::Write;
 
 use bikegeo_core::GroundPlacement;
@@ -1482,27 +1486,213 @@ fn format_stroke_attrs(color: &str, width: f64, opacity: f64, dash: Option<&str>
     attrs
 }
 
-/// Renders a generic 2D [`Scene`] to a deterministic, self-contained SVG string.
-///
-/// When the scene contains marker or layer labels, reserves a dedicated
-/// right-hand callout column connected by subtle leader lines so text never
-/// overwrites the physical drawing geometry.
-pub fn render_scene(scene: &Scene) -> String {
-    const WIDTH: f64 = 1060.0;
-    const HEIGHT: f64 = 700.0;
-    const PLOT_X0: f64 = 56.0;
-    const PLOT_Y0: f64 = 74.0;
-    const FULL_PLOT_W: f64 = 964.0;
-    const CALLOUT_PLOT_W: f64 = 684.0;
-    const PLOT_H: f64 = 516.0;
+/// Summary of automated label placement for one rendered [`Scene`].
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct LayoutReport {
+    /// Placement tier chosen for the diagram.
+    pub tier: LayoutTier,
+    /// Number of placed annotations (excluding bottom color legend entries).
+    pub annotation_count: usize,
+    /// Total label-label and label-obstacle intersections (`0` outside Tier 4).
+    pub overlap_count: usize,
+    /// Number of pairwise leader-line crossings.
+    pub leader_crossings: usize,
+}
 
-    struct SceneCallout<'a> {
-        world_point: Point<World>,
-        text: &'a str,
-        color: &'static str,
+fn representative_world_anchor(shapes: &[Shape<World>]) -> Option<Point<World>> {
+    // Prefer the top of a wheel tire so wheel labels sit near open air above/around the tire.
+    for shape in shapes {
+        if let Shape::Circle {
+            center,
+            radius,
+            role: StyleRole::Tire,
+        } = shape
+            && let Ok(y) = center.y().checked_add(*radius)
+        {
+            return Some(Point::new(center.x(), y));
+        }
     }
-    let mut raw_callouts: Vec<SceneCallout<'_>> = Vec::new();
+
+    // Otherwise anchor at the midpoint of the longest primary outline segment or polyline edge.
+    let mut best_seg: Option<(f64, Point<World>)> = None;
+    let mut consider_seg = |a: Point<World>, b: Point<World>| {
+        let len = a.distance_to(b).value();
+        let mid = a + (b - a).scale(0.5);
+        if best_seg.is_none_or(|(best_len, _)| len > best_len) {
+            best_seg = Some((len, mid));
+        }
+    };
+    for shape in shapes {
+        match shape {
+            Shape::Segment {
+                start,
+                end,
+                role: StyleRole::PrimaryOutline,
+            } => consider_seg(*start, *end),
+            Shape::Polyline {
+                points,
+                role: StyleRole::PrimaryOutline,
+            } => {
+                for pair in points.windows(2) {
+                    consider_seg(pair[0], pair[1]);
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some((_, mid)) = best_seg {
+        return Some(mid);
+    }
+
+    // Fall back to polygon centroid, circle/arc center, marker, or any segment.
+    for shape in shapes {
+        match shape {
+            Shape::Polygon { points, .. } if !points.is_empty() => {
+                let n = points.len() as f64;
+                let sx: f64 = points.iter().map(|p| p.x().value()).sum();
+                let sy: f64 = points.iter().map(|p| p.y().value()).sum();
+                if let (Ok(mx), Ok(my)) = (Mm::try_new(sx / n), Mm::try_new(sy / n)) {
+                    return Some(Point::new(mx, my));
+                }
+            }
+            Shape::Circle { center, .. } | Shape::Arc { center, .. } => return Some(*center),
+            Shape::Marker { point, .. } => return Some(*point),
+            Shape::Segment { start, end, .. } => return Some(*start + (*end - *start).scale(0.5)),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn collect_scene_obstacles(scene: &Scene, vp: &Viewport) -> Vec<Obstacle> {
+    let px_pt = |pt: Point<World>| -> PxPoint {
+        let (x, y) = vp.px(pt);
+        PxPoint::new(x, y)
+    };
+    let mut obstacles = Vec::new();
     for layer in &scene.layers {
+        for shape in &layer.shapes {
+            match shape {
+                Shape::Segment { start, end, role } => {
+                    let (_, width, _, _) = scene_stroke(*role, layer.style);
+                    obstacles.push(Obstacle::Segment {
+                        a: px_pt(*start),
+                        b: px_pt(*end),
+                        half_width: width / 2.0,
+                    });
+                }
+                Shape::Polyline { points, role } if points.len() >= 2 => {
+                    let (_, width, _, _) = scene_stroke(*role, layer.style);
+                    for pair in points.windows(2) {
+                        obstacles.push(Obstacle::Segment {
+                            a: px_pt(pair[0]),
+                            b: px_pt(pair[1]),
+                            half_width: width / 2.0,
+                        });
+                    }
+                }
+                Shape::Polygon { points, role } if points.len() >= 3 => {
+                    let (_, width, _, _) = scene_stroke(*role, layer.style);
+                    obstacles.push(Obstacle::Polygon {
+                        vertices: points.iter().map(|&p| px_pt(p)).collect(),
+                        stroke_half_width: width / 2.0,
+                        fill: FillMode::Filled,
+                    });
+                }
+                Shape::Circle {
+                    center,
+                    radius,
+                    role,
+                } => {
+                    let (_, width, _, _) = scene_stroke(*role, layer.style);
+                    obstacles.push(Obstacle::Circle {
+                        center: px_pt(*center),
+                        radius: radius.value().abs() * vp.scale,
+                        stroke_half_width: width / 2.0,
+                        fill: FillMode::Hollow,
+                    });
+                }
+                Shape::Arc {
+                    center,
+                    radius,
+                    start_angle,
+                    sweep_angle,
+                    role,
+                } => {
+                    let (_, width, _, _) = scene_stroke(*role, layer.style);
+                    let r_px = radius.value().abs() * vp.scale;
+                    let sweep = sweep_angle.value();
+                    if sweep.abs() >= 360.0 - 1e-6 {
+                        obstacles.push(Obstacle::Circle {
+                            center: px_pt(*center),
+                            radius: r_px,
+                            stroke_half_width: width / 2.0,
+                            fill: FillMode::Hollow,
+                        });
+                    } else {
+                        obstacles.extend(arc_obstacles(
+                            px_pt(*center),
+                            r_px,
+                            -start_angle.value().to_radians(),
+                            -sweep.to_radians(),
+                            width / 2.0,
+                        ));
+                    }
+                }
+                Shape::Marker { point, .. } => {
+                    obstacles.push(Obstacle::Circle {
+                        center: px_pt(*point),
+                        radius: 4.0,
+                        stroke_half_width: 0.0,
+                        fill: FillMode::Filled,
+                    });
+                }
+                Shape::Polyline { .. } | Shape::Polygon { .. } => {}
+            }
+        }
+    }
+    obstacles
+}
+
+fn normalize_zero(v: f64) -> f64 {
+    if v.abs() < 1e-9 { 0.0 } else { v }
+}
+
+fn build_scene_annotations(
+    scene: &Scene,
+    vp: &Viewport,
+    promote_legend_layers: bool,
+) -> Vec<Annotation> {
+    let px_pt = |pt: Point<World>| -> PxPoint {
+        let (x, y) = vp.px(pt);
+        PxPoint::new(x, y)
+    };
+    let drawing_center = scene.bounds().map(|(min_pt, max_pt)| {
+        let cx = (min_pt.x().value() + max_pt.x().value()) / 2.0;
+        let cy = (min_pt.y().value() + max_pt.y().value()) / 2.0;
+        let (px, py) = vp.px_xy(cx, cy);
+        PxPoint::new(px, py)
+    });
+
+    let mut annotations = Vec::new();
+    for layer in &scene.layers {
+        if promote_legend_layers
+            && let Some(legend) = &layer.legend_label
+            && let Some(world_anchor) = representative_world_anchor(&layer.shapes)
+        {
+            let color = layer
+                .style
+                .series_index
+                .map(palette_color)
+                .unwrap_or(colors::INK_PRIMARY);
+            annotations.push(Annotation {
+                anchor: px_pt(world_anchor),
+                title: legend.clone(),
+                detail: None,
+                color,
+                outward_hint: drawing_center,
+            });
+        }
         for shape in &layer.shapes {
             if let Shape::Marker {
                 point,
@@ -1511,31 +1701,65 @@ pub fn render_scene(scene: &Scene) -> String {
             } = shape
             {
                 let (color, _, _, _) = scene_stroke(*role, layer.style);
-                raw_callouts.push(SceneCallout {
-                    world_point: *point,
-                    text: text.as_str(),
+                let detail = Some(format!(
+                    "({:.1}, {:.1}) mm",
+                    normalize_zero(point.x().value()),
+                    normalize_zero(point.y().value())
+                ));
+                annotations.push(Annotation {
+                    anchor: px_pt(*point),
+                    title: text.clone(),
+                    detail,
                     color,
+                    outward_hint: drawing_center,
                 });
             }
         }
         for label in &layer.labels {
             let (color, _, _, _) = scene_stroke(label.role, layer.style);
-            raw_callouts.push(SceneCallout {
-                world_point: label.point,
-                text: label.text.as_str(),
+            let detail = Some(format!(
+                "({:.1}, {:.1}) mm",
+                normalize_zero(label.point.x().value()),
+                normalize_zero(label.point.y().value())
+            ));
+            annotations.push(Annotation {
+                anchor: px_pt(label.point),
+                title: label.text.clone(),
+                detail,
                 color,
+                outward_hint: drawing_center,
             });
         }
     }
+    annotations
+}
 
-    let has_callouts = !raw_callouts.is_empty();
-    let plot_w = if has_callouts {
-        CALLOUT_PLOT_W
-    } else {
-        FULL_PLOT_W
-    };
-    let divider_x = PLOT_X0 + plot_w + 14.0;
-    let callout_x = PLOT_X0 + plot_w + 28.0;
+/// Renders a generic 2D [`Scene`] to a deterministic, self-contained SVG string.
+///
+/// Uses the shared geometry-aware 4-tier [`label_layout`] engine to place all
+/// labels nearby without overlapping physical geometry (Tier 1), switching to
+/// compact lettered badges (`A`–`Z`) plus a right-hand Key (Tier 2) when local
+/// space around tight clusters or many parts saturates.
+pub fn render_scene(scene: &Scene) -> String {
+    render_scene_with_layout(scene).0
+}
+
+/// Renders a generic 2D [`Scene`] and returns the resulting [`LayoutReport`].
+pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
+    const WIDTH: f64 = 1060.0;
+    const HEIGHT: f64 = 700.0;
+    const PLOT_X0: f64 = 56.0;
+    const PLOT_Y0: f64 = 74.0;
+    const FULL_PLOT_W: f64 = 964.0;
+    const KEY_PLOT_W: f64 = 704.0;
+    const PLOT_H: f64 = 516.0;
+
+    let legend_count = scene
+        .layers
+        .iter()
+        .filter(|layer| layer.legend_label.is_some())
+        .count();
+    let promote_legend_layers = legend_count > colors::PALETTE.len();
 
     let (min_x, max_x, min_y, max_y) = match scene.bounds() {
         Some((min_pt, max_pt)) => {
@@ -1544,12 +1768,52 @@ pub fn render_scene(scene: &Scene) -> String {
             let ly = min_pt.y().value();
             let hy = max_pt.y().value();
             let span = (hx - lx).max(hy - ly).max(20.0);
-            let pad = (span * 0.06).max(20.0);
+            let pad = (span * 0.08).max(24.0);
             (lx - pad, hx + pad, ly - pad, hy + pad)
         }
         None => (-100.0, 100.0, -100.0, 100.0),
     };
-    let vp = Viewport::from_bounds(PLOT_X0, PLOT_Y0, plot_w, PLOT_H, min_x, max_x, min_y, max_y);
+
+    let full_vp = Viewport::from_bounds(
+        PLOT_X0,
+        PLOT_Y0,
+        FULL_PLOT_W,
+        PLOT_H,
+        min_x,
+        max_x,
+        min_y,
+        max_y,
+    );
+    let full_bounds = PxRect {
+        left: PLOT_X0 + 4.0,
+        top: PLOT_Y0 + 4.0,
+        right: PLOT_X0 + FULL_PLOT_W - 4.0,
+        bottom: PLOT_Y0 + PLOT_H - 4.0,
+    };
+    let full_obstacles = collect_scene_obstacles(scene, &full_vp);
+    let full_annotations = build_scene_annotations(scene, &full_vp, promote_legend_layers);
+    let full_layout = layout_labels(full_bounds, &full_obstacles, &full_annotations);
+
+    let (plot_w, vp, layout): (f64, Viewport, LayoutResult) = if matches!(
+        full_layout.tier,
+        LayoutTier::Empty | LayoutTier::DirectNearby
+    ) {
+        (FULL_PLOT_W, full_vp, full_layout)
+    } else {
+        let narrow_vp = Viewport::from_bounds(
+            PLOT_X0, PLOT_Y0, KEY_PLOT_W, PLOT_H, min_x, max_x, min_y, max_y,
+        );
+        let narrow_bounds = PxRect {
+            left: PLOT_X0 + 4.0,
+            top: PLOT_Y0 + 4.0,
+            right: PLOT_X0 + KEY_PLOT_W - 4.0,
+            bottom: PLOT_Y0 + PLOT_H - 4.0,
+        };
+        let narrow_obstacles = collect_scene_obstacles(scene, &narrow_vp);
+        let narrow_annotations = build_scene_annotations(scene, &narrow_vp, promote_legend_layers);
+        let narrow_layout = layout_badges(narrow_bounds, &narrow_obstacles, &narrow_annotations);
+        (KEY_PLOT_W, narrow_vp, narrow_layout)
+    };
 
     let mut svg = String::with_capacity(12_288);
     let _ = writeln!(
@@ -1594,7 +1858,6 @@ pub fn render_scene(scene: &Scene) -> String {
     let vis_max_y = vp.world_cy + (vp.h / 2.0) / vp.scale;
     let grid_step = nice_grid_step((vis_max_x - vis_min_x).max(vis_max_y - vis_min_y));
 
-    // Background gridlines & origin axes clipped to the plot box.
     let _ = writeln!(svg, r##"  <g clip-path="url(#scene-clip)">"##);
     let mut gx = (vis_min_x / grid_step).ceil() * grid_step;
     while gx <= vis_max_x + 1e-6 {
@@ -1634,83 +1897,7 @@ pub fn render_scene(scene: &Scene) -> String {
             colors::AXIS_Y
         );
     }
-    let _ = writeln!(svg, "  </g>");
 
-    // Order callouts top-to-bottom (rightmost first on ties) and pack their rows in
-    // the right-hand column so leader lines stay untangled and sit behind geometry.
-    struct PlacedCallout<'a> {
-        px: f64,
-        py: f64,
-        world_point: Point<World>,
-        text: &'a str,
-        color: &'static str,
-    }
-    let mut callouts: Vec<PlacedCallout<'_>> = raw_callouts
-        .into_iter()
-        .map(|c| {
-            let (px, py) = vp.px(c.world_point);
-            PlacedCallout {
-                px,
-                py,
-                world_point: c.world_point,
-                text: c.text,
-                color: c.color,
-            }
-        })
-        .collect();
-    callouts.sort_by(|a, b| a.py.total_cmp(&b.py).then_with(|| b.px.total_cmp(&a.px)));
-
-    let two_line_callouts = callouts.len() <= 15;
-    let mut row_ys: Vec<f64> = Vec::with_capacity(callouts.len());
-    if has_callouts {
-        let _ = writeln!(
-            svg,
-            r##"  <line x1="{divider_x:.2}" y1="{PLOT_Y0:.2}" x2="{divider_x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
-            PLOT_Y0 + PLOT_H,
-            colors::GRID_LINE
-        );
-        let ideal_gap = if two_line_callouts { 30.0 } else { 16.0 };
-        let max_even_gap = if callouts.len() > 1 {
-            (PLOT_H - 24.0) / ((callouts.len() - 1) as f64)
-        } else {
-            ideal_gap
-        };
-        let min_gap = ideal_gap.min(max_even_gap);
-        let top_bound = PLOT_Y0 + 16.0;
-        let bottom_bound = PLOT_Y0 + PLOT_H - if two_line_callouts { 18.0 } else { 8.0 };
-
-        for c in &callouts {
-            row_ys.push(c.py.clamp(top_bound, bottom_bound));
-        }
-        for i in 1..row_ys.len() {
-            row_ys[i] = row_ys[i].max(row_ys[i - 1] + min_gap);
-        }
-        if let Some(&last_y) = row_ys.last()
-            && last_y > bottom_bound
-        {
-            if let Some(last) = row_ys.last_mut() {
-                *last = bottom_bound;
-            }
-            for i in (0..row_ys.len().saturating_sub(1)).rev() {
-                row_ys[i] = row_ys[i].min(row_ys[i + 1] - min_gap);
-            }
-        }
-
-        let elbow_x = PLOT_X0 + plot_w + 8.0;
-        for (c, &row_y) in callouts.iter().zip(row_ys.iter()) {
-            let _ = writeln!(
-                svg,
-                r##"  <polyline points="{:.2},{:.2} {elbow_x:.2},{row_y:.2} {:.2},{row_y:.2}" fill="none" stroke="{}" stroke-width="1"/>"##,
-                c.px,
-                c.py,
-                callout_x - 8.0,
-                colors::LEADER_LINE
-            );
-        }
-    }
-
-    // Draw all physical shapes on top of gridlines and leader lines, clipped to the plot box.
-    let _ = writeln!(svg, r##"  <g clip-path="url(#scene-clip)">"##);
     for layer in &scene.layers {
         for shape in &layer.shapes {
             match shape {
@@ -1854,45 +2041,119 @@ pub fn render_scene(scene: &Scene) -> String {
             colors::INK_MUTED
         );
     }
-    let _ = writeln!(svg, "  </g>");
 
-    // Render the dedicated right-hand callout text column (zero overlap with geometry).
-    let format_tick = |v: f64| -> f64 { if v.abs() < 1e-9 { 0.0 } else { v } };
-    for (c, &row_y) in callouts.iter().zip(row_ys.iter()) {
-        let dot_r = if two_line_callouts { 3.2 } else { 2.8 };
-        let cx_mm = format_tick(c.world_point.x().value());
-        let cy_mm = format_tick(c.world_point.y().value());
-        let _ = writeln!(
-            svg,
-            r##"  <circle cx="{:.2}" cy="{row_y:.2}" r="{dot_r:.1}" fill="{}"/>"##,
-            callout_x - 4.0,
-            c.color
-        );
-        if two_line_callouts {
+    // Draw solved on-diagram labels or badges and short leader stubs inside the plot clip.
+    for item in &layout.placed {
+        if let Some(end) = item.leader_end {
             let _ = writeln!(
                 svg,
-                r##"  <text x="{:.2}" y="{:.2}" font-size="11" font-weight="600" fill="{}">{}</text>"##,
-                callout_x + 4.0,
-                row_y + 3.0,
-                c.color,
-                escape_xml(c.text)
+                r##"    <line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.1"/>"##,
+                item.anchor.x,
+                item.anchor.y,
+                end.x,
+                end.y,
+                colors::STROKE_SECONDARY
+            );
+            if item.badge.is_some() {
+                let _ = writeln!(
+                    svg,
+                    r##"    <circle cx="{:.2}" cy="{:.2}" r="2.2" fill="{}"/>"##,
+                    item.anchor.x, item.anchor.y, item.color
+                );
+            }
+        }
+        let c = item.box_rect.center();
+        if let Some(letter) = &item.badge {
+            let r = if letter.len() <= 1 { 9.0 } else { 11.5 };
+            let _ = writeln!(
+                svg,
+                r##"    <circle cx="{:.2}" cy="{:.2}" r="{r:.1}" fill="{}" stroke="{}" stroke-width="1.8"/>"##,
+                c.x,
+                c.y,
+                colors::CANVAS_BG,
+                item.color
             );
             let _ = writeln!(
                 svg,
-                r##"  <text x="{:.2}" y="{:.2}" font-size="10" fill="{}">({cx_mm:.1}, {cy_mm:.1}) mm</text>"##,
-                callout_x + 4.0,
-                row_y + 15.0,
-                colors::INK_MUTED,
+                r##"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="10.5" font-weight="700" fill="{}">{}</text>"##,
+                c.x,
+                c.y + 3.6,
+                item.color,
+                escape_xml(letter)
             );
         } else {
-            let detail = format!("{} · ({cx_mm:.1}, {cy_mm:.1})", c.text);
             let _ = writeln!(
                 svg,
-                r##"  <text x="{:.2}" y="{:.2}" font-size="10.5" font-weight="600" fill="{}">{}</text>"##,
-                callout_x + 4.0,
-                row_y + 3.5,
-                c.color,
-                escape_xml(&detail)
+                r##"    <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="3" fill="{}" fill-opacity="0.90" stroke="{}" stroke-width="0.8"/>"##,
+                item.box_rect.left,
+                item.box_rect.top,
+                item.box_rect.width(),
+                item.box_rect.height(),
+                colors::CANVAS_BG,
+                colors::BORDER
+            );
+            let _ = writeln!(
+                svg,
+                r##"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11" font-weight="600" fill="{}">{}</text>"##,
+                c.x,
+                c.y + 3.8,
+                item.color,
+                escape_xml(&item.title)
+            );
+        }
+    }
+    let _ = writeln!(svg, "  </g>");
+
+    // Render the Key column when Tier 2 / Tier 4 letter badges are active.
+    if matches!(
+        layout.tier,
+        LayoutTier::LetterBadges | LayoutTier::DegradedBackstop
+    ) {
+        let divider_x = PLOT_X0 + plot_w + 14.0;
+        let key_x = PLOT_X0 + plot_w + 26.0;
+        let _ = writeln!(
+            svg,
+            r##"  <line x1="{divider_x:.2}" y1="{PLOT_Y0:.2}" x2="{divider_x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
+            PLOT_Y0 + PLOT_H,
+            colors::GRID_LINE
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{key_x:.2}" y="{:.2}" font-size="12" font-weight="700" fill="{}">Key</text>"##,
+            PLOT_Y0 + 14.0,
+            colors::INK_PRIMARY
+        );
+        let n_items = layout.placed.len().max(1) as f64;
+        let row_step = ((PLOT_H - 36.0) / n_items).min(28.0);
+        for (idx, item) in layout.placed.iter().enumerate() {
+            let row_y = PLOT_Y0 + 36.0 + (idx as f64) * row_step;
+            let letter = item.badge.as_deref().unwrap_or("?");
+            let _ = writeln!(
+                svg,
+                r##"  <circle cx="{:.2}" cy="{:.2}" r="8.2" fill="{}" stroke="{}" stroke-width="1.6"/>"##,
+                key_x + 8.0,
+                row_y - 3.5,
+                colors::CANVAS_BG,
+                item.color
+            );
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="9.5" font-weight="700" fill="{}">{}</text>"##,
+                key_x + 8.0,
+                row_y,
+                item.color,
+                escape_xml(letter)
+            );
+            let entry = match &item.detail {
+                Some(d) => format!("{} · {d}", item.title),
+                None => item.title.clone(),
+            };
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{row_y:.2}" font-size="10.5" fill="{}">{}</text>"##,
+                key_x + 24.0,
+                colors::INK_BODY,
+                escape_xml(&entry)
             );
         }
     }
@@ -1901,7 +2162,7 @@ pub fn render_scene(scene: &Scene) -> String {
     let mut gx = (vis_min_x / grid_step).ceil() * grid_step;
     while gx <= vis_max_x + 1e-6 {
         let (sx, _) = vp.px_xy(gx, 0.0);
-        let tick = format_tick(gx);
+        let tick = normalize_zero(gx);
         let _ = writeln!(
             svg,
             r##"  <text x="{sx:.2}" y="{:.2}" text-anchor="middle" font-size="10" fill="{}">{tick:.0}</text>"##,
@@ -1913,7 +2174,7 @@ pub fn render_scene(scene: &Scene) -> String {
     let mut gy = (vis_min_y / grid_step).ceil() * grid_step;
     while gy <= vis_max_y + 1e-6 {
         let (_, sy) = vp.px_xy(0.0, gy);
-        let tick = format_tick(gy);
+        let tick = normalize_zero(gy);
         let _ = writeln!(
             svg,
             r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="10" fill="{}">{tick:.0}</text>"##,
@@ -1924,53 +2185,61 @@ pub fn render_scene(scene: &Scene) -> String {
         gy += grid_step;
     }
 
-    // Wrapping bottom legend for layers with legend_label.
-    let mut legend_x = PLOT_X0;
-    let mut legend_y = PLOT_Y0 + PLOT_H + 40.0;
-    let max_legend_x = WIDTH - 40.0;
-    for layer in &scene.layers {
-        let Some(label) = layer.legend_label.as_deref() else {
-            continue;
-        };
-        let item_w = 34.0 + (label.chars().count() as f64) * 6.8;
-        if legend_x + item_w > max_legend_x && legend_x > PLOT_X0 {
-            legend_x = PLOT_X0;
-            legend_y += 20.0;
+    // Bottom color legend only when series colors are unambiguous (<= PALETTE.len()).
+    if !promote_legend_layers {
+        let mut legend_x = PLOT_X0;
+        let mut legend_y = PLOT_Y0 + PLOT_H + 40.0;
+        let max_legend_x = WIDTH - 40.0;
+        for layer in &scene.layers {
+            let Some(label) = layer.legend_label.as_deref() else {
+                continue;
+            };
+            let item_w = 34.0 + (label.chars().count() as f64) * 6.8;
+            if legend_x + item_w > max_legend_x && legend_x > PLOT_X0 {
+                legend_x = PLOT_X0;
+                legend_y += 20.0;
+            }
+            let color = layer
+                .style
+                .series_index
+                .map(palette_color)
+                .unwrap_or(colors::INK_PRIMARY);
+            let dash_attr = if layer.style.dashed {
+                r##" stroke-dasharray="3 2""##
+            } else {
+                ""
+            };
+            let _ = writeln!(
+                svg,
+                r##"  <rect x="{legend_x:.2}" y="{:.2}" width="12" height="10" fill="{color}" fill-opacity="{:.2}" stroke="{color}" stroke-width="1.4"{dash_attr}/>"##,
+                legend_y - 9.0,
+                (0.30 * layer.style.opacity()).clamp(0.08, 0.35)
+            );
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{legend_y:.2}" font-size="11" fill="{}">{}</text>"##,
+                legend_x + 17.0,
+                colors::INK_BODY,
+                escape_xml(label)
+            );
+            legend_x += item_w;
         }
-        let color = layer
-            .style
-            .series_index
-            .map(palette_color)
-            .unwrap_or(colors::INK_PRIMARY);
-        let dash_attr = if layer.style.dashed {
-            r##" stroke-dasharray="3 2""##
-        } else {
-            ""
-        };
-        let _ = writeln!(
-            svg,
-            r##"  <rect x="{legend_x:.2}" y="{:.2}" width="12" height="10" fill="{color}" fill-opacity="{:.2}" stroke="{color}" stroke-width="1.4"{dash_attr}/>"##,
-            legend_y - 9.0,
-            (0.30 * layer.style.opacity()).clamp(0.08, 0.35)
-        );
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{:.2}" y="{legend_y:.2}" font-size="11" fill="{}">{}</text>"##,
-            legend_x + 17.0,
-            colors::INK_BODY,
-            escape_xml(label)
-        );
-        legend_x += item_w;
     }
 
     let _ = writeln!(svg, "</svg>");
-    svg
+    let report = LayoutReport {
+        tier: layout.tier,
+        annotation_count: layout.placed.len(),
+        overlap_count: layout.overlap_count,
+        leader_crossings: layout.leader_crossings,
+    };
+    (svg, report)
 }
 
 #[cfg(test)]
 mod tests {
     use super::colors;
-    use super::render_scene;
+    use super::{LayoutTier, render_scene, render_scene_with_layout};
     use bikegeo_core::{
         Deg, LayerStyle, Mm, Point, Scene, SceneLabel, SceneLayer, Shape, StyleRole,
     };
@@ -2211,36 +2480,19 @@ mod tests {
             ],
         );
 
-        let svg = render_scene(&scene);
+        let (svg, report) = render_scene_with_layout(&scene);
         assert!(svg.starts_with("<svg "));
         assert!(svg.trim_end().ends_with("</svg>"));
         assert!(!svg.contains("NaN"));
         assert!(!svg.contains("inf"));
         assert!(svg.contains("Ghost Layer"));
         assert!(svg.contains("Solid Layer"));
-        assert!(svg.contains("<path "));
         assert!(svg.contains(" 0 1 0 "));
         assert!(svg.contains(" 0 0 1 "));
         assert!(svg.contains("Pivot"));
-
-        // Every callout label (End, Pivot) sits in the right-hand column (x >= 768.0),
-        // never inside the plot box, and leader polylines connect them.
-        assert!(svg.contains(r##"stroke="#d1d5db" stroke-width="1""##));
-        let mut callout_ys = Vec::new();
-        for line in svg.lines() {
-            if line.contains(">End</text>") || line.contains(">Pivot</text>") {
-                let x_start = line.find(r#"x=""#).unwrap() + 3;
-                let x_end = line[x_start..].find('"').unwrap() + x_start;
-                let x: f64 = line[x_start..x_end].parse().unwrap();
-                assert!(x >= 768.0, "callout label inside plot box: {line}");
-
-                let y_start = line.find(r#"y=""#).unwrap() + 3;
-                let y_end = line[y_start..].find('"').unwrap() + y_start;
-                let y: f64 = line[y_start..y_end].parse().unwrap();
-                callout_ys.push(y);
-            }
-        }
-        assert_eq!(callout_ys.len(), 2);
-        assert!(callout_ys[1] > callout_ys[0] + 15.0);
+        assert!(svg.contains("End"));
+        assert_eq!(report.tier, LayoutTier::DirectNearby);
+        assert_eq!(report.overlap_count, 0);
+        assert_eq!(report.annotation_count, 2);
     }
 }
