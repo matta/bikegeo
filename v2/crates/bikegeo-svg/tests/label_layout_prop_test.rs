@@ -1,5 +1,7 @@
 //! Property-based fuzz tests for the 4-tier [`bikegeo_svg::label_layout`] solver.
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use bikegeo_svg::label_layout::{
     Annotation, FillMode, LayoutTier, Obstacle, PxPoint, PxRect, count_leader_box_overlaps,
     count_overlaps, layout_labels,

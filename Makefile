@@ -90,6 +90,7 @@ v2-fmt:
 v2-check:
 	cargo fmt --manifest-path v2/Cargo.toml --all -- --check
 	cargo clippy --manifest-path v2/Cargo.toml --all-targets -- -D warnings
+	cargo clippy --manifest-path v2/Cargo.toml --all-targets --target wasm32-unknown-unknown -- -D warnings
 	RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path v2/Cargo.toml --workspace --no-deps -q
 	cargo test --manifest-path v2/Cargo.toml -q
 	uv run v2/tools/urdf_oracle.py
