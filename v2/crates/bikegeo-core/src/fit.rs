@@ -1,20 +1,19 @@
 #![expect(
     missing_docs,
     clippy::missing_errors_doc,
-    clippy::missing_panics_doc,
     reason = "not yet documented"
 )]
 
 use crate::assembly::{BikeLoad, FitFrame, find_unique_feature_link, fit_frame, place_on_ground};
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName};
-use crate::geometry::{Heading, PlacedPoint, PlacedVector, Vector, World};
+use crate::geometry::{Heading, PlacedPoint, Vector, World};
 use crate::load_state::LoadState;
 use crate::reach::{
-    BrpArcReach, BrpParallelogram, FIT_OVAL_TOL, GripOval, RevoluteJointSpec,
-    build_tree_configuration, compute_last_spacer_idx, discover_tree_topology,
-    slide_heading_in_world, solve_bar_clamp, solve_saddle_tilt, spacer_stack_at,
-    validate_dynamic_load, validate_spacer_step,
+    BrpArcReach, BrpParallelogram, FIT_OVAL_TOL, FrontTreeJoints, GripOval, RearTreeJoints,
+    RevoluteJointSpec, TreeFitTopology, build_tree_configuration, compute_last_spacer_idx,
+    discover_tree_topology, slide_heading_in_world, solve_bar_clamp, solve_saddle_tilt,
+    spacer_stack_at, validate_dynamic_load, validate_spacer_step,
 };
 use crate::units::{BrpAngle, Deg, Mm};
 use kinematics::{Configuration, Tree};
@@ -44,9 +43,7 @@ impl BrpPosture {
 
     /// World position of BRP relative to `frame`'s crank spindle.
     pub fn in_world(self, frame: FitFrame) -> PlacedPoint {
-        frame
-            .point_at(PlacedVector::new(self.offset(), frame.load_state()))
-            .expect("PlacedVector matches FitFrame load state")
+        PlacedPoint::new(frame.spindle().point() + self.offset(), frame.load_state())
     }
 
     /// Converts a dynamic BRP [`PlacedPoint`] into spindle-relative polar posture coordinates.
@@ -151,15 +148,17 @@ impl FitTarget {
     }
 
     pub fn brp_in_world(self, frame: FitFrame) -> PlacedPoint {
-        frame
-            .point_at(PlacedVector::new(self.brp_offset(), frame.load_state()))
-            .expect("PlacedVector matches FitFrame load state")
+        PlacedPoint::new(
+            frame.spindle().point() + self.brp_offset(),
+            frame.load_state(),
+        )
     }
 
     pub fn grip_in_world(self, frame: FitFrame) -> PlacedPoint {
-        frame
-            .point_at(PlacedVector::new(self.grip_offset(), frame.load_state()))
-            .expect("PlacedVector matches FitFrame load state")
+        PlacedPoint::new(
+            frame.spindle().point() + self.grip_offset(),
+            frame.load_state(),
+        )
     }
 
     /// Shifts BRP angle (`+` steeper/forward, `-` slacker/rearward)
@@ -230,6 +229,10 @@ impl JointMargin {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SetupMeasurements {
     pub joint_margins: Vec<JointMargin>,
+    pub seat_insertion: Mm,
+    pub rail_offset: Mm,
+    pub stem_spacers: Mm,
+    pub rail_margin: (Mm, Mm),
     pub bb_spindle_height: Mm,
     pub grip_oval_r: f64,
     pub grip_error: Vector<World>,
@@ -268,6 +271,15 @@ pub struct FitSetup {
     pub measurements: SetupMeasurements,
 }
 
+/// One clamped setup paired with the signed BRP-angle miss at its configuration.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClampedSetup {
+    /// Signed BRP-angle miss (`target_brp_angle - nearest_brp_angle`) at this setup's BB angle.
+    pub angle_miss: Deg,
+    /// Clamped kinematic configuration and measurements.
+    pub setup: FitSetup,
+}
+
 /// Outcome of fitting one kinematic tree to [`FitGoals`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum FitOutcome {
@@ -278,11 +290,9 @@ pub enum FitOutcome {
         miss: Mm,
     },
     RearLimit {
-        /// Signed BRP-angle miss (`target_brp_angle - nearest_brp_angle`):
-        /// positive when target is steeper than the steepest reachable angle,
-        /// negative when target is slacker than the slackest reachable angle.
+        /// Signed BRP-angle miss (`target_brp_angle - nearest_brp_angle`) closest to zero.
         angle_miss: Deg,
-        clamped_setups: Vec<FitSetup>,
+        clamped_setups: Vec<ClampedSetup>,
     },
     HandsOutOfRange {
         setups: Vec<FitSetup>,
@@ -347,6 +357,121 @@ fn optional_angle_margin(
         to_min: value.checked_sub(min)?,
         to_max: max.checked_sub(value)?,
     }))
+}
+
+struct SpacerSweepInput<'a> {
+    tree: &'a Tree<FeatureKind>,
+    topology: &'a TreeFitTopology,
+    rear: &'a RearTreeJoints,
+    front: &'a FrontTreeJoints,
+    load: &'a BikeLoad,
+    load_state: LoadState,
+    ins: Mm,
+    rail: Mm,
+    saddle_tilt: Deg,
+    bar_clamp: Deg,
+    bb_angle: Option<Deg>,
+    last_spacer_idx: usize,
+    spacer_step: Mm,
+    target_grip_offset: Vector<World>,
+    grip_oval: GripOval,
+}
+
+fn evaluate_spacer_steps(input: &SpacerSweepInput<'_>) -> Result<Vec<FitSetup>, BikeError> {
+    let base_cfg = build_tree_configuration(
+        input.topology,
+        Some((input.ins, input.saddle_tilt, input.rail)),
+        Some((input.front.stem_spacers.min, input.bar_clamp)),
+        input.bb_angle,
+    )?;
+    let base_ground = place_on_ground(input.tree, &base_cfg, input.load)?;
+    let frame = fit_frame(&base_ground)?;
+    let placed_brp = base_ground.feature_point(&input.rear.brp_link, FeatureName::Brp)?;
+    let base_grip =
+        base_ground.feature_point(&input.front.hand_grip_link, FeatureName::HandGrip)?;
+    let spacer_heading = slide_heading_in_world(&base_ground, &input.front.stem_spacers)?;
+    let bb_spindle_height = frame
+        .spindle()
+        .point()
+        .y()
+        .checked_sub(base_ground.rear_tire_contact().point().y())?;
+
+    let rail_margin = (
+        input.rail.checked_sub(input.rear.rail_offset.min)?,
+        input.rear.rail_offset.max.checked_sub(input.rail)?,
+    );
+
+    let mut setups = Vec::with_capacity(input.last_spacer_idx + 1);
+    for idx in 0..=input.last_spacer_idx {
+        let spacers = spacer_stack_at(
+            input.front.stem_spacers.min,
+            input.front.stem_spacers.max,
+            input.spacer_step,
+            idx,
+        );
+        let travel = spacers.checked_sub(input.front.stem_spacers.min)?;
+        let placed_grip_pt = base_grip.point() + Vector::along(spacer_heading, travel);
+        let placed_grip = PlacedPoint::new(placed_grip_pt, input.load_state);
+        let placed_grip_offset = frame.offset_to(placed_grip)?.vector();
+        let grip_error = placed_grip_offset - input.target_grip_offset;
+        let grip_oval_r = input
+            .grip_oval
+            .normalized_radius_offset(input.target_grip_offset, placed_grip_offset)?;
+        let cfg = build_tree_configuration(
+            input.topology,
+            Some((input.ins, input.saddle_tilt, input.rail)),
+            Some((spacers, input.bar_clamp)),
+            input.bb_angle,
+        )?;
+        let mut joint_margins = vec![
+            distance_margin(
+                &input.rear.seat_insertion.name,
+                input.ins,
+                input.rear.seat_insertion.min,
+                input.rear.seat_insertion.max,
+            )?,
+            distance_margin(
+                &input.rear.rail_offset.name,
+                input.rail,
+                input.rear.rail_offset.min,
+                input.rear.rail_offset.max,
+            )?,
+            distance_margin(
+                &input.front.stem_spacers.name,
+                spacers,
+                input.front.stem_spacers.min,
+                input.front.stem_spacers.max,
+            )?,
+        ];
+        if let Some(m) = optional_angle_margin(&input.rear.saddle_tilt, input.saddle_tilt)? {
+            joint_margins.push(m);
+        }
+        if let Some(m) = optional_angle_margin(&input.front.bar_clamp, input.bar_clamp)? {
+            joint_margins.push(m);
+        }
+        if let (Some(bb), Some(angle)) = (&input.topology.bottom_bracket, input.bb_angle)
+            && let Some(m) = optional_angle_margin(bb, angle)?
+        {
+            joint_margins.push(m);
+        }
+
+        setups.push(FitSetup {
+            configuration: cfg,
+            measurements: SetupMeasurements {
+                joint_margins,
+                seat_insertion: input.ins,
+                rail_offset: input.rail,
+                stem_spacers: spacers,
+                rail_margin,
+                bb_spindle_height,
+                grip_oval_r,
+                grip_error,
+                placed_brp,
+                placed_grip,
+            },
+        });
+    }
+    Ok(setups)
 }
 
 /// Evaluates every feasible setup on `tree` under `load` against `goals`.
@@ -434,42 +559,6 @@ pub fn fit(
             } => (min_brp_angle, max_brp_angle),
         };
 
-        let make_margins =
-            |ins: Mm, rail: Mm, spacers: Mm| -> Result<Vec<JointMargin>, BikeError> {
-                let mut margins = vec![
-                    distance_margin(
-                        &rear.seat_insertion.name,
-                        ins,
-                        rear.seat_insertion.min,
-                        rear.seat_insertion.max,
-                    )?,
-                    distance_margin(
-                        &rear.rail_offset.name,
-                        rail,
-                        rear.rail_offset.min,
-                        rear.rail_offset.max,
-                    )?,
-                    distance_margin(
-                        &front.stem_spacers.name,
-                        spacers,
-                        front.stem_spacers.min,
-                        front.stem_spacers.max,
-                    )?,
-                ];
-                if let Some(m) = optional_angle_margin(&rear.saddle_tilt, saddle_tilt)? {
-                    margins.push(m);
-                }
-                if let Some(m) = optional_angle_margin(&front.bar_clamp, bar_clamp)? {
-                    margins.push(m);
-                }
-                if let (Some(bb), Some(angle)) = (&topology.bottom_bracket, bb_angle)
-                    && let Some(m) = optional_angle_margin(bb, angle)?
-                {
-                    margins.push(m);
-                }
-                Ok(margins)
-            };
-
         let Some((ins, rail)) = para.solve_exact(target_brp_offset) else {
             let mid = (min_sa.value() + max_sa.value()) / 2.0;
             let wrapped_sa = mid
@@ -496,91 +585,46 @@ pub fn fit(
                 .unwrap_or((ins_min, rail_min));
             let clamped_ins = raw_ins.clamp(ins_min, ins_max);
             let clamped_rail = raw_rail.clamp(rail_min, rail_max);
-            let spacers = front.stem_spacers.min;
-            let cfg = build_tree_configuration(
-                &topology,
-                Some((clamped_ins, saddle_tilt, clamped_rail)),
-                Some((spacers, bar_clamp)),
+            for setup in evaluate_spacer_steps(&SpacerSweepInput {
+                tree,
+                topology: &topology,
+                rear,
+                front,
+                load,
+                load_state: goals.load_state,
+                ins: clamped_ins,
+                rail: clamped_rail,
+                saddle_tilt,
+                bar_clamp,
                 bb_angle,
-            )?;
-            let ground = place_on_ground(tree, &cfg, load)?;
-            let frame = fit_frame(&ground)?;
-            let placed_brp = ground.feature_point(&rear.brp_link, FeatureName::Brp)?;
-            let placed_grip = ground.feature_point(&front.hand_grip_link, FeatureName::HandGrip)?;
-            let placed_grip_offset = frame.offset_to(placed_grip)?.vector();
-            let grip_error = placed_grip_offset - target_grip_offset;
-            let grip_oval_r = goals
-                .grip_oval
-                .normalized_radius_offset(target_grip_offset, placed_grip_offset)?;
-            let bb_spindle_height = frame
-                .spindle()
-                .point()
-                .y()
-                .checked_sub(ground.rear_tire_contact().point().y())?;
-            clamped_setups.push(FitSetup {
-                configuration: cfg,
-                measurements: SetupMeasurements {
-                    joint_margins: make_margins(clamped_ins, clamped_rail, spacers)?,
-                    bb_spindle_height,
-                    grip_oval_r,
-                    grip_error,
-                    placed_brp,
-                    placed_grip,
-                },
-            });
+                last_spacer_idx,
+                spacer_step: goals.spacer_step,
+                target_grip_offset,
+                grip_oval: goals.grip_oval,
+            })? {
+                clamped_setups.push(ClampedSetup { angle_miss, setup });
+            }
             continue;
         };
 
-        let base_cfg = build_tree_configuration(
-            &topology,
-            Some((ins, saddle_tilt, rail)),
-            Some((front.stem_spacers.min, bar_clamp)),
+        for setup in evaluate_spacer_steps(&SpacerSweepInput {
+            tree,
+            topology: &topology,
+            rear,
+            front,
+            load,
+            load_state: goals.load_state,
+            ins,
+            rail,
+            saddle_tilt,
+            bar_clamp,
             bb_angle,
-        )?;
-        let base_ground = place_on_ground(tree, &base_cfg, load)?;
-        let frame = fit_frame(&base_ground)?;
-        let placed_brp = base_ground.feature_point(&rear.brp_link, FeatureName::Brp)?;
-        let base_grip = base_ground.feature_point(&front.hand_grip_link, FeatureName::HandGrip)?;
-        let spacer_heading = slide_heading_in_world(&base_ground, &front.stem_spacers)?;
-        let bb_spindle_height = frame
-            .spindle()
-            .point()
-            .y()
-            .checked_sub(base_ground.rear_tire_contact().point().y())?;
-
-        for idx in 0..=last_spacer_idx {
-            let spacers = spacer_stack_at(
-                front.stem_spacers.min,
-                front.stem_spacers.max,
-                goals.spacer_step,
-                idx,
-            );
-            let travel = spacers.checked_sub(front.stem_spacers.min)?;
-            let placed_grip_pt = base_grip.point() + Vector::along(spacer_heading, travel);
-            let placed_grip = PlacedPoint::new(placed_grip_pt, goals.load_state);
-            let placed_grip_offset = frame.offset_to(placed_grip)?.vector();
-            let grip_error = placed_grip_offset - target_grip_offset;
-            let grip_oval_r = goals
-                .grip_oval
-                .normalized_radius_offset(target_grip_offset, placed_grip_offset)?;
-            let cfg = build_tree_configuration(
-                &topology,
-                Some((ins, saddle_tilt, rail)),
-                Some((spacers, bar_clamp)),
-                bb_angle,
-            )?;
-            let setup = FitSetup {
-                configuration: cfg,
-                measurements: SetupMeasurements {
-                    joint_margins: make_margins(ins, rail, spacers)?,
-                    bb_spindle_height,
-                    grip_oval_r,
-                    grip_error,
-                    placed_brp,
-                    placed_grip,
-                },
-            };
-            if grip_oval_r <= 1.0 + FIT_OVAL_TOL {
+            last_spacer_idx,
+            spacer_step: goals.spacer_step,
+            target_grip_offset,
+            grip_oval: goals.grip_oval,
+        })? {
+            if setup.measurements.grip_oval_r <= 1.0 + FIT_OVAL_TOL {
                 passing_setups.push(setup);
             } else {
                 out_of_range_setups.push(setup);
@@ -604,9 +648,12 @@ pub fn fit(
             clamped_setups,
         });
     }
-    Ok(FitOutcome::BrpHeightOutOfRange {
-        miss: best_height_miss.expect("at least one BB step ran"),
-    })
+    let Some(miss) = best_height_miss else {
+        return Err(BikeError::InvalidInput(
+            "fit evaluated no bottom bracket positions".into(),
+        ));
+    };
+    Ok(FitOutcome::BrpHeightOutOfRange { miss })
 }
 
 #[cfg(test)]
@@ -785,5 +832,303 @@ mod tests {
                 .unwrap_err(),
             BikeError::InvalidInput(_)
         ));
+    }
+
+    fn test_frame_spec() -> FrameSpec {
+        FrameSpec::new(FrameChart {
+            reach: ReachDimension::Reach(Mm::from_const(430.0)),
+            stack: Mm::from_const(635.0),
+            head_tube_angle: Deg::from_const(68.0),
+            seat_tube_angle: Deg::from_const(74.0),
+            head_tube_length: Mm::from_const(120.0),
+            seat_tube: SeatTubeDimension::Length(Mm::from_const(490.0)),
+            bb_drop: Mm::from_const(70.0),
+            chainstay: Mm::from_const(445.0),
+            lower_bore: LowerBore::Pressed44,
+            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
+                .unwrap(),
+            max_post_insertion: Some(Mm::from_const(290.0)),
+            min_frame_insertion: Mm::ZERO,
+        })
+        .unwrap()
+    }
+
+    fn assemble_test_bike(bb: BottomBracketSpec) -> crate::assembly::AssembledBike {
+        let frame_spec = test_frame_spec();
+        assemble_bike(&BikeParts {
+            frame: frame_spec,
+            bottom_bracket: bb,
+            lower_cup: frame_spec.chart().default_lower_cup,
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                .unwrap(),
+            fork: ForkSpec::rigid(
+                Mm::from_const(490.0),
+                Mm::from_const(44.0),
+                Steerer::Tapered,
+            )
+            .unwrap(),
+            rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+            front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+            seatpost: SeatpostSpec::rigid(
+                Mm::from_const(380.0),
+                Mm::from_const(100.0),
+                Mm::from_const(280.0),
+                Mm::ZERO,
+                Mm::from_const(42.0),
+            )
+            .unwrap(),
+            saddle: SaddleSpec::new(SaddleMeasurements {
+                rail_center_to_brp: Mm::from_const(20.0),
+                rail_center_to_sit_bones: Mm::from_const(-47.0),
+                rail_to_brp_height: Mm::from_const(37.25),
+                sit_bones_elevation: Mm::from_const(12.75),
+                rail_length: Mm::from_const(60.0),
+                nose_x: Mm::from_const(148.0),
+                tail_x: Mm::from_const(-127.0),
+                level_rail_pitch: Deg::from_const(5.0),
+            })
+            .unwrap(),
+            stem: StemSpec::new(
+                Mm::from_const(40.0),
+                Mm::from_const(80.0),
+                Deg::from_const(6.0),
+            )
+            .unwrap(),
+            handlebar: HandlebarSpec::new(Vector::<PartLocal>::new(
+                Mm::from_const(-58.0),
+                Mm::from_const(36.0),
+            ))
+            .unwrap(),
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn brp_height_out_of_range_reports_closest_height_miss_for_concentric_and_ebb() {
+        let oval = GripOval {
+            semi_minor: Mm::from_const(10.0),
+            semi_major: Mm::from_const(20.0),
+            major_axis_heading: Heading::new(Deg::ZERO),
+        };
+        let high_target = FitTarget {
+            brp: BrpPosture::new(Mm::from_const(950.0), BrpAngle::try_new(74.0).unwrap()).unwrap(),
+            hands: HandRelation::CoupledToBrp {
+                distance: Mm::from_const(650.0),
+                elevation_angle: Deg::ZERO,
+            },
+        };
+
+        let conc = assemble_test_bike(BottomBracketSpec::concentric());
+        let conc_para =
+            BrpParallelogram::from_tree(&conc.tree, &conc.dynamic_load, Deg::from_const(5.0), None)
+                .unwrap();
+        let BrpArcReach::HeightOutOfRange {
+            miss: expected_miss,
+        } = conc_para.intersect_height(high_target.brp.height)
+        else {
+            panic!("expected HeightOutOfRange on concentric bike");
+        };
+        let conc_goals = FitGoals {
+            load_state: LoadState::Dynamic,
+            target: high_target,
+            rail_pitch: Deg::from_const(5.0),
+            bar_heading: Heading::new(Deg::ZERO),
+            grip_oval: oval,
+            spacer_step: Mm::from_const(5.0),
+            eccentric_bb_step: None,
+        };
+        let FitOutcome::BrpHeightOutOfRange { miss } =
+            fit(&conc.tree, &conc.dynamic_load, &conc_goals).unwrap()
+        else {
+            panic!("expected BrpHeightOutOfRange");
+        };
+        assert!((miss.value() - expected_miss.value()).abs() < 1e-12);
+
+        // Eccentric BB with [-90, 90] and 90 deg step chooses the BB angle whose arc gets closest.
+        let ebb = assemble_test_bike(
+            BottomBracketSpec::eccentric(
+                Mm::from_const(10.0),
+                Deg::from_const(-90.0),
+                Deg::from_const(90.0),
+            )
+            .unwrap(),
+        );
+        let mut expected_ebb_miss: Option<Mm> = None;
+        for deg in [-90.0, 0.0, 90.0] {
+            let p = BrpParallelogram::from_tree(
+                &ebb.tree,
+                &ebb.dynamic_load,
+                Deg::from_const(5.0),
+                Some(Deg::try_new(deg).unwrap()),
+            )
+            .unwrap();
+            let BrpArcReach::HeightOutOfRange { miss: m } =
+                p.intersect_height(high_target.brp.height)
+            else {
+                panic!("expected HeightOutOfRange at {deg} deg");
+            };
+            if expected_ebb_miss.is_none_or(|b| m.value().abs() < b.value().abs()) {
+                expected_ebb_miss = Some(m);
+            }
+        }
+        let ebb_goals = FitGoals {
+            eccentric_bb_step: Some(Deg::from_const(90.0)),
+            ..conc_goals
+        };
+        let FitOutcome::BrpHeightOutOfRange { miss: got_ebb_miss } =
+            fit(&ebb.tree, &ebb.dynamic_load, &ebb_goals).unwrap()
+        else {
+            panic!("expected BrpHeightOutOfRange on eccentric bike");
+        };
+        assert!((got_ebb_miss.value() - expected_ebb_miss.unwrap().value()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn rear_limit_pairs_each_clamped_setup_with_its_own_miss_and_reports_margins() {
+        let ebb = assemble_test_bike(
+            BottomBracketSpec::eccentric(
+                Mm::from_const(10.0),
+                Deg::from_const(0.0),
+                Deg::from_const(180.0),
+            )
+            .unwrap(),
+        );
+        // Place BRP target inside reachable height for both 0 deg and 180 deg, but steeper than
+        // both BRP parallelograms so every BB angle hits RearLimit with distinct angle misses.
+        let para_0 = BrpParallelogram::from_tree(
+            &ebb.tree,
+            &ebb.dynamic_load,
+            Deg::from_const(5.0),
+            Some(Deg::from_const(0.0)),
+        )
+        .unwrap();
+        let para_180 = BrpParallelogram::from_tree(
+            &ebb.tree,
+            &ebb.dynamic_load,
+            Deg::from_const(5.0),
+            Some(Deg::from_const(180.0)),
+        )
+        .unwrap();
+        let target_height = Mm::from_const(740.0);
+        let BrpArcReach::InRange {
+            max_brp_angle: max0,
+            ..
+        } = para_0.intersect_height(target_height)
+        else {
+            panic!("expected 0 deg in height range");
+        };
+        let BrpArcReach::InRange {
+            max_brp_angle: max180,
+            ..
+        } = para_180.intersect_height(target_height)
+        else {
+            panic!("expected 180 deg in height range");
+        };
+        let steeper_max = if max0.value() >= max180.value() {
+            max0
+        } else {
+            max180
+        };
+        let target_brp =
+            BrpPosture::new(target_height, steeper_max.shift(Deg::from_const(2.0))).unwrap();
+        let target = FitTarget {
+            brp: target_brp,
+            hands: HandRelation::CoupledToBrp {
+                distance: Mm::from_const(640.0),
+                elevation_angle: Deg::ZERO,
+            },
+        };
+        let goals = FitGoals {
+            load_state: LoadState::Dynamic,
+            target,
+            rail_pitch: Deg::from_const(5.0),
+            bar_heading: Heading::new(Deg::ZERO),
+            grip_oval: GripOval {
+                semi_minor: Mm::from_const(15.0),
+                semi_major: Mm::from_const(25.0),
+                major_axis_heading: Heading::new(Deg::ZERO),
+            },
+            spacer_step: Mm::from_const(10.0),
+            eccentric_bb_step: Some(Deg::from_const(180.0)),
+        };
+
+        let FitOutcome::RearLimit {
+            angle_miss,
+            clamped_setups,
+        } = fit(&ebb.tree, &ebb.dynamic_load, &goals).unwrap()
+        else {
+            panic!("expected RearLimit");
+        };
+
+        // Two BB angles * 4 spacer steps (0, 10, 20, 30 mm) = 8 clamped setups.
+        assert_eq!(clamped_setups.len(), 8);
+        let min_per_setup_miss = clamped_setups
+            .iter()
+            .map(|c| c.angle_miss.value().abs())
+            .fold(f64::INFINITY, f64::min);
+        assert!((angle_miss.value().abs() - min_per_setup_miss).abs() < 1e-12);
+        let distinct_misses: Vec<f64> = clamped_setups
+            .iter()
+            .map(|c| c.angle_miss.value())
+            .collect();
+        assert!(
+            distinct_misses
+                .iter()
+                .any(|m| (*m - distinct_misses[0]).abs() > 0.1),
+            "expected distinct per-BB-angle misses, got {distinct_misses:?}"
+        );
+
+        // Verify numerical margins and physical fields on a setup from a tree with renamed joints.
+        let renamed_joints: Vec<kinematics::Joint> = ebb
+            .tree
+            .joints()
+            .iter()
+            .map(|joint| {
+                let renamed = format!("custom_{}", joint.name());
+                match joint.role() {
+                    Some(kinematics::JointRole::Passive) => kinematics::Joint::passive(
+                        renamed,
+                        joint.parent().clone(),
+                        joint.child().clone(),
+                        joint.motion(),
+                    )
+                    .unwrap(),
+                    _ => kinematics::Joint::new(
+                        renamed,
+                        joint.parent().clone(),
+                        joint.child().clone(),
+                        joint.motion(),
+                    )
+                    .unwrap(),
+                }
+            })
+            .collect();
+        let renamed_tree =
+            kinematics::build_tree(ebb.tree.links().to_vec(), renamed_joints).unwrap();
+        let FitOutcome::RearLimit {
+            clamped_setups: renamed_setups,
+            ..
+        } = fit(&renamed_tree, &ebb.dynamic_load, &goals).unwrap()
+        else {
+            panic!("expected RearLimit on renamed tree");
+        };
+        let sample = &renamed_setups[1].setup;
+        let m = &sample.measurements;
+        assert_eq!(m.stem_spacers, Mm::from_const(10.0));
+        assert_eq!(
+            m.distance_margin("custom_stem_spacers").unwrap(),
+            (Mm::from_const(10.0), Mm::from_const(20.0))
+        );
+        assert_eq!(
+            m.distance_margin("custom_rail_offset").unwrap(),
+            m.rail_margin
+        );
+        let (to_min, to_max) = m.angle_margin("custom_bottom_bracket").unwrap();
+        assert_eq!(to_min.checked_add(to_max).unwrap(), Deg::from_const(180.0));
+        assert!(
+            m.joint_margins
+                .iter()
+                .any(|jm| jm.joint_name() == "custom_seat_insertion")
+        );
     }
 }

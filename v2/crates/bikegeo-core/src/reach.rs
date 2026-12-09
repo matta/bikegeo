@@ -782,6 +782,7 @@ struct CockpitTreeEntry {
     spacer_per_mm_sq: f64,
     min_spacers: Mm,
     max_spacers: Mm,
+    spacer_span: Mm,
     last_spacer_idx: usize,
 }
 
@@ -894,6 +895,7 @@ impl CockpitReach {
                 + spacer_per_mm.major * spacer_per_mm.major;
             let min_spacers = front.stem_spacers.min;
             let max_spacers = front.stem_spacers.max;
+            let spacer_span = max_spacers.checked_sub(min_spacers)?;
             let last_spacer_idx = compute_last_spacer_idx(min_spacers, max_spacers, spacer_step)?;
 
             entries.push(CockpitTreeEntry {
@@ -905,6 +907,7 @@ impl CockpitReach {
                 spacer_per_mm_sq,
                 min_spacers,
                 max_spacers,
+                spacer_span,
                 last_spacer_idx,
             });
         }
@@ -923,11 +926,7 @@ impl CockpitReach {
         self.entries
             .iter()
             .map(|e| {
-                let span = e
-                    .max_spacers
-                    .checked_sub(e.min_spacers)
-                    .expect("validated spacer bounds");
-                let top = e.base_grip_offset + Vector::along(e.spacer_heading, span);
+                let top = e.base_grip_offset + Vector::along(e.spacer_heading, e.spacer_span);
                 (e.tree_index, e.base_grip_offset, top)
             })
             .collect()
@@ -940,9 +939,7 @@ impl CockpitReach {
         target_grip_offset: Vector<World>,
     ) -> CockpitStep {
         let spacers = spacer_stack_at(entry.min_spacers, entry.max_spacers, self.spacer_step, idx);
-        let travel = spacers
-            .checked_sub(entry.min_spacers)
-            .expect("spacer stack >= min_spacers");
+        let travel = spacers.checked_sub(entry.min_spacers).unwrap_or(Mm::ZERO);
         let placed_grip_offset =
             entry.base_grip_offset + Vector::along(entry.spacer_heading, travel);
         let grip_error = placed_grip_offset - target_grip_offset;

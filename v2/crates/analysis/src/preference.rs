@@ -1,14 +1,12 @@
 use std::cmp::Ordering;
 
 use bikegeo_core::{
-    BikeError, BikeLoad, Deg, FeatureKind, FitGoals, FitOutcome, FitSetup, JointValue, Mm,
-    StemSpec, Tree, fit,
+    BikeError, BikeLoad, Deg, FeatureKind, FitGoals, FitOutcome, FitSetup, Mm, StemSpec, Tree, fit,
 };
 
 // TODO(docs/V2_CHARTER.md): Provisional Layer-3 sketch seeded from the charter's preference
-// examples (only `ClosestGrip` has non-test callers today, and `MostRailMargin` looks up
-// `"rail_offset"` by string). Revise or replace once Layer-3 preference ranking and trade-off
-// exploration are designed.
+// examples (only `ClosestGrip` has non-test callers today). Revise or replace once Layer-3
+// preference ranking and trade-off exploration are designed.
 /// Rider-chosen criterion used to rank or select among feasible setups.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum Preference {
@@ -31,6 +29,15 @@ pub struct CockpitCandidate {
     pub setup: FitSetup,
 }
 
+/// One clamped candidate paired with its own signed BRP-angle miss.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClampedCockpitCandidate {
+    /// Signed BRP-angle miss at this candidate's configuration.
+    pub angle_miss: Deg,
+    /// Stem specification and clamped kinematic setup.
+    pub candidate: CockpitCandidate,
+}
+
 /// Aggregated fit outcomes across a family of discrete cockpit options.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CockpitFitFamily {
@@ -48,8 +55,8 @@ pub enum CockpitFitFamily {
     RearLimit {
         /// Signed BRP-angle miss closest to zero.
         angle_miss: Deg,
-        /// Clamped rear setups across evaluated options.
-        clamped_candidates: Vec<CockpitCandidate>,
+        /// Clamped rear candidates across evaluated options, each with its own miss.
+        clamped_candidates: Vec<ClampedCockpitCandidate>,
     },
     /// At least one option reached the BRP exactly, but no stem/spacer reached the hand oval.
     HandsOutOfRange {
@@ -99,8 +106,14 @@ pub fn evaluate_cockpit_options(
                 if best_angle_miss.is_none_or(|b| angle_miss.value().abs() < b.value().abs()) {
                     best_angle_miss = Some(angle_miss);
                 }
-                for setup in clamped_setups {
-                    clamped_candidates.push(CockpitCandidate { stem: *stem, setup });
+                for clamped in clamped_setups {
+                    clamped_candidates.push(ClampedCockpitCandidate {
+                        angle_miss: clamped.angle_miss,
+                        candidate: CockpitCandidate {
+                            stem: *stem,
+                            setup: clamped.setup,
+                        },
+                    });
                 }
             }
             FitOutcome::BrpHeightOutOfRange { miss } => {
@@ -136,18 +149,12 @@ pub fn evaluate_cockpit_options(
 }
 
 fn spacers_mm(candidate: &CockpitCandidate) -> f64 {
-    match candidate.setup.configuration.get("stem_spacers") {
-        Some(JointValue::Distance(d)) => d.value(),
-        _ => 0.0,
-    }
+    candidate.setup.measurements.stem_spacers.value()
 }
 
 fn min_rail_margin_mm(candidate: &CockpitCandidate) -> f64 {
-    candidate
-        .setup
-        .measurements
-        .distance_margin("rail_offset")
-        .map_or(0.0, |(to_min, to_max)| to_min.value().min(to_max.value()))
+    let (to_min, to_max) = candidate.setup.measurements.rail_margin;
+    to_min.value().min(to_max.value())
 }
 
 fn compare_tie_break(a: &CockpitCandidate, b: &CockpitCandidate) -> Ordering {

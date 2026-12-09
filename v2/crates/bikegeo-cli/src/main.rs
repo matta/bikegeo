@@ -3,9 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use analysis::{
-    CockpitCandidate, CockpitFitFamily, Preference, evaluate_cockpit_options, pick_preferred,
-};
+use analysis::{CockpitFitFamily, Preference, evaluate_cockpit_options, pick_preferred};
 use bikegeo_core::{
     BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
     Configuration, Deg, FeatureKind, FitGoals, FitTarget, ForkSpec, FrameSpec, HandlebarSpec,
@@ -175,53 +173,87 @@ impl From<BrpArcReach> for BrpArcReport {
     }
 }
 
-fn joint_distance(candidate: &CockpitCandidate, joint: &str) -> f64 {
-    match candidate.setup.configuration.get(joint) {
-        Some(JointValue::Distance(d)) => d.value(),
-        _ => 0.0,
-    }
-}
+impl TryFrom<CockpitFitFamily> for OutcomeReport {
+    type Error = String;
 
-impl From<CockpitFitFamily> for OutcomeReport {
-    fn from(family: CockpitFitFamily) -> Self {
+    fn try_from(family: CockpitFitFamily) -> Result<Self, Self::Error> {
         match family {
             CockpitFitFamily::Reachable { candidates } => {
                 let passing_setup_count = candidates.len();
                 let best = pick_preferred(&candidates, Preference::ClosestGrip)
-                    .expect("Reachable family has at least one candidate");
-                Self::Reachable {
+                    .ok_or_else(|| "Reachable family has no candidates".to_owned())?;
+                Ok(Self::Reachable {
                     passing_setup_count,
-                    insertion_mm: joint_distance(best, "seat_insertion"),
-                    rail_offset_mm: joint_distance(best, "rail_offset"),
-                    spacers_mm: joint_distance(best, "stem_spacers"),
+                    insertion_mm: best.setup.measurements.seat_insertion.value(),
+                    rail_offset_mm: best.setup.measurements.rail_offset.value(),
+                    spacers_mm: best.setup.measurements.stem_spacers.value(),
                     stem_length_mm: best.stem.length().value(),
                     stem_angle_deg: best.stem.angle().value(),
                     grip_oval_r: best.setup.measurements.grip_oval_r,
-                }
+                })
             }
-            CockpitFitFamily::BrpHeightOutOfRange { miss } => Self::BrpHeightOutOfRange {
+            CockpitFitFamily::BrpHeightOutOfRange { miss } => Ok(Self::BrpHeightOutOfRange {
                 miss_mm: miss.value(),
-            },
+            }),
             CockpitFitFamily::RearLimit {
-                angle_miss,
+                angle_miss: _,
                 clamped_candidates,
             } => {
-                let representative = pick_preferred(&clamped_candidates, Preference::ClosestGrip)
-                    .expect("RearLimit family has at least one clamped candidate");
-                Self::RearLimit {
-                    angle_miss_deg: angle_miss.value(),
-                    clamped_insertion_mm: joint_distance(representative, "seat_insertion"),
-                    clamped_rail_offset_mm: joint_distance(representative, "rail_offset"),
-                }
+                let representative = clamped_candidates
+                    .iter()
+                    .min_by(|a, b| {
+                        a.angle_miss
+                            .value()
+                            .abs()
+                            .total_cmp(&b.angle_miss.value().abs())
+                            .then_with(|| {
+                                a.candidate
+                                    .setup
+                                    .measurements
+                                    .grip_oval_r
+                                    .total_cmp(&b.candidate.setup.measurements.grip_oval_r)
+                            })
+                            .then_with(|| {
+                                a.candidate
+                                    .setup
+                                    .measurements
+                                    .stem_spacers
+                                    .value()
+                                    .total_cmp(&b.candidate.setup.measurements.stem_spacers.value())
+                            })
+                            .then_with(|| {
+                                a.candidate
+                                    .stem
+                                    .length()
+                                    .value()
+                                    .total_cmp(&b.candidate.stem.length().value())
+                            })
+                    })
+                    .ok_or_else(|| "RearLimit family has no clamped candidates".to_owned())?;
+                Ok(Self::RearLimit {
+                    angle_miss_deg: representative.angle_miss.value(),
+                    clamped_insertion_mm: representative
+                        .candidate
+                        .setup
+                        .measurements
+                        .seat_insertion
+                        .value(),
+                    clamped_rail_offset_mm: representative
+                        .candidate
+                        .setup
+                        .measurements
+                        .rail_offset
+                        .value(),
+                })
             }
             CockpitFitFamily::HandsOutOfRange { candidates } => {
                 let best = pick_preferred(&candidates, Preference::ClosestGrip)
-                    .expect("HandsOutOfRange family has at least one candidate");
-                Self::HandsOutOfRange {
+                    .ok_or_else(|| "HandsOutOfRange family has no candidates".to_owned())?;
+                Ok(Self::HandsOutOfRange {
                     best_grip_oval_r: best.setup.measurements.grip_oval_r,
-                    insertion_mm: joint_distance(best, "seat_insertion"),
-                    rail_offset_mm: joint_distance(best, "rail_offset"),
-                }
+                    insertion_mm: best.setup.measurements.seat_insertion.value(),
+                    rail_offset_mm: best.setup.measurements.rail_offset.value(),
+                })
             }
         }
     }
@@ -371,7 +403,7 @@ fn evaluate_report(
             let family = evaluate_cockpit_options(&options, &dynamic_load, &goals)?;
             trial_outcomes.push(TrialOutcomeReport {
                 label: trial.label.clone(),
-                outcome: OutcomeReport::from(family),
+                outcome: OutcomeReport::try_from(family)?,
             });
         }
 
@@ -511,8 +543,8 @@ fn render_svgs(
     };
 
     let a2c_samples: Vec<Mm> = (475..=515)
-        .map(|x| Mm::try_new(x as f64).unwrap())
-        .collect();
+        .map(|x| Mm::try_new(f64::from(x)))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut curves = Vec::with_capacity(SAG_SPECS.len());
     for (idx, &(label, frame_id, size)) in SAG_SPECS.iter().enumerate() {
         let frame = catalog.frame(frame_id, size)?;

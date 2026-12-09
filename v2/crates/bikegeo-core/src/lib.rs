@@ -39,7 +39,7 @@ pub use assembly::{
 pub use error::BikeError;
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
 pub use fit::{
-    BrpPosture, FitGoals, FitOutcome, FitSetup, FitTarget, HandRelation, JointMargin,
+    BrpPosture, ClampedSetup, FitGoals, FitOutcome, FitSetup, FitTarget, HandRelation, JointMargin,
     SetupMeasurements, fit,
 };
 pub use geometry::{
