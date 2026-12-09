@@ -1,39 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="480" viewBox="0 0 900 480" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
-  <rect width="900" height="480" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <rect width="1000" height="520" fill="#ffffff"/>
   <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Seven custom Rev 2 frame (catalog)</text>
   <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>
-  <line x1="254.46" y1="394.16" x2="302.46" y2="394.16" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="306.46" y="390.16" font-size="11" fill="#b91c1c">+X</text>
-  <line x1="254.46" y1="394.16" x2="254.46" y2="346.16" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="258.46" y="342.16" font-size="11" fill="#15803d">+Y</text>
-  <line x1="53.23" y1="359.32" x2="64.73" y2="359.32" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="71.23,359.32 64.73,362.52 64.73,356.12" fill="#1f2937"/>
-  <circle cx="53.23" cy="359.32" r="3.5" fill="#004488"/>
-  <text x="61.23" y="375.32" font-size="12" font-weight="600" fill="#111827">RearAxle</text>
-  <text x="61.23" y="389.32" font-size="11" fill="#4b5563">axle · (-456.2, 79.0) · 0.0°</text>
-  <line x1="254.46" y1="394.16" x2="265.96" y2="394.16" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="272.46,394.16 265.96,397.36 265.96,390.96" fill="#1f2937"/>
-  <circle cx="254.46" cy="394.16" r="3.5" fill="#004488"/>
-  <text x="262.46" y="410.16" font-size="12" font-weight="600" fill="#111827">BbShell</text>
-  <text x="262.46" y="424.16" font-size="11" fill="#4b5563">bottom bracket shell · (0.0, 0.0) · 0.0°</text>
-  <line x1="254.46" y1="394.16" x2="251.10" y2="383.17" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="249.20,376.95 254.16,382.23 248.04,384.10" fill="#1f2937"/>
-  <circle cx="254.46" cy="394.16" r="3.5" fill="#004488"/>
-  <text x="262.46" y="441.16" font-size="12" font-weight="600" fill="#111827">SeatTubeAxis</text>
-  <text x="262.46" y="455.16" font-size="11" fill="#4b5563">landmark · (0.0, 0.0) · 107.0°</text>
-  <line x1="189.34" y1="181.15" x2="185.98" y2="170.15" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="184.07,163.93 189.04,169.21 182.92,171.08" fill="#1f2937"/>
-  <circle cx="189.34" cy="181.15" r="3.5" fill="#004488"/>
-  <text x="197.34" y="197.15" font-size="12" font-weight="600" fill="#111827">Collar</text>
-  <text x="197.34" y="211.15" font-size="11" fill="#4b5563">seat tube bore, insert 0-485 mm · (-147.6, 482.9) · 107.0°</text>
-  <line x1="451.23" y1="115.84" x2="447.30" y2="105.03" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="445.07,98.92 450.30,103.93 444.29,106.12" fill="#1f2937"/>
-  <circle cx="451.23" cy="115.84" r="3.5" fill="#004488"/>
-  <text x="459.23" y="131.84" font-size="12" font-weight="600" fill="#111827">HeadTubeTop</text>
-  <text x="459.23" y="145.84" font-size="11" fill="#4b5563">upper headset · (446.1, 631.0) · 110.0°</text>
-  <line x1="466.77" y1="158.53" x2="470.70" y2="169.33" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="472.92,175.44 467.69,170.43 473.71,168.24" fill="#1f2937"/>
-  <circle cx="466.77" cy="158.53" r="3.5" fill="#004488"/>
-  <text x="480.92" y="174.53" font-size="12" font-weight="600" fill="#111827">HeadTubeBottom</text>
-  <text x="480.92" y="188.53" font-size="11" fill="#4b5563">lower headset bore, Pressed44 · (481.3, 534.2) · 290.0°</text>
+  <defs>
+    <clipPath id="feature-clip"><rect x="40.00" y="70.00" width="920.00" height="410.00"/></clipPath>
+  </defs>
+  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db"/>
+  <g clip-path="url(#feature-clip)">
+    <line x1="492.55" y1="462.20" x2="540.55" y2="462.20" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="544.55" y="458.20" font-size="11" fill="#b91c1c">+X</text>
+    <line x1="492.55" y1="462.20" x2="492.55" y2="414.20" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="496.55" y="410.20" font-size="11" fill="#15803d">+Y</text>
+  <line x1="221.86" y1="415.33" x2="233.36" y2="415.33" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="239.86,415.33 233.36,418.53 233.36,412.13" fill="#1f2937"/>
+    <circle cx="221.86" cy="415.33" r="3.5" fill="#004488"/>
+  <line x1="492.55" y1="462.20" x2="504.05" y2="462.20" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="510.55,462.20 504.05,465.40 504.05,459.00" fill="#1f2937"/>
+    <circle cx="492.55" cy="462.20" r="3.5" fill="#004488"/>
+  <line x1="492.55" y1="462.20" x2="489.19" y2="451.20" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="487.29,444.99 492.25,450.27 486.13,452.14" fill="#1f2937"/>
+    <circle cx="492.55" cy="462.20" r="3.5" fill="#004488"/>
+  <line x1="404.95" y1="175.65" x2="401.59" y2="164.66" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="399.68,158.44 404.65,163.72 398.52,165.59" fill="#1f2937"/>
+    <circle cx="404.95" cy="175.65" r="3.5" fill="#004488"/>
+  <line x1="757.23" y1="87.80" x2="753.30" y2="76.99" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="751.08,70.89 756.31,75.90 750.29,78.09" fill="#1f2937"/>
+    <circle cx="757.23" cy="87.80" r="3.5" fill="#004488"/>
+  <line x1="778.14" y1="145.23" x2="782.07" y2="156.04" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="784.29,162.14 779.06,157.13 785.08,154.94" fill="#1f2937"/>
+    <circle cx="778.14" cy="145.23" r="3.5" fill="#004488"/>
+    <line x1="221.86" y1="415.33" x2="221.86" y2="424.51" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="492.55" y1="462.20" x2="479.59" y2="433.12" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="492.55" y1="462.20" x2="528.22" y2="433.12" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="404.95" y1="175.65" x2="404.95" y2="184.84" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="757.23" y1="87.80" x2="757.23" y2="96.98" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="778.14" y1="145.23" x2="778.14" y2="180.34" stroke="#6b7280" stroke-width="1.1"/>
+    <rect x="86.59" y="424.51" width="142.00" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="157.59" y="439.01" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">RearAxle</text>
+    <text x="157.59" y="452.51" text-anchor="middle" font-size="10" fill="#4b5563">axle · (-456.2, 79.0) · 0.0°</text>
+    <rect x="280.89" y="398.24" width="198.70" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="380.24" y="412.74" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">BbShell</text>
+    <text x="380.24" y="426.24" text-anchor="middle" font-size="10" fill="#4b5563">bottom bracket shell · (0.0, 0.0) · 0.0°</text>
+    <rect x="528.22" y="398.24" width="153.30" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="604.87" y="412.74" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SeatTubeAxis</text>
+    <text x="604.87" y="426.24" text-anchor="middle" font-size="10" fill="#4b5563">landmark · (0.0, 0.0) · 107.0°</text>
+    <rect x="198.88" y="184.84" width="283.60" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="340.68" y="199.34" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">Collar</text>
+    <text x="340.68" y="212.84" text-anchor="middle" font-size="10" fill="#4b5563">seat tube bore, insert 0-485 mm · (-147.6, 482.9) · 107.0°</text>
+    <rect x="726.10" y="96.98" width="190.80" height="34.87" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="821.50" y="111.48" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">HeadTubeTop</text>
+    <text x="821.50" y="124.98" text-anchor="middle" font-size="10" fill="#4b5563">upper headset · (446.1, 631.0) · 110.0°</text>
+    <rect x="660.65" y="180.34" width="278.50" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="799.90" y="194.84" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">HeadTubeBottom</text>
+    <text x="799.90" y="208.34" text-anchor="middle" font-size="10" fill="#4b5563">lower headset bore, Pressed44 · (481.3, 534.2) · 290.0°</text>
+  </g>
 </svg>

@@ -1,19 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="480" viewBox="0 0 900 480" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
-  <rect width="900" height="480" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <rect width="1000" height="520" fill="#ffffff"/>
   <text x="40" y="34" font-size="18" font-weight="700" fill="#111827">Redshift ShockStop PRO + FAIR Drop Best seatpost (catalog)</text>
   <text x="40" y="54" font-size="12" fill="#4b5563">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>
-  <line x1="276.46" y1="413.38" x2="324.46" y2="413.38" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="328.46" y="409.38" font-size="11" fill="#b91c1c">+X</text>
-  <line x1="276.46" y1="413.38" x2="276.46" y2="365.38" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="280.46" y="361.38" font-size="11" fill="#15803d">+Y</text>
-  <line x1="276.46" y1="413.38" x2="276.46" y2="401.88" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="276.46,395.38 279.66,401.88 273.26,401.88" fill="#1f2937"/>
-  <circle cx="276.46" cy="413.38" r="3.5" fill="#004488"/>
-  <text x="284.46" y="429.38" font-size="12" font-weight="600" fill="#111827">SeatpostShaftBottom</text>
-  <text x="284.46" y="443.38" font-size="11" fill="#4b5563">seatpost shaft, insert 100-260 mm · (0.0, 0.0) · 90.0°</text>
-  <line x1="243.54" y1="96.62" x2="243.54" y2="85.12" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="243.54,78.62 246.74,85.12 240.34,85.12" fill="#1f2937"/>
-  <circle cx="243.54" cy="96.62" r="3.5" fill="#004488"/>
-  <text x="251.54" y="112.62" font-size="12" font-weight="600" fill="#111827">SeatpostCradle</text>
-  <text x="251.54" y="126.62" font-size="11" fill="#4b5563">rail cradle, 43 mm clamp · (-37.1, 357.0) · 90.0°</text>
+  <defs>
+    <clipPath id="feature-clip"><rect x="40.00" y="70.00" width="920.00" height="410.00"/></clipPath>
+  </defs>
+  <rect x="40.00" y="70.00" width="920.00" height="410.00" fill="#fafafa" stroke="#d1d5db"/>
+  <g clip-path="url(#feature-clip)">
+    <line x1="518.24" y1="450.50" x2="566.24" y2="450.50" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="570.24" y="446.50" font-size="11" fill="#b91c1c">+X</text>
+    <line x1="518.24" y1="450.50" x2="518.24" y2="402.50" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="522.24" y="398.50" font-size="11" fill="#15803d">+Y</text>
+  <line x1="518.24" y1="450.50" x2="518.24" y2="439.00" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="518.24,432.50 521.44,439.00 515.04,439.00" fill="#1f2937"/>
+    <circle cx="518.24" cy="450.50" r="3.5" fill="#004488"/>
+  <line x1="481.76" y1="99.50" x2="481.76" y2="88.00" stroke="#1f2937" stroke-width="1.8"/>
+  <polygon points="481.76,81.50 484.96,88.00 478.56,88.00" fill="#1f2937"/>
+    <circle cx="481.76" cy="99.50" r="3.5" fill="#004488"/>
+    <line x1="518.24" y1="450.50" x2="504.24" y2="450.50" stroke="#6b7280" stroke-width="1.1"/>
+    <line x1="481.76" y1="99.50" x2="481.76" y2="108.68" stroke="#6b7280" stroke-width="1.1"/>
+    <rect x="237.64" y="433.07" width="266.60" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="370.94" y="447.57" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SeatpostShaftBottom</text>
+    <text x="370.94" y="461.07" text-anchor="middle" font-size="10" fill="#4b5563">seatpost shaft, insert 100-260 mm · (0.0, 0.0) · 90.0°</text>
+    <rect x="297.34" y="108.68" width="240.30" height="34.88" rx="3" fill="#ffffff" fill-opacity="0.90" stroke="#d1d5db" stroke-width="0.8"/>
+    <text x="417.49" y="123.18" text-anchor="middle" font-size="11.5" font-weight="600" fill="#111827">SeatpostCradle</text>
+    <text x="417.49" y="136.68" text-anchor="middle" font-size="10" fill="#4b5563">rail cradle, 43 mm clamp · (-37.1, 357.0) · 90.0°</text>
+  </g>
 </svg>

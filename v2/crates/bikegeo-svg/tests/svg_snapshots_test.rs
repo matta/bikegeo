@@ -23,8 +23,9 @@ use bikegeo_core::{Connection, FeatureAttachment, PartLink, build_bike_tree, pla
 use bikegeo_core::{Deg, Mm};
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
-    LayoutTier, render_feature_view, render_ground_placement, render_overlay_svg,
-    render_sag_sensitivity_svg, render_scene_with_layout, render_tree_placement,
+    LayoutTier, render_feature_view_with_layout, render_ground_placement_with_layout,
+    render_overlay_svg, render_sag_sensitivity_svg, render_scene_with_layout,
+    render_tree_placement_with_layout,
 };
 
 fn assert_or_update_snapshot(path: &Path, actual: &str) {
@@ -313,7 +314,11 @@ fn stem_feature_view_snapshot() {
         .iter()
         .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
         .expect("catalog has an 80 mm -6° stem");
-    let svg = render_feature_view("Stem 80 mm, -6° (catalog)", &stem_features(&stem.spec()));
+    let (svg, report) =
+        render_feature_view_with_layout("Stem 80 mm, -6° (catalog)", &stem_features(&stem.spec()));
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/stem_features.svg"),
         &svg,
@@ -325,10 +330,13 @@ fn frame_feature_view_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
     let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
-    let svg = render_feature_view(
+    let (svg, report) = render_feature_view_with_layout(
         "Seven custom Rev 2 frame (catalog)",
         &frame_features(&frame.spec()),
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/frame_features.svg"),
         &svg,
@@ -340,10 +348,13 @@ fn fork_feature_view_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
     let fork = catalog.fork("sid_d1_110_sag15").unwrap();
-    let svg = render_feature_view(
+    let (svg, report) = render_feature_view_with_layout(
         "RockShox SID D1 110 mm fork (catalog)",
         &fork_features(&fork.spec()),
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/fork_features.svg"),
         &svg,
@@ -357,10 +368,13 @@ fn seatpost_feature_view_snapshot() {
     let post = catalog
         .seatpost("redshift_shockstop_pro_drop_best")
         .unwrap();
-    let svg = render_feature_view(
+    let (svg, report) = render_feature_view_with_layout(
         "Redshift ShockStop PRO + FAIR Drop Best seatpost (catalog)",
         &seatpost_features(&post.spec()),
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/seatpost_features.svg"),
         &svg,
@@ -371,10 +385,13 @@ fn seatpost_feature_view_snapshot() {
 fn saddle_feature_view_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
-    let svg = render_feature_view(
+    let (svg, report) = render_feature_view_with_layout(
         "SQlab 610 Ergolux Active 2.1 saddle (catalog)",
         &saddle_features(&catalog.saddle.spec()),
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/saddle_features.svg"),
         &svg,
@@ -390,10 +407,13 @@ fn handlebar_feature_view_snapshot() {
         .unwrap()
         .resolve_survey_session(&catalog)
         .unwrap();
-    let svg = render_feature_view(
+    let (svg, report) = render_feature_view_with_layout(
         "Tumbleweed Persuader 20° handlebar (Fenrir survey)",
         &handlebar_features(&session.handlebar.spec()),
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/handlebar_features.svg"),
         &svg,
@@ -409,10 +429,13 @@ fn lower_cup_feature_view_snapshot() {
         .unwrap()
         .resolve_survey_session(&catalog)
         .unwrap();
-    let svg = render_feature_view(
+    let (svg, report) = render_feature_view_with_layout(
         "EC44 lower cup, 12.25 mm stack (Fenrir survey)",
         &lower_cup_features(&session.lower_cup.spec()),
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/lower_cup_features.svg"),
         &svg,
@@ -466,12 +489,15 @@ fn front_frameset_placement_snapshot() {
     let (links, connections) = front_frameset_parts(&catalog);
     let tree = build_bike_tree(links, connections).unwrap();
     let placement = place(&tree, &Configuration::default(), &Load::default()).unwrap();
-    let svg = render_tree_placement(
+    let (svg, report) = render_tree_placement_with_layout(
         "Front frameset placement (Seven Rev 2 + lower cup + SID 110)",
         "Base frame: frame (BB shell at origin) · Units: mm · arrows show each frame's +X heading",
         &tree,
         &placement,
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/front_frameset_placement.svg"),
         &svg,
@@ -509,7 +535,7 @@ fn mixed_wheel_ground_placement_snapshot() {
 
     let tree = build_bike_tree(links, connections).unwrap();
     let placement = place_on_ground(&tree, &Configuration::default(), &BikeLoad::Static).unwrap();
-    let svg = render_ground_placement(
+    let (svg, report) = render_ground_placement_with_layout(
         "Seven Rev 2 frameset on mixed wheels",
         &format!(
             "Static · tire radii {rear_radius} rear / {front_radius} front · BB shell at origin"
@@ -517,6 +543,9 @@ fn mixed_wheel_ground_placement_snapshot() {
         &tree,
         &placement,
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/mixed_wheel_ground_placement.svg"),
         &svg,
@@ -594,12 +623,15 @@ fn rear_saddle_placement_snapshot() {
     ])
     .unwrap();
     let placement = place(&tree, &config, &Load::default()).unwrap();
-    let svg = render_tree_placement(
+    let (svg, report) = render_tree_placement_with_layout(
         "Rear saddle placement (Seven Rev 2 + ShockStop PRO + SQlab)",
         "Base: frame · insertion = 180 mm · tilt = +15° · rail_offset = +8 mm · dashed lines show slide displacements",
         &tree,
         &placement,
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/rear_saddle_placement.svg"),
         &svg,
@@ -694,12 +726,15 @@ fn front_cockpit_placement_snapshot() {
     ])
     .unwrap();
     let placement = place(&tree, &config, &Load::default()).unwrap();
-    let svg = render_tree_placement(
+    let (svg, report) = render_tree_placement_with_layout(
         "Front cockpit placement (Seven Rev 2 + 6 mm upper headset + 70 mm / +7° stem + handlebar)",
         "Base: frame · spacers = 20 mm · bar leveled to frame horizontal · dashed line shows spacer slide",
         &tree,
         &placement,
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/front_cockpit_placement.svg"),
         &svg,
@@ -715,10 +750,13 @@ fn bottom_bracket_feature_view_snapshot() {
         Deg::from_const(180.0),
     )
     .unwrap();
-    let svg = render_feature_view(
+    let (svg, report) = render_feature_view_with_layout(
         "Eccentric bottom bracket, 8.5 mm offset",
         &bottom_bracket_features(&spec),
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/bottom_bracket_features.svg"),
         &svg,
@@ -763,12 +801,15 @@ fn eccentric_bottom_bracket_placement_snapshot() {
     )])
     .unwrap();
     let placement = place(&tree, &config, &Load::default()).unwrap();
-    let svg = render_tree_placement(
+    let (svg, report) = render_tree_placement_with_layout(
         "Eccentric bottom bracket placement (Seven Rev 2 + 8.5 mm insert at +60°)",
         "Base frame: frame (BB shell at origin) · Units: mm · arrows show each frame's +X heading",
         &tree,
         &placement,
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/eccentric_bottom_bracket_placement.svg"),
         &svg,
@@ -777,10 +818,13 @@ fn eccentric_bottom_bracket_placement_snapshot() {
 
 #[test]
 fn concentric_bottom_bracket_feature_view_renders_labels() {
-    let svg = render_feature_view(
+    let (svg, report) = render_feature_view_with_layout(
         "Concentric bottom bracket",
         &bottom_bracket_features(&BottomBracketSpec::concentric()),
     );
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.starts_with("<svg "), "missing <svg header");
     assert!(svg.trim_end().ends_with("</svg>"), "missing </svg> footer");
     assert!(!svg.contains("NaN"), "SVG contains NaN");

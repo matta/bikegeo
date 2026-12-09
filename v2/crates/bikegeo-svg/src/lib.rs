@@ -7,8 +7,8 @@ pub mod label_layout;
 pub use label_layout::LayoutTier;
 
 use label_layout::{
-    Annotation, FillMode, LayoutResult, Obstacle, PxPoint, PxRect, arc_obstacles, layout_badges,
-    layout_labels,
+    Annotation, FillMode, LayoutResult, Obstacle, PxPoint, PxRect, Tier1Content, arc_obstacles,
+    layout_badges, layout_labels, layout_labels_with_content, measure_text,
 };
 use std::fmt::Write;
 
@@ -922,16 +922,499 @@ fn write_heading_arrow(
     );
 }
 
+fn heading_arrow_obstacles(x: f64, y: f64, heading_deg: f64, length_px: f64) -> [Obstacle; 2] {
+    let rad = heading_deg.to_radians();
+    let tip = PxPoint::new(x + rad.cos() * length_px, y - rad.sin() * length_px);
+    let base = PxPoint::new(x, y);
+    [
+        Obstacle::Segment {
+            a: base,
+            b: tip,
+            half_width: 3.5,
+        },
+        Obstacle::Circle {
+            center: base,
+            radius: 3.5,
+            stroke_half_width: 0.0,
+            fill: FillMode::Filled,
+        },
+    ]
+}
+
+fn axis_obstacles(ox: f64, oy: f64, axis_px: f64) -> Vec<Obstacle> {
+    let origin = PxPoint::new(ox, oy);
+    let x_end = PxPoint::new(ox + axis_px, oy);
+    let y_end = PxPoint::new(ox, oy - axis_px);
+    let label_box = |left: f64, top: f64, right: f64, bottom: f64| Obstacle::Polygon {
+        vertices: vec![
+            PxPoint::new(left, top),
+            PxPoint::new(right, top),
+            PxPoint::new(right, bottom),
+            PxPoint::new(left, bottom),
+        ],
+        stroke_half_width: 0.0,
+        fill: FillMode::Filled,
+    };
+    vec![
+        Obstacle::Segment {
+            a: origin,
+            b: x_end,
+            half_width: 1.0,
+        },
+        Obstacle::Segment {
+            a: origin,
+            b: y_end,
+            half_width: 1.0,
+        },
+        label_box(x_end.x + 2.0, x_end.y - 14.0, x_end.x + 22.0, x_end.y),
+        label_box(y_end.x + 2.0, y_end.y - 14.0, y_end.x + 22.0, y_end.y),
+    ]
+}
+
+fn write_placed_annotations(
+    svg: &mut String,
+    layout: &LayoutResult,
+    tier1_content: Tier1Content,
+    indent: &str,
+) {
+    // Draw all leader stubs first, then label pills or badges on top.
+    for item in &layout.placed {
+        if let Some(end) = item.leader_end {
+            let _ = writeln!(
+                svg,
+                r##"{indent}<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.1"/>"##,
+                item.anchor.x,
+                item.anchor.y,
+                end.x,
+                end.y,
+                colors::STROKE_SECONDARY
+            );
+            if item.badge.is_some() {
+                let _ = writeln!(
+                    svg,
+                    r##"{indent}<circle cx="{:.2}" cy="{:.2}" r="2.2" fill="{}"/>"##,
+                    item.anchor.x, item.anchor.y, item.color
+                );
+            }
+        }
+    }
+    for item in &layout.placed {
+        let c = item.box_rect.center();
+        if let Some(letter) = &item.badge {
+            let r = if letter.len() <= 1 { 9.0 } else { 11.5 };
+            let _ = writeln!(
+                svg,
+                r##"{indent}<circle cx="{:.2}" cy="{:.2}" r="{r:.1}" fill="{}" stroke="{}" stroke-width="1.8"/>"##,
+                c.x,
+                c.y,
+                colors::CANVAS_BG,
+                item.color
+            );
+            let _ = writeln!(
+                svg,
+                r##"{indent}<text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="10.5" font-weight="700" fill="{}">{}</text>"##,
+                c.x,
+                c.y + 3.6,
+                item.color,
+                escape_xml(letter)
+            );
+        } else {
+            let _ = writeln!(
+                svg,
+                r##"{indent}<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="3" fill="{}" fill-opacity="0.90" stroke="{}" stroke-width="0.8"/>"##,
+                item.box_rect.left,
+                item.box_rect.top,
+                item.box_rect.width(),
+                item.box_rect.height(),
+                colors::CANVAS_BG,
+                colors::BORDER
+            );
+            match (tier1_content, item.detail.as_deref()) {
+                (Tier1Content::TitleAndDetail, Some(detail)) => {
+                    let title_y = item.box_rect.top + 14.5;
+                    let detail_y = item.box_rect.top + 28.0;
+                    let _ = writeln!(
+                        svg,
+                        r##"{indent}<text x="{:.2}" y="{title_y:.2}" text-anchor="middle" font-size="11.5" font-weight="600" fill="{}">{}</text>"##,
+                        c.x,
+                        item.color,
+                        escape_xml(&item.title)
+                    );
+                    let _ = writeln!(
+                        svg,
+                        r##"{indent}<text x="{:.2}" y="{detail_y:.2}" text-anchor="middle" font-size="10" fill="{}">{}</text>"##,
+                        c.x,
+                        colors::INK_MUTED,
+                        escape_xml(detail)
+                    );
+                }
+                (Tier1Content::TitleAndDetail, None) => {
+                    let _ = writeln!(
+                        svg,
+                        r##"{indent}<text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11.5" font-weight="600" fill="{}">{}</text>"##,
+                        c.x,
+                        c.y + 4.0,
+                        item.color,
+                        escape_xml(&item.title)
+                    );
+                }
+                (Tier1Content::TitleOnly, _) => {
+                    let _ = writeln!(
+                        svg,
+                        r##"{indent}<text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11" font-weight="600" fill="{}">{}</text>"##,
+                        c.x,
+                        c.y + 3.8,
+                        item.color,
+                        escape_xml(&item.title)
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn write_badge_key(
+    svg: &mut String,
+    divider_x: f64,
+    key_x: f64,
+    plot_y0: f64,
+    plot_h: f64,
+    key_right: f64,
+    layout: &LayoutResult,
+) {
+    let _ = writeln!(
+        svg,
+        r##"  <line x1="{divider_x:.2}" y1="{plot_y0:.2}" x2="{divider_x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
+        plot_y0 + plot_h,
+        colors::GRID_LINE
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <text x="{key_x:.2}" y="{:.2}" font-size="12" font-weight="700" fill="{}">Key</text>"##,
+        plot_y0 + 14.0,
+        colors::INK_PRIMARY
+    );
+    let avail_text_w = (key_right - (key_x + 24.0)).max(80.0);
+    let two_line = layout.placed.iter().any(|item| {
+        item.detail.as_ref().is_some_and(|d| {
+            measure_text(&format!("{} · {d}", item.title), 10.5, false).0 > avail_text_w
+        })
+    });
+    let n_items = layout.placed.len().max(1) as f64;
+    let row_step = if two_line {
+        ((plot_h - 44.0) / n_items).min(34.0)
+    } else {
+        ((plot_h - 36.0) / n_items).min(28.0)
+    };
+    for (idx, item) in layout.placed.iter().enumerate() {
+        let row_y = plot_y0 + 36.0 + (idx as f64) * row_step;
+        let letter = item.badge.as_deref().unwrap_or("?");
+        let _ = writeln!(
+            svg,
+            r##"  <circle cx="{:.2}" cy="{:.2}" r="8.2" fill="{}" stroke="{}" stroke-width="1.6"/>"##,
+            key_x + 8.0,
+            row_y - 3.5,
+            colors::CANVAS_BG,
+            item.color
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="9.5" font-weight="700" fill="{}">{}</text>"##,
+            key_x + 8.0,
+            row_y,
+            item.color,
+            escape_xml(letter)
+        );
+        if two_line {
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{row_y:.2}" font-size="10.5" font-weight="600" fill="{}">{}</text>"##,
+                key_x + 24.0,
+                item.color,
+                escape_xml(&item.title)
+            );
+            if let Some(detail) = &item.detail {
+                let _ = writeln!(
+                    svg,
+                    r##"  <text x="{:.2}" y="{:.2}" font-size="9.5" fill="{}">{}</text>"##,
+                    key_x + 24.0,
+                    row_y + 12.0,
+                    colors::INK_MUTED,
+                    escape_xml(detail)
+                );
+            }
+        } else {
+            let entry = match &item.detail {
+                Some(d) => format!("{} · {d}", item.title),
+                None => item.title.clone(),
+            };
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{row_y:.2}" font-size="10.5" fill="{}">{}</text>"##,
+                key_x + 24.0,
+                colors::INK_BODY,
+                escape_xml(&entry)
+            );
+        }
+    }
+}
+
+fn heading_arrow_obstacles(x: f64, y: f64, heading_deg: f64, length_px: f64) -> [Obstacle; 2] {
+    let rad = heading_deg.to_radians();
+    let tip = PxPoint::new(x + rad.cos() * length_px, y - rad.sin() * length_px);
+    let base = PxPoint::new(x, y);
+    [
+        Obstacle::Segment {
+            a: base,
+            b: tip,
+            half_width: 3.5,
+        },
+        Obstacle::Circle {
+            center: base,
+            radius: 3.5,
+            stroke_half_width: 0.0,
+            fill: FillMode::Filled,
+        },
+    ]
+}
+
+fn axis_obstacles(ox: f64, oy: f64, axis_px: f64) -> Vec<Obstacle> {
+    let origin = PxPoint::new(ox, oy);
+    let x_end = PxPoint::new(ox + axis_px, oy);
+    let y_end = PxPoint::new(ox, oy - axis_px);
+    let label_box = |left: f64, top: f64, right: f64, bottom: f64| Obstacle::Polygon {
+        vertices: vec![
+            PxPoint::new(left, top),
+            PxPoint::new(right, top),
+            PxPoint::new(right, bottom),
+            PxPoint::new(left, bottom),
+        ],
+        stroke_half_width: 0.0,
+        fill: FillMode::Filled,
+    };
+    vec![
+        Obstacle::Segment {
+            a: origin,
+            b: x_end,
+            half_width: 1.0,
+        },
+        Obstacle::Segment {
+            a: origin,
+            b: y_end,
+            half_width: 1.0,
+        },
+        label_box(x_end.x + 2.0, x_end.y - 14.0, x_end.x + 22.0, x_end.y),
+        label_box(y_end.x + 2.0, y_end.y - 14.0, y_end.x + 22.0, y_end.y),
+    ]
+}
+
+fn write_placed_annotations(
+    svg: &mut String,
+    layout: &LayoutResult,
+    tier1_content: Tier1Content,
+    indent: &str,
+) {
+    // Draw all leader stubs first, then label pills or badges on top.
+    for item in &layout.placed {
+        if let Some(end) = item.leader_end {
+            let _ = writeln!(
+                svg,
+                r##"{indent}<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.1"/>"##,
+                item.anchor.x,
+                item.anchor.y,
+                end.x,
+                end.y,
+                colors::STROKE_SECONDARY
+            );
+            if item.badge.is_some() {
+                let _ = writeln!(
+                    svg,
+                    r##"{indent}<circle cx="{:.2}" cy="{:.2}" r="2.2" fill="{}"/>"##,
+                    item.anchor.x, item.anchor.y, item.color
+                );
+            }
+        }
+    }
+    for item in &layout.placed {
+        let c = item.box_rect.center();
+        if let Some(letter) = &item.badge {
+            let r = if letter.len() <= 1 { 9.0 } else { 11.5 };
+            let _ = writeln!(
+                svg,
+                r##"{indent}<circle cx="{:.2}" cy="{:.2}" r="{r:.1}" fill="{}" stroke="{}" stroke-width="1.8"/>"##,
+                c.x,
+                c.y,
+                colors::CANVAS_BG,
+                item.color
+            );
+            let _ = writeln!(
+                svg,
+                r##"{indent}<text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="10.5" font-weight="700" fill="{}">{}</text>"##,
+                c.x,
+                c.y + 3.6,
+                item.color,
+                escape_xml(letter)
+            );
+        } else {
+            let _ = writeln!(
+                svg,
+                r##"{indent}<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="3" fill="{}" fill-opacity="0.90" stroke="{}" stroke-width="0.8"/>"##,
+                item.box_rect.left,
+                item.box_rect.top,
+                item.box_rect.width(),
+                item.box_rect.height(),
+                colors::CANVAS_BG,
+                colors::BORDER
+            );
+            match (tier1_content, item.detail.as_deref()) {
+                (Tier1Content::TitleAndDetail, Some(detail)) => {
+                    let title_y = item.box_rect.top + 14.5;
+                    let detail_y = item.box_rect.top + 28.0;
+                    let _ = writeln!(
+                        svg,
+                        r##"{indent}<text x="{:.2}" y="{title_y:.2}" text-anchor="middle" font-size="11.5" font-weight="600" fill="{}">{}</text>"##,
+                        c.x,
+                        item.color,
+                        escape_xml(&item.title)
+                    );
+                    let _ = writeln!(
+                        svg,
+                        r##"{indent}<text x="{:.2}" y="{detail_y:.2}" text-anchor="middle" font-size="10" fill="{}">{}</text>"##,
+                        c.x,
+                        colors::INK_MUTED,
+                        escape_xml(detail)
+                    );
+                }
+                (Tier1Content::TitleAndDetail, None) => {
+                    let _ = writeln!(
+                        svg,
+                        r##"{indent}<text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11.5" font-weight="600" fill="{}">{}</text>"##,
+                        c.x,
+                        c.y + 4.0,
+                        item.color,
+                        escape_xml(&item.title)
+                    );
+                }
+                (Tier1Content::TitleOnly, _) => {
+                    let _ = writeln!(
+                        svg,
+                        r##"{indent}<text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11" font-weight="600" fill="{}">{}</text>"##,
+                        c.x,
+                        c.y + 3.8,
+                        item.color,
+                        escape_xml(&item.title)
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn write_badge_key(
+    svg: &mut String,
+    divider_x: f64,
+    key_x: f64,
+    plot_y0: f64,
+    plot_h: f64,
+    key_right: f64,
+    layout: &LayoutResult,
+) {
+    let _ = writeln!(
+        svg,
+        r##"  <line x1="{divider_x:.2}" y1="{plot_y0:.2}" x2="{divider_x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
+        plot_y0 + plot_h,
+        colors::GRID_LINE
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <text x="{key_x:.2}" y="{:.2}" font-size="12" font-weight="700" fill="{}">Key</text>"##,
+        plot_y0 + 14.0,
+        colors::INK_PRIMARY
+    );
+    let avail_text_w = (key_right - (key_x + 24.0)).max(80.0);
+    let two_line = layout.placed.iter().any(|item| {
+        item.detail
+            .as_ref()
+            .is_some_and(|d| measure_text(&format!("{} · {d}", item.title), 10.5, false).0 > avail_text_w)
+    });
+    let n_items = layout.placed.len().max(1) as f64;
+    let row_step = if two_line {
+        ((plot_h - 44.0) / n_items).min(34.0)
+    } else {
+        ((plot_h - 36.0) / n_items).min(28.0)
+    };
+    for (idx, item) in layout.placed.iter().enumerate() {
+        let row_y = plot_y0 + 36.0 + (idx as f64) * row_step;
+        let letter = item.badge.as_deref().unwrap_or("?");
+        let _ = writeln!(
+            svg,
+            r##"  <circle cx="{:.2}" cy="{:.2}" r="8.2" fill="{}" stroke="{}" stroke-width="1.6"/>"##,
+            key_x + 8.0,
+            row_y - 3.5,
+            colors::CANVAS_BG,
+            item.color
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="9.5" font-weight="700" fill="{}">{}</text>"##,
+            key_x + 8.0,
+            row_y,
+            item.color,
+            escape_xml(letter)
+        );
+        if two_line {
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{row_y:.2}" font-size="10.5" font-weight="600" fill="{}">{}</text>"##,
+                key_x + 24.0,
+                item.color,
+                escape_xml(&item.title)
+            );
+            if let Some(detail) = &item.detail {
+                let _ = writeln!(
+                    svg,
+                    r##"  <text x="{:.2}" y="{:.2}" font-size="9.5" fill="{}">{}</text>"##,
+                    key_x + 24.0,
+                    row_y + 12.0,
+                    colors::INK_MUTED,
+                    escape_xml(detail)
+                );
+            }
+        } else {
+            let entry = match &item.detail {
+                Some(d) => format!("{} · {d}", item.title),
+                None => item.title.clone(),
+            };
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{row_y:.2}" font-size="10.5" fill="{}">{}</text>"##,
+                key_x + 24.0,
+                colors::INK_BODY,
+                escape_xml(&entry)
+            );
+        }
+    }
+}
+
 /// Renders one part's features in its own `PartLocal` space: the local axes at
-/// the origin, and each feature as a dot with a heading arrow and a label.
+/// the origin, and each feature as a dot with a heading arrow and a label
+/// placed via the shared [`label_layout`] engine.
 pub fn render_feature_view(title: &str, features: &Features) -> String {
-    const WIDTH: f64 = 900.0;
-    const HEIGHT: f64 = 480.0;
+    render_feature_view_with_layout(title, features).0
+}
+
+/// Renders one part's features in `PartLocal` space and returns the [`LayoutReport`].
+pub fn render_feature_view_with_layout(title: &str, features: &Features) -> (String, LayoutReport) {
+    const WIDTH: f64 = 1000.0;
+    const HEIGHT: f64 = 520.0;
+    const PLOT_X0: f64 = 40.0;
+    const PLOT_Y0: f64 = 70.0;
+    const FULL_PLOT_W: f64 = 920.0;
+    const KEY_PLOT_W: f64 = 560.0;
+    const PLOT_H: f64 = 410.0;
     const PAD_MM: f64 = 30.0;
     const ARROW_PX: f64 = 18.0;
     const AXIS_PX: f64 = 48.0;
-    // Room right of the plot for the labels of the rightmost features.
-    const LABEL_PX: f64 = 380.0;
 
     let (mut min_x, mut max_x, mut min_y, mut max_y) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     for f in features.iter() {
@@ -941,18 +1424,90 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
         min_y = min_y.min(p.y().value());
         max_y = max_y.max(p.y().value());
     }
-    let vp = Viewport::from_bounds(
-        40.0,
-        70.0,
-        WIDTH - 80.0 - LABEL_PX,
-        HEIGHT - 110.0,
+    let world_cx = (min_x + max_x) / 2.0;
+    let world_cy = (min_y + max_y) / 2.0;
+
+    let build_inputs = |vp: &Viewport| -> (Vec<Obstacle>, Vec<Annotation>) {
+        let (ox, oy) = vp.px_xy(0.0, 0.0);
+        let mut obstacles = axis_obstacles(ox, oy, AXIS_PX);
+        let (cx, cy) = vp.px_xy(world_cx, world_cy);
+        let center_hint = Some(PxPoint::new(cx, cy));
+        let mut annotations = Vec::with_capacity(features.iter().count());
+        for f in features.iter() {
+            let p = f.pose.origin();
+            let (x, y) = vp.px_xy(p.x().value(), p.y().value());
+            let heading_deg = f.pose.heading().deg().value();
+            obstacles.extend(heading_arrow_obstacles(x, y, heading_deg, ARROW_PX));
+            let detail = format!(
+                "{} · ({:.1}, {:.1}) · {:.1}°",
+                feature_kind_label(f.kind),
+                normalize_zero(p.x().value()),
+                normalize_zero(p.y().value()),
+                normalize_zero(heading_deg),
+            );
+            annotations.push(Annotation {
+                anchor: PxPoint::new(x, y),
+                title: format!("{:?}", f.name),
+                detail: Some(detail),
+                color: colors::INK_PRIMARY,
+                outward_hint: center_hint,
+            });
+        }
+        (obstacles, annotations)
+    };
+
+    let full_vp = Viewport::from_bounds(
+        PLOT_X0,
+        PLOT_Y0,
+        FULL_PLOT_W,
+        PLOT_H,
         min_x - PAD_MM,
         max_x + PAD_MM,
         min_y - PAD_MM,
         max_y + PAD_MM,
     );
+    let full_bounds = PxRect {
+        left: PLOT_X0 + 4.0,
+        top: PLOT_Y0 + 4.0,
+        right: PLOT_X0 + FULL_PLOT_W - 4.0,
+        bottom: PLOT_Y0 + PLOT_H - 4.0,
+    };
+    let (full_obstacles, full_annotations) = build_inputs(&full_vp);
+    let full_layout = layout_labels_with_content(
+        full_bounds,
+        &full_obstacles,
+        &full_annotations,
+        Tier1Content::TitleAndDetail,
+    );
 
-    let mut svg = String::with_capacity(4_096);
+    let (plot_w, vp, layout): (f64, Viewport, LayoutResult) = if matches!(
+        full_layout.tier,
+        LayoutTier::Empty | LayoutTier::DirectNearby
+    ) {
+        (FULL_PLOT_W, full_vp, full_layout)
+    } else {
+        let narrow_vp = Viewport::from_bounds(
+            PLOT_X0,
+            PLOT_Y0,
+            KEY_PLOT_W,
+            PLOT_H,
+            min_x - PAD_MM,
+            max_x + PAD_MM,
+            min_y - PAD_MM,
+            max_y + PAD_MM,
+        );
+        let narrow_bounds = PxRect {
+            left: PLOT_X0 + 4.0,
+            top: PLOT_Y0 + 4.0,
+            right: PLOT_X0 + KEY_PLOT_W - 4.0,
+            bottom: PLOT_Y0 + PLOT_H - 4.0,
+        };
+        let (narrow_obstacles, narrow_annotations) = build_inputs(&narrow_vp);
+        let narrow_layout = layout_badges(narrow_bounds, &narrow_obstacles, &narrow_annotations);
+        (KEY_PLOT_W, narrow_vp, narrow_layout)
+    };
+
+    let mut svg = String::with_capacity(6_144);
     let _ = writeln!(
         svg,
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
@@ -973,7 +1528,20 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
         r##"  <text x="40" y="54" font-size="12" fill="{}">Space: PartLocal · Units: mm · arrows show each feature's +X heading</text>"##,
         colors::INK_MUTED
     );
+    let _ = writeln!(svg, "  <defs>");
+    let _ = writeln!(
+        svg,
+        r##"    <clipPath id="feature-clip"><rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{plot_w:.2}" height="{PLOT_H:.2}"/></clipPath>"##
+    );
+    let _ = writeln!(svg, "  </defs>");
+    let _ = writeln!(
+        svg,
+        r##"  <rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{plot_w:.2}" height="{PLOT_H:.2}" fill="{}" stroke="{}"/>"##,
+        colors::PLOT_BG,
+        colors::BORDER
+    );
 
+    let _ = writeln!(svg, r##"  <g clip-path="url(#feature-clip)">"##);
     // Local axes at the origin.
     let (ox, oy) = vp.px_xy(0.0, 0.0);
     for (dx, dy, label, color) in [
@@ -983,104 +1551,81 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
         let (ex, ey) = (ox + dx * AXIS_PX, oy - dy * AXIS_PX);
         let _ = writeln!(
             svg,
-            r##"  <line x1="{ox:.2}" y1="{oy:.2}" x2="{ex:.2}" y2="{ey:.2}" stroke="{color}" stroke-width="1.5" stroke-dasharray="4 3"/>"##
+            r##"    <line x1="{ox:.2}" y1="{oy:.2}" x2="{ex:.2}" y2="{ey:.2}" stroke="{color}" stroke-width="1.5" stroke-dasharray="4 3"/>"##
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="{color}">{label}</text>"##,
+            r##"    <text x="{:.2}" y="{:.2}" font-size="11" fill="{color}">{label}</text>"##,
             ex + 4.0,
             ey - 4.0
         );
     }
 
-    // Label boxes already drawn, as (left, top, right, bottom) in px.
-    let mut placed: Vec<(f64, f64, f64, f64)> = Vec::new();
     for f in features.iter() {
         let p = f.pose.origin();
         let (x, y) = vp.px_xy(p.x().value(), p.y().value());
         let heading_deg = f.pose.heading().deg().value();
-        let (s, c) = f.pose.heading().deg().sin_cos();
-        let detail = format!(
-            "{} · ({:.1}, {:.1}) · {:.1}°",
-            feature_kind_label(f.kind),
-            p.x().value(),
-            p.y().value(),
-            heading_deg
-        );
-        let hx = x + c * ARROW_PX;
         write_heading_arrow(&mut svg, x, y, heading_deg, ARROW_PX, colors::INK_BODY);
         let _ = writeln!(
             svg,
-            r##"  <circle cx="{x:.2}" cy="{y:.2}" r="3.5" fill="{}"/>"##,
+            r##"    <circle cx="{x:.2}" cy="{y:.2}" r="3.5" fill="{}"/>"##,
             colors::SERIES_BLUE
         );
-        // Labels sit below and right of the dot, starting past the arrow tip
-        // when the arrow points down and right into them.
-        let label_x = if c > 0.0 && s < 0.0 {
-            hx + 8.0
-        } else {
-            x + 8.0
-        };
-        // A label that would overlap one already drawn moves down past it.
-        // Each text line gets a box: about 7 px per character for the 12 px
-        // bold name and 5.6 px for the 11 px detail, from cap height to
-        // descenders.
-        let name_w = 7.0 * format!("{:?}", f.name).len() as f64;
-        let detail_w = 5.6 * detail.chars().count() as f64;
-        let boxes = |top: f64| {
-            [
-                (label_x, top + 2.0, label_x + name_w, top + 15.0),
-                (label_x, top + 17.0, label_x + detail_w, top + 29.0),
-            ]
-        };
-        let hits = |a: &(f64, f64, f64, f64), b: &(f64, f64, f64, f64)| {
-            a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
-        };
-        let mut top = y + 4.0;
-        while let Some(&(_, _, _, bottom)) = placed
-            .iter()
-            .find(|p| boxes(top).iter().any(|b| hits(b, p)))
-        {
-            top = bottom + 2.0;
-        }
-        placed.extend(boxes(top));
-        let (name_y, detail_y) = (top + 12.0, top + 26.0);
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{:.2}" y="{:.2}" font-size="12" font-weight="600" fill="{}">{:?}</text>"##,
-            label_x,
-            name_y,
-            colors::INK_PRIMARY,
-            f.name
-        );
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="{}">{}</text>"##,
-            label_x,
-            detail_y,
-            colors::INK_MUTED,
-            escape_xml(&detail)
+    }
+
+    write_placed_annotations(&mut svg, &layout, Tier1Content::TitleAndDetail, "    ");
+    let _ = writeln!(svg, "  </g>");
+
+    if matches!(
+        layout.tier,
+        LayoutTier::LetterBadges | LayoutTier::DegradedBackstop
+    ) {
+        write_badge_key(
+            &mut svg,
+            PLOT_X0 + plot_w + 14.0,
+            PLOT_X0 + plot_w + 26.0,
+            PLOT_Y0,
+            PLOT_H,
+            WIDTH - 16.0,
+            &layout,
         );
     }
 
     let _ = writeln!(svg, "</svg>");
-    svg
+    let report = LayoutReport {
+        tier: layout.tier,
+        annotation_count: layout.placed.len(),
+        overlap_count: layout.overlap_count,
+        leader_box_overlaps: layout.leader_box_overlaps,
+        leader_crossings: layout.leader_crossings,
+    };
+    (svg, report)
 }
 
 /// Renders a placed kinematic [`Tree`] in its base link's frame.
 ///
-/// Draws each link in its own color with its frames connected in order, plus
-/// dashed lines across non-zero joint displacements (such as prismatic slides),
-/// short heading arrows for every placed frame's `+X`, and a dedicated
-/// right-hand callout column with leader lines so labels never overlap the
-/// geometry.
+/// Draws each link in its own color with its frames connected in order, dashed
+/// lines across non-zero joint displacements (such as prismatic slides), short
+/// heading arrows for every placed frame's `+X`, and labels placed via the
+/// shared [`label_layout`] engine (nearby in Tier 1, or lettered badges plus a
+/// right-hand Key in Tier 2).
 pub fn render_tree_placement<Data>(
     title: &str,
     subtitle: &str,
     tree: &Tree<Data>,
     placement: &Placement,
 ) -> String {
-    render_placed_frames(
+    render_tree_placement_with_layout(title, subtitle, tree, placement).0
+}
+
+/// Renders a placed kinematic [`Tree`] in its base link's frame and returns its [`LayoutReport`].
+pub fn render_tree_placement_with_layout<Data>(
+    title: &str,
+    subtitle: &str,
+    tree: &Tree<Data>,
+    placement: &Placement,
+) -> (String, LayoutReport) {
+    render_placed_frames_with_layout(
         title,
         subtitle,
         tree,
@@ -1097,7 +1642,17 @@ pub fn render_ground_placement(
     tree: &Tree<FeatureKind>,
     placement: &GroundPlacement,
 ) -> String {
-    render_placed_frames(
+    render_ground_placement_with_layout(title, subtitle, tree, placement).0
+}
+
+/// Draws the leveled frames, tire outlines, and ground contacts, returning the [`LayoutReport`].
+pub fn render_ground_placement_with_layout(
+    title: &str,
+    subtitle: &str,
+    tree: &Tree<FeatureKind>,
+    placement: &GroundPlacement,
+) -> (String, LayoutReport) {
+    render_placed_frames_with_layout(
         title,
         subtitle,
         tree,
@@ -1113,21 +1668,21 @@ pub fn render_ground_placement(
     )
 }
 
-fn render_placed_frames<Data, Space>(
+fn render_placed_frames_with_layout<Data, Space>(
     title: &str,
     subtitle: &str,
     tree: &Tree<Data>,
     link_transform: impl Fn(&str) -> Option<Transform<PartLocal, Space>>,
     tire_radius: impl Fn(&Data) -> Option<Mm>,
     ground_contacts: Option<[Point<Space>; 2]>,
-) -> String {
+) -> (String, LayoutReport) {
     const WIDTH: f64 = 1060.0;
     const HEIGHT: f64 = 620.0;
     const PLOT_X0: f64 = 40.0;
     const PLOT_Y0: f64 = 74.0;
-    const PLOT_W: f64 = 620.0;
+    const FULL_PLOT_W: f64 = 980.0;
+    const KEY_PLOT_W: f64 = 620.0;
     const PLOT_H: f64 = 490.0;
-    const LABEL_X: f64 = PLOT_X0 + PLOT_W + 30.0;
     const PAD_MM: f64 = 45.0;
     const ARROW_PX: f64 = 18.0;
     const AXIS_PX: f64 = 42.0;
@@ -1150,16 +1705,177 @@ fn render_placed_frames<Data, Space>(
             }
         }
     }
-    let vp = Viewport::from_bounds(
+    let world_cx = (min_x + max_x) / 2.0;
+    let world_cy = (min_y + max_y) / 2.0;
+
+    let build_inputs = |vp: &Viewport| -> (Vec<Obstacle>, Vec<Annotation>) {
+        let (ox, oy) = vp.px_xy(0.0, 0.0);
+        let mut obstacles = axis_obstacles(ox, oy, AXIS_PX);
+
+        if let Some([rear, front]) = ground_contacts {
+            let ground_height = rear.y().value();
+            let (left, ground_y) = vp.px_xy(min_x, ground_height);
+            let (right, _) = vp.px_xy(max_x, ground_height);
+            obstacles.push(Obstacle::Segment {
+                a: PxPoint::new(left, ground_y),
+                b: PxPoint::new(right, ground_y),
+                half_width: 1.0,
+            });
+            let ground_label = format!("ground (y = {ground_height:.1} mm)");
+            let (gl_w, gl_h) = measure_text(&ground_label, 11.0, false);
+            obstacles.push(Obstacle::Polygon {
+                vertices: vec![
+                    PxPoint::new(left, ground_y + 4.0),
+                    PxPoint::new(left + gl_w, ground_y + 4.0),
+                    PxPoint::new(left + gl_w, ground_y + 4.0 + gl_h),
+                    PxPoint::new(left, ground_y + 4.0 + gl_h),
+                ],
+                stroke_half_width: 0.0,
+                fill: FillMode::Filled,
+            });
+            for contact in [rear, front] {
+                let (px, py) = vp.px_xy(contact.x().value(), contact.y().value());
+                obstacles.push(Obstacle::Circle {
+                    center: PxPoint::new(px, py),
+                    radius: 4.0,
+                    stroke_half_width: 0.0,
+                    fill: FillMode::Filled,
+                });
+            }
+        }
+        for &(hub, radius, _) in &tires {
+            let (px, py) = vp.px_xy(hub.x().value(), hub.y().value());
+            obstacles.push(Obstacle::Circle {
+                center: PxPoint::new(px, py),
+                radius: radius * vp.scale,
+                stroke_half_width: 0.9,
+                fill: FillMode::Hollow,
+            });
+        }
+        for joint in tree.joints() {
+            let (Some(parent_tf), Some(child_tf)) = (
+                link_transform(&joint.parent().link),
+                link_transform(&joint.child().link),
+            ) else {
+                continue;
+            };
+            let (Some(parent_link), Some(child_link)) = (
+                tree.link(&joint.parent().link),
+                tree.link(&joint.child().link),
+            ) else {
+                continue;
+            };
+            let (Some(pf), Some(cf)) = (
+                parent_link.frame(&joint.parent().frame),
+                child_link.frame(&joint.child().frame),
+            ) else {
+                continue;
+            };
+            let p0 = parent_tf.apply_pose(pf.pose()).origin();
+            let p1 = child_tf.apply_pose(cf.pose()).origin();
+            let (x0, y0) = vp.px_xy(p0.x().value(), p0.y().value());
+            let (x1, y1) = vp.px_xy(p1.x().value(), p1.y().value());
+            if (x1 - x0).hypot(y1 - y0) > 1.0 {
+                obstacles.push(Obstacle::Segment {
+                    a: PxPoint::new(x0, y0),
+                    b: PxPoint::new(x1, y1),
+                    half_width: 0.9,
+                });
+            }
+        }
+
+        let (cx, cy) = vp.px_xy(world_cx, world_cy);
+        let center_hint = Some(PxPoint::new(cx, cy));
+        let mut annotations = Vec::new();
+        for (link_idx, link) in tree.links().iter().enumerate() {
+            let Some(link_in_view) = link_transform(link.name()) else {
+                continue;
+            };
+            let color = palette_color(link_idx);
+            let frame_pts: Vec<PxPoint> = link
+                .frames()
+                .iter()
+                .map(|frame| {
+                    let p = link_in_view.apply_point(frame.pose().origin());
+                    let (x, y) = vp.px_xy(p.x().value(), p.y().value());
+                    PxPoint::new(x, y)
+                })
+                .collect();
+            for pair in frame_pts.windows(2) {
+                obstacles.push(Obstacle::Segment {
+                    a: pair[0],
+                    b: pair[1],
+                    half_width: 1.1,
+                });
+            }
+            for frame in link.frames() {
+                let pose = link_in_view.apply_pose(frame.pose());
+                let p = pose.origin();
+                let (px, py) = vp.px_xy(p.x().value(), p.y().value());
+                let heading_deg = pose.heading().deg().value();
+                obstacles.extend(heading_arrow_obstacles(px, py, heading_deg, ARROW_PX));
+                annotations.push(Annotation {
+                    anchor: PxPoint::new(px, py),
+                    title: format!("{}.{}", link.name(), frame.name()),
+                    detail: Some(format!(
+                        "({:.1}, {:.1}) · {:.1}°",
+                        normalize_zero(p.x().value()),
+                        normalize_zero(p.y().value()),
+                        normalize_zero(heading_deg),
+                    )),
+                    color,
+                    outward_hint: center_hint,
+                });
+            }
+        }
+        (obstacles, annotations)
+    };
+
+    let full_vp = Viewport::from_bounds(
         PLOT_X0,
         PLOT_Y0,
-        PLOT_W,
+        FULL_PLOT_W,
         PLOT_H,
         min_x - PAD_MM,
         max_x + PAD_MM,
         min_y - PAD_MM,
         max_y + PAD_MM,
     );
+    let full_bounds = PxRect {
+        left: PLOT_X0 + 4.0,
+        top: PLOT_Y0 + 4.0,
+        right: PLOT_X0 + FULL_PLOT_W - 4.0,
+        bottom: PLOT_Y0 + PLOT_H - 4.0,
+    };
+    let (full_obstacles, full_annotations) = build_inputs(&full_vp);
+    let full_layout = layout_labels(full_bounds, &full_obstacles, &full_annotations);
+
+    let (plot_w, vp, layout): (f64, Viewport, LayoutResult) = if matches!(
+        full_layout.tier,
+        LayoutTier::Empty | LayoutTier::DirectNearby
+    ) {
+        (FULL_PLOT_W, full_vp, full_layout)
+    } else {
+        let narrow_vp = Viewport::from_bounds(
+            PLOT_X0,
+            PLOT_Y0,
+            KEY_PLOT_W,
+            PLOT_H,
+            min_x - PAD_MM,
+            max_x + PAD_MM,
+            min_y - PAD_MM,
+            max_y + PAD_MM,
+        );
+        let narrow_bounds = PxRect {
+            left: PLOT_X0 + 4.0,
+            top: PLOT_Y0 + 4.0,
+            right: PLOT_X0 + KEY_PLOT_W - 4.0,
+            bottom: PLOT_Y0 + PLOT_H - 4.0,
+        };
+        let (narrow_obstacles, narrow_annotations) = build_inputs(&narrow_vp);
+        let narrow_layout = layout_badges(narrow_bounds, &narrow_obstacles, &narrow_annotations);
+        (KEY_PLOT_W, narrow_vp, narrow_layout)
+    };
 
     let mut svg = String::with_capacity(8_192);
     let _ = writeln!(
@@ -1183,28 +1899,32 @@ fn render_placed_frames<Data, Space>(
         colors::INK_MUTED,
         escape_xml(subtitle)
     );
-
-    // Subtle divider separating the geometry plot from the right-hand callout list.
-    let divider_x = PLOT_X0 + PLOT_W + 14.0;
+    let _ = writeln!(svg, "  <defs>");
     let _ = writeln!(
         svg,
-        r##"  <line x1="{divider_x:.2}" y1="{PLOT_Y0:.2}" x2="{divider_x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
-        PLOT_Y0 + PLOT_H,
-        colors::GRID_LINE
+        r##"    <clipPath id="placement-clip"><rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{plot_w:.2}" height="{PLOT_H:.2}"/></clipPath>"##
+    );
+    let _ = writeln!(svg, "  </defs>");
+    let _ = writeln!(
+        svg,
+        r##"  <rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{plot_w:.2}" height="{PLOT_H:.2}" fill="{}" stroke="{}"/>"##,
+        colors::PLOT_BG,
+        colors::BORDER
     );
 
+    let _ = writeln!(svg, r##"  <g clip-path="url(#placement-clip)">"##);
     if let Some([rear, front]) = ground_contacts {
         let ground_height = rear.y().value();
         let (left, ground_y) = vp.px_xy(min_x, ground_height);
         let (right, _) = vp.px_xy(max_x, ground_height);
         let _ = writeln!(
             svg,
-            r##"  <line x1="{left:.2}" y1="{ground_y:.2}" x2="{right:.2}" y2="{ground_y:.2}" stroke="{}" stroke-width="1.5"/>"##,
+            r##"    <line x1="{left:.2}" y1="{ground_y:.2}" x2="{right:.2}" y2="{ground_y:.2}" stroke="{}" stroke-width="1.5"/>"##,
             colors::STROKE_SECONDARY
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{left:.2}" y="{:.2}" font-size="11" fill="{}">ground (y = {ground_height:.1} mm)</text>"##,
+            r##"    <text x="{left:.2}" y="{:.2}" font-size="11" fill="{}">ground (y = {ground_height:.1} mm)</text>"##,
             ground_y + 15.0,
             colors::INK_BODY
         );
@@ -1212,7 +1932,7 @@ fn render_placed_frames<Data, Space>(
             let (px, py) = vp.px_xy(contact.x().value(), contact.y().value());
             let _ = writeln!(
                 svg,
-                r##"  <circle cx="{px:.2}" cy="{py:.2}" r="4" fill="{}"/>"##,
+                r##"    <circle cx="{px:.2}" cy="{py:.2}" r="4" fill="{}"/>"##,
                 colors::INK_BODY
             );
         }
@@ -1221,7 +1941,7 @@ fn render_placed_frames<Data, Space>(
         let (px, py) = vp.px_xy(hub.x().value(), hub.y().value());
         let _ = writeln!(
             svg,
-            r##"  <circle cx="{px:.2}" cy="{py:.2}" r="{:.2}" fill="none" stroke="{color}" stroke-width="1.8"/>"##,
+            r##"    <circle cx="{px:.2}" cy="{py:.2}" r="{:.2}" fill="none" stroke="{color}" stroke-width="1.8"/>"##,
             radius * vp.scale
         );
     }
@@ -1235,11 +1955,11 @@ fn render_placed_frames<Data, Space>(
         let (ex, ey) = (ox + dx * AXIS_PX, oy - dy * AXIS_PX);
         let _ = writeln!(
             svg,
-            r##"  <line x1="{ox:.2}" y1="{oy:.2}" x2="{ex:.2}" y2="{ey:.2}" stroke="{color}" stroke-width="1.5" stroke-dasharray="4 3"/>"##
+            r##"    <line x1="{ox:.2}" y1="{oy:.2}" x2="{ex:.2}" y2="{ey:.2}" stroke="{color}" stroke-width="1.5" stroke-dasharray="4 3"/>"##
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{:.2}" font-size="11" fill="{color}">{label}</text>"##,
+            r##"    <text x="{:.2}" y="{:.2}" font-size="11" fill="{color}">{label}</text>"##,
             ex + 4.0,
             ey - 4.0
         );
@@ -1272,69 +1992,13 @@ fn render_placed_frames<Data, Space>(
         if (x1 - x0).hypot(y1 - y0) > 1.0 {
             let _ = writeln!(
                 svg,
-                r##"  <line x1="{x0:.2}" y1="{y0:.2}" x2="{x1:.2}" y2="{y1:.2}" stroke="{}" stroke-width="1.8" stroke-dasharray="5 3"/>"##,
+                r##"    <line x1="{x0:.2}" y1="{y0:.2}" x2="{x1:.2}" y2="{y1:.2}" stroke="{}" stroke-width="1.8" stroke-dasharray="5 3"/>"##,
                 colors::STROKE_SECONDARY
             );
         }
     }
 
-    struct Callout {
-        px: f64,
-        py: f64,
-        color: &'static str,
-        name_text: String,
-        detail: String,
-    }
-    let mut callouts: Vec<Callout> = Vec::new();
-
-    // Collect callouts first so we can draw subtle leader lines behind the geometry.
-    for (link_idx, link) in tree.links().iter().enumerate() {
-        let Some(link_in_view) = link_transform(link.name()) else {
-            continue;
-        };
-        let color = palette_color(link_idx);
-        for frame in link.frames() {
-            let pose = link_in_view.apply_pose(frame.pose());
-            let p = pose.origin();
-            let (px, py) = vp.px_xy(p.x().value(), p.y().value());
-            callouts.push(Callout {
-                px,
-                py,
-                color,
-                name_text: format!("{}.{}", link.name(), frame.name()),
-                detail: format!(
-                    "({:.1}, {:.1}) · {:.1}°",
-                    p.x().value(),
-                    p.y().value(),
-                    pose.heading().deg().value()
-                ),
-            });
-        }
-    }
-
-    // Order callouts top-to-bottom by their frame's y position to keep leader lines untangled.
-    callouts.sort_by(|a, b| a.py.total_cmp(&b.py).then_with(|| b.px.total_cmp(&a.px)));
-    let row_step = if callouts.len() > 1 {
-        ((PLOT_H - 28.0) / (callouts.len() as f64 - 1.0)).min(34.0)
-    } else {
-        34.0
-    };
-    let mut row_ys: Vec<f64> = Vec::with_capacity(callouts.len());
-    for (idx, c) in callouts.iter().enumerate() {
-        let row_y = PLOT_Y0 + 12.0 + (idx as f64) * row_step;
-        row_ys.push(row_y);
-        let elbow_x = divider_x - 6.0;
-        let _ = writeln!(
-            svg,
-            r##"  <polyline points="{:.2},{:.2} {elbow_x:.2},{row_y:.2} {:.2},{row_y:.2}" fill="none" stroke="{}" stroke-width="1"/>"##,
-            c.px,
-            c.py,
-            LABEL_X - 6.0,
-            colors::LEADER_LINE
-        );
-    }
-
-    // Draw link skeletons, heading arrows, and frame dots on top of leader lines.
+    // Draw link skeletons, heading arrows, and frame dots.
     for (link_idx, link) in tree.links().iter().enumerate() {
         let Some(link_in_view) = link_transform(link.name()) else {
             continue;
@@ -1352,7 +2016,7 @@ fn render_placed_frames<Data, Space>(
         if pts.len() >= 2 {
             let _ = writeln!(
                 svg,
-                r##"  <polyline points="{}" fill="none" stroke="{color}" stroke-width="2.2" stroke-opacity="0.45"/>"##,
+                r##"    <polyline points="{}" fill="none" stroke="{color}" stroke-width="2.2" stroke-opacity="0.45"/>"##,
                 pts.join(" ")
             );
         }
@@ -1371,26 +2035,26 @@ fn render_placed_frames<Data, Space>(
             );
             let _ = writeln!(
                 svg,
-                r##"  <circle cx="{x:.2}" cy="{y:.2}" r="3.5" fill="{color}"/>"##
+                r##"    <circle cx="{x:.2}" cy="{y:.2}" r="3.5" fill="{color}"/>"##
             );
         }
     }
 
-    // Render the right-hand callout text column (zero overlap with geometry).
-    for (c, &row_y) in callouts.iter().zip(row_ys.iter()) {
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{LABEL_X:.2}" y="{:.2}" font-size="11" font-weight="600" fill="{}">{}</text>"##,
-            row_y + 3.0,
-            c.color,
-            escape_xml(&c.name_text)
-        );
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{LABEL_X:.2}" y="{:.2}" font-size="10" fill="{}">{}</text>"##,
-            row_y + 15.0,
-            colors::INK_MUTED,
-            escape_xml(&c.detail)
+    write_placed_annotations(&mut svg, &layout, Tier1Content::TitleOnly, "    ");
+    let _ = writeln!(svg, "  </g>");
+
+    if matches!(
+        layout.tier,
+        LayoutTier::LetterBadges | LayoutTier::DegradedBackstop
+    ) {
+        write_badge_key(
+            &mut svg,
+            PLOT_X0 + plot_w + 14.0,
+            PLOT_X0 + plot_w + 26.0,
+            PLOT_Y0,
+            PLOT_H,
+            WIDTH - 16.0,
+            &layout,
         );
     }
 
@@ -1420,7 +2084,14 @@ fn render_placed_frames<Data, Space>(
     }
 
     let _ = writeln!(svg, "</svg>");
-    svg
+    let report = LayoutReport {
+        tier: layout.tier,
+        annotation_count: layout.placed.len(),
+        overlap_count: layout.overlap_count,
+        leader_box_overlaps: layout.leader_box_overlaps,
+        leader_crossings: layout.leader_crossings,
+    };
+    (svg, report)
 }
 
 fn nice_grid_step(span: f64) -> f64 {
@@ -2066,68 +2737,7 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
         );
     }
 
-    // Draw all leader stubs first, then label pills or badges on top inside the plot clip.
-    for item in &layout.placed {
-        if let Some(end) = item.leader_end {
-            let _ = writeln!(
-                svg,
-                r##"    <line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.1"/>"##,
-                item.anchor.x,
-                item.anchor.y,
-                end.x,
-                end.y,
-                colors::STROKE_SECONDARY
-            );
-            if item.badge.is_some() {
-                let _ = writeln!(
-                    svg,
-                    r##"    <circle cx="{:.2}" cy="{:.2}" r="2.2" fill="{}"/>"##,
-                    item.anchor.x, item.anchor.y, item.color
-                );
-            }
-        }
-    }
-    for item in &layout.placed {
-        let c = item.box_rect.center();
-        if let Some(letter) = &item.badge {
-            let r = if letter.len() <= 1 { 9.0 } else { 11.5 };
-            let _ = writeln!(
-                svg,
-                r##"    <circle cx="{:.2}" cy="{:.2}" r="{r:.1}" fill="{}" stroke="{}" stroke-width="1.8"/>"##,
-                c.x,
-                c.y,
-                colors::CANVAS_BG,
-                item.color
-            );
-            let _ = writeln!(
-                svg,
-                r##"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="10.5" font-weight="700" fill="{}">{}</text>"##,
-                c.x,
-                c.y + 3.6,
-                item.color,
-                escape_xml(letter)
-            );
-        } else {
-            let _ = writeln!(
-                svg,
-                r##"    <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="3" fill="{}" fill-opacity="0.90" stroke="{}" stroke-width="0.8"/>"##,
-                item.box_rect.left,
-                item.box_rect.top,
-                item.box_rect.width(),
-                item.box_rect.height(),
-                colors::CANVAS_BG,
-                colors::BORDER
-            );
-            let _ = writeln!(
-                svg,
-                r##"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11" font-weight="600" fill="{}">{}</text>"##,
-                c.x,
-                c.y + 3.8,
-                item.color,
-                escape_xml(&item.title)
-            );
-        }
-    }
+    write_placed_annotations(&mut svg, &layout, Tier1Content::TitleOnly, "    ");
     let _ = writeln!(svg, "  </g>");
 
     // Render the Key column when Tier 2 / Tier 4 letter badges are active.
@@ -2135,53 +2745,15 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
         layout.tier,
         LayoutTier::LetterBadges | LayoutTier::DegradedBackstop
     ) {
-        let divider_x = PLOT_X0 + plot_w + 14.0;
-        let key_x = PLOT_X0 + plot_w + 26.0;
-        let _ = writeln!(
-            svg,
-            r##"  <line x1="{divider_x:.2}" y1="{PLOT_Y0:.2}" x2="{divider_x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
-            PLOT_Y0 + PLOT_H,
-            colors::GRID_LINE
+        write_badge_key(
+            &mut svg,
+            PLOT_X0 + plot_w + 14.0,
+            PLOT_X0 + plot_w + 26.0,
+            PLOT_Y0,
+            PLOT_H,
+            WIDTH - 16.0,
+            &layout,
         );
-        let _ = writeln!(
-            svg,
-            r##"  <text x="{key_x:.2}" y="{:.2}" font-size="12" font-weight="700" fill="{}">Key</text>"##,
-            PLOT_Y0 + 14.0,
-            colors::INK_PRIMARY
-        );
-        let n_items = layout.placed.len().max(1) as f64;
-        let row_step = ((PLOT_H - 36.0) / n_items).min(28.0);
-        for (idx, item) in layout.placed.iter().enumerate() {
-            let row_y = PLOT_Y0 + 36.0 + (idx as f64) * row_step;
-            let letter = item.badge.as_deref().unwrap_or("?");
-            let _ = writeln!(
-                svg,
-                r##"  <circle cx="{:.2}" cy="{:.2}" r="8.2" fill="{}" stroke="{}" stroke-width="1.6"/>"##,
-                key_x + 8.0,
-                row_y - 3.5,
-                colors::CANVAS_BG,
-                item.color
-            );
-            let _ = writeln!(
-                svg,
-                r##"  <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="9.5" font-weight="700" fill="{}">{}</text>"##,
-                key_x + 8.0,
-                row_y,
-                item.color,
-                escape_xml(letter)
-            );
-            let entry = match &item.detail {
-                Some(d) => format!("{} · {d}", item.title),
-                None => item.title.clone(),
-            };
-            let _ = writeln!(
-                svg,
-                r##"  <text x="{:.2}" y="{row_y:.2}" font-size="10.5" fill="{}">{}</text>"##,
-                key_x + 24.0,
-                colors::INK_BODY,
-                escape_xml(&entry)
-            );
-        }
     }
 
     // Axis ticks outside the plot border.
