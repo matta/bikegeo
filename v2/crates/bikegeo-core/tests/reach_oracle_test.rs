@@ -272,7 +272,7 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                     "step ({tree_idx}, {sp}) r={} vs brute {r}",
                     step.grip_oval_r
                 );
-                if r <= 1.0 + bikegeo_core::FIT_BOUND_TOL_MM {
+                if r <= 1.0 + bikegeo_core::FIT_OVAL_TOL {
                     brute_passing.push((tree_idx, sp, r));
                 }
             }
@@ -917,7 +917,7 @@ proptest! {
                         )
                         .unwrap();
                     prop_assert!((actual_r - setup.measurements.grip_oval_r).abs() < 1e-9);
-                    prop_assert!(actual_r <= 1.0 + bikegeo_core::FIT_BOUND_TOL_MM);
+                    prop_assert!(actual_r <= 1.0 + bikegeo_core::FIT_OVAL_TOL);
                     if actual_r <= 1e-9 {
                         hit_exact_zero = true;
                     }
