@@ -517,28 +517,35 @@ impl BrpParallelogram {
         validate_dynamic_load(load)?;
         let topology = discover_tree_topology(tree)?;
         let checked_bb = validate_bb_angle(topology.bottom_bracket.as_ref(), bb_angle)?;
+        let saddle_tilt = solve_saddle_tilt(tree, &topology, load, rail_pitch, checked_bb)?;
+        Self::from_topology(tree, &topology, load, saddle_tilt, checked_bb)
+    }
+
+    pub(crate) fn from_topology(
+        tree: &Tree<FeatureKind>,
+        topology: &TreeFitTopology,
+        load: &BikeLoad,
+        saddle_tilt: Deg,
+        bb_angle: Option<Deg>,
+    ) -> Result<Self, BikeError> {
         let rear = topology.rear.as_ref().ok_or_else(|| {
             BikeError::InvalidInput("tree is missing rear saddle/seatpost fit joints".into())
         })?;
-        let saddle_tilt = solve_saddle_tilt(tree, &topology, load, rail_pitch, checked_bb)?;
 
         let ins_range = (rear.seat_insertion.min, rear.seat_insertion.max);
         let rail_range = (rear.rail_offset.min, rear.rail_offset.max);
 
-        let place_corner =
-            |ins: Mm, rail: Mm| -> Result<(GroundPlacement, Vector<World>), BikeError> {
-                let cfg = build_tree_configuration(
-                    &topology,
-                    Some((ins, saddle_tilt, rail)),
-                    None,
-                    checked_bb,
-                )?;
-                let ground = place_on_ground(tree, &cfg, load)?;
-                let frame = fit_frame(&ground)?;
-                let brp_pt = ground.feature_point(&rear.brp_link, FeatureName::Brp)?;
-                let offset = frame.offset_to(brp_pt)?.vector();
-                Ok((ground, offset))
-            };
+        let place_corner = |ins: Mm,
+                            rail: Mm|
+         -> Result<(GroundPlacement, Vector<World>), BikeError> {
+            let cfg =
+                build_tree_configuration(topology, Some((ins, saddle_tilt, rail)), None, bb_angle)?;
+            let ground = place_on_ground(tree, &cfg, load)?;
+            let frame = fit_frame(&ground)?;
+            let brp_pt = ground.feature_point(&rear.brp_link, FeatureName::Brp)?;
+            let offset = frame.offset_to(brp_pt)?.vector();
+            Ok((ground, offset))
+        };
 
         let (ground0, c0) = place_corner(ins_range.0, rail_range.0)?;
         let (_, c1) = place_corner(ins_range.1, rail_range.0)?;
@@ -565,6 +572,22 @@ impl BrpParallelogram {
             rail_range,
             corners: [c0, c1, c2, c3],
         })
+    }
+
+    #[must_use]
+    pub(crate) fn translate(self, delta: Vector<World>) -> Self {
+        Self {
+            origin: self.origin + delta,
+            ins_heading: self.ins_heading,
+            rail_heading: self.rail_heading,
+            ins_range: self.ins_range,
+            rail_range: self.rail_range,
+            corners: self.corners.map(|c| c + delta),
+        }
+    }
+
+    pub(crate) const fn headings(&self) -> (Heading<World>, Heading<World>) {
+        (self.ins_heading, self.rail_heading)
     }
 
     pub const fn corners(&self) -> [Vector<World>; 4] {
