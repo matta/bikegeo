@@ -455,7 +455,7 @@ fn bounded_slides_match_exact_reach_axes_and_preserve_rigid_bones() {
         .unwrap()
         .vector();
     assert!((top_grip_offset - expected_top_grip).norm().value() < 1e-11);
-    assert!((expected_top_grip - base_grip).norm().value() - 30.0 < 1e-12);
+    assert!(((expected_top_grip - base_grip).norm().value() - 30.0).abs() < 1e-12);
     assert!(
         (top_front
             .feature_point("stem", FeatureName::BarClamp)
@@ -594,26 +594,36 @@ fn dynamic_clamp_headings_are_invariant_across_slide_ranges_and_sag_deflections_
     let dy_base = place(&assembled.tree, &cfg, dyn_load).unwrap();
 
     let fork_crown_inv = st_base.link_in_base("fork_crown").unwrap().inverse();
-    let st_axle_in_crown = fork_crown_inv
-        .compose(st_base.link_in_base("fork_lowers").unwrap())
+    let st_lowers_in_crown = st_base
+        .link_in_base("fork_lowers")
+        .unwrap()
+        .compose(fork_crown_inv)
         .pose_in_dst()
         .origin();
-    let dy_axle_in_crown = fork_crown_inv
-        .compose(dy_base.link_in_base("fork_lowers").unwrap())
+    let dy_lowers_in_crown = dy_base
+        .link_in_base("fork_lowers")
+        .unwrap()
+        .compose(fork_crown_inv)
         .pose_in_dst()
         .origin();
-    let fork_sag = dy_axle_in_crown - st_axle_in_crown;
-    assert!((fork_sag.norm().value() - 110.0 * 0.15).abs() < 1e-12);
+    let fork_sag = dy_lowers_in_crown - st_lowers_in_crown;
+    assert!((fork_sag.dx().value() + 110.0 * 0.15).abs() < 1e-12);
+    assert!(fork_sag.dy().value().abs() < 1e-12);
 
     let shaft_inv = st_base.link_in_base("seatpost_shaft").unwrap().inverse();
-    let st_cradle_in_shaft = shaft_inv
-        .compose(st_base.link_in_base("seatpost_cradle").unwrap())
+    let st_cradle_in_shaft = st_base
+        .link_in_base("seatpost_cradle")
+        .unwrap()
+        .compose(shaft_inv)
         .pose_in_dst()
         .origin();
-    let dy_cradle_in_shaft = shaft_inv
-        .compose(dy_base.link_in_base("seatpost_cradle").unwrap())
+    let dy_cradle_in_shaft = dy_base
+        .link_in_base("seatpost_cradle")
+        .unwrap()
+        .compose(shaft_inv)
         .pose_in_dst()
         .origin();
     let post_sag = dy_cradle_in_shaft - st_cradle_in_shaft;
-    assert!((post_sag.norm().value() - (-9.5_f64).hypot(9.5)).abs() < 1e-12);
+    assert!((post_sag.dx().value() + 9.5).abs() < 1e-12);
+    assert!((post_sag.dy().value() + 9.5).abs() < 1e-12);
 }

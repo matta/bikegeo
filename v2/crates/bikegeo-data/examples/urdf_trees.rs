@@ -489,7 +489,7 @@ fn main() {
         bb_rotation: Some(Deg::from_const(45.0)),
         ..base_parts
     };
-    trees.push(export_build(&eccentric_parts, None));
+    trees.push(export_build(&eccentric_parts, Some(session_brp_offset)));
 
     println!(
         "{}",

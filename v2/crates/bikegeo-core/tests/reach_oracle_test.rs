@@ -8,12 +8,12 @@ use proptest::prelude::*;
 mod common;
 
 use bikegeo_core::{
-    BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, BrpPosture,
-    CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitOutcome, FitTarget,
-    ForkSpec, Frame, FrameSpec, GripOval, HandRelation, HandlebarSpec, Heading, JointValue, Load,
-    LoadState, Mm, PartLocal, PlacedPoint, SagPct, SeatpostSpec, Steerer, StemSpec, Tree,
-    UpperHeadsetSpec, Vector, WheelSpec, World, assemble_bike, build_bike_tree, fit, fit_frame,
-    place_on_ground,
+    BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpAngle, BrpArcReach, BrpParallelogram,
+    BrpPosture, CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitOutcome,
+    FitTarget, ForkSpec, Frame, FrameSpec, GripOval, HandRelation, HandlebarSpec, Heading,
+    JointValue, Load, LoadState, Mm, PartLocal, PlacedPoint, SagPct, SeatpostSpec, Steerer,
+    StemSpec, Tree, UpperHeadsetSpec, Vector, WheelSpec, World, assemble_bike, build_bike_tree,
+    fit, fit_frame, place_on_ground,
 };
 
 fn test_frame_spec(reach: f64, stack: f64, hta: f64, sta: f64) -> FrameSpec {
@@ -815,8 +815,6 @@ fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
             < 1e-9
     );
 }
-
-use bikegeo_core::BrpAngle;
 
 proptest! {
     #[test]

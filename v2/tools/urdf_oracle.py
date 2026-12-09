@@ -224,32 +224,31 @@ def check_exported_tree(tree_data, urdf_dir, oracle):
             f"worst {worst:.2e} over {len(errs)} checks"
         )
 
-    if tree_data["oracle_name"] is not None:
-        rik = tree_data["rust_ik"]
-        if rik is None:
-            raise AssertionError(f"{tree_data['name']} missing rust_ik")
-        target = np.array([rik["target_brp"]["x"], rik["target_brp"]["y"]])
-        brp_link = tree_data["oracle_landmarks"]["brp"]
+    rik = tree_data["rust_ik"]
+    if rik is None:
+        raise AssertionError(f"{tree_data['name']} missing rust_ik")
+    target = np.array([rik["target_brp"]["x"], rik["target_brp"]["y"]])
+    brp_link = tree_data["oracle_landmarks"]["brp"]
 
-        def residual(v):
-            robot.update_cfg({**dynamic_cfg, "seat_insertion": v[0], "rail_offset": v[1]})
-            _, rot, _, _ = ground_rotation(robot, base_link, rear_r, front_r)
-            spindle = rot @ robot.get_transform(
-                frame_to="bottom_bracket__bb_spindle", frame_from=base_link
-            )[:2, 3]
-            brp_world = rot @ robot.get_transform(frame_to=brp_link, frame_from=base_link)[:2, 3]
-            return (brp_world - spindle) - target
+    def residual(v):
+        robot.update_cfg({**dynamic_cfg, "seat_insertion": v[0], "rail_offset": v[1]})
+        _, rot, _, _ = ground_rotation(robot, base_link, rear_r, front_r)
+        spindle = rot @ robot.get_transform(
+            frame_to="bottom_bracket__bb_spindle", frame_from=base_link
+        )[:2, 3]
+        brp_world = rot @ robot.get_transform(frame_to=brp_link, frame_from=base_link)[:2, 3]
+        return (brp_world - spindle) - target
 
-        guess = [rik["initial_guess"]["insertion"], rik["initial_guess"]["rail_offset"]]
-        sol = least_squares(residual, guess, xtol=1e-14, ftol=1e-14, gtol=1e-14)
-        want = np.array([rik["brp_solve"]["insertion"], rik["brp_solve"]["rail_offset"]])
-        diff = float(np.max(np.abs(sol.x - want)))
-        ok = diff <= IK_TOLERANCE_MM
-        all_ok = all_ok and ok
-        print(
-            f"{'ok  ' if ok else 'FAIL'} IK   {tree_data['name']:26s} "
-            f"insertion {sol.x[0]:.6f} rail {sol.x[1]:.6f} diff {diff:.2e}"
-        )
+    guess = [rik["initial_guess"]["insertion"], rik["initial_guess"]["rail_offset"]]
+    sol = least_squares(residual, guess, xtol=1e-14, ftol=1e-14, gtol=1e-14)
+    want = np.array([rik["brp_solve"]["insertion"], rik["brp_solve"]["rail_offset"]])
+    diff = float(np.max(np.abs(sol.x - want)))
+    ok = diff <= IK_TOLERANCE_MM
+    all_ok = all_ok and ok
+    print(
+        f"{'ok  ' if ok else 'FAIL'} IK   {tree_data['name']:26s} "
+        f"insertion {sol.x[0]:.6f} rail {sol.x[1]:.6f} diff {diff:.2e}"
+    )
 
     return all_ok
 
