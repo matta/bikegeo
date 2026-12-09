@@ -20,13 +20,13 @@ use kinematics::{Configuration, JointMotion, JointRole, JointValue, SlideDirecti
 
 /// Tolerance matching v1 `fitBoundTolMm` so analytical reachability agrees with
 /// forward placement and discrete coverage at hardware limits.
-pub const FIT_BOUND_TOL_MM: f64 = 1e-9;
+pub const FIT_BOUND_TOLERANCE_MM: f64 = 1e-9;
 
-/// Dimensionless tolerance on normalized grip-oval radius `r <= 1 + FIT_OVAL_TOL`.
-pub const FIT_OVAL_TOL: f64 = 1e-9;
+/// Dimensionless tolerance on normalized grip-oval radius `r <= 1 + FIT_OVAL_TOLERANCE`.
+pub const FIT_OVAL_TOLERANCE: f64 = 1e-9;
 
 /// Degree tolerance on bounded revolute clamp angles matching hardware limits.
-pub const FIT_ANGLE_TOL_DEG: f64 = 1e-9;
+pub const FIT_ANGLE_TOLERANCE_DEG: f64 = 1e-9;
 
 /// Minimum discrete stem-spacer step permitted for fit and reach evaluation.
 pub const MIN_SPACER_STEP: Mm = Mm::from_const(1.0);
@@ -344,9 +344,10 @@ pub(crate) fn normalize_angle_into_limits(
     let Some((min, max)) = joint.limits else {
         return Ok(wrapped);
     };
-    let shift_turns = ((min.value() - FIT_ANGLE_TOL_DEG - wrapped.value()) / 360.0).ceil();
+    let shift_turns = ((min.value() - FIT_ANGLE_TOLERANCE_DEG - wrapped.value()) / 360.0).ceil();
     let candidate = wrapped.value() + shift_turns * 360.0;
-    if candidate >= min.value() - FIT_ANGLE_TOL_DEG && candidate <= max.value() + FIT_ANGLE_TOL_DEG
+    if candidate >= min.value() - FIT_ANGLE_TOLERANCE_DEG
+        && candidate <= max.value() + FIT_ANGLE_TOLERANCE_DEG
     {
         Ok(Deg::try_new(candidate.clamp(min.value(), max.value()))?)
     } else {
@@ -577,10 +578,10 @@ impl BrpParallelogram {
 
     pub fn solve_exact(&self, target_brp_offset: Vector<World>) -> Option<(Mm, Mm)> {
         let (ins, rail) = self.solve_unclamped(target_brp_offset)?;
-        if ins.value() >= self.ins_range.0.value() - FIT_BOUND_TOL_MM
-            && ins.value() <= self.ins_range.1.value() + FIT_BOUND_TOL_MM
-            && rail.value() >= self.rail_range.0.value() - FIT_BOUND_TOL_MM
-            && rail.value() <= self.rail_range.1.value() + FIT_BOUND_TOL_MM
+        if ins.value() >= self.ins_range.0.value() - FIT_BOUND_TOLERANCE_MM
+            && ins.value() <= self.ins_range.1.value() + FIT_BOUND_TOLERANCE_MM
+            && rail.value() >= self.rail_range.0.value() - FIT_BOUND_TOLERANCE_MM
+            && rail.value() <= self.rail_range.1.value() + FIT_BOUND_TOLERANCE_MM
         {
             Some((
                 ins.clamp(self.ins_range.0, self.ins_range.1),
@@ -793,12 +794,12 @@ pub(crate) fn compute_last_spacer_idx(min: Mm, max: Mm, step: Mm) -> Result<usiz
             "spacer step is too small for the spacer travel range".into(),
         ));
     }
-    let mut last = ((span + FIT_BOUND_TOL_MM) / step.value()).floor() as usize;
-    while last > 0 && (last as f64) * step.value() > span + FIT_BOUND_TOL_MM {
+    let mut last = ((span + FIT_BOUND_TOLERANCE_MM) / step.value()).floor() as usize;
+    while last > 0 && (last as f64) * step.value() > span + FIT_BOUND_TOLERANCE_MM {
         last -= 1;
     }
     while let Some(next) = last.checked_add(1)
-        && (next as f64) * step.value() <= span + FIT_BOUND_TOL_MM
+        && (next as f64) * step.value() <= span + FIT_BOUND_TOLERANCE_MM
     {
         last = next;
     }
@@ -955,7 +956,7 @@ impl CockpitReach {
     pub fn passing_steps(&self, target_grip_offset: Vector<World>) -> Vec<CockpitStep> {
         self.all_steps(target_grip_offset)
             .into_iter()
-            .filter(|step| step.grip_oval_r <= 1.0 + FIT_OVAL_TOL)
+            .filter(|step| step.grip_oval_r <= 1.0 + FIT_OVAL_TOLERANCE)
             .collect()
     }
 
@@ -987,7 +988,7 @@ impl CockpitReach {
                 let travel = stack.value() - entry.min_spacers.value();
                 let minor = d_minor + travel * entry.spacer_per_mm.minor;
                 let major = d_major + travel * entry.spacer_per_mm.major;
-                if minor.hypot(major) <= 1.0 + FIT_OVAL_TOL {
+                if minor.hypot(major) <= 1.0 + FIT_OVAL_TOLERANCE {
                     return true;
                 }
             }

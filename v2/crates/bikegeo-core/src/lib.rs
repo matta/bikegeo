@@ -62,8 +62,8 @@ pub use parts::{
     seatpost_shaft_features, stem_features, upper_headset_features, wheel_features,
 };
 pub use reach::{
-    BrpArcReach, BrpParallelogram, CockpitReach, CockpitStep, FIT_ANGLE_TOL_DEG, FIT_BOUND_TOL_MM,
-    FIT_OVAL_TOL, GripOval, MIN_SPACER_STEP,
+    BrpArcReach, BrpParallelogram, CockpitReach, CockpitStep, FIT_ANGLE_TOLERANCE_DEG,
+    FIT_BOUND_TOLERANCE_MM, FIT_OVAL_TOLERANCE, GripOval, MIN_SPACER_STEP,
 };
 pub use scene::{
     BottomBracketSetting, ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve,

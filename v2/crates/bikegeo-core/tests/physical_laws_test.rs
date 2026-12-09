@@ -584,7 +584,7 @@ proptest! {
                         )
                         .unwrap();
                     prop_assert!((r_check - a.measurements.grip_oval_r).abs() < 1e-8);
-                    prop_assert!(r_check <= 1.0 + bikegeo_core::FIT_OVAL_TOL);
+                    prop_assert!(r_check <= 1.0 + bikegeo_core::FIT_OVAL_TOLERANCE);
                     let spindle_h = rebuilt_datum.spindle().point().y().value()
                         - rebuilt.rear_tire_contact().point().y().value();
                     prop_assert!((spindle_h - a.measurements.bb_spindle_height.value()).abs() < 1e-8);

@@ -10,7 +10,7 @@ use crate::features::{FeatureKind, FeatureName};
 use crate::geometry::{Heading, PlacedPoint, Point, Vector, World};
 use crate::load_state::LoadState;
 use crate::reach::{
-    BrpArcReach, BrpParallelogram, FIT_OVAL_TOL, FrontTreeJoints, GripOval, RearTreeJoints,
+    BrpArcReach, BrpParallelogram, FIT_OVAL_TOLERANCE, FrontTreeJoints, GripOval, RearTreeJoints,
     RevoluteJointSpec, TreeFitTopology, build_tree_configuration, compute_last_spacer_idx,
     discover_tree_topology, slide_heading_in_world, solve_bar_clamp, solve_saddle_tilt,
     spacer_stack_at, validate_dynamic_load, validate_spacer_step,
@@ -563,7 +563,7 @@ impl FitAccumulator {
 
         if let Some((ins, rail)) = para.solve_exact(target_brp_offset) {
             for setup in build_setups(ins, rail)? {
-                if setup.measurements.grip_oval_r <= 1.0 + FIT_OVAL_TOL {
+                if setup.measurements.grip_oval_r <= 1.0 + FIT_OVAL_TOLERANCE {
                     self.passing_setups.push(setup);
                 } else {
                     self.out_of_range_setups.push(setup);
