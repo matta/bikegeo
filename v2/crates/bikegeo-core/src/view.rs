@@ -425,6 +425,7 @@ impl Default for ExplodeOptions {
 }
 
 fn default_explode_direction(
+    parent_link_in_world: Transform<PartLocal, World>,
     parent_pose_world: Pose<World>,
     child_kind: FeatureKind,
 ) -> Heading<World> {
@@ -433,6 +434,14 @@ fn default_explode_direction(
             Heading::new(Deg::from_const(-90.0))
         }
         FeatureKind::SaddleRails { .. } => parent_pose_world.heading().turn(Deg::from_const(90.0)),
+        // `SeatpostLinkageBase` points along the downward/rearward sag-compression vector, so
+        // explode along the seatpost shaft's local +Y axis to lift `seatpost_cradle` outward.
+        FeatureKind::SeatpostLinkageSlider { .. } => parent_link_in_world
+            .apply_pose(Pose::new(
+                Point::origin(),
+                Heading::new(Deg::from_const(90.0)),
+            ))
+            .heading(),
         _ => parent_pose_world.heading(),
     }
 }
@@ -511,7 +520,7 @@ pub fn exploded_view(
                 .get(joint.name())
                 .copied()
                 .unwrap_or_else(|| {
-                    default_explode_direction(parent_pose_world, *child_frame.data())
+                    default_explode_direction(parent_tf, parent_pose_world, *child_frame.data())
                 });
             let child_offset = parent_offset + Vector::along(dir, options.separation);
             offsets.insert(child_name, child_offset);
@@ -977,9 +986,18 @@ impl BoundsAcc {
                 sweep_angle,
                 ..
             } => {
-                let r = Mm::from_const(radius.value().abs());
-                let a0 = start_angle.value();
-                let a1 = a0 + sweep_angle.value();
+                let r_abs = radius.value().abs();
+                let sweep = sweep_angle.value();
+                if sweep.abs() >= 360.0 {
+                    let cx = center.x().value();
+                    let cy = center.y().value();
+                    self.include_xy(cx - r_abs, cy - r_abs);
+                    self.include_xy(cx + r_abs, cy + r_abs);
+                    return;
+                }
+                let r = Mm::from_const(r_abs);
+                let a0 = start_angle.value().rem_euclid(360.0);
+                let a1 = a0 + sweep;
                 let include_angle = |acc: &mut Self, deg: f64| {
                     if let Ok(d) = Deg::try_new(deg) {
                         acc.include_point(*center + Vector::along(Heading::new(d), r));
@@ -1061,6 +1079,49 @@ mod tests {
         assert!((min.y().value() - (10.0 * 45.0_f64.to_radians().sin())).abs() < 1e-9);
         assert!((max.x().value() - (100.0 + 10.0 * 45.0_f64.to_radians().cos())).abs() < 1e-9);
         assert!((max.y().value() - 50.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn scene_bounds_handles_full_circle_negative_and_extreme_arc_sweeps() {
+        let make_arc_scene = |start_deg: f64, sweep_deg: f64| {
+            Scene::new(
+                "Arc",
+                "sweep test",
+                vec![SceneLayer {
+                    name: "arc".into(),
+                    legend_label: None,
+                    style: LayerStyle::neutral(),
+                    shapes: vec![Shape::Arc {
+                        center: Point::new(Mm::from_const(100.0), Mm::ZERO),
+                        radius: Mm::from_const(10.0),
+                        start_angle: Deg::from_const(start_deg),
+                        sweep_angle: Deg::from_const(sweep_deg),
+                        role: StyleRole::Reference,
+                    }],
+                    labels: Vec::new(),
+                }],
+            )
+        };
+
+        // Positive 90 deg sweep across +Y cardinal (45..135) must hit y = +10.
+        let (min, max) = make_arc_scene(45.0, 90.0).bounds().unwrap();
+        assert!((min.x().value() - (100.0 - 10.0 * 45.0_f64.to_radians().cos())).abs() < 1e-9);
+        assert!((max.y().value() - 10.0).abs() < 1e-9);
+
+        // Negative sweep covering the same arc (135..-90) must also hit y = +10.
+        let (neg_min, neg_max) = make_arc_scene(135.0, -90.0).bounds().unwrap();
+        assert!((neg_min.x().value() - min.x().value()).abs() < 1e-9);
+        assert!((neg_max.y().value() - 10.0).abs() < 1e-9);
+
+        // Full-circle, negative multi-turn, huge, and overflowing sweeps finish immediately
+        // with full circle bounds [90, 110] x [-10, 10].
+        for (start, sweep) in [(0.0, 360.0), (30.0, -720.0), (15.0, 1e12), (1e308, 1e308)] {
+            let (b_min, b_max) = make_arc_scene(start, sweep).bounds().unwrap();
+            assert!((b_min.x().value() - 90.0).abs() < 1e-9);
+            assert!((b_min.y().value() - (-10.0)).abs() < 1e-9);
+            assert!((b_max.x().value() - 110.0).abs() < 1e-9);
+            assert!((b_max.y().value() - 10.0).abs() < 1e-9);
+        }
     }
 
     fn sample_bike_parts() -> crate::BikeParts {
@@ -1277,6 +1338,28 @@ mod tests {
             panic!("expected saddle segment");
         };
         assert!(sad_zero.distance_to(sad_exp).value() > sep.value() * 2.0);
+
+        let shape_ref_y = |scene: &Scene, name: &str| -> f64 {
+            match &find_shapes(scene, name)[0] {
+                Shape::Segment { start, .. } => start.y().value(),
+                Shape::Polygon { points, .. } | Shape::Polyline { points, .. } => {
+                    points[0].y().value()
+                }
+                Shape::Circle { center, .. } => center.y().value(),
+                _ => panic!("unexpected shape in layer {name}"),
+            }
+        };
+        let dy_shaft =
+            shape_ref_y(&exploded, "seatpost_shaft") - shape_ref_y(&zero_scene, "seatpost_shaft");
+        let dy_cradle =
+            shape_ref_y(&exploded, "seatpost_cradle") - shape_ref_y(&zero_scene, "seatpost_cradle");
+        let dy_clamp =
+            shape_ref_y(&exploded, "clamp_head") - shape_ref_y(&zero_scene, "clamp_head");
+        let dy_saddle = shape_ref_y(&exploded, "saddle") - shape_ref_y(&zero_scene, "saddle");
+        assert!(
+            dy_shaft < dy_cradle && dy_cradle < dy_clamp && dy_clamp < dy_saddle,
+            "expected monotonic upward explosion along seatpost stack, got shaft={dy_shaft:.2}, cradle={dy_cradle:.2}, clamp={dy_clamp:.2}, saddle={dy_saddle:.2}"
+        );
 
         let custom = exploded_view(
             "Override",

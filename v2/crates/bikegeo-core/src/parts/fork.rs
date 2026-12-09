@@ -178,6 +178,16 @@ pub fn sketch(spec: &ForkSpec) -> PartSketch {
     ])
 }
 
+fn suspension_sketch_extents(spec: &ForkSpec, travel_mm: f64) -> (Mm, Mm) {
+    let a2c = spec.static_a2c.value();
+    let lowers_top_x = (travel_mm + 15.0).min(a2c * 0.55);
+    let stanchion_len = (lowers_top_x + 25.0).min(a2c * 0.85);
+    (
+        Mm::try_new(stanchion_len).unwrap_or(spec.static_a2c),
+        Mm::try_new(lowers_top_x).unwrap_or(Mm::ZERO),
+    )
+}
+
 /// Side-view outline of a suspension fork's upper crown and stanchions link.
 ///
 /// # Errors
@@ -187,9 +197,7 @@ pub fn crown_sketch(spec: &ForkSpec) -> Result<PartSketch, BikeError> {
     let sag = spec.sag.ok_or_else(|| {
         BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
     })?;
-    let stanchion_len =
-        Mm::try_new((sag.travel.value() + 40.0).min(spec.static_a2c.value() * 0.45))
-            .unwrap_or(spec.static_a2c);
+    let (stanchion_len, _) = suspension_sketch_extents(spec, sag.travel.value());
     let leg_half_w = Mm::from_const(8.0);
     Ok(PartSketch::new(vec![
         Shape::Segment {
@@ -229,8 +237,7 @@ pub fn lowers_sketch(spec: &ForkSpec) -> Result<PartSketch, BikeError> {
     let sag = spec.sag.ok_or_else(|| {
         BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
     })?;
-    let lowers_top_x = Mm::try_new((sag.travel.value() + 15.0).min(spec.static_a2c.value() * 0.55))
-        .unwrap_or(Mm::ZERO);
+    let (_, lowers_top_x) = suspension_sketch_extents(spec, sag.travel.value());
     let leg_half_w = Mm::from_const(11.0);
     let axle = Point::new(spec.static_a2c, spec.rake);
     Ok(PartSketch::new(vec![
@@ -522,5 +529,35 @@ mod tests {
             s,
             Shape::Circle { center, .. } if *center == susp_axle
         )));
+    }
+
+    #[test]
+    fn suspension_fork_sketch_stanchions_overlap_lowers_across_extreme_travel_ratios() {
+        for (a2c, travel) in [(514.5, 110.0), (400.0, 200.0), (10.0, 9.0)] {
+            let spec = ForkSpec::suspension(
+                Mm::from_const(a2c),
+                Mm::from_const(44.0),
+                Mm::from_const(travel),
+                SagPct::new(20.0).unwrap(),
+                Steerer::Tapered,
+            )
+            .unwrap();
+            let crown = crown_sketch(&spec).unwrap();
+            let lowers = lowers_sketch(&spec).unwrap();
+            let Shape::Segment {
+                end: stanchion_end, ..
+            } = crown.shapes()[4]
+            else {
+                panic!("expected reference stanchion axis segment");
+            };
+            let Shape::Segment {
+                start: lowers_top, ..
+            } = lowers.shapes()[0]
+            else {
+                panic!("expected lowers top arch segment");
+            };
+            assert!(lowers_top.x() < stanchion_end.x());
+            assert!(stanchion_end.x() < spec.static_a2c);
+        }
     }
 }
