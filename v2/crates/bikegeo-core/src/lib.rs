@@ -36,8 +36,8 @@ mod standards;
 mod units;
 
 pub use assembly::{
-    Connection, ConnectionKind, FeatureAttachment, FitFrame, GroundPlacement, PartLink,
-    build_bike_tree, feature_frame_name, fit_frame, place_on_ground,
+    Connection, FeatureAttachment, FitFrame, GroundPlacement, PartLink, build_bike_tree,
+    feature_frame_name, fit_frame, place_on_ground,
 };
 pub use bike::{
     Build, BuildPlacement, BuildSettings, Frameset, FramesetPlacement, FrontAssembly,

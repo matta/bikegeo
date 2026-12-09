@@ -5,11 +5,10 @@
 //! domain-agnostic kinematic tree in [`kinematics`].
 //!
 //! [`build_bike_tree`] checks that every requested [`Connection`] joins a valid
-//! pair of bike features with a motion that connection allows, verifies
-//! interface compatibility (such as headset bore/cup/steerer fit and clamp-head
-//! footprint matching), derives joint directions and limits from the part
-//! features, and hands plain links and joints to [`kinematics::build_tree`]
-//! for structural validation.
+//! pair of bike features, verifies interface compatibility (such as headset
+//! bore/cup/steerer fit and clamp-head footprint matching), derives each joint's
+//! motion, direction, and limits from the part features, and hands plain links
+//! and joints to [`kinematics::build_tree`] for structural validation.
 //!
 //! Bike-specific operations that live outside the kinematic tree — such as
 //! leveling the base link so both wheels touch the ground — belong here rather
@@ -86,34 +85,15 @@ impl FeatureAttachment {
     }
 }
 
-/// The kind of motion a bike connection requests.
-///
-/// Direction and limits are not part of it: [`build_bike_tree`] works them out
-/// from the two bike features the connection joins.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum ConnectionKind {
-    Fixed,
-    Prismatic,
-    Revolute,
-}
-
-impl ConnectionKind {
-    fn describe(self) -> &'static str {
-        match self {
-            Self::Fixed => "fixed",
-            Self::Prismatic => "prismatic",
-            Self::Revolute => "revolute",
-        }
-    }
-}
-
 /// A requested connection between a parent part's feature and a child part's feature.
+///
+/// Motion kind, direction, and limits are not specified here: [`build_bike_tree`]
+/// derives them from the two mated [`FeatureKind`] interfaces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Connection {
     name: String,
     parent: FeatureAttachment,
     child: FeatureAttachment,
-    kind: ConnectionKind,
 }
 
 impl Connection {
@@ -122,7 +102,6 @@ impl Connection {
         name: impl Into<String>,
         parent: FeatureAttachment,
         child: FeatureAttachment,
-        kind: ConnectionKind,
     ) -> Result<Self, BikeError> {
         let name = name.into();
         if name.is_empty() {
@@ -134,7 +113,6 @@ impl Connection {
             name,
             parent,
             child,
-            kind,
         })
     }
 
@@ -148,10 +126,6 @@ impl Connection {
 
     pub fn child(&self) -> &FeatureAttachment {
         &self.child
-    }
-
-    pub fn kind(&self) -> ConnectionKind {
-        self.kind
     }
 }
 
@@ -402,22 +376,20 @@ fn motion_for(
 ) -> Result<JointMotion, BikeError> {
     use FeatureKind as F;
     let child = child_features.get(connection.child().feature).kind;
-    match (parent, child, connection.kind()) {
+    match (parent, child) {
         // Wheel spin leaves the side-view tire geometry unchanged.
-        (F::Axle, F::WheelHub { .. }, ConnectionKind::Fixed) => Ok(JointMotion::Fixed),
+        (F::Axle, F::WheelHub { .. }) => Ok(JointMotion::Fixed),
         (
             F::BbShell,
             F::BbShellSeat {
                 rotation_limits: None,
             },
-            ConnectionKind::Fixed,
         ) => Ok(JointMotion::Fixed),
         (
             F::BbShell,
             F::BbShellSeat {
                 rotation_limits: Some(limits),
             },
-            ConnectionKind::Revolute,
         ) => Ok(JointMotion::Revolute {
             limits: Some(limits.bounds()),
         }),
@@ -430,13 +402,12 @@ fn motion_for(
                 min_insertion: post_min,
                 max_insertion: post_max,
             },
-            ConnectionKind::Prismatic,
         ) => insertion_motion(
             connection.name(),
             (frame_min, frame_max),
             (post_min, post_max),
         ),
-        (F::RailCradle { clamp_length }, F::ClampHeadPivot, ConnectionKind::Revolute) => {
+        (F::RailCradle { clamp_length }, F::ClampHeadPivot) => {
             let head_clamp = child_features.find(FeatureName::SaddleRailClamp);
             if !matches!(head_clamp.map(|feature| feature.kind),
                 Some(F::RailClamp { clamp_length: head_length })
@@ -449,11 +420,9 @@ fn motion_for(
             }
             Ok(JointMotion::Revolute { limits: None })
         }
-        (
-            F::RailClamp { clamp_length },
-            F::SaddleRails { rail_length },
-            ConnectionKind::Prismatic,
-        ) if connection.parent().feature == FeatureName::SaddleRailClamp => {
+        (F::RailClamp { clamp_length }, F::SaddleRails { rail_length })
+            if connection.parent().feature == FeatureName::SaddleRailClamp =>
+        {
             let limit = rail_offset_limit(rail_length, clamp_length)?;
             Ok(JointMotion::Prismatic {
                 direction: SlideDirection::NegativeX,
@@ -461,31 +430,26 @@ fn motion_for(
                 max: limit,
             })
         }
-        (F::LowerHeadsetBore { bore }, F::LowerCupInBore { standard }, ConnectionKind::Fixed) => {
+        (F::LowerHeadsetBore { bore }, F::LowerCupInBore { standard }) => {
             check_cup_fits_bore(bore, standard).map_err(|e| name_joint(connection, e))?;
             Ok(JointMotion::Fixed)
         }
-        (F::CrownRaceSeat { standard }, F::CrownRace { steerer }, ConnectionKind::Fixed) => {
+        (F::CrownRaceSeat { standard }, F::CrownRace { steerer }) => {
             check_cup_takes_steerer(standard, steerer).map_err(|e| name_joint(connection, e))?;
             Ok(JointMotion::Fixed)
         }
-        (F::UpperHeadset, F::UpperHeadsetCup, ConnectionKind::Fixed) => Ok(JointMotion::Fixed),
-        (F::SpacerStack { max_spacers }, F::SteererClamp { .. }, ConnectionKind::Prismatic) => {
-            Ok(JointMotion::Prismatic {
-                direction: SlideDirection::PositiveX,
-                min: Mm::ZERO,
-                max: max_spacers,
-            })
-        }
-        (F::BarClamp, F::ClampedBar, ConnectionKind::Revolute) => {
-            Ok(JointMotion::Revolute { limits: None })
-        }
+        (F::UpperHeadset, F::UpperHeadsetCup) => Ok(JointMotion::Fixed),
+        (F::SpacerStack { max_spacers }, F::SteererClamp { .. }) => Ok(JointMotion::Prismatic {
+            direction: SlideDirection::PositiveX,
+            min: Mm::ZERO,
+            max: max_spacers,
+        }),
+        (F::BarClamp, F::ClampedBar) => Ok(JointMotion::Revolute { limits: None }),
         _ => Err(BikeError::InvalidInput(format!(
-            "joint {} cannot connect {:?} to {:?} with a {} joint",
+            "joint {} cannot connect {:?} to {:?}",
             connection.name(),
             parent,
             child,
-            connection.kind().describe()
         ))),
     }
 }
@@ -604,12 +568,12 @@ mod tests {
             PartLink::new("fork", fork_f.clone()).unwrap(),
         ];
         let mut connections = vec![
-            fixed(
+            connect(
                 "cup_in_head_tube",
                 attach("frame", F::HeadTubeBottom),
                 attach("lower_cup", F::LowerCupHeadTubeSeat),
             ),
-            fixed(
+            connect(
                 "fork_on_crown_seat",
                 attach("lower_cup", F::LowerCupCrownRaceSeat),
                 attach("fork", F::CrownRace),
@@ -621,7 +585,7 @@ mod tests {
         ] {
             let spec = WheelSpec::new(radius).unwrap();
             links.push(PartLink::new(wheel, wheel_features(&spec)).unwrap());
-            connections.push(fixed(
+            connections.push(connect(
                 wheel,
                 attach(parent, axle),
                 attach(wheel, F::WheelHub),
@@ -661,7 +625,6 @@ mod tests {
                 "bottom_bracket",
                 attach("frame", F::BbShell),
                 attach("bottom_bracket", F::BbShellSeat),
-                ConnectionKind::Revolute,
             ).unwrap());
             let tree = build_bike_tree(links, connections).unwrap();
             let configuration = Configuration::new(vec![(
@@ -724,11 +687,11 @@ mod tests {
     }
 
     #[test]
-    fn rejects_mismatched_bottom_bracket_connection_kinds() {
+    fn bottom_bracket_mating_derives_fixed_or_revolute_motion() {
         use crate::parts::{BottomBracketSpec, bottom_bracket_features};
         use FeatureName as F;
 
-        let build = |spec: &BottomBracketSpec, kind: ConnectionKind| {
+        let build = |spec: &BottomBracketSpec| {
             build_bike_tree(
                 vec![
                     part_link("frame", &[(F::BbShell, FeatureKind::BbShell)]),
@@ -739,26 +702,32 @@ mod tests {
                         "bottom_bracket",
                         attach("frame", F::BbShell),
                         attach("bottom_bracket", F::BbShellSeat),
-                        kind,
                     )
                     .unwrap(),
                 ],
             )
+            .expect("valid bottom bracket mate")
         };
 
-        let concentric = BottomBracketSpec::concentric();
-        let err = build(&concentric, ConnectionKind::Revolute).unwrap_err();
-        assert!(err.to_string().contains("cannot connect"), "{err}");
+        let concentric_tree = build(&BottomBracketSpec::concentric());
+        assert_eq!(concentric_tree.joints()[0].motion(), JointMotion::Fixed);
+        assert_eq!(concentric_tree.rotation_limits("bottom_bracket"), None);
 
         let min = Deg::from_const(-30.0);
         let max = Deg::from_const(60.0);
         let eccentric =
             BottomBracketSpec::eccentric(Mm::from_const(8.5), min, max).expect("valid eccentric");
-        let err = build(&eccentric, ConnectionKind::Fixed).unwrap_err();
-        assert!(err.to_string().contains("cannot connect"), "{err}");
-
-        let tree = build(&eccentric, ConnectionKind::Revolute).expect("valid eccentric mate");
-        assert_eq!(tree.rotation_limits("bottom_bracket"), Some((min, max)));
+        let eccentric_tree = build(&eccentric);
+        assert_eq!(
+            eccentric_tree.joints()[0].motion(),
+            JointMotion::Revolute {
+                limits: Some((min, max))
+            }
+        );
+        assert_eq!(
+            eccentric_tree.rotation_limits("bottom_bracket"),
+            Some((min, max))
+        );
     }
 
     #[test]
@@ -771,7 +740,7 @@ mod tests {
         let concentric = bottom_bracket_features(&BottomBracketSpec::concentric());
         for bb_name in ["bb_one", "bb_two"] {
             links.push(PartLink::new(bb_name, concentric.clone()).unwrap());
-            connections.push(fixed(
+            connections.push(connect(
                 bb_name,
                 attach("frame", F::BbShell),
                 attach(bb_name, F::BbShellSeat),
@@ -845,13 +814,8 @@ mod tests {
         }
     }
 
-    fn fixed(name: &str, parent: FeatureAttachment, child: FeatureAttachment) -> Connection {
-        Connection::new(name, parent, child, ConnectionKind::Fixed).expect("test joint is valid")
-    }
-
-    fn insertion(name: &str, parent: FeatureAttachment, child: FeatureAttachment) -> Connection {
-        Connection::new(name, parent, child, ConnectionKind::Prismatic)
-            .expect("test joint is valid")
+    fn connect(name: &str, parent: FeatureAttachment, child: FeatureAttachment) -> Connection {
+        Connection::new(name, parent, child).expect("test joint is valid")
     }
 
     fn cup_in_frame(
@@ -875,7 +839,7 @@ mod tests {
                     )],
                 ),
             ],
-            vec![fixed(
+            vec![connect(
                 "cup_in_head_tube",
                 attach("frame", FeatureName::HeadTubeBottom),
                 attach("lower_cup", FeatureName::LowerCupHeadTubeSeat),
@@ -901,7 +865,7 @@ mod tests {
                     &[(FeatureName::CrownRace, FeatureKind::CrownRace { steerer })],
                 ),
             ],
-            vec![fixed(
+            vec![connect(
                 "fork_in_cup",
                 attach("lower_cup", FeatureName::LowerCupCrownRaceSeat),
                 attach("fork", FeatureName::CrownRace),
@@ -921,7 +885,7 @@ mod tests {
                     &[(FeatureName::SeatpostShaftBottom, post_shaft)],
                 ),
             ],
-            vec![insertion(
+            vec![connect(
                 "seat_insertion",
                 attach("frame", FeatureName::Collar),
                 attach("seatpost", FeatureName::SeatpostShaftBottom),
@@ -940,7 +904,7 @@ mod tests {
                 ],
             ),
         ];
-        let connections = vec![insertion(
+        let connections = vec![connect(
             "seat_insertion",
             attach("frame", FeatureName::Collar),
             attach("seatpost", FeatureName::SeatpostShaftBottom),
@@ -991,35 +955,19 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_direct_fixed_connection_to_the_saddle_or_handlebar() {
+    fn rejects_a_direct_connection_from_seatpost_cradle_to_saddle_rails() {
         let saddle = build_bike_tree(
             vec![
                 part_link("seatpost", &[(FeatureName::SeatpostCradle, rail_cradle())]),
                 part_link("saddle", &[(FeatureName::SaddleRails, saddle_rails())]),
             ],
-            vec![fixed(
+            vec![connect(
                 "saddle_clamp",
                 attach("seatpost", FeatureName::SeatpostCradle),
                 attach("saddle", FeatureName::SaddleRails),
             )],
         );
         assert!(saddle.unwrap_err().to_string().contains("cannot connect"));
-
-        let bar = build_bike_tree(
-            vec![
-                part_link("stem", &[(FeatureName::BarClamp, FeatureKind::BarClamp)]),
-                part_link(
-                    "bar",
-                    &[(FeatureName::HandlebarClamp, FeatureKind::ClampedBar)],
-                ),
-            ],
-            vec![fixed(
-                "bar_clamp",
-                attach("stem", FeatureName::BarClamp),
-                attach("bar", FeatureName::HandlebarClamp),
-            )],
-        );
-        assert!(bar.unwrap_err().to_string().contains("cannot connect"));
     }
 
     fn post_and_clamp_head(
@@ -1056,7 +1004,6 @@ mod tests {
             "tilt",
             attach("post", FeatureName::SeatpostCradle),
             attach("head", FeatureName::SaddleClampHeadPivot),
-            ConnectionKind::Revolute,
         )
         .unwrap();
         build_bike_tree(links, vec![connection])
@@ -1085,7 +1032,6 @@ mod tests {
             "offset",
             attach("head", clamp_feature),
             attach("saddle", FeatureName::SaddleRails),
-            ConnectionKind::Prismatic,
         )
         .unwrap();
         build_bike_tree(links, vec![connection])
@@ -1116,25 +1062,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_joint_motion_the_pair_does_not_allow() {
-        let (links, _) = frame_and_seatpost();
-        let connections = vec![fixed(
-            "glued_post",
-            attach("frame", FeatureName::Collar),
-            attach("seatpost", FeatureName::SeatpostShaftBottom),
-        )];
-        let err = build_bike_tree(links, connections).unwrap_err();
-        assert!(err.to_string().contains("cannot connect"));
-    }
-
-    #[test]
     fn rejects_a_landmark_as_either_end_of_a_joint() {
         let (mut links, _) = frame_and_seatpost();
         links.push(part_link(
             "saddle",
             &[(FeatureName::Brp, FeatureKind::Landmark)],
         ));
-        let connections = vec![fixed(
+        let connections = vec![connect(
             "to_landmark",
             attach("frame", FeatureName::Collar),
             attach("saddle", FeatureName::Brp),
@@ -1148,7 +1082,7 @@ mod tests {
         let (links, _) = frame_and_seatpost();
         let err = build_bike_tree(
             links.clone(),
-            vec![insertion(
+            vec![connect(
                 "bad",
                 attach("frame", FeatureName::HeadTubeTop),
                 attach("seatpost", FeatureName::SeatpostShaftBottom),
@@ -1159,7 +1093,7 @@ mod tests {
 
         let err = build_bike_tree(
             links,
-            vec![fixed(
+            vec![connect(
                 "dangling",
                 attach("frame", FeatureName::Collar),
                 attach("stem", FeatureName::SteererClampBottom),
@@ -1174,7 +1108,6 @@ mod tests {
                 "",
                 attach("frame", FeatureName::HeadTubeBottom),
                 attach("cup", FeatureName::LowerCupHeadTubeSeat),
-                ConnectionKind::Fixed,
             )
             .is_err()
         );
@@ -1227,7 +1160,7 @@ mod tests {
                 ),
             ],
             vec![
-                fixed(
+                connect(
                     "upper_headset_on_frame",
                     attach("frame", FeatureName::HeadTubeTop),
                     attach("upper_headset", FeatureName::UpperHeadsetHeadTubeSeat),
@@ -1236,14 +1169,12 @@ mod tests {
                     "stem_spacers",
                     attach("upper_headset", FeatureName::UpperHeadsetTop),
                     attach("stem", FeatureName::SteererClampBottom),
-                    ConnectionKind::Prismatic,
                 )
                 .unwrap(),
                 Connection::new(
                     "bar_clamp",
                     attach("stem", FeatureName::BarClamp),
                     attach("handlebar", FeatureName::HandlebarClamp),
-                    ConnectionKind::Revolute,
                 )
                 .unwrap(),
             ],
@@ -1253,6 +1184,12 @@ mod tests {
             tree.slide_limits("stem_spacers"),
             Some((Mm::ZERO, Mm::from_const(40.0)))
         );
+        let bar_clamp = tree
+            .joints()
+            .iter()
+            .find(|joint| joint.name() == "bar_clamp")
+            .unwrap();
+        assert_eq!(bar_clamp.motion(), JointMotion::Revolute { limits: None });
     }
 
     #[test]
@@ -1283,7 +1220,6 @@ mod tests {
                     "stem_spacers",
                     attach("upper_headset", FeatureName::UpperHeadsetTop),
                     attach("stem", FeatureName::SteererClampBottom),
-                    ConnectionKind::Prismatic,
                 )
                 .unwrap(),
             ],

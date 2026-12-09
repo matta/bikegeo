@@ -13,8 +13,8 @@ use bikegeo_core::{
 };
 use bikegeo_core::{Configuration, JointValue, Tree, place};
 use bikegeo_core::{
-    Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree, feature_frame_name,
-    fit_frame, place_on_ground,
+    Connection, FeatureAttachment, PartLink, build_bike_tree, feature_frame_name, fit_frame,
+    place_on_ground,
 };
 use bikegeo_core::{Deg, Mm};
 use bikegeo_core::{FeatureKind, FeatureName};
@@ -65,7 +65,6 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
                     link: "lower_cup".into(),
                     feature: FeatureName::LowerCupHeadTubeSeat,
                 },
-                ConnectionKind::Fixed,
             )
             .expect("connection is valid"),
             Connection::new(
@@ -78,7 +77,6 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
                     link: "fork".into(),
                     feature: FeatureName::CrownRace,
                 },
-                ConnectionKind::Fixed,
             )
             .expect("connection is valid"),
         ],
@@ -145,21 +143,20 @@ fn wheeled_frameset_with_bottom_bracket(
         link: link.into(),
         feature,
     };
-    let fixed = |name, parent, child| {
-        Connection::new(name, parent, child, ConnectionKind::Fixed).expect("name is non-empty")
-    };
+    let connect =
+        |name, parent, child| Connection::new(name, parent, child).expect("name is non-empty");
     let mut links = vec![
         link("frame", frame_features(&frame.spec())),
         link("lower_cup", lower_cup_features(&cup.spec())),
         link("fork", fork_features(&fork.spec())),
     ];
     let mut connections = vec![
-        fixed(
+        connect(
             "cup_in_head_tube",
             attachment("frame", F::HeadTubeBottom),
             attachment("lower_cup", F::LowerCupHeadTubeSeat),
         ),
-        fixed(
+        connect(
             "fork_on_crown_seat",
             attachment("lower_cup", F::LowerCupCrownRaceSeat),
             attachment("fork", F::CrownRace),
@@ -172,28 +169,19 @@ fn wheeled_frameset_with_bottom_bracket(
     for (name, parent, axle, radius) in wheels {
         let spec = WheelSpec::new(radius).expect("positive radius");
         links.push(link(name, wheel_features(&spec)));
-        connections.push(fixed(
+        connections.push(connect(
             name,
             attachment(parent, axle),
             attachment(name, F::WheelHub),
         ));
     }
     if let Some(spec) = bottom_bracket {
-        let connection_kind = if spec.is_eccentric() {
-            ConnectionKind::Revolute
-        } else {
-            ConnectionKind::Fixed
-        };
         links.push(link("bottom_bracket", bottom_bracket_features(&spec)));
-        connections.push(
-            Connection::new(
-                "bottom_bracket",
-                attachment("frame", F::BbShell),
-                attachment("bottom_bracket", F::BbShellSeat),
-                connection_kind,
-            )
-            .expect("connection name is non-empty"),
-        );
+        connections.push(connect(
+            "bottom_bracket",
+            attachment("frame", F::BbShell),
+            attachment("bottom_bracket", F::BbShellSeat),
+        ));
     }
     let tree = build_bike_tree(links, connections).expect("wheels mate with the axles");
     let frameset = Frameset::mate(frame, cup, Mm::ZERO, Mm::ZERO, fork, rear_radius)
@@ -445,7 +433,6 @@ fn seatpost_insertion_matches_the_rear_assembly() {
                     link: "seatpost".into(),
                     feature: FeatureName::SeatpostShaftBottom,
                 },
-                ConnectionKind::Prismatic,
             )
             .expect("connection is valid"),
         ],
@@ -523,9 +510,8 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
         link: link.into(),
         feature,
     };
-    let connection = |name, parent, child, kind| {
-        Connection::new(name, parent, child, kind).expect("name is non-empty")
-    };
+    let connection =
+        |name, parent, child| Connection::new(name, parent, child).expect("name is non-empty");
     let tree = build_bike_tree(
         vec![
             link("frame", frame_features(&frame.spec())),
@@ -538,19 +524,16 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
                 "seat_insertion",
                 attachment("frame", F::Collar),
                 attachment("seatpost", F::SeatpostShaftBottom),
-                ConnectionKind::Prismatic,
             ),
             connection(
                 "saddle_tilt",
                 attachment("seatpost", F::SeatpostCradle),
                 attachment("clamp_head", F::SaddleClampHeadPivot),
-                ConnectionKind::Revolute,
             ),
             connection(
                 "rail_offset",
                 attachment("clamp_head", F::SaddleRailClamp),
                 attachment("saddle", F::SaddleRails),
-                ConnectionKind::Prismatic,
             ),
         ],
     )
@@ -635,9 +618,8 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
         link: link.into(),
         feature,
     };
-    let connection = |name, parent, child, kind| {
-        Connection::new(name, parent, child, kind).expect("name is non-empty")
-    };
+    let connection =
+        |name, parent, child| Connection::new(name, parent, child).expect("name is non-empty");
 
     let tree = build_bike_tree(
         vec![
@@ -655,43 +637,36 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
                 "cup_in_head_tube",
                 attachment("frame", F::HeadTubeBottom),
                 attachment("lower_cup", F::LowerCupHeadTubeSeat),
-                ConnectionKind::Fixed,
             ),
             connection(
                 "fork_on_crown_seat",
                 attachment("lower_cup", F::LowerCupCrownRaceSeat),
                 attachment("fork", F::CrownRace),
-                ConnectionKind::Fixed,
             ),
             connection(
                 "rear_wheel",
                 attachment("frame", F::RearAxle),
                 attachment("rear_wheel", F::WheelHub),
-                ConnectionKind::Fixed,
             ),
             connection(
                 "front_wheel",
                 attachment("fork", F::FrontAxle),
                 attachment("front_wheel", F::WheelHub),
-                ConnectionKind::Fixed,
             ),
             connection(
                 "upper_headset_on_frame",
                 attachment("frame", F::HeadTubeTop),
                 attachment("upper_headset", F::UpperHeadsetHeadTubeSeat),
-                ConnectionKind::Fixed,
             ),
             connection(
                 "stem_spacers",
                 attachment("upper_headset", F::UpperHeadsetTop),
                 attachment("stem", F::SteererClampBottom),
-                ConnectionKind::Prismatic,
             ),
             connection(
                 "bar_clamp",
                 attachment("stem", F::BarClamp),
                 attachment("handlebar", F::HandlebarClamp),
-                ConnectionKind::Revolute,
             ),
         ],
     )

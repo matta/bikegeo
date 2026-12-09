@@ -12,9 +12,7 @@ use bikegeo_core::{
     upper_headset_features, wheel_features,
 };
 use bikegeo_core::{Configuration, JointValue, place};
-use bikegeo_core::{
-    Connection, ConnectionKind, FeatureAttachment, PartLink, build_bike_tree, place_on_ground,
-};
+use bikegeo_core::{Connection, FeatureAttachment, PartLink, build_bike_tree, place_on_ground};
 use bikegeo_core::{Deg, Mm};
 use bikegeo_core::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
@@ -396,7 +394,6 @@ fn front_frameset_parts(catalog: &Catalog) -> (Vec<PartLink>, Vec<Connection>) {
                     link: "lower_cup".into(),
                     feature: FeatureName::LowerCupHeadTubeSeat,
                 },
-                ConnectionKind::Fixed,
             )
             .unwrap(),
             Connection::new(
@@ -409,7 +406,6 @@ fn front_frameset_parts(catalog: &Catalog) -> (Vec<PartLink>, Vec<Connection>) {
                     link: "fork".into(),
                     feature: FeatureName::CrownRace,
                 },
-                ConnectionKind::Fixed,
             )
             .unwrap(),
         ],
@@ -459,7 +455,6 @@ fn mixed_wheel_ground_placement_snapshot() {
                     link: wheel.into(),
                     feature: FeatureName::WheelHub,
                 },
-                ConnectionKind::Fixed,
             )
             .unwrap(),
         );
@@ -507,7 +502,6 @@ fn rear_saddle_placement_snapshot() {
                     link: "seatpost".into(),
                     feature: FeatureName::SeatpostShaftBottom,
                 },
-                ConnectionKind::Prismatic,
             )
             .unwrap(),
             Connection::new(
@@ -520,7 +514,6 @@ fn rear_saddle_placement_snapshot() {
                     link: "clamp_head".into(),
                     feature: FeatureName::SaddleClampHeadPivot,
                 },
-                ConnectionKind::Revolute,
             )
             .unwrap(),
             Connection::new(
@@ -533,7 +526,6 @@ fn rear_saddle_placement_snapshot() {
                     link: "saddle".into(),
                     feature: FeatureName::SaddleRails,
                 },
-                ConnectionKind::Prismatic,
             )
             .unwrap(),
         ],
@@ -603,7 +595,6 @@ fn front_cockpit_placement_snapshot() {
                     link: "upper_headset".into(),
                     feature: FeatureName::UpperHeadsetHeadTubeSeat,
                 },
-                ConnectionKind::Fixed,
             )
             .unwrap(),
             Connection::new(
@@ -616,7 +607,6 @@ fn front_cockpit_placement_snapshot() {
                     link: "stem".into(),
                     feature: FeatureName::SteererClampBottom,
                 },
-                ConnectionKind::Prismatic,
             )
             .unwrap(),
             Connection::new(
@@ -629,7 +619,6 @@ fn front_cockpit_placement_snapshot() {
                     link: "handlebar".into(),
                     feature: FeatureName::HandlebarClamp,
                 },
-                ConnectionKind::Revolute,
             )
             .unwrap(),
         ],
@@ -716,7 +705,6 @@ fn eccentric_bottom_bracket_placement_snapshot() {
                     link: "bottom_bracket".into(),
                     feature: FeatureName::BbShellSeat,
                 },
-                ConnectionKind::Revolute,
             )
             .unwrap(),
         ],
