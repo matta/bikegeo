@@ -25,6 +25,7 @@ pub use frame::{
     Steerer,
 };
 pub use handlebar::features as handlebar_features;
+pub use handlebar::sketch as handlebar_sketch;
 pub use handlebar::{Handlebar, HandlebarSpec};
 pub use lower_cup::features as lower_cup_features;
 pub use lower_cup::sketch as lower_cup_sketch;
@@ -33,13 +34,17 @@ pub use lower_cup::{
 };
 pub use saddle::features as saddle_features;
 pub(crate) use saddle::rail_offset_limit;
+pub use saddle::sketch as saddle_sketch;
 pub use saddle::{Saddle, SaddleMeasurements, SaddleSpec};
 pub use seatpost::{
     Seatpost, SeatpostSag, SeatpostSpec, clamp_head_features as seatpost_clamp_head_features,
-    cradle_features as seatpost_cradle_features, features as seatpost_features,
-    shaft_features as seatpost_shaft_features,
+    clamp_head_sketch as seatpost_clamp_head_sketch, cradle_features as seatpost_cradle_features,
+    cradle_sketch as seatpost_cradle_sketch, features as seatpost_features,
+    shaft_features as seatpost_shaft_features, shaft_sketch as seatpost_shaft_sketch,
+    sketch as seatpost_sketch,
 };
 pub use stem::features as stem_features;
+pub use stem::sketch as stem_sketch;
 pub use stem::{Stem, StemSpec};
 pub use upper_headset::UpperHeadsetSpec;
 pub use upper_headset::features as upper_headset_features;

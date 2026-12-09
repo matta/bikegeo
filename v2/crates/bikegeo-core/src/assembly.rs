@@ -30,12 +30,17 @@ use crate::geometry::{
 use crate::load_state::LoadState;
 use crate::parts::{
     BottomBracketSpec, ForkSpec, FrameSpec, HandlebarSpec, LowerCupSpec, SaddleSpec, SeatpostSpec,
-    StemSpec, UpperHeadsetSpec, WheelSpec, bottom_bracket_features, check_cup_fits_bore,
-    check_cup_takes_steerer, fork_crown_features, fork_features, fork_lowers_features,
-    frame_features, handlebar_features, lower_cup_features, rail_offset_limit, saddle_features,
-    seatpost_clamp_head_features, seatpost_cradle_features, seatpost_features,
-    seatpost_shaft_features, stem_features, upper_headset_features, wheel_features,
+    StemSpec, UpperHeadsetSpec, WheelSpec, bottom_bracket_features, bottom_bracket_sketch,
+    check_cup_fits_bore, check_cup_takes_steerer, fork_crown_features, fork_crown_sketch,
+    fork_features, fork_lowers_features, fork_lowers_sketch, fork_sketch, frame_features,
+    frame_sketch, handlebar_features, handlebar_sketch, lower_cup_features, lower_cup_sketch,
+    rail_offset_limit, saddle_features, saddle_sketch, seatpost_clamp_head_features,
+    seatpost_clamp_head_sketch, seatpost_cradle_features, seatpost_cradle_sketch,
+    seatpost_features, seatpost_shaft_features, seatpost_shaft_sketch, seatpost_sketch,
+    stem_features, stem_sketch, upper_headset_features, upper_headset_sketch, wheel_features,
+    wheel_sketch,
 };
+use crate::sketch::LinkSketches;
 use crate::units::{Deg, Mm};
 use kinematics::{
     self, Attachment, Configuration, Frame, Joint, JointMotion, JointRole, JointValue, Link, Load,
@@ -824,6 +829,55 @@ pub fn assemble_bike(parts: &BikeParts) -> Result<AssembledBike, BikeError> {
     let tree = build_bike_tree(links, connections)?;
     let dynamic_load = BikeLoad::Dynamic(Load::new(dynamic_passive)?);
     Ok(AssembledBike { tree, dynamic_load })
+}
+
+/// Builds part-local sketches keyed by every link name produced by [`assemble_rear_frameset`].
+pub fn rear_frameset_sketches(parts: &RearFramesetParts) -> Result<LinkSketches, BikeError> {
+    let mut sketches = LinkSketches::new();
+    sketches.insert("frame", frame_sketch(&parts.frame))?;
+    sketches.insert(
+        "bottom_bracket",
+        bottom_bracket_sketch(&parts.bottom_bracket),
+    )?;
+    sketches.insert("lower_cup", lower_cup_sketch(&parts.lower_cup))?;
+    sketches.insert("rear_wheel", wheel_sketch(&parts.rear_wheel))?;
+    sketches.insert("front_wheel", wheel_sketch(&parts.front_wheel))?;
+    sketches.insert("clamp_head", seatpost_clamp_head_sketch(&parts.seatpost))?;
+    sketches.insert("saddle", saddle_sketch(&parts.saddle))?;
+
+    if parts.fork.sag_distance().is_some() {
+        sketches.insert("fork_crown", fork_crown_sketch(&parts.fork)?)?;
+        sketches.insert("fork_lowers", fork_lowers_sketch(&parts.fork)?)?;
+    } else {
+        sketches.insert("fork", fork_sketch(&parts.fork))?;
+    }
+
+    if parts.seatpost.sag_distance().is_some() {
+        sketches.insert("seatpost_shaft", seatpost_shaft_sketch(&parts.seatpost)?)?;
+        sketches.insert("seatpost_cradle", seatpost_cradle_sketch(&parts.seatpost)?)?;
+    } else {
+        sketches.insert("seatpost", seatpost_sketch(&parts.seatpost))?;
+    }
+
+    Ok(sketches)
+}
+
+/// Builds part-local sketches keyed by every link name produced by [`assemble_bike`].
+pub fn bike_sketches(parts: &BikeParts) -> Result<LinkSketches, BikeError> {
+    let mut sketches = rear_frameset_sketches(&RearFramesetParts {
+        frame: parts.frame,
+        bottom_bracket: parts.bottom_bracket,
+        lower_cup: parts.lower_cup,
+        fork: parts.fork,
+        rear_wheel: parts.rear_wheel,
+        front_wheel: parts.front_wheel,
+        seatpost: parts.seatpost,
+        saddle: parts.saddle,
+    })?;
+    sketches.insert("upper_headset", upper_headset_sketch(&parts.upper_headset))?;
+    sketches.insert("stem", stem_sketch(&parts.stem))?;
+    sketches.insert("handlebar", handlebar_sketch(&parts.handlebar))?;
+    Ok(sketches)
 }
 
 /// Leveled frameset handling and chart-equivalent geometry readouts from a [`GroundPlacement`].
@@ -2288,5 +2342,140 @@ mod tests {
             .point();
         let euclidean = rear_axle.distance_to(front_axle);
         assert!(euclidean.value() - metrics.wheelbase.value() > 0.1);
+    }
+
+    #[test]
+    fn sketch_maps_match_assembled_link_names_for_rigid_and_suspension_builds() {
+        use crate::parts::{
+            FrameChart, LowerBore, LowerCupStandard, ReachDimension, SaddleMeasurements,
+            SeatTubeDimension, Steerer,
+        };
+        use crate::units::SagPct;
+        use std::collections::BTreeSet;
+
+        let frame = FrameSpec::new(FrameChart {
+            reach: ReachDimension::Reach(Mm::from_const(430.0)),
+            stack: Mm::from_const(635.0),
+            head_tube_angle: Deg::from_const(68.0),
+            seat_tube_angle: Deg::from_const(74.0),
+            head_tube_length: Mm::from_const(120.0),
+            seat_tube: SeatTubeDimension::Length(Mm::from_const(490.0)),
+            bb_drop: Mm::from_const(70.0),
+            chainstay: Mm::from_const(445.0),
+            lower_bore: LowerBore::Pressed44,
+            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
+                .unwrap(),
+            max_post_insertion: Some(Mm::from_const(290.0)),
+            min_frame_insertion: Mm::ZERO,
+        })
+        .unwrap();
+        let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
+        let saddle = SaddleSpec::new(SaddleMeasurements {
+            rail_center_to_brp: Mm::from_const(20.0),
+            rail_center_to_sit_bones: Mm::from_const(-47.0),
+            rail_to_brp_height: Mm::from_const(37.25),
+            sit_bones_elevation: Mm::from_const(12.75),
+            rail_length: Mm::from_const(60.0),
+            nose_x: Mm::from_const(148.0),
+            tail_x: Mm::from_const(-127.0),
+            level_rail_pitch: Deg::from_const(5.0),
+        })
+        .unwrap();
+        let upper_headset =
+            UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(40.0)).unwrap();
+        let stem = StemSpec::new(
+            Mm::from_const(40.0),
+            Mm::from_const(80.0),
+            Deg::from_const(-6.0),
+        )
+        .unwrap();
+        let handlebar =
+            HandlebarSpec::new(Vector::new(Mm::from_const(-58.0), Mm::from_const(36.0))).unwrap();
+
+        let cases = [
+            (
+                ForkSpec::rigid(
+                    Mm::from_const(490.0),
+                    Mm::from_const(44.0),
+                    Steerer::Tapered,
+                )
+                .unwrap(),
+                SeatpostSpec::rigid(
+                    Mm::from_const(380.0),
+                    Mm::from_const(100.0),
+                    Mm::from_const(280.0),
+                    Mm::ZERO,
+                    Mm::from_const(42.0),
+                )
+                .unwrap(),
+            ),
+            (
+                ForkSpec::suspension(
+                    Mm::from_const(514.5),
+                    Mm::from_const(44.0),
+                    Mm::from_const(110.0),
+                    SagPct::new(15.0).unwrap(),
+                    Steerer::Tapered,
+                )
+                .unwrap(),
+                SeatpostSpec::linkage(
+                    Mm::from_const(350.0),
+                    Mm::from_const(100.0),
+                    Mm::from_const(260.0),
+                    Mm::from_const(7.0),
+                    Mm::from_const(44.0),
+                    Mm::from_const(-4.3),
+                    Mm::from_const(5.5),
+                )
+                .unwrap(),
+            ),
+        ];
+
+        for (fork, seatpost) in cases {
+            let rear_parts = RearFramesetParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: frame.chart().default_lower_cup,
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost,
+                saddle,
+            };
+            let rear_tree = assemble_rear_frameset(&rear_parts).unwrap().tree;
+            let rear_sketches = rear_frameset_sketches(&rear_parts).unwrap();
+            let rear_tree_links: BTreeSet<&str> = rear_tree
+                .links()
+                .iter()
+                .map(kinematics::Link::name)
+                .collect();
+            let rear_sketch_links: BTreeSet<&str> =
+                rear_sketches.iter().map(|(name, _)| name).collect();
+            assert_eq!(rear_tree_links, rear_sketch_links);
+
+            let full_parts = BikeParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: frame.chart().default_lower_cup,
+                upper_headset,
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost,
+                saddle,
+                stem,
+                handlebar,
+            };
+            let full_tree = assemble_bike(&full_parts).unwrap().tree;
+            let full_sketches = bike_sketches(&full_parts).unwrap();
+            let full_tree_links: BTreeSet<&str> = full_tree
+                .links()
+                .iter()
+                .map(kinematics::Link::name)
+                .collect();
+            let full_sketch_links: BTreeSet<&str> =
+                full_sketches.iter().map(|(name, _)| name).collect();
+            assert_eq!(full_tree_links, full_sketch_links);
+        }
     }
 }

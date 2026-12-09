@@ -35,8 +35,8 @@ mod units;
 pub use assembly::{
     AssembledBike, BikeLoad, BikeParts, Connection, FeatureAttachment, FitFrame, GroundPlacement,
     HandlingMetrics, PartLink, RearFramesetParts, assemble_bike, assemble_rear_frameset,
-    build_bike_tree, feature_frame_name, fit_frame, handling_metrics, place_on_ground, transfer,
-    transfer_vector,
+    bike_sketches, build_bike_tree, feature_frame_name, fit_frame, handling_metrics,
+    place_on_ground, rear_frameset_sketches, transfer, transfer_vector,
 };
 pub use error::BikeError;
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
@@ -61,9 +61,11 @@ pub use parts::{
     bottom_bracket_sketch, check_cup_fits_bore, check_cup_takes_steerer, check_shis,
     fork_crown_features, fork_crown_sketch, fork_features, fork_lowers_features,
     fork_lowers_sketch, fork_sketch, frame_features, frame_sketch, handlebar_features,
-    lower_cup_features, lower_cup_sketch, saddle_features, seatpost_clamp_head_features,
-    seatpost_cradle_features, seatpost_features, seatpost_shaft_features, stem_features,
-    upper_headset_features, upper_headset_sketch, wheel_features, wheel_sketch,
+    handlebar_sketch, lower_cup_features, lower_cup_sketch, saddle_features, saddle_sketch,
+    seatpost_clamp_head_features, seatpost_clamp_head_sketch, seatpost_cradle_features,
+    seatpost_cradle_sketch, seatpost_features, seatpost_shaft_features, seatpost_shaft_sketch,
+    seatpost_sketch, stem_features, stem_sketch, upper_headset_features, upper_headset_sketch,
+    wheel_features, wheel_sketch,
 };
 pub use reach::{
     BrpArcReach, BrpParallelogram, CockpitReach, CockpitStep, FIT_ANGLE_TOLERANCE_DEG,

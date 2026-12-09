@@ -14,6 +14,7 @@
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Vector};
+use crate::sketch::{PartSketch, Shape, StyleRole};
 use crate::units::{Deg, Mm};
 
 /// How a linkage post's cradle moves from static to seated.
@@ -260,6 +261,130 @@ pub fn clamp_head_features(spec: &SeatpostSpec) -> Features {
     ])
 }
 
+/// Side-view outline of a single-link seatpost in `PartLocal` (`+Y` up shaft, `+X` forward).
+pub fn sketch(spec: &SeatpostSpec) -> PartSketch {
+    let mut shapes = shaft_outline_shapes(spec);
+    let setback = spec.setback;
+    let cradle = Point::new(-setback, spec.total_length);
+    let neck_start_y =
+        Mm::try_new((spec.total_length.value() - 15.0).max(spec.max_insertion.value()))
+            .unwrap_or(spec.total_length);
+    shapes.push(Shape::Segment {
+        start: Point::new(Mm::ZERO, neck_start_y),
+        end: cradle,
+        role: StyleRole::PrimaryOutline,
+    });
+    shapes.push(Shape::Circle {
+        center: cradle,
+        radius: Mm::from_const(6.0),
+        role: StyleRole::SecondaryDetail,
+    });
+    PartSketch::new(shapes)
+}
+
+/// Side-view outline of a linkage seatpost's shaft link.
+///
+/// # Errors
+///
+/// Rejects rigid posts, which have no linkage deflection and sketch as one link.
+pub fn shaft_sketch(spec: &SeatpostSpec) -> Result<PartSketch, BikeError> {
+    let _sag = spec.sag.ok_or_else(|| {
+        BikeError::InvalidInput("rigid seatpost does not split into shaft and cradle links".into())
+    })?;
+    let mut shapes = shaft_outline_shapes(spec);
+    let cradle = Point::new(-spec.setback, spec.total_length);
+    let neck_start_y =
+        Mm::try_new((spec.total_length.value() - 15.0).max(spec.max_insertion.value()))
+            .unwrap_or(spec.total_length);
+    shapes.push(Shape::Segment {
+        start: Point::new(Mm::ZERO, neck_start_y),
+        end: cradle,
+        role: StyleRole::PrimaryOutline,
+    });
+    shapes.push(Shape::Circle {
+        center: cradle,
+        radius: Mm::from_const(5.0),
+        role: StyleRole::SecondaryDetail,
+    });
+    Ok(PartSketch::new(shapes))
+}
+
+/// Side-view outline of a linkage seatpost's cradle link.
+///
+/// # Errors
+///
+/// Rejects rigid posts, which have no linkage deflection and sketch as one link.
+pub fn cradle_sketch(spec: &SeatpostSpec) -> Result<PartSketch, BikeError> {
+    let _sag = spec.sag.ok_or_else(|| {
+        BikeError::InvalidInput("rigid seatpost does not split into shaft and cradle links".into())
+    })?;
+    let half_w = Mm::from_const(10.0);
+    let half_h = Mm::from_const(8.0);
+    Ok(PartSketch::new(vec![
+        Shape::Polygon {
+            points: vec![
+                Point::new(-half_w, -half_h),
+                Point::new(half_w, -half_h),
+                Point::new(half_w, half_h),
+                Point::new(-half_w, half_h),
+            ],
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Circle {
+            center: Point::origin(),
+            radius: Mm::from_const(6.0),
+            role: StyleRole::SecondaryDetail,
+        },
+    ]))
+}
+
+/// Side-view outline of the clamp head link that grips saddle rails.
+pub fn clamp_head_sketch(spec: &SeatpostSpec) -> PartSketch {
+    let half_len = spec
+        .rail_clamp_length
+        .checked_div(2.0)
+        .unwrap_or(Mm::from_const(20.0));
+    let half_h = Mm::from_const(6.0);
+    PartSketch::new(vec![Shape::Polygon {
+        points: vec![
+            Point::new(-half_len, -half_h),
+            Point::new(half_len, -half_h),
+            Point::new(half_len, half_h),
+            Point::new(-half_len, half_h),
+        ],
+        role: StyleRole::PrimaryOutline,
+    }])
+}
+
+fn shaft_outline_shapes(spec: &SeatpostSpec) -> Vec<Shape<PartLocal>> {
+    let half_w = Mm::from_const(13.6);
+    let shaft_top_y =
+        Mm::try_new((spec.total_length.value() - 15.0).max(spec.max_insertion.value()))
+            .unwrap_or(spec.total_length);
+    let tick_half_w = Mm::from_const(17.0);
+    vec![
+        Shape::Polygon {
+            points: vec![
+                Point::new(-half_w, Mm::ZERO),
+                Point::new(half_w, Mm::ZERO),
+                Point::new(half_w, shaft_top_y),
+                Point::new(-half_w, shaft_top_y),
+            ],
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::new(-tick_half_w, spec.min_insertion),
+            end: Point::new(tick_half_w, spec.min_insertion),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Segment {
+            start: Point::new(-tick_half_w, spec.max_insertion),
+            end: Point::new(tick_half_w, spec.max_insertion),
+            role: StyleRole::SecondaryDetail,
+        },
+    ]
+}
+
 /// A seatpost spec wrapper carrying validated dimensions.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Seatpost {
@@ -472,5 +597,32 @@ mod tests {
                 .heading(),
             Heading::new(Deg::from_const(90.0))
         );
+    }
+
+    #[test]
+    fn sketches_match_clamp_length_and_reject_rigid_splits() {
+        let rigid = SeatpostSpec::rigid(
+            Mm::from_const(380.0),
+            Mm::from_const(100.0),
+            Mm::from_const(280.0),
+            Mm::from_const(0.0),
+            Mm::from_const(42.0),
+        )
+        .unwrap();
+        assert!(!sketch(&rigid).is_empty());
+        assert!(shaft_sketch(&rigid).is_err());
+        assert!(cradle_sketch(&rigid).is_err());
+
+        let clamp = clamp_head_sketch(&rigid);
+        assert!(clamp.shapes().iter().any(|s| matches!(
+            s,
+            Shape::Polygon { points, .. }
+                if points.first() == Some(&Point::new(Mm::from_const(-21.0), Mm::from_const(-6.0)))
+                && points[1] == Point::new(Mm::from_const(21.0), Mm::from_const(-6.0))
+        )));
+
+        let linkage = shockstop(-4.3, 5.5);
+        assert!(!shaft_sketch(&linkage).unwrap().is_empty());
+        assert!(!cradle_sketch(&linkage).unwrap().is_empty());
     }
 }

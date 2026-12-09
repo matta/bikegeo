@@ -13,6 +13,7 @@
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose};
+use crate::sketch::{PartSketch, Shape, StyleRole};
 use crate::units::{Deg, Mm};
 
 /// A saddle's measurements. `nose_x` and `tail_x` are fore-aft along the
@@ -76,6 +77,66 @@ pub fn features(spec: &SaddleSpec) -> Features {
                     .expect("validated saddle sit bones height is finite"),
             ),
             kind: FeatureKind::Landmark,
+        },
+    ])
+}
+
+/// Side-view outline of the saddle in `PartLocal` (rail center at `(0, 0)`, `+X` forward, `+Y` up).
+pub fn sketch(spec: &SaddleSpec) -> PartSketch {
+    let f = features(spec);
+    let m = &spec.m;
+    let brp = f.get(FeatureName::Brp).pose.origin();
+    let sit_bones = f.get(FeatureName::SitBones).pose.origin();
+    let half_rail = m.rail_length.checked_div(2.0).unwrap_or(Mm::ZERO);
+    let nose_y = Mm::try_new((brp.y().value() - 4.0).max(10.0)).unwrap_or(brp.y());
+    let tail_strut_x = m.tail_x.checked_mul(0.75).unwrap_or(m.tail_x);
+    let nose_strut_x = m.nose_x.checked_mul(0.65).unwrap_or(m.nose_x);
+    let tick = Mm::from_const(3.0);
+
+    PartSketch::new(vec![
+        Shape::Segment {
+            start: Point::new(-half_rail, Mm::ZERO),
+            end: Point::new(half_rail, Mm::ZERO),
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::new(-half_rail, -tick),
+            end: Point::new(-half_rail, tick),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Segment {
+            start: Point::new(half_rail, -tick),
+            end: Point::new(half_rail, tick),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Segment {
+            start: Point::new(-half_rail, Mm::ZERO),
+            end: Point::new(tail_strut_x, sit_bones.y()),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Segment {
+            start: Point::new(half_rail, Mm::ZERO),
+            end: Point::new(nose_strut_x, nose_y),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Polyline {
+            points: vec![
+                Point::new(m.tail_x, sit_bones.y()),
+                sit_bones,
+                brp,
+                Point::new(m.nose_x, nose_y),
+            ],
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Marker {
+            point: brp,
+            label: Some("BRP".into()),
+            role: StyleRole::Landmark,
+        },
+        Shape::Marker {
+            point: sit_bones,
+            label: None,
+            role: StyleRole::Landmark,
         },
     ])
 }
@@ -191,5 +252,25 @@ mod tests {
         let mut m = sqlab();
         m.rail_to_brp_height = Mm::from_const(-1.0);
         assert!(SaddleSpec::new(m).is_err());
+    }
+
+    #[test]
+    fn sketch_spans_rail_length_and_top_hits_brp_and_sit_bones() {
+        let spec = SaddleSpec::new(sqlab()).unwrap();
+        let f = features(&spec);
+        let brp = f.get(FeatureName::Brp).pose.origin();
+        let sit_bones = f.get(FeatureName::SitBones).pose.origin();
+        let sk = sketch(&spec);
+        assert!(sk.shapes().iter().any(|s| matches!(
+            s,
+            Shape::Segment { start, end, .. }
+                if *start == Point::new(Mm::from_const(-30.0), Mm::ZERO)
+                && *end == Point::new(Mm::from_const(30.0), Mm::ZERO)
+        )));
+        assert!(sk.shapes().iter().any(|s| matches!(
+            s,
+            Shape::Polyline { points, .. }
+                if points.contains(&brp) && points.contains(&sit_bones)
+        )));
     }
 }

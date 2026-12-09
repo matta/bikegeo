@@ -14,7 +14,8 @@ use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, PlacedVector, Point, Pose, Vector};
 use crate::load_state::LoadState;
-use crate::units::Deg;
+use crate::sketch::{PartSketch, Shape, StyleRole};
+use crate::units::{Deg, Mm};
 
 /// A handlebar's side-view `BarClamp -> HandGrip` vector.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -64,6 +65,33 @@ pub fn features(spec: &HandlebarSpec) -> Features {
                 Heading::new(Deg::ZERO),
             ),
             kind: FeatureKind::Landmark,
+        },
+    ])
+}
+
+/// Side-view outline of the handlebar in `PartLocal` (bar clamp at `(0, 0)`, `+X` forward).
+pub fn sketch(spec: &HandlebarSpec) -> PartSketch {
+    let grip = features(spec).get(FeatureName::HandGrip).pose.origin();
+    PartSketch::new(vec![
+        Shape::Circle {
+            center: Point::origin(),
+            radius: Mm::from_const(15.9),
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Segment {
+            start: Point::origin(),
+            end: grip,
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Circle {
+            center: grip,
+            radius: Mm::from_const(14.0),
+            role: StyleRole::SecondaryDetail,
+        },
+        Shape::Marker {
+            point: grip,
+            label: None,
+            role: StyleRole::Landmark,
         },
     ])
 }
@@ -140,5 +168,17 @@ mod tests {
         let dyn_v = PlacedVector::new(vec, LoadState::Dynamic);
         let bar = Handlebar::from_placed_vector(dyn_v).unwrap();
         assert_eq!(bar.clamp_to_grip(), Vector::new(vec.dx(), vec.dy()));
+    }
+
+    #[test]
+    fn sketch_connects_clamp_to_grip() {
+        let spec =
+            HandlebarSpec::new(Vector::new(Mm::from_const(-58.2), Mm::from_const(36.7))).unwrap();
+        let grip = features(&spec).get(FeatureName::HandGrip).pose.origin();
+        let sk = sketch(&spec);
+        assert!(sk.shapes().iter().any(|s| matches!(
+            s,
+            Shape::Segment { start, end, .. } if *start == Point::origin() && *end == grip
+        )));
     }
 }

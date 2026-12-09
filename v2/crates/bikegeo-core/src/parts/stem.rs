@@ -16,7 +16,8 @@
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Vector};
+use crate::sketch::{PartSketch, Shape, StyleRole};
 use crate::units::{Deg, Mm};
 
 /// A stem's steerer-clamp height, extension length, and angle.
@@ -85,6 +86,44 @@ pub fn features(spec: &StemSpec) -> Features {
             name: FeatureName::BarClamp,
             pose: bar_clamp,
             kind: FeatureKind::BarClamp,
+        },
+    ])
+}
+
+/// Side-view outline of the stem in `PartLocal` (steerer clamp bottom at `(0, 0)`, `+Y` up steerer).
+pub fn sketch(spec: &StemSpec) -> PartSketch {
+    let clamp_half_w = Mm::from_const(16.0);
+    let mid_steerer = Point::new(
+        Mm::ZERO,
+        spec.clamp_height.checked_div(2.0).unwrap_or(Mm::ZERO),
+    );
+    let bar_clamp = features(spec).get(FeatureName::BarClamp).pose.origin();
+    let heading = mid_steerer.angle_to(bar_clamp);
+    let normal = Vector::along(heading.turn(Deg::from_const(90.0)), Mm::from_const(8.0));
+
+    PartSketch::new(vec![
+        Shape::Polygon {
+            points: vec![
+                Point::new(-clamp_half_w, Mm::ZERO),
+                Point::new(clamp_half_w, Mm::ZERO),
+                Point::new(clamp_half_w, spec.clamp_height),
+                Point::new(-clamp_half_w, spec.clamp_height),
+            ],
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Polygon {
+            points: vec![
+                mid_steerer + (-normal),
+                bar_clamp + (-normal),
+                bar_clamp + normal,
+                mid_steerer + normal,
+            ],
+            role: StyleRole::PrimaryOutline,
+        },
+        Shape::Circle {
+            center: bar_clamp,
+            radius: Mm::from_const(15.9),
+            role: StyleRole::PrimaryOutline,
         },
     ])
 }
@@ -172,5 +211,16 @@ mod tests {
         assert!(StemSpec::new(Mm::from_const(0.0), ok, angle).is_err());
         assert!(StemSpec::new(ok, Mm::from_const(-1.0), angle).is_err());
         assert!(Deg::try_new(f64::NAN).is_err());
+    }
+
+    #[test]
+    fn sketch_places_bar_clamp_circle_at_bar_clamp_feature() {
+        let s = spec(80.0, 6.0);
+        let bar_clamp = features(&s).get(FeatureName::BarClamp).pose.origin();
+        let sk = sketch(&s);
+        assert!(sk.shapes().iter().any(|shape| matches!(
+            shape,
+            Shape::Circle { center, .. } if *center == bar_clamp
+        )));
     }
 }
