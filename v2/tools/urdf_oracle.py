@@ -42,7 +42,7 @@ V2 = Path(__file__).resolve().parent.parent
 FK_TOLERANCE_MM = 1e-9
 IK_TOLERANCE_MM = 1e-6
 
-# Oracle landmark name -> URDF link whose origin is that landmark.
+# Oracle landmark name -> URDF link whose origin is that landmark in the feature-built URDF.
 LANDMARKS = {
     "rear_axle": "rear_axle",
     "front_axle": "axle",
@@ -57,6 +57,23 @@ LANDMARKS = {
     "sit_bones": "sit_bones",
     "bar_clamp": "stem",
     "hand_grip": "grip",
+}
+
+# Static oracle landmark name -> URDF frame link in an exported Rust Tree.
+# `shaft_top` is not a feature on `Seatpost`, so it stays checked by the feature-built tree above.
+TREE_LANDMARKS = {
+    "rear_axle": "frame__rear_axle",
+    "front_axle": "fork__front_axle",
+    "seat_tube_top": "frame__collar",
+    "head_tube_top": "frame__head_tube_top",
+    "head_tube_bottom": "frame__head_tube_bottom",
+    "lower_cup_bottom": "lower_cup__lower_cup_crown_race_seat",
+    "rail_pivot": "seatpost__seatpost_cradle",
+    "rail_center": "saddle__saddle_rails",
+    "brp": "saddle__brp",
+    "sit_bones": "saddle__sit_bones",
+    "bar_clamp": "stem__bar_clamp",
+    "hand_grip": "handlebar__hand_grip",
 }
 Z_AXIS = (0.0, 0.0, 1.0)
 
@@ -174,6 +191,105 @@ def export_features():
     return json.loads(out.stdout)["builds"]
 
 
+def export_trees():
+    out = subprocess.run(
+        ["cargo", "run", "-q", "-p", "bikegeo-data", "--example", "urdf_trees"],
+        cwd=V2, check=True, capture_output=True, text=True,
+    )
+    return json.loads(out.stdout)["trees"]
+
+
+def wrap_deg_diff(actual_deg, want_deg):
+    return abs(((actual_deg - want_deg + 180.0) % 360.0) - 180.0)
+
+
+def check_exported_tree(tree_data, urdf_dir, oracle):
+    path = Path(urdf_dir) / f"{tree_data['name']}_tree.urdf"
+    path.write_text(tree_data["urdf"])
+    robot = yourdfpy.URDF.load(str(path), build_scene_graph=True, load_meshes=False)
+
+    errs = []
+    for joint_name, spec in tree_data["joint_limits"].items():
+        urdf_joint = robot.joint_map[joint_name]
+        if urdf_joint.type != spec["kind"]:
+            raise AssertionError(
+                f"{tree_data['name']} joint {joint_name}: URDF type {urdf_joint.type} != {spec['kind']}"
+            )
+        if spec["kind"] == "prismatic":
+            if urdf_joint.limit is None:
+                raise AssertionError(f"{tree_data['name']} prismatic joint {joint_name} missing limit")
+            errs.append(abs(urdf_joint.limit.lower - spec["min"]))
+            errs.append(abs(urdf_joint.limit.upper - spec["max"]))
+        elif spec["kind"] == "revolute":
+            if urdf_joint.limit is None:
+                raise AssertionError(f"{tree_data['name']} revolute joint {joint_name} missing limit")
+            errs.append(abs(urdf_joint.limit.lower - math.radians(spec["min"])))
+            errs.append(abs(urdf_joint.limit.upper - math.radians(spec["max"])))
+        else:
+            if urdf_joint.limit is not None:
+                raise AssertionError(f"{tree_data['name']} {spec['kind']} joint {joint_name} has unexpected limit")
+
+    cfg = {
+        name: (math.radians(entry["value"]) if entry["kind"] == "angle" else entry["value"])
+        for name, entry in tree_data["configuration"].items()
+    }
+    robot.update_cfg(cfg)
+
+    base_link = tree_data["base_link"]
+    base_transforms = {}
+    for mapping in (tree_data["links_in_base"], tree_data["frames_in_base"]):
+        for name, want in mapping.items():
+            T = robot.get_transform(frame_to=name, frame_from=base_link)
+            base_transforms[name] = T
+            errs.append(float(np.hypot(T[0, 3] - want["x"], T[1, 3] - want["y"])))
+            errs.append(wrap_deg_diff(heading_deg(T), want["h"]))
+
+    rear_hub = base_transforms["rear_wheel"][:2, 3]
+    front_hub = base_transforms["front_wheel"][:2, 3]
+    d = front_hub - rear_hub
+    dist = float(np.linalg.norm(d))
+    rise = tree_data["wheel_radii"]["front"] - tree_data["wheel_radii"]["rear"]
+    pitch_rad = math.asin(rise / dist) - math.atan2(d[1], d[0])
+    pitch_deg = math.degrees(pitch_rad)
+    c, s = math.cos(pitch_rad), math.sin(pitch_rad)
+    rot = np.array([[c, -s], [s, c]])
+
+    ground_positions = {}
+    for mapping in (tree_data["links_in_ground"], tree_data["frames_in_ground"]):
+        for name, want in mapping.items():
+            T = base_transforms[name]
+            pos = rot @ T[:2, 3]
+            ground_positions[name] = pos
+            errs.append(float(np.hypot(pos[0] - want["x"], pos[1] - want["y"])))
+            errs.append(wrap_deg_diff(heading_deg(T) + pitch_deg, want["h"]))
+
+    rear_contact = rot @ rear_hub - np.array([0.0, tree_data["wheel_radii"]["rear"]])
+    front_contact = rot @ front_hub - np.array([0.0, tree_data["wheel_radii"]["front"]])
+    for got_pt, want_pt in (
+        (rear_contact, tree_data["rear_tire_contact"]),
+        (front_contact, tree_data["front_tire_contact"]),
+    ):
+        errs.append(float(np.hypot(got_pt[0] - want_pt["x"], got_pt[1] - want_pt["y"])))
+
+    if tree_data["spindle_in_ground"] is not None:
+        spindle = ground_positions["bottom_bracket__bb_spindle"]
+        want_spindle = tree_data["spindle_in_ground"]
+        errs.append(float(np.hypot(spindle[0] - want_spindle["x"], spindle[1] - want_spindle["y"])))
+
+    if tree_data["oracle_name"] is not None:
+        ob = oracle[tree_data["oracle_name"]]["static"]
+        errs.append(wrap_deg_diff(pitch_deg, ob["pitch_deg"]))
+        for oracle_key, frame_link in TREE_LANDMARKS.items():
+            pos = ground_positions[frame_link]
+            want = ob[oracle_key]
+            errs.append(float(np.hypot(pos[0] - want["x"], pos[1] - want["y"])))
+
+    worst = max(errs)
+    ok = worst <= FK_TOLERANCE_MM
+    print(f"{'ok  ' if ok else 'FAIL'} TREE {tree_data['name']:26s} worst {worst:.2e} over {len(errs)} checks")
+    return ok
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write-urdf", metavar="DIR", help="keep the generated URDF files in DIR")
@@ -181,6 +297,7 @@ def main():
 
     oracle = {b["name"]: b for b in json.loads((V2 / "tests/oracle.json").read_text())["forward_builds"]}
     features = export_features()
+    trees = export_trees()
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         urdf_dir = Path(args.write_urdf) if args.write_urdf else Path(tmp)
@@ -215,6 +332,10 @@ def main():
             ok = diff <= IK_TOLERANCE_MM
             failures += not ok
             print(f"{'ok  ' if ok else 'FAIL'} IK {f['name']:28s} insertion {sol.x[0]:.6f} rail {sol.x[1]:.6f} diff {diff:.2e}")
+
+        for t in trees:
+            if not check_exported_tree(t, urdf_dir, oracle):
+                failures += 1
     return 1 if failures else 0
 
 

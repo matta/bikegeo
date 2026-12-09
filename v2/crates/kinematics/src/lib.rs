@@ -10,6 +10,7 @@ mod error;
 mod geometry;
 mod tree;
 mod units;
+mod urdf;
 
 pub use error::KinematicsError;
 pub use geometry::{
@@ -21,3 +22,4 @@ pub use tree::{
     SlideDirection, Tree, build_tree, place,
 };
 pub use units::{Deg, Mm};
+pub use urdf::{export_urdf, urdf_frame_link_name};
