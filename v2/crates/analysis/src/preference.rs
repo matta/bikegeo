@@ -1,7 +1,8 @@
 use std::cmp::Ordering;
 
 use bikegeo_core::{
-    BikeError, BikeLoad, Deg, FeatureKind, FitGoals, FitOutcome, FitSetup, Mm, StemSpec, Tree, fit,
+    BikeError, BikeLoad, BikeParts, Deg, FeatureKind, FitGoals, FitOutcome, FitSetup, Mm, StemSpec,
+    Tree, assemble_bike, fit,
 };
 
 // TODO(docs/V2_CHARTER.md): Provisional Layer-3 sketch seeded from the charter's preference
@@ -65,13 +66,56 @@ pub enum CockpitFitFamily {
     },
 }
 
-/// Evaluates every cockpit option `(StemSpec, Tree)` against `goals` without ranking.
+/// One discrete cockpit build option tying its [`StemSpec`] to the exact kinematic tree
+/// assembled with that stem so stem metadata and geometry cannot disagree.
+#[derive(Clone, Debug)]
+pub struct CockpitOption {
+    stem: StemSpec,
+    tree: Tree<FeatureKind>,
+    dynamic_load: BikeLoad,
+}
+
+impl CockpitOption {
+    /// Assembles a complete bike tree for `parts`, sealing `parts.stem` with its tree.
+    ///
+    /// # Errors
+    ///
+    /// Propagates any [`BikeError`] from [`assemble_bike`].
+    pub fn assemble(parts: &BikeParts) -> Result<Self, BikeError> {
+        let assembled = assemble_bike(parts)?;
+        Ok(Self {
+            stem: parts.stem,
+            tree: assembled.tree,
+            dynamic_load: assembled.dynamic_load,
+        })
+    }
+
+    /// Stem specification used to assemble [`Self::tree`].
+    #[must_use]
+    pub const fn stem(&self) -> StemSpec {
+        self.stem
+    }
+
+    /// Kinematic tree assembled with [`Self::stem`].
+    #[must_use]
+    pub const fn tree(&self) -> &Tree<FeatureKind> {
+        &self.tree
+    }
+
+    /// Dynamic load associated with [`Self::tree`].
+    #[must_use]
+    pub const fn dynamic_load(&self) -> &BikeLoad {
+        &self.dynamic_load
+    }
+}
+
+/// Evaluates every cockpit option against `goals` without ranking.
 ///
 /// # Errors
 ///
 /// Rejects an empty `options` slice or propagates any [`BikeError`] from [`fit`].
 pub fn evaluate_cockpit_options(
-    options: &[(StemSpec, Tree<FeatureKind>)],
+    options: &[CockpitOption],
     load: &BikeLoad,
     goals: &FitGoals,
 ) -> Result<CockpitFitFamily, BikeError> {
@@ -87,16 +131,17 @@ pub fn evaluate_cockpit_options(
     let mut clamped_candidates = Vec::new();
     let mut best_height_miss: Option<Mm> = None;
 
-    for (stem, tree) in options {
-        match fit(tree, load, goals)? {
+    for option in options {
+        let stem = option.stem();
+        match fit(option.tree(), load, goals)? {
             FitOutcome::Reachable { setups } => {
                 for setup in setups {
-                    reachable.push(CockpitCandidate { stem: *stem, setup });
+                    reachable.push(CockpitCandidate { stem, setup });
                 }
             }
             FitOutcome::HandsOutOfRange { setups } => {
                 for setup in setups {
-                    hands_out.push(CockpitCandidate { stem: *stem, setup });
+                    hands_out.push(CockpitCandidate { stem, setup });
                 }
             }
             FitOutcome::RearLimit {
@@ -110,7 +155,7 @@ pub fn evaluate_cockpit_options(
                     clamped_candidates.push(ClampedCockpitCandidate {
                         angle_miss: clamped.angle_miss,
                         candidate: CockpitCandidate {
-                            stem: *stem,
+                            stem,
                             setup: clamped.setup,
                         },
                     });
@@ -230,7 +275,6 @@ mod tests {
         FrameSpec, GripOval, HandRelation, HandlebarSpec, Heading, LoadState, LowerBore,
         LowerCupSpec, LowerCupStandard, PartLocal, ReachDimension, SaddleMeasurements, SaddleSpec,
         SagPct, SeatTubeDimension, SeatpostSpec, Steerer, UpperHeadsetSpec, Vector, WheelSpec,
-        assemble_bike,
     };
 
     fn sample_frame() -> FrameSpec {
@@ -266,10 +310,7 @@ mod tests {
         .unwrap()
     }
 
-    fn build_options(
-        bb: BottomBracketSpec,
-        stems: &[StemSpec],
-    ) -> (Vec<(StemSpec, Tree<FeatureKind>)>, BikeLoad) {
+    fn build_options(bb: BottomBracketSpec, stems: &[StemSpec]) -> (Vec<CockpitOption>, BikeLoad) {
         let frame = sample_frame();
         let fork = ForkSpec::suspension(
             Mm::from_const(514.5),
@@ -297,7 +338,7 @@ mod tests {
         let mut options = Vec::with_capacity(stems.len());
         let mut load = None;
         for &stem in stems {
-            let assembled = assemble_bike(&BikeParts {
+            let option = CockpitOption::assemble(&BikeParts {
                 frame,
                 bottom_bracket: bb,
                 lower_cup: frame.chart().default_lower_cup,
@@ -313,9 +354,9 @@ mod tests {
             })
             .unwrap();
             if load.is_none() {
-                load = Some(assembled.dynamic_load);
+                load = Some(option.dynamic_load().clone());
             }
-            options.push((stem, assembled.tree));
+            options.push(option);
         }
         (options, load.unwrap())
     }
@@ -372,7 +413,7 @@ mod tests {
 
         // Place the 90 mm stem build at the midpoint of its BRP parallelogram (with solved
         // dynamic clamp angles) so multiple EBB angles reach the BRP and both stems pass.
-        let (_, tree_90) = &options[1];
+        let tree_90 = options[1].tree();
         let para = bikegeo_core::BrpParallelogram::from_tree(
             tree_90,
             &load,
@@ -451,5 +492,108 @@ mod tests {
                 < most_rail.setup.measurements.bb_spindle_height
                 || min_rail(most_rail) > min_rail(closest)
         );
+
+        let ranked_closest = rank_candidates(&candidates, Preference::ClosestGrip);
+        assert_eq!(ranked_closest.len(), candidates.len());
+        assert_eq!(ranked_closest[0], closest);
+        assert!(
+            ranked_closest
+                .windows(2)
+                .all(|w| w[0].setup.measurements.grip_oval_r <= w[1].setup.measurements.grip_oval_r)
+        );
+
+        let ranked_shortest = rank_candidates(&candidates, Preference::ShortestStem);
+        assert_eq!(ranked_shortest[0], shortest);
+        assert!(
+            ranked_shortest
+                .windows(2)
+                .all(|w| w[0].stem.length() <= w[1].stem.length())
+        );
+
+        let ranked_rail = rank_candidates(&candidates, Preference::MostRailMargin);
+        assert_eq!(ranked_rail[0], most_rail);
+        assert!(
+            ranked_rail
+                .windows(2)
+                .all(|w| min_rail(w[0]) >= min_rail(w[1]))
+        );
+
+        let ranked_bb = rank_candidates(&candidates, Preference::LowestBottomBracket);
+        assert_eq!(ranked_bb[0], lowest_bb);
+        assert!(ranked_bb.windows(2).all(|w| {
+            w[0].setup.measurements.bb_spindle_height <= w[1].setup.measurements.bb_spindle_height
+        }));
+    }
+
+    #[test]
+    fn evaluate_cockpit_options_aggregates_height_miss_and_rear_limit() {
+        let stems = [
+            StemSpec::new(
+                Mm::from_const(40.0),
+                Mm::from_const(60.0),
+                Deg::from_const(6.0),
+            )
+            .unwrap(),
+            StemSpec::new(
+                Mm::from_const(40.0),
+                Mm::from_const(90.0),
+                Deg::from_const(6.0),
+            )
+            .unwrap(),
+        ];
+        let ebb = BottomBracketSpec::eccentric(
+            Mm::from_const(8.5),
+            Deg::from_const(0.0),
+            Deg::from_const(180.0),
+        )
+        .unwrap();
+        let (options, load) = build_options(ebb, &stems);
+
+        let high_goals = FitGoals {
+            load_state: LoadState::Dynamic,
+            target: FitTarget {
+                brp: BrpPosture::new(Mm::from_const(950.0), BrpAngle::try_new(74.0).unwrap())
+                    .unwrap(),
+                hands: HandRelation::CoupledToBrp {
+                    distance: Mm::from_const(640.0),
+                    elevation_angle: Deg::ZERO,
+                },
+            },
+            rail_pitch: Deg::from_const(5.0),
+            bar_heading: Heading::new(Deg::ZERO),
+            grip_oval: GripOval {
+                semi_minor: Mm::from_const(15.0),
+                semi_major: Mm::from_const(25.0),
+                major_axis_heading: Heading::new(Deg::ZERO),
+            },
+            spacer_step: Mm::from_const(10.0),
+            eccentric_bb_step: Some(Deg::from_const(180.0)),
+        };
+        assert!(matches!(
+            evaluate_cockpit_options(&options, &load, &high_goals).unwrap(),
+            CockpitFitFamily::BrpHeightOutOfRange { miss } if miss.value() > 100.0
+        ));
+
+        let rear_limit_goals = FitGoals {
+            target: FitTarget {
+                brp: BrpPosture::new(Mm::from_const(740.0), BrpAngle::try_new(82.0).unwrap())
+                    .unwrap(),
+                hands: high_goals.target.hands,
+            },
+            ..high_goals
+        };
+        let CockpitFitFamily::RearLimit {
+            angle_miss,
+            clamped_candidates,
+        } = evaluate_cockpit_options(&options, &load, &rear_limit_goals).unwrap()
+        else {
+            panic!("expected RearLimit family");
+        };
+        assert!(!clamped_candidates.is_empty());
+        let min_abs_miss = clamped_candidates
+            .iter()
+            .map(|c| c.angle_miss.value().abs())
+            .fold(f64::INFINITY, f64::min);
+        assert!((angle_miss.value().abs() - min_abs_miss).abs() < 1e-12);
     }
 }

@@ -9,6 +9,6 @@ mod preference;
 
 pub use coverage::count_passing_hands_in_v1_neighborhood;
 pub use preference::{
-    ClampedCockpitCandidate, CockpitCandidate, CockpitFitFamily, Preference,
+    ClampedCockpitCandidate, CockpitCandidate, CockpitFitFamily, CockpitOption, Preference,
     evaluate_cockpit_options, pick_preferred, rank_candidates,
 };

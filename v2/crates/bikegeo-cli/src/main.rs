@@ -3,12 +3,14 @@
 
 use std::path::{Path, PathBuf};
 
-use analysis::{CockpitFitFamily, Preference, evaluate_cockpit_options, pick_preferred};
+use analysis::{
+    CockpitFitFamily, CockpitOption, Preference, evaluate_cockpit_options, pick_preferred,
+};
 use bikegeo_core::{
     BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
     Configuration, Deg, FeatureKind, FitGoals, FitTarget, ForkSpec, FrameSpec, HandlebarSpec,
     Heading, JointValue, LoadState, LowerCupSpec, Mm, Point, SaddleSpec, SeatpostSpec, Steerer,
-    StemSpec, Tree, UpperHeadsetSpec, WheelSpec, assemble_bike, handling_metrics, place_on_ground,
+    Tree, UpperHeadsetSpec, WheelSpec, handling_metrics, place_on_ground,
 };
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{render_overlay_svg, render_sag_sensitivity_svg};
@@ -260,7 +262,7 @@ impl TryFrom<CockpitFitFamily> for OutcomeReport {
 }
 
 struct CockpitOptions {
-    options: Vec<(StemSpec, Tree<FeatureKind>)>,
+    options: Vec<CockpitOption>,
     dynamic_load: BikeLoad,
 }
 
@@ -279,7 +281,7 @@ fn build_cockpit_options(
     let mut options = Vec::with_capacity(catalog.stems.len());
     let mut dynamic_load = None;
     for stem in &catalog.stems {
-        let assembled = assemble_bike(&BikeParts {
+        let option = CockpitOption::assemble(&BikeParts {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup,
@@ -293,9 +295,9 @@ fn build_cockpit_options(
             handlebar,
         })?;
         if dynamic_load.is_none() {
-            dynamic_load = Some(assembled.dynamic_load);
+            dynamic_load = Some(option.dynamic_load().clone());
         }
-        options.push((stem.spec(), assembled.tree));
+        options.push(option);
     }
     Ok(CockpitOptions {
         options,
@@ -373,7 +375,10 @@ fn evaluate_report(
             catalog.saddle.spec(),
             session.handlebar.spec(),
         )?;
-        let first_tree = &options[0].1;
+        let first_tree = options
+            .first()
+            .map(CockpitOption::tree)
+            .ok_or("catalog has no stems")?;
         let placed = place_on_ground(
             first_tree,
             &neutral_configuration(first_tree)?,
@@ -463,7 +468,7 @@ fn render_svgs(
             catalog.saddle.spec(),
             session.handlebar.spec(),
         )?;
-        let trees: Vec<Tree<FeatureKind>> = options.into_iter().map(|(_, tree)| tree).collect();
+        let trees: Vec<Tree<FeatureKind>> = options.iter().map(|opt| opt.tree().clone()).collect();
         let para = BrpParallelogram::from_tree(
             &trees[0],
             &dynamic_load,

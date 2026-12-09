@@ -5,8 +5,8 @@ use std::path::Path;
 use serde::Deserialize;
 
 use analysis::{
-    CockpitFitFamily, Preference, count_passing_hands_in_v1_neighborhood, evaluate_cockpit_options,
-    pick_preferred,
+    CockpitFitFamily, CockpitOption, Preference, count_passing_hands_in_v1_neighborhood,
+    evaluate_cockpit_options, pick_preferred,
 };
 use bikegeo_core::{
     BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, BrpPosture,
@@ -365,7 +365,7 @@ fn build_cockpit_options(
     fork_id: &str,
     post: bikegeo_core::Seatpost,
     handlebar: bikegeo_core::Handlebar,
-) -> (Vec<(StemSpec, Tree<FeatureKind>)>, BikeLoad) {
+) -> (Vec<CockpitOption>, BikeLoad) {
     let frame = catalog.frame(frame_id, size).unwrap();
     let fork = catalog.fork(fork_id).unwrap();
     let upper_headset =
@@ -375,7 +375,7 @@ fn build_cockpit_options(
     let mut options = Vec::with_capacity(catalog.stems.len());
     let mut dynamic_load = None;
     for stem in &catalog.stems {
-        let assembled = assemble_bike(&BikeParts {
+        let option = CockpitOption::assemble(&BikeParts {
             frame: frame.spec(),
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup: frame.default_lower_cup().spec(),
@@ -390,9 +390,9 @@ fn build_cockpit_options(
         })
         .unwrap();
         if dynamic_load.is_none() {
-            dynamic_load = Some(assembled.dynamic_load);
+            dynamic_load = Some(option.dynamic_load().clone());
         }
-        options.push((stem.spec(), assembled.tree));
+        options.push(option);
     }
     (options, dynamic_load.unwrap())
 }
@@ -612,7 +612,7 @@ fn v1_oracle_parity() {
             stock_post,
             session.handlebar,
         );
-        let trees: Vec<Tree<FeatureKind>> = options.iter().map(|(_, t)| t.clone()).collect();
+        let trees: Vec<Tree<FeatureKind>> = options.iter().map(|opt| opt.tree().clone()).collect();
         let first_cfg = solve_clamped_configuration(
             &trees[0],
             &dynamic_load,
@@ -767,7 +767,11 @@ fn v1_oracle_parity() {
         CockpitFitFamily::Reachable { candidates } => {
             let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
             assert!(best.setup.measurements.grip_oval_r <= 1.0);
-            let (_, tree) = krampus_opts.iter().find(|(s, _)| *s == best.stem).unwrap();
+            let tree = krampus_opts
+                .iter()
+                .find(|opt| opt.stem() == best.stem)
+                .unwrap()
+                .tree();
             let rebuilt = place_on_ground(tree, &best.setup.configuration, &krampus_load).unwrap();
             let datum = fit_frame(&rebuilt).unwrap();
             let brp_pt = rebuilt
@@ -815,7 +819,11 @@ fn v1_oracle_parity() {
         CockpitFitFamily::HandsOutOfRange { candidates } => {
             let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
             assert!(best.setup.measurements.grip_oval_r > 1.0);
-            let (_, tree) = krampus_opts.iter().find(|(s, _)| *s == best.stem).unwrap();
+            let tree = krampus_opts
+                .iter()
+                .find(|opt| opt.stem() == best.stem)
+                .unwrap()
+                .tree();
             let rebuilt = place_on_ground(tree, &best.setup.configuration, &krampus_load).unwrap();
             let datum = fit_frame(&rebuilt).unwrap();
             let brp_pt = rebuilt
