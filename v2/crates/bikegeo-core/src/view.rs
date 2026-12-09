@@ -632,7 +632,16 @@ pub fn placement_overlay_view(
             let tf = entry.placement.link_in_world(name).ok_or_else(|| {
                 BikeError::InvalidInput(format!("link {name} is missing from placement"))
             })?;
-            shapes.extend(sketch.transform(tf));
+            for shape in sketch.transform(tf) {
+                shapes.push(match shape {
+                    Shape::Marker { point, role, .. } => Shape::Marker {
+                        point,
+                        label: None,
+                        role,
+                    },
+                    other => other,
+                });
+            }
         }
         layers.push(SceneLayer {
             name: format!("overlay_{idx}"),
@@ -1315,6 +1324,14 @@ mod tests {
         )
         .unwrap();
         assert!(scene.layers.iter().any(|l| l.name == "highlights"));
+        let overlay_marker_labels: usize = scene
+            .layers
+            .iter()
+            .filter(|l| l.name.starts_with("overlay_"))
+            .flat_map(|l| l.shapes.iter())
+            .filter(|s| matches!(s, Shape::Marker { label: Some(_), .. }))
+            .count();
+        assert_eq!(overlay_marker_labels, 0);
     }
 
     #[test]

@@ -1479,13 +1479,59 @@ fn format_stroke_attrs(color: &str, width: f64, opacity: f64, dash: Option<&str>
 }
 
 /// Renders a generic 2D [`Scene`] to a deterministic, self-contained SVG string.
+///
+/// When the scene contains marker or layer labels, reserves a dedicated
+/// right-hand callout column connected by subtle leader lines so text never
+/// overwrites the physical drawing geometry.
 pub fn render_scene(scene: &Scene) -> String {
     const WIDTH: f64 = 1060.0;
     const HEIGHT: f64 = 700.0;
     const PLOT_X0: f64 = 56.0;
     const PLOT_Y0: f64 = 74.0;
-    const PLOT_W: f64 = 964.0;
+    const FULL_PLOT_W: f64 = 964.0;
+    const CALLOUT_PLOT_W: f64 = 684.0;
     const PLOT_H: f64 = 516.0;
+
+    struct SceneCallout<'a> {
+        world_point: Point<World>,
+        text: &'a str,
+        color: &'static str,
+    }
+    let mut raw_callouts: Vec<SceneCallout<'_>> = Vec::new();
+    for layer in &scene.layers {
+        for shape in &layer.shapes {
+            if let Shape::Marker {
+                point,
+                label: Some(text),
+                role,
+            } = shape
+            {
+                let (color, _, _, _) = scene_stroke(*role, layer.style);
+                raw_callouts.push(SceneCallout {
+                    world_point: *point,
+                    text: text.as_str(),
+                    color,
+                });
+            }
+        }
+        for label in &layer.labels {
+            let (color, _, _, _) = scene_stroke(label.role, layer.style);
+            raw_callouts.push(SceneCallout {
+                world_point: label.point,
+                text: label.text.as_str(),
+                color,
+            });
+        }
+    }
+
+    let has_callouts = !raw_callouts.is_empty();
+    let plot_w = if has_callouts {
+        CALLOUT_PLOT_W
+    } else {
+        FULL_PLOT_W
+    };
+    let divider_x = PLOT_X0 + plot_w + 14.0;
+    let callout_x = PLOT_X0 + plot_w + 28.0;
 
     let (min_x, max_x, min_y, max_y) = match scene.bounds() {
         Some((min_pt, max_pt)) => {
@@ -1499,7 +1545,7 @@ pub fn render_scene(scene: &Scene) -> String {
         }
         None => (-100.0, 100.0, -100.0, 100.0),
     };
-    let vp = Viewport::from_bounds(PLOT_X0, PLOT_Y0, PLOT_W, PLOT_H, min_x, max_x, min_y, max_y);
+    let vp = Viewport::from_bounds(PLOT_X0, PLOT_Y0, plot_w, PLOT_H, min_x, max_x, min_y, max_y);
 
     let mut svg = String::with_capacity(12_288);
     let _ = writeln!(
@@ -1527,12 +1573,12 @@ pub fn render_scene(scene: &Scene) -> String {
     let _ = writeln!(svg, "  <defs>");
     let _ = writeln!(
         svg,
-        r##"    <clipPath id="scene-clip"><rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{PLOT_W:.2}" height="{PLOT_H:.2}"/></clipPath>"##
+        r##"    <clipPath id="scene-clip"><rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{plot_w:.2}" height="{PLOT_H:.2}"/></clipPath>"##
     );
     let _ = writeln!(svg, "  </defs>");
     let _ = writeln!(
         svg,
-        r##"  <rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{PLOT_W:.2}" height="{PLOT_H:.2}" fill="{}" stroke="{}"/>"##,
+        r##"  <rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{plot_w:.2}" height="{PLOT_H:.2}" fill="{}" stroke="{}"/>"##,
         colors::PLOT_BG,
         colors::BORDER
     );
@@ -1544,6 +1590,7 @@ pub fn render_scene(scene: &Scene) -> String {
     let vis_max_y = vp.world_cy + (vp.h / 2.0) / vp.scale;
     let grid_step = nice_grid_step((vis_max_x - vis_min_x).max(vis_max_y - vis_min_y));
 
+    // Background gridlines & origin axes clipped to the plot box.
     let _ = writeln!(svg, r##"  <g clip-path="url(#scene-clip)">"##);
     let mut gx = (vis_min_x / grid_step).ceil() * grid_step;
     while gx <= vis_max_x + 1e-6 {
@@ -1562,13 +1609,12 @@ pub fn render_scene(scene: &Scene) -> String {
         let _ = writeln!(
             svg,
             r##"    <line x1="{PLOT_X0:.2}" y1="{sy:.2}" x2="{:.2}" y2="{sy:.2}" stroke="{}" stroke-width="1"/>"##,
-            PLOT_X0 + PLOT_W,
+            PLOT_X0 + plot_w,
             colors::GRID_LINE
         );
         gy += grid_step;
     }
 
-    // Subtle origin axis indicator when (0, 0) lies inside the visible plot.
     if vis_min_x <= 0.0 && 0.0 <= vis_max_x && vis_min_y <= 0.0 && 0.0 <= vis_max_y {
         let (ox, oy) = vp.px_xy(0.0, 0.0);
         let _ = writeln!(
@@ -1584,15 +1630,83 @@ pub fn render_scene(scene: &Scene) -> String {
             colors::AXIS_Y
         );
     }
+    let _ = writeln!(svg, "  </g>");
 
-    struct PendingLabel<'a> {
+    // Order callouts top-to-bottom (rightmost first on ties) and pack their rows in
+    // the right-hand column so leader lines stay untangled and sit behind geometry.
+    struct PlacedCallout<'a> {
         px: f64,
         py: f64,
+        world_point: Point<World>,
         text: &'a str,
         color: &'static str,
     }
-    let mut pending_labels: Vec<PendingLabel<'_>> = Vec::new();
+    let mut callouts: Vec<PlacedCallout<'_>> = raw_callouts
+        .into_iter()
+        .map(|c| {
+            let (px, py) = vp.px(c.world_point);
+            PlacedCallout {
+                px,
+                py,
+                world_point: c.world_point,
+                text: c.text,
+                color: c.color,
+            }
+        })
+        .collect();
+    callouts.sort_by(|a, b| a.py.total_cmp(&b.py).then_with(|| b.px.total_cmp(&a.px)));
 
+    let two_line_callouts = callouts.len() <= 15;
+    let mut row_ys: Vec<f64> = Vec::with_capacity(callouts.len());
+    if has_callouts {
+        let _ = writeln!(
+            svg,
+            r##"  <line x1="{divider_x:.2}" y1="{PLOT_Y0:.2}" x2="{divider_x:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
+            PLOT_Y0 + PLOT_H,
+            colors::GRID_LINE
+        );
+        let ideal_gap = if two_line_callouts { 30.0 } else { 16.0 };
+        let max_even_gap = if callouts.len() > 1 {
+            (PLOT_H - 24.0) / ((callouts.len() - 1) as f64)
+        } else {
+            ideal_gap
+        };
+        let min_gap = ideal_gap.min(max_even_gap);
+        let top_bound = PLOT_Y0 + 16.0;
+        let bottom_bound = PLOT_Y0 + PLOT_H - if two_line_callouts { 18.0 } else { 8.0 };
+
+        for c in &callouts {
+            row_ys.push(c.py.clamp(top_bound, bottom_bound));
+        }
+        for i in 1..row_ys.len() {
+            row_ys[i] = row_ys[i].max(row_ys[i - 1] + min_gap);
+        }
+        if let Some(&last_y) = row_ys.last()
+            && last_y > bottom_bound
+        {
+            if let Some(last) = row_ys.last_mut() {
+                *last = bottom_bound;
+            }
+            for i in (0..row_ys.len().saturating_sub(1)).rev() {
+                row_ys[i] = row_ys[i].min(row_ys[i + 1] - min_gap);
+            }
+        }
+
+        let elbow_x = PLOT_X0 + plot_w + 8.0;
+        for (c, &row_y) in callouts.iter().zip(row_ys.iter()) {
+            let _ = writeln!(
+                svg,
+                r##"  <polyline points="{:.2},{:.2} {elbow_x:.2},{row_y:.2} {:.2},{row_y:.2}" fill="none" stroke="{}" stroke-width="1"/>"##,
+                c.px,
+                c.py,
+                callout_x - 8.0,
+                colors::LEADER_LINE
+            );
+        }
+    }
+
+    // Draw all physical shapes on top of gridlines and leader lines, clipped to the plot box.
+    let _ = writeln!(svg, r##"  <g clip-path="url(#scene-clip)">"##);
     for layer in &scene.layers {
         for shape in &layer.shapes {
             match shape {
@@ -1692,7 +1806,11 @@ pub fn render_scene(scene: &Scene) -> String {
                         );
                     }
                 }
-                Shape::Marker { point, label, role } => {
+                Shape::Marker {
+                    point,
+                    label: _,
+                    role,
+                } => {
                     let (color, _, opacity, _) = scene_stroke(*role, layer.style);
                     let (mx, my) = vp.px(*point);
                     match role {
@@ -1717,27 +1835,9 @@ pub fn render_scene(scene: &Scene) -> String {
                             );
                         }
                     }
-                    if let Some(text) = label {
-                        pending_labels.push(PendingLabel {
-                            px: mx + 6.0,
-                            py: my - 6.0,
-                            text: text.as_str(),
-                            color,
-                        });
-                    }
                 }
                 Shape::Polyline { .. } | Shape::Polygon { .. } => {}
             }
-        }
-        for label in &layer.labels {
-            let (color, _, _, _) = scene_stroke(label.role, layer.style);
-            let (lx, ly) = vp.px(label.point);
-            pending_labels.push(PendingLabel {
-                px: lx + 6.0,
-                py: ly - 6.0,
-                text: label.text.as_str(),
-                color,
-            });
         }
     }
 
@@ -1745,44 +1845,55 @@ pub fn render_scene(scene: &Scene) -> String {
         let _ = writeln!(
             svg,
             r##"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="12" fill="{}">(empty scene)</text>"##,
-            PLOT_X0 + PLOT_W / 2.0,
+            PLOT_X0 + plot_w / 2.0,
             PLOT_Y0 + PLOT_H / 2.0,
             colors::INK_MUTED
         );
     }
-
-    // Place labels with simple vertical collision avoidance inside the plot clip.
-    let mut placed_boxes: Vec<(f64, f64, f64, f64)> = Vec::new();
-    for item in pending_labels {
-        let w = (item.text.chars().count() as f64) * 6.2 + 6.0;
-        let x = item.px.min(PLOT_X0 + PLOT_W - w - 4.0).max(PLOT_X0 + 4.0);
-        let mut y = item.py.clamp(PLOT_Y0 + 14.0, PLOT_Y0 + PLOT_H - 6.0);
-        let make_box = |cy: f64| (x, cy - 11.0, x + w, cy + 3.0);
-        let hits = |a: &(f64, f64, f64, f64), b: &(f64, f64, f64, f64)| {
-            a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
-        };
-        for _ in 0..12 {
-            let candidate = make_box(y);
-            if let Some(hit) = placed_boxes.iter().find(|b| hits(&candidate, b)) {
-                y = hit.3 + 13.0;
-            } else {
-                break;
-            }
-        }
-        placed_boxes.push(make_box(y));
-        let _ = writeln!(
-            svg,
-            r##"    <text x="{x:.2}" y="{y:.2}" font-size="10.5" font-weight="600" fill="{}" paint-order="stroke" stroke="{}" stroke-width="3" stroke-linejoin="round">{}</text>"##,
-            item.color,
-            colors::PLOT_BG,
-            escape_xml(item.text)
-        );
-    }
-
     let _ = writeln!(svg, "  </g>");
 
-    // Axis ticks outside the plot border.
+    // Render the dedicated right-hand callout text column (zero overlap with geometry).
     let format_tick = |v: f64| -> f64 { if v.abs() < 1e-9 { 0.0 } else { v } };
+    for (c, &row_y) in callouts.iter().zip(row_ys.iter()) {
+        let dot_r = if two_line_callouts { 3.2 } else { 2.8 };
+        let cx_mm = format_tick(c.world_point.x().value());
+        let cy_mm = format_tick(c.world_point.y().value());
+        let _ = writeln!(
+            svg,
+            r##"  <circle cx="{:.2}" cy="{row_y:.2}" r="{dot_r:.1}" fill="{}"/>"##,
+            callout_x - 4.0,
+            c.color
+        );
+        if two_line_callouts {
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{:.2}" font-size="11" font-weight="600" fill="{}">{}</text>"##,
+                callout_x + 4.0,
+                row_y + 3.0,
+                c.color,
+                escape_xml(c.text)
+            );
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{:.2}" font-size="10" fill="{}">({cx_mm:.1}, {cy_mm:.1}) mm</text>"##,
+                callout_x + 4.0,
+                row_y + 15.0,
+                colors::INK_MUTED,
+            );
+        } else {
+            let detail = format!("{} · ({cx_mm:.1}, {cy_mm:.1})", c.text);
+            let _ = writeln!(
+                svg,
+                r##"  <text x="{:.2}" y="{:.2}" font-size="10.5" font-weight="600" fill="{}">{}</text>"##,
+                callout_x + 4.0,
+                row_y + 3.5,
+                c.color,
+                escape_xml(&detail)
+            );
+        }
+    }
+
+    // Axis ticks outside the plot border.
     let mut gx = (vis_min_x / grid_step).ceil() * grid_step;
     while gx <= vis_max_x + 1e-6 {
         let (sx, _) = vp.px_xy(gx, 0.0);
@@ -1812,7 +1923,7 @@ pub fn render_scene(scene: &Scene) -> String {
     // Wrapping bottom legend for layers with legend_label.
     let mut legend_x = PLOT_X0;
     let mut legend_y = PLOT_Y0 + PLOT_H + 40.0;
-    let max_legend_x = PLOT_X0 + PLOT_W;
+    let max_legend_x = WIDTH - 40.0;
     for layer in &scene.layers {
         let Some(label) = layer.legend_label.as_deref() else {
             continue;
@@ -2107,5 +2218,25 @@ mod tests {
         assert!(svg.contains(" 0 1 0 "));
         assert!(svg.contains(" 0 0 1 "));
         assert!(svg.contains("Pivot"));
+
+        // Every callout label (End, Pivot) sits in the right-hand column (x >= 768.0),
+        // never inside the plot box, and leader polylines connect them.
+        assert!(svg.contains(r##"stroke="#d1d5db" stroke-width="1""##));
+        let mut callout_ys = Vec::new();
+        for line in svg.lines() {
+            if line.contains(">End</text>") || line.contains(">Pivot</text>") {
+                let x_start = line.find(r#"x=""#).unwrap() + 3;
+                let x_end = line[x_start..].find('"').unwrap() + x_start;
+                let x: f64 = line[x_start..x_end].parse().unwrap();
+                assert!(x >= 768.0, "callout label inside plot box: {line}");
+
+                let y_start = line.find(r#"y=""#).unwrap() + 3;
+                let y_end = line[y_start..].find('"').unwrap() + y_start;
+                let y: f64 = line[y_start..y_end].parse().unwrap();
+                callout_ys.push(y);
+            }
+        }
+        assert_eq!(callout_ys.len(), 2);
+        assert!(callout_ys[1] > callout_ys[0] + 15.0);
     }
 }
