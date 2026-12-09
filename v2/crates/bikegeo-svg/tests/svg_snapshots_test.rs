@@ -498,6 +498,7 @@ fn front_frameset_placement_snapshot() {
     assert_eq!(report.overlap_count, 0);
     assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
+    assert!(svg.contains("°</text>"));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/front_frameset_placement.svg"),
         &svg,
@@ -540,12 +541,12 @@ fn mixed_wheel_ground_placement_snapshot() {
         &format!(
             "Static · tire radii {rear_radius} rear / {front_radius} front · BB shell at origin"
         ),
-        &tree,
         &placement,
     );
     assert_eq!(report.overlap_count, 0);
     assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
+    assert!(svg.contains("°</text>"));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/mixed_wheel_ground_placement.svg"),
         &svg,
@@ -632,6 +633,7 @@ fn rear_saddle_placement_snapshot() {
     assert_eq!(report.overlap_count, 0);
     assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
+    assert!(svg.contains("°</text>"));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/rear_saddle_placement.svg"),
         &svg,
@@ -735,6 +737,7 @@ fn front_cockpit_placement_snapshot() {
     assert_eq!(report.overlap_count, 0);
     assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
+    assert!(svg.contains("°</text>"));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/front_cockpit_placement.svg"),
         &svg,
@@ -810,6 +813,7 @@ fn eccentric_bottom_bracket_placement_snapshot() {
     assert_eq!(report.overlap_count, 0);
     assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
+    assert!(svg.contains("°</text>"));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/eccentric_bottom_bracket_placement.svg"),
         &svg,

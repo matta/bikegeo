@@ -893,6 +893,7 @@ fn write_heading_arrow(
     heading_deg: f64,
     length_px: f64,
     color: &str,
+    indent: &str,
 ) {
     const HEAD_LEN: f64 = 6.5;
     const HEAD_HALF_W: f64 = 3.2;
@@ -914,11 +915,11 @@ fn write_heading_arrow(
 
     let _ = writeln!(
         svg,
-        r##"  <line x1="{x:.2}" y1="{y:.2}" x2="{base_x:.2}" y2="{base_y:.2}" stroke="{color}" stroke-width="1.8"/>"##
+        r##"{indent}<line x1="{x:.2}" y1="{y:.2}" x2="{base_x:.2}" y2="{base_y:.2}" stroke="{color}" stroke-width="1.8"/>"##
     );
     let _ = writeln!(
         svg,
-        r##"  <polygon points="{tip_x:.2},{tip_y:.2} {left_x:.2},{left_y:.2} {right_x:.2},{right_y:.2}" fill="{color}"/>"##
+        r##"{indent}<polygon points="{tip_x:.2},{tip_y:.2} {left_x:.2},{left_y:.2} {right_x:.2},{right_y:.2}" fill="{color}"/>"##
     );
 }
 
@@ -1135,7 +1136,13 @@ fn write_badge_key(
         plot_y0 + 14.0,
         colors::INK_PRIMARY
     );
-    let avail_text_w = (key_right - (key_x + 24.0)).max(80.0);
+    let has_wide = layout
+        .placed
+        .iter()
+        .any(|i| i.badge.as_deref().is_some_and(|b| b.len() > 1));
+    let badge_cx = key_x + if has_wide { 11.0 } else { 8.0 };
+    let text_x = key_x + if has_wide { 28.0 } else { 24.0 };
+    let avail_text_w = (key_right - text_x).max(80.0);
     let two_line = layout.placed.iter().any(|item| {
         item.detail.as_ref().is_some_and(|d| {
             measure_text(&format!("{} · {d}", item.title), 10.5, false).0 > avail_text_w
@@ -1150,18 +1157,17 @@ fn write_badge_key(
     for (idx, item) in layout.placed.iter().enumerate() {
         let row_y = plot_y0 + 36.0 + (idx as f64) * row_step;
         let letter = item.badge.as_deref().unwrap_or("?");
+        let r = if letter.len() <= 1 { 8.2 } else { 10.8 };
         let _ = writeln!(
             svg,
-            r##"  <circle cx="{:.2}" cy="{:.2}" r="8.2" fill="{}" stroke="{}" stroke-width="1.6"/>"##,
-            key_x + 8.0,
+            r##"  <circle cx="{badge_cx:.2}" cy="{:.2}" r="{r:.1}" fill="{}" stroke="{}" stroke-width="1.6"/>"##,
             row_y - 3.5,
             colors::CANVAS_BG,
             item.color
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="9.5" font-weight="700" fill="{}">{}</text>"##,
-            key_x + 8.0,
+            r##"  <text x="{badge_cx:.2}" y="{:.2}" text-anchor="middle" font-size="9.5" font-weight="700" fill="{}">{}</text>"##,
             row_y,
             item.color,
             escape_xml(letter)
@@ -1169,16 +1175,14 @@ fn write_badge_key(
         if two_line {
             let _ = writeln!(
                 svg,
-                r##"  <text x="{:.2}" y="{row_y:.2}" font-size="10.5" font-weight="600" fill="{}">{}</text>"##,
-                key_x + 24.0,
+                r##"  <text x="{text_x:.2}" y="{row_y:.2}" font-size="10.5" font-weight="600" fill="{}">{}</text>"##,
                 item.color,
                 escape_xml(&item.title)
             );
             if let Some(detail) = &item.detail {
                 let _ = writeln!(
                     svg,
-                    r##"  <text x="{:.2}" y="{:.2}" font-size="9.5" fill="{}">{}</text>"##,
-                    key_x + 24.0,
+                    r##"  <text x="{text_x:.2}" y="{:.2}" font-size="9.5" fill="{}">{}</text>"##,
                     row_y + 12.0,
                     colors::INK_MUTED,
                     escape_xml(detail)
@@ -1191,8 +1195,7 @@ fn write_badge_key(
             };
             let _ = writeln!(
                 svg,
-                r##"  <text x="{:.2}" y="{row_y:.2}" font-size="10.5" fill="{}">{}</text>"##,
-                key_x + 24.0,
+                r##"  <text x="{text_x:.2}" y="{row_y:.2}" font-size="10.5" fill="{}">{}</text>"##,
                 colors::INK_BODY,
                 escape_xml(&entry)
             );
@@ -1369,7 +1372,15 @@ pub fn render_feature_view_with_layout(title: &str, features: &Features) -> (Str
         let p = f.pose.origin();
         let (x, y) = vp.px_xy(p.x().value(), p.y().value());
         let heading_deg = f.pose.heading().deg().value();
-        write_heading_arrow(&mut svg, x, y, heading_deg, ARROW_PX, colors::INK_BODY);
+        write_heading_arrow(
+            &mut svg,
+            x,
+            y,
+            heading_deg,
+            ARROW_PX,
+            colors::INK_BODY,
+            "    ",
+        );
         let _ = writeln!(
             svg,
             r##"    <circle cx="{x:.2}" cy="{y:.2}" r="3.5" fill="{}"/>"##,
@@ -1443,23 +1454,21 @@ pub fn render_tree_placement_with_layout<Data>(
 pub fn render_ground_placement(
     title: &str,
     subtitle: &str,
-    tree: &Tree<FeatureKind>,
     placement: &GroundPlacement,
 ) -> String {
-    render_ground_placement_with_layout(title, subtitle, tree, placement).0
+    render_ground_placement_with_layout(title, subtitle, placement).0
 }
 
 /// Draws the leveled frames, tire outlines, and ground contacts, returning the [`LayoutReport`].
 pub fn render_ground_placement_with_layout(
     title: &str,
     subtitle: &str,
-    tree: &Tree<FeatureKind>,
     placement: &GroundPlacement,
 ) -> (String, LayoutReport) {
     render_placed_frames_with_layout(
         title,
         subtitle,
-        tree,
+        placement.tree(),
         |link| placement.link_in_world(link),
         |kind| match *kind {
             FeatureKind::WheelHub { radius } => Some(radius),
@@ -1652,7 +1661,12 @@ fn render_placed_frames_with_layout<Data, Space>(
         bottom: PLOT_Y0 + PLOT_H - 4.0,
     };
     let (full_obstacles, full_annotations) = build_inputs(&full_vp);
-    let full_layout = layout_labels(full_bounds, &full_obstacles, &full_annotations);
+    let full_layout = layout_labels_with_content(
+        full_bounds,
+        &full_obstacles,
+        &full_annotations,
+        Tier1Content::TitleAndDetail,
+    );
 
     let (plot_w, vp, layout): (f64, Viewport, LayoutResult) = if matches!(
         full_layout.tier,
@@ -1836,6 +1850,7 @@ fn render_placed_frames_with_layout<Data, Space>(
                 pose.heading().deg().value(),
                 ARROW_PX,
                 color,
+                "    ",
             );
             let _ = writeln!(
                 svg,
@@ -1844,7 +1859,7 @@ fn render_placed_frames_with_layout<Data, Space>(
         }
     }
 
-    write_placed_annotations(&mut svg, &layout, Tier1Content::TitleOnly, "    ");
+    write_placed_annotations(&mut svg, &layout, Tier1Content::TitleAndDetail, "    ");
     let _ = writeln!(svg, "  </g>");
 
     if matches!(
@@ -1914,6 +1929,36 @@ fn nice_grid_step(span: f64) -> f64 {
     nice * pow10
 }
 
+fn grid_ticks(vis_min: f64, vis_max: f64, step: f64) -> Vec<f64> {
+    if !vis_min.is_finite()
+        || !vis_max.is_finite()
+        || !step.is_finite()
+        || step <= 0.0
+        || vis_max < vis_min
+    {
+        return Vec::new();
+    }
+    let start_idx = (vis_min / step).ceil();
+    let end_idx = ((vis_max + 1e-6) / step).floor();
+    if !start_idx.is_finite() || !end_idx.is_finite() || end_idx < start_idx {
+        return Vec::new();
+    }
+    let count_f = end_idx - start_idx + 1.0;
+    if count_f > 256.0 {
+        return Vec::new();
+    }
+    let count = count_f as usize;
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let v = (start_idx + i as f64) * step;
+        if !v.is_finite() || v > vis_max + 1e-6 || out.last().copied() == Some(v) {
+            continue;
+        }
+        out.push(v);
+    }
+    out
+}
+
 fn scene_stroke(
     role: StyleRole,
     style: LayerStyle,
@@ -1961,7 +2006,7 @@ fn format_stroke_attrs(color: &str, width: f64, opacity: f64, dash: Option<&str>
     attrs
 }
 
-/// Summary of automated label placement for one rendered [`Scene`].
+/// Summary of automated label placement for a rendered SVG diagram.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct LayoutReport {
     /// Placement tier chosen for the diagram.
@@ -2356,10 +2401,11 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
     let vis_min_y = vp.world_cy - (vp.h / 2.0) / vp.scale;
     let vis_max_y = vp.world_cy + (vp.h / 2.0) / vp.scale;
     let grid_step = nice_grid_step((vis_max_x - vis_min_x).max(vis_max_y - vis_min_y));
+    let x_ticks = grid_ticks(vis_min_x, vis_max_x, grid_step);
+    let y_ticks = grid_ticks(vis_min_y, vis_max_y, grid_step);
 
     let _ = writeln!(svg, r##"  <g clip-path="url(#scene-clip)">"##);
-    let mut gx = (vis_min_x / grid_step).ceil() * grid_step;
-    while gx <= vis_max_x + 1e-6 {
+    for &gx in &x_ticks {
         let (sx, _) = vp.px_xy(gx, 0.0);
         let _ = writeln!(
             svg,
@@ -2367,10 +2413,8 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
             PLOT_Y0 + PLOT_H,
             colors::GRID_LINE
         );
-        gx += grid_step;
     }
-    let mut gy = (vis_min_y / grid_step).ceil() * grid_step;
-    while gy <= vis_max_y + 1e-6 {
+    for &gy in &y_ticks {
         let (_, sy) = vp.px_xy(0.0, gy);
         let _ = writeln!(
             svg,
@@ -2378,7 +2422,6 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
             PLOT_X0 + plot_w,
             colors::GRID_LINE
         );
-        gy += grid_step;
     }
 
     if vis_min_x <= 0.0 && 0.0 <= vis_max_x && vis_min_y <= 0.0 && 0.0 <= vis_max_y {
@@ -2561,8 +2604,7 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
     }
 
     // Axis ticks outside the plot border.
-    let mut gx = (vis_min_x / grid_step).ceil() * grid_step;
-    while gx <= vis_max_x + 1e-6 {
+    for &gx in &x_ticks {
         let (sx, _) = vp.px_xy(gx, 0.0);
         let tick = normalize_zero(gx);
         let _ = writeln!(
@@ -2571,10 +2613,8 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
             PLOT_Y0 + PLOT_H + 15.0,
             colors::STROKE_SECONDARY
         );
-        gx += grid_step;
     }
-    let mut gy = (vis_min_y / grid_step).ceil() * grid_step;
-    while gy <= vis_max_y + 1e-6 {
+    for &gy in &y_ticks {
         let (_, sy) = vp.px_xy(0.0, gy);
         let tick = normalize_zero(gy);
         let _ = writeln!(
@@ -2584,7 +2624,6 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
             sy + 3.5,
             colors::STROKE_SECONDARY
         );
-        gy += grid_step;
     }
 
     // Bottom color legend only when series colors are unambiguous (<= PALETTE.len()).
@@ -2932,5 +2971,30 @@ mod tests {
             "  ",
         );
         assert!(zero.is_empty());
+    }
+
+    #[test]
+    fn render_scene_terminates_on_extreme_coordinate_magnitudes() {
+        let base = 1e18_f64;
+        let scene = Scene::new(
+            "Extreme",
+            "ulp test",
+            vec![SceneLayer {
+                name: "far".into(),
+                legend_label: None,
+                style: LayerStyle::neutral(),
+                shapes: vec![Shape::Segment {
+                    start: Point::new(Mm::from_const(base), Mm::from_const(base)),
+                    end: Point::new(Mm::from_const(base + 100.0), Mm::from_const(base + 100.0)),
+                    role: StyleRole::PrimaryOutline,
+                }],
+                labels: Vec::new(),
+            }],
+        );
+        let svg = render_scene(&scene);
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.trim_end().ends_with("</svg>"));
+        assert!(!svg.contains("NaN"));
+        assert!(!svg.contains("inf"));
     }
 }

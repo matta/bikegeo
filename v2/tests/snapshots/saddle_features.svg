@@ -11,14 +11,14 @@
     <text x="602.32" y="364.18" font-size="11" fill="#b91c1c">+X</text>
     <line x1="550.32" y1="368.18" x2="550.32" y2="320.18" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
     <text x="554.32" y="316.18" font-size="11" fill="#15803d">+Y</text>
-  <line x1="550.32" y1="368.18" x2="561.82" y2="368.18" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="568.32,368.18 561.82,371.38 561.82,364.98" fill="#1f2937"/>
+    <line x1="550.32" y1="368.18" x2="561.82" y2="368.18" stroke="#1f2937" stroke-width="1.8"/>
+    <polygon points="568.32,368.18 561.82,371.38 561.82,364.98" fill="#1f2937"/>
     <circle cx="550.32" cy="368.18" r="3.5" fill="#004488"/>
-  <line x1="624.86" y1="229.34" x2="636.36" y2="229.34" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="642.86,229.34 636.36,232.54 636.36,226.14" fill="#1f2937"/>
+    <line x1="624.86" y1="229.34" x2="636.36" y2="229.34" stroke="#1f2937" stroke-width="1.8"/>
+    <polygon points="642.86,229.34 636.36,232.54 636.36,226.14" fill="#1f2937"/>
     <circle cx="624.86" cy="229.34" r="3.5" fill="#004488"/>
-  <line x1="375.14" y1="181.82" x2="386.64" y2="181.82" stroke="#1f2937" stroke-width="1.8"/>
-  <polygon points="393.14,181.82 386.64,185.02 386.64,178.62" fill="#1f2937"/>
+    <line x1="375.14" y1="181.82" x2="386.64" y2="181.82" stroke="#1f2937" stroke-width="1.8"/>
+    <polygon points="393.14,181.82 386.64,185.02 386.64,178.62" fill="#1f2937"/>
     <circle cx="375.14" cy="181.82" r="3.5" fill="#004488"/>
     <line x1="550.32" y1="390.18" x2="550.32" y2="373.68" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round"/>
     <polyline points="553.12,378.48 550.32,373.68 547.52,378.48" fill="none" stroke="#6b7280" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
