@@ -1,3 +1,6 @@
+//! Property tests for physical laws a build must obey, such as rigid parts
+//! keeping their shape across load states.
+
 #![cfg(not(target_arch = "wasm32"))]
 
 use proptest::prelude::*;

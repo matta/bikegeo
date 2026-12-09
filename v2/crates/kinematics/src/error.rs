@@ -1,3 +1,5 @@
+#![expect(missing_docs, reason = "not yet documented")]
+
 use thiserror::Error;
 
 /// Typed errors for planar units, geometry, and kinematic tree validation.

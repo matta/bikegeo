@@ -16,6 +16,12 @@
 //! [`place`] runs pure forward kinematics in the base link's frame for a given
 //! [`Configuration`].
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use std::collections::{HashMap, HashSet};
 
 use crate::error::KinematicsError;

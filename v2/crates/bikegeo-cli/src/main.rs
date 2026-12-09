@@ -1,3 +1,6 @@
+//! Command-line driver that loads the v2 catalog and rider fit, evaluates the
+//! comparison builds as JSON, and renders their SVG figures.
+
 use std::path::{Path, PathBuf};
 
 use bikegeo_core::Frameset;

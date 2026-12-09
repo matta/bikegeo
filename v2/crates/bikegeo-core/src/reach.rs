@@ -1,3 +1,10 @@
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use crate::bike::{Frameset, FrontAssembly, RearAssembly};
 use crate::error::BikeError;
 use crate::fit::{FitOutcome, FitTarget, GripOval};
@@ -464,7 +471,10 @@ pub struct FramesetReach {
 }
 
 impl FramesetReach {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a separate part or setting of the build being measured"
+    )]
     pub fn new(
         frameset: Frameset,
         post: Seatpost,

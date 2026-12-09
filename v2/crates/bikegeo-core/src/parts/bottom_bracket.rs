@@ -4,6 +4,8 @@
 //! has its spindle at that origin. An eccentric insert offsets its spindle
 //! along the insert's `+X` so adjustment moves it about the shell center.
 
+#![expect(missing_docs, reason = "not yet documented")]
+
 use crate::error::BikeError;
 use crate::features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::Pose;

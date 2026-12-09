@@ -5,6 +5,12 @@
 //! length up the shaft and its setback rearward of it. Both features head up
 //! the shaft, as the frame's collar does.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector};

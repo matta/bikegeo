@@ -1,3 +1,5 @@
+//! Checks that v2 reproduces the v1 results recorded in `tests/oracle.json`.
+
 use std::path::Path;
 
 use serde::Deserialize;

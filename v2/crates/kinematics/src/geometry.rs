@@ -1,5 +1,12 @@
 //! Coordinate-tagged 2D points, vectors, headings, poses, and rigid transforms.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use std::marker::PhantomData;
 use std::ops::{Add, Neg, Sub};
 

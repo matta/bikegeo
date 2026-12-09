@@ -1,3 +1,5 @@
+//! Golden-file snapshot tests for the SVG renderers.
+
 use std::path::Path;
 
 use bikegeo_core::FeatureName;

@@ -14,6 +14,12 @@
 //! leveling the base link so both wheels touch the ground — belong here rather
 //! than in `tree.rs`.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use std::collections::HashMap;
 
 use crate::error::BikeError;

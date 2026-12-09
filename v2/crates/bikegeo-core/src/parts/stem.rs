@@ -7,6 +7,13 @@
 //! steerer, and a positive angle rises. The steerer clamp heads up the
 //! steerer, as the frame's head tube top does.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform};

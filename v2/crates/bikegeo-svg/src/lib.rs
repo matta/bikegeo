@@ -1,5 +1,7 @@
 //! Deterministic, zero-dependency SVG renderer for `bikegeo-core` scene primitives.
 
+#![expect(missing_docs, reason = "not yet documented")]
+
 use std::fmt::Write;
 
 use bikegeo_core::GroundPlacement;
@@ -78,7 +80,10 @@ struct Viewport {
 }
 
 impl Viewport {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the drawing bounds and canvas size are independent scalar coordinates"
+    )]
     fn from_bounds(
         x0: f64,
         y0: f64,
@@ -1042,11 +1047,13 @@ pub fn render_feature_view(title: &str, features: &Features) -> String {
     svg
 }
 
-/// Renders a placed kinematic [`Tree`] in its base link's frame: each link in
-/// its own color with its frames connected in order, dashed lines across
-/// non-zero joint displacements (such as prismatic slides), short heading
-/// arrows for every placed frame's `+X`, and a dedicated right-hand callout
-/// column with leader lines so labels never overlap the geometry.
+/// Renders a placed kinematic [`Tree`] in its base link's frame.
+///
+/// Draws each link in its own color with its frames connected in order, plus
+/// dashed lines across non-zero joint displacements (such as prismatic slides),
+/// short heading arrows for every placed frame's `+X`, and a dedicated
+/// right-hand callout column with leader lines so labels never overlap the
+/// geometry.
 pub fn render_tree_placement<Data>(
     title: &str,
     subtitle: &str,

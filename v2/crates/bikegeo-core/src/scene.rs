@@ -1,3 +1,9 @@
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use crate::bike::Frameset;
 use crate::error::BikeError;
 use crate::fit::GripOval;
@@ -73,7 +79,10 @@ pub struct SagCurve {
 }
 
 impl SagCurve {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a separate part or setting of the swept build"
+    )]
     pub fn sweep(
         label: impl Into<String>,
         color_index: usize,

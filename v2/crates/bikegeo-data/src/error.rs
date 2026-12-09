@@ -1,3 +1,5 @@
+#![expect(missing_docs, reason = "not yet documented")]
+
 use std::path::PathBuf;
 
 use bikegeo_core::{BikeError, KinematicsError};

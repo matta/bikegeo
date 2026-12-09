@@ -1,3 +1,5 @@
+#![expect(missing_docs, reason = "not yet documented")]
+
 use kinematics::KinematicsError;
 use thiserror::Error;
 

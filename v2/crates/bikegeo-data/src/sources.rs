@@ -9,6 +9,12 @@
 //! `bikegeo-data` resolves each field into a plain number for `bikegeo-core`
 //! alongside an out-of-band [`InputProvenance`] record for auditing.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -391,7 +397,10 @@ mod tests {
     #[test]
     fn unknown_toml_fields_and_duplicate_source_ids_fail() {
         #[derive(Debug, Deserialize)]
-        #[allow(dead_code)]
+        #[expect(
+            dead_code,
+            reason = "the test only checks that deserialization fails, so `v` is never read"
+        )]
         struct Wrapper {
             v: ValueRecord,
         }

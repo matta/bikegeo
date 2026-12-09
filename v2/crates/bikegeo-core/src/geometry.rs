@@ -1,5 +1,7 @@
 //! Bicycle world coordinate-space markers and re-exported planar geometry.
 
+#![expect(missing_docs, reason = "not yet documented")]
+
 use crate::units::LoadState;
 
 pub use kinematics::{

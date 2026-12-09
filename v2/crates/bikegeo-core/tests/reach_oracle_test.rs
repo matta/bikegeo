@@ -1,3 +1,6 @@
+//! Checks reach and fitting against a brute-force forward oracle and
+//! inverse-then-forward round trips.
+
 #![cfg(not(target_arch = "wasm32"))]
 
 use proptest::prelude::*;

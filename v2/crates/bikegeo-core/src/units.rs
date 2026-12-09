@@ -1,5 +1,12 @@
 //! Bicycle-specific units and load-state tags, alongside re-exported planar units.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use std::cmp::Ordering;
 use std::fmt;
 
@@ -12,8 +19,9 @@ const fn normalize_zero(value: f64) -> f64 {
     if value == 0.0 { 0.0 } else { value }
 }
 
-/// Finite BRP angle about BB in bicycle geometry-chart convention (`180° - heading`):
-/// e.g. `73.33°` corresponds to a `106.67°` CCW heading from `+X`.
+/// Finite BRP angle about BB in bicycle geometry-chart convention (`180° - heading`).
+///
+/// For example, `73.33°` corresponds to a `106.67°` CCW heading from `+X`.
 /// Smaller (slacker) values sit further rearward; larger (steeper) values sit further forward.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct BrpAngle(f64);

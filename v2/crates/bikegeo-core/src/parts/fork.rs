@@ -4,6 +4,13 @@
 //! the steering axis toward the axle and `+Y` forward. The front axle sits the
 //! static axle-to-crown down the axis and the rake forward of it.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose};

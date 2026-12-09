@@ -1,3 +1,6 @@
+//! Checks the ground mate and dynamic-angle clamps against independent solves
+//! of the same constraints.
+
 mod common;
 
 use bikegeo_core::BrpParallelogram;

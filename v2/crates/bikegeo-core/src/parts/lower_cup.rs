@@ -6,6 +6,12 @@
 //! to it. The crown race seat sits the cup's stack below the origin. Both
 //! features head down the steering axis, as the frame's and fork's do.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform};

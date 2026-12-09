@@ -1,3 +1,10 @@
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::geometry::{
     DynamicWorld, Heading, PartLocal, Point, Pose, StaticWorld, Transform, Vector, WorldSpace,

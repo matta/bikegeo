@@ -1,6 +1,12 @@
 //! A wheel and tire sized by their outside radius. The hub is the local origin,
 //! so the tread is the same distance from it regardless of the wheel's rotation.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::Pose;

@@ -1,3 +1,9 @@
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::geometry::{DynamicWorld, Heading, Point, Vector};
 use crate::units::{BrpAngle, Deg, Mm};

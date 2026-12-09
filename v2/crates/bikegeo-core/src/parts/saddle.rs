@@ -3,6 +3,13 @@
 //! `PartLocal` origin is the rail center, with `+X` forward along the rails and
 //! `+Y` up. The BRP and the sit bones sit at measured offsets from it.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose};

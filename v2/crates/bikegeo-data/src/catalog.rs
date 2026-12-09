@@ -1,3 +1,9 @@
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use std::collections::HashMap;
 use std::path::Path;
 

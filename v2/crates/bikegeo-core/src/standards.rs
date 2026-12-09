@@ -1,5 +1,7 @@
 //! Headset and steerer standards shared by part specs and feature kinds.
 
+#![expect(missing_docs, reason = "not yet documented")]
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum LowerBore {
     Pressed34,

@@ -166,7 +166,10 @@ pub fn export_urdf<Data>(tree: &Tree<Data>, robot_name: &str) -> Result<String, 
     Ok(xml)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is a separate attribute of the emitted URDF joint element"
+)]
 fn push_moving_joint(
     joint_name: &str,
     urdf_type: &str,

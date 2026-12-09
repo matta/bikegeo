@@ -3,6 +3,13 @@
 //! `PartLocal` origin is the BB shell center, with `+X` forward and `+Y` up. Each
 //! feature's heading points along the tube or axis it sits on.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, deflection_over_span, right_triangle_leg};

@@ -10,6 +10,12 @@
 //! and export walk all parts the same way. Features never depend on load or on
 //! any adjustment setting; they describe the part itself.
 
+#![expect(
+    missing_docs,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::geometry::{PartLocal, Pose};
 use crate::standards::{LowerBore, LowerCupStandard, Steerer};

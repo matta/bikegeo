@@ -1,5 +1,12 @@
 //! Finite planar distance and angle units.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    reason = "not yet documented"
+)]
+
 use std::cmp::Ordering;
 use std::fmt;
 use std::ops::Neg;

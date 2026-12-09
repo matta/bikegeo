@@ -4,6 +4,12 @@
 //! `+Y` up when the bar is mounted with the rider seated (`DynamicWorld`
 //! orientation). The grip sits at the clamp-to-grip vector from it.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{DynamicWorld, Heading, PartLocal, Point, Pose, Vector};

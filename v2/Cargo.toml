@@ -19,5 +19,42 @@ serde_json = "1"
 thiserror = "2"
 toml = "1"
 
+[workspace.lints.rust]
+# Docs on public items and crates. Files not yet documented carry a
+# `#![expect(missing_docs, ...)]` that fails once the file no longer needs it.
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+# Checked by `cargo doc`, which `make v2-check` runs.
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "warn"
+private_intra_doc_links = "warn"
+invalid_codeblock_attributes = "warn"
+invalid_rust_codeblocks = "warn"
+bare_urls = "warn"
+invalid_html_tags = "warn"
+redundant_explicit_links = "warn"
+unescaped_backticks = "warn"
+
 [workspace.lints.clippy]
 mod_module_files = "deny"
+
+# `# Errors` and `# Panics` sections on public functions.
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+
+# Doc comment formatting.
+doc_markdown = "warn"
+doc_link_with_quotes = "warn"
+empty_docs = "warn"
+needless_doctest_main = "warn"
+suspicious_doc_comments = "warn"
+too_long_first_doc_paragraph = "warn"
+
+# Enums or option structs instead of opaque boolean arguments.
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+
+# Suppress with `#[expect(..., reason = "...")]`, never a bare `#[allow]`.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"

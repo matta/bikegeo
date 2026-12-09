@@ -1,5 +1,11 @@
 //! Audited, coordinate-typed mechanical mates bridging parts, placement, and reach.
 
+#![expect(
+    missing_docs,
+    clippy::missing_errors_doc,
+    reason = "not yet documented"
+)]
+
 use std::marker::PhantomData;
 
 use crate::error::BikeError;
