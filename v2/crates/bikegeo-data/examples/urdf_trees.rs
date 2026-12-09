@@ -7,12 +7,12 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use bikegeo_core::{
-    BottomBracketSpec, Configuration, Connection, Deg, FeatureAttachment, FeatureKind, FeatureName,
-    Fork, Frame, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState, Mm, PartLink,
-    Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, bottom_bracket_features,
-    build_bike_tree, export_urdf, feature_frame_name, fit_frame, fork_crown_features,
-    fork_features, fork_lowers_features, frame_features, handlebar_features, lower_cup_features,
-    place, place_on_ground, saddle_features, seatpost_clamp_head_features,
+    BikeLoad, BottomBracketSpec, Configuration, Connection, Deg, FeatureAttachment, FeatureKind,
+    FeatureName, Fork, Frame, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState,
+    Mm, PartLink, Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec,
+    bottom_bracket_features, build_bike_tree, export_urdf, feature_frame_name, fit_frame,
+    fork_crown_features, fork_features, fork_lowers_features, frame_features, handlebar_features,
+    lower_cup_features, place, place_on_ground, saddle_features, seatpost_clamp_head_features,
     seatpost_cradle_features, seatpost_features, seatpost_shaft_features, stem_features,
     upper_headset_features, urdf_frame_link_name, wheel_features,
 };
@@ -412,17 +412,22 @@ fn export_case(
     bar_clamp: Deg,
 ) -> Value {
     let tree = &assembled.tree;
-    let (load, passive, load_label) = match load_state {
-        LoadState::Static => (&assembled.static_load, &assembled.static_passive, "static"),
+    let (load, bike_load, passive, load_label) = match load_state {
+        LoadState::Static => (
+            &assembled.static_load,
+            BikeLoad::Static,
+            &assembled.static_passive,
+            "static",
+        ),
         LoadState::Dynamic => (
             &assembled.dynamic_load,
+            BikeLoad::Dynamic(assembled.dynamic_load.clone()),
             &assembled.dynamic_passive,
             "dynamic",
         ),
     };
     let base = place(tree, config, load).expect("tree placement succeeds");
-    let ground =
-        place_on_ground(tree, config, load, load_state).expect("ground placement succeeds");
+    let ground = place_on_ground(tree, config, &bike_load).expect("ground placement succeeds");
     let (links_in_base, frames_in_base) = base_placements_json(tree, &base);
     let (links_in_ground, frames_in_ground) = ground_placements_json(tree, &ground);
     let spindle_in_ground = if load_state == LoadState::Dynamic {
@@ -462,8 +467,7 @@ fn export_build(parts: &BuildParts) -> Value {
     let zero_ground = place_on_ground(
         tree,
         &zero_config,
-        &assembled.dynamic_load,
-        LoadState::Dynamic,
+        &BikeLoad::Dynamic(assembled.dynamic_load.clone()),
     )
     .expect("zero clamp placement succeeds");
 

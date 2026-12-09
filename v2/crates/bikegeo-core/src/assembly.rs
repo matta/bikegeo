@@ -26,12 +26,13 @@ use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
 use crate::load_state::LoadState;
+use crate::measurement::{Measurement, VectorMeasurement};
 use crate::parts::rail_offset_limit;
 use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
 use crate::units::{Deg, Mm};
 use kinematics::{
-    self, Attachment, Configuration, Frame, Joint, JointMotion, Link, Load, Placement,
-    SlideDirection, Tree,
+    self, Attachment, Configuration, Frame, Joint, JointMotion, JointRole, JointValue, Link, Load,
+    Placement, SlideDirection, Tree,
 };
 
 /// A bike part (or sub-body) carrying its named [`Features`], ready to be
@@ -220,11 +221,55 @@ pub fn build_bike_tree(
     Ok(kinematics::build_tree(tree_links, joints)?)
 }
 
+/// Load case supplied to [`place_on_ground`].
+///
+/// Coupling the load state with its passive joint values makes a compressed
+/// static placement unrepresentable: [`Self::Static`] always drives every
+/// passive joint in the tree to zero.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BikeLoad {
+    /// Unloaded bicycle: every passive joint in the tree is set to zero.
+    Static,
+    /// Seated rider load with explicit values for every passive joint.
+    Dynamic(Load),
+}
+
+impl BikeLoad {
+    pub const fn load_state(&self) -> LoadState {
+        match self {
+            Self::Static => LoadState::Static,
+            Self::Dynamic(_) => LoadState::Dynamic,
+        }
+    }
+
+    fn to_kinematics_load(&self, tree: &Tree<FeatureKind>) -> Result<Load, BikeError> {
+        match self {
+            Self::Static => {
+                let mut zero_entries = Vec::new();
+                for joint in tree.joints() {
+                    if joint.role() == Some(JointRole::Passive) {
+                        let zero = match joint.motion() {
+                            JointMotion::Prismatic { .. } => JointValue::Distance(Mm::ZERO),
+                            JointMotion::Revolute { .. } => JointValue::Angle(Deg::ZERO),
+                            JointMotion::Fixed => continue,
+                        };
+                        zero_entries.push((joint.name().to_owned(), zero));
+                    }
+                }
+                Ok(Load::new(zero_entries)?)
+            }
+            Self::Dynamic(load) => Ok(load.clone()),
+        }
+    }
+}
+
 /// World placement with a common ground height for both tires. The frame base
 /// remains at the world origin, so ground height is measured from the BB shell.
 #[derive(Clone, Debug)]
 pub struct GroundPlacement {
     load_state: LoadState,
+    tree: Tree<FeatureKind>,
+    configuration: Configuration,
     placement: Placement,
     base_to_world: Transform<PartLocal, World>,
     spindle_in_base: Option<Point<PartLocal>>,
@@ -243,18 +288,19 @@ impl GroundPlacement {
             .map(|link_in_base| link_in_base.compose(self.base_to_world))
     }
 
-    /// Reads a placed feature's origin as a [`Measurement`] tagged with this placement's load state.
+    /// Reads a placed feature's origin from this placement's own tree as a
+    /// [`Measurement`] tagged with its load state.
     ///
     /// # Errors
     ///
     /// Rejects an unknown link or a feature absent from that link.
     pub fn measure_feature(
         &self,
-        tree: &Tree<FeatureKind>,
         link: &str,
         feature: FeatureName,
     ) -> Result<Measurement, BikeError> {
-        let tree_link = tree
+        let tree_link = self
+            .tree
             .link(link)
             .ok_or_else(|| BikeError::InvalidInput(format!("link {link} is not in the tree")))?;
         let frame_name = feature_frame_name(feature);
@@ -272,68 +318,28 @@ impl GroundPlacement {
     }
 }
 
-/// A world-space measurement recorded on a named link in a known [`LoadState`].
-#[derive(Clone, Debug, PartialEq)]
-pub struct Measurement {
-    link: String,
-    point: Point<World>,
-    load_state: LoadState,
-}
-
-impl Measurement {
-    /// Rejects an empty link name: transfers look up the owning link by name.
-    pub fn new(
-        link: impl Into<String>,
-        point: Point<World>,
-        load_state: LoadState,
-    ) -> Result<Self, BikeError> {
-        let link = link.into();
-        if link.is_empty() {
-            return Err(BikeError::InvalidInput(
-                "measurement link name must not be empty".into(),
-            ));
-        }
-        Ok(Self {
-            link,
-            point,
-            load_state,
-        })
-    }
-
-    pub fn link(&self) -> &str {
-        &self.link
-    }
-
-    pub const fn point(&self) -> Point<World> {
-        self.point
-    }
-
-    pub const fn load_state(&self) -> LoadState {
-        self.load_state
-    }
-
-    /// Displacement from `self` to `other` when both share the same [`LoadState`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`BikeError::LoadStateMismatch`] if the two measurements come from different load states.
-    pub fn vector_to(&self, other: &Self) -> Result<Vector<World>, BikeError> {
-        if self.load_state != other.load_state {
-            return Err(BikeError::LoadStateMismatch {
-                expected: self.load_state,
-                actual: other.load_state,
-            });
-        }
-        Ok(other.point - self.point)
-    }
-}
-
 fn link_transfer_transform(
     source: &GroundPlacement,
     target: &GroundPlacement,
     link: &str,
     load_state: LoadState,
 ) -> Result<Transform<World, World>, BikeError> {
+    if source.tree != target.tree {
+        return Err(BikeError::InvalidInput(
+            "cannot transfer between placements of different trees".into(),
+        ));
+    }
+    if source.configuration != target.configuration {
+        return Err(BikeError::InvalidInput(
+            "cannot transfer between placements with different configurations".into(),
+        ));
+    }
+    if source.load_state() == target.load_state() {
+        return Err(BikeError::InvalidInput(format!(
+            "cannot transfer between identical load states ({})",
+            source.load_state()
+        )));
+    }
     if load_state != source.load_state() {
         return Err(BikeError::LoadStateMismatch {
             expected: source.load_state(),
@@ -353,9 +359,9 @@ fn link_transfer_transform(
 ///
 /// # Errors
 ///
-/// Returns [`BikeError::LoadStateMismatch`] when `measurement.load_state()` does not
-/// match `source.load_state()`, or [`BikeError::InvalidInput`] when the link is absent
-/// from either placement.
+/// Rejects placements from different trees or configurations, identical load states,
+/// a mismatch between `measurement.load_state()` and `source.load_state()`, or a
+/// link absent from either placement.
 pub fn transfer(
     source: &GroundPlacement,
     target: &GroundPlacement,
@@ -370,22 +376,25 @@ pub fn transfer(
     )
 }
 
-/// Transfers a free vector rigidly attached to `link` from `source` to `target`.
+/// Transfers a [`VectorMeasurement`] rigidly attached to its link from `source` to `target`.
 ///
 /// # Errors
 ///
-/// Returns [`BikeError::LoadStateMismatch`] when `load_state` does not match
-/// `source.load_state()`, or [`BikeError::InvalidInput`] when `link` is absent
-/// from either placement.
+/// Rejects placements from different trees or configurations, identical load states,
+/// a mismatch between `measurement.load_state()` and `source.load_state()`, or a
+/// link absent from either placement.
 pub fn transfer_vector(
     source: &GroundPlacement,
     target: &GroundPlacement,
-    link: &str,
-    load_state: LoadState,
-    vector: Vector<World>,
-) -> Result<Vector<World>, BikeError> {
-    let link_motion = link_transfer_transform(source, target, link, load_state)?;
-    Ok(link_motion.apply_vector(vector))
+    measurement: &VectorMeasurement,
+) -> Result<VectorMeasurement, BikeError> {
+    let link_motion =
+        link_transfer_transform(source, target, measurement.link(), measurement.load_state())?;
+    VectorMeasurement::new(
+        measurement.link(),
+        link_motion.apply_vector(measurement.vector()),
+        target.load_state(),
+    )
 }
 
 /// Fit coordinates measured from the placed crank spindle along the dynamic world's axes.
@@ -467,10 +476,10 @@ pub fn fit_frame(placement: &GroundPlacement) -> Result<FitFrame, BikeError> {
 pub fn place_on_ground(
     tree: &Tree<FeatureKind>,
     configuration: &Configuration,
-    load: &Load,
-    load_state: LoadState,
+    load: &BikeLoad,
 ) -> Result<GroundPlacement, BikeError> {
-    let placement = kinematics::place(tree, configuration, load)?;
+    let kinematics_load = load.to_kinematics_load(tree)?;
+    let placement = kinematics::place(tree, configuration, &kinematics_load)?;
     let (rear_hub, rear_radius) = placed_wheel(tree, &placement, FeatureName::RearAxle)?;
     let (front_hub, front_radius) = placed_wheel(tree, &placement, FeatureName::FrontAxle)?;
     let between_hubs = front_hub - rear_hub;
@@ -501,7 +510,9 @@ pub fn place_on_ground(
             .origin()
     };
     Ok(GroundPlacement {
-        load_state,
+        load_state: load.load_state(),
+        tree: tree.clone(),
+        configuration: configuration.clone(),
         rear_tire_contact: contact(rear_hub, rear_radius),
         front_tire_contact: contact(front_hub, front_radius),
         spindle_in_base: placed_spindle(tree, &placement)?,
@@ -875,9 +886,12 @@ mod tests {
                 "bottom_bracket".into(),
                 JointValue::Angle(Deg::try_new(rotation).unwrap()),
             )]).unwrap();
-            let ground =
-                place_on_ground(&tree, &configuration, &Load::default(), LoadState::Dynamic)
-                    .unwrap();
+            let ground = place_on_ground(
+                &tree,
+                &configuration,
+                &BikeLoad::Dynamic(Load::default()),
+            )
+            .unwrap();
 
             let shift = Vector::new(
                 Mm::try_new(forward_shift).unwrap(),
@@ -997,8 +1011,7 @@ mod tests {
         let err = place_on_ground(
             &tree,
             &Configuration::default(),
-            &Load::default(),
-            LoadState::Dynamic,
+            &BikeLoad::Dynamic(Load::default()),
         )
         .unwrap_err();
         assert!(matches!(err, BikeError::InvalidInput(_)));

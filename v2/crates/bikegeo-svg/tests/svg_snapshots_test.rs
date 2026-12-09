@@ -6,7 +6,7 @@ use bikegeo_core::FeatureName;
 use bikegeo_core::Frameset;
 use bikegeo_core::FramesetReach;
 
-use bikegeo_core::LoadState;
+use bikegeo_core::BikeLoad;
 use bikegeo_core::{
     BottomBracketSpec, Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec,
     bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
@@ -463,13 +463,7 @@ fn mixed_wheel_ground_placement_snapshot() {
     }
 
     let tree = build_bike_tree(links, connections).unwrap();
-    let placement = place_on_ground(
-        &tree,
-        &Configuration::default(),
-        &Load::default(),
-        LoadState::Static,
-    )
-    .unwrap();
+    let placement = place_on_ground(&tree, &Configuration::default(), &BikeLoad::Static).unwrap();
     let svg = render_ground_placement(
         "Seven Rev 2 frameset on mixed wheels",
         &format!(

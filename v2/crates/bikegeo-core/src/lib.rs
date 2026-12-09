@@ -11,14 +11,15 @@
 //! 3. `units` (bike units + re-exports from `kinematics`)
 //! 4. `standards`
 //! 5. `geometry` (bike world space + re-exports from `kinematics`)
-//! 6. `features`
-//! 7. `mates`
-//! 8. `parts`
-//! 9. `assembly` (bike mating and assembly rules on top of `kinematics`)
-//! 10. `fit`
-//! 11. `bike`
-//! 12. `reach`
-//! 13. `scene`
+//! 6. `measurement` (load-tagged point and vector measurements)
+//! 7. `features`
+//! 8. `mates`
+//! 9. `parts`
+//! 10. `assembly` (bike mating and assembly rules on top of `kinematics`)
+//! 11. `fit`
+//! 12. `bike`
+//! 13. `reach`
+//! 14. `scene`
 //!
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
@@ -31,6 +32,7 @@ mod fit;
 mod geometry;
 mod load_state;
 mod mates;
+mod measurement;
 mod parts;
 mod reach;
 mod scene;
@@ -38,8 +40,8 @@ mod standards;
 mod units;
 
 pub use assembly::{
-    Connection, FeatureAttachment, FitFrame, GroundPlacement, Measurement, PartLink,
-    build_bike_tree, feature_frame_name, fit_frame, place_on_ground, transfer, transfer_vector,
+    BikeLoad, Connection, FeatureAttachment, FitFrame, GroundPlacement, PartLink, build_bike_tree,
+    feature_frame_name, fit_frame, place_on_ground, transfer, transfer_vector,
 };
 pub use bike::{
     Build, BuildPlacement, BuildSettings, Frameset, FramesetPlacement, FrontAssembly,
@@ -58,6 +60,7 @@ pub use kinematics::{
 };
 pub use load_state::LoadState;
 pub use mates::{BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, level_axles};
+pub use measurement::{Measurement, VectorMeasurement};
 pub use parts::{
     BottomBracketSpec, Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar,
     HandlebarSpec, LowerBore, LowerCup, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle,

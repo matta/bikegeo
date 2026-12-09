@@ -7,11 +7,11 @@
 use std::path::Path;
 
 use bikegeo_core::{
-    BikeError, Configuration, Connection, FeatureAttachment, FeatureName, JointValue, Load,
-    Measurement, PartLink, WheelSpec, build_bike_tree, fork_crown_features, fork_features,
-    fork_lowers_features, frame_features, lower_cup_features, place_on_ground,
-    seatpost_cradle_features, seatpost_features, seatpost_shaft_features, transfer,
-    transfer_vector, wheel_features,
+    BikeError, BikeLoad, Configuration, Connection, FeatureAttachment, FeatureName, JointValue,
+    Load, Measurement, PartLink, VectorMeasurement, WheelSpec, build_bike_tree,
+    fork_crown_features, fork_features, fork_lowers_features, frame_features, lower_cup_features,
+    place_on_ground, seatpost_cradle_features, seatpost_features, seatpost_shaft_features,
+    transfer, transfer_vector, wheel_features,
 };
 use bikegeo_core::{Deg, LoadState, Mm, SagPct};
 use bikegeo_core::{FitTarget, GripOval};
@@ -292,7 +292,6 @@ impl RiderFit {
                 attach("rear_wheel", FeatureName::WheelHub),
             )?,
         ];
-        let mut static_load_entries = Vec::new();
         let mut dynamic_load_entries = Vec::new();
 
         if let Some(fork_sag) = fork_spec.sag_distance() {
@@ -319,7 +318,6 @@ impl RiderFit {
                 attach("fork_lowers", FeatureName::FrontAxle),
                 attach("front_wheel", FeatureName::WheelHub),
             )?);
-            static_load_entries.push(("fork_sag".into(), JointValue::Distance(Mm::ZERO)));
             dynamic_load_entries.push(("fork_sag".into(), JointValue::Distance(fork_sag)));
         } else {
             links.push(PartLink::new("fork", fork_features(&fork_spec))?);
@@ -354,7 +352,6 @@ impl RiderFit {
                 attach("seatpost_shaft", FeatureName::SeatpostLinkageBase),
                 attach("seatpost_cradle", FeatureName::SeatpostLinkageSlider),
             )?);
-            static_load_entries.push(("post_sag".into(), JointValue::Distance(Mm::ZERO)));
             dynamic_load_entries.push(("post_sag".into(), JointValue::Distance(post_sag)));
             "seatpost_cradle"
         } else {
@@ -378,13 +375,10 @@ impl RiderFit {
             "seat_insertion".into(),
             JointValue::Distance(min_insertion),
         )])?;
-        let static_load = Load::new(static_load_entries)?;
-        let dynamic_load = Load::new(dynamic_load_entries)?;
+        let dynamic_load = BikeLoad::Dynamic(Load::new(dynamic_load_entries)?);
 
-        let static_placement =
-            place_on_ground(&tree, &configuration, &static_load, LoadState::Static)?;
-        let dynamic_placement =
-            place_on_ground(&tree, &configuration, &dynamic_load, LoadState::Dynamic)?;
+        let static_placement = place_on_ground(&tree, &configuration, &BikeLoad::Static)?;
+        let dynamic_placement = place_on_ground(&tree, &configuration, &dynamic_load)?;
 
         let static_brp = Point::<World>::new(
             Mm::try_new(s.static_brp_mm[0])?,
@@ -422,10 +416,9 @@ impl RiderFit {
         let dynamic_clamp_to_grip = transfer_vector(
             &static_placement,
             &dynamic_placement,
-            "frame",
-            LoadState::Static,
-            static_clamp_to_grip,
-        )?;
+            &VectorMeasurement::new("frame", static_clamp_to_grip, LoadState::Static)?,
+        )?
+        .vector();
         let static_pitch = static_placement
             .link_in_world("frame")
             .ok_or_else(|| BikeError::InvalidInput("frame missing from static placement".into()))?
