@@ -165,7 +165,7 @@ impl FrameSpec {
             ReachDimension::Reach(reach) => Ok(reach),
             ReachDimension::EffectiveTopTube(ett) => {
                 let slope = Deg::from_const(90.0).checked_sub(self.chart.seat_tube_angle)?;
-                ett.checked_sub(deflection_over_span(self.chart.stack, slope))
+                Ok(ett.checked_sub(deflection_over_span(self.chart.stack, slope))?)
             }
         }
     }
@@ -181,7 +181,7 @@ impl FrameSpec {
             SeatTubeDimension::CenterToCenter {
                 center_to_center,
                 top_offset,
-            } => center_to_center.checked_add(top_offset),
+            } => Ok(center_to_center.checked_add(top_offset)?),
         }
     }
 

@@ -1,14 +1,14 @@
-//! Bike-specific mating and assembly rules on top of [`crate::tree`].
+//! Bike-specific mating and assembly rules on top of [`kinematics`].
 //!
 //! This module is the boundary between bicycle part interfaces ([`Features`],
 //! [`FeatureKind`], standards, and part-derived travel limits) and the
-//! domain-agnostic kinematic tree in [`crate::tree`].
+//! domain-agnostic kinematic tree in [`kinematics`].
 //!
 //! [`build_bike_tree`] checks that every requested [`Connection`] joins a valid
 //! pair of bike features with a motion that connection allows, verifies
 //! interface compatibility (such as headset bore/cup/steerer fit and clamp-head
 //! footprint matching), derives joint directions and limits from the part
-//! features, and hands plain links and joints to [`tree::build_tree`]
+//! features, and hands plain links and joints to [`kinematics::build_tree`]
 //! for structural validation.
 //!
 //! Bike-specific operations that live outside the kinematic tree — such as
@@ -24,11 +24,11 @@ use crate::geometry::{
 };
 use crate::parts::rail_offset_limit;
 use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
-use crate::tree::{
+use crate::units::{Deg, Mm};
+use kinematics::{
     self, Attachment, Configuration, Frame, Joint, JointMotion, Link, Placement, SlideDirection,
     Tree,
 };
-use crate::units::{Deg, Mm};
 
 /// A bike part (or sub-body) carrying its named [`Features`], ready to be
 /// connected into a kinematic [`Tree`].
@@ -66,7 +66,7 @@ impl PartLink {
                 Frame::with_data(feature_frame_name(feature.name), feature.pose, feature.kind)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        Link::new(self.name.clone(), frames)
+        Ok(Link::new(self.name.clone(), frames)?)
     }
 }
 
@@ -228,7 +228,7 @@ pub fn build_bike_tree(
         .iter()
         .map(PartLink::to_tree_link)
         .collect::<Result<Vec<_>, _>>()?;
-    tree::build_tree(tree_links, joints)
+    Ok(kinematics::build_tree(tree_links, joints)?)
 }
 
 /// World placement with a common ground height for both tires. The frame base
@@ -296,7 +296,7 @@ pub fn place_on_ground<W: WorldSpace>(
     tree: &Tree<FeatureKind>,
     configuration: &Configuration,
 ) -> Result<GroundPlacement<W>, BikeError> {
-    let placement = tree::place(tree, configuration)?;
+    let placement = kinematics::place(tree, configuration)?;
     let (rear_hub, rear_radius) = placed_wheel(tree, &placement, FeatureName::RearAxle)?;
     let (front_hub, front_radius) = placed_wheel(tree, &placement, FeatureName::FrontAxle)?;
     let between_hubs = front_hub - rear_hub;
@@ -524,7 +524,7 @@ fn insertion_motion(name: &str, frame: (Mm, Mm), post: (Mm, Mm)) -> Result<Joint
     })
 }
 
-/// Stable frame name used in [`crate::tree`] for a bike [`FeatureName`].
+/// Stable frame name used in [`kinematics`] for a bike [`FeatureName`].
 pub const fn feature_frame_name(feature: FeatureName) -> &'static str {
     match feature {
         FeatureName::RearAxle => "rear_axle",
@@ -630,70 +630,6 @@ mod tests {
         (links, connections, frame_f, fork_f)
     }
 
-    fn wheeled_frameset_parts(
-        rear_radius: Mm,
-        front_radius: Mm,
-    ) -> (
-        Vec<PartLink>,
-        Vec<Connection>,
-        Features,
-        Features,
-    ) {
-        use crate::parts::{
-            ForkSpec, FrameChart, FrameSpec, LowerCupSpec, ReachDimension, SeatTubeDimension,
-            WheelSpec, fork_features, frame_features, lower_cup_features, wheel_features,
-        };
-        use FeatureName as F;
-
-        let cup_spec = LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap();
-        let frame_spec = FrameSpec::new(FrameChart {
-            reach: ReachDimension::Reach(Mm::from_const(420.0)),
-            stack: Mm::from_const(610.0),
-            head_tube_angle: Deg::from_const(71.0),
-            seat_tube_angle: Deg::from_const(73.0),
-            head_tube_length: Mm::from_const(120.0),
-            seat_tube: SeatTubeDimension::Length(Mm::from_const(490.0)),
-            bb_drop: Mm::from_const(70.0),
-            chainstay: Mm::from_const(445.0),
-            lower_bore: LowerBore::Pressed44,
-            default_lower_cup: cup_spec,
-            max_post_insertion: Some(Mm::from_const(290.0)),
-            min_frame_insertion: Mm::ZERO,
-        })
-        .unwrap();
-        let fork_spec =
-            ForkSpec::rigid(Mm::from_const(490.0), Mm::from_const(45.0), Steerer::Tapered)
-                .unwrap();
-        let frame_f = frame_features(&frame_spec);
-        let fork_f = fork_features(&fork_spec);
-        let mut links = vec![
-            PartLink::new("frame", frame_f.clone()).unwrap(),
-            PartLink::new("lower_cup", lower_cup_features(&cup_spec)).unwrap(),
-            PartLink::new("fork", fork_f.clone()).unwrap(),
-        ];
-        let mut connections = vec![
-            fixed(
-                "cup_in_head_tube",
-                attach("frame", F::HeadTubeBottom),
-                attach("lower_cup", F::LowerCupHeadTubeSeat),
-            ),
-            fixed(
-                "fork_on_crown_seat",
-                attach("lower_cup", F::LowerCupCrownRaceSeat),
-                attach("fork", F::CrownRace),
-            ),
-        ];
-        for (wheel, parent, axle, radius) in [
-            ("rear_wheel", "frame", F::RearAxle, rear_radius),
-            ("front_wheel", "fork", F::FrontAxle, front_radius),
-        ] {
-            let spec = WheelSpec::new(radius).unwrap();
-            links.push(PartLink::new(wheel, wheel_features(&spec)).unwrap());
-            connections.push(fixed(wheel, attach(parent, axle), attach(wheel, F::WheelHub)));
-        }
-        (links, connections, frame_f, fork_f)
-    }
-
     #[cfg(not(target_arch = "wasm32"))]
     proptest::proptest! {
         #[test]
@@ -706,7 +642,7 @@ mod tests {
             upward_shift in -2000.0_f64..2000.0,
         ) {
             use crate::parts::{BottomBracketSpec, bottom_bracket_features};
-            use crate::tree::JointValue;
+            use kinematics::JointValue;
             use FeatureName as F;
 
             let (mut links, mut connections, frame_f, fork_f) = wheeled_frameset_parts(

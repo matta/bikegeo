@@ -1,8 +1,11 @@
+use kinematics::KinematicsError;
 use thiserror::Error;
 
 /// Typed domain validation, headset compatibility, and assembly errors.
 #[derive(Clone, Debug, PartialEq, Error)]
 pub enum BikeError {
+    #[error(transparent)]
+    Kinematics(#[from] KinematicsError),
     #[error("fork sag must be in [0%, 100%], got {0}%")]
     InvalidSag(f64),
     #[error("invalid input: {0}")]

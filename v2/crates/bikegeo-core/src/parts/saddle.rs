@@ -124,7 +124,7 @@ pub(crate) fn rail_offset_limit(rail_length: Mm, clamp_length: Mm) -> Result<Mm,
             "seatpost clamp length ({clamp_length}) exceeds saddle rail length ({rail_length})"
         )));
     }
-    rail_length.checked_sub(clamp_length)?.checked_div(2.0)
+    Ok(rail_length.checked_sub(clamp_length)?.checked_div(2.0)?)
 }
 
 #[cfg(test)]

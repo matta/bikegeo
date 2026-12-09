@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use bikegeo_core::BikeError;
+use bikegeo_core::{BikeError, KinematicsError};
 use thiserror::Error;
 
 /// Typed errors for loading and validating TOML catalog and rider-fit files.
@@ -22,4 +22,6 @@ pub enum DataError {
     Schema(String),
     #[error(transparent)]
     Domain(#[from] BikeError),
+    #[error(transparent)]
+    Kinematics(#[from] KinematicsError),
 }

@@ -1,20 +1,23 @@
-//! Pure, zero-I/O bicycle geometry, parts, fit-target, and kinematics core.
+//! Pure, zero-I/O bicycle geometry, parts, fit-target, and assembly core.
 //!
-//! Internal dependency order: each module uses only modules earlier in this list.
+//! Domain-agnostic planar units, geometry, and the kinematic tree live in the
+//! [`kinematics`] crate beneath this crate.
+//!
+//! Internal dependency order: each module uses only modules earlier in this list
+//! (and `kinematics`).
 //!
 //! 1. `error`
-//! 2. `units`
+//! 2. `units` (bike units + re-exports from `kinematics`)
 //! 3. `standards`
-//! 4. `geometry`
-//! 5. `tree` (generic kinematic tree; uses only `error`, `units`, `geometry`)
-//! 6. `features`
-//! 7. `mates`
-//! 8. `parts`
-//! 9. `assembly` (bike mating and assembly rules on top of `tree`)
-//! 10. `fit`
-//! 11. `bike`
-//! 12. `reach`
-//! 13. `scene`
+//! 4. `geometry` (bike world spaces + re-exports from `kinematics`)
+//! 5. `features`
+//! 6. `mates`
+//! 7. `parts`
+//! 8. `assembly` (bike mating and assembly rules on top of `kinematics`)
+//! 9. `fit`
+//! 10. `bike`
+//! 11. `reach`
+//! 12. `scene`
 //!
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
@@ -30,7 +33,6 @@ mod parts;
 mod reach;
 mod scene;
 mod standards;
-mod tree;
 mod units;
 
 pub use assembly::{
@@ -48,6 +50,10 @@ pub use geometry::{
     DynamicWorld, Heading, PartLocal, Point, Pose, Rotation, StaticWorld, Transform, Vector,
     WorldSpace, deflection_over_span, right_triangle_leg,
 };
+pub use kinematics::{
+    Attachment, Configuration, Joint, JointMotion, JointValue, KinematicsError, Link, Placement,
+    Tree, build_tree, place,
+};
 pub use mates::{BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, level_axles};
 pub use parts::{
     BottomBracketSpec, Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar,
@@ -64,9 +70,5 @@ pub use reach::{
 pub use scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSample,
     SagSensitivityScene,
-};
-pub use tree::{
-    Attachment, Configuration, Joint, JointMotion, JointValue, Link, Placement, Tree, build_tree,
-    place,
 };
 pub use units::{BrpAngle, Deg, LoadState, Mm, SagPct};

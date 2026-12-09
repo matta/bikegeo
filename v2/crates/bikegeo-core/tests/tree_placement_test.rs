@@ -4,7 +4,7 @@
 mod common;
 
 use bikegeo_core::Steerer;
-use bikegeo_core::{BikeError, DynamicWorld, Heading, Point, StaticWorld, Vector};
+use bikegeo_core::{BikeError, DynamicWorld, Heading, KinematicsError, Point, StaticWorld, Vector};
 use bikegeo_core::{
     BottomBracketSpec, Fork, ForkSpec, Handlebar, Seatpost, Stem, UpperHeadsetSpec, WheelSpec,
     bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
@@ -221,7 +221,7 @@ fn concentric_bottom_bracket_mounts_fixed_at_the_shell_center() {
     assert_eq!(fit_frame(&ground).unwrap().spindle(), Point::origin());
     assert!(matches!(
         place(&tree, &bottom_bracket_configuration(0.0)),
-        Err(BikeError::InvalidInput(_))
+        Err(KinematicsError::InvalidInput(_))
     ));
 }
 
@@ -288,7 +288,7 @@ fn bottom_bracket_rejects_angles_outside_its_travel() {
     for angle in [-0.1, 90.1] {
         assert!(matches!(
             place(&tree, &bottom_bracket_configuration(angle)),
-            Err(BikeError::InvalidInput(_))
+            Err(KinematicsError::InvalidInput(_))
         ));
     }
 }

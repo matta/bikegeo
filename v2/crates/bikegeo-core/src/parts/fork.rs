@@ -96,7 +96,7 @@ impl ForkSpec {
             None => Ok(self.static_a2c),
             Some(s) => {
                 let sagged = s.travel.checked_mul(s.sag.fraction())?;
-                self.static_a2c.checked_sub(sagged)
+                Ok(self.static_a2c.checked_sub(sagged)?)
             }
         }
     }

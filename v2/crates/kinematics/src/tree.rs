@@ -5,8 +5,8 @@
 //! bodies ([`Link`]), named local coordinate frames ([`Frame`]), and joints
 //! ([`Joint`]) with explicit [`JointMotion`] (fixed, prismatic with direction
 //! and limits, or revolute). It has no knowledge of bicycles, part standards,
-//! `FeatureKind`, or ground leveling; bike-specific mating rules and assembly
-//! live in `crate::assembly`.
+//! domain interfaces, or ground leveling; domain-specific mating rules and
+//! assembly live in callers above this crate.
 //!
 //! [`build_tree`] is the only way to make a [`Tree`]. It checks tree structure:
 //! names are unique, every joint attaches to frames that exist, no link joins
@@ -18,7 +18,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::error::BikeError;
+use crate::error::KinematicsError;
 use crate::geometry::{PartLocal, Pose, Transform};
 use crate::units::{Deg, Mm};
 
@@ -32,7 +32,7 @@ pub struct Frame<Data = ()> {
 }
 
 impl Frame {
-    pub fn new(name: impl Into<String>, pose: Pose<PartLocal>) -> Result<Self, BikeError> {
+    pub fn new(name: impl Into<String>, pose: Pose<PartLocal>) -> Result<Self, KinematicsError> {
         Self::with_data(name, pose, ())
     }
 }
@@ -43,10 +43,10 @@ impl<Data> Frame<Data> {
         name: impl Into<String>,
         pose: Pose<PartLocal>,
         data: Data,
-    ) -> Result<Self, BikeError> {
+    ) -> Result<Self, KinematicsError> {
         let name = name.into();
         if name.is_empty() {
-            return Err(BikeError::InvalidInput(
+            return Err(KinematicsError::InvalidInput(
                 "frame name must not be empty".into(),
             ));
         }
@@ -75,17 +75,17 @@ pub struct Link<Data = ()> {
 
 impl<Data> Link<Data> {
     /// Rejects an empty link name or duplicate frame names on the same link.
-    pub fn new(name: impl Into<String>, frames: Vec<Frame<Data>>) -> Result<Self, BikeError> {
+    pub fn new(name: impl Into<String>, frames: Vec<Frame<Data>>) -> Result<Self, KinematicsError> {
         let name = name.into();
         if name.is_empty() {
-            return Err(BikeError::InvalidInput(
+            return Err(KinematicsError::InvalidInput(
                 "link name must not be empty".into(),
             ));
         }
         let mut seen = HashSet::with_capacity(frames.len());
         for frame in &frames {
             if !seen.insert(frame.name()) {
-                return Err(BikeError::InvalidInput(format!(
+                return Err(KinematicsError::InvalidInput(format!(
                     "link {name} lists frame {} twice",
                     frame.name()
                 )));
@@ -156,17 +156,17 @@ impl Joint {
         parent: Attachment,
         child: Attachment,
         motion: JointMotion,
-    ) -> Result<Self, BikeError> {
+    ) -> Result<Self, KinematicsError> {
         let name = name.into();
         if name.is_empty() {
-            return Err(BikeError::InvalidInput(
+            return Err(KinematicsError::InvalidInput(
                 "joint name must not be empty".into(),
             ));
         }
         if let JointMotion::Prismatic { min, max, .. } = motion
             && min > max
         {
-            return Err(BikeError::InvalidInput(format!(
+            return Err(KinematicsError::InvalidInput(format!(
                 "joint {name} has inverted slide limits [{min}, {max}]"
             )));
         }
@@ -175,7 +175,7 @@ impl Joint {
         } = motion
             && min > max
         {
-            return Err(BikeError::InvalidInput(format!(
+            return Err(KinematicsError::InvalidInput(format!(
                 "joint {name} has inverted rotation limits [{min}, {max}]"
             )));
         }
@@ -262,13 +262,13 @@ impl<Data> Tree<Data> {
 ///
 /// Several children may attach to the same parent frame (for example, parts
 /// stacked along one axis). Domain compatibility rules and part-derived joint
-/// limits belong to the caller (`crate::assembly` for bicycles).
+/// limits belong to the caller above this crate.
 pub fn build_tree<Data>(
     links: Vec<Link<Data>>,
     joints: Vec<Joint>,
-) -> Result<Tree<Data>, BikeError> {
+) -> Result<Tree<Data>, KinematicsError> {
     if links.is_empty() {
-        return Err(BikeError::InvalidInput(
+        return Err(KinematicsError::InvalidInput(
             "tree needs at least one link".into(),
         ));
     }
@@ -276,7 +276,7 @@ pub fn build_tree<Data>(
     let mut link_by_name: HashMap<&str, &Link<Data>> = HashMap::new();
     for link in &links {
         if link_by_name.insert(link.name(), link).is_some() {
-            return Err(BikeError::InvalidInput(format!(
+            return Err(KinematicsError::InvalidInput(format!(
                 "link {} is listed twice",
                 link.name()
             )));
@@ -288,7 +288,7 @@ pub fn build_tree<Data>(
     let mut children_of: HashMap<&str, Vec<&str>> = HashMap::new();
     for joint in &joints {
         if !joint_names.insert(joint.name()) {
-            return Err(BikeError::InvalidInput(format!(
+            return Err(KinematicsError::InvalidInput(format!(
                 "joint {} is listed twice",
                 joint.name()
             )));
@@ -301,7 +301,7 @@ pub fn build_tree<Data>(
             .ok_or_else(|| missing_link(joint.name(), &joint.child().link))?;
         for (end, link) in [(joint.parent(), parent_link), (joint.child(), child_link)] {
             if link.frame(&end.frame).is_none() {
-                return Err(BikeError::InvalidInput(format!(
+                return Err(KinematicsError::InvalidInput(format!(
                     "joint {} attaches to frame {}, which link {} does not have",
                     joint.name(),
                     end.frame,
@@ -310,7 +310,7 @@ pub fn build_tree<Data>(
             }
         }
         if joint.parent().link == joint.child().link {
-            return Err(BikeError::InvalidInput(format!(
+            return Err(KinematicsError::InvalidInput(format!(
                 "joint {} connects link {} to itself",
                 joint.name(),
                 joint.parent().link
@@ -320,7 +320,7 @@ pub fn build_tree<Data>(
             .insert(child_link.name(), joint.name())
             .is_some()
         {
-            return Err(BikeError::InvalidInput(format!(
+            return Err(KinematicsError::InvalidInput(format!(
                 "link {} has more than one parent joint",
                 child_link.name()
             )));
@@ -339,7 +339,7 @@ pub fn build_tree<Data>(
     let base = match roots.as_slice() {
         [only] => *only,
         _ => {
-            return Err(BikeError::InvalidInput(format!(
+            return Err(KinematicsError::InvalidInput(format!(
                 "tree needs exactly one base link, found {}",
                 roots.len()
             )));
@@ -359,7 +359,7 @@ pub fn build_tree<Data>(
             .map(Link::name)
             .filter(|name| !reached.contains(name))
             .collect();
-        return Err(BikeError::InvalidInput(format!(
+        return Err(KinematicsError::InvalidInput(format!(
             "links {unreached:?} do not hang from base link {base}"
         )));
     }
@@ -389,11 +389,11 @@ pub struct Configuration {
 
 impl Configuration {
     /// Rejects a joint named twice, since one joint cannot take two values.
-    pub fn new(values: Vec<(String, JointValue)>) -> Result<Self, BikeError> {
+    pub fn new(values: Vec<(String, JointValue)>) -> Result<Self, KinematicsError> {
         let mut by_name = HashMap::new();
         for (name, value) in values {
             if by_name.insert(name.clone(), value).is_some() {
-                return Err(BikeError::InvalidInput(format!(
+                return Err(KinematicsError::InvalidInput(format!(
                     "joint {name} is given a value twice"
                 )));
             }
@@ -429,16 +429,16 @@ impl Placement {
 pub fn place<Data>(
     tree: &Tree<Data>,
     configuration: &Configuration,
-) -> Result<Placement, BikeError> {
+) -> Result<Placement, KinematicsError> {
     for name in configuration.values.keys() {
         match tree.joints().iter().find(|joint| joint.name() == name) {
             None => {
-                return Err(BikeError::InvalidInput(format!(
+                return Err(KinematicsError::InvalidInput(format!(
                     "configuration sets joint {name}, which is not in the tree"
                 )));
             }
             Some(joint) if joint.motion() == JointMotion::Fixed => {
-                return Err(BikeError::InvalidInput(format!(
+                return Err(KinematicsError::InvalidInput(format!(
                     "configuration sets joint {name}, which is fixed"
                 )));
             }
@@ -472,7 +472,7 @@ pub fn place<Data>(
             placed.insert(joint.child().link.clone(), child_in_base);
         }
         if still_pending.len() == count_before {
-            return Err(BikeError::InvalidInput(
+            return Err(KinematicsError::InvalidInput(
                 "some links cannot be reached from the base link".into(),
             ));
         }
@@ -485,7 +485,7 @@ pub fn place<Data>(
 fn joint_motion_pose(
     joint: &Joint,
     configuration: &Configuration,
-) -> Result<Pose<PartLocal>, BikeError> {
+) -> Result<Pose<PartLocal>, KinematicsError> {
     let value = configuration.values.get(joint.name()).copied();
     match (joint.motion(), value) {
         (JointMotion::Fixed, _) => Ok(Pose::at_origin()),
@@ -510,11 +510,11 @@ fn joint_motion_pose(
             }
             Ok(Pose::at_origin().turn(angle))
         }
-        (_, None) => Err(BikeError::InvalidInput(format!(
+        (_, None) => Err(KinematicsError::InvalidInput(format!(
             "joint {} has no configured value",
             joint.name()
         ))),
-        (_, Some(_)) => Err(BikeError::InvalidInput(format!(
+        (_, Some(_)) => Err(KinematicsError::InvalidInput(format!(
             "joint {} takes the wrong kind of value",
             joint.name()
         ))),
@@ -526,9 +526,9 @@ fn check_range<T: Ord + std::fmt::Display>(
     value: T,
     min: T,
     max: T,
-) -> Result<(), BikeError> {
+) -> Result<(), KinematicsError> {
     if value < min || value > max {
-        return Err(BikeError::InvalidInput(format!(
+        return Err(KinematicsError::InvalidInput(format!(
             "joint {name} value {value} is outside its limits [{min}, {max}]"
         )));
     }
@@ -539,22 +539,22 @@ fn check_range<T: Ord + std::fmt::Display>(
 fn frame_pose<Data>(
     tree: &Tree<Data>,
     attachment: &Attachment,
-) -> Result<Pose<PartLocal>, BikeError> {
-    let link = tree
-        .link(&attachment.link)
-        .ok_or_else(|| BikeError::InvalidInput(format!("no link named {}", attachment.link)))?;
+) -> Result<Pose<PartLocal>, KinematicsError> {
+    let link = tree.link(&attachment.link).ok_or_else(|| {
+        KinematicsError::InvalidInput(format!("no link named {}", attachment.link))
+    })?;
     link.frame(&attachment.frame)
         .map(Frame::pose)
         .ok_or_else(|| {
-            BikeError::InvalidInput(format!(
+            KinematicsError::InvalidInput(format!(
                 "link {} has no frame {}",
                 attachment.link, attachment.frame
             ))
         })
 }
 
-fn missing_link(joint: &str, link: &str) -> BikeError {
-    BikeError::InvalidInput(format!(
+fn missing_link(joint: &str, link: &str) -> KinematicsError {
+    KinematicsError::InvalidInput(format!(
         "joint {joint} names link {link}, which is not in the tree"
     ))
 }
