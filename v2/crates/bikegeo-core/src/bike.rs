@@ -6,7 +6,7 @@
 )]
 
 use crate::error::BikeError;
-use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, World};
 use crate::load_state::LoadState;
 use crate::mates::{
     BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, SlideDirection, level_axles,
@@ -221,53 +221,6 @@ impl FramesetPlacement {
             .decompose_along(self.seat_axis.heading(), world_horiz)
             .expect("seat axis cannot be horizontal");
         ett
-    }
-}
-
-/// Transfers static workshop measurements into the dynamic [`World`] per physical body.
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct StaticTransfer {
-    frame_motion: Transform<World, World>,
-    post_sag_in_dynamic: Vector<World>,
-    frame_pitch_delta: Deg,
-}
-
-impl StaticTransfer {
-    pub fn new(frameset: &Frameset, post: Seatpost) -> Self {
-        let static_fs = frameset.place_static();
-        let dynamic_fs = frameset.place_dynamic();
-        let frame_motion = static_fs
-            .frame_to_world
-            .inverse()
-            .compose(dynamic_fs.frame_to_world);
-        let post_in_dynamic =
-            BoundedSlide::<PartLocal, PartLocal>::rotation_in(dynamic_fs.collar_in_world);
-        let post_sag_in_dynamic = post_in_dynamic.apply_vector(post.cradle_deflection().delta());
-        let frame_pitch_delta = dynamic_fs
-            .pitch()
-            .checked_sub(static_fs.pitch())
-            .expect("frame pitch delta is finite");
-        Self {
-            frame_motion,
-            post_sag_in_dynamic,
-            frame_pitch_delta,
-        }
-    }
-
-    pub fn frame_point(&self, static_pt: Point<World>) -> Point<World> {
-        self.frame_motion.apply_point(static_pt)
-    }
-
-    pub fn frame_vector(&self, static_vec: Vector<World>) -> Vector<World> {
-        self.frame_motion.apply_vector(static_vec)
-    }
-
-    pub fn saddle_point(&self, static_pt: Point<World>) -> Point<World> {
-        self.frame_motion.apply_point(static_pt) + self.post_sag_in_dynamic
-    }
-
-    pub const fn frame_pitch_delta(&self) -> Deg {
-        self.frame_pitch_delta
     }
 }
 

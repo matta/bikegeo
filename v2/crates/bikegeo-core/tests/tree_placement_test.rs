@@ -14,8 +14,8 @@ use bikegeo_core::{
 };
 use bikegeo_core::{Configuration, JointValue, Load, Tree, place};
 use bikegeo_core::{
-    Connection, FeatureAttachment, PartLink, build_bike_tree, feature_frame_name, fit_frame,
-    place_on_ground,
+    Connection, FeatureAttachment, Measurement, PartLink, build_bike_tree, feature_frame_name,
+    fit_frame, place_on_ground, transfer, transfer_vector,
 };
 use bikegeo_core::{Deg, Mm};
 use bikegeo_core::{FeatureKind, FeatureName};
@@ -1086,4 +1086,245 @@ fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
     let tree_dynamic = place_on_ground(&tree, &config, &dynamic_load, LoadState::Dynamic).unwrap();
     let legacy_dynamic = build.place_dynamic();
     check_all("dynamic", &tree_dynamic, &legacy_dynamic);
+}
+
+#[test]
+fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_load_states() {
+    use FeatureName as F;
+
+    let frame = common::frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
+    let cup = frame.default_lower_cup();
+    let fork_spec = ForkSpec::suspension(
+        Mm::from_const(514.5),
+        Mm::from_const(44.0),
+        Mm::from_const(110.0),
+        SagPct::new(20.0).unwrap(),
+        Steerer::Tapered,
+    )
+    .unwrap();
+    let post = Seatpost::linkage(
+        Mm::from_const(350.0),
+        Mm::from_const(100.0),
+        Mm::from_const(260.0),
+        Mm::from_const(7.0),
+        Mm::from_const(44.0),
+        Mm::from_const(-4.3),
+        Mm::from_const(5.5),
+    )
+    .unwrap();
+    let wheel_f = wheel_features(&WheelSpec::new(Mm::from_const(372.0)).unwrap());
+    let bb_spec = BottomBracketSpec::concentric();
+
+    let link = |name, features| PartLink::new(name, features).unwrap();
+    let attach = |link: &str, feature| FeatureAttachment {
+        link: link.into(),
+        feature,
+    };
+    let connect = |name, parent, child| Connection::new(name, parent, child).unwrap();
+
+    let tree = build_bike_tree(
+        vec![
+            link("frame", frame_features(&frame.spec())),
+            link("bottom_bracket", bottom_bracket_features(&bb_spec)),
+            link("lower_cup", lower_cup_features(&cup.spec())),
+            link("fork_crown", fork_crown_features(&fork_spec).unwrap()),
+            link("fork_lowers", fork_lowers_features(&fork_spec).unwrap()),
+            link("rear_wheel", wheel_f.clone()),
+            link("front_wheel", wheel_f),
+            link(
+                "seatpost_shaft",
+                seatpost_shaft_features(&post.spec()).unwrap(),
+            ),
+            link(
+                "seatpost_cradle",
+                seatpost_cradle_features(&post.spec()).unwrap(),
+            ),
+        ],
+        vec![
+            connect(
+                "bottom_bracket",
+                attach("frame", F::BbShell),
+                attach("bottom_bracket", F::BbShellSeat),
+            ),
+            connect(
+                "cup_in_head_tube",
+                attach("frame", F::HeadTubeBottom),
+                attach("lower_cup", F::LowerCupHeadTubeSeat),
+            ),
+            connect(
+                "fork_on_crown_seat",
+                attach("lower_cup", F::LowerCupCrownRaceSeat),
+                attach("fork_crown", F::CrownRace),
+            ),
+            connect(
+                "fork_sag",
+                attach("fork_crown", F::ForkStanchions),
+                attach("fork_lowers", F::ForkLowers),
+            ),
+            connect(
+                "rear_wheel",
+                attach("frame", F::RearAxle),
+                attach("rear_wheel", F::WheelHub),
+            ),
+            connect(
+                "front_wheel",
+                attach("fork_lowers", F::FrontAxle),
+                attach("front_wheel", F::WheelHub),
+            ),
+            connect(
+                "seat_insertion",
+                attach("frame", F::Collar),
+                attach("seatpost_shaft", F::SeatpostShaftBottom),
+            ),
+            connect(
+                "post_sag",
+                attach("seatpost_shaft", F::SeatpostLinkageBase),
+                attach("seatpost_cradle", F::SeatpostLinkageSlider),
+            ),
+        ],
+    )
+    .unwrap();
+
+    let config = Configuration::new(vec![(
+        "seat_insertion".into(),
+        JointValue::Distance(Mm::from_const(150.0)),
+    )])
+    .unwrap();
+    let static_load = Load::new(vec![
+        ("fork_sag".into(), JointValue::Distance(Mm::ZERO)),
+        ("post_sag".into(), JointValue::Distance(Mm::ZERO)),
+    ])
+    .unwrap();
+    let dynamic_load = Load::new(vec![
+        (
+            "fork_sag".into(),
+            JointValue::Distance(fork_spec.sag_distance().unwrap()),
+        ),
+        (
+            "post_sag".into(),
+            JointValue::Distance(post.spec().sag_distance().unwrap()),
+        ),
+    ])
+    .unwrap();
+
+    let static_ground = place_on_ground(&tree, &config, &static_load, LoadState::Static).unwrap();
+    let dynamic_ground =
+        place_on_ground(&tree, &config, &dynamic_load, LoadState::Dynamic).unwrap();
+
+    // Identical static point on fork_crown vs fork_lowers diverges by the compressed stanchion vector.
+    let static_crown_origin = static_ground
+        .measure_feature(&tree, "fork_crown", F::CrownRace)
+        .unwrap();
+    let static_lowers_same_pt = Measurement::new(
+        "fork_lowers",
+        static_crown_origin.point(),
+        LoadState::Static,
+    )
+    .unwrap();
+    let dyn_on_crown = transfer(&static_ground, &dynamic_ground, &static_crown_origin).unwrap();
+    let dyn_on_lowers = transfer(&static_ground, &dynamic_ground, &static_lowers_same_pt).unwrap();
+    let lowers_minus_crown = dyn_on_crown.vector_to(&dyn_on_lowers).unwrap();
+    let expected_fork_shift = Vector::along(
+        dynamic_ground
+            .link_in_world("fork_crown")
+            .unwrap()
+            .heading_in_dst(),
+        -fork_spec.sag_distance().unwrap(),
+    );
+    assert!((lowers_minus_crown - expected_fork_shift).norm().value() < 1e-9);
+
+    // Identical static point on seatpost_shaft vs seatpost_cradle diverges by the post linkage deflection.
+    let static_cradle_pt = static_ground
+        .measure_feature(&tree, "seatpost_cradle", F::SeatpostCradle)
+        .unwrap();
+    let static_shaft_same_pt = Measurement::new(
+        "seatpost_shaft",
+        static_cradle_pt.point(),
+        LoadState::Static,
+    )
+    .unwrap();
+    let dyn_on_cradle = transfer(&static_ground, &dynamic_ground, &static_cradle_pt).unwrap();
+    let dyn_on_shaft = transfer(&static_ground, &dynamic_ground, &static_shaft_same_pt).unwrap();
+    let expected_dyn_cradle = dynamic_ground
+        .measure_feature(&tree, "seatpost_cradle", F::SeatpostCradle)
+        .unwrap();
+    assert_point_near(dyn_on_cradle.point(), expected_dyn_cradle.point());
+    assert!(
+        dyn_on_cradle
+            .point()
+            .distance_to(dyn_on_shaft.point())
+            .value()
+            > 6.0
+    );
+
+    // Static -> dynamic -> static roundtrip for point and vector.
+    let roundtrip = transfer(&dynamic_ground, &static_ground, &dyn_on_cradle).unwrap();
+    assert_point_near(roundtrip.point(), static_cradle_pt.point());
+    assert_eq!(roundtrip.load_state(), LoadState::Static);
+
+    let vec_in_static = Vector::new(Mm::from_const(120.0), Mm::from_const(-35.0));
+    let vec_in_dyn = transfer_vector(
+        &static_ground,
+        &dynamic_ground,
+        "frame",
+        LoadState::Static,
+        vec_in_static,
+    )
+    .unwrap();
+    let vec_back = transfer_vector(
+        &dynamic_ground,
+        &static_ground,
+        "frame",
+        LoadState::Dynamic,
+        vec_in_dyn,
+    )
+    .unwrap();
+    assert!((vec_back - vec_in_static).norm().value() < 1e-9);
+
+    // LoadStateMismatch rejections.
+    assert!(Measurement::new("", Point::origin(), LoadState::Static).is_err());
+    assert_eq!(
+        transfer(&dynamic_ground, &static_ground, &static_crown_origin).unwrap_err(),
+        BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: LoadState::Static,
+        }
+    );
+    assert_eq!(
+        transfer_vector(
+            &static_ground,
+            &dynamic_ground,
+            "frame",
+            LoadState::Dynamic,
+            vec_in_static
+        )
+        .unwrap_err(),
+        BikeError::LoadStateMismatch {
+            expected: LoadState::Static,
+            actual: LoadState::Dynamic,
+        }
+    );
+    let fit = fit_frame(&dynamic_ground).unwrap();
+    assert_eq!(
+        fit.offset_to_measurement(&static_crown_origin).unwrap_err(),
+        BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: LoadState::Static,
+        }
+    );
+    assert!(fit.offset_to_measurement(&dyn_on_cradle).is_ok());
+    assert_eq!(
+        static_crown_origin.vector_to(&dyn_on_crown).unwrap_err(),
+        BikeError::LoadStateMismatch {
+            expected: LoadState::Static,
+            actual: LoadState::Dynamic,
+        }
+    );
+
+    // Unknown link rejection.
+    let ghost = Measurement::new("ghost", Point::origin(), LoadState::Static).unwrap();
+    assert!(matches!(
+        transfer(&static_ground, &dynamic_ground, &ghost),
+        Err(BikeError::InvalidInput(_))
+    ));
 }

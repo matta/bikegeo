@@ -242,6 +242,150 @@ impl GroundPlacement {
             .link_in_base(name)
             .map(|link_in_base| link_in_base.compose(self.base_to_world))
     }
+
+    /// Reads a placed feature's origin as a [`Measurement`] tagged with this placement's load state.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an unknown link or a feature absent from that link.
+    pub fn measure_feature(
+        &self,
+        tree: &Tree<FeatureKind>,
+        link: &str,
+        feature: FeatureName,
+    ) -> Result<Measurement, BikeError> {
+        let tree_link = tree
+            .link(link)
+            .ok_or_else(|| BikeError::InvalidInput(format!("link {link} is not in the tree")))?;
+        let frame_name = feature_frame_name(feature);
+        let frame = tree_link.frame(frame_name).ok_or_else(|| {
+            BikeError::InvalidInput(format!("link {link} has no feature {feature:?}"))
+        })?;
+        let link_tf = self.link_in_world(link).ok_or_else(|| {
+            BikeError::InvalidInput(format!("link {link} is missing from placement"))
+        })?;
+        Measurement::new(
+            link,
+            link_tf.apply_point(frame.pose().origin()),
+            self.load_state,
+        )
+    }
+}
+
+/// A world-space measurement recorded on a named link in a known [`LoadState`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Measurement {
+    link: String,
+    point: Point<World>,
+    load_state: LoadState,
+}
+
+impl Measurement {
+    /// Rejects an empty link name: transfers look up the owning link by name.
+    pub fn new(
+        link: impl Into<String>,
+        point: Point<World>,
+        load_state: LoadState,
+    ) -> Result<Self, BikeError> {
+        let link = link.into();
+        if link.is_empty() {
+            return Err(BikeError::InvalidInput(
+                "measurement link name must not be empty".into(),
+            ));
+        }
+        Ok(Self {
+            link,
+            point,
+            load_state,
+        })
+    }
+
+    pub fn link(&self) -> &str {
+        &self.link
+    }
+
+    pub const fn point(&self) -> Point<World> {
+        self.point
+    }
+
+    pub const fn load_state(&self) -> LoadState {
+        self.load_state
+    }
+
+    /// Displacement from `self` to `other` when both share the same [`LoadState`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::LoadStateMismatch`] if the two measurements come from different load states.
+    pub fn vector_to(&self, other: &Self) -> Result<Vector<World>, BikeError> {
+        if self.load_state != other.load_state {
+            return Err(BikeError::LoadStateMismatch {
+                expected: self.load_state,
+                actual: other.load_state,
+            });
+        }
+        Ok(other.point - self.point)
+    }
+}
+
+fn link_transfer_transform(
+    source: &GroundPlacement,
+    target: &GroundPlacement,
+    link: &str,
+    load_state: LoadState,
+) -> Result<Transform<World, World>, BikeError> {
+    if load_state != source.load_state() {
+        return Err(BikeError::LoadStateMismatch {
+            expected: source.load_state(),
+            actual: load_state,
+        });
+    }
+    let source_tf = source.link_in_world(link).ok_or_else(|| {
+        BikeError::InvalidInput(format!("link {link} is missing from source placement"))
+    })?;
+    let target_tf = target.link_in_world(link).ok_or_else(|| {
+        BikeError::InvalidInput(format!("link {link} is missing from target placement"))
+    })?;
+    Ok(source_tf.inverse().compose(target_tf))
+}
+
+/// Transfers a [`Measurement`] rigidly attached to its link from `source` to `target`.
+///
+/// # Errors
+///
+/// Returns [`BikeError::LoadStateMismatch`] when `measurement.load_state()` does not
+/// match `source.load_state()`, or [`BikeError::InvalidInput`] when the link is absent
+/// from either placement.
+pub fn transfer(
+    source: &GroundPlacement,
+    target: &GroundPlacement,
+    measurement: &Measurement,
+) -> Result<Measurement, BikeError> {
+    let link_motion =
+        link_transfer_transform(source, target, measurement.link(), measurement.load_state())?;
+    Measurement::new(
+        measurement.link(),
+        link_motion.apply_point(measurement.point()),
+        target.load_state(),
+    )
+}
+
+/// Transfers a free vector rigidly attached to `link` from `source` to `target`.
+///
+/// # Errors
+///
+/// Returns [`BikeError::LoadStateMismatch`] when `load_state` does not match
+/// `source.load_state()`, or [`BikeError::InvalidInput`] when `link` is absent
+/// from either placement.
+pub fn transfer_vector(
+    source: &GroundPlacement,
+    target: &GroundPlacement,
+    link: &str,
+    load_state: LoadState,
+    vector: Vector<World>,
+) -> Result<Vector<World>, BikeError> {
+    let link_motion = link_transfer_transform(source, target, link, load_state)?;
+    Ok(link_motion.apply_vector(vector))
 }
 
 /// Fit coordinates measured from the placed crank spindle along the dynamic world's axes.
@@ -263,6 +407,25 @@ impl FitFrame {
     /// Measures the forward and upward displacement from the spindle to `point`.
     pub fn offset_to(self, point: Point<World>) -> Vector<World> {
         point - self.spindle
+    }
+
+    /// Measures the displacement from the spindle to a load-tagged [`Measurement`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::LoadStateMismatch`] when `measurement.load_state()` differs
+    /// from this fit frame's load state.
+    pub fn offset_to_measurement(
+        self,
+        measurement: &Measurement,
+    ) -> Result<Vector<World>, BikeError> {
+        if measurement.load_state() != self.load_state {
+            return Err(BikeError::LoadStateMismatch {
+                expected: self.load_state,
+                actual: measurement.load_state(),
+            });
+        }
+        Ok(measurement.point() - self.spindle)
     }
 
     /// Locates a spindle-relative displacement in the dynamic world.

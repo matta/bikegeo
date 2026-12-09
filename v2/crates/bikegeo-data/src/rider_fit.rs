@@ -6,10 +6,16 @@
 
 use std::path::Path;
 
+use bikegeo_core::{
+    BikeError, Configuration, Connection, FeatureAttachment, FeatureName, JointValue, Load,
+    Measurement, PartLink, WheelSpec, build_bike_tree, fork_crown_features, fork_features,
+    fork_lowers_features, frame_features, lower_cup_features, place_on_ground,
+    seatpost_cradle_features, seatpost_features, seatpost_shaft_features, transfer,
+    transfer_vector, wheel_features,
+};
 use bikegeo_core::{Deg, LoadState, Mm, SagPct};
 use bikegeo_core::{FitTarget, GripOval};
-use bikegeo_core::{Fork, ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
-use bikegeo_core::{Frameset, StaticTransfer};
+use bikegeo_core::{ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
 use bikegeo_core::{Heading, Point, Vector, World};
 use serde::Deserialize;
 
@@ -258,17 +264,127 @@ impl RiderFit {
                 )?
             }
         };
-        let fork = Fork::from_spec(fork_spec);
+        let wheel_radius =
+            Mm::try_new(resolve("wheel_radius_mm", default_src, &s.wheel_radius_mm)?)?;
+        let wheel_f = wheel_features(&WheelSpec::new(wheel_radius)?);
 
-        let frameset = Frameset::mate(
-            frame,
-            cup,
-            catalog.defaults.upper_stack,
-            catalog.defaults.max_spacers,
-            fork,
-            Mm::try_new(resolve("wheel_radius_mm", default_src, &s.wheel_radius_mm)?)?,
-        )?;
-        let transfer = StaticTransfer::new(&frameset, seatpost);
+        let attach = |link: &str, feature| FeatureAttachment {
+            link: link.into(),
+            feature,
+        };
+        let connect = |name: &str, parent, child| Connection::new(name, parent, child);
+
+        let mut links = vec![
+            PartLink::new("frame", frame_features(&frame.spec()))?,
+            PartLink::new("lower_cup", lower_cup_features(&cup.spec()))?,
+            PartLink::new("rear_wheel", wheel_f.clone())?,
+            PartLink::new("front_wheel", wheel_f)?,
+        ];
+        let mut connections = vec![
+            connect(
+                "cup_in_head_tube",
+                attach("frame", FeatureName::HeadTubeBottom),
+                attach("lower_cup", FeatureName::LowerCupHeadTubeSeat),
+            )?,
+            connect(
+                "rear_wheel",
+                attach("frame", FeatureName::RearAxle),
+                attach("rear_wheel", FeatureName::WheelHub),
+            )?,
+        ];
+        let mut static_load_entries = Vec::new();
+        let mut dynamic_load_entries = Vec::new();
+
+        if let Some(fork_sag) = fork_spec.sag_distance() {
+            links.push(PartLink::new(
+                "fork_crown",
+                fork_crown_features(&fork_spec)?,
+            )?);
+            links.push(PartLink::new(
+                "fork_lowers",
+                fork_lowers_features(&fork_spec)?,
+            )?);
+            connections.push(connect(
+                "fork_on_crown_seat",
+                attach("lower_cup", FeatureName::LowerCupCrownRaceSeat),
+                attach("fork_crown", FeatureName::CrownRace),
+            )?);
+            connections.push(connect(
+                "fork_sag",
+                attach("fork_crown", FeatureName::ForkStanchions),
+                attach("fork_lowers", FeatureName::ForkLowers),
+            )?);
+            connections.push(connect(
+                "front_wheel",
+                attach("fork_lowers", FeatureName::FrontAxle),
+                attach("front_wheel", FeatureName::WheelHub),
+            )?);
+            static_load_entries.push(("fork_sag".into(), JointValue::Distance(Mm::ZERO)));
+            dynamic_load_entries.push(("fork_sag".into(), JointValue::Distance(fork_sag)));
+        } else {
+            links.push(PartLink::new("fork", fork_features(&fork_spec))?);
+            connections.push(connect(
+                "fork_on_crown_seat",
+                attach("lower_cup", FeatureName::LowerCupCrownRaceSeat),
+                attach("fork", FeatureName::CrownRace),
+            )?);
+            connections.push(connect(
+                "front_wheel",
+                attach("fork", FeatureName::FrontAxle),
+                attach("front_wheel", FeatureName::WheelHub),
+            )?);
+        }
+
+        let saddle_link = if let Some(post_sag) = seatpost.spec().sag_distance() {
+            links.push(PartLink::new(
+                "seatpost_shaft",
+                seatpost_shaft_features(&seatpost.spec())?,
+            )?);
+            links.push(PartLink::new(
+                "seatpost_cradle",
+                seatpost_cradle_features(&seatpost.spec())?,
+            )?);
+            connections.push(connect(
+                "seat_insertion",
+                attach("frame", FeatureName::Collar),
+                attach("seatpost_shaft", FeatureName::SeatpostShaftBottom),
+            )?);
+            connections.push(connect(
+                "post_sag",
+                attach("seatpost_shaft", FeatureName::SeatpostLinkageBase),
+                attach("seatpost_cradle", FeatureName::SeatpostLinkageSlider),
+            )?);
+            static_load_entries.push(("post_sag".into(), JointValue::Distance(Mm::ZERO)));
+            dynamic_load_entries.push(("post_sag".into(), JointValue::Distance(post_sag)));
+            "seatpost_cradle"
+        } else {
+            links.push(PartLink::new(
+                "seatpost",
+                seatpost_features(&seatpost.spec()),
+            )?);
+            connections.push(connect(
+                "seat_insertion",
+                attach("frame", FeatureName::Collar),
+                attach("seatpost", FeatureName::SeatpostShaftBottom),
+            )?);
+            "seatpost"
+        };
+
+        let tree = build_bike_tree(links, connections)?;
+        let (min_insertion, _) = tree.slide_limits("seat_insertion").ok_or_else(|| {
+            BikeError::InvalidInput("survey tree missing seat_insertion joint".into())
+        })?;
+        let configuration = Configuration::new(vec![(
+            "seat_insertion".into(),
+            JointValue::Distance(min_insertion),
+        )])?;
+        let static_load = Load::new(static_load_entries)?;
+        let dynamic_load = Load::new(dynamic_load_entries)?;
+
+        let static_placement =
+            place_on_ground(&tree, &configuration, &static_load, LoadState::Static)?;
+        let dynamic_placement =
+            place_on_ground(&tree, &configuration, &dynamic_load, LoadState::Dynamic)?;
 
         let static_brp = Point::<World>::new(
             Mm::try_new(s.static_brp_mm[0])?,
@@ -289,12 +405,40 @@ impl RiderFit {
             &s.static_clamp_to_grip_dy_mm,
         )?;
         let static_clamp_to_grip = Vector::<World>::new(Mm::try_new(dx)?, Mm::try_new(dy)?);
-        let _ = LoadState::Static;
 
-        let dynamic_brp = transfer.saddle_point(static_brp);
-        let dynamic_grip = transfer.frame_point(static_grip);
+        let dynamic_brp = transfer(
+            &static_placement,
+            &dynamic_placement,
+            &Measurement::new(saddle_link, static_brp, LoadState::Static)?,
+        )?
+        .point();
+        let dynamic_grip = transfer(
+            &static_placement,
+            &dynamic_placement,
+            &Measurement::new("frame", static_grip, LoadState::Static)?,
+        )?
+        .point();
         // Rotated into the seated pose so the handlebar spec holds its dynamic vector.
-        let dynamic_clamp_to_grip = transfer.frame_vector(static_clamp_to_grip);
+        let dynamic_clamp_to_grip = transfer_vector(
+            &static_placement,
+            &dynamic_placement,
+            "frame",
+            LoadState::Static,
+            static_clamp_to_grip,
+        )?;
+        let static_pitch = static_placement
+            .link_in_world("frame")
+            .ok_or_else(|| BikeError::InvalidInput("frame missing from static placement".into()))?
+            .heading_in_dst()
+            .deg();
+        let dynamic_pitch = dynamic_placement
+            .link_in_world("frame")
+            .ok_or_else(|| {
+                BikeError::InvalidInput("frame missing from dynamic placement".into())
+            })?
+            .heading_in_dst()
+            .deg();
+        let frame_pitch_delta = dynamic_pitch.checked_sub(static_pitch)?;
         let handlebar =
             Handlebar::from_spec(HandlebarSpec::from_dynamic_vector(dynamic_clamp_to_grip)?);
         let coupled_anchor = FitTarget::coupled_from_points(dynamic_brp, dynamic_grip)?;
@@ -310,7 +454,7 @@ impl RiderFit {
             handlebar_name: s.handlebar_name.clone(),
             handlebar,
             lower_cup: cup,
-            frame_pitch_delta: transfer.frame_pitch_delta(),
+            frame_pitch_delta,
             uncertainty: FitUncertainty {
                 brp_x: Mm::try_new(s.sigma_mm.brp_x)?,
                 brp_y: Mm::try_new(s.sigma_mm.brp_y)?,

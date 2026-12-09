@@ -38,12 +38,12 @@ mod standards;
 mod units;
 
 pub use assembly::{
-    Connection, FeatureAttachment, FitFrame, GroundPlacement, PartLink, build_bike_tree,
-    feature_frame_name, fit_frame, place_on_ground,
+    Connection, FeatureAttachment, FitFrame, GroundPlacement, Measurement, PartLink,
+    build_bike_tree, feature_frame_name, fit_frame, place_on_ground, transfer, transfer_vector,
 };
 pub use bike::{
     Build, BuildPlacement, BuildSettings, Frameset, FramesetPlacement, FrontAssembly,
-    FrontPlacement, RearAssembly, RearPlacement, StaticTransfer,
+    FrontPlacement, RearAssembly, RearPlacement,
 };
 pub use error::BikeError;
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
