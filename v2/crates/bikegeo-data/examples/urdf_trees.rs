@@ -1,20 +1,17 @@
 //! Prints full Rust `Tree<FeatureKind>` assemblies (with passive fork and
 //! linkage-post joints when present) as URDF XML along with static and dynamic
-//! configurations, joint limits, and Rust `place` / `place_on_ground` results so
-//! `tools/urdf_oracle.py` can check the Rust tree itself through `yourdfpy`.
+//! configurations, joint limits, Rust `place` / `place_on_ground` results, and
+//! tree-derived IK targets so `tools/urdf_oracle.py` can check both FK and IK
+//! directly through `yourdfpy` and `scipy.optimize.least_squares`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use bikegeo_core::{
-    BikeLoad, BottomBracketSpec, Configuration, Connection, Deg, FeatureAttachment, FeatureKind,
+    BikeLoad, BikeParts, BottomBracketSpec, BrpParallelogram, Configuration, Deg, FeatureKind,
     FeatureName, Fork, Frame, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState,
-    Mm, PartLink, Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec,
-    bottom_bracket_features, build_bike_tree, export_urdf, feature_frame_name, fit_frame,
-    fork_crown_features, fork_features, fork_lowers_features, frame_features, handlebar_features,
-    lower_cup_features, place, place_on_ground, saddle_features, seatpost_clamp_head_features,
-    seatpost_cradle_features, seatpost_features, seatpost_shaft_features, stem_features,
-    upper_headset_features, urdf_frame_link_name, wheel_features,
+    Mm, Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, assemble_bike, export_urdf,
+    feature_frame_name, fit_frame, place, place_on_ground, stem_features, urdf_frame_link_name,
 };
 use bikegeo_data::{Catalog, RiderFit};
 use serde_json::{Value, json};
@@ -25,17 +22,6 @@ fn pose_json<S>(pose: Pose<S>) -> Value {
         "y": pose.origin().y().value(),
         "h": pose.heading().deg().value(),
     })
-}
-
-fn attach(link: &str, feature: FeatureName) -> FeatureAttachment {
-    FeatureAttachment {
-        link: link.into(),
-        feature,
-    }
-}
-
-fn connect(name: &str, parent: FeatureAttachment, child: FeatureAttachment) -> Connection {
-    Connection::new(name, parent, child).expect("connection name is non-empty")
 }
 
 struct BuildParts {
@@ -59,7 +45,7 @@ struct BuildParts {
     dynamic_rail_pitch: Deg,
 }
 
-struct AssembledBuild {
+struct AssembledTreeInfo {
     tree: bikegeo_core::Tree<FeatureKind>,
     static_load: Load,
     dynamic_load: Load,
@@ -69,7 +55,7 @@ struct AssembledBuild {
     oracle_landmarks: BTreeMap<&'static str, String>,
 }
 
-fn assemble_tree(parts: &BuildParts) -> AssembledBuild {
+fn assemble_tree_info(parts: &BuildParts) -> AssembledTreeInfo {
     use FeatureName as F;
 
     let cup = parts.frame.default_lower_cup();
@@ -78,165 +64,38 @@ fn assemble_tree(parts: &BuildParts) -> AssembledBuild {
     let rear_wheel = WheelSpec::new(parts.rear_wheel_radius).expect("valid rear wheel");
     let front_wheel = WheelSpec::new(parts.front_wheel_radius).expect("valid front wheel");
 
-    let mut links = vec![
-        PartLink::new("frame", frame_features(&parts.frame.spec())).unwrap(),
-        PartLink::new(
-            "bottom_bracket",
-            bottom_bracket_features(&parts.bottom_bracket),
-        )
-        .unwrap(),
-        PartLink::new("lower_cup", lower_cup_features(&cup.spec())).unwrap(),
-        PartLink::new("rear_wheel", wheel_features(&rear_wheel)).unwrap(),
-        PartLink::new("front_wheel", wheel_features(&front_wheel)).unwrap(),
-        PartLink::new(
-            "clamp_head",
-            seatpost_clamp_head_features(&parts.post.spec()),
-        )
-        .unwrap(),
-        PartLink::new("saddle", saddle_features(&parts.saddle.spec())).unwrap(),
-        PartLink::new("upper_headset", upper_headset_features(&upper_headset)).unwrap(),
-        PartLink::new("stem", stem_features(&parts.stem.spec())).unwrap(),
-        PartLink::new("handlebar", handlebar_features(&parts.handlebar.spec())).unwrap(),
-    ];
-
-    let mut connections = vec![
-        connect(
-            "bottom_bracket",
-            attach("frame", F::BbShell),
-            attach("bottom_bracket", F::BbShellSeat),
-        ),
-        connect(
-            "cup_in_head_tube",
-            attach("frame", F::HeadTubeBottom),
-            attach("lower_cup", F::LowerCupHeadTubeSeat),
-        ),
-        connect(
-            "rear_wheel",
-            attach("frame", F::RearAxle),
-            attach("rear_wheel", F::WheelHub),
-        ),
-        connect(
-            "rail_offset",
-            attach("clamp_head", F::SaddleRailClamp),
-            attach("saddle", F::SaddleRails),
-        ),
-        connect(
-            "upper_headset_on_frame",
-            attach("frame", F::HeadTubeTop),
-            attach("upper_headset", F::UpperHeadsetHeadTubeSeat),
-        ),
-        connect(
-            "stem_spacers",
-            attach("upper_headset", F::UpperHeadsetTop),
-            attach("stem", F::SteererClampBottom),
-        ),
-        connect(
-            "bar_clamp",
-            attach("stem", F::BarClamp),
-            attach("handlebar", F::HandlebarClamp),
-        ),
-    ];
+    let assembled = assemble_bike(&BikeParts {
+        frame: parts.frame.spec(),
+        bottom_bracket: parts.bottom_bracket,
+        lower_cup: cup.spec(),
+        upper_headset,
+        fork: parts.fork.spec(),
+        rear_wheel,
+        front_wheel,
+        seatpost: parts.post.spec(),
+        saddle: parts.saddle.spec(),
+        stem: parts.stem.spec(),
+        handlebar: parts.handlebar.spec(),
+    })
+    .expect("valid bike tree");
 
     let mut static_passive = Vec::new();
     let mut dynamic_passive = Vec::new();
-
     let front_axle_link = if let Some(fork_sag) = parts.fork.spec().sag_distance() {
-        links.push(
-            PartLink::new(
-                "fork_crown",
-                fork_crown_features(&parts.fork.spec()).unwrap(),
-            )
-            .unwrap(),
-        );
-        links.push(
-            PartLink::new(
-                "fork_lowers",
-                fork_lowers_features(&parts.fork.spec()).unwrap(),
-            )
-            .unwrap(),
-        );
-        connections.push(connect(
-            "fork_on_crown_seat",
-            attach("lower_cup", F::LowerCupCrownRaceSeat),
-            attach("fork_crown", F::CrownRace),
-        ));
-        connections.push(connect(
-            "fork_sag",
-            attach("fork_crown", F::ForkStanchions),
-            attach("fork_lowers", F::ForkLowers),
-        ));
-        connections.push(connect(
-            "front_wheel",
-            attach("fork_lowers", F::FrontAxle),
-            attach("front_wheel", F::WheelHub),
-        ));
         static_passive.push(("fork_sag", Mm::ZERO));
         dynamic_passive.push(("fork_sag", fork_sag));
         "fork_lowers"
     } else {
-        links.push(PartLink::new("fork", fork_features(&parts.fork.spec())).unwrap());
-        connections.push(connect(
-            "fork_on_crown_seat",
-            attach("lower_cup", F::LowerCupCrownRaceSeat),
-            attach("fork", F::CrownRace),
-        ));
-        connections.push(connect(
-            "front_wheel",
-            attach("fork", F::FrontAxle),
-            attach("front_wheel", F::WheelHub),
-        ));
         "fork"
     };
-
     let cradle_link = if let Some(post_sag) = parts.post.spec().sag_distance() {
-        links.push(
-            PartLink::new(
-                "seatpost_shaft",
-                seatpost_shaft_features(&parts.post.spec()).unwrap(),
-            )
-            .unwrap(),
-        );
-        links.push(
-            PartLink::new(
-                "seatpost_cradle",
-                seatpost_cradle_features(&parts.post.spec()).unwrap(),
-            )
-            .unwrap(),
-        );
-        connections.push(connect(
-            "seat_insertion",
-            attach("frame", F::Collar),
-            attach("seatpost_shaft", F::SeatpostShaftBottom),
-        ));
-        connections.push(connect(
-            "post_sag",
-            attach("seatpost_shaft", F::SeatpostLinkageBase),
-            attach("seatpost_cradle", F::SeatpostLinkageSlider),
-        ));
-        connections.push(connect(
-            "saddle_tilt",
-            attach("seatpost_cradle", F::SeatpostCradle),
-            attach("clamp_head", F::SaddleClampHeadPivot),
-        ));
         static_passive.push(("post_sag", Mm::ZERO));
         dynamic_passive.push(("post_sag", post_sag));
         "seatpost_cradle"
     } else {
-        links.push(PartLink::new("seatpost", seatpost_features(&parts.post.spec())).unwrap());
-        connections.push(connect(
-            "seat_insertion",
-            attach("frame", F::Collar),
-            attach("seatpost", F::SeatpostShaftBottom),
-        ));
-        connections.push(connect(
-            "saddle_tilt",
-            attach("seatpost", F::SeatpostCradle),
-            attach("clamp_head", F::SaddleClampHeadPivot),
-        ));
         "seatpost"
     };
 
-    let tree = build_bike_tree(links, connections).expect("valid bike tree");
     let static_load = Load::new(
         static_passive
             .iter()
@@ -244,13 +103,9 @@ fn assemble_tree(parts: &BuildParts) -> AssembledBuild {
             .collect(),
     )
     .expect("unique passive joints");
-    let dynamic_load = Load::new(
-        dynamic_passive
-            .iter()
-            .map(|&(name, d)| (name.to_owned(), JointValue::Distance(d)))
-            .collect(),
-    )
-    .expect("unique passive joints");
+    let BikeLoad::Dynamic(dynamic_load) = assembled.dynamic_load else {
+        unreachable!("assemble_bike returns BikeLoad::Dynamic");
+    };
 
     let landmark = |link: &str, feature: F| urdf_frame_link_name(link, feature_frame_name(feature));
     let mut oracle_landmarks = BTreeMap::new();
@@ -270,8 +125,8 @@ fn assemble_tree(parts: &BuildParts) -> AssembledBuild {
     oracle_landmarks.insert("bar_clamp", landmark("stem", F::BarClamp));
     oracle_landmarks.insert("hand_grip", landmark("handlebar", F::HandGrip));
 
-    AssembledBuild {
-        tree,
+    AssembledTreeInfo {
+        tree: assembled.tree,
         static_load,
         dynamic_load,
         static_passive,
@@ -405,7 +260,7 @@ fn ground_placements_json(
 
 fn export_case(
     parts: &BuildParts,
-    assembled: &AssembledBuild,
+    assembled: &AssembledTreeInfo,
     config: &Configuration,
     load_state: LoadState,
     saddle_tilt: Deg,
@@ -459,8 +314,11 @@ fn export_case(
     })
 }
 
-fn export_build(parts: &BuildParts) -> Value {
-    let assembled = assemble_tree(parts);
+fn export_build(
+    parts: &BuildParts,
+    session_brp_offset: Option<bikegeo_core::Vector<bikegeo_core::World>>,
+) -> Value {
+    let assembled = assemble_tree_info(parts);
     let tree = &assembled.tree;
 
     let zero_config = build_configuration(parts, Deg::ZERO, Deg::ZERO);
@@ -513,6 +371,34 @@ fn export_build(parts: &BuildParts) -> Value {
         ),
     ];
 
+    let rust_ik = session_brp_offset.map(|brp_offset| {
+        let bike_load = BikeLoad::Dynamic(assembled.dynamic_load.clone());
+        let para = BrpParallelogram::from_tree(
+            tree,
+            &bike_load,
+            parts.dynamic_rail_pitch,
+            parts.bb_rotation,
+        )
+        .expect("valid BRP parallelogram");
+        let (ins, rail) = para
+            .solve_unclamped(brp_offset)
+            .expect("non-parallel seat and rail axes");
+        json!({
+            "target_brp": {
+                "x": brp_offset.dx().value(),
+                "y": brp_offset.dy().value(),
+            },
+            "brp_solve": {
+                "insertion": ins.value(),
+                "rail_offset": rail.value(),
+            },
+            "initial_guess": {
+                "insertion": parts.insertion.value(),
+                "rail_offset": parts.rail_offset.value(),
+            },
+        })
+    });
+
     json!({
         "name": parts.name,
         "oracle_name": parts.oracle_name,
@@ -525,6 +411,7 @@ fn export_build(parts: &BuildParts) -> Value {
         "joint_limits": joint_limits_json(tree),
         "oracle_landmarks": assembled.oracle_landmarks,
         "cases": cases,
+        "rust_ik": rust_ik,
     })
 }
 
@@ -533,6 +420,11 @@ fn main() {
     let catalog = Catalog::load_dir(&ws.join("data")).unwrap();
     let rider = RiderFit::load_file(&ws.join("data/rider_fit.toml")).unwrap();
     let session = rider.resolve_survey_session(&catalog).unwrap();
+    let session_brp_offset = session
+        .fit_frame
+        .offset_to(session.dynamic_brp)
+        .unwrap()
+        .vector();
     let oracle: Value =
         serde_json::from_str(&std::fs::read_to_string(ws.join("tests/oracle.json")).unwrap())
             .unwrap();
@@ -576,7 +468,7 @@ fn main() {
             bb_rotation: None,
             dynamic_rail_pitch: defaults.dynamic_rail_pitch,
         };
-        trees.push(export_build(&parts));
+        trees.push(export_build(&parts, Some(session_brp_offset)));
         if first_parts.is_none() {
             first_parts = Some(parts);
         }
@@ -597,7 +489,7 @@ fn main() {
         bb_rotation: Some(Deg::from_const(45.0)),
         ..base_parts
     };
-    trees.push(export_build(&eccentric_parts));
+    trees.push(export_build(&eccentric_parts, None));
 
     println!(
         "{}",

@@ -7,9 +7,10 @@
 use std::path::Path;
 
 use bikegeo_core::{
-    BikeError, BikeLoad, Configuration, Connection, FeatureAttachment, FeatureName, JointValue,
-    Load, PartLink, PlacedPoint, PlacedVector, WheelSpec, build_bike_tree, fork_crown_features,
-    fork_features, fork_lowers_features, frame_features, lower_cup_features, place_on_ground,
+    BikeError, BikeLoad, BottomBracketSpec, Configuration, Connection, FeatureAttachment,
+    FeatureName, FitFrame, JointValue, Load, PartLink, PlacedPoint, PlacedVector, WheelSpec,
+    bottom_bracket_features, build_bike_tree, fit_frame, fork_crown_features, fork_features,
+    fork_lowers_features, frame_features, lower_cup_features, place_on_ground,
     seatpost_cradle_features, seatpost_features, seatpost_shaft_features, transfer,
     transfer_vector, wheel_features,
 };
@@ -135,6 +136,7 @@ pub struct ResolvedSurveySession {
     pub lower_cup: LowerCup,
     pub frame_pitch_delta: Deg,
     pub uncertainty: FitUncertainty,
+    pub fit_frame: FitFrame,
     pub coupled_anchor: FitTarget,
     pub provenance: Vec<InputProvenance>,
 }
@@ -276,11 +278,20 @@ impl RiderFit {
 
         let mut links = vec![
             PartLink::new("frame", frame_features(&frame.spec()))?,
+            PartLink::new(
+                "bottom_bracket",
+                bottom_bracket_features(&BottomBracketSpec::concentric()),
+            )?,
             PartLink::new("lower_cup", lower_cup_features(&cup.spec()))?,
             PartLink::new("rear_wheel", wheel_f.clone())?,
             PartLink::new("front_wheel", wheel_f)?,
         ];
         let mut connections = vec![
+            connect(
+                "bottom_bracket",
+                attach("frame", FeatureName::BbShell),
+                attach("bottom_bracket", FeatureName::BbShellSeat),
+            )?,
             connect(
                 "cup_in_head_tube",
                 attach("frame", FeatureName::HeadTubeBottom),
@@ -436,7 +447,8 @@ impl RiderFit {
         let frame_pitch_delta = dynamic_pitch.checked_sub(static_pitch)?;
         let handlebar =
             Handlebar::from_spec(HandlebarSpec::from_placed_vector(dynamic_clamp_to_grip)?);
-        let coupled_anchor = FitTarget::coupled_from_points(dynamic_brp, dynamic_grip)?;
+        let fit_frame = fit_frame(&dynamic_placement)?;
+        let coupled_anchor = FitTarget::coupled_from_points(fit_frame, dynamic_brp, dynamic_grip)?;
 
         Ok(ResolvedSurveySession {
             date: s.date.clone(),
@@ -456,6 +468,7 @@ impl RiderFit {
                 grip_x: Mm::try_new(s.sigma_mm.grip_x)?,
                 grip_y: Mm::try_new(s.sigma_mm.grip_y)?,
             },
+            fit_frame,
             coupled_anchor,
             provenance,
         })

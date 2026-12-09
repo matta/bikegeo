@@ -13,8 +13,7 @@
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose};
-use crate::mates::LoadDeflection;
+use crate::geometry::{Heading, Point, Pose};
 use crate::standards::Steerer;
 use crate::units::{Deg, Mm, SagPct};
 
@@ -203,24 +202,15 @@ pub fn lowers_features(spec: &ForkSpec) -> Result<Features, BikeError> {
     ]))
 }
 
-/// A fork as today's assembly code uses it, built from [`features`].
+/// A fork spec wrapper carrying validated dimensions.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Fork {
     spec: ForkSpec,
-    axle_deflection: LoadDeflection<PartLocal, PartLocal>,
 }
 
 impl Fork {
     pub fn from_spec(spec: ForkSpec) -> Self {
-        let axle = features(&spec).get(FeatureName::FrontAxle).pose.origin();
-        let axle_deflection = match spec.sag {
-            None => LoadDeflection::rigid(axle),
-            Some(_) => LoadDeflection::translate(axle, Point::new(spec.dynamic_a2c(), axle.y())),
-        };
-        Self {
-            spec,
-            axle_deflection,
-        }
+        Self { spec }
     }
 
     pub fn rigid(static_a2c: Mm, rake: Mm, steerer: Steerer) -> Result<Self, BikeError> {
@@ -254,15 +244,11 @@ impl Fork {
     pub fn dynamic_a2c(self) -> Mm {
         self.spec.dynamic_a2c()
     }
-    pub const fn axle_deflection(self) -> LoadDeflection<PartLocal, PartLocal> {
-        self.axle_deflection
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::load_state::LoadState;
 
     fn sid(sag: f64) -> ForkSpec {
         ForkSpec::suspension(
@@ -293,23 +279,18 @@ mod tests {
     }
 
     #[test]
-    fn seated_axle_rises_by_sagged_travel() {
+    fn seated_a2c_shortens_by_sagged_travel() {
         let fork = Fork::from_spec(sid(20.0));
-        let seated = fork.axle_deflection().origin(LoadState::Dynamic);
-        assert_eq!(
-            seated,
-            Point::new(Mm::from_const(514.5 - 22.0), Mm::from_const(44.0))
-        );
+        assert_eq!(fork.dynamic_a2c(), Mm::from_const(514.5 - 22.0));
+        assert_eq!(fork.spec().sag_distance(), Some(Mm::from_const(22.0)));
         let rigid = Fork::rigid(
             Mm::from_const(490.0),
             Mm::from_const(44.0),
             Steerer::Tapered,
         )
         .unwrap();
-        assert_eq!(
-            rigid.axle_deflection().origin(LoadState::Dynamic),
-            rigid.axle_deflection().origin(LoadState::Static)
-        );
+        assert_eq!(rigid.dynamic_a2c(), rigid.static_a2c());
+        assert_eq!(rigid.spec().sag_distance(), None);
     }
 
     #[test]

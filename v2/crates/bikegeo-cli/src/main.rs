@@ -3,13 +3,14 @@
 
 use std::path::{Path, PathBuf};
 
-use bikegeo_core::Frameset;
-use bikegeo_core::Mm;
-use bikegeo_core::Steerer;
-use bikegeo_core::{BrpArcReach, FramesetReach};
-use bikegeo_core::{FitOutcome, FitTarget};
+use analysis::{
+    CockpitCandidate, CockpitFitFamily, Preference, evaluate_cockpit_options, pick_preferred,
+};
 use bikegeo_core::{
-    ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
+    BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
+    Configuration, Deg, FeatureKind, FitGoals, FitTarget, ForkSpec, FrameSpec, HandlebarSpec,
+    Heading, JointValue, LoadState, LowerCupSpec, Mm, Point, SaddleSpec, SeatpostSpec, Steerer,
+    StemSpec, Tree, UpperHeadsetSpec, WheelSpec, assemble_bike, handling_metrics, place_on_ground,
 };
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{render_overlay_svg, render_sag_sensitivity_svg};
@@ -134,6 +135,7 @@ struct TrialOutcomeReport {
 #[serde(tag = "status", rename_all = "snake_case")]
 enum OutcomeReport {
     Reachable {
+        passing_setup_count: usize,
         insertion_mm: f64,
         rail_offset_mm: f64,
         spacers_mm: f64,
@@ -144,7 +146,7 @@ enum OutcomeReport {
     BrpHeightOutOfRange {
         miss_mm: f64,
     },
-    RailLimit {
+    RearLimit {
         angle_miss_deg: f64,
         clamped_insertion_mm: f64,
         clamped_rail_offset_mm: f64,
@@ -173,47 +175,114 @@ impl From<BrpArcReach> for BrpArcReport {
     }
 }
 
-impl From<FitOutcome> for OutcomeReport {
-    fn from(outcome: FitOutcome) -> Self {
-        match outcome {
-            FitOutcome::Reachable {
-                insertion,
-                rail_offset,
-                spacers,
-                stem_length,
-                stem_angle,
-                grip_oval_r,
-            } => Self::Reachable {
-                insertion_mm: insertion.value(),
-                rail_offset_mm: rail_offset.value(),
-                spacers_mm: spacers.value(),
-                stem_length_mm: stem_length.value(),
-                stem_angle_deg: stem_angle.value(),
-                grip_oval_r,
-            },
-            FitOutcome::BrpHeightOutOfRange { miss } => Self::BrpHeightOutOfRange {
+fn joint_distance(candidate: &CockpitCandidate, joint: &str) -> f64 {
+    match candidate.setup.configuration.get(joint) {
+        Some(JointValue::Distance(d)) => d.value(),
+        _ => 0.0,
+    }
+}
+
+impl From<CockpitFitFamily> for OutcomeReport {
+    fn from(family: CockpitFitFamily) -> Self {
+        match family {
+            CockpitFitFamily::Reachable { candidates } => {
+                let passing_setup_count = candidates.len();
+                let best = pick_preferred(&candidates, Preference::ClosestGrip)
+                    .expect("Reachable family has at least one candidate");
+                Self::Reachable {
+                    passing_setup_count,
+                    insertion_mm: joint_distance(best, "seat_insertion"),
+                    rail_offset_mm: joint_distance(best, "rail_offset"),
+                    spacers_mm: joint_distance(best, "stem_spacers"),
+                    stem_length_mm: best.stem.length().value(),
+                    stem_angle_deg: best.stem.angle().value(),
+                    grip_oval_r: best.setup.measurements.grip_oval_r,
+                }
+            }
+            CockpitFitFamily::BrpHeightOutOfRange { miss } => Self::BrpHeightOutOfRange {
                 miss_mm: miss.value(),
             },
-            FitOutcome::RailLimit {
+            CockpitFitFamily::RearLimit {
                 angle_miss,
-                clamped_insertion,
-                clamped_rail_offset,
-            } => Self::RailLimit {
-                angle_miss_deg: angle_miss.value(),
-                clamped_insertion_mm: clamped_insertion.value(),
-                clamped_rail_offset_mm: clamped_rail_offset.value(),
-            },
-            FitOutcome::HandsOutOfRange {
-                best_grip_oval_r,
-                insertion,
-                rail_offset,
-            } => Self::HandsOutOfRange {
-                best_grip_oval_r,
-                insertion_mm: insertion.value(),
-                rail_offset_mm: rail_offset.value(),
-            },
+                clamped_candidates,
+            } => {
+                let representative = pick_preferred(&clamped_candidates, Preference::ClosestGrip)
+                    .expect("RearLimit family has at least one clamped candidate");
+                Self::RearLimit {
+                    angle_miss_deg: angle_miss.value(),
+                    clamped_insertion_mm: joint_distance(representative, "seat_insertion"),
+                    clamped_rail_offset_mm: joint_distance(representative, "rail_offset"),
+                }
+            }
+            CockpitFitFamily::HandsOutOfRange { candidates } => {
+                let best = pick_preferred(&candidates, Preference::ClosestGrip)
+                    .expect("HandsOutOfRange family has at least one candidate");
+                Self::HandsOutOfRange {
+                    best_grip_oval_r: best.setup.measurements.grip_oval_r,
+                    insertion_mm: joint_distance(best, "seat_insertion"),
+                    rail_offset_mm: joint_distance(best, "rail_offset"),
+                }
+            }
         }
     }
+}
+
+struct CockpitOptions {
+    options: Vec<(StemSpec, Tree<FeatureKind>)>,
+    dynamic_load: BikeLoad,
+}
+
+fn build_cockpit_options(
+    catalog: &Catalog,
+    frame: FrameSpec,
+    lower_cup: LowerCupSpec,
+    fork: ForkSpec,
+    seatpost: SeatpostSpec,
+    saddle: SaddleSpec,
+    handlebar: HandlebarSpec,
+) -> Result<CockpitOptions, BikeError> {
+    let upper_headset =
+        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers)?;
+    let wheel = WheelSpec::new(catalog.defaults.wheel_radius)?;
+    let mut options = Vec::with_capacity(catalog.stems.len());
+    let mut dynamic_load = None;
+    for stem in &catalog.stems {
+        let assembled = assemble_bike(&BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup,
+            upper_headset,
+            fork,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost,
+            saddle,
+            stem: stem.spec(),
+            handlebar,
+        })?;
+        if dynamic_load.is_none() {
+            dynamic_load = Some(assembled.dynamic_load);
+        }
+        options.push((stem.spec(), assembled.tree));
+    }
+    Ok(CockpitOptions {
+        options,
+        dynamic_load: dynamic_load
+            .ok_or_else(|| BikeError::InvalidInput("catalog has no stems".into()))?,
+    })
+}
+
+fn neutral_configuration(tree: &Tree<FeatureKind>) -> Result<Configuration, BikeError> {
+    let (min_ins, _) = tree
+        .slide_limits("seat_insertion")
+        .ok_or_else(|| BikeError::InvalidInput("tree missing seat_insertion".into()))?;
+    Ok(Configuration::new(vec![
+        ("seat_insertion".into(), JointValue::Distance(min_ins)),
+        ("saddle_tilt".into(), JointValue::Angle(Deg::ZERO)),
+        ("rail_offset".into(), JointValue::Distance(Mm::ZERO)),
+        ("stem_spacers".into(), JointValue::Distance(Mm::ZERO)),
+        ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
+    ])?)
 }
 
 fn anchor_for_mode(
@@ -224,9 +293,11 @@ fn anchor_for_mode(
     let session = rider_fit.resolve_survey_session(catalog)?;
     let anchor = match hands {
         HandsMode::Coupled => session.coupled_anchor,
-        HandsMode::Fixed => {
-            FitTarget::fixed_from_points(session.dynamic_brp, session.dynamic_grip)?
-        }
+        HandsMode::Fixed => FitTarget::fixed_from_points(
+            session.fit_frame,
+            session.dynamic_brp,
+            session.dynamic_grip,
+        )?,
     };
     Ok((session, anchor))
 }
@@ -243,12 +314,12 @@ fn evaluate_report(
     let mut trials = Vec::with_capacity(rider_fit.trials.len());
     for trial in &rider_fit.trials {
         let target = anchor.shift_brp_angle(trial.brp_angle_delta);
-        let brp_pt = target.brp_point().point();
-        let grip_pt = target.grip_point().point();
+        let brp_pt = Point::origin() + target.brp_offset();
+        let grip_pt = Point::origin() + target.grip_offset();
         trials.push(TrialTargetReport {
             label: trial.label.clone(),
-            brp_height_mm: target.brp().height.value(),
-            brp_angle_deg: target.brp().brp_angle.value(),
+            brp_height_mm: target.brp.height.value(),
+            brp_angle_deg: target.brp.brp_angle.value(),
             brp_mm: [brp_pt.x().value(), brp_pt.y().value()],
             target_grip_mm: [grip_pt.x().value(), grip_pt.y().value()],
         });
@@ -258,33 +329,49 @@ fn evaluate_report(
     for &(label, frame_id, size, fork_id, _) in &SPIKE_SPECS {
         let frame = catalog.frame(frame_id, size)?;
         let fork = catalog.fork(fork_id)?;
-        let fs = Frameset::mate(
-            frame,
-            frame.default_lower_cup(),
-            catalog.defaults.upper_stack,
-            catalog.defaults.max_spacers,
-            fork,
-            catalog.defaults.wheel_radius,
+        let CockpitOptions {
+            options,
+            dynamic_load,
+        } = build_cockpit_options(
+            &catalog,
+            frame.spec(),
+            frame.default_lower_cup().spec(),
+            fork.spec(),
+            stock_post.spec(),
+            catalog.saddle.spec(),
+            session.handlebar.spec(),
         )?;
-        let dyn_fs = fs.place_dynamic();
-        let reach = FramesetReach::new(
-            fs,
-            stock_post,
-            catalog.saddle,
+        let first_tree = &options[0].1;
+        let placed = place_on_ground(
+            first_tree,
+            &neutral_configuration(first_tree)?,
+            &dynamic_load,
+        )?;
+        let metrics = handling_metrics(&placed)?;
+        let para = BrpParallelogram::from_tree(
+            first_tree,
+            &dynamic_load,
             catalog.defaults.dynamic_rail_pitch,
-            session.handlebar,
-            &catalog.stems,
-            catalog.defaults.spacer_step,
-            rider_fit.grip_oval,
+            None,
         )?;
+        let brp_arc = BrpArcReport::from(para.intersect_height(anchor.brp.height));
 
-        let brp_arc = BrpArcReport::from(reach.brp().intersect_height(anchor.brp().height));
         let mut trial_outcomes = Vec::with_capacity(rider_fit.trials.len());
         for trial in &rider_fit.trials {
             let target = anchor.shift_brp_angle(trial.brp_angle_delta);
+            let goals = FitGoals {
+                load_state: LoadState::Dynamic,
+                target,
+                rail_pitch: catalog.defaults.dynamic_rail_pitch,
+                bar_heading: Heading::new(Deg::ZERO),
+                grip_oval: rider_fit.grip_oval,
+                spacer_step: catalog.defaults.spacer_step,
+                eccentric_bb_step: None,
+            };
+            let family = evaluate_cockpit_options(&options, &dynamic_load, &goals)?;
             trial_outcomes.push(TrialOutcomeReport {
                 label: trial.label.clone(),
-                outcome: OutcomeReport::from(reach.evaluate(target)),
+                outcome: OutcomeReport::from(family),
             });
         }
 
@@ -293,9 +380,9 @@ fn evaluate_report(
             frame_id: frame_id.to_string(),
             size: size.to_string(),
             fork_id: fork_id.to_string(),
-            dynamic_head_angle_deg: dyn_fs.leveled_hta().value(),
-            trail_mm: dyn_fs.trail().value(),
-            wheelbase_mm: dyn_fs.wheelbase().value(),
+            dynamic_head_angle_deg: metrics.leveled_hta.value(),
+            trail_mm: metrics.trail.value(),
+            wheelbase_mm: metrics.wheelbase.value(),
             brp_arc,
             trial_outcomes,
         });
@@ -326,44 +413,59 @@ fn render_svgs(
         .find(|t| t.label == trial_label)
         .ok_or_else(|| format!("unknown trial label {trial_label:?}"))?;
     let active_target = anchor.shift_brp_angle(active_trial.brp_angle_delta);
-    let brp_height = active_target.brp().height;
+    let brp_height = active_target.brp.height;
 
     let mut frame_overlays = Vec::with_capacity(SPIKE_SPECS.len());
     for (idx, &(label, frame_id, size, fork_id, show_tubes)) in SPIKE_SPECS.iter().enumerate() {
         let frame = catalog.frame(frame_id, size)?;
         let fork = catalog.fork(fork_id)?;
-        let fs = Frameset::mate(
-            frame,
-            frame.default_lower_cup(),
-            catalog.defaults.upper_stack,
-            catalog.defaults.max_spacers,
-            fork,
-            catalog.defaults.wheel_radius,
+        let CockpitOptions {
+            options,
+            dynamic_load,
+        } = build_cockpit_options(
+            &catalog,
+            frame.spec(),
+            frame.default_lower_cup().spec(),
+            fork.spec(),
+            stock_post.spec(),
+            catalog.saddle.spec(),
+            session.handlebar.spec(),
         )?;
-        let reach = FramesetReach::new(
-            fs,
-            stock_post,
-            catalog.saddle,
+        let trees: Vec<Tree<FeatureKind>> = options.into_iter().map(|(_, tree)| tree).collect();
+        let para = BrpParallelogram::from_tree(
+            &trees[0],
+            &dynamic_load,
             catalog.defaults.dynamic_rail_pitch,
-            session.handlebar,
-            &catalog.stems,
+            None,
+        )?;
+        let cockpit = CockpitReach::from_trees(
+            &trees,
+            &dynamic_load,
+            Heading::new(Deg::ZERO),
+            None,
             catalog.defaults.spacer_step,
             rider_fit.grip_oval,
         )?;
-        let brp_arc = reach.brp().intersect_height(brp_height);
-        let stem_segments = reach
-            .cockpit()
+        let brp_arc = para.intersect_height(brp_height);
+        let stem_segments = cockpit
             .stem_segments()
             .into_iter()
-            .map(|(_, a, b)| (a, b))
+            .map(|(_, a, b)| (Point::origin() + a, Point::origin() + b))
             .collect();
-        frame_overlays.push(FrameOverlay {
+        let anchor_tubes = if show_tubes {
+            let placed =
+                place_on_ground(&trees[0], &neutral_configuration(&trees[0])?, &dynamic_load)?;
+            Some(bikegeo_core::FrameOverlay::tubes_from_placement(&placed)?)
+        } else {
+            None
+        };
+        frame_overlays.push(bikegeo_core::FrameOverlay {
             label: label.to_string(),
             color_index: idx,
-            brp_corners: reach.brp().corners(),
+            brp_corners: para.corners().map(|v| Point::origin() + v),
             brp_arc,
             stem_segments,
-            anchor_tubes: show_tubes.then(|| FrameOverlay::tubes_from_frameset(&fs)),
+            anchor_tubes,
         });
     }
 
@@ -380,32 +482,31 @@ fn render_svgs(
     let p460 = anchor.shift_brp_angle(t460.brp_angle_delta);
     let p455 = anchor.shift_brp_angle(t455.brp_angle_delta);
 
-    let overlay_scene = OverlayScene {
+    let overlay_scene = bikegeo_core::OverlayScene {
         title: format!(
             "BB-Anchored Fit-Envelope Overlay ({}, {})",
             active_trial.label,
             hands.label()
         ),
-        // TODO(docs/V2_CHARTER.md): Replace "DynamicWorld" with the step 5 load-state label when step 7 updates SVG snapshots.
         load_state_label: "DynamicWorld",
         brp_height,
         frames: frame_overlays,
         landmarks: vec![
-            LandmarkMarker {
+            bikegeo_core::LandmarkMarker {
                 label: "460mm balanced".into(),
-                point: p460.brp_point().point(),
-                brp_angle: p460.brp().brp_angle,
+                point: Point::origin() + p460.brp_offset(),
+                brp_angle: p460.brp.brp_angle,
             },
-            LandmarkMarker {
+            bikegeo_core::LandmarkMarker {
                 label: "455mm trial".into(),
-                point: p455.brp_point().point(),
-                brp_angle: p455.brp().brp_angle,
+                point: Point::origin() + p455.brp_offset(),
+                brp_angle: p455.brp.brp_angle,
             },
         ],
         uncertainty_center: session.dynamic_brp.point(),
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
-        target_grip: active_target.grip_point().point(),
+        target_grip: Point::origin() + active_target.grip_offset(),
         grip_oval: rider_fit.grip_oval,
     };
 
@@ -415,48 +516,47 @@ fn render_svgs(
     let mut curves = Vec::with_capacity(SAG_SPECS.len());
     for (idx, &(label, frame_id, size)) in SAG_SPECS.iter().enumerate() {
         let frame = catalog.frame(frame_id, size)?;
-        curves.push(SagCurve::sweep(
+        curves.push(bikegeo_core::SagCurve::sweep(
             label,
             idx,
-            frame,
-            frame.default_lower_cup(),
-            catalog.defaults.upper_stack,
-            catalog.defaults.max_spacers,
+            frame.spec(),
+            BottomBracketSpec::concentric(),
+            frame.default_lower_cup().spec(),
             Mm::from_const(44.0),
             Steerer::Tapered,
             catalog.defaults.wheel_radius,
-            stock_post,
-            catalog.saddle,
+            stock_post.spec(),
+            catalog.saddle.spec(),
             catalog.defaults.dynamic_rail_pitch,
             brp_height,
             &a2c_samples,
         )?);
     }
 
-    let sag_scene = SagSensitivityScene {
+    let sag_scene = bikegeo_core::SagSensitivityScene {
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         brp_height,
         a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
-        target_angle_band: (p460.brp().brp_angle, p455.brp().brp_angle),
+        target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
         curves,
         fork_markers: vec![
-            ForkMarker {
+            bikegeo_core::ForkMarker {
                 label: "Krampus 483".into(),
                 dynamic_a2c: Mm::from_const(483.0),
             },
-            ForkMarker {
+            bikegeo_core::ForkMarker {
                 label: "SID 100 @15% (489.5)".into(),
                 dynamic_a2c: Mm::from_const(489.5),
             },
-            ForkMarker {
+            bikegeo_core::ForkMarker {
                 label: "ENVE 492".into(),
                 dynamic_a2c: Mm::from_const(492.0),
             },
-            ForkMarker {
+            bikegeo_core::ForkMarker {
                 label: "SID 110 @20% (492.5)".into(),
                 dynamic_a2c: Mm::from_const(492.5),
             },
-            ForkMarker {
+            bikegeo_core::ForkMarker {
                 label: "SID 110 @15% (498.0)".into(),
                 dynamic_a2c: Mm::from_const(498.0),
             },
@@ -568,5 +668,35 @@ mod tests {
         assert!((f455.target_grip_mm[0] - f460.target_grip_mm[0]).abs() < 1e-12);
         assert!((f455.target_grip_mm[1] - f460.target_grip_mm[1]).abs() < 1e-12);
         assert!((c455.target_grip_mm[0] - c460.target_grip_mm[0]).abs() > 4.0);
+
+        let krampus = coupled
+            .frames
+            .iter()
+            .find(|f| f.frame_id == "surly-krampus")
+            .unwrap();
+        let krampus_460 = krampus
+            .trial_outcomes
+            .iter()
+            .find(|t| t.label == "460mm")
+            .unwrap();
+        assert!(matches!(
+            krampus_460.outcome,
+            OutcomeReport::Reachable {
+                passing_setup_count,
+                ..
+            } if passing_setup_count >= 1
+        ));
+
+        let rev2 = coupled
+            .frames
+            .iter()
+            .find(|f| f.frame_id == "seven-custom-rev2")
+            .unwrap();
+        let rev2_460 = rev2
+            .trial_outcomes
+            .iter()
+            .find(|t| t.label == "460mm")
+            .unwrap();
+        assert!(matches!(rev2_460.outcome, OutcomeReport::RearLimit { .. }));
     }
 }

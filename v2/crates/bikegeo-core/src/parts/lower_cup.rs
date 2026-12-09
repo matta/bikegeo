@@ -14,8 +14,7 @@
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose, Transform};
-use crate::mates::RigidMate;
+use crate::geometry::{Heading, Point, Pose};
 use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 use crate::units::{Deg, Mm};
 
@@ -78,28 +77,15 @@ pub fn features(spec: &LowerCupSpec) -> Features {
     ])
 }
 
-/// A lower cup as today's assembly code uses it, built from [`features`].
+/// A lower cup spec wrapper carrying validated standard and stack.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct LowerCup {
     spec: LowerCupSpec,
-    fork_mate: RigidMate<PartLocal, PartLocal>,
 }
 
 impl LowerCup {
-    /// `fork_mate` places the crown race seat in the head tube seat's frame,
-    /// which the frame's lower headset mate places in the frame.
-    pub fn from_spec(spec: LowerCupSpec) -> Self {
-        let f = features(&spec);
-        let head_tube_seat = Transform::<PartLocal, PartLocal>::from_origin_pose(
-            f.get(FeatureName::LowerCupHeadTubeSeat).pose,
-        );
-        let seat = head_tube_seat
-            .inverse()
-            .apply_pose(f.get(FeatureName::LowerCupCrownRaceSeat).pose);
-        Self {
-            spec,
-            fork_mate: RigidMate::from_origin_pose(seat),
-        }
+    pub const fn from_spec(spec: LowerCupSpec) -> Self {
+        Self { spec }
     }
 
     pub fn new(standard: LowerCupStandard, stack: Mm) -> Result<Self, BikeError> {
@@ -114,9 +100,6 @@ impl LowerCup {
     }
     pub const fn stack(self) -> Mm {
         self.spec.stack
-    }
-    pub const fn fork_mate(self) -> RigidMate<PartLocal, PartLocal> {
-        self.fork_mate
     }
 }
 
@@ -175,17 +158,6 @@ mod tests {
             seat.heading(),
             f.get(FeatureName::LowerCupHeadTubeSeat).pose.heading()
         );
-    }
-
-    #[test]
-    fn fork_mate_advances_the_stack_down_the_steering_axis() {
-        let mate = LowerCup::new(LowerCupStandard::Ec44, Mm::from_const(12.25))
-            .unwrap()
-            .fork_mate();
-        let pose = mate.transform().pose_in_dst();
-        assert!((pose.origin().x().value() - 12.25).abs() < 1e-12);
-        assert!(pose.origin().y().value().abs() < 1e-12);
-        assert!(pose.heading().deg().value().abs() < 1e-12);
     }
 
     #[test]

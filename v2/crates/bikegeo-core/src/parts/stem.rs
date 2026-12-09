@@ -16,8 +16,7 @@
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose, Transform};
-use crate::mates::RigidMate;
+use crate::geometry::{Heading, PartLocal, Point, Pose};
 use crate::units::{Deg, Mm};
 
 /// A stem's steerer-clamp height, extension length, and angle.
@@ -90,28 +89,15 @@ pub fn features(spec: &StemSpec) -> Features {
     ])
 }
 
-/// A stem as today's assembly code uses it, built from [`features`].
+/// A stem spec wrapper carrying validated clamp height, extension length, and angle.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Stem {
     spec: StemSpec,
-    extension_mate: RigidMate<PartLocal, PartLocal>,
 }
 
 impl Stem {
-    /// `extension_mate` places the bar clamp in the steerer clamp's frame,
-    /// which the spacer slide places on the steerer.
-    pub fn from_spec(spec: StemSpec) -> Self {
-        let f = features(&spec);
-        let steerer_clamp = Transform::<PartLocal, PartLocal>::from_origin_pose(
-            f.get(FeatureName::SteererClampBottom).pose,
-        );
-        let bar_clamp = steerer_clamp
-            .inverse()
-            .apply_pose(f.get(FeatureName::BarClamp).pose);
-        Self {
-            spec,
-            extension_mate: RigidMate::from_origin_pose(bar_clamp),
-        }
+    pub const fn from_spec(spec: StemSpec) -> Self {
+        Self { spec }
     }
 
     pub fn new(clamp_height: Mm, length: Mm, angle: Deg) -> Result<Self, BikeError> {
@@ -129,10 +115,6 @@ impl Stem {
     }
     pub const fn angle(self) -> Deg {
         self.spec.angle
-    }
-
-    pub const fn extension_mate(self) -> RigidMate<PartLocal, PartLocal> {
-        self.extension_mate
     }
 }
 
@@ -155,22 +137,6 @@ mod tests {
         assert!((bar.origin().x().value() - 80.0).abs() < 1e-12);
         assert!((bar.origin().y().value() - 20.0).abs() < 1e-12);
         assert!(bar.heading().deg().value().abs() < 1e-12);
-    }
-
-    #[test]
-    fn extension_mate_keeps_the_steerer_clamp_frame() {
-        // In the steerer clamp's frame `+X` is up the steerer and `+Y` rearward.
-        let mate = Stem::new(
-            Mm::from_const(40.0),
-            Mm::from_const(80.0),
-            Deg::from_const(0.0),
-        )
-        .unwrap()
-        .extension_mate();
-        let bar = mate.transform().pose_in_dst();
-        assert!((bar.origin().x().value() - 20.0).abs() < 1e-12);
-        assert!((bar.origin().y().value() + 80.0).abs() < 1e-12);
-        assert!((bar.heading().deg().value() + 90.0).abs() < 1e-12);
     }
 
     #[test]

@@ -1,5 +1,5 @@
-//! Checks reach and fitting against a brute-force forward oracle and
-//! inverse-then-forward round trips.
+//! Checks reach and fitting against a brute-force forward oracle,
+//! inverse-then-forward round trips, and runtime boundary rejections.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -7,29 +7,29 @@ use proptest::prelude::*;
 
 mod common;
 
-use bikegeo_core::{BrpArcReach, BrpParallelogram, CockpitReach, FramesetReach};
-use bikegeo_core::{BrpPosture, FitOutcome, FitTarget, GripOval};
-use bikegeo_core::{Build, BuildSettings, Frameset};
-use bikegeo_core::{Deg, Mm, SagPct};
-use bikegeo_core::{Fork, Frame, Handlebar, HandlebarSpec, Saddle, Seatpost, Steerer, Stem};
-use bikegeo_core::{Heading, LoadState, PartLocal, PlacedPoint, Point, Vector, World};
+use bikegeo_core::{
+    BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, BrpPosture,
+    CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitOutcome, FitTarget,
+    ForkSpec, Frame, FrameSpec, GripOval, HandRelation, HandlebarSpec, Heading, JointValue, Load,
+    LoadState, Mm, PartLocal, PlacedPoint, SagPct, SeatpostSpec, Steerer, StemSpec, Tree,
+    UpperHeadsetSpec, Vector, WheelSpec, World, assemble_bike, build_bike_tree, fit, fit_frame,
+    place_on_ground,
+};
+
+fn test_frame_spec(reach: f64, stack: f64, hta: f64, sta: f64) -> FrameSpec {
+    FrameSpec::new(common::test_chart(reach, stack, hta, sta)).unwrap()
+}
 
 fn test_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
-    common::frame(common::test_chart(reach, stack, hta, sta))
+    Frame::from_spec(test_frame_spec(reach, stack, hta, sta))
 }
 
-fn test_saddle() -> Saddle {
-    common::sqlab_saddle()
-}
-
-fn test_bar() -> Handlebar {
-    Handlebar::from_spec(
-        HandlebarSpec::new(Vector::<PartLocal>::new(
-            Mm::from_const(-58.2),
-            Mm::from_const(36.7),
-        ))
-        .unwrap(),
-    )
+fn test_bar_spec() -> HandlebarSpec {
+    HandlebarSpec::new(Vector::<PartLocal>::new(
+        Mm::from_const(-58.2),
+        Mm::from_const(36.7),
+    ))
+    .unwrap()
 }
 
 fn test_oval() -> GripOval {
@@ -40,12 +40,12 @@ fn test_oval() -> GripOval {
     }
 }
 
-fn test_stems() -> Vec<Stem> {
+fn test_stems() -> Vec<StemSpec> {
     let mut out = Vec::new();
     for len in [50.0, 70.0, 90.0, 110.0] {
         for ang in [-6.0, 0.0, 6.0, 17.0] {
             out.push(
-                Stem::new(
+                StemSpec::new(
                     Mm::from_const(40.0),
                     Mm::try_new(len).unwrap(),
                     Deg::try_new(ang).unwrap(),
@@ -57,10 +57,82 @@ fn test_stems() -> Vec<Stem> {
     out
 }
 
+fn build_trees_for_stems(
+    frame: FrameSpec,
+    fork: ForkSpec,
+    post: SeatpostSpec,
+    stems: &[StemSpec],
+) -> (Vec<Tree<FeatureKind>>, BikeLoad) {
+    let saddle = common::sqlab_saddle().spec();
+    let bar = test_bar_spec();
+    let upper_headset = UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap();
+    let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
+    let mut trees = Vec::with_capacity(stems.len());
+    let mut load = None;
+    for &stem in stems {
+        let assembled = assemble_bike(&BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.chart().default_lower_cup,
+            upper_headset,
+            fork,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: post,
+            saddle,
+            stem,
+            handlebar: bar,
+        })
+        .unwrap();
+        if load.is_none() {
+            load = Some(assembled.dynamic_load);
+        }
+        trees.push(assembled.tree);
+    }
+    (trees, load.unwrap())
+}
+
+fn solve_clamps_cfg(
+    tree: &Tree<FeatureKind>,
+    load: &BikeLoad,
+    ins: Mm,
+    rail: Mm,
+    spacers: Mm,
+    rail_pitch: Deg,
+) -> Configuration {
+    let probe = Configuration::new(vec![
+        ("seat_insertion".into(), JointValue::Distance(ins)),
+        ("saddle_tilt".into(), JointValue::Angle(Deg::ZERO)),
+        ("rail_offset".into(), JointValue::Distance(rail)),
+        ("stem_spacers".into(), JointValue::Distance(spacers)),
+        ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
+    ])
+    .unwrap();
+    let placed = place_on_ground(tree, &probe, load).unwrap();
+    let rails_heading = placed
+        .feature_pose("saddle", FeatureName::SaddleRails)
+        .unwrap()
+        .heading();
+    let grip_heading = placed
+        .feature_pose("handlebar", FeatureName::HandGrip)
+        .unwrap()
+        .heading();
+    let saddle_tilt = (Heading::new(rail_pitch) - rails_heading).wrapped();
+    let bar_clamp = (Heading::new(Deg::ZERO) - grip_heading).wrapped();
+    Configuration::new(vec![
+        ("seat_insertion".into(), JointValue::Distance(ins)),
+        ("saddle_tilt".into(), JointValue::Angle(saddle_tilt)),
+        ("rail_offset".into(), JointValue::Distance(rail)),
+        ("stem_spacers".into(), JointValue::Distance(spacers)),
+        ("bar_clamp".into(), JointValue::Angle(bar_clamp)),
+    ])
+    .unwrap()
+}
+
 #[test]
 fn brute_force_forward_oracle_matches_exact_reachability() {
-    let frame = test_frame(430.0, 635.0, 68.0, 74.0);
-    let fork = Fork::suspension(
+    let frame = test_frame_spec(430.0, 635.0, 68.0, 74.0);
+    let fork = ForkSpec::suspension(
         Mm::from_const(514.5),
         Mm::from_const(44.0),
         Mm::from_const(110.0),
@@ -68,16 +140,7 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
         Steerer::Tapered,
     )
     .unwrap();
-    let frameset = Frameset::mate(
-        frame,
-        frame.default_lower_cup(),
-        Mm::from_const(6.0),
-        Mm::from_const(30.0),
-        fork,
-        Mm::from_const(372.0),
-    )
-    .unwrap();
-    let post = Seatpost::linkage(
+    let post = SeatpostSpec::linkage(
         Mm::from_const(350.0),
         Mm::from_const(100.0),
         Mm::from_const(260.0),
@@ -87,13 +150,21 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
         Mm::from_const(5.5),
     )
     .unwrap();
-    let saddle = test_saddle();
-    let bar = test_bar();
     let stems = test_stems();
     let oval = test_oval();
+    let (trees, load) = build_trees_for_stems(frame, fork, post, &stems);
 
-    let brp_para = BrpParallelogram::new(&frameset, post, saddle, Deg::from_const(5.0)).unwrap();
-    let cockpit = CockpitReach::new(&frameset, bar, &stems, Mm::from_const(1.0), oval).unwrap();
+    let brp_para =
+        BrpParallelogram::from_tree(&trees[0], &load, Deg::from_const(5.0), None).unwrap();
+    let cockpit = CockpitReach::from_trees(
+        &trees,
+        &load,
+        Heading::new(Deg::ZERO),
+        None,
+        Mm::from_const(1.0),
+        oval,
+    )
+    .unwrap();
 
     // 1. Brute-force BRP grid check: every legal (insertion, rail_offset) is inside
     // BrpParallelogram, and points beyond bounds are outside.
@@ -108,35 +179,22 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                 min_rail.value() + (max_rail.value() - min_rail.value()) * (j as f64) / 6.0,
             )
             .unwrap();
-            let build = Build::assemble(
-                frameset,
-                post,
-                saddle,
-                stems[0],
-                bar,
-                BuildSettings {
-                    insertion: ins,
-                    rail_offset: rail,
-                    dynamic_rail_pitch: Deg::from_const(5.0),
-                    spacers: Mm::from_const(0.0),
-                },
-            )
-            .unwrap();
-            let brp_pt = build.place_dynamic().brp.origin();
+            let cfg = solve_clamps_cfg(&trees[0], &load, ins, rail, Mm::ZERO, Deg::from_const(5.0));
+            let placed = place_on_ground(&trees[0], &cfg, &load).unwrap();
+            let datum = fit_frame(&placed).unwrap();
+            let brp_pt = placed.feature_point("saddle", FeatureName::Brp).unwrap();
+            let brp_offset = datum.offset_to(brp_pt).unwrap().vector();
             assert!(
-                brp_para.contains(brp_pt),
+                brp_para.contains(brp_offset),
                 "legal ({ins}, {rail}) missed parallelogram"
             );
-            let (solved_ins, solved_rail) = brp_para.solve_exact(brp_pt).unwrap();
+            let (solved_ins, solved_rail) = brp_para.solve_exact(brp_offset).unwrap();
             assert!((solved_ins.value() - ins.value()).abs() < 1e-9);
             assert!((solved_rail.value() - rail.value()).abs() < 1e-9);
         }
     }
     let corners = brp_para.corners();
-    let centroid = Point::<World>::new(
-        Mm::try_new(corners.iter().map(|c| c.x().value()).sum::<f64>() / 4.0).unwrap(),
-        Mm::try_new(corners.iter().map(|c| c.y().value()).sum::<f64>() / 4.0).unwrap(),
-    );
+    let centroid = (corners[0] + corners[1] + corners[2] + corners[3]).scale(0.25);
     for c in corners {
         let outside = c + (c - centroid).scale(0.05);
         assert!(
@@ -146,7 +204,7 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     }
 
     // 2. Arc-intersection endpoints match forward BRP height and bound contains().
-    let target_height = centroid.distance_to(Point::origin());
+    let target_height = centroid.norm();
     let BrpArcReach::InRange {
         min_brp_angle,
         max_brp_angle,
@@ -155,162 +213,384 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
         panic!("expected centroid height to be in range");
     };
     for boundary_sa in [min_brp_angle, max_brp_angle] {
-        let pt = BrpPosture::new(target_height, boundary_sa)
+        let offset = BrpPosture::new(target_height, boundary_sa)
             .unwrap()
-            .to_dynamic_point()
-            .point();
+            .offset();
         assert!(
-            brp_para.contains(pt),
+            brp_para.contains(offset),
             "arc boundary {boundary_sa} should be contained"
         );
-        assert!((pt.distance_to(Point::origin()).value() - target_height.value()).abs() < 1e-9);
+        assert!((offset.norm().value() - target_height.value()).abs() < 1e-9);
     }
     let slacker_outside =
         BrpPosture::new(target_height, min_brp_angle.shift(Deg::from_const(-0.01)))
             .unwrap()
-            .to_dynamic_point()
-            .point();
+            .offset();
     let steeper_outside =
         BrpPosture::new(target_height, max_brp_angle.shift(Deg::from_const(0.01)))
             .unwrap()
-            .to_dynamic_point()
-            .point();
+            .offset();
     assert!(!brp_para.contains(slacker_outside));
     assert!(!brp_para.contains(steeper_outside));
 
-    // 3. Brute-force cockpit check: exhaustive stems × 1mm spacers vs CockpitReach::best_setup.
-    for target_grip in [
-        Point::<World>::new(Mm::from_const(450.0), Mm::from_const(740.0)),
-        Point::<World>::new(Mm::from_const(410.0), Mm::from_const(710.0)),
-        Point::<World>::new(Mm::from_const(560.0), Mm::from_const(780.0)),
+    // 3. Brute-force cockpit check: exhaustive stems × 1mm spacers vs CockpitReach::passing_steps / all_steps.
+    for target_grip_offset in [
+        Vector::<World>::new(Mm::from_const(450.0), Mm::from_const(740.0)),
+        Vector::<World>::new(Mm::from_const(410.0), Mm::from_const(710.0)),
+        Vector::<World>::new(Mm::from_const(560.0), Mm::from_const(780.0)),
     ] {
-        let fast = cockpit.best_setup(target_grip);
-        let mut brute_best_r = f64::INFINITY;
-        for &stem in &stems {
+        let all_steps = cockpit.all_steps(target_grip_offset);
+        let passing_steps = cockpit.passing_steps(target_grip_offset);
+        let mut brute_passing: Vec<(usize, i32, f64)> = Vec::new();
+        for (tree_idx, tree) in trees.iter().enumerate() {
             for sp in 0..=30 {
-                let b = Build::assemble(
-                    frameset,
-                    post,
-                    saddle,
-                    stem,
-                    bar,
-                    BuildSettings {
-                        insertion: Mm::from_const(160.0),
-                        rail_offset: Mm::from_const(0.0),
-                        dynamic_rail_pitch: Deg::from_const(5.0),
-                        spacers: Mm::try_new(sp as f64).unwrap(),
-                    },
-                )
-                .unwrap();
-                let grip = b.place_dynamic().hand_grip_point();
-                let r = oval
-                    .normalized_radius(PlacedPoint::new(target_grip, LoadState::Dynamic), grip)
+                let cfg = solve_clamps_cfg(
+                    tree,
+                    &load,
+                    Mm::from_const(160.0),
+                    Mm::ZERO,
+                    Mm::try_new(sp as f64).unwrap(),
+                    Deg::from_const(5.0),
+                );
+                let placed = place_on_ground(tree, &cfg, &load).unwrap();
+                let datum = fit_frame(&placed).unwrap();
+                let grip_pt = placed
+                    .feature_point("handlebar", FeatureName::HandGrip)
                     .unwrap();
-                if r < brute_best_r {
-                    brute_best_r = r;
+                let grip_offset = datum.offset_to(grip_pt).unwrap().vector();
+                let r = oval.normalized_radius_offset(target_grip_offset, grip_offset);
+                let step = all_steps
+                    .iter()
+                    .find(|s| {
+                        s.tree_index == tree_idx && (s.spacers.value() - sp as f64).abs() < 1e-9
+                    })
+                    .unwrap();
+                assert!(
+                    (step.grip_oval_r - r).abs() < 1e-9,
+                    "step ({tree_idx}, {sp}) r={} vs brute {r}",
+                    step.grip_oval_r
+                );
+                if r <= 1.0 + bikegeo_core::FIT_BOUND_TOL_MM {
+                    brute_passing.push((tree_idx, sp, r));
                 }
             }
         }
-        assert!(
-            (fast.grip_oval_r - brute_best_r).abs() < 1e-9,
-            "best_setup r={} vs brute {}",
-            fast.grip_oval_r,
-            brute_best_r
+        assert_eq!(passing_steps.len(), brute_passing.len());
+        assert_eq!(
+            cockpit.hand_reachable(target_grip_offset),
+            !brute_passing.is_empty()
         );
     }
 }
 
 #[test]
 fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
-    let frame = test_frame(440.0, 625.0, 69.0, 73.0);
-    let fork = Fork::rigid(
+    let frame = test_frame_spec(440.0, 625.0, 69.0, 73.0);
+    let fork = ForkSpec::rigid(
         Mm::from_const(490.0),
         Mm::from_const(47.0),
         Steerer::Tapered,
     )
     .unwrap();
-    let frameset = Frameset::mate(
-        frame,
-        frame.default_lower_cup(),
-        Mm::from_const(6.0),
-        Mm::from_const(30.0),
-        fork,
-        Mm::from_const(372.0),
-    )
-    .unwrap();
-    let post = Seatpost::rigid(
+    let post = SeatpostSpec::rigid(
         Mm::from_const(380.0),
         Mm::from_const(100.0),
         Mm::from_const(280.0),
-        Mm::from_const(0.0),
+        Mm::ZERO,
         Mm::from_const(42.0),
     )
     .unwrap();
-    let saddle = test_saddle();
-    let bar = test_bar();
-    let stems = vec![
-        Stem::new(
-            Mm::from_const(40.0),
-            Mm::from_const(80.0),
-            Deg::from_const(0.0),
-        )
-        .unwrap(),
-    ];
+    let stem = StemSpec::new(Mm::from_const(40.0), Mm::from_const(80.0), Deg::ZERO).unwrap();
     let oval = test_oval();
-    let reach = FramesetReach::new(
-        frameset,
-        post,
-        saddle,
-        Deg::from_const(5.0),
-        bar,
-        &stems,
-        Mm::from_const(1.0),
-        oval,
-    )
-    .unwrap();
+    let (trees, load) = build_trees_for_stems(frame, fork, post, &[stem]);
+    let tree = &trees[0];
 
     // Place a known reachable build at 160 mm insertion, 0 mm rail, 0 mm spacers.
-    // Since spacers >= 0 only move the grip up-and-rearward, putting the target grip
-    // +9.5 mm forward puts it near the oval's front edge: FixedHands stays Reachable
-    // when BRP shifts forward (+0.4°), while CoupledToBrp pulls the target grip out
-    // past the oval's front limit -> HandsOutOfRange.
-    let build0 = Build::assemble(
-        frameset,
-        post,
-        saddle,
-        stems[0],
-        bar,
-        BuildSettings {
-            insertion: Mm::from_const(160.0),
-            rail_offset: Mm::from_const(0.0),
-            dynamic_rail_pitch: Deg::from_const(5.0),
-            spacers: Mm::from_const(0.0),
-        },
-    )
-    .unwrap()
-    .place_dynamic();
-    let brp0 = build0.brp_point();
+    let cfg0 = solve_clamps_cfg(
+        tree,
+        &load,
+        Mm::from_const(160.0),
+        Mm::ZERO,
+        Mm::ZERO,
+        Deg::from_const(5.0),
+    );
+    let placed0 = place_on_ground(tree, &cfg0, &load).unwrap();
+    let datum0 = fit_frame(&placed0).unwrap();
+    let brp0 = placed0.feature_point("saddle", FeatureName::Brp).unwrap();
+    let grip0 = placed0
+        .feature_point("handlebar", FeatureName::HandGrip)
+        .unwrap();
     let grip_edge = PlacedPoint::new(
-        build0.hand_grip.origin() + Vector::new(Mm::from_const(9.5), Mm::from_const(0.0)),
+        grip0.point() + Vector::new(Mm::from_const(9.5), Mm::ZERO),
         LoadState::Dynamic,
     );
 
-    let coupled = FitTarget::coupled_from_points(brp0, grip_edge)
+    let coupled = FitTarget::coupled_from_points(datum0, brp0, grip_edge)
         .unwrap()
         .shift_brp_angle(Deg::from_const(0.4));
-    let fixed = FitTarget::fixed_from_points(brp0, grip_edge)
+    let fixed = FitTarget::fixed_from_points(datum0, brp0, grip_edge)
         .unwrap()
         .shift_brp_angle(Deg::from_const(0.4));
 
+    let make_goals = |target| FitGoals {
+        load_state: LoadState::Dynamic,
+        target,
+        rail_pitch: Deg::from_const(5.0),
+        bar_heading: Heading::new(Deg::ZERO),
+        grip_oval: oval,
+        spacer_step: Mm::from_const(1.0),
+        eccentric_bb_step: None,
+    };
+
     assert!(matches!(
-        reach.evaluate(fixed),
+        fit(tree, &load, &make_goals(fixed)).unwrap(),
         FitOutcome::Reachable { .. }
     ));
     assert!(matches!(
-        reach.evaluate(coupled),
+        fit(tree, &load, &make_goals(coupled)).unwrap(),
         FitOutcome::HandsOutOfRange { .. }
     ));
 }
+
+#[test]
+fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
+    let frame = test_frame(430.0, 635.0, 68.0, 74.0);
+    let fork = ForkSpec::rigid(
+        Mm::from_const(490.0),
+        Mm::from_const(44.0),
+        Steerer::Tapered,
+    )
+    .unwrap();
+    let post = SeatpostSpec::rigid(
+        Mm::from_const(380.0),
+        Mm::from_const(100.0),
+        Mm::from_const(280.0),
+        Mm::ZERO,
+        Mm::from_const(42.0),
+    )
+    .unwrap();
+    let stem = StemSpec::new(
+        Mm::from_const(40.0),
+        Mm::from_const(80.0),
+        Deg::from_const(6.0),
+    )
+    .unwrap();
+    let (trees, dyn_load) = build_trees_for_stems(frame.spec(), fork, post, &[stem]);
+    let tree = &trees[0];
+
+    let target = FitTarget {
+        brp: BrpPosture::new(Mm::from_const(750.0), BrpAngle::try_new(74.0).unwrap()).unwrap(),
+        hands: HandRelation::CoupledToBrp {
+            distance: Mm::from_const(650.0),
+            elevation_angle: Deg::from_const(2.0),
+        },
+    };
+    let valid_goals = FitGoals {
+        load_state: LoadState::Dynamic,
+        target,
+        rail_pitch: Deg::from_const(5.0),
+        bar_heading: Heading::new(Deg::ZERO),
+        grip_oval: test_oval(),
+        spacer_step: Mm::from_const(1.0),
+        eccentric_bb_step: None,
+    };
+
+    // LoadStateMismatch on fit, BrpParallelogram::from_tree, CockpitReach::from_trees
+    assert!(matches!(
+        fit(tree, &BikeLoad::Static, &valid_goals).unwrap_err(),
+        BikeError::LoadStateMismatch { .. }
+    ));
+    let static_goals = FitGoals {
+        load_state: LoadState::Static,
+        ..valid_goals
+    };
+    assert!(matches!(
+        fit(tree, &dyn_load, &static_goals).unwrap_err(),
+        BikeError::LoadStateMismatch { .. }
+    ));
+    assert!(matches!(
+        BrpParallelogram::from_tree(tree, &BikeLoad::Static, Deg::from_const(5.0), None)
+            .unwrap_err(),
+        BikeError::LoadStateMismatch { .. }
+    ));
+    assert!(matches!(
+        CockpitReach::from_trees(
+            &trees,
+            &BikeLoad::Static,
+            Heading::new(Deg::ZERO),
+            None,
+            Mm::from_const(1.0),
+            test_oval(),
+        )
+        .unwrap_err(),
+        BikeError::LoadStateMismatch { .. }
+    ));
+
+    // Non-positive spacer_step & non-positive GripOval semi-axes
+    let bad_step = FitGoals {
+        spacer_step: Mm::ZERO,
+        ..valid_goals
+    };
+    assert!(matches!(
+        fit(tree, &dyn_load, &bad_step).unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+    let bad_oval = GripOval {
+        semi_minor: Mm::ZERO,
+        ..test_oval()
+    };
+    assert!(matches!(
+        fit(
+            tree,
+            &dyn_load,
+            &FitGoals {
+                grip_oval: bad_oval,
+                ..valid_goals
+            }
+        )
+        .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+    assert!(matches!(
+        CockpitReach::from_trees(
+            &[],
+            &dyn_load,
+            Heading::new(Deg::ZERO),
+            None,
+            Mm::from_const(1.0),
+            test_oval(),
+        )
+        .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+
+    // Parallel seat axis and rail pitch rejected cleanly
+    let probe_cfg = solve_clamps_cfg(
+        tree,
+        &dyn_load,
+        Mm::from_const(150.0),
+        Mm::ZERO,
+        Mm::ZERO,
+        Deg::from_const(5.0),
+    );
+    let probe_placed = place_on_ground(tree, &probe_cfg, &dyn_load).unwrap();
+    let parallel_rail_pitch = Deg::from_const(180.0)
+        .checked_sub(
+            bikegeo_core::handling_metrics(&probe_placed)
+                .unwrap()
+                .leveled_sta,
+        )
+        .unwrap();
+    assert!(matches!(
+        BrpParallelogram::from_tree(tree, &dyn_load, parallel_rail_pitch, None).unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+
+    // Missing or extra active joints on eccentric/partial trees
+    let ebb_assembled = assemble_bike(&BikeParts {
+        frame: frame.spec(),
+        bottom_bracket: BottomBracketSpec::eccentric(
+            Mm::from_const(8.5),
+            Deg::from_const(-30.0),
+            Deg::from_const(30.0),
+        )
+        .unwrap(),
+        lower_cup: frame.default_lower_cup().spec(),
+        upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
+        fork,
+        rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+        front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+        seatpost: post,
+        saddle: common::sqlab_saddle().spec(),
+        stem,
+        handlebar: test_bar_spec(),
+    })
+    .unwrap();
+    // EBB tree missing eccentric_bb_step
+    assert!(matches!(
+        fit(
+            &ebb_assembled.tree,
+            &ebb_assembled.dynamic_load,
+            &valid_goals
+        )
+        .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+    // EBB tree with non-positive eccentric_bb_step
+    assert!(matches!(
+        fit(
+            &ebb_assembled.tree,
+            &ebb_assembled.dynamic_load,
+            &FitGoals {
+                eccentric_bb_step: Some(Deg::ZERO),
+                ..valid_goals
+            }
+        )
+        .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+    // EBB BrpParallelogram without bb_angle / concentric with bb_angle
+    assert!(matches!(
+        BrpParallelogram::from_tree(
+            &ebb_assembled.tree,
+            &ebb_assembled.dynamic_load,
+            Deg::from_const(5.0),
+            None,
+        )
+        .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+    assert!(matches!(
+        BrpParallelogram::from_tree(tree, &dyn_load, Deg::from_const(5.0), Some(Deg::ZERO))
+            .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+
+    // Tree missing cockpit joints rejected by fit() and CockpitReach::from_trees()
+    let rear_only = bikegeo_core::assemble_rear_frameset(&bikegeo_core::RearFramesetParts {
+        frame: frame.spec(),
+        bottom_bracket: BottomBracketSpec::concentric(),
+        lower_cup: frame.default_lower_cup().spec(),
+        fork,
+        rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+        front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+        seatpost: post,
+        saddle: common::sqlab_saddle().spec(),
+    })
+    .unwrap();
+    assert!(matches!(
+        fit(&rear_only.tree, &rear_only.dynamic_load, &valid_goals).unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+    assert!(matches!(
+        CockpitReach::from_trees(
+            &[rear_only.tree],
+            &rear_only.dynamic_load,
+            Heading::new(Deg::ZERO),
+            None,
+            Mm::from_const(1.0),
+            test_oval(),
+        )
+        .unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+
+    // Minimal incomplete tree rejected
+    let tiny = build_bike_tree(
+        vec![
+            bikegeo_core::PartLink::new("frame", bikegeo_core::frame_features(&frame.spec()))
+                .unwrap(),
+        ],
+        vec![],
+    )
+    .unwrap();
+    assert!(matches!(
+        fit(&tiny, &BikeLoad::Dynamic(Load::default()), &valid_goals).unwrap_err(),
+        BikeError::InvalidInput(_)
+    ));
+}
+
+use bikegeo_core::BrpAngle;
 
 proptest! {
     #[test]
@@ -324,23 +604,15 @@ proptest! {
         spacers in 0_u32..=30_u32,
         stem_idx in 0_usize..16_usize,
     ) {
-        let frame = test_frame(reach, stack, hta, sta);
-        let fork = Fork::suspension(
+        let frame = test_frame_spec(reach, stack, hta, sta);
+        let fork = ForkSpec::suspension(
             Mm::from_const(514.5),
             Mm::from_const(44.0),
             Mm::from_const(110.0),
             SagPct::new(15.0).unwrap(),
             Steerer::Tapered,
         ).unwrap();
-        let frameset = Frameset::mate(
-            frame,
-            frame.default_lower_cup(),
-            Mm::from_const(6.0),
-            Mm::from_const(30.0),
-            fork,
-            Mm::from_const(372.0),
-        ).unwrap();
-        let post = Seatpost::linkage(
+        let post = SeatpostSpec::linkage(
             Mm::from_const(350.0),
             Mm::from_const(100.0),
             Mm::from_const(260.0),
@@ -349,77 +621,82 @@ proptest! {
             Mm::from_const(-4.3),
             Mm::from_const(5.5),
         ).unwrap();
-        let saddle = test_saddle();
-        let bar = test_bar();
         let stems = test_stems();
         let oval = test_oval();
+        let (trees, load) = build_trees_for_stems(frame, fork, post, &[stems[stem_idx]]);
+        let tree = &trees[0];
 
-        let source_build = Build::assemble(
-            frameset,
-            post,
-            saddle,
-            stems[stem_idx],
-            bar,
-            BuildSettings {
-                insertion: Mm::try_new(insertion).unwrap(),
-                rail_offset: Mm::try_new(rail_offset).unwrap(),
-                dynamic_rail_pitch: Deg::from_const(5.0),
-                spacers: Mm::try_new(spacers as f64).unwrap(),
-            },
-        ).unwrap().place_dynamic();
-
-        let target = FitTarget::coupled_from_points(
-            source_build.brp_point(),
-            source_build.hand_grip_point(),
-        )
-        .unwrap();
-
-        let fs_reach = FramesetReach::new(
-            frameset,
-            post,
-            saddle,
+        let cfg = solve_clamps_cfg(
+            tree,
+            &load,
+            Mm::try_new(insertion).unwrap(),
+            Mm::try_new(rail_offset).unwrap(),
+            Mm::try_new(spacers as f64).unwrap(),
             Deg::from_const(5.0),
-            bar,
-            &stems,
-            Mm::from_const(1.0),
-            oval,
-        ).unwrap();
+        );
+        let source_placed = place_on_ground(tree, &cfg, &load).unwrap();
+        let source_datum = fit_frame(&source_placed).unwrap();
+        let source_brp = source_placed.feature_point("saddle", FeatureName::Brp).unwrap();
+        let source_grip = source_placed
+            .feature_point("handlebar", FeatureName::HandGrip)
+            .unwrap();
+        let target = FitTarget::coupled_from_points(source_datum, source_brp, source_grip).unwrap();
 
-        match fs_reach.evaluate(target) {
-            FitOutcome::Reachable {
-                insertion: solved_ins,
-                rail_offset: solved_rail,
-                spacers: solved_sp,
-                stem_length,
-                stem_angle,
-                grip_oval_r,
-            } => {
-                let rebuilt = Build::assemble(
-                    frameset,
-                    post,
-                    saddle,
-                    Stem::new(Mm::from_const(40.0), stem_length, stem_angle).unwrap(),
-                    bar,
-                    BuildSettings {
-                        insertion: solved_ins,
-                        rail_offset: solved_rail,
-                        dynamic_rail_pitch: Deg::from_const(5.0),
-                        spacers: solved_sp,
-                    },
-                ).unwrap().place_dynamic();
-                prop_assert!(
-                    rebuilt
-                        .brp
-                        .origin()
-                        .distance_to(target.brp_point().point())
-                        .value()
-                        < 1e-9
-                );
-                let actual_r = oval
-                    .normalized_radius(target.grip_point(), rebuilt.hand_grip_point())
-                    .unwrap();
-                prop_assert!((actual_r - grip_oval_r).abs() < 1e-9);
-                prop_assert!(actual_r <= 1e-9);
+        let goals = FitGoals {
+            load_state: LoadState::Dynamic,
+            target,
+            rail_pitch: Deg::from_const(5.0),
+            bar_heading: Heading::new(Deg::ZERO),
+            grip_oval: oval,
+            spacer_step: Mm::from_const(1.0),
+            eccentric_bb_step: None,
+        };
+
+        match fit(tree, &load, &goals).unwrap() {
+            FitOutcome::Reachable { setups } => {
+                prop_assert!(!setups.is_empty());
+                let mut hit_exact_zero = false;
+                for setup in &setups {
+                    let rebuilt = place_on_ground(tree, &setup.configuration, &load).unwrap();
+                    let rebuilt_datum = fit_frame(&rebuilt).unwrap();
+                    let rebuilt_brp = rebuilt.feature_point("saddle", FeatureName::Brp).unwrap();
+                    let rebuilt_grip = rebuilt
+                        .feature_point("handlebar", FeatureName::HandGrip)
+                        .unwrap();
+
+                    prop_assert!(
+                        rebuilt_brp
+                            .point()
+                            .distance_to(target.brp_in_world(rebuilt_datum).point())
+                            .value()
+                            < 1e-9
+                    );
+                    prop_assert!(
+                        rebuilt_brp
+                            .point()
+                            .distance_to(setup.measurements.placed_brp.point())
+                            .value()
+                            < 1e-9
+                    );
+                    prop_assert!(
+                        rebuilt_grip
+                            .point()
+                            .distance_to(setup.measurements.placed_grip.point())
+                            .value()
+                            < 1e-9
+                    );
+
+                    let actual_r = oval.normalized_radius_offset(
+                        target.grip_offset(),
+                        rebuilt_datum.offset_to(rebuilt_grip).unwrap().vector(),
+                    );
+                    prop_assert!((actual_r - setup.measurements.grip_oval_r).abs() < 1e-9);
+                    prop_assert!(actual_r <= 1.0 + bikegeo_core::FIT_BOUND_TOL_MM);
+                    if actual_r <= 1e-9 {
+                        hit_exact_zero = true;
+                    }
+                }
+                prop_assert!(hit_exact_zero, "expected exact source spacer step to hit r <= 1e-9");
             }
             other => prop_assert!(false, "expected Reachable, got {other:?}"),
         }

@@ -2,11 +2,9 @@
 
 use std::path::Path;
 
-use bikegeo_core::FeatureName;
-use bikegeo_core::Frameset;
-use bikegeo_core::FramesetReach;
-
-use bikegeo_core::BikeLoad;
+use bikegeo_core::{
+    BikeLoad, BikeParts, BrpParallelogram, CockpitReach, FeatureName, Point, assemble_bike,
+};
 use bikegeo_core::{
     BottomBracketSpec, Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec,
     bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
@@ -90,46 +88,84 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     ];
 
     let anchor_target = session.coupled_anchor;
-    let brp_height = anchor_target.brp().height;
+    let brp_height = anchor_target.brp.height;
+    let upper_headset =
+        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
 
     let mut frame_overlays = Vec::new();
     for (idx, &(label, frame_id, size, fork_id, show_tubes)) in specs.iter().enumerate() {
         let frame = catalog.frame(frame_id, size).unwrap();
         let fork = catalog.fork(fork_id).unwrap();
-        let fs = Frameset::mate(
-            frame,
-            frame.default_lower_cup(),
-            catalog.defaults.upper_stack,
-            catalog.defaults.max_spacers,
-            fork,
-            catalog.defaults.wheel_radius,
+        let mut trees = Vec::with_capacity(catalog.stems.len());
+        let mut dynamic_load = None;
+        for stem in &catalog.stems {
+            let assembled = assemble_bike(&BikeParts {
+                frame: frame.spec(),
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: frame.default_lower_cup().spec(),
+                upper_headset,
+                fork: fork.spec(),
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: stock_post.spec(),
+                saddle: catalog.saddle.spec(),
+                stem: stem.spec(),
+                handlebar: session.handlebar.spec(),
+            })
+            .unwrap();
+            if dynamic_load.is_none() {
+                dynamic_load = Some(assembled.dynamic_load);
+            }
+            trees.push(assembled.tree);
+        }
+        let dynamic_load = dynamic_load.unwrap();
+        let brp = BrpParallelogram::from_tree(
+            &trees[0],
+            &dynamic_load,
+            catalog.defaults.dynamic_rail_pitch,
+            None,
         )
         .unwrap();
-        let reach = FramesetReach::new(
-            fs,
-            stock_post,
-            catalog.saddle,
-            catalog.defaults.dynamic_rail_pitch,
-            session.handlebar,
-            &catalog.stems,
+        let cockpit = CockpitReach::from_trees(
+            &trees,
+            &dynamic_load,
+            Heading::new(Deg::ZERO),
+            None,
             catalog.defaults.spacer_step,
             rider_fit.grip_oval,
         )
         .unwrap();
-        let brp_arc = reach.brp().intersect_height(brp_height);
-        let stem_segments = reach
-            .cockpit()
+        let brp_arc = brp.intersect_height(brp_height);
+        let stem_segments = cockpit
             .stem_segments()
             .into_iter()
-            .map(|(_, a, b)| (a, b))
+            .map(|(_, a, b)| (Point::origin() + a, Point::origin() + b))
             .collect();
+        let anchor_tubes = if show_tubes {
+            let cfg = Configuration::new(vec![
+                (
+                    "seat_insertion".into(),
+                    JointValue::Distance(trees[0].slide_limits("seat_insertion").unwrap().0),
+                ),
+                ("saddle_tilt".into(), JointValue::Angle(Deg::ZERO)),
+                ("rail_offset".into(), JointValue::Distance(Mm::ZERO)),
+                ("stem_spacers".into(), JointValue::Distance(Mm::ZERO)),
+                ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
+            ])
+            .unwrap();
+            let placed = place_on_ground(&trees[0], &cfg, &dynamic_load).unwrap();
+            Some(FrameOverlay::tubes_from_placement(&placed).unwrap())
+        } else {
+            None
+        };
         frame_overlays.push(FrameOverlay {
             label: label.to_string(),
             color_index: idx,
-            brp_corners: reach.brp().corners(),
+            brp_corners: brp.corners().map(|v| Point::origin() + v),
             brp_arc,
             stem_segments,
-            anchor_tubes: show_tubes.then(|| FrameOverlay::tubes_from_frameset(&fs)),
+            anchor_tubes,
         });
     }
 
@@ -154,19 +190,19 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         landmarks: vec![
             LandmarkMarker {
                 label: "460mm balanced".into(),
-                point: p460.brp_point().point(),
-                brp_angle: p460.brp().brp_angle,
+                point: Point::origin() + p460.brp_offset(),
+                brp_angle: p460.brp.brp_angle,
             },
             LandmarkMarker {
                 label: "455mm trial".into(),
-                point: p455.brp_point().point(),
-                brp_angle: p455.brp().brp_angle,
+                point: Point::origin() + p455.brp_offset(),
+                brp_angle: p455.brp.brp_angle,
             },
         ],
         uncertainty_center: session.dynamic_brp.point(),
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
-        target_grip: anchor_target.grip_point().point(),
+        target_grip: Point::origin() + anchor_target.grip_offset(),
         grip_oval: rider_fit.grip_oval,
     };
 
@@ -201,15 +237,14 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
             SagCurve::sweep(
                 label,
                 idx,
-                frame,
-                frame.default_lower_cup(),
-                catalog.defaults.upper_stack,
-                catalog.defaults.max_spacers,
+                frame.spec(),
+                BottomBracketSpec::concentric(),
+                frame.default_lower_cup().spec(),
                 Mm::from_const(44.0),
                 Steerer::Tapered,
                 catalog.defaults.wheel_radius,
-                stock_post,
-                catalog.saddle,
+                stock_post.spec(),
+                catalog.saddle.spec(),
                 catalog.defaults.dynamic_rail_pitch,
                 brp_height,
                 &a2c_samples,
@@ -222,7 +257,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         brp_height,
         a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
-        target_angle_band: (p460.brp().brp_angle, p455.brp().brp_angle),
+        target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
         curves,
         fork_markers: vec![
             ForkMarker {

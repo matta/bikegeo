@@ -1,0 +1,11 @@
+[package]
+name = "analysis"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bikegeo-core = { path = "../bikegeo-core" }
+thiserror.workspace = true
+
+[lints]
+workspace = true

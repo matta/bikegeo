@@ -12,8 +12,7 @@
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose, deflection_over_span, right_triangle_leg};
-use crate::mates::RigidMate;
+use crate::geometry::{Heading, Point, Pose, deflection_over_span, right_triangle_leg};
 use crate::parts::lower_cup::{LowerCup, LowerCupSpec, check_shis};
 pub use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 use crate::units::{Deg, Mm};
@@ -274,32 +273,15 @@ pub fn features(spec: &FrameSpec) -> Features {
     ])
 }
 
-/// A frame as today's assembly code uses it, built from [`features`].
+/// A frame spec wrapper carrying validated chart dimensions.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Frame {
     spec: FrameSpec,
-    allowed_insertion: (Mm, Mm),
-    rear_axle: Point<PartLocal>,
-    seat_axis: Pose<PartLocal>,
-    steerer_mate: RigidMate<PartLocal, PartLocal>,
-    lower_headset_mate: RigidMate<PartLocal, PartLocal>,
-    collar_mate: RigidMate<PartLocal, PartLocal>,
 }
 
 impl Frame {
     pub fn from_spec(spec: FrameSpec) -> Self {
-        let f = features(&spec);
-        Self {
-            spec,
-            allowed_insertion: spec.allowed_insertion(),
-            rear_axle: f.get(FeatureName::RearAxle).pose.origin(),
-            seat_axis: f.get(FeatureName::SeatTubeAxis).pose,
-            steerer_mate: RigidMate::from_origin_pose(f.get(FeatureName::HeadTubeTop).pose),
-            lower_headset_mate: RigidMate::from_origin_pose(
-                f.get(FeatureName::HeadTubeBottom).pose,
-            ),
-            collar_mate: RigidMate::from_origin_pose(f.get(FeatureName::Collar).pose),
-        }
+        Self { spec }
     }
 
     pub const fn spec(&self) -> FrameSpec {
@@ -311,32 +293,8 @@ impl Frame {
     pub fn default_lower_cup(&self) -> LowerCup {
         LowerCup::from_spec(self.spec.chart.default_lower_cup)
     }
-    pub const fn allowed_insertion(&self) -> (Mm, Mm) {
-        self.allowed_insertion
-    }
-    pub const fn rear_axle(&self) -> Point<PartLocal> {
-        self.rear_axle
-    }
-    pub const fn seat_axis(&self) -> Pose<PartLocal> {
-        self.seat_axis
-    }
-    pub fn seat_tube_top(&self) -> Point<PartLocal> {
-        self.collar_mate.transform().pose_in_dst().origin()
-    }
-    pub fn head_tube_top(&self) -> Pose<PartLocal> {
-        self.steerer_mate.transform().pose_in_dst()
-    }
-    pub fn head_tube_bottom(&self) -> Pose<PartLocal> {
-        self.lower_headset_mate.transform().pose_in_dst()
-    }
-    pub const fn steerer_mate(&self) -> RigidMate<PartLocal, PartLocal> {
-        self.steerer_mate
-    }
-    pub const fn lower_headset_mate(&self) -> RigidMate<PartLocal, PartLocal> {
-        self.lower_headset_mate
-    }
-    pub const fn collar_mate(&self) -> RigidMate<PartLocal, PartLocal> {
-        self.collar_mate
+    pub fn allowed_insertion(&self) -> (Mm, Mm) {
+        self.spec.allowed_insertion()
     }
 }
 

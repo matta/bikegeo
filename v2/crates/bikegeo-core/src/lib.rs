@@ -12,25 +12,18 @@
 //! 4. `standards`
 //! 5. `geometry` (bike world space, [`PlacedPoint`], [`PlacedVector`], and re-exports from `kinematics`)
 //! 6. `features`
-//! 7. `mates`
-//! 8. `parts`
-//! 9. `assembly` (bike mating and assembly rules on top of `kinematics`)
-//! 10. `fit`
-//! 11. `bike`
-//! 12. `reach`
-//! 13. `scene`
-//!
-//! The planned next-phase architecture (parts with features, assemblies, placements) is in
-//! `docs/V2_CHARTER.md` section 6.
+//! 7. `parts`
+//! 8. `assembly` (bike mating and assembly rules on top of `kinematics`)
+//! 9. `reach` (tree-derived exact 2D reachability geometry)
+//! 10. `fit` (spindle-relative fit targets and tree-based inverse kinematics)
+//! 11. `scene`
 
 mod assembly;
-mod bike;
 mod error;
 mod features;
 mod fit;
 mod geometry;
 mod load_state;
-mod mates;
 mod parts;
 mod reach;
 mod scene;
@@ -38,26 +31,26 @@ mod standards;
 mod units;
 
 pub use assembly::{
-    BikeLoad, Connection, FeatureAttachment, FitFrame, GroundPlacement, PartLink, build_bike_tree,
-    feature_frame_name, fit_frame, place_on_ground, transfer, transfer_vector,
-};
-pub use bike::{
-    Build, BuildPlacement, BuildSettings, Frameset, FramesetPlacement, FrontAssembly,
-    FrontPlacement, RearAssembly, RearPlacement,
+    AssembledBike, BikeLoad, BikeParts, Connection, FeatureAttachment, FitFrame, GroundPlacement,
+    HandlingMetrics, PartLink, RearFramesetParts, assemble_bike, assemble_rear_frameset,
+    build_bike_tree, feature_frame_name, fit_frame, handling_metrics, place_on_ground, transfer,
+    transfer_vector,
 };
 pub use error::BikeError;
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
-pub use fit::{BrpPosture, FitOutcome, FitTarget, GripOval, HandRelation};
+pub use fit::{
+    BrpPosture, FitGoals, FitOutcome, FitSetup, FitTarget, HandRelation, JointMargin,
+    SetupMeasurements, fit,
+};
 pub use geometry::{
     Heading, PartLocal, PlacedPoint, PlacedVector, Point, Pose, Rotation, Transform, Vector, World,
     deflection_over_span, right_triangle_leg,
 };
 pub use kinematics::{
     Attachment, Configuration, Joint, JointMotion, JointRole, JointValue, KinematicsError, Link,
-    Load, Placement, Tree, build_tree, export_urdf, place, urdf_frame_link_name,
+    Load, Placement, SlideDirection, Tree, build_tree, export_urdf, place, urdf_frame_link_name,
 };
 pub use load_state::LoadState;
-pub use mates::{BoundedSlide, LoadDeflection, RigidMate, level_axles};
 pub use parts::{
     BottomBracketSpec, Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar,
     HandlebarSpec, LowerBore, LowerCup, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle,
@@ -69,7 +62,7 @@ pub use parts::{
     seatpost_shaft_features, stem_features, upper_headset_features, wheel_features,
 };
 pub use reach::{
-    BrpArcReach, BrpParallelogram, CockpitReach, CockpitSolution, FIT_BOUND_TOL_MM, FramesetReach,
+    BrpArcReach, BrpParallelogram, CockpitReach, CockpitStep, FIT_BOUND_TOL_MM, GripOval,
 };
 pub use scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSample,

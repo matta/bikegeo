@@ -13,8 +13,7 @@
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector};
-use crate::mates::LoadDeflection;
+use crate::geometry::{Heading, PartLocal, Point, Pose, Vector};
 use crate::units::{Deg, Mm};
 
 /// How a linkage post's cradle moves from static to seated.
@@ -261,34 +260,15 @@ pub fn clamp_head_features(spec: &SeatpostSpec) -> Features {
     ])
 }
 
-/// A seatpost as today's assembly code uses it, built from [`features`].
+/// A seatpost spec wrapper carrying validated dimensions.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Seatpost {
     spec: SeatpostSpec,
-    cradle_deflection: LoadDeflection<PartLocal, PartLocal>,
 }
 
 impl Seatpost {
-    /// `cradle_deflection` is in the shaft bottom's frame (`+X` up the shaft,
-    /// `+Y` rearward), which the insertion slide places at the collar.
-    pub fn from_spec(spec: SeatpostSpec) -> Self {
-        let f = features(&spec);
-        let shaft_bottom = Transform::<PartLocal, PartLocal>::from_origin_pose(
-            f.get(FeatureName::SeatpostShaftBottom).pose,
-        );
-        let cradle = shaft_bottom
-            .inverse()
-            .apply_point(f.get(FeatureName::SeatpostCradle).pose.origin());
-        let cradle_deflection = match spec.sag {
-            None => LoadDeflection::rigid(cradle),
-            Some(s) => {
-                LoadDeflection::translate(cradle, cradle + Vector::new(s.along_shaft, s.rearward))
-            }
-        };
-        Self {
-            spec,
-            cradle_deflection,
-        }
+    pub const fn from_spec(spec: SeatpostSpec) -> Self {
+        Self { spec }
     }
 
     pub fn rigid(
@@ -339,15 +319,11 @@ impl Seatpost {
     pub const fn rail_clamp_length(self) -> Mm {
         self.spec.rail_clamp_length
     }
-    pub const fn cradle_deflection(self) -> LoadDeflection<PartLocal, PartLocal> {
-        self.cradle_deflection
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::load_state::LoadState;
 
     fn shockstop(along: f64, rearward: f64) -> SeatpostSpec {
         SeatpostSpec::linkage(
@@ -384,12 +360,15 @@ mod tests {
     }
 
     #[test]
-    fn seated_cradle_moves_by_the_sag_step() {
-        let post = Seatpost::from_spec(shockstop(-4.3, 5.5));
-        // In the shaft bottom's frame: `+X` up the shaft, `+Y` rearward.
-        let seated = post.cradle_deflection().origin(LoadState::Dynamic);
-        assert!((seated.x().value() - (350.0 - 4.3)).abs() < 1e-12);
-        assert!((seated.y().value() - (7.0 + 5.5)).abs() < 1e-12);
+    fn linkage_sag_distance_and_slider_pose_match_deflection_vector() {
+        let spec = shockstop(-4.3, 5.5);
+        let shaft = shaft_features(&spec).unwrap();
+        let cradle = cradle_features(&spec).unwrap();
+        let base = shaft.get(FeatureName::SeatpostLinkageBase).pose;
+        let slider = cradle.get(FeatureName::SeatpostLinkageSlider).pose;
+        assert_eq!(base.heading(), slider.heading());
+        let expected_step = (-4.3_f64).hypot(5.5);
+        assert!((spec.sag_distance().unwrap().value() - expected_step).abs() < 1e-12);
         let rigid = Seatpost::rigid(
             Mm::from_const(380.0),
             Mm::from_const(100.0),
@@ -398,10 +377,7 @@ mod tests {
             Mm::from_const(42.0),
         )
         .unwrap();
-        assert_eq!(
-            rigid.cradle_deflection().origin(LoadState::Dynamic),
-            rigid.cradle_deflection().origin(LoadState::Static)
-        );
+        assert_eq!(rigid.spec().sag_distance(), None);
     }
 
     #[test]

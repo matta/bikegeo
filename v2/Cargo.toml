@@ -2,6 +2,7 @@
 members = [
     "crates/kinematics",
     "crates/bikegeo-core",
+    "crates/analysis",
     "crates/bikegeo-data",
     "crates/bikegeo-svg",
     "crates/bikegeo-cli",

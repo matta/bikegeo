@@ -16,7 +16,7 @@ it shares no geometry code with the Rust core or the Go v1 code.
 
 Checks:
 1. Parity: every frame in `v2/data/frames.toml` reproduces `bikegeo-core`'s
-   frame features (from the `urdf_features` example) to 1e-9 mm and 1e-9 deg.
+   frame features (from the `urdf_trees` example) to 1e-9 mm and 1e-9 deg.
 2. Driving swaps on Seven Custom Rev 2, each compared with an independent
    closed-form derivation to 1e-9 mm:
    - level axles with the basis fork drive stack (stack becomes reference);
@@ -340,19 +340,31 @@ def find(records: list[dict], **keys: str) -> dict:
 # check_1_parity raise KeyError before it compares anything.
 # Why it can wait: every frame in frames.toml has a fixture today, and the
 # KeyError stops `make v2-check` loudly, so it cannot hide a bad frame.
-# Suggested work: add a bikegeo-data example (or a mode of urdf_features) that
+# Suggested work: add a bikegeo-data example (or a mode of urdf_trees) that
 # prints features per (frame_id, size) straight from frames.toml, and key this
 # function on that output instead of on oracle.json.
 # When: the next time a frame size is added to frames.toml.
 def rust_frame_features() -> dict[tuple[str, str], dict]:
-    """Runs `urdf_features` and maps (frame_id, size) -> frame features via oracle.json."""
+    """Runs `urdf_trees` and maps (frame_id, size) -> frame features via oracle.json."""
     oracle = json.loads((V2_DIR / "tests/oracle.json").read_text())
     frame_of = {b["name"]: (b["frame_id"], b["size"]) for b in oracle["forward_builds"]}
     out = subprocess.run(
-        ["cargo", "run", "-q", "-p", "bikegeo-data", "--example", "urdf_features"],
+        ["cargo", "run", "-q", "-p", "bikegeo-data", "--example", "urdf_trees"],
         cwd=V2_DIR, check=True, capture_output=True, text=True,
     ).stdout
-    return {frame_of[b["name"]]: b["frame"] for b in json.loads(out)["builds"]}
+    result = {}
+    for tree in json.loads(out)["trees"]:
+        oracle_name = tree.get("oracle_name")
+        if oracle_name is None:
+            continue
+        frames = tree["cases"][0]["frames_in_base"]
+        result[frame_of[oracle_name]] = {
+            "rear_axle": frames["frame__rear_axle"],
+            "collar": frames["frame__collar"],
+            "steerer": frames["frame__head_tube_top"],
+            "lower_headset": frames["frame__head_tube_bottom"],
+        }
+    return result
 
 
 def report(ok: bool, text: str) -> bool:

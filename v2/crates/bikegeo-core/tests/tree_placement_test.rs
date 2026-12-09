@@ -1,16 +1,17 @@
-//! Places real parts through the tree and checks the results against today's
-//! assembly code in `bike.rs`.
+//! Places real parts through the kinematic tree and verifies geometric and
+//! kinematic invariants directly.
 
 mod common;
 
 use bikegeo_core::Steerer;
 use bikegeo_core::{BikeError, Heading, KinematicsError, LoadState, Point, Vector};
 use bikegeo_core::{
-    BikeLoad, Connection, FeatureAttachment, PartLink, PlacedPoint, PlacedVector, build_bike_tree,
-    feature_frame_name, fit_frame, place_on_ground, transfer, transfer_vector,
+    BikeLoad, BikeParts, Connection, FeatureAttachment, PartLink, PlacedPoint, PlacedVector,
+    assemble_bike, build_bike_tree, feature_frame_name, fit_frame, handling_metrics,
+    place_on_ground, transfer, transfer_vector,
 };
 use bikegeo_core::{
-    BottomBracketSpec, Build, BuildSettings, Fork, ForkSpec, Handlebar, HandlebarSpec, PartLocal,
+    BottomBracketSpec, Fork, ForkSpec, Frame, FrameSpec, Handlebar, HandlebarSpec, PartLocal,
     SagPct, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, bottom_bracket_features,
     fork_crown_features, fork_features, fork_lowers_features, frame_features, handlebar_features,
     lower_cup_features, saddle_features, seatpost_clamp_head_features, seatpost_cradle_features,
@@ -20,7 +21,6 @@ use bikegeo_core::{
 use bikegeo_core::{Configuration, JointValue, Load, Tree, place};
 use bikegeo_core::{Deg, Mm};
 use bikegeo_core::{FeatureKind, FeatureName};
-use bikegeo_core::{Frameset, FrontAssembly, RearAssembly};
 
 fn assert_point_near<Space>(actual: Point<Space>, expected: Point<Space>) {
     let horizontal_error = actual.x().value() - expected.x().value();
@@ -35,9 +35,13 @@ fn assert_point_near<Space>(actual: Point<Space>, expected: Point<Space>) {
     );
 }
 
+fn test_frame(chart: bikegeo_core::FrameChart) -> Frame {
+    Frame::from_spec(FrameSpec::new(chart).unwrap())
+}
+
 #[test]
-fn lower_cup_and_fork_placement_match_the_frameset_composition() {
-    let frame = common::frame(common::test_chart(420.0, 610.0, 71.0, 73.0));
+fn lower_cup_and_fork_placement_follow_steering_axis() {
+    let frame = test_frame(common::test_chart(420.0, 610.0, 71.0, 73.0));
     let cup = frame.default_lower_cup();
     let fork_spec = ForkSpec::rigid(
         Mm::from_const(370.0),
@@ -54,7 +58,7 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
         vec![
             PartLink::new("frame", frame_features.clone()).expect("name is non-empty"),
             PartLink::new("lower_cup", cup_features.clone()).expect("name is non-empty"),
-            PartLink::new("fork", fork_features).expect("name is non-empty"),
+            PartLink::new("fork", fork_features.clone()).expect("name is non-empty"),
         ],
         vec![
             Connection::new(
@@ -90,10 +94,7 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
 
     // The cup's head tube seat lands on the frame's head tube bottom.
     let cup_in_frame = placement.link_in_base("lower_cup").expect("cup is placed");
-    let head_tube_bottom = frame_features
-        .get(FeatureName::HeadTubeBottom)
-        .pose
-        .origin();
+    let head_tube_bottom = frame_features.get(FeatureName::HeadTubeBottom).pose;
     assert_point_near(
         cup_in_frame.apply_point(
             cup_features
@@ -101,28 +102,26 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
                 .pose
                 .origin(),
         ),
-        head_tube_bottom,
+        head_tube_bottom.origin(),
     );
 
-    // The fork lands where `Frameset` puts it: the cup's fork mate after the frame's headset mate.
-    let frameset_fork_in_frame = cup
-        .fork_mate()
-        .compose(frame.lower_headset_mate())
-        .transform();
+    // The crown race lands cup.stack() down the steering axis; the front axle sits a2c down and rake forward.
     let fork_in_frame = placement.link_in_base("fork").expect("fork is placed");
-    for point in [
-        Point::origin(),
-        Point::new(Mm::from_const(30.0), Mm::from_const(12.0)),
-        Point::new(Mm::from_const(-5.0), Mm::from_const(-100.0)),
-    ] {
-        assert_point_near(
-            fork_in_frame.apply_point(point),
-            frameset_fork_in_frame.apply_point(point),
-        );
-    }
+    let crown_in_frame = fork_in_frame.apply_pose(fork_features.get(FeatureName::CrownRace).pose);
+    let expected_crown = head_tube_bottom.advance(cup.stack());
+    assert_point_near(crown_in_frame.origin(), expected_crown.origin());
+
+    let front_axle =
+        fork_in_frame.apply_point(fork_features.get(FeatureName::FrontAxle).pose.origin());
+    let expected_axle = expected_crown
+        .advance(fork_spec.static_a2c())
+        .turn(Deg::from_const(90.0))
+        .advance(fork_spec.rake())
+        .origin();
+    assert_point_near(front_axle, expected_axle);
 }
 
-fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (Tree<FeatureKind>, Frameset) {
+fn wheeled_frameset(rear_radius: Mm, front_radius: Mm) -> (Tree<FeatureKind>, FrameSpec, ForkSpec) {
     wheeled_frameset_with_bottom_bracket(rear_radius, front_radius, None)
 }
 
@@ -130,8 +129,8 @@ fn wheeled_frameset_with_bottom_bracket(
     rear_radius: Mm,
     front_radius: Mm,
     bottom_bracket: Option<BottomBracketSpec>,
-) -> (Tree<FeatureKind>, Frameset) {
-    let frame = common::frame(common::test_chart(420.0, 610.0, 71.0, 73.0));
+) -> (Tree<FeatureKind>, FrameSpec, ForkSpec) {
+    let frame = test_frame(common::test_chart(420.0, 610.0, 71.0, 73.0));
     let cup = frame.default_lower_cup();
     let fork = Fork::rigid(
         Mm::from_const(370.0),
@@ -187,9 +186,7 @@ fn wheeled_frameset_with_bottom_bracket(
         ));
     }
     let tree = build_bike_tree(links, connections).expect("wheels mate with the axles");
-    let frameset = Frameset::mate(frame, cup, Mm::ZERO, Mm::ZERO, fork, rear_radius)
-        .expect("frameset is valid");
-    (tree, frameset)
+    (tree, frame.spec(), fork.spec())
 }
 
 fn bottom_bracket_configuration(angle: f64) -> Configuration {
@@ -202,7 +199,7 @@ fn bottom_bracket_configuration(angle: f64) -> Configuration {
 
 #[test]
 fn concentric_bottom_bracket_mounts_fixed_at_the_shell_center() {
-    let (tree, _) = wheeled_frameset_with_bottom_bracket(
+    let (tree, _, _) = wheeled_frameset_with_bottom_bracket(
         Mm::from_const(350.0),
         Mm::from_const(372.0),
         Some(BottomBracketSpec::concentric()),
@@ -233,7 +230,7 @@ fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
         (0.0, Point::new(eccentric_offset, Mm::ZERO)),
         (90.0, Point::new(Mm::ZERO, eccentric_offset)),
     ] {
-        let (tree, _) = wheeled_frameset_with_bottom_bracket(
+        let (tree, _, _) = wheeled_frameset_with_bottom_bracket(
             Mm::from_const(350.0),
             Mm::from_const(372.0),
             Some(eccentric),
@@ -292,7 +289,7 @@ fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
 fn bottom_bracket_rejects_angles_outside_its_travel() {
     let spec = BottomBracketSpec::eccentric(Mm::from_const(8.5), Deg::ZERO, Deg::from_const(90.0))
         .expect("valid eccentric insert");
-    let (tree, _) = wheeled_frameset_with_bottom_bracket(
+    let (tree, _, _) = wheeled_frameset_with_bottom_bracket(
         Mm::from_const(350.0),
         Mm::from_const(372.0),
         Some(spec),
@@ -311,7 +308,7 @@ fn bottom_bracket_rejects_angles_outside_its_travel() {
 
 #[test]
 fn fit_frame_requires_a_spindle_and_dynamic_load_state() {
-    let (tree, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
+    let (tree, _, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
     let ground = place_on_ground(
         &tree,
         &Configuration::default(),
@@ -323,7 +320,7 @@ fn fit_frame_requires_a_spindle_and_dynamic_load_state() {
         Err(BikeError::InvalidInput(_))
     ));
 
-    let (with_bb, _) = wheeled_frameset_with_bottom_bracket(
+    let (with_bb, _, _) = wheeled_frameset_with_bottom_bracket(
         Mm::from_const(350.0),
         Mm::from_const(372.0),
         Some(BottomBracketSpec::concentric()),
@@ -341,17 +338,22 @@ fn fit_frame_requires_a_spindle_and_dynamic_load_state() {
 
 #[test]
 fn each_wheel_hub_lands_on_its_own_axle() {
-    let (tree, frameset) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
+    let (tree, frame_spec, fork_spec) =
+        wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
     let placement =
         place(&tree, &Configuration::default(), &Load::default()).expect("placement succeeds");
 
     let fork_in_base = placement.link_in_base("fork").expect("fork is placed");
-    let front_axle_in_fork = fork_features(&frameset.fork().spec())
+    let front_axle_in_fork = fork_features(&fork_spec)
         .get(FeatureName::FrontAxle)
         .pose
         .origin();
+    let rear_axle_in_frame = frame_features(&frame_spec)
+        .get(FeatureName::RearAxle)
+        .pose
+        .origin();
     for (name, axle_in_base) in [
-        ("rear_wheel", frameset.frame().rear_axle()),
+        ("rear_wheel", rear_axle_in_frame),
         ("front_wheel", fork_in_base.apply_point(front_axle_in_fork)),
     ] {
         let wheel_in_base = placement.link_in_base(name).expect("wheel is placed");
@@ -361,8 +363,8 @@ fn each_wheel_hub_lands_on_its_own_axle() {
 
 #[test]
 fn frames_preserve_bike_feature_metadata() {
-    let (tree, frameset) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
-    let frame_features = frame_features(&frameset.frame().spec());
+    let (tree, frame_spec, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
+    let frame_features = frame_features(&frame_spec);
     let link = tree.link("frame").expect("frame link is present");
     for feature in frame_features.iter() {
         let frame = link
@@ -373,21 +375,36 @@ fn frames_preserve_bike_feature_metadata() {
 }
 
 #[test]
-fn equal_wheels_level_like_the_frameset() {
+fn equal_wheels_level_horizontally_and_put_contacts_plumb_below_hubs() {
     let radius = Mm::from_const(372.0);
-    let (tree, frameset) = wheeled_frameset(radius, radius);
+    let (tree, _, _) = wheeled_frameset(radius, radius);
     let ground = place_on_ground(&tree, &Configuration::default(), &BikeLoad::Static)
         .expect("placement succeeds");
-    let legacy = frameset.place_static();
     assert_eq!(ground.rear_tire_contact().load_state(), LoadState::Static);
     assert_eq!(ground.front_tire_contact().load_state(), LoadState::Static);
+
+    let rear_hub = ground
+        .feature_point("frame", FeatureName::RearAxle)
+        .unwrap()
+        .point();
+    let front_hub = ground
+        .feature_point("fork", FeatureName::FrontAxle)
+        .unwrap()
+        .point();
+    assert!((rear_hub.y().value() - front_hub.y().value()).abs() < 1e-9);
+    assert!(
+        (ground.rear_tire_contact().point().y().value()
+            - ground.front_tire_contact().point().y().value())
+        .abs()
+            < 1e-9
+    );
     assert_point_near(
         ground.rear_tire_contact().point(),
-        legacy.rear_tire_contact.origin(),
+        Point::new(rear_hub.x(), rear_hub.y().checked_sub(radius).unwrap()),
     );
     assert_point_near(
         ground.front_tire_contact().point(),
-        legacy.front_tire_contact.origin(),
+        Point::new(front_hub.x(), front_hub.y().checked_sub(radius).unwrap()),
     );
 }
 
@@ -396,7 +413,7 @@ fn mixed_wheels_touch_the_same_ground_below_the_bb_shell() {
     let smaller = Mm::from_const(350.0);
     let larger = Mm::from_const(372.0);
     for (rear_radius, front_radius) in [(smaller, larger), (larger, smaller)] {
-        let (tree, _) = wheeled_frameset(rear_radius, front_radius);
+        let (tree, _, _) = wheeled_frameset(rear_radius, front_radius);
         let ground = place_on_ground(&tree, &Configuration::default(), &BikeLoad::Static)
             .expect("placement succeeds");
         let frame = ground.link_in_world("frame").expect("frame is placed");
@@ -434,7 +451,7 @@ fn mixed_wheels_touch_the_same_ground_below_the_bb_shell() {
 
 #[test]
 fn rejects_a_radius_difference_beyond_the_hub_separation() {
-    let (tree, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(2000.0));
+    let (tree, _, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(2000.0));
     assert!(matches!(
         place_on_ground(&tree, &Configuration::default(), &BikeLoad::Static),
         Err(bikegeo_core::BikeError::InvalidInput(_))
@@ -442,28 +459,13 @@ fn rejects_a_radius_difference_beyond_the_hub_separation() {
 }
 
 #[test]
-fn seatpost_insertion_matches_the_rear_assembly() {
+fn seatpost_insertion_intersects_frame_and_post_limits_and_slides_along_seat_axis() {
     // The frame requires 120 mm of insertion and allows 290 mm; the post requires
     // 100 mm and allows 270 mm. So the minimum comes from the frame and the maximum
     // from the post.
     let mut chart = common::test_chart(426.2, 643.196, 67.8395, 74.8395);
     chart.min_frame_insertion = Mm::from_const(120.0);
-    let frame = common::frame(chart);
-    let fork = Fork::rigid(
-        Mm::from_const(490.0),
-        Mm::from_const(44.0),
-        Steerer::Tapered,
-    )
-    .expect("fork is valid");
-    let frameset = Frameset::mate(
-        frame,
-        frame.default_lower_cup(),
-        Mm::from_const(16.0),
-        Mm::from_const(30.0),
-        fork,
-        Mm::from_const(372.0),
-    )
-    .expect("frameset is valid");
+    let frame = test_frame(chart);
     let post = Seatpost::rigid(
         Mm::from_const(350.0),
         Mm::from_const(100.0),
@@ -472,14 +474,12 @@ fn seatpost_insertion_matches_the_rear_assembly() {
         Mm::from_const(44.0),
     )
     .expect("post is valid");
-    let rear = RearAssembly::new(frameset, post, common::sqlab_saddle(), Deg::from_const(5.0))
-        .expect("rear assembly is valid");
 
+    let frame_f = bikegeo_core::frame_features(&frame.spec());
     let post_features = seatpost_features(&post.spec());
     let tree = build_bike_tree(
         vec![
-            PartLink::new("frame", bikegeo_core::frame_features(&frame.spec()))
-                .expect("name is non-empty"),
+            PartLink::new("frame", frame_f.clone()).expect("name is non-empty"),
             PartLink::new("seatpost", post_features.clone()).expect("name is non-empty"),
         ],
         vec![
@@ -503,58 +503,34 @@ fn seatpost_insertion_matches_the_rear_assembly() {
         tree.slide_limits("seat_insertion"),
         Some((Mm::from_const(120.0), Mm::from_const(270.0)))
     );
-    assert_eq!(
-        tree.slide_limits("seat_insertion"),
-        Some(rear.insertion_slide().range())
-    );
 
-    // The rear assembly places the post in the leveled world; undoing the frame's
-    // leveling puts its cradle back in frame coordinates, where the tree works.
-    let static_frameset = frameset.place_static();
-    let world_to_frame = static_frameset.frame_to_world.inverse();
+    let collar = frame_f.get(FeatureName::Collar).pose;
     let cradle_in_post = post_features.get(FeatureName::SeatpostCradle).pose.origin();
-    for insertion in [120.0, 200.0, 270.0] {
+    let place_cradle = |insertion: f64| {
         let configuration = Configuration::new(vec![(
             "seat_insertion".into(),
             JointValue::Distance(Mm::try_new(insertion).unwrap()),
         )])
         .expect("configuration is valid");
         let placement = place(&tree, &configuration, &Load::default()).expect("placement succeeds");
-        let post_in_frame = placement.link_in_base("seatpost").expect("post is placed");
-        let rear_placement = rear
-            .place(
-                &static_frameset,
-                Mm::try_new(insertion).unwrap(),
-                Mm::from_const(0.0),
-            )
-            .expect("insertion is within the rear assembly's range");
-        assert_point_near(
-            post_in_frame.apply_point(cradle_in_post),
-            world_to_frame.apply_point(rear_placement.rail_pivot.origin()),
-        );
-    }
+        placement
+            .link_in_base("seatpost")
+            .expect("post is placed")
+            .apply_point(cradle_in_post)
+    };
+    let c120 = place_cradle(120.0);
+    let c200 = place_cradle(200.0);
+    let c270 = place_cradle(270.0);
+    let down_seat = Vector::along(collar.heading(), Mm::from_const(-1.0));
+    assert!(((c200 - c120) - down_seat.scale(80.0)).norm().value() < 1e-9);
+    assert!(((c270 - c120) - down_seat.scale(150.0)).norm().value() < 1e-9);
 }
 
 #[test]
-fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
+fn saddle_landmarks_hold_target_rail_pitch_and_slide_along_rails() {
     use FeatureName as F;
 
-    let frame = common::frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
-    let fork = Fork::rigid(
-        Mm::from_const(490.0),
-        Mm::from_const(44.0),
-        Steerer::Tapered,
-    )
-    .expect("fork is valid");
-    let frameset = Frameset::mate(
-        frame,
-        frame.default_lower_cup(),
-        Mm::from_const(16.0),
-        Mm::from_const(30.0),
-        fork,
-        Mm::from_const(372.0),
-    )
-    .expect("frameset is valid");
+    let frame = test_frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
     let post = Seatpost::rigid(
         Mm::from_const(350.0),
         Mm::from_const(100.0),
@@ -564,7 +540,8 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
     )
     .expect("post is valid");
     let saddle = common::sqlab_saddle();
-    let saddle_features = saddle_features(&saddle.spec());
+    let frame_f = frame_features(&frame.spec());
+    let saddle_f = saddle_features(&saddle.spec());
     let link = |name, features| PartLink::new(name, features).expect("name is non-empty");
     let attachment = |link: &str, feature| FeatureAttachment {
         link: link.into(),
@@ -574,10 +551,10 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
         |name, parent, child| Connection::new(name, parent, child).expect("name is non-empty");
     let tree = build_bike_tree(
         vec![
-            link("frame", frame_features(&frame.spec())),
+            link("frame", frame_f.clone()),
             link("seatpost", seatpost_features(&post.spec())),
             link("clamp_head", seatpost_clamp_head_features(&post.spec())),
-            link("saddle", saddle_features.clone()),
+            link("saddle", saddle_f.clone()),
         ],
         vec![
             connection(
@@ -600,22 +577,19 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
     .expect("rear assembly forms a valid tree");
 
     let rail_pitch = Deg::from_const(5.0);
-    let rear =
-        RearAssembly::new(frameset, post, saddle, rail_pitch).expect("rear assembly is valid");
-    let dynamic_frameset = frameset.place_dynamic();
-    let world_to_frame = dynamic_frameset.frame_to_world.inverse();
-    // RearAssembly takes a world pitch. The tree takes the rotation from rails
-    // perpendicular to the shaft, so both settings describe the same tilt.
-    let zero_tilt_heading = dynamic_frameset
-        .collar_in_world
-        .heading_in_dst()
+    let zero_tilt_heading = frame_f
+        .get(F::Collar)
+        .pose
+        .heading()
         .turn(Deg::from_const(-90.0));
     let tilt = Heading::new(rail_pitch) - zero_tilt_heading;
     assert_ne!(tilt, Deg::ZERO);
     let insertion = Mm::from_const(200.0);
-    let (rear_min, rear_max) = rear.rail_slide().range();
-    assert_eq!(tree.slide_limits("rail_offset"), Some((rear_min, rear_max)));
-    for offset in [rear_min, Mm::from_const(2.0), rear_max] {
+    let (rear_min, rear_max) = tree.slide_limits("rail_offset").unwrap();
+    let expected_limit = saddle.rail_offset_limit(post.rail_clamp_length()).unwrap();
+    assert_eq!((rear_min, rear_max), (-expected_limit, expected_limit));
+
+    let place_at = |offset: Mm| {
         let configuration = Configuration::new(vec![
             ("seat_insertion".into(), JointValue::Distance(insertion)),
             ("saddle_tilt".into(), JointValue::Angle(tilt)),
@@ -623,27 +597,33 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
         ])
         .expect("configuration is valid");
         let placement = place(&tree, &configuration, &Load::default()).expect("placement succeeds");
-        let saddle_in_frame = placement.link_in_base("saddle").expect("saddle is placed");
-        let legacy = rear
-            .place(&dynamic_frameset, insertion, offset)
-            .expect("offset is within the rear assembly's range");
-        for (feature, legacy_point) in [
-            (F::Brp, legacy.brp.origin()),
-            (F::SitBones, legacy.sit_bones.origin()),
-        ] {
-            assert_point_near(
-                saddle_in_frame.apply_point(saddle_features.get(feature).pose.origin()),
-                world_to_frame.apply_point(legacy_point),
-            );
-        }
+        placement.link_in_base("saddle").expect("saddle is placed")
+    };
+    let base = place_at(rear_min);
+    let base_rails = base.apply_pose(saddle_f.get(F::SaddleRails).pose);
+    assert!((base_rails.heading().deg().value() - rail_pitch.value()).abs() < 1e-12);
+    let base_brp = base.apply_point(saddle_f.get(F::Brp).pose.origin());
+    let rear_rail_dir = Vector::along(
+        Heading::new(rail_pitch).turn(Deg::from_const(180.0)),
+        Mm::from_const(1.0),
+    );
+
+    for offset in [Mm::from_const(2.0), rear_max] {
+        let placed = place_at(offset);
+        let placed_rails = placed.apply_pose(saddle_f.get(F::SaddleRails).pose);
+        assert!((placed_rails.heading().deg().value() - rail_pitch.value()).abs() < 1e-12);
+        let placed_brp = placed.apply_point(saddle_f.get(F::Brp).pose.origin());
+        let expected_brp =
+            base_brp + rear_rail_dir.scale(offset.checked_sub(rear_min).unwrap().value());
+        assert_point_near(placed_brp, expected_brp);
     }
 }
 
 #[test]
-fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
+fn front_cockpit_landmarks_slide_along_steerer_with_level_bar() {
     use FeatureName as F;
 
-    let frame = common::frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
+    let frame = test_frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
     let cup = frame.default_lower_cup();
     let fork = Fork::rigid(
         Mm::from_const(490.0),
@@ -654,8 +634,6 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
     let upper_stack = Mm::from_const(6.0);
     let max_spacers = Mm::from_const(40.0);
     let wheel_radius = Mm::from_const(372.0);
-    let frameset = Frameset::mate(frame, cup, upper_stack, max_spacers, fork, wheel_radius)
-        .expect("frameset is valid");
 
     let upper_headset_spec =
         UpperHeadsetSpec::new(upper_stack, max_spacers).expect("upper headset spec is valid");
@@ -736,15 +714,9 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
     )
     .expect("front cockpit forms a valid tree");
 
-    let front = FrontAssembly::new(frameset, stem, handlebar).expect("front assembly is valid");
-    let static_frameset = frameset.place_static();
-    let (min_spacers, max_spacers) = front.spacers_slide().range();
-    assert_eq!(
-        tree.slide_limits("stem_spacers"),
-        Some((min_spacers, max_spacers))
-    );
+    let (min_spacers, tree_max_spacers) = tree.slide_limits("stem_spacers").unwrap();
+    assert_eq!((min_spacers, tree_max_spacers), (Mm::ZERO, max_spacers));
 
-    // Find the bar-clamp angle that levels the handlebar in world space, matching FrontAssembly.
     let zero_config = Configuration::new(vec![
         ("stem_spacers".into(), JointValue::Distance(Mm::ZERO)),
         ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
@@ -752,12 +724,25 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
     .expect("configuration is valid");
     let zero_ground =
         place_on_ground(&tree, &zero_config, &BikeLoad::Static).expect("ground placement succeeds");
-    let bar_clamp_in_world = zero_ground
-        .link_in_world("stem")
-        .expect("stem is placed")
-        .apply_pose(stem_features.get(F::BarClamp).pose);
+    let bar_clamp_in_world = zero_ground.feature_pose("stem", F::BarClamp).unwrap();
     let level_bar_angle = Heading::new(Deg::ZERO) - bar_clamp_in_world.heading();
     assert_ne!(level_bar_angle, Deg::ZERO);
+
+    let steerer_heading = zero_ground
+        .feature_pose("upper_headset", F::UpperHeadsetTop)
+        .unwrap()
+        .heading();
+    let base_config = Configuration::new(vec![
+        ("stem_spacers".into(), JointValue::Distance(min_spacers)),
+        ("bar_clamp".into(), JointValue::Angle(level_bar_angle)),
+    ])
+    .expect("configuration is valid");
+    let base_ground =
+        place_on_ground(&tree, &base_config, &BikeLoad::Static).expect("ground placement succeeds");
+    let base_grip = base_ground
+        .feature_point("handlebar", F::HandGrip)
+        .unwrap()
+        .point();
 
     for spacers in [min_spacers, Mm::from_const(15.0), max_spacers] {
         let configuration = Configuration::new(vec![
@@ -767,21 +752,15 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
         .expect("configuration is valid");
         let ground = place_on_ground(&tree, &configuration, &BikeLoad::Static)
             .expect("ground placement succeeds");
-        let legacy = front
-            .place(&static_frameset, spacers)
-            .expect("spacers are within range");
-
-        let stem_in_world = ground.link_in_world("stem").expect("stem is placed");
-        let bar_in_world = ground
-            .link_in_world("handlebar")
-            .expect("handlebar is placed");
+        let bar_clamp = ground.feature_pose("stem", F::BarClamp).unwrap().origin();
+        let hand_grip = ground.feature_pose("handlebar", F::HandGrip).unwrap();
+        assert!(hand_grip.heading().deg().value().abs() < 1e-12);
+        let grip_span = hand_grip.origin() - bar_clamp;
+        assert!((grip_span.dx().value() - handlebar.clamp_to_grip().dx().value()).abs() < 1e-12);
+        assert!((grip_span.dy().value() - handlebar.clamp_to_grip().dy().value()).abs() < 1e-12);
         assert_point_near(
-            stem_in_world.apply_point(stem_features.get(F::BarClamp).pose.origin()),
-            legacy.bar_clamp.origin(),
-        );
-        assert_point_near(
-            bar_in_world.apply_point(handlebar_features.get(F::HandGrip).pose.origin()),
-            legacy.hand_grip.origin(),
+            hand_grip.origin(),
+            base_grip + Vector::along(steerer_heading, spacers),
         );
     }
 
@@ -796,10 +775,10 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
 }
 
 #[test]
-fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
+fn two_link_suspension_fork_and_linkage_post_deflect_across_loads() {
     use FeatureName as F;
 
-    let frame = common::frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
+    let frame = test_frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
     let cup = frame.default_lower_cup();
     let fork_spec = ForkSpec::suspension(
         Mm::from_const(514.5),
@@ -809,13 +788,9 @@ fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
         Steerer::Tapered,
     )
     .expect("fork spec is valid");
-    let fork = Fork::from_spec(fork_spec);
     let upper_stack = Mm::from_const(6.0);
     let max_spacers = Mm::from_const(30.0);
     let wheel_radius = Mm::from_const(372.0);
-    let frameset = Frameset::mate(frame, cup, upper_stack, max_spacers, fork, wheel_radius)
-        .expect("frameset is valid");
-
     let post = Seatpost::linkage(
         Mm::from_const(350.0),
         Mm::from_const(100.0),
@@ -845,138 +820,22 @@ fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
     let rail_offset = Mm::from_const(3.0);
     let dynamic_rail_pitch = Deg::from_const(5.0);
     let spacers = Mm::from_const(12.0);
-    let build = Build::assemble(
-        frameset,
-        post,
-        saddle,
-        stem,
-        handlebar,
-        BuildSettings {
-            insertion,
-            rail_offset,
-            dynamic_rail_pitch,
-            spacers,
-        },
-    )
-    .expect("build is valid");
 
-    let frame_f = frame_features(&frame.spec());
-    let cup_f = lower_cup_features(&cup.spec());
-    let fork_crown_f = fork_crown_features(&fork_spec).unwrap();
-    let fork_lowers_f = fork_lowers_features(&fork_spec).unwrap();
-    let wheel_f = wheel_features(&WheelSpec::new(wheel_radius).unwrap());
-    let post_shaft_f = seatpost_shaft_features(&post.spec()).unwrap();
-    let post_cradle_f = seatpost_cradle_features(&post.spec()).unwrap();
-    let clamp_head_f = seatpost_clamp_head_features(&post.spec());
-    let saddle_f = saddle_features(&saddle.spec());
-    let upper_headset_f =
-        upper_headset_features(&UpperHeadsetSpec::new(upper_stack, max_spacers).unwrap());
-    let stem_f = stem_features(&stem.spec());
-    let bar_f = handlebar_features(&handlebar.spec());
-
-    let link = |name, features| PartLink::new(name, features).expect("name is non-empty");
-    let attach = |link: &str, feature| FeatureAttachment {
-        link: link.into(),
-        feature,
-    };
-    let connect =
-        |name, parent, child| Connection::new(name, parent, child).expect("name is non-empty");
-
-    let tree = build_bike_tree(
-        vec![
-            link("frame", frame_f.clone()),
-            link("lower_cup", cup_f.clone()),
-            link("fork_crown", fork_crown_f),
-            link("fork_lowers", fork_lowers_f.clone()),
-            link("rear_wheel", wheel_f.clone()),
-            link("front_wheel", wheel_f),
-            link("seatpost_shaft", post_shaft_f),
-            link("seatpost_cradle", post_cradle_f.clone()),
-            link("clamp_head", clamp_head_f),
-            link("saddle", saddle_f.clone()),
-            link("upper_headset", upper_headset_f),
-            link("stem", stem_f.clone()),
-            link("handlebar", bar_f.clone()),
-        ],
-        vec![
-            connect(
-                "cup_in_head_tube",
-                attach("frame", F::HeadTubeBottom),
-                attach("lower_cup", F::LowerCupHeadTubeSeat),
-            ),
-            connect(
-                "fork_on_crown_seat",
-                attach("lower_cup", F::LowerCupCrownRaceSeat),
-                attach("fork_crown", F::CrownRace),
-            ),
-            connect(
-                "fork_sag",
-                attach("fork_crown", F::ForkStanchions),
-                attach("fork_lowers", F::ForkLowers),
-            ),
-            connect(
-                "rear_wheel",
-                attach("frame", F::RearAxle),
-                attach("rear_wheel", F::WheelHub),
-            ),
-            connect(
-                "front_wheel",
-                attach("fork_lowers", F::FrontAxle),
-                attach("front_wheel", F::WheelHub),
-            ),
-            connect(
-                "seat_insertion",
-                attach("frame", F::Collar),
-                attach("seatpost_shaft", F::SeatpostShaftBottom),
-            ),
-            connect(
-                "post_sag",
-                attach("seatpost_shaft", F::SeatpostLinkageBase),
-                attach("seatpost_cradle", F::SeatpostLinkageSlider),
-            ),
-            connect(
-                "saddle_tilt",
-                attach("seatpost_cradle", F::SeatpostCradle),
-                attach("clamp_head", F::SaddleClampHeadPivot),
-            ),
-            connect(
-                "rail_offset",
-                attach("clamp_head", F::SaddleRailClamp),
-                attach("saddle", F::SaddleRails),
-            ),
-            connect(
-                "upper_headset_on_frame",
-                attach("frame", F::HeadTubeTop),
-                attach("upper_headset", F::UpperHeadsetHeadTubeSeat),
-            ),
-            connect(
-                "stem_spacers",
-                attach("upper_headset", F::UpperHeadsetTop),
-                attach("stem", F::SteererClampBottom),
-            ),
-            connect(
-                "bar_clamp",
-                attach("stem", F::BarClamp),
-                attach("handlebar", F::HandlebarClamp),
-            ),
-        ],
-    )
+    let assembled = assemble_bike(&BikeParts {
+        frame: frame.spec(),
+        bottom_bracket: BottomBracketSpec::concentric(),
+        lower_cup: cup.spec(),
+        upper_headset: UpperHeadsetSpec::new(upper_stack, max_spacers).unwrap(),
+        fork: fork_spec,
+        rear_wheel: WheelSpec::new(wheel_radius).unwrap(),
+        front_wheel: WheelSpec::new(wheel_radius).unwrap(),
+        seatpost: post.spec(),
+        saddle: saddle.spec(),
+        stem: stem.spec(),
+        handlebar: handlebar.spec(),
+    })
     .expect("full two-link hardtail tree is valid");
 
-    let dynamic_load = Load::new(vec![
-        (
-            "fork_sag".into(),
-            JointValue::Distance(fork_spec.sag_distance().unwrap()),
-        ),
-        (
-            "post_sag".into(),
-            JointValue::Distance(post.spec().sag_distance().unwrap()),
-        ),
-    ])
-    .unwrap();
-    let dynamic_bike_load = BikeLoad::Dynamic(dynamic_load);
-
-    // Solve dynamic clamp angles once in the dynamic load case, then hold them fixed across loads.
     let zero_config = Configuration::new(vec![
         ("seat_insertion".into(), JointValue::Distance(insertion)),
         ("saddle_tilt".into(), JointValue::Angle(Deg::ZERO)),
@@ -985,18 +844,11 @@ fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
         ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
     ])
     .unwrap();
-    let zero_dyn = place_on_ground(&tree, &zero_config, &dynamic_bike_load).unwrap();
-    let cradle_in_dyn = zero_dyn
-        .link_in_world("seatpost_cradle")
-        .unwrap()
-        .apply_pose(post_cradle_f.get(F::SeatpostCradle).pose);
-    let saddle_tilt =
-        Heading::new(dynamic_rail_pitch) - cradle_in_dyn.heading().turn(Deg::from_const(-90.0));
-    let bar_clamp_in_dyn = zero_dyn
-        .link_in_world("stem")
-        .unwrap()
-        .apply_pose(stem_f.get(F::BarClamp).pose);
-    let bar_clamp = Heading::new(Deg::ZERO) - bar_clamp_in_dyn.heading();
+    let zero_dyn = place_on_ground(&assembled.tree, &zero_config, &assembled.dynamic_load).unwrap();
+    let rails_in_dyn = zero_dyn.feature_pose("saddle", F::SaddleRails).unwrap();
+    let saddle_tilt = (Heading::new(dynamic_rail_pitch) - rails_in_dyn.heading()).wrapped();
+    let grip_in_dyn = zero_dyn.feature_pose("handlebar", F::HandGrip).unwrap();
+    let bar_clamp = (Heading::new(Deg::ZERO) - grip_in_dyn.heading()).wrapped();
 
     let config = Configuration::new(vec![
         ("seat_insertion".into(), JointValue::Distance(insertion)),
@@ -1007,97 +859,61 @@ fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
     ])
     .unwrap();
 
-    let check_all = |label: &str,
-                     ground: &bikegeo_core::GroundPlacement,
-                     expected: &bikegeo_core::BuildPlacement| {
-        let feature_pt = |link: &str, features: &bikegeo_core::Features, feature: F| {
-            ground
-                .link_in_world(link)
+    let tree_static = place_on_ground(&assembled.tree, &config, &BikeLoad::Static).unwrap();
+    let tree_dynamic = place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
+
+    let static_metrics = handling_metrics(&tree_static).unwrap();
+    let dynamic_metrics = handling_metrics(&tree_dynamic).unwrap();
+    assert!(dynamic_metrics.leveled_hta > static_metrics.leveled_hta);
+    assert!(dynamic_metrics.leveled_sta > static_metrics.leveled_sta);
+    assert!(
+        (tree_dynamic
+            .feature_pose("saddle", F::SaddleRails)
+            .unwrap()
+            .heading()
+            .deg()
+            .value()
+            - dynamic_rail_pitch.value())
+        .abs()
+            < 1e-12
+    );
+    assert!(
+        tree_dynamic
+            .feature_pose("handlebar", F::HandGrip)
+            .unwrap()
+            .heading()
+            .deg()
+            .value()
+            .abs()
+            < 1e-12
+    );
+
+    assert!(dynamic_metrics.wheelbase < static_metrics.wheelbase);
+    let st_saddle_span = tree_static
+        .feature_point("saddle", F::SaddleRails)
+        .unwrap()
+        .point()
+        .distance_to(tree_static.feature_point("saddle", F::Brp).unwrap().point())
+        .value();
+    let dy_saddle_span = tree_dynamic
+        .feature_point("saddle", F::SaddleRails)
+        .unwrap()
+        .point()
+        .distance_to(
+            tree_dynamic
+                .feature_point("saddle", F::Brp)
                 .unwrap()
-                .apply_point(features.get(feature).pose.origin())
-        };
-        let pairs = [
-            (
-                "rear_axle",
-                feature_pt("frame", &frame_f, F::RearAxle),
-                expected.frameset.rear_axle.origin(),
-            ),
-            (
-                "front_axle",
-                feature_pt("fork_lowers", &fork_lowers_f, F::FrontAxle),
-                expected.frameset.front_axle.origin(),
-            ),
-            (
-                "seat_tube_top",
-                feature_pt("frame", &frame_f, F::Collar),
-                expected.frameset.seat_tube_top.origin(),
-            ),
-            (
-                "head_tube_top",
-                feature_pt("frame", &frame_f, F::HeadTubeTop),
-                expected.frameset.head_tube_top.origin(),
-            ),
-            (
-                "head_tube_bottom",
-                feature_pt("frame", &frame_f, F::HeadTubeBottom),
-                expected.frameset.head_tube_bottom.origin(),
-            ),
-            (
-                "lower_cup_bottom",
-                feature_pt("lower_cup", &cup_f, F::LowerCupCrownRaceSeat),
-                expected.frameset.lower_cup_bottom.origin(),
-            ),
-            (
-                "rail_pivot",
-                feature_pt("seatpost_cradle", &post_cradle_f, F::SeatpostCradle),
-                expected.rail_pivot.origin(),
-            ),
-            (
-                "rail_center",
-                feature_pt("saddle", &saddle_f, F::SaddleRails),
-                expected.rail_center.origin(),
-            ),
-            (
-                "brp",
-                feature_pt("saddle", &saddle_f, F::Brp),
-                expected.brp.origin(),
-            ),
-            (
-                "sit_bones",
-                feature_pt("saddle", &saddle_f, F::SitBones),
-                expected.sit_bones.origin(),
-            ),
-            (
-                "bar_clamp",
-                feature_pt("stem", &stem_f, F::BarClamp),
-                expected.bar_clamp.origin(),
-            ),
-            (
-                "hand_grip",
-                feature_pt("handlebar", &bar_f, F::HandGrip),
-                expected.hand_grip.origin(),
-            ),
-        ];
-        for (name, got, want) in pairs {
-            let err = got.distance_to(want).value();
-            assert!(err < 1e-9, "{label} {name}: err = {err}");
-        }
-    };
-
-    let tree_static = place_on_ground(&tree, &config, &BikeLoad::Static).unwrap();
-    let legacy_static = build.place_static();
-    check_all("static", &tree_static, &legacy_static);
-
-    let tree_dynamic = place_on_ground(&tree, &config, &dynamic_bike_load).unwrap();
-    let legacy_dynamic = build.place_dynamic();
-    check_all("dynamic", &tree_dynamic, &legacy_dynamic);
+                .point(),
+        )
+        .value();
+    assert!((st_saddle_span - dy_saddle_span).abs() < 1e-12);
 }
 
 #[test]
 fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_load_states() {
     use FeatureName as F;
 
-    let frame = common::frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
+    let frame = test_frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
     let cup = frame.default_lower_cup();
     let fork_spec = ForkSpec::suspension(
         Mm::from_const(514.5),
@@ -1413,7 +1229,7 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
     );
 
     // Reject transfer between placements of different trees sharing link names.
-    let other_frame = common::frame(common::test_chart(440.0, 650.0, 68.0, 74.0));
+    let other_frame = test_frame(common::test_chart(440.0, 650.0, 68.0, 74.0));
     let other_tree = build_bike_tree(
         vec![
             link("frame", frame_features(&other_frame.spec())),

@@ -2,8 +2,8 @@
 
 use bikegeo_core::{Deg, Mm};
 use bikegeo_core::{
-    Frame, FrameChart, FrameSpec, LowerBore, LowerCupSpec, LowerCupStandard, ReachDimension,
-    Saddle, SaddleMeasurements, SaddleSpec, SeatTubeDimension,
+    FrameChart, LowerBore, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle,
+    SaddleMeasurements, SaddleSpec, SeatTubeDimension,
 };
 
 /// A frame chart with the given reach, stack, and angles; the rest are fixed
@@ -25,10 +25,6 @@ pub fn test_chart(reach: f64, stack: f64, hta: f64, sta: f64) -> FrameChart {
         max_post_insertion: Some(mm(290.0)),
         min_frame_insertion: mm(0.0),
     }
-}
-
-pub fn frame(chart: FrameChart) -> Frame {
-    Frame::from_spec(FrameSpec::new(chart).unwrap())
 }
 
 /// The SQlab 610's catalog measurements.

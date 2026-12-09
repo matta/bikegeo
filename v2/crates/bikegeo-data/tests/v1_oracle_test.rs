@@ -4,13 +4,18 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use bikegeo_core::BikeError;
-use bikegeo_core::{BrpArcReach, FramesetReach};
-use bikegeo_core::{BrpPosture, FitOutcome, FitTarget};
-use bikegeo_core::{Build, BuildPlacement, BuildSettings, Frameset};
-use bikegeo_core::{Deg, Mm, SagPct};
-use bikegeo_core::{Fork, LowerBore, LowerCup, LowerCupStandard, Steerer, Stem, check_shis};
-use bikegeo_core::{LoadState, PlacedPoint, Point, World};
+use analysis::{
+    CockpitFitFamily, Preference, count_passing_hands_in_v1_neighborhood, evaluate_cockpit_options,
+    pick_preferred,
+};
+use bikegeo_core::{
+    BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, BrpPosture,
+    CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitTarget, Fork,
+    GroundPlacement, HandRelation, Heading, JointValue, KinematicsError, LoadState, LowerBore,
+    LowerCup, LowerCupStandard, Mm, PlacedPoint, Point, SagPct, Steerer, StemSpec, Tree,
+    UpperHeadsetSpec, WheelSpec, World, assemble_bike, check_shis, fit_frame, handling_metrics,
+    place_on_ground,
+};
 use bikegeo_data::{Catalog, RiderFit};
 
 #[derive(Debug, Deserialize)]
@@ -144,129 +149,252 @@ fn assert_pt_close(label: &str, got: Point<World>, want: &OraclePt) {
     assert_close(&format!("{label}.y"), got.y().value(), want.y);
 }
 
-fn assert_placement_close(label: &str, got: &BuildPlacement, want: &OraclePlacement) {
+fn assert_placement_close(
+    label: &str,
+    placed: &GroundPlacement,
+    post_total_length: Mm,
+    is_linkage_post: bool,
+    is_suspension_fork: bool,
+    want: &OraclePlacement,
+) {
+    let metrics = handling_metrics(placed).unwrap();
+    let fork_link = if is_suspension_fork {
+        "fork_lowers"
+    } else {
+        "fork"
+    };
+    let shaft_link = if is_linkage_post {
+        "seatpost_shaft"
+    } else {
+        "seatpost"
+    };
+    let cradle_link = if is_linkage_post {
+        "seatpost_cradle"
+    } else {
+        "seatpost"
+    };
+
+    let bb = placed
+        .feature_point("frame", FeatureName::BbShell)
+        .unwrap()
+        .point();
+    let rear_axle = placed
+        .feature_point("frame", FeatureName::RearAxle)
+        .unwrap()
+        .point();
+    let front_axle = placed
+        .feature_point(fork_link, FeatureName::FrontAxle)
+        .unwrap()
+        .point();
+    let seat_tube_top = placed
+        .feature_point("frame", FeatureName::Collar)
+        .unwrap()
+        .point();
+    let head_tube_top = placed
+        .feature_point("frame", FeatureName::HeadTubeTop)
+        .unwrap()
+        .point();
+    let head_tube_bottom = placed
+        .feature_point("frame", FeatureName::HeadTubeBottom)
+        .unwrap()
+        .point();
+    let lower_cup_bottom = placed
+        .feature_point("lower_cup", FeatureName::LowerCupCrownRaceSeat)
+        .unwrap()
+        .point();
+    let shaft_top = placed
+        .link_in_world(shaft_link)
+        .unwrap()
+        .apply_point(Point::new(Mm::ZERO, post_total_length));
+    let rail_pivot = placed
+        .feature_point(cradle_link, FeatureName::SeatpostCradle)
+        .unwrap()
+        .point();
+    let rail_center = placed
+        .feature_point("saddle", FeatureName::SaddleRails)
+        .unwrap()
+        .point();
+    let brp = placed
+        .feature_point("saddle", FeatureName::Brp)
+        .unwrap()
+        .point();
+    let sit_bones = placed
+        .feature_point("saddle", FeatureName::SitBones)
+        .unwrap()
+        .point();
+    let bar_clamp = placed
+        .feature_point("stem", FeatureName::BarClamp)
+        .unwrap()
+        .point();
+    let hand_grip = placed
+        .feature_point("handlebar", FeatureName::HandGrip)
+        .unwrap()
+        .point();
+
     assert_close(
         &format!("{label}.pitch_deg"),
-        got.frameset.pitch().value(),
+        metrics.pitch.value(),
         want.pitch_deg,
     );
     assert_close(
         &format!("{label}.leveled_hta_deg"),
-        got.frameset.leveled_hta().value(),
+        metrics.leveled_hta.value(),
         want.leveled_hta_deg,
     );
     assert_close(
         &format!("{label}.leveled_sta_deg"),
-        got.frameset.leveled_sta().value(),
+        metrics.leveled_sta.value(),
         want.leveled_sta_deg,
     );
     assert_close(
         &format!("{label}.wheelbase_mm"),
-        got.frameset.wheelbase().value(),
+        metrics.wheelbase.value(),
         want.wheelbase_mm,
     );
     assert_close(
         &format!("{label}.trail_mm"),
-        got.frameset.trail().value(),
+        metrics.trail.value(),
         want.trail_mm,
     );
     assert_close(
         &format!("{label}.rear_center_mm"),
-        got.frameset.rear_center().value(),
+        metrics.rear_center.value(),
         want.rear_center_mm,
     );
     assert_close(
         &format!("{label}.leveled_bb_drop_mm"),
-        got.frameset.leveled_bb_drop().value(),
+        metrics.leveled_bb_drop.value(),
         want.leveled_bb_drop_mm,
     );
     assert_close(
         &format!("{label}.leveled_reach_mm"),
-        got.frameset.leveled_reach().value(),
+        metrics.leveled_reach.value(),
         want.leveled_reach_mm,
     );
     assert_close(
         &format!("{label}.leveled_stack_mm"),
-        got.frameset.leveled_stack().value(),
+        metrics.leveled_stack.value(),
         want.leveled_stack_mm,
     );
-    assert_close(
-        &format!("{label}.ett_mm"),
-        got.frameset.ett().value(),
-        want.ett_mm,
-    );
+    assert_close(&format!("{label}.ett_mm"), metrics.ett.value(), want.ett_mm);
     assert_close(
         &format!("{label}.brp_height_mm"),
-        got.brp_height().value(),
+        bb.distance_to(brp).value(),
         want.brp_height_mm,
     );
     assert_close(
         &format!("{label}.brp_to_grip_dist_mm"),
-        got.brp_to_grip_dist().value(),
+        brp.distance_to(hand_grip).value(),
         want.brp_to_grip_dist_mm,
     );
 
-    assert_pt_close(
-        &format!("{label}.rear_axle"),
-        got.frameset.rear_axle.origin(),
-        &want.rear_axle,
-    );
-    assert_pt_close(
-        &format!("{label}.front_axle"),
-        got.frameset.front_axle.origin(),
-        &want.front_axle,
-    );
+    assert_pt_close(&format!("{label}.rear_axle"), rear_axle, &want.rear_axle);
+    assert_pt_close(&format!("{label}.front_axle"), front_axle, &want.front_axle);
     assert_pt_close(
         &format!("{label}.seat_tube_top"),
-        got.frameset.seat_tube_top.origin(),
+        seat_tube_top,
         &want.seat_tube_top,
     );
     assert_pt_close(
         &format!("{label}.head_tube_top"),
-        got.frameset.head_tube_top.origin(),
+        head_tube_top,
         &want.head_tube_top,
     );
     assert_pt_close(
         &format!("{label}.head_tube_bottom"),
-        got.frameset.head_tube_bottom.origin(),
+        head_tube_bottom,
         &want.head_tube_bottom,
     );
     assert_pt_close(
         &format!("{label}.lower_cup_bottom"),
-        got.frameset.lower_cup_bottom.origin(),
+        lower_cup_bottom,
         &want.lower_cup_bottom,
     );
-    assert_pt_close(
-        &format!("{label}.shaft_top"),
-        got.shaft_top.origin(),
-        &want.shaft_top,
-    );
-    assert_pt_close(
-        &format!("{label}.rail_pivot"),
-        got.rail_pivot.origin(),
-        &want.rail_pivot,
-    );
+    assert_pt_close(&format!("{label}.shaft_top"), shaft_top, &want.shaft_top);
+    assert_pt_close(&format!("{label}.rail_pivot"), rail_pivot, &want.rail_pivot);
     assert_pt_close(
         &format!("{label}.rail_center"),
-        got.rail_center.origin(),
+        rail_center,
         &want.rail_center,
     );
-    assert_pt_close(&format!("{label}.brp"), got.brp.origin(), &want.brp);
-    assert_pt_close(
-        &format!("{label}.sit_bones"),
-        got.sit_bones.origin(),
-        &want.sit_bones,
-    );
-    assert_pt_close(
-        &format!("{label}.bar_clamp"),
-        got.bar_clamp.origin(),
-        &want.bar_clamp,
-    );
-    assert_pt_close(
-        &format!("{label}.hand_grip"),
-        got.hand_grip.origin(),
-        &want.hand_grip,
-    );
+    assert_pt_close(&format!("{label}.brp"), brp, &want.brp);
+    assert_pt_close(&format!("{label}.sit_bones"), sit_bones, &want.sit_bones);
+    assert_pt_close(&format!("{label}.bar_clamp"), bar_clamp, &want.bar_clamp);
+    assert_pt_close(&format!("{label}.hand_grip"), hand_grip, &want.hand_grip);
+}
+
+fn solve_clamped_configuration(
+    tree: &Tree<FeatureKind>,
+    dynamic_load: &BikeLoad,
+    insertion: Mm,
+    rail_offset: Mm,
+    spacers: Mm,
+    rail_pitch: Deg,
+) -> Configuration {
+    let zero_cfg = Configuration::new(vec![
+        ("seat_insertion".into(), JointValue::Distance(insertion)),
+        ("saddle_tilt".into(), JointValue::Angle(Deg::ZERO)),
+        ("rail_offset".into(), JointValue::Distance(rail_offset)),
+        ("stem_spacers".into(), JointValue::Distance(spacers)),
+        ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
+    ])
+    .unwrap();
+    let zero_dyn = place_on_ground(tree, &zero_cfg, dynamic_load).unwrap();
+    let zero_rails = zero_dyn
+        .feature_pose("saddle", FeatureName::SaddleRails)
+        .unwrap();
+    let zero_grip = zero_dyn
+        .feature_pose("handlebar", FeatureName::HandGrip)
+        .unwrap();
+    let saddle_tilt = (Heading::new(rail_pitch) - zero_rails.heading()).wrapped();
+    let bar_clamp = (Heading::new(Deg::ZERO) - zero_grip.heading()).wrapped();
+    Configuration::new(vec![
+        ("seat_insertion".into(), JointValue::Distance(insertion)),
+        ("saddle_tilt".into(), JointValue::Angle(saddle_tilt)),
+        ("rail_offset".into(), JointValue::Distance(rail_offset)),
+        ("stem_spacers".into(), JointValue::Distance(spacers)),
+        ("bar_clamp".into(), JointValue::Angle(bar_clamp)),
+    ])
+    .unwrap()
+}
+
+fn build_cockpit_options(
+    catalog: &Catalog,
+    frame_id: &str,
+    size: &str,
+    fork_id: &str,
+    post: bikegeo_core::Seatpost,
+    handlebar: bikegeo_core::Handlebar,
+) -> (Vec<(StemSpec, Tree<FeatureKind>)>, BikeLoad) {
+    let frame = catalog.frame(frame_id, size).unwrap();
+    let fork = catalog.fork(fork_id).unwrap();
+    let upper_headset =
+        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+
+    let mut options = Vec::with_capacity(catalog.stems.len());
+    let mut dynamic_load = None;
+    for stem in &catalog.stems {
+        let assembled = assemble_bike(&BikeParts {
+            frame: frame.spec(),
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.default_lower_cup().spec(),
+            upper_headset,
+            fork: fork.spec(),
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: post.spec(),
+            saddle: catalog.saddle.spec(),
+            stem: stem.spec(),
+            handlebar: handlebar.spec(),
+        })
+        .unwrap();
+        if dynamic_load.is_none() {
+            dynamic_load = Some(assembled.dynamic_load);
+        }
+        options.push((stem.spec(), assembled.tree));
+    }
+    (options, dynamic_load.unwrap())
 }
 
 #[test]
@@ -295,14 +423,16 @@ fn v1_oracle_parity() {
         LoadState::Dynamic
     );
     assert_eq!(
-        FitTarget::coupled_from_points(session.static_brp, session.dynamic_grip).unwrap_err(),
+        FitTarget::coupled_from_points(session.fit_frame, session.static_brp, session.dynamic_grip)
+            .unwrap_err(),
         BikeError::LoadStateMismatch {
             expected: LoadState::Dynamic,
             actual: LoadState::Static,
         }
     );
     assert_eq!(
-        FitTarget::fixed_from_points(session.dynamic_brp, session.static_grip).unwrap_err(),
+        FitTarget::fixed_from_points(session.fit_frame, session.dynamic_brp, session.static_grip)
+            .unwrap_err(),
         BikeError::LoadStateMismatch {
             expected: LoadState::Dynamic,
             actual: LoadState::Static,
@@ -333,7 +463,7 @@ fn v1_oracle_parity() {
         fs.frame_pitch_delta_deg,
     );
 
-    let polar = BrpPosture::from_point(session.dynamic_brp).expect("polar");
+    let polar = BrpPosture::from_point(session.fit_frame, session.dynamic_brp).expect("polar");
     assert_close(
         "polar.height_mm",
         polar.height.value(),
@@ -382,54 +512,65 @@ fn v1_oracle_parity() {
         .shift_brp_angle(trial_455.brp_angle_delta);
     assert_close(
         "455mm heading",
-        shifted_455.brp().brp_angle.to_ccw_heading().value(),
+        shifted_455.brp.brp_angle.to_ccw_heading().value(),
         fs.dynamic_brp_polar.heading_deg - 0.38,
     );
 
     // 2. Forward placement parity across all 4 builds (Static & Dynamic)
     assert_eq!(oracle.forward_builds.len(), 4);
+    let upper_headset =
+        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
     for ob in &oracle.forward_builds {
         let frame = catalog.frame(&ob.frame_id, &ob.size).unwrap();
         let fork = catalog.fork(&ob.fork_id).unwrap();
         let post = catalog.seatpost(&ob.post_id).unwrap();
-        let stem = Stem::new(
+        let stem = StemSpec::new(
             catalog.defaults.stem_clamp_height,
             Mm::try_new(ob.stem_length_mm).unwrap(),
             Deg::try_new(ob.stem_angle_deg).unwrap(),
         )
         .unwrap();
-        let frameset = Frameset::mate(
-            frame,
-            frame.default_lower_cup(),
-            catalog.defaults.upper_stack,
-            catalog.defaults.max_spacers,
-            fork,
-            catalog.defaults.wheel_radius,
-        )
-        .unwrap();
-        let build = Build::assemble(
-            frameset,
-            post,
-            catalog.saddle,
+        let assembled = assemble_bike(&BikeParts {
+            frame: frame.spec(),
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.default_lower_cup().spec(),
+            upper_headset,
+            fork: fork.spec(),
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: post.spec(),
+            saddle: catalog.saddle.spec(),
             stem,
-            session.handlebar,
-            BuildSettings {
-                insertion: Mm::try_new(ob.insertion_mm).unwrap(),
-                rail_offset: Mm::try_new(ob.rail_offset_mm).unwrap(),
-                dynamic_rail_pitch: catalog.defaults.dynamic_rail_pitch,
-                spacers: Mm::try_new(ob.spacers_mm).unwrap(),
-            },
-        )
+            handlebar: session.handlebar.spec(),
+        })
         .unwrap();
+        let cfg = solve_clamped_configuration(
+            &assembled.tree,
+            &assembled.dynamic_load,
+            Mm::try_new(ob.insertion_mm).unwrap(),
+            Mm::try_new(ob.rail_offset_mm).unwrap(),
+            Mm::try_new(ob.spacers_mm).unwrap(),
+            catalog.defaults.dynamic_rail_pitch,
+        );
+        let static_placed = place_on_ground(&assembled.tree, &cfg, &BikeLoad::Static).unwrap();
+        let dynamic_placed =
+            place_on_ground(&assembled.tree, &cfg, &assembled.dynamic_load).unwrap();
 
         assert_placement_close(
             &format!("{}.static", ob.name),
-            &build.place_static(),
+            &static_placed,
+            post.total_length(),
+            post.spec().sag_distance().is_some(),
+            fork.spec().sag_distance().is_some(),
             &ob.static_place,
         );
         assert_placement_close(
             &format!("{}.dynamic", ob.name),
-            &build.place_dynamic(),
+            &dynamic_placed,
+            post.total_length(),
+            post.spec().sag_distance().is_some(),
+            fork.spec().sag_distance().is_some(),
             &ob.dynamic,
         );
     }
@@ -450,9 +591,10 @@ fn v1_oracle_parity() {
         ),
         LoadState::Dynamic,
     );
-    let nominal_target = FitTarget::coupled_from_points(nominal_brp, nominal_grip).unwrap();
-    let (nominal_dist, nominal_elev) = match nominal_target.hands() {
-        bikegeo_core::HandRelation::CoupledToBrp {
+    let nominal_target =
+        FitTarget::coupled_from_points(session.fit_frame, nominal_brp, nominal_grip).unwrap();
+    let (nominal_dist, nominal_elev) = match nominal_target.hands {
+        HandRelation::CoupledToBrp {
             distance,
             elevation_angle,
         } => (distance, elevation_angle),
@@ -462,52 +604,64 @@ fn v1_oracle_parity() {
 
     for row in &oracle.coverage_snapshots {
         let label = format!("{} {} {}", row.frame_id, row.size, row.fork_id);
-        let frame = catalog.frame(&row.frame_id, &row.size).unwrap();
-        let fork = catalog.fork(&row.fork_id).unwrap();
-        let frameset = Frameset::mate(
-            frame,
-            frame.default_lower_cup(),
-            catalog.defaults.upper_stack,
-            catalog.defaults.max_spacers,
-            fork,
-            catalog.defaults.wheel_radius,
-        )
-        .unwrap();
-        let dyn_fs = frameset.place_dynamic();
+        let (options, dynamic_load) = build_cockpit_options(
+            &catalog,
+            &row.frame_id,
+            &row.size,
+            &row.fork_id,
+            stock_post,
+            session.handlebar,
+        );
+        let trees: Vec<Tree<FeatureKind>> = options.iter().map(|(_, t)| t.clone()).collect();
+        let first_cfg = solve_clamped_configuration(
+            &trees[0],
+            &dynamic_load,
+            trees[0].slide_limits("seat_insertion").unwrap().0,
+            Mm::ZERO,
+            Mm::ZERO,
+            catalog.defaults.dynamic_rail_pitch,
+        );
+        let dyn_placed = place_on_ground(&trees[0], &first_cfg, &dynamic_load).unwrap();
+        let metrics = handling_metrics(&dyn_placed).unwrap();
         assert_close(
             &format!("{label}.trail_mm"),
-            dyn_fs.trail().value(),
+            metrics.trail.value(),
             row.handling.trail_mm,
         );
         assert_close(
             &format!("{label}.bb_drop_mm"),
-            dyn_fs.leveled_bb_drop().value(),
+            metrics.leveled_bb_drop.value(),
             row.handling.bb_drop_mm,
         );
         assert_close(
             &format!("{label}.rear_center_mm"),
-            dyn_fs.rear_center().value(),
+            metrics.rear_center.value(),
             row.handling.rear_center_mm,
         );
         assert_close(
             &format!("{label}.wheelbase_mm"),
-            dyn_fs.wheelbase().value(),
+            metrics.wheelbase.value(),
             row.handling.wheelbase_mm,
         );
 
-        let fs_reach = FramesetReach::new(
-            frameset,
-            stock_post,
-            catalog.saddle,
+        let brp_para = BrpParallelogram::from_tree(
+            &trees[0],
+            &dynamic_load,
             catalog.defaults.dynamic_rail_pitch,
-            session.handlebar,
-            &catalog.stems,
+            None,
+        )
+        .unwrap();
+        let cockpit = CockpitReach::from_trees(
+            &trees,
+            &dynamic_load,
+            Heading::new(Deg::ZERO),
+            None,
             catalog.defaults.spacer_step,
             rider_fit.grip_oval,
         )
         .unwrap();
 
-        match fs_reach.brp().intersect_height(nominal_target.brp().height) {
+        match brp_para.intersect_height(nominal_target.brp.height) {
             BrpArcReach::InRange {
                 min_brp_angle,
                 max_brp_angle,
@@ -533,15 +687,26 @@ fn v1_oracle_parity() {
                     // v1 landmark delta is CCW heading delta; BrpAngle delta has opposite sign.
                     let shifted =
                         nominal_target.shift_brp_angle(Deg::try_new(-lm.angle_delta_deg).unwrap());
-                    match fs_reach.evaluate(shifted) {
-                        FitOutcome::Reachable { .. } | FitOutcome::HandsOutOfRange { .. } => {
+                    let goals = FitGoals {
+                        load_state: LoadState::Dynamic,
+                        target: shifted,
+                        rail_pitch: catalog.defaults.dynamic_rail_pitch,
+                        bar_heading: Heading::new(Deg::ZERO),
+                        grip_oval: rider_fit.grip_oval,
+                        spacer_step: catalog.defaults.spacer_step,
+                        eccentric_bb_step: None,
+                    };
+                    match evaluate_cockpit_options(&options, &dynamic_load, &goals).unwrap() {
+                        CockpitFitFamily::Reachable { .. }
+                        | CockpitFitFamily::HandsOutOfRange { .. } => {
                             assert_close(
                                 &format!("{label}.lm({}).miss_deg", lm.angle_delta_deg),
                                 0.0,
                                 lm.miss_deg,
                             );
-                            let passing = fs_reach.count_passing_hands_in_v1_neighborhood(
-                                shifted.brp_point().point(),
+                            let passing = count_passing_hands_in_v1_neighborhood(
+                                &cockpit,
+                                shifted.brp_offset(),
                                 nominal_dist,
                                 nominal_elev,
                             );
@@ -551,7 +716,7 @@ fn v1_oracle_parity() {
                                 lm.angle_delta_deg
                             );
                         }
-                        FitOutcome::RailLimit { angle_miss, .. } => {
+                        CockpitFitFamily::RearLimit { angle_miss, .. } => {
                             assert_close(
                                 &format!("{label}.lm({}).abs_miss_deg", lm.angle_delta_deg),
                                 angle_miss.value().abs(),
@@ -559,7 +724,7 @@ fn v1_oracle_parity() {
                             );
                             assert_eq!(lm.hands_passing, 0);
                         }
-                        FitOutcome::BrpHeightOutOfRange { .. } => {
+                        CockpitFitFamily::BrpHeightOutOfRange { .. } => {
                             panic!("{label}: unexpected height miss");
                         }
                     }
@@ -577,66 +742,41 @@ fn v1_oracle_parity() {
     }
 
     // 4. Three charter FitOutcome cases on the 460 mm anchor
-    let make_reach = |frame_id: &str, size: &str, fork_id: &str| {
-        let frame = catalog.frame(frame_id, size).unwrap();
-        let fork = catalog.fork(fork_id).unwrap();
-        let frameset = Frameset::mate(
-            frame,
-            frame.default_lower_cup(),
-            catalog.defaults.upper_stack,
-            catalog.defaults.max_spacers,
-            fork,
-            catalog.defaults.wheel_radius,
-        )
-        .unwrap();
-        (
-            frameset,
-            FramesetReach::new(
-                frameset,
-                stock_post,
-                catalog.saddle,
-                catalog.defaults.dynamic_rail_pitch,
-                session.handlebar,
-                &catalog.stems,
-                catalog.defaults.spacer_step,
-                rider_fit.grip_oval,
-            )
-            .unwrap(),
-        )
+    let make_goals = |target: FitTarget| FitGoals {
+        load_state: LoadState::Dynamic,
+        target,
+        rail_pitch: catalog.defaults.dynamic_rail_pitch,
+        bar_heading: Heading::new(Deg::ZERO),
+        grip_oval: rider_fit.grip_oval,
+        spacer_step: catalog.defaults.spacer_step,
+        eccentric_bb_step: None,
     };
 
     // (a) Reachable setup: Krampus XL + SID 110 @20% at 460 mm
-    let (krampus_fs, krampus_reach) = make_reach("surly-krampus", "XL", "sid_d1_110_sag20");
-    match krampus_reach.evaluate(nominal_target) {
-        FitOutcome::Reachable {
-            insertion,
-            rail_offset,
-            spacers,
-            stem_length,
-            stem_angle,
-            grip_oval_r,
-        } => {
-            assert!(grip_oval_r <= 1.0);
-            let rebuilt = Build::assemble(
-                krampus_fs,
-                stock_post,
-                catalog.saddle,
-                Stem::new(catalog.defaults.stem_clamp_height, stem_length, stem_angle).unwrap(),
-                session.handlebar,
-                BuildSettings {
-                    insertion,
-                    rail_offset,
-                    dynamic_rail_pitch: catalog.defaults.dynamic_rail_pitch,
-                    spacers,
-                },
-            )
-            .unwrap()
-            .place_dynamic();
+    let (krampus_opts, krampus_load) = build_cockpit_options(
+        &catalog,
+        "surly-krampus",
+        "XL",
+        "sid_d1_110_sag20",
+        stock_post,
+        session.handlebar,
+    );
+    match evaluate_cockpit_options(&krampus_opts, &krampus_load, &make_goals(nominal_target))
+        .unwrap()
+    {
+        CockpitFitFamily::Reachable { candidates } => {
+            let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
+            assert!(best.setup.measurements.grip_oval_r <= 1.0);
+            let (_, tree) = krampus_opts.iter().find(|(s, _)| *s == best.stem).unwrap();
+            let rebuilt = place_on_ground(tree, &best.setup.configuration, &krampus_load).unwrap();
+            let datum = fit_frame(&rebuilt).unwrap();
+            let brp_pt = rebuilt
+                .feature_point("saddle", FeatureName::Brp)
+                .unwrap()
+                .point();
             assert!(
-                rebuilt
-                    .brp
-                    .origin()
-                    .distance_to(nominal_target.brp_point().point())
+                brp_pt
+                    .distance_to(nominal_target.brp_in_world(datum).point())
                     .value()
                     < 1e-9
             );
@@ -645,52 +785,46 @@ fn v1_oracle_parity() {
     }
 
     // (b) Rail-stop miss: Seven Rev 2 + SID 100 @15% at 460 mm
-    let (_, rev2_reach) = make_reach("seven-custom-rev2", "Custom", "sid_d1_100_sag15");
-    match rev2_reach.evaluate(nominal_target) {
-        FitOutcome::RailLimit { angle_miss, .. } => {
+    let (rev2_opts, rev2_load) = build_cockpit_options(
+        &catalog,
+        "seven-custom-rev2",
+        "Custom",
+        "sid_d1_100_sag15",
+        stock_post,
+        session.handlebar,
+    );
+    match evaluate_cockpit_options(&rev2_opts, &rev2_load, &make_goals(nominal_target)).unwrap() {
+        CockpitFitFamily::RearLimit { angle_miss, .. } => {
             assert_close(
                 "rev2 460mm miss",
                 angle_miss.value().abs(),
                 0.15187631176092964,
             );
         }
-        other => panic!("expected Seven Rev 2 RailLimit at 460 mm, got {other:?}"),
+        other => panic!("expected Seven Rev 2 RearLimit at 460 mm, got {other:?}"),
     }
 
     // (c) Reachable saddle with hand miss: Krampus XL with +150 mm longer reach target
-    let far_hands_target = nominal_target
-        .with_hands(bikegeo_core::HandRelation::CoupledToBrp {
-            distance: nominal_dist.checked_add(Mm::from_const(150.0)).unwrap(),
-            elevation_angle: nominal_elev,
-        })
-        .unwrap();
-    match krampus_reach.evaluate(far_hands_target) {
-        FitOutcome::HandsOutOfRange {
-            best_grip_oval_r,
-            insertion,
-            rail_offset,
-        } => {
-            assert!(best_grip_oval_r > 1.0);
-            let rebuilt = Build::assemble(
-                krampus_fs,
-                stock_post,
-                catalog.saddle,
-                catalog.stems[0],
-                session.handlebar,
-                BuildSettings {
-                    insertion,
-                    rail_offset,
-                    dynamic_rail_pitch: catalog.defaults.dynamic_rail_pitch,
-                    spacers: Mm::from_const(0.0),
-                },
-            )
-            .unwrap()
-            .place_dynamic();
+    let far_hands_target = nominal_target.with_hands(HandRelation::CoupledToBrp {
+        distance: nominal_dist.checked_add(Mm::from_const(150.0)).unwrap(),
+        elevation_angle: nominal_elev,
+    });
+    match evaluate_cockpit_options(&krampus_opts, &krampus_load, &make_goals(far_hands_target))
+        .unwrap()
+    {
+        CockpitFitFamily::HandsOutOfRange { candidates } => {
+            let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
+            assert!(best.setup.measurements.grip_oval_r > 1.0);
+            let (_, tree) = krampus_opts.iter().find(|(s, _)| *s == best.stem).unwrap();
+            let rebuilt = place_on_ground(tree, &best.setup.configuration, &krampus_load).unwrap();
+            let datum = fit_frame(&rebuilt).unwrap();
+            let brp_pt = rebuilt
+                .feature_point("saddle", FeatureName::Brp)
+                .unwrap()
+                .point();
             assert!(
-                rebuilt
-                    .brp
-                    .origin()
-                    .distance_to(far_hands_target.brp_point().point())
+                brp_pt
+                    .distance_to(far_hands_target.brp_in_world(datum).point())
                     .value()
                     < 1e-9
             );
@@ -717,7 +851,7 @@ fn domain_validation_rejects_invalid_combinations() {
     );
     assert!(fork_err.is_ok());
 
-    // Bounds error check on build assembly
+    // Bounds error check on tree placement
     let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let catalog = Catalog::load_dir(&data_dir).unwrap();
     let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
@@ -725,41 +859,56 @@ fn domain_validation_rejects_invalid_combinations() {
     let frame = catalog.frame("otso-fenrir-stainless-rear", "L").unwrap();
     let fork = catalog.fork("sid_d1_110_sag15").unwrap();
     let post = catalog.seatpost("redshift_shockstop_pro").unwrap();
-    let stem = Stem::new(
+    let stem = StemSpec::new(
         Mm::from_const(40.0),
         Mm::from_const(80.0),
         Deg::from_const(6.0),
     )
     .unwrap();
-    let frameset = Frameset::mate(
-        frame,
-        frame.default_lower_cup(),
-        catalog.defaults.upper_stack,
-        catalog.defaults.max_spacers,
-        fork,
-        catalog.defaults.wheel_radius,
-    )
+    let assembled = assemble_bike(&BikeParts {
+        frame: frame.spec(),
+        bottom_bracket: BottomBracketSpec::concentric(),
+        lower_cup: frame.default_lower_cup().spec(),
+        upper_headset: UpperHeadsetSpec::new(
+            catalog.defaults.upper_stack,
+            catalog.defaults.max_spacers,
+        )
+        .unwrap(),
+        fork: fork.spec(),
+        rear_wheel: WheelSpec::new(catalog.defaults.wheel_radius).unwrap(),
+        front_wheel: WheelSpec::new(catalog.defaults.wheel_radius).unwrap(),
+        seatpost: post.spec(),
+        saddle: catalog.saddle.spec(),
+        stem,
+        handlebar: session.handlebar.spec(),
+    })
     .unwrap();
 
-    let too_far_back = Build::assemble(
-        frameset,
-        post,
-        catalog.saddle,
-        stem,
-        session.handlebar,
-        BuildSettings {
-            insertion: Mm::from_const(150.0),
-            rail_offset: Mm::from_const(25.0), // limit for 60 mm rails / 44 mm clamp is 8 mm
-            dynamic_rail_pitch: Deg::from_const(5.0),
-            spacers: Mm::from_const(10.0),
-        },
-    )
-    .unwrap_err();
+    let too_far_back_cfg = Configuration::new(vec![
+        (
+            "seat_insertion".into(),
+            JointValue::Distance(Mm::from_const(150.0)),
+        ),
+        ("saddle_tilt".into(), JointValue::Angle(Deg::ZERO)),
+        (
+            "rail_offset".into(),
+            JointValue::Distance(Mm::from_const(25.0)), // limit for 60 mm rails / 44 mm clamp is 8 mm
+        ),
+        (
+            "stem_spacers".into(),
+            JointValue::Distance(Mm::from_const(10.0)),
+        ),
+        ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
+    ])
+    .unwrap();
+    let too_far_back =
+        place_on_ground(&assembled.tree, &too_far_back_cfg, &assembled.dynamic_load).unwrap_err();
     assert!(matches!(
         too_far_back,
-        BikeError::OutOfBounds {
-            field: "saddle_rail_offset",
-            ..
-        }
+        BikeError::Kinematics(KinematicsError::InvalidInput(_))
     ));
+    assert!(
+        too_far_back.to_string().contains("rail_offset"),
+        "{too_far_back}"
+    );
 }

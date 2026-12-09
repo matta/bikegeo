@@ -28,8 +28,14 @@ use crate::geometry::{
     Heading, PartLocal, PlacedPoint, PlacedVector, Point, Pose, Transform, World,
 };
 use crate::load_state::LoadState;
-use crate::parts::rail_offset_limit;
-use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
+use crate::parts::{
+    BottomBracketSpec, ForkSpec, FrameSpec, HandlebarSpec, LowerCupSpec, SaddleSpec, SeatpostSpec,
+    StemSpec, UpperHeadsetSpec, WheelSpec, bottom_bracket_features, check_cup_fits_bore,
+    check_cup_takes_steerer, fork_crown_features, fork_features, fork_lowers_features,
+    frame_features, handlebar_features, lower_cup_features, rail_offset_limit, saddle_features,
+    seatpost_clamp_head_features, seatpost_cradle_features, seatpost_features,
+    seatpost_shaft_features, stem_features, upper_headset_features, wheel_features,
+};
 use crate::units::{Deg, Mm};
 use kinematics::{
     self, Attachment, Configuration, Frame, Joint, JointMotion, JointRole, JointValue, Link, Load,
@@ -283,6 +289,14 @@ impl GroundPlacement {
         self.load_state
     }
 
+    pub const fn tree(&self) -> &Tree<FeatureKind> {
+        &self.tree
+    }
+
+    pub const fn configuration(&self) -> &Configuration {
+        &self.configuration
+    }
+
     pub const fn rear_tire_contact(&self) -> PlacedPoint {
         PlacedPoint::new(self.rear_tire_contact, self.load_state)
     }
@@ -297,17 +311,12 @@ impl GroundPlacement {
             .map(|link_in_base| link_in_base.compose(self.base_to_world))
     }
 
-    /// Reads a placed feature's origin from this placement's own tree as a
-    /// [`PlacedPoint`] tagged with its load state.
+    /// Reads a placed feature's pose from this placement's own tree in [`World`].
     ///
     /// # Errors
     ///
     /// Rejects an unknown link or a feature absent from that link.
-    pub fn feature_point(
-        &self,
-        link: &str,
-        feature: FeatureName,
-    ) -> Result<PlacedPoint, BikeError> {
+    pub fn feature_pose(&self, link: &str, feature: FeatureName) -> Result<Pose<World>, BikeError> {
         let tree_link = self
             .tree
             .link(link)
@@ -319,10 +328,22 @@ impl GroundPlacement {
         let link_tf = self.link_in_world(link).ok_or_else(|| {
             BikeError::InvalidInput(format!("link {link} is missing from placement"))
         })?;
-        Ok(PlacedPoint::new(
-            link_tf.apply_point(frame.pose().origin()),
-            self.load_state,
-        ))
+        Ok(link_tf.apply_pose(frame.pose()))
+    }
+
+    /// Reads a placed feature's origin from this placement's own tree as a
+    /// [`PlacedPoint`] tagged with its load state.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an unknown link or a feature absent from that link.
+    pub fn feature_point(
+        &self,
+        link: &str,
+        feature: FeatureName,
+    ) -> Result<PlacedPoint, BikeError> {
+        let pose = self.feature_pose(link, feature)?;
+        Ok(PlacedPoint::new(pose.origin(), self.load_state))
     }
 }
 
@@ -561,6 +582,338 @@ fn placed_spindle(
         ));
     }
     Ok(spindle)
+}
+
+/// Complete specification of a hardtail bicycle build (frame, wheels, suspension, saddle, cockpit).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct BikeParts {
+    pub frame: FrameSpec,
+    pub bottom_bracket: BottomBracketSpec,
+    pub lower_cup: LowerCupSpec,
+    pub upper_headset: UpperHeadsetSpec,
+    pub fork: ForkSpec,
+    pub rear_wheel: WheelSpec,
+    pub front_wheel: WheelSpec,
+    pub seatpost: SeatpostSpec,
+    pub saddle: SaddleSpec,
+    pub stem: StemSpec,
+    pub handlebar: HandlebarSpec,
+}
+
+/// Frameset and rear-end parts without a stem or handlebar, for rear-only placement and reach.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct RearFramesetParts {
+    pub frame: FrameSpec,
+    pub bottom_bracket: BottomBracketSpec,
+    pub lower_cup: LowerCupSpec,
+    pub fork: ForkSpec,
+    pub rear_wheel: WheelSpec,
+    pub front_wheel: WheelSpec,
+    pub seatpost: SeatpostSpec,
+    pub saddle: SaddleSpec,
+}
+
+/// Validated kinematic tree for a bicycle build paired with its dynamic passive-joint load.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AssembledBike {
+    pub tree: Tree<FeatureKind>,
+    pub dynamic_load: BikeLoad,
+}
+
+struct RearFramesetTopology {
+    links: Vec<PartLink>,
+    connections: Vec<Connection>,
+    dynamic_passive: Vec<(String, JointValue)>,
+}
+
+fn assemble_rear_frameset_parts(
+    parts: &RearFramesetParts,
+) -> Result<RearFramesetTopology, BikeError> {
+    use FeatureName as F;
+
+    let attach = |link: &str, feature| FeatureAttachment {
+        link: link.into(),
+        feature,
+    };
+    let connect = |name: &str, parent, child| Connection::new(name, parent, child);
+
+    let mut links = vec![
+        PartLink::new("frame", frame_features(&parts.frame))?,
+        PartLink::new(
+            "bottom_bracket",
+            bottom_bracket_features(&parts.bottom_bracket),
+        )?,
+        PartLink::new("lower_cup", lower_cup_features(&parts.lower_cup))?,
+        PartLink::new("rear_wheel", wheel_features(&parts.rear_wheel))?,
+        PartLink::new("front_wheel", wheel_features(&parts.front_wheel))?,
+        PartLink::new("clamp_head", seatpost_clamp_head_features(&parts.seatpost))?,
+        PartLink::new("saddle", saddle_features(&parts.saddle))?,
+    ];
+    let mut connections = vec![
+        connect(
+            "bottom_bracket",
+            attach("frame", F::BbShell),
+            attach("bottom_bracket", F::BbShellSeat),
+        )?,
+        connect(
+            "cup_in_head_tube",
+            attach("frame", F::HeadTubeBottom),
+            attach("lower_cup", F::LowerCupHeadTubeSeat),
+        )?,
+        connect(
+            "rear_wheel",
+            attach("frame", F::RearAxle),
+            attach("rear_wheel", F::WheelHub),
+        )?,
+        connect(
+            "rail_offset",
+            attach("clamp_head", F::SaddleRailClamp),
+            attach("saddle", F::SaddleRails),
+        )?,
+    ];
+    let mut dynamic_passive = Vec::new();
+
+    if let Some(fork_sag) = parts.fork.sag_distance() {
+        links.push(PartLink::new(
+            "fork_crown",
+            fork_crown_features(&parts.fork)?,
+        )?);
+        links.push(PartLink::new(
+            "fork_lowers",
+            fork_lowers_features(&parts.fork)?,
+        )?);
+        connections.push(connect(
+            "fork_on_crown_seat",
+            attach("lower_cup", F::LowerCupCrownRaceSeat),
+            attach("fork_crown", F::CrownRace),
+        )?);
+        connections.push(connect(
+            "fork_sag",
+            attach("fork_crown", F::ForkStanchions),
+            attach("fork_lowers", F::ForkLowers),
+        )?);
+        connections.push(connect(
+            "front_wheel",
+            attach("fork_lowers", F::FrontAxle),
+            attach("front_wheel", F::WheelHub),
+        )?);
+        dynamic_passive.push(("fork_sag".into(), JointValue::Distance(fork_sag)));
+    } else {
+        links.push(PartLink::new("fork", fork_features(&parts.fork))?);
+        connections.push(connect(
+            "fork_on_crown_seat",
+            attach("lower_cup", F::LowerCupCrownRaceSeat),
+            attach("fork", F::CrownRace),
+        )?);
+        connections.push(connect(
+            "front_wheel",
+            attach("fork", F::FrontAxle),
+            attach("front_wheel", F::WheelHub),
+        )?);
+    }
+
+    if let Some(post_sag) = parts.seatpost.sag_distance() {
+        links.push(PartLink::new(
+            "seatpost_shaft",
+            seatpost_shaft_features(&parts.seatpost)?,
+        )?);
+        links.push(PartLink::new(
+            "seatpost_cradle",
+            seatpost_cradle_features(&parts.seatpost)?,
+        )?);
+        connections.push(connect(
+            "seat_insertion",
+            attach("frame", F::Collar),
+            attach("seatpost_shaft", F::SeatpostShaftBottom),
+        )?);
+        connections.push(connect(
+            "post_sag",
+            attach("seatpost_shaft", F::SeatpostLinkageBase),
+            attach("seatpost_cradle", F::SeatpostLinkageSlider),
+        )?);
+        connections.push(connect(
+            "saddle_tilt",
+            attach("seatpost_cradle", F::SeatpostCradle),
+            attach("clamp_head", F::SaddleClampHeadPivot),
+        )?);
+        dynamic_passive.push(("post_sag".into(), JointValue::Distance(post_sag)));
+    } else {
+        links.push(PartLink::new(
+            "seatpost",
+            seatpost_features(&parts.seatpost),
+        )?);
+        connections.push(connect(
+            "seat_insertion",
+            attach("frame", F::Collar),
+            attach("seatpost", F::SeatpostShaftBottom),
+        )?);
+        connections.push(connect(
+            "saddle_tilt",
+            attach("seatpost", F::SeatpostCradle),
+            attach("clamp_head", F::SaddleClampHeadPivot),
+        )?);
+    }
+
+    Ok(RearFramesetTopology {
+        links,
+        connections,
+        dynamic_passive,
+    })
+}
+
+/// Assembles a standard hardtail frameset and rear end (without stem or handlebar)
+/// into a validated kinematic tree and dynamic load.
+pub fn assemble_rear_frameset(parts: &RearFramesetParts) -> Result<AssembledBike, BikeError> {
+    let topology = assemble_rear_frameset_parts(parts)?;
+    let tree = build_bike_tree(topology.links, topology.connections)?;
+    let dynamic_load = BikeLoad::Dynamic(Load::new(topology.dynamic_passive)?);
+    Ok(AssembledBike { tree, dynamic_load })
+}
+
+/// Assembles a complete hardtail bicycle from part specs into a validated kinematic
+/// tree and its matching dynamic passive-joint load.
+pub fn assemble_bike(parts: &BikeParts) -> Result<AssembledBike, BikeError> {
+    use FeatureName as F;
+
+    let attach = |link: &str, feature| FeatureAttachment {
+        link: link.into(),
+        feature,
+    };
+    let connect = |name: &str, parent, child| Connection::new(name, parent, child);
+
+    let topology = assemble_rear_frameset_parts(&RearFramesetParts {
+        frame: parts.frame,
+        bottom_bracket: parts.bottom_bracket,
+        lower_cup: parts.lower_cup,
+        fork: parts.fork,
+        rear_wheel: parts.rear_wheel,
+        front_wheel: parts.front_wheel,
+        seatpost: parts.seatpost,
+        saddle: parts.saddle,
+    })?;
+    let mut links = topology.links;
+    let mut connections = topology.connections;
+    let dynamic_passive = topology.dynamic_passive;
+
+    links.push(PartLink::new(
+        "upper_headset",
+        upper_headset_features(&parts.upper_headset),
+    )?);
+    links.push(PartLink::new("stem", stem_features(&parts.stem))?);
+    links.push(PartLink::new(
+        "handlebar",
+        handlebar_features(&parts.handlebar),
+    )?);
+
+    connections.push(connect(
+        "upper_headset_on_frame",
+        attach("frame", F::HeadTubeTop),
+        attach("upper_headset", F::UpperHeadsetHeadTubeSeat),
+    )?);
+    connections.push(connect(
+        "stem_spacers",
+        attach("upper_headset", F::UpperHeadsetTop),
+        attach("stem", F::SteererClampBottom),
+    )?);
+    connections.push(connect(
+        "bar_clamp",
+        attach("stem", F::BarClamp),
+        attach("handlebar", F::HandlebarClamp),
+    )?);
+
+    let tree = build_bike_tree(links, connections)?;
+    let dynamic_load = BikeLoad::Dynamic(Load::new(dynamic_passive)?);
+    Ok(AssembledBike { tree, dynamic_load })
+}
+
+/// Leveled frameset handling and chart-equivalent geometry readouts from a [`GroundPlacement`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct HandlingMetrics {
+    pub load_state: LoadState,
+    pub pitch: Deg,
+    pub leveled_hta: Deg,
+    pub leveled_sta: Deg,
+    pub wheelbase: Mm,
+    pub rear_center: Mm,
+    pub leveled_bb_drop: Mm,
+    pub leveled_reach: Mm,
+    pub leveled_stack: Mm,
+    pub trail: Mm,
+    pub ett: Mm,
+}
+
+pub(crate) fn find_unique_feature_link(
+    tree: &Tree<FeatureKind>,
+    feature: FeatureName,
+) -> Result<&str, BikeError> {
+    let frame_name = feature_frame_name(feature);
+    let mut matches = tree
+        .links()
+        .iter()
+        .filter(|link| link.frame(frame_name).is_some())
+        .map(kinematics::Link::name);
+    let first = matches.next().ok_or_else(|| {
+        BikeError::InvalidInput(format!("tree has no link carrying feature {feature:?}"))
+    })?;
+    if matches.next().is_some() {
+        return Err(BikeError::InvalidInput(format!(
+            "tree has multiple links carrying feature {feature:?}"
+        )));
+    }
+    Ok(first)
+}
+
+fn unique_feature_pose(
+    placement: &GroundPlacement,
+    feature: FeatureName,
+) -> Result<Pose<World>, BikeError> {
+    let link = find_unique_feature_link(placement.tree(), feature)?;
+    placement.feature_pose(link, feature)
+}
+
+/// Computes leveled frameset handling and chart-equivalent geometry readouts
+/// directly from a [`GroundPlacement`].
+pub fn handling_metrics(placement: &GroundPlacement) -> Result<HandlingMetrics, BikeError> {
+    let bb_shell = unique_feature_pose(placement, FeatureName::BbShell)?;
+    let rear_axle = unique_feature_pose(placement, FeatureName::RearAxle)?;
+    let front_axle = unique_feature_pose(placement, FeatureName::FrontAxle)?;
+    let head_tube_top = unique_feature_pose(placement, FeatureName::HeadTubeTop)?;
+    let seat_tube_axis = unique_feature_pose(placement, FeatureName::SeatTubeAxis)?;
+
+    let pitch = bb_shell.heading().deg();
+    let straight = Deg::from_const(180.0);
+    let leveled_hta = straight.checked_sub(head_tube_top.heading().deg())?;
+    let leveled_sta = straight.checked_sub(seat_tube_axis.heading().deg())?;
+    let wheelbase = rear_axle.origin().distance_to(front_axle.origin());
+    let rear_center = (bb_shell.origin() - rear_axle.origin()).dx();
+    let leveled_bb_drop = bb_shell.origin().vertical_offset_to(rear_axle.origin());
+    let leveled_reach = (head_tube_top.origin() - bb_shell.origin()).dx();
+    let leveled_stack = bb_shell.origin().vertical_offset_to(head_tube_top.origin());
+
+    let world_horiz = Heading::new(Deg::ZERO);
+    let steerer_down = head_tube_top.turn(straight).heading();
+    let (_, ahead) = (placement.front_tire_contact().point() - head_tube_top.origin())
+        .decompose_along(steerer_down, world_horiz)
+        .ok_or_else(|| BikeError::InvalidInput("steering axis cannot be horizontal".into()))?;
+    let trail = -ahead;
+
+    let (_, ett) = (head_tube_top.origin() - seat_tube_axis.origin())
+        .decompose_along(seat_tube_axis.heading(), world_horiz)
+        .ok_or_else(|| BikeError::InvalidInput("seat axis cannot be horizontal".into()))?;
+
+    Ok(HandlingMetrics {
+        load_state: placement.load_state(),
+        pitch,
+        leveled_hta,
+        leveled_sta,
+        wheelbase,
+        rear_center,
+        leveled_bb_drop,
+        leveled_reach,
+        leveled_stack,
+        trail,
+        ett,
+    })
 }
 
 fn placed_wheel(

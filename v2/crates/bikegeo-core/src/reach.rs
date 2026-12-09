@@ -1,3 +1,5 @@
+//! Exact 2D reachability geometry derived directly from kinematic trees.
+
 #![expect(
     missing_docs,
     clippy::missing_errors_doc,
@@ -5,18 +7,442 @@
     reason = "not yet documented"
 )]
 
-use crate::bike::{Frameset, FrontAssembly, RearAssembly};
+use crate::assembly::{
+    BikeLoad, GroundPlacement, find_unique_feature_link, fit_frame, place_on_ground,
+};
 use crate::error::BikeError;
-use crate::fit::{FitOutcome, FitTarget, GripOval};
+use crate::features::{FeatureKind, FeatureName};
 use crate::geometry::{Heading, Point, Vector, World};
-use crate::parts::{Handlebar, Saddle, Seatpost, Stem};
+use crate::load_state::LoadState;
 use crate::units::{BrpAngle, Deg, Mm};
+use kinematics::{Configuration, JointMotion, JointRole, JointValue, SlideDirection, Tree};
 
 /// Tolerance matching v1 `fitBoundTolMm` so analytical reachability agrees with
 /// forward placement and discrete coverage at hardware limits.
 pub const FIT_BOUND_TOL_MM: f64 = 1e-9;
 
-/// Exact reachability of BRP on the fixed-height circle centered at BB.
+/// Elliptical HandGrip acceptance region centered on the target HandGrip.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct GripOval {
+    pub semi_minor: Mm,
+    pub semi_major: Mm,
+    pub major_axis_heading: Heading<World>,
+}
+
+impl GripOval {
+    /// Rejects non-positive semi-axes.
+    pub fn validate(self) -> Result<(), BikeError> {
+        if self.semi_minor <= Mm::ZERO || self.semi_major <= Mm::ZERO {
+            return Err(BikeError::InvalidInput(
+                "grip oval semi-axes must be positive".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn normalized_radius(self, center: Point<World>, placed: Point<World>) -> f64 {
+        self.normalized_delta(placed - center)
+    }
+
+    pub fn normalized_radius_offset(
+        self,
+        target_offset: Vector<World>,
+        placed_offset: Vector<World>,
+    ) -> f64 {
+        self.normalized_delta(placed_offset - target_offset)
+    }
+
+    fn normalized_delta(self, delta: Vector<World>) -> f64 {
+        let major_dir = Vector::along(self.major_axis_heading, Mm::from_const(1.0));
+        let minor_dir = Vector::along(
+            self.major_axis_heading.turn(Deg::from_const(-90.0)),
+            Mm::from_const(1.0),
+        );
+        let minor = delta.dot(minor_dir) / self.semi_minor.value();
+        let major = delta.dot(major_dir) / self.semi_major.value();
+        minor.hypot(major)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PrismaticJointSpec {
+    pub name: String,
+    pub parent_link: String,
+    pub parent_feature: FeatureName,
+    pub direction: SlideDirection,
+    pub min: Mm,
+    pub max: Mm,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct RevoluteJointSpec {
+    pub name: String,
+    pub limits: Option<(Deg, Deg)>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct RearTreeJoints {
+    pub seat_insertion: PrismaticJointSpec,
+    pub saddle_tilt: RevoluteJointSpec,
+    pub rail_offset: PrismaticJointSpec,
+    pub saddle_rails_link: String,
+    pub brp_link: String,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct FrontTreeJoints {
+    pub stem_spacers: PrismaticJointSpec,
+    pub bar_clamp: RevoluteJointSpec,
+    pub hand_grip_link: String,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct TreeFitTopology {
+    pub rear: Option<RearTreeJoints>,
+    pub front: Option<FrontTreeJoints>,
+    pub bottom_bracket: Option<RevoluteJointSpec>,
+}
+
+fn feature_name_from_frame(frame: &str) -> Option<FeatureName> {
+    match frame {
+        "rear_axle" => Some(FeatureName::RearAxle),
+        "bb_shell" => Some(FeatureName::BbShell),
+        "bb_shell_seat" => Some(FeatureName::BbShellSeat),
+        "bb_spindle" => Some(FeatureName::BbSpindle),
+        "seat_tube_axis" => Some(FeatureName::SeatTubeAxis),
+        "collar" => Some(FeatureName::Collar),
+        "head_tube_top" => Some(FeatureName::HeadTubeTop),
+        "head_tube_bottom" => Some(FeatureName::HeadTubeBottom),
+        "crown_race" => Some(FeatureName::CrownRace),
+        "fork_stanchions" => Some(FeatureName::ForkStanchions),
+        "fork_lowers" => Some(FeatureName::ForkLowers),
+        "front_axle" => Some(FeatureName::FrontAxle),
+        "wheel_hub" => Some(FeatureName::WheelHub),
+        "seatpost_shaft_bottom" => Some(FeatureName::SeatpostShaftBottom),
+        "seatpost_linkage_base" => Some(FeatureName::SeatpostLinkageBase),
+        "seatpost_linkage_slider" => Some(FeatureName::SeatpostLinkageSlider),
+        "seatpost_cradle" => Some(FeatureName::SeatpostCradle),
+        "saddle_clamp_head_pivot" => Some(FeatureName::SaddleClampHeadPivot),
+        "saddle_rail_clamp" => Some(FeatureName::SaddleRailClamp),
+        "saddle_rails" => Some(FeatureName::SaddleRails),
+        "brp" => Some(FeatureName::Brp),
+        "sit_bones" => Some(FeatureName::SitBones),
+        "handlebar_clamp" => Some(FeatureName::HandlebarClamp),
+        "hand_grip" => Some(FeatureName::HandGrip),
+        "lower_cup_head_tube_seat" => Some(FeatureName::LowerCupHeadTubeSeat),
+        "lower_cup_crown_race_seat" => Some(FeatureName::LowerCupCrownRaceSeat),
+        "upper_headset_head_tube_seat" => Some(FeatureName::UpperHeadsetHeadTubeSeat),
+        "upper_headset_top" => Some(FeatureName::UpperHeadsetTop),
+        "steerer_clamp_bottom" => Some(FeatureName::SteererClampBottom),
+        "steerer_clamp_top" => Some(FeatureName::SteererClampTop),
+        "bar_clamp" => Some(FeatureName::BarClamp),
+        _ => None,
+    }
+}
+
+pub(crate) fn slide_heading_in_world(
+    placement: &GroundPlacement,
+    joint: &PrismaticJointSpec,
+) -> Result<Heading<World>, BikeError> {
+    let pose = placement.feature_pose(&joint.parent_link, joint.parent_feature)?;
+    Ok(match joint.direction {
+        SlideDirection::PositiveX => pose.heading(),
+        SlideDirection::NegativeX => pose.heading().turn(Deg::from_const(180.0)),
+    })
+}
+
+pub(crate) fn discover_tree_topology(
+    tree: &Tree<FeatureKind>,
+) -> Result<TreeFitTopology, BikeError> {
+    let mut seat_insertion: Option<PrismaticJointSpec> = None;
+    let mut saddle_tilt: Option<RevoluteJointSpec> = None;
+    let mut rail_offset: Option<PrismaticJointSpec> = None;
+    let mut stem_spacers: Option<PrismaticJointSpec> = None;
+    let mut bar_clamp: Option<RevoluteJointSpec> = None;
+    let mut bottom_bracket: Option<RevoluteJointSpec> = None;
+
+    for joint in tree.joints() {
+        if joint.role() != Some(JointRole::Active) {
+            continue;
+        }
+        let parent_link = tree.link(&joint.parent().link).ok_or_else(|| {
+            BikeError::InvalidInput(format!("joint {} missing parent link", joint.name()))
+        })?;
+        let child_link = tree.link(&joint.child().link).ok_or_else(|| {
+            BikeError::InvalidInput(format!("joint {} missing child link", joint.name()))
+        })?;
+        let parent_frame = parent_link.frame(&joint.parent().frame).ok_or_else(|| {
+            BikeError::InvalidInput(format!("joint {} missing parent frame", joint.name()))
+        })?;
+        let child_frame = child_link.frame(&joint.child().frame).ok_or_else(|| {
+            BikeError::InvalidInput(format!("joint {} missing child frame", joint.name()))
+        })?;
+        let parent_feature = feature_name_from_frame(&joint.parent().frame).ok_or_else(|| {
+            BikeError::InvalidInput(format!(
+                "joint {} uses unknown feature frame {}",
+                joint.name(),
+                joint.parent().frame
+            ))
+        })?;
+
+        let make_prismatic = || match joint.motion() {
+            JointMotion::Prismatic {
+                direction,
+                min,
+                max,
+            } => Ok(PrismaticJointSpec {
+                name: joint.name().to_owned(),
+                parent_link: joint.parent().link.clone(),
+                parent_feature,
+                direction,
+                min,
+                max,
+            }),
+            _ => Err(BikeError::InvalidInput(format!(
+                "joint {} must be prismatic",
+                joint.name()
+            ))),
+        };
+        let make_revolute = || match joint.motion() {
+            JointMotion::Revolute { limits } => Ok(RevoluteJointSpec {
+                name: joint.name().to_owned(),
+                limits,
+            }),
+            _ => Err(BikeError::InvalidInput(format!(
+                "joint {} must be revolute",
+                joint.name()
+            ))),
+        };
+
+        fn store_unique<T>(slot: &mut Option<T>, value: T, label: &str) -> Result<(), BikeError> {
+            if slot.is_some() {
+                return Err(BikeError::InvalidInput(format!(
+                    "tree has multiple {label} active joints"
+                )));
+            }
+            *slot = Some(value);
+            Ok(())
+        }
+
+        match (parent_frame.data(), child_frame.data()) {
+            (FeatureKind::SeatTubeBore { .. }, FeatureKind::SeatpostShaft { .. }) => {
+                store_unique(&mut seat_insertion, make_prismatic()?, "seat insertion")?;
+            }
+            (FeatureKind::RailCradle { .. }, FeatureKind::ClampHeadPivot) => {
+                store_unique(&mut saddle_tilt, make_revolute()?, "saddle tilt")?;
+            }
+            (FeatureKind::RailClamp { .. }, FeatureKind::SaddleRails { .. }) => {
+                store_unique(&mut rail_offset, make_prismatic()?, "rail offset")?;
+            }
+            (FeatureKind::SpacerStack { .. }, FeatureKind::SteererClamp { .. }) => {
+                store_unique(&mut stem_spacers, make_prismatic()?, "stem spacers")?;
+            }
+            (FeatureKind::BarClamp, FeatureKind::ClampedBar) => {
+                store_unique(&mut bar_clamp, make_revolute()?, "bar clamp")?;
+            }
+            (
+                FeatureKind::BbShell,
+                FeatureKind::BbShellSeat {
+                    rotation_limits: Some(_),
+                },
+            ) => {
+                let rev = make_revolute()?;
+                if rev.limits.is_none() {
+                    return Err(BikeError::InvalidInput(format!(
+                        "eccentric bottom bracket joint {} must carry rotation limits",
+                        joint.name()
+                    )));
+                }
+                store_unique(&mut bottom_bracket, rev, "bottom bracket")?;
+            }
+            _ => {
+                return Err(BikeError::InvalidInput(format!(
+                    "tree contains unsupported active joint {}",
+                    joint.name()
+                )));
+            }
+        }
+    }
+
+    let rear = match (seat_insertion, saddle_tilt, rail_offset) {
+        (Some(seat_insertion), Some(saddle_tilt), Some(rail_offset)) => Some(RearTreeJoints {
+            seat_insertion,
+            saddle_tilt,
+            rail_offset,
+            saddle_rails_link: find_unique_feature_link(tree, FeatureName::SaddleRails)?.to_owned(),
+            brp_link: find_unique_feature_link(tree, FeatureName::Brp)?.to_owned(),
+        }),
+        (None, None, None) => None,
+        _ => {
+            return Err(BikeError::InvalidInput(
+                "tree has an incomplete rear fit joint chain".into(),
+            ));
+        }
+    };
+
+    let front = match (stem_spacers, bar_clamp) {
+        (Some(stem_spacers), Some(bar_clamp)) => Some(FrontTreeJoints {
+            stem_spacers,
+            bar_clamp,
+            hand_grip_link: find_unique_feature_link(tree, FeatureName::HandGrip)?.to_owned(),
+        }),
+        (None, None) => None,
+        _ => {
+            return Err(BikeError::InvalidInput(
+                "tree has an incomplete front cockpit joint chain".into(),
+            ));
+        }
+    };
+
+    Ok(TreeFitTopology {
+        rear,
+        front,
+        bottom_bracket,
+    })
+}
+
+pub(crate) fn validate_dynamic_load(load: &BikeLoad) -> Result<(), BikeError> {
+    if load.load_state() != LoadState::Dynamic {
+        return Err(BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: load.load_state(),
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_bb_angle(
+    bb_joint: Option<&RevoluteJointSpec>,
+    bb_angle: Option<Deg>,
+) -> Result<Option<Deg>, BikeError> {
+    match (bb_joint, bb_angle) {
+        (Some(_), Some(angle)) => Ok(Some(angle)),
+        (Some(_), None) => Err(BikeError::InvalidInput(
+            "eccentric bottom bracket requires a bb_angle".into(),
+        )),
+        (None, Some(_)) => Err(BikeError::InvalidInput(
+            "concentric bottom bracket does not accept a bb_angle".into(),
+        )),
+        (None, None) => Ok(None),
+    }
+}
+
+pub(crate) fn default_angle_in_limits(limits: Option<(Deg, Deg)>) -> Deg {
+    limits.map_or(Deg::ZERO, |(min, max)| Deg::ZERO.clamp(min, max))
+}
+
+pub(crate) fn default_distance_in_limits(min: Mm, max: Mm) -> Mm {
+    Mm::ZERO.clamp(min, max)
+}
+
+pub(crate) fn normalize_angle_into_limits(
+    joint: &RevoluteJointSpec,
+    angle: Deg,
+) -> Result<Deg, BikeError> {
+    let wrapped = angle.wrapped();
+    let Some((min, max)) = joint.limits else {
+        return Ok(wrapped);
+    };
+    let shift_turns = ((min.value() - wrapped.value()) / 360.0).ceil();
+    let candidate = wrapped.value() + shift_turns * 360.0;
+    if candidate >= min.value() - FIT_BOUND_TOL_MM && candidate <= max.value() + FIT_BOUND_TOL_MM {
+        Ok(Deg::try_new(candidate.clamp(min.value(), max.value()))?)
+    } else {
+        Err(BikeError::OutOfBounds {
+            field: "revolute_joint_angle",
+            value: wrapped.value(),
+            min: min.value(),
+            max: max.value(),
+        })
+    }
+}
+
+pub(crate) fn build_tree_configuration(
+    topology: &TreeFitTopology,
+    rear_values: Option<(Mm, Deg, Mm)>,
+    front_values: Option<(Mm, Deg)>,
+    bb_angle: Option<Deg>,
+) -> Result<Configuration, BikeError> {
+    let mut entries = Vec::new();
+    if let Some(rear) = &topology.rear {
+        let (ins, tilt, rail) = rear_values.unwrap_or((
+            rear.seat_insertion.min,
+            default_angle_in_limits(rear.saddle_tilt.limits),
+            default_distance_in_limits(rear.rail_offset.min, rear.rail_offset.max),
+        ));
+        entries.push((rear.seat_insertion.name.clone(), JointValue::Distance(ins)));
+        entries.push((rear.saddle_tilt.name.clone(), JointValue::Angle(tilt)));
+        entries.push((rear.rail_offset.name.clone(), JointValue::Distance(rail)));
+    }
+    if let Some(front) = &topology.front {
+        let (spacers, bar) = front_values.unwrap_or((
+            front.stem_spacers.min,
+            default_angle_in_limits(front.bar_clamp.limits),
+        ));
+        entries.push((
+            front.stem_spacers.name.clone(),
+            JointValue::Distance(spacers),
+        ));
+        entries.push((front.bar_clamp.name.clone(), JointValue::Angle(bar)));
+    }
+    if let Some(bb) = &topology.bottom_bracket {
+        let angle = bb_angle.ok_or_else(|| {
+            BikeError::InvalidInput("eccentric bottom bracket requires a bb_angle".into())
+        })?;
+        entries.push((bb.name.clone(), JointValue::Angle(angle)));
+    }
+    Ok(Configuration::new(entries)?)
+}
+
+pub(crate) fn solve_saddle_tilt(
+    tree: &Tree<FeatureKind>,
+    topology: &TreeFitTopology,
+    load: &BikeLoad,
+    rail_pitch: Deg,
+    bb_angle: Option<Deg>,
+) -> Result<Deg, BikeError> {
+    let rear = topology.rear.as_ref().ok_or_else(|| {
+        BikeError::InvalidInput("tree is missing rear saddle/seatpost fit joints".into())
+    })?;
+    let probe_cfg = build_tree_configuration(
+        topology,
+        Some((
+            rear.seat_insertion.min,
+            Deg::ZERO,
+            default_distance_in_limits(rear.rail_offset.min, rear.rail_offset.max),
+        )),
+        None,
+        bb_angle,
+    )?;
+    let probe = place_on_ground(tree, &probe_cfg, load)?;
+    let zero_rails = probe.feature_pose(&rear.saddle_rails_link, FeatureName::SaddleRails)?;
+    let raw_tilt = Heading::new(rail_pitch) - zero_rails.heading();
+    normalize_angle_into_limits(&rear.saddle_tilt, raw_tilt)
+}
+
+pub(crate) fn solve_bar_clamp(
+    tree: &Tree<FeatureKind>,
+    topology: &TreeFitTopology,
+    load: &BikeLoad,
+    bar_heading: Heading<World>,
+    bb_angle: Option<Deg>,
+) -> Result<Deg, BikeError> {
+    let front = topology.front.as_ref().ok_or_else(|| {
+        BikeError::InvalidInput("tree is missing front cockpit fit joints".into())
+    })?;
+    let probe_cfg = build_tree_configuration(
+        topology,
+        None,
+        Some((front.stem_spacers.min, Deg::ZERO)),
+        bb_angle,
+    )?;
+    let probe = place_on_ground(tree, &probe_cfg, load)?;
+    let zero_grip = probe.feature_pose(&front.hand_grip_link, FeatureName::HandGrip)?;
+    let raw_clamp = bar_heading - zero_grip.heading();
+    normalize_angle_into_limits(&front.bar_clamp, raw_clamp)
+}
+
+/// Exact reachability of BRP on the fixed-height circle centered at the BB spindle.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum BrpArcReach {
     InRange {
@@ -28,28 +454,62 @@ pub enum BrpArcReach {
     },
 }
 
-/// Exact 2D convex BRP parallelogram spanned by seatpost insertion and saddle rail offset.
+/// Exact 2D convex BRP parallelogram spanned by seatpost insertion and saddle rail offset,
+/// expressed relative to the dynamic BB spindle.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct BrpParallelogram {
-    origin: Point<World>,
+    origin: Vector<World>,
     ins_heading: Heading<World>,
     rail_heading: Heading<World>,
     ins_range: (Mm, Mm),
     rail_range: (Mm, Mm),
-    corners: [Point<World>; 4],
+    corners: [Vector<World>; 4],
 }
 
 impl BrpParallelogram {
-    pub fn new(
-        frameset: &Frameset,
-        post: Seatpost,
-        saddle: Saddle,
-        dynamic_rail_pitch: Deg,
+    /// Derives the exact spindle-relative BRP parallelogram directly from a kinematic tree.
+    pub fn from_tree(
+        tree: &Tree<FeatureKind>,
+        load: &BikeLoad,
+        rail_pitch: Deg,
+        bb_angle: Option<Deg>,
     ) -> Result<Self, BikeError> {
-        let rear = RearAssembly::new(*frameset, post, saddle, dynamic_rail_pitch)?;
-        let basis = rear.brp_reach_basis();
-        if (basis.corners[1] - basis.corners[0])
-            .decompose_along(basis.ins_heading, basis.rail_heading)
+        validate_dynamic_load(load)?;
+        let topology = discover_tree_topology(tree)?;
+        let checked_bb = validate_bb_angle(topology.bottom_bracket.as_ref(), bb_angle)?;
+        let rear = topology.rear.as_ref().ok_or_else(|| {
+            BikeError::InvalidInput("tree is missing rear saddle/seatpost fit joints".into())
+        })?;
+        let saddle_tilt = solve_saddle_tilt(tree, &topology, load, rail_pitch, checked_bb)?;
+
+        let ins_range = (rear.seat_insertion.min, rear.seat_insertion.max);
+        let rail_range = (rear.rail_offset.min, rear.rail_offset.max);
+
+        let place_corner =
+            |ins: Mm, rail: Mm| -> Result<(GroundPlacement, Vector<World>), BikeError> {
+                let cfg = build_tree_configuration(
+                    &topology,
+                    Some((ins, saddle_tilt, rail)),
+                    None,
+                    checked_bb,
+                )?;
+                let ground = place_on_ground(tree, &cfg, load)?;
+                let frame = fit_frame(&ground)?;
+                let brp_pt = ground.feature_point(&rear.brp_link, FeatureName::Brp)?;
+                let offset = frame.offset_to(brp_pt)?.vector();
+                Ok((ground, offset))
+            };
+
+        let (ground0, c0) = place_corner(ins_range.0, rail_range.0)?;
+        let (_, c1) = place_corner(ins_range.1, rail_range.0)?;
+        let (_, c2) = place_corner(ins_range.1, rail_range.1)?;
+        let (_, c3) = place_corner(ins_range.0, rail_range.1)?;
+
+        let ins_heading = slide_heading_in_world(&ground0, &rear.seat_insertion)?;
+        let rail_heading = slide_heading_in_world(&ground0, &rear.rail_offset)?;
+
+        if Vector::along(rail_heading, Mm::from_const(1.0))
+            .decompose_along(ins_heading, rail_heading)
             .is_none()
         {
             return Err(BikeError::InvalidInput(
@@ -58,16 +518,16 @@ impl BrpParallelogram {
         }
 
         Ok(Self {
-            origin: basis.origin,
-            ins_heading: basis.ins_heading,
-            rail_heading: basis.rail_heading,
-            ins_range: basis.ins_range,
-            rail_range: basis.rail_range,
-            corners: basis.corners,
+            origin: c0,
+            ins_heading,
+            rail_heading,
+            ins_range,
+            rail_range,
+            corners: [c0, c1, c2, c3],
         })
     }
 
-    pub const fn corners(&self) -> [Point<World>; 4] {
+    pub const fn corners(&self) -> [Vector<World>; 4] {
         self.corners
     }
 
@@ -79,17 +539,17 @@ impl BrpParallelogram {
         self.rail_range
     }
 
-    pub fn solve_unclamped(&self, target: Point<World>) -> Option<(Mm, Mm)> {
-        let (d_ins, d_rail) =
-            (target - self.origin).decompose_along(self.ins_heading, self.rail_heading)?;
+    pub fn solve_unclamped(&self, target_brp_offset: Vector<World>) -> Option<(Mm, Mm)> {
+        let (d_ins, d_rail) = (target_brp_offset - self.origin)
+            .decompose_along(self.ins_heading, self.rail_heading)?;
         Some((
             self.ins_range.0.checked_add(d_ins).ok()?,
             self.rail_range.0.checked_add(d_rail).ok()?,
         ))
     }
 
-    pub fn solve_exact(&self, target: Point<World>) -> Option<(Mm, Mm)> {
-        let (ins, rail) = self.solve_unclamped(target)?;
+    pub fn solve_exact(&self, target_brp_offset: Vector<World>) -> Option<(Mm, Mm)> {
+        let (ins, rail) = self.solve_unclamped(target_brp_offset)?;
         if ins.value() >= self.ins_range.0.value() - FIT_BOUND_TOL_MM
             && ins.value() <= self.ins_range.1.value() + FIT_BOUND_TOL_MM
             && rail.value() >= self.rail_range.0.value() - FIT_BOUND_TOL_MM
@@ -104,12 +564,12 @@ impl BrpParallelogram {
         }
     }
 
-    pub fn contains(&self, target: Point<World>) -> bool {
-        self.solve_exact(target).is_some()
+    pub fn contains(&self, target_brp_offset: Vector<World>) -> bool {
+        self.solve_exact(target_brp_offset).is_some()
     }
 
-    fn contains_strict(&self, target: Point<World>) -> bool {
-        let Some((ins, rail)) = self.solve_unclamped(target) else {
+    fn contains_strict(&self, target_brp_offset: Vector<World>) -> bool {
+        let Some((ins, rail)) = self.solve_unclamped(target_brp_offset) else {
             return false;
         };
         ins >= self.ins_range.0
@@ -119,15 +579,14 @@ impl BrpParallelogram {
     }
 
     /// Exact analytical intersection between the BRP parallelogram and the
-    /// circle centered at BB of radius `height`.
+    /// circle centered at the BB spindle of radius `height`.
     pub fn intersect_height(&self, height: Mm) -> BrpArcReach {
         let r = height.value();
         if r <= 0.0 {
             return BrpArcReach::HeightOutOfRange { miss: height };
         }
         let roundoff = 4.0 * (r - f64::from_bits(r.to_bits() - 1));
-        let bb = Point::<World>::origin();
-        let ref_heading = (self.corners[0] - bb)
+        let ref_heading = self.corners[0]
             .heading()
             .unwrap_or_else(|| Heading::new(Deg::from_const(90.0)));
 
@@ -141,8 +600,8 @@ impl BrpParallelogram {
         };
 
         for i in 0..4 {
-            let start = self.corners[i] - bb;
-            let end = self.corners[(i + 1) % 4] - bb;
+            let start = self.corners[i];
+            let end = self.corners[(i + 1) % 4];
             let start_h = start.norm().value();
             let end_h = end.norm().value();
             farthest = farthest.max(start_h);
@@ -189,7 +648,7 @@ impl BrpParallelogram {
             }
         }
 
-        if self.contains_strict(bb) {
+        if self.contains_strict(Vector::new(Mm::ZERO, Mm::ZERO)) {
             nearest = 0.0;
         }
         if r < nearest - roundoff {
@@ -220,7 +679,7 @@ impl BrpParallelogram {
                 };
                 let mid_heading = ref_heading
                     .turn(Deg::try_new((before + after) / 2.0).expect("crossings are finite"));
-                let midpoint = bb + Vector::along(mid_heading, height);
+                let midpoint = Vector::along(mid_heading, height);
                 if self.contains_strict(midpoint) {
                     continue;
                 }
@@ -257,13 +716,14 @@ impl BrpParallelogram {
     }
 }
 
-/// Concrete front-cockpit selection reconstructing stem and spacer stack.
+/// One discrete `(tree_index, spacers)` cockpit evaluation against a target grip offset.
 #[derive(Copy, Clone, Debug, PartialEq)]
-pub struct CockpitSolution {
-    pub stem: Stem,
+pub struct CockpitStep {
+    pub tree_index: usize,
     pub spacers: Mm,
     pub grip_oval_r: f64,
-    pub placed_grip: Point<World>,
+    pub placed_grip_offset: Vector<World>,
+    pub grip_error: Vector<World>,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -273,38 +733,66 @@ struct NormalPt {
 }
 
 #[derive(Copy, Clone, Debug)]
-struct StemEntry {
-    stem: Stem,
-    base_grip: Point<World>,
+struct CockpitTreeEntry {
+    tree_index: usize,
+    base_grip_offset: Vector<World>,
     base_norm: NormalPt,
-}
-
-/// Exact front-cockpit reachability over discrete catalog stems and spacer steps.
-#[derive(Clone, Debug)]
-pub struct CockpitReach {
-    bb: Point<World>,
-    minor_per_mm: Vector<World>,
-    major_per_mm: Vector<World>,
     spacer_heading: Heading<World>,
     spacer_per_mm: NormalPt,
     spacer_per_mm_sq: f64,
-    spacer_step: Mm,
+    min_spacers: Mm,
     max_spacers: Mm,
     last_spacer_idx: usize,
-    stems: Vec<StemEntry>,
+}
+
+pub(crate) fn compute_last_spacer_idx(min: Mm, max: Mm, step: Mm) -> usize {
+    let span = max.value() - min.value();
+    if span <= 0.0 {
+        return 0;
+    }
+    let mut last = ((span + FIT_BOUND_TOL_MM) / step.value()).floor() as usize;
+    while last > 0 && (last as f64) * step.value() > span + FIT_BOUND_TOL_MM {
+        last -= 1;
+    }
+    while ((last + 1) as f64) * step.value() <= span + FIT_BOUND_TOL_MM {
+        last += 1;
+    }
+    last
+}
+
+pub(crate) fn spacer_stack_at(min: Mm, max: Mm, step: Mm, idx: usize) -> Mm {
+    step.checked_mul(idx as f64)
+        .and_then(|offset| min.checked_add(offset))
+        .map_or(max, |stack| stack.min(max))
+}
+
+/// Exact front-cockpit reachability across a set of assembled trees and discrete spacer steps.
+///
+/// Layer 2 computes all factual steps and workspace segments without choosing one
+/// "best" stem or spacer stack; preference ranking belongs to Layer 3 (`analysis`).
+#[derive(Clone, Debug)]
+pub struct CockpitReach {
+    grip_oval: GripOval,
+    minor_per_mm: Vector<World>,
+    major_per_mm: Vector<World>,
+    spacer_step: Mm,
+    entries: Vec<CockpitTreeEntry>,
 }
 
 impl CockpitReach {
-    pub fn new(
-        frameset: &Frameset,
-        handlebar: Handlebar,
-        stems: &[Stem],
+    /// Builds exact cockpit reachability from one or more kinematic trees (e.g. one per stem).
+    pub fn from_trees(
+        trees: &[Tree<FeatureKind>],
+        load: &BikeLoad,
+        bar_heading: Heading<World>,
+        bb_angle: Option<Deg>,
         spacer_step: Mm,
         grip_oval: GripOval,
     ) -> Result<Self, BikeError> {
-        if stems.is_empty() {
+        validate_dynamic_load(load)?;
+        if trees.is_empty() {
             return Err(BikeError::InvalidInput(
-                "cockpit reach requires at least one stem".into(),
+                "cockpit reach requires at least one tree".into(),
             ));
         }
         if spacer_step <= Mm::ZERO {
@@ -312,32 +800,8 @@ impl CockpitReach {
                 "spacer step must be positive, got {spacer_step}"
             )));
         }
-        if grip_oval.semi_minor <= Mm::ZERO || grip_oval.semi_major <= Mm::ZERO {
-            return Err(BikeError::InvalidInput(
-                "grip oval semi-axes must be positive".into(),
-            ));
-        }
+        grip_oval.validate()?;
 
-        let max_spacers = frameset.max_spacers();
-        let last_spacer_idx = if max_spacers == Mm::ZERO {
-            0
-        } else {
-            let mut last =
-                ((max_spacers.value() + FIT_BOUND_TOL_MM) / spacer_step.value()).floor() as usize;
-            while last > 0
-                && (last as f64) * spacer_step.value() > max_spacers.value() + FIT_BOUND_TOL_MM
-            {
-                last -= 1;
-            }
-            while ((last + 1) as f64) * spacer_step.value()
-                <= max_spacers.value() + FIT_BOUND_TOL_MM
-            {
-                last += 1;
-            }
-            last
-        };
-
-        let bb = Point::<World>::origin();
         let major_per_mm = Vector::along(
             grip_oval.major_axis_heading,
             Mm::try_new(1.0 / grip_oval.semi_major.value())?,
@@ -351,246 +815,148 @@ impl CockpitReach {
             major: v.dot(major_per_mm),
         };
 
-        let mut spacer_heading: Option<Heading<World>> = None;
-        let mut entries = Vec::with_capacity(stems.len());
-        for &stem in stems {
-            let front = FrontAssembly::new(*frameset, stem, handlebar)?;
-            let (base_grip, heading, _) = front.grip_segment();
-            match spacer_heading {
-                Some(first) => assert!(
-                    (heading - first).wrapped().value().abs() < 1e-12,
-                    "all stems on one frameset must share one steerer spacer heading"
-                ),
-                None => spacer_heading = Some(heading),
-            }
-            let base_norm = normalize(base_grip - bb);
-            entries.push(StemEntry {
-                stem,
-                base_grip,
+        let mut entries = Vec::with_capacity(trees.len());
+        for (tree_index, tree) in trees.iter().enumerate() {
+            let topology = discover_tree_topology(tree)?;
+            let checked_bb = validate_bb_angle(topology.bottom_bracket.as_ref(), bb_angle)?;
+            let front = topology.front.as_ref().ok_or_else(|| {
+                BikeError::InvalidInput("tree is missing front cockpit fit joints".into())
+            })?;
+            let bar_clamp = solve_bar_clamp(tree, &topology, load, bar_heading, checked_bb)?;
+            let cfg = build_tree_configuration(
+                &topology,
+                None,
+                Some((front.stem_spacers.min, bar_clamp)),
+                checked_bb,
+            )?;
+            let ground = place_on_ground(tree, &cfg, load)?;
+            let frame = fit_frame(&ground)?;
+            let grip_pt = ground.feature_point(&front.hand_grip_link, FeatureName::HandGrip)?;
+            let base_grip_offset = frame.offset_to(grip_pt)?.vector();
+            let base_norm = normalize(base_grip_offset);
+
+            let spacer_heading = slide_heading_in_world(&ground, &front.stem_spacers)?;
+            let spacer_per_mm = normalize(Vector::along(spacer_heading, Mm::from_const(1.0)));
+            let spacer_per_mm_sq = spacer_per_mm.minor * spacer_per_mm.minor
+                + spacer_per_mm.major * spacer_per_mm.major;
+            let min_spacers = front.stem_spacers.min;
+            let max_spacers = front.stem_spacers.max;
+            let last_spacer_idx = compute_last_spacer_idx(min_spacers, max_spacers, spacer_step);
+
+            entries.push(CockpitTreeEntry {
+                tree_index,
+                base_grip_offset,
                 base_norm,
+                spacer_heading,
+                spacer_per_mm,
+                spacer_per_mm_sq,
+                min_spacers,
+                max_spacers,
+                last_spacer_idx,
             });
         }
-        let spacer_heading = spacer_heading.expect("non-empty stems");
-        let spacer_per_mm = normalize(Vector::along(spacer_heading, Mm::from_const(1.0)));
-        let spacer_per_mm_sq =
-            spacer_per_mm.minor * spacer_per_mm.minor + spacer_per_mm.major * spacer_per_mm.major;
 
         Ok(Self {
-            bb,
+            grip_oval,
             minor_per_mm,
             major_per_mm,
-            spacer_heading,
-            spacer_per_mm,
-            spacer_per_mm_sq,
             spacer_step,
-            max_spacers,
-            last_spacer_idx,
-            stems: entries,
+            entries,
         })
     }
 
-    fn spacer_stack(&self, idx: usize) -> Mm {
-        self.spacer_step
-            .checked_mul(idx as f64)
-            .map_or(self.max_spacers, |stack| stack.min(self.max_spacers))
-    }
-
-    /// Exact `[spacers = 0, spacers = max_spacers]` grip line segments in [`World`].
-    pub fn stem_segments(&self) -> Vec<(Stem, Point<World>, Point<World>)> {
-        let top_offset = Vector::along(self.spacer_heading, self.max_spacers);
-        self.stems
+    /// Exact `[min_spacers, max_spacers]` grip line segments in spindle-relative coordinates.
+    pub fn stem_segments(&self) -> Vec<(usize, Vector<World>, Vector<World>)> {
+        self.entries
             .iter()
-            .map(|e| (e.stem, e.base_grip, e.base_grip + top_offset))
+            .map(|e| {
+                let span = e
+                    .max_spacers
+                    .checked_sub(e.min_spacers)
+                    .expect("validated spacer bounds");
+                let top = e.base_grip_offset + Vector::along(e.spacer_heading, span);
+                (e.tree_index, e.base_grip_offset, top)
+            })
             .collect()
     }
 
-    /// Reconstructs the concrete stem and discrete spacer stack minimizing `grip_oval_r`.
-    pub fn best_setup(&self, target_grip: Point<World>) -> CockpitSolution {
-        let target_v = target_grip - self.bb;
-        let target_norm = NormalPt {
-            minor: target_v.dot(self.minor_per_mm),
-            major: target_v.dot(self.major_per_mm),
-        };
+    fn step_for_entry(
+        &self,
+        entry: &CockpitTreeEntry,
+        idx: usize,
+        target_grip_offset: Vector<World>,
+    ) -> CockpitStep {
+        let spacers = spacer_stack_at(entry.min_spacers, entry.max_spacers, self.spacer_step, idx);
+        let travel = spacers
+            .checked_sub(entry.min_spacers)
+            .expect("spacer stack >= min_spacers");
+        let placed_grip_offset =
+            entry.base_grip_offset + Vector::along(entry.spacer_heading, travel);
+        let grip_error = placed_grip_offset - target_grip_offset;
+        let grip_oval_r = self
+            .grip_oval
+            .normalized_radius_offset(target_grip_offset, placed_grip_offset);
+        CockpitStep {
+            tree_index: entry.tree_index,
+            spacers,
+            grip_oval_r,
+            placed_grip_offset,
+            grip_error,
+        }
+    }
 
-        let mut best: Option<(usize, usize, f64)> = None;
-        for (i, entry) in self.stems.iter().enumerate() {
+    /// Evaluates every discrete `(tree_index, spacers)` combination against `target_grip_offset`.
+    pub fn all_steps(&self, target_grip_offset: Vector<World>) -> Vec<CockpitStep> {
+        let mut out = Vec::new();
+        for entry in &self.entries {
+            for idx in 0..=entry.last_spacer_idx {
+                out.push(self.step_for_entry(entry, idx, target_grip_offset));
+            }
+        }
+        out
+    }
+
+    /// Returns every discrete `(tree_index, spacers)` combination inside the `GripOval`.
+    pub fn passing_steps(&self, target_grip_offset: Vector<World>) -> Vec<CockpitStep> {
+        self.all_steps(target_grip_offset)
+            .into_iter()
+            .filter(|step| step.grip_oval_r <= 1.0 + FIT_BOUND_TOL_MM)
+            .collect()
+    }
+
+    /// Reports whether any discrete `(tree_index, spacers)` combination lands inside `GripOval`.
+    pub fn hand_reachable(&self, target_grip_offset: Vector<World>) -> bool {
+        let target_norm = NormalPt {
+            minor: target_grip_offset.dot(self.minor_per_mm),
+            major: target_grip_offset.dot(self.major_per_mm),
+        };
+        for entry in &self.entries {
             let d_minor = entry.base_norm.minor - target_norm.minor;
             let d_major = entry.base_norm.major - target_norm.major;
-            let ideal_mm = if self.spacer_per_mm_sq > 0.0 {
-                -(d_minor * self.spacer_per_mm.minor + d_major * self.spacer_per_mm.major)
-                    / self.spacer_per_mm_sq
+            let ideal_travel = if entry.spacer_per_mm_sq > 0.0 {
+                -(d_minor * entry.spacer_per_mm.minor + d_major * entry.spacer_per_mm.major)
+                    / entry.spacer_per_mm_sq
             } else {
                 0.0
             };
-            let below_f = (ideal_mm / self.spacer_step.value()).floor();
+            let below_f = (ideal_travel / self.spacer_step.value()).floor();
             let below = if below_f.is_finite() && below_f >= 0.0 {
-                (below_f as usize).min(self.last_spacer_idx)
+                (below_f as usize).min(entry.last_spacer_idx)
             } else {
                 0
             };
-            let above = (below + 1).min(self.last_spacer_idx);
-
-            for k in [below, above] {
-                let stack = self.spacer_stack(k);
-                let minor = d_minor + stack.value() * self.spacer_per_mm.minor;
-                let major = d_major + stack.value() * self.spacer_per_mm.major;
-                let r = minor.hypot(major);
-                let better = match best {
-                    None => true,
-                    Some((_, _, best_r)) => r < best_r,
-                };
-                if better {
-                    best = Some((i, k, r));
+            let above = (below + 1).min(entry.last_spacer_idx);
+            for idx in [below, above] {
+                let stack =
+                    spacer_stack_at(entry.min_spacers, entry.max_spacers, self.spacer_step, idx);
+                let travel = stack.value() - entry.min_spacers.value();
+                let minor = d_minor + travel * entry.spacer_per_mm.minor;
+                let major = d_major + travel * entry.spacer_per_mm.major;
+                if minor.hypot(major) <= 1.0 + FIT_BOUND_TOL_MM {
+                    return true;
                 }
             }
         }
-
-        let (stem_idx, stack_idx, grip_oval_r) = best.expect("non-empty stems");
-        let entry = self.stems[stem_idx];
-        let spacers = self.spacer_stack(stack_idx);
-        let placed_grip = entry.base_grip + Vector::along(self.spacer_heading, spacers);
-        CockpitSolution {
-            stem: entry.stem,
-            spacers,
-            grip_oval_r,
-            placed_grip,
-        }
-    }
-
-    pub fn hand_reachable(&self, target_grip: Point<World>) -> bool {
-        self.best_setup(target_grip).grip_oval_r <= 1.0 + FIT_BOUND_TOL_MM
-    }
-}
-
-/// Complete exact 2D reachability model for one frameset + cockpit option set.
-#[derive(Clone, Debug)]
-pub struct FramesetReach {
-    frameset: Frameset,
-    brp: BrpParallelogram,
-    cockpit: CockpitReach,
-}
-
-impl FramesetReach {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "each argument is a separate part or setting of the build being measured"
-    )]
-    pub fn new(
-        frameset: Frameset,
-        post: Seatpost,
-        saddle: Saddle,
-        dynamic_rail_pitch: Deg,
-        handlebar: Handlebar,
-        stems: &[Stem],
-        spacer_step: Mm,
-        grip_oval: GripOval,
-    ) -> Result<Self, BikeError> {
-        let brp = BrpParallelogram::new(&frameset, post, saddle, dynamic_rail_pitch)?;
-        let cockpit = CockpitReach::new(&frameset, handlebar, stems, spacer_step, grip_oval)?;
-        Ok(Self {
-            frameset,
-            brp,
-            cockpit,
-        })
-    }
-
-    pub const fn frameset(&self) -> &Frameset {
-        &self.frameset
-    }
-    pub const fn brp(&self) -> &BrpParallelogram {
-        &self.brp
-    }
-    pub const fn cockpit(&self) -> &CockpitReach {
-        &self.cockpit
-    }
-
-    pub fn evaluate(&self, target: FitTarget) -> FitOutcome {
-        let arc = self.brp.intersect_height(target.brp().height);
-        let (min_sa, max_sa) = match arc {
-            BrpArcReach::HeightOutOfRange { miss } => {
-                return FitOutcome::BrpHeightOutOfRange { miss };
-            }
-            BrpArcReach::InRange {
-                min_brp_angle,
-                max_brp_angle,
-            } => (min_brp_angle, max_brp_angle),
-        };
-
-        let brp_pt = target.brp_point().point();
-        let Some((insertion, rail_offset)) = self.brp.solve_exact(brp_pt) else {
-            let mid = (min_sa.value() + max_sa.value()) / 2.0;
-            let wrapped_sa = mid
-                + Deg::try_new(target.brp().brp_angle.value() - mid)
-                    .expect("finite")
-                    .wrapped()
-                    .value();
-            let angle_miss = if wrapped_sa < min_sa.value() {
-                Deg::try_new(wrapped_sa - min_sa.value()).expect("finite")
-            } else if wrapped_sa > max_sa.value() {
-                Deg::try_new(wrapped_sa - max_sa.value()).expect("finite")
-            } else {
-                Deg::ZERO
-            };
-            let (raw_ins, raw_rail) = self
-                .brp
-                .solve_unclamped(brp_pt)
-                .unwrap_or((self.brp.insertion_range().0, self.brp.rail_range().0));
-            let (ins_min, ins_max) = self.brp.insertion_range();
-            let (rail_min, rail_max) = self.brp.rail_range();
-            return FitOutcome::RailLimit {
-                angle_miss,
-                clamped_insertion: raw_ins.clamp(ins_min, ins_max),
-                clamped_rail_offset: raw_rail.clamp(rail_min, rail_max),
-            };
-        };
-
-        let best = self.cockpit.best_setup(target.grip_point().point());
-        if best.grip_oval_r <= 1.0 + FIT_BOUND_TOL_MM {
-            FitOutcome::Reachable {
-                insertion,
-                rail_offset,
-                spacers: best.spacers,
-                stem_length: best.stem.length(),
-                stem_angle: best.stem.angle(),
-                grip_oval_r: best.grip_oval_r,
-            }
-        } else {
-            FitOutcome::HandsOutOfRange {
-                best_grip_oval_r: best.grip_oval_r,
-                insertion,
-                rail_offset,
-            }
-        }
-    }
-
-    /// Evaluates v1's 651-point hand neighborhood around `brp_pt`:
-    /// `21` distances (`nominal_distance + [-10..=+10] mm`) × `31` elevation angles
-    /// (`nominal_elevation + [-1.0°..=+2.0°]` in `0.1°` steps).
-    pub fn count_passing_hands_in_v1_neighborhood(
-        &self,
-        brp_pt: Point<World>,
-        nominal_distance: Mm,
-        nominal_elevation: Deg,
-    ) -> usize {
-        let mut passing = 0;
-        for d_mm in -10..=10 {
-            let dist = nominal_distance
-                .checked_add(Mm::try_new(d_mm as f64).expect("integer offset is finite"))
-                .expect("neighborhood distance is finite");
-            for tenth in -10..=20 {
-                let elev = Heading::new(
-                    nominal_elevation
-                        .checked_add(
-                            Deg::try_new(tenth as f64 / 10.0).expect("tenth offset is finite"),
-                        )
-                        .expect("neighborhood elevation is finite"),
-                );
-                let grip = brp_pt + Vector::along(elev, dist);
-                if self.cockpit.hand_reachable(grip) {
-                    passing += 1;
-                }
-            }
-        }
-        passing
+        false
     }
 }
