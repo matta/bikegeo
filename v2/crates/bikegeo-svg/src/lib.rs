@@ -7,6 +7,7 @@ use std::fmt::Write;
 use bikegeo_core::GroundPlacement;
 use bikegeo_core::{BrpAngle, Mm};
 use bikegeo_core::{FeatureKind, Features};
+use bikegeo_core::{LayerStyle, Scene, Shape, StyleRole};
 use bikegeo_core::{OverlayScene, SagSensitivityScene};
 use bikegeo_core::{PartLocal, Point, Transform, World};
 use bikegeo_core::{Placement, Tree};
@@ -1414,9 +1415,447 @@ fn render_placed_frames<Data, Space>(
     svg
 }
 
+fn nice_grid_step(span: f64) -> f64 {
+    let raw = (span / 6.0).max(1.0);
+    let pow10 = 10.0_f64.powf(raw.log10().floor());
+    let norm = raw / pow10;
+    let nice = if norm <= 1.0 {
+        1.0
+    } else if norm <= 2.0 {
+        2.0
+    } else if norm <= 5.0 {
+        5.0
+    } else {
+        10.0
+    };
+    nice * pow10
+}
+
+fn scene_stroke(
+    role: StyleRole,
+    style: LayerStyle,
+) -> (&'static str, f64, f64, Option<&'static str>) {
+    let series = style.series_index.map(palette_color);
+    let color = match role {
+        StyleRole::PrimaryOutline | StyleRole::Tire => series.unwrap_or(colors::INK_PRIMARY),
+        StyleRole::SecondaryDetail => series.unwrap_or(colors::STROKE_SUBTLE),
+        StyleRole::Reference | StyleRole::Guide | StyleRole::Ground => colors::STROKE_SECONDARY,
+        StyleRole::Joint => colors::INK_PRIMARY,
+        StyleRole::Landmark => colors::INK_PRIMARY,
+        StyleRole::Highlight => colors::UNCERTAINTY,
+    };
+    let width = match role {
+        StyleRole::PrimaryOutline => 2.0,
+        StyleRole::Tire => 2.2,
+        StyleRole::SecondaryDetail | StyleRole::Reference | StyleRole::Guide => 1.3,
+        StyleRole::Ground => 1.6,
+        StyleRole::Joint => 1.8,
+        StyleRole::Landmark => 1.4,
+        StyleRole::Highlight => 2.2,
+    };
+    let opacity = match role {
+        StyleRole::SecondaryDetail => (0.72 * style.opacity()).clamp(0.05, 1.0),
+        _ => style.opacity(),
+    };
+    let dash = match role {
+        StyleRole::Reference | StyleRole::Guide => Some("5 3"),
+        StyleRole::Ground | StyleRole::Joint | StyleRole::Landmark | StyleRole::Highlight => None,
+        StyleRole::PrimaryOutline | StyleRole::SecondaryDetail | StyleRole::Tire => {
+            if style.dashed { Some("6 4") } else { None }
+        }
+    };
+    (color, width, opacity, dash)
+}
+
+fn format_stroke_attrs(color: &str, width: f64, opacity: f64, dash: Option<&str>) -> String {
+    let mut attrs = format!(r##"stroke="{color}" stroke-width="{width:.2}""##);
+    if opacity < 0.999 {
+        let _ = write!(attrs, r##" stroke-opacity="{opacity:.2}""##);
+    }
+    if let Some(d) = dash {
+        let _ = write!(attrs, r##" stroke-dasharray="{d}""##);
+    }
+    attrs
+}
+
+/// Renders a generic 2D [`Scene`] to a deterministic, self-contained SVG string.
+pub fn render_scene(scene: &Scene) -> String {
+    const WIDTH: f64 = 1060.0;
+    const HEIGHT: f64 = 700.0;
+    const PLOT_X0: f64 = 56.0;
+    const PLOT_Y0: f64 = 74.0;
+    const PLOT_W: f64 = 964.0;
+    const PLOT_H: f64 = 516.0;
+
+    let (min_x, max_x, min_y, max_y) = match scene.bounds() {
+        Some((min_pt, max_pt)) => {
+            let lx = min_pt.x().value();
+            let hx = max_pt.x().value();
+            let ly = min_pt.y().value();
+            let hy = max_pt.y().value();
+            let span = (hx - lx).max(hy - ly).max(20.0);
+            let pad = (span * 0.06).max(20.0);
+            (lx - pad, hx + pad, ly - pad, hy + pad)
+        }
+        None => (-100.0, 100.0, -100.0, 100.0),
+    };
+    let vp = Viewport::from_bounds(PLOT_X0, PLOT_Y0, PLOT_W, PLOT_H, min_x, max_x, min_y, max_y);
+
+    let mut svg = String::with_capacity(12_288);
+    let _ = writeln!(
+        svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <rect width="{WIDTH}" height="{HEIGHT}" fill="{}"/>"##,
+        colors::CANVAS_BG
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <text x="40" y="34" font-size="18" font-weight="700" fill="{}">{}</text>"##,
+        colors::INK_PRIMARY,
+        escape_xml(&scene.title)
+    );
+    let _ = writeln!(
+        svg,
+        r##"  <text x="40" y="54" font-size="12" fill="{}">{}</text>"##,
+        colors::INK_MUTED,
+        escape_xml(&scene.subtitle)
+    );
+
+    let _ = writeln!(svg, "  <defs>");
+    let _ = writeln!(
+        svg,
+        r##"    <clipPath id="scene-clip"><rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{PLOT_W:.2}" height="{PLOT_H:.2}"/></clipPath>"##
+    );
+    let _ = writeln!(svg, "  </defs>");
+    let _ = writeln!(
+        svg,
+        r##"  <rect x="{PLOT_X0:.2}" y="{PLOT_Y0:.2}" width="{PLOT_W:.2}" height="{PLOT_H:.2}" fill="{}" stroke="{}"/>"##,
+        colors::PLOT_BG,
+        colors::BORDER
+    );
+
+    // Compute visible world bounds inside the plot box so gridlines cover the whole panel.
+    let vis_min_x = vp.world_cx - (vp.w / 2.0) / vp.scale;
+    let vis_max_x = vp.world_cx + (vp.w / 2.0) / vp.scale;
+    let vis_min_y = vp.world_cy - (vp.h / 2.0) / vp.scale;
+    let vis_max_y = vp.world_cy + (vp.h / 2.0) / vp.scale;
+    let grid_step = nice_grid_step((vis_max_x - vis_min_x).max(vis_max_y - vis_min_y));
+
+    let _ = writeln!(svg, r##"  <g clip-path="url(#scene-clip)">"##);
+    let mut gx = (vis_min_x / grid_step).ceil() * grid_step;
+    while gx <= vis_max_x + 1e-6 {
+        let (sx, _) = vp.px_xy(gx, 0.0);
+        let _ = writeln!(
+            svg,
+            r##"    <line x1="{sx:.2}" y1="{PLOT_Y0:.2}" x2="{sx:.2}" y2="{:.2}" stroke="{}" stroke-width="1"/>"##,
+            PLOT_Y0 + PLOT_H,
+            colors::GRID_LINE
+        );
+        gx += grid_step;
+    }
+    let mut gy = (vis_min_y / grid_step).ceil() * grid_step;
+    while gy <= vis_max_y + 1e-6 {
+        let (_, sy) = vp.px_xy(0.0, gy);
+        let _ = writeln!(
+            svg,
+            r##"    <line x1="{PLOT_X0:.2}" y1="{sy:.2}" x2="{:.2}" y2="{sy:.2}" stroke="{}" stroke-width="1"/>"##,
+            PLOT_X0 + PLOT_W,
+            colors::GRID_LINE
+        );
+        gy += grid_step;
+    }
+
+    // Subtle origin axis indicator when (0, 0) lies inside the visible plot.
+    if vis_min_x <= 0.0 && 0.0 <= vis_max_x && vis_min_y <= 0.0 && 0.0 <= vis_max_y {
+        let (ox, oy) = vp.px_xy(0.0, 0.0);
+        let _ = writeln!(
+            svg,
+            r##"    <line x1="{ox:.2}" y1="{oy:.2}" x2="{:.2}" y2="{oy:.2}" stroke="{}" stroke-width="1.2" stroke-dasharray="3 2"/>"##,
+            ox + 28.0,
+            colors::AXIS_X
+        );
+        let _ = writeln!(
+            svg,
+            r##"    <line x1="{ox:.2}" y1="{oy:.2}" x2="{ox:.2}" y2="{:.2}" stroke="{}" stroke-width="1.2" stroke-dasharray="3 2"/>"##,
+            oy - 28.0,
+            colors::AXIS_Y
+        );
+    }
+
+    struct PendingLabel<'a> {
+        px: f64,
+        py: f64,
+        text: &'a str,
+        color: &'static str,
+    }
+    let mut pending_labels: Vec<PendingLabel<'_>> = Vec::new();
+
+    for layer in &scene.layers {
+        for shape in &layer.shapes {
+            match shape {
+                Shape::Segment { start, end, role } => {
+                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
+                    let attrs = format_stroke_attrs(color, width, opacity, dash);
+                    let (x1, y1) = vp.px(*start);
+                    let (x2, y2) = vp.px(*end);
+                    let _ = writeln!(
+                        svg,
+                        r##"    <line x1="{x1:.2}" y1="{y1:.2}" x2="{x2:.2}" y2="{y2:.2}" {attrs} stroke-linecap="round"/>"##
+                    );
+                }
+                Shape::Polyline { points, role } if points.len() >= 2 => {
+                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
+                    let attrs = format_stroke_attrs(color, width, opacity, dash);
+                    let pts: Vec<String> = points
+                        .iter()
+                        .map(|&p| {
+                            let (x, y) = vp.px(p);
+                            format!("{x:.2},{y:.2}")
+                        })
+                        .collect();
+                    let _ = writeln!(
+                        svg,
+                        r##"    <polyline points="{}" fill="none" {attrs} stroke-linejoin="round" stroke-linecap="round"/>"##,
+                        pts.join(" ")
+                    );
+                }
+                Shape::Polygon { points, role } if points.len() >= 3 => {
+                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
+                    let attrs = format_stroke_attrs(color, width, opacity, dash);
+                    let fill_opacity = (0.14 * layer.style.opacity()).clamp(0.03, 0.25);
+                    let pts: Vec<String> = points
+                        .iter()
+                        .map(|&p| {
+                            let (x, y) = vp.px(p);
+                            format!("{x:.2},{y:.2}")
+                        })
+                        .collect();
+                    let _ = writeln!(
+                        svg,
+                        r##"    <polygon points="{}" fill="{color}" fill-opacity="{fill_opacity:.2}" {attrs} stroke-linejoin="round"/>"##,
+                        pts.join(" ")
+                    );
+                }
+                Shape::Circle {
+                    center,
+                    radius,
+                    role,
+                } => {
+                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
+                    let attrs = format_stroke_attrs(color, width, opacity, dash);
+                    let (cx, cy) = vp.px(*center);
+                    let r_px = radius.value().abs() * vp.scale;
+                    let _ = writeln!(
+                        svg,
+                        r##"    <circle cx="{cx:.2}" cy="{cy:.2}" r="{r_px:.2}" fill="none" {attrs}/>"##
+                    );
+                }
+                Shape::Arc {
+                    center,
+                    radius,
+                    start_angle,
+                    sweep_angle,
+                    role,
+                } => {
+                    let (color, width, opacity, dash) = scene_stroke(*role, layer.style);
+                    let attrs = format_stroke_attrs(color, width, opacity, dash);
+                    let r = radius.value().abs();
+                    let sweep = sweep_angle.value();
+                    if sweep.abs() >= 360.0 - 1e-6 {
+                        let (cx, cy) = vp.px(*center);
+                        let r_px = r * vp.scale;
+                        let _ = writeln!(
+                            svg,
+                            r##"    <circle cx="{cx:.2}" cy="{cy:.2}" r="{r_px:.2}" fill="none" {attrs}/>"##
+                        );
+                    } else if sweep.abs() > 1e-9 && r > 1e-9 {
+                        let a0 = start_angle.value().to_radians();
+                        let a1 = (start_angle.value() + sweep).to_radians();
+                        let (x0, y0) = vp.px_xy(
+                            center.x().value() + r * a0.cos(),
+                            center.y().value() + r * a0.sin(),
+                        );
+                        let (x1, y1) = vp.px_xy(
+                            center.x().value() + r * a1.cos(),
+                            center.y().value() + r * a1.sin(),
+                        );
+                        let r_px = r * vp.scale;
+                        let large_arc = i32::from(sweep.abs() > 180.0);
+                        // Math angles run CCW (+Y up); SVG Y points down, so CCW sweeps need sweep-flag=0.
+                        let sweep_flag = i32::from(sweep < 0.0);
+                        let _ = writeln!(
+                            svg,
+                            r##"    <path d="M {x0:.2} {y0:.2} A {r_px:.2} {r_px:.2} 0 {large_arc} {sweep_flag} {x1:.2} {y1:.2}" fill="none" {attrs} stroke-linecap="round"/>"##
+                        );
+                    }
+                }
+                Shape::Marker { point, label, role } => {
+                    let (color, _, opacity, _) = scene_stroke(*role, layer.style);
+                    let (mx, my) = vp.px(*point);
+                    match role {
+                        StyleRole::Joint => {
+                            let _ = writeln!(
+                                svg,
+                                r##"    <circle cx="{mx:.2}" cy="{my:.2}" r="3.6" fill="{}" stroke="{color}" stroke-width="1.8" stroke-opacity="{opacity:.2}"/>"##,
+                                colors::CANVAS_BG
+                            );
+                        }
+                        StyleRole::Landmark | StyleRole::Highlight => {
+                            let _ = writeln!(
+                                svg,
+                                r##"    <circle cx="{mx:.2}" cy="{my:.2}" r="3.8" fill="{color}" fill-opacity="{opacity:.2}" stroke="{}" stroke-width="1.2"/>"##,
+                                colors::CANVAS_BG
+                            );
+                        }
+                        _ => {
+                            let _ = writeln!(
+                                svg,
+                                r##"    <circle cx="{mx:.2}" cy="{my:.2}" r="3.0" fill="{color}" fill-opacity="{opacity:.2}"/>"##
+                            );
+                        }
+                    }
+                    if let Some(text) = label {
+                        pending_labels.push(PendingLabel {
+                            px: mx + 6.0,
+                            py: my - 6.0,
+                            text: text.as_str(),
+                            color,
+                        });
+                    }
+                }
+                Shape::Polyline { .. } | Shape::Polygon { .. } => {}
+            }
+        }
+        for label in &layer.labels {
+            let (color, _, _, _) = scene_stroke(label.role, layer.style);
+            let (lx, ly) = vp.px(label.point);
+            pending_labels.push(PendingLabel {
+                px: lx + 6.0,
+                py: ly - 6.0,
+                text: label.text.as_str(),
+                color,
+            });
+        }
+    }
+
+    if scene.layers.is_empty() {
+        let _ = writeln!(
+            svg,
+            r##"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="12" fill="{}">(empty scene)</text>"##,
+            PLOT_X0 + PLOT_W / 2.0,
+            PLOT_Y0 + PLOT_H / 2.0,
+            colors::INK_MUTED
+        );
+    }
+
+    // Place labels with simple vertical collision avoidance inside the plot clip.
+    let mut placed_boxes: Vec<(f64, f64, f64, f64)> = Vec::new();
+    for item in pending_labels {
+        let w = (item.text.chars().count() as f64) * 6.2 + 6.0;
+        let x = item.px.min(PLOT_X0 + PLOT_W - w - 4.0).max(PLOT_X0 + 4.0);
+        let mut y = item.py.clamp(PLOT_Y0 + 14.0, PLOT_Y0 + PLOT_H - 6.0);
+        let make_box = |cy: f64| (x, cy - 11.0, x + w, cy + 3.0);
+        let hits = |a: &(f64, f64, f64, f64), b: &(f64, f64, f64, f64)| {
+            a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
+        };
+        for _ in 0..12 {
+            let candidate = make_box(y);
+            if let Some(hit) = placed_boxes.iter().find(|b| hits(&candidate, b)) {
+                y = hit.3 + 13.0;
+            } else {
+                break;
+            }
+        }
+        placed_boxes.push(make_box(y));
+        let _ = writeln!(
+            svg,
+            r##"    <text x="{x:.2}" y="{y:.2}" font-size="10.5" font-weight="600" fill="{}" paint-order="stroke" stroke="{}" stroke-width="3" stroke-linejoin="round">{}</text>"##,
+            item.color,
+            colors::PLOT_BG,
+            escape_xml(item.text)
+        );
+    }
+
+    let _ = writeln!(svg, "  </g>");
+
+    // Axis ticks outside the plot border.
+    let mut gx = (vis_min_x / grid_step).ceil() * grid_step;
+    while gx <= vis_max_x + 1e-6 {
+        let (sx, _) = vp.px_xy(gx, 0.0);
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{sx:.2}" y="{:.2}" text-anchor="middle" font-size="10" fill="{}">{gx:.0}</text>"##,
+            PLOT_Y0 + PLOT_H + 15.0,
+            colors::STROKE_SECONDARY
+        );
+        gx += grid_step;
+    }
+    let mut gy = (vis_min_y / grid_step).ceil() * grid_step;
+    while gy <= vis_max_y + 1e-6 {
+        let (_, sy) = vp.px_xy(0.0, gy);
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-size="10" fill="{}">{gy:.0}</text>"##,
+            PLOT_X0 - 6.0,
+            sy + 3.5,
+            colors::STROKE_SECONDARY
+        );
+        gy += grid_step;
+    }
+
+    // Wrapping bottom legend for layers with legend_label.
+    let mut legend_x = PLOT_X0;
+    let mut legend_y = PLOT_Y0 + PLOT_H + 40.0;
+    let max_legend_x = PLOT_X0 + PLOT_W;
+    for layer in &scene.layers {
+        let Some(label) = layer.legend_label.as_deref() else {
+            continue;
+        };
+        let item_w = 34.0 + (label.chars().count() as f64) * 6.8;
+        if legend_x + item_w > max_legend_x && legend_x > PLOT_X0 {
+            legend_x = PLOT_X0;
+            legend_y += 20.0;
+        }
+        let color = layer
+            .style
+            .series_index
+            .map(palette_color)
+            .unwrap_or(colors::INK_PRIMARY);
+        let dash_attr = if layer.style.dashed {
+            r##" stroke-dasharray="3 2""##
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            svg,
+            r##"  <rect x="{legend_x:.2}" y="{:.2}" width="12" height="10" fill="{color}" fill-opacity="{:.2}" stroke="{color}" stroke-width="1.4"{dash_attr}/>"##,
+            legend_y - 9.0,
+            (0.30 * layer.style.opacity()).clamp(0.08, 0.35)
+        );
+        let _ = writeln!(
+            svg,
+            r##"  <text x="{:.2}" y="{legend_y:.2}" font-size="11" fill="{}">{}</text>"##,
+            legend_x + 17.0,
+            colors::INK_BODY,
+            escape_xml(label)
+        );
+        legend_x += item_w;
+    }
+
+    let _ = writeln!(svg, "</svg>");
+    svg
+}
+
 #[cfg(test)]
 mod tests {
     use super::colors;
+    use super::render_scene;
+    use bikegeo_core::{
+        Deg, LayerStyle, Mm, Point, Scene, SceneLabel, SceneLayer, Shape, StyleRole,
+    };
 
     fn linearize_channel(hex: &str) -> f64 {
         let c = u8::from_str_radix(hex, 16).expect("valid hex channel") as f64 / 255.0;
@@ -1564,5 +2003,106 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn render_scene_handles_empty_scene_and_all_shape_variants() {
+        let empty = render_scene(&Scene::new("Empty", "no layers", Vec::new()));
+        assert!(empty.starts_with("<svg "));
+        assert!(empty.trim_end().ends_with("</svg>"));
+        assert!(empty.contains("(empty scene)"));
+        assert!(!empty.contains("NaN"));
+        assert!(!empty.contains("inf"));
+
+        let scene = Scene::new(
+            "Primitives",
+            "all shape variants",
+            vec![
+                SceneLayer {
+                    name: "ghost".into(),
+                    legend_label: Some("Ghost Layer".into()),
+                    style: LayerStyle::ghost(0),
+                    shapes: vec![
+                        Shape::Segment {
+                            start: Point::origin(),
+                            end: Point::new(Mm::from_const(100.0), Mm::from_const(40.0)),
+                            role: StyleRole::PrimaryOutline,
+                        },
+                        Shape::Arc {
+                            center: Point::origin(),
+                            radius: Mm::from_const(30.0),
+                            start_angle: Deg::from_const(10.0),
+                            sweep_angle: Deg::from_const(220.0),
+                            role: StyleRole::Highlight,
+                        },
+                        Shape::Arc {
+                            center: Point::new(Mm::from_const(50.0), Mm::ZERO),
+                            radius: Mm::from_const(20.0),
+                            start_angle: Deg::from_const(45.0),
+                            sweep_angle: Deg::from_const(-60.0),
+                            role: StyleRole::Reference,
+                        },
+                        Shape::Arc {
+                            center: Point::new(Mm::from_const(-40.0), Mm::ZERO),
+                            radius: Mm::from_const(12.0),
+                            start_angle: Deg::ZERO,
+                            sweep_angle: Deg::from_const(360.0),
+                            role: StyleRole::SecondaryDetail,
+                        },
+                    ],
+                    labels: vec![SceneLabel {
+                        point: Point::new(Mm::from_const(100.0), Mm::from_const(40.0)),
+                        text: "End".into(),
+                        role: StyleRole::Landmark,
+                    }],
+                },
+                SceneLayer {
+                    name: "solid".into(),
+                    legend_label: Some("Solid Layer".into()),
+                    style: LayerStyle::solid(1),
+                    shapes: vec![
+                        Shape::Polyline {
+                            points: vec![
+                                Point::new(Mm::from_const(-20.0), Mm::ZERO),
+                                Point::new(Mm::ZERO, Mm::from_const(30.0)),
+                                Point::new(Mm::from_const(20.0), Mm::ZERO),
+                            ],
+                            role: StyleRole::PrimaryOutline,
+                        },
+                        Shape::Polygon {
+                            points: vec![
+                                Point::new(Mm::from_const(10.0), Mm::from_const(10.0)),
+                                Point::new(Mm::from_const(30.0), Mm::from_const(10.0)),
+                                Point::new(Mm::from_const(20.0), Mm::from_const(25.0)),
+                            ],
+                            role: StyleRole::PrimaryOutline,
+                        },
+                        Shape::Circle {
+                            center: Point::origin(),
+                            radius: Mm::from_const(50.0),
+                            role: StyleRole::Tire,
+                        },
+                        Shape::Marker {
+                            point: Point::origin(),
+                            label: Some("Pivot".into()),
+                            role: StyleRole::Joint,
+                        },
+                    ],
+                    labels: Vec::new(),
+                },
+            ],
+        );
+
+        let svg = render_scene(&scene);
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.trim_end().ends_with("</svg>"));
+        assert!(!svg.contains("NaN"));
+        assert!(!svg.contains("inf"));
+        assert!(svg.contains("Ghost Layer"));
+        assert!(svg.contains("Solid Layer"));
+        assert!(svg.contains("<path "));
+        assert!(svg.contains(" 0 1 0 "));
+        assert!(svg.contains(" 0 0 1 "));
+        assert!(svg.contains("Pivot"));
     }
 }

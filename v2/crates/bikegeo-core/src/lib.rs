@@ -18,6 +18,7 @@
 //! 10. `reach` (tree-derived exact 2D reachability geometry)
 //! 11. `fit` (spindle-relative fit targets and tree-based inverse kinematics)
 //! 12. `scene`
+//! 13. `view`
 
 mod assembly;
 mod error;
@@ -31,6 +32,7 @@ mod scene;
 mod sketch;
 mod standards;
 mod units;
+mod view;
 
 pub use assembly::{
     AssembledBike, BikeLoad, BikeParts, Connection, FeatureAttachment, FitFrame, GroundPlacement,
@@ -77,3 +79,4 @@ pub use scene::{
 };
 pub use sketch::{LinkSketches, PartSketch, Shape, StyleRole};
 pub use units::{BrpAngle, Deg, Mm, SagPct};
+pub use view::{LayerStyle, Scene, SceneLabel, SceneLayer};
