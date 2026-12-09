@@ -243,11 +243,13 @@ def check_exported_tree(tree_data, urdf_dir, oracle):
     sol = least_squares(residual, guess, xtol=1e-14, ftol=1e-14, gtol=1e-14)
     want = np.array([rik["brp_solve"]["insertion"], rik["brp_solve"]["rail_offset"]])
     diff = float(np.max(np.abs(sol.x - want)))
-    ok = diff <= IK_TOLERANCE_MM
+    residual_norm = float(np.max(np.abs(sol.fun)))
+    ok = bool(sol.success) and residual_norm <= IK_TOLERANCE_MM and diff <= IK_TOLERANCE_MM
     all_ok = all_ok and ok
+    status_note = "" if sol.success else f" status {sol.status}"
     print(
         f"{'ok  ' if ok else 'FAIL'} IK   {tree_data['name']:26s} "
-        f"insertion {sol.x[0]:.6f} rail {sol.x[1]:.6f} diff {diff:.2e}"
+        f"insertion {sol.x[0]:.6f} rail {sol.x[1]:.6f} diff {diff:.2e} res {residual_norm:.2e}{status_note}"
     )
 
     return all_ok
