@@ -1,7 +1,8 @@
 //! Property-based fuzz tests for the 4-tier [`bikegeo_svg::label_layout`] solver.
 
 use bikegeo_svg::label_layout::{
-    Annotation, FillMode, LayoutTier, Obstacle, PxPoint, PxRect, count_overlaps, layout_labels,
+    Annotation, FillMode, LayoutTier, Obstacle, PxPoint, PxRect, count_leader_box_overlaps,
+    count_overlaps, layout_labels,
 };
 use proptest::prelude::*;
 
@@ -68,9 +69,12 @@ proptest! {
             prop_assert!(bounds.contains_rect(p.box_rect));
         }
         let exact_overlaps = count_overlaps(&result.placed, &obstacles, 0.0);
+        let exact_leader_box = count_leader_box_overlaps(&result.placed, 0.0);
         prop_assert_eq!(result.overlap_count, exact_overlaps);
+        prop_assert_eq!(result.leader_box_overlaps, exact_leader_box);
         if result.tier != LayoutTier::DegradedBackstop {
             prop_assert_eq!(result.overlap_count, 0);
+            prop_assert_eq!(result.leader_box_overlaps, 0);
         }
     }
 
@@ -93,7 +97,9 @@ proptest! {
             prop_assert!(bounds.contains_rect(p.box_rect));
         }
         let exact_overlaps = count_overlaps(&result.placed, &obstacles, 0.0);
+        let exact_leader_box = count_leader_box_overlaps(&result.placed, 0.0);
         prop_assert_eq!(result.overlap_count, exact_overlaps);
+        prop_assert_eq!(result.leader_box_overlaps, exact_leader_box);
         prop_assert!(matches!(
             result.tier,
             LayoutTier::DirectNearby | LayoutTier::LetterBadges | LayoutTier::DegradedBackstop

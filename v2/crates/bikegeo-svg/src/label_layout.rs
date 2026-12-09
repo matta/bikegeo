@@ -276,6 +276,47 @@ pub fn rect_intersects_obstacle(rect: PxRect, obstacle: &Obstacle, clearance: f6
     }
 }
 
+fn point_to_obstacle_dist(pt: PxPoint, obstacle: &Obstacle) -> f64 {
+    match obstacle {
+        Obstacle::Segment { a, b, half_width } => {
+            (point_to_segment_dist(pt, *a, *b) - *half_width).max(0.0)
+        }
+        Obstacle::Circle {
+            center,
+            radius,
+            stroke_half_width,
+            fill,
+        } => match fill {
+            FillMode::Filled => (pt.dist(*center) - (*radius + *stroke_half_width)).max(0.0),
+            FillMode::Hollow => ((pt.dist(*center) - *radius).abs() - *stroke_half_width).max(0.0),
+        },
+        Obstacle::Polygon {
+            vertices,
+            stroke_half_width,
+            fill,
+        } => {
+            if vertices.len() < 2 {
+                return f64::INFINITY;
+            }
+            if *fill == FillMode::Filled && vertices.len() >= 3 && point_in_polygon(pt, vertices) {
+                return 0.0;
+            }
+            let edge_count = if vertices.len() == 2 {
+                1
+            } else {
+                vertices.len()
+            };
+            let mut min_edge_dist = f64::INFINITY;
+            for i in 0..edge_count {
+                let a = vertices[i];
+                let b = vertices[(i + 1) % vertices.len()];
+                min_edge_dist = min_edge_dist.min(point_to_segment_dist(pt, a, b));
+            }
+            (min_edge_dist - *stroke_half_width).max(0.0)
+        }
+    }
+}
+
 fn orient(a: PxPoint, b: PxPoint, c: PxPoint) -> f64 {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
@@ -516,6 +557,8 @@ pub struct LayoutResult {
     pub placed: Vec<PlacedAnnotation>,
     /// Total pairwise label-label plus label-obstacle intersections (always `0` outside Tier 4).
     pub overlap_count: usize,
+    /// Number of placed label boxes intersected by another annotation's leader segment (always `0` outside Tier 4).
+    pub leader_box_overlaps: usize,
     /// Number of pairwise leader-line crossings among placed annotations.
     pub leader_crossings: usize,
 }
@@ -532,6 +575,7 @@ pub fn layout_labels(
             tier: LayoutTier::Empty,
             placed: Vec::new(),
             overlap_count: 0,
+            leader_box_overlaps: 0,
             leader_crossings: 0,
         };
     }
@@ -554,6 +598,7 @@ pub fn layout_badges(
             tier: LayoutTier::Empty,
             placed: Vec::new(),
             overlap_count: 0,
+            leader_box_overlaps: 0,
             leader_crossings: 0,
         };
     }
@@ -576,7 +621,7 @@ pub fn layout_badges(
             let badge = badge_label(badge_idx);
             let width = if badge.len() <= 1 { 20.0 } else { 26.0 };
             let height = 20.0;
-            let ring_radii = [7.0, 22.0, 38.0, 56.0, 78.0, 104.0, 136.0, 174.0, 216.0];
+            let ring_radii = [7.0, 18.0, 32.0, 48.0, 68.0, 92.0, 122.0, 158.0, 200.0];
             let candidates =
                 generate_ring_candidates(bounds, obstacles, ann, width, height, 3.0, &ring_radii);
             CandidateItem {
@@ -601,6 +646,7 @@ pub fn layout_badges(
             tier: LayoutTier::LetterBadges,
             placed,
             overlap_count: 0,
+            leader_box_overlaps: 0,
             leader_crossings,
         };
     }
@@ -627,7 +673,7 @@ fn try_tier1_direct(
     obstacles: &[Obstacle],
     annotations: &[Annotation],
 ) -> Option<LayoutResult> {
-    let ring_radii = [8.0, 24.0, 44.0, 68.0, 96.0];
+    let ring_radii = [8.0, 18.0, 32.0, 50.0, 72.0, 98.0];
     let mut items = Vec::with_capacity(annotations.len());
     for (idx, ann) in annotations.iter().enumerate() {
         let (tw, th) = measure_text(&ann.title, 11.0, true);
@@ -654,6 +700,7 @@ fn try_tier1_direct(
         tier: LayoutTier::DirectNearby,
         placed,
         overlap_count: 0,
+        leader_box_overlaps: 0,
         leader_crossings,
     })
 }
@@ -670,8 +717,8 @@ fn generate_ring_candidates(
     let hw = width / 2.0;
     let hh = height / 2.0;
     let mut out = Vec::new();
-    for (ring_idx, &ring_dist) in ring_radii.iter().enumerate() {
-        let n_angles = if ring_idx == 0 { 8 } else { 16 };
+    for &ring_dist in ring_radii {
+        let n_angles = 16;
         for step in 0..n_angles {
             let angle = (step as f64) * std::f64::consts::TAU / (n_angles as f64);
             let (sin, cos) = angle.sin_cos();
@@ -713,13 +760,21 @@ fn candidate_base_cost(ann: &Annotation, rect: PxRect, obstacles: &[Obstacle]) -
     let closest = rect.closest_point(ann.anchor);
     let edge_dist = ann.anchor.dist(closest);
     let leader_penalty = if edge_dist > 14.0 { 18.0 } else { 0.0 };
-    let obs_crossings = if edge_dist > 14.0 {
-        obstacles
-            .iter()
-            .filter(|obs| leader_crosses_obstacle(ann.anchor, closest, obs))
-            .count() as f64
+    let (foreign_crossings, local_crossings) = if edge_dist > 14.0 {
+        let mut foreign = 0.0;
+        let mut local = 0.0;
+        for obs in obstacles {
+            if leader_crosses_obstacle(ann.anchor, closest, obs) {
+                if point_to_obstacle_dist(ann.anchor, obs) <= 12.0 {
+                    local += 1.0;
+                } else {
+                    foreign += 1.0;
+                }
+            }
+        }
+        (foreign, local)
     } else {
-        0.0
+        (0.0, 0.0)
     };
     let outward_penalty = if let Some(hint) = ann.outward_hint {
         let hint_len = ann.anchor.dist(hint);
@@ -738,7 +793,7 @@ fn candidate_base_cost(ann: &Annotation, rect: PxRect, obstacles: &[Obstacle]) -
     } else {
         0.0
     };
-    edge_dist + leader_penalty + 25.0 * obs_crossings + outward_penalty
+    edge_dist + leader_penalty + 85.0 * foreign_crossings + 4.0 * local_crossings + outward_penalty
 }
 
 fn candidate_interaction_cost(
@@ -747,7 +802,10 @@ fn candidate_interaction_cost(
     others: &[Option<(PxPoint, PxRect)>],
     skip_idx: usize,
 ) -> Option<f64> {
-    let box_pad = cand.rect.expand(2.0);
+    const BOX_GAP: f64 = 3.0;
+    const LEADER_BOX_CLEARANCE: f64 = 2.0;
+
+    let box_pad = cand.rect.expand(BOX_GAP);
     let my_end = leader_endpoint(anchor, cand.rect);
     let mut crossing_cost = 0.0;
     for (j, slot) in others.iter().enumerate() {
@@ -760,13 +818,110 @@ fn candidate_interaction_cost(
         if box_pad.intersects(other_rect) {
             return None;
         }
-        if let (Some(e1), Some(e2)) = (my_end, leader_endpoint(other_anchor, other_rect))
-            && segments_properly_cross(anchor, e1, other_anchor, e2)
+        if box_pad.contains_point(other_anchor) || other_rect.expand(BOX_GAP).contains_point(anchor)
         {
-            crossing_cost += 400.0;
+            return None;
+        }
+        if let Some(e1) = my_end
+            && segment_intersects_rect(anchor, e1, other_rect.expand(LEADER_BOX_CLEARANCE))
+        {
+            return None;
+        }
+        let other_end = leader_endpoint(other_anchor, other_rect);
+        if let Some(e2) = other_end
+            && segment_intersects_rect(other_anchor, e2, cand.rect.expand(LEADER_BOX_CLEARANCE))
+        {
+            return None;
+        }
+        if let (Some(e1), Some(e2)) = (my_end, other_end) {
+            if anchor.dist(other_anchor) > 2.0 {
+                if segments_properly_cross(anchor, e1, other_anchor, e2)
+                    || segments_intersect_inclusive(anchor, e1, other_anchor, e2)
+                {
+                    crossing_cost += 1500.0;
+                }
+            } else {
+                let len1 = anchor.dist(e1);
+                let len2 = other_anchor.dist(e2);
+                if len1 > 1e-6 && len2 > 1e-6 {
+                    let dot = ((e1.x - anchor.x) * (e2.x - other_anchor.x)
+                        + (e1.y - anchor.y) * (e2.y - other_anchor.y))
+                        / (len1 * len2);
+                    if dot > 0.96 {
+                        crossing_cost += 400.0;
+                    }
+                }
+            }
         }
     }
     Some(cand.base_cost + crossing_cost)
+}
+
+struct DfsContext<'a> {
+    annotations: &'a [Annotation],
+    items: &'a [CandidateItem],
+    nodes_visited: usize,
+}
+
+fn search_mrv(
+    ctx: &mut DfsContext<'_>,
+    chosen: &mut [Option<(PxPoint, PxRect)>],
+    chosen_cands: &mut [Option<usize>],
+) -> bool {
+    const MAX_DFS_NODES: usize = 256;
+    const MAX_BRANCH_CANDIDATES: usize = 6;
+
+    if chosen_cands.iter().all(Option::is_some) {
+        return true;
+    }
+    if ctx.nodes_visited >= MAX_DFS_NODES {
+        return false;
+    }
+    ctx.nodes_visited += 1;
+
+    // Pick the unplaced item with the fewest remaining collision-free candidates (MRV).
+    let mut best_slot = None;
+    let mut best_valid: Vec<(f64, usize)> = Vec::new();
+    for (slot_idx, item) in ctx.items.iter().enumerate() {
+        if chosen[slot_idx].is_some() {
+            continue;
+        }
+        let anchor = ctx.annotations[item.orig_idx].anchor;
+        let mut valid: Vec<(f64, usize)> = item
+            .candidates
+            .iter()
+            .enumerate()
+            .filter_map(|(c_idx, &cand)| {
+                candidate_interaction_cost(anchor, cand, chosen, slot_idx).map(|cost| (cost, c_idx))
+            })
+            .collect();
+        if valid.is_empty() {
+            return false;
+        }
+        valid.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        if best_slot.is_none()
+            || valid.len() < best_valid.len()
+            || (valid.len() == best_valid.len() && best_slot.is_some_and(|prev| slot_idx < prev))
+        {
+            best_slot = Some(slot_idx);
+            best_valid = valid;
+        }
+    }
+
+    let Some(slot) = best_slot else {
+        return true;
+    };
+    let anchor = ctx.annotations[ctx.items[slot].orig_idx].anchor;
+    for (_, cand_idx) in best_valid.into_iter().take(MAX_BRANCH_CANDIDATES) {
+        chosen[slot] = Some((anchor, ctx.items[slot].candidates[cand_idx].rect));
+        chosen_cands[slot] = Some(cand_idx);
+        if search_mrv(ctx, chosen, chosen_cands) {
+            return true;
+        }
+        chosen[slot] = None;
+        chosen_cands[slot] = None;
+    }
+    false
 }
 
 fn solve_clean_mrv(
@@ -778,48 +933,17 @@ fn solve_clean_mrv(
     let mut chosen: Vec<Option<(PxPoint, PxRect)>> = vec![None; n];
     let mut chosen_cands: Vec<Option<usize>> = vec![None; n];
 
-    for _ in 0..n {
-        // Pick the unplaced item with the fewest remaining collision-free candidates (MRV).
-        let mut best_slot = None;
-        let mut best_valid_count = usize::MAX;
-        let mut best_cand_idx = 0;
-
-        for (slot_idx, item) in items.iter().enumerate() {
-            if chosen[slot_idx].is_some() {
-                continue;
-            }
-            let anchor = annotations[item.orig_idx].anchor;
-            let mut valid_count = 0usize;
-            let mut first_valid = None;
-            let mut first_cost = f64::INFINITY;
-            for (c_idx, &cand) in item.candidates.iter().enumerate() {
-                if let Some(cost) = candidate_interaction_cost(anchor, cand, &chosen, slot_idx) {
-                    valid_count += 1;
-                    if cost < first_cost {
-                        first_cost = cost;
-                        first_valid = Some(c_idx);
-                    }
-                }
-            }
-            let cand_idx = first_valid?;
-            if valid_count < best_valid_count
-                || (valid_count == best_valid_count
-                    && best_slot.is_some_and(|prev| slot_idx < prev))
-            {
-                best_valid_count = valid_count;
-                best_slot = Some(slot_idx);
-                best_cand_idx = cand_idx;
-            }
-        }
-
-        let slot = best_slot?;
-        let anchor = annotations[items[slot].orig_idx].anchor;
-        chosen[slot] = Some((anchor, items[slot].candidates[best_cand_idx].rect));
-        chosen_cands[slot] = Some(best_cand_idx);
+    let mut ctx = DfsContext {
+        annotations,
+        items,
+        nodes_visited: 0,
+    };
+    if !search_mrv(&mut ctx, &mut chosen, &mut chosen_cands) {
+        return None;
     }
 
     // 1-opt local refinement passes to untangle any crossing leaders or tighten distances.
-    for _pass in 0..3 {
+    for _pass in 0..4 {
         let mut improved = false;
         for (slot_idx, item) in items.iter().enumerate() {
             let anchor = annotations[item.orig_idx].anchor;
@@ -840,6 +964,79 @@ fn solve_clean_mrv(
                 chosen_cands[slot_idx] = Some(best_idx);
                 chosen[slot_idx] = Some((anchor, item.candidates[best_idx].rect));
                 improved = true;
+            }
+        }
+        if !improved {
+            break;
+        }
+    }
+
+    // Lightweight 2-opt pairwise untangler for any remaining crossing leader pair.
+    for _pass in 0..2 {
+        let mut improved = false;
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let Some((a_i, r_i)) = chosen[i] else {
+                    continue;
+                };
+                let Some((a_j, r_j)) = chosen[j] else {
+                    continue;
+                };
+                let (Some(e_i), Some(e_j)) = (leader_endpoint(a_i, r_i), leader_endpoint(a_j, r_j))
+                else {
+                    continue;
+                };
+                if !segments_properly_cross(a_i, e_i, a_j, e_j) {
+                    continue;
+                }
+
+                let saved_i = chosen[i];
+                let saved_j = chosen[j];
+                let orig_ci = chosen_cands[i]?;
+                let orig_cj = chosen_cands[j]?;
+
+                chosen[i] = None;
+                chosen[j] = None;
+                let orig_cost_i =
+                    candidate_interaction_cost(a_i, items[i].candidates[orig_ci], &chosen, i)
+                        .unwrap_or(f64::INFINITY);
+                chosen[i] = saved_i;
+                let orig_cost_j =
+                    candidate_interaction_cost(a_j, items[j].candidates[orig_cj], &chosen, j)
+                        .unwrap_or(f64::INFINITY);
+                chosen[i] = None;
+
+                let mut best_pair: Option<(usize, usize)> = None;
+                let mut best_pair_cost = orig_cost_i + orig_cost_j;
+                for (ci, &cand_i) in items[i].candidates.iter().enumerate().take(16) {
+                    let Some(cost_i) = candidate_interaction_cost(a_i, cand_i, &chosen, i) else {
+                        continue;
+                    };
+                    if cost_i >= best_pair_cost {
+                        continue;
+                    }
+                    chosen[i] = Some((a_i, cand_i.rect));
+                    for (cj, &cand_j) in items[j].candidates.iter().enumerate().take(16) {
+                        if let Some(cost_j) = candidate_interaction_cost(a_j, cand_j, &chosen, j)
+                            && cost_i + cost_j + 1e-6 < best_pair_cost
+                        {
+                            best_pair_cost = cost_i + cost_j;
+                            best_pair = Some((ci, cj));
+                        }
+                    }
+                    chosen[i] = None;
+                }
+
+                if let Some((new_ci, new_cj)) = best_pair {
+                    chosen_cands[i] = Some(new_ci);
+                    chosen_cands[j] = Some(new_cj);
+                    chosen[i] = Some((a_i, items[i].candidates[new_ci].rect));
+                    chosen[j] = Some((a_j, items[j].candidates[new_cj].rect));
+                    improved = true;
+                } else {
+                    chosen[i] = saved_i;
+                    chosen[j] = saved_j;
+                }
             }
         }
         if !improved {
@@ -968,8 +1165,54 @@ fn solve_degraded_backstop(
             } else {
                 0.0
             };
+            let leader_box_hits = {
+                let mut lb_hits = 0usize;
+                if let Some(e1) = my_end {
+                    for (j, slot) in chosen.iter().enumerate() {
+                        if j == slot_idx {
+                            continue;
+                        }
+                        if let Some((_, r2)) = slot
+                            && segment_intersects_rect(ann.anchor, e1, r2.expand(1.0))
+                        {
+                            lb_hits += 1;
+                        }
+                    }
+                }
+                let rect_pad = rect.expand(1.0);
+                for (j, slot) in chosen.iter().enumerate() {
+                    if j == slot_idx {
+                        continue;
+                    }
+                    if let Some(&(a2, r2)) = slot.as_ref()
+                        && let Some(e2) = leader_endpoint(a2, r2)
+                        && segment_intersects_rect(a2, e2, rect_pad)
+                    {
+                        lb_hits += 1;
+                    }
+                }
+                lb_hits as f64
+            };
+            let anchor_hits = {
+                let rect_pad = rect.expand(1.0);
+                chosen
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, slot)| {
+                        *j != slot_idx
+                            && slot
+                                .as_ref()
+                                .is_some_and(|&(a2, _)| rect_pad.contains_point(a2))
+                    })
+                    .count() as f64
+            };
             let dist = ann.anchor.dist(rect.closest_point(ann.anchor));
-            let cost = badge_hits * 10_000.0 + obs_hits * 500.0 + leader_hits * 200.0 + dist;
+            let cost = badge_hits * 10_000.0
+                + leader_box_hits * 2_500.0
+                + anchor_hits * 2_500.0
+                + obs_hits * 500.0
+                + leader_hits * 200.0
+                + dist;
             if cost.total_cmp(&best_cost) == Ordering::Less {
                 best_cost = cost;
                 best_rect = rect;
@@ -1003,8 +1246,9 @@ fn solve_degraded_backstop(
     });
 
     let overlap_count = count_overlaps(&placed, obstacles, 0.0);
+    let leader_box_overlaps = count_leader_box_overlaps(&placed, 0.0);
     let leader_crossings = count_leader_crossings(&placed);
-    let tier = if overlap_count == 0 {
+    let tier = if overlap_count == 0 && leader_box_overlaps == 0 {
         LayoutTier::LetterBadges
     } else {
         LayoutTier::DegradedBackstop
@@ -1013,6 +1257,7 @@ fn solve_degraded_backstop(
         tier,
         placed,
         overlap_count,
+        leader_box_overlaps,
         leader_crossings,
     }
 }
@@ -1032,6 +1277,27 @@ pub fn count_overlaps(
         }
         for obs in obstacles {
             if rect_intersects_obstacle(placed[i].box_rect, obs, clearance) {
+                hits += 1;
+            }
+        }
+    }
+    hits
+}
+
+/// Counts ordered pairs `(i, j)` with `i != j` where `placed[i]`'s leader segment intersects
+/// `placed[j].box_rect` expanded by `clearance`.
+pub fn count_leader_box_overlaps(placed: &[PlacedAnnotation], clearance: f64) -> usize {
+    let mut hits = 0usize;
+    for (i, leader_item) in placed.iter().enumerate() {
+        let Some(end) = leader_item.leader_end else {
+            continue;
+        };
+        for (j, box_item) in placed.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            if segment_intersects_rect(leader_item.anchor, end, box_item.box_rect.expand(clearance))
+            {
                 hits += 1;
             }
         }
@@ -1158,8 +1424,10 @@ mod tests {
         let res = layout_labels(bounds, &obstacles, &annotations);
         assert_eq!(res.tier, LayoutTier::DirectNearby);
         assert_eq!(res.overlap_count, 0);
+        assert_eq!(res.leader_box_overlaps, 0);
         assert_eq!(res.placed.len(), 3);
         assert_eq!(count_overlaps(&res.placed, &obstacles, 4.0), 0);
+        assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
     }
 
     #[test]
@@ -1195,10 +1463,98 @@ mod tests {
         let res = layout_labels(bounds, &obstacles, &annotations);
         assert_eq!(res.tier, LayoutTier::LetterBadges);
         assert_eq!(res.overlap_count, 0);
+        assert_eq!(res.leader_box_overlaps, 0);
         assert_eq!(count_overlaps(&res.placed, &obstacles, 3.0), 0);
+        assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
         for (i, p) in res.placed.iter().enumerate() {
             assert_eq!(p.badge.as_deref(), Some(badge_label(i).as_str()));
         }
+    }
+
+    #[test]
+    fn coincident_anchors_fan_out_without_leader_box_overlaps() {
+        let bounds = PxRect {
+            left: 0.0,
+            top: 0.0,
+            right: 500.0,
+            bottom: 400.0,
+        };
+        let obstacles = vec![Obstacle::Segment {
+            a: PxPoint::new(120.0, 200.0),
+            b: PxPoint::new(280.0, 200.0),
+            half_width: 2.0,
+        }];
+        let annotations = vec![
+            Annotation {
+                anchor: PxPoint::new(200.0, 200.0),
+                title: "saddle_tilt".into(),
+                detail: None,
+                color: "#111827",
+                outward_hint: None,
+            },
+            Annotation {
+                anchor: PxPoint::new(200.0, 200.0),
+                title: "rail_offset".into(),
+                detail: None,
+                color: "#111827",
+                outward_hint: None,
+            },
+            Annotation {
+                anchor: PxPoint::new(200.0, 200.0),
+                title: "clamp_head".into(),
+                detail: None,
+                color: "#b84a00",
+                outward_hint: None,
+            },
+        ];
+
+        let res = layout_labels(bounds, &obstacles, &annotations);
+        assert_eq!(res.tier, LayoutTier::DirectNearby);
+        assert_eq!(res.overlap_count, 0);
+        assert_eq!(res.leader_box_overlaps, 0);
+        assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
+    }
+
+    #[test]
+    fn nearby_labels_never_obscure_each_others_leaders() {
+        let bounds = PxRect {
+            left: 0.0,
+            top: 0.0,
+            right: 500.0,
+            bottom: 400.0,
+        };
+        let obstacles = vec![Obstacle::Polygon {
+            vertices: vec![
+                PxPoint::new(80.0, 208.0),
+                PxPoint::new(340.0, 208.0),
+                PxPoint::new(340.0, 240.0),
+                PxPoint::new(80.0, 240.0),
+            ],
+            stroke_half_width: 1.0,
+            fill: FillMode::Filled,
+        }];
+        let annotations = vec![
+            Annotation {
+                anchor: PxPoint::new(200.0, 200.0),
+                title: "saddle".into(),
+                detail: None,
+                color: "#008060",
+                outward_hint: None,
+            },
+            Annotation {
+                anchor: PxPoint::new(218.0, 200.0),
+                title: "BRP".into(),
+                detail: None,
+                color: "#111827",
+                outward_hint: None,
+            },
+        ];
+
+        let res = layout_labels(bounds, &obstacles, &annotations);
+        assert_eq!(res.tier, LayoutTier::DirectNearby);
+        assert_eq!(res.overlap_count, 0);
+        assert_eq!(res.leader_box_overlaps, 0);
+        assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
     }
 
     #[test]
