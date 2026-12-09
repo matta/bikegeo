@@ -564,12 +564,33 @@ pub struct LayoutResult {
     pub leader_crossings: usize,
 }
 
+/// Controls what text content Tier 1 (`DirectNearby`) places inside on-diagram pills.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Tier1Content {
+    /// Render only [`Annotation::title`] inside Tier 1 pills; keep [`Annotation::detail`] for the Tier 2 Key.
+    TitleOnly,
+    /// Render [`Annotation::title`] and optional [`Annotation::detail`] as a two-line Tier 1 pill when it fits.
+    TitleAndDetail,
+}
+
 /// Places all `annotations` inside `bounds` avoiding `obstacles`, trying Tier 1 (`DirectNearby`)
-/// first and falling back to Tier 2 (`LetterBadges`) and Tier 4 (`DegradedBackstop`).
+/// with `TitleOnly` labels first and falling back to Tier 2 (`LetterBadges`) and Tier 4 (`DegradedBackstop`).
 pub fn layout_labels(
     bounds: PxRect,
     obstacles: &[Obstacle],
     annotations: &[Annotation],
+) -> LayoutResult {
+    layout_labels_with_content(bounds, obstacles, annotations, Tier1Content::TitleOnly)
+}
+
+/// Places all `annotations` inside `bounds` avoiding `obstacles`, trying Tier 1 (`DirectNearby`)
+/// sized according to `tier1_content` first and falling back to Tier 2 (`LetterBadges`) and Tier 4
+/// (`DegradedBackstop`).
+pub fn layout_labels_with_content(
+    bounds: PxRect,
+    obstacles: &[Obstacle],
+    annotations: &[Annotation],
+    tier1_content: Tier1Content,
 ) -> LayoutResult {
     if annotations.is_empty() {
         return LayoutResult {
@@ -581,7 +602,7 @@ pub fn layout_labels(
         };
     }
 
-    if let Some(direct) = try_tier1_direct(bounds, obstacles, annotations) {
+    if let Some(direct) = try_tier1_direct(bounds, obstacles, annotations, tier1_content) {
         return direct;
     }
 
@@ -673,13 +694,26 @@ fn try_tier1_direct(
     bounds: PxRect,
     obstacles: &[Obstacle],
     annotations: &[Annotation],
+    tier1_content: Tier1Content,
 ) -> Option<LayoutResult> {
     let ring_radii = [14.0, 24.0, 38.0, 56.0, 76.0, 98.0];
     let mut items = Vec::with_capacity(annotations.len());
     for (idx, ann) in annotations.iter().enumerate() {
-        let (tw, th) = measure_text(&ann.title, 11.0, true);
-        let width = tw + 6.0;
-        let height = th + 4.0;
+        let (width, height) = match (tier1_content, ann.detail.as_deref()) {
+            (Tier1Content::TitleOnly, _) => {
+                let (tw, th) = measure_text(&ann.title, 11.0, true);
+                (tw + 6.0, th + 4.0)
+            }
+            (Tier1Content::TitleAndDetail, Some(detail)) => {
+                let (tw, th) = measure_text(&ann.title, 11.5, true);
+                let (dw, dh) = measure_text(detail, 10.0, false);
+                (tw.max(dw) + 10.0, th + dh + 8.0)
+            }
+            (Tier1Content::TitleAndDetail, None) => {
+                let (tw, th) = measure_text(&ann.title, 11.5, true);
+                (tw + 8.0, th + 4.0)
+            }
+        };
         let candidates =
             generate_ring_candidates(bounds, obstacles, ann, width, height, 4.0, &ring_radii);
         if candidates.is_empty() {
@@ -1559,6 +1593,70 @@ mod tests {
         assert_eq!(res.leader_box_overlaps, 0);
         assert_eq!(count_leader_box_overlaps(&res.placed, 2.0), 0);
         assert!(res.placed.iter().all(|p| p.leader_end.is_some()));
+    }
+
+    #[test]
+    fn title_and_detail_tier1_sizes_two_line_boxes_and_falls_back_when_crowded() {
+        let bounds = PxRect {
+            left: 0.0,
+            top: 0.0,
+            right: 800.0,
+            bottom: 450.0,
+        };
+        let sparse = vec![
+            Annotation {
+                anchor: PxPoint::new(220.0, 220.0),
+                title: "BbShell".into(),
+                detail: Some("bottom bracket shell · (0.0, 0.0) · 0.0°".into()),
+                color: "#111827",
+                outward_hint: Some(PxPoint::new(350.0, 220.0)),
+            },
+            Annotation {
+                anchor: PxPoint::new(500.0, 220.0),
+                title: "HeadTubeTop".into(),
+                detail: Some("upper headset · (446.1, 631.0) · 110.0°".into()),
+                color: "#111827",
+                outward_hint: Some(PxPoint::new(350.0, 220.0)),
+            },
+        ];
+
+        let sparse_res =
+            layout_labels_with_content(bounds, &[], &sparse, Tier1Content::TitleAndDetail);
+        assert_eq!(sparse_res.tier, LayoutTier::DirectNearby);
+        assert_eq!(sparse_res.overlap_count, 0);
+        assert_eq!(sparse_res.leader_box_overlaps, 0);
+        assert!(sparse_res.placed.iter().all(|p| p.leader_end.is_some()));
+        assert!(
+            sparse_res
+                .placed
+                .iter()
+                .all(|p| p.box_rect.height() >= 28.0)
+        );
+
+        let cramped_bounds = PxRect {
+            left: 0.0,
+            top: 0.0,
+            right: 420.0,
+            bottom: 320.0,
+        };
+        let crowded: Vec<Annotation> = (0..6)
+            .map(|i| Annotation {
+                anchor: PxPoint::new(210.0, 150.0 + (i as f64) * 5.0),
+                title: format!("Feature_{i}"),
+                detail: Some(
+                    "concentric bottom bracket shell seat with very long descriptive string · (123.4, 567.8) · 290.0°"
+                        .into(),
+                ),
+                color: "#004488",
+                outward_hint: Some(PxPoint::new(210.0, 160.0)),
+            })
+            .collect();
+
+        let crowded_res =
+            layout_labels_with_content(cramped_bounds, &[], &crowded, Tier1Content::TitleAndDetail);
+        assert_eq!(crowded_res.tier, LayoutTier::LetterBadges);
+        assert_eq!(crowded_res.overlap_count, 0);
+        assert_eq!(crowded_res.leader_box_overlaps, 0);
     }
 
     #[test]
