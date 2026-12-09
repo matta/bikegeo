@@ -513,4 +513,50 @@ mod tests {
         assert!(urdf.contains(r#"<origin xyz="0 0 0" rpy="0 0 0"/>"#));
         assert!(!urdf.contains("-0"));
     }
+
+    #[test]
+    fn passive_prismatic_joint_exports_same_urdf_as_active() {
+        let links = || {
+            vec![
+                link("base", &[("mount", Pose::at_origin())]),
+                link("child", &[("in", Pose::at_origin())]),
+            ]
+        };
+        let motion = JointMotion::Prismatic {
+            direction: SlideDirection::NegativeX,
+            min: Mm::ZERO,
+            max: Mm::from_const(110.0),
+        };
+        let active = build_tree(
+            links(),
+            vec![
+                crate::tree::Joint::new(
+                    "sag",
+                    attach("base", "mount"),
+                    attach("child", "in"),
+                    motion,
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let passive = build_tree(
+            links(),
+            vec![
+                crate::tree::Joint::passive(
+                    "sag",
+                    attach("base", "mount"),
+                    attach("child", "in"),
+                    motion,
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(
+            export_urdf(&passive, "fork").unwrap(),
+            export_urdf(&active, "fork").unwrap()
+        );
+    }
 }

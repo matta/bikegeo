@@ -18,8 +18,8 @@ pub use geometry::{
     right_triangle_leg,
 };
 pub use tree::{
-    Attachment, Configuration, Frame, Joint, JointMotion, JointValue, Link, Placement,
-    SlideDirection, Tree, build_tree, place,
+    Attachment, Configuration, Frame, Joint, JointMotion, JointRole, JointValue, Link, Load,
+    Placement, SlideDirection, Tree, build_tree, place,
 };
 pub use units::{Deg, Mm};
 pub use urdf::{export_urdf, urdf_frame_link_name};

@@ -11,7 +11,7 @@ use bikegeo_core::{
     saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
     upper_headset_features, wheel_features,
 };
-use bikegeo_core::{Configuration, JointValue, Tree, place};
+use bikegeo_core::{Configuration, JointValue, Load, Tree, place};
 use bikegeo_core::{
     Connection, FeatureAttachment, PartLink, build_bike_tree, feature_frame_name, fit_frame,
     place_on_ground,
@@ -83,7 +83,8 @@ fn lower_cup_and_fork_placement_match_the_frameset_composition() {
     )
     .expect("frame, cup and fork form a valid tree");
 
-    let placement = place(&tree, &Configuration::default()).expect("placement succeeds");
+    let placement =
+        place(&tree, &Configuration::default(), &Load::default()).expect("placement succeeds");
 
     // The cup's head tube seat lands on the frame's head tube bottom.
     let cup_in_frame = placement.link_in_base("lower_cup").expect("cup is placed");
@@ -204,11 +205,11 @@ fn concentric_bottom_bracket_mounts_fixed_at_the_shell_center() {
         Mm::from_const(372.0),
         Some(BottomBracketSpec::concentric()),
     );
-    let ground =
-        place_on_ground(&tree, &Configuration::default()).expect("no adjustment is required");
+    let ground = place_on_ground(&tree, &Configuration::default(), &Load::default())
+        .expect("no adjustment is required");
     assert_eq!(fit_frame(&ground).unwrap().spindle(), Point::origin());
     assert!(matches!(
-        place(&tree, &bottom_bracket_configuration(0.0)),
+        place(&tree, &bottom_bracket_configuration(0.0), &Load::default()),
         Err(KinematicsError::InvalidInput(_))
     ));
 }
@@ -228,8 +229,12 @@ fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
             Mm::from_const(372.0),
             Some(eccentric),
         );
-        let ground = place_on_ground(&tree, &bottom_bracket_configuration(angle))
-            .expect("placement succeeds");
+        let ground = place_on_ground(
+            &tree,
+            &bottom_bracket_configuration(angle),
+            &Load::default(),
+        )
+        .expect("placement succeeds");
         let frame = ground.link_in_world("frame").expect("frame is placed");
         assert_eq!(frame.apply_point(Point::origin()), Point::origin());
 
@@ -275,7 +280,11 @@ fn bottom_bracket_rejects_angles_outside_its_travel() {
     );
     for angle in [-0.1, 90.1] {
         assert!(matches!(
-            place(&tree, &bottom_bracket_configuration(angle)),
+            place(
+                &tree,
+                &bottom_bracket_configuration(angle),
+                &Load::default()
+            ),
             Err(KinematicsError::InvalidInput(_))
         ));
     }
@@ -284,8 +293,9 @@ fn bottom_bracket_rejects_angles_outside_its_travel() {
 #[test]
 fn fit_frame_requires_a_spindle() {
     let (tree, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
-    let ground = place_on_ground::<DynamicWorld>(&tree, &Configuration::default())
-        .expect("a frameset can be leveled without a bottom bracket");
+    let ground =
+        place_on_ground::<DynamicWorld>(&tree, &Configuration::default(), &Load::default())
+            .expect("a frameset can be leveled without a bottom bracket");
     assert!(matches!(
         fit_frame(&ground),
         Err(BikeError::InvalidInput(_))
@@ -295,7 +305,8 @@ fn fit_frame_requires_a_spindle() {
 #[test]
 fn each_wheel_hub_lands_on_its_own_axle() {
     let (tree, frameset) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
-    let placement = place(&tree, &Configuration::default()).expect("placement succeeds");
+    let placement =
+        place(&tree, &Configuration::default(), &Load::default()).expect("placement succeeds");
 
     let fork_in_base = placement.link_in_base("fork").expect("fork is placed");
     let front_axle_in_fork = fork_features(&frameset.fork().spec())
@@ -328,7 +339,7 @@ fn frames_preserve_bike_feature_metadata() {
 fn equal_wheels_level_like_the_frameset() {
     let radius = Mm::from_const(372.0);
     let (tree, frameset) = wheeled_frameset(radius, radius);
-    let ground = place_on_ground::<StaticWorld>(&tree, &Configuration::default())
+    let ground = place_on_ground::<StaticWorld>(&tree, &Configuration::default(), &Load::default())
         .expect("placement succeeds");
     let legacy = frameset.place_static();
     assert_point_near(ground.rear_tire_contact, legacy.rear_tire_contact.origin());
@@ -344,8 +355,9 @@ fn mixed_wheels_touch_the_same_ground_below_the_bb_shell() {
     let larger = Mm::from_const(372.0);
     for (rear_radius, front_radius) in [(smaller, larger), (larger, smaller)] {
         let (tree, _) = wheeled_frameset(rear_radius, front_radius);
-        let ground = place_on_ground::<StaticWorld>(&tree, &Configuration::default())
-            .expect("placement succeeds");
+        let ground =
+            place_on_ground::<StaticWorld>(&tree, &Configuration::default(), &Load::default())
+                .expect("placement succeeds");
         let frame = ground.link_in_world("frame").expect("frame is placed");
         assert_eq!(frame.apply_point(Point::origin()), Point::origin());
         assert!(ground.rear_tire_contact.y() < Mm::ZERO);
@@ -376,7 +388,7 @@ fn mixed_wheels_touch_the_same_ground_below_the_bb_shell() {
 fn rejects_a_radius_difference_beyond_the_hub_separation() {
     let (tree, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(2000.0));
     assert!(matches!(
-        place_on_ground::<StaticWorld>(&tree, &Configuration::default()),
+        place_on_ground::<StaticWorld>(&tree, &Configuration::default(), &Load::default()),
         Err(bikegeo_core::BikeError::InvalidInput(_))
     ));
 }
@@ -459,7 +471,7 @@ fn seatpost_insertion_matches_the_rear_assembly() {
             JointValue::Distance(Mm::try_new(insertion).unwrap()),
         )])
         .expect("configuration is valid");
-        let placement = place(&tree, &configuration).expect("placement succeeds");
+        let placement = place(&tree, &configuration, &Load::default()).expect("placement succeeds");
         let post_in_frame = placement.link_in_base("seatpost").expect("post is placed");
         let rear_placement = rear
             .place(
@@ -562,7 +574,7 @@ fn saddle_landmarks_match_the_rear_assembly_across_rail_travel() {
             ("rail_offset".into(), JointValue::Distance(offset)),
         ])
         .expect("configuration is valid");
-        let placement = place(&tree, &configuration).expect("placement succeeds");
+        let placement = place(&tree, &configuration, &Load::default()).expect("placement succeeds");
         let saddle_in_frame = placement.link_in_base("saddle").expect("saddle is placed");
         let legacy = rear
             .place(&dynamic_frameset, insertion, offset)
@@ -686,8 +698,8 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
         ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
     ])
     .expect("configuration is valid");
-    let zero_ground =
-        place_on_ground::<StaticWorld>(&tree, &zero_config).expect("ground placement succeeds");
+    let zero_ground = place_on_ground::<StaticWorld>(&tree, &zero_config, &Load::default())
+        .expect("ground placement succeeds");
     let bar_clamp_in_world = zero_ground
         .link_in_world("stem")
         .expect("stem is placed")
@@ -701,7 +713,7 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
             ("bar_clamp".into(), JointValue::Angle(level_bar_angle)),
         ])
         .expect("configuration is valid");
-        let ground = place_on_ground::<StaticWorld>(&tree, &configuration)
+        let ground = place_on_ground::<StaticWorld>(&tree, &configuration, &Load::default())
             .expect("ground placement succeeds");
         let legacy = front
             .place(&static_frameset, spacers)
@@ -727,6 +739,6 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
             ("bar_clamp".into(), JointValue::Angle(level_bar_angle)),
         ])
         .expect("configuration is valid");
-        assert!(place_on_ground::<StaticWorld>(&tree, &configuration).is_err());
+        assert!(place_on_ground::<StaticWorld>(&tree, &configuration, &Load::default()).is_err());
     }
 }

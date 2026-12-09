@@ -31,8 +31,8 @@ use crate::parts::rail_offset_limit;
 use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
 use crate::units::{Deg, Mm};
 use kinematics::{
-    self, Attachment, Configuration, Frame, Joint, JointMotion, Link, Placement, SlideDirection,
-    Tree,
+    self, Attachment, Configuration, Frame, Joint, JointMotion, Link, Load, Placement,
+    SlideDirection, Tree,
 };
 
 /// A bike part (or sub-body) carrying its named [`Features`], ready to be
@@ -270,13 +270,14 @@ pub fn fit_frame(placement: &GroundPlacement<DynamicWorld>) -> Result<FitFrame, 
 ///
 /// # Errors
 ///
-/// Rejects an invalid configuration, missing or duplicate wheels at either named
-/// axle, insufficient hub separation for leveling, or multiple crank spindles.
+/// Rejects an invalid configuration or load, missing or duplicate wheels at either
+/// named axle, insufficient hub separation for leveling, or multiple crank spindles.
 pub fn place_on_ground<W: WorldSpace>(
     tree: &Tree<FeatureKind>,
     configuration: &Configuration,
+    load: &Load,
 ) -> Result<GroundPlacement<W>, BikeError> {
-    let placement = kinematics::place(tree, configuration)?;
+    let placement = kinematics::place(tree, configuration, load)?;
     let (rear_hub, rear_radius) = placed_wheel(tree, &placement, FeatureName::RearAxle)?;
     let (front_hub, front_radius) = placed_wheel(tree, &placement, FeatureName::FrontAxle)?;
     let between_hubs = front_hub - rear_hub;
@@ -637,7 +638,8 @@ mod tests {
                 "bottom_bracket".into(),
                 JointValue::Angle(Deg::try_new(rotation).unwrap()),
             )]).unwrap();
-            let ground = place_on_ground::<DynamicWorld>(&tree, &configuration).unwrap();
+            let ground =
+                place_on_ground::<DynamicWorld>(&tree, &configuration, &Load::default()).unwrap();
 
             let shift = Vector::new(
                 Mm::try_new(forward_shift).unwrap(),
@@ -754,7 +756,9 @@ mod tests {
         }
         let tree = build_bike_tree(links, connections)
             .expect("structurally valid tree with two spindle links");
-        let err = place_on_ground::<DynamicWorld>(&tree, &Configuration::default()).unwrap_err();
+        let err =
+            place_on_ground::<DynamicWorld>(&tree, &Configuration::default(), &Load::default())
+                .unwrap_err();
         assert!(matches!(err, BikeError::InvalidInput(_)));
         assert!(err.to_string().contains("multiple crank spindles"), "{err}");
     }

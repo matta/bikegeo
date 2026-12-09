@@ -51,8 +51,8 @@ pub use geometry::{
     WorldSpace, deflection_over_span, right_triangle_leg,
 };
 pub use kinematics::{
-    Attachment, Configuration, Joint, JointMotion, JointValue, KinematicsError, Link, Placement,
-    Tree, build_tree, export_urdf, place, urdf_frame_link_name,
+    Attachment, Configuration, Joint, JointMotion, JointRole, JointValue, KinematicsError, Link,
+    Load, Placement, Tree, build_tree, export_urdf, place, urdf_frame_link_name,
 };
 pub use mates::{BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, level_axles};
 pub use parts::{

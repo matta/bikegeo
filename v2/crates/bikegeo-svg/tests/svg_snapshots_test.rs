@@ -13,7 +13,7 @@ use bikegeo_core::{
     saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
     upper_headset_features, wheel_features,
 };
-use bikegeo_core::{Configuration, JointValue, place};
+use bikegeo_core::{Configuration, JointValue, Load, place};
 use bikegeo_core::{Connection, FeatureAttachment, PartLink, build_bike_tree, place_on_ground};
 use bikegeo_core::{Deg, Mm};
 use bikegeo_core::{
@@ -420,7 +420,7 @@ fn front_frameset_placement_snapshot() {
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
     let (links, connections) = front_frameset_parts(&catalog);
     let tree = build_bike_tree(links, connections).unwrap();
-    let placement = place(&tree, &Configuration::default()).unwrap();
+    let placement = place(&tree, &Configuration::default(), &Load::default()).unwrap();
     let svg = render_tree_placement(
         "Front frameset placement (Seven Rev 2 + lower cup + SID 110)",
         "Base frame: frame (BB shell at origin) · Units: mm · arrows show each frame's +X heading",
@@ -463,7 +463,8 @@ fn mixed_wheel_ground_placement_snapshot() {
     }
 
     let tree = build_bike_tree(links, connections).unwrap();
-    let placement = place_on_ground::<StaticWorld>(&tree, &Configuration::default()).unwrap();
+    let placement =
+        place_on_ground::<StaticWorld>(&tree, &Configuration::default(), &Load::default()).unwrap();
     let svg = render_ground_placement(
         "Seven Rev 2 frameset on mixed wheels",
         &format!(
@@ -548,7 +549,7 @@ fn rear_saddle_placement_snapshot() {
         ),
     ])
     .unwrap();
-    let placement = place(&tree, &config).unwrap();
+    let placement = place(&tree, &config, &Load::default()).unwrap();
     let svg = render_tree_placement(
         "Rear saddle placement (Seven Rev 2 + ShockStop PRO + SQlab)",
         "Base: frame · insertion = 180 mm · tilt = +15° · rail_offset = +8 mm · dashed lines show slide displacements",
@@ -633,7 +634,7 @@ fn front_cockpit_placement_snapshot() {
         ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
     ])
     .unwrap();
-    let zero_placement = place(&tree, &zero_config).unwrap();
+    let zero_placement = place(&tree, &zero_config, &Load::default()).unwrap();
     let bar_clamp_in_frame = zero_placement
         .link_in_base("stem")
         .unwrap()
@@ -648,7 +649,7 @@ fn front_cockpit_placement_snapshot() {
         ("bar_clamp".into(), JointValue::Angle(level_bar_angle)),
     ])
     .unwrap();
-    let placement = place(&tree, &config).unwrap();
+    let placement = place(&tree, &config, &Load::default()).unwrap();
     let svg = render_tree_placement(
         "Front cockpit placement (Seven Rev 2 + 6 mm upper headset + 70 mm / +7° stem + handlebar)",
         "Base: frame · spacers = 20 mm · bar leveled to frame horizontal · dashed line shows spacer slide",
@@ -717,7 +718,7 @@ fn eccentric_bottom_bracket_placement_snapshot() {
         JointValue::Angle(Deg::from_const(60.0)),
     )])
     .unwrap();
-    let placement = place(&tree, &config).unwrap();
+    let placement = place(&tree, &config, &Load::default()).unwrap();
     let svg = render_tree_placement(
         "Eccentric bottom bracket placement (Seven Rev 2 + 8.5 mm insert at +60°)",
         "Base frame: frame (BB shell at origin) · Units: mm · arrows show each frame's +X heading",

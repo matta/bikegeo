@@ -9,7 +9,7 @@ use std::path::Path;
 use bikegeo_core::{
     BottomBracketSpec, Configuration, Connection, Deg, DynamicWorld, FeatureAttachment,
     FeatureKind, FeatureName, Fork, Frame, Frameset, GroundPlacement, Heading, JointMotion,
-    JointValue, Mm, PartLink, Placement, Pose, Seatpost, StaticWorld, Stem, UpperHeadsetSpec,
+    JointValue, Load, Mm, PartLink, Placement, Pose, Seatpost, StaticWorld, Stem, UpperHeadsetSpec,
     WheelSpec, WorldSpace, bottom_bracket_features, build_bike_tree, export_urdf, fit_frame,
     fork_features, frame_features, handlebar_features, lower_cup_features, place, place_on_ground,
     saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
@@ -279,7 +279,7 @@ fn export_oracle_build(parts: &BuildParts) -> Value {
     let dynamic_frameset = frameset.place_dynamic();
 
     let zero_config = build_configuration(parts, Deg::ZERO, Deg::ZERO);
-    let zero_base = place(&tree, &zero_config).expect("zero clamp config places");
+    let zero_base = place(&tree, &zero_config, &Load::default()).expect("zero clamp config places");
     let stem_in_base = zero_base.link_in_base("stem").unwrap();
     let stem_f = stem_features(&parts.stem.spec());
     let bar_clamp_in_dynamic = dynamic_frameset
@@ -294,8 +294,9 @@ fn export_oracle_build(parts: &BuildParts) -> Value {
     let saddle_tilt = Heading::new(parts.dynamic_rail_pitch) - zero_tilt_heading;
 
     let config = build_configuration(parts, saddle_tilt, bar_clamp_angle);
-    let base = place(&tree, &config).expect("tree placement succeeds");
-    let ground = place_on_ground::<StaticWorld>(&tree, &config).expect("ground placement succeeds");
+    let base = place(&tree, &config, &Load::default()).expect("tree placement succeeds");
+    let ground = place_on_ground::<StaticWorld>(&tree, &config, &Load::default())
+        .expect("ground placement succeeds");
     let (links_in_base, frames_in_base) = base_placements_json(&tree, &base);
     let (links_in_ground, frames_in_ground) = ground_placements_json(&tree, &ground);
     let urdf = export_urdf(&tree, &parts.name).expect("valid URDF export");
@@ -330,7 +331,7 @@ fn export_oracle_build(parts: &BuildParts) -> Value {
 fn export_eccentric_build(parts: &BuildParts) -> Value {
     let tree = assemble_tree(parts);
     let zero_config = build_configuration(parts, Deg::ZERO, Deg::ZERO);
-    let zero_ground = place_on_ground::<DynamicWorld>(&tree, &zero_config)
+    let zero_ground = place_on_ground::<DynamicWorld>(&tree, &zero_config, &Load::default())
         .expect("zero clamp placement succeeds");
 
     let cradle_in_world = zero_ground.link_in_world("seatpost").unwrap().apply_pose(
@@ -349,9 +350,9 @@ fn export_eccentric_build(parts: &BuildParts) -> Value {
     let bar_clamp_angle = Heading::new(Deg::ZERO) - bar_clamp_in_world.heading();
 
     let config = build_configuration(parts, saddle_tilt, bar_clamp_angle);
-    let base = place(&tree, &config).expect("tree placement succeeds");
-    let ground =
-        place_on_ground::<DynamicWorld>(&tree, &config).expect("ground placement succeeds");
+    let base = place(&tree, &config, &Load::default()).expect("tree placement succeeds");
+    let ground = place_on_ground::<DynamicWorld>(&tree, &config, &Load::default())
+        .expect("ground placement succeeds");
     let fit = fit_frame(&ground).expect("eccentric build has a crank spindle");
     let (links_in_base, frames_in_base) = base_placements_json(&tree, &base);
     let (links_in_ground, frames_in_ground) = ground_placements_json(&tree, &ground);

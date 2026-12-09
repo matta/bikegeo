@@ -14,7 +14,7 @@
 //! from one base link.
 //!
 //! [`place`] runs pure forward kinematics in the base link's frame for a given
-//! [`Configuration`].
+//! [`Configuration`] and [`Load`].
 
 #![expect(
     missing_docs,
@@ -127,9 +127,16 @@ pub enum SlideDirection {
     NegativeX,
 }
 
+/// Whether a movable joint is set by the rider's configuration or by an external load.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum JointRole {
+    /// Set by the rider or fit configuration (such as seatpost insertion or stem spacers).
+    Active,
+    /// Driven by an external load (such as fork or suspension-post sag).
+    Passive,
+}
+
 /// How a joint lets its child move relative to its parent.
-// TODO: add passive joints set by load rather than by the rider configuration,
-// and let `place` take a load to set them.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum JointMotion {
     /// The child stays at its attachment, with no value to set.
@@ -153,9 +160,12 @@ pub struct Joint {
     parent: Attachment,
     child: Attachment,
     motion: JointMotion,
+    role: Option<JointRole>,
 }
 
 impl Joint {
+    /// Creates a fixed or active movable joint.
+    ///
     /// Rejects an empty name or inverted motion limits (`min > max`).
     pub fn new(
         name: impl Into<String>,
@@ -163,26 +173,33 @@ impl Joint {
         child: Attachment,
         motion: JointMotion,
     ) -> Result<Self, KinematicsError> {
-        let name = name.into();
-        if name.is_empty() {
-            return Err(KinematicsError::InvalidInput(
-                "joint name must not be empty".into(),
-            ));
-        }
-        if let JointMotion::Prismatic { min, max, .. } = motion
-            && min > max
-        {
+        let name = validate_joint_name_and_limits(name.into(), motion)?;
+        let role = match motion {
+            JointMotion::Fixed => None,
+            JointMotion::Prismatic { .. } | JointMotion::Revolute { .. } => Some(JointRole::Active),
+        };
+        Ok(Self {
+            name,
+            parent,
+            child,
+            motion,
+            role,
+        })
+    }
+
+    /// Creates a passive movable joint driven by [`Load`].
+    ///
+    /// Rejects [`JointMotion::Fixed`], an empty name, or inverted motion limits (`min > max`).
+    pub fn passive(
+        name: impl Into<String>,
+        parent: Attachment,
+        child: Attachment,
+        motion: JointMotion,
+    ) -> Result<Self, KinematicsError> {
+        let name = validate_joint_name_and_limits(name.into(), motion)?;
+        if motion == JointMotion::Fixed {
             return Err(KinematicsError::InvalidInput(format!(
-                "joint {name} has inverted slide limits [{min}, {max}]"
-            )));
-        }
-        if let JointMotion::Revolute {
-            limits: Some((min, max)),
-        } = motion
-            && min > max
-        {
-            return Err(KinematicsError::InvalidInput(format!(
-                "joint {name} has inverted rotation limits [{min}, {max}]"
+                "fixed joint {name} cannot be passive"
             )));
         }
         Ok(Self {
@@ -190,6 +207,7 @@ impl Joint {
             parent,
             child,
             motion,
+            role: Some(JointRole::Passive),
         })
     }
 
@@ -208,6 +226,39 @@ impl Joint {
     pub fn motion(&self) -> JointMotion {
         self.motion
     }
+
+    /// Returns `None` for fixed joints, or the joint's [`JointRole`] for movable joints.
+    pub const fn role(&self) -> Option<JointRole> {
+        self.role
+    }
+}
+
+fn validate_joint_name_and_limits(
+    name: String,
+    motion: JointMotion,
+) -> Result<String, KinematicsError> {
+    if name.is_empty() {
+        return Err(KinematicsError::InvalidInput(
+            "joint name must not be empty".into(),
+        ));
+    }
+    if let JointMotion::Prismatic { min, max, .. } = motion
+        && min > max
+    {
+        return Err(KinematicsError::InvalidInput(format!(
+            "joint {name} has inverted slide limits [{min}, {max}]"
+        )));
+    }
+    if let JointMotion::Revolute {
+        limits: Some((min, max)),
+    } = motion
+        && min > max
+    {
+        return Err(KinematicsError::InvalidInput(format!(
+            "joint {name} has inverted rotation limits [{min}, {max}]"
+        )));
+    }
+    Ok(name)
 }
 
 /// A validated kinematic tree. Fields are private so the structural checks in
@@ -396,16 +447,47 @@ pub struct Configuration {
 impl Configuration {
     /// Rejects a joint named twice, since one joint cannot take two values.
     pub fn new(values: Vec<(String, JointValue)>) -> Result<Self, KinematicsError> {
-        let mut by_name = HashMap::new();
-        for (name, value) in values {
-            if by_name.insert(name.clone(), value).is_some() {
-                return Err(KinematicsError::InvalidInput(format!(
-                    "joint {name} is given a value twice"
-                )));
-            }
-        }
-        Ok(Self { values: by_name })
+        Ok(Self {
+            values: unique_joint_map(values)?,
+        })
     }
+
+    pub fn get(&self, name: &str) -> Option<JointValue> {
+        self.values.get(name).copied()
+    }
+}
+
+/// The passive joint values for one load case, keyed by joint name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Load {
+    values: HashMap<String, JointValue>,
+}
+
+impl Load {
+    /// Rejects a joint named twice, since one joint cannot take two load values.
+    pub fn new(values: Vec<(String, JointValue)>) -> Result<Self, KinematicsError> {
+        Ok(Self {
+            values: unique_joint_map(values)?,
+        })
+    }
+
+    pub fn get(&self, name: &str) -> Option<JointValue> {
+        self.values.get(name).copied()
+    }
+}
+
+fn unique_joint_map(
+    values: Vec<(String, JointValue)>,
+) -> Result<HashMap<String, JointValue>, KinematicsError> {
+    let mut by_name = HashMap::new();
+    for (name, value) in values {
+        if by_name.insert(name.clone(), value).is_some() {
+            return Err(KinematicsError::InvalidInput(format!(
+                "joint {name} is given a value twice"
+            )));
+        }
+    }
+    Ok(by_name)
 }
 
 /// Where each link sits in the base link's frame, keyed by link name.
@@ -422,35 +504,30 @@ impl Placement {
     }
 }
 
-/// Places every link in the base link's frame for the given configuration, with
-/// the base link at the identity transform.
+/// Places every link in the base link's frame for the given `configuration` and
+/// `load`, with the base link at the identity transform.
 ///
 /// Each joint moves its child so the child's frame lands on the parent's frame,
 /// offset by the joint's motion. Joints are visited outward from the base, so a
 /// child is placed after its parent.
 ///
-/// Errors when a movable joint has no value, when a value has the wrong kind or
-/// lies outside the joint's limits, and when the configuration names a joint
-/// that is fixed or not in the tree.
+/// Errors when a movable joint lacks a value in its role's map (`configuration`
+/// for active joints, `load` for passive joints), when a value has the wrong
+/// kind or lies outside the joint's limits, or when either map names a joint
+/// with the wrong role (fixed, mismatched active/passive, or absent from the
+/// tree).
 pub fn place<Data>(
     tree: &Tree<Data>,
     configuration: &Configuration,
+    load: &Load,
 ) -> Result<Placement, KinematicsError> {
-    for name in configuration.values.keys() {
-        match tree.joints().iter().find(|joint| joint.name() == name) {
-            None => {
-                return Err(KinematicsError::InvalidInput(format!(
-                    "configuration sets joint {name}, which is not in the tree"
-                )));
-            }
-            Some(joint) if joint.motion() == JointMotion::Fixed => {
-                return Err(KinematicsError::InvalidInput(format!(
-                    "configuration sets joint {name}, which is fixed"
-                )));
-            }
-            Some(_) => {}
-        }
-    }
+    check_joint_role(
+        tree,
+        configuration.values.keys(),
+        "configuration",
+        JointRole::Active,
+    )?;
+    check_joint_role(tree, load.values.keys(), "load", JointRole::Passive)?;
 
     let mut placed: HashMap<String, Transform<PartLocal, PartLocal>> = HashMap::new();
     placed.insert(
@@ -466,7 +543,7 @@ pub fn place<Data>(
                 still_pending.push(joint);
                 continue;
             };
-            let moved = joint_motion_pose(joint, configuration)?;
+            let moved = joint_motion_pose(joint, configuration, load)?;
             let parent_frame = frame_pose(tree, joint.parent())?;
             let child_frame = frame_pose(tree, joint.child())?;
             // Child link -> child frame -> parent frame (after the motion) -> parent link -> base.
@@ -487,12 +564,54 @@ pub fn place<Data>(
     Ok(Placement { links: placed })
 }
 
-/// The child frame's pose in the parent frame for this joint's configured value.
+fn check_joint_role<'a, Data>(
+    tree: &Tree<Data>,
+    names: impl Iterator<Item = &'a String>,
+    source: &str,
+    expected: JointRole,
+) -> Result<(), KinematicsError> {
+    for name in names {
+        let Some(joint) = tree.joints().iter().find(|joint| joint.name() == name) else {
+            return Err(KinematicsError::InvalidInput(format!(
+                "{source} sets joint {name}, which is not in the tree"
+            )));
+        };
+        match joint.role() {
+            None => {
+                return Err(KinematicsError::InvalidInput(format!(
+                    "{source} sets joint {name}, which is fixed"
+                )));
+            }
+            Some(actual) if actual != expected => {
+                let role_label = match actual {
+                    JointRole::Active => "active",
+                    JointRole::Passive => "passive",
+                };
+                return Err(KinematicsError::InvalidInput(format!(
+                    "{source} sets joint {name}, which is {role_label}"
+                )));
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// The child frame's pose in the parent frame for this joint's active or passive value.
 fn joint_motion_pose(
     joint: &Joint,
     configuration: &Configuration,
+    load: &Load,
 ) -> Result<Pose<PartLocal>, KinematicsError> {
-    let value = configuration.values.get(joint.name()).copied();
+    let value = match joint.role() {
+        None => return Ok(Pose::at_origin()),
+        Some(JointRole::Active) => configuration.get(joint.name()).ok_or_else(|| {
+            KinematicsError::InvalidInput(format!("joint {} has no configured value", joint.name()))
+        })?,
+        Some(JointRole::Passive) => load.get(joint.name()).ok_or_else(|| {
+            KinematicsError::InvalidInput(format!("joint {} has no load value", joint.name()))
+        })?,
+    };
     match (joint.motion(), value) {
         (JointMotion::Fixed, _) => Ok(Pose::at_origin()),
         (
@@ -501,7 +620,7 @@ fn joint_motion_pose(
                 min,
                 max,
             },
-            Some(JointValue::Distance(distance)),
+            JointValue::Distance(distance),
         ) => {
             check_range(joint.name(), distance, min, max)?;
             let signed = match direction {
@@ -510,17 +629,13 @@ fn joint_motion_pose(
             };
             Ok(Pose::at_origin().advance(signed))
         }
-        (JointMotion::Revolute { limits }, Some(JointValue::Angle(angle))) => {
+        (JointMotion::Revolute { limits }, JointValue::Angle(angle)) => {
             if let Some((min, max)) = limits {
                 check_range(joint.name(), angle, min, max)?;
             }
             Ok(Pose::at_origin().turn(angle))
         }
-        (_, None) => Err(KinematicsError::InvalidInput(format!(
-            "joint {} has no configured value",
-            joint.name()
-        ))),
-        (_, Some(_)) => Err(KinematicsError::InvalidInput(format!(
+        (_, _) => Err(KinematicsError::InvalidInput(format!(
             "joint {} takes the wrong kind of value",
             joint.name()
         ))),
@@ -850,7 +965,8 @@ mod tests {
             pose(0.0, 0.0, 0.0),
             SlideDirection::NegativeX,
         );
-        let placed = place(&neg, &travel_config(150.0)).expect("placement succeeds");
+        let placed =
+            place(&neg, &travel_config(150.0), &Load::default()).expect("placement succeeds");
         assert_point_near(
             placed
                 .link_in_base("arm")
@@ -865,7 +981,8 @@ mod tests {
             pose(0.0, 0.0, 0.0),
             SlideDirection::PositiveX,
         );
-        let placed = place(&pos, &travel_config(150.0)).expect("placement succeeds");
+        let placed =
+            place(&pos, &travel_config(150.0), &Load::default()).expect("placement succeeds");
         assert_point_near(
             placed
                 .link_in_base("arm")
@@ -880,7 +997,8 @@ mod tests {
             pose(0.0, 0.0, 0.0),
             SlideDirection::NegativeX,
         );
-        let placed = place(&down, &travel_config(150.0)).expect("placement succeeds");
+        let placed =
+            place(&down, &travel_config(150.0), &Load::default()).expect("placement succeeds");
         assert_point_near(
             placed
                 .link_in_base("arm")
@@ -910,7 +1028,7 @@ mod tests {
             JointValue::Angle(Deg::from_const(90.0)),
         )])
         .expect("config is valid");
-        let placed = place(&tree, &config).expect("placement succeeds");
+        let placed = place(&tree, &config, &Load::default()).expect("placement succeeds");
         let lever = placed.link_in_base("lever").unwrap();
         // A point 50 mm along lever +X turns 90 deg CCW to +Y from (10, 20).
         assert_point_near(
@@ -927,7 +1045,8 @@ mod tests {
             pose(0.0, 30.0, 0.0),
             SlideDirection::NegativeX,
         );
-        let placed = place(&tree, &travel_config(100.0)).expect("placement succeeds");
+        let placed =
+            place(&tree, &travel_config(100.0), &Load::default()).expect("placement succeeds");
         let arm = placed.link_in_base("arm").unwrap();
         assert_point_near(
             arm.apply_point(Point::new(Mm::ZERO, Mm::from_const(30.0))),
@@ -943,7 +1062,8 @@ mod tests {
             pose(0.0, 0.0, 0.0),
             SlideDirection::NegativeX,
         );
-        let placed = place(&tree, &travel_config(150.0)).expect("placement succeeds");
+        let placed =
+            place(&tree, &travel_config(150.0), &Load::default()).expect("placement succeeds");
         let base = placed.link_in_base("base").unwrap();
         assert_point_near(
             base.apply_point(Point::new(Mm::from_const(7.0), Mm::from_const(-3.0))),
@@ -960,7 +1080,7 @@ mod tests {
             SlideDirection::NegativeX,
         );
 
-        let missing = place(&tree, &Configuration::default());
+        let missing = place(&tree, &Configuration::default(), &Load::default());
         assert!(
             missing
                 .unwrap_err()
@@ -974,7 +1094,7 @@ mod tests {
         )])
         .unwrap();
         assert!(
-            place(&tree, &wrong_kind)
+            place(&tree, &wrong_kind, &Load::default())
                 .unwrap_err()
                 .to_string()
                 .contains("wrong kind of value")
@@ -982,7 +1102,7 @@ mod tests {
 
         for outside in [99.0, 271.0] {
             assert!(
-                place(&tree, &travel_config(outside))
+                place(&tree, &travel_config(outside), &Load::default())
                     .unwrap_err()
                     .to_string()
                     .contains("outside its limits")
@@ -995,7 +1115,7 @@ mod tests {
         ])
         .unwrap();
         assert!(
-            place(&tree, &unknown)
+            place(&tree, &unknown, &Load::default())
                 .unwrap_err()
                 .to_string()
                 .contains("other")
@@ -1022,14 +1142,14 @@ mod tests {
             vec![fixed("rigid", attach("base", "a"), attach("child", "in"))],
         )
         .expect("tree is valid");
-        assert!(place(&tree, &Configuration::default()).is_ok());
+        assert!(place(&tree, &Configuration::default(), &Load::default()).is_ok());
 
         let config = Configuration::new(vec![(
             "rigid".into(),
             JointValue::Distance(Mm::from_const(5.0)),
         )])
         .unwrap();
-        let err = place(&tree, &config).unwrap_err();
+        let err = place(&tree, &config, &Load::default()).unwrap_err();
         assert!(err.to_string().contains("rigid, which is fixed"));
     }
 
@@ -1116,7 +1236,10 @@ mod tests {
                 JointValue::Angle(Deg::from_const(angle)),
             )])
             .unwrap();
-            assert!(place(&tree, &config).is_ok(), "angle {angle} should pass");
+            assert!(
+                place(&tree, &config, &Load::default()).is_ok(),
+                "angle {angle} should pass"
+            );
         }
 
         for outside in [-45.1, 90.1] {
@@ -1125,7 +1248,7 @@ mod tests {
                 JointValue::Angle(Deg::from_const(outside)),
             )])
             .unwrap();
-            let err = place(&tree, &config).unwrap_err();
+            let err = place(&tree, &config, &Load::default()).unwrap_err();
             assert!(err.to_string().contains("outside its limits"), "{err}");
         }
 
@@ -1134,7 +1257,232 @@ mod tests {
             JointValue::Distance(Mm::from_const(10.0)),
         )])
         .unwrap();
-        let err = place(&tree, &wrong_kind).unwrap_err();
+        let err = place(&tree, &wrong_kind, &Load::default()).unwrap_err();
         assert!(err.to_string().contains("wrong kind of value"), "{err}");
+    }
+
+    #[test]
+    fn passive_joints_follow_load_and_stay_isolated_from_configuration() {
+        let fixed_joint = fixed("rigid", attach("base", "f"), attach("fixed_child", "in"));
+        assert_eq!(fixed_joint.role(), None);
+
+        let active_joint = slide(
+            "active_slide",
+            attach("base", "a"),
+            attach("active_child", "in"),
+            SlideDirection::PositiveX,
+            0.0,
+            100.0,
+        );
+        assert_eq!(active_joint.role(), Some(JointRole::Active));
+
+        let passive_slide = Joint::passive(
+            "passive_slide",
+            attach("active_child", "out"),
+            attach("passive_child", "in"),
+            JointMotion::Prismatic {
+                direction: SlideDirection::PositiveX,
+                min: Mm::ZERO,
+                max: Mm::from_const(50.0),
+            },
+        )
+        .unwrap();
+        assert_eq!(passive_slide.role(), Some(JointRole::Passive));
+
+        let passive_pivot = Joint::passive(
+            "passive_pivot",
+            attach("base", "p"),
+            attach("pivot_child", "in"),
+            JointMotion::Revolute {
+                limits: Some((Deg::from_const(-20.0), Deg::from_const(20.0))),
+            },
+        )
+        .unwrap();
+        assert_eq!(passive_pivot.role(), Some(JointRole::Passive));
+
+        assert!(
+            Joint::passive(
+                "bad_fixed",
+                attach("base", "f"),
+                attach("fixed_child", "in"),
+                JointMotion::Fixed,
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("cannot be passive")
+        );
+
+        assert!(
+            Joint::passive(
+                "bad_limits",
+                attach("base", "a"),
+                attach("active_child", "in"),
+                JointMotion::Prismatic {
+                    direction: SlideDirection::PositiveX,
+                    min: Mm::from_const(10.0),
+                    max: Mm::ZERO,
+                },
+            )
+            .is_err()
+        );
+
+        assert!(
+            Load::new(vec![
+                ("passive_slide".into(), JointValue::Distance(Mm::ZERO)),
+                (
+                    "passive_slide".into(),
+                    JointValue::Distance(Mm::from_const(5.0))
+                ),
+            ])
+            .unwrap_err()
+            .to_string()
+            .contains("given a value twice")
+        );
+
+        let tree = build_tree(
+            vec![
+                link(
+                    "base",
+                    &[
+                        ("f", Pose::at_origin()),
+                        ("a", Pose::at_origin()),
+                        ("p", Pose::at_origin()),
+                    ],
+                ),
+                link("fixed_child", &[("in", Pose::at_origin())]),
+                link(
+                    "active_child",
+                    &[("in", Pose::at_origin()), ("out", Pose::at_origin())],
+                ),
+                link("passive_child", &[("in", Pose::at_origin())]),
+                link("pivot_child", &[("in", Pose::at_origin())]),
+            ],
+            vec![fixed_joint, active_joint, passive_slide, passive_pivot],
+        )
+        .unwrap();
+
+        let config = Configuration::new(vec![(
+            "active_slide".into(),
+            JointValue::Distance(Mm::from_const(30.0)),
+        )])
+        .unwrap();
+        let load = Load::new(vec![
+            (
+                "passive_slide".into(),
+                JointValue::Distance(Mm::from_const(15.0)),
+            ),
+            (
+                "passive_pivot".into(),
+                JointValue::Angle(Deg::from_const(10.0)),
+            ),
+        ])
+        .unwrap();
+
+        let placed = place(&tree, &config, &load).expect("placement succeeds");
+        assert_point_near(
+            placed
+                .link_in_base("passive_child")
+                .unwrap()
+                .apply_point(Point::origin()),
+            45.0,
+            0.0,
+        );
+        let pivot = placed.link_in_base("pivot_child").unwrap();
+        assert!((pivot.heading_in_dst().deg().value() - 10.0).abs() < 1e-12);
+
+        // Rejects passive joint in configuration.
+        let bad_cfg = Configuration::new(vec![
+            (
+                "active_slide".into(),
+                JointValue::Distance(Mm::from_const(30.0)),
+            ),
+            (
+                "passive_slide".into(),
+                JointValue::Distance(Mm::from_const(15.0)),
+            ),
+        ])
+        .unwrap();
+        assert!(
+            place(&tree, &bad_cfg, &load)
+                .unwrap_err()
+                .to_string()
+                .contains("passive_slide, which is passive")
+        );
+
+        // Rejects active, fixed, or unknown joints in load, missing passive joint, and out-of-range load.
+        let active_in_load = Load::new(vec![
+            (
+                "active_slide".into(),
+                JointValue::Distance(Mm::from_const(10.0)),
+            ),
+            (
+                "passive_slide".into(),
+                JointValue::Distance(Mm::from_const(15.0)),
+            ),
+            (
+                "passive_pivot".into(),
+                JointValue::Angle(Deg::from_const(10.0)),
+            ),
+        ])
+        .unwrap();
+        assert!(
+            place(&tree, &config, &active_in_load)
+                .unwrap_err()
+                .to_string()
+                .contains("active_slide, which is active")
+        );
+
+        let fixed_in_load = Load::new(vec![
+            ("rigid".into(), JointValue::Distance(Mm::ZERO)),
+            ("passive_slide".into(), JointValue::Distance(Mm::ZERO)),
+            ("passive_pivot".into(), JointValue::Angle(Deg::ZERO)),
+        ])
+        .unwrap();
+        assert!(
+            place(&tree, &config, &fixed_in_load)
+                .unwrap_err()
+                .to_string()
+                .contains("rigid, which is fixed")
+        );
+
+        let unknown_in_load = Load::new(vec![
+            ("ghost".into(), JointValue::Distance(Mm::ZERO)),
+            ("passive_slide".into(), JointValue::Distance(Mm::ZERO)),
+            ("passive_pivot".into(), JointValue::Angle(Deg::ZERO)),
+        ])
+        .unwrap();
+        assert!(
+            place(&tree, &config, &unknown_in_load)
+                .unwrap_err()
+                .to_string()
+                .contains("not in the tree")
+        );
+
+        let missing_passive = Load::new(vec![(
+            "passive_slide".into(),
+            JointValue::Distance(Mm::ZERO),
+        )])
+        .unwrap();
+        assert!(
+            place(&tree, &config, &missing_passive)
+                .unwrap_err()
+                .to_string()
+                .contains("has no load value")
+        );
+
+        let out_of_range = Load::new(vec![
+            (
+                "passive_slide".into(),
+                JointValue::Distance(Mm::from_const(60.0)),
+            ),
+            ("passive_pivot".into(), JointValue::Angle(Deg::ZERO)),
+        ])
+        .unwrap();
+        assert!(
+            place(&tree, &config, &out_of_range)
+                .unwrap_err()
+                .to_string()
+                .contains("outside its limits")
+        );
     }
 }
