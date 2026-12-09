@@ -510,7 +510,7 @@ fn render_svgs(
             active_trial.label,
             hands.label()
         ),
-        load_state_label: "DynamicWorld",
+        load_state: LoadState::Dynamic,
         brp_height,
         frames: frame_overlays,
         landmarks: vec![
@@ -558,6 +558,7 @@ fn render_svgs(
 
     let sag_scene = bikegeo_core::SagSensitivityScene {
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
+        load_state: LoadState::Dynamic,
         brp_height,
         a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
         target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),

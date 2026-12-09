@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1160" height="700" viewBox="0 0 1160 700" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
   <rect width="1160" height="700" fill="#ffffff"/>
   <text x="36" y="34" font-size="18" font-weight="700" fill="#111827">BB-Anchored Fit-Envelope Overlay (Redshift ShockStop PRO)</text>
-  <text x="36" y="54" font-size="12" fill="#4b5563">State: DynamicWorld · Units: mm / deg · BRP height R = 754.1 mm · Target HandGrip = (453.8, 743.0) mm</text>
+  <text x="36" y="54" font-size="12" fill="#4b5563">State: Dynamic · Units: mm / deg · BRP height R = 754.1 mm · Target HandGrip = (453.8, 743.0) mm</text>
   <defs>
     <clipPath id="full-clip"><rect x="44.00" y="74.00" width="620.00" height="560.00"/></clipPath>
     <clipPath id="zoom-clip"><rect x="704.00" y="74.00" width="420.00" height="356.00"/></clipPath>

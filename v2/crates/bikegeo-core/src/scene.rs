@@ -10,6 +10,7 @@ use crate::assembly::{
 use crate::error::BikeError;
 use crate::features::FeatureName;
 use crate::geometry::{Point, World};
+use crate::load_state::LoadState;
 use crate::parts::{
     BottomBracketSpec, ForkSpec, FrameSpec, LowerCupSpec, SaddleSpec, SeatpostSpec, Steerer,
     WheelSpec,
@@ -81,7 +82,7 @@ pub struct LandmarkMarker {
 #[derive(Clone, Debug)]
 pub struct OverlayScene {
     pub title: String,
-    pub load_state_label: &'static str,
+    pub load_state: LoadState,
     pub brp_height: Mm,
     pub frames: Vec<FrameOverlay>,
     pub landmarks: Vec<LandmarkMarker>,
@@ -194,6 +195,7 @@ pub struct ForkMarker {
 #[derive(Clone, Debug)]
 pub struct SagSensitivityScene {
     pub title: String,
+    pub load_state: LoadState,
     pub brp_height: Mm,
     pub a2c_range: (Mm, Mm),
     pub target_angle_band: (BrpAngle, BrpAngle),

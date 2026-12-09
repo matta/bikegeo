@@ -188,7 +188,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
 
     let overlay_scene = OverlayScene {
         title: "BB-Anchored Fit-Envelope Overlay (Redshift ShockStop PRO)".into(),
-        load_state_label: "DynamicWorld",
+        load_state: LoadState::Dynamic,
         brp_height,
         frames: frame_overlays,
         landmarks: vec![
@@ -216,7 +216,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     };
 
     let overlay_svg = render_overlay_svg(&overlay_scene);
-    assert!(overlay_svg.contains("DynamicWorld"));
+    assert!(overlay_svg.contains("State: Dynamic"));
     assert!(overlay_svg.contains("Target HandGrip = (453.8, 743.0) mm"));
     assert!(overlay_svg.contains("Surly Krampus XL"));
     assert!(overlay_svg.contains("Seven Rev 2 Custom"));
@@ -264,6 +264,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
 
     let sag_scene = SagSensitivityScene {
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
+        load_state: LoadState::Dynamic,
         brp_height,
         a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
         target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),

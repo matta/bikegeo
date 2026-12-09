@@ -11,6 +11,16 @@ pub enum LoadState {
     Dynamic,
 }
 
+impl LoadState {
+    /// Human-readable capitalized label used in diagram headers.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Static => "Static",
+            Self::Dynamic => "Dynamic",
+        }
+    }
+}
+
 impl fmt::Display for LoadState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

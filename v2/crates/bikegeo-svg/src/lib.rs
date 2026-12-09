@@ -144,7 +144,7 @@ pub fn render_overlay_svg(scene: &OverlayScene) -> String {
         svg,
         r##"  <text x="36" y="54" font-size="12" fill="{}">State: {} · Units: mm / deg · BRP height R = {:.1} mm · Target HandGrip = ({:.1}, {:.1}) mm</text>"##,
         colors::INK_MUTED,
-        escape_xml(scene.load_state_label),
+        scene.load_state.label(),
         scene.brp_height.value(),
         scene.target_grip.x().value(),
         scene.target_grip.y().value()
@@ -569,9 +569,9 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     );
     let _ = writeln!(
         svg,
-        // TODO(docs/V2_CHARTER.md): Replace "DynamicWorld" with the step 5 load-state label when step 7 updates SVG snapshots.
-        r##"  <text x="40" y="54" font-size="12" fill="{}">State: DynamicWorld · Units: mm / deg · Fixed BRP height = {:.1} mm</text>"##,
+        r##"  <text x="40" y="54" font-size="12" fill="{}">State: {} · Units: mm / deg · Fixed BRP height = {:.1} mm</text>"##,
         colors::INK_MUTED,
+        scene.load_state.label(),
         scene.brp_height.value()
     );
 
