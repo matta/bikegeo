@@ -11,8 +11,8 @@ use bikegeo_core::{BrpArcReach, BrpParallelogram, CockpitReach, FramesetReach};
 use bikegeo_core::{BrpPosture, FitOutcome, FitTarget, GripOval};
 use bikegeo_core::{Build, BuildSettings, Frameset};
 use bikegeo_core::{Deg, Mm, SagPct};
-use bikegeo_core::{DynamicWorld, Heading, Point, Vector};
 use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
+use bikegeo_core::{Heading, Point, Vector, World};
 
 fn test_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
     common::frame(common::test_chart(reach, stack, hta, sta))
@@ -23,7 +23,7 @@ fn test_saddle() -> Saddle {
 }
 
 fn test_bar() -> Handlebar {
-    Handlebar::from_dynamic_vector(Vector::<DynamicWorld>::new(
+    Handlebar::from_dynamic_vector(Vector::<World>::new(
         Mm::from_const(-58.2),
         Mm::from_const(36.7),
     ))
@@ -131,7 +131,7 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
         }
     }
     let corners = brp_para.corners();
-    let centroid = Point::<DynamicWorld>::new(
+    let centroid = Point::<World>::new(
         Mm::try_new(corners.iter().map(|c| c.x().value()).sum::<f64>() / 4.0).unwrap(),
         Mm::try_new(corners.iter().map(|c| c.y().value()).sum::<f64>() / 4.0).unwrap(),
     );
@@ -175,9 +175,9 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
 
     // 3. Brute-force cockpit check: exhaustive stems × 1mm spacers vs CockpitReach::best_setup.
     for target_grip in [
-        Point::<DynamicWorld>::new(Mm::from_const(450.0), Mm::from_const(740.0)),
-        Point::<DynamicWorld>::new(Mm::from_const(410.0), Mm::from_const(710.0)),
-        Point::<DynamicWorld>::new(Mm::from_const(560.0), Mm::from_const(780.0)),
+        Point::<World>::new(Mm::from_const(450.0), Mm::from_const(740.0)),
+        Point::<World>::new(Mm::from_const(410.0), Mm::from_const(710.0)),
+        Point::<World>::new(Mm::from_const(560.0), Mm::from_const(780.0)),
     ] {
         let fast = cockpit.best_setup(target_grip);
         let mut brute_best_r = f64::INFINITY;

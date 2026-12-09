@@ -6,14 +6,13 @@
 )]
 
 use crate::error::BikeError;
-use crate::geometry::{
-    DynamicWorld, Heading, PartLocal, Point, Pose, StaticWorld, Transform, Vector, WorldSpace,
-};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
+use crate::load_state::LoadState;
 use crate::mates::{
     BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, SlideDirection, level_axles,
 };
 use crate::parts::{Fork, Frame, Handlebar, LowerCup, Saddle, Seatpost, Stem, check_shis};
-use crate::units::{Deg, LoadState, Mm};
+use crate::units::{Deg, Mm};
 
 /// Validated, immutable frameset: bare frame + lower cup + upper stack + fork + wheels.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -85,18 +84,18 @@ impl Frameset {
         self.wheel_radius
     }
 
-    pub fn place_static(&self) -> FramesetPlacement<StaticWorld> {
-        self.place_in()
+    pub fn place_static(&self) -> FramesetPlacement {
+        self.place_in(LoadState::Static)
     }
 
-    pub fn place_dynamic(&self) -> FramesetPlacement<DynamicWorld> {
-        self.place_in()
+    pub fn place_dynamic(&self) -> FramesetPlacement {
+        self.place_in(LoadState::Dynamic)
     }
 
-    fn place_in<W: WorldSpace>(&self) -> FramesetPlacement<W> {
-        let axle_in_fork = self.fork.axle_deflection().transform(W::LOAD_STATE);
+    fn place_in(&self, load_state: LoadState) -> FramesetPlacement {
+        let axle_in_fork = self.fork.axle_deflection().transform(load_state);
         let axle_in_frame = axle_in_fork.compose(self.fork_mate.transform());
-        let (frame_to_world, rear_tire_contact, front_tire_contact) = level_axles::<W>(
+        let (frame_to_world, rear_tire_contact, front_tire_contact) = level_axles(
             self.frame.rear_axle(),
             axle_in_frame.pose_in_dst().origin(),
             self.wheel_radius,
@@ -129,6 +128,7 @@ impl Frameset {
         let front_axle = axle_in_world.apply_pose(Pose::at_origin().turn(Deg::from_const(90.0)));
 
         FramesetPlacement {
+            load_state,
             bb,
             rear_axle,
             rear_tire_contact,
@@ -146,25 +146,26 @@ impl Frameset {
     }
 }
 
-/// Leveled frameset landmarks in world space `W` (`StaticWorld` or `DynamicWorld`).
+/// Leveled frameset landmarks in [`World`], tagged with `load_state`.
 #[derive(Copy, Clone, Debug, PartialEq)]
-pub struct FramesetPlacement<W> {
-    pub bb: Pose<W>,
-    pub rear_axle: Pose<W>,
-    pub rear_tire_contact: Pose<W>,
-    pub seat_axis: Pose<W>,
-    pub seat_tube_top: Pose<W>,
-    pub head_tube_top: Pose<W>,
-    pub head_tube_bottom: Pose<W>,
-    pub lower_cup_bottom: Pose<W>,
-    pub front_axle: Pose<W>,
-    pub front_tire_contact: Pose<W>,
-    pub frame_to_world: Transform<PartLocal, W>,
-    pub collar_in_world: Transform<PartLocal, W>,
-    pub steerer_in_world: Transform<PartLocal, W>,
+pub struct FramesetPlacement {
+    pub load_state: LoadState,
+    pub bb: Pose<World>,
+    pub rear_axle: Pose<World>,
+    pub rear_tire_contact: Pose<World>,
+    pub seat_axis: Pose<World>,
+    pub seat_tube_top: Pose<World>,
+    pub head_tube_top: Pose<World>,
+    pub head_tube_bottom: Pose<World>,
+    pub lower_cup_bottom: Pose<World>,
+    pub front_axle: Pose<World>,
+    pub front_tire_contact: Pose<World>,
+    pub frame_to_world: Transform<PartLocal, World>,
+    pub collar_in_world: Transform<PartLocal, World>,
+    pub steerer_in_world: Transform<PartLocal, World>,
 }
 
-impl<W> FramesetPlacement<W> {
+impl FramesetPlacement {
     pub fn pitch(&self) -> Deg {
         self.bb.heading().deg()
     }
@@ -223,11 +224,11 @@ impl<W> FramesetPlacement<W> {
     }
 }
 
-/// Transfers static workshop measurements into `DynamicWorld` per physical body.
+/// Transfers static workshop measurements into the dynamic [`World`] per physical body.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct StaticTransfer {
-    frame_motion: Transform<StaticWorld, DynamicWorld>,
-    post_sag_in_dynamic: Vector<DynamicWorld>,
+    frame_motion: Transform<World, World>,
+    post_sag_in_dynamic: Vector<World>,
     frame_pitch_delta: Deg,
 }
 
@@ -253,15 +254,15 @@ impl StaticTransfer {
         }
     }
 
-    pub fn frame_point(&self, static_pt: Point<StaticWorld>) -> Point<DynamicWorld> {
+    pub fn frame_point(&self, static_pt: Point<World>) -> Point<World> {
         self.frame_motion.apply_point(static_pt)
     }
 
-    pub fn frame_vector(&self, static_vec: Vector<StaticWorld>) -> Vector<DynamicWorld> {
+    pub fn frame_vector(&self, static_vec: Vector<World>) -> Vector<World> {
         self.frame_motion.apply_vector(static_vec)
     }
 
-    pub fn saddle_point(&self, static_pt: Point<StaticWorld>) -> Point<DynamicWorld> {
+    pub fn saddle_point(&self, static_pt: Point<World>) -> Point<World> {
         self.frame_motion.apply_point(static_pt) + self.post_sag_in_dynamic
     }
 
@@ -270,14 +271,14 @@ impl StaticTransfer {
     }
 }
 
-/// Rear fit landmarks placed in world space `W`.
+/// Rear fit landmarks placed in [`World`].
 #[derive(Copy, Clone, Debug, PartialEq)]
-pub struct RearPlacement<W> {
-    pub shaft_top: Pose<W>,
-    pub rail_pivot: Pose<W>,
-    pub rail_center: Pose<W>,
-    pub brp: Pose<W>,
-    pub sit_bones: Pose<W>,
+pub struct RearPlacement {
+    pub shaft_top: Pose<World>,
+    pub rail_pivot: Pose<World>,
+    pub rail_center: Pose<World>,
+    pub brp: Pose<World>,
+    pub sit_bones: Pose<World>,
 }
 
 /// Complete rear fit assembly (`Frame` seat tube -> `Seatpost` -> `Saddle`), shared by
@@ -351,12 +352,12 @@ impl RearAssembly {
         self.rail_offset
     }
 
-    fn eval<W: WorldSpace>(
+    fn eval(
         &self,
-        frameset_placed: &FramesetPlacement<W>,
+        frameset_placed: &FramesetPlacement,
         insertion: Mm,
         rail_offset: Mm,
-    ) -> Result<(RearPlacement<W>, Transform<PartLocal, W>), BikeError> {
+    ) -> Result<(RearPlacement, Transform<PartLocal, World>), BikeError> {
         let post_in_collar = self.insertion.transform(insertion)?;
         let rail_in_clamp = self.rail_offset.transform(rail_offset)?;
 
@@ -369,7 +370,7 @@ impl RearAssembly {
         let post_in_world = post_in_collar.compose(frameset_placed.collar_in_world);
         let cradle_in_world = self
             .post_cradle
-            .transform(W::LOAD_STATE)
+            .transform(frameset_placed.load_state)
             .compose(post_in_world);
         let rail_pivot = cradle_in_world.pose_in_dst();
 
@@ -392,12 +393,12 @@ impl RearAssembly {
         ))
     }
 
-    pub fn place<W: WorldSpace>(
+    pub fn place(
         &self,
-        frameset_placed: &FramesetPlacement<W>,
+        frameset_placed: &FramesetPlacement,
         insertion: Mm,
         rail_offset: Mm,
-    ) -> Result<RearPlacement<W>, BikeError> {
+    ) -> Result<RearPlacement, BikeError> {
         self.eval(frameset_placed, insertion, rail_offset)
             .map(|(placement, _)| placement)
     }
@@ -438,19 +439,19 @@ impl RearAssembly {
 
 #[derive(Copy, Clone, Debug)]
 pub(crate) struct BrpReachBasis {
-    pub origin: Point<DynamicWorld>,
-    pub ins_heading: Heading<DynamicWorld>,
+    pub origin: Point<World>,
+    pub ins_heading: Heading<World>,
     pub ins_range: (Mm, Mm),
-    pub rail_heading: Heading<DynamicWorld>,
+    pub rail_heading: Heading<World>,
     pub rail_range: (Mm, Mm),
-    pub corners: [Point<DynamicWorld>; 4],
+    pub corners: [Point<World>; 4],
 }
 
-/// Front cockpit landmarks placed in world space `W`.
+/// Front cockpit landmarks placed in [`World`].
 #[derive(Copy, Clone, Debug, PartialEq)]
-pub struct FrontPlacement<W> {
-    pub bar_clamp: Pose<W>,
-    pub hand_grip: Pose<W>,
+pub struct FrontPlacement {
+    pub bar_clamp: Pose<World>,
+    pub hand_grip: Pose<World>,
 }
 
 /// Complete front cockpit assembly (`Frame` steerer -> spacers -> `Stem` -> `Handlebar`),
@@ -500,11 +501,11 @@ impl FrontAssembly {
         self.spacers
     }
 
-    fn eval<W: WorldSpace>(
+    fn eval(
         &self,
-        frameset_placed: &FramesetPlacement<W>,
+        frameset_placed: &FramesetPlacement,
         spacers: Mm,
-    ) -> Result<(FrontPlacement<W>, Transform<PartLocal, W>), BikeError> {
+    ) -> Result<(FrontPlacement, Transform<PartLocal, World>), BikeError> {
         let spacer_base_in_world = self
             .upper_stack
             .transform()
@@ -529,18 +530,18 @@ impl FrontAssembly {
         ))
     }
 
-    pub fn place<W: WorldSpace>(
+    pub fn place(
         &self,
-        frameset_placed: &FramesetPlacement<W>,
+        frameset_placed: &FramesetPlacement,
         spacers: Mm,
-    ) -> Result<FrontPlacement<W>, BikeError> {
+    ) -> Result<FrontPlacement, BikeError> {
         self.eval(frameset_placed, spacers)
             .map(|(placement, _)| placement)
     }
 
     /// Derives the base grip at zero spacers, spacer travel heading, and spacer range
     /// directly from this assembly's `BoundedSlide` mate using `eval`.
-    pub fn grip_segment(&self) -> (Point<DynamicWorld>, Heading<DynamicWorld>, (Mm, Mm)) {
+    pub fn grip_segment(&self) -> (Point<World>, Heading<World>, (Mm, Mm)) {
         let dyn_fs = self.frameset.place_dynamic();
         let (placement, spacer_base_in_world) = self
             .eval(&dyn_fs, self.spacers.min())
@@ -599,16 +600,16 @@ impl Build {
         })
     }
 
-    pub fn place_static(&self) -> BuildPlacement<StaticWorld> {
-        self.place_in()
+    pub fn place_static(&self) -> BuildPlacement {
+        self.place_in(LoadState::Static)
     }
 
-    pub fn place_dynamic(&self) -> BuildPlacement<DynamicWorld> {
-        self.place_in()
+    pub fn place_dynamic(&self) -> BuildPlacement {
+        self.place_in(LoadState::Dynamic)
     }
 
-    fn place_in<W: WorldSpace>(&self) -> BuildPlacement<W> {
-        let frameset_placed = self.frameset.place_in::<W>();
+    fn place_in(&self, load_state: LoadState) -> BuildPlacement {
+        let frameset_placed = self.frameset.place_in(load_state);
         let rear_placed = self
             .rear
             .place(&frameset_placed, self.insertion, self.rail_offset)
@@ -619,6 +620,7 @@ impl Build {
             .expect("validated build settings stay in bounds");
 
         BuildPlacement {
+            load_state,
             frameset: frameset_placed,
             shaft_top: rear_placed.shaft_top,
             rail_pivot: rear_placed.rail_pivot,
@@ -631,20 +633,21 @@ impl Build {
     }
 }
 
-/// Complete whole-bike landmark placement in world space `W`.
+/// Complete whole-bike landmark placement in [`World`], tagged with `load_state`.
 #[derive(Copy, Clone, Debug, PartialEq)]
-pub struct BuildPlacement<W> {
-    pub frameset: FramesetPlacement<W>,
-    pub shaft_top: Pose<W>,
-    pub rail_pivot: Pose<W>,
-    pub rail_center: Pose<W>,
-    pub brp: Pose<W>,
-    pub sit_bones: Pose<W>,
-    pub bar_clamp: Pose<W>,
-    pub hand_grip: Pose<W>,
+pub struct BuildPlacement {
+    pub load_state: LoadState,
+    pub frameset: FramesetPlacement,
+    pub shaft_top: Pose<World>,
+    pub rail_pivot: Pose<World>,
+    pub rail_center: Pose<World>,
+    pub brp: Pose<World>,
+    pub sit_bones: Pose<World>,
+    pub bar_clamp: Pose<World>,
+    pub hand_grip: Pose<World>,
 }
 
-impl<W> BuildPlacement<W> {
+impl BuildPlacement {
     pub fn brp_height(&self) -> Mm {
         self.frameset.bb.origin().distance_to(self.brp.origin())
     }

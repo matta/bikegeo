@@ -6,18 +6,19 @@
 //! Internal dependency order: each module uses only modules earlier in this list
 //! (and `kinematics`).
 //!
-//! 1. `error`
-//! 2. `units` (bike units + re-exports from `kinematics`)
-//! 3. `standards`
-//! 4. `geometry` (bike world spaces + re-exports from `kinematics`)
-//! 5. `features`
-//! 6. `mates`
-//! 7. `parts`
-//! 8. `assembly` (bike mating and assembly rules on top of `kinematics`)
-//! 9. `fit`
-//! 10. `bike`
-//! 11. `reach`
-//! 12. `scene`
+//! 1. `load_state`
+//! 2. `error`
+//! 3. `units` (bike units + re-exports from `kinematics`)
+//! 4. `standards`
+//! 5. `geometry` (bike world space + re-exports from `kinematics`)
+//! 6. `features`
+//! 7. `mates`
+//! 8. `parts`
+//! 9. `assembly` (bike mating and assembly rules on top of `kinematics`)
+//! 10. `fit`
+//! 11. `bike`
+//! 12. `reach`
+//! 13. `scene`
 //!
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
@@ -28,6 +29,7 @@ mod error;
 mod features;
 mod fit;
 mod geometry;
+mod load_state;
 mod mates;
 mod parts;
 mod reach;
@@ -47,13 +49,14 @@ pub use error::BikeError;
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
 pub use fit::{BrpPosture, FitOutcome, FitTarget, GripOval, HandRelation};
 pub use geometry::{
-    DynamicWorld, Heading, PartLocal, Point, Pose, Rotation, StaticWorld, Transform, Vector,
-    WorldSpace, deflection_over_span, right_triangle_leg,
+    Heading, PartLocal, Point, Pose, Rotation, Transform, Vector, World, deflection_over_span,
+    right_triangle_leg,
 };
 pub use kinematics::{
     Attachment, Configuration, Joint, JointMotion, JointRole, JointValue, KinematicsError, Link,
     Load, Placement, Tree, build_tree, export_urdf, place, urdf_frame_link_name,
 };
+pub use load_state::LoadState;
 pub use mates::{BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, level_axles};
 pub use parts::{
     BottomBracketSpec, Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar,
@@ -72,4 +75,4 @@ pub use scene::{
     ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSample,
     SagSensitivityScene,
 };
-pub use units::{BrpAngle, Deg, LoadState, Mm, SagPct};
+pub use units::{BrpAngle, Deg, Mm, SagPct};

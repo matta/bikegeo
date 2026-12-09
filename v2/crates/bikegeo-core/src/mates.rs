@@ -9,10 +9,9 @@
 use std::marker::PhantomData;
 
 use crate::error::BikeError;
-use crate::geometry::{
-    DynamicWorld, Heading, PartLocal, Point, Pose, Rotation, Transform, Vector, WorldSpace,
-};
-use crate::units::{Deg, LoadState, Mm};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Rotation, Transform, Vector, World};
+use crate::load_state::LoadState;
+use crate::units::{Deg, Mm};
 
 /// Validated rigid transform mate fixing `<From, To>` coordinate spaces at construction.
 #[derive(Debug)]
@@ -228,10 +227,10 @@ impl<From, To> LoadDeflection<From, To> {
 }
 
 /// Revolute clamp bolted once so space `From` meets `target_in_dynamic` relative to `To`,
-/// then rides rigidly with `To` between `DynamicWorld` and `StaticWorld`.
+/// then rides rigidly with `To` across static and dynamic load states.
 #[derive(Debug)]
 pub struct DynamicAngleClamp<From, To> {
-    target_in_dynamic: Heading<DynamicWorld>,
+    target_in_dynamic: Heading<World>,
     locked_turn: Deg,
     _spaces: PhantomData<(From, To)>,
 }
@@ -252,8 +251,8 @@ impl<From, To> PartialEq for DynamicAngleClamp<From, To> {
 
 impl<From, To> DynamicAngleClamp<From, To> {
     pub fn solve(
-        upstream_in_dynamic: Transform<To, DynamicWorld>,
-        target_in_dynamic: Heading<DynamicWorld>,
+        upstream_in_dynamic: Transform<To, World>,
+        target_in_dynamic: Heading<World>,
     ) -> Result<Self, BikeError> {
         let locked_turn = target_in_dynamic
             .deg()
@@ -265,7 +264,7 @@ impl<From, To> DynamicAngleClamp<From, To> {
         })
     }
 
-    pub const fn target_in_dynamic(self) -> Heading<DynamicWorld> {
+    pub const fn target_in_dynamic(self) -> Heading<World> {
         self.target_in_dynamic
     }
 
@@ -280,17 +279,17 @@ impl<From, To> DynamicAngleClamp<From, To> {
 
 /// Closed-loop ground mate: levels `rear_axle -> front_axle` horizontally around BB `(0, 0)`
 /// and places both tire contact patches plumb down by `wheel_radius`.
-pub fn level_axles<W: WorldSpace>(
+pub fn level_axles(
     rear_axle_in_frame: Point<PartLocal>,
     front_axle_in_frame: Point<PartLocal>,
     wheel_radius: Mm,
-) -> (Transform<PartLocal, W>, Pose<W>, Pose<W>) {
+) -> (Transform<PartLocal, World>, Pose<World>, Pose<World>) {
     let pitch = -rear_axle_in_frame.angle_to(front_axle_in_frame).deg();
-    let frame_to_world: Transform<PartLocal, W> =
+    let frame_to_world: Transform<PartLocal, World> =
         Transform::from_origin_pose(Pose::new(Point::origin(), Heading::new(pitch)));
     let rear_axle = frame_to_world.apply_point(rear_axle_in_frame);
     let front_axle = frame_to_world.apply_point(front_axle_in_frame);
-    let plumb_down = Heading::<W>::new(Deg::from_const(-90.0));
+    let plumb_down = Heading::<World>::new(Deg::from_const(-90.0));
     let rear_tire_contact = rear_axle.face(plumb_down).advance(wheel_radius);
     let front_tire_contact = front_axle.face(plumb_down).advance(wheel_radius);
     (frame_to_world, rear_tire_contact, front_tire_contact)

@@ -10,8 +10,8 @@ mod common;
 use bikegeo_core::{BrpAngle, Deg, Mm, SagPct};
 use bikegeo_core::{BrpPosture, FitTarget, HandRelation};
 use bikegeo_core::{Build, BuildSettings, Frameset};
-use bikegeo_core::{DynamicWorld, Point, Vector};
 use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
+use bikegeo_core::{Point, Vector, World};
 
 fn make_frame(reach: f64, stack: f64, hta: f64, sta: f64) -> Frame {
     common::frame(common::test_chart(reach, stack, hta, sta))
@@ -22,7 +22,7 @@ fn make_saddle() -> Saddle {
 }
 
 fn make_handlebar() -> Handlebar {
-    Handlebar::from_dynamic_vector(Vector::<DynamicWorld>::new(
+    Handlebar::from_dynamic_vector(Vector::<World>::new(
         Mm::from_const(-58.0),
         Mm::from_const(36.0),
     ))
@@ -209,7 +209,7 @@ proptest! {
         let elev_after = coupled_shifted.brp_point().angle_to(coupled_shifted.grip_point()).deg().value();
         prop_assert!((elev_after - grip_elev).abs() < 1e-9);
 
-        let fixed_grip = Point::<DynamicWorld>::new(Mm::from_const(450.0), Mm::from_const(740.0));
+        let fixed_grip = Point::<World>::new(Mm::from_const(450.0), Mm::from_const(740.0));
         let fixed = FitTarget {
             brp,
             hands: HandRelation::FixedHands { grip: fixed_grip },

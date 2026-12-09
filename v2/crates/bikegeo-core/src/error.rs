@@ -3,6 +3,8 @@
 use kinematics::KinematicsError;
 use thiserror::Error;
 
+use crate::load_state::LoadState;
+
 /// Typed domain validation, headset compatibility, and assembly errors.
 #[derive(Clone, Debug, PartialEq, Error)]
 pub enum BikeError {
@@ -14,6 +16,11 @@ pub enum BikeError {
     InvalidInput(String),
     #[error("incompatible headset: {0}")]
     IncompatibleHeadset(String),
+    #[error("load state mismatch: expected {expected}, got {actual}")]
+    LoadStateMismatch {
+        expected: LoadState,
+        actual: LoadState,
+    },
     #[error("{field} = {value} is outside [{min}, {max}]")]
     OutOfBounds {
         field: &'static str,

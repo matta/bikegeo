@@ -7,7 +7,7 @@
 use crate::bike::Frameset;
 use crate::error::BikeError;
 use crate::fit::GripOval;
-use crate::geometry::{DynamicWorld, Point};
+use crate::geometry::{Point, World};
 use crate::parts::{Fork, Frame, LowerCup, Saddle, Seatpost, Steerer};
 use crate::reach::{BrpArcReach, BrpParallelogram};
 use crate::units::{BrpAngle, Deg, Mm};
@@ -17,17 +17,15 @@ use crate::units::{BrpAngle, Deg, Mm};
 pub struct FrameOverlay {
     pub label: String,
     pub color_index: usize,
-    pub brp_corners: [Point<DynamicWorld>; 4],
+    pub brp_corners: [Point<World>; 4],
     pub brp_arc: BrpArcReach,
-    pub stem_segments: Vec<(Point<DynamicWorld>, Point<DynamicWorld>)>,
-    pub anchor_tubes: Option<Vec<(Point<DynamicWorld>, Point<DynamicWorld>)>>,
+    pub stem_segments: Vec<(Point<World>, Point<World>)>,
+    pub anchor_tubes: Option<Vec<(Point<World>, Point<World>)>>,
 }
 
 impl FrameOverlay {
-    /// Extracts structural frame+fork tube segments in `DynamicWorld` for reference silhouettes.
-    pub fn tubes_from_frameset(
-        frameset: &Frameset,
-    ) -> Vec<(Point<DynamicWorld>, Point<DynamicWorld>)> {
+    /// Extracts structural frame+fork tube segments in the dynamic [`World`] for reference silhouettes.
+    pub fn tubes_from_frameset(frameset: &Frameset) -> Vec<(Point<World>, Point<World>)> {
         let p = frameset.place_dynamic();
         vec![
             (p.rear_axle.origin(), p.bb.origin()),
@@ -43,7 +41,7 @@ impl FrameOverlay {
 #[derive(Clone, Debug)]
 pub struct LandmarkMarker {
     pub label: String,
-    pub point: Point<DynamicWorld>,
+    pub point: Point<World>,
     pub brp_angle: BrpAngle,
 }
 
@@ -55,10 +53,10 @@ pub struct OverlayScene {
     pub brp_height: Mm,
     pub frames: Vec<FrameOverlay>,
     pub landmarks: Vec<LandmarkMarker>,
-    pub uncertainty_center: Point<DynamicWorld>,
+    pub uncertainty_center: Point<World>,
     pub sigma_brp_x: Mm,
     pub sigma_brp_y: Mm,
-    pub target_grip: Point<DynamicWorld>,
+    pub target_grip: Point<World>,
     pub grip_oval: GripOval,
 }
 

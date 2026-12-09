@@ -9,8 +9,8 @@ use bikegeo_core::{BrpArcReach, FramesetReach};
 use bikegeo_core::{BrpPosture, FitOutcome, FitTarget};
 use bikegeo_core::{Build, BuildPlacement, BuildSettings, Frameset};
 use bikegeo_core::{Deg, Mm, SagPct};
-use bikegeo_core::{DynamicWorld, Point, WorldSpace};
 use bikegeo_core::{Fork, LowerBore, LowerCup, LowerCupStandard, Steerer, Stem, check_shis};
+use bikegeo_core::{Point, World};
 use bikegeo_data::{Catalog, RiderFit};
 
 #[derive(Debug, Deserialize)]
@@ -139,16 +139,12 @@ fn assert_close(label: &str, got: f64, want: f64) {
     );
 }
 
-fn assert_pt_close<W>(label: &str, got: bikegeo_core::Point<W>, want: &OraclePt) {
+fn assert_pt_close(label: &str, got: Point<World>, want: &OraclePt) {
     assert_close(&format!("{label}.x"), got.x().value(), want.x);
     assert_close(&format!("{label}.y"), got.y().value(), want.y);
 }
 
-fn assert_placement_close<W: WorldSpace>(
-    label: &str,
-    got: &BuildPlacement<W>,
-    want: &OraclePlacement,
-) {
+fn assert_placement_close(label: &str, got: &BuildPlacement, want: &OraclePlacement) {
     assert_close(
         &format!("{label}.pitch_deg"),
         got.frameset.pitch().value(),
@@ -413,11 +409,11 @@ fn v1_oracle_parity() {
 
     // 3. v1 coverage_snapshots parity (using rounded default target, matching v1 query.ParseCoverage)
     assert_eq!(oracle.coverage_snapshots.len(), 7);
-    let nominal_brp = Point::<DynamicWorld>::new(
+    let nominal_brp = Point::<World>::new(
         Mm::try_new(fs.default_brp_rounded.x).unwrap(),
         Mm::try_new(fs.default_brp_rounded.y).unwrap(),
     );
-    let nominal_grip = Point::<DynamicWorld>::new(
+    let nominal_grip = Point::<World>::new(
         Mm::try_new(fs.default_grip_rounded.x).unwrap(),
         Mm::try_new(fs.default_grip_rounded.y).unwrap(),
     );

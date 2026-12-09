@@ -7,8 +7,8 @@ use bikegeo_core::BrpParallelogram;
 
 use bikegeo_core::{Build, BuildSettings, Frameset, FrontAssembly, RearAssembly};
 use bikegeo_core::{Deg, Mm, SagPct};
-use bikegeo_core::{DynamicWorld, Vector};
 use bikegeo_core::{Fork, Frame, Handlebar, Saddle, Seatpost, Steerer, Stem};
+use bikegeo_core::{Vector, World};
 
 fn sample_frame() -> Frame {
     let mut chart = common::test_chart(426.200, 643.196, 67.8395, 74.8395);
@@ -56,7 +56,7 @@ fn sample_saddle() -> Saddle {
 }
 
 fn sample_handlebar() -> Handlebar {
-    Handlebar::from_dynamic_vector(Vector::<DynamicWorld>::new(
+    Handlebar::from_dynamic_vector(Vector::<World>::new(
         Mm::from_const(-58.2),
         Mm::from_const(36.7),
     ))

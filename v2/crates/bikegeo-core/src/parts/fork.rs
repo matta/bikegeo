@@ -258,7 +258,7 @@ impl Fork {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::LoadState;
+    use crate::load_state::LoadState;
 
     fn sid(sag: f64) -> ForkSpec {
         ForkSpec::suspension(

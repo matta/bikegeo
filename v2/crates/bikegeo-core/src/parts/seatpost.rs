@@ -345,7 +345,7 @@ impl Seatpost {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::LoadState;
+    use crate::load_state::LoadState;
 
     fn shockstop(along: f64, rearward: f64) -> SeatpostSpec {
         SeatpostSpec::linkage(

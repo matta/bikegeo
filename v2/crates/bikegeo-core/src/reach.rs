@@ -8,7 +8,7 @@
 use crate::bike::{Frameset, FrontAssembly, RearAssembly};
 use crate::error::BikeError;
 use crate::fit::{FitOutcome, FitTarget, GripOval};
-use crate::geometry::{DynamicWorld, Heading, Point, Vector};
+use crate::geometry::{Heading, Point, Vector, World};
 use crate::parts::{Handlebar, Saddle, Seatpost, Stem};
 use crate::units::{BrpAngle, Deg, Mm};
 
@@ -31,12 +31,12 @@ pub enum BrpArcReach {
 /// Exact 2D convex BRP parallelogram spanned by seatpost insertion and saddle rail offset.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct BrpParallelogram {
-    origin: Point<DynamicWorld>,
-    ins_heading: Heading<DynamicWorld>,
-    rail_heading: Heading<DynamicWorld>,
+    origin: Point<World>,
+    ins_heading: Heading<World>,
+    rail_heading: Heading<World>,
     ins_range: (Mm, Mm),
     rail_range: (Mm, Mm),
-    corners: [Point<DynamicWorld>; 4],
+    corners: [Point<World>; 4],
 }
 
 impl BrpParallelogram {
@@ -67,7 +67,7 @@ impl BrpParallelogram {
         })
     }
 
-    pub const fn corners(&self) -> [Point<DynamicWorld>; 4] {
+    pub const fn corners(&self) -> [Point<World>; 4] {
         self.corners
     }
 
@@ -79,7 +79,7 @@ impl BrpParallelogram {
         self.rail_range
     }
 
-    pub fn solve_unclamped(&self, target: Point<DynamicWorld>) -> Option<(Mm, Mm)> {
+    pub fn solve_unclamped(&self, target: Point<World>) -> Option<(Mm, Mm)> {
         let (d_ins, d_rail) =
             (target - self.origin).decompose_along(self.ins_heading, self.rail_heading)?;
         Some((
@@ -88,7 +88,7 @@ impl BrpParallelogram {
         ))
     }
 
-    pub fn solve_exact(&self, target: Point<DynamicWorld>) -> Option<(Mm, Mm)> {
+    pub fn solve_exact(&self, target: Point<World>) -> Option<(Mm, Mm)> {
         let (ins, rail) = self.solve_unclamped(target)?;
         if ins.value() >= self.ins_range.0.value() - FIT_BOUND_TOL_MM
             && ins.value() <= self.ins_range.1.value() + FIT_BOUND_TOL_MM
@@ -104,11 +104,11 @@ impl BrpParallelogram {
         }
     }
 
-    pub fn contains(&self, target: Point<DynamicWorld>) -> bool {
+    pub fn contains(&self, target: Point<World>) -> bool {
         self.solve_exact(target).is_some()
     }
 
-    fn contains_strict(&self, target: Point<DynamicWorld>) -> bool {
+    fn contains_strict(&self, target: Point<World>) -> bool {
         let Some((ins, rail)) = self.solve_unclamped(target) else {
             return false;
         };
@@ -126,7 +126,7 @@ impl BrpParallelogram {
             return BrpArcReach::HeightOutOfRange { miss: height };
         }
         let roundoff = 4.0 * (r - f64::from_bits(r.to_bits() - 1));
-        let bb = Point::<DynamicWorld>::origin();
+        let bb = Point::<World>::origin();
         let ref_heading = (self.corners[0] - bb)
             .heading()
             .unwrap_or_else(|| Heading::new(Deg::from_const(90.0)));
@@ -134,7 +134,7 @@ impl BrpParallelogram {
         let mut nearest = f64::INFINITY;
         let mut farthest = 0.0_f64;
         let mut crossings: Vec<f64> = Vec::new();
-        let mut push_crossing = |radial: Vector<DynamicWorld>| {
+        let mut push_crossing = |radial: Vector<World>| {
             if let Some(h) = radial.heading() {
                 crossings.push((h - ref_heading).wrapped().value());
             }
@@ -263,7 +263,7 @@ pub struct CockpitSolution {
     pub stem: Stem,
     pub spacers: Mm,
     pub grip_oval_r: f64,
-    pub placed_grip: Point<DynamicWorld>,
+    pub placed_grip: Point<World>,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -275,17 +275,17 @@ struct NormalPt {
 #[derive(Copy, Clone, Debug)]
 struct StemEntry {
     stem: Stem,
-    base_grip: Point<DynamicWorld>,
+    base_grip: Point<World>,
     base_norm: NormalPt,
 }
 
 /// Exact front-cockpit reachability over discrete catalog stems and spacer steps.
 #[derive(Clone, Debug)]
 pub struct CockpitReach {
-    bb: Point<DynamicWorld>,
-    minor_per_mm: Vector<DynamicWorld>,
-    major_per_mm: Vector<DynamicWorld>,
-    spacer_heading: Heading<DynamicWorld>,
+    bb: Point<World>,
+    minor_per_mm: Vector<World>,
+    major_per_mm: Vector<World>,
+    spacer_heading: Heading<World>,
     spacer_per_mm: NormalPt,
     spacer_per_mm_sq: f64,
     spacer_step: Mm,
@@ -337,7 +337,7 @@ impl CockpitReach {
             last
         };
 
-        let bb = Point::<DynamicWorld>::origin();
+        let bb = Point::<World>::origin();
         let major_per_mm = Vector::along(
             grip_oval.major_axis_heading,
             Mm::try_new(1.0 / grip_oval.semi_major.value())?,
@@ -346,12 +346,12 @@ impl CockpitReach {
             grip_oval.major_axis_heading.turn(Deg::from_const(-90.0)),
             Mm::try_new(1.0 / grip_oval.semi_minor.value())?,
         );
-        let normalize = |v: Vector<DynamicWorld>| NormalPt {
+        let normalize = |v: Vector<World>| NormalPt {
             minor: v.dot(minor_per_mm),
             major: v.dot(major_per_mm),
         };
 
-        let mut spacer_heading: Option<Heading<DynamicWorld>> = None;
+        let mut spacer_heading: Option<Heading<World>> = None;
         let mut entries = Vec::with_capacity(stems.len());
         for &stem in stems {
             let front = FrontAssembly::new(*frameset, stem, handlebar)?;
@@ -395,8 +395,8 @@ impl CockpitReach {
             .map_or(self.max_spacers, |stack| stack.min(self.max_spacers))
     }
 
-    /// Exact `[spacers = 0, spacers = max_spacers]` grip line segments in `DynamicWorld`.
-    pub fn stem_segments(&self) -> Vec<(Stem, Point<DynamicWorld>, Point<DynamicWorld>)> {
+    /// Exact `[spacers = 0, spacers = max_spacers]` grip line segments in [`World`].
+    pub fn stem_segments(&self) -> Vec<(Stem, Point<World>, Point<World>)> {
         let top_offset = Vector::along(self.spacer_heading, self.max_spacers);
         self.stems
             .iter()
@@ -405,7 +405,7 @@ impl CockpitReach {
     }
 
     /// Reconstructs the concrete stem and discrete spacer stack minimizing `grip_oval_r`.
-    pub fn best_setup(&self, target_grip: Point<DynamicWorld>) -> CockpitSolution {
+    pub fn best_setup(&self, target_grip: Point<World>) -> CockpitSolution {
         let target_v = target_grip - self.bb;
         let target_norm = NormalPt {
             minor: target_v.dot(self.minor_per_mm),
@@ -457,7 +457,7 @@ impl CockpitReach {
         }
     }
 
-    pub fn hand_reachable(&self, target_grip: Point<DynamicWorld>) -> bool {
+    pub fn hand_reachable(&self, target_grip: Point<World>) -> bool {
         self.best_setup(target_grip).grip_oval_r <= 1.0 + FIT_BOUND_TOL_MM
     }
 }
@@ -568,7 +568,7 @@ impl FramesetReach {
     /// (`nominal_elevation + [-1.0°..=+2.0°]` in `0.1°` steps).
     pub fn count_passing_hands_in_v1_neighborhood(
         &self,
-        brp_pt: Point<DynamicWorld>,
+        brp_pt: Point<World>,
         nominal_distance: Mm,
         nominal_elevation: Deg,
     ) -> usize {

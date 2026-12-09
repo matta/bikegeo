@@ -133,13 +133,6 @@ impl fmt::Display for SagPct {
     }
 }
 
-/// Physical load state of the bicycle.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum LoadState {
-    Static,
-    Dynamic,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

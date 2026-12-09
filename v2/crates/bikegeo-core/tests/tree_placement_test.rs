@@ -4,7 +4,7 @@
 mod common;
 
 use bikegeo_core::Steerer;
-use bikegeo_core::{BikeError, DynamicWorld, Heading, KinematicsError, Point, StaticWorld, Vector};
+use bikegeo_core::{BikeError, Heading, KinematicsError, LoadState, Point, Vector};
 use bikegeo_core::{
     BottomBracketSpec, Build, BuildSettings, Fork, ForkSpec, Handlebar, SagPct, Seatpost, Stem,
     UpperHeadsetSpec, WheelSpec, bottom_bracket_features, fork_crown_features, fork_features,
@@ -206,8 +206,13 @@ fn concentric_bottom_bracket_mounts_fixed_at_the_shell_center() {
         Mm::from_const(372.0),
         Some(BottomBracketSpec::concentric()),
     );
-    let ground = place_on_ground(&tree, &Configuration::default(), &Load::default())
-        .expect("no adjustment is required");
+    let ground = place_on_ground(
+        &tree,
+        &Configuration::default(),
+        &Load::default(),
+        LoadState::Dynamic,
+    )
+    .expect("no adjustment is required");
     assert_eq!(fit_frame(&ground).unwrap().spindle(), Point::origin());
     assert!(matches!(
         place(&tree, &bottom_bracket_configuration(0.0), &Load::default()),
@@ -234,6 +239,7 @@ fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
             &tree,
             &bottom_bracket_configuration(angle),
             &Load::default(),
+            LoadState::Dynamic,
         )
         .expect("placement succeeds");
         let frame = ground.link_in_world("frame").expect("frame is placed");
@@ -292,15 +298,39 @@ fn bottom_bracket_rejects_angles_outside_its_travel() {
 }
 
 #[test]
-fn fit_frame_requires_a_spindle() {
+fn fit_frame_requires_a_spindle_and_dynamic_load_state() {
     let (tree, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(372.0));
-    let ground =
-        place_on_ground::<DynamicWorld>(&tree, &Configuration::default(), &Load::default())
-            .expect("a frameset can be leveled without a bottom bracket");
+    let ground = place_on_ground(
+        &tree,
+        &Configuration::default(),
+        &Load::default(),
+        LoadState::Dynamic,
+    )
+    .expect("a frameset can be leveled without a bottom bracket");
     assert!(matches!(
         fit_frame(&ground),
         Err(BikeError::InvalidInput(_))
     ));
+
+    let (with_bb, _) = wheeled_frameset_with_bottom_bracket(
+        Mm::from_const(350.0),
+        Mm::from_const(372.0),
+        Some(BottomBracketSpec::concentric()),
+    );
+    let static_ground = place_on_ground(
+        &with_bb,
+        &Configuration::default(),
+        &Load::default(),
+        LoadState::Static,
+    )
+    .unwrap();
+    assert_eq!(
+        fit_frame(&static_ground),
+        Err(BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: LoadState::Static,
+        })
+    );
 }
 
 #[test]
@@ -340,8 +370,13 @@ fn frames_preserve_bike_feature_metadata() {
 fn equal_wheels_level_like_the_frameset() {
     let radius = Mm::from_const(372.0);
     let (tree, frameset) = wheeled_frameset(radius, radius);
-    let ground = place_on_ground::<StaticWorld>(&tree, &Configuration::default(), &Load::default())
-        .expect("placement succeeds");
+    let ground = place_on_ground(
+        &tree,
+        &Configuration::default(),
+        &Load::default(),
+        LoadState::Static,
+    )
+    .expect("placement succeeds");
     let legacy = frameset.place_static();
     assert_point_near(ground.rear_tire_contact, legacy.rear_tire_contact.origin());
     assert_point_near(
@@ -356,9 +391,13 @@ fn mixed_wheels_touch_the_same_ground_below_the_bb_shell() {
     let larger = Mm::from_const(372.0);
     for (rear_radius, front_radius) in [(smaller, larger), (larger, smaller)] {
         let (tree, _) = wheeled_frameset(rear_radius, front_radius);
-        let ground =
-            place_on_ground::<StaticWorld>(&tree, &Configuration::default(), &Load::default())
-                .expect("placement succeeds");
+        let ground = place_on_ground(
+            &tree,
+            &Configuration::default(),
+            &Load::default(),
+            LoadState::Static,
+        )
+        .expect("placement succeeds");
         let frame = ground.link_in_world("frame").expect("frame is placed");
         assert_eq!(frame.apply_point(Point::origin()), Point::origin());
         assert!(ground.rear_tire_contact.y() < Mm::ZERO);
@@ -389,7 +428,12 @@ fn mixed_wheels_touch_the_same_ground_below_the_bb_shell() {
 fn rejects_a_radius_difference_beyond_the_hub_separation() {
     let (tree, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(2000.0));
     assert!(matches!(
-        place_on_ground::<StaticWorld>(&tree, &Configuration::default(), &Load::default()),
+        place_on_ground(
+            &tree,
+            &Configuration::default(),
+            &Load::default(),
+            LoadState::Static
+        ),
         Err(bikegeo_core::BikeError::InvalidInput(_))
     ));
 }
@@ -699,7 +743,7 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
         ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
     ])
     .expect("configuration is valid");
-    let zero_ground = place_on_ground::<StaticWorld>(&tree, &zero_config, &Load::default())
+    let zero_ground = place_on_ground(&tree, &zero_config, &Load::default(), LoadState::Static)
         .expect("ground placement succeeds");
     let bar_clamp_in_world = zero_ground
         .link_in_world("stem")
@@ -714,7 +758,7 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
             ("bar_clamp".into(), JointValue::Angle(level_bar_angle)),
         ])
         .expect("configuration is valid");
-        let ground = place_on_ground::<StaticWorld>(&tree, &configuration, &Load::default())
+        let ground = place_on_ground(&tree, &configuration, &Load::default(), LoadState::Static)
             .expect("ground placement succeeds");
         let legacy = front
             .place(&static_frameset, spacers)
@@ -740,7 +784,9 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
             ("bar_clamp".into(), JointValue::Angle(level_bar_angle)),
         ])
         .expect("configuration is valid");
-        assert!(place_on_ground::<StaticWorld>(&tree, &configuration, &Load::default()).is_err());
+        assert!(
+            place_on_ground(&tree, &configuration, &Load::default(), LoadState::Static).is_err()
+        );
     }
 }
 
@@ -934,7 +980,7 @@ fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
         ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
     ])
     .unwrap();
-    let zero_dyn = place_on_ground::<DynamicWorld>(&tree, &zero_config, &dynamic_load).unwrap();
+    let zero_dyn = place_on_ground(&tree, &zero_config, &dynamic_load, LoadState::Dynamic).unwrap();
     let cradle_in_dyn = zero_dyn
         .link_in_world("seatpost_cradle")
         .unwrap()
@@ -957,8 +1003,8 @@ fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
     .unwrap();
 
     let check_all = |label: &str,
-                     ground: &bikegeo_core::GroundPlacement<DynamicWorld>,
-                     expected: &bikegeo_core::BuildPlacement<DynamicWorld>| {
+                     ground: &bikegeo_core::GroundPlacement,
+                     expected: &bikegeo_core::BuildPlacement| {
         let feature_pt = |link: &str, features: &bikegeo_core::Features, feature: F| {
             ground
                 .link_in_world(link)
@@ -1033,48 +1079,11 @@ fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
         }
     };
 
-    let tree_static = place_on_ground::<DynamicWorld>(&tree, &config, &static_load).unwrap();
+    let tree_static = place_on_ground(&tree, &config, &static_load, LoadState::Static).unwrap();
     let legacy_static = build.place_static();
-    // Cast legacy_static points to DynamicWorld only for check_all helper (this test precedes Commit 3's World unification).
-    let cast_pose = |p: bikegeo_core::Pose<StaticWorld>| {
-        bikegeo_core::Pose::<DynamicWorld>::new(
-            Point::new(p.origin().x(), p.origin().y()),
-            Heading::new(p.heading().deg()),
-        )
-    };
-    let legacy_static_cast = bikegeo_core::BuildPlacement::<DynamicWorld> {
-        frameset: bikegeo_core::FramesetPlacement {
-            bb: cast_pose(legacy_static.frameset.bb),
-            rear_axle: cast_pose(legacy_static.frameset.rear_axle),
-            rear_tire_contact: cast_pose(legacy_static.frameset.rear_tire_contact),
-            seat_axis: cast_pose(legacy_static.frameset.seat_axis),
-            seat_tube_top: cast_pose(legacy_static.frameset.seat_tube_top),
-            head_tube_top: cast_pose(legacy_static.frameset.head_tube_top),
-            head_tube_bottom: cast_pose(legacy_static.frameset.head_tube_bottom),
-            lower_cup_bottom: cast_pose(legacy_static.frameset.lower_cup_bottom),
-            front_axle: cast_pose(legacy_static.frameset.front_axle),
-            front_tire_contact: cast_pose(legacy_static.frameset.front_tire_contact),
-            frame_to_world: bikegeo_core::Transform::from_origin_pose(cast_pose(
-                legacy_static.frameset.frame_to_world.pose_in_dst(),
-            )),
-            collar_in_world: bikegeo_core::Transform::from_origin_pose(cast_pose(
-                legacy_static.frameset.collar_in_world.pose_in_dst(),
-            )),
-            steerer_in_world: bikegeo_core::Transform::from_origin_pose(cast_pose(
-                legacy_static.frameset.steerer_in_world.pose_in_dst(),
-            )),
-        },
-        shaft_top: cast_pose(legacy_static.shaft_top),
-        rail_pivot: cast_pose(legacy_static.rail_pivot),
-        rail_center: cast_pose(legacy_static.rail_center),
-        brp: cast_pose(legacy_static.brp),
-        sit_bones: cast_pose(legacy_static.sit_bones),
-        bar_clamp: cast_pose(legacy_static.bar_clamp),
-        hand_grip: cast_pose(legacy_static.hand_grip),
-    };
-    check_all("static", &tree_static, &legacy_static_cast);
+    check_all("static", &tree_static, &legacy_static);
 
-    let tree_dynamic = place_on_ground::<DynamicWorld>(&tree, &config, &dynamic_load).unwrap();
+    let tree_dynamic = place_on_ground(&tree, &config, &dynamic_load, LoadState::Dynamic).unwrap();
     let legacy_dynamic = build.place_dynamic();
     check_all("dynamic", &tree_dynamic, &legacy_dynamic);
 }

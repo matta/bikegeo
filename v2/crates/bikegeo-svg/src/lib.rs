@@ -6,9 +6,9 @@ use std::fmt::Write;
 
 use bikegeo_core::GroundPlacement;
 use bikegeo_core::{BrpAngle, Mm};
-use bikegeo_core::{DynamicWorld, PartLocal, Point, Transform};
 use bikegeo_core::{FeatureKind, Features};
 use bikegeo_core::{OverlayScene, SagSensitivityScene};
+use bikegeo_core::{PartLocal, Point, Transform, World};
 use bikegeo_core::{Placement, Tree};
 
 /// Shared color scheme for every generated SVG so plots, feature views, and
@@ -108,7 +108,7 @@ impl Viewport {
         }
     }
 
-    fn px(&self, pt: Point<DynamicWorld>) -> (f64, f64) {
+    fn px(&self, pt: Point<World>) -> (f64, f64) {
         self.px_xy(pt.x().value(), pt.y().value())
     }
 
@@ -1079,11 +1079,11 @@ pub fn render_tree_placement<Data>(
 }
 
 /// Draws the leveled frames, tire outlines, and their contacts with the ground.
-pub fn render_ground_placement<W>(
+pub fn render_ground_placement(
     title: &str,
     subtitle: &str,
     tree: &Tree<FeatureKind>,
-    placement: &GroundPlacement<W>,
+    placement: &GroundPlacement,
 ) -> String {
     render_placed_frames(
         title,

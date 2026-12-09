@@ -6,11 +6,11 @@
 
 use std::path::Path;
 
-use bikegeo_core::{Deg, Mm, SagPct};
-use bikegeo_core::{DynamicWorld, Heading, Point, StaticWorld, Vector};
+use bikegeo_core::{Deg, LoadState, Mm, SagPct};
 use bikegeo_core::{FitTarget, GripOval};
 use bikegeo_core::{Fork, ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
 use bikegeo_core::{Frameset, StaticTransfer};
+use bikegeo_core::{Heading, Point, Vector, World};
 use serde::Deserialize;
 
 use crate::catalog::Catalog;
@@ -118,11 +118,11 @@ pub struct RiderFit {
 #[derive(Clone, Debug)]
 pub struct ResolvedSurveySession {
     pub date: String,
-    pub static_brp: Point<StaticWorld>,
-    pub static_grip: Point<StaticWorld>,
-    pub dynamic_brp: Point<DynamicWorld>,
-    pub dynamic_grip: Point<DynamicWorld>,
-    pub dynamic_clamp_to_grip: Vector<DynamicWorld>,
+    pub static_brp: Point<World>,
+    pub static_grip: Point<World>,
+    pub dynamic_brp: Point<World>,
+    pub dynamic_grip: Point<World>,
+    pub dynamic_clamp_to_grip: Vector<World>,
     pub handlebar_id: String,
     pub handlebar_name: String,
     pub handlebar: Handlebar,
@@ -270,11 +270,11 @@ impl RiderFit {
         )?;
         let transfer = StaticTransfer::new(&frameset, seatpost);
 
-        let static_brp = Point::<StaticWorld>::new(
+        let static_brp = Point::<World>::new(
             Mm::try_new(s.static_brp_mm[0])?,
             Mm::try_new(s.static_brp_mm[1])?,
         );
-        let static_grip = Point::<StaticWorld>::new(
+        let static_grip = Point::<World>::new(
             Mm::try_new(s.static_grip_mm[0])?,
             Mm::try_new(s.static_grip_mm[1])?,
         );
@@ -288,7 +288,8 @@ impl RiderFit {
             default_src,
             &s.static_clamp_to_grip_dy_mm,
         )?;
-        let static_clamp_to_grip = Vector::<StaticWorld>::new(Mm::try_new(dx)?, Mm::try_new(dy)?);
+        let static_clamp_to_grip = Vector::<World>::new(Mm::try_new(dx)?, Mm::try_new(dy)?);
+        let _ = LoadState::Static;
 
         let dynamic_brp = transfer.saddle_point(static_brp);
         let dynamic_grip = transfer.frame_point(static_grip);

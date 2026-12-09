@@ -1,7 +1,7 @@
 //! Handlebar: a clamp section and a hand grip, as seen from the side.
 //!
 //! `PartLocal` origin is the bar clamp center, with `+X` horizontal forward and
-//! `+Y` up when the bar is mounted with the rider seated (`DynamicWorld`
+//! `+Y` up when the bar is mounted with the rider seated (dynamic world
 //! orientation). The grip sits at the clamp-to-grip vector from it.
 
 #![expect(
@@ -12,7 +12,7 @@
 
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
-use crate::geometry::{DynamicWorld, Heading, PartLocal, Point, Pose, Vector};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Vector, World};
 use crate::units::Deg;
 
 /// A handlebar's side-view `BarClamp -> HandGrip` vector.
@@ -26,9 +26,9 @@ impl HandlebarSpec {
         Ok(Self { clamp_to_grip })
     }
 
-    /// A spec from a clamp-to-grip vector measured in `DynamicWorld`, which
+    /// A spec from a clamp-to-grip vector measured in the dynamic world, which
     /// shares `PartLocal`'s orientation.
-    pub fn from_dynamic_vector(clamp_to_grip: Vector<DynamicWorld>) -> Result<Self, BikeError> {
+    pub fn from_dynamic_vector(clamp_to_grip: Vector<World>) -> Result<Self, BikeError> {
         Self::new(Vector::new(clamp_to_grip.dx(), clamp_to_grip.dy()))
     }
 
@@ -69,7 +69,7 @@ impl Handlebar {
         Self { spec, grip }
     }
 
-    pub fn from_dynamic_vector(clamp_to_grip: Vector<DynamicWorld>) -> Result<Self, BikeError> {
+    pub fn from_dynamic_vector(clamp_to_grip: Vector<World>) -> Result<Self, BikeError> {
         Ok(Self::from_spec(HandlebarSpec::from_dynamic_vector(
             clamp_to_grip,
         )?))

@@ -24,9 +24,8 @@ use std::collections::HashMap;
 
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName, Features};
-use crate::geometry::{
-    DynamicWorld, Heading, PartLocal, Point, Pose, Transform, Vector, WorldSpace,
-};
+use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
+use crate::load_state::LoadState;
 use crate::parts::rail_offset_limit;
 use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
 use crate::units::{Deg, Mm};
@@ -224,16 +223,21 @@ pub fn build_bike_tree(
 /// World placement with a common ground height for both tires. The frame base
 /// remains at the world origin, so ground height is measured from the BB shell.
 #[derive(Clone, Debug)]
-pub struct GroundPlacement<W> {
+pub struct GroundPlacement {
+    load_state: LoadState,
     placement: Placement,
-    base_to_world: Transform<PartLocal, W>,
+    base_to_world: Transform<PartLocal, World>,
     spindle_in_base: Option<Point<PartLocal>>,
-    pub rear_tire_contact: Point<W>,
-    pub front_tire_contact: Point<W>,
+    pub rear_tire_contact: Point<World>,
+    pub front_tire_contact: Point<World>,
 }
 
-impl<W> GroundPlacement<W> {
-    pub fn link_in_world(&self, name: &str) -> Option<Transform<PartLocal, W>> {
+impl GroundPlacement {
+    pub const fn load_state(&self) -> LoadState {
+        self.load_state
+    }
+
+    pub fn link_in_world(&self, name: &str) -> Option<Transform<PartLocal, World>> {
         self.placement
             .link_in_base(name)
             .map(|link_in_base| link_in_base.compose(self.base_to_world))
@@ -243,21 +247,26 @@ impl<W> GroundPlacement<W> {
 /// Fit coordinates measured from the placed crank spindle along the dynamic world's axes.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct FitFrame {
-    spindle: Point<DynamicWorld>,
+    load_state: LoadState,
+    spindle: Point<World>,
 }
 
 impl FitFrame {
-    pub fn spindle(self) -> Point<DynamicWorld> {
+    pub const fn load_state(self) -> LoadState {
+        self.load_state
+    }
+
+    pub fn spindle(self) -> Point<World> {
         self.spindle
     }
 
     /// Measures the forward and upward displacement from the spindle to `point`.
-    pub fn offset_to(self, point: Point<DynamicWorld>) -> Vector<DynamicWorld> {
+    pub fn offset_to(self, point: Point<World>) -> Vector<World> {
         point - self.spindle
     }
 
     /// Locates a spindle-relative displacement in the dynamic world.
-    pub fn point_at(self, offset: Vector<DynamicWorld>) -> Point<DynamicWorld> {
+    pub fn point_at(self, offset: Vector<World>) -> Point<World> {
         self.spindle + offset
     }
 }
@@ -266,13 +275,23 @@ impl FitFrame {
 ///
 /// # Errors
 ///
-/// Returns an error when the assembly has no crank spindle.
-pub fn fit_frame(placement: &GroundPlacement<DynamicWorld>) -> Result<FitFrame, BikeError> {
+/// Returns [`BikeError::LoadStateMismatch`] when `placement` is not dynamic, or
+/// [`BikeError::InvalidInput`] when the assembly has no crank spindle.
+pub fn fit_frame(placement: &GroundPlacement) -> Result<FitFrame, BikeError> {
+    if placement.load_state() != LoadState::Dynamic {
+        return Err(BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: placement.load_state(),
+        });
+    }
     let spindle = placement
         .spindle_in_base
         .map(|spindle| placement.base_to_world.apply_point(spindle))
         .ok_or_else(|| BikeError::InvalidInput("fit frame requires a crank spindle".into()))?;
-    Ok(FitFrame { spindle })
+    Ok(FitFrame {
+        load_state: placement.load_state(),
+        spindle,
+    })
 }
 
 /// Places the assembly and rotates it about its base origin so both tires touch
@@ -282,11 +301,12 @@ pub fn fit_frame(placement: &GroundPlacement<DynamicWorld>) -> Result<FitFrame, 
 ///
 /// Rejects an invalid configuration or load, missing or duplicate wheels at either
 /// named axle, insufficient hub separation for leveling, or multiple crank spindles.
-pub fn place_on_ground<W: WorldSpace>(
+pub fn place_on_ground(
     tree: &Tree<FeatureKind>,
     configuration: &Configuration,
     load: &Load,
-) -> Result<GroundPlacement<W>, BikeError> {
+    load_state: LoadState,
+) -> Result<GroundPlacement, BikeError> {
     let placement = kinematics::place(tree, configuration, load)?;
     let (rear_hub, rear_radius) = placed_wheel(tree, &placement, FeatureName::RearAxle)?;
     let (front_hub, front_radius) = placed_wheel(tree, &placement, FeatureName::FrontAxle)?;
@@ -318,6 +338,7 @@ pub fn place_on_ground<W: WorldSpace>(
             .origin()
     };
     Ok(GroundPlacement {
+        load_state,
         rear_tire_contact: contact(rear_hub, rear_radius),
         front_tire_contact: contact(front_hub, front_radius),
         spindle_in_base: placed_spindle(tree, &placement)?,
@@ -692,7 +713,8 @@ mod tests {
                 JointValue::Angle(Deg::try_new(rotation).unwrap()),
             )]).unwrap();
             let ground =
-                place_on_ground::<DynamicWorld>(&tree, &configuration, &Load::default()).unwrap();
+                place_on_ground(&tree, &configuration, &Load::default(), LoadState::Dynamic)
+                    .unwrap();
 
             let shift = Vector::new(
                 Mm::try_new(forward_shift).unwrap(),
@@ -809,9 +831,13 @@ mod tests {
         }
         let tree = build_bike_tree(links, connections)
             .expect("structurally valid tree with two spindle links");
-        let err =
-            place_on_ground::<DynamicWorld>(&tree, &Configuration::default(), &Load::default())
-                .unwrap_err();
+        let err = place_on_ground(
+            &tree,
+            &Configuration::default(),
+            &Load::default(),
+            LoadState::Dynamic,
+        )
+        .unwrap_err();
         assert!(matches!(err, BikeError::InvalidInput(_)));
         assert!(err.to_string().contains("multiple crank spindles"), "{err}");
     }

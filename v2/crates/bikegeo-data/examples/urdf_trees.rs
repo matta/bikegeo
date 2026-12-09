@@ -7,11 +7,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use bikegeo_core::{
-    BottomBracketSpec, Configuration, Connection, Deg, DynamicWorld, FeatureAttachment,
-    FeatureKind, FeatureName, Fork, Frame, Frameset, GroundPlacement, Heading, JointMotion,
-    JointValue, Load, Mm, PartLink, Placement, Pose, Seatpost, StaticWorld, Stem, UpperHeadsetSpec,
-    WheelSpec, WorldSpace, bottom_bracket_features, build_bike_tree, export_urdf, fit_frame,
-    fork_features, frame_features, handlebar_features, lower_cup_features, place, place_on_ground,
+    BottomBracketSpec, Configuration, Connection, Deg, FeatureAttachment, FeatureKind, FeatureName,
+    Fork, Frame, Frameset, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState, Mm,
+    PartLink, Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec,
+    bottom_bracket_features, build_bike_tree, export_urdf, fit_frame, fork_features,
+    frame_features, handlebar_features, lower_cup_features, place, place_on_ground,
     saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
     upper_headset_features, urdf_frame_link_name, wheel_features,
 };
@@ -246,9 +246,9 @@ fn base_placements_json(
     (json!(links), json!(frames))
 }
 
-fn ground_placements_json<W: WorldSpace>(
+fn ground_placements_json(
     tree: &bikegeo_core::Tree<FeatureKind>,
-    ground: &GroundPlacement<W>,
+    ground: &GroundPlacement,
 ) -> (Value, Value) {
     let mut links = BTreeMap::new();
     let mut frames = BTreeMap::new();
@@ -295,7 +295,7 @@ fn export_oracle_build(parts: &BuildParts) -> Value {
 
     let config = build_configuration(parts, saddle_tilt, bar_clamp_angle);
     let base = place(&tree, &config, &Load::default()).expect("tree placement succeeds");
-    let ground = place_on_ground::<StaticWorld>(&tree, &config, &Load::default())
+    let ground = place_on_ground(&tree, &config, &Load::default(), LoadState::Static)
         .expect("ground placement succeeds");
     let (links_in_base, frames_in_base) = base_placements_json(&tree, &base);
     let (links_in_ground, frames_in_ground) = ground_placements_json(&tree, &ground);
@@ -331,7 +331,7 @@ fn export_oracle_build(parts: &BuildParts) -> Value {
 fn export_eccentric_build(parts: &BuildParts) -> Value {
     let tree = assemble_tree(parts);
     let zero_config = build_configuration(parts, Deg::ZERO, Deg::ZERO);
-    let zero_ground = place_on_ground::<DynamicWorld>(&tree, &zero_config, &Load::default())
+    let zero_ground = place_on_ground(&tree, &zero_config, &Load::default(), LoadState::Dynamic)
         .expect("zero clamp placement succeeds");
 
     let cradle_in_world = zero_ground.link_in_world("seatpost").unwrap().apply_pose(
@@ -351,7 +351,7 @@ fn export_eccentric_build(parts: &BuildParts) -> Value {
 
     let config = build_configuration(parts, saddle_tilt, bar_clamp_angle);
     let base = place(&tree, &config, &Load::default()).expect("tree placement succeeds");
-    let ground = place_on_ground::<DynamicWorld>(&tree, &config, &Load::default())
+    let ground = place_on_ground(&tree, &config, &Load::default(), LoadState::Dynamic)
         .expect("ground placement succeeds");
     let fit = fit_frame(&ground).expect("eccentric build has a crank spindle");
     let (links_in_base, frames_in_base) = base_placements_json(&tree, &base);
