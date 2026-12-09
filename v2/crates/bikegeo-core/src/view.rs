@@ -10,77 +10,9 @@ use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
 use crate::load_state::LoadState;
-use crate::sketch::{LinkSketches, Shape, StyleRole};
+use crate::sketch::{LayerStyle, LinkSketches, Shape, StyleRole};
 use crate::units::{Deg, Mm};
 use kinematics::{Configuration, JointMotion, JointRole, JointValue, Placement, Tree};
-
-/// Visual style hints attached to a [`SceneLayer`].
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct LayerStyle {
-    /// Optional categorical series index mapped to a palette color by renderers.
-    pub series_index: Option<usize>,
-    opacity: f64,
-    /// Draws outlines dashed (for ghost/reference placements) when `true`.
-    pub dashed: bool,
-}
-
-impl LayerStyle {
-    /// Builds a validated [`LayerStyle`] with opacity in `(0.0, 1.0]`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`BikeError::InvalidInput`] if `opacity` is non-finite or outside `(0.0, 1.0]`.
-    pub fn new(series_index: Option<usize>, opacity: f64, dashed: bool) -> Result<Self, BikeError> {
-        if !opacity.is_finite() || opacity <= 0.0 || opacity > 1.0 {
-            return Err(BikeError::InvalidInput(format!(
-                "layer opacity must be in (0.0, 1.0], got {opacity}"
-            )));
-        }
-        Ok(Self {
-            series_index,
-            opacity,
-            dashed,
-        })
-    }
-
-    /// Solid opaque style assigned to categorical series `series_index`.
-    pub const fn solid(series_index: usize) -> Self {
-        Self {
-            series_index: Some(series_index),
-            opacity: 1.0,
-            dashed: false,
-        }
-    }
-
-    /// Semi-transparent dashed style for ghost/reference placements.
-    pub const fn ghost(series_index: usize) -> Self {
-        Self {
-            series_index: Some(series_index),
-            opacity: 0.55,
-            dashed: true,
-        }
-    }
-
-    /// Neutral full-opacity style with no series color override.
-    pub const fn neutral() -> Self {
-        Self {
-            series_index: None,
-            opacity: 1.0,
-            dashed: false,
-        }
-    }
-
-    /// Returns the validated layer opacity in `(0.0, 1.0]`.
-    pub const fn opacity(self) -> f64 {
-        self.opacity
-    }
-}
-
-impl Default for LayerStyle {
-    fn default() -> Self {
-        Self::neutral()
-    }
-}
 
 /// World-space text annotation placed in a [`SceneLayer`].
 #[derive(Clone, Debug, PartialEq)]
@@ -108,6 +40,18 @@ pub struct SceneLayer {
     pub labels: Vec<SceneLabel>,
 }
 
+/// Zoomed viewport camera over the enclosing [`Scene`]'s layers, with optional
+/// detail labels shown inside the zoomed region.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneInset {
+    /// Heading displayed at the top of the zoomed panel.
+    pub title: String,
+    /// Explicit world-space `(min, max)` window for the inset camera.
+    pub bounds: (Point<World>, Point<World>),
+    /// Additional world-space labels shown inside the zoomed inset.
+    pub labels: Vec<SceneLabel>,
+}
+
 /// Plain, serialization-friendly 2D scene ready for any renderer backend.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
@@ -117,6 +61,10 @@ pub struct Scene {
     pub subtitle: String,
     /// Ordered layers drawn back-to-front.
     pub layers: Vec<SceneLayer>,
+    /// Optional explicit world-space `(min, max)` framing bounds for the main panel.
+    pub view_bounds: Option<(Point<World>, Point<World>)>,
+    /// Optional zoomed inset camera rendered alongside the main view.
+    pub inset: Option<SceneInset>,
 }
 
 impl Scene {
@@ -130,6 +78,8 @@ impl Scene {
             title: title.into(),
             subtitle: subtitle.into(),
             layers,
+            view_bounds: None,
+            inset: None,
         }
     }
 
@@ -1013,6 +963,23 @@ impl BoundsAcc {
                     include_angle(self, (k as f64) * 90.0);
                 }
             }
+            Shape::Ellipse {
+                center,
+                semi_major,
+                semi_minor,
+                major_axis_angle,
+                ..
+            } => {
+                let cx = center.x().value();
+                let cy = center.y().value();
+                let a = semi_major.value().abs();
+                let b = semi_minor.value().abs();
+                let theta = major_axis_angle.value().to_radians();
+                let half_w = (a * theta.cos()).hypot(b * theta.sin());
+                let half_h = (a * theta.sin()).hypot(b * theta.cos());
+                self.include_xy(cx - half_w, cy - half_h);
+                self.include_xy(cx + half_w, cy + half_h);
+            }
             Shape::Marker { point, .. } => {
                 self.include_point(*point);
             }
@@ -1033,12 +1000,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn layer_style_validates_opacity() {
-        assert!(LayerStyle::new(Some(0), 0.0, false).is_err());
-        assert!(LayerStyle::new(Some(0), -0.5, false).is_err());
-        assert!(LayerStyle::new(Some(0), 1.5, false).is_err());
-        assert!(LayerStyle::new(Some(0), f64::NAN, false).is_err());
-        assert_eq!(LayerStyle::new(Some(1), 0.5, true).unwrap().opacity(), 0.5);
+    fn scene_bounds_covers_rotated_ellipses() {
+        let make_ellipse = |angle_deg: f64| {
+            Scene::new(
+                "Ellipse",
+                "bounds test",
+                vec![SceneLayer {
+                    name: "ellipse".into(),
+                    legend_label: None,
+                    style: LayerStyle::neutral(),
+                    shapes: vec![Shape::Ellipse {
+                        center: Point::new(Mm::from_const(10.0), Mm::from_const(20.0)),
+                        semi_major: Mm::from_const(15.0),
+                        semi_minor: Mm::from_const(10.0),
+                        major_axis_angle: Deg::from_const(angle_deg),
+                        role: StyleRole::Region,
+                    }],
+                    labels: Vec::new(),
+                }],
+            )
+        };
+
+        let (min0, max0) = make_ellipse(0.0).bounds().unwrap();
+        assert!((min0.x().value() - (-5.0)).abs() < 1e-9);
+        assert!((max0.x().value() - 25.0).abs() < 1e-9);
+        assert!((min0.y().value() - 10.0).abs() < 1e-9);
+        assert!((max0.y().value() - 30.0).abs() < 1e-9);
+
+        let (min90, max90) = make_ellipse(90.0).bounds().unwrap();
+        assert!((min90.x().value() - 0.0).abs() < 1e-9);
+        assert!((max90.x().value() - 20.0).abs() < 1e-9);
+        assert!((min90.y().value() - 5.0).abs() < 1e-9);
+        assert!((max90.y().value() - 35.0).abs() < 1e-9);
+
+        let (min45, max45) = make_ellipse(45.0).bounds().unwrap();
+        let half_45 = ((15.0_f64.powi(2) + 10.0_f64.powi(2)) / 2.0).sqrt();
+        assert!((min45.x().value() - (10.0 - half_45)).abs() < 1e-9);
+        assert!((max45.x().value() - (10.0 + half_45)).abs() < 1e-9);
+        assert!((min45.y().value() - (20.0 - half_45)).abs() < 1e-9);
+        assert!((max45.y().value() - (20.0 + half_45)).abs() < 1e-9);
     }
 
     #[test]

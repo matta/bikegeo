@@ -8,8 +8,8 @@ use bikegeo_core::{
     eccentric_bb_range_overlay, exploded_view, fit, static_dynamic_overlay, subtree_view,
 };
 use bikegeo_core::{
-    BottomBracketSetting, ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve,
-    SagSensitivityScene,
+    BottomBracketSetting, FitEnvelopeOverlay, ForkReference, FrameEnvelope, SagCurve,
+    SagSensitivity, TrialLandmark, fit_envelope_overlay_view, sag_sensitivity_plot,
 };
 use bikegeo_core::{
     BottomBracketSpec, Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec,
@@ -24,8 +24,7 @@ use bikegeo_core::{Deg, Mm};
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
     LayoutTier, render_feature_view_with_layout, render_ground_placement_with_layout,
-    render_overlay_svg, render_sag_sensitivity_svg, render_scene_with_layout,
-    render_tree_placement_with_layout,
+    render_plot_with_layout, render_scene_with_layout, render_tree_placement_with_layout,
 };
 
 fn assert_or_update_snapshot(path: &Path, actual: &str) {
@@ -160,11 +159,11 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
             ])
             .unwrap();
             let placed = place_on_ground(&trees[0], &cfg, &dynamic_load).unwrap();
-            Some(FrameOverlay::tubes_from_placement(&placed).unwrap())
+            Some(FrameEnvelope::tubes_from_placement(&placed).unwrap())
         } else {
             None
         };
-        frame_overlays.push(FrameOverlay {
+        frame_overlays.push(FrameEnvelope {
             label: label.to_string(),
             color_index: idx,
             brp_corners: brp.corners().map(|v| Point::origin() + v),
@@ -187,18 +186,18 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     let p460 = anchor_target.shift_brp_angle(t460.brp_angle_delta);
     let p455 = anchor_target.shift_brp_angle(t455.brp_angle_delta);
 
-    let overlay_scene = OverlayScene {
+    let overlay = FitEnvelopeOverlay {
         title: "BB-Anchored Fit-Envelope Overlay (Redshift ShockStop PRO)".into(),
         load_state: LoadState::Dynamic,
         brp_height,
         frames: frame_overlays,
         landmarks: vec![
-            LandmarkMarker {
+            TrialLandmark {
                 label: "460mm balanced".into(),
                 point: Point::origin() + p460.brp_offset(),
                 brp_angle: p460.brp.brp_angle,
             },
-            LandmarkMarker {
+            TrialLandmark {
                 label: "455mm trial".into(),
                 point: Point::origin() + p455.brp_offset(),
                 brp_angle: p455.brp.brp_angle,
@@ -216,7 +215,11 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         grip_oval: rider_fit.grip_oval,
     };
 
-    let overlay_svg = render_overlay_svg(&overlay_scene);
+    let overlay_scene = fit_envelope_overlay_view(&overlay).unwrap();
+    let (overlay_svg, overlay_report) = render_scene_with_layout(&overlay_scene);
+    assert_eq!(overlay_report.overlap_count, 0);
+    assert_eq!(overlay_report.leader_box_overlaps, 0);
+    assert_ne!(overlay_report.tier, LayoutTier::DegradedBackstop);
     assert!(overlay_svg.contains("State: Dynamic"));
     assert!(overlay_svg.contains("Target HandGrip = (453.8, 743.0) mm"));
     assert!(overlay_svg.contains("Surly Krampus XL"));
@@ -263,38 +266,43 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         );
     }
 
-    let sag_scene = SagSensitivityScene {
+    let sag = SagSensitivity {
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         load_state: LoadState::Dynamic,
         brp_height,
         a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
+        target_band_label: "Target band 460–455 mm".into(),
         target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
         curves,
         fork_markers: vec![
-            ForkMarker {
+            ForkReference {
                 label: "Krampus 483".into(),
                 dynamic_a2c: Mm::from_const(483.0),
             },
-            ForkMarker {
+            ForkReference {
                 label: "SID 100 @15% (489.5)".into(),
                 dynamic_a2c: Mm::from_const(489.5),
             },
-            ForkMarker {
+            ForkReference {
                 label: "ENVE 492".into(),
                 dynamic_a2c: Mm::from_const(492.0),
             },
-            ForkMarker {
+            ForkReference {
                 label: "SID 110 @20% (492.5)".into(),
                 dynamic_a2c: Mm::from_const(492.5),
             },
-            ForkMarker {
+            ForkReference {
                 label: "SID 110 @15% (498.0)".into(),
                 dynamic_a2c: Mm::from_const(498.0),
             },
         ],
     };
 
-    let sag_svg = render_sag_sensitivity_svg(&sag_scene);
+    let sag_plot = sag_sensitivity_plot(&sag).unwrap();
+    let (sag_svg, sag_report) = render_plot_with_layout(&sag_plot);
+    assert_eq!(sag_report.overlap_count, 0);
+    assert_eq!(sag_report.leader_box_overlaps, 0);
+    assert_ne!(sag_report.tier, LayoutTier::DegradedBackstop);
     assert!(sag_svg.contains("Target band 460–455 mm"));
     assert!(sag_svg.contains("SID 110 @20%"));
     assert!(sag_svg.contains("BRP Angle"));

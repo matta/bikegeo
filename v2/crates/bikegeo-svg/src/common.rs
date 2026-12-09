@@ -29,6 +29,52 @@ pub(crate) fn normalize_zero(v: f64) -> f64 {
     if v.abs() < 1e-9 { 0.0 } else { v }
 }
 
+pub(crate) fn nice_step(raw_step: f64, min_step: f64) -> f64 {
+    let raw = raw_step.max(min_step);
+    let pow10 = 10.0_f64.powf(raw.log10().floor());
+    let norm = raw / pow10;
+    let nice = if norm <= 1.0 {
+        1.0
+    } else if norm <= 2.0 {
+        2.0
+    } else if norm <= 5.0 {
+        5.0
+    } else {
+        10.0
+    };
+    nice * pow10
+}
+
+pub(crate) fn grid_ticks(vis_min: f64, vis_max: f64, step: f64) -> Vec<f64> {
+    if !vis_min.is_finite()
+        || !vis_max.is_finite()
+        || !step.is_finite()
+        || step <= 0.0
+        || vis_max < vis_min
+    {
+        return Vec::new();
+    }
+    let start_idx = (vis_min / step).ceil();
+    let end_idx = ((vis_max + 1e-6) / step).floor();
+    if !start_idx.is_finite() || !end_idx.is_finite() || end_idx < start_idx {
+        return Vec::new();
+    }
+    let count_f = end_idx - start_idx + 1.0;
+    if count_f > 256.0 {
+        return Vec::new();
+    }
+    let count = count_f as usize;
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let v = (start_idx + i as f64) * step;
+        if !v.is_finite() || v > vis_max + 1e-6 || out.last().copied() == Some(v) {
+            continue;
+        }
+        out.push(v);
+    }
+    out
+}
+
 #[derive(Copy, Clone)]
 pub(crate) struct Viewport {
     pub(crate) x0: f64,
@@ -189,13 +235,35 @@ pub(crate) fn axis_obstacles(ox: f64, oy: f64, axis_px: f64) -> Vec<Obstacle> {
     ]
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BadgeAnchorMark {
+    Dot,
+    None,
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "used directly in unit tests while placed annotations call the parameterized helper"
+    )
+)]
 pub(crate) fn write_leader_pointer(
     svg: &mut String,
     start: PxPoint,
     anchor: PxPoint,
     indent: &str,
 ) {
-    const STOP_SHORT_PX: f64 = 5.5;
+    write_leader_pointer_with_gap(svg, start, anchor, 5.5, indent);
+}
+
+fn write_leader_pointer_with_gap(
+    svg: &mut String,
+    start: PxPoint,
+    anchor: PxPoint,
+    stop_short_px: f64,
+    indent: &str,
+) {
     const CHEVRON_LEN: f64 = 4.8;
     const CHEVRON_HALF_W: f64 = 2.8;
 
@@ -205,7 +273,7 @@ pub(crate) fn write_leader_pointer(
     if dist < 1e-6 {
         return;
     }
-    if dist <= STOP_SHORT_PX + CHEVRON_LEN {
+    if dist <= stop_short_px + CHEVRON_LEN {
         let _ = writeln!(
             svg,
             r##"{indent}<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.1" stroke-linecap="round"/>"##,
@@ -220,8 +288,8 @@ pub(crate) fn write_leader_pointer(
 
     let (ux, uy) = (dx / dist, dy / dist);
     let (px, py) = (-uy, ux);
-    let tip_x = anchor.x - ux * STOP_SHORT_PX;
-    let tip_y = anchor.y - uy * STOP_SHORT_PX;
+    let tip_x = anchor.x - ux * stop_short_px;
+    let tip_y = anchor.y - uy * stop_short_px;
     let base_x = tip_x - ux * CHEVRON_LEN;
     let base_y = tip_y - uy * CHEVRON_LEN;
     let left_x = base_x + px * CHEVRON_HALF_W;
@@ -249,11 +317,31 @@ pub(crate) fn write_placed_annotations(
     tier1_content: Tier1Content,
     indent: &str,
 ) {
+    write_placed_annotations_with_anchor_mark(
+        svg,
+        layout,
+        tier1_content,
+        BadgeAnchorMark::Dot,
+        indent,
+    );
+}
+
+pub(crate) fn write_placed_annotations_with_anchor_mark(
+    svg: &mut String,
+    layout: &LayoutResult,
+    tier1_content: Tier1Content,
+    badge_anchor: BadgeAnchorMark,
+    indent: &str,
+) {
+    let stop_short_px = match badge_anchor {
+        BadgeAnchorMark::Dot => 5.5,
+        BadgeAnchorMark::None => 3.0,
+    };
     // Draw all leader stubs first, then label pills or badges on top.
     for item in &layout.placed {
         if let Some(end) = item.leader_end {
-            write_leader_pointer(svg, end, item.anchor, indent);
-            if item.badge.is_some() {
+            write_leader_pointer_with_gap(svg, end, item.anchor, stop_short_px, indent);
+            if badge_anchor == BadgeAnchorMark::Dot && item.badge.is_some() {
                 let _ = writeln!(
                     svg,
                     r##"{indent}<circle cx="{:.2}" cy="{:.2}" r="2.2" fill="{}"/>"##,

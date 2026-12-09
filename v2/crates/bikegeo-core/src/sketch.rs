@@ -37,6 +37,78 @@ pub enum StyleRole {
     Guide,
     /// Emphasized comparison delta or motion highlight.
     Highlight,
+    /// Softly filled region such as an acceptance oval, target band, or ribbon interior.
+    Region,
+    /// Dashed hollow measurement-uncertainty contour such as 1σ or 2σ ellipses.
+    Uncertainty,
+}
+
+/// Visual style hints attached to a scene or plot layer.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct LayerStyle {
+    /// Optional categorical series index mapped to a palette color by renderers.
+    pub series_index: Option<usize>,
+    opacity: f64,
+    /// Draws outlines dashed (for ghost/reference placements) when `true`.
+    pub dashed: bool,
+}
+
+impl LayerStyle {
+    /// Builds a validated [`LayerStyle`] with opacity in `(0.0, 1.0]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::InvalidInput`] if `opacity` is non-finite or outside `(0.0, 1.0]`.
+    pub fn new(series_index: Option<usize>, opacity: f64, dashed: bool) -> Result<Self, BikeError> {
+        if !opacity.is_finite() || opacity <= 0.0 || opacity > 1.0 {
+            return Err(BikeError::InvalidInput(format!(
+                "layer opacity must be in (0.0, 1.0], got {opacity}"
+            )));
+        }
+        Ok(Self {
+            series_index,
+            opacity,
+            dashed,
+        })
+    }
+
+    /// Solid opaque style assigned to categorical series `series_index`.
+    pub const fn solid(series_index: usize) -> Self {
+        Self {
+            series_index: Some(series_index),
+            opacity: 1.0,
+            dashed: false,
+        }
+    }
+
+    /// Semi-transparent dashed style for ghost/reference placements.
+    pub const fn ghost(series_index: usize) -> Self {
+        Self {
+            series_index: Some(series_index),
+            opacity: 0.55,
+            dashed: true,
+        }
+    }
+
+    /// Neutral full-opacity style with no series color override.
+    pub const fn neutral() -> Self {
+        Self {
+            series_index: None,
+            opacity: 1.0,
+            dashed: false,
+        }
+    }
+
+    /// Returns the validated layer opacity in `(0.0, 1.0]`.
+    pub const fn opacity(self) -> f64 {
+        self.opacity
+    }
+}
+
+impl Default for LayerStyle {
+    fn default() -> Self {
+        Self::neutral()
+    }
 }
 
 /// One 2D drawing primitive in coordinate space `S`.
@@ -84,6 +156,19 @@ pub enum Shape<S> {
         start_angle: Deg,
         /// Signed angular sweep in degrees (positive is counterclockwise).
         sweep_angle: Deg,
+        /// Semantic style role.
+        role: StyleRole,
+    },
+    /// Full ellipse centered at `center`, rotated counterclockwise by `major_axis_angle`.
+    Ellipse {
+        /// Center point in space `S`.
+        center: Point<S>,
+        /// Semi-axis length along `major_axis_angle` in millimeters.
+        semi_major: Mm,
+        /// Semi-axis length perpendicular to `major_axis_angle` in millimeters.
+        semi_minor: Mm,
+        /// Counterclockwise angle of the `semi_major` axis from `+X` in space `S`.
+        major_axis_angle: Deg,
         /// Semantic style role.
         role: StyleRole,
     },
@@ -137,6 +222,21 @@ impl<S> Shape<S> {
                     .turn(tf.pose_in_dst().heading().deg())
                     .deg(),
                 sweep_angle: *sweep_angle,
+                role: *role,
+            },
+            Self::Ellipse {
+                center,
+                semi_major,
+                semi_minor,
+                major_axis_angle,
+                role,
+            } => Shape::Ellipse {
+                center: tf.apply_point(*center),
+                semi_major: *semi_major,
+                semi_minor: *semi_minor,
+                major_axis_angle: Heading::<S>::new(*major_axis_angle)
+                    .turn(tf.pose_in_dst().heading().deg())
+                    .deg(),
                 role: *role,
             },
             Self::Marker { point, label, role } => Shape::Marker {
@@ -352,6 +452,39 @@ mod tests {
             Point::new(Mm::from_const(100.0), Mm::from_const(-50.0))
         );
         assert_eq!(label.as_deref(), Some("BB"));
+
+        let ellipse = Shape::Ellipse {
+            center: Point::new(Mm::from_const(10.0), Mm::ZERO),
+            semi_major: Mm::from_const(15.0),
+            semi_minor: Mm::from_const(10.0),
+            major_axis_angle: Deg::from_const(24.0),
+            role: StyleRole::Region,
+        };
+        let Shape::Ellipse {
+            center,
+            semi_major,
+            semi_minor,
+            major_axis_angle,
+            role,
+        } = ellipse.transform(tf)
+        else {
+            panic!("expected Ellipse");
+        };
+        assert!((center.x().value() - 100.0).abs() < 1e-12);
+        assert!((center.y().value() - (-40.0)).abs() < 1e-12);
+        assert_eq!(semi_major, Mm::from_const(15.0));
+        assert_eq!(semi_minor, Mm::from_const(10.0));
+        assert!((major_axis_angle.value() - 114.0).abs() < 1e-12);
+        assert_eq!(role, StyleRole::Region);
+    }
+
+    #[test]
+    fn layer_style_validates_opacity() {
+        assert!(LayerStyle::new(Some(0), 0.0, false).is_err());
+        assert!(LayerStyle::new(Some(0), -0.5, false).is_err());
+        assert!(LayerStyle::new(Some(0), 1.5, false).is_err());
+        assert!(LayerStyle::new(Some(0), f64::NAN, false).is_err());
+        assert_eq!(LayerStyle::new(Some(1), 0.5, true).unwrap().opacity(), 0.5);
     }
 
     #[test]

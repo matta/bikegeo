@@ -13,22 +13,24 @@
 //! 5. `geometry` (bike world space, [`PlacedPoint`], [`PlacedVector`], and re-exports from `kinematics`)
 //! 6. `features`
 //! 7. `sketch`
-//! 8. `parts`
-//! 9. `assembly` (bike mating and assembly rules on top of `kinematics`)
-//! 10. `reach` (tree-derived exact 2D reachability geometry)
-//! 11. `fit` (spindle-relative fit targets and tree-based inverse kinematics)
-//! 12. `scene`
+//! 8. `plot`
+//! 9. `parts`
+//! 10. `assembly` (bike mating and assembly rules on top of `kinematics`)
+//! 11. `reach` (tree-derived exact 2D reachability geometry)
+//! 12. `fit` (spindle-relative fit targets and tree-based inverse kinematics)
 //! 13. `view`
+//! 14. `comparison`
 
 mod assembly;
+mod comparison;
 mod error;
 mod features;
 mod fit;
 mod geometry;
 mod load_state;
 mod parts;
+mod plot;
 mod reach;
-mod scene;
 mod sketch;
 mod standards;
 mod units;
@@ -39,6 +41,10 @@ pub use assembly::{
     HandlingMetrics, PartLink, RearFramesetParts, assemble_bike, assemble_rear_frameset,
     bike_sketches, build_bike_tree, feature_frame_name, fit_frame, handling_metrics,
     place_on_ground, rear_frameset_sketches, transfer, transfer_vector,
+};
+pub use comparison::{
+    BottomBracketSetting, FitEnvelopeOverlay, ForkReference, FrameEnvelope, SagCurve, SagSample,
+    SagSensitivity, TrialLandmark, TubeSegment, fit_envelope_overlay_view, sag_sensitivity_plot,
 };
 pub use error::BikeError;
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
@@ -69,18 +75,15 @@ pub use parts::{
     seatpost_sketch, stem_features, stem_sketch, upper_headset_features, upper_headset_sketch,
     wheel_features, wheel_sketch,
 };
+pub use plot::{Plot, PlotAxisSpec, PlotLabel, PlotLayer, PlotPoint, PlotShape};
 pub use reach::{
     BrpArcReach, BrpParallelogram, CockpitReach, CockpitStep, FIT_ANGLE_TOLERANCE_DEG,
     FIT_BOUND_TOLERANCE_MM, FIT_OVAL_TOLERANCE, GripOval, MIN_SPACER_STEP,
 };
-pub use scene::{
-    BottomBracketSetting, ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve,
-    SagSample, SagSensitivityScene, TubeSegment,
-};
-pub use sketch::{LinkSketches, PartSketch, Shape, StyleRole};
+pub use sketch::{LayerStyle, LinkSketches, PartSketch, Shape, StyleRole};
 pub use units::{BrpAngle, Deg, Mm, SagPct};
 pub use view::{
-    ExplodeOptions, LayerStyle, PlacementOverlayEntry, Scene, SceneLabel, SceneLayer,
+    ExplodeOptions, PlacementOverlayEntry, Scene, SceneInset, SceneLabel, SceneLayer,
     assembled_view, eccentric_bb_range_overlay, exploded_view, placement_overlay_view,
     static_dynamic_overlay, subtree_view,
 };

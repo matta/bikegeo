@@ -8,12 +8,14 @@ use analysis::{
 };
 use bikegeo_core::{
     BikeError, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
-    Configuration, Deg, FeatureKind, FitGoals, FitTarget, ForkSpec, FrameSpec, HandlebarSpec,
-    Heading, JointValue, LoadState, LowerCupSpec, Mm, Point, SaddleSpec, SeatpostSpec, Steerer,
-    Tree, UpperHeadsetSpec, WheelSpec, handling_metrics, place_on_ground,
+    Configuration, Deg, FeatureKind, FitEnvelopeOverlay, FitGoals, FitTarget, ForkReference,
+    ForkSpec, FrameEnvelope, FrameSpec, HandlebarSpec, Heading, JointValue, LoadState,
+    LowerCupSpec, Mm, Point, SaddleSpec, SagCurve, SagSensitivity, SeatpostSpec, Steerer, Tree,
+    TrialLandmark, UpperHeadsetSpec, WheelSpec, fit_envelope_overlay_view, handling_metrics,
+    place_on_ground, sag_sensitivity_plot,
 };
 use bikegeo_data::{Catalog, RiderFit};
-use bikegeo_svg::{render_overlay_svg, render_sag_sensitivity_svg};
+use bikegeo_svg::{render_plot, render_scene};
 use serde::Serialize;
 
 const SPIKE_SPECS: [(&str, &str, &str, &str, bool); 3] = [
@@ -477,11 +479,11 @@ fn render_svgs(
         let anchor_tubes = if show_tubes {
             let placed =
                 place_on_ground(&trees[0], &neutral_configuration(&trees[0])?, &dynamic_load)?;
-            Some(bikegeo_core::FrameOverlay::tubes_from_placement(&placed)?)
+            Some(FrameEnvelope::tubes_from_placement(&placed)?)
         } else {
             None
         };
-        frame_overlays.push(bikegeo_core::FrameOverlay {
+        frame_overlays.push(FrameEnvelope {
             label: label.to_string(),
             color_index: idx,
             brp_corners: para.corners().map(|v| Point::origin() + v),
@@ -504,7 +506,7 @@ fn render_svgs(
     let p460 = anchor.shift_brp_angle(t460.brp_angle_delta);
     let p455 = anchor.shift_brp_angle(t455.brp_angle_delta);
 
-    let overlay_scene = bikegeo_core::OverlayScene {
+    let overlay = FitEnvelopeOverlay {
         title: format!(
             "BB-Anchored Fit-Envelope Overlay ({}, {})",
             active_trial.label,
@@ -514,12 +516,12 @@ fn render_svgs(
         brp_height,
         frames: frame_overlays,
         landmarks: vec![
-            bikegeo_core::LandmarkMarker {
+            TrialLandmark {
                 label: "460mm balanced".into(),
                 point: Point::origin() + p460.brp_offset(),
                 brp_angle: p460.brp.brp_angle,
             },
-            bikegeo_core::LandmarkMarker {
+            TrialLandmark {
                 label: "455mm trial".into(),
                 point: Point::origin() + p455.brp_offset(),
                 brp_angle: p455.brp.brp_angle,
@@ -539,7 +541,7 @@ fn render_svgs(
     let mut curves = Vec::with_capacity(SAG_SPECS.len());
     for (idx, &(label, frame_id, size)) in SAG_SPECS.iter().enumerate() {
         let frame = catalog.frame(frame_id, size)?;
-        curves.push(bikegeo_core::SagCurve::sweep(
+        curves.push(SagCurve::sweep(
             label,
             idx,
             frame.spec(),
@@ -556,42 +558,46 @@ fn render_svgs(
         )?);
     }
 
-    let sag_scene = bikegeo_core::SagSensitivityScene {
+    let sag = SagSensitivity {
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         load_state: LoadState::Dynamic,
         brp_height,
         a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
+        target_band_label: "Target band 460–455 mm".into(),
         target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
         curves,
         fork_markers: vec![
-            bikegeo_core::ForkMarker {
+            ForkReference {
                 label: "Krampus 483".into(),
                 dynamic_a2c: Mm::from_const(483.0),
             },
-            bikegeo_core::ForkMarker {
+            ForkReference {
                 label: "SID 100 @15% (489.5)".into(),
                 dynamic_a2c: Mm::from_const(489.5),
             },
-            bikegeo_core::ForkMarker {
+            ForkReference {
                 label: "ENVE 492".into(),
                 dynamic_a2c: Mm::from_const(492.0),
             },
-            bikegeo_core::ForkMarker {
+            ForkReference {
                 label: "SID 110 @20% (492.5)".into(),
                 dynamic_a2c: Mm::from_const(492.5),
             },
-            bikegeo_core::ForkMarker {
+            ForkReference {
                 label: "SID 110 @15% (498.0)".into(),
                 dynamic_a2c: Mm::from_const(498.0),
             },
         ],
     };
 
+    let overlay_scene = fit_envelope_overlay_view(&overlay)?;
+    let sag_plot = sag_sensitivity_plot(&sag)?;
+
     std::fs::create_dir_all(out_dir)?;
     let overlay_path = out_dir.join("bb_fit_envelope_overlay.svg");
     let sag_path = out_dir.join("fork_a2c_sag_sensitivity.svg");
-    std::fs::write(&overlay_path, render_overlay_svg(&overlay_scene))?;
-    std::fs::write(&sag_path, render_sag_sensitivity_svg(&sag_scene))?;
+    std::fs::write(&overlay_path, render_scene(&overlay_scene))?;
+    std::fs::write(&sag_path, render_plot(&sag_plot))?;
     Ok((overlay_path, sag_path))
 }
 
