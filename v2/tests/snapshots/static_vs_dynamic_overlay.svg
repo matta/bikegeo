@@ -181,8 +181,8 @@
   <text x="50.00" y="405.60" text-anchor="end" font-size="10" fill="#6b7280">0</text>
   <text x="50.00" y="246.47" text-anchor="end" font-size="10" fill="#6b7280">500</text>
   <text x="50.00" y="87.34" text-anchor="end" font-size="10" fill="#6b7280">1000</text>
-  <rect x="56.00" y="621.00" width="12" height="10" fill="#004488" fill-opacity="0.17" stroke="#004488" stroke-width="1.4" stroke-dasharray="3 2"/>
-  <text x="73.00" y="630.00" font-size="11" fill="#1f2937">Static (unloaded)</text>
-  <rect x="205.60" y="621.00" width="12" height="10" fill="#b84a00" fill-opacity="0.30" stroke="#b84a00" stroke-width="1.4"/>
-  <text x="222.60" y="630.00" font-size="11" fill="#1f2937">Dynamic (seated sag)</text>
+  <rect x="56.00" y="621.00" width="14" height="10" fill="#004488" fill-opacity="0.14" stroke="#004488" stroke-width="1.80" stroke-opacity="0.55" stroke-dasharray="6 4"/>
+  <text x="78.00" y="630.00" font-size="11" fill="#1f2937">Static (unloaded)</text>
+  <rect x="209.60" y="621.00" width="14" height="10" fill="#b84a00" fill-opacity="0.25" stroke="#b84a00" stroke-width="1.80"/>
+  <text x="231.60" y="630.00" font-size="11" fill="#1f2937">Dynamic (seated sag)</text>
 </svg>

@@ -40,6 +40,44 @@ pub struct SceneLayer {
     pub labels: Vec<SceneLabel>,
 }
 
+/// Validated axis-aligned bounding box in [`World`] with `min.x() < max.x()`
+/// and `min.y() < max.y()`.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct WorldBounds {
+    min: Point<World>,
+    max: Point<World>,
+}
+
+impl WorldBounds {
+    /// Builds validated [`WorldBounds`] requiring strictly positive width and height.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::InvalidInput`] if `min.x() >= max.x()` or `min.y() >= max.y()`.
+    pub fn new(min: Point<World>, max: Point<World>) -> Result<Self, BikeError> {
+        if min.x() >= max.x() || min.y() >= max.y() {
+            return Err(BikeError::InvalidInput(format!(
+                "world bounds must satisfy min < max on both axes, got ({}, {})..({}, {})",
+                min.x(),
+                min.y(),
+                max.x(),
+                max.y()
+            )));
+        }
+        Ok(Self { min, max })
+    }
+
+    /// Lower-left corner `(min_x, min_y)` in [`World`].
+    pub const fn min(self) -> Point<World> {
+        self.min
+    }
+
+    /// Upper-right corner `(max_x, max_y)` in [`World`].
+    pub const fn max(self) -> Point<World> {
+        self.max
+    }
+}
+
 /// Zoomed viewport camera over the enclosing [`Scene`]'s layers, with optional
 /// detail labels shown inside the zoomed region.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,7 +85,7 @@ pub struct SceneInset {
     /// Heading displayed at the top of the zoomed panel.
     pub title: String,
     /// Explicit world-space `(min, max)` window for the inset camera.
-    pub bounds: (Point<World>, Point<World>),
+    pub bounds: WorldBounds,
     /// Additional world-space labels shown inside the zoomed inset.
     pub labels: Vec<SceneLabel>,
 }
@@ -62,7 +100,7 @@ pub struct Scene {
     /// Ordered layers drawn back-to-front.
     pub layers: Vec<SceneLayer>,
     /// Optional explicit world-space `(min, max)` framing bounds for the main panel.
-    pub view_bounds: Option<(Point<World>, Point<World>)>,
+    pub view_bounds: Option<WorldBounds>,
     /// Optional zoomed inset camera rendered alongside the main view.
     pub inset: Option<SceneInset>,
 }
@@ -998,6 +1036,32 @@ impl BoundsAcc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn world_bounds_validates_strictly_ordered_corners() {
+        let min = Point::new(Mm::from_const(-10.0), Mm::from_const(5.0));
+        let max = Point::new(Mm::from_const(20.0), Mm::from_const(30.0));
+        let valid = WorldBounds::new(min, max).unwrap();
+        assert_eq!(valid.min(), min);
+        assert_eq!(valid.max(), max);
+
+        assert!(matches!(
+            WorldBounds::new(max, min),
+            Err(BikeError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            WorldBounds::new(min, Point::new(min.x(), max.y())),
+            Err(BikeError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            WorldBounds::new(min, Point::new(max.x(), min.y())),
+            Err(BikeError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            WorldBounds::new(min, min),
+            Err(BikeError::InvalidInput(_))
+        ));
+    }
 
     #[test]
     fn scene_bounds_covers_rotated_ellipses() {

@@ -140,7 +140,6 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
             rider_fit.grip_oval,
         )
         .unwrap();
-        let brp_arc = brp.intersect_height(brp_height);
         let stem_segments = cockpit
             .stem_segments()
             .into_iter()
@@ -167,7 +166,6 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
             label: label.to_string(),
             color_index: idx,
             brp_corners: brp.corners().map(|v| Point::origin() + v),
-            brp_arc,
             stem_segments,
             anchor_tubes,
         });

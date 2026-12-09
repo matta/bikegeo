@@ -65,12 +65,12 @@
   <text x="50.00" y="557.91" text-anchor="end" font-size="10" fill="#6b7280">0</text>
   <text x="50.00" y="348.60" text-anchor="end" font-size="10" fill="#6b7280">200</text>
   <text x="50.00" y="139.29" text-anchor="end" font-size="10" fill="#6b7280">400</text>
-  <rect x="56.00" y="621.00" width="12" height="10" fill="#004488" fill-opacity="0.30" stroke="#004488" stroke-width="1.4"/>
-  <text x="73.00" y="630.00" font-size="11" fill="#1f2937">seatpost_shaft</text>
-  <rect x="185.20" y="621.00" width="12" height="10" fill="#b84a00" fill-opacity="0.30" stroke="#b84a00" stroke-width="1.4"/>
-  <text x="202.20" y="630.00" font-size="11" fill="#1f2937">seatpost_cradle</text>
-  <rect x="321.20" y="621.00" width="12" height="10" fill="#008060" fill-opacity="0.30" stroke="#008060" stroke-width="1.4"/>
-  <text x="338.20" y="630.00" font-size="11" fill="#1f2937">clamp_head</text>
-  <rect x="423.20" y="621.00" width="12" height="10" fill="#992266" fill-opacity="0.30" stroke="#992266" stroke-width="1.4"/>
-  <text x="440.20" y="630.00" font-size="11" fill="#1f2937">saddle</text>
+  <rect x="56.00" y="621.00" width="14" height="10" fill="#004488" fill-opacity="0.25" stroke="#004488" stroke-width="1.80"/>
+  <text x="78.00" y="630.00" font-size="11" fill="#1f2937">seatpost_shaft</text>
+  <rect x="189.20" y="621.00" width="14" height="10" fill="#b84a00" fill-opacity="0.25" stroke="#b84a00" stroke-width="1.80"/>
+  <text x="211.20" y="630.00" font-size="11" fill="#1f2937">seatpost_cradle</text>
+  <rect x="329.20" y="621.00" width="14" height="10" fill="#008060" fill-opacity="0.25" stroke="#008060" stroke-width="1.80"/>
+  <text x="351.20" y="630.00" font-size="11" fill="#1f2937">clamp_head</text>
+  <line x1="435.20" y1="626.00" x2="451.20" y2="626.00" stroke="#992266" stroke-width="2.00"/>
+  <text x="457.20" y="630.00" font-size="11" fill="#1f2937">saddle</text>
 </svg>

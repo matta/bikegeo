@@ -16,7 +16,7 @@ use crate::plot::{Plot, PlotAxisSpec, PlotLabel, PlotLayer, PlotPoint, PlotShape
 use crate::reach::{BrpArcReach, BrpParallelogram, GripOval};
 use crate::sketch::{LayerStyle, Shape, StyleRole};
 use crate::units::{BrpAngle, Deg, Mm};
-use crate::view::{Scene, SceneInset, SceneLabel, SceneLayer};
+use crate::view::{Scene, SceneInset, SceneLabel, SceneLayer, WorldBounds};
 
 /// Line segment connecting two frame/fork landmarks in [`World`].
 pub type TubeSegment = (Point<World>, Point<World>);
@@ -44,8 +44,6 @@ pub struct FrameEnvelope {
     pub color_index: usize,
     /// Four ordered vertices of the reachable BRP parallelogram in [`World`].
     pub brp_corners: [Point<World>; 4],
-    /// Constant-height BRP arc reachability interval across this envelope.
-    pub brp_arc: BrpArcReach,
     /// Achievable hand-grip segments across catalog stems and spacer stacks.
     pub stem_segments: Vec<TubeSegment>,
     /// Optional reference frame/fork tube silhouette segments.
@@ -471,7 +469,7 @@ pub fn fit_envelope_overlay_view(overlay: &FitEnvelopeOverlay) -> Result<Scene, 
         zoom_max_y = zoom_max_y.max(lm.point.y().value());
     }
     let zoom_pad = 24.0;
-    let inset_bounds = (
+    let inset_bounds = WorldBounds::new(
         Point::new(
             Mm::try_new(zoom_min_x - zoom_pad)?,
             Mm::try_new(zoom_min_y - zoom_pad)?,
@@ -480,7 +478,7 @@ pub fn fit_envelope_overlay_view(overlay: &FitEnvelopeOverlay) -> Result<Scene, 
             Mm::try_new(zoom_max_x + zoom_pad)?,
             Mm::try_new(zoom_max_y + zoom_pad)?,
         ),
-    );
+    )?;
     let inset_labels = overlay
         .landmarks
         .iter()
@@ -492,10 +490,10 @@ pub fn fit_envelope_overlay_view(overlay: &FitEnvelopeOverlay) -> Result<Scene, 
         .collect();
 
     let mut scene = Scene::new(overlay.title.clone(), subtitle, layers);
-    scene.view_bounds = Some((
+    scene.view_bounds = Some(WorldBounds::new(
         Point::new(Mm::from_const(-520.0), Mm::from_const(-40.0)),
         Point::new(Mm::from_const(780.0), Mm::from_const(860.0)),
-    ));
+    )?);
     scene.inset = Some(SceneInset {
         title: "Zoomed BRP Parallelograms, Arc & Trial Landmarks".into(),
         bounds: inset_bounds,
@@ -547,11 +545,12 @@ pub fn sag_sensitivity_plot(sensitivity: &SagSensitivity) -> Result<Plot, BikeEr
     let y_min = (min_sa - 0.35).floor();
     let y_max = (max_sa + 0.35).ceil();
 
+    let a2c_span = max_a2c - min_a2c;
     let x_axis = PlotAxisSpec {
         label: "Dynamic Fork Axle-to-Crown (mm)".into(),
         unit_suffix: String::new(),
         bounds: Some((min_a2c, max_a2c)),
-        tick_step: Some(5.0),
+        tick_step: (a2c_span >= 10.0).then_some(5.0),
     };
     let y_axis = PlotAxisSpec {
         label: "BRP Angle (° · slacker ↓ / steeper ↑)".into(),
@@ -593,7 +592,7 @@ pub fn sag_sensitivity_plot(sensitivity: &SagSensitivity) -> Result<Plot, BikeEr
             },
         ],
         labels: vec![PlotLabel {
-            point: PlotPoint::new(max_a2c - 1.5, band_hi)?,
+            point: PlotPoint::new(max_a2c - a2c_span * 0.0375, band_hi)?,
             text: format!(
                 "{} ({band_lo:.2}°–{band_hi:.2}°)",
                 sensitivity.target_band_label
@@ -638,6 +637,47 @@ pub fn sag_sensitivity_plot(sensitivity: &SagSensitivity) -> Result<Plot, BikeEr
 
     for (idx, curve) in sensitivity.curves.iter().enumerate() {
         if curve.samples.is_empty() {
+            continue;
+        }
+        if curve.samples.len() == 1 {
+            let sample = curve.samples[0];
+            let x = sample.dynamic_a2c.value();
+            let lo = sample.min_brp_angle.value();
+            let hi = sample.max_brp_angle.value();
+            let top_pt = PlotPoint::new(x, hi)?;
+            let bot_pt = PlotPoint::new(x, lo)?;
+            let shapes = if (hi - lo).abs() > 1e-12 {
+                vec![
+                    PlotShape::Segment {
+                        start: bot_pt,
+                        end: top_pt,
+                        role: StyleRole::PrimaryOutline,
+                    },
+                    PlotShape::Marker {
+                        point: top_pt,
+                        label: None,
+                        role: StyleRole::PrimaryOutline,
+                    },
+                    PlotShape::Marker {
+                        point: bot_pt,
+                        label: None,
+                        role: StyleRole::PrimaryOutline,
+                    },
+                ]
+            } else {
+                vec![PlotShape::Marker {
+                    point: top_pt,
+                    label: None,
+                    role: StyleRole::PrimaryOutline,
+                }]
+            };
+            layers.push(PlotLayer {
+                name: format!("curve_{idx}"),
+                legend_label: Some(curve.label.clone()),
+                style: LayerStyle::solid(curve.color_index),
+                shapes,
+                labels: Vec::new(),
+            });
             continue;
         }
         let mut top_pts = Vec::with_capacity(curve.samples.len());
@@ -747,10 +787,6 @@ mod tests {
                     Point::new(Mm::from_const(-210.0), Mm::from_const(745.0)),
                     Point::new(Mm::from_const(-240.0), Mm::from_const(740.0)),
                 ],
-                brp_arc: BrpArcReach::InRange {
-                    min_brp_angle: BrpAngle::from_const(73.0),
-                    max_brp_angle: BrpAngle::from_const(74.5),
-                },
                 stem_segments: vec![(
                     Point::new(Mm::from_const(400.0), Mm::from_const(710.0)),
                     Point::new(Mm::from_const(390.0), Mm::from_const(740.0)),
@@ -876,8 +912,8 @@ mod tests {
         assert!(scene.view_bounds.is_some());
         let inset = scene.inset.as_ref().unwrap();
         assert_eq!(inset.labels.len(), 1);
-        assert!(inset.bounds.0.x().value() < -240.0);
-        assert!(inset.bounds.1.x().value() > -200.0);
+        assert!(inset.bounds.min().x().value() < -240.0);
+        assert!(inset.bounds.max().x().value() > -200.0);
         assert_eq!(
             scene
                 .layers
@@ -990,6 +1026,49 @@ mod tests {
         assert!(matches!(
             sag_sensitivity_plot(&bad),
             Err(BikeError::InvalidInput(_))
+        ));
+    }
+
+    #[test]
+    fn sag_sensitivity_plot_keeps_narrow_target_label_inside_bounds_and_draws_single_samples() {
+        let sag = SagSensitivity {
+            title: "Narrow + Single Sample".into(),
+            load_state: LoadState::Dynamic,
+            brp_height: Mm::from_const(754.1),
+            a2c_range: (Mm::from_const(490.0), Mm::from_const(490.5)),
+            target_band_label: "Target".into(),
+            target_angle_band: (BrpAngle::from_const(73.33), BrpAngle::from_const(73.71)),
+            curves: vec![SagCurve {
+                label: "Single Point".into(),
+                color_index: 0,
+                samples: vec![SagSample {
+                    dynamic_a2c: Mm::from_const(490.25),
+                    min_brp_angle: BrpAngle::from_const(73.1),
+                    max_brp_angle: BrpAngle::from_const(74.2),
+                }],
+            }],
+            fork_markers: Vec::new(),
+        };
+
+        let plot = sag_sensitivity_plot(&sag).unwrap();
+        assert_eq!(plot.x_axis.tick_step, None);
+        let band_layer = plot
+            .layers
+            .iter()
+            .find(|l| l.name == "target_band")
+            .unwrap();
+        let label_x = band_layer.labels[0].point.x();
+        assert!(
+            label_x > 490.0 && label_x < 490.5,
+            "expected target_band label inside (490.0, 490.5), got {label_x}"
+        );
+
+        let curve_layer = plot.layers.iter().find(|l| l.name == "curve_0").unwrap();
+        assert_eq!(curve_layer.legend_label.as_deref(), Some("Single Point"));
+        assert!(matches!(
+            curve_layer.shapes.first(),
+            Some(PlotShape::Segment { start, end, role: StyleRole::PrimaryOutline })
+                if (start.x() - 490.25).abs() < 1e-12 && (end.x() - 490.25).abs() < 1e-12
         ));
     }
 }

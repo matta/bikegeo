@@ -54,8 +54,9 @@ pub(crate) fn grid_ticks(vis_min: f64, vis_max: f64, step: f64) -> Vec<f64> {
     {
         return Vec::new();
     }
-    let start_idx = (vis_min / step).ceil();
-    let end_idx = ((vis_max + 1e-6) / step).floor();
+    let tol = step * 1e-9;
+    let start_idx = ((vis_min - tol) / step).ceil() + 0.0;
+    let end_idx = ((vis_max + tol) / step).floor() + 0.0;
     if !start_idx.is_finite() || !end_idx.is_finite() || end_idx < start_idx {
         return Vec::new();
     }
@@ -67,7 +68,7 @@ pub(crate) fn grid_ticks(vis_min: f64, vis_max: f64, step: f64) -> Vec<f64> {
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let v = (start_idx + i as f64) * step;
-        if !v.is_finite() || v > vis_max + 1e-6 || out.last().copied() == Some(v) {
+        if !v.is_finite() || v > vis_max + tol || out.last().copied() == Some(v) {
             continue;
         }
         out.push(v);
@@ -239,22 +240,6 @@ pub(crate) fn axis_obstacles(ox: f64, oy: f64, axis_px: f64) -> Vec<Obstacle> {
 pub(crate) enum BadgeAnchorMark {
     Dot,
     None,
-}
-
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "used directly in unit tests while placed annotations call the parameterized helper"
-    )
-)]
-pub(crate) fn write_leader_pointer(
-    svg: &mut String,
-    start: PxPoint,
-    anchor: PxPoint,
-    indent: &str,
-) {
-    write_leader_pointer_with_gap(svg, start, anchor, 5.5, indent);
 }
 
 fn write_leader_pointer_with_gap(
@@ -515,14 +500,16 @@ pub(crate) fn write_badge_key(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn leader_pointer_stops_short_with_open_chevron_and_guards_short_segments() {
-        use super::{PxPoint, write_leader_pointer};
         let mut normal = String::new();
-        write_leader_pointer(
+        write_leader_pointer_with_gap(
             &mut normal,
             PxPoint::new(100.0, 100.0),
             PxPoint::new(130.0, 100.0),
+            5.5,
             "  ",
         );
         assert!(normal.contains(r#"x1="100.00" y1="100.00" x2="124.50" y2="100.00""#));
@@ -531,22 +518,80 @@ mod tests {
         ));
 
         let mut short = String::new();
-        write_leader_pointer(
+        write_leader_pointer_with_gap(
             &mut short,
             PxPoint::new(100.0, 100.0),
             PxPoint::new(108.0, 100.0),
+            5.5,
             "  ",
         );
         assert!(short.contains(r#"<line x1="100.00" y1="100.00" x2="108.00" y2="100.00""#));
         assert!(!short.contains("<polyline"));
 
         let mut zero = String::new();
-        write_leader_pointer(
+        write_leader_pointer_with_gap(
             &mut zero,
             PxPoint::new(100.0, 100.0),
             PxPoint::new(100.0, 100.0),
+            5.5,
             "  ",
         );
         assert!(zero.is_empty());
+    }
+
+    #[test]
+    fn grid_ticks_respects_fine_scale_bounds_without_overshoot() {
+        let t1 = grid_ticks(0.0, 3.5e-6, 1e-6);
+        assert_eq!(t1.len(), 4);
+        assert!(t1.iter().all(|v| (0.0..=3.5e-6 + 1e-15).contains(v)));
+        assert!((t1[3] - 3e-6).abs() < 1e-18);
+
+        let t2 = grid_ticks(0.0, 3e-6, 5e-7);
+        assert_eq!(t2.len(), 7);
+        assert!(t2.iter().all(|v| (0.0..=3e-6 + 1e-15).contains(v)));
+        assert!((t2[6] - 3e-6).abs() < 1e-18);
+    }
+
+    #[test]
+    fn badge_anchor_mark_controls_dot_and_leader_stop_gap() {
+        use crate::label_layout::{LayoutTier, PlacedAnnotation, PxRect};
+        let result = LayoutResult {
+            tier: LayoutTier::LetterBadges,
+            placed: vec![PlacedAnnotation {
+                index: 0,
+                badge: Some("A".into()),
+                anchor: PxPoint::new(130.0, 100.0),
+                box_rect: PxRect::from_center_size(PxPoint::new(90.0, 100.0), 18.0, 18.0),
+                leader_end: Some(PxPoint::new(100.0, 100.0)),
+                title: "Item".into(),
+                detail: None,
+                color: colors::INK_PRIMARY,
+            }],
+            overlap_count: 0,
+            leader_box_overlaps: 0,
+            leader_crossings: 0,
+        };
+
+        let mut with_dot = String::new();
+        write_placed_annotations_with_anchor_mark(
+            &mut with_dot,
+            &result,
+            Tier1Content::TitleOnly,
+            BadgeAnchorMark::Dot,
+            "  ",
+        );
+        assert!(with_dot.contains(r#"r="2.2""#));
+        assert!(with_dot.contains(r#"x2="124.50" y2="100.00""#));
+
+        let mut no_dot = String::new();
+        write_placed_annotations_with_anchor_mark(
+            &mut no_dot,
+            &result,
+            Tier1Content::TitleOnly,
+            BadgeAnchorMark::None,
+            "  ",
+        );
+        assert!(!no_dot.contains(r#"r="2.2""#));
+        assert!(no_dot.contains(r#"x2="127.00" y2="100.00""#));
     }
 }

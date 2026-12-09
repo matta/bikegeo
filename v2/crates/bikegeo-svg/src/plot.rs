@@ -128,15 +128,25 @@ fn resolve_axis_bounds(explicit: Option<(f64, f64)>, data_min: f64, data_max: f6
     }
 }
 
+fn decimal_places_for_step(step: f64) -> usize {
+    if !step.is_finite() || step <= 0.0 {
+        return 2;
+    }
+    for decimals in 0..=8_usize {
+        let factor = 10.0_f64.powi(decimals as i32);
+        let scaled = step * factor;
+        let rounded = scaled.round();
+        if rounded >= 1.0 && (scaled - rounded).abs() <= 1e-6 * scaled.abs().max(1.0) {
+            return decimals;
+        }
+    }
+    ((-step.log10()).ceil().max(0.0) as usize).min(12)
+}
+
 fn format_tick(val: f64, step: f64, unit_suffix: &str) -> String {
     let v = normalize_zero(val);
-    if (step - step.round()).abs() < 1e-6 {
-        format!("{v:.0}{unit_suffix}")
-    } else if (step * 10.0 - (step * 10.0).round()).abs() < 1e-6 {
-        format!("{v:.1}{unit_suffix}")
-    } else {
-        format!("{v:.2}{unit_suffix}")
-    }
+    let decimals = decimal_places_for_step(step);
+    format!("{v:.decimals$}{unit_suffix}")
 }
 
 fn collect_plot_obstacles(plot: &Plot, vp: &PlotViewport) -> Vec<Obstacle> {
@@ -242,7 +252,7 @@ pub fn render_plot(plot: &Plot) -> String {
 pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
     const FULL_WIDTH: f64 = 960.0;
     const KEY_WIDTH: f64 = 1000.0;
-    const HEIGHT: f64 = 560.0;
+    const BASE_HEIGHT: f64 = 560.0;
     const PLOT_X0: f64 = 84.0;
     const PLOT_Y0: f64 = 76.0;
     const FULL_PLOT_W: f64 = 820.0;
@@ -310,14 +320,38 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
     let x_ticks = grid_ticks(x_min, x_max, x_step);
     let y_ticks = grid_ticks(y_min, y_max, y_step);
 
+    let mut legend_items: Vec<(f64, f64, &bikegeo_core::PlotLayer)> = Vec::new();
+    let mut legend_x = PLOT_X0;
+    let mut legend_y = 532.0;
+    let max_legend_x = width - 40.0;
+    let mut max_legend_y = 532.0_f64;
+    for layer in &plot.layers {
+        let Some(label) = layer.legend_label.as_deref() else {
+            continue;
+        };
+        let item_w = 34.0 + (label.chars().count() as f64) * 6.8;
+        if legend_x + item_w > max_legend_x && legend_x > PLOT_X0 {
+            legend_x = PLOT_X0;
+            legend_y += 18.0;
+        }
+        legend_items.push((legend_x, legend_y, layer));
+        max_legend_y = max_legend_y.max(legend_y);
+        legend_x += item_w;
+    }
+    let height = if legend_items.is_empty() {
+        BASE_HEIGHT
+    } else {
+        BASE_HEIGHT.max(max_legend_y + 24.0)
+    };
+
     let mut svg = String::with_capacity(12_288);
     let _ = writeln!(
         svg,
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{HEIGHT}" viewBox="0 0 {width} {HEIGHT}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">"##
     );
     let _ = writeln!(
         svg,
-        r##"  <rect width="{width}" height="{HEIGHT}" fill="{}"/>"##,
+        r##"  <rect width="{width}" height="{height}" fill="{}"/>"##,
         colors::CANVAS_BG
     );
     let _ = writeln!(
@@ -408,7 +442,7 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
                     );
                 }
                 PlotShape::Polygon { points, role } if points.len() >= 3 => {
-                    let (color, width, opacity, _) = plot_stroke(*role, layer.style);
+                    let (color, width, opacity, dash) = plot_stroke(*role, layer.style);
                     let fill_opacity = if *role == StyleRole::Region {
                         let base = if layer.style.series_index.is_some() {
                             0.18
@@ -419,11 +453,19 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
                     } else {
                         (0.18 * opacity).clamp(0.03, 0.30)
                     };
-                    let stroke_attr = if width > 0.0 {
-                        format!(r##" stroke="{color}" stroke-width="{width:.2}""##)
-                    } else {
-                        String::new()
-                    };
+                    let mut stroke_attr = String::new();
+                    if width > 0.0 {
+                        let _ = write!(
+                            stroke_attr,
+                            r##" stroke="{color}" stroke-width="{width:.2}""##
+                        );
+                        if opacity < 0.999 {
+                            let _ = write!(stroke_attr, r##" stroke-opacity="{opacity:.2}""##);
+                        }
+                        if let Some(d) = dash {
+                            let _ = write!(stroke_attr, r##" stroke-dasharray="{d}""##);
+                        }
+                    }
                     let pts: Vec<String> = points
                         .iter()
                         .map(|&p| {
@@ -532,18 +574,10 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
     );
 
     // Bottom legend
-    let mut legend_x = PLOT_X0;
-    let mut legend_y = 532.0;
-    let max_legend_x = width - 40.0;
-    for layer in &plot.layers {
+    for (lx, ly, layer) in legend_items {
         let Some(label) = layer.legend_label.as_deref() else {
             continue;
         };
-        let item_w = 34.0 + (label.chars().count() as f64) * 6.8;
-        if legend_x + item_w > max_legend_x && legend_x > PLOT_X0 {
-            legend_x = PLOT_X0;
-            legend_y += 18.0;
-        }
         let color = layer
             .style
             .series_index
@@ -551,17 +585,16 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
             .unwrap_or(colors::INK_PRIMARY);
         let _ = writeln!(
             svg,
-            r##"  <rect x="{legend_x:.2}" y="{:.2}" width="14" height="10" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="1.8"/>"##,
-            legend_y - 9.0
+            r##"  <rect x="{lx:.2}" y="{:.2}" width="14" height="10" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="1.8"/>"##,
+            ly - 9.0
         );
         let _ = writeln!(
             svg,
-            r##"  <text x="{:.2}" y="{legend_y:.2}" font-size="11" fill="{}">{}</text>"##,
-            legend_x + 20.0,
+            r##"  <text x="{:.2}" y="{ly:.2}" font-size="11" fill="{}">{}</text>"##,
+            lx + 20.0,
             colors::INK_BODY,
             escape_xml(label)
         );
-        legend_x += item_w;
     }
 
     let _ = writeln!(svg, "</svg>");
@@ -723,5 +756,128 @@ mod tests {
         assert!(svg.trim_end().ends_with("</svg>"));
         assert!(!svg.contains("NaN"));
         assert!(!svg.contains("inf"));
+    }
+
+    #[test]
+    fn render_plot_formats_fine_scale_ticks_distinctly_without_overshoot() {
+        let fine = Plot::new(
+            "Fine",
+            "0.005 step",
+            PlotAxisSpec {
+                label: "X".into(),
+                unit_suffix: String::new(),
+                bounds: Some((0.0, 0.03)),
+                tick_step: Some(0.005),
+            },
+            PlotAxisSpec {
+                label: "Y".into(),
+                unit_suffix: String::new(),
+                bounds: Some((0.0, 3.5e-6)),
+                tick_step: Some(1e-6),
+            },
+            vec![PlotLayer {
+                name: "pts".into(),
+                legend_label: None,
+                style: LayerStyle::neutral(),
+                shapes: vec![PlotShape::Marker {
+                    point: PlotPoint::new(0.015, 2e-6).unwrap(),
+                    label: None,
+                    role: StyleRole::Landmark,
+                }],
+                labels: Vec::new(),
+            }],
+        )
+        .unwrap();
+
+        let svg = render_plot(&fine);
+        assert!(svg.contains(">0.000<"));
+        assert!(svg.contains(">0.005<"));
+        assert!(svg.contains(">0.015<"));
+        assert!(svg.contains(">0.030<"));
+        assert!(svg.contains(">0.000000<"));
+        assert!(svg.contains(">0.000003<"));
+        assert!(!svg.contains(">0.000004<"));
+    }
+
+    #[test]
+    fn render_plot_grows_height_for_wrapping_legend_and_preserves_ghost_polygon_stroke() {
+        let mut layers = Vec::new();
+        for i in 0..6 {
+            layers.push(PlotLayer {
+                name: format!("series_{i}"),
+                legend_label: Some(format!("Long Frame Comparison Label Number {i:02}")),
+                style: if i == 0 {
+                    LayerStyle::ghost(0)
+                } else {
+                    LayerStyle::solid(i)
+                },
+                shapes: vec![PlotShape::Polygon {
+                    points: vec![
+                        PlotPoint::new(1.0 + i as f64, 1.0).unwrap(),
+                        PlotPoint::new(2.0 + i as f64, 1.0).unwrap(),
+                        PlotPoint::new(1.5 + i as f64, 2.0).unwrap(),
+                    ],
+                    role: StyleRole::PrimaryOutline,
+                }],
+                labels: Vec::new(),
+            });
+        }
+        let plot = Plot::new(
+            "Wrapped Legend",
+            "height growth + ghost polygon",
+            PlotAxisSpec {
+                label: "X".into(),
+                unit_suffix: String::new(),
+                bounds: Some((0.0, 10.0)),
+                tick_step: Some(2.0),
+            },
+            PlotAxisSpec {
+                label: "Y".into(),
+                unit_suffix: String::new(),
+                bounds: Some((0.0, 3.0)),
+                tick_step: Some(1.0),
+            },
+            layers,
+        )
+        .unwrap();
+
+        let (svg, report) = render_plot_with_layout(&plot);
+        assert_eq!(report.overlap_count, 0);
+        // Ghost PrimaryOutline polygon must retain opacity and dashed stroke.
+        assert!(svg.contains(r#"stroke-opacity="0.55" stroke-dasharray="6 4""#));
+        // Six 40-char legend entries wrap to 3 rows (y=532, 550, 568) -> height > 560.
+        assert!(svg.contains(r#"height="592""#));
+        assert!(svg.contains(r#"y="568.00""#));
+    }
+
+    #[test]
+    fn render_plot_handles_narrow_sag_sensitivity_without_degrading() {
+        use bikegeo_core::{
+            BrpAngle, LoadState, Mm, SagCurve, SagSample, SagSensitivity, sag_sensitivity_plot,
+        };
+        let sag = SagSensitivity {
+            title: "Narrow Range".into(),
+            load_state: LoadState::Dynamic,
+            brp_height: Mm::from_const(754.1),
+            a2c_range: (Mm::from_const(490.0), Mm::from_const(490.5)),
+            target_band_label: "Target band".into(),
+            target_angle_band: (BrpAngle::from_const(73.33), BrpAngle::from_const(73.71)),
+            curves: vec![SagCurve {
+                label: "Single".into(),
+                color_index: 0,
+                samples: vec![SagSample {
+                    dynamic_a2c: Mm::from_const(490.25),
+                    min_brp_angle: BrpAngle::from_const(73.1),
+                    max_brp_angle: BrpAngle::from_const(74.2),
+                }],
+            }],
+            fork_markers: Vec::new(),
+        };
+        let plot = sag_sensitivity_plot(&sag).unwrap();
+        let (svg, report) = render_plot_with_layout(&plot);
+        assert_eq!(report.overlap_count, 0);
+        assert_eq!(report.leader_box_overlaps, 0);
+        assert_ne!(report.tier, LayoutTier::DegradedBackstop);
+        assert!(svg.contains("Target band (73.33°–73.71°)"));
     }
 }

@@ -470,7 +470,6 @@ fn render_svgs(
             catalog.defaults.spacer_step,
             rider_fit.grip_oval,
         )?;
-        let brp_arc = para.intersect_height(brp_height);
         let stem_segments = cockpit
             .stem_segments()
             .into_iter()
@@ -487,7 +486,6 @@ fn render_svgs(
             label: label.to_string(),
             color_index: idx,
             brp_corners: para.corners().map(|v| Point::origin() + v),
-            brp_arc,
             stem_segments,
             anchor_tubes,
         });
