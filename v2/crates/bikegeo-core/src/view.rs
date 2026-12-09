@@ -3,8 +3,11 @@
 //! [`Scene`] and its layers are plain, serialization-friendly world-space
 //! drawing values decoupled from any particular chart layout or SVG renderer.
 
+use std::collections::{BTreeMap, VecDeque};
+
 use crate::assembly::GroundPlacement;
 use crate::error::BikeError;
+use crate::features::FeatureKind;
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
 use crate::sketch::{LinkSketches, Shape, StyleRole};
 use crate::units::{Deg, Mm};
@@ -355,6 +358,215 @@ pub fn subtree_view<Data>(
     Ok(Scene::new(title, subtitle, layers))
 }
 
+/// Separation settings for [`exploded_view`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExplodeOptions {
+    separation: Mm,
+    joint_directions: BTreeMap<String, Heading<World>>,
+}
+
+impl ExplodeOptions {
+    /// Creates [`ExplodeOptions`] with uniform per-joint separation in millimeters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::InvalidInput`] if `separation` is negative.
+    pub fn new(separation: Mm) -> Result<Self, BikeError> {
+        if separation < Mm::ZERO {
+            return Err(BikeError::InvalidInput(format!(
+                "explode separation must be non-negative, got {separation}"
+            )));
+        }
+        Ok(Self {
+            separation,
+            joint_directions: BTreeMap::new(),
+        })
+    }
+
+    /// Overrides the world-space separation direction used for `joint_name`.
+    #[must_use]
+    pub fn with_joint_direction(
+        mut self,
+        joint_name: impl Into<String>,
+        heading: Heading<World>,
+    ) -> Self {
+        self.joint_directions.insert(joint_name.into(), heading);
+        self
+    }
+
+    /// Returns the per-joint separation distance in millimeters.
+    pub const fn separation(&self) -> Mm {
+        self.separation
+    }
+
+    /// Returns any explicit per-joint separation direction overrides.
+    pub fn joint_directions(&self) -> &BTreeMap<String, Heading<World>> {
+        &self.joint_directions
+    }
+}
+
+impl Default for ExplodeOptions {
+    fn default() -> Self {
+        Self {
+            separation: Mm::from_const(60.0),
+            joint_directions: BTreeMap::new(),
+        }
+    }
+}
+
+fn default_explode_direction(
+    parent_pose_world: Pose<World>,
+    child_kind: FeatureKind,
+) -> Heading<World> {
+    match child_kind {
+        FeatureKind::WheelHub { .. } | FeatureKind::BbShellSeat { .. } => {
+            Heading::new(Deg::from_const(-90.0))
+        }
+        FeatureKind::SaddleRails { .. } => parent_pose_world.heading().turn(Deg::from_const(90.0)),
+        _ => parent_pose_world.heading(),
+    }
+}
+
+/// Builds an exploded assembly [`Scene`] by pulling each child sub-tree away
+/// from its parent along the joint's assembly axis.
+///
+/// # Errors
+///
+/// Returns [`BikeError::InvalidInput`] if any link in `placement.tree()` is
+/// missing from `sketches` or `placement`.
+pub fn exploded_view(
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    placement: &GroundPlacement,
+    sketches: &LinkSketches,
+    options: &ExplodeOptions,
+) -> Result<Scene, BikeError> {
+    let tree = placement.tree();
+    let link_entries = require_link_sketches(tree, sketches)?;
+
+    let mut children_by_parent: BTreeMap<&str, Vec<&kinematics::Joint>> = BTreeMap::new();
+    for joint in tree.joints() {
+        children_by_parent
+            .entry(joint.parent().link.as_str())
+            .or_default()
+            .push(joint);
+    }
+
+    let mut offsets: BTreeMap<&str, Vector<World>> = BTreeMap::new();
+    offsets.insert(tree.base_name(), Vector::new(Mm::ZERO, Mm::ZERO));
+    let mut queue = VecDeque::from([tree.base_name()]);
+    let mut guide_shapes = Vec::new();
+    let mut guide_labels = Vec::new();
+
+    while let Some(parent_name) = queue.pop_front() {
+        let parent_offset = offsets[parent_name];
+        let Some(joints) = children_by_parent.get(parent_name) else {
+            continue;
+        };
+        for &joint in joints {
+            let child_name = joint.child().link.as_str();
+            let parent_tf = placement.link_in_world(parent_name).ok_or_else(|| {
+                BikeError::InvalidInput(format!("link {parent_name} is missing from placement"))
+            })?;
+            let child_tf = placement.link_in_world(child_name).ok_or_else(|| {
+                BikeError::InvalidInput(format!("link {child_name} is missing from placement"))
+            })?;
+            let parent_frame = tree
+                .link(parent_name)
+                .and_then(|l| l.frame(&joint.parent().frame))
+                .ok_or_else(|| {
+                    BikeError::InvalidInput(format!(
+                        "joint {} missing parent frame {}.{}",
+                        joint.name(),
+                        parent_name,
+                        joint.parent().frame
+                    ))
+                })?;
+            let child_frame = tree
+                .link(child_name)
+                .and_then(|l| l.frame(&joint.child().frame))
+                .ok_or_else(|| {
+                    BikeError::InvalidInput(format!(
+                        "joint {} missing child frame {}.{}",
+                        joint.name(),
+                        child_name,
+                        joint.child().frame
+                    ))
+                })?;
+
+            let parent_pose_world = parent_tf.apply_pose(parent_frame.pose());
+            let child_pose_world = child_tf.apply_pose(child_frame.pose());
+            let dir = options
+                .joint_directions
+                .get(joint.name())
+                .copied()
+                .unwrap_or_else(|| {
+                    default_explode_direction(parent_pose_world, *child_frame.data())
+                });
+            let child_offset = parent_offset + Vector::along(dir, options.separation);
+            offsets.insert(child_name, child_offset);
+            queue.push_back(child_name);
+
+            let p_exploded = parent_pose_world.origin() + parent_offset;
+            let c_exploded = child_pose_world.origin() + child_offset;
+            guide_shapes.push(Shape::Marker {
+                point: p_exploded,
+                label: None,
+                role: StyleRole::Joint,
+            });
+            if p_exploded.distance_to(c_exploded) > Mm::from_const(1.0) {
+                guide_shapes.push(Shape::Segment {
+                    start: p_exploded,
+                    end: c_exploded,
+                    role: StyleRole::Guide,
+                });
+                guide_shapes.push(Shape::Marker {
+                    point: c_exploded,
+                    label: None,
+                    role: StyleRole::Joint,
+                });
+                let mid = p_exploded + (c_exploded - p_exploded).scale(0.5);
+                guide_labels.push(SceneLabel {
+                    point: mid,
+                    text: joint.name().to_owned(),
+                    role: StyleRole::Guide,
+                });
+            }
+        }
+    }
+
+    let mut layers = Vec::with_capacity(link_entries.len() + 1);
+    for (sketch, idx, name) in link_entries {
+        let link_in_world = placement.link_in_world(&name).ok_or_else(|| {
+            BikeError::InvalidInput(format!("link {name} is missing from placement"))
+        })?;
+        let offset = offsets.get(name.as_str()).copied().ok_or_else(|| {
+            BikeError::InvalidInput(format!("link {name} is not reachable from base"))
+        })?;
+        let shift = Transform::<World, World>::from_origin_pose(Pose::new(
+            Point::origin() + offset,
+            Heading::new(Deg::ZERO),
+        ));
+        layers.push(SceneLayer {
+            name: name.clone(),
+            legend_label: Some(name),
+            style: LayerStyle::solid(idx),
+            shapes: sketch.transform(link_in_world.compose(shift)),
+            labels: Vec::new(),
+        });
+    }
+
+    layers.push(SceneLayer {
+        name: "guides".into(),
+        legend_label: None,
+        style: LayerStyle::neutral(),
+        shapes: guide_shapes,
+        labels: guide_labels,
+    });
+
+    Ok(Scene::new(title, subtitle, layers))
+}
+
 #[derive(Default)]
 struct BoundsAcc {
     bounds: Option<(f64, f64, f64, f64)>,
@@ -628,5 +840,95 @@ mod tests {
             subtree_view("Missing", "err", &assembled.tree, &placed, &partial),
             Err(BikeError::InvalidInput(_))
         ));
+    }
+
+    #[test]
+    fn exploded_view_validates_separation_and_shifts_descendants_cumulatively() {
+        assert!(matches!(
+            ExplodeOptions::new(Mm::from_const(-1.0)),
+            Err(BikeError::InvalidInput(_))
+        ));
+
+        let parts = sample_bike_parts();
+        let assembled = crate::assemble_bike(&parts).unwrap();
+        let sketches = crate::bike_sketches(&parts).unwrap();
+        let config = neutral_config(&assembled.tree);
+        let placed =
+            crate::place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
+
+        let zero_scene = exploded_view(
+            "Zero",
+            "0 mm",
+            &placed,
+            &sketches,
+            &ExplodeOptions::new(Mm::ZERO).unwrap(),
+        )
+        .unwrap();
+        let assembled_scene = assembled_view("Assembled", "0 mm", &placed, &sketches).unwrap();
+        let find_shapes = |scene: &Scene, name: &str| {
+            scene
+                .layers
+                .iter()
+                .find(|l| l.name == name)
+                .unwrap()
+                .shapes
+                .clone()
+        };
+        assert_eq!(
+            find_shapes(&zero_scene, "saddle"),
+            find_shapes(&assembled_scene, "saddle")
+        );
+
+        let sep = Mm::from_const(50.0);
+        let exploded = exploded_view(
+            "Exploded",
+            "50 mm",
+            &placed,
+            &sketches,
+            &ExplodeOptions::new(sep).unwrap(),
+        )
+        .unwrap();
+
+        let Shape::Circle {
+            center: rw_zero, ..
+        } = find_shapes(&zero_scene, "rear_wheel")[0]
+        else {
+            panic!("expected rear_wheel circle");
+        };
+        let Shape::Circle { center: rw_exp, .. } = find_shapes(&exploded, "rear_wheel")[0] else {
+            panic!("expected rear_wheel circle");
+        };
+        assert!((rw_exp.x().value() - rw_zero.x().value()).abs() < 1e-9);
+        assert!((rw_exp.y().value() - (rw_zero.y().value() - sep.value())).abs() < 1e-9);
+
+        let Shape::Segment {
+            start: sad_zero, ..
+        } = find_shapes(&zero_scene, "saddle")[0]
+        else {
+            panic!("expected saddle segment");
+        };
+        let Shape::Segment { start: sad_exp, .. } = find_shapes(&exploded, "saddle")[0] else {
+            panic!("expected saddle segment");
+        };
+        assert!(sad_zero.distance_to(sad_exp).value() > sep.value() * 2.0);
+
+        let custom = exploded_view(
+            "Override",
+            "custom",
+            &placed,
+            &sketches,
+            &ExplodeOptions::new(sep)
+                .unwrap()
+                .with_joint_direction("rear_wheel", Heading::new(Deg::from_const(180.0))),
+        )
+        .unwrap();
+        let Shape::Circle {
+            center: rw_custom, ..
+        } = find_shapes(&custom, "rear_wheel")[0]
+        else {
+            panic!("expected rear_wheel circle");
+        };
+        assert!((rw_custom.x().value() - (rw_zero.x().value() - sep.value())).abs() < 1e-9);
+        assert!((rw_custom.y().value() - rw_zero.y().value()).abs() < 1e-9);
     }
 }

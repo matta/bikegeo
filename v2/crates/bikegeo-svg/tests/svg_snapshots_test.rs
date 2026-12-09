@@ -3,8 +3,9 @@
 use std::path::Path;
 
 use bikegeo_core::{
-    BikeLoad, BikeParts, BrpParallelogram, CockpitReach, FeatureName, FitGoals, FitOutcome,
-    LoadState, Point, assemble_bike, assembled_view, bike_sketches, fit, subtree_view,
+    BikeLoad, BikeParts, BrpParallelogram, CockpitReach, ExplodeOptions, FeatureName, FitGoals,
+    FitOutcome, LoadState, Point, assemble_bike, assembled_view, bike_sketches, exploded_view, fit,
+    subtree_view,
 };
 use bikegeo_core::{
     BottomBracketSetting, ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve,
@@ -982,6 +983,35 @@ fn subtree_rear_saddle_sketch_snapshot() {
     assert!(svg.contains("rail_offset"));
     assert_or_update_snapshot(
         &workspace_dir.join("tests/snapshots/subtree_rear_saddle_sketch.svg"),
+        &svg,
+    );
+}
+
+#[test]
+fn exploded_bike_sketch_snapshot() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data_dir = workspace_dir.join("data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+    let parts = fenrir_suspension_bike_parts(&catalog, &rider_fit);
+    let assembled = assemble_bike(&parts).unwrap();
+    let sketches = bike_sketches(&parts).unwrap();
+    let config = fitted_fenrir_configuration(&catalog, &rider_fit, &assembled);
+    let placed = place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
+
+    let scene = exploded_view(
+        "Exploded Otso Fenrir L (SID 110 @15% + ShockStop PRO)",
+        "Dynamic load · 65 mm per-joint separation along assembly axes",
+        &placed,
+        &sketches,
+        &ExplodeOptions::new(Mm::from_const(65.0)).unwrap(),
+    )
+    .unwrap();
+    let svg = render_scene(&scene);
+    assert!(svg.contains("seat_insertion"));
+    assert!(svg.contains("fork_sag"));
+    assert_or_update_snapshot(
+        &workspace_dir.join("tests/snapshots/exploded_bike_sketch.svg"),
         &svg,
     );
 }
