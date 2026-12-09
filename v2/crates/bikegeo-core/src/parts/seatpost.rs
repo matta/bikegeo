@@ -189,7 +189,7 @@ pub fn shaft_features(spec: &SeatpostSpec) -> Result<Features, BikeError> {
     let sag = spec.sag.ok_or_else(|| {
         BikeError::InvalidInput("rigid seatpost does not split into shaft and cradle links".into())
     })?;
-    let (travel, slide_heading) = linkage_deflection(sag);
+    let (sag_step, slide_heading) = linkage_deflection(sag);
     let up_shaft = Heading::new(Deg::from_const(90.0));
     Ok(Features::new(vec![
         Feature {
@@ -203,7 +203,10 @@ pub fn shaft_features(spec: &SeatpostSpec) -> Result<Features, BikeError> {
         Feature {
             name: FeatureName::SeatpostLinkageBase,
             pose: Pose::new(Point::new(-spec.setback, spec.total_length), slide_heading),
-            kind: FeatureKind::SeatpostLinkage { travel },
+            kind: FeatureKind::SeatpostLinkage {
+                sag_step,
+                slide_heading,
+            },
         },
     ]))
 }
@@ -218,13 +221,16 @@ pub fn cradle_features(spec: &SeatpostSpec) -> Result<Features, BikeError> {
     let sag = spec.sag.ok_or_else(|| {
         BikeError::InvalidInput("rigid seatpost does not split into shaft and cradle links".into())
     })?;
-    let (_, slide_heading) = linkage_deflection(sag);
+    let (sag_step, slide_heading) = linkage_deflection(sag);
     let up_shaft = Heading::new(Deg::from_const(90.0));
     Ok(Features::new(vec![
         Feature {
             name: FeatureName::SeatpostLinkageSlider,
             pose: Pose::new(Point::origin(), slide_heading),
-            kind: FeatureKind::SeatpostLinkageSlider,
+            kind: FeatureKind::SeatpostLinkageSlider {
+                sag_step,
+                slide_heading,
+            },
         },
         Feature {
             name: FeatureName::SeatpostCradle,
@@ -457,7 +463,13 @@ mod tests {
             base.pose.origin(),
             Point::new(Mm::from_const(-7.0), Mm::from_const(350.0))
         );
-        assert_eq!(base.kind, FeatureKind::SeatpostLinkage { travel: got_sag });
+        assert_eq!(
+            base.kind,
+            FeatureKind::SeatpostLinkage {
+                sag_step: got_sag,
+                slide_heading: base.pose.heading(),
+            }
+        );
 
         let cradle = cradle_features(&post).unwrap();
         assert_eq!(

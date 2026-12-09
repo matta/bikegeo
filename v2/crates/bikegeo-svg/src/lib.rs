@@ -857,11 +857,13 @@ fn feature_kind_label(kind: FeatureKind) -> String {
         FeatureKind::ForkStanchions { travel } => {
             format!("fork stanchions, {:.0} mm travel", travel.value())
         }
-        FeatureKind::ForkLowers => "fork lowers".to_string(),
-        FeatureKind::SeatpostLinkage { travel } => {
-            format!("seatpost linkage, {:.1} mm travel", travel.value())
+        FeatureKind::ForkLowers { travel } => {
+            format!("fork lowers, {:.0} mm travel", travel.value())
         }
-        FeatureKind::SeatpostLinkageSlider => "seatpost linkage slider".to_string(),
+        FeatureKind::SeatpostLinkage { sag_step, .. } => {
+            format!("seatpost linkage, {:.1} mm sag step", sag_step.value())
+        }
+        FeatureKind::SeatpostLinkageSlider { .. } => "seatpost linkage slider".to_string(),
         FeatureKind::UpperHeadset => "upper headset".to_string(),
         FeatureKind::UpperHeadsetCup => "upper headset cup".to_string(),
         FeatureKind::SpacerStack { max_spacers } => {

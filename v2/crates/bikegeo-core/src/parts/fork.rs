@@ -61,13 +61,19 @@ impl ForkSpec {
                 "fork static A2C must be positive, got {static_a2c}"
             )));
         }
-        if let Some(s) = sag
-            && s.travel <= Mm::ZERO
-        {
-            return Err(BikeError::InvalidInput(format!(
-                "suspension fork travel must be positive, got {}",
-                s.travel
-            )));
+        if let Some(s) = sag {
+            if s.travel <= Mm::ZERO {
+                return Err(BikeError::InvalidInput(format!(
+                    "suspension fork travel must be positive, got {}",
+                    s.travel
+                )));
+            }
+            let full_compression_a2c = static_a2c.checked_sub(s.travel)?;
+            if full_compression_a2c <= Mm::ZERO {
+                return Err(BikeError::InvalidInput(format!(
+                    "fork full-compression A2C must be positive, got {full_compression_a2c}"
+                )));
+            }
         }
         let spec = Self {
             static_a2c,
@@ -177,16 +183,14 @@ pub fn crown_features(spec: &ForkSpec) -> Result<Features, BikeError> {
 ///
 /// Rejects rigid forks, which have no suspension travel and assemble as one link.
 pub fn lowers_features(spec: &ForkSpec) -> Result<Features, BikeError> {
-    if spec.sag.is_none() {
-        return Err(BikeError::InvalidInput(
-            "rigid fork does not split into crown and lowers links".into(),
-        ));
-    }
+    let sag = spec.sag.ok_or_else(|| {
+        BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
+    })?;
     Ok(Features::new(vec![
         Feature {
             name: FeatureName::ForkLowers,
             pose: Pose::at_origin(),
-            kind: FeatureKind::ForkLowers,
+            kind: FeatureKind::ForkLowers { travel: sag.travel },
         },
         Feature {
             name: FeatureName::FrontAxle,
@@ -336,6 +340,27 @@ mod tests {
             )
             .is_err()
         );
+        // Full compression beyond crown (travel >= static_a2c) must be rejected even if dynamic sag stays positive.
+        assert!(
+            ForkSpec::suspension(
+                Mm::from_const(100.0),
+                Mm::from_const(44.0),
+                Mm::from_const(110.0),
+                SagPct::new(20.0).unwrap(),
+                Steerer::Tapered
+            )
+            .is_err()
+        );
+        assert!(
+            ForkSpec::suspension(
+                Mm::from_const(110.0),
+                Mm::from_const(44.0),
+                Mm::from_const(110.0),
+                SagPct::new(20.0).unwrap(),
+                Steerer::Tapered
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -368,7 +393,9 @@ mod tests {
         let lowers = lowers_features(&spec).unwrap();
         assert_eq!(
             lowers.get(FeatureName::ForkLowers).kind,
-            FeatureKind::ForkLowers
+            FeatureKind::ForkLowers {
+                travel: Mm::from_const(110.0)
+            }
         );
         assert_eq!(
             lowers.get(FeatureName::FrontAxle).pose.origin(),

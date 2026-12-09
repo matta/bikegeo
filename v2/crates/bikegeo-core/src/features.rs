@@ -17,7 +17,7 @@
 )]
 
 use crate::error::BikeError;
-use crate::geometry::{PartLocal, Pose};
+use crate::geometry::{Heading, PartLocal, Pose};
 use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 use crate::units::{Deg, Mm};
 
@@ -173,11 +173,17 @@ pub enum FeatureKind {
     /// Suspension fork stanchions sliding up to `travel` under load.
     ForkStanchions { travel: Mm },
     /// Suspension fork lowers riding on [`Self::ForkStanchions`].
-    ForkLowers,
-    /// Linkage seatpost base deflecting up to `travel` under load.
-    SeatpostLinkage { travel: Mm },
+    ForkLowers { travel: Mm },
+    /// Linkage seatpost base deflecting along its modeled static-to-seated `sag_step` chord.
+    SeatpostLinkage {
+        sag_step: Mm,
+        slide_heading: Heading<PartLocal>,
+    },
     /// Linkage seatpost cradle riding on [`Self::SeatpostLinkage`].
-    SeatpostLinkageSlider,
+    SeatpostLinkageSlider {
+        sag_step: Mm,
+        slide_heading: Heading<PartLocal>,
+    },
     /// Seats an upper headset around the steerer.
     UpperHeadset,
     /// Fits a head tube's top face around the steerer.

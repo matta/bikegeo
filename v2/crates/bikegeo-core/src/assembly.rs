@@ -663,18 +663,49 @@ fn motion_for(
             check_cup_takes_steerer(standard, steerer).map_err(|e| name_joint(connection, e))?;
             Ok(DerivedJoint::active(JointMotion::Fixed))
         }
-        (F::ForkStanchions { travel }, F::ForkLowers) => {
+        (
+            F::ForkStanchions {
+                travel: crown_travel,
+            },
+            F::ForkLowers {
+                travel: lowers_travel,
+            },
+        ) => {
+            if crown_travel != lowers_travel || crown_travel <= Mm::ZERO {
+                return Err(BikeError::InvalidInput(format!(
+                    "joint {} needs matching positive fork travel ({crown_travel} vs {lowers_travel})",
+                    connection.name()
+                )));
+            }
             Ok(DerivedJoint::passive(JointMotion::Prismatic {
                 direction: SlideDirection::NegativeX,
                 min: Mm::ZERO,
-                max: travel,
+                max: crown_travel,
             }))
         }
-        (F::SeatpostLinkage { travel }, F::SeatpostLinkageSlider) => {
+        (
+            F::SeatpostLinkage {
+                sag_step: shaft_step,
+                slide_heading: shaft_heading,
+            },
+            F::SeatpostLinkageSlider {
+                sag_step: cradle_step,
+                slide_heading: cradle_heading,
+            },
+        ) => {
+            if shaft_step != cradle_step || shaft_heading != cradle_heading || shaft_step < Mm::ZERO
+            {
+                return Err(BikeError::InvalidInput(format!(
+                    "joint {} needs matching linkage deflection ({shaft_step} @ {}° vs {cradle_step} @ {}°)",
+                    connection.name(),
+                    shaft_heading.deg().value(),
+                    cradle_heading.deg().value(),
+                )));
+            }
             Ok(DerivedJoint::passive(JointMotion::Prismatic {
                 direction: SlideDirection::PositiveX,
                 min: Mm::ZERO,
-                max: travel,
+                max: shaft_step,
             }))
         }
         (F::UpperHeadset, F::UpperHeadsetCup) => Ok(DerivedJoint::active(JointMotion::Fixed)),
@@ -1612,6 +1643,64 @@ mod tests {
                 .unwrap_err()
                 .to_string()
                 .contains("cannot connect")
+        );
+
+        let fork_100 = ForkSpec::suspension(
+            Mm::from_const(504.5),
+            Mm::from_const(44.0),
+            Mm::from_const(100.0),
+            SagPct::new(15.0).unwrap(),
+            Steerer::Tapered,
+        )
+        .unwrap();
+        let mismatched_fork = build_bike_tree(
+            vec![
+                PartLink::new("fork_crown", fork_crown_features(&fork_spec).unwrap()).unwrap(),
+                PartLink::new("fork_lowers", fork_lowers_features(&fork_100).unwrap()).unwrap(),
+            ],
+            vec![connect(
+                "fork_sag",
+                attach("fork_crown", FeatureName::ForkStanchions),
+                attach("fork_lowers", FeatureName::ForkLowers),
+            )],
+        );
+        assert!(
+            mismatched_fork
+                .unwrap_err()
+                .to_string()
+                .contains("matching positive fork travel")
+        );
+
+        let other_post = SeatpostSpec::linkage(
+            Mm::from_const(350.0),
+            Mm::from_const(100.0),
+            Mm::from_const(260.0),
+            Mm::from_const(7.0),
+            Mm::from_const(44.0),
+            Mm::from_const(-6.0),
+            Mm::from_const(4.0),
+        )
+        .unwrap();
+        let mismatched_post = build_bike_tree(
+            vec![
+                PartLink::new("post_shaft", seatpost_shaft_features(&post_spec).unwrap()).unwrap(),
+                PartLink::new(
+                    "post_cradle",
+                    seatpost_cradle_features(&other_post).unwrap(),
+                )
+                .unwrap(),
+            ],
+            vec![connect(
+                "post_sag",
+                attach("post_shaft", FeatureName::SeatpostLinkageBase),
+                attach("post_cradle", FeatureName::SeatpostLinkageSlider),
+            )],
+        );
+        assert!(
+            mismatched_post
+                .unwrap_err()
+                .to_string()
+                .contains("matching linkage deflection")
         );
     }
 }
