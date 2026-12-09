@@ -113,9 +113,18 @@ impl ForkSpec {
         self.try_dynamic_a2c()
             .expect("validated fork dynamic A2C is finite")
     }
+
+    /// Seated stanchion compression distance, or `None` for a rigid fork.
+    pub fn sag_distance(&self) -> Option<Mm> {
+        self.sag.map(|s| {
+            s.travel
+                .checked_mul(s.sag.fraction())
+                .expect("validated fork sag distance is finite")
+        })
+    }
 }
 
-/// The fork's crown race and unloaded front axle.
+/// The fork's crown race and unloaded front axle as a single rigid link.
 pub fn features(spec: &ForkSpec) -> Features {
     Features::new(vec![
         Feature {
@@ -134,6 +143,60 @@ pub fn features(spec: &ForkSpec) -> Features {
             kind: FeatureKind::Axle,
         },
     ])
+}
+
+/// Features of a suspension fork's upper crown/stanchions link.
+///
+/// # Errors
+///
+/// Rejects rigid forks, which have no suspension travel and assemble as one link.
+pub fn crown_features(spec: &ForkSpec) -> Result<Features, BikeError> {
+    let sag = spec.sag.ok_or_else(|| {
+        BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
+    })?;
+    Ok(Features::new(vec![
+        Feature {
+            name: FeatureName::CrownRace,
+            pose: Pose::at_origin(),
+            kind: FeatureKind::CrownRace {
+                steerer: spec.steerer,
+            },
+        },
+        Feature {
+            name: FeatureName::ForkStanchions,
+            pose: Pose::at_origin(),
+            kind: FeatureKind::ForkStanchions { travel: sag.travel },
+        },
+    ]))
+}
+
+/// Features of a suspension fork's lowers link (slider origin at full extension
+/// plus the unloaded front axle).
+///
+/// # Errors
+///
+/// Rejects rigid forks, which have no suspension travel and assemble as one link.
+pub fn lowers_features(spec: &ForkSpec) -> Result<Features, BikeError> {
+    if spec.sag.is_none() {
+        return Err(BikeError::InvalidInput(
+            "rigid fork does not split into crown and lowers links".into(),
+        ));
+    }
+    Ok(Features::new(vec![
+        Feature {
+            name: FeatureName::ForkLowers,
+            pose: Pose::at_origin(),
+            kind: FeatureKind::ForkLowers,
+        },
+        Feature {
+            name: FeatureName::FrontAxle,
+            pose: Pose::new(
+                Point::new(spec.static_a2c, spec.rake),
+                Heading::new(Deg::ZERO),
+            ),
+            kind: FeatureKind::Axle,
+        },
+    ]))
 }
 
 /// A fork as today's assembly code uses it, built from [`features`].
@@ -272,6 +335,44 @@ mod tests {
                 Steerer::Tapered
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn suspension_fork_splits_into_crown_and_lowers_with_sag_distance() {
+        let rigid = ForkSpec::rigid(
+            Mm::from_const(490.0),
+            Mm::from_const(44.0),
+            Steerer::Tapered,
+        )
+        .unwrap();
+        assert_eq!(rigid.sag_distance(), None);
+        assert!(crown_features(&rigid).is_err());
+        assert!(lowers_features(&rigid).is_err());
+
+        let spec = sid(20.0);
+        assert_eq!(spec.sag_distance(), Some(Mm::from_const(22.0)));
+        let crown = crown_features(&spec).unwrap();
+        assert_eq!(
+            crown.get(FeatureName::CrownRace).kind,
+            FeatureKind::CrownRace {
+                steerer: Steerer::Tapered
+            }
+        );
+        assert_eq!(
+            crown.get(FeatureName::ForkStanchions).kind,
+            FeatureKind::ForkStanchions {
+                travel: Mm::from_const(110.0)
+            }
+        );
+        let lowers = lowers_features(&spec).unwrap();
+        assert_eq!(
+            lowers.get(FeatureName::ForkLowers).kind,
+            FeatureKind::ForkLowers
+        );
+        assert_eq!(
+            lowers.get(FeatureName::FrontAxle).pose.origin(),
+            Point::new(Mm::from_const(514.5), Mm::from_const(44.0))
         );
     }
 }

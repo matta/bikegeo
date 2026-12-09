@@ -195,13 +195,23 @@ pub fn build_bike_tree(
         }
         // Both features were checked to exist just above.
         let parent_kind = parent_link.features().get(connection.parent().feature).kind;
-        let motion = motion_for(connection, parent_kind, child_link.features())?;
-        joints.push(Joint::new(
-            connection.name().to_owned(),
-            connection.parent().to_tree_attachment(),
-            connection.child().to_tree_attachment(),
-            motion,
-        )?);
+        let derived = motion_for(connection, parent_kind, child_link.features())?;
+        let joint = if derived.passive {
+            Joint::passive(
+                connection.name().to_owned(),
+                connection.parent().to_tree_attachment(),
+                connection.child().to_tree_attachment(),
+                derived.motion,
+            )?
+        } else {
+            Joint::new(
+                connection.name().to_owned(),
+                connection.parent().to_tree_attachment(),
+                connection.child().to_tree_attachment(),
+                derived.motion,
+            )?
+        };
+        joints.push(joint);
     }
 
     let tree_links = links
@@ -369,7 +379,28 @@ fn placed_wheel(
     Ok((wheel_in_base.apply_point(hub.pose().origin()), radius))
 }
 
-/// Translates a bike feature pair into a generic kinematic [`JointMotion`].
+struct DerivedJoint {
+    motion: JointMotion,
+    passive: bool,
+}
+
+impl DerivedJoint {
+    const fn active(motion: JointMotion) -> Self {
+        Self {
+            motion,
+            passive: false,
+        }
+    }
+
+    const fn passive(motion: JointMotion) -> Self {
+        Self {
+            motion,
+            passive: true,
+        }
+    }
+}
+
+/// Translates a bike feature pair into a generic kinematic [`JointMotion`] and role.
 ///
 /// This is the single place where bike-specific interface rules enter the
 /// kinematic tree: it enforces which [`FeatureKind`] pairs may mate, validates
@@ -380,26 +411,26 @@ fn motion_for(
     connection: &Connection,
     parent: FeatureKind,
     child_features: &Features,
-) -> Result<JointMotion, BikeError> {
+) -> Result<DerivedJoint, BikeError> {
     use FeatureKind as F;
     let child = child_features.get(connection.child().feature).kind;
     match (parent, child) {
         // Wheel spin leaves the side-view tire geometry unchanged.
-        (F::Axle, F::WheelHub { .. }) => Ok(JointMotion::Fixed),
+        (F::Axle, F::WheelHub { .. }) => Ok(DerivedJoint::active(JointMotion::Fixed)),
         (
             F::BbShell,
             F::BbShellSeat {
                 rotation_limits: None,
             },
-        ) => Ok(JointMotion::Fixed),
+        ) => Ok(DerivedJoint::active(JointMotion::Fixed)),
         (
             F::BbShell,
             F::BbShellSeat {
                 rotation_limits: Some(limits),
             },
-        ) => Ok(JointMotion::Revolute {
+        ) => Ok(DerivedJoint::active(JointMotion::Revolute {
             limits: Some(limits.bounds()),
-        }),
+        })),
         (
             F::SeatTubeBore {
                 min_insertion: frame_min,
@@ -409,11 +440,11 @@ fn motion_for(
                 min_insertion: post_min,
                 max_insertion: post_max,
             },
-        ) => insertion_motion(
+        ) => Ok(DerivedJoint::active(insertion_motion(
             connection.name(),
             (frame_min, frame_max),
             (post_min, post_max),
-        ),
+        )?)),
         (F::RailCradle { clamp_length }, F::ClampHeadPivot) => {
             let head_clamp = child_features.find(FeatureName::SaddleRailClamp);
             if !matches!(head_clamp.map(|feature| feature.kind),
@@ -425,33 +456,51 @@ fn motion_for(
                     connection.name()
                 )));
             }
-            Ok(JointMotion::Revolute { limits: None })
+            Ok(DerivedJoint::active(JointMotion::Revolute { limits: None }))
         }
         (F::RailClamp { clamp_length }, F::SaddleRails { rail_length })
             if connection.parent().feature == FeatureName::SaddleRailClamp =>
         {
             let limit = rail_offset_limit(rail_length, clamp_length)?;
-            Ok(JointMotion::Prismatic {
+            Ok(DerivedJoint::active(JointMotion::Prismatic {
                 direction: SlideDirection::NegativeX,
                 min: -limit,
                 max: limit,
-            })
+            }))
         }
         (F::LowerHeadsetBore { bore }, F::LowerCupInBore { standard }) => {
             check_cup_fits_bore(bore, standard).map_err(|e| name_joint(connection, e))?;
-            Ok(JointMotion::Fixed)
+            Ok(DerivedJoint::active(JointMotion::Fixed))
         }
         (F::CrownRaceSeat { standard }, F::CrownRace { steerer }) => {
             check_cup_takes_steerer(standard, steerer).map_err(|e| name_joint(connection, e))?;
-            Ok(JointMotion::Fixed)
+            Ok(DerivedJoint::active(JointMotion::Fixed))
         }
-        (F::UpperHeadset, F::UpperHeadsetCup) => Ok(JointMotion::Fixed),
-        (F::SpacerStack { max_spacers }, F::SteererClamp { .. }) => Ok(JointMotion::Prismatic {
-            direction: SlideDirection::PositiveX,
-            min: Mm::ZERO,
-            max: max_spacers,
-        }),
-        (F::BarClamp, F::ClampedBar) => Ok(JointMotion::Revolute { limits: None }),
+        (F::ForkStanchions { travel }, F::ForkLowers) => {
+            Ok(DerivedJoint::passive(JointMotion::Prismatic {
+                direction: SlideDirection::NegativeX,
+                min: Mm::ZERO,
+                max: travel,
+            }))
+        }
+        (F::SeatpostLinkage { travel }, F::SeatpostLinkageSlider) => {
+            Ok(DerivedJoint::passive(JointMotion::Prismatic {
+                direction: SlideDirection::PositiveX,
+                min: Mm::ZERO,
+                max: travel,
+            }))
+        }
+        (F::UpperHeadset, F::UpperHeadsetCup) => Ok(DerivedJoint::active(JointMotion::Fixed)),
+        (F::SpacerStack { max_spacers }, F::SteererClamp { .. }) => {
+            Ok(DerivedJoint::active(JointMotion::Prismatic {
+                direction: SlideDirection::PositiveX,
+                min: Mm::ZERO,
+                max: max_spacers,
+            }))
+        }
+        (F::BarClamp, F::ClampedBar) => {
+            Ok(DerivedJoint::active(JointMotion::Revolute { limits: None }))
+        }
         _ => Err(BikeError::InvalidInput(format!(
             "joint {} cannot connect {:?} to {:?}",
             connection.name(),
@@ -507,9 +556,13 @@ pub const fn feature_frame_name(feature: FeatureName) -> &'static str {
         FeatureName::HeadTubeTop => "head_tube_top",
         FeatureName::HeadTubeBottom => "head_tube_bottom",
         FeatureName::CrownRace => "crown_race",
+        FeatureName::ForkStanchions => "fork_stanchions",
+        FeatureName::ForkLowers => "fork_lowers",
         FeatureName::FrontAxle => "front_axle",
         FeatureName::WheelHub => "wheel_hub",
         FeatureName::SeatpostShaftBottom => "seatpost_shaft_bottom",
+        FeatureName::SeatpostLinkageBase => "seatpost_linkage_base",
+        FeatureName::SeatpostLinkageSlider => "seatpost_linkage_slider",
         FeatureName::SeatpostCradle => "seatpost_cradle",
         FeatureName::SaddleClampHeadPivot => "saddle_clamp_head_pivot",
         FeatureName::SaddleRailClamp => "saddle_rail_clamp",
@@ -1235,5 +1288,124 @@ mod tests {
             ],
         );
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn suspension_fork_and_linkage_post_mate_as_passive_prismatic_joints() {
+        use crate::parts::{
+            ForkSpec, SeatpostSpec, fork_crown_features, fork_lowers_features,
+            seatpost_cradle_features, seatpost_shaft_features,
+        };
+        use crate::units::SagPct;
+        use kinematics::JointRole;
+
+        let fork_spec = ForkSpec::suspension(
+            Mm::from_const(514.5),
+            Mm::from_const(44.0),
+            Mm::from_const(110.0),
+            SagPct::new(15.0).unwrap(),
+            Steerer::Tapered,
+        )
+        .unwrap();
+        let post_spec = SeatpostSpec::linkage(
+            Mm::from_const(350.0),
+            Mm::from_const(100.0),
+            Mm::from_const(260.0),
+            Mm::from_const(7.0),
+            Mm::from_const(44.0),
+            Mm::from_const(-4.3),
+            Mm::from_const(5.5),
+        )
+        .unwrap();
+
+        let tree = build_bike_tree(
+            vec![
+                PartLink::new("fork_crown", fork_crown_features(&fork_spec).unwrap()).unwrap(),
+                PartLink::new("fork_lowers", fork_lowers_features(&fork_spec).unwrap()).unwrap(),
+                PartLink::new("post_shaft", seatpost_shaft_features(&post_spec).unwrap()).unwrap(),
+                PartLink::new("post_cradle", seatpost_cradle_features(&post_spec).unwrap())
+                    .unwrap(),
+            ],
+            vec![
+                connect(
+                    "fork_sag",
+                    attach("fork_crown", FeatureName::ForkStanchions),
+                    attach("fork_lowers", FeatureName::ForkLowers),
+                ),
+                connect(
+                    "post_sag",
+                    attach("post_shaft", FeatureName::SeatpostLinkageBase),
+                    attach("post_cradle", FeatureName::SeatpostLinkageSlider),
+                ),
+            ],
+        );
+        // Two disconnected subtrees should be rejected by kinematics::build_tree; test each subtree separately.
+        assert!(tree.is_err());
+
+        let fork_tree = build_bike_tree(
+            vec![
+                PartLink::new("fork_crown", fork_crown_features(&fork_spec).unwrap()).unwrap(),
+                PartLink::new("fork_lowers", fork_lowers_features(&fork_spec).unwrap()).unwrap(),
+            ],
+            vec![connect(
+                "fork_sag",
+                attach("fork_crown", FeatureName::ForkStanchions),
+                attach("fork_lowers", FeatureName::ForkLowers),
+            )],
+        )
+        .unwrap();
+        let fork_joint = &fork_tree.joints()[0];
+        assert_eq!(fork_joint.role(), Some(JointRole::Passive));
+        assert_eq!(
+            fork_joint.motion(),
+            JointMotion::Prismatic {
+                direction: SlideDirection::NegativeX,
+                min: Mm::ZERO,
+                max: Mm::from_const(110.0),
+            }
+        );
+
+        let post_tree = build_bike_tree(
+            vec![
+                PartLink::new("post_shaft", seatpost_shaft_features(&post_spec).unwrap()).unwrap(),
+                PartLink::new("post_cradle", seatpost_cradle_features(&post_spec).unwrap())
+                    .unwrap(),
+            ],
+            vec![connect(
+                "post_sag",
+                attach("post_shaft", FeatureName::SeatpostLinkageBase),
+                attach("post_cradle", FeatureName::SeatpostLinkageSlider),
+            )],
+        )
+        .unwrap();
+        let post_joint = &post_tree.joints()[0];
+        assert_eq!(post_joint.role(), Some(JointRole::Passive));
+        assert_eq!(
+            post_joint.motion(),
+            JointMotion::Prismatic {
+                direction: SlideDirection::PositiveX,
+                min: Mm::ZERO,
+                max: post_spec.sag_distance().unwrap(),
+            }
+        );
+
+        let mismatched = build_bike_tree(
+            vec![
+                PartLink::new("fork_crown", fork_crown_features(&fork_spec).unwrap()).unwrap(),
+                PartLink::new("post_cradle", seatpost_cradle_features(&post_spec).unwrap())
+                    .unwrap(),
+            ],
+            vec![connect(
+                "bad_sag",
+                attach("fork_crown", FeatureName::ForkStanchions),
+                attach("post_cradle", FeatureName::SeatpostLinkageSlider),
+            )],
+        );
+        assert!(
+            mismatched
+                .unwrap_err()
+                .to_string()
+                .contains("cannot connect")
+        );
     }
 }

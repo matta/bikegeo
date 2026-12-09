@@ -139,9 +139,24 @@ impl SeatpostSpec {
     pub const fn sag(&self) -> Option<SeatpostSag> {
         self.sag
     }
+
+    /// Seated linkage deflection distance along the sag vector, or `None` for a rigid post.
+    pub fn sag_distance(&self) -> Option<Mm> {
+        self.sag.map(|s| linkage_deflection(s).0)
+    }
 }
 
-/// The post's shaft bottom and unloaded cradle.
+fn linkage_deflection(sag: SeatpostSag) -> (Mm, Heading<PartLocal>) {
+    // PartLocal has +X forward and +Y up the shaft.
+    let delta = Vector::<PartLocal>::new(-sag.rearward, sag.along_shaft);
+    let travel = delta.norm();
+    let heading = delta
+        .heading()
+        .unwrap_or_else(|| Heading::new(Deg::from_const(90.0)));
+    (travel, heading)
+}
+
+/// The post's shaft bottom and unloaded cradle as a single rigid link.
 /// Positive insertion moves the shaft bottom deeper into the seat tube.
 pub fn features(spec: &SeatpostSpec) -> Features {
     let up_shaft = Heading::new(Deg::from_const(90.0));
@@ -162,6 +177,63 @@ pub fn features(spec: &SeatpostSpec) -> Features {
             },
         },
     ])
+}
+
+/// Features of a linkage seatpost's shaft link (shaft bottom plus linkage base
+/// at the unloaded cradle position, heading along the deflection direction).
+///
+/// # Errors
+///
+/// Rejects rigid posts, which have no linkage deflection and assemble as one link.
+pub fn shaft_features(spec: &SeatpostSpec) -> Result<Features, BikeError> {
+    let sag = spec.sag.ok_or_else(|| {
+        BikeError::InvalidInput("rigid seatpost does not split into shaft and cradle links".into())
+    })?;
+    let (travel, slide_heading) = linkage_deflection(sag);
+    let up_shaft = Heading::new(Deg::from_const(90.0));
+    Ok(Features::new(vec![
+        Feature {
+            name: FeatureName::SeatpostShaftBottom,
+            pose: Pose::new(Point::origin(), up_shaft),
+            kind: FeatureKind::SeatpostShaft {
+                min_insertion: spec.min_insertion,
+                max_insertion: spec.max_insertion,
+            },
+        },
+        Feature {
+            name: FeatureName::SeatpostLinkageBase,
+            pose: Pose::new(Point::new(-spec.setback, spec.total_length), slide_heading),
+            kind: FeatureKind::SeatpostLinkage { travel },
+        },
+    ]))
+}
+
+/// Features of a linkage seatpost's cradle link (slider oriented along the
+/// deflection direction plus the rail cradle heading up the shaft).
+///
+/// # Errors
+///
+/// Rejects rigid posts, which have no linkage deflection and assemble as one link.
+pub fn cradle_features(spec: &SeatpostSpec) -> Result<Features, BikeError> {
+    let sag = spec.sag.ok_or_else(|| {
+        BikeError::InvalidInput("rigid seatpost does not split into shaft and cradle links".into())
+    })?;
+    let (_, slide_heading) = linkage_deflection(sag);
+    let up_shaft = Heading::new(Deg::from_const(90.0));
+    Ok(Features::new(vec![
+        Feature {
+            name: FeatureName::SeatpostLinkageSlider,
+            pose: Pose::new(Point::origin(), slide_heading),
+            kind: FeatureKind::SeatpostLinkageSlider,
+        },
+        Feature {
+            name: FeatureName::SeatpostCradle,
+            pose: Pose::new(Point::origin(), up_shaft),
+            kind: FeatureKind::RailCradle {
+                clamp_length: spec.rail_clamp_length,
+            },
+        },
+    ]))
 }
 
 /// Features of the clamp head link that mounts on this post's cradle.
@@ -357,6 +429,55 @@ mod tests {
                 Mm::from_const(0.0),
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn linkage_post_splits_into_shaft_and_cradle_with_sag_distance() {
+        let rigid = SeatpostSpec::rigid(
+            Mm::from_const(380.0),
+            Mm::from_const(100.0),
+            Mm::from_const(280.0),
+            Mm::from_const(0.0),
+            Mm::from_const(42.0),
+        )
+        .unwrap();
+        assert_eq!(rigid.sag_distance(), None);
+        assert!(shaft_features(&rigid).is_err());
+        assert!(cradle_features(&rigid).is_err());
+
+        let post = shockstop(-4.3, 5.5);
+        let expected_travel = (-4.3_f64).hypot(5.5);
+        let got_sag = post.sag_distance().unwrap();
+        assert!((got_sag.value() - expected_travel).abs() < 1e-12);
+
+        let shaft = shaft_features(&post).unwrap();
+        let base = shaft.get(FeatureName::SeatpostLinkageBase);
+        assert_eq!(
+            base.pose.origin(),
+            Point::new(Mm::from_const(-7.0), Mm::from_const(350.0))
+        );
+        assert_eq!(base.kind, FeatureKind::SeatpostLinkage { travel: got_sag });
+
+        let cradle = cradle_features(&post).unwrap();
+        assert_eq!(
+            cradle.get(FeatureName::SeatpostLinkageSlider).pose,
+            Pose::new(Point::origin(), base.pose.heading())
+        );
+        assert_eq!(
+            cradle.get(FeatureName::SeatpostCradle).pose,
+            Pose::new(Point::origin(), Heading::new(Deg::from_const(90.0)))
+        );
+
+        let zero_sag = shockstop(0.0, 0.0);
+        assert_eq!(zero_sag.sag_distance(), Some(Mm::ZERO));
+        assert_eq!(
+            shaft_features(&zero_sag)
+                .unwrap()
+                .get(FeatureName::SeatpostLinkageBase)
+                .pose
+                .heading(),
+            Heading::new(Deg::from_const(90.0))
         );
     }
 }

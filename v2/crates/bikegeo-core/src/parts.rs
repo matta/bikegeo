@@ -12,7 +12,10 @@ mod wheel;
 pub use bottom_bracket::BottomBracketSpec;
 pub use bottom_bracket::features as bottom_bracket_features;
 pub use fork::features as fork_features;
-pub use fork::{Fork, ForkSag, ForkSpec};
+pub use fork::{
+    Fork, ForkSag, ForkSpec, crown_features as fork_crown_features,
+    lowers_features as fork_lowers_features,
+};
 pub use frame::features as frame_features;
 pub use frame::{
     Frame, FrameChart, FrameSpec, LowerBore, LowerCupStandard, ReachDimension, SeatTubeDimension,
@@ -29,7 +32,8 @@ pub(crate) use saddle::rail_offset_limit;
 pub use saddle::{Saddle, SaddleMeasurements, SaddleSpec};
 pub use seatpost::{
     Seatpost, SeatpostSag, SeatpostSpec, clamp_head_features as seatpost_clamp_head_features,
-    features as seatpost_features,
+    cradle_features as seatpost_cradle_features, features as seatpost_features,
+    shaft_features as seatpost_shaft_features,
 };
 pub use stem::features as stem_features;
 pub use stem::{Stem, StemSpec};

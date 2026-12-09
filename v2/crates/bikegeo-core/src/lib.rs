@@ -60,9 +60,10 @@ pub use parts::{
     HandlebarSpec, LowerBore, LowerCup, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle,
     SaddleMeasurements, SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSag, SeatpostSpec,
     Steerer, Stem, StemSpec, UpperHeadsetSpec, WheelSpec, bottom_bracket_features,
-    check_cup_fits_bore, check_cup_takes_steerer, check_shis, fork_features, frame_features,
-    handlebar_features, lower_cup_features, saddle_features, seatpost_clamp_head_features,
-    seatpost_features, stem_features, upper_headset_features, wheel_features,
+    check_cup_fits_bore, check_cup_takes_steerer, check_shis, fork_crown_features, fork_features,
+    fork_lowers_features, frame_features, handlebar_features, lower_cup_features, saddle_features,
+    seatpost_clamp_head_features, seatpost_cradle_features, seatpost_features,
+    seatpost_shaft_features, stem_features, upper_headset_features, wheel_features,
 };
 pub use reach::{
     BrpArcReach, BrpParallelogram, CockpitReach, CockpitSolution, FIT_BOUND_TOL_MM, FramesetReach,

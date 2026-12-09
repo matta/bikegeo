@@ -46,12 +46,24 @@ pub enum FeatureName {
     HeadTubeBottom,
     /// Fork: the crown race on the steering axis, `+X` down the steering axis.
     CrownRace,
+    /// Fork (suspension upper body): stanchion slide axis at the crown race,
+    /// `+X` down the steering axis.
+    ForkStanchions,
+    /// Fork (suspension lower body): slider origin at full extension,
+    /// `+X` down the steering axis.
+    ForkLowers,
     /// Fork: the front axle, unloaded, `+X` down the steering axis.
     FrontAxle,
     /// Wheel: the hub center. Heading is immaterial to the circular tire.
     WheelHub,
     /// Seatpost: the bottom of the shaft, `+X` up the shaft.
     SeatpostShaftBottom,
+    /// Seatpost (linkage shaft): mount at the unloaded cradle position,
+    /// `+X` along the deflection direction.
+    SeatpostLinkageBase,
+    /// Seatpost (linkage cradle): slider at its origin, `+X` along the
+    /// deflection direction.
+    SeatpostLinkageSlider,
     /// Seatpost: the rail cradle, unloaded, `+X` up the shaft.
     SeatpostCradle,
     /// Clamp head: tilt pivot, `+X` up the shaft at zero tilt.
@@ -158,6 +170,14 @@ pub enum FeatureKind {
     CrownRaceSeat { standard: LowerCupStandard },
     /// Seats on a lower headset cup, with a steerer of this standard above it.
     CrownRace { steerer: Steerer },
+    /// Suspension fork stanchions sliding up to `travel` under load.
+    ForkStanchions { travel: Mm },
+    /// Suspension fork lowers riding on [`Self::ForkStanchions`].
+    ForkLowers,
+    /// Linkage seatpost base deflecting up to `travel` under load.
+    SeatpostLinkage { travel: Mm },
+    /// Linkage seatpost cradle riding on [`Self::SeatpostLinkage`].
+    SeatpostLinkageSlider,
     /// Seats an upper headset around the steerer.
     UpperHeadset,
     /// Fits a head tube's top face around the steerer.

@@ -6,10 +6,11 @@ mod common;
 use bikegeo_core::Steerer;
 use bikegeo_core::{BikeError, DynamicWorld, Heading, KinematicsError, Point, StaticWorld, Vector};
 use bikegeo_core::{
-    BottomBracketSpec, Fork, ForkSpec, Handlebar, Seatpost, Stem, UpperHeadsetSpec, WheelSpec,
-    bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
-    saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
-    upper_headset_features, wheel_features,
+    BottomBracketSpec, Build, BuildSettings, Fork, ForkSpec, Handlebar, SagPct, Seatpost, Stem,
+    UpperHeadsetSpec, WheelSpec, bottom_bracket_features, fork_crown_features, fork_features,
+    fork_lowers_features, frame_features, handlebar_features, lower_cup_features, saddle_features,
+    seatpost_clamp_head_features, seatpost_cradle_features, seatpost_features,
+    seatpost_shaft_features, stem_features, upper_headset_features, wheel_features,
 };
 use bikegeo_core::{Configuration, JointValue, Load, Tree, place};
 use bikegeo_core::{
@@ -741,4 +742,339 @@ fn front_cockpit_landmarks_match_the_front_assembly_across_spacer_travel() {
         .expect("configuration is valid");
         assert!(place_on_ground::<StaticWorld>(&tree, &configuration, &Load::default()).is_err());
     }
+}
+
+#[test]
+fn two_link_suspension_fork_and_linkage_post_match_build_across_loads() {
+    use FeatureName as F;
+
+    let frame = common::frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
+    let cup = frame.default_lower_cup();
+    let fork_spec = ForkSpec::suspension(
+        Mm::from_const(514.5),
+        Mm::from_const(44.0),
+        Mm::from_const(110.0),
+        SagPct::new(15.0).unwrap(),
+        Steerer::Tapered,
+    )
+    .expect("fork spec is valid");
+    let fork = Fork::from_spec(fork_spec);
+    let upper_stack = Mm::from_const(6.0);
+    let max_spacers = Mm::from_const(30.0);
+    let wheel_radius = Mm::from_const(372.0);
+    let frameset = Frameset::mate(frame, cup, upper_stack, max_spacers, fork, wheel_radius)
+        .expect("frameset is valid");
+
+    let post = Seatpost::linkage(
+        Mm::from_const(350.0),
+        Mm::from_const(100.0),
+        Mm::from_const(260.0),
+        Mm::from_const(7.0),
+        Mm::from_const(44.0),
+        Mm::from_const(-4.3),
+        Mm::from_const(5.5),
+    )
+    .expect("post is valid");
+    let saddle = common::sqlab_saddle();
+    let stem = Stem::new(
+        Mm::from_const(40.0),
+        Mm::from_const(80.0),
+        Deg::from_const(-6.0),
+    )
+    .expect("stem is valid");
+    let handlebar =
+        Handlebar::from_dynamic_vector(Vector::new(Mm::from_const(-58.2), Mm::from_const(36.7)))
+            .expect("handlebar is valid");
+
+    let insertion = Mm::from_const(150.0);
+    let rail_offset = Mm::from_const(3.0);
+    let dynamic_rail_pitch = Deg::from_const(5.0);
+    let spacers = Mm::from_const(12.0);
+    let build = Build::assemble(
+        frameset,
+        post,
+        saddle,
+        stem,
+        handlebar,
+        BuildSettings {
+            insertion,
+            rail_offset,
+            dynamic_rail_pitch,
+            spacers,
+        },
+    )
+    .expect("build is valid");
+
+    let frame_f = frame_features(&frame.spec());
+    let cup_f = lower_cup_features(&cup.spec());
+    let fork_crown_f = fork_crown_features(&fork_spec).unwrap();
+    let fork_lowers_f = fork_lowers_features(&fork_spec).unwrap();
+    let wheel_f = wheel_features(&WheelSpec::new(wheel_radius).unwrap());
+    let post_shaft_f = seatpost_shaft_features(&post.spec()).unwrap();
+    let post_cradle_f = seatpost_cradle_features(&post.spec()).unwrap();
+    let clamp_head_f = seatpost_clamp_head_features(&post.spec());
+    let saddle_f = saddle_features(&saddle.spec());
+    let upper_headset_f =
+        upper_headset_features(&UpperHeadsetSpec::new(upper_stack, max_spacers).unwrap());
+    let stem_f = stem_features(&stem.spec());
+    let bar_f = handlebar_features(&handlebar.spec());
+
+    let link = |name, features| PartLink::new(name, features).expect("name is non-empty");
+    let attach = |link: &str, feature| FeatureAttachment {
+        link: link.into(),
+        feature,
+    };
+    let connect =
+        |name, parent, child| Connection::new(name, parent, child).expect("name is non-empty");
+
+    let tree = build_bike_tree(
+        vec![
+            link("frame", frame_f.clone()),
+            link("lower_cup", cup_f.clone()),
+            link("fork_crown", fork_crown_f),
+            link("fork_lowers", fork_lowers_f.clone()),
+            link("rear_wheel", wheel_f.clone()),
+            link("front_wheel", wheel_f),
+            link("seatpost_shaft", post_shaft_f),
+            link("seatpost_cradle", post_cradle_f.clone()),
+            link("clamp_head", clamp_head_f),
+            link("saddle", saddle_f.clone()),
+            link("upper_headset", upper_headset_f),
+            link("stem", stem_f.clone()),
+            link("handlebar", bar_f.clone()),
+        ],
+        vec![
+            connect(
+                "cup_in_head_tube",
+                attach("frame", F::HeadTubeBottom),
+                attach("lower_cup", F::LowerCupHeadTubeSeat),
+            ),
+            connect(
+                "fork_on_crown_seat",
+                attach("lower_cup", F::LowerCupCrownRaceSeat),
+                attach("fork_crown", F::CrownRace),
+            ),
+            connect(
+                "fork_sag",
+                attach("fork_crown", F::ForkStanchions),
+                attach("fork_lowers", F::ForkLowers),
+            ),
+            connect(
+                "rear_wheel",
+                attach("frame", F::RearAxle),
+                attach("rear_wheel", F::WheelHub),
+            ),
+            connect(
+                "front_wheel",
+                attach("fork_lowers", F::FrontAxle),
+                attach("front_wheel", F::WheelHub),
+            ),
+            connect(
+                "seat_insertion",
+                attach("frame", F::Collar),
+                attach("seatpost_shaft", F::SeatpostShaftBottom),
+            ),
+            connect(
+                "post_sag",
+                attach("seatpost_shaft", F::SeatpostLinkageBase),
+                attach("seatpost_cradle", F::SeatpostLinkageSlider),
+            ),
+            connect(
+                "saddle_tilt",
+                attach("seatpost_cradle", F::SeatpostCradle),
+                attach("clamp_head", F::SaddleClampHeadPivot),
+            ),
+            connect(
+                "rail_offset",
+                attach("clamp_head", F::SaddleRailClamp),
+                attach("saddle", F::SaddleRails),
+            ),
+            connect(
+                "upper_headset_on_frame",
+                attach("frame", F::HeadTubeTop),
+                attach("upper_headset", F::UpperHeadsetHeadTubeSeat),
+            ),
+            connect(
+                "stem_spacers",
+                attach("upper_headset", F::UpperHeadsetTop),
+                attach("stem", F::SteererClampBottom),
+            ),
+            connect(
+                "bar_clamp",
+                attach("stem", F::BarClamp),
+                attach("handlebar", F::HandlebarClamp),
+            ),
+        ],
+    )
+    .expect("full two-link hardtail tree is valid");
+
+    let static_load = Load::new(vec![
+        ("fork_sag".into(), JointValue::Distance(Mm::ZERO)),
+        ("post_sag".into(), JointValue::Distance(Mm::ZERO)),
+    ])
+    .unwrap();
+    let dynamic_load = Load::new(vec![
+        (
+            "fork_sag".into(),
+            JointValue::Distance(fork_spec.sag_distance().unwrap()),
+        ),
+        (
+            "post_sag".into(),
+            JointValue::Distance(post.spec().sag_distance().unwrap()),
+        ),
+    ])
+    .unwrap();
+
+    // Solve dynamic clamp angles once in the dynamic load case, then hold them fixed across loads.
+    let zero_config = Configuration::new(vec![
+        ("seat_insertion".into(), JointValue::Distance(insertion)),
+        ("saddle_tilt".into(), JointValue::Angle(Deg::ZERO)),
+        ("rail_offset".into(), JointValue::Distance(rail_offset)),
+        ("stem_spacers".into(), JointValue::Distance(spacers)),
+        ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
+    ])
+    .unwrap();
+    let zero_dyn = place_on_ground::<DynamicWorld>(&tree, &zero_config, &dynamic_load).unwrap();
+    let cradle_in_dyn = zero_dyn
+        .link_in_world("seatpost_cradle")
+        .unwrap()
+        .apply_pose(post_cradle_f.get(F::SeatpostCradle).pose);
+    let saddle_tilt =
+        Heading::new(dynamic_rail_pitch) - cradle_in_dyn.heading().turn(Deg::from_const(-90.0));
+    let bar_clamp_in_dyn = zero_dyn
+        .link_in_world("stem")
+        .unwrap()
+        .apply_pose(stem_f.get(F::BarClamp).pose);
+    let bar_clamp = Heading::new(Deg::ZERO) - bar_clamp_in_dyn.heading();
+
+    let config = Configuration::new(vec![
+        ("seat_insertion".into(), JointValue::Distance(insertion)),
+        ("saddle_tilt".into(), JointValue::Angle(saddle_tilt)),
+        ("rail_offset".into(), JointValue::Distance(rail_offset)),
+        ("stem_spacers".into(), JointValue::Distance(spacers)),
+        ("bar_clamp".into(), JointValue::Angle(bar_clamp)),
+    ])
+    .unwrap();
+
+    let check_all = |label: &str,
+                     ground: &bikegeo_core::GroundPlacement<DynamicWorld>,
+                     expected: &bikegeo_core::BuildPlacement<DynamicWorld>| {
+        let feature_pt = |link: &str, features: &bikegeo_core::Features, feature: F| {
+            ground
+                .link_in_world(link)
+                .unwrap()
+                .apply_point(features.get(feature).pose.origin())
+        };
+        let pairs = [
+            (
+                "rear_axle",
+                feature_pt("frame", &frame_f, F::RearAxle),
+                expected.frameset.rear_axle.origin(),
+            ),
+            (
+                "front_axle",
+                feature_pt("fork_lowers", &fork_lowers_f, F::FrontAxle),
+                expected.frameset.front_axle.origin(),
+            ),
+            (
+                "seat_tube_top",
+                feature_pt("frame", &frame_f, F::Collar),
+                expected.frameset.seat_tube_top.origin(),
+            ),
+            (
+                "head_tube_top",
+                feature_pt("frame", &frame_f, F::HeadTubeTop),
+                expected.frameset.head_tube_top.origin(),
+            ),
+            (
+                "head_tube_bottom",
+                feature_pt("frame", &frame_f, F::HeadTubeBottom),
+                expected.frameset.head_tube_bottom.origin(),
+            ),
+            (
+                "lower_cup_bottom",
+                feature_pt("lower_cup", &cup_f, F::LowerCupCrownRaceSeat),
+                expected.frameset.lower_cup_bottom.origin(),
+            ),
+            (
+                "rail_pivot",
+                feature_pt("seatpost_cradle", &post_cradle_f, F::SeatpostCradle),
+                expected.rail_pivot.origin(),
+            ),
+            (
+                "rail_center",
+                feature_pt("saddle", &saddle_f, F::SaddleRails),
+                expected.rail_center.origin(),
+            ),
+            (
+                "brp",
+                feature_pt("saddle", &saddle_f, F::Brp),
+                expected.brp.origin(),
+            ),
+            (
+                "sit_bones",
+                feature_pt("saddle", &saddle_f, F::SitBones),
+                expected.sit_bones.origin(),
+            ),
+            (
+                "bar_clamp",
+                feature_pt("stem", &stem_f, F::BarClamp),
+                expected.bar_clamp.origin(),
+            ),
+            (
+                "hand_grip",
+                feature_pt("handlebar", &bar_f, F::HandGrip),
+                expected.hand_grip.origin(),
+            ),
+        ];
+        for (name, got, want) in pairs {
+            let err = got.distance_to(want).value();
+            assert!(err < 1e-9, "{label} {name}: err = {err}");
+        }
+    };
+
+    let tree_static = place_on_ground::<DynamicWorld>(&tree, &config, &static_load).unwrap();
+    let legacy_static = build.place_static();
+    // Cast legacy_static points to DynamicWorld only for check_all helper (this test precedes Commit 3's World unification).
+    let cast_pose = |p: bikegeo_core::Pose<StaticWorld>| {
+        bikegeo_core::Pose::<DynamicWorld>::new(
+            Point::new(p.origin().x(), p.origin().y()),
+            Heading::new(p.heading().deg()),
+        )
+    };
+    let legacy_static_cast = bikegeo_core::BuildPlacement::<DynamicWorld> {
+        frameset: bikegeo_core::FramesetPlacement {
+            bb: cast_pose(legacy_static.frameset.bb),
+            rear_axle: cast_pose(legacy_static.frameset.rear_axle),
+            rear_tire_contact: cast_pose(legacy_static.frameset.rear_tire_contact),
+            seat_axis: cast_pose(legacy_static.frameset.seat_axis),
+            seat_tube_top: cast_pose(legacy_static.frameset.seat_tube_top),
+            head_tube_top: cast_pose(legacy_static.frameset.head_tube_top),
+            head_tube_bottom: cast_pose(legacy_static.frameset.head_tube_bottom),
+            lower_cup_bottom: cast_pose(legacy_static.frameset.lower_cup_bottom),
+            front_axle: cast_pose(legacy_static.frameset.front_axle),
+            front_tire_contact: cast_pose(legacy_static.frameset.front_tire_contact),
+            frame_to_world: bikegeo_core::Transform::from_origin_pose(cast_pose(
+                legacy_static.frameset.frame_to_world.pose_in_dst(),
+            )),
+            collar_in_world: bikegeo_core::Transform::from_origin_pose(cast_pose(
+                legacy_static.frameset.collar_in_world.pose_in_dst(),
+            )),
+            steerer_in_world: bikegeo_core::Transform::from_origin_pose(cast_pose(
+                legacy_static.frameset.steerer_in_world.pose_in_dst(),
+            )),
+        },
+        shaft_top: cast_pose(legacy_static.shaft_top),
+        rail_pivot: cast_pose(legacy_static.rail_pivot),
+        rail_center: cast_pose(legacy_static.rail_center),
+        brp: cast_pose(legacy_static.brp),
+        sit_bones: cast_pose(legacy_static.sit_bones),
+        bar_clamp: cast_pose(legacy_static.bar_clamp),
+        hand_grip: cast_pose(legacy_static.hand_grip),
+    };
+    check_all("static", &tree_static, &legacy_static_cast);
+
+    let tree_dynamic = place_on_ground::<DynamicWorld>(&tree, &config, &dynamic_load).unwrap();
+    let legacy_dynamic = build.place_dynamic();
+    check_all("dynamic", &tree_dynamic, &legacy_dynamic);
 }
