@@ -46,7 +46,7 @@ fn sample_linkage_post() -> SeatpostSpec {
         Mm::from_const(270.0),
         Mm::from_const(12.0),
         Mm::from_const(44.0),
-        Mm::from_const(-9.5),
+        Mm::from_const(-4.3),
         Mm::from_const(9.5),
     )
     .unwrap()
@@ -625,5 +625,5 @@ fn dynamic_clamp_headings_are_invariant_across_slide_ranges_and_sag_deflections_
         .origin();
     let post_sag = dy_cradle_in_shaft - st_cradle_in_shaft;
     assert!((post_sag.dx().value() + 9.5).abs() < 1e-12);
-    assert!((post_sag.dy().value() + 9.5).abs() < 1e-12);
+    assert!((post_sag.dy().value() + 4.3).abs() < 1e-12);
 }
