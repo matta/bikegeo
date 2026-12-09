@@ -6,6 +6,10 @@ use bikegeo_core::{
     BikeLoad, BikeParts, BrpParallelogram, CockpitReach, FeatureName, Point, assemble_bike,
 };
 use bikegeo_core::{
+    BottomBracketSetting, ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve,
+    SagSensitivityScene,
+};
+use bikegeo_core::{
     BottomBracketSpec, Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec,
     bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
     saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
@@ -14,9 +18,6 @@ use bikegeo_core::{
 use bikegeo_core::{Configuration, JointValue, Load, place};
 use bikegeo_core::{Connection, FeatureAttachment, PartLink, build_bike_tree, place_on_ground};
 use bikegeo_core::{Deg, Mm};
-use bikegeo_core::{
-    ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSensitivityScene,
-};
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
     render_feature_view, render_ground_placement, render_overlay_svg, render_sag_sensitivity_svg,
@@ -199,7 +200,12 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
                 brp_angle: p455.brp.brp_angle,
             },
         ],
-        uncertainty_center: session.dynamic_brp.point(),
+        uncertainty_center: Point::origin()
+            + session
+                .fit_frame
+                .offset_to(session.dynamic_brp)
+                .unwrap()
+                .vector(),
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
         target_grip: Point::origin() + anchor_target.grip_offset(),
@@ -238,7 +244,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
                 label,
                 idx,
                 frame.spec(),
-                BottomBracketSpec::concentric(),
+                BottomBracketSetting::Concentric,
                 frame.default_lower_cup().spec(),
                 Mm::from_const(44.0),
                 Steerer::Tapered,

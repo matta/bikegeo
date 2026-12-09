@@ -540,7 +540,8 @@ fn render_svgs(
                 brp_angle: p455.brp.brp_angle,
             },
         ],
-        uncertainty_center: session.dynamic_brp.point(),
+        uncertainty_center: Point::origin()
+            + session.fit_frame.offset_to(session.dynamic_brp)?.vector(),
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
         target_grip: Point::origin() + active_target.grip_offset(),
@@ -557,7 +558,7 @@ fn render_svgs(
             label,
             idx,
             frame.spec(),
-            BottomBracketSpec::concentric(),
+            bikegeo_core::BottomBracketSetting::Concentric,
             frame.default_lower_cup().spec(),
             Mm::from_const(44.0),
             Steerer::Tapered,

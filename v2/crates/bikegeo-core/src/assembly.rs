@@ -1145,42 +1145,57 @@ fn insertion_motion(name: &str, frame: (Mm, Mm), post: (Mm, Mm)) -> Result<Joint
     })
 }
 
-/// Stable frame name used in [`kinematics`] for a bike [`FeatureName`].
-pub const fn feature_frame_name(feature: FeatureName) -> &'static str {
-    match feature {
-        FeatureName::RearAxle => "rear_axle",
-        FeatureName::BbShell => "bb_shell",
-        FeatureName::BbShellSeat => "bb_shell_seat",
-        FeatureName::BbSpindle => "bb_spindle",
-        FeatureName::SeatTubeAxis => "seat_tube_axis",
-        FeatureName::Collar => "collar",
-        FeatureName::HeadTubeTop => "head_tube_top",
-        FeatureName::HeadTubeBottom => "head_tube_bottom",
-        FeatureName::CrownRace => "crown_race",
-        FeatureName::ForkStanchions => "fork_stanchions",
-        FeatureName::ForkLowers => "fork_lowers",
-        FeatureName::FrontAxle => "front_axle",
-        FeatureName::WheelHub => "wheel_hub",
-        FeatureName::SeatpostShaftBottom => "seatpost_shaft_bottom",
-        FeatureName::SeatpostLinkageBase => "seatpost_linkage_base",
-        FeatureName::SeatpostLinkageSlider => "seatpost_linkage_slider",
-        FeatureName::SeatpostCradle => "seatpost_cradle",
-        FeatureName::SaddleClampHeadPivot => "saddle_clamp_head_pivot",
-        FeatureName::SaddleRailClamp => "saddle_rail_clamp",
-        FeatureName::SaddleRails => "saddle_rails",
-        FeatureName::Brp => "brp",
-        FeatureName::SitBones => "sit_bones",
-        FeatureName::HandlebarClamp => "handlebar_clamp",
-        FeatureName::HandGrip => "hand_grip",
-        FeatureName::LowerCupHeadTubeSeat => "lower_cup_head_tube_seat",
-        FeatureName::LowerCupCrownRaceSeat => "lower_cup_crown_race_seat",
-        FeatureName::UpperHeadsetHeadTubeSeat => "upper_headset_head_tube_seat",
-        FeatureName::UpperHeadsetTop => "upper_headset_top",
-        FeatureName::SteererClampBottom => "steerer_clamp_bottom",
-        FeatureName::SteererClampTop => "steerer_clamp_top",
-        FeatureName::BarClamp => "bar_clamp",
-    }
+macro_rules! feature_frame_mapping {
+    ($( $variant:ident => $name:literal ),+ $(,)?) => {
+        /// Stable frame name used in [`kinematics`] for a bike [`FeatureName`].
+        pub const fn feature_frame_name(feature: FeatureName) -> &'static str {
+            match feature {
+                $(FeatureName::$variant => $name,)+
+            }
+        }
+
+        pub(crate) fn feature_name_from_frame(frame: &str) -> Option<FeatureName> {
+            match frame {
+                $($name => Some(FeatureName::$variant),)+
+                _ => None,
+            }
+        }
+    };
 }
+
+feature_frame_mapping!(
+    RearAxle => "rear_axle",
+    BbShell => "bb_shell",
+    BbShellSeat => "bb_shell_seat",
+    BbSpindle => "bb_spindle",
+    SeatTubeAxis => "seat_tube_axis",
+    Collar => "collar",
+    HeadTubeTop => "head_tube_top",
+    HeadTubeBottom => "head_tube_bottom",
+    CrownRace => "crown_race",
+    ForkStanchions => "fork_stanchions",
+    ForkLowers => "fork_lowers",
+    FrontAxle => "front_axle",
+    WheelHub => "wheel_hub",
+    SeatpostShaftBottom => "seatpost_shaft_bottom",
+    SeatpostLinkageBase => "seatpost_linkage_base",
+    SeatpostLinkageSlider => "seatpost_linkage_slider",
+    SeatpostCradle => "seatpost_cradle",
+    SaddleClampHeadPivot => "saddle_clamp_head_pivot",
+    SaddleRailClamp => "saddle_rail_clamp",
+    SaddleRails => "saddle_rails",
+    Brp => "brp",
+    SitBones => "sit_bones",
+    HandlebarClamp => "handlebar_clamp",
+    HandGrip => "hand_grip",
+    LowerCupHeadTubeSeat => "lower_cup_head_tube_seat",
+    LowerCupCrownRaceSeat => "lower_cup_crown_race_seat",
+    UpperHeadsetHeadTubeSeat => "upper_headset_head_tube_seat",
+    UpperHeadsetTop => "upper_headset_top",
+    SteererClampBottom => "steerer_clamp_bottom",
+    SteererClampTop => "steerer_clamp_top",
+    BarClamp => "bar_clamp",
+);
 
 #[cfg(test)]
 mod tests {

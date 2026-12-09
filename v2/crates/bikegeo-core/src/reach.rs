@@ -8,7 +8,8 @@
 )]
 
 use crate::assembly::{
-    BikeLoad, GroundPlacement, find_unique_feature_link, fit_frame, place_on_ground,
+    BikeLoad, GroundPlacement, feature_name_from_frame, find_unique_feature_link, fit_frame,
+    place_on_ground,
 };
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName};
@@ -138,43 +139,6 @@ pub(crate) struct TreeFitTopology {
     pub rear: Option<RearTreeJoints>,
     pub front: Option<FrontTreeJoints>,
     pub bottom_bracket: Option<RevoluteJointSpec>,
-}
-
-fn feature_name_from_frame(frame: &str) -> Option<FeatureName> {
-    match frame {
-        "rear_axle" => Some(FeatureName::RearAxle),
-        "bb_shell" => Some(FeatureName::BbShell),
-        "bb_shell_seat" => Some(FeatureName::BbShellSeat),
-        "bb_spindle" => Some(FeatureName::BbSpindle),
-        "seat_tube_axis" => Some(FeatureName::SeatTubeAxis),
-        "collar" => Some(FeatureName::Collar),
-        "head_tube_top" => Some(FeatureName::HeadTubeTop),
-        "head_tube_bottom" => Some(FeatureName::HeadTubeBottom),
-        "crown_race" => Some(FeatureName::CrownRace),
-        "fork_stanchions" => Some(FeatureName::ForkStanchions),
-        "fork_lowers" => Some(FeatureName::ForkLowers),
-        "front_axle" => Some(FeatureName::FrontAxle),
-        "wheel_hub" => Some(FeatureName::WheelHub),
-        "seatpost_shaft_bottom" => Some(FeatureName::SeatpostShaftBottom),
-        "seatpost_linkage_base" => Some(FeatureName::SeatpostLinkageBase),
-        "seatpost_linkage_slider" => Some(FeatureName::SeatpostLinkageSlider),
-        "seatpost_cradle" => Some(FeatureName::SeatpostCradle),
-        "saddle_clamp_head_pivot" => Some(FeatureName::SaddleClampHeadPivot),
-        "saddle_rail_clamp" => Some(FeatureName::SaddleRailClamp),
-        "saddle_rails" => Some(FeatureName::SaddleRails),
-        "brp" => Some(FeatureName::Brp),
-        "sit_bones" => Some(FeatureName::SitBones),
-        "handlebar_clamp" => Some(FeatureName::HandlebarClamp),
-        "hand_grip" => Some(FeatureName::HandGrip),
-        "lower_cup_head_tube_seat" => Some(FeatureName::LowerCupHeadTubeSeat),
-        "lower_cup_crown_race_seat" => Some(FeatureName::LowerCupCrownRaceSeat),
-        "upper_headset_head_tube_seat" => Some(FeatureName::UpperHeadsetHeadTubeSeat),
-        "upper_headset_top" => Some(FeatureName::UpperHeadsetTop),
-        "steerer_clamp_bottom" => Some(FeatureName::SteererClampBottom),
-        "steerer_clamp_top" => Some(FeatureName::SteererClampTop),
-        "bar_clamp" => Some(FeatureName::BarClamp),
-        _ => None,
-    }
 }
 
 pub(crate) fn slide_heading_in_world(

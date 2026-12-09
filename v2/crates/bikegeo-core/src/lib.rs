@@ -66,7 +66,7 @@ pub use reach::{
     FIT_OVAL_TOL, GripOval, MIN_SPACER_STEP,
 };
 pub use scene::{
-    ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve, SagSample,
-    SagSensitivityScene,
+    BottomBracketSetting, ForkMarker, FrameOverlay, LandmarkMarker, OverlayScene, SagCurve,
+    SagSample, SagSensitivityScene, TubeSegment,
 };
 pub use units::{BrpAngle, Deg, Mm, SagPct};
