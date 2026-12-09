@@ -193,34 +193,47 @@ proptest! {
     ) {
         let brp = BrpPosture::new(Mm::try_new(height).unwrap(), BrpAngle::try_new(brp_angle).unwrap()).unwrap();
         let pt = brp.to_dynamic_point();
-        let pt_p = PlacedPoint::new(pt, LoadState::Dynamic);
-        let back = BrpPosture::from_point(pt_p).unwrap();
+        let back = BrpPosture::from_point(pt).unwrap();
         prop_assert!((back.height.value() - height).abs() < 1e-9);
         prop_assert!((back.brp_angle.value() - brp_angle).abs() < 1e-9);
 
-        let coupled = FitTarget {
+        let coupled = FitTarget::new(
             brp,
-            hands: HandRelation::CoupledToBrp {
+            HandRelation::CoupledToBrp {
                 distance: Mm::try_new(grip_dist).unwrap(),
                 elevation_angle: Deg::try_new(grip_elev).unwrap(),
             },
-        };
+        )
+        .unwrap();
         let coupled_shifted = coupled.shift_brp_angle(Deg::try_new(delta).unwrap());
-        let d_before = coupled.brp_point().distance_to(coupled.grip_point()).value();
-        let d_after = coupled_shifted.brp_point().distance_to(coupled_shifted.grip_point()).value();
+        let d_before = coupled
+            .brp_point()
+            .point()
+            .distance_to(coupled.grip_point().point())
+            .value();
+        let d_after = coupled_shifted
+            .brp_point()
+            .point()
+            .distance_to(coupled_shifted.grip_point().point())
+            .value();
         prop_assert!((d_before - d_after).abs() < 1e-9);
-        let elev_after = coupled_shifted.brp_point().angle_to(coupled_shifted.grip_point()).deg().value();
+        let elev_after = coupled_shifted
+            .brp_point()
+            .point()
+            .angle_to(coupled_shifted.grip_point().point())
+            .deg()
+            .value();
         prop_assert!((elev_after - grip_elev).abs() < 1e-9);
 
-        let fixed_grip = Point::<World>::new(Mm::from_const(450.0), Mm::from_const(740.0));
-        let fixed = FitTarget {
-            brp,
-            hands: HandRelation::FixedHands { grip: fixed_grip },
-        };
+        let fixed_grip = PlacedPoint::new(
+            Point::<World>::new(Mm::from_const(450.0), Mm::from_const(740.0)),
+            LoadState::Dynamic,
+        );
+        let fixed = FitTarget::new(brp, HandRelation::FixedHands { grip: fixed_grip }).unwrap();
         let fixed_shifted = fixed.shift_brp_angle(Deg::try_new(delta).unwrap());
         prop_assert_eq!(fixed_shifted.grip_point(), fixed_grip);
         prop_assert!(
-            (fixed_shifted.brp.brp_angle.value() - (brp_angle + delta)).abs() < 1e-12
+            (fixed_shifted.brp().brp_angle.value() - (brp_angle + delta)).abs() < 1e-12
         );
     }
 }

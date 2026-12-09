@@ -46,19 +46,19 @@ impl PlacedPoint {
         self.load_state
     }
 
-    /// Displacement from `self` to `other` when both share the same [`LoadState`].
+    /// Displacement from `self` to `other`, tagged with their shared [`LoadState`].
     ///
     /// # Errors
     ///
     /// Returns [`BikeError::LoadStateMismatch`] if the two points come from different load states.
-    pub fn vector_to(self, other: Self) -> Result<Vector<World>, BikeError> {
+    pub fn vector_to(self, other: Self) -> Result<PlacedVector, BikeError> {
         if self.load_state != other.load_state {
             return Err(BikeError::LoadStateMismatch {
                 expected: self.load_state,
                 actual: other.load_state,
             });
         }
-        Ok(other.point - self.point)
+        Ok(PlacedVector::new(other.point - self.point, self.load_state))
     }
 }
 

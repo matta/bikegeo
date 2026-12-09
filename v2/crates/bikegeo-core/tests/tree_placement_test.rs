@@ -213,7 +213,10 @@ fn concentric_bottom_bracket_mounts_fixed_at_the_shell_center() {
         &BikeLoad::Dynamic(Load::default()),
     )
     .expect("no adjustment is required");
-    assert_eq!(fit_frame(&ground).unwrap().spindle(), Point::origin());
+    assert_eq!(
+        fit_frame(&ground).unwrap().spindle(),
+        PlacedPoint::new(Point::origin(), LoadState::Dynamic)
+    );
     assert!(matches!(
         place(&tree, &bottom_bracket_configuration(0.0), &Load::default()),
         Err(KinematicsError::InvalidInput(_))
@@ -245,13 +248,24 @@ fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
         assert_eq!(frame.apply_point(Point::origin()), Point::origin());
 
         let fit = fit_frame(&ground).expect("spindle is present");
-        assert_point_near(fit.spindle(), frame.apply_point(spindle_in_frame));
+        assert_eq!(fit.spindle().load_state(), LoadState::Dynamic);
+        assert_point_near(fit.spindle().point(), frame.apply_point(spindle_in_frame));
 
-        let forward = Vector::new(Mm::from_const(10.0), Mm::ZERO);
-        let point = fit.point_at(forward);
-        assert_point_near(point, fit.spindle() + forward);
-        let point_p = PlacedPoint::new(point, LoadState::Dynamic);
-        assert!((fit.offset_to(point_p).unwrap() - forward).norm().value() < 1e-9);
+        let forward = PlacedVector::new(
+            Vector::new(Mm::from_const(10.0), Mm::ZERO),
+            LoadState::Dynamic,
+        );
+        let point = fit.point_at(forward).unwrap();
+        assert_eq!(point.load_state(), LoadState::Dynamic);
+        assert_point_near(point.point(), fit.spindle().point() + forward.vector());
+        let roundtrip_offset = fit.offset_to(point).unwrap();
+        assert_eq!(roundtrip_offset.load_state(), LoadState::Dynamic);
+        assert!(
+            (roundtrip_offset.vector() - forward.vector())
+                .norm()
+                .value()
+                < 1e-9
+        );
 
         let rear_hub = ground
             .feature_point("rear_wheel", FeatureName::WheelHub)
@@ -260,20 +274,17 @@ fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
             rear_hub
                 .point()
                 .x()
-                .checked_sub(fit.spindle().x())
+                .checked_sub(fit.spindle().point().x())
                 .expect("finite x"),
             rear_hub
                 .point()
                 .y()
-                .checked_sub(fit.spindle().y())
+                .checked_sub(fit.spindle().point().y())
                 .expect("finite y"),
         );
-        assert!(
-            (fit.offset_to(rear_hub).unwrap() - expected_offset)
-                .norm()
-                .value()
-                < 1e-9
-        );
+        let rear_offset = fit.offset_to(rear_hub).unwrap();
+        assert_eq!(rear_offset.load_state(), LoadState::Dynamic);
+        assert!((rear_offset.vector() - expected_offset).norm().value() < 1e-9);
     }
 }
 
@@ -368,9 +379,14 @@ fn equal_wheels_level_like_the_frameset() {
     let ground = place_on_ground(&tree, &Configuration::default(), &BikeLoad::Static)
         .expect("placement succeeds");
     let legacy = frameset.place_static();
-    assert_point_near(ground.rear_tire_contact, legacy.rear_tire_contact.origin());
+    assert_eq!(ground.rear_tire_contact().load_state(), LoadState::Static);
+    assert_eq!(ground.front_tire_contact().load_state(), LoadState::Static);
     assert_point_near(
-        ground.front_tire_contact,
+        ground.rear_tire_contact().point(),
+        legacy.rear_tire_contact.origin(),
+    );
+    assert_point_near(
+        ground.front_tire_contact().point(),
         legacy.front_tire_contact.origin(),
     );
 }
@@ -385,19 +401,26 @@ fn mixed_wheels_touch_the_same_ground_below_the_bb_shell() {
             .expect("placement succeeds");
         let frame = ground.link_in_world("frame").expect("frame is placed");
         assert_eq!(frame.apply_point(Point::origin()), Point::origin());
-        assert!(ground.rear_tire_contact.y() < Mm::ZERO);
+        let rear_contact = ground.rear_tire_contact();
+        let front_contact = ground.front_tire_contact();
+        assert_eq!(rear_contact.load_state(), LoadState::Static);
+        assert_eq!(front_contact.load_state(), LoadState::Static);
+        assert!(rear_contact.point().y() < Mm::ZERO);
         assert!(
-            (ground.rear_tire_contact - ground.front_tire_contact)
+            rear_contact
+                .vector_to(front_contact)
+                .unwrap()
+                .vector()
                 .dy()
                 .value()
                 .abs()
                 < 1e-9
         );
-        assert!(ground.front_tire_contact.x() > ground.rear_tire_contact.x());
+        assert!(front_contact.point().x() > rear_contact.point().x());
 
         for (name, contact, radius) in [
-            ("rear_wheel", ground.rear_tire_contact, rear_radius),
-            ("front_wheel", ground.front_tire_contact, front_radius),
+            ("rear_wheel", rear_contact.point(), rear_radius),
+            ("front_wheel", front_contact.point(), front_radius),
         ] {
             let wheel = ground.link_in_world(name).expect("wheel is placed");
             let hub = wheel.apply_point(Point::origin());
@@ -1208,6 +1231,7 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
     )
     .unwrap();
     let lowers_minus_crown = dyn_on_crown.vector_to(dyn_on_lowers).unwrap();
+    assert_eq!(lowers_minus_crown.load_state(), LoadState::Dynamic);
     let expected_fork_shift = Vector::along(
         dynamic_ground
             .link_in_world("fork_crown")
@@ -1215,7 +1239,12 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
             .heading_in_dst(),
         -fork_spec.sag_distance().unwrap(),
     );
-    assert!((lowers_minus_crown - expected_fork_shift).norm().value() < 1e-9);
+    assert!(
+        (lowers_minus_crown.vector() - expected_fork_shift)
+            .norm()
+            .value()
+            < 1e-9
+    );
 
     // Identical static point on seatpost_shaft vs seatpost_cradle diverges by the post linkage deflection.
     let static_cradle_pt = static_ground
@@ -1307,7 +1336,17 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
             actual: LoadState::Static,
         }
     );
-    assert!(fit.offset_to(dyn_on_cradle).is_ok());
+    assert_eq!(
+        fit.point_at(vec_in_static).unwrap_err(),
+        BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: LoadState::Static,
+        }
+    );
+    assert_eq!(
+        fit.offset_to(dyn_on_cradle).unwrap().load_state(),
+        LoadState::Dynamic
+    );
     assert_eq!(
         static_crown_origin.vector_to(dyn_on_crown).unwrap_err(),
         BikeError::LoadStateMismatch {

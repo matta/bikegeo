@@ -103,12 +103,14 @@ impl SeatpostSpec {
                 "seatpost clamp length must be positive, got {rail_clamp_length}"
             )));
         }
-        if let Some(s) = sag
-            && total_length.checked_add(s.along_shaft)? <= Mm::ZERO
-        {
-            return Err(BikeError::InvalidInput(
-                "linkage post dynamic cradle axial position must be positive".into(),
-            ));
+        if let Some(s) = sag {
+            if total_length.checked_add(s.along_shaft)? <= Mm::ZERO {
+                return Err(BikeError::InvalidInput(
+                    "linkage post dynamic cradle axial position must be positive".into(),
+                ));
+            }
+            setback.checked_add(s.rearward)?;
+            Mm::try_new((-s.rearward.value()).hypot(s.along_shaft.value()))?;
         }
         Ok(Self {
             total_length,
@@ -203,10 +205,7 @@ pub fn shaft_features(spec: &SeatpostSpec) -> Result<Features, BikeError> {
         Feature {
             name: FeatureName::SeatpostLinkageBase,
             pose: Pose::new(Point::new(-spec.setback, spec.total_length), slide_heading),
-            kind: FeatureKind::SeatpostLinkage {
-                sag_step,
-                slide_heading,
-            },
+            kind: FeatureKind::SeatpostLinkage { sag_step },
         },
     ]))
 }
@@ -227,10 +226,7 @@ pub fn cradle_features(spec: &SeatpostSpec) -> Result<Features, BikeError> {
         Feature {
             name: FeatureName::SeatpostLinkageSlider,
             pose: Pose::new(Point::origin(), slide_heading),
-            kind: FeatureKind::SeatpostLinkageSlider {
-                sag_step,
-                slide_heading,
-            },
+            kind: FeatureKind::SeatpostLinkageSlider { sag_step },
         },
         Feature {
             name: FeatureName::SeatpostCradle,
@@ -436,6 +432,18 @@ mod tests {
             )
             .is_err()
         );
+        assert!(
+            SeatpostSpec::linkage(
+                Mm::from_const(350.0),
+                Mm::from_const(100.0),
+                Mm::from_const(260.0),
+                Mm::from_const(7.0),
+                Mm::from_const(44.0),
+                Mm::from_const(1.5e308),
+                Mm::from_const(1.5e308),
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -465,10 +473,7 @@ mod tests {
         );
         assert_eq!(
             base.kind,
-            FeatureKind::SeatpostLinkage {
-                sag_step: got_sag,
-                slide_heading: base.pose.heading(),
-            }
+            FeatureKind::SeatpostLinkage { sag_step: got_sag }
         );
 
         let cradle = cradle_features(&post).unwrap();

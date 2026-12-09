@@ -428,8 +428,8 @@ pub fn build_tree<Data>(
     })
 }
 
-/// The value set for one active joint: a distance for a prismatic joint, an
-/// angle for a revolute one.
+/// The value set for one movable joint (active or passive): a distance for a
+/// prismatic joint, an angle for a revolute one.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum JointValue {
     /// Signed displacement along the joint's [`SlideDirection`].

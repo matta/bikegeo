@@ -243,12 +243,12 @@ fn evaluate_report(
     let mut trials = Vec::with_capacity(rider_fit.trials.len());
     for trial in &rider_fit.trials {
         let target = anchor.shift_brp_angle(trial.brp_angle_delta);
-        let brp_pt = target.brp_point();
-        let grip_pt = target.grip_point();
+        let brp_pt = target.brp_point().point();
+        let grip_pt = target.grip_point().point();
         trials.push(TrialTargetReport {
             label: trial.label.clone(),
-            brp_height_mm: target.brp.height.value(),
-            brp_angle_deg: target.brp.brp_angle.value(),
+            brp_height_mm: target.brp().height.value(),
+            brp_angle_deg: target.brp().brp_angle.value(),
             brp_mm: [brp_pt.x().value(), brp_pt.y().value()],
             target_grip_mm: [grip_pt.x().value(), grip_pt.y().value()],
         });
@@ -278,7 +278,7 @@ fn evaluate_report(
             rider_fit.grip_oval,
         )?;
 
-        let brp_arc = BrpArcReport::from(reach.brp().intersect_height(anchor.brp.height));
+        let brp_arc = BrpArcReport::from(reach.brp().intersect_height(anchor.brp().height));
         let mut trial_outcomes = Vec::with_capacity(rider_fit.trials.len());
         for trial in &rider_fit.trials {
             let target = anchor.shift_brp_angle(trial.brp_angle_delta);
@@ -326,7 +326,7 @@ fn render_svgs(
         .find(|t| t.label == trial_label)
         .ok_or_else(|| format!("unknown trial label {trial_label:?}"))?;
     let active_target = anchor.shift_brp_angle(active_trial.brp_angle_delta);
-    let brp_height = active_target.brp.height;
+    let brp_height = active_target.brp().height;
 
     let mut frame_overlays = Vec::with_capacity(SPIKE_SPECS.len());
     for (idx, &(label, frame_id, size, fork_id, show_tubes)) in SPIKE_SPECS.iter().enumerate() {
@@ -386,25 +386,26 @@ fn render_svgs(
             active_trial.label,
             hands.label()
         ),
+        // TODO(docs/V2_CHARTER.md): Replace "DynamicWorld" with the step 5 load-state label when step 7 updates SVG snapshots.
         load_state_label: "DynamicWorld",
         brp_height,
         frames: frame_overlays,
         landmarks: vec![
             LandmarkMarker {
                 label: "460mm balanced".into(),
-                point: p460.brp_point(),
-                brp_angle: p460.brp.brp_angle,
+                point: p460.brp_point().point(),
+                brp_angle: p460.brp().brp_angle,
             },
             LandmarkMarker {
                 label: "455mm trial".into(),
-                point: p455.brp_point(),
-                brp_angle: p455.brp.brp_angle,
+                point: p455.brp_point().point(),
+                brp_angle: p455.brp().brp_angle,
             },
         ],
         uncertainty_center: session.dynamic_brp.point(),
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
-        target_grip: active_target.grip_point(),
+        target_grip: active_target.grip_point().point(),
         grip_oval: rider_fit.grip_oval,
     };
 
@@ -436,7 +437,7 @@ fn render_svgs(
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         brp_height,
         a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
-        target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
+        target_angle_band: (p460.brp().brp_angle, p455.brp().brp_angle),
         curves,
         fork_markers: vec![
             ForkMarker {

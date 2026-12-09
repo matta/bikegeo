@@ -23,9 +23,9 @@
 use std::collections::HashMap;
 
 use crate::error::BikeError;
-use crate::features::{FeatureKind, FeatureName, Features};
+use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{
-    Heading, PartLocal, PlacedPoint, PlacedVector, Point, Pose, Transform, Vector, World,
+    Heading, PartLocal, PlacedPoint, PlacedVector, Point, Pose, Transform, World,
 };
 use crate::load_state::LoadState;
 use crate::parts::rail_offset_limit;
@@ -195,8 +195,8 @@ pub fn build_bike_tree(
             }
         }
         // Both features were checked to exist just above.
-        let parent_kind = parent_link.features().get(connection.parent().feature).kind;
-        let derived = motion_for(connection, parent_kind, child_link.features())?;
+        let parent_feature = parent_link.features().get(connection.parent().feature);
+        let derived = motion_for(connection, parent_feature, child_link.features())?;
         let joint = if derived.passive {
             Joint::passive(
                 connection.name().to_owned(),
@@ -274,13 +274,21 @@ pub struct GroundPlacement {
     placement: Placement,
     base_to_world: Transform<PartLocal, World>,
     spindle_in_base: Option<Point<PartLocal>>,
-    pub rear_tire_contact: Point<World>,
-    pub front_tire_contact: Point<World>,
+    rear_tire_contact: Point<World>,
+    front_tire_contact: Point<World>,
 }
 
 impl GroundPlacement {
     pub const fn load_state(&self) -> LoadState {
         self.load_state
+    }
+
+    pub const fn rear_tire_contact(&self) -> PlacedPoint {
+        PlacedPoint::new(self.rear_tire_contact, self.load_state)
+    }
+
+    pub const fn front_tire_contact(&self) -> PlacedPoint {
+        PlacedPoint::new(self.front_tire_contact, self.load_state)
     }
 
     pub fn link_in_world(&self, name: &str) -> Option<Transform<PartLocal, World>> {
@@ -412,8 +420,8 @@ impl FitFrame {
         self.load_state
     }
 
-    pub fn spindle(self) -> Point<World> {
-        self.spindle
+    pub const fn spindle(self) -> PlacedPoint {
+        PlacedPoint::new(self.spindle, self.load_state)
     }
 
     /// Measures the displacement from the spindle to a load-tagged [`PlacedPoint`].
@@ -422,19 +430,36 @@ impl FitFrame {
     ///
     /// Returns [`BikeError::LoadStateMismatch`] when `point.load_state()` differs
     /// from this fit frame's load state.
-    pub fn offset_to(self, point: PlacedPoint) -> Result<Vector<World>, BikeError> {
+    pub fn offset_to(self, point: PlacedPoint) -> Result<PlacedVector, BikeError> {
         if point.load_state() != self.load_state {
             return Err(BikeError::LoadStateMismatch {
                 expected: self.load_state,
                 actual: point.load_state(),
             });
         }
-        Ok(point.point() - self.spindle)
+        Ok(PlacedVector::new(
+            point.point() - self.spindle,
+            self.load_state,
+        ))
     }
 
     /// Locates a spindle-relative displacement in the dynamic world.
-    pub fn point_at(self, offset: Vector<World>) -> Point<World> {
-        self.spindle + offset
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::LoadStateMismatch`] when `offset.load_state()` differs
+    /// from this fit frame's load state.
+    pub fn point_at(self, offset: PlacedVector) -> Result<PlacedPoint, BikeError> {
+        if offset.load_state() != self.load_state {
+            return Err(BikeError::LoadStateMismatch {
+                expected: self.load_state,
+                actual: offset.load_state(),
+            });
+        }
+        Ok(PlacedPoint::new(
+            self.spindle + offset.vector(),
+            self.load_state,
+        ))
     }
 }
 
@@ -599,12 +624,12 @@ impl DerivedJoint {
 /// measurement frames, so nothing joins to them.
 fn motion_for(
     connection: &Connection,
-    parent: FeatureKind,
+    parent_feature: &Feature,
     child_features: &Features,
 ) -> Result<DerivedJoint, BikeError> {
     use FeatureKind as F;
-    let child = child_features.get(connection.child().feature).kind;
-    match (parent, child) {
+    let child_feature = child_features.get(connection.child().feature);
+    match (parent_feature.kind, child_feature.kind) {
         // Wheel spin leaves the side-view tire geometry unchanged.
         (F::Axle, F::WheelHub { .. }) => Ok(DerivedJoint::active(JointMotion::Fixed)),
         (
@@ -689,13 +714,13 @@ fn motion_for(
         (
             F::SeatpostLinkage {
                 sag_step: shaft_step,
-                slide_heading: shaft_heading,
             },
             F::SeatpostLinkageSlider {
                 sag_step: cradle_step,
-                slide_heading: cradle_heading,
             },
         ) => {
+            let shaft_heading = parent_feature.pose.heading();
+            let cradle_heading = child_feature.pose.heading();
             if shaft_step != cradle_step || shaft_heading != cradle_heading || shaft_step < Mm::ZERO
             {
                 return Err(BikeError::InvalidInput(format!(
@@ -725,8 +750,8 @@ fn motion_for(
         _ => Err(BikeError::InvalidInput(format!(
             "joint {} cannot connect {:?} to {:?}",
             connection.name(),
-            parent,
-            child,
+            parent_feature.kind,
+            child_feature.kind,
         ))),
     }
 }
@@ -805,8 +830,7 @@ pub const fn feature_frame_name(feature: FeatureName) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::Feature;
-    use crate::geometry::Pose;
+    use crate::geometry::{Pose, Vector};
     use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 
     fn wheeled_frameset_parts(
@@ -941,7 +965,8 @@ mod tests {
                 .link_in_world("bottom_bracket")
                 .unwrap()
                 .apply_point(spindle_in_bb);
-            proptest::prop_assert!(fit.spindle().distance_to(placed_spindle).value() < 1e-9);
+            proptest::prop_assert_eq!(fit.spindle().load_state(), LoadState::Dynamic);
+            proptest::prop_assert!(fit.spindle().point().distance_to(placed_spindle).value() < 1e-9);
 
             for (link_name, feature_name) in [
                 ("frame", F::Collar),
@@ -963,14 +988,33 @@ mod tests {
                 let offset = fit.offset_to(feature_pt).unwrap();
                 let translated_offset = translated_fit.offset_to(translated_pt).unwrap();
                 let expected_world_offset = Vector::new(
-                    feature_pt.point().x().checked_sub(fit.spindle().x()).unwrap(),
-                    feature_pt.point().y().checked_sub(fit.spindle().y()).unwrap(),
+                    feature_pt
+                        .point()
+                        .x()
+                        .checked_sub(fit.spindle().point().x())
+                        .unwrap(),
+                    feature_pt
+                        .point()
+                        .y()
+                        .checked_sub(fit.spindle().point().y())
+                        .unwrap(),
                 );
-                proptest::prop_assert!((offset - expected_world_offset).norm().value() < 1e-9);
-                proptest::prop_assert!((translated_offset - offset).norm().value() < 1e-9);
+                proptest::prop_assert_eq!(offset.load_state(), LoadState::Dynamic);
+                proptest::prop_assert_eq!(translated_offset.load_state(), LoadState::Dynamic);
                 proptest::prop_assert!(
-                    translated_fit
-                        .point_at(offset)
+                    (offset.vector() - expected_world_offset).norm().value() < 1e-9
+                );
+                proptest::prop_assert!(
+                    (translated_offset.vector() - offset.vector())
+                        .norm()
+                        .value()
+                        < 1e-9
+                );
+                let roundtripped = translated_fit.point_at(offset).unwrap();
+                proptest::prop_assert_eq!(roundtripped.load_state(), LoadState::Dynamic);
+                proptest::prop_assert!(
+                    roundtripped
+                        .point()
                         .distance_to(translated_world_point)
                         .value()
                         < 1e-9
@@ -1700,5 +1744,154 @@ mod tests {
                 .to_string()
                 .contains("matching linkage deflection")
         );
+
+        let rotated_post = SeatpostSpec::linkage(
+            Mm::from_const(350.0),
+            Mm::from_const(100.0),
+            Mm::from_const(260.0),
+            Mm::from_const(7.0),
+            Mm::from_const(44.0),
+            Mm::from_const(-5.5),
+            Mm::from_const(4.3),
+        )
+        .unwrap();
+        assert_eq!(post_spec.sag_distance(), rotated_post.sag_distance());
+        let same_step_diff_heading = build_bike_tree(
+            vec![
+                PartLink::new("post_shaft", seatpost_shaft_features(&post_spec).unwrap()).unwrap(),
+                PartLink::new(
+                    "post_cradle",
+                    seatpost_cradle_features(&rotated_post).unwrap(),
+                )
+                .unwrap(),
+            ],
+            vec![connect(
+                "post_sag",
+                attach("post_shaft", FeatureName::SeatpostLinkageBase),
+                attach("post_cradle", FeatureName::SeatpostLinkageSlider),
+            )],
+        );
+        assert!(
+            same_step_diff_heading
+                .unwrap_err()
+                .to_string()
+                .contains("matching linkage deflection")
+        );
+
+        let same_step_mismatched_pose = build_bike_tree(
+            vec![
+                PartLink::new(
+                    "post_shaft",
+                    Features::new(vec![Feature {
+                        name: FeatureName::SeatpostLinkageBase,
+                        pose: Pose::new(Point::origin(), Heading::new(Deg::from_const(120.0))),
+                        kind: FeatureKind::SeatpostLinkage {
+                            sag_step: Mm::from_const(7.0),
+                        },
+                    }]),
+                )
+                .unwrap(),
+                PartLink::new(
+                    "post_cradle",
+                    Features::new(vec![Feature {
+                        name: FeatureName::SeatpostLinkageSlider,
+                        pose: Pose::new(Point::origin(), Heading::new(Deg::from_const(135.0))),
+                        kind: FeatureKind::SeatpostLinkageSlider {
+                            sag_step: Mm::from_const(7.0),
+                        },
+                    }]),
+                )
+                .unwrap(),
+            ],
+            vec![connect(
+                "post_sag",
+                attach("post_shaft", FeatureName::SeatpostLinkageBase),
+                attach("post_cradle", FeatureName::SeatpostLinkageSlider),
+            )],
+        );
+        assert!(
+            same_step_mismatched_pose
+                .unwrap_err()
+                .to_string()
+                .contains("matching linkage deflection")
+        );
+
+        for bad_travel in [0.0, -5.0] {
+            let bad_mm = Mm::try_new(bad_travel).unwrap();
+            let err = build_bike_tree(
+                vec![
+                    part_link(
+                        "fork_crown",
+                        &[(
+                            FeatureName::ForkStanchions,
+                            FeatureKind::ForkStanchions { travel: bad_mm },
+                        )],
+                    ),
+                    part_link(
+                        "fork_lowers",
+                        &[(
+                            FeatureName::ForkLowers,
+                            FeatureKind::ForkLowers { travel: bad_mm },
+                        )],
+                    ),
+                ],
+                vec![connect(
+                    "fork_sag",
+                    attach("fork_crown", FeatureName::ForkStanchions),
+                    attach("fork_lowers", FeatureName::ForkLowers),
+                )],
+            )
+            .unwrap_err();
+            assert!(err.to_string().contains("matching positive fork travel"));
+        }
+
+        let negative_sag_step = Mm::from_const(-1.0);
+        let neg_post = build_bike_tree(
+            vec![
+                part_link(
+                    "post_shaft",
+                    &[(
+                        FeatureName::SeatpostLinkageBase,
+                        FeatureKind::SeatpostLinkage {
+                            sag_step: negative_sag_step,
+                        },
+                    )],
+                ),
+                part_link(
+                    "post_cradle",
+                    &[(
+                        FeatureName::SeatpostLinkageSlider,
+                        FeatureKind::SeatpostLinkageSlider {
+                            sag_step: negative_sag_step,
+                        },
+                    )],
+                ),
+            ],
+            vec![connect(
+                "post_sag",
+                attach("post_shaft", FeatureName::SeatpostLinkageBase),
+                attach("post_cradle", FeatureName::SeatpostLinkageSlider),
+            )],
+        )
+        .unwrap_err();
+        assert!(neg_post.to_string().contains("matching linkage deflection"));
+    }
+
+    #[test]
+    fn ground_placement_feature_point_rejects_missing_link_and_missing_feature() {
+        let (links, connections, _, _) =
+            wheeled_frameset_parts(Mm::from_const(350.0), Mm::from_const(350.0));
+        let tree = build_bike_tree(links, connections).unwrap();
+        let ground = place_on_ground(&tree, &Configuration::default(), &BikeLoad::Static).unwrap();
+
+        let missing_link = ground
+            .feature_point("ghost", FeatureName::Collar)
+            .unwrap_err();
+        assert!(matches!(missing_link, BikeError::InvalidInput(_)));
+        assert!(missing_link.to_string().contains("not in the tree"));
+
+        let missing_feature = ground.feature_point("frame", FeatureName::Brp).unwrap_err();
+        assert!(matches!(missing_feature, BikeError::InvalidInput(_)));
+        assert!(missing_feature.to_string().contains("has no feature"));
     }
 }

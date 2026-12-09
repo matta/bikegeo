@@ -505,7 +505,7 @@ impl FramesetReach {
     }
 
     pub fn evaluate(&self, target: FitTarget) -> FitOutcome {
-        let arc = self.brp.intersect_height(target.brp.height);
+        let arc = self.brp.intersect_height(target.brp().height);
         let (min_sa, max_sa) = match arc {
             BrpArcReach::HeightOutOfRange { miss } => {
                 return FitOutcome::BrpHeightOutOfRange { miss };
@@ -516,11 +516,11 @@ impl FramesetReach {
             } => (min_brp_angle, max_brp_angle),
         };
 
-        let brp_pt = target.brp_point();
+        let brp_pt = target.brp_point().point();
         let Some((insertion, rail_offset)) = self.brp.solve_exact(brp_pt) else {
             let mid = (min_sa.value() + max_sa.value()) / 2.0;
             let wrapped_sa = mid
-                + Deg::try_new(target.brp.brp_angle.value() - mid)
+                + Deg::try_new(target.brp().brp_angle.value() - mid)
                     .expect("finite")
                     .wrapped()
                     .value();
@@ -544,7 +544,7 @@ impl FramesetReach {
             };
         };
 
-        let best = self.cockpit.best_setup(target.grip_point());
+        let best = self.cockpit.best_setup(target.grip_point().point());
         if best.grip_oval_r <= 1.0 + FIT_BOUND_TOL_MM {
             FitOutcome::Reachable {
                 insertion,

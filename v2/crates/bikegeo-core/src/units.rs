@@ -1,4 +1,4 @@
-//! Bicycle-specific units and load-state tags, alongside re-exported planar units.
+//! Bicycle-specific units alongside re-exported planar units.
 
 #![expect(
     missing_docs,

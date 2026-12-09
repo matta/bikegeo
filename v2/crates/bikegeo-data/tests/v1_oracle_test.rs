@@ -382,7 +382,7 @@ fn v1_oracle_parity() {
         .shift_brp_angle(trial_455.brp_angle_delta);
     assert_close(
         "455mm heading",
-        shifted_455.brp.brp_angle.to_ccw_heading().value(),
+        shifted_455.brp().brp_angle.to_ccw_heading().value(),
         fs.dynamic_brp_polar.heading_deg - 0.38,
     );
 
@@ -451,7 +451,7 @@ fn v1_oracle_parity() {
         LoadState::Dynamic,
     );
     let nominal_target = FitTarget::coupled_from_points(nominal_brp, nominal_grip).unwrap();
-    let (nominal_dist, nominal_elev) = match nominal_target.hands {
+    let (nominal_dist, nominal_elev) = match nominal_target.hands() {
         bikegeo_core::HandRelation::CoupledToBrp {
             distance,
             elevation_angle,
@@ -507,7 +507,7 @@ fn v1_oracle_parity() {
         )
         .unwrap();
 
-        match fs_reach.brp().intersect_height(nominal_target.brp.height) {
+        match fs_reach.brp().intersect_height(nominal_target.brp().height) {
             BrpArcReach::InRange {
                 min_brp_angle,
                 max_brp_angle,
@@ -541,7 +541,7 @@ fn v1_oracle_parity() {
                                 lm.miss_deg,
                             );
                             let passing = fs_reach.count_passing_hands_in_v1_neighborhood(
-                                shifted.brp_point(),
+                                shifted.brp_point().point(),
                                 nominal_dist,
                                 nominal_elev,
                             );
@@ -636,7 +636,7 @@ fn v1_oracle_parity() {
                 rebuilt
                     .brp
                     .origin()
-                    .distance_to(nominal_target.brp_point())
+                    .distance_to(nominal_target.brp_point().point())
                     .value()
                     < 1e-9
             );
@@ -658,10 +658,12 @@ fn v1_oracle_parity() {
     }
 
     // (c) Reachable saddle with hand miss: Krampus XL with +150 mm longer reach target
-    let far_hands_target = nominal_target.with_hands(bikegeo_core::HandRelation::CoupledToBrp {
-        distance: nominal_dist.checked_add(Mm::from_const(150.0)).unwrap(),
-        elevation_angle: nominal_elev,
-    });
+    let far_hands_target = nominal_target
+        .with_hands(bikegeo_core::HandRelation::CoupledToBrp {
+            distance: nominal_dist.checked_add(Mm::from_const(150.0)).unwrap(),
+            elevation_angle: nominal_elev,
+        })
+        .unwrap();
     match krampus_reach.evaluate(far_hands_target) {
         FitOutcome::HandsOutOfRange {
             best_grip_oval_r,
@@ -688,7 +690,7 @@ fn v1_oracle_parity() {
                 rebuilt
                     .brp
                     .origin()
-                    .distance_to(far_hands_target.brp_point())
+                    .distance_to(far_hands_target.brp_point().point())
                     .value()
                     < 1e-9
             );

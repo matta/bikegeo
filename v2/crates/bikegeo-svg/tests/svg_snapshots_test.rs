@@ -90,7 +90,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     ];
 
     let anchor_target = session.coupled_anchor;
-    let brp_height = anchor_target.brp.height;
+    let brp_height = anchor_target.brp().height;
 
     let mut frame_overlays = Vec::new();
     for (idx, &(label, frame_id, size, fork_id, show_tubes)) in specs.iter().enumerate() {
@@ -154,19 +154,19 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         landmarks: vec![
             LandmarkMarker {
                 label: "460mm balanced".into(),
-                point: p460.brp_point(),
-                brp_angle: p460.brp.brp_angle,
+                point: p460.brp_point().point(),
+                brp_angle: p460.brp().brp_angle,
             },
             LandmarkMarker {
                 label: "455mm trial".into(),
-                point: p455.brp_point(),
-                brp_angle: p455.brp.brp_angle,
+                point: p455.brp_point().point(),
+                brp_angle: p455.brp().brp_angle,
             },
         ],
         uncertainty_center: session.dynamic_brp.point(),
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
-        target_grip: anchor_target.grip_point(),
+        target_grip: anchor_target.grip_point().point(),
         grip_oval: rider_fit.grip_oval,
     };
 
@@ -222,7 +222,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         title: "Fork Dynamic A2C vs. Reachable BRP Angle".into(),
         brp_height,
         a2c_range: (Mm::from_const(475.0), Mm::from_const(515.0)),
-        target_angle_band: (p460.brp.brp_angle, p455.brp.brp_angle),
+        target_angle_band: (p460.brp().brp_angle, p455.brp().brp_angle),
         curves,
         fork_markers: vec![
             ForkMarker {

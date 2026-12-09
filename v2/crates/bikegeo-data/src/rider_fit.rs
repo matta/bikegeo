@@ -461,3 +461,140 @@ impl RiderFit {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::CatalogSeatpost;
+    use bikegeo_core::Seatpost;
+
+    fn test_data_dir() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
+    }
+
+    fn rigid_fork_record(base: &SurveyForkRecord) -> SurveyForkRecord {
+        match base {
+            SurveyForkRecord::Suspension {
+                source,
+                static_a2c_mm,
+                rake_mm,
+                steerer,
+                ..
+            }
+            | SurveyForkRecord::Rigid {
+                source,
+                static_a2c_mm,
+                rake_mm,
+                steerer,
+            } => SurveyForkRecord::Rigid {
+                source: source.clone(),
+                static_a2c_mm: static_a2c_mm.clone(),
+                rake_mm: rake_mm.clone(),
+                steerer: steerer.clone(),
+            },
+        }
+    }
+
+    #[test]
+    fn resolve_survey_session_handles_rigid_fork_and_rigid_seatpost_branches() {
+        let data_dir = test_data_dir();
+        let mut catalog = Catalog::load_dir(&data_dir).unwrap();
+        let base_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+
+        let rigid_post = Seatpost::rigid(
+            Mm::from_const(380.0),
+            Mm::from_const(100.0),
+            Mm::from_const(280.0),
+            Mm::from_const(20.0),
+            Mm::from_const(44.0),
+        )
+        .unwrap();
+        catalog.seatposts.insert(
+            "rigid_test_post".into(),
+            CatalogSeatpost {
+                id: "rigid_test_post".into(),
+                name: "Rigid test seatpost".into(),
+                seatpost: rigid_post,
+                provenance: Vec::new(),
+            },
+        );
+
+        let rigid_fork = rigid_fork_record(&base_fit.survey.fork);
+
+        // 1. Rigid fork + rigid seatpost: zero passive joints -> zero pitch delta and unchanged coords.
+        let mut all_rigid_fit = base_fit.clone();
+        all_rigid_fit.survey.fork = rigid_fork.clone();
+        all_rigid_fit.survey.seatpost_id = "rigid_test_post".into();
+        let all_rigid = all_rigid_fit.resolve_survey_session(&catalog).unwrap();
+        assert!(all_rigid.frame_pitch_delta.value().abs() < 1e-12);
+        assert_eq!(all_rigid.dynamic_brp.load_state(), LoadState::Dynamic);
+        assert_eq!(all_rigid.dynamic_grip.load_state(), LoadState::Dynamic);
+        assert_eq!(
+            all_rigid.dynamic_clamp_to_grip.load_state(),
+            LoadState::Dynamic
+        );
+        assert!(
+            all_rigid
+                .dynamic_brp
+                .point()
+                .distance_to(all_rigid.static_brp.point())
+                .value()
+                < 1e-9
+        );
+        assert!(
+            all_rigid
+                .dynamic_grip
+                .point()
+                .distance_to(all_rigid.static_grip.point())
+                .value()
+                < 1e-9
+        );
+
+        // 2. Rigid fork + linkage seatpost: zero pitch delta, grip stays fixed, BRP moves by post sag.
+        let mut rigid_fork_fit = base_fit.clone();
+        rigid_fork_fit.survey.fork = rigid_fork;
+        let rigid_fork_session = rigid_fork_fit.resolve_survey_session(&catalog).unwrap();
+        assert!(rigid_fork_session.frame_pitch_delta.value().abs() < 1e-12);
+        assert!(
+            rigid_fork_session
+                .dynamic_grip
+                .point()
+                .distance_to(rigid_fork_session.static_grip.point())
+                .value()
+                < 1e-9
+        );
+        let linkage_sag = catalog
+            .seatpost(&base_fit.survey.seatpost_id)
+            .unwrap()
+            .spec()
+            .sag_distance()
+            .unwrap();
+        let brp_shift = rigid_fork_session
+            .dynamic_brp
+            .point()
+            .distance_to(rigid_fork_session.static_brp.point());
+        assert!((brp_shift.value() - linkage_sag.value()).abs() < 1e-9);
+
+        // 3. Suspension fork + rigid seatpost: non-zero pitch delta, both landmarks rotate rigidly with frame about BB.
+        let mut rigid_post_fit = base_fit;
+        rigid_post_fit.survey.seatpost_id = "rigid_test_post".into();
+        let rigid_post_session = rigid_post_fit.resolve_survey_session(&catalog).unwrap();
+        assert!(rigid_post_session.frame_pitch_delta.value().abs() > 0.1);
+        let bb = Point::<World>::origin();
+        let static_brp_r = bb.distance_to(rigid_post_session.static_brp.point());
+        let dyn_brp_r = bb.distance_to(rigid_post_session.dynamic_brp.point());
+        assert!((static_brp_r.value() - dyn_brp_r.value()).abs() < 1e-9);
+        let static_grip_r = bb.distance_to(rigid_post_session.static_grip.point());
+        let dyn_grip_r = bb.distance_to(rigid_post_session.dynamic_grip.point());
+        assert!((static_grip_r.value() - dyn_grip_r.value()).abs() < 1e-9);
+        let static_span = rigid_post_session
+            .static_brp
+            .point()
+            .distance_to(rigid_post_session.static_grip.point());
+        let dyn_span = rigid_post_session
+            .dynamic_brp
+            .point()
+            .distance_to(rigid_post_session.dynamic_grip.point());
+        assert!((static_span.value() - dyn_span.value()).abs() < 1e-9);
+    }
+}

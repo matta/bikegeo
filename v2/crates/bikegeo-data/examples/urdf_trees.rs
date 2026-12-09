@@ -433,8 +433,8 @@ fn export_case(
     let spindle_in_ground = if load_state == LoadState::Dynamic {
         let fit = fit_frame(&ground).expect("tree has a crank spindle");
         json!({
-            "x": fit.spindle().x().value(),
-            "y": fit.spindle().y().value(),
+            "x": fit.spindle().point().x().value(),
+            "y": fit.spindle().point().y().value(),
         })
     } else {
         Value::Null
@@ -448,12 +448,12 @@ fn export_case(
         "links_in_ground": links_in_ground,
         "frames_in_ground": frames_in_ground,
         "rear_tire_contact": {
-            "x": ground.rear_tire_contact.x().value(),
-            "y": ground.rear_tire_contact.y().value(),
+            "x": ground.rear_tire_contact().point().x().value(),
+            "y": ground.rear_tire_contact().point().y().value(),
         },
         "front_tire_contact": {
-            "x": ground.front_tire_contact.x().value(),
-            "y": ground.front_tire_contact.y().value(),
+            "x": ground.front_tire_contact().point().x().value(),
+            "y": ground.front_tire_contact().point().y().value(),
         },
         "spindle_in_ground": spindle_in_ground,
     })

@@ -237,6 +237,11 @@ def check_exported_tree(tree_data, urdf_dir, oracle):
             f"{tree_data['name']} cases {[c['load_state'] for c in tree_data['cases']]} != ['static', 'dynamic']"
         )
 
+    expected_moving_joints = {
+        name: spec["kind"]
+        for name, spec in tree_data["joint_limits"].items()
+        if spec["kind"] != "fixed"
+    }
     expected_urdf_links = {name for name in robot.link_map if not name.endswith("__mount")}
     all_ok = True
     base_link = tree_data["base_link"]
@@ -254,11 +259,21 @@ def check_exported_tree(tree_data, urdf_dir, oracle):
                 f"{tree_data['name']} {case['load_state']} ground frames mismatch base frames"
             )
 
+        if set(case["configuration"].keys()) != set(expected_moving_joints.keys()):
+            raise AssertionError(
+                f"{tree_data['name']} {case['load_state']} configuration joints "
+                f"{sorted(case['configuration'])} != {sorted(expected_moving_joints)}"
+            )
         errs = list(limit_errs)
-        cfg = {
-            name: (math.radians(entry["value"]) if entry["kind"] == "angle" else entry["value"])
-            for name, entry in case["configuration"].items()
-        }
+        cfg = {}
+        for name, entry in case["configuration"].items():
+            want_value_kind = "distance" if expected_moving_joints[name] == "prismatic" else "angle"
+            if entry["kind"] != want_value_kind:
+                raise AssertionError(
+                    f"{tree_data['name']} {case['load_state']} joint {name}: "
+                    f"value kind {entry['kind']!r} != {want_value_kind!r}"
+                )
+            cfg[name] = math.radians(entry["value"]) if entry["kind"] == "angle" else entry["value"]
         robot.update_cfg(cfg)
 
         base_transforms = {}
@@ -336,6 +351,8 @@ def main():
     args = parser.parse_args()
 
     oracle = {b["name"]: b for b in json.loads((V2 / "tests/oracle.json").read_text())["forward_builds"]}
+    if not oracle:
+        raise AssertionError("oracle.json has no forward_builds")
     features = export_features()
     trees = export_trees()
     feature_names = {f["name"] for f in features}

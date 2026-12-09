@@ -568,6 +568,7 @@ pub fn render_sag_sensitivity_svg(scene: &SagSensitivityScene) -> String {
     );
     let _ = writeln!(
         svg,
+        // TODO(docs/V2_CHARTER.md): Replace "DynamicWorld" with the step 5 load-state label when step 7 updates SVG snapshots.
         r##"  <text x="40" y="54" font-size="12" fill="{}">State: DynamicWorld · Units: mm / deg · Fixed BRP height = {:.1} mm</text>"##,
         colors::INK_MUTED,
         scene.brp_height.value()
@@ -860,7 +861,7 @@ fn feature_kind_label(kind: FeatureKind) -> String {
         FeatureKind::ForkLowers { travel } => {
             format!("fork lowers, {:.0} mm travel", travel.value())
         }
-        FeatureKind::SeatpostLinkage { sag_step, .. } => {
+        FeatureKind::SeatpostLinkage { sag_step } => {
             format!("seatpost linkage, {:.1} mm sag step", sag_step.value())
         }
         FeatureKind::SeatpostLinkageSlider { .. } => "seatpost linkage slider".to_string(),
@@ -1096,7 +1097,10 @@ pub fn render_ground_placement(
             FeatureKind::WheelHub { radius } => Some(radius),
             _ => None,
         },
-        Some([placement.rear_tire_contact, placement.front_tire_contact]),
+        Some([
+            placement.rear_tire_contact().point(),
+            placement.front_tire_contact().point(),
+        ]),
     )
 }
 

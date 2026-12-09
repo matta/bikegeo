@@ -26,9 +26,12 @@ impl BrpPosture {
         Ok(Self { height, brp_angle })
     }
 
-    pub fn to_dynamic_point(self) -> Point<World> {
+    pub fn to_dynamic_point(self) -> PlacedPoint {
         let heading = Heading::<World>::new(self.brp_angle.to_ccw_heading());
-        Point::origin() + Vector::along(heading, self.height)
+        PlacedPoint::new(
+            Point::origin() + Vector::along(heading, self.height),
+            LoadState::Dynamic,
+        )
     }
 
     /// Converts a dynamic BRP [`PlacedPoint`] into polar posture coordinates.
@@ -66,17 +69,43 @@ pub enum HandRelation {
     /// Hands move rigidly with BRP (whole-fit comparison).
     CoupledToBrp { distance: Mm, elevation_angle: Deg },
     /// Hands stay pinned in dynamic [`World`] (saddle-only fixed-stem trial).
-    FixedHands { grip: Point<World> },
+    FixedHands { grip: PlacedPoint },
 }
 
 /// Rider fit target: rear posture in biomechanical coordinates plus explicit hand relation.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct FitTarget {
-    pub brp: BrpPosture,
-    pub hands: HandRelation,
+    brp: BrpPosture,
+    hands: HandRelation,
 }
 
 impl FitTarget {
+    /// Constructs a fit target from a rear posture and hand relation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::LoadStateMismatch`] if `hands` is [`HandRelation::FixedHands`]
+    /// with a non-dynamic grip point.
+    pub fn new(brp: BrpPosture, hands: HandRelation) -> Result<Self, BikeError> {
+        if let HandRelation::FixedHands { grip } = hands
+            && grip.load_state() != LoadState::Dynamic
+        {
+            return Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: grip.load_state(),
+            });
+        }
+        Ok(Self { brp, hands })
+    }
+
+    pub const fn brp(self) -> BrpPosture {
+        self.brp
+    }
+
+    pub const fn hands(self) -> HandRelation {
+        self.hands
+    }
+
     /// Constructs a whole-fit coupled target from dynamic BRP and grip [`PlacedPoint`]s.
     ///
     /// # Errors
@@ -92,13 +121,13 @@ impl FitTarget {
         let posture = BrpPosture::from_point(brp)?;
         let distance = brp.point().distance_to(grip.point());
         let elevation_angle = brp.point().angle_to(grip.point()).deg();
-        Ok(Self {
-            brp: posture,
-            hands: HandRelation::CoupledToBrp {
+        Self::new(
+            posture,
+            HandRelation::CoupledToBrp {
                 distance,
                 elevation_angle,
             },
-        })
+        )
     }
 
     /// Constructs a fixed-hands trial target from dynamic BRP and grip [`PlacedPoint`]s.
@@ -107,29 +136,23 @@ impl FitTarget {
     ///
     /// Returns [`BikeError::LoadStateMismatch`] if either point is not dynamic.
     pub fn fixed_from_points(brp: PlacedPoint, grip: PlacedPoint) -> Result<Self, BikeError> {
-        if grip.load_state() != LoadState::Dynamic {
-            return Err(BikeError::LoadStateMismatch {
-                expected: LoadState::Dynamic,
-                actual: grip.load_state(),
-            });
-        }
         let posture = BrpPosture::from_point(brp)?;
-        Ok(Self {
-            brp: posture,
-            hands: HandRelation::FixedHands { grip: grip.point() },
-        })
+        Self::new(posture, HandRelation::FixedHands { grip })
     }
 
-    pub fn brp_point(self) -> Point<World> {
+    pub fn brp_point(self) -> PlacedPoint {
         self.brp.to_dynamic_point()
     }
 
-    pub fn grip_point(self) -> Point<World> {
+    pub fn grip_point(self) -> PlacedPoint {
         match self.hands {
             HandRelation::CoupledToBrp {
                 distance,
                 elevation_angle,
-            } => self.brp_point() + Vector::along(Heading::new(elevation_angle), distance),
+            } => PlacedPoint::new(
+                self.brp_point().point() + Vector::along(Heading::new(elevation_angle), distance),
+                LoadState::Dynamic,
+            ),
             HandRelation::FixedHands { grip } => grip,
         }
     }
@@ -155,11 +178,14 @@ impl FitTarget {
         })
     }
 
-    pub const fn with_hands(self, hands: HandRelation) -> Self {
-        Self {
-            brp: self.brp,
-            hands,
-        }
+    /// Replaces the hand relation while preserving the rear posture.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::LoadStateMismatch`] if `hands` is [`HandRelation::FixedHands`]
+    /// with a non-dynamic grip point.
+    pub fn with_hands(self, hands: HandRelation) -> Result<Self, BikeError> {
+        Self::new(self.brp, hands)
     }
 }
 
@@ -172,16 +198,33 @@ pub struct GripOval {
 }
 
 impl GripOval {
-    pub fn normalized_radius(self, center: Point<World>, placed: Point<World>) -> f64 {
+    /// Computes normalized elliptical distance from dynamic `center` to dynamic `placed`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::LoadStateMismatch`] if either point is not dynamic.
+    pub fn normalized_radius(
+        self,
+        center: PlacedPoint,
+        placed: PlacedPoint,
+    ) -> Result<f64, BikeError> {
+        for point in [center, placed] {
+            if point.load_state() != LoadState::Dynamic {
+                return Err(BikeError::LoadStateMismatch {
+                    expected: LoadState::Dynamic,
+                    actual: point.load_state(),
+                });
+            }
+        }
         let major_dir = Vector::along(self.major_axis_heading, Mm::from_const(1.0));
         let minor_dir = Vector::along(
             self.major_axis_heading.turn(Deg::from_const(-90.0)),
             Mm::from_const(1.0),
         );
-        let d = placed - center;
+        let d = placed.point() - center.point();
         let minor = d.dot(minor_dir) / self.semi_minor.value();
         let major = d.dot(major_dir) / self.semi_major.value();
-        minor.hypot(major)
+        Ok(minor.hypot(major))
     }
 }
 
@@ -249,7 +292,35 @@ mod tests {
             mismatch
         );
 
-        assert!(FitTarget::coupled_from_points(dyn_brp, dyn_grip).is_ok());
+        let coupled = FitTarget::coupled_from_points(dyn_brp, dyn_grip).unwrap();
         assert!(FitTarget::fixed_from_points(dyn_brp, dyn_grip).is_ok());
+
+        let posture = BrpPosture::from_point(dyn_brp).unwrap();
+        assert_eq!(
+            FitTarget::new(posture, HandRelation::FixedHands { grip: static_grip }).unwrap_err(),
+            mismatch
+        );
+        assert_eq!(
+            coupled
+                .with_hands(HandRelation::FixedHands { grip: static_grip })
+                .unwrap_err(),
+            mismatch
+        );
+        assert!(FitTarget::new(posture, HandRelation::FixedHands { grip: dyn_grip }).is_ok());
+
+        let oval = GripOval {
+            semi_minor: Mm::from_const(10.0),
+            semi_major: Mm::from_const(20.0),
+            major_axis_heading: Heading::new(Deg::ZERO),
+        };
+        assert_eq!(
+            oval.normalized_radius(static_grip, dyn_grip).unwrap_err(),
+            mismatch
+        );
+        assert_eq!(
+            oval.normalized_radius(dyn_grip, static_grip).unwrap_err(),
+            mismatch
+        );
+        assert_eq!(oval.normalized_radius(dyn_grip, dyn_grip).unwrap(), 0.0);
     }
 }

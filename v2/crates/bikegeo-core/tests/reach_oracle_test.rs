@@ -157,7 +157,8 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     for boundary_sa in [min_brp_angle, max_brp_angle] {
         let pt = BrpPosture::new(target_height, boundary_sa)
             .unwrap()
-            .to_dynamic_point();
+            .to_dynamic_point()
+            .point();
         assert!(
             brp_para.contains(pt),
             "arc boundary {boundary_sa} should be contained"
@@ -167,11 +168,13 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     let slacker_outside =
         BrpPosture::new(target_height, min_brp_angle.shift(Deg::from_const(-0.01)))
             .unwrap()
-            .to_dynamic_point();
+            .to_dynamic_point()
+            .point();
     let steeper_outside =
         BrpPosture::new(target_height, max_brp_angle.shift(Deg::from_const(0.01)))
             .unwrap()
-            .to_dynamic_point();
+            .to_dynamic_point()
+            .point();
     assert!(!brp_para.contains(slacker_outside));
     assert!(!brp_para.contains(steeper_outside));
 
@@ -199,8 +202,10 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                     },
                 )
                 .unwrap();
-                let grip = b.place_dynamic().hand_grip.origin();
-                let r = oval.normalized_radius(target_grip, grip);
+                let grip = b.place_dynamic().hand_grip_point();
+                let r = oval
+                    .normalized_radius(PlacedPoint::new(target_grip, LoadState::Dynamic), grip)
+                    .unwrap();
                 if r < brute_best_r {
                     brute_best_r = r;
                 }
@@ -403,9 +408,16 @@ proptest! {
                     },
                 ).unwrap().place_dynamic();
                 prop_assert!(
-                    rebuilt.brp.origin().distance_to(target.brp_point()).value() < 1e-9
+                    rebuilt
+                        .brp
+                        .origin()
+                        .distance_to(target.brp_point().point())
+                        .value()
+                        < 1e-9
                 );
-                let actual_r = oval.normalized_radius(target.grip_point(), rebuilt.hand_grip.origin());
+                let actual_r = oval
+                    .normalized_radius(target.grip_point(), rebuilt.hand_grip_point())
+                    .unwrap();
                 prop_assert!((actual_r - grip_oval_r).abs() < 1e-9);
                 prop_assert!(actual_r <= 1e-9);
             }
