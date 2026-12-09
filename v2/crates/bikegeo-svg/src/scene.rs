@@ -3,10 +3,10 @@
 use bikegeo_core::{LayerStyle, Mm, Point, Scene, SceneInset, SceneLayer, Shape, StyleRole, World};
 
 use crate::box_layout::{
-    DEFAULT_CANVAS_MARGIN, Edges, HeaderSpec, INSET_TITLE_CLEARANCE, InsetLayoutSpec, LegendEntry,
-    LegendSwatch, PANEL_LABEL_INSET, SinglePanelSpec, draw_header, draw_legend_column,
-    draw_legend_flow, inset_rect, layout_legend_column, layout_legend_flow,
-    layout_panel_with_optional_key,
+    ColumnLegendLayout, DEFAULT_CANVAS_MARGIN, Edges, FlowLegendLayout, HeaderSpec,
+    INSET_TITLE_CLEARANCE, InsetLayoutSpec, LegendEntry, LegendSwatch, PANEL_LABEL_INSET,
+    PanelLayout, SinglePanelSpec, draw_header, draw_legend_column, draw_legend_flow, inset_rect,
+    layout_legend_column, layout_legend_flow, layout_panel_with_optional_key,
 };
 use crate::colors::{self, palette_color};
 use crate::common::{
@@ -544,6 +544,49 @@ fn scene_legend_entries(scene: &Scene) -> Vec<LegendEntry> {
         .collect()
 }
 
+struct SingleScenePlan<'a> {
+    scene: &'a Scene,
+    size: PxSize,
+    panel: PanelLayout<Viewport>,
+    x_ticks: Vec<f64>,
+    y_ticks: Vec<f64>,
+    legend: Option<FlowLegendLayout>,
+    report: LayoutReport,
+}
+
+struct InsetScenePlan<'a> {
+    scene: &'a Scene,
+    inset: &'a SceneInset,
+    size: PxSize,
+    main_vp: Viewport,
+    main_drawables: Vec<Drawable>,
+    main_layout: LayoutResult,
+    main_x_ticks: Vec<f64>,
+    main_y_ticks: Vec<f64>,
+    inset_vp: Viewport,
+    inset_drawables: Vec<Drawable>,
+    inset_layout: LayoutResult,
+    inset_x_ticks: Vec<f64>,
+    inset_y_ticks: Vec<f64>,
+    legend: ColumnLegendLayout,
+    key_layout: Option<LayoutResult>,
+    report: LayoutReport,
+}
+
+enum ScenePlan<'a> {
+    Single(Box<SingleScenePlan<'a>>),
+    Inset(Box<InsetScenePlan<'a>>),
+}
+
+impl ScenePlan<'_> {
+    fn report(&self) -> LayoutReport {
+        match self {
+            Self::Single(p) => p.report,
+            Self::Inset(p) => p.report,
+        }
+    }
+}
+
 /// Renders a generic 2D [`Scene`] to a deterministic, self-contained SVG string.
 ///
 /// Uses the shared geometry-aware 4-tier [`crate::label_layout`] engine to place all
@@ -556,8 +599,13 @@ pub fn render_scene(scene: &Scene) -> String {
 
 /// Renders a generic 2D [`Scene`] and returns the resulting [`LayoutReport`].
 pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
+    let plan = plan_scene(scene);
+    (emit_scene(&plan), plan.report())
+}
+
+fn plan_scene(scene: &Scene) -> ScenePlan<'_> {
     if let Some(inset) = &scene.inset {
-        return render_scene_with_inset(scene, inset);
+        return ScenePlan::Inset(Box::new(plan_scene_with_inset(scene, inset)));
     }
 
     let legend_entries = scene_legend_entries(scene);
@@ -598,42 +646,17 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
     );
     let x_ticks = grid_ticks(vis.x, grid_step);
     let y_ticks = grid_ticks(vis.y, grid_step);
+    let report = LayoutReport::from_layout(&panel.label_layout);
 
-    let mut w = SvgWriter::new(PxSize::new(SCENE_PANEL_SPEC.canvas_width, height));
-    draw_header(&mut w, HeaderSpec::STANDARD, &scene.title, &scene.subtitle);
-    w.defs(|w| w.clip_rect("scene-clip", panel.plot_rect));
-    w.rect(
-        panel.plot_rect,
-        Some(Fill::solid(colors::PLOT_BG)),
-        Some(StrokeStyle::solid(colors::BORDER, style::STROKE_HAIRLINE)),
-        None,
-    );
-
-    w.clipped_group("scene-clip", |w| {
-        draw_grid_lines(w, &panel.viewport, &x_ticks, &y_ticks);
-        draw_primitives(w, &panel.drawables);
-        if scene.layers.is_empty() {
-            w.text(
-                panel.plot_rect.center(),
-                "(empty scene)",
-                style::EMPTY_NOTE,
-                colors::INK_MUTED,
-                TextAnchor::Middle,
-            );
-        }
-        draw_placed_annotations(w, &panel.label_layout, Tier1Content::TitleOnly);
-    });
-
-    if let Some((divider_x, key_rect)) = panel.key_column {
-        draw_badge_key(&mut w, divider_x, key_rect, &panel.label_layout);
-    }
-
-    draw_world_axis_ticks(&mut w, &panel.viewport, &x_ticks, &y_ticks);
-    if let Some(ref flow) = legend {
-        draw_legend_flow(&mut w, flow);
-    }
-
-    (w.finish(), LayoutReport::from_layout(&panel.label_layout))
+    ScenePlan::Single(Box::new(SingleScenePlan {
+        scene,
+        size: PxSize::new(SCENE_PANEL_SPEC.canvas_width, height),
+        panel,
+        x_ticks,
+        y_ticks,
+        legend,
+        report,
+    }))
 }
 
 fn worst_tier(a: LayoutTier, b: LayoutTier) -> LayoutTier {
@@ -646,7 +669,13 @@ fn worst_tier(a: LayoutTier, b: LayoutTier) -> LayoutTier {
     if rank(a) >= rank(b) { a } else { b }
 }
 
-fn render_scene_with_inset(scene: &Scene, inset: &SceneInset) -> (String, LayoutReport) {
+fn world_panel_ticks(vp: &Viewport, divisor: f64) -> (Vec<f64>, Vec<f64>) {
+    let vis = vp.visible_bounds();
+    let step = nice_step(vis.x.span().max(vis.y.span()) / divisor, GRID_MIN_STEP_MM);
+    (grid_ticks(vis.x, step), grid_ticks(vis.y, step))
+}
+
+fn plan_scene_with_inset<'a>(scene: &'a Scene, inset: &'a SceneInset) -> InsetScenePlan<'a> {
     let world_bounds = scene_world_bounds(scene);
     let main_vp = Viewport::isotropic(INSET_SPEC.main_rect, world_bounds);
     let main_bounds = inset_rect(INSET_SPEC.main_rect, Edges::uniform(PANEL_LABEL_INSET));
@@ -721,7 +750,7 @@ fn render_scene_with_inset(scene: &Scene, inset: &SceneInset) -> (String, Layout
         INSET_SPEC.base_width
     };
 
-    let col_legend = layout_legend_column(
+    let legend = layout_legend_column(
         PxPoint::new(INSET_SPEC.inset_rect.left, INSET_SPEC.legend_top_y),
         INSET_SPEC.inset_rect.width(),
         INSET_SPEC.legend_min_height,
@@ -729,10 +758,119 @@ fn render_scene_with_inset(scene: &Scene, inset: &SceneInset) -> (String, Layout
     );
     let height = INSET_SPEC
         .min_height
-        .max(col_legend.box_rect.bottom + LEGEND_BOTTOM_PAD);
+        .max(legend.box_rect.bottom + LEGEND_BOTTOM_PAD);
 
-    let mut w = SvgWriter::new(PxSize::new(width, height));
-    draw_header(&mut w, HeaderSpec::STANDARD, &scene.title, &scene.subtitle);
+    let (main_x_ticks, main_y_ticks) = world_panel_ticks(&main_vp, INSET_GRID_DIVISOR);
+    let (inset_x_ticks, inset_y_ticks) = world_panel_ticks(&inset_vp, INSET_GRID_DIVISOR);
+
+    let key_layout = has_badges.then(|| {
+        let mut combined_placed: Vec<_> = main_layout
+            .placed
+            .iter()
+            .filter(|item| item.badge.is_some())
+            .cloned()
+            .collect();
+        combined_placed.extend(
+            inset_layout
+                .placed
+                .iter()
+                .filter(|item| item.badge.is_some())
+                .cloned(),
+        );
+        LayoutResult {
+            tier: worst_tier(main_layout.tier, inset_layout.tier),
+            placed: combined_placed,
+            overlap_count: main_layout.overlap_count + inset_layout.overlap_count,
+            leader_box_overlaps: main_layout.leader_box_overlaps + inset_layout.leader_box_overlaps,
+            leader_crossings: main_layout.leader_crossings + inset_layout.leader_crossings,
+        }
+    });
+
+    let report = LayoutReport {
+        tier: worst_tier(main_layout.tier, inset_layout.tier),
+        annotation_count: main_layout.placed.len() + inset_layout.placed.len(),
+        overlap_count: main_layout.overlap_count + inset_layout.overlap_count,
+        leader_box_overlaps: main_layout.leader_box_overlaps + inset_layout.leader_box_overlaps,
+        leader_crossings: main_layout.leader_crossings + inset_layout.leader_crossings,
+    };
+
+    InsetScenePlan {
+        scene,
+        inset,
+        size: PxSize::new(width, height),
+        main_vp,
+        main_drawables,
+        main_layout,
+        main_x_ticks,
+        main_y_ticks,
+        inset_vp,
+        inset_drawables,
+        inset_layout,
+        inset_x_ticks,
+        inset_y_ticks,
+        legend,
+        key_layout,
+        report,
+    }
+}
+
+fn emit_scene(plan: &ScenePlan<'_>) -> String {
+    match plan {
+        ScenePlan::Single(p) => emit_single_scene(p),
+        ScenePlan::Inset(p) => emit_inset_scene(p),
+    }
+}
+
+fn emit_single_scene(plan: &SingleScenePlan<'_>) -> String {
+    let mut w = SvgWriter::new(plan.size);
+    draw_header(
+        &mut w,
+        HeaderSpec::STANDARD,
+        &plan.scene.title,
+        &plan.scene.subtitle,
+    );
+    w.defs(|w| w.clip_rect("scene-clip", plan.panel.plot_rect));
+    w.rect(
+        plan.panel.plot_rect,
+        Some(Fill::solid(colors::PLOT_BG)),
+        Some(StrokeStyle::solid(colors::BORDER, style::STROKE_HAIRLINE)),
+        None,
+    );
+
+    w.clipped_group("scene-clip", |w| {
+        draw_grid_lines(w, &plan.panel.viewport, &plan.x_ticks, &plan.y_ticks);
+        draw_primitives(w, &plan.panel.drawables);
+        if plan.scene.layers.is_empty() {
+            w.text(
+                plan.panel.plot_rect.center(),
+                "(empty scene)",
+                style::EMPTY_NOTE,
+                colors::INK_MUTED,
+                TextAnchor::Middle,
+            );
+        }
+        draw_placed_annotations(w, &plan.panel.label_layout, Tier1Content::TitleOnly);
+    });
+
+    if let Some((divider_x, key_rect)) = plan.panel.key_column {
+        draw_badge_key(&mut w, divider_x, key_rect, &plan.panel.label_layout);
+    }
+
+    draw_world_axis_ticks(&mut w, &plan.panel.viewport, &plan.x_ticks, &plan.y_ticks);
+    if let Some(ref flow) = plan.legend {
+        draw_legend_flow(&mut w, flow);
+    }
+    w.finish()
+}
+
+fn emit_inset_scene(plan: &InsetScenePlan<'_>) -> String {
+    let mut w = SvgWriter::new(plan.size);
+    draw_header(
+        &mut w,
+        HeaderSpec::STANDARD,
+        &plan.scene.title,
+        &plan.scene.subtitle,
+    );
     w.defs(|w| {
         w.clip_rect("scene-clip", INSET_SPEC.main_rect);
         w.clip_rect("inset-clip", INSET_SPEC.inset_rect);
@@ -751,89 +889,42 @@ fn render_scene_with_inset(scene: &Scene, inset: &SceneInset) -> (String, Layout
         None,
     );
 
-    let draw_world_panel = |w: &mut SvgWriter,
-                            clip_id: &str,
-                            vp: &Viewport,
-                            drawables: &[Drawable],
-                            layout: &LayoutResult|
-     -> (Vec<f64>, Vec<f64>) {
-        let vis = vp.visible_bounds();
-        let step = nice_step(
-            vis.x.span().max(vis.y.span()) / INSET_GRID_DIVISOR,
-            GRID_MIN_STEP_MM,
-        );
-        let x_ticks = grid_ticks(vis.x, step);
-        let y_ticks = grid_ticks(vis.y, step);
-        w.clipped_group(clip_id, |w| {
-            draw_grid_lines(w, vp, &x_ticks, &y_ticks);
-            draw_primitives(w, drawables);
-            draw_placed_annotations(w, layout, Tier1Content::TitleOnly);
-        });
-        (x_ticks, y_ticks)
-    };
-
-    let (main_x_ticks, main_y_ticks) = draw_world_panel(
+    w.clipped_group("scene-clip", |w| {
+        draw_grid_lines(w, &plan.main_vp, &plan.main_x_ticks, &plan.main_y_ticks);
+        draw_primitives(w, &plan.main_drawables);
+        draw_placed_annotations(w, &plan.main_layout, Tier1Content::TitleOnly);
+    });
+    draw_world_axis_ticks(
         &mut w,
-        "scene-clip",
-        &main_vp,
-        &main_drawables,
-        &main_layout,
+        &plan.main_vp,
+        &plan.main_x_ticks,
+        &plan.main_y_ticks,
     );
-    draw_world_axis_ticks(&mut w, &main_vp, &main_x_ticks, &main_y_ticks);
 
-    draw_world_panel(
-        &mut w,
-        "inset-clip",
-        &inset_vp,
-        &inset_drawables,
-        &inset_layout,
-    );
+    w.clipped_group("inset-clip", |w| {
+        draw_grid_lines(w, &plan.inset_vp, &plan.inset_x_ticks, &plan.inset_y_ticks);
+        draw_primitives(w, &plan.inset_drawables);
+        draw_placed_annotations(w, &plan.inset_layout, Tier1Content::TitleOnly);
+    });
     w.text(
         PxPoint::new(
             INSET_SPEC.inset_rect.left + INSET_TITLE_OFFSET_X,
             INSET_SPEC.inset_rect.top + INSET_TITLE_OFFSET_Y,
         ),
-        &inset.title,
+        &plan.inset.title,
         style::PANEL_TITLE,
         colors::INK_LABEL,
         TextAnchor::Start,
     );
 
-    draw_legend_column(&mut w, &col_legend);
+    draw_legend_column(&mut w, &plan.legend);
 
-    if has_badges {
-        let mut combined_placed: Vec<_> = main_layout
-            .placed
-            .iter()
-            .filter(|item| item.badge.is_some())
-            .cloned()
-            .collect();
-        combined_placed.extend(
-            inset_layout
-                .placed
-                .iter()
-                .filter(|item| item.badge.is_some())
-                .cloned(),
-        );
-        let combined = LayoutResult {
-            tier: worst_tier(main_layout.tier, inset_layout.tier),
-            placed: combined_placed,
-            overlap_count: main_layout.overlap_count + inset_layout.overlap_count,
-            leader_box_overlaps: main_layout.leader_box_overlaps + inset_layout.leader_box_overlaps,
-            leader_crossings: main_layout.leader_crossings + inset_layout.leader_crossings,
-        };
+    if let Some(ref key_layout) = plan.key_layout {
         let (divider_x, key_rect) = INSET_SPEC.key_column();
-        draw_badge_key(&mut w, divider_x, key_rect, &combined);
+        draw_badge_key(&mut w, divider_x, key_rect, key_layout);
     }
 
-    let report = LayoutReport {
-        tier: worst_tier(main_layout.tier, inset_layout.tier),
-        annotation_count: main_layout.placed.len() + inset_layout.placed.len(),
-        overlap_count: main_layout.overlap_count + inset_layout.overlap_count,
-        leader_box_overlaps: main_layout.leader_box_overlaps + inset_layout.leader_box_overlaps,
-        leader_crossings: main_layout.leader_crossings + inset_layout.leader_crossings,
-    };
-    (w.finish(), report)
+    w.finish()
 }
 
 #[cfg(test)]
@@ -842,13 +933,19 @@ mod tests {
     use bikegeo_core::{Deg, SceneLabel, SceneLayer};
 
     #[test]
-    fn render_scene_handles_empty_scene_and_all_shape_variants() {
-        let empty = render_scene(&Scene::new("Empty", "no layers", Vec::new()));
-        assert!(empty.starts_with("<svg "));
-        assert!(empty.trim_end().ends_with("</svg>"));
-        assert!(empty.contains("(empty scene)"));
-        assert!(!empty.contains("NaN"));
-        assert!(!empty.contains("inf"));
+    fn plan_scene_handles_empty_scene_and_all_shape_variants() {
+        let empty = Scene::new("Empty", "no layers", Vec::new());
+        let ScenePlan::Single(empty_plan) = plan_scene(&empty) else {
+            panic!("expected single scene plan");
+        };
+        assert!(empty_plan.scene.layers.is_empty());
+        assert_eq!(empty_plan.report.tier, LayoutTier::Empty);
+        let empty_svg = emit_single_scene(&empty_plan);
+        assert!(empty_svg.starts_with("<svg "));
+        assert!(empty_svg.trim_end().ends_with("</svg>"));
+        assert!(empty_svg.contains("(empty scene)"));
+        assert!(!empty_svg.contains("NaN"));
+        assert!(!empty_svg.contains("inf"));
 
         let scene = Scene::new(
             "Primitives",
@@ -929,24 +1026,74 @@ mod tests {
             ],
         );
 
-        let (svg, report) = render_scene_with_layout(&scene);
+        let ScenePlan::Single(plan) = plan_scene(&scene) else {
+            panic!("expected single scene plan");
+        };
+        assert_eq!(plan.report.tier, LayoutTier::DirectNearby);
+        assert_eq!(plan.report.overlap_count, 0);
+        assert_eq!(plan.report.annotation_count, 2);
+
+        // Projected drawables preserve all variants and arc sweep directions cleanly.
+        assert!(
+            plan.panel
+                .drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::OriginAxes { .. }))
+        );
+        assert!(
+            plan.panel
+                .drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::Line { .. }))
+        );
+        assert!(
+            plan.panel
+                .drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::Polyline { .. }))
+        );
+        assert!(
+            plan.panel
+                .drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::Polygon { .. }))
+        );
+        assert!(plan.panel.drawables.iter().any(|d| matches!(
+            d,
+            Drawable::Arc { sweep_deg, .. } if (*sweep_deg - 220.0).abs() < 1e-6
+        )));
+        assert!(plan.panel.drawables.iter().any(|d| matches!(
+            d,
+            Drawable::Arc { sweep_deg, .. } if (*sweep_deg + 60.0).abs() < 1e-6
+        )));
+        assert!(plan.panel.drawables.iter().any(|d| matches!(
+            d,
+            Drawable::Arc { sweep_deg, .. } if (*sweep_deg - 360.0).abs() < 1e-6
+        )));
+
+        let legend = plan.legend.as_ref().expect("expected bottom legend");
+        let legend_labels: Vec<&str> = legend.items.iter().map(|(_, e)| e.label.as_str()).collect();
+        assert_eq!(legend_labels, vec!["Ghost Layer", "Solid Layer"]);
+
+        let placed_titles: Vec<&str> = plan
+            .panel
+            .label_layout
+            .placed
+            .iter()
+            .map(|p| p.title.as_str())
+            .collect();
+        assert!(placed_titles.contains(&"Pivot"));
+        assert!(placed_titles.contains(&"End"));
+
+        let svg = emit_single_scene(&plan);
         assert!(svg.starts_with("<svg "));
         assert!(svg.trim_end().ends_with("</svg>"));
         assert!(!svg.contains("NaN"));
         assert!(!svg.contains("inf"));
-        assert!(svg.contains("Ghost Layer"));
-        assert!(svg.contains("Solid Layer"));
-        assert!(svg.contains(" 0 1 0 "));
-        assert!(svg.contains(" 0 0 1 "));
-        assert!(svg.contains("Pivot"));
-        assert!(svg.contains("End"));
-        assert_eq!(report.tier, LayoutTier::DirectNearby);
-        assert_eq!(report.overlap_count, 0);
-        assert_eq!(report.annotation_count, 2);
     }
 
     #[test]
-    fn render_scene_terminates_on_extreme_coordinate_magnitudes() {
+    fn plan_scene_terminates_on_extreme_coordinate_magnitudes() {
         let base = 1e18_f64;
         let scene = Scene::new(
             "Extreme",
@@ -963,7 +1110,14 @@ mod tests {
                 labels: Vec::new(),
             }],
         );
-        let svg = render_scene(&scene);
+        let plan = plan_scene(&scene);
+        let ScenePlan::Single(ref p) = plan else {
+            panic!("expected single scene plan");
+        };
+        assert!(p.size.width.is_finite() && p.size.height.is_finite());
+        assert!(p.x_ticks.iter().all(|v| v.is_finite()));
+        assert!(p.y_ticks.iter().all(|v| v.is_finite()));
+        let svg = emit_scene(&plan);
         assert!(svg.starts_with("<svg "));
         assert!(svg.trim_end().ends_with("</svg>"));
         assert!(!svg.contains("NaN"));
@@ -971,7 +1125,7 @@ mod tests {
     }
 
     #[test]
-    fn render_scene_handles_ellipses_explicit_bounds_and_inset() {
+    fn plan_scene_handles_ellipses_explicit_bounds_and_inset() {
         let mut scene = Scene::new(
             "Inset + Ellipses",
             "two-panel layout",
@@ -1059,27 +1213,62 @@ mod tests {
             }],
         });
 
-        let (svg, report) = render_scene_with_layout(&scene);
-        assert!(svg.starts_with("<svg "));
-        assert!(svg.trim_end().ends_with("</svg>"));
-        assert!(!svg.contains("NaN"));
-        assert!(!svg.contains("inf"));
-        assert!(svg.contains("<ellipse "));
-        assert!(svg.contains("rotate(-24.00 "));
-        assert!(svg.contains("Zoomed Detail"));
-        assert!(svg.contains("460mm (73.33°)"));
-        assert!(svg.contains("Arc Note"));
-        assert!(svg.contains("Uncertainty"));
-        assert!(svg.contains("Grip Region"));
-        assert!(svg.contains(r#"rx="7" ry="4" fill="none""#));
-        assert!(svg.contains(r#"rx="7" ry="4" fill="#));
-        assert_eq!(report.overlap_count, 0);
-        assert_eq!(report.leader_box_overlaps, 0);
-        assert_ne!(report.tier, LayoutTier::DegradedBackstop);
+        let ScenePlan::Inset(plan) = plan_scene(&scene) else {
+            panic!("expected inset scene plan");
+        };
+        assert_eq!(plan.inset.title, "Zoomed Detail");
+        assert!(plan.main_drawables.iter().any(|d| matches!(
+            d,
+            Drawable::Ellipse {
+                major_axis_deg,
+                obstacle_fill: FillMode::Filled,
+                ..
+            } if (*major_axis_deg - 24.0).abs() < 1e-6
+        )));
+        assert_eq!(plan.inset_layout.placed.len(), 1);
+        assert_eq!(plan.inset_layout.placed[0].title, "460mm (73.33°)");
+
+        let legend_map: Vec<(&str, &LegendSwatch)> = plan
+            .legend
+            .items
+            .iter()
+            .map(|(_, entry)| (entry.label.as_str(), &entry.swatch))
+            .collect();
+        assert!(
+            legend_map
+                .iter()
+                .any(|(l, s)| { *l == "Arc Note" && matches!(s, LegendSwatch::Line(_)) })
+        );
+        assert!(legend_map.iter().any(|(l, s)| {
+            *l == "Uncertainty"
+                && matches!(
+                    s,
+                    LegendSwatch::Ellipse {
+                        fill_opacity: None,
+                        center_dot: None,
+                        ..
+                    }
+                )
+        }));
+        assert!(legend_map.iter().any(|(l, s)| {
+            *l == "Grip Region"
+                && matches!(
+                    s,
+                    LegendSwatch::Ellipse {
+                        fill_opacity: Some(_),
+                        center_dot: Some(_),
+                        ..
+                    }
+                )
+        }));
+
+        assert_eq!(plan.report.overlap_count, 0);
+        assert_eq!(plan.report.leader_box_overlaps, 0);
+        assert_ne!(plan.report.tier, LayoutTier::DegradedBackstop);
     }
 
     #[test]
-    fn render_scene_with_inset_mixed_tier_key_omits_direct_labels_and_has_no_question_marks() {
+    fn plan_scene_with_inset_mixed_tier_key_omits_direct_labels_and_has_no_question_marks() {
         let mut labels = Vec::new();
         for i in 0..8 {
             labels.push(SceneLabel {
@@ -1123,18 +1312,30 @@ mod tests {
             labels,
         });
 
-        let (svg, report) = render_scene_with_layout(&scene);
-        assert_eq!(report.tier, LayoutTier::LetterBadges);
-        assert_eq!(report.overlap_count, 0);
-        assert_eq!(report.leader_box_overlaps, 0);
-        assert!(!svg.contains(">?<"), "unexpected ? badge in key:\n{svg}");
-        let key_section = svg.split(">Key<").nth(1).expect("expected Key section");
-        assert!(!key_section.contains("Main Only"));
-        assert!(key_section.contains("Crowded inset landmark component description 00"));
+        let ScenePlan::Inset(plan) = plan_scene(&scene) else {
+            panic!("expected inset scene plan");
+        };
+        assert_eq!(plan.main_layout.tier, LayoutTier::DirectNearby);
+        assert_eq!(plan.inset_layout.tier, LayoutTier::LetterBadges);
+        assert_eq!(plan.report.tier, LayoutTier::LetterBadges);
+        assert_eq!(plan.report.overlap_count, 0);
+        assert_eq!(plan.report.leader_box_overlaps, 0);
+
+        let key = plan
+            .key_layout
+            .as_ref()
+            .expect("expected combined Key layout");
+        assert!(key.placed.iter().all(|item| item.badge.is_some()));
+        assert!(!key.placed.iter().any(|item| item.title == "Main Only"));
+        assert!(
+            key.placed
+                .iter()
+                .any(|item| item.title == "Crowded inset landmark component description 00")
+        );
     }
 
     #[test]
-    fn render_scene_with_inset_both_badged_assigns_unique_badge_letters() {
+    fn plan_scene_with_inset_both_badged_assigns_unique_badge_letters() {
         let mut main_labels = Vec::new();
         for i in 0..8 {
             main_labels.push(SceneLabel {
@@ -1193,33 +1394,46 @@ mod tests {
             labels: inset_labels,
         });
 
-        let (svg, report) = render_scene_with_layout(&scene);
-        assert_eq!(report.tier, LayoutTier::LetterBadges);
-        assert_eq!(report.overlap_count, 0);
-        assert_eq!(report.leader_box_overlaps, 0);
-        assert!(!svg.contains(">?<"));
-        let key_section = svg.split(">Key<").nth(1).expect("expected Key section");
-        for letter in 'A'..='P' {
-            let needle = format!(">{letter}</text>");
-            assert_eq!(
-                key_section.matches(&needle).count(),
-                1,
-                "expected badge {letter} exactly once in Key"
-            );
-        }
-        let inset_section = svg
-            .split(r#"clip-path="url(#inset-clip)""#)
-            .nth(1)
-            .expect("expected inset clip group")
-            .split("</g>")
-            .next()
-            .unwrap();
-        assert!(inset_section.contains(">I</text>"));
-        assert!(!inset_section.contains(">A</text>"));
+        let ScenePlan::Inset(plan) = plan_scene(&scene) else {
+            panic!("expected inset scene plan");
+        };
+        assert_eq!(plan.main_layout.tier, LayoutTier::LetterBadges);
+        assert_eq!(plan.inset_layout.tier, LayoutTier::LetterBadges);
+        assert_eq!(plan.report.overlap_count, 0);
+        assert_eq!(plan.report.leader_box_overlaps, 0);
+
+        let main_badges: Vec<&str> = plan
+            .main_layout
+            .placed
+            .iter()
+            .map(|item| item.badge.as_deref().expect("main badge"))
+            .collect();
+        let inset_badges: Vec<&str> = plan
+            .inset_layout
+            .placed
+            .iter()
+            .map(|item| item.badge.as_deref().expect("inset badge"))
+            .collect();
+        let expected_main: Vec<String> = ('A'..='H').map(String::from).collect();
+        let expected_inset: Vec<String> = ('I'..='P').map(String::from).collect();
+        assert_eq!(main_badges, expected_main);
+        assert_eq!(inset_badges, expected_inset);
+
+        let key = plan
+            .key_layout
+            .as_ref()
+            .expect("expected combined Key layout");
+        let key_badges: Vec<&str> = key
+            .placed
+            .iter()
+            .map(|item| item.badge.as_deref().expect("key badge"))
+            .collect();
+        let expected_all: Vec<String> = ('A'..='P').map(String::from).collect();
+        assert_eq!(key_badges, expected_all);
     }
 
     #[test]
-    fn render_scene_with_inset_culls_offscreen_shapes() {
+    fn plan_scene_with_inset_culls_offscreen_shapes() {
         let mut scene = Scene::new(
             "Cull Test",
             "inset culls far geometry",
@@ -1270,16 +1484,19 @@ mod tests {
             labels: Vec::new(),
         });
 
-        let (svg, _) = render_scene_with_layout(&scene);
-        let inset_section = svg
-            .split(r#"clip-path="url(#inset-clip)""#)
-            .nth(1)
-            .unwrap()
-            .split("</g>")
-            .next()
-            .unwrap();
-        assert!(inset_section.contains("<polygon "));
-        assert!(!inset_section.contains("<ellipse "));
-        assert!(!inset_section.contains("stroke=\"#004488\""));
+        let ScenePlan::Inset(plan) = plan_scene(&scene) else {
+            panic!("expected inset scene plan");
+        };
+        assert!(
+            plan.inset_drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::Polygon { .. }))
+        );
+        assert!(
+            !plan
+                .inset_drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::Ellipse { .. } | Drawable::Line { .. }))
+        );
     }
 }

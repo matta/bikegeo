@@ -486,4 +486,82 @@ mod tests {
         assert!(!frag.contains("stroke-opacity"));
         assert!(!frag.contains("stroke-dasharray"));
     }
+
+    #[test]
+    fn writer_emits_all_primitive_shapes_and_text_transforms() {
+        let mut w = SvgWriter::fragment();
+        let rect = PxRect {
+            left: 10.0,
+            top: 20.0,
+            right: 50.0,
+            bottom: 40.0,
+        };
+        w.rect(
+            rect,
+            Some(Fill::new(colors::CANVAS_BG, 0.9)),
+            Some(StrokeStyle::solid(colors::BORDER, 0.8)),
+            Some(3.0),
+        );
+        w.polyline(
+            &[PxPoint::new(0.0, 0.0), PxPoint::new(10.0, 15.0)],
+            StrokeStyle::solid(colors::SERIES_BLUE, 2.0),
+            false,
+        );
+        w.polygon(
+            &[
+                PxPoint::new(0.0, 0.0),
+                PxPoint::new(20.0, 0.0),
+                PxPoint::new(10.0, 10.0),
+            ],
+            Fill::new(colors::SERIES_ORANGE, 0.25),
+            None,
+            false,
+        );
+        w.circle(
+            PxPoint::new(30.0, 30.0),
+            5.0,
+            None,
+            Some(StrokeStyle::solid(colors::SERIES_TEAL, 1.5)),
+        );
+        w.ellipse(
+            PxPoint::new(60.0, 60.0),
+            12.0,
+            6.0,
+            0.0,
+            Some(Fill::new(colors::INK_PRIMARY, 0.08)),
+            StrokeStyle::solid(colors::INK_PRIMARY, 1.5),
+        );
+        w.swatch_ellipse(
+            PxPoint::new(70.0, 70.0),
+            None,
+            StrokeStyle::solid(colors::UNCERTAINTY, 1.4),
+        );
+        w.arc_path(
+            PxPoint::new(80.0, 80.0),
+            PxPoint::new(90.0, 90.0),
+            20.0,
+            true,
+            false,
+            StrokeStyle::solid(colors::INK_PRIMARY, 1.5),
+        );
+        w.rotated_text(
+            PxPoint::new(22.0, 100.0),
+            -90.0,
+            "Axis Y",
+            style::AXIS_TITLE,
+            colors::INK_LABEL,
+            TextAnchor::End,
+        );
+        let frag = w.into_string();
+
+        assert!(frag.contains(r##"rx="3.00" fill="#ffffff" fill-opacity="0.90""##));
+        assert!(frag.contains(r##"<polyline points="0.00,0.00 10.00,15.00" fill="none""##));
+        assert!(frag.contains(r##"<polygon points="0.00,0.00 20.00,0.00 10.00,10.00" fill="#b84a00" fill-opacity="0.25"/>"##));
+        assert!(frag.contains(r##"<circle cx="30.00" cy="30.00" r="5.00" fill="none""##));
+        assert!(frag.contains(r##"<ellipse cx="60.00" cy="60.00" rx="12.00" ry="6.00" fill="#111827" fill-opacity="0.08""##));
+        assert!(!frag.contains("rotate(0.00"));
+        assert!(frag.contains(r##"rx="7" ry="4" fill="none""##));
+        assert!(frag.contains(r##"d="M 80.00 80.00 A 20.00 20.00 0 1 0 90.00 90.00""##));
+        assert!(frag.contains(r##"text-anchor="end" font-size="12" font-weight="600" fill="#374151" transform="rotate(-90.00 22.00 100.00)">Axis Y</text>"##));
+    }
 }

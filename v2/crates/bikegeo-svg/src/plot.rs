@@ -3,8 +3,9 @@
 use bikegeo_core::{Plot, PlotShape, StyleRole};
 
 use crate::box_layout::{
-    DEFAULT_CANVAS_MARGIN, HeaderSpec, LegendEntry, LegendSwatch, SinglePanelSpec, draw_header,
-    draw_legend_flow, layout_legend_flow, layout_panel_with_optional_key,
+    DEFAULT_CANVAS_MARGIN, FlowLegendLayout, HeaderSpec, LegendEntry, LegendSwatch, PanelLayout,
+    SinglePanelSpec, draw_header, draw_legend_flow, layout_legend_flow,
+    layout_panel_with_optional_key,
 };
 use crate::colors::{self, palette_color};
 use crate::common::{
@@ -173,6 +174,19 @@ fn plot_legend_entries(plot: &Plot) -> Vec<LegendEntry> {
         .collect()
 }
 
+struct PlotPlan<'a> {
+    plot: &'a Plot,
+    size: PxSize,
+    bounds: DataBounds,
+    panel: PanelLayout<Viewport>,
+    x_step: f64,
+    y_step: f64,
+    x_ticks: Vec<f64>,
+    y_ticks: Vec<f64>,
+    legend: FlowLegendLayout,
+    report: LayoutReport,
+}
+
 /// Renders an independent-axis XY [`Plot`] to a deterministic, self-contained SVG string.
 ///
 /// Uses the shared geometry-aware [`crate::label_layout`] engine so labels never
@@ -183,6 +197,11 @@ pub fn render_plot(plot: &Plot) -> String {
 
 /// Renders an independent-axis XY [`Plot`] and returns the resulting [`LayoutReport`].
 pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
+    let plan = plan_plot(plot);
+    (emit_plot(&plan), plan.report)
+}
+
+fn plan_plot(plot: &Plot) -> PlotPlan<'_> {
     let data = match plot.data_bounds() {
         Some((min_pt, max_pt)) => {
             DataBounds::from_extents(min_pt.x(), max_pt.x(), min_pt.y(), max_pt.y())
@@ -225,12 +244,33 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
         plot_legend_entries(plot),
     );
     let height = PLOT_MIN_HEIGHT.max(legend.bottom_y);
+    let report = LayoutReport::from_layout(&panel.label_layout);
 
-    let mut w = SvgWriter::new(PxSize::new(PLOT_PANEL_SPEC.canvas_width, height));
-    draw_header(&mut w, HeaderSpec::STANDARD, &plot.title, &plot.subtitle);
-    w.defs(|w| w.clip_rect("plot-clip", panel.plot_rect));
+    PlotPlan {
+        plot,
+        size: PxSize::new(PLOT_PANEL_SPEC.canvas_width, height),
+        bounds,
+        panel,
+        x_step,
+        y_step,
+        x_ticks,
+        y_ticks,
+        legend,
+        report,
+    }
+}
+
+fn emit_plot(plan: &PlotPlan<'_>) -> String {
+    let mut w = SvgWriter::new(plan.size);
+    draw_header(
+        &mut w,
+        HeaderSpec::STANDARD,
+        &plan.plot.title,
+        &plan.plot.subtitle,
+    );
+    w.defs(|w| w.clip_rect("plot-clip", plan.panel.plot_rect));
     w.rect(
-        panel.plot_rect,
+        plan.panel.plot_rect,
         Some(Fill::solid(colors::PLOT_BG)),
         Some(StrokeStyle::solid(colors::BORDER, style::STROKE_HAIRLINE)),
         None,
@@ -238,28 +278,28 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
 
     w.clipped_group("plot-clip", |w| {
         let grid_stroke = StrokeStyle::solid(colors::GRID_LINE, style::STROKE_HAIRLINE);
-        for &gx in &x_ticks {
-            let p = panel.viewport.px_xy(gx, bounds.y.min);
+        for &gx in &plan.x_ticks {
+            let p = plan.panel.viewport.px_xy(gx, plan.bounds.y.min);
             w.line(
-                PxPoint::new(p.x, panel.plot_rect.top),
-                PxPoint::new(p.x, panel.plot_rect.bottom),
+                PxPoint::new(p.x, plan.panel.plot_rect.top),
+                PxPoint::new(p.x, plan.panel.plot_rect.bottom),
                 grid_stroke,
                 false,
             );
         }
-        for &gy in &y_ticks {
-            let p = panel.viewport.px_xy(bounds.x.min, gy);
+        for &gy in &plan.y_ticks {
+            let p = plan.panel.viewport.px_xy(plan.bounds.x.min, gy);
             w.line(
-                PxPoint::new(panel.plot_rect.left, p.y),
-                PxPoint::new(panel.plot_rect.right, p.y),
+                PxPoint::new(plan.panel.plot_rect.left, p.y),
+                PxPoint::new(plan.panel.plot_rect.right, p.y),
                 grid_stroke,
                 false,
             );
         }
-        draw_primitives(w, &panel.drawables);
-        if plot.layers.is_empty() {
+        draw_primitives(w, &plan.panel.drawables);
+        if plan.plot.layers.is_empty() {
             w.text(
-                panel.plot_rect.center(),
+                plan.panel.plot_rect.center(),
                 "(empty plot)",
                 style::EMPTY_NOTE,
                 colors::INK_MUTED,
@@ -268,33 +308,33 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
         }
         draw_placed_annotations_with_anchor_mark(
             w,
-            &panel.label_layout,
+            &plan.panel.label_layout,
             Tier1Content::TitleOnly,
             BadgeAnchorMark::None,
         );
     });
 
-    if let Some((divider_x, key_rect)) = panel.key_column {
-        draw_badge_key(&mut w, divider_x, key_rect, &panel.label_layout);
+    if let Some((divider_x, key_rect)) = plan.panel.key_column {
+        draw_badge_key(&mut w, divider_x, key_rect, &plan.panel.label_layout);
     }
 
-    for &gx in &x_ticks {
-        let p = panel.viewport.px_xy(gx, bounds.y.min);
-        let text = format_tick(gx, x_step, &plot.x_axis.unit_suffix);
+    for &gx in &plan.x_ticks {
+        let p = plan.panel.viewport.px_xy(gx, plan.bounds.y.min);
+        let text = format_tick(gx, plan.x_step, &plan.plot.x_axis.unit_suffix);
         w.text(
-            PxPoint::new(p.x, panel.plot_rect.bottom + PLOT_X_TICK_OFFSET),
+            PxPoint::new(p.x, plan.panel.plot_rect.bottom + PLOT_X_TICK_OFFSET),
             &text,
             style::PLOT_TICK,
             colors::STROKE_SECONDARY,
             TextAnchor::Middle,
         );
     }
-    for &gy in &y_ticks {
-        let p = panel.viewport.px_xy(bounds.x.min, gy);
-        let text = format_tick(gy, y_step, &plot.y_axis.unit_suffix);
+    for &gy in &plan.y_ticks {
+        let p = plan.panel.viewport.px_xy(plan.bounds.x.min, gy);
+        let text = format_tick(gy, plan.y_step, &plan.plot.y_axis.unit_suffix);
         w.text(
             PxPoint::new(
-                panel.plot_rect.left - PLOT_Y_TICK_GAP,
+                plan.panel.plot_rect.left - PLOT_Y_TICK_GAP,
                 p.y + PLOT_Y_TICK_BASELINE,
             ),
             &text,
@@ -304,10 +344,13 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
         );
     }
 
-    let plot_center = panel.plot_rect.center();
+    let plot_center = plan.panel.plot_rect.center();
     w.text(
-        PxPoint::new(plot_center.x, panel.plot_rect.bottom + PLOT_X_TITLE_OFFSET),
-        &plot.x_axis.label,
+        PxPoint::new(
+            plot_center.x,
+            plan.panel.plot_rect.bottom + PLOT_X_TITLE_OFFSET,
+        ),
+        &plan.plot.x_axis.label,
         style::AXIS_TITLE,
         colors::INK_LABEL,
         TextAnchor::Middle,
@@ -315,15 +358,14 @@ pub fn render_plot_with_layout(plot: &Plot) -> (String, LayoutReport) {
     w.rotated_text(
         PxPoint::new(PLOT_Y_TITLE_X, plot_center.y),
         AXIS_ROTATE_VERTICAL_DEG,
-        &plot.y_axis.label,
+        &plan.plot.y_axis.label,
         style::AXIS_TITLE,
         colors::INK_LABEL,
         TextAnchor::Middle,
     );
 
-    draw_legend_flow(&mut w, &legend);
-
-    (w.finish(), LayoutReport::from_layout(&panel.label_layout))
+    draw_legend_flow(&mut w, &plan.legend);
+    w.finish()
 }
 
 #[cfg(test)]
@@ -333,7 +375,7 @@ mod tests {
     use bikegeo_core::{LayerStyle, PlotAxisSpec, PlotLabel, PlotLayer, PlotPoint};
 
     #[test]
-    fn render_plot_handles_empty_plot_and_all_primitives() {
+    fn plan_plot_handles_empty_plot_and_all_primitives() {
         let empty_plot = Plot::new(
             "Empty",
             "no data",
@@ -352,7 +394,10 @@ mod tests {
             Vec::new(),
         )
         .unwrap();
-        let empty_svg = render_plot(&empty_plot);
+        let empty_plan = plan_plot(&empty_plot);
+        assert!(empty_plan.plot.layers.is_empty());
+        assert_eq!(empty_plan.report.tier, LayoutTier::Empty);
+        let empty_svg = emit_plot(&empty_plan);
         assert!(empty_svg.starts_with("<svg "));
         assert!(empty_svg.trim_end().ends_with("</svg>"));
         assert!(empty_svg.contains("(empty plot)"));
@@ -425,22 +470,68 @@ mod tests {
         )
         .unwrap();
 
-        let (svg, report) = render_plot_with_layout(&plot);
+        let plan = plan_plot(&plot);
+        assert_eq!(plan.report.overlap_count, 0);
+        assert_eq!(plan.report.leader_box_overlaps, 0);
+        assert_ne!(plan.report.tier, LayoutTier::DegradedBackstop);
+
+        // Plot Region polygons stay borderless (`stroke: None`) and non-blocking (`obstacle: false`).
+        assert!(plan.panel.drawables.iter().any(|d| matches!(
+            d,
+            Drawable::Polygon {
+                stroke: None,
+                obstacle: false,
+                ..
+            }
+        )));
+        assert!(
+            plan.panel
+                .drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::Line { .. }))
+        );
+        assert!(
+            plan.panel
+                .drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::Polyline { .. }))
+        );
+        assert!(
+            plan.panel
+                .drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::Circle { .. }))
+        );
+
+        assert_eq!(plan.legend.items.len(), 1);
+        assert_eq!(plan.legend.items[0].1.label, "Frame A");
+
+        let y_tick_labels: Vec<String> = plan
+            .y_ticks
+            .iter()
+            .map(|&y| format_tick(y, plan.y_step, &plot.y_axis.unit_suffix))
+            .collect();
+        assert!(y_tick_labels.iter().any(|t| t == "72.5°"));
+
+        let titles: Vec<&str> = plan
+            .panel
+            .label_layout
+            .placed
+            .iter()
+            .map(|p| p.title.as_str())
+            .collect();
+        assert!(titles.contains(&"Ref 490"));
+        assert!(titles.contains(&"Sample"));
+
+        let svg = emit_plot(&plan);
         assert!(svg.starts_with("<svg "));
         assert!(svg.trim_end().ends_with("</svg>"));
         assert!(!svg.contains("NaN"));
         assert!(!svg.contains("inf"));
-        assert!(svg.contains("Frame A"));
-        assert!(svg.contains("72.5°"));
-        assert!(svg.contains("Ref 490"));
-        assert!(svg.contains("Sample"));
-        assert_eq!(report.overlap_count, 0);
-        assert_eq!(report.leader_box_overlaps, 0);
-        assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     }
 
     #[test]
-    fn render_plot_terminates_on_extreme_magnitudes() {
+    fn plan_plot_terminates_on_extreme_magnitudes() {
         let base = 1e12_f64;
         let plot = Plot::new(
             "Extreme",
@@ -470,7 +561,11 @@ mod tests {
             }],
         )
         .unwrap();
-        let svg = render_plot(&plot);
+        let plan = plan_plot(&plot);
+        assert!(plan.size.width.is_finite() && plan.size.height.is_finite());
+        assert!(plan.x_ticks.iter().all(|v| v.is_finite()));
+        assert!(plan.y_ticks.iter().all(|v| v.is_finite()));
+        let svg = emit_plot(&plan);
         assert!(svg.starts_with("<svg "));
         assert!(svg.trim_end().ends_with("</svg>"));
         assert!(!svg.contains("NaN"));
@@ -478,7 +573,7 @@ mod tests {
     }
 
     #[test]
-    fn render_plot_formats_fine_scale_ticks_distinctly_without_overshoot() {
+    fn plan_plot_formats_fine_scale_ticks_distinctly_without_overshoot() {
         let fine = Plot::new(
             "Fine",
             "0.005 step",
@@ -508,18 +603,28 @@ mod tests {
         )
         .unwrap();
 
-        let svg = render_plot(&fine);
-        assert!(svg.contains(">0.000<"));
-        assert!(svg.contains(">0.005<"));
-        assert!(svg.contains(">0.015<"));
-        assert!(svg.contains(">0.030<"));
-        assert!(svg.contains(">0.000000<"));
-        assert!(svg.contains(">0.000003<"));
-        assert!(!svg.contains(">0.000004<"));
+        let plan = plan_plot(&fine);
+        let x_labels: Vec<String> = plan
+            .x_ticks
+            .iter()
+            .map(|&v| format_tick(v, plan.x_step, &fine.x_axis.unit_suffix))
+            .collect();
+        let y_labels: Vec<String> = plan
+            .y_ticks
+            .iter()
+            .map(|&v| format_tick(v, plan.y_step, &fine.y_axis.unit_suffix))
+            .collect();
+        assert!(x_labels.contains(&"0.000".to_string()));
+        assert!(x_labels.contains(&"0.005".to_string()));
+        assert!(x_labels.contains(&"0.015".to_string()));
+        assert!(x_labels.contains(&"0.030".to_string()));
+        assert!(y_labels.contains(&"0.000000".to_string()));
+        assert!(y_labels.contains(&"0.000003".to_string()));
+        assert!(!y_labels.contains(&"0.000004".to_string()));
     }
 
     #[test]
-    fn render_plot_grows_height_for_wrapping_legend_and_preserves_ghost_polygon_stroke() {
+    fn plan_plot_grows_height_for_wrapping_legend_and_preserves_ghost_polygon_stroke() {
         let mut layers = Vec::new();
         for i in 0..6 {
             layers.push(PlotLayer {
@@ -560,17 +665,30 @@ mod tests {
         )
         .unwrap();
 
-        let (svg, report) = render_plot_with_layout(&plot);
-        assert_eq!(report.overlap_count, 0);
-        // Ghost PrimaryOutline polygon must retain opacity and dashed stroke.
-        assert!(svg.contains(r#"stroke-opacity="0.55" stroke-dasharray="6 4""#));
-        // 8 wide legend entries wrap to 3 rows (532, 550, 568) -> height grows past 560 to 592.
-        assert!(svg.contains(r#"height="592""#));
-        assert!(svg.contains(r#"y="568.00""#));
+        let plan = plan_plot(&plot);
+        assert_eq!(plan.report.overlap_count, 0);
+        // Ghost PrimaryOutline polygon retains lowered opacity and dashed stroke.
+        assert!(plan.panel.drawables.iter().any(|d| matches!(
+            d,
+            Drawable::Polygon {
+                stroke: Some(st),
+                ..
+            } if (st.opacity - 0.55).abs() < 1e-6 && st.dash == Some(style::DASH_LONG)
+        )));
+        // Wrapping legend flows across 3 distinct baseline rows, growing height past PLOT_MIN_HEIGHT.
+        let mut rows: Vec<i64> = plan
+            .legend
+            .items
+            .iter()
+            .map(|(pt, _)| pt.y.round() as i64)
+            .collect();
+        rows.dedup();
+        assert_eq!(rows.len(), 3);
+        assert!(plan.size.height > PLOT_MIN_HEIGHT);
     }
 
     #[test]
-    fn render_plot_handles_narrow_sag_sensitivity_without_degrading() {
+    fn plan_plot_handles_narrow_sag_sensitivity_without_degrading() {
         use bikegeo_core::{
             BrpAngle, LoadState, Mm, SagCurve, SagSample, SagSensitivity, sag_sensitivity_plot,
         };
@@ -593,10 +711,31 @@ mod tests {
             fork_markers: Vec::new(),
         };
         let plot = sag_sensitivity_plot(&sag).unwrap();
-        let (svg, report) = render_plot_with_layout(&plot);
-        assert_eq!(report.overlap_count, 0);
-        assert_eq!(report.leader_box_overlaps, 0);
-        assert_ne!(report.tier, LayoutTier::DegradedBackstop);
-        assert!(svg.contains("Target band (73.33°–73.71°)"));
+        let plan = plan_plot(&plot);
+        assert_eq!(plan.report.overlap_count, 0);
+        assert_eq!(plan.report.leader_box_overlaps, 0);
+        assert_ne!(plan.report.tier, LayoutTier::DegradedBackstop);
+        // Single-sample curve emits a vertical Line + endpoint Circle markers.
+        assert!(
+            plan.panel
+                .drawables
+                .iter()
+                .any(|d| matches!(d, Drawable::Line { .. }))
+        );
+        assert!(
+            plan.panel
+                .drawables
+                .iter()
+                .filter(|d| matches!(d, Drawable::Circle { .. }))
+                .count()
+                >= 2
+        );
+        assert!(
+            plan.panel
+                .label_layout
+                .placed
+                .iter()
+                .any(|item| item.title == "Target band (73.33°–73.71°)")
+        );
     }
 }

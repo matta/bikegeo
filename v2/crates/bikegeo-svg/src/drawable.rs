@@ -502,4 +502,128 @@ mod tests {
         assert!(svg.contains("<circle "));
         assert!(svg.contains(r#"<path d="M 130.00 100.00 A 30.00 30.00 0 0 0 100.00 70.00""#));
     }
+
+    #[test]
+    fn drawables_cover_all_variants_for_obstacles_and_svg_emission() {
+        let poly_pts = vec![
+            PxPoint::new(10.0, 10.0),
+            PxPoint::new(40.0, 10.0),
+            PxPoint::new(25.0, 30.0),
+        ];
+        let tag_box = PxRect {
+            left: 5.0,
+            top: 80.0,
+            right: 55.0,
+            bottom: 94.0,
+        };
+        let drawables = vec![
+            Drawable::Line {
+                a: PxPoint::new(0.0, 0.0),
+                b: PxPoint::new(20.0, 0.0),
+                stroke: StrokeStyle::solid(colors::INK_PRIMARY, 2.0),
+                round_cap: true,
+                obstacle: false,
+            },
+            Drawable::Polyline {
+                points: vec![
+                    PxPoint::new(0.0, 10.0),
+                    PxPoint::new(10.0, 20.0),
+                    PxPoint::new(20.0, 10.0),
+                ],
+                stroke: StrokeStyle::solid(colors::SERIES_ORANGE, 1.5),
+                rounded: true,
+                obstacle: true,
+            },
+            Drawable::Polygon {
+                points: poly_pts,
+                fill: Fill::new(colors::SERIES_TEAL, 0.14),
+                stroke: Some(StrokeStyle::solid(colors::SERIES_TEAL, 1.5)),
+                round_join: true,
+                obstacle: true,
+            },
+            Drawable::Circle {
+                center: PxPoint::new(50.0, 50.0),
+                radius: 4.0,
+                fill: Some(Fill::solid(colors::SERIES_MAGENTA)),
+                stroke: None,
+                obstacle_fill: Some(FillMode::Filled),
+            },
+            Drawable::Arc {
+                center: PxPoint::new(60.0, 60.0),
+                radius: 20.0,
+                start_deg: 0.0,
+                sweep_deg: -210.0,
+                stroke: StrokeStyle::solid(colors::INK_PRIMARY, 1.3)
+                    .with_dash(Some(style::DASH_MEDIUM)),
+            },
+            Drawable::Ellipse {
+                center: PxPoint::new(100.0, 100.0),
+                rx: 25.0,
+                ry: 12.0,
+                major_axis_deg: 24.0,
+                fill: None,
+                stroke: StrokeStyle::solid(colors::UNCERTAINTY, 1.4)
+                    .with_dash(Some(style::DASH_SHORT)),
+                obstacle_fill: FillMode::Hollow,
+            },
+            Drawable::HeadingArrow {
+                base: PxPoint::new(80.0, 40.0),
+                heading_deg: 90.0,
+                length_px: 18.0,
+                color: colors::INK_BODY,
+            },
+            Drawable::OriginAxes {
+                origin: PxPoint::new(120.0, 120.0),
+                length_px: 32.0,
+                labeled: true,
+            },
+            Drawable::TextTag {
+                pos: PxPoint::new(5.0, 91.0),
+                text: "ground".into(),
+                style: style::AXIS_TAG,
+                color: colors::INK_BODY,
+                anchor: TextAnchor::Start,
+                obstacle_box: Some(tag_box),
+            },
+        ];
+
+        let obstacles = obstacles_from_drawables(&drawables);
+        // Polyline (2 segs) + Polygon + Circle + Arc (>4 segs) + Ellipse (hollow Polygon)
+        // + HeadingArrow (seg + cap circle) + OriginAxes (2 segs + 2 label boxes) + TextTag (1 box).
+        assert!(obstacles.iter().any(|o| matches!(
+            o,
+            Obstacle::Polygon {
+                fill: FillMode::Filled,
+                ..
+            }
+        )));
+        assert!(obstacles.iter().any(|o| matches!(
+            o,
+            Obstacle::Polygon {
+                fill: FillMode::Hollow,
+                ..
+            }
+        )));
+        assert!(obstacles.iter().any(|o| matches!(
+            o,
+            Obstacle::Circle {
+                fill: FillMode::Filled,
+                ..
+            }
+        )));
+        assert!(obstacles.len() >= 12);
+
+        let mut w = SvgWriter::fragment();
+        draw_primitives(&mut w, &drawables);
+        let svg = w.into_string();
+        assert!(svg.contains("<polyline "));
+        assert!(svg.contains("stroke-linejoin=\"round\""));
+        assert!(svg.contains("<circle "));
+        // Negative >180 deg clockwise sweep maps to large-arc=1, sweep-flag=1.
+        assert!(svg.contains("A 20.00 20.00 0 1 1"));
+        assert!(svg.contains(r#"<ellipse cx="100.00" cy="100.00" rx="25.00" ry="12.00" transform="rotate(-24.00 100.00 100.00)""#));
+        assert!(svg.contains(">+X</text>"));
+        assert!(svg.contains(">+Y</text>"));
+        assert!(svg.contains(">ground</text>"));
+    }
 }
