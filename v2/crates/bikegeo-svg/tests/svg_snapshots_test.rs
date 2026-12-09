@@ -864,6 +864,7 @@ fn assembled_bike_sketch_snapshot() {
     .unwrap();
     let (svg, report) = render_scene_with_layout(&scene);
     assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("rear_wheel"));
     assert!(svg.contains("fork_lowers"));
@@ -983,6 +984,7 @@ fn subtree_rear_saddle_sketch_snapshot() {
     .unwrap();
     let (svg, report) = render_scene_with_layout(&scene);
     assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("post_sag"));
     assert!(svg.contains("rail_offset"));
@@ -1014,6 +1016,7 @@ fn exploded_bike_sketch_snapshot() {
     .unwrap();
     let (svg, report) = render_scene_with_layout(&scene);
     assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("seat_insertion"));
     assert!(svg.contains("fork_sag"));
@@ -1048,6 +1051,7 @@ fn static_vs_dynamic_overlay_snapshot() {
     .unwrap();
     let (svg, report) = render_scene_with_layout(&scene);
     assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("Static (unloaded)"));
     assert!(svg.contains("Dynamic (seated sag)"));
@@ -1124,6 +1128,7 @@ fn eccentric_bb_range_overlay_snapshot() {
     .unwrap();
     let (svg, report) = render_scene_with_layout(&scene);
     assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
     assert_ne!(report.tier, LayoutTier::DegradedBackstop);
     assert!(svg.contains("EBB min (-90°)"));
     assert!(svg.contains("EBB max (90°)"));

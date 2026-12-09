@@ -1495,6 +1495,8 @@ pub struct LayoutReport {
     pub annotation_count: usize,
     /// Total label-label and label-obstacle intersections (`0` outside Tier 4).
     pub overlap_count: usize,
+    /// Number of placed label boxes intersected by another annotation's leader segment (`0` outside Tier 4).
+    pub leader_box_overlaps: usize,
     /// Number of pairwise leader-line crossings.
     pub leader_crossings: usize,
 }
@@ -1513,13 +1515,12 @@ fn representative_world_anchor(shapes: &[Shape<World>]) -> Option<Point<World>> 
         }
     }
 
-    // Otherwise anchor at the midpoint of the longest primary outline segment or polyline edge.
+    // Otherwise anchor at the midpoint of the longest primary outline segment or polyline edge,
+    // or at the centroid of a polygon body if one of its edges is longest overall.
     let mut best_seg: Option<(f64, Point<World>)> = None;
-    let mut consider_seg = |a: Point<World>, b: Point<World>| {
-        let len = a.distance_to(b).value();
-        let mid = a + (b - a).scale(0.5);
+    let mut consider_seg = |len: f64, anchor: Point<World>| {
         if best_seg.is_none_or(|(best_len, _)| len > best_len) {
-            best_seg = Some((len, mid));
+            best_seg = Some((len, anchor));
         }
     };
     for shape in shapes {
@@ -1528,13 +1529,36 @@ fn representative_world_anchor(shapes: &[Shape<World>]) -> Option<Point<World>> 
                 start,
                 end,
                 role: StyleRole::PrimaryOutline,
-            } => consider_seg(*start, *end),
+            } => consider_seg(
+                start.distance_to(*end).value(),
+                *start + (*end - *start).scale(0.5),
+            ),
             Shape::Polyline {
                 points,
                 role: StyleRole::PrimaryOutline,
             } => {
                 for pair in points.windows(2) {
-                    consider_seg(pair[0], pair[1]);
+                    consider_seg(
+                        pair[0].distance_to(pair[1]).value(),
+                        pair[0] + (pair[1] - pair[0]).scale(0.5),
+                    );
+                }
+            }
+            Shape::Polygon {
+                points,
+                role: StyleRole::PrimaryOutline,
+            } if !points.is_empty() => {
+                let mut max_edge = 0.0_f64;
+                for i in 0..points.len() {
+                    let a = points[i];
+                    let b = points[(i + 1) % points.len()];
+                    max_edge = max_edge.max(a.distance_to(b).value());
+                }
+                let n = points.len() as f64;
+                let sx: f64 = points.iter().map(|p| p.x().value()).sum();
+                let sy: f64 = points.iter().map(|p| p.y().value()).sum();
+                if let (Ok(mx), Ok(my)) = (Mm::try_new(sx / n), Mm::try_new(sy / n)) {
+                    consider_seg(max_edge, Point::new(mx, my));
                 }
             }
             _ => {}
@@ -2042,7 +2066,7 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
         );
     }
 
-    // Draw solved on-diagram labels or badges and short leader stubs inside the plot clip.
+    // Draw all leader stubs first, then label pills or badges on top inside the plot clip.
     for item in &layout.placed {
         if let Some(end) = item.leader_end {
             let _ = writeln!(
@@ -2062,6 +2086,8 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
                 );
             }
         }
+    }
+    for item in &layout.placed {
         let c = item.box_rect.center();
         if let Some(letter) = &item.badge {
             let r = if letter.len() <= 1 { 9.0 } else { 11.5 };
@@ -2231,6 +2257,7 @@ pub fn render_scene_with_layout(scene: &Scene) -> (String, LayoutReport) {
         tier: layout.tier,
         annotation_count: layout.placed.len(),
         overlap_count: layout.overlap_count,
+        leader_box_overlaps: layout.leader_box_overlaps,
         leader_crossings: layout.leader_crossings,
     };
     (svg, report)

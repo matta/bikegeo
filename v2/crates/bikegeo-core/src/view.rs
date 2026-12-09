@@ -209,19 +209,15 @@ fn build_joints_layer<Data>(
     link_tf: impl Fn(&str) -> Result<Transform<PartLocal, World>, BikeError>,
 ) -> Result<SceneLayer, BikeError> {
     let mut shapes = Vec::new();
+    let mut labels = Vec::new();
     for joint in tree.joints() {
         let (p_pt, c_pt) = joint_attachment_points(tree, joint, &link_tf)?;
-        let label = if label_joints {
-            Some(joint.name().to_owned())
-        } else {
-            None
-        };
-        shapes.push(Shape::Marker {
-            point: p_pt,
-            label,
-            role: StyleRole::Joint,
-        });
         if p_pt.distance_to(c_pt) > Mm::from_const(0.5) {
+            shapes.push(Shape::Marker {
+                point: p_pt,
+                label: None,
+                role: StyleRole::Joint,
+            });
             shapes.push(Shape::Segment {
                 start: p_pt,
                 end: c_pt,
@@ -232,6 +228,19 @@ fn build_joints_layer<Data>(
                 label: None,
                 role: StyleRole::Joint,
             });
+            if label_joints {
+                labels.push(SceneLabel {
+                    point: p_pt + (c_pt - p_pt).scale(0.5),
+                    text: joint.name().to_owned(),
+                    role: StyleRole::Joint,
+                });
+            }
+        } else {
+            shapes.push(Shape::Marker {
+                point: p_pt,
+                label: label_joints.then(|| joint.name().to_owned()),
+                role: StyleRole::Joint,
+            });
         }
     }
     Ok(SceneLayer {
@@ -239,7 +248,7 @@ fn build_joints_layer<Data>(
         legend_label: None,
         style: LayerStyle::neutral(),
         shapes,
-        labels: Vec::new(),
+        labels,
     })
 }
 
