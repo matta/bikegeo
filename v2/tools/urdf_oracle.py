@@ -58,6 +58,8 @@ LANDMARKS = {
     "bar_clamp": "stem",
     "hand_grip": "grip",
 }
+EXPECTED_TREE_ORACLE_LANDMARKS = set(LANDMARKS.keys()) - {"shaft_top"}
+EXPECTED_EXTRA_TREES = {"mixed_wheel_eccentric_bb"}
 
 Z_AXIS = (0.0, 0.0, 1.0)
 
@@ -192,6 +194,17 @@ def check_exported_tree(tree_data, urdf_dir, oracle):
     path.write_text(tree_data["urdf"])
     robot = yourdfpy.URDF.load(str(path), build_scene_graph=True, load_meshes=False)
 
+    non_synthetic_joints = {
+        name
+        for name in robot.joint_map
+        if not name.endswith("__frame") and not name.endswith("__child_offset")
+    }
+    if not non_synthetic_joints or non_synthetic_joints != set(tree_data["joint_limits"].keys()):
+        raise AssertionError(
+            f"{tree_data['name']} non-synthetic URDF joints {sorted(non_synthetic_joints)} "
+            f"!= joint_limits {sorted(tree_data['joint_limits'])}"
+        )
+
     limit_errs = []
     for joint_name, spec in tree_data["joint_limits"].items():
         urdf_joint = robot.joint_map[joint_name]
@@ -213,9 +226,34 @@ def check_exported_tree(tree_data, urdf_dir, oracle):
             if urdf_joint.limit is not None:
                 raise AssertionError(f"{tree_data['name']} {spec['kind']} joint {joint_name} has unexpected limit")
 
+    worst_limit_err = max(limit_errs, default=0.0)
+    if worst_limit_err > FK_TOLERANCE_MM:
+        raise AssertionError(
+            f"{tree_data['name']} joint limit mismatch worst {worst_limit_err:.2e} > {FK_TOLERANCE_MM}"
+        )
+
+    if len(tree_data["cases"]) != 2 or {c["load_state"] for c in tree_data["cases"]} != {"static", "dynamic"}:
+        raise AssertionError(
+            f"{tree_data['name']} cases {[c['load_state'] for c in tree_data['cases']]} != ['static', 'dynamic']"
+        )
+
+    expected_urdf_links = {name for name in robot.link_map if not name.endswith("__mount")}
     all_ok = True
     base_link = tree_data["base_link"]
     for case in tree_data["cases"]:
+        if (set(case["links_in_base"]) | set(case["frames_in_base"])) != expected_urdf_links:
+            raise AssertionError(
+                f"{tree_data['name']} {case['load_state']} base links+frames mismatch URDF links"
+            )
+        if set(case["links_in_ground"]) != set(case["links_in_base"]):
+            raise AssertionError(
+                f"{tree_data['name']} {case['load_state']} ground links mismatch base links"
+            )
+        if set(case["frames_in_ground"]) != set(case["frames_in_base"]):
+            raise AssertionError(
+                f"{tree_data['name']} {case['load_state']} ground frames mismatch base frames"
+            )
+
         errs = list(limit_errs)
         cfg = {
             name: (math.radians(entry["value"]) if entry["kind"] == "angle" else entry["value"])
@@ -258,12 +296,23 @@ def check_exported_tree(tree_data, urdf_dir, oracle):
         ):
             errs.append(float(np.hypot(got_pt[0] - want_pt["x"], got_pt[1] - want_pt["y"])))
 
-        if case["spindle_in_ground"] is not None:
+        if case["load_state"] == "dynamic":
+            if case["spindle_in_ground"] is None:
+                raise AssertionError(f"{tree_data['name']} dynamic case missing spindle_in_ground")
             spindle = ground_positions["bottom_bracket__bb_spindle"]
             want_spindle = case["spindle_in_ground"]
             errs.append(float(np.hypot(spindle[0] - want_spindle["x"], spindle[1] - want_spindle["y"])))
+        elif case["spindle_in_ground"] is not None:
+            raise AssertionError(
+                f"{tree_data['name']} {case['load_state']} case had unexpected spindle_in_ground"
+            )
 
         if tree_data["oracle_name"] is not None:
+            if set(tree_data["oracle_landmarks"].keys()) != EXPECTED_TREE_ORACLE_LANDMARKS:
+                raise AssertionError(
+                    f"{tree_data['name']} oracle landmarks {sorted(tree_data['oracle_landmarks'])} "
+                    f"!= {sorted(EXPECTED_TREE_ORACLE_LANDMARKS)}"
+                )
             ob = oracle[tree_data["oracle_name"]][case["load_state"]]
             errs.append(wrap_deg_diff(pitch_deg, ob["pitch_deg"]))
             for oracle_key, frame_link in tree_data["oracle_landmarks"].items():
@@ -289,6 +338,15 @@ def main():
     oracle = {b["name"]: b for b in json.loads((V2 / "tests/oracle.json").read_text())["forward_builds"]}
     features = export_features()
     trees = export_trees()
+    feature_names = {f["name"] for f in features}
+    if len(features) != len(oracle) or feature_names != set(oracle.keys()):
+        raise AssertionError(f"feature builds {sorted(feature_names)} != oracle builds {sorted(oracle)}")
+    oracle_tree_names = [t["oracle_name"] for t in trees if t["oracle_name"] is not None]
+    if len(oracle_tree_names) != len(set(oracle_tree_names)) or set(oracle_tree_names) != set(oracle.keys()):
+        raise AssertionError(f"oracle trees {sorted(oracle_tree_names)} != oracle builds {sorted(oracle)}")
+    tree_names = {t["name"] for t in trees}
+    if not (EXPECTED_EXTRA_TREES <= tree_names):
+        raise AssertionError(f"missing expected extra trees {sorted(EXPECTED_EXTRA_TREES - tree_names)}")
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         urdf_dir = Path(args.write_urdf) if args.write_urdf else Path(tmp)
