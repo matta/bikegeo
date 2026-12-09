@@ -109,14 +109,14 @@ impl CockpitOption {
     }
 }
 
-/// Evaluates every cockpit option against `goals` without ranking.
+/// Evaluates every cockpit option against `goals` using each option's own dynamic load,
+/// without ranking.
 ///
 /// # Errors
 ///
 /// Rejects an empty `options` slice or propagates any [`BikeError`] from [`fit`].
 pub fn evaluate_cockpit_options(
     options: &[CockpitOption],
-    load: &BikeLoad,
     goals: &FitGoals,
 ) -> Result<CockpitFitFamily, BikeError> {
     if options.is_empty() {
@@ -133,7 +133,7 @@ pub fn evaluate_cockpit_options(
 
     for option in options {
         let stem = option.stem();
-        match fit(option.tree(), load, goals)? {
+        match fit(option.tree(), option.dynamic_load(), goals)? {
             FitOutcome::Reachable { setups } => {
                 for setup in setups {
                     reachable.push(CockpitCandidate { stem, setup });
@@ -275,6 +275,7 @@ mod tests {
         FrameSpec, GripOval, HandRelation, HandlebarSpec, Heading, LoadState, LowerBore,
         LowerCupSpec, LowerCupStandard, PartLocal, ReachDimension, SaddleMeasurements, SaddleSpec,
         SagPct, SeatTubeDimension, SeatpostSpec, Steerer, UpperHeadsetSpec, Vector, WheelSpec,
+        place_on_ground,
     };
 
     fn sample_frame() -> FrameSpec {
@@ -310,7 +311,7 @@ mod tests {
         .unwrap()
     }
 
-    fn build_options(bb: BottomBracketSpec, stems: &[StemSpec]) -> (Vec<CockpitOption>, BikeLoad) {
+    fn build_options(bb: BottomBracketSpec, stems: &[StemSpec]) -> Vec<CockpitOption> {
         let frame = sample_frame();
         let fork = ForkSpec::suspension(
             Mm::from_const(514.5),
@@ -335,30 +336,26 @@ mod tests {
         ))
         .unwrap();
 
-        let mut options = Vec::with_capacity(stems.len());
-        let mut load = None;
-        for &stem in stems {
-            let option = CockpitOption::assemble(&BikeParts {
-                frame,
-                bottom_bracket: bb,
-                lower_cup: frame.chart().default_lower_cup,
-                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
-                    .unwrap(),
-                fork,
-                rear_wheel: wheel,
-                front_wheel: wheel,
-                seatpost: post,
-                saddle: sample_saddle(),
-                stem,
-                handlebar,
+        stems
+            .iter()
+            .map(|&stem| {
+                CockpitOption::assemble(&BikeParts {
+                    frame,
+                    bottom_bracket: bb,
+                    lower_cup: frame.chart().default_lower_cup,
+                    upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                        .unwrap(),
+                    fork,
+                    rear_wheel: wheel,
+                    front_wheel: wheel,
+                    seatpost: post,
+                    saddle: sample_saddle(),
+                    stem,
+                    handlebar,
+                })
+                .unwrap()
             })
-            .unwrap();
-            if load.is_none() {
-                load = Some(option.dynamic_load().clone());
-            }
-            options.push(option);
-        }
-        (options, load.unwrap())
+            .collect()
     }
 
     #[test]
@@ -383,7 +380,7 @@ mod tests {
             spacer_step: Mm::from_const(1.0),
             eccentric_bb_step: None,
         };
-        let err = evaluate_cockpit_options(&[], &BikeLoad::Static, &goals).unwrap_err();
+        let err = evaluate_cockpit_options(&[], &goals).unwrap_err();
         assert!(matches!(err, BikeError::InvalidInput(_)));
     }
 
@@ -409,14 +406,15 @@ mod tests {
             Deg::from_const(180.0),
         )
         .unwrap();
-        let (options, load) = build_options(ebb, &stems);
+        let options = build_options(ebb, &stems);
 
         // Place the 90 mm stem build at the midpoint of its BRP parallelogram (with solved
         // dynamic clamp angles) so multiple EBB angles reach the BRP and both stems pass.
         let tree_90 = options[1].tree();
+        let load_90 = options[1].dynamic_load();
         let para = bikegeo_core::BrpParallelogram::from_tree(
             tree_90,
-            &load,
+            load_90,
             Deg::from_const(5.0),
             Some(Deg::ZERO),
         )
@@ -425,7 +423,7 @@ mod tests {
         let brp_offset = (corners[0] + corners[1] + corners[2] + corners[3]).scale(0.25);
         let cockpit_90 = bikegeo_core::CockpitReach::from_trees(
             std::slice::from_ref(tree_90),
-            &load,
+            load_90,
             Heading::new(Deg::ZERO),
             Some(Deg::ZERO),
             Mm::from_const(5.0),
@@ -463,7 +461,7 @@ mod tests {
             eccentric_bb_step: Some(Deg::from_const(30.0)),
         };
 
-        let result = evaluate_cockpit_options(&options, &load, &goals).unwrap();
+        let result = evaluate_cockpit_options(&options, &goals).unwrap();
         let CockpitFitFamily::Reachable { candidates } = result else {
             panic!("expected Reachable fit family, got {result:?}");
         };
@@ -547,7 +545,7 @@ mod tests {
             Deg::from_const(180.0),
         )
         .unwrap();
-        let (options, load) = build_options(ebb, &stems);
+        let options = build_options(ebb, &stems);
 
         let high_goals = FitGoals {
             load_state: LoadState::Dynamic,
@@ -570,7 +568,7 @@ mod tests {
             eccentric_bb_step: Some(Deg::from_const(180.0)),
         };
         assert!(matches!(
-            evaluate_cockpit_options(&options, &load, &high_goals).unwrap(),
+            evaluate_cockpit_options(&options, &high_goals).unwrap(),
             CockpitFitFamily::BrpHeightOutOfRange { miss } if miss.value() > 100.0
         ));
 
@@ -585,7 +583,7 @@ mod tests {
         let CockpitFitFamily::RearLimit {
             angle_miss,
             clamped_candidates,
-        } = evaluate_cockpit_options(&options, &load, &rear_limit_goals).unwrap()
+        } = evaluate_cockpit_options(&options, &rear_limit_goals).unwrap()
         else {
             panic!("expected RearLimit family");
         };
@@ -595,5 +593,153 @@ mod tests {
             .map(|c| c.angle_miss.value().abs())
             .fold(f64::INFINITY, f64::min);
         assert!((angle_miss.value().abs() - min_abs_miss).abs() < 1e-12);
+    }
+
+    #[test]
+    fn evaluate_cockpit_options_uses_each_options_own_dynamic_load() {
+        let frame = sample_frame();
+        let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
+        let post = SeatpostSpec::rigid(
+            Mm::from_const(380.0),
+            Mm::from_const(100.0),
+            Mm::from_const(280.0),
+            Mm::ZERO,
+            Mm::from_const(42.0),
+        )
+        .unwrap();
+        let handlebar = HandlebarSpec::new(Vector::<PartLocal>::new(
+            Mm::from_const(-58.2),
+            Mm::from_const(36.7),
+        ))
+        .unwrap();
+        let stem_15 = StemSpec::new(
+            Mm::from_const(40.0),
+            Mm::from_const(60.0),
+            Deg::from_const(6.0),
+        )
+        .unwrap();
+        let stem_25 = StemSpec::new(
+            Mm::from_const(40.0),
+            Mm::from_const(90.0),
+            Deg::from_const(6.0),
+        )
+        .unwrap();
+        let fork_15 = ForkSpec::suspension(
+            Mm::from_const(514.5),
+            Mm::from_const(44.0),
+            Mm::from_const(110.0),
+            SagPct::new(15.0).unwrap(),
+            Steerer::Tapered,
+        )
+        .unwrap();
+        let fork_25 = ForkSpec::suspension(
+            Mm::from_const(514.5),
+            Mm::from_const(44.0),
+            Mm::from_const(110.0),
+            SagPct::new(25.0).unwrap(),
+            Steerer::Tapered,
+        )
+        .unwrap();
+
+        let opt_15 = CockpitOption::assemble(&BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.chart().default_lower_cup,
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                .unwrap(),
+            fork: fork_15,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: post,
+            saddle: sample_saddle(),
+            stem: stem_15,
+            handlebar,
+        })
+        .unwrap();
+        let opt_25 = CockpitOption::assemble(&BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.chart().default_lower_cup,
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                .unwrap(),
+            fork: fork_25,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: post,
+            saddle: sample_saddle(),
+            stem: stem_25,
+            handlebar,
+        })
+        .unwrap();
+
+        let para = bikegeo_core::BrpParallelogram::from_tree(
+            opt_15.tree(),
+            opt_15.dynamic_load(),
+            Deg::from_const(5.0),
+            None,
+        )
+        .unwrap();
+        let c = para.corners();
+        let brp_offset = (c[0] + c[1] + c[2] + c[3]).scale(0.25);
+        let target = FitTarget {
+            brp: BrpPosture::new(
+                brp_offset.norm(),
+                BrpAngle::from_ccw_heading(brp_offset.heading().unwrap().deg()),
+            )
+            .unwrap(),
+            hands: HandRelation::CoupledToBrp {
+                distance: Mm::from_const(640.0),
+                elevation_angle: Deg::ZERO,
+            },
+        };
+        let goals = FitGoals {
+            load_state: LoadState::Dynamic,
+            target,
+            rail_pitch: Deg::from_const(5.0),
+            bar_heading: Heading::new(Deg::ZERO),
+            grip_oval: GripOval {
+                semi_minor: Mm::from_const(10.0),
+                semi_major: Mm::from_const(10.0),
+                major_axis_heading: Heading::new(Deg::ZERO),
+            },
+            spacer_step: Mm::from_const(30.0),
+            eccentric_bb_step: None,
+        };
+
+        let options = [opt_15, opt_25];
+        let candidates = match evaluate_cockpit_options(&options, &goals).unwrap() {
+            CockpitFitFamily::Reachable { candidates }
+            | CockpitFitFamily::HandsOutOfRange { candidates } => candidates,
+            other => panic!("expected rear-reachable candidates, got {other:?}"),
+        };
+        let cand_15 = candidates
+            .iter()
+            .find(|c| c.stem == stem_15)
+            .expect("60 mm option produced candidate");
+        let cand_25 = candidates
+            .iter()
+            .find(|c| c.stem == stem_25)
+            .expect("90 mm option produced candidate");
+
+        assert!(
+            (cand_15.setup.measurements.bb_spindle_height.value()
+                - cand_25.setup.measurements.bb_spindle_height.value())
+            .abs()
+                > 1.0
+        );
+        for (opt, cand) in [(&options[0], cand_15), (&options[1], cand_25)] {
+            let direct =
+                place_on_ground(opt.tree(), &cand.setup.configuration, opt.dynamic_load()).unwrap();
+            let direct_grip = direct
+                .feature_point("handlebar", bikegeo_core::FeatureName::HandGrip)
+                .unwrap();
+            assert!(
+                direct_grip
+                    .point()
+                    .distance_to(cand.setup.measurements.placed_grip.point())
+                    .value()
+                    < 1e-10
+            );
+        }
     }
 }

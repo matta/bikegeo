@@ -7,7 +7,7 @@ use analysis::{
     CockpitFitFamily, CockpitOption, Preference, evaluate_cockpit_options, pick_preferred,
 };
 use bikegeo_core::{
-    BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
+    BikeError, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
     Configuration, Deg, FeatureKind, FitGoals, FitTarget, ForkSpec, FrameSpec, HandlebarSpec,
     Heading, JointValue, LoadState, LowerCupSpec, Mm, Point, SaddleSpec, SeatpostSpec, Steerer,
     Tree, UpperHeadsetSpec, WheelSpec, handling_metrics, place_on_ground,
@@ -261,11 +261,6 @@ impl TryFrom<CockpitFitFamily> for OutcomeReport {
     }
 }
 
-struct CockpitOptions {
-    options: Vec<CockpitOption>,
-    dynamic_load: BikeLoad,
-}
-
 fn build_cockpit_options(
     catalog: &Catalog,
     frame: FrameSpec,
@@ -274,14 +269,13 @@ fn build_cockpit_options(
     seatpost: SeatpostSpec,
     saddle: SaddleSpec,
     handlebar: HandlebarSpec,
-) -> Result<CockpitOptions, BikeError> {
+) -> Result<Vec<CockpitOption>, BikeError> {
     let upper_headset =
         UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers)?;
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius)?;
     let mut options = Vec::with_capacity(catalog.stems.len());
-    let mut dynamic_load = None;
     for stem in &catalog.stems {
-        let option = CockpitOption::assemble(&BikeParts {
+        options.push(CockpitOption::assemble(&BikeParts {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup,
@@ -293,17 +287,12 @@ fn build_cockpit_options(
             saddle,
             stem: stem.spec(),
             handlebar,
-        })?;
-        if dynamic_load.is_none() {
-            dynamic_load = Some(option.dynamic_load().clone());
-        }
-        options.push(option);
+        })?);
     }
-    Ok(CockpitOptions {
-        options,
-        dynamic_load: dynamic_load
-            .ok_or_else(|| BikeError::InvalidInput("catalog has no stems".into()))?,
-    })
+    if options.is_empty() {
+        return Err(BikeError::InvalidInput("catalog has no stems".into()));
+    }
+    Ok(options)
 }
 
 fn neutral_configuration(tree: &Tree<FeatureKind>) -> Result<Configuration, BikeError> {
@@ -363,10 +352,7 @@ fn evaluate_report(
     for &(label, frame_id, size, fork_id, _) in &SPIKE_SPECS {
         let frame = catalog.frame(frame_id, size)?;
         let fork = catalog.fork(fork_id)?;
-        let CockpitOptions {
-            options,
-            dynamic_load,
-        } = build_cockpit_options(
+        let options = build_cockpit_options(
             &catalog,
             frame.spec(),
             frame.default_lower_cup().spec(),
@@ -375,19 +361,16 @@ fn evaluate_report(
             catalog.saddle.spec(),
             session.handlebar.spec(),
         )?;
-        let first_tree = options
-            .first()
-            .map(CockpitOption::tree)
-            .ok_or("catalog has no stems")?;
+        let first = options.first().ok_or("catalog has no stems")?;
         let placed = place_on_ground(
-            first_tree,
-            &neutral_configuration(first_tree)?,
-            &dynamic_load,
+            first.tree(),
+            &neutral_configuration(first.tree())?,
+            first.dynamic_load(),
         )?;
         let metrics = handling_metrics(&placed)?;
         let para = BrpParallelogram::from_tree(
-            first_tree,
-            &dynamic_load,
+            first.tree(),
+            first.dynamic_load(),
             catalog.defaults.dynamic_rail_pitch,
             None,
         )?;
@@ -405,7 +388,7 @@ fn evaluate_report(
                 spacer_step: catalog.defaults.spacer_step,
                 eccentric_bb_step: None,
             };
-            let family = evaluate_cockpit_options(&options, &dynamic_load, &goals)?;
+            let family = evaluate_cockpit_options(&options, &goals)?;
             trial_outcomes.push(TrialOutcomeReport {
                 label: trial.label.clone(),
                 outcome: OutcomeReport::try_from(family)?,
@@ -456,10 +439,7 @@ fn render_svgs(
     for (idx, &(label, frame_id, size, fork_id, show_tubes)) in SPIKE_SPECS.iter().enumerate() {
         let frame = catalog.frame(frame_id, size)?;
         let fork = catalog.fork(fork_id)?;
-        let CockpitOptions {
-            options,
-            dynamic_load,
-        } = build_cockpit_options(
+        let options = build_cockpit_options(
             &catalog,
             frame.spec(),
             frame.default_lower_cup().spec(),
@@ -468,6 +448,11 @@ fn render_svgs(
             catalog.saddle.spec(),
             session.handlebar.spec(),
         )?;
+        let dynamic_load = options
+            .first()
+            .ok_or("catalog has no stems")?
+            .dynamic_load()
+            .clone();
         let trees: Vec<Tree<FeatureKind>> = options.iter().map(|opt| opt.tree().clone()).collect();
         let para = BrpParallelogram::from_tree(
             &trees[0],

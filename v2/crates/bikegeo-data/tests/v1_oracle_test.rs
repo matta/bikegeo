@@ -365,36 +365,33 @@ fn build_cockpit_options(
     fork_id: &str,
     post: bikegeo_core::Seatpost,
     handlebar: bikegeo_core::Handlebar,
-) -> (Vec<CockpitOption>, BikeLoad) {
+) -> Vec<CockpitOption> {
     let frame = catalog.frame(frame_id, size).unwrap();
     let fork = catalog.fork(fork_id).unwrap();
     let upper_headset =
         UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
 
-    let mut options = Vec::with_capacity(catalog.stems.len());
-    let mut dynamic_load = None;
-    for stem in &catalog.stems {
-        let option = CockpitOption::assemble(&BikeParts {
-            frame: frame.spec(),
-            bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.default_lower_cup().spec(),
-            upper_headset,
-            fork: fork.spec(),
-            rear_wheel: wheel,
-            front_wheel: wheel,
-            seatpost: post.spec(),
-            saddle: catalog.saddle.spec(),
-            stem: stem.spec(),
-            handlebar: handlebar.spec(),
+    catalog
+        .stems
+        .iter()
+        .map(|stem| {
+            CockpitOption::assemble(&BikeParts {
+                frame: frame.spec(),
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: frame.default_lower_cup().spec(),
+                upper_headset,
+                fork: fork.spec(),
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: post.spec(),
+                saddle: catalog.saddle.spec(),
+                stem: stem.spec(),
+                handlebar: handlebar.spec(),
+            })
+            .unwrap()
         })
-        .unwrap();
-        if dynamic_load.is_none() {
-            dynamic_load = Some(option.dynamic_load().clone());
-        }
-        options.push(option);
-    }
-    (options, dynamic_load.unwrap())
+        .collect()
 }
 
 #[test]
@@ -604,7 +601,7 @@ fn v1_oracle_parity() {
 
     for row in &oracle.coverage_snapshots {
         let label = format!("{} {} {}", row.frame_id, row.size, row.fork_id);
-        let (options, dynamic_load) = build_cockpit_options(
+        let options = build_cockpit_options(
             &catalog,
             &row.frame_id,
             &row.size,
@@ -612,16 +609,17 @@ fn v1_oracle_parity() {
             stock_post,
             session.handlebar,
         );
+        let dynamic_load = options[0].dynamic_load();
         let trees: Vec<Tree<FeatureKind>> = options.iter().map(|opt| opt.tree().clone()).collect();
         let first_cfg = solve_clamped_configuration(
             &trees[0],
-            &dynamic_load,
+            dynamic_load,
             trees[0].slide_limits("seat_insertion").unwrap().0,
             Mm::ZERO,
             Mm::ZERO,
             catalog.defaults.dynamic_rail_pitch,
         );
-        let dyn_placed = place_on_ground(&trees[0], &first_cfg, &dynamic_load).unwrap();
+        let dyn_placed = place_on_ground(&trees[0], &first_cfg, dynamic_load).unwrap();
         let metrics = handling_metrics(&dyn_placed).unwrap();
         assert_close(
             &format!("{label}.trail_mm"),
@@ -646,14 +644,14 @@ fn v1_oracle_parity() {
 
         let brp_para = BrpParallelogram::from_tree(
             &trees[0],
-            &dynamic_load,
+            dynamic_load,
             catalog.defaults.dynamic_rail_pitch,
             None,
         )
         .unwrap();
         let cockpit = CockpitReach::from_trees(
             &trees,
-            &dynamic_load,
+            dynamic_load,
             Heading::new(Deg::ZERO),
             None,
             catalog.defaults.spacer_step,
@@ -696,7 +694,7 @@ fn v1_oracle_parity() {
                         spacer_step: catalog.defaults.spacer_step,
                         eccentric_bb_step: None,
                     };
-                    match evaluate_cockpit_options(&options, &dynamic_load, &goals).unwrap() {
+                    match evaluate_cockpit_options(&options, &goals).unwrap() {
                         CockpitFitFamily::Reachable { .. }
                         | CockpitFitFamily::HandsOutOfRange { .. } => {
                             assert_close(
@@ -753,7 +751,7 @@ fn v1_oracle_parity() {
     };
 
     // (a) Reachable setup: Krampus XL + SID 110 @20% at 460 mm
-    let (krampus_opts, krampus_load) = build_cockpit_options(
+    let krampus_opts = build_cockpit_options(
         &catalog,
         "surly-krampus",
         "XL",
@@ -761,18 +759,16 @@ fn v1_oracle_parity() {
         stock_post,
         session.handlebar,
     );
-    match evaluate_cockpit_options(&krampus_opts, &krampus_load, &make_goals(nominal_target))
-        .unwrap()
-    {
+    match evaluate_cockpit_options(&krampus_opts, &make_goals(nominal_target)).unwrap() {
         CockpitFitFamily::Reachable { candidates } => {
             let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
             assert!(best.setup.measurements.grip_oval_r <= 1.0);
-            let tree = krampus_opts
+            let opt = krampus_opts
                 .iter()
                 .find(|opt| opt.stem() == best.stem)
-                .unwrap()
-                .tree();
-            let rebuilt = place_on_ground(tree, &best.setup.configuration, &krampus_load).unwrap();
+                .unwrap();
+            let rebuilt =
+                place_on_ground(opt.tree(), &best.setup.configuration, opt.dynamic_load()).unwrap();
             let datum = fit_frame(&rebuilt).unwrap();
             let brp_pt = rebuilt
                 .feature_point("saddle", FeatureName::Brp)
@@ -789,7 +785,7 @@ fn v1_oracle_parity() {
     }
 
     // (b) Rail-stop miss: Seven Rev 2 + SID 100 @15% at 460 mm
-    let (rev2_opts, rev2_load) = build_cockpit_options(
+    let rev2_opts = build_cockpit_options(
         &catalog,
         "seven-custom-rev2",
         "Custom",
@@ -797,7 +793,7 @@ fn v1_oracle_parity() {
         stock_post,
         session.handlebar,
     );
-    match evaluate_cockpit_options(&rev2_opts, &rev2_load, &make_goals(nominal_target)).unwrap() {
+    match evaluate_cockpit_options(&rev2_opts, &make_goals(nominal_target)).unwrap() {
         CockpitFitFamily::RearLimit { angle_miss, .. } => {
             assert_close(
                 "rev2 460mm miss",
@@ -813,18 +809,16 @@ fn v1_oracle_parity() {
         distance: nominal_dist.checked_add(Mm::from_const(150.0)).unwrap(),
         elevation_angle: nominal_elev,
     });
-    match evaluate_cockpit_options(&krampus_opts, &krampus_load, &make_goals(far_hands_target))
-        .unwrap()
-    {
+    match evaluate_cockpit_options(&krampus_opts, &make_goals(far_hands_target)).unwrap() {
         CockpitFitFamily::HandsOutOfRange { candidates } => {
             let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
             assert!(best.setup.measurements.grip_oval_r > 1.0);
-            let tree = krampus_opts
+            let opt = krampus_opts
                 .iter()
                 .find(|opt| opt.stem() == best.stem)
-                .unwrap()
-                .tree();
-            let rebuilt = place_on_ground(tree, &best.setup.configuration, &krampus_load).unwrap();
+                .unwrap();
+            let rebuilt =
+                place_on_ground(opt.tree(), &best.setup.configuration, opt.dynamic_load()).unwrap();
             let datum = fit_frame(&rebuilt).unwrap();
             let brp_pt = rebuilt
                 .feature_point("saddle", FeatureName::Brp)
