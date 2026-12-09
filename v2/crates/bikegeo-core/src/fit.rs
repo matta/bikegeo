@@ -11,10 +11,10 @@ use crate::features::{FeatureKind, FeatureName};
 use crate::geometry::{Heading, PlacedPoint, PlacedVector, Vector, World};
 use crate::load_state::LoadState;
 use crate::reach::{
-    BrpArcReach, BrpParallelogram, FIT_BOUND_TOL_MM, GripOval, RevoluteJointSpec,
+    BrpArcReach, BrpParallelogram, FIT_OVAL_TOL, GripOval, RevoluteJointSpec,
     build_tree_configuration, compute_last_spacer_idx, discover_tree_topology,
     slide_heading_in_world, solve_bar_clamp, solve_saddle_tilt, spacer_stack_at,
-    validate_dynamic_load,
+    validate_dynamic_load, validate_spacer_step,
 };
 use crate::units::{BrpAngle, Deg, Mm};
 use kinematics::{Configuration, Tree};
@@ -366,12 +366,7 @@ pub fn fit(
         });
     }
     validate_dynamic_load(load)?;
-    if goals.spacer_step <= Mm::ZERO {
-        return Err(BikeError::InvalidInput(format!(
-            "spacer step must be positive, got {}",
-            goals.spacer_step
-        )));
-    }
+    validate_spacer_step(goals.spacer_step)?;
     goals.grip_oval.validate()?;
 
     let topology = discover_tree_topology(tree)?;
@@ -391,7 +386,7 @@ pub fn fit(
         front.stem_spacers.min,
         front.stem_spacers.max,
         goals.spacer_step,
-    );
+    )?;
 
     let mut passing_setups = Vec::new();
     let mut out_of_range_setups = Vec::new();
@@ -565,7 +560,7 @@ pub fn fit(
                     placed_grip,
                 },
             };
-            if grip_oval_r <= 1.0 + FIT_BOUND_TOL_MM {
+            if grip_oval_r <= 1.0 + FIT_OVAL_TOL {
                 passing_setups.push(setup);
             } else {
                 out_of_range_setups.push(setup);

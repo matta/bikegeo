@@ -21,6 +21,15 @@ use kinematics::{Configuration, JointMotion, JointRole, JointValue, SlideDirecti
 /// forward placement and discrete coverage at hardware limits.
 pub const FIT_BOUND_TOL_MM: f64 = 1e-9;
 
+/// Dimensionless tolerance on normalized grip-oval radius `r <= 1 + FIT_OVAL_TOL`.
+pub const FIT_OVAL_TOL: f64 = 1e-9;
+
+/// Degree tolerance on bounded revolute clamp angles matching hardware limits.
+pub const FIT_ANGLE_TOL_DEG: f64 = 1e-9;
+
+/// Minimum discrete stem-spacer step permitted for fit and reach evaluation.
+pub const MIN_SPACER_STEP: Mm = Mm::from_const(1.0);
+
 /// Elliptical HandGrip acceptance region centered on the target HandGrip.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct GripOval {
@@ -345,7 +354,8 @@ pub(crate) fn normalize_angle_into_limits(
     };
     let shift_turns = ((min.value() - wrapped.value()) / 360.0).ceil();
     let candidate = wrapped.value() + shift_turns * 360.0;
-    if candidate >= min.value() - FIT_BOUND_TOL_MM && candidate <= max.value() + FIT_BOUND_TOL_MM {
+    if candidate >= min.value() - FIT_ANGLE_TOL_DEG && candidate <= max.value() + FIT_ANGLE_TOL_DEG
+    {
         Ok(Deg::try_new(candidate.clamp(min.value(), max.value()))?)
     } else {
         Err(BikeError::OutOfBounds {
@@ -745,19 +755,36 @@ struct CockpitTreeEntry {
     last_spacer_idx: usize,
 }
 
-pub(crate) fn compute_last_spacer_idx(min: Mm, max: Mm, step: Mm) -> usize {
+pub(crate) fn validate_spacer_step(step: Mm) -> Result<(), BikeError> {
+    if step < MIN_SPACER_STEP {
+        return Err(BikeError::InvalidInput(format!(
+            "spacer step must be at least {MIN_SPACER_STEP}, got {step}"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn compute_last_spacer_idx(min: Mm, max: Mm, step: Mm) -> Result<usize, BikeError> {
+    validate_spacer_step(step)?;
     let span = max.value() - min.value();
     if span <= 0.0 {
-        return 0;
+        return Ok(0);
+    }
+    if span / step.value() > 1_000_000.0 {
+        return Err(BikeError::InvalidInput(
+            "spacer step is too small for the spacer travel range".into(),
+        ));
     }
     let mut last = ((span + FIT_BOUND_TOL_MM) / step.value()).floor() as usize;
     while last > 0 && (last as f64) * step.value() > span + FIT_BOUND_TOL_MM {
         last -= 1;
     }
-    while ((last + 1) as f64) * step.value() <= span + FIT_BOUND_TOL_MM {
-        last += 1;
+    while let Some(next) = last.checked_add(1)
+        && (next as f64) * step.value() <= span + FIT_BOUND_TOL_MM
+    {
+        last = next;
     }
-    last
+    Ok(last)
 }
 
 pub(crate) fn spacer_stack_at(min: Mm, max: Mm, step: Mm, idx: usize) -> Mm {
@@ -795,11 +822,7 @@ impl CockpitReach {
                 "cockpit reach requires at least one tree".into(),
             ));
         }
-        if spacer_step <= Mm::ZERO {
-            return Err(BikeError::InvalidInput(format!(
-                "spacer step must be positive, got {spacer_step}"
-            )));
-        }
+        validate_spacer_step(spacer_step)?;
         grip_oval.validate()?;
 
         let major_per_mm = Vector::along(
@@ -841,7 +864,7 @@ impl CockpitReach {
                 + spacer_per_mm.major * spacer_per_mm.major;
             let min_spacers = front.stem_spacers.min;
             let max_spacers = front.stem_spacers.max;
-            let last_spacer_idx = compute_last_spacer_idx(min_spacers, max_spacers, spacer_step);
+            let last_spacer_idx = compute_last_spacer_idx(min_spacers, max_spacers, spacer_step)?;
 
             entries.push(CockpitTreeEntry {
                 tree_index,
@@ -920,7 +943,7 @@ impl CockpitReach {
     pub fn passing_steps(&self, target_grip_offset: Vector<World>) -> Vec<CockpitStep> {
         self.all_steps(target_grip_offset)
             .into_iter()
-            .filter(|step| step.grip_oval_r <= 1.0 + FIT_BOUND_TOL_MM)
+            .filter(|step| step.grip_oval_r <= 1.0 + FIT_OVAL_TOL)
             .collect()
     }
 
@@ -952,7 +975,7 @@ impl CockpitReach {
                 let travel = stack.value() - entry.min_spacers.value();
                 let minor = d_minor + travel * entry.spacer_per_mm.minor;
                 let major = d_major + travel * entry.spacer_per_mm.major;
-                if minor.hypot(major) <= 1.0 + FIT_BOUND_TOL_MM {
+                if minor.hypot(major) <= 1.0 + FIT_OVAL_TOL {
                     return true;
                 }
             }

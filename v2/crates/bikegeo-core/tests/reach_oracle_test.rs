@@ -426,15 +426,36 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
         BikeError::LoadStateMismatch { .. }
     ));
 
-    // Non-positive spacer_step & non-positive GripOval semi-axes
-    let bad_step = FitGoals {
-        spacer_step: Mm::ZERO,
-        ..valid_goals
-    };
-    assert!(matches!(
-        fit(tree, &dyn_load, &bad_step).unwrap_err(),
-        BikeError::InvalidInput(_)
-    ));
+    // Sub-1 mm spacer_step (0, sub-mm, subnormal) & non-positive GripOval semi-axes
+    for bad_mm in [0.0, 0.5, 0.999, 1e-308] {
+        let step = Mm::try_new(bad_mm).unwrap();
+        let bad_step = FitGoals {
+            spacer_step: step,
+            ..valid_goals
+        };
+        assert!(
+            matches!(
+                fit(tree, &dyn_load, &bad_step).unwrap_err(),
+                BikeError::InvalidInput(_)
+            ),
+            "expected fit() to reject spacer_step {bad_mm}"
+        );
+        assert!(
+            matches!(
+                CockpitReach::from_trees(
+                    &trees,
+                    &dyn_load,
+                    Heading::new(Deg::ZERO),
+                    None,
+                    step,
+                    test_oval(),
+                )
+                .unwrap_err(),
+                BikeError::InvalidInput(_)
+            ),
+            "expected CockpitReach::from_trees() to reject spacer_step {bad_mm}"
+        );
+    }
     let bad_oval = GripOval {
         semi_minor: Mm::ZERO,
         ..test_oval()
