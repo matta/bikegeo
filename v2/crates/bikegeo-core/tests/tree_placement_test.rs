@@ -6,8 +6,8 @@ mod common;
 use bikegeo_core::Steerer;
 use bikegeo_core::{BikeError, Heading, KinematicsError, LoadState, Point, Vector};
 use bikegeo_core::{
-    BikeLoad, Connection, FeatureAttachment, Measurement, PartLink, VectorMeasurement,
-    build_bike_tree, feature_frame_name, fit_frame, place_on_ground, transfer, transfer_vector,
+    BikeLoad, Connection, FeatureAttachment, PartLink, PlacedPoint, PlacedVector, build_bike_tree,
+    feature_frame_name, fit_frame, place_on_ground, transfer, transfer_vector,
 };
 use bikegeo_core::{
     BottomBracketSpec, Build, BuildSettings, Fork, ForkSpec, Handlebar, HandlebarSpec, PartLocal,
@@ -250,11 +250,11 @@ fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
         let forward = Vector::new(Mm::from_const(10.0), Mm::ZERO);
         let point = fit.point_at(forward);
         assert_point_near(point, fit.spindle() + forward);
-        let point_m = Measurement::new("frame", point, LoadState::Dynamic).unwrap();
-        assert!((fit.offset_to(&point_m).unwrap() - forward).norm().value() < 1e-9);
+        let point_p = PlacedPoint::new(point, LoadState::Dynamic);
+        assert!((fit.offset_to(point_p).unwrap() - forward).norm().value() < 1e-9);
 
         let rear_hub = ground
-            .measure_feature("rear_wheel", FeatureName::WheelHub)
+            .feature_point("rear_wheel", FeatureName::WheelHub)
             .unwrap();
         let expected_offset = Vector::new(
             rear_hub
@@ -269,7 +269,7 @@ fn fit_frame_origin_follows_the_spindle_and_its_axes_stay_level() {
                 .expect("finite y"),
         );
         assert!(
-            (fit.offset_to(&rear_hub).unwrap() - expected_offset)
+            (fit.offset_to(rear_hub).unwrap() - expected_offset)
                 .norm()
                 .value()
                 < 1e-9
@@ -1191,17 +1191,23 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
 
     // Identical static point on fork_crown vs fork_lowers diverges by the compressed stanchion vector.
     let static_crown_origin = static_ground
-        .measure_feature("fork_crown", F::CrownRace)
+        .feature_point("fork_crown", F::CrownRace)
         .unwrap();
-    let static_lowers_same_pt = Measurement::new(
-        "fork_lowers",
-        static_crown_origin.point(),
-        LoadState::Static,
+    let dyn_on_crown = transfer(
+        &static_ground,
+        &dynamic_ground,
+        "fork_crown",
+        static_crown_origin,
     )
     .unwrap();
-    let dyn_on_crown = transfer(&static_ground, &dynamic_ground, &static_crown_origin).unwrap();
-    let dyn_on_lowers = transfer(&static_ground, &dynamic_ground, &static_lowers_same_pt).unwrap();
-    let lowers_minus_crown = dyn_on_crown.vector_to(&dyn_on_lowers).unwrap();
+    let dyn_on_lowers = transfer(
+        &static_ground,
+        &dynamic_ground,
+        "fork_lowers",
+        static_crown_origin,
+    )
+    .unwrap();
+    let lowers_minus_crown = dyn_on_crown.vector_to(dyn_on_lowers).unwrap();
     let expected_fork_shift = Vector::along(
         dynamic_ground
             .link_in_world("fork_crown")
@@ -1213,18 +1219,24 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
 
     // Identical static point on seatpost_shaft vs seatpost_cradle diverges by the post linkage deflection.
     let static_cradle_pt = static_ground
-        .measure_feature("seatpost_cradle", F::SeatpostCradle)
+        .feature_point("seatpost_cradle", F::SeatpostCradle)
         .unwrap();
-    let static_shaft_same_pt = Measurement::new(
-        "seatpost_shaft",
-        static_cradle_pt.point(),
-        LoadState::Static,
+    let dyn_on_cradle = transfer(
+        &static_ground,
+        &dynamic_ground,
+        "seatpost_cradle",
+        static_cradle_pt,
     )
     .unwrap();
-    let dyn_on_cradle = transfer(&static_ground, &dynamic_ground, &static_cradle_pt).unwrap();
-    let dyn_on_shaft = transfer(&static_ground, &dynamic_ground, &static_shaft_same_pt).unwrap();
+    let dyn_on_shaft = transfer(
+        &static_ground,
+        &dynamic_ground,
+        "seatpost_shaft",
+        static_cradle_pt,
+    )
+    .unwrap();
     let expected_dyn_cradle = dynamic_ground
-        .measure_feature("seatpost_cradle", F::SeatpostCradle)
+        .feature_point("seatpost_cradle", F::SeatpostCradle)
         .unwrap();
     assert_point_near(dyn_on_cradle.point(), expected_dyn_cradle.point());
     assert!(
@@ -1236,38 +1248,52 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
     );
 
     // Static -> dynamic -> static roundtrip for point and vector.
-    let roundtrip = transfer(&dynamic_ground, &static_ground, &dyn_on_cradle).unwrap();
+    let roundtrip = transfer(
+        &dynamic_ground,
+        &static_ground,
+        "seatpost_cradle",
+        dyn_on_cradle,
+    )
+    .unwrap();
     assert_point_near(roundtrip.point(), static_cradle_pt.point());
     assert_eq!(roundtrip.load_state(), LoadState::Static);
 
-    let vec_in_static = VectorMeasurement::new(
-        "frame",
+    let vec_in_static = PlacedVector::new(
         Vector::new(Mm::from_const(120.0), Mm::from_const(-35.0)),
         LoadState::Static,
-    )
-    .unwrap();
-    let vec_in_dyn = transfer_vector(&static_ground, &dynamic_ground, &vec_in_static).unwrap();
+    );
+    let vec_in_dyn =
+        transfer_vector(&static_ground, &dynamic_ground, "frame", vec_in_static).unwrap();
     assert_eq!(vec_in_dyn.load_state(), LoadState::Dynamic);
-    let vec_back = transfer_vector(&dynamic_ground, &static_ground, &vec_in_dyn).unwrap();
+    let vec_back = transfer_vector(&dynamic_ground, &static_ground, "frame", vec_in_dyn).unwrap();
     assert_eq!(vec_back.load_state(), LoadState::Static);
     assert!((vec_back.vector() - vec_in_static.vector()).norm().value() < 1e-9);
 
-    // LoadStateMismatch rejections.
-    assert!(Measurement::new("", Point::origin(), LoadState::Static).is_err());
-    assert!(
-        VectorMeasurement::new("", Vector::new(Mm::ZERO, Mm::ZERO), LoadState::Static).is_err()
-    );
+    // Empty link and LoadStateMismatch rejections.
+    assert!(matches!(
+        transfer(&static_ground, &dynamic_ground, "", static_crown_origin),
+        Err(BikeError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        transfer_vector(&static_ground, &dynamic_ground, "", vec_in_static),
+        Err(BikeError::InvalidInput(_))
+    ));
     assert_eq!(
-        transfer(&dynamic_ground, &static_ground, &static_crown_origin).unwrap_err(),
+        transfer(
+            &dynamic_ground,
+            &static_ground,
+            "fork_crown",
+            static_crown_origin
+        )
+        .unwrap_err(),
         BikeError::LoadStateMismatch {
             expected: LoadState::Dynamic,
             actual: LoadState::Static,
         }
     );
-    let wrong_vec =
-        VectorMeasurement::new("frame", vec_in_static.vector(), LoadState::Dynamic).unwrap();
+    let wrong_vec = PlacedVector::new(vec_in_static.vector(), LoadState::Dynamic);
     assert_eq!(
-        transfer_vector(&static_ground, &dynamic_ground, &wrong_vec).unwrap_err(),
+        transfer_vector(&static_ground, &dynamic_ground, "frame", wrong_vec).unwrap_err(),
         BikeError::LoadStateMismatch {
             expected: LoadState::Static,
             actual: LoadState::Dynamic,
@@ -1275,15 +1301,15 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
     );
     let fit = fit_frame(&dynamic_ground).unwrap();
     assert_eq!(
-        fit.offset_to(&static_crown_origin).unwrap_err(),
+        fit.offset_to(static_crown_origin).unwrap_err(),
         BikeError::LoadStateMismatch {
             expected: LoadState::Dynamic,
             actual: LoadState::Static,
         }
     );
-    assert!(fit.offset_to(&dyn_on_cradle).is_ok());
+    assert!(fit.offset_to(dyn_on_cradle).is_ok());
     assert_eq!(
-        static_crown_origin.vector_to(&dyn_on_crown).unwrap_err(),
+        static_crown_origin.vector_to(dyn_on_crown).unwrap_err(),
         BikeError::LoadStateMismatch {
             expected: LoadState::Static,
             actual: LoadState::Dynamic,
@@ -1291,9 +1317,13 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
     );
 
     // Unknown link rejection.
-    let ghost = Measurement::new("ghost", Point::origin(), LoadState::Static).unwrap();
     assert!(matches!(
-        transfer(&static_ground, &dynamic_ground, &ghost),
+        transfer(
+            &static_ground,
+            &dynamic_ground,
+            "ghost",
+            static_crown_origin
+        ),
         Err(BikeError::InvalidInput(_))
     ));
 
@@ -1304,7 +1334,13 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
     )])
     .unwrap();
     let shifted_dynamic = place_on_ground(&tree, &shifted_config, &dynamic_load).unwrap();
-    let cfg_err = transfer(&static_ground, &shifted_dynamic, &static_cradle_pt).unwrap_err();
+    let cfg_err = transfer(
+        &static_ground,
+        &shifted_dynamic,
+        "seatpost_cradle",
+        static_cradle_pt,
+    )
+    .unwrap_err();
     assert!(
         cfg_err.to_string().contains("different configurations"),
         "{cfg_err}"
@@ -1325,7 +1361,13 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
         .unwrap(),
     );
     let deeper_dynamic = place_on_ground(&tree, &config, &deeper_load).unwrap();
-    let same_state_err = transfer(&dynamic_ground, &deeper_dynamic, &dyn_on_cradle).unwrap_err();
+    let same_state_err = transfer(
+        &dynamic_ground,
+        &deeper_dynamic,
+        "seatpost_cradle",
+        dyn_on_cradle,
+    )
+    .unwrap_err();
     assert!(
         same_state_err.to_string().contains("identical load states"),
         "{same_state_err}"
@@ -1389,8 +1431,8 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
         ),
     )
     .unwrap();
-    let static_frame_pt = static_ground.measure_feature("frame", F::Collar).unwrap();
-    let tree_err = transfer(&static_ground, &other_dynamic, &static_frame_pt).unwrap_err();
+    let static_frame_pt = static_ground.feature_point("frame", F::Collar).unwrap();
+    let tree_err = transfer(&static_ground, &other_dynamic, "frame", static_frame_pt).unwrap_err();
     assert!(
         tree_err.to_string().contains("different trees"),
         "{tree_err}"

@@ -8,10 +8,10 @@ use std::path::Path;
 
 use bikegeo_core::{
     BikeError, BikeLoad, Configuration, Connection, FeatureAttachment, FeatureName, JointValue,
-    Load, Measurement, PartLink, VectorMeasurement, WheelSpec, build_bike_tree,
-    fork_crown_features, fork_features, fork_lowers_features, frame_features, lower_cup_features,
-    place_on_ground, seatpost_cradle_features, seatpost_features, seatpost_shaft_features,
-    transfer, transfer_vector, wheel_features,
+    Load, PartLink, PlacedPoint, PlacedVector, WheelSpec, build_bike_tree, fork_crown_features,
+    fork_features, fork_lowers_features, frame_features, lower_cup_features, place_on_ground,
+    seatpost_cradle_features, seatpost_features, seatpost_shaft_features, transfer,
+    transfer_vector, wheel_features,
 };
 use bikegeo_core::{Deg, LoadState, Mm, SagPct};
 use bikegeo_core::{FitTarget, GripOval};
@@ -124,11 +124,11 @@ pub struct RiderFit {
 #[derive(Clone, Debug)]
 pub struct ResolvedSurveySession {
     pub date: String,
-    pub static_brp: Measurement,
-    pub static_grip: Measurement,
-    pub dynamic_brp: Measurement,
-    pub dynamic_grip: Measurement,
-    pub dynamic_clamp_to_grip: VectorMeasurement,
+    pub static_brp: PlacedPoint,
+    pub static_grip: PlacedPoint,
+    pub dynamic_brp: PlacedPoint,
+    pub dynamic_grip: PlacedPoint,
+    pub dynamic_clamp_to_grip: PlacedVector,
     pub handlebar_id: String,
     pub handlebar_name: String,
     pub handlebar: Handlebar,
@@ -380,22 +380,20 @@ impl RiderFit {
         let static_placement = place_on_ground(&tree, &configuration, &BikeLoad::Static)?;
         let dynamic_placement = place_on_ground(&tree, &configuration, &dynamic_load)?;
 
-        let static_brp = Measurement::new(
-            saddle_link,
+        let static_brp = PlacedPoint::new(
             Point::<World>::new(
                 Mm::try_new(s.static_brp_mm[0])?,
                 Mm::try_new(s.static_brp_mm[1])?,
             ),
             LoadState::Static,
-        )?;
-        let static_grip = Measurement::new(
-            "frame",
+        );
+        let static_grip = PlacedPoint::new(
             Point::<World>::new(
                 Mm::try_new(s.static_grip_mm[0])?,
                 Mm::try_new(s.static_grip_mm[1])?,
             ),
             LoadState::Static,
-        )?;
+        );
         let dx = resolve(
             "static_clamp_to_grip_dx_mm",
             default_src,
@@ -406,17 +404,25 @@ impl RiderFit {
             default_src,
             &s.static_clamp_to_grip_dy_mm,
         )?;
-        let static_clamp_to_grip = VectorMeasurement::new(
-            "frame",
+        let static_clamp_to_grip = PlacedVector::new(
             Vector::<World>::new(Mm::try_new(dx)?, Mm::try_new(dy)?),
             LoadState::Static,
-        )?;
+        );
 
-        let dynamic_brp = transfer(&static_placement, &dynamic_placement, &static_brp)?;
-        let dynamic_grip = transfer(&static_placement, &dynamic_placement, &static_grip)?;
+        let dynamic_brp = transfer(
+            &static_placement,
+            &dynamic_placement,
+            saddle_link,
+            static_brp,
+        )?;
+        let dynamic_grip = transfer(&static_placement, &dynamic_placement, "frame", static_grip)?;
         // Rotated into the seated pose so the handlebar spec holds its dynamic vector.
-        let dynamic_clamp_to_grip =
-            transfer_vector(&static_placement, &dynamic_placement, &static_clamp_to_grip)?;
+        let dynamic_clamp_to_grip = transfer_vector(
+            &static_placement,
+            &dynamic_placement,
+            "frame",
+            static_clamp_to_grip,
+        )?;
         let static_pitch = static_placement
             .link_in_world("frame")
             .ok_or_else(|| BikeError::InvalidInput("frame missing from static placement".into()))?
@@ -429,8 +435,8 @@ impl RiderFit {
             .deg();
         let frame_pitch_delta = dynamic_pitch.checked_sub(static_pitch)?;
         let handlebar =
-            Handlebar::from_spec(HandlebarSpec::from_measurement(&dynamic_clamp_to_grip)?);
-        let coupled_anchor = FitTarget::coupled_from_measurements(&dynamic_brp, &dynamic_grip)?;
+            Handlebar::from_spec(HandlebarSpec::from_placed_vector(dynamic_clamp_to_grip)?);
+        let coupled_anchor = FitTarget::coupled_from_points(dynamic_brp, dynamic_grip)?;
 
         Ok(ResolvedSurveySession {
             date: s.date.clone(),

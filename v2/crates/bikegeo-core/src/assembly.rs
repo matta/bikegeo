@@ -24,9 +24,10 @@ use std::collections::HashMap;
 
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName, Features};
-use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
+use crate::geometry::{
+    Heading, PartLocal, PlacedPoint, PlacedVector, Point, Pose, Transform, Vector, World,
+};
 use crate::load_state::LoadState;
-use crate::measurement::{Measurement, VectorMeasurement};
 use crate::parts::rail_offset_limit;
 use crate::parts::{check_cup_fits_bore, check_cup_takes_steerer};
 use crate::units::{Deg, Mm};
@@ -289,16 +290,16 @@ impl GroundPlacement {
     }
 
     /// Reads a placed feature's origin from this placement's own tree as a
-    /// [`Measurement`] tagged with its load state.
+    /// [`PlacedPoint`] tagged with its load state.
     ///
     /// # Errors
     ///
     /// Rejects an unknown link or a feature absent from that link.
-    pub fn measure_feature(
+    pub fn feature_point(
         &self,
         link: &str,
         feature: FeatureName,
-    ) -> Result<Measurement, BikeError> {
+    ) -> Result<PlacedPoint, BikeError> {
         let tree_link = self
             .tree
             .link(link)
@@ -310,11 +311,10 @@ impl GroundPlacement {
         let link_tf = self.link_in_world(link).ok_or_else(|| {
             BikeError::InvalidInput(format!("link {link} is missing from placement"))
         })?;
-        Measurement::new(
-            link,
+        Ok(PlacedPoint::new(
             link_tf.apply_point(frame.pose().origin()),
             self.load_state,
-        )
+        ))
     }
 }
 
@@ -324,6 +324,11 @@ fn link_transfer_transform(
     link: &str,
     load_state: LoadState,
 ) -> Result<Transform<World, World>, BikeError> {
+    if link.is_empty() {
+        return Err(BikeError::InvalidInput(
+            "link name must not be empty".into(),
+        ));
+    }
     if source.tree != target.tree {
         return Err(BikeError::InvalidInput(
             "cannot transfer between placements of different trees".into(),
@@ -355,46 +360,44 @@ fn link_transfer_transform(
     Ok(source_tf.inverse().compose(target_tf))
 }
 
-/// Transfers a [`Measurement`] rigidly attached to its link from `source` to `target`.
+/// Transfers a [`PlacedPoint`] rigidly attached to `link` from `source` to `target`.
 ///
 /// # Errors
 ///
-/// Rejects placements from different trees or configurations, identical load states,
-/// a mismatch between `measurement.load_state()` and `source.load_state()`, or a
+/// Rejects an empty `link`, placements from different trees or configurations, identical
+/// load states, a mismatch between `point.load_state()` and `source.load_state()`, or a
 /// link absent from either placement.
 pub fn transfer(
     source: &GroundPlacement,
     target: &GroundPlacement,
-    measurement: &Measurement,
-) -> Result<Measurement, BikeError> {
-    let link_motion =
-        link_transfer_transform(source, target, measurement.link(), measurement.load_state())?;
-    Measurement::new(
-        measurement.link(),
-        link_motion.apply_point(measurement.point()),
+    link: &str,
+    point: PlacedPoint,
+) -> Result<PlacedPoint, BikeError> {
+    let link_motion = link_transfer_transform(source, target, link, point.load_state())?;
+    Ok(PlacedPoint::new(
+        link_motion.apply_point(point.point()),
         target.load_state(),
-    )
+    ))
 }
 
-/// Transfers a [`VectorMeasurement`] rigidly attached to its link from `source` to `target`.
+/// Transfers a [`PlacedVector`] rigidly attached to `link` from `source` to `target`.
 ///
 /// # Errors
 ///
-/// Rejects placements from different trees or configurations, identical load states,
-/// a mismatch between `measurement.load_state()` and `source.load_state()`, or a
+/// Rejects an empty `link`, placements from different trees or configurations, identical
+/// load states, a mismatch between `vector.load_state()` and `source.load_state()`, or a
 /// link absent from either placement.
 pub fn transfer_vector(
     source: &GroundPlacement,
     target: &GroundPlacement,
-    measurement: &VectorMeasurement,
-) -> Result<VectorMeasurement, BikeError> {
-    let link_motion =
-        link_transfer_transform(source, target, measurement.link(), measurement.load_state())?;
-    VectorMeasurement::new(
-        measurement.link(),
-        link_motion.apply_vector(measurement.vector()),
+    link: &str,
+    vector: PlacedVector,
+) -> Result<PlacedVector, BikeError> {
+    let link_motion = link_transfer_transform(source, target, link, vector.load_state())?;
+    Ok(PlacedVector::new(
+        link_motion.apply_vector(vector.vector()),
         target.load_state(),
-    )
+    ))
 }
 
 /// Fit coordinates measured from the placed crank spindle along the dynamic world's axes.
@@ -413,20 +416,20 @@ impl FitFrame {
         self.spindle
     }
 
-    /// Measures the displacement from the spindle to a load-tagged [`Measurement`].
+    /// Measures the displacement from the spindle to a load-tagged [`PlacedPoint`].
     ///
     /// # Errors
     ///
-    /// Returns [`BikeError::LoadStateMismatch`] when `measurement.load_state()` differs
+    /// Returns [`BikeError::LoadStateMismatch`] when `point.load_state()` differs
     /// from this fit frame's load state.
-    pub fn offset_to(self, measurement: &Measurement) -> Result<Vector<World>, BikeError> {
-        if measurement.load_state() != self.load_state {
+    pub fn offset_to(self, point: PlacedPoint) -> Result<Vector<World>, BikeError> {
+        if point.load_state() != self.load_state {
             return Err(BikeError::LoadStateMismatch {
                 expected: self.load_state,
-                actual: measurement.load_state(),
+                actual: point.load_state(),
             });
         }
-        Ok(measurement.point() - self.spindle)
+        Ok(point.point() - self.spindle)
     }
 
     /// Locates a spindle-relative displacement in the dynamic world.
@@ -945,7 +948,7 @@ mod tests {
                 ("frame", F::HeadTubeTop),
                 ("fork", F::FrontAxle),
             ] {
-                let measurement = ground.measure_feature(link_name, feature_name).unwrap();
+                let feature_pt = ground.feature_point(link_name, feature_name).unwrap();
                 let translated_world_point = translated_ground
                     .link_in_world(link_name)
                     .unwrap()
@@ -956,17 +959,12 @@ mod tests {
                             _ => unreachable!(),
                         },
                     );
-                let translated_measurement = Measurement::new(
-                    link_name,
-                    translated_world_point,
-                    LoadState::Dynamic,
-                )
-                .unwrap();
-                let offset = fit.offset_to(&measurement).unwrap();
-                let translated_offset = translated_fit.offset_to(&translated_measurement).unwrap();
+                let translated_pt = PlacedPoint::new(translated_world_point, LoadState::Dynamic);
+                let offset = fit.offset_to(feature_pt).unwrap();
+                let translated_offset = translated_fit.offset_to(translated_pt).unwrap();
                 let expected_world_offset = Vector::new(
-                    measurement.point().x().checked_sub(fit.spindle().x()).unwrap(),
-                    measurement.point().y().checked_sub(fit.spindle().y()).unwrap(),
+                    feature_pt.point().x().checked_sub(fit.spindle().x()).unwrap(),
+                    feature_pt.point().y().checked_sub(fit.spindle().y()).unwrap(),
                 );
                 proptest::prop_assert!((offset - expected_world_offset).norm().value() < 1e-9);
                 proptest::prop_assert!((translated_offset - offset).norm().value() < 1e-9);

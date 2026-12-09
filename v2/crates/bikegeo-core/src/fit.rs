@@ -5,9 +5,8 @@
 )]
 
 use crate::error::BikeError;
-use crate::geometry::{Heading, Point, Vector, World};
+use crate::geometry::{Heading, PlacedPoint, Point, Vector, World};
 use crate::load_state::LoadState;
-use crate::measurement::Measurement;
 use crate::units::{BrpAngle, Deg, Mm};
 
 /// Biomechanical BRP target around BB in frame-chart angle convention.
@@ -32,13 +31,13 @@ impl BrpPosture {
         Point::origin() + Vector::along(heading, self.height)
     }
 
-    /// Converts a dynamic BRP [`Measurement`] into polar posture coordinates.
+    /// Converts a dynamic BRP [`PlacedPoint`] into polar posture coordinates.
     ///
     /// # Errors
     ///
     /// Returns [`BikeError::LoadStateMismatch`] when `brp` is not dynamic, or
     /// [`BikeError::InvalidInput`] if `brp` coincides with the BB origin.
-    pub fn from_measurement(brp: &Measurement) -> Result<Self, BikeError> {
+    pub fn from_point(brp: PlacedPoint) -> Result<Self, BikeError> {
         if brp.load_state() != LoadState::Dynamic {
             return Err(BikeError::LoadStateMismatch {
                 expected: LoadState::Dynamic,
@@ -78,26 +77,23 @@ pub struct FitTarget {
 }
 
 impl FitTarget {
-    /// Constructs a whole-fit coupled target from dynamic BRP and grip [`Measurement`]s.
+    /// Constructs a whole-fit coupled target from dynamic BRP and grip [`PlacedPoint`]s.
     ///
     /// # Errors
     ///
-    /// Returns [`BikeError::LoadStateMismatch`] if either measurement is not dynamic.
-    pub fn coupled_from_measurements(
-        brp_m: &Measurement,
-        grip_m: &Measurement,
-    ) -> Result<Self, BikeError> {
-        if grip_m.load_state() != LoadState::Dynamic {
+    /// Returns [`BikeError::LoadStateMismatch`] if either point is not dynamic.
+    pub fn coupled_from_points(brp: PlacedPoint, grip: PlacedPoint) -> Result<Self, BikeError> {
+        if grip.load_state() != LoadState::Dynamic {
             return Err(BikeError::LoadStateMismatch {
                 expected: LoadState::Dynamic,
-                actual: grip_m.load_state(),
+                actual: grip.load_state(),
             });
         }
-        let brp = BrpPosture::from_measurement(brp_m)?;
-        let distance = brp_m.point().distance_to(grip_m.point());
-        let elevation_angle = brp_m.point().angle_to(grip_m.point()).deg();
+        let posture = BrpPosture::from_point(brp)?;
+        let distance = brp.point().distance_to(grip.point());
+        let elevation_angle = brp.point().angle_to(grip.point()).deg();
         Ok(Self {
-            brp,
+            brp: posture,
             hands: HandRelation::CoupledToBrp {
                 distance,
                 elevation_angle,
@@ -105,27 +101,22 @@ impl FitTarget {
         })
     }
 
-    /// Constructs a fixed-hands trial target from dynamic BRP and grip [`Measurement`]s.
+    /// Constructs a fixed-hands trial target from dynamic BRP and grip [`PlacedPoint`]s.
     ///
     /// # Errors
     ///
-    /// Returns [`BikeError::LoadStateMismatch`] if either measurement is not dynamic.
-    pub fn fixed_from_measurements(
-        brp_m: &Measurement,
-        grip_m: &Measurement,
-    ) -> Result<Self, BikeError> {
-        if grip_m.load_state() != LoadState::Dynamic {
+    /// Returns [`BikeError::LoadStateMismatch`] if either point is not dynamic.
+    pub fn fixed_from_points(brp: PlacedPoint, grip: PlacedPoint) -> Result<Self, BikeError> {
+        if grip.load_state() != LoadState::Dynamic {
             return Err(BikeError::LoadStateMismatch {
                 expected: LoadState::Dynamic,
-                actual: grip_m.load_state(),
+                actual: grip.load_state(),
             });
         }
-        let brp = BrpPosture::from_measurement(brp_m)?;
+        let posture = BrpPosture::from_point(brp)?;
         Ok(Self {
-            brp,
-            hands: HandRelation::FixedHands {
-                grip: grip_m.point(),
-            },
+            brp: posture,
+            hands: HandRelation::FixedHands { grip: grip.point() },
         })
     }
 
@@ -228,40 +219,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn posture_and_fit_target_reject_static_measurements() {
+    fn posture_and_fit_target_reject_static_points() {
         let brp_pt = Point::new(Mm::from_const(-220.0), Mm::from_const(720.0));
         let grip_pt = Point::new(Mm::from_const(450.0), Mm::from_const(740.0));
-        let static_brp = Measurement::new("saddle", brp_pt, LoadState::Static).unwrap();
-        let static_grip = Measurement::new("frame", grip_pt, LoadState::Static).unwrap();
-        let dyn_brp = Measurement::new("saddle", brp_pt, LoadState::Dynamic).unwrap();
-        let dyn_grip = Measurement::new("handlebar", grip_pt, LoadState::Dynamic).unwrap();
+        let static_brp = PlacedPoint::new(brp_pt, LoadState::Static);
+        let static_grip = PlacedPoint::new(grip_pt, LoadState::Static);
+        let dyn_brp = PlacedPoint::new(brp_pt, LoadState::Dynamic);
+        let dyn_grip = PlacedPoint::new(grip_pt, LoadState::Dynamic);
 
         let mismatch = BikeError::LoadStateMismatch {
             expected: LoadState::Dynamic,
             actual: LoadState::Static,
         };
+        assert_eq!(BrpPosture::from_point(static_brp).unwrap_err(), mismatch);
         assert_eq!(
-            BrpPosture::from_measurement(&static_brp).unwrap_err(),
+            FitTarget::coupled_from_points(static_brp, dyn_grip).unwrap_err(),
             mismatch
         );
         assert_eq!(
-            FitTarget::coupled_from_measurements(&static_brp, &dyn_grip).unwrap_err(),
+            FitTarget::coupled_from_points(dyn_brp, static_grip).unwrap_err(),
             mismatch
         );
         assert_eq!(
-            FitTarget::coupled_from_measurements(&dyn_brp, &static_grip).unwrap_err(),
+            FitTarget::fixed_from_points(static_brp, dyn_grip).unwrap_err(),
             mismatch
         );
         assert_eq!(
-            FitTarget::fixed_from_measurements(&static_brp, &dyn_grip).unwrap_err(),
-            mismatch
-        );
-        assert_eq!(
-            FitTarget::fixed_from_measurements(&dyn_brp, &static_grip).unwrap_err(),
+            FitTarget::fixed_from_points(dyn_brp, static_grip).unwrap_err(),
             mismatch
         );
 
-        assert!(FitTarget::coupled_from_measurements(&dyn_brp, &dyn_grip).is_ok());
-        assert!(FitTarget::fixed_from_measurements(&dyn_brp, &dyn_grip).is_ok());
+        assert!(FitTarget::coupled_from_points(dyn_brp, dyn_grip).is_ok());
+        assert!(FitTarget::fixed_from_points(dyn_brp, dyn_grip).is_ok());
     }
 }

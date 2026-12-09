@@ -10,16 +10,15 @@
 //! 2. `error`
 //! 3. `units` (bike units + re-exports from `kinematics`)
 //! 4. `standards`
-//! 5. `geometry` (bike world space + re-exports from `kinematics`)
-//! 6. `measurement` (load-tagged point and vector measurements)
-//! 7. `features`
-//! 8. `mates`
-//! 9. `parts`
-//! 10. `assembly` (bike mating and assembly rules on top of `kinematics`)
-//! 11. `fit`
-//! 12. `bike`
-//! 13. `reach`
-//! 14. `scene`
+//! 5. `geometry` (bike world space, [`PlacedPoint`], [`PlacedVector`], and re-exports from `kinematics`)
+//! 6. `features`
+//! 7. `mates`
+//! 8. `parts`
+//! 9. `assembly` (bike mating and assembly rules on top of `kinematics`)
+//! 10. `fit`
+//! 11. `bike`
+//! 12. `reach`
+//! 13. `scene`
 //!
 //! The planned next-phase architecture (parts with features, assemblies, placements) is in
 //! `docs/V2_CHARTER.md` section 6.
@@ -32,7 +31,6 @@ mod fit;
 mod geometry;
 mod load_state;
 mod mates;
-mod measurement;
 mod parts;
 mod reach;
 mod scene;
@@ -51,8 +49,8 @@ pub use error::BikeError;
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
 pub use fit::{BrpPosture, FitOutcome, FitTarget, GripOval, HandRelation};
 pub use geometry::{
-    Heading, PartLocal, Point, Pose, Rotation, Transform, Vector, World, deflection_over_span,
-    right_triangle_leg,
+    Heading, PartLocal, PlacedPoint, PlacedVector, Point, Pose, Rotation, Transform, Vector, World,
+    deflection_over_span, right_triangle_leg,
 };
 pub use kinematics::{
     Attachment, Configuration, Joint, JointMotion, JointRole, JointValue, KinematicsError, Link,
@@ -60,7 +58,6 @@ pub use kinematics::{
 };
 pub use load_state::LoadState;
 pub use mates::{BoundedSlide, LoadDeflection, RigidMate, level_axles};
-pub use measurement::{Measurement, VectorMeasurement};
 pub use parts::{
     BottomBracketSpec, Fork, ForkSag, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar,
     HandlebarSpec, LowerBore, LowerCup, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle,

@@ -1,4 +1,4 @@
-//! Physical load state tags for placements, fit frames, and measurements.
+//! Physical load state tags for placements, fit frames, and placed world coordinates.
 
 use std::fmt;
 

@@ -10,7 +10,7 @@ use bikegeo_core::{BrpPosture, FitOutcome, FitTarget};
 use bikegeo_core::{Build, BuildPlacement, BuildSettings, Frameset};
 use bikegeo_core::{Deg, Mm, SagPct};
 use bikegeo_core::{Fork, LowerBore, LowerCup, LowerCupStandard, Steerer, Stem, check_shis};
-use bikegeo_core::{LoadState, Measurement, Point, World};
+use bikegeo_core::{LoadState, PlacedPoint, Point, World};
 use bikegeo_data::{Catalog, RiderFit};
 
 #[derive(Debug, Deserialize)]
@@ -295,15 +295,14 @@ fn v1_oracle_parity() {
         LoadState::Dynamic
     );
     assert_eq!(
-        FitTarget::coupled_from_measurements(&session.static_brp, &session.dynamic_grip)
-            .unwrap_err(),
+        FitTarget::coupled_from_points(session.static_brp, session.dynamic_grip).unwrap_err(),
         BikeError::LoadStateMismatch {
             expected: LoadState::Dynamic,
             actual: LoadState::Static,
         }
     );
     assert_eq!(
-        FitTarget::fixed_from_measurements(&session.dynamic_brp, &session.static_grip).unwrap_err(),
+        FitTarget::fixed_from_points(session.dynamic_brp, session.static_grip).unwrap_err(),
         BikeError::LoadStateMismatch {
             expected: LoadState::Dynamic,
             actual: LoadState::Static,
@@ -334,7 +333,7 @@ fn v1_oracle_parity() {
         fs.frame_pitch_delta_deg,
     );
 
-    let polar = BrpPosture::from_measurement(&session.dynamic_brp).expect("polar");
+    let polar = BrpPosture::from_point(session.dynamic_brp).expect("polar");
     assert_close(
         "polar.height_mm",
         polar.height.value(),
@@ -437,25 +436,21 @@ fn v1_oracle_parity() {
 
     // 3. v1 coverage_snapshots parity (using rounded default target, matching v1 query.ParseCoverage)
     assert_eq!(oracle.coverage_snapshots.len(), 7);
-    let nominal_brp = Measurement::new(
-        "saddle",
+    let nominal_brp = PlacedPoint::new(
         Point::<World>::new(
             Mm::try_new(fs.default_brp_rounded.x).unwrap(),
             Mm::try_new(fs.default_brp_rounded.y).unwrap(),
         ),
         LoadState::Dynamic,
-    )
-    .unwrap();
-    let nominal_grip = Measurement::new(
-        "handlebar",
+    );
+    let nominal_grip = PlacedPoint::new(
         Point::<World>::new(
             Mm::try_new(fs.default_grip_rounded.x).unwrap(),
             Mm::try_new(fs.default_grip_rounded.y).unwrap(),
         ),
         LoadState::Dynamic,
-    )
-    .unwrap();
-    let nominal_target = FitTarget::coupled_from_measurements(&nominal_brp, &nominal_grip).unwrap();
+    );
+    let nominal_target = FitTarget::coupled_from_points(nominal_brp, nominal_grip).unwrap();
     let (nominal_dist, nominal_elev) = match nominal_target.hands {
         bikegeo_core::HandRelation::CoupledToBrp {
             distance,

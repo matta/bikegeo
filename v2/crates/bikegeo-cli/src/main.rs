@@ -225,7 +225,7 @@ fn anchor_for_mode(
     let anchor = match hands {
         HandsMode::Coupled => session.coupled_anchor,
         HandsMode::Fixed => {
-            FitTarget::fixed_from_measurements(&session.dynamic_brp, &session.dynamic_grip)?
+            FitTarget::fixed_from_points(session.dynamic_brp, session.dynamic_grip)?
         }
     };
     Ok((session, anchor))

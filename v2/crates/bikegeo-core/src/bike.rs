@@ -6,12 +6,11 @@
 )]
 
 use crate::error::BikeError;
-use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, World};
+use crate::geometry::{Heading, PartLocal, PlacedPoint, Point, Pose, Transform, World};
 use crate::load_state::LoadState;
 use crate::mates::{
     BoundedSlide, DynamicAngleClamp, LoadDeflection, RigidMate, SlideDirection, level_axles,
 };
-use crate::measurement::Measurement;
 use crate::parts::{Fork, Frame, Handlebar, LowerCup, Saddle, Seatpost, Stem, check_shis};
 use crate::units::{Deg, Mm};
 
@@ -614,13 +613,11 @@ impl BuildPlacement {
         self.brp.origin().distance_to(self.hand_grip.origin())
     }
 
-    pub fn measure_brp(&self) -> Measurement {
-        Measurement::new("saddle", self.brp.origin(), self.load_state)
-            .expect("saddle link name is non-empty")
+    pub fn brp_point(&self) -> PlacedPoint {
+        PlacedPoint::new(self.brp.origin(), self.load_state)
     }
 
-    pub fn measure_hand_grip(&self) -> Measurement {
-        Measurement::new("handlebar", self.hand_grip.origin(), self.load_state)
-            .expect("handlebar link name is non-empty")
+    pub fn hand_grip_point(&self) -> PlacedPoint {
+        PlacedPoint::new(self.hand_grip.origin(), self.load_state)
     }
 }
