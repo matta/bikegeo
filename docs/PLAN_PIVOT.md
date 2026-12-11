@@ -1,6 +1,11 @@
 # `bikegeo` Architecture & Design Handoff
 
 ## 1. Purpose of This Document
+This document was generated in a greenfield conversation without 
+access to the current repository. It is an exploration of the
+design space, and is intended as a source for inspiration and
+ideas, not as a normative plan for the v2 effort.
+
 This document captures the architectural exploration, foundational requirements, design rejections (vetoes), data/API design decisions, and remaining open UI trade-offs for the `bikegeo` scenario solver and visual comparator. Every structural conclusion is traced back to explicit functional goals and personal engineering constraints so future implementation decisions remain anchored to first principles rather than speculative platform building.
 
 ---
