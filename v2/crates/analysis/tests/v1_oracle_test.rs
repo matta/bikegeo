@@ -4,16 +4,14 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use analysis::{
-    CockpitFitFamily, CockpitOption, GripOval, Preference, count_passing_hands_in_v1_neighborhood,
-    evaluate_cockpit_options, pick_preferred,
-};
+use analysis::{FIT_OVAL_TOLERANCE, GripOval, count_passing_hands_in_v1_neighborhood};
 use bike::{
     BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, BrpPosture,
-    CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitTarget, Fork,
-    GroundPlacement, HandRelation, Heading, IncompatibleParts, JointValue, KinematicsError,
-    LoadState, LowerBore, LowerCup, LowerCupStandard, Mm, PlacedPoint, Point, SagPct, Steerer,
-    StemSpec, Tree, World, assemble_bike, check_shis, fit_frame, handling_metrics, place_on_ground,
+    CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitOutcome, FitSetup,
+    FitTarget, Fork, GroundPlacement, HandRelation, Heading, IncompatibleParts, JointValue,
+    KinematicsError, LoadState, LowerBore, LowerCup, LowerCupStandard, Mm, PlacedPoint, Point,
+    SagPct, Steerer, StemSpec, Tree, World, assemble_bike, check_shis, fit, fit_frame,
+    handling_metrics, place_on_ground,
 };
 use data::{Catalog, load_data_dir};
 
@@ -364,6 +362,119 @@ fn legacy_oracle_fork(legacy_id: &str) -> (&str, Option<SagPct>) {
         "sid_d1_100_sag15" => ("rockshox-sid-d1-100", Some(SagPct::new(15.0).unwrap())),
         other => (other, None),
     }
+}
+
+#[derive(Clone, Debug)]
+struct CockpitOption {
+    stem: StemSpec,
+    tree: Tree<FeatureKind>,
+    dynamic_load: BikeLoad,
+}
+
+impl CockpitOption {
+    fn assemble(
+        parts: &BikeParts,
+        fork_sag: Option<SagPct>,
+        max_spacers: Mm,
+    ) -> Result<Self, BikeError> {
+        let assembled = assemble_bike(parts, fork_sag, max_spacers)?;
+        Ok(Self {
+            stem: parts.stem,
+            tree: assembled.tree,
+            dynamic_load: assembled.dynamic_load,
+        })
+    }
+
+    const fn stem(&self) -> StemSpec {
+        self.stem
+    }
+
+    const fn tree(&self) -> &Tree<FeatureKind> {
+        &self.tree
+    }
+
+    const fn dynamic_load(&self) -> &BikeLoad {
+        &self.dynamic_load
+    }
+}
+
+#[derive(Clone, Debug)]
+struct CockpitCandidate {
+    stem: StemSpec,
+    grip_oval_r: f64,
+    setup: FitSetup,
+}
+
+#[derive(Clone, Debug)]
+enum CockpitFitFamily {
+    Reachable { candidates: Vec<CockpitCandidate> },
+    BrpHeightOutOfRange { miss: Mm },
+    RearLimit { angle_miss: Deg },
+    HandsOutOfRange { candidates: Vec<CockpitCandidate> },
+}
+
+fn evaluate_cockpit_options(
+    options: &[CockpitOption],
+    goals: &FitGoals,
+    grip_oval: &GripOval,
+) -> Result<CockpitFitFamily, BikeError> {
+    let mut reachable = Vec::new();
+    let mut hands_out = Vec::new();
+    let mut best_angle_miss: Option<Deg> = None;
+    let mut best_height_miss: Option<Mm> = None;
+
+    for option in options {
+        match fit(option.tree(), option.dynamic_load(), goals)? {
+            FitOutcome::Reachable { setups } => {
+                for setup in setups {
+                    let grip_oval_r = grip_oval.normalized_error(setup.measurements.grip_error)?;
+                    let candidate = CockpitCandidate {
+                        stem: option.stem(),
+                        grip_oval_r,
+                        setup,
+                    };
+                    if grip_oval_r <= 1.0 + FIT_OVAL_TOLERANCE {
+                        reachable.push(candidate);
+                    } else {
+                        hands_out.push(candidate);
+                    }
+                }
+            }
+            FitOutcome::RearLimit { angle_miss, .. } => {
+                if best_angle_miss.is_none_or(|b| angle_miss.value().abs() < b.value().abs()) {
+                    best_angle_miss = Some(angle_miss);
+                }
+            }
+            FitOutcome::BrpHeightOutOfRange { miss, .. } => {
+                if best_height_miss.is_none_or(|b| miss.value().abs() < b.value().abs()) {
+                    best_height_miss = Some(miss);
+                }
+            }
+        }
+    }
+
+    if !reachable.is_empty() {
+        return Ok(CockpitFitFamily::Reachable {
+            candidates: reachable,
+        });
+    }
+    if !hands_out.is_empty() {
+        return Ok(CockpitFitFamily::HandsOutOfRange {
+            candidates: hands_out,
+        });
+    }
+    if let Some(angle_miss) = best_angle_miss {
+        return Ok(CockpitFitFamily::RearLimit { angle_miss });
+    }
+    Ok(CockpitFitFamily::BrpHeightOutOfRange {
+        miss: best_height_miss.expect("at least one cockpit option"),
+    })
+}
+
+fn pick_closest_grip(candidates: &[CockpitCandidate]) -> Option<&CockpitCandidate> {
+    candidates
+        .iter()
+        .min_by(|a, b| a.grip_oval_r.total_cmp(&b.grip_oval_r))
 }
 
 fn build_cockpit_options(
@@ -737,7 +848,7 @@ fn v1_oracle_parity() {
                                 lm.angle_delta_deg
                             );
                         }
-                        CockpitFitFamily::RearLimit { angle_miss, .. } => {
+                        CockpitFitFamily::RearLimit { angle_miss } => {
                             assert_close(
                                 &format!("{label}.lm({}).abs_miss_deg", lm.angle_delta_deg),
                                 angle_miss.value().abs(),
@@ -745,8 +856,8 @@ fn v1_oracle_parity() {
                             );
                             assert_eq!(lm.hands_passing, 0);
                         }
-                        CockpitFitFamily::BrpHeightOutOfRange { .. } => {
-                            panic!("{label}: unexpected height miss");
+                        CockpitFitFamily::BrpHeightOutOfRange { miss } => {
+                            panic!("{label}: unexpected height miss ({miss})");
                         }
                     }
                 }
@@ -785,7 +896,7 @@ fn v1_oracle_parity() {
     match evaluate_cockpit_options(&krampus_opts, &make_goals(nominal_target), &grip_oval).unwrap()
     {
         CockpitFitFamily::Reachable { candidates } => {
-            let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
+            let best = pick_closest_grip(&candidates).unwrap();
             assert!(best.grip_oval_r <= 1.0);
             let opt = krampus_opts
                 .iter()
@@ -838,7 +949,7 @@ fn v1_oracle_parity() {
         .unwrap()
     {
         CockpitFitFamily::HandsOutOfRange { candidates } => {
-            let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
+            let best = pick_closest_grip(&candidates).unwrap();
             assert!(best.grip_oval_r > 1.0);
             let opt = krampus_opts
                 .iter()

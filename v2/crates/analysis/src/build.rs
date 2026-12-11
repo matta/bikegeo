@@ -1,7 +1,7 @@
 use bike::{
-    BikeError, BikeLoad, BikeParts, Configuration, Deg, FeatureName, GroundPlacement,
+    BikeError, BikeLoad, BikeParts, Configuration, Deg, FeatureKind, FeatureName, GroundPlacement,
     HandlingMetrics, Heading, JointRole, JointValue, Mm, PlacedPoint, RearFramesetParts, SagPct,
-    Vector, World, assemble_bike, assemble_rear_frameset, fit_frame, handling_metrics,
+    Tree, Vector, World, assemble_bike, assemble_rear_frameset, fit_frame, handling_metrics,
     neutral_configuration, place_on_ground,
 };
 use data::{BuildPartIds, Catalog};
@@ -282,6 +282,22 @@ impl FramesetBuild {
         self.frameset_key = self.compute_key();
         self
     }
+
+    /// Borrows the 8 catalog part IDs and frame size for provenance or lookup queries.
+    #[must_use]
+    pub fn part_ids(&self) -> FramesetPartIds<'_> {
+        FramesetPartIds {
+            frame_id: &self.frame_id,
+            size: &self.size,
+            bottom_bracket_id: &self.bottom_bracket_id,
+            lower_headset_cup_id: &self.lower_headset_cup_id,
+            fork_id: &self.fork_id,
+            rear_wheel_id: &self.rear_wheel_id,
+            front_wheel_id: &self.front_wheel_id,
+            seatpost_id: &self.seatpost_id,
+            saddle_id: &self.saddle_id,
+        }
+    }
 }
 
 /// Complete static and dynamic evaluation of a [`Build`].
@@ -394,50 +410,7 @@ pub fn evaluate_build(catalog: &Catalog, build: &Build) -> Result<EvaluatedBuild
         )));
     }
 
-    let (_, frame_size) = catalog
-        .frame_size(&build.frame_id, &build.size)
-        .map_err(from_data_lookup)?;
-    let bottom_bracket = catalog
-        .bottom_bracket(&build.bottom_bracket_id)
-        .map_err(from_data_lookup)?;
-    let lower_cup = catalog
-        .lower_cup(&build.lower_headset_cup_id)
-        .map_err(from_data_lookup)?;
-    let upper_headset = catalog
-        .upper_headset(&build.upper_headset_id)
-        .map_err(from_data_lookup)?;
-    let fork = catalog.fork(&build.fork_id).map_err(from_data_lookup)?;
-    let rear_wheel = catalog
-        .wheel(&build.rear_wheel_id)
-        .map_err(from_data_lookup)?;
-    let front_wheel = catalog
-        .wheel(&build.front_wheel_id)
-        .map_err(from_data_lookup)?;
-    let seatpost = catalog
-        .seatpost(&build.seatpost_id)
-        .map_err(from_data_lookup)?;
-    let saddle = catalog.saddle(&build.saddle_id).map_err(from_data_lookup)?;
-    let stem = catalog.stem(&build.stem_id).map_err(from_data_lookup)?;
-    let handlebar = catalog
-        .handlebar(&build.handlebar_id)
-        .map_err(from_data_lookup)?;
-
-    let fork_sag = resolve_fork_sag(fork, build.fork_sag_pct)?;
-    let bb_rotation = resolve_bb_rotation(bottom_bracket, build.bb_rotation_deg)?;
-
-    let parts = BikeParts {
-        frame: frame_size.spec(),
-        bottom_bracket: bottom_bracket.spec(),
-        lower_cup: lower_cup.spec(),
-        upper_headset: upper_headset.spec(),
-        fork: fork.spec(),
-        rear_wheel: rear_wheel.spec(),
-        front_wheel: front_wheel.spec(),
-        seatpost: seatpost.spec(),
-        saddle: saddle.spec(),
-        stem: stem.spec(),
-        handlebar: handlebar.spec(),
-    };
+    let (parts, fork_sag, bb_rotation) = resolve_build_parts(catalog, build)?;
     let assembled = assemble_bike(&parts, fork_sag, stem_spacers).map_err(from_bike_error)?;
 
     let probe_cfg = build_configuration(
@@ -570,66 +543,9 @@ pub fn evaluate_frameset(
         )));
     }
 
-    let (_, frame_size) = catalog
-        .frame_size(&frameset.frame_id, &frameset.size)
-        .map_err(from_data_lookup)?;
-    let bottom_bracket = catalog
-        .bottom_bracket(&frameset.bottom_bracket_id)
-        .map_err(from_data_lookup)?;
-    let lower_cup = catalog
-        .lower_cup(&frameset.lower_headset_cup_id)
-        .map_err(from_data_lookup)?;
-    let fork = catalog.fork(&frameset.fork_id).map_err(from_data_lookup)?;
-    let rear_wheel = catalog
-        .wheel(&frameset.rear_wheel_id)
-        .map_err(from_data_lookup)?;
-    let front_wheel = catalog
-        .wheel(&frameset.front_wheel_id)
-        .map_err(from_data_lookup)?;
-    let seatpost = catalog
-        .seatpost(&frameset.seatpost_id)
-        .map_err(from_data_lookup)?;
-    let saddle = catalog
-        .saddle(&frameset.saddle_id)
-        .map_err(from_data_lookup)?;
-
-    let fork_sag = resolve_fork_sag(fork, frameset.fork_sag_pct)?;
-    let bb_rotation = resolve_bb_rotation(bottom_bracket, frameset.bb_rotation_deg)?;
-
-    let parts = RearFramesetParts {
-        frame: frame_size.spec(),
-        bottom_bracket: bottom_bracket.spec(),
-        lower_cup: lower_cup.spec(),
-        fork: fork.spec(),
-        rear_wheel: rear_wheel.spec(),
-        front_wheel: front_wheel.spec(),
-        seatpost: seatpost.spec(),
-        saddle: saddle.spec(),
-    };
+    let (parts, fork_sag, bb_rotation) = resolve_frameset_parts(catalog, frameset)?;
     let assembled = assemble_rear_frameset(&parts, fork_sag).map_err(from_bike_error)?;
-    let neutral = neutral_configuration(&assembled.tree).map_err(from_bike_error)?;
-    let configuration = if let Some(bb_deg) = bb_rotation {
-        let mut entries = Vec::new();
-        for joint in assembled.tree.joints() {
-            if joint.role() != Some(JointRole::Active) {
-                continue;
-            }
-            let value = if joint.name() == "bottom_bracket" {
-                JointValue::Angle(bb_deg)
-            } else {
-                neutral.get(joint.name()).ok_or_else(|| {
-                    BikeError::InvalidInput(format!(
-                        "neutral configuration missing joint {}",
-                        joint.name()
-                    ))
-                })?
-            };
-            entries.push((joint.name().to_owned(), value));
-        }
-        Configuration::new(entries).map_err(BikeError::from)?
-    } else {
-        neutral
-    };
+    let configuration = frameset_configuration(&assembled.tree, bb_rotation)?;
 
     let static_placement = place_on_ground(&assembled.tree, &configuration, &BikeLoad::Static)
         .map_err(from_bike_error)?;
@@ -741,7 +657,130 @@ fn build_configuration(
     Ok(Configuration::new(entries).map_err(BikeError::from)?)
 }
 
-fn bb_spindle_height(placement: &GroundPlacement) -> Result<Mm, AnalysisError> {
+pub(crate) fn resolve_build_parts(
+    catalog: &Catalog,
+    build: &Build,
+) -> Result<(BikeParts, Option<SagPct>, Option<Deg>), AnalysisError> {
+    let (_, frame_size) = catalog
+        .frame_size(&build.frame_id, &build.size)
+        .map_err(from_data_lookup)?;
+    let bottom_bracket = catalog
+        .bottom_bracket(&build.bottom_bracket_id)
+        .map_err(from_data_lookup)?;
+    let lower_cup = catalog
+        .lower_cup(&build.lower_headset_cup_id)
+        .map_err(from_data_lookup)?;
+    let upper_headset = catalog
+        .upper_headset(&build.upper_headset_id)
+        .map_err(from_data_lookup)?;
+    let fork = catalog.fork(&build.fork_id).map_err(from_data_lookup)?;
+    let rear_wheel = catalog
+        .wheel(&build.rear_wheel_id)
+        .map_err(from_data_lookup)?;
+    let front_wheel = catalog
+        .wheel(&build.front_wheel_id)
+        .map_err(from_data_lookup)?;
+    let seatpost = catalog
+        .seatpost(&build.seatpost_id)
+        .map_err(from_data_lookup)?;
+    let saddle = catalog.saddle(&build.saddle_id).map_err(from_data_lookup)?;
+    let stem = catalog.stem(&build.stem_id).map_err(from_data_lookup)?;
+    let handlebar = catalog
+        .handlebar(&build.handlebar_id)
+        .map_err(from_data_lookup)?;
+
+    let fork_sag = resolve_fork_sag(fork, build.fork_sag_pct)?;
+    let bb_rotation = resolve_bb_rotation(bottom_bracket, build.bb_rotation_deg)?;
+
+    let parts = BikeParts {
+        frame: frame_size.spec(),
+        bottom_bracket: bottom_bracket.spec(),
+        lower_cup: lower_cup.spec(),
+        upper_headset: upper_headset.spec(),
+        fork: fork.spec(),
+        rear_wheel: rear_wheel.spec(),
+        front_wheel: front_wheel.spec(),
+        seatpost: seatpost.spec(),
+        saddle: saddle.spec(),
+        stem: stem.spec(),
+        handlebar: handlebar.spec(),
+    };
+    Ok((parts, fork_sag, bb_rotation))
+}
+
+pub(crate) fn resolve_frameset_parts(
+    catalog: &Catalog,
+    frameset: &FramesetBuild,
+) -> Result<(RearFramesetParts, Option<SagPct>, Option<Deg>), AnalysisError> {
+    let (_, frame_size) = catalog
+        .frame_size(&frameset.frame_id, &frameset.size)
+        .map_err(from_data_lookup)?;
+    let bottom_bracket = catalog
+        .bottom_bracket(&frameset.bottom_bracket_id)
+        .map_err(from_data_lookup)?;
+    let lower_cup = catalog
+        .lower_cup(&frameset.lower_headset_cup_id)
+        .map_err(from_data_lookup)?;
+    let fork = catalog.fork(&frameset.fork_id).map_err(from_data_lookup)?;
+    let rear_wheel = catalog
+        .wheel(&frameset.rear_wheel_id)
+        .map_err(from_data_lookup)?;
+    let front_wheel = catalog
+        .wheel(&frameset.front_wheel_id)
+        .map_err(from_data_lookup)?;
+    let seatpost = catalog
+        .seatpost(&frameset.seatpost_id)
+        .map_err(from_data_lookup)?;
+    let saddle = catalog
+        .saddle(&frameset.saddle_id)
+        .map_err(from_data_lookup)?;
+
+    let fork_sag = resolve_fork_sag(fork, frameset.fork_sag_pct)?;
+    let bb_rotation = resolve_bb_rotation(bottom_bracket, frameset.bb_rotation_deg)?;
+
+    let parts = RearFramesetParts {
+        frame: frame_size.spec(),
+        bottom_bracket: bottom_bracket.spec(),
+        lower_cup: lower_cup.spec(),
+        fork: fork.spec(),
+        rear_wheel: rear_wheel.spec(),
+        front_wheel: front_wheel.spec(),
+        seatpost: seatpost.spec(),
+        saddle: saddle.spec(),
+    };
+    Ok((parts, fork_sag, bb_rotation))
+}
+
+pub(crate) fn frameset_configuration(
+    tree: &Tree<FeatureKind>,
+    bb_rotation: Option<Deg>,
+) -> Result<Configuration, AnalysisError> {
+    let neutral = neutral_configuration(tree).map_err(from_bike_error)?;
+    if let Some(bb_deg) = bb_rotation {
+        let mut entries = Vec::new();
+        for joint in tree.joints() {
+            if joint.role() != Some(JointRole::Active) {
+                continue;
+            }
+            let value = if joint.name() == "bottom_bracket" {
+                JointValue::Angle(bb_deg)
+            } else {
+                neutral.get(joint.name()).ok_or_else(|| {
+                    BikeError::InvalidInput(format!(
+                        "neutral configuration missing joint {}",
+                        joint.name()
+                    ))
+                })?
+            };
+            entries.push((joint.name().to_owned(), value));
+        }
+        Ok(Configuration::new(entries).map_err(BikeError::from)?)
+    } else {
+        Ok(neutral)
+    }
+}
+
+pub(crate) fn bb_spindle_height(placement: &GroundPlacement) -> Result<Mm, AnalysisError> {
     let spindle = placement
         .feature_point("bottom_bracket", FeatureName::BbSpindle)
         .map_err(from_bike_error)?;
