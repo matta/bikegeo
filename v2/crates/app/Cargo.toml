@@ -1,7 +1,11 @@
 [package]
-name = "bikegeo-cli"
+name = "app"
 version.workspace = true
 edition.workspace = true
+
+[[bin]]
+name = "bikegeo"
+path = "src/main.rs"
 
 [dependencies]
 analysis = { path = "../analysis" }

@@ -10,6 +10,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "app"
+version = "0.1.0"
+dependencies = [
+ "analysis",
+ "bike",
+ "data",
+ "serde",
+ "serde_json",
+ "svg",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -22,18 +34,6 @@ dependencies = [
  "kinematics",
  "proptest",
  "thiserror",
-]
-
-[[package]]
-name = "bikegeo-cli"
-version = "0.1.0"
-dependencies = [
- "analysis",
- "bike",
- "data",
- "serde",
- "serde_json",
- "svg",
 ]
 
 [[package]]
