@@ -42,7 +42,7 @@ fn test_frame(chart: bike::FrameChart) -> Frame {
 #[test]
 fn lower_cup_and_fork_placement_follow_steering_axis() {
     let frame = test_frame(common::test_chart(420.0, 610.0, 71.0, 73.0));
-    let cup = frame.default_lower_cup();
+    let cup = bike::LowerCup::from_spec(common::test_lower_cup());
     let fork_spec = ForkSpec::rigid(
         Mm::from_const(370.0),
         Mm::from_const(43.0),
@@ -131,7 +131,7 @@ fn wheeled_frameset_with_bottom_bracket(
     bottom_bracket: Option<BottomBracketSpec>,
 ) -> (Tree<FeatureKind>, FrameSpec, ForkSpec) {
     let frame = test_frame(common::test_chart(420.0, 610.0, 71.0, 73.0));
-    let cup = frame.default_lower_cup();
+    let cup = bike::LowerCup::from_spec(common::test_lower_cup());
     let fork = Fork::rigid(
         Mm::from_const(370.0),
         Mm::from_const(43.0),
@@ -464,7 +464,7 @@ fn seatpost_insertion_intersects_frame_and_post_limits_and_slides_along_seat_axi
     // 100 mm and allows 270 mm. So the minimum comes from the frame and the maximum
     // from the post.
     let mut chart = common::test_chart(426.2, 643.196, 67.8395, 74.8395);
-    chart.min_frame_insertion = Mm::from_const(120.0);
+    chart.min_post_insertion = Mm::from_const(120.0);
     let frame = test_frame(chart);
     let post = Seatpost::rigid(
         Mm::from_const(350.0),
@@ -624,7 +624,7 @@ fn front_cockpit_landmarks_slide_along_steerer_with_level_bar() {
     use FeatureName as F;
 
     let frame = test_frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
-    let cup = frame.default_lower_cup();
+    let cup = bike::LowerCup::from_spec(common::test_lower_cup());
     let fork = Fork::rigid(
         Mm::from_const(490.0),
         Mm::from_const(44.0),
@@ -779,7 +779,7 @@ fn two_link_suspension_fork_and_linkage_post_deflect_across_loads() {
     use FeatureName as F;
 
     let frame = test_frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
-    let cup = frame.default_lower_cup();
+    let cup = bike::LowerCup::from_spec(common::test_lower_cup());
     let fork_spec = ForkSpec::suspension(
         Mm::from_const(514.5),
         Mm::from_const(44.0),
@@ -917,7 +917,7 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
     use FeatureName as F;
 
     let frame = test_frame(common::test_chart(426.2, 643.196, 67.8395, 74.8395));
-    let cup = frame.default_lower_cup();
+    let cup = bike::LowerCup::from_spec(common::test_lower_cup());
     let fork_spec = ForkSpec::suspension(
         Mm::from_const(514.5),
         Mm::from_const(44.0),

@@ -13,9 +13,8 @@
 use crate::error::BikeError;
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, Point, Pose, deflection_over_span, right_triangle_leg};
-use crate::parts::lower_cup::{LowerCup, LowerCupSpec, check_shis};
 use crate::sketch::{PartSketch, Shape, StyleRole};
-pub use crate::standards::{LowerBore, LowerCupStandard, Steerer};
+pub use crate::standards::LowerBore;
 use crate::units::{Deg, Mm};
 
 /// How a chart gives the head tube's horizontal position.
@@ -39,8 +38,8 @@ pub enum SeatTubeDimension {
     },
 }
 
-/// A frame's geometry chart as published, with the frame's headset and
-/// insertion data.
+/// A frame's geometry chart as published, with the frame's lower bore and
+/// seatpost insertion data.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct FrameChart {
     pub reach: ReachDimension,
@@ -52,14 +51,9 @@ pub struct FrameChart {
     pub bb_drop: Mm,
     pub chainstay: Mm,
     pub lower_bore: LowerBore,
-    pub default_lower_cup: LowerCupSpec,
-    pub max_post_insertion: Option<Mm>,
-    pub min_frame_insertion: Mm,
+    pub min_post_insertion: Mm,
+    pub max_post_insertion: Mm,
 }
-
-/// Without a published insertion limit, a post may go in to the seat tube's
-/// length minus this cushion.
-const FRAME_INSERTION_CUSHION: Mm = Mm::from_const(20.0);
 
 /// A validated frame chart.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -106,8 +100,11 @@ impl FrameSpec {
                 positive("frame reach from effective top tube", spec.try_reach()?)?;
             }
         }
-        match chart.seat_tube {
-            SeatTubeDimension::Length(length) => positive("seat tube length", length)?,
+        let seat_tube_length = match chart.seat_tube {
+            SeatTubeDimension::Length(length) => {
+                positive("seat tube length", length)?;
+                length
+            }
             SeatTubeDimension::CenterToCenter {
                 center_to_center,
                 top_offset,
@@ -119,9 +116,9 @@ impl FrameSpec {
                         top_offset
                     )));
                 }
-                center_to_center.checked_add(top_offset)?;
+                center_to_center.checked_add(top_offset)?
             }
-        }
+        };
         if chart.head_tube_length <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "head tube length must be positive, got {}",
@@ -134,32 +131,30 @@ impl FrameSpec {
                 chart.chainstay, chart.bb_drop
             )));
         }
-        if chart.min_frame_insertion < Mm::ZERO {
+        if chart.min_post_insertion < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
-                "min_frame_insertion must be non-negative, got {}",
-                chart.min_frame_insertion
+                "min_post_insertion must be non-negative, got {}",
+                chart.min_post_insertion
             )));
         }
-        if let Some(cap) = chart.max_post_insertion
-            && cap <= Mm::ZERO
-        {
+        if chart.max_post_insertion <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "max_post_insertion must be positive, got {}",
-                cap
+                chart.max_post_insertion
             )));
         }
-        let (min, max) = spec.try_allowed_insertion()?;
-        if max < min {
+        if chart.min_post_insertion > chart.max_post_insertion {
             return Err(BikeError::InvalidInput(format!(
-                "frame allows no insertion: min {min} > max {max}"
+                "frame allows no insertion: min_post_insertion {} > max_post_insertion {}",
+                chart.min_post_insertion, chart.max_post_insertion
             )));
         }
-        // Validate default cup fits frame bore (basis/tapered check).
-        check_shis(
-            chart.lower_bore,
-            LowerCup::from_spec(chart.default_lower_cup),
-            Steerer::Straight118,
-        )?;
+        if chart.max_post_insertion > seat_tube_length {
+            return Err(BikeError::InvalidInput(format!(
+                "max_post_insertion ({}) exceeds seat_tube_length ({seat_tube_length})",
+                chart.max_post_insertion
+            )));
+        }
         Ok(spec)
     }
 
@@ -198,20 +193,9 @@ impl FrameSpec {
             .expect("validated seat tube length is finite")
     }
 
-    fn try_allowed_insertion(&self) -> Result<(Mm, Mm), BikeError> {
-        let cap = match self.chart.max_post_insertion {
-            Some(cap) => cap,
-            None => self
-                .try_seat_tube_length()?
-                .checked_sub(FRAME_INSERTION_CUSHION)?,
-        };
-        Ok((self.chart.min_frame_insertion, cap))
-    }
-
     /// Post insertion the frame allows, measured from the top of the seat tube.
-    pub fn allowed_insertion(&self) -> (Mm, Mm) {
-        self.try_allowed_insertion()
-            .expect("validated allowed insertion is finite")
+    pub const fn allowed_insertion(&self) -> (Mm, Mm) {
+        (self.chart.min_post_insertion, self.chart.max_post_insertion)
     }
 }
 
@@ -375,10 +359,7 @@ impl Frame {
     pub const fn lower_bore(&self) -> LowerBore {
         self.spec.chart.lower_bore
     }
-    pub fn default_lower_cup(&self) -> LowerCup {
-        LowerCup::from_spec(self.spec.chart.default_lower_cup)
-    }
-    pub fn allowed_insertion(&self) -> (Mm, Mm) {
+    pub const fn allowed_insertion(&self) -> (Mm, Mm) {
         self.spec.allowed_insertion()
     }
 }
@@ -399,10 +380,8 @@ mod tests {
             bb_drop: Mm::from_const(72.0),
             chainstay: Mm::from_const(450.0),
             lower_bore: LowerBore::Pressed44,
-            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
-                .unwrap(),
-            max_post_insertion: None,
-            min_frame_insertion: Mm::from_const(0.0),
+            min_post_insertion: Mm::from_const(0.0),
+            max_post_insertion: Mm::from_const(470.0),
         }
     }
 
@@ -426,12 +405,7 @@ mod tests {
         assert_eq!(spec.seat_tube_length(), Mm::from_const(490.0));
         assert_eq!(
             spec.allowed_insertion(),
-            (
-                Mm::from_const(0.0),
-                Mm::from_const(490.0)
-                    .checked_sub(FRAME_INSERTION_CUSHION)
-                    .unwrap()
-            )
+            (Mm::from_const(0.0), Mm::from_const(470.0))
         );
     }
 
@@ -453,9 +427,6 @@ mod tests {
         chart.chainstay = Mm::from_const(60.0);
         assert!(FrameSpec::new(chart).is_err());
         let mut chart = test_chart();
-        chart.min_frame_insertion = Mm::from_const(500.0);
-        assert!(FrameSpec::new(chart).is_err());
-        let mut chart = test_chart();
         chart.reach = ReachDimension::EffectiveTopTube(Mm::from_const(100.0));
         assert!(FrameSpec::new(chart).is_err());
         let mut chart = test_chart();
@@ -464,6 +435,51 @@ mod tests {
             top_offset: Mm::from_const(1e308),
         };
         assert!(FrameSpec::new(chart).is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_insertion_bounds() {
+        let mut chart = test_chart();
+        chart.min_post_insertion = Mm::from_const(-1.0);
+        assert!(matches!(
+            FrameSpec::new(chart).unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("min_post_insertion")
+        ));
+
+        for bad_max in [0.0, -5.0] {
+            let mut chart = test_chart();
+            chart.max_post_insertion = Mm::try_new(bad_max).unwrap();
+            assert!(matches!(
+                FrameSpec::new(chart).unwrap_err(),
+                BikeError::InvalidInput(msg) if msg.contains("max_post_insertion")
+            ));
+        }
+
+        let mut chart = test_chart();
+        chart.min_post_insertion = Mm::from_const(300.0);
+        chart.max_post_insertion = Mm::from_const(250.0);
+        assert!(matches!(
+            FrameSpec::new(chart).unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("min_post_insertion")
+        ));
+
+        let mut chart = test_chart();
+        chart.max_post_insertion = Mm::from_const(491.0);
+        assert!(matches!(
+            FrameSpec::new(chart).unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("seat_tube_length")
+        ));
+
+        let mut cc_chart = test_chart();
+        cc_chart.seat_tube = SeatTubeDimension::CenterToCenter {
+            center_to_center: Mm::from_const(450.0),
+            top_offset: Mm::from_const(30.0),
+        };
+        cc_chart.max_post_insertion = Mm::from_const(481.0);
+        assert!(matches!(
+            FrameSpec::new(cc_chart).unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("seat_tube_length")
+        ));
     }
 
     #[test]

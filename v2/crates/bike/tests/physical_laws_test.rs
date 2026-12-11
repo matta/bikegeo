@@ -94,7 +94,7 @@ fn assemble_with_shifted_frame_features(
             })
             .collect(),
     );
-    let cup = frame.chart().default_lower_cup;
+    let cup = common::test_lower_cup();
     let upper_headset = UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap();
     let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
     let saddle = common::sqlab_saddle().spec();
@@ -222,7 +222,7 @@ proptest! {
             &BikeParts {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame.chart().default_lower_cup,
+                lower_cup: common::test_lower_cup(),
                 upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
                 fork,
                 rear_wheel: wheel,
@@ -319,7 +319,7 @@ proptest! {
                 &BikeParts {
                     frame,
                     bottom_bracket: BottomBracketSpec::concentric(),
-                    lower_cup: frame.chart().default_lower_cup,
+                    lower_cup: common::test_lower_cup(),
                     upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
                     fork,
                     rear_wheel: wheel,
@@ -372,7 +372,7 @@ proptest! {
             &BikeParts {
                 frame,
                 bottom_bracket: BottomBracketSpec::eccentric(Mm::from_const(8.5), Deg::from_const(-180.0), Deg::from_const(180.0)).unwrap(),
-                lower_cup: frame.chart().default_lower_cup,
+                lower_cup: common::test_lower_cup(),
                 upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
                 fork,
                 rear_wheel: wheel,
@@ -452,12 +452,8 @@ proptest! {
             bb_drop: Mm::from_const(70.0),
             chainstay: Mm::from_const(445.0),
             lower_bore: bike::LowerBore::Pressed44,
-            default_lower_cup: bike::LowerCupSpec::new(
-                bike::LowerCupStandard::Ec44,
-                Mm::from_const(12.0),
-            ).unwrap(),
-            max_post_insertion: Some(Mm::from_const(290.0)),
-            min_frame_insertion: Mm::ZERO,
+            min_post_insertion: Mm::ZERO,
+            max_post_insertion: Mm::from_const(290.0),
         }).unwrap();
         let ebb = BottomBracketSpec::eccentric(
             Mm::try_new(eccentric_offset).unwrap(),

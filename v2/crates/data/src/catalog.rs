@@ -9,8 +9,9 @@ use std::path::Path;
 
 use bike::{Deg, Mm, SagPct};
 use bike::{
-    Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCupSpec, ReachDimension, Saddle,
+    Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCup, LowerCupSpec, ReachDimension, Saddle,
     SaddleMeasurements, SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSpec, Stem, StemSpec,
+    check_cup_fits_bore,
 };
 use serde::Deserialize;
 
@@ -171,6 +172,7 @@ pub struct CatalogFrame {
     pub year: u16,
     pub size: String,
     pub frame: Frame,
+    pub default_lower_cup: LowerCup,
     pub provenance: Vec<InputProvenance>,
 }
 
@@ -280,15 +282,17 @@ impl Catalog {
             let what = format!("frame {} {}", rec.id, rec.size);
             let g = &rec.geometry;
             let mut c = ProvenanceCollector::new(&sources, what.clone(), rec.source.as_deref())?;
+            let lower_bore = parse_lower_bore(&rec.lower_bore)?;
             // Lower cup stack never inherits the frame's geometry-chart source,
             // because charts closed on a bare head tube state no physical cup stack.
-            let default_lower_cup = LowerCupSpec::new(
+            let default_lower_cup = LowerCup::from_spec(LowerCupSpec::new(
                 parse_cup_standard(&rec.default_lower_cup.standard)?,
                 c.mm_without_default(
                     "default_lower_cup.stack_mm",
                     &rec.default_lower_cup.stack_mm,
                 )?,
-            )?;
+            )?);
+            check_cup_fits_bore(lower_bore, default_lower_cup.standard())?;
             let reach = match (
                 c.opt_mm("reach_mm", &g.reach_mm)?,
                 c.opt_mm("effective_top_tube_mm", &g.effective_top_tube_mm)?,
@@ -301,22 +305,33 @@ impl Catalog {
                     )));
                 }
             };
-            let seat_tube = match (
+            let (seat_tube, seat_tube_len) = match (
                 c.opt_mm("seat_tube_length_mm", &g.seat_tube_length_mm)?,
                 c.opt_mm("seat_tube_cc_mm", &g.seat_tube_cc_mm)?,
                 c.opt_mm("seat_tube_top_offset_mm", &g.seat_tube_top_offset_mm)?,
             ) {
-                (Some(stl), None, None) => SeatTubeDimension::Length(stl),
-                (None, Some(cc), Some(off)) => SeatTubeDimension::CenterToCenter {
-                    center_to_center: cc,
-                    top_offset: off,
-                },
+                (Some(stl), None, None) => (SeatTubeDimension::Length(stl), stl),
+                (None, Some(cc), Some(off)) => (
+                    SeatTubeDimension::CenterToCenter {
+                        center_to_center: cc,
+                        top_offset: off,
+                    },
+                    cc.checked_add(off)?,
+                ),
                 _ => {
                     return Err(DataError::Schema(format!(
                         "{what} must specify seat_tube_length_mm or (seat_tube_cc_mm + seat_tube_top_offset_mm)"
                     )));
                 }
             };
+            let min_post_insertion = c
+                .opt_mm("min_frame_insertion_mm", &g.min_frame_insertion_mm)?
+                .unwrap_or(Mm::ZERO);
+            let max_post_insertion =
+                match c.opt_mm("max_post_insertion_mm", &g.max_post_insertion_mm)? {
+                    Some(max) => max,
+                    None => seat_tube_len.checked_sub(Mm::from_const(20.0))?,
+                };
             let frame = Frame::from_spec(FrameSpec::new(FrameChart {
                 reach,
                 stack: c.mm("stack_mm", &g.stack_mm)?,
@@ -326,12 +341,9 @@ impl Catalog {
                 seat_tube,
                 bb_drop: c.mm("bb_drop_mm", &g.bb_drop_mm)?,
                 chainstay: c.mm("chainstay_mm", &g.chainstay_mm)?,
-                lower_bore: parse_lower_bore(&rec.lower_bore)?,
-                default_lower_cup,
-                max_post_insertion: c.opt_mm("max_post_insertion_mm", &g.max_post_insertion_mm)?,
-                min_frame_insertion: c
-                    .opt_mm("min_frame_insertion_mm", &g.min_frame_insertion_mm)?
-                    .unwrap_or(Mm::ZERO),
+                lower_bore,
+                min_post_insertion,
+                max_post_insertion,
             })?);
             let key = (rec.id.clone(), rec.size.clone());
             if frames
@@ -344,6 +356,7 @@ impl Catalog {
                         year: rec.year,
                         size: rec.size,
                         frame,
+                        default_lower_cup,
                         provenance: c.entries,
                     },
                 )
@@ -559,6 +572,12 @@ impl Catalog {
         self.frames
             .get(&(id.to_string(), size.to_string()))
             .map(|f| f.frame)
+            .ok_or_else(|| DataError::Schema(format!("unknown frame {id} size {size}")))
+    }
+
+    pub fn frame_entry(&self, id: &str, size: &str) -> Result<&CatalogFrame, DataError> {
+        self.frames
+            .get(&(id.to_string(), size.to_string()))
             .ok_or_else(|| DataError::Schema(format!("unknown frame {id} size {size}")))
     }
 

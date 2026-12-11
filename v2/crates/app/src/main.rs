@@ -355,12 +355,12 @@ fn evaluate_report(
 
     let mut frames = Vec::with_capacity(SPIKE_SPECS.len());
     for &(label, frame_id, size, fork_id, _) in &SPIKE_SPECS {
-        let frame = catalog.frame(frame_id, size)?;
+        let frame = catalog.frame_entry(frame_id, size)?;
         let fork = catalog.fork_entry(fork_id)?;
         let options = build_cockpit_options(
             &catalog,
-            frame.spec(),
-            frame.default_lower_cup().spec(),
+            frame.frame.spec(),
+            frame.default_lower_cup.spec(),
             fork,
             stock_post.spec(),
             catalog.saddle.spec(),
@@ -442,12 +442,12 @@ fn render_svgs(
 
     let mut frame_overlays = Vec::with_capacity(SPIKE_SPECS.len());
     for (idx, &(label, frame_id, size, fork_id, show_tubes)) in SPIKE_SPECS.iter().enumerate() {
-        let frame = catalog.frame(frame_id, size)?;
+        let frame = catalog.frame_entry(frame_id, size)?;
         let fork = catalog.fork_entry(fork_id)?;
         let options = build_cockpit_options(
             &catalog,
-            frame.spec(),
-            frame.default_lower_cup().spec(),
+            frame.frame.spec(),
+            frame.default_lower_cup.spec(),
             fork,
             stock_post.spec(),
             catalog.saddle.spec(),
@@ -541,13 +541,13 @@ fn render_svgs(
         .collect::<Result<Vec<_>, _>>()?;
     let mut curves = Vec::with_capacity(SAG_SPECS.len());
     for (idx, &(label, frame_id, size)) in SAG_SPECS.iter().enumerate() {
-        let frame = catalog.frame(frame_id, size)?;
+        let frame = catalog.frame_entry(frame_id, size)?;
         curves.push(SagCurve::sweep(
             label,
             idx,
-            frame.spec(),
+            frame.frame.spec(),
             bike::BottomBracketSetting::Concentric,
-            frame.default_lower_cup().spec(),
+            frame.default_lower_cup.spec(),
             Mm::from_const(44.0),
             Steerer::Tapered,
             catalog.defaults.wheel_radius,

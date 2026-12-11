@@ -94,7 +94,7 @@ fn neutral_cfg(ins: Mm, rail: Mm, spacers: Mm, saddle_tilt: Deg, bar_clamp: Deg)
 #[test]
 fn ground_mate_matches_independent_newton_solve() {
     let frame = sample_frame();
-    let cup = frame.chart().default_lower_cup;
+    let cup = common::test_lower_cup();
     let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
     let stem = StemSpec::new(
         Mm::from_const(40.0),
@@ -192,7 +192,7 @@ fn dynamic_angle_clamps_satisfy_world_residuals_and_static_rigidity() {
         &BikeParts {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.chart().default_lower_cup,
+            lower_cup: common::test_lower_cup(),
             upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
                 .unwrap(),
             fork,
@@ -338,7 +338,7 @@ fn bounded_slides_match_exact_reach_axes_and_preserve_rigid_bones() {
         &BikeParts {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.chart().default_lower_cup,
+            lower_cup: common::test_lower_cup(),
             upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
                 .unwrap(),
             fork,
@@ -506,7 +506,7 @@ fn dynamic_clamp_headings_are_invariant_across_slide_ranges_and_sag_deflections_
         &BikeParts {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.chart().default_lower_cup,
+            lower_cup: common::test_lower_cup(),
             upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
                 .unwrap(),
             fork,

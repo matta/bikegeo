@@ -289,12 +289,14 @@ mod tests {
             bb_drop: Mm::from_const(70.0),
             chainstay: Mm::from_const(445.0),
             lower_bore: LowerBore::Pressed44,
-            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
-                .unwrap(),
-            max_post_insertion: Some(Mm::from_const(290.0)),
-            min_frame_insertion: Mm::ZERO,
+            min_post_insertion: Mm::ZERO,
+            max_post_insertion: Mm::from_const(290.0),
         })
         .unwrap()
+    }
+
+    fn test_lower_cup() -> LowerCupSpec {
+        LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap()
     }
 
     fn sample_saddle() -> SaddleSpec {
@@ -343,7 +345,7 @@ mod tests {
                     &BikeParts {
                         frame,
                         bottom_bracket: bb,
-                        lower_cup: frame.chart().default_lower_cup,
+                        lower_cup: test_lower_cup(),
                         upper_headset: UpperHeadsetSpec::new(
                             Mm::from_const(6.0),
                             Mm::from_const(30.0),
@@ -642,7 +644,7 @@ mod tests {
             &BikeParts {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame.chart().default_lower_cup,
+                lower_cup: test_lower_cup(),
                 upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
                     .unwrap(),
                 fork,
@@ -660,7 +662,7 @@ mod tests {
             &BikeParts {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame.chart().default_lower_cup,
+                lower_cup: test_lower_cup(),
                 upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
                     .unwrap(),
                 fork,

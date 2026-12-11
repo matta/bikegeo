@@ -9,6 +9,7 @@ mod stem;
 mod upper_headset;
 mod wheel;
 
+pub use crate::standards::{LowerCupStandard, Steerer};
 pub use bottom_bracket::BottomBracketSpec;
 pub use bottom_bracket::features as bottom_bracket_features;
 pub use bottom_bracket::sketch as bottom_bracket_sketch;
@@ -20,10 +21,7 @@ pub use fork::{
 };
 pub use frame::features as frame_features;
 pub use frame::sketch as frame_sketch;
-pub use frame::{
-    Frame, FrameChart, FrameSpec, LowerBore, LowerCupStandard, ReachDimension, SeatTubeDimension,
-    Steerer,
-};
+pub use frame::{Frame, FrameChart, FrameSpec, LowerBore, ReachDimension, SeatTubeDimension};
 pub use handlebar::features as handlebar_features;
 pub use handlebar::sketch as handlebar_sketch;
 pub use handlebar::{Handlebar, HandlebarSpec};

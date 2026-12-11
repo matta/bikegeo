@@ -366,7 +366,7 @@ fn build_cockpit_options(
     post: bike::Seatpost,
     handlebar: bike::Handlebar,
 ) -> Vec<CockpitOption> {
-    let frame = catalog.frame(frame_id, size).unwrap();
+    let frame_entry = catalog.frame_entry(frame_id, size).unwrap();
     let fork_entry = catalog.fork_entry(fork_id).unwrap();
     let upper_headset =
         UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
@@ -378,9 +378,9 @@ fn build_cockpit_options(
         .map(|stem| {
             CockpitOption::assemble(
                 &BikeParts {
-                    frame: frame.spec(),
+                    frame: frame_entry.frame.spec(),
                     bottom_bracket: BottomBracketSpec::concentric(),
-                    lower_cup: frame.default_lower_cup().spec(),
+                    lower_cup: frame_entry.default_lower_cup.spec(),
                     upper_headset,
                     fork: fork_entry.fork.spec(),
                     rear_wheel: wheel,
@@ -522,7 +522,7 @@ fn v1_oracle_parity() {
         UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
     for ob in &oracle.forward_builds {
-        let frame = catalog.frame(&ob.frame_id, &ob.size).unwrap();
+        let frame_entry = catalog.frame_entry(&ob.frame_id, &ob.size).unwrap();
         let fork_entry = catalog.fork_entry(&ob.fork_id).unwrap();
         let fork = fork_entry.fork;
         let post = catalog.seatpost(&ob.post_id).unwrap();
@@ -534,9 +534,9 @@ fn v1_oracle_parity() {
         .unwrap();
         let assembled = assemble_bike(
             &BikeParts {
-                frame: frame.spec(),
+                frame: frame_entry.frame.spec(),
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame.default_lower_cup().spec(),
+                lower_cup: frame_entry.default_lower_cup.spec(),
                 upper_headset,
                 fork: fork.spec(),
                 rear_wheel: wheel,
@@ -864,7 +864,9 @@ fn domain_validation_rejects_invalid_combinations() {
     let catalog = Catalog::load_dir(&data_dir).unwrap();
     let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
     let session = rider_fit.resolve_survey_session(&catalog).unwrap();
-    let frame = catalog.frame("otso-fenrir-stainless-rear", "L").unwrap();
+    let frame_entry = catalog
+        .frame_entry("otso-fenrir-stainless-rear", "L")
+        .unwrap();
     let fork = catalog.fork_entry("sid_d1_110_sag15").unwrap();
     let post = catalog.seatpost("redshift_shockstop_pro").unwrap();
     let stem = StemSpec::new(
@@ -875,9 +877,9 @@ fn domain_validation_rejects_invalid_combinations() {
     .unwrap();
     let assembled = assemble_bike(
         &BikeParts {
-            frame: frame.spec(),
+            frame: frame_entry.frame.spec(),
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.default_lower_cup().spec(),
+            lower_cup: frame_entry.default_lower_cup.spec(),
             upper_headset: UpperHeadsetSpec::new(
                 catalog.defaults.upper_stack,
                 catalog.defaults.max_spacers,

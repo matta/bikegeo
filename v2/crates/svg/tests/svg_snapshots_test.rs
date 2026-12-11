@@ -100,16 +100,16 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
 
     let mut frame_overlays = Vec::new();
     for (idx, &(label, frame_id, size, fork_id, show_tubes)) in specs.iter().enumerate() {
-        let frame = catalog.frame(frame_id, size).unwrap();
+        let frame = catalog.frame_entry(frame_id, size).unwrap();
         let fork = catalog.fork_entry(fork_id).unwrap();
         let mut trees = Vec::with_capacity(catalog.stems.len());
         let mut dynamic_load = None;
         for stem in &catalog.stems {
             let assembled = assemble_bike(
                 &BikeParts {
-                    frame: frame.spec(),
+                    frame: frame.frame.spec(),
                     bottom_bracket: BottomBracketSpec::concentric(),
-                    lower_cup: frame.default_lower_cup().spec(),
+                    lower_cup: frame.default_lower_cup.spec(),
                     upper_headset,
                     fork: fork.fork.spec(),
                     rear_wheel: wheel,
@@ -247,14 +247,14 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     ];
     let mut curves = Vec::new();
     for (idx, &(label, frame_id, size)) in sag_specs.iter().enumerate() {
-        let frame = catalog.frame(frame_id, size).unwrap();
+        let frame = catalog.frame_entry(frame_id, size).unwrap();
         curves.push(
             SagCurve::sweep(
                 label,
                 idx,
-                frame.spec(),
+                frame.frame.spec(),
                 BottomBracketSetting::Concentric,
-                frame.default_lower_cup().spec(),
+                frame.default_lower_cup.spec(),
                 Mm::from_const(44.0),
                 Steerer::Tapered,
                 catalog.defaults.wheel_radius,
@@ -453,13 +453,13 @@ fn lower_cup_feature_view_snapshot() {
 }
 
 fn front_frameset_parts(catalog: &Catalog) -> (Vec<PartLink>, Vec<Connection>) {
-    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
-    let cup = frame.default_lower_cup();
+    let frame = catalog.frame_entry("seven-custom-rev2", "Custom").unwrap();
+    let cup = frame.default_lower_cup;
     let fork = catalog.fork("sid_d1_110_sag15").unwrap();
 
     (
         vec![
-            PartLink::new("frame", frame_features(&frame.spec())).unwrap(),
+            PartLink::new("frame", frame_features(&frame.frame.spec())).unwrap(),
             PartLink::new("lower_cup", lower_cup_features(&cup.spec())).unwrap(),
             PartLink::new("fork", fork_features(&fork.spec())).unwrap(),
         ],
@@ -852,7 +852,9 @@ fn fenrir_suspension_bike_parts(
     rider_fit: &RiderFit,
 ) -> (BikeParts, Option<SagPct>) {
     let session = rider_fit.resolve_survey_session(catalog).unwrap();
-    let frame = catalog.frame("otso-fenrir-stainless-rear", "L").unwrap();
+    let frame = catalog
+        .frame_entry("otso-fenrir-stainless-rear", "L")
+        .unwrap();
     let fork = catalog.fork_entry("sid_d1_110_sag15").unwrap();
     let post = catalog
         .seatpost("redshift_shockstop_pro_drop_best")
@@ -868,9 +870,9 @@ fn fenrir_suspension_bike_parts(
 
     (
         BikeParts {
-            frame: frame.spec(),
+            frame: frame.frame.spec(),
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.default_lower_cup().spec(),
+            lower_cup: frame.default_lower_cup.spec(),
             upper_headset,
             fork: fork.fork.spec(),
             rear_wheel: wheel,
@@ -1133,7 +1135,7 @@ fn eccentric_bb_range_overlay_snapshot() {
     let catalog = Catalog::load_dir(&data_dir).unwrap();
     let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
     let session = rider_fit.resolve_survey_session(&catalog).unwrap();
-    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let frame = catalog.frame_entry("seven-custom-rev2", "Custom").unwrap();
     let fork = catalog.fork_entry("sid_d1_100_sag15").unwrap();
     let post = catalog.seatpost("redshift_shockstop_pro").unwrap();
     let stem = catalog
@@ -1146,14 +1148,14 @@ fn eccentric_bb_range_overlay_snapshot() {
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
 
     let parts = BikeParts {
-        frame: frame.spec(),
+        frame: frame.frame.spec(),
         bottom_bracket: BottomBracketSpec::eccentric(
             Mm::from_const(8.5),
             Deg::from_const(-90.0),
             Deg::from_const(90.0),
         )
         .unwrap(),
-        lower_cup: frame.default_lower_cup().spec(),
+        lower_cup: frame.default_lower_cup.spec(),
         upper_headset,
         fork: fork.fork.spec(),
         rear_wheel: wheel,
@@ -1233,16 +1235,16 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
     )
     .unwrap();
 
-    let krampus_frame = catalog.frame("surly-krampus", "XL").unwrap();
+    let krampus_frame = catalog.frame_entry("surly-krampus", "XL").unwrap();
     let krampus_fork = catalog.fork_entry("sid_d1_110_sag20").unwrap();
     let mut krampus_trees = Vec::with_capacity(catalog.stems.len());
     let mut krampus_load = None;
     for stem in &catalog.stems {
         let assembled = assemble_bike(
             &BikeParts {
-                frame: krampus_frame.spec(),
+                frame: krampus_frame.frame.spec(),
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: krampus_frame.default_lower_cup().spec(),
+                lower_cup: krampus_frame.default_lower_cup.spec(),
                 upper_headset,
                 fork: krampus_fork.fork.spec(),
                 rear_wheel: wheel,
@@ -1291,9 +1293,9 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
         .iter()
         .find_map(|stem| {
             let parts = BikeParts {
-                frame: krampus_frame.spec(),
+                frame: krampus_frame.frame.spec(),
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: krampus_frame.default_lower_cup().spec(),
+                lower_cup: krampus_frame.default_lower_cup.spec(),
                 upper_headset,
                 fork: krampus_fork.fork.spec(),
                 rear_wheel: wheel,

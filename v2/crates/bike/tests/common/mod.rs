@@ -6,6 +6,11 @@ use bike::{
     SaddleMeasurements, SaddleSpec, SeatTubeDimension,
 };
 
+/// An EC44 12 mm lower headset cup for test builds.
+pub fn test_lower_cup() -> LowerCupSpec {
+    LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap()
+}
+
 /// A frame chart with the given reach, stack, and angles; the rest are fixed
 /// test values that a test may override field by field.
 pub fn test_chart(reach: f64, stack: f64, hta: f64, sta: f64) -> FrameChart {
@@ -21,9 +26,8 @@ pub fn test_chart(reach: f64, stack: f64, hta: f64, sta: f64) -> FrameChart {
         bb_drop: mm(70.0),
         chainstay: mm(445.0),
         lower_bore: LowerBore::Pressed44,
-        default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, mm(12.0)).unwrap(),
-        max_post_insertion: Some(mm(290.0)),
-        min_frame_insertion: mm(0.0),
+        min_post_insertion: mm(0.0),
+        max_post_insertion: mm(290.0),
     }
 }
 

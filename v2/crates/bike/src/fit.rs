@@ -817,17 +817,15 @@ mod tests {
             bb_drop: Mm::from_const(70.0),
             chainstay: Mm::from_const(445.0),
             lower_bore: LowerBore::Pressed44,
-            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
-                .unwrap(),
-            max_post_insertion: Some(Mm::from_const(290.0)),
-            min_frame_insertion: Mm::ZERO,
+            min_post_insertion: Mm::ZERO,
+            max_post_insertion: Mm::from_const(290.0),
         })
         .unwrap();
         let assembled = assemble_bike(
             &BikeParts {
                 frame: frame_spec,
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame_spec.chart().default_lower_cup,
+                lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap(),
                 upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
                     .unwrap(),
                 fork: ForkSpec::suspension(
@@ -982,10 +980,8 @@ mod tests {
             bb_drop: Mm::from_const(70.0),
             chainstay: Mm::from_const(445.0),
             lower_bore: LowerBore::Pressed44,
-            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
-                .unwrap(),
-            max_post_insertion: Some(Mm::from_const(290.0)),
-            min_frame_insertion: Mm::ZERO,
+            min_post_insertion: Mm::ZERO,
+            max_post_insertion: Mm::from_const(290.0),
         })
         .unwrap()
     }
@@ -996,7 +992,7 @@ mod tests {
             &BikeParts {
                 frame: frame_spec,
                 bottom_bracket: bb,
-                lower_cup: frame_spec.chart().default_lower_cup,
+                lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap(),
                 upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
                     .unwrap(),
                 fork: ForkSpec::rigid(

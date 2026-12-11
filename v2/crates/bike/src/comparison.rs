@@ -749,10 +749,8 @@ mod tests {
             bb_drop: Mm::from_const(70.0),
             chainstay: Mm::from_const(445.0),
             lower_bore: LowerBore::Pressed44,
-            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
-                .unwrap(),
-            max_post_insertion: Some(Mm::from_const(290.0)),
-            min_frame_insertion: Mm::ZERO,
+            min_post_insertion: Mm::ZERO,
+            max_post_insertion: Mm::from_const(290.0),
         })
         .unwrap()
     }
@@ -822,7 +820,7 @@ mod tests {
     #[test]
     fn sag_curve_sweep_supports_eccentric_bb_and_validates_empty_samples() {
         let frame = test_frame();
-        let cup = frame.chart().default_lower_cup;
+        let cup = LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap();
         let post = test_post();
         let saddle = test_saddle();
         let a2c = [Mm::from_const(485.0), Mm::from_const(495.0)];

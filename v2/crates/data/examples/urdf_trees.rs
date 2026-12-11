@@ -10,9 +10,9 @@ use std::path::Path;
 use bike::{
     BikeLoad, BikeParts, BottomBracketSpec, BrpParallelogram, Configuration, Deg, FeatureKind,
     FeatureName, Fork, Frame, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState,
-    Mm, Placement, Pose, SagPct, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, assemble_bike,
-    export_urdf, feature_frame_name, fit_frame, place, place_on_ground, stem_features,
-    urdf_frame_link_name,
+    LowerCup, Mm, Placement, Pose, SagPct, Seatpost, Stem, UpperHeadsetSpec, WheelSpec,
+    assemble_bike, export_urdf, feature_frame_name, fit_frame, place, place_on_ground,
+    stem_features, urdf_frame_link_name,
 };
 use data::{Catalog, RiderFit};
 use serde_json::{Value, json};
@@ -29,6 +29,7 @@ struct BuildParts {
     name: String,
     oracle_name: Option<String>,
     frame: Frame,
+    lower_cup: LowerCup,
     fork: Fork,
     fork_sag: Option<SagPct>,
     post: Seatpost,
@@ -60,7 +61,7 @@ struct AssembledTreeInfo {
 fn assemble_tree_info(parts: &BuildParts) -> AssembledTreeInfo {
     use FeatureName as F;
 
-    let cup = parts.frame.default_lower_cup();
+    let cup = parts.lower_cup;
     let upper_headset =
         UpperHeadsetSpec::new(parts.upper_stack, parts.max_spacers).expect("valid upper headset");
     let rear_wheel = WheelSpec::new(parts.rear_wheel_radius).expect("valid rear wheel");
@@ -441,8 +442,8 @@ fn main() {
 
     for ob in oracle["forward_builds"].as_array().unwrap() {
         let name = ob["name"].as_str().unwrap().to_owned();
-        let frame = catalog
-            .frame(
+        let frame_entry = catalog
+            .frame_entry(
                 ob["frame_id"].as_str().unwrap(),
                 ob["size"].as_str().unwrap(),
             )
@@ -458,7 +459,8 @@ fn main() {
         let parts = BuildParts {
             name: name.clone(),
             oracle_name: Some(name),
-            frame,
+            frame: frame_entry.frame,
+            lower_cup: frame_entry.default_lower_cup,
             fork: fork_entry.fork,
             fork_sag: fork_entry.sag,
             post,

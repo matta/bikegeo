@@ -75,7 +75,7 @@ fn build_trees_for_stems(
             &BikeParts {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame.chart().default_lower_cup,
+                lower_cup: common::test_lower_cup(),
                 upper_headset,
                 fork,
                 rear_wheel: wheel,
@@ -566,7 +566,7 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
                 Deg::from_const(30.0),
             )
             .unwrap(),
-            lower_cup: frame.default_lower_cup().spec(),
+            lower_cup: common::test_lower_cup(),
             upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
                 .unwrap(),
             fork,
@@ -625,7 +625,7 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
         &bike::RearFramesetParts {
             frame: frame.spec(),
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.default_lower_cup().spec(),
+            lower_cup: common::test_lower_cup(),
             fork,
             rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
             front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
@@ -693,7 +693,7 @@ fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
         &BikeParts {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.chart().default_lower_cup,
+            lower_cup: common::test_lower_cup(),
             upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
                 .unwrap(),
             fork,

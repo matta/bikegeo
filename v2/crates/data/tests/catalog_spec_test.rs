@@ -78,7 +78,7 @@ fn seven_rev2_chart_keeps_published_forms_and_citations() {
     ));
 
     // Omitting min_frame_insertion_mm defaults to 0 mm without fabricating an assumed entry.
-    assert_eq!(chart.min_frame_insertion, Mm::ZERO);
+    assert_eq!(chart.min_post_insertion, Mm::ZERO);
     assert!(
         entry
             .provenance

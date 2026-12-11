@@ -1288,9 +1288,8 @@ mod tests {
             bb_drop: Mm::from_const(70.0),
             chainstay: Mm::from_const(445.0),
             lower_bore: LowerBore::Pressed44,
-            default_lower_cup: cup_spec,
-            max_post_insertion: Some(Mm::from_const(290.0)),
-            min_frame_insertion: Mm::ZERO,
+            min_post_insertion: Mm::ZERO,
+            max_post_insertion: Mm::from_const(290.0),
         })
         .unwrap();
         let fork_spec = ForkSpec::rigid(
@@ -2360,6 +2359,7 @@ mod tests {
         use crate::units::SagPct;
         use std::collections::BTreeSet;
 
+        let lower_cup = LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap();
         let frame = FrameSpec::new(FrameChart {
             reach: ReachDimension::Reach(Mm::from_const(430.0)),
             stack: Mm::from_const(635.0),
@@ -2370,10 +2370,8 @@ mod tests {
             bb_drop: Mm::from_const(70.0),
             chainstay: Mm::from_const(445.0),
             lower_bore: LowerBore::Pressed44,
-            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
-                .unwrap(),
-            max_post_insertion: Some(Mm::from_const(290.0)),
-            min_frame_insertion: Mm::ZERO,
+            min_post_insertion: Mm::ZERO,
+            max_post_insertion: Mm::from_const(290.0),
         })
         .unwrap();
         let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
@@ -2443,7 +2441,7 @@ mod tests {
             let rear_parts = RearFramesetParts {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame.chart().default_lower_cup,
+                lower_cup,
                 fork,
                 rear_wheel: wheel,
                 front_wheel: wheel,
@@ -2464,7 +2462,7 @@ mod tests {
             let full_parts = BikeParts {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame.chart().default_lower_cup,
+                lower_cup,
                 upper_headset,
                 fork,
                 rear_wheel: wheel,
@@ -2490,7 +2488,7 @@ mod tests {
         let rigid_rear = RearFramesetParts {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.chart().default_lower_cup,
+            lower_cup,
             fork: cases[0].0,
             rear_wheel: wheel,
             front_wheel: wheel,
