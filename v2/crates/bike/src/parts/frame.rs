@@ -96,7 +96,10 @@ impl FrameSpec {
         match chart.reach {
             ReachDimension::Reach(reach) => {
                 positive("frame reach", reach)?;
-                spec.try_effective_top_tube()?;
+                positive(
+                    "effective top tube from frame reach",
+                    spec.try_effective_top_tube()?,
+                )?;
             }
             ReachDimension::EffectiveTopTube(ett) => {
                 positive("effective top tube", ett)?;
@@ -522,6 +525,17 @@ mod tests {
         chart.reach = ReachDimension::EffectiveTopTube(Mm::from_const(-10.0));
         let err = FrameSpec::new(chart).unwrap_err().to_string();
         assert!(err.contains("effective top tube"), "{err}");
+    }
+
+    #[test]
+    fn obtuse_seat_tube_angle_with_reach_rejects_non_positive_effective_top_tube() {
+        let mut chart = test_chart();
+        chart.seat_tube_angle = Deg::from_const(120.0);
+        chart.reach = ReachDimension::Reach(Mm::from_const(350.0));
+        assert!(matches!(
+            FrameSpec::new(chart).unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("effective top tube")
+        ));
     }
 
     #[test]
