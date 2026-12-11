@@ -7,9 +7,9 @@ This plan defines the post-charter interactive workbench, scenario solver, and C
 - **In-process Rust over cross-language wire protocols:** Both the interactive web workbench and the CLI live in the `v2/` Rust workspace and call the engine directly in memory. There is no external JSON query protocol, no wire-only `schema` crate, no `schemars` post-processing, and no lockstep `schema_version` migration machinery.
 - **Undo and remove the `marimo` notebook layer:** Maintaining a reactive Python `marimo` frontend forced an IPC boundary that duplicated domain math, filtering, and tie-breaking across Rust and Python. Interactive visual exploration moves entirely to a localhost `axum` + `maud` + HTMX workbench rendering deterministic `<svg>` diagrams in-process, and the `marimo` notebook, launcher targets, ignore rules, and ad-hoc notebook CLI endpoints are removed (while preserving core multi-bike overlay scenes and generic setback seatpost catalog items). Ad-hoc Python, Polars, or DuckDB plotting uses a one-way flat table dump (`bikegeo export`); Python in this repository stays strictly for standalone external verification oracles in `v2/tools/`.
 - **Freeze `v1` Go as the reference oracle:** Active feature and catalog work lives in `v2/`. The `v1` Go implementation at the repository root stays frozen as a read-only reference oracle and `cmd/geosolve` workshop metrology tool.
-- **Local filesystem TOML storage:** Catalog items, source records, workshop surveys, and user scenarios live on disk as strict TOML files under `v2/data/`.
-- **Closed Rust enums over dynamic filter ASTs:** Candidate filters, numeric range constraints, sort criteria, and grouping policies are closed Rust `enum`s checked exhaustively by `rustc`—no untyped dotted field paths, no runtime JSON Schema walker, and no `serde_json::Value` predicate interpreter.
-- **Simplicity over flashy client UX:** The web UI follows the repo-wide HTMX Discipline in [AGENTS.md](../AGENTS.md)—one coarse `#workbench` swap target, zero in-memory server session state, and zero custom application JavaScript—trading stateful client widgets (such as JS wheel-zoom canvases or hover-brushing scripts) for reliability and a ten-year maintenance half-life.
+- **Local filesystem TOML storage + URL-encoded live state:** Catalog items, source records, workshop surveys, and named scenario presets live on disk as strict TOML files under `v2/data/`. In the web workbench, the entire active scenario and view state live in flat `GET` URL query parameters so browser tabs hold independent what-ifs, `Back`/`Forward` gives free undo, and exploratory tweaks never silently overwrite `.toml` files on disk.
+- **Keyed closed Rust enums over dynamic filter ASTs:** Candidate slot filters, numeric `[min, max]` bounds, sort criteria, and grouping policies are maps and values over closed Rust `enum`s checked exhaustively by `rustc`—mapping 1-to-1 onto both keyed TOML tables and flat URL query keys, with no untyped dotted field paths, no runtime JSON Schema walker, and no `serde_json::Value` predicate interpreter.
+- **Simplicity over flashy client UX:** The web UI follows the repo-wide HTMX Discipline in [AGENTS.md](../AGENTS.md)—a `GET`-only read-only server initially, one coarse `#workbench` swap target, zero in-memory server session state, and zero custom application JavaScript—trading stateful client widgets (such as JS wheel-zoom canvases or hover-brushing scripts) for reliability and a ten-year maintenance half-life.
 - **Side view only, catalog parts only:** Every calculation and diagram is two-dimensional in the bicycle's plane of symmetry, and every part in a build or result row is a catalog item (real product or generated generic stand-in).
 
 ---
@@ -21,7 +21,7 @@ No crate in `v2/crates/` carries a `bikegeo-` prefix:
 - **`kinematics` (`v2/crates/kinematics`):** Untouched. Domain-agnostic 2D planar units, geometry, rigid-body links, active and passive joints, tree forward kinematics (`place`), and URDF export for external robotics verification.
 - **`bike` (`v2/crates/bike`, renamed from `bikegeo-core`; not `core`, which collides with Rust's built-in crate):** Layer 1 parametric part specs, `features()`, and `sketch()`, plus Layer 2 bicycle mating and compatibility rules, two-wheel ground leveling, tree-based inverse-kinematics `fit()`, exact 2D `reach` (`BrpParallelogram`, `CockpitReach`), and generic 2D `Scene` and XY `Plot` primitives. Zero file I/O, zero provenance, and zero rider preferences.
 - **`svg` (`v2/crates/svg`, renamed from `bikegeo-svg`):** Deterministic `Scene` and `Plot` to SVG string renderer with box layout, collision-free label placement, and golden snapshot tests.
-- **`workbench` (`v2/crates/workbench`, replacing `bikegeo-data` and `analysis`):** Strict TOML loading and saving with out-of-band provenance, `Catalog` (with expanded stem families), survey reconciliation, `Scenario` and concrete workshop `Build` types, closed-enum constraint filtering and total deterministic ordering, `ScenarioReport` and multi-scenario `ComparisonReport` (with delta `Fact`s), Layer-3 neighborhood coverage, headless UI view-models (`InspectorView`, `ConstraintCatalogView`, multi-bike `Scene` overlays and crops), Markdown AI digest formatting, and flat JSONL/CSV export.
+- **`workbench` (`v2/crates/workbench`, replacing `bikegeo-data` and `analysis`):** Strict TOML loading with out-of-band provenance, `Catalog` (with expanded stem families), survey reconciliation, `Scenario` (with lossless TOML and flat URL query encoding), `SavedScenario` presets, and concrete workshop `Build` types, closed-enum constraint filtering and total deterministic ordering, `ScenarioReport` and multi-scenario `ComparisonReport` (with delta `Fact`s), Layer-3 neighborhood coverage, headless UI view-models (`InspectorView`, `ConstraintCatalogView`, multi-bike `Scene` overlays and crops), Markdown AI digest and TOML snippet formatting, and flat JSONL/CSV export.
 - **`app` (`v2/crates/app`, `[[bin]] name = "bikegeo"`, replacing `bikegeo-cli`):** Thin `enum Command` CLI (`serve`, `solve`, `compare`, `export`, `check`) and stateless `axum` + `maud` + HTMX routes. Enforces standard Rust and Clippy lints while relaxing library-grade `missing_docs` / `missing_errors_doc` boilerplate on internal route handlers and `maud` markup functions.
 - **Dependency graph:** `kinematics` ← `bike`; `bike` ← `svg`; `bike` + `svg` ← `workbench`; `workbench` ← `app`. Once `app` adds `tokio` and `axum`, scope `Makefile`'s `wasm32-unknown-unknown` Clippy target to `-p kinematics -p bike -p svg` (or drop it, since browser WASM is an explicit non-goal).
 
@@ -65,33 +65,38 @@ All persisted data lives in human-readable, diff-friendly TOML decoded with `#[s
     - `[[wheels]]`: loaded outside `radius_mm` (generic 29 in item at assumed 372 mm).
     - `[[bottom_brackets]]`: concentric or eccentric (`spindle_offset_mm`, `min_rotation_deg`, `max_rotation_deg`).
   - **`surveys.toml` (replaces `rider_fit.toml`):** Workshop survey sessions (`id`, `date`, `source`, `parts` referencing catalog IDs for `frame_id`, `size`, `fork_id`, `lower_headset_cup_id`, `wheel_id`, `seatpost_id`, and `handlebar_id` rather than copying part numbers, raw Cartesian `measurements` `{ static_brp_mm, static_grip_mm, static_clamp_to_grip_mm, fork_seated_sag_mm, sigma_mm }`, and ridden `[[surveys.trials]]` `{ label, brp_angle_delta_deg, verdict = "balanced" | "tested", note }`).
-- **Scenarios (`v2/data/scenarios/<id>.toml`):** Self-contained user scenario files; `<id>` must match the file stem. There is no multi-kind `ref`/`inline` registry graph—reusing and tweaking a setup is duplicating its `.toml` file.
+- **Scenario presets (`v2/data/scenarios/<id>.toml`):** Self-contained named presets wrapping a `Scenario` with `{ id, name, notes }` (`<id>` must match the file stem). There is no multi-kind `ref`/`inline` registry graph. Initially, `scenarios/*.toml` files are authored in an editor or by agents (or pasted from the UI's generated TOML block) and treated as read-only presets by the web UI; in-app persistence is deferred until the read-only workbench is settled.
 
 ---
 
-## 5. Scenarios, Constraints, Builds, and Reports (`workbench`)
+## 5. Scenarios, Keyed Bounds, Builds, and Reports (`workbench`)
 
-### `Scenario` (Persisted Intent)
+### `Scenario` and `SavedScenario`
 
-- **Metadata:** `id`, `name`, optional `notes`.
+To keep boundary types minimal, `Scenario` holds pure query/evaluation parameters (convertible losslessly to and from both TOML and flat URL query parameters), while `SavedScenario` wraps `Scenario` with disk-preset metadata (`id`, `name`, optional `notes`):
+
 - **`fit` (`FitSpec`, always dynamic from the BB spindle):**
-  - **Target source:** either survey-anchored (`{ survey, trial, brp_angle_delta_deg = 0.0, brp_height_delta_mm = 0.0, hands }`) so "460 mm trial + 0.5° steeper" is expressed directly without a separate `resolve-fit` round-trip, or explicit (`{ brp_height_mm, brp_angle_deg, hands }`). `hands` is either `coupled_to_brp` (with optional `grip_delta_mm` relative to the survey trial's coupled offset) or `fixed_hands` (explicit `grip_mm` or survey trial's fixed world grip).
+  - **Target source:** either survey-anchored (`{ survey, trial, brp_angle_delta_deg = 0.0, brp_height_delta_mm = 0.0, hands }`) so "460 mm trial + 0.5° steeper" is expressed directly without a separate `resolve-fit` round-trip, or explicit (`{ brp_height_mm, brp_angle_deg, hands }`). `hands` is either `coupled_to_brp` (with optional `grip_delta_mm` relative to the survey trial's coupled offset, or explicit `grip_offset_mm`) or `fixed_hands` (explicit `grip_mm` or survey trial's fixed world grip).
   - **Orientation goals:** `saddle_rail_pitch_deg` (default `0.0`) and `bar_heading_deg` (default `0.0`).
 - **`settings` (`ScenarioSettings`, visible defaults echoed in UI and reports):**
   - `fork_sag_pct` (default `20.0`; harmlessly ignored on rigid-fork candidates).
   - `spacer_step_mm` (default `5.0`; validated `>= 1.0` to bound search fan-out).
   - `max_spacers_mm` (default `35.0`; validated `>= 0.0` and `<= 100.0`).
   - `eccentric_bb_step_deg` (default `5.0`; validated `>= 0.5`; ignored on concentric BBs).
-  - `grip_oval` (optional `{ semi_minor_mm, semi_major_mm, major_axis_heading_deg }`; default `10 × 20 mm @ 60°` when present, or omitted when uncalibrated).
-- **`constraints` (`Vec<Constraint>`, combined with AND):**
-  - **`PartFilter`:** `{ slot: PartSlot, mode: IncludeOnly | Exclude, ids: BTreeSet<String> }`. Unknown catalog IDs fail validation naming valid IDs for that slot.
-  - **`FrameSizeFilter`:** `{ frame_id: Option<String>, mode: IncludeOnly | Exclude, sizes: BTreeSet<String> }`.
-  - **`ForkKindFilter`:** `{ kind: Rigid | Suspension }`.
-  - **`MakerKindFilter`:** `{ slot: PartSlot, kind: Product | Generic }` (for example excluding generic stand-ins or pinning to owned/real products).
-  - **`FitOutcomeFilter`:** `{ allow_rear_limit: bool, allow_height_out_of_range: bool }` (defaults to `true` for rear-limit near-misses and `false` for height misses, controllable via one toggle without magic stem-length sentinels).
-  - **`MetricRange`:** `{ axis: MetricAxis, min: Option<f64>, max: Option<f64> }` over a closed `MetricAxis` enum covering part specs (`StemLengthMm`, `StemAngleDeg`, `ForkAxleToCrownMm`, `ForkTravelMm`, `SeatpostSetbackMm`), solved setup figures (`SpacersMm`, `SeatInsertionMarginMm`, `RailMarginMinMm`, `SpacerMarginMinMm`, `GripMissDistanceMm`, `GripOvalR`, `BrpForwardRoomDeg`, `BrpRearwardRoomDeg`, `RearAngleMissDeg`), and dynamic handling (`DynamicTrailMm`, `DynamicBbHeightMm`, `DynamicWheelbaseMm`, `DynamicRearCenterMm`, `DynamicHeadTubeAngleDeg`, `DynamicSeatTubeAngleDeg`, `DynamicReachMm`, `DynamicStackMm`, `DynamicEffectiveTopTubeMm`). Setup-only axes (`SpacersMm`, `GripOvalR`, joint margins) evaluate to non-matching on `HeightOutOfRange` rows that have no setup; `GripOvalR` requires `settings.grip_oval` to be configured (returning a validation error if constrained while disabled).
-- **`order_by` (`Vec<OrderKey>`):** List of `{ axis: MetricAxis, direction: Asc | Desc }`. Defaults to outcome tier (`Reached` before `RearLimit` before `HeightOutOfRange`), then `GripOvalR` (or `GripMissDistanceMm`) ascending, `StemLengthMm` ascending, and `RailMarginMinMm` descending. Ties are always broken by a complete deterministic identity key across all 11 part slot IDs, frame size, and active joint values (rounded to `1e-6` before comparison so solver floating-point noise never scrambles near-ties).
-- **`distinct_by` (`DistinctPolicy`) and `limit`:** `AllSetups`, `BestPerFrameSize` (default), `BestPerFrameSizeAndFork`, or `BestPerFrameSizeAndSeatpost`, plus optional `limit: Option<usize>`. Grouping applies *after* all constraints and sorting, and every returned representative row records `matching_setup_count: usize` so passing-setup breadth per frame is preserved.
+  - `grip_oval` (optional `{ semi_minor_mm, semi_major_mm, major_axis_heading_deg }`; default `10 × 20 mm @ 60°` when enabled).
+- **Keyed filters and numeric bounds (combined with AND, mapping 1-to-1 to flat URL keys):**
+  - **`slot_filters` (`BTreeMap<PartSlot, SlotFilter>`):** each constrained `PartSlot` holds either `IncludeOnly(BTreeSet<String>)` or `Exclude(BTreeSet<String>)` (a slot cannot hold both simultaneously). Encoded in TOML under `[include]` and `[exclude]` tables, and in URLs as repeated `include_<slot>=<id>` or `exclude_<slot>=<id>` parameters. Unknown catalog IDs fail validation naming valid IDs for that slot.
+  - **`frame_sizes` (`Option<SlotFilter>`):** `include_size=<label>` or `exclude_size=<label>`.
+  - **`fork_kind` (`Option<ForkKind>`):** `rigid` or `suspension` (`fork_kind=rigid|suspension`).
+  - **`maker_kinds` (`BTreeMap<PartSlot, MakerKind>`):** `product` or `generic` per slot (`maker_<slot>=product|generic`, for example excluding generic stand-ins).
+  - **`outcomes` (`FitOutcomeFilter`):** `{ allow_rear_limit: bool, allow_height_out_of_range: bool }` (defaults to `true` for rear-limit near-misses and `false` for height misses, controllable without magic stem-length sentinels).
+  - **`bounds` (`BTreeMap<MetricAxis, NumericBounds>`):** `{ min: Option<f64>, max: Option<f64> }` (validated `min <= max` with at least one bound present), keyed by a focused closed `MetricAxis` enum of core decision metrics:
+    - **Part and cockpit setup:** `StemLengthMm`, `StemAngleDeg`, `SpacersMm`.
+    - **Fit and mechanical room:** `SeatInsertionMarginMm`, `RailMarginMinMm`, `GripOvalR`, `GripMissDistanceMm`, `BrpForwardRoomDeg`.
+    - **Dynamic handling:** `DynamicTrailMm`, `DynamicBbHeightMm`, `DynamicHeadTubeAngleDeg`, `DynamicEffectiveTopTubeMm`.
+    Encoded in TOML as `[bounds.<axis>] min = ... max = ...` and in URLs as flat `min_<axis>=...` and `max_<axis>=...` parameters (emitting only active bounds so URLs stay compact and the UI renders controls only for active filters). Setup-only axes evaluate to non-matching on `HeightOutOfRange` rows that have no setup; `GripOvalR` requires `settings.grip_oval` to be enabled.
+- **`order_by` (`Vec<OrderKey>`):** List of `{ axis: MetricAxis, direction: Asc | Desc }` (URL: repeated `order=<axis>:asc|desc`, omitted when using the default). Defaults to outcome tier (`Reached` before `RearLimit` before `HeightOutOfRange`), then `GripOvalR` (or `GripMissDistanceMm`) ascending, `StemLengthMm` ascending, and `RailMarginMinMm` descending. Ties are always broken by a complete deterministic identity key across all 11 part slot IDs, frame size, and active joint values (rounded to `1e-6` before comparison so solver floating-point noise never scrambles near-ties).
+- **`distinct_by` (`DistinctPolicy`) and `limit`:** `AllSetups`, `BestPerFrameSize` (default), `BestPerFrameSizeAndFork`, or `BestPerFrameSizeAndSeatpost`, plus optional `limit: Option<usize>`. Grouping applies *after* all filters, bounds, and sorting, and every returned representative row records `matching_setup_count: usize` so passing-setup breadth per frame is preserved.
 - **Execution factoring:** Evaluate rear frameset assembly and rear BRP fit (`frame × size × bb × fork × cup × wheels × post × saddle`) *before* expanding front cockpit permutations (`upper_headset × stem × handlebar × spacer_steps`), so `HeightOutOfRange` framesets emit one miss row without wastefully multiplying across hundreds of stem and spacer combinations. Enforce a hard candidate safety cap so pathological scenarios fail cleanly instead of exhausting memory.
 
 ### Concrete Workshop `Build`
@@ -107,9 +112,9 @@ Every `Reached` and `RearLimit` row embeds a self-contained `Build` struct holdi
   - **`incompatible`:** Deduplicated joint mismatches across candidate parts (`joint`, `host_slot`, `host_item`, `accepts`, `inserted_slot`, `inserted_item`, `inserted_standard`).
   - **`assumed_inputs`:** Deduplicated `assumed` provenance facts behind the active survey and returned rows.
 - **`ComparisonReport`:** Solves two or more `Scenario`s, builds a multi-bike `Scene` overlay, and emits deterministic `Fact` deltas comparing top or selected representatives (posture/grip shifts, trail/wheelbase/BB-height deltas, stem/spacer differences, and tight-margin warnings).
-- **`InspectorView`:** Formatted static workshop setup sheet, `0.0..=1.0` mechanical margin ratios, and pre-computed `SuggestedMutation`s (plain-English descriptions paired with ready-to-apply `Constraint` values, such as *"Exclude stems longer than 100 mm"* or *"Cap spacers at 25 mm"*).
-- **`ConstraintCatalogView`:** Categorized `MetricAxis` metadata (label, unit, observed `[min, max]` across current candidates) and compatible item counts per `PartSlot` to drive the UI's `+ Add Constraint` menu.
-- **`format_ai_digest`:** Emits a self-contained Markdown report leading with a plain-English summary, resolved fit target, active constraints and `assumed_inputs`, top representative builds with static workshop setups and dynamic handling, funnel/incompatibility notes, and `ComparisonReport` delta facts.
+- **`InspectorView`:** Formatted static workshop setup sheet, `0.0..=1.0` mechanical margin ratios, and pre-computed `SuggestedMutation`s (plain-English descriptions paired with the updated `Scenario` / canonical URL query string, such as *"Exclude stems longer than 100 mm"* or *"Cap spacers at 25 mm"*, rendered as ordinary `GET` links).
+- **`ConstraintCatalogView`:** Categorized `MetricAxis` metadata (label, unit, observed `[min, max]` across current candidates) and compatible item counts per `PartSlot` to drive the UI's `+ Add Filter` control.
+- **`format_ai_digest` and `format_scenario_toml`:** `format_ai_digest` emits a self-contained Markdown report leading with a plain-English summary, resolved fit target, active bounds and `assumed_inputs`, top representative builds with static workshop setups and dynamic handling, funnel/incompatibility notes, and `ComparisonReport` delta facts; `format_scenario_toml` renders the current URL's `Scenario` as clean TOML ready to copy into `v2/data/scenarios/`.
 
 ---
 
@@ -120,22 +125,24 @@ Every `Reached` and `RearLimit` row embeds a self-contained `Build` struct holdi
 One global flag, `--data <dir>`, defaults to the repository's `v2/data/` directory:
 
 - **`bikegeo serve [--port 3000] [--open]`:** Starts the localhost `axum` + `maud` + HTMX workbench.
-- **`bikegeo solve <scenario.toml> [--format md|json] [--svg <out.svg>]`:** Solves one scenario, prints the Markdown AI digest (default) or JSON `ScenarioReport` to stdout, and optionally writes the 1:1 SVG diagram.
-- **`bikegeo compare <a.toml> <b.toml> [...] [--format md|json] [--svg <out.svg>] [--anchor bb|saddle|ground]`:** Compares two or more scenarios, prints the Markdown delta digest or JSON `ComparisonReport`, and optionally writes the multi-bike overlay SVG.
-- **`bikegeo export <scenario.toml> [--format jsonl|csv]`:** Solves the scenario with `DistinctPolicy::AllSetups` and streams flat ungrouped rows to stdout for Polars, DuckDB, or Python notebooks.
-- **`bikegeo check`:** Loads and validates `sources.toml`, all catalog files, `surveys.toml`, and every `scenarios/*.toml` file, failing closed on unknown fields, broken ID references, invalid provenance, or out-of-domain bounds. Wired into `make v2-check`.
+- **`bikegeo solve (<scenario.toml> | --query <url_query>) [--format md|json] [--svg <out.svg>]`:** Solves a saved `.toml` scenario preset or a browser URL query string, prints the Markdown AI digest (default) or JSON `ScenarioReport` to stdout, and optionally writes the 1:1 SVG diagram.
+- **`bikegeo compare <a.toml> <b.toml> [...] [--format md|json] [--svg <out.svg>] [--anchor bb|saddle|ground]`:** Compares two or more scenario presets, prints the Markdown delta digest or JSON `ComparisonReport`, and optionally writes the multi-bike overlay SVG.
+- **`bikegeo export (<scenario.toml> | --query <url_query>) [--format jsonl|csv]`:** Solves the scenario with `DistinctPolicy::AllSetups` and streams flat ungrouped rows to stdout for Polars, DuckDB, or Python notebooks.
+- **`bikegeo check`:** Loads and validates `sources.toml`, all catalog files, `surveys.toml`, and every `scenarios/*.toml` file (including TOML-to-URL query round-trip parity), failing closed on unknown fields, broken ID references, invalid provenance, or out-of-domain bounds. Wired into `make v2-check`.
 
-### HTMX Workbench Architecture
+### HTMX Workbench Architecture (Read-Only `GET` First)
 
-The web UI in `app` follows the HTMX Discipline rules in [AGENTS.md](../AGENTS.md):
+The web UI in `app` follows the HTMX Discipline rules in [AGENTS.md](../AGENTS.md) and starts as a strictly read-only (`GET`-only) server:
 
-- **Stateless URL + disk model:**
-  - `GET /` redirects to `GET /scenarios/<first_id>`.
-  - `GET /scenarios/{id}` reads `scenarios/{id}.toml` from disk, parses transient view parameters from the URL query (`selected`, `compare`, `anchor` = `bb` | `saddle` | `ground`, `load` = `dynamic` | `static`, `crop` = `full` | `saddle` | `cockpit`), runs `workbench`, and renders either the full HTML document or the `#workbench` container (when `HX-Request` targets `#workbench`).
-  - `POST /scenarios/{id}/...` endpoints (add/remove constraint, apply `SuggestedMutation`, update fit or settings, duplicate scenario) validate form input, atomically write the updated `.toml` file to disk, and re-render the entire `#workbench` region in one response with `HX-Push-Url` so the browser URL, disk file, `<svg>` diagram, table, constraint chips, and inspector drawer stay 100% synchronized.
+- **100% URL-encoded live state + read-only disk presets:**
+  - `GET /` redirects to `GET /workbench?<hydrated query of first saved preset>` (or default survey trial query if no presets exist).
+  - `GET /workbench` decodes the entire active `Scenario` plus transient view parameters (`selected`, repeatable `compare=<preset_id>`, `anchor` = `bb` | `saddle` | `ground`, `load` = `dynamic` | `static`, `crop` = `full` | `saddle` | `cockpit`) directly from the flat URL query string, runs `workbench`, and renders either the full HTML document or the `#workbench` container (when `HX-Request` targets `#workbench`).
+  - Clicking a saved preset from `v2/data/scenarios/*.toml` navigates via `GET` to `/workbench?<that preset's canonical URL query>`. Adding `?compare=<preset_id>` overlays saved disk presets as read-only reference ghosts behind the URL's live exploratory scenario.
+  - Every UI tweak—changing fit/sag inputs (`hx-get="/workbench" hx-trigger="change" hx-push-url="true"`), adding or removing a filter chip, or clicking a `SuggestedMutation` link in the Build Inspector—is a pure `GET` request that updates the URL and swaps `#workbench`, touching zero files on disk. Multiple browser tabs can hold independent what-ifs for `Cmd+1`/`Cmd+2` visual blinking, `Back`/`Forward` provides free undo/redo, and hand-formatted `.toml` files are never overwritten.
+  - A collapsible `<details>` block renders the live URL's **Scenario TOML** beside the **Markdown AI Digest** so interesting discoveries can be copied to disk or handed to an agent.
 - **Zero custom JavaScript:** Vendor `htmx.min.js` (and optional `idiomorph-ext.min.js` so `<details open>` states and table scroll positions survive whole-workbench morphs cleanly) as static embedded assets in `app`. Write zero custom `.js` files.
 - **Laptop-friendly layout:** Collapsible `<details>` scenario controls and a URL-driven Selected Build Inspector panel (`?selected=<build_key>`) keep the 1:1 `<svg>` stage and read-only results table unobstructed on a laptop screen.
-- **Browserless tests:** Test all `GET` and `POST` routes in `cargo test` by calling `tower::ServiceExt::oneshot` on the `axum::Router` against a temporary `data` directory, asserting on status codes, persisted `.toml` mutations, and rendered HTML/SVG content without a headless browser.
+- **Browserless tests:** Test `GET` routes in `cargo test` by calling `tower::ServiceExt::oneshot` on the `axum::Router`, asserting on status codes, URL query round-trips, and rendered HTML/SVG content without a headless browser.
 
 ---
 
@@ -146,22 +153,21 @@ The web UI in `app` follows the HTMX Discipline rules in [AGENTS.md](../AGENTS.m
    - Rename `bikegeo-core` → `bike` and `bikegeo-svg` → `svg`; create `workbench` (folding in `bikegeo-data` and `analysis`) and `app` (`[[bin]] name = "bikegeo"`, replacing `bikegeo-cli`).
    - Unload `SagPct` from `ForkSpec` (`rake` → `offset`), require explicit seatpost insertion bounds on `FrameSpec`, orient rail offset positive-forward along `+X`, structure headset incompatibility errors, move `grip_oval` out of `fit.rs` / `reach.rs` into `workbench`, and refine `compare_bikes_view` (`Static` vs. `Dynamic` type split and 1:1 region-crop `Scene` helpers).
    - Keep physical-law proptests, brute-force reach sampler, Python URDF and sketch oracles, SVG snapshots, and `v1` oracle parity (`oracle.json`) passing.
-2. **Stage 2 — Upgraded TOML data, `Scenario` solver, and non-server CLI:**
-   - Upgrade `v2/data/` to the clean TOML layout (`sources.toml`, multi-size `frames.toml` with `chart_basis` and explicit insertion bounds, unloaded `forks.toml`, `seatposts.toml`, `components.toml` with `stem-market` family, part-referencing `surveys.toml`, and starter `scenarios/*.toml`).
-   - Implement `Scenario`, closed-enum `Constraint` / `MetricAxis` / `DistinctPolicy`, rear-before-front factored `solve`, `compare`, `evaluate_build` round-trip tests, `format_ai_digest`, and flat `export`.
+2. **Stage 2 — Upgraded TOML data, `Scenario` TOML/URL codec, solver, and non-server CLI:**
+   - Upgrade `v2/data/` to the clean TOML layout (`sources.toml`, multi-size `frames.toml` with `chart_basis` and explicit insertion bounds, unloaded `forks.toml`, `seatposts.toml`, `components.toml` with `stem-market` family, part-referencing `surveys.toml`, and starter `scenarios/*.toml` presets).
+   - Implement `Scenario` and `SavedScenario`, keyed `SlotFilter` / `MetricAxis` / `NumericBounds` / `DistinctPolicy`, lossless TOML ↔ flat-URL-query encoding tests, rear-before-front factored `solve`, `compare`, `evaluate_build` round-trip tests, `format_ai_digest`, `format_scenario_toml`, and flat `export`.
    - Ship `bikegeo check`, `solve`, `compare`, and `export` in `app`, and add `bikegeo check` to `make v2-check`.
 3. **Stage 3 — Read-only HTMX Visual Comparator (`bikegeo serve`, ~600–800 LOC):**
-   - Embed `htmx.min.js` (and `idiomorph`), wire `axum` + `maud` `GET /scenarios/{id}`, and render the scenario switcher, multi-scenario overlay selector, `Anchor` / `Load` / `Region` segmented toggles, inline `<svg>` stage, funnel/incompatibility/assumption banners, clean click-to-select results table, and Markdown AI digest disclosure.
-   - Checkpoint laptop ergonomics and multi-tab visual blinking before adding form mutations.
-4. **Stage 4 — Selected Build Inspector and One-Click Narrowing:**
-   - Add `InspectorView` rendering for `?selected=<build_key>` (static workshop setup sheet, joint margin gauges, and `SuggestedMutation` POST buttons) plus `"Duplicate Scenario"`.
-5. **Stage 5 — In-App Scenario and Constraint Editor:**
-   - Add form controls for `FitSpec` (survey trial + delta or explicit target), `ScenarioSettings`, active constraint removal chips, and the categorized `+ Add Constraint` drawer (`ConstraintCatalogView`).
+   - Embed `htmx.min.js` (and `idiomorph`), wire `axum` + `maud` `GET /workbench`, and render the preset loader, `?compare=` reference overlay selector, `Anchor` / `Load` / `Region` segmented toggles, inline `<svg>` stage, funnel/incompatibility/assumption banners, clean click-to-select results table, and Scenario TOML + Markdown AI digest disclosures.
+   - Checkpoint laptop ergonomics and multi-tab visual blinking of distinct URL what-ifs.
+4. **Stage 4 — Selected Build Inspector and Interactive URL Filter Controls:**
+   - Add `InspectorView` rendering for `?selected=<build_key>` (static workshop setup sheet, joint margin gauges, and `GET`-link `SuggestedMutation`s) alongside `GET` form controls for `FitSpec` (survey trial + delta or explicit target), `ScenarioSettings`, active filter/bound removal chips, and the categorized `+ Add Filter` control (`ConstraintCatalogView`).
 
 ---
 
 ## 8. Explicitly Deferred
 
+- **In-app scenario persistence (saving/editing `scenarios/*.toml` from the web UI):** Start with the `GET`-only URL-driven workbench and copyable Scenario TOML output; design explicit user-triggered Save / Save-As persistence later if needed, without ever auto-writing disk files on exploratory tweaks.
 - **Frame flip chips and fork travel spacers:** Keep distinct chip positions as separate frame entries (such as `otso-fenrir-stainless-rear`) until a second multi-chip frame enters the catalog.
 - **Eccentric-BB chart normalization:** Defer EBB-quoted chart basis undoing until an eccentric-BB frame enters `frames.toml`.
 - **49-scenario uncertainty coverage and statewise dominance:** Port `v1`'s uncertainty-box statewise dominance into `workbench` as an analysis mode after single-target and multi-scenario comparison settle in the workbench.
