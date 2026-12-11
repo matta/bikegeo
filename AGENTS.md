@@ -92,7 +92,7 @@ Follow these rules in the localhost web UI so simplicity wins over client featur
 - **One role per key:** every query key or scenario field plays exactly one role, stated in one sentence; a key that needs two roles is a design flaw, so split it. Like SQL's clauses, the roles apply in a fixed order, so their interactions follow without special cases:
   - **Rows:** the candidates the catalog offers; no key selects them.
   - **Filter:** removes rows. Different filter keys combine with AND, and repeats of one key with OR.
-  - **Setting:** changes how every row is computed (with active defaults echoed visibly in UI controls and reports).
+  - **Setting:** changes how every row is computed, with no hidden defaults or preferences in code.
   - **Reference:** adds figures measured against it, and never adds, removes, or reorders a row.
   - **Order:** sorts the rows (bounded in step sizes and fan-out, and terminated by a complete deterministic identity key across all varying inputs).
   - **Distinct / Limit:** groups or cuts the sorted rows.
