@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zero Rows Diagnostic — bikegeo Workbench</title>
+  <link rel="stylesheet" href="workbench.css">
+</head>
+<body>
+  <header class="mockup-bar">
+    <div class="mockup-bar__left">
+      <span class="mockup-bar__tag">Round 2 · Option C</span>
+    </div>
+    <nav class="mockup-bar__nav" aria-label="Round 2 states">
+      <a href="index.html">Index</a>
+      <a href="nominal.html">Nominal</a>
+      <a href="selected-seven.html">Sel: Seven</a>
+      <a href="selected-rear-limit.html">Sel: RearLimit</a>
+      <a href="filters-open.html">Filters Open</a>
+      <a href="all-unconstrained.html">All (+HeightMiss)</a>
+      <a href="zero-rows.html" aria-current="page">Zero Rows</a>
+      <a href="static-full.html">Static</a>
+      <a href="saddle-crop.html">Saddle Crop</a>
+      <a href="cockpit-crop.html">Cockpit Crop</a>
+    </nav>
+  </header>
+
+  <div id="workbench">
+    <div class="wb-shell">
+      <aside class="wb-rail" aria-label="Scenarios and query controls">
+        <div class="wb-brand">
+          <span class="wb-brand__name">bikegeo</span>
+          <span class="wb-brand__meta">v2 workbench</span>
+        </div>
+
+        <section>
+          <h2 class="rail-section__title">Saved Presets</h2>
+          <nav class="rail-presets" aria-label="Saved scenarios">
+            <a href="nominal.html">460mm Balanced (Susp)</a>
+            <a href="filters-open.html">460mm + Tight Bounds</a>
+            <a href="all-unconstrained.html">All Unconstrained</a>
+            <a href="zero-rows.html" aria-current="page">Strict Bounds (0 rows)</a>
+          </nav>
+        </section>
+
+        <section>
+          <h2 class="rail-section__title">Scenario (GET Form)</h2>
+          <form class="query-form" method="GET" action="zero-rows.html">
+            <div class="field">
+              <label for="trial">Survey Trial</label>
+              <select id="trial" name="trial">
+                <option value="460mm" selected>2026-11-30 / 460mm (balanced)</option>
+              </select>
+            </div>
+            <div class="form-row--2">
+              <div class="field"><label for="brp-ang">BRP Angle Δ (°)</label><input id="brp-ang" name="brp_angle_delta" type="number" step="0.1" value="0.0"></div>
+              <div class="field"><label for="brp-ht">BRP Ht Δ (mm)</label><input id="brp-ht" name="brp_height_delta" type="number" step="1" value="0"></div>
+              <div class="field"><label for="sag">Fork Sag (%)</label><input id="sag" name="fork_sag_pct" type="number" step="1" value="15"></div>
+              <div class="field"><label for="spacers">Max Spacers</label><input id="spacers" name="max_spacers" type="number" step="1" value="30"></div>
+            </div>
+
+            <details class="disclosure" open>
+              <summary><span class="disclosure__summary-left">Filters &amp; Bounds (strict)</span></summary>
+              <div class="disclosure__body">
+                <div class="query-form">
+                  <div class="field">
+                    <label>Min Rail Margin (mm)</label>
+                    <input name="min_rail_margin" type="number" step="0.5" value="12.0">
+                  </div>
+                  <div class="field">
+                    <label>Max Stem Length (mm)</label>
+                    <input name="max_stem_length" type="number" value="70">
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <div class="form-actions">
+              <button class="btn btn--primary" type="submit">Apply</button>
+              <a class="btn" href="nominal.html">Reset to Nominal</a>
+            </div>
+          </form>
+        </section>
+
+        <details class="disclosure" open>
+          <summary><span class="disclosure__summary-left">Incompatible (3) &amp; Assumed (4)</span></summary>
+          <div class="disclosure__body">
+            <h3 class="inspector-section__title">Incompatible Joint Mismatches</h3>
+            <ul class="diag-list">
+              <li><code>SteererInLowerCup</code>: <code>surly_krampus_483</code> (<code>straight_118</code>) does not fit <code>wolf-tooth-ec44-12.25</code> (accepts <code>tapered</code>).</li>
+              <li><code>SteererInLowerCup</code>: <code>surly_krampus_483</code> (<code>straight_118</code>) does not fit <code>generic-ec44-12.0</code> (accepts <code>tapered</code>).</li>
+            </ul>
+            <h3 class="inspector-section__title" style="margin-top: 0.65rem;">Assumed Inputs</h3>
+            <ul class="diag-list">
+              <li><code>upper_stack_mm = 6.0</code> (generic low-profile upper headset)</li>
+              <li><code>wheel_radius_mm = 372.0</code> (nominal 29 × 2.35 in)</li>
+              <li><code>lower_cup.stack_mm = 12.0</code> (generic EC44)</li>
+              <li><code>level_rail_pitch_deg = 5.0</code> (SQlab 610 estimate)</li>
+            </ul>
+          </div>
+        </details>
+      </aside>
+
+      <main class="wb-canvas">
+        <div class="wb-top-split">
+          <section class="stage-frame" aria-label="Geometry diagram">
+            <div class="stage-frame__bar">
+              <div class="view-controls">
+                <div class="seg-group">
+                  <span class="seg-group__label">Anchor</span>
+                  <span class="seg" role="group" aria-label="Alignment anchor">
+                    <a href="zero-rows.html" aria-current="true">BB</a>
+                    <a href="zero-rows.html#saddle">Saddle</a>
+                    <a href="zero-rows.html#ground">Ground</a>
+                  </span>
+                </div>
+                <div class="seg-group">
+                  <span class="seg-group__label">Load</span>
+                  <span class="seg" role="group" aria-label="Load state">
+                    <a href="zero-rows.html" aria-current="true">Dynamic</a>
+                    <a href="static-full.html">Static</a>
+                  </span>
+                </div>
+                <div class="seg-group">
+                  <span class="seg-group__label">Region</span>
+                  <span class="seg" role="group" aria-label="Diagram region crop">
+                    <a href="zero-rows.html" aria-current="true">Full</a>
+                    <a href="saddle-crop.html">Saddle</a>
+                    <a href="cockpit-crop.html">Cockpit</a>
+                  </span>
+                </div>
+              </div>
+              <span class="muted mono">1:1</span>
+            </div>
+            <div class="stage-empty">
+              <strong>No builds to plot</strong>
+              <span>9 builds reached the fit target, but 0 survived the active bounds.</span>
+              <a class="btn btn--primary" href="nominal.html">Relax Bounds (460mm Balanced)</a>
+            </div>
+          </section>
+
+          <aside class="panel" aria-label="Selected build detail">
+            <div class="panel__header">
+              <h2 class="panel__title">Selected Build</h2>
+              <span class="muted">None</span>
+            </div>
+            <div class="panel__body">
+              <p class="muted" style="margin: 0;">
+                No build is selected because zero rows matched the current filters. Relax a bound in the left rail or choose a saved preset.
+              </p>
+            </div>
+          </aside>
+        </div>
+
+        <section class="funnel-strip" aria-label="Solver funnel summary">
+          <div class="funnel-steps">
+            <span><strong>18</strong> framesets</span>
+            <span class="funnel-sep">→</span>
+            <span><strong>15</strong> compatible</span>
+            <span class="funnel-sep">→</span>
+            <span><strong>9</strong> reached · <strong>3</strong> rear limit · <strong>3</strong> height miss</span>
+            <span class="funnel-sep">→</span>
+            <span class="funnel-zero">0 after constraints</span>
+            <span class="funnel-sep">→</span>
+            <span class="funnel-zero">0 shown</span>
+          </div>
+          <div class="chip-row" aria-label="Active filters">
+            <span class="chip">min_rail_margin=12</span>
+            <span class="chip">max_stem_length=70</span>
+          </div>
+        </section>
+
+        <section class="panel" aria-label="Empty results explanation">
+          <div class="panel__header">
+            <h2 class="panel__title">Matching Builds · 0 Shown</h2>
+          </div>
+          <div class="empty-state">
+            <h3>All 9 reached setups were filtered out by numeric bounds</h3>
+            <p>
+              The solver assembled <strong>15 compatible framesets</strong> and found <strong>9 reached setups</strong>
+              (plus 3 at rear rail limit and 3 height misses), so the catalog and fit target are valid—the drop happened
+              at the constraint step.
+            </p>
+            <div class="form-actions">
+              <a class="btn btn--primary" href="nominal.html">Load 460mm Balanced Preset</a>
+              <a class="btn" href="all-unconstrained.html">Show All Unconstrained</a>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

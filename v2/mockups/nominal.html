@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nominal (Fenrir Selected) — bikegeo Workbench</title>
+  <link rel="stylesheet" href="workbench.css">
+</head>
+<body>
+  <header class="mockup-bar">
+    <div class="mockup-bar__left">
+      <span class="mockup-bar__tag">Round 2 · Option C</span>
+    </div>
+    <nav class="mockup-bar__nav" aria-label="Round 2 states">
+      <a href="index.html">Index</a>
+      <a href="nominal.html" aria-current="page">Nominal</a>
+      <a href="selected-seven.html">Sel: Seven</a>
+      <a href="selected-rear-limit.html">Sel: RearLimit</a>
+      <a href="filters-open.html">Filters Open</a>
+      <a href="all-unconstrained.html">All (+HeightMiss)</a>
+      <a href="zero-rows.html">Zero Rows</a>
+      <a href="static-full.html">Static</a>
+      <a href="saddle-crop.html">Saddle Crop</a>
+      <a href="cockpit-crop.html">Cockpit Crop</a>
+    </nav>
+  </header>
+
+  <div id="workbench">
+    <div class="wb-shell">
+      <aside class="wb-rail" aria-label="Scenarios and query controls">
+        <div class="wb-brand">
+          <span class="wb-brand__name">bikegeo</span>
+          <span class="wb-brand__meta">v2 workbench</span>
+        </div>
+
+        <section>
+          <h2 class="rail-section__title">Saved Presets</h2>
+          <nav class="rail-presets" aria-label="Saved scenarios">
+            <a href="nominal.html" aria-current="page">460mm Balanced (Susp)</a>
+            <a href="filters-open.html">460mm + Tight Bounds</a>
+            <a href="all-unconstrained.html">All Unconstrained</a>
+            <a href="zero-rows.html">Strict Bounds (0 rows)</a>
+          </nav>
+        </section>
+
+        <section>
+          <h2 class="rail-section__title">Scenario (GET Form)</h2>
+          <form class="query-form" method="GET" action="nominal.html">
+            <div class="field">
+              <label for="trial">Survey Trial</label>
+              <select id="trial" name="trial">
+                <option value="460mm" selected>2026-11-30 / 460mm (balanced)</option>
+                <option value="455mm">2026-11-30 / 455mm (+0.38°)</option>
+              </select>
+            </div>
+
+            <div class="form-row--2">
+              <div class="field">
+                <label for="brp-ang">BRP Angle Δ (°)</label>
+                <input id="brp-ang" name="brp_angle_delta" type="number" step="0.1" value="0.0">
+              </div>
+              <div class="field">
+                <label for="brp-ht">BRP Ht Δ (mm)</label>
+                <input id="brp-ht" name="brp_height_delta" type="number" step="1" value="0">
+              </div>
+              <div class="field">
+                <label for="sag">Fork Sag (%)</label>
+                <input id="sag" name="fork_sag_pct" type="number" step="1" value="15">
+              </div>
+              <div class="field">
+                <label for="spacers">Max Spacers</label>
+                <input id="spacers" name="max_spacers" type="number" step="1" value="30">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="order">Order By</label>
+              <select id="order" name="order">
+                <option value="grip_oval_r:asc" selected>Grip oval r (asc)</option>
+                <option value="rail_margin:desc">Rail margin (desc)</option>
+                <option value="dynamic_trail:asc">Dynamic trail (asc)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="distinct">Distinct By</label>
+              <select id="distinct" name="distinct_by">
+                <option value="per_frame_size_and_seatpost" selected>Per frame size &amp; seatpost</option>
+                <option value="per_frame_size">Per frame size</option>
+                <option value="all_setups">All setups</option>
+              </select>
+            </div>
+
+            <details class="disclosure">
+              <summary><span class="disclosure__summary-left">Filters &amp; Bounds</span></summary>
+              <div class="disclosure__body">
+                <p class="muted" style="margin: 0 0 0.45rem; font-size: 0.875rem;">
+                  Empty numeric inputs are unconstrained. <a href="filters-open.html">Open full filter view →</a>
+                </p>
+                <div class="form-row--2">
+                  <div class="field">
+                    <label for="fk">Fork Kind</label>
+                    <select id="fk" name="fork_kind">
+                      <option value="" selected>Any</option>
+                      <option value="suspension">Suspension</option>
+                      <option value="rigid">Rigid</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="max-stem">Max Stem (mm)</label>
+                    <input id="max-stem" name="max_stem_length" type="number" value="110">
+                  </div>
+                  <div class="field">
+                    <label for="min-rail">Min Rail (mm)</label>
+                    <input id="min-rail" name="min_rail_margin" type="number" placeholder="any">
+                  </div>
+                  <div class="field">
+                    <label for="max-oval">Max Oval r</label>
+                    <input id="max-oval" name="max_grip_oval_r" type="number" step="0.05" value="1.0">
+                  </div>
+                </div>
+                <div class="field-check-row" style="margin-top: 0.4rem;">
+                  <label class="field-check"><input type="checkbox" name="status" value="reached" checked> Reached</label>
+                  <label class="field-check"><input type="checkbox" name="status" value="rear_limit" checked> RearLimit</label>
+                  <label class="field-check"><input type="checkbox" name="status" value="height_out_of_range"> Height</label>
+                </div>
+              </div>
+            </details>
+
+            <div class="form-actions">
+              <button class="btn btn--primary" type="submit">Apply</button>
+              <a class="btn" href="nominal.html">Reset</a>
+            </div>
+          </form>
+        </section>
+
+        <details class="disclosure">
+          <summary><span class="disclosure__summary-left">Incompatible (3) &amp; Assumed (4)</span></summary>
+          <div class="disclosure__body">
+            <ul class="diag-list">
+              <li><code>SteererInLowerCup</code>: <code>surly_krampus_483</code> (<code>straight_118</code>) vs <code>wolf-tooth-ec44-12.25</code> (<code>tapered</code>).</li>
+              <li>Assumed: upper stack <code>6.0 mm</code>, wheel radius <code>372.0 mm</code>, generic EC44 <code>12.0 mm</code>, level rail pitch <code>5.0°</code>.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="disclosure">
+          <summary><span class="disclosure__summary-left">Scenario TOML</span></summary>
+          <div class="disclosure__body">
+            <pre class="toml-pre">[fit]
+survey = "fenrir-survey-2026-11-30"
+trial = "460mm"
+hands = "coupled_to_brp"
+saddle_rail_pitch_deg = 5.0
+bar_heading_deg = 0.0
+
+[settings]
+spacer_step_mm = 1.0
+max_spacers_mm = 30.0
+fork_sag_pct = 15.0
+grip_oval = { semi_minor_mm = 10.0, semi_major_mm = 20.0, major_axis_heading_deg = 60.0 }
+
+status = ["reached", "rear_limit"]
+distinct_by = "per_frame_size_and_seatpost"
+order_by = [{ axis = "grip_oval_r", direction = "asc" }]
+
+[bounds.grip_oval_r]
+max = 1.0</pre>
+          </div>
+        </details>
+      </aside>
+
+      <main class="wb-canvas">
+        <div class="wb-top-split">
+          <section class="stage-frame" aria-label="Geometry diagram">
+            <div class="stage-frame__bar">
+              <div class="view-controls">
+                <div class="seg-group">
+                  <span class="seg-group__label">Anchor</span>
+                  <span class="seg" role="group" aria-label="Alignment anchor">
+                    <a href="nominal.html" aria-current="true">BB</a>
+                    <a href="nominal.html#saddle">Saddle</a>
+                    <a href="nominal.html#ground">Ground</a>
+                  </span>
+                </div>
+                <div class="seg-group">
+                  <span class="seg-group__label">Load</span>
+                  <span class="seg" role="group" aria-label="Load state">
+                    <a href="nominal.html" aria-current="true">Dynamic</a>
+                    <a href="static-full.html">Static</a>
+                  </span>
+                </div>
+                <div class="seg-group">
+                  <span class="seg-group__label">Region</span>
+                  <span class="seg" role="group" aria-label="Diagram region crop">
+                    <a href="nominal.html" aria-current="true">Full</a>
+                    <a href="saddle-crop.html">Saddle</a>
+                    <a href="cockpit-crop.html">Cockpit</a>
+                  </span>
+                </div>
+              </div>
+              <span class="muted mono">1:1</span>
+            </div>
+            <div class="stage-frame__canvas">
+              <img
+                class="stage-svg"
+                src="../tests/snapshots/bb_fit_envelope_overlay.svg"
+                alt="BB-anchored dynamic fit-envelope overlay of candidate builds"
+              >
+            </div>
+          </section>
+
+          <aside class="panel" aria-label="Selected build detail">
+            <div class="panel__header">
+              <h2 class="panel__title">Otso Fenrir (rear) · L</h2>
+              <span class="badge badge--reached">Reached</span>
+            </div>
+
+            <div class="inspector-section">
+              <h3 class="inspector-section__title">Static Workshop Setup</h3>
+              <div class="kv-grid">
+                <div class="kv-item">
+                  <span class="kv-item__k">Post insertion</span>
+                  <span class="kv-item__v">148.0 mm</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-item__k">Rail offset / pitch</span>
+                  <span class="kv-item__v">+0.7 mm · +5.8°</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-item__k">Spacers / bar</span>
+                  <span class="kv-item__v">18.0 mm · +0.8°</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-item__k">Fork sag</span>
+                  <span class="kv-item__v">15% (16.5 mm)</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="inspector-section">
+              <h3 class="inspector-section__title">Fit &amp; Joint Margins (Dynamic)</h3>
+              <div class="kv-grid">
+                <div class="kv-item">
+                  <span class="kv-item__k">Grip miss (oval r)</span>
+                  <span class="kv-item__v">+2.1, +3.4 (0.34)</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-item__k">BRP room (fwd / rear)</span>
+                  <span class="kv-item__v">+0.68° / −0.54°</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-item__k">Rail (min / max)</span>
+                  <span class="kv-item__v">7.8 / 9.2 mm</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-item__k">Insertion (min / max)</span>
+                  <span class="kv-item__v">48.0 / 112.0 mm</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="inspector-section">
+              <h3 class="inspector-section__title">Handling</h3>
+              <table class="handling-table">
+                <thead>
+                  <tr><th>Metric</th><th>Static</th><th class="col-active">Dynamic</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>HTA / STA</td><td>67.8° / 74.8°</td><td class="col-active">68.6° / 75.6°</td></tr>
+                  <tr><td>Trail</td><td>97.4 mm</td><td class="col-active">92.1 mm</td></tr>
+                  <tr><td>BB height</td><td>300.0 mm</td><td class="col-active">306.2 mm</td></tr>
+                  <tr><td>Wheelbase</td><td>1178.4 mm</td><td class="col-active">1175.1 mm</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="inspector-section">
+              <details>
+                <summary class="inspector-section__title" style="cursor: pointer; margin: 0;">All 11 Catalog Parts ▸</summary>
+                <dl class="parts-list" style="margin-top: 0.45rem;">
+                  <dt>Frame (L)</dt><dd>otso-fenrir-stainless-rear</dd>
+                  <dt>Fork</dt><dd>rockshox-sid-d1-110</dd>
+                  <dt>Lower cup</dt><dd>wolf-tooth-ec44-12.25</dd>
+                  <dt>Upper headset</dt><dd>generic-upper-6mm</dd>
+                  <dt>Bottom bracket</dt><dd>generic-concentric-bb</dd>
+                  <dt>Front wheel</dt><dd>generic-29x2.35-372mm</dd>
+                  <dt>Rear wheel</dt><dd>generic-29x2.35-372mm</dd>
+                  <dt>Seatpost</dt><dd>redshift_shockstop_pro_drop_best</dd>
+                  <dt>Saddle</dt><dd>sqlab_610</dd>
+                  <dt>Stem</dt><dd>stem-market/90x+7</dd>
+                  <dt>Handlebar</dt><dd>tumbleweed-persuader-20</dd>
+                </dl>
+              </details>
+            </div>
+          </aside>
+        </div>
+
+        <section class="funnel-strip" aria-label="Solver funnel summary">
+          <div class="funnel-steps">
+            <span><strong>18</strong> framesets</span>
+            <span class="funnel-sep">→</span>
+            <span><strong>15</strong> compatible</span>
+            <span class="funnel-sep">→</span>
+            <span><strong>9</strong> reached · <strong>3</strong> rear limit · <strong>3</strong> height miss</span>
+            <span class="funnel-sep">→</span>
+            <span><strong>9</strong> after constraints</span>
+            <span class="funnel-sep">→</span>
+            <span><strong>5</strong> shown</span>
+          </div>
+          <span class="muted">Target: R 754.1 mm · −17.05° · HandGrip (453.8, 743.0) mm</span>
+        </section>
+
+        <section class="panel" aria-label="Candidate builds">
+          <div class="panel__header">
+            <h2 class="panel__title">Matching Builds · Ordered by Grip Oval r ↑</h2>
+            <span class="muted">Click a row to inspect</span>
+          </div>
+          <div class="table-wrap">
+            <table class="results-table">
+              <thead>
+                <tr>
+                  <th>Frame / Size</th>
+                  <th>Fork</th>
+                  <th>Seatpost</th>
+                  <th>Status</th>
+                  <th>Stem · Spacers</th>
+                  <th class="num">Oval r</th>
+                  <th class="num">Rail Margin</th>
+                  <th class="num">Ins Margin</th>
+                  <th class="num">Dyn Trail</th>
+                  <th class="num">Dyn BB</th>
+                  <th class="num">Setups</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><a class="row-link" href="selected-seven.html">Seven Custom Rev 2</a> <span class="muted">Custom</span></td>
+                  <td>SID D1 110 (15%)</td>
+                  <td>ShockStop PRO</td>
+                  <td><span class="badge badge--reached">Reached</span></td>
+                  <td>80 mm / +6° · 14 mm</td>
+                  <td class="num">0.21</td>
+                  <td class="num">9.4 mm</td>
+                  <td class="num">62 mm</td>
+                  <td class="num">84.2 mm</td>
+                  <td class="num">304.8 mm</td>
+                  <td class="num">14</td>
+                </tr>
+                <tr class="is-selected">
+                  <td><a class="row-link" href="nominal.html" aria-current="true">Otso Fenrir Stainless (rear)</a> <span class="muted">L</span></td>
+                  <td>SID D1 110 (15%)</td>
+                  <td>ShockStop + Drop Best</td>
+                  <td><span class="badge badge--reached">Reached</span></td>
+                  <td>90 mm / +7° · 18 mm</td>
+                  <td class="num">0.34</td>
+                  <td class="num">7.8 mm</td>
+                  <td class="num">48 mm</td>
+                  <td class="num">92.1 mm</td>
+                  <td class="num">306.2 mm</td>
+                  <td class="num">11</td>
+                </tr>
+                <tr>
+                  <td><a class="row-link" href="nominal.html">Surly Krampus</a> <span class="muted">XL</span></td>
+                  <td>SID D1 110 (15%)</td>
+                  <td>ShockStop PRO</td>
+                  <td><span class="badge badge--reached">Reached</span></td>
+                  <td>70 mm / +6° · 22 mm</td>
+                  <td class="num">0.48</td>
+                  <td class="num"><span class="margin-tight">4.1 mm</span></td>
+                  <td class="num">74 mm</td>
+                  <td class="num">88.6 mm</td>
+                  <td class="num">312.5 mm</td>
+                  <td class="num">7</td>
+                </tr>
+                <tr>
+                  <td><a class="row-link" href="selected-rear-limit.html">Otso Fenrir Stainless (rear)</a> <span class="muted">L</span></td>
+                  <td>SID D1 110 (15%)</td>
+                  <td>ShockStop PRO</td>
+                  <td><span class="badge badge--rear-limit">RearLimit −0.62°</span></td>
+                  <td>100 mm / +6° · 15 mm</td>
+                  <td class="num">0.52</td>
+                  <td class="num"><span class="margin-tight">0.0 mm</span></td>
+                  <td class="num">51 mm</td>
+                  <td class="num">92.1 mm</td>
+                  <td class="num">306.2 mm</td>
+                  <td class="num">4</td>
+                </tr>
+                <tr>
+                  <td><a class="row-link" href="nominal.html">Surly Krampus</a> <span class="muted">XL</span></td>
+                  <td>ENVE Boost 490×44</td>
+                  <td>ShockStop PRO</td>
+                  <td><span class="badge badge--reached">Reached</span></td>
+                  <td>70 mm / +17° · 26 mm</td>
+                  <td class="num">0.67</td>
+                  <td class="num">6.2 mm</td>
+                  <td class="num">76 mm</td>
+                  <td class="num">82.0 mm</td>
+                  <td class="num">308.0 mm</td>
+                  <td class="num">3</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
