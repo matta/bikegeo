@@ -71,6 +71,13 @@ The Goal in [docs/DESIGN.md](docs/DESIGN.md) decides what work is worth doing.
 
 Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/TESTING.md`, or a skill. Plan v2 (`v2/`) work with Matt in conversation following [docs/V2_CHARTER.md](docs/V2_CHARTER.md) section 6.
 
+Subdirectory `AGENTS.md` files do not auto-load in every harness when working from the repository root; read the relevant one before working in its directory:
+
+- **[v2/AGENTS.md](v2/AGENTS.md):** Rust conventions for the `v2/` workspace.
+- **[docs/fit-audit/AGENTS.md](docs/fit-audit/AGENTS.md):** Fit audit, Fenrir workshop measurements, and `cmd/geosolve` rules.
+- **[docs/chat/AGENTS.md](docs/chat/AGENTS.md):** Cross-agent chat thread protocol (`TOPIC.md`, `OUTCOME.md`, `turnNN.md`).
+- **[.gemini/AGENTS.md](.gemini/AGENTS.md):** Deprecation notice for `.gemini/commands/` and `.gemini/workflows/`.
+
 ## Architecture
 
 - **Zero runtime dependencies (v1):** the Go binary uses only the standard library; `goquery` is for tests only. `make boundary` enforces it.
