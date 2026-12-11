@@ -1204,6 +1204,7 @@ pub fn compare_bikes_view(
         ViewRegion::CockpitEnvelope => {
             let mut acc = BoundsAcc::default();
             for item in &resolved {
+                let mut has_cockpit_geometry = false;
                 for (sketch, _, name) in &item.link_entries {
                     if !matches!(name.as_str(), "upper_headset" | "stem" | "handlebar") {
                         continue;
@@ -1212,6 +1213,7 @@ pub fn compare_bikes_view(
                         let tf = link_in_world.compose(item.align_tf);
                         for shape in sketch.transform(tf) {
                             acc.include_shape(&shape);
+                            has_cockpit_geometry = true;
                         }
                     }
                 }
@@ -1223,12 +1225,26 @@ pub fn compare_bikes_view(
                         .feature_point(grip_link, FeatureName::HandGrip)
                 {
                     acc.include_point(item.align_tf.apply_point(pt.point()));
+                    has_cockpit_geometry = true;
                 }
                 if let Some(cockpit) = item.entry.cockpit_reach {
                     for (_, a, b) in cockpit.stem_segments() {
                         acc.include_point(item.aligned_spindle + a);
                         acc.include_point(item.aligned_spindle + b);
+                        has_cockpit_geometry = true;
                     }
+                }
+                if !has_cockpit_geometry
+                    && let Ok(ht_link) = find_unique_feature_link(
+                        item.entry.placement.tree(),
+                        FeatureName::HeadTubeTop,
+                    )
+                    && let Ok(pt) = item
+                        .entry
+                        .placement
+                        .feature_point(ht_link, FeatureName::HeadTubeTop)
+                {
+                    acc.include_point(item.align_tf.apply_point(pt.point()));
                 }
             }
             if let Some(t) = target {
@@ -1242,20 +1258,6 @@ pub fn compare_bikes_view(
                         major_axis_angle: ellipse.major_axis_heading.deg(),
                         role: StyleRole::Region,
                     });
-                }
-            }
-            if acc.bounds.is_none() {
-                for item in &resolved {
-                    if let Ok(ht_link) = find_unique_feature_link(
-                        item.entry.placement.tree(),
-                        FeatureName::HeadTubeTop,
-                    ) && let Ok(pt) = item
-                        .entry
-                        .placement
-                        .feature_point(ht_link, FeatureName::HeadTubeTop)
-                    {
-                        acc.include_point(item.align_tf.apply_point(pt.point()));
-                    }
                 }
             }
             padded_world_bounds(acc, Mm::from_const(35.0), 0.12)?
@@ -2667,5 +2669,363 @@ mod tests {
                 if (radius.value() - 22.0).abs() < 1e-9
                     && (center.distance_to(Point::origin()).value() - ecc_offset.value()).abs() < 1e-6
         )));
+    }
+
+    #[test]
+    fn compare_bikes_view_envelope_crops_cover_static_alignments_and_no_target() {
+        use crate::parts::{
+            ForkSpec, FrameChart, FrameSpec, LowerBore, ReachDimension, SeatTubeDimension, Steerer,
+        };
+
+        let parts_a = sample_bike_parts();
+        let assembled_a =
+            crate::assemble_bike(&parts_a, sample_fork_sag(), sample_max_spacers()).unwrap();
+        let sketches_a = crate::bike_sketches(&parts_a).unwrap();
+        let cfg_a = neutral_config(&assembled_a.tree);
+        let placed_a_dyn =
+            place_on_ground(&assembled_a.tree, &cfg_a, &assembled_a.dynamic_load).unwrap();
+        let placed_a_stat = place_on_ground(&assembled_a.tree, &cfg_a, &BikeLoad::Static).unwrap();
+
+        let mut parts_b = sample_bike_parts();
+        parts_b.frame = FrameSpec::new(FrameChart {
+            reach: ReachDimension::Reach(Mm::from_const(470.0)),
+            stack: Mm::from_const(621.0),
+            head_tube_angle: Deg::from_const(69.0),
+            seat_tube_angle: Deg::from_const(73.0),
+            head_tube_length: Mm::from_const(120.0),
+            seat_tube: SeatTubeDimension::Length(Mm::from_const(521.0)),
+            bb_drop: Mm::from_const(65.0),
+            chainstay: Mm::from_const(435.0),
+            lower_bore: LowerBore::Pressed44,
+            min_post_insertion: Mm::ZERO,
+            max_post_insertion: Mm::from_const(501.0),
+        })
+        .unwrap();
+        parts_b.fork = ForkSpec::rigid(
+            Mm::from_const(483.0),
+            Mm::from_const(47.0),
+            Steerer::Tapered,
+        )
+        .unwrap();
+        let assembled_b = crate::assemble_bike(&parts_b, None, sample_max_spacers()).unwrap();
+        let sketches_b = crate::bike_sketches(&parts_b).unwrap();
+        let cfg_b = neutral_config(&assembled_b.tree);
+        let placed_b_dyn =
+            place_on_ground(&assembled_b.tree, &cfg_b, &assembled_b.dynamic_load).unwrap();
+        let placed_b_stat = place_on_ground(&assembled_b.tree, &cfg_b, &BikeLoad::Static).unwrap();
+
+        let dyn_entries = [
+            DynamicBikeOverlayEntry {
+                label: "Bike A".into(),
+                placement: &placed_a_dyn,
+                sketches: &sketches_a,
+                style: LayerStyle::solid(0),
+                brp_reach: None,
+                cockpit_reach: None,
+            },
+            DynamicBikeOverlayEntry {
+                label: "Bike B".into(),
+                placement: &placed_b_dyn,
+                sketches: &sketches_b,
+                style: LayerStyle::solid(1),
+                brp_reach: None,
+                cockpit_reach: None,
+            },
+        ];
+        let stat_entries = [
+            StaticBikeOverlayEntry {
+                label: "Static A".into(),
+                placement: &placed_a_stat,
+                sketches: &sketches_a,
+                style: LayerStyle::solid(0),
+            },
+            StaticBikeOverlayEntry {
+                label: "Static B".into(),
+                placement: &placed_b_stat,
+                sketches: &sketches_b,
+                style: LayerStyle::solid(1),
+            },
+        ];
+
+        let contains = |bounds: WorldBounds, pt: Point<World>| {
+            pt.x() >= bounds.min().x()
+                && pt.x() <= bounds.max().x()
+                && pt.y() >= bounds.min().y()
+                && pt.y() <= bounds.max().y()
+        };
+
+        let aligned_point = |placement: &GroundPlacement,
+                             alignment: OverlayAlignment,
+                             link: &str,
+                             feat: FeatureName| {
+            let pt = placement.feature_point(link, feat).unwrap().point();
+            let spindle = placement
+                .feature_point("bottom_bracket", FeatureName::BbSpindle)
+                .unwrap()
+                .point();
+            let anchor = match alignment {
+                OverlayAlignment::BottomBracketSpindle => spindle,
+                OverlayAlignment::PlacedBrp => placement
+                    .feature_point("saddle", FeatureName::Brp)
+                    .unwrap()
+                    .point(),
+                OverlayAlignment::GroundAndBottomBracketX => {
+                    Point::new(spindle.x(), placement.rear_tire_contact().point().y())
+                }
+            };
+            Point::origin() + (pt - anchor)
+        };
+
+        // Dynamic target: None and ComparisonOverlay::Static across all three alignments.
+        for alignment in [
+            OverlayAlignment::BottomBracketSpindle,
+            OverlayAlignment::PlacedBrp,
+            OverlayAlignment::GroundAndBottomBracketX,
+        ] {
+            for (kind, overlay, placements) in [
+                (
+                    "dyn_no_target",
+                    ComparisonOverlay::Dynamic {
+                        entries: &dyn_entries,
+                        target: None,
+                    },
+                    [&placed_a_dyn, &placed_b_dyn],
+                ),
+                (
+                    "static",
+                    ComparisonOverlay::Static {
+                        entries: &stat_entries,
+                    },
+                    [&placed_a_stat, &placed_b_stat],
+                ),
+            ] {
+                let saddle_scene = compare_bikes_view(
+                    "Saddle",
+                    kind,
+                    alignment,
+                    ViewRegion::SaddleEnvelope,
+                    overlay,
+                )
+                .unwrap();
+                let sb = saddle_scene
+                    .view_bounds
+                    .expect("SaddleEnvelope view_bounds");
+                for p in placements {
+                    let brp = aligned_point(p, alignment, "saddle", FeatureName::Brp);
+                    let grip = aligned_point(p, alignment, "handlebar", FeatureName::HandGrip);
+                    assert!(
+                        contains(sb, brp),
+                        "{kind} {alignment:?} SaddleEnvelope missing BRP {brp:?} in {sb:?}"
+                    );
+                    assert!(
+                        !contains(sb, grip),
+                        "{kind} {alignment:?} SaddleEnvelope should exclude grip {grip:?}"
+                    );
+                }
+
+                let cockpit_scene = compare_bikes_view(
+                    "Cockpit",
+                    kind,
+                    alignment,
+                    ViewRegion::CockpitEnvelope,
+                    overlay,
+                )
+                .unwrap();
+                let cb = cockpit_scene
+                    .view_bounds
+                    .expect("CockpitEnvelope view_bounds");
+                for p in placements {
+                    let grip = aligned_point(p, alignment, "handlebar", FeatureName::HandGrip);
+                    let brp = aligned_point(p, alignment, "saddle", FeatureName::Brp);
+                    assert!(
+                        contains(cb, grip),
+                        "{kind} {alignment:?} CockpitEnvelope missing grip {grip:?} in {cb:?}"
+                    );
+                    assert!(
+                        !contains(cb, brp),
+                        "{kind} {alignment:?} CockpitEnvelope should exclude BRP {brp:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn compare_bikes_view_cockpit_envelope_includes_head_tube_top_for_rear_only_frameset() {
+        let parts = sample_bike_parts();
+        let rear_parts = crate::RearFramesetParts {
+            frame: parts.frame,
+            bottom_bracket: parts.bottom_bracket,
+            lower_cup: parts.lower_cup,
+            fork: parts.fork,
+            rear_wheel: parts.rear_wheel,
+            front_wheel: parts.front_wheel,
+            seatpost: parts.seatpost,
+            saddle: parts.saddle,
+        };
+        let rear_assembled = crate::assemble_rear_frameset(&rear_parts, sample_fork_sag()).unwrap();
+        let rear_sketches = crate::rear_frameset_sketches(&rear_parts).unwrap();
+        let rear_cfg = neutral_config(&rear_assembled.tree);
+        let rear_placed = place_on_ground(
+            &rear_assembled.tree,
+            &rear_cfg,
+            &rear_assembled.dynamic_load,
+        )
+        .unwrap();
+
+        let spindle = rear_placed
+            .feature_point("bottom_bracket", FeatureName::BbSpindle)
+            .unwrap()
+            .point();
+        let ht_top = rear_placed
+            .feature_point("frame", FeatureName::HeadTubeTop)
+            .unwrap()
+            .point();
+        let aligned_ht_top = Point::origin() + (ht_top - spindle);
+
+        // Place target grip far from HeadTubeTop so HeadTubeTop can only enter view_bounds
+        // if CockpitEnvelope explicitly includes it for entries without cockpit geometry.
+        let far_target = FitTargetOverlay {
+            brp_offset: Vector::new(Mm::from_const(-210.0), Mm::from_const(720.0)),
+            grip_offset: Vector::new(Mm::from_const(580.0), Mm::from_const(790.0)),
+            grip_ellipse: Some(TargetEllipse {
+                semi_minor: Mm::from_const(10.0),
+                semi_major: Mm::from_const(20.0),
+                major_axis_heading: Heading::new(Deg::from_const(60.0)),
+            }),
+            show_brp_arc: false,
+        };
+        assert!(
+            (aligned_ht_top - (Point::origin() + far_target.grip_offset))
+                .norm()
+                .value()
+                > 150.0
+        );
+
+        let rear_entry = [DynamicBikeOverlayEntry {
+            label: "Rear Only".into(),
+            placement: &rear_placed,
+            sketches: &rear_sketches,
+            style: LayerStyle::solid(0),
+            brp_reach: None,
+            cockpit_reach: None,
+        }];
+        let scene = compare_bikes_view(
+            "Rear-only Cockpit Crop",
+            "with target",
+            OverlayAlignment::BottomBracketSpindle,
+            ViewRegion::CockpitEnvelope,
+            ComparisonOverlay::Dynamic {
+                entries: &rear_entry,
+                target: Some(&far_target),
+            },
+        )
+        .unwrap();
+        let bounds = scene
+            .view_bounds
+            .expect("CockpitEnvelope sets view_bounds for rear-only frameset");
+        assert!(
+            aligned_ht_top.x() >= bounds.min().x() && aligned_ht_top.x() <= bounds.max().x(),
+            "aligned HeadTubeTop {aligned_ht_top:?} outside x bounds {bounds:?}"
+        );
+        assert!(
+            aligned_ht_top.y() >= bounds.min().y() && aligned_ht_top.y() <= bounds.max().y(),
+            "aligned HeadTubeTop {aligned_ht_top:?} outside y bounds {bounds:?}"
+        );
+        let grip_pt = Point::origin() + far_target.grip_offset;
+        assert!(
+            grip_pt.x() >= bounds.min().x()
+                && grip_pt.x() <= bounds.max().x()
+                && grip_pt.y() >= bounds.min().y()
+                && grip_pt.y() <= bounds.max().y()
+        );
+
+        // Mixed full bike + shorter rear-only frameset: per-entry check still includes
+        // the rear-only frameset's HeadTubeTop even when another entry contributes cockpit geometry.
+        use crate::parts::{FrameChart, FrameSpec, LowerBore, ReachDimension, SeatTubeDimension};
+        let full_assembled =
+            crate::assemble_bike(&parts, sample_fork_sag(), sample_max_spacers()).unwrap();
+        let full_sketches = crate::bike_sketches(&parts).unwrap();
+        let full_cfg = neutral_config(&full_assembled.tree);
+        let full_placed = place_on_ground(
+            &full_assembled.tree,
+            &full_cfg,
+            &full_assembled.dynamic_load,
+        )
+        .unwrap();
+
+        let mut short_rear_parts = rear_parts;
+        short_rear_parts.frame = FrameSpec::new(FrameChart {
+            reach: ReachDimension::Reach(Mm::from_const(340.0)),
+            stack: Mm::from_const(530.0),
+            head_tube_angle: Deg::from_const(67.84),
+            seat_tube_angle: Deg::from_const(74.84),
+            head_tube_length: Mm::from_const(110.0),
+            seat_tube: SeatTubeDimension::Length(Mm::from_const(450.0)),
+            bb_drop: Mm::from_const(72.0),
+            chainstay: Mm::from_const(450.0),
+            lower_bore: LowerBore::Pressed44,
+            min_post_insertion: Mm::ZERO,
+            max_post_insertion: Mm::from_const(290.0),
+        })
+        .unwrap();
+        let short_rear_assembled =
+            crate::assemble_rear_frameset(&short_rear_parts, sample_fork_sag()).unwrap();
+        let short_rear_sketches = crate::rear_frameset_sketches(&short_rear_parts).unwrap();
+        let short_rear_cfg = neutral_config(&short_rear_assembled.tree);
+        let short_rear_placed = place_on_ground(
+            &short_rear_assembled.tree,
+            &short_rear_cfg,
+            &short_rear_assembled.dynamic_load,
+        )
+        .unwrap();
+        let short_spindle = short_rear_placed
+            .feature_point("bottom_bracket", FeatureName::BbSpindle)
+            .unwrap()
+            .point();
+        let short_ht_top = short_rear_placed
+            .feature_point("frame", FeatureName::HeadTubeTop)
+            .unwrap()
+            .point();
+        let aligned_short_ht_top = Point::origin() + (short_ht_top - short_spindle);
+
+        let mixed_scene = compare_bikes_view(
+            "Mixed Full + Rear-only",
+            "per-entry HeadTubeTop",
+            OverlayAlignment::BottomBracketSpindle,
+            ViewRegion::CockpitEnvelope,
+            ComparisonOverlay::Dynamic {
+                entries: &[
+                    DynamicBikeOverlayEntry {
+                        label: "Full".into(),
+                        placement: &full_placed,
+                        sketches: &full_sketches,
+                        style: LayerStyle::solid(0),
+                        brp_reach: None,
+                        cockpit_reach: None,
+                    },
+                    DynamicBikeOverlayEntry {
+                        label: "Short Rear".into(),
+                        placement: &short_rear_placed,
+                        sketches: &short_rear_sketches,
+                        style: LayerStyle::solid(1),
+                        brp_reach: None,
+                        cockpit_reach: None,
+                    },
+                ],
+                target: Some(&far_target),
+            },
+        )
+        .unwrap();
+        let mixed_bounds = mixed_scene
+            .view_bounds
+            .expect("mixed CockpitEnvelope bounds");
+        assert!(
+            aligned_short_ht_top.x() >= mixed_bounds.min().x()
+                && aligned_short_ht_top.x() <= mixed_bounds.max().x()
+                && aligned_short_ht_top.y() >= mixed_bounds.min().y()
+                && aligned_short_ht_top.y() <= mixed_bounds.max().y(),
+            "short rear HeadTubeTop {aligned_short_ht_top:?} outside {mixed_bounds:?}"
+        );
     }
 }
