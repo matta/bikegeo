@@ -7,6 +7,9 @@ name = "analysis"
 version = "0.1.0"
 dependencies = [
  "bike",
+ "data",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -133,7 +136,6 @@ dependencies = [
 name = "data"
 version = "0.1.0"
 dependencies = [
- "analysis",
  "bike",
  "serde",
  "serde_json",
