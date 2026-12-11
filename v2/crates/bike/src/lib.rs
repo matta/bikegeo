@@ -50,8 +50,8 @@ pub use error::{BikeError, IncompatibleParts};
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
 pub use fit::{
     BrpPosture, ClampedRearStep, ClampedSetup, FitGoals, FitOutcome, FitSetup, FitTarget,
-    HandRelation, JointMargin, RearFitGoals, RearFitOutcome, RearFitStep, SetupMeasurements, fit,
-    fit_cockpit, fit_rear,
+    HandRelation, JointMargin, RearFitGoals, RearFitOutcome, RearFitStep, RearJointSettings,
+    SetupMeasurements, fit, fit_cockpit, fit_rear,
 };
 pub use geometry::{
     Heading, PartLocal, PlacedPoint, PlacedVector, Point, Pose, Rotation, Transform, Vector, World,

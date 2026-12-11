@@ -199,7 +199,7 @@ pub struct RearFitGoals {
     pub eccentric_bb_step: Option<Deg>,
 }
 
-/// One solved rear-frameset step returned by [`fit_rear`] and consumed by [`fit_cockpit`].
+/// One solved rear-frameset step returned by [`fit_rear`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct RearFitStep {
     pub bb_angle: Option<Deg>,
@@ -215,6 +215,27 @@ pub struct RearFitStep {
     pub min_brp_angle: BrpAngle,
     pub max_brp_angle: BrpAngle,
     pub configuration: Configuration,
+}
+
+/// Minimal rear and bottom-bracket joint settings consumed by [`fit_cockpit`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct RearJointSettings {
+    pub seat_insertion: Mm,
+    pub saddle_tilt: Deg,
+    pub rail_offset: Mm,
+    pub bb_angle: Option<Deg>,
+}
+
+impl RearFitStep {
+    /// Extracts the joint settings consumed by [`fit_cockpit`].
+    pub const fn joint_settings(&self) -> RearJointSettings {
+        RearJointSettings {
+            seat_insertion: self.seat_insertion,
+            saddle_tilt: self.saddle_tilt,
+            rail_offset: self.rail_offset,
+            bb_angle: self.bb_angle,
+        }
+    }
 }
 
 /// One clamped rear step paired with the signed BRP-angle miss at its configuration.
@@ -752,27 +773,21 @@ pub fn fit_rear(
     acc.into_outcome()
 }
 
-/// Expands discrete front cockpit spacer steps on a full bicycle `tree` for a
-/// pre-solved [`RearFitStep`] without re-solving [`BrpParallelogram`].
+/// Expands discrete front cockpit spacer steps on a full bicycle `tree` for
+/// pre-solved [`RearJointSettings`] without re-solving [`BrpParallelogram`].
 ///
 /// Under [`HandRelation::CoupledToBrp`], the effective target grip is anchored
-/// to `rear_step.placed_brp_offset` so clamped `RearLimit` setups measure hand
-/// error relative to where the saddle actually sits.
+/// to the placed BRP computed directly from `tree` and `rear`, so clamped
+/// `RearLimit` setups measure hand error relative to where the saddle actually sits.
 pub fn fit_cockpit(
     tree: &Tree<FeatureKind>,
     load: &BikeLoad,
-    rear_step: &RearFitStep,
+    rear: RearJointSettings,
     hands: HandRelation,
     bar_heading: Heading<World>,
     spacer_step: Mm,
 ) -> Result<Vec<FitSetup>, BikeError> {
     validate_dynamic_load(load)?;
-    if rear_step.placed_brp.load_state() != LoadState::Dynamic {
-        return Err(BikeError::LoadStateMismatch {
-            expected: LoadState::Dynamic,
-            actual: rear_step.placed_brp.load_state(),
-        });
-    }
     validate_spacer_step(spacer_step)?;
     if let HandRelation::CoupledToBrp { distance, .. } = hands
         && distance < Mm::ZERO
@@ -783,13 +798,13 @@ pub fn fit_cockpit(
     }
 
     let topology = discover_tree_topology(tree)?;
-    let rear = topology.rear.as_ref().ok_or_else(|| {
+    let rear_joints = topology.rear.as_ref().ok_or_else(|| {
         BikeError::InvalidInput("tree is missing rear saddle/seatpost fit joints".into())
     })?;
     let front = topology.front.as_ref().ok_or_else(|| {
         BikeError::InvalidInput("tree is missing front cockpit fit joints".into())
     })?;
-    let checked_bb = validate_bb_angle(topology.bottom_bracket.as_ref(), rear_step.bb_angle)?;
+    let checked_bb = validate_bb_angle(topology.bottom_bracket.as_ref(), rear.bb_angle)?;
 
     let bar_clamp = solve_bar_clamp(tree, &topology, load, bar_heading, checked_bb)?;
     let last_spacer_idx =
@@ -797,17 +812,14 @@ pub fn fit_cockpit(
 
     let base_cfg = build_tree_configuration(
         &topology,
-        Some((
-            rear_step.seat_insertion,
-            rear_step.saddle_tilt,
-            rear_step.rail_offset,
-        )),
+        Some((rear.seat_insertion, rear.saddle_tilt, rear.rail_offset)),
         Some((front.stem_spacers.min, bar_clamp)),
         checked_bb,
     )?;
     let base_ground = place_on_ground(tree, &base_cfg, load)?;
     let frame = fit_frame(&base_ground)?;
-    let placed_brp = base_ground.feature_point(&rear.brp_link, FeatureName::Brp)?;
+    let placed_brp = base_ground.feature_point(&rear_joints.brp_link, FeatureName::Brp)?;
+    let placed_brp_offset = frame.offset_to(placed_brp)?.vector();
     let base_grip = base_ground
         .feature_point(&front.hand_grip_link, FeatureName::HandGrip)?
         .point();
@@ -824,13 +836,13 @@ pub fn fit_cockpit(
         HandRelation::CoupledToBrp {
             distance,
             elevation_angle,
-        } => rear_step.placed_brp_offset + Vector::along(Heading::new(elevation_angle), distance),
+        } => placed_brp_offset + Vector::along(Heading::new(elevation_angle), distance),
         HandRelation::FixedHands { grip_offset } => grip_offset,
     };
 
     let rail_margin = (
-        rear_step.rail_offset.checked_sub(rear.rail_offset.min)?,
-        rear.rail_offset.max.checked_sub(rear_step.rail_offset)?,
+        rear.rail_offset.checked_sub(rear_joints.rail_offset.min)?,
+        rear_joints.rail_offset.max.checked_sub(rear.rail_offset)?,
     );
 
     let mut setups = Vec::with_capacity(last_spacer_idx + 1);
@@ -848,26 +860,22 @@ pub fn fit_cockpit(
         let grip_error = placed_grip_offset - target_grip_offset;
         let cfg = build_tree_configuration(
             &topology,
-            Some((
-                rear_step.seat_insertion,
-                rear_step.saddle_tilt,
-                rear_step.rail_offset,
-            )),
+            Some((rear.seat_insertion, rear.saddle_tilt, rear.rail_offset)),
             Some((spacers, bar_clamp)),
             checked_bb,
         )?;
         let mut joint_margins = vec![
             distance_margin(
-                &rear.seat_insertion.name,
-                rear_step.seat_insertion,
-                rear.seat_insertion.min,
-                rear.seat_insertion.max,
+                &rear_joints.seat_insertion.name,
+                rear.seat_insertion,
+                rear_joints.seat_insertion.min,
+                rear_joints.seat_insertion.max,
             )?,
             distance_margin(
-                &rear.rail_offset.name,
-                rear_step.rail_offset,
-                rear.rail_offset.min,
-                rear.rail_offset.max,
+                &rear_joints.rail_offset.name,
+                rear.rail_offset,
+                rear_joints.rail_offset.min,
+                rear_joints.rail_offset.max,
             )?,
             distance_margin(
                 &front.stem_spacers.name,
@@ -876,7 +884,7 @@ pub fn fit_cockpit(
                 front.stem_spacers.max,
             )?,
         ];
-        if let Some(m) = optional_angle_margin(&rear.saddle_tilt, rear_step.saddle_tilt)? {
+        if let Some(m) = optional_angle_margin(&rear_joints.saddle_tilt, rear.saddle_tilt)? {
             joint_margins.push(m);
         }
         if let Some(m) = optional_angle_margin(&front.bar_clamp, bar_clamp)? {
@@ -892,8 +900,8 @@ pub fn fit_cockpit(
             configuration: cfg,
             measurements: SetupMeasurements {
                 joint_margins,
-                seat_insertion: rear_step.seat_insertion,
-                rail_offset: rear_step.rail_offset,
+                seat_insertion: rear.seat_insertion,
+                rail_offset: rear.rail_offset,
                 stem_spacers: spacers,
                 rail_margin,
                 bb_spindle_height,
@@ -953,7 +961,7 @@ pub fn fit(
                 setups.extend(fit_cockpit(
                     tree,
                     load,
-                    step,
+                    step.joint_settings(),
                     goals.target.hands,
                     goals.bar_heading,
                     goals.spacer_step,
@@ -970,7 +978,7 @@ pub fn fit(
                 for setup in fit_cockpit(
                     tree,
                     load,
-                    &clamped.step,
+                    clamped.step.joint_settings(),
                     goals.target.hands,
                     goals.bar_heading,
                     goals.spacer_step,
@@ -1623,7 +1631,7 @@ mod tests {
                 fit_cockpit(
                     &full.tree,
                     &full.dynamic_load,
-                    rs,
+                    rs.joint_settings(),
                     hands,
                     bar_heading,
                     spacer_step,
@@ -1665,7 +1673,7 @@ mod tests {
             fit_cockpit(
                 &rear.tree,
                 &rear.dynamic_load,
-                &rear_steps[0],
+                rear_steps[0].joint_settings(),
                 hands,
                 bar_heading,
                 spacer_step,
@@ -1837,5 +1845,216 @@ mod tests {
             assert!((direct_h.value() - s.measurements.bb_spindle_height.value()).abs() < 1e-10);
         }
         assert_eq!(unique_bb.len(), 4);
+    }
+
+    #[test]
+    fn fit_cockpit_handles_rear_limit_and_anchors_coupled_hands_to_placed_brp() {
+        let bike = assemble_test_bike(BottomBracketSpec::concentric());
+        let para =
+            BrpParallelogram::from_tree(&bike.tree, &bike.dynamic_load, Deg::from_const(5.0), None)
+                .unwrap();
+        let target_height = Mm::from_const(740.0);
+        let BrpArcReach::InRange { max_brp_angle, .. } = para.intersect_height(target_height)
+        else {
+            panic!("expected height in range");
+        };
+        let target_brp =
+            BrpPosture::new(target_height, max_brp_angle.shift(Deg::from_const(3.0))).unwrap();
+        let rear_goals = RearFitGoals {
+            load_state: LoadState::Dynamic,
+            target_brp,
+            rail_pitch: Deg::from_const(5.0),
+            eccentric_bb_step: None,
+        };
+        let RearFitOutcome::RearLimit { clamped_steps, .. } =
+            fit_rear(&bike.tree, &bike.dynamic_load, &rear_goals).unwrap()
+        else {
+            panic!("expected RearLimit from fit_rear");
+        };
+        assert_eq!(clamped_steps.len(), 1);
+        let clamped_step = &clamped_steps[0].step;
+
+        let distance = Mm::from_const(640.0);
+        let elevation_angle = Deg::from_const(2.5);
+        let hands = HandRelation::CoupledToBrp {
+            distance,
+            elevation_angle,
+        };
+        let bar_heading = Heading::new(Deg::ZERO);
+        let spacer_step = Mm::from_const(10.0);
+        let setups = fit_cockpit(
+            &bike.tree,
+            &bike.dynamic_load,
+            clamped_step.joint_settings(),
+            hands,
+            bar_heading,
+            spacer_step,
+        )
+        .unwrap();
+        assert_eq!(setups.len(), 4);
+
+        let hand_offset = Vector::along(Heading::new(elevation_angle), distance);
+        let unreachable_target_brp_offset = target_brp.offset();
+        for setup in &setups {
+            let direct =
+                place_on_ground(&bike.tree, &setup.configuration, &bike.dynamic_load).unwrap();
+            let frame = fit_frame(&direct).unwrap();
+            let placed_brp_offset = frame
+                .offset_to(setup.measurements.placed_brp)
+                .unwrap()
+                .vector();
+            let placed_grip_offset = frame
+                .offset_to(setup.measurements.placed_grip)
+                .unwrap()
+                .vector();
+            assert!(
+                (placed_brp_offset - clamped_step.placed_brp_offset)
+                    .norm()
+                    .value()
+                    < 1e-12
+            );
+            assert!(
+                (placed_brp_offset - unreachable_target_brp_offset)
+                    .norm()
+                    .value()
+                    > 1.0
+            );
+            let effective_target_grip = placed_grip_offset - setup.measurements.grip_error;
+            let expected_target_grip = placed_brp_offset + hand_offset;
+            assert!(
+                (effective_target_grip - expected_target_grip)
+                    .norm()
+                    .value()
+                    < 1e-12
+            );
+        }
+
+        let fixed_grip = Vector::new(Mm::from_const(445.0), Mm::from_const(745.0));
+        let fixed_setups = fit_cockpit(
+            &bike.tree,
+            &bike.dynamic_load,
+            clamped_step.joint_settings(),
+            HandRelation::FixedHands {
+                grip_offset: fixed_grip,
+            },
+            bar_heading,
+            spacer_step,
+        )
+        .unwrap();
+        for setup in &fixed_setups {
+            let direct =
+                place_on_ground(&bike.tree, &setup.configuration, &bike.dynamic_load).unwrap();
+            let frame = fit_frame(&direct).unwrap();
+            let placed_grip_offset = frame
+                .offset_to(setup.measurements.placed_grip)
+                .unwrap()
+                .vector();
+            let effective_target_grip = placed_grip_offset - setup.measurements.grip_error;
+            assert!((effective_target_grip - fixed_grip).norm().value() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn fit_cockpit_rejects_invalid_load_hands_and_bb_angle() {
+        let conc = assemble_test_bike(BottomBracketSpec::concentric());
+        let conc_para =
+            BrpParallelogram::from_tree(&conc.tree, &conc.dynamic_load, Deg::from_const(5.0), None)
+                .unwrap();
+        let c = conc_para.corners();
+        let center_brp = (c[0] + c[1] + c[2] + c[3]).scale(0.25);
+        let rear_goals = RearFitGoals {
+            load_state: LoadState::Dynamic,
+            target_brp: BrpPosture::new(
+                center_brp.norm(),
+                BrpAngle::from_ccw_heading(center_brp.heading().unwrap().deg()),
+            )
+            .unwrap(),
+            rail_pitch: Deg::from_const(5.0),
+            eccentric_bb_step: None,
+        };
+        let RearFitOutcome::Reachable { steps: conc_steps } =
+            fit_rear(&conc.tree, &conc.dynamic_load, &rear_goals).unwrap()
+        else {
+            panic!("expected Reachable concentric rear fit");
+        };
+        let conc_rear = conc_steps[0].joint_settings();
+        let valid_hands = HandRelation::CoupledToBrp {
+            distance: Mm::from_const(640.0),
+            elevation_angle: Deg::ZERO,
+        };
+        let bar_heading = Heading::new(Deg::ZERO);
+        let spacer_step = Mm::from_const(10.0);
+
+        assert_eq!(
+            fit_cockpit(
+                &conc.tree,
+                &BikeLoad::Static,
+                conc_rear,
+                valid_hands,
+                bar_heading,
+                spacer_step,
+            )
+            .unwrap_err(),
+            BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: LoadState::Static,
+            }
+        );
+
+        assert!(matches!(
+            fit_cockpit(
+                &conc.tree,
+                &conc.dynamic_load,
+                conc_rear,
+                HandRelation::CoupledToBrp {
+                    distance: Mm::from_const(-1.0),
+                    elevation_angle: Deg::ZERO,
+                },
+                bar_heading,
+                spacer_step,
+            )
+            .unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("distance")
+        ));
+
+        assert!(matches!(
+            fit_cockpit(
+                &conc.tree,
+                &conc.dynamic_load,
+                RearJointSettings {
+                    bb_angle: Some(Deg::ZERO),
+                    ..conc_rear
+                },
+                valid_hands,
+                bar_heading,
+                spacer_step,
+            )
+            .unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("bb_angle")
+        ));
+
+        let ebb = assemble_test_bike(
+            BottomBracketSpec::eccentric(
+                Mm::from_const(8.0),
+                Deg::from_const(-60.0),
+                Deg::from_const(60.0),
+            )
+            .unwrap(),
+        );
+        assert!(matches!(
+            fit_cockpit(
+                &ebb.tree,
+                &ebb.dynamic_load,
+                RearJointSettings {
+                    bb_angle: None,
+                    ..conc_rear
+                },
+                valid_hands,
+                bar_heading,
+                spacer_step,
+            )
+            .unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("bb_angle")
+        ));
     }
 }
