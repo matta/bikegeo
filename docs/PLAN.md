@@ -1,6 +1,6 @@
 # v2 Schema, Query, and CLI Plan
 
-This plan replaces P3 of the `v2-fit-lab-prep` sequence in [V2_CHARTER.md](V2_CHARTER.md) section 7. P1, P2, and P4 stand as written there. It turns Matt's `v2/sketch/bikegeo-schema` sketch into versioned JSON documents for catalog items, builds, queries, and results, read and written by a schema crate, run by a library crate, and driven by a thin CLI that replaces today's ad hoc `bikegeo-cli` flags and the fit-lab subcommands. The v1 Go CLI stays as the reference oracle.
+This plan replaces P3 of the `v2-fit-lab-prep` sequence in [V2_CHARTER.md](V2_CHARTER.md) section 7. P1, P2, and P4 stand as written there. It grew out of a schema sketch of Matt's and defines versioned JSON documents for catalog items, builds, queries, and results, read and written by a schema crate, run by a library crate, and driven by a thin CLI that replaces today's ad hoc `bikegeo-cli` flags and the fit-lab subcommands. The v1 Go CLI stays as the reference oracle.
 
 Design is settled one question at a time with Matt in conversation. Sections below say whether each point is decided, open, or deferred.
 
@@ -74,7 +74,7 @@ Design is settled one question at a time with Matt in conversation. Sections bel
 
 ### Interface standards
 
-- **Closed enums in the schema crate; rules in core code.** No interface registry document, and the sketch's `interface.json` goes: the rules are facts from published standards, a handful of cases tests already check, and a data table would be one more input that must agree with the code. Revisit when BB shell, axle, or brake interfaces arrive.
+- **Closed enums in the schema crate; rules in core code.** No interface registry document (a stored list of interface ids, each naming the ids it accepts): the rules are facts from published standards, a handful of cases tests already check, and a data table would be one more input that must agree with the code. Revisit when BB shell, axle, or brake interfaces arrive.
 - **Spelling:** lower snake case, family first, each value with an explicit `rename`.
   - **Bore:** `pressed_34`, `pressed_44`, `pressed_56`, `integrated_42`, `integrated_52`.
   - **Lower cup (SHIS codes):** `ec34`, `ec44`, `zs44`, `zs56`, `is42`, `is52`.
@@ -91,11 +91,11 @@ A part's `spec` holds only physical facts about that part, as quoted. Rider and 
   - **Each size:** `label`, `chart`, and required `min_post_insertion_mm` and `max_post_insertion_mm`. When a maker does not publish one, ingestion writes it with `assumed` provenance: 0 for the minimum, seat tube length less a 20 mm cushion for the maximum.
   - **`chart`:** `reach` (`{"type": "reach", "reach_mm"}` or `{"type": "effective_top_tube", "effective_top_tube_mm"}`), `stack_mm`, `head_tube_angle_deg`, `seat_tube_angle_deg`, `head_tube_length_mm`, `seat_tube` (`{"type": "length", "length_mm"}` or `{"type": "center_to_center", "center_to_center_mm", "top_offset_mm"}`), `bb_drop_mm`, `chainstay_mm`.
   - **Flip chips:** each position is its own frame item. `otso-fenrir-stainless-rear` stays as v1 and v2 have it, because it is the frame Matt's survey measured, with its derived chart cited to `otso-fenrir-rear-chip`.
-  - **Left out:** an embedded default cup, BB insert, chip deltas, and the sketch's `interfaces` block.
+  - **Left out:** an embedded default cup, BB insert, chip deltas, and a block of interface ids for headset, BB, rear axle, brake, seatpost, and wheels (see Deferred).
 - **`fork`:** `axle_to_crown_mm` (unloaded, which is fully extended for a suspension fork), `offset_mm`, `steerer`, and `suspension: {"travel_mm"}` present only on a suspension fork. Sag percent is a query setting. A travel setting is its own item: SID D1 110 and SID D1 100.
 - **`seatpost`:** `total_length_mm`, `min_insertion_mm`, `max_insertion_mm`, `setback_mm` (unloaded), `rail_clamp_length_mm`, and `suspension: {"cradle_displacement_along_shaft_mm", "cradle_displacement_rearward_mm"}` present only on a suspension post. That displacement is a fixed static-to-dynamic step, a modeling simplification the rider does not configure. The sag step it was measured at goes in its provenance note.
 - **`saddle`:** the eight `SaddleMeasurements` fields as they are today.
-- **`stem`:** `length_mm`, `angle_deg` (signed, positive rises), `clamp_height_mm`. No flipped flag.
+- **`stem`:** `length_mm`, `angle_deg` (signed, positive rises), `clamp_height_mm`. No flipped flag: a flipped stem is the item with the negated angle, which a `stem_family` generates by listing both signs.
 - **`stem_family`:** shared `clamp_height_mm` and groups of `length_mm` with `angles_deg`. It expands into stem items with derived ids such as `stem-market/90x-6` and replaces `[[stem_groups]]`.
 - **`handlebar`:** `clamp_to_grip_mm: {x_mm, y_mm}` in the bar's own coordinates. The Persuader becomes an item computed once from the survey, citing the survey session.
 - **`lower_headset_cup`:** `standard` and `stack_mm`. There are two items, the assumed generic 12 mm EC44 and the Wolf Tooth 12.25 mm on the Fenrir.
@@ -235,7 +235,7 @@ A part's `spec` holds only physical facts about that part, as quoted. Rider and 
 - **Frame adjustments (`frame@2`):** flip chips and other adjustments as a per-size, settings-tagged `charts` list, with sag in `chart_basis`. The motivating case is a full-suspension bike with chips, such as the Santa Cruz Tallboy. Fork travel spacers belong to the same design.
 - **Parametric slots and `needs`:** design optimization in layer 3, looping through layer-1 parameters.
 - **Interfaces and catalog breadth:** BB shell, axle, brake, and wheel-size interfaces, tire clearance, `weight_g`, free-form attributes, hoods/drops/tops grip positions, bar width, steerer cut length, and seatpost shims.
-- **Frame fork limits:** the sketch's `OutOfRange` incompatibility reason.
+- **Frame fork limits:** a frame's allowed fork axle-to-crown and offset ranges, and an `incompatible` entry when a fork falls outside them.
 - **Dominance:** statewise dominance as a kind of order.
 - **Pinning shorthand:** sugar for pinning one frame size.
 
@@ -246,7 +246,7 @@ A part's `spec` holds only physical facts about that part, as quoted. Rider and 
 1. Design questions settled with Matt (2026-12-10).
 2. P1 and P2 as the charter states, plus the layer-2 changes in section 1.
 3. Rename the existing crates (no behavior change) and add the no-prefix rule to `v2/AGENTS.md` following [UPDATING_AGENTS.md](UPDATING_AGENTS.md).
-4. Promote the schema crate to `v2/crates/schema`, with signatures proposed first, strict round-trip and negative fixture tests checked by reason, and JSON Schema export.
+4. Write the `schema` crate at `v2/crates/schema` from this plan, with signatures proposed first, strict round-trip and negative fixture tests checked by reason, and JSON Schema export.
 5. Load the catalog through the schema in `data`, with oracle parity unchanged.
 6. The `api` crate and the thin CLI replace `evaluate`, `render`, and the `lab.rs` subcommands.
 7. P4: port the fit-lab notebook onto query documents.
