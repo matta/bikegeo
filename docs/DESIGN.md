@@ -21,7 +21,7 @@ What `bikegeo` deliberately does not do:
 - **No MCP server:** agents read/edit TOML scenario files and run the `bikegeo` CLI.
 - **No chart-solver UI:** finding a chart's basis is an ingestion task for temporary tests, not a page.
 - **Overlays, not multi-pane window managers:** `v2` renders multi-bike and multi-scenario 1:1 SVG overlays and delta summaries directly; open separate browser tabs rather than building a multi-pane split-screen UI.
-- **No `marimo` or external frontend protocol:** interactive visual exploration uses `v2`'s in-process localhost HTMX workbench (`bikegeo serve`), with flat JSONL/CSV export (`bikegeo export`) as a one-way escape hatch for notebooks.
+- **No `marimo` or external frontend protocol:** interactive visual exploration uses `v2`'s in-process localhost HTMX workbench (`bikegeo serve`), with the CLI's JSON reports as the one-way escape hatch for notebooks.
 
 ---
 
