@@ -2,26 +2,26 @@
 
 use std::path::Path;
 
-use bikegeo_core::{
+use bike::{
     BikeLoad, BikeOverlayEntry, BikeParts, BrpParallelogram, CockpitReach, ExplodeOptions,
     FeatureName, FitGoals, FitOutcome, FitTargetOverlay, LayerStyle, LoadState, OverlayAlignment,
     Point, assemble_bike, assembled_view, bike_sketches, compare_bikes_view,
     eccentric_bb_range_overlay, exploded_view, fit, static_dynamic_overlay, subtree_view,
 };
-use bikegeo_core::{
+use bike::{
     BottomBracketSetting, FitEnvelopeOverlay, ForkReference, FrameEnvelope, SagCurve,
     SagSensitivity, TrialLandmark, fit_envelope_overlay_view, sag_sensitivity_plot,
 };
-use bikegeo_core::{
+use bike::{
     BottomBracketSpec, Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec,
     bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
     saddle_features, saddle_sketch, seatpost_clamp_head_features, seatpost_clamp_head_sketch,
     seatpost_cradle_features, seatpost_cradle_sketch, seatpost_features, seatpost_shaft_features,
     seatpost_shaft_sketch, stem_features, upper_headset_features, wheel_features,
 };
-use bikegeo_core::{Configuration, JointValue, LinkSketches, Load, place};
-use bikegeo_core::{Connection, FeatureAttachment, PartLink, build_bike_tree, place_on_ground};
-use bikegeo_core::{Deg, Mm};
+use bike::{Configuration, JointValue, LinkSketches, Load, place};
+use bike::{Connection, FeatureAttachment, PartLink, build_bike_tree, place_on_ground};
+use bike::{Deg, Mm};
 use bikegeo_data::{Catalog, RiderFit};
 use bikegeo_svg::{
     LayoutTier, render_feature_view_with_layout, render_ground_placement_with_layout,
@@ -878,7 +878,7 @@ fn fenrir_suspension_bike_parts(catalog: &Catalog, rider_fit: &RiderFit) -> Bike
 fn fitted_fenrir_configuration(
     catalog: &Catalog,
     rider_fit: &RiderFit,
-    assembled: &bikegeo_core::AssembledBike,
+    assembled: &bike::AssembledBike,
 ) -> Configuration {
     let session = rider_fit.resolve_survey_session(catalog).unwrap();
     let goals = FitGoals {
@@ -1159,7 +1159,7 @@ fn eccentric_bb_range_overlay_snapshot() {
 
     let mut config_entries = Vec::new();
     for joint in assembled.tree.joints() {
-        if joint.role() != Some(bikegeo_core::JointRole::Active) {
+        if joint.role() != Some(bike::JointRole::Active) {
             continue;
         }
         let val = match joint.name() {

@@ -1,7 +1,7 @@
 //! Central typography tokens, stroke/fill design tokens, and semantic role
 //! resolution shared across label layout, drawables, and SVG emission.
 
-use bikegeo_core::{LayerStyle, StyleRole};
+use bike::{LayerStyle, StyleRole};
 
 use crate::colors::{self, palette_color};
 

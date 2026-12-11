@@ -1,6 +1,6 @@
 //! Generic 2D world-space [`Scene`] SVG renderer with automated label placement.
 
-use bikegeo_core::{LayerStyle, Mm, Point, Scene, SceneInset, SceneLayer, Shape, StyleRole, World};
+use bike::{LayerStyle, Mm, Point, Scene, SceneInset, SceneLayer, Shape, StyleRole, World};
 
 use crate::box_layout::{
     ColumnLegendLayout, DEFAULT_CANVAS_MARGIN, Edges, FlowLegendLayout, HeaderSpec,
@@ -950,7 +950,7 @@ fn emit_inset_scene(plan: &InsetScenePlan<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bikegeo_core::{Deg, SceneLabel, SceneLayer};
+    use bike::{Deg, SceneLabel, SceneLayer};
 
     #[test]
     fn plan_scene_handles_empty_scene_and_all_shape_variants() {
@@ -1213,7 +1213,7 @@ mod tests {
             ],
         );
         scene.view_bounds = Some(
-            bikegeo_core::WorldBounds::new(
+            bike::WorldBounds::new(
                 Point::new(Mm::from_const(-500.0), Mm::from_const(-50.0)),
                 Point::new(Mm::from_const(700.0), Mm::from_const(850.0)),
             )
@@ -1221,7 +1221,7 @@ mod tests {
         );
         scene.inset = Some(SceneInset {
             title: "Zoomed Detail".into(),
-            bounds: bikegeo_core::WorldBounds::new(
+            bounds: bike::WorldBounds::new(
                 Point::new(Mm::from_const(-250.0), Mm::from_const(690.0)),
                 Point::new(Mm::from_const(-170.0), Mm::from_const(750.0)),
             )
@@ -1316,7 +1316,7 @@ mod tests {
             }],
         );
         scene.view_bounds = Some(
-            bikegeo_core::WorldBounds::new(
+            bike::WorldBounds::new(
                 Point::new(Mm::from_const(-400.0), Mm::from_const(-50.0)),
                 Point::new(Mm::from_const(600.0), Mm::from_const(850.0)),
             )
@@ -1324,7 +1324,7 @@ mod tests {
         );
         scene.inset = Some(SceneInset {
             title: "Zoom".into(),
-            bounds: bikegeo_core::WorldBounds::new(
+            bounds: bike::WorldBounds::new(
                 Point::new(Mm::from_const(-230.0), Mm::from_const(700.0)),
                 Point::new(Mm::from_const(-180.0), Mm::from_const(740.0)),
             )
@@ -1398,7 +1398,7 @@ mod tests {
             }],
         );
         scene.view_bounds = Some(
-            bikegeo_core::WorldBounds::new(
+            bike::WorldBounds::new(
                 Point::new(Mm::from_const(-400.0), Mm::from_const(-50.0)),
                 Point::new(Mm::from_const(600.0), Mm::from_const(850.0)),
             )
@@ -1406,7 +1406,7 @@ mod tests {
         );
         scene.inset = Some(SceneInset {
             title: "Zoom".into(),
-            bounds: bikegeo_core::WorldBounds::new(
+            bounds: bike::WorldBounds::new(
                 Point::new(Mm::from_const(-230.0), Mm::from_const(700.0)),
                 Point::new(Mm::from_const(-180.0), Mm::from_const(740.0)),
             )
@@ -1496,7 +1496,7 @@ mod tests {
         );
         scene.inset = Some(SceneInset {
             title: "Zoom".into(),
-            bounds: bikegeo_core::WorldBounds::new(
+            bounds: bike::WorldBounds::new(
                 Point::new(Mm::from_const(-240.0), Mm::from_const(690.0)),
                 Point::new(Mm::from_const(-180.0), Mm::from_const(750.0)),
             )
@@ -1549,7 +1549,7 @@ mod tests {
             }],
         );
         scene.view_bounds = Some(
-            bikegeo_core::WorldBounds::new(
+            bike::WorldBounds::new(
                 Point::new(Mm::from_const(0.0), Mm::from_const(0.0)),
                 Point::new(Mm::from_const(100.0), Mm::from_const(100.0)),
             )
@@ -1557,7 +1557,7 @@ mod tests {
         );
         scene.inset = Some(SceneInset {
             title: "Tight Inset".into(),
-            bounds: bikegeo_core::WorldBounds::new(
+            bounds: bike::WorldBounds::new(
                 Point::new(Mm::from_const(40.0), Mm::from_const(40.0)),
                 Point::new(Mm::from_const(60.0), Mm::from_const(60.0)),
             )
@@ -1635,7 +1635,7 @@ mod tests {
             }],
         );
         scene.view_bounds = Some(
-            bikegeo_core::WorldBounds::new(
+            bike::WorldBounds::new(
                 Point::new(Mm::from_const(-400.0), Mm::from_const(-50.0)),
                 Point::new(Mm::from_const(600.0), Mm::from_const(850.0)),
             )
@@ -1643,7 +1643,7 @@ mod tests {
         );
         scene.inset = Some(SceneInset {
             title: "Zoom".into(),
-            bounds: bikegeo_core::WorldBounds::new(
+            bounds: bike::WorldBounds::new(
                 Point::new(Mm::from_const(-230.0), Mm::from_const(700.0)),
                 Point::new(Mm::from_const(-180.0), Mm::from_const(740.0)),
             )
@@ -1704,7 +1704,7 @@ mod tests {
             }],
         );
         scene.view_bounds = Some(
-            bikegeo_core::WorldBounds::new(
+            bike::WorldBounds::new(
                 Point::new(Mm::from_const(1e308), Mm::from_const(1e308)),
                 Point::new(Mm::from_const(1.5e308), Mm::from_const(1.5e308)),
             )

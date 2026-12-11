@@ -1,7 +1,7 @@
 //! Shared SVG viewport projection, axis range types, tick formatting,
 //! label annotation drawing, and badge Key emission across diagram types.
 
-use bikegeo_core::{PlotPoint, Point, World};
+use bike::{PlotPoint, Point, World};
 
 use crate::colors;
 use crate::label_layout::{LayoutResult, LayoutTier, PxPoint, PxRect, Tier1Content};

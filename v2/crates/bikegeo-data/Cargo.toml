@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-bikegeo-core = { path = "../bikegeo-core" }
+bike = { path = "../bike" }
 serde.workspace = true
 thiserror.workspace = true
 toml.workspace = true

@@ -6,7 +6,7 @@
 //! - an inline table overriding its provenance with `source = "..."`,
 //!   `sources = ["...", ...]`, or `assumed = true` plus a required `note`.
 //!
-//! `bikegeo-data` resolves each field into a plain number for `bikegeo-core`
+//! `bikegeo-data` resolves each field into a plain number for `bike`
 //! alongside an out-of-band [`InputProvenance`] record for auditing.
 
 #![expect(

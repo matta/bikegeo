@@ -5,7 +5,7 @@ edition.workspace = true
 
 [dependencies]
 analysis = { path = "../analysis" }
-bikegeo-core = { path = "../bikegeo-core" }
+bike = { path = "../bike" }
 bikegeo-data = { path = "../bikegeo-data" }
 bikegeo-svg = { path = "../bikegeo-svg" }
 serde.workspace = true

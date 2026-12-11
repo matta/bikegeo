@@ -1,6 +1,6 @@
 //! Part-local feature view and tree/ground frame placement SVG renderers.
 
-use bikegeo_core::{
+use bike::{
     FeatureKind, Features, GroundPlacement, Mm, PartLocal, Placement, Point, Transform, Tree,
 };
 

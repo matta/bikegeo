@@ -1,4 +1,4 @@
-//! Deterministic, zero-dependency SVG renderer for `bikegeo-core` scene primitives.
+//! Deterministic, zero-dependency SVG renderer for `bike` scene primitives.
 
 pub mod colors;
 pub mod label_layout;

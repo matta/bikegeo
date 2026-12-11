@@ -3,14 +3,14 @@
 
 mod common;
 
-use bikegeo_core::Steerer;
-use bikegeo_core::{BikeError, Heading, KinematicsError, LoadState, Point, Vector};
-use bikegeo_core::{
+use bike::Steerer;
+use bike::{BikeError, Heading, KinematicsError, LoadState, Point, Vector};
+use bike::{
     BikeLoad, BikeParts, Connection, FeatureAttachment, PartLink, PlacedPoint, PlacedVector,
     assemble_bike, build_bike_tree, feature_frame_name, fit_frame, handling_metrics,
     place_on_ground, transfer, transfer_vector,
 };
-use bikegeo_core::{
+use bike::{
     BottomBracketSpec, Fork, ForkSpec, Frame, FrameSpec, Handlebar, HandlebarSpec, PartLocal,
     SagPct, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, bottom_bracket_features,
     fork_crown_features, fork_features, fork_lowers_features, frame_features, handlebar_features,
@@ -18,9 +18,9 @@ use bikegeo_core::{
     seatpost_features, seatpost_shaft_features, stem_features, upper_headset_features,
     wheel_features,
 };
-use bikegeo_core::{Configuration, JointValue, Load, Tree, place};
-use bikegeo_core::{Deg, Mm};
-use bikegeo_core::{FeatureKind, FeatureName};
+use bike::{Configuration, JointValue, Load, Tree, place};
+use bike::{Deg, Mm};
+use bike::{FeatureKind, FeatureName};
 
 fn assert_point_near<Space>(actual: Point<Space>, expected: Point<Space>) {
     let horizontal_error = actual.x().value() - expected.x().value();
@@ -35,7 +35,7 @@ fn assert_point_near<Space>(actual: Point<Space>, expected: Point<Space>) {
     );
 }
 
-fn test_frame(chart: bikegeo_core::FrameChart) -> Frame {
+fn test_frame(chart: bike::FrameChart) -> Frame {
     Frame::from_spec(FrameSpec::new(chart).unwrap())
 }
 
@@ -50,7 +50,7 @@ fn lower_cup_and_fork_placement_follow_steering_axis() {
     )
     .expect("fork spec is valid");
 
-    let frame_features = bikegeo_core::frame_features(&frame.spec());
+    let frame_features = bike::frame_features(&frame.spec());
     let cup_features = lower_cup_features(&cup.spec());
     let fork_features = fork_features(&fork_spec);
 
@@ -454,7 +454,7 @@ fn rejects_a_radius_difference_beyond_the_hub_separation() {
     let (tree, _, _) = wheeled_frameset(Mm::from_const(350.0), Mm::from_const(2000.0));
     assert!(matches!(
         place_on_ground(&tree, &Configuration::default(), &BikeLoad::Static),
-        Err(bikegeo_core::BikeError::InvalidInput(_))
+        Err(bike::BikeError::InvalidInput(_))
     ));
 }
 
@@ -475,7 +475,7 @@ fn seatpost_insertion_intersects_frame_and_post_limits_and_slides_along_seat_axi
     )
     .expect("post is valid");
 
-    let frame_f = bikegeo_core::frame_features(&frame.spec());
+    let frame_f = bike::frame_features(&frame.spec());
     let post_features = seatpost_features(&post.spec());
     let tree = build_bike_tree(
         vec![

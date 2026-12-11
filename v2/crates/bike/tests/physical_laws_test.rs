@@ -7,7 +7,7 @@ use proptest::prelude::*;
 
 mod common;
 
-use bikegeo_core::{
+use bike::{
     BikeLoad, BikeParts, BottomBracketSpec, BrpAngle, BrpParallelogram, BrpPosture, CockpitReach,
     Configuration, Connection, Deg, Feature, FeatureAttachment, FeatureKind, FeatureName, Features,
     FitGoals, FitOutcome, FitTarget, ForkSpec, FrameChart, FrameSpec, GripOval, HandRelation,
@@ -435,17 +435,17 @@ proptest! {
         spacer_idx in 0_u32..=6_u32,
     ) {
         let frame = FrameSpec::new(FrameChart {
-            reach: bikegeo_core::ReachDimension::Reach(Mm::from_const(430.0)),
+            reach: bike::ReachDimension::Reach(Mm::from_const(430.0)),
             stack: Mm::from_const(635.0),
             head_tube_angle: Deg::from_const(68.0),
             seat_tube_angle: Deg::from_const(74.0),
             head_tube_length: Mm::from_const(120.0),
-            seat_tube: bikegeo_core::SeatTubeDimension::Length(Mm::from_const(490.0)),
+            seat_tube: bike::SeatTubeDimension::Length(Mm::from_const(490.0)),
             bb_drop: Mm::from_const(70.0),
             chainstay: Mm::from_const(445.0),
-            lower_bore: bikegeo_core::LowerBore::Pressed44,
-            default_lower_cup: bikegeo_core::LowerCupSpec::new(
-                bikegeo_core::LowerCupStandard::Ec44,
+            lower_bore: bike::LowerBore::Pressed44,
+            default_lower_cup: bike::LowerCupSpec::new(
+                bike::LowerCupStandard::Ec44,
                 Mm::from_const(12.0),
             ).unwrap(),
             max_post_insertion: Some(Mm::from_const(290.0)),
@@ -584,7 +584,7 @@ proptest! {
                         )
                         .unwrap();
                     prop_assert!((r_check - a.measurements.grip_oval_r).abs() < 1e-8);
-                    prop_assert!(r_check <= 1.0 + bikegeo_core::FIT_OVAL_TOLERANCE);
+                    prop_assert!(r_check <= 1.0 + bike::FIT_OVAL_TOLERANCE);
                     let spindle_h = rebuilt_datum.spindle().point().y().value()
                         - rebuilt.rear_tire_contact().point().y().value();
                     prop_assert!((spindle_h - a.measurements.bb_spindle_height.value()).abs() < 1e-8);

@@ -1,5 +1,5 @@
 [package]
-name = "bikegeo-core"
+name = "bike"
 version.workspace = true
 edition.workspace = true
 

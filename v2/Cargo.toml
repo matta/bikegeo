@@ -1,7 +1,7 @@
 [workspace]
 members = [
     "crates/kinematics",
-    "crates/bikegeo-core",
+    "crates/bike",
     "crates/analysis",
     "crates/bikegeo-data",
     "crates/bikegeo-svg",

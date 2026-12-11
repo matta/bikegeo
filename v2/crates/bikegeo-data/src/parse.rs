@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use bikegeo_core::{LowerBore, LowerCupStandard, Steerer};
+use bike::{LowerBore, LowerCupStandard, Steerer};
 use serde::Deserialize;
 
 use crate::error::DataError;

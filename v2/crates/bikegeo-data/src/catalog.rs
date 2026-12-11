@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use bikegeo_core::{Deg, Mm, SagPct};
-use bikegeo_core::{
+use bike::{Deg, Mm, SagPct};
+use bike::{
     Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCupSpec, ReachDimension, Saddle,
     SaddleMeasurements, SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSpec, Stem, StemSpec,
 };

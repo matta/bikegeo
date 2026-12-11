@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use bikegeo_core::{BikeError, KinematicsError};
+use bike::{BikeError, KinematicsError};
 use thiserror::Error;
 
 /// Typed errors for loading and validating TOML catalog and rider-fit files.

@@ -1,6 +1,6 @@
 //! Generic independent-axis XY [`Plot`] SVG renderer with automated label placement.
 
-use bikegeo_core::{Plot, PlotShape, StyleRole};
+use bike::{Plot, PlotShape, StyleRole};
 
 use crate::box_layout::{
     DEFAULT_CANVAS_MARGIN, FlowLegendLayout, HeaderSpec, LegendEntry, LegendSwatch, PanelLayout,
@@ -124,7 +124,7 @@ fn plot_annotations(
 ) -> Vec<Annotation> {
     let center = vp.rect().center();
     let in_bounds =
-        |pt: bikegeo_core::PlotPoint| cull_bounds.is_none_or(|cull| cull.contains(pt.x(), pt.y()));
+        |pt: bike::PlotPoint| cull_bounds.is_none_or(|cull| cull.contains(pt.x(), pt.y()));
     let mut annotations = Vec::new();
     for layer in &plot.layers {
         for shape in &layer.shapes {
@@ -370,7 +370,7 @@ fn emit_plot(plan: &PlotPlan<'_>) -> String {
 mod tests {
     use super::*;
     use crate::label_layout::LayoutTier;
-    use bikegeo_core::{LayerStyle, PlotAxisSpec, PlotLabel, PlotLayer, PlotPoint};
+    use bike::{LayerStyle, PlotAxisSpec, PlotLabel, PlotLayer, PlotPoint};
 
     #[test]
     fn plan_plot_handles_empty_plot_and_all_primitives() {
@@ -635,7 +635,7 @@ mod tests {
 
     #[test]
     fn plan_plot_handles_narrow_sag_sensitivity_without_degrading() {
-        use bikegeo_core::{
+        use bike::{
             BrpAngle, LoadState, Mm, SagCurve, SagSample, SagSensitivity, sag_sensitivity_plot,
         };
         let sag = SagSensitivity {

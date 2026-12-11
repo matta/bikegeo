@@ -1,6 +1,6 @@
 //! Layer-3 rider preference ranking, fit-family aggregation, and neighborhood coverage.
 //!
-//! Operates strictly above [`bikegeo_core`] (Layer 2): collects all valid physical
+//! Operates strictly above [`bike`] (Layer 2): collects all valid physical
 //! setups without hiding choices inside the solver, then applies explicit rider
 //! preferences to rank or select among candidates.
 

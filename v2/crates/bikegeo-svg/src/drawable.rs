@@ -645,7 +645,7 @@ mod tests {
     #[test]
     fn zero_width_strokes_omit_both_svg_elements_and_obstacles() {
         use crate::style::{StyleContext, resolve_stroke};
-        use bikegeo_core::{LayerStyle, StyleRole};
+        use bike::{LayerStyle, StyleRole};
 
         let zero_stroke =
             resolve_stroke(StyleRole::Region, LayerStyle::solid(0), StyleContext::Plot);

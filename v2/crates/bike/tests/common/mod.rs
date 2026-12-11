@@ -1,7 +1,7 @@
 //! Shared frame and saddle builders for core integration tests.
 
-use bikegeo_core::{Deg, Mm};
-use bikegeo_core::{
+use bike::{Deg, Mm};
+use bike::{
     FrameChart, LowerBore, LowerCupSpec, LowerCupStandard, ReachDimension, Saddle,
     SaddleMeasurements, SaddleSpec, SeatTubeDimension,
 };

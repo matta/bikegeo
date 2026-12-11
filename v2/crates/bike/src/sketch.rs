@@ -16,7 +16,7 @@ use crate::units::{Deg, Mm};
 /// Semantic visual role of a sketch or scene primitive.
 ///
 /// Rendering crates map roles onto concrete stroke widths, dash patterns, and
-/// accessible colors without embedding styling choices in `bikegeo-core`.
+/// accessible colors without embedding styling choices in `bike`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum StyleRole {
     /// Main structural outline of a physical part (tubes, arms, blades).

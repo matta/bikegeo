@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use bikegeo_core::{
+use bike::{
     BikeLoad, BikeParts, BottomBracketSpec, BrpParallelogram, Configuration, Deg, FeatureKind,
     FeatureName, Fork, Frame, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState,
     Mm, Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, assemble_bike, export_urdf,
@@ -31,8 +31,8 @@ struct BuildParts {
     fork: Fork,
     post: Seatpost,
     stem: Stem,
-    saddle: bikegeo_core::Saddle,
-    handlebar: bikegeo_core::Handlebar,
+    saddle: bike::Saddle,
+    handlebar: bike::Handlebar,
     upper_stack: Mm,
     max_spacers: Mm,
     rear_wheel_radius: Mm,
@@ -46,7 +46,7 @@ struct BuildParts {
 }
 
 struct AssembledTreeInfo {
-    tree: bikegeo_core::Tree<FeatureKind>,
+    tree: bike::Tree<FeatureKind>,
     static_load: Load,
     dynamic_load: Load,
     static_passive: Vec<(&'static str, Mm)>,
@@ -198,7 +198,7 @@ fn configuration_json(
     json!(map)
 }
 
-fn joint_limits_json(tree: &bikegeo_core::Tree<FeatureKind>) -> Value {
+fn joint_limits_json(tree: &bike::Tree<FeatureKind>) -> Value {
     let mut map = BTreeMap::new();
     for joint in tree.joints() {
         let entry = match joint.motion() {
@@ -220,10 +220,7 @@ fn joint_limits_json(tree: &bikegeo_core::Tree<FeatureKind>) -> Value {
     json!(map)
 }
 
-fn base_placements_json(
-    tree: &bikegeo_core::Tree<FeatureKind>,
-    placement: &Placement,
-) -> (Value, Value) {
+fn base_placements_json(tree: &bike::Tree<FeatureKind>, placement: &Placement) -> (Value, Value) {
     let mut links = BTreeMap::new();
     let mut frames = BTreeMap::new();
     for link in tree.links() {
@@ -240,7 +237,7 @@ fn base_placements_json(
 }
 
 fn ground_placements_json(
-    tree: &bikegeo_core::Tree<FeatureKind>,
+    tree: &bike::Tree<FeatureKind>,
     ground: &GroundPlacement,
 ) -> (Value, Value) {
     let mut links = BTreeMap::new();
@@ -316,7 +313,7 @@ fn export_case(
 
 fn export_build(
     parts: &BuildParts,
-    session_brp_offset: Option<bikegeo_core::Vector<bikegeo_core::World>>,
+    session_brp_offset: Option<bike::Vector<bike::World>>,
 ) -> Value {
     let assembled = assemble_tree_info(parts);
     let tree = &assembled.tree;

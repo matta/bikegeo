@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use bikegeo_core::{
+use bike::{
     BikeError, BikeLoad, BikeParts, Deg, FeatureKind, FitGoals, FitOutcome, FitSetup, Mm, StemSpec,
     Tree, assemble_bike, fit,
 };
@@ -270,7 +270,7 @@ pub fn pick_preferred(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bikegeo_core::{
+    use bike::{
         BikeParts, BottomBracketSpec, BrpAngle, BrpPosture, FitTarget, ForkSpec, FrameChart,
         FrameSpec, GripOval, HandRelation, HandlebarSpec, Heading, LoadState, LowerBore,
         LowerCupSpec, LowerCupStandard, PartLocal, ReachDimension, SaddleMeasurements, SaddleSpec,
@@ -412,7 +412,7 @@ mod tests {
         // dynamic clamp angles) so multiple EBB angles reach the BRP and both stems pass.
         let tree_90 = options[1].tree();
         let load_90 = options[1].dynamic_load();
-        let para = bikegeo_core::BrpParallelogram::from_tree(
+        let para = bike::BrpParallelogram::from_tree(
             tree_90,
             load_90,
             Deg::from_const(5.0),
@@ -421,7 +421,7 @@ mod tests {
         .unwrap();
         let corners = para.corners();
         let brp_offset = (corners[0] + corners[1] + corners[2] + corners[3]).scale(0.25);
-        let cockpit_90 = bikegeo_core::CockpitReach::from_trees(
+        let cockpit_90 = bike::CockpitReach::from_trees(
             std::slice::from_ref(tree_90),
             load_90,
             Heading::new(Deg::ZERO),
@@ -672,7 +672,7 @@ mod tests {
         })
         .unwrap();
 
-        let para = bikegeo_core::BrpParallelogram::from_tree(
+        let para = bike::BrpParallelogram::from_tree(
             opt_15.tree(),
             opt_15.dynamic_load(),
             Deg::from_const(5.0),
@@ -731,7 +731,7 @@ mod tests {
             let direct =
                 place_on_ground(opt.tree(), &cand.setup.configuration, opt.dynamic_load()).unwrap();
             let direct_grip = direct
-                .feature_point("handlebar", bikegeo_core::FeatureName::HandGrip)
+                .feature_point("handlebar", bike::FeatureName::HandGrip)
                 .unwrap();
             assert!(
                 direct_grip

@@ -7,7 +7,7 @@ use proptest::prelude::*;
 
 mod common;
 
-use bikegeo_core::{
+use bike::{
     BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpAngle, BrpArcReach, BrpParallelogram,
     BrpPosture, CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitOutcome,
     FitTarget, ForkSpec, Frame, FrameSpec, GripOval, HandRelation, HandlebarSpec, Heading,
@@ -272,7 +272,7 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                     "step ({tree_idx}, {sp}) r={} vs brute {r}",
                     step.grip_oval_r
                 );
-                if r <= 1.0 + bikegeo_core::FIT_OVAL_TOLERANCE {
+                if r <= 1.0 + bike::FIT_OVAL_TOLERANCE {
                     brute_passing.push((tree_idx, sp, r));
                 }
             }
@@ -545,11 +545,7 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
     );
     let probe_placed = place_on_ground(tree, &probe_cfg, &dyn_load).unwrap();
     let parallel_rail_pitch = Deg::from_const(180.0)
-        .checked_sub(
-            bikegeo_core::handling_metrics(&probe_placed)
-                .unwrap()
-                .leveled_sta,
-        )
+        .checked_sub(bike::handling_metrics(&probe_placed).unwrap().leveled_sta)
         .unwrap();
     assert!(matches!(
         BrpParallelogram::from_tree(tree, &dyn_load, parallel_rail_pitch, None).unwrap_err(),
@@ -617,7 +613,7 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
     ));
 
     // Tree missing cockpit joints rejected by fit() and CockpitReach::from_trees()
-    let rear_only = bikegeo_core::assemble_rear_frameset(&bikegeo_core::RearFramesetParts {
+    let rear_only = bike::assemble_rear_frameset(&bike::RearFramesetParts {
         frame: frame.spec(),
         bottom_bracket: BottomBracketSpec::concentric(),
         lower_cup: frame.default_lower_cup().spec(),
@@ -647,10 +643,7 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
 
     // Minimal incomplete tree rejected
     let tiny = build_bike_tree(
-        vec![
-            bikegeo_core::PartLink::new("frame", bikegeo_core::frame_features(&frame.spec()))
-                .unwrap(),
-        ],
+        vec![bike::PartLink::new("frame", bike::frame_features(&frame.spec())).unwrap()],
         vec![],
     )
     .unwrap();
@@ -718,19 +711,19 @@ fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
     };
     assert!(expected_tilt.value() < -5.0 && expected_bar.value() < -5.0);
 
-    let bounded_joints: Vec<bikegeo_core::Joint> = base
+    let bounded_joints: Vec<bike::Joint> = base
         .tree
         .joints()
         .iter()
         .map(|joint| {
             let motion = match joint.name() {
-                "saddle_tilt" => bikegeo_core::JointMotion::Revolute {
+                "saddle_tilt" => bike::JointMotion::Revolute {
                     limits: Some((
                         Deg::try_new(expected_tilt.value() - 2.0).unwrap(),
                         Deg::try_new(expected_tilt.value() + 2.0).unwrap(),
                     )),
                 },
-                "bar_clamp" => bikegeo_core::JointMotion::Revolute {
+                "bar_clamp" => bike::JointMotion::Revolute {
                     limits: Some((
                         Deg::try_new(expected_bar.value() - 2.0).unwrap(),
                         Deg::try_new(expected_bar.value() + 2.0).unwrap(),
@@ -739,14 +732,14 @@ fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
                 _ => joint.motion(),
             };
             match joint.role() {
-                Some(bikegeo_core::JointRole::Passive) => bikegeo_core::Joint::passive(
+                Some(bike::JointRole::Passive) => bike::Joint::passive(
                     joint.name(),
                     joint.parent().clone(),
                     joint.child().clone(),
                     motion,
                 )
                 .unwrap(),
-                _ => bikegeo_core::Joint::new(
+                _ => bike::Joint::new(
                     joint.name(),
                     joint.parent().clone(),
                     joint.child().clone(),
@@ -756,8 +749,7 @@ fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
             }
         })
         .collect();
-    let bounded_tree =
-        bikegeo_core::build_tree(base.tree.links().to_vec(), bounded_joints).unwrap();
+    let bounded_tree = bike::build_tree(base.tree.links().to_vec(), bounded_joints).unwrap();
 
     // Verify all reach/fit entry points succeed even though 0 deg is outside both clamp limits.
     let para = BrpParallelogram::from_tree(
@@ -917,7 +909,7 @@ proptest! {
                         )
                         .unwrap();
                     prop_assert!((actual_r - setup.measurements.grip_oval_r).abs() < 1e-9);
-                    prop_assert!(actual_r <= 1.0 + bikegeo_core::FIT_OVAL_TOLERANCE);
+                    prop_assert!(actual_r <= 1.0 + bike::FIT_OVAL_TOLERANCE);
                     if actual_r <= 1e-9 {
                         hit_exact_zero = true;
                     }

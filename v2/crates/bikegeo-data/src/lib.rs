@@ -1,4 +1,4 @@
-//! TOML catalog and rider-fit loading boundary for `bikegeo-core`.
+//! TOML catalog and rider-fit loading boundary for `bike`.
 
 mod catalog;
 mod error;

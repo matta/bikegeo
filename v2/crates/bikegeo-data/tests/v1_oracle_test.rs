@@ -8,7 +8,7 @@ use analysis::{
     CockpitFitFamily, CockpitOption, Preference, count_passing_hands_in_v1_neighborhood,
     evaluate_cockpit_options, pick_preferred,
 };
-use bikegeo_core::{
+use bike::{
     BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, BrpPosture,
     CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitTarget, Fork,
     GroundPlacement, HandRelation, Heading, JointValue, KinematicsError, LoadState, LowerBore,
@@ -363,8 +363,8 @@ fn build_cockpit_options(
     frame_id: &str,
     size: &str,
     fork_id: &str,
-    post: bikegeo_core::Seatpost,
-    handlebar: bikegeo_core::Handlebar,
+    post: bike::Seatpost,
+    handlebar: bike::Handlebar,
 ) -> Vec<CockpitOption> {
     let frame = catalog.frame(frame_id, size).unwrap();
     let fork = catalog.fork(fork_id).unwrap();

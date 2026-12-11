@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use bikegeo_core::{
+use bike::{
     BikeError, BikeLoad, BottomBracketSpec, Configuration, Connection, FeatureAttachment,
     FeatureName, FitFrame, JointValue, Load, PartLink, PlacedPoint, PlacedVector, WheelSpec,
     bottom_bracket_features, build_bike_tree, fit_frame, fork_crown_features, fork_features,
@@ -14,10 +14,10 @@ use bikegeo_core::{
     seatpost_cradle_features, seatpost_features, seatpost_shaft_features, transfer,
     transfer_vector, wheel_features,
 };
-use bikegeo_core::{Deg, LoadState, Mm, SagPct};
-use bikegeo_core::{FitTarget, GripOval};
-use bikegeo_core::{ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
-use bikegeo_core::{Heading, Point, Vector, World};
+use bike::{Deg, LoadState, Mm, SagPct};
+use bike::{FitTarget, GripOval};
+use bike::{ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
+use bike::{Heading, Point, Vector, World};
 use serde::Deserialize;
 
 use crate::catalog::Catalog;
@@ -479,7 +479,7 @@ impl RiderFit {
 mod tests {
     use super::*;
     use crate::catalog::CatalogSeatpost;
-    use bikegeo_core::Seatpost;
+    use bike::Seatpost;
 
     fn test_data_dir() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")

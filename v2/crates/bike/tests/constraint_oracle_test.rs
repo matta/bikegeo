@@ -3,7 +3,7 @@
 
 mod common;
 
-use bikegeo_core::{
+use bike::{
     BikeLoad, BikeParts, BottomBracketSpec, BrpAngle, BrpParallelogram, BrpPosture, CockpitReach,
     Configuration, Deg, FeatureName, FitGoals, FitOutcome, FitTarget, ForkSpec, FrameSpec,
     GripOval, HandRelation, HandlebarSpec, Heading, JointValue, Load, LoadState, Mm, PartLocal,

@@ -1,4 +1,4 @@
-use bikegeo_core::{CockpitReach, Deg, Heading, Mm, Vector, World};
+use bike::{CockpitReach, Deg, Heading, Mm, Vector, World};
 
 // TODO(docs/V2_CHARTER.md): Provisional v1 parity helper carried over from the pre-tree spike
 // (currently called only by the v1 oracle parity test). Replace with a standalone,

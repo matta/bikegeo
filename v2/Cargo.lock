@@ -6,7 +6,7 @@ version = 4
 name = "analysis"
 version = "0.1.0"
 dependencies = [
- "bikegeo-core",
+ "bike",
 ]
 
 [[package]]
@@ -16,19 +16,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "bikegeo-cli"
-version = "0.1.0"
-dependencies = [
- "analysis",
- "bikegeo-core",
- "bikegeo-data",
- "bikegeo-svg",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "bikegeo-core"
+name = "bike"
 version = "0.1.0"
 dependencies = [
  "kinematics",
@@ -37,11 +25,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bikegeo-cli"
+version = "0.1.0"
+dependencies = [
+ "analysis",
+ "bike",
+ "bikegeo-data",
+ "bikegeo-svg",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bikegeo-data"
 version = "0.1.0"
 dependencies = [
  "analysis",
- "bikegeo-core",
+ "bike",
  "serde",
  "serde_json",
  "thiserror",
@@ -52,7 +52,7 @@ dependencies = [
 name = "bikegeo-svg"
 version = "0.1.0"
 dependencies = [
- "bikegeo-core",
+ "bike",
  "bikegeo-data",
  "proptest",
 ]

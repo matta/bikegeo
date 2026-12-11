@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use analysis::{
     CockpitFitFamily, CockpitOption, Preference, evaluate_cockpit_options, pick_preferred,
 };
-use bikegeo_core::{
+use bike::{
     BikeError, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
     Configuration, Deg, FeatureKind, FitEnvelopeOverlay, FitGoals, FitTarget, ForkReference,
     ForkSpec, FrameEnvelope, FrameSpec, HandlebarSpec, Heading, JointValue, LoadState,
@@ -543,7 +543,7 @@ fn render_svgs(
             label,
             idx,
             frame.spec(),
-            bikegeo_core::BottomBracketSetting::Concentric,
+            bike::BottomBracketSetting::Concentric,
             frame.default_lower_cup().spec(),
             Mm::from_const(44.0),
             Steerer::Tapered,

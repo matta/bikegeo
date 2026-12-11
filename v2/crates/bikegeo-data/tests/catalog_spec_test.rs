@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use bikegeo_core::{Deg, Mm, SagPct, StemSpec};
-use bikegeo_core::{ReachDimension, SeatTubeDimension};
+use bike::{Deg, Mm, SagPct, StemSpec};
+use bike::{ReachDimension, SeatTubeDimension};
 use bikegeo_data::{Catalog, FieldOrigin, InputProvenance, RiderFit};
 
 fn load_catalog() -> Catalog {
