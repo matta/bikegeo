@@ -473,7 +473,8 @@ fn main() {
             front_wheel_radius: defaults.wheel_radius,
             bottom_bracket: BottomBracketSpec::concentric(),
             insertion: Mm::try_new(ob["insertion_mm"].as_f64().unwrap()).unwrap(),
-            rail_offset: Mm::try_new(ob["rail_offset_mm"].as_f64().unwrap()).unwrap(),
+            // v1 measured rail_offset positive-rearward; v2 measures it positive-forward along +X.
+            rail_offset: Mm::try_new(-ob["rail_offset_mm"].as_f64().unwrap()).unwrap(),
             spacers: Mm::try_new(ob["spacers_mm"].as_f64().unwrap()).unwrap(),
             bb_rotation: None,
             dynamic_rail_pitch: defaults.dynamic_rail_pitch,

@@ -550,11 +550,12 @@ fn v1_oracle_parity() {
             catalog.defaults.max_spacers,
         )
         .unwrap();
+        // v1 measured rail_offset positive-rearward; v2 measures it positive-forward along +X.
         let cfg = solve_clamped_configuration(
             &assembled.tree,
             &assembled.dynamic_load,
             Mm::try_new(ob.insertion_mm).unwrap(),
-            Mm::try_new(ob.rail_offset_mm).unwrap(),
+            Mm::try_new(-ob.rail_offset_mm).unwrap(),
             Mm::try_new(ob.spacers_mm).unwrap(),
             catalog.defaults.dynamic_rail_pitch,
         );

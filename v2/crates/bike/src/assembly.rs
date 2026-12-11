@@ -1098,7 +1098,7 @@ fn motion_for(
         {
             let limit = rail_offset_limit(rail_length, clamp_length)?;
             Ok(DerivedJoint::active(JointMotion::Prismatic {
-                direction: SlideDirection::NegativeX,
+                direction: SlideDirection::PositiveX,
                 min: -limit,
                 max: limit,
             }))

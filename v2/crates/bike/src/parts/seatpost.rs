@@ -243,7 +243,7 @@ pub fn cradle_features(spec: &SeatpostSpec) -> Result<Features, BikeError> {
 /// Its origin is the tilt pivot, which is also the center of the rail
 /// footprint. At zero tilt the rails point forward, perpendicular to the shaft.
 /// Positive tilt raises the saddle nose. Positive rail offset slides the saddle
-/// rearward along the rails through the clamp.
+/// forward along the rails (`+X`) through the clamp.
 pub fn clamp_head_features(spec: &SeatpostSpec) -> Features {
     Features::new(vec![
         Feature {

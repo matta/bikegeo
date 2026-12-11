@@ -585,9 +585,9 @@ fn saddle_landmarks_hold_target_rail_pitch_and_slide_along_rails() {
     let tilt = Heading::new(rail_pitch) - zero_tilt_heading;
     assert_ne!(tilt, Deg::ZERO);
     let insertion = Mm::from_const(200.0);
-    let (rear_min, rear_max) = tree.slide_limits("rail_offset").unwrap();
+    let (rail_min, rail_max) = tree.slide_limits("rail_offset").unwrap();
     let expected_limit = saddle.rail_offset_limit(post.rail_clamp_length()).unwrap();
-    assert_eq!((rear_min, rear_max), (-expected_limit, expected_limit));
+    assert_eq!((rail_min, rail_max), (-expected_limit, expected_limit));
 
     let place_at = |offset: Mm| {
         let configuration = Configuration::new(vec![
@@ -599,22 +599,19 @@ fn saddle_landmarks_hold_target_rail_pitch_and_slide_along_rails() {
         let placement = place(&tree, &configuration, &Load::default()).expect("placement succeeds");
         placement.link_in_base("saddle").expect("saddle is placed")
     };
-    let base = place_at(rear_min);
+    let base = place_at(rail_min);
     let base_rails = base.apply_pose(saddle_f.get(F::SaddleRails).pose);
     assert!((base_rails.heading().deg().value() - rail_pitch.value()).abs() < 1e-12);
     let base_brp = base.apply_point(saddle_f.get(F::Brp).pose.origin());
-    let rear_rail_dir = Vector::along(
-        Heading::new(rail_pitch).turn(Deg::from_const(180.0)),
-        Mm::from_const(1.0),
-    );
+    let forward_rail_dir = Vector::along(Heading::new(rail_pitch), Mm::from_const(1.0));
 
-    for offset in [Mm::from_const(2.0), rear_max] {
+    for offset in [Mm::from_const(2.0), rail_max] {
         let placed = place_at(offset);
         let placed_rails = placed.apply_pose(saddle_f.get(F::SaddleRails).pose);
         assert!((placed_rails.heading().deg().value() - rail_pitch.value()).abs() < 1e-12);
         let placed_brp = placed.apply_point(saddle_f.get(F::Brp).pose.origin());
         let expected_brp =
-            base_brp + rear_rail_dir.scale(offset.checked_sub(rear_min).unwrap().value());
+            base_brp + forward_rail_dir.scale(offset.checked_sub(rail_min).unwrap().value());
         assert_point_near(placed_brp, expected_brp);
     }
 }
