@@ -273,3 +273,42 @@ fn build_assumptions_lists_active_build_estimates_and_excludes_settings_and_othe
         ]
     );
 }
+
+#[test]
+fn generic_setback_seatposts_load_dimensions_and_assumptions() {
+    let catalog = load_catalog();
+    for (id, expected_setback) in [
+        ("setback_0", 0.0),
+        ("setback_15", 15.0),
+        ("setback_25", 25.0),
+    ] {
+        let entry = &catalog.seatposts[id];
+        let spec = entry.seatpost.spec();
+        assert_eq!(spec.total_length(), Mm::from_const(400.0), "{id}");
+        assert_eq!(spec.min_insertion(), Mm::from_const(100.0), "{id}");
+        assert_eq!(spec.max_insertion(), Mm::from_const(365.0), "{id}");
+        assert_eq!(spec.setback(), Mm::from_const(expected_setback), "{id}");
+        assert_eq!(spec.rail_clamp_length(), Mm::from_const(40.0), "{id}");
+        assert!(spec.sag().is_none(), "{id} should be rigid");
+
+        for cited_field in ["total_length_mm", "min_insertion_mm", "setback_mm"] {
+            assert_eq!(
+                origin_of(&entry.provenance, cited_field),
+                &FieldOrigin::Cited {
+                    sources: vec!["generic-setback-seatpost".into()],
+                    note: None,
+                },
+                "{id}.{cited_field}"
+            );
+        }
+        for assumed_field in ["max_insertion_mm", "rail_clamp_length_mm"] {
+            assert!(
+                matches!(
+                    origin_of(&entry.provenance, assumed_field),
+                    FieldOrigin::Assumed { .. }
+                ),
+                "{id}.{assumed_field} should be Assumed"
+            );
+        }
+    }
+}

@@ -76,3 +76,8 @@ note = "Owner's measurements of one 14 cm SQlab 610 Ergolux Active 2.1."
 id = "stem-market"
 record = "docs/stems.yaml"
 note = "Trail and XC stem lengths and angles on sale."
+
+[[sources]]
+id = "generic-setback-seatpost"
+record = "internal/catalog/seatposts.go"
+note = "Illustrative 400 mm generic rigid seatposts modeled on Ritchey Comp Trail Zero length and minimum insertion, with 40 mm two-bolt rail clamp assumption."

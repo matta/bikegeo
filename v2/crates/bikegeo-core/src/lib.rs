@@ -83,7 +83,8 @@ pub use reach::{
 pub use sketch::{LayerStyle, LinkSketches, PartSketch, Shape, StyleRole};
 pub use units::{BrpAngle, Deg, Mm, SagPct};
 pub use view::{
-    ExplodeOptions, PlacementOverlayEntry, Scene, SceneInset, SceneLabel, SceneLayer, WorldBounds,
-    assembled_view, eccentric_bb_range_overlay, exploded_view, placement_overlay_view,
-    static_dynamic_overlay, subtree_view,
+    BikeOverlayEntry, ExplodeOptions, FitTargetOverlay, OverlayAlignment, PlacementOverlayEntry,
+    Scene, SceneInset, SceneLabel, SceneLayer, WorldBounds, assembled_view, compare_bikes_view,
+    eccentric_bb_range_overlay, exploded_view, placement_overlay_view, static_dynamic_overlay,
+    subtree_view,
 };

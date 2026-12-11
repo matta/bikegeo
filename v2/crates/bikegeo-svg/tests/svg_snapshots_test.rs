@@ -3,8 +3,9 @@
 use std::path::Path;
 
 use bikegeo_core::{
-    BikeLoad, BikeParts, BrpParallelogram, CockpitReach, ExplodeOptions, FeatureName, FitGoals,
-    FitOutcome, LoadState, Point, assemble_bike, assembled_view, bike_sketches,
+    BikeLoad, BikeOverlayEntry, BikeParts, BrpParallelogram, CockpitReach, ExplodeOptions,
+    FeatureName, FitGoals, FitOutcome, FitTargetOverlay, LayerStyle, LoadState, OverlayAlignment,
+    Point, assemble_bike, assembled_view, bike_sketches, compare_bikes_view,
     eccentric_bb_range_overlay, exploded_view, fit, static_dynamic_overlay, subtree_view,
 };
 use bikegeo_core::{
@@ -1191,4 +1192,168 @@ fn eccentric_bb_range_overlay_snapshot() {
         &workspace_dir.join("tests/snapshots/eccentric_bb_range_overlay.svg"),
         &svg,
     );
+}
+
+#[test]
+fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
+    let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data_dir = workspace_dir.join("data");
+    let catalog = Catalog::load_dir(&data_dir).unwrap();
+    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
+    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
+    let stock_post = catalog.seatpost("redshift_shockstop_pro").unwrap();
+    let upper_headset =
+        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+
+    let fenrir_parts = fenrir_suspension_bike_parts(&catalog, &rider_fit);
+    let fenrir_assembled = assemble_bike(&fenrir_parts).unwrap();
+    let fenrir_sketches = bike_sketches(&fenrir_parts).unwrap();
+    let fenrir_cfg = fitted_fenrir_configuration(&catalog, &rider_fit, &fenrir_assembled);
+    let fenrir_placed = place_on_ground(
+        &fenrir_assembled.tree,
+        &fenrir_cfg,
+        &fenrir_assembled.dynamic_load,
+    )
+    .unwrap();
+    let fenrir_brp = BrpParallelogram::from_tree(
+        &fenrir_assembled.tree,
+        &fenrir_assembled.dynamic_load,
+        catalog.defaults.dynamic_rail_pitch,
+        None,
+    )
+    .unwrap();
+
+    let krampus_frame = catalog.frame("surly-krampus", "XL").unwrap();
+    let krampus_fork = catalog.fork("sid_d1_110_sag20").unwrap();
+    let mut krampus_trees = Vec::with_capacity(catalog.stems.len());
+    let mut krampus_load = None;
+    for stem in &catalog.stems {
+        let assembled = assemble_bike(&BikeParts {
+            frame: krampus_frame.spec(),
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: krampus_frame.default_lower_cup().spec(),
+            upper_headset,
+            fork: krampus_fork.spec(),
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: stock_post.spec(),
+            saddle: catalog.saddle.spec(),
+            stem: stem.spec(),
+            handlebar: session.handlebar.spec(),
+        })
+        .unwrap();
+        if krampus_load.is_none() {
+            krampus_load = Some(assembled.dynamic_load);
+        }
+        krampus_trees.push(assembled.tree);
+    }
+    let krampus_load = krampus_load.unwrap();
+    let krampus_brp = BrpParallelogram::from_tree(
+        &krampus_trees[0],
+        &krampus_load,
+        catalog.defaults.dynamic_rail_pitch,
+        None,
+    )
+    .unwrap();
+    let krampus_cockpit = CockpitReach::from_trees(
+        &krampus_trees,
+        &krampus_load,
+        Heading::new(Deg::ZERO),
+        None,
+        catalog.defaults.spacer_step,
+        rider_fit.grip_oval,
+    )
+    .unwrap();
+    let goals = FitGoals {
+        load_state: LoadState::Dynamic,
+        target: session.coupled_anchor,
+        rail_pitch: catalog.defaults.dynamic_rail_pitch,
+        bar_heading: Heading::new(Deg::ZERO),
+        grip_oval: rider_fit.grip_oval,
+        spacer_step: catalog.defaults.spacer_step,
+        eccentric_bb_step: None,
+    };
+    let (krampus_parts, krampus_assembled, krampus_setup) = catalog
+        .stems
+        .iter()
+        .find_map(|stem| {
+            let parts = BikeParts {
+                frame: krampus_frame.spec(),
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: krampus_frame.default_lower_cup().spec(),
+                upper_headset,
+                fork: krampus_fork.spec(),
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: stock_post.spec(),
+                saddle: catalog.saddle.spec(),
+                stem: stem.spec(),
+                handlebar: session.handlebar.spec(),
+            };
+            let assembled = assemble_bike(&parts).unwrap();
+            let FitOutcome::Reachable { mut setups } =
+                fit(&assembled.tree, &assembled.dynamic_load, &goals).unwrap()
+            else {
+                return None;
+            };
+            setups.sort_by(|a, b| {
+                a.measurements
+                    .grip_oval_r
+                    .total_cmp(&b.measurements.grip_oval_r)
+            });
+            Some((parts, assembled, setups.into_iter().next().unwrap()))
+        })
+        .expect("expected at least one Krampus stem to reach anchor");
+    let krampus_sketches = bike_sketches(&krampus_parts).unwrap();
+    let krampus_placed = place_on_ground(
+        &krampus_assembled.tree,
+        &krampus_setup.configuration,
+        &krampus_assembled.dynamic_load,
+    )
+    .unwrap();
+
+    let target = FitTargetOverlay {
+        brp_offset: session.coupled_anchor.brp_offset(),
+        grip_offset: session.coupled_anchor.grip_offset(),
+        grip_oval: rider_fit.grip_oval,
+        show_brp_arc: true,
+    };
+
+    let scene = compare_bikes_view(
+        "Fenrir L vs. Krampus XL",
+        "Dynamic · BB spindle aligned",
+        OverlayAlignment::BottomBracketSpindle,
+        &[
+            BikeOverlayEntry {
+                label: "Otso Fenrir L".into(),
+                placement: &fenrir_placed,
+                sketches: &fenrir_sketches,
+                style: LayerStyle::solid(0),
+                brp_reach: Some(&fenrir_brp),
+                cockpit_reach: None,
+            },
+            BikeOverlayEntry {
+                label: "Surly Krampus XL".into(),
+                placement: &krampus_placed,
+                sketches: &krampus_sketches,
+                style: LayerStyle::solid(1),
+                brp_reach: Some(&krampus_brp),
+                cockpit_reach: Some(&krampus_cockpit),
+            },
+        ],
+        Some(&target),
+    )
+    .unwrap();
+
+    let (svg, report) = render_scene_with_layout(&scene);
+    assert!(svg.starts_with("<svg "));
+    assert!(svg.trim_end().ends_with("</svg>"));
+    assert_eq!(report.overlap_count, 0);
+    assert_eq!(report.leader_box_overlaps, 0);
+    assert_ne!(report.tier, LayoutTier::DegradedBackstop);
+    assert!(svg.contains("Otso Fenrir L"));
+    assert!(svg.contains("Surly Krampus XL"));
+    assert!(svg.contains("Target BRP"));
+    assert!(svg.contains("Target Grip"));
 }

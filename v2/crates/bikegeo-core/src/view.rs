@@ -10,6 +10,7 @@ use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
 use crate::load_state::LoadState;
+use crate::reach::{BrpParallelogram, CockpitReach, GripOval};
 use crate::sketch::{LayerStyle, LinkSketches, Shape, StyleRole};
 use crate::units::{Deg, Mm};
 use kinematics::{Configuration, JointMotion, JointRole, JointValue, Placement, Tree};
@@ -701,6 +702,339 @@ pub fn placement_overlay_view(
             style: LayerStyle::neutral(),
             shapes,
             labels,
+        });
+    }
+
+    Ok(Scene::new(title, subtitle, layers))
+}
+
+/// Shared reference frame used to align distinct bicycles in [`compare_bikes_view`].
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum OverlayAlignment {
+    /// Aligns every bicycle so its [`FeatureName::BbSpindle`] sits at `(0, 0)`.
+    BottomBracketSpindle,
+    /// Aligns every bicycle so its [`FeatureName::BbSpindle`] sits at `x = 0`
+    /// and its leveled tire contacts sit on `y = 0`.
+    GroundAndBottomBracketX,
+    /// Aligns every bicycle so its [`FeatureName::RearAxle`] sits at `(0, 0)`.
+    RearAxle,
+}
+
+/// One placed bicycle and optional reach overlays included in [`compare_bikes_view`].
+#[derive(Clone, Debug)]
+pub struct BikeOverlayEntry<'a> {
+    /// Legend label identifying this build in the comparison overlay.
+    pub label: String,
+    /// Grounded placement of this bicycle.
+    pub placement: &'a GroundPlacement,
+    /// Link sketches matching `placement.tree()`.
+    pub sketches: &'a LinkSketches,
+    /// Series color and stroke/opacity style applied across this build's layers.
+    pub style: LayerStyle,
+    /// Optional reachable BRP parallelogram in spindle-relative coordinates.
+    pub brp_reach: Option<&'a BrpParallelogram>,
+    /// Optional reachable cockpit stem/spacer segments in spindle-relative coordinates.
+    pub cockpit_reach: Option<&'a CockpitReach>,
+}
+
+/// Optional fit target markers, grip acceptance oval, and constant-BRP-height arc
+/// overlaid relative to the primary build's dynamic crank spindle in [`compare_bikes_view`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct FitTargetOverlay {
+    /// Spindle-to-BRP target displacement in dynamic [`World`].
+    pub brp_offset: Vector<World>,
+    /// Spindle-to-grip target displacement in dynamic [`World`].
+    pub grip_offset: Vector<World>,
+    /// Elliptical hand-grip acceptance region centered at `grip_offset`.
+    pub grip_oval: GripOval,
+    /// When `true`, draws a constant-BRP-height arc of radius `brp_offset.norm()`.
+    pub show_brp_arc: bool,
+}
+
+fn alignment_anchor_point(
+    placement: &GroundPlacement,
+    alignment: OverlayAlignment,
+) -> Result<Point<World>, BikeError> {
+    let spindle_link = find_unique_feature_link(placement.tree(), FeatureName::BbSpindle)?;
+    let spindle_pt = placement
+        .feature_point(spindle_link, FeatureName::BbSpindle)?
+        .point();
+    match alignment {
+        OverlayAlignment::BottomBracketSpindle => Ok(spindle_pt),
+        OverlayAlignment::GroundAndBottomBracketX => {
+            let ground_y = placement.rear_tire_contact().point().y();
+            Ok(Point::new(spindle_pt.x(), ground_y))
+        }
+        OverlayAlignment::RearAxle => {
+            let rear_link = find_unique_feature_link(placement.tree(), FeatureName::RearAxle)?;
+            Ok(placement
+                .feature_point(rear_link, FeatureName::RearAxle)?
+                .point())
+        }
+    }
+}
+
+fn aligned_ground_segment(
+    placement: &GroundPlacement,
+    align_tf: Transform<World, World>,
+    pad: Mm,
+) -> Result<Shape<World>, BikeError> {
+    let rear_contact = align_tf.apply_point(placement.rear_tire_contact().point());
+    let front_contact = align_tf.apply_point(placement.front_tire_contact().point());
+    let ground_y = rear_contact.y();
+    Ok(Shape::Segment {
+        start: Point::new(
+            rear_contact.x().min(front_contact.x()).checked_sub(pad)?,
+            ground_y,
+        ),
+        end: Point::new(
+            rear_contact.x().max(front_contact.x()).checked_add(pad)?,
+            ground_y,
+        ),
+        role: StyleRole::Ground,
+    })
+}
+
+/// Overlays one or more distinct placed bicycles (with optional BRP/cockpit reach
+/// envelopes and fit target markers) on a shared canvas.
+///
+/// Unlike [`placement_overlay_view`], each entry may use a different frame, fork,
+/// seatpost, or stem tree; entries are aligned according to `alignment`.
+///
+/// # Errors
+///
+/// Returns [`BikeError::InvalidInput`] if `entries` is empty, if any entry is missing
+/// link sketches or required alignment features, or if `target` carries an invalid
+/// `grip_oval` or zero `brp_offset` when `show_brp_arc` is `true`. Returns
+/// [`BikeError::LoadStateMismatch`] if entries do not all share the same [`LoadState`],
+/// or if any dynamic-only fit overlay (`brp_reach`, `cockpit_reach`, or `target`) is
+/// supplied alongside [`LoadState::Static`] placements.
+pub fn compare_bikes_view(
+    title: impl Into<String>,
+    subtitle: impl Into<String>,
+    alignment: OverlayAlignment,
+    entries: &[BikeOverlayEntry<'_>],
+    target: Option<&FitTargetOverlay>,
+) -> Result<Scene, BikeError> {
+    let first_entry = entries.first().ok_or_else(|| {
+        BikeError::InvalidInput("bike comparison overlay requires at least one entry".into())
+    })?;
+    let expected_state = first_entry.placement.load_state();
+    for entry in entries.iter().skip(1) {
+        if entry.placement.load_state() != expected_state {
+            return Err(BikeError::LoadStateMismatch {
+                expected: expected_state,
+                actual: entry.placement.load_state(),
+            });
+        }
+    }
+    let has_dynamic_overlays = target.is_some()
+        || entries
+            .iter()
+            .any(|e| e.brp_reach.is_some() || e.cockpit_reach.is_some());
+    if has_dynamic_overlays && expected_state != LoadState::Dynamic {
+        return Err(BikeError::LoadStateMismatch {
+            expected: LoadState::Dynamic,
+            actual: expected_state,
+        });
+    }
+    if let Some(t) = target {
+        t.grip_oval.validate()?;
+        if t.show_brp_arc && t.brp_offset.norm() <= Mm::ZERO {
+            return Err(BikeError::InvalidInput(
+                "fit target BRP offset must be non-zero when show_brp_arc is enabled".into(),
+            ));
+        }
+    }
+
+    struct ResolvedEntry<'a> {
+        entry: &'a BikeOverlayEntry<'a>,
+        link_entries: Vec<(&'a crate::sketch::PartSketch, usize, String)>,
+        align_tf: Transform<World, World>,
+        aligned_spindle: Point<World>,
+    }
+
+    let mut resolved = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let link_entries = require_link_sketches(entry.placement.tree(), entry.sketches)?;
+        let anchor_pt = alignment_anchor_point(entry.placement, alignment)?;
+        let shift = Point::origin() - anchor_pt;
+        let align_tf = Transform::<World, World>::from_origin_pose(Pose::new(
+            Point::origin() + shift,
+            Heading::new(Deg::ZERO),
+        ));
+        let spindle_link =
+            find_unique_feature_link(entry.placement.tree(), FeatureName::BbSpindle)?;
+        let raw_spindle = entry
+            .placement
+            .feature_point(spindle_link, FeatureName::BbSpindle)?
+            .point();
+        let aligned_spindle = align_tf.apply_point(raw_spindle);
+        resolved.push(ResolvedEntry {
+            entry,
+            link_entries,
+            align_tf,
+            aligned_spindle,
+        });
+    }
+
+    let pad = Mm::from_const(100.0);
+    let mut layers = Vec::new();
+
+    if alignment == OverlayAlignment::GroundAndBottomBracketX {
+        let mut min_x = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        for item in &resolved {
+            let rear_x = item
+                .align_tf
+                .apply_point(item.entry.placement.rear_tire_contact().point())
+                .x()
+                .value();
+            let front_x = item
+                .align_tf
+                .apply_point(item.entry.placement.front_tire_contact().point())
+                .x()
+                .value();
+            min_x = min_x.min(rear_x.min(front_x));
+            max_x = max_x.max(rear_x.max(front_x));
+        }
+        let ground_seg = Shape::Segment {
+            start: Point::new(Mm::try_new(min_x)?.checked_sub(pad)?, Mm::ZERO),
+            end: Point::new(Mm::try_new(max_x)?.checked_add(pad)?, Mm::ZERO),
+            role: StyleRole::Ground,
+        };
+        layers.push(SceneLayer {
+            name: "ground".into(),
+            legend_label: None,
+            style: LayerStyle::neutral(),
+            shapes: vec![ground_seg],
+            labels: Vec::new(),
+        });
+    }
+
+    for (idx, item) in resolved.iter().enumerate() {
+        if let Some(para) = item.entry.brp_reach {
+            layers.push(SceneLayer {
+                name: format!("brp_reach_{idx}"),
+                legend_label: None,
+                style: LayerStyle::new(item.entry.style.series_index, 0.35, false)?,
+                shapes: vec![Shape::Polygon {
+                    points: para
+                        .corners()
+                        .iter()
+                        .map(|&v| item.aligned_spindle + v)
+                        .collect(),
+                    role: StyleRole::Region,
+                }],
+                labels: Vec::new(),
+            });
+        }
+        if let Some(cockpit) = item.entry.cockpit_reach {
+            let segments: Vec<Shape<World>> = cockpit
+                .stem_segments()
+                .into_iter()
+                .map(|(_, a, b)| Shape::Segment {
+                    start: item.aligned_spindle + a,
+                    end: item.aligned_spindle + b,
+                    role: StyleRole::SecondaryDetail,
+                })
+                .collect();
+            if !segments.is_empty() {
+                layers.push(SceneLayer {
+                    name: format!("cockpit_reach_{idx}"),
+                    legend_label: None,
+                    style: LayerStyle::new(item.entry.style.series_index, 0.45, false)?,
+                    shapes: segments,
+                    labels: Vec::new(),
+                });
+            }
+        }
+    }
+
+    for (idx, item) in resolved.iter().enumerate() {
+        let mut shapes = Vec::new();
+        if alignment != OverlayAlignment::GroundAndBottomBracketX {
+            shapes.push(aligned_ground_segment(
+                item.entry.placement,
+                item.align_tf,
+                pad,
+            )?);
+        }
+        for (sketch, _, name) in &item.link_entries {
+            let link_in_world = item.entry.placement.link_in_world(name).ok_or_else(|| {
+                BikeError::InvalidInput(format!("link {name} is missing from placement"))
+            })?;
+            let tf = link_in_world.compose(item.align_tf);
+            for shape in sketch.transform(tf) {
+                shapes.push(match shape {
+                    Shape::Marker { point, role, .. } => Shape::Marker {
+                        point,
+                        label: None,
+                        role,
+                    },
+                    other => other,
+                });
+            }
+        }
+        layers.push(SceneLayer {
+            name: format!("bike_{idx}"),
+            legend_label: Some(item.entry.label.clone()),
+            style: item.entry.style,
+            shapes,
+            labels: Vec::new(),
+        });
+    }
+
+    if let Some(t) = target {
+        let anchor_spindle = resolved[0].aligned_spindle;
+        let brp_pt = anchor_spindle + t.brp_offset;
+        let grip_pt = anchor_spindle + t.grip_offset;
+        let mut shapes = Vec::new();
+        if t.show_brp_arc
+            && let Some(heading) = t.brp_offset.heading()
+        {
+            shapes.push(Shape::Arc {
+                center: anchor_spindle,
+                radius: t.brp_offset.norm(),
+                start_angle: heading.turn(Deg::from_const(-12.0)).deg(),
+                sweep_angle: Deg::from_const(24.0),
+                role: StyleRole::Reference,
+            });
+        }
+        shapes.push(Shape::Ellipse {
+            center: grip_pt,
+            semi_major: t.grip_oval.semi_major,
+            semi_minor: t.grip_oval.semi_minor,
+            major_axis_angle: t.grip_oval.major_axis_heading.deg(),
+            role: StyleRole::Region,
+        });
+        let qualify_primary =
+            entries.len() > 1 && alignment != OverlayAlignment::BottomBracketSpindle;
+        let (brp_label, grip_label, legend_label) = if qualify_primary {
+            (
+                "Target BRP (1st bike)",
+                "Target Grip (1st bike)",
+                "Target BRP & Grip (1st bike spindle)",
+            )
+        } else {
+            ("Target BRP", "Target Grip", "Target BRP & Grip")
+        };
+        shapes.push(Shape::Marker {
+            point: brp_pt,
+            label: Some(brp_label.into()),
+            role: StyleRole::Highlight,
+        });
+        shapes.push(Shape::Marker {
+            point: grip_pt,
+            label: Some(grip_label.into()),
+            role: StyleRole::Highlight,
+        });
+        layers.push(SceneLayer {
+            name: "fit_target".into(),
+            legend_label: Some(legend_label.into()),
+            style: LayerStyle::neutral(),
+            shapes,
+            labels: Vec::new(),
         });
     }
 
@@ -1550,5 +1884,384 @@ mod tests {
             })
             .count();
         assert_eq!(marker_count, 3);
+    }
+
+    #[test]
+    fn compare_bikes_view_validates_inputs_and_aligns_distinct_bikes() {
+        use crate::{
+            ForkSpec, FrameChart, FrameSpec, LowerBore, LowerCupSpec, LowerCupStandard,
+            ReachDimension, SeatTubeDimension, Steerer,
+        };
+        let find_shapes = |scene: &Scene, name: &str| {
+            scene
+                .layers
+                .iter()
+                .find(|l| l.name == name)
+                .unwrap()
+                .shapes
+                .clone()
+        };
+
+        let parts_a = sample_bike_parts();
+        let assembled_a = crate::assemble_bike(&parts_a).unwrap();
+        let sketches_a = crate::bike_sketches(&parts_a).unwrap();
+        let cfg_a = neutral_config(&assembled_a.tree);
+        let placed_a_dyn =
+            place_on_ground(&assembled_a.tree, &cfg_a, &assembled_a.dynamic_load).unwrap();
+        let placed_a_stat = place_on_ground(&assembled_a.tree, &cfg_a, &BikeLoad::Static).unwrap();
+
+        let mut parts_b = sample_bike_parts();
+        parts_b.frame = FrameSpec::new(FrameChart {
+            reach: ReachDimension::Reach(Mm::from_const(470.0)),
+            stack: Mm::from_const(621.0),
+            head_tube_angle: Deg::from_const(69.0),
+            seat_tube_angle: Deg::from_const(73.0),
+            head_tube_length: Mm::from_const(120.0),
+            seat_tube: SeatTubeDimension::Length(Mm::from_const(521.0)),
+            bb_drop: Mm::from_const(65.0),
+            chainstay: Mm::from_const(435.0),
+            lower_bore: LowerBore::Pressed44,
+            default_lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0))
+                .unwrap(),
+            max_post_insertion: None,
+            min_frame_insertion: Mm::ZERO,
+        })
+        .unwrap();
+        parts_b.fork = ForkSpec::rigid(
+            Mm::from_const(483.0),
+            Mm::from_const(47.0),
+            Steerer::Tapered,
+        )
+        .unwrap();
+        let assembled_b = crate::assemble_bike(&parts_b).unwrap();
+        let sketches_b = crate::bike_sketches(&parts_b).unwrap();
+        let cfg_b = neutral_config(&assembled_b.tree);
+        let placed_b_dyn =
+            place_on_ground(&assembled_b.tree, &cfg_b, &assembled_b.dynamic_load).unwrap();
+
+        // Empty entries rejected.
+        assert!(matches!(
+            compare_bikes_view(
+                "Empty",
+                "none",
+                OverlayAlignment::BottomBracketSpindle,
+                &[],
+                None,
+            ),
+            Err(BikeError::InvalidInput(_))
+        ));
+
+        // Mixed LoadState rejected.
+        assert!(matches!(
+            compare_bikes_view(
+                "Mixed",
+                "load mismatch",
+                OverlayAlignment::BottomBracketSpindle,
+                &[
+                    BikeOverlayEntry {
+                        label: "A".into(),
+                        placement: &placed_a_stat,
+                        sketches: &sketches_a,
+                        style: LayerStyle::solid(0),
+                        brp_reach: None,
+                        cockpit_reach: None,
+                    },
+                    BikeOverlayEntry {
+                        label: "B".into(),
+                        placement: &placed_b_dyn,
+                        sketches: &sketches_b,
+                        style: LayerStyle::solid(1),
+                        brp_reach: None,
+                        cockpit_reach: None,
+                    },
+                ],
+                None,
+            ),
+            Err(BikeError::LoadStateMismatch { .. })
+        ));
+
+        let entries = [
+            BikeOverlayEntry {
+                label: "Bike A".into(),
+                placement: &placed_a_dyn,
+                sketches: &sketches_a,
+                style: LayerStyle::solid(0),
+                brp_reach: None,
+                cockpit_reach: None,
+            },
+            BikeOverlayEntry {
+                label: "Bike B".into(),
+                placement: &placed_b_dyn,
+                sketches: &sketches_b,
+                style: LayerStyle::solid(1),
+                brp_reach: None,
+                cockpit_reach: None,
+            },
+        ];
+
+        // BottomBracketSpindle puts both ground segments at y = rear_contact.y() - spindle.y(),
+        // and aligns both concentric spindles at (0, 0).
+        let bb_scene = compare_bikes_view(
+            "BB Aligned",
+            "spindle",
+            OverlayAlignment::BottomBracketSpindle,
+            &entries,
+            None,
+        )
+        .unwrap();
+        let tire_centers = |scene: &Scene, layer_name: &str| -> Vec<Point<World>> {
+            find_shapes(scene, layer_name)
+                .into_iter()
+                .filter_map(|s| match s {
+                    Shape::Circle {
+                        center,
+                        role: StyleRole::Tire,
+                        ..
+                    } => Some(center),
+                    _ => None,
+                })
+                .collect()
+        };
+        // BottomBracketSpindle aligns both concentric spindles at (0, 0), so each
+        // bike's tire centers sit at y = leveled_bb_drop.
+        let metrics_a = crate::handling_metrics(&placed_a_dyn).unwrap();
+        let metrics_b = crate::handling_metrics(&placed_b_dyn).unwrap();
+        assert!(
+            (metrics_a.leveled_bb_drop.value() - metrics_b.leveled_bb_drop.value()).abs() > 1.0
+        );
+        let tires_a_bb = tire_centers(&bb_scene, "bike_0");
+        let tires_b_bb = tire_centers(&bb_scene, "bike_1");
+        assert_eq!(tires_a_bb.len(), 2);
+        assert_eq!(tires_b_bb.len(), 2);
+        assert!((tires_a_bb[0].y().value() - metrics_a.leveled_bb_drop.value()).abs() < 1e-6);
+        assert!((tires_b_bb[0].y().value() - metrics_b.leveled_bb_drop.value()).abs() < 1e-6);
+
+        // GroundAndBottomBracketX shares one ground layer at y = 0 and puts both tires at y = wheel_radius.
+        let ground_scene = compare_bikes_view(
+            "Ground Aligned",
+            "ground",
+            OverlayAlignment::GroundAndBottomBracketX,
+            &entries,
+            None,
+        )
+        .unwrap();
+        let ground_shapes = find_shapes(&ground_scene, "ground");
+        assert!(matches!(
+            ground_shapes[0],
+            Shape::Segment { start, end, role: StyleRole::Ground }
+                if start.y().value().abs() < 1e-9 && end.y().value().abs() < 1e-9
+        ));
+        let tires_a_g = tire_centers(&ground_scene, "bike_0");
+        let tires_b_g = tire_centers(&ground_scene, "bike_1");
+        assert!((tires_a_g[0].y().value() - 372.0).abs() < 1e-6);
+        assert!((tires_b_g[0].y().value() - 372.0).abs() < 1e-6);
+
+        // RearAxle puts both bikes' rear tire centers at (0, 0).
+        let rear_scene = compare_bikes_view(
+            "Rear Axle Aligned",
+            "rear axle",
+            OverlayAlignment::RearAxle,
+            &entries,
+            None,
+        )
+        .unwrap();
+        let tires_a_ra = tire_centers(&rear_scene, "bike_0");
+        let tires_b_ra = tire_centers(&rear_scene, "bike_1");
+        assert!(tires_a_ra[0].distance_to(Point::origin()).value() < 1e-9);
+        assert!(tires_b_ra[0].distance_to(Point::origin()).value() < 1e-9);
+
+        // Dynamic overlays (target, brp_reach, cockpit_reach) must reject Static placements.
+        let valid_target = FitTargetOverlay {
+            brp_offset: Vector::new(Mm::from_const(-210.0), Mm::from_const(720.0)),
+            grip_offset: Vector::new(Mm::from_const(450.0), Mm::from_const(740.0)),
+            grip_oval: GripOval {
+                semi_minor: Mm::from_const(10.0),
+                semi_major: Mm::from_const(20.0),
+                major_axis_heading: Heading::new(Deg::from_const(60.0)),
+            },
+            show_brp_arc: true,
+        };
+        let para_a = BrpParallelogram::from_tree(
+            &assembled_a.tree,
+            &assembled_a.dynamic_load,
+            Deg::ZERO,
+            None,
+        )
+        .unwrap();
+        let cockpit_a = CockpitReach::from_trees(
+            std::slice::from_ref(&assembled_a.tree),
+            &assembled_a.dynamic_load,
+            Heading::new(Deg::ZERO),
+            None,
+            Mm::from_const(5.0),
+            valid_target.grip_oval,
+        )
+        .unwrap();
+
+        let static_entry = [BikeOverlayEntry {
+            label: "Static A".into(),
+            placement: &placed_a_stat,
+            sketches: &sketches_a,
+            style: LayerStyle::solid(0),
+            brp_reach: None,
+            cockpit_reach: None,
+        }];
+        assert!(matches!(
+            compare_bikes_view(
+                "Bad",
+                "static + target",
+                OverlayAlignment::BottomBracketSpindle,
+                &static_entry,
+                Some(&valid_target),
+            ),
+            Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: LoadState::Static,
+            })
+        ));
+        assert!(matches!(
+            compare_bikes_view(
+                "Bad",
+                "static + brp_reach",
+                OverlayAlignment::BottomBracketSpindle,
+                &[BikeOverlayEntry {
+                    brp_reach: Some(&para_a),
+                    ..static_entry[0].clone()
+                }],
+                None,
+            ),
+            Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: LoadState::Static,
+            })
+        ));
+        assert!(matches!(
+            compare_bikes_view(
+                "Bad",
+                "static + cockpit_reach",
+                OverlayAlignment::BottomBracketSpindle,
+                &[BikeOverlayEntry {
+                    cockpit_reach: Some(&cockpit_a),
+                    ..static_entry[0].clone()
+                }],
+                None,
+            ),
+            Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: LoadState::Static,
+            })
+        ));
+
+        // Invalid GripOval and zero brp_offset with show_brp_arc are rejected.
+        let mut bad_oval = valid_target;
+        bad_oval.grip_oval.semi_minor = Mm::ZERO;
+        assert!(matches!(
+            compare_bikes_view(
+                "Bad oval",
+                "err",
+                OverlayAlignment::BottomBracketSpindle,
+                &entries,
+                Some(&bad_oval),
+            ),
+            Err(BikeError::InvalidInput(_))
+        ));
+        let mut zero_brp = valid_target;
+        zero_brp.brp_offset = Vector::new(Mm::ZERO, Mm::ZERO);
+        assert!(matches!(
+            compare_bikes_view(
+                "Zero BRP",
+                "err",
+                OverlayAlignment::BottomBracketSpindle,
+                &entries,
+                Some(&zero_brp),
+            ),
+            Err(BikeError::InvalidInput(_))
+        ));
+
+        // Reach layers and FitTargetOverlay emit expected shapes, arc radius == brp_offset.norm(),
+        // and 2+ bikes under RearAxle qualify target labels as "(1st bike)".
+        let dyn_with_reach = [
+            BikeOverlayEntry {
+                label: "Bike A".into(),
+                placement: &placed_a_dyn,
+                sketches: &sketches_a,
+                style: LayerStyle::solid(0),
+                brp_reach: Some(&para_a),
+                cockpit_reach: Some(&cockpit_a),
+            },
+            entries[1].clone(),
+        ];
+        let full_rear = compare_bikes_view(
+            "Full Rear",
+            "reach + target",
+            OverlayAlignment::RearAxle,
+            &dyn_with_reach,
+            Some(&valid_target),
+        )
+        .unwrap();
+        assert!(full_rear.layers.iter().any(|l| l.name == "brp_reach_0"));
+        assert!(full_rear.layers.iter().any(|l| l.name == "cockpit_reach_0"));
+        let target_layer = full_rear
+            .layers
+            .iter()
+            .find(|l| l.name == "fit_target")
+            .unwrap();
+        assert_eq!(
+            target_layer.legend_label.as_deref(),
+            Some("Target BRP & Grip (1st bike spindle)")
+        );
+        let expected_r = valid_target.brp_offset.norm().value();
+        assert!(target_layer.shapes.iter().any(|s| matches!(
+            s,
+            Shape::Arc { radius, role: StyleRole::Reference, .. }
+                if (radius.value() - expected_r).abs() < 1e-9
+        )));
+        assert!(target_layer.shapes.iter().any(|s| matches!(
+            s,
+            Shape::Marker { label: Some(lbl), .. } if lbl == "Target BRP (1st bike)"
+        )));
+
+        // Eccentric BB aligns BbSpindle (the 10 mm spindle ring) at (0, 0), not BbShell.
+        let mut ecc_parts = sample_bike_parts();
+        let ecc_offset = Mm::from_const(8.5);
+        ecc_parts.bottom_bracket = crate::BottomBracketSpec::eccentric(
+            ecc_offset,
+            Deg::from_const(-90.0),
+            Deg::from_const(90.0),
+        )
+        .unwrap();
+        let ecc_assembled = crate::assemble_bike(&ecc_parts).unwrap();
+        let ecc_sketches = crate::bike_sketches(&ecc_parts).unwrap();
+        let ecc_cfg = neutral_config(&ecc_assembled.tree);
+        let placed_ecc =
+            place_on_ground(&ecc_assembled.tree, &ecc_cfg, &ecc_assembled.dynamic_load).unwrap();
+        let ecc_scene = compare_bikes_view(
+            "Eccentric BB",
+            "spindle at origin",
+            OverlayAlignment::BottomBracketSpindle,
+            &[BikeOverlayEntry {
+                label: "Eccentric".into(),
+                placement: &placed_ecc,
+                sketches: &ecc_sketches,
+                style: LayerStyle::solid(0),
+                brp_reach: None,
+                cockpit_reach: None,
+            }],
+            None,
+        )
+        .unwrap();
+        let bike_shapes = find_shapes(&ecc_scene, "bike_0");
+        assert!(bike_shapes.iter().any(|s| matches!(
+            s,
+            Shape::Circle { center, radius, role: StyleRole::PrimaryOutline }
+                if (radius.value() - 10.0).abs() < 1e-9
+                    && center.distance_to(Point::origin()).value() < 1e-9
+        )));
+        assert!(bike_shapes.iter().any(|s| matches!(
+            s,
+            Shape::Circle { center, radius, role: StyleRole::SecondaryDetail }
+                if (radius.value() - 22.0).abs() < 1e-9
+                    && (center.distance_to(Point::origin()).value() - ecc_offset.value()).abs() < 1e-6
+        )));
     }
 }

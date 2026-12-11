@@ -29,3 +29,36 @@ static_setback_mm = 37.1
 rail_clamp_length_mm = 43.0
 sag_along_shaft_mm = { value = -4.3, source = "redshift-shockstop-pro" }
 sag_rearward_mm = { value = 5.5, source = "redshift-shockstop-pro" }
+
+[[seatposts]]
+id = "setback_0"
+name = "Generic 0 mm setback post"
+kind = "rigid"
+source = "generic-setback-seatpost"
+total_length_mm = 400.0
+min_insertion_mm = 100.0
+max_insertion_mm = { value = 365.0, assumed = true, note = "Illustrative 365 mm maximum insertion assuming 35 mm head stack height on a 400 mm shaft." }
+setback_mm = 0.0
+rail_clamp_length_mm = { value = 40.0, assumed = true, note = "Illustrative 40 mm two-bolt rail cradle length (just under 41-46 mm real clamps)." }
+
+[[seatposts]]
+id = "setback_15"
+name = "Generic 15 mm setback post"
+kind = "rigid"
+source = "generic-setback-seatpost"
+total_length_mm = 400.0
+min_insertion_mm = 100.0
+max_insertion_mm = { value = 365.0, assumed = true, note = "Illustrative 365 mm maximum insertion assuming 35 mm head stack height on a 400 mm shaft." }
+setback_mm = 15.0
+rail_clamp_length_mm = { value = 40.0, assumed = true, note = "Illustrative 40 mm two-bolt rail cradle length (just under 41-46 mm real clamps)." }
+
+[[seatposts]]
+id = "setback_25"
+name = "Generic 25 mm setback post"
+kind = "rigid"
+source = "generic-setback-seatpost"
+total_length_mm = 400.0
+min_insertion_mm = 100.0
+max_insertion_mm = { value = 365.0, assumed = true, note = "Illustrative 365 mm maximum insertion assuming 35 mm head stack height on a 400 mm shaft." }
+setback_mm = 25.0
+rail_clamp_length_mm = { value = 40.0, assumed = true, note = "Illustrative 40 mm two-bolt rail cradle length (just under 41-46 mm real clamps)." }
