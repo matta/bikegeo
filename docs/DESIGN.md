@@ -8,7 +8,7 @@ This document records `bikegeo`'s goal, its scope, and its Active Roadmap. Packa
 
 Polish `bikegeo`'s implementation, problem representation, and software architecture—including exploring or re-implementing it in other languages—while preserving geometric and physical correctness.
 
-Prefer established engineering paradigms to bespoke representations: parametric CAD for parts and a robotics kinematic tree for assembly, load, and fit. Reason: a known paradigm is easier to design with, because its vocabulary and checklists come with it, and easier to verify, because off-the-shelf tools that share no code with `bikegeo` can check it. [V2_CHARTER.md](V2_CHARTER.md) applies this to v2.
+Prefer established engineering paradigms to bespoke representations: parametric CAD for parts and a robotics kinematic tree for assembly, load, and fit. Reason: a known paradigm is easier to design with, because its vocabulary and checklists come with it, and easier to verify, because off-the-shelf tools that share no code with `bikegeo` can check it. [V2_CHARTER.md](V2_CHARTER.md) and [PLAN.md](PLAN.md) apply this in Rust (`v2/`), while the original Go implementation (`v1`) stays frozen as the reference oracle and `cmd/geosolve` utility.
 
 The original purchase-decision goal (*decide whether a custom Seven Cycles frame is warranted or an off-the-shelf frame can work*) is **on hiatus** while Matt's fit settles; see [FRAME_DECISION.md](FRAME_DECISION.md#7-pause-investigation-while-settling-fit) for the parked shortlist and re-entry point. [RIDER_FIT.md](RIDER_FIT.md) continues to hold the established fit facts and measurements.
 
@@ -18,9 +18,10 @@ For a refactor or port, use the existing tests as a reference and reproduce esta
 
 What `bikegeo` deliberately does not do:
 
-- **No MCP server:** agents use the JSON CLI.
-- **No chart-solver UI:** finding a chart's basis is an ingestion task for temporary Go tests, not a page.
-- **No side-by-side build view:** open builds in separate browser tabs to compare them visually.
+- **No MCP server:** agents read/edit TOML scenario files and run the `bikegeo` CLI.
+- **No chart-solver UI:** finding a chart's basis is an ingestion task for temporary tests, not a page.
+- **Overlays, not multi-pane window managers:** `v2` renders multi-bike and multi-scenario 1:1 SVG overlays and delta summaries directly; open separate browser tabs rather than building a multi-pane split-screen UI.
+- **No `marimo` or external frontend protocol:** interactive visual exploration uses `v2`'s in-process localhost HTMX workbench (`bikegeo serve`), with flat JSONL/CSV export (`bikegeo export`) as a one-way escape hatch for notebooks.
 
 ---
 
