@@ -5,6 +5,8 @@ use bike::{
     StemSpec, Tree, assemble_bike, fit,
 };
 
+use crate::grip_oval::{FIT_OVAL_TOLERANCE, GripOval};
+
 // TODO(docs/V2_CHARTER.md): Provisional Layer-3 sketch seeded from the charter's preference
 // examples (only `ClosestGrip` has non-test callers today). Revise or replace once Layer-3
 // preference ranking and trade-off exploration are designed.
@@ -21,11 +23,14 @@ pub enum Preference {
     LowestBottomBracket,
 }
 
-/// One discrete setup paired with the stem specification whose tree produced it.
+/// One discrete setup paired with the stem specification whose tree produced it
+/// and its Layer-3 normalized grip-oval radius.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CockpitCandidate {
     /// Stem specification used to build the tree for this candidate.
     pub stem: StemSpec,
+    /// Normalized elliptical distance from the target grip under the active [`GripOval`].
+    pub grip_oval_r: f64,
     /// Complete kinematic configuration and physical measurements from Layer 2.
     pub setup: FitSetup,
 }
@@ -113,21 +118,24 @@ impl CockpitOption {
     }
 }
 
-/// Evaluates every cockpit option against `goals` using each option's own dynamic load,
-/// without ranking.
+/// Evaluates every cockpit option against `goals` and `grip_oval` using each option's
+/// own dynamic load, without ranking.
 ///
 /// # Errors
 ///
-/// Rejects an empty `options` slice or propagates any [`BikeError`] from [`fit`].
+/// Rejects an empty `options` slice, an invalid `grip_oval`, or propagates any
+/// [`BikeError`] from [`fit`].
 pub fn evaluate_cockpit_options(
     options: &[CockpitOption],
     goals: &FitGoals,
+    grip_oval: &GripOval,
 ) -> Result<CockpitFitFamily, BikeError> {
     if options.is_empty() {
         return Err(BikeError::InvalidInput(
             "evaluate_cockpit_options requires at least one cockpit option".into(),
         ));
     }
+    grip_oval.validate()?;
 
     let mut reachable = Vec::new();
     let mut hands_out = Vec::new();
@@ -140,12 +148,17 @@ pub fn evaluate_cockpit_options(
         match fit(option.tree(), option.dynamic_load(), goals)? {
             FitOutcome::Reachable { setups } => {
                 for setup in setups {
-                    reachable.push(CockpitCandidate { stem, setup });
-                }
-            }
-            FitOutcome::HandsOutOfRange { setups } => {
-                for setup in setups {
-                    hands_out.push(CockpitCandidate { stem, setup });
+                    let grip_oval_r = grip_oval.normalized_error(setup.measurements.grip_error)?;
+                    let candidate = CockpitCandidate {
+                        stem,
+                        grip_oval_r,
+                        setup,
+                    };
+                    if grip_oval_r <= 1.0 + FIT_OVAL_TOLERANCE {
+                        reachable.push(candidate);
+                    } else {
+                        hands_out.push(candidate);
+                    }
                 }
             }
             FitOutcome::RearLimit {
@@ -156,16 +169,19 @@ pub fn evaluate_cockpit_options(
                     best_angle_miss = Some(angle_miss);
                 }
                 for clamped in clamped_setups {
+                    let grip_oval_r =
+                        grip_oval.normalized_error(clamped.setup.measurements.grip_error)?;
                     clamped_candidates.push(ClampedCockpitCandidate {
                         angle_miss: clamped.angle_miss,
                         candidate: CockpitCandidate {
                             stem,
+                            grip_oval_r,
                             setup: clamped.setup,
                         },
                     });
                 }
             }
-            FitOutcome::BrpHeightOutOfRange { miss } => {
+            FitOutcome::BrpHeightOutOfRange { miss, .. } => {
                 if best_height_miss.is_none_or(|b| miss.value().abs() < b.value().abs()) {
                     best_height_miss = Some(miss);
                 }
@@ -207,10 +223,8 @@ fn min_rail_margin_mm(candidate: &CockpitCandidate) -> f64 {
 }
 
 fn compare_tie_break(a: &CockpitCandidate, b: &CockpitCandidate) -> Ordering {
-    a.setup
-        .measurements
-        .grip_oval_r
-        .total_cmp(&b.setup.measurements.grip_oval_r)
+    a.grip_oval_r
+        .total_cmp(&b.grip_oval_r)
         .then_with(|| spacers_mm(a).total_cmp(&spacers_mm(b)))
         .then_with(|| a.stem.length().value().total_cmp(&b.stem.length().value()))
         .then_with(|| a.stem.angle().value().total_cmp(&b.stem.angle().value()))
@@ -276,9 +290,9 @@ mod tests {
     use super::*;
     use bike::{
         BikeParts, BottomBracketSpec, BrpAngle, BrpPosture, FitTarget, ForkSpec, FrameChart,
-        FrameSpec, GripOval, HandRelation, HandlebarSpec, Heading, LoadState, LowerBore,
-        LowerCupSpec, LowerCupStandard, PartLocal, ReachDimension, SaddleMeasurements, SaddleSpec,
-        SagPct, SeatTubeDimension, SeatpostSpec, Steerer, UpperHeadsetSpec, Vector, WheelSpec,
+        FrameSpec, HandRelation, HandlebarSpec, Heading, LoadState, LowerBore, LowerCupSpec,
+        LowerCupStandard, PartLocal, ReachDimension, SaddleMeasurements, SaddleSpec, SagPct,
+        SeatTubeDimension, SeatpostSpec, Steerer, UpperHeadsetSpec, Vector, WheelSpec,
         place_on_ground,
     };
 
@@ -381,16 +395,27 @@ mod tests {
             target,
             rail_pitch: Deg::from_const(5.0),
             bar_heading: Heading::new(Deg::ZERO),
-            grip_oval: GripOval {
-                semi_minor: Mm::from_const(10.0),
-                semi_major: Mm::from_const(20.0),
-                major_axis_heading: Heading::new(Deg::from_const(60.0)),
-            },
             spacer_step: Mm::from_const(1.0),
             eccentric_bb_step: None,
         };
-        let err = evaluate_cockpit_options(&[], &goals).unwrap_err();
+        let oval = GripOval {
+            semi_minor: Mm::from_const(10.0),
+            semi_major: Mm::from_const(20.0),
+            major_axis_heading: Heading::new(Deg::from_const(60.0)),
+        };
+        let err = evaluate_cockpit_options(&[], &goals, &oval).unwrap_err();
         assert!(matches!(err, BikeError::InvalidInput(_)));
+
+        let stems = [StemSpec::new(Mm::from_const(40.0), Mm::from_const(60.0), Deg::ZERO).unwrap()];
+        let options = build_options(BottomBracketSpec::concentric(), &stems);
+        let bad_oval = GripOval {
+            semi_minor: Mm::ZERO,
+            ..oval
+        };
+        assert!(matches!(
+            evaluate_cockpit_options(&options, &goals, &bad_oval).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
     }
 
     #[test]
@@ -436,11 +461,6 @@ mod tests {
             Heading::new(Deg::ZERO),
             Some(Deg::ZERO),
             Mm::from_const(5.0),
-            GripOval {
-                semi_minor: Mm::from_const(40.0),
-                semi_major: Mm::from_const(50.0),
-                major_axis_heading: Heading::new(Deg::from_const(20.0)),
-            },
         )
         .unwrap();
         let (_, grip_base, grip_top) = cockpit_90.stem_segments()[0];
@@ -461,16 +481,16 @@ mod tests {
             target,
             rail_pitch: Deg::from_const(5.0),
             bar_heading: Heading::new(Deg::ZERO),
-            grip_oval: GripOval {
-                semi_minor: Mm::from_const(40.0),
-                semi_major: Mm::from_const(50.0),
-                major_axis_heading: Heading::new(Deg::from_const(20.0)),
-            },
             spacer_step: Mm::from_const(5.0),
             eccentric_bb_step: Some(Deg::from_const(30.0)),
         };
+        let grip_oval = GripOval {
+            semi_minor: Mm::from_const(40.0),
+            semi_major: Mm::from_const(50.0),
+            major_axis_heading: Heading::new(Deg::from_const(20.0)),
+        };
 
-        let result = evaluate_cockpit_options(&options, &goals).unwrap();
+        let result = evaluate_cockpit_options(&options, &goals, &grip_oval).unwrap();
         let CockpitFitFamily::Reachable { candidates } = result else {
             panic!("expected Reachable fit family, got {result:?}");
         };
@@ -483,7 +503,7 @@ mod tests {
 
         assert_eq!(shortest.stem.length(), Mm::from_const(60.0));
         assert_eq!(closest.stem.length(), Mm::from_const(90.0));
-        assert!(closest.setup.measurements.grip_oval_r < shortest.setup.measurements.grip_oval_r);
+        assert!(closest.grip_oval_r < shortest.grip_oval_r);
         assert!(
             lowest_bb.setup.measurements.bb_spindle_height
                 <= closest.setup.measurements.bb_spindle_height
@@ -506,7 +526,7 @@ mod tests {
         assert!(
             ranked_closest
                 .windows(2)
-                .all(|w| w[0].setup.measurements.grip_oval_r <= w[1].setup.measurements.grip_oval_r)
+                .all(|w| w[0].grip_oval_r <= w[1].grip_oval_r)
         );
 
         let ranked_shortest = rank_candidates(&candidates, Preference::ShortestStem);
@@ -568,16 +588,16 @@ mod tests {
             },
             rail_pitch: Deg::from_const(5.0),
             bar_heading: Heading::new(Deg::ZERO),
-            grip_oval: GripOval {
-                semi_minor: Mm::from_const(15.0),
-                semi_major: Mm::from_const(25.0),
-                major_axis_heading: Heading::new(Deg::ZERO),
-            },
             spacer_step: Mm::from_const(10.0),
             eccentric_bb_step: Some(Deg::from_const(180.0)),
         };
+        let grip_oval = GripOval {
+            semi_minor: Mm::from_const(15.0),
+            semi_major: Mm::from_const(25.0),
+            major_axis_heading: Heading::new(Deg::ZERO),
+        };
         assert!(matches!(
-            evaluate_cockpit_options(&options, &high_goals).unwrap(),
+            evaluate_cockpit_options(&options, &high_goals, &grip_oval).unwrap(),
             CockpitFitFamily::BrpHeightOutOfRange { miss } if miss.value() > 100.0
         ));
 
@@ -592,7 +612,7 @@ mod tests {
         let CockpitFitFamily::RearLimit {
             angle_miss,
             clamped_candidates,
-        } = evaluate_cockpit_options(&options, &rear_limit_goals).unwrap()
+        } = evaluate_cockpit_options(&options, &rear_limit_goals, &grip_oval).unwrap()
         else {
             panic!("expected RearLimit family");
         };
@@ -703,17 +723,17 @@ mod tests {
             target,
             rail_pitch: Deg::from_const(5.0),
             bar_heading: Heading::new(Deg::ZERO),
-            grip_oval: GripOval {
-                semi_minor: Mm::from_const(10.0),
-                semi_major: Mm::from_const(10.0),
-                major_axis_heading: Heading::new(Deg::ZERO),
-            },
             spacer_step: Mm::from_const(30.0),
             eccentric_bb_step: None,
         };
+        let grip_oval = GripOval {
+            semi_minor: Mm::from_const(10.0),
+            semi_major: Mm::from_const(10.0),
+            major_axis_heading: Heading::new(Deg::ZERO),
+        };
 
         let options = [opt_15, opt_25];
-        let candidates = match evaluate_cockpit_options(&options, &goals).unwrap() {
+        let candidates = match evaluate_cockpit_options(&options, &goals, &grip_oval).unwrap() {
             CockpitFitFamily::Reachable { candidates }
             | CockpitFitFamily::HandsOutOfRange { candidates } => candidates,
             other => panic!("expected rear-reachable candidates, got {other:?}"),

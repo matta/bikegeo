@@ -5,9 +5,11 @@
 //! preferences to rank or select among candidates.
 
 mod coverage;
+mod grip_oval;
 mod preference;
 
 pub use coverage::count_passing_hands_in_v1_neighborhood;
+pub use grip_oval::{FIT_OVAL_TOLERANCE, GripOval};
 pub use preference::{
     ClampedCockpitCandidate, CockpitCandidate, CockpitFitFamily, CockpitOption, Preference,
     evaluate_cockpit_options, pick_preferred, rank_candidates,

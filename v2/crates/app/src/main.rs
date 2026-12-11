@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use analysis::{
-    CockpitFitFamily, CockpitOption, Preference, evaluate_cockpit_options, pick_preferred,
+    CockpitFitFamily, CockpitOption, GripOval, Preference, evaluate_cockpit_options, pick_preferred,
 };
 use bike::{
     BikeError, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
@@ -193,7 +193,7 @@ impl TryFrom<CockpitFitFamily> for OutcomeReport {
                     spacers_mm: best.setup.measurements.stem_spacers.value(),
                     stem_length_mm: best.stem.length().value(),
                     stem_angle_deg: best.stem.angle().value(),
-                    grip_oval_r: best.setup.measurements.grip_oval_r,
+                    grip_oval_r: best.grip_oval_r,
                 })
             }
             CockpitFitFamily::BrpHeightOutOfRange { miss } => Ok(Self::BrpHeightOutOfRange {
@@ -211,11 +211,7 @@ impl TryFrom<CockpitFitFamily> for OutcomeReport {
                             .abs()
                             .total_cmp(&b.angle_miss.value().abs())
                             .then_with(|| {
-                                a.candidate
-                                    .setup
-                                    .measurements
-                                    .grip_oval_r
-                                    .total_cmp(&b.candidate.setup.measurements.grip_oval_r)
+                                a.candidate.grip_oval_r.total_cmp(&b.candidate.grip_oval_r)
                             })
                             .then_with(|| {
                                 a.candidate
@@ -254,7 +250,7 @@ impl TryFrom<CockpitFitFamily> for OutcomeReport {
                 let best = pick_preferred(&candidates, Preference::ClosestGrip)
                     .ok_or_else(|| "HandsOutOfRange family has no candidates".to_owned())?;
                 Ok(Self::HandsOutOfRange {
-                    best_grip_oval_r: best.setup.measurements.grip_oval_r,
+                    best_grip_oval_r: best.grip_oval_r,
                     insertion_mm: best.setup.measurements.seat_insertion.value(),
                     rail_offset_mm: best.setup.measurements.rail_offset.value(),
                 })
@@ -382,6 +378,7 @@ fn evaluate_report(
         let brp_arc = BrpArcReport::from(para.intersect_height(anchor.brp.height));
 
         let mut trial_outcomes = Vec::with_capacity(rider_fit.trials.len());
+        let grip_oval = GripOval::from(rider_fit.grip_oval);
         for trial in &rider_fit.trials {
             let target = anchor.shift_brp_angle(trial.brp_angle_delta);
             let goals = FitGoals {
@@ -389,11 +386,10 @@ fn evaluate_report(
                 target,
                 rail_pitch: catalog.defaults.dynamic_rail_pitch,
                 bar_heading: Heading::new(Deg::ZERO),
-                grip_oval: rider_fit.grip_oval,
                 spacer_step: catalog.defaults.spacer_step,
                 eccentric_bb_step: None,
             };
-            let family = evaluate_cockpit_options(&options, &goals)?;
+            let family = evaluate_cockpit_options(&options, &goals, &grip_oval)?;
             trial_outcomes.push(TrialOutcomeReport {
                 label: trial.label.clone(),
                 outcome: OutcomeReport::try_from(family)?,
@@ -471,7 +467,6 @@ fn render_svgs(
             Heading::new(Deg::ZERO),
             None,
             catalog.defaults.spacer_step,
-            rider_fit.grip_oval,
         )?;
         let stem_segments = cockpit
             .stem_segments()
@@ -533,7 +528,7 @@ fn render_svgs(
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
         target_grip: Point::origin() + active_target.grip_offset(),
-        grip_oval: rider_fit.grip_oval,
+        grip_ellipse: Some(rider_fit.grip_oval),
     };
 
     let a2c_samples: Vec<Mm> = (475..=515)

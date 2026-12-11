@@ -15,7 +15,7 @@ use bike::{
     transfer_vector, wheel_features,
 };
 use bike::{Deg, LoadState, Mm, SagPct};
-use bike::{FitTarget, GripOval};
+use bike::{FitTarget, TargetEllipse};
 use bike::{ForkSpec, Handlebar, HandlebarSpec, LowerCup, LowerCupSpec};
 use bike::{Heading, Point, Vector, World};
 use serde::Deserialize;
@@ -118,7 +118,7 @@ pub struct FitUncertainty {
 #[derive(Clone, Debug)]
 pub struct RiderFit {
     survey: SurveySessionRecord,
-    pub grip_oval: GripOval,
+    pub grip_oval: TargetEllipse,
     pub trials: Vec<RiderTrial>,
 }
 
@@ -154,13 +154,14 @@ impl ResolvedSurveySession {
 impl RiderFit {
     pub fn load_file(path: &Path) -> Result<Self, DataError> {
         let parsed: RiderFitFile = read_toml(path)?;
-        let grip_oval = GripOval {
+        let grip_oval = TargetEllipse {
             semi_minor: Mm::try_new(parsed.grip_oval.semi_minor_mm)?,
             semi_major: Mm::try_new(parsed.grip_oval.semi_major_mm)?,
             major_axis_heading: Heading::new(Deg::try_new(
                 parsed.grip_oval.major_axis_heading_deg,
             )?),
         };
+        grip_oval.validate()?;
         let trials = parsed
             .trials
             .into_iter()

@@ -6,9 +6,9 @@ mod common;
 use bike::{
     BikeLoad, BikeParts, BottomBracketSpec, BrpAngle, BrpParallelogram, BrpPosture, CockpitReach,
     Configuration, Deg, FeatureName, FitGoals, FitOutcome, FitTarget, ForkSpec, FrameSpec,
-    GripOval, HandRelation, HandlebarSpec, Heading, JointValue, Load, LoadState, Mm, PartLocal,
-    SagPct, SeatpostSpec, Steerer, StemSpec, UpperHeadsetSpec, Vector, WheelSpec, assemble_bike,
-    fit, fit_frame, handling_metrics, place, place_on_ground,
+    HandRelation, HandlebarSpec, Heading, JointValue, Load, LoadState, Mm, PartLocal, SagPct,
+    SeatpostSpec, Steerer, StemSpec, UpperHeadsetSpec, Vector, WheelSpec, assemble_bike, fit,
+    fit_frame, handling_metrics, place, place_on_ground,
 };
 
 fn sample_frame() -> FrameSpec {
@@ -223,11 +223,6 @@ fn dynamic_angle_clamps_satisfy_world_residuals_and_static_rigidity() {
         Heading::new(Deg::ZERO),
         None,
         Mm::from_const(1.0),
-        GripOval {
-            semi_minor: Mm::from_const(10.0),
-            semi_major: Mm::from_const(20.0),
-            major_axis_heading: Heading::new(Deg::ZERO),
-        },
     )
     .unwrap();
     let (_, seg_a, seg_b) = cockpit.stem_segments()[0];
@@ -250,11 +245,6 @@ fn dynamic_angle_clamps_satisfy_world_residuals_and_static_rigidity() {
             target,
             rail_pitch: target_rail_pitch,
             bar_heading: Heading::new(Deg::ZERO),
-            grip_oval: GripOval {
-                semi_minor: Mm::from_const(10.0),
-                semi_major: Mm::from_const(20.0),
-                major_axis_heading: Heading::new(Deg::ZERO),
-            },
             spacer_step: Mm::from_const(1.0),
             eccentric_bb_step: None,
         },
@@ -451,11 +441,6 @@ fn bounded_slides_match_exact_reach_axes_and_preserve_rigid_bones() {
         Heading::new(Deg::ZERO),
         None,
         Mm::from_const(1.0),
-        GripOval {
-            semi_minor: Mm::from_const(10.0),
-            semi_major: Mm::from_const(20.0),
-            major_axis_heading: Heading::new(Deg::ZERO),
-        },
     )
     .unwrap();
     let (_, base_grip, expected_top_grip) = cockpit.stem_segments()[0];

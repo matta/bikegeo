@@ -10,13 +10,13 @@ mod common;
 use bike::{
     BikeLoad, BikeParts, BottomBracketSpec, BrpAngle, BrpParallelogram, BrpPosture, CockpitReach,
     Configuration, Connection, Deg, Feature, FeatureAttachment, FeatureKind, FeatureName, Features,
-    FitGoals, FitOutcome, FitTarget, ForkSpec, FrameChart, FrameSpec, GripOval, HandRelation,
-    HandlebarSpec, Heading, JointValue, LoadState, Mm, PartLink, PartLocal, Pose, SagPct,
-    SeatpostSpec, Steerer, StemSpec, Tree, UpperHeadsetSpec, Vector, WheelSpec, World,
-    assemble_bike, bottom_bracket_features, build_bike_tree, fit, fit_frame, fork_features,
-    frame_features, handlebar_features, handling_metrics, lower_cup_features, place_on_ground,
-    saddle_features, seatpost_clamp_head_features, seatpost_features, stem_features,
-    upper_headset_features, wheel_features,
+    FitGoals, FitOutcome, FitTarget, ForkSpec, FrameChart, FrameSpec, HandRelation, HandlebarSpec,
+    Heading, JointValue, LoadState, Mm, PartLink, PartLocal, Pose, SagPct, SeatpostSpec, Steerer,
+    StemSpec, Tree, UpperHeadsetSpec, Vector, WheelSpec, World, assemble_bike,
+    bottom_bracket_features, build_bike_tree, fit, fit_frame, fork_features, frame_features,
+    handlebar_features, handling_metrics, lower_cup_features, place_on_ground, saddle_features,
+    seatpost_clamp_head_features, seatpost_features, stem_features, upper_headset_features,
+    wheel_features,
 };
 
 fn make_frame_spec(reach: f64, stack: f64, hta: f64, sta: f64) -> FrameSpec {
@@ -510,12 +510,6 @@ proptest! {
         let grip_pt = placed.feature_point("handlebar", FeatureName::HandGrip).unwrap();
         let target = FitTarget::coupled_from_points(datum, brp_pt, grip_pt).unwrap();
 
-        let oval = GripOval {
-            semi_minor: Mm::from_const(12.0),
-            semi_major: Mm::from_const(24.0),
-            major_axis_heading: Heading::new(Deg::from_const(45.0)),
-        };
-
         // 1. BrpParallelogram & CockpitReach must be identical across the origin shift.
         let para_a = BrpParallelogram::from_tree(&tree_ref, &load_ref, Deg::from_const(5.0), Some(bb_deg)).unwrap();
         let para_b = BrpParallelogram::from_tree(&tree_shifted, &load_shifted, Deg::from_const(5.0), Some(bb_deg)).unwrap();
@@ -529,7 +523,6 @@ proptest! {
             Heading::new(Deg::ZERO),
             Some(bb_deg),
             Mm::from_const(5.0),
-            oval,
         ).unwrap();
         let cockpit_b = CockpitReach::from_trees(
             std::slice::from_ref(&tree_shifted),
@@ -537,13 +530,12 @@ proptest! {
             Heading::new(Deg::ZERO),
             Some(bb_deg),
             Mm::from_const(5.0),
-            oval,
         ).unwrap();
         let steps_a = cockpit_a.all_steps(target.grip_offset());
         let steps_b = cockpit_b.all_steps(target.grip_offset());
         prop_assert_eq!(steps_a.len(), steps_b.len());
         for (sa, sb) in steps_a.iter().zip(steps_b.iter()) {
-            prop_assert!((sa.grip_oval_r - sb.grip_oval_r).abs() < 1e-9);
+            prop_assert!((sa.grip_error - sb.grip_error).norm().value() < 1e-8);
             prop_assert!((sa.placed_grip_offset - sb.placed_grip_offset).norm().value() < 1e-8);
         }
 
@@ -554,7 +546,6 @@ proptest! {
             target,
             rail_pitch: Deg::from_const(5.0),
             bar_heading: Heading::new(Deg::ZERO),
-            grip_oval: oval,
             spacer_step: Mm::from_const(5.0),
             eccentric_bb_step: Some(Deg::from_const(60.0)),
         };
@@ -565,7 +556,6 @@ proptest! {
                 prop_assert_eq!(sa.len(), sb.len());
                 prop_assert!(!sa.is_empty());
                 for (a, b) in sa.iter().zip(sb.iter()) {
-                    prop_assert!((a.measurements.grip_oval_r - b.measurements.grip_oval_r).abs() < 1e-8);
                     prop_assert!(
                         (a.measurements.bb_spindle_height.value()
                             - b.measurements.bb_spindle_height.value())
@@ -588,14 +578,9 @@ proptest! {
                         rebuilt_brp.point().distance_to(target.brp_in_world(rebuilt_datum).point()).value()
                             < 1e-8
                     );
-                    let r_check = oval
-                        .normalized_radius_offset(
-                            target.grip_offset(),
-                            rebuilt_datum.offset_to(rebuilt_grip).unwrap().vector(),
-                        )
-                        .unwrap();
-                    prop_assert!((r_check - a.measurements.grip_oval_r).abs() < 1e-8);
-                    prop_assert!(r_check <= 1.0 + bike::FIT_OVAL_TOLERANCE);
+                    let expected_error =
+                        rebuilt_datum.offset_to(rebuilt_grip).unwrap().vector() - target.grip_offset();
+                    prop_assert!((expected_error - a.measurements.grip_error).norm().value() < 1e-8);
                     let spindle_h = rebuilt_datum.spindle().point().y().value()
                         - rebuilt.rear_tire_contact().point().y().value();
                     prop_assert!((spindle_h - a.measurements.bb_spindle_height.value()).abs() < 1e-8);

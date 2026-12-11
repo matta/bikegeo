@@ -5,8 +5,9 @@ use std::path::Path;
 use bike::{
     BikeLoad, BikeOverlayEntry, BikeParts, BrpParallelogram, CockpitReach, ExplodeOptions,
     FeatureName, FitGoals, FitOutcome, FitTargetOverlay, LayerStyle, LoadState, OverlayAlignment,
-    Point, assemble_bike, assembled_view, bike_sketches, compare_bikes_view,
-    eccentric_bb_range_overlay, exploded_view, fit, static_dynamic_overlay, subtree_view,
+    Point, TargetEllipse, Vector, World, assemble_bike, assembled_view, bike_sketches,
+    compare_bikes_view, eccentric_bb_range_overlay, exploded_view, fit, static_dynamic_overlay,
+    subtree_view,
 };
 use bike::{
     BottomBracketSetting, FitEnvelopeOverlay, ForkReference, FrameEnvelope, SagCurve,
@@ -141,7 +142,6 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
             Heading::new(Deg::ZERO),
             None,
             catalog.defaults.spacer_step,
-            rider_fit.grip_oval,
         )
         .unwrap();
         let stem_segments = cockpit
@@ -214,7 +214,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
         target_grip: Point::origin() + anchor_target.grip_offset(),
-        grip_oval: rider_fit.grip_oval,
+        grip_ellipse: Some(rider_fit.grip_oval),
     };
 
     let overlay_scene = fit_envelope_overlay_view(&overlay).unwrap();
@@ -888,6 +888,17 @@ fn fenrir_suspension_bike_parts(
     )
 }
 
+fn ellipse_normalized_radius(ellipse: TargetEllipse, delta: Vector<World>) -> f64 {
+    let major_dir = Vector::along(ellipse.major_axis_heading, Mm::from_const(1.0));
+    let minor_dir = Vector::along(
+        ellipse.major_axis_heading.turn(Deg::from_const(-90.0)),
+        Mm::from_const(1.0),
+    );
+    let minor = delta.dot(minor_dir) / ellipse.semi_minor.value();
+    let major = delta.dot(major_dir) / ellipse.semi_major.value();
+    minor.hypot(major)
+}
+
 fn fitted_fenrir_configuration(
     catalog: &Catalog,
     rider_fit: &RiderFit,
@@ -899,16 +910,22 @@ fn fitted_fenrir_configuration(
         target: session.coupled_anchor,
         rail_pitch: catalog.defaults.dynamic_rail_pitch,
         bar_heading: Heading::new(Deg::ZERO),
-        grip_oval: rider_fit.grip_oval,
         spacer_step: catalog.defaults.spacer_step,
         eccentric_bb_step: None,
     };
-    match fit(&assembled.tree, &assembled.dynamic_load, &goals).unwrap() {
-        FitOutcome::Reachable { setups } | FitOutcome::HandsOutOfRange { setups } => {
-            setups[0].configuration.clone()
-        }
-        other => panic!("expected Fenrir 460mm fit configuration, got {other:?}"),
-    }
+    let FitOutcome::Reachable { setups } =
+        fit(&assembled.tree, &assembled.dynamic_load, &goals).unwrap()
+    else {
+        panic!("expected Fenrir 460mm BRP fit");
+    };
+    setups
+        .iter()
+        .find(|s| {
+            ellipse_normalized_radius(rider_fit.grip_oval, s.measurements.grip_error) <= 1.0 + 1e-9
+        })
+        .unwrap_or(&setups[0])
+        .configuration
+        .clone()
 }
 
 #[test]
@@ -1278,7 +1295,6 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
         Heading::new(Deg::ZERO),
         None,
         catalog.defaults.spacer_step,
-        rider_fit.grip_oval,
     )
     .unwrap();
     let goals = FitGoals {
@@ -1286,14 +1302,13 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
         target: session.coupled_anchor,
         rail_pitch: catalog.defaults.dynamic_rail_pitch,
         bar_heading: Heading::new(Deg::ZERO),
-        grip_oval: rider_fit.grip_oval,
         spacer_step: catalog.defaults.spacer_step,
         eccentric_bb_step: None,
     };
     let (krampus_parts, krampus_assembled, krampus_setup) = catalog
         .stems
         .iter()
-        .find_map(|stem| {
+        .filter_map(|stem| {
             let parts = BikeParts {
                 frame: krampus_frame.frame.spec(),
                 bottom_bracket: BottomBracketSpec::concentric(),
@@ -1309,17 +1324,30 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
             };
             let assembled =
                 assemble_bike(&parts, krampus_fork.sag, catalog.defaults.max_spacers).unwrap();
-            let FitOutcome::Reachable { mut setups } =
+            let FitOutcome::Reachable { setups } =
                 fit(&assembled.tree, &assembled.dynamic_load, &goals).unwrap()
             else {
                 return None;
             };
-            setups.sort_by(|a, b| {
-                a.measurements
-                    .grip_oval_r
-                    .total_cmp(&b.measurements.grip_oval_r)
-            });
-            Some((parts, assembled, setups.into_iter().next().unwrap()))
+            let best = setups
+                .into_iter()
+                .filter(|s| {
+                    ellipse_normalized_radius(rider_fit.grip_oval, s.measurements.grip_error)
+                        <= 1.0 + 1e-9
+                })
+                .min_by(|a, b| {
+                    ellipse_normalized_radius(rider_fit.grip_oval, a.measurements.grip_error)
+                        .total_cmp(&ellipse_normalized_radius(
+                            rider_fit.grip_oval,
+                            b.measurements.grip_error,
+                        ))
+                })?;
+            Some((parts, assembled, best))
+        })
+        .min_by(|(_, _, a), (_, _, b)| {
+            ellipse_normalized_radius(rider_fit.grip_oval, a.measurements.grip_error).total_cmp(
+                &ellipse_normalized_radius(rider_fit.grip_oval, b.measurements.grip_error),
+            )
         })
         .expect("expected at least one Krampus stem to reach anchor");
     let krampus_sketches = bike_sketches(&krampus_parts).unwrap();
@@ -1333,7 +1361,7 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
     let target = FitTargetOverlay {
         brp_offset: session.coupled_anchor.brp_offset(),
         grip_offset: session.coupled_anchor.grip_offset(),
-        grip_oval: rider_fit.grip_oval,
+        grip_ellipse: Some(rider_fit.grip_oval),
         show_brp_arc: true,
     };
 

@@ -13,10 +13,10 @@ use crate::parts::{
     WheelSpec,
 };
 use crate::plot::{Plot, PlotAxisSpec, PlotLabel, PlotLayer, PlotPoint, PlotShape};
-use crate::reach::{BrpArcReach, BrpParallelogram, GripOval};
+use crate::reach::{BrpArcReach, BrpParallelogram};
 use crate::sketch::{LayerStyle, Shape, StyleRole};
 use crate::units::{BrpAngle, Deg, Mm};
-use crate::view::{Scene, SceneInset, SceneLabel, SceneLayer, WorldBounds};
+use crate::view::{Scene, SceneInset, SceneLabel, SceneLayer, TargetEllipse, WorldBounds};
 
 /// Line segment connecting two frame/fork landmarks in [`World`].
 pub type TubeSegment = (Point<World>, Point<World>);
@@ -118,8 +118,8 @@ pub struct FitEnvelopeOverlay {
     pub sigma_brp_y: Mm,
     /// Target hand-grip coordinate in [`World`].
     pub target_grip: Point<World>,
-    /// Elliptical hand-grip acceptance region around `target_grip`.
-    pub grip_oval: GripOval,
+    /// Optional elliptical hand-grip acceptance region around `target_grip`.
+    pub grip_ellipse: Option<TargetEllipse>,
 }
 
 /// One dynamic fork axle-to-crown sample along a frame's reachable BRP angle band.
@@ -264,7 +264,7 @@ pub struct SagSensitivity {
 /// # Errors
 ///
 /// Returns [`BikeError::InvalidInput`] if `overlay.frames` is empty, `brp_height`,
-/// `sigma_brp_x`, or `sigma_brp_y` are non-positive, or `grip_oval` is invalid.
+/// `sigma_brp_x`, or `sigma_brp_y` are non-positive, or `grip_ellipse` is invalid.
 pub fn fit_envelope_overlay_view(overlay: &FitEnvelopeOverlay) -> Result<Scene, BikeError> {
     if overlay.frames.is_empty() {
         return Err(BikeError::InvalidInput(
@@ -283,7 +283,9 @@ pub fn fit_envelope_overlay_view(overlay: &FitEnvelopeOverlay) -> Result<Scene, 
             overlay.sigma_brp_x, overlay.sigma_brp_y
         )));
     }
-    overlay.grip_oval.validate()?;
+    if let Some(ellipse) = overlay.grip_ellipse {
+        ellipse.validate()?;
+    }
 
     let subtitle = format!(
         "State: {} · Units: mm / deg · BRP height R = {:.1} mm · Target HandGrip = ({:.1}, {:.1}) mm",
@@ -406,6 +408,25 @@ pub fn fit_envelope_overlay_view(overlay: &FitEnvelopeOverlay) -> Result<Scene, 
         labels: Vec::new(),
     });
 
+    let mut target_grip_shapes = Vec::new();
+    if let Some(ellipse) = overlay.grip_ellipse {
+        target_grip_shapes.push(Shape::Ellipse {
+            center: overlay.target_grip,
+            semi_major: ellipse.semi_major,
+            semi_minor: ellipse.semi_minor,
+            major_axis_angle: ellipse.major_axis_heading.deg(),
+            role: StyleRole::Region,
+        });
+    }
+    target_grip_shapes.push(Shape::Marker {
+        point: overlay.target_grip,
+        label: Some(format!(
+            "Target HandGrip ({:.1}, {:.1}) mm",
+            overlay.target_grip.x().value(),
+            overlay.target_grip.y().value(),
+        )),
+        role: StyleRole::Landmark,
+    });
     layers.push(SceneLayer {
         name: "target_grip".into(),
         legend_label: Some(format!(
@@ -414,24 +435,7 @@ pub fn fit_envelope_overlay_view(overlay: &FitEnvelopeOverlay) -> Result<Scene, 
             overlay.target_grip.y().value()
         )),
         style: LayerStyle::neutral(),
-        shapes: vec![
-            Shape::Ellipse {
-                center: overlay.target_grip,
-                semi_major: overlay.grip_oval.semi_major,
-                semi_minor: overlay.grip_oval.semi_minor,
-                major_axis_angle: overlay.grip_oval.major_axis_heading.deg(),
-                role: StyleRole::Region,
-            },
-            Shape::Marker {
-                point: overlay.target_grip,
-                label: Some(format!(
-                    "Target HandGrip ({:.1}, {:.1}) mm",
-                    overlay.target_grip.x().value(),
-                    overlay.target_grip.y().value(),
-                )),
-                role: StyleRole::Landmark,
-            },
-        ],
+        shapes: target_grip_shapes,
         labels: Vec::new(),
     });
 
@@ -809,11 +813,11 @@ mod tests {
             sigma_brp_x: Mm::from_const(2.9),
             sigma_brp_y: Mm::from_const(1.8),
             target_grip: Point::new(Mm::from_const(450.0), Mm::from_const(740.0)),
-            grip_oval: GripOval {
+            grip_ellipse: Some(TargetEllipse {
                 semi_minor: Mm::from_const(10.0),
                 semi_major: Mm::from_const(15.0),
                 major_axis_heading: Heading::new(Deg::from_const(24.0)),
-            },
+            }),
         }
     }
 
@@ -959,12 +963,23 @@ mod tests {
             Err(BikeError::InvalidInput(_))
         ));
 
-        let mut bad = valid;
-        bad.grip_oval.semi_minor = Mm::ZERO;
+        let mut bad = valid.clone();
+        bad.grip_ellipse.as_mut().unwrap().semi_minor = Mm::ZERO;
         assert!(matches!(
             fit_envelope_overlay_view(&bad),
             Err(BikeError::InvalidInput(_))
         ));
+
+        let mut without_ellipse = valid;
+        without_ellipse.grip_ellipse = None;
+        let scene_no_ellipse = fit_envelope_overlay_view(&without_ellipse).unwrap();
+        let target_layer = scene_no_ellipse
+            .layers
+            .iter()
+            .find(|l| l.name == "target_grip")
+            .unwrap();
+        assert_eq!(target_layer.shapes.len(), 1);
+        assert!(matches!(target_layer.shapes[0], Shape::Marker { .. }));
     }
 
     #[test]

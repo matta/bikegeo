@@ -49,8 +49,9 @@ pub use comparison::{
 pub use error::{BikeError, IncompatibleParts};
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
 pub use fit::{
-    BrpPosture, ClampedSetup, FitGoals, FitOutcome, FitSetup, FitTarget, HandRelation, JointMargin,
-    SetupMeasurements, fit,
+    BrpPosture, ClampedRearStep, ClampedSetup, FitGoals, FitOutcome, FitSetup, FitTarget,
+    HandRelation, JointMargin, RearFitGoals, RearFitOutcome, RearFitStep, SetupMeasurements, fit,
+    fit_cockpit, fit_rear,
 };
 pub use geometry::{
     Heading, PartLocal, PlacedPoint, PlacedVector, Point, Pose, Rotation, Transform, Vector, World,
@@ -77,14 +78,14 @@ pub use parts::{
 };
 pub use plot::{Plot, PlotAxisSpec, PlotLabel, PlotLayer, PlotPoint, PlotShape};
 pub use reach::{
-    BrpArcReach, BrpParallelogram, CockpitReach, CockpitStep, FIT_ANGLE_TOLERANCE_DEG,
-    FIT_BOUND_TOLERANCE_MM, FIT_OVAL_TOLERANCE, GripOval, MIN_SPACER_STEP,
+    BrpArcReach, BrpParallelogram, CockpitReach, CockpitStemAxis, CockpitStep,
+    FIT_ANGLE_TOLERANCE_DEG, FIT_BOUND_TOLERANCE_MM, MIN_SPACER_STEP,
 };
 pub use sketch::{LayerStyle, LinkSketches, PartSketch, Shape, StyleRole};
 pub use units::{BrpAngle, Deg, Mm, SagPct};
 pub use view::{
     BikeOverlayEntry, ExplodeOptions, FitTargetOverlay, OverlayAlignment, PlacementOverlayEntry,
-    Scene, SceneInset, SceneLabel, SceneLayer, WorldBounds, assembled_view, compare_bikes_view,
-    eccentric_bb_range_overlay, exploded_view, placement_overlay_view, static_dynamic_overlay,
-    subtree_view,
+    Scene, SceneInset, SceneLabel, SceneLayer, TargetEllipse, WorldBounds, assembled_view,
+    compare_bikes_view, eccentric_bb_range_overlay, exploded_view, placement_overlay_view,
+    static_dynamic_overlay, subtree_view,
 };

@@ -5,7 +5,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use analysis::{
-    CockpitFitFamily, CockpitOption, Preference, count_passing_hands_in_v1_neighborhood,
+    CockpitFitFamily, CockpitOption, GripOval, Preference, count_passing_hands_in_v1_neighborhood,
     evaluate_cockpit_options, pick_preferred,
 };
 use bike::{
@@ -607,6 +607,7 @@ fn v1_oracle_parity() {
         _ => unreachable!(),
     };
     let stock_post = catalog.seatpost("redshift_shockstop_pro").unwrap();
+    let grip_oval = GripOval::from(rider_fit.grip_oval);
 
     for row in &oracle.coverage_snapshots {
         let label = format!("{} {} {}", row.frame_id, row.size, row.fork_id);
@@ -664,7 +665,6 @@ fn v1_oracle_parity() {
             Heading::new(Deg::ZERO),
             None,
             catalog.defaults.spacer_step,
-            rider_fit.grip_oval,
         )
         .unwrap();
 
@@ -699,11 +699,10 @@ fn v1_oracle_parity() {
                         target: shifted,
                         rail_pitch: catalog.defaults.dynamic_rail_pitch,
                         bar_heading: Heading::new(Deg::ZERO),
-                        grip_oval: rider_fit.grip_oval,
                         spacer_step: catalog.defaults.spacer_step,
                         eccentric_bb_step: None,
                     };
-                    match evaluate_cockpit_options(&options, &goals).unwrap() {
+                    match evaluate_cockpit_options(&options, &goals, &grip_oval).unwrap() {
                         CockpitFitFamily::Reachable { .. }
                         | CockpitFitFamily::HandsOutOfRange { .. } => {
                             assert_close(
@@ -713,10 +712,12 @@ fn v1_oracle_parity() {
                             );
                             let passing = count_passing_hands_in_v1_neighborhood(
                                 &cockpit,
+                                &grip_oval,
                                 shifted.brp_offset(),
                                 nominal_dist,
                                 nominal_elev,
-                            );
+                            )
+                            .unwrap();
                             assert_eq!(
                                 passing, lm.hands_passing,
                                 "{label} landmark {}: hands_passing mismatch",
@@ -754,7 +755,6 @@ fn v1_oracle_parity() {
         target,
         rail_pitch: catalog.defaults.dynamic_rail_pitch,
         bar_heading: Heading::new(Deg::ZERO),
-        grip_oval: rider_fit.grip_oval,
         spacer_step: catalog.defaults.spacer_step,
         eccentric_bb_step: None,
     };
@@ -768,10 +768,11 @@ fn v1_oracle_parity() {
         stock_post,
         session.handlebar,
     );
-    match evaluate_cockpit_options(&krampus_opts, &make_goals(nominal_target)).unwrap() {
+    match evaluate_cockpit_options(&krampus_opts, &make_goals(nominal_target), &grip_oval).unwrap()
+    {
         CockpitFitFamily::Reachable { candidates } => {
             let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
-            assert!(best.setup.measurements.grip_oval_r <= 1.0);
+            assert!(best.grip_oval_r <= 1.0);
             let opt = krampus_opts
                 .iter()
                 .find(|opt| opt.stem() == best.stem)
@@ -802,7 +803,7 @@ fn v1_oracle_parity() {
         stock_post,
         session.handlebar,
     );
-    match evaluate_cockpit_options(&rev2_opts, &make_goals(nominal_target)).unwrap() {
+    match evaluate_cockpit_options(&rev2_opts, &make_goals(nominal_target), &grip_oval).unwrap() {
         CockpitFitFamily::RearLimit { angle_miss, .. } => {
             assert_close(
                 "rev2 460mm miss",
@@ -818,10 +819,12 @@ fn v1_oracle_parity() {
         distance: nominal_dist.checked_add(Mm::from_const(150.0)).unwrap(),
         elevation_angle: nominal_elev,
     });
-    match evaluate_cockpit_options(&krampus_opts, &make_goals(far_hands_target)).unwrap() {
+    match evaluate_cockpit_options(&krampus_opts, &make_goals(far_hands_target), &grip_oval)
+        .unwrap()
+    {
         CockpitFitFamily::HandsOutOfRange { candidates } => {
             let best = pick_preferred(&candidates, Preference::ClosestGrip).unwrap();
-            assert!(best.setup.measurements.grip_oval_r > 1.0);
+            assert!(best.grip_oval_r > 1.0);
             let opt = krampus_opts
                 .iter()
                 .find(|opt| opt.stem() == best.stem)

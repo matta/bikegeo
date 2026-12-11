@@ -10,7 +10,7 @@ use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName};
 use crate::geometry::{Heading, PartLocal, Point, Pose, Transform, Vector, World};
 use crate::load_state::LoadState;
-use crate::reach::{BrpParallelogram, CockpitReach, GripOval};
+use crate::reach::{BrpParallelogram, CockpitReach};
 use crate::sketch::{LayerStyle, LinkSketches, Shape, StyleRole};
 use crate::units::{Deg, Mm};
 use kinematics::{Configuration, JointMotion, JointRole, JointValue, Placement, Tree};
@@ -737,7 +737,34 @@ pub struct BikeOverlayEntry<'a> {
     pub cockpit_reach: Option<&'a CockpitReach>,
 }
 
-/// Optional fit target markers, grip acceptance oval, and constant-BRP-height arc
+/// Geometric target or uncertainty ellipse in [`World`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct TargetEllipse {
+    /// Minor semi-axis length in millimeters (must be positive).
+    pub semi_minor: Mm,
+    /// Major semi-axis length in millimeters (must be positive).
+    pub semi_major: Mm,
+    /// World heading of the major axis.
+    pub major_axis_heading: Heading<World>,
+}
+
+impl TargetEllipse {
+    /// Rejects non-positive semi-axes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BikeError::InvalidInput`] if `semi_minor <= 0` or `semi_major <= 0`.
+    pub fn validate(self) -> Result<(), BikeError> {
+        if self.semi_minor <= Mm::ZERO || self.semi_major <= Mm::ZERO {
+            return Err(BikeError::InvalidInput(
+                "ellipse semi-axes must be positive".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Optional fit target markers, grip acceptance ellipse, and constant-BRP-height arc
 /// overlaid relative to the primary build's dynamic crank spindle in [`compare_bikes_view`].
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct FitTargetOverlay {
@@ -745,8 +772,8 @@ pub struct FitTargetOverlay {
     pub brp_offset: Vector<World>,
     /// Spindle-to-grip target displacement in dynamic [`World`].
     pub grip_offset: Vector<World>,
-    /// Elliptical hand-grip acceptance region centered at `grip_offset`.
-    pub grip_oval: GripOval,
+    /// Optional elliptical hand-grip acceptance region centered at `grip_offset`.
+    pub grip_ellipse: Option<TargetEllipse>,
     /// When `true`, draws a constant-BRP-height arc of radius `brp_offset.norm()`.
     pub show_brp_arc: bool,
 }
@@ -805,7 +832,7 @@ fn aligned_ground_segment(
 ///
 /// Returns [`BikeError::InvalidInput`] if `entries` is empty, if any entry is missing
 /// link sketches or required alignment features, or if `target` carries an invalid
-/// `grip_oval` or zero `brp_offset` when `show_brp_arc` is `true`. Returns
+/// `grip_ellipse` or zero `brp_offset` when `show_brp_arc` is `true`. Returns
 /// [`BikeError::LoadStateMismatch`] if entries do not all share the same [`LoadState`],
 /// or if any dynamic-only fit overlay (`brp_reach`, `cockpit_reach`, or `target`) is
 /// supplied alongside [`LoadState::Static`] placements.
@@ -839,7 +866,9 @@ pub fn compare_bikes_view(
         });
     }
     if let Some(t) = target {
-        t.grip_oval.validate()?;
+        if let Some(ellipse) = t.grip_ellipse {
+            ellipse.validate()?;
+        }
         if t.show_brp_arc && t.brp_offset.norm() <= Mm::ZERO {
             return Err(BikeError::InvalidInput(
                 "fit target BRP offset must be non-zero when show_brp_arc is enabled".into(),
@@ -1001,13 +1030,15 @@ pub fn compare_bikes_view(
                 role: StyleRole::Reference,
             });
         }
-        shapes.push(Shape::Ellipse {
-            center: grip_pt,
-            semi_major: t.grip_oval.semi_major,
-            semi_minor: t.grip_oval.semi_minor,
-            major_axis_angle: t.grip_oval.major_axis_heading.deg(),
-            role: StyleRole::Region,
-        });
+        if let Some(ellipse) = t.grip_ellipse {
+            shapes.push(Shape::Ellipse {
+                center: grip_pt,
+                semi_major: ellipse.semi_major,
+                semi_minor: ellipse.semi_minor,
+                major_axis_angle: ellipse.major_axis_heading.deg(),
+                role: StyleRole::Region,
+            });
+        }
         let qualify_primary =
             entries.len() > 1 && alignment != OverlayAlignment::BottomBracketSpindle;
         let (brp_label, grip_label, legend_label) = if qualify_primary {
@@ -2081,11 +2112,11 @@ mod tests {
         let valid_target = FitTargetOverlay {
             brp_offset: Vector::new(Mm::from_const(-210.0), Mm::from_const(720.0)),
             grip_offset: Vector::new(Mm::from_const(450.0), Mm::from_const(740.0)),
-            grip_oval: GripOval {
+            grip_ellipse: Some(TargetEllipse {
                 semi_minor: Mm::from_const(10.0),
                 semi_major: Mm::from_const(20.0),
                 major_axis_heading: Heading::new(Deg::from_const(60.0)),
-            },
+            }),
             show_brp_arc: true,
         };
         let para_a = BrpParallelogram::from_tree(
@@ -2101,7 +2132,6 @@ mod tests {
             Heading::new(Deg::ZERO),
             None,
             Mm::from_const(5.0),
-            valid_target.grip_oval,
         )
         .unwrap();
 
@@ -2159,9 +2189,10 @@ mod tests {
             })
         ));
 
-        // Invalid GripOval and zero brp_offset with show_brp_arc are rejected.
+        // Invalid TargetEllipse and zero brp_offset with show_brp_arc are rejected;
+        // grip_ellipse = None omits the ellipse shape while keeping target markers.
         let mut bad_oval = valid_target;
-        bad_oval.grip_oval.semi_minor = Mm::ZERO;
+        bad_oval.grip_ellipse.as_mut().unwrap().semi_minor = Mm::ZERO;
         assert!(matches!(
             compare_bikes_view(
                 "Bad oval",
@@ -2172,6 +2203,29 @@ mod tests {
             ),
             Err(BikeError::InvalidInput(_))
         ));
+        let no_ellipse_target = FitTargetOverlay {
+            grip_ellipse: None,
+            ..valid_target
+        };
+        let no_ellipse_scene = compare_bikes_view(
+            "No ellipse",
+            "markers only",
+            OverlayAlignment::BottomBracketSpindle,
+            &entries,
+            Some(&no_ellipse_target),
+        )
+        .unwrap();
+        let no_ellipse_layer = no_ellipse_scene
+            .layers
+            .iter()
+            .find(|l| l.name == "fit_target")
+            .unwrap();
+        assert!(
+            !no_ellipse_layer
+                .shapes
+                .iter()
+                .any(|s| matches!(s, Shape::Ellipse { .. }))
+        );
         let mut zero_brp = valid_target;
         zero_brp.brp_offset = Vector::new(Mm::ZERO, Mm::ZERO);
         assert!(matches!(

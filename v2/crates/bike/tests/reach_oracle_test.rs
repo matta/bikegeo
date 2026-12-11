@@ -10,10 +10,10 @@ mod common;
 use bike::{
     BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpAngle, BrpArcReach, BrpParallelogram,
     BrpPosture, CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitOutcome,
-    FitTarget, ForkSpec, Frame, FrameSpec, GripOval, HandRelation, HandlebarSpec, Heading,
-    JointValue, Load, LoadState, Mm, PartLocal, PlacedPoint, SagPct, SeatpostSpec, Steerer,
-    StemSpec, Tree, UpperHeadsetSpec, Vector, WheelSpec, World, assemble_bike, build_bike_tree,
-    fit, fit_frame, place_on_ground,
+    FitTarget, ForkSpec, Frame, FrameSpec, HandRelation, HandlebarSpec, Heading, JointValue, Load,
+    LoadState, Mm, PartLocal, PlacedPoint, SagPct, SeatpostSpec, Steerer, StemSpec, Tree,
+    UpperHeadsetSpec, Vector, WheelSpec, World, assemble_bike, build_bike_tree, fit, fit_frame,
+    place_on_ground,
 };
 
 fn test_frame_spec(reach: f64, stack: f64, hta: f64, sta: f64) -> FrameSpec {
@@ -30,14 +30,6 @@ fn test_bar_spec() -> HandlebarSpec {
         Mm::from_const(36.7),
     ))
     .unwrap()
-}
-
-fn test_oval() -> GripOval {
-    GripOval {
-        semi_minor: Mm::from_const(10.0),
-        semi_major: Mm::from_const(20.0),
-        major_axis_heading: Heading::new(Deg::from_const(60.0)),
-    }
 }
 
 fn test_stems() -> Vec<StemSpec> {
@@ -156,7 +148,6 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     )
     .unwrap();
     let stems = test_stems();
-    let oval = test_oval();
     let (trees, load) =
         build_trees_for_stems(frame, fork, Some(SagPct::new(15.0).unwrap()), post, &stems);
 
@@ -168,7 +159,6 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
         Heading::new(Deg::ZERO),
         None,
         Mm::from_const(1.0),
-        oval,
     )
     .unwrap();
 
@@ -239,15 +229,14 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     assert!(!brp_para.contains(slacker_outside));
     assert!(!brp_para.contains(steeper_outside));
 
-    // 3. Brute-force cockpit check: exhaustive stems × 1mm spacers vs CockpitReach::passing_steps / all_steps.
+    // 3. Brute-force cockpit check: exhaustive stems × 1mm spacers vs CockpitReach::all_steps & bracketing_steps.
     for target_grip_offset in [
         Vector::<World>::new(Mm::from_const(450.0), Mm::from_const(740.0)),
         Vector::<World>::new(Mm::from_const(410.0), Mm::from_const(710.0)),
         Vector::<World>::new(Mm::from_const(560.0), Mm::from_const(780.0)),
     ] {
         let all_steps = cockpit.all_steps(target_grip_offset);
-        let passing_steps = cockpit.passing_steps(target_grip_offset);
-        let mut brute_passing: Vec<(usize, i32, f64)> = Vec::new();
+        assert_eq!(all_steps.len(), trees.len() * 31);
         for (tree_idx, tree) in trees.iter().enumerate() {
             for sp in 0..=30 {
                 let cfg = solve_clamps_cfg(
@@ -264,9 +253,7 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                     .feature_point("handlebar", FeatureName::HandGrip)
                     .unwrap();
                 let grip_offset = datum.offset_to(grip_pt).unwrap().vector();
-                let r = oval
-                    .normalized_radius_offset(target_grip_offset, grip_offset)
-                    .unwrap();
+                let expected_err = grip_offset - target_grip_offset;
                 let step = all_steps
                     .iter()
                     .find(|s| {
@@ -274,25 +261,27 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
                     })
                     .unwrap();
                 assert!(
-                    (step.grip_oval_r - r).abs() < 1e-9,
-                    "step ({tree_idx}, {sp}) r={} vs brute {r}",
-                    step.grip_oval_r
+                    (step.placed_grip_offset - grip_offset).norm().value() < 1e-9,
+                    "step ({tree_idx}, {sp}) placed offset mismatch"
                 );
-                if r <= 1.0 + bike::FIT_OVAL_TOLERANCE {
-                    brute_passing.push((tree_idx, sp, r));
-                }
+                assert!(
+                    (step.grip_error - expected_err).norm().value() < 1e-9,
+                    "step ({tree_idx}, {sp}) grip_error mismatch"
+                );
             }
         }
-        assert_eq!(passing_steps.len(), brute_passing.len());
-        assert_eq!(
-            cockpit.hand_reachable(target_grip_offset),
-            !brute_passing.is_empty()
-        );
+        for axis in cockpit.stem_axes() {
+            let bracket = cockpit
+                .bracketing_steps(axis.tree_index, Mm::from_const(12.4), target_grip_offset)
+                .unwrap();
+            assert_eq!(bracket[0].spacers, Mm::from_const(12.0));
+            assert_eq!(bracket[1].spacers, Mm::from_const(13.0));
+        }
     }
 }
 
 #[test]
-fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
+fn coupled_vs_fixed_hands_produce_distinct_grip_errors() {
     let frame = test_frame_spec(440.0, 625.0, 69.0, 73.0);
     let fork = ForkSpec::rigid(
         Mm::from_const(490.0),
@@ -309,7 +298,6 @@ fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
     )
     .unwrap();
     let stem = StemSpec::new(Mm::from_const(40.0), Mm::from_const(80.0), Deg::ZERO).unwrap();
-    let oval = test_oval();
     let (trees, load) = build_trees_for_stems(frame, fork, None, post, &[stem]);
     let tree = &trees[0];
 
@@ -345,19 +333,33 @@ fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
         target,
         rail_pitch: Deg::from_const(5.0),
         bar_heading: Heading::new(Deg::ZERO),
-        grip_oval: oval,
         spacer_step: Mm::from_const(1.0),
         eccentric_bb_step: None,
     };
 
-    assert!(matches!(
-        fit(tree, &load, &make_goals(fixed)).unwrap(),
-        FitOutcome::Reachable { .. }
-    ));
-    assert!(matches!(
-        fit(tree, &load, &make_goals(coupled)).unwrap(),
-        FitOutcome::HandsOutOfRange { .. }
-    ));
+    let FitOutcome::Reachable {
+        setups: fixed_setups,
+    } = fit(tree, &load, &make_goals(fixed)).unwrap()
+    else {
+        panic!("expected Reachable for fixed");
+    };
+    let FitOutcome::Reachable {
+        setups: coupled_setups,
+    } = fit(tree, &load, &make_goals(coupled)).unwrap()
+    else {
+        panic!("expected Reachable for coupled");
+    };
+    let fixed_err_0 = fixed_setups[0].measurements.grip_error;
+    let coupled_err_0 = coupled_setups[0].measurements.grip_error;
+    // Fixed keeps the target at grip_edge, so grip_error at 0 mm spacers is (-9.5, 0) mm.
+    assert!(
+        (fixed_err_0 - Vector::new(Mm::from_const(-9.5), Mm::ZERO))
+            .norm()
+            .value()
+            < 1e-9
+    );
+    // Coupled shifts target grip with the +0.4 deg BRP shift, changing grip_error by > 4 mm.
+    assert!((coupled_err_0 - fixed_err_0).norm().value() > 4.0);
 }
 
 #[test]
@@ -398,7 +400,6 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
         target,
         rail_pitch: Deg::from_const(5.0),
         bar_heading: Heading::new(Deg::ZERO),
-        grip_oval: test_oval(),
         spacer_step: Mm::from_const(1.0),
         eccentric_bb_step: None,
     };
@@ -428,13 +429,12 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
             Heading::new(Deg::ZERO),
             None,
             Mm::from_const(1.0),
-            test_oval(),
         )
         .unwrap_err(),
         BikeError::LoadStateMismatch { .. }
     ));
 
-    // Sub-1 mm spacer_step (0, sub-mm, subnormal) & non-positive GripOval semi-axes
+    // Sub-1 mm spacer_step (0, sub-mm, subnormal)
     for bad_mm in [0.0, 0.5, 0.999, 1e-308] {
         let step = Mm::try_new(bad_mm).unwrap();
         let bad_step = FitGoals {
@@ -450,36 +450,13 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
         );
         assert!(
             matches!(
-                CockpitReach::from_trees(
-                    &trees,
-                    &dyn_load,
-                    Heading::new(Deg::ZERO),
-                    None,
-                    step,
-                    test_oval(),
-                )
-                .unwrap_err(),
+                CockpitReach::from_trees(&trees, &dyn_load, Heading::new(Deg::ZERO), None, step,)
+                    .unwrap_err(),
                 BikeError::InvalidInput(_)
             ),
             "expected CockpitReach::from_trees() to reject spacer_step {bad_mm}"
         );
     }
-    let bad_oval = GripOval {
-        semi_minor: Mm::ZERO,
-        ..test_oval()
-    };
-    assert!(matches!(
-        fit(
-            tree,
-            &dyn_load,
-            &FitGoals {
-                grip_oval: bad_oval,
-                ..valid_goals
-            }
-        )
-        .unwrap_err(),
-        BikeError::InvalidInput(_)
-    ));
 
     // Invalid FitTarget dimensions & non-positive eccentric_bb_step on concentric trees rejected
     assert!(matches!(
@@ -534,7 +511,6 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
             Heading::new(Deg::ZERO),
             None,
             Mm::from_const(1.0),
-            test_oval(),
         )
         .unwrap_err(),
         BikeError::InvalidInput(_)
@@ -648,7 +624,6 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
             Heading::new(Deg::ZERO),
             None,
             Mm::from_const(1.0),
-            test_oval(),
         )
         .unwrap_err(),
         BikeError::InvalidInput(_)
@@ -794,17 +769,20 @@ fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
         Heading::new(Deg::ZERO),
         None,
         Mm::from_const(1.0),
-        test_oval(),
     )
     .unwrap();
-    assert!(cockpit.hand_reachable(target.grip_offset()));
+    assert!(
+        cockpit
+            .all_steps(target.grip_offset())
+            .iter()
+            .any(|s| s.grip_error.norm().value() < 1e-9)
+    );
 
     let goals = FitGoals {
         load_state: LoadState::Dynamic,
         target,
         rail_pitch: Deg::from_const(5.0),
         bar_heading: Heading::new(Deg::ZERO),
-        grip_oval: test_oval(),
         spacer_step: Mm::from_const(5.0),
         eccentric_bb_step: None,
     };
@@ -854,7 +832,6 @@ proptest! {
             Mm::from_const(5.5),
         ).unwrap();
         let stems = test_stems();
-        let oval = test_oval();
         let (trees, load) = build_trees_for_stems(
             frame,
             fork,
@@ -885,7 +862,6 @@ proptest! {
             target,
             rail_pitch: Deg::from_const(5.0),
             bar_heading: Heading::new(Deg::ZERO),
-            grip_oval: oval,
             spacer_step: Mm::from_const(1.0),
             eccentric_bb_step: None,
         };
@@ -924,19 +900,16 @@ proptest! {
                             < 1e-9
                     );
 
-                    let actual_r = oval
-                        .normalized_radius_offset(
-                            target.grip_offset(),
-                            rebuilt_datum.offset_to(rebuilt_grip).unwrap().vector(),
-                        )
-                        .unwrap();
-                    prop_assert!((actual_r - setup.measurements.grip_oval_r).abs() < 1e-9);
-                    prop_assert!(actual_r <= 1.0 + bike::FIT_OVAL_TOLERANCE);
-                    if actual_r <= 1e-9 {
+                    let actual_err = rebuilt_datum.offset_to(rebuilt_grip).unwrap().vector()
+                        - target.grip_offset();
+                    prop_assert!(
+                        (actual_err - setup.measurements.grip_error).norm().value() < 1e-9
+                    );
+                    if actual_err.norm().value() <= 1e-9 {
                         hit_exact_zero = true;
                     }
                 }
-                prop_assert!(hit_exact_zero, "expected exact source spacer step to hit r <= 1e-9");
+                prop_assert!(hit_exact_zero, "expected exact source spacer step to hit zero error");
             }
             other => prop_assert!(false, "expected Reachable, got {other:?}"),
         }

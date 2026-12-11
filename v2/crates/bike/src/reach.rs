@@ -13,7 +13,7 @@ use crate::assembly::{
 };
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName};
-use crate::geometry::{Heading, PlacedPoint, Vector, World};
+use crate::geometry::{Heading, Vector, World};
 use crate::load_state::LoadState;
 use crate::units::{BrpAngle, Deg, Mm};
 use kinematics::{Configuration, JointMotion, JointRole, JointValue, SlideDirection, Tree};
@@ -22,85 +22,11 @@ use kinematics::{Configuration, JointMotion, JointRole, JointValue, SlideDirecti
 /// forward placement and discrete coverage at hardware limits.
 pub const FIT_BOUND_TOLERANCE_MM: f64 = 1e-9;
 
-/// Dimensionless tolerance on normalized grip-oval radius `r <= 1 + FIT_OVAL_TOLERANCE`.
-pub const FIT_OVAL_TOLERANCE: f64 = 1e-9;
-
 /// Degree tolerance on bounded revolute clamp angles matching hardware limits.
 pub const FIT_ANGLE_TOLERANCE_DEG: f64 = 1e-9;
 
 /// Minimum discrete stem-spacer step permitted for fit and reach evaluation.
 pub const MIN_SPACER_STEP: Mm = Mm::from_const(1.0);
-
-/// Elliptical HandGrip acceptance region centered on the target HandGrip.
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct GripOval {
-    pub semi_minor: Mm,
-    pub semi_major: Mm,
-    pub major_axis_heading: Heading<World>,
-}
-
-impl GripOval {
-    /// Rejects non-positive semi-axes.
-    pub fn validate(self) -> Result<(), BikeError> {
-        if self.semi_minor <= Mm::ZERO || self.semi_major <= Mm::ZERO {
-            return Err(BikeError::InvalidInput(
-                "grip oval semi-axes must be positive".into(),
-            ));
-        }
-        Ok(())
-    }
-
-    /// Normalizes `placed` relative to `center` against the oval semi-axes.
-    ///
-    /// # Errors
-    ///
-    /// Rejects non-dynamic [`PlacedPoint`]s or non-positive semi-axes.
-    pub fn normalized_radius(
-        self,
-        center: PlacedPoint,
-        placed: PlacedPoint,
-    ) -> Result<f64, BikeError> {
-        if center.load_state() != LoadState::Dynamic {
-            return Err(BikeError::LoadStateMismatch {
-                expected: LoadState::Dynamic,
-                actual: center.load_state(),
-            });
-        }
-        if placed.load_state() != LoadState::Dynamic {
-            return Err(BikeError::LoadStateMismatch {
-                expected: LoadState::Dynamic,
-                actual: placed.load_state(),
-            });
-        }
-        self.validate()?;
-        Ok(self.normalized_delta(placed.point() - center.point()))
-    }
-
-    /// Normalizes a spindle-relative `placed_offset` relative to `target_offset`.
-    ///
-    /// # Errors
-    ///
-    /// Rejects non-positive semi-axes.
-    pub fn normalized_radius_offset(
-        self,
-        target_offset: Vector<World>,
-        placed_offset: Vector<World>,
-    ) -> Result<f64, BikeError> {
-        self.validate()?;
-        Ok(self.normalized_delta(placed_offset - target_offset))
-    }
-
-    fn normalized_delta(self, delta: Vector<World>) -> f64 {
-        let major_dir = Vector::along(self.major_axis_heading, Mm::from_const(1.0));
-        let minor_dir = Vector::along(
-            self.major_axis_heading.turn(Deg::from_const(-90.0)),
-            Mm::from_const(1.0),
-        );
-        let minor = delta.dot(minor_dir) / self.semi_minor.value();
-        let major = delta.dot(major_dir) / self.semi_major.value();
-        minor.hypot(major)
-    }
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct PrismaticJointSpec {
@@ -744,34 +670,24 @@ impl BrpParallelogram {
     }
 }
 
-/// One discrete `(tree_index, spacers)` cockpit evaluation against a target grip offset.
+/// One discrete `(tree_index, spacers)` cockpit step evaluated against a target grip offset.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct CockpitStep {
     pub tree_index: usize,
     pub spacers: Mm,
-    pub grip_oval_r: f64,
     pub placed_grip_offset: Vector<World>,
     pub grip_error: Vector<World>,
 }
 
-#[derive(Copy, Clone, Debug)]
-struct NormalPt {
-    minor: f64,
-    major: f64,
-}
-
-#[derive(Copy, Clone, Debug)]
-struct CockpitTreeEntry {
-    tree_index: usize,
-    base_grip_offset: Vector<World>,
-    base_norm: NormalPt,
-    spacer_heading: Heading<World>,
-    spacer_per_mm: NormalPt,
-    spacer_per_mm_sq: f64,
-    min_spacers: Mm,
-    max_spacers: Mm,
-    spacer_span: Mm,
-    last_spacer_idx: usize,
+/// Factual base grip position and discrete steerer-spacer axis for one tree in [`CockpitReach`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct CockpitStemAxis {
+    pub tree_index: usize,
+    pub base_grip_offset: Vector<World>,
+    pub spacer_heading: Heading<World>,
+    pub min_spacers: Mm,
+    pub max_spacers: Mm,
+    pub last_spacer_idx: usize,
 }
 
 pub(crate) fn validate_spacer_step(step: Mm) -> Result<(), BikeError> {
@@ -815,14 +731,11 @@ pub(crate) fn spacer_stack_at(min: Mm, max: Mm, step: Mm, idx: usize) -> Mm {
 /// Exact front-cockpit reachability across a set of assembled trees and discrete spacer steps.
 ///
 /// Layer 2 computes all factual steps and workspace segments without choosing one
-/// "best" stem or spacer stack; preference ranking belongs to Layer 3 (`analysis`).
+/// "best" stem or spacer stack; acceptance regions and preference ranking belong to Layer 3 (`analysis`).
 #[derive(Clone, Debug)]
 pub struct CockpitReach {
-    grip_oval: GripOval,
-    minor_per_mm: Vector<World>,
-    major_per_mm: Vector<World>,
     spacer_step: Mm,
-    entries: Vec<CockpitTreeEntry>,
+    axes: Vec<CockpitStemAxis>,
 }
 
 impl CockpitReach {
@@ -833,7 +746,6 @@ impl CockpitReach {
         bar_heading: Heading<World>,
         bb_angle: Option<Deg>,
         spacer_step: Mm,
-        grip_oval: GripOval,
     ) -> Result<Self, BikeError> {
         validate_dynamic_load(load)?;
         if trees.is_empty() {
@@ -842,22 +754,8 @@ impl CockpitReach {
             ));
         }
         validate_spacer_step(spacer_step)?;
-        grip_oval.validate()?;
 
-        let major_per_mm = Vector::along(
-            grip_oval.major_axis_heading,
-            Mm::try_new(1.0 / grip_oval.semi_major.value())?,
-        );
-        let minor_per_mm = Vector::along(
-            grip_oval.major_axis_heading.turn(Deg::from_const(-90.0)),
-            Mm::try_new(1.0 / grip_oval.semi_minor.value())?,
-        );
-        let normalize = |v: Vector<World>| NormalPt {
-            minor: v.dot(minor_per_mm),
-            major: v.dot(major_per_mm),
-        };
-
-        let mut entries = Vec::with_capacity(trees.len());
+        let mut axes = Vec::with_capacity(trees.len());
         for (tree_index, tree) in trees.iter().enumerate() {
             let topology = discover_tree_topology(tree)?;
             let checked_bb = validate_bb_angle(topology.bottom_bracket.as_ref(), bb_angle)?;
@@ -875,67 +773,60 @@ impl CockpitReach {
             let frame = fit_frame(&ground)?;
             let grip_pt = ground.feature_point(&front.hand_grip_link, FeatureName::HandGrip)?;
             let base_grip_offset = frame.offset_to(grip_pt)?.vector();
-            let base_norm = normalize(base_grip_offset);
 
             let spacer_heading = slide_heading_in_world(&ground, &front.stem_spacers)?;
-            let spacer_per_mm = normalize(Vector::along(spacer_heading, Mm::from_const(1.0)));
-            let spacer_per_mm_sq = spacer_per_mm.minor * spacer_per_mm.minor
-                + spacer_per_mm.major * spacer_per_mm.major;
             let min_spacers = front.stem_spacers.min;
             let max_spacers = front.stem_spacers.max;
-            let spacer_span = max_spacers.checked_sub(min_spacers)?;
             let last_spacer_idx = compute_last_spacer_idx(min_spacers, max_spacers, spacer_step)?;
 
-            entries.push(CockpitTreeEntry {
+            axes.push(CockpitStemAxis {
                 tree_index,
                 base_grip_offset,
-                base_norm,
                 spacer_heading,
-                spacer_per_mm,
-                spacer_per_mm_sq,
                 min_spacers,
                 max_spacers,
-                spacer_span,
                 last_spacer_idx,
             });
         }
 
-        Ok(Self {
-            grip_oval,
-            minor_per_mm,
-            major_per_mm,
-            spacer_step,
-            entries,
-        })
+        Ok(Self { spacer_step, axes })
+    }
+
+    /// Discrete spacer step size in millimeters used when generating steps.
+    pub const fn spacer_step(&self) -> Mm {
+        self.spacer_step
+    }
+
+    /// Factual linear steerer-spacer axes and discrete step limits for every tree.
+    pub fn stem_axes(&self) -> &[CockpitStemAxis] {
+        &self.axes
     }
 
     /// Exact `[min_spacers, max_spacers]` grip line segments in spindle-relative coordinates.
     pub fn stem_segments(&self) -> Vec<(usize, Vector<World>, Vector<World>)> {
-        self.entries
+        self.axes
             .iter()
-            .map(|e| {
-                let top = e.base_grip_offset + Vector::along(e.spacer_heading, e.spacer_span);
-                (e.tree_index, e.base_grip_offset, top)
+            .map(|a| {
+                let span = a.max_spacers.checked_sub(a.min_spacers).unwrap_or(Mm::ZERO);
+                let top = a.base_grip_offset + Vector::along(a.spacer_heading, span);
+                (a.tree_index, a.base_grip_offset, top)
             })
             .collect()
     }
 
-    fn step_for_entry(
+    fn step_for_axis(
         &self,
-        entry: &CockpitTreeEntry,
+        axis: &CockpitStemAxis,
         idx: usize,
         target_grip_offset: Vector<World>,
     ) -> CockpitStep {
-        let spacers = spacer_stack_at(entry.min_spacers, entry.max_spacers, self.spacer_step, idx);
-        let travel = spacers.checked_sub(entry.min_spacers).unwrap_or(Mm::ZERO);
-        let placed_grip_offset =
-            entry.base_grip_offset + Vector::along(entry.spacer_heading, travel);
+        let spacers = spacer_stack_at(axis.min_spacers, axis.max_spacers, self.spacer_step, idx);
+        let travel = spacers.checked_sub(axis.min_spacers).unwrap_or(Mm::ZERO);
+        let placed_grip_offset = axis.base_grip_offset + Vector::along(axis.spacer_heading, travel);
         let grip_error = placed_grip_offset - target_grip_offset;
-        let grip_oval_r = self.grip_oval.normalized_delta(grip_error);
         CockpitStep {
-            tree_index: entry.tree_index,
+            tree_index: axis.tree_index,
             spacers,
-            grip_oval_r,
             placed_grip_offset,
             grip_error,
         }
@@ -944,56 +835,36 @@ impl CockpitReach {
     /// Evaluates every discrete `(tree_index, spacers)` combination against `target_grip_offset`.
     pub fn all_steps(&self, target_grip_offset: Vector<World>) -> Vec<CockpitStep> {
         let mut out = Vec::new();
-        for entry in &self.entries {
-            for idx in 0..=entry.last_spacer_idx {
-                out.push(self.step_for_entry(entry, idx, target_grip_offset));
+        for axis in &self.axes {
+            for idx in 0..=axis.last_spacer_idx {
+                out.push(self.step_for_axis(axis, idx, target_grip_offset));
             }
         }
         out
     }
 
-    /// Returns every discrete `(tree_index, spacers)` combination inside the `GripOval`.
-    pub fn passing_steps(&self, target_grip_offset: Vector<World>) -> Vec<CockpitStep> {
-        self.all_steps(target_grip_offset)
-            .into_iter()
-            .filter(|step| step.grip_oval_r <= 1.0 + FIT_OVAL_TOLERANCE)
-            .collect()
-    }
-
-    /// Reports whether any discrete `(tree_index, spacers)` combination lands inside `GripOval`.
-    pub fn hand_reachable(&self, target_grip_offset: Vector<World>) -> bool {
-        let target_norm = NormalPt {
-            minor: target_grip_offset.dot(self.minor_per_mm),
-            major: target_grip_offset.dot(self.major_per_mm),
+    /// Evaluates the two discrete spacer steps on `tree_index` bracketing `travel_from_min`
+    /// along the steerer axis (`floor` and `ceil`, clamped to `[0, last_spacer_idx]`).
+    pub fn bracketing_steps(
+        &self,
+        tree_index: usize,
+        travel_from_min: Mm,
+        target_grip_offset: Vector<World>,
+    ) -> Result<[CockpitStep; 2], BikeError> {
+        let axis = self.axes.get(tree_index).ok_or_else(|| {
+            BikeError::InvalidInput(format!("cockpit reach has no tree at index {tree_index}"))
+        })?;
+        let below_f = (travel_from_min.value() / self.spacer_step.value()).floor();
+        let below = if below_f.is_finite() && below_f >= 0.0 {
+            (below_f as usize).min(axis.last_spacer_idx)
+        } else {
+            0
         };
-        for entry in &self.entries {
-            let d_minor = entry.base_norm.minor - target_norm.minor;
-            let d_major = entry.base_norm.major - target_norm.major;
-            let ideal_travel = if entry.spacer_per_mm_sq > 0.0 {
-                -(d_minor * entry.spacer_per_mm.minor + d_major * entry.spacer_per_mm.major)
-                    / entry.spacer_per_mm_sq
-            } else {
-                0.0
-            };
-            let below_f = (ideal_travel / self.spacer_step.value()).floor();
-            let below = if below_f.is_finite() && below_f >= 0.0 {
-                (below_f as usize).min(entry.last_spacer_idx)
-            } else {
-                0
-            };
-            let above = (below + 1).min(entry.last_spacer_idx);
-            for idx in [below, above] {
-                let stack =
-                    spacer_stack_at(entry.min_spacers, entry.max_spacers, self.spacer_step, idx);
-                let travel = stack.value() - entry.min_spacers.value();
-                let minor = d_minor + travel * entry.spacer_per_mm.minor;
-                let major = d_major + travel * entry.spacer_per_mm.major;
-                if minor.hypot(major) <= 1.0 + FIT_OVAL_TOLERANCE {
-                    return true;
-                }
-            }
-        }
-        false
+        let above = (below + 1).min(axis.last_spacer_idx);
+        Ok([
+            self.step_for_axis(axis, below, target_grip_offset),
+            self.step_for_axis(axis, above, target_grip_offset),
+        ])
     }
 }
 
