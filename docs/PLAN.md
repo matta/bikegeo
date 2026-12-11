@@ -8,12 +8,20 @@ Design is settled one question at a time with Matt in conversation. Sections bel
 
 ## 1. Decided
 
+### Scope of documents
+
+- **Documents hold facts, references, and settings, never operations.** The query is the candidate selection of a pipeline; sweeps, offsets, comparisons between queries, and coverage are done by clients: JSON Lines into DuckDB or Polars, the notebook driving the library, agents chaining CLI calls. A reference to a stored document is a foreign key, not a calculation, and is allowed.
+- **The domain keeps geometry out of clients** by choosing coordinates in which common edits are plain arithmetic (a fit target is BRP height and angle about the spindle, so "0.5° forward" is adding 0.5 to `brp.angle_deg`), and by exposing geometric conversions as library functions and CLI commands that return data.
+- **The query document exists for the search no client should reproduce:** enumerating candidates and solving fit for each. The filter language stays closed: comparisons on paths, no arithmetic, no computed fields. `where`, `order`, and `limit_per` are its outer edge.
+- **Test for a new proposal:** does it add a fact, a reference, or a setting, or an operation? Operations go to clients or library functions.
+
 ### Placement
 
-- **`bikegeo-schema`:** serde wire types only, depending on no other workspace crate, so JSON Schema export, Python, and wasm consumers can use it.
-- **`bikegeo-data`:** loads catalog documents through the schema crate and converts them into core specs plus out-of-band provenance.
-- **Orchestration library crate (name open):** runs a query or evaluates a build, using `bikegeo-core`, `analysis`, `bikegeo-data`, and `bikegeo-schema`. It takes over `lab.rs`'s batch and compare work from the `v2-fit-lab` branch.
-- **`bikegeo-cli`:** a thin `enum Command` over the library, JSON in and out.
+- **Crate names:** no crate takes a `bikegeo-` prefix. Existing crates are renamed `bikegeo-core` → `bike` (not `core`, which collides with Rust's built-in crate), `bikegeo-data` → `data`, `bikegeo-svg` → `svg`, `bikegeo-cli` → `cli` with an explicit `[[bin]] name = "bikegeo-cli"`.
+- **`schema`:** serde wire types only, depending on no other workspace crate, so JSON Schema export, Python, and wasm consumers can use it.
+- **`data`:** loads catalog documents through the schema crate and converts them into core specs plus out-of-band provenance.
+- **`api`:** turns request documents into documents, using `bike`, `analysis`, `data`, and `schema`. It resolves registry references and survey trials, checks filter paths, enumerates candidates, fits each one, applies `where`, `order`, and limits, and assembles rows, `incompatible`, `assumed_inputs`, and errors; it also serves `list`, `show`, and `export`. It has no geometry and no preferences of its own. Modules are named for the requests: `query`, `evaluate`, `resolve_fit`, `browse`. The fit-lab branch's `lab.rs` orchestration is rewritten here around documents, not moved.
+- **`cli`:** a thin `enum Command` over the library, JSON in and out.
 
 ### Documents and envelope
 
@@ -38,6 +46,25 @@ Design is settled one question at a time with Matt in conversation. Sections bel
 - **Defaults:** the envelope's `source` covers every leaf without its own `x_provenance`. A leaf with neither fails to load.
 - **Rust:** plain fields on the wire structs (`stack_mm` and `stack_mm_provenance: Option<Provenance>`), decoded by derive alone. Core specs never see provenance.
 
+### Storage
+
+- **JSON only:** stored data, CLI input, and output are all JSON. Agents or a future UI write the files, and any explanation that matters must be a field (`note`, a provenance note) that every reader sees, never a comment.
+- **One document per file:** `v2/data/catalog/<kind>/<id>.json`, `v2/data/sources/<id>.json`, `v2/data/registry/<kind>/<id>.json`. Loading fails when a file's name or directory disagrees with its `id` or `kind`.
+- **Canonical form:** serde_json's pretty printer in struct field order. A test re-encodes every data file through the Rust types and requires byte equality, which also catches unknown keys and formatting drift.
+- **Sources:** documents of `kind: source` with `id`, `record`, `note`. A citation of a missing source fails to load.
+- **Generated families:** only the family file is stored; members exist in the loaded catalog and in exports.
+- **Export:** `bikegeo export` writes JSON Lines, one document per line with families expanded, for DuckDB, Polars, Go, and TypeScript.
+- **Migration:** today's TOML moves in one mechanical step checked by oracle parity. Comments that carry meaning become fields: the Redshift shim fact becomes the provenance note on `min_insertion_mm`, and the 455 mm trial's sign conversion becomes a note on that trial.
+
+### Versions
+
+- **One live version per kind:** the program reads and writes only the current version of each kind. It reads `kind` and `schema_version` first, then decodes into that version's type; an old or unknown version fails with an `error` naming the version needed.
+- **A bump migrates all stored data in the same commit:** a one-off Rust function from the old version to the new, run over `v2/data`, checked by the canonical re-encoding test and oracle parity, then deleted. No old decoders stay in the binary.
+- **What counts as a change:** any difference in the kind's generated JSON Schema, including a new enum value or optional field. A checked-in schema snapshot per kind and a test comparing it to the generated schema make this mechanical.
+- **Shared types count:** a change to `Provenance`, the filter language, `maker`, or a standards enum bumps every kind that embeds it.
+- **No freeze yet:** every kind stays at version 1 and may change freely until the plan's last step lands; the snapshot test and the bump rule start then.
+- **Results are not migrated:** an old result stays readable as JSON, and its echoed query migrates like any other document.
+
 ### Cross-language contract
 
 - **Single source of truth:** the Rust wire types. schemars generates the JSON Schema for each kind, with an explicit optional `x_provenance` property per leaf and `additionalProperties: false`.
@@ -45,13 +72,23 @@ Design is settled one question at a time with Matt in conversation. Sections bel
 - **TypeScript:** either Ajv on the generated schema or hand-written Zod with `strictObject` and `discriminatedUnion`.
 - **Evidence:** a scratch interop project checked 3 valid and 14 broken documents on 2026-12-10. Rust, Go with the schema, Zod, and Ajv each rejected all 14 for the intended reason; plain Go rejected 6. Any test harness must compare each rejection's reason, not only that it failed.
 
+### Interface standards
+
+- **Closed enums in the schema crate; rules in core code.** No interface registry document, and the sketch's `interface.json` goes: the rules are facts from published standards, a handful of cases tests already check, and a data table would be one more input that must agree with the code. Revisit when BB shell, axle, or brake interfaces arrive.
+- **Spelling:** lower snake case, family first, each value with an explicit `rename`.
+  - **Bore:** `pressed_34`, `pressed_44`, `pressed_56`, `integrated_42`, `integrated_52`.
+  - **Lower cup (SHIS codes):** `ec34`, `ec44`, `zs44`, `zs56`, `is42`, `is52`.
+  - **Steerer:** `straight_1_1_8`, `tapered_1_1_8_to_1_1_2`; the name says which taper the code models, since 1⅛″-to-1¼″ steerers also exist.
+- **Discovery:** `schema` lists allowed values and `paths` shows them for every enum path.
+- **Adding a value is a schema change,** because strict readers reject unknown values; version dispatch handles it.
+
 ### Part specs
 
 A part's `spec` holds only physical facts about that part, as quoted. Rider and load choices are query settings; other parts are their own items.
 
 - **`frame`:** `lower_bore`, a required `chart_basis`, and `sizes`.
   - **`chart_basis`:** `fork_axle_to_crown_mm`, `fork_offset_mm`, `lower_headset_stack_mm`: the state the chart was quoted in. When a maker does not print it, ingestion states it with `assumed` provenance. Every v1 frame already records it (`BasisFork`, `BasisLowerCup`).
-  - **Each size:** `label`, `chart`, and optional published `max_post_insertion_mm` and `min_post_insertion_mm`.
+  - **Each size:** `label`, `chart`, and required `min_post_insertion_mm` and `max_post_insertion_mm`. When a maker does not publish one, ingestion writes it with `assumed` provenance: 0 for the minimum, seat tube length less a 20 mm cushion for the maximum.
   - **`chart`:** `reach` (`{"type": "reach", "reach_mm"}` or `{"type": "effective_top_tube", "effective_top_tube_mm"}`), `stack_mm`, `head_tube_angle_deg`, `seat_tube_angle_deg`, `head_tube_length_mm`, `seat_tube` (`{"type": "length", "length_mm"}` or `{"type": "center_to_center", "center_to_center_mm", "top_offset_mm"}`), `bb_drop_mm`, `chainstay_mm`.
   - **Flip chips:** each position is its own frame item. `otso-fenrir-stainless-rear` stays as v1 and v2 have it, because it is the frame Matt's survey measured, with its derived chart cited to `otso-fenrir-rear-chip`.
   - **Left out:** an embedded default cup, BB insert, chip deltas, and the sketch's `interfaces` block.
@@ -69,15 +106,33 @@ A part's `spec` holds only physical facts about that part, as quoted. Rider and 
 
 ### Build
 
-- **Shape:** `parts` maps each slot (`frame`, `bottom_bracket`, `lower_headset_cup`, `fork`, `front_wheel`, `rear_wheel`, `upper_headset`, `stem`, `handlebar`, `seatpost`, `saddle`) to `{"item": id}` plus the value of the joint that attaches that part: `size` on the frame, `sag_pct` on a suspension fork, `spacers_mm` on the stem, `roll_deg` on the handlebar, `insertion_mm` on the seatpost, `rail_offset_mm` and `tilt_deg` on the saddle, and `rotation_deg` on an eccentric BB.
+- **Shape:** `parts` maps each slot (`frame`, `bottom_bracket`, `lower_headset_cup`, `fork`, `front_wheel`, `rear_wheel`, `upper_headset`, `stem`, `handlebar`, `seatpost`, `saddle`) to `{"item": id}` plus the value of the joint that attaches that part: `size` on the frame, `sag_pct` on a suspension fork, `spacers_mm` on the stem, `heading_deg` on the handlebar, `insertion_mm` on the seatpost, `rail_offset_mm` and `rail_pitch_deg` on the saddle, and `rotation_deg` on an eccentric BB.
 - **Why per part:** in the kinematic tree each non-base part hangs from one joint, so its value goes on the child part.
+- **Workshop quantities, not raw joint values:** each field's schema doc states its zero and sign.
+  - **`saddle.rail_pitch_deg`:** the rails' angle from horizontal, static on level ground, positive nose-up.
+  - **`handlebar.heading_deg`:** the heading of the bar's reference direction (its local +X), static on level ground. Each handlebar item's doc says what that direction is; for the Persuader, horizontal-forward as surveyed on the Fenrir, so 0 means rolled as surveyed.
+  - **`saddle.rail_offset_mm`:** zero centered on the rail markings, positive forward.
+  - **`seatpost.insertion_mm`, `stem.spacers_mm`, `fork.sag_pct`:** natural zeros, unchanged. The eccentric BB's `rotation_deg` waits for an eccentric frame.
+  - **Placement stays forward:** saddle and bar are tree leaves that do not affect how the bike sits on the ground, so a world angle becomes a joint value by placing the rest and subtracting the parent's heading.
+  - **Static in the build, dynamic in the goal:** the query's fit goals stay dynamic for comparison across bikes; a row's build carries the static values to set in the workshop.
 - **No defaults:** every value is required. A value that exists only for some items (`sag_pct`, `rotation_deg`) is checked against the item at assembly, with a typed error.
 - **Build and query stay separate kinds:** a build is one bike by id; a query is a search. They share slot names, every result row embeds a build, and a separate command evaluates one build by forward placement without fit.
+
+### Survey
+
+- **Document:** one `survey` per measuring session at `v2/data/surveys/<id>.json`, with `id`, `name`, `source` (the default provenance for its measurements), no `maker`, and a `spec`.
+- **`parts`:** catalog item references for only the slots reconciliation uses (frame with size, fork, lower headset cup, wheels, seatpost, handlebar), never copied part numbers. The inline 372 mm radius becomes a generic wheel item with `assumed` radius.
+- **`measurements`:** static and Cartesian as taken: `static_brp_mm`, `static_grip_mm`, `static_clamp_to_grip_mm` (each `{x_mm, y_mm}`), `fork_seated_sag_mm`, and `uncertainty_mm` for BRP and grip.
+- **`trials`:** embedded, each `{label, brp_angle_delta_deg, verdict, note}` relative to the session. `verdict` is an enum (`balanced`, `tested`); the v1 sign conversion moves into the 455 mm trial's note.
+- **Derived handlebar:** the Persuader item is computed once at ingestion from `static_clamp_to_grip_mm` and cites the survey.
+- **Seated sag vs. `fork_sag_pct`:** the survey's sag is a measured fact used to reconcile the session; the query setting is the sag a candidate fork is computed at.
+- **No `rider` kind** until a second rider exists.
+- **`resolve-fit`** prints the resolved target for any fit section, the starting point for client arithmetic. A saved what-if such as "460 mm plus 0.5°" is a `fit` registry entry with an explicit `target` and a note; it keeps its numbers if the survey is reconciled again, and each result's `resolved_fit` shows what ran.
 
 ### Query
 
 - **Fit target:** BRP posture (height and angle) plus a hand relation (`coupled_to_brp` or `fixed_hands` with `grip_delta_mm`). It is always dynamic and measured from the BB spindle.
-  - **Forms:** `survey` (a recorded trial label plus a required `hands` choice), or `target` (explicit numbers).
+  - **Forms:** `survey` (a survey session id, a trial label, and a required `hands` choice), or `target` (explicit numbers).
   - **Goals beside the position:** `saddle_rail_pitch_deg` and `bar_heading_deg`. The charter treats bar orientation as a fit goal, solved like saddle tilt.
   - **Resolved numbers:** every result echoes the resolved target. Stored derived targets would go stale when the survey is reconciled again; stored recipes (section 1, Registry) do not.
 - **Grip oval:** removed from `FitTarget` and from layer 2. In a query it is the setting `grip_oval`, which adds the row figure `grip_oval_r`. Filtering and ordering on it use ordinary paths.
@@ -88,7 +143,7 @@ A part's `spec` holds only physical facts about that part, as quoted. Rider and 
   - **Row filter:** the top-level `where` uses the same language on result rows, after computation. Slot filters run before.
   - **No exact equality on decimal numbers:** `eq` and `in` apply to strings, booleans, and integers.
   - **Absent fields:** a comparison on an absent field is false; only `exists` tests absence. In SQL, `COALESCE(…, false)`.
-  - **Discovery:** `bikegeo schema` prints the item and row schemas or the filterable paths per slot.
+  - **Discovery:** `bikegeo schema` prints schemas and `bikegeo paths` the filterable paths per slot.
 - **Order:** a list of `{"path", "direction"}`, applied in turn like `ORDER BY`. There are no weights and no `score`. Figures such as `rail_margin_min_mm` exist on rows so they can be ordered on. Rows still tied are output in identity order (frame, size, fork, stem, spacers) only for repeatability; this is not a preference. Rows lacking a figure sort after rows that have it.
 - **Limits:** `limit` and `limit_per: {"partition": [paths], "count"}`, like SQL's `ROW_NUMBER() OVER (PARTITION BY …)`. These replace `group_by_frame` and `top_per_frame`.
 - **Stand-ins:** generic catalog items, including generated families such as the stem grid. A row with a generic stem is the answer to "what would this frame need".
@@ -112,10 +167,47 @@ A part's `spec` holds only physical facts about that part, as quoted. Rider and 
 
 ### Results
 
-- **Row:** one complete setup: an embedded build (every part plus joint values) and its figures.
-- **Fit misses are rows:** `brp` is `{"status": "reached"}`, `{"status": "rear_limit", "angle_miss_deg"}` (a complete clamped setup), or `{"status": "height_out_of_range", "miss_mm"}` (parts only, no joint values).
-- **Incompatible parts are not rows:** the result's `incompatible` list has one entry per mismatched joint between two parts: `joint` (an enum), the two `parts`, and `required` and `offered` standards (enums).
+- **Row:** one candidate build and what fit made of it, as a union on `status`. Fit misses are rows.
+  - **`reached`:** `parts`, `handling`, `build`, `setup`.
+  - **`rear_limit`:** the same plus `angle_miss_deg`; its setup is the clamped one.
+  - **`height_out_of_range`:** `parts`, `handling`, `miss_mm`. No configuration exists, so there is no `build` or `setup`.
+- **`parts` (every case):** item ids per slot plus what the query fixed (frame size, fork sag), never joint values, so `where` and `limit_per` paths such as `parts.frame.item` reach every row.
+- **`handling` (every case):** `static` and `dynamic` objects with the same fields: `head_tube_angle_deg`, `seat_tube_angle_deg`, `trail_mm`, `wheelbase_mm`, `rear_center_mm`, `bb_drop_mm`, `reach_mm`, `stack_mm`, `effective_top_tube_mm`, `fork_axle_to_crown_mm`, `pitch_deg`. Static serves workshop reproduction; dynamic serves comparison.
+- **`build`:** a complete build document, including joint values, that can be saved and re-run.
+- **`setup`:** what fit solved, in the coordinates the motion follows.
+  - **`brp`:** `height_mm` and `angle_deg` about the dynamic spindle.
+  - **`bb_height_mm`.**
+  - **`grip_miss_mm`:** `{x_mm, y_mm}`, placed grip minus target. It is a difference, not a position, so it does not say `delta`.
+  - **`grip_oval_r`:** present only when the query sets `grip_oval`.
+  - **`brp_reach`:** at the target BRP height, the reachable `min_angle_deg` and `max_angle_deg` (absolute, in the target's coordinates) plus `forward_room_deg` and `rearward_room_deg`, which exist so rows can be filtered and ordered by room. On a `rear_limit` row one room is negative and equals `angle_miss_deg`. It depends only on the rear of the bike, so rows that differ in cockpit parts repeat it. Whether the hands can follow across the range is a client coverage question.
+  - **`margins`:** one entry per adjustable joint (`seat_insertion`, `rail_offset`, `stem_spacers`, and `bb_rotation` in degrees for an eccentric BB), each with `to_min_mm`, `to_max_mm`, `min_mm`.
+- **Incompatible parts are not rows:** the result's `incompatible` list has one entry per mismatched joint: `joint` (`lower_cup_in_bore` or `steerer_in_lower_cup`), `host: {slot, item, accepts: [standards]}`, and `inserted: {slot, item, standard}`. `accepts` says directly what would fix the mismatch. The core's typed error carries the same three facts.
 - **Bad data fails the whole query:** a catalog value that fails validation is an error, not an incompatibility.
+- **Result document:** `kind: result` with
+  - **`query`:** the query as it ran, registry references expanded;
+  - **`refs`:** the registry ids it used;
+  - **`resolved_fit`:** the fit as explicit numbers in the inline `target` shape, ready to paste into a what-if query;
+  - **`matched_row_count`:** rows that passed `where`, before `limit` and `limit_per`;
+  - **`rows`, `incompatible`;**
+  - **`assumed_inputs`:** every `assumed` value behind the returned rows, plus the survey session's when the fit came from the survey, listed once per result with `kind`, `id`, dotted `path` (frames through `size.…`), `value`, `note`.
+- **Errors:** a failed query (bad path, unknown ref, missing or rejected setting, bad catalog data) writes `{"kind": "error", "errors": [{"code", "at", "message", "expected"?}]}` to stdout with a non-zero exit. `code` is a stable enum, and every problem found is reported at once. Incompatible parts and fit misses are not errors.
+
+### CLI
+
+- **Binary:** `bikegeo-cli` while v1's Go `bikegeo` is the oracle; `bikegeo …` in this plan means this binary.
+- **Commands (verbs; input a document file or `-` for stdin, never flags repeating document fields):**
+  - **`query`:** a query document to a `result`.
+  - **`evaluate`:** a `build` document placed without fit, to an `evaluation` (the row's `handling` plus placed BRP, grip, BB height, margins).
+  - **`render`:** an SVG side view of a build; the one non-JSON output.
+  - **`resolve-fit`:** a fit section exactly as a query's `fit` holds it (`ref`, inline survey trial, or target) to its resolved target.
+  - **`list <kind>`:** JSON Lines of `{kind, id, name, note}` for items, sources, surveys, and registry entries.
+  - **`show <kind> <id>`:** one stored document as written.
+  - **`export`:** JSON Lines of every document, families expanded.
+  - **`schema <kind>`:** the JSON Schema for any kind, including `query`, `result`, `error`.
+  - **`paths <kind>`:** every filterable and orderable path for a slot or for rows, with type and allowed operators, produced by the same walker that validates paths.
+- **Conventions:** pretty canonical JSON on stdout (JSON Lines for `list` and `export`); an `error` document with non-zero exit on failure; zero rows is success.
+- **`--data <dir>`:** the one global flag, where the data lives; absent, the `v2/data` of the checkout the binary was built from.
+- **Retired:** `--hands`, `--trial`, `--out-dir`, and the fit-lab branch's `batch`, `compare-svg`, and `catalog`. Comparison logic in `lab.rs` goes to the library or to clients.
 
 ### Layer 1 and 2 changes implied
 
@@ -123,25 +215,22 @@ A part's `spec` holds only physical facts about that part, as quoted. Rider and 
 - **`analysis`:** the hidden tie-break chain in `preference.rs` goes away; the query's order is the whole chain.
 - **`BikeError::IncompatibleHeadset(String)`** becomes a typed error naming the joint and both sides.
 - **`ForkSpec`:** loses sag; `rake` is renamed `offset`.
+- **Rail offset slides along +X** in the core, so positive is forward without a sign flip in any loader; its tests and oracle comparisons update with it.
+- **No insertion fallbacks in the core:** `FRAME_INSERTION_CUSHION` and the zero minimum leave `frame.rs` and `catalog.rs`; both limits are required inputs, and the cushion moves to ingestion as an assumed value.
 
 ---
 
-## 2. Open, not yet discussed
+## 2. Open
 
-- **Result row schema:** which figures, static and dynamic readouts, joint margins, handling (dynamic trail, BB height, wheelbase), the echoed query, and a flag when the core used a fallback such as the 20 mm insertion cushion.
-- **Interface standards:** how ids such as `pressed_44`, `ec44`, and `tapered` map onto the core's `LowerBore`, `LowerCupStandard`, and `Steerer` enums. Proposed so far: no registry document until a part needs one.
-- **Storage layout:** TOML or JSON for authored files; one file per item or per kind; where registry entries live; how `sources.toml` becomes documents; JSON Lines output for DuckDB and Polars.
-- **Rider record:** how `rider_fit.toml` (survey session, trials, measured seated sag) becomes documents, and whether the survey refers to a build document.
-- **Survey delta form:** a `survey` fit with a raw `brp_angle_delta_deg` instead of a trial label, for named what-if fits such as "460 mm plus 0.5°" in the registry.
-- **CLI command set:** `query`, build evaluation, `schema`, `list` and `show`, catalog JSON Lines export, SVG rendering, and the retirement of `evaluate` and `render`.
-- **Joint angle conventions:** `tilt_deg` and `roll_deg` against the core's joint definitions in `assembly.rs`.
-- **Version dispatch:** decoding on `(kind, schema_version)` once a second version of any kind exists.
-- **Error clarity:** OpenAPI's `discriminator` keyword in the exported schema for clearer union errors.
-- **Library crate name.**
+- **Eccentric-BB handling:** handling depends on the BB's rotation, so a height-miss row on an eccentric frame has no single rotation to report. Settle it when an eccentric frame enters the data.
 
 ---
 
 ## 3. Deferred
+
+- **Union error clarity:** OpenAPI's `discriminator` keyword in the exported schema, so outside validators such as Ajv name the right union branch. The CLI's own errors already do; add it with a schemars transform when an outside validator exists.
+
+- **Query forms for operations:** offsets from a trial, sweeps, and neighborhoods. Non-goals under "Scope of documents"; clients compose them.
 
 - **Frame adjustments (`frame@2`):** flip chips and other adjustments as a per-size, settings-tagged `charts` list, with sag in `chart_basis`. The motivating case is a full-suspension bike with chips, such as the Santa Cruz Tallboy. Fork travel spacers belong to the same design.
 - **Parametric slots and `needs`:** design optimization in layer 3, looping through layer-1 parameters.
@@ -154,10 +243,12 @@ A part's `spec` holds only physical facts about that part, as quoted. Rider and 
 
 ## 4. Implementation sequence
 
-1. Finish the design questions above with Matt.
+1. Design questions settled with Matt (2026-12-10).
 2. P1 and P2 as the charter states, plus the layer-2 changes in section 1.
-3. Promote the schema crate to `v2/crates/bikegeo-schema`, with signatures proposed first, strict round-trip and negative fixture tests checked by reason, and JSON Schema export.
-4. Load the catalog through the schema in `bikegeo-data`, with oracle parity unchanged.
-5. The orchestration library and the thin CLI replace `evaluate`, `render`, and the `lab.rs` subcommands.
-6. P4: port the fit-lab notebook onto query documents.
-7. Rewrite charter section 7's P3 to point here, then move settled contracts into crate docs as they land.
+3. Rename the existing crates (no behavior change) and add the no-prefix rule to `v2/AGENTS.md` following [UPDATING_AGENTS.md](UPDATING_AGENTS.md).
+4. Promote the schema crate to `v2/crates/schema`, with signatures proposed first, strict round-trip and negative fixture tests checked by reason, and JSON Schema export.
+5. Load the catalog through the schema in `data`, with oracle parity unchanged.
+6. The `api` crate and the thin CLI replace `evaluate`, `render`, and the `lab.rs` subcommands.
+7. P4: port the fit-lab notebook onto query documents.
+8. Add the per-kind schema snapshot test, which starts the version bump rule.
+9. Rewrite charter section 7's P3 to point here and replace the charter's TOML wording (sections 2 and 6C) with JSON, then move settled contracts into crate docs as they land.
