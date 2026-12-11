@@ -46,7 +46,7 @@ pub use comparison::{
     BottomBracketSetting, FitEnvelopeOverlay, ForkReference, FrameEnvelope, SagCurve, SagSample,
     SagSensitivity, TrialLandmark, TubeSegment, fit_envelope_overlay_view, sag_sensitivity_plot,
 };
-pub use error::BikeError;
+pub use error::{BikeError, IncompatibleParts};
 pub use features::{EccentricRotationLimits, Feature, FeatureKind, FeatureName, Features};
 pub use fit::{
     BrpPosture, ClampedSetup, FitGoals, FitOutcome, FitSetup, FitTarget, HandRelation, JointMargin,

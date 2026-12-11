@@ -11,10 +11,10 @@ use analysis::{
 use bike::{
     BikeError, BikeLoad, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, BrpPosture,
     CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitTarget, Fork,
-    GroundPlacement, HandRelation, Heading, JointValue, KinematicsError, LoadState, LowerBore,
-    LowerCup, LowerCupStandard, Mm, PlacedPoint, Point, SagPct, Steerer, StemSpec, Tree,
-    UpperHeadsetSpec, WheelSpec, World, assemble_bike, check_shis, fit_frame, handling_metrics,
-    place_on_ground,
+    GroundPlacement, HandRelation, Heading, IncompatibleParts, JointValue, KinematicsError,
+    LoadState, LowerBore, LowerCup, LowerCupStandard, Mm, PlacedPoint, Point, SagPct, Steerer,
+    StemSpec, Tree, UpperHeadsetSpec, WheelSpec, World, assemble_bike, check_shis, fit_frame,
+    handling_metrics, place_on_ground,
 };
 use data::{Catalog, RiderFit};
 
@@ -848,7 +848,13 @@ fn v1_oracle_parity() {
 fn domain_validation_rejects_invalid_combinations() {
     let cup_zs44 = LowerCup::new(LowerCupStandard::Zs44, Mm::from_const(4.0)).unwrap();
     let err = check_shis(LowerBore::Pressed44, cup_zs44, Steerer::Tapered).unwrap_err();
-    assert!(matches!(err, BikeError::IncompatibleHeadset(_)));
+    assert_eq!(
+        err,
+        BikeError::IncompatibleParts(IncompatibleParts::SteererInLowerCup {
+            cup: LowerCupStandard::Zs44,
+            steerer: Steerer::Tapered,
+        })
+    );
 
     let sag_err = SagPct::new(120.0).unwrap_err();
     assert!(matches!(sag_err, BikeError::InvalidSag(v) if (v - 120.0).abs() < 1e-12));

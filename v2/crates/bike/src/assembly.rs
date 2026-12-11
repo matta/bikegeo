@@ -22,7 +22,7 @@
 
 use std::collections::HashMap;
 
-use crate::error::BikeError;
+use crate::error::{BikeError, IncompatibleParts};
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{
     Heading, PartLocal, PlacedPoint, PlacedVector, Point, Pose, Transform, World,
@@ -1076,7 +1076,6 @@ fn motion_for(
                 max_insertion: post_max,
             },
         ) => Ok(DerivedJoint::active(insertion_motion(
-            connection.name(),
             (frame_min, frame_max),
             (post_min, post_max),
         )?)),
@@ -1104,11 +1103,11 @@ fn motion_for(
             }))
         }
         (F::LowerHeadsetBore { bore }, F::LowerCupInBore { standard }) => {
-            check_cup_fits_bore(bore, standard).map_err(|e| name_joint(connection, e))?;
+            check_cup_fits_bore(bore, standard)?;
             Ok(DerivedJoint::active(JointMotion::Fixed))
         }
         (F::CrownRaceSeat { standard }, F::CrownRace { steerer }) => {
-            check_cup_takes_steerer(standard, steerer).map_err(|e| name_joint(connection, e))?;
+            check_cup_takes_steerer(standard, steerer)?;
             Ok(DerivedJoint::active(JointMotion::Fixed))
         }
         (
@@ -1176,32 +1175,26 @@ fn motion_for(
     }
 }
 
-/// Says which joint a headset check failed at.
-fn name_joint(connection: &Connection, err: BikeError) -> BikeError {
-    match err {
-        BikeError::IncompatibleHeadset(message) => {
-            BikeError::IncompatibleHeadset(format!("joint {}: {message}", connection.name()))
-        }
-        other => other,
-    }
-}
-
 /// The insertion range both the frame and the post allow.
 ///
 /// The post must go in at least as far as each part requires, so the minimum is
 /// the larger of the two minimums. It can go in no farther than either part
 /// allows, so the maximum is the smaller of the two maximums.
-fn insertion_motion(name: &str, frame: (Mm, Mm), post: (Mm, Mm)) -> Result<JointMotion, BikeError> {
+fn insertion_motion(frame: (Mm, Mm), post: (Mm, Mm)) -> Result<JointMotion, BikeError> {
     // TODO: consider a range instead of a tuple of values.
     let (frame_min, frame_max) = frame;
     let (post_min, post_max) = post;
     let min = frame_min.max(post_min);
     let max = frame_max.min(post_max);
     if min > max {
-        return Err(BikeError::InvalidInput(format!(
-            "joint {name} has no insertion both parts allow: the post must go in at least {min}, \
-             but can go in at most {max}"
-        )));
+        return Err(BikeError::IncompatibleParts(
+            IncompatibleParts::SeatpostInSeatTube {
+                frame_min,
+                frame_max,
+                post_min,
+                post_max,
+            },
+        ));
     }
     Ok(JointMotion::Prismatic {
         direction: SlideDirection::NegativeX,
@@ -1710,15 +1703,29 @@ mod tests {
     #[test]
     fn rejects_insertion_ranges_that_do_not_overlap() {
         let err = seatpost_in_frame(bore(200.0, 290.0), shaft(100.0, 150.0)).unwrap_err();
-        assert!(err.to_string().contains("no insertion both parts allow"));
+        assert_eq!(
+            err,
+            BikeError::IncompatibleParts(IncompatibleParts::SeatpostInSeatTube {
+                frame_min: Mm::from_const(200.0),
+                frame_max: Mm::from_const(290.0),
+                post_min: Mm::from_const(100.0),
+                post_max: Mm::from_const(150.0),
+            })
+        );
     }
 
     #[test]
     fn the_lower_cup_must_fit_the_head_tube_bore() {
         assert!(cup_in_frame(LowerBore::Pressed44, LowerCupStandard::Ec44).is_ok());
         let err = cup_in_frame(LowerBore::Pressed56, LowerCupStandard::Ec44).unwrap_err();
-        assert!(matches!(err, BikeError::IncompatibleHeadset(_)));
-        assert!(err.to_string().contains("joint cup_in_head_tube"));
+        assert_eq!(
+            err,
+            BikeError::IncompatibleParts(IncompatibleParts::LowerCupInBore {
+                bore: LowerBore::Pressed56,
+                cup: LowerCupStandard::Ec44,
+                required_bore: LowerBore::Pressed44,
+            })
+        );
     }
 
     #[test]
@@ -1726,8 +1733,13 @@ mod tests {
         assert!(fork_in_cup(LowerCupStandard::Ec44, Steerer::Tapered).is_ok());
         assert!(fork_in_cup(LowerCupStandard::Zs44, Steerer::Straight118).is_ok());
         let err = fork_in_cup(LowerCupStandard::Zs44, Steerer::Tapered).unwrap_err();
-        assert!(matches!(err, BikeError::IncompatibleHeadset(_)));
-        assert!(err.to_string().contains("joint fork_in_cup"));
+        assert_eq!(
+            err,
+            BikeError::IncompatibleParts(IncompatibleParts::SteererInLowerCup {
+                cup: LowerCupStandard::Zs44,
+                steerer: Steerer::Tapered,
+            })
+        );
     }
 
     #[test]
@@ -1815,12 +1827,21 @@ mod tests {
 
     #[test]
     fn rejects_invalid_rail_clamp_lengths() {
-        for length in [-1.0, 0.0, 251.0] {
-            assert!(
+        for length in [-1.0, 0.0] {
+            let err =
                 clamp_head_and_saddle(FeatureName::SaddleRailClamp, Mm::try_new(length).unwrap())
-                    .is_err()
-            );
+                    .unwrap_err();
+            assert!(matches!(err, BikeError::InvalidInput(_)));
         }
+        let err =
+            clamp_head_and_saddle(FeatureName::SaddleRailClamp, Mm::from_const(251.0)).unwrap_err();
+        assert_eq!(
+            err,
+            BikeError::IncompatibleParts(IncompatibleParts::ClampOnSaddleRails {
+                clamp_length: Mm::from_const(251.0),
+                rail_length: Mm::from_const(250.0),
+            })
+        );
     }
 
     #[test]

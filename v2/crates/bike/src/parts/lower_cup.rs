@@ -12,7 +12,7 @@
     reason = "not yet documented"
 )]
 
-use crate::error::BikeError;
+use crate::error::{BikeError, IncompatibleParts};
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, Point, Pose};
 use crate::sketch::{PartSketch, Shape, StyleRole};
@@ -146,9 +146,13 @@ pub fn check_cup_fits_bore(bore: LowerBore, standard: LowerCupStandard) -> Resul
         LowerCupStandard::Is52 => LowerBore::Integrated52,
     };
     if cup_bore != bore {
-        return Err(BikeError::IncompatibleHeadset(format!(
-            "{standard:?} lower cup requires {cup_bore:?} bore, got {bore:?}"
-        )));
+        return Err(BikeError::IncompatibleParts(
+            IncompatibleParts::LowerCupInBore {
+                bore,
+                cup: standard,
+                required_bore: cup_bore,
+            },
+        ));
     }
     Ok(())
 }
@@ -164,9 +168,12 @@ pub fn check_cup_takes_steerer(
             LowerCupStandard::Ec44 | LowerCupStandard::Zs56 | LowerCupStandard::Is52
         )
     {
-        return Err(BikeError::IncompatibleHeadset(format!(
-            "{standard:?} lower cup does not accept a tapered steerer"
-        )));
+        return Err(BikeError::IncompatibleParts(
+            IncompatibleParts::SteererInLowerCup {
+                cup: standard,
+                steerer,
+            },
+        ));
     }
     Ok(())
 }
@@ -200,8 +207,21 @@ mod tests {
         let ec44 = LowerCup::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap();
         let zs44 = LowerCup::new(LowerCupStandard::Zs44, Mm::from_const(4.0)).unwrap();
         assert!(check_shis(LowerBore::Pressed44, ec44, Steerer::Tapered).is_ok());
-        assert!(check_shis(LowerBore::Pressed56, ec44, Steerer::Tapered).is_err());
-        assert!(check_shis(LowerBore::Pressed44, zs44, Steerer::Tapered).is_err());
+        assert_eq!(
+            check_shis(LowerBore::Pressed56, ec44, Steerer::Tapered).unwrap_err(),
+            BikeError::IncompatibleParts(IncompatibleParts::LowerCupInBore {
+                bore: LowerBore::Pressed56,
+                cup: LowerCupStandard::Ec44,
+                required_bore: LowerBore::Pressed44,
+            })
+        );
+        assert_eq!(
+            check_shis(LowerBore::Pressed44, zs44, Steerer::Tapered).unwrap_err(),
+            BikeError::IncompatibleParts(IncompatibleParts::SteererInLowerCup {
+                cup: LowerCupStandard::Zs44,
+                steerer: Steerer::Tapered,
+            })
+        );
         assert!(check_shis(LowerBore::Pressed44, zs44, Steerer::Straight118).is_ok());
     }
 

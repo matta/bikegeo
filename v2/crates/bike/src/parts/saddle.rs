@@ -10,7 +10,7 @@
     reason = "not yet documented"
 )]
 
-use crate::error::BikeError;
+use crate::error::{BikeError, IncompatibleParts};
 use crate::features::{Feature, FeatureKind, FeatureName, Features};
 use crate::geometry::{Heading, PartLocal, Point, Pose};
 use crate::sketch::{PartSketch, Shape, StyleRole};
@@ -188,9 +188,12 @@ pub(crate) fn rail_offset_limit(rail_length: Mm, clamp_length: Mm) -> Result<Mm,
         )));
     }
     if clamp_length > rail_length {
-        return Err(BikeError::InvalidInput(format!(
-            "seatpost clamp length ({clamp_length}) exceeds saddle rail length ({rail_length})"
-        )));
+        return Err(BikeError::IncompatibleParts(
+            IncompatibleParts::ClampOnSaddleRails {
+                clamp_length,
+                rail_length,
+            },
+        ));
     }
     Ok(rail_length.checked_sub(clamp_length)?.checked_div(2.0)?)
 }
@@ -236,9 +239,21 @@ mod tests {
             saddle.rail_offset_limit(Mm::from_const(60.0)).unwrap(),
             Mm::ZERO
         );
-        assert!(saddle.rail_offset_limit(Mm::from_const(61.0)).is_err());
-        assert!(saddle.rail_offset_limit(Mm::ZERO).is_err());
-        assert!(saddle.rail_offset_limit(Mm::from_const(-10.0)).is_err());
+        assert_eq!(
+            saddle.rail_offset_limit(Mm::from_const(61.0)).unwrap_err(),
+            BikeError::IncompatibleParts(IncompatibleParts::ClampOnSaddleRails {
+                clamp_length: Mm::from_const(61.0),
+                rail_length: Mm::from_const(60.0),
+            })
+        );
+        assert!(matches!(
+            saddle.rail_offset_limit(Mm::ZERO).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
+        assert!(matches!(
+            saddle.rail_offset_limit(Mm::from_const(-10.0)).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
     }
 
     #[test]
