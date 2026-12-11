@@ -41,7 +41,7 @@ use crate::parts::{
     wheel_sketch,
 };
 use crate::sketch::LinkSketches;
-use crate::units::{Deg, Mm};
+use crate::units::{Deg, Mm, SagPct};
 use kinematics::{
     self, Attachment, Configuration, Frame, Joint, JointMotion, JointRole, JointValue, Link, Load,
     Placement, SlideDirection, Tree,
@@ -633,6 +633,7 @@ struct RearFramesetTopology {
 
 fn assemble_rear_frameset_parts(
     parts: &RearFramesetParts,
+    fork_sag: Option<SagPct>,
 ) -> Result<RearFramesetTopology, BikeError> {
     use FeatureName as F;
 
@@ -678,7 +679,7 @@ fn assemble_rear_frameset_parts(
     ];
     let mut dynamic_passive = Vec::new();
 
-    if let Some(fork_sag) = parts.fork.sag_distance() {
+    if let Some(fork_sag) = parts.fork.sag_distance(fork_sag)? {
         links.push(PartLink::new(
             "fork_crown",
             fork_crown_features(&parts.fork)?,
@@ -768,8 +769,11 @@ fn assemble_rear_frameset_parts(
 
 /// Assembles a standard hardtail frameset and rear end (without stem or handlebar)
 /// into a validated kinematic tree and dynamic load.
-pub fn assemble_rear_frameset(parts: &RearFramesetParts) -> Result<AssembledBike, BikeError> {
-    let topology = assemble_rear_frameset_parts(parts)?;
+pub fn assemble_rear_frameset(
+    parts: &RearFramesetParts,
+    fork_sag: Option<SagPct>,
+) -> Result<AssembledBike, BikeError> {
+    let topology = assemble_rear_frameset_parts(parts, fork_sag)?;
     let tree = build_bike_tree(topology.links, topology.connections)?;
     let dynamic_load = BikeLoad::Dynamic(Load::new(topology.dynamic_passive)?);
     Ok(AssembledBike { tree, dynamic_load })
@@ -777,7 +781,10 @@ pub fn assemble_rear_frameset(parts: &RearFramesetParts) -> Result<AssembledBike
 
 /// Assembles a complete hardtail bicycle from part specs into a validated kinematic
 /// tree and its matching dynamic passive-joint load.
-pub fn assemble_bike(parts: &BikeParts) -> Result<AssembledBike, BikeError> {
+pub fn assemble_bike(
+    parts: &BikeParts,
+    fork_sag: Option<SagPct>,
+) -> Result<AssembledBike, BikeError> {
     use FeatureName as F;
 
     let attach = |link: &str, feature| FeatureAttachment {
@@ -786,16 +793,19 @@ pub fn assemble_bike(parts: &BikeParts) -> Result<AssembledBike, BikeError> {
     };
     let connect = |name: &str, parent, child| Connection::new(name, parent, child);
 
-    let topology = assemble_rear_frameset_parts(&RearFramesetParts {
-        frame: parts.frame,
-        bottom_bracket: parts.bottom_bracket,
-        lower_cup: parts.lower_cup,
-        fork: parts.fork,
-        rear_wheel: parts.rear_wheel,
-        front_wheel: parts.front_wheel,
-        seatpost: parts.seatpost,
-        saddle: parts.saddle,
-    })?;
+    let topology = assemble_rear_frameset_parts(
+        &RearFramesetParts {
+            frame: parts.frame,
+            bottom_bracket: parts.bottom_bracket,
+            lower_cup: parts.lower_cup,
+            fork: parts.fork,
+            rear_wheel: parts.rear_wheel,
+            front_wheel: parts.front_wheel,
+            seatpost: parts.seatpost,
+            saddle: parts.saddle,
+        },
+        fork_sag,
+    )?;
     let mut links = topology.links;
     let mut connections = topology.connections;
     let dynamic_passive = topology.dynamic_passive;
@@ -845,7 +855,7 @@ pub fn rear_frameset_sketches(parts: &RearFramesetParts) -> Result<LinkSketches,
     sketches.insert("clamp_head", seatpost_clamp_head_sketch(&parts.seatpost))?;
     sketches.insert("saddle", saddle_sketch(&parts.saddle))?;
 
-    if parts.fork.sag_distance().is_some() {
+    if parts.fork.travel().is_some() {
         sketches.insert("fork_crown", fork_crown_sketch(&parts.fork)?)?;
         sketches.insert("fork_lowers", fork_lowers_sketch(&parts.fork)?)?;
     } else {
@@ -1999,14 +2009,12 @@ mod tests {
             ForkSpec, SeatpostSpec, fork_crown_features, fork_lowers_features,
             seatpost_cradle_features, seatpost_shaft_features,
         };
-        use crate::units::SagPct;
         use kinematics::JointRole;
 
         let fork_spec = ForkSpec::suspension(
             Mm::from_const(514.5),
             Mm::from_const(44.0),
             Mm::from_const(110.0),
-            SagPct::new(15.0).unwrap(),
             Steerer::Tapered,
         )
         .unwrap();
@@ -2115,7 +2123,6 @@ mod tests {
             Mm::from_const(504.5),
             Mm::from_const(44.0),
             Mm::from_const(100.0),
-            SagPct::new(15.0).unwrap(),
             Steerer::Tapered,
         )
         .unwrap();
@@ -2400,6 +2407,7 @@ mod tests {
                     Steerer::Tapered,
                 )
                 .unwrap(),
+                None,
                 SeatpostSpec::rigid(
                     Mm::from_const(380.0),
                     Mm::from_const(100.0),
@@ -2414,10 +2422,10 @@ mod tests {
                     Mm::from_const(514.5),
                     Mm::from_const(44.0),
                     Mm::from_const(110.0),
-                    SagPct::new(15.0).unwrap(),
                     Steerer::Tapered,
                 )
                 .unwrap(),
+                Some(SagPct::new(15.0).unwrap()),
                 SeatpostSpec::linkage(
                     Mm::from_const(350.0),
                     Mm::from_const(100.0),
@@ -2431,7 +2439,7 @@ mod tests {
             ),
         ];
 
-        for (fork, seatpost) in cases {
+        for (fork, fork_sag, seatpost) in cases {
             let rear_parts = RearFramesetParts {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
@@ -2442,7 +2450,7 @@ mod tests {
                 seatpost,
                 saddle,
             };
-            let rear_tree = assemble_rear_frameset(&rear_parts).unwrap().tree;
+            let rear_tree = assemble_rear_frameset(&rear_parts, fork_sag).unwrap().tree;
             let rear_sketches = rear_frameset_sketches(&rear_parts).unwrap();
             let rear_tree_links: BTreeSet<&str> = rear_tree
                 .links()
@@ -2466,7 +2474,7 @@ mod tests {
                 stem,
                 handlebar,
             };
-            let full_tree = assemble_bike(&full_parts).unwrap().tree;
+            let full_tree = assemble_bike(&full_parts, fork_sag).unwrap().tree;
             let full_sketches = bike_sketches(&full_parts).unwrap();
             let full_tree_links: BTreeSet<&str> = full_tree
                 .links()
@@ -2477,5 +2485,29 @@ mod tests {
                 full_sketches.iter().map(|(name, _)| name).collect();
             assert_eq!(full_tree_links, full_sketch_links);
         }
+
+        // Mismatched fork sag (Some on rigid, None on suspension) fails assembly cleanly.
+        let rigid_rear = RearFramesetParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.chart().default_lower_cup,
+            fork: cases[0].0,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: cases[0].2,
+            saddle,
+        };
+        assert!(matches!(
+            assemble_rear_frameset(&rigid_rear, Some(SagPct::new(15.0).unwrap())).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
+        let susp_rear = RearFramesetParts {
+            fork: cases[1].0,
+            ..rigid_rear
+        };
+        assert!(matches!(
+            assemble_rear_frameset(&susp_rear, None).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
     }
 }

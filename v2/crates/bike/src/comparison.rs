@@ -162,7 +162,7 @@ impl SagCurve {
         frame: FrameSpec,
         bottom_bracket: BottomBracketSetting,
         lower_cup: LowerCupSpec,
-        rake: Mm,
+        offset: Mm,
         steerer: Steerer,
         wheel_radius: Mm,
         post: SeatpostSpec,
@@ -189,17 +189,20 @@ impl SagCurve {
         let wheel = WheelSpec::new(wheel_radius)?;
         let mut samples = Vec::with_capacity(a2c_samples.len());
         for &a2c in a2c_samples {
-            let fork = ForkSpec::rigid(a2c, rake, steerer)?;
-            let assembled = assemble_rear_frameset(&RearFramesetParts {
-                frame,
-                bottom_bracket: bb_spec,
-                lower_cup,
-                fork,
-                rear_wheel: wheel,
-                front_wheel: wheel,
-                seatpost: post,
-                saddle,
-            })?;
+            let fork = ForkSpec::rigid(a2c, offset, steerer)?;
+            let assembled = assemble_rear_frameset(
+                &RearFramesetParts {
+                    frame,
+                    bottom_bracket: bb_spec,
+                    lower_cup,
+                    fork,
+                    rear_wheel: wheel,
+                    front_wheel: wheel,
+                    seatpost: post,
+                    saddle,
+                },
+                None,
+            )?;
             let para = BrpParallelogram::from_tree(
                 &assembled.tree,
                 &assembled.dynamic_load,

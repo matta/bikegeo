@@ -204,7 +204,6 @@ proptest! {
             Mm::try_new(a2c).unwrap(),
             Mm::from_const(44.0),
             Mm::from_const(110.0),
-            SagPct::new(sag_pct).unwrap(),
             Steerer::Tapered,
         ).unwrap();
         let post = SeatpostSpec::linkage(
@@ -219,19 +218,22 @@ proptest! {
         let stem = StemSpec::new(Mm::from_const(40.0), Mm::try_new(stem_len).unwrap(), Deg::try_new(stem_ang).unwrap()).unwrap();
         let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
 
-        let assembled = assemble_bike(&BikeParts {
-            frame,
-            bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.chart().default_lower_cup,
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
-            fork,
-            rear_wheel: wheel,
-            front_wheel: wheel,
-            seatpost: post,
-            saddle: common::sqlab_saddle().spec(),
-            stem,
-            handlebar: make_handlebar_spec(),
-        }).unwrap();
+        let assembled = assemble_bike(
+            &BikeParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: frame.chart().default_lower_cup,
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: post,
+                saddle: common::sqlab_saddle().spec(),
+                stem,
+                handlebar: make_handlebar_spec(),
+            },
+            Some(SagPct::new(sag_pct).unwrap()),
+        ).unwrap();
         let cfg = solve_clamps_cfg(
             &assembled.tree,
             &assembled.dynamic_load,
@@ -313,19 +315,22 @@ proptest! {
 
         let build_with_a2c = |a2c: f64| {
             let fork = ForkSpec::rigid(Mm::try_new(a2c).unwrap(), Mm::from_const(44.0), Steerer::Tapered).unwrap();
-            let assembled = assemble_bike(&BikeParts {
-                frame,
-                bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame.chart().default_lower_cup,
-                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
-                fork,
-                rear_wheel: wheel,
-                front_wheel: wheel,
-                seatpost: post,
-                saddle: common::sqlab_saddle().spec(),
-                stem,
-                handlebar: make_handlebar_spec(),
-            }).unwrap();
+            let assembled = assemble_bike(
+                &BikeParts {
+                    frame,
+                    bottom_bracket: BottomBracketSpec::concentric(),
+                    lower_cup: frame.chart().default_lower_cup,
+                    upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
+                    fork,
+                    rear_wheel: wheel,
+                    front_wheel: wheel,
+                    seatpost: post,
+                    saddle: common::sqlab_saddle().spec(),
+                    stem,
+                    handlebar: make_handlebar_spec(),
+                },
+                None,
+            ).unwrap();
             let cfg = solve_clamps_cfg(
                 &assembled.tree,
                 &assembled.dynamic_load,
@@ -363,19 +368,22 @@ proptest! {
         let post = SeatpostSpec::rigid(Mm::from_const(380.0), Mm::from_const(100.0), Mm::from_const(280.0), Mm::ZERO, Mm::from_const(42.0)).unwrap();
         let stem = StemSpec::new(Mm::from_const(40.0), Mm::from_const(80.0), Deg::from_const(6.0)).unwrap();
         let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
-        let assembled = assemble_bike(&BikeParts {
-            frame,
-            bottom_bracket: BottomBracketSpec::eccentric(Mm::from_const(8.5), Deg::from_const(-180.0), Deg::from_const(180.0)).unwrap(),
-            lower_cup: frame.chart().default_lower_cup,
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
-            fork,
-            rear_wheel: wheel,
-            front_wheel: wheel,
-            seatpost: post,
-            saddle: common::sqlab_saddle().spec(),
-            stem,
-            handlebar: make_handlebar_spec(),
-        }).unwrap();
+        let assembled = assemble_bike(
+            &BikeParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::eccentric(Mm::from_const(8.5), Deg::from_const(-180.0), Deg::from_const(180.0)).unwrap(),
+                lower_cup: frame.chart().default_lower_cup,
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: post,
+                saddle: common::sqlab_saddle().spec(),
+                stem,
+                handlebar: make_handlebar_spec(),
+            },
+            None,
+        ).unwrap();
         let cfg = solve_clamps_cfg(
             &assembled.tree,
             &assembled.dynamic_load,

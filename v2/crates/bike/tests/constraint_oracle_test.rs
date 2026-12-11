@@ -24,10 +24,13 @@ fn sample_suspension_fork() -> ForkSpec {
         Mm::from_const(514.5),
         Mm::from_const(44.0),
         Mm::from_const(110.0),
-        SagPct::new(15.0).unwrap(),
         Steerer::Tapered,
     )
     .unwrap()
+}
+
+fn sample_suspension_sag() -> SagPct {
+    SagPct::new(15.0).unwrap()
 }
 
 fn sample_rigid_fork() -> ForkSpec {
@@ -100,24 +103,28 @@ fn ground_mate_matches_independent_newton_solve() {
     )
     .unwrap();
 
-    for (fork, is_suspension) in [
-        (sample_rigid_fork(), false),
-        (sample_suspension_fork(), true),
+    for (fork, fork_sag) in [
+        (sample_rigid_fork(), None),
+        (sample_suspension_fork(), Some(sample_suspension_sag())),
     ] {
-        let assembled = assemble_bike(&BikeParts {
-            frame,
-            bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: cup,
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
-                .unwrap(),
-            fork,
-            rear_wheel: wheel,
-            front_wheel: wheel,
-            seatpost: sample_linkage_post(),
-            saddle: common::sqlab_saddle().spec(),
-            stem,
-            handlebar: sample_handlebar(),
-        })
+        let is_suspension = fork_sag.is_some();
+        let assembled = assemble_bike(
+            &BikeParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: cup,
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
+                    .unwrap(),
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: sample_linkage_post(),
+                saddle: common::sqlab_saddle().spec(),
+                stem,
+                handlebar: sample_handlebar(),
+            },
+            fork_sag,
+        )
         .unwrap();
         let cfg = neutral_cfg(
             Mm::from_const(150.0),
@@ -181,19 +188,23 @@ fn dynamic_angle_clamps_satisfy_world_residuals_and_static_rigidity() {
     let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
     let target_rail_pitch = Deg::from_const(5.0);
 
-    let assembled = assemble_bike(&BikeParts {
-        frame,
-        bottom_bracket: BottomBracketSpec::concentric(),
-        lower_cup: frame.chart().default_lower_cup,
-        upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0)).unwrap(),
-        fork,
-        rear_wheel: wheel,
-        front_wheel: wheel,
-        seatpost: post,
-        saddle: common::sqlab_saddle().spec(),
-        stem,
-        handlebar: bar,
-    })
+    let assembled = assemble_bike(
+        &BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.chart().default_lower_cup,
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
+                .unwrap(),
+            fork,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: post,
+            saddle: common::sqlab_saddle().spec(),
+            stem,
+            handlebar: bar,
+        },
+        Some(sample_suspension_sag()),
+    )
     .unwrap();
 
     // Pick a reachable BRP/grip target in the middle of the envelope and solve via fit().
@@ -323,19 +334,23 @@ fn bounded_slides_match_exact_reach_axes_and_preserve_rigid_bones() {
     let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
     let rail_pitch = Deg::from_const(5.0);
 
-    let assembled = assemble_bike(&BikeParts {
-        frame,
-        bottom_bracket: BottomBracketSpec::concentric(),
-        lower_cup: frame.chart().default_lower_cup,
-        upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0)).unwrap(),
-        fork,
-        rear_wheel: wheel,
-        front_wheel: wheel,
-        seatpost: post,
-        saddle: common::sqlab_saddle().spec(),
-        stem,
-        handlebar: bar,
-    })
+    let assembled = assemble_bike(
+        &BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.chart().default_lower_cup,
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
+                .unwrap(),
+            fork,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: post,
+            saddle: common::sqlab_saddle().spec(),
+            stem,
+            handlebar: bar,
+        },
+        Some(sample_suspension_sag()),
+    )
     .unwrap();
 
     let para =
@@ -487,19 +502,23 @@ fn dynamic_clamp_headings_are_invariant_across_slide_ranges_and_sag_deflections_
     .unwrap();
     let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
 
-    let assembled = assemble_bike(&BikeParts {
-        frame,
-        bottom_bracket: BottomBracketSpec::concentric(),
-        lower_cup: frame.chart().default_lower_cup,
-        upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0)).unwrap(),
-        fork,
-        rear_wheel: wheel,
-        front_wheel: wheel,
-        seatpost: post,
-        saddle: common::sqlab_saddle().spec(),
-        stem,
-        handlebar: sample_handlebar(),
-    })
+    let assembled = assemble_bike(
+        &BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.chart().default_lower_cup,
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
+                .unwrap(),
+            fork,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: post,
+            saddle: common::sqlab_saddle().spec(),
+            stem,
+            handlebar: sample_handlebar(),
+        },
+        Some(sample_suspension_sag()),
+    )
     .unwrap();
 
     let (min_ins, max_ins) = assembled.tree.slide_limits("seat_insertion").unwrap();

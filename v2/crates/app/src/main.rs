@@ -9,12 +9,12 @@ use analysis::{
 use bike::{
     BikeError, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
     Configuration, Deg, FeatureKind, FitEnvelopeOverlay, FitGoals, FitTarget, ForkReference,
-    ForkSpec, FrameEnvelope, FrameSpec, HandlebarSpec, Heading, JointValue, LoadState,
-    LowerCupSpec, Mm, Point, SaddleSpec, SagCurve, SagSensitivity, SeatpostSpec, Steerer, Tree,
-    TrialLandmark, UpperHeadsetSpec, WheelSpec, fit_envelope_overlay_view, handling_metrics,
-    place_on_ground, sag_sensitivity_plot,
+    FrameEnvelope, FrameSpec, HandlebarSpec, Heading, JointValue, LoadState, LowerCupSpec, Mm,
+    Point, SaddleSpec, SagCurve, SagSensitivity, SeatpostSpec, Steerer, Tree, TrialLandmark,
+    UpperHeadsetSpec, WheelSpec, fit_envelope_overlay_view, handling_metrics, place_on_ground,
+    sag_sensitivity_plot,
 };
-use data::{Catalog, RiderFit};
+use data::{Catalog, CatalogFork, RiderFit};
 use serde::Serialize;
 use svg::{render_plot, render_scene};
 
@@ -267,7 +267,7 @@ fn build_cockpit_options(
     catalog: &Catalog,
     frame: FrameSpec,
     lower_cup: LowerCupSpec,
-    fork: ForkSpec,
+    fork: &CatalogFork,
     seatpost: SeatpostSpec,
     saddle: SaddleSpec,
     handlebar: HandlebarSpec,
@@ -277,19 +277,22 @@ fn build_cockpit_options(
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius)?;
     let mut options = Vec::with_capacity(catalog.stems.len());
     for stem in &catalog.stems {
-        options.push(CockpitOption::assemble(&BikeParts {
-            frame,
-            bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup,
-            upper_headset,
-            fork,
-            rear_wheel: wheel,
-            front_wheel: wheel,
-            seatpost,
-            saddle,
-            stem: stem.spec(),
-            handlebar,
-        })?);
+        options.push(CockpitOption::assemble(
+            &BikeParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup,
+                upper_headset,
+                fork: fork.fork.spec(),
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost,
+                saddle,
+                stem: stem.spec(),
+                handlebar,
+            },
+            fork.sag,
+        )?);
     }
     if options.is_empty() {
         return Err(BikeError::InvalidInput("catalog has no stems".into()));
@@ -353,12 +356,12 @@ fn evaluate_report(
     let mut frames = Vec::with_capacity(SPIKE_SPECS.len());
     for &(label, frame_id, size, fork_id, _) in &SPIKE_SPECS {
         let frame = catalog.frame(frame_id, size)?;
-        let fork = catalog.fork(fork_id)?;
+        let fork = catalog.fork_entry(fork_id)?;
         let options = build_cockpit_options(
             &catalog,
             frame.spec(),
             frame.default_lower_cup().spec(),
-            fork.spec(),
+            fork,
             stock_post.spec(),
             catalog.saddle.spec(),
             session.handlebar.spec(),
@@ -440,12 +443,12 @@ fn render_svgs(
     let mut frame_overlays = Vec::with_capacity(SPIKE_SPECS.len());
     for (idx, &(label, frame_id, size, fork_id, show_tubes)) in SPIKE_SPECS.iter().enumerate() {
         let frame = catalog.frame(frame_id, size)?;
-        let fork = catalog.fork(fork_id)?;
+        let fork = catalog.fork_entry(fork_id)?;
         let options = build_cockpit_options(
             &catalog,
             frame.spec(),
             frame.default_lower_cup().spec(),
-            fork.spec(),
+            fork,
             stock_post.spec(),
             catalog.saddle.spec(),
             session.handlebar.spec(),

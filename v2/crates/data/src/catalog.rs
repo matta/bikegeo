@@ -179,6 +179,7 @@ pub struct CatalogFork {
     pub id: String,
     pub name: String,
     pub fork: Fork,
+    pub sag: Option<SagPct>,
     pub provenance: Vec<InputProvenance>,
 }
 
@@ -354,7 +355,7 @@ impl Catalog {
 
         let mut forks = HashMap::new();
         for rec in forks_file.forks {
-            let (id, name, fork, provenance) = match rec {
+            let (id, name, fork, sag, provenance) = match rec {
                 ForkRecord::Rigid {
                     id,
                     name,
@@ -373,7 +374,7 @@ impl Catalog {
                         c.mm("rake_mm", &rake_mm)?,
                         parse_steerer(&steerer)?,
                     )?;
-                    (id, name, Fork::from_spec(spec), c.entries)
+                    (id, name, Fork::from_spec(spec), None, c.entries)
                 }
                 ForkRecord::Suspension {
                     id,
@@ -394,10 +395,15 @@ impl Catalog {
                         c.mm("static_a2c_mm", &static_a2c_mm)?,
                         c.mm("rake_mm", &rake_mm)?,
                         c.mm("travel_mm", &travel_mm)?,
-                        SagPct::new(sag_pct)?,
                         parse_steerer(&steerer)?,
                     )?;
-                    (id, name, Fork::from_spec(spec), c.entries)
+                    (
+                        id,
+                        name,
+                        Fork::from_spec(spec),
+                        Some(SagPct::new(sag_pct)?),
+                        c.entries,
+                    )
                 }
             };
             if forks
@@ -407,6 +413,7 @@ impl Catalog {
                         id,
                         name,
                         fork,
+                        sag,
                         provenance,
                     },
                 )
@@ -559,6 +566,12 @@ impl Catalog {
         self.forks
             .get(id)
             .map(|f| f.fork)
+            .ok_or_else(|| DataError::Schema(format!("unknown fork {id}")))
+    }
+
+    pub fn fork_entry(&self, id: &str) -> Result<&CatalogFork, DataError> {
+        self.forks
+            .get(id)
             .ok_or_else(|| DataError::Schema(format!("unknown fork {id}")))
     }
 

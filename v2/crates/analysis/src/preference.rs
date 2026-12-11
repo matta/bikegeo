@@ -1,8 +1,8 @@
 use std::cmp::Ordering;
 
 use bike::{
-    BikeError, BikeLoad, BikeParts, Deg, FeatureKind, FitGoals, FitOutcome, FitSetup, Mm, StemSpec,
-    Tree, assemble_bike, fit,
+    BikeError, BikeLoad, BikeParts, Deg, FeatureKind, FitGoals, FitOutcome, FitSetup, Mm, SagPct,
+    StemSpec, Tree, assemble_bike, fit,
 };
 
 // TODO(docs/V2_CHARTER.md): Provisional Layer-3 sketch seeded from the charter's preference
@@ -81,8 +81,8 @@ impl CockpitOption {
     /// # Errors
     ///
     /// Propagates any [`BikeError`] from [`assemble_bike`].
-    pub fn assemble(parts: &BikeParts) -> Result<Self, BikeError> {
-        let assembled = assemble_bike(parts)?;
+    pub fn assemble(parts: &BikeParts, fork_sag: Option<SagPct>) -> Result<Self, BikeError> {
+        let assembled = assemble_bike(parts, fork_sag)?;
         Ok(Self {
             stem: parts.stem,
             tree: assembled.tree,
@@ -317,10 +317,10 @@ mod tests {
             Mm::from_const(514.5),
             Mm::from_const(44.0),
             Mm::from_const(110.0),
-            SagPct::new(15.0).unwrap(),
             Steerer::Tapered,
         )
         .unwrap();
+        let fork_sag = Some(SagPct::new(15.0).unwrap());
         let post = SeatpostSpec::rigid(
             Mm::from_const(380.0),
             Mm::from_const(100.0),
@@ -339,20 +339,26 @@ mod tests {
         stems
             .iter()
             .map(|&stem| {
-                CockpitOption::assemble(&BikeParts {
-                    frame,
-                    bottom_bracket: bb,
-                    lower_cup: frame.chart().default_lower_cup,
-                    upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                CockpitOption::assemble(
+                    &BikeParts {
+                        frame,
+                        bottom_bracket: bb,
+                        lower_cup: frame.chart().default_lower_cup,
+                        upper_headset: UpperHeadsetSpec::new(
+                            Mm::from_const(6.0),
+                            Mm::from_const(30.0),
+                        )
                         .unwrap(),
-                    fork,
-                    rear_wheel: wheel,
-                    front_wheel: wheel,
-                    seatpost: post,
-                    saddle: sample_saddle(),
-                    stem,
-                    handlebar,
-                })
+                        fork,
+                        rear_wheel: wheel,
+                        front_wheel: wheel,
+                        seatpost: post,
+                        saddle: sample_saddle(),
+                        stem,
+                        handlebar,
+                    },
+                    fork_sag,
+                )
                 .unwrap()
             })
             .collect()
@@ -624,52 +630,49 @@ mod tests {
             Deg::from_const(6.0),
         )
         .unwrap();
-        let fork_15 = ForkSpec::suspension(
+        let fork = ForkSpec::suspension(
             Mm::from_const(514.5),
             Mm::from_const(44.0),
             Mm::from_const(110.0),
-            SagPct::new(15.0).unwrap(),
-            Steerer::Tapered,
-        )
-        .unwrap();
-        let fork_25 = ForkSpec::suspension(
-            Mm::from_const(514.5),
-            Mm::from_const(44.0),
-            Mm::from_const(110.0),
-            SagPct::new(25.0).unwrap(),
             Steerer::Tapered,
         )
         .unwrap();
 
-        let opt_15 = CockpitOption::assemble(&BikeParts {
-            frame,
-            bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.chart().default_lower_cup,
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
-                .unwrap(),
-            fork: fork_15,
-            rear_wheel: wheel,
-            front_wheel: wheel,
-            seatpost: post,
-            saddle: sample_saddle(),
-            stem: stem_15,
-            handlebar,
-        })
+        let opt_15 = CockpitOption::assemble(
+            &BikeParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: frame.chart().default_lower_cup,
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                    .unwrap(),
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: post,
+                saddle: sample_saddle(),
+                stem: stem_15,
+                handlebar,
+            },
+            Some(SagPct::new(15.0).unwrap()),
+        )
         .unwrap();
-        let opt_25 = CockpitOption::assemble(&BikeParts {
-            frame,
-            bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.chart().default_lower_cup,
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
-                .unwrap(),
-            fork: fork_25,
-            rear_wheel: wheel,
-            front_wheel: wheel,
-            seatpost: post,
-            saddle: sample_saddle(),
-            stem: stem_25,
-            handlebar,
-        })
+        let opt_25 = CockpitOption::assemble(
+            &BikeParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: frame.chart().default_lower_cup,
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                    .unwrap(),
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: post,
+                saddle: sample_saddle(),
+                stem: stem_25,
+                handlebar,
+            },
+            Some(SagPct::new(25.0).unwrap()),
+        )
         .unwrap();
 
         let para = bike::BrpParallelogram::from_tree(

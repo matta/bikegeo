@@ -823,53 +823,55 @@ mod tests {
             min_frame_insertion: Mm::ZERO,
         })
         .unwrap();
-        let assembled = assemble_bike(&BikeParts {
-            frame: frame_spec,
-            bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame_spec.chart().default_lower_cup,
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+        let assembled = assemble_bike(
+            &BikeParts {
+                frame: frame_spec,
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: frame_spec.chart().default_lower_cup,
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                    .unwrap(),
+                fork: ForkSpec::suspension(
+                    Mm::from_const(514.5),
+                    Mm::from_const(44.0),
+                    Mm::from_const(110.0),
+                    Steerer::Tapered,
+                )
                 .unwrap(),
-            fork: ForkSpec::suspension(
-                Mm::from_const(514.5),
-                Mm::from_const(44.0),
-                Mm::from_const(110.0),
-                SagPct::new(15.0).unwrap(),
-                Steerer::Tapered,
-            )
-            .unwrap(),
-            rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
-            front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
-            seatpost: SeatpostSpec::rigid(
-                Mm::from_const(380.0),
-                Mm::from_const(100.0),
-                Mm::from_const(280.0),
-                Mm::ZERO,
-                Mm::from_const(42.0),
-            )
-            .unwrap(),
-            saddle: SaddleSpec::new(SaddleMeasurements {
-                rail_center_to_brp: Mm::from_const(20.0),
-                rail_center_to_sit_bones: Mm::from_const(-47.0),
-                rail_to_brp_height: Mm::from_const(37.25),
-                sit_bones_elevation: Mm::from_const(12.75),
-                rail_length: Mm::from_const(60.0),
-                nose_x: Mm::from_const(148.0),
-                tail_x: Mm::from_const(-127.0),
-                level_rail_pitch: Deg::from_const(5.0),
-            })
-            .unwrap(),
-            stem: StemSpec::new(
-                Mm::from_const(40.0),
-                Mm::from_const(80.0),
-                Deg::from_const(6.0),
-            )
-            .unwrap(),
-            handlebar: HandlebarSpec::new(Vector::<PartLocal>::new(
-                Mm::from_const(-58.0),
-                Mm::from_const(36.0),
-            ))
-            .unwrap(),
-        })
+                rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+                front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+                seatpost: SeatpostSpec::rigid(
+                    Mm::from_const(380.0),
+                    Mm::from_const(100.0),
+                    Mm::from_const(280.0),
+                    Mm::ZERO,
+                    Mm::from_const(42.0),
+                )
+                .unwrap(),
+                saddle: SaddleSpec::new(SaddleMeasurements {
+                    rail_center_to_brp: Mm::from_const(20.0),
+                    rail_center_to_sit_bones: Mm::from_const(-47.0),
+                    rail_to_brp_height: Mm::from_const(37.25),
+                    sit_bones_elevation: Mm::from_const(12.75),
+                    rail_length: Mm::from_const(60.0),
+                    nose_x: Mm::from_const(148.0),
+                    tail_x: Mm::from_const(-127.0),
+                    level_rail_pitch: Deg::from_const(5.0),
+                })
+                .unwrap(),
+                stem: StemSpec::new(
+                    Mm::from_const(40.0),
+                    Mm::from_const(80.0),
+                    Deg::from_const(6.0),
+                )
+                .unwrap(),
+                handlebar: HandlebarSpec::new(Vector::<PartLocal>::new(
+                    Mm::from_const(-58.0),
+                    Mm::from_const(36.0),
+                ))
+                .unwrap(),
+            },
+            Some(SagPct::new(15.0).unwrap()),
+        )
         .unwrap();
         let topology = discover_tree_topology(&assembled.tree).unwrap();
         let cfg = build_tree_configuration(&topology, None, None, None).unwrap();
@@ -990,51 +992,54 @@ mod tests {
 
     fn assemble_test_bike(bb: BottomBracketSpec) -> crate::assembly::AssembledBike {
         let frame_spec = test_frame_spec();
-        assemble_bike(&BikeParts {
-            frame: frame_spec,
-            bottom_bracket: bb,
-            lower_cup: frame_spec.chart().default_lower_cup,
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+        assemble_bike(
+            &BikeParts {
+                frame: frame_spec,
+                bottom_bracket: bb,
+                lower_cup: frame_spec.chart().default_lower_cup,
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                    .unwrap(),
+                fork: ForkSpec::rigid(
+                    Mm::from_const(490.0),
+                    Mm::from_const(44.0),
+                    Steerer::Tapered,
+                )
                 .unwrap(),
-            fork: ForkSpec::rigid(
-                Mm::from_const(490.0),
-                Mm::from_const(44.0),
-                Steerer::Tapered,
-            )
-            .unwrap(),
-            rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
-            front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
-            seatpost: SeatpostSpec::rigid(
-                Mm::from_const(380.0),
-                Mm::from_const(100.0),
-                Mm::from_const(280.0),
-                Mm::ZERO,
-                Mm::from_const(42.0),
-            )
-            .unwrap(),
-            saddle: SaddleSpec::new(SaddleMeasurements {
-                rail_center_to_brp: Mm::from_const(20.0),
-                rail_center_to_sit_bones: Mm::from_const(-47.0),
-                rail_to_brp_height: Mm::from_const(37.25),
-                sit_bones_elevation: Mm::from_const(12.75),
-                rail_length: Mm::from_const(60.0),
-                nose_x: Mm::from_const(148.0),
-                tail_x: Mm::from_const(-127.0),
-                level_rail_pitch: Deg::from_const(5.0),
-            })
-            .unwrap(),
-            stem: StemSpec::new(
-                Mm::from_const(40.0),
-                Mm::from_const(80.0),
-                Deg::from_const(6.0),
-            )
-            .unwrap(),
-            handlebar: HandlebarSpec::new(Vector::<PartLocal>::new(
-                Mm::from_const(-58.0),
-                Mm::from_const(36.0),
-            ))
-            .unwrap(),
-        })
+                rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+                front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+                seatpost: SeatpostSpec::rigid(
+                    Mm::from_const(380.0),
+                    Mm::from_const(100.0),
+                    Mm::from_const(280.0),
+                    Mm::ZERO,
+                    Mm::from_const(42.0),
+                )
+                .unwrap(),
+                saddle: SaddleSpec::new(SaddleMeasurements {
+                    rail_center_to_brp: Mm::from_const(20.0),
+                    rail_center_to_sit_bones: Mm::from_const(-47.0),
+                    rail_to_brp_height: Mm::from_const(37.25),
+                    sit_bones_elevation: Mm::from_const(12.75),
+                    rail_length: Mm::from_const(60.0),
+                    nose_x: Mm::from_const(148.0),
+                    tail_x: Mm::from_const(-127.0),
+                    level_rail_pitch: Deg::from_const(5.0),
+                })
+                .unwrap(),
+                stem: StemSpec::new(
+                    Mm::from_const(40.0),
+                    Mm::from_const(80.0),
+                    Deg::from_const(6.0),
+                )
+                .unwrap(),
+                handlebar: HandlebarSpec::new(Vector::<PartLocal>::new(
+                    Mm::from_const(-58.0),
+                    Mm::from_const(36.0),
+                ))
+                .unwrap(),
+            },
+            None,
+        )
         .unwrap()
     }
 

@@ -60,6 +60,7 @@ fn test_stems() -> Vec<StemSpec> {
 fn build_trees_for_stems(
     frame: FrameSpec,
     fork: ForkSpec,
+    fork_sag: Option<SagPct>,
     post: SeatpostSpec,
     stems: &[StemSpec],
 ) -> (Vec<Tree<FeatureKind>>, BikeLoad) {
@@ -70,19 +71,22 @@ fn build_trees_for_stems(
     let mut trees = Vec::with_capacity(stems.len());
     let mut load = None;
     for &stem in stems {
-        let assembled = assemble_bike(&BikeParts {
-            frame,
-            bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.chart().default_lower_cup,
-            upper_headset,
-            fork,
-            rear_wheel: wheel,
-            front_wheel: wheel,
-            seatpost: post,
-            saddle,
-            stem,
-            handlebar: bar,
-        })
+        let assembled = assemble_bike(
+            &BikeParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: frame.chart().default_lower_cup,
+                upper_headset,
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: post,
+                saddle,
+                stem,
+                handlebar: bar,
+            },
+            fork_sag,
+        )
         .unwrap();
         if load.is_none() {
             load = Some(assembled.dynamic_load);
@@ -136,7 +140,6 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
         Mm::from_const(514.5),
         Mm::from_const(44.0),
         Mm::from_const(110.0),
-        SagPct::new(15.0).unwrap(),
         Steerer::Tapered,
     )
     .unwrap();
@@ -152,7 +155,8 @@ fn brute_force_forward_oracle_matches_exact_reachability() {
     .unwrap();
     let stems = test_stems();
     let oval = test_oval();
-    let (trees, load) = build_trees_for_stems(frame, fork, post, &stems);
+    let (trees, load) =
+        build_trees_for_stems(frame, fork, Some(SagPct::new(15.0).unwrap()), post, &stems);
 
     let brp_para =
         BrpParallelogram::from_tree(&trees[0], &load, Deg::from_const(5.0), None).unwrap();
@@ -304,7 +308,7 @@ fn coupled_vs_fixed_hands_produce_distinct_fit_outcomes() {
     .unwrap();
     let stem = StemSpec::new(Mm::from_const(40.0), Mm::from_const(80.0), Deg::ZERO).unwrap();
     let oval = test_oval();
-    let (trees, load) = build_trees_for_stems(frame, fork, post, &[stem]);
+    let (trees, load) = build_trees_for_stems(frame, fork, None, post, &[stem]);
     let tree = &trees[0];
 
     // Place a known reachable build at 160 mm insertion, 0 mm rail, 0 mm spacers.
@@ -377,7 +381,7 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
         Deg::from_const(6.0),
     )
     .unwrap();
-    let (trees, dyn_load) = build_trees_for_stems(frame.spec(), fork, post, &[stem]);
+    let (trees, dyn_load) = build_trees_for_stems(frame.spec(), fork, None, post, &[stem]);
     let tree = &trees[0];
 
     let target = FitTarget {
@@ -553,24 +557,28 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
     ));
 
     // Missing or extra active joints on eccentric/partial trees
-    let ebb_assembled = assemble_bike(&BikeParts {
-        frame: frame.spec(),
-        bottom_bracket: BottomBracketSpec::eccentric(
-            Mm::from_const(8.5),
-            Deg::from_const(-30.0),
-            Deg::from_const(30.0),
-        )
-        .unwrap(),
-        lower_cup: frame.default_lower_cup().spec(),
-        upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
-        fork,
-        rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
-        front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
-        seatpost: post,
-        saddle: common::sqlab_saddle().spec(),
-        stem,
-        handlebar: test_bar_spec(),
-    })
+    let ebb_assembled = assemble_bike(
+        &BikeParts {
+            frame: frame.spec(),
+            bottom_bracket: BottomBracketSpec::eccentric(
+                Mm::from_const(8.5),
+                Deg::from_const(-30.0),
+                Deg::from_const(30.0),
+            )
+            .unwrap(),
+            lower_cup: frame.default_lower_cup().spec(),
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                .unwrap(),
+            fork,
+            rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+            front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+            seatpost: post,
+            saddle: common::sqlab_saddle().spec(),
+            stem,
+            handlebar: test_bar_spec(),
+        },
+        None,
+    )
     .unwrap();
     // EBB tree missing eccentric_bb_step
     assert!(matches!(
@@ -613,16 +621,19 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
     ));
 
     // Tree missing cockpit joints rejected by fit() and CockpitReach::from_trees()
-    let rear_only = bike::assemble_rear_frameset(&bike::RearFramesetParts {
-        frame: frame.spec(),
-        bottom_bracket: BottomBracketSpec::concentric(),
-        lower_cup: frame.default_lower_cup().spec(),
-        fork,
-        rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
-        front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
-        seatpost: post,
-        saddle: common::sqlab_saddle().spec(),
-    })
+    let rear_only = bike::assemble_rear_frameset(
+        &bike::RearFramesetParts {
+            frame: frame.spec(),
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.default_lower_cup().spec(),
+            fork,
+            rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+            front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+            seatpost: post,
+            saddle: common::sqlab_saddle().spec(),
+        },
+        None,
+    )
     .unwrap();
     assert!(matches!(
         fit(&rear_only.tree, &rear_only.dynamic_load, &valid_goals).unwrap_err(),
@@ -678,19 +689,23 @@ fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
     .unwrap();
     let saddle = common::sqlab_saddle().spec();
     let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
-    let base = assemble_bike(&BikeParts {
-        frame,
-        bottom_bracket: BottomBracketSpec::concentric(),
-        lower_cup: frame.chart().default_lower_cup,
-        upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
-        fork,
-        rear_wheel: wheel,
-        front_wheel: wheel,
-        seatpost: post,
-        saddle,
-        stem,
-        handlebar: test_bar_spec(),
-    })
+    let base = assemble_bike(
+        &BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: frame.chart().default_lower_cup,
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
+                .unwrap(),
+            fork,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: post,
+            saddle,
+            stem,
+            handlebar: test_bar_spec(),
+        },
+        None,
+    )
     .unwrap();
 
     // Find the exact unbounded dynamic clamp angles on a reference placement so we can wrap
@@ -825,7 +840,6 @@ proptest! {
             Mm::from_const(514.5),
             Mm::from_const(44.0),
             Mm::from_const(110.0),
-            SagPct::new(15.0).unwrap(),
             Steerer::Tapered,
         ).unwrap();
         let post = SeatpostSpec::linkage(
@@ -839,7 +853,13 @@ proptest! {
         ).unwrap();
         let stems = test_stems();
         let oval = test_oval();
-        let (trees, load) = build_trees_for_stems(frame, fork, post, &[stems[stem_idx]]);
+        let (trees, load) = build_trees_for_stems(
+            frame,
+            fork,
+            Some(SagPct::new(15.0).unwrap()),
+            post,
+            &[stems[stem_idx]],
+        );
         let tree = &trees[0];
 
         let cfg = solve_clamps_cfg(

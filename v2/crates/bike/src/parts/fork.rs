@@ -2,12 +2,11 @@
 //!
 //! `PartLocal` origin is the crown race on the steering axis, with `+X` down
 //! the steering axis toward the axle and `+Y` forward. The front axle sits the
-//! static axle-to-crown down the axis and the rake forward of it.
+//! unloaded axle-to-crown down the axis and the offset forward of it.
 
 #![expect(
     missing_docs,
     clippy::missing_errors_doc,
-    clippy::missing_panics_doc,
     reason = "not yet documented"
 )]
 
@@ -18,115 +17,108 @@ use crate::sketch::{PartSketch, Shape, StyleRole};
 use crate::standards::Steerer;
 use crate::units::{Deg, Mm, SagPct};
 
-/// A suspension fork's travel and the seated sag to load it with.
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct ForkSag {
-    pub travel: Mm,
-    pub sag: SagPct,
-}
-
-/// A fork's dimensions and optional suspension travel and sag. `sag` is `None`
-/// for a rigid fork.
+/// A fork's unloaded dimensions and optional suspension travel. `travel` is
+/// `None` for a rigid fork.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ForkSpec {
-    static_a2c: Mm,
-    rake: Mm,
+    axle_to_crown: Mm,
+    offset: Mm,
     steerer: Steerer,
-    sag: Option<ForkSag>,
+    travel: Option<Mm>,
 }
 
 impl ForkSpec {
-    pub fn rigid(static_a2c: Mm, rake: Mm, steerer: Steerer) -> Result<Self, BikeError> {
-        Self::new(static_a2c, rake, steerer, None)
+    pub fn rigid(axle_to_crown: Mm, offset: Mm, steerer: Steerer) -> Result<Self, BikeError> {
+        Self::new(axle_to_crown, offset, steerer, None)
     }
 
     pub fn suspension(
-        static_a2c: Mm,
-        rake: Mm,
+        axle_to_crown: Mm,
+        offset: Mm,
         travel: Mm,
-        sag: SagPct,
         steerer: Steerer,
     ) -> Result<Self, BikeError> {
-        Self::new(static_a2c, rake, steerer, Some(ForkSag { travel, sag }))
+        Self::new(axle_to_crown, offset, steerer, Some(travel))
     }
 
     fn new(
-        static_a2c: Mm,
-        rake: Mm,
+        axle_to_crown: Mm,
+        offset: Mm,
         steerer: Steerer,
-        sag: Option<ForkSag>,
+        travel: Option<Mm>,
     ) -> Result<Self, BikeError> {
-        if static_a2c <= Mm::ZERO {
+        if axle_to_crown <= Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
-                "fork static A2C must be positive, got {static_a2c}"
+                "fork axle-to-crown must be positive, got {axle_to_crown}"
             )));
         }
-        if let Some(s) = sag {
-            if s.travel <= Mm::ZERO {
+        if let Some(travel) = travel {
+            if travel <= Mm::ZERO {
                 return Err(BikeError::InvalidInput(format!(
-                    "suspension fork travel must be positive, got {}",
-                    s.travel
+                    "suspension fork travel must be positive, got {travel}"
                 )));
             }
-            let full_compression_a2c = static_a2c.checked_sub(s.travel)?;
+            let full_compression_a2c = axle_to_crown.checked_sub(travel)?;
             if full_compression_a2c <= Mm::ZERO {
                 return Err(BikeError::InvalidInput(format!(
                     "fork full-compression A2C must be positive, got {full_compression_a2c}"
                 )));
             }
         }
-        let spec = Self {
-            static_a2c,
-            rake,
+        Ok(Self {
+            axle_to_crown,
+            offset,
             steerer,
-            sag,
-        };
-        let dyn_a2c = spec.try_dynamic_a2c()?;
-        if dyn_a2c <= Mm::ZERO {
-            return Err(BikeError::InvalidInput(format!(
-                "fork dynamic A2C must be positive, got {dyn_a2c}"
-            )));
-        }
-        Ok(spec)
+            travel,
+        })
     }
 
-    pub const fn static_a2c(&self) -> Mm {
-        self.static_a2c
+    pub const fn axle_to_crown(&self) -> Mm {
+        self.axle_to_crown
     }
-    pub const fn rake(&self) -> Mm {
-        self.rake
+    pub const fn offset(&self) -> Mm {
+        self.offset
     }
     pub const fn steerer(&self) -> Steerer {
         self.steerer
     }
-    /// Travel and sag, or `None` for a rigid fork.
-    pub const fn sag(&self) -> Option<ForkSag> {
-        self.sag
+    /// Suspension travel, or `None` for a rigid fork.
+    pub const fn travel(&self) -> Option<Mm> {
+        self.travel
     }
 
-    fn try_dynamic_a2c(&self) -> Result<Mm, BikeError> {
-        match self.sag {
-            None => Ok(self.static_a2c),
-            Some(s) => {
-                let sagged = s.travel.checked_mul(s.sag.fraction())?;
-                Ok(self.static_a2c.checked_sub(sagged)?)
-            }
+    /// Seated stanchion compression distance for `sag`, or `None` for a rigid fork.
+    ///
+    /// Rejects `Some(sag)` on a rigid fork or `None` on a suspension fork.
+    pub fn sag_distance(&self, sag: Option<SagPct>) -> Result<Option<Mm>, BikeError> {
+        match (self.travel, sag) {
+            (None, None) => Ok(None),
+            (None, Some(sag)) => Err(BikeError::InvalidInput(format!(
+                "rigid fork cannot take sag ({sag})"
+            ))),
+            (Some(_), None) => Err(BikeError::InvalidInput(
+                "suspension fork requires fork sag".into(),
+            )),
+            (Some(travel), Some(sag)) => Ok(Some(travel.checked_mul(sag.fraction())?)),
         }
     }
 
-    /// Axle-to-crown with the rider seated: static less the sagged travel.
-    pub fn dynamic_a2c(&self) -> Mm {
-        self.try_dynamic_a2c()
-            .expect("validated fork dynamic A2C is finite")
-    }
-
-    /// Seated stanchion compression distance, or `None` for a rigid fork.
-    pub fn sag_distance(&self) -> Option<Mm> {
-        self.sag.map(|s| {
-            s.travel
-                .checked_mul(s.sag.fraction())
-                .expect("validated fork sag distance is finite")
-        })
+    /// Axle-to-crown with the rider seated: unloaded length less the sagged travel.
+    ///
+    /// Rejects `Some(sag)` on a rigid fork or `None` on a suspension fork.
+    pub fn dynamic_axle_to_crown(&self, sag: Option<SagPct>) -> Result<Mm, BikeError> {
+        match self.sag_distance(sag)? {
+            None => Ok(self.axle_to_crown),
+            Some(sagged) => {
+                let dynamic = self.axle_to_crown.checked_sub(sagged)?;
+                if dynamic <= Mm::ZERO {
+                    return Err(BikeError::InvalidInput(format!(
+                        "fork dynamic axle-to-crown must be positive, got {dynamic}"
+                    )));
+                }
+                Ok(dynamic)
+            }
+        }
     }
 }
 
@@ -143,7 +135,7 @@ pub fn features(spec: &ForkSpec) -> Features {
         Feature {
             name: FeatureName::FrontAxle,
             pose: Pose::new(
-                Point::new(spec.static_a2c, spec.rake),
+                Point::new(spec.axle_to_crown, spec.offset),
                 Heading::new(Deg::ZERO),
             ),
             kind: FeatureKind::Axle,
@@ -153,8 +145,8 @@ pub fn features(spec: &ForkSpec) -> Features {
 
 /// Side-view outline of a single-link fork in `PartLocal` (`+X` down steering axis, `+Y` forward).
 pub fn sketch(spec: &ForkSpec) -> PartSketch {
-    let shoulder_x = Mm::try_new((spec.static_a2c.value() * 0.25).min(35.0)).unwrap_or(Mm::ZERO);
-    let axle = Point::new(spec.static_a2c, spec.rake);
+    let shoulder_x = Mm::try_new((spec.axle_to_crown.value() * 0.25).min(35.0)).unwrap_or(Mm::ZERO);
+    let axle = Point::new(spec.axle_to_crown, spec.offset);
     PartSketch::new(vec![
         Shape::Segment {
             start: Point::new(Mm::ZERO, Mm::from_const(-14.0)),
@@ -179,11 +171,11 @@ pub fn sketch(spec: &ForkSpec) -> PartSketch {
 }
 
 fn suspension_sketch_extents(spec: &ForkSpec, travel_mm: f64) -> (Mm, Mm) {
-    let a2c = spec.static_a2c.value();
+    let a2c = spec.axle_to_crown.value();
     let lowers_top_x = (travel_mm + 15.0).min(a2c * 0.55);
     let stanchion_len = (lowers_top_x + 25.0).min(a2c * 0.85);
     (
-        Mm::try_new(stanchion_len).unwrap_or(spec.static_a2c),
+        Mm::try_new(stanchion_len).unwrap_or(spec.axle_to_crown),
         Mm::try_new(lowers_top_x).unwrap_or(Mm::ZERO),
     )
 }
@@ -194,10 +186,10 @@ fn suspension_sketch_extents(spec: &ForkSpec, travel_mm: f64) -> (Mm, Mm) {
 ///
 /// Rejects rigid forks, which have no suspension travel and sketch as one link.
 pub fn crown_sketch(spec: &ForkSpec) -> Result<PartSketch, BikeError> {
-    let sag = spec.sag.ok_or_else(|| {
+    let travel = spec.travel.ok_or_else(|| {
         BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
     })?;
-    let (stanchion_len, _) = suspension_sketch_extents(spec, sag.travel.value());
+    let (stanchion_len, _) = suspension_sketch_extents(spec, travel.value());
     let leg_half_w = Mm::from_const(8.0);
     Ok(PartSketch::new(vec![
         Shape::Segment {
@@ -234,12 +226,12 @@ pub fn crown_sketch(spec: &ForkSpec) -> Result<PartSketch, BikeError> {
 ///
 /// Rejects rigid forks, which have no suspension travel and sketch as one link.
 pub fn lowers_sketch(spec: &ForkSpec) -> Result<PartSketch, BikeError> {
-    let sag = spec.sag.ok_or_else(|| {
+    let travel = spec.travel.ok_or_else(|| {
         BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
     })?;
-    let (_, lowers_top_x) = suspension_sketch_extents(spec, sag.travel.value());
+    let (_, lowers_top_x) = suspension_sketch_extents(spec, travel.value());
     let leg_half_w = Mm::from_const(11.0);
-    let axle = Point::new(spec.static_a2c, spec.rake);
+    let axle = Point::new(spec.axle_to_crown, spec.offset);
     Ok(PartSketch::new(vec![
         Shape::Segment {
             start: Point::new(lowers_top_x, -leg_half_w),
@@ -275,7 +267,7 @@ pub fn lowers_sketch(spec: &ForkSpec) -> Result<PartSketch, BikeError> {
 ///
 /// Rejects rigid forks, which have no suspension travel and assemble as one link.
 pub fn crown_features(spec: &ForkSpec) -> Result<Features, BikeError> {
-    let sag = spec.sag.ok_or_else(|| {
+    let travel = spec.travel.ok_or_else(|| {
         BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
     })?;
     Ok(Features::new(vec![
@@ -289,7 +281,7 @@ pub fn crown_features(spec: &ForkSpec) -> Result<Features, BikeError> {
         Feature {
             name: FeatureName::ForkStanchions,
             pose: Pose::at_origin(),
-            kind: FeatureKind::ForkStanchions { travel: sag.travel },
+            kind: FeatureKind::ForkStanchions { travel },
         },
     ]))
 }
@@ -301,19 +293,19 @@ pub fn crown_features(spec: &ForkSpec) -> Result<Features, BikeError> {
 ///
 /// Rejects rigid forks, which have no suspension travel and assemble as one link.
 pub fn lowers_features(spec: &ForkSpec) -> Result<Features, BikeError> {
-    let sag = spec.sag.ok_or_else(|| {
+    let travel = spec.travel.ok_or_else(|| {
         BikeError::InvalidInput("rigid fork does not split into crown and lowers links".into())
     })?;
     Ok(Features::new(vec![
         Feature {
             name: FeatureName::ForkLowers,
             pose: Pose::at_origin(),
-            kind: FeatureKind::ForkLowers { travel: sag.travel },
+            kind: FeatureKind::ForkLowers { travel },
         },
         Feature {
             name: FeatureName::FrontAxle,
             pose: Pose::new(
-                Point::new(spec.static_a2c, spec.rake),
+                Point::new(spec.axle_to_crown, spec.offset),
                 Heading::new(Deg::ZERO),
             ),
             kind: FeatureKind::Axle,
@@ -332,19 +324,25 @@ impl Fork {
         Self { spec }
     }
 
-    pub fn rigid(static_a2c: Mm, rake: Mm, steerer: Steerer) -> Result<Self, BikeError> {
-        Ok(Self::from_spec(ForkSpec::rigid(static_a2c, rake, steerer)?))
+    pub fn rigid(axle_to_crown: Mm, offset: Mm, steerer: Steerer) -> Result<Self, BikeError> {
+        Ok(Self::from_spec(ForkSpec::rigid(
+            axle_to_crown,
+            offset,
+            steerer,
+        )?))
     }
 
     pub fn suspension(
-        static_a2c: Mm,
-        rake: Mm,
+        axle_to_crown: Mm,
+        offset: Mm,
         travel: Mm,
-        sag: SagPct,
         steerer: Steerer,
     ) -> Result<Self, BikeError> {
         Ok(Self::from_spec(ForkSpec::suspension(
-            static_a2c, rake, travel, sag, steerer,
+            axle_to_crown,
+            offset,
+            travel,
+            steerer,
         )?))
     }
 
@@ -354,14 +352,20 @@ impl Fork {
     pub const fn steerer(self) -> Steerer {
         self.spec.steerer
     }
-    pub const fn rake(self) -> Mm {
-        self.spec.rake
+    pub const fn offset(self) -> Mm {
+        self.spec.offset
     }
-    pub const fn static_a2c(self) -> Mm {
-        self.spec.static_a2c
+    pub const fn axle_to_crown(self) -> Mm {
+        self.spec.axle_to_crown
     }
-    pub fn dynamic_a2c(self) -> Mm {
-        self.spec.dynamic_a2c()
+    pub const fn travel(self) -> Option<Mm> {
+        self.spec.travel
+    }
+    pub fn sag_distance(self, sag: Option<SagPct>) -> Result<Option<Mm>, BikeError> {
+        self.spec.sag_distance(sag)
+    }
+    pub fn dynamic_axle_to_crown(self, sag: Option<SagPct>) -> Result<Mm, BikeError> {
+        self.spec.dynamic_axle_to_crown(sag)
     }
 }
 
@@ -369,23 +373,28 @@ impl Fork {
 mod tests {
     use super::*;
 
-    fn sid(sag: f64) -> ForkSpec {
+    fn sid() -> ForkSpec {
         ForkSpec::suspension(
             Mm::from_const(514.5),
             Mm::from_const(44.0),
             Mm::from_const(110.0),
-            SagPct::new(sag).unwrap(),
+            Steerer::Tapered,
+        )
+        .unwrap()
+    }
+
+    fn rigid_fork() -> ForkSpec {
+        ForkSpec::rigid(
+            Mm::from_const(490.0),
+            Mm::from_const(44.0),
             Steerer::Tapered,
         )
         .unwrap()
     }
 
     #[test]
-    fn front_axle_sits_static_a2c_down_and_rake_forward() {
-        let axle = features(&sid(15.0))
-            .get(FeatureName::FrontAxle)
-            .pose
-            .origin();
+    fn front_axle_sits_axle_to_crown_down_and_offset_forward() {
+        let axle = features(&sid()).get(FeatureName::FrontAxle).pose.origin();
         assert_eq!(
             axle,
             Point::new(Mm::from_const(514.5), Mm::from_const(44.0))
@@ -393,23 +402,47 @@ mod tests {
     }
 
     #[test]
-    fn features_ignore_sag() {
-        assert_eq!(features(&sid(15.0)), features(&sid(30.0)));
+    fn seated_axle_to_crown_shortens_by_sagged_travel() {
+        let fork = Fork::from_spec(sid());
+        let sag_20 = Some(SagPct::new(20.0).unwrap());
+        assert_eq!(
+            fork.dynamic_axle_to_crown(sag_20).unwrap(),
+            Mm::from_const(514.5 - 22.0)
+        );
+        assert_eq!(
+            fork.sag_distance(sag_20).unwrap(),
+            Some(Mm::from_const(22.0))
+        );
+        let rigid = Fork::from_spec(rigid_fork());
+        assert_eq!(
+            rigid.dynamic_axle_to_crown(None).unwrap(),
+            rigid.axle_to_crown()
+        );
+        assert_eq!(rigid.sag_distance(None).unwrap(), None);
     }
 
     #[test]
-    fn seated_a2c_shortens_by_sagged_travel() {
-        let fork = Fork::from_spec(sid(20.0));
-        assert_eq!(fork.dynamic_a2c(), Mm::from_const(514.5 - 22.0));
-        assert_eq!(fork.spec().sag_distance(), Some(Mm::from_const(22.0)));
-        let rigid = Fork::rigid(
-            Mm::from_const(490.0),
-            Mm::from_const(44.0),
-            Steerer::Tapered,
-        )
-        .unwrap();
-        assert_eq!(rigid.dynamic_a2c(), rigid.static_a2c());
-        assert_eq!(rigid.spec().sag_distance(), None);
+    fn mismatched_sag_and_fork_kind_are_rejected() {
+        let sag = SagPct::new(15.0).unwrap();
+        let rigid = rigid_fork();
+        assert!(matches!(
+            rigid.sag_distance(Some(sag)).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
+        assert!(matches!(
+            rigid.dynamic_axle_to_crown(Some(sag)).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
+
+        let susp = sid();
+        assert!(matches!(
+            susp.sag_distance(None).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
+        assert!(matches!(
+            susp.dynamic_axle_to_crown(None).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
     }
 
     #[test]
@@ -418,35 +451,21 @@ mod tests {
             ForkSpec::rigid(Mm::from_const(0.0), Mm::from_const(44.0), Steerer::Tapered).is_err()
         );
         assert!(Mm::try_new(f64::NAN).is_err());
-        let full_sag = SagPct::new(100.0).unwrap();
-        assert!(
-            ForkSpec::suspension(
-                Mm::from_const(100.0),
-                Mm::from_const(44.0),
-                Mm::from_const(110.0),
-                full_sag,
-                Steerer::Tapered
-            )
-            .is_err()
-        );
-        let sag = SagPct::new(15.0).unwrap();
         assert!(
             ForkSpec::suspension(
                 Mm::from_const(500.0),
                 Mm::from_const(44.0),
                 Mm::from_const(0.0),
-                sag,
                 Steerer::Tapered
             )
             .is_err()
         );
-        // Full compression beyond crown (travel >= static_a2c) must be rejected even if dynamic sag stays positive.
+        // Full compression beyond crown (travel >= axle_to_crown) must be rejected.
         assert!(
             ForkSpec::suspension(
                 Mm::from_const(100.0),
                 Mm::from_const(44.0),
                 Mm::from_const(110.0),
-                SagPct::new(20.0).unwrap(),
                 Steerer::Tapered
             )
             .is_err()
@@ -456,7 +475,6 @@ mod tests {
                 Mm::from_const(110.0),
                 Mm::from_const(44.0),
                 Mm::from_const(110.0),
-                SagPct::new(20.0).unwrap(),
                 Steerer::Tapered
             )
             .is_err()
@@ -465,18 +483,18 @@ mod tests {
 
     #[test]
     fn suspension_fork_splits_into_crown_and_lowers_with_sag_distance() {
-        let rigid = ForkSpec::rigid(
-            Mm::from_const(490.0),
-            Mm::from_const(44.0),
-            Steerer::Tapered,
-        )
-        .unwrap();
-        assert_eq!(rigid.sag_distance(), None);
+        let rigid = rigid_fork();
+        assert_eq!(rigid.travel(), None);
+        assert_eq!(rigid.sag_distance(None).unwrap(), None);
         assert!(crown_features(&rigid).is_err());
         assert!(lowers_features(&rigid).is_err());
 
-        let spec = sid(20.0);
-        assert_eq!(spec.sag_distance(), Some(Mm::from_const(22.0)));
+        let spec = sid();
+        assert_eq!(spec.travel(), Some(Mm::from_const(110.0)));
+        assert_eq!(
+            spec.sag_distance(Some(SagPct::new(20.0).unwrap())).unwrap(),
+            Some(Mm::from_const(22.0))
+        );
         let crown = crown_features(&spec).unwrap();
         assert_eq!(
             crown.get(FeatureName::CrownRace).kind,
@@ -505,12 +523,7 @@ mod tests {
 
     #[test]
     fn sketches_reach_front_axle_and_reject_rigid_splits() {
-        let rigid = ForkSpec::rigid(
-            Mm::from_const(490.0),
-            Mm::from_const(44.0),
-            Steerer::Tapered,
-        )
-        .unwrap();
+        let rigid = rigid_fork();
         assert!(crown_sketch(&rigid).is_err());
         assert!(lowers_sketch(&rigid).is_err());
 
@@ -521,7 +534,7 @@ mod tests {
             Shape::Polyline { points, .. } if points.last() == Some(&rigid_axle)
         )));
 
-        let susp = sid(15.0);
+        let susp = sid();
         assert!(!crown_sketch(&susp).unwrap().is_empty());
         let lowers_sk = lowers_sketch(&susp).unwrap();
         let susp_axle = Point::new(Mm::from_const(514.5), Mm::from_const(44.0));
@@ -538,7 +551,6 @@ mod tests {
                 Mm::from_const(a2c),
                 Mm::from_const(44.0),
                 Mm::from_const(travel),
-                SagPct::new(20.0).unwrap(),
                 Steerer::Tapered,
             )
             .unwrap();
@@ -557,7 +569,7 @@ mod tests {
                 panic!("expected lowers top arch segment");
             };
             assert!(lowers_top.x() < stanchion_end.x());
-            assert!(stanchion_end.x() < spec.static_a2c);
+            assert!(stanchion_end.x() < spec.axle_to_crown);
         }
     }
 }

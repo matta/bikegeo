@@ -114,9 +114,9 @@ fn lower_cup_and_fork_placement_follow_steering_axis() {
     let front_axle =
         fork_in_frame.apply_point(fork_features.get(FeatureName::FrontAxle).pose.origin());
     let expected_axle = expected_crown
-        .advance(fork_spec.static_a2c())
+        .advance(fork_spec.axle_to_crown())
         .turn(Deg::from_const(90.0))
-        .advance(fork_spec.rake())
+        .advance(fork_spec.offset())
         .origin();
     assert_point_near(front_axle, expected_axle);
 }
@@ -784,10 +784,10 @@ fn two_link_suspension_fork_and_linkage_post_deflect_across_loads() {
         Mm::from_const(514.5),
         Mm::from_const(44.0),
         Mm::from_const(110.0),
-        SagPct::new(15.0).unwrap(),
         Steerer::Tapered,
     )
     .expect("fork spec is valid");
+    let fork_sag = Some(SagPct::new(15.0).unwrap());
     let upper_stack = Mm::from_const(6.0);
     let max_spacers = Mm::from_const(30.0);
     let wheel_radius = Mm::from_const(372.0);
@@ -821,19 +821,22 @@ fn two_link_suspension_fork_and_linkage_post_deflect_across_loads() {
     let dynamic_rail_pitch = Deg::from_const(5.0);
     let spacers = Mm::from_const(12.0);
 
-    let assembled = assemble_bike(&BikeParts {
-        frame: frame.spec(),
-        bottom_bracket: BottomBracketSpec::concentric(),
-        lower_cup: cup.spec(),
-        upper_headset: UpperHeadsetSpec::new(upper_stack, max_spacers).unwrap(),
-        fork: fork_spec,
-        rear_wheel: WheelSpec::new(wheel_radius).unwrap(),
-        front_wheel: WheelSpec::new(wheel_radius).unwrap(),
-        seatpost: post.spec(),
-        saddle: saddle.spec(),
-        stem: stem.spec(),
-        handlebar: handlebar.spec(),
-    })
+    let assembled = assemble_bike(
+        &BikeParts {
+            frame: frame.spec(),
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup: cup.spec(),
+            upper_headset: UpperHeadsetSpec::new(upper_stack, max_spacers).unwrap(),
+            fork: fork_spec,
+            rear_wheel: WheelSpec::new(wheel_radius).unwrap(),
+            front_wheel: WheelSpec::new(wheel_radius).unwrap(),
+            seatpost: post.spec(),
+            saddle: saddle.spec(),
+            stem: stem.spec(),
+            handlebar: handlebar.spec(),
+        },
+        fork_sag,
+    )
     .expect("full two-link hardtail tree is valid");
 
     let zero_config = Configuration::new(vec![
@@ -919,10 +922,10 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
         Mm::from_const(514.5),
         Mm::from_const(44.0),
         Mm::from_const(110.0),
-        SagPct::new(20.0).unwrap(),
         Steerer::Tapered,
     )
     .unwrap();
+    let fork_sag = Some(SagPct::new(20.0).unwrap());
     let post = Seatpost::linkage(
         Mm::from_const(350.0),
         Mm::from_const(100.0),
@@ -1015,7 +1018,7 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
         Load::new(vec![
             (
                 "fork_sag".into(),
-                JointValue::Distance(fork_spec.sag_distance().unwrap()),
+                JointValue::Distance(fork_spec.sag_distance(fork_sag).unwrap().unwrap()),
             ),
             (
                 "post_sag".into(),
@@ -1053,7 +1056,7 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
             .link_in_world("fork_crown")
             .unwrap()
             .heading_in_dst(),
-        -fork_spec.sag_distance().unwrap(),
+        -fork_spec.sag_distance(fork_sag).unwrap().unwrap(),
     );
     assert!(
         (lowers_minus_crown.vector() - expected_fork_shift)
@@ -1280,7 +1283,7 @@ fn link_based_measurement_transfer_distinguishes_deflecting_links_and_enforces_l
         &BikeLoad::Dynamic(
             Load::new(vec![(
                 "fork_sag".into(),
-                JointValue::Distance(fork_spec.sag_distance().unwrap()),
+                JointValue::Distance(fork_spec.sag_distance(fork_sag).unwrap().unwrap()),
             )])
             .unwrap(),
         ),

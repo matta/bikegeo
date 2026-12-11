@@ -125,11 +125,9 @@ fn sid_forks_keep_survey_a2c_citations_and_treat_sag_as_setting() {
     let sid_110 = &catalog.forks["sid_d1_110_sag15"];
     let spec = sid_110.fork.spec();
 
-    assert_eq!(spec.static_a2c(), Mm::from_const(514.5));
-    assert_eq!(
-        spec.sag().expect("SID is a suspension fork").sag,
-        SagPct::new(15.0).unwrap()
-    );
+    assert_eq!(spec.axle_to_crown(), Mm::from_const(514.5));
+    assert_eq!(spec.travel(), Some(Mm::from_const(110.0)));
+    assert_eq!(sid_110.sag, Some(SagPct::new(15.0).unwrap()));
     assert_eq!(
         origin_of(&sid_110.provenance, "static_a2c_mm"),
         &FieldOrigin::Cited {

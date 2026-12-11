@@ -10,8 +10,9 @@ use std::path::Path;
 use bike::{
     BikeLoad, BikeParts, BottomBracketSpec, BrpParallelogram, Configuration, Deg, FeatureKind,
     FeatureName, Fork, Frame, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState,
-    Mm, Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, assemble_bike, export_urdf,
-    feature_frame_name, fit_frame, place, place_on_ground, stem_features, urdf_frame_link_name,
+    Mm, Placement, Pose, SagPct, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, assemble_bike,
+    export_urdf, feature_frame_name, fit_frame, place, place_on_ground, stem_features,
+    urdf_frame_link_name,
 };
 use data::{Catalog, RiderFit};
 use serde_json::{Value, json};
@@ -29,6 +30,7 @@ struct BuildParts {
     oracle_name: Option<String>,
     frame: Frame,
     fork: Fork,
+    fork_sag: Option<SagPct>,
     post: Seatpost,
     stem: Stem,
     saddle: bike::Saddle,
@@ -64,24 +66,32 @@ fn assemble_tree_info(parts: &BuildParts) -> AssembledTreeInfo {
     let rear_wheel = WheelSpec::new(parts.rear_wheel_radius).expect("valid rear wheel");
     let front_wheel = WheelSpec::new(parts.front_wheel_radius).expect("valid front wheel");
 
-    let assembled = assemble_bike(&BikeParts {
-        frame: parts.frame.spec(),
-        bottom_bracket: parts.bottom_bracket,
-        lower_cup: cup.spec(),
-        upper_headset,
-        fork: parts.fork.spec(),
-        rear_wheel,
-        front_wheel,
-        seatpost: parts.post.spec(),
-        saddle: parts.saddle.spec(),
-        stem: parts.stem.spec(),
-        handlebar: parts.handlebar.spec(),
-    })
+    let assembled = assemble_bike(
+        &BikeParts {
+            frame: parts.frame.spec(),
+            bottom_bracket: parts.bottom_bracket,
+            lower_cup: cup.spec(),
+            upper_headset,
+            fork: parts.fork.spec(),
+            rear_wheel,
+            front_wheel,
+            seatpost: parts.post.spec(),
+            saddle: parts.saddle.spec(),
+            stem: parts.stem.spec(),
+            handlebar: parts.handlebar.spec(),
+        },
+        parts.fork_sag,
+    )
     .expect("valid bike tree");
 
     let mut static_passive = Vec::new();
     let mut dynamic_passive = Vec::new();
-    let front_axle_link = if let Some(fork_sag) = parts.fork.spec().sag_distance() {
+    let front_axle_link = if let Some(fork_sag) = parts
+        .fork
+        .spec()
+        .sag_distance(parts.fork_sag)
+        .expect("valid fork sag")
+    {
         static_passive.push(("fork_sag", Mm::ZERO));
         dynamic_passive.push(("fork_sag", fork_sag));
         "fork_lowers"
@@ -437,7 +447,7 @@ fn main() {
                 ob["size"].as_str().unwrap(),
             )
             .unwrap();
-        let fork = catalog.fork(ob["fork_id"].as_str().unwrap()).unwrap();
+        let fork_entry = catalog.fork_entry(ob["fork_id"].as_str().unwrap()).unwrap();
         let post = catalog.seatpost(ob["post_id"].as_str().unwrap()).unwrap();
         let stem = Stem::new(
             defaults.stem_clamp_height,
@@ -449,7 +459,8 @@ fn main() {
             name: name.clone(),
             oracle_name: Some(name),
             frame,
-            fork,
+            fork: fork_entry.fork,
+            fork_sag: fork_entry.sag,
             post,
             stem,
             saddle: catalog.saddle,

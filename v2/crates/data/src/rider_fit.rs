@@ -209,7 +209,7 @@ impl RiderFit {
                 &s.lower_cup.stack_mm,
             )?)?,
         )?);
-        let fork_spec = match &s.fork {
+        let (fork_spec, fork_sag) = match &s.fork {
             SurveyForkRecord::Rigid {
                 source,
                 static_a2c_mm,
@@ -222,11 +222,14 @@ impl RiderFit {
                         .check_source(&format!("{owner} fork"), src)?;
                 }
                 let fork_src = source.as_deref().or(default_src);
-                ForkSpec::rigid(
-                    Mm::try_new(resolve("fork.static_a2c_mm", fork_src, static_a2c_mm)?)?,
-                    Mm::try_new(resolve("fork.rake_mm", fork_src, rake_mm)?)?,
-                    parse_steerer(steerer)?,
-                )?
+                (
+                    ForkSpec::rigid(
+                        Mm::try_new(resolve("fork.static_a2c_mm", fork_src, static_a2c_mm)?)?,
+                        Mm::try_new(resolve("fork.rake_mm", fork_src, rake_mm)?)?,
+                        parse_steerer(steerer)?,
+                    )?,
+                    None,
+                )
             }
             SurveyForkRecord::Suspension {
                 source,
@@ -257,13 +260,15 @@ impl RiderFit {
                         ));
                     }
                 };
-                ForkSpec::suspension(
-                    Mm::try_new(static_a2c)?,
-                    Mm::try_new(rake)?,
-                    Mm::try_new(travel)?,
-                    SagPct::new(pct)?,
-                    parse_steerer(steerer)?,
-                )?
+                (
+                    ForkSpec::suspension(
+                        Mm::try_new(static_a2c)?,
+                        Mm::try_new(rake)?,
+                        Mm::try_new(travel)?,
+                        parse_steerer(steerer)?,
+                    )?,
+                    Some(SagPct::new(pct)?),
+                )
             }
         };
         let wheel_radius =
@@ -305,7 +310,7 @@ impl RiderFit {
         ];
         let mut dynamic_load_entries = Vec::new();
 
-        if let Some(fork_sag) = fork_spec.sag_distance() {
+        if let Some(fork_sag) = fork_spec.sag_distance(fork_sag)? {
             links.push(PartLink::new(
                 "fork_crown",
                 fork_crown_features(&fork_spec)?,
