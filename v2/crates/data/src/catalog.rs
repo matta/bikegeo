@@ -1,25 +1,23 @@
-#![expect(
-    missing_docs,
-    clippy::missing_errors_doc,
-    reason = "not yet documented"
-)]
-
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::Path;
 
-use bike::{Deg, Mm, SagPct};
 use bike::{
-    Fork, ForkSpec, Frame, FrameChart, FrameSpec, LowerCup, LowerCupSpec, ReachDimension, Saddle,
-    SaddleMeasurements, SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSpec, Stem, StemSpec,
-    check_cup_fits_bore,
+    BottomBracketSpec, Fork, ForkSpec, Frame, FrameChart, FrameSpec, Handlebar, HandlebarSpec,
+    LowerBore, LowerCup, LowerCupSpec, PartLocal, ReachDimension, Saddle, SaddleMeasurements,
+    SaddleSpec, SeatTubeDimension, Seatpost, SeatpostSpec, Stem, StemSpec, UpperHeadsetSpec,
+    Vector, WheelSpec,
 };
 use serde::Deserialize;
 
 use crate::error::DataError;
 use crate::parse::{
-    LowerCupRecord, parse_cup_standard, parse_lower_bore, parse_steerer, read_toml,
+    Maker, Registry, non_empty_trimmed, optional_note, parse_cup_standard, parse_lower_bore,
+    parse_steerer, read_toml,
 };
-use crate::sources::{AssumedInput, InputProvenance, Sources, ValueRecord};
+use crate::sources::{
+    AssumedInput, InputProvenance, ProvenanceCollector, Sources, ValueRecord, Vector2dRecord,
+};
+use crate::surveys::{ResolvedSurvey, SurveyPartSpecs, Surveys};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,19 +29,25 @@ struct FramesFile {
 #[serde(deny_unknown_fields)]
 struct FrameRecord {
     id: String,
-    manufacturer: String,
-    model: String,
-    year: u16,
-    size: String,
+    maker: Maker,
     lower_bore: String,
     source: Option<String>,
-    default_lower_cup: LowerCupRecord,
-    geometry: FrameGeometryRecord,
+    note: Option<String>,
+    sizes: Vec<FrameSizeRecord>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FrameGeometryRecord {
+struct FrameSizeRecord {
+    label: String,
+    min_post_insertion_mm: ValueRecord,
+    max_post_insertion_mm: ValueRecord,
+    chart: FrameChartRecord,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FrameChartRecord {
     reach_mm: Option<ValueRecord>,
     effective_top_tube_mm: Option<ValueRecord>,
     stack_mm: ValueRecord,
@@ -55,8 +59,6 @@ struct FrameGeometryRecord {
     seat_tube_top_offset_mm: Option<ValueRecord>,
     bb_drop_mm: ValueRecord,
     chainstay_mm: ValueRecord,
-    max_post_insertion_mm: Option<ValueRecord>,
-    min_frame_insertion_mm: Option<ValueRecord>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,26 +68,16 @@ struct ForksFile {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum ForkRecord {
-    Rigid {
-        id: String,
-        name: String,
-        source: Option<String>,
-        static_a2c_mm: ValueRecord,
-        rake_mm: ValueRecord,
-        steerer: String,
-    },
-    Suspension {
-        id: String,
-        name: String,
-        source: Option<String>,
-        static_a2c_mm: ValueRecord,
-        rake_mm: ValueRecord,
-        travel_mm: ValueRecord,
-        sag_pct: f64,
-        steerer: String,
-    },
+#[serde(deny_unknown_fields)]
+struct ForkRecord {
+    id: String,
+    maker: Maker,
+    source: Option<String>,
+    axle_to_crown_mm: ValueRecord,
+    offset_mm: ValueRecord,
+    steerer: String,
+    travel_mm: Option<ValueRecord>,
+    note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -95,56 +87,47 @@ struct SeatpostsFile {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum SeatpostRecord {
-    Rigid {
-        id: String,
-        name: String,
-        source: Option<String>,
-        total_length_mm: ValueRecord,
-        min_insertion_mm: ValueRecord,
-        max_insertion_mm: ValueRecord,
-        setback_mm: ValueRecord,
-        rail_clamp_length_mm: ValueRecord,
-    },
-    Linkage {
-        id: String,
-        name: String,
-        source: Option<String>,
-        total_length_mm: ValueRecord,
-        min_insertion_mm: ValueRecord,
-        max_insertion_mm: ValueRecord,
-        static_setback_mm: ValueRecord,
-        rail_clamp_length_mm: ValueRecord,
-        sag_along_shaft_mm: ValueRecord,
-        sag_rearward_mm: ValueRecord,
-    },
+#[serde(deny_unknown_fields)]
+struct SeatpostRecord {
+    id: String,
+    maker: Maker,
+    source: Option<String>,
+    total_length_mm: ValueRecord,
+    min_insertion_mm: ValueRecord,
+    max_insertion_mm: ValueRecord,
+    setback_mm: ValueRecord,
+    rail_clamp_length_mm: ValueRecord,
+    suspension: Option<SeatpostSuspensionRecord>,
+    note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct CockpitFile {
-    defaults: CockpitDefaultsRecord,
-    saddle: SaddleRecord,
-    stem_groups: Vec<StemGroupRecord>,
+struct SeatpostSuspensionRecord {
+    cradle_displacement_along_shaft_mm: ValueRecord,
+    cradle_displacement_rearward_mm: ValueRecord,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct CockpitDefaultsRecord {
-    upper_stack_mm: ValueRecord,
-    max_spacers_mm: f64,
-    spacer_step_mm: f64,
-    stem_clamp_height_mm: ValueRecord,
-    wheel_radius_mm: ValueRecord,
-    dynamic_rail_pitch_deg: f64,
+struct ComponentsFile {
+    saddles: Vec<SaddleRecord>,
+    #[serde(default)]
+    stems: Vec<StemRecord>,
+    #[serde(default)]
+    stem_families: Vec<StemFamilyRecord>,
+    handlebars: Vec<HandlebarRecord>,
+    lower_headset_cups: Vec<LowerCupRecord>,
+    upper_headsets: Vec<UpperHeadsetRecord>,
+    wheels: Vec<WheelRecord>,
+    bottom_brackets: Vec<BottomBracketRecord>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SaddleRecord {
     id: String,
-    name: String,
+    maker: Maker,
     source: Option<String>,
     rail_center_to_brp_mm: ValueRecord,
     rail_center_to_sit_bones_mm: ValueRecord,
@@ -154,145 +137,812 @@ struct SaddleRecord {
     nose_x_mm: ValueRecord,
     tail_x_mm: ValueRecord,
     level_rail_pitch_deg: ValueRecord,
+    note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StemRecord {
+    id: String,
+    maker: Maker,
+    source: Option<String>,
+    clamp_height_mm: ValueRecord,
+    length_mm: ValueRecord,
+    angle_deg: ValueRecord,
+    note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StemFamilyRecord {
+    id: String,
+    maker: Maker,
+    source: Option<String>,
+    clamp_height_mm: ValueRecord,
+    groups: Vec<StemGroupRecord>,
+    note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StemGroupRecord {
-    length_mm: f64,
-    source: String,
-    angles_deg: Vec<f64>,
+    source: Option<String>,
+    length_mm: ValueRecord,
+    angles_deg: Vec<ValueRecord>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HandlebarRecord {
+    id: String,
+    maker: Maker,
+    source: Option<String>,
+    clamp_to_grip_mm: Option<Vector2dRecord>,
+    from_survey: Option<String>,
+    note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LowerCupRecord {
+    id: String,
+    maker: Maker,
+    source: Option<String>,
+    standard: String,
+    stack_mm: ValueRecord,
+    note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpperHeadsetRecord {
+    id: String,
+    maker: Maker,
+    source: Option<String>,
+    stack_mm: ValueRecord,
+    note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WheelRecord {
+    id: String,
+    maker: Maker,
+    source: Option<String>,
+    radius_mm: ValueRecord,
+    note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum BottomBracketRecord {
+    Concentric {
+        id: String,
+        maker: Maker,
+        source: Option<String>,
+        note: Option<String>,
+    },
+    Eccentric {
+        id: String,
+        maker: Maker,
+        source: Option<String>,
+        spindle_offset_mm: ValueRecord,
+        min_rotation_deg: ValueRecord,
+        max_rotation_deg: ValueRecord,
+        note: Option<String>,
+    },
+}
+
+/// One size of a [`CatalogFrame`], carrying its validated geometry and leaf provenance.
+#[derive(Clone, Debug)]
+pub struct CatalogFrameSize {
+    /// Published size label (for example, `"L"` or `"Custom"`).
+    pub label: String,
+    /// Validated frame geometry and insertion range.
+    pub frame: Frame,
+    /// Leaf provenance entries for every physical value on this size.
+    pub provenance: Vec<InputProvenance>,
+}
+
+impl CatalogFrameSize {
+    /// Underlying [`FrameSpec`] for this size.
+    #[must_use]
+    pub const fn spec(&self) -> FrameSpec {
+        self.frame.spec()
+    }
+
+    /// Lists every unverified (`assumed = true`) input on this frame size.
+    #[must_use]
+    pub fn assumptions(&self) -> Vec<AssumedInput> {
+        self.provenance
+            .iter()
+            .filter_map(InputProvenance::to_assumed)
+            .collect()
+    }
+}
+
+/// A frame model and all of its catalog sizes from `frames.toml`.
 #[derive(Clone, Debug)]
 pub struct CatalogFrame {
+    /// Unique catalog identifier for this frame model.
     pub id: String,
-    pub manufacturer: String,
-    pub model: String,
-    pub year: u16,
-    pub size: String,
-    pub frame: Frame,
-    pub default_lower_cup: LowerCup,
-    pub provenance: Vec<InputProvenance>,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Head tube lower bore standard shared across sizes of this model.
+    pub lower_bore: LowerBore,
+    /// Optional explanatory note from `frames.toml`.
+    pub note: Option<String>,
+    sizes: Vec<CatalogFrameSize>,
 }
 
-#[derive(Clone, Debug)]
-pub struct CatalogFork {
-    pub id: String,
-    pub name: String,
-    pub fork: Fork,
-    pub sag: Option<SagPct>,
-    pub provenance: Vec<InputProvenance>,
-}
+impl CatalogFrame {
+    /// All sizes defined for this frame model in `frames.toml` order.
+    #[must_use]
+    pub fn sizes(&self) -> &[CatalogFrameSize] {
+        &self.sizes
+    }
 
-#[derive(Clone, Debug)]
-pub struct CatalogSeatpost {
-    pub id: String,
-    pub name: String,
-    pub seatpost: Seatpost,
-    pub provenance: Vec<InputProvenance>,
-}
-
-#[derive(Copy, Clone, Debug)]
-pub struct CockpitDefaults {
-    pub upper_stack: Mm,
-    pub max_spacers: Mm,
-    pub spacer_step: Mm,
-    pub stem_clamp_height: Mm,
-    pub wheel_radius: Mm,
-    pub dynamic_rail_pitch: Deg,
-}
-
-#[derive(Clone, Debug)]
-pub struct Catalog {
-    pub sources: Sources,
-    pub frames: HashMap<(String, String), CatalogFrame>,
-    pub forks: HashMap<String, CatalogFork>,
-    pub seatposts: HashMap<String, CatalogSeatpost>,
-    pub defaults: CockpitDefaults,
-    pub defaults_provenance: Vec<InputProvenance>,
-    pub saddle_id: String,
-    pub saddle_name: String,
-    pub saddle: Saddle,
-    pub saddle_provenance: Vec<InputProvenance>,
-    pub stems: Vec<Stem>,
-}
-
-struct ProvenanceCollector<'a> {
-    sources: &'a Sources,
-    owner: String,
-    default_source: Option<&'a str>,
-    entries: Vec<InputProvenance>,
-}
-
-impl<'a> ProvenanceCollector<'a> {
-    fn new(
-        sources: &'a Sources,
-        owner: String,
-        default_source: Option<&'a str>,
-    ) -> Result<Self, DataError> {
-        if let Some(src) = default_source {
-            sources.check_source(&owner, src)?;
-        }
-        Ok(Self {
-            sources,
-            owner,
-            default_source,
-            entries: Vec::new(),
+    /// Looks up a size of this frame model by `label`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] when `label` does not match any size on this frame.
+    pub fn size(&self, label: &str) -> Result<&CatalogFrameSize, DataError> {
+        self.sizes.iter().find(|s| s.label == label).ok_or_else(|| {
+            DataError::Schema(format!("unknown size {label:?} on frame {:?}", self.id))
         })
     }
+}
 
-    fn mm(&mut self, field: &str, rec: &ValueRecord) -> Result<Mm, DataError> {
-        let (val, prov) = self
-            .sources
-            .resolve(&self.owner, field, self.default_source, rec)?;
-        self.entries.push(prov);
-        Ok(Mm::try_new(val)?)
-    }
+/// A physical unloaded fork from `forks.toml`.
+#[derive(Clone, Debug)]
+pub struct CatalogFork {
+    /// Unique catalog identifier for this fork.
+    pub id: String,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Validated unloaded fork geometry (rigid or suspension).
+    pub fork: Fork,
+    /// Optional explanatory note from `forks.toml`.
+    pub note: Option<String>,
+    /// Leaf provenance entries for every physical value on this fork.
+    pub provenance: Vec<InputProvenance>,
+}
 
-    fn mm_without_default(&mut self, field: &str, rec: &ValueRecord) -> Result<Mm, DataError> {
-        let (val, prov) = self.sources.resolve(&self.owner, field, None, rec)?;
-        self.entries.push(prov);
-        Ok(Mm::try_new(val)?)
+impl CatalogFork {
+    /// Underlying unloaded [`ForkSpec`].
+    #[must_use]
+    pub const fn spec(&self) -> ForkSpec {
+        self.fork.spec()
     }
+}
 
-    fn opt_mm(&mut self, field: &str, rec: &Option<ValueRecord>) -> Result<Option<Mm>, DataError> {
-        rec.as_ref().map(|r| self.mm(field, r)).transpose()
-    }
+/// A rigid or suspension seatpost from `seatposts.toml`.
+#[derive(Clone, Debug)]
+pub struct CatalogSeatpost {
+    /// Unique catalog identifier for this seatpost.
+    pub id: String,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Validated seatpost geometry and optional linkage sag vector.
+    pub seatpost: Seatpost,
+    /// Optional explanatory note from `seatposts.toml`.
+    pub note: Option<String>,
+    /// Leaf provenance entries for every physical value on this seatpost.
+    pub provenance: Vec<InputProvenance>,
+}
 
-    fn deg(&mut self, field: &str, rec: &ValueRecord) -> Result<Deg, DataError> {
-        let (val, prov) = self
-            .sources
-            .resolve(&self.owner, field, self.default_source, rec)?;
-        self.entries.push(prov);
-        Ok(Deg::try_new(val)?)
+impl CatalogSeatpost {
+    /// Underlying [`SeatpostSpec`].
+    #[must_use]
+    pub const fn spec(&self) -> SeatpostSpec {
+        self.seatpost.spec()
     }
+}
+
+/// A saddle from `components.toml`.
+#[derive(Clone, Debug)]
+pub struct CatalogSaddle {
+    /// Unique catalog identifier for this saddle.
+    pub id: String,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Validated saddle dimensions and level rail pitch.
+    pub saddle: Saddle,
+    /// Optional explanatory note from `components.toml`.
+    pub note: Option<String>,
+    /// Leaf provenance entries for every physical value on this saddle.
+    pub provenance: Vec<InputProvenance>,
+}
+
+impl CatalogSaddle {
+    /// Underlying [`SaddleSpec`].
+    #[must_use]
+    pub const fn spec(&self) -> SaddleSpec {
+        self.saddle.spec()
+    }
+}
+
+/// A concrete stem (listed directly or expanded from a stem family) from `components.toml`.
+#[derive(Clone, Debug)]
+pub struct CatalogStem {
+    /// Unique catalog identifier (for example, `"stem-market/90x-6"`).
+    pub id: String,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Validated stem clamp height, length, and angle.
+    pub stem: Stem,
+    /// Optional explanatory note from `components.toml`.
+    pub note: Option<String>,
+    /// Leaf provenance entries for every physical value on this stem.
+    pub provenance: Vec<InputProvenance>,
+}
+
+impl CatalogStem {
+    /// Underlying [`StemSpec`].
+    #[must_use]
+    pub const fn spec(&self) -> StemSpec {
+        self.stem.spec()
+    }
+}
+
+/// A handlebar from `components.toml`, defined directly or derived from a survey session.
+#[derive(Clone, Debug)]
+pub struct CatalogHandlebar {
+    /// Unique catalog identifier for this handlebar.
+    pub id: String,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Validated side-view bar-clamp-to-grip vector.
+    pub handlebar: Handlebar,
+    /// Survey ID when derived via `from_survey`, or `None` when directly specified.
+    pub from_survey: Option<String>,
+    /// Optional explanatory note from `components.toml`.
+    pub note: Option<String>,
+    /// Leaf provenance entries for the handlebar vector (direct or survey-derived).
+    pub provenance: Vec<InputProvenance>,
+}
+
+impl CatalogHandlebar {
+    /// Underlying [`HandlebarSpec`].
+    #[must_use]
+    pub const fn spec(&self) -> HandlebarSpec {
+        self.handlebar.spec()
+    }
+}
+
+/// A lower headset cup from `components.toml`.
+#[derive(Clone, Debug)]
+pub struct CatalogLowerCup {
+    /// Unique catalog identifier for this lower cup.
+    pub id: String,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Validated cup SHIS standard and stack height.
+    pub lower_cup: LowerCup,
+    /// Optional explanatory note from `components.toml`.
+    pub note: Option<String>,
+    /// Leaf provenance entries for every physical value on this lower cup.
+    pub provenance: Vec<InputProvenance>,
+}
+
+impl CatalogLowerCup {
+    /// Underlying [`LowerCupSpec`].
+    #[must_use]
+    pub const fn spec(&self) -> LowerCupSpec {
+        self.lower_cup.spec()
+    }
+}
+
+/// An upper headset assembly from `components.toml`.
+#[derive(Clone, Debug)]
+pub struct CatalogUpperHeadset {
+    /// Unique catalog identifier for this upper headset.
+    pub id: String,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Validated physical upper headset stack.
+    pub spec: UpperHeadsetSpec,
+    /// Optional explanatory note from `components.toml`.
+    pub note: Option<String>,
+    /// Leaf provenance entries for every physical value on this upper headset.
+    pub provenance: Vec<InputProvenance>,
+}
+
+impl CatalogUpperHeadset {
+    /// Underlying [`UpperHeadsetSpec`].
+    #[must_use]
+    pub const fn spec(&self) -> UpperHeadsetSpec {
+        self.spec
+    }
+}
+
+/// A mounted wheel and tire outside radius from `components.toml`.
+#[derive(Clone, Debug)]
+pub struct CatalogWheel {
+    /// Unique catalog identifier for this wheel/tire option.
+    pub id: String,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Validated outside wheel radius.
+    pub spec: WheelSpec,
+    /// Optional explanatory note from `components.toml`.
+    pub note: Option<String>,
+    /// Leaf provenance entries for every physical value on this wheel.
+    pub provenance: Vec<InputProvenance>,
+}
+
+impl CatalogWheel {
+    /// Underlying [`WheelSpec`].
+    #[must_use]
+    pub const fn spec(&self) -> WheelSpec {
+        self.spec
+    }
+}
+
+/// A concentric or eccentric bottom bracket from `components.toml`.
+#[derive(Clone, Debug)]
+pub struct CatalogBottomBracket {
+    /// Unique catalog identifier for this bottom bracket.
+    pub id: String,
+    /// Product or generic origin metadata.
+    pub maker: Maker,
+    /// Validated concentric or eccentric bottom bracket specification.
+    pub spec: BottomBracketSpec,
+    /// Optional explanatory note from `components.toml`.
+    pub note: Option<String>,
+    /// Leaf provenance entries for every physical value on this bottom bracket.
+    pub provenance: Vec<InputProvenance>,
+}
+
+impl CatalogBottomBracket {
+    /// Underlying [`BottomBracketSpec`].
+    #[must_use]
+    pub const fn spec(&self) -> BottomBracketSpec {
+        self.spec
+    }
+}
+
+/// Catalog identifiers for the 11 parts entering a complete build.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct BuildPartIds<'a> {
+    /// Catalog frame identifier.
+    pub frame_id: &'a str,
+    /// Frame size label.
+    pub size: &'a str,
+    /// Catalog bottom bracket identifier.
+    pub bottom_bracket_id: &'a str,
+    /// Catalog lower headset cup identifier.
+    pub lower_headset_cup_id: &'a str,
+    /// Catalog upper headset identifier.
+    pub upper_headset_id: &'a str,
+    /// Catalog fork identifier.
+    pub fork_id: &'a str,
+    /// Catalog rear wheel identifier.
+    pub rear_wheel_id: &'a str,
+    /// Catalog front wheel identifier.
+    pub front_wheel_id: &'a str,
+    /// Catalog seatpost identifier.
+    pub seatpost_id: &'a str,
+    /// Catalog saddle identifier.
+    pub saddle_id: &'a str,
+    /// Catalog stem identifier.
+    pub stem_id: &'a str,
+    /// Catalog handlebar identifier.
+    pub handlebar_id: &'a str,
+}
+
+/// Complete validated catalog of frames, forks, seatposts, and cockpit/chassis components.
+#[derive(Clone, Debug)]
+pub struct Catalog {
+    sources: Sources,
+    frames: Registry<CatalogFrame>,
+    forks: Registry<CatalogFork>,
+    seatposts: Registry<CatalogSeatpost>,
+    saddles: Registry<CatalogSaddle>,
+    stems: Registry<CatalogStem>,
+    handlebars: Registry<CatalogHandlebar>,
+    lower_cups: Registry<CatalogLowerCup>,
+    upper_headsets: Registry<CatalogUpperHeadset>,
+    wheels: Registry<CatalogWheel>,
+    bottom_brackets: Registry<CatalogBottomBracket>,
+}
+
+/// Loads `sources.toml`, all catalog TOML files, and `surveys.toml` from `dir`.
+///
+/// Resolves survey sessions from catalog part specs and derives `from_survey`
+/// handlebars in a single acyclic load pass.
+///
+/// # Errors
+///
+/// Fails if any TOML file is missing, fails strict deserialization (`deny_unknown_fields`),
+/// has broken source citations, duplicate IDs, invalid domain geometry, incompatible survey
+/// parts, missing or mismatched `fork_seated_sag_mm`, or unknown cross-file part/survey IDs.
+pub fn load_data_dir(dir: &Path) -> Result<(Catalog, Surveys), DataError> {
+    let sources = Sources::load_file(&dir.join("sources.toml"))?;
+    let frames_file: FramesFile = read_toml(&dir.join("frames.toml"))?;
+    let forks_file: ForksFile = read_toml(&dir.join("forks.toml"))?;
+    let seatposts_file: SeatpostsFile = read_toml(&dir.join("seatposts.toml"))?;
+    let components_file: ComponentsFile = read_toml(&dir.join("components.toml"))?;
+
+    let frames = load_frames(&sources, frames_file)?;
+    let forks = load_forks(&sources, forks_file)?;
+    let seatposts = load_seatposts(&sources, seatposts_file)?;
+    let saddles = load_saddles(&sources, components_file.saddles)?;
+    let stems = load_stems(
+        &sources,
+        components_file.stems,
+        components_file.stem_families,
+    )?;
+    let lower_cups = load_lower_cups(&sources, components_file.lower_headset_cups)?;
+    let upper_headsets = load_upper_headsets(&sources, components_file.upper_headsets)?;
+    let wheels = load_wheels(&sources, components_file.wheels)?;
+    let bottom_brackets = load_bottom_brackets(&sources, components_file.bottom_brackets)?;
+
+    let surveys = Surveys::load_with(&dir.join("surveys.toml"), &sources, |parts| {
+        let frame = frames
+            .get(&parts.frame_id)
+            .ok_or_else(|| {
+                DataError::Schema(format!(
+                    "survey references unknown frame {:?}",
+                    parts.frame_id
+                ))
+            })?
+            .size(&parts.size)?;
+        let fork = forks.get(&parts.fork_id).ok_or_else(|| {
+            DataError::Schema(format!(
+                "survey references unknown fork {:?}",
+                parts.fork_id
+            ))
+        })?;
+        let lower_cup = lower_cups.get(&parts.lower_headset_cup_id).ok_or_else(|| {
+            DataError::Schema(format!(
+                "survey references unknown lower_headset_cup {:?}",
+                parts.lower_headset_cup_id
+            ))
+        })?;
+        let wheel = wheels.get(&parts.wheel_id).ok_or_else(|| {
+            DataError::Schema(format!(
+                "survey references unknown wheel {:?}",
+                parts.wheel_id
+            ))
+        })?;
+        let seatpost = seatposts.get(&parts.seatpost_id).ok_or_else(|| {
+            DataError::Schema(format!(
+                "survey references unknown seatpost {:?}",
+                parts.seatpost_id
+            ))
+        })?;
+        Ok(SurveyPartSpecs {
+            frame: frame.spec(),
+            fork: fork.spec(),
+            lower_cup: lower_cup.spec(),
+            wheel: wheel.spec(),
+            seatpost: seatpost.spec(),
+        })
+    })?;
+
+    let handlebars = load_handlebars(&sources, &surveys, components_file.handlebars)?;
+
+    let catalog = Catalog {
+        sources,
+        frames,
+        forks,
+        seatposts,
+        saddles,
+        stems,
+        handlebars,
+        lower_cups,
+        upper_headsets,
+        wheels,
+        bottom_brackets,
+    };
+    Ok((catalog, surveys))
 }
 
 impl Catalog {
+    /// Loads the catalog (including `from_survey` handlebars) from `dir`.
+    ///
+    /// Use [`load_data_dir`] when callers also need the resolved [`Surveys`].
+    ///
+    /// # Errors
+    ///
+    /// Propagates any [`DataError`] from [`load_data_dir`].
     pub fn load_dir(dir: &Path) -> Result<Self, DataError> {
-        let sources = Sources::load_file(&dir.join("sources.toml"))?;
-        let frames_file: FramesFile = read_toml(&dir.join("frames.toml"))?;
-        let forks_file: ForksFile = read_toml(&dir.join("forks.toml"))?;
-        let seatposts_file: SeatpostsFile = read_toml(&dir.join("seatposts.toml"))?;
-        let cockpit_file: CockpitFile = read_toml(&dir.join("cockpit.toml"))?;
+        load_data_dir(dir).map(|(catalog, _)| catalog)
+    }
 
-        let mut frames = HashMap::new();
-        for rec in frames_file.frames {
-            let what = format!("frame {} {}", rec.id, rec.size);
-            let g = &rec.geometry;
-            let mut c = ProvenanceCollector::new(&sources, what.clone(), rec.source.as_deref())?;
-            let lower_bore = parse_lower_bore(&rec.lower_bore)?;
-            // Lower cup stack never inherits the frame's geometry-chart source,
-            // because charts closed on a bare head tube state no physical cup stack.
-            let default_lower_cup = LowerCup::from_spec(LowerCupSpec::new(
-                parse_cup_standard(&rec.default_lower_cup.standard)?,
-                c.mm_without_default(
-                    "default_lower_cup.stack_mm",
-                    &rec.default_lower_cup.stack_mm,
-                )?,
-            )?);
-            check_cup_fits_bore(lower_bore, default_lower_cup.standard())?;
+    /// Source citation registry loaded from `sources.toml`.
+    #[must_use]
+    pub const fn sources(&self) -> &Sources {
+        &self.sources
+    }
+
+    /// All loaded frame models in `frames.toml` declaration order.
+    #[must_use]
+    pub fn frames(&self) -> &[CatalogFrame] {
+        self.frames.as_slice()
+    }
+
+    /// All loaded forks in `forks.toml` declaration order.
+    #[must_use]
+    pub fn forks(&self) -> &[CatalogFork] {
+        self.forks.as_slice()
+    }
+
+    /// All loaded seatposts in `seatposts.toml` declaration order.
+    #[must_use]
+    pub fn seatposts(&self) -> &[CatalogSeatpost] {
+        self.seatposts.as_slice()
+    }
+
+    /// All loaded saddles in `components.toml` declaration order.
+    #[must_use]
+    pub fn saddles(&self) -> &[CatalogSaddle] {
+        self.saddles.as_slice()
+    }
+
+    /// All loaded stems (including expanded stem-family items) in declaration order.
+    #[must_use]
+    pub fn stems(&self) -> &[CatalogStem] {
+        self.stems.as_slice()
+    }
+
+    /// All loaded handlebars in `components.toml` declaration order.
+    #[must_use]
+    pub fn handlebars(&self) -> &[CatalogHandlebar] {
+        self.handlebars.as_slice()
+    }
+
+    /// All loaded lower headset cups in `components.toml` declaration order.
+    #[must_use]
+    pub fn lower_cups(&self) -> &[CatalogLowerCup] {
+        self.lower_cups.as_slice()
+    }
+
+    /// All loaded upper headsets in `components.toml` declaration order.
+    #[must_use]
+    pub fn upper_headsets(&self) -> &[CatalogUpperHeadset] {
+        self.upper_headsets.as_slice()
+    }
+
+    /// All loaded wheels in `components.toml` declaration order.
+    #[must_use]
+    pub fn wheels(&self) -> &[CatalogWheel] {
+        self.wheels.as_slice()
+    }
+
+    /// All loaded bottom brackets in `components.toml` declaration order.
+    #[must_use]
+    pub fn bottom_brackets(&self) -> &[CatalogBottomBracket] {
+        self.bottom_brackets.as_slice()
+    }
+
+    /// Looks up a frame model by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn frame(&self, id: &str) -> Result<&CatalogFrame, DataError> {
+        self.frames.require("frame", id)
+    }
+
+    /// Looks up a frame model and specific `size` label.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` or `size` is unknown.
+    pub fn frame_size(
+        &self,
+        id: &str,
+        size: &str,
+    ) -> Result<(&CatalogFrame, &CatalogFrameSize), DataError> {
+        let frame = self.frame(id)?;
+        let frame_size = frame.size(size)?;
+        Ok((frame, frame_size))
+    }
+
+    /// Looks up a fork by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn fork(&self, id: &str) -> Result<&CatalogFork, DataError> {
+        self.forks.require("fork", id)
+    }
+
+    /// Looks up a seatpost by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn seatpost(&self, id: &str) -> Result<&CatalogSeatpost, DataError> {
+        self.seatposts.require("seatpost", id)
+    }
+
+    /// Looks up a saddle by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn saddle(&self, id: &str) -> Result<&CatalogSaddle, DataError> {
+        self.saddles.require("saddle", id)
+    }
+
+    /// Looks up a stem by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn stem(&self, id: &str) -> Result<&CatalogStem, DataError> {
+        self.stems.require("stem", id)
+    }
+
+    /// Looks up a handlebar by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn handlebar(&self, id: &str) -> Result<&CatalogHandlebar, DataError> {
+        self.handlebars.require("handlebar", id)
+    }
+
+    /// Looks up a lower headset cup by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn lower_cup(&self, id: &str) -> Result<&CatalogLowerCup, DataError> {
+        self.lower_cups.require("lower_headset_cup", id)
+    }
+
+    /// Looks up an upper headset by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn upper_headset(&self, id: &str) -> Result<&CatalogUpperHeadset, DataError> {
+        self.upper_headsets.require("upper_headset", id)
+    }
+
+    /// Looks up a wheel by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn wheel(&self, id: &str) -> Result<&CatalogWheel, DataError> {
+        self.wheels.require("wheel", id)
+    }
+
+    /// Looks up a bottom bracket by `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if `id` is unknown.
+    pub fn bottom_bracket(&self, id: &str) -> Result<&CatalogBottomBracket, DataError> {
+        self.bottom_brackets.require("bottom_bracket", id)
+    }
+
+    /// Lists every deduplicated `assumed = true` input entering a complete build.
+    ///
+    /// Excludes scenario settings and catalog parts outside `parts`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if any part identifier or frame size in `parts` is unknown.
+    pub fn build_assumptions(
+        &self,
+        parts: BuildPartIds<'_>,
+    ) -> Result<Vec<AssumedInput>, DataError> {
+        let (_, frame_size) = self.frame_size(parts.frame_id, parts.size)?;
+        let bottom_bracket = self.bottom_bracket(parts.bottom_bracket_id)?;
+        let lower_cup = self.lower_cup(parts.lower_headset_cup_id)?;
+        let upper_headset = self.upper_headset(parts.upper_headset_id)?;
+        let fork = self.fork(parts.fork_id)?;
+        let rear_wheel = self.wheel(parts.rear_wheel_id)?;
+        let front_wheel = self.wheel(parts.front_wheel_id)?;
+        let seatpost = self.seatpost(parts.seatpost_id)?;
+        let saddle = self.saddle(parts.saddle_id)?;
+        let stem = self.stem(parts.stem_id)?;
+        let handlebar = self.handlebar(parts.handlebar_id)?;
+
+        Ok(dedup_assumed([
+            frame_size.provenance.as_slice(),
+            bottom_bracket.provenance.as_slice(),
+            lower_cup.provenance.as_slice(),
+            upper_headset.provenance.as_slice(),
+            fork.provenance.as_slice(),
+            rear_wheel.provenance.as_slice(),
+            front_wheel.provenance.as_slice(),
+            seatpost.provenance.as_slice(),
+            saddle.provenance.as_slice(),
+            stem.provenance.as_slice(),
+            handlebar.provenance.as_slice(),
+        ]))
+    }
+
+    /// Lists every deduplicated `assumed = true` input behind `survey` and its measured parts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DataError::Schema`] if any part referenced by `survey.parts` is missing
+    /// from this catalog.
+    pub fn survey_assumptions(
+        &self,
+        survey: &ResolvedSurvey,
+    ) -> Result<Vec<AssumedInput>, DataError> {
+        let p = &survey.parts;
+        let (_, frame_size) = self.frame_size(&p.frame_id, &p.size)?;
+        let fork = self.fork(&p.fork_id)?;
+        let lower_cup = self.lower_cup(&p.lower_headset_cup_id)?;
+        let wheel = self.wheel(&p.wheel_id)?;
+        let seatpost = self.seatpost(&p.seatpost_id)?;
+
+        Ok(dedup_assumed([
+            survey.provenance.as_slice(),
+            frame_size.provenance.as_slice(),
+            fork.provenance.as_slice(),
+            lower_cup.provenance.as_slice(),
+            wheel.provenance.as_slice(),
+            seatpost.provenance.as_slice(),
+        ]))
+    }
+}
+
+fn dedup_assumed<'a>(groups: impl IntoIterator<Item = &'a [InputProvenance]>) -> Vec<AssumedInput> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for group in groups {
+        for assumed in group.iter().filter_map(InputProvenance::to_assumed) {
+            if seen.insert((assumed.owner.clone(), assumed.field.clone())) {
+                out.push(assumed);
+            }
+        }
+    }
+    out
+}
+
+fn format_stem_id(family_id: &str, length_mm: f64, angle_deg: f64) -> String {
+    let clean_length = if length_mm == 0.0 { 0.0 } else { length_mm };
+    let clean_angle = if angle_deg == 0.0 { 0.0 } else { angle_deg };
+    let angle_str = if clean_angle >= 0.0 {
+        format!("+{clean_angle}")
+    } else {
+        format!("{clean_angle}")
+    };
+    format!("{family_id}/{clean_length}x{angle_str}")
+}
+
+fn load_frames(sources: &Sources, file: FramesFile) -> Result<Registry<CatalogFrame>, DataError> {
+    let mut frames = Registry::new();
+    for rec in file.frames {
+        let id = non_empty_trimmed("frames.toml", "id", &rec.id)?;
+        let frame_what = format!("frame {id}");
+        if let Some(src) = &rec.source {
+            sources.check_source(&frame_what, src)?;
+        }
+        let maker = rec.maker.validated(&frame_what)?;
+        let lower_bore = parse_lower_bore(&rec.lower_bore)?;
+        let note = optional_note(&frame_what, rec.note)?;
+        if rec.sizes.is_empty() {
+            return Err(DataError::Schema(format!(
+                "{frame_what}: must define at least one size"
+            )));
+        }
+
+        let mut sizes = Vec::with_capacity(rec.sizes.len());
+        let mut seen_labels = HashSet::new();
+        for size_rec in rec.sizes {
+            let label = non_empty_trimmed(&frame_what, "sizes.label", &size_rec.label)?;
+            if !seen_labels.insert(label.clone()) {
+                return Err(DataError::Schema(format!(
+                    "{frame_what}: duplicate size label {label:?}"
+                )));
+            }
+            let what = format!("frame {id} {label}");
+            let mut c = ProvenanceCollector::new(sources, what.clone(), rec.source.as_deref())?;
+            let g = &size_rec.chart;
+
             let reach = match (
                 c.opt_mm("reach_mm", &g.reach_mm)?,
                 c.opt_mm("effective_top_tube_mm", &g.effective_top_tube_mm)?,
@@ -301,37 +951,31 @@ impl Catalog {
                 (None, Some(ett)) => ReachDimension::EffectiveTopTube(ett),
                 _ => {
                     return Err(DataError::Schema(format!(
-                        "{what} must specify exactly one of reach_mm or effective_top_tube_mm"
+                        "{what}: must specify exactly one of reach_mm or effective_top_tube_mm"
                     )));
                 }
             };
-            let (seat_tube, seat_tube_len) = match (
+            let seat_tube = match (
                 c.opt_mm("seat_tube_length_mm", &g.seat_tube_length_mm)?,
                 c.opt_mm("seat_tube_cc_mm", &g.seat_tube_cc_mm)?,
                 c.opt_mm("seat_tube_top_offset_mm", &g.seat_tube_top_offset_mm)?,
             ) {
-                (Some(stl), None, None) => (SeatTubeDimension::Length(stl), stl),
-                (None, Some(cc), Some(off)) => (
-                    SeatTubeDimension::CenterToCenter {
-                        center_to_center: cc,
-                        top_offset: off,
-                    },
-                    cc.checked_add(off)?,
-                ),
+                (Some(stl), None, None) => SeatTubeDimension::Length(stl),
+                (None, Some(cc), Some(off)) => SeatTubeDimension::CenterToCenter {
+                    center_to_center: cc,
+                    top_offset: off,
+                },
                 _ => {
                     return Err(DataError::Schema(format!(
-                        "{what} must specify seat_tube_length_mm or (seat_tube_cc_mm + seat_tube_top_offset_mm)"
+                        "{what}: must specify seat_tube_length_mm or (seat_tube_cc_mm + seat_tube_top_offset_mm)"
                     )));
                 }
             };
-            let min_post_insertion = c
-                .opt_mm("min_frame_insertion_mm", &g.min_frame_insertion_mm)?
-                .unwrap_or(Mm::ZERO);
+
+            let min_post_insertion =
+                c.mm("min_post_insertion_mm", &size_rec.min_post_insertion_mm)?;
             let max_post_insertion =
-                match c.opt_mm("max_post_insertion_mm", &g.max_post_insertion_mm)? {
-                    Some(max) => max,
-                    None => seat_tube_len.checked_sub(Mm::from_const(20.0))?,
-                };
+                c.mm("max_post_insertion_mm", &size_rec.max_post_insertion_mm)?;
             let frame = Frame::from_spec(FrameSpec::new(FrameChart {
                 reach,
                 stack: c.mm("stack_mm", &g.stack_mm)?,
@@ -345,294 +989,809 @@ impl Catalog {
                 min_post_insertion,
                 max_post_insertion,
             })?);
-            let key = (rec.id.clone(), rec.size.clone());
-            if frames
-                .insert(
-                    key,
-                    CatalogFrame {
-                        id: rec.id,
-                        manufacturer: rec.manufacturer,
-                        model: rec.model,
-                        year: rec.year,
-                        size: rec.size,
-                        frame,
-                        default_lower_cup,
-                        provenance: c.entries,
-                    },
-                )
-                .is_some()
-            {
-                return Err(DataError::Schema("duplicate frame+size entry".into()));
-            }
+            sizes.push(CatalogFrameSize {
+                label,
+                frame,
+                provenance: c.into_entries(),
+            });
         }
 
-        let mut forks = HashMap::new();
-        for rec in forks_file.forks {
-            let (id, name, fork, sag, provenance) = match rec {
-                ForkRecord::Rigid {
-                    id,
-                    name,
-                    source,
-                    static_a2c_mm,
-                    rake_mm,
-                    steerer,
-                } => {
-                    let mut c = ProvenanceCollector::new(
-                        &sources,
-                        format!("fork {id}"),
-                        source.as_deref(),
-                    )?;
-                    let spec = ForkSpec::rigid(
-                        c.mm("static_a2c_mm", &static_a2c_mm)?,
-                        c.mm("rake_mm", &rake_mm)?,
-                        parse_steerer(&steerer)?,
-                    )?;
-                    (id, name, Fork::from_spec(spec), None, c.entries)
-                }
-                ForkRecord::Suspension {
-                    id,
-                    name,
-                    source,
-                    static_a2c_mm,
-                    rake_mm,
-                    travel_mm,
-                    sag_pct,
-                    steerer,
-                } => {
-                    let mut c = ProvenanceCollector::new(
-                        &sources,
-                        format!("fork {id}"),
-                        source.as_deref(),
-                    )?;
-                    let spec = ForkSpec::suspension(
-                        c.mm("static_a2c_mm", &static_a2c_mm)?,
-                        c.mm("rake_mm", &rake_mm)?,
-                        c.mm("travel_mm", &travel_mm)?,
-                        parse_steerer(&steerer)?,
-                    )?;
-                    (
-                        id,
-                        name,
-                        Fork::from_spec(spec),
-                        Some(SagPct::new(sag_pct)?),
-                        c.entries,
-                    )
-                }
-            };
-            if forks
-                .insert(
-                    id.clone(),
-                    CatalogFork {
-                        id,
-                        name,
-                        fork,
-                        sag,
-                        provenance,
-                    },
-                )
-                .is_some()
-            {
-                return Err(DataError::Schema("duplicate fork id".into()));
+        frames.insert(
+            "frame",
+            id.clone(),
+            CatalogFrame {
+                id,
+                maker,
+                lower_bore,
+                note,
+                sizes,
+            },
+        )?;
+    }
+    Ok(frames)
+}
+
+fn load_forks(sources: &Sources, file: ForksFile) -> Result<Registry<CatalogFork>, DataError> {
+    let mut forks = Registry::new();
+    for rec in file.forks {
+        let id = non_empty_trimmed("forks.toml", "id", &rec.id)?;
+        let what = format!("fork {id}");
+        let maker = rec.maker.validated(&what)?;
+        let note = optional_note(&what, rec.note)?;
+        let mut c = ProvenanceCollector::new(sources, what, rec.source.as_deref())?;
+        let axle_to_crown = c.mm("axle_to_crown_mm", &rec.axle_to_crown_mm)?;
+        let offset = c.mm("offset_mm", &rec.offset_mm)?;
+        let steerer = parse_steerer(&rec.steerer)?;
+        let spec = match &rec.travel_mm {
+            Some(travel_rec) => {
+                let travel = c.mm("travel_mm", travel_rec)?;
+                ForkSpec::suspension(axle_to_crown, offset, travel, steerer)?
             }
+            None => ForkSpec::rigid(axle_to_crown, offset, steerer)?,
+        };
+        forks.insert(
+            "fork",
+            id.clone(),
+            CatalogFork {
+                id,
+                maker,
+                fork: Fork::from_spec(spec),
+                note,
+                provenance: c.into_entries(),
+            },
+        )?;
+    }
+    Ok(forks)
+}
+
+fn load_seatposts(
+    sources: &Sources,
+    file: SeatpostsFile,
+) -> Result<Registry<CatalogSeatpost>, DataError> {
+    let mut seatposts = Registry::new();
+    for rec in file.seatposts {
+        let id = non_empty_trimmed("seatposts.toml", "id", &rec.id)?;
+        let what = format!("seatpost {id}");
+        let maker = rec.maker.validated(&what)?;
+        let note = optional_note(&what, rec.note)?;
+        let mut c = ProvenanceCollector::new(sources, what, rec.source.as_deref())?;
+        let total_length = c.mm("total_length_mm", &rec.total_length_mm)?;
+        let min_insertion = c.mm("min_insertion_mm", &rec.min_insertion_mm)?;
+        let max_insertion = c.mm("max_insertion_mm", &rec.max_insertion_mm)?;
+        let setback = c.mm("setback_mm", &rec.setback_mm)?;
+        let rail_clamp_length = c.mm("rail_clamp_length_mm", &rec.rail_clamp_length_mm)?;
+        let spec = match &rec.suspension {
+            Some(sus) => {
+                let along = c.mm(
+                    "suspension.cradle_displacement_along_shaft_mm",
+                    &sus.cradle_displacement_along_shaft_mm,
+                )?;
+                let rearward = c.mm(
+                    "suspension.cradle_displacement_rearward_mm",
+                    &sus.cradle_displacement_rearward_mm,
+                )?;
+                SeatpostSpec::linkage(
+                    total_length,
+                    min_insertion,
+                    max_insertion,
+                    setback,
+                    rail_clamp_length,
+                    along,
+                    rearward,
+                )?
+            }
+            None => SeatpostSpec::rigid(
+                total_length,
+                min_insertion,
+                max_insertion,
+                setback,
+                rail_clamp_length,
+            )?,
+        };
+        seatposts.insert(
+            "seatpost",
+            id.clone(),
+            CatalogSeatpost {
+                id,
+                maker,
+                seatpost: Seatpost::from_spec(spec),
+                note,
+                provenance: c.into_entries(),
+            },
+        )?;
+    }
+    Ok(seatposts)
+}
+
+fn load_saddles(
+    sources: &Sources,
+    records: Vec<SaddleRecord>,
+) -> Result<Registry<CatalogSaddle>, DataError> {
+    let mut saddles = Registry::new();
+    for rec in records {
+        let id = non_empty_trimmed("components.toml", "saddles.id", &rec.id)?;
+        let what = format!("saddle {id}");
+        let maker = rec.maker.validated(&what)?;
+        let note = optional_note(&what, rec.note)?;
+        let mut c = ProvenanceCollector::new(sources, what, rec.source.as_deref())?;
+        let saddle = Saddle::from_spec(SaddleSpec::new(SaddleMeasurements {
+            rail_center_to_brp: c.mm("rail_center_to_brp_mm", &rec.rail_center_to_brp_mm)?,
+            rail_center_to_sit_bones: c.mm(
+                "rail_center_to_sit_bones_mm",
+                &rec.rail_center_to_sit_bones_mm,
+            )?,
+            rail_to_brp_height: c.mm("rail_to_brp_height_mm", &rec.rail_to_brp_height_mm)?,
+            sit_bones_elevation: c.mm("sit_bones_elevation_mm", &rec.sit_bones_elevation_mm)?,
+            rail_length: c.mm("rail_length_mm", &rec.rail_length_mm)?,
+            nose_x: c.mm("nose_x_mm", &rec.nose_x_mm)?,
+            tail_x: c.mm("tail_x_mm", &rec.tail_x_mm)?,
+            level_rail_pitch: c.deg("level_rail_pitch_deg", &rec.level_rail_pitch_deg)?,
+        })?);
+        saddles.insert(
+            "saddle",
+            id.clone(),
+            CatalogSaddle {
+                id,
+                maker,
+                saddle,
+                note,
+                provenance: c.into_entries(),
+            },
+        )?;
+    }
+    Ok(saddles)
+}
+
+fn load_stems(
+    sources: &Sources,
+    stem_records: Vec<StemRecord>,
+    family_records: Vec<StemFamilyRecord>,
+) -> Result<Registry<CatalogStem>, DataError> {
+    let mut stems = Registry::new();
+    for rec in stem_records {
+        let id = non_empty_trimmed("components.toml", "stems.id", &rec.id)?;
+        let what = format!("stem {id}");
+        let maker = rec.maker.validated(&what)?;
+        let note = optional_note(&what, rec.note)?;
+        let mut c = ProvenanceCollector::new(sources, what, rec.source.as_deref())?;
+        let stem = Stem::new(
+            c.mm("clamp_height_mm", &rec.clamp_height_mm)?,
+            c.mm("length_mm", &rec.length_mm)?,
+            c.deg("angle_deg", &rec.angle_deg)?,
+        )?;
+        stems.insert(
+            "stem",
+            id.clone(),
+            CatalogStem {
+                id,
+                maker,
+                stem,
+                note,
+                provenance: c.into_entries(),
+            },
+        )?;
+    }
+
+    let mut seen_families = HashSet::new();
+    for fam in family_records {
+        let family_id = non_empty_trimmed("components.toml", "stem_families.id", &fam.id)?;
+        if !seen_families.insert(family_id.clone()) {
+            return Err(DataError::Schema(format!(
+                "duplicate stem_family id {family_id:?}"
+            )));
+        }
+        let family_what = format!("stem_family {family_id}");
+        let maker = fam.maker.validated(&family_what)?;
+        let note = optional_note(&family_what, fam.note)?;
+        if let Some(src) = &fam.source {
+            sources.check_source(&family_what, src)?;
+        }
+        if fam.groups.is_empty() {
+            return Err(DataError::Schema(format!(
+                "{family_what}: must define at least one stem group"
+            )));
         }
 
-        let mut seatposts = HashMap::new();
-        for rec in seatposts_file.seatposts {
-            let (id, name, seatpost, provenance) = match rec {
-                SeatpostRecord::Rigid {
-                    id,
-                    name,
-                    source,
-                    total_length_mm,
-                    min_insertion_mm,
-                    max_insertion_mm,
-                    setback_mm,
-                    rail_clamp_length_mm,
-                } => {
-                    let mut c = ProvenanceCollector::new(
-                        &sources,
-                        format!("seatpost {id}"),
-                        source.as_deref(),
-                    )?;
-                    let post = SeatpostSpec::rigid(
-                        c.mm("total_length_mm", &total_length_mm)?,
-                        c.mm("min_insertion_mm", &min_insertion_mm)?,
-                        c.mm("max_insertion_mm", &max_insertion_mm)?,
-                        c.mm("setback_mm", &setback_mm)?,
-                        c.mm("rail_clamp_length_mm", &rail_clamp_length_mm)?,
-                    )?;
-                    (id, name, Seatpost::from_spec(post), c.entries)
-                }
-                SeatpostRecord::Linkage {
-                    id,
-                    name,
-                    source,
-                    total_length_mm,
-                    min_insertion_mm,
-                    max_insertion_mm,
-                    static_setback_mm,
-                    rail_clamp_length_mm,
-                    sag_along_shaft_mm,
-                    sag_rearward_mm,
-                } => {
-                    let mut c = ProvenanceCollector::new(
-                        &sources,
-                        format!("seatpost {id}"),
-                        source.as_deref(),
-                    )?;
-                    let post = SeatpostSpec::linkage(
-                        c.mm("total_length_mm", &total_length_mm)?,
-                        c.mm("min_insertion_mm", &min_insertion_mm)?,
-                        c.mm("max_insertion_mm", &max_insertion_mm)?,
-                        c.mm("static_setback_mm", &static_setback_mm)?,
-                        c.mm("rail_clamp_length_mm", &rail_clamp_length_mm)?,
-                        c.mm("sag_along_shaft_mm", &sag_along_shaft_mm)?,
-                        c.mm("sag_rearward_mm", &sag_rearward_mm)?,
-                    )?;
-                    (id, name, Seatpost::from_spec(post), c.entries)
-                }
-            };
-            if seatposts
-                .insert(
-                    id.clone(),
-                    CatalogSeatpost {
-                        id,
-                        name,
-                        seatpost,
-                        provenance,
+        // Validate family-level clamp_height provenance once up front, then replay per stem
+        // so every generated CatalogStem carries full self-contained provenance under its own ID.
+        let mut clamp_probe =
+            ProvenanceCollector::new(sources, family_what.clone(), fam.source.as_deref())?;
+        let _ = clamp_probe.mm("clamp_height_mm", &fam.clamp_height_mm)?;
+
+        for group in &fam.groups {
+            let group_default = group.source.as_deref().or(fam.source.as_deref());
+            if let Some(src) = &group.source {
+                sources.check_source(&family_what, src)?;
+            }
+            if group.angles_deg.is_empty() {
+                return Err(DataError::Schema(format!(
+                    "{family_what}: stem group angles_deg cannot be empty"
+                )));
+            }
+            let (raw_len, _) =
+                sources.resolve(&family_what, "length_mm", group_default, &group.length_mm)?;
+
+            for angle_rec in &group.angles_deg {
+                let (raw_angle, _) =
+                    sources.resolve(&family_what, "angle_deg", group_default, angle_rec)?;
+                let derived_id = format_stem_id(&family_id, raw_len, raw_angle);
+                let stem_what = format!("stem {derived_id}");
+                let mut c = ProvenanceCollector::new(sources, stem_what, fam.source.as_deref())?;
+                let clamp_height = c.mm("clamp_height_mm", &fam.clamp_height_mm)?;
+                let length = c.mm_with_default("length_mm", group_default, &group.length_mm)?;
+                let angle = c.deg_with_default("angle_deg", group_default, angle_rec)?;
+                let stem = Stem::new(clamp_height, length, angle)?;
+                stems.insert(
+                    "stem",
+                    derived_id.clone(),
+                    CatalogStem {
+                        id: derived_id,
+                        maker: maker.clone(),
+                        stem,
+                        note: note.clone(),
+                        provenance: c.into_entries(),
                     },
-                )
-                .is_some()
-            {
-                return Err(DataError::Schema("duplicate seatpost id".into()));
+                )?;
             }
         }
+    }
 
-        let d = &cockpit_file.defaults;
-        let mut defaults_c = ProvenanceCollector::new(&sources, "cockpit defaults".into(), None)?;
-        let defaults = CockpitDefaults {
-            upper_stack: defaults_c.mm("upper_stack_mm", &d.upper_stack_mm)?,
-            max_spacers: Mm::try_new(d.max_spacers_mm)?,
-            spacer_step: Mm::try_new(d.spacer_step_mm)?,
-            stem_clamp_height: defaults_c.mm("stem_clamp_height_mm", &d.stem_clamp_height_mm)?,
-            wheel_radius: defaults_c.mm("wheel_radius_mm", &d.wheel_radius_mm)?,
-            dynamic_rail_pitch: Deg::try_new(d.dynamic_rail_pitch_deg)?,
+    Ok(stems)
+}
+
+fn load_handlebars(
+    sources: &Sources,
+    surveys: &Surveys,
+    records: Vec<HandlebarRecord>,
+) -> Result<Registry<CatalogHandlebar>, DataError> {
+    let mut handlebars = Registry::new();
+    for rec in records {
+        let id = non_empty_trimmed("components.toml", "handlebars.id", &rec.id)?;
+        let what = format!("handlebar {id}");
+        let maker = rec.maker.validated(&what)?;
+        let note = optional_note(&what, rec.note)?;
+
+        let (handlebar, from_survey, provenance) = match (rec.clamp_to_grip_mm, rec.from_survey) {
+            (Some(vec), None) => {
+                let mut c = ProvenanceCollector::new(sources, what, rec.source.as_deref())?;
+                let dx = c.mm("clamp_to_grip_mm.x_mm", &vec.x_mm)?;
+                let dy = c.mm("clamp_to_grip_mm.y_mm", &vec.y_mm)?;
+                let spec = HandlebarSpec::new(Vector::<PartLocal>::new(dx, dy))?;
+                (Handlebar::from_spec(spec), None, c.into_entries())
+            }
+            (None, Some(survey_id)) => {
+                if rec.source.is_some() {
+                    return Err(DataError::Schema(format!(
+                        "{what}: from_survey handlebar cannot also specify source"
+                    )));
+                }
+                let survey_id = non_empty_trimmed(&what, "from_survey", &survey_id)?;
+                let survey = surveys.survey(&survey_id)?;
+                let handlebar = Handlebar::from_placed_vector(survey.dynamic_clamp_to_grip)?;
+                let provenance = handlebar_provenance_from_survey(survey);
+                (handlebar, Some(survey_id), provenance)
+            }
+            (Some(_), Some(_)) | (None, None) => {
+                return Err(DataError::Schema(format!(
+                    "{what}: must specify exactly one of clamp_to_grip_mm or from_survey"
+                )));
+            }
         };
 
-        let defaults_provenance = defaults_c.entries;
+        handlebars.insert(
+            "handlebar",
+            id.clone(),
+            CatalogHandlebar {
+                id,
+                maker,
+                handlebar,
+                from_survey,
+                note,
+                provenance,
+            },
+        )?;
+    }
+    Ok(handlebars)
+}
 
-        let s = &cockpit_file.saddle;
-        let mut saddle_c =
-            ProvenanceCollector::new(&sources, format!("saddle {}", s.id), s.source.as_deref())?;
-        let saddle = Saddle::from_spec(SaddleSpec::new(SaddleMeasurements {
-            rail_center_to_brp: saddle_c.mm("rail_center_to_brp_mm", &s.rail_center_to_brp_mm)?,
-            rail_center_to_sit_bones: saddle_c.mm(
-                "rail_center_to_sit_bones_mm",
-                &s.rail_center_to_sit_bones_mm,
-            )?,
-            rail_to_brp_height: saddle_c.mm("rail_to_brp_height_mm", &s.rail_to_brp_height_mm)?,
-            sit_bones_elevation: saddle_c
-                .mm("sit_bones_elevation_mm", &s.sit_bones_elevation_mm)?,
-            rail_length: saddle_c.mm("rail_length_mm", &s.rail_length_mm)?,
-            nose_x: saddle_c.mm("nose_x_mm", &s.nose_x_mm)?,
-            tail_x: saddle_c.mm("tail_x_mm", &s.tail_x_mm)?,
-            level_rail_pitch: saddle_c.deg("level_rail_pitch_deg", &s.level_rail_pitch_deg)?,
-        })?);
-
-        let saddle_provenance = saddle_c.entries;
-
-        let mut stems = Vec::new();
-        for group in &cockpit_file.stem_groups {
-            sources.check_source(&format!("stem group {} mm", group.length_mm), &group.source)?;
-            for &angle in &group.angles_deg {
-                stems.push(Stem::from_spec(StemSpec::new(
-                    defaults.stem_clamp_height,
-                    Mm::try_new(group.length_mm)?,
-                    Deg::try_new(angle)?,
-                )?));
-            }
-        }
-
-        Ok(Self {
-            sources,
-            frames,
-            forks,
-            seatposts,
-            defaults,
-            defaults_provenance,
-            saddle_id: cockpit_file.saddle.id,
-            saddle_name: cockpit_file.saddle.name,
-            saddle,
-            saddle_provenance,
-            stems,
+fn handlebar_provenance_from_survey(survey: &ResolvedSurvey) -> Vec<InputProvenance> {
+    survey
+        .provenance
+        .iter()
+        .filter(|entry| {
+            entry.field.starts_with("static_clamp_to_grip_mm.")
+                || entry.field == "fork_seated_sag_mm"
         })
+        .cloned()
+        .collect()
+}
+
+fn load_lower_cups(
+    sources: &Sources,
+    records: Vec<LowerCupRecord>,
+) -> Result<Registry<CatalogLowerCup>, DataError> {
+    let mut cups = Registry::new();
+    for rec in records {
+        let id = non_empty_trimmed("components.toml", "lower_headset_cups.id", &rec.id)?;
+        let what = format!("lower_cup {id}");
+        let maker = rec.maker.validated(&what)?;
+        let note = optional_note(&what, rec.note)?;
+        let standard = parse_cup_standard(&rec.standard)?;
+        let mut c = ProvenanceCollector::new(sources, what, rec.source.as_deref())?;
+        let stack = c.mm("stack_mm", &rec.stack_mm)?;
+        let lower_cup = LowerCup::new(standard, stack)?;
+        cups.insert(
+            "lower_headset_cup",
+            id.clone(),
+            CatalogLowerCup {
+                id,
+                maker,
+                lower_cup,
+                note,
+                provenance: c.into_entries(),
+            },
+        )?;
+    }
+    Ok(cups)
+}
+
+fn load_upper_headsets(
+    sources: &Sources,
+    records: Vec<UpperHeadsetRecord>,
+) -> Result<Registry<CatalogUpperHeadset>, DataError> {
+    let mut upper_headsets = Registry::new();
+    for rec in records {
+        let id = non_empty_trimmed("components.toml", "upper_headsets.id", &rec.id)?;
+        let what = format!("upper_headset {id}");
+        let maker = rec.maker.validated(&what)?;
+        let note = optional_note(&what, rec.note)?;
+        let mut c = ProvenanceCollector::new(sources, what, rec.source.as_deref())?;
+        let spec = UpperHeadsetSpec::new(c.mm("stack_mm", &rec.stack_mm)?)?;
+        upper_headsets.insert(
+            "upper_headset",
+            id.clone(),
+            CatalogUpperHeadset {
+                id,
+                maker,
+                spec,
+                note,
+                provenance: c.into_entries(),
+            },
+        )?;
+    }
+    Ok(upper_headsets)
+}
+
+fn load_wheels(
+    sources: &Sources,
+    records: Vec<WheelRecord>,
+) -> Result<Registry<CatalogWheel>, DataError> {
+    let mut wheels = Registry::new();
+    for rec in records {
+        let id = non_empty_trimmed("components.toml", "wheels.id", &rec.id)?;
+        let what = format!("wheel {id}");
+        let maker = rec.maker.validated(&what)?;
+        let note = optional_note(&what, rec.note)?;
+        let mut c = ProvenanceCollector::new(sources, what, rec.source.as_deref())?;
+        let spec = WheelSpec::new(c.mm("radius_mm", &rec.radius_mm)?)?;
+        wheels.insert(
+            "wheel",
+            id.clone(),
+            CatalogWheel {
+                id,
+                maker,
+                spec,
+                note,
+                provenance: c.into_entries(),
+            },
+        )?;
+    }
+    Ok(wheels)
+}
+
+fn load_bottom_brackets(
+    sources: &Sources,
+    records: Vec<BottomBracketRecord>,
+) -> Result<Registry<CatalogBottomBracket>, DataError> {
+    let mut bbs = Registry::new();
+    for rec in records {
+        let (id, maker, spec, note, provenance) = match rec {
+            BottomBracketRecord::Concentric {
+                id,
+                maker,
+                source,
+                note,
+            } => {
+                let id = non_empty_trimmed("components.toml", "bottom_brackets.id", &id)?;
+                let what = format!("bottom_bracket {id}");
+                let maker = maker.validated(&what)?;
+                let note = optional_note(&what, note)?;
+                let c = ProvenanceCollector::new(sources, what, source.as_deref())?;
+                (
+                    id,
+                    maker,
+                    BottomBracketSpec::concentric(),
+                    note,
+                    c.into_entries(),
+                )
+            }
+            BottomBracketRecord::Eccentric {
+                id,
+                maker,
+                source,
+                spindle_offset_mm,
+                min_rotation_deg,
+                max_rotation_deg,
+                note,
+            } => {
+                let id = non_empty_trimmed("components.toml", "bottom_brackets.id", &id)?;
+                let what = format!("bottom_bracket {id}");
+                let maker = maker.validated(&what)?;
+                let note = optional_note(&what, note)?;
+                let mut c = ProvenanceCollector::new(sources, what, source.as_deref())?;
+                let spec = BottomBracketSpec::eccentric(
+                    c.mm("spindle_offset_mm", &spindle_offset_mm)?,
+                    c.deg("min_rotation_deg", &min_rotation_deg)?,
+                    c.deg("max_rotation_deg", &max_rotation_deg)?,
+                )?;
+                (id, maker, spec, note, c.into_entries())
+            }
+        };
+        bbs.insert(
+            "bottom_bracket",
+            id.clone(),
+            CatalogBottomBracket {
+                id,
+                maker,
+                spec,
+                note,
+                provenance,
+            },
+        )?;
+    }
+    Ok(bbs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse::parse_toml_str;
+    use crate::sources::SourceRecord;
+    use bike::{Deg, Mm};
+
+    fn sources() -> Sources {
+        let rec = |id: &str| SourceRecord {
+            id: id.into(),
+            record: "docs/example.md".into(),
+            note: "example".into(),
+        };
+        Sources::from_records(vec![rec("chart"), rec("stem-src"), rec("bar-src")]).unwrap()
     }
 
-    pub fn frame(&self, id: &str, size: &str) -> Result<Frame, DataError> {
-        self.frames
-            .get(&(id.to_string(), size.to_string()))
-            .map(|f| f.frame)
-            .ok_or_else(|| DataError::Schema(format!("unknown frame {id} size {size}")))
+    fn parse_components(text: &str) -> ComponentsFile {
+        parse_toml_str(text, Path::new("components.toml")).unwrap()
     }
 
-    pub fn frame_entry(&self, id: &str, size: &str) -> Result<&CatalogFrame, DataError> {
-        self.frames
-            .get(&(id.to_string(), size.to_string()))
-            .ok_or_else(|| DataError::Schema(format!("unknown frame {id} size {size}")))
+    #[test]
+    fn stem_family_expansion_formats_signed_angles_and_normalizes_negative_zero() {
+        let sources = sources();
+        let file = parse_components(
+            r#"
+saddles = []
+handlebars = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+bottom_brackets = []
+
+[[stems]]
+id = "custom-stem"
+maker = { kind = "product", brand = "Custom", model = "Direct" }
+source = "stem-src"
+clamp_height_mm = 42.0
+length_mm = 75.0
+angle_deg = 8.0
+
+[[stem_families]]
+id = "stem-market"
+maker = { kind = "generic" }
+source = "stem-src"
+clamp_height_mm = { value = 40.0, assumed = true, note = "typical clamp height" }
+groups = [
+  { length_mm = 90.0, angles_deg = [-6.0, -0.0, 6.0] },
+  { length_mm = 85.5, angles_deg = [-17.5, 5.5] },
+]
+"#,
+        );
+        let stems = load_stems(&sources, file.stems, file.stem_families).unwrap();
+        assert_eq!(stems.len(), 6);
+        assert!(stems.contains("custom-stem"));
+        assert!(stems.contains("stem-market/90x-6"));
+        assert!(stems.contains("stem-market/90x+0"));
+        assert!(!stems.contains("stem-market/90x-0"));
+        assert!(stems.contains("stem-market/90x+6"));
+        assert!(stems.contains("stem-market/85.5x-17.5"));
+        assert!(stems.contains("stem-market/85.5x+5.5"));
+
+        let s0 = stems.get("stem-market/90x+0").unwrap();
+        assert_eq!(s0.spec().length(), Mm::from_const(90.0));
+        assert_eq!(s0.spec().angle(), Deg::ZERO);
+        assert_eq!(s0.spec().clamp_height(), Mm::from_const(40.0));
+        assert_eq!(s0.maker.kind(), crate::parse::MakerKind::Generic);
+
+        // Duplicate after -0.0 -> +0 normalization must fail closed.
+        let dup_zero = parse_components(
+            r#"
+saddles = []
+handlebars = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+bottom_brackets = []
+
+[[stem_families]]
+id = "stem-market"
+maker = { kind = "generic" }
+source = "stem-src"
+clamp_height_mm = 40.0
+groups = [
+  { length_mm = 90.0, angles_deg = [-0.0, 0.0] },
+]
+"#,
+        );
+        let err = load_stems(&sources, dup_zero.stems, dup_zero.stem_families).unwrap_err();
+        assert!(err.to_string().contains("stem-market/90x+0"), "{err}");
+
+        // Collision between discrete stem and stem family must fail closed.
+        let collide = parse_components(
+            r#"
+saddles = []
+handlebars = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+bottom_brackets = []
+
+[[stems]]
+id = "stem-market/90x+6"
+maker = { kind = "generic" }
+source = "stem-src"
+clamp_height_mm = 40.0
+length_mm = 90.0
+angle_deg = 6.0
+
+[[stem_families]]
+id = "stem-market"
+maker = { kind = "generic" }
+source = "stem-src"
+clamp_height_mm = 40.0
+groups = [
+  { length_mm = 90.0, angles_deg = [6.0] },
+]
+"#,
+        );
+        let err = load_stems(&sources, collide.stems, collide.stem_families).unwrap_err();
+        assert!(err.to_string().contains("duplicate stem id"), "{err}");
     }
 
-    pub fn fork(&self, id: &str) -> Result<Fork, DataError> {
-        self.forks
-            .get(id)
-            .map(|f| f.fork)
-            .ok_or_else(|| DataError::Schema(format!("unknown fork {id}")))
-    }
+    #[test]
+    fn handlebar_validation_handles_direct_and_rejects_ambiguous_or_missing_survey() {
+        let sources = sources();
+        let empty_surveys = Surveys::from_toml_str_with(
+            "surveys = []",
+            Path::new("surveys.toml"),
+            &sources,
+            |_| unreachable!(),
+        )
+        .unwrap();
 
-    pub fn fork_entry(&self, id: &str) -> Result<&CatalogFork, DataError> {
-        self.forks
-            .get(id)
-            .ok_or_else(|| DataError::Schema(format!("unknown fork {id}")))
-    }
+        let direct = parse_components(
+            r#"
+saddles = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+bottom_brackets = []
 
-    pub fn seatpost(&self, id: &str) -> Result<Seatpost, DataError> {
-        self.seatposts
-            .get(id)
-            .map(|s| s.seatpost)
-            .ok_or_else(|| DataError::Schema(format!("unknown seatpost {id}")))
-    }
+[[handlebars]]
+id = "flat-bar"
+maker = { kind = "generic" }
+source = "bar-src"
+clamp_to_grip_mm = { x_mm = -20.0, y_mm = 15.0 }
+"#,
+        );
+        let loaded = load_handlebars(&sources, &empty_surveys, direct.handlebars).unwrap();
+        let flat = loaded.get("flat-bar").unwrap();
+        assert_eq!(
+            flat.spec().clamp_to_grip(),
+            Vector::<PartLocal>::new(Mm::from_const(-20.0), Mm::from_const(15.0))
+        );
+        assert_eq!(flat.from_survey, None);
 
-    /// Lists every unverified (`assumed = true`) physical dimension entering a
-    /// candidate build, excluding policy/scenario settings and unused catalog items.
-    pub fn build_assumptions(
-        &self,
-        frame_id: &str,
-        size: &str,
-        fork_id: &str,
-        seatpost_id: &str,
-    ) -> Result<Vec<AssumedInput>, DataError> {
-        let frame_entry = self
-            .frames
-            .get(&(frame_id.to_string(), size.to_string()))
-            .ok_or_else(|| DataError::Schema(format!("unknown frame {frame_id} size {size}")))?;
-        let fork_entry = self
-            .forks
-            .get(fork_id)
-            .ok_or_else(|| DataError::Schema(format!("unknown fork {fork_id}")))?;
-        let seatpost_entry = self
-            .seatposts
-            .get(seatpost_id)
-            .ok_or_else(|| DataError::Schema(format!("unknown seatpost {seatpost_id}")))?;
-
-        let mut assumed = Vec::new();
-        for group in [
-            &frame_entry.provenance,
-            &fork_entry.provenance,
-            &seatpost_entry.provenance,
-            &self.defaults_provenance,
-            &self.saddle_provenance,
+        for (bad_toml, expected) in [
+            (
+                r#"
+saddles = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+bottom_brackets = []
+[[handlebars]]
+id = "both"
+maker = { kind = "generic" }
+source = "bar-src"
+clamp_to_grip_mm = { x_mm = -20.0, y_mm = 15.0 }
+from_survey = "missing"
+"#,
+                "exactly one",
+            ),
+            (
+                r#"
+saddles = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+bottom_brackets = []
+[[handlebars]]
+id = "neither"
+maker = { kind = "generic" }
+"#,
+                "exactly one",
+            ),
+            (
+                r#"
+saddles = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+bottom_brackets = []
+[[handlebars]]
+id = "survey-with-source"
+maker = { kind = "generic" }
+source = "bar-src"
+from_survey = "missing"
+"#,
+                "cannot also specify source",
+            ),
+            (
+                r#"
+saddles = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+bottom_brackets = []
+[[handlebars]]
+id = "missing-survey"
+maker = { kind = "generic" }
+from_survey = "no-such-survey"
+"#,
+                "unknown survey",
+            ),
         ] {
-            assumed.extend(group.iter().filter_map(InputProvenance::to_assumed));
+            let parsed = parse_components(bad_toml);
+            let err = load_handlebars(&sources, &empty_surveys, parsed.handlebars).unwrap_err();
+            assert!(err.to_string().contains(expected), "{err}");
         }
-        Ok(assumed)
+    }
+
+    #[test]
+    fn frame_schema_rejects_missing_or_conflicting_dimensions_and_duplicates() {
+        let sources = sources();
+        let valid_size = r#"
+[[frames.sizes]]
+label = "M"
+min_post_insertion_mm = { value = 0.0, assumed = true, note = "none" }
+max_post_insertion_mm = { value = 400.0, assumed = true, note = "est" }
+[frames.sizes.chart]
+reach_mm = 420.0
+stack_mm = 600.0
+head_tube_angle_deg = 69.0
+seat_tube_angle_deg = 74.0
+head_tube_length_mm = 110.0
+seat_tube_length_mm = 420.0
+bb_drop_mm = 65.0
+chainstay_mm = 435.0
+"#;
+
+        // Duplicate size label within one frame.
+        let dup_size = format!(
+            "[[frames]]\nid = \"f1\"\nmaker = {{ kind = \"generic\" }}\nlower_bore = \"44_pressed\"\nsource = \"chart\"\n{valid_size}\n{valid_size}"
+        );
+        let parsed: FramesFile = parse_toml_str(&dup_size, Path::new("frames.toml")).unwrap();
+        let err = load_frames(&sources, parsed).unwrap_err();
+        assert!(err.to_string().contains("duplicate size"), "{err}");
+
+        // Duplicate frame id.
+        let dup_frame = format!(
+            "[[frames]]\nid = \"f1\"\nmaker = {{ kind = \"generic\" }}\nlower_bore = \"44_pressed\"\nsource = \"chart\"\n{valid_size}\n[[frames]]\nid = \"f1\"\nmaker = {{ kind = \"generic\" }}\nlower_bore = \"44_pressed\"\nsource = \"chart\"\n{valid_size}"
+        );
+        let parsed: FramesFile = parse_toml_str(&dup_frame, Path::new("frames.toml")).unwrap();
+        let err = load_frames(&sources, parsed).unwrap_err();
+        assert!(err.to_string().contains("duplicate frame id"), "{err}");
+
+        // Both reach_mm and effective_top_tube_mm.
+        let both_reach = r#"
+[[frames]]
+id = "f1"
+maker = { kind = "generic" }
+lower_bore = "44_pressed"
+source = "chart"
+[[frames.sizes]]
+label = "M"
+min_post_insertion_mm = 0.0
+max_post_insertion_mm = 400.0
+[frames.sizes.chart]
+reach_mm = 420.0
+effective_top_tube_mm = 600.0
+stack_mm = 600.0
+head_tube_angle_deg = 69.0
+seat_tube_angle_deg = 74.0
+head_tube_length_mm = 110.0
+seat_tube_length_mm = 420.0
+bb_drop_mm = 65.0
+chainstay_mm = 435.0
+"#;
+        let parsed: FramesFile = parse_toml_str(both_reach, Path::new("frames.toml")).unwrap();
+        let err = load_frames(&sources, parsed).unwrap_err();
+        assert!(err.to_string().contains("reach_mm"), "{err}");
+
+        // Unknown TOML field rejected.
+        let unknown_field = format!(
+            "[[frames]]\nid = \"f1\"\nmaker = {{ kind = \"generic\" }}\nlower_bore = \"44_pressed\"\nsource = \"chart\"\nextra_key = 1\n{valid_size}"
+        );
+        assert!(matches!(
+            parse_toml_str::<FramesFile>(&unknown_field, Path::new("frames.toml")).unwrap_err(),
+            DataError::Toml { .. }
+        ));
+    }
+
+    #[test]
+    fn eccentric_bottom_bracket_loads_and_rejects_invalid_limits() {
+        let sources = sources();
+        let ok = parse_components(
+            r#"
+saddles = []
+handlebars = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+
+[[bottom_brackets]]
+id = "ebb-8.5"
+maker = { kind = "generic" }
+source = "chart"
+kind = "eccentric"
+spindle_offset_mm = 8.5
+min_rotation_deg = -180.0
+max_rotation_deg = 180.0
+"#,
+        );
+        let bbs = load_bottom_brackets(&sources, ok.bottom_brackets).unwrap();
+        let ebb = bbs.get("ebb-8.5").unwrap();
+        assert!(ebb.spec().is_eccentric());
+        assert_eq!(ebb.spec().spindle_offset(), Mm::from_const(8.5));
+
+        let bad = parse_components(
+            r#"
+saddles = []
+handlebars = []
+lower_headset_cups = []
+upper_headsets = []
+wheels = []
+
+[[bottom_brackets]]
+id = "ebb-bad"
+maker = { kind = "generic" }
+source = "chart"
+kind = "eccentric"
+spindle_offset_mm = 0.0
+min_rotation_deg = -180.0
+max_rotation_deg = 180.0
+"#,
+        );
+        assert!(matches!(
+            load_bottom_brackets(&sources, bad.bottom_brackets).unwrap_err(),
+            DataError::Domain(_)
+        ));
     }
 }

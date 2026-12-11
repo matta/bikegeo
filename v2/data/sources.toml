@@ -50,12 +50,12 @@ note = "ENVE Mountain Fork Boost specification, both axle positions."
 [[sources]]
 id = "rockshox-sid-d1"
 record = "internal/catalog/fork_rockshox_sid.md#the-catalogs-sid-d1-is-matts-fork"
-note = "SID D1 offset and travel, length steps per travel, and the catalog's sag settings."
+note = "RockShox SID Ultimate 3P D1 offset, travel, and 10 mm travel-spacer length step."
 
 [[sources]]
 id = "fenrir-survey-2026-11-30"
 record = "docs/fit-audit/fenrir-measurements.md"
-note = "Matt's 2026-11-30 Fenrir workshop survey: SID resting length, seated sag, and the geosolve clamp-to-grip vector."
+note = "Matt's 2026-11-30 Fenrir workshop survey: SID resting length, seated sag, and geosolve static landmarks."
 
 [[sources]]
 id = "redshift-shockstop-pro"

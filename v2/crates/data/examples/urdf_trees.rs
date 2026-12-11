@@ -2,7 +2,9 @@
 //! linkage-post joints when present) as URDF XML along with static and dynamic
 //! configurations, joint limits, Rust `place` / `place_on_ground` results, and
 //! tree-derived IK targets so `tools/urdf_oracle.py` can check both FK and IK
-//! directly through `yourdfpy` and `scipy.optimize.least_squares`.
+//! directly through `yourdfpy` and `scipy.optimize.least_squares`. Also exports
+//! `frame_features` for every `(frame_id, size)` in `frames.toml` so
+//! `tools/layer1_sketch_oracle.py` can verify all frame sizes.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -11,10 +13,10 @@ use bike::{
     BikeLoad, BikeParts, BottomBracketSpec, BrpParallelogram, Configuration, Deg, FeatureKind,
     FeatureName, Fork, Frame, GroundPlacement, Heading, JointMotion, JointValue, Load, LoadState,
     LowerCup, Mm, Placement, Pose, SagPct, Seatpost, Stem, UpperHeadsetSpec, WheelSpec,
-    assemble_bike, export_urdf, feature_frame_name, fit_frame, place, place_on_ground,
-    stem_features, urdf_frame_link_name,
+    assemble_bike, export_urdf, feature_frame_name, fit_frame, frame_features, place,
+    place_on_ground, stem_features, urdf_frame_link_name,
 };
-use data::{Catalog, RiderFit};
+use data::load_data_dir;
 use serde_json::{Value, json};
 
 fn pose_json<S>(pose: Pose<S>) -> Value {
@@ -23,6 +25,15 @@ fn pose_json<S>(pose: Pose<S>) -> Value {
         "y": pose.origin().y().value(),
         "h": pose.heading().deg().value(),
     })
+}
+
+fn legacy_oracle_fork(legacy_id: &str) -> (&str, Option<SagPct>) {
+    match legacy_id {
+        "sid_d1_110_sag15" => ("rockshox-sid-d1-110", Some(SagPct::new(15.0).unwrap())),
+        "sid_d1_110_sag20" => ("rockshox-sid-d1-110", Some(SagPct::new(20.0).unwrap())),
+        "sid_d1_100_sag15" => ("rockshox-sid-d1-100", Some(SagPct::new(15.0).unwrap())),
+        other => (other, None),
+    }
 }
 
 struct BuildParts {
@@ -423,11 +434,31 @@ fn export_build(
     })
 }
 
+fn export_all_frame_features(catalog: &data::Catalog) -> Value {
+    let mut by_frame = BTreeMap::new();
+    for frame in catalog.frames() {
+        let mut by_size = BTreeMap::new();
+        for size in frame.sizes() {
+            let feats = frame_features(&size.spec());
+            by_size.insert(
+                size.label.clone(),
+                json!({
+                    "rear_axle": pose_json(feats.get(FeatureName::RearAxle).pose),
+                    "collar": pose_json(feats.get(FeatureName::Collar).pose),
+                    "steerer": pose_json(feats.get(FeatureName::HeadTubeTop).pose),
+                    "lower_headset": pose_json(feats.get(FeatureName::HeadTubeBottom).pose),
+                }),
+            );
+        }
+        by_frame.insert(frame.id.clone(), by_size);
+    }
+    json!(by_frame)
+}
+
 fn main() {
     let ws = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let catalog = Catalog::load_dir(&ws.join("data")).unwrap();
-    let rider = RiderFit::load_file(&ws.join("data/rider_fit.toml")).unwrap();
-    let session = rider.resolve_survey_session(&catalog).unwrap();
+    let (catalog, surveys) = load_data_dir(&ws.join("data")).unwrap();
+    let session = surveys.survey("fenrir-2026-11-30").unwrap();
     let session_brp_offset = session
         .fit_frame
         .offset_to(session.dynamic_brp)
@@ -436,22 +467,39 @@ fn main() {
     let oracle: Value =
         serde_json::from_str(&std::fs::read_to_string(ws.join("tests/oracle.json")).unwrap())
             .unwrap();
-    let defaults = &catalog.defaults;
+
+    let lower_cup = catalog.lower_cup("generic-ec44-12").unwrap().lower_cup;
+    let upper_stack = catalog
+        .upper_headset("generic-upper-6")
+        .unwrap()
+        .spec()
+        .stack();
+    let wheel_radius = catalog.wheel("generic-29-372").unwrap().spec().radius();
+    let saddle = catalog.saddle("sqlab_610").unwrap().saddle;
+    let handlebar = catalog.handlebar("persuader").unwrap().handlebar;
+    let dynamic_rail_pitch = saddle.spec().rail_pitch_for_top_pitch(Deg::ZERO).unwrap();
+    let stem_clamp_height = Mm::from_const(40.0);
+    let max_spacers = Mm::from_const(30.0);
+
     let mut trees = Vec::new();
     let mut first_parts: Option<BuildParts> = None;
 
     for ob in oracle["forward_builds"].as_array().unwrap() {
         let name = ob["name"].as_str().unwrap().to_owned();
-        let frame_entry = catalog
-            .frame_entry(
+        let (_, frame_size) = catalog
+            .frame_size(
                 ob["frame_id"].as_str().unwrap(),
                 ob["size"].as_str().unwrap(),
             )
             .unwrap();
-        let fork_entry = catalog.fork_entry(ob["fork_id"].as_str().unwrap()).unwrap();
-        let post = catalog.seatpost(ob["post_id"].as_str().unwrap()).unwrap();
+        let (fork_id, fork_sag) = legacy_oracle_fork(ob["fork_id"].as_str().unwrap());
+        let fork = catalog.fork(fork_id).unwrap().fork;
+        let post = catalog
+            .seatpost(ob["post_id"].as_str().unwrap())
+            .unwrap()
+            .seatpost;
         let stem = Stem::new(
-            defaults.stem_clamp_height,
+            stem_clamp_height,
             Mm::try_new(ob["stem_length_mm"].as_f64().unwrap()).unwrap(),
             Deg::try_new(ob["stem_angle_deg"].as_f64().unwrap()).unwrap(),
         )
@@ -459,25 +507,25 @@ fn main() {
         let parts = BuildParts {
             name: name.clone(),
             oracle_name: Some(name),
-            frame: frame_entry.frame,
-            lower_cup: frame_entry.default_lower_cup,
-            fork: fork_entry.fork,
-            fork_sag: fork_entry.sag,
+            frame: frame_size.frame,
+            lower_cup,
+            fork,
+            fork_sag,
             post,
             stem,
-            saddle: catalog.saddle,
-            handlebar: session.handlebar,
-            upper_stack: defaults.upper_stack,
-            max_spacers: defaults.max_spacers,
-            rear_wheel_radius: defaults.wheel_radius,
-            front_wheel_radius: defaults.wheel_radius,
+            saddle,
+            handlebar,
+            upper_stack,
+            max_spacers,
+            rear_wheel_radius: wheel_radius,
+            front_wheel_radius: wheel_radius,
             bottom_bracket: BottomBracketSpec::concentric(),
             insertion: Mm::try_new(ob["insertion_mm"].as_f64().unwrap()).unwrap(),
             // v1 measured rail_offset positive-rearward; v2 measures it positive-forward along +X.
             rail_offset: Mm::try_new(-ob["rail_offset_mm"].as_f64().unwrap()).unwrap(),
             spacers: Mm::try_new(ob["spacers_mm"].as_f64().unwrap()).unwrap(),
             bb_rotation: None,
-            dynamic_rail_pitch: defaults.dynamic_rail_pitch,
+            dynamic_rail_pitch,
         };
         trees.push(export_build(&parts, Some(session_brp_offset)));
         if first_parts.is_none() {
@@ -504,6 +552,10 @@ fn main() {
 
     println!(
         "{}",
-        serde_json::to_string_pretty(&json!({"trees": trees})).unwrap()
+        serde_json::to_string_pretty(&json!({
+            "trees": trees,
+            "frame_features": export_all_frame_features(&catalog),
+        }))
+        .unwrap()
     );
 }

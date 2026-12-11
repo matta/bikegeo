@@ -1,64 +1,48 @@
-# Forks used in the v2.0 three-frame spike.
+# Physical unloaded forks (rigid and suspension).
 # Each fork names its default `source` in `v2/data/sources.toml`; fields stay
 # plain numbers unless overriding `source`/`sources` or marking `assumed = true`.
-# Each SID entry is one travel at one nominal seated sag scenario.
+# Suspension fork sag is a scenario setting, not a fork catalog property.
 
 [[forks]]
-id = "sid_d1_110_sag15"
-name = "RockShox SID D1 110mm, 15% sag (from Matt's fork)"
-kind = "suspension"
+id = "rockshox-sid-d1-110"
+maker = { kind = "product", brand = "RockShox", model = "SID Ultimate 3P D1 (110 mm)" }
 source = "rockshox-sid-d1"
-static_a2c_mm = { value = 514.5, source = "fenrir-survey-2026-11-30" }
-rake_mm = 44.0
-travel_mm = 110.0
-sag_pct = 15.0
+axle_to_crown_mm = { value = 514.5, source = "fenrir-survey-2026-11-30" }
+offset_mm = 44.0
 steerer = "tapered"
-
-[[forks]]
-id = "sid_d1_110_sag20"
-name = "RockShox SID D1 110mm, 20% sag (from Matt's fork)"
-kind = "suspension"
-source = "rockshox-sid-d1"
-static_a2c_mm = { value = 514.5, source = "fenrir-survey-2026-11-30" }
-rake_mm = 44.0
 travel_mm = 110.0
-sag_pct = 20.0
-steerer = "tapered"
+note = "Unloaded resting axle-to-crown measured on Matt's Fenrir (6.5 mm short of RockShox's 521 mm full-extension specification)."
 
 [[forks]]
-id = "sid_d1_100_sag15"
-name = "RockShox SID D1 100mm, 15% sag (from Matt's fork)"
-kind = "suspension"
+id = "rockshox-sid-d1-100"
+maker = { kind = "product", brand = "RockShox", model = "SID Ultimate 3P D1 (100 mm)" }
 source = "rockshox-sid-d1"
-static_a2c_mm = { value = 504.5, sources = ["fenrir-survey-2026-11-30", "rockshox-sid-d1"], note = "Matt's measured 514.5 mm 110 mm SID less RockShox's 10 mm travel-spacer step." }
-rake_mm = 44.0
+axle_to_crown_mm = { value = 504.5, sources = ["fenrir-survey-2026-11-30", "rockshox-sid-d1"], note = "Matt's measured 514.5 mm 110 mm SID less RockShox's 10 mm travel-spacer step." }
+offset_mm = 44.0
+steerer = "tapered"
 travel_mm = 100.0
-sag_pct = 15.0
-steerer = "tapered"
+note = "Derived from Matt's measured 110 mm SID D1 minus RockShox's 10 mm travel-spacer step."
 
 [[forks]]
 id = "enve_mountain_boost-490x44"
-name = "ENVE Mountain Carbon Boost 490x44"
-kind = "rigid"
+maker = { kind = "product", brand = "ENVE", model = "Mountain Carbon Boost (490 x 44 mm)" }
 source = "enve-mountain-fork"
-static_a2c_mm = 490.0
-rake_mm = 44.0
+axle_to_crown_mm = 490.0
+offset_mm = 44.0
 steerer = "tapered"
 
 [[forks]]
 id = "enve_mountain_boost-492x52"
-name = "ENVE Mountain Carbon Boost 492x52"
-kind = "rigid"
+maker = { kind = "product", brand = "ENVE", model = "Mountain Carbon Boost (492 x 52 mm)" }
 source = "enve-mountain-fork"
-static_a2c_mm = 492.0
-rake_mm = 52.0
+axle_to_crown_mm = 492.0
+offset_mm = 52.0
 steerer = "tapered"
 
 [[forks]]
 id = "surly_krampus_483"
-name = "Surly Krampus 4130 Chromoly 483mm"
-kind = "rigid"
+maker = { kind = "product", brand = "Surly", model = "Krampus 4130 Chromoly (483 x 47 mm)" }
 source = "surly-krampus-fork"
-static_a2c_mm = 483.0
-rake_mm = 47.0
+axle_to_crown_mm = 483.0
+offset_mm = 47.0
 steerer = "straight_118"

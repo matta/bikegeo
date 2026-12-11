@@ -1,39 +1,40 @@
-# Seatposts used in the v2.0 three-frame spike.
+# Seatposts (rigid and suspension linkage).
 # Each seatpost names its default `source` in `v2/data/sources.toml`; fields
-# stay plain numbers unless overriding `source`/`sources` or `assumed = true`.
-# Minimum insertion is the 100 mm shim Redshift requires in a larger seat tube,
-# not the post's own 75 mm mark.
+# stay plain numbers unless overriding `source`/`sources` or marking `assumed = true`.
 
 [[seatposts]]
 id = "redshift_shockstop_pro"
-name = "Redshift ShockStop PRO (7 mm static setback, 20% sag step)"
-kind = "linkage"
+maker = { kind = "product", brand = "Redshift", model = "ShockStop PRO Endurance (27.2 x 350 mm)" }
 source = "redshift-shockstop-pro"
 total_length_mm = 350.0
 min_insertion_mm = 100.0
 max_insertion_mm = 260.0
-static_setback_mm = 7.0
+setback_mm = 7.0
 rail_clamp_length_mm = 44.0
-sag_along_shaft_mm = -4.3
-sag_rearward_mm = 5.5
+note = "Minimum insertion reflects Redshift's 100 mm shim requirement in larger seat tubes rather than the post's 75 mm mark; suspension displacement models the 20% sag chord from Redshift's dimension photo."
+
+[seatposts.suspension]
+cradle_displacement_along_shaft_mm = -4.3
+cradle_displacement_rearward_mm = 5.5
 
 [[seatposts]]
 id = "redshift_shockstop_pro_drop_best"
-name = "Redshift ShockStop PRO + FAIR Drop Best (37.1 mm static setback, 20% sag step)"
-kind = "linkage"
+maker = { kind = "product", brand = "Redshift + FAIR", model = "ShockStop PRO + Drop Best" }
 source = "redshift-drop-best-bench"
 total_length_mm = 357.0
 min_insertion_mm = { value = 100.0, source = "redshift-shockstop-pro" }
 max_insertion_mm = { value = 260.0, source = "redshift-shockstop-pro" }
-static_setback_mm = 37.1
+setback_mm = 37.1
 rail_clamp_length_mm = 43.0
-sag_along_shaft_mm = { value = -4.3, source = "redshift-shockstop-pro" }
-sag_rearward_mm = { value = 5.5, source = "redshift-shockstop-pro" }
+note = "27.2 x 350 mm ShockStop PRO fitted with FAIR Drop Best rail-clamp adapter; inherits 100 mm shim minimum insertion and 20% sag chord from the stock post."
+
+[seatposts.suspension]
+cradle_displacement_along_shaft_mm = { value = -4.3, source = "redshift-shockstop-pro" }
+cradle_displacement_rearward_mm = { value = 5.5, source = "redshift-shockstop-pro" }
 
 [[seatposts]]
 id = "setback_0"
-name = "Generic 0 mm setback post"
-kind = "rigid"
+maker = { kind = "generic" }
 source = "generic-setback-seatpost"
 total_length_mm = 400.0
 min_insertion_mm = 100.0
@@ -43,8 +44,7 @@ rail_clamp_length_mm = { value = 40.0, assumed = true, note = "Illustrative 40 m
 
 [[seatposts]]
 id = "setback_15"
-name = "Generic 15 mm setback post"
-kind = "rigid"
+maker = { kind = "generic" }
 source = "generic-setback-seatpost"
 total_length_mm = 400.0
 min_insertion_mm = 100.0
@@ -54,8 +54,7 @@ rail_clamp_length_mm = { value = 40.0, assumed = true, note = "Illustrative 40 m
 
 [[seatposts]]
 id = "setback_25"
-name = "Generic 25 mm setback post"
-kind = "rigid"
+maker = { kind = "generic" }
 source = "generic-setback-seatpost"
 total_length_mm = 400.0
 min_insertion_mm = 100.0

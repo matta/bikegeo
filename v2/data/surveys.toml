@@ -1,0 +1,36 @@
+# Workshop survey sessions and ridden trial landmarks.
+# Physical survey measurements inherit the enclosing survey's `source` in
+# `v2/data/sources.toml` unless overridden inline or marked `assumed = true`.
+
+[[surveys]]
+id = "fenrir-2026-11-30"
+date = "2026-11-30"
+source = "fenrir-survey-2026-11-30"
+note = "Matt's 2026-11-30 Otso Fenrir workshop survey (rear chip, size L, SID D1 110 mm with 16 mm seated sag, Wolf Tooth EC44 12.25 mm lower cup, Drop Best adapter)."
+
+[surveys.parts]
+frame_id = "otso-fenrir-stainless-rear"
+size = "L"
+fork_id = "rockshox-sid-d1-110"
+lower_headset_cup_id = "wolf-tooth-ec44-12.25"
+wheel_id = "generic-29-372"
+seatpost_id = "redshift_shockstop_pro_drop_best"
+
+[surveys.measurements]
+static_brp_mm = { x_mm = -221.39, y_mm = 725.33 }
+static_grip_mm = { x_mm = 444.30, y_mm = 748.65 }
+static_clamp_to_grip_mm = { x_mm = -58.68, y_mm = 35.99 }
+fork_seated_sag_mm = 16.0
+sigma_mm = { brp_x_mm = 2.96, brp_y_mm = 0.76, grip_x_mm = 1.68, grip_y_mm = 1.27 }
+
+[[surveys.trials]]
+label = "455mm"
+brp_angle_delta_deg = 0.38
+verdict = "tested"
+note = "Saddle-tip-to-steerer 455 mm ride trial (v1 CCW heading delta -0.38 deg equals +0.38 deg chart BRP angle delta)."
+
+[[surveys.trials]]
+label = "460mm"
+brp_angle_delta_deg = 0.0
+verdict = "balanced"
+note = "Saddle-tip-to-steerer 460 mm balanced anchor trial."

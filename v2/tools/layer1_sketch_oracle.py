@@ -334,36 +334,23 @@ def find(records: list[dict], **keys: str) -> dict:
     return next(r for r in records if all(r[k] == v for k, v in keys.items()))
 
 
-# TODO: export frame features from Rust for every frames.toml row, not just the
-# complete bikes. Today the Rust side runs only the bikes in oracle.json's
-# forward_builds, so a frame size with no complete-bike fixture there makes
-# check_1_parity raise KeyError before it compares anything.
-# Why it can wait: every frame in frames.toml has a fixture today, and the
-# KeyError stops `make v2-check` loudly, so it cannot hide a bad frame.
-# Suggested work: add a data example (or a mode of urdf_trees) that
-# prints features per (frame_id, size) straight from frames.toml, and key this
-# function on that output instead of on oracle.json.
-# When: the next time a frame size is added to frames.toml.
+def find_frame_chart(frames: list[dict], frame_id: str, size_label: str) -> dict:
+    frame = find(frames, id=frame_id)
+    size = find(frame["sizes"], label=size_label)
+    return size["chart"]
+
+
 def rust_frame_features() -> dict[tuple[str, str], dict]:
-    """Runs `urdf_trees` and maps (frame_id, size) -> frame features via oracle.json."""
-    oracle = json.loads((V2_DIR / "tests/oracle.json").read_text())
-    frame_of = {b["name"]: (b["frame_id"], b["size"]) for b in oracle["forward_builds"]}
+    """Runs `urdf_trees` and reads exported `frame_features` for every `(frame_id, size)`."""
     out = subprocess.run(
         ["cargo", "run", "-q", "-p", "data", "--example", "urdf_trees"],
         cwd=V2_DIR, check=True, capture_output=True, text=True,
     ).stdout
+    exported = json.loads(out)["frame_features"]
     result = {}
-    for tree in json.loads(out)["trees"]:
-        oracle_name = tree.get("oracle_name")
-        if oracle_name is None:
-            continue
-        frames = tree["cases"][0]["frames_in_base"]
-        result[frame_of[oracle_name]] = {
-            "rear_axle": frames["frame__rear_axle"],
-            "collar": frames["frame__collar"],
-            "steerer": frames["frame__head_tube_top"],
-            "lower_headset": frames["frame__head_tube_bottom"],
-        }
+    for frame_id, by_size in exported.items():
+        for size_label, features in by_size.items():
+            result[(frame_id, size_label)] = features
     return result
 
 
@@ -374,28 +361,40 @@ def report(ok: bool, text: str) -> bool:
 
 def check_1_parity() -> bool:
     print("== Check 1: parity with bike frame features ==")
+    frames = load_toml("frames.toml")["frames"]
+    expected_keys = {
+        (record["id"], size_rec["label"])
+        for record in frames
+        for size_rec in record["sizes"]
+    }
     rust = rust_frame_features()
-    all_ok = True
-    for record in load_toml("frames.toml")["frames"]:
-        sol = frame_sketch(record["geometry"]).solve()
-        ours, theirs = frame_features(sol.state), rust[(record["id"], record["size"])]
-        pos = [math.hypot(ours["rear_axle"][0] - theirs["rear_axle"]["x"], ours["rear_axle"][1] - theirs["rear_axle"]["y"])]
-        head = []
-        for name in ("collar", "steerer", "lower_headset"):
-            x, y, h = ours[name]
-            pos.append(math.hypot(x - theirs[name]["x"], y - theirs[name]["y"]))
-            head.append(abs(wrapped_deg(h - theirs[name]["h"])))
-        all_ok &= report(
-            max(pos) <= PARITY_TOLERANCE and max(head) <= PARITY_TOLERANCE,
-            f"{record['id']:28s} {record['size']:6s} worst_pos={max(pos):.1e} mm "
-            f"worst_heading={max(head):.1e} deg cond={sol.condition:.1f}",
+    if not expected_keys or set(rust.keys()) != expected_keys:
+        raise AssertionError(
+            f"frame_features keys {sorted(rust.keys())} != frames.toml {sorted(expected_keys)}"
         )
+    all_ok = True
+    for record in frames:
+        for size_rec in record["sizes"]:
+            size_label = size_rec["label"]
+            sol = frame_sketch(size_rec["chart"]).solve()
+            ours, theirs = frame_features(sol.state), rust[(record["id"], size_label)]
+            pos = [math.hypot(ours["rear_axle"][0] - theirs["rear_axle"]["x"], ours["rear_axle"][1] - theirs["rear_axle"]["y"])]
+            head = []
+            for name in ("collar", "steerer", "lower_headset"):
+                x, y, h = ours[name]
+                pos.append(math.hypot(x - theirs[name]["x"], y - theirs[name]["y"]))
+                head.append(abs(wrapped_deg(h - theirs[name]["h"])))
+            all_ok &= report(
+                max(pos) <= PARITY_TOLERANCE and max(head) <= PARITY_TOLERANCE,
+                f"{record['id']:28s} {size_label:6s} worst_pos={max(pos):.1e} mm "
+                f"worst_heading={max(head):.1e} deg cond={sol.condition:.1f}",
+            )
     return all_ok
 
 
 def check_2_driving_swaps() -> bool:
     print("\n== Check 2: driving-dimension swaps on Seven Custom Rev 2 vs. closed form ==")
-    geom = find(load_toml("frames.toml")["frames"], id="seven-custom-rev2")["geometry"]
+    geom = find_frame_chart(load_toml("frames.toml")["frames"], "seven-custom-rev2", "Custom")
     fork = find(load_toml("forks.toml")["forks"], id="enve_mountain_boost-492x52")
     ett, stack, bb_drop = geom["effective_top_tube_mm"], geom["stack_mm"], geom["bb_drop_mm"]
     hta, htl = geom["head_tube_angle_deg"], geom["head_tube_length_mm"]
@@ -404,12 +403,12 @@ def check_2_driving_swaps() -> bool:
     # Swap A: level axles drive stack. Basis cup EC44 11 mm from
     # internal/catalog/frame_seven_custom_rev2.go; fork from v2/data/forks.toml.
     cup = 11.0
-    sk = frame_sketch(geom, FrontEnd(cup, fork["static_a2c_mm"], fork["rake_mm"]))
+    sk = frame_sketch(geom, FrontEnd(cup, fork["axle_to_crown_mm"], fork["offset_mm"]))
     sk.reference("stack_mm")
     sk.drive("axle_height_mm", 0.0)
     sol = sk.solve()
-    length = htl + cup + fork["static_a2c_mm"]
-    want_stack = bb_drop + length * math.sin(math.radians(hta)) - fork["rake_mm"] * math.cos(math.radians(hta))
+    length = htl + cup + fork["axle_to_crown_mm"]
+    want_stack = bb_drop + length * math.sin(math.radians(hta)) - fork["offset_mm"] * math.cos(math.radians(hta))
     want_reach = ett - want_stack * cot_deg(geom["seat_tube_angle_deg"])
     got_stack, got_reach = sol.measure("stack_mm"), sol.measure("reach_mm")
     all_ok &= report(
@@ -490,8 +489,8 @@ def consistency_cases() -> list[ConsistencyCase]:
             "Surly Krampus XL, 483 basis",
             "chart v2/data/frames.toml; fork v2/data/forks.toml; cup, wheelbase, precision and v1 result "
             "internal/catalog/frame_surly_krampus.go and .md",
-            find(frames, id="surly-krampus", size="XL")["geometry"],
-            FrontEnd(12.0, krampus_fork["static_a2c_mm"], krampus_fork["rake_mm"]),
+            find_frame_chart(frames, "surly-krampus", "XL"),
+            FrontEnd(12.0, krampus_fork["axle_to_crown_mm"], krampus_fork["offset_mm"]),
             1164.0,
             {"reach_mm": half, "stack_mm": half, "head_tube_angle_deg": half, "head_tube_length_mm": half,
              "bb_drop_mm": half, "chainstay_mm": half, "seat_tube_angle_deg": half, "wheelbase_mm": half},
@@ -501,8 +500,8 @@ def consistency_cases() -> list[ConsistencyCase]:
             "Seven Custom Rev 2, 492 basis",
             "chart v2/data/frames.toml; fork v2/data/forks.toml; cup, precision and v1 result "
             "internal/catalog/frame_seven_custom_rev2.go and .md",
-            find(frames, id="seven-custom-rev2")["geometry"],
-            FrontEnd(11.0, enve["static_a2c_mm"], enve["rake_mm"]),
+            find_frame_chart(frames, "seven-custom-rev2", "Custom"),
+            FrontEnd(11.0, enve["axle_to_crown_mm"], enve["offset_mm"]),
             None,
             {"effective_top_tube_mm": half, "stack_mm": half, "head_tube_angle_deg": 0.05, "head_tube_length_mm": half,
              "bb_drop_mm": half, "chainstay_mm": half, "seat_tube_angle_deg": 0.05},

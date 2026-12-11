@@ -14,16 +14,16 @@ use bike::{
     SagSensitivity, TrialLandmark, fit_envelope_overlay_view, sag_sensitivity_plot,
 };
 use bike::{
-    BottomBracketSpec, Heading, Steerer, Stem, UpperHeadsetSpec, WheelSpec,
-    bottom_bracket_features, fork_features, frame_features, handlebar_features, lower_cup_features,
-    saddle_features, saddle_sketch, seatpost_clamp_head_features, seatpost_clamp_head_sketch,
-    seatpost_cradle_features, seatpost_cradle_sketch, seatpost_features, seatpost_shaft_features,
-    seatpost_shaft_sketch, stem_features, upper_headset_features, wheel_features,
+    BottomBracketSpec, Heading, Steerer, WheelSpec, bottom_bracket_features, fork_features,
+    frame_features, handlebar_features, lower_cup_features, saddle_features, saddle_sketch,
+    seatpost_clamp_head_features, seatpost_clamp_head_sketch, seatpost_cradle_features,
+    seatpost_cradle_sketch, seatpost_features, seatpost_shaft_features, seatpost_shaft_sketch,
+    stem_features, upper_headset_features, wheel_features,
 };
 use bike::{Configuration, JointValue, LinkSketches, Load, place};
 use bike::{Connection, FeatureAttachment, PartLink, build_bike_tree, place_on_ground};
 use bike::{Deg, Mm, SagPct};
-use data::{Catalog, RiderFit};
+use data::{Catalog, ResolvedSurvey, load_data_dir};
 use svg::{
     LayoutTier, render_feature_view_with_layout, render_ground_placement_with_layout,
     render_plot_with_layout, render_scene_with_layout, render_tree_placement_with_layout,
@@ -60,13 +60,23 @@ fn assert_or_update_snapshot(path: &Path, actual: &str) {
     );
 }
 
+const MAX_SPACERS_MM: f64 = 30.0;
+const SPACER_STEP_MM: f64 = 1.0;
+
+fn default_grip_oval() -> TargetEllipse {
+    TargetEllipse {
+        semi_minor: Mm::from_const(10.0),
+        semi_major: Mm::from_const(20.0),
+        major_axis_heading: Heading::new(Deg::from_const(60.0)),
+    }
+}
+
 #[test]
 fn golden_svg_snapshots_are_deterministic_and_valid() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
-    let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
-    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
+    let (catalog, surveys) = load_data_dir(&data_dir).unwrap();
+    let session = surveys.survey("fenrir-2026-11-30").unwrap();
     let stock_post = catalog.seatpost("redshift_shockstop_pro").unwrap();
 
     let specs = [
@@ -74,53 +84,62 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
             "Otso Fenrir L (rear chip, SID 110 @15%)",
             "otso-fenrir-stainless-rear",
             "L",
-            "sid_d1_110_sag15",
+            "rockshox-sid-d1-110",
+            Some(SagPct::new(15.0).unwrap()),
             true,
         ),
         (
             "Surly Krampus XL (SID 110 @20%)",
             "surly-krampus",
             "XL",
-            "sid_d1_110_sag20",
+            "rockshox-sid-d1-110",
+            Some(SagPct::new(20.0).unwrap()),
             false,
         ),
         (
             "Seven Rev 2 Custom (SID 100 @15%)",
             "seven-custom-rev2",
             "Custom",
-            "sid_d1_100_sag15",
+            "rockshox-sid-d1-100",
+            Some(SagPct::new(15.0).unwrap()),
             false,
         ),
     ];
 
     let anchor_target = session.coupled_anchor;
     let brp_height = anchor_target.brp.height;
-    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
-    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+    let lower_cup = catalog.lower_cup("generic-ec44-12").unwrap().spec();
+    let upper_headset = catalog.upper_headset("generic-upper-6").unwrap().spec();
+    let wheel = catalog.wheel("generic-29-372").unwrap().spec();
+    let saddle = catalog.saddle("sqlab_610").unwrap().spec();
+    let handlebar = catalog.handlebar("persuader").unwrap().spec();
+    let dynamic_rail_pitch = saddle.rail_pitch_for_top_pitch(Deg::ZERO).unwrap();
+    let max_spacers = Mm::from_const(MAX_SPACERS_MM);
+    let spacer_step = Mm::from_const(SPACER_STEP_MM);
 
     let mut frame_overlays = Vec::new();
-    for (idx, &(label, frame_id, size, fork_id, show_tubes)) in specs.iter().enumerate() {
-        let frame = catalog.frame_entry(frame_id, size).unwrap();
-        let fork = catalog.fork_entry(fork_id).unwrap();
-        let mut trees = Vec::with_capacity(catalog.stems.len());
+    for (idx, &(label, frame_id, size, fork_id, fork_sag, show_tubes)) in specs.iter().enumerate() {
+        let (_, frame_size) = catalog.frame_size(frame_id, size).unwrap();
+        let fork = catalog.fork(fork_id).unwrap();
+        let mut trees = Vec::with_capacity(catalog.stems().len());
         let mut dynamic_load = None;
-        for stem in &catalog.stems {
+        for stem in catalog.stems() {
             let assembled = assemble_bike(
                 &BikeParts {
-                    frame: frame.frame.spec(),
+                    frame: frame_size.spec(),
                     bottom_bracket: BottomBracketSpec::concentric(),
-                    lower_cup: frame.default_lower_cup.spec(),
+                    lower_cup,
                     upper_headset,
-                    fork: fork.fork.spec(),
+                    fork: fork.spec(),
                     rear_wheel: wheel,
                     front_wheel: wheel,
                     seatpost: stock_post.spec(),
-                    saddle: catalog.saddle.spec(),
+                    saddle,
                     stem: stem.spec(),
-                    handlebar: session.handlebar.spec(),
+                    handlebar,
                 },
-                fork.sag,
-                catalog.defaults.max_spacers,
+                fork_sag,
+                max_spacers,
             )
             .unwrap();
             if dynamic_load.is_none() {
@@ -129,19 +148,14 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
             trees.push(assembled.tree);
         }
         let dynamic_load = dynamic_load.unwrap();
-        let brp = BrpParallelogram::from_tree(
-            &trees[0],
-            &dynamic_load,
-            catalog.defaults.dynamic_rail_pitch,
-            None,
-        )
-        .unwrap();
+        let brp = BrpParallelogram::from_tree(&trees[0], &dynamic_load, dynamic_rail_pitch, None)
+            .unwrap();
         let cockpit = CockpitReach::from_trees(
             &trees,
             &dynamic_load,
             Heading::new(Deg::ZERO),
             None,
-            catalog.defaults.spacer_step,
+            spacer_step,
         )
         .unwrap();
         let stem_segments = cockpit
@@ -175,16 +189,8 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         });
     }
 
-    let t460 = rider_fit
-        .trials
-        .iter()
-        .find(|t| t.label == "460mm")
-        .unwrap();
-    let t455 = rider_fit
-        .trials
-        .iter()
-        .find(|t| t.label == "455mm")
-        .unwrap();
+    let t460 = session.trial("460mm").unwrap();
+    let t455 = session.trial("455mm").unwrap();
     let p460 = anchor_target.shift_brp_angle(t460.brp_angle_delta);
     let p455 = anchor_target.shift_brp_angle(t455.brp_angle_delta);
 
@@ -214,7 +220,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
         sigma_brp_x: session.uncertainty.brp_x,
         sigma_brp_y: session.uncertainty.brp_y,
         target_grip: Point::origin() + anchor_target.grip_offset(),
-        grip_ellipse: Some(rider_fit.grip_oval),
+        grip_ellipse: Some(default_grip_oval()),
     };
 
     let overlay_scene = fit_envelope_overlay_view(&overlay).unwrap();
@@ -247,20 +253,20 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
     ];
     let mut curves = Vec::new();
     for (idx, &(label, frame_id, size)) in sag_specs.iter().enumerate() {
-        let frame = catalog.frame_entry(frame_id, size).unwrap();
+        let (_, frame_size) = catalog.frame_size(frame_id, size).unwrap();
         curves.push(
             SagCurve::sweep(
                 label,
                 idx,
-                frame.frame.spec(),
+                frame_size.spec(),
                 BottomBracketSetting::Concentric,
-                frame.default_lower_cup.spec(),
+                lower_cup,
                 Mm::from_const(44.0),
                 Steerer::Tapered,
-                catalog.defaults.wheel_radius,
+                wheel.radius(),
                 stock_post.spec(),
-                catalog.saddle.spec(),
-                catalog.defaults.dynamic_rail_pitch,
+                saddle,
+                dynamic_rail_pitch,
                 brp_height,
                 &a2c_samples,
             )
@@ -319,11 +325,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
 fn stem_feature_view_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
-    let stem = catalog
-        .stems
-        .iter()
-        .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
-        .expect("catalog has an 80 mm -6° stem");
+    let stem = catalog.stem("stem-market/80x-6").unwrap();
     let (svg, report) =
         render_feature_view_with_layout("Stem 80 mm, -6° (catalog)", &stem_features(&stem.spec()));
     assert_eq!(report.overlap_count, 0);
@@ -339,7 +341,7 @@ fn stem_feature_view_snapshot() {
 fn frame_feature_view_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
-    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let (_, frame) = catalog.frame_size("seven-custom-rev2", "Custom").unwrap();
     let (svg, report) = render_feature_view_with_layout(
         "Seven custom Rev 2 frame (catalog)",
         &frame_features(&frame.spec()),
@@ -357,7 +359,7 @@ fn frame_feature_view_snapshot() {
 fn fork_feature_view_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
-    let fork = catalog.fork("sid_d1_110_sag15").unwrap();
+    let fork = catalog.fork("rockshox-sid-d1-110").unwrap();
     let (svg, report) = render_feature_view_with_layout(
         "RockShox SID D1 110 mm fork (catalog)",
         &fork_features(&fork.spec()),
@@ -395,9 +397,10 @@ fn seatpost_feature_view_snapshot() {
 fn saddle_feature_view_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
+    let saddle = catalog.saddle("sqlab_610").unwrap();
     let (svg, report) = render_feature_view_with_layout(
         "SQlab 610 Ergolux Active 2.1 saddle (catalog)",
-        &saddle_features(&catalog.saddle.spec()),
+        &saddle_features(&saddle.spec()),
     );
     assert_eq!(report.overlap_count, 0);
     assert_eq!(report.leader_box_overlaps, 0);
@@ -413,13 +416,10 @@ fn handlebar_feature_view_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
     let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let session = RiderFit::load_file(&data_dir.join("rider_fit.toml"))
-        .unwrap()
-        .resolve_survey_session(&catalog)
-        .unwrap();
+    let handlebar = catalog.handlebar("persuader").unwrap();
     let (svg, report) = render_feature_view_with_layout(
         "Tumbleweed Persuader 20° handlebar (Fenrir survey)",
-        &handlebar_features(&session.handlebar.spec()),
+        &handlebar_features(&handlebar.spec()),
     );
     assert_eq!(report.overlap_count, 0);
     assert_eq!(report.leader_box_overlaps, 0);
@@ -435,13 +435,10 @@ fn lower_cup_feature_view_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
     let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let session = RiderFit::load_file(&data_dir.join("rider_fit.toml"))
-        .unwrap()
-        .resolve_survey_session(&catalog)
-        .unwrap();
+    let lower_cup = catalog.lower_cup("wolf-tooth-ec44-12.25").unwrap();
     let (svg, report) = render_feature_view_with_layout(
         "EC44 lower cup, 12.25 mm stack (Fenrir survey)",
-        &lower_cup_features(&session.lower_cup.spec()),
+        &lower_cup_features(&lower_cup.spec()),
     );
     assert_eq!(report.overlap_count, 0);
     assert_eq!(report.leader_box_overlaps, 0);
@@ -453,13 +450,13 @@ fn lower_cup_feature_view_snapshot() {
 }
 
 fn front_frameset_parts(catalog: &Catalog) -> (Vec<PartLink>, Vec<Connection>) {
-    let frame = catalog.frame_entry("seven-custom-rev2", "Custom").unwrap();
-    let cup = frame.default_lower_cup;
-    let fork = catalog.fork("sid_d1_110_sag15").unwrap();
+    let (_, frame) = catalog.frame_size("seven-custom-rev2", "Custom").unwrap();
+    let cup = catalog.lower_cup("generic-ec44-12").unwrap();
+    let fork = catalog.fork("rockshox-sid-d1-110").unwrap();
 
     (
         vec![
-            PartLink::new("frame", frame_features(&frame.frame.spec())).unwrap(),
+            PartLink::new("frame", frame_features(&frame.spec())).unwrap(),
             PartLink::new("lower_cup", lower_cup_features(&cup.spec())).unwrap(),
             PartLink::new("fork", fork_features(&fork.spec())).unwrap(),
         ],
@@ -567,9 +564,9 @@ fn mixed_wheel_ground_placement_snapshot() {
 fn rear_saddle_placement_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
-    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let (_, frame) = catalog.frame_size("seven-custom-rev2", "Custom").unwrap();
     let post = catalog.seatpost("redshift_shockstop_pro").unwrap();
-    let saddle = catalog.saddle;
+    let saddle = catalog.saddle("sqlab_610").unwrap();
 
     let tree = build_bike_tree(
         vec![
@@ -655,16 +652,10 @@ fn front_cockpit_placement_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
     let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
-    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
-    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
-    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
-    let stem = Stem::new(
-        catalog.defaults.stem_clamp_height,
-        Mm::from_const(70.0),
-        Deg::from_const(7.0),
-    )
-    .unwrap();
+    let (_, frame) = catalog.frame_size("seven-custom-rev2", "Custom").unwrap();
+    let upper_headset = catalog.upper_headset("generic-upper-6").unwrap().spec();
+    let stem = catalog.stem("stem-market/70x+7").unwrap();
+    let handlebar = catalog.handlebar("persuader").unwrap();
     let stem_f = stem_features(&stem.spec());
 
     let tree = build_bike_tree(
@@ -672,11 +663,11 @@ fn front_cockpit_placement_snapshot() {
             PartLink::new("frame", frame_features(&frame.spec())).unwrap(),
             PartLink::new(
                 "upper_headset",
-                upper_headset_features(&upper_headset, catalog.defaults.max_spacers).unwrap(),
+                upper_headset_features(&upper_headset, Mm::from_const(MAX_SPACERS_MM)).unwrap(),
             )
             .unwrap(),
             PartLink::new("stem", stem_f.clone()).unwrap(),
-            PartLink::new("handlebar", handlebar_features(&session.handlebar.spec())).unwrap(),
+            PartLink::new("handlebar", handlebar_features(&handlebar.spec())).unwrap(),
         ],
         vec![
             Connection::new(
@@ -783,7 +774,7 @@ fn bottom_bracket_feature_view_snapshot() {
 fn eccentric_bottom_bracket_placement_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let catalog = Catalog::load_dir(&workspace_dir.join("data")).unwrap();
-    let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
+    let (_, frame) = catalog.frame_size("seven-custom-rev2", "Custom").unwrap();
     let bb = BottomBracketSpec::eccentric(
         Mm::from_const(8.5),
         Deg::from_const(-180.0),
@@ -850,41 +841,36 @@ fn concentric_bottom_bracket_feature_view_renders_labels() {
     assert!(svg.contains("crank spindle"));
 }
 
-fn fenrir_suspension_bike_parts(
-    catalog: &Catalog,
-    rider_fit: &RiderFit,
-) -> (BikeParts, Option<SagPct>) {
-    let session = rider_fit.resolve_survey_session(catalog).unwrap();
-    let frame = catalog
-        .frame_entry("otso-fenrir-stainless-rear", "L")
+fn fenrir_suspension_bike_parts(catalog: &Catalog) -> (BikeParts, Option<SagPct>) {
+    let (_, frame) = catalog
+        .frame_size("otso-fenrir-stainless-rear", "L")
         .unwrap();
-    let fork = catalog.fork_entry("sid_d1_110_sag15").unwrap();
+    let fork = catalog.fork("rockshox-sid-d1-110").unwrap();
     let post = catalog
         .seatpost("redshift_shockstop_pro_drop_best")
         .unwrap();
-    let stem = catalog
-        .stems
-        .iter()
-        .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
-        .expect("catalog has an 80 mm -6° stem");
-    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
-    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+    let stem = catalog.stem("stem-market/80x-6").unwrap();
+    let lower_cup = catalog.lower_cup("generic-ec44-12").unwrap();
+    let upper_headset = catalog.upper_headset("generic-upper-6").unwrap().spec();
+    let wheel = catalog.wheel("generic-29-372").unwrap().spec();
+    let saddle = catalog.saddle("sqlab_610").unwrap();
+    let handlebar = catalog.handlebar("persuader").unwrap();
 
     (
         BikeParts {
-            frame: frame.frame.spec(),
+            frame: frame.spec(),
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame.default_lower_cup.spec(),
+            lower_cup: lower_cup.spec(),
             upper_headset,
-            fork: fork.fork.spec(),
+            fork: fork.spec(),
             rear_wheel: wheel,
             front_wheel: wheel,
             seatpost: post.spec(),
-            saddle: catalog.saddle.spec(),
+            saddle: saddle.spec(),
             stem: stem.spec(),
-            handlebar: session.handlebar.spec(),
+            handlebar: handlebar.spec(),
         },
-        fork.sag,
+        Some(SagPct::new(15.0).unwrap()),
     )
 }
 
@@ -901,16 +887,16 @@ fn ellipse_normalized_radius(ellipse: TargetEllipse, delta: Vector<World>) -> f6
 
 fn fitted_fenrir_configuration(
     catalog: &Catalog,
-    rider_fit: &RiderFit,
+    session: &ResolvedSurvey,
     assembled: &bike::AssembledBike,
 ) -> Configuration {
-    let session = rider_fit.resolve_survey_session(catalog).unwrap();
+    let saddle = catalog.saddle("sqlab_610").unwrap();
     let goals = FitGoals {
         load_state: LoadState::Dynamic,
         target: session.coupled_anchor,
-        rail_pitch: catalog.defaults.dynamic_rail_pitch,
+        rail_pitch: saddle.spec().rail_pitch_for_top_pitch(Deg::ZERO).unwrap(),
         bar_heading: Heading::new(Deg::ZERO),
-        spacer_step: catalog.defaults.spacer_step,
+        spacer_step: Mm::from_const(SPACER_STEP_MM),
         eccentric_bb_step: None,
     };
     let FitOutcome::Reachable { setups } =
@@ -918,11 +904,10 @@ fn fitted_fenrir_configuration(
     else {
         panic!("expected Fenrir 460mm BRP fit");
     };
+    let oval = default_grip_oval();
     setups
         .iter()
-        .find(|s| {
-            ellipse_normalized_radius(rider_fit.grip_oval, s.measurements.grip_error) <= 1.0 + 1e-9
-        })
+        .find(|s| ellipse_normalized_radius(oval, s.measurements.grip_error) <= 1.0 + 1e-9)
         .unwrap_or(&setups[0])
         .configuration
         .clone()
@@ -932,12 +917,12 @@ fn fitted_fenrir_configuration(
 fn assembled_bike_sketch_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
-    let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
-    let (parts, fork_sag) = fenrir_suspension_bike_parts(&catalog, &rider_fit);
-    let assembled = assemble_bike(&parts, fork_sag, catalog.defaults.max_spacers).unwrap();
+    let (catalog, surveys) = load_data_dir(&data_dir).unwrap();
+    let session = surveys.survey("fenrir-2026-11-30").unwrap();
+    let (parts, fork_sag) = fenrir_suspension_bike_parts(&catalog);
+    let assembled = assemble_bike(&parts, fork_sag, Mm::from_const(MAX_SPACERS_MM)).unwrap();
     let sketches = bike_sketches(&parts).unwrap();
-    let config = fitted_fenrir_configuration(&catalog, &rider_fit, &assembled);
+    let config = fitted_fenrir_configuration(&catalog, session, &assembled);
     let placed = place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
 
     let scene = assembled_view(
@@ -966,7 +951,7 @@ fn subtree_rear_saddle_sketch_snapshot() {
     let post = catalog
         .seatpost("redshift_shockstop_pro_drop_best")
         .unwrap();
-    let saddle = catalog.saddle;
+    let saddle = catalog.saddle("sqlab_610").unwrap();
 
     let tree = build_bike_tree(
         vec![
@@ -1083,12 +1068,12 @@ fn subtree_rear_saddle_sketch_snapshot() {
 fn exploded_bike_sketch_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
-    let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
-    let (parts, fork_sag) = fenrir_suspension_bike_parts(&catalog, &rider_fit);
-    let assembled = assemble_bike(&parts, fork_sag, catalog.defaults.max_spacers).unwrap();
+    let (catalog, surveys) = load_data_dir(&data_dir).unwrap();
+    let session = surveys.survey("fenrir-2026-11-30").unwrap();
+    let (parts, fork_sag) = fenrir_suspension_bike_parts(&catalog);
+    let assembled = assemble_bike(&parts, fork_sag, Mm::from_const(MAX_SPACERS_MM)).unwrap();
     let sketches = bike_sketches(&parts).unwrap();
-    let config = fitted_fenrir_configuration(&catalog, &rider_fit, &assembled);
+    let config = fitted_fenrir_configuration(&catalog, session, &assembled);
     let placed = place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
 
     let scene = exploded_view(
@@ -1115,12 +1100,12 @@ fn exploded_bike_sketch_snapshot() {
 fn static_vs_dynamic_overlay_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
-    let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
-    let (parts, fork_sag) = fenrir_suspension_bike_parts(&catalog, &rider_fit);
-    let assembled = assemble_bike(&parts, fork_sag, catalog.defaults.max_spacers).unwrap();
+    let (catalog, surveys) = load_data_dir(&data_dir).unwrap();
+    let session = surveys.survey("fenrir-2026-11-30").unwrap();
+    let (parts, fork_sag) = fenrir_suspension_bike_parts(&catalog);
+    let assembled = assemble_bike(&parts, fork_sag, Mm::from_const(MAX_SPACERS_MM)).unwrap();
     let sketches = bike_sketches(&parts).unwrap();
-    let config = fitted_fenrir_configuration(&catalog, &rider_fit, &assembled);
+    let config = fitted_fenrir_configuration(&catalog, session, &assembled);
 
     let placed_static = place_on_ground(&assembled.tree, &config, &BikeLoad::Static).unwrap();
     let placed_dynamic =
@@ -1152,38 +1137,40 @@ fn eccentric_bb_range_overlay_snapshot() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
     let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
-    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
-    let frame = catalog.frame_entry("seven-custom-rev2", "Custom").unwrap();
-    let fork = catalog.fork_entry("sid_d1_100_sag15").unwrap();
+    let (_, frame) = catalog.frame_size("seven-custom-rev2", "Custom").unwrap();
+    let fork = catalog.fork("rockshox-sid-d1-100").unwrap();
     let post = catalog.seatpost("redshift_shockstop_pro").unwrap();
-    let stem = catalog
-        .stems
-        .iter()
-        .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
-        .expect("catalog has an 80 mm -6° stem");
-    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
-    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+    let stem = catalog.stem("stem-market/80x-6").unwrap();
+    let lower_cup = catalog.lower_cup("generic-ec44-12").unwrap();
+    let upper_headset = catalog.upper_headset("generic-upper-6").unwrap().spec();
+    let wheel = catalog.wheel("generic-29-372").unwrap().spec();
+    let saddle = catalog.saddle("sqlab_610").unwrap();
+    let handlebar = catalog.handlebar("persuader").unwrap();
 
     let parts = BikeParts {
-        frame: frame.frame.spec(),
+        frame: frame.spec(),
         bottom_bracket: BottomBracketSpec::eccentric(
             Mm::from_const(8.5),
             Deg::from_const(-90.0),
             Deg::from_const(90.0),
         )
         .unwrap(),
-        lower_cup: frame.default_lower_cup.spec(),
+        lower_cup: lower_cup.spec(),
         upper_headset,
-        fork: fork.fork.spec(),
+        fork: fork.spec(),
         rear_wheel: wheel,
         front_wheel: wheel,
         seatpost: post.spec(),
-        saddle: catalog.saddle.spec(),
+        saddle: saddle.spec(),
         stem: stem.spec(),
-        handlebar: session.handlebar.spec(),
+        handlebar: handlebar.spec(),
     };
-    let assembled = assemble_bike(&parts, fork.sag, catalog.defaults.max_spacers).unwrap();
+    let assembled = assemble_bike(
+        &parts,
+        Some(SagPct::new(15.0).unwrap()),
+        Mm::from_const(MAX_SPACERS_MM),
+    )
+    .unwrap();
     let sketches = bike_sketches(&parts).unwrap();
 
     let mut config_entries = Vec::new();
@@ -1227,18 +1214,23 @@ fn eccentric_bb_range_overlay_snapshot() {
 fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
-    let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
-    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
+    let (catalog, surveys) = load_data_dir(&data_dir).unwrap();
+    let session = surveys.survey("fenrir-2026-11-30").unwrap();
     let stock_post = catalog.seatpost("redshift_shockstop_pro").unwrap();
-    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
-    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+    let lower_cup = catalog.lower_cup("generic-ec44-12").unwrap().spec();
+    let upper_headset = catalog.upper_headset("generic-upper-6").unwrap().spec();
+    let wheel = catalog.wheel("generic-29-372").unwrap().spec();
+    let saddle = catalog.saddle("sqlab_610").unwrap().spec();
+    let handlebar = catalog.handlebar("persuader").unwrap().spec();
+    let dynamic_rail_pitch = saddle.rail_pitch_for_top_pitch(Deg::ZERO).unwrap();
+    let max_spacers = Mm::from_const(MAX_SPACERS_MM);
+    let spacer_step = Mm::from_const(SPACER_STEP_MM);
+    let grip_oval = default_grip_oval();
 
-    let (fenrir_parts, fenrir_sag) = fenrir_suspension_bike_parts(&catalog, &rider_fit);
-    let fenrir_assembled =
-        assemble_bike(&fenrir_parts, fenrir_sag, catalog.defaults.max_spacers).unwrap();
+    let (fenrir_parts, fenrir_sag) = fenrir_suspension_bike_parts(&catalog);
+    let fenrir_assembled = assemble_bike(&fenrir_parts, fenrir_sag, max_spacers).unwrap();
     let fenrir_sketches = bike_sketches(&fenrir_parts).unwrap();
-    let fenrir_cfg = fitted_fenrir_configuration(&catalog, &rider_fit, &fenrir_assembled);
+    let fenrir_cfg = fitted_fenrir_configuration(&catalog, session, &fenrir_assembled);
     let fenrir_placed = place_on_ground(
         &fenrir_assembled.tree,
         &fenrir_cfg,
@@ -1248,32 +1240,33 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
     let fenrir_brp = BrpParallelogram::from_tree(
         &fenrir_assembled.tree,
         &fenrir_assembled.dynamic_load,
-        catalog.defaults.dynamic_rail_pitch,
+        dynamic_rail_pitch,
         None,
     )
     .unwrap();
 
-    let krampus_frame = catalog.frame_entry("surly-krampus", "XL").unwrap();
-    let krampus_fork = catalog.fork_entry("sid_d1_110_sag20").unwrap();
-    let mut krampus_trees = Vec::with_capacity(catalog.stems.len());
+    let (_, krampus_frame) = catalog.frame_size("surly-krampus", "XL").unwrap();
+    let krampus_fork = catalog.fork("rockshox-sid-d1-110").unwrap();
+    let krampus_sag = Some(SagPct::new(20.0).unwrap());
+    let mut krampus_trees = Vec::with_capacity(catalog.stems().len());
     let mut krampus_load = None;
-    for stem in &catalog.stems {
+    for stem in catalog.stems() {
         let assembled = assemble_bike(
             &BikeParts {
-                frame: krampus_frame.frame.spec(),
+                frame: krampus_frame.spec(),
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: krampus_frame.default_lower_cup.spec(),
+                lower_cup,
                 upper_headset,
-                fork: krampus_fork.fork.spec(),
+                fork: krampus_fork.spec(),
                 rear_wheel: wheel,
                 front_wheel: wheel,
                 seatpost: stock_post.spec(),
-                saddle: catalog.saddle.spec(),
+                saddle,
                 stem: stem.spec(),
-                handlebar: session.handlebar.spec(),
+                handlebar,
             },
-            krampus_fork.sag,
-            catalog.defaults.max_spacers,
+            krampus_sag,
+            max_spacers,
         )
         .unwrap();
         if krampus_load.is_none() {
@@ -1282,48 +1275,43 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
         krampus_trees.push(assembled.tree);
     }
     let krampus_load = krampus_load.unwrap();
-    let krampus_brp = BrpParallelogram::from_tree(
-        &krampus_trees[0],
-        &krampus_load,
-        catalog.defaults.dynamic_rail_pitch,
-        None,
-    )
-    .unwrap();
+    let krampus_brp =
+        BrpParallelogram::from_tree(&krampus_trees[0], &krampus_load, dynamic_rail_pitch, None)
+            .unwrap();
     let krampus_cockpit = CockpitReach::from_trees(
         &krampus_trees,
         &krampus_load,
         Heading::new(Deg::ZERO),
         None,
-        catalog.defaults.spacer_step,
+        spacer_step,
     )
     .unwrap();
     let goals = FitGoals {
         load_state: LoadState::Dynamic,
         target: session.coupled_anchor,
-        rail_pitch: catalog.defaults.dynamic_rail_pitch,
+        rail_pitch: dynamic_rail_pitch,
         bar_heading: Heading::new(Deg::ZERO),
-        spacer_step: catalog.defaults.spacer_step,
+        spacer_step,
         eccentric_bb_step: None,
     };
     let (krampus_parts, krampus_assembled, krampus_setup) = catalog
-        .stems
+        .stems()
         .iter()
         .filter_map(|stem| {
             let parts = BikeParts {
-                frame: krampus_frame.frame.spec(),
+                frame: krampus_frame.spec(),
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: krampus_frame.default_lower_cup.spec(),
+                lower_cup,
                 upper_headset,
-                fork: krampus_fork.fork.spec(),
+                fork: krampus_fork.spec(),
                 rear_wheel: wheel,
                 front_wheel: wheel,
                 seatpost: stock_post.spec(),
-                saddle: catalog.saddle.spec(),
+                saddle,
                 stem: stem.spec(),
-                handlebar: session.handlebar.spec(),
+                handlebar,
             };
-            let assembled =
-                assemble_bike(&parts, krampus_fork.sag, catalog.defaults.max_spacers).unwrap();
+            let assembled = assemble_bike(&parts, krampus_sag, max_spacers).unwrap();
             let FitOutcome::Reachable { setups } =
                 fit(&assembled.tree, &assembled.dynamic_load, &goals).unwrap()
             else {
@@ -1332,21 +1320,18 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
             let best = setups
                 .into_iter()
                 .filter(|s| {
-                    ellipse_normalized_radius(rider_fit.grip_oval, s.measurements.grip_error)
-                        <= 1.0 + 1e-9
+                    ellipse_normalized_radius(grip_oval, s.measurements.grip_error) <= 1.0 + 1e-9
                 })
                 .min_by(|a, b| {
-                    ellipse_normalized_radius(rider_fit.grip_oval, a.measurements.grip_error)
-                        .total_cmp(&ellipse_normalized_radius(
-                            rider_fit.grip_oval,
-                            b.measurements.grip_error,
-                        ))
+                    ellipse_normalized_radius(grip_oval, a.measurements.grip_error).total_cmp(
+                        &ellipse_normalized_radius(grip_oval, b.measurements.grip_error),
+                    )
                 })?;
             Some((parts, assembled, best))
         })
         .min_by(|(_, _, a), (_, _, b)| {
-            ellipse_normalized_radius(rider_fit.grip_oval, a.measurements.grip_error).total_cmp(
-                &ellipse_normalized_radius(rider_fit.grip_oval, b.measurements.grip_error),
+            ellipse_normalized_radius(grip_oval, a.measurements.grip_error).total_cmp(
+                &ellipse_normalized_radius(grip_oval, b.measurements.grip_error),
             )
         })
         .expect("expected at least one Krampus stem to reach anchor");
@@ -1361,7 +1346,7 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
     let target = FitTargetOverlay {
         brp_offset: session.coupled_anchor.brp_offset(),
         grip_offset: session.coupled_anchor.grip_offset(),
-        grip_ellipse: Some(rider_fit.grip_oval),
+        grip_ellipse: Some(grip_oval),
         show_brp_arc: true,
     };
 

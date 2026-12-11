@@ -13,10 +13,9 @@ use bike::{
     CockpitReach, Configuration, Deg, FeatureKind, FeatureName, FitGoals, FitTarget, Fork,
     GroundPlacement, HandRelation, Heading, IncompatibleParts, JointValue, KinematicsError,
     LoadState, LowerBore, LowerCup, LowerCupStandard, Mm, PlacedPoint, Point, SagPct, Steerer,
-    StemSpec, Tree, UpperHeadsetSpec, WheelSpec, World, assemble_bike, check_shis, fit_frame,
-    handling_metrics, place_on_ground,
+    StemSpec, Tree, World, assemble_bike, check_shis, fit_frame, handling_metrics, place_on_ground,
 };
-use data::{Catalog, RiderFit};
+use data::{Catalog, load_data_dir};
 
 #[derive(Debug, Deserialize)]
 struct OracleRoot {
@@ -358,39 +357,51 @@ fn solve_clamped_configuration(
     .unwrap()
 }
 
+fn legacy_oracle_fork(legacy_id: &str) -> (&str, Option<SagPct>) {
+    match legacy_id {
+        "sid_d1_110_sag15" => ("rockshox-sid-d1-110", Some(SagPct::new(15.0).unwrap())),
+        "sid_d1_110_sag20" => ("rockshox-sid-d1-110", Some(SagPct::new(20.0).unwrap())),
+        "sid_d1_100_sag15" => ("rockshox-sid-d1-100", Some(SagPct::new(15.0).unwrap())),
+        other => (other, None),
+    }
+}
+
 fn build_cockpit_options(
     catalog: &Catalog,
     frame_id: &str,
     size: &str,
     fork_id: &str,
+    fork_sag: Option<SagPct>,
     post: bike::Seatpost,
     handlebar: bike::Handlebar,
 ) -> Vec<CockpitOption> {
-    let frame_entry = catalog.frame_entry(frame_id, size).unwrap();
-    let fork_entry = catalog.fork_entry(fork_id).unwrap();
-    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
-    let max_spacers = catalog.defaults.max_spacers;
-    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+    let (_, frame_size) = catalog.frame_size(frame_id, size).unwrap();
+    let lower_cup = catalog.lower_cup("generic-ec44-12").unwrap().spec();
+    let upper_headset = catalog.upper_headset("generic-upper-6").unwrap().spec();
+    let max_spacers = Mm::from_const(30.0);
+    let wheel = catalog.wheel("generic-29-372").unwrap().spec();
+    let fork = catalog.fork(fork_id).unwrap();
+    let saddle = catalog.saddle("sqlab_610").unwrap();
 
     catalog
-        .stems
+        .stems()
         .iter()
         .map(|stem| {
             CockpitOption::assemble(
                 &BikeParts {
-                    frame: frame_entry.frame.spec(),
+                    frame: frame_size.spec(),
                     bottom_bracket: BottomBracketSpec::concentric(),
-                    lower_cup: frame_entry.default_lower_cup.spec(),
+                    lower_cup,
                     upper_headset,
-                    fork: fork_entry.fork.spec(),
+                    fork: fork.spec(),
                     rear_wheel: wheel,
                     front_wheel: wheel,
                     seatpost: post.spec(),
-                    saddle: catalog.saddle.spec(),
+                    saddle: saddle.spec(),
                     stem: stem.spec(),
                     handlebar: handlebar.spec(),
                 },
-                fork_entry.sag,
+                fork_sag,
                 max_spacers,
             )
             .unwrap()
@@ -402,12 +413,16 @@ fn build_cockpit_options(
 fn v1_oracle_parity() {
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data_dir = workspace_dir.join("data");
-    let catalog = Catalog::load_dir(&data_dir).expect("load catalog TOML");
-    let rider_fit =
-        RiderFit::load_file(&data_dir.join("rider_fit.toml")).expect("load rider_fit TOML");
-    let session = rider_fit
-        .resolve_survey_session(&catalog)
-        .expect("resolve survey session");
+    let (catalog, surveys) = load_data_dir(&data_dir).expect("load catalog and surveys TOML");
+    let session = surveys
+        .survey("fenrir-2026-11-30")
+        .expect("lookup fenrir survey");
+    let handlebar = catalog.handlebar("persuader").unwrap().handlebar;
+    let saddle = catalog.saddle("sqlab_610").unwrap().saddle;
+    let dynamic_rail_pitch = saddle.spec().rail_pitch_for_top_pitch(Deg::ZERO).unwrap();
+    let spacer_step = Mm::from_const(1.0);
+    let max_spacers = Mm::from_const(30.0);
+    let stem_clamp_height = Mm::from_const(40.0);
 
     let oracle_raw =
         std::fs::read_to_string(workspace_dir.join("tests/oracle.json")).expect("read oracle.json");
@@ -503,11 +518,7 @@ fn v1_oracle_parity() {
         fs.default_grip_rounded.y,
     );
 
-    let trial_455 = rider_fit
-        .trials
-        .iter()
-        .find(|t| t.label == "455mm")
-        .unwrap();
+    let trial_455 = session.trial("455mm").unwrap();
     let shifted_455 = session
         .coupled_anchor
         .shift_brp_angle(trial_455.brp_angle_delta);
@@ -519,35 +530,36 @@ fn v1_oracle_parity() {
 
     // 2. Forward placement parity across all 4 builds (Static & Dynamic)
     assert_eq!(oracle.forward_builds.len(), 4);
-    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
-    let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
+    let lower_cup = catalog.lower_cup("generic-ec44-12").unwrap().spec();
+    let upper_headset = catalog.upper_headset("generic-upper-6").unwrap().spec();
+    let wheel = catalog.wheel("generic-29-372").unwrap().spec();
     for ob in &oracle.forward_builds {
-        let frame_entry = catalog.frame_entry(&ob.frame_id, &ob.size).unwrap();
-        let fork_entry = catalog.fork_entry(&ob.fork_id).unwrap();
-        let fork = fork_entry.fork;
-        let post = catalog.seatpost(&ob.post_id).unwrap();
+        let (_, frame_size) = catalog.frame_size(&ob.frame_id, &ob.size).unwrap();
+        let (fork_id, fork_sag) = legacy_oracle_fork(&ob.fork_id);
+        let fork = catalog.fork(fork_id).unwrap().fork;
+        let post = catalog.seatpost(&ob.post_id).unwrap().seatpost;
         let stem = StemSpec::new(
-            catalog.defaults.stem_clamp_height,
+            stem_clamp_height,
             Mm::try_new(ob.stem_length_mm).unwrap(),
             Deg::try_new(ob.stem_angle_deg).unwrap(),
         )
         .unwrap();
         let assembled = assemble_bike(
             &BikeParts {
-                frame: frame_entry.frame.spec(),
+                frame: frame_size.spec(),
                 bottom_bracket: BottomBracketSpec::concentric(),
-                lower_cup: frame_entry.default_lower_cup.spec(),
+                lower_cup,
                 upper_headset,
                 fork: fork.spec(),
                 rear_wheel: wheel,
                 front_wheel: wheel,
                 seatpost: post.spec(),
-                saddle: catalog.saddle.spec(),
+                saddle: saddle.spec(),
                 stem,
-                handlebar: session.handlebar.spec(),
+                handlebar: handlebar.spec(),
             },
-            fork_entry.sag,
-            catalog.defaults.max_spacers,
+            fork_sag,
+            max_spacers,
         )
         .unwrap();
         // v1 measured rail_offset positive-rearward; v2 measures it positive-forward along +X.
@@ -557,7 +569,7 @@ fn v1_oracle_parity() {
             Mm::try_new(ob.insertion_mm).unwrap(),
             Mm::try_new(-ob.rail_offset_mm).unwrap(),
             Mm::try_new(ob.spacers_mm).unwrap(),
-            catalog.defaults.dynamic_rail_pitch,
+            dynamic_rail_pitch,
         );
         let static_placed = place_on_ground(&assembled.tree, &cfg, &BikeLoad::Static).unwrap();
         let dynamic_placed =
@@ -606,18 +618,24 @@ fn v1_oracle_parity() {
         } => (distance, elevation_angle),
         _ => unreachable!(),
     };
-    let stock_post = catalog.seatpost("redshift_shockstop_pro").unwrap();
-    let grip_oval = GripOval::from(rider_fit.grip_oval);
+    let stock_post = catalog.seatpost("redshift_shockstop_pro").unwrap().seatpost;
+    let grip_oval = GripOval {
+        semi_minor: Mm::from_const(10.0),
+        semi_major: Mm::from_const(20.0),
+        major_axis_heading: Heading::new(Deg::from_const(60.0)),
+    };
 
     for row in &oracle.coverage_snapshots {
         let label = format!("{} {} {}", row.frame_id, row.size, row.fork_id);
+        let (fork_id, fork_sag) = legacy_oracle_fork(&row.fork_id);
         let options = build_cockpit_options(
             &catalog,
             &row.frame_id,
             &row.size,
-            &row.fork_id,
+            fork_id,
+            fork_sag,
             stock_post,
-            session.handlebar,
+            handlebar,
         );
         let dynamic_load = options[0].dynamic_load();
         let trees: Vec<Tree<FeatureKind>> = options.iter().map(|opt| opt.tree().clone()).collect();
@@ -627,7 +645,7 @@ fn v1_oracle_parity() {
             trees[0].slide_limits("seat_insertion").unwrap().0,
             Mm::ZERO,
             Mm::ZERO,
-            catalog.defaults.dynamic_rail_pitch,
+            dynamic_rail_pitch,
         );
         let dyn_placed = place_on_ground(&trees[0], &first_cfg, dynamic_load).unwrap();
         let metrics = handling_metrics(&dyn_placed).unwrap();
@@ -652,19 +670,14 @@ fn v1_oracle_parity() {
             row.handling.wheelbase_mm,
         );
 
-        let brp_para = BrpParallelogram::from_tree(
-            &trees[0],
-            dynamic_load,
-            catalog.defaults.dynamic_rail_pitch,
-            None,
-        )
-        .unwrap();
+        let brp_para =
+            BrpParallelogram::from_tree(&trees[0], dynamic_load, dynamic_rail_pitch, None).unwrap();
         let cockpit = CockpitReach::from_trees(
             &trees,
             dynamic_load,
             Heading::new(Deg::ZERO),
             None,
-            catalog.defaults.spacer_step,
+            spacer_step,
         )
         .unwrap();
 
@@ -697,9 +710,9 @@ fn v1_oracle_parity() {
                     let goals = FitGoals {
                         load_state: LoadState::Dynamic,
                         target: shifted,
-                        rail_pitch: catalog.defaults.dynamic_rail_pitch,
+                        rail_pitch: dynamic_rail_pitch,
                         bar_heading: Heading::new(Deg::ZERO),
-                        spacer_step: catalog.defaults.spacer_step,
+                        spacer_step,
                         eccentric_bb_step: None,
                     };
                     match evaluate_cockpit_options(&options, &goals, &grip_oval).unwrap() {
@@ -753,9 +766,9 @@ fn v1_oracle_parity() {
     let make_goals = |target: FitTarget| FitGoals {
         load_state: LoadState::Dynamic,
         target,
-        rail_pitch: catalog.defaults.dynamic_rail_pitch,
+        rail_pitch: dynamic_rail_pitch,
         bar_heading: Heading::new(Deg::ZERO),
-        spacer_step: catalog.defaults.spacer_step,
+        spacer_step,
         eccentric_bb_step: None,
     };
 
@@ -764,9 +777,10 @@ fn v1_oracle_parity() {
         &catalog,
         "surly-krampus",
         "XL",
-        "sid_d1_110_sag20",
+        "rockshox-sid-d1-110",
+        Some(SagPct::new(20.0).unwrap()),
         stock_post,
-        session.handlebar,
+        handlebar,
     );
     match evaluate_cockpit_options(&krampus_opts, &make_goals(nominal_target), &grip_oval).unwrap()
     {
@@ -799,9 +813,10 @@ fn v1_oracle_parity() {
         &catalog,
         "seven-custom-rev2",
         "Custom",
-        "sid_d1_100_sag15",
+        "rockshox-sid-d1-100",
+        Some(SagPct::new(15.0).unwrap()),
         stock_post,
-        session.handlebar,
+        handlebar,
     );
     match evaluate_cockpit_options(&rev2_opts, &make_goals(nominal_target), &grip_oval).unwrap() {
         CockpitFitFamily::RearLimit { angle_miss, .. } => {
@@ -873,12 +888,10 @@ fn domain_validation_rejects_invalid_combinations() {
     // Bounds error check on tree placement
     let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let catalog = Catalog::load_dir(&data_dir).unwrap();
-    let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
-    let session = rider_fit.resolve_survey_session(&catalog).unwrap();
-    let frame_entry = catalog
-        .frame_entry("otso-fenrir-stainless-rear", "L")
+    let (_, frame_size) = catalog
+        .frame_size("otso-fenrir-stainless-rear", "L")
         .unwrap();
-    let fork = catalog.fork_entry("sid_d1_110_sag15").unwrap();
+    let fork = catalog.fork("rockshox-sid-d1-110").unwrap();
     let post = catalog.seatpost("redshift_shockstop_pro").unwrap();
     let stem = StemSpec::new(
         Mm::from_const(40.0),
@@ -888,20 +901,20 @@ fn domain_validation_rejects_invalid_combinations() {
     .unwrap();
     let assembled = assemble_bike(
         &BikeParts {
-            frame: frame_entry.frame.spec(),
+            frame: frame_size.spec(),
             bottom_bracket: BottomBracketSpec::concentric(),
-            lower_cup: frame_entry.default_lower_cup.spec(),
-            upper_headset: UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap(),
-            fork: fork.fork.spec(),
-            rear_wheel: WheelSpec::new(catalog.defaults.wheel_radius).unwrap(),
-            front_wheel: WheelSpec::new(catalog.defaults.wheel_radius).unwrap(),
+            lower_cup: catalog.lower_cup("generic-ec44-12").unwrap().spec(),
+            upper_headset: catalog.upper_headset("generic-upper-6").unwrap().spec(),
+            fork: fork.spec(),
+            rear_wheel: catalog.wheel("generic-29-372").unwrap().spec(),
+            front_wheel: catalog.wheel("generic-29-372").unwrap().spec(),
             seatpost: post.spec(),
-            saddle: catalog.saddle.spec(),
+            saddle: catalog.saddle("sqlab_610").unwrap().spec(),
             stem,
-            handlebar: session.handlebar.spec(),
+            handlebar: catalog.handlebar("persuader").unwrap().spec(),
         },
-        fork.sag,
-        catalog.defaults.max_spacers,
+        Some(SagPct::new(15.0).unwrap()),
+        Mm::from_const(30.0),
     )
     .unwrap();
 
