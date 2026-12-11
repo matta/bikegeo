@@ -1,6 +1,6 @@
 # Agent Instructions & Verification Loop
 
-This repository is a zero-dependency **Go** command-line application (`bikegeo`).
+This repository holds `bikegeo`: the zero-dependency **Go** reference application (`v1`, at the repository root) and the **Rust** `v2/` workspace.
 
 ## Python
 
@@ -48,7 +48,7 @@ These rules say where this project's types, interfaces, and encapsulation depart
 
 - **No inputs that must secretly agree:** make illegal combinations unrepresentable rather than accepting separable inputs, such as tags, coordinates, configurations, or origins, that must agree.
 - **Minimal boundary types:** pass and store only the fields a boundary actually uses; if consumers ignore a field or callers or tests must fabricate dummy values to construct a type, split that field out. Name shared value types for what they mean to consumers rather than one producer's provenance, and re-check the name whenever reuse widens.
-- **Preserve downgraded guarantees:** when replacing a compile-time constraint with a runtime check or broader type, keep rejection at every boundary that relied on it and add a negative test proving each still fails.
+- **Preserve downgraded guarantees:** when replacing a compile-time constraint with a runtime check or broader type, keep rejection at every boundary that relied on it and add a negative test proving each still fails for the intended reason (asserting the error variant, code, or offending field—never bare failure alone).
 - **Validate the full exposed domain:** enforce invariants across the entire range an API exposes, including extremes and degenerate inputs, not just nominal cases.
 - **Fail closed in tests and oracles:** verification checks and external oracles must fail when expected cases are missing, empty, or skipped rather than passing vacuously.
 
@@ -73,28 +73,29 @@ Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGE
 
 ## Architecture
 
-- **Zero runtime dependencies:** the binary uses only the standard library; `goquery` is for tests only. `make boundary` enforces it.
-- **Web:** server-rendered HTML and SVG with no JavaScript, framework, build step, or cookies. All state lives in the URL query: plain `GET` forms, with controls filled from the parsed query.
+- **Zero runtime dependencies (v1):** the Go binary uses only the standard library; `goquery` is for tests only. `make boundary` enforces it.
+- **Web (v1):** server-rendered HTML and SVG with no JavaScript, framework, build step, or cookies. All state lives in the URL query: plain `GET` forms, with controls filled from the parsed query.
 - **CLI:** the web is for people and the CLI is for agents. `bikegeo compare` and `bikegeo bike` take the same URL query as the web pages, parsed by `internal/query`, and print JSON. The CLI's query and result paths never go through `internal/web`.
 - **No mutable global state in the calculation core:** `pose`, `bounds`, `parts`, `assembly`, `scoring`, and `compare` hold no package state that changes after initialization. Register coordinate systems only in package-level `var` declarations.
 - **Planar geometry goes through `pose`:** use its operations instead of angle arithmetic or raw trig. Its package doc explains how.
-- **Data is Go values:** catalog and measurement data live in Go and are checked by their packages' tests. There are no data or persistence files.
-- **Terminology:** "catalog" names only the `internal/catalog` data layer, and "option" names a discrete part choice offered to fitting.
+- **Data is Go values (v1):** v1 catalog and measurement data live in Go and are checked by their packages' tests, with no data or persistence files.
+- **Terminology:** "catalog" names only the catalog data layer, and "option" names a discrete part choice offered to fitting.
 - **BRP height:** new code and designs say "BRP height" for the BB-to-BRP distance. In the bicycle industry, "saddle height" usually means BB to the saddle top along the seat tube, a different length.
 - **Angle conventions:** angles run counter-clockwise from +X (forward) with +Y up, so a positive turn about BB moves BRP rearward and lower. A quantity named for a frame chart angle, such as the seat tube or head tube angle, instead follows the bicycle industry's geometry-chart convention, measured from horizontal, so it reads like the published charts it is compared with.
 - **Load states:** say "static" and "dynamic", as `bounds.LoadState` defines them, not "riding", "ridden", "loaded", "sagged", or "unsagged". Fit positions such as BRP and HandGrip compare across bikes only in the dynamic state.
 - **Model layers (v2):** "layer 1" is parametric definition (parameters to part features), "layer 2" splits into the domain-agnostic `kinematics` crate (planar geometry, links, joints, forward kinematics, with zero bicycle dependencies) and the bike-domain assembly, fit, and reach layer above it in `bikegeo-core` alongside layer 1, and "layer 3" is analysis and optimization. [docs/V2_CHARTER.md](docs/V2_CHARTER.md) section 6 defines them. Layer 2 computes facts and never chooses: any "best", tie-break, default pick, or score is a layer-3 preference the user sets and can see.
 
-## Query Keys
+## Queries and Readouts
 
-- **One role per key:** every URL query key plays exactly one role, stated in one sentence; a key that needs two roles is a design flaw, so split it. Like SQL's clauses, the roles apply in a fixed order, so their interactions follow without special cases:
+- **One role per key:** every query key plays exactly one role, stated in one sentence; a key that needs two roles is a design flaw, so split it. Like SQL's clauses, the roles apply in a fixed order, so their interactions follow without special cases:
   - **Rows:** the candidates the catalog offers; no key selects them.
   - **Filter:** removes rows. Different filter keys combine with AND, and repeats of one key with OR.
   - **Setting:** changes how every row is computed.
   - **Reference:** adds figures measured against it, and never adds, removes, or reorders a row.
   - **Order:** sorts the rows.
   - **Limit:** cuts the sorted rows.
-- **Key and field word order:** a query key is its role prefix (such as `anchor_` or `mark_`), then the quantity, with no unit. A readout field is the quantity, then its unit.
+  Clauses stay independent: narrowing a filter makes an inapplicable setting unused rather than an error, and `Filter` always runs across all candidate setups before `Order` or `Limit` cuts any.
+- **Key and field word order:** a flat URL query key is its role prefix (such as `anchor_` or `mark_`), then the quantity, with no unit; structured JSON fields (both inputs and readouts) and readout fields are the quantity, then its unit.
 - **Relative positions say `delta`:** a key or field that locates a position relative to a reference in the query contains `delta`; an absolute one never does. A difference between two figures, such as a miss, is not a position and doesn't.
 - **Report what the query specifies:** every reported figure holds for the build as the query specifies it. A figure that assumes a different part or setting belongs to a second query, not a field.
 - **No nulls in readouts:** when a figure's presence depends on the computed result, model the alternatives as an object whose `status` names its case and that carries only that case's fields. Fields present only because of a query key need no `status`.
@@ -102,9 +103,9 @@ Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGE
 
 ## One-off investigations
 
-When no existing test or program feature answers a question about geometry, a frame chart, or fitting, compute the answer with the real code, usually through a temporary Go test in the package that owns the data. Never restate its formulas, in any language.
+When no existing test or program feature answers a question about geometry, a frame chart, or fitting, compute the answer with the real code, usually through a temporary test in the package or crate that owns the data. Never restate its formulas, in any language.
 
-- Name the file `scratch_<topic>_test.go` and its tests `TestScratch…`; the file pattern is gitignored.
+- In Go, name the file `scratch_<topic>_test.go` and its tests `TestScratch…`; the file pattern is gitignored.
 - Delete the file when you're done.
 - If you write the same scratch helper twice, propose promoting it into a shared test helper.
 - For a frame chart question, start from [internal/catalog/basis_search_test.go](internal/catalog/basis_search_test.go).
@@ -126,3 +127,14 @@ Lead any readout of figures with its conclusion in plain English, and say what e
 Put Markdown files in `docs/` (or a Rust crate's `docs/`), except files like `AGENTS.md` and `README.md`.
 
 Use bullet lists (`- **Label:** ...`), never Markdown tables, in checked-in Markdown files: Matt reads repository docs and diffs as raw text. Markdown tables are fine in chat replies and rendered artifacts.
+
+## Provisionally Approved Rules
+
+- **Parse at the boundary; strict inputs, tolerant readers:** decode external inputs once at the boundary into validated domain types, rejecting unknown input fields so caller typos never silently drop; keep untyped wire representations out of evaluation logic, and keep consumers tolerant of additive output fields.
+- **Keep domain math and selection rules out of clients and views:** clients, notebooks, CLI wrappers, and UI views compose requests and render results without re-implementing geometry, conversions, filtering, or tie-breaking; when a consumer needs a derived figure or visual scene, compute and export it from the engine as data.
+- **Distinguish bad inputs, incompatible options, and domain misses:** separate invalid inputs (fail with a structured error), incompatible combinations (exclude from valid builds, but report the mismatch explicitly), and domain misses such as an unreachable target (return as normal, inspectable result variants, never errors or silent drops).
+- **Separate physical facts, assumptions, and user settings:** part specs hold only physical facts; keep provenance out of core calculation types, never hide domain assumptions in code fallbacks or file comments where outputs cannot surface them, and pass scenario or policy choices explicitly as query settings.
+- **Round-trip every emitted ID and build:** every entity ID or build emitted in a result must be accepted by the corresponding lookup and single-item evaluation endpoints—regardless of whether it was stored or generated—and reproduce the exact figures the row reported.
+- **Bound search work and use total sort keys:** bound step sizes and candidate fan-out on search queries so requests cannot trigger unbounded combinatorial work, and terminate every sort in a total deterministic identity key across all varying inputs.
+- **Prefer established paradigms, and check each convention's premise:** prefer established engineering paradigms (parametric CAD, kinematic trees, relational query clauses, standard schemas) over bespoke designs so their vocabulary, checklists, and external tools apply—and check the premise of each borrowed convention before importing habits (such as single-solution inverse kinematics or two-valued `NOT` over missing fields) that don't fit the problem.
+- **Guard negation over absent or variant-specific fields:** in predicates over optional or variant-specific fields, negating a value comparison must not match records where the field is absent; test presence or variant status explicitly.
