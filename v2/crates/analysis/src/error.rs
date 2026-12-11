@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use bike::{BikeError, IncompatibleParts};
+use bike::{BikeError, IncompatibleParts, KinematicsError};
 use data::DataError;
 use thiserror::Error;
 
@@ -60,5 +60,11 @@ pub(crate) fn from_data_lookup(err: DataError) -> AnalysisError {
     match err {
         DataError::Schema(message) => AnalysisError::Validation(message),
         other => AnalysisError::Data(other),
+    }
+}
+
+impl From<KinematicsError> for AnalysisError {
+    fn from(err: KinematicsError) -> Self {
+        Self::Bike(BikeError::from(err))
     }
 }
