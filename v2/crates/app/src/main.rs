@@ -608,8 +608,8 @@ fn next_arg(args: &[String], idx: &mut usize, flag: &str) -> Result<String, Stri
 
 fn usage() -> &'static str {
     "Usage:
-  bikegeo-cli evaluate [--data-dir <dir>] [--hands coupled|fixed]
-  bikegeo-cli render [--data-dir <dir>] [--hands coupled|fixed] [--trial <label>] [--out-dir <dir>]"
+  bikegeo evaluate [--data-dir <dir>] [--hands coupled|fixed]
+  bikegeo render [--data-dir <dir>] [--hands coupled|fixed] [--trial <label>] [--out-dir <dir>]"
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
