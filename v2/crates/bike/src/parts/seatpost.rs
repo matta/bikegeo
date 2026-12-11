@@ -146,6 +146,22 @@ impl SeatpostSpec {
     pub fn sag_distance(&self) -> Option<Mm> {
         self.sag.map(|s| linkage_deflection(s).0)
     }
+
+    /// Setback in the dynamic (seated) state (`setback` for rigid posts, `setback + sag.rearward`
+    /// for linkage posts).
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "setback + sag.rearward finiteness is validated in SeatpostSpec::new"
+    )]
+    pub fn dynamic_setback(&self) -> Mm {
+        match self.sag {
+            None => self.setback,
+            Some(sag) => self
+                .setback
+                .checked_add(sag.rearward)
+                .expect("validated dynamic setback is finite"),
+        }
+    }
 }
 
 fn linkage_deflection(sag: SeatpostSag) -> (Mm, Heading<PartLocal>) {
@@ -503,6 +519,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rigid.spec().sag_distance(), None);
+        assert_eq!(rigid.spec().dynamic_setback(), Mm::ZERO);
+        assert_eq!(spec.dynamic_setback(), Mm::from_const(12.5));
     }
 
     #[test]

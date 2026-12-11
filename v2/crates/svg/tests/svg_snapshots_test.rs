@@ -3,11 +3,11 @@
 use std::path::Path;
 
 use bike::{
-    BikeLoad, BikeOverlayEntry, BikeParts, BrpParallelogram, CockpitReach, ExplodeOptions,
-    FeatureName, FitGoals, FitOutcome, FitTargetOverlay, LayerStyle, LoadState, OverlayAlignment,
-    Point, TargetEllipse, Vector, World, assemble_bike, assembled_view, bike_sketches,
-    compare_bikes_view, eccentric_bb_range_overlay, exploded_view, fit, static_dynamic_overlay,
-    subtree_view,
+    BikeLoad, BikeParts, BrpParallelogram, CockpitReach, ComparisonOverlay,
+    DynamicBikeOverlayEntry, ExplodeOptions, FeatureName, FitGoals, FitOutcome, FitTargetOverlay,
+    LayerStyle, LoadState, OverlayAlignment, Point, TargetEllipse, Vector, ViewRegion, World,
+    assemble_bike, assembled_view, bike_sketches, compare_bikes_view, eccentric_bb_range_overlay,
+    exploded_view, fit, static_dynamic_overlay, subtree_view,
 };
 use bike::{
     BottomBracketSetting, FitEnvelopeOverlay, ForkReference, FrameEnvelope, SagCurve,
@@ -1369,25 +1369,28 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
         "Fenrir L vs. Krampus XL",
         "Dynamic · BB spindle aligned",
         OverlayAlignment::BottomBracketSpindle,
-        &[
-            BikeOverlayEntry {
-                label: "Otso Fenrir L".into(),
-                placement: &fenrir_placed,
-                sketches: &fenrir_sketches,
-                style: LayerStyle::solid(0),
-                brp_reach: Some(&fenrir_brp),
-                cockpit_reach: None,
-            },
-            BikeOverlayEntry {
-                label: "Surly Krampus XL".into(),
-                placement: &krampus_placed,
-                sketches: &krampus_sketches,
-                style: LayerStyle::solid(1),
-                brp_reach: Some(&krampus_brp),
-                cockpit_reach: Some(&krampus_cockpit),
-            },
-        ],
-        Some(&target),
+        ViewRegion::FullBike,
+        ComparisonOverlay::Dynamic {
+            entries: &[
+                DynamicBikeOverlayEntry {
+                    label: "Otso Fenrir L".into(),
+                    placement: &fenrir_placed,
+                    sketches: &fenrir_sketches,
+                    style: LayerStyle::solid(0),
+                    brp_reach: Some(&fenrir_brp),
+                    cockpit_reach: None,
+                },
+                DynamicBikeOverlayEntry {
+                    label: "Surly Krampus XL".into(),
+                    placement: &krampus_placed,
+                    sketches: &krampus_sketches,
+                    style: LayerStyle::solid(1),
+                    brp_reach: Some(&krampus_brp),
+                    cockpit_reach: Some(&krampus_cockpit),
+                },
+            ],
+            target: Some(&target),
+        },
     )
     .unwrap();
 

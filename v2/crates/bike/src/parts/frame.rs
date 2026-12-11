@@ -94,7 +94,10 @@ impl FrameSpec {
             }
         };
         match chart.reach {
-            ReachDimension::Reach(reach) => positive("frame reach", reach)?,
+            ReachDimension::Reach(reach) => {
+                positive("frame reach", reach)?;
+                spec.try_effective_top_tube()?;
+            }
             ReachDimension::EffectiveTopTube(ett) => {
                 positive("effective top tube", ett)?;
                 positive("frame reach from effective top tube", spec.try_reach()?)?;
@@ -175,6 +178,22 @@ impl FrameSpec {
     /// Reach as charted, or derived from the effective top tube.
     pub fn reach(&self) -> Mm {
         self.try_reach().expect("validated frame reach is finite")
+    }
+
+    fn try_effective_top_tube(&self) -> Result<Mm, BikeError> {
+        match self.chart.reach {
+            ReachDimension::EffectiveTopTube(ett) => Ok(ett),
+            ReachDimension::Reach(reach) => {
+                let slope = Deg::from_const(90.0).checked_sub(self.chart.seat_tube_angle)?;
+                Ok(reach.checked_add(deflection_over_span(self.chart.stack, slope))?)
+            }
+        }
+    }
+
+    /// Effective top tube as charted, or derived from reach, stack, and seat tube angle.
+    pub fn effective_top_tube(&self) -> Mm {
+        self.try_effective_top_tube()
+            .expect("validated frame effective top tube is finite")
     }
 
     fn try_seat_tube_length(&self) -> Result<Mm, BikeError> {
@@ -389,9 +408,15 @@ mod tests {
     fn effective_top_tube_reach_is_ett_less_seat_tube_setback_at_stack() {
         let mut chart = test_chart();
         let setback = 643.2 / 74.8_f64.to_radians().tan();
-        chart.reach = ReachDimension::EffectiveTopTube(Mm::try_new(426.2 + setback).unwrap());
-        let reach = FrameSpec::new(chart).unwrap().reach();
+        let expected_ett = Mm::try_new(426.2 + setback).unwrap();
+        let reach_spec = FrameSpec::new(chart).unwrap();
+        assert!((reach_spec.effective_top_tube().value() - expected_ett.value()).abs() < 1e-9);
+
+        chart.reach = ReachDimension::EffectiveTopTube(expected_ett);
+        let ett_spec = FrameSpec::new(chart).unwrap();
+        let reach = ett_spec.reach();
         assert!((reach.value() - 426.2).abs() < 1e-9, "reach {reach}");
+        assert_eq!(ett_spec.effective_top_tube(), expected_ett);
     }
 
     #[test]

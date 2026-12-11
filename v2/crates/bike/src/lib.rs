@@ -40,7 +40,7 @@ pub use assembly::{
     AssembledBike, BikeLoad, BikeParts, Connection, FeatureAttachment, FitFrame, GroundPlacement,
     HandlingMetrics, PartLink, RearFramesetParts, assemble_bike, assemble_rear_frameset,
     bike_sketches, build_bike_tree, feature_frame_name, fit_frame, handling_metrics,
-    place_on_ground, rear_frameset_sketches, transfer, transfer_vector,
+    neutral_configuration, place_on_ground, rear_frameset_sketches, transfer, transfer_vector,
 };
 pub use comparison::{
     BottomBracketSetting, FitEnvelopeOverlay, ForkReference, FrameEnvelope, SagCurve, SagSample,
@@ -84,8 +84,9 @@ pub use reach::{
 pub use sketch::{LayerStyle, LinkSketches, PartSketch, Shape, StyleRole};
 pub use units::{BrpAngle, Deg, Mm, SagPct};
 pub use view::{
-    BikeOverlayEntry, ExplodeOptions, FitTargetOverlay, OverlayAlignment, PlacementOverlayEntry,
-    Scene, SceneInset, SceneLabel, SceneLayer, TargetEllipse, WorldBounds, assembled_view,
-    compare_bikes_view, eccentric_bb_range_overlay, exploded_view, placement_overlay_view,
-    static_dynamic_overlay, subtree_view,
+    ComparisonOverlay, DynamicBikeOverlayEntry, ExplodeOptions, FitTargetOverlay, OverlayAlignment,
+    PlacementOverlayEntry, Scene, SceneInset, SceneLabel, SceneLayer, StaticBikeOverlayEntry,
+    TargetEllipse, ViewRegion, WorldBounds, assembled_view, compare_bikes_view,
+    eccentric_bb_range_overlay, exploded_view, placement_overlay_view, static_dynamic_overlay,
+    subtree_view,
 };

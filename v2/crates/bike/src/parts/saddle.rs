@@ -48,6 +48,11 @@ impl SaddleSpec {
     pub const fn measurements(&self) -> SaddleMeasurements {
         self.m
     }
+
+    /// Rail pitch required so the saddle top sits at `top_pitch` (positive nose-up).
+    pub fn rail_pitch_for_top_pitch(&self, top_pitch: Deg) -> Result<Deg, BikeError> {
+        Ok(self.m.level_rail_pitch.checked_add(top_pitch)?)
+    }
 }
 
 /// The saddle's rails, BRP, and sit bones.
@@ -267,6 +272,32 @@ mod tests {
         let mut m = sqlab();
         m.rail_to_brp_height = Mm::from_const(-1.0);
         assert!(SaddleSpec::new(m).is_err());
+    }
+
+    #[test]
+    fn rail_pitch_for_top_pitch_shifts_level_rail_pitch_and_rejects_overflow() {
+        let spec = SaddleSpec::new(sqlab()).unwrap();
+        assert_eq!(
+            spec.rail_pitch_for_top_pitch(Deg::ZERO).unwrap(),
+            Deg::from_const(5.0)
+        );
+        assert_eq!(
+            spec.rail_pitch_for_top_pitch(Deg::from_const(2.5)).unwrap(),
+            Deg::from_const(7.5)
+        );
+        assert_eq!(
+            spec.rail_pitch_for_top_pitch(Deg::from_const(-5.0))
+                .unwrap(),
+            Deg::ZERO
+        );
+        let mut huge = sqlab();
+        huge.level_rail_pitch = Deg::from_const(1e308);
+        let huge_spec = SaddleSpec::new(huge).unwrap();
+        assert!(
+            huge_spec
+                .rail_pitch_for_top_pitch(Deg::from_const(1e308))
+                .is_err()
+        );
     }
 
     #[test]

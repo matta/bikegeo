@@ -713,19 +713,30 @@ pub fn placement_overlay_view(
 pub enum OverlayAlignment {
     /// Aligns every bicycle so its [`FeatureName::BbSpindle`] sits at `(0, 0)`.
     BottomBracketSpindle,
+    /// Aligns every bicycle so its placed [`FeatureName::Brp`] sits at `(0, 0)`.
+    PlacedBrp,
     /// Aligns every bicycle so its [`FeatureName::BbSpindle`] sits at `x = 0`
     /// and its leveled tire contacts sit on `y = 0`.
     GroundAndBottomBracketX,
-    /// Aligns every bicycle so its [`FeatureName::RearAxle`] sits at `(0, 0)`.
-    RearAxle,
 }
 
-/// One placed bicycle and optional reach overlays included in [`compare_bikes_view`].
+/// 1:1 camera framing region for [`compare_bikes_view`].
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum ViewRegion {
+    /// Leaves [`Scene::view_bounds`] as `None` so the renderer frames the entire bicycle.
+    FullBike,
+    /// Crops [`Scene::view_bounds`] around the aligned saddle, BRP envelope, and target BRP.
+    SaddleEnvelope,
+    /// Crops [`Scene::view_bounds`] around the aligned cockpit, stem/bar reach, and target grip.
+    CockpitEnvelope,
+}
+
+/// One placed dynamic bicycle and optional reach envelopes included in [`ComparisonOverlay::Dynamic`].
 #[derive(Clone, Debug)]
-pub struct BikeOverlayEntry<'a> {
+pub struct DynamicBikeOverlayEntry<'a> {
     /// Legend label identifying this build in the comparison overlay.
     pub label: String,
-    /// Grounded placement of this bicycle.
+    /// Grounded dynamic placement of this bicycle.
     pub placement: &'a GroundPlacement,
     /// Link sketches matching `placement.tree()`.
     pub sketches: &'a LinkSketches,
@@ -735,6 +746,39 @@ pub struct BikeOverlayEntry<'a> {
     pub brp_reach: Option<&'a BrpParallelogram>,
     /// Optional reachable cockpit stem/spacer segments in spindle-relative coordinates.
     pub cockpit_reach: Option<&'a CockpitReach>,
+}
+
+/// One placed static bicycle included in [`ComparisonOverlay::Static`].
+#[derive(Clone, Debug)]
+pub struct StaticBikeOverlayEntry<'a> {
+    /// Legend label identifying this build in the comparison overlay.
+    pub label: String,
+    /// Grounded static placement of this bicycle.
+    pub placement: &'a GroundPlacement,
+    /// Link sketches matching `placement.tree()`.
+    pub sketches: &'a LinkSketches,
+    /// Series color and stroke/opacity style applied across this build's layers.
+    pub style: LayerStyle,
+}
+
+/// Load-state-segregated overlay payload for [`compare_bikes_view`].
+///
+/// Encoding dynamic fit targets and reach envelopes strictly inside [`Self::Dynamic`]
+/// makes attaching dynamic overlays to static placements unrepresentable at compile time.
+#[derive(Copy, Clone, Debug)]
+pub enum ComparisonOverlay<'a> {
+    /// Dynamic (seated) placements with optional BRP/cockpit reach envelopes and fit target.
+    Dynamic {
+        /// Dynamic bike entries to overlay (at least one required).
+        entries: &'a [DynamicBikeOverlayEntry<'a>],
+        /// Optional dynamic fit target markers and grip ellipse anchored to the first bike's spindle.
+        target: Option<&'a FitTargetOverlay>,
+    },
+    /// Static (unloaded) workshop placements with no dynamic overlays.
+    Static {
+        /// Static bike entries to overlay (at least one required).
+        entries: &'a [StaticBikeOverlayEntry<'a>],
+    },
 }
 
 /// Geometric target or uncertainty ellipse in [`World`].
@@ -788,15 +832,13 @@ fn alignment_anchor_point(
         .point();
     match alignment {
         OverlayAlignment::BottomBracketSpindle => Ok(spindle_pt),
+        OverlayAlignment::PlacedBrp => {
+            let brp_link = find_unique_feature_link(placement.tree(), FeatureName::Brp)?;
+            Ok(placement.feature_point(brp_link, FeatureName::Brp)?.point())
+        }
         OverlayAlignment::GroundAndBottomBracketX => {
             let ground_y = placement.rear_tire_contact().point().y();
             Ok(Point::new(spindle_pt.x(), ground_y))
-        }
-        OverlayAlignment::RearAxle => {
-            let rear_link = find_unique_feature_link(placement.tree(), FeatureName::RearAxle)?;
-            Ok(placement
-                .feature_point(rear_link, FeatureName::RearAxle)?
-                .point())
         }
     }
 }
@@ -822,48 +864,102 @@ fn aligned_ground_segment(
     })
 }
 
-/// Overlays one or more distinct placed bicycles (with optional BRP/cockpit reach
-/// envelopes and fit target markers) on a shared canvas.
+fn padded_world_bounds(
+    acc: BoundsAcc,
+    min_pad: Mm,
+    pad_frac: f64,
+) -> Result<Option<WorldBounds>, BikeError> {
+    let Some((min_pt, max_pt)) = acc.finish() else {
+        return Ok(None);
+    };
+    let span_x = max_pt.x().value() - min_pt.x().value();
+    let span_y = max_pt.y().value() - min_pt.y().value();
+    let pad = Mm::try_new((span_x.max(span_y) * pad_frac).max(min_pad.value()))?;
+    Ok(Some(WorldBounds::new(
+        Point::new(min_pt.x().checked_sub(pad)?, min_pt.y().checked_sub(pad)?),
+        Point::new(max_pt.x().checked_add(pad)?, max_pt.y().checked_add(pad)?),
+    )?))
+}
+
+/// Overlays one or more distinct placed bicycles (with optional dynamic BRP/cockpit
+/// reach envelopes and fit target markers) on a shared canvas.
 ///
 /// Unlike [`placement_overlay_view`], each entry may use a different frame, fork,
-/// seatpost, or stem tree; entries are aligned according to `alignment`.
+/// seatpost, or stem tree; entries are aligned according to `alignment`, and
+/// [`Scene::view_bounds`] is framed according to `region`.
 ///
 /// # Errors
 ///
-/// Returns [`BikeError::InvalidInput`] if `entries` is empty, if any entry is missing
-/// link sketches or required alignment features, or if `target` carries an invalid
-/// `grip_ellipse` or zero `brp_offset` when `show_brp_arc` is `true`. Returns
-/// [`BikeError::LoadStateMismatch`] if entries do not all share the same [`LoadState`],
-/// or if any dynamic-only fit overlay (`brp_reach`, `cockpit_reach`, or `target`) is
-/// supplied alongside [`LoadState::Static`] placements.
+/// Returns [`BikeError::InvalidInput`] if `overlay` has no entries, if any entry is
+/// missing link sketches or required alignment features, or if `target` carries an
+/// invalid `grip_ellipse` or zero `brp_offset` when `show_brp_arc` is `true`. Returns
+/// [`BikeError::LoadStateMismatch`] if any placement's runtime [`LoadState`] disagrees
+/// with the selected [`ComparisonOverlay`] variant.
 pub fn compare_bikes_view(
     title: impl Into<String>,
     subtitle: impl Into<String>,
     alignment: OverlayAlignment,
-    entries: &[BikeOverlayEntry<'_>],
-    target: Option<&FitTargetOverlay>,
+    region: ViewRegion,
+    overlay: ComparisonOverlay<'_>,
 ) -> Result<Scene, BikeError> {
-    let first_entry = entries.first().ok_or_else(|| {
-        BikeError::InvalidInput("bike comparison overlay requires at least one entry".into())
-    })?;
-    let expected_state = first_entry.placement.load_state();
-    for entry in entries.iter().skip(1) {
+    struct CommonEntry<'a> {
+        label: &'a str,
+        placement: &'a GroundPlacement,
+        sketches: &'a LinkSketches,
+        style: LayerStyle,
+        brp_reach: Option<&'a BrpParallelogram>,
+        cockpit_reach: Option<&'a CockpitReach>,
+    }
+
+    let (expected_state, target, common_entries): (
+        LoadState,
+        Option<&FitTargetOverlay>,
+        Vec<CommonEntry<'_>>,
+    ) = match overlay {
+        ComparisonOverlay::Dynamic { entries, target } => (
+            LoadState::Dynamic,
+            target,
+            entries
+                .iter()
+                .map(|e| CommonEntry {
+                    label: &e.label,
+                    placement: e.placement,
+                    sketches: e.sketches,
+                    style: e.style,
+                    brp_reach: e.brp_reach,
+                    cockpit_reach: e.cockpit_reach,
+                })
+                .collect(),
+        ),
+        ComparisonOverlay::Static { entries } => (
+            LoadState::Static,
+            None,
+            entries
+                .iter()
+                .map(|e| CommonEntry {
+                    label: &e.label,
+                    placement: e.placement,
+                    sketches: e.sketches,
+                    style: e.style,
+                    brp_reach: None,
+                    cockpit_reach: None,
+                })
+                .collect(),
+        ),
+    };
+
+    if common_entries.is_empty() {
+        return Err(BikeError::InvalidInput(
+            "bike comparison overlay requires at least one entry".into(),
+        ));
+    }
+    for entry in &common_entries {
         if entry.placement.load_state() != expected_state {
             return Err(BikeError::LoadStateMismatch {
                 expected: expected_state,
                 actual: entry.placement.load_state(),
             });
         }
-    }
-    let has_dynamic_overlays = target.is_some()
-        || entries
-            .iter()
-            .any(|e| e.brp_reach.is_some() || e.cockpit_reach.is_some());
-    if has_dynamic_overlays && expected_state != LoadState::Dynamic {
-        return Err(BikeError::LoadStateMismatch {
-            expected: LoadState::Dynamic,
-            actual: expected_state,
-        });
     }
     if let Some(t) = target {
         if let Some(ellipse) = t.grip_ellipse {
@@ -877,14 +973,14 @@ pub fn compare_bikes_view(
     }
 
     struct ResolvedEntry<'a> {
-        entry: &'a BikeOverlayEntry<'a>,
+        entry: CommonEntry<'a>,
         link_entries: Vec<(&'a crate::sketch::PartSketch, usize, String)>,
         align_tf: Transform<World, World>,
         aligned_spindle: Point<World>,
     }
 
-    let mut resolved = Vec::with_capacity(entries.len());
-    for entry in entries {
+    let mut resolved = Vec::with_capacity(common_entries.len());
+    for entry in common_entries {
         let link_entries = require_link_sketches(entry.placement.tree(), entry.sketches)?;
         let anchor_pt = alignment_anchor_point(entry.placement, alignment)?;
         let shift = Point::origin() - anchor_pt;
@@ -1007,7 +1103,7 @@ pub fn compare_bikes_view(
         }
         layers.push(SceneLayer {
             name: format!("bike_{idx}"),
-            legend_label: Some(item.entry.label.clone()),
+            legend_label: Some(item.entry.label.to_owned()),
             style: item.entry.style,
             shapes,
             labels: Vec::new(),
@@ -1040,7 +1136,7 @@ pub fn compare_bikes_view(
             });
         }
         let qualify_primary =
-            entries.len() > 1 && alignment != OverlayAlignment::BottomBracketSpindle;
+            resolved.len() > 1 && alignment != OverlayAlignment::BottomBracketSpindle;
         let (brp_label, grip_label, legend_label) = if qualify_primary {
             (
                 "Target BRP (1st bike)",
@@ -1069,7 +1165,106 @@ pub fn compare_bikes_view(
         });
     }
 
-    Ok(Scene::new(title, subtitle, layers))
+    let view_bounds = match region {
+        ViewRegion::FullBike => None,
+        ViewRegion::SaddleEnvelope => {
+            let mut acc = BoundsAcc::default();
+            for item in &resolved {
+                for (sketch, _, name) in &item.link_entries {
+                    if !matches!(name.as_str(), "saddle" | "clamp_head" | "seatpost_cradle") {
+                        continue;
+                    }
+                    if let Some(link_in_world) = item.entry.placement.link_in_world(name) {
+                        let tf = link_in_world.compose(item.align_tf);
+                        for shape in sketch.transform(tf) {
+                            acc.include_shape(&shape);
+                        }
+                    }
+                }
+                if let Ok(brp_link) =
+                    find_unique_feature_link(item.entry.placement.tree(), FeatureName::Brp)
+                    && let Ok(pt) = item
+                        .entry
+                        .placement
+                        .feature_point(brp_link, FeatureName::Brp)
+                {
+                    acc.include_point(item.align_tf.apply_point(pt.point()));
+                }
+                if let Some(para) = item.entry.brp_reach {
+                    for &corner in &para.corners() {
+                        acc.include_point(item.aligned_spindle + corner);
+                    }
+                }
+            }
+            if let Some(t) = target {
+                acc.include_point(resolved[0].aligned_spindle + t.brp_offset);
+            }
+            padded_world_bounds(acc, Mm::from_const(35.0), 0.12)?
+        }
+        ViewRegion::CockpitEnvelope => {
+            let mut acc = BoundsAcc::default();
+            for item in &resolved {
+                for (sketch, _, name) in &item.link_entries {
+                    if !matches!(name.as_str(), "upper_headset" | "stem" | "handlebar") {
+                        continue;
+                    }
+                    if let Some(link_in_world) = item.entry.placement.link_in_world(name) {
+                        let tf = link_in_world.compose(item.align_tf);
+                        for shape in sketch.transform(tf) {
+                            acc.include_shape(&shape);
+                        }
+                    }
+                }
+                if let Ok(grip_link) =
+                    find_unique_feature_link(item.entry.placement.tree(), FeatureName::HandGrip)
+                    && let Ok(pt) = item
+                        .entry
+                        .placement
+                        .feature_point(grip_link, FeatureName::HandGrip)
+                {
+                    acc.include_point(item.align_tf.apply_point(pt.point()));
+                }
+                if let Some(cockpit) = item.entry.cockpit_reach {
+                    for (_, a, b) in cockpit.stem_segments() {
+                        acc.include_point(item.aligned_spindle + a);
+                        acc.include_point(item.aligned_spindle + b);
+                    }
+                }
+            }
+            if let Some(t) = target {
+                let grip_pt = resolved[0].aligned_spindle + t.grip_offset;
+                acc.include_point(grip_pt);
+                if let Some(ellipse) = t.grip_ellipse {
+                    acc.include_shape(&Shape::Ellipse {
+                        center: grip_pt,
+                        semi_major: ellipse.semi_major,
+                        semi_minor: ellipse.semi_minor,
+                        major_axis_angle: ellipse.major_axis_heading.deg(),
+                        role: StyleRole::Region,
+                    });
+                }
+            }
+            if acc.bounds.is_none() {
+                for item in &resolved {
+                    if let Ok(ht_link) = find_unique_feature_link(
+                        item.entry.placement.tree(),
+                        FeatureName::HeadTubeTop,
+                    ) && let Ok(pt) = item
+                        .entry
+                        .placement
+                        .feature_point(ht_link, FeatureName::HeadTubeTop)
+                    {
+                        acc.include_point(item.align_tf.apply_point(pt.point()));
+                    }
+                }
+            }
+            padded_world_bounds(acc, Mm::from_const(35.0), 0.12)?
+        }
+    };
+
+    let mut scene = Scene::new(title, subtitle, layers);
+    scene.view_bounds = view_bounds;
+    Ok(scene)
 }
 
 /// Overlays a bicycle's [`LoadState::Static`] and [`LoadState::Dynamic`] placements.
@@ -1977,49 +2172,90 @@ mod tests {
         let placed_b_dyn =
             place_on_ground(&assembled_b.tree, &cfg_b, &assembled_b.dynamic_load).unwrap();
 
-        // Empty entries rejected.
+        let placed_b_stat = place_on_ground(&assembled_b.tree, &cfg_b, &BikeLoad::Static).unwrap();
+
+        // Empty entries rejected for both Dynamic and Static variants.
         assert!(matches!(
             compare_bikes_view(
                 "Empty",
                 "none",
                 OverlayAlignment::BottomBracketSpindle,
-                &[],
-                None,
+                ViewRegion::FullBike,
+                ComparisonOverlay::Dynamic {
+                    entries: &[],
+                    target: None,
+                },
+            ),
+            Err(BikeError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            compare_bikes_view(
+                "Empty Static",
+                "none",
+                OverlayAlignment::BottomBracketSpindle,
+                ViewRegion::FullBike,
+                ComparisonOverlay::Static { entries: &[] },
             ),
             Err(BikeError::InvalidInput(_))
         ));
 
-        // Mixed LoadState rejected.
+        // Mixed or wrong runtime LoadState inside Dynamic or Static variants rejected.
         assert!(matches!(
             compare_bikes_view(
                 "Mixed",
                 "load mismatch",
                 OverlayAlignment::BottomBracketSpindle,
-                &[
-                    BikeOverlayEntry {
+                ViewRegion::FullBike,
+                ComparisonOverlay::Dynamic {
+                    entries: &[
+                        DynamicBikeOverlayEntry {
+                            label: "A".into(),
+                            placement: &placed_a_stat,
+                            sketches: &sketches_a,
+                            style: LayerStyle::solid(0),
+                            brp_reach: None,
+                            cockpit_reach: None,
+                        },
+                        DynamicBikeOverlayEntry {
+                            label: "B".into(),
+                            placement: &placed_b_dyn,
+                            sketches: &sketches_b,
+                            style: LayerStyle::solid(1),
+                            brp_reach: None,
+                            cockpit_reach: None,
+                        },
+                    ],
+                    target: None,
+                },
+            ),
+            Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Dynamic,
+                actual: LoadState::Static,
+            })
+        ));
+        assert!(matches!(
+            compare_bikes_view(
+                "Dynamic in Static",
+                "load mismatch",
+                OverlayAlignment::BottomBracketSpindle,
+                ViewRegion::FullBike,
+                ComparisonOverlay::Static {
+                    entries: &[StaticBikeOverlayEntry {
                         label: "A".into(),
-                        placement: &placed_a_stat,
+                        placement: &placed_a_dyn,
                         sketches: &sketches_a,
                         style: LayerStyle::solid(0),
-                        brp_reach: None,
-                        cockpit_reach: None,
-                    },
-                    BikeOverlayEntry {
-                        label: "B".into(),
-                        placement: &placed_b_dyn,
-                        sketches: &sketches_b,
-                        style: LayerStyle::solid(1),
-                        brp_reach: None,
-                        cockpit_reach: None,
-                    },
-                ],
-                None,
+                    }],
+                },
             ),
-            Err(BikeError::LoadStateMismatch { .. })
+            Err(BikeError::LoadStateMismatch {
+                expected: LoadState::Static,
+                actual: LoadState::Dynamic,
+            })
         ));
 
         let entries = [
-            BikeOverlayEntry {
+            DynamicBikeOverlayEntry {
                 label: "Bike A".into(),
                 placement: &placed_a_dyn,
                 sketches: &sketches_a,
@@ -2027,7 +2263,7 @@ mod tests {
                 brp_reach: None,
                 cockpit_reach: None,
             },
-            BikeOverlayEntry {
+            DynamicBikeOverlayEntry {
                 label: "Bike B".into(),
                 placement: &placed_b_dyn,
                 sketches: &sketches_b,
@@ -2043,10 +2279,14 @@ mod tests {
             "BB Aligned",
             "spindle",
             OverlayAlignment::BottomBracketSpindle,
-            &entries,
-            None,
+            ViewRegion::FullBike,
+            ComparisonOverlay::Dynamic {
+                entries: &entries,
+                target: None,
+            },
         )
         .unwrap();
+        assert_eq!(bb_scene.view_bounds, None);
         let tire_centers = |scene: &Scene, layer_name: &str| -> Vec<Point<World>> {
             find_shapes(scene, layer_name)
                 .into_iter()
@@ -2079,8 +2319,11 @@ mod tests {
             "Ground Aligned",
             "ground",
             OverlayAlignment::GroundAndBottomBracketX,
-            &entries,
-            None,
+            ViewRegion::FullBike,
+            ComparisonOverlay::Dynamic {
+                entries: &entries,
+                target: None,
+            },
         )
         .unwrap();
         let ground_shapes = find_shapes(&ground_scene, "ground");
@@ -2094,21 +2337,88 @@ mod tests {
         assert!((tires_a_g[0].y().value() - 372.0).abs() < 1e-6);
         assert!((tires_b_g[0].y().value() - 372.0).abs() < 1e-6);
 
-        // RearAxle puts both bikes' rear tire centers at (0, 0).
-        let rear_scene = compare_bikes_view(
-            "Rear Axle Aligned",
-            "rear axle",
-            OverlayAlignment::RearAxle,
-            &entries,
-            None,
+        // PlacedBrp aligns both bikes' placed BRP at (0, 0) in both Dynamic and Static.
+        let brp_dyn_scene = compare_bikes_view(
+            "Placed BRP Dynamic",
+            "brp at origin",
+            OverlayAlignment::PlacedBrp,
+            ViewRegion::FullBike,
+            ComparisonOverlay::Dynamic {
+                entries: &entries,
+                target: None,
+            },
         )
         .unwrap();
-        let tires_a_ra = tire_centers(&rear_scene, "bike_0");
-        let tires_b_ra = tire_centers(&rear_scene, "bike_1");
-        assert!(tires_a_ra[0].distance_to(Point::origin()).value() < 1e-9);
-        assert!(tires_b_ra[0].distance_to(Point::origin()).value() < 1e-9);
+        let bike_a_brp_shift = placed_a_dyn
+            .feature_point("saddle", FeatureName::Brp)
+            .unwrap()
+            .point();
+        let bike_b_brp_shift = placed_b_dyn
+            .feature_point("saddle", FeatureName::Brp)
+            .unwrap()
+            .point();
+        let tires_a_brp = tire_centers(&brp_dyn_scene, "bike_0");
+        let tires_b_brp = tire_centers(&brp_dyn_scene, "bike_1");
+        let raw_tire_a = placed_a_dyn
+            .feature_point("frame", FeatureName::RearAxle)
+            .unwrap()
+            .point();
+        let raw_tire_b = placed_b_dyn
+            .feature_point("frame", FeatureName::RearAxle)
+            .unwrap()
+            .point();
+        assert!(
+            tires_a_brp[0]
+                .distance_to(Point::origin() + (raw_tire_a - bike_a_brp_shift))
+                .value()
+                < 1e-9
+        );
+        assert!(
+            tires_b_brp[0]
+                .distance_to(Point::origin() + (raw_tire_b - bike_b_brp_shift))
+                .value()
+                < 1e-9
+        );
 
-        // Dynamic overlays (target, brp_reach, cockpit_reach) must reject Static placements.
+        let static_entries = [
+            StaticBikeOverlayEntry {
+                label: "Static A".into(),
+                placement: &placed_a_stat,
+                sketches: &sketches_a,
+                style: LayerStyle::solid(0),
+            },
+            StaticBikeOverlayEntry {
+                label: "Static B".into(),
+                placement: &placed_b_stat,
+                sketches: &sketches_b,
+                style: LayerStyle::solid(1),
+            },
+        ];
+        let brp_stat_scene = compare_bikes_view(
+            "Placed BRP Static",
+            "static brp at origin",
+            OverlayAlignment::PlacedBrp,
+            ViewRegion::FullBike,
+            ComparisonOverlay::Static {
+                entries: &static_entries,
+            },
+        )
+        .unwrap();
+        let stat_brp_a = placed_a_stat
+            .feature_point("saddle", FeatureName::Brp)
+            .unwrap()
+            .point();
+        let stat_raw_tire_a = placed_a_stat
+            .feature_point("frame", FeatureName::RearAxle)
+            .unwrap()
+            .point();
+        assert!(
+            tire_centers(&brp_stat_scene, "bike_0")[0]
+                .distance_to(Point::origin() + (stat_raw_tire_a - stat_brp_a))
+                .value()
+                < 1e-9
+        );
+
         let valid_target = FitTargetOverlay {
             brp_offset: Vector::new(Mm::from_const(-210.0), Mm::from_const(720.0)),
             grip_offset: Vector::new(Mm::from_const(450.0), Mm::from_const(740.0)),
@@ -2135,60 +2445,6 @@ mod tests {
         )
         .unwrap();
 
-        let static_entry = [BikeOverlayEntry {
-            label: "Static A".into(),
-            placement: &placed_a_stat,
-            sketches: &sketches_a,
-            style: LayerStyle::solid(0),
-            brp_reach: None,
-            cockpit_reach: None,
-        }];
-        assert!(matches!(
-            compare_bikes_view(
-                "Bad",
-                "static + target",
-                OverlayAlignment::BottomBracketSpindle,
-                &static_entry,
-                Some(&valid_target),
-            ),
-            Err(BikeError::LoadStateMismatch {
-                expected: LoadState::Dynamic,
-                actual: LoadState::Static,
-            })
-        ));
-        assert!(matches!(
-            compare_bikes_view(
-                "Bad",
-                "static + brp_reach",
-                OverlayAlignment::BottomBracketSpindle,
-                &[BikeOverlayEntry {
-                    brp_reach: Some(&para_a),
-                    ..static_entry[0].clone()
-                }],
-                None,
-            ),
-            Err(BikeError::LoadStateMismatch {
-                expected: LoadState::Dynamic,
-                actual: LoadState::Static,
-            })
-        ));
-        assert!(matches!(
-            compare_bikes_view(
-                "Bad",
-                "static + cockpit_reach",
-                OverlayAlignment::BottomBracketSpindle,
-                &[BikeOverlayEntry {
-                    cockpit_reach: Some(&cockpit_a),
-                    ..static_entry[0].clone()
-                }],
-                None,
-            ),
-            Err(BikeError::LoadStateMismatch {
-                expected: LoadState::Dynamic,
-                actual: LoadState::Static,
-            })
-        ));
-
         // Invalid TargetEllipse and zero brp_offset with show_brp_arc are rejected;
         // grip_ellipse = None omits the ellipse shape while keeping target markers.
         let mut bad_oval = valid_target;
@@ -2198,8 +2454,11 @@ mod tests {
                 "Bad oval",
                 "err",
                 OverlayAlignment::BottomBracketSpindle,
-                &entries,
-                Some(&bad_oval),
+                ViewRegion::FullBike,
+                ComparisonOverlay::Dynamic {
+                    entries: &entries,
+                    target: Some(&bad_oval),
+                },
             ),
             Err(BikeError::InvalidInput(_))
         ));
@@ -2211,8 +2470,11 @@ mod tests {
             "No ellipse",
             "markers only",
             OverlayAlignment::BottomBracketSpindle,
-            &entries,
-            Some(&no_ellipse_target),
+            ViewRegion::FullBike,
+            ComparisonOverlay::Dynamic {
+                entries: &entries,
+                target: Some(&no_ellipse_target),
+            },
         )
         .unwrap();
         let no_ellipse_layer = no_ellipse_scene
@@ -2233,16 +2495,18 @@ mod tests {
                 "Zero BRP",
                 "err",
                 OverlayAlignment::BottomBracketSpindle,
-                &entries,
-                Some(&zero_brp),
+                ViewRegion::FullBike,
+                ComparisonOverlay::Dynamic {
+                    entries: &entries,
+                    target: Some(&zero_brp),
+                },
             ),
             Err(BikeError::InvalidInput(_))
         ));
 
-        // Reach layers and FitTargetOverlay emit expected shapes, arc radius == brp_offset.norm(),
-        // and 2+ bikes under RearAxle qualify target labels as "(1st bike)".
+        // Reach layers, FitTargetOverlay, and 1:1 SaddleEnvelope / CockpitEnvelope region crops.
         let dyn_with_reach = [
-            BikeOverlayEntry {
+            DynamicBikeOverlayEntry {
                 label: "Bike A".into(),
                 placement: &placed_a_dyn,
                 sketches: &sketches_a,
@@ -2252,17 +2516,30 @@ mod tests {
             },
             entries[1].clone(),
         ];
-        let full_rear = compare_bikes_view(
-            "Full Rear",
+        let full_brp_aligned = compare_bikes_view(
+            "Full PlacedBrp",
             "reach + target",
-            OverlayAlignment::RearAxle,
-            &dyn_with_reach,
-            Some(&valid_target),
+            OverlayAlignment::PlacedBrp,
+            ViewRegion::FullBike,
+            ComparisonOverlay::Dynamic {
+                entries: &dyn_with_reach,
+                target: Some(&valid_target),
+            },
         )
         .unwrap();
-        assert!(full_rear.layers.iter().any(|l| l.name == "brp_reach_0"));
-        assert!(full_rear.layers.iter().any(|l| l.name == "cockpit_reach_0"));
-        let target_layer = full_rear
+        assert!(
+            full_brp_aligned
+                .layers
+                .iter()
+                .any(|l| l.name == "brp_reach_0")
+        );
+        assert!(
+            full_brp_aligned
+                .layers
+                .iter()
+                .any(|l| l.name == "cockpit_reach_0")
+        );
+        let target_layer = full_brp_aligned
             .layers
             .iter()
             .find(|l| l.name == "fit_target")
@@ -2281,6 +2558,68 @@ mod tests {
             s,
             Shape::Marker { label: Some(lbl), .. } if lbl == "Target BRP (1st bike)"
         )));
+
+        let saddle_crop = compare_bikes_view(
+            "Saddle Crop",
+            "bb aligned",
+            OverlayAlignment::BottomBracketSpindle,
+            ViewRegion::SaddleEnvelope,
+            ComparisonOverlay::Dynamic {
+                entries: &dyn_with_reach,
+                target: Some(&valid_target),
+            },
+        )
+        .unwrap();
+        let sb = saddle_crop
+            .view_bounds
+            .expect("SaddleEnvelope sets view_bounds");
+        // Includes BRP reach corners, target BRP, and excludes front grip / ground.
+        for c in para_a.corners() {
+            assert!(c.dx() >= sb.min().x() && c.dx() <= sb.max().x());
+            assert!(c.dy() >= sb.min().y() && c.dy() <= sb.max().y());
+        }
+        assert!(
+            valid_target.brp_offset.dx() >= sb.min().x()
+                && valid_target.brp_offset.dx() <= sb.max().x()
+        );
+        assert!(
+            valid_target.brp_offset.dy() >= sb.min().y()
+                && valid_target.brp_offset.dy() <= sb.max().y()
+        );
+        assert!(sb.max().x() < Mm::from_const(100.0));
+        assert!(sb.min().y() > Mm::from_const(200.0));
+
+        let cockpit_crop = compare_bikes_view(
+            "Cockpit Crop",
+            "bb aligned",
+            OverlayAlignment::BottomBracketSpindle,
+            ViewRegion::CockpitEnvelope,
+            ComparisonOverlay::Dynamic {
+                entries: &dyn_with_reach,
+                target: Some(&valid_target),
+            },
+        )
+        .unwrap();
+        let cb = cockpit_crop
+            .view_bounds
+            .expect("CockpitEnvelope sets view_bounds");
+        // Includes cockpit stem segments, target grip, and excludes saddle/rear tire.
+        for (_, a, b) in cockpit_a.stem_segments() {
+            for pt in [a, b] {
+                assert!(pt.dx() >= cb.min().x() && pt.dx() <= cb.max().x());
+                assert!(pt.dy() >= cb.min().y() && pt.dy() <= cb.max().y());
+            }
+        }
+        assert!(
+            valid_target.grip_offset.dx() >= cb.min().x()
+                && valid_target.grip_offset.dx() <= cb.max().x()
+        );
+        assert!(
+            valid_target.grip_offset.dy() >= cb.min().y()
+                && valid_target.grip_offset.dy() <= cb.max().y()
+        );
+        assert!(cb.min().x() > Mm::from_const(150.0));
+        assert!(cb.min().y() > Mm::from_const(200.0));
 
         // Eccentric BB aligns BbSpindle (the 10 mm spindle ring) at (0, 0), not BbShell.
         let mut ecc_parts = sample_bike_parts();
@@ -2301,15 +2640,18 @@ mod tests {
             "Eccentric BB",
             "spindle at origin",
             OverlayAlignment::BottomBracketSpindle,
-            &[BikeOverlayEntry {
-                label: "Eccentric".into(),
-                placement: &placed_ecc,
-                sketches: &ecc_sketches,
-                style: LayerStyle::solid(0),
-                brp_reach: None,
-                cockpit_reach: None,
-            }],
-            None,
+            ViewRegion::FullBike,
+            ComparisonOverlay::Dynamic {
+                entries: &[DynamicBikeOverlayEntry {
+                    label: "Eccentric".into(),
+                    placement: &placed_ecc,
+                    sketches: &ecc_sketches,
+                    style: LayerStyle::solid(0),
+                    brp_reach: None,
+                    cockpit_reach: None,
+                }],
+                target: None,
+            },
         )
         .unwrap();
         let bike_shapes = find_shapes(&ecc_scene, "bike_0");

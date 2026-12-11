@@ -842,6 +842,60 @@ pub fn assemble_bike(
     Ok(AssembledBike { tree, dynamic_load })
 }
 
+/// Builds a neutral active [`Configuration`] for any kinematic [`Tree`].
+///
+/// Prismatic joints use `min` for `seat_insertion` (or any [`FeatureKind::SeatTubeBore`]
+/// joint) and `0.0` clamped into `[min, max]` for other prismatic joints; revolute joints
+/// use `0.0°` clamped into their limits when bounded. Safe for rear-only frameset trees
+/// and eccentric bottom brackets.
+pub fn neutral_configuration(tree: &Tree<FeatureKind>) -> Result<Configuration, BikeError> {
+    let mut entries = Vec::new();
+    for joint in tree.joints() {
+        if joint.role() != Some(JointRole::Active) {
+            continue;
+        }
+        let is_seat_insertion = joint.name() == "seat_insertion"
+            || tree
+                .link(&joint.parent().link)
+                .and_then(|link| link.frame(&joint.parent().frame))
+                .is_some_and(|frame| matches!(frame.data(), FeatureKind::SeatTubeBore { .. }));
+        let value = match joint.motion() {
+            JointMotion::Prismatic { min, max, .. } => {
+                if min > max {
+                    return Err(BikeError::InvalidInput(format!(
+                        "joint {} has inverted limits [{min}, {max}]",
+                        joint.name()
+                    )));
+                }
+                let d = if is_seat_insertion {
+                    min
+                } else {
+                    Mm::ZERO.clamp(min, max)
+                };
+                JointValue::Distance(d)
+            }
+            JointMotion::Revolute { limits } => {
+                let a = match limits {
+                    Some((min, max)) => {
+                        if min > max {
+                            return Err(BikeError::InvalidInput(format!(
+                                "joint {} has inverted limits [{min}, {max}]",
+                                joint.name()
+                            )));
+                        }
+                        Deg::ZERO.clamp(min, max)
+                    }
+                    None => Deg::ZERO,
+                };
+                JointValue::Angle(a)
+            }
+            JointMotion::Fixed => continue,
+        };
+        entries.push((joint.name().to_owned(), value));
+    }
+    Ok(Configuration::new(entries)?)
+}
+
 /// Builds part-local sketches keyed by every link name produced by [`assemble_rear_frameset`].
 pub fn rear_frameset_sketches(parts: &RearFramesetParts) -> Result<LinkSketches, BikeError> {
     let mut sketches = LinkSketches::new();
@@ -2548,5 +2602,137 @@ mod tests {
             assemble_bike(&full_parts, None, Mm::from_const(-1.0)).unwrap_err(),
             BikeError::InvalidInput(_)
         ));
+    }
+
+    #[test]
+    fn neutral_configuration_handles_full_rear_only_and_ebb_trees() {
+        use crate::parts::{
+            ForkSpec, FrameChart, FrameSpec, HandlebarSpec, LowerBore, LowerCupSpec,
+            LowerCupStandard, ReachDimension, SaddleMeasurements, SaddleSpec, SeatTubeDimension,
+            SeatpostSpec, Steerer, StemSpec, UpperHeadsetSpec, WheelSpec,
+        };
+        let frame = FrameSpec::new(FrameChart {
+            reach: ReachDimension::Reach(Mm::from_const(430.0)),
+            stack: Mm::from_const(635.0),
+            head_tube_angle: Deg::from_const(68.0),
+            seat_tube_angle: Deg::from_const(74.0),
+            head_tube_length: Mm::from_const(120.0),
+            seat_tube: SeatTubeDimension::Length(Mm::from_const(490.0)),
+            bb_drop: Mm::from_const(70.0),
+            chainstay: Mm::from_const(445.0),
+            lower_bore: LowerBore::Pressed44,
+            min_post_insertion: Mm::from_const(120.0),
+            max_post_insertion: Mm::from_const(290.0),
+        })
+        .unwrap();
+        let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
+        let fork = ForkSpec::rigid(
+            Mm::from_const(490.0),
+            Mm::from_const(44.0),
+            Steerer::Tapered,
+        )
+        .unwrap();
+        let post = SeatpostSpec::rigid(
+            Mm::from_const(380.0),
+            Mm::from_const(100.0),
+            Mm::from_const(280.0),
+            Mm::ZERO,
+            Mm::from_const(42.0),
+        )
+        .unwrap();
+        let saddle = SaddleSpec::new(SaddleMeasurements {
+            rail_center_to_brp: Mm::from_const(20.0),
+            rail_center_to_sit_bones: Mm::from_const(-47.0),
+            rail_to_brp_height: Mm::from_const(37.25),
+            sit_bones_elevation: Mm::from_const(12.75),
+            rail_length: Mm::from_const(60.0),
+            nose_x: Mm::from_const(148.0),
+            tail_x: Mm::from_const(-127.0),
+            level_rail_pitch: Deg::from_const(5.0),
+        })
+        .unwrap();
+        let cup = LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap();
+
+        // 1. Full bike with EBB whose bounds exclude 0 deg (+30..+90 deg).
+        let ebb_excl_zero = BottomBracketSpec::eccentric(
+            Mm::from_const(8.5),
+            Deg::from_const(30.0),
+            Deg::from_const(90.0),
+        )
+        .unwrap();
+        let full = assemble_bike(
+            &BikeParts {
+                frame,
+                bottom_bracket: ebb_excl_zero,
+                lower_cup: cup,
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: post,
+                saddle,
+                stem: StemSpec::new(
+                    Mm::from_const(40.0),
+                    Mm::from_const(80.0),
+                    Deg::from_const(6.0),
+                )
+                .unwrap(),
+                handlebar: HandlebarSpec::new(crate::geometry::Vector::new(
+                    Mm::from_const(-58.0),
+                    Mm::from_const(36.0),
+                ))
+                .unwrap(),
+            },
+            None,
+            Mm::from_const(30.0),
+        )
+        .unwrap();
+        let full_cfg = neutral_configuration(&full.tree).unwrap();
+        assert_eq!(
+            full_cfg.get("seat_insertion"),
+            Some(JointValue::Distance(Mm::from_const(120.0)))
+        );
+        assert_eq!(
+            full_cfg.get("rail_offset"),
+            Some(JointValue::Distance(Mm::ZERO))
+        );
+        assert_eq!(
+            full_cfg.get("stem_spacers"),
+            Some(JointValue::Distance(Mm::ZERO))
+        );
+        assert_eq!(
+            full_cfg.get("bottom_bracket"),
+            Some(JointValue::Angle(Deg::from_const(30.0)))
+        );
+        assert!(place_on_ground(&full.tree, &full_cfg, &full.dynamic_load).is_ok());
+
+        // 2. Rear-only frameset with EBB whose bounds include 0 deg (-60..+60 deg).
+        let rear = assemble_rear_frameset(
+            &RearFramesetParts {
+                frame,
+                bottom_bracket: BottomBracketSpec::eccentric(
+                    Mm::from_const(8.5),
+                    Deg::from_const(-60.0),
+                    Deg::from_const(60.0),
+                )
+                .unwrap(),
+                lower_cup: cup,
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost: post,
+                saddle,
+            },
+            None,
+        )
+        .unwrap();
+        let rear_cfg = neutral_configuration(&rear.tree).unwrap();
+        assert_eq!(rear_cfg.get("stem_spacers"), None);
+        assert_eq!(rear_cfg.get("bar_clamp"), None);
+        assert_eq!(
+            rear_cfg.get("bottom_bracket"),
+            Some(JointValue::Angle(Deg::ZERO))
+        );
+        assert!(place_on_ground(&rear.tree, &rear_cfg, &rear.dynamic_load).is_ok());
     }
 }

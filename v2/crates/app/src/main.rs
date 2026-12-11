@@ -7,11 +7,11 @@ use analysis::{
     CockpitFitFamily, CockpitOption, GripOval, Preference, evaluate_cockpit_options, pick_preferred,
 };
 use bike::{
-    BikeError, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach,
-    Configuration, Deg, FeatureKind, FitEnvelopeOverlay, FitGoals, FitTarget, ForkReference,
-    FrameEnvelope, FrameSpec, HandlebarSpec, Heading, JointValue, LoadState, LowerCupSpec, Mm,
-    Point, SaddleSpec, SagCurve, SagSensitivity, SeatpostSpec, Steerer, Tree, TrialLandmark,
-    UpperHeadsetSpec, WheelSpec, fit_envelope_overlay_view, handling_metrics, place_on_ground,
+    BikeError, BikeParts, BottomBracketSpec, BrpArcReach, BrpParallelogram, CockpitReach, Deg,
+    FeatureKind, FitEnvelopeOverlay, FitGoals, FitTarget, ForkReference, FrameEnvelope, FrameSpec,
+    HandlebarSpec, Heading, LoadState, LowerCupSpec, Mm, Point, SaddleSpec, SagCurve,
+    SagSensitivity, SeatpostSpec, Steerer, Tree, TrialLandmark, UpperHeadsetSpec, WheelSpec,
+    fit_envelope_overlay_view, handling_metrics, neutral_configuration, place_on_ground,
     sag_sensitivity_plot,
 };
 use data::{Catalog, CatalogFork, RiderFit};
@@ -294,19 +294,6 @@ fn build_cockpit_options(
         return Err(BikeError::InvalidInput("catalog has no stems".into()));
     }
     Ok(options)
-}
-
-fn neutral_configuration(tree: &Tree<FeatureKind>) -> Result<Configuration, BikeError> {
-    let (min_ins, _) = tree
-        .slide_limits("seat_insertion")
-        .ok_or_else(|| BikeError::InvalidInput("tree missing seat_insertion".into()))?;
-    Ok(Configuration::new(vec![
-        ("seat_insertion".into(), JointValue::Distance(min_ins)),
-        ("saddle_tilt".into(), JointValue::Angle(Deg::ZERO)),
-        ("rail_offset".into(), JointValue::Distance(Mm::ZERO)),
-        ("stem_spacers".into(), JointValue::Distance(Mm::ZERO)),
-        ("bar_clamp".into(), JointValue::Angle(Deg::ZERO)),
-    ])?)
 }
 
 fn anchor_for_mode(
