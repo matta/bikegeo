@@ -19,43 +19,42 @@ use crate::geometry::{Heading, PartLocal, Point, Pose};
 use crate::sketch::{PartSketch, Shape, StyleRole};
 use crate::units::{Deg, Mm};
 
-/// An upper headset's stack above the head tube and maximum allowed spacer stack.
+/// An upper headset's physical stack above the head tube.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct UpperHeadsetSpec {
     stack: Mm,
-    max_spacers: Mm,
 }
 
 impl UpperHeadsetSpec {
-    pub fn new(stack: Mm, max_spacers: Mm) -> Result<Self, BikeError> {
+    pub fn new(stack: Mm) -> Result<Self, BikeError> {
         if stack < Mm::ZERO {
             return Err(BikeError::InvalidInput(format!(
                 "upper headset stack must be non-negative, got {}",
                 stack
             )));
         }
-        if max_spacers < Mm::ZERO {
-            return Err(BikeError::InvalidInput(format!(
-                "max spacers must be non-negative, got {}",
-                max_spacers
-            )));
-        }
-        Ok(Self { stack, max_spacers })
+        Ok(Self { stack })
     }
 
     pub const fn stack(&self) -> Mm {
         self.stack
     }
-
-    pub const fn max_spacers(&self) -> Mm {
-        self.max_spacers
-    }
 }
 
-/// The upper headset's seat on the head tube and its top spacer seat.
-pub fn features(spec: &UpperHeadsetSpec) -> Features {
+/// The upper headset's seat on the head tube and its top spacer seat allowing
+/// up to `max_spacers`.
+///
+/// # Errors
+///
+/// Rejects negative `max_spacers`.
+pub fn features(spec: &UpperHeadsetSpec, max_spacers: Mm) -> Result<Features, BikeError> {
+    if max_spacers < Mm::ZERO {
+        return Err(BikeError::InvalidInput(format!(
+            "max spacers must be non-negative, got {max_spacers}"
+        )));
+    }
     let up_axis = Heading::new(Deg::from_const(90.0));
-    Features::new(vec![
+    Ok(Features::new(vec![
         Feature {
             name: FeatureName::UpperHeadsetHeadTubeSeat,
             pose: Pose::<PartLocal>::new(Point::origin(), up_axis),
@@ -64,11 +63,9 @@ pub fn features(spec: &UpperHeadsetSpec) -> Features {
         Feature {
             name: FeatureName::UpperHeadsetTop,
             pose: Pose::<PartLocal>::new(Point::new(Mm::ZERO, spec.stack), up_axis),
-            kind: FeatureKind::SpacerStack {
-                max_spacers: spec.max_spacers,
-            },
+            kind: FeatureKind::SpacerStack { max_spacers },
         },
-    ])
+    ]))
 }
 
 /// Side-view outline of the upper headset cup in `PartLocal` (`+Y` up steering axis).
@@ -104,20 +101,20 @@ mod tests {
     #[test]
     fn rejects_negative_stack_or_max_spacers() {
         assert!(matches!(
-            UpperHeadsetSpec::new(Mm::from_const(-1.0), Mm::from_const(40.0),),
+            UpperHeadsetSpec::new(Mm::from_const(-1.0)),
             Err(BikeError::InvalidInput(_))
         ));
+        let spec = UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap();
         assert!(matches!(
-            UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(-1.0),),
-            Err(BikeError::InvalidInput(_))
+            features(&spec, Mm::from_const(-1.0)),
+            Err(BikeError::InvalidInput(msg)) if msg.contains("max spacers")
         ));
     }
 
     #[test]
     fn zero_stack_and_zero_spacers_are_allowed() {
-        let spec =
-            UpperHeadsetSpec::new(Mm::ZERO, Mm::ZERO).expect("zero stack and spacers are valid");
-        let f = features(&spec);
+        let spec = UpperHeadsetSpec::new(Mm::ZERO).expect("zero stack is valid");
+        let f = features(&spec, Mm::ZERO).expect("zero spacers are valid");
         assert_eq!(
             f.get(FeatureName::UpperHeadsetTop).pose.origin(),
             Point::origin()
@@ -132,9 +129,8 @@ mod tests {
 
     #[test]
     fn top_seat_sits_stack_above_head_tube_seat_heading_up_steerer() {
-        let spec = UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(40.0))
-            .expect("spec is valid");
-        let f = features(&spec);
+        let spec = UpperHeadsetSpec::new(Mm::from_const(6.0)).expect("spec is valid");
+        let f = features(&spec, Mm::from_const(40.0)).expect("max spacers are valid");
         let bottom = f.get(FeatureName::UpperHeadsetHeadTubeSeat);
         let top = f.get(FeatureName::UpperHeadsetTop);
         assert_eq!(bottom.pose.origin(), Point::origin());
@@ -151,7 +147,7 @@ mod tests {
 
     #[test]
     fn sketch_spans_upper_stack() {
-        let spec = UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(40.0)).unwrap();
+        let spec = UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap();
         let sk = sketch(&spec);
         assert!(sk.shapes().iter().any(|s| matches!(
             s,

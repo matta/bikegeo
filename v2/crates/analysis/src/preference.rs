@@ -81,8 +81,12 @@ impl CockpitOption {
     /// # Errors
     ///
     /// Propagates any [`BikeError`] from [`assemble_bike`].
-    pub fn assemble(parts: &BikeParts, fork_sag: Option<SagPct>) -> Result<Self, BikeError> {
-        let assembled = assemble_bike(parts, fork_sag)?;
+    pub fn assemble(
+        parts: &BikeParts,
+        fork_sag: Option<SagPct>,
+        max_spacers: Mm,
+    ) -> Result<Self, BikeError> {
+        let assembled = assemble_bike(parts, fork_sag, max_spacers)?;
         Ok(Self {
             stem: parts.stem,
             tree: assembled.tree,
@@ -346,11 +350,7 @@ mod tests {
                         frame,
                         bottom_bracket: bb,
                         lower_cup: test_lower_cup(),
-                        upper_headset: UpperHeadsetSpec::new(
-                            Mm::from_const(6.0),
-                            Mm::from_const(30.0),
-                        )
-                        .unwrap(),
+                        upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
                         fork,
                         rear_wheel: wheel,
                         front_wheel: wheel,
@@ -360,6 +360,7 @@ mod tests {
                         handlebar,
                     },
                     fork_sag,
+                    Mm::from_const(30.0),
                 )
                 .unwrap()
             })
@@ -645,8 +646,7 @@ mod tests {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
                 lower_cup: test_lower_cup(),
-                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
-                    .unwrap(),
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
                 fork,
                 rear_wheel: wheel,
                 front_wheel: wheel,
@@ -656,6 +656,7 @@ mod tests {
                 handlebar,
             },
             Some(SagPct::new(15.0).unwrap()),
+            Mm::from_const(30.0),
         )
         .unwrap();
         let opt_25 = CockpitOption::assemble(
@@ -663,8 +664,7 @@ mod tests {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
                 lower_cup: test_lower_cup(),
-                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
-                    .unwrap(),
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
                 fork,
                 rear_wheel: wheel,
                 front_wheel: wheel,
@@ -674,6 +674,7 @@ mod tests {
                 handlebar,
             },
             Some(SagPct::new(25.0).unwrap()),
+            Mm::from_const(30.0),
         )
         .unwrap();
 

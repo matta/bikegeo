@@ -636,7 +636,7 @@ fn front_cockpit_landmarks_slide_along_steerer_with_level_bar() {
     let wheel_radius = Mm::from_const(372.0);
 
     let upper_headset_spec =
-        UpperHeadsetSpec::new(upper_stack, max_spacers).expect("upper headset spec is valid");
+        UpperHeadsetSpec::new(upper_stack).expect("upper headset spec is valid");
     let stem = Stem::new(
         Mm::from_const(40.0),
         Mm::from_const(70.0),
@@ -670,7 +670,10 @@ fn front_cockpit_landmarks_slide_along_steerer_with_level_bar() {
             link("fork", fork_features(&fork.spec())),
             link("rear_wheel", wheel_features(&wheel_spec)),
             link("front_wheel", wheel_features(&wheel_spec)),
-            link("upper_headset", upper_headset_features(&upper_headset_spec)),
+            link(
+                "upper_headset",
+                upper_headset_features(&upper_headset_spec, max_spacers).unwrap(),
+            ),
             link("stem", stem_features.clone()),
             link("handlebar", handlebar_features.clone()),
         ],
@@ -826,7 +829,7 @@ fn two_link_suspension_fork_and_linkage_post_deflect_across_loads() {
             frame: frame.spec(),
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup: cup.spec(),
-            upper_headset: UpperHeadsetSpec::new(upper_stack, max_spacers).unwrap(),
+            upper_headset: UpperHeadsetSpec::new(upper_stack).unwrap(),
             fork: fork_spec,
             rear_wheel: WheelSpec::new(wheel_radius).unwrap(),
             front_wheel: WheelSpec::new(wheel_radius).unwrap(),
@@ -836,6 +839,7 @@ fn two_link_suspension_fork_and_linkage_post_deflect_across_loads() {
             handlebar: handlebar.spec(),
         },
         fork_sag,
+        max_spacers,
     )
     .expect("full two-link hardtail tree is valid");
 

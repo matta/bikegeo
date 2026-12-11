@@ -62,8 +62,7 @@ fn assemble_tree_info(parts: &BuildParts) -> AssembledTreeInfo {
     use FeatureName as F;
 
     let cup = parts.lower_cup;
-    let upper_headset =
-        UpperHeadsetSpec::new(parts.upper_stack, parts.max_spacers).expect("valid upper headset");
+    let upper_headset = UpperHeadsetSpec::new(parts.upper_stack).expect("valid upper headset");
     let rear_wheel = WheelSpec::new(parts.rear_wheel_radius).expect("valid rear wheel");
     let front_wheel = WheelSpec::new(parts.front_wheel_radius).expect("valid front wheel");
 
@@ -82,6 +81,7 @@ fn assemble_tree_info(parts: &BuildParts) -> AssembledTreeInfo {
             handlebar: parts.handlebar.spec(),
         },
         parts.fork_sag,
+        parts.max_spacers,
     )
     .expect("valid bike tree");
 

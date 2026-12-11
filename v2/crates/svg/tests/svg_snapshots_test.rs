@@ -94,8 +94,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
 
     let anchor_target = session.coupled_anchor;
     let brp_height = anchor_target.brp.height;
-    let upper_headset =
-        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
 
     let mut frame_overlays = Vec::new();
@@ -120,6 +119,7 @@ fn golden_svg_snapshots_are_deterministic_and_valid() {
                     handlebar: session.handlebar.spec(),
                 },
                 fork.sag,
+                catalog.defaults.max_spacers,
             )
             .unwrap();
             if dynamic_load.is_none() {
@@ -658,8 +658,7 @@ fn front_cockpit_placement_snapshot() {
     let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
     let session = rider_fit.resolve_survey_session(&catalog).unwrap();
     let frame = catalog.frame("seven-custom-rev2", "Custom").unwrap();
-    let upper_headset =
-        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
     let stem = Stem::new(
         catalog.defaults.stem_clamp_height,
         Mm::from_const(70.0),
@@ -671,7 +670,11 @@ fn front_cockpit_placement_snapshot() {
     let tree = build_bike_tree(
         vec![
             PartLink::new("frame", frame_features(&frame.spec())).unwrap(),
-            PartLink::new("upper_headset", upper_headset_features(&upper_headset)).unwrap(),
+            PartLink::new(
+                "upper_headset",
+                upper_headset_features(&upper_headset, catalog.defaults.max_spacers).unwrap(),
+            )
+            .unwrap(),
             PartLink::new("stem", stem_f.clone()).unwrap(),
             PartLink::new("handlebar", handlebar_features(&session.handlebar.spec())).unwrap(),
         ],
@@ -864,8 +867,7 @@ fn fenrir_suspension_bike_parts(
         .iter()
         .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
         .expect("catalog has an 80 mm -6° stem");
-    let upper_headset =
-        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
 
     (
@@ -916,7 +918,7 @@ fn assembled_bike_sketch_snapshot() {
     let catalog = Catalog::load_dir(&data_dir).unwrap();
     let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
     let (parts, fork_sag) = fenrir_suspension_bike_parts(&catalog, &rider_fit);
-    let assembled = assemble_bike(&parts, fork_sag).unwrap();
+    let assembled = assemble_bike(&parts, fork_sag, catalog.defaults.max_spacers).unwrap();
     let sketches = bike_sketches(&parts).unwrap();
     let config = fitted_fenrir_configuration(&catalog, &rider_fit, &assembled);
     let placed = place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
@@ -1067,7 +1069,7 @@ fn exploded_bike_sketch_snapshot() {
     let catalog = Catalog::load_dir(&data_dir).unwrap();
     let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
     let (parts, fork_sag) = fenrir_suspension_bike_parts(&catalog, &rider_fit);
-    let assembled = assemble_bike(&parts, fork_sag).unwrap();
+    let assembled = assemble_bike(&parts, fork_sag, catalog.defaults.max_spacers).unwrap();
     let sketches = bike_sketches(&parts).unwrap();
     let config = fitted_fenrir_configuration(&catalog, &rider_fit, &assembled);
     let placed = place_on_ground(&assembled.tree, &config, &assembled.dynamic_load).unwrap();
@@ -1099,7 +1101,7 @@ fn static_vs_dynamic_overlay_snapshot() {
     let catalog = Catalog::load_dir(&data_dir).unwrap();
     let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
     let (parts, fork_sag) = fenrir_suspension_bike_parts(&catalog, &rider_fit);
-    let assembled = assemble_bike(&parts, fork_sag).unwrap();
+    let assembled = assemble_bike(&parts, fork_sag, catalog.defaults.max_spacers).unwrap();
     let sketches = bike_sketches(&parts).unwrap();
     let config = fitted_fenrir_configuration(&catalog, &rider_fit, &assembled);
 
@@ -1143,8 +1145,7 @@ fn eccentric_bb_range_overlay_snapshot() {
         .iter()
         .find(|s| s.length() == Mm::from_const(80.0) && s.angle() == Deg::from_const(-6.0))
         .expect("catalog has an 80 mm -6° stem");
-    let upper_headset =
-        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
 
     let parts = BikeParts {
@@ -1165,7 +1166,7 @@ fn eccentric_bb_range_overlay_snapshot() {
         stem: stem.spec(),
         handlebar: session.handlebar.spec(),
     };
-    let assembled = assemble_bike(&parts, fork.sag).unwrap();
+    let assembled = assemble_bike(&parts, fork.sag, catalog.defaults.max_spacers).unwrap();
     let sketches = bike_sketches(&parts).unwrap();
 
     let mut config_entries = Vec::new();
@@ -1213,12 +1214,12 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
     let rider_fit = RiderFit::load_file(&data_dir.join("rider_fit.toml")).unwrap();
     let session = rider_fit.resolve_survey_session(&catalog).unwrap();
     let stock_post = catalog.seatpost("redshift_shockstop_pro").unwrap();
-    let upper_headset =
-        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
 
     let (fenrir_parts, fenrir_sag) = fenrir_suspension_bike_parts(&catalog, &rider_fit);
-    let fenrir_assembled = assemble_bike(&fenrir_parts, fenrir_sag).unwrap();
+    let fenrir_assembled =
+        assemble_bike(&fenrir_parts, fenrir_sag, catalog.defaults.max_spacers).unwrap();
     let fenrir_sketches = bike_sketches(&fenrir_parts).unwrap();
     let fenrir_cfg = fitted_fenrir_configuration(&catalog, &rider_fit, &fenrir_assembled);
     let fenrir_placed = place_on_ground(
@@ -1255,6 +1256,7 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
                 handlebar: session.handlebar.spec(),
             },
             krampus_fork.sag,
+            catalog.defaults.max_spacers,
         )
         .unwrap();
         if krampus_load.is_none() {
@@ -1305,7 +1307,8 @@ fn compare_bikes_view_renders_clean_overlay_without_label_overlaps() {
                 stem: stem.spec(),
                 handlebar: session.handlebar.spec(),
             };
-            let assembled = assemble_bike(&parts, krampus_fork.sag).unwrap();
+            let assembled =
+                assemble_bike(&parts, krampus_fork.sag, catalog.defaults.max_spacers).unwrap();
             let FitOutcome::Reachable { mut setups } =
                 fit(&assembled.tree, &assembled.dynamic_load, &goals).unwrap()
             else {

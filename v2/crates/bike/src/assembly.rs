@@ -784,6 +784,7 @@ pub fn assemble_rear_frameset(
 pub fn assemble_bike(
     parts: &BikeParts,
     fork_sag: Option<SagPct>,
+    max_spacers: Mm,
 ) -> Result<AssembledBike, BikeError> {
     use FeatureName as F;
 
@@ -812,7 +813,7 @@ pub fn assemble_bike(
 
     links.push(PartLink::new(
         "upper_headset",
-        upper_headset_features(&parts.upper_headset),
+        upper_headset_features(&parts.upper_headset, max_spacers)?,
     )?);
     links.push(PartLink::new("stem", stem_features(&parts.stem))?);
     links.push(PartLink::new(
@@ -2386,8 +2387,8 @@ mod tests {
             level_rail_pitch: Deg::from_const(5.0),
         })
         .unwrap();
-        let upper_headset =
-            UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(40.0)).unwrap();
+        let max_spacers = Mm::from_const(40.0);
+        let upper_headset = UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap();
         let stem = StemSpec::new(
             Mm::from_const(40.0),
             Mm::from_const(80.0),
@@ -2472,7 +2473,9 @@ mod tests {
                 stem,
                 handlebar,
             };
-            let full_tree = assemble_bike(&full_parts, fork_sag).unwrap().tree;
+            let full_tree = assemble_bike(&full_parts, fork_sag, max_spacers)
+                .unwrap()
+                .tree;
             let full_sketches = bike_sketches(&full_parts).unwrap();
             let full_tree_links: BTreeSet<&str> = full_tree
                 .links()
@@ -2505,6 +2508,23 @@ mod tests {
         };
         assert!(matches!(
             assemble_rear_frameset(&susp_rear, None).unwrap_err(),
+            BikeError::InvalidInput(_)
+        ));
+        let full_parts = BikeParts {
+            frame,
+            bottom_bracket: BottomBracketSpec::concentric(),
+            lower_cup,
+            upper_headset,
+            fork: cases[0].0,
+            rear_wheel: wheel,
+            front_wheel: wheel,
+            seatpost: cases[0].2,
+            saddle,
+            stem,
+            handlebar,
+        };
+        assert!(matches!(
+            assemble_bike(&full_parts, None, Mm::from_const(-1.0)).unwrap_err(),
             BikeError::InvalidInput(_)
         ));
     }

@@ -95,7 +95,7 @@ fn assemble_with_shifted_frame_features(
             .collect(),
     );
     let cup = common::test_lower_cup();
-    let upper_headset = UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap();
+    let upper_headset = UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap();
     let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
     let saddle = common::sqlab_saddle().spec();
     let bar = make_handlebar_spec();
@@ -116,7 +116,11 @@ fn assemble_with_shifted_frame_features(
             PartLink::new("seatpost", seatpost_features(&post)).unwrap(),
             PartLink::new("clamp_head", seatpost_clamp_head_features(&post)).unwrap(),
             PartLink::new("saddle", saddle_features(&saddle)).unwrap(),
-            PartLink::new("upper_headset", upper_headset_features(&upper_headset)).unwrap(),
+            PartLink::new(
+                "upper_headset",
+                upper_headset_features(&upper_headset, Mm::from_const(30.0)).unwrap(),
+            )
+            .unwrap(),
             PartLink::new("stem", stem_features(&stem)).unwrap(),
             PartLink::new("handlebar", handlebar_features(&bar)).unwrap(),
         ],
@@ -223,7 +227,7 @@ proptest! {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
                 lower_cup: common::test_lower_cup(),
-                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
                 fork,
                 rear_wheel: wheel,
                 front_wheel: wheel,
@@ -233,6 +237,7 @@ proptest! {
                 handlebar: make_handlebar_spec(),
             },
             Some(SagPct::new(sag_pct).unwrap()),
+            Mm::from_const(30.0),
         ).unwrap();
         let cfg = solve_clamps_cfg(
             &assembled.tree,
@@ -320,7 +325,7 @@ proptest! {
                     frame,
                     bottom_bracket: BottomBracketSpec::concentric(),
                     lower_cup: common::test_lower_cup(),
-                    upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
+                    upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
                     fork,
                     rear_wheel: wheel,
                     front_wheel: wheel,
@@ -330,6 +335,7 @@ proptest! {
                     handlebar: make_handlebar_spec(),
                 },
                 None,
+                Mm::from_const(30.0),
             ).unwrap();
             let cfg = solve_clamps_cfg(
                 &assembled.tree,
@@ -373,7 +379,7 @@ proptest! {
                 frame,
                 bottom_bracket: BottomBracketSpec::eccentric(Mm::from_const(8.5), Deg::from_const(-180.0), Deg::from_const(180.0)).unwrap(),
                 lower_cup: common::test_lower_cup(),
-                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap(),
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
                 fork,
                 rear_wheel: wheel,
                 front_wheel: wheel,
@@ -383,6 +389,7 @@ proptest! {
                 handlebar: make_handlebar_spec(),
             },
             None,
+            Mm::from_const(30.0),
         ).unwrap();
         let cfg = solve_clamps_cfg(
             &assembled.tree,

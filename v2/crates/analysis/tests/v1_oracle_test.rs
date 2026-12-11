@@ -368,8 +368,8 @@ fn build_cockpit_options(
 ) -> Vec<CockpitOption> {
     let frame_entry = catalog.frame_entry(frame_id, size).unwrap();
     let fork_entry = catalog.fork_entry(fork_id).unwrap();
-    let upper_headset =
-        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
+    let max_spacers = catalog.defaults.max_spacers;
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
 
     catalog
@@ -391,6 +391,7 @@ fn build_cockpit_options(
                     handlebar: handlebar.spec(),
                 },
                 fork_entry.sag,
+                max_spacers,
             )
             .unwrap()
         })
@@ -518,8 +519,7 @@ fn v1_oracle_parity() {
 
     // 2. Forward placement parity across all 4 builds (Static & Dynamic)
     assert_eq!(oracle.forward_builds.len(), 4);
-    let upper_headset =
-        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers).unwrap();
+    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap();
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius).unwrap();
     for ob in &oracle.forward_builds {
         let frame_entry = catalog.frame_entry(&ob.frame_id, &ob.size).unwrap();
@@ -547,6 +547,7 @@ fn v1_oracle_parity() {
                 handlebar: session.handlebar.spec(),
             },
             fork_entry.sag,
+            catalog.defaults.max_spacers,
         )
         .unwrap();
         let cfg = solve_clamped_configuration(
@@ -880,11 +881,7 @@ fn domain_validation_rejects_invalid_combinations() {
             frame: frame_entry.frame.spec(),
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup: frame_entry.default_lower_cup.spec(),
-            upper_headset: UpperHeadsetSpec::new(
-                catalog.defaults.upper_stack,
-                catalog.defaults.max_spacers,
-            )
-            .unwrap(),
+            upper_headset: UpperHeadsetSpec::new(catalog.defaults.upper_stack).unwrap(),
             fork: fork.fork.spec(),
             rear_wheel: WheelSpec::new(catalog.defaults.wheel_radius).unwrap(),
             front_wheel: WheelSpec::new(catalog.defaults.wheel_radius).unwrap(),
@@ -894,6 +891,7 @@ fn domain_validation_rejects_invalid_combinations() {
             handlebar: session.handlebar.spec(),
         },
         fork.sag,
+        catalog.defaults.max_spacers,
     )
     .unwrap();
 

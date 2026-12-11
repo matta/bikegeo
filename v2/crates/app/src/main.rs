@@ -272,8 +272,7 @@ fn build_cockpit_options(
     saddle: SaddleSpec,
     handlebar: HandlebarSpec,
 ) -> Result<Vec<CockpitOption>, BikeError> {
-    let upper_headset =
-        UpperHeadsetSpec::new(catalog.defaults.upper_stack, catalog.defaults.max_spacers)?;
+    let upper_headset = UpperHeadsetSpec::new(catalog.defaults.upper_stack)?;
     let wheel = WheelSpec::new(catalog.defaults.wheel_radius)?;
     let mut options = Vec::with_capacity(catalog.stems.len());
     for stem in &catalog.stems {
@@ -292,6 +291,7 @@ fn build_cockpit_options(
                 handlebar,
             },
             fork.sag,
+            catalog.defaults.max_spacers,
         )?);
     }
     if options.is_empty() {

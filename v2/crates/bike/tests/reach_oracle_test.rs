@@ -66,7 +66,8 @@ fn build_trees_for_stems(
 ) -> (Vec<Tree<FeatureKind>>, BikeLoad) {
     let saddle = common::sqlab_saddle().spec();
     let bar = test_bar_spec();
-    let upper_headset = UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0)).unwrap();
+    let upper_headset = UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap();
+    let max_spacers = Mm::from_const(30.0);
     let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
     let mut trees = Vec::with_capacity(stems.len());
     let mut load = None;
@@ -86,6 +87,7 @@ fn build_trees_for_stems(
                 handlebar: bar,
             },
             fork_sag,
+            max_spacers,
         )
         .unwrap();
         if load.is_none() {
@@ -567,8 +569,7 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
             )
             .unwrap(),
             lower_cup: common::test_lower_cup(),
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
-                .unwrap(),
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
             fork,
             rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
             front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
@@ -578,6 +579,7 @@ fn runtime_boundaries_reject_invalid_trees_loads_and_goals() {
             handlebar: test_bar_spec(),
         },
         None,
+        Mm::from_const(30.0),
     )
     .unwrap();
     // EBB tree missing eccentric_bb_step
@@ -694,8 +696,7 @@ fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup: common::test_lower_cup(),
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
-                .unwrap(),
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
             fork,
             rear_wheel: wheel,
             front_wheel: wheel,
@@ -705,6 +706,7 @@ fn bounded_revolute_clamp_joints_excluding_zero_solve_and_roundtrip() {
             handlebar: test_bar_spec(),
         },
         None,
+        Mm::from_const(30.0),
     )
     .unwrap();
 

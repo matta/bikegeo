@@ -826,8 +826,7 @@ mod tests {
                 frame: frame_spec,
                 bottom_bracket: BottomBracketSpec::concentric(),
                 lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap(),
-                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
-                    .unwrap(),
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
                 fork: ForkSpec::suspension(
                     Mm::from_const(514.5),
                     Mm::from_const(44.0),
@@ -869,6 +868,7 @@ mod tests {
                 .unwrap(),
             },
             Some(SagPct::new(15.0).unwrap()),
+            Mm::from_const(30.0),
         )
         .unwrap();
         let topology = discover_tree_topology(&assembled.tree).unwrap();
@@ -993,8 +993,7 @@ mod tests {
                 frame: frame_spec,
                 bottom_bracket: bb,
                 lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap(),
-                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(30.0))
-                    .unwrap(),
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
                 fork: ForkSpec::rigid(
                     Mm::from_const(490.0),
                     Mm::from_const(44.0),
@@ -1035,6 +1034,7 @@ mod tests {
                 .unwrap(),
             },
             None,
+            Mm::from_const(30.0),
         )
         .unwrap()
     }

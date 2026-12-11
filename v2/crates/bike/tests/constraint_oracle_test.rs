@@ -113,8 +113,7 @@ fn ground_mate_matches_independent_newton_solve() {
                 frame,
                 bottom_bracket: BottomBracketSpec::concentric(),
                 lower_cup: cup,
-                upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
-                    .unwrap(),
+                upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0)).unwrap(),
                 fork,
                 rear_wheel: wheel,
                 front_wheel: wheel,
@@ -124,6 +123,7 @@ fn ground_mate_matches_independent_newton_solve() {
                 handlebar: sample_handlebar(),
             },
             fork_sag,
+            Mm::from_const(30.0),
         )
         .unwrap();
         let cfg = neutral_cfg(
@@ -193,8 +193,7 @@ fn dynamic_angle_clamps_satisfy_world_residuals_and_static_rigidity() {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup: common::test_lower_cup(),
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
-                .unwrap(),
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0)).unwrap(),
             fork,
             rear_wheel: wheel,
             front_wheel: wheel,
@@ -204,6 +203,7 @@ fn dynamic_angle_clamps_satisfy_world_residuals_and_static_rigidity() {
             handlebar: bar,
         },
         Some(sample_suspension_sag()),
+        Mm::from_const(30.0),
     )
     .unwrap();
 
@@ -339,8 +339,7 @@ fn bounded_slides_match_exact_reach_axes_and_preserve_rigid_bones() {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup: common::test_lower_cup(),
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
-                .unwrap(),
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0)).unwrap(),
             fork,
             rear_wheel: wheel,
             front_wheel: wheel,
@@ -350,6 +349,7 @@ fn bounded_slides_match_exact_reach_axes_and_preserve_rigid_bones() {
             handlebar: bar,
         },
         Some(sample_suspension_sag()),
+        Mm::from_const(30.0),
     )
     .unwrap();
 
@@ -507,8 +507,7 @@ fn dynamic_clamp_headings_are_invariant_across_slide_ranges_and_sag_deflections_
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup: common::test_lower_cup(),
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0), Mm::from_const(30.0))
-                .unwrap(),
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(16.0)).unwrap(),
             fork,
             rear_wheel: wheel,
             front_wheel: wheel,
@@ -518,6 +517,7 @@ fn dynamic_clamp_headings_are_invariant_across_slide_ranges_and_sag_deflections_
             handlebar: sample_handlebar(),
         },
         Some(sample_suspension_sag()),
+        Mm::from_const(30.0),
     )
     .unwrap();
 

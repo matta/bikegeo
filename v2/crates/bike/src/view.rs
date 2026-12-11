@@ -1548,8 +1548,7 @@ mod tests {
             frame,
             bottom_bracket: BottomBracketSpec::concentric(),
             lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap(),
-            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0), Mm::from_const(40.0))
-                .unwrap(),
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
             fork: ForkSpec::suspension(
                 Mm::from_const(514.5),
                 Mm::from_const(44.0),
@@ -1595,6 +1594,10 @@ mod tests {
         Some(crate::units::SagPct::new(15.0).unwrap())
     }
 
+    fn sample_max_spacers() -> Mm {
+        Mm::from_const(40.0)
+    }
+
     fn neutral_config(tree: &Tree<crate::FeatureKind>) -> kinematics::Configuration {
         let mut entries = Vec::new();
         for joint in tree.joints() {
@@ -1620,7 +1623,8 @@ mod tests {
     #[test]
     fn assembled_view_covers_every_link_and_rejects_missing_sketches() {
         let parts = sample_bike_parts();
-        let assembled = crate::assemble_bike(&parts, sample_fork_sag()).unwrap();
+        let assembled =
+            crate::assemble_bike(&parts, sample_fork_sag(), sample_max_spacers()).unwrap();
         let sketches = crate::bike_sketches(&parts).unwrap();
         let config = neutral_config(&assembled.tree);
         let placed =
@@ -1646,7 +1650,8 @@ mod tests {
     #[test]
     fn subtree_view_covers_every_link_and_rejects_missing_sketches() {
         let parts = sample_bike_parts();
-        let assembled = crate::assemble_bike(&parts, sample_fork_sag()).unwrap();
+        let assembled =
+            crate::assemble_bike(&parts, sample_fork_sag(), sample_max_spacers()).unwrap();
         let sketches = crate::bike_sketches(&parts).unwrap();
         let config = neutral_config(&assembled.tree);
         let load = match &assembled.dynamic_load {
@@ -1675,7 +1680,8 @@ mod tests {
         ));
 
         let parts = sample_bike_parts();
-        let assembled = crate::assemble_bike(&parts, sample_fork_sag()).unwrap();
+        let assembled =
+            crate::assemble_bike(&parts, sample_fork_sag(), sample_max_spacers()).unwrap();
         let sketches = crate::bike_sketches(&parts).unwrap();
         let config = neutral_config(&assembled.tree);
         let placed =
@@ -1782,7 +1788,8 @@ mod tests {
     #[test]
     fn static_dynamic_overlay_enforces_load_states() {
         let parts = sample_bike_parts();
-        let assembled = crate::assemble_bike(&parts, sample_fork_sag()).unwrap();
+        let assembled =
+            crate::assemble_bike(&parts, sample_fork_sag(), sample_max_spacers()).unwrap();
         let sketches = crate::bike_sketches(&parts).unwrap();
         let config = neutral_config(&assembled.tree);
         let placed_static = place_on_ground(&assembled.tree, &config, &BikeLoad::Static).unwrap();
@@ -1826,7 +1833,8 @@ mod tests {
     #[test]
     fn eccentric_bb_range_overlay_rejects_concentric_and_places_spindle_on_orbit() {
         let conc_parts = sample_bike_parts();
-        let conc_assembled = crate::assemble_bike(&conc_parts, sample_fork_sag()).unwrap();
+        let conc_assembled =
+            crate::assemble_bike(&conc_parts, sample_fork_sag(), sample_max_spacers()).unwrap();
         let conc_sketches = crate::bike_sketches(&conc_parts).unwrap();
         let conc_cfg = neutral_config(&conc_assembled.tree);
         assert!(matches!(
@@ -1849,7 +1857,8 @@ mod tests {
             Deg::from_const(90.0),
         )
         .unwrap();
-        let ecc_assembled = crate::assemble_bike(&ecc_parts, sample_fork_sag()).unwrap();
+        let ecc_assembled =
+            crate::assemble_bike(&ecc_parts, sample_fork_sag(), sample_max_spacers()).unwrap();
         let ecc_sketches = crate::bike_sketches(&ecc_parts).unwrap();
         let ecc_cfg = neutral_config(&ecc_assembled.tree);
         let scene = eccentric_bb_range_overlay(
@@ -1902,7 +1911,8 @@ mod tests {
         };
 
         let parts_a = sample_bike_parts();
-        let assembled_a = crate::assemble_bike(&parts_a, sample_fork_sag()).unwrap();
+        let assembled_a =
+            crate::assemble_bike(&parts_a, sample_fork_sag(), sample_max_spacers()).unwrap();
         let sketches_a = crate::bike_sketches(&parts_a).unwrap();
         let cfg_a = neutral_config(&assembled_a.tree);
         let placed_a_dyn =
@@ -1930,7 +1940,7 @@ mod tests {
             Steerer::Tapered,
         )
         .unwrap();
-        let assembled_b = crate::assemble_bike(&parts_b, None).unwrap();
+        let assembled_b = crate::assemble_bike(&parts_b, None, sample_max_spacers()).unwrap();
         let sketches_b = crate::bike_sketches(&parts_b).unwrap();
         let cfg_b = neutral_config(&assembled_b.tree);
         let placed_b_dyn =
@@ -2227,7 +2237,8 @@ mod tests {
             Deg::from_const(90.0),
         )
         .unwrap();
-        let ecc_assembled = crate::assemble_bike(&ecc_parts, sample_fork_sag()).unwrap();
+        let ecc_assembled =
+            crate::assemble_bike(&ecc_parts, sample_fork_sag(), sample_max_spacers()).unwrap();
         let ecc_sketches = crate::bike_sketches(&ecc_parts).unwrap();
         let ecc_cfg = neutral_config(&ecc_assembled.tree);
         let placed_ecc =
