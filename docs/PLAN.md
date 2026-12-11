@@ -136,11 +136,11 @@ The web UI in `app` follows the HTMX Discipline rules in [AGENTS.md](../AGENTS.m
 
 - **100% URL-encoded live state + read-only disk presets:**
   - `GET /` redirects to `GET /workbench?<hydrated query of first saved preset>` (or default survey trial query if no presets exist).
-  - `GET /workbench` decodes the entire active `Scenario` plus transient view parameters (`selected`, repeatable `compare=<preset_id>`, `anchor` = `bb` | `saddle` | `ground`, `load` = `dynamic` | `static`, `crop` = `full` | `saddle` | `cockpit`) directly from the flat URL query string, runs `workbench`, and renders either the full HTML document or the `#workbench` container (when `HX-Request` targets `#workbench`).
+  - `GET /workbench` decodes the entire active `Scenario` plus transient view parameters (`selected`, repeatable `compare=<preset_id>`, `anchor` = `bb` | `saddle` | `ground`, `load` = `dynamic` | `static`, `crop` = `full` | `saddle` | `cockpit`) directly from the flat URL query string, runs `workbench`, and always renders the complete HTML document (with no `HX-Request` branching—HTMX extracts and swaps `#workbench` client-side via `hx-select="#workbench" hx-target="#workbench" hx-swap="outerHTML"`, avoiding fragment-cache bugs on browser Back/reload).
   - Clicking a saved preset from `v2/data/scenarios/*.toml` navigates via `GET` to `/workbench?<that preset's canonical URL query>`. Adding `?compare=<preset_id>` overlays saved disk presets as read-only reference ghosts behind the URL's live exploratory scenario.
-  - Every UI tweak—changing fit/sag inputs (`hx-get="/workbench" hx-trigger="change" hx-push-url="true"`), adding or removing a filter chip, or clicking a `SuggestedMutation` link in the Build Inspector—is a pure `GET` request that updates the URL and swaps `#workbench`, touching zero files on disk. Multiple browser tabs can hold independent what-ifs for `Cmd+1`/`Cmd+2` visual blinking, `Back`/`Forward` provides free undo/redo, and hand-formatted `.toml` files are never overwritten.
+  - Every UI tweak—changing fit/sag inputs (`hx-get="/workbench" hx-trigger="change" hx-push-url="true"`), adding or removing a filter chip, or clicking a `SuggestedMutation` link in the Build Inspector—is a pure `GET` request that updates the URL and replaces `#workbench`, touching zero files on disk. Multiple browser tabs can hold independent what-ifs for `Cmd+1`/`Cmd+2` visual blinking, `Back`/`Forward` provides free undo/redo, and hand-formatted `.toml` files are never overwritten.
   - A collapsible `<details>` block renders the live URL's **Scenario TOML** beside the **Markdown AI Digest** so interesting discoveries can be copied to disk or handed to an agent.
-- **Zero custom JavaScript:** Vendor `htmx.min.js` (and optional `idiomorph-ext.min.js` so `<details open>` states and table scroll positions survive whole-workbench morphs cleanly) as static embedded assets in `app`. Write zero custom `.js` files.
+- **Zero custom JavaScript:** Vendor `htmx.min.js` alone as a static embedded asset in `app` and write zero custom `.js` files.
 - **Laptop-friendly layout:** Collapsible `<details>` scenario controls and a URL-driven Selected Build Inspector panel (`?selected=<build_key>`) keep the 1:1 `<svg>` stage and read-only results table unobstructed on a laptop screen.
 - **Browserless tests:** Test `GET` routes in `cargo test` by calling `tower::ServiceExt::oneshot` on the `axum::Router`, asserting on status codes, URL query round-trips, and rendered HTML/SVG content without a headless browser.
 
@@ -148,19 +148,21 @@ The web UI in `app` follows the HTMX Discipline rules in [AGENTS.md](../AGENTS.m
 
 ## 7. Implementation Sequence
 
-1. **Stage 1 — Undo `marimo` artifacts, rename crates, and clean up `bike` (Layers 1 and 2):**
-   - Undo the `marimo` false start: remove `v2/notebooks/` (`fit_lab.py`, `test_fit_lab.py`), `docs/blockers.md`, the `v2-lab` `marimo` target in `Makefile`, `__marimo__/` in `.gitignore`, and the ad-hoc notebook CLI orchestration (`lab.rs` and the `catalog`, `batch`, and `compare-svg` subcommands), while preserving `compare_bikes_view`, multi-bike SVG snapshot coverage, and the generic setback seatpost catalog items.
-   - Rename `bikegeo-core` → `bike` and `bikegeo-svg` → `svg`; create `workbench` (folding in `bikegeo-data` and `analysis`) and `app` (`[[bin]] name = "bikegeo"`, replacing `bikegeo-cli`).
-   - Unload `SagPct` from `ForkSpec` (`rake` → `offset`), require explicit seatpost insertion bounds on `FrameSpec`, orient rail offset positive-forward along `+X`, structure headset incompatibility errors, move `grip_oval` out of `fit.rs` / `reach.rs` into `workbench`, and refine `compare_bikes_view` (`Static` vs. `Dynamic` type split and 1:1 region-crop `Scene` helpers).
-   - Keep physical-law proptests, brute-force reach sampler, Python URDF and sketch oracles, SVG snapshots, and `v1` oracle parity (`oracle.json`) passing.
-2. **Stage 2 — Upgraded TOML data, `Scenario` TOML/URL codec, solver, and non-server CLI:**
+1. **Stage 1 — Undo `marimo` artifacts (isolated cleanup commit):**
+   - Remove `v2/notebooks/` (`fit_lab.py`, `test_fit_lab.py`), `docs/blockers.md`, the `v2-lab` `marimo` target in `Makefile`, `__marimo__/` in `.gitignore`, and the ad-hoc notebook CLI orchestration (`lab.rs` and the `catalog`, `batch`, and `compare-svg` subcommands), while preserving `compare_bikes_view`, multi-bike SVG snapshot coverage, and the generic setback seatpost catalog items. Verify `make v2-check` passes with zero other changes.
+2. **Stage 2 — Mechanical crate renames and consolidation (isolated no-behavior-change commits):**
+   - Rename `bikegeo-core` → `bike`, `bikegeo-svg` → `svg`, and `bikegeo-cli` → `app` (`[[bin]] name = "bikegeo"`) in a dedicated pure-rename commit, then consolidate `bikegeo-data` and `analysis` into `workbench` in a separate mechanical move commit—with **zero** behavioral, domain, or test-expectation changes—so `git` history tracks renames cleanly and import churn never mixes with logic diffs.
+3. **Stage 3 — `bike` Layer 1 and Layer 2 domain cleanups (small, focused commits):**
+   - Apply the `bike` modeling cleanups in focused commits: unload `SagPct` from `ForkSpec` (`rake` → `offset`), require explicit seatpost insertion bounds on `FrameSpec`, orient rail offset positive-forward along `+X`, structure headset incompatibility errors, move `grip_oval` out of `fit.rs` / `reach.rs` into `workbench`, and refine `compare_bikes_view` (`Static` vs. `Dynamic` type split and 1:1 region-crop `Scene` helpers).
+   - Keep physical-law proptests, brute-force reach sampler, Python URDF and sketch oracles, SVG snapshots, and `v1` oracle parity (`oracle.json`) passing at each commit.
+4. **Stage 4 — Upgraded TOML data, `Scenario` TOML/URL codec, solver, and non-server CLI:**
    - Upgrade `v2/data/` to the clean TOML layout (`sources.toml`, multi-size `frames.toml` with `chart_basis` and explicit insertion bounds, unloaded `forks.toml`, `seatposts.toml`, `components.toml` with `stem-market` family, part-referencing `surveys.toml`, and starter `scenarios/*.toml` presets).
    - Implement `Scenario` and `SavedScenario`, keyed `SlotFilter` / `MetricAxis` / `NumericBounds` / `DistinctPolicy`, lossless TOML ↔ flat-URL-query encoding tests, rear-before-front factored `solve`, `compare`, `evaluate_build` round-trip tests, `format_ai_digest`, `format_scenario_toml`, and flat `export`.
    - Ship `bikegeo check`, `solve`, `compare`, and `export` in `app`, and add `bikegeo check` to `make v2-check`.
-3. **Stage 3 — Read-only HTMX Visual Comparator (`bikegeo serve`, ~600–800 LOC):**
-   - Embed `htmx.min.js` (and `idiomorph`), wire `axum` + `maud` `GET /workbench`, and render the preset loader, `?compare=` reference overlay selector, `Anchor` / `Load` / `Region` segmented toggles, inline `<svg>` stage, funnel/incompatibility/assumption banners, clean click-to-select results table, and Scenario TOML + Markdown AI digest disclosures.
+5. **Stage 5 — Read-only HTMX Visual Comparator (`bikegeo serve`, ~600–800 LOC):**
+   - Embed `htmx.min.js`, wire `axum` + `maud` full-page `GET /workbench` (`hx-select="#workbench"`), and render the preset loader, `?compare=` reference overlay selector, `Anchor` / `Load` / `Region` segmented toggles, inline `<svg>` stage, funnel/incompatibility/assumption banners, clean click-to-select results table, and Scenario TOML + Markdown AI digest disclosures.
    - Checkpoint laptop ergonomics and multi-tab visual blinking of distinct URL what-ifs.
-4. **Stage 4 — Selected Build Inspector and Interactive URL Filter Controls:**
+6. **Stage 6 — Selected Build Inspector and Interactive URL Filter Controls:**
    - Add `InspectorView` rendering for `?selected=<build_key>` (static workshop setup sheet, joint margin gauges, and `GET`-link `SuggestedMutation`s) alongside `GET` form controls for `FitSpec` (survey trial + delta or explicit target), `ScenarioSettings`, active filter/bound removal chips, and the categorized `+ Add Filter` control (`ConstraintCatalogView`).
 
 ---
