@@ -16,7 +16,7 @@ use bike::{
     UpperHeadsetSpec, WheelSpec, World, assemble_bike, check_shis, fit_frame, handling_metrics,
     place_on_ground,
 };
-use bikegeo_data::{Catalog, RiderFit};
+use data::{Catalog, RiderFit};
 
 #[derive(Debug, Deserialize)]
 struct OracleRoot {

@@ -22,7 +22,7 @@ use bike::{
 use bike::{Configuration, JointValue, LinkSketches, Load, place};
 use bike::{Connection, FeatureAttachment, PartLink, build_bike_tree, place_on_ground};
 use bike::{Deg, Mm};
-use bikegeo_data::{Catalog, RiderFit};
+use data::{Catalog, RiderFit};
 use svg::{
     LayoutTier, render_feature_view_with_layout, render_ground_placement_with_layout,
     render_plot_with_layout, render_scene_with_layout, render_tree_placement_with_layout,

@@ -340,7 +340,7 @@ def find(records: list[dict], **keys: str) -> dict:
 # check_1_parity raise KeyError before it compares anything.
 # Why it can wait: every frame in frames.toml has a fixture today, and the
 # KeyError stops `make v2-check` loudly, so it cannot hide a bad frame.
-# Suggested work: add a bikegeo-data example (or a mode of urdf_trees) that
+# Suggested work: add a data example (or a mode of urdf_trees) that
 # prints features per (frame_id, size) straight from frames.toml, and key this
 # function on that output instead of on oracle.json.
 # When: the next time a frame size is added to frames.toml.
@@ -349,7 +349,7 @@ def rust_frame_features() -> dict[tuple[str, str], dict]:
     oracle = json.loads((V2_DIR / "tests/oracle.json").read_text())
     frame_of = {b["name"]: (b["frame_id"], b["size"]) for b in oracle["forward_builds"]}
     out = subprocess.run(
-        ["cargo", "run", "-q", "-p", "bikegeo-data", "--example", "urdf_trees"],
+        ["cargo", "run", "-q", "-p", "data", "--example", "urdf_trees"],
         cwd=V2_DIR, check=True, capture_output=True, text=True,
     ).stdout
     result = {}

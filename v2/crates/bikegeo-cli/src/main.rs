@@ -14,7 +14,7 @@ use bike::{
     TrialLandmark, UpperHeadsetSpec, WheelSpec, fit_envelope_overlay_view, handling_metrics,
     place_on_ground, sag_sensitivity_plot,
 };
-use bikegeo_data::{Catalog, RiderFit};
+use data::{Catalog, RiderFit};
 use serde::Serialize;
 use svg::{render_plot, render_scene};
 
@@ -314,7 +314,7 @@ fn anchor_for_mode(
     rider_fit: &RiderFit,
     catalog: &Catalog,
     hands: HandsMode,
-) -> Result<(bikegeo_data::ResolvedSurveySession, FitTarget), Box<dyn std::error::Error>> {
+) -> Result<(data::ResolvedSurveySession, FitTarget), Box<dyn std::error::Error>> {
     let session = rider_fit.resolve_survey_session(catalog)?;
     let anchor = match hands {
         HandsMode::Coupled => session.coupled_anchor,

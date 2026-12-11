@@ -5,7 +5,7 @@
 """Independent forward- and inverse-kinematics oracle for the v2 core, built on URDF.
 
 Each build is exported directly from Rust's validated `Tree<FeatureKind>` to URDF
-(`bikegeo-data --example urdf_trees`). An off-the-shelf URDF library (yourdfpy) runs
+(`data --example urdf_trees`). An off-the-shelf URDF library (yourdfpy) runs
 forward kinematics, and every landmark, static and dynamic, is compared against Rust
 and v1's `tests/oracle.json`.
 
@@ -65,7 +65,7 @@ def heading_deg(T):
 
 def export_trees():
     out = subprocess.run(
-        ["cargo", "run", "-q", "-p", "bikegeo-data", "--example", "urdf_trees"],
+        ["cargo", "run", "-q", "-p", "data", "--example", "urdf_trees"],
         cwd=V2, check=True, capture_output=True, text=True,
     )
     return json.loads(out.stdout)["trees"]

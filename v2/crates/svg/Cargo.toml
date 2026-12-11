@@ -7,7 +7,7 @@ edition.workspace = true
 bike = { path = "../bike" }
 
 [dev-dependencies]
-bikegeo-data = { path = "../bikegeo-data" }
+data = { path = "../data" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 proptest.workspace = true

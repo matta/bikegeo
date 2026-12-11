@@ -1,5 +1,5 @@
 [package]
-name = "bikegeo-data"
+name = "data"
 version.workspace = true
 edition.workspace = true
 

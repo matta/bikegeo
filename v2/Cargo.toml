@@ -3,7 +3,7 @@ members = [
     "crates/kinematics",
     "crates/bike",
     "crates/analysis",
-    "crates/bikegeo-data",
+    "crates/data",
     "crates/svg",
     "crates/bikegeo-cli",
 ]

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use bike::{Deg, Mm, SagPct, StemSpec};
 use bike::{ReachDimension, SeatTubeDimension};
-use bikegeo_data::{Catalog, FieldOrigin, InputProvenance, RiderFit};
+use data::{Catalog, FieldOrigin, InputProvenance, RiderFit};
 
 fn load_catalog() -> Catalog {
     let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");

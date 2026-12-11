@@ -13,7 +13,7 @@ use bike::{
     Mm, Placement, Pose, Seatpost, Stem, UpperHeadsetSpec, WheelSpec, assemble_bike, export_urdf,
     feature_frame_name, fit_frame, place, place_on_ground, stem_features, urdf_frame_link_name,
 };
-use bikegeo_data::{Catalog, RiderFit};
+use data::{Catalog, RiderFit};
 use serde_json::{Value, json};
 
 fn pose_json<S>(pose: Pose<S>) -> Value {
