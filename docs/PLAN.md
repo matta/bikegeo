@@ -1,7 +1,6 @@
 # v2 Workbench, Scenario, CLI, and HTMX Plan
 
-This plan defines the post-charter interactive workbench, scenario solver, and CLI architecture for `v2/` (superseding [V2_CHARTER.md](V2_CHARTER.md) section 7 and the earlier multi-kind JSON Schema and dotted-path query AST design). It incorporates the scope reductions and typed-constraint model from [PLAN_PIVOT.md](PLAN_PIVOT.md) and addresses the evaluation criteria in [PLAN_RUBRIC.md](PLAN_RUBRIC.md).
-
+This plan defines the post-charter interactive workbench, scenario solver, and CLI architecture for `v2/` (superseding [V2_CHARTER.md](V2_CHARTER.md) section 7 and the earlier multi-kind JSON Schema and dotted-path query AST design).
 ## 1. Premises and Strategic Cuts
 
 - **In-process Rust over cross-language wire protocols:** Both the interactive web workbench and the CLI live in the `v2/` Rust workspace and call the engine directly in memory. There is no external JSON query protocol, no wire-only `schema` crate, no `schemars` post-processing, and no lockstep `schema_version` migration machinery.
