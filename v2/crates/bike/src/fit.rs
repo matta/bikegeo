@@ -4,7 +4,9 @@
     reason = "not yet documented"
 )]
 
-use crate::assembly::{BikeLoad, FitFrame, find_unique_feature_link, fit_frame, place_on_ground};
+use crate::assembly::{
+    BikeLoad, FitFrame, feature_frame_name, find_unique_feature_link, fit_frame, place_on_ground,
+};
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName};
 use crate::geometry::{Heading, PlacedPoint, Vector, World};
@@ -501,6 +503,9 @@ fn bb_spindle_is_leaf_rear(
         return false;
     };
     let bb_child = bb_joint.child().link.as_str();
+    let Some(bb_link) = tree.link(bb_child) else {
+        return false;
+    };
     bb_child == spindle_link
         && bb_child != rear.brp_link
         && bb_child != rear.saddle_rails_link
@@ -508,6 +513,12 @@ fn bb_spindle_is_leaf_rear(
             .front
             .as_ref()
             .is_none_or(|front| bb_child != front.hand_grip_link)
+        && bb_link
+            .frame(feature_frame_name(FeatureName::RearAxle))
+            .is_none()
+        && bb_link
+            .frame(feature_frame_name(FeatureName::FrontAxle))
+            .is_none()
         && !tree.joints().iter().any(|j| j.parent().link == bb_child)
 }
 
@@ -2056,5 +2067,104 @@ mod tests {
             .unwrap_err(),
             BikeError::InvalidInput(msg) if msg.contains("bb_angle")
         ));
+    }
+
+    #[test]
+    fn bb_spindle_is_leaf_rear_rejects_axles_on_bb_link() {
+        let ebb = assemble_test_bike(
+            BottomBracketSpec::eccentric(
+                Mm::from_const(8.0),
+                Deg::from_const(-60.0),
+                Deg::from_const(60.0),
+            )
+            .unwrap(),
+        );
+        let topology = discover_tree_topology(&ebb.tree).unwrap();
+        let bb = topology.bottom_bracket.as_ref().unwrap();
+        let rear = topology.rear.as_ref().unwrap();
+        let spindle_link = find_unique_feature_link(&ebb.tree, FeatureName::BbSpindle).unwrap();
+        assert!(bb_spindle_is_leaf_rear(
+            &ebb.tree,
+            bb,
+            spindle_link,
+            rear,
+            &topology
+        ));
+
+        let base_para = BrpParallelogram::from_tree(
+            &ebb.tree,
+            &ebb.dynamic_load,
+            Deg::from_const(5.0),
+            Some(Deg::ZERO),
+        )
+        .unwrap();
+        let c = base_para.corners();
+        let center_brp = (c[0] + c[1] + c[2] + c[3]).scale(0.25);
+        let goals = RearFitGoals {
+            load_state: LoadState::Dynamic,
+            target_brp: BrpPosture::new(
+                center_brp.norm(),
+                BrpAngle::from_ccw_heading(center_brp.heading().unwrap().deg()),
+            )
+            .unwrap(),
+            rail_pitch: Deg::from_const(5.0),
+            eccentric_bb_step: Some(Deg::from_const(60.0)),
+        };
+        let baseline = fit_rear(&ebb.tree, &ebb.dynamic_load, &goals).unwrap();
+
+        for axle_feature in [FeatureName::RearAxle, FeatureName::FrontAxle] {
+            let links: Vec<_> = ebb
+                .tree
+                .links()
+                .iter()
+                .map(|link| {
+                    if link.name() == spindle_link {
+                        let mut frames = link.frames().to_vec();
+                        frames.push(
+                            kinematics::Frame::with_data(
+                                feature_frame_name(axle_feature),
+                                crate::geometry::Pose::at_origin(),
+                                FeatureKind::Axle,
+                            )
+                            .unwrap(),
+                        );
+                        kinematics::Link::new(link.name(), frames).unwrap()
+                    } else {
+                        link.clone()
+                    }
+                })
+                .collect();
+            let modified_tree = kinematics::build_tree(links, ebb.tree.joints().to_vec()).unwrap();
+            let mod_topology = discover_tree_topology(&modified_tree).unwrap();
+            assert!(!bb_spindle_is_leaf_rear(
+                &modified_tree,
+                mod_topology.bottom_bracket.as_ref().unwrap(),
+                spindle_link,
+                mod_topology.rear.as_ref().unwrap(),
+                &mod_topology,
+            ));
+            let RearFitOutcome::Reachable { steps: mod_steps } =
+                fit_rear(&modified_tree, &ebb.dynamic_load, &goals).unwrap()
+            else {
+                panic!("expected Reachable on modified tree");
+            };
+            let RearFitOutcome::Reachable { steps: base_steps } = &baseline else {
+                panic!("expected Reachable baseline");
+            };
+            assert_eq!(mod_steps.len(), base_steps.len());
+            for (ms, bs) in mod_steps.iter().zip(base_steps.iter()) {
+                assert_eq!(ms.bb_angle, bs.bb_angle);
+                assert!((ms.seat_insertion.value() - bs.seat_insertion.value()).abs() < 1e-12);
+                assert!((ms.rail_offset.value() - bs.rail_offset.value()).abs() < 1e-12);
+                assert!((ms.saddle_tilt.value() - bs.saddle_tilt.value()).abs() < 1e-12);
+                assert!((ms.placed_brp.point().distance_to(bs.placed_brp.point())).value() < 1e-12);
+                assert!((ms.placed_brp_offset - bs.placed_brp_offset).norm().value() < 1e-12);
+                assert!(
+                    (ms.bb_spindle_height.value() - bs.bb_spindle_height.value()).abs() < 1e-12
+                );
+                assert!((ms.min_brp_angle.value() - bs.min_brp_angle.value()).abs() < 1e-12);
+                assert!((ms.max_brp_angle.value() - bs.max_brp_angle.value()).abs() < 1e-12);
+            }
+        }
     }
 }
