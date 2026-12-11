@@ -15,7 +15,7 @@ mark one dimension reference and another driving. The solver is generic
 it shares no geometry code with the Rust core or the Go v1 code.
 
 Checks:
-1. Parity: every frame in `v2/data/frames.toml` reproduces `bikegeo-core`'s
+1. Parity: every frame in `v2/data/frames.toml` reproduces `bike`'s
    frame features (from the `urdf_trees` example) to 1e-9 mm and 1e-9 deg.
 2. Driving swaps on Seven Custom Rev 2, each compared with an independent
    closed-form derivation to 1e-9 mm:
@@ -373,7 +373,7 @@ def report(ok: bool, text: str) -> bool:
 
 
 def check_1_parity() -> bool:
-    print("== Check 1: parity with bikegeo-core frame features ==")
+    print("== Check 1: parity with bike frame features ==")
     rust = rust_frame_features()
     all_ok = True
     for record in load_toml("frames.toml")["frames"]:
