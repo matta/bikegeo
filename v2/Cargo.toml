@@ -4,7 +4,7 @@ members = [
     "crates/bike",
     "crates/analysis",
     "crates/bikegeo-data",
-    "crates/bikegeo-svg",
+    "crates/svg",
     "crates/bikegeo-cli",
 ]
 resolver = "3"

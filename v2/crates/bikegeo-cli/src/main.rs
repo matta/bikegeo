@@ -15,8 +15,8 @@ use bike::{
     place_on_ground, sag_sensitivity_plot,
 };
 use bikegeo_data::{Catalog, RiderFit};
-use bikegeo_svg::{render_plot, render_scene};
 use serde::Serialize;
+use svg::{render_plot, render_scene};
 
 const SPIKE_SPECS: [(&str, &str, &str, &str, bool); 3] = [
     (

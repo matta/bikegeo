@@ -1,13 +1,13 @@
-//! Property-based fuzz tests for the 4-tier [`bikegeo_svg::label_layout`] solver.
+//! Property-based fuzz tests for the 4-tier [`svg::label_layout`] solver.
 
 #![cfg(not(target_arch = "wasm32"))]
 
-use bikegeo_svg::label_layout::{
+use proptest::prelude::*;
+use svg::label_layout::{
     Annotation, FillMode, LayoutResult, LayoutTier, Obstacle, PxPoint, PxRect, Tier1Content,
     count_leader_box_overlaps, count_overlaps, layout_badges, layout_labels,
     layout_labels_with_content,
 };
-use proptest::prelude::*;
 
 fn arb_point(bounds: PxRect) -> impl Strategy<Value = PxPoint> {
     (bounds.left..=bounds.right, bounds.top..=bounds.bottom).prop_map(|(x, y)| PxPoint::new(x, y))

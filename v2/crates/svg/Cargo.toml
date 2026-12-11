@@ -1,5 +1,5 @@
 [package]
-name = "bikegeo-svg"
+name = "svg"
 version.workspace = true
 edition.workspace = true
 
