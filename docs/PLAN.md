@@ -2,6 +2,11 @@
 
 This plan defines the post-charter interactive workbench, scenario solver, and CLI architecture for `v2/` (superseding [V2_CHARTER.md](V2_CHARTER.md) section 7 and the earlier multi-kind JSON Schema and dotted-path query AST design).
 
+## 0. Implementation Rules
+
+- All commits must be single-purpose changes. A commit should do one thing and one thing only, unless multiple things must occur in a single atomic commit.
+
+
 ## 1. Premises and Strategic Cuts
 
 - **In-process Rust over cross-language wire protocols:** Both the interactive web workbench and the CLI live in the `v2/` Rust workspace and call the engine directly in memory. There is no external JSON query protocol, no wire-only `schema` crate, no `schemars` post-processing, and no lockstep `schema_version` migration machinery.
