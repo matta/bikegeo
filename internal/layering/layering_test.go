@@ -89,19 +89,17 @@ var corePackages = []string{
 // computation, formatting, and concurrency, with no I/O. Add one only after
 // checking it does no I/O.
 var coreStandardImports = map[string]bool{
-	"bytes":         true,
-	"cmp":           true,
-	"encoding/json": true,
-	"errors":        true,
-	"fmt":           true,
-	"math":          true,
-	"math/bits":     true, // Pure population count for sampled fit overlap.
-	"runtime":       true,
-	"slices":        true,
-	"sort":          true,
-	"strings":       true,
-	"sync":          true,
-	"sync/atomic":   true,
+	"cmp":         true,
+	"errors":      true,
+	"fmt":         true,
+	"math":        true,
+	"math/bits":   true, // Pure population count for sampled fit overlap.
+	"runtime":     true,
+	"slices":      true,
+	"sort":        true,
+	"strings":     true,
+	"sync":        true,
+	"sync/atomic": true,
 }
 
 // TestPureCoreImports fails when a core package imports a standard package

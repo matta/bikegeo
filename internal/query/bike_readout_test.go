@@ -2,12 +2,15 @@ package query
 
 import (
 	"encoding/json"
+	"math"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/fit"
+	"github.com/matta/bikegeo/internal/pose"
 )
 
 func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
@@ -276,5 +279,252 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 				t.Errorf("json.Marshal succeeded with %s, want error", raw)
 			}
 		})
+	}
+}
+
+func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
+	negZero := math.Copysign(0, -1)
+	_, mint := pose.NewCoordinateSystem("test:readout_neg_zero")
+
+	t.Run("point", func(t *testing.T) {
+		raw, err := json.Marshal(marshalPoint(mint.Point(negZero, negZero)))
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		if got, want := string(raw), `{"x_mm":0,"y_mm":0}`; got != want {
+			t.Errorf("point JSON = %s, want %s", got, want)
+		}
+	})
+
+	t.Run("vector", func(t *testing.T) {
+		raw, err := json.Marshal(marshalVector(mint.Vector(negZero, negZero)))
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		if got, want := string(raw), `{"x_mm":0,"y_mm":0}`; got != want {
+			t.Errorf("vector JSON = %s, want %s", got, want)
+		}
+	})
+
+	t.Run("pose", func(t *testing.T) {
+		raw, err := json.Marshal(marshalPose(pose.NewPose(mint.Point(negZero, negZero), pose.Deg(negZero))))
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		if got, want := string(raw), `{"origin":{"x_mm":0,"y_mm":0},"heading_deg":0}`; got != want {
+			t.Errorf("pose JSON = %s, want %s", got, want)
+		}
+	})
+
+	t.Run("bound status", func(t *testing.T) {
+		rng, err := bounds.NewBoundedRange(negZero, negZero, "min", "max")
+		if err != nil {
+			t.Fatalf("NewBoundedRange: %v", err)
+		}
+		status, err := rng.Bind(bounds.InputStemSpacers, negZero)
+		if err != nil {
+			t.Fatalf("Bind: %v", err)
+		}
+		wire, err := marshalBoundStatus(status)
+		if err != nil {
+			t.Fatalf("marshalBoundStatus: %v", err)
+		}
+		raw, err := json.Marshal(wire)
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		if strings.Contains(string(raw), "-0") {
+			t.Errorf("bound status JSON contains -0: %s", raw)
+		}
+		for _, want := range []string{`"value_mm":0`, `"min_mm":0`, `"max_mm":0`} {
+			if !strings.Contains(string(raw), want) {
+				t.Errorf("bound status JSON %s missing %s", raw, want)
+			}
+		}
+	})
+
+	t.Run("coverage handling trail_mm", func(t *testing.T) {
+		h := CoverageHandling{
+			TrailMm:      negZero,
+			BbDropMm:     negZero,
+			RearCenterMm: negZero,
+			WheelbaseMm:  negZero,
+		}
+		raw, err := json.Marshal(h)
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		if got, want := string(raw), `{"trail_mm":0,"bb_drop_mm":0,"rear_center_mm":0,"wheelbase_mm":0}`; got != want {
+			t.Errorf("CoverageHandling JSON = %s, want %s", got, want)
+		}
+	})
+
+	t.Run("placement summary trail_mm", func(t *testing.T) {
+		q, err := ParseBike(url.Values{
+			"frame": {"surly-krampus"},
+			"size":  {"L"},
+			"fork":  {"fox34_120-534x44"},
+			"post":  {"setback_15"},
+			"brp":   {"off"},
+			"grip":  {"off"},
+		})
+		if err != nil {
+			t.Fatalf("ParseBike: %v", err)
+		}
+		res, err := q.Evaluate(1)
+		if err != nil {
+			t.Fatalf("Evaluate: %v", err)
+		}
+		res.Placement.Summary.TrailMm = negZero
+		raw, err := json.Marshal(res)
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		if !strings.Contains(string(raw), `"trail_mm":0,`) {
+			t.Errorf("BikeResult JSON did not normalize trail_mm -0.0 to 0: %s", raw)
+		}
+	})
+
+	t.Run("coverage fork, target, brp reach, and landmarks", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			val  any
+		}{
+			{"CoverageFork", CoverageFork{TravelMm: negZero, SagPct: negZero, A2cMm: negZero, OffsetMm: negZero}},
+			{"CoverageTarget", CoverageTarget{BRPHeightMm: negZero, BRPAngleDeg: pose.Deg(negZero)}},
+			{"brpInRange", brpInRange{
+				FrontDeltaDeg: pose.Deg(negZero), RearDeltaDeg: pose.Deg(negZero),
+				HandsShort: []coverageAngleRange{{FrontDeltaDeg: pose.Deg(negZero), RearDeltaDeg: pose.Deg(negZero)}},
+			}},
+			{"brpHeightMiss", brpHeightMiss{BRPHeightMissMm: negZero}},
+			{"reachableLandmark", reachableLandmark{BRPAngleDeltaDeg: pose.Deg(negZero)}},
+			{"outOfRangeLandmark", outOfRangeLandmark{BRPAngleDeltaDeg: pose.Deg(negZero), MissDeg: pose.Deg(negZero)}},
+			{"heightMissLandmark", heightMissLandmark{BRPAngleDeltaDeg: pose.Deg(negZero)}},
+		} {
+			raw, err := json.Marshal(tc.val)
+			if err != nil {
+				t.Fatalf("%s: json.Marshal: %v", tc.name, err)
+			}
+			if strings.Contains(string(raw), "-0") {
+				t.Errorf("%s JSON contains -0: %s", tc.name, raw)
+			}
+		}
+	})
+}
+
+func TestMarshalBoundStatusUnboundedAndValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		min, max, val  float64
+		minSrc, maxSrc string
+		wantContains   []string
+		wantAbsent     []string
+	}{
+		{
+			name:         "finite bounds",
+			min:          100,
+			max:          250,
+			val:          125,
+			minSrc:       "seatpost min insertion",
+			maxSrc:       "seatpost max insertion",
+			wantContains: []string{`"value_mm":125`, `"min_mm":100`, `"max_mm":250`, `"min_source":"seatpost min insertion"`, `"max_source":"seatpost max insertion"`},
+			wantAbsent:   []string{"null"},
+		},
+		{
+			name:         "one-sided unbounded above",
+			min:          0,
+			max:          math.Inf(1),
+			val:          15,
+			minSrc:       "non-negative",
+			maxSrc:       "unbounded",
+			wantContains: []string{`"min_mm":0`, `"min_source":"non-negative"`},
+			wantAbsent:   []string{`"max_mm"`, `"max_source"`, "null"},
+		},
+		{
+			name:         "one-sided unbounded below",
+			min:          math.Inf(-1),
+			max:          100,
+			val:          15,
+			minSrc:       "unbounded",
+			maxSrc:       "upper limit",
+			wantContains: []string{`"max_mm":100`, `"max_source":"upper limit"`},
+			wantAbsent:   []string{`"min_mm"`, `"min_source"`, "null"},
+		},
+		{
+			name:         "doubly unbounded",
+			min:          math.Inf(-1),
+			max:          math.Inf(1),
+			val:          15,
+			minSrc:       "none",
+			maxSrc:       "none",
+			wantContains: []string{`"value_mm":15`},
+			wantAbsent:   []string{`"min_mm"`, `"max_mm"`, `"min_source"`, `"max_source"`, "null"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := bounds.NewBoundedRange(tc.min, tc.max, tc.minSrc, tc.maxSrc)
+			if err != nil {
+				t.Fatalf("NewBoundedRange: %v", err)
+			}
+			status, err := r.Bind(bounds.InputSeatpostSetback, tc.val)
+			if err != nil {
+				t.Fatalf("Bind: %v", err)
+			}
+			wire, err := marshalBoundStatus(status)
+			if err != nil {
+				t.Fatalf("marshalBoundStatus: %v", err)
+			}
+			raw, err := json.Marshal(wire)
+			if err != nil {
+				t.Fatalf("json.Marshal: %v", err)
+			}
+			for _, sub := range tc.wantContains {
+				if !strings.Contains(string(raw), sub) {
+					t.Errorf("JSON %s missing %s", raw, sub)
+				}
+			}
+			for _, sub := range tc.wantAbsent {
+				if strings.Contains(string(raw), sub) {
+					t.Errorf("JSON %s unexpectedly contains %s", raw, sub)
+				}
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name   string
+		status bounds.BoundStatus
+	}{
+		{"empty Field", bounds.BoundStatus{Value: 10, Min: 0, Max: 20}},
+		{"+Inf Min", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 10, Min: math.Inf(1), Max: 20}},
+		{"-Inf Max", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 10, Min: 0, Max: math.Inf(-1)}},
+		{"NaN Min", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 10, Min: math.NaN(), Max: 20}},
+		{"NaN Max", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 10, Min: 0, Max: math.NaN()}},
+		{"+Inf Value", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: math.Inf(1), Min: 0, Max: 20}},
+		{"inverted Min > Max", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 15, Min: 20, Max: 10}},
+		{"Value outside [Min, Max]", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 25, Min: 0, Max: 20}},
+	} {
+		t.Run("reject "+tc.name, func(t *testing.T) {
+			if _, err := marshalBoundStatus(tc.status); err == nil {
+				t.Errorf("marshalBoundStatus(%s) succeeded, want error", tc.name)
+			}
+		})
+	}
+}
+
+func TestMarshalPoseRejectsNonFinite(t *testing.T) {
+	_, mint := pose.NewCoordinateSystem("test:readout_nonfinite")
+	for _, tc := range []struct {
+		name string
+		p    pose.Pose
+	}{
+		{"NaN X", pose.NewPose(mint.Point(math.NaN(), 0), 0)},
+		{"Inf Y", pose.NewPose(mint.Point(0, math.Inf(1)), 0)},
+		{"NaN heading", pose.NewPose(mint.Origin(), pose.Deg(math.NaN()))},
+		{"Inf heading", pose.NewPose(mint.Origin(), pose.Deg(math.Inf(-1)))},
+	} {
+		if _, err := json.Marshal(marshalPose(tc.p)); err == nil {
+			t.Errorf("%s: json.Marshal succeeded, want error", tc.name)
+		}
 	}
 }

@@ -377,18 +377,18 @@ func (b *Build) Place(state bounds.LoadState) Placement {
 }
 
 // FittedSettings records the scalar installation inputs of a placed Build
-// for lossless /bike URL reconstruction and CLI JSON output.
+// for lossless /bike URL reconstruction.
 type FittedSettings struct {
-	ForkA2cMm     float64  `json:"fork_a2c_mm"`
-	LowerCupMm    float64  `json:"lower_cup_mm"`
-	SagPct        float64  `json:"sag_pct"`
-	WheelRadiusMm float64  `json:"wheel_radius_mm"`
-	PostInsertMm  float64  `json:"post_insert_mm"`
-	RailOffsetMm  float64  `json:"rail_offset_mm"`
-	RailPitchDeg  pose.Deg `json:"rail_pitch_deg"`
-	SpacersMm     float64  `json:"spacers_mm"`
-	StemLengthMm  float64  `json:"stem_length_mm"`
-	StemAngleDeg  pose.Deg `json:"stem_angle_deg"`
+	ForkA2cMm     float64
+	LowerCupMm    float64
+	SagPct        float64
+	WheelRadiusMm float64
+	PostInsertMm  float64
+	RailOffsetMm  float64
+	RailPitchDeg  pose.Deg
+	SpacersMm     float64
+	StemLengthMm  float64
+	StemAngleDeg  pose.Deg
 }
 
 func (b *Build) fittedSettings() FittedSettings {
@@ -410,28 +410,28 @@ func (b *Build) fittedSettings() FittedSettings {
 
 // BuildBounds holds the BoundStatus snapshots for a build's bounded hardware inputs.
 type BuildBounds struct {
-	SeatpostInsertion bounds.BoundStatus `json:"seatpost_insertion"`
-	SaddleRailOffset  bounds.BoundStatus `json:"saddle_rail_offset"`
-	StemSpacers       bounds.BoundStatus `json:"stem_spacers"`
+	SeatpostInsertion bounds.BoundStatus
+	SaddleRailOffset  bounds.BoundStatus
+	StemSpacers       bounds.BoundStatus
 }
 
 // BuildSummary holds derived geometric readouts computed from a Placement.
 type BuildSummary struct {
-	PitchDeg             pose.Deg `json:"pitch_deg"`
-	LeveledHeadTubeDeg   pose.Deg `json:"leveled_head_tube_deg"`
-	LeveledSeatTubeDeg   pose.Deg `json:"leveled_seat_tube_deg"`
-	WheelbaseMm          float64  `json:"wheelbase_mm"`
-	TrailMm              float64  `json:"trail_mm"`
-	RearCenterMm         float64  `json:"rear_center_mm"`
-	RcWbRatioPct         float64  `json:"rc_wb_ratio_pct"`
-	LeveledBbDropMm      float64  `json:"leveled_bb_drop_mm"`
-	LeveledReachMm       float64  `json:"leveled_reach_mm"`
-	LeveledStackMm       float64  `json:"leveled_stack_mm"`
-	EttMm                float64  `json:"ett_mm"`
-	SeatAxisToPostTopMm  float64  `json:"seat_axis_to_post_top_mm"`
-	BRPHeightMm          float64  `json:"brp_height_mm"`
-	BrpToGripDistMm      float64  `json:"brp_to_grip_dist_mm"`
-	SitBonesToGripRiseMm float64  `json:"sit_bones_to_grip_rise_mm"`
+	PitchDeg             pose.Deg
+	LeveledHeadTubeDeg   pose.Deg
+	LeveledSeatTubeDeg   pose.Deg
+	WheelbaseMm          float64
+	TrailMm              float64
+	RearCenterMm         float64
+	RcWbRatioPct         float64
+	LeveledBbDropMm      float64
+	LeveledReachMm       float64
+	LeveledStackMm       float64
+	EttMm                float64
+	SeatAxisToPostTopMm  float64
+	BRPHeightMm          float64
+	BrpToGripDistMm      float64
+	SitBonesToGripRiseMm float64
 }
 
 func summarizePlacement(p Placement) BuildSummary {
@@ -456,18 +456,18 @@ func summarizePlacement(p Placement) BuildSummary {
 
 // Placement holds the leveled whole-bike landmark readouts for a LoadState
 // alongside its scalar installation settings, hardware bound statuses, derived
-// geometry summary, and per-coordinate-system sketch nodes (omitted from JSON).
+// geometry summary, and per-coordinate-system sketch nodes.
 type Placement struct {
-	State     bounds.LoadState         `json:"state"`
-	Settings  FittedSettings           `json:"settings"`
-	Frameset  FramesetPlacement        `json:"frameset"`
-	Seatpost  parts.SeatpostPlacement  `json:"seatpost"`
-	Saddle    parts.SaddlePlacement    `json:"saddle"`
-	Stem      parts.StemPlacement      `json:"stem"`
-	Handlebar parts.HandlebarPlacement `json:"handlebar"`
-	Nodes     []PlacedNode             `json:"-"`
-	Bounds    BuildBounds              `json:"bounds"`
-	Summary   BuildSummary             `json:"summary"`
+	State     bounds.LoadState
+	Settings  FittedSettings
+	Frameset  FramesetPlacement
+	Seatpost  parts.SeatpostPlacement
+	Saddle    parts.SaddlePlacement
+	Stem      parts.StemPlacement
+	Handlebar parts.HandlebarPlacement
+	Nodes     []PlacedNode
+	Bounds    BuildBounds
+	Summary   BuildSummary
 }
 
 // SeatAxisToPostTopMm returns the axial distance from BB along the seat tube

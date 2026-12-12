@@ -30,6 +30,16 @@ func (brpInRange) brpReach() {}
 
 func (r brpInRange) MarshalJSON() ([]byte, error) {
 	type fields brpInRange
+	r.FrontDeltaDeg = normalizeDeg(r.FrontDeltaDeg)
+	r.RearDeltaDeg = normalizeDeg(r.RearDeltaDeg)
+	handsShort := make([]coverageAngleRange, len(r.HandsShort))
+	for i, span := range r.HandsShort {
+		handsShort[i] = coverageAngleRange{
+			FrontDeltaDeg: normalizeDeg(span.FrontDeltaDeg),
+			RearDeltaDeg:  normalizeDeg(span.RearDeltaDeg),
+		}
+	}
+	r.HandsShort = handsShort
 	return json.Marshal(struct {
 		Status string `json:"status"`
 		fields
@@ -44,6 +54,7 @@ func (brpHeightMiss) brpReach() {}
 
 func (r brpHeightMiss) MarshalJSON() ([]byte, error) {
 	type fields brpHeightMiss
+	r.BRPHeightMissMm = normalizeZero(r.BRPHeightMissMm)
 	return json.Marshal(struct {
 		Status string `json:"status"`
 		fields
@@ -65,6 +76,7 @@ func (reachableLandmark) landmarkReach() {}
 
 func (r reachableLandmark) MarshalJSON() ([]byte, error) {
 	type fields reachableLandmark
+	r.BRPAngleDeltaDeg = normalizeDeg(r.BRPAngleDeltaDeg)
 	return json.Marshal(struct {
 		Status string `json:"status"`
 		fields
@@ -80,6 +92,8 @@ func (outOfRangeLandmark) landmarkReach() {}
 
 func (r outOfRangeLandmark) MarshalJSON() ([]byte, error) {
 	type fields outOfRangeLandmark
+	r.BRPAngleDeltaDeg = normalizeDeg(r.BRPAngleDeltaDeg)
+	r.MissDeg = normalizeDeg(r.MissDeg)
 	return json.Marshal(struct {
 		Status string `json:"status"`
 		fields
@@ -94,6 +108,7 @@ func (heightMissLandmark) landmarkReach() {}
 
 func (r heightMissLandmark) MarshalJSON() ([]byte, error) {
 	type fields heightMissLandmark
+	r.BRPAngleDeltaDeg = normalizeDeg(r.BRPAngleDeltaDeg)
 	return json.Marshal(struct {
 		Status string `json:"status"`
 		fields

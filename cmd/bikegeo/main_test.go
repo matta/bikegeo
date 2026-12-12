@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
@@ -30,6 +29,21 @@ type jsonPoint struct {
 type jsonPose struct {
 	Origin     jsonPoint `json:"origin"`
 	HeadingDeg pose.Deg  `json:"heading_deg"`
+}
+
+type jsonBoundStatus struct {
+	Field     bounds.InputField `json:"field"`
+	ValueMm   float64           `json:"value_mm"`
+	MinMm     *float64          `json:"min_mm"`
+	MaxMm     *float64          `json:"max_mm"`
+	MinSource string            `json:"min_source"`
+	MaxSource string            `json:"max_source"`
+}
+
+type jsonBuildBounds struct {
+	SeatpostInsertion jsonBoundStatus `json:"seatpost_insertion"`
+	SaddleRailOffset  jsonBoundStatus `json:"saddle_rail_offset"`
+	StemSpacers       jsonBoundStatus `json:"stem_spacers"`
 }
 
 // jsonResult mirrors the query.CompareResult JSON fields the tests check.
@@ -51,7 +65,7 @@ type jsonResult struct {
 		GripR         float64             `json:"grip_r"`
 		GripMiss      jsonPoint           `json:"grip_miss"`
 		Placement     struct {
-			Bounds   assembly.BuildBounds `json:"bounds"`
+			Bounds   jsonBuildBounds `json:"bounds"`
 			Settings struct {
 				PostInsertMm float64  `json:"post_insert_mm"`
 				StemLengthMm float64  `json:"stem_length_mm"`
@@ -229,7 +243,7 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	assertNear(t, "GripR", row.GripR, wantTop.GripR, 1e-9)
 	ins := row.Placement.Bounds.SeatpostInsertion
 	wantIns := wantTop.Placement.Bounds.SeatpostInsertion
-	if ins.Min != wantIns.Min || ins.Max != wantIns.Max || ins.Value != row.Placement.Settings.PostInsertMm {
+	if ins.MinMm == nil || ins.MaxMm == nil || *ins.MinMm != wantIns.Min || *ins.MaxMm != wantIns.Max || ins.ValueMm != row.Placement.Settings.PostInsertMm {
 		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Placement.Settings.PostInsertMm)
 	}
 	stem := row.Placement.Settings

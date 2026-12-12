@@ -46,7 +46,6 @@
 package pose
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"sync"
@@ -366,18 +365,6 @@ func (p Point) AngleTo(other Point) Heading {
 	return Heading{deg: degFromRad(math.Atan2(delta.y, delta.x)), system: p.system}
 }
 
-// MarshalJSON serializes p as {"x_mm":..., "y_mm":...}.
-func (p Point) MarshalJSON() ([]byte, error) {
-	requireValidSystem(p.system)
-	return json.Marshal(struct {
-		XMm float64 `json:"x_mm"`
-		YMm float64 `json:"y_mm"`
-	}{
-		XMm: p.x,
-		YMm: p.y,
-	})
-}
-
 // Vector is a 2D displacement vector in millimeters in a specific coordinate
 // system. It carries no origin and is not unit-normalized unless explicitly
 // constructed with unit norm (for example via Along(heading, 1)).
@@ -450,18 +437,6 @@ func (v Vector) Heading() (h Heading, ok bool) {
 	return Heading{deg: degFromRad(math.Atan2(v.y, v.x)), system: v.system}, true
 }
 
-// MarshalJSON serializes v as {"x_mm":..., "y_mm":...}.
-func (v Vector) MarshalJSON() ([]byte, error) {
-	requireValidSystem(v.system)
-	return json.Marshal(struct {
-		XMm float64 `json:"x_mm"`
-		YMm float64 `json:"y_mm"`
-	}{
-		XMm: v.x,
-		YMm: v.y,
-	})
-}
-
 // Pose is an immutable 2D position and heading in a coordinate system whose
 // heading sets the turtle's local +X direction (local +Y is 90° counter-clockwise).
 type Pose struct {
@@ -531,19 +506,6 @@ func (p Pose) Face(worldHeading Heading) Pose {
 		origin:  p.origin,
 		heading: worldHeading,
 	}
-}
-
-// MarshalJSON serializes a Pose's unexported origin and heading_deg for
-// encoding/json CLI output.
-func (p Pose) MarshalJSON() ([]byte, error) {
-	requireSameSystem(p.origin.system, p.heading.system)
-	return json.Marshal(struct {
-		Origin     Point `json:"origin"`
-		HeadingDeg Deg   `json:"heading_deg"`
-	}{
-		Origin:     p.origin,
-		HeadingDeg: p.heading.deg,
-	})
 }
 
 // Transform is a 2D rigid transformation mapping points, vectors, and poses

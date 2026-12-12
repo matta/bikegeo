@@ -112,14 +112,14 @@ type BikeBuildRanking struct {
 // BikeResult is a catalog-resolved single-bike evaluation for /bike and
 // bikegeo bike JSON output.
 type BikeResult struct {
-	FrameID        string             `json:"frame_id"`
-	Size           string             `json:"size"`
-	ForkID         string             `json:"fork_id"`
-	PostID         string             `json:"post_id"`
-	AllForkOptions bool               `json:"all_fork_options"`
-	Placement      assembly.Placement `json:"placement"`
-	SaddleFit      *SaddleFit         `json:"saddle_fit,omitempty"` // non-nil when BRP target is set
-	Builds         *BikeBuildRanking  `json:"builds,omitempty"`     // non-nil when HandGrip target is set
+	FrameID        string
+	Size           string
+	ForkID         string
+	PostID         string
+	AllForkOptions bool
+	Placement      assembly.Placement
+	SaddleFit      *SaddleFit        // non-nil when BRP target is set
+	Builds         *BikeBuildRanking // non-nil when HandGrip target is set
 }
 
 // knownBikeKeys are every query key /bike accepts; all are single-valued.

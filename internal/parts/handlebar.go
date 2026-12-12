@@ -165,12 +165,12 @@ func (c ClampedHandlebar) LocalSketch() Sketch {
 //     angle relative to the stem.
 //   - HandGrip: sagittal hand-grip landmark in the mounted handlebar orientation.
 //   - BarInWorld: rigid transform mapping HandlebarLocal into the target
-//     coordinate system (omitted from JSON snapshots).
+//     coordinate system.
 type HandlebarPlacement struct {
-	BarClamp   pose.Pose      `json:"bar_clamp"`
-	BarCenter  pose.Pose      `json:"bar_center"`
-	HandGrip   pose.Pose      `json:"hand_grip"`
-	BarInWorld pose.Transform `json:"-"`
+	BarClamp   pose.Pose
+	BarCenter  pose.Pose
+	HandGrip   pose.Pose
+	BarInWorld pose.Transform
 }
 
 // Place maps the mounted handlebar's landmarks through barClampInTarget

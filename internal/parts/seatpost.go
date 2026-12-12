@@ -520,16 +520,16 @@ func (c *ClampedSeatpost) RailClampInFrame(state bounds.LoadState) RailClampPort
 //     world's LoadState (StaticWorld → Static, DynamicWorld → Dynamic).
 //   - ExposedMm: nominal shaft length above SeatTubeTop (TotalLengthMm − InsertionMm).
 //   - CollarInWorld: rigid transform mapping SeatTubeCollar into the target
-//     world coordinate system (omitted from JSON snapshots).
+//     world coordinate system.
 //   - CradleInWorld: rigid transform mapping SeatpostCradle into the target
-//     world coordinate system (omitted from JSON snapshots).
+//     world coordinate system.
 type SeatpostPlacement struct {
-	SeatTubeTop   pose.Pose      `json:"seat_tube_top"`
-	ShaftTop      pose.Pose      `json:"shaft_top"`
-	RailPivot     pose.Pose      `json:"rail_pivot"`
-	ExposedMm     float64        `json:"exposed_mm"`
-	CollarInWorld pose.Transform `json:"-"`
-	CradleInWorld pose.Transform `json:"-"`
+	SeatTubeTop   pose.Pose
+	ShaftTop      pose.Pose
+	RailPivot     pose.Pose
+	ExposedMm     float64
+	CollarInWorld pose.Transform
+	CradleInWorld pose.Transform
 }
 
 // PlaceInWorld maps the clamped seatpost landmarks through frameToWorld
@@ -783,21 +783,21 @@ func (c *ClampedRailHead) ClampSketch() Sketch {
 //   - SitBones: modeled sit-bone support landmark (RailCenterToSitBonesMm,
 //     RailToBrpHeightMm + SitBonesElevationMm) in SaddleLocal.
 //   - RailClampInTarget: rigid transform mapping RailClampLocal into the target
-//     coordinate system (omitted from JSON snapshots).
+//     coordinate system.
 //   - SaddleInTarget: rigid transform mapping SaddleLocal into the target
-//     coordinate system (omitted from JSON snapshots).
+//     coordinate system.
 //
 // RailClamp, RailCenter, BRP, and SitBones all point forward along the rail
 // toward the nose (local +Y 90° CCW, perpendicular upward), anchored at each
 // landmark's own Origin().
 type SaddlePlacement struct {
-	RailPivot         pose.Pose      `json:"rail_pivot"`
-	RailClamp         pose.Pose      `json:"rail_clamp"`
-	RailCenter        pose.Pose      `json:"rail_center"`
-	BRP               pose.Pose      `json:"brp"`
-	SitBones          pose.Pose      `json:"sit_bones"`
-	RailClampInTarget pose.Transform `json:"-"`
-	SaddleInTarget    pose.Transform `json:"-"`
+	RailPivot         pose.Pose
+	RailClamp         pose.Pose
+	RailCenter        pose.Pose
+	BRP               pose.Pose
+	SitBones          pose.Pose
+	RailClampInTarget pose.Transform
+	SaddleInTarget    pose.Transform
 }
 
 // Place maps the clamped rail head's clamp jaws (RailClampLocal) and passive

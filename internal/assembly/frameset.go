@@ -311,28 +311,27 @@ type PlacedNode struct {
 //     SteererLocal ((0, 0) at HeadTubeTop, +X up the steerer), and
 //     LowerHeadsetLocal ((0, 0) at HeadTubeBottom, +X down the steerer) into the
 //     placement's world coordinate system, and Nodes holds the FrameLocal,
-//     LowerHeadsetLocal, and ForkLocal sketch nodes (all omitted from JSON
-//     snapshots).
+//     LowerHeadsetLocal, and ForkLocal sketch nodes.
 type FramesetPlacement struct {
-	BB               pose.Pose      `json:"bb"`
-	RearAxle         pose.Pose      `json:"rear_axle"`
-	RearTireContact  pose.Pose      `json:"rear_tire_contact"`
-	SeatAxis         pose.Pose      `json:"seat_axis"`
-	SeatTubeTop      pose.Pose      `json:"seat_tube_top"`
-	HeadTubeTop      pose.Pose      `json:"head_tube_top"`
-	HeadTubeBottom   pose.Pose      `json:"head_tube_bottom"`
-	LowerCupBottom   pose.Pose      `json:"lower_cup_bottom"`
-	ForkSteererBase  pose.Pose      `json:"fork_steerer_base"`
-	FrontAxle        pose.Pose      `json:"front_axle"`
-	FrontTireContact pose.Pose      `json:"front_tire_contact"`
-	EffectiveA2cMm   float64        `json:"effective_a2c_mm"`
-	ForkRakeMm       float64        `json:"fork_rake_mm"`
-	WheelRadiusMm    float64        `json:"wheel_radius_mm"`
-	FrameToWorld     pose.Transform `json:"-"`
-	SteererInWorld   pose.Transform `json:"-"`
-	Nodes            []PlacedNode   `json:"-"`
+	BB               pose.Pose
+	RearAxle         pose.Pose
+	RearTireContact  pose.Pose
+	SeatAxis         pose.Pose
+	SeatTubeTop      pose.Pose
+	HeadTubeTop      pose.Pose
+	HeadTubeBottom   pose.Pose
+	LowerCupBottom   pose.Pose
+	ForkSteererBase  pose.Pose
+	FrontAxle        pose.Pose
+	FrontTireContact pose.Pose
+	EffectiveA2cMm   float64
+	ForkRakeMm       float64
+	WheelRadiusMm    float64
+	FrameToWorld     pose.Transform
+	SteererInWorld   pose.Transform
+	Nodes            []PlacedNode
 
-	LowerHeadsetInWorld pose.Transform `json:"-"`
+	LowerHeadsetInWorld pose.Transform
 }
 
 // PitchDeg returns the counter-clockwise frame leveling pitch applied at BB.

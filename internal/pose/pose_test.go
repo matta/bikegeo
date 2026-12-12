@@ -1,7 +1,6 @@
 package pose_test
 
 import (
-	"encoding/json"
 	"math"
 	"strings"
 	"testing"
@@ -264,12 +263,10 @@ func TestCoordinateSystemNegativeSafeguards(t *testing.T) {
 
 	assertPanicsWith(t, "zero Point.X", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPt.X() })
 	assertPanicsWith(t, "zero Point.Sub", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPt.Sub(testWorldMint.Origin()) })
-	assertPanicsWith(t, "zero Point.MarshalJSON", "uninitialized zero-value CoordinateSystem", func() { _, _ = json.Marshal(zeroPt) })
 	assertPanicsWith(t, "zero Vector.Norm", "uninitialized zero-value CoordinateSystem", func() { _ = zeroVector.Norm() })
 	assertPanicsWith(t, "zero Vector.Heading", "uninitialized zero-value CoordinateSystem", func() { _, _ = zeroVector.Heading() })
 	assertPanicsWith(t, "zero Heading.Deg", "uninitialized zero-value CoordinateSystem", func() { _ = zeroHeading.Deg() })
 	assertPanicsWith(t, "zero Pose.Advance", "uninitialized zero-value CoordinateSystem", func() { _ = zeroPose.Advance(10) })
-	assertPanicsWith(t, "zero Pose.MarshalJSON", "uninitialized zero-value CoordinateSystem", func() { _, _ = json.Marshal(zeroPose) })
 	assertPanicsWith(t, "zero Transform.ApplyPoint", "uninitialized zero-value CoordinateSystem", func() { _ = zeroTransform.ApplyPoint(testWorldMint.Origin()) })
 	assertPanicsWith(t, "zero Transform.Inverse", "uninitialized zero-value CoordinateSystem", func() { _ = zeroTransform.Inverse() })
 	assertPanicsWith(t, "zero mint UnsafeTransform", "uninitialized zero-value CoordinateSystem", func() { _ = pose.SystemMint{}.UnsafeTransform(testWorld, testWorldMint.Origin(), 0) })
@@ -345,53 +342,6 @@ func TestAlong(t *testing.T) {
 	p := pose.Along(testWorldMint.Heading(90), 2)
 	assertNear(t, "Along.X", p.X(), 0, 1e-12)
 	assertNear(t, "Along.Y", p.Y(), 2, 1e-12)
-}
-
-func TestPoseMarshalJSON(t *testing.T) {
-	cases := []struct {
-		name string
-		p    pose.Pose
-		want string
-	}{
-		{"placed", pose.NewPose(testWorldMint.Point(-219, 713.1), 104.75), `{"origin":{"x_mm":-219,"y_mm":713.1},"heading_deg":104.75}`},
-		{"origin", testWorldMint.OriginPose(), `{"origin":{"x_mm":0,"y_mm":0},"heading_deg":0}`},
-	}
-	for _, tc := range cases {
-		got, err := json.Marshal(tc.p)
-		if err != nil {
-			t.Fatalf("%s: json.Marshal: %v", tc.name, err)
-		}
-		if string(got) != tc.want {
-			t.Errorf("%s: got %s, want %s", tc.name, got, tc.want)
-		}
-	}
-
-	nonFinite := []struct {
-		name string
-		p    pose.Pose
-	}{
-		{"NaN X", pose.NewPose(testWorldMint.Point(math.NaN(), 0), 0)},
-		{"Inf Y", pose.NewPose(testWorldMint.Point(0, math.Inf(1)), 0)},
-		{"NaN heading", pose.NewPose(testWorldMint.Origin(), pose.Deg(math.NaN()))},
-		{"Inf heading", pose.NewPose(testWorldMint.Origin(), pose.Deg(math.Inf(-1)))},
-	}
-	for _, tc := range nonFinite {
-		if _, err := json.Marshal(tc.p); err == nil {
-			t.Errorf("%s: json.Marshal succeeded, want an error", tc.name)
-		}
-	}
-
-	// Vector.MarshalJSON emits snake_case {"x_mm","y_mm"} and panics on a zero Vector.
-	vecJSON, err := json.Marshal(testWorldMint.Vector(-10.5, 2.25))
-	if err != nil {
-		t.Fatalf("Vector.MarshalJSON: %v", err)
-	}
-	if string(vecJSON) != `{"x_mm":-10.5,"y_mm":2.25}` {
-		t.Errorf("Vector.MarshalJSON = %s, want {\"x_mm\":-10.5,\"y_mm\":2.25}", vecJSON)
-	}
-	assertPanicsWith(t, "zero Vector.MarshalJSON", "uninitialized zero-value CoordinateSystem", func() {
-		_, _ = json.Marshal(pose.Vector{})
-	})
 }
 
 func TestRotation(t *testing.T) {

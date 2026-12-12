@@ -350,17 +350,17 @@ func (c *ClampedStem) StemSketch() Sketch {
 //   - HeadTubeTop, CoverTop, SpacerTop, SteererClamp: oriented along +X up the steerer.
 //   - BarClamp: oriented along the stem extension direction away from SteererClamp.
 //   - SteererInWorld: rigid transform mapping SteererLocal into the target
-//     coordinate system (omitted from JSON snapshots).
+//     coordinate system.
 //   - BarClampInWorld: rigid transform mapping StemLocal into the target
-//     coordinate system (omitted from JSON snapshots).
+//     coordinate system.
 type StemPlacement struct {
-	HeadTubeTop     pose.Pose      `json:"head_tube_top"`
-	CoverTop        pose.Pose      `json:"cover_top"`
-	SpacerTop       pose.Pose      `json:"spacer_top"`
-	SteererClamp    pose.Pose      `json:"steerer_clamp"`
-	BarClamp        pose.Pose      `json:"bar_clamp"`
-	SteererInWorld  pose.Transform `json:"-"`
-	BarClampInWorld pose.Transform `json:"-"`
+	HeadTubeTop     pose.Pose
+	CoverTop        pose.Pose
+	SpacerTop       pose.Pose
+	SteererClamp    pose.Pose
+	BarClamp        pose.Pose
+	SteererInWorld  pose.Transform
+	BarClampInWorld pose.Transform
 }
 
 // Place maps the mounted stem's landmarks through frameToWorld

@@ -5,6 +5,7 @@ package query
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"slices"
@@ -83,6 +84,16 @@ type CoverageFork struct {
 	OffsetMm float64 `json:"offset_mm"`
 }
 
+// MarshalJSON encodes f with -0.0 normalized to 0.
+func (f CoverageFork) MarshalJSON() ([]byte, error) {
+	type fields CoverageFork
+	f.TravelMm = normalizeZero(f.TravelMm)
+	f.SagPct = normalizeZero(f.SagPct)
+	f.A2cMm = normalizeZero(f.A2cMm)
+	f.OffsetMm = normalizeZero(f.OffsetMm)
+	return json.Marshal(fields(f))
+}
+
 // CoverageHandling holds dynamic geometry in millimeters or its signed
 // difference from the anchor.
 type CoverageHandling struct {
@@ -90,6 +101,16 @@ type CoverageHandling struct {
 	BbDropMm     float64 `json:"bb_drop_mm"`
 	RearCenterMm float64 `json:"rear_center_mm"`
 	WheelbaseMm  float64 `json:"wheelbase_mm"`
+}
+
+// MarshalJSON encodes h with -0.0 normalized to 0.
+func (h CoverageHandling) MarshalJSON() ([]byte, error) {
+	type fields CoverageHandling
+	h.TrailMm = normalizeZero(h.TrailMm)
+	h.BbDropMm = normalizeZero(h.BbDropMm)
+	h.RearCenterMm = normalizeZero(h.RearCenterMm)
+	h.WheelbaseMm = normalizeZero(h.WheelbaseMm)
+	return json.Marshal(fields(h))
 }
 
 // CoverageOverlap describes how a build's nominal fits overlap with the anchor's.
@@ -112,6 +133,14 @@ type CoverageResult struct {
 type CoverageTarget struct {
 	BRPHeightMm float64  `json:"brp_height_mm"`
 	BRPAngleDeg pose.Deg `json:"brp_angle_deg"`
+}
+
+// MarshalJSON encodes t with -0.0 normalized to 0.
+func (t CoverageTarget) MarshalJSON() ([]byte, error) {
+	type fields CoverageTarget
+	t.BRPHeightMm = normalizeZero(t.BRPHeightMm)
+	t.BRPAngleDeg = normalizeDeg(t.BRPAngleDeg)
+	return json.Marshal(fields(t))
 }
 
 // ParseCoverage parses a coverage query around its target, using the
