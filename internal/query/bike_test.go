@@ -286,11 +286,6 @@ func TestBikeEvaluate(t *testing.T) {
 	brp := golden.Placement.Saddle.BRP.Origin()
 	assertNear(t, "brp x", brp.X(), -172.710692058, 1e-5)
 	assertNear(t, "brp y", brp.Y(), 671.949236846, 1e-5)
-	if golden.SetbackCentered == nil {
-		t.Fatal("golden SetbackCentered nil")
-	}
-	assertNear(t, "centered setback", golden.SetbackCentered.SetbackMm, 40.947514112, 1e-5)
-	assertNear(t, "centered insertion", golden.SetbackCentered.Placement.Settings.PostInsertMm, 119.000363098, 1e-5)
 
 	r := eval("")
 	if r.Score == nil {
@@ -332,9 +327,6 @@ func TestBikeEvaluate(t *testing.T) {
 	if fset.RailOffsetMm != railBound.Max || fset.SpacersMm != 0 {
 		t.Errorf("fit settings = rail %v spacers %v stem %v", fset.RailOffsetMm, fset.SpacersMm, fset.StemLengthMm)
 	}
-	if r.SetbackCentered == nil || r.SetbackReach == nil {
-		t.Fatal("setback fittings nil")
-	}
 	if r.Builds == nil || r.Builds.Evaluated == 0 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("builds = %+v", r.Builds)
 	}
@@ -350,7 +342,7 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("brp=off")
-	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp || r.SetbackCentered != nil || r.SetbackReach != nil {
+	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp {
 		t.Fatalf("brp off = %+v", r)
 	}
 	if r.Score.Total <= 0 || r.Builds.Builds[0].Score.Total <= r.Score.Total {
@@ -358,12 +350,12 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("grip=off")
-	if r.Score != nil || r.Builds != nil || r.Fitting == nil || r.SetbackCentered == nil {
+	if r.Score != nil || r.Builds != nil || r.Fitting == nil {
 		t.Errorf("grip off = %+v", r)
 	}
 
 	r = eval("brp=off&grip=off")
-	if r.Score != nil || r.Fitting != nil || r.SetbackCentered != nil || r.SetbackReach != nil || r.Builds != nil {
+	if r.Score != nil || r.Fitting != nil || r.Builds != nil {
 		t.Errorf("both off = %+v", r)
 	}
 

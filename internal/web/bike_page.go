@@ -480,8 +480,8 @@ func renderBikeError(w http.ResponseWriter, q url.Values, base query.Bike, inval
 	renderBikeTemplate(w, http.StatusBadRequest, view)
 }
 
-// buildFittingView presents the fitting, setback notes, submitted-build score,
-// and ranked builds of an evaluated bike.
+// buildFittingView presents the fitting, submitted-build score, and ranked
+// builds of an evaluated bike.
 func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView, error) {
 	fitting, bike := *res.Fitting, res.Placement
 	fv := &bikeFittingView{}
@@ -514,11 +514,6 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 			RailOffsetMm:         fitted.RailOffsetMm,
 			RailLimitMm:          railLimit,
 			LimitedBy:            saddleLimits,
-			Centered:             makePostSetbackView(*res.SetbackCentered),
-		}
-		if res.SetbackReach != nil {
-			r := makePostSetbackView(*res.SetbackReach)
-			fv.Saddle.Reach = &r
 		}
 	}
 	if grip := fitting.Target.HandGrip; grip != nil {

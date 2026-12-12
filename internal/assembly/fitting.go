@@ -1,5 +1,5 @@
 // Continuous 2-DoF rear and front cockpit fitting against BRP and HandGrip
-// targets, plus required seatpost setback solving.
+// targets.
 
 package assembly
 
@@ -65,16 +65,15 @@ const (
 	FitLimited FitOutcome = "limited"
 )
 
-// Fitting is the result of ApplyFitting or FitPostSetback: the fitted setup,
-// its forward placement (the final check), and which limits stopped it.
+// Fitting records a continuous 2-DoF rear/front fit setup, its forward
+// placement (the final check), and which hardware limits stopped it.
 type Fitting struct {
 	Target    FitTarget // copies of the requested landmark targets
 	Placement Placement // forward placement of the fitted build
 	Outcome   FitOutcome
 	// LimitedBy lists the fitted inputs that sit on a hardware bound, in the
 	// order InputSeatpostInsertion, InputSaddleRailOffset, InputStemSpacers,
-	// InputStemLength (or InputSeatpostInsertion, InputSeatpostSetback for
-	// FitPostSetback); nil when every target was reached.
+	// InputStemLength; nil when every target was reached.
 	LimitedBy []bounds.InputField
 }
 
@@ -207,111 +206,4 @@ func (d *FrontCockpitDoF) FitToGrip(target pose.Point) (*Build, []bounds.InputFi
 		}
 	}
 	return build, limited, nil
-}
-
-// PostSetbackFitting is the result of (*Build).FitPostSetback: the fitted
-// hypothetical rigid-post Fitting alongside its solved SetbackMm.
-type PostSetbackFitting struct {
-	Fitting
-	SetbackMm float64
-}
-
-// FitPostSetback fits a hypothetical rigid seatpost's SetbackMm and
-// InsertionMm on b so the saddle BRP lands on brp, with saddle rail offset
-// held at railOffsetMm. It explains the post setback a BRP target needs, and
-// callers never install its build. Insertion keeps the frame and post limits.
-// Setback is at least 0 and has no upper bound. LimitedBy lists
-// InputSeatpostInsertion, then InputSeatpostSetback, for inputs on a bound.
-func (b *Build) FitPostSetback(brp pose.Point, railOffsetMm float64) (PostSetbackFitting, error) {
-	b.requireValid()
-	if !isFinitePoint(brp) {
-		return PostSetbackFitting{}, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", brp.X(), brp.Y())
-	}
-	fs := b.SeatedFrameset().Frameset()
-	post := b.Seatpost()
-	postLimits := post.InsertionLimits()
-	clampLengthMm := post.RailClamp(bounds.Dynamic).ClampLengthMm
-	saddle := b.Saddle()
-	railPitch := b.DynamicRailPitchDeg()
-	spacersMm := b.Bounds().StemSpacers.Value
-	stem := b.Stem()
-	bar := b.Handlebar()
-
-	// Probe a zero-setback rigid post with the same length, insertion, and clamp
-	// geometry at maximum insertion and railOffsetMm.
-	zeroSetbackPost, err := parts.NewRigidPost(
-		post.TotalLengthMm(),
-		postLimits.Min(),
-		postLimits.Max(),
-		0,
-		clampLengthMm,
-	)
-	if err != nil {
-		return PostSetbackFitting{}, err
-	}
-	probeRear, err := OpenRearCockpit(fs, zeroSetbackPost, saddle, railPitch)
-	if err != nil {
-		return PostSetbackFitting{}, err
-	}
-	insJoint := probeRear.InsertionJoint()
-	probeIns := insJoint.Allowed().Max()
-	probeSeated, err := probeRear.Clamp(probeIns, railOffsetMm)
-	if err != nil {
-		return PostSetbackFitting{}, err
-	}
-	setbackJoint, err := parts.RigidSetbackJoint(post.TotalLengthMm())
-	if err != nil {
-		return PostSetbackFitting{}, err
-	}
-	collarInWorld := probeSeated.DynamicSeatpost().CollarInWorld
-	postInWorld := pose.Compose(probeSeated.Seatpost().PostInCollar(), collarInWorld)
-
-	sheet := Planar2DoF{
-		Origin: probeSeated.DynamicSaddle().BRP.Origin(),
-		AxisA:  ProjectSlideJoint(insJoint, probeIns, collarInWorld),
-		AxisB:  ProjectSlideJoint(setbackJoint, 0, postInWorld),
-	}
-	ins, setback, limited, ok := SolvePlanar2DoF(sheet, brp, PriorityNearest)
-	if !ok {
-		return PostSetbackFitting{}, fmt.Errorf("seatpost setback is parallel to the seat axis; cannot fit the setback")
-	}
-
-	fittedPost, err := parts.NewRigidPost(
-		post.TotalLengthMm(),
-		postLimits.Min(),
-		postLimits.Max(),
-		setback,
-		clampLengthMm,
-	)
-	if err != nil {
-		return PostSetbackFitting{}, err
-	}
-	fittedRear, err := OpenRearCockpit(fs, fittedPost, saddle, railPitch)
-	if err != nil {
-		return PostSetbackFitting{}, err
-	}
-	fittedSeated, err := fittedRear.Clamp(ins, railOffsetMm)
-	if err != nil {
-		return PostSetbackFitting{}, err
-	}
-	fittedBuild, err := fittedSeated.AttachFront(spacersMm, stem, bar)
-	if err != nil {
-		return PostSetbackFitting{}, err
-	}
-	placement := fittedBuild.Place(bounds.Dynamic)
-
-	p := brp
-	fit := PostSetbackFitting{
-		Target:    FitTarget{BRP: &p},
-		Placement: placement,
-		Outcome:   FitReached,
-		SetbackMm: setback,
-	}
-	if len(limited) > 0 {
-		fit.Outcome = FitLimited
-		fit.LimitedBy = limited
-	} else if miss, ok := fit.BrpMiss(); ok && miss.Norm() > 1e-6 {
-		return PostSetbackFitting{}, fmt.Errorf("post setback fitting forward check missed target by %v mm", miss.Norm())
-	}
-	return fit, nil
 }

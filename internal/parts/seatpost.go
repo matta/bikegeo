@@ -5,7 +5,6 @@ package parts
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/pose"
@@ -198,28 +197,6 @@ func (p RigidPost) RailClamp(state bounds.LoadState) RailClampPort {
 	default:
 		panic(fmt.Sprintf("parts: invalid LoadState %q", state))
 	}
-}
-
-// RigidSetbackJoint returns the unbounded-above [0, +Inf) 1-DoF translational
-// SlideJoint in SeatpostLocal placing SeatpostCradle at (totalLengthMm, setbackMm)
-// along +Y (unit vector (0, +1) per +1 mm of setback). Used when solving for
-// the hypothetical rigid seatpost setback a BRP target requires.
-func RigidSetbackJoint(totalLengthMm float64) (bounds.SlideJoint, error) {
-	if !isFinite(totalLengthMm) || totalLengthMm <= 0 {
-		return bounds.SlideJoint{}, fmt.Errorf("seatpost total length must be finite and positive, got %v mm", totalLengthMm)
-	}
-	allowed, err := bounds.NewBoundedRange(0, math.Inf(1), "min seatpost setback", "")
-	if err != nil {
-		return bounds.SlideJoint{}, err
-	}
-	return bounds.NewSlideJoint(
-		bounds.InputSeatpostSetback,
-		allowed,
-		seatpostMint.Point(totalLengthMm, 0),
-		seatpostMint.Vector(0, 1),
-		0,
-		seatpostCradleMint,
-	), nil
 }
 
 // LinkagePost is a parallelogram suspension seatpost whose rail-clamp cradle

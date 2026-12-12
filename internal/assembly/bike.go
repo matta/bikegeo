@@ -56,13 +56,6 @@ func (d *RearCockpitDoF) requireValid() {
 	}
 }
 
-// InsertionJoint returns the seatpost's linear sliding joint along the seat tube
-// (in SeatTubeCollar coordinates).
-func (d *RearCockpitDoF) InsertionJoint() bounds.SlideJoint {
-	d.requireValid()
-	return d.postDoF.InsertionJoint()
-}
-
 // Planar2DoF returns the 2-DoF affine BRP surface in DynamicWorld parameterized
 // by (SeatpostInsertion, SaddleRailOffset).
 func (d *RearCockpitDoF) Planar2DoF() Planar2DoF {

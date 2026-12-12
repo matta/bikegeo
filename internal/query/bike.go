@@ -6,7 +6,6 @@ package query
 import (
 	"fmt"
 	"net/url"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -114,17 +113,15 @@ type BikeBuildRanking struct {
 // BikeResult is a catalog-resolved single-bike evaluation for /bike and
 // bikegeo bike JSON output.
 type BikeResult struct {
-	FrameID         string
-	Size            string
-	ForkID          string
-	PostID          string
-	AllForkOptions  bool
-	Placement       assembly.Placement
-	Score           *scoring.BuildScore          // non-nil when HandGrip target is set and stem is in catalog
-	Fitting         *assembly.Fitting            // non-nil when BRP or HandGrip target is set
-	SetbackCentered *assembly.PostSetbackFitting // non-nil when BRP target is set
-	SetbackReach    *assembly.PostSetbackFitting // non-nil when BRP target is set and saddle fit is limited
-	Builds          *BikeBuildRanking            // non-nil when HandGrip target is set
+	FrameID        string
+	Size           string
+	ForkID         string
+	PostID         string
+	AllForkOptions bool
+	Placement      assembly.Placement
+	Score          *scoring.BuildScore // non-nil when HandGrip target is set and stem is in catalog
+	Fitting        *assembly.Fitting   // non-nil when BRP or HandGrip target is set
+	Builds         *BikeBuildRanking   // non-nil when HandGrip target is set
 }
 
 // knownBikeKeys are every query key /bike accepts; all are single-valued.
@@ -699,26 +696,6 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		fit.LimitedBy = limitedBy
 	}
 	res.Fitting = &fit
-
-	if target.BRP != nil {
-		// A setback estimate uses the level saddle and the submitted front cockpit.
-		setbackBuild, err := fittedSeated.AttachFront(placement.Settings.SpacersMm, build.Stem(), build.Handlebar())
-		if err != nil {
-			return BikeResult{}, err
-		}
-		centered, err := setbackBuild.FitPostSetback(*target.BRP, 0)
-		if err != nil {
-			return BikeResult{}, err
-		}
-		res.SetbackCentered = &centered
-		if slices.Contains(fit.LimitedBy, bounds.InputSeatpostInsertion) || slices.Contains(fit.LimitedBy, bounds.InputSaddleRailOffset) {
-			reach, err := setbackBuild.FitPostSetback(*target.BRP, fit.Placement.Settings.RailOffsetMm)
-			if err != nil {
-				return BikeResult{}, err
-			}
-			res.SetbackReach = &reach
-		}
-	}
 
 	if target.HandGrip != nil {
 		frontOpts := scoring.FrontBuildOptions{

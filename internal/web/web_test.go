@@ -2427,140 +2427,25 @@ func TestBikeWorkbenchUnknownSeatpost(t *testing.T) {
 	}
 }
 
-func TestBikeWorkbenchSetbackNotesFitReport(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&grip=off&brp_x=-219&brp_y=713.1")
-	if got := metricText(doc, "fit-saddle-outcome"); got != "limited by saddle rail offset" {
-		t.Errorf("fit-saddle-outcome = %q, want limited by saddle rail offset", got)
-	}
-	for k, want := range map[string]string{
-		"fit-setback-centered":           "46.0 mm",
-		"fit-setback-centered-insertion": "177.2 mm",
-		"fit-setback-centered-outcome":   "reached",
-		"fit-setback-reach-rail":         "+10.0 mm",
-		"fit-setback-reach":              "36.2 mm",
-		"fit-setback-reach-insertion":    "179.1 mm",
-		"fit-setback-reach-outcome":      "reached",
+func TestBikeWorkbenchSaddleFitKeepsSelectedPost(t *testing.T) {
+	const base = "frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&rail_pitch=5&grip=off"
+	for _, tc := range []struct {
+		name, post, brp, wantOutcome string
+	}{
+		{"rail limit", "setback_0", "brp_x=-219&brp_y=713.1", "limited by saddle rail offset"},
+		{"reached", "setback_25", "brp_x=-189&brp_y=713.1", "reached"},
+		{"insertion and rail limit", "redshift_shockstop_pro", "brp_x=-156.97&brp_y=757.49", "limited by seatpost insertion, saddle rail offset"},
 	} {
-		if got := metricText(doc, k); got != want {
-			t.Errorf("%s = %q, want %q", k, got, want)
-		}
-	}
-
-	// Notes are never applied: #apply-fitting keeps post=setback_0.
-	applyHref, _ := doc.Find(`#apply-fitting`).Attr("href")
-	if u, err := url.Parse(applyHref); err != nil || u.Query().Get("post") != "setback_0" {
-		t.Errorf("#apply-fitting href = %q, want post=setback_0", applyHref)
-	}
-	applied := loadBikeDoc(t, applyHref)
-	if got := metricText(applied, "post-setback"); got != "0.0 mm" {
-		t.Errorf("applied post-setback = %q, want 0.0 mm", got)
-	}
-
-	// Changing the post to setback_25 keeps the same note values while fit-brp-miss changes.
-	doc25 := loadBikeDoc(t, "/bike?post=setback_25&post_insert=180.576&grip=off&brp_x=-219&brp_y=713.1")
-	for _, k := range []string{
-		"fit-setback-centered", "fit-setback-centered-insertion", "fit-setback-centered-outcome",
-		"fit-setback-reach-rail", "fit-setback-reach", "fit-setback-reach-insertion", "fit-setback-reach-outcome",
-	} {
-		if got, want := metricText(doc25, k), metricText(doc, k); got != want {
-			t.Errorf("post=setback_25 %s = %q, want %q", k, got, want)
-		}
-	}
-	if metricText(doc25, "fit-brp-miss") == metricText(doc, "fit-brp-miss") {
-		t.Errorf("fit-brp-miss did not change between 0 mm and 25 mm posts (%q)", metricText(doc25, "fit-brp-miss"))
-	}
-}
-
-func TestBikeWorkbenchSetbackNotesReachedFit(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?post=setback_25&brp_x=-189&brp_y=713.1")
-	if got := metricText(doc, "fit-saddle-outcome"); got != "reached" {
-		t.Errorf("fit-saddle-outcome = %q, want reached", got)
-	}
-	if got := metricText(doc, "fit-rail-offset"); got != "-8.0 mm" {
-		t.Errorf("fit-rail-offset = %q, want -8.0 mm", got)
-	}
-	if doc.Find(`[data-metric="fit-setback-reach"]`).Length() != 0 {
-		t.Errorf("expected no fit-setback-reach when saddle fit is reached")
-	}
-	for k, want := range map[string]string{
-		"fit-setback-centered":           "17.1 mm",
-		"fit-setback-centered-insertion": "185.3 mm",
-		"fit-setback-centered-outcome":   "reached",
-	} {
-		if got := metricText(doc, k); got != want {
-			t.Errorf("%s = %q, want %q", k, got, want)
-		}
-	}
-}
-
-// The target is placed just beyond the stock post's forward rail stop, so the
-// rail and insertion limits both bind.
-func TestBikeWorkbenchSetbackNotesForwardTarget(t *testing.T) {
-	const raw = "post=redshift_shockstop_pro&brp_x=-156.97&brp_y=757.49"
-	doc := loadBikeDoc(t, "/bike?"+raw)
-	res, err := mustBike(t, raw).Evaluate(query.RankedBuildLimit)
-	if err != nil {
-		t.Fatalf("Evaluate: %v", err)
-	}
-	centered := res.SetbackCentered
-	miss, _ := centered.BrpMiss()
-	if got := metricText(doc, "fit-saddle-outcome"); got != "limited by seatpost insertion, saddle rail offset" {
-		t.Errorf("fit-saddle-outcome = %q, want limited by seatpost insertion, saddle rail offset", got)
-	}
-	if got := metricText(doc, "fit-rail-offset"); got != "-8.0 mm" {
-		t.Errorf("fit-rail-offset = %q, want -8.0 mm", got)
-	}
-	for k, want := range map[string]string{
-		"fit-setback-reach-rail":         "-8.0 mm",
-		"fit-setback-reach":              "0.0 mm",
-		"fit-setback-reach-insertion":    "100.0 mm",
-		"fit-setback-reach-outcome":      "limited by seatpost insertion, seatpost setback",
-		"fit-setback-centered":           "0.0 mm",
-		"fit-setback-centered-insertion": fmt.Sprintf("%.1f mm", centered.Placement.Settings.PostInsertMm),
-		"fit-setback-centered-outcome":   "limited by seatpost setback",
-	} {
-		if got := metricText(doc, k); got != want {
-			t.Errorf("%s = %q, want %q", k, got, want)
-		}
-	}
-	centeredSpan := doc.Find(`[data-metric="fit-setback-centered"]`).Parent().Text()
-	if want := fmt.Sprintf("%.1f mm short", miss.Norm()); !strings.Contains(centeredSpan, want) {
-		t.Errorf("centered span = %q, want %q", centeredSpan, want)
-	}
-}
-
-func TestBikeWorkbenchSetbackNotesInsertionLimit(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&grip=off&brp_x=-240&brp_y=945")
-	if got := metricText(doc, "fit-saddle-outcome"); got != "limited by seatpost insertion, saddle rail offset" {
-		t.Errorf("fit-saddle-outcome = %q, want limited by seatpost insertion, saddle rail offset", got)
-	}
-	for k, want := range map[string]string{
-		"fit-setback-centered":           "4.0 mm",
-		"fit-setback-centered-insertion": "100.0 mm",
-		"fit-setback-centered-outcome":   "limited by seatpost insertion",
-		"fit-setback-reach-rail":         "-10.0 mm",
-		"fit-setback-reach":              "13.9 mm",
-		"fit-setback-reach-insertion":    "100.0 mm",
-		"fit-setback-reach-outcome":      "limited by seatpost insertion",
-	} {
-		if got := metricText(doc, k); got != want {
-			t.Errorf("%s = %q, want %q", k, got, want)
-		}
-	}
-	centeredSpan := doc.Find(`[data-metric="fit-setback-centered"]`).Parent().Text()
-	if !strings.Contains(centeredSpan, "151.8 mm short") {
-		t.Errorf("centered span = %q, want 151.8 mm short", centeredSpan)
-	}
-	reachSpan := doc.Find(`[data-metric="fit-setback-reach"]`).Parent().Text()
-	if !strings.Contains(reachSpan, "153.6 mm short") {
-		t.Errorf("reach span = %q, want 153.6 mm short", reachSpan)
-	}
-}
-
-func TestBikeWorkbenchSetbackNotesAbsentWithoutBrpTarget(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?brp=off")
-	if n := doc.Find(`[data-metric^="fit-setback"]`).Length(); n != 0 {
-		t.Errorf("expected no [data-metric^=fit-setback] without BRP target, got %d", n)
+		t.Run(tc.name, func(t *testing.T) {
+			doc := loadBikeDoc(t, "/bike?"+base+"&post="+tc.post+"&"+tc.brp)
+			if got := metricText(doc, "fit-saddle-outcome"); got != tc.wantOutcome {
+				t.Errorf("fit-saddle-outcome = %q, want %q", got, tc.wantOutcome)
+			}
+			applyHref, _ := doc.Find(`#apply-fitting`).Attr("href")
+			if u, err := url.Parse(applyHref); err != nil || u.Query().Get("post") != tc.post {
+				t.Errorf("#apply-fitting href = %q, want post=%s", applyHref, tc.post)
+			}
+		})
 	}
 }
 

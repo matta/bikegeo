@@ -222,35 +222,12 @@ type scoredBuildView struct {
 	ApplyAriaLabel          string
 }
 
-// postSetbackView is one setback note: the setback and extension
-// FitPostSetback found with the rails held at RailOffsetMm. It is never applied.
-type postSetbackView struct {
-	RailOffsetMm, SetbackMm, InsertionMm, MissMm float64
-	LimitedBy                                    []bounds.InputField
-}
-
-// OutcomeText describes the setback fitting outcome.
-func (v postSetbackView) OutcomeText() string { return fitOutcomeText(v.LimitedBy) }
-
-func makePostSetbackView(f assembly.PostSetbackFitting) postSetbackView {
-	miss, _ := f.BrpMiss()
-	return postSetbackView{
-		RailOffsetMm: f.Placement.Settings.RailOffsetMm,
-		SetbackMm:    f.SetbackMm,
-		InsertionMm:  f.Placement.Settings.PostInsertMm,
-		MissMm:       miss.Norm(),
-		LimitedBy:    f.LimitedBy,
-	}
-}
-
 type saddleFittingView struct {
 	TargetX, TargetY, MissX, MissY, MissMm float64 // miss: target − the submitted build's BRP
 	InsertionMm, RailOffsetMm, RailLimitMm float64 // fitted values; ±RailLimitMm range
 	PostInsertionWarning                   string
 	SaddleRailWarning                      string
 	LimitedBy                              []bounds.InputField
-	Centered                               postSetbackView  // rails centered
-	Reach                                  *postSetbackView // rails held at the fitted offset; nil unless saddle fitting is limited
 }
 
 type cockpitFittingView struct {

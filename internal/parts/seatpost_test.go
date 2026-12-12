@@ -177,7 +177,7 @@ func TestPlaceSeatpostUsesFrameInsertionLimits(t *testing.T) {
 	}
 }
 
-func TestRigidPostIsolatedAndSetbackJoint(t *testing.T) {
+func TestRigidPostIsolated(t *testing.T) {
 	post, err := parts.NewRigidPost(400, 100, 365, 15, 30)
 	if err != nil {
 		t.Fatalf("NewRigidPost: %v", err)
@@ -192,33 +192,20 @@ func TestRigidPostIsolatedAndSetbackJoint(t *testing.T) {
 		t.Errorf("unexpected limits: %+v", limits)
 	}
 
-	// RigidSetbackJoint matches RigidPost.RailClamp cradle transform exactly.
-	setbackJoint, err := parts.RigidSetbackJoint(400)
-	if err != nil {
-		t.Fatalf("RigidSetbackJoint: %v", err)
-	}
-	if setbackJoint.Field() != bounds.InputSeatpostSetback ||
-		setbackJoint.ParentSystem() != parts.SeatpostLocal ||
-		setbackJoint.ChildSystem() != parts.SeatpostCradle {
-		t.Errorf("unexpected RigidSetbackJoint metadata: %+v", setbackJoint)
-	}
-	setbackTf, status, err := setbackJoint.Bind(15)
-	if err != nil || status.Value != 15 {
-		t.Fatalf("setbackJoint.Bind(15) = %+v, %v", status, err)
-	}
-
 	for _, state := range []bounds.LoadState{bounds.Static, bounds.Dynamic} {
 		clamp := post.RailClamp(state)
 		if clamp.ClampLengthMm != 30 {
 			t.Errorf("%s clamp length = %v, want 30", state, clamp.ClampLengthMm)
 		}
-		if clamp.CradleInParent != setbackTf {
-			t.Errorf("%s CradleInParent = %+v, want %+v", state, clamp.CradleInParent, setbackTf)
+		if clamp.CradleInParent.Src() != parts.SeatpostCradle || clamp.CradleInParent.Dst() != parts.SeatpostLocal {
+			t.Errorf("%s CradleInParent systems = %v -> %v, want SeatpostCradle -> SeatpostLocal", state, clamp.CradleInParent.Src(), clamp.CradleInParent.Dst())
 		}
-	}
-
-	if _, err := parts.RigidSetbackJoint(0); err == nil {
-		t.Error("RigidSetbackJoint(0): want error")
+		if got := clamp.CradleInParent.OriginInDst(); got.X() != 400 || got.Y() != 15 {
+			t.Errorf("%s CradleInParent origin = (%v, %v), want (400, 15)", state, got.X(), got.Y())
+		}
+		if turn := clamp.CradleInParent.HeadingInDst().Deg(); turn != 0 {
+			t.Errorf("%s CradleInParent heading = %v°, want 0°", state, turn)
+		}
 	}
 
 	var inputErr *bounds.InputError
