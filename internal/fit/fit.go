@@ -65,11 +65,12 @@ func NewGripOval(semiMinorMm, semiMajorMm float64, majorAxisHeadingDeg pose.Deg)
 	if !isFinite(float64(majorAxisHeadingDeg)) {
 		return GripOval{}, fmt.Errorf("grip oval major-axis heading must be finite, got %v°", majorAxisHeadingDeg)
 	}
-	majorHeading := bounds.WorldHeading(bounds.DynamicWorld, majorAxisHeadingDeg)
+	wrappedHeading := majorAxisHeadingDeg.Wrapped()
+	majorHeading := bounds.WorldHeading(bounds.DynamicWorld, wrappedHeading)
 	return GripOval{
 		semiMinorMm:         semiMinorMm,
 		semiMajorMm:         semiMajorMm,
-		majorAxisHeadingDeg: majorAxisHeadingDeg,
+		majorAxisHeadingDeg: wrappedHeading,
 		minorPerMm:          pose.Along(majorHeading.Turn(-90), 1.0/semiMinorMm),
 		majorPerMm:          pose.Along(majorHeading, 1.0/semiMajorMm),
 		valid:               true,

@@ -173,6 +173,38 @@ func TestGripOvalGeometryAndValidation(t *testing.T) {
 	assertPanics(t, "StaticWorld vector in GripOval.Normalize", func() { _, _ = oval.Normalize(statPt(1, 0).Sub(statPt(0, 0))) })
 }
 
+func TestGripOvalWrapsExtremeHeadings(t *testing.T) {
+	// Wrapping before deriving the minor axis keeps the axes orthogonal even
+	// when the input heading is so large that heading - 90 == heading in float64.
+	for _, tc := range []struct {
+		name      string
+		inHeading pose.Deg
+		wantDeg   pose.Deg
+	}{
+		{"420 wraps to 60", 420, 60},
+		{"-300 wraps to 60", -300, 60},
+		{"180 wraps to -180", 180, -180},
+		{"1e20 stays orthogonal", 1e20, pose.Deg(1e20).Wrapped()},
+		{"MaxFloat64 stays orthogonal", pose.Deg(math.MaxFloat64), pose.Deg(math.MaxFloat64).Wrapped()},
+	} {
+		oval, err := fit.NewGripOval(10, 20, tc.inHeading)
+		if err != nil {
+			t.Fatalf("%s: NewGripOval: %v", tc.name, err)
+		}
+		if got := oval.MajorAxisHeadingDeg(); got != tc.wantDeg {
+			t.Errorf("%s: MajorAxisHeadingDeg = %v, want %v", tc.name, got, tc.wantDeg)
+		}
+		majorAxis := pose.Along(bounds.WorldHeading(bounds.DynamicWorld, oval.MajorAxisHeadingDeg()), 20)
+		minorAxis := pose.Along(bounds.WorldHeading(bounds.DynamicWorld, oval.MajorAxisHeadingDeg()).Turn(-90), 10)
+		minOnMaj, majOnMaj := oval.Normalize(majorAxis)
+		assertNear(t, tc.name+" minor on major axis", minOnMaj, 0, 1e-12)
+		assertNear(t, tc.name+" major on major axis", majOnMaj, 1, 1e-12)
+		minOnMin, majOnMin := oval.Normalize(minorAxis)
+		assertNear(t, tc.name+" minor on minor axis", minOnMin, 1, 1e-12)
+		assertNear(t, tc.name+" major on minor axis", majOnMin, 0, 1e-12)
+	}
+}
+
 func TestRearSetupCouplingAndInvariants(t *testing.T) {
 	fx := newFixture(t, 30)
 	probeSeated, err := fx.rear.Clamp(185, 5)

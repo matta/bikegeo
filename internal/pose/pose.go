@@ -258,11 +258,17 @@ func (d Deg) tan() float64 {
 // [−180°, 180°). Two headings point the same way exactly when the wrapped
 // difference between them is zero.
 func (d Deg) Wrapped() Deg {
-	wrapped := Deg(math.Mod(float64(d)+180, 360))
-	if wrapped < 0 {
+	wrapped := math.Mod(float64(d), 360)
+	if wrapped < -180 {
 		wrapped += 360
 	}
-	return wrapped - 180
+	if wrapped >= 180 {
+		wrapped -= 360
+	}
+	if wrapped == 0 {
+		return 0
+	}
+	return Deg(wrapped)
 }
 
 // Heading is an absolute orientation angle in degrees within a specific

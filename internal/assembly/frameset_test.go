@@ -665,3 +665,14 @@ func TestMateFramesetSinglePassStaticVsDynamic(t *testing.T) {
 		_ = nilFS.Place(bounds.Dynamic)
 	})
 }
+
+func TestFramesetPitchDeltaWrapsAcrossBranchCut(t *testing.T) {
+	pos := assembly.FramesetPlacement{BB: pose.NewPose(bounds.UnsafeDynamicPoint(0, 0), 179)}
+	neg := assembly.FramesetPlacement{BB: pose.NewPose(bounds.UnsafeDynamicPoint(0, 0), -179)}
+	assertNear(t, "+179 minus -179 wraps to -2", float64(pos.PitchDeltaDeg(neg)), -2, 1e-12)
+	assertNear(t, "-179 minus +179 wraps to +2", float64(neg.PitchDeltaDeg(pos)), 2, 1e-12)
+	zero := pos.PitchDeltaDeg(pos)
+	if zero != 0 || math.Signbit(float64(zero)) {
+		t.Errorf("self PitchDeltaDeg = %v, want +0", zero)
+	}
+}

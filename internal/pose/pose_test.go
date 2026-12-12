@@ -421,8 +421,25 @@ func TestDegWrapped(t *testing.T) {
 	for _, tc := range []struct{ in, want pose.Deg }{
 		{0, 0}, {360, 0}, {-360, 0}, {720, 0}, {-2, -2}, {358, -2}, {179, 179}, {180, -180}, {-180, -180}, {-190, 170}, {540, -180},
 	} {
-		if got := tc.in.Wrapped(); got != tc.want {
+		got := tc.in.Wrapped()
+		if got != tc.want {
 			t.Errorf("Deg(%v).Wrapped() = %v, want %v", tc.in, got, tc.want)
+		}
+		if got == 0 && math.Signbit(float64(got)) {
+			t.Errorf("Deg(%v).Wrapped() = -0, want +0", tc.in)
+		}
+	}
+	for _, extreme := range []pose.Deg{
+		pose.Deg(math.Nextafter(-180, -181)),
+		pose.Deg(math.Nextafter(-540, -541)),
+		pose.Deg(-180 - 1e-13),
+		pose.Deg(1e20),
+		pose.Deg(math.MaxFloat64),
+		pose.Deg(-math.MaxFloat64),
+	} {
+		got := extreme.Wrapped()
+		if math.IsNaN(float64(got)) || got < -180 || got >= 180 {
+			t.Errorf("Deg(%v).Wrapped() = %v, want in [-180, 180)", extreme, got)
 		}
 	}
 	if got := pose.Deg(math.NaN()).Wrapped(); !math.IsNaN(float64(got)) {
