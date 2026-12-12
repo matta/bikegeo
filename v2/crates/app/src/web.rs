@@ -5,7 +5,7 @@
 //! external TOML edits appear immediately on browser refresh.
 
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use analysis::{ScenarioSceneOptions, StageAnchor, load_scenarios_dir, scenario_scene, solve};
 use axum::Router;
@@ -261,8 +261,26 @@ async fn serve_htmx() -> impl IntoResponse {
     (StatusCode::OK, [(CONTENT_TYPE, JS_CONTENT_TYPE)], HTMX_JS)
 }
 
+async fn run_blocking_response<F>(task: F) -> Response
+where
+    F: FnOnce() -> Response + Send + 'static,
+{
+    match tokio::task::spawn_blocking(task).await {
+        Ok(response) => response,
+        Err(err) => error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Internal Server Error",
+            &format!("Workbench blocking task failed: {err}"),
+        ),
+    }
+}
+
 async fn index_redirect(State(data_dir): State<PathBuf>) -> Response {
-    let (catalog, surveys) = match load_data_dir(&data_dir) {
+    run_blocking_response(move || build_index_redirect(&data_dir)).await
+}
+
+fn build_index_redirect(data_dir: &Path) -> Response {
+    let (catalog, surveys) = match load_data_dir(data_dir) {
         Ok(loaded) => loaded,
         Err(err) => {
             return error_response(
@@ -320,7 +338,11 @@ async fn workbench_page(
         Err(msg) => return error_response(StatusCode::BAD_REQUEST, "400 Bad Request", &msg),
     };
 
-    let (catalog, surveys) = match load_data_dir(&data_dir) {
+    run_blocking_response(move || build_workbench_page(&data_dir, &query)).await
+}
+
+fn build_workbench_page(data_dir: &Path, query: &WorkbenchQuery) -> Response {
+    let (catalog, surveys) = match load_data_dir(data_dir) {
         Ok(loaded) => loaded,
         Err(err) => {
             return error_response(
@@ -427,7 +449,7 @@ async fn workbench_page(
         report: &report,
         selected_row,
         svg_markup: svg_markup.as_deref(),
-        query: &query,
+        query,
     });
 
     html_response(StatusCode::OK, markup.into_string())
