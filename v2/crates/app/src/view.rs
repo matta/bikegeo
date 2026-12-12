@@ -16,6 +16,16 @@ use maud::{DOCTYPE, Markup, PreEscaped, html};
 
 use crate::web::{WorkbenchQuery, workbench_url};
 
+/// Rail travel margin threshold below which table cells receive `.margin-tight` styling.
+///
+/// Purely a visual emphasis cue in the results table; does not filter or rank rows.
+const VISUAL_TIGHT_RAIL_MARGIN_MM: f64 = 5.0;
+
+/// Seatpost insertion margin threshold below which table cells receive `.margin-tight` styling.
+///
+/// Purely a visual emphasis cue in the results table; does not filter or rank rows.
+const VISUAL_TIGHT_INSERTION_MARGIN_MM: f64 = 15.0;
+
 pub(crate) struct WorkbenchPage<'a> {
     pub catalog: &'a Catalog,
     pub scenarios: &'a [LoadedScenarioFile],
@@ -535,9 +545,9 @@ fn render_fit_and_margins(setup: &SetupReadout, brp_reach: &BrpReachReadout) -> 
                     span.kv-item__k { "BRP room (fwd / rear)" }
                     span.kv-item__v {
                         (format!(
-                            "{:+.2}° / {:+.2}°",
-                            brp_reach.forward_room_deg,
-                            -brp_reach.rearward_room_deg,
+                            "{} / {}",
+                            format_room_deg(brp_reach.forward_room_deg),
+                            format_room_deg(-brp_reach.rearward_room_deg),
                         ))
                     }
                 }
@@ -833,12 +843,12 @@ fn render_result_row(
                         }
                     }
                     td.num {
-                        span class=[(setup.rail_margin.min_mm < 5.0).then_some("margin-tight")] {
+                        span class=[(setup.rail_margin.min_mm < VISUAL_TIGHT_RAIL_MARGIN_MM).then_some("margin-tight")] {
                             (format!("{:.1} mm", setup.rail_margin.min_mm))
                         }
                     }
                     td.num {
-                        span class=[(setup.seat_insertion_margin.min_mm < 15.0).then_some("margin-tight")] {
+                        span class=[(setup.seat_insertion_margin.min_mm < VISUAL_TIGHT_INSERTION_MARGIN_MM).then_some("margin-tight")] {
                             (format!("{:.0} mm", setup.seat_insertion_margin.min_mm))
                         }
                     }
@@ -1114,6 +1124,15 @@ fn format_incompatible_pair(pair: &IncompatiblePair) -> String {
     )
 }
 
+/// Formats a signed angular room delta so values rounding to zero display `0.00°` rather than `-0.00°`.
+fn format_room_deg(room_deg: f64) -> String {
+    if room_deg.abs() < 0.005 {
+        "0.00°".to_owned()
+    } else {
+        format!("{room_deg:+.2}°")
+    }
+}
+
 fn funnel_drop_explanation(funnel: &FunnelCounts) -> String {
     if funnel.candidate_framesets == 0 {
         "Zero candidate framesets passed the scenario's part, size, fork_kind, or maker filters."
@@ -1128,13 +1147,120 @@ fn funnel_drop_explanation(funnel: &FunnelCounts) -> String {
             + funnel.hands_out_of_range_setups
             + funnel.rear_limit_setups
             + funnel.height_out_of_range_framesets;
-        format!(
-            "All {pre} evaluated candidate rows were removed by status filters or numeric [bounds.*] constraints."
-        )
+        if pre == 0 {
+            format!(
+                "{} compatible framesets were found, but zero cockpit combinations matched the scenario's stem, handlebar, or upper-headset filters.",
+                funnel.compatible_framesets
+            )
+        } else {
+            format!(
+                "All {pre} evaluated candidate rows were removed by status filters or numeric [bounds.*] constraints."
+            )
+        }
     } else {
         format!(
             "{} rows passed constraints, but limit cut returned_rows to 0.",
             funnel.after_constraints
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use analysis::{JointMarginReadout, Vector2dMm};
+
+    use super::*;
+
+    fn sample_setup() -> SetupReadout {
+        let zero_margin = JointMarginReadout {
+            to_min_mm: 10.0,
+            to_max_mm: 10.0,
+            min_mm: 10.0,
+        };
+        SetupReadout {
+            dynamic_brp: Vector2dMm {
+                x_mm: -200.0,
+                y_mm: 720.0,
+            },
+            dynamic_bb_height_mm: 290.0,
+            grip_miss_mm: Vector2dMm {
+                x_mm: 0.0,
+                y_mm: 0.0,
+            },
+            grip_oval_r: None,
+            seat_insertion_margin: zero_margin,
+            rail_margin: zero_margin,
+            stem_spacers_margin: zero_margin,
+        }
+    }
+
+    #[test]
+    fn room_formatting_avoids_negative_zero_for_forward_and_rearward() {
+        let setup = sample_setup();
+        let at_rear_limit = BrpReachReadout {
+            min_angle_deg: 73.0,
+            max_angle_deg: 74.25,
+            forward_room_deg: 1.25,
+            rearward_room_deg: 0.0,
+        };
+        let rendered_rear_zero = render_fit_and_margins(&setup, &at_rear_limit).into_string();
+        assert!(
+            rendered_rear_zero.contains("+1.25° / 0.00°"),
+            "unexpected BRP room markup: {rendered_rear_zero}"
+        );
+        assert!(!rendered_rear_zero.contains("-0.00°"));
+
+        let tiny_rooms = BrpReachReadout {
+            min_angle_deg: 73.0,
+            max_angle_deg: 73.0,
+            forward_room_deg: -0.004,
+            rearward_room_deg: 0.004,
+        };
+        let rendered_tiny = render_fit_and_margins(&setup, &tiny_rooms).into_string();
+        assert!(
+            rendered_tiny.contains("0.00° / 0.00°"),
+            "unexpected tiny BRP room markup: {rendered_tiny}"
+        );
+        assert!(!rendered_tiny.contains("-0.00°"));
+
+        assert_eq!(format_room_deg(0.005), "+0.01°");
+        assert_eq!(format_room_deg(-0.005), "-0.01°");
+    }
+
+    #[test]
+    fn funnel_drop_explanation_distinguishes_empty_cockpit_from_constraint_drops() {
+        let empty_cockpit = FunnelCounts {
+            candidate_framesets: 4,
+            compatible_framesets: 3,
+            reached_setups: 0,
+            hands_out_of_range_setups: 0,
+            rear_limit_setups: 0,
+            height_out_of_range_framesets: 0,
+            after_constraints: 0,
+            returned_rows: 0,
+        };
+        let msg = funnel_drop_explanation(&empty_cockpit);
+        assert!(msg.contains("3 compatible framesets"), "got: {msg}");
+        assert!(msg.contains("zero cockpit combinations"), "got: {msg}");
+        assert!(
+            !msg.contains("All 0 evaluated candidate rows"),
+            "must not blame constraints on 0 rows: {msg}"
+        );
+
+        let dropped_by_constraints = FunnelCounts {
+            candidate_framesets: 4,
+            compatible_framesets: 3,
+            reached_setups: 6,
+            hands_out_of_range_setups: 0,
+            rear_limit_setups: 0,
+            height_out_of_range_framesets: 0,
+            after_constraints: 0,
+            returned_rows: 0,
+        };
+        let dropped_msg = funnel_drop_explanation(&dropped_by_constraints);
+        assert!(
+            dropped_msg.contains("All 6 evaluated candidate rows"),
+            "got: {dropped_msg}"
+        );
     }
 }
