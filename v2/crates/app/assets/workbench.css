@@ -356,7 +356,8 @@ summary:focus-visible {
   align-items: center;
 }
 
-.stage-svg {
+.stage-svg,
+.stage-frame__canvas > svg {
   display: block;
   width: 100%;
   height: auto;

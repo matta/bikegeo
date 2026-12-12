@@ -1,23 +1,9 @@
 //! Embedded static assets served by the web workbench.
 
 /// Stylesheet for the localhost read-only HTML workbench.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Served by the web workbench routes in the following commit."
-    )
-)]
 pub(crate) const WORKBENCH_CSS: &str = include_str!("../assets/workbench.css");
 
 /// Vendored HTMX client library used for progressive enhancement of GET links.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Served by the web workbench routes in the following commit."
-    )
-)]
 pub(crate) const HTMX_JS: &str = include_str!("../assets/htmx.min.js");
 
 #[cfg(test)]

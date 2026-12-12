@@ -1,11 +1,14 @@
-//! Command-line entrypoint for validating v2 catalog/scenario data (`check`)
-//! and solving scenarios to JSON and 1:1 SVG diagrams (`solve`).
+//! Command-line entrypoint for serving the localhost read-only HTMX workbench
+//! (`serve`), solving scenarios to JSON and 1:1 SVG diagrams (`solve`), and
+//! validating v2 catalog/scenario data (`check`).
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command as ProcessCommand, ExitCode};
 
 mod assets;
+mod view;
+mod web;
 
 use analysis::{
     ScenarioSceneOptions, StageAnchor, load_scenario_file, load_scenarios_dir, scenario_scene,
@@ -16,6 +19,7 @@ use data::load_data_dir;
 use svg::render_scene;
 
 const DEFAULT_DATA_DIR: &str = "v2/data";
+const DEFAULT_PORT: u16 = 3000;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
@@ -27,6 +31,11 @@ enum Command {
         scenario_path: PathBuf,
         svg_out: Option<PathBuf>,
     },
+    Serve {
+        data_dir: PathBuf,
+        port: u16,
+        open: bool,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -37,8 +46,9 @@ enum ParseAction {
 
 fn usage() -> &'static str {
     "Usage:
-  bikegeo [--data <dir>] check
-  bikegeo [--data <dir>] solve <scenario.toml> [--svg <out.svg>]"
+  bikegeo [--data <dir>] serve [--port 3000] [--open]
+  bikegeo [--data <dir>] solve <scenario.toml> [--svg <out.svg>]
+  bikegeo [--data <dir>] check"
 }
 
 fn take_flag_value(args: &[String], idx: &mut usize, flag: &str) -> Result<String, String> {
@@ -59,6 +69,8 @@ fn parse_args(args: &[String]) -> Result<ParseAction, String> {
 
     let mut data_dir: Option<PathBuf> = None;
     let mut svg_out: Option<PathBuf> = None;
+    let mut port: Option<u16> = None;
+    let mut open = false;
     let mut subcommand: Option<String> = None;
     let mut positionals: Vec<String> = Vec::new();
 
@@ -81,6 +93,19 @@ fn parse_args(args: &[String]) -> Result<ParseAction, String> {
                 let val = take_flag_value(args, &mut idx, "--svg")?;
                 svg_out = Some(PathBuf::from(val));
             }
+            "--port" => {
+                if port.is_some() {
+                    return Err(format!("duplicate --port flag\n\n{}", usage()));
+                }
+                let val = take_flag_value(args, &mut idx, "--port")?;
+                port = Some(parse_port(&val)?);
+            }
+            "--open" => {
+                if open {
+                    return Err(format!("duplicate --open flag\n\n{}", usage()));
+                }
+                open = true;
+            }
             _ if arg.starts_with("--data=") => {
                 if data_dir.is_some() {
                     return Err(format!("duplicate --data flag\n\n{}", usage()));
@@ -100,6 +125,16 @@ fn parse_args(args: &[String]) -> Result<ParseAction, String> {
                     return Err(format!("--svg value cannot be empty\n\n{}", usage()));
                 }
                 svg_out = Some(PathBuf::from(val));
+            }
+            _ if arg.starts_with("--port=") => {
+                if port.is_some() {
+                    return Err(format!("duplicate --port flag\n\n{}", usage()));
+                }
+                let val = &arg["--port=".len()..];
+                if val.trim().is_empty() {
+                    return Err(format!("--port value cannot be empty\n\n{}", usage()));
+                }
+                port = Some(parse_port(val)?);
             }
             _ if arg.starts_with('-') => {
                 return Err(format!("unknown flag {arg:?}\n\n{}", usage()));
@@ -128,6 +163,12 @@ fn parse_args(args: &[String]) -> Result<ParseAction, String> {
                     usage()
                 ));
             }
+            if port.is_some() || open {
+                return Err(format!(
+                    "--port and --open are only valid with the serve subcommand\n\n{}",
+                    usage()
+                ));
+            }
             if let Some(extra) = positionals.first() {
                 return Err(format!(
                     "unexpected argument {extra:?} for check\n\n{}",
@@ -139,6 +180,12 @@ fn parse_args(args: &[String]) -> Result<ParseAction, String> {
             }))
         }
         "solve" => {
+            if port.is_some() || open {
+                return Err(format!(
+                    "--port and --open are only valid with the serve subcommand\n\n{}",
+                    usage()
+                ));
+            }
             let Some(scenario_raw) = positionals.first() else {
                 return Err(format!("solve requires <scenario.toml>\n\n{}", usage()));
             };
@@ -154,18 +201,87 @@ fn parse_args(args: &[String]) -> Result<ParseAction, String> {
                 svg_out,
             }))
         }
+        "serve" => {
+            if svg_out.is_some() {
+                return Err(format!(
+                    "--svg is only valid with the solve subcommand\n\n{}",
+                    usage()
+                ));
+            }
+            if let Some(extra) = positionals.first() {
+                return Err(format!(
+                    "unexpected argument {extra:?} for serve\n\n{}",
+                    usage()
+                ));
+            }
+            Ok(ParseAction::Run(Command::Serve {
+                data_dir: resolved_data_dir,
+                port: port.unwrap_or(DEFAULT_PORT),
+                open,
+            }))
+        }
         _ => Err(format!("unknown subcommand {cmd:?}\n\n{}", usage())),
     }
 }
 
-fn execute_command(command: Command) -> Result<String, Box<dyn Error>> {
+fn parse_port(raw: &str) -> Result<u16, String> {
+    raw.parse::<u16>()
+        .map_err(|err| format!("invalid --port value {raw:?}: {err}\n\n{}", usage()))
+}
+
+fn execute_command(command: Command) -> Result<Option<String>, Box<dyn Error>> {
     match command {
-        Command::Check { data_dir } => run_check(&data_dir),
+        Command::Check { data_dir } => run_check(&data_dir).map(Some),
         Command::Solve {
             data_dir,
             scenario_path,
             svg_out,
-        } => run_solve(&data_dir, &scenario_path, svg_out.as_deref()),
+        } => run_solve(&data_dir, &scenario_path, svg_out.as_deref()).map(Some),
+        Command::Serve {
+            data_dir,
+            port,
+            open,
+        } => {
+            run_serve(&data_dir, port, open)?;
+            Ok(None)
+        }
+    }
+}
+
+fn run_serve(data_dir: &Path, port: u16, open: bool) -> Result<(), Box<dyn Error>> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    let data_dir = data_dir.to_path_buf();
+    runtime.block_on(async move {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+        let local_addr = listener.local_addr()?;
+        let url = format!("http://127.0.0.1:{}", local_addr.port());
+        println!("{url}");
+        if open {
+            open_browser(&url);
+        }
+        axum::serve(listener, web::router(data_dir))
+            .with_graceful_shutdown(async {
+                let _ = tokio::signal::ctrl_c().await;
+            })
+            .await?;
+        Ok(())
+    })
+}
+
+fn open_browser(url: &str) {
+    #[cfg(target_os = "macos")]
+    let launcher = Some("open");
+    #[cfg(target_os = "linux")]
+    let launcher = Some("xdg-open");
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let launcher: Option<&str> = None;
+
+    if let Some(cmd) = launcher
+        && let Err(err) = ProcessCommand::new(cmd).arg(url).spawn()
+    {
+        eprintln!("warning: could not launch browser via {cmd}: {err}");
     }
 }
 
@@ -221,9 +337,9 @@ fn run_solve(
     Ok(serde_json::to_string_pretty(&report)?)
 }
 
-fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
+fn run(args: &[String]) -> Result<Option<String>, Box<dyn Error>> {
     match parse_args(args)? {
-        ParseAction::Help => Ok(usage().to_owned()),
+        ParseAction::Help => Ok(Some(usage().to_owned())),
         ParseAction::Run(cmd) => execute_command(cmd),
     }
 }
@@ -231,10 +347,11 @@ fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
-        Ok(output) => {
+        Ok(Some(output)) => {
             println!("{output}");
             ExitCode::SUCCESS
         }
+        Ok(None) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("error: {err}");
             ExitCode::FAILURE
@@ -351,6 +468,38 @@ mod tests {
                 svg_out: Some(PathBuf::from("out.svg")),
             })
         );
+        assert_eq!(
+            parse_args(&s(&["serve"])).unwrap(),
+            ParseAction::Run(Command::Serve {
+                data_dir: PathBuf::from(DEFAULT_DATA_DIR),
+                port: DEFAULT_PORT,
+                open: false,
+            })
+        );
+        assert_eq!(
+            parse_args(&s(&[
+                "--data",
+                "custom/data",
+                "serve",
+                "--port",
+                "4123",
+                "--open"
+            ]))
+            .unwrap(),
+            ParseAction::Run(Command::Serve {
+                data_dir: PathBuf::from("custom/data"),
+                port: 4123,
+                open: true,
+            })
+        );
+        assert_eq!(
+            parse_args(&s(&["serve", "--port=8080"])).unwrap(),
+            ParseAction::Run(Command::Serve {
+                data_dir: PathBuf::from(DEFAULT_DATA_DIR),
+                port: 8080,
+                open: false,
+            })
+        );
         assert_eq!(parse_args(&s(&["--help"])).unwrap(), ParseAction::Help);
 
         for bad in [
@@ -358,9 +507,20 @@ mod tests {
             s(&["unknown"]),
             s(&["--bogus", "check"]),
             s(&["check", "--svg", "out.svg"]),
+            s(&["check", "--port", "3000"]),
+            s(&["check", "--open"]),
             s(&["check", "extra"]),
             s(&["solve"]),
             s(&["solve", "a.toml", "b.toml"]),
+            s(&["solve", "a.toml", "--port", "3000"]),
+            s(&["solve", "a.toml", "--open"]),
+            s(&["serve", "--svg", "out.svg"]),
+            s(&["serve", "extra"]),
+            s(&["serve", "--port"]),
+            s(&["serve", "--port", "not-a-port"]),
+            s(&["serve", "--port=99999"]),
+            s(&["serve", "--port", "3000", "--port", "3001"]),
+            s(&["serve", "--open", "--open"]),
             s(&["check", "--data"]),
             s(&["solve", "a.toml", "--svg"]),
             s(&["--data", "a", "--data", "b", "check"]),
@@ -372,7 +532,9 @@ mod tests {
     #[test]
     fn cli_check_validates_workspace_and_fails_closed_on_invalid_data() {
         let data_dir = workspace_data_dir();
-        let ok = run(&s(&["--data", &data_dir.display().to_string(), "check"])).unwrap();
+        let ok = run(&s(&["--data", &data_dir.display().to_string(), "check"]))
+            .unwrap()
+            .unwrap();
         assert!(ok.contains("scenarios"), "unexpected check output: {ok}");
 
         // Failing closed: empty scenarios dir or unknown part reference fails check.
@@ -427,6 +589,7 @@ frame = ["no-such-frame"]
             "--svg",
             &svg_path.display().to_string(),
         ]))
+        .unwrap()
         .unwrap();
 
         assert!(!json.contains("null"), "CLI JSON contained null:\n{json}");
@@ -489,6 +652,7 @@ max = 600.0
             "--data",
             &data_str,
         ]))
+        .unwrap()
         .unwrap();
         assert!(!zero_json.contains("null"));
         let zero_val: Value = serde_json::from_str(&zero_json).unwrap();
