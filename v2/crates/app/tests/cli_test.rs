@@ -271,3 +271,134 @@ max_spacers_mm = 30.0
         "expected stderr to mention fork_sag_pct, got: {stderr}"
     );
 }
+
+#[test]
+fn help_flags_exit_zero_and_print_usage() {
+    for flag in ["--help", "-h"] {
+        let output = Command::new(bikegeo_bin())
+            .arg(flag)
+            .output()
+            .expect("spawn bikegeo help");
+        assert!(
+            output.status.success(),
+            "{flag} failed: stderr={}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            output.stderr.is_empty(),
+            "expected empty stderr for {flag}, got: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8(output.stdout).expect("UTF-8 stdout");
+        assert!(
+            stdout.contains("Usage:"),
+            "missing Usage header: {stdout:?}"
+        );
+        assert!(
+            stdout.contains("check"),
+            "missing check subcommand: {stdout:?}"
+        );
+        assert!(
+            stdout.contains("solve"),
+            "missing solve subcommand: {stdout:?}"
+        );
+    }
+}
+
+#[test]
+fn solve_height_out_of_range_only_with_svg_writes_valid_svg() {
+    let data_dir = repo_data_dir();
+    let tmp = TempDir::new("height-miss-svg");
+    let scenario_path = tmp.path.join("height-miss.toml");
+    let svg_path = tmp.path.join("height-miss.svg");
+
+    std::fs::write(
+        &scenario_path,
+        r#"
+id = "height-miss"
+name = "Height Out Of Range"
+fork_kind = "rigid"
+
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "explicit"
+brp_height_mm = 1200.0
+brp_angle_deg = 74.0
+hands = { kind = "coupled_to_brp", brp_to_grip_delta_mm = { x_mm = 650.0, y_mm = 20.0 } }
+
+[settings]
+spacer_step_mm = 10.0
+max_spacers_mm = 30.0
+"#,
+    )
+    .expect("write height-miss.toml");
+
+    let output = Command::new(bikegeo_bin())
+        .arg("--data")
+        .arg(&data_dir)
+        .arg("solve")
+        .arg(&scenario_path)
+        .arg("--svg")
+        .arg(&svg_path)
+        .output()
+        .expect("spawn bikegeo solve on height-miss scenario");
+    assert!(
+        output.status.success(),
+        "solve failed: stderr={}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stdout = String::from_utf8(output.stdout).expect("UTF-8 stdout");
+    let report: Value = serde_json::from_str(&stdout).expect("stdout must be valid JSON");
+    assert!(
+        !contains_json_null(&report),
+        "JSON tree must not contain any Value::Null: {report}"
+    );
+    let rows = report["rows"].as_array().expect("rows array");
+    assert!(!rows.is_empty(), "expected non-empty HeightOutOfRange rows");
+    assert!(
+        rows.iter()
+            .all(|row| row["status"] == "height_out_of_range"),
+        "expected every row to be height_out_of_range"
+    );
+
+    let svg_text = std::fs::read_to_string(&svg_path).expect("read rendered SVG");
+    let trimmed = svg_text.trim();
+    assert!(trimmed.starts_with("<svg"), "expected <svg header");
+    assert!(trimmed.ends_with("</svg>"), "expected </svg> footer");
+    assert!(trimmed.contains("viewBox="), "expected viewBox attribute");
+}
+
+#[test]
+fn solve_with_unwritable_svg_path_exits_nonzero() {
+    let data_dir = repo_data_dir();
+    let scenario_path = data_dir.join("scenarios/balanced-460.toml");
+    let tmp = TempDir::new("unwritable-svg");
+    let missing_parent_svg = tmp.path.join("no-such-dir/out.svg");
+
+    for bad_svg_path in [tmp.path.as_path(), missing_parent_svg.as_path()] {
+        let output = Command::new(bikegeo_bin())
+            .arg("--data")
+            .arg(&data_dir)
+            .arg("solve")
+            .arg(&scenario_path)
+            .arg("--svg")
+            .arg(bad_svg_path)
+            .output()
+            .expect("spawn bikegeo solve with unwritable --svg");
+        assert!(
+            !output.status.success(),
+            "expected non-zero exit for --svg {}",
+            bad_svg_path.display()
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("writing SVG to"),
+            "expected SVG write diagnostic on stderr for {}, got: {stderr}",
+            bad_svg_path.display()
+        );
+    }
+}
