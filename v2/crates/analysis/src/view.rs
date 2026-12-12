@@ -1,8 +1,8 @@
 use bike::{
     BrpParallelogram, CockpitReach, ComparisonOverlay, DynamicBikeOverlayEntry, FitTargetOverlay,
-    GroundPlacement, LayerStyle, LinkSketches, LoadState, Mm, OverlayAlignment, Scene,
-    StaticBikeOverlayEntry, TargetEllipse, ViewRegion, assemble_bike, bike_sketches,
-    compare_bikes_view, rear_frameset_sketches,
+    GroundPlacement, HandRelation, Heading, LayerStyle, LinkSketches, LoadState, Mm,
+    OverlayAlignment, Scene, StaticBikeOverlayEntry, TargetEllipse, Vector, ViewRegion, World,
+    assemble_bike, bike_sketches, compare_bikes_view, rear_frameset_sketches,
 };
 use data::Catalog;
 use serde::{Deserialize, Serialize};
@@ -11,7 +11,7 @@ use crate::build::{
     evaluate_build, evaluate_frameset, resolve_build_parts, resolve_frameset_parts,
 };
 use crate::error::{AnalysisError, from_bike_error, from_data_lookup};
-use crate::scenario::GripOvalSpec;
+use crate::scenario::{GripOvalSpec, ResolvedHandsRelation};
 use crate::solve::{ScenarioReport, ScenarioRow};
 
 /// Reference anchor aligning overlaid bicycles on the scenario diagram stage.
@@ -56,6 +56,9 @@ impl Default for ScenarioSceneOptions {
 /// Always highlights the active selected row (`selected_row_key`, defaulting to `report.rows[0]`)
 /// in solid primary stroke (`LayerStyle::solid(0)`) and overlays up to three top-ranked
 /// non-`HeightOutOfRange` sibling rows ghosted (`LayerStyle::ghost(1..=3)`). When the selected
+/// row is [`ScenarioRow::RearLimit`] under coupled hands, the target grip marker and acceptance
+/// ellipse anchor to that row's clamped `placed_brp` while the target BRP marker remains at the
+/// nominal target so the rail clamp miss stays visible. When the selected
 /// row is `HeightOutOfRange`, renders its 8-part rear frameset at neutral configuration (plus
 /// `best_bb_angle` if eccentric), draws its dynamic [`BrpParallelogram`] and target BRP height arc
 /// when `options.load == LoadState::Dynamic`, and falls back to
@@ -141,9 +144,32 @@ pub fn scenario_scene(
                 .map(GripOvalSpec::to_grip_oval)
                 .transpose()?
                 .map(TargetEllipse::from);
+            // Anchor coupled hands to the clamped BRP on RearLimit while keeping target BRP
+            // nominal so the saddle rail clamp miss remains visible.
+            let grip_offset = match (
+                selected_row,
+                report.fit_target.hands_relation,
+                fit_target.hands,
+            ) {
+                (
+                    ScenarioRow::RearLimit { setup, .. },
+                    ResolvedHandsRelation::CoupledToBrp { .. },
+                    HandRelation::CoupledToBrp {
+                        distance,
+                        elevation_angle,
+                    },
+                ) => {
+                    let placed_brp = Vector::<World>::new(
+                        Mm::try_new(setup.dynamic_brp.x_mm)?,
+                        Mm::try_new(setup.dynamic_brp.y_mm)?,
+                    );
+                    placed_brp + Vector::along(Heading::new(elevation_angle), distance)
+                }
+                _ => fit_target.grip_offset(),
+            };
             let target_overlay = FitTargetOverlay {
                 brp_offset: fit_target.brp_offset(),
-                grip_offset: fit_target.grip_offset(),
+                grip_offset,
                 grip_ellipse,
                 show_brp_arc: true,
             };
@@ -778,5 +804,264 @@ stem = ["stem-market/80x+0"]
         .unwrap();
         assert!(!height_static.layers.iter().any(|l| l.name == "fit_target"));
         assert!(!height_static.layers.iter().any(|l| l.name == "brp_reach_0"));
+    }
+
+    #[test]
+    fn scenario_scene_anchors_coupled_grip_target_to_placed_brp_on_rear_limit() {
+        let (catalog, surveys, _) = load_workspace();
+
+        // Force a RearLimit setup under CoupledToBrp by requesting a steep BRP angle beyond rail limits.
+        let coupled_scenario = Scenario::from_toml_str(
+            r#"
+status = ["rear_limit"]
+fork_kind = "rigid"
+
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "explicit"
+brp_height_mm = 735.0
+brp_angle_deg = 80.0
+hands = { kind = "coupled_to_brp", brp_to_grip_delta_mm = { x_mm = 710.0, y_mm = 20.0 } }
+
+[settings]
+spacer_step_mm = 30.0
+max_spacers_mm = 30.0
+
+[settings.grip_oval]
+semi_minor_mm = 10.0
+semi_major_mm = 20.0
+major_axis_heading_deg = 60.0
+
+[include]
+frame = ["surly-krampus"]
+size = ["XL"]
+fork = ["surly_krampus_483"]
+seatpost = ["redshift_shockstop_pro"]
+stem = ["stem-market/80x+0"]
+"#,
+        )
+        .unwrap();
+        let report = solve(&catalog, &surveys, &coupled_scenario).unwrap();
+        assert!(!report.rows.is_empty());
+        let (build, setup) = match &report.rows[0] {
+            ScenarioRow::RearLimit { build, setup, .. } => (build, setup),
+            other => panic!("expected RearLimit row, got {:?}", other.status()),
+        };
+        let ResolvedHandsRelation::CoupledToBrp {
+            brp_to_grip_delta_mm,
+            ..
+        } = report.fit_target.hands_relation
+        else {
+            panic!("expected CoupledToBrp hands_relation");
+        };
+
+        let fit_target = report.fit_target.to_fit_target().unwrap();
+        let scene = scenario_scene(&catalog, &report, &ScenarioSceneOptions::default()).unwrap();
+        let target_layer = scene
+            .layers
+            .iter()
+            .find(|l| l.name == "fit_target")
+            .expect("Dynamic RearLimit has fit_target");
+
+        let want_brp = Point::new(
+            Mm::try_new(fit_target.brp_offset().dx().value()).unwrap(),
+            Mm::try_new(fit_target.brp_offset().dy().value()).unwrap(),
+        );
+        let placed_brp = Vector::<World>::new(
+            Mm::try_new(setup.dynamic_brp.x_mm).unwrap(),
+            Mm::try_new(setup.dynamic_brp.y_mm).unwrap(),
+        );
+        // Nominal target BRP differs from clamped placed_brp so the rail clamp miss stays visible.
+        assert!((fit_target.brp_offset() - placed_brp).norm().value() > 1.0);
+
+        let brp_to_grip = Vector::<World>::new(
+            Mm::try_new(brp_to_grip_delta_mm.x_mm).unwrap(),
+            Mm::try_new(brp_to_grip_delta_mm.y_mm).unwrap(),
+        );
+        let want_grip = Point::origin() + placed_brp + brp_to_grip;
+
+        let target_brp_pt = target_layer
+            .shapes
+            .iter()
+            .find_map(|s| match s {
+                Shape::Marker {
+                    point,
+                    label: Some(lbl),
+                    ..
+                } if lbl.starts_with("Target BRP") => Some(*point),
+                _ => None,
+            })
+            .expect("Target BRP marker");
+        assert!(target_brp_pt.distance_to(want_brp).value() < 1e-9);
+
+        let target_grip_pt = target_layer
+            .shapes
+            .iter()
+            .find_map(|s| match s {
+                Shape::Marker {
+                    point,
+                    label: Some(lbl),
+                    ..
+                } if lbl.starts_with("Target Grip") => Some(*point),
+                _ => None,
+            })
+            .expect("Target Grip marker");
+        assert!(target_grip_pt.distance_to(want_grip).value() < 1e-9);
+
+        let ellipse_center = target_layer
+            .shapes
+            .iter()
+            .find_map(|s| match s {
+                Shape::Ellipse { center, .. } => Some(*center),
+                _ => None,
+            })
+            .expect("grip_ellipse shape");
+        assert!(ellipse_center.distance_to(want_grip).value() < 1e-9);
+
+        let evaluated = evaluate_build(&catalog, build).unwrap();
+        let rendered_miss = evaluated.grip_offset - (target_grip_pt - Point::origin());
+        let reported_miss = Vector::<World>::new(
+            Mm::try_new(setup.grip_miss_mm.x_mm).unwrap(),
+            Mm::try_new(setup.grip_miss_mm.y_mm).unwrap(),
+        );
+        assert!((rendered_miss - reported_miss).norm().value() < 1e-9);
+
+        // Under FixedHands on the same RearLimit clamp, Target Grip stays at nominal fit_target.grip_offset().
+        let fixed_scenario = Scenario::from_toml_str(
+            r#"
+status = ["rear_limit"]
+fork_kind = "rigid"
+
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "explicit"
+brp_height_mm = 735.0
+brp_angle_deg = 80.0
+hands = { kind = "fixed_hands", grip_mm = { x_mm = 460.0, y_mm = 755.0 } }
+
+[settings]
+spacer_step_mm = 30.0
+max_spacers_mm = 30.0
+
+[include]
+frame = ["surly-krampus"]
+size = ["XL"]
+fork = ["surly_krampus_483"]
+seatpost = ["redshift_shockstop_pro"]
+stem = ["stem-market/80x+0"]
+"#,
+        )
+        .unwrap();
+        let fixed_report = solve(&catalog, &surveys, &fixed_scenario).unwrap();
+        assert_eq!(fixed_report.rows[0].status(), RowStatus::RearLimit);
+        let fixed_target = fixed_report.fit_target.to_fit_target().unwrap();
+        let fixed_scene =
+            scenario_scene(&catalog, &fixed_report, &ScenarioSceneOptions::default()).unwrap();
+        let fixed_grip_pt = fixed_scene
+            .layers
+            .iter()
+            .find(|l| l.name == "fit_target")
+            .unwrap()
+            .shapes
+            .iter()
+            .find_map(|s| match s {
+                Shape::Marker {
+                    point,
+                    label: Some(lbl),
+                    ..
+                } if lbl.starts_with("Target Grip") => Some(*point),
+                _ => None,
+            })
+            .unwrap();
+        assert!(
+            fixed_grip_pt
+                .distance_to(Point::origin() + fixed_target.grip_offset())
+                .value()
+                < 1e-9
+        );
+    }
+
+    #[test]
+    fn scenario_scene_renders_report_with_only_height_out_of_range_rows() {
+        let (catalog, surveys, _) = load_workspace();
+        let scenario = Scenario::from_toml_str(
+            r#"
+fork_kind = "rigid"
+
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "460mm"
+hands = { kind = "coupled_to_brp" }
+
+[settings]
+spacer_step_mm = 30.0
+max_spacers_mm = 30.0
+
+[include]
+frame = ["surly-krampus"]
+size = ["S", "M"]
+fork = ["surly_krampus_483"]
+seatpost = ["redshift_shockstop_pro"]
+stem = ["stem-market/80x+0"]
+"#,
+        )
+        .unwrap();
+        let report = solve(&catalog, &surveys, &scenario).unwrap();
+        assert!(report.rows.len() > 1);
+        assert!(
+            report
+                .rows
+                .iter()
+                .all(|r| r.status() == RowStatus::HeightOutOfRange)
+        );
+
+        for load in [LoadState::Static, LoadState::Dynamic] {
+            let scene = scenario_scene(
+                &catalog,
+                &report,
+                &ScenarioSceneOptions {
+                    selected_row_key: None,
+                    anchor: StageAnchor::Saddle,
+                    load,
+                    region: ViewRegion::CockpitEnvelope,
+                },
+            )
+            .unwrap();
+
+            assert!(scene.subtitle.contains("BB spindle aligned"));
+            assert!(scene.subtitle.contains("Cockpit envelope"));
+            assert!(scene.view_bounds.is_some());
+
+            let bike_layers: Vec<_> = scene
+                .layers
+                .iter()
+                .filter(|l| l.name.starts_with("bike_"))
+                .collect();
+            assert_eq!(bike_layers.len(), 1);
+            assert_eq!(bike_layers[0].style, LayerStyle::solid(0));
+            assert!(!scene.layers.iter().any(|l| l.name == "cockpit_reach_0"));
+
+            match load {
+                LoadState::Dynamic => {
+                    assert!(scene.layers.iter().any(|l| l.name == "brp_reach_0"));
+                    assert!(scene.layers.iter().any(|l| l.name == "fit_target"));
+                }
+                LoadState::Static => {
+                    assert!(!scene.layers.iter().any(|l| l.name == "brp_reach_0"));
+                    assert!(!scene.layers.iter().any(|l| l.name == "fit_target"));
+                }
+            }
+        }
     }
 }
