@@ -445,25 +445,48 @@ impl ResolvedFitTarget {
     ///
     /// # Errors
     ///
-    /// Returns [`AnalysisError::Validation`] if any stored dimension violates domain bounds.
+    /// Returns [`AnalysisError::Validation`] if any stored dimension is non-finite,
+    /// out of domain bounds, or overflows effective hand coordinates.
     pub fn to_fit_target(self) -> Result<FitTarget, AnalysisError> {
+        check_finite("brp_height_mm", self.brp_height_mm)?;
+        if self.brp_height_mm <= 0.0 {
+            return Err(AnalysisError::Validation(format!(
+                "brp_height_mm must be positive, got {}",
+                self.brp_height_mm
+            )));
+        }
+        check_finite("brp_angle_deg", self.brp_angle_deg)?;
         let height = Mm::try_new(self.brp_height_mm)?;
         let angle = BrpAngle::try_new(self.brp_angle_deg)?;
-        let brp = BrpPosture::new(height, angle).map_err(from_bike_error)?;
+        let brp = BrpPosture::new(height, angle).map_err(|err| match err {
+            bike::BikeError::InvalidInput(msg) => AnalysisError::Validation(msg),
+            other => from_bike_error(other),
+        })?;
         let hands = match self.hands_relation {
             ResolvedHandsRelation::CoupledToBrp {
                 distance_mm,
                 elevation_angle_deg,
                 ..
-            } => HandRelation::CoupledToBrp {
-                distance: Mm::try_new(distance_mm)?,
-                elevation_angle: Deg::try_new(elevation_angle_deg)?,
-            },
+            } => {
+                check_finite("distance_mm", distance_mm)?;
+                if distance_mm < 0.0 {
+                    return Err(AnalysisError::Validation(format!(
+                        "distance_mm must be non-negative, got {distance_mm}"
+                    )));
+                }
+                check_finite("elevation_angle_deg", elevation_angle_deg)?;
+                HandRelation::CoupledToBrp {
+                    distance: Mm::try_new(distance_mm)?,
+                    elevation_angle: Deg::try_new(elevation_angle_deg)?,
+                }
+            }
             ResolvedHandsRelation::FixedHands => HandRelation::FixedHands {
                 grip_offset: self.grip_mm.to_world_vector("grip_mm")?,
             },
         };
-        Ok(FitTarget { brp, hands })
+        let target = FitTarget { brp, hands };
+        ensure_finite_target_sum(&target)?;
+        Ok(target)
     }
 
     /// Returns [`Self::saddle_top_pitch_deg`] as a validated [`Deg`].
@@ -976,8 +999,18 @@ impl Scenario {
                     ExplicitHandsSpec::CoupledToBrp {
                         brp_to_grip_delta_mm,
                     } => {
-                        let _ = brp_to_grip_delta_mm
+                        let brp_offset = BrpPosture::new(
+                            Mm::try_new(*brp_height_mm)?,
+                            BrpAngle::try_new(*brp_angle_deg)?,
+                        )
+                        .map_err(|err| match err {
+                            bike::BikeError::InvalidInput(msg) => AnalysisError::Validation(msg),
+                            other => from_bike_error(other),
+                        })?
+                        .offset();
+                        let delta = brp_to_grip_delta_mm
                             .to_world_vector("fit.target.hands.brp_to_grip_delta_mm")?;
+                        let _ = add_world_vectors(brp_offset, delta, "effective hand target")?;
                     }
                     ExplicitHandsSpec::FixedHands { grip_mm } => {
                         let _ = grip_mm.to_world_vector("fit.target.hands.grip_mm")?;
@@ -1462,12 +1495,12 @@ fn resolve_survey_target(
         .brp
         .brp_angle
         .checked_shift(trial.brp_angle_delta)
-        .map_err(from_bike_error)?;
+        .map_err(|err| AnalysisError::Validation(err.to_string()))?;
     if let Some(extra_deg) = brp_angle_delta_deg {
         check_finite("fit.target.brp_angle_delta_deg", extra_deg)?;
         angle = angle
             .checked_shift(Deg::try_new(extra_deg)?)
-            .map_err(from_bike_error)?;
+            .map_err(|err| AnalysisError::Validation(err.to_string()))?;
     }
 
     let mut height = base_target.brp.height;
@@ -1587,8 +1620,12 @@ fn add_world_vectors(
     b: Vector<World>,
     what: &str,
 ) -> Result<Vector<World>, AnalysisError> {
-    let dx = a.dx().checked_add(b.dx())?;
-    let dy = a.dy().checked_add(b.dy())?;
+    let dx = a.dx().checked_add(b.dx()).map_err(|_| {
+        AnalysisError::Validation(format!("{what} x coordinate overflows finite millimeters"))
+    })?;
+    let dy = a.dy().checked_add(b.dy()).map_err(|_| {
+        AnalysisError::Validation(format!("{what} y coordinate overflows finite millimeters"))
+    })?;
     if !dx.value().hypot(dy.value()).is_finite() {
         return Err(AnalysisError::Validation(format!(
             "{what} magnitude overflows finite millimeters"
@@ -2326,5 +2363,103 @@ spacer_step_mm = 1.0
 max_spacers_mm = 30.0
 "#;
         assert!(Scenario::from_toml_str(mixed).is_err());
+    }
+
+    #[test]
+    fn target_arithmetic_overflow_and_non_finite_resolved_target_return_validation() {
+        let overflow_x = add_world_vectors(
+            Vector::new(Mm::from_const(1e308), Mm::ZERO),
+            Vector::new(Mm::from_const(1e308), Mm::ZERO),
+            "test target",
+        )
+        .unwrap_err();
+        assert!(matches!(
+            overflow_x,
+            AnalysisError::Validation(msg) if msg.contains("x coordinate overflows")
+        ));
+
+        let overflow_y = add_world_vectors(
+            Vector::new(Mm::ZERO, Mm::from_const(-1e308)),
+            Vector::new(Mm::ZERO, Mm::from_const(-1e308)),
+            "test target",
+        )
+        .unwrap_err();
+        assert!(matches!(
+            overflow_y,
+            AnalysisError::Validation(msg) if msg.contains("y coordinate overflows")
+        ));
+
+        let base_coupled = ResolvedFitTarget {
+            brp_height_mm: 750.0,
+            brp_angle_deg: 74.0,
+            brp_mm: Vector2dMm {
+                x_mm: -206.7,
+                y_mm: 720.9,
+            },
+            grip_mm: Vector2dMm {
+                x_mm: 443.3,
+                y_mm: 740.9,
+            },
+            hands_relation: ResolvedHandsRelation::CoupledToBrp {
+                brp_to_grip_delta_mm: Vector2dMm {
+                    x_mm: 650.0,
+                    y_mm: 20.0,
+                },
+                distance_mm: 650.307_619_5,
+                elevation_angle_deg: 1.762_3,
+            },
+            saddle_top_pitch_deg: 0.0,
+            bar_heading_deg: 0.0,
+        };
+        assert!(base_coupled.to_fit_target().is_ok());
+
+        for bad in [
+            ResolvedFitTarget {
+                brp_height_mm: f64::NAN,
+                ..base_coupled
+            },
+            ResolvedFitTarget {
+                brp_angle_deg: f64::INFINITY,
+                ..base_coupled
+            },
+            ResolvedFitTarget {
+                hands_relation: ResolvedHandsRelation::CoupledToBrp {
+                    brp_to_grip_delta_mm: Vector2dMm {
+                        x_mm: 650.0,
+                        y_mm: 20.0,
+                    },
+                    distance_mm: f64::INFINITY,
+                    elevation_angle_deg: 0.0,
+                },
+                ..base_coupled
+            },
+            ResolvedFitTarget {
+                hands_relation: ResolvedHandsRelation::CoupledToBrp {
+                    brp_to_grip_delta_mm: Vector2dMm {
+                        x_mm: 650.0,
+                        y_mm: 20.0,
+                    },
+                    distance_mm: 650.0,
+                    elevation_angle_deg: f64::NEG_INFINITY,
+                },
+                ..base_coupled
+            },
+            ResolvedFitTarget {
+                grip_mm: Vector2dMm {
+                    x_mm: f64::NAN,
+                    y_mm: 740.0,
+                },
+                hands_relation: ResolvedHandsRelation::FixedHands,
+                ..base_coupled
+            },
+        ] {
+            assert!(
+                matches!(
+                    bad.to_fit_target().unwrap_err(),
+                    AnalysisError::Validation(_)
+                ),
+                "expected Validation error for {bad:?}"
+            );
+        }
     }
 }
