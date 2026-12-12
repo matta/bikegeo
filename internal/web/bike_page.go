@@ -487,23 +487,24 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 	if levelPitch != bike.Settings.RailPitchDeg {
 		fv.FittedRailPitch = query.FormatFloat(float64(levelPitch))
 	}
-	if res.Fitting != nil {
-		fitting := *res.Fitting
-		fitted := fitting.Placement.Settings
-		brp := fitting.BRPTarget
+	if res.SaddleFit != nil {
+		fitPlacement := res.SaddleFit.Placement()
+		fitted := fitPlacement.Settings
+		brp := res.SaddleFit.BRPTarget()
 		railLimit := bike.Bounds.SaddleRailOffset.Max
 		miss := bike.Saddle.BRP.Origin().OffsetTo(brp)
+		limitedBy, _ := res.SaddleFit.LimitedBy()
 		fv.Saddle = &saddleFittingView{
 			TargetX: brp.X(), TargetY: brp.Y(),
 			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
 			InsertionMm:          fitted.PostInsertMm,
-			PostInsertionWarning: postInsertionWarning(fitting.Placement.Bounds.SeatpostInsertion),
-			SaddleRailWarning:    saddleRailWarning(fitting.Placement.Bounds.SaddleRailOffset),
+			PostInsertionWarning: postInsertionWarning(fitPlacement.Bounds.SeatpostInsertion),
+			SaddleRailWarning:    saddleRailWarning(fitPlacement.Bounds.SaddleRailOffset),
 			RailOffsetMm:         fitted.RailOffsetMm,
 			RailLimitMm:          railLimit,
-			LimitedBy:            fitting.LimitedBy,
+			LimitedBy:            limitedBy,
 		}
-		fv.ApplyURL = parsed.WithPlacement(fitting.Placement).URL()
+		fv.ApplyURL = parsed.WithPlacement(fitPlacement).URL()
 	}
 	if grip := parsed.GripTarget; grip != nil {
 		target := parsed.FitTarget()
@@ -513,8 +514,8 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 		// Ranked cockpit builds aim at the target coupled to the fitted saddle
 		// (or the entered target unchanged when BRP fitting is off).
 		fittedTarget := *grip
-		if res.Fitting != nil {
-			fittedTarget, _ = target.CoupledHandGrip(res.Fitting.Placement.Saddle.BRP.Origin())
+		if res.SaddleFit != nil {
+			fittedTarget, _ = target.CoupledHandGrip(res.SaddleFit.Placement().Saddle.BRP.Origin())
 		}
 		fv.Cockpit = &cockpitFittingView{
 			TargetX: grip.X(), TargetY: grip.Y(),

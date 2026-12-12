@@ -102,24 +102,24 @@ type BikeBuild struct {
 	ForkID string
 }
 
-// BikeBuildRanking is the catalog-resolved ranked builds list for /bike and
+// BikeBuildRanking is the catalog-resolved candidate builds list for /bike and
 // bikegeo bike JSON output.
 type BikeBuildRanking struct {
-	Evaluated int
-	Builds    []BikeBuild
+	Evaluated int         `json:"evaluated"`
+	Builds    []BikeBuild `json:"builds"`
 }
 
 // BikeResult is a catalog-resolved single-bike evaluation for /bike and
 // bikegeo bike JSON output.
 type BikeResult struct {
-	FrameID        string
-	Size           string
-	ForkID         string
-	PostID         string
-	AllForkOptions bool
-	Placement      assembly.Placement
-	Fitting        *assembly.Fitting // non-nil when BRP target is set
-	Builds         *BikeBuildRanking // non-nil when HandGrip target is set
+	FrameID        string             `json:"frame_id"`
+	Size           string             `json:"size"`
+	ForkID         string             `json:"fork_id"`
+	PostID         string             `json:"post_id"`
+	AllForkOptions bool               `json:"all_fork_options"`
+	Placement      assembly.Placement `json:"placement"`
+	SaddleFit      *SaddleFit         `json:"saddle_fit,omitempty"` // non-nil when BRP target is set
+	Builds         *BikeBuildRanking  `json:"builds,omitempty"`     // non-nil when HandGrip target is set
 }
 
 // knownBikeKeys are every query key /bike accepts; all are single-valued.
@@ -649,16 +649,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		if err != nil {
 			return BikeResult{}, err
 		}
-		fit := assembly.Fitting{
-			BRPTarget: *target.BRP,
-			Placement: fittedBuild.Place(bounds.Dynamic),
-			Outcome:   assembly.FitReached,
-		}
-		if len(limitedBy) > 0 {
-			fit.Outcome = assembly.FitLimited
-			fit.LimitedBy = limitedBy
-		}
-		res.Fitting = &fit
+		res.SaddleFit = newSaddleFit(*target.BRP, fittedBuild.Place(bounds.Dynamic), limitedBy)
 	}
 
 	if target.HandGrip != nil {

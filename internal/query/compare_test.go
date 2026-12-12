@@ -75,7 +75,7 @@ func rankRow(t *testing.T, raw string, row bikeRow) (query.Compare, query.Compar
 	result := mustRankAndResolve(t, c)
 	for _, r := range result.Rows {
 		if r.SagPct == row.sagPct {
-			return c, result, r
+			return c, result, r.Row
 		}
 	}
 	t.Fatalf("%q: no %v%% sag row for %+v", raw, row.sagPct, row)

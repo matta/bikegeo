@@ -288,12 +288,16 @@ func TestBikeEvaluate(t *testing.T) {
 	assertNear(t, "brp y", brp.Y(), 671.949236846, 1e-5)
 
 	r := eval("")
-	if r.Fitting == nil {
-		t.Fatal("Fitting nil")
+	if r.SaddleFit == nil {
+		t.Fatal("SaddleFit nil")
 	}
-	fset := r.Fitting.Placement.Settings
-	railBound := r.Fitting.Placement.Bounds.SaddleRailOffset
-	insBound := r.Fitting.Placement.Bounds.SeatpostInsertion
+	if r.SaddleFit.Status() != fit.StatusRearLimit {
+		t.Errorf("default SaddleFit status = %v, want %v", r.SaddleFit.Status(), fit.StatusRearLimit)
+	}
+	fitPlacement := r.SaddleFit.Placement()
+	fset := fitPlacement.Settings
+	railBound := fitPlacement.Bounds.SaddleRailOffset
+	insBound := fitPlacement.Bounds.SeatpostInsertion
 	if fset.PostInsertMm < insBound.Min || fset.PostInsertMm > insBound.Max {
 		t.Errorf("fit insertion = %v, outside [%v, %v]", fset.PostInsertMm, insBound.Min, insBound.Max)
 	}
@@ -327,15 +331,15 @@ func TestBikeEvaluate(t *testing.T) {
 	selectedTop := top
 
 	r = eval("spacers=13&stem_length=65&stem_angle=-11")
-	if r.Fitting == nil || r.Builds == nil {
-		t.Fatalf("off-catalog stem: fitting %v builds %v", r.Fitting, r.Builds)
+	if r.SaddleFit == nil || r.Builds == nil {
+		t.Fatalf("off-catalog stem: saddle_fit %v builds %v", r.SaddleFit, r.Builds)
 	}
-	if got := r.Fitting.Placement.Settings; got.SpacersMm != 13 || got.StemLengthMm != 65 || got.StemAngleDeg != -11 {
+	if got := r.SaddleFit.Placement().Settings; got.SpacersMm != 13 || got.StemLengthMm != 65 || got.StemAngleDeg != -11 {
 		t.Errorf("saddle fit altered submitted front cockpit: spacers=%v stem=%v angle=%v", got.SpacersMm, got.StemLengthMm, got.StemAngleDeg)
 	}
 
 	r = eval("brp=off")
-	if r.Fitting != nil || r.Builds == nil || len(r.Builds.Builds) == 0 {
+	if r.SaddleFit != nil || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("brp off = %+v", r)
 	}
 	if _, hasBrp := r.Builds.Builds[0].BRPTarget(); hasBrp {
@@ -343,12 +347,12 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	r = eval("grip=off")
-	if r.Builds != nil || r.Fitting == nil {
+	if r.Builds != nil || r.SaddleFit == nil {
 		t.Errorf("grip off = %+v", r)
 	}
 
 	r = eval("brp=off&grip=off")
-	if r.Fitting != nil || r.Builds != nil {
+	if r.SaddleFit != nil || r.Builds != nil {
 		t.Errorf("both off = %+v", r)
 	}
 

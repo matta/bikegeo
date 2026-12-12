@@ -43,12 +43,12 @@ type Compare struct {
 	Request             compare.Request
 }
 
-// CompareResult is a catalog-resolved comparison ranking for CLI JSON output.
+// CompareResult is a catalog-resolved comparison readout for CLI JSON output.
 type CompareResult struct {
-	PostID    string
-	Rows      []compare.Row
-	RowCount  int
-	Evaluated int
+	PostID    string       `json:"post_id"`
+	RowCount  int          `json:"row_count"`
+	Evaluated int          `json:"evaluated"`
+	Rows      []CompareRow `json:"rows"`
 }
 
 // comparisonKeys are accepted by both compare and coverage, once each.
@@ -235,9 +235,13 @@ func (c Compare) RowBikeURL(row compare.Row) (string, error) {
 
 // ResolveResult builds the CLI JSON comparison result.
 func (c Compare) ResolveResult(ranking compare.Ranking) (CompareResult, error) {
+	rows := make([]CompareRow, len(ranking.Rows))
+	for i, row := range ranking.Rows {
+		rows[i] = CompareRow{Row: row}
+	}
 	return CompareResult{
 		PostID:    c.Post.ID,
-		Rows:      ranking.Rows,
+		Rows:      rows,
 		RowCount:  ranking.RowCount,
 		Evaluated: ranking.Evaluated,
 	}, nil

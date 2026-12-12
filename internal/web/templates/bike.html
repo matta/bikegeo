@@ -1310,7 +1310,7 @@
               <h3>Contact Points &amp; Cockpit</h3>
               <dl class="kv-grid">
                 <div class="kv-row kv-row-wide"><dt>BB to post top (seat axis)</dt><dd class="mono" data-metric="seat-axis-post-top">{{printf "%.1f mm" .SeatAxisToPostTopMm}}</dd></div>
-                <div class="kv-row kv-row-wide"><dt>|BRP − BB| ({{.SaddleName}})</dt><dd class="mono" data-metric="brp-height">{{printf "%.1f mm" .SaddleHeightMm}}</dd></div>
+                <div class="kv-row kv-row-wide"><dt>|BRP − BB| ({{.SaddleName}})</dt><dd class="mono" data-metric="brp-height">{{printf "%.1f mm" .BRPHeightMm}}</dd></div>
                 <div class="kv-row kv-row-wide"><dt>BRP to HandGrip ({{.HandlebarName}})</dt><dd class="mono" data-metric="brp-grip-dist">{{printf "%.1f mm" .BrpToGripDistMm}}</dd></div>
                 <div class="kv-row"><dt>Grip rise vs SitBones</dt><dd class="mono" data-metric="sitbones-grip-rise">{{printf "%+.1f mm" .SitBonesToGripRiseMm}}</dd></div>
                 <div class="kv-row kv-row-wide" data-note="post-exposed"><dt>Exposed post above seat tube</dt><dd class="mono" data-metric="post-exposed">{{printf "%.1f mm" .PostExposedMm}}</dd></div>

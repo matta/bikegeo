@@ -1,9 +1,8 @@
-// Fit target coupling and continuous 2-DoF rear saddle fitting outcomes.
+// Fit target coupling between saddle BRP and handlebar HandGrip.
 
 package assembly
 
 import (
-	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -39,29 +38,4 @@ func (t FitTarget) CoupledHandGrip(placedBrp pose.Point) (pose.Point, bool) {
 	}
 	brpToHbOffset := t.HandGrip.Sub(*t.BRP)
 	return placedBrp.Add(brpToHbOffset), true
-}
-
-// FitOutcome says whether a Fitting reached its target or stopped at a hardware limit.
-type FitOutcome string
-
-const (
-	FitReached FitOutcome = "reached"
-	FitLimited FitOutcome = "limited"
-)
-
-// Fitting records a continuous 2-DoF rear saddle fit setup, its forward
-// placement (the final check), and which hardware limits stopped it.
-type Fitting struct {
-	BRPTarget pose.Point // requested saddle BRP target in DynamicWorld
-	Placement Placement  // forward placement of the fitted build
-	Outcome   FitOutcome
-	// LimitedBy lists the fitted saddle inputs that sit on a hardware bound,
-	// in the order InputSeatpostInsertion, InputSaddleRailOffset; nil when the
-	// BRP target was reached.
-	LimitedBy []bounds.InputField
-}
-
-// BrpMiss returns BRPTarget − placed BRP (world mm).
-func (f Fitting) BrpMiss() pose.Vector {
-	return f.BRPTarget.Sub(f.Placement.Saddle.BRP.Origin())
 }

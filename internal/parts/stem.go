@@ -354,11 +354,11 @@ func (c *ClampedStem) StemSketch() Sketch {
 //   - BarClampInWorld: rigid transform mapping StemLocal into the target
 //     coordinate system (omitted from JSON snapshots).
 type StemPlacement struct {
-	HeadTubeTop     pose.Pose
-	CoverTop        pose.Pose
-	SpacerTop       pose.Pose
-	SteererClamp    pose.Pose
-	BarClamp        pose.Pose
+	HeadTubeTop     pose.Pose      `json:"head_tube_top"`
+	CoverTop        pose.Pose      `json:"cover_top"`
+	SpacerTop       pose.Pose      `json:"spacer_top"`
+	SteererClamp    pose.Pose      `json:"steerer_clamp"`
+	BarClamp        pose.Pose      `json:"bar_clamp"`
 	SteererInWorld  pose.Transform `json:"-"`
 	BarClampInWorld pose.Transform `json:"-"`
 }

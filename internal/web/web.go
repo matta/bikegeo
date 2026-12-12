@@ -121,7 +121,7 @@ type bikeView struct {
 	RearCenterMm         float64
 	RcWbRatioPct         float64
 	SeatAxisToPostTopMm  float64
-	SaddleHeightMm       float64
+	BRPHeightMm          float64
 	BrpToGripDistMm      float64
 	SitBonesToGripRiseMm float64
 	PublishedWheelbaseMm float64
@@ -432,7 +432,7 @@ func buildBikeView(
 	v.RearCenterMm = placed.RearCenterMm()
 	v.RcWbRatioPct = placed.RcWbRatioPct()
 	v.SeatAxisToPostTopMm = bike.SeatAxisToPostTopMm()
-	v.SaddleHeightMm = bike.SaddleHeightMm()
+	v.BRPHeightMm = bike.BRPHeightMm()
 	v.BrpToGripDistMm = bike.BrpToGripDistMm()
 	v.SitBonesToGripRiseMm = bike.SitBonesToGripRiseMm()
 	v.BasisHtaDeg = basis.LeveledHeadTubeAngleDeg()

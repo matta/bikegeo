@@ -343,31 +343,49 @@ func placeBike(setup testBikeSetup) (assembly.Placement, error) {
 	return build.Place(bounds.Dynamic), nil
 }
 
-func applyFitting(setup testBikeSetup, brpTarget pose.Point) (assembly.Fitting, error) {
+type testFitOutcome string
+
+const (
+	testFitReached testFitOutcome = "reached"
+	testFitLimited testFitOutcome = "limited"
+)
+
+type testFitting struct {
+	BRPTarget pose.Point
+	Placement assembly.Placement
+	Outcome   testFitOutcome
+	LimitedBy []bounds.InputField
+}
+
+func (f testFitting) BrpMiss() pose.Vector {
+	return f.BRPTarget.Sub(f.Placement.Saddle.BRP.Origin())
+}
+
+func applyFitting(setup testBikeSetup, brpTarget pose.Point) (testFitting, error) {
 	if !isFiniteVal(brpTarget.X()) || !isFiniteVal(brpTarget.Y()) {
-		return assembly.Fitting{}, bounds.NewInputError(bounds.InputFitTargetBRP, "BRP fit target must be finite")
+		return testFitting{}, bounds.NewInputError(bounds.InputFitTargetBRP, "BRP fit target must be finite")
 	}
 	frame, err := parts.NewFrame(frameDims(setup.Frame))
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	fm, err := forkFromSetup(setup.Fork)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	fs, err := assembly.MateFrameset(frame, setup.LowerCup, setup.Stem.UpperStackMm, fm, setup.Wheels)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	if setup.Stem.MaxSpacersMm != parts.DefaultMaxSpacersMm {
 		fs, err = fs.WithMaxSpacers(setup.Stem.MaxSpacersMm)
 		if err != nil {
-			return assembly.Fitting{}, err
+			return testFitting{}, err
 		}
 	}
 	post, err := parts.NewRigidPost(setup.Seatpost.Spec.TotalLengthMm, setup.Seatpost.Spec.MinInsertionMm, setup.Seatpost.Spec.MaxInsertionMm, setup.Seatpost.Spec.SetbackMm, setup.Seatpost.Spec.RailClampLengthMm)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	saddle, err := parts.NewSaddle(parts.SaddleDimensions{
 		RailCenterToBrpMm:      setup.Saddle.RailCenterToBrpMm,
@@ -379,36 +397,36 @@ func applyFitting(setup testBikeSetup, brpTarget pose.Point) (assembly.Fitting, 
 		TailXMm:                -130,
 	})
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	bar, err := handlebarFromSetup(setup.Handlebar)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	rear, err := assembly.OpenRearCockpit(fs, post, saddle, setup.Saddle.RailPitchDeg)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	seated, limitedBy, err := rear.FitToBRP(brpTarget)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	stem, err := parts.NewStem(setup.Stem.ClampHeightMm, setup.Stem.LengthMm, setup.Stem.AngleDeg)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar)
 	if err != nil {
-		return assembly.Fitting{}, err
+		return testFitting{}, err
 	}
 	placement := build.Place(bounds.Dynamic)
-	fit := assembly.Fitting{
+	fit := testFitting{
 		BRPTarget: brpTarget,
 		Placement: placement,
-		Outcome:   assembly.FitReached,
+		Outcome:   testFitReached,
 	}
 	if len(limitedBy) > 0 {
-		fit.Outcome = assembly.FitLimited
+		fit.Outcome = testFitLimited
 		fit.LimitedBy = limitedBy
 	}
 	return fit, nil

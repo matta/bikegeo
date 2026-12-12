@@ -3,6 +3,7 @@ package bounds
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 )
@@ -165,8 +166,8 @@ func IntersectRanges(a, b BoundedRange) (BoundedRange, bool) {
 
 // BoundStatus is an exported readout snapshot recording a bound value together
 // with the physical limits and provenance labels that constrained it. Unbounded
-// endpoints (-Inf for Min, +Inf for Max) serialize as JSON null and unmarshal
-// back to -Inf / +Inf.
+// endpoints (-Inf for Min, +Inf for Max) omit min_mm / max_mm in JSON (never
+// emitting JSON null) and unmarshal back to -Inf / +Inf.
 type BoundStatus struct {
 	Field     InputField
 	Value     float64
@@ -177,72 +178,162 @@ type BoundStatus struct {
 }
 
 type boundStatusJSON struct {
-	Field     InputField
-	Value     float64
-	Min       *float64
-	Max       *float64
-	MinSource string
-	MaxSource string
+	Field     InputField `json:"field"`
+	ValueMm   float64    `json:"value_mm"`
+	MinMm     *float64   `json:"min_mm,omitempty"`
+	MaxMm     *float64   `json:"max_mm,omitempty"`
+	MinSource string     `json:"min_source,omitempty"`
+	MaxSource string     `json:"max_source,omitempty"`
 }
 
-// MarshalJSON encodes b with -Inf Min and +Inf Max represented as JSON null so
-// one-sided or unbounded intervals serialize cleanly for CLI output.
+// MarshalJSON encodes b in snake_case JSON, omitting -Inf min_mm/min_source
+// and +Inf max_mm/max_source rather than emitting JSON null so one-sided or
+// unbounded intervals serialize cleanly for CLI output.
 func (b BoundStatus) MarshalJSON() ([]byte, error) {
+	if b.Field == "" {
+		return nil, errors.New("bounds: BoundStatus.Field must not be empty")
+	}
+	rng, err := NewBoundedRange(b.Min, b.Max, b.MinSource, b.MaxSource)
+	if err != nil {
+		return nil, fmt.Errorf("bounds: invalid BoundStatus bounds: %w", err)
+	}
+	if _, err := rng.Bind(b.Field, b.Value); err != nil {
+		return nil, fmt.Errorf("bounds: invalid BoundStatus value: %w", err)
+	}
 	var minPtr, maxPtr *float64
-	switch {
-	case math.IsInf(b.Min, -1):
-		minPtr = nil
-	case !isFinite(b.Min):
-		return nil, fmt.Errorf("bounds: BoundStatus.Min must be finite or -Inf, got %v", b.Min)
-	default:
+	minSrc, maxSrc := b.MinSource, b.MaxSource
+	if math.IsInf(b.Min, -1) {
+		minSrc = ""
+	} else {
 		v := b.Min
 		minPtr = &v
 	}
-	switch {
-	case math.IsInf(b.Max, 1):
-		maxPtr = nil
-	case !isFinite(b.Max):
-		return nil, fmt.Errorf("bounds: BoundStatus.Max must be finite or +Inf, got %v", b.Max)
-	default:
+	if math.IsInf(b.Max, 1) {
+		maxSrc = ""
+	} else {
 		v := b.Max
 		maxPtr = &v
 	}
 	return json.Marshal(boundStatusJSON{
 		Field:     b.Field,
-		Value:     b.Value,
-		Min:       minPtr,
-		Max:       maxPtr,
-		MinSource: b.MinSource,
-		MaxSource: b.MaxSource,
+		ValueMm:   b.Value,
+		MinMm:     minPtr,
+		MaxMm:     maxPtr,
+		MinSource: minSrc,
+		MaxSource: maxSrc,
 	})
 }
 
-// UnmarshalJSON decodes a JSON-encoded BoundStatus, restoring null Min/Max
-// endpoints to -Inf / +Inf.
+// UnmarshalJSON strictly decodes a snake_case JSON BoundStatus, rejecting JSON
+// null, unknown or mis-cased keys, duplicate keys, orphan bound sources, and
+// out-of-range values, while restoring omitted min_mm / max_mm to -Inf / +Inf.
 func (b *BoundStatus) UnmarshalJSON(data []byte) error {
-	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
-		return nil
-	}
-	var wire boundStatusJSON
-	if err := json.Unmarshal(data, &wire); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
 		return err
 	}
-	minVal := math.Inf(-1)
-	if wire.Min != nil {
-		minVal = *wire.Min
+	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
+		return errors.New("bounds: BoundStatus JSON must be an object")
 	}
-	maxVal := math.Inf(1)
-	if wire.Max != nil {
-		maxVal = *wire.Max
+
+	seen := make(map[string]bool, 6)
+	var (
+		field                InputField
+		valueMm              float64
+		minVal               = math.Inf(-1)
+		maxVal               = math.Inf(1)
+		minSrc, maxSrc       string
+		hasField, hasValue   bool
+		hasMin, hasMax       bool
+		hasMinSrc, hasMaxSrc bool
+	)
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key, ok := keyTok.(string)
+		if !ok {
+			return errors.New("bounds: BoundStatus JSON object key must be a string")
+		}
+		if seen[key] {
+			return fmt.Errorf("bounds: duplicate BoundStatus JSON key %q", key)
+		}
+		seen[key] = true
+
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return err
+		}
+		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			return fmt.Errorf("bounds: BoundStatus JSON key %q must not be null", key)
+		}
+
+		switch key {
+		case "field":
+			if err := json.Unmarshal(raw, &field); err != nil {
+				return err
+			}
+			hasField = true
+		case "value_mm":
+			if err := json.Unmarshal(raw, &valueMm); err != nil {
+				return err
+			}
+			hasValue = true
+		case "min_mm":
+			if err := json.Unmarshal(raw, &minVal); err != nil {
+				return err
+			}
+			hasMin = true
+		case "max_mm":
+			if err := json.Unmarshal(raw, &maxVal); err != nil {
+				return err
+			}
+			hasMax = true
+		case "min_source":
+			if err := json.Unmarshal(raw, &minSrc); err != nil {
+				return err
+			}
+			hasMinSrc = true
+		case "max_source":
+			if err := json.Unmarshal(raw, &maxSrc); err != nil {
+				return err
+			}
+			hasMaxSrc = true
+		default:
+			return fmt.Errorf("bounds: unknown BoundStatus JSON key %q", key)
+		}
 	}
-	*b = BoundStatus{
-		Field:     wire.Field,
-		Value:     wire.Value,
-		Min:       minVal,
-		Max:       maxVal,
-		MinSource: wire.MinSource,
-		MaxSource: wire.MaxSource,
+	if _, err := dec.Token(); err != nil {
+		return err
 	}
+	if len(bytes.TrimSpace(data[dec.InputOffset():])) != 0 {
+		return errors.New("bounds: trailing JSON data after BoundStatus object")
+	}
+
+	if !hasField || field == "" {
+		return errors.New("bounds: BoundStatus JSON requires non-empty field")
+	}
+	if !hasValue {
+		return errors.New("bounds: BoundStatus JSON requires value_mm")
+	}
+	if hasMinSrc && !hasMin {
+		return errors.New("bounds: BoundStatus JSON has min_source without min_mm")
+	}
+	if hasMaxSrc && !hasMax {
+		return errors.New("bounds: BoundStatus JSON has max_source without max_mm")
+	}
+
+	rng, err := NewBoundedRange(minVal, maxVal, minSrc, maxSrc)
+	if err != nil {
+		return fmt.Errorf("bounds: invalid BoundStatus bounds: %w", err)
+	}
+	validated, err := rng.Bind(field, valueMm)
+	if err != nil {
+		return fmt.Errorf("bounds: invalid BoundStatus value: %w", err)
+	}
+	*b = validated
 	return nil
 }
 

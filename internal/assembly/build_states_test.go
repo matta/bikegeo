@@ -224,7 +224,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	assertNear(t, "static HandGrip heading = pitchDelta",
 		float64(stat.Handlebar.HandGrip.HeadingDeg()), float64(pitchDelta), 1e-12)
 
-	assertNear(t, "dyn Summary.SaddleHeightMm", dyn.Summary.SaddleHeightMm, dyn.SaddleHeightMm(), 1e-12)
+	assertNear(t, "dyn Summary.BRPHeightMm", dyn.Summary.BRPHeightMm, dyn.BRPHeightMm(), 1e-12)
 	assertNear(t, "stat Summary.BrpToGripDistMm", stat.Summary.BrpToGripDistMm, stat.BrpToGripDistMm(), 1e-12)
 	assertNear(t, "stat Summary.TrailMm", stat.Summary.TrailMm, stat.Frameset.TrailMm(), 1e-12)
 
@@ -264,7 +264,7 @@ func TestOtsoFenrirRearAndFrontCockpitsIntegration(t *testing.T) {
 		t.Fatalf("PlaceBike: %v", err)
 	}
 	assertNear(t, "leveled BB to post top along seat axis", bike.SeatAxisToPostTopMm(), 709.424, 1e-9)
-	assertNear(t, "basis leveled |BRP - BB|", bike.SaddleHeightMm(), 746.008, 0.001)
+	assertNear(t, "basis leveled |BRP - BB|", bike.BRPHeightMm(), 746.008, 0.001)
 	assertNear(t, "seat tube top to shaft top", bike.Frameset.SeatTubeTop.Origin().DistanceTo(bike.Seatpost.ShaftTop.Origin()), postSetup.ExposedMm(), 1e-9)
 	assertNear(t, "RailClamp.Heading", float64(bike.Saddle.RailClamp.HeadingDeg()), float64(saddleSetup.RailPitchDeg), 1e-12)
 
@@ -273,7 +273,7 @@ func TestOtsoFenrirRearAndFrontCockpitsIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertNear(t, "installed Lithic |BRP - BB|", installedBike.SaddleHeightMm(), 745.619, 0.001)
+	assertNear(t, "installed Lithic |BRP - BB|", installedBike.BRPHeightMm(), 745.619, 0.001)
 	assertNear(t, "installed Lithic BRP.X", installedBike.Saddle.BRP.Origin().X(), -155.065, 0.001)
 	assertNear(t, "installed Lithic BRP.Y", installedBike.Saddle.BRP.Origin().Y(), 729.317, 0.001)
 

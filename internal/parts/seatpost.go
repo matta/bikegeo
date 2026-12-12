@@ -524,10 +524,10 @@ func (c *ClampedSeatpost) RailClampInFrame(state bounds.LoadState) RailClampPort
 //   - CradleInWorld: rigid transform mapping SeatpostCradle into the target
 //     world coordinate system (omitted from JSON snapshots).
 type SeatpostPlacement struct {
-	SeatTubeTop   pose.Pose
-	ShaftTop      pose.Pose
-	RailPivot     pose.Pose
-	ExposedMm     float64
+	SeatTubeTop   pose.Pose      `json:"seat_tube_top"`
+	ShaftTop      pose.Pose      `json:"shaft_top"`
+	RailPivot     pose.Pose      `json:"rail_pivot"`
+	ExposedMm     float64        `json:"exposed_mm"`
 	CollarInWorld pose.Transform `json:"-"`
 	CradleInWorld pose.Transform `json:"-"`
 }
@@ -791,11 +791,11 @@ func (c *ClampedRailHead) ClampSketch() Sketch {
 // toward the nose (local +Y 90° CCW, perpendicular upward), anchored at each
 // landmark's own Origin().
 type SaddlePlacement struct {
-	RailPivot         pose.Pose
-	RailClamp         pose.Pose
-	RailCenter        pose.Pose
-	BRP               pose.Pose
-	SitBones          pose.Pose
+	RailPivot         pose.Pose      `json:"rail_pivot"`
+	RailClamp         pose.Pose      `json:"rail_clamp"`
+	RailCenter        pose.Pose      `json:"rail_center"`
+	BRP               pose.Pose      `json:"brp"`
+	SitBones          pose.Pose      `json:"sit_bones"`
 	RailClampInTarget pose.Transform `json:"-"`
 	SaddleInTarget    pose.Transform `json:"-"`
 }

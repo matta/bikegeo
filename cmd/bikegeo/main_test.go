@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"math"
 	"net/url"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/fit"
@@ -18,55 +21,61 @@ import (
 	"github.com/matta/bikegeo/internal/query"
 )
 
-// jsonPose decodes the exported fields of the CLI's pose JSON. The fields
-// of pose.Pose are unexported and cannot be populated by json.Unmarshal.
-type jsonPose struct {
-	Origin struct {
-		X, Y float64
-	}
-	HeadingDeg pose.Deg
+type jsonPoint struct {
+	XMm float64 `json:"x_mm"`
+	YMm float64 `json:"y_mm"`
 }
 
-// jsonResult mirrors the query.CompareResult fields the tests check.
+// jsonPose decodes the snake_case JSON representation of pose.Pose.
+type jsonPose struct {
+	Origin     jsonPoint `json:"origin"`
+	HeadingDeg pose.Deg  `json:"heading_deg"`
+}
+
+// jsonResult mirrors the query.CompareResult JSON fields the tests check.
 type jsonResult struct {
-	PostID    string
-	RowCount  int
-	Evaluated int
+	PostID    string `json:"post_id"`
+	RowCount  int    `json:"row_count"`
+	Evaluated int    `json:"evaluated"`
 	Rows      []struct {
-		FrameID string
-		Size    string
-		ForkID  string
-		SagPct  float64
-		Build   struct {
-			Status    fit.Status
-			GripR     float64
-			Placement struct {
-				Bounds   assembly.BuildBounds
-				Settings struct {
-					PostInsertMm float64
-					StemLengthMm float64
-					StemAngleDeg pose.Deg
-					SpacersMm    float64
-				}
-				Frameset struct {
-					HeadTubeTop    jsonPose
-					FrontAxle      jsonPose
-					EffectiveA2cMm float64
-				}
-				Saddle struct {
-					BRP jsonPose
-				}
-				Handlebar struct {
-					HandGrip jsonPose
-				}
-			}
-		}
-	}
+		Status        fit.Status          `json:"status"`
+		FrameID       string              `json:"frame_id"`
+		Size          string              `json:"size"`
+		ForkID        string              `json:"fork_id"`
+		SagPct        float64             `json:"sag_pct"`
+		Evaluated     int                 `json:"evaluated"`
+		BRPTarget     jsonPoint           `json:"brp_target"`
+		BRPMiss       *jsonPoint          `json:"brp_miss"`
+		RearLimitedBy []bounds.InputField `json:"rear_limited_by"`
+		GripTarget    jsonPoint           `json:"grip_target"`
+		GripR         float64             `json:"grip_r"`
+		GripMiss      jsonPoint           `json:"grip_miss"`
+		Placement     struct {
+			Bounds   assembly.BuildBounds `json:"bounds"`
+			Settings struct {
+				PostInsertMm float64  `json:"post_insert_mm"`
+				StemLengthMm float64  `json:"stem_length_mm"`
+				StemAngleDeg pose.Deg `json:"stem_angle_deg"`
+				SpacersMm    float64  `json:"spacers_mm"`
+			} `json:"settings"`
+			Frameset struct {
+				HeadTubeTop    jsonPose `json:"head_tube_top"`
+				FrontAxle      jsonPose `json:"front_axle"`
+				EffectiveA2cMm float64  `json:"effective_a2c_mm"`
+			} `json:"frameset"`
+			Saddle struct {
+				BRP jsonPose `json:"brp"`
+			} `json:"saddle"`
+			Handlebar struct {
+				HandGrip jsonPose `json:"hand_grip"`
+			} `json:"handlebar"`
+		} `json:"placement"`
+	} `json:"rows"`
 }
 
 // krampusXLFox34 returns the Surly Krampus as the only compare frame, trimmed
-// to size XL on the Fox 34 534x44, so compare ranks its three sag rows instead
-// of the whole catalog.
+// to size XL on the Fox 34 534x44, so compare evaluates its single class-sag
+// row instead of the whole catalog.
 func krampusXLFox34() []compare.Frame {
 	for _, f := range query.CatalogFrames() {
 		if f.ID == "surly-krampus" {
@@ -119,12 +128,68 @@ func assertNear(t *testing.T, name string, got, want, tol float64) {
 	}
 }
 
+func isSnakeCaseKey(key string) bool {
+	if key == "" || key[0] < 'a' || key[0] > 'z' {
+		return false
+	}
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		isLower := c >= 'a' && c <= 'z'
+		isDigit := c >= '0' && c <= '9'
+		if !isLower && !isDigit && c != '_' {
+			return false
+		}
+	}
+	return !strings.HasSuffix(key, "_") && !strings.Contains(key, "__")
+}
+
+// assertNullFreeSnakeCaseJSON walks an entire decoded JSON value and fails if
+// any value is JSON null or any object key is not lowercase snake_case.
+func assertNullFreeSnakeCaseJSON(t *testing.T, raw string) map[string]any {
+	t.Helper()
+	var root any
+	if err := json.Unmarshal([]byte(raw), &root); err != nil {
+		t.Fatalf("unmarshal JSON tree: %v\n%s", err, raw)
+	}
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		if v == nil {
+			t.Errorf("%s is JSON null", path)
+			return
+		}
+		switch node := v.(type) {
+		case map[string]any:
+			for k, child := range node {
+				childPath := k
+				if path != "" {
+					childPath = path + "." + k
+				}
+				if !isSnakeCaseKey(k) {
+					t.Errorf("%s: key %q is not snake_case", childPath, k)
+				}
+				walk(childPath, child)
+			}
+		case []any:
+			for i, child := range node {
+				walk(fmt.Sprintf("%s[%d]", path, i), child)
+			}
+		}
+	}
+	walk("", root)
+	obj, ok := root.(map[string]any)
+	if !ok {
+		t.Fatalf("top-level JSON is %T, want object", root)
+	}
+	return obj
+}
+
 func TestRunCompareSingleRowJSON(t *testing.T) {
 	const q = "top_per_frame=0"
 	code, stdout, stderr := runCLI("compare", q)
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
 	}
+	assertNullFreeSnakeCaseJSON(t, stdout)
 	r := decodeResult(t, stdout)
 	if r.PostID != "redshift_shockstop_pro" {
 		t.Errorf("PostID %q", r.PostID)
@@ -136,8 +201,11 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if row.FrameID != "surly-krampus" || row.Size != "XL" || row.ForkID != "fox34_120-534x44" || row.SagPct != 20 {
 		t.Errorf("row = %s %s %s %v%%", row.FrameID, row.Size, row.ForkID, row.SagPct)
 	}
-	if row.Build.Status != fit.StatusReached {
-		t.Errorf("Status = %q, want %q", row.Build.Status, fit.StatusReached)
+	if row.Status != fit.StatusReached {
+		t.Errorf("Status = %q, want %q", row.Status, fit.StatusReached)
+	}
+	if row.BRPMiss != nil || len(row.RearLimitedBy) != 0 {
+		t.Errorf("reached row emitted BRPMiss=%+v RearLimitedBy=%v, want both omitted", row.BRPMiss, row.RearLimitedBy)
 	}
 	// Compare CLI JSON against direct query/compare evaluation rather than a
 	// hardcoded literal tied to the default handlebar's transfer pitch.
@@ -153,34 +221,33 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 		t.Fatalf("Evaluate: %v", err)
 	}
 	wantTop := wantEval.Builds.Builds[0]
-	assertNear(t, "GripR", row.Build.GripR, wantTop.GripR, 1e-9)
-	ins := row.Build.Placement.Bounds.SeatpostInsertion
-	wantIns := wantEval.Builds.Builds[0].Placement.Bounds.SeatpostInsertion
-	if ins.Min != wantIns.Min || ins.Max != wantIns.Max || ins.Value != row.Build.Placement.Settings.PostInsertMm {
-		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Build.Placement.Settings.PostInsertMm)
+	assertNear(t, "GripR", row.GripR, wantTop.GripR, 1e-9)
+	ins := row.Placement.Bounds.SeatpostInsertion
+	wantIns := wantTop.Placement.Bounds.SeatpostInsertion
+	if ins.Min != wantIns.Min || ins.Max != wantIns.Max || ins.Value != row.Placement.Settings.PostInsertMm {
+		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Placement.Settings.PostInsertMm)
 	}
-	stem := row.Build.Placement.Settings
-	want := wantEval.Builds.Builds[0].Placement.Settings
+	stem := row.Placement.Settings
+	want := wantTop.Placement.Settings
 	if stem.StemLengthMm != want.StemLengthMm || stem.StemAngleDeg != want.StemAngleDeg || stem.SpacersMm != want.SpacersMm {
 		t.Errorf("stem (%v, %v, %v), want (%v, %v, %v)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm, want.StemLengthMm, want.StemAngleDeg, want.SpacersMm)
 	}
 
-	p := row.Build.Placement
-	assertNear(t, "Saddle.BRP.Origin.Y", p.Saddle.BRP.Origin.Y, 722.4, 1e-6)
+	p := row.Placement
+	assertNear(t, "Saddle.BRP.Origin.YMm", p.Saddle.BRP.Origin.YMm, 722.4, 1e-6)
 	assertNear(t, "Saddle.BRP.HeadingDeg", float64(p.Saddle.BRP.HeadingDeg), 5, 1e-9)
 	assertNear(t, "Handlebar.HandGrip.HeadingDeg", float64(p.Handlebar.HandGrip.HeadingDeg), 0, 1e-9)
-	if p.Frameset.HeadTubeTop.Origin.Y <= 600 {
-		t.Errorf("Frameset.HeadTubeTop.Origin.Y = %v, want > 600", p.Frameset.HeadTubeTop.Origin.Y)
+	if p.Frameset.HeadTubeTop.Origin.YMm <= 600 {
+		t.Errorf("Frameset.HeadTubeTop.Origin.YMm = %v, want > 600", p.Frameset.HeadTubeTop.Origin.YMm)
 	}
-	if p.Frameset.FrontAxle.Origin.X <= 600 {
-		t.Errorf("Frameset.FrontAxle.Origin.X = %v, want > 600", p.Frameset.FrontAxle.Origin.X)
+	if p.Frameset.FrontAxle.Origin.XMm <= 600 {
+		t.Errorf("Frameset.FrontAxle.Origin.XMm = %v, want > 600", p.Frameset.FrontAxle.Origin.XMm)
 	}
 
 	code2, stdout2, stderr2 := runCLI("compare", "?"+q)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("leading ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)
 	}
-
 }
 
 func TestRunCompareHelpAndUsage(t *testing.T) {
@@ -238,62 +305,71 @@ func TestRunCompareErrors(t *testing.T) {
 	}
 }
 
-// jsonBike mirrors the query.BikeResult fields the bike tests check.
+// jsonBike mirrors the query.BikeResult JSON fields the bike tests check.
 type jsonBike struct {
-	FrameID        string
-	Size           string
-	ForkID         string
-	PostID         string
-	AllForkOptions bool
+	FrameID        string `json:"frame_id"`
+	Size           string `json:"size"`
+	ForkID         string `json:"fork_id"`
+	PostID         string `json:"post_id"`
+	AllForkOptions bool   `json:"all_fork_options"`
 	Placement      struct {
 		Settings struct {
-			PostInsertMm float64
-			RailOffsetMm float64
-			RailPitchDeg pose.Deg
-			StemLengthMm float64
-			StemAngleDeg pose.Deg
-			SpacersMm    float64
-		}
+			PostInsertMm float64  `json:"post_insert_mm"`
+			RailOffsetMm float64  `json:"rail_offset_mm"`
+			RailPitchDeg pose.Deg `json:"rail_pitch_deg"`
+			StemLengthMm float64  `json:"stem_length_mm"`
+			StemAngleDeg pose.Deg `json:"stem_angle_deg"`
+			SpacersMm    float64  `json:"spacers_mm"`
+		} `json:"settings"`
 		Frameset struct {
-			HeadTubeTop jsonPose
-		}
+			HeadTubeTop jsonPose `json:"head_tube_top"`
+		} `json:"frameset"`
 		Saddle struct {
-			BRP jsonPose
-		}
+			BRP jsonPose `json:"brp"`
+		} `json:"saddle"`
 		Handlebar struct {
-			HandGrip jsonPose
-		}
-	}
-	Fitting *struct {
+			HandGrip jsonPose `json:"hand_grip"`
+		} `json:"handlebar"`
+	} `json:"placement"`
+	SaddleFit *struct {
+		Status    fit.Status          `json:"status"`
+		BRPTarget jsonPoint           `json:"brp_target"`
+		BRPMiss   *jsonPoint          `json:"brp_miss"`
+		LimitedBy []bounds.InputField `json:"limited_by"`
 		Placement struct {
 			Settings struct {
-				PostInsertMm float64
-				RailOffsetMm float64
-				RailPitchDeg float64
-			}
-		}
-	}
+				PostInsertMm float64  `json:"post_insert_mm"`
+				RailOffsetMm float64  `json:"rail_offset_mm"`
+				RailPitchDeg pose.Deg `json:"rail_pitch_deg"`
+			} `json:"settings"`
+		} `json:"placement"`
+	} `json:"saddle_fit"`
 	Builds *struct {
-		Evaluated int
+		Evaluated int `json:"evaluated"`
 		Builds    []struct {
-			ForkID    string
-			Status    fit.Status
-			GripR     float64
-			Placement struct {
+			ForkID        string              `json:"fork_id"`
+			Status        fit.Status          `json:"status"`
+			BRPTarget     *jsonPoint          `json:"brp_target"`
+			BRPMiss       *jsonPoint          `json:"brp_miss"`
+			RearLimitedBy []bounds.InputField `json:"rear_limited_by"`
+			GripTarget    jsonPoint           `json:"grip_target"`
+			GripR         float64             `json:"grip_r"`
+			GripMiss      jsonPoint           `json:"grip_miss"`
+			Placement     struct {
 				Settings struct {
-					PostInsertMm float64
-					RailOffsetMm float64
-					RailPitchDeg float64
-					StemLengthMm float64
-					StemAngleDeg pose.Deg
-					SpacersMm    float64
-				}
+					PostInsertMm float64  `json:"post_insert_mm"`
+					RailOffsetMm float64  `json:"rail_offset_mm"`
+					RailPitchDeg pose.Deg `json:"rail_pitch_deg"`
+					StemLengthMm float64  `json:"stem_length_mm"`
+					StemAngleDeg pose.Deg `json:"stem_angle_deg"`
+					SpacersMm    float64  `json:"spacers_mm"`
+				} `json:"settings"`
 				Frameset struct {
-					EffectiveA2cMm float64
-				}
-			}
-		}
-	}
+					EffectiveA2cMm float64 `json:"effective_a2c_mm"`
+				} `json:"frameset"`
+			} `json:"placement"`
+		} `json:"builds"`
+	} `json:"builds"`
 }
 
 func decodeBike(t *testing.T, stdout string) jsonBike {
@@ -310,6 +386,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("bike: exit %d, stderr %q; want 0, empty", code, stderr)
 	}
+	assertNullFreeSnakeCaseJSON(t, stdout)
 	r := decodeBike(t, stdout)
 	if r.FrameID != "otso-fenrir-stainless" || r.Size != "L" || r.ForkID != "lithic_carbon_mountain-495x44" ||
 		r.PostID != "redshift_shockstop_pro" {
@@ -323,13 +400,16 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("PostInsertMm = %v, want the %v midpoint", r.Placement.Settings.PostInsertMm, want)
 	}
 	assertNear(t, "default rail pitch", float64(r.Placement.Settings.RailPitchDeg), 5, 1e-9)
+	if r.SaddleFit == nil || r.SaddleFit.Status != fit.StatusRearLimit || r.SaddleFit.BRPMiss == nil || len(r.SaddleFit.LimitedBy) == 0 {
+		t.Fatalf("default SaddleFit = %+v, want rear_limit with brp_miss and limited_by", r.SaddleFit)
+	}
 	if r.Builds == nil || r.Builds.Evaluated == 0 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("Builds = %+v, want some evaluated, 5 builds", r.Builds)
 	}
 	if r.Builds.Builds[0].Status != fit.StatusRearLimit {
 		t.Errorf("default Fenrir L top build Status = %q, want %q", r.Builds.Builds[0].Status, fit.StatusRearLimit)
 	}
-	if r.Placement.Frameset.HeadTubeTop.Origin == (struct{ X, Y float64 }{}) || r.Placement.Saddle.BRP.Origin == (struct{ X, Y float64 }{}) {
+	if r.Placement.Frameset.HeadTubeTop.Origin == (jsonPoint{}) || r.Placement.Saddle.BRP.Origin == (jsonPoint{}) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
 
@@ -360,9 +440,13 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("winning: exit %d, stderr %q; want 0, empty", code, stderr)
 	}
+	assertNullFreeSnakeCaseJSON(t, stdout)
 	r = decodeBike(t, stdout)
 	if r.Builds == nil || len(r.Builds.Builds) == 0 || r.Builds.Builds[0].Status != best.Status {
 		t.Fatalf("winning = %+v", r)
+	}
+	if r.SaddleFit == nil || r.SaddleFit.Status != fit.StatusReached || r.SaddleFit.BRPMiss != nil || len(r.SaddleFit.LimitedBy) != 0 {
+		t.Fatalf("winning SaddleFit = %+v, want reached without brp_miss or limited_by", r.SaddleFit)
 	}
 	assertNear(t, "winning submitted PostInsertMm", r.Placement.Settings.PostInsertMm, st.PostInsertMm, 1e-9)
 	assertNear(t, "winning submitted RailOffsetMm", r.Placement.Settings.RailOffsetMm, st.RailOffsetMm, 1e-9)
@@ -370,10 +454,10 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	assertNear(t, "winning submitted StemLengthMm", r.Placement.Settings.StemLengthMm, st.StemLengthMm, 1e-9)
 	assertNear(t, "winning submitted StemAngleDeg", float64(r.Placement.Settings.StemAngleDeg), float64(st.StemAngleDeg), 1e-9)
 	assertNear(t, "winning submitted SpacersMm", r.Placement.Settings.SpacersMm, st.SpacersMm, 1e-9)
-	assertNear(t, "winning submitted BRP X", r.Placement.Saddle.BRP.Origin.X, best.Placement.Saddle.BRP.Origin().X(), 1e-6)
-	assertNear(t, "winning submitted BRP Y", r.Placement.Saddle.BRP.Origin.Y, best.Placement.Saddle.BRP.Origin().Y(), 1e-6)
-	assertNear(t, "winning submitted HandGrip X", r.Placement.Handlebar.HandGrip.Origin.X, best.Placement.Handlebar.HandGrip.Origin().X(), 1e-6)
-	assertNear(t, "winning submitted HandGrip Y", r.Placement.Handlebar.HandGrip.Origin.Y, best.Placement.Handlebar.HandGrip.Origin().Y(), 1e-6)
+	assertNear(t, "winning submitted BRP X", r.Placement.Saddle.BRP.Origin.XMm, best.Placement.Saddle.BRP.Origin().X(), 1e-6)
+	assertNear(t, "winning submitted BRP Y", r.Placement.Saddle.BRP.Origin.YMm, best.Placement.Saddle.BRP.Origin().Y(), 1e-6)
+	assertNear(t, "winning submitted HandGrip X", r.Placement.Handlebar.HandGrip.Origin.XMm, best.Placement.Handlebar.HandGrip.Origin().X(), 1e-6)
+	assertNear(t, "winning submitted HandGrip Y", r.Placement.Handlebar.HandGrip.Origin.YMm, best.Placement.Handlebar.HandGrip.Origin().Y(), 1e-6)
 	wantQ, err := url.ParseQuery(winning)
 	if err != nil {
 		t.Fatalf("ParseQuery(winning): %v", err)
@@ -396,18 +480,276 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("targets off: exit %d, stderr %q", code, stderr)
 	}
+	assertNullFreeSnakeCaseJSON(t, stdout)
 	r = decodeBike(t, stdout)
-	if r.Fitting != nil || r.Builds != nil {
-		t.Errorf("targets off: Fitting %v, Builds %v; want both nil", r.Fitting, r.Builds)
+	if r.SaddleFit != nil || r.Builds != nil {
+		t.Errorf("targets off: SaddleFit %v, Builds %v; want both nil", r.SaddleFit, r.Builds)
 	}
 
 	code, stdout, stderr = runCLI("bike", "stem_length=65&stem_angle=-6")
 	if code != 0 || stderr != "" {
 		t.Fatalf("off-catalog stem: exit %d, stderr %q", code, stderr)
 	}
+	assertNullFreeSnakeCaseJSON(t, stdout)
 	r = decodeBike(t, stdout)
-	if r.Fitting == nil || r.Builds == nil {
-		t.Errorf("off-catalog stem: Fitting %v, Builds %v; want both non-nil", r.Fitting, r.Builds)
+	if r.SaddleFit == nil || r.Builds == nil {
+		t.Errorf("off-catalog stem: SaddleFit %v, Builds %v; want both non-nil", r.SaddleFit, r.Builds)
+	}
+}
+
+func assertPlacementJSONContract(t *testing.T, path string, raw any) {
+	t.Helper()
+	sortedKeys := func(obj map[string]any) []string {
+		return slices.Sorted(maps.Keys(obj))
+	}
+	requireObj := func(subPath string, v any) map[string]any {
+		t.Helper()
+		obj, ok := v.(map[string]any)
+		if !ok {
+			t.Fatalf("%s is %T, want JSON object", subPath, v)
+		}
+		return obj
+	}
+	assertKeys := func(subPath string, obj map[string]any, want []string) {
+		t.Helper()
+		if got := sortedKeys(obj); !slices.Equal(got, want) {
+			t.Errorf("%s keys = %v, want %v", subPath, got, want)
+		}
+	}
+
+	p := requireObj(path, raw)
+	assertKeys(path, p, []string{
+		"bounds", "frameset", "handlebar", "saddle", "seatpost", "settings", "state", "stem", "summary",
+	})
+	assertKeys(path+".settings", requireObj(path+".settings", p["settings"]), []string{
+		"fork_a2c_mm", "lower_cup_mm", "post_insert_mm", "rail_offset_mm", "rail_pitch_deg",
+		"sag_pct", "spacers_mm", "stem_angle_deg", "stem_length_mm", "wheel_radius_mm",
+	})
+	frameset := requireObj(path+".frameset", p["frameset"])
+	assertKeys(path+".frameset", frameset, []string{
+		"bb", "effective_a2c_mm", "fork_rake_mm", "fork_steerer_base", "front_axle",
+		"front_tire_contact", "head_tube_bottom", "head_tube_top", "lower_cup_bottom",
+		"rear_axle", "rear_tire_contact", "seat_axis", "seat_tube_top", "wheel_radius_mm",
+	})
+	bbPose := requireObj(path+".frameset.bb", frameset["bb"])
+	assertKeys(path+".frameset.bb", bbPose, []string{"heading_deg", "origin"})
+	assertKeys(path+".frameset.bb.origin", requireObj(path+".frameset.bb.origin", bbPose["origin"]), []string{"x_mm", "y_mm"})
+
+	assertKeys(path+".seatpost", requireObj(path+".seatpost", p["seatpost"]), []string{
+		"exposed_mm", "rail_pivot", "seat_tube_top", "shaft_top",
+	})
+	assertKeys(path+".saddle", requireObj(path+".saddle", p["saddle"]), []string{
+		"brp", "rail_center", "rail_clamp", "rail_pivot", "sit_bones",
+	})
+	assertKeys(path+".stem", requireObj(path+".stem", p["stem"]), []string{
+		"bar_clamp", "cover_top", "head_tube_top", "spacer_top", "steerer_clamp",
+	})
+	assertKeys(path+".handlebar", requireObj(path+".handlebar", p["handlebar"]), []string{
+		"bar_center", "bar_clamp", "hand_grip",
+	})
+
+	boundsObj := requireObj(path+".bounds", p["bounds"])
+	assertKeys(path+".bounds", boundsObj, []string{
+		"saddle_rail_offset", "seatpost_insertion", "stem_spacers",
+	})
+	for _, bk := range []string{"saddle_rail_offset", "seatpost_insertion", "stem_spacers"} {
+		assertKeys(path+".bounds."+bk, requireObj(path+".bounds."+bk, boundsObj[bk]), []string{
+			"field", "max_mm", "max_source", "min_mm", "min_source", "value_mm",
+		})
+	}
+
+	assertKeys(path+".summary", requireObj(path+".summary", p["summary"]), []string{
+		"brp_height_mm", "brp_to_grip_dist_mm", "ett_mm", "leveled_bb_drop_mm",
+		"leveled_head_tube_deg", "leveled_reach_mm", "leveled_seat_tube_deg", "leveled_stack_mm",
+		"pitch_deg", "rc_wb_ratio_pct", "rear_center_mm", "seat_axis_to_post_top_mm",
+		"sit_bones_to_grip_rise_mm", "trail_mm", "wheelbase_mm",
+	})
+}
+
+func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
+	sortedKeys := func(obj map[string]any) []string {
+		return slices.Sorted(maps.Keys(obj))
+	}
+
+	const (
+		krampusBase  = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&post=setback_15"
+		fenrirBase   = "frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro"
+		reachableBRP = "brp_x=-216.2&brp_y=714.0"
+		clampedBRP   = "brp_x=-260.0&brp_y=714.0"
+		reachableHnd = "grip_x=472.7&grip_y=689.1"
+		farHnd       = "grip_x=700.0&grip_y=743.0"
+	)
+
+	// 1. bikegeo bike across all target combinations and statuses using explicit
+	// build and target inputs (independent of catalog defaults).
+	bikeCases := []struct {
+		name             string
+		query            string
+		wantTopKeys      []string
+		wantSaddleKeys   []string
+		wantSaddleStatus string
+		wantBuildKeys    []string
+		wantBuildStatus  string
+	}{
+		{
+			name:        "both targets off",
+			query:       krampusBase + "&brp=off&grip=off",
+			wantTopKeys: []string{"all_fork_options", "fork_id", "frame_id", "placement", "post_id", "size"},
+		},
+		{
+			name:             "grip off, saddle reached",
+			query:            krampusBase + "&" + reachableBRP + "&grip=off",
+			wantTopKeys:      []string{"all_fork_options", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
+			wantSaddleStatus: "reached",
+		},
+		{
+			name:             "grip off, saddle rear_limit",
+			query:            fenrirBase + "&" + clampedBRP + "&grip=off",
+			wantTopKeys:      []string{"all_fork_options", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			wantSaddleKeys:   []string{"brp_miss", "brp_target", "limited_by", "placement", "status"},
+			wantSaddleStatus: "rear_limit",
+		},
+		{
+			name:            "brp off, hands reached",
+			query:           fenrirBase + "&brp=off&" + reachableHnd,
+			wantTopKeys:     []string{"all_fork_options", "builds", "fork_id", "frame_id", "placement", "post_id", "size"},
+			wantBuildKeys:   []string{"fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status"},
+			wantBuildStatus: "reached",
+		},
+		{
+			name:            "brp off, hands_out_of_range",
+			query:           fenrirBase + "&brp=off&" + farHnd,
+			wantTopKeys:     []string{"all_fork_options", "builds", "fork_id", "frame_id", "placement", "post_id", "size"},
+			wantBuildKeys:   []string{"fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status"},
+			wantBuildStatus: "hands_out_of_range",
+		},
+		{
+			name:             "both targets active, reached",
+			query:            krampusBase + "&" + reachableBRP + "&" + reachableHnd,
+			wantTopKeys:      []string{"all_fork_options", "builds", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
+			wantSaddleStatus: "reached",
+			wantBuildKeys:    []string{"brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status"},
+			wantBuildStatus:  "reached",
+		},
+		{
+			name:             "both targets active, hands_out_of_range",
+			query:            krampusBase + "&" + reachableBRP + "&" + farHnd,
+			wantTopKeys:      []string{"all_fork_options", "builds", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
+			wantSaddleStatus: "reached",
+			wantBuildKeys:    []string{"brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status"},
+			wantBuildStatus:  "hands_out_of_range",
+		},
+		{
+			name:             "both targets active, rear_limit",
+			query:            fenrirBase + "&" + clampedBRP + "&" + reachableHnd,
+			wantTopKeys:      []string{"all_fork_options", "builds", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			wantSaddleKeys:   []string{"brp_miss", "brp_target", "limited_by", "placement", "status"},
+			wantSaddleStatus: "rear_limit",
+			wantBuildKeys:    []string{"brp_miss", "brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "status"},
+			wantBuildStatus:  "rear_limit",
+		},
+	}
+
+	for _, tc := range bikeCases {
+		t.Run("bike/"+tc.name, func(t *testing.T) {
+			code, stdout, stderr := runCLI("bike", tc.query)
+			if code != 0 || stderr != "" {
+				t.Fatalf("exit %d, stderr %q", code, stderr)
+			}
+			root := assertNullFreeSnakeCaseJSON(t, stdout)
+			if got := sortedKeys(root); !slices.Equal(got, tc.wantTopKeys) {
+				t.Errorf("top-level keys = %v, want %v", got, tc.wantTopKeys)
+			}
+			assertPlacementJSONContract(t, "placement", root["placement"])
+
+			if tc.wantSaddleKeys != nil {
+				sf, _ := root["saddle_fit"].(map[string]any)
+				if got := sortedKeys(sf); !slices.Equal(got, tc.wantSaddleKeys) {
+					t.Errorf("saddle_fit keys = %v, want %v", got, tc.wantSaddleKeys)
+				}
+				if got, _ := sf["status"].(string); got != tc.wantSaddleStatus {
+					t.Errorf("saddle_fit.status = %q, want %q", got, tc.wantSaddleStatus)
+				}
+				assertPlacementJSONContract(t, "saddle_fit.placement", sf["placement"])
+			}
+			if tc.wantBuildKeys != nil {
+				buildsWrap, _ := root["builds"].(map[string]any)
+				if got := sortedKeys(buildsWrap); !slices.Equal(got, []string{"builds", "evaluated"}) {
+					t.Errorf("builds wrapper keys = %v, want [builds evaluated]", got)
+				}
+				rows, _ := buildsWrap["builds"].([]any)
+				if len(rows) == 0 {
+					t.Fatal("builds.builds is empty")
+				}
+				for i, rawRow := range rows {
+					row, _ := rawRow.(map[string]any)
+					if got := sortedKeys(row); !slices.Equal(got, tc.wantBuildKeys) {
+						t.Errorf("build[%d] keys = %v, want %v", i, got, tc.wantBuildKeys)
+					}
+					assertPlacementJSONContract(t, fmt.Sprintf("builds.builds[%d].placement", i), row["placement"])
+				}
+				first, _ := rows[0].(map[string]any)
+				if got, _ := first["status"].(string); got != tc.wantBuildStatus {
+					t.Errorf("build[0].status = %q, want %q", got, tc.wantBuildStatus)
+				}
+			}
+		})
+	}
+
+	// 2. bikegeo compare across all 3 row statuses using explicit inputs.
+	compareCases := []struct {
+		name        string
+		query       string
+		wantStatus  string
+		wantRowKeys []string
+	}{
+		{
+			name:        "reached",
+			query:       "post=setback_15&top_per_frame=0&" + reachableBRP + "&" + reachableHnd,
+			wantStatus:  "reached",
+			wantRowKeys: []string{"brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status"},
+		},
+		{
+			name:        "hands_out_of_range",
+			query:       "post=setback_15&top_per_frame=0&" + reachableBRP + "&" + farHnd,
+			wantStatus:  "hands_out_of_range",
+			wantRowKeys: []string{"brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status"},
+		},
+		{
+			name:        "rear_limit",
+			query:       "post=redshift_shockstop_pro&top_per_frame=0&brp_x=-320.0&brp_y=714.0&" + reachableHnd,
+			wantStatus:  "rear_limit",
+			wantRowKeys: []string{"brp_miss", "brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "sag_pct", "size", "status"},
+		},
+	}
+
+	for _, tc := range compareCases {
+		t.Run("compare/"+tc.name, func(t *testing.T) {
+			code, stdout, stderr := runCLI("compare", tc.query)
+			if code != 0 || stderr != "" {
+				t.Fatalf("exit %d, stderr %q", code, stderr)
+			}
+			root := assertNullFreeSnakeCaseJSON(t, stdout)
+			wantTop := []string{"evaluated", "post_id", "row_count", "rows"}
+			if got := sortedKeys(root); !slices.Equal(got, wantTop) {
+				t.Errorf("compare top-level keys = %v, want %v", got, wantTop)
+			}
+			rows, _ := root["rows"].([]any)
+			if len(rows) != 1 {
+				t.Fatalf("len(rows) = %d, want 1", len(rows))
+			}
+			first, _ := rows[0].(map[string]any)
+			if got := sortedKeys(first); !slices.Equal(got, tc.wantRowKeys) {
+				t.Errorf("compare row keys = %v, want %v", got, tc.wantRowKeys)
+			}
+			if got, _ := first["status"].(string); got != tc.wantStatus {
+				t.Errorf("compare row status = %q, want %q", got, tc.wantStatus)
+			}
+			assertPlacementJSONContract(t, "rows[0].placement", first["placement"])
+		})
 	}
 }
 
@@ -416,17 +758,18 @@ func TestRunBikeManualRailPitchJSON(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
 	}
+	assertNullFreeSnakeCaseJSON(t, stdout)
 	r := decodeBike(t, stdout)
 	assertNear(t, "submitted rail pitch", float64(r.Placement.Settings.RailPitchDeg), 0, 1e-9)
 	assertNear(t, "submitted BRP heading", float64(r.Placement.Saddle.BRP.HeadingDeg), 0, 1e-9)
-	if r.Fitting != nil {
-		t.Fatalf("brp=off Fitting = %+v, want nil", r.Fitting)
+	if r.SaddleFit != nil {
+		t.Fatalf("brp=off SaddleFit = %+v, want nil", r.SaddleFit)
 	}
 	if r.Builds == nil || len(r.Builds.Builds) == 0 {
-		t.Fatal("missing ranked builds")
+		t.Fatal("missing candidate builds")
 	}
 	for _, row := range r.Builds.Builds {
-		assertNear(t, "ranked rail pitch", row.Placement.Settings.RailPitchDeg, 5, 1e-9)
+		assertNear(t, "ranked rail pitch", float64(row.Placement.Settings.RailPitchDeg), 5, 1e-9)
 		assertNear(t, "ranked rail offset", row.Placement.Settings.RailOffsetMm, 4, 1e-9)
 		assertNear(t, "ranked insertion", row.Placement.Settings.PostInsertMm, r.Placement.Settings.PostInsertMm, 1e-9)
 	}
@@ -435,11 +778,12 @@ func TestRunBikeManualRailPitchJSON(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("grip=off: exit %d, stderr %q; want 0, empty", code, stderr)
 	}
+	assertNullFreeSnakeCaseJSON(t, stdout)
 	rWithBrp := decodeBike(t, stdout)
-	if rWithBrp.Fitting == nil {
+	if rWithBrp.SaddleFit == nil {
 		t.Fatal("missing saddle fit when BRP target is active")
 	}
-	assertNear(t, "fitted rail pitch", rWithBrp.Fitting.Placement.Settings.RailPitchDeg, 5, 1e-9)
+	assertNear(t, "fitted rail pitch", float64(rWithBrp.SaddleFit.Placement.Settings.RailPitchDeg), 5, 1e-9)
 }
 
 func TestRunBikeHelpAndErrors(t *testing.T) {
@@ -513,8 +857,8 @@ func TestRunBikeOwnSagForks(t *testing.T) {
 	}
 }
 
-// TestRunCompareOwnSagForks checks the compare CLI ranks each fork entry with
-// its own sag at that sag.
+// TestRunCompareOwnSagForks checks the compare CLI evaluates each fork entry
+// with its own sag at that sag.
 func TestRunCompareOwnSagForks(t *testing.T) {
 	for _, tc := range ownSagForks {
 		frames := func() []compare.Frame {
@@ -537,6 +881,6 @@ func TestRunCompareOwnSagForks(t *testing.T) {
 		}
 		row := r.Rows[0]
 		assertNear(t, tc.id+" row sag", row.SagPct, tc.wantSagPercent, 1e-9)
-		assertNear(t, tc.id+" row dynamic A2C", row.Build.Placement.Frameset.EffectiveA2cMm, tc.dynamicA2cMm, 1e-9)
+		assertNear(t, tc.id+" row dynamic A2C", row.Placement.Frameset.EffectiveA2cMm, tc.dynamicA2cMm, 1e-9)
 	}
 }

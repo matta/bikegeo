@@ -224,7 +224,7 @@ func TestBikeWorkbenchRendersAndRespondsToForkQuery(t *testing.T) {
 	if got := strings.TrimSpace(doc.Find(`[data-metric="seat-axis-post-top"]`).Text()); got != wantPostTop {
 		t.Errorf("seat-axis-post-top = %q, want %s", got, wantPostTop)
 	}
-	wantSaddleHeight := fmt.Sprintf("%.1f mm", bike.SaddleHeightMm())
+	wantSaddleHeight := fmt.Sprintf("%.1f mm", bike.BRPHeightMm())
 	if got := strings.TrimSpace(doc.Find(`[data-metric="brp-height"]`).Text()); got != wantSaddleHeight {
 		t.Errorf("brp-height = %q, want %s", got, wantSaddleHeight)
 	}
@@ -457,7 +457,7 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 		{"effective-a2c", fmt.Sprintf("%.1f mm", bike.Frameset.EffectiveA2cMm)},
 		{"frame-pitch", fmt.Sprintf("%+.2f°", bike.Frameset.PitchDeg())},
 		{"seat-axis-post-top", fmt.Sprintf("%.1f mm", bike.SeatAxisToPostTopMm())},
-		{"brp-height", fmt.Sprintf("%.1f mm", bike.SaddleHeightMm())},
+		{"brp-height", fmt.Sprintf("%.1f mm", bike.BRPHeightMm())},
 		{"brp-grip-dist", fmt.Sprintf("%.1f mm", bike.BrpToGripDistMm())},
 		{"sitbones-grip-rise", fmt.Sprintf("%+.1f mm", bike.SitBonesToGripRiseMm())},
 	} {
@@ -2308,7 +2308,7 @@ func TestBikeWorkbenchSeatpostSelect(t *testing.T) {
 		t.Errorf("redshift post-setback = %q, want 12.5 mm", got)
 	}
 	bike := mustPlace(t, mustBike(t, "post=redshift_shockstop_pro"))
-	wantHeight := fmt.Sprintf("%.1f mm", bike.SaddleHeightMm())
+	wantHeight := fmt.Sprintf("%.1f mm", bike.BRPHeightMm())
 	if got := strings.TrimSpace(redshiftDoc.Find(`[data-metric="brp-height"]`).Text()); got != wantHeight {
 		t.Errorf("redshift brp-height = %q, want %q", got, wantHeight)
 	}
@@ -2827,7 +2827,7 @@ func TestBikeWorkbenchDefaultInsertionMidpointQ109(t *testing.T) {
 		t.Errorf("exposed length = %q, want %q", got, want)
 	}
 	atMid := mustPlace(t, mustBike(t, fmt.Sprintf("post_insert=%v", mid)))
-	if got, want := metricText(doc, "brp-height"), fmt.Sprintf("%.1f mm", atMid.SaddleHeightMm()); got != want {
+	if got, want := metricText(doc, "brp-height"), fmt.Sprintf("%.1f mm", atMid.BRPHeightMm()); got != want {
 		t.Errorf("BRP height = %q, want %q", got, want)
 	}
 	brp, want := mustPlace(t, mustBike(t, "")).Saddle.BRP.Origin(), atMid.Saddle.BRP.Origin()
@@ -3607,7 +3607,7 @@ func TestBikeWorkbenchSaysGripTargetMovedWithSaddle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
-	brp := res.Fitting.Placement.Saddle.BRP.Origin()
+	brp := res.SaddleFit.Placement().Saddle.BRP.Origin()
 	dx, dy := brp.X()-(-156.97), brp.Y()-757.49
 	if math.Abs(dx) < 1 || math.Abs(dy) < 1 {
 		t.Fatalf("fitted saddle displacement = (%v, %v), want a visible miss on both axes", dx, dy)

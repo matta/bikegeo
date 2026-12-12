@@ -262,6 +262,7 @@ func TestBoundStatusJSON(t *testing.T) {
 		min, max, val  float64
 		minSrc, maxSrc string
 		wantContains   []string
+		wantAbsent     []string
 	}{
 		{
 			name:         "finite bounds",
@@ -270,7 +271,8 @@ func TestBoundStatusJSON(t *testing.T) {
 			val:          125,
 			minSrc:       "seatpost min insertion",
 			maxSrc:       "seatpost max insertion",
-			wantContains: []string{`"Min":100`, `"Max":250`},
+			wantContains: []string{`"value_mm":125`, `"min_mm":100`, `"max_mm":250`, `"min_source":"seatpost min insertion"`, `"max_source":"seatpost max insertion"`},
+			wantAbsent:   []string{"null"},
 		},
 		{
 			name:         "one-sided unbounded above",
@@ -279,7 +281,8 @@ func TestBoundStatusJSON(t *testing.T) {
 			val:          15,
 			minSrc:       "non-negative",
 			maxSrc:       "unbounded",
-			wantContains: []string{`"Min":0`, `"Max":null`},
+			wantContains: []string{`"min_mm":0`, `"min_source":"non-negative"`},
+			wantAbsent:   []string{`"max_mm"`, `"max_source"`, "null"},
 		},
 		{
 			name:         "one-sided unbounded below",
@@ -288,7 +291,8 @@ func TestBoundStatusJSON(t *testing.T) {
 			val:          15,
 			minSrc:       "unbounded",
 			maxSrc:       "upper limit",
-			wantContains: []string{`"Min":null`, `"Max":100`},
+			wantContains: []string{`"max_mm":100`, `"max_source":"upper limit"`},
+			wantAbsent:   []string{`"min_mm"`, `"min_source"`, "null"},
 		},
 		{
 			name:         "doubly unbounded",
@@ -297,7 +301,8 @@ func TestBoundStatusJSON(t *testing.T) {
 			val:          15,
 			minSrc:       "none",
 			maxSrc:       "none",
-			wantContains: []string{`"Min":null`, `"Max":null`},
+			wantContains: []string{`"value_mm":15`},
+			wantAbsent:   []string{`"min_mm"`, `"max_mm"`, `"min_source"`, `"max_source"`, "null"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -305,11 +310,11 @@ func TestBoundStatusJSON(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewBoundedRange: %v", err)
 			}
-			want, err := r.Bind(bounds.InputSeatpostSetback, tc.val)
+			status, err := r.Bind(bounds.InputSeatpostSetback, tc.val)
 			if err != nil {
 				t.Fatalf("Bind: %v", err)
 			}
-			raw, err := json.Marshal(want)
+			raw, err := json.Marshal(status)
 			if err != nil {
 				t.Fatalf("json.Marshal: %v", err)
 			}
@@ -318,9 +323,21 @@ func TestBoundStatusJSON(t *testing.T) {
 					t.Errorf("JSON %s missing %s", raw, sub)
 				}
 			}
+			for _, sub := range tc.wantAbsent {
+				if strings.Contains(string(raw), sub) {
+					t.Errorf("JSON %s unexpectedly contains %s", raw, sub)
+				}
+			}
 			var got bounds.BoundStatus
 			if err := json.Unmarshal(raw, &got); err != nil {
 				t.Fatalf("json.Unmarshal: %v", err)
+			}
+			want := status
+			if math.IsInf(want.Min, -1) {
+				want.MinSource = ""
+			}
+			if math.IsInf(want.Max, 1) {
+				want.MaxSource = ""
 			}
 			if got != want {
 				t.Errorf("round-trip = %+v, want %+v", got, want)
@@ -328,25 +345,53 @@ func TestBoundStatusJSON(t *testing.T) {
 		})
 	}
 
-	// JSON null is a no-op per encoding/json Unmarshaler conventions.
-	existing := bounds.BoundStatus{Field: bounds.InputSeatpostSetback, Value: 15, Min: 0, Max: 50}
-	if err := json.Unmarshal([]byte(" null "), &existing); err != nil {
-		t.Fatalf("Unmarshal null: %v", err)
-	}
-	if existing.Min != 0 || existing.Max != 50 {
-		t.Errorf("Unmarshal null mutated existing status: %+v", existing)
+	// UnmarshalJSON strictly rejects nulls, unknown/legacy keys, missing required
+	// keys, orphan bound sources, and out-of-domain bounds or values.
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"top-level null", `null`},
+		{"non-object array", `[]`},
+		{"legacy PascalCase payload", `{"Field":"seatpost insertion","Value":125,"Min":100,"Max":250}`},
+		{"mis-cased Field key", `{"Field":"seatpost insertion","value_mm":125}`},
+		{"unknown key", `{"field":"seatpost insertion","value_mm":125,"extra":1}`},
+		{"duplicate key", `{"field":"seatpost insertion","field":"seatpost insertion","value_mm":125}`},
+		{"missing field", `{"value_mm":125}`},
+		{"empty field", `{"field":"","value_mm":125}`},
+		{"missing value_mm", `{"field":"seatpost insertion"}`},
+		{"null field", `{"field":null,"value_mm":125}`},
+		{"null value_mm", `{"field":"seatpost insertion","value_mm":null}`},
+		{"null min_mm", `{"field":"seatpost insertion","value_mm":125,"min_mm":null,"max_mm":250}`},
+		{"null max_mm", `{"field":"seatpost insertion","value_mm":125,"min_mm":100,"max_mm":null}`},
+		{"null min_source", `{"field":"seatpost insertion","value_mm":125,"min_mm":100,"min_source":null}`},
+		{"null max_source", `{"field":"seatpost insertion","value_mm":125,"max_mm":250,"max_source":null}`},
+		{"min_source without min_mm", `{"field":"seatpost insertion","value_mm":125,"min_source":"post"}`},
+		{"max_source without max_mm", `{"field":"seatpost insertion","value_mm":125,"max_source":"frame"}`},
+		{"inverted min > max", `{"field":"seatpost insertion","value_mm":150,"min_mm":250,"max_mm":100}`},
+		{"value below min", `{"field":"seatpost insertion","value_mm":50,"min_mm":100,"max_mm":250}`},
+		{"value above max", `{"field":"seatpost insertion","value_mm":300,"min_mm":100,"max_mm":250}`},
+		{"trailing JSON data", `{"field":"seatpost insertion","value_mm":125}{}`},
+	} {
+		var got bounds.BoundStatus
+		if err := json.Unmarshal([]byte(tc.raw), &got); err == nil {
+			t.Errorf("%s: json.Unmarshal(%s) succeeded (%+v), want error", tc.name, tc.raw, got)
+		}
 	}
 
-	// Corrupted non-finite fields still fail MarshalJSON rather than silently becoming null.
+	// Corrupted or out-of-domain fields fail MarshalJSON rather than emitting invalid JSON.
 	for _, tc := range []struct {
 		name   string
 		status bounds.BoundStatus
 	}{
-		{"+Inf Min", bounds.BoundStatus{Value: 10, Min: math.Inf(1), Max: 20}},
-		{"-Inf Max", bounds.BoundStatus{Value: 10, Min: 0, Max: math.Inf(-1)}},
-		{"NaN Min", bounds.BoundStatus{Value: 10, Min: math.NaN(), Max: 20}},
-		{"NaN Max", bounds.BoundStatus{Value: 10, Min: 0, Max: math.NaN()}},
-		{"+Inf Value", bounds.BoundStatus{Value: math.Inf(1), Min: 0, Max: 20}},
+		{"empty Field", bounds.BoundStatus{Value: 10, Min: 0, Max: 20}},
+		{"+Inf Min", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 10, Min: math.Inf(1), Max: 20}},
+		{"-Inf Max", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 10, Min: 0, Max: math.Inf(-1)}},
+		{"NaN Min", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 10, Min: math.NaN(), Max: 20}},
+		{"NaN Max", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 10, Min: 0, Max: math.NaN()}},
+		{"+Inf Value", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: math.Inf(1), Min: 0, Max: 20}},
+		{"inverted Min > Max", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 15, Min: 20, Max: 10}},
+		{"Value outside [Min, Max]", bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Value: 25, Min: 0, Max: 20}},
 	} {
 		if _, err := json.Marshal(tc.status); err == nil {
 			t.Errorf("%s: json.Marshal succeeded, want error", tc.name)

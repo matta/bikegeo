@@ -167,9 +167,9 @@ func (c ClampedHandlebar) LocalSketch() Sketch {
 //   - BarInWorld: rigid transform mapping HandlebarLocal into the target
 //     coordinate system (omitted from JSON snapshots).
 type HandlebarPlacement struct {
-	BarClamp   pose.Pose
-	BarCenter  pose.Pose
-	HandGrip   pose.Pose
+	BarClamp   pose.Pose      `json:"bar_clamp"`
+	BarCenter  pose.Pose      `json:"bar_center"`
+	HandGrip   pose.Pose      `json:"hand_grip"`
 	BarInWorld pose.Transform `json:"-"`
 }
 

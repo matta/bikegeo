@@ -43,7 +43,7 @@ func brpOf(t *testing.T, setup testBikeSetup) pose.Point {
 	return p.Saddle.BRP.Origin()
 }
 
-func mustFit(t *testing.T, setup testBikeSetup, target pose.Point) assembly.Fitting {
+func mustFit(t *testing.T, setup testBikeSetup, target pose.Point) testFitting {
 	t.Helper()
 	fit, err := applyFitting(setup, target)
 	if err != nil {
@@ -53,11 +53,11 @@ func mustFit(t *testing.T, setup testBikeSetup, target pose.Point) assembly.Fitt
 }
 
 // brpMissMm returns |BrpMiss()|.
-func brpMissMm(f assembly.Fitting) float64 {
+func brpMissMm(f testFitting) float64 {
 	return f.BrpMiss().Norm()
 }
 
-func fittedValues(f assembly.Fitting) (ext, rail float64) {
+func fittedValues(f testFitting) (ext, rail float64) {
 	return f.Placement.Seatpost.ExposedMm, f.Placement.Settings.RailOffsetMm
 }
 
@@ -69,7 +69,7 @@ func TestApplyFittingRoundTripReached(t *testing.T) {
 
 	fit := mustFit(t, fenrirFittingSetup(), target)
 	ext, rail := fittedValues(fit)
-	if fit.Outcome != assembly.FitReached {
+	if fit.Outcome != testFitReached {
 		t.Fatalf("Outcome = %v, want reached", fit.Outcome)
 	}
 	assertNear(t, "extension", ext, 200, 1e-9)
@@ -91,7 +91,7 @@ func TestApplyFittingReachesTargetsOnBounds(t *testing.T) {
 		known.Saddle.RailOffsetMm = c.rail
 		fit := mustFit(t, fenrirFittingSetup(), brpOf(t, known))
 		ext, rail := fittedValues(fit)
-		if fit.Outcome != assembly.FitReached || fit.LimitedBy != nil {
+		if fit.Outcome != testFitReached || fit.LimitedBy != nil {
 			t.Errorf("ext %v rail %v: Outcome = %v, LimitedBy = %v, want reached", c.ext, c.rail, fit.Outcome, fit.LimitedBy)
 		}
 		assertNear(t, "extension", ext, c.ext, 1e-9)
@@ -103,7 +103,7 @@ func TestApplyFittingReachesTargetsOnBounds(t *testing.T) {
 func TestApplyFittingFitReportBRPLimitedByRailOffset(t *testing.T) {
 	fit := mustFit(t, fenrirFittingSetup(), fitReportBRP)
 	ext, rail := fittedValues(fit)
-	if fit.Outcome != assembly.FitLimited {
+	if fit.Outcome != testFitLimited {
 		t.Fatalf("Outcome = %v, want limited", fit.Outcome)
 	}
 	if want := []bounds.InputField{bounds.InputSaddleRailOffset}; !reflect.DeepEqual(fit.LimitedBy, want) {
@@ -224,7 +224,7 @@ func TestApplyFittingIsMinimalOverGrid(t *testing.T) {
 			setup := fenrirFittingSetup()
 			setup.Saddle.RailPitchDeg = tc.pitch
 			fit := mustFit(t, setup, tc.target)
-			if fit.Outcome != assembly.FitLimited {
+			if fit.Outcome != testFitLimited {
 				t.Fatalf("Outcome = %v, want limited", fit.Outcome)
 			}
 			best := fit.BrpMiss()
@@ -250,7 +250,7 @@ func TestApplyFittingPreservesExactHeightAtRailLimit(t *testing.T) {
 	// offset and preserves exact BRP height (200 mm insertion, miss.Y == 0).
 	fit := mustFit(t, fenrirFittingSetup(), railLimitBRP)
 	want := []bounds.InputField{bounds.InputSaddleRailOffset}
-	if fit.Outcome != assembly.FitLimited || !reflect.DeepEqual(fit.LimitedBy, want) {
+	if fit.Outcome != testFitLimited || !reflect.DeepEqual(fit.LimitedBy, want) {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want limited by %v", fit.Outcome, fit.LimitedBy, want)
 	}
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 200, 1e-5)
@@ -267,7 +267,7 @@ func TestApplyFittingPitchedRailsInsertionBound(t *testing.T) {
 	// toward the target while increasing the horizontal miss.
 	fit := mustFit(t, setup, pitchedInsertionBRP)
 	want := []bounds.InputField{bounds.InputSeatpostInsertion, bounds.InputSaddleRailOffset}
-	if fit.Outcome != assembly.FitLimited || !reflect.DeepEqual(fit.LimitedBy, want) {
+	if fit.Outcome != testFitLimited || !reflect.DeepEqual(fit.LimitedBy, want) {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want limited by %v", fit.Outcome, fit.LimitedBy, want)
 	}
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 100, 0)
@@ -287,7 +287,7 @@ func TestApplyFittingDegenerateBox(t *testing.T) {
 
 	fit := mustFit(t, setup, dynPt(brp.X()-20, brp.Y()+5))
 	want := []bounds.InputField{bounds.InputSeatpostInsertion, bounds.InputSaddleRailOffset}
-	if fit.Outcome != assembly.FitLimited || !reflect.DeepEqual(fit.LimitedBy, want) {
+	if fit.Outcome != testFitLimited || !reflect.DeepEqual(fit.LimitedBy, want) {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want limited by %v", fit.Outcome, fit.LimitedBy, want)
 	}
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 100, 0)
@@ -298,7 +298,7 @@ func TestApplyFittingDegenerateBox(t *testing.T) {
 	}
 
 	fit = mustFit(t, setup, brp)
-	if fit.Outcome != assembly.FitReached || fit.LimitedBy != nil {
+	if fit.Outcome != testFitReached || fit.LimitedBy != nil {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want reached", fit.Outcome, fit.LimitedBy)
 	}
 	assertNear(t, "reachable miss", brpMissMm(fit), 0, 1e-9)
@@ -343,7 +343,7 @@ func TestApplyFitting25mmPostReachesForwardTarget(t *testing.T) {
 	setup := fenrirFittingSetup()
 	setup.Seatpost = testSeatpostSetup{Spec: genericPostSpec(25), InsertionMm: 150}
 	fit := mustFit(t, setup, dynPt(-189, 713.1))
-	if fit.Outcome != assembly.FitReached {
+	if fit.Outcome != testFitReached {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want reached", fit.Outcome, fit.LimitedBy)
 	}
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 190.553573, 1e-6)
