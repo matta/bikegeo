@@ -212,3 +212,62 @@ fn invalid_cli_invocations_and_missing_paths_exit_nonzero() {
         );
     }
 }
+
+#[test]
+fn check_command_rejects_scenario_omitting_fork_sag_when_suspension_forks_match() {
+    let src_data = repo_data_dir();
+    let tmp = TempDir::new("check-missing-sag");
+    let scenarios_dir = tmp.path.join("scenarios");
+    std::fs::create_dir_all(&scenarios_dir).expect("create temp scenarios dir");
+
+    for file in [
+        "sources.toml",
+        "frames.toml",
+        "forks.toml",
+        "seatposts.toml",
+        "components.toml",
+        "surveys.toml",
+    ] {
+        std::fs::copy(src_data.join(file), tmp.path.join(file)).expect("copy fixture TOML");
+    }
+
+    std::fs::write(
+        scenarios_dir.join("missing-sag.toml"),
+        r#"
+id = "missing-sag"
+name = "Missing Fork Sag"
+
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = { kind = "coupled_to_brp", brp_to_grip_delta_mm = { x_mm = 650.0, y_mm = 20.0 } }
+
+[settings]
+spacer_step_mm = 10.0
+max_spacers_mm = 30.0
+"#,
+    )
+    .expect("write missing-sag.toml");
+
+    let output = Command::new(bikegeo_bin())
+        .arg("--data")
+        .arg(&tmp.path)
+        .arg("check")
+        .output()
+        .expect("spawn bikegeo check");
+    assert!(
+        !output.status.success(),
+        "expected bikegeo check to fail when suspension forks match without fork_sag_pct, stdout={}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("fork_sag_pct"),
+        "expected stderr to mention fork_sag_pct, got: {stderr}"
+    );
+}

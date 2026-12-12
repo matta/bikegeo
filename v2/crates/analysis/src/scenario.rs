@@ -3,7 +3,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use bike::{BrpAngle, BrpPosture, Deg, FitTarget, HandRelation, Heading, Mm, Vector, World};
-use data::{Catalog, MakerKind, Surveys};
+use data::{Catalog, CatalogFork, MakerKind, Surveys};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::{AnalysisError, from_bike_error};
@@ -1163,12 +1163,68 @@ impl Scenario {
     /// # Errors
     ///
     /// Returns [`AnalysisError::Validation`] if any scenario rule fails, any slot filter or
-    /// frame size filter names an unknown catalog entry (listing valid IDs), or the fit target
-    /// references an unknown survey/trial or yields invalid target coordinates.
+    /// frame size filter names an unknown catalog entry (listing valid IDs), any matched
+    /// suspension fork or eccentric bottom bracket lacks required `settings.fork_sag_pct` or
+    /// `settings.eccentric_bb_step_deg`, or the fit target references an unknown survey/trial
+    /// or yields invalid target coordinates.
     pub fn validate(&self, catalog: &Catalog, surveys: &Surveys) -> Result<(), AnalysisError> {
         self.validate_rules()?;
         self.validate_catalog_filters(catalog)?;
+        self.validate_required_pool_settings(catalog)?;
         let _ = self.resolve_fit_target(surveys)?;
+        Ok(())
+    }
+
+    /// Returns `true` when an item in `slot` with `id` and `maker_kind` passes slot and maker filters.
+    #[must_use]
+    pub(crate) fn matches_slot(&self, slot: PartSlot, id: &str, maker_kind: MakerKind) -> bool {
+        let filter_ok = self
+            .slot_filters
+            .get(&slot)
+            .is_none_or(|filter| filter.matches(id));
+        let maker_ok = self
+            .maker_kinds
+            .get(&slot)
+            .is_none_or(|&kind| kind == maker_kind);
+        filter_ok && maker_ok
+    }
+
+    /// Returns `true` when `fork` passes `fork_kind`, `slot_filters`, and `maker_kinds`.
+    #[must_use]
+    pub(crate) fn matches_fork(&self, fork: &CatalogFork) -> bool {
+        let kind_ok = match self.fork_kind {
+            None => true,
+            Some(ForkKind::Rigid) => fork.spec().travel().is_none(),
+            Some(ForkKind::Suspension) => fork.spec().travel().is_some(),
+        };
+        kind_ok && self.matches_slot(PartSlot::Fork, &fork.id, fork.maker.kind())
+    }
+
+    fn validate_required_pool_settings(&self, catalog: &Catalog) -> Result<(), AnalysisError> {
+        let has_suspension_fork = catalog
+            .forks()
+            .iter()
+            .filter(|fork| self.matches_fork(fork))
+            .any(|fork| fork.spec().travel().is_some());
+        if has_suspension_fork && self.settings.fork_sag_pct.is_none() {
+            return Err(AnalysisError::Validation(
+                "settings.fork_sag_pct is required when candidate forks include suspension forks"
+                    .into(),
+            ));
+        }
+
+        let has_eccentric_bb = catalog
+            .bottom_brackets()
+            .iter()
+            .filter(|bb| self.matches_slot(PartSlot::BottomBracket, &bb.id, bb.maker.kind()))
+            .any(|bb| bb.spec().is_eccentric());
+        if has_eccentric_bb && self.settings.eccentric_bb_step_deg.is_none() {
+            return Err(AnalysisError::Validation(
+                "settings.eccentric_bb_step_deg is required when candidate bottom brackets include eccentric bottom brackets"
+                    .into(),
+            ));
+        }
+
         Ok(())
     }
 
@@ -3001,5 +3057,92 @@ max_spacers_mm = 30.0
             Scenario::from_toml_str(explicit_norm_overflow).unwrap_err(),
             AnalysisError::Validation(msg) if msg.contains("overflows")
         ));
+    }
+
+    #[test]
+    fn validate_enforces_required_fork_sag_and_eccentric_bb_step_with_clause_independence() {
+        let (catalog, surveys, data_dir) = load_workspace();
+
+        // Missing fork_sag_pct fails when suspension forks remain in the candidate pool.
+        let missing_sag_toml = r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = { kind = "fixed_hands", grip_mm = { x_mm = 445.0, y_mm = 750.0 } }
+[settings]
+spacer_step_mm = 5.0
+max_spacers_mm = 30.0
+"#;
+        let missing_sag = Scenario::from_toml_str(missing_sag_toml).unwrap();
+        assert!(matches!(
+            missing_sag.validate(&catalog, &surveys).unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("fork_sag_pct")
+        ));
+
+        // Rigid-only fork_kind accepts fork_sag_pct: None.
+        let mut rigid_only = missing_sag.clone();
+        rigid_only.fork_kind = Some(ForkKind::Rigid);
+        assert_eq!(rigid_only.settings.fork_sag_pct, None);
+        rigid_only.validate(&catalog, &surveys).unwrap();
+
+        // Slot-filtered to rigid fork only also accepts fork_sag_pct: None.
+        let mut rigid_include = missing_sag.clone();
+        rigid_include.slot_filters.insert(
+            PartSlot::Fork,
+            SlotFilter::IncludeOnly(BTreeSet::from(["enve_mountain_boost-490x44".into()])),
+        );
+        rigid_include.validate(&catalog, &surveys).unwrap();
+
+        // Add an eccentric BB to a temporary copy of workspace data.
+        let temp = TempDir::new("bikegeo-scenario-ebb");
+        for file in [
+            "sources.toml",
+            "frames.toml",
+            "forks.toml",
+            "seatposts.toml",
+            "components.toml",
+            "surveys.toml",
+        ] {
+            std::fs::copy(data_dir.join(file), temp.path.join(file)).unwrap();
+        }
+        let mut components = std::fs::read_to_string(temp.path.join("components.toml")).unwrap();
+        components.push_str(
+            r#"
+[[bottom_brackets]]
+id = "test-eccentric-bb"
+maker = { kind = "generic" }
+kind = "eccentric"
+spindle_offset_mm = { value = 8.5, assumed = true, note = "test eccentric BB" }
+min_rotation_deg = { value = -180.0, assumed = true, note = "test eccentric BB" }
+max_rotation_deg = { value = 180.0, assumed = true, note = "test eccentric BB" }
+"#,
+        );
+        std::fs::write(temp.path.join("components.toml"), components).unwrap();
+        let (ebb_catalog, ebb_surveys) = load_data_dir(&temp.path).unwrap();
+
+        // Missing eccentric_bb_step_deg fails when the eccentric BB matches.
+        assert!(matches!(
+            rigid_only.validate(&ebb_catalog, &ebb_surveys).unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("eccentric_bb_step_deg")
+        ));
+
+        // Excluding the eccentric BB (concentric-only) accepts eccentric_bb_step_deg: None.
+        let mut concentric_only = rigid_only.clone();
+        concentric_only.slot_filters.insert(
+            PartSlot::BottomBracket,
+            SlotFilter::IncludeOnly(BTreeSet::from(["generic-concentric-bb".into()])),
+        );
+        concentric_only
+            .validate(&ebb_catalog, &ebb_surveys)
+            .unwrap();
+
+        // Supplying eccentric_bb_step_deg succeeds when the eccentric BB matches.
+        let mut with_ebb_step = rigid_only;
+        with_ebb_step.settings.eccentric_bb_step_deg = Some(15.0);
+        with_ebb_step.validate(&ebb_catalog, &ebb_surveys).unwrap();
     }
 }

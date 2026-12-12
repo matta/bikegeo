@@ -20,8 +20,8 @@ use crate::build::{
 use crate::error::{AnalysisError, from_data_lookup};
 use crate::grip_oval::{FIT_OVAL_TOLERANCE, GripOval};
 use crate::scenario::{
-    DistinctPolicy, FitTargetSpec, ForkKind, GripOvalSpec, MetricAxis, OrderKey, PartSlot,
-    ResolvedFitTarget, RowStatus, Scenario, SortDirection, Vector2dMm,
+    DistinctPolicy, FitTargetSpec, GripOvalSpec, MetricAxis, OrderKey, PartSlot, ResolvedFitTarget,
+    RowStatus, Scenario, SortDirection, Vector2dMm,
 };
 
 /// Hard safety cap on enumerated candidate rear framesets (`frame x size x bb x cup x fork x wheels x post x saddle`).
@@ -527,24 +527,6 @@ pub fn solve(
 
     let pools = FilteredPools::from_catalog(catalog, scenario);
 
-    let has_suspension_fork = pools.forks.iter().any(|f| f.spec().travel().is_some());
-    if has_suspension_fork && scenario.settings.fork_sag_pct.is_none() {
-        return Err(AnalysisError::Validation(
-            "settings.fork_sag_pct is required when candidate forks include suspension forks"
-                .into(),
-        ));
-    }
-
-    let has_eccentric_bb = pools
-        .bottom_brackets
-        .iter()
-        .any(|bb| bb.spec().is_eccentric());
-    if has_eccentric_bb && scenario.settings.eccentric_bb_step_deg.is_none() {
-        return Err(AnalysisError::Validation(
-            "settings.eccentric_bb_step_deg is required when candidate bottom brackets include eccentric bottom brackets".into(),
-        ));
-    }
-
     let ebb_step = scenario
         .settings
         .eccentric_bb_step_deg
@@ -815,21 +797,9 @@ struct FilteredPools<'a> {
 
 impl<'a> FilteredPools<'a> {
     fn from_catalog(catalog: &'a Catalog, scenario: &Scenario) -> Self {
-        let slot_ok = |slot: PartSlot, id: &str, maker_kind: data::MakerKind| {
-            let filter_ok = scenario
-                .slot_filters
-                .get(&slot)
-                .is_none_or(|filter| filter.matches(id));
-            let maker_ok = scenario
-                .maker_kinds
-                .get(&slot)
-                .is_none_or(|&kind| kind == maker_kind);
-            filter_ok && maker_ok
-        };
-
         let mut frame_sizes = Vec::new();
         for frame in catalog.frames() {
-            if !slot_ok(PartSlot::Frame, &frame.id, frame.maker.kind()) {
+            if !scenario.matches_slot(PartSlot::Frame, &frame.id, frame.maker.kind()) {
                 continue;
             }
             for size in frame.sizes() {
@@ -846,59 +816,54 @@ impl<'a> FilteredPools<'a> {
         let bottom_brackets = catalog
             .bottom_brackets()
             .iter()
-            .filter(|bb| slot_ok(PartSlot::BottomBracket, &bb.id, bb.maker.kind()))
+            .filter(|bb| scenario.matches_slot(PartSlot::BottomBracket, &bb.id, bb.maker.kind()))
             .collect();
         let lower_cups = catalog
             .lower_cups()
             .iter()
-            .filter(|cup| slot_ok(PartSlot::LowerHeadsetCup, &cup.id, cup.maker.kind()))
+            .filter(|cup| {
+                scenario.matches_slot(PartSlot::LowerHeadsetCup, &cup.id, cup.maker.kind())
+            })
             .collect();
         let upper_headsets = catalog
             .upper_headsets()
             .iter()
-            .filter(|uh| slot_ok(PartSlot::UpperHeadset, &uh.id, uh.maker.kind()))
+            .filter(|uh| scenario.matches_slot(PartSlot::UpperHeadset, &uh.id, uh.maker.kind()))
             .collect();
         let forks = catalog
             .forks()
             .iter()
-            .filter(|fork| {
-                let kind_ok = match scenario.fork_kind {
-                    None => true,
-                    Some(ForkKind::Rigid) => fork.spec().travel().is_none(),
-                    Some(ForkKind::Suspension) => fork.spec().travel().is_some(),
-                };
-                kind_ok && slot_ok(PartSlot::Fork, &fork.id, fork.maker.kind())
-            })
+            .filter(|fork| scenario.matches_fork(fork))
             .collect();
         let rear_wheels = catalog
             .wheels()
             .iter()
-            .filter(|w| slot_ok(PartSlot::RearWheel, &w.id, w.maker.kind()))
+            .filter(|w| scenario.matches_slot(PartSlot::RearWheel, &w.id, w.maker.kind()))
             .collect();
         let front_wheels = catalog
             .wheels()
             .iter()
-            .filter(|w| slot_ok(PartSlot::FrontWheel, &w.id, w.maker.kind()))
+            .filter(|w| scenario.matches_slot(PartSlot::FrontWheel, &w.id, w.maker.kind()))
             .collect();
         let seatposts = catalog
             .seatposts()
             .iter()
-            .filter(|p| slot_ok(PartSlot::Seatpost, &p.id, p.maker.kind()))
+            .filter(|p| scenario.matches_slot(PartSlot::Seatpost, &p.id, p.maker.kind()))
             .collect();
         let saddles = catalog
             .saddles()
             .iter()
-            .filter(|s| slot_ok(PartSlot::Saddle, &s.id, s.maker.kind()))
+            .filter(|s| scenario.matches_slot(PartSlot::Saddle, &s.id, s.maker.kind()))
             .collect();
         let stems = catalog
             .stems()
             .iter()
-            .filter(|s| slot_ok(PartSlot::Stem, &s.id, s.maker.kind()))
+            .filter(|s| scenario.matches_slot(PartSlot::Stem, &s.id, s.maker.kind()))
             .collect();
         let handlebars = catalog
             .handlebars()
             .iter()
-            .filter(|h| slot_ok(PartSlot::Handlebar, &h.id, h.maker.kind()))
+            .filter(|h| scenario.matches_slot(PartSlot::Handlebar, &h.id, h.maker.kind()))
             .collect();
 
         Self {
