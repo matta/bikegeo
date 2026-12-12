@@ -112,3 +112,59 @@ func TestNewBuildRejectsContradictoryStates(t *testing.T) {
 		})
 	}
 }
+
+func TestNewSubmittedFitRejectsContradictoryStates(t *testing.T) {
+	validBRP := bounds.UnsafeDynamicPoint(-216, 714)
+	validGrip := bounds.UnsafeDynamicPoint(460, 740)
+	zeroVec := bounds.UnsafeDynamicVector(0, 0)
+	nonZeroMiss := bounds.UnsafeDynamicVector(-12, 0)
+	limits := []bounds.InputField{bounds.InputSaddleRailOffset}
+
+	for _, tc := range []struct {
+		name          string
+		status        SubmittedStatus
+		hasBRP        bool
+		brpTarget     pose.Point
+		brpReached    bool
+		brpMiss       pose.Vector
+		rearLimitedBy []bounds.InputField
+		hasGrip       bool
+		enteredGrip   pose.Point
+		gripTarget    pose.Point
+		gripReached   bool
+		gripR         float64
+		gripMiss      pose.Vector
+	}{
+		{"no active targets", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"non-finite BRP target", SubmittedReached, true, bounds.UnsafeDynamicPoint(math.NaN(), 714), true, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"non-finite BRP miss", SubmittedSaddleOffTarget, true, validBRP, false, bounds.UnsafeDynamicVector(math.Inf(1), 0), nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"negative GripR", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, -0.1, zeroVec},
+		{"NaN GripR", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, math.NaN(), zeroVec},
+		{"non-finite grip miss", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, 0.2, bounds.UnsafeDynamicVector(math.Inf(1), 0)},
+		{"gripReached true with GripR > 1", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, 1.5, zeroVec},
+		{"gripReached false with GripR <= 1", SubmittedHandsOutOfRange, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, false, 0.5, zeroVec},
+		{"SubmittedReached with unmet BRP", SubmittedReached, true, validBRP, false, nonZeroMiss, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"SubmittedReached with rear limits", SubmittedReached, true, validBRP, true, zeroVec, limits, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"SubmittedHandsOutOfRange without grip", SubmittedHandsOutOfRange, true, validBRP, true, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"SubmittedHandsOutOfRange with reached grip", SubmittedHandsOutOfRange, true, validBRP, true, zeroVec, nil, true, validGrip, validGrip, true, 0.5, zeroVec},
+		{"SubmittedHandsOutOfRange with unmet BRP", SubmittedHandsOutOfRange, true, validBRP, false, nonZeroMiss, nil, true, validGrip, validGrip, false, 1.5, zeroVec},
+		{"SubmittedRearLimit without rear limits", SubmittedRearLimit, true, validBRP, false, nonZeroMiss, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"SubmittedRearLimit with reached BRP", SubmittedRearLimit, true, validBRP, true, zeroVec, limits, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"SubmittedSaddleOffTarget with rear limits", SubmittedSaddleOffTarget, true, validBRP, false, nonZeroMiss, limits, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"SubmittedSaddleOffTarget with reached BRP", SubmittedSaddleOffTarget, true, validBRP, true, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"unknown SubmittedStatus", SubmittedStatus("bogus"), true, validBRP, true, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("newSubmittedFit(%s) did not panic", tc.name)
+				}
+			}()
+			_ = newSubmittedFit(
+				tc.status,
+				tc.hasBRP, tc.brpTarget, tc.brpReached, tc.brpMiss, tc.rearLimitedBy,
+				tc.hasGrip, tc.enteredGrip, tc.gripTarget, tc.gripReached, tc.gripR, tc.gripMiss,
+			)
+		})
+	}
+}

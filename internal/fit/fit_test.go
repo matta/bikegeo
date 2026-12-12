@@ -123,9 +123,9 @@ func newFixture(t *testing.T, maxSpacersMm float64) fixture {
 
 func TestGripOvalGeometryAndValidation(t *testing.T) {
 	oval := fit.DefaultGripOval()
-	if !oval.Valid() || oval.SemiMinorMm() != 10 || oval.SemiMajorMm() != 20 || oval.MajorAxisHeadingDeg() != 60 {
-		t.Fatalf("DefaultGripOval = (%v, %v, %v, valid=%v), want (10, 20, 60, true)",
-			oval.SemiMinorMm(), oval.SemiMajorMm(), oval.MajorAxisHeadingDeg(), oval.Valid())
+	if oval.SemiMinorMm() != 10 || oval.SemiMajorMm() != 20 || oval.MajorAxisHeadingDeg() != 60 {
+		t.Fatalf("DefaultGripOval = (%v, %v, %v), want (10, 20, 60)",
+			oval.SemiMinorMm(), oval.SemiMajorMm(), oval.MajorAxisHeadingDeg())
 	}
 
 	// Hand-calculated 60° major axis (cos=0.5, sin=√3/2) and -30° minor axis (cos=√3/2, sin=-0.5).
@@ -164,9 +164,6 @@ func TestGripOvalGeometryAndValidation(t *testing.T) {
 	}
 
 	var zeroOval fit.GripOval
-	if zeroOval.Valid() {
-		t.Error("zero GripOval Valid() = true, want false")
-	}
 	assertPanics(t, "zero GripOval NormalizedRadius", func() { _ = zeroOval.NormalizedRadius(center, center) })
 	assertPanics(t, "StaticWorld center in GripOval", func() { _ = oval.NormalizedRadius(statPt(0, 0), center) })
 }
@@ -185,8 +182,8 @@ func TestRearSetupCouplingAndInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FitRear reachable: %v", err)
 	}
-	if !reachedRear.Valid() || !reachedRear.HasBRPTarget() || len(reachedRear.LimitedBy()) != 0 {
-		t.Fatalf("reachedRear = valid %v, hasBRP %v, limited %v", reachedRear.Valid(), reachedRear.HasBRPTarget(), reachedRear.LimitedBy())
+	if len(reachedRear.LimitedBy()) != 0 {
+		t.Fatalf("reachedRear limited = %v, want empty", reachedRear.LimitedBy())
 	}
 	if got, ok := reachedRear.BRPTarget(); !ok || got != reachableBRP {
 		t.Errorf("BRPTarget = (%v, %v), want (%v, true)", got, ok, reachableBRP)
@@ -214,8 +211,8 @@ func TestRearSetupCouplingAndInvariants(t *testing.T) {
 
 	// FixedRear carries no BRP target or limits and leaves CoupledGripTarget unchanged.
 	fixed := fit.FixedRear(probeSeated)
-	if !fixed.Valid() || fixed.HasBRPTarget() || len(fixed.LimitedBy()) != 0 {
-		t.Fatalf("fixed = valid %v, hasBRP %v, limited %v", fixed.Valid(), fixed.HasBRPTarget(), fixed.LimitedBy())
+	if len(fixed.LimitedBy()) != 0 {
+		t.Fatalf("fixed limited = %v, want empty", fixed.LimitedBy())
 	}
 	if _, ok := fixed.BRPTarget(); ok {
 		t.Error("FixedRear BRPTarget ok = true, want false")
@@ -667,4 +664,182 @@ func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
 	assertPanics(t, "CompareBuilds(zero, reached)", func() { _ = fit.CompareBuilds(zero, reached) })
 	assertPanics(t, "CompareBuilds(reached, zero)", func() { _ = fit.CompareBuilds(reached, zero) })
 	assertPanics(t, "InsertRankedBuild(zero)", func() { _ = fit.InsertRankedBuild(nil, zero, 1) })
+}
+
+func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
+	fx := newFixture(t, 30)
+	oval := fit.DefaultGripOval()
+	stem, err := parts.NewStem(40, 70, 0)
+	if err != nil {
+		t.Fatalf("NewStem: %v", err)
+	}
+
+	// Build a reachable seated setup and a far-off manual setup.
+	probeSeated, err := fx.rear.Clamp(185, 5)
+	if err != nil {
+		t.Fatalf("Clamp probe: %v", err)
+	}
+	reachableBRP := probeSeated.DynamicSaddle().BRP.Origin()
+	probeBuild, err := probeSeated.AttachFront(10, stem, fx.handlebar)
+	if err != nil {
+		t.Fatalf("AttachFront probe: %v", err)
+	}
+	probePlacement := probeBuild.Place(bounds.Dynamic)
+	exactGrip := probePlacement.Handlebar.HandGrip.Origin()
+	farGrip := dynPt(exactGrip.X()+120, exactGrip.Y())
+
+	reachedRear, err := fit.FitRear(fx.rear, reachableBRP)
+	if err != nil {
+		t.Fatalf("FitRear reachable: %v", err)
+	}
+
+	// Fitted rear + reachable grip -> SubmittedReached.
+	subReached, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP, HandGrip: &exactGrip}, oval, &reachedRear)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted reached: %v", err)
+	}
+	if !subReached.Valid() || subReached.Status() != fit.SubmittedReached || !subReached.BRPReached() || !subReached.GripReached() {
+		t.Fatalf("subReached = valid %v status %q brpReached %v gripReached %v", subReached.Valid(), subReached.Status(), subReached.BRPReached(), subReached.GripReached())
+	}
+	if _, ok := subReached.BRPMiss(); ok {
+		t.Error("subReached.BRPMiss() ok = true, want false")
+	}
+	if _, ok := subReached.RearLimitedBy(); ok {
+		t.Error("subReached.RearLimitedBy() ok = true, want false")
+	}
+
+	// Fitted rear + BRP-only (HandGrip == nil) -> SubmittedReached with no grip fields.
+	brpOnlyReached, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP}, oval, &reachedRear)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted BRP-only reached: %v", err)
+	}
+	if brpOnlyReached.Status() != fit.SubmittedReached || !brpOnlyReached.BRPReached() || brpOnlyReached.GripReached() {
+		t.Fatalf("brpOnlyReached = status %q brpReached %v gripReached %v", brpOnlyReached.Status(), brpOnlyReached.BRPReached(), brpOnlyReached.GripReached())
+	}
+	if _, ok := brpOnlyReached.GripTarget(); ok {
+		t.Error("brpOnlyReached.GripTarget() ok = true, want false")
+	}
+
+	// Fitted rear + out-of-range grip -> SubmittedHandsOutOfRange.
+	subHands, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP, HandGrip: &farGrip}, oval, &reachedRear)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted hands_out_of_range: %v", err)
+	}
+	if subHands.Status() != fit.SubmittedHandsOutOfRange || !subHands.BRPReached() || subHands.GripReached() {
+		t.Fatalf("subHands = status %q brpReached %v gripReached %v", subHands.Status(), subHands.BRPReached(), subHands.GripReached())
+	}
+
+	// Unfitted rear against an unreachable rear_limit target -> SubmittedSaddleOffTarget (NO rear_limited_by).
+	unreachableBRP := dynPt(reachableBRP.X()-50, reachableBRP.Y())
+	limitedRear, err := fit.FitRear(fx.rear, unreachableBRP)
+	if err != nil {
+		t.Fatalf("FitRear limited: %v", err)
+	}
+	unfittedOff, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &unreachableBRP, HandGrip: &exactGrip}, oval, &limitedRear)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted unfitted on rear_limit: %v", err)
+	}
+	if unfittedOff.Status() != fit.SubmittedSaddleOffTarget || unfittedOff.BRPReached() {
+		t.Fatalf("unfittedOff = status %q brpReached %v, want saddle_off_target / false", unfittedOff.Status(), unfittedOff.BRPReached())
+	}
+	if _, ok := unfittedOff.RearLimitedBy(); ok {
+		t.Error("unfittedOff.RearLimitedBy() ok = true, want false (must not report counterfactual rear limits)")
+	}
+	if miss, ok := unfittedOff.BRPMiss(); !ok || miss.Norm() < 40 {
+		t.Errorf("unfittedOff.BRPMiss() = (%v, %v), want ~50 mm miss", miss, ok)
+	}
+
+	// Fitted rear at the stop -> SubmittedRearLimit with defensive copy of RearLimitedBy.
+	stopBuild, err := limitedRear.Seated().AttachFront(10, stem, fx.handlebar)
+	if err != nil {
+		t.Fatalf("AttachFront stop: %v", err)
+	}
+	subLimited, err := fit.EvaluateSubmitted(stopBuild, assembly.FitTarget{BRP: &unreachableBRP, HandGrip: &exactGrip}, oval, &limitedRear)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted rear_limit: %v", err)
+	}
+	if subLimited.Status() != fit.SubmittedRearLimit || subLimited.BRPReached() {
+		t.Fatalf("subLimited = status %q brpReached %v, want rear_limit / false", subLimited.Status(), subLimited.BRPReached())
+	}
+	lim, ok := subLimited.RearLimitedBy()
+	if !ok || len(lim) == 0 {
+		t.Fatalf("subLimited.RearLimitedBy() = (%v, %v), want non-empty", lim, ok)
+	}
+	origLim := lim[0]
+	lim[0] = bounds.InputStemSpacers
+	if limAgain, _ := subLimited.RearLimitedBy(); limAgain[0] != origLim {
+		t.Errorf("mutating RearLimitedBy() mutated SubmittedFit: got %v, want %v", limAgain[0], origLim)
+	}
+	if entered, ok := subLimited.EnteredGripTarget(); !ok || entered != exactGrip {
+		t.Errorf("subLimited.EnteredGripTarget() = (%v, %v), want (%v, true)", entered, ok, exactGrip)
+	}
+
+	// Fitted rear at the stop with BRP-only (HandGrip == nil) -> SubmittedRearLimit.
+	brpOnlyLimited, err := fit.EvaluateSubmitted(stopBuild, assembly.FitTarget{BRP: &unreachableBRP}, oval, &limitedRear)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted BRP-only rear_limit: %v", err)
+	}
+	if brpOnlyLimited.Status() != fit.SubmittedRearLimit || brpOnlyLimited.BRPReached() {
+		t.Fatalf("brpOnlyLimited = status %q brpReached %v, want rear_limit / false", brpOnlyLimited.Status(), brpOnlyLimited.BRPReached())
+	}
+	if _, ok := brpOnlyLimited.GripTarget(); ok {
+		t.Error("brpOnlyLimited.GripTarget() ok = true, want false")
+	}
+
+	// Grip-only (BRP == nil) evaluates directly without fittedRear.
+	gripOnly, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{HandGrip: &exactGrip}, oval, nil)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted grip-only: %v", err)
+	}
+	if gripOnly.Status() != fit.SubmittedReached || gripOnly.BRPReached() || !gripOnly.GripReached() {
+		t.Fatalf("gripOnly = status %q brpReached %v gripReached %v", gripOnly.Status(), gripOnly.BRPReached(), gripOnly.GripReached())
+	}
+	if _, ok := gripOnly.BRPTarget(); ok {
+		t.Error("gripOnly.BRPTarget() ok = true, want false")
+	}
+
+	// Non-finite grip target returns InputFitTargetGrip; nil build, zero-value, and mismatched inputs guard properly.
+	nanGrip := dynPt(math.NaN(), 740)
+	var inputErr *bounds.InputError
+	if _, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{HandGrip: &nanGrip}, oval, nil); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
+		t.Errorf("EvaluateSubmitted NaN grip err = %v, want InputFitTargetGrip", err)
+	}
+	if _, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{}, oval, nil); err == nil {
+		t.Error("EvaluateSubmitted with no targets succeeded, want error")
+	}
+	assertPanics(t, "EvaluateSubmitted nil build", func() {
+		_, _ = fit.EvaluateSubmitted(nil, assembly.FitTarget{HandGrip: &exactGrip}, oval, nil)
+	})
+	assertPanics(t, "EvaluateSubmitted BRP without fittedRear", func() {
+		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP}, oval, nil)
+	})
+	assertPanics(t, "EvaluateSubmitted fittedRear without BRP", func() {
+		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{HandGrip: &exactGrip}, oval, &reachedRear)
+	})
+	assertPanics(t, "EvaluateSubmitted mismatched fittedRear BRP", func() {
+		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &unreachableBRP}, oval, &reachedRear)
+	})
+	otherFx := newFixture(t, 20)
+	otherRear, err := fit.FitRear(otherFx.rear, reachableBRP)
+	if err != nil {
+		t.Fatalf("FitRear otherFx: %v", err)
+	}
+	assertPanics(t, "EvaluateSubmitted mismatched fittedRear hardware", func() {
+		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP}, oval, &otherRear)
+	})
+
+	var zeroSub fit.SubmittedFit
+	if zeroSub.Valid() {
+		t.Error("zero SubmittedFit.Valid() = true, want false")
+	}
+	assertPanics(t, "zero SubmittedFit.Status", func() { _ = zeroSub.Status() })
+	assertPanics(t, "zero SubmittedFit.BRPTarget", func() { _, _ = zeroSub.BRPTarget() })
+	assertPanics(t, "zero SubmittedFit.BRPReached", func() { _ = zeroSub.BRPReached() })
+	assertPanics(t, "zero SubmittedFit.BRPMiss", func() { _, _ = zeroSub.BRPMiss() })
+	assertPanics(t, "zero SubmittedFit.RearLimitedBy", func() { _, _ = zeroSub.RearLimitedBy() })
+	assertPanics(t, "zero SubmittedFit.EnteredGripTarget", func() { _, _ = zeroSub.EnteredGripTarget() })
+	assertPanics(t, "zero SubmittedFit.GripTarget", func() { _, _ = zeroSub.GripTarget() })
+	assertPanics(t, "zero SubmittedFit.GripReached", func() { _ = zeroSub.GripReached() })
+	assertPanics(t, "zero SubmittedFit.GripR", func() { _, _ = zeroSub.GripR() })
+	assertPanics(t, "zero SubmittedFit.GripMiss", func() { _, _ = zeroSub.GripMiss() })
 }

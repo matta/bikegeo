@@ -622,13 +622,17 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 	customWheels := assembly.WheelSetup{RadiusMm: 340.0}
 	parsed.Params.WheelRadiusMm = customWheels.RadiusMm
 
-	bike := mustPlace(t, parsed)
+	res, err := parsed.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	bike := res.Placement
 	basis, err := parsed.BasisFrameset()
 	if err != nil {
 		t.Fatalf("BasisFrameset: %v", err)
 	}
 
-	view := buildBikeView(parsed, bike, basis)
+	view := buildBikeView(parsed, res, basis)
 
 	if view.WheelRadiusMm != customWheels.RadiusMm {
 		t.Errorf("view.WheelRadiusMm = %.1f, want placed radius %.1f (not catalog %.1f)", view.WheelRadiusMm, customWheels.RadiusMm, catalog.WheelRadiusMm)
@@ -1440,12 +1444,15 @@ func TestBikeWorkbenchDefaultViewKeepsWholeBikeDrawing(t *testing.T) {
 
 	// The whole-bike frame and drawing sizes are unchanged by the view work.
 	parsed := query.DefaultBike()
-	bike := mustPlace(t, parsed)
+	res, err := parsed.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
 	basis, err := parsed.BasisFrameset()
 	if err != nil {
 		t.Fatalf("BasisFrameset: %v", err)
 	}
-	view := buildBikeView(parsed, bike, basis)
+	view := buildBikeView(parsed, res, basis)
 	if view.DrawScale != 1 {
 		t.Errorf("whole-bike DrawScale = %v, want exactly 1", view.DrawScale)
 	}
@@ -3663,6 +3670,27 @@ func TestFitStatusPresentationPanicsOnInvalidStatus(t *testing.T) {
 				}
 			}()
 			_ = fitStatusDefinition(bad, "in", "out")
+		}()
+	}
+	for _, s := range []fit.SubmittedStatus{
+		fit.SubmittedReached,
+		fit.SubmittedHandsOutOfRange,
+		fit.SubmittedRearLimit,
+		fit.SubmittedSaddleOffTarget,
+	} {
+		class, label := submittedFitStatusPresentation(s)
+		if class == "" || label == "" {
+			t.Errorf("submittedFitStatusPresentation(%q) = (%q, %q), want non-empty", s, class, label)
+		}
+	}
+	for _, bad := range []fit.SubmittedStatus{"", fit.SubmittedStatus("bogus")} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("submittedFitStatusPresentation(%q) did not panic", bad)
+				}
+			}()
+			_, _ = submittedFitStatusPresentation(bad)
 		}()
 	}
 }

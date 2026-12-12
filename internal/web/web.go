@@ -153,11 +153,20 @@ type bikeView struct {
 
 // bikeFittingView is the fitting summary for a submitted build and its targets.
 type bikeFittingView struct {
+	Submitted       *submittedFitView   // non-nil whenever any target is set
 	Saddle          *saddleFittingView  // nil unless a BRP target is set
 	Cockpit         *cockpitFittingView // nil unless a HandGrip target is set
 	Builds          *buildRankingView   // nil unless a HandGrip target is set
 	ApplyURL        string              // the saddle-fitted build, with the submitted cockpit and targets kept
 	FittedRailPitch string              // shown when the fitted pitch differs from the submitted pitch
+}
+
+type submittedFitView struct {
+	Status      fit.SubmittedStatus
+	StatusClass string
+	StatusLabel string
+	HasGrip     bool
+	GripR       float64
 }
 
 type fitStatusLegendItem struct {
@@ -205,6 +214,7 @@ type saddleFittingView struct {
 
 type cockpitFittingView struct {
 	TargetX, TargetY, MissX, MissY, MissMm float64 // entered target; miss: coupled target − the submitted build's HandGrip
+	GripR                                  float64 // submitted build's normalized radius on the active GripOval
 	ShiftNote                              string  // how the target moved with the submitted build's saddle; "" when it did not
 	FittedTargetX, FittedTargetY           float64 // target coupled to the fitted saddle (or entered target when BRP is off)
 }
@@ -229,6 +239,22 @@ func buildPartsText(allForks bool) string {
 		return "fork, stem, and spacer"
 	}
 	return "stem and spacer"
+}
+
+// submittedFitStatusPresentation returns the CSS class suffix and label for a
+// submitted build's evaluated fit status. Panics on an unknown SubmittedStatus.
+func submittedFitStatusPresentation(s fit.SubmittedStatus) (class, label string) {
+	switch s {
+	case fit.SubmittedReached:
+		return "reached", "Reached"
+	case fit.SubmittedHandsOutOfRange:
+		return "hands-out-of-range", "Hands out of range"
+	case fit.SubmittedRearLimit:
+		return "rear-limit", "Rear limit"
+	case fit.SubmittedSaddleOffTarget:
+		return "saddle-off-target", "Saddle off target"
+	}
+	panic(fmt.Sprintf("web: invalid fit.SubmittedStatus %q", s))
 }
 
 // fitStatusPresentation returns the CSS class suffix and label of a physical
@@ -406,10 +432,11 @@ func saddleRailWarning(rail bounds.BoundStatus) string {
 // buildBikeView renders the placed bike for the parsed query.
 func buildBikeView(
 	parsed query.Bike,
-	bike assembly.Placement,
+	res query.BikeResult,
 	basis assembly.FramesetPlacement,
 ) bikeView {
-	diagram := buildBikeDiagram(parsed, bike)
+	bike := res.Placement
+	diagram := buildBikeDiagram(parsed, res)
 	placed := bike.Frameset
 
 	v := controlsView(parsed, formFromBike(parsed), selectedIDs{

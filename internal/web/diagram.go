@@ -373,11 +373,6 @@ const (
 	// ("RailPivot") beside a point on the edge of the framing.
 	closeUpPadXPx = 150.0
 	closeUpPadYPx = 40.0
-	// fitOvalTol matches fit's round-off tolerance on the HandGrip oval edge.
-	fitOvalTol = 1e-9
-	// brpExactTolMm allows sub-micrometer round-off when a fitted saddle's URL
-	// settings are re-parsed and placed.
-	brpExactTolMm = 1e-6
 	// missLineMinMm omits near-zero miss connectors when placed == target.
 	missLineMinMm = 0.1
 
@@ -442,13 +437,6 @@ func gripTargetFramingPts(target pose.Point) []svgPoint {
 	return pts
 }
 
-// coupledGripTarget returns the HandGrip target the placed bike is judged
-// against: the entered target moved with that bike's own saddle BRP (see
-// assembly.FitTarget.CoupledHandGrip). It is false without a grip target.
-func coupledGripTarget(parsed query.Bike, bike assembly.Placement) (pose.Point, bool) {
-	return parsed.FitTarget().CoupledHandGrip(bike.Saddle.BRP.Origin())
-}
-
 // gripShiftNote describes, in plain English, how far the coupled HandGrip
 // target moved from the entered one, or "" when the move is negligible.
 func gripShiftNote(entered, coupled pose.Point) string {
@@ -459,25 +447,27 @@ func gripShiftNote(entered, coupled pose.Point) string {
 	return fmt.Sprintf("moved with the saddle by (%+.1f, %+.1f) mm from the entered target (%.1f, %.1f)", shift.X(), shift.Y(), entered.X(), entered.Y())
 }
 
-func gripTooltip(parsed query.Bike, coupled pose.Point, status string, gripR float64, miss pose.Vector) string {
+func gripTooltip(entered, coupled pose.Point, status string, gripR float64, miss pose.Vector) string {
 	tip := fmt.Sprintf("Target HandGrip (%.1f, %.1f) mm — %s (R = %.2f, miss %+.1f, %+.1f mm)", coupled.X(), coupled.Y(), status, gripR, cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05))
-	if note := gripShiftNote(*parsed.GripTarget, coupled); note != "" {
+	if note := gripShiftNote(entered, coupled); note != "" {
 		tip += "; " + note
 	}
 	return tip
 }
 
-func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramView) []svgFitTarget {
+func buildFitTargets(res query.BikeResult, view diagramView) []svgFitTarget {
+	if res.Fit == nil {
+		return nil
+	}
+	bike := res.Placement
 	var targets []svgFitTarget
-	if parsed.BrpTarget != nil {
-		target := *parsed.BrpTarget
+	if target, ok := res.Fit.BRPTarget(); ok {
 		tSVG := toSVG(target)
 		placed := bike.Saddle.BRP.Origin()
 		placedSVG := toSVG(placed)
 		miss := placed.OffsetTo(target)
-		pass := placed.DistanceTo(target) <= brpExactTolMm
 		status := "fail"
-		if pass {
+		if res.Fit.BRPReached() {
 			status = "pass"
 		}
 		targets = append(targets, svgFitTarget{
@@ -497,16 +487,16 @@ func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramVie
 			LabelDy:   labelBaselineDy,
 		})
 	}
-	if target, ok := coupledGripTarget(parsed, bike); ok {
+	if target, ok := res.Fit.GripTarget(); ok {
+		entered, _ := res.Fit.EnteredGripTarget()
 		tSVG := toSVG(target)
 		placed := bike.Handlebar.HandGrip.Origin()
 		placedSVG := toSVG(placed)
-		miss := placed.OffsetTo(target)
+		miss, _ := res.Fit.GripMiss()
+		gripR, _ := res.Fit.GripR()
 		oval := fit.DefaultGripOval()
-		gripR := oval.NormalizedRadius(target, placed)
-		pass := gripR <= fit.MaxNormalizedRadius+fitOvalTol
 		status := "fail"
-		if pass {
+		if res.Fit.GripReached() {
 			status = "pass"
 		}
 		targets = append(targets, svgFitTarget{
@@ -522,7 +512,7 @@ func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramVie
 			ZoneRx:        oval.SemiMajorMm(),
 			ZoneRy:        oval.SemiMinorMm(),
 			ZoneTransform: fmt.Sprintf("translate(%.2f %.2f) rotate(%.2f)", tSVG.X, tSVG.Y, -float64(oval.MajorAxisHeadingDeg())),
-			Tooltip:       gripTooltip(parsed, target, status, gripR, miss),
+			Tooltip:       gripTooltip(entered, target, status, gripR, miss),
 			ShowLabel:     view == diagramViewBike || view == diagramViewStem,
 			LabelX:        tSVG.X,
 			LabelY:        tSVG.Y,
@@ -886,7 +876,8 @@ func placeDiagramLabels(
 	}
 }
 
-func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
+func buildBikeDiagram(parsed query.Bike, res query.BikeResult) bikeDiagram {
+	bike := res.Placement
 	view := diagramView(parsed.View)
 	placed := bike.Frameset
 	seatpost := bike.Seatpost
@@ -913,11 +904,13 @@ func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
 		toSVG(stem.BarClamp.Origin()),
 		toSVG(handlebar.HandGrip.Origin()),
 	}
-	if parsed.BrpTarget != nil {
-		pts = append(pts, brpTargetFramingPts(*parsed.BrpTarget)...)
-	}
-	if target, ok := coupledGripTarget(parsed, bike); ok {
-		pts = append(pts, gripTargetFramingPts(target)...)
+	if res.Fit != nil {
+		if target, ok := res.Fit.BRPTarget(); ok {
+			pts = append(pts, brpTargetFramingPts(target)...)
+		}
+		if target, ok := res.Fit.GripTarget(); ok {
+			pts = append(pts, gripTargetFramingPts(target)...)
+		}
 	}
 	wholeBox := computeViewBoxFromPoints(pts, 95.0, 95.0, 95.0, 100.0)
 
@@ -939,8 +932,10 @@ func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
 			saddle.RailCenter.Origin(), saddle.BRP.Origin(), saddle.SitBones.Origin(),
 		}
 		framingOutlines = seatParts
-		if parsed.BrpTarget != nil {
-			extraFramingPts = brpTargetFramingPts(*parsed.BrpTarget)
+		if res.Fit != nil {
+			if target, ok := res.Fit.BRPTarget(); ok {
+				extraFramingPts = brpTargetFramingPts(target)
+			}
 		}
 	case diagramViewStem:
 		// Every headset, stem, and handlebar pose above HeadTubeTop, not the
@@ -951,8 +946,10 @@ func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
 			handlebar.BarCenter.Origin(), handlebar.HandGrip.Origin(),
 		}
 		framingOutlines = stemParts
-		if target, ok := coupledGripTarget(parsed, bike); ok {
-			extraFramingPts = gripTargetFramingPts(target)
+		if res.Fit != nil {
+			if target, ok := res.Fit.GripTarget(); ok {
+				extraFramingPts = gripTargetFramingPts(target)
+			}
 		}
 	}
 	viewBox := wholeBox
@@ -1001,7 +998,7 @@ func buildBikeDiagram(parsed query.Bike, bike assembly.Placement) bikeDiagram {
 	}
 
 	unitsPerPx := viewBox.W / nominalDiagramWidthPx
-	targets := buildFitTargets(parsed, bike, view)
+	targets := buildFitTargets(res, view)
 	landmarks := make([]svgLandmark, 0, len(landmarkSpecs))
 	var labelItems []labelPlaceItem
 

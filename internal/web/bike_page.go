@@ -376,7 +376,7 @@ func handleBikeWorkbench(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	view := buildBikeView(parsed, result.Placement, basis)
+	view := buildBikeView(parsed, result, basis)
 	if parsed.BrpTarget != nil || parsed.GripTarget != nil {
 		view.Fitting, err = buildFittingView(parsed, result)
 		if err != nil {
@@ -487,6 +487,17 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 	if levelPitch != bike.Settings.RailPitchDeg {
 		fv.FittedRailPitch = query.FormatFloat(float64(levelPitch))
 	}
+	if res.Fit != nil {
+		statusClass, statusLabel := submittedFitStatusPresentation(res.Fit.Status())
+		gripR, hasGrip := res.Fit.GripR()
+		fv.Submitted = &submittedFitView{
+			Status:      res.Fit.Status(),
+			StatusClass: statusClass,
+			StatusLabel: statusLabel,
+			HasGrip:     hasGrip,
+			GripR:       gripR,
+		}
+	}
 	if res.SaddleFit != nil {
 		fitPlacement := res.SaddleFit.Placement()
 		fitted := fitPlacement.Settings
@@ -506,22 +517,24 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 		}
 		fv.ApplyURL = parsed.WithPlacement(fitPlacement).URL()
 	}
-	if grip := parsed.GripTarget; grip != nil {
-		target := parsed.FitTarget()
-		// The submitted build is judged against the target coupled to its own saddle.
-		coupled, _ := target.CoupledHandGrip(bike.Saddle.BRP.Origin())
-		miss := bike.Handlebar.HandGrip.Origin().OffsetTo(coupled)
-		// Ranked cockpit builds aim at the target coupled to the fitted saddle
-		// (or the entered target unchanged when BRP fitting is off).
-		fittedTarget := *grip
-		if res.SaddleFit != nil {
-			fittedTarget, _ = target.CoupledHandGrip(res.SaddleFit.Placement().Saddle.BRP.Origin())
-		}
-		fv.Cockpit = &cockpitFittingView{
-			TargetX: grip.X(), TargetY: grip.Y(),
-			ShiftNote:     gripShiftNote(*grip, coupled),
-			FittedTargetX: fittedTarget.X(), FittedTargetY: fittedTarget.Y(),
-			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
+	if res.Fit != nil {
+		if entered, ok := res.Fit.EnteredGripTarget(); ok {
+			coupled, _ := res.Fit.GripTarget()
+			miss, _ := res.Fit.GripMiss()
+			gripR, _ := res.Fit.GripR()
+			// Ranked cockpit builds aim at the target coupled to the fitted saddle
+			// (or the entered target unchanged when BRP fitting is off).
+			fittedTarget := entered
+			if res.SaddleFit != nil {
+				fittedTarget, _ = parsed.FitTarget().CoupledHandGrip(res.SaddleFit.Placement().Saddle.BRP.Origin())
+			}
+			fv.Cockpit = &cockpitFittingView{
+				TargetX: entered.X(), TargetY: entered.Y(),
+				GripR:         gripR,
+				ShiftNote:     gripShiftNote(entered, coupled),
+				FittedTargetX: fittedTarget.X(), FittedTargetY: fittedTarget.Y(),
+				MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
+			}
 		}
 	}
 	if res.Builds != nil {

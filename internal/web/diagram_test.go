@@ -209,7 +209,7 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
-	gripTarget, ok := coupledGripTarget(def, result.Placement)
+	gripTarget, ok := result.Fit.GripTarget()
 	if !ok {
 		t.Fatal("default bike has no grip target")
 	}
@@ -626,5 +626,70 @@ func TestProjectPlacedNodesIsolatedRailClampAndSaddleAtNonZeroPitch(t *testing.T
 		!near(seg.X2, wantBrp.X, 1e-9) || !near(seg.Y2, wantBrp.Y, 1e-9) {
 		t.Errorf("saddle-profile segment = %+v, want (%v,%v) -> (%v,%v) illustrative=true",
 			seg, wantSit.X, wantSit.Y, wantBrp.X, wantBrp.Y)
+	}
+}
+
+func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.T) {
+	// Place a bike at its rearward rail stop, then set Target BRP 5e-7 mm
+	// further rearward (inside (1e-9, 1e-6] mm). The evaluated outcome is
+	// rear_limit, so the SVG Target BRP must render as "fail" (never green
+	// "pass" from a local 1e-6 mm re-derivation) and the page must surface the
+	// submitted-build status badge and Oval R.
+	seed := mustBike(t, "frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&brp=off&grip=off")
+	insBounds, railBounds, err := seed.RearBounds()
+	if err != nil {
+		t.Fatalf("RearBounds: %v", err)
+	}
+	atStopPath := fmt.Sprintf(
+		"frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp=off&grip=off",
+		query.FormatFloat(insBounds.Midpoint()),
+		query.FormatFloat(railBounds.Max()),
+	)
+	stopPlacement := mustPlace(t, mustBike(t, atStopPath))
+	stopBRP := stopPlacement.Saddle.BRP.Origin()
+	stopGrip := stopPlacement.Handlebar.HandGrip.Origin()
+
+	const tinyExceedMm = 5e-7
+	reqPath := fmt.Sprintf(
+		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip_x=%s&grip_y=%s",
+		query.FormatFloat(insBounds.Midpoint()),
+		query.FormatFloat(railBounds.Max()),
+		stopBRP.X()-tinyExceedMm,
+		stopBRP.Y(),
+		query.FormatFloat(stopGrip.X()),
+		query.FormatFloat(stopGrip.Y()),
+	)
+	doc := loadBikeDoc(t, reqPath)
+
+	if status, _ := doc.Find(`[data-target="brp"]`).Attr("data-target-status"); status != "fail" {
+		t.Errorf("sub-micron rear_limit [data-target='brp'] data-target-status = %q, want fail", status)
+	}
+	if status, _ := doc.Find(`[data-target="grip"]`).Attr("data-target-status"); status != "pass" {
+		t.Errorf("coincident [data-target='grip'] data-target-status = %q, want pass", status)
+	}
+	if status, _ := doc.Find(`[data-submitted-fit-status]`).Attr("data-submitted-fit-status"); status != string(fit.SubmittedRearLimit) {
+		t.Errorf("[data-submitted-fit-status] = %q, want %q", status, fit.SubmittedRearLimit)
+	}
+	if got := strings.TrimSpace(doc.Find(`[data-metric="submitted-grip-r"]`).Text()); got != "0.00" {
+		t.Errorf("[data-metric='submitted-grip-r'] = %q, want 0.00", got)
+	}
+	if got := strings.TrimSpace(doc.Find(`[data-metric="fit-grip-r"]`).Text()); got != "0.00" {
+		t.Errorf("[data-metric='fit-grip-r'] = %q, want 0.00", got)
+	}
+
+	// BRP-only mode omits Oval R while still surfacing the submitted-build status badge.
+	brpOnlyPath := fmt.Sprintf(
+		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip=off",
+		query.FormatFloat(insBounds.Midpoint()),
+		query.FormatFloat(railBounds.Max()),
+		stopBRP.X()-tinyExceedMm,
+		stopBRP.Y(),
+	)
+	brpOnlyDoc := loadBikeDoc(t, brpOnlyPath)
+	if status, _ := brpOnlyDoc.Find(`[data-submitted-fit-status]`).Attr("data-submitted-fit-status"); status != string(fit.SubmittedRearLimit) {
+		t.Errorf("brp-only [data-submitted-fit-status] = %q, want %q", status, fit.SubmittedRearLimit)
+	}
+	if brpOnlyDoc.Find(`[data-metric="submitted-grip-r"]`).Length() != 0 {
+		t.Error("brp-only mode unexpectedly rendered [data-metric='submitted-grip-r']")
 	}
 }

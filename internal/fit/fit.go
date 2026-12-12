@@ -92,11 +92,6 @@ func (o GripOval) requireValid() {
 	}
 }
 
-// Valid reports whether o was constructed via NewGripOval or DefaultGripOval.
-func (o GripOval) Valid() bool {
-	return o.valid
-}
-
 // SemiMinorMm returns the oval's minor semi-axis length in millimeters.
 func (o GripOval) SemiMinorMm() float64 {
 	o.requireValid()
@@ -209,24 +204,14 @@ func (r RearSetup) requireValid() {
 	}
 }
 
-// Valid reports whether r was constructed via FitRear or FixedRear.
-func (r RearSetup) Valid() bool {
-	return r.seated != nil
-}
-
 // Seated returns r's clamped SeatedFrameset.
 func (r RearSetup) Seated() *assembly.SeatedFrameset {
 	r.requireValid()
 	return r.seated
 }
 
-// HasBRPTarget reports whether r was fitted against a BRP target.
-func (r RearSetup) HasBRPTarget() bool {
-	r.requireValid()
-	return r.hasBRP
-}
-
-// BRPTarget returns r's requested BRP target and true when HasBRPTarget is true.
+// BRPTarget returns r's requested BRP target and true when r was fitted
+// against a BRP target.
 func (r RearSetup) BRPTarget() (pose.Point, bool) {
 	r.requireValid()
 	if !r.hasBRP {
@@ -235,7 +220,8 @@ func (r RearSetup) BRPTarget() (pose.Point, bool) {
 	return r.brpTarget, true
 }
 
-// BRPMiss returns BRPTarget − placed BRP and true when HasBRPTarget is true.
+// BRPMiss returns BRPTarget − placed BRP and true when r was fitted against a
+// BRP target.
 func (r RearSetup) BRPMiss() (pose.Vector, bool) {
 	r.requireValid()
 	if !r.hasBRP {
@@ -253,8 +239,8 @@ func (r RearSetup) LimitedBy() []bounds.InputField {
 
 // CoupledGripTarget returns the effective HandGrip target in DynamicWorld for
 // r's placed saddle: shifted by the saddle's displacement from BRPTarget when
-// HasBRPTarget is true, or enteredGrip unchanged otherwise. Panics if
-// enteredGrip is not in DynamicWorld.
+// r was fitted against a BRP target, or enteredGrip unchanged otherwise.
+// Panics if enteredGrip is not in DynamicWorld.
 func (r RearSetup) CoupledGripTarget(enteredGrip pose.Point) pose.Point {
 	r.requireValid()
 	placedBRP := r.seated.DynamicSaddle().BRP.Origin()

@@ -15,6 +15,72 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
+// BikeFit wraps a fit.SubmittedFit with status-tagged, null-free snake_case
+// JSON serialization for bikegeo bike output.
+type BikeFit struct {
+	fit.SubmittedFit
+}
+
+type bikeFitJSON struct {
+	Status        fit.SubmittedStatus `json:"status"`
+	BRPTarget     *pointJSON          `json:"brp_target,omitempty"`
+	BRPMiss       *pointJSON          `json:"brp_miss,omitempty"`
+	RearLimitedBy []bounds.InputField `json:"rear_limited_by,omitempty"`
+	GripTarget    *pointJSON          `json:"grip_target,omitempty"`
+	GripR         *float64            `json:"grip_r,omitempty"`
+	GripMiss      *pointJSON          `json:"grip_miss,omitempty"`
+}
+
+// MarshalJSON serializes f as a status-tagged, null-free object carrying only
+// the fields valid for its status and active targets.
+func (f BikeFit) MarshalJSON() ([]byte, error) {
+	if !f.Valid() {
+		return nil, errors.New("query: uninitialized zero-value fit.SubmittedFit")
+	}
+	status := f.Status()
+	out := bikeFitJSON{Status: status}
+	brpTarget, hasBRP := f.BRPTarget()
+	if hasBRP {
+		pt := marshalPoint(brpTarget)
+		out.BRPTarget = &pt
+	}
+	gripTarget, hasGrip := f.GripTarget()
+	if hasGrip {
+		gt := marshalPoint(gripTarget)
+		gripMiss, _ := f.GripMiss()
+		gm := marshalVector(gripMiss)
+		gripR, _ := f.GripR()
+		gr := normalizeZero(gripR)
+		out.GripTarget = &gt
+		out.GripR = &gr
+		out.GripMiss = &gm
+	}
+	switch status {
+	case fit.SubmittedReached, fit.SubmittedHandsOutOfRange:
+		return json.Marshal(out)
+	case fit.SubmittedRearLimit:
+		brpMiss, hasMiss := f.BRPMiss()
+		rearLimitedBy, hasLimits := f.RearLimitedBy()
+		if !hasBRP || !hasMiss || !hasLimits || len(rearLimitedBy) == 0 {
+			return nil, errors.New("query: rear_limit BikeFit requires brp_target, brp_miss, and non-empty rear_limited_by")
+		}
+		bm := marshalVector(brpMiss)
+		out.BRPMiss = &bm
+		out.RearLimitedBy = rearLimitedBy
+		return json.Marshal(out)
+	case fit.SubmittedSaddleOffTarget:
+		brpMiss, hasMiss := f.BRPMiss()
+		if !hasBRP || !hasMiss {
+			return nil, errors.New("query: saddle_off_target BikeFit requires brp_target and brp_miss")
+		}
+		bm := marshalVector(brpMiss)
+		out.BRPMiss = &bm
+		return json.Marshal(out)
+	default:
+		return nil, fmt.Errorf("query: unknown BikeFit status %q", status)
+	}
+}
+
 // SaddleFit reports the continuous 2-DoF rear saddle fit outcome on the
 // selected seatpost when a BRP target is active. It is a sealed concrete value
 // that serializes as a status-tagged JSON object ("reached" or "rear_limit")
@@ -87,6 +153,7 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 		PostID         string            `json:"post_id"`
 		AllForkOptions bool              `json:"all_fork_options"`
 		Placement      placementJSON     `json:"placement"`
+		Fit            *BikeFit          `json:"fit,omitempty"`
 		SaddleFit      *SaddleFit        `json:"saddle_fit,omitempty"`
 		Builds         *BikeBuildRanking `json:"builds,omitempty"`
 	}{
@@ -96,6 +163,7 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 		PostID:         r.PostID,
 		AllForkOptions: r.AllForkOptions,
 		Placement:      placement,
+		Fit:            r.Fit,
 		SaddleFit:      r.SaddleFit,
 		Builds:         r.Builds,
 	})
@@ -149,7 +217,12 @@ func (s SaddleFit) MarshalJSON() ([]byte, error) {
 	}
 }
 
-func newSaddleFit(brpTarget pose.Point, placement assembly.Placement, limitedBy []bounds.InputField) *SaddleFit {
+func newSaddleFit(rear fit.RearSetup, placement assembly.Placement) *SaddleFit {
+	brpTarget, ok := rear.BRPTarget()
+	if !ok {
+		panic("query: newSaddleFit requires a RearSetup with an active BRP target")
+	}
+	limitedBy := rear.LimitedBy()
 	if len(limitedBy) == 0 {
 		return &SaddleFit{
 			status:    fit.StatusReached,
@@ -158,11 +231,12 @@ func newSaddleFit(brpTarget pose.Point, placement assembly.Placement, limitedBy 
 			valid:     true,
 		}
 	}
+	miss, _ := rear.BRPMiss()
 	return &SaddleFit{
 		status:    fit.StatusRearLimit,
 		target:    brpTarget,
-		miss:      brpTarget.Sub(placement.Saddle.BRP.Origin()),
-		limitedBy: slices.Clone(limitedBy),
+		miss:      miss,
+		limitedBy: limitedBy,
 		placement: placement,
 		valid:     true,
 	}

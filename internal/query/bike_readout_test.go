@@ -2,6 +2,7 @@ package query
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/url"
 	"strings"
@@ -323,6 +324,51 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 		}
 	})
 
+	t.Run("bike fit exact grip zero", func(t *testing.T) {
+		seed, err := ParseBike(url.Values{
+			"frame": {"surly-krampus"},
+			"size":  {"L"},
+			"fork":  {"fox34_120-534x44"},
+			"post":  {"setback_15"},
+			"brp":   {"off"},
+			"grip":  {"off"},
+		})
+		if err != nil {
+			t.Fatalf("ParseBike seed: %v", err)
+		}
+		seedRes, err := seed.Evaluate(1)
+		if err != nil {
+			t.Fatalf("Evaluate seed: %v", err)
+		}
+		grip := seedRes.Placement.Handlebar.HandGrip.Origin()
+		q, err := ParseBike(url.Values{
+			"frame":  {"surly-krampus"},
+			"size":   {"L"},
+			"fork":   {"fox34_120-534x44"},
+			"post":   {"setback_15"},
+			"brp":    {"off"},
+			"grip_x": {FormatFloat(grip.X())},
+			"grip_y": {FormatFloat(grip.Y())},
+		})
+		if err != nil {
+			t.Fatalf("ParseBike exact grip: %v", err)
+		}
+		res, err := q.Evaluate(1)
+		if err != nil {
+			t.Fatalf("Evaluate exact grip: %v", err)
+		}
+		raw, err := json.Marshal(res.Fit)
+		if err != nil {
+			t.Fatalf("json.Marshal(BikeFit): %v", err)
+		}
+		if strings.Contains(string(raw), "-0") {
+			t.Errorf("BikeFit JSON contains -0: %s", raw)
+		}
+		if !strings.Contains(string(raw), `"grip_r":0`) {
+			t.Errorf("BikeFit JSON missing exact grip_r 0: %s", raw)
+		}
+	})
+
 	t.Run("coverage fork, target, brp reach, and landmarks", func(t *testing.T) {
 		for _, tc := range []struct {
 			name string
@@ -609,5 +655,186 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
+	// Unfitted midpoint saddle against a rear_limit BRP target reports
+	// saddle_off_target (no counterfactual rear_limited_by), while SaddleFit
+	// reports rear_limit.
+	qUnfitted, err := ParseBike(url.Values{
+		"frame":  {"otso-fenrir-stainless"},
+		"size":   {"L"},
+		"fork":   {"sid_d1_110_sag15"},
+		"post":   {"redshift_shockstop_pro"},
+		"brp_x":  {"-260"},
+		"brp_y":  {"714"},
+		"grip_x": {"453.8"},
+		"grip_y": {"743"},
+	})
+	if err != nil {
+		t.Fatalf("ParseBike unfitted: %v", err)
+	}
+	resUnfitted, err := qUnfitted.Evaluate(1)
+	if err != nil {
+		t.Fatalf("Evaluate unfitted: %v", err)
+	}
+	if resUnfitted.SaddleFit == nil || resUnfitted.SaddleFit.Status() != fit.StatusRearLimit {
+		t.Fatalf("SaddleFit = %+v, want rear_limit", resUnfitted.SaddleFit)
+	}
+	if resUnfitted.Fit == nil || resUnfitted.Fit.Status() != fit.SubmittedSaddleOffTarget {
+		t.Fatalf("unfitted Fit = %+v, want saddle_off_target", resUnfitted.Fit)
+	}
+	if _, ok := resUnfitted.Fit.RearLimitedBy(); ok {
+		t.Error("unfitted Fit.RearLimitedBy() ok = true, want false")
+	}
+
+	// Submitting the fitted rear_limit settings reports rear_limit with rear_limited_by.
+	fitSettings := resUnfitted.SaddleFit.Placement().Settings
+	qFittedLimit, err := ParseBike(url.Values{
+		"frame":       {"otso-fenrir-stainless"},
+		"size":        {"L"},
+		"fork":        {"sid_d1_110_sag15"},
+		"post":        {"redshift_shockstop_pro"},
+		"post_insert": {FormatFloat(fitSettings.PostInsertMm)},
+		"rail_offset": {FormatFloat(fitSettings.RailOffsetMm)},
+		"rail_pitch":  {FormatFloat(float64(fitSettings.RailPitchDeg))},
+		"brp_x":       {"-260"},
+		"brp_y":       {"714"},
+		"grip_x":      {"453.8"},
+		"grip_y":      {"743"},
+	})
+	if err != nil {
+		t.Fatalf("ParseBike fitted rear_limit: %v", err)
+	}
+	resFittedLimit, err := qFittedLimit.Evaluate(1)
+	if err != nil {
+		t.Fatalf("Evaluate fitted rear_limit: %v", err)
+	}
+	if resFittedLimit.Fit == nil || resFittedLimit.Fit.Status() != fit.SubmittedRearLimit {
+		t.Fatalf("fitted rear_limit Fit = %+v, want rear_limit", resFittedLimit.Fit)
+	}
+	if lim, ok := resFittedLimit.Fit.RearLimitedBy(); !ok || len(lim) == 0 {
+		t.Fatalf("fitted rear_limit RearLimitedBy() = (%v, %v), want non-empty", lim, ok)
+	}
+
+	// A submitted rail_pitch parallel to the seat tube axis (where Assemble
+	// succeeds) must NOT crash Bike.Evaluate when a BRP target is active.
+	seatHeadingDeg := resUnfitted.Placement.Frameset.SeatAxis.HeadingDeg()
+	qParallel, err := ParseBike(url.Values{
+		"frame":      {"otso-fenrir-stainless"},
+		"size":       {"L"},
+		"fork":       {"sid_d1_110_sag15"},
+		"post":       {"redshift_shockstop_pro"},
+		"rail_pitch": {FormatFloat(float64(seatHeadingDeg))},
+		"brp_x":      {"-216.2"},
+		"brp_y":      {"714.0"},
+		"grip":       {"off"},
+	})
+	if err != nil {
+		t.Fatalf("ParseBike parallel rail_pitch: %v", err)
+	}
+	if _, err := qParallel.Assemble(); err != nil {
+		t.Fatalf("Assemble parallel rail_pitch: %v", err)
+	}
+	resParallel, err := qParallel.Evaluate(1)
+	if err != nil {
+		t.Fatalf("Evaluate parallel rail_pitch: %v", err)
+	}
+	if resParallel.Fit == nil || resParallel.Fit.Status() != fit.SubmittedSaddleOffTarget {
+		t.Fatalf("parallel rail_pitch Fit = %+v, want saddle_off_target", resParallel.Fit)
+	}
+	if _, ok := resParallel.Fit.GripTarget(); ok {
+		t.Error("grip=off: GripTarget() ok = true, want false")
+	}
+
+	// Zero-value BikeFit fails MarshalJSON.
+	var zero BikeFit
+	if _, err := json.Marshal(zero); err == nil {
+		t.Error("json.Marshal(zero BikeFit) succeeded, want error")
+	}
+}
+
+func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
+	// Place a bike at its rearward rail-offset stop, then put the BRP target
+	// 5e-7 mm further rearward (inside (1e-9, 1e-6] mm). FitRear classifies
+	// that target as rear_limit, so BikeResult.Fit must agree (status rear_limit,
+	// BRPReached() == false) rather than treating <= 1e-6 mm as reached.
+	seed, err := ParseBike(url.Values{
+		"frame": {"otso-fenrir-stainless"},
+		"size":  {"L"},
+		"fork":  {"sid_d1_110_sag15"},
+		"post":  {"redshift_shockstop_pro"},
+		"brp":   {"off"},
+		"grip":  {"off"},
+	})
+	if err != nil {
+		t.Fatalf("ParseBike seed: %v", err)
+	}
+	insBounds, railBounds, err := seed.RearBounds()
+	if err != nil {
+		t.Fatalf("RearBounds: %v", err)
+	}
+	atStop, err := ParseBike(url.Values{
+		"frame":       {"otso-fenrir-stainless"},
+		"size":        {"L"},
+		"fork":        {"sid_d1_110_sag15"},
+		"post":        {"redshift_shockstop_pro"},
+		"post_insert": {FormatFloat(insBounds.Midpoint())},
+		"rail_offset": {FormatFloat(railBounds.Max())},
+		"brp":         {"off"},
+		"grip":        {"off"},
+	})
+	if err != nil {
+		t.Fatalf("ParseBike atStop: %v", err)
+	}
+	stopRes, err := atStop.Evaluate(1)
+	if err != nil {
+		t.Fatalf("Evaluate atStop: %v", err)
+	}
+	stopBRP := stopRes.Placement.Saddle.BRP.Origin()
+	stopGrip := stopRes.Placement.Handlebar.HandGrip.Origin()
+
+	// Shift target 5e-7 mm rearward past the rail stop (in (1e-9, 1e-6] mm).
+	const tinyExceedMm = 5e-7
+	q, err := ParseBike(url.Values{
+		"frame":       {"otso-fenrir-stainless"},
+		"size":        {"L"},
+		"fork":        {"sid_d1_110_sag15"},
+		"post":        {"redshift_shockstop_pro"},
+		"post_insert": {FormatFloat(insBounds.Midpoint())},
+		"rail_offset": {FormatFloat(railBounds.Max())},
+		"brp_x":       {fmt.Sprintf("%.15f", stopBRP.X()-tinyExceedMm)},
+		"brp_y":       {fmt.Sprintf("%.15f", stopBRP.Y())},
+		"grip_x":      {FormatFloat(stopGrip.X())},
+		"grip_y":      {FormatFloat(stopGrip.Y())},
+	})
+	if err != nil {
+		t.Fatalf("ParseBike tiny rear_limit: %v", err)
+	}
+	res, err := q.Evaluate(1)
+	if err != nil {
+		t.Fatalf("Evaluate tiny rear_limit: %v", err)
+	}
+	if res.SaddleFit == nil || res.SaddleFit.Status() != fit.StatusRearLimit {
+		t.Fatalf("SaddleFit = %+v, want rear_limit", res.SaddleFit)
+	}
+	if res.Fit == nil {
+		t.Fatal("Fit nil")
+	}
+	if res.Fit.Status() != fit.SubmittedRearLimit {
+		t.Errorf("Fit.Status() = %q, want %q", res.Fit.Status(), fit.SubmittedRearLimit)
+	}
+	if res.Fit.BRPReached() {
+		t.Error("Fit.BRPReached() = true for 5e-7 mm rear_limit, want false")
+	}
+	if miss, ok := res.Fit.BRPMiss(); !ok || miss.Norm() <= 1e-9 || miss.Norm() > 1e-6 {
+		t.Errorf("Fit.BRPMiss() = (%v, %v), want norm in (1e-9, 1e-6] mm", miss, ok)
+	}
+	if lim, ok := res.Fit.RearLimitedBy(); !ok || len(lim) == 0 {
+		t.Errorf("Fit.RearLimitedBy() = (%v, %v), want non-empty", lim, ok)
+	}
+	if !res.Fit.GripReached() {
+		t.Error("Fit.GripReached() = false when HandGrip sits at target, want true")
 	}
 }
