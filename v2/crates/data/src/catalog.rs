@@ -1847,4 +1847,218 @@ max_rotation_deg = 180.0
             DataError::Domain(_)
         ));
     }
+
+    #[test]
+    fn stem_family_schema_rejects_duplicates_empty_lists_and_unknown_sources() {
+        let sources = sources();
+        for (case, body, expected) in [
+            (
+                "duplicate stem_families.id",
+                r#"
+[[stem_families]]
+id = "fam-a"
+maker = { kind = "generic" }
+source = "stem-src"
+clamp_height_mm = 40.0
+groups = [{ length_mm = 80.0, angles_deg = [6.0] }]
+
+[[stem_families]]
+id = "fam-a"
+maker = { kind = "generic" }
+source = "stem-src"
+clamp_height_mm = 40.0
+groups = [{ length_mm = 90.0, angles_deg = [6.0] }]
+"#,
+                "duplicate stem_family id",
+            ),
+            (
+                "empty groups",
+                r#"
+[[stem_families]]
+id = "fam-empty-groups"
+maker = { kind = "generic" }
+source = "stem-src"
+clamp_height_mm = 40.0
+groups = []
+"#,
+                "at least one stem group",
+            ),
+            (
+                "empty angles_deg",
+                r#"
+[[stem_families]]
+id = "fam-empty-angles"
+maker = { kind = "generic" }
+source = "stem-src"
+clamp_height_mm = 40.0
+groups = [{ length_mm = 80.0, angles_deg = [] }]
+"#,
+                "angles_deg cannot be empty",
+            ),
+            (
+                "unknown family source",
+                r#"
+[[stem_families]]
+id = "fam-bad-src"
+maker = { kind = "generic" }
+source = "no-such-source"
+clamp_height_mm = 40.0
+groups = [{ length_mm = 80.0, angles_deg = [6.0] }]
+"#,
+                "unknown source",
+            ),
+            (
+                "unknown group source",
+                r#"
+[[stem_families]]
+id = "fam-bad-group-src"
+maker = { kind = "generic" }
+source = "stem-src"
+clamp_height_mm = 40.0
+groups = [{ source = "no-such-source", length_mm = 80.0, angles_deg = [6.0] }]
+"#,
+                "unknown source",
+            ),
+        ] {
+            let full = format!(
+                "saddles = []\nhandlebars = []\nlower_headset_cups = []\nupper_headsets = []\nwheels = []\nbottom_brackets = []\n{body}"
+            );
+            let parsed = parse_components(&full);
+            let err = load_stems(&sources, parsed.stems, parsed.stem_families).unwrap_err();
+            assert!(
+                matches!(err, DataError::Schema(_)),
+                "{case}: expected DataError::Schema, got {err:?}"
+            );
+            assert!(
+                err.to_string().contains(expected),
+                "{case}: expected {expected:?} in {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn frame_schema_rejects_empty_sizes_unknown_source_missing_reach_and_invalid_seat_tube() {
+        let sources = sources();
+
+        // Empty frames.sizes.
+        let empty_sizes = r#"
+[[frames]]
+id = "f-empty"
+maker = { kind = "generic" }
+lower_bore = "44_pressed"
+source = "chart"
+sizes = []
+"#;
+        let parsed: FramesFile = parse_toml_str(empty_sizes, Path::new("frames.toml")).unwrap();
+        let err = load_frames(&sources, parsed).unwrap_err();
+        assert!(matches!(err, DataError::Schema(_)), "{err:?}");
+        assert!(err.to_string().contains("at least one size"), "{err}");
+
+        // Unknown frame source.
+        let bad_source = r#"
+[[frames]]
+id = "f-bad-src"
+maker = { kind = "generic" }
+lower_bore = "44_pressed"
+source = "missing-source"
+[[frames.sizes]]
+label = "M"
+min_post_insertion_mm = 0.0
+max_post_insertion_mm = 400.0
+[frames.sizes.chart]
+reach_mm = 420.0
+stack_mm = 600.0
+head_tube_angle_deg = 69.0
+seat_tube_angle_deg = 74.0
+head_tube_length_mm = 110.0
+seat_tube_length_mm = 420.0
+bb_drop_mm = 65.0
+chainstay_mm = 435.0
+"#;
+        let parsed: FramesFile = parse_toml_str(bad_source, Path::new("frames.toml")).unwrap();
+        let err = load_frames(&sources, parsed).unwrap_err();
+        assert!(matches!(err, DataError::Schema(_)), "{err:?}");
+        assert!(err.to_string().contains("unknown source"), "{err}");
+
+        // Missing both reach_mm and effective_top_tube_mm.
+        let missing_reach = r#"
+[[frames]]
+id = "f-no-reach"
+maker = { kind = "generic" }
+lower_bore = "44_pressed"
+source = "chart"
+[[frames.sizes]]
+label = "M"
+min_post_insertion_mm = 0.0
+max_post_insertion_mm = 400.0
+[frames.sizes.chart]
+stack_mm = 600.0
+head_tube_angle_deg = 69.0
+seat_tube_angle_deg = 74.0
+head_tube_length_mm = 110.0
+seat_tube_length_mm = 420.0
+bb_drop_mm = 65.0
+chainstay_mm = 435.0
+"#;
+        let parsed: FramesFile = parse_toml_str(missing_reach, Path::new("frames.toml")).unwrap();
+        let err = load_frames(&sources, parsed).unwrap_err();
+        assert!(matches!(err, DataError::Schema(_)), "{err:?}");
+        assert!(
+            err.to_string().contains("reach_mm")
+                && err.to_string().contains("effective_top_tube_mm"),
+            "{err}"
+        );
+
+        // Invalid seat_tube_* field combinations.
+        for (case, seat_tube_fields) in [
+            ("none set", ""),
+            ("cc without top_offset", "seat_tube_cc_mm = 400.0"),
+            ("top_offset without cc", "seat_tube_top_offset_mm = 20.0"),
+            (
+                "length with cc",
+                "seat_tube_length_mm = 420.0\nseat_tube_cc_mm = 400.0",
+            ),
+            (
+                "length with top_offset",
+                "seat_tube_length_mm = 420.0\nseat_tube_top_offset_mm = 20.0",
+            ),
+            (
+                "all three set",
+                "seat_tube_length_mm = 420.0\nseat_tube_cc_mm = 400.0\nseat_tube_top_offset_mm = 20.0",
+            ),
+        ] {
+            let bad_st = format!(
+                r#"
+[[frames]]
+id = "f-bad-st"
+maker = {{ kind = "generic" }}
+lower_bore = "44_pressed"
+source = "chart"
+[[frames.sizes]]
+label = "M"
+min_post_insertion_mm = 0.0
+max_post_insertion_mm = 400.0
+[frames.sizes.chart]
+reach_mm = 420.0
+stack_mm = 600.0
+head_tube_angle_deg = 69.0
+seat_tube_angle_deg = 74.0
+head_tube_length_mm = 110.0
+{seat_tube_fields}
+bb_drop_mm = 65.0
+chainstay_mm = 435.0
+"#
+            );
+            let parsed: FramesFile = parse_toml_str(&bad_st, Path::new("frames.toml")).unwrap();
+            let err = load_frames(&sources, parsed).unwrap_err();
+            assert!(
+                matches!(err, DataError::Schema(_)),
+                "{case}: expected DataError::Schema, got {err:?}"
+            );
+            assert!(
+                err.to_string().contains("seat_tube_length_mm"),
+                "{case}: unexpected error {err}"
+            );
+        }
+    }
 }

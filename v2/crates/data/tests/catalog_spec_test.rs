@@ -1,12 +1,15 @@
 //! Catalog parts keep each spec's pure geometry and out-of-band input provenance.
 
-use std::path::Path;
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use bike::{Deg, LowerCupStandard, Mm, StemSpec};
 use bike::{ReachDimension, SeatTubeDimension};
 use data::{
-    BuildPartIds, Catalog, FieldOrigin, InputProvenance, MakerKind, Surveys, TrialVerdict,
-    load_data_dir,
+    BuildPartIds, Catalog, DataError, FieldOrigin, InputProvenance, MakerKind, Surveys,
+    TrialVerdict, load_data_dir,
 };
 
 fn load_data() -> (Catalog, Surveys) {
@@ -426,5 +429,433 @@ fn generic_setback_seatposts_load_dimensions_and_assumptions() {
                 "{id}.{assumed_field} should be Assumed"
             );
         }
+    }
+}
+
+struct TempDataDir {
+    path: PathBuf,
+}
+
+impl TempDataDir {
+    fn new(prefix: &str) -> Self {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        let seq = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "bikegeo-data-test-{prefix}-{}-{seq}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self { path }
+    }
+
+    fn write(&self, name: &str, contents: &str) {
+        fs::write(self.path.join(name), contents).unwrap();
+    }
+}
+
+impl Drop for TempDataDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+fn write_minimal_catalog_files(dir: &TempDataDir) {
+    dir.write(
+        "sources.toml",
+        r#"
+[[sources]]
+id = "src"
+record = "docs/example.md"
+note = "test source"
+"#,
+    );
+    dir.write(
+        "frames.toml",
+        r#"
+[[frames]]
+id = "f1"
+maker = { kind = "generic" }
+lower_bore = "44_pressed"
+source = "src"
+
+[[frames.sizes]]
+label = "L"
+min_post_insertion_mm = { value = 0.0, assumed = true, note = "min insertion" }
+max_post_insertion_mm = { value = 290.0, assumed = true, note = "max insertion" }
+
+[frames.sizes.chart]
+reach_mm = 426.2
+stack_mm = 643.196
+head_tube_angle_deg = 67.8395
+seat_tube_angle_deg = 74.8395
+head_tube_length_mm = 140.0
+seat_tube_length_mm = 490.0
+bb_drop_mm = 72.0
+chainstay_mm = 450.0
+"#,
+    );
+    dir.write(
+        "forks.toml",
+        r#"
+[[forks]]
+id = "fork1"
+maker = { kind = "generic" }
+source = "src"
+axle_to_crown_mm = 514.5
+offset_mm = 44.0
+steerer = "tapered"
+travel_mm = 110.0
+"#,
+    );
+    dir.write(
+        "seatposts.toml",
+        r#"
+[[seatposts]]
+id = "post1"
+maker = { kind = "generic" }
+source = "src"
+total_length_mm = 380.0
+min_insertion_mm = 100.0
+max_insertion_mm = 280.0
+setback_mm = 20.0
+rail_clamp_length_mm = 44.0
+"#,
+    );
+    dir.write(
+        "components.toml",
+        r#"
+[[saddles]]
+id = "saddle1"
+maker = { kind = "generic" }
+source = "src"
+rail_center_to_brp_mm = 20.0
+rail_center_to_sit_bones_mm = 10.0
+rail_to_brp_height_mm = 40.0
+sit_bones_elevation_mm = 12.75
+rail_length_mm = 70.0
+nose_x_mm = 135.0
+tail_x_mm = -140.0
+level_rail_pitch_deg = 5.0
+
+[[stems]]
+id = "stem1"
+maker = { kind = "generic" }
+source = "src"
+clamp_height_mm = 40.0
+length_mm = 80.0
+angle_deg = 6.0
+
+[[handlebars]]
+id = "survey-bar"
+maker = { kind = "generic" }
+from_survey = "s1"
+
+[[lower_headset_cups]]
+id = "cited-cup"
+maker = { kind = "generic" }
+source = "src"
+standard = "ec44"
+stack_mm = 12.25
+
+[[lower_headset_cups]]
+id = "assumed-cup"
+maker = { kind = "generic" }
+standard = "ec44"
+stack_mm = { value = 12.0, assumed = true, note = "estimated lower cup stack" }
+
+[[upper_headsets]]
+id = "upper1"
+maker = { kind = "generic" }
+source = "src"
+stack_mm = 6.0
+
+[[wheels]]
+id = "wheel1"
+maker = { kind = "generic" }
+source = "src"
+radius_mm = 372.0
+
+[[bottom_brackets]]
+id = "bb1"
+maker = { kind = "generic" }
+kind = "concentric"
+"#,
+    );
+}
+
+#[test]
+fn persuader_provenance_includes_survey_pitch_and_excludes_post_insertion() {
+    let (catalog, _) = load_data();
+    let persuader = catalog.handlebar("persuader").unwrap();
+
+    let keys: Vec<(&str, &str)> = persuader
+        .provenance
+        .iter()
+        .map(|entry| (entry.owner.as_str(), entry.field.as_str()))
+        .collect();
+    let unique: HashSet<(&str, &str)> = keys.iter().copied().collect();
+    assert_eq!(
+        keys.len(),
+        unique.len(),
+        "persuader provenance should be deduplicated"
+    );
+
+    for expected in [
+        ("survey fenrir-2026-11-30", "static_clamp_to_grip_mm.x_mm"),
+        ("survey fenrir-2026-11-30", "static_clamp_to_grip_mm.y_mm"),
+        ("survey fenrir-2026-11-30", "fork_seated_sag_mm"),
+        ("frame otso-fenrir-stainless-rear L", "reach_mm"),
+        ("frame otso-fenrir-stainless-rear L", "stack_mm"),
+        ("frame otso-fenrir-stainless-rear L", "head_tube_angle_deg"),
+        ("frame otso-fenrir-stainless-rear L", "seat_tube_angle_deg"),
+        ("frame otso-fenrir-stainless-rear L", "head_tube_length_mm"),
+        ("frame otso-fenrir-stainless-rear L", "seat_tube_length_mm"),
+        ("frame otso-fenrir-stainless-rear L", "bb_drop_mm"),
+        ("frame otso-fenrir-stainless-rear L", "chainstay_mm"),
+        ("fork rockshox-sid-d1-110", "axle_to_crown_mm"),
+        ("fork rockshox-sid-d1-110", "offset_mm"),
+        ("fork rockshox-sid-d1-110", "travel_mm"),
+        ("lower_cup wolf-tooth-ec44-12.25", "stack_mm"),
+    ] {
+        assert!(
+            unique.contains(&expected),
+            "missing expected provenance {expected:?} in {unique:?}"
+        );
+    }
+
+    assert!(
+        !unique.contains(&(
+            "frame otso-fenrir-stainless-rear L",
+            "min_post_insertion_mm"
+        )),
+        "min_post_insertion_mm does not affect ground pitch"
+    );
+    assert!(
+        !unique.contains(&(
+            "frame otso-fenrir-stainless-rear L",
+            "max_post_insertion_mm"
+        )),
+        "max_post_insertion_mm does not affect ground pitch"
+    );
+}
+
+#[test]
+fn survey_lower_cup_assumption_propagates_to_from_survey_handlebar_build_assumptions() {
+    let dir = TempDataDir::new("survey-bar-cup-assumption");
+    write_minimal_catalog_files(&dir);
+    dir.write(
+        "surveys.toml",
+        r#"
+[[surveys]]
+id = "s1"
+date = "2026-11-30"
+source = "src"
+
+[surveys.parts]
+frame_id = "f1"
+size = "L"
+fork_id = "fork1"
+lower_headset_cup_id = "assumed-cup"
+wheel_id = "wheel1"
+seatpost_id = "post1"
+
+[surveys.measurements]
+static_brp_mm = { x_mm = -221.39, y_mm = 725.33 }
+static_grip_mm = { x_mm = 444.30, y_mm = 748.65 }
+static_clamp_to_grip_mm = { x_mm = -58.68, y_mm = 35.99 }
+fork_seated_sag_mm = 16.0
+sigma_mm = { brp_x_mm = 2.96, brp_y_mm = 0.76, grip_x_mm = 1.68, grip_y_mm = 1.27 }
+
+[[surveys.trials]]
+label = "460mm"
+brp_angle_delta_deg = 0.0
+verdict = "balanced"
+note = "anchor"
+"#,
+    );
+
+    let (catalog, _) = load_data_dir(&dir.path).unwrap();
+    let bar = catalog.handlebar("survey-bar").unwrap();
+    assert!(
+        bar.provenance
+            .iter()
+            .any(|p| p.owner == "lower_cup assumed-cup" && p.field == "stack_mm")
+    );
+    assert!(
+        !bar.provenance
+            .iter()
+            .any(|p| p.field == "min_post_insertion_mm" || p.field == "max_post_insertion_mm")
+    );
+
+    // Even when the build swaps in a fully cited lower cup, the survey's assumed lower cup
+    // entered the survey-derived handlebar's pitch transfer and stays in build_assumptions.
+    let assumed_with_cited_cup = catalog
+        .build_assumptions(BuildPartIds {
+            frame_id: "f1",
+            size: "L",
+            bottom_bracket_id: "bb1",
+            lower_headset_cup_id: "cited-cup",
+            upper_headset_id: "upper1",
+            fork_id: "fork1",
+            rear_wheel_id: "wheel1",
+            front_wheel_id: "wheel1",
+            seatpost_id: "post1",
+            saddle_id: "saddle1",
+            stem_id: "stem1",
+            handlebar_id: "survey-bar",
+        })
+        .unwrap();
+    let pairs: Vec<(&str, &str)> = assumed_with_cited_cup
+        .iter()
+        .map(|a| (a.owner.as_str(), a.field.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![
+            ("frame f1 L", "min_post_insertion_mm"),
+            ("frame f1 L", "max_post_insertion_mm"),
+            ("lower_cup assumed-cup", "stack_mm"),
+        ]
+    );
+
+    // Using the same assumed lower cup on the build deduplicates the entry rather than listing it twice.
+    let assumed_with_same_cup = catalog
+        .build_assumptions(BuildPartIds {
+            frame_id: "f1",
+            size: "L",
+            bottom_bracket_id: "bb1",
+            lower_headset_cup_id: "assumed-cup",
+            upper_headset_id: "upper1",
+            fork_id: "fork1",
+            rear_wheel_id: "wheel1",
+            front_wheel_id: "wheel1",
+            seatpost_id: "post1",
+            saddle_id: "saddle1",
+            stem_id: "stem1",
+            handlebar_id: "survey-bar",
+        })
+        .unwrap();
+    let same_pairs: Vec<(&str, &str)> = assumed_with_same_cup
+        .iter()
+        .map(|a| (a.owner.as_str(), a.field.as_str()))
+        .collect();
+    assert_eq!(same_pairs, pairs);
+}
+
+#[test]
+fn load_data_dir_rejects_unknown_survey_part_references() {
+    for (case, parts_block, expected_msg) in [
+        (
+            "unknown frame_id",
+            r#"
+frame_id = "missing-frame"
+size = "L"
+fork_id = "fork1"
+lower_headset_cup_id = "cited-cup"
+wheel_id = "wheel1"
+seatpost_id = "post1"
+"#,
+            "unknown frame",
+        ),
+        (
+            "unknown size",
+            r#"
+frame_id = "f1"
+size = "XXL"
+fork_id = "fork1"
+lower_headset_cup_id = "cited-cup"
+wheel_id = "wheel1"
+seatpost_id = "post1"
+"#,
+            "unknown size",
+        ),
+        (
+            "unknown fork_id",
+            r#"
+frame_id = "f1"
+size = "L"
+fork_id = "missing-fork"
+lower_headset_cup_id = "cited-cup"
+wheel_id = "wheel1"
+seatpost_id = "post1"
+"#,
+            "unknown fork",
+        ),
+        (
+            "unknown lower_headset_cup_id",
+            r#"
+frame_id = "f1"
+size = "L"
+fork_id = "fork1"
+lower_headset_cup_id = "missing-cup"
+wheel_id = "wheel1"
+seatpost_id = "post1"
+"#,
+            "unknown lower_headset_cup",
+        ),
+        (
+            "unknown wheel_id",
+            r#"
+frame_id = "f1"
+size = "L"
+fork_id = "fork1"
+lower_headset_cup_id = "cited-cup"
+wheel_id = "missing-wheel"
+seatpost_id = "post1"
+"#,
+            "unknown wheel",
+        ),
+        (
+            "unknown seatpost_id",
+            r#"
+frame_id = "f1"
+size = "L"
+fork_id = "fork1"
+lower_headset_cup_id = "cited-cup"
+wheel_id = "wheel1"
+seatpost_id = "missing-post"
+"#,
+            "unknown seatpost",
+        ),
+    ] {
+        let dir = TempDataDir::new("unknown-survey-part");
+        write_minimal_catalog_files(&dir);
+        dir.write(
+            "surveys.toml",
+            &format!(
+                r#"
+[[surveys]]
+id = "s1"
+date = "2026-11-30"
+source = "src"
+
+[surveys.parts]
+{parts_block}
+
+[surveys.measurements]
+static_brp_mm = {{ x_mm = -221.39, y_mm = 725.33 }}
+static_grip_mm = {{ x_mm = 444.30, y_mm = 748.65 }}
+static_clamp_to_grip_mm = {{ x_mm = -58.68, y_mm = 35.99 }}
+fork_seated_sag_mm = 16.0
+sigma_mm = {{ brp_x_mm = 2.96, brp_y_mm = 0.76, grip_x_mm = 1.68, grip_y_mm = 1.27 }}
+
+[[surveys.trials]]
+label = "460mm"
+brp_angle_delta_deg = 0.0
+verdict = "balanced"
+note = "anchor"
+"#
+            ),
+        );
+
+        let err = load_data_dir(&dir.path).unwrap_err();
+        assert!(
+            matches!(err, DataError::Schema(_)),
+            "{case}: expected DataError::Schema, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains(expected_msg),
+            "{case}: expected {expected_msg:?} in {err}"
+        );
     }
 }

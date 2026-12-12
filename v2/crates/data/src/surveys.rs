@@ -914,4 +914,72 @@ note = "anchor"
             "{err}"
         );
     }
+
+    #[test]
+    fn rejects_negative_sigma_mm() {
+        let sources = test_sources();
+        let path = Path::new("surveys.toml");
+
+        for (bad_field, sigma_line) in [
+            (
+                "sigma_mm.brp_x_mm",
+                "sigma_mm = { brp_x_mm = -0.1, brp_y_mm = 0.76, grip_x_mm = 1.68, grip_y_mm = 1.27 }",
+            ),
+            (
+                "sigma_mm.brp_y_mm",
+                "sigma_mm = { brp_x_mm = 2.96, brp_y_mm = -0.1, grip_x_mm = 1.68, grip_y_mm = 1.27 }",
+            ),
+            (
+                "sigma_mm.grip_x_mm",
+                "sigma_mm = { brp_x_mm = 2.96, brp_y_mm = 0.76, grip_x_mm = -0.1, grip_y_mm = 1.27 }",
+            ),
+            (
+                "sigma_mm.grip_y_mm",
+                "sigma_mm = { brp_x_mm = 2.96, brp_y_mm = 0.76, grip_x_mm = 1.68, grip_y_mm = -0.1 }",
+            ),
+        ] {
+            let toml = format!(
+                r#"
+[[surveys]]
+id = "s1"
+date = "2026-11-30"
+source = "survey-src"
+
+[surveys.parts]
+frame_id = "fenrir"
+size = "L"
+fork_id = "fork1"
+lower_headset_cup_id = "cup1"
+wheel_id = "wheel1"
+seatpost_id = "post1"
+
+[surveys.measurements]
+static_brp_mm = {{ x_mm = -221.39, y_mm = 725.33 }}
+static_grip_mm = {{ x_mm = 444.30, y_mm = 748.65 }}
+static_clamp_to_grip_mm = {{ x_mm = -58.68, y_mm = 35.99 }}
+fork_seated_sag_mm = 16.0
+{sigma_line}
+
+[[surveys.trials]]
+label = "460mm"
+brp_angle_delta_deg = 0.0
+verdict = "balanced"
+note = "anchor"
+"#
+            );
+            let err = Surveys::from_toml_str_with(&toml, path, &sources, |_| {
+                Ok(base_specs(suspension_fork(), linkage_post()))
+            })
+            .unwrap_err();
+            assert!(
+                matches!(err, DataError::Schema(_)),
+                "expected Schema error for {bad_field}, got {err:?}"
+            );
+            let msg = err.to_string();
+            assert!(
+                msg.contains(bad_field) && msg.contains("non-negative"),
+                "unexpected error for {bad_field}: {msg}"
+            );
+        }
+    }
 }
