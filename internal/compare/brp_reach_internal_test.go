@@ -6,6 +6,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -108,7 +109,7 @@ func TestBRPCircleWrappedLandmark(t *testing.T) {
 			Range: mustRange(t, 0, 800),
 		},
 	}
-	spacers, err := newSpacerLadder(0, 5)
+	spacers, err := fit.NewSpacerLadder(0, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +159,7 @@ func TestBRPCircleHandsShortInterior(t *testing.T) {
 			Range: mustRange(t, 0, 100),
 		},
 	}
-	spacers, err := newSpacerLadder(80, 80)
+	spacers, err := fit.NewSpacerLadder(80, 80)
 	if err != nil {
 		t.Fatal(err)
 	}

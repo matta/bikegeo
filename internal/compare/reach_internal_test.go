@@ -6,6 +6,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -60,7 +61,7 @@ func TestFramesetReachHandWorked(t *testing.T) {
 			Range: mustRange(t, -10, 10), Probe: -10,
 		},
 	}
-	spacers, err := newSpacerLadder(200, 1)
+	spacers, err := fit.NewSpacerLadder(200, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestFramesetReachHandAngleWorked(t *testing.T) {
 			Range: mustRange(t, -10, 10), Probe: -10,
 		},
 	}
-	spacers, err := newSpacerLadder(45, 1)
+	spacers, err := fit.NewSpacerLadder(45, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

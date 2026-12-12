@@ -149,7 +149,7 @@ func (r FramesetReach) walk(n FitNeighborhood, center polarCenter, passes fitPas
 	handOffsets := make([]normalPoint, 0, n.HandCount())
 	for _, distance := range n.handDistances {
 		for _, angle := range n.handAngles {
-			handOffsets = append(handOffsets, r.oval.normalize(center.handOffset(distance, angle)))
+			handOffsets = append(handOffsets, r.normalize(center.handOffset(distance, angle)))
 		}
 	}
 	zeroHand := indexOfZero(n.handDistances)*len(n.handAngles) + indexOfZero(n.handAngles)
@@ -169,7 +169,7 @@ func (r FramesetReach) walk(n FitNeighborhood, center polarCenter, passes fitPas
 			reachable := r.SaddleReachable(brp)
 			passing := 0
 			if reachable {
-				base := r.oval.normalize(brp.Sub(r.bb))
+				base := r.normalize(brp.Sub(r.bb))
 				for j, hand := range handOffsets {
 					if stem := r.reachingStem(normalPoint{base.minor + hand.minor, base.major + hand.major}, lastStem); stem >= 0 {
 						lastStem = stem

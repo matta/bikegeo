@@ -20,11 +20,12 @@ const (
 	// MaxNormalizedRadius is the normalized radius on the boundary of a GripOval.
 	MaxNormalizedRadius = 1.0
 
-	ovalRadiusTol       = 1e-9 // dimensionless boundary tolerance on GripOval radius
-	spacerTolMm         = 1e-9 // millimeter round-off slack on steerer spacer steps
-	minOvalSemiAxisMm   = 1e-6
-	maxSpacerStacks     = 10_000
-	maxPreallocatedRows = 16
+	ovalRadiusTol        = 1e-9 // dimensionless boundary tolerance on GripOval radius
+	spacerTolMm          = 1e-9 // millimeter round-off slack on steerer spacer steps
+	minOvalSemiAxisMm    = 1e-6
+	maxSpacerLadderIndex = math.MaxInt32 // keeps ladder indices well inside int
+	maxFitSpacerStacks   = 10_000        // exhaustive-enumeration cap in FitFrontBuilds
+	maxPreallocatedRows  = 16
 )
 
 func isFinite(v float64) bool {
@@ -110,13 +111,21 @@ func (o GripOval) MajorAxisHeadingDeg() pose.Deg {
 	return o.majorAxisHeadingDeg
 }
 
+// Normalize projects a DynamicWorld displacement vector into o's normalized
+// oval coordinates (minor, major), each divided by its semi-axis so that o's
+// boundary is the unit circle minor² + major² = 1. Panics if o is
+// uninitialized or displacement is not in DynamicWorld.
+func (o GripOval) Normalize(displacement pose.Vector) (minor, major float64) {
+	o.requireValid()
+	return displacement.Dot(o.minorPerMm), displacement.Dot(o.majorPerMm)
+}
+
 // NormalizedRadius returns the elliptical distance of point from center in
 // DynamicWorld (1.0 on the oval's boundary). Panics if o is uninitialized or
 // if center or point is not in DynamicWorld.
 func (o GripOval) NormalizedRadius(center, point pose.Point) float64 {
-	o.requireValid()
-	d := point.Sub(center)
-	return math.Hypot(d.Dot(o.minorPerMm), d.Dot(o.majorPerMm))
+	minor, major := o.Normalize(point.Sub(center))
+	return math.Hypot(minor, major)
 }
 
 // Contains reports whether point lies inside or on o's boundary around center
@@ -611,9 +620,12 @@ func FitFrontBuilds(
 		return Ranking{}, fmt.Errorf("build fitting needs a positive build limit, got %d", limit)
 	}
 	maxSpacers := rear.seated.Frameset().Steerer().AllowedSpacers().Max()
-	stacks, err := spacerSteps(maxSpacers, front.SpacerStepMm)
+	ladder, err := NewSpacerLadder(maxSpacers, front.SpacerStepMm)
 	if err != nil {
 		return Ranking{}, err
+	}
+	if ladder.Count() > maxFitSpacerStacks {
+		return Ranking{}, fmt.Errorf("spacer step %v mm produces more than %d stacks up to %v mm", front.SpacerStepMm, maxFitSpacerStacks, maxSpacers)
 	}
 	stems, err := prepareStems(front.StemClampHeightMm, front.Stems)
 	if err != nil {
@@ -625,7 +637,8 @@ func FitFrontBuilds(
 	best := make([]Build, 0, min(limit, maxPreallocatedRows))
 	evaluated := 0
 
-	for _, spacers := range stacks {
+	for stackIdx := range ladder.Count() {
+		spacers := ladder.At(stackIdx)
 		for _, st := range stems {
 			buildObj, err := rear.seated.AttachFront(spacers, st.part, front.Handlebar)
 			if err != nil {
@@ -674,34 +687,77 @@ func InsertRankedBuild(best []Build, candidate Build, limit int) []Build {
 	return best
 }
 
-func spacerSteps(maxMm, stepMm float64) ([]float64, error) {
+// SpacerLadder represents the discrete steerer spacer stacks offered on one
+// steerer: 0, one step, two steps, and so on while within endpoint round-off
+// slack of the steerer's maximum spacer allowance, each trimmed to that limit.
+// It stores only the step, limit, and last index so fine steps cost O(1) memory.
+// Construct instances with NewSpacerLadder.
+type SpacerLadder struct {
+	stepMm float64
+	maxMm  float64
+	last   int
+}
+
+// NewSpacerLadder validates and constructs a SpacerLadder from 0 by stepMm up
+// to maxMm. Endpoint slack is min(1e-9 mm, stepMm/4) so round-off at exact
+// multiples is absorbed without duplicating the top stack on sub-nanometer steps.
+func NewSpacerLadder(maxMm, stepMm float64) (SpacerLadder, error) {
 	if !isFinite(maxMm) || maxMm < 0 {
-		return nil, fmt.Errorf("spacer limit must be finite and non-negative, got %v mm", maxMm)
+		return SpacerLadder{}, fmt.Errorf("spacer limit must be finite and non-negative, got %v mm", maxMm)
 	}
 	if !isFinite(stepMm) || stepMm <= 0 {
-		return nil, fmt.Errorf("spacer step must be positive and finite, got %v mm", stepMm)
+		return SpacerLadder{}, fmt.Errorf("spacer step must be positive and finite, got %v mm", stepMm)
 	}
 	if maxMm == 0 {
-		return []float64{0}, nil
+		return SpacerLadder{stepMm: stepMm, maxMm: 0, last: 0}, nil
 	}
 	slack := min(spacerTolMm, stepMm*0.25)
 	count := math.Floor((maxMm + slack) / stepMm)
-	if !(count <= maxSpacerStacks) {
-		return nil, fmt.Errorf("spacer step %v mm produces more than %d stacks up to %v mm", stepMm, maxSpacerStacks, maxMm)
+	if !(count <= maxSpacerLadderIndex) {
+		return SpacerLadder{}, fmt.Errorf("spacer step %v mm is too fine: more than %d stacks up to %v mm", stepMm, maxSpacerLadderIndex, maxMm)
 	}
-	values := make([]float64, 0, int(count)+1)
-	for i := 0; ; i++ {
-		if i > maxSpacerStacks {
-			return nil, fmt.Errorf("spacer step %v mm produces more than %d stacks up to %v mm", stepMm, maxSpacerStacks, maxMm)
-		}
-		v := float64(i) * stepMm
-		if v > maxMm+slack {
-			break
-		}
-		values = append(values, min(v, maxMm))
-		if v >= maxMm {
-			break
-		}
+	last := int(count)
+	for last > 0 && float64(last)*stepMm > maxMm+slack {
+		last--
 	}
-	return values, nil
+	for float64(last+1)*stepMm <= maxMm+slack {
+		if last >= maxSpacerLadderIndex {
+			return SpacerLadder{}, fmt.Errorf("spacer step %v mm is too fine: more than %d stacks up to %v mm", stepMm, maxSpacerLadderIndex, maxMm)
+		}
+		last++
+	}
+	return SpacerLadder{stepMm: stepMm, maxMm: maxMm, last: last}, nil
+}
+
+func (l SpacerLadder) requireValid() {
+	if l.stepMm <= 0 {
+		panic("fit: uninitialized zero-value SpacerLadder")
+	}
+}
+
+// Count returns the number of discrete spacer stacks in l (always >= 1).
+func (l SpacerLadder) Count() int {
+	l.requireValid()
+	return l.last + 1
+}
+
+// At returns the index-th spacer stack in millimeters for 0 <= index < l.Count().
+func (l SpacerLadder) At(index int) float64 {
+	l.requireValid()
+	if index < 0 || index > l.last {
+		panic(fmt.Sprintf("fit: spacer ladder index %d out of [0, %d]", index, l.last))
+	}
+	return min(float64(index)*l.stepMm, l.maxMm)
+}
+
+// Around returns the indices of the stacks on either side of valueMm, both
+// clamped to [0, l.Count()-1]; a NaN value counts as 0.
+func (l SpacerLadder) Around(valueMm float64) (below, above int) {
+	l.requireValid()
+	index := math.Floor(valueMm / l.stepMm)
+	if !(index >= 0) {
+		index = 0
+	}
+	below = int(min(index, float64(l.last)))
+	return below, min(below+1, l.last)
 }

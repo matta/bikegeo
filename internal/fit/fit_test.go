@@ -137,6 +137,9 @@ func TestGripOvalGeometryAndValidation(t *testing.T) {
 	assertNear(t, "+minor tip", oval.NormalizedRadius(center, dynPt(450+10*s3, 740-10*0.5)), 1, 1e-12)
 	assertNear(t, "3-4-5 combination (0.6 minor, 0.8 major)",
 		oval.NormalizedRadius(center, dynPt(450+6*s3+16*0.5, 740-6*0.5+16*s3)), 1, 1e-12)
+	minor, major := oval.Normalize(dynPt(450+6*s3+16*0.5, 740-6*0.5+16*s3).Sub(center))
+	assertNear(t, "Normalize minor", minor, 0.6, 1e-12)
+	assertNear(t, "Normalize major", major, 0.8, 1e-12)
 
 	if !oval.Contains(center, dynPt(450+20*0.5, 740+20*s3)) {
 		t.Error("Contains = false on major-axis boundary")
@@ -164,8 +167,10 @@ func TestGripOvalGeometryAndValidation(t *testing.T) {
 	}
 
 	var zeroOval fit.GripOval
+	assertPanics(t, "zero GripOval Normalize", func() { _, _ = zeroOval.Normalize(bounds.UnsafeDynamicVector(1, 0)) })
 	assertPanics(t, "zero GripOval NormalizedRadius", func() { _ = zeroOval.NormalizedRadius(center, center) })
 	assertPanics(t, "StaticWorld center in GripOval", func() { _ = oval.NormalizedRadius(statPt(0, 0), center) })
+	assertPanics(t, "StaticWorld vector in GripOval.Normalize", func() { _, _ = oval.Normalize(statPt(1, 0).Sub(statPt(0, 0))) })
 }
 
 func TestRearSetupCouplingAndInvariants(t *testing.T) {
@@ -534,6 +539,84 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 			t.Errorf("%s: want error, got nil", tc.name)
 		}
 	}
+}
+
+func TestSpacerLadderGeometryAndGuards(t *testing.T) {
+	// Fine step (30 million stacks) succeeds in O(1) memory on SpacerLadder; the
+	// 10,000-stack enumeration budget belongs to FitFrontBuilds, not the ladder.
+	fine, err := fit.NewSpacerLadder(30, 1e-6)
+	if err != nil {
+		t.Fatalf("NewSpacerLadder(30, 1e-6): %v", err)
+	}
+	if fine.Count() != 30_000_001 {
+		t.Fatalf("fine.Count() = %d, want 30000001", fine.Count())
+	}
+	assertNear(t, "fine.At(12345600)", fine.At(12_345_600), 12.3456, 1e-12)
+	assertNear(t, "fine.At(last)", fine.At(fine.Count()-1), 30, 1e-12)
+
+	ladder, err := fit.NewSpacerLadder(27, 5)
+	if err != nil {
+		t.Fatalf("NewSpacerLadder(27, 5): %v", err)
+	}
+	wantStacks := []float64{0, 5, 10, 15, 20, 25}
+	if ladder.Count() != len(wantStacks) {
+		t.Fatalf("Count() = %d, want %d", ladder.Count(), len(wantStacks))
+	}
+	for i, want := range wantStacks {
+		if got := ladder.At(i); got != want {
+			t.Errorf("At(%d) = %v, want %v", i, got, want)
+		}
+	}
+	for _, tc := range []struct {
+		name               string
+		valueMm            float64
+		wantBelow, wantTop int
+	}{
+		{"negative clamps to 0", -10, 0, 1},
+		{"NaN clamps to 0", math.NaN(), 0, 1},
+		{"exact step", 10, 2, 3},
+		{"mid step", 12.3, 2, 3},
+		{"above max clamps to last", 50, 5, 5},
+	} {
+		below, above := ladder.Around(tc.valueMm)
+		if below != tc.wantBelow || above != tc.wantTop {
+			t.Errorf("Around(%s = %v) = (%d, %d), want (%d, %d)", tc.name, tc.valueMm, below, above, tc.wantBelow, tc.wantTop)
+		}
+	}
+
+	// Single-stack ladder (maxMm == 0) clamps Around to (0, 0).
+	zeroMax, err := fit.NewSpacerLadder(0, 5)
+	if err != nil {
+		t.Fatalf("NewSpacerLadder(0, 5): %v", err)
+	}
+	if below, above := zeroMax.Around(12); below != 0 || above != 0 {
+		t.Errorf("zeroMax.Around(12) = (%d, %d), want (0, 0)", below, above)
+	}
+
+	for _, tc := range []struct {
+		name          string
+		maxMm, stepMm float64
+	}{
+		{"negative max", -1, 5},
+		{"NaN max", math.NaN(), 5},
+		{"Inf max", math.Inf(1), 5},
+		{"zero step", 30, 0},
+		{"negative step", 30, -5},
+		{"NaN step", 30, math.NaN()},
+		{"Inf step", 30, math.Inf(1)},
+		{"step too fine to index", 30, 1e-300},
+	} {
+		if _, err := fit.NewSpacerLadder(tc.maxMm, tc.stepMm); err == nil {
+			t.Errorf("NewSpacerLadder(%s): want error, got nil", tc.name)
+		}
+	}
+
+	var zeroLadder fit.SpacerLadder
+	assertPanics(t, "zero SpacerLadder Count", func() { _ = zeroLadder.Count() })
+	assertPanics(t, "zero SpacerLadder At", func() { _ = zeroLadder.At(0) })
+	assertPanics(t, "zero SpacerLadder Around", func() { _, _ = zeroLadder.Around(0) })
+	assertPanics(t, "SpacerLadder At(-1)", func() { _ = ladder.At(-1) })
+	assertPanics(t, "SpacerLadder At(Count)", func() { _ = ladder.At(ladder.Count()) })
 }
 
 func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {

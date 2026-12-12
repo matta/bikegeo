@@ -1,9 +1,9 @@
 package compare_test
 
 import (
-	"fmt"
 	"math"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,22 +63,12 @@ func parityCases(t *testing.T) []parityCase {
 }
 
 // oracle decides fits the slow way: the saddle with RearCockpitDoF.FitToBRP,
-// and the hands by placing every stem on every spacer stack with
-// SeatedFrameset.AttachFront and measuring with fit.DefaultGripOval.
+// and the hands by placing every stem on every spacer stack evaluated by
+// fit.FitFrontBuilds and measuring with fit.DefaultGripOval.Contains.
 type oracle struct {
 	rear  *assembly.RearCockpitDoF
 	sheet assembly.Planar2DoF
 	grips []pose.Point // every stem on every stack
-}
-
-// expectedStacks lists the spacer stacks build fitting offers: from 0 by the
-// step while within 1e-9 mm of the steerer's limit, the last trimmed to it.
-func expectedStacks(maxMm, stepMm float64) []float64 {
-	var stacks []float64
-	for k := 0; float64(k)*stepMm <= maxMm+1e-9; k++ {
-		stacks = append(stacks, min(float64(k)*stepMm, maxMm))
-	}
-	return stacks
 }
 
 func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
@@ -92,9 +82,34 @@ func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stacks := expectedStacks(c.frameset.Steerer().AllowedSpacers().Max(), c.setup.SpacerStepMm)
-	if got := reach.SpacerStacks(); fmt.Sprint(got) != fmt.Sprint(stacks) {
-		t.Fatalf("SpacerStacks = %v, want %v", got, stacks)
+	// Derive the expected spacer stacks directly from fit.FitFrontBuilds rather
+	// than restating the ladder rule in the test.
+	ladder, err := fit.NewSpacerLadder(c.frameset.Steerer().AllowedSpacers().Max(), c.setup.SpacerStepMm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ranking, err := fit.FitFrontBuilds(
+		fit.FixedRear(seated),
+		bounds.UnsafeDynamicPoint(500, 750),
+		fit.DefaultGripOval(),
+		fit.FrontOptions{
+			StemClampHeightMm: c.setup.StemClampHeightMm,
+			Stems:             c.setup.Stems[:1],
+			SpacerStepMm:      c.setup.SpacerStepMm,
+			Handlebar:         c.setup.Handlebar,
+		},
+		ladder.Count(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stacks := make([]float64, len(ranking.Builds))
+	for i, b := range ranking.Builds {
+		stacks[i] = b.Placement().Settings.SpacersMm
+	}
+	slices.Sort(stacks)
+	if got := reach.SpacerStacks(); !slices.Equal(got, stacks) {
+		t.Fatalf("SpacerStacks = %v, want fit.FitFrontBuilds stacks %v", got, stacks)
 	}
 	o := oracle{rear: rear, sheet: sheet}
 	for i, spec := range c.setup.Stems {
@@ -129,7 +144,7 @@ func (o oracle) saddleReachable(t *testing.T, brp pose.Point) bool {
 func (o oracle) handReachable(grip pose.Point) bool {
 	oval := fit.DefaultGripOval()
 	for _, placed := range o.grips {
-		if oval.NormalizedRadius(grip, placed) <= fit.MaxNormalizedRadius+1e-9 {
+		if oval.Contains(grip, placed) {
 			return true
 		}
 	}
@@ -382,5 +397,71 @@ func TestFramesetReachFineSpacerStep(t *testing.T) {
 	// 12.3456 mm stack passes.
 	if grip := reach.GripAt(0, 12.3456); !reach.HandReachable(grip) {
 		t.Fatalf("HandReachable(GripAt(0, 12.3456 mm)) = false, want true")
+	}
+}
+
+// TestFramesetReachFitParity checks FramesetReach.Passes directly against
+// fit.FitRear + fit.FitFrontBuilds across reachable, oval-boundary-adjacent,
+// hands-out-of-range, and rear-limited targets.
+func TestFramesetReachFitParity(t *testing.T) {
+	oval := fit.DefaultGripOval()
+	ovalMajor := bounds.WorldHeading(bounds.DynamicWorld, oval.MajorAxisHeadingDeg())
+	for _, c := range parityCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			reach, err := compare.NewFramesetReach(c.frameset, c.setup)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o := newOracle(t, c, reach)
+			a, b := o.sheet.AxisA, o.sheet.AxisB
+			goodBRP := o.sheet.Origin.Add(pose.Along(a.Heading, (a.Range.Min()+a.Range.Max())/2-a.Probe)).Add(pose.Along(b.Heading, -b.Probe))
+			badBRP := o.sheet.Origin.Add(pose.Along(a.Heading, a.Range.Max()-a.Probe+50))
+
+			front := fit.FrontOptions{
+				StemClampHeightMm: c.setup.StemClampHeightMm,
+				Stems:             c.setup.Stems,
+				SpacerStepMm:      c.setup.SpacerStepMm,
+				Handlebar:         c.setup.Handlebar,
+			}
+
+			midGrip := o.grips[len(o.grips)/2]
+			topGrip := o.grips[len(o.grips)-1]
+			probes := []struct {
+				label string
+				brp   pose.Point
+				grip  pose.Point
+			}{
+				{"exact reached", goodBRP, midGrip},
+				{"just inside major oval edge", goodBRP, topGrip.Add(pose.Along(ovalMajor, oval.SemiMajorMm()*(1-1e-6)))},
+				{"just outside major oval edge", goodBRP, topGrip.Add(pose.Along(ovalMajor, oval.SemiMajorMm()*(1+1e-6)))},
+				{"just inside minor oval edge", goodBRP, topGrip.Add(pose.Along(ovalMajor.Turn(-90), oval.SemiMinorMm()*(1-1e-6)))},
+				{"just outside minor oval edge", goodBRP, topGrip.Add(pose.Along(ovalMajor.Turn(-90), oval.SemiMinorMm()*(1+1e-6)))},
+				{"hands far out of range", goodBRP, topGrip.Add(pose.Along(ovalMajor, 100))},
+				{"rear limited with good hands", badBRP, midGrip},
+			}
+
+			passedCount := 0
+			for _, p := range probes {
+				rearSetup, err := fit.FitRear(o.rear, p.brp)
+				if err != nil {
+					t.Fatalf("%s: FitRear: %v", p.label, err)
+				}
+				ranking, err := fit.FitFrontBuilds(rearSetup, p.grip, oval, front, 1)
+				if err != nil {
+					t.Fatalf("%s: FitFrontBuilds: %v", p.label, err)
+				}
+				want := len(ranking.Builds) > 0 && ranking.Builds[0].Status() == fit.StatusReached
+				got := reach.Passes(p.brp, p.grip)
+				if got != want {
+					t.Errorf("%s: Passes = %v, fit.FitFrontBuilds top status = %q", p.label, got, ranking.Builds[0].Status())
+				}
+				if want {
+					passedCount++
+				}
+			}
+			if passedCount == 0 || passedCount == len(probes) {
+				t.Fatalf("%d of %d probes passed; want a mix", passedCount, len(probes))
+			}
+		})
 	}
 }
