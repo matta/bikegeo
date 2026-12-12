@@ -165,55 +165,11 @@ func TestSteererPortIsolatedAndLowerHeadsetSafeguard(t *testing.T) {
 	assertPanics(t, "zero SteererPort SpacersJoint", func() { _ = zeroPort.SpacersJoint() })
 }
 
-func TestStemExtensionJointMatchesMountStemAndSketches(t *testing.T) {
+func TestMountStemSketchesAndPanics(t *testing.T) {
 	steererInFrame := parts.SteererAtHeadTubeTop(pose.NewPose(parts.FramePoint(428, 642), 111.75))
-	// Use a non-zero UpperStackMm (13.5 mm) to prove UpperStackMm is shared identically.
 	port, err := parts.NewSteererPort(steererInFrame, 13.5, 30)
 	if err != nil {
 		t.Fatalf("NewSteererPort: %v", err)
-	}
-	lenRange, err := bounds.NewBoundedRange(40, 130, "min stem length", "max stem length")
-	if err != nil {
-		t.Fatalf("lenRange: %v", err)
-	}
-
-	for _, tc := range []struct {
-		spacers float64
-		clampH  float64
-		angle   pose.Deg
-		length  float64
-	}{
-		{0, 40, -6, 60},
-		{15, 38, 0, 80},
-		{30, 42, 17, 110},
-		{7.5, 40, -20, 45},
-	} {
-		extJoint, spacerStatus, err := port.StemExtensionJoint(tc.spacers, tc.clampH, tc.angle, lenRange)
-		if err != nil {
-			t.Fatalf("StemExtensionJoint(%+v): %v", tc, err)
-		}
-		if spacerStatus.Value != tc.spacers || extJoint.Field() != bounds.InputStemLength ||
-			extJoint.ParentSystem() != parts.SteererLocal || extJoint.ChildSystem() != parts.StemLocal {
-			t.Fatalf("unexpected StemExtensionJoint metadata: %+v", extJoint)
-		}
-
-		jointTf, lenStatus, err := extJoint.Bind(tc.length)
-		if err != nil || lenStatus.Value != tc.length {
-			t.Fatalf("extJoint.Bind(%v): %v", tc.length, err)
-		}
-
-		stem, err := parts.NewStem(tc.clampH, tc.length, tc.angle)
-		if err != nil {
-			t.Fatalf("NewStem: %v", err)
-		}
-		mounted, err := parts.MountStem(port, tc.spacers, stem)
-		if err != nil {
-			t.Fatalf("MountStem: %v", err)
-		}
-
-		assertNear(t, "BarClampInSteerer.X", jointTf.OriginInDst().X(), mounted.BarClampInSteerer().OriginInDst().X(), 1e-12)
-		assertNear(t, "BarClampInSteerer.Y", jointTf.OriginInDst().Y(), mounted.BarClampInSteerer().OriginInDst().Y(), 1e-12)
-		assertNear(t, "BarClampInSteerer.Heading", float64(jointTf.HeadingInDst().Deg()), float64(mounted.BarClampInSteerer().HeadingInDst().Deg()), 1e-12)
 	}
 
 	// Verify SteererSketch and StemSketch match diagram outline conventions.
@@ -242,19 +198,6 @@ func TestStemExtensionJointMatchesMountStemAndSketches(t *testing.T) {
 		stemSketch.Spans[0].Axis.CoordinateSystem() != parts.StemLocal ||
 		stemSketch.Spans[0].StartMm != -70 || stemSketch.Spans[0].LengthMm != 70 {
 		t.Errorf("StemSketch = %+v", stemSketch)
-	}
-
-	// Validation errors on StemExtensionJoint.
-	var inputErr *bounds.InputError
-	if _, _, err := port.StemExtensionJoint(35, 40, 0, lenRange); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputStemSpacers {
-		t.Errorf("spacers > max = %v, want InputStemSpacers", err)
-	}
-	if _, _, err := port.StemExtensionJoint(10, 40, pose.Deg(math.NaN()), lenRange); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputStemAngle {
-		t.Errorf("NaN angle = %v, want InputStemAngle", err)
-	}
-	badLenRange, _ := bounds.NewBoundedRange(0, 100, "min", "max")
-	if _, _, err := port.StemExtensionJoint(10, 40, 0, badLenRange); err == nil {
-		t.Error("zero min stem length range: want error")
 	}
 
 	var zeroStem parts.Stem

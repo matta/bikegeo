@@ -96,8 +96,6 @@ type testStemSetup struct {
 	LengthMm      float64
 	AngleDeg      pose.Deg
 	MaxSpacersMm  float64
-	MinLengthMm   float64
-	MaxLengthMm   float64
 }
 
 type testHandlebarSetup struct {
@@ -118,8 +116,6 @@ type testBikeSetup struct {
 
 func fenrirDefaultStem() testStemSetup {
 	return testStemSetup{
-		MinLengthMm:   40,
-		MaxLengthMm:   130,
 		UpperStackMm:  11.0,
 		SpacersMm:     20.0,
 		MaxSpacersMm:  30,
@@ -347,15 +343,9 @@ func placeBike(setup testBikeSetup) (assembly.Placement, error) {
 	return build.Place(bounds.Dynamic), nil
 }
 
-func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitting, error) {
-	if target.BRP == nil && target.HandGrip == nil {
-		return assembly.Fitting{}, fmt.Errorf("fit target has no landmarks")
-	}
-	if target.BRP != nil && (!isFiniteVal(target.BRP.X()) || !isFiniteVal(target.BRP.Y())) {
+func applyFitting(setup testBikeSetup, brpTarget pose.Point) (assembly.Fitting, error) {
+	if !isFiniteVal(brpTarget.X()) || !isFiniteVal(brpTarget.Y()) {
 		return assembly.Fitting{}, bounds.NewInputError(bounds.InputFitTargetBRP, "BRP fit target must be finite")
-	}
-	if target.HandGrip != nil && (!isFiniteVal(target.HandGrip.X()) || !isFiniteVal(target.HandGrip.Y())) {
-		return assembly.Fitting{}, bounds.NewInputError(bounds.InputFitTargetGrip, "HandGrip fit target must be finite")
 	}
 	frame, err := parts.NewFrame(frameDims(setup.Frame))
 	if err != nil {
@@ -399,66 +389,23 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 	if err != nil {
 		return assembly.Fitting{}, err
 	}
-	var seated *assembly.SeatedFrameset
-	var limitedBy []bounds.InputField
-	if target.BRP != nil {
-		var rl []bounds.InputField
-		seated, rl, err = rear.FitToBRP(*target.BRP)
-		if err != nil {
-			return assembly.Fitting{}, err
-		}
-		limitedBy = append(limitedBy, rl...)
-	} else {
-		seated, err = rear.Clamp(setup.Seatpost.InsertionMm, setup.Saddle.RailOffsetMm)
-		if err != nil {
-			return assembly.Fitting{}, err
-		}
+	seated, limitedBy, err := rear.FitToBRP(brpTarget)
+	if err != nil {
+		return assembly.Fitting{}, err
 	}
-	var build *assembly.Build
-	if target.HandGrip != nil {
-		if !isFiniteVal(setup.Stem.MinLengthMm) || !isFiniteVal(setup.Stem.MaxLengthMm) || setup.Stem.MinLengthMm <= 0 || setup.Stem.MinLengthMm > setup.Stem.MaxLengthMm {
-			return assembly.Fitting{}, fmt.Errorf("invalid stem length range")
-		}
-		lenRange, err := bounds.NewBoundedRange(setup.Stem.MinLengthMm, setup.Stem.MaxLengthMm, "min stem length", "max stem length")
-		if err != nil {
-			return assembly.Fitting{}, err
-		}
-		front, err := assembly.OpenFrontCockpit(seated, setup.Stem.AngleDeg, setup.Stem.ClampHeightMm, lenRange, bar)
-		if err != nil {
-			return assembly.Fitting{}, err
-		}
-		var fl []bounds.InputField
-		// The hand target moves with the saddle when BRP fitting left it off
-		// target; the offset is applied here by plain arithmetic.
-		gripGoal := *target.HandGrip
-		if target.BRP != nil {
-			placedBrp := seated.DynamicSaddle().BRP.Origin()
-			gripGoal = dynPt(target.HandGrip.X()+placedBrp.X()-target.BRP.X(), target.HandGrip.Y()+placedBrp.Y()-target.BRP.Y())
-		}
-		build, fl, err = front.FitToGrip(gripGoal)
-		if err != nil {
-			return assembly.Fitting{}, err
-		}
-		limitedBy = append(limitedBy, fl...)
-	} else {
-		stem, err := parts.NewStem(setup.Stem.ClampHeightMm, setup.Stem.LengthMm, setup.Stem.AngleDeg)
-		if err != nil {
-			return assembly.Fitting{}, err
-		}
-		build, err = seated.AttachFront(setup.Stem.SpacersMm, stem, bar)
-		if err != nil {
-			return assembly.Fitting{}, err
-		}
+	stem, err := parts.NewStem(setup.Stem.ClampHeightMm, setup.Stem.LengthMm, setup.Stem.AngleDeg)
+	if err != nil {
+		return assembly.Fitting{}, err
+	}
+	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar)
+	if err != nil {
+		return assembly.Fitting{}, err
 	}
 	placement := build.Place(bounds.Dynamic)
-	fit := assembly.Fitting{Placement: placement, Outcome: assembly.FitReached}
-	if target.BRP != nil {
-		p := *target.BRP
-		fit.Target.BRP = &p
-	}
-	if target.HandGrip != nil {
-		p := *target.HandGrip
-		fit.Target.HandGrip = &p
+	fit := assembly.Fitting{
+		BRPTarget: brpTarget,
+		Placement: placement,
+		Outcome:   assembly.FitReached,
 	}
 	if len(limitedBy) > 0 {
 		fit.Outcome = assembly.FitLimited

@@ -606,7 +606,7 @@
       white-space: normal;
     }
 
-    /* Continuous Fitting & Submitted Build */
+    /* Target Fit & Submitted Build */
     .fitting-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1376,8 +1376,8 @@
       <div class="page-stack" data-fitting>
         <section class="panel" aria-labelledby="fitting-heading">
           <div class="panel-header">
-            <h2 id="fitting-heading">Continuous Fitting &amp; Submitted Build</h2>
-            <p class="panel-subtitle">Continuous saddle and cockpit adjustments for this frame; misses are target − placed.</p>
+            <h2 id="fitting-heading">Target Fit &amp; Submitted Build</h2>
+            <p class="panel-subtitle">Continuous saddle adjustment and active HandGrip target for this frame; misses are target − placed.</p>
           </div>
           <div class="fitting-grid">
             {{with .Saddle}}
@@ -1397,25 +1397,23 @@
 
             {{with .Cockpit}}
             <div class="subpanel">
-              <h3>Cockpit Fitting</h3>
+              <h3>HandGrip Target</h3>
               <dl class="kv-list">
                 <div class="kv-row"><dt>Target HandGrip</dt><dd class="mono">({{printf "%.1f" .TargetX}}, {{printf "%.1f" .TargetY}}) mm</dd></div>
                 {{if .ShiftNote}}<div class="kv-row"><dt>Target for current saddle</dt><dd data-metric="fit-grip-shift">{{.ShiftNote}}</dd></div>{{end}}
                 <div class="kv-row"><dt>Current HandGrip miss</dt><dd class="mono">({{printf "%+.1f" .MissX}}, {{printf "%+.1f" .MissY}}) mm, <span data-metric="fit-grip-miss">{{printf "%.1f mm" .MissMm}}</span></dd></div>
-                <div class="kv-row"><dt>Fitted spacers (0–{{printf "%.0f" .MaxSpacersMm}} mm)</dt><dd class="mono" data-metric="fit-spacers">{{printf "%.1f mm" .SpacersMm}}</dd></div>
-                <div class="kv-row"><dt>Fitted stem ({{printf "%.0f" .MinStemLengthMm}}–{{printf "%.0f" .MaxStemLengthMm}} mm)</dt><dd class="mono" data-metric="fit-stem-length">{{printf "%.1f mm" .StemLengthMm}}</dd></div>
-                <div class="kv-row"><dt>Target for fitted saddle</dt><dd class="mono">(<span data-metric="fit-grip-target-x">{{printf "%.1f" .FittedTargetX}}</span>, <span data-metric="fit-grip-target-y">{{printf "%.1f" .FittedTargetY}}</span>) mm, fitted miss <span data-metric="fit-grip-fitted-miss">{{printf "%.1f mm" .FittedMissMm}}</span></dd></div>
-                <div class="kv-row"><dt>Outcome</dt><dd data-metric="fit-cockpit-outcome">{{.OutcomeText}}</dd></div>
+                <div class="kv-row"><dt>Target for fitted saddle</dt><dd class="mono">(<span data-metric="fit-grip-target-x">{{printf "%.1f" .FittedTargetX}}</span>, <span data-metric="fit-grip-target-y">{{printf "%.1f" .FittedTargetY}}</span>) mm</dd></div>
               </dl>
-              <p class="subpanel-note">Fitted at stem angle {{printf "%.1f" .StemAngleDeg}}°; spacers and stem length are continuous values.</p>
             </div>
             {{end}}
           </div>
 
+          {{if or .ApplyURL .FittedRailPitch}}
           <div class="fitting-actions">
-            <a id="apply-fitting" class="btn-secondary" href="{{.ApplyURL}}" data-preset="apply-fitting">Apply fitted build</a>
+            {{if .ApplyURL}}<a id="apply-fitting" class="btn-secondary" href="{{.ApplyURL}}" data-preset="apply-fitting">Apply fitted saddle</a>{{end}}
             {{if .FittedRailPitch}}<span class="field-note">Automatic fits level the saddle at <span data-metric="fit-rail-pitch">{{.FittedRailPitch}}°</span> rail pitch.</span>{{end}}
           </div>
+          {{end}}
 
           {{with .SubmittedScore}}
           <div class="submitted-score-block" data-submitted-score>

@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
@@ -379,7 +378,7 @@ func handleBikeWorkbench(w http.ResponseWriter, r *http.Request) {
 	}
 
 	view := buildBikeView(parsed, result.Placement, basis)
-	if result.Fitting != nil {
+	if parsed.BrpTarget != nil || parsed.GripTarget != nil {
 		view.Fitting, err = buildFittingView(parsed, result)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -480,31 +479,21 @@ func renderBikeError(w http.ResponseWriter, q url.Values, base query.Bike, inval
 	renderBikeTemplate(w, http.StatusBadRequest, view)
 }
 
-// buildFittingView presents the fitting, submitted-build score, and ranked
-// builds of an evaluated bike.
+// buildFittingView presents the saddle fitting, HandGrip target summary,
+// submitted-build score, and ranked builds of an evaluated bike.
 func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView, error) {
-	fitting, bike := *res.Fitting, res.Placement
+	bike := res.Placement
 	fv := &bikeFittingView{}
-	var saddleLimits, cockpitLimits []bounds.InputField
-	for _, f := range fitting.LimitedBy {
-		switch f {
-		case bounds.InputSeatpostInsertion, bounds.InputSaddleRailOffset:
-			saddleLimits = append(saddleLimits, f)
-		case bounds.InputStemSpacers, bounds.InputStemLength:
-			cockpitLimits = append(cockpitLimits, f)
-		case bounds.InputForkA2c, bounds.InputForkSag, bounds.InputLowerCup, bounds.InputStemAngle,
-			bounds.InputSeatpostSetback, bounds.InputSaddleRailPitch,
-			bounds.InputFitTargetBRP, bounds.InputFitTargetGrip:
-			// Fitting never limits on these inputs.
-		}
+	levelPitch := catalog.DefaultSaddle().Part.LevelRailPitchDeg()
+	if levelPitch != bike.Settings.RailPitchDeg {
+		fv.FittedRailPitch = query.FormatFloat(float64(levelPitch))
 	}
-	fitted := fitting.Placement.Settings
-	if fitted.RailPitchDeg != bike.Settings.RailPitchDeg {
-		fv.FittedRailPitch = query.FormatFloat(float64(fitted.RailPitchDeg))
-	}
-	if brp := fitting.Target.BRP; brp != nil {
+	if res.Fitting != nil {
+		fitting := *res.Fitting
+		fitted := fitting.Placement.Settings
+		brp := fitting.BRPTarget
 		railLimit := bike.Bounds.SaddleRailOffset.Max
-		miss := bike.Saddle.BRP.Origin().OffsetTo(*brp)
+		miss := bike.Saddle.BRP.Origin().OffsetTo(brp)
 		fv.Saddle = &saddleFittingView{
 			TargetX: brp.X(), TargetY: brp.Y(),
 			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
@@ -513,34 +502,30 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 			SaddleRailWarning:    saddleRailWarning(fitting.Placement.Bounds.SaddleRailOffset),
 			RailOffsetMm:         fitted.RailOffsetMm,
 			RailLimitMm:          railLimit,
-			LimitedBy:            saddleLimits,
+			LimitedBy:            fitting.LimitedBy,
 		}
+		fv.ApplyURL = parsed.WithPlacement(fitting.Placement).URL()
 	}
-	if grip := fitting.Target.HandGrip; grip != nil {
+	if grip := parsed.GripTarget; grip != nil {
+		target := parsed.FitTarget()
 		// The submitted build is judged against the target coupled to its own
 		// saddle, matching its score.
-		coupled, _ := fitting.Target.CoupledHandGrip(bike.Saddle.BRP.Origin())
+		coupled, _ := target.CoupledHandGrip(bike.Saddle.BRP.Origin())
 		miss := bike.Handlebar.HandGrip.Origin().OffsetTo(coupled)
-		// The fitted cockpit aims at the target coupled to the fitted saddle,
-		// which differs from the submitted build's when the saddle fit moved it.
-		fittedTarget, _ := fitting.Target.CoupledHandGrip(fitting.Placement.Saddle.BRP.Origin())
-		fittedMiss, _ := fitting.GripMiss()
+		// Ranked cockpit builds aim at the target coupled to the fitted saddle
+		// (or the entered target unchanged when BRP fitting is off).
+		fittedTarget := *grip
+		if res.Fitting != nil {
+			fittedTarget, _ = target.CoupledHandGrip(res.Fitting.Placement.Saddle.BRP.Origin())
+		}
 		fv.Cockpit = &cockpitFittingView{
 			TargetX: grip.X(), TargetY: grip.Y(),
 			ShiftNote:     gripShiftNote(*grip, coupled),
-			FittedTargetX: fittedTarget.X(), FittedTargetY: fittedTarget.Y(), FittedMissMm: fittedMiss.Norm(),
+			FittedTargetX: fittedTarget.X(), FittedTargetY: fittedTarget.Y(),
 			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
-			SpacersMm:       fitted.SpacersMm,
-			MaxSpacersMm:    bike.Bounds.StemSpacers.Max,
-			StemLengthMm:    fitted.StemLengthMm,
-			MinStemLengthMm: catalog.DefaultMinStemLengthMm,
-			MaxStemLengthMm: catalog.DefaultMaxStemLengthMm,
-			StemAngleDeg:    bike.Settings.StemAngleDeg,
-			LimitedBy:       cockpitLimits,
 		}
 		fv.SubmittedScore = makeSubmittedScoreView(parsed, res.Score)
 	}
-	fv.ApplyURL = parsed.WithPlacement(fitting.Placement).URL()
 	if res.Builds != nil {
 		var err error
 		fv.Builds, err = makeBuildRankingView(parsed, *res.Builds)

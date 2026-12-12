@@ -120,7 +120,7 @@ type BikeResult struct {
 	AllForkOptions bool
 	Placement      assembly.Placement
 	Score          *scoring.BuildScore // non-nil when HandGrip target is set and stem is in catalog
-	Fitting        *assembly.Fitting   // non-nil when BRP or HandGrip target is set
+	Fitting        *assembly.Fitting   // non-nil when BRP target is set
 	Builds         *BikeBuildRanking   // non-nil when HandGrip target is set
 }
 
@@ -654,48 +654,22 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		return BikeResult{}, err
 	}
 
-	var fittedBuild *assembly.Build
-	if target.HandGrip != nil {
-		front, err := assembly.OpenFrontCockpit(
-			fittedSeated,
-			b.Params.StemAngleDeg,
-			catalog.DefaultStemClampHeightMm,
-			catalog.DefaultStemLengthRange(),
-			b.Bar.Part,
-		)
+	if target.BRP != nil {
+		fittedBuild, err := fittedSeated.AttachFront(placement.Settings.SpacersMm, build.Stem(), build.Handlebar())
 		if err != nil {
 			return BikeResult{}, err
 		}
-		var frontLimited []bounds.InputField
-		// The hand target moves with the saddle when a hardware limit holds it
-		// off its BRP target.
-		coupledGrip, _ := target.CoupledHandGrip(fittedSeated.DynamicSaddle().BRP.Origin())
-		fittedBuild, frontLimited, err = front.FitToGrip(coupledGrip)
-		if err != nil {
-			return BikeResult{}, err
+		fit := assembly.Fitting{
+			BRPTarget: *target.BRP,
+			Placement: fittedBuild.Place(bounds.Dynamic),
+			Outcome:   assembly.FitReached,
 		}
-		limitedBy = append(limitedBy, frontLimited...)
-	} else {
-		stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, b.Params.StemLengthMm, b.Params.StemAngleDeg)
-		if err != nil {
-			return BikeResult{}, err
+		if len(limitedBy) > 0 {
+			fit.Outcome = assembly.FitLimited
+			fit.LimitedBy = limitedBy
 		}
-		fittedBuild, err = fittedSeated.AttachFront(b.Params.SpacersMm, stem, b.Bar.Part)
-		if err != nil {
-			return BikeResult{}, err
-		}
+		res.Fitting = &fit
 	}
-
-	fit := assembly.Fitting{
-		Target:    target,
-		Placement: fittedBuild.Place(bounds.Dynamic),
-		Outcome:   assembly.FitReached,
-	}
-	if len(limitedBy) > 0 {
-		fit.Outcome = assembly.FitLimited
-		fit.LimitedBy = limitedBy
-	}
-	res.Fitting = &fit
 
 	if target.HandGrip != nil {
 		frontOpts := scoring.FrontBuildOptions{

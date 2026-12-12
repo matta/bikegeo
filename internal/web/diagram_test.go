@@ -116,7 +116,7 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 		})
 	}
 
-	// Following #apply-fitting on a build with reachable targets reaches both gates -> pass status and omitted miss lines.
+	// Following rank 1's catalog build apply link on a build with reachable targets reaches both gates -> pass status and omitted miss lines.
 	targetSetup := mustPlace(t, mustBikeValues(t, map[string][]string{
 		"post_insert": {"200"},
 		"rail_offset": {"5"},
@@ -130,9 +130,9 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 		formatFormFloat(wantGrip.X()), formatFormFloat(wantGrip.Y()),
 	)
 	unfittedDoc := loadBikeDoc(t, reachablePath)
-	applyHref, ok := unfittedDoc.Find("#apply-fitting").Attr("href")
+	applyHref, ok := unfittedDoc.Find(`tr[data-build-rank="1"] a[data-build-apply]`).Attr("href")
 	if !ok {
-		t.Fatalf("missing #apply-fitting href")
+		t.Fatalf("missing rank 1 [data-build-apply] href")
 	}
 	fittedDoc := loadBikeDoc(t, applyHref)
 	for _, kind := range []string{"brp", "grip"} {

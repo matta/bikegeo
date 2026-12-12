@@ -299,6 +299,8 @@ type jsonBike struct {
 			ForkID      string
 			Placement   struct {
 				Settings struct {
+					PostInsertMm float64
+					RailOffsetMm float64
 					RailPitchDeg float64
 				}
 				Frameset struct {
@@ -438,16 +440,27 @@ func TestRunBikeManualRailPitchJSON(t *testing.T) {
 	r := decodeBike(t, stdout)
 	assertNear(t, "submitted rail pitch", r.Placement.Settings.RailPitchDeg, 0, 1e-9)
 	assertNear(t, "submitted BRP heading", float64(r.Placement.Saddle.BRP.HeadingDeg), 0, 1e-9)
-	if r.Fitting == nil || r.Builds == nil || len(r.Builds.Builds) == 0 {
-		t.Fatal("missing continuous fit or ranked builds")
+	if r.Fitting != nil {
+		t.Fatalf("brp=off Fitting = %+v, want nil", r.Fitting)
 	}
-	fitted := r.Fitting.Placement.Settings
-	assertNear(t, "fitted rail pitch", fitted.RailPitchDeg, 5, 1e-9)
-	assertNear(t, "fitted rail offset", fitted.RailOffsetMm, 4, 1e-9)
-	assertNear(t, "fitted insertion", fitted.PostInsertMm, r.Placement.Settings.PostInsertMm, 1e-9)
+	if r.Builds == nil || len(r.Builds.Builds) == 0 {
+		t.Fatal("missing ranked builds")
+	}
 	for _, row := range r.Builds.Builds {
 		assertNear(t, "ranked rail pitch", row.Placement.Settings.RailPitchDeg, 5, 1e-9)
+		assertNear(t, "ranked rail offset", row.Placement.Settings.RailOffsetMm, 4, 1e-9)
+		assertNear(t, "ranked insertion", row.Placement.Settings.PostInsertMm, r.Placement.Settings.PostInsertMm, 1e-9)
 	}
+
+	code, stdout, stderr = runCLI("bike", "rail_pitch=0&grip=off")
+	if code != 0 || stderr != "" {
+		t.Fatalf("grip=off: exit %d, stderr %q; want 0, empty", code, stderr)
+	}
+	rWithBrp := decodeBike(t, stdout)
+	if rWithBrp.Fitting == nil {
+		t.Fatal("missing saddle fit when BRP target is active")
+	}
+	assertNear(t, "fitted rail pitch", rWithBrp.Fitting.Placement.Settings.RailPitchDeg, 5, 1e-9)
 }
 
 func TestRunBikeHelpAndErrors(t *testing.T) {

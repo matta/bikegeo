@@ -321,10 +321,7 @@ func TestBikeEvaluate(t *testing.T) {
 	if fset.PostInsertMm < insBound.Min || fset.PostInsertMm > insBound.Max {
 		t.Errorf("fit insertion = %v, outside [%v, %v]", fset.PostInsertMm, insBound.Min, insBound.Max)
 	}
-	if fset.StemLengthMm <= 0 {
-		t.Errorf("fit stem length = %v, want > 0", fset.StemLengthMm)
-	}
-	if fset.RailOffsetMm != railBound.Max || fset.SpacersMm != 0 {
+	if fset.RailOffsetMm != railBound.Max || fset.SpacersMm != r.Placement.Settings.SpacersMm || fset.StemLengthMm != r.Placement.Settings.StemLengthMm {
 		t.Errorf("fit settings = rail %v spacers %v stem %v", fset.RailOffsetMm, fset.SpacersMm, fset.StemLengthMm)
 	}
 	if r.Builds == nil || r.Builds.Evaluated == 0 || len(r.Builds.Builds) != 5 {
@@ -336,13 +333,16 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	selectedTop := top
 
-	r = eval("stem_length=65&stem_angle=-6")
+	r = eval("spacers=13&stem_length=65&stem_angle=-11")
 	if r.Score != nil || r.Fitting == nil || r.Builds == nil {
-		t.Errorf("off-catalog stem: score %v fitting %v builds %v", r.Score, r.Fitting, r.Builds)
+		t.Fatalf("off-catalog stem: score %v fitting %v builds %v", r.Score, r.Fitting, r.Builds)
+	}
+	if got := r.Fitting.Placement.Settings; got.SpacersMm != 13 || got.StemLengthMm != 65 || got.StemAngleDeg != -11 {
+		t.Errorf("saddle fit altered submitted front cockpit: spacers=%v stem=%v angle=%v", got.SpacersMm, got.StemLengthMm, got.StemAngleDeg)
 	}
 
 	r = eval("brp=off")
-	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp {
+	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp || r.Fitting != nil {
 		t.Fatalf("brp off = %+v", r)
 	}
 	if r.Score.Total <= 0 || r.Builds.Builds[0].Score.Total <= r.Score.Total {

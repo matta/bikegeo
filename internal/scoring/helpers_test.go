@@ -441,8 +441,7 @@ func applyFitting(setup testBikeSetup, target assembly.FitTarget) (assembly.Fitt
 	placement := build.Place(bounds.Dynamic)
 	fit := assembly.Fitting{Placement: placement, Outcome: assembly.FitReached}
 	if target.BRP != nil {
-		p := *target.BRP
-		fit.Target.BRP = &p
+		fit.BRPTarget = *target.BRP
 	}
 	if len(limitedBy) > 0 {
 		fit.Outcome = assembly.FitLimited

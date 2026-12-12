@@ -157,7 +157,7 @@ type bikeFittingView struct {
 	Saddle          *saddleFittingView  // nil unless a BRP target is set
 	Cockpit         *cockpitFittingView // nil unless a HandGrip target is set
 	Builds          *buildRankingView   // nil unless a HandGrip target is set
-	ApplyURL        string              // the fitted build, with the submitted targets kept
+	ApplyURL        string              // the saddle-fitted build, with the submitted cockpit and targets kept
 	FittedRailPitch string              // shown when the fitted pitch differs from the submitted pitch
 }
 
@@ -231,20 +231,13 @@ type saddleFittingView struct {
 }
 
 type cockpitFittingView struct {
-	TargetX, TargetY, MissX, MissY, MissMm         float64 // entered target; miss: coupled target − the submitted build's HandGrip
-	ShiftNote                                      string  // how the target moved with the submitted build's saddle; "" when it did not
-	FittedTargetX, FittedTargetY, FittedMissMm     float64 // target coupled to the fitted saddle, and the fitted cockpit's remaining miss from it
-	SpacersMm, MaxSpacersMm                        float64 // fitted; range 0..MaxSpacersMm
-	StemLengthMm, MinStemLengthMm, MaxStemLengthMm float64
-	StemAngleDeg                                   pose.Deg // fixed input the fit used
-	LimitedBy                                      []bounds.InputField
+	TargetX, TargetY, MissX, MissY, MissMm float64 // entered target; miss: coupled target − the submitted build's HandGrip
+	ShiftNote                              string  // how the target moved with the submitted build's saddle; "" when it did not
+	FittedTargetX, FittedTargetY           float64 // target coupled to the fitted saddle (or entered target when BRP is off)
 }
 
 // OutcomeText describes the saddle fitting outcome as a fact about this build.
 func (f saddleFittingView) OutcomeText() string { return fitOutcomeText(f.LimitedBy) }
-
-// OutcomeText describes the cockpit fitting outcome as a fact about this build.
-func (f cockpitFittingView) OutcomeText() string { return fitOutcomeText(f.LimitedBy) }
 
 func fitOutcomeText(limits []bounds.InputField) string {
 	if len(limits) == 0 {

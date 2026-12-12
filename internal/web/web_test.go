@@ -1941,7 +1941,10 @@ func TestBikeWorkbenchBrpTargetPresetLinks(t *testing.T) {
 	}
 
 	cleared := loadBikeDoc(t, "/bike?brp=off")
-	for _, sel := range []string{"a#preset-basis-fork", "a#view-seat", "a#apply-fitting"} {
+	if n := cleared.Find("a#apply-fitting").Length(); n != 0 {
+		t.Errorf("apply-fitting links without BRP target = %d, want 0", n)
+	}
+	for _, sel := range []string{"a#preset-basis-fork", "a#view-seat"} {
 		q := hrefQuery(t, cleared, sel)
 		if q.Get("brp") != "off" || q.Has("brp_x") {
 			t.Errorf("%s dropped the cleared BRP target: %v", sel, q)
@@ -2023,65 +2026,42 @@ func TestBikeWorkbenchWithoutGripTargetHasNoCockpitFitting(t *testing.T) {
 	}
 }
 
-func TestBikeWorkbenchFitsFitReportGripAtLimits(t *testing.T) {
+func TestBikeWorkbenchGripOnlyShowsCurrentGripMiss(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?brp=off&grip_x=481&grip_y=726&view=stem")
 	wantEval := mustEvaluate(t, "brp=off&grip_x=481&grip_y=726&view=stem")
-	// The current-build miss: the entered HandGrip less the submitted hands.
 	hands := wantEval.Placement.Handlebar.HandGrip.Origin()
-	for name, want := range map[string]string{
-		"fit-cockpit-outcome": "limited by stem spacers",
-		"fit-spacers":         "0.0 mm",
-		"fit-stem-length":     fmt.Sprintf("%.1f mm", wantEval.Fitting.Placement.Settings.StemLengthMm),
-		"fit-grip-miss":       fmt.Sprintf("%.1f mm", math.Hypot(481-hands.X(), 726-hands.Y())),
-	} {
-		if got := metricText(doc, name); got != want {
-			t.Errorf("%s = %q, want %q", name, got, want)
-		}
+	wantMiss := fmt.Sprintf("%.1f mm", math.Hypot(481-hands.X(), 726-hands.Y()))
+	if got := metricText(doc, "fit-grip-miss"); got != wantMiss {
+		t.Errorf("fit-grip-miss = %q, want %q", got, wantMiss)
 	}
 	if n := doc.Find(`[data-metric="fit-saddle-outcome"]`).Length(); n != 0 {
 		t.Errorf("saddle block present without a BRP target")
 	}
-	q := hrefQuery(t, doc, "a#apply-fitting")
-	for k, want := range map[string]string{"spacers": "0", "grip_x": "481", "grip_y": "726", "brp": "off"} {
-		if q.Get(k) != want {
-			t.Errorf("apply %s = %q, want %q", k, q.Get(k), want)
-		}
+	if n := doc.Find("a#apply-fitting").Length(); n != 0 {
+		t.Errorf("apply-fitting present without a BRP target: %d", n)
 	}
-	wantStem := wantEval.Fitting.Placement.Settings.StemLengthMm
-	if got, err := strconv.ParseFloat(q.Get("stem_length"), 64); err != nil || !near(got, wantStem, 1e-6) {
-		t.Errorf("apply stem_length = %q, want %v", q.Get("stem_length"), wantStem)
-	}
-	if q.Has("brp_x") {
-		t.Errorf("apply link has brp_x: %v", q)
-	}
-}
 
-func TestBikeWorkbenchApplyFittingReachesReachableGrip(t *testing.T) {
-	x, y := gripTestTarget(t, url.Values{"spacers": {"10"}, "stem_length": {"90"}})
-	doc := loadBikeDoc(t, "/bike?grip_x="+formatFormFloat(x)+"&grip_y="+formatFormFloat(y))
-	if got := metricText(doc, "fit-cockpit-outcome"); got != "reached" {
-		t.Fatalf("fit-cockpit-outcome = %q, want reached", got)
+	// Non-level rail pitch with BRP off still shows the automatic level rail pitch note without #apply-fitting.
+	pitched := loadBikeDoc(t, "/bike?brp=off&rail_pitch=0&grip_x=481&grip_y=726")
+	if got := metricText(pitched, "fit-rail-pitch"); got != "5°" {
+		t.Errorf("fit-rail-pitch with brp=off = %q, want 5°", got)
 	}
-	applied, _ := doc.Find("a#apply-fitting").Attr("href")
-	doc = loadBikeDoc(t, applied)
-	if got := metricText(doc, "fit-grip-miss"); got != "0.0 mm" {
-		t.Errorf("fit-grip-miss after applying = %q, want 0.0 mm", got)
-	}
-	if got := metricText(doc, "fit-cockpit-outcome"); got != "reached" {
-		t.Errorf("fit-cockpit-outcome after applying = %q, want reached", got)
+	if n := pitched.Find("a#apply-fitting").Length(); n != 0 {
+		t.Errorf("apply-fitting present with brp=off&rail_pitch=0: %d", n)
 	}
 }
 
 func TestBikeWorkbenchBothFitTargets(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726")
-	if doc.Find(`[data-metric="fit-saddle-outcome"]`).Length() != 1 || doc.Find(`[data-metric="fit-cockpit-outcome"]`).Length() != 1 {
-		t.Fatal("want both fitting blocks")
+	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&spacers=13&stem_length=65&stem_angle=-11&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726")
+	if doc.Find(`[data-metric="fit-saddle-outcome"]`).Length() != 1 || doc.Find(`[data-metric="fit-grip-miss"]`).Length() != 1 {
+		t.Fatal("want both saddle fitting and HandGrip target blocks")
 	}
 	if n := doc.Find("a#apply-fitting").Length(); n != 1 {
 		t.Fatalf("apply links = %d, want 1", n)
 	}
 	q := hrefQuery(t, doc, "a#apply-fitting")
-	if q.Get("rail_offset") != "10" || q.Get("spacers") != "0" || q.Get("stem_length") != "130" {
+	// Applying the saddle fit updates post_insert and rail_offset while preserving the submitted stem and spacers.
+	if q.Get("rail_offset") != "10" || q.Get("spacers") != "13" || q.Get("stem_length") != "65" || q.Get("stem_angle") != "-11" {
 		t.Errorf("apply link values: %v", q)
 	}
 	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
@@ -2130,8 +2110,7 @@ func TestBikeWorkbenchBuildRankingRequiresGrip(t *testing.T) {
 }
 
 func TestBikeWorkbenchRanksBuilds(t *testing.T) {
-	// The idmatch jig's HandGrip target is out of the default bike's reach, so
-	// the continuous fitting stops at its spacer limit.
+	// Rank discrete catalog stem and spacer combinations against the idmatch HandGrip target with BRP off.
 	doc := loadBikeDoc(t, "/bike?brp=off&grip_x=481&grip_y=726&view=stem")
 	rows := doc.Find("tr[data-build-rank]")
 	if rows.Length() != 5 {
@@ -2230,9 +2209,6 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 	if q.Has("brp_x") || q.Has("brp_y") {
 		t.Errorf("build apply link contains a BRP target: %v", q)
 	}
-	if got := metricText(doc, "fit-cockpit-outcome"); got != "limited by stem spacers" {
-		t.Errorf("continuous outcome = %q, want limited by stem spacers", got)
-	}
 }
 
 func TestBikeWorkbenchAppliesFreeScoredBuild(t *testing.T) {
@@ -2250,9 +2226,6 @@ func TestBikeWorkbenchAppliesFreeScoredBuild(t *testing.T) {
 		t.Fatal("missing rank 1 apply link")
 	}
 	doc = loadBikeDoc(t, applied)
-	if got := metricText(doc, "fit-cockpit-outcome"); got != "reached" {
-		t.Errorf("continuous outcome after applying = %q, want reached", got)
-	}
 	if got := metricText(doc, "fit-grip-miss"); got != "0.0 mm" {
 		t.Errorf("HandGrip miss after applying = %q, want 0.0 mm", got)
 	}
@@ -3390,14 +3363,17 @@ func TestBikeDurableClearedTargets(t *testing.T) {
 
 	t.Run("clear BRP only", func(t *testing.T) {
 		doc := loadBikeDoc(t, "/bike?brp_x=&brp_y=&grip_x=481&grip_y=726")
-		for _, sel := range []string{"#apply-fitting", `tr[data-build-rank="1"] a[data-build-apply]`, "#view-seat", "#preset-basis-fork"} {
+		if n := doc.Find("#apply-fitting").Length(); n != 0 {
+			t.Errorf("apply-fitting present without BRP target: %d", n)
+		}
+		for _, sel := range []string{`tr[data-build-rank="1"] a[data-build-apply]`, "#view-seat", "#preset-basis-fork"} {
 			q := hrefQuery(t, doc, sel)
 			keepsOff(t, sel, q, "brp")
 			if q.Get("grip_x") != "481" {
 				t.Errorf("%s lost the HandGrip target: %v", sel, q)
 			}
 			next := loadBikeDoc(t, "/bike?"+q.Encode())
-			if next.Find(`[data-metric="fit-saddle-outcome"]`).Length() != 0 || next.Find(`[data-metric="fit-cockpit-outcome"]`).Length() != 1 {
+			if next.Find(`[data-metric="fit-saddle-outcome"]`).Length() != 0 || next.Find(`[data-metric="fit-grip-miss"]`).Length() != 1 {
 				t.Errorf("following %s lost the cleared BRP state", sel)
 			}
 		}
@@ -3408,7 +3384,7 @@ func TestBikeDurableClearedTargets(t *testing.T) {
 			q := hrefQuery(t, doc, sel)
 			keepsOff(t, sel, q, "grip")
 			next := loadBikeDoc(t, "/bike?"+q.Encode())
-			if next.Find(`[data-metric="fit-cockpit-outcome"]`).Length() != 0 {
+			if next.Find(`[data-metric="fit-grip-miss"]`).Length() != 0 {
 				t.Errorf("following %s lost the cleared HandGrip state", sel)
 			}
 		}

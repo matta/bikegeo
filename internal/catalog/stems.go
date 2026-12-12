@@ -5,7 +5,6 @@ import (
 	"math"
 	"sort"
 
-	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/scoring"
 )
@@ -261,26 +260,15 @@ func StemOptions() []scoring.StemOption {
 // SpacerStepMm is the steerer spacer increment build fitting enumerates. It is
 // 1 mm to match real steerer spacers, which come in 1 mm steps, so a fit that
 // needs a 7 mm stack is found rather than missed at the next 5 mm stack.
-// The default stem clamp height (40 mm), length/angle (60 mm, -6°), spacer
-// stack (20 mm), and continuous-fit length range (40–130 mm) are illustrative.
+// The default stem clamp height (40 mm), length/angle (60 mm, -6°), and spacer
+// stack (20 mm) are illustrative.
 const (
 	SpacerStepMm             = 1.0
 	DefaultSpacersMm         = 20.0
 	DefaultStemClampHeightMm = 40.0
 	DefaultStemLengthMm      = 60.0
 	DefaultStemAngleDeg      = pose.Deg(-6.0)
-	DefaultMinStemLengthMm   = 40.0
-	DefaultMaxStemLengthMm   = 130.0
 )
-
-// DefaultStemLengthRange returns the continuous-fitting stem length interval.
-func DefaultStemLengthRange() bounds.BoundedRange {
-	r, err := bounds.NewBoundedRange(DefaultMinStemLengthMm, DefaultMaxStemLengthMm, "min stem length", "max stem length")
-	if err != nil {
-		panic(fmt.Sprintf("catalog: invalid default stem length range: %v", err))
-	}
-	return r
-}
 
 // StemByDimensions returns the catalog stem matching lengthMm and angleDeg
 // within 1e-9, or false if the stem is off-catalog or non-finite.

@@ -1,6 +1,6 @@
 // Package assembly mates physical bicycle components into leveled framesets,
 // seated framesets, and complete builds across Static and Dynamic load states,
-// and solves continuous cockpit fit against rider landmark targets.
+// and solves continuous rear saddle fit against a rider BRP target.
 //
 // A bike is built as a typed chain of stages: Frameset, then SeatedFrameset,
 // then Build. Each stage is a sealed object made only from the stage before it,

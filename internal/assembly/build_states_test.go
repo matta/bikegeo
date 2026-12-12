@@ -228,27 +228,6 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	assertNear(t, "stat Summary.BrpToGripDistMm", stat.Summary.BrpToGripDistMm, stat.BrpToGripDistMm(), 1e-12)
 	assertNear(t, "stat Summary.TrailMm", stat.Summary.TrailMm, stat.Frameset.TrailMm(), 1e-12)
 
-	lenRange, err := bounds.NewBoundedRange(40, 130, "min stem", "max stem")
-	if err != nil {
-		t.Fatalf("NewBoundedRange: %v", err)
-	}
-	front, err := assembly.OpenFrontCockpit(seated, -6, 40, lenRange, bar)
-	if err != nil {
-		t.Fatalf("OpenFrontCockpit: %v", err)
-	}
-	gripTarget := dyn.Handlebar.HandGrip.Origin()
-	fittedBuild, limited, err := front.FitToGrip(gripTarget)
-	if err != nil {
-		t.Fatalf("front.FitToGrip: %v", err)
-	}
-	if len(limited) != 0 {
-		t.Fatalf("expected reachable gripTarget, limited = %v", limited)
-	}
-	fittedDyn := fittedBuild.Place(bounds.Dynamic)
-	assertNear(t, "fitted grip miss", gripTarget.DistanceTo(fittedDyn.Handlebar.HandGrip.Origin()), 0, 1e-9)
-	assertNear(t, "fitted spacers", fittedDyn.Bounds.StemSpacers.Value, 20.0, 1e-6)
-	assertNear(t, "fitted stem length", fittedDyn.Settings.StemLengthMm, 60.0, 1e-6)
-
 	assertPanics(t, "Build.Place invalid LoadState", func() {
 		_ = build.Place(bounds.LoadState("bad"))
 	})
