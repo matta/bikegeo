@@ -2499,7 +2499,26 @@ max_spacers_mm = 30.0
                 ..base_coupled
             },
             ResolvedFitTarget {
+                brp_height_mm: 0.0,
+                ..base_coupled
+            },
+            ResolvedFitTarget {
+                brp_height_mm: -10.0,
+                ..base_coupled
+            },
+            ResolvedFitTarget {
                 brp_angle_deg: f64::INFINITY,
+                ..base_coupled
+            },
+            ResolvedFitTarget {
+                hands_relation: ResolvedHandsRelation::CoupledToBrp {
+                    brp_to_grip_delta_mm: Vector2dMm {
+                        x_mm: 650.0,
+                        y_mm: 20.0,
+                    },
+                    distance_mm: -0.01,
+                    elevation_angle_deg: 0.0,
+                },
                 ..base_coupled
             },
             ResolvedFitTarget {
@@ -2541,5 +2560,446 @@ max_spacers_mm = 30.0
                 "expected Validation error for {bad:?}"
             );
         }
+
+        // Assert specific offending field names on negative distance_mm and non-positive brp_height_mm.
+        let neg_dist = ResolvedFitTarget {
+            hands_relation: ResolvedHandsRelation::CoupledToBrp {
+                brp_to_grip_delta_mm: Vector2dMm {
+                    x_mm: 650.0,
+                    y_mm: 20.0,
+                },
+                distance_mm: -5.0,
+                elevation_angle_deg: 0.0,
+            },
+            ..base_coupled
+        };
+        assert!(matches!(
+            neg_dist.to_fit_target().unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("distance_mm")
+        ));
+
+        let non_pos_height = ResolvedFitTarget {
+            brp_height_mm: 0.0,
+            ..base_coupled
+        };
+        assert!(matches!(
+            non_pos_height.to_fit_target().unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("brp_height_mm")
+        ));
+    }
+
+    #[test]
+    fn expanded_scenario_negative_validation_cases() {
+        // 1. nan / inf / -inf on ScenarioSettings, NumericBounds, GripOvalSpec, and FitSpec.
+        for bad_float in ["nan", "inf", "-inf"] {
+            let settings_cases = [
+                (
+                    "settings.spacer_step_mm",
+                    format!("spacer_step_mm = {bad_float}\nmax_spacers_mm = 30.0\n"),
+                ),
+                (
+                    "settings.max_spacers_mm",
+                    format!("spacer_step_mm = 1.0\nmax_spacers_mm = {bad_float}\n"),
+                ),
+                (
+                    "settings.fork_sag_pct",
+                    format!(
+                        "spacer_step_mm = 1.0\nmax_spacers_mm = 30.0\nfork_sag_pct = {bad_float}\n"
+                    ),
+                ),
+                (
+                    "settings.eccentric_bb_step_deg",
+                    format!(
+                        "spacer_step_mm = 1.0\nmax_spacers_mm = 30.0\neccentric_bb_step_deg = {bad_float}\n"
+                    ),
+                ),
+                (
+                    "settings.grip_oval.semi_minor_mm",
+                    format!(
+                        "spacer_step_mm = 1.0\nmax_spacers_mm = 30.0\n[settings.grip_oval]\nsemi_minor_mm = {bad_float}\nsemi_major_mm = 20.0\nmajor_axis_heading_deg = 60.0\n"
+                    ),
+                ),
+                (
+                    "settings.grip_oval.semi_major_mm",
+                    format!(
+                        "spacer_step_mm = 1.0\nmax_spacers_mm = 30.0\n[settings.grip_oval]\nsemi_minor_mm = 10.0\nsemi_major_mm = {bad_float}\nmajor_axis_heading_deg = 60.0\n"
+                    ),
+                ),
+                (
+                    "settings.grip_oval.major_axis_heading_deg",
+                    format!(
+                        "spacer_step_mm = 1.0\nmax_spacers_mm = 30.0\n[settings.grip_oval]\nsemi_minor_mm = 10.0\nsemi_major_mm = 20.0\nmajor_axis_heading_deg = {bad_float}\n"
+                    ),
+                ),
+            ];
+            for (expected_field, settings_block) in settings_cases {
+                let toml_text = format!(
+                    r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = {{ kind = "fixed_hands", grip_mm = {{ x_mm = 445.0, y_mm = 750.0 }} }}
+
+[settings]
+{settings_block}
+"#
+                );
+                let err = Scenario::from_toml_str(&toml_text).unwrap_err();
+                assert!(
+                    matches!(err, AnalysisError::Validation(ref msg) if msg.contains(expected_field)),
+                    "expected Validation mentioning {expected_field} for {bad_float}, got {err}"
+                );
+            }
+
+            let bounds_cases = [
+                (
+                    "bounds.min",
+                    format!("[bounds.stem_length_mm]\nmin = {bad_float}\n"),
+                ),
+                (
+                    "bounds.max",
+                    format!("[bounds.stem_length_mm]\nmax = {bad_float}\n"),
+                ),
+            ];
+            for (expected_field, bounds_block) in bounds_cases {
+                let toml_text = format!(
+                    r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = {{ kind = "fixed_hands", grip_mm = {{ x_mm = 445.0, y_mm = 750.0 }} }}
+
+[settings]
+spacer_step_mm = 1.0
+max_spacers_mm = 30.0
+
+{bounds_block}
+"#
+                );
+                let err = Scenario::from_toml_str(&toml_text).unwrap_err();
+                assert!(
+                    matches!(err, AnalysisError::Validation(ref msg) if msg.contains(expected_field)),
+                    "expected Validation mentioning {expected_field} for {bad_float}, got {err}"
+                );
+            }
+
+            let fit_cases = [
+                (
+                    "fit.saddle_top_pitch_deg",
+                    format!(
+                        r#"
+[fit]
+saddle_top_pitch_deg = {bad_float}
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = {{ kind = "fixed_hands", grip_mm = {{ x_mm = 445.0, y_mm = 750.0 }} }}
+"#
+                    ),
+                ),
+                (
+                    "fit.bar_heading_deg",
+                    format!(
+                        r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = {bad_float}
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = {{ kind = "fixed_hands", grip_mm = {{ x_mm = 445.0, y_mm = 750.0 }} }}
+"#
+                    ),
+                ),
+                (
+                    "fit.target.brp_height_mm",
+                    format!(
+                        r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = {bad_float}
+brp_angle_deg = 74.0
+hands = {{ kind = "fixed_hands", grip_mm = {{ x_mm = 445.0, y_mm = 750.0 }} }}
+"#
+                    ),
+                ),
+                (
+                    "fit.target.brp_angle_deg",
+                    format!(
+                        r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = {bad_float}
+hands = {{ kind = "fixed_hands", grip_mm = {{ x_mm = 445.0, y_mm = 750.0 }} }}
+"#
+                    ),
+                ),
+                (
+                    "fit.target.hands.brp_to_grip_delta_mm",
+                    format!(
+                        r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = {{ kind = "coupled_to_brp", brp_to_grip_delta_mm = {{ x_mm = 650.0, y_mm = {bad_float} }} }}
+"#
+                    ),
+                ),
+                (
+                    "fit.target.hands.grip_mm",
+                    format!(
+                        r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = {{ kind = "fixed_hands", grip_mm = {{ x_mm = {bad_float}, y_mm = 750.0 }} }}
+"#
+                    ),
+                ),
+                (
+                    "fit.target.brp_angle_delta_deg",
+                    format!(
+                        r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "460mm"
+brp_angle_delta_deg = {bad_float}
+hands = {{ kind = "coupled_to_brp" }}
+"#
+                    ),
+                ),
+                (
+                    "fit.target.brp_height_delta_mm",
+                    format!(
+                        r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "460mm"
+brp_height_delta_mm = {bad_float}
+hands = {{ kind = "coupled_to_brp" }}
+"#
+                    ),
+                ),
+                (
+                    "fit.target.hands.grip_delta_mm",
+                    format!(
+                        r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "460mm"
+hands = {{ kind = "coupled_to_brp", grip_delta_mm = {{ x_mm = {bad_float}, y_mm = 0.0 }} }}
+"#
+                    ),
+                ),
+            ];
+            for (expected_field, fit_block) in fit_cases {
+                let toml_text = format!(
+                    r#"
+{fit_block}
+[settings]
+spacer_step_mm = 1.0
+max_spacers_mm = 30.0
+"#
+                );
+                let err = Scenario::from_toml_str(&toml_text).unwrap_err();
+                assert!(
+                    matches!(err, AnalysisError::Validation(ref msg) if msg.contains(expected_field)),
+                    "expected Validation mentioning {expected_field} for {bad_float}, got {err}"
+                );
+            }
+        }
+
+        // 2. Domain lower bounds: fork_sag_pct < 0.0, explicit.brp_height_mm <= 0.0, semi_major_mm <= 0.0
+        let neg_sag = r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = { kind = "fixed_hands", grip_mm = { x_mm = 445.0, y_mm = 750.0 } }
+[settings]
+spacer_step_mm = 1.0
+max_spacers_mm = 30.0
+fork_sag_pct = -0.1
+"#;
+        assert!(matches!(
+            Scenario::from_toml_str(neg_sag).unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("settings.fork_sag_pct")
+        ));
+
+        for bad_h in [0.0, -10.0] {
+            let bad_brp_h = format!(
+                r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = {bad_h}
+brp_angle_deg = 74.0
+hands = {{ kind = "fixed_hands", grip_mm = {{ x_mm = 445.0, y_mm = 750.0 }} }}
+[settings]
+spacer_step_mm = 1.0
+max_spacers_mm = 30.0
+"#
+            );
+            assert!(matches!(
+                Scenario::from_toml_str(&bad_brp_h).unwrap_err(),
+                AnalysisError::Validation(msg) if msg.contains("fit.target.brp_height_mm")
+            ));
+        }
+
+        for bad_major in [0.0, -5.0] {
+            let bad_oval = format!(
+                r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = {{ kind = "fixed_hands", grip_mm = {{ x_mm = 445.0, y_mm = 750.0 }} }}
+[settings]
+spacer_step_mm = 1.0
+max_spacers_mm = 30.0
+[settings.grip_oval]
+semi_minor_mm = 10.0
+semi_major_mm = {bad_major}
+major_axis_heading_deg = 60.0
+"#
+            );
+            assert!(matches!(
+                Scenario::from_toml_str(&bad_oval).unwrap_err(),
+                AnalysisError::Validation(msg) if msg.contains("settings.grip_oval.semi_major_mm")
+            ));
+        }
+
+        // 3. Blank filter entries ["  "] and empty [include] table.
+        for filter_block in [
+            "[include]\nframe = [\"  \"]\n",
+            "[exclude]\nfork = [\"  \"]\n",
+            "[include]\nsize = [\"  \"]\n",
+        ] {
+            let toml_text = format!("{}\n{filter_block}", sample_saved_toml("blank-filter"));
+            assert!(matches!(
+                SavedScenario::from_toml_str(&toml_text).unwrap_err(),
+                AnalysisError::Validation(msg) if msg.contains("blank")
+            ));
+        }
+
+        let empty_include = format!("{}\n[include]\n", sample_saved_toml("empty-include"));
+        assert!(matches!(
+            SavedScenario::from_toml_str(&empty_include).unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("[include]")
+        ));
+
+        // 4. Blank/whitespace SavedScenario metadata (id, name, notes).
+        for bad_id in ["", "   "] {
+            let err = SavedScenario::from_toml_str(&sample_saved_toml(bad_id)).unwrap_err();
+            assert!(matches!(
+                err,
+                AnalysisError::Validation(msg) if msg.contains("id")
+            ));
+        }
+        for bad_name in ["", "  \t "] {
+            let text = sample_saved_toml("blank-name").replace(
+                "name = \"Test Scenario\"",
+                &format!("name = \"{bad_name}\""),
+            );
+            assert!(matches!(
+                SavedScenario::from_toml_str(&text).unwrap_err(),
+                AnalysisError::Validation(msg) if msg.contains("name")
+            ));
+        }
+        for bad_notes in ["", "   "] {
+            let text = sample_saved_toml("blank-notes").replace(
+                "name = \"Test Scenario\"",
+                &format!("name = \"Test Scenario\"\nnotes = \"{bad_notes}\""),
+            );
+            assert!(matches!(
+                SavedScenario::from_toml_str(&text).unwrap_err(),
+                AnalysisError::Validation(msg) if msg.contains("notes")
+            ));
+        }
+
+        // 5. Explicit CoupledToBrp parse-time overflow (component and magnitude).
+        let explicit_component_overflow = r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = 1e308
+brp_angle_deg = 90.0
+hands = { kind = "coupled_to_brp", brp_to_grip_delta_mm = { x_mm = 0.0, y_mm = 1e308 } }
+[settings]
+spacer_step_mm = 1.0
+max_spacers_mm = 30.0
+"#;
+        assert!(matches!(
+            Scenario::from_toml_str(explicit_component_overflow).unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("overflows")
+        ));
+
+        let explicit_norm_overflow = r#"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = 1e308
+brp_angle_deg = 0.0
+hands = { kind = "coupled_to_brp", brp_to_grip_delta_mm = { x_mm = 0.0, y_mm = 1.5e308 } }
+[settings]
+spacer_step_mm = 1.0
+max_spacers_mm = 30.0
+"#;
+        assert!(matches!(
+            Scenario::from_toml_str(explicit_norm_overflow).unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("overflows")
+        ));
     }
 }

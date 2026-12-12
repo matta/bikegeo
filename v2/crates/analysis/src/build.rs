@@ -885,7 +885,7 @@ mod tests {
     use super::*;
     use bike::{
         BrpParallelogram, BrpPosture, FitGoals, FitOutcome, FitTarget, HandRelation,
-        IncompatibleParts, LoadState, LowerBore, LowerCupStandard, Steerer,
+        IncompatibleParts, KinematicsError, LoadState, LowerBore, LowerCupStandard, Steerer,
     };
     use data::load_data_dir;
 
@@ -916,11 +916,15 @@ mod tests {
         }
 
         fn append_components(&self, extra: &str) {
-            let comp_path = self.path.join("components.toml");
-            let mut content = std::fs::read_to_string(&comp_path).expect("read components.toml");
+            self.append_file("components.toml", extra);
+        }
+
+        fn append_file(&self, file: &str, extra: &str) {
+            let path = self.path.join(file);
+            let mut content = std::fs::read_to_string(&path).expect("read fixture TOML");
             content.push('\n');
             content.push_str(extra);
-            std::fs::write(comp_path, content).expect("write components.toml");
+            std::fs::write(path, content).expect("write fixture TOML");
         }
     }
 
@@ -930,9 +934,58 @@ mod tests {
         }
     }
 
-    fn workspace_catalog() -> Catalog {
-        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        Catalog::load_dir(&data_dir).expect("load workspace catalog")
+    fn validation_test_catalog() -> (TempDataDir, Catalog) {
+        let temp = TempDataDir::copy_from_workspace();
+        temp.append_components(
+            r#"
+[[bottom_brackets]]
+id = "test-eccentric-bb"
+maker = { kind = "generic" }
+kind = "eccentric"
+spindle_offset_mm = { value = 8.5, assumed = true, note = "test eccentric BB" }
+min_rotation_deg = { value = -180.0, assumed = true, note = "test eccentric BB" }
+max_rotation_deg = { value = 180.0, assumed = true, note = "test eccentric BB" }
+
+[[lower_headset_cups]]
+id = "test-zs44-cup"
+maker = { kind = "generic" }
+standard = "zs44"
+stack_mm = { value = 4.0, assumed = true, note = "test cup" }
+
+[[lower_headset_cups]]
+id = "test-zs56-cup"
+maker = { kind = "generic" }
+standard = "zs56"
+stack_mm = { value = 4.0, assumed = true, note = "test cup" }
+
+[[saddles]]
+id = "test-short-rail-saddle"
+maker = { kind = "generic" }
+rail_center_to_brp_mm = { value = 10.0, assumed = true, note = "test saddle" }
+rail_center_to_sit_bones_mm = { value = -40.0, assumed = true, note = "test saddle" }
+rail_to_brp_height_mm = { value = 35.0, assumed = true, note = "test saddle" }
+sit_bones_elevation_mm = { value = 12.0, assumed = true, note = "test saddle" }
+rail_length_mm = { value = 30.0, assumed = true, note = "short 30mm rails" }
+nose_x_mm = { value = 140.0, assumed = true, note = "test saddle" }
+tail_x_mm = { value = -120.0, assumed = true, note = "test saddle" }
+level_rail_pitch_deg = { value = 0.0, assumed = true, note = "test saddle" }
+"#,
+        );
+        temp.append_file(
+            "seatposts.toml",
+            r#"
+[[seatposts]]
+id = "test-tall-min-post"
+maker = { kind = "generic" }
+total_length_mm = { value = 420.0, assumed = true, note = "test post" }
+min_insertion_mm = { value = 360.0, assumed = true, note = "exceeds Krampus S max 348" }
+max_insertion_mm = { value = 400.0, assumed = true, note = "test post" }
+setback_mm = { value = 0.0, assumed = true, note = "test post" }
+rail_clamp_length_mm = { value = 40.0, assumed = true, note = "test post" }
+"#,
+        );
+        let (catalog, _) = load_data_dir(&temp.path).unwrap();
+        (temp, catalog)
     }
 
     fn assert_close(label: &str, got: f64, want: f64) {
@@ -1499,31 +1552,7 @@ max_rotation_deg = { value = 180.0, assumed = true, note = "test eccentric BB" }
 
     #[test]
     fn evaluate_build_validation_rejects_mismatched_settings_unknown_ids_and_incompatibilities() {
-        let temp = TempDataDir::copy_from_workspace();
-        temp.append_components(
-            r#"
-[[bottom_brackets]]
-id = "test-eccentric-bb"
-maker = { kind = "generic" }
-kind = "eccentric"
-spindle_offset_mm = { value = 8.5, assumed = true, note = "test eccentric BB" }
-min_rotation_deg = { value = -180.0, assumed = true, note = "test eccentric BB" }
-max_rotation_deg = { value = 180.0, assumed = true, note = "test eccentric BB" }
-
-[[lower_headset_cups]]
-id = "test-zs44-cup"
-maker = { kind = "generic" }
-standard = "zs44"
-stack_mm = { value = 4.0, assumed = true, note = "test cup" }
-
-[[lower_headset_cups]]
-id = "test-zs56-cup"
-maker = { kind = "generic" }
-standard = "zs56"
-stack_mm = { value = 4.0, assumed = true, note = "test cup" }
-"#,
-        );
-        let (catalog, _) = load_data_dir(&temp.path).unwrap();
+        let (_temp, catalog) = validation_test_catalog();
 
         // 1. Sag on rigid fork
         let mut sag_on_rigid = valid_rigid_build();
@@ -1544,15 +1573,17 @@ stack_mm = { value = 4.0, assumed = true, note = "test cup" }
             AnalysisError::Validation(msg) if msg.contains("suspension fork")
         ));
 
-        // 3. Out-of-bounds sag on suspension fork
-        let mut bad_sag = valid_rigid_build();
-        bad_sag.fork_id = "rockshox-sid-d1-110".into();
-        bad_sag.fork_sag_pct = Some(105.0);
-        bad_sag = bad_sag.with_computed_key();
-        assert!(matches!(
-            evaluate_build(&catalog, &bad_sag).unwrap_err(),
-            AnalysisError::Validation(msg) if msg.contains("fork_sag_pct")
-        ));
+        // 3. Out-of-bounds sag on suspension fork (both < 0.0 and > 100.0)
+        for bad_sag_val in [-0.1, 105.0] {
+            let mut bad_sag = valid_rigid_build();
+            bad_sag.fork_id = "rockshox-sid-d1-110".into();
+            bad_sag.fork_sag_pct = Some(bad_sag_val);
+            bad_sag = bad_sag.with_computed_key();
+            assert!(matches!(
+                evaluate_build(&catalog, &bad_sag).unwrap_err(),
+                AnalysisError::Validation(msg) if msg.contains("fork_sag_pct")
+            ));
+        }
 
         // 4. BB rotation on concentric BB
         let mut rot_on_conc = valid_rigid_build();
@@ -1573,7 +1604,7 @@ stack_mm = { value = 4.0, assumed = true, note = "test cup" }
             AnalysisError::Validation(msg) if msg.contains("eccentric bottom bracket")
         ));
 
-        // 6. Negative spacers
+        // 6. Negative spacers and non-finite numeric fields
         let mut neg_spacers = valid_rigid_build();
         neg_spacers.stem_spacers_mm = -1.0;
         neg_spacers = neg_spacers.with_computed_key();
@@ -1582,50 +1613,121 @@ stack_mm = { value = 4.0, assumed = true, note = "test cup" }
             AnalysisError::Validation(msg) if msg.contains("stem_spacers_mm")
         ));
 
-        // 7. Unknown part IDs across slots
-        type BuildMutator = fn(&mut Build);
-        let unknown_cases: [(&str, BuildMutator); 12] = [
-            ("unknown frame", |b| b.frame_id = "no-such-frame".into()),
-            ("unknown size", |b| b.size = "XXXL".into()),
-            ("unknown bottom_bracket", |b| {
-                b.bottom_bracket_id = "no-such-bb".into();
+        type BuildFloatMutator = fn(&mut Build, f64);
+        let non_finite_fields: [(&str, BuildFloatMutator); 7] = [
+            ("seatpost_insertion_mm", |b, v| b.seatpost_insertion_mm = v),
+            ("saddle_rail_offset_mm", |b, v| b.saddle_rail_offset_mm = v),
+            ("saddle_rail_pitch_deg", |b, v| b.saddle_rail_pitch_deg = v),
+            ("stem_spacers_mm", |b, v| b.stem_spacers_mm = v),
+            ("handlebar_heading_deg", |b, v| b.handlebar_heading_deg = v),
+            ("fork_sag_pct", |b, v| {
+                b.fork_id = "rockshox-sid-d1-110".into();
+                b.fork_sag_pct = Some(v);
             }),
-            ("unknown lower_headset_cup", |b| {
-                b.lower_headset_cup_id = "no-such-cup".into();
-            }),
-            ("unknown upper_headset", |b| {
-                b.upper_headset_id = "no-such-upper".into();
-            }),
-            ("unknown fork", |b| b.fork_id = "no-such-fork".into()),
-            ("unknown rear_wheel", |b| {
-                b.rear_wheel_id = "no-such-wheel".into();
-            }),
-            ("unknown front_wheel", |b| {
-                b.front_wheel_id = "no-such-wheel".into();
-            }),
-            ("unknown seatpost", |b| {
-                b.seatpost_id = "no-such-post".into()
-            }),
-            ("unknown saddle", |b| b.saddle_id = "no-such-saddle".into()),
-            ("unknown stem", |b| b.stem_id = "no-such-stem".into()),
-            ("unknown handlebar", |b| {
-                b.handlebar_id = "no-such-bar".into()
+            ("bb_rotation_deg", |b, v| {
+                b.bottom_bracket_id = "test-eccentric-bb".into();
+                b.bb_rotation_deg = Some(v);
             }),
         ];
-        for (label, mutate) in unknown_cases {
+        for (field, mutate) in non_finite_fields {
+            for bad_val in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                let mut b = valid_rigid_build();
+                mutate(&mut b, bad_val);
+                b = b.with_computed_key();
+                assert!(matches!(
+                    evaluate_build(&catalog, &b).unwrap_err(),
+                    AnalysisError::Validation(msg) if msg.contains(field) && msg.contains("finite")
+                ));
+            }
+        }
+
+        // 7. Out-of-limits joint settings on Build
+        for bad_rot in [-181.0, 181.0] {
+            let mut out_of_limits_bb = valid_rigid_build();
+            out_of_limits_bb.bottom_bracket_id = "test-eccentric-bb".into();
+            out_of_limits_bb.bb_rotation_deg = Some(bad_rot);
+            out_of_limits_bb = out_of_limits_bb.with_computed_key();
+            assert!(matches!(
+                evaluate_build(&catalog, &out_of_limits_bb).unwrap_err(),
+                AnalysisError::Bike(BikeError::Kinematics(KinematicsError::InvalidInput(msg)))
+                    if msg.contains("bottom_bracket") && msg.contains("limits")
+            ));
+        }
+
+        for bad_ins in [50.0, 500.0] {
+            let mut out_of_limits_ins = valid_rigid_build();
+            out_of_limits_ins.seatpost_insertion_mm = bad_ins;
+            out_of_limits_ins = out_of_limits_ins.with_computed_key();
+            assert!(matches!(
+                evaluate_build(&catalog, &out_of_limits_ins).unwrap_err(),
+                AnalysisError::Bike(BikeError::Kinematics(KinematicsError::InvalidInput(msg)))
+                    if msg.contains("seat_insertion") && msg.contains("limits")
+            ));
+        }
+
+        for bad_rail in [-20.0, 20.0] {
+            let mut out_of_limits_rail = valid_rigid_build();
+            out_of_limits_rail.saddle_rail_offset_mm = bad_rail;
+            out_of_limits_rail = out_of_limits_rail.with_computed_key();
+            assert!(matches!(
+                evaluate_build(&catalog, &out_of_limits_rail).unwrap_err(),
+                AnalysisError::Bike(BikeError::Kinematics(KinematicsError::InvalidInput(msg)))
+                    if msg.contains("rail_offset") && msg.contains("limits")
+            ));
+        }
+
+        // 8. Unknown part IDs across slots (asserting offending ID)
+        type BuildMutator = fn(&mut Build);
+        let unknown_cases: [(&str, &str, BuildMutator); 12] = [
+            ("unknown frame", "no-such-frame", |b| {
+                b.frame_id = "no-such-frame".into();
+            }),
+            ("unknown size", "XXXL", |b| b.size = "XXXL".into()),
+            ("unknown bottom_bracket", "no-such-bb", |b| {
+                b.bottom_bracket_id = "no-such-bb".into();
+            }),
+            ("unknown lower_headset_cup", "no-such-cup", |b| {
+                b.lower_headset_cup_id = "no-such-cup".into();
+            }),
+            ("unknown upper_headset", "no-such-upper", |b| {
+                b.upper_headset_id = "no-such-upper".into();
+            }),
+            ("unknown fork", "no-such-fork", |b| {
+                b.fork_id = "no-such-fork".into();
+            }),
+            ("unknown rear_wheel", "no-such-wheel", |b| {
+                b.rear_wheel_id = "no-such-wheel".into();
+            }),
+            ("unknown front_wheel", "no-such-wheel", |b| {
+                b.front_wheel_id = "no-such-wheel".into();
+            }),
+            ("unknown seatpost", "no-such-post", |b| {
+                b.seatpost_id = "no-such-post".into();
+            }),
+            ("unknown saddle", "no-such-saddle", |b| {
+                b.saddle_id = "no-such-saddle".into();
+            }),
+            ("unknown stem", "no-such-stem", |b| {
+                b.stem_id = "no-such-stem".into();
+            }),
+            ("unknown handlebar", "no-such-bar", |b| {
+                b.handlebar_id = "no-such-bar".into();
+            }),
+        ];
+        for (label, expected_id, mutate) in unknown_cases {
             let mut b = valid_rigid_build();
             mutate(&mut b);
             b = b.with_computed_key();
             assert!(
                 matches!(
                     evaluate_build(&catalog, &b).unwrap_err(),
-                    AnalysisError::Validation(_)
+                    AnalysisError::Validation(msg) if msg.contains(expected_id)
                 ),
-                "expected Validation error for {label}"
+                "expected Validation error mentioning {expected_id} for {label}"
             );
         }
 
-        // 8. Mismatched build_key
+        // 9. Mismatched build_key
         let mut tampered_key = valid_rigid_build();
         tampered_key.build_key = "wrong-key".into();
         assert!(matches!(
@@ -1633,12 +1735,12 @@ stack_mm = { value = 4.0, assumed = true, note = "test cup" }
             AnalysisError::Validation(msg) if msg.contains("build_key")
         ));
 
-        // 9. Unknown TOML fields rejected on Build and FramesetBuild
+        // 10. Unknown TOML fields rejected on Build
         let mut unknown_toml = toml::to_string(&valid_rigid_build()).unwrap();
         unknown_toml.push_str("\nextra_field = 123\n");
         assert!(toml::from_str::<Build>(&unknown_toml).is_err());
 
-        // 10. Incompatible parts map cleanly to AnalysisError::IncompatibleBuild
+        // 11. Incompatible parts map cleanly to AnalysisError::IncompatibleBuild
         let mut bad_bore = valid_rigid_build();
         bad_bore.lower_headset_cup_id = "test-zs56-cup".into();
         bad_bore = bad_bore.with_computed_key();
@@ -1661,11 +1763,35 @@ stack_mm = { value = 4.0, assumed = true, note = "test cup" }
                 steerer: Steerer::Tapered,
             })
         ));
+
+        let mut bad_insertion = valid_rigid_build();
+        bad_insertion.size = "S".into();
+        bad_insertion.seatpost_id = "test-tall-min-post".into();
+        bad_insertion = bad_insertion.with_computed_key();
+        assert!(matches!(
+            evaluate_build(&catalog, &bad_insertion).unwrap_err(),
+            AnalysisError::IncompatibleBuild(IncompatibleParts::SeatpostInSeatTube {
+                frame_max,
+                post_min,
+                ..
+            }) if frame_max == Mm::from_const(348.0) && post_min == Mm::from_const(360.0)
+        ));
+
+        let mut bad_rails = valid_rigid_build();
+        bad_rails.saddle_id = "test-short-rail-saddle".into();
+        bad_rails = bad_rails.with_computed_key();
+        assert!(matches!(
+            evaluate_build(&catalog, &bad_rails).unwrap_err(),
+            AnalysisError::IncompatibleBuild(IncompatibleParts::ClampOnSaddleRails {
+                clamp_length,
+                rail_length,
+            }) if clamp_length == Mm::from_const(40.0) && rail_length == Mm::from_const(30.0)
+        ));
     }
 
     #[test]
     fn evaluate_frameset_validation_rejects_mismatched_settings_and_unknown_ids() {
-        let catalog = workspace_catalog();
+        let (_temp, catalog) = validation_test_catalog();
         let valid_fs = FramesetBuild::new(
             FramesetPartIds {
                 frame_id: "surly-krampus",
@@ -1683,34 +1809,123 @@ stack_mm = { value = 4.0, assumed = true, note = "test cup" }
         );
         assert!(evaluate_frameset(&catalog, &valid_fs).is_ok());
 
+        // 1. Sag / BB rotation mismatches and bounds
         let sag_on_rigid = FramesetBuild::new(valid_fs_ids(&valid_fs), Some(15.0), None);
         assert!(matches!(
             evaluate_frameset(&catalog, &sag_on_rigid).unwrap_err(),
-            AnalysisError::Validation(_)
+            AnalysisError::Validation(msg) if msg.contains("rigid fork")
         ));
 
         let rot_on_conc = FramesetBuild::new(valid_fs_ids(&valid_fs), None, Some(10.0));
         assert!(matches!(
             evaluate_frameset(&catalog, &rot_on_conc).unwrap_err(),
-            AnalysisError::Validation(_)
+            AnalysisError::Validation(msg) if msg.contains("concentric bottom bracket")
         ));
 
-        let mut bad_fork = valid_fs.clone();
-        bad_fork.fork_id = "rockshox-sid-d1-110".into();
-        bad_fork = bad_fork.with_computed_key();
+        let mut missing_sag = valid_fs.clone();
+        missing_sag.fork_id = "rockshox-sid-d1-110".into();
+        missing_sag = missing_sag.with_computed_key();
         assert!(matches!(
-            evaluate_frameset(&catalog, &bad_fork).unwrap_err(),
-            AnalysisError::Validation(_)
+            evaluate_frameset(&catalog, &missing_sag).unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("suspension fork")
         ));
 
-        let mut unknown_frame = valid_fs.clone();
-        unknown_frame.frame_id = "missing-frame".into();
-        unknown_frame = unknown_frame.with_computed_key();
+        for bad_sag_val in [-1.0, 105.0] {
+            let mut bad_sag = valid_fs.clone();
+            bad_sag.fork_id = "rockshox-sid-d1-110".into();
+            bad_sag.fork_sag_pct = Some(bad_sag_val);
+            bad_sag = bad_sag.with_computed_key();
+            assert!(matches!(
+                evaluate_frameset(&catalog, &bad_sag).unwrap_err(),
+                AnalysisError::Validation(msg) if msg.contains("fork_sag_pct")
+            ));
+        }
+
+        let mut missing_rot = valid_fs.clone();
+        missing_rot.bottom_bracket_id = "test-eccentric-bb".into();
+        missing_rot.bb_rotation_deg = None;
+        missing_rot = missing_rot.with_computed_key();
         assert!(matches!(
-            evaluate_frameset(&catalog, &unknown_frame).unwrap_err(),
-            AnalysisError::Validation(_)
+            evaluate_frameset(&catalog, &missing_rot).unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("eccentric bottom bracket")
         ));
 
+        for bad_rot in [-181.0, 181.0] {
+            let mut out_of_limits_bb = valid_fs.clone();
+            out_of_limits_bb.bottom_bracket_id = "test-eccentric-bb".into();
+            out_of_limits_bb.bb_rotation_deg = Some(bad_rot);
+            out_of_limits_bb = out_of_limits_bb.with_computed_key();
+            assert!(matches!(
+                evaluate_frameset(&catalog, &out_of_limits_bb).unwrap_err(),
+                AnalysisError::Bike(BikeError::Kinematics(KinematicsError::InvalidInput(msg)))
+                    if msg.contains("bottom_bracket") && msg.contains("limits")
+            ));
+        }
+
+        // 2. Non-finite fork_sag_pct / bb_rotation_deg on FramesetBuild
+        for bad_val in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut bad_sag_fs = valid_fs.clone();
+            bad_sag_fs.fork_id = "rockshox-sid-d1-110".into();
+            bad_sag_fs.fork_sag_pct = Some(bad_val);
+            bad_sag_fs = bad_sag_fs.with_computed_key();
+            assert!(matches!(
+                evaluate_frameset(&catalog, &bad_sag_fs).unwrap_err(),
+                AnalysisError::Validation(msg) if msg.contains("fork_sag_pct") && msg.contains("finite")
+            ));
+
+            let mut bad_rot_fs = valid_fs.clone();
+            bad_rot_fs.bottom_bracket_id = "test-eccentric-bb".into();
+            bad_rot_fs.bb_rotation_deg = Some(bad_val);
+            bad_rot_fs = bad_rot_fs.with_computed_key();
+            assert!(matches!(
+                evaluate_frameset(&catalog, &bad_rot_fs).unwrap_err(),
+                AnalysisError::Validation(msg) if msg.contains("bb_rotation_deg") && msg.contains("finite")
+            ));
+        }
+
+        // 3. Unknown IDs across FramesetBuild slots
+        type FsMutator = fn(&mut FramesetBuild);
+        let unknown_cases: [(&str, &str, FsMutator); 9] = [
+            ("unknown frame", "missing-frame", |fs| {
+                fs.frame_id = "missing-frame".into();
+            }),
+            ("unknown size", "XXXL", |fs| fs.size = "XXXL".into()),
+            ("unknown bottom_bracket", "missing-bb", |fs| {
+                fs.bottom_bracket_id = "missing-bb".into();
+            }),
+            ("unknown lower_headset_cup", "missing-cup", |fs| {
+                fs.lower_headset_cup_id = "missing-cup".into();
+            }),
+            ("unknown fork", "missing-fork", |fs| {
+                fs.fork_id = "missing-fork".into();
+            }),
+            ("unknown rear_wheel", "missing-wheel", |fs| {
+                fs.rear_wheel_id = "missing-wheel".into();
+            }),
+            ("unknown front_wheel", "missing-wheel", |fs| {
+                fs.front_wheel_id = "missing-wheel".into();
+            }),
+            ("unknown seatpost", "missing-post", |fs| {
+                fs.seatpost_id = "missing-post".into();
+            }),
+            ("unknown saddle", "missing-saddle", |fs| {
+                fs.saddle_id = "missing-saddle".into();
+            }),
+        ];
+        for (label, expected_id, mutate) in unknown_cases {
+            let mut fs = valid_fs.clone();
+            mutate(&mut fs);
+            fs = fs.with_computed_key();
+            assert!(
+                matches!(
+                    evaluate_frameset(&catalog, &fs).unwrap_err(),
+                    AnalysisError::Validation(msg) if msg.contains(expected_id)
+                ),
+                "expected Validation error mentioning {expected_id} for {label}"
+            );
+        }
+
+        // 4. Mismatched frameset_key and unknown TOML fields
         let mut bad_key = valid_fs.clone();
         bad_key.frameset_key = "wrong-frameset-key".into();
         assert!(matches!(
@@ -1722,11 +1937,52 @@ stack_mm = { value = 4.0, assumed = true, note = "test cup" }
         unknown_toml.push_str("\nextra_field = 123\n");
         assert!(toml::from_str::<FramesetBuild>(&unknown_toml).is_err());
 
-        let mut nan_build = valid_rigid_build();
-        nan_build.seatpost_insertion_mm = f64::NAN;
+        // 5. Incompatible parts map cleanly to AnalysisError::IncompatibleBuild
+        let mut bad_bore = valid_fs.clone();
+        bad_bore.lower_headset_cup_id = "test-zs56-cup".into();
+        bad_bore = bad_bore.with_computed_key();
         assert!(matches!(
-            evaluate_build(&catalog, &nan_build).unwrap_err(),
-            AnalysisError::Validation(msg) if msg.contains("finite")
+            evaluate_frameset(&catalog, &bad_bore).unwrap_err(),
+            AnalysisError::IncompatibleBuild(IncompatibleParts::LowerCupInBore {
+                bore: LowerBore::Pressed44,
+                cup: LowerCupStandard::Zs56,
+                ..
+            })
+        ));
+
+        let mut bad_steerer = valid_fs.clone();
+        bad_steerer.lower_headset_cup_id = "test-zs44-cup".into();
+        bad_steerer = bad_steerer.with_computed_key();
+        assert!(matches!(
+            evaluate_frameset(&catalog, &bad_steerer).unwrap_err(),
+            AnalysisError::IncompatibleBuild(IncompatibleParts::SteererInLowerCup {
+                cup: LowerCupStandard::Zs44,
+                steerer: Steerer::Tapered,
+            })
+        ));
+
+        let mut bad_insertion = valid_fs.clone();
+        bad_insertion.size = "S".into();
+        bad_insertion.seatpost_id = "test-tall-min-post".into();
+        bad_insertion = bad_insertion.with_computed_key();
+        assert!(matches!(
+            evaluate_frameset(&catalog, &bad_insertion).unwrap_err(),
+            AnalysisError::IncompatibleBuild(IncompatibleParts::SeatpostInSeatTube {
+                frame_max,
+                post_min,
+                ..
+            }) if frame_max == Mm::from_const(348.0) && post_min == Mm::from_const(360.0)
+        ));
+
+        let mut bad_rails = valid_fs.clone();
+        bad_rails.saddle_id = "test-short-rail-saddle".into();
+        bad_rails = bad_rails.with_computed_key();
+        assert!(matches!(
+            evaluate_frameset(&catalog, &bad_rails).unwrap_err(),
+            AnalysisError::IncompatibleBuild(IncompatibleParts::ClampOnSaddleRails {
+                clamp_length,
+                rail_length,
+            }) if clamp_length == Mm::from_const(40.0) && rail_length == Mm::from_const(30.0)
         ));
     }
 
