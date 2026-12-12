@@ -463,7 +463,7 @@ mod tests {
 
     use analysis::{RowStatus, load_scenarios_dir, solve};
     use axum::body::{Body, to_bytes};
-    use axum::http::Request;
+    use axum::http::{Method, Request};
     use data::load_data_dir;
     use tower::ServiceExt;
 
@@ -471,175 +471,151 @@ mod tests {
 
     static NEXT_WEB_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
-    struct TempDataDir {
-        path: PathBuf,
-    }
+    const COMPACT_ALL_OUTCOMES_TOML: &str = r#"
+id = "all-outcomes"
+name = "Balanced 460 mm (compact all outcomes)"
+distinct_by = "per_frame_size_and_seatpost"
+order_by = [{ axis = "grip_oval_r", direction = "asc" }]
 
-    impl TempDataDir {
-        fn copy_workspace() -> Self {
-            let id = NEXT_WEB_TEMP_ID.fetch_add(1, Ordering::Relaxed);
-            let path =
-                std::env::temp_dir().join(format!("bikegeo-web-test-{}-{id}", std::process::id()));
-            std::fs::create_dir_all(&path).expect("create temp dir");
-            let src = workspace_data_dir();
-            for file in [
-                "sources.toml",
-                "frames.toml",
-                "forks.toml",
-                "seatposts.toml",
-                "components.toml",
-                "surveys.toml",
-            ] {
-                std::fs::copy(src.join(file), path.join(file)).expect("copy data file");
-            }
-            let scen_dst = path.join("scenarios");
-            std::fs::create_dir_all(&scen_dst).expect("create scenarios dir");
-            for entry in std::fs::read_dir(src.join("scenarios")).expect("read scenarios dir") {
-                let entry = entry.expect("dir entry");
-                let p = entry.path();
-                if p.extension().and_then(|e| e.to_str()) == Some("toml") {
-                    std::fs::copy(&p, scen_dst.join(p.file_name().unwrap()))
-                        .expect("copy scenario");
-                }
-            }
-            Self { path }
-        }
-    }
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
 
-    impl Drop for TempDataDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.path);
-        }
-    }
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "460mm"
+hands = { kind = "coupled_to_brp" }
 
-    fn workspace_data_dir() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
-    }
+[settings]
+spacer_step_mm = 10.0
+max_spacers_mm = 30.0
+fork_sag_pct = 15.0
 
-    async fn get_response(
-        app: &Router,
-        uri: &str,
-    ) -> (StatusCode, String, Option<String>, Option<String>) {
-        let req = Request::builder()
-            .uri(uri)
-            .body(Body::empty())
-            .expect("build request");
-        let resp = app.clone().oneshot(req).await.expect("oneshot response");
-        let status = resp.status();
-        let content_type = resp
-            .headers()
-            .get(CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
-        let location = resp
-            .headers()
-            .get(LOCATION)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
-        let bytes = to_bytes(resp.into_body(), 8 * 1024 * 1024)
-            .await
-            .expect("read body");
-        let body = String::from_utf8(bytes.to_vec()).expect("utf-8 body");
-        (status, body, content_type, location)
-    }
+[settings.grip_oval]
+semi_minor_mm = 10.0
+semi_major_mm = 20.0
+major_axis_heading_deg = 60.0
 
-    fn extract_workbench_hrefs(html: &str) -> Vec<String> {
-        let mut links = Vec::new();
-        let needle = "href=\"/workbench?";
-        let mut rest = html;
-        while let Some(pos) = rest.find(needle) {
-            let after_quote = &rest[pos + "href=\"".len()..];
-            let Some(end) = after_quote.find('"') else {
-                break;
-            };
-            let raw_href = &after_quote[..end];
-            links.push(raw_href.replace("&amp;", "&"));
-            rest = &after_quote[end + 1..];
-        }
-        links
-    }
+[maker]
+seatpost = "product"
 
-    fn assert_full_workbench_doc(body: &str, expect_svg: bool) {
-        assert!(
-            body.starts_with("<!DOCTYPE html>"),
-            "expected full HTML document"
-        );
-        assert!(body.contains("id=\"workbench\""), "missing #workbench");
-        assert!(
-            body.contains("hx-select=\"#workbench\""),
-            "missing hx-select=#workbench"
-        );
-        assert!(
-            !body.contains("hx-swap-oob"),
-            "forbidden hx-swap-oob found in HTML"
-        );
-        if expect_svg {
-            assert!(body.contains("<svg "), "expected inline <svg> diagram");
-        }
-    }
+[include]
+frame = ["otso-fenrir-stainless-rear", "surly-krampus"]
+size = ["S", "L", "XL"]
+fork = ["rockshox-sid-d1-110", "enve_mountain_boost-490x44"]
+seatpost = ["redshift_shockstop_pro", "redshift_shockstop_pro_drop_best"]
+stem = ["stem-market/70x+0", "stem-market/80x+0", "stem-market/80x+6", "stem-market/90x+6"]
+"#;
 
-    #[tokio::test]
-    async fn root_redirects_and_static_assets_serve_expected_headers() {
-        let data_dir = workspace_data_dir();
-        let app = router(data_dir.clone());
+    const COMPACT_BALANCED_460_TOML: &str = r#"
+id = "balanced-460"
+name = "Balanced 460 mm (compact)"
+status = ["reached", "hands_out_of_range", "rear_limit"]
+distinct_by = "per_frame_size_and_seatpost"
+order_by = [{ axis = "grip_oval_r", direction = "asc" }]
 
-        let (catalog, surveys) = load_data_dir(&data_dir).unwrap();
-        let scenarios =
-            load_scenarios_dir(&data_dir.join("scenarios"), &catalog, &surveys).unwrap();
-        let expected_first = scenarios[0].id();
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
 
-        let (status, _body, _ct, location) = get_response(&app, "/").await;
-        assert_eq!(status, StatusCode::SEE_OTHER);
-        assert_eq!(
-            location.as_deref(),
-            Some(format!("/workbench?scenario={expected_first}").as_str())
-        );
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "460mm"
+hands = { kind = "coupled_to_brp" }
 
-        let (css_status, css_body, css_ct, _) = get_response(&app, "/assets/workbench.css").await;
-        assert_eq!(css_status, StatusCode::OK);
-        assert_eq!(css_ct.as_deref(), Some(CSS_CONTENT_TYPE));
-        assert!(css_body.contains(".wb-shell"));
+[settings]
+spacer_step_mm = 10.0
+max_spacers_mm = 30.0
+fork_sag_pct = 15.0
 
-        let (js_status, js_body, js_ct, _) = get_response(&app, "/assets/htmx.min.js").await;
-        assert_eq!(js_status, StatusCode::OK);
-        assert_eq!(js_ct.as_deref(), Some(JS_CONTENT_TYPE));
-        assert!(js_body.contains("htmx"));
-    }
+[settings.grip_oval]
+semi_minor_mm = 10.0
+semi_major_mm = 20.0
+major_axis_heading_deg = 60.0
 
-    #[tokio::test]
-    async fn initial_workbench_links_all_round_trip_without_js() {
-        let app = router(workspace_data_dir());
+[maker]
+seatpost = "product"
 
-        let (_, _, _, location) = get_response(&app, "/").await;
-        let start_url = location.expect("redirect location");
-        let (status, body, ct, _) = get_response(&app, &start_url).await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(ct.as_deref(), Some(HTML_CONTENT_TYPE));
-        assert_full_workbench_doc(&body, true);
+[include]
+frame = ["otso-fenrir-stainless-rear", "surly-krampus"]
+size = ["S", "L", "XL"]
+fork = ["rockshox-sid-d1-110", "enve_mountain_boost-490x44"]
+seatpost = ["redshift_shockstop_pro", "redshift_shockstop_pro_drop_best"]
+stem = ["stem-market/70x+0", "stem-market/80x+0", "stem-market/80x+6", "stem-market/90x+6"]
+"#;
 
-        let hrefs: BTreeSet<String> = extract_workbench_hrefs(&body).into_iter().collect();
-        assert!(
-            hrefs.len() >= 10,
-            "expected scenario, view toggle, and row links; got {}",
-            hrefs.len()
-        );
+    const COMPACT_TRIAL_455_TOML: &str = r#"
+id = "trial-455-coupled"
+name = "455 mm trial (compact)"
+status = ["reached", "hands_out_of_range", "rear_limit"]
+distinct_by = "per_frame_size_and_seatpost"
+order_by = [{ axis = "grip_oval_r", direction = "asc" }]
 
-        for href in &hrefs {
-            let (st, html, ct, _) = get_response(&app, href).await;
-            assert_eq!(st, StatusCode::OK, "link failed: {href}");
-            assert_eq!(ct.as_deref(), Some(HTML_CONTENT_TYPE));
-            assert_full_workbench_doc(&html, true);
-        }
-    }
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
 
-    #[tokio::test]
-    async fn traverses_all_scenarios_statuses_toggles_and_zero_row_fixture() {
-        let temp = TempDataDir::copy_workspace();
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "455mm"
+hands = { kind = "coupled_to_brp" }
 
-        // Fixture producing HandsOutOfRange rows (tight 0.5x0.5 mm grip oval on a Reached setup).
-        std::fs::write(
-            temp.path.join("scenarios/hands-miss-fixture.toml"),
-            r#"
+[settings]
+spacer_step_mm = 10.0
+max_spacers_mm = 30.0
+fork_sag_pct = 15.0
+
+[settings.grip_oval]
+semi_minor_mm = 10.0
+semi_major_mm = 20.0
+major_axis_heading_deg = 60.0
+
+[maker]
+seatpost = "product"
+
+[include]
+frame = ["otso-fenrir-stainless-rear", "surly-krampus"]
+size = ["S", "L", "XL"]
+fork = ["rockshox-sid-d1-110", "enve_mountain_boost-490x44"]
+seatpost = ["redshift_shockstop_pro", "redshift_shockstop_pro_drop_best"]
+stem = ["stem-market/70x+0", "stem-market/80x+0", "stem-market/80x+6", "stem-market/90x+6"]
+"#;
+
+    const ZERO_ROWS_FIXTURE_TOML: &str = r#"
+id = "zero-rows-fixture"
+name = "Zero Rows Fixture"
+fork_kind = "rigid"
+
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "explicit"
+brp_height_mm = 750.0
+brp_angle_deg = 74.0
+hands = { kind = "coupled_to_brp", brp_to_grip_delta_mm = { x_mm = 650.0, y_mm = 20.0 } }
+
+[settings]
+spacer_step_mm = 10.0
+max_spacers_mm = 30.0
+
+[include]
+frame = ["surly-krampus"]
+size = ["XL"]
+fork = ["surly_krampus_483"]
+seatpost = ["redshift_shockstop_pro"]
+stem = ["stem-market/80x+0"]
+
+[bounds.stem_length_mm]
+min = 500.0
+max = 600.0
+"#;
+
+    const HANDS_MISS_FIXTURE_TOML: &str = r#"
 id = "hands-miss-fixture"
 name = "Hands Miss Fixture"
 status = ["hands_out_of_range"]
@@ -672,45 +648,234 @@ size = ["XL"]
 fork = ["enve_mountain_boost-490x44"]
 seatpost = ["redshift_shockstop_pro"]
 stem = ["stem-market/80x+0"]
-"#,
-        )
-        .unwrap();
+"#;
 
-        // Fixture producing 0 rows (impossible stem length bound).
-        std::fs::write(
-            temp.path.join("scenarios/zero-rows-fixture.toml"),
-            r#"
-id = "zero-rows-fixture"
-name = "Zero Rows Fixture"
-fork_kind = "rigid"
+    struct TempDataDir {
+        path: PathBuf,
+    }
 
-[fit]
-saddle_top_pitch_deg = 0.0
-bar_heading_deg = 0.0
+    impl TempDataDir {
+        fn compact_starter_fixtures() -> Self {
+            let id = NEXT_WEB_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+            let path =
+                std::env::temp_dir().join(format!("bikegeo-web-test-{}-{id}", std::process::id()));
+            std::fs::create_dir_all(&path).expect("create temp dir");
+            let src = workspace_data_dir();
+            for file in [
+                "sources.toml",
+                "frames.toml",
+                "forks.toml",
+                "seatposts.toml",
+                "components.toml",
+                "surveys.toml",
+            ] {
+                std::fs::copy(src.join(file), path.join(file)).expect("copy data file");
+            }
+            let scen_dst = path.join("scenarios");
+            std::fs::create_dir_all(&scen_dst).expect("create scenarios dir");
+            let dir = Self { path };
+            dir.write_scenario("all-outcomes.toml", COMPACT_ALL_OUTCOMES_TOML);
+            dir.write_scenario("balanced-460.toml", COMPACT_BALANCED_460_TOML);
+            dir.write_scenario("trial-455-coupled.toml", COMPACT_TRIAL_455_TOML);
+            dir
+        }
 
-[fit.target]
-kind = "explicit"
-brp_height_mm = 750.0
-brp_angle_deg = 74.0
-hands = { kind = "coupled_to_brp", brp_to_grip_delta_mm = { x_mm = 650.0, y_mm = 20.0 } }
+        fn write_scenario(&self, file_name: &str, toml: &str) {
+            std::fs::write(self.path.join("scenarios").join(file_name), toml)
+                .expect("write scenario fixture");
+        }
+    }
 
-[settings]
-spacer_step_mm = 10.0
-max_spacers_mm = 30.0
+    impl Drop for TempDataDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
 
-[bounds.stem_length_mm]
-min = 500.0
-max = 600.0
-"#,
-        )
-        .unwrap();
+    fn workspace_data_dir() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
+    }
+
+    async fn send_request(
+        app: &Router,
+        method: Method,
+        uri: &str,
+    ) -> (StatusCode, String, Option<String>, Option<String>) {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Body::empty())
+            .expect("build request");
+        let resp = app.clone().oneshot(req).await.expect("oneshot response");
+        let status = resp.status();
+        let content_type = resp
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let location = resp
+            .headers()
+            .get(LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let bytes = to_bytes(resp.into_body(), 8 * 1024 * 1024)
+            .await
+            .expect("read body");
+        let body = String::from_utf8(bytes.to_vec()).expect("utf-8 body");
+        (status, body, content_type, location)
+    }
+
+    async fn get_response(
+        app: &Router,
+        uri: &str,
+    ) -> (StatusCode, String, Option<String>, Option<String>) {
+        send_request(app, Method::GET, uri).await
+    }
+
+    fn extract_workbench_hrefs(html: &str) -> Vec<String> {
+        let mut links = Vec::new();
+        let needle = "href=\"/workbench?";
+        let mut rest = html;
+        while let Some(pos) = rest.find(needle) {
+            let after_quote = &rest[pos + "href=\"".len()..];
+            let Some(end) = after_quote.find('"') else {
+                break;
+            };
+            let raw_href = &after_quote[..end];
+            links.push(raw_href.replace("&amp;", "&"));
+            rest = &after_quote[end + 1..];
+        }
+        links
+    }
+
+    fn slice_between<'a>(haystack: &'a str, start_marker: &str, end_marker: &str) -> &'a str {
+        let start = haystack
+            .find(start_marker)
+            .unwrap_or_else(|| panic!("missing start marker {start_marker:?}"));
+        let after = &haystack[start..];
+        let end = after
+            .find(end_marker)
+            .unwrap_or_else(|| panic!("missing end marker {end_marker:?} after {start_marker:?}"));
+        &after[..end + end_marker.len()]
+    }
+
+    fn assert_full_workbench_doc(body: &str, expect_svg: bool) {
+        assert!(
+            body.starts_with("<!DOCTYPE html>"),
+            "expected full HTML document"
+        );
+        assert!(body.contains("id=\"workbench\""), "missing #workbench");
+        assert!(
+            body.contains("hx-select=\"#workbench\""),
+            "missing hx-select=#workbench"
+        );
+        assert!(
+            !body.contains("hx-swap-oob"),
+            "forbidden hx-swap-oob found in HTML"
+        );
+        if expect_svg {
+            assert!(
+                body.contains("<svg ") && body.contains("</svg>"),
+                "expected valid inline <svg> diagram"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn root_redirects_and_static_assets_serve_expected_headers() {
+        let data_dir = workspace_data_dir();
+        let app = router(data_dir.clone());
+
+        let (catalog, surveys) = load_data_dir(&data_dir).unwrap();
+        let scenarios =
+            load_scenarios_dir(&data_dir.join("scenarios"), &catalog, &surveys).unwrap();
+        let expected_first = scenarios[0].id();
+
+        let (status, _body, _ct, location) = get_response(&app, "/").await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(
+            location.as_deref(),
+            Some(format!("/workbench?scenario={expected_first}").as_str())
+        );
+
+        let (css_status, css_body, css_ct, _) = get_response(&app, "/assets/workbench.css").await;
+        assert_eq!(css_status, StatusCode::OK);
+        assert_eq!(css_ct.as_deref(), Some(CSS_CONTENT_TYPE));
+        assert!(css_body.contains(".wb-shell"));
+
+        let (js_status, js_body, js_ct, _) = get_response(&app, "/assets/htmx.min.js").await;
+        assert_eq!(js_status, StatusCode::OK);
+        assert_eq!(js_ct.as_deref(), Some(JS_CONTENT_TYPE));
+        assert!(js_body.contains("htmx"));
+    }
+
+    #[tokio::test]
+    async fn workspace_starter_scenarios_smoke_test() {
+        let app = router(workspace_data_dir());
+
+        let (status, _, _, location) = get_response(&app, "/").await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(
+            location.as_deref(),
+            Some("/workbench?scenario=all-outcomes")
+        );
+
+        let (all_res, balanced_res, trial_res) = tokio::join!(
+            get_response(&app, "/workbench?scenario=all-outcomes"),
+            get_response(&app, "/workbench?scenario=balanced-460"),
+            get_response(&app, "/workbench?scenario=trial-455-coupled"),
+        );
+
+        for (scenario_id, (st, html, ct, _)) in [
+            ("all-outcomes", all_res),
+            ("balanced-460", balanced_res),
+            ("trial-455-coupled", trial_res),
+        ] {
+            assert_eq!(st, StatusCode::OK, "starter scenario failed: {scenario_id}");
+            assert_eq!(ct.as_deref(), Some(HTML_CONTENT_TYPE));
+            assert_full_workbench_doc(&html, true);
+        }
+    }
+
+    #[tokio::test]
+    async fn initial_workbench_links_all_round_trip_without_js() {
+        let temp = TempDataDir::compact_starter_fixtures();
+        let app = router(temp.path.clone());
+
+        let (_, _, _, location) = get_response(&app, "/").await;
+        let start_url = location.expect("redirect location");
+        let (status, body, ct, _) = get_response(&app, &start_url).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ct.as_deref(), Some(HTML_CONTENT_TYPE));
+        assert_full_workbench_doc(&body, true);
+
+        let hrefs: BTreeSet<String> = extract_workbench_hrefs(&body).into_iter().collect();
+        assert!(
+            hrefs.len() >= 10,
+            "expected scenario, view toggle, and row links; got {}",
+            hrefs.len()
+        );
+
+        for href in &hrefs {
+            let (st, html, ct, _) = get_response(&app, href).await;
+            assert_eq!(st, StatusCode::OK, "link failed: {href}");
+            assert_eq!(ct.as_deref(), Some(HTML_CONTENT_TYPE));
+            assert_full_workbench_doc(&html, true);
+        }
+    }
+
+    #[tokio::test]
+    async fn traverses_all_scenarios_statuses_toggles_and_zero_row_fixture() {
+        let temp = TempDataDir::compact_starter_fixtures();
+        temp.write_scenario("hands-miss-fixture.toml", HANDS_MISS_FIXTURE_TOML);
+        temp.write_scenario("zero-rows-fixture.toml", ZERO_ROWS_FIXTURE_TOML);
 
         let (catalog, surveys) = load_data_dir(&temp.path).unwrap();
         let scenarios =
             load_scenarios_dir(&temp.path.join("scenarios"), &catalog, &surveys).unwrap();
         let app = router(temp.path.clone());
 
-        // 1. Traverse all 3 starter scenarios and verify Reached, RearLimit, and HeightOutOfRange rows.
+        // 1. Traverse all 3 compact starter scenarios and verify Reached, RearLimit, and HeightOutOfRange rows.
         let mut saw_reached = false;
         let mut saw_rear_limit = false;
         let mut saw_height_miss = false;
@@ -753,6 +918,23 @@ max = 600.0
                             assert!(html.contains("BRP height out of range:"));
                             assert!(html.contains("8 Frameset Catalog Parts"));
                             assert!(!html.contains("All 11 Catalog Parts"));
+
+                            // Selecting a HeightOutOfRange row with anchor=saddle falls back to BB alignment.
+                            let saddle_url = workbench_url(
+                                scen_id,
+                                Some(row.row_key()),
+                                StageAnchor::Saddle,
+                                LoadState::Dynamic,
+                                ViewRegion::FullBike,
+                            );
+                            let (saddle_st, saddle_html, _, _) =
+                                get_response(&app, &saddle_url).await;
+                            assert_eq!(
+                                saddle_st,
+                                StatusCode::OK,
+                                "HeightOutOfRange saddle-anchor fallback failed: {saddle_url}"
+                            );
+                            assert_full_workbench_doc(&saddle_html, true);
                         }
                         RowStatus::HandsOutOfRange => {}
                     }
@@ -823,12 +1005,167 @@ max = 600.0
     }
 
     #[tokio::test]
+    async fn load_toggle_moves_active_column_and_aria_current() {
+        let temp = TempDataDir::compact_starter_fixtures();
+        let app = router(temp.path.clone());
+
+        for active_load in [LoadState::Static, LoadState::Dynamic] {
+            let url = workbench_url(
+                "balanced-460",
+                None,
+                StageAnchor::Bb,
+                active_load,
+                ViewRegion::FullBike,
+            );
+            let (status, html, _, _) = get_response(&app, &url).await;
+            assert_eq!(status, StatusCode::OK);
+
+            let load_group = slice_between(&html, "aria-label=\"Load state\"", "</span>");
+            match active_load {
+                LoadState::Static => {
+                    assert!(
+                        load_group.contains(
+                            "load=static&amp;crop=full\" aria-current=\"true\">Static</a>"
+                        ),
+                        "expected Static toggle link to carry aria-current=\"true\": {load_group}"
+                    );
+                    assert!(
+                        load_group.contains("load=dynamic&amp;crop=full\">Dynamic</a>"),
+                        "expected Dynamic toggle link to omit aria-current: {load_group}"
+                    );
+                }
+                LoadState::Dynamic => {
+                    assert!(
+                        load_group.contains(
+                            "load=dynamic&amp;crop=full\" aria-current=\"true\">Dynamic</a>"
+                        ),
+                        "expected Dynamic toggle link to carry aria-current=\"true\": {load_group}"
+                    );
+                    assert!(
+                        load_group.contains("load=static&amp;crop=full\">Static</a>"),
+                        "expected Static toggle link to omit aria-current: {load_group}"
+                    );
+                }
+            }
+
+            let handling_table =
+                slice_between(&html, "<table class=\"handling-table\">", "</table>");
+            let thead = slice_between(handling_table, "<thead>", "</thead>");
+            let tbody = slice_between(handling_table, "<tbody>", "</tbody>");
+
+            match active_load {
+                LoadState::Static => {
+                    assert!(
+                        thead.contains("<th class=\"col-active\">Static</th><th>Dynamic</th>"),
+                        "expected Static header to have col-active: {thead}"
+                    );
+                }
+                LoadState::Dynamic => {
+                    assert!(
+                        thead.contains("<th>Static</th><th class=\"col-active\">Dynamic</th>"),
+                        "expected Dynamic header to have col-active: {thead}"
+                    );
+                }
+            }
+
+            let rows: Vec<&str> = tbody
+                .split("<tr>")
+                .skip(1)
+                .map(|r| r.split("</tr>").next().unwrap())
+                .collect();
+            assert_eq!(rows.len(), 5, "expected 5 metric rows in .handling-table");
+            for row in rows {
+                // Split by `<td` to verify Static (cell 1) vs Dynamic (cell 2) col-active placement.
+                let cells: Vec<&str> = row.split("<td").skip(1).collect();
+                assert_eq!(
+                    cells.len(),
+                    3,
+                    "expected Metric/Static/Dynamic cells: {row}"
+                );
+                assert!(!cells[0].contains("col-active"));
+                match active_load {
+                    LoadState::Static => {
+                        assert!(cells[1].starts_with(" class=\"col-active\">"), "{row}");
+                        assert!(cells[2].starts_with('>'), "{row}");
+                    }
+                    LoadState::Dynamic => {
+                        assert!(cells[1].starts_with('>'), "{row}");
+                        assert!(cells[2].starts_with(" class=\"col-active\">"), "{row}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn read_only_routes_reject_post_with_method_not_allowed() {
+        let temp = TempDataDir::compact_starter_fixtures();
+        let app = router(temp.path.clone());
+
+        for uri in ["/", "/workbench", "/workbench?scenario=balanced-460"] {
+            let (status, _, _, _) = send_request(&app, Method::POST, uri).await;
+            assert_eq!(
+                status,
+                StatusCode::METHOD_NOT_ALLOWED,
+                "POST {uri} should be rejected with 405"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn workbench_rejects_invalid_queries_and_unknown_scenarios() {
-        let app = router(workspace_data_dir());
+        let temp = TempDataDir::compact_starter_fixtures();
+        temp.write_scenario("zero-rows-fixture.toml", ZERO_ROWS_FIXTURE_TOML);
+        let app = router(temp.path.clone());
 
         let cases = [
             ("/workbench", StatusCode::BAD_REQUEST, "missing"),
             ("/workbench?anchor=bb", StatusCode::BAD_REQUEST, "missing"),
+            (
+                "/workbench?scenario=",
+                StatusCode::BAD_REQUEST,
+                "cannot be empty",
+            ),
+            (
+                "/workbench?scenario=balanced-460&selected=",
+                StatusCode::BAD_REQUEST,
+                "cannot be empty",
+            ),
+            (
+                "/workbench?scenario=balanced-460&&anchor=bb",
+                StatusCode::BAD_REQUEST,
+                "empty query segment",
+            ),
+            (
+                "/workbench?scenario=balanced-460&",
+                StatusCode::BAD_REQUEST,
+                "empty query segment",
+            ),
+            (
+                "/workbench?scenario",
+                StatusCode::BAD_REQUEST,
+                "missing `=`",
+            ),
+            (
+                "/workbench?scenario=balanced-460&anchor",
+                StatusCode::BAD_REQUEST,
+                "missing `=`",
+            ),
+            (
+                "/workbench?scenario=bad%2",
+                StatusCode::BAD_REQUEST,
+                "truncated percent-escape",
+            ),
+            (
+                "/workbench?scenario=bad%ZZ",
+                StatusCode::BAD_REQUEST,
+                "invalid hex escape",
+            ),
+            (
+                "/workbench?scenario=bad%FF",
+                StatusCode::BAD_REQUEST,
+                "non-UTF-8",
+            ),
             (
                 "/workbench?scenario=balanced-460&bogus=1",
                 StatusCode::BAD_REQUEST,
@@ -837,12 +1174,27 @@ max = 600.0
             (
                 "/workbench?scenario=balanced-460&scenario=all-outcomes",
                 StatusCode::BAD_REQUEST,
-                "duplicate",
+                "duplicate query parameter `scenario`",
+            ),
+            (
+                "/workbench?scenario=balanced-460&selected=a&selected=b",
+                StatusCode::BAD_REQUEST,
+                "duplicate query parameter `selected`",
             ),
             (
                 "/workbench?scenario=balanced-460&anchor=bb&anchor=ground",
                 StatusCode::BAD_REQUEST,
-                "duplicate",
+                "duplicate query parameter `anchor`",
+            ),
+            (
+                "/workbench?scenario=balanced-460&load=dynamic&load=static",
+                StatusCode::BAD_REQUEST,
+                "duplicate query parameter `load`",
+            ),
+            (
+                "/workbench?scenario=balanced-460&crop=full&crop=saddle",
+                StatusCode::BAD_REQUEST,
+                "duplicate query parameter `crop`",
             ),
             (
                 "/workbench?scenario=balanced-460&anchor=wheel",
@@ -858,6 +1210,11 @@ max = 600.0
                 "/workbench?scenario=balanced-460&crop=fork",
                 StatusCode::BAD_REQUEST,
                 "invalid `crop`",
+            ),
+            (
+                "/workbench?scenario=zero-rows-fixture&selected=anything",
+                StatusCode::BAD_REQUEST,
+                "returned 0 rows",
             ),
             (
                 "/workbench?scenario=balanced-460&selected=no-such-row-key",
