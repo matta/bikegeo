@@ -6,9 +6,9 @@ This document records `bikegeo`'s goal, its scope, and its Active Roadmap. Packa
 
 ## 0. Goal
 
-Build a small, durable bicycle fit and geometry workbench and CLI in Rust (`v2/`)—modeling parts as parametric CAD sketches and assembly, load, and fit as a robotics kinematic tree—while preserving geometric and physical correctness and favoring simplicity over generality or extra features.
+Build a small, durable bicycle fit and geometry workbench and CLI in Go—combining a preference-free physical solver, biomechanical fit targets, workshop metrology (`cmd/geosolve`), strict declarative TOML data and scenarios, a unified localhost workbench, and independent verification oracles—while preserving geometric and physical correctness and favoring simplicity over generality or extra features.
 
-Prefer established engineering paradigms to bespoke representations because their vocabulary, checklists, and off-the-shelf verification tools come with them. [V2_CHARTER.md](V2_CHARTER.md) defines `v2/`; the original Go implementation (`v1`) is frozen as the reference oracle and `cmd/geosolve` utility, and exploring other languages or general-purpose APIs is out of scope.
+Exploring other languages or general-purpose APIs is out of scope.
 
 The original purchase-decision goal (*decide whether a custom Seven Cycles frame is warranted or an off-the-shelf frame can work*) is **on hiatus** while Matt's fit settles; see [FRAME_DECISION.md](FRAME_DECISION.md#7-pause-investigation-while-settling-fit) for the parked shortlist and re-entry point. [RIDER_FIT.md](RIDER_FIT.md) continues to hold the established fit facts and measurements.
 
@@ -21,10 +21,10 @@ What `bikegeo` deliberately does not do:
 - **No MCP server:** agents read/edit TOML scenario files and run the `bikegeo` CLI.
 - **No chart-solver UI:** finding a chart's basis is an ingestion task for temporary tests, not a page.
 - **No side-by-side build or scenario view:** open builds or scenarios in separate browser tabs to compare them visually.
-- **No `marimo` or external frontend protocol:** interactive visual exploration uses `v2`'s in-process localhost HTMX workbench (`bikegeo serve`), with the CLI's JSON reports as the one-way escape hatch for notebooks.
+- **No `marimo` or external frontend protocol:** interactive visual exploration uses the in-process localhost HTMX workbench (`bikegeo serve`), with the CLI's JSON reports as the one-way escape hatch for notebooks.
 - **JSON and SVG are the CLI's only outputs:** no Markdown digest, CSV, or JSONL—each would add another renderer to keep in step, Markdown summaries would put ranking judgment in a formatter, and CSV would require a flattening contract for status-tagged rows. Agents write their own plain-English summaries from the JSON, and `bikegeo serve` is the human-readable view.
 - **Side view only, catalog parts only:** every calculation and diagram is two-dimensional in the bicycle's plane of symmetry, and every part in a build or result row is a catalog item (commercial product or generic stand-in).
-- **Read-only browser workbench over on-disk TOML scenarios:** scenarios are authored and edited as `v2/data/scenarios/*.toml` files in an editor or by agents; interactive browser what-if forms, URL-encoded overrides or deltas from persisted scenarios, and in-app saving of scenario files are out of scope.
+- **No in-app editing or saving of scenario files:** saved scenarios are authored and edited as TOML files on disk or by agents; stateless `GET`-form what-if overrides in the browser workbench are in scope, and exploratory UI tweaks never overwrite persisted files.
 
 ---
 

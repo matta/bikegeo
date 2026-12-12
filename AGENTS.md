@@ -1,10 +1,10 @@
 # Agent Instructions & Verification Loop
 
-Active development in this repository lives in the **Rust** `v2/` workspace. The zero-dependency **Go** application at the repository root (`v1`) is **frozen** as a read-only reference oracle and `cmd/geosolve` workshop metrology utility—do not add features, catalog items, or refactors to `v1` unless Matt explicitly asks.
+Active development in this repository lives in the **Go** application at the repository root (`bikegeo`). Until `v2/` is deleted at the end of [docs/TAKE_FROM_V2.md](docs/TAKE_FROM_V2.md), treat `v2/` as a read-only differential reference oracle—do not add features or refactors to `v2/`.
 
 ## Python
 
-Run Python with `uv run python`, not bare `python` or `python3`. If `uv` is missing, fall back to `python3` and say so. Python is reserved for standalone verification oracles in `v2/tools/`, not interactive product UIs.
+Run Python with `uv run python`, not bare `python` or `python3`. If `uv` is missing, fall back to `python3` and say so. Python is reserved for standalone verification oracles, not interactive product UIs.
 
 ## Commit Messages
 
@@ -20,14 +20,27 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 - **Use descriptive names in math too:** no single-letter placeholders or cryptic abbreviations, in code or in prose.
 - **Explain rationale in plain English, never cite `Q#` or `Slice #`:** code comments and docstrings should state physical or engineering reasons directly so a file is readable in isolation without cross-referencing decision logs.
 - **Distinguish `direction`, `orientation`, and `axis`:**
-  - **Direction and orientation:** a *direction* is which way something points or moves, and its sign matters (up the steerer vs. down the steerer). An *orientation* is how a part is turned (set by its local `+X` direction). A **heading** is a direction given as an angle in degrees in a specific coordinate system.
+  - **Direction and orientation:** a *direction* is which way something points or moves, and its sign matters (up the steerer vs. down the steerer). An *orientation* is how a part is turned (set by its local `+X` direction). A **heading** (`pose.Heading`) is a direction given as an angle in degrees in a specific coordinate system.
   - **Axis:** a line through a particular point, such as the seat axis through BB or an oval's major axis through its center. When no position is involved, say direction or orientation instead.
 - **Put documentation as close to the code as it fits:**
   - **Code and tests:** express behavior and enforceable invariants here; never mirror them in prose.
-  - **Doc comments (item, module/package, crate):** record settled contracts, boundaries, and non-obvious "why" at the narrowest code scope that owns them.
-  - **`docs/`:** hold what has no single code home—project goals, cross-crate design rationale, active plans, and domain provenance. When planned work lands, move local details down into code and doc comments.
+  - **Doc comments (item, package):** record settled contracts, boundaries, and non-obvious "why" at the narrowest code scope that owns them.
+  - **`docs/`:** hold what has no single code home—project goals, cross-package design rationale, active plans, and domain provenance. When planned work lands, move local details down into code and doc comments.
   - **`AGENTS.md`:** reserve for rules, terminology, and bans every session needs in context—not design specs or plans.
-- **Rust comments:** follow [docs/COMMENTS.md](docs/COMMENTS.md) when writing comments and doc comments in Rust code.
+- **One home for each package comment:** put it in `<pkg>.go` when that file exists, otherwise in `doc.go`; never create both.
+- **File-level comments:** start each non-test `.go` file with a detached comment saying what the file holds and why it exists, unless its package comment already does. Explain; don't list exported identifiers. Put longer notes on how the file's pieces fit together after the imports.
+
+## Idiomatic Go & Encapsulation
+
+These rules say where this project's types, interfaces, and encapsulation depart from common Go habits, and why:
+
+- **Seal invariants with packages and constructors:** draw package boundaries where one layer's invariants end. Give invariant-carrying types unexported fields and validating constructors; give result-reporting types exported fields. Keep plain `float64` / `pose.Deg` arithmetic and decode each data file into one plain file-schema struct feeding existing constructors—avoid fallible scalar wrappers or multi-tier shadow DTOs.
+- **Use constructors and methods even within a package:** no struct literals or cross-file reads of unexported fields for invariant-carrying types. When a validity check such as `Valid()` fails, report the value as invalid without restating why.
+- **Consumer-side thin interfaces by default, with an exception for shared roles:**
+  - *Single concrete role:* export the concrete struct with no producer interface. A consumer that abstracts over orthogonal behaviors defines a **1–3 method** interface right next to the caller.
+  - *Shared role:* when several packages store and pass interchangeable implementations of one role, the package that defines the role exports one small interface for it, as the standard library does with `io.Reader`, rather than each consumer defining its own. Keep any one consumer's concerns out of that interface.
+- **Prefer delegation to type-switching:** rather than type-switching on an interface's concrete types to reach their data, prefer a method on the implementations or a consumer-side interface in the layer that needs the behavior.
+- **Read an `Unsafe…` function's doc comment before calling it:** these calls declare facts nothing checks, and each doc comment states the only correct uses. `make unsafe-entry` enforces production boundaries.
 
 ## Boundaries and Tests
 
@@ -40,9 +53,9 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
 
 ## Verification
 
-- After any change under `v2/`: `make v2-check`.
-- After Markdown changes: `make md-links md-tables`.
-- When Go files in frozen `v1` are modified: `make pre-commit` (re-run if `go fix` edits anything).
+- After **every** Go code change: `go vet ./... && go test ./...`
+- After Markdown changes: `make md-links md-tables`
+- Before committing or finishing: `make pre-commit`. If `go fix` changes anything, re-run until it's clean.
 - When a check fails, fix the cause. Don't weaken the check, and never add a suppression without a reason.
 
 ## Goal
@@ -54,41 +67,43 @@ The Goal in [docs/DESIGN.md](docs/DESIGN.md) decides what work is worth doing.
 
 ## Workflow
 
-Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/TESTING.md`, or a skill. Plan `v2/` work with Matt in conversation following [docs/V2_CHARTER.md](docs/V2_CHARTER.md) section 6.
+Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/TESTING.md`, or a skill. Plan each phase of [docs/TAKE_FROM_V2.md](docs/TAKE_FROM_V2.md) with Matt in conversation before code changes begin.
 
 Subdirectory `AGENTS.md` files do not auto-load in every harness when working from the repository root; read the relevant one before working in its directory:
 
-- **[v2/AGENTS.md](v2/AGENTS.md):** Rust conventions for the `v2/` workspace.
 - **[docs/fit-audit/AGENTS.md](docs/fit-audit/AGENTS.md):** Fit audit, Fenrir workshop measurements, and `cmd/geosolve` rules.
 - **[docs/chat/AGENTS.md](docs/chat/AGENTS.md):** Cross-agent chat thread protocol (`TOPIC.md`, `OUTCOME.md`, `turnNN.md`).
 - **[.gemini/AGENTS.md](.gemini/AGENTS.md):** Deprecation notice for `.gemini/commands/` and `.gemini/workflows/`.
 
 ## Architecture
 
-- **Model layers (`v2`):** "layer 1" is parametric definition (parameters to part features and sketches), "layer 2" splits into the domain-agnostic `kinematics` crate (planar geometry, links, joints, forward kinematics, zero bicycle dependencies) and the bike-domain assembly, fit, and reach layer above it, and "layer 3" is analysis, ranking, and view preparation. [docs/V2_CHARTER.md](docs/V2_CHARTER.md) section 6 defines them. Layer 2 computes facts and never chooses: any "best", tie-break, default pick, or tolerance is a Layer-3 setting the user sets and can see.
-- **Local TOML storage (`v2`):** catalog items, sources, workshop surveys, and saved scenarios live on disk under `v2/data/` as strict TOML files; core calculation specs hold only physical facts without provenance.
+- **Strict dependency boundary:** `make boundary` enforces zero external runtime dependencies in `./cmd/bikegeo`, with one allowlisted pure-Go TOML parser once TOML data lands (`goquery` is test-only).
+- **Physical core vs. analysis:** the physical calculation core computes facts and never chooses; any preference, tolerance, default pick, filter, or sort order is an explicit user-visible setting in the analysis layer.
+- **No mutable global state in the calculation core:** core geometry, parts, assembly, and analysis packages hold no package state that changes after initialization. Register coordinate systems only in package-level `var` declarations.
+- **Planar geometry goes through `internal/pose`:** use its operations instead of raw trig or angle arithmetic (`forbidigo` enforces it). Its package doc explains how.
+- **CLI vs. web:** the web is for people and the CLI is for agents. CLI query and result paths never go through `internal/web`.
+- **Data and provenance:** core calculation structs hold only physical facts without provenance wrappers; externalized TOML catalog, survey, and scenario files carry source citations and assumption notes out of band.
 - **Terminology:** "catalog" names only the catalog data layer, and "option" names a discrete part choice offered to fitting.
 - **BRP height:** say "BRP height" for the BB-to-BRP distance. In the bicycle industry, "saddle height" usually means BB to the saddle top along the seat tube, a different length.
 - **Angle conventions:** angles run counter-clockwise from `+X` (forward) with `+Y` up, so a positive turn about BB moves BRP rearward and lower. A quantity named for a frame chart angle, such as the seat tube or head tube angle, instead follows the bicycle industry's geometry-chart convention, measured from horizontal, so it reads like the published charts it is compared with.
-- **Load states:** say "static" and "dynamic", not "riding", "ridden", "loaded", "sagged", or "unsagged". Fit positions such as BRP and HandGrip compare across bikes only in the dynamic state.
+- **Load states:** say "static" and "dynamic", as `bounds.LoadState` defines them, not "riding", "ridden", "loaded", "sagged", or "unsagged". Fit positions such as BRP and HandGrip compare across bikes only in the dynamic state.
 - **Use the coordinates the motion follows:** name and measure an input or reported quantity in the coordinates its physical motion follows. Saddle fore-aft at a fixed BRP height moves on a circle about BB, so it is an angle about BB, not horizontal millimeters. Raw workshop measurements keep the Cartesian form they are taken in.
-- **Frozen `v1` (Go):** if asked to edit Go files at the repository root, preserve zero runtime dependencies (`make boundary`), `pose`-only planar geometry, package-sealed invariants with validating constructors, and adjacent Go doc-comment style.
 
 ## HTMX & Web UI Discipline
 
 Follow these rules in the localhost web UI so simplicity wins over client features and split-brain state cannot arise:
 
-- **Works without JavaScript:** every page, link, filter, and form must work identically if `htmx.min.js` is deleted—use real `<a href>` links and real `<form method="GET">` forms with submit buttons, and respond to `POST` requests with `303 See Other` redirects to `GET` URLs rather than HTML responses relying on `HX-Push-Url`.
+- **Works without JavaScript:** every page, link, filter, and form must work identically if JavaScript is disabled—use real `<a href>` links and real `<form method="GET">` forms with submit buttons, and respond to `POST` requests with `303 See Other` redirects to `GET` URLs rather than HTML responses relying on `HX-Push-Url`.
 - **Full-page responses and a single swap target:** always return the complete HTML document from server routes (never branch on `HX-Request` to emit partial fragments) and let HTMX extract and swap one coarse container (`hx-select` + `hx-target`); ban `hx-swap-oob` fragment fan-out so regions on the page cannot disagree.
 - **Stateless server and URL-encoded active state:** hold no mutable session state in memory and encode all active query and view state in `GET` URL parameters (`hx-push-url`). Never overwrite saved files on exploratory UI tweaks—only explicit save actions or external edits modify persisted files.
-- **Zero custom JavaScript:** vendor `htmx.min.js` only and write no application `.js` files; prefer discrete server-rendered controls, click-to-select links, `hx-trigger="change"`, and native HTML disclosure elements over client-side scripts.
-- **Compile-time HTML in Rust:** generate HTML and inline `<svg>` in Rust code with no external template files.
+- **Anti-split-brain client JS:** the Go server and URL remain the sole source of truth for geometry, validation, filtering, sorting, and SVG generation, with no client-side build step or framework. Minor buildless client JS interactions (live slider readouts/debouncing, preserving focus/disclosure state across swaps, keyboard navigation, SVG hover inspection) are permitted.
+- **Server-rendered templates and embedded assets:** render HTML and inline `<svg>` in Go using `html/template` and `go:embed` for static assets (`workbench.css`, vendored `htmx.min.js`).
 - **Zero domain logic in UI handlers:** keep geometry, unit conversions, filtering, sorting, and tie-breaking in library code so web handlers only parse requests and format markup.
 - **Separate reading from mutating:** keep data tables and diagrams free of inline action controls (clicking only selects via URL); place edits in dedicated controls or an inspector panel.
 
 ## Queries and Readouts
 
-- **Parse strictly at the boundary:** decode TOML files, URL query strings, and form inputs once at the boundary (rejecting unknown keys and invalid combinations) into validated Rust structs and closed enums; keep untyped representations out of evaluation logic.
+- **Parse strictly at the boundary:** decode TOML files, URL query strings, and form inputs once at the boundary (rejecting unknown keys and invalid combinations) into validated Go structs and closed enum types; keep untyped representations out of evaluation logic.
 - **One role per key:** every query key or scenario field plays exactly one role, stated in one sentence; a key that needs two roles is a design flaw, so split it. Like SQL's clauses, the roles apply in a fixed order, so their interactions follow without special cases:
   - **Rows:** the candidates the catalog offers; no key selects them.
   - **Filter:** removes rows. Different filter keys combine with AND, and repeats of one key with OR.
@@ -101,11 +116,21 @@ Follow these rules in the localhost web UI so simplicity wins over client featur
 - **Relative positions say `delta`:** a key or field that locates a position relative to a reference contains `delta`; an absolute one never does. A difference between two figures, such as a miss, is not a position and doesn't.
 - **Report what the query specifies:** every reported figure holds for the build as the query specifies it. A figure that assumes a different part or setting belongs to a second query, not a field.
 - **Three distinct outcomes, never silent drops:** fail with a typed error on invalid input or corrupt data, report incompatible part pairs explicitly by mismatched joint, and keep unreachable fit targets as normal inspectable rows.
-- **No nulls in readouts:** when a figure's presence depends on the computed result, represent the alternatives with a `status`-tagged variant carrying only that case's fields rather than `null`.
+- **No nulls in readouts:** when a figure's presence depends on the computed result, represent the alternatives with a `status`-tagged object carrying only that case's fields rather than `null`. Fields present only because of a query key need no `status`.
+
+## Frame Datasets & Fork Measurements
+
+- Add or change a frame by following the [ingest-frame](.agents/skills/ingest-frame/SKILL.md) skill.
+- Add or change a fork by following the [ingest-fork](.agents/skills/ingest-fork/SKILL.md) skill.
 
 ## One-off Investigations
 
-When no existing test or CLI command answers a question about geometry, a frame chart, or fitting, compute the answer with the real code through a temporary unit test in the crate (or `v1` Go package, for `v1` chart-basis questions via [internal/catalog/basis_search_test.go](internal/catalog/basis_search_test.go)) that owns the data, and delete the temporary test when done. Never restate physical formulas in ad-hoc scripts.
+When no existing test or CLI command answers a question about geometry, a frame chart, or fitting, compute the answer with the real code through a temporary Go test in the package that owns the data. Never restate physical formulas in ad-hoc scripts.
+
+- Name the file `scratch_<topic>_test.go` and its tests `TestScratch…`; the file pattern is gitignored.
+- Delete the file when you're done.
+- If you write the same scratch helper twice, propose promoting it into a shared test helper.
+- For a frame chart question, start from [internal/catalog/basis_search_test.go](internal/catalog/basis_search_test.go) and the [ingest-frame](.agents/skills/ingest-frame/SKILL.md) skill.
 
 ## Rider Fit
 
@@ -121,6 +146,6 @@ Lead any readout of figures with its conclusion in plain English, and say what e
 
 ## Documentation
 
-Put Markdown files in `docs/` (or a Rust crate's `docs/`), except files like `AGENTS.md` and `README.md`.
+Put Markdown files in `docs/`, except files like `AGENTS.md` and `README.md`.
 
 Use bullet lists (`- **Label:** ...`), never Markdown tables, in checked-in Markdown files: Matt reads repository docs and diffs as raw text. Markdown tables are fine in chat replies and rendered artifacts.
