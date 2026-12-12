@@ -114,14 +114,14 @@ func (d *RearCockpitDoF) Clamp(insertionMm, railOffsetMm float64) (*SeatedFrames
 	}, nil
 }
 
-// FitToBRP solves the rear cockpit's Planar2DoF for target with PriorityBRPGate
-// and clamps the resulting SeatedFrameset.
+// FitToBRP solves the rear cockpit's Planar2DoF for target with height-first
+// boundary clamping and clamps the resulting SeatedFrameset.
 func (d *RearCockpitDoF) FitToBRP(target pose.Point) (*SeatedFrameset, []bounds.InputField, error) {
 	d.requireValid()
 	if !isFinitePoint(target) {
 		return nil, nil, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", target.X(), target.Y())
 	}
-	ins, rail, limited, ok := SolvePlanar2DoF(d.Planar2DoF(), target, PriorityBRPGate)
+	ins, rail, limited, ok := SolvePlanar2DoF(d.Planar2DoF(), target)
 	if !ok {
 		return nil, nil, fmt.Errorf("saddle rail pitch is parallel to the seat axis; cannot fit the saddle")
 	}

@@ -250,8 +250,8 @@ func TestScoreBuildReferenceBuilds(t *testing.T) {
 		railScore      float64
 		checkRail      bool
 	}{
-		{"gate boundary", gateTradeOffBRP, scoring.FitsAll, 81.418119, -10, -1.097455, 80.084835, 50, 0, true},
-		{"just outside", dynPt(-175.542919, 710.580028), scoring.FitsGrip, 85.124705, -10.6, 0, 100, 46.999999, 0, false},
+		{"10.3 mm behind rail stop", gateTradeOffBRP, scoring.FitsGrip, 85.331601, -10.3, 0, 100, 48.5, 0, true},
+		{"10.6 mm behind rail stop", dynPt(-175.542919, 710.580028), scoring.FitsGrip, 85.124705, -10.6, 0, 100, 46.999999, 0, false},
 	} {
 		brp := c.brp
 		fit, err := applyFitting(fenrirFittingSetup(), assembly.FitTarget{BRP: &brp})

@@ -155,12 +155,6 @@ func brpFitNote(placement assembly.Placement, missX, missY float64) string {
 	postAtMaxExt := placement.Bounds.SeatpostInsertion.AtMin(tol)
 	postAtBottom := placement.Bounds.SeatpostInsertion.AtMax(tol)
 
-	if (railAtRear || railAtFront) && !postAtMaxExt && !postAtBottom && dy != 0 {
-		if dy > 0 {
-			return "raised to reduce BRP X miss"
-		}
-		return "lowered to reduce BRP X miss"
-	}
 	var reasons []string
 	if railAtRear {
 		reasons = append(reasons, "rail maxed back")

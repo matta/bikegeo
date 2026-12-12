@@ -687,8 +687,6 @@ func TestBrpFitNote(t *testing.T) {
 		{"sub-threshold noise", 15, 165, -0.02, 0.01, ""},
 		{"rail maxed back", 15, 165, -5.3, 0, "rail maxed back"},
 		{"rail maxed fwd", -15, 165, 5.3, 0, "rail maxed fwd"},
-		{"raised to reduce BRP X miss", 15, 165, -10.0, -2.0, "raised to reduce BRP X miss"},
-		{"lowered to reduce BRP X miss", -15, 165, 10.0, 2.0, "lowered to reduce BRP X miss"},
 		{"post maxed out", 3, 100, 0, 6.0, "post maxed out"},
 		{"post bottomed out", 3, 250, 0, -4.0, "post bottomed out"},
 		{"rail and post combined", 15, 100, -4.0, 6.0, "rail maxed back, post maxed out"},
@@ -708,18 +706,18 @@ func TestBrpFitNote(t *testing.T) {
 	}
 }
 
-func TestCompareBinaryHavokGateTradeoff(t *testing.T) {
+func TestCompareBinaryHavokRailLimitCouplesGrip(t *testing.T) {
 	status, doc := loadCompareDoc(t, "/compare?brp_x=-212.5&brp_y=713.71&grip_x=453.8&grip_y=743", frameSpec{"binary-havok", "L", "sid_d1_100_sag15"})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
 	fit1 := doc.Find(`tr[data-compare-rank="1"]`)
 	brp := fit1.Find(`[data-compare-cell="brp-fit"]`)
-	if got := strings.TrimSpace(brp.Find(`.fit-note`).Text()); got != "raised to reduce BRP X miss" {
-		t.Errorf("brp-fit note = %q, want raised to reduce BRP X miss", got)
+	if got := strings.TrimSpace(brp.Find(`.fit-note`).Text()); got != "rail maxed back" {
+		t.Errorf("brp-fit note = %q, want rail maxed back", got)
 	}
-	// The saddle sits forward and high of its BRP target, so the HandGrip
-	// target moves with it. Check the grip readouts against the inspected bike.
+	// The saddle stops short of its BRP target at exact target height, and the
+	// HandGrip target moves with it. Check the grip readouts against the inspected bike.
 	href, _ := fit1.Find(`a[data-compare-inspect]`).Attr("href")
 	u, err := url.Parse(href)
 	if err != nil {
@@ -732,11 +730,9 @@ func TestCompareBinaryHavokGateTradeoff(t *testing.T) {
 	saddle, hands := res.Placement.Saddle.BRP.Origin(), res.Placement.Handlebar.HandGrip.Origin()
 	missX := 453.8 + saddle.X() - (-212.5) - hands.X()
 	missY := 743 + saddle.Y() - 713.71 - hands.Y()
-	// The BRP X target is just beyond rail travel, so the post rises until the
-	// miss is back on the 10 mm X gate, spending part of the 2 mm Y gate.
 	brpMissX, brpMissY := -212.5-saddle.X(), 713.71-saddle.Y()
-	if math.Abs(brpMissX+10) > 0.05 || brpMissY >= 0 || brpMissY < -2 {
-		t.Errorf("BRP miss = (%.2f, %.2f) mm, want X on the -10 mm gate and Y high within 2 mm", brpMissX, brpMissY)
+	if brpMissX >= -10 || math.Abs(brpMissY) > 1e-6 {
+		t.Errorf("BRP miss = (%.4f, %.4f) mm, want X beyond -10 mm and exact Y", brpMissX, brpMissY)
 	}
 	if got, want := strings.TrimSpace(brp.Find(`.fit-primary`).Text()), formatPlacedOffset(brpMissX, brpMissY); got != want {
 		t.Errorf("brp-fit primary = %q, want %q", got, want)

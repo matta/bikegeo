@@ -205,22 +205,19 @@ func TestApplyFittingErrors(t *testing.T) {
 }
 
 var (
-	gateTradeOffBRP     = dynPt(-175.242919, 710.580028)
+	railLimitBRP        = dynPt(-175.242919, 710.580028)
 	pitchedInsertionBRP = dynPt(-180.355237, 819.658647)
 )
 
 func TestApplyFittingIsMinimalOverGrid(t *testing.T) {
 	const tol = 1e-6
-	inGate := func(miss pose.Vector) bool {
-		return math.Abs(miss.Y()) <= assembly.FitGateBrpYMm+1e-9 && math.Abs(miss.X()) <= assembly.FitGateBrpXMm+1e-9
-	}
 	for _, tc := range []struct {
 		name   string
 		target pose.Point
 		pitch  pose.Deg
 	}{
-		{"fit report outside gate", fitReportBRP, 0},
-		{"gate trade-off", gateTradeOffBRP, 0},
+		{"fit report rearward miss", fitReportBRP, 0},
+		{"near rail stop", railLimitBRP, 0},
 		{"pitched rails at insertion bound", pitchedInsertionBRP, 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -231,7 +228,6 @@ func TestApplyFittingIsMinimalOverGrid(t *testing.T) {
 				t.Fatalf("Outcome = %v, want limited", fit.Outcome)
 			}
 			best := fit.BrpMiss()
-			bestInGate := inGate(best)
 			for ext := 110.0; ext <= 300; ext++ {
 				for rail := -15.0; rail <= 15; rail++ {
 					setup.Seatpost.InsertionMm = fenrirPostTotalMm - ext
@@ -239,8 +235,7 @@ func TestApplyFittingIsMinimalOverGrid(t *testing.T) {
 					miss := tc.target.Sub(brpOf(t, setup))
 					dy := math.Abs(miss.Y()) - math.Abs(best.Y())
 					dx := math.Abs(miss.X()) - math.Abs(best.X())
-					gridInGate := inGate(miss)
-					if (gridInGate && !bestInGate) || (gridInGate == bestInGate && (dy < -tol || (math.Abs(dy) <= tol && dx < -tol))) {
+					if dy < -tol || (math.Abs(dy) <= tol && dx < -tol) {
 						t.Fatalf("grid point ext %v rail %v misses by %v, beating the fitting's %v", ext, rail, miss, best)
 					}
 				}
@@ -249,42 +244,20 @@ func TestApplyFittingIsMinimalOverGrid(t *testing.T) {
 	}
 }
 
-func TestApplyFittingGateAwareTradeOff(t *testing.T) {
+func TestApplyFittingPreservesExactHeightAtRailLimit(t *testing.T) {
 	// At 200 mm insertion and +15 mm rail offset, BRP is (-164.942919, 710.580028).
-	// A target 10.3 mm behind that point permits a small height trade-off.
-	// At 10.6 mm behind, entering the gate would require over 2 mm of height miss.
-	for _, tc := range []struct {
-		name      string
-		target    pose.Point
-		insertion float64
-		missX     float64
-		missY     float64
-		inGate    bool
-	}{
-		{"gate passing", gateTradeOffBRP, 198.862281, -10, -1.097454, true},
-		{"outside gate", dynPt(-175.542919, 710.580028), 200, -10.6, 0, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fit := mustFit(t, fenrirFittingSetup(), tc.target)
-			want := []bounds.InputField{bounds.InputSaddleRailOffset}
-			if fit.Outcome != assembly.FitLimited || !reflect.DeepEqual(fit.LimitedBy, want) {
-				t.Fatalf("Outcome = %v, LimitedBy = %v, want limited by %v", fit.Outcome, fit.LimitedBy, want)
-			}
-			assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, tc.insertion, 1e-5)
-			assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, 15, 0)
-			miss := fit.BrpMiss()
-			if tc.inGate {
-				assertNear(t, "miss.X", miss.X(), tc.missX, 1e-6)
-				assertNear(t, "miss.Y", miss.Y(), tc.missY, 1e-5)
-				if !near(miss.Y(), 0, assembly.FitGateBrpYMm) || !near(miss.X(), 0, assembly.FitGateBrpXMm+1e-9) {
-					t.Errorf("miss %v fails the BRP gate", miss)
-				}
-			} else {
-				assertNear(t, "miss.X", miss.X(), tc.missX, 1e-5)
-				assertNear(t, "miss.Y", miss.Y(), tc.missY, 1e-9)
-			}
-		})
+	// A target 10.3 mm behind that rail stop at the same Y clamps at +15 mm rail
+	// offset and preserves exact BRP height (200 mm insertion, miss.Y == 0).
+	fit := mustFit(t, fenrirFittingSetup(), railLimitBRP)
+	want := []bounds.InputField{bounds.InputSaddleRailOffset}
+	if fit.Outcome != assembly.FitLimited || !reflect.DeepEqual(fit.LimitedBy, want) {
+		t.Fatalf("Outcome = %v, LimitedBy = %v, want limited by %v", fit.Outcome, fit.LimitedBy, want)
 	}
+	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 200, 1e-5)
+	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, 15, 0)
+	miss := fit.BrpMiss()
+	assertNear(t, "miss.X", miss.X(), -10.3, 1e-5)
+	assertNear(t, "miss.Y", miss.Y(), 0, 1e-9)
 }
 
 func TestApplyFittingPitchedRailsInsertionBound(t *testing.T) {
