@@ -69,6 +69,10 @@ The Goal in [docs/DESIGN.md](docs/DESIGN.md) decides what work is worth doing.
 
 Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/TESTING.md`, or a skill. Plan each phase of [docs/TAKE_FROM_V2.md](docs/TAKE_FROM_V2.md) with Matt in conversation before code changes begin.
 
+- **Gate multi-pass reviews one pass at a time:** never combine review modes into one pass; when a milestone warrants more than one, run each in fresh context in the order [review-architecture](.agents/skills/review-architecture/SKILL.md) → [review-falsification](.agents/skills/review-falsification/SKILL.md) → [review-simplification](.agents/skills/review-simplification/SKILL.md), resolving any actionable findings before starting the next pass.
+- **Run open-ended review requests directly:** when asked for an open-ended review, run the earliest applicable review mode rather than stopping to ask which mode to use.
+- **Recommend rather than auto-run after coding:** when finishing substantial work without a review request, recommend the matching review in one line.
+
 Subdirectory `AGENTS.md` files do not auto-load in every harness when working from the repository root; read the relevant one before working in its directory:
 
 - **[docs/fit-audit/AGENTS.md](docs/fit-audit/AGENTS.md):** Fit audit, Fenrir workshop measurements, and `cmd/geosolve` rules.

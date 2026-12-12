@@ -22,7 +22,7 @@ Use the Goal in [docs/DESIGN.md](../../../docs/DESIGN.md) to judge what is worth
 - **Correctness:** judge changes to established results by the evidence required in the Goal.
 - **Fit investigations:** prioritize a measurement when it can distinguish a model defect from an uncertain input. Leave measurements for choosing a frame with the parked purchase work.
 - **Plans:** check proposed plans against the planning guidance in [AGENTS.md](../../../AGENTS.md) and flag anything that doesn't serve the Goal.
-- **Diffs:** apply the bikegeo-review skill, and add one check: flag edits that serve neither the plan nor the Goal.
+- **Diffs:** check whether the diff stays within the active plan and serves the Goal.
 - **Roadmap review:** flag each active roadmap item that doesn't serve the Goal, and propose dropping or deferring it.
 
 ## Verdict
