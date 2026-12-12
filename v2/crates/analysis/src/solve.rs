@@ -654,8 +654,7 @@ pub fn solve(
                                             if row_matches_constraints(&row, None, scenario) {
                                                 kept_candidates.push(CandidateRow {
                                                     row,
-                                                    stem_length_mm: f64::NAN,
-                                                    stem_angle_deg: f64::NAN,
+                                                    stem_dims: None,
                                                 });
                                             }
                                         }
@@ -777,8 +776,7 @@ pub fn solve(
 
 struct CandidateRow {
     row: ScenarioRow,
-    stem_length_mm: f64,
-    stem_angle_deg: f64,
+    stem_dims: Option<(f64, f64)>,
 }
 
 struct FilteredPools<'a> {
@@ -974,11 +972,11 @@ fn expand_front_cockpit(
                 .wrapped()
                 .value(),
         );
-        let brp_reach = build_brp_reach_readout(
-            step,
-            angle_miss.is_some(),
-            targets.resolved_fit.brp_angle_deg,
-        )?;
+        let reference = match angle_miss {
+            Some(_) => BrpReferenceAngle::PlacedBrp,
+            None => BrpReferenceAngle::Target(targets.resolved_fit.brp_angle_deg),
+        };
+        let brp_reach = build_brp_reach_readout(step, reference)?;
         step_contexts.push(StepContext {
             angle_miss: *angle_miss,
             step: step.clone(),
@@ -1035,23 +1033,35 @@ fn expand_front_cockpit(
                         targets.spacer_step,
                     )?;
                     for setup in setups {
+                        enum CockpitRowKind {
+                            Reached,
+                            HandsOutOfRange,
+                            RearLimit(Deg),
+                        }
+
                         let grip_oval_r = targets
                             .grip_oval
                             .map(|oval| oval.normalized_error(setup.measurements.grip_error))
                             .transpose()?;
 
-                        let status = if ctx.angle_miss.is_some() {
-                            funnel.rear_limit_setups += 1;
-                            RowStatus::RearLimit
-                        } else {
-                            let in_oval = grip_oval_r.is_none_or(|r| r <= 1.0 + FIT_OVAL_TOLERANCE);
-                            if in_oval {
-                                funnel.reached_setups += 1;
-                                RowStatus::Reached
-                            } else {
-                                funnel.hands_out_of_range_setups += 1;
-                                RowStatus::HandsOutOfRange
+                        let kind = match ctx.angle_miss {
+                            Some(angle_miss) => {
+                                funnel.rear_limit_setups += 1;
+                                CockpitRowKind::RearLimit(angle_miss)
                             }
+                            None if grip_oval_r.is_none_or(|r| r <= 1.0 + FIT_OVAL_TOLERANCE) => {
+                                funnel.reached_setups += 1;
+                                CockpitRowKind::Reached
+                            }
+                            None => {
+                                funnel.hands_out_of_range_setups += 1;
+                                CockpitRowKind::HandsOutOfRange
+                            }
+                        };
+                        let status = match kind {
+                            CockpitRowKind::Reached => RowStatus::Reached,
+                            CockpitRowKind::HandsOutOfRange => RowStatus::HandsOutOfRange,
+                            CockpitRowKind::RearLimit(_) => RowStatus::RearLimit,
                         };
 
                         *total_setups += 1;
@@ -1112,8 +1122,8 @@ fn expand_front_cockpit(
                             },
                         );
                         let row_key = build.build_key.clone();
-                        let row = match status {
-                            RowStatus::Reached => ScenarioRow::Reached {
+                        let row = match kind {
+                            CockpitRowKind::Reached => ScenarioRow::Reached {
                                 row_key,
                                 matching_setup_count: 1,
                                 build,
@@ -1122,7 +1132,7 @@ fn expand_front_cockpit(
                                 static_handling: ctx.static_handling,
                                 dynamic_handling: ctx.dynamic_handling,
                             },
-                            RowStatus::HandsOutOfRange => ScenarioRow::HandsOutOfRange {
+                            CockpitRowKind::HandsOutOfRange => ScenarioRow::HandsOutOfRange {
                                 row_key,
                                 matching_setup_count: 1,
                                 build,
@@ -1131,26 +1141,20 @@ fn expand_front_cockpit(
                                 static_handling: ctx.static_handling,
                                 dynamic_handling: ctx.dynamic_handling,
                             },
-                            RowStatus::RearLimit => ScenarioRow::RearLimit {
+                            CockpitRowKind::RearLimit(angle_miss) => ScenarioRow::RearLimit {
                                 row_key,
                                 matching_setup_count: 1,
-                                angle_miss_deg: normalize_zero(
-                                    ctx.angle_miss.expect("rear limit has angle miss").value(),
-                                ),
+                                angle_miss_deg: normalize_zero(angle_miss.value()),
                                 build,
                                 brp_reach: ctx.brp_reach,
                                 setup: setup_readout,
                                 static_handling: ctx.static_handling,
                                 dynamic_handling: ctx.dynamic_handling,
                             },
-                            RowStatus::HeightOutOfRange => {
-                                unreachable!("cockpit expansion only runs for non-height rows")
-                            }
                         };
                         kept_candidates.push(CandidateRow {
                             row,
-                            stem_length_mm,
-                            stem_angle_deg,
+                            stem_dims: Some((stem_length_mm, stem_angle_deg)),
                         });
                     }
                 }
@@ -1195,22 +1199,28 @@ fn handling_readout(m: &HandlingMetrics, bb_height: Mm) -> HandlingReadout {
     }
 }
 
+#[derive(Copy, Clone, Debug)]
+enum BrpReferenceAngle {
+    Target(f64),
+    PlacedBrp,
+}
+
 fn build_brp_reach_readout(
     step: &RearFitStep,
-    is_rear_limit: bool,
-    target_brp_angle_deg: f64,
+    reference: BrpReferenceAngle,
 ) -> Result<BrpReachReadout, AnalysisError> {
     let min_angle_deg = normalize_zero(step.min_brp_angle.value());
     let max_angle_deg = normalize_zero(step.max_brp_angle.value());
-    let raw_ref = if is_rear_limit {
-        let heading = step.placed_brp_offset.heading().ok_or_else(|| {
-            AnalysisError::Bike(BikeError::InvalidInput(
-                "placed BRP coincides with crank spindle".into(),
-            ))
-        })?;
-        BrpAngle::from_ccw_heading(heading.deg()).value()
-    } else {
-        target_brp_angle_deg
+    let raw_ref = match reference {
+        BrpReferenceAngle::PlacedBrp => {
+            let heading = step.placed_brp_offset.heading().ok_or_else(|| {
+                AnalysisError::Bike(BikeError::InvalidInput(
+                    "placed BRP coincides with crank spindle".into(),
+                ))
+            })?;
+            BrpAngle::from_ccw_heading(heading.deg()).value()
+        }
+        BrpReferenceAngle::Target(target_brp_angle_deg) => target_brp_angle_deg,
     };
     let mid = (min_angle_deg + max_angle_deg) / 2.0;
     let ref_deg = mid + Deg::try_new(raw_ref - mid)?.wrapped().value();
@@ -1417,13 +1427,16 @@ fn compare_candidates(a: &CandidateRow, b: &CandidateRow, order_by: &[OrderKey])
 
 fn compare_order_keys(a: &CandidateRow, b: &CandidateRow, order_by: &[OrderKey]) -> Ordering {
     for key in order_by {
-        let va = row_metric_value(&a.row, Some((a.stem_length_mm, a.stem_angle_deg)), key.axis)
-            .unwrap_or(f64::NAN);
-        let vb = row_metric_value(&b.row, Some((b.stem_length_mm, b.stem_angle_deg)), key.axis)
-            .unwrap_or(f64::NAN);
-        let ord = match key.direction {
-            SortDirection::Asc => va.total_cmp(&vb),
-            SortDirection::Desc => vb.total_cmp(&va),
+        let va = row_metric_value(&a.row, a.stem_dims, key.axis);
+        let vb = row_metric_value(&b.row, b.stem_dims, key.axis);
+        let ord = match (va, vb) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(x), Some(y)) => match key.direction {
+                SortDirection::Asc => x.total_cmp(&y),
+                SortDirection::Desc => y.total_cmp(&x),
+            },
         };
         if ord != Ordering::Equal {
             return ord;
@@ -1804,11 +1817,13 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use bike::{Vector, World};
+    use bike::{BrpArcReach, BrpParallelogram, Vector, World};
     use data::load_data_dir;
 
     use super::*;
-    use crate::build::{evaluate_build, evaluate_frameset};
+    use crate::build::{
+        evaluate_build, evaluate_frameset, resolve_build_parts, resolve_frameset_parts,
+    };
     use crate::scenario::load_scenarios_dir;
 
     static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
@@ -1941,9 +1956,27 @@ mod tests {
         assert_close(&format!("{label}.ett_mm"), got.ett_mm, want_m.ett.value());
     }
 
+    fn assert_margin_matches(
+        label: &str,
+        got: &JointMarginReadout,
+        value_mm: f64,
+        (min_mm, max_mm): (Mm, Mm),
+    ) {
+        let want_to_min = value_mm - min_mm.value();
+        let want_to_max = max_mm.value() - value_mm;
+        assert_close(&format!("{label}.to_min_mm"), got.to_min_mm, want_to_min);
+        assert_close(&format!("{label}.to_max_mm"), got.to_max_mm, want_to_max);
+        assert_close(
+            &format!("{label}.min_mm"),
+            got.min_mm,
+            want_to_min.min(want_to_max),
+        );
+    }
+
     fn verify_row_round_trip(catalog: &Catalog, report: &ScenarioReport, row: &ScenarioRow) {
         match row {
             ScenarioRow::HeightOutOfRange {
+                height_miss_mm,
                 frameset,
                 static_handling,
                 dynamic_handling,
@@ -1964,9 +1997,34 @@ mod tests {
                     &eval.dynamic_handling,
                     eval.dynamic_bb_spindle_height.value(),
                 );
+
+                let (parts, fork_sag, bb_rotation) =
+                    resolve_frameset_parts(catalog, frameset).unwrap();
+                let rear = assemble_rear_frameset(&parts, fork_sag).unwrap();
+                let dyn_rail_pitch = parts
+                    .saddle
+                    .rail_pitch_for_top_pitch(report.fit_target.saddle_top_pitch().unwrap())
+                    .unwrap();
+                let para = BrpParallelogram::from_tree(
+                    &rear.tree,
+                    &rear.dynamic_load,
+                    dyn_rail_pitch,
+                    bb_rotation,
+                )
+                .unwrap();
+                let target_h = Mm::try_new(report.fit_target.brp_height_mm).unwrap();
+                let BrpArcReach::HeightOutOfRange { miss } = para.intersect_height(target_h) else {
+                    panic!(
+                        "expected HeightOutOfRange on frameset {}",
+                        frameset.frameset_key
+                    );
+                };
+                assert_close("height_miss_mm", *height_miss_mm, miss.value());
+                assert_ne!(*height_miss_mm, 0.0);
             }
             ScenarioRow::Reached {
                 build,
+                brp_reach,
                 setup,
                 static_handling,
                 dynamic_handling,
@@ -1974,6 +2032,7 @@ mod tests {
             }
             | ScenarioRow::HandsOutOfRange {
                 build,
+                brp_reach,
                 setup,
                 static_handling,
                 dynamic_handling,
@@ -1981,6 +2040,7 @@ mod tests {
             }
             | ScenarioRow::RearLimit {
                 build,
+                brp_reach,
                 setup,
                 static_handling,
                 dynamic_handling,
@@ -2043,6 +2103,24 @@ mod tests {
                     setup.grip_miss_mm.y_mm,
                     expected_miss.dy().value(),
                 );
+                match report.scenario.settings.grip_oval {
+                    Some(oval_spec) => {
+                        let want_r = oval_spec
+                            .to_grip_oval()
+                            .unwrap()
+                            .normalized_error(expected_miss)
+                            .unwrap();
+                        assert_close("setup.grip_oval_r", setup.grip_oval_r.unwrap(), want_r);
+                        match row.status() {
+                            RowStatus::Reached => assert!(want_r <= 1.0 + FIT_OVAL_TOLERANCE),
+                            RowStatus::HandsOutOfRange => {
+                                assert!(want_r > 1.0 + FIT_OVAL_TOLERANCE);
+                            }
+                            RowStatus::RearLimit | RowStatus::HeightOutOfRange => {}
+                        }
+                    }
+                    None => assert_eq!(setup.grip_oval_r, None),
+                }
                 assert_close(
                     "dynamic_bar_heading",
                     eval.dynamic_bar_heading.deg().wrapped().value(),
@@ -2062,6 +2140,90 @@ mod tests {
                     eval.dynamic_rail_pitch.wrapped().value(),
                     expected_dyn_rail_pitch,
                 );
+
+                // Verify joint margins against assembled tree slide limits.
+                let (parts, fork_sag, bb_rotation) = resolve_build_parts(catalog, build).unwrap();
+                let max_spacers = Mm::try_new(report.scenario.settings.max_spacers_mm).unwrap();
+                let assembled = assemble_bike(&parts, fork_sag, max_spacers).unwrap();
+                assert_margin_matches(
+                    "setup.seat_insertion_margin",
+                    &setup.seat_insertion_margin,
+                    build.seatpost_insertion_mm,
+                    assembled.tree.slide_limits("seat_insertion").unwrap(),
+                );
+                assert_margin_matches(
+                    "setup.rail_margin",
+                    &setup.rail_margin,
+                    build.saddle_rail_offset_mm,
+                    assembled.tree.slide_limits("rail_offset").unwrap(),
+                );
+                assert_margin_matches(
+                    "setup.stem_spacers_margin",
+                    &setup.stem_spacers_margin,
+                    build.stem_spacers_mm,
+                    assembled.tree.slide_limits("stem_spacers").unwrap(),
+                );
+
+                // Verify brp_reach and signed angle_miss_deg (for RearLimit).
+                let para = BrpParallelogram::from_tree(
+                    &assembled.tree,
+                    &assembled.dynamic_load,
+                    eval.dynamic_rail_pitch,
+                    bb_rotation,
+                )
+                .unwrap();
+                let target_h = Mm::try_new(report.fit_target.brp_height_mm).unwrap();
+                let BrpArcReach::InRange {
+                    min_brp_angle,
+                    max_brp_angle,
+                } = para.intersect_height(target_h)
+                else {
+                    panic!("expected InRange on setup {}", build.build_key);
+                };
+                assert_close(
+                    "brp_reach.min_angle_deg",
+                    brp_reach.min_angle_deg,
+                    min_brp_angle.value(),
+                );
+                assert_close(
+                    "brp_reach.max_angle_deg",
+                    brp_reach.max_angle_deg,
+                    max_brp_angle.value(),
+                );
+                let mid = (min_brp_angle.value() + max_brp_angle.value()) / 2.0;
+                let raw_ref = if row.status() == RowStatus::RearLimit {
+                    BrpAngle::from_ccw_heading(eval.brp_offset.heading().unwrap().deg()).value()
+                } else {
+                    report.fit_target.brp_angle_deg
+                };
+                let ref_deg = mid + Deg::try_new(raw_ref - mid).unwrap().wrapped().value();
+                assert_close(
+                    "brp_reach.forward_room_deg",
+                    brp_reach.forward_room_deg,
+                    max_brp_angle.value() - ref_deg,
+                );
+                assert_close(
+                    "brp_reach.rearward_room_deg",
+                    brp_reach.rearward_room_deg,
+                    ref_deg - min_brp_angle.value(),
+                );
+
+                if let ScenarioRow::RearLimit { angle_miss_deg, .. } = row {
+                    let wrapped_target = mid
+                        + Deg::try_new(report.fit_target.brp_angle_deg - mid)
+                            .unwrap()
+                            .wrapped()
+                            .value();
+                    let want_miss = if wrapped_target < min_brp_angle.value() {
+                        wrapped_target - min_brp_angle.value()
+                    } else if wrapped_target > max_brp_angle.value() {
+                        wrapped_target - max_brp_angle.value()
+                    } else {
+                        0.0
+                    };
+                    assert_close("angle_miss_deg", *angle_miss_deg, want_miss);
+                    assert_ne!(*angle_miss_deg, 0.0);
+                }
             }
         }
     }
@@ -2930,5 +3092,377 @@ max = 120.0
         assert!(zero_report.rows.is_empty());
         // Zero-row explicit scenario has zero assumed_inputs.
         assert!(zero_report.assumed_inputs.is_empty());
+    }
+
+    #[test]
+    fn ordering_desc_and_multi_key_tie_breaking_across_metric_axes() {
+        let (catalog, surveys, _) = load_workspace();
+
+        let base = Scenario::from_toml_str(
+            r#"
+status = ["reached"]
+
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "460mm"
+hands = { kind = "coupled_to_brp" }
+
+[settings]
+spacer_step_mm = 15.0
+max_spacers_mm = 30.0
+fork_sag_pct = 15.0
+
+[include]
+frame = ["otso-fenrir-stainless-rear", "surly-krampus"]
+size = ["L", "XL"]
+lower_headset_cup = ["generic-ec44-12"]
+fork = ["rockshox-sid-d1-100", "rockshox-sid-d1-110"]
+seatpost = ["redshift_shockstop_pro", "redshift_shockstop_pro_drop_best"]
+stem = ["stem-market/70x-17", "stem-market/70x+6", "stem-market/70x+17", "stem-market/90x+6"]
+"#,
+        )
+        .unwrap();
+
+        let axes = [
+            MetricAxis::StemAngleDeg,
+            MetricAxis::SpacersMm,
+            MetricAxis::SeatInsertionMarginMm,
+            MetricAxis::RailMarginMm,
+            MetricAxis::BrpForwardRoomDeg,
+            MetricAxis::BrpRearwardRoomDeg,
+            MetricAxis::DynamicBbHeightMm,
+            MetricAxis::DynamicHeadTubeAngleDeg,
+            MetricAxis::DynamicEffectiveTopTubeMm,
+        ];
+
+        for axis in axes {
+            let mut asc_sc = base.clone();
+            asc_sc.order_by = vec![OrderKey {
+                axis,
+                direction: SortDirection::Asc,
+            }];
+            let asc_report = solve(&catalog, &surveys, &asc_sc).unwrap();
+
+            let mut desc_sc = base.clone();
+            desc_sc.order_by = vec![OrderKey {
+                axis,
+                direction: SortDirection::Desc,
+            }];
+            let desc_report = solve(&catalog, &surveys, &desc_sc).unwrap();
+
+            let stem_dims = |row: &ScenarioRow| {
+                let stem = catalog.stem(&row.build().unwrap().stem_id).unwrap().spec();
+                Some((stem.length().value(), stem.angle().value()))
+            };
+            let asc_vals: Vec<f64> = asc_report
+                .rows
+                .iter()
+                .map(|r| row_metric_value(r, stem_dims(r), axis).unwrap())
+                .collect();
+            let desc_vals: Vec<f64> = desc_report
+                .rows
+                .iter()
+                .map(|r| row_metric_value(r, stem_dims(r), axis).unwrap())
+                .collect();
+
+            assert!(asc_vals.len() >= 2, "{axis:?} produced < 2 rows");
+            assert!(
+                asc_vals.first().unwrap() < asc_vals.last().unwrap(),
+                "{axis:?} had no spread in Asc"
+            );
+            assert!(
+                asc_vals
+                    .windows(2)
+                    .all(|w| w[0].total_cmp(&w[1]) != CmpOrdering::Greater),
+                "{axis:?} Asc out of order"
+            );
+            assert!(
+                desc_vals.first().unwrap() > desc_vals.last().unwrap(),
+                "{axis:?} had no spread in Desc"
+            );
+            assert!(
+                desc_vals
+                    .windows(2)
+                    .all(|w| w[0].total_cmp(&w[1]) != CmpOrdering::Less),
+                "{axis:?} Desc out of order"
+            );
+        }
+
+        // Multi-key tie-breaking: StemLengthMm Asc, then StemAngleDeg Desc, then SpacersMm Desc.
+        let mut multi = base;
+        multi.order_by = vec![
+            OrderKey {
+                axis: MetricAxis::StemLengthMm,
+                direction: SortDirection::Asc,
+            },
+            OrderKey {
+                axis: MetricAxis::StemAngleDeg,
+                direction: SortDirection::Desc,
+            },
+            OrderKey {
+                axis: MetricAxis::SpacersMm,
+                direction: SortDirection::Desc,
+            },
+        ];
+        let report = solve(&catalog, &surveys, &multi).unwrap();
+        let keys: Vec<(f64, f64, f64)> = report
+            .rows
+            .iter()
+            .map(|r| {
+                let b = r.build().unwrap();
+                let stem = catalog.stem(&b.stem_id).unwrap().spec();
+                (
+                    stem.length().value(),
+                    stem.angle().value(),
+                    b.stem_spacers_mm,
+                )
+            })
+            .collect();
+        assert!(keys.windows(2).all(|w| {
+            w[0].0.total_cmp(&w[1].0) == CmpOrdering::Less
+                || (w[0].0 == w[1].0
+                    && (w[0].1.total_cmp(&w[1].1) == CmpOrdering::Greater
+                        || (w[0].1 == w[1].1 && w[0].2.total_cmp(&w[1].2) != CmpOrdering::Less)))
+        }));
+        // Confirm tie-breaking actually exercised multiple angles at 70mm and multiple spacers.
+        assert!(
+            keys.iter().any(|k| k.0 == 70.0 && k.1 == 17.0)
+                && keys.iter().any(|k| k.0 == 70.0 && k.1 == -17.0)
+        );
+        assert!(
+            keys.iter()
+                .any(|k| k.0 == 70.0 && k.1 == 17.0 && k.2 == 30.0)
+                && keys
+                    .iter()
+                    .any(|k| k.0 == 70.0 && k.1 == 17.0 && k.2 == 0.0)
+        );
+    }
+
+    #[test]
+    fn distinct_per_frame_size_and_fork_groups_and_counts_accurately() {
+        let (catalog, surveys, _) = load_workspace();
+        let all = Scenario::from_toml_str(
+            r#"
+fork_kind = "rigid"
+distinct_by = "all_setups"
+order_by = [{ axis = "grip_miss_distance_mm", direction = "asc" }]
+
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "460mm"
+hands = { kind = "coupled_to_brp" }
+
+[settings]
+spacer_step_mm = 15.0
+max_spacers_mm = 30.0
+
+[include]
+frame = ["surly-krampus"]
+size = ["S", "XL"]
+fork = ["enve_mountain_boost-490x44", "surly_krampus_483"]
+seatpost = ["redshift_shockstop_pro"]
+stem = ["stem-market/70x+0", "stem-market/90x+6"]
+"#,
+        )
+        .unwrap();
+        let full = solve(&catalog, &surveys, &all).unwrap();
+
+        let mut grouped = all;
+        grouped.distinct_by = DistinctPolicy::PerFrameSizeAndFork;
+        let report = solve(&catalog, &surveys, &grouped).unwrap();
+
+        assert_eq!(report.funnel.reached_setups, full.funnel.reached_setups);
+        assert_eq!(
+            report.funnel.height_out_of_range_framesets,
+            full.funnel.height_out_of_range_framesets
+        );
+
+        let partition_key = |r: &ScenarioRow| {
+            (
+                r.frame_id().to_owned(),
+                r.size().to_owned(),
+                r.fork_id().to_owned(),
+            )
+        };
+        let full_partitions: BTreeSet<_> = full.rows.iter().map(partition_key).collect();
+        let grouped_partitions: Vec<_> = report.rows.iter().map(partition_key).collect();
+        let unique_grouped: BTreeSet<_> = grouped_partitions.iter().cloned().collect();
+        assert_eq!(grouped_partitions.len(), unique_grouped.len());
+        assert_eq!(unique_grouped, full_partitions);
+        assert!(unique_grouped.len() >= 4);
+
+        for win in &report.rows {
+            let expected_winner = full
+                .rows
+                .iter()
+                .find(|r| partition_key(r) == partition_key(win))
+                .unwrap();
+            assert_eq!(win.row_key(), expected_winner.row_key());
+            let expected_count = if win.status() == RowStatus::HeightOutOfRange {
+                1
+            } else {
+                full.rows
+                    .iter()
+                    .filter(|r| {
+                        partition_key(r) == partition_key(win) && r.status() == win.status()
+                    })
+                    .count()
+            };
+            assert_eq!(win.matching_setup_count(), expected_count);
+        }
+    }
+
+    #[test]
+    fn multi_saddle_top_pitch_converts_distinct_level_rail_pitches() {
+        let temp = TempDataDir::copy_from_workspace();
+        temp.append_file(
+            "components.toml",
+            r#"
+[[saddles]]
+id = "test-tilted-saddle"
+maker = { kind = "generic" }
+rail_center_to_brp_mm = { value = 20.0, assumed = true, note = "test saddle" }
+rail_center_to_sit_bones_mm = { value = -47.0, assumed = true, note = "test saddle" }
+rail_to_brp_height_mm = { value = 37.25, assumed = true, note = "test saddle" }
+sit_bones_elevation_mm = { value = 12.75, assumed = true, note = "test saddle" }
+rail_length_mm = { value = 60.0, assumed = true, note = "test saddle" }
+nose_x_mm = { value = 148.0, assumed = true, note = "test saddle" }
+tail_x_mm = { value = -127.0, assumed = true, note = "test saddle" }
+level_rail_pitch_deg = { value = -2.0, assumed = true, note = "distinct level_rail_pitch_deg" }
+"#,
+        );
+        let (catalog, surveys) = load_data_dir(&temp.path).unwrap();
+
+        let top_pitch_deg = -1.5;
+        let scenario = Scenario::from_toml_str(&format!(
+            r#"
+[fit]
+saddle_top_pitch_deg = {top_pitch_deg}
+bar_heading_deg = 0.0
+[fit.target]
+kind = "survey"
+survey = "fenrir-2026-11-30"
+trial = "460mm"
+hands = {{ kind = "coupled_to_brp" }}
+[settings]
+spacer_step_mm = 30.0
+max_spacers_mm = 30.0
+fork_sag_pct = 15.0
+[include]
+frame = ["otso-fenrir-stainless-rear"]
+size = ["L"]
+lower_headset_cup = ["wolf-tooth-ec44-12.25"]
+fork = ["rockshox-sid-d1-110"]
+seatpost = ["redshift_shockstop_pro_drop_best"]
+saddle = ["sqlab_610", "test-tilted-saddle"]
+stem = ["stem-market/80x+0"]
+"#,
+        ))
+        .unwrap();
+
+        let report = solve(&catalog, &surveys, &scenario).unwrap();
+        let cases = [("sqlab_610", 5.0), ("test-tilted-saddle", -2.0)];
+        for (saddle_id, level_rail_pitch_deg) in cases {
+            let row = report
+                .rows
+                .iter()
+                .find(|r| r.build().is_some_and(|b| b.saddle_id == saddle_id))
+                .unwrap();
+            assert_eq!(row.status(), RowStatus::Reached);
+            verify_row_round_trip(&catalog, &report, row);
+
+            let eval = evaluate_build(&catalog, row.build().unwrap()).unwrap();
+            assert_close(
+                &format!("{saddle_id}.dynamic_rail_pitch"),
+                eval.dynamic_rail_pitch.wrapped().value(),
+                level_rail_pitch_deg + top_pitch_deg,
+            );
+        }
+    }
+
+    #[test]
+    fn signed_angle_miss_and_height_miss_signs_and_round_trip() {
+        let (catalog, surveys, _) = load_workspace();
+        let cases = [
+            ("steeper_rear_limit", 754.0, 80.0, RowStatus::RearLimit, 1.0),
+            (
+                "slacker_rear_limit",
+                754.0,
+                65.0,
+                RowStatus::RearLimit,
+                -1.0,
+            ),
+            (
+                "too_high_height",
+                920.0,
+                73.0,
+                RowStatus::HeightOutOfRange,
+                1.0,
+            ),
+            (
+                "too_low_height",
+                520.0,
+                73.0,
+                RowStatus::HeightOutOfRange,
+                -1.0,
+            ),
+        ];
+
+        for (label, brp_height_mm, brp_angle_deg, want_status, want_sign) in cases {
+            let scenario = Scenario::from_toml_str(&format!(
+                r#"
+fork_kind = "rigid"
+[fit]
+saddle_top_pitch_deg = 0.0
+bar_heading_deg = 0.0
+[fit.target]
+kind = "explicit"
+brp_height_mm = {brp_height_mm}
+brp_angle_deg = {brp_angle_deg}
+hands = {{ kind = "coupled_to_brp", brp_to_grip_delta_mm = {{ x_mm = 665.0, y_mm = 25.0 }} }}
+[settings]
+spacer_step_mm = 30.0
+max_spacers_mm = 30.0
+[include]
+frame = ["surly-krampus"]
+size = ["XL"]
+fork = ["enve_mountain_boost-490x44"]
+seatpost = ["redshift_shockstop_pro"]
+stem = ["stem-market/80x+0"]
+"#,
+            ))
+            .unwrap();
+            let report = solve(&catalog, &surveys, &scenario).unwrap();
+            assert!(!report.rows.is_empty(), "{label} returned no rows");
+            for row in &report.rows {
+                assert_eq!(row.status(), want_status, "{label} status mismatch");
+                verify_row_round_trip(&catalog, &report, row);
+                match row {
+                    ScenarioRow::RearLimit { angle_miss_deg, .. } => {
+                        assert!(
+                            angle_miss_deg * want_sign > 0.0,
+                            "{label}: {angle_miss_deg}"
+                        );
+                    }
+                    ScenarioRow::HeightOutOfRange { height_miss_mm, .. } => {
+                        assert!(
+                            height_miss_mm * want_sign > 0.0,
+                            "{label}: {height_miss_mm}"
+                        );
+                    }
+                    _ => panic!("{label} unexpected row variant"),
+                }
+            }
+        }
     }
 }
