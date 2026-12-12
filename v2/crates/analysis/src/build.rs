@@ -29,6 +29,9 @@ pub struct BuildSettings {
 }
 
 /// Complete self-contained 11-part bicycle build and static workshop settings on level ground.
+///
+/// Passing any solver row's [`Build`] to [`evaluate_build`] reproduces its
+/// static and dynamic handling and contact coordinates to `< 1e-9 mm`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Build {
@@ -195,6 +198,9 @@ pub struct FramesetPartIds<'a> {
 }
 
 /// Eight-part rear frameset build without cockpit parts, used for `HeightOutOfRange` rows.
+///
+/// Omits cockpit parts and clamped saddle settings rather than fabricating
+/// values for a frameset that cannot reach the target BRP height.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FramesetBuild {

@@ -95,7 +95,9 @@ check: fmt lint boundary unsafe-entry md-links md-tables test
 v2-fmt:
 	cargo fmt --manifest-path v2/Cargo.toml --all
 
-# The Rust v2 spike: formatting, lints, tests, and the independent Python oracles.
+# The Rust v2 workspace: formatting, lints (keeping all five library crates
+# wasm32-clean while excluding `app` which brings in tokio/axum), docs, tests,
+# data/scenario checks, and the independent Python oracles.
 v2-check:
 	cargo fmt --manifest-path v2/Cargo.toml --all -- --check
 	cargo clippy --manifest-path v2/Cargo.toml --all-targets -- -D warnings

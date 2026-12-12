@@ -8,7 +8,7 @@ This document records `bikegeo`'s goal, its scope, and its Active Roadmap. Packa
 
 Build a small, durable bicycle fit and geometry workbench and CLI in Rust (`v2/`)—modeling parts as parametric CAD sketches and assembly, load, and fit as a robotics kinematic tree—while preserving geometric and physical correctness and favoring simplicity over generality or extra features.
 
-Prefer established engineering paradigms to bespoke representations because their vocabulary, checklists, and off-the-shelf verification tools come with them. [V2_CHARTER.md](V2_CHARTER.md) and [PLAN.md](PLAN.md) define `v2/`; the original Go implementation (`v1`) is frozen as the reference oracle and `cmd/geosolve` utility, and exploring other languages or general-purpose APIs is out of scope.
+Prefer established engineering paradigms to bespoke representations because their vocabulary, checklists, and off-the-shelf verification tools come with them. [V2_CHARTER.md](V2_CHARTER.md) defines `v2/`; the original Go implementation (`v1`) is frozen as the reference oracle and `cmd/geosolve` utility, and exploring other languages or general-purpose APIs is out of scope.
 
 The original purchase-decision goal (*decide whether a custom Seven Cycles frame is warranted or an off-the-shelf frame can work*) is **on hiatus** while Matt's fit settles; see [FRAME_DECISION.md](FRAME_DECISION.md#7-pause-investigation-while-settling-fit) for the parked shortlist and re-entry point. [RIDER_FIT.md](RIDER_FIT.md) continues to hold the established fit facts and measurements.
 
@@ -22,6 +22,9 @@ What `bikegeo` deliberately does not do:
 - **No chart-solver UI:** finding a chart's basis is an ingestion task for temporary tests, not a page.
 - **No side-by-side build or scenario view:** open builds or scenarios in separate browser tabs to compare them visually.
 - **No `marimo` or external frontend protocol:** interactive visual exploration uses `v2`'s in-process localhost HTMX workbench (`bikegeo serve`), with the CLI's JSON reports as the one-way escape hatch for notebooks.
+- **JSON and SVG are the CLI's only outputs:** no Markdown digest, CSV, or JSONL—each would add another renderer to keep in step, Markdown summaries would put ranking judgment in a formatter, and CSV would require a flattening contract for status-tagged rows. Agents write their own plain-English summaries from the JSON, and `bikegeo serve` is the human-readable view.
+- **Side view only, catalog parts only:** every calculation and diagram is two-dimensional in the bicycle's plane of symmetry, and every part in a build or result row is a catalog item (commercial product or generic stand-in).
+- **Read-only browser workbench over on-disk TOML scenarios:** scenarios are authored and edited as `v2/data/scenarios/*.toml` files in an editor or by agents; interactive browser what-if forms, URL-encoded overrides or deltas from persisted scenarios, and in-app saving of scenario files are out of scope.
 
 ---
 
@@ -66,7 +69,14 @@ No engineering slice is selected.
 
 ### Deferred Follow-Ups
 
-- **Engineering:**
+- **`v2` engineering:**
+  - Browser-edited scenarios, URL-encoded deltas from persisted scenarios, and in-app persistence (scenarios stay read-only `v2/data/scenarios/*.toml` files edited on disk).
+  - Frame flip chips and fork travel spacers: keep distinct chip positions as separate frame entries (such as `otso-fenrir-stainless-rear`) until a second multi-chip frame enters the catalog.
+  - Eccentric-BB chart normalization and `chart_basis` metadata: keep `chart_basis` out of `frames.toml` until an eccentric-BB frame enters `frames.toml` or `bikegeo check` adds chart-consistency verification, so unused basis hypotheses cannot leak into `assumed_inputs`.
+  - 49-scenario uncertainty coverage and statewise dominance: port `v1`'s uncertainty-box statewise dominance into `analysis` as an analysis mode after single-target scenario solving settles in the workbench.
+  - Parametric frame optimization: looping Layer 3 over Layer 1 parameters (such as sweeping seat tube angle on a custom frame sketch) waits until `Scenario` comparison is in daily use.
+  - Expanded mechanical standards: bottom-bracket shell standards, axle spacing, brake mounts, tire clearance, steerer cut limits, and seatpost shims remain out of scope until catalog breadth requires them.
+- **Engineering (`v1` legacy):**
   - The coverage target-fit check: each build's fork readout and handling equal `bikegeo bike`'s for its `bike_query`, and the target fit passes exactly when the first of `bikegeo bike`'s `Builds` reaches the target BRP exactly with its grip inside the oval (not `Fitting`, which solves for any stem length). Until then, a question that recommends a build checks it in `bikegeo bike` itself.
   - Retire the weighted build score on `/bike` and `bikegeo bike`.
   - Fit audit Stage 6 (end-to-end surface check on `/compare`, `/bike`, CLI JSON, and SVG diagrams).

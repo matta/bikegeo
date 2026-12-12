@@ -55,7 +55,9 @@ impl Default for ScenarioSceneOptions {
 ///
 /// Always highlights the active selected row (`selected_row_key`, defaulting to `report.rows[0]`)
 /// in solid primary stroke (`LayerStyle::solid(0)`) and overlays up to three top-ranked
-/// non-`HeightOutOfRange` sibling rows ghosted (`LayerStyle::ghost(1..=3)`). When the selected
+/// non-`HeightOutOfRange` sibling rows ghosted (`LayerStyle::ghost(1..=3)`), matching `svg`'s
+/// 4-color CVD-safe palette while omitting unselected `HeightOutOfRange` rows from overlays.
+/// When the selected
 /// row is [`ScenarioRow::RearLimit`] under coupled hands, the target grip marker and acceptance
 /// ellipse anchor to that row's clamped `placed_brp` while the target BRP marker remains at the
 /// nominal target so the rail clamp miss stays visible. When the selected

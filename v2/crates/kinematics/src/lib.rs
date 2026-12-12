@@ -3,7 +3,7 @@
 //!
 //! This crate intentionally knows nothing about bicycles, part standards,
 //! `FeatureKind`, wheels, ground leveling, or rider fit. Callers in domain
-//! crates (such as `bikegeo-core`) map domain interfaces into [`Link`]s and
+//! crates (such as `bike`) map domain interfaces into [`Link`]s and
 //! [`Joint`]s, run [`place`], and interpret the resulting [`Placement`].
 
 mod error;

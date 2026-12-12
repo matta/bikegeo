@@ -1,4 +1,8 @@
-//! Deterministic, zero-dependency SVG renderer for `bike` scene primitives.
+//! Deterministic, zero-dependency SVG renderer for `bike` [`bike::Scene`] and
+//! [`bike::Plot`] primitives.
+//!
+//! Provides box layout, collision-free label placement, and a 4-color CVD-safe
+//! palette with no domain math, catalog loading, or scenario logic.
 
 pub mod colors;
 pub mod label_layout;

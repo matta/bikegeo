@@ -1,8 +1,18 @@
 //! Compile-time `maud` HTML markup for the read-only HTMX workbench.
 //!
 //! Renders complete `<!DOCTYPE html>` documents with zero domain calculations
-//! and zero inline JavaScript, reading directly from [`ScenarioReport`] and
-//! [`Catalog`] display metadata.
+//! and zero custom JavaScript (vendored `htmx.min.js` only upgrades plain
+//! `<a href>` links, so deleting it leaves every workflow functional), reading
+//! directly from [`ScenarioReport`] and [`Catalog`] display metadata.
+//!
+//! Layout pairs a persistent `19rem` sticky left rail (scenario list, active
+//! scenario summary, raw TOML disclosure, incompatibility/assumption
+//! disclosures) with a right canvas where the 1:1 `<svg>` stage sits at a
+//! constant vertical offset beneath a single-line `Anchor` / `Load` / `Region`
+//! bar so multi-tab visual blinking never shifts vertically; narrow viewports
+//! (`<= 60em`) stack to a single column. The Selected Build inspector renders
+//! strictly status-tagged sections (no nulls) and an explicit zero-row empty
+//! state pointing to the drop in [`FunnelCounts`].
 
 use analysis::{
     BrpReachReadout, Build, DistinctPolicy, ExplicitHandsSpec, FitTargetSpec, ForkKind,

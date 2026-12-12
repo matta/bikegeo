@@ -1,5 +1,12 @@
 //! Pure, zero-I/O bicycle geometry, parts, fit-target, and assembly core.
 //!
+//! Every calculation and diagram primitive lives in the two-dimensional side
+//! view (the bicycle's plane of symmetry). This crate owns Layer 1 parametric
+//! part specs, features, and sketches plus Layer 2 mating rules, two-wheel
+//! ground leveling, inverse kinematics, exact 2D reachability, and generic
+//! [`Scene`] / [`Plot`] primitives—with zero file I/O, zero provenance, and
+//! zero rider preferences or acceptance tolerances.
+//!
 //! Domain-agnostic planar units, geometry, and the kinematic tree live in the
 //! [`kinematics`] crate beneath this crate.
 //!

@@ -1,3 +1,16 @@
+//! Spindle-relative dynamic fit targets and rear-before-front inverse kinematics.
+//!
+//! Rear frameset fitting ([`fit_rear`]) runs independently of front cockpit
+//! expansion ([`sweep_cockpit`], [`fit_cockpit`], [`fit`]) so callers can solve
+//! rear geometry once per frameset before sweeping stems and spacers. Under
+//! [`HandRelation::CoupledToBrp`], the effective hand target anchors to each
+//! setup's placed BRP rather than the unclamped target, so clamped `RearLimit`
+//! setups measure `grip_error` relative to where the saddle actually sits.
+//!
+//! Layer 2 computes geometric reach and raw `grip_error` without acceptance
+//! ovals or ranking; elliptical hand tolerances (`GripOval`) and
+//! `HandsOutOfRange` classification live in Layer 3 (`analysis`).
+
 #![expect(
     missing_docs,
     clippy::missing_errors_doc,

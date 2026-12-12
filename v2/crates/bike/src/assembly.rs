@@ -1150,6 +1150,7 @@ fn motion_for(
             if connection.parent().feature == FeatureName::SaddleRailClamp =>
         {
             let limit = rail_offset_limit(rail_length, clamp_length)?;
+            // Zero sits at the rail markings center; positive moves the saddle forward along +X.
             Ok(DerivedJoint::active(JointMotion::Prismatic {
                 direction: SlideDirection::PositiveX,
                 min: -limit,

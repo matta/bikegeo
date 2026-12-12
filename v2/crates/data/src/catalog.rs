@@ -909,6 +909,9 @@ fn dedup_assumed<'a>(groups: impl IntoIterator<Item = &'a [InputProvenance]>) ->
     out
 }
 
+// Expand stem families at load time into first-class `CatalogStem` items with
+// deterministic `<family_id>/<length>x<+/-angle>` IDs (normalizing `-0.0` to `+0`)
+// so stem flips need no separate joint boolean and every emitted ID round-trips uniformly.
 fn format_stem_id(family_id: &str, length_mm: f64, angle_deg: f64) -> String {
     let clean_length = if length_mm == 0.0 { 0.0 } else { length_mm };
     let clean_angle = if angle_deg == 0.0 { 0.0 } else { angle_deg };
@@ -1264,6 +1267,8 @@ fn load_handlebars(
                 (Handlebar::from_spec(spec), None, c.into_entries())
             }
             (None, Some(survey_id)) => {
+                // Derive `from_survey` bar-local coordinates once at load time from the survey's
+                // dynamic pose so the workshop reading has one home and cannot disagree across files.
                 if rec.source.is_some() {
                     return Err(DataError::Schema(format!(
                         "{what}: from_survey handlebar cannot also specify source"

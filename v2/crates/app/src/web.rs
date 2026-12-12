@@ -2,7 +2,17 @@
 //!
 //! Holds only the read-only `data_dir: PathBuf` in router state and reloads
 //! catalog, surveys, and `scenarios/*.toml` from disk on every request so
-//! external TOML edits appear immediately on browser refresh.
+//! external TOML edits appear immediately on browser refresh. Scenarios are
+//! authored on disk rather than edited in the browser, and distinct scenarios
+//! or builds are compared across separate browser tabs.
+//!
+//! `GET /` redirects (`303 See Other`) to `/workbench?scenario=<first_id>`.
+//! `GET /workbench` strictly decodes `scenario`, optional `selected` (defaulting
+//! to `rows[0]` when omitted and rejecting unknown keys), `anchor`, `load`, and
+//! `crop`, rejecting unknown or duplicate query parameters. Routes always return
+//! a complete HTML document with no `HX-Request` branching—HTMX extracts and
+//! swaps `#workbench` client-side (`hx-select="#workbench"`) so browser Back,
+//! reload, and no-JS navigation behave identically.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

@@ -1,3 +1,17 @@
+//! Self-contained Layer-3 scenario definitions, validation, and TOML loading.
+//!
+//! Scenarios live on disk as strict TOML files (`v2/data/scenarios/<id>.toml`,
+//! where `id` matches the file stem, with no `Sourced<T>` provenance and no
+//! `ref`/`inline` registry graph) and are treated as read-only inputs by the
+//! CLI and web workbench.
+//!
+//! Candidate slot filters, numeric `[min, max]` bounds, sort criteria, and
+//! grouping policies use closed Rust enums mapping 1-to-1 onto keyed TOML
+//! tables (`#[serde(deny_unknown_fields)]`) rather than dynamic filter ASTs or
+//! untyped dotted paths. [`Scenario`] carries zero physical or preference
+//! defaults in Rust code; standard starting values live as plain data in
+//! `v2/data/scenarios/*.toml`.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -109,6 +123,12 @@ pub enum FitTargetSpec {
 #[serde(deny_unknown_fields)]
 pub struct FitSpec {
     /// Dynamic saddle top angle from horizontal in degrees (positive nose-up; `0.0` is level).
+    ///
+    /// Stated against the saddle top rather than the rails because the rail pitch
+    /// that levels a top is a property of each saddle: solving converts this goal
+    /// per candidate saddle via its catalog `level_rail_pitch_deg` so a revised or
+    /// different saddle never disagrees with the scenario, and any `assumed` level
+    /// pitch surfaces automatically in `assumed_inputs`.
     pub saddle_top_pitch_deg: f64,
     /// Dynamic `HandGrip` world heading in degrees (`0.0` points level forward).
     pub bar_heading_deg: f64,
@@ -174,6 +194,11 @@ impl GripOvalSpec {
 }
 
 /// Evaluation settings supplied by a [`Scenario`] without hardcoded defaults in code.
+///
+/// `spacer_step_mm >= 1.0` bounds cockpit search fan-out. `fork_sag_pct` and
+/// `eccentric_bb_step_deg` follow clause independence: each is required only
+/// when suspension forks or eccentric bottom brackets survive candidate filters,
+/// and harmlessly unused otherwise.
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScenarioSettings {
@@ -387,6 +412,12 @@ pub struct OrderKey {
 }
 
 /// Post-filter grouping policy selecting one representative setup per partition.
+///
+/// Partitioned `PerFrameSize*` policies require a non-empty `order_by` list so
+/// picking one representative never falls back to arbitrary alphabetical IDs.
+/// Grouping runs after all filters, bounds, and status-tier sorting, ensuring a
+/// `Reached` setup always wins over a `HandsOutOfRange` or `RearLimit` miss when
+/// one exists.
 #[derive(
     Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
 )]

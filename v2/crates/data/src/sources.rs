@@ -8,6 +8,10 @@
 //!
 //! `data` resolves each field into a plain number for `bike`
 //! alongside an out-of-band [`InputProvenance`] record for auditing.
+//!
+//! Cited-without-source, assumed-with-source, and missing source IDs fail closed
+//! at load time; any physical fact or caveat that matters to a reader belongs in
+//! a `note` field rather than a TOML `#` comment.
 
 use std::collections::HashSet;
 use std::path::Path;

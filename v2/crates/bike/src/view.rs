@@ -713,7 +713,8 @@ pub fn placement_overlay_view(
 pub enum OverlayAlignment {
     /// Aligns every bicycle so its [`FeatureName::BbSpindle`] sits at `(0, 0)`.
     BottomBracketSpindle,
-    /// Aligns every bicycle so its placed [`FeatureName::Brp`] sits at `(0, 0)`.
+    /// Aligns every bicycle so its placed [`FeatureName::Brp`] sits at `(0, 0)`
+    /// in both `Dynamic` and `Static` views, making `RearLimit` rail stops directly visible.
     PlacedBrp,
     /// Aligns every bicycle so its [`FeatureName::BbSpindle`] sits at `x = 0`
     /// and its leveled tire contacts sit on `y = 0`.
@@ -781,7 +782,8 @@ pub enum ComparisonOverlay<'a> {
     },
 }
 
-/// Geometric target or uncertainty ellipse in [`World`].
+/// Plain geometric target or uncertainty ellipse in [`World`], carrying no
+/// Layer-3 acceptance or classification semantics.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct TargetEllipse {
     /// Minor semi-axis length in millimeters (must be positive).

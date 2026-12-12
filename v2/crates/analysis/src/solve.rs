@@ -1,3 +1,27 @@
+//! Rear-before-front scenario solver, deterministic status-tier ranking, and
+//! null-free [`ScenarioReport`] assembly.
+//!
+//! Rear framesets are assembled and solved via [`bike::fit_rear`] before
+//! expanding front cockpits via [`bike::sweep_cockpit`], so `HeightOutOfRange`
+//! framesets emit a single miss row without multiplying across stems and
+//! spacers, and `InRange` framesets solve their rear parallelogram once rather
+//! than once per stem. Hard caps ([`MAX_CANDIDATE_FRAMESETS`],
+//! [`MAX_CANDIDATE_SETUPS`]) bound memory on pathological scenarios.
+//!
+//! Rows sort first by [`RowStatus`] tier (`Reached` -> `HandsOutOfRange` ->
+//! `RearLimit` -> `HeightOutOfRange`) so a miss never outranks a pass:
+//! - Within `Reached` and `HandsOutOfRange`: `order_by`, then the complete
+//!   11-part + active-joint identity key.
+//! - Within `RearLimit`: `|angle_miss_deg|` ascending, then `order_by`, then
+//!   the 11-part + active-joint identity key.
+//! - Within `HeightOutOfRange`: `|height_miss_mm|` ascending, then the 8-part
+//!   frameset identity key (never evaluating setup-only `order_by` axes).
+//!
+//! Active joint values are rounded to `1e-6` before identity tie-breaking so
+//! solver floating-point noise never scrambles near-ties. Partitioned
+//! `distinct_by` rows record `matching_setup_count` within the winning row's
+//! own status tier (`1` for `HeightOutOfRange`).
+
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -1459,6 +1483,8 @@ fn compare_compact_order_keys(
     Ordering::Equal
 }
 
+// Round active joint values to 1e-6 before tie-break comparison so solver
+// floating-point noise never scrambles deterministic near-ties.
 fn quantize_1e6(v: f64) -> f64 {
     let rounded = (v * 1e6).round() / 1e6;
     if rounded == 0.0 { 0.0 } else { rounded }

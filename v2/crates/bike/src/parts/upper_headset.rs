@@ -20,6 +20,10 @@ use crate::sketch::{PartSketch, Shape, StyleRole};
 use crate::units::{Deg, Mm};
 
 /// An upper headset's physical stack above the head tube.
+///
+/// Maximum spacer stack is intentionally excluded from this Layer-1 spec and
+/// supplied as an explicit assembly/fit parameter to [`features`], keeping the
+/// part record free of rider or scenario budgets.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct UpperHeadsetSpec {
     stack: Mm,

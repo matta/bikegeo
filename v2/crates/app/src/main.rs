@@ -1,6 +1,15 @@
 //! Command-line entrypoint for serving the localhost read-only HTMX workbench
 //! (`serve`), solving scenarios to JSON and 1:1 SVG diagrams (`solve`), and
-//! validating v2 catalog/scenario data (`check`).
+//! validating v2 catalog, survey, and scenario data (`check`).
+//!
+//! One global flag (`--data <dir>`, defaulting to `v2/data`) selects the data
+//! directory. JSON and SVG are intentionally the CLI's only outputs—no Markdown
+//! digest, CSV, or JSONL—so there is one machine-readable contract for agents
+//! and notebooks without extra renderers, formatter-side ranking judgment, or
+//! flattening rules for status-tagged rows, while `serve` provides the
+//! human-readable view. `check` fails closed on invalid TOML, broken ID
+//! references, invalid provenance, out-of-domain bounds, or an empty scenarios
+//! directory.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};

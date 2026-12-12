@@ -39,7 +39,12 @@ pub enum SeatTubeDimension {
 }
 
 /// A frame's geometry chart as published, with the frame's lower bore and
-/// seatpost insertion data.
+/// explicit seatpost insertion limits.
+///
+/// Both `min_post_insertion` and `max_post_insertion` are required explicit
+/// bounds with no implicit cushion or fallback (unpublished limits enter as
+/// `assumed` entries in `frames.toml`). Lower headset cups are separate parts
+/// rather than per-frame defaults.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct FrameChart {
     pub reach: ReachDimension,

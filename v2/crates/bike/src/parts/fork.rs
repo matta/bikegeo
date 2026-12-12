@@ -19,6 +19,10 @@ use crate::units::{Deg, Mm, SagPct};
 
 /// A fork's unloaded dimensions and optional suspension travel. `travel` is
 /// `None` for a rigid fork.
+///
+/// Suspension sag is intentionally absent here: sag is a load/scenario setting
+/// supplied when constructing [`crate::BikeLoad`], so one physical fork model is
+/// one catalog item regardless of sag percentage.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ForkSpec {
     axle_to_crown: Mm,

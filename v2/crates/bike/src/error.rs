@@ -7,6 +7,10 @@ use crate::load_state::LoadState;
 use crate::standards::{LowerBore, LowerCupStandard, Steerer};
 
 /// Specific geometric or standard mismatch between two parts at a joint.
+///
+/// Separated from [`BikeError::InvalidInput`] so valid catalog parts that cannot
+/// physically mate report structured, deduplicated joint mismatches instead of
+/// aborting as corrupt input.
 #[derive(Copy, Clone, Debug, PartialEq, Error)]
 pub enum IncompatibleParts {
     /// A lower headset cup does not fit the frame's head tube lower bore.
