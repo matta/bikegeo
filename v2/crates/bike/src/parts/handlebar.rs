@@ -50,20 +50,29 @@ impl HandlebarSpec {
     }
 }
 
+/// Canonical `(HandlebarClamp, HandGrip)` poses in `PartLocal`.
+pub(crate) fn feature_poses(spec: &HandlebarSpec) -> (Pose<PartLocal>, Pose<PartLocal>) {
+    (
+        Pose::at_origin(),
+        Pose::new(
+            Point::origin() + spec.clamp_to_grip,
+            Heading::new(Deg::ZERO),
+        ),
+    )
+}
+
 /// The handlebar's clamp section and hand grip.
 pub fn features(spec: &HandlebarSpec) -> Features {
+    let (clamp_pose, grip_pose) = feature_poses(spec);
     Features::new(vec![
         Feature {
             name: FeatureName::HandlebarClamp,
-            pose: Pose::at_origin(),
+            pose: clamp_pose,
             kind: FeatureKind::ClampedBar,
         },
         Feature {
             name: FeatureName::HandGrip,
-            pose: Pose::new(
-                Point::origin() + spec.clamp_to_grip,
-                Heading::new(Deg::ZERO),
-            ),
+            pose: grip_pose,
             kind: FeatureKind::Landmark,
         },
     ])

@@ -2,10 +2,10 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bike::{
-    BikeError, BikeLoad, BikeParts, BrpAngle, Deg, FitSetup, HandlingMetrics, IncompatibleParts,
+    BikeError, BikeLoad, BrpAngle, CockpitParts, Deg, HandlingMetrics, IncompatibleParts,
     LoadState, LowerBore, LowerCupStandard, Mm, RearFitGoals, RearFitOutcome, RearFitStep,
-    RearFramesetParts, SagPct, Steerer, assemble_bike, assemble_rear_frameset, fit_cockpit,
-    fit_rear, handling_metrics, place_on_ground,
+    RearFramesetParts, SagPct, Steerer, assemble_rear_frameset, fit_rear, handling_metrics,
+    place_on_ground, sweep_cockpit,
 };
 use data::{
     AssumedInput, BuildPartIds, Catalog, CatalogBottomBracket, CatalogFork, CatalogFrame,
@@ -450,27 +450,6 @@ impl ScenarioRow {
             | Self::RearLimit { build, .. } => &build.seatpost_id,
         }
     }
-
-    fn set_matching_setup_count(&mut self, count: usize) {
-        match self {
-            Self::Reached {
-                matching_setup_count,
-                ..
-            }
-            | Self::HandsOutOfRange {
-                matching_setup_count,
-                ..
-            }
-            | Self::RearLimit {
-                matching_setup_count,
-                ..
-            }
-            | Self::HeightOutOfRange {
-                matching_setup_count,
-                ..
-            } => *matching_setup_count = count,
-        }
-    }
 }
 
 /// Complete JSON-serializable report returned by [`solve`], containing zero `null` fields.
@@ -497,7 +476,7 @@ pub struct ScenarioReport {
 /// `settings.fork_sag_pct` and `settings.eccentric_bb_step_deg` are checked only when
 /// suspension forks or eccentric bottom brackets survive filtering (clause independence).
 /// Rear framesets are assembled and solved via [`bike::fit_rear`] before expanding front
-/// cockpits via [`bike::fit_cockpit`], and `HeightOutOfRange` framesets emit one row
+/// cockpits via [`bike::sweep_cockpit`], and `HeightOutOfRange` framesets emit one row
 /// without expanding cockpit permutations.
 ///
 /// # Errors
@@ -545,12 +524,14 @@ pub fn solve(
     let mut funnel = FunnelCounts::default();
     let mut incompatible_map: BTreeMap<IncompatKey, IncompatiblePair> = BTreeMap::new();
     let mut total_setups = 0usize;
-    let mut kept_candidates: Vec<CandidateRow> = Vec::new();
+    let mut steps_arena: Vec<EvaluatedStep> = Vec::new();
+    let mut height_misses_arena: Vec<CompactHeightMiss> = Vec::new();
+    let mut collector = CandidateCollector::new(scenario.distinct_by);
 
-    for &(frame, frame_size) in &pools.frame_sizes {
-        for &bb in &pools.bottom_brackets {
-            for &lower_cup in &pools.lower_cups {
-                for &fork in &pools.forks {
+    for (frame_size_idx, &(frame, frame_size)) in pools.frame_sizes.iter().enumerate() {
+        for (bb_idx, &bb) in pools.bottom_brackets.iter().enumerate() {
+            for (lower_cup_idx, &lower_cup) in pools.lower_cups.iter().enumerate() {
+                for (fork_idx, &fork) in pools.forks.iter().enumerate() {
                     let (fork_sag_pct_val, fork_sag) = match fork.spec().travel() {
                         Some(_) => {
                             let pct = scenario.settings.fork_sag_pct.ok_or_else(|| {
@@ -563,10 +544,11 @@ pub fn solve(
                         None => (None, None),
                     };
 
-                    for &rear_wheel in &pools.rear_wheels {
-                        for &front_wheel in &pools.front_wheels {
-                            for &seatpost in &pools.seatposts {
-                                for &saddle in &pools.saddles {
+                    for (rear_wheel_idx, &rear_wheel) in pools.rear_wheels.iter().enumerate() {
+                        for (front_wheel_idx, &front_wheel) in pools.front_wheels.iter().enumerate()
+                        {
+                            for (seatpost_idx, &seatpost) in pools.seatposts.iter().enumerate() {
+                                for (saddle_idx, &saddle) in pools.saddles.iter().enumerate() {
                                     funnel.candidate_framesets += 1;
 
                                     let rear_parts = RearFramesetParts {
@@ -599,6 +581,17 @@ pub fn solve(
                                         };
                                     funnel.compatible_framesets += 1;
 
+                                    let rear_idx = RearPoolIdx {
+                                        frame_size: frame_size_idx,
+                                        bb: bb_idx,
+                                        lower_cup: lower_cup_idx,
+                                        fork: fork_idx,
+                                        rear_wheel: rear_wheel_idx,
+                                        front_wheel: front_wheel_idx,
+                                        seatpost: seatpost_idx,
+                                        saddle: saddle_idx,
+                                    };
+
                                     let dyn_rail_pitch =
                                         saddle.spec().rail_pitch_for_top_pitch(top_pitch)?;
                                     let rear_goals = RearFitGoals {
@@ -628,34 +621,33 @@ pub fn solve(
                                                     &rear_assembled.dynamic_load,
                                                     best_bb_angle,
                                                 )?;
-                                            let frameset = FramesetBuild::new(
-                                                FramesetPartIds {
-                                                    frame_id: &frame.id,
-                                                    size: &frame_size.label,
-                                                    bottom_bracket_id: &bb.id,
-                                                    lower_headset_cup_id: &lower_cup.id,
-                                                    fork_id: &fork.id,
-                                                    rear_wheel_id: &rear_wheel.id,
-                                                    front_wheel_id: &front_wheel.id,
-                                                    seatpost_id: &seatpost.id,
-                                                    saddle_id: &saddle.id,
-                                                },
+                                            let miss_entry = CompactHeightMiss {
+                                                rear_idx,
                                                 fork_sag_pct_val,
-                                                best_bb_angle.map(Deg::value),
-                                            );
-                                            let row = ScenarioRow::HeightOutOfRange {
-                                                row_key: frameset.frameset_key.clone(),
-                                                matching_setup_count: 1,
+                                                best_bb_angle_deg: best_bb_angle.map(Deg::value),
                                                 height_miss_mm: normalize_zero(miss.value()),
-                                                frameset,
                                                 static_handling,
                                                 dynamic_handling,
                                             };
-                                            if row_matches_constraints(&row, None, scenario) {
-                                                kept_candidates.push(CandidateRow {
-                                                    row,
-                                                    stem_dims: None,
-                                                });
+                                            if height_miss_matches_constraints(
+                                                &miss_entry,
+                                                scenario,
+                                            ) {
+                                                funnel.after_constraints += 1;
+                                                let miss_idx = height_misses_arena.len();
+                                                height_misses_arena.push(miss_entry);
+                                                let cmp_ctx = CompareCtx {
+                                                    pools: &pools,
+                                                    steps: &steps_arena,
+                                                    height_misses: &height_misses_arena,
+                                                    order_by: &scenario.order_by,
+                                                };
+                                                collector.push(
+                                                    CompactCandidate::HeightOutOfRange(miss_idx),
+                                                    rear_idx,
+                                                    scenario.distinct_by,
+                                                    &cmp_ctx,
+                                                );
                                             }
                                         }
                                         RearFitOutcome::Reachable { steps } => {
@@ -664,20 +656,9 @@ pub fn solve(
                                             expand_front_cockpit(
                                                 &pools,
                                                 &rear_assembled,
-                                                RearIdentity {
-                                                    frame,
-                                                    frame_size,
-                                                    bb,
-                                                    lower_cup,
-                                                    fork,
-                                                    rear_wheel,
-                                                    front_wheel,
-                                                    seatpost,
-                                                    saddle,
-                                                    fork_sag_pct_val,
-                                                    fork_sag,
-                                                    dyn_rail_pitch,
-                                                },
+                                                rear_idx,
+                                                fork_sag_pct_val,
+                                                dyn_rail_pitch,
                                                 &step_items,
                                                 CockpitTargets {
                                                     resolved_fit,
@@ -690,8 +671,9 @@ pub fn solve(
                                                 scenario,
                                                 &mut funnel,
                                                 &mut total_setups,
-                                                &mut incompatible_map,
-                                                &mut kept_candidates,
+                                                &mut steps_arena,
+                                                &height_misses_arena,
+                                                &mut collector,
                                             )?;
                                         }
                                         RearFitOutcome::RearLimit { clamped_steps, .. } => {
@@ -703,20 +685,9 @@ pub fn solve(
                                             expand_front_cockpit(
                                                 &pools,
                                                 &rear_assembled,
-                                                RearIdentity {
-                                                    frame,
-                                                    frame_size,
-                                                    bb,
-                                                    lower_cup,
-                                                    fork,
-                                                    rear_wheel,
-                                                    front_wheel,
-                                                    seatpost,
-                                                    saddle,
-                                                    fork_sag_pct_val,
-                                                    fork_sag,
-                                                    dyn_rail_pitch,
-                                                },
+                                                rear_idx,
+                                                fork_sag_pct_val,
+                                                dyn_rail_pitch,
                                                 &step_items,
                                                 CockpitTargets {
                                                     resolved_fit,
@@ -729,8 +700,9 @@ pub fn solve(
                                                 scenario,
                                                 &mut funnel,
                                                 &mut total_setups,
-                                                &mut incompatible_map,
-                                                &mut kept_candidates,
+                                                &mut steps_arena,
+                                                &height_misses_arena,
+                                                &mut collector,
                                             )?;
                                         }
                                     }
@@ -743,11 +715,13 @@ pub fn solve(
         }
     }
 
-    funnel.after_constraints = kept_candidates.len();
-
-    kept_candidates.sort_by(|a, b| compare_candidates(a, b, &scenario.order_by));
-
-    let rows = apply_distinct_and_limit(kept_candidates, scenario.distinct_by, scenario.limit);
+    let cmp_ctx = CompareCtx {
+        pools: &pools,
+        steps: &steps_arena,
+        height_misses: &height_misses_arena,
+        order_by: &scenario.order_by,
+    };
+    let rows = collector.finish(scenario.limit, &cmp_ctx);
     funnel.returned_rows = rows.len();
 
     let incompatible: Vec<IncompatiblePair> = incompatible_map.into_values().collect();
@@ -774,9 +748,217 @@ pub fn solve(
     })
 }
 
-struct CandidateRow {
-    row: ScenarioRow,
-    stem_dims: Option<(f64, f64)>,
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+struct RearPoolIdx {
+    frame_size: usize,
+    bb: usize,
+    lower_cup: usize,
+    fork: usize,
+    rear_wheel: usize,
+    front_wheel: usize,
+    seatpost: usize,
+    saddle: usize,
+}
+
+/// Rear-step invariants shared across every front cockpit setup for one `(frameset, bb_angle)`.
+struct EvaluatedStep {
+    rear_idx: RearPoolIdx,
+    fork_sag_pct_val: Option<f64>,
+    angle_miss_deg: Option<f64>,
+    bb_angle_deg: Option<f64>,
+    seatpost_insertion_mm: f64,
+    saddle_rail_offset_mm: f64,
+    static_rail_pitch_deg: f64,
+    static_bar_heading_deg: f64,
+    dynamic_brp: Vector2dMm,
+    dynamic_bb_height_mm: f64,
+    seat_insertion_margin: JointMarginReadout,
+    rail_margin: JointMarginReadout,
+    brp_reach: BrpReachReadout,
+    static_handling: HandlingReadout,
+    dynamic_handling: HandlingReadout,
+}
+
+/// Zero-allocation setup candidate retained during ranking before materializing [`Build`].
+#[derive(Copy, Clone)]
+struct CompactSetup {
+    status: RowStatus,
+    step_idx: usize,
+    upper_headset_idx: usize,
+    stem_idx: usize,
+    handlebar_idx: usize,
+    stem_spacers_mm: f64,
+    stem_spacers_margin: JointMarginReadout,
+    grip_miss_mm: Vector2dMm,
+    grip_oval_r: Option<f64>,
+}
+
+impl CompactSetup {
+    fn grip_miss_distance_mm(&self) -> f64 {
+        self.grip_miss_mm.x_mm.hypot(self.grip_miss_mm.y_mm)
+    }
+}
+
+/// Zero-allocation `HeightOutOfRange` candidate retained during ranking before materializing [`FramesetBuild`].
+#[derive(Copy, Clone)]
+struct CompactHeightMiss {
+    rear_idx: RearPoolIdx,
+    fork_sag_pct_val: Option<f64>,
+    best_bb_angle_deg: Option<f64>,
+    height_miss_mm: f64,
+    static_handling: HandlingReadout,
+    dynamic_handling: HandlingReadout,
+}
+
+#[derive(Copy, Clone)]
+enum CompactCandidate {
+    Setup(CompactSetup),
+    HeightOutOfRange(usize),
+}
+
+impl CompactCandidate {
+    const fn status(self) -> RowStatus {
+        match self {
+            Self::Setup(s) => s.status,
+            Self::HeightOutOfRange(_) => RowStatus::HeightOutOfRange,
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+enum PartitionId {
+    FrameSize(usize),
+    WithFork(usize, usize),
+    WithSeatpost(usize, usize),
+}
+
+impl PartitionId {
+    const fn from_rear(rear: RearPoolIdx, policy: DistinctPolicy) -> Option<Self> {
+        match policy {
+            DistinctPolicy::AllSetups => None,
+            DistinctPolicy::PerFrameSize => Some(Self::FrameSize(rear.frame_size)),
+            DistinctPolicy::PerFrameSizeAndFork => Some(Self::WithFork(rear.frame_size, rear.fork)),
+            DistinctPolicy::PerFrameSizeAndSeatpost => {
+                Some(Self::WithSeatpost(rear.frame_size, rear.seatpost))
+            }
+        }
+    }
+}
+
+const fn status_tier_index(status: RowStatus) -> usize {
+    match status {
+        RowStatus::Reached => 0,
+        RowStatus::HandsOutOfRange => 1,
+        RowStatus::RearLimit => 2,
+        RowStatus::HeightOutOfRange => 3,
+    }
+}
+
+struct PartitionEntry {
+    best: CompactCandidate,
+    tier_counts: [usize; 4],
+}
+
+enum CandidateCollector {
+    All(Vec<CompactCandidate>),
+    Grouped(HashMap<PartitionId, PartitionEntry>),
+}
+
+impl CandidateCollector {
+    fn new(policy: DistinctPolicy) -> Self {
+        if policy == DistinctPolicy::AllSetups {
+            Self::All(Vec::new())
+        } else {
+            Self::Grouped(HashMap::new())
+        }
+    }
+
+    fn push(
+        &mut self,
+        candidate: CompactCandidate,
+        rear_idx: RearPoolIdx,
+        policy: DistinctPolicy,
+        ctx: &CompareCtx<'_>,
+    ) {
+        match self {
+            Self::All(items) => items.push(candidate),
+            Self::Grouped(map) => {
+                let Some(part_id) = PartitionId::from_rear(rear_idx, policy) else {
+                    return;
+                };
+                let tier = status_tier_index(candidate.status());
+                match map.entry(part_id) {
+                    std::collections::hash_map::Entry::Vacant(slot) => {
+                        let mut tier_counts = [0usize; 4];
+                        tier_counts[tier] = 1;
+                        slot.insert(PartitionEntry {
+                            best: candidate,
+                            tier_counts,
+                        });
+                    }
+                    std::collections::hash_map::Entry::Occupied(mut slot) => {
+                        let entry = slot.get_mut();
+                        entry.tier_counts[tier] += 1;
+                        if compare_compact(candidate, entry.best, ctx) == Ordering::Less {
+                            entry.best = candidate;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn finish(self, limit: Option<usize>, ctx: &CompareCtx<'_>) -> Vec<ScenarioRow> {
+        match self {
+            Self::All(mut items) => {
+                if let Some(max_rows) = limit {
+                    if max_rows == 0 {
+                        items.clear();
+                    } else if max_rows < items.len() {
+                        items.select_nth_unstable_by(max_rows, |a, b| compare_compact(*a, *b, ctx));
+                        items.truncate(max_rows);
+                        items.sort_by(|a, b| compare_compact(*a, *b, ctx));
+                    } else {
+                        items.sort_by(|a, b| compare_compact(*a, *b, ctx));
+                    }
+                } else {
+                    items.sort_by(|a, b| compare_compact(*a, *b, ctx));
+                }
+                items
+                    .into_iter()
+                    .map(|cand| materialize_row(cand, 1, ctx))
+                    .collect()
+            }
+            Self::Grouped(map) => {
+                let mut winners: Vec<(CompactCandidate, usize)> = map
+                    .into_values()
+                    .map(|entry| {
+                        let count = if entry.best.status() == RowStatus::HeightOutOfRange {
+                            1
+                        } else {
+                            entry.tier_counts[status_tier_index(entry.best.status())]
+                        };
+                        (entry.best, count)
+                    })
+                    .collect();
+                winners.sort_by(|a, b| compare_compact(a.0, b.0, ctx));
+                if let Some(max_rows) = limit {
+                    winners.truncate(max_rows);
+                }
+                winners
+                    .into_iter()
+                    .map(|(cand, count)| materialize_row(cand, count, ctx))
+                    .collect()
+            }
+        }
+    }
+}
+
+struct CompareCtx<'a> {
+    pools: &'a FilteredPools<'a>,
+    steps: &'a [EvaluatedStep],
+    height_misses: &'a [CompactHeightMiss],
+    order_by: &'a [OrderKey],
 }
 
 struct FilteredPools<'a> {
@@ -896,22 +1078,6 @@ impl<'a> FilteredPools<'a> {
 }
 
 #[derive(Copy, Clone)]
-struct RearIdentity<'a> {
-    frame: &'a CatalogFrame,
-    frame_size: &'a CatalogFrameSize,
-    bb: &'a CatalogBottomBracket,
-    lower_cup: &'a CatalogLowerCup,
-    fork: &'a CatalogFork,
-    rear_wheel: &'a CatalogWheel,
-    front_wheel: &'a CatalogWheel,
-    seatpost: &'a CatalogSeatpost,
-    saddle: &'a CatalogSaddle,
-    fork_sag_pct_val: Option<f64>,
-    fork_sag: Option<SagPct>,
-    dyn_rail_pitch: Deg,
-}
-
-#[derive(Copy, Clone)]
 struct CockpitTargets {
     resolved_fit: ResolvedFitTarget,
     target: bike::FitTarget,
@@ -928,28 +1094,21 @@ struct CockpitTargets {
 fn expand_front_cockpit(
     pools: &FilteredPools<'_>,
     rear_assembled: &bike::AssembledBike,
-    rear_id: RearIdentity<'_>,
+    rear_idx: RearPoolIdx,
+    fork_sag_pct_val: Option<f64>,
+    dyn_rail_pitch: Deg,
     steps: &[(Option<Deg>, RearFitStep)],
     targets: CockpitTargets,
     scenario: &Scenario,
     funnel: &mut FunnelCounts,
     total_setups: &mut usize,
-    incompatible_map: &mut BTreeMap<IncompatKey, IncompatiblePair>,
-    kept_candidates: &mut Vec<CandidateRow>,
+    steps_arena: &mut Vec<EvaluatedStep>,
+    height_misses_arena: &[CompactHeightMiss],
+    collector: &mut CandidateCollector,
 ) -> Result<(), AnalysisError> {
     // Precompute static & dynamic handling metrics and BRP reach once per rear step (BB angle),
     // because front cockpit choice and saddle/bar clamp angles never alter wheel contact leveling.
-    struct StepContext {
-        angle_miss: Option<Deg>,
-        step: RearFitStep,
-        brp_reach: BrpReachReadout,
-        static_handling: HandlingReadout,
-        dynamic_handling: HandlingReadout,
-        static_rail_pitch_deg: f64,
-        static_bar_heading_deg: f64,
-    }
-
-    let mut step_contexts = Vec::with_capacity(steps.len());
+    let step_start_idx = steps_arena.len();
     for (angle_miss, step) in steps {
         let (static_handling, dynamic_handling) = compute_frameset_handling(
             &rear_assembled.tree,
@@ -957,13 +1116,8 @@ fn expand_front_cockpit(
             step.bb_angle,
         )?;
         let pitch_delta = Deg::try_new(static_handling.pitch_deg - dynamic_handling.pitch_deg)?;
-        let static_rail_pitch_deg = normalize_zero(
-            rear_id
-                .dyn_rail_pitch
-                .checked_add(pitch_delta)?
-                .wrapped()
-                .value(),
-        );
+        let static_rail_pitch_deg =
+            normalize_zero(dyn_rail_pitch.checked_add(pitch_delta)?.wrapped().value());
         let static_bar_heading_deg = normalize_zero(
             targets
                 .bar_heading
@@ -977,91 +1131,71 @@ fn expand_front_cockpit(
             None => BrpReferenceAngle::Target(targets.resolved_fit.brp_angle_deg),
         };
         let brp_reach = build_brp_reach_readout(step, reference)?;
-        step_contexts.push(StepContext {
-            angle_miss: *angle_miss,
-            step: step.clone(),
+        steps_arena.push(EvaluatedStep {
+            rear_idx,
+            fork_sag_pct_val,
+            angle_miss_deg: angle_miss.map(|d| normalize_zero(d.value())),
+            bb_angle_deg: step.bb_angle.map(Deg::value),
+            seatpost_insertion_mm: step.seat_insertion.value(),
+            saddle_rail_offset_mm: step.rail_offset.value(),
+            static_rail_pitch_deg,
+            static_bar_heading_deg,
+            dynamic_brp: Vector2dMm {
+                x_mm: normalize_zero(step.placed_brp_offset.dx().value()),
+                y_mm: normalize_zero(step.placed_brp_offset.dy().value()),
+            },
+            dynamic_bb_height_mm: normalize_zero(step.bb_spindle_height.value()),
+            seat_insertion_margin: margin_readout(step.insertion_margin),
+            rail_margin: margin_readout(step.rail_margin),
             brp_reach,
             static_handling,
             dynamic_handling,
-            static_rail_pitch_deg,
-            static_bar_heading_deg,
         });
     }
 
-    for &upper_headset in &pools.upper_headsets {
-        for &stem in &pools.stems {
-            for &handlebar in &pools.handlebars {
-                let bike_parts = BikeParts {
-                    frame: rear_id.frame_size.spec(),
-                    bottom_bracket: rear_id.bb.spec(),
-                    lower_cup: rear_id.lower_cup.spec(),
+    let cmp_ctx = CompareCtx {
+        pools,
+        steps: steps_arena,
+        height_misses: height_misses_arena,
+        order_by: &scenario.order_by,
+    };
+
+    for (upper_headset_idx, &upper_headset) in pools.upper_headsets.iter().enumerate() {
+        for (stem_idx, &stem) in pools.stems.iter().enumerate() {
+            let stem_length_mm = stem.spec().length().value();
+            let stem_angle_deg = stem.spec().angle().value();
+            for (handlebar_idx, &handlebar) in pools.handlebars.iter().enumerate() {
+                let cockpit = CockpitParts {
                     upper_headset: upper_headset.spec(),
-                    fork: rear_id.fork.spec(),
-                    rear_wheel: rear_id.rear_wheel.spec(),
-                    front_wheel: rear_id.front_wheel.spec(),
-                    seatpost: rear_id.seatpost.spec(),
-                    saddle: rear_id.saddle.spec(),
                     stem: stem.spec(),
                     handlebar: handlebar.spec(),
                 };
-                let full_assembled =
-                    match assemble_bike(&bike_parts, rear_id.fork_sag, targets.max_spacers) {
-                        Ok(assembled) => assembled,
-                        Err(BikeError::IncompatibleParts(inc)) => {
-                            record_incompatibility(
-                                incompatible_map,
-                                inc,
-                                &rear_id.frame.id,
-                                &rear_id.frame_size.label,
-                                &rear_id.lower_cup.id,
-                                &rear_id.fork.id,
-                                &rear_id.seatpost.id,
-                                &rear_id.saddle.id,
-                            );
-                            continue;
-                        }
-                        Err(other) => return Err(AnalysisError::Bike(other)),
-                    };
-
-                for ctx in &step_contexts {
-                    let setups = fit_cockpit(
-                        &full_assembled.tree,
-                        &full_assembled.dynamic_load,
-                        ctx.step.joint_settings(),
+                for (offset, (angle_miss, rear_step)) in steps.iter().enumerate() {
+                    let step_idx = step_start_idx + offset;
+                    let eval_step = &steps_arena[step_idx];
+                    let sweep = sweep_cockpit(
+                        rear_step,
+                        &cockpit,
+                        targets.max_spacers,
                         targets.target.hands,
                         targets.bar_heading,
                         targets.spacer_step,
                     )?;
-                    for setup in setups {
-                        enum CockpitRowKind {
-                            Reached,
-                            HandsOutOfRange,
-                            RearLimit(Deg),
-                        }
-
+                    for spacer_step in sweep.iter() {
                         let grip_oval_r = targets
                             .grip_oval
-                            .map(|oval| oval.normalized_error(setup.measurements.grip_error))
+                            .map(|oval| oval.normalized_error(spacer_step.grip_error))
                             .transpose()?;
 
-                        let kind = match ctx.angle_miss {
-                            Some(angle_miss) => {
-                                funnel.rear_limit_setups += 1;
-                                CockpitRowKind::RearLimit(angle_miss)
-                            }
-                            None if grip_oval_r.is_none_or(|r| r <= 1.0 + FIT_OVAL_TOLERANCE) => {
-                                funnel.reached_setups += 1;
-                                CockpitRowKind::Reached
-                            }
-                            None => {
-                                funnel.hands_out_of_range_setups += 1;
-                                CockpitRowKind::HandsOutOfRange
-                            }
-                        };
-                        let status = match kind {
-                            CockpitRowKind::Reached => RowStatus::Reached,
-                            CockpitRowKind::HandsOutOfRange => RowStatus::HandsOutOfRange,
-                            CockpitRowKind::RearLimit(_) => RowStatus::RearLimit,
+                        let status = if angle_miss.is_some() {
+                            funnel.rear_limit_setups += 1;
+                            RowStatus::RearLimit
+                        } else if grip_oval_r.is_none_or(|r| r <= 1.0 + FIT_OVAL_TOLERANCE) {
+                            funnel.reached_setups += 1;
+                            RowStatus::Reached
+                        } else {
+                            funnel.hands_out_of_range_setups += 1;
+                            RowStatus::HandsOutOfRange
                         };
 
                         *total_setups += 1;
@@ -1081,81 +1215,40 @@ fn expand_front_cockpit(
                             continue;
                         }
 
-                        let setup_readout = build_setup_readout(&ctx.step, &setup, grip_oval_r)?;
-                        let stem_length_mm = stem.spec().length().value();
-                        let stem_angle_deg = stem.spec().angle().value();
-                        let setup_metrics = SetupMetricContext {
-                            stem_length_mm,
-                            stem_angle_deg,
-                            spacers_mm: setup.measurements.stem_spacers.value(),
-                            setup: &setup_readout,
-                            brp_reach: &ctx.brp_reach,
-                            dynamic_handling: &ctx.dynamic_handling,
+                        let candidate = CompactSetup {
+                            status,
+                            step_idx,
+                            upper_headset_idx,
+                            stem_idx,
+                            handlebar_idx,
+                            stem_spacers_mm: spacer_step.stem_spacers.value(),
+                            stem_spacers_margin: margin_readout(spacer_step.spacer_margin),
+                            grip_miss_mm: Vector2dMm {
+                                x_mm: normalize_zero(spacer_step.grip_error.dx().value()),
+                                y_mm: normalize_zero(spacer_step.grip_error.dy().value()),
+                            },
+                            grip_oval_r: grip_oval_r.map(normalize_zero),
                         };
-                        if !bounds_match_setup(&scenario.bounds, &setup_metrics) {
+
+                        if !scenario.bounds.is_empty()
+                            && !bounds_match_compact_setup(
+                                &scenario.bounds,
+                                &candidate,
+                                eval_step,
+                                stem_length_mm,
+                                stem_angle_deg,
+                            )
+                        {
                             continue;
                         }
 
-                        let build = Build::new(
-                            BuildPartIds {
-                                frame_id: &rear_id.frame.id,
-                                size: &rear_id.frame_size.label,
-                                bottom_bracket_id: &rear_id.bb.id,
-                                lower_headset_cup_id: &rear_id.lower_cup.id,
-                                upper_headset_id: &upper_headset.id,
-                                fork_id: &rear_id.fork.id,
-                                rear_wheel_id: &rear_id.rear_wheel.id,
-                                front_wheel_id: &rear_id.front_wheel.id,
-                                seatpost_id: &rear_id.seatpost.id,
-                                saddle_id: &rear_id.saddle.id,
-                                stem_id: &stem.id,
-                                handlebar_id: &handlebar.id,
-                            },
-                            BuildSettings {
-                                seatpost_insertion_mm: setup.measurements.seat_insertion.value(),
-                                saddle_rail_offset_mm: setup.measurements.rail_offset.value(),
-                                saddle_rail_pitch_deg: ctx.static_rail_pitch_deg,
-                                stem_spacers_mm: setup.measurements.stem_spacers.value(),
-                                handlebar_heading_deg: ctx.static_bar_heading_deg,
-                                fork_sag_pct: rear_id.fork_sag_pct_val,
-                                bb_rotation_deg: ctx.step.bb_angle.map(Deg::value),
-                            },
+                        funnel.after_constraints += 1;
+                        collector.push(
+                            CompactCandidate::Setup(candidate),
+                            rear_idx,
+                            scenario.distinct_by,
+                            &cmp_ctx,
                         );
-                        let row_key = build.build_key.clone();
-                        let row = match kind {
-                            CockpitRowKind::Reached => ScenarioRow::Reached {
-                                row_key,
-                                matching_setup_count: 1,
-                                build,
-                                brp_reach: ctx.brp_reach,
-                                setup: setup_readout,
-                                static_handling: ctx.static_handling,
-                                dynamic_handling: ctx.dynamic_handling,
-                            },
-                            CockpitRowKind::HandsOutOfRange => ScenarioRow::HandsOutOfRange {
-                                row_key,
-                                matching_setup_count: 1,
-                                build,
-                                brp_reach: ctx.brp_reach,
-                                setup: setup_readout,
-                                static_handling: ctx.static_handling,
-                                dynamic_handling: ctx.dynamic_handling,
-                            },
-                            CockpitRowKind::RearLimit(angle_miss) => ScenarioRow::RearLimit {
-                                row_key,
-                                matching_setup_count: 1,
-                                angle_miss_deg: normalize_zero(angle_miss.value()),
-                                build,
-                                brp_reach: ctx.brp_reach,
-                                setup: setup_readout,
-                                static_handling: ctx.static_handling,
-                                dynamic_handling: ctx.dynamic_handling,
-                            },
-                        };
-                        kept_candidates.push(CandidateRow {
-                            row,
-                            stem_dims: Some((stem_length_mm, stem_angle_deg)),
-                        });
                     }
                 }
             }
@@ -1232,45 +1325,6 @@ fn build_brp_reach_readout(
     })
 }
 
-fn build_setup_readout(
-    step: &RearFitStep,
-    setup: &FitSetup,
-    grip_oval_r: Option<f64>,
-) -> Result<SetupReadout, AnalysisError> {
-    let m = &setup.measurements;
-    let seat_insertion = m.distance_margin("seat_insertion").ok_or_else(|| {
-        AnalysisError::Bike(BikeError::InvalidInput(
-            "setup measurements missing seat_insertion margin".into(),
-        ))
-    })?;
-    let rail = m.distance_margin("rail_offset").ok_or_else(|| {
-        AnalysisError::Bike(BikeError::InvalidInput(
-            "setup measurements missing rail_offset margin".into(),
-        ))
-    })?;
-    let spacers = m.distance_margin("stem_spacers").ok_or_else(|| {
-        AnalysisError::Bike(BikeError::InvalidInput(
-            "setup measurements missing stem_spacers margin".into(),
-        ))
-    })?;
-
-    Ok(SetupReadout {
-        dynamic_brp: Vector2dMm {
-            x_mm: normalize_zero(step.placed_brp_offset.dx().value()),
-            y_mm: normalize_zero(step.placed_brp_offset.dy().value()),
-        },
-        dynamic_bb_height_mm: normalize_zero(m.bb_spindle_height.value()),
-        grip_miss_mm: Vector2dMm {
-            x_mm: normalize_zero(m.grip_error.dx().value()),
-            y_mm: normalize_zero(m.grip_error.dy().value()),
-        },
-        grip_oval_r: grip_oval_r.map(normalize_zero),
-        seat_insertion_margin: margin_readout(seat_insertion),
-        rail_margin: margin_readout(rail),
-        stem_spacers_margin: margin_readout(spacers),
-    })
-}
-
 fn margin_readout((to_min, to_max): (Mm, Mm)) -> JointMarginReadout {
     let to_min_mm = normalize_zero(to_min.value());
     let to_max_mm = normalize_zero(to_max.value());
@@ -1281,154 +1335,114 @@ fn margin_readout((to_min, to_max): (Mm, Mm)) -> JointMarginReadout {
     }
 }
 
-struct SetupMetricContext<'a> {
+fn compact_setup_metric_value(
+    setup: &CompactSetup,
+    step: &EvaluatedStep,
     stem_length_mm: f64,
     stem_angle_deg: f64,
-    spacers_mm: f64,
-    setup: &'a SetupReadout,
-    brp_reach: &'a BrpReachReadout,
-    dynamic_handling: &'a HandlingReadout,
-}
-
-fn setup_metric_value(ctx: &SetupMetricContext<'_>, axis: MetricAxis) -> Option<f64> {
+    axis: MetricAxis,
+) -> Option<f64> {
     match axis {
-        MetricAxis::StemLengthMm => Some(ctx.stem_length_mm),
-        MetricAxis::StemAngleDeg => Some(ctx.stem_angle_deg),
-        MetricAxis::SpacersMm => Some(ctx.spacers_mm),
-        MetricAxis::SeatInsertionMarginMm => Some(ctx.setup.seat_insertion_margin.min_mm),
-        MetricAxis::RailMarginMm => Some(ctx.setup.rail_margin.min_mm),
-        MetricAxis::GripOvalR => ctx.setup.grip_oval_r,
-        MetricAxis::GripMissDistanceMm => Some(ctx.setup.grip_miss_distance_mm()),
-        MetricAxis::BrpForwardRoomDeg => Some(ctx.brp_reach.forward_room_deg),
-        MetricAxis::BrpRearwardRoomDeg => Some(ctx.brp_reach.rearward_room_deg),
-        MetricAxis::DynamicTrailMm => Some(ctx.dynamic_handling.trail_mm),
-        MetricAxis::DynamicBbHeightMm => Some(ctx.dynamic_handling.bb_height_mm),
-        MetricAxis::DynamicHeadTubeAngleDeg => Some(ctx.dynamic_handling.leveled_hta_deg),
-        MetricAxis::DynamicEffectiveTopTubeMm => Some(ctx.dynamic_handling.ett_mm),
+        MetricAxis::StemLengthMm => Some(stem_length_mm),
+        MetricAxis::StemAngleDeg => Some(stem_angle_deg),
+        MetricAxis::SpacersMm => Some(setup.stem_spacers_mm),
+        MetricAxis::SeatInsertionMarginMm => Some(step.seat_insertion_margin.min_mm),
+        MetricAxis::RailMarginMm => Some(step.rail_margin.min_mm),
+        MetricAxis::GripOvalR => setup.grip_oval_r,
+        MetricAxis::GripMissDistanceMm => Some(setup.grip_miss_distance_mm()),
+        MetricAxis::BrpForwardRoomDeg => Some(step.brp_reach.forward_room_deg),
+        MetricAxis::BrpRearwardRoomDeg => Some(step.brp_reach.rearward_room_deg),
+        MetricAxis::DynamicTrailMm => Some(step.dynamic_handling.trail_mm),
+        MetricAxis::DynamicBbHeightMm => Some(step.dynamic_handling.bb_height_mm),
+        MetricAxis::DynamicHeadTubeAngleDeg => Some(step.dynamic_handling.leveled_hta_deg),
+        MetricAxis::DynamicEffectiveTopTubeMm => Some(step.dynamic_handling.ett_mm),
     }
 }
 
-fn bounds_match_setup(
+fn bounds_match_compact_setup(
     bounds: &BTreeMap<MetricAxis, crate::scenario::NumericBounds>,
-    ctx: &SetupMetricContext<'_>,
+    setup: &CompactSetup,
+    step: &EvaluatedStep,
+    stem_length_mm: f64,
+    stem_angle_deg: f64,
 ) -> bool {
-    bounds
-        .iter()
-        .all(|(&axis, &limit)| setup_metric_value(ctx, axis).is_some_and(|val| limit.contains(val)))
+    bounds.iter().all(|(&axis, &limit)| {
+        compact_setup_metric_value(setup, step, stem_length_mm, stem_angle_deg, axis)
+            .is_some_and(|val| limit.contains(val))
+    })
 }
 
-fn row_matches_constraints(
-    row: &ScenarioRow,
-    stem_dims: Option<(f64, f64)>,
-    scenario: &Scenario,
-) -> bool {
+fn height_miss_metric_value(miss: &CompactHeightMiss, axis: MetricAxis) -> Option<f64> {
+    match axis {
+        MetricAxis::DynamicTrailMm => Some(miss.dynamic_handling.trail_mm),
+        MetricAxis::DynamicBbHeightMm => Some(miss.dynamic_handling.bb_height_mm),
+        MetricAxis::DynamicHeadTubeAngleDeg => Some(miss.dynamic_handling.leveled_hta_deg),
+        MetricAxis::DynamicEffectiveTopTubeMm => Some(miss.dynamic_handling.ett_mm),
+        _ => None,
+    }
+}
+
+fn height_miss_matches_constraints(miss: &CompactHeightMiss, scenario: &Scenario) -> bool {
     if let Some(allowed) = &scenario.status
-        && !allowed.contains(&row.status())
+        && !allowed.contains(&RowStatus::HeightOutOfRange)
     {
         return false;
     }
     scenario.bounds.iter().all(|(&axis, &limit)| {
-        row_metric_value(row, stem_dims, axis).is_some_and(|val| limit.contains(val))
+        height_miss_metric_value(miss, axis).is_some_and(|val| limit.contains(val))
     })
 }
 
-fn row_metric_value(
-    row: &ScenarioRow,
-    stem_dims: Option<(f64, f64)>,
-    axis: MetricAxis,
-) -> Option<f64> {
-    match row {
-        ScenarioRow::HeightOutOfRange {
-            dynamic_handling, ..
-        } => match axis {
-            MetricAxis::DynamicTrailMm => Some(dynamic_handling.trail_mm),
-            MetricAxis::DynamicBbHeightMm => Some(dynamic_handling.bb_height_mm),
-            MetricAxis::DynamicHeadTubeAngleDeg => Some(dynamic_handling.leveled_hta_deg),
-            MetricAxis::DynamicEffectiveTopTubeMm => Some(dynamic_handling.ett_mm),
-            _ => None,
-        },
-        ScenarioRow::Reached {
-            build,
-            brp_reach,
-            setup,
-            dynamic_handling,
-            ..
-        }
-        | ScenarioRow::HandsOutOfRange {
-            build,
-            brp_reach,
-            setup,
-            dynamic_handling,
-            ..
-        }
-        | ScenarioRow::RearLimit {
-            build,
-            brp_reach,
-            setup,
-            dynamic_handling,
-            ..
-        } => {
-            let (stem_len, stem_ang) = stem_dims?;
-            let ctx = SetupMetricContext {
-                stem_length_mm: stem_len,
-                stem_angle_deg: stem_ang,
-                spacers_mm: build.stem_spacers_mm,
-                setup,
-                brp_reach,
-                dynamic_handling,
-            };
-            setup_metric_value(&ctx, axis)
-        }
-    }
-}
-
-fn compare_candidates(a: &CandidateRow, b: &CandidateRow, order_by: &[OrderKey]) -> Ordering {
-    let tier_cmp = a.row.status().cmp(&b.row.status());
+fn compare_compact(a: CompactCandidate, b: CompactCandidate, ctx: &CompareCtx<'_>) -> Ordering {
+    let tier_cmp = a.status().cmp(&b.status());
     if tier_cmp != Ordering::Equal {
         return tier_cmp;
     }
 
-    match (&a.row, &b.row) {
-        (
-            ScenarioRow::Reached { .. } | ScenarioRow::HandsOutOfRange { .. },
-            ScenarioRow::Reached { .. } | ScenarioRow::HandsOutOfRange { .. },
-        ) => compare_order_keys(a, b, order_by)
-            .then_with(|| compare_setup_identity(a.row.build(), b.row.build())),
-        (
-            ScenarioRow::RearLimit {
-                angle_miss_deg: ma, ..
-            },
-            ScenarioRow::RearLimit {
-                angle_miss_deg: mb, ..
-            },
-        ) => ma
-            .abs()
-            .total_cmp(&mb.abs())
-            .then_with(|| compare_order_keys(a, b, order_by))
-            .then_with(|| compare_setup_identity(a.row.build(), b.row.build())),
-        (
-            ScenarioRow::HeightOutOfRange {
-                height_miss_mm: ma,
-                frameset: fa,
-                ..
-            },
-            ScenarioRow::HeightOutOfRange {
-                height_miss_mm: mb,
-                frameset: fb,
-                ..
-            },
-        ) => ma
-            .abs()
-            .total_cmp(&mb.abs())
-            .then_with(|| compare_frameset_identity(fa, fb)),
+    match (a, b) {
+        (CompactCandidate::Setup(sa), CompactCandidate::Setup(sb)) => {
+            let step_a = &ctx.steps[sa.step_idx];
+            let step_b = &ctx.steps[sb.step_idx];
+            let angle_cmp = if sa.status == RowStatus::RearLimit {
+                let ma = step_a.angle_miss_deg.unwrap_or(0.0);
+                let mb = step_b.angle_miss_deg.unwrap_or(0.0);
+                ma.abs().total_cmp(&mb.abs())
+            } else {
+                Ordering::Equal
+            };
+            angle_cmp
+                .then_with(|| compare_compact_order_keys(&sa, step_a, &sb, step_b, ctx))
+                .then_with(|| compare_compact_setup_identity(&sa, step_a, &sb, step_b, ctx))
+        }
+        (CompactCandidate::HeightOutOfRange(ha), CompactCandidate::HeightOutOfRange(hb)) => {
+            let ma = &ctx.height_misses[ha];
+            let mb = &ctx.height_misses[hb];
+            ma.height_miss_mm
+                .abs()
+                .total_cmp(&mb.height_miss_mm.abs())
+                .then_with(|| compare_compact_frameset_identity(ma, mb, ctx))
+        }
         _ => Ordering::Equal,
     }
 }
 
-fn compare_order_keys(a: &CandidateRow, b: &CandidateRow, order_by: &[OrderKey]) -> Ordering {
-    for key in order_by {
-        let va = row_metric_value(&a.row, a.stem_dims, key.axis);
-        let vb = row_metric_value(&b.row, b.stem_dims, key.axis);
+fn compare_compact_order_keys(
+    sa: &CompactSetup,
+    step_a: &EvaluatedStep,
+    sb: &CompactSetup,
+    step_b: &EvaluatedStep,
+    ctx: &CompareCtx<'_>,
+) -> Ordering {
+    let stem_a = ctx.pools.stems[sa.stem_idx].spec();
+    let stem_b = ctx.pools.stems[sb.stem_idx].spec();
+    let len_a = stem_a.length().value();
+    let ang_a = stem_a.angle().value();
+    let len_b = stem_b.length().value();
+    let ang_b = stem_b.angle().value();
+
+    for key in ctx.order_by {
+        let va = compact_setup_metric_value(sa, step_a, len_a, ang_a, key.axis);
+        let vb = compact_setup_metric_value(sb, step_b, len_b, ang_b, key.axis);
         let ord = match (va, vb) {
             (None, None) => Ordering::Equal,
             (None, Some(_)) => Ordering::Greater,
@@ -1459,131 +1473,275 @@ fn compare_opt_quantized(a: Option<f64>, b: Option<f64>) -> Ordering {
     }
 }
 
-fn compare_setup_identity(a_opt: Option<&Build>, b_opt: Option<&Build>) -> Ordering {
-    let (Some(a), Some(b)) = (a_opt, b_opt) else {
-        return Ordering::Equal;
-    };
-    a.frame_id
-        .cmp(&b.frame_id)
-        .then_with(|| a.size.cmp(&b.size))
-        .then_with(|| a.bottom_bracket_id.cmp(&b.bottom_bracket_id))
-        .then_with(|| a.lower_headset_cup_id.cmp(&b.lower_headset_cup_id))
-        .then_with(|| a.upper_headset_id.cmp(&b.upper_headset_id))
-        .then_with(|| a.fork_id.cmp(&b.fork_id))
-        .then_with(|| a.rear_wheel_id.cmp(&b.rear_wheel_id))
-        .then_with(|| a.front_wheel_id.cmp(&b.front_wheel_id))
-        .then_with(|| a.seatpost_id.cmp(&b.seatpost_id))
-        .then_with(|| a.saddle_id.cmp(&b.saddle_id))
-        .then_with(|| a.stem_id.cmp(&b.stem_id))
-        .then_with(|| a.handlebar_id.cmp(&b.handlebar_id))
+fn compare_compact_setup_identity(
+    sa: &CompactSetup,
+    step_a: &EvaluatedStep,
+    sb: &CompactSetup,
+    step_b: &EvaluatedStep,
+    ctx: &CompareCtx<'_>,
+) -> Ordering {
+    let ra = step_a.rear_idx;
+    let rb = step_b.rear_idx;
+    let (fa, sza) = ctx.pools.frame_sizes[ra.frame_size];
+    let (fb, szb) = ctx.pools.frame_sizes[rb.frame_size];
+    fa.id
+        .cmp(&fb.id)
+        .then_with(|| sza.label.cmp(&szb.label))
         .then_with(|| {
-            quantize_1e6(a.seatpost_insertion_mm).total_cmp(&quantize_1e6(b.seatpost_insertion_mm))
+            ctx.pools.bottom_brackets[ra.bb]
+                .id
+                .cmp(&ctx.pools.bottom_brackets[rb.bb].id)
         })
         .then_with(|| {
-            quantize_1e6(a.saddle_rail_offset_mm).total_cmp(&quantize_1e6(b.saddle_rail_offset_mm))
+            ctx.pools.lower_cups[ra.lower_cup]
+                .id
+                .cmp(&ctx.pools.lower_cups[rb.lower_cup].id)
         })
         .then_with(|| {
-            quantize_1e6(a.saddle_rail_pitch_deg).total_cmp(&quantize_1e6(b.saddle_rail_pitch_deg))
+            ctx.pools.upper_headsets[sa.upper_headset_idx]
+                .id
+                .cmp(&ctx.pools.upper_headsets[sb.upper_headset_idx].id)
         })
-        .then_with(|| quantize_1e6(a.stem_spacers_mm).total_cmp(&quantize_1e6(b.stem_spacers_mm)))
         .then_with(|| {
-            quantize_1e6(a.handlebar_heading_deg).total_cmp(&quantize_1e6(b.handlebar_heading_deg))
+            ctx.pools.forks[ra.fork]
+                .id
+                .cmp(&ctx.pools.forks[rb.fork].id)
         })
-        .then_with(|| compare_opt_quantized(a.fork_sag_pct, b.fork_sag_pct))
-        .then_with(|| compare_opt_quantized(a.bb_rotation_deg, b.bb_rotation_deg))
-        .then_with(|| a.build_key.cmp(&b.build_key))
+        .then_with(|| {
+            ctx.pools.rear_wheels[ra.rear_wheel]
+                .id
+                .cmp(&ctx.pools.rear_wheels[rb.rear_wheel].id)
+        })
+        .then_with(|| {
+            ctx.pools.front_wheels[ra.front_wheel]
+                .id
+                .cmp(&ctx.pools.front_wheels[rb.front_wheel].id)
+        })
+        .then_with(|| {
+            ctx.pools.seatposts[ra.seatpost]
+                .id
+                .cmp(&ctx.pools.seatposts[rb.seatpost].id)
+        })
+        .then_with(|| {
+            ctx.pools.saddles[ra.saddle]
+                .id
+                .cmp(&ctx.pools.saddles[rb.saddle].id)
+        })
+        .then_with(|| {
+            ctx.pools.stems[sa.stem_idx]
+                .id
+                .cmp(&ctx.pools.stems[sb.stem_idx].id)
+        })
+        .then_with(|| {
+            ctx.pools.handlebars[sa.handlebar_idx]
+                .id
+                .cmp(&ctx.pools.handlebars[sb.handlebar_idx].id)
+        })
+        .then_with(|| {
+            quantize_1e6(step_a.seatpost_insertion_mm)
+                .total_cmp(&quantize_1e6(step_b.seatpost_insertion_mm))
+        })
+        .then_with(|| {
+            quantize_1e6(step_a.saddle_rail_offset_mm)
+                .total_cmp(&quantize_1e6(step_b.saddle_rail_offset_mm))
+        })
+        .then_with(|| {
+            quantize_1e6(step_a.static_rail_pitch_deg)
+                .total_cmp(&quantize_1e6(step_b.static_rail_pitch_deg))
+        })
+        .then_with(|| quantize_1e6(sa.stem_spacers_mm).total_cmp(&quantize_1e6(sb.stem_spacers_mm)))
+        .then_with(|| {
+            quantize_1e6(step_a.static_bar_heading_deg)
+                .total_cmp(&quantize_1e6(step_b.static_bar_heading_deg))
+        })
+        .then_with(|| compare_opt_quantized(step_a.fork_sag_pct_val, step_b.fork_sag_pct_val))
+        .then_with(|| compare_opt_quantized(step_a.bb_angle_deg, step_b.bb_angle_deg))
+        .then_with(|| {
+            materialize_build(sa, step_a, ctx.pools)
+                .build_key
+                .cmp(&materialize_build(sb, step_b, ctx.pools).build_key)
+        })
 }
 
-fn compare_frameset_identity(a: &FramesetBuild, b: &FramesetBuild) -> Ordering {
-    a.frame_id
-        .cmp(&b.frame_id)
-        .then_with(|| a.size.cmp(&b.size))
-        .then_with(|| a.bottom_bracket_id.cmp(&b.bottom_bracket_id))
-        .then_with(|| a.lower_headset_cup_id.cmp(&b.lower_headset_cup_id))
-        .then_with(|| a.fork_id.cmp(&b.fork_id))
-        .then_with(|| a.rear_wheel_id.cmp(&b.rear_wheel_id))
-        .then_with(|| a.front_wheel_id.cmp(&b.front_wheel_id))
-        .then_with(|| a.seatpost_id.cmp(&b.seatpost_id))
-        .then_with(|| a.saddle_id.cmp(&b.saddle_id))
-        .then_with(|| compare_opt_quantized(a.fork_sag_pct, b.fork_sag_pct))
-        .then_with(|| compare_opt_quantized(a.bb_rotation_deg, b.bb_rotation_deg))
-        .then_with(|| a.frameset_key.cmp(&b.frameset_key))
+fn compare_compact_frameset_identity(
+    ma: &CompactHeightMiss,
+    mb: &CompactHeightMiss,
+    ctx: &CompareCtx<'_>,
+) -> Ordering {
+    let ra = ma.rear_idx;
+    let rb = mb.rear_idx;
+    let (fa, sza) = ctx.pools.frame_sizes[ra.frame_size];
+    let (fb, szb) = ctx.pools.frame_sizes[rb.frame_size];
+    fa.id
+        .cmp(&fb.id)
+        .then_with(|| sza.label.cmp(&szb.label))
+        .then_with(|| {
+            ctx.pools.bottom_brackets[ra.bb]
+                .id
+                .cmp(&ctx.pools.bottom_brackets[rb.bb].id)
+        })
+        .then_with(|| {
+            ctx.pools.lower_cups[ra.lower_cup]
+                .id
+                .cmp(&ctx.pools.lower_cups[rb.lower_cup].id)
+        })
+        .then_with(|| {
+            ctx.pools.forks[ra.fork]
+                .id
+                .cmp(&ctx.pools.forks[rb.fork].id)
+        })
+        .then_with(|| {
+            ctx.pools.rear_wheels[ra.rear_wheel]
+                .id
+                .cmp(&ctx.pools.rear_wheels[rb.rear_wheel].id)
+        })
+        .then_with(|| {
+            ctx.pools.front_wheels[ra.front_wheel]
+                .id
+                .cmp(&ctx.pools.front_wheels[rb.front_wheel].id)
+        })
+        .then_with(|| {
+            ctx.pools.seatposts[ra.seatpost]
+                .id
+                .cmp(&ctx.pools.seatposts[rb.seatpost].id)
+        })
+        .then_with(|| {
+            ctx.pools.saddles[ra.saddle]
+                .id
+                .cmp(&ctx.pools.saddles[rb.saddle].id)
+        })
+        .then_with(|| compare_opt_quantized(ma.fork_sag_pct_val, mb.fork_sag_pct_val))
+        .then_with(|| compare_opt_quantized(ma.best_bb_angle_deg, mb.best_bb_angle_deg))
+        .then_with(|| {
+            materialize_frameset_build(ma, ctx.pools)
+                .frameset_key
+                .cmp(&materialize_frameset_build(mb, ctx.pools).frameset_key)
+        })
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-enum PartitionKey {
-    FrameAndSize(String, String),
-    WithFork(String, String, String),
-    WithSeatpost(String, String, String),
+fn materialize_build(
+    setup: &CompactSetup,
+    step: &EvaluatedStep,
+    pools: &FilteredPools<'_>,
+) -> Build {
+    let rear = step.rear_idx;
+    let (frame, frame_size) = pools.frame_sizes[rear.frame_size];
+    Build::new(
+        BuildPartIds {
+            frame_id: &frame.id,
+            size: &frame_size.label,
+            bottom_bracket_id: &pools.bottom_brackets[rear.bb].id,
+            lower_headset_cup_id: &pools.lower_cups[rear.lower_cup].id,
+            upper_headset_id: &pools.upper_headsets[setup.upper_headset_idx].id,
+            fork_id: &pools.forks[rear.fork].id,
+            rear_wheel_id: &pools.rear_wheels[rear.rear_wheel].id,
+            front_wheel_id: &pools.front_wheels[rear.front_wheel].id,
+            seatpost_id: &pools.seatposts[rear.seatpost].id,
+            saddle_id: &pools.saddles[rear.saddle].id,
+            stem_id: &pools.stems[setup.stem_idx].id,
+            handlebar_id: &pools.handlebars[setup.handlebar_idx].id,
+        },
+        BuildSettings {
+            seatpost_insertion_mm: step.seatpost_insertion_mm,
+            saddle_rail_offset_mm: step.saddle_rail_offset_mm,
+            saddle_rail_pitch_deg: step.static_rail_pitch_deg,
+            stem_spacers_mm: setup.stem_spacers_mm,
+            handlebar_heading_deg: step.static_bar_heading_deg,
+            fork_sag_pct: step.fork_sag_pct_val,
+            bb_rotation_deg: step.bb_angle_deg,
+        },
+    )
 }
 
-fn partition_key(row: &ScenarioRow, policy: DistinctPolicy) -> Option<PartitionKey> {
-    match policy {
-        DistinctPolicy::AllSetups => None,
-        DistinctPolicy::PerFrameSize => Some(PartitionKey::FrameAndSize(
-            row.frame_id().to_owned(),
-            row.size().to_owned(),
-        )),
-        DistinctPolicy::PerFrameSizeAndFork => Some(PartitionKey::WithFork(
-            row.frame_id().to_owned(),
-            row.size().to_owned(),
-            row.fork_id().to_owned(),
-        )),
-        DistinctPolicy::PerFrameSizeAndSeatpost => Some(PartitionKey::WithSeatpost(
-            row.frame_id().to_owned(),
-            row.size().to_owned(),
-            row.seatpost_id().to_owned(),
-        )),
-    }
+fn materialize_frameset_build(
+    miss: &CompactHeightMiss,
+    pools: &FilteredPools<'_>,
+) -> FramesetBuild {
+    let rear = miss.rear_idx;
+    let (frame, frame_size) = pools.frame_sizes[rear.frame_size];
+    FramesetBuild::new(
+        FramesetPartIds {
+            frame_id: &frame.id,
+            size: &frame_size.label,
+            bottom_bracket_id: &pools.bottom_brackets[rear.bb].id,
+            lower_headset_cup_id: &pools.lower_cups[rear.lower_cup].id,
+            fork_id: &pools.forks[rear.fork].id,
+            rear_wheel_id: &pools.rear_wheels[rear.rear_wheel].id,
+            front_wheel_id: &pools.front_wheels[rear.front_wheel].id,
+            seatpost_id: &pools.seatposts[rear.seatpost].id,
+            saddle_id: &pools.saddles[rear.saddle].id,
+        },
+        miss.fork_sag_pct_val,
+        miss.best_bb_angle_deg,
+    )
 }
 
-fn apply_distinct_and_limit(
-    sorted_candidates: Vec<CandidateRow>,
-    policy: DistinctPolicy,
-    limit: Option<usize>,
-) -> Vec<ScenarioRow> {
-    let mut rows: Vec<ScenarioRow> = if policy == DistinctPolicy::AllSetups {
-        sorted_candidates.into_iter().map(|c| c.row).collect()
-    } else {
-        let mut counts_by_partition_tier: HashMap<(PartitionKey, RowStatus), usize> =
-            HashMap::new();
-        for item in &sorted_candidates {
-            if let Some(key) = partition_key(&item.row, policy) {
-                *counts_by_partition_tier
-                    .entry((key, item.row.status()))
-                    .or_insert(0) += 1;
+fn materialize_row(
+    candidate: CompactCandidate,
+    matching_setup_count: usize,
+    ctx: &CompareCtx<'_>,
+) -> ScenarioRow {
+    match candidate {
+        CompactCandidate::HeightOutOfRange(miss_idx) => {
+            let miss = &ctx.height_misses[miss_idx];
+            let frameset = materialize_frameset_build(miss, ctx.pools);
+            ScenarioRow::HeightOutOfRange {
+                row_key: frameset.frameset_key.clone(),
+                matching_setup_count: 1,
+                height_miss_mm: miss.height_miss_mm,
+                frameset,
+                static_handling: miss.static_handling,
+                dynamic_handling: miss.dynamic_handling,
             }
         }
-
-        let mut seen_partitions = BTreeSet::new();
-        let mut partition_order_keys: HashMap<PartitionKey, usize> = HashMap::new();
-        let mut grouped = Vec::new();
-        for item in sorted_candidates {
-            let mut row = item.row;
-            if let Some(key) = partition_key(&row, policy) {
-                let next_idx = partition_order_keys.len();
-                let ord_id = *partition_order_keys.entry(key.clone()).or_insert(next_idx);
-                if seen_partitions.insert(ord_id) {
-                    let count = if row.status() == RowStatus::HeightOutOfRange {
-                        1
-                    } else {
-                        counts_by_partition_tier
-                            .get(&(key, row.status()))
-                            .copied()
-                            .unwrap_or(1)
-                    };
-                    row.set_matching_setup_count(count);
-                    grouped.push(row);
+        CompactCandidate::Setup(setup) => {
+            let step = &ctx.steps[setup.step_idx];
+            let build = materialize_build(&setup, step, ctx.pools);
+            let row_key = build.build_key.clone();
+            let setup_readout = SetupReadout {
+                dynamic_brp: step.dynamic_brp,
+                dynamic_bb_height_mm: step.dynamic_bb_height_mm,
+                grip_miss_mm: setup.grip_miss_mm,
+                grip_oval_r: setup.grip_oval_r,
+                seat_insertion_margin: step.seat_insertion_margin,
+                rail_margin: step.rail_margin,
+                stem_spacers_margin: setup.stem_spacers_margin,
+            };
+            match setup.status {
+                RowStatus::Reached => ScenarioRow::Reached {
+                    row_key,
+                    matching_setup_count,
+                    build,
+                    brp_reach: step.brp_reach,
+                    setup: setup_readout,
+                    static_handling: step.static_handling,
+                    dynamic_handling: step.dynamic_handling,
+                },
+                RowStatus::HandsOutOfRange => ScenarioRow::HandsOutOfRange {
+                    row_key,
+                    matching_setup_count,
+                    build,
+                    brp_reach: step.brp_reach,
+                    setup: setup_readout,
+                    static_handling: step.static_handling,
+                    dynamic_handling: step.dynamic_handling,
+                },
+                RowStatus::RearLimit => ScenarioRow::RearLimit {
+                    row_key,
+                    matching_setup_count,
+                    angle_miss_deg: step.angle_miss_deg.unwrap_or(0.0),
+                    build,
+                    brp_reach: step.brp_reach,
+                    setup: setup_readout,
+                    static_handling: step.static_handling,
+                    dynamic_handling: step.dynamic_handling,
+                },
+                RowStatus::HeightOutOfRange => {
+                    unreachable!("CompactSetup never carries RowStatus::HeightOutOfRange")
                 }
             }
         }
-        grouped
-    };
-
-    if let Some(max_rows) = limit {
-        rows.truncate(max_rows);
     }
-    rows
 }
 
 type IncompatKey = (String, PartSlot, String, PartSlot, String);
@@ -1817,7 +1975,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use bike::{BrpArcReach, BrpParallelogram, Vector, World};
+    use bike::{BrpArcReach, BrpParallelogram, Vector, World, assemble_bike};
     use data::load_data_dir;
 
     use super::*;
@@ -1825,6 +1983,62 @@ mod tests {
         evaluate_build, evaluate_frameset, resolve_build_parts, resolve_frameset_parts,
     };
     use crate::scenario::load_scenarios_dir;
+
+    fn row_metric_value(
+        row: &ScenarioRow,
+        stem_dims: Option<(f64, f64)>,
+        axis: MetricAxis,
+    ) -> Option<f64> {
+        match row {
+            ScenarioRow::HeightOutOfRange {
+                dynamic_handling, ..
+            } => match axis {
+                MetricAxis::DynamicTrailMm => Some(dynamic_handling.trail_mm),
+                MetricAxis::DynamicBbHeightMm => Some(dynamic_handling.bb_height_mm),
+                MetricAxis::DynamicHeadTubeAngleDeg => Some(dynamic_handling.leveled_hta_deg),
+                MetricAxis::DynamicEffectiveTopTubeMm => Some(dynamic_handling.ett_mm),
+                _ => None,
+            },
+            ScenarioRow::Reached {
+                build,
+                brp_reach,
+                setup,
+                dynamic_handling,
+                ..
+            }
+            | ScenarioRow::HandsOutOfRange {
+                build,
+                brp_reach,
+                setup,
+                dynamic_handling,
+                ..
+            }
+            | ScenarioRow::RearLimit {
+                build,
+                brp_reach,
+                setup,
+                dynamic_handling,
+                ..
+            } => {
+                let (stem_length_mm, stem_angle_deg) = stem_dims?;
+                match axis {
+                    MetricAxis::StemLengthMm => Some(stem_length_mm),
+                    MetricAxis::StemAngleDeg => Some(stem_angle_deg),
+                    MetricAxis::SpacersMm => Some(build.stem_spacers_mm),
+                    MetricAxis::SeatInsertionMarginMm => Some(setup.seat_insertion_margin.min_mm),
+                    MetricAxis::RailMarginMm => Some(setup.rail_margin.min_mm),
+                    MetricAxis::GripOvalR => setup.grip_oval_r,
+                    MetricAxis::GripMissDistanceMm => Some(setup.grip_miss_distance_mm()),
+                    MetricAxis::BrpForwardRoomDeg => Some(brp_reach.forward_room_deg),
+                    MetricAxis::BrpRearwardRoomDeg => Some(brp_reach.rearward_room_deg),
+                    MetricAxis::DynamicTrailMm => Some(dynamic_handling.trail_mm),
+                    MetricAxis::DynamicBbHeightMm => Some(dynamic_handling.bb_height_mm),
+                    MetricAxis::DynamicHeadTubeAngleDeg => Some(dynamic_handling.leveled_hta_deg),
+                    MetricAxis::DynamicEffectiveTopTubeMm => Some(dynamic_handling.ett_mm),
+                }
+            }
+        }
+    }
 
     static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 

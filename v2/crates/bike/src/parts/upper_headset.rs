@@ -41,6 +41,24 @@ impl UpperHeadsetSpec {
     }
 }
 
+/// Canonical `(UpperHeadsetHeadTubeSeat, UpperHeadsetTop)` poses in `PartLocal`,
+/// validating `max_spacers` identically to [`features`].
+pub(crate) fn feature_poses(
+    spec: &UpperHeadsetSpec,
+    max_spacers: Mm,
+) -> Result<(Pose<PartLocal>, Pose<PartLocal>), BikeError> {
+    if max_spacers < Mm::ZERO {
+        return Err(BikeError::InvalidInput(format!(
+            "max spacers must be non-negative, got {max_spacers}"
+        )));
+    }
+    let up_axis = Heading::new(Deg::from_const(90.0));
+    Ok((
+        Pose::<PartLocal>::new(Point::origin(), up_axis),
+        Pose::<PartLocal>::new(Point::new(Mm::ZERO, spec.stack), up_axis),
+    ))
+}
+
 /// The upper headset's seat on the head tube and its top spacer seat allowing
 /// up to `max_spacers`.
 ///
@@ -48,21 +66,16 @@ impl UpperHeadsetSpec {
 ///
 /// Rejects negative `max_spacers`.
 pub fn features(spec: &UpperHeadsetSpec, max_spacers: Mm) -> Result<Features, BikeError> {
-    if max_spacers < Mm::ZERO {
-        return Err(BikeError::InvalidInput(format!(
-            "max spacers must be non-negative, got {max_spacers}"
-        )));
-    }
-    let up_axis = Heading::new(Deg::from_const(90.0));
+    let (seat_pose, top_pose) = feature_poses(spec, max_spacers)?;
     Ok(Features::new(vec![
         Feature {
             name: FeatureName::UpperHeadsetHeadTubeSeat,
-            pose: Pose::<PartLocal>::new(Point::origin(), up_axis),
+            pose: seat_pose,
             kind: FeatureKind::UpperHeadsetCup,
         },
         Feature {
             name: FeatureName::UpperHeadsetTop,
-            pose: Pose::<PartLocal>::new(Point::new(Mm::ZERO, spec.stack), up_axis),
+            pose: top_pose,
             kind: FeatureKind::SpacerStack { max_spacers },
         },
     ]))

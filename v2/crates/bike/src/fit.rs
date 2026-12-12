@@ -9,8 +9,12 @@ use crate::assembly::{
 };
 use crate::error::BikeError;
 use crate::features::{FeatureKind, FeatureName};
-use crate::geometry::{Heading, PlacedPoint, Vector, World};
+use crate::geometry::{Heading, PartLocal, PlacedPoint, Point, Pose, Transform, Vector, World};
 use crate::load_state::LoadState;
+use crate::parts::{
+    HandlebarSpec, StemSpec, UpperHeadsetSpec, handlebar_feature_poses, stem_feature_poses,
+    upper_headset_feature_poses,
+};
 use crate::reach::{
     BrpArcReach, BrpParallelogram, RearTreeJoints, RevoluteJointSpec, TreeFitTopology,
     build_tree_configuration, compute_last_spacer_idx, discover_tree_topology,
@@ -201,6 +205,13 @@ pub struct RearFitGoals {
     pub eccentric_bb_step: Option<Deg>,
 }
 
+/// Dynamic frameset anchor captured by [`fit_rear`] for [`sweep_cockpit`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+struct CockpitMount {
+    spindle: Point<World>,
+    head_tube_top: Pose<World>,
+}
+
 /// One solved rear-frameset step returned by [`fit_rear`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct RearFitStep {
@@ -217,7 +228,102 @@ pub struct RearFitStep {
     pub min_brp_angle: BrpAngle,
     pub max_brp_angle: BrpAngle,
     pub configuration: Configuration,
+    cockpit_mount: Option<CockpitMount>,
 }
+
+/// Front-cockpit part specifications swept on top of a solved [`RearFitStep`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct CockpitParts {
+    /// Upper headset cup seated on the frame's head tube top.
+    pub upper_headset: UpperHeadsetSpec,
+    /// Stem clamped to the steerer above the spacer stack.
+    pub stem: StemSpec,
+    /// Handlebar clamped in the stem and rotated to the target bar heading.
+    pub handlebar: HandlebarSpec,
+}
+
+/// One discrete spacer setting and its dynamic grip error produced by [`sweep_cockpit`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct CockpitSpacerStep {
+    /// Spacer stack beneath the stem in millimeters.
+    pub stem_spacers: Mm,
+    /// Distance margin `(to_min, to_max)` within `[0, max_spacers]`.
+    pub spacer_margin: (Mm, Mm),
+    /// Dynamic `placed_grip_offset - target_grip_offset` vector.
+    pub grip_error: Vector<World>,
+}
+
+/// Zero-allocation linear spacer sweep for one front cockpit on a placed [`RearFitStep`].
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct CockpitSweep {
+    base_grip_error: Vector<World>,
+    spacer_heading: Heading<World>,
+    max_spacers: Mm,
+    spacer_step: Mm,
+    count: usize,
+}
+
+impl CockpitSweep {
+    /// Returns the number of discrete spacer settings in this sweep.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.count
+    }
+
+    /// Returns `true` when the sweep contains no spacer settings.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// Evaluates the spacer setting at `index`, or returns `None` if `index >= self.len()`.
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<CockpitSpacerStep> {
+        if index >= self.count {
+            return None;
+        }
+        let stem_spacers = spacer_stack_at(Mm::ZERO, self.max_spacers, self.spacer_step, index);
+        let to_max = self.max_spacers.checked_sub(stem_spacers).ok()?;
+        let grip_error = self.base_grip_error + Vector::along(self.spacer_heading, stem_spacers);
+        Some(CockpitSpacerStep {
+            stem_spacers,
+            spacer_margin: (stem_spacers, to_max),
+            grip_error,
+        })
+    }
+
+    /// Returns an iterator over every discrete [`CockpitSpacerStep`] in ascending spacer order.
+    pub fn iter(&self) -> CockpitSweepIter {
+        CockpitSweepIter {
+            sweep: *self,
+            index: 0,
+        }
+    }
+}
+
+/// Iterator over [`CockpitSpacerStep`] values in a [`CockpitSweep`].
+#[derive(Copy, Clone, Debug)]
+pub struct CockpitSweepIter {
+    sweep: CockpitSweep,
+    index: usize,
+}
+
+impl Iterator for CockpitSweepIter {
+    type Item = CockpitSpacerStep;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let step = self.sweep.get(self.index)?;
+        self.index += 1;
+        Some(step)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let remaining = self.sweep.count.saturating_sub(self.index);
+        (remaining, Some(remaining))
+    }
+}
+
+impl ExactSizeIterator for CockpitSweepIter {}
 
 /// Minimal rear and bottom-bracket joint settings consumed by [`fit_cockpit`].
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -438,6 +544,7 @@ struct RearStepInputs<'a> {
     topology: &'a TreeFitTopology,
     rear: &'a RearTreeJoints,
     frame: FitFrame,
+    head_tube_top: Option<Pose<World>>,
     bb_spindle_height: Mm,
     placed_brp: PlacedPoint,
     ins: Mm,
@@ -446,6 +553,14 @@ struct RearStepInputs<'a> {
     bb_angle: Option<Deg>,
     min_brp_angle: BrpAngle,
     max_brp_angle: BrpAngle,
+}
+
+fn find_upper_headset_mount_link(tree: &Tree<FeatureKind>) -> Option<&str> {
+    let link_name = find_unique_feature_link(tree, FeatureName::HeadTubeTop).ok()?;
+    let frame = tree
+        .link(link_name)?
+        .frame(feature_frame_name(FeatureName::HeadTubeTop))?;
+    matches!(frame.data(), FeatureKind::UpperHeadset).then_some(link_name)
 }
 
 fn build_rear_step(inputs: RearStepInputs<'_>) -> Result<RearFitStep, BikeError> {
@@ -474,6 +589,10 @@ fn build_rear_step(inputs: RearStepInputs<'_>) -> Result<RearFitStep, BikeError>
         None,
         inputs.bb_angle,
     )?;
+    let cockpit_mount = inputs.head_tube_top.map(|head_tube_top| CockpitMount {
+        spindle: inputs.frame.spindle().point(),
+        head_tube_top,
+    });
 
     Ok(RearFitStep {
         bb_angle: inputs.bb_angle,
@@ -489,6 +608,7 @@ fn build_rear_step(inputs: RearStepInputs<'_>) -> Result<RearFitStep, BikeError>
         min_brp_angle: inputs.min_brp_angle,
         max_brp_angle: inputs.max_brp_angle,
         configuration,
+        cockpit_mount,
     })
 }
 
@@ -657,6 +777,7 @@ pub fn fit_rear(
         BikeError::InvalidInput("tree is missing rear saddle/seatpost fit joints".into())
     })?;
     let spindle_link = find_unique_feature_link(tree, FeatureName::BbSpindle)?;
+    let head_tube_top_link = find_upper_headset_mount_link(tree);
 
     let bb_angles = bb_sweep_angles(topology.bottom_bracket.as_ref(), goals.eccentric_bb_step)?;
     let target_brp_offset = goals.target_brp.offset();
@@ -700,6 +821,8 @@ pub fn fit_rear(
                 &ground_owned
             };
             let frame = fit_frame(ground_bb)?;
+            let head_tube_top = head_tube_top_link
+                .and_then(|link| ground_bb.feature_pose(link, FeatureName::HeadTubeTop).ok());
             let bb_spindle_height = frame
                 .spindle()
                 .point()
@@ -725,6 +848,7 @@ pub fn fit_rear(
                         topology: &topology,
                         rear,
                         frame,
+                        head_tube_top,
                         bb_spindle_height,
                         placed_brp,
                         ins,
@@ -757,6 +881,8 @@ pub fn fit_rear(
                     )?;
                     let ground = place_on_ground(tree, &cfg, load)?;
                     let frame = fit_frame(&ground)?;
+                    let head_tube_top = head_tube_top_link
+                        .and_then(|link| ground.feature_pose(link, FeatureName::HeadTubeTop).ok());
                     let placed_brp = ground.feature_point(&rear.brp_link, FeatureName::Brp)?;
                     let bb_spindle_height = frame
                         .spindle()
@@ -767,6 +893,7 @@ pub fn fit_rear(
                         topology: &topology,
                         rear,
                         frame,
+                        head_tube_top,
                         bb_spindle_height,
                         placed_brp,
                         ins,
@@ -782,6 +909,102 @@ pub fn fit_rear(
     }
 
     acc.into_outcome()
+}
+
+/// Sweeps discrete front-cockpit spacer steps directly from an already-placed
+/// [`RearFitStep`] without rebuilding a full bicycle kinematic tree.
+///
+/// Composes the canonical `upper_headset`, `stem`, and `handlebar` feature poses
+/// onto the dynamic `HeadTubeTop` pose recorded in `rear`, producing the exact
+/// same grip positions and spacer discretization as [`crate::assemble_bike`]
+/// followed by [`fit_cockpit`].
+///
+/// Under [`HandRelation::CoupledToBrp`], the effective target grip is anchored
+/// to `rear.placed_brp_offset`, so clamped `RearLimit` steps measure hand error
+/// relative to where the saddle actually sits.
+///
+/// # Errors
+///
+/// Returns [`BikeError::InvalidInput`] if `max_spacers` is negative,
+/// `spacer_step` is not positive or exceeds the discrete step cap, a coupled
+/// hand distance is negative, or `rear` came from a tree without a unique
+/// `UpperHeadset`-typed `HeadTubeTop` feature.
+pub fn sweep_cockpit(
+    rear: &RearFitStep,
+    cockpit: &CockpitParts,
+    max_spacers: Mm,
+    hands: HandRelation,
+    bar_heading: Heading<World>,
+    spacer_step: Mm,
+) -> Result<CockpitSweep, BikeError> {
+    validate_spacer_step(spacer_step)?;
+    if let HandRelation::CoupledToBrp { distance, .. } = hands
+        && distance < Mm::ZERO
+    {
+        return Err(BikeError::InvalidInput(format!(
+            "coupled hand distance must be non-negative, got {distance}"
+        )));
+    }
+    let Some(mount) = rear.cockpit_mount else {
+        return Err(BikeError::InvalidInput(
+            "rear fit step is missing a HeadTubeTop upper-headset mount".into(),
+        ));
+    };
+
+    let (uh_seat, uh_top) = upper_headset_feature_poses(&cockpit.upper_headset, max_spacers)?;
+    let (stem_bottom, stem_bar_clamp) = stem_feature_poses(&cockpit.stem);
+    let (bar_clamp_local, hand_grip_local) = handlebar_feature_poses(&cockpit.handlebar);
+
+    let last_spacer_idx = compute_last_spacer_idx(Mm::ZERO, max_spacers, spacer_step)?;
+
+    // Mirror kinematics::place along frame.HeadTubeTop -> upper_headset -> stem -> handlebar
+    // at zero spacers so the spacer sweep starts at the exact assembled base grip.
+    let uh_in_world = Transform::<PartLocal, PartLocal>::from_origin_pose(uh_seat)
+        .inverse()
+        .compose(Transform::<PartLocal, World>::from_origin_pose(
+            mount.head_tube_top,
+        ));
+    let uh_top_world = uh_in_world.apply_pose(uh_top);
+    let spacer_heading = uh_top_world.heading();
+
+    let stem_in_world_0 = Transform::<PartLocal, PartLocal>::from_origin_pose(stem_bottom)
+        .inverse()
+        .compose(Transform::<PartLocal, World>::from_origin_pose(
+            uh_top_world,
+        ));
+    let bar_clamp_world_0 = stem_in_world_0.apply_pose(stem_bar_clamp);
+
+    let bar_clamp_inv =
+        Transform::<PartLocal, PartLocal>::from_origin_pose(bar_clamp_local).inverse();
+    let bar_clamp_world_tf = Transform::<PartLocal, World>::from_origin_pose(bar_clamp_world_0);
+    let probe_grip_heading = bar_clamp_inv
+        .compose(bar_clamp_world_tf)
+        .apply_pose(hand_grip_local)
+        .heading();
+    let clamp_rotation = (bar_heading - probe_grip_heading).wrapped();
+    let moved_clamp = Pose::<PartLocal>::at_origin().turn(clamp_rotation);
+    let bar_in_world = bar_clamp_inv
+        .compose(Transform::from_origin_pose(moved_clamp))
+        .compose(bar_clamp_world_tf);
+    let base_grip = bar_in_world.apply_pose(hand_grip_local).origin();
+
+    let target_grip_offset = match hands {
+        HandRelation::CoupledToBrp {
+            distance,
+            elevation_angle,
+        } => rear.placed_brp_offset + Vector::along(Heading::new(elevation_angle), distance),
+        HandRelation::FixedHands { grip_offset } => grip_offset,
+    };
+    let base_grip_offset = base_grip - mount.spindle;
+    let base_grip_error = base_grip_offset - target_grip_offset;
+
+    Ok(CockpitSweep {
+        base_grip_error,
+        spacer_heading,
+        max_spacers,
+        spacer_step,
+        count: last_spacer_idx + 1,
+    })
 }
 
 /// Expands discrete front cockpit spacer steps on a full bicycle `tree` for
@@ -2166,5 +2389,409 @@ mod tests {
                 assert!((ms.max_brp_angle.value() - bs.max_brp_angle.value()).abs() < 1e-12);
             }
         }
+    }
+
+    #[test]
+    fn sweep_cockpit_matches_assemble_bike_and_fit_cockpit_across_configurations() {
+        let base_frame = test_frame_spec();
+        let saddle = SaddleSpec::new(SaddleMeasurements {
+            rail_center_to_brp: Mm::from_const(20.0),
+            rail_center_to_sit_bones: Mm::from_const(-47.0),
+            rail_to_brp_height: Mm::from_const(37.25),
+            sit_bones_elevation: Mm::from_const(12.75),
+            rail_length: Mm::from_const(60.0),
+            nose_x: Mm::from_const(148.0),
+            tail_x: Mm::from_const(-127.0),
+            level_rail_pitch: Deg::from_const(5.0),
+        })
+        .unwrap();
+        let lower_cup = LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap();
+        let wheel = WheelSpec::new(Mm::from_const(372.0)).unwrap();
+
+        let rear_cases = [
+            (
+                BottomBracketSpec::concentric(),
+                ForkSpec::rigid(
+                    Mm::from_const(490.0),
+                    Mm::from_const(44.0),
+                    Steerer::Tapered,
+                )
+                .unwrap(),
+                None,
+                SeatpostSpec::rigid(
+                    Mm::from_const(380.0),
+                    Mm::from_const(100.0),
+                    Mm::from_const(280.0),
+                    Mm::ZERO,
+                    Mm::from_const(42.0),
+                )
+                .unwrap(),
+                None,
+            ),
+            (
+                BottomBracketSpec::eccentric(
+                    Mm::from_const(8.0),
+                    Deg::from_const(-60.0),
+                    Deg::from_const(60.0),
+                )
+                .unwrap(),
+                ForkSpec::suspension(
+                    Mm::from_const(514.5),
+                    Mm::from_const(44.0),
+                    Mm::from_const(110.0),
+                    Steerer::Tapered,
+                )
+                .unwrap(),
+                Some(SagPct::new(20.0).unwrap()),
+                SeatpostSpec::linkage(
+                    Mm::from_const(380.0),
+                    Mm::from_const(100.0),
+                    Mm::from_const(280.0),
+                    Mm::from_const(20.0),
+                    Mm::from_const(42.0),
+                    Mm::from_const(12.0),
+                    Mm::from_const(4.0),
+                )
+                .unwrap(),
+                Some(Deg::from_const(60.0)),
+            ),
+        ];
+
+        let cockpits = [
+            (
+                CockpitParts {
+                    upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
+                    stem: StemSpec::new(
+                        Mm::from_const(40.0),
+                        Mm::from_const(80.0),
+                        Deg::from_const(-17.0),
+                    )
+                    .unwrap(),
+                    handlebar: HandlebarSpec::new(Vector::<PartLocal>::new(
+                        Mm::from_const(-35.0),
+                        Mm::from_const(25.0),
+                    ))
+                    .unwrap(),
+                },
+                Mm::from_const(30.0),
+                Mm::from_const(7.0),
+                Heading::new(Deg::from_const(12.5)),
+            ),
+            (
+                CockpitParts {
+                    upper_headset: UpperHeadsetSpec::new(Mm::ZERO).unwrap(),
+                    stem: StemSpec::new(
+                        Mm::from_const(36.0),
+                        Mm::from_const(110.0),
+                        Deg::from_const(25.0),
+                    )
+                    .unwrap(),
+                    handlebar: HandlebarSpec::new(Vector::<PartLocal>::new(
+                        Mm::from_const(15.0),
+                        Mm::from_const(-10.0),
+                    ))
+                    .unwrap(),
+                },
+                Mm::ZERO,
+                Mm::from_const(5.0),
+                Heading::new(Deg::from_const(-8.0)),
+            ),
+        ];
+
+        let hand_relations = [
+            HandRelation::CoupledToBrp {
+                distance: Mm::from_const(640.0),
+                elevation_angle: Deg::from_const(3.5),
+            },
+            HandRelation::FixedHands {
+                grip_offset: Vector::new(Mm::from_const(445.0), Mm::from_const(715.0)),
+            },
+        ];
+
+        for (bb, fork, fork_sag, seatpost, ebb_step) in rear_cases {
+            let rear_parts = crate::assembly::RearFramesetParts {
+                frame: base_frame,
+                bottom_bracket: bb,
+                lower_cup,
+                fork,
+                rear_wheel: wheel,
+                front_wheel: wheel,
+                seatpost,
+                saddle,
+            };
+            let rear_assembled =
+                crate::assembly::assemble_rear_frameset(&rear_parts, fork_sag).unwrap();
+
+            // Probe both an in-range BRP (Reachable) and an out-of-angle BRP (RearLimit).
+            let para = BrpParallelogram::from_tree(
+                &rear_assembled.tree,
+                &rear_assembled.dynamic_load,
+                Deg::from_const(5.0),
+                ebb_step.map(|_| Deg::ZERO),
+            )
+            .unwrap();
+            let c = para.corners();
+            let center = (c[0] + c[1] + c[2] + c[3]).scale(0.25);
+            let center_height = center.norm();
+            let center_angle = BrpAngle::from_ccw_heading(center.heading().unwrap().deg());
+            let targets = [
+                BrpPosture::new(center_height, center_angle).unwrap(),
+                BrpPosture::new(center_height, center_angle.shift(Deg::from_const(8.0))).unwrap(),
+            ];
+
+            for target_brp in targets {
+                let rear_goals = RearFitGoals {
+                    load_state: LoadState::Dynamic,
+                    target_brp,
+                    rail_pitch: Deg::from_const(5.0),
+                    eccentric_bb_step: ebb_step,
+                };
+                let steps: Vec<RearFitStep> = match fit_rear(
+                    &rear_assembled.tree,
+                    &rear_assembled.dynamic_load,
+                    &rear_goals,
+                )
+                .unwrap()
+                {
+                    RearFitOutcome::Reachable { steps } => steps,
+                    RearFitOutcome::RearLimit { clamped_steps, .. } => {
+                        clamped_steps.into_iter().map(|c| c.step).collect()
+                    }
+                    RearFitOutcome::BrpHeightOutOfRange { .. } => {
+                        panic!("expected Reachable or RearLimit for probed center height")
+                    }
+                };
+                assert!(!steps.is_empty());
+
+                for (cockpit, max_spacers, spacer_step, bar_heading) in cockpits {
+                    let full = assemble_bike(
+                        &BikeParts {
+                            frame: base_frame,
+                            bottom_bracket: bb,
+                            lower_cup,
+                            upper_headset: cockpit.upper_headset,
+                            fork,
+                            rear_wheel: wheel,
+                            front_wheel: wheel,
+                            seatpost,
+                            saddle,
+                            stem: cockpit.stem,
+                            handlebar: cockpit.handlebar,
+                        },
+                        fork_sag,
+                        max_spacers,
+                    )
+                    .unwrap();
+
+                    for step in &steps {
+                        for hands in hand_relations {
+                            let expected = fit_cockpit(
+                                &full.tree,
+                                &full.dynamic_load,
+                                step.joint_settings(),
+                                hands,
+                                bar_heading,
+                                spacer_step,
+                            )
+                            .unwrap();
+                            let sweep = sweep_cockpit(
+                                step,
+                                &cockpit,
+                                max_spacers,
+                                hands,
+                                bar_heading,
+                                spacer_step,
+                            )
+                            .unwrap();
+
+                            assert_eq!(sweep.len(), expected.len());
+                            assert!(!sweep.is_empty());
+                            assert_eq!(sweep.get(sweep.len()), None);
+                            let actual: Vec<_> = sweep.iter().collect();
+                            assert_eq!(actual.len(), expected.len());
+
+                            for (idx, (got, want)) in actual.iter().zip(expected.iter()).enumerate()
+                            {
+                                assert_eq!(sweep.get(idx), Some(*got));
+                                assert!(
+                                    (got.stem_spacers.value()
+                                        - want.measurements.stem_spacers.value())
+                                    .abs()
+                                        < 1e-12
+                                );
+                                let want_margin =
+                                    want.measurements.distance_margin("stem_spacers").unwrap();
+                                assert!(
+                                    (got.spacer_margin.0.value() - want_margin.0.value()).abs()
+                                        < 1e-12
+                                );
+                                assert!(
+                                    (got.spacer_margin.1.value() - want_margin.1.value()).abs()
+                                        < 1e-12
+                                );
+                                assert!(
+                                    (got.grip_error - want.measurements.grip_error)
+                                        .norm()
+                                        .value()
+                                        < 1e-9
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sweep_cockpit_rejects_invalid_inputs_and_missing_head_tube_mount() {
+        let bike = assemble_test_bike(BottomBracketSpec::concentric());
+        let para =
+            BrpParallelogram::from_tree(&bike.tree, &bike.dynamic_load, Deg::from_const(5.0), None)
+                .unwrap();
+        let c = para.corners();
+        let center = (c[0] + c[1] + c[2] + c[3]).scale(0.25);
+        let goals = RearFitGoals {
+            load_state: LoadState::Dynamic,
+            target_brp: BrpPosture::new(
+                center.norm(),
+                BrpAngle::from_ccw_heading(center.heading().unwrap().deg()),
+            )
+            .unwrap(),
+            rail_pitch: Deg::from_const(5.0),
+            eccentric_bb_step: None,
+        };
+        let RearFitOutcome::Reachable { steps } =
+            fit_rear(&bike.tree, &bike.dynamic_load, &goals).unwrap()
+        else {
+            panic!("expected Reachable");
+        };
+        let rear_step = &steps[0];
+        let cockpit = CockpitParts {
+            upper_headset: UpperHeadsetSpec::new(Mm::from_const(6.0)).unwrap(),
+            stem: StemSpec::new(
+                Mm::from_const(40.0),
+                Mm::from_const(80.0),
+                Deg::from_const(6.0),
+            )
+            .unwrap(),
+            handlebar: HandlebarSpec::new(Vector::<PartLocal>::new(Mm::ZERO, Mm::ZERO)).unwrap(),
+        };
+        let valid_hands = HandRelation::FixedHands {
+            grip_offset: Vector::new(Mm::from_const(440.0), Mm::from_const(700.0)),
+        };
+
+        assert!(matches!(
+            sweep_cockpit(
+                rear_step,
+                &cockpit,
+                Mm::from_const(-1.0),
+                valid_hands,
+                Heading::new(Deg::ZERO),
+                Mm::from_const(5.0),
+            )
+            .unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("max spacers")
+        ));
+        assert!(matches!(
+            sweep_cockpit(
+                rear_step,
+                &cockpit,
+                Mm::from_const(30.0),
+                valid_hands,
+                Heading::new(Deg::ZERO),
+                Mm::ZERO,
+            )
+            .unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("spacer step")
+        ));
+        assert!(matches!(
+            sweep_cockpit(
+                rear_step,
+                &cockpit,
+                Mm::from_const(30.0),
+                HandRelation::CoupledToBrp {
+                    distance: Mm::from_const(-10.0),
+                    elevation_angle: Deg::ZERO,
+                },
+                Heading::new(Deg::ZERO),
+                Mm::from_const(5.0),
+            )
+            .unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("coupled hand distance")
+        ));
+
+        // Strip HeadTubeTop from a rear-only tree so fit_rear succeeds without a cockpit mount.
+        let rear_only = crate::assembly::assemble_rear_frameset(
+            &crate::assembly::RearFramesetParts {
+                frame: test_frame_spec(),
+                bottom_bracket: BottomBracketSpec::concentric(),
+                lower_cup: LowerCupSpec::new(LowerCupStandard::Ec44, Mm::from_const(12.0)).unwrap(),
+                fork: ForkSpec::rigid(
+                    Mm::from_const(490.0),
+                    Mm::from_const(44.0),
+                    Steerer::Tapered,
+                )
+                .unwrap(),
+                rear_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+                front_wheel: WheelSpec::new(Mm::from_const(372.0)).unwrap(),
+                seatpost: SeatpostSpec::rigid(
+                    Mm::from_const(380.0),
+                    Mm::from_const(100.0),
+                    Mm::from_const(280.0),
+                    Mm::ZERO,
+                    Mm::from_const(42.0),
+                )
+                .unwrap(),
+                saddle: SaddleSpec::new(SaddleMeasurements {
+                    rail_center_to_brp: Mm::from_const(20.0),
+                    rail_center_to_sit_bones: Mm::from_const(-47.0),
+                    rail_to_brp_height: Mm::from_const(37.25),
+                    sit_bones_elevation: Mm::from_const(12.75),
+                    rail_length: Mm::from_const(60.0),
+                    nose_x: Mm::from_const(148.0),
+                    tail_x: Mm::from_const(-127.0),
+                    level_rail_pitch: Deg::from_const(5.0),
+                })
+                .unwrap(),
+            },
+            None,
+        )
+        .unwrap();
+        let htt_name = feature_frame_name(FeatureName::HeadTubeTop);
+        let stripped_links: Vec<_> = rear_only
+            .tree
+            .links()
+            .iter()
+            .map(|link| {
+                let frames: Vec<_> = link
+                    .frames()
+                    .iter()
+                    .filter(|f| f.name() != htt_name)
+                    .cloned()
+                    .collect();
+                kinematics::Link::new(link.name(), frames).unwrap()
+            })
+            .collect();
+        let stripped_tree =
+            kinematics::build_tree(stripped_links, rear_only.tree.joints().to_vec()).unwrap();
+        let RearFitOutcome::Reachable {
+            steps: stripped_steps,
+        } = fit_rear(&stripped_tree, &rear_only.dynamic_load, &goals).unwrap()
+        else {
+            panic!("expected Reachable on stripped rear tree");
+        };
+        assert!(matches!(
+            sweep_cockpit(
+                &stripped_steps[0],
+                &cockpit,
+                Mm::from_const(30.0),
+                valid_hands,
+                Heading::new(Deg::ZERO),
+                Mm::from_const(5.0),
+            )
+            .unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("HeadTubeTop")
+        ));
     }
 }

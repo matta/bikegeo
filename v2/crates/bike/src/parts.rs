@@ -22,6 +22,7 @@ pub use fork::{
 pub use frame::features as frame_features;
 pub use frame::sketch as frame_sketch;
 pub use frame::{Frame, FrameChart, FrameSpec, LowerBore, ReachDimension, SeatTubeDimension};
+pub(crate) use handlebar::feature_poses as handlebar_feature_poses;
 pub use handlebar::features as handlebar_features;
 pub use handlebar::sketch as handlebar_sketch;
 pub use handlebar::{Handlebar, HandlebarSpec};
@@ -41,10 +42,12 @@ pub use seatpost::{
     shaft_features as seatpost_shaft_features, shaft_sketch as seatpost_shaft_sketch,
     sketch as seatpost_sketch,
 };
+pub(crate) use stem::feature_poses as stem_feature_poses;
 pub use stem::features as stem_features;
 pub use stem::sketch as stem_sketch;
 pub use stem::{Stem, StemSpec};
 pub use upper_headset::UpperHeadsetSpec;
+pub(crate) use upper_headset::feature_poses as upper_headset_feature_poses;
 pub use upper_headset::features as upper_headset_features;
 pub use upper_headset::sketch as upper_headset_sketch;
 pub use wheel::WheelSpec;

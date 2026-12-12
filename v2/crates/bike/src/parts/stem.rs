@@ -10,7 +10,6 @@
 #![expect(
     missing_docs,
     clippy::missing_errors_doc,
-    clippy::missing_panics_doc,
     reason = "not yet documented"
 )]
 
@@ -60,18 +59,28 @@ impl StemSpec {
     }
 }
 
-/// The stem's steerer clamp bottom and top, and its bar clamp.
-pub fn features(spec: &StemSpec) -> Features {
-    let clamp_height = spec.clamp_height;
+/// Canonical `(SteererClampBottom, BarClamp)` poses in `PartLocal`.
+pub(crate) fn feature_poses(spec: &StemSpec) -> (Pose<PartLocal>, Pose<PartLocal>) {
+    let steerer_clamp_bottom = Pose::new(Point::origin(), Heading::new(Deg::from_const(90.0)));
     let bar_clamp = Pose::<PartLocal>::new(
-        Point::new(Mm::ZERO, clamp_height.checked_div(2.0).expect("finite")),
+        Point::new(
+            Mm::ZERO,
+            spec.clamp_height.checked_div(2.0).expect("finite"),
+        ),
         Heading::new(spec.angle),
     )
     .advance(spec.length);
+    (steerer_clamp_bottom, bar_clamp)
+}
+
+/// The stem's steerer clamp bottom and top, and its bar clamp.
+pub fn features(spec: &StemSpec) -> Features {
+    let clamp_height = spec.clamp_height;
+    let (steerer_clamp_bottom, bar_clamp) = feature_poses(spec);
     Features::new(vec![
         Feature {
             name: FeatureName::SteererClampBottom,
-            pose: Pose::new(Point::origin(), Heading::new(Deg::from_const(90.0))),
+            pose: steerer_clamp_bottom,
             kind: FeatureKind::SteererClamp { clamp_height },
         },
         Feature {
