@@ -15,7 +15,7 @@
 //
 // Code outside the package reads results from readout structs with exported
 // fields, such as Placement and FittedSettings, rather than from a stage's
-// internals. Scoring and rendering therefore never rebuild a flat bag of bike
+// internals. Fitting and rendering therefore never rebuild a flat bag of bike
 // settings, and changing how a stage is assembled doesn't ripple into
 // them. A generic graph of untyped nodes would lose the same per-stage checks,
 // so the stages stay concrete types.

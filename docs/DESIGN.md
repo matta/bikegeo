@@ -77,14 +77,13 @@ No engineering slice is selected.
   - Parametric frame optimization: looping Layer 3 over Layer 1 parameters (such as sweeping seat tube angle on a custom frame sketch) waits until `Scenario` comparison is in daily use.
   - Expanded mechanical standards: bottom-bracket shell standards, axle spacing, brake mounts, tire clearance, steerer cut limits, and seatpost shims remain out of scope until catalog breadth requires them.
 - **Engineering (`v1` legacy):**
-  - The coverage target-fit check: each build's fork readout and handling equal `bikegeo bike`'s for its `bike_query`, and the target fit passes exactly when the first of `bikegeo bike`'s `Builds` reaches the target BRP exactly with its grip inside the oval. Until then, a question that recommends a build checks it in `bikegeo bike` itself.
-  - Retire the weighted build score on `/bike` and `bikegeo bike`.
+  - The coverage target-fit check: each build's fork readout and handling equal `bikegeo bike`'s for its `bike_query`, and the target fit passes exactly when the first of `bikegeo bike`'s `builds.builds` reaches the target BRP exactly with its grip inside the oval. Until then, a question that recommends a build checks it in `bikegeo bike` itself.
   - Fit audit Stage 6 (end-to-end surface check on `/compare`, `/bike`, CLI JSON, and SVG diagrams).
   - Radial BB-to-saddle distance (`|BRP − BB|`) fitting when rails clamp.
   - Bent seat tube offsets (`revel-el-jefe`, `fairlight-holt-2`).
   - Physical upper headset standards and fork-specific steerer spacer limits.
 - **Parked with the purchase work:**
-  - Coverage on `/compare` (Slice 31b's original scope): saddle maps, coarse-word summaries, and retiring the cross-frame weighted ranking. Also a web view of two builds' fit maps, if the CLI readout leaves a question only a picture answers.
+  - Coverage on `/compare` (Slice 31b's original scope): saddle maps and coarse-word summaries. Also a web view of two builds' fit maps, if the CLI readout leaves a question only a picture answers.
   - Show static workshop readouts alongside dynamic fit results on `/bike` and `/compare` so a candidate setup can be reproduced in the workshop.
   - On `/compare`, filter by a specific fork Matt would buy or reuse, within the frame maker's fork limits (for checking individual finalists, `/bike` already takes `fork=<id>`).
   - Seatpost option fitting: let `/compare` choose each frame's post from the catalog options, with a control to fix one post. Until then, run `/compare` once per post.

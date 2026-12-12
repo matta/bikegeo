@@ -10,7 +10,7 @@ Status: **Deferred** (2026-12-03). `Frame.ForkLimits` is enforced in the catalog
 
 ## Design
 
-Keep the full catalog comparison as the default. Give it a visible scope selector so a rider shopping for a complete bike can switch to the forks sold with each frame, while a rider moving a fork between bikes can select that exact fork across all compatible frames. Both operations choose the forks *before* ranking. The score still answers the same fit question in each scenario.
+Keep the full catalog comparison as the default. Give it a visible scope selector so a rider shopping for a complete bike can switch to the forks sold with each frame, while a rider moving a fork between bikes can select that exact fork across all compatible frames. Both operations choose the forks *before* ranking. Fitting and coverage still answer the same fit question in each scenario.
 
 Every scope must respect the frame maker’s maximum suspension travel and any maximum axle-to-crown length for the fork type being tried.
 
@@ -54,7 +54,3 @@ Show the selected scope and filter, how many catalog frames matched before ranki
 ### Delivery and verification
 
 First establish the catalog evidence, fallback choices, scope resolution and ingestion checks. Then connect the resolver to the shared compare query, CLI help and JSON, and the two server-rendered controls. Two wiring details to account for in `internal/web` and `cmd/bikegeo`: both currently inject `compareFrames func() []compare.Frame` after `query.ParseCompare`, so scope/filter selection must compose with that test hook rather than being overwritten by it; and `compare.Rank` currently errors when `len(r.Frames) == 0`, so valid zero-match queries should short-circuit to an empty `Ranking` (or relax that check) instead of returning `400`. Check a frame with multiple sold forks, a bare frame with a fallback, a supported suspension upgrade to a rigid build, a rigid equivalent admitted only by the broad scope, and both SID entries on a compatible frame. Verify model-versus-variant filtering, valid empty results, and that an unrestricted query still admits the existing compatible options in their existing order. New catalog options can legitimately change rankings.
-
-One related idea is tracked separately under [Deferred Follow-Ups](DESIGN.md#deferred-follow-ups) and can ship independently of fork scenarios:
-
-- **Show score distance from the leader.** Display the point difference from the best result so a reader can distinguish a small score gap from a large rank gap.

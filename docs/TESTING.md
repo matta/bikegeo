@@ -12,7 +12,7 @@ Every expected value needs a source other than the code under test. Write the so
 
 - **Published data:** manufacturer geometry charts and fork drawings, as recorded in each part's source record (`internal/catalog/*.md`).
 - **Workshop readings and their independent reduction:** `go run ./cmd/geosolve fenrir` reaches Fenrir landmarks by least squares over the raw readings, a different path from `assembly`'s forward placement. `TestFenrir2026_11_30` checks the session against it.
-- **Hand calculations:** small cases worked in plain arithmetic, such as one scoring attribute at a known miss, or a placement on a frame simple enough to solve by hand.
+- **Hand calculations:** small cases worked in plain arithmetic, such as normalized oval radius at a known grip miss, or a placement on a frame simple enough to solve by hand.
 - **Invariants and relationships** (see below), which need no expected number at all.
 
 Running the code once and pasting its output is not a source. If a value can only be had that way, the test is a characterization test (see below), and it must say so.
@@ -24,17 +24,17 @@ A relationship that must hold for any correct program survives data changes and 
 - Moving a placement from StaticWorld to DynamicWorld and back gives the original coordinates, and clamped parts keep their lengths and relative angles in both worlds (the handlebar's clamp-to-grip length, for example).
 - When fitting reports a target as reached, applying its settings leaves a miss of 0.0 mm.
 - The coupled HandGrip target is the entered target moved by exactly the saddle's BRP miss.
-- A `/compare` row opened through its `/bike` link scores exactly what the row reported.
-- Ranked rows are ordered by fit tier, then by score; every frame in the request produces at least one row.
+- A `/compare` row opened through its `/bike` link reproduces the exact placement and fit outcome the row reported.
+- Ranked rows are ordered by fit status, then by physical miss and hardware tie-breaks; every frame in the request produces at least one row.
 - What a page or the CLI shows equals the formatted value from `internal/query`, not a literal typed into the test.
 
-A fixed count or position ("row 3 is Salsa Cutthroat at 76.5", "1355 rows") is a number that changes whenever the catalog does. Assert the relationship the count stands for instead.
+A fixed count or position ("row 3 is Salsa Cutthroat", "1355 rows") is a number that changes whenever the catalog does. Assert the relationship the count stands for instead.
 
 ## Choose inputs to fit the test
 
 Most of the cost of a data change comes from tests that use the catalog defaults as their input without meaning to. Separate tests by what they are about:
 
-- **Mechanics tests** (fitting, scoring, ranking, rendering, URL round trips) pass their own inputs: explicit `brp_x`/`brp_y`/`grip_x`/`grip_y`, trimmed frames (`trimFrames`), and the landmark fixtures in `internal/parts/export_test.go`. A change to the default targets, handlebar or catalog must not break them.
+- **Mechanics tests** (fitting, ranking, rendering, URL round trips) pass their own inputs: explicit `brp_x`/`brp_y`/`grip_x`/`grip_y`, trimmed frames (`trimFrames`), and the landmark fixtures in `internal/parts/export_test.go`. A change to the default targets, handlebar or catalog must not break them.
 - **Defaults tests** are few, and derive their expectations: "`DefaultBrpTarget()` is `Fenrir2026_11_30().Fit.BRP` rounded to 0.1 mm", "the default page fills its target inputs with `catalog.DefaultBrpTarget()` formatted". Never restate the default as a literal in a second place.
 - **Catalog data tests** belong to `internal/catalog` and the ingest-frame skill: chart consistency, fork placement, seatpost bounds, catalog size.
 
@@ -59,7 +59,7 @@ Pin exact values only when the exact value is a contract that something outside 
 Numerical geometry can drift in ways no invariant notices, such as a quiet change in how pitch is applied. A small set of named end-to-end scenarios guards against that:
 
 - Keep them few and in one place per package, each with a comment naming the scenario and its inputs.
-- They pass explicit inputs, never catalog defaults, so only a physics or scoring change moves them.
+- They pass explicit inputs, never catalog defaults, so only a physical-model change moves them.
 - When one changes, the commit says why the new value is physically right. "The output changed" is not a reason.
 
 ### Characterization tests
