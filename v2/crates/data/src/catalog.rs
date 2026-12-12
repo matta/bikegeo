@@ -1199,12 +1199,6 @@ fn load_stems(
             )));
         }
 
-        // Validate family-level clamp_height provenance once up front, then replay per stem
-        // so every generated CatalogStem carries full self-contained provenance under its own ID.
-        let mut clamp_probe =
-            ProvenanceCollector::new(sources, family_what.clone(), fam.source.as_deref())?;
-        let _ = clamp_probe.mm("clamp_height_mm", &fam.clamp_height_mm)?;
-
         for group in &fam.groups {
             let group_default = group.source.as_deref().or(fam.source.as_deref());
             if let Some(src) = &group.source {
