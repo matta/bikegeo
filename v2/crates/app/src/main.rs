@@ -5,6 +5,8 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod assets;
+
 use analysis::{
     ScenarioSceneOptions, StageAnchor, load_scenario_file, load_scenarios_dir, scenario_scene,
     solve,

@@ -9,11 +9,17 @@ path = "src/main.rs"
 
 [dependencies]
 analysis = { path = "../analysis" }
+axum = "0.8"
 bike = { path = "../bike" }
 data = { path = "../data" }
-svg = { path = "../svg" }
+maud = "0.27"
 serde.workspace = true
 serde_json.workspace = true
+svg = { path = "../svg" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 
 [lints]
 workspace = true
