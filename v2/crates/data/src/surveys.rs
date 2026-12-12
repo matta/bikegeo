@@ -588,7 +588,7 @@ fn reconcile_survey_pose(
         .ok_or_else(|| BikeError::InvalidInput("frame missing from dynamic placement".into()))?
         .heading_in_dst()
         .deg();
-    let frame_pitch_delta = dynamic_pitch.checked_sub(static_pitch)?;
+    let frame_pitch_delta = dynamic_pitch.checked_sub(static_pitch)?.wrapped();
     let fit_frame = fit_frame(&dynamic_placement)?;
     let coupled_anchor = FitTarget::coupled_from_points(fit_frame, dynamic_brp, dynamic_grip)?;
 
