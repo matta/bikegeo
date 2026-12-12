@@ -801,6 +801,11 @@ impl RawScenario {
         let mut inc_slots = BTreeSet::new();
 
         if let Some(inc) = &self.include {
+            if inc.is_empty() {
+                return Err(AnalysisError::Validation(
+                    "[include] table cannot be empty when specified".into(),
+                ));
+            }
             for (slot, list_opt) in inc.slot_entries() {
                 if let Some(list) = list_opt {
                     let set = parse_non_empty_filter_list(&format!("include.{slot}"), list)?;
@@ -810,6 +815,11 @@ impl RawScenario {
             }
         }
         if let Some(exc) = &self.exclude {
+            if exc.is_empty() {
+                return Err(AnalysisError::Validation(
+                    "[exclude] table cannot be empty when specified".into(),
+                ));
+            }
             for (slot, list_opt) in exc.slot_entries() {
                 if let Some(list) = list_opt {
                     if inc_slots.contains(&slot) {
@@ -921,6 +931,26 @@ fn non_empty_trimmed(field: &str, raw: &str) -> Result<String, AnalysisError> {
         )));
     }
     Ok(trimmed.to_owned())
+}
+
+fn validate_scenario_id(raw: &str) -> Result<String, AnalysisError> {
+    if raw.is_empty() {
+        return Err(AnalysisError::Validation("id cannot be empty".into()));
+    }
+    if raw != raw.trim() {
+        return Err(AnalysisError::Validation(format!(
+            "id {raw:?} cannot have leading or trailing whitespace"
+        )));
+    }
+    if !raw
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(AnalysisError::Validation(format!(
+            "id {raw:?} may only contain ASCII letters, digits, '_', and '-'"
+        )));
+    }
+    Ok(raw.to_owned())
 }
 
 fn check_finite(field: &str, value: f64) -> Result<(), AnalysisError> {
@@ -1271,7 +1301,7 @@ impl SavedScenario {
 
     fn from_raw(raw: RawSavedScenario) -> Result<Self, AnalysisError> {
         let (raw_id, raw_name, raw_notes, raw_scenario) = raw.split();
-        let id = non_empty_trimmed("id", &raw_id)?;
+        let id = validate_scenario_id(&raw_id)?;
         let name = non_empty_trimmed("name", &raw_name)?;
         let notes = raw_notes
             .map(|text| non_empty_trimmed("notes", &text))
@@ -1291,7 +1321,7 @@ impl SavedScenario {
     ///
     /// Returns [`AnalysisError::Validation`] if metadata or any [`Scenario`] validation fails.
     pub fn validate(&self, catalog: &Catalog, surveys: &Surveys) -> Result<(), AnalysisError> {
-        non_empty_trimmed("id", &self.id)?;
+        let _ = validate_scenario_id(&self.id)?;
         non_empty_trimmed("name", &self.name)?;
         if let Some(notes) = &self.notes {
             non_empty_trimmed("notes", notes)?;
@@ -2363,6 +2393,56 @@ spacer_step_mm = 1.0
 max_spacers_mm = 30.0
 "#;
         assert!(Scenario::from_toml_str(mixed).is_err());
+    }
+
+    #[test]
+    fn untrimmed_or_unsafe_scenario_ids_and_empty_filter_tables_are_rejected() {
+        for bad_id in [
+            " balanced-460",
+            "balanced-460 ",
+            "balanced\t460",
+            "../escape",
+            "sub/dir",
+            "has space",
+            "query?x=1",
+            "unicode_é",
+        ] {
+            let err = SavedScenario::from_toml_str(&sample_saved_toml(bad_id)).unwrap_err();
+            assert!(
+                matches!(err, AnalysisError::Validation(ref msg) if msg.contains("id")),
+                "expected Validation error for bad id {bad_id:?}, got {err}"
+            );
+        }
+
+        let empty_exclude = format!("{}\n[exclude]\n", sample_saved_toml("empty-exclude"));
+        assert!(matches!(
+            SavedScenario::from_toml_str(&empty_exclude).unwrap_err(),
+            AnalysisError::Validation(msg) if msg.contains("[exclude]")
+        ));
+
+        let empty_include_json = serde_json::json!({
+            "fit": {
+                "saddle_top_pitch_deg": 0.0,
+                "bar_heading_deg": 0.0,
+                "target": {
+                    "kind": "explicit",
+                    "brp_height_mm": 750.0,
+                    "brp_angle_deg": 74.0,
+                    "hands": {
+                        "kind": "fixed_hands",
+                        "grip_mm": { "x_mm": 445.0, "y_mm": 750.0 }
+                    }
+                }
+            },
+            "settings": {
+                "spacer_step_mm": 1.0,
+                "max_spacers_mm": 30.0
+            },
+            "include": {}
+        })
+        .to_string();
+        let json_err = serde_json::from_str::<Scenario>(&empty_include_json).unwrap_err();
+        assert!(json_err.to_string().contains("[include]"));
     }
 
     #[test]
