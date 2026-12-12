@@ -184,7 +184,11 @@ func assertNullFreeSnakeCaseJSON(t *testing.T, raw string) map[string]any {
 }
 
 func TestRunCompareSingleRowJSON(t *testing.T) {
-	const q = "top_per_frame=0"
+	const (
+		brpX, brpY   = -216.2, 714.0
+		gripX, gripY = 472.7, 689.1
+		q            = "top_per_frame=0&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
+	)
 	code, stdout, stderr := runCLI("compare", q)
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
@@ -211,7 +215,8 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	// hardcoded literal tied to the default handlebar's transfer pitch.
 	wantBike, err := query.ParseBike(url.Values{
 		"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"}, "sag": {"20"},
-		"post": {"redshift_shockstop_pro"},
+		"post":  {"redshift_shockstop_pro"},
+		"brp_x": {"-216.2"}, "brp_y": {"714.0"}, "grip_x": {"472.7"}, "grip_y": {"689.1"},
 	})
 	if err != nil {
 		t.Fatalf("ParseBike: %v", err)
@@ -234,7 +239,12 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	}
 
 	p := row.Placement
-	assertNear(t, "Saddle.BRP.Origin.YMm", p.Saddle.BRP.Origin.YMm, 722.4, 1e-6)
+	assertNear(t, "Saddle.BRP.Origin.XMm", p.Saddle.BRP.Origin.XMm, brpX, 1e-6)
+	assertNear(t, "Saddle.BRP.Origin.YMm", p.Saddle.BRP.Origin.YMm, brpY, 1e-6)
+	assertNear(t, "BRPTarget.XMm", row.BRPTarget.XMm, brpX, 1e-9)
+	assertNear(t, "BRPTarget.YMm", row.BRPTarget.YMm, brpY, 1e-9)
+	assertNear(t, "GripTarget.XMm", row.GripTarget.XMm, gripX, 1e-9)
+	assertNear(t, "GripTarget.YMm", row.GripTarget.YMm, gripY, 1e-9)
 	assertNear(t, "Saddle.BRP.HeadingDeg", float64(p.Saddle.BRP.HeadingDeg), 5, 1e-9)
 	assertNear(t, "Handlebar.HandGrip.HeadingDeg", float64(p.Handlebar.HandGrip.HeadingDeg), 0, 1e-9)
 	if p.Frameset.HeadTubeTop.Origin.YMm <= 600 {
@@ -388,8 +398,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 	assertNullFreeSnakeCaseJSON(t, stdout)
 	r := decodeBike(t, stdout)
-	if r.FrameID != "otso-fenrir-stainless" || r.Size != "L" || r.ForkID != "lithic_carbon_mountain-495x44" ||
-		r.PostID != "redshift_shockstop_pro" {
+	if r.FrameID != catalog.DefaultFrameID || r.Size != "L" || r.ForkID != "lithic_carbon_mountain-495x44" ||
+		r.PostID != catalog.DefaultSeatpostID {
 		t.Errorf("IDs = %s %s %s %s", r.FrameID, r.Size, r.ForkID, r.PostID)
 	}
 	post, ok := catalog.SeatpostByID(catalog.DefaultSeatpostID)
@@ -399,22 +409,61 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if want := post.Part.InsertionLimits().Midpoint(); r.Placement.Settings.PostInsertMm != want {
 		t.Errorf("PostInsertMm = %v, want the %v midpoint", r.Placement.Settings.PostInsertMm, want)
 	}
-	assertNear(t, "default rail pitch", float64(r.Placement.Settings.RailPitchDeg), 5, 1e-9)
-	if r.SaddleFit == nil || r.SaddleFit.Status != fit.StatusRearLimit || r.SaddleFit.BRPMiss == nil || len(r.SaddleFit.LimitedBy) == 0 {
-		t.Fatalf("default SaddleFit = %+v, want rear_limit with brp_miss and limited_by", r.SaddleFit)
+	assertNear(t, "default rail pitch", float64(r.Placement.Settings.RailPitchDeg), float64(catalog.DefaultSaddle().Part.LevelRailPitchDeg()), 1e-9)
+	wantDefault, err := query.DefaultBike().Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("DefaultBike().Evaluate: %v", err)
 	}
-	if r.Builds == nil || r.Builds.Evaluated == 0 || len(r.Builds.Builds) != 5 {
-		t.Fatalf("Builds = %+v, want some evaluated, 5 builds", r.Builds)
+	wantBrp := catalog.DefaultBrpTarget()
+	if r.SaddleFit == nil || r.SaddleFit.Status != wantDefault.SaddleFit.Status() {
+		t.Fatalf("default SaddleFit = %+v, want status %q", r.SaddleFit, wantDefault.SaddleFit.Status())
 	}
-	if r.Builds.Builds[0].Status != fit.StatusRearLimit {
-		t.Errorf("default Fenrir L top build Status = %q, want %q", r.Builds.Builds[0].Status, fit.StatusRearLimit)
+	switch r.SaddleFit.Status {
+	case fit.StatusRearLimit:
+		if r.SaddleFit.BRPMiss == nil || len(r.SaddleFit.LimitedBy) == 0 {
+			t.Fatalf("rear_limit SaddleFit = %+v, want brp_miss and limited_by", r.SaddleFit)
+		}
+	case fit.StatusReached:
+		if r.SaddleFit.BRPMiss != nil || len(r.SaddleFit.LimitedBy) != 0 {
+			t.Fatalf("reached SaddleFit = %+v, want nil brp_miss and empty limited_by", r.SaddleFit)
+		}
+	case fit.StatusHandsOutOfRange:
+		t.Fatalf("unexpected SaddleFit status %q", r.SaddleFit.Status)
 	}
+	assertNear(t, "default SaddleFit.BRPTarget.X", r.SaddleFit.BRPTarget.XMm, wantBrp.X(), 1e-9)
+	assertNear(t, "default SaddleFit.BRPTarget.Y", r.SaddleFit.BRPTarget.YMm, wantBrp.Y(), 1e-9)
+	if r.Builds == nil || r.Builds.Evaluated <= 0 || r.Builds.Evaluated != wantDefault.Builds.Evaluated || len(r.Builds.Builds) != query.RankedBuildLimit {
+		t.Fatalf("Builds = %+v, want > 0 (%d) evaluated, %d builds", r.Builds, wantDefault.Builds.Evaluated, query.RankedBuildLimit)
+	}
+	top := r.Builds.Builds[0]
+	if top.Status != wantDefault.Builds.Builds[0].Status {
+		t.Errorf("default top build Status = %q, want %q", top.Status, wantDefault.Builds.Builds[0].Status)
+	}
+	defGrip := catalog.DefaultGripTarget()
+	wantGripX, wantGripY := defGrip.X(), defGrip.Y()
+	switch top.Status {
+	case fit.StatusRearLimit:
+		if top.BRPMiss == nil || len(top.RearLimitedBy) == 0 {
+			t.Fatalf("rear_limit top build = %+v, want brp_miss and rear_limited_by", top)
+		}
+		wantGripX -= top.BRPMiss.XMm
+		wantGripY -= top.BRPMiss.YMm
+	case fit.StatusReached, fit.StatusHandsOutOfRange:
+		if top.BRPMiss != nil || len(top.RearLimitedBy) != 0 {
+			t.Fatalf("%s top build = %+v, want nil brp_miss and empty rear_limited_by", top.Status, top)
+		}
+	}
+	assertNear(t, "default top build GripTarget.X vs DefaultGripTarget", top.GripTarget.XMm, wantGripX, 1e-9)
+	assertNear(t, "default top build GripTarget.Y vs DefaultGripTarget", top.GripTarget.YMm, wantGripY, 1e-9)
+	wantGrip := wantDefault.Builds.Builds[0].GripTarget
+	assertNear(t, "default top build GripTarget.X", top.GripTarget.XMm, wantGrip.X(), 1e-9)
+	assertNear(t, "default top build GripTarget.Y", top.GripTarget.YMm, wantGrip.Y(), 1e-9)
 	if r.Placement.Frameset.HeadTubeTop.Origin == (jsonPoint{}) || r.Placement.Saddle.BRP.Origin == (jsonPoint{}) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
 
 	// Submit a bike's top candidate build: it matches query evaluation and rank 1 stays unchanged.
-	const selection = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro"
+	const selection = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
 	winQ, err := url.ParseQuery(selection)
 	if err != nil {
 		t.Fatalf("ParseQuery(selection): %v", err)

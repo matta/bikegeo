@@ -30,14 +30,6 @@ func Along(heading Heading, lengthMm float64) Vector {
 	}
 }
 
-// ProjectOnto returns the signed scalar projection in millimeters of v onto the
-// unit-length direction vector at heading in the same CoordinateSystem.
-func ProjectOnto(v Vector, heading Heading) float64 {
-	requireSameSystem(v.system, heading.system)
-	sin, cos := heading.deg.sincos()
-	return v.x*cos + v.y*sin
-}
-
 // DecomposeAlong returns the signed coefficients (a, b) in millimeters with
 // v = a·dir(headingA) + b·dir(headingB), where dir(h) is the unit-length
 // direction vector at heading h in the same CoordinateSystem as v. ok is false

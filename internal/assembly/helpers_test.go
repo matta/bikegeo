@@ -144,18 +144,6 @@ func sqlab610DefaultSaddle() testSaddleSetup {
 	}
 }
 
-func sqlab610Dims() parts.SaddleDimensions {
-	return parts.SaddleDimensions{
-		RailCenterToBrpMm:      32.0,
-		RailCenterToSitBonesMm: -48.0,
-		RailToBrpHeightMm:      45.0,
-		SitBonesElevationMm:    10.0,
-		RailLengthMm:           60.0,
-		NoseXMm:                150,
-		TailXMm:                -130,
-	}
-}
-
 func frameDims(f testFrameSetup) parts.FrameDimensions {
 	return parts.FrameDimensions{
 		ReachMm:             f.ReachMm,
@@ -175,22 +163,6 @@ func frameDims(f testFrameSetup) parts.FrameDimensions {
 
 func isFiniteVal(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
-func validateTestPoints(component string, pts ...pose.Point) error {
-	for _, p := range pts {
-		if !isFiniteVal(p.X()) || !isFiniteVal(p.Y()) {
-			return fmt.Errorf("%s placement overflow", component)
-		}
-	}
-	return nil
-}
-
-func validateTestPose(name string, p pose.Pose) error {
-	if !isFiniteVal(p.Origin().X()) || !isFiniteVal(p.Origin().Y()) || !isFiniteVal(float64(p.HeadingDeg())) {
-		return fmt.Errorf("%s pose must be finite", name)
-	}
-	return nil
 }
 
 func validateForkSetup(f testForkSetup) error {

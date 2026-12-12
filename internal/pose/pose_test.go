@@ -341,11 +341,10 @@ func TestDecomposeAlong(t *testing.T) {
 	}
 }
 
-func TestAlongAndProjectOnto(t *testing.T) {
+func TestAlong(t *testing.T) {
 	p := pose.Along(testWorldMint.Heading(90), 2)
 	assertNear(t, "Along.X", p.X(), 0, 1e-12)
 	assertNear(t, "Along.Y", p.Y(), 2, 1e-12)
-	assertNear(t, "ProjectOnto", pose.ProjectOnto(testWorldMint.Vector(1, 1), testWorldMint.Heading(45)), math.Sqrt2, 1e-12)
 }
 
 func TestPoseMarshalJSON(t *testing.T) {
