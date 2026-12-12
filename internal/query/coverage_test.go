@@ -11,6 +11,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -348,16 +349,12 @@ func TestParseCoverageUsesCompareHardware(t *testing.T) {
 	const raw = "post=setback_25&" + idmatchTargets
 	coverageRequest := mustParseCoverage(t, raw).Request
 	compareRequest := mustParseCompare(t, raw).Request
-	stems := make([]compare.StemSpec, len(compareRequest.Stems))
-	for i, stem := range compareRequest.Stems {
-		stems[i] = compare.StemSpec{LengthMm: stem.LengthMm, AngleDeg: stem.AngleDeg}
-	}
 	wantCockpit := compare.CockpitSetup{
 		Seatpost:          compareRequest.Seatpost,
 		Saddle:            compareRequest.Saddle,
 		DynamicRailPitch:  compareRequest.DynamicRailPitch,
 		StemClampHeightMm: compareRequest.StemClampHeightMm,
-		Stems:             stems,
+		Stems:             compareRequest.Stems,
 		SpacerStepMm:      compareRequest.SpacerStepMm,
 		Handlebar:         compareRequest.Handlebar,
 	}
@@ -478,7 +475,7 @@ func TestCoverageFineSpacerStepPassesMoreFits(t *testing.T) {
 		t.Helper()
 		request := mustParseCoverage(t, raw).Request
 		request.Frames = trimFrames(t, "surly-krampus", "XL", "fox34_120-534x44")
-		request.Cockpit.Stems = []compare.StemSpec{{LengthMm: 120, AngleDeg: 0}}
+		request.Cockpit.Stems = []fit.StemOption{{LengthMm: 120, AngleDeg: 0}}
 		if stepMm > 0 {
 			request.Cockpit.SpacerStepMm = stepMm
 		}

@@ -7,9 +7,9 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// FitTarget holds the landmark targets for fitting and scoring, in ambient
-// world coordinates (BB at origin, +X forward, +Y up, mm). A nil landmark is
-// not fitted, and the inputs that would fit it are kept from the setup.
+// FitTarget holds the landmark targets for fitting, in ambient world
+// coordinates (BB at origin, +X forward, +Y up, mm). A nil landmark is not
+// fitted, and the inputs that would fit it are kept from the setup.
 type FitTarget struct {
 	BRP      *pose.Point // saddle BRP target in DynamicWorld
 	HandGrip *pose.Point // handlebar HandGrip target in DynamicWorld
@@ -40,18 +40,6 @@ func (t FitTarget) CoupledHandGrip(placedBrp pose.Point) (pose.Point, bool) {
 	brpToHbOffset := t.HandGrip.Sub(*t.BRP)
 	return placedBrp.Add(brpToHbOffset), true
 }
-
-// FitGateGripNormalizedRadius is the largest normalized radius that passes
-// the HandGrip gate. A radius of 1 lies on the edge of the fit oval centered
-// on the coupled HandGrip target (see FitTarget.CoupledHandGrip).
-const FitGateGripNormalizedRadius = 1.0
-
-// The BRP gate requires the absolute vertical and horizontal misses to be
-// within their respective limits in millimeters.
-const (
-	FitGateBrpYMm = 2.0
-	FitGateBrpXMm = 10.0
-)
 
 // FitOutcome says whether a Fitting reached its target or stopped at a hardware limit.
 type FitOutcome string

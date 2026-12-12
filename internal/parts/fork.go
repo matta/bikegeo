@@ -304,7 +304,7 @@ func (t ForkTravel) String() string {
 }
 
 // Fork is the polymorphic physical fork contract shared across catalog,
-// compare, assembly, and scoring (satisfied by RigidFork, SuspensionFork, and
+// compare, assembly, and fit (satisfied by RigidFork, SuspensionFork, and
 // BasisFork).
 type Fork interface {
 	CheckHeadset(bore LowerBore, cup LowerCupSetup) error

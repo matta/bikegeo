@@ -10,19 +10,11 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
-	"github.com/matta/bikegeo/internal/scoring"
 )
-
-func fixtureStemSpecs() []compare.StemSpec {
-	var specs []compare.StemSpec
-	for _, opt := range fixtureStems() {
-		specs = append(specs, compare.StemSpec{LengthMm: opt.LengthMm, AngleDeg: opt.AngleDeg})
-	}
-	return specs
-}
 
 // parityCase is one frameset and cockpit for checking FramesetReach against
 // fitting and placement.
@@ -59,7 +51,7 @@ func parityCases(t *testing.T) []parityCase {
 	setup := func(post parts.Seatpost, pitch pose.Deg) compare.CockpitSetup {
 		return compare.CockpitSetup{
 			Seatpost: post, Saddle: fixtureSaddle(), DynamicRailPitch: pitch,
-			StemClampHeightMm: 40, Stems: fixtureStemSpecs(), SpacerStepMm: 1, Handlebar: persuaderBar(),
+			StemClampHeightMm: 40, Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
 		}
 	}
 	linkage := measurements.FenrirSeatpost()
@@ -72,7 +64,7 @@ func parityCases(t *testing.T) []parityCase {
 
 // oracle decides fits the slow way: the saddle with RearCockpitDoF.FitToBRP,
 // and the hands by placing every stem on every spacer stack with
-// SeatedFrameset.AttachFront and measuring with scoring.DefaultGripOval.
+// SeatedFrameset.AttachFront and measuring with fit.DefaultGripOval.
 type oracle struct {
 	rear  *assembly.RearCockpitDoF
 	sheet assembly.Planar2DoF
@@ -135,9 +127,9 @@ func (o oracle) saddleReachable(t *testing.T, brp pose.Point) bool {
 }
 
 func (o oracle) handReachable(grip pose.Point) bool {
-	oval := scoring.DefaultGripOval()
+	oval := fit.DefaultGripOval()
 	for _, placed := range o.grips {
-		if oval.NormalizedRadius(grip, placed) <= assembly.FitGateGripNormalizedRadius+1e-9 {
+		if oval.NormalizedRadius(grip, placed) <= fit.MaxNormalizedRadius+1e-9 {
 			return true
 		}
 	}
@@ -205,7 +197,7 @@ func TestFramesetReachSaddleParity(t *testing.T) {
 // around each placed grip's fit oval, 1e-6 of the oval's size inside and
 // outside its edge.
 func TestFramesetReachHandParity(t *testing.T) {
-	ovalMajor := bounds.WorldHeading(bounds.DynamicWorld, scoring.DefaultGripOval().MajorAxisHeadingDeg)
+	ovalMajor := bounds.WorldHeading(bounds.DynamicWorld, fit.DefaultGripOval().MajorAxisHeadingDeg())
 	for _, c := range parityCases(t) {
 		t.Run(c.name, func(t *testing.T) {
 			reach, err := compare.NewFramesetReach(c.frameset, c.setup)
@@ -330,13 +322,13 @@ func TestNewFramesetReachRejects(t *testing.T) {
 		{"zero spacer step", func(s *compare.CockpitSetup) { s.SpacerStepMm = 0 }, "spacer step"},
 		{"infinite spacer step", func(s *compare.CockpitSetup) { s.SpacerStepMm = math.Inf(1) }, "spacer step"},
 		{"no stems", func(s *compare.CockpitSetup) { s.Stems = nil }, "at least one stem"},
-		{"zero stem length", func(s *compare.CockpitSetup) { s.Stems = []compare.StemSpec{{LengthMm: 0}} }, "stem 0"},
+		{"zero stem length", func(s *compare.CockpitSetup) { s.Stems = []fit.StemOption{{LengthMm: 0}} }, "stem 0"},
 		{"NaN stem angle", func(s *compare.CockpitSetup) {
-			s.Stems = []compare.StemSpec{{LengthMm: 90, AngleDeg: pose.Deg(math.NaN())}}
+			s.Stems = []fit.StemOption{{LengthMm: 90, AngleDeg: pose.Deg(math.NaN())}}
 		}, "stem 0"},
 		{"spacer step too fine to count", func(s *compare.CockpitSetup) { s.SpacerStepMm = 1e-300 }, "spacer step"},
 		{"duplicate stem", func(s *compare.CockpitSetup) {
-			s.Stems = []compare.StemSpec{{LengthMm: 90, AngleDeg: -6}, {LengthMm: 90, AngleDeg: -6}}
+			s.Stems = []fit.StemOption{{LengthMm: 90, AngleDeg: -6}, {LengthMm: 90, AngleDeg: -6}}
 		}, "stem 1 duplicates"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

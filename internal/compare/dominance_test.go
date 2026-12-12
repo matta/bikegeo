@@ -71,7 +71,7 @@ func fixtureCoverageRequest(t *testing.T) compare.CoverageRequest {
 		MaxSpacersMm: 30,
 		Cockpit: compare.CockpitSetup{
 			Seatpost: fixtureSeatpost(), Saddle: fixtureSaddle(), DynamicRailPitch: 5,
-			StemClampHeightMm: 40, Stems: fixtureStemSpecs(), SpacerStepMm: 1, Handlebar: persuaderBar(),
+			StemClampHeightMm: 40, Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
 		},
 		Neighborhood: mustNeighborhood(t, compare.DefaultNeighborhoodSpec(0.5, 5)),
 		Scenarios:    scenarios[:9],

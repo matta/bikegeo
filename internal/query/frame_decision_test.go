@@ -8,6 +8,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
@@ -339,8 +340,7 @@ func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string
 	}
 	cockpits := make(map[[2]float64][]float64)
 	for _, build := range result.Builds.Builds {
-		score := build.Score
-		if score.GripR > 1 || math.Abs(score.BrpMissXMm) > 0.01 || math.Abs(score.BrpMissYMm) > 0.01 {
+		if build.Status != fit.StatusReached {
 			continue
 		}
 		settings := build.Placement.Settings

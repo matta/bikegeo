@@ -185,10 +185,6 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		return Coverage{}, fmt.Errorf("reference fit neighborhood: %w", err)
 	}
 	hardware, _ := defaultCompareHardware(post)
-	stems := make([]compare.StemSpec, len(hardware.Stems))
-	for i, stem := range hardware.Stems {
-		stems[i] = compare.StemSpec{LengthMm: stem.LengthMm, AngleDeg: stem.AngleDeg}
-	}
 	parsed := Coverage{
 		Post:      post,
 		order:     order,
@@ -204,7 +200,7 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 				Saddle:            hardware.Saddle,
 				DynamicRailPitch:  hardware.DynamicRailPitch,
 				StemClampHeightMm: hardware.StemClampHeightMm,
-				Stems:             stems,
+				Stems:             hardware.Stems,
 				SpacerStepMm:      hardware.SpacerStepMm,
 				Handlebar:         hardware.Handlebar,
 			},

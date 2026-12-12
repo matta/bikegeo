@@ -30,7 +30,7 @@ var staticFullExtensionNegativeMm = []float64{504.5, 514.5, 524.5}
 var sidD1Forks = []string{"sid_d1_100_sag15", "sid_d1_100_sag20", "sid_d1_110_sag15", "sid_d1_110_sag20", "sid_d1_120_sag20"}
 
 // rankedBuilds evaluates raw's ranked builds and fails if there are none.
-func rankedBuilds(t *testing.T, raw string) []query.BikeScoredBuild {
+func rankedBuilds(t *testing.T, raw string) []query.BikeBuild {
 	t.Helper()
 	r, err := mustParseBike(t, raw).Evaluate(query.RankedBuildLimit)
 	if err != nil {
@@ -43,7 +43,7 @@ func rankedBuilds(t *testing.T, raw string) []query.BikeScoredBuild {
 }
 
 // assertBuildA2c checks one ranked build's dynamic A2C and rake in mm.
-func assertBuildA2c(t *testing.T, name string, b query.BikeScoredBuild, wantA2cMm, wantRakeMm float64) {
+func assertBuildA2c(t *testing.T, name string, b query.BikeBuild, wantA2cMm, wantRakeMm float64) {
 	t.Helper()
 	fs := b.Placement.Frameset
 	assertNear(t, name+" A2C", fs.EffectiveA2cMm, wantA2cMm, 0.05)

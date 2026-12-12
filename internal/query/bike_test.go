@@ -10,9 +10,9 @@ import (
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func mustParseBike(t *testing.T, raw string) query.Bike {
@@ -288,30 +288,6 @@ func TestBikeEvaluate(t *testing.T) {
 	assertNear(t, "brp y", brp.Y(), 671.949236846, 1e-5)
 
 	r := eval("")
-	if r.Score == nil {
-		t.Fatal("default Score nil")
-	}
-	if r.Score.Tier != scoring.FitsNeither {
-		t.Errorf("tier = %v", r.Score.Tier)
-	}
-	var sum, weight float64
-	for _, a := range r.Score.Attributes {
-		if a.Active {
-			sum += a.Weight * a.Score
-			weight += a.Weight
-		}
-	}
-	assertNear(t, "score", r.Score.Total, sum/weight, 1e-9)
-	// The HandGrip target moves with the saddle's miss. The oval is 20 mm
-	// along a 60° heading and 10 mm across it.
-	saddle, hands := r.Placement.Saddle.BRP.Origin(), r.Placement.Handlebar.HandGrip.Origin()
-	target := query.DefaultBike().FitTarget()
-	dx := hands.X() - (target.HandGrip.X() + saddle.X() - target.BRP.X())
-	dy := hands.Y() - (target.HandGrip.Y() + saddle.Y() - target.BRP.Y())
-	sin, cos := math.Sincos(60 * math.Pi / 180)
-	assertNear(t, "gripR", r.Score.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
-	assertNear(t, "brp miss x", r.Score.BrpMissXMm, target.BRP.X()-saddle.X(), 1e-9)
-	assertNear(t, "brp miss y", r.Score.BrpMissYMm, target.BRP.Y()-saddle.Y(), 1e-9)
 	if r.Fitting == nil {
 		t.Fatal("Fitting nil")
 	}
@@ -328,57 +304,68 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Fatalf("builds = %+v", r.Builds)
 	}
 	top := r.Builds.Builds[0]
-	if scoring.CompareFitRank(top.Score, r.Builds.Builds[1].Score) > 0 {
-		t.Errorf("builds out of rank order: %+v before %+v", top.Score, r.Builds.Builds[1].Score)
+	if top.Status != fit.StatusRearLimit {
+		t.Errorf("default Fenrir L top build status = %v, want %v", top.Status, fit.StatusRearLimit)
+	}
+	// The HandGrip target moves with the fitted saddle's BRP miss, and the oval
+	// is 20 mm along a 60° heading and 10 mm across it.
+	saddle, hands := top.Placement.Saddle.BRP.Origin(), top.Placement.Handlebar.HandGrip.Origin()
+	target := query.DefaultBike().FitTarget()
+	brpMiss, hasBrpMiss := top.BRPMiss()
+	if !hasBrpMiss {
+		t.Fatal("expected BRP miss on default build")
+	}
+	assertNear(t, "brp miss x", brpMiss.X(), target.BRP.X()-saddle.X(), 1e-9)
+	assertNear(t, "brp miss y", brpMiss.Y(), target.BRP.Y()-saddle.Y(), 1e-9)
+	dx := hands.X() - (target.HandGrip.X() + saddle.X() - target.BRP.X())
+	dy := hands.Y() - (target.HandGrip.Y() + saddle.Y() - target.BRP.Y())
+	sin, cos := math.Sincos(60 * math.Pi / 180)
+	assertNear(t, "gripR", top.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
+	if fit.CompareBuilds(top.Build, r.Builds.Builds[1].Build) > 0 {
+		t.Errorf("builds out of rank order: %+v before %+v", top.Build, r.Builds.Builds[1].Build)
 	}
 	selectedTop := top
 
 	r = eval("spacers=13&stem_length=65&stem_angle=-11")
-	if r.Score != nil || r.Fitting == nil || r.Builds == nil {
-		t.Fatalf("off-catalog stem: score %v fitting %v builds %v", r.Score, r.Fitting, r.Builds)
+	if r.Fitting == nil || r.Builds == nil {
+		t.Fatalf("off-catalog stem: fitting %v builds %v", r.Fitting, r.Builds)
 	}
 	if got := r.Fitting.Placement.Settings; got.SpacersMm != 13 || got.StemLengthMm != 65 || got.StemAngleDeg != -11 {
 		t.Errorf("saddle fit altered submitted front cockpit: spacers=%v stem=%v angle=%v", got.SpacersMm, got.StemLengthMm, got.StemAngleDeg)
 	}
 
 	r = eval("brp=off")
-	if r.Score == nil || r.Score.Tier != scoring.FitsNeither || r.Score.HasBrp || r.Fitting != nil {
+	if r.Fitting != nil || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("brp off = %+v", r)
 	}
-	if r.Score.Total <= 0 || r.Builds.Builds[0].Score.Total <= r.Score.Total {
-		t.Errorf("brp off scores: submitted %v, top %v; want top > submitted > 0", r.Score.Total, r.Builds.Builds[0].Score.Total)
+	if _, hasBrp := r.Builds.Builds[0].BRPTarget(); hasBrp {
+		t.Errorf("brp off build unexpectedly carries a BRP target")
 	}
 
 	r = eval("grip=off")
-	if r.Score != nil || r.Builds != nil || r.Fitting == nil {
+	if r.Builds != nil || r.Fitting == nil {
 		t.Errorf("grip off = %+v", r)
 	}
 
 	r = eval("brp=off&grip=off")
-	if r.Score != nil || r.Fitting != nil || r.Builds != nil {
+	if r.Fitting != nil || r.Builds != nil {
 		t.Errorf("both off = %+v", r)
 	}
 
-	// These settings are the winning /compare row for the idmatch jig targets,
-	// so the targets are passed explicitly.
-	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&post_insert=152.2869755730821&rail_offset=-1.096460277336832&rail_pitch=5&stem_length=90&stem_angle=-7&spacers=0&" + idmatchTargets)
-	if r.Score == nil || r.Score.Tier != scoring.FitsAll {
-		t.Fatalf("krampus score = %+v", r.Score)
+	// Krampus XL with Fox 34 120 reaches the idmatch jig targets exactly.
+	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&" + idmatchTargets)
+	if r.Builds == nil || len(r.Builds.Builds) == 0 {
+		t.Fatal("krampus builds empty")
 	}
-	if r.Score.Total <= 0 || r.Score.Total > 100 {
-		t.Errorf("krampus total = %v, want in (0, 100]", r.Score.Total)
+	if r.Builds.Builds[0].Status != fit.StatusReached {
+		t.Errorf("krampus top status = %v, want %v", r.Builds.Builds[0].Status, fit.StatusReached)
 	}
-	if r.Score.GripR > 1 {
-		t.Errorf("krampus gripR = %v, want <= 1 for FitsAll", r.Score.GripR)
+	if r.Builds.Builds[0].GripR > fit.MaxNormalizedRadius {
+		t.Errorf("krampus top gripR = %v, want <= %v", r.Builds.Builds[0].GripR, fit.MaxNormalizedRadius)
 	}
-	assertNear(t, "krampus miss x", r.Score.BrpMissXMm, 0, 1e-6)
-	assertNear(t, "krampus miss y", r.Score.BrpMissYMm, 0, 1e-6)
-	if r.Builds.Builds[0].Score.Total < r.Score.Total {
-		t.Errorf("krampus top %v < submitted %v", r.Builds.Builds[0].Score.Total, r.Score.Total)
-	}
-	if r.Builds.Builds[0].Score.Tier != scoring.FitsAll {
-		t.Errorf("krampus top tier = %v", r.Builds.Builds[0].Score.Tier)
-	}
+	krampusMiss, _ := r.Builds.Builds[0].BRPMiss()
+	assertNear(t, "krampus miss x", krampusMiss.X(), 0, 1e-6)
+	assertNear(t, "krampus miss y", krampusMiss.Y(), 0, 1e-6)
 
 	singleFork := eval("").Builds.Evaluated
 	r = eval("fork_options=all")
@@ -386,14 +373,8 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("all forks evaluated = %d, want more than the single fork's %d", allForks, singleFork)
 	}
 	top = r.Builds.Builds[0]
-	if top.ForkID != "fox36_sl_120" || top.Placement.Settings.SagPct != 20 {
-		t.Errorf("all forks top = %s sag %v", top.ForkID, top.Placement.Settings.SagPct)
-	}
-	if scoring.CompareFitRank(top.Score, selectedTop.Score) > 0 {
-		t.Errorf("all forks top %+v ranks behind selected fork top %+v", top.Score, selectedTop.Score)
-	}
-	if top.Score.Total <= 0 || top.Score.Total > 100 {
-		t.Errorf("all forks total = %v, want in (0, 100]", top.Score.Total)
+	if fit.CompareBuilds(top.Build, selectedTop.Build) > 0 {
+		t.Errorf("all forks top %+v ranks behind selected fork top %+v", top.Build, selectedTop.Build)
 	}
 
 	_, err := mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275").Evaluate(query.RankedBuildLimit)

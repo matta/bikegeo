@@ -8,15 +8,14 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
-	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // twinKrampusRequest is the fixture request with a second, identical copy of
 // the Krampus frame under a later frame ID. Every twin row ties its original
-// exactly on fit rank, so only the frame ID orders the pair, and the pruning
+// exactly on build rank, so only the frame ID orders the pair, and the pruning
 // cutoffs fall between exact ties.
 func twinKrampusRequest() compare.Request {
 	req := fixtureRequest()
@@ -34,12 +33,13 @@ type referenceRow struct {
 }
 
 // referenceRows builds every row of req independently of Rank and
-// FitFrontBuilds: it attaches and places every spacer stack and stem on the
-// row's seated frameset, scores each with ScoreBuild, and keeps the best by
-// CompareScoredBuilds. The rows come back in the documented row order: fit
-// rank, then frame ID, declared size order, and declared fork order.
+// FitFrontBuilds: it attaches and evaluates every spacer stack and stem on the
+// row's fitted rear setup, and keeps the best by fit.CompareBuilds. The rows
+// come back in the documented row order: build rank, then frame ID, declared
+// size order, and declared fork order.
 func referenceRows(t *testing.T, req compare.Request) []referenceRow {
 	t.Helper()
+	oval := fit.DefaultGripOval()
 	var out []referenceRow
 	for _, f := range req.Frames {
 		for si, sz := range f.Sizes {
@@ -57,20 +57,16 @@ func referenceRows(t *testing.T, req compare.Request) []referenceRow {
 				if err != nil {
 					t.Fatal(err)
 				}
-				rear, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.DynamicRailPitch)
+				rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.DynamicRailPitch)
 				if err != nil {
 					t.Fatal(err)
 				}
-				seated, _, err := rear.FitToBRP(*req.Target.BRP)
+				rear, err := fit.FitRear(rearDoF, *req.Target.BRP)
 				if err != nil {
 					t.Fatal(err)
 				}
-				// The hand target moves with the placed saddle by the BRP miss.
-				placedBrp := seated.DynamicSaddle().BRP.Origin()
-				grip := placedBrp.Add(req.Target.HandGrip.Sub(*req.Target.BRP))
-				brp := *req.Target.BRP
-				maxSpacers := seated.Frameset().Steerer().AllowedSpacers().Max()
-				var builds []scoring.ScoredBuild
+				maxSpacers := fs.Steerer().AllowedSpacers().Max()
+				var builds []fit.Build
 				for i := 0; float64(i)*req.SpacerStepMm <= maxSpacers+1e-9; i++ {
 					spacers := min(float64(i)*req.SpacerStepMm, maxSpacers)
 					for _, opt := range req.Stems {
@@ -78,23 +74,14 @@ func referenceRows(t *testing.T, req compare.Request) []referenceRow {
 						if err != nil {
 							t.Fatal(err)
 						}
-						build, err := seated.AttachFront(spacers, stem, req.Handlebar)
+						evaluated, err := rear.AttachAndEvaluate(spacers, stem, req.Handlebar, *req.Target.HandGrip, oval)
 						if err != nil {
 							t.Fatal(err)
 						}
-						score, err := scoring.ScoreBuild(build, req.Target, opt.Score, req.Weights)
-						if err != nil {
-							t.Fatal(err)
-						}
-						builds = append(builds, scoring.ScoredBuild{
-							Placement: build.Place(bounds.Dynamic),
-							Target:    grip,
-							BrpTarget: &brp,
-							Score:     score,
-						})
+						builds = append(builds, evaluated)
 					}
 				}
-				slices.SortFunc(builds, scoring.CompareScoredBuilds)
+				slices.SortFunc(builds, fit.CompareBuilds)
 				out = append(out, referenceRow{
 					row: compare.Row{
 						FrameID: f.ID, Size: sz.Name, ForkID: fk.ID, SagPct: sag,
@@ -107,7 +94,7 @@ func referenceRows(t *testing.T, req compare.Request) []referenceRow {
 	}
 	slices.SortFunc(out, func(a, b referenceRow) int {
 		return cmp.Or(
-			scoring.CompareFitRank(a.row.Build.Score, b.row.Build.Score),
+			fit.CompareBuilds(a.row.Build, b.row.Build),
 			cmp.Compare(a.row.FrameID, b.row.FrameID),
 			cmp.Compare(a.sizeIdx, b.sizeIdx),
 			cmp.Compare(a.forkIdx, b.forkIdx),
@@ -148,12 +135,12 @@ func TestRankMatchesExhaustiveReference(t *testing.T) {
 
 	tiedCutoff := false
 	for k := 1; k < len(ref); k++ {
-		if scoring.CompareFitRank(ref[k-1].row.Build.Score, ref[k].row.Build.Score) == 0 {
+		if fit.CompareBuilds(ref[k-1].row.Build, ref[k].row.Build) == 0 {
 			tiedCutoff = true
 		}
 	}
 	if !tiedCutoff {
-		t.Fatal("no two adjacent rows tie on fit rank; the twin frame should create ties")
+		t.Fatal("no two adjacent rows tie on build rank; the twin frame should create ties")
 	}
 
 	evaluated := 0

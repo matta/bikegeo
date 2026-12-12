@@ -126,7 +126,6 @@ func ParseCompare(q url.Values) (Compare, error) {
 	request, bar := defaultCompareHardware(post)
 	request.Frames = CatalogFrames()
 	request.Target = target
-	request.Weights = catalog.DefaultScoreWeights()
 	request.TopPerFrame = topPerFrame
 	request.Top = top
 	return Compare{

@@ -13,9 +13,9 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // jsonPose decodes the exported fields of the CLI's pose JSON. The fields
@@ -29,18 +29,17 @@ type jsonPose struct {
 
 // jsonResult mirrors the query.CompareResult fields the tests check.
 type jsonResult struct {
-	PostID        string
-	BarID         string
-	AllBarOptions bool
-	RowCount      int
-	Evaluated     int
-	Rows          []struct {
-		FrameID     string
-		Size        string
-		ForkID      string
-		SagPct      float64
-		HandlebarID string
-		Build       struct {
+	PostID    string
+	RowCount  int
+	Evaluated int
+	Rows      []struct {
+		FrameID string
+		Size    string
+		ForkID  string
+		SagPct  float64
+		Build   struct {
+			Status    fit.Status
+			GripR     float64
 			Placement struct {
 				Bounds   assembly.BuildBounds
 				Settings struct {
@@ -60,12 +59,6 @@ type jsonResult struct {
 				Handlebar struct {
 					HandGrip jsonPose
 				}
-			}
-			Score struct {
-				Tier       string
-				Total      float64
-				GripR      float64
-				Attributes []scoring.AttributeScore
 			}
 		}
 	}
@@ -126,18 +119,6 @@ func assertNear(t *testing.T, name string, got, want, tol float64) {
 	}
 }
 
-func assertScoreAttributes(t *testing.T, attributes []scoring.AttributeScore) {
-	t.Helper()
-	if len(attributes) != 9 {
-		t.Errorf("got %d attributes, want 9", len(attributes))
-	}
-	for _, attr := range attributes {
-		if attr.Attribute == "Seatpost insertion" || attr.Attribute == "Handlebar sweep" {
-			t.Errorf("unexpected %q score", attr.Attribute)
-		}
-	}
-}
-
 func TestRunCompareSingleRowJSON(t *testing.T) {
 	const q = "top_per_frame=0"
 	code, stdout, stderr := runCLI("compare", q)
@@ -155,9 +136,8 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if row.FrameID != "surly-krampus" || row.Size != "XL" || row.ForkID != "fox34_120-534x44" || row.SagPct != 20 {
 		t.Errorf("row = %s %s %s %v%%", row.FrameID, row.Size, row.ForkID, row.SagPct)
 	}
-	score := row.Build.Score
-	if score.Tier != "fits_all" {
-		t.Errorf("Tier = %q, want fits_all", score.Tier)
+	if row.Build.Status != fit.StatusReached {
+		t.Errorf("Status = %q, want %q", row.Build.Status, fit.StatusReached)
 	}
 	// Compare CLI JSON against direct query/compare evaluation rather than a
 	// hardcoded literal tied to the default handlebar's transfer pitch.
@@ -172,10 +152,8 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
-	wantTop := wantEval.Builds.Builds[0].Score
-	assertNear(t, "Total", score.Total, wantTop.Total, 1e-9)
-	assertNear(t, "GripR", score.GripR, wantTop.GripR, 1e-9)
-	assertScoreAttributes(t, score.Attributes)
+	wantTop := wantEval.Builds.Builds[0]
+	assertNear(t, "GripR", row.Build.GripR, wantTop.GripR, 1e-9)
 	ins := row.Build.Placement.Bounds.SeatpostInsertion
 	wantIns := wantEval.Builds.Builds[0].Placement.Bounds.SeatpostInsertion
 	if ins.Min != wantIns.Min || ins.Max != wantIns.Max || ins.Value != row.Build.Placement.Settings.PostInsertMm {
@@ -265,15 +243,16 @@ type jsonBike struct {
 	FrameID        string
 	Size           string
 	ForkID         string
-	BarID          string
 	PostID         string
-	AllBarOptions  bool
 	AllForkOptions bool
 	Placement      struct {
 		Settings struct {
 			PostInsertMm float64
 			RailOffsetMm float64
-			RailPitchDeg float64
+			RailPitchDeg pose.Deg
+			StemLengthMm float64
+			StemAngleDeg pose.Deg
+			SpacersMm    float64
 		}
 		Frameset struct {
 			HeadTubeTop jsonPose
@@ -281,8 +260,10 @@ type jsonBike struct {
 		Saddle struct {
 			BRP jsonPose
 		}
+		Handlebar struct {
+			HandGrip jsonPose
+		}
 	}
-	Score   *scoring.BuildScore
 	Fitting *struct {
 		Placement struct {
 			Settings struct {
@@ -295,21 +276,21 @@ type jsonBike struct {
 	Builds *struct {
 		Evaluated int
 		Builds    []struct {
-			HandlebarID string
-			ForkID      string
-			Placement   struct {
+			ForkID    string
+			Status    fit.Status
+			GripR     float64
+			Placement struct {
 				Settings struct {
 					PostInsertMm float64
 					RailOffsetMm float64
 					RailPitchDeg float64
+					StemLengthMm float64
+					StemAngleDeg pose.Deg
+					SpacersMm    float64
 				}
 				Frameset struct {
 					EffectiveA2cMm float64
 				}
-			}
-			Score struct {
-				Tier  string
-				Total float64
 			}
 		}
 	}
@@ -341,27 +322,18 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if want := post.Part.InsertionLimits().Midpoint(); r.Placement.Settings.PostInsertMm != want {
 		t.Errorf("PostInsertMm = %v, want the %v midpoint", r.Placement.Settings.PostInsertMm, want)
 	}
-	assertNear(t, "default rail pitch", r.Placement.Settings.RailPitchDeg, 5, 1e-9)
-	if r.Score == nil || r.Score.Tier != "fits_neither" {
-		t.Fatalf("Score = %+v, want fits_neither", r.Score)
-	}
-	defaults, err := query.DefaultBike().Evaluate(query.RankedBuildLimit)
-	if err != nil {
-		t.Fatalf("Evaluate(default): %v", err)
-	}
-	assertNear(t, "Total", r.Score.Total, defaults.Score.Total, 1e-9)
-	assertScoreAttributes(t, r.Score.Attributes)
-	target := catalog.DefaultBrpTarget()
-	assertNear(t, "BRP X miss", r.Score.BrpMissXMm, target.X()-r.Placement.Saddle.BRP.Origin.X, 1e-9)
-	assertNear(t, "BRP Y miss", r.Score.BrpMissYMm, target.Y()-r.Placement.Saddle.BRP.Origin.Y, 1e-9)
+	assertNear(t, "default rail pitch", float64(r.Placement.Settings.RailPitchDeg), 5, 1e-9)
 	if r.Builds == nil || r.Builds.Evaluated == 0 || len(r.Builds.Builds) != 5 {
 		t.Fatalf("Builds = %+v, want some evaluated, 5 builds", r.Builds)
+	}
+	if r.Builds.Builds[0].Status != fit.StatusRearLimit {
+		t.Errorf("default Fenrir L top build Status = %q, want %q", r.Builds.Builds[0].Status, fit.StatusRearLimit)
 	}
 	if r.Placement.Frameset.HeadTubeTop.Origin == (struct{ X, Y float64 }{}) || r.Placement.Saddle.BRP.Origin == (struct{ X, Y float64 }{}) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
 
-	// Submit a bike's top ranked build: it scores as it ranked.
+	// Submit a bike's top candidate build: it matches query evaluation and rank 1 stays unchanged.
 	const selection = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro"
 	winQ, err := url.ParseQuery(selection)
 	if err != nil {
@@ -389,10 +361,19 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Fatalf("winning: exit %d, stderr %q; want 0, empty", code, stderr)
 	}
 	r = decodeBike(t, stdout)
-	if r.Score == nil || r.Score.Tier != best.Score.Tier || r.Builds == nil || len(r.Builds.Builds) == 0 {
+	if r.Builds == nil || len(r.Builds.Builds) == 0 || r.Builds.Builds[0].Status != best.Status {
 		t.Fatalf("winning = %+v", r)
 	}
-	assertNear(t, "winning matches ranked build", r.Score.Total, best.Score.Total, 1e-6)
+	assertNear(t, "winning submitted PostInsertMm", r.Placement.Settings.PostInsertMm, st.PostInsertMm, 1e-9)
+	assertNear(t, "winning submitted RailOffsetMm", r.Placement.Settings.RailOffsetMm, st.RailOffsetMm, 1e-9)
+	assertNear(t, "winning submitted RailPitchDeg", float64(r.Placement.Settings.RailPitchDeg), float64(st.RailPitchDeg), 1e-9)
+	assertNear(t, "winning submitted StemLengthMm", r.Placement.Settings.StemLengthMm, st.StemLengthMm, 1e-9)
+	assertNear(t, "winning submitted StemAngleDeg", float64(r.Placement.Settings.StemAngleDeg), float64(st.StemAngleDeg), 1e-9)
+	assertNear(t, "winning submitted SpacersMm", r.Placement.Settings.SpacersMm, st.SpacersMm, 1e-9)
+	assertNear(t, "winning submitted BRP X", r.Placement.Saddle.BRP.Origin.X, best.Placement.Saddle.BRP.Origin().X(), 1e-6)
+	assertNear(t, "winning submitted BRP Y", r.Placement.Saddle.BRP.Origin.Y, best.Placement.Saddle.BRP.Origin().Y(), 1e-6)
+	assertNear(t, "winning submitted HandGrip X", r.Placement.Handlebar.HandGrip.Origin.X, best.Placement.Handlebar.HandGrip.Origin().X(), 1e-6)
+	assertNear(t, "winning submitted HandGrip Y", r.Placement.Handlebar.HandGrip.Origin.Y, best.Placement.Handlebar.HandGrip.Origin().Y(), 1e-6)
 	wantQ, err := url.ParseQuery(winning)
 	if err != nil {
 		t.Fatalf("ParseQuery(winning): %v", err)
@@ -405,9 +386,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate(winning): %v", err)
 	}
-	assertNear(t, "winning Total", r.Score.Total, wantEval.Score.Total, 1e-9)
-	assertNear(t, "winning top build Total", r.Builds.Builds[0].Score.Total, wantEval.Builds.Builds[0].Score.Total, 1e-9)
-	assertNear(t, "winning matches top build", r.Score.Total, r.Builds.Builds[0].Score.Total, 1e-6)
+	assertNear(t, "winning top build GripR", r.Builds.Builds[0].GripR, wantEval.Builds.Builds[0].GripR, 1e-9)
 	code2, stdout2, stderr2 := runCLI("bike", winning)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)
@@ -418,8 +397,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Fatalf("targets off: exit %d, stderr %q", code, stderr)
 	}
 	r = decodeBike(t, stdout)
-	if r.Score != nil || r.Fitting != nil || r.Builds != nil {
-		t.Errorf("targets off: Score %v, Fitting %v, Builds %v; want all nil", r.Score, r.Fitting, r.Builds)
+	if r.Fitting != nil || r.Builds != nil {
+		t.Errorf("targets off: Fitting %v, Builds %v; want both nil", r.Fitting, r.Builds)
 	}
 
 	code, stdout, stderr = runCLI("bike", "stem_length=65&stem_angle=-6")
@@ -427,8 +406,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Fatalf("off-catalog stem: exit %d, stderr %q", code, stderr)
 	}
 	r = decodeBike(t, stdout)
-	if r.Score != nil || r.Builds == nil {
-		t.Errorf("off-catalog stem: Score %v, Builds %v; want nil, non-nil", r.Score, r.Builds)
+	if r.Fitting == nil || r.Builds == nil {
+		t.Errorf("off-catalog stem: Fitting %v, Builds %v; want both non-nil", r.Fitting, r.Builds)
 	}
 }
 
@@ -438,7 +417,7 @@ func TestRunBikeManualRailPitchJSON(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
 	}
 	r := decodeBike(t, stdout)
-	assertNear(t, "submitted rail pitch", r.Placement.Settings.RailPitchDeg, 0, 1e-9)
+	assertNear(t, "submitted rail pitch", float64(r.Placement.Settings.RailPitchDeg), 0, 1e-9)
 	assertNear(t, "submitted BRP heading", float64(r.Placement.Saddle.BRP.HeadingDeg), 0, 1e-9)
 	if r.Fitting != nil {
 		t.Fatalf("brp=off Fitting = %+v, want nil", r.Fitting)

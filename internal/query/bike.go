@@ -6,16 +6,15 @@ package query
 import (
 	"fmt"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // BasisForkID is the reserved fork query value selecting the frame's chart
@@ -60,8 +59,8 @@ type BikeParams struct {
 	RailOffsetMm float64
 	// RailPitchDeg is the submitted build's saddle rail heading in
 	// DynamicWorld, defaulting to the saddle's level installation. The
-	// submitted build is placed and scored at it; automatic fits ignore it
-	// and level the saddle.
+	// submitted build is placed at it; automatic fits ignore it and level the
+	// saddle.
 	RailPitchDeg  pose.Deg
 	WheelRadiusMm float64
 }
@@ -96,10 +95,10 @@ type Bike struct {
 	Params         BikeParams
 }
 
-// BikeScoredBuild pairs a ranked scoring.ScoredBuild with the build's catalog
-// fork ID. Embedding ScoredBuild flattens its JSON fields.
-type BikeScoredBuild struct {
-	scoring.ScoredBuild
+// BikeBuild pairs a ranked fit.Build with the build's catalog fork ID.
+// Embedding fit.Build flattens its fields.
+type BikeBuild struct {
+	fit.Build
 	ForkID string
 }
 
@@ -107,7 +106,7 @@ type BikeScoredBuild struct {
 // bikegeo bike JSON output.
 type BikeBuildRanking struct {
 	Evaluated int
-	Builds    []BikeScoredBuild
+	Builds    []BikeBuild
 }
 
 // BikeResult is a catalog-resolved single-bike evaluation for /bike and
@@ -119,9 +118,8 @@ type BikeResult struct {
 	PostID         string
 	AllForkOptions bool
 	Placement      assembly.Placement
-	Score          *scoring.BuildScore // non-nil when HandGrip target is set and stem is in catalog
-	Fitting        *assembly.Fitting   // non-nil when BRP target is set
-	Builds         *BikeBuildRanking   // non-nil when HandGrip target is set
+	Fitting        *assembly.Fitting // non-nil when BRP target is set
+	Builds         *BikeBuildRanking // non-nil when HandGrip target is set
 }
 
 // knownBikeKeys are every query key /bike accepts; all are single-valued.
@@ -616,8 +614,8 @@ func (b Bike) BasisFrameset() (assembly.FramesetPlacement, error) {
 	return fs.Place(bounds.Dynamic), nil
 }
 
-// Evaluate assembles and places the bike and, when targets are set, scores the
-// submitted build, fits it, and ranks builds.
+// Evaluate assembles and places the bike and, when targets are set, fits its
+// saddle and evaluates candidate cockpit builds.
 func (b Bike) Evaluate(limit int) (BikeResult, error) {
 	build, err := b.Assemble()
 	if err != nil {
@@ -636,25 +634,17 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		return res, nil
 	}
 	target := b.FitTarget()
-	weights := catalog.DefaultScoreWeights()
-
-	if target.HandGrip != nil {
-		if stem, ok := catalog.StemByDimensions(b.Params.StemLengthMm, b.Params.StemAngleDeg); ok {
-			sc, err := scoring.ScoreBuild(build, target, stem.Score, weights)
-			if err != nil {
-				return BikeResult{}, err
-			}
-			res.Score = &sc
-		}
-	}
-
 	saddle := build.Saddle()
-	fittedSeated, limitedBy, err := b.fitSaddle(build.SeatedFrameset().Frameset(), saddle, target.BRP)
+	rearDoF, err := assembly.OpenRearCockpit(build.SeatedFrameset().Frameset(), b.Post.Part, saddle, saddle.LevelRailPitchDeg())
 	if err != nil {
 		return BikeResult{}, err
 	}
 
 	if target.BRP != nil {
+		fittedSeated, limitedBy, err := rearDoF.FitToBRP(*target.BRP)
+		if err != nil {
+			return BikeResult{}, err
+		}
 		fittedBuild, err := fittedSeated.AttachFront(placement.Settings.SpacersMm, build.Stem(), build.Handlebar())
 		if err != nil {
 			return BikeResult{}, err
@@ -672,19 +662,24 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 	}
 
 	if target.HandGrip != nil {
-		frontOpts := scoring.FrontBuildOptions{
+		frontOpts := fit.FrontOptions{
 			StemClampHeightMm: catalog.DefaultStemClampHeightMm,
 			Stems:             catalog.StemOptions(),
 			SpacerStepMm:      catalog.SpacerStepMm,
 			Handlebar:         b.Bar.Part,
 		}
+		oval := fit.DefaultGripOval()
 
 		var (
 			offeredForks []BikeForkOption
-			ranking      scoring.BuildRanking
+			ranking      fit.Ranking
 		)
 		if !b.AllForkOptions {
-			ranking, err = scoring.FitFrontBuilds(fittedSeated, target, frontOpts, weights, limit)
+			rear, err := b.openRearSetup(rearDoF, target.BRP)
+			if err != nil {
+				return BikeResult{}, err
+			}
+			ranking, err = fit.FitFrontBuilds(rear, *target.HandGrip, oval, frontOpts, limit)
 			if err != nil {
 				return BikeResult{}, err
 			}
@@ -696,20 +691,20 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 			if err != nil {
 				return BikeResult{}, err
 			}
-			ranking, err = b.fitAcrossForks(installedFrame, offeredForks, saddle, target, frontOpts, weights, limit)
+			ranking, err = b.fitAcrossForks(installedFrame, offeredForks, saddle, target, oval, frontOpts, limit)
 			if err != nil {
 				return BikeResult{}, err
 			}
 		}
 
-		rows := make([]BikeScoredBuild, len(ranking.Builds))
+		rows := make([]BikeBuild, len(ranking.Builds))
 		for i, c := range ranking.Builds {
-			row := BikeScoredBuild{ScoredBuild: c, ForkID: b.ForkID}
-			if c.HasForkOption {
-				if c.ForkIndex < 0 || c.ForkIndex >= len(offeredForks) {
-					return BikeResult{}, fmt.Errorf("fork option index %d out of range [0, %d)", c.ForkIndex, len(offeredForks))
+			row := BikeBuild{Build: c, ForkID: b.ForkID}
+			if forkIndex, hasFork := c.ForkOption(); hasFork {
+				if forkIndex < 0 || forkIndex >= len(offeredForks) {
+					return BikeResult{}, fmt.Errorf("fork option index %d out of range [0, %d)", forkIndex, len(offeredForks))
 				}
-				row.ForkID = offeredForks[c.ForkIndex].ForkOption.ID()
+				row.ForkID = offeredForks[forkIndex].ForkOption.ID()
 			}
 			rows[i] = row
 		}
@@ -718,18 +713,17 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 	return res, nil
 }
 
-// fitSaddle levels the saddle for an automatic fit on fs. A grip-only fit
-// retains the submitted insertion and rail offset.
-func (b Bike) fitSaddle(fs *assembly.Frameset, saddle parts.Saddle, brpTarget *pose.Point) (*assembly.SeatedFrameset, []bounds.InputField, error) {
-	rear, err := assembly.OpenRearCockpit(fs, b.Post.Part, saddle, saddle.LevelRailPitchDeg())
-	if err != nil {
-		return nil, nil, err
-	}
+// openRearSetup levels the saddle for an automatic fit on rearDoF. A grip-only
+// fit retains the submitted insertion and rail offset.
+func (b Bike) openRearSetup(rearDoF *assembly.RearCockpitDoF, brpTarget *pose.Point) (fit.RearSetup, error) {
 	if brpTarget != nil {
-		return rear.FitToBRP(*brpTarget)
+		return fit.FitRear(rearDoF, *brpTarget)
 	}
-	seated, err := rear.Clamp(b.Params.PostInsertMm, b.Params.RailOffsetMm)
-	return seated, nil, err
+	seated, err := rearDoF.Clamp(b.Params.PostInsertMm, b.Params.RailOffsetMm)
+	if err != nil {
+		return fit.RearSetup{}, err
+	}
+	return fit.FixedRear(seated), nil
 }
 
 func (b Bike) fitAcrossForks(
@@ -737,51 +731,40 @@ func (b Bike) fitAcrossForks(
 	offeredForks []BikeForkOption,
 	saddle parts.Saddle,
 	target assembly.FitTarget,
-	frontOpts scoring.FrontBuildOptions,
-	weights scoring.ScoreWeights,
+	oval fit.GripOval,
+	frontOpts fit.FrontOptions,
 	limit int,
-) (scoring.BuildRanking, error) {
+) (fit.Ranking, error) {
 	if limit < 1 {
-		return scoring.BuildRanking{}, fmt.Errorf("build fitting needs a positive build limit, got %d", limit)
+		return fit.Ranking{}, fmt.Errorf("build fitting needs a positive build limit, got %d", limit)
 	}
-	best := make([]scoring.ScoredBuild, 0, min(limit, 16))
+	best := make([]fit.Build, 0, min(limit, 16))
 	evaluated := 0
 	for fi, o := range offeredForks {
 		fk, err := o.ForkOption.PhysicalFork(o.SagPct)
 		if err != nil {
-			return scoring.BuildRanking{}, err
+			return fit.Ranking{}, err
 		}
 		fs, err := assembly.MateFrameset(installedFrame, o.LowerCup, parts.DefaultUpperStackMm, fk, b.Wheels())
 		if err != nil {
-			return scoring.BuildRanking{}, err
+			return fit.Ranking{}, err
 		}
-		seated, _, err := b.fitSaddle(fs, saddle, target.BRP)
+		rearDoF, err := assembly.OpenRearCockpit(fs, b.Post.Part, saddle, saddle.LevelRailPitchDeg())
 		if err != nil {
-			return scoring.BuildRanking{}, err
+			return fit.Ranking{}, err
 		}
-		sub, err := scoring.FitFrontBuilds(seated, target, frontOpts, weights, limit)
+		rear, err := b.openRearSetup(rearDoF, target.BRP)
 		if err != nil {
-			return scoring.BuildRanking{}, err
+			return fit.Ranking{}, err
+		}
+		sub, err := fit.FitFrontBuilds(rear, *target.HandGrip, oval, frontOpts, limit)
+		if err != nil {
+			return fit.Ranking{}, err
 		}
 		evaluated += sub.Evaluated
 		for _, cand := range sub.Builds {
-			cand.HasForkOption = true
-			cand.ForkIndex = fi
-			best = mergeBestBuild(best, cand, limit)
+			best = fit.InsertRankedBuild(best, cand.WithForkOption(fi), limit)
 		}
 	}
-	return scoring.BuildRanking{Builds: best, Evaluated: evaluated}, nil
-}
-
-func mergeBestBuild(best []scoring.ScoredBuild, build scoring.ScoredBuild, limit int) []scoring.ScoredBuild {
-	if len(best) == limit && scoring.CompareScoredBuilds(build, best[len(best)-1]) >= 0 {
-		return best
-	}
-	i := sort.Search(len(best), func(i int) bool { return scoring.CompareScoredBuilds(build, best[i]) < 0 })
-	if len(best) < limit {
-		best = append(best, scoring.ScoredBuild{})
-	}
-	copy(best[i+1:], best[i:len(best)-1])
-	best[i] = build
-	return best
+	return fit.Ranking{Builds: best, Evaluated: evaluated}, nil
 }

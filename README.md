@@ -1,6 +1,6 @@
 # bikegeo 🚲
 
-A zero-dependency Go application that compares bicycle frames the way a fitter does. It assembles each candidate bike physically (frame, fork, headset, stem, spacers, handlebar, seatpost, saddle), finds the best-fitting build for a rider's saddle and hand-position targets, and scores it. Two interfaces share one engine: a **local web app** (`bikegeo serve`) for people, and a **JSON command line** for agents and scripts.
+A zero-dependency Go application that compares bicycle frames the way a fitter does. It assembles each candidate bike physically (frame, fork, headset, stem, spacers, handlebar, seatpost, saddle) and evaluates discrete catalog builds against a rider's saddle and hand-position targets. Two interfaces share one engine: a **local web app** (`bikegeo serve`) for people, and a **JSON command line** for agents and scripts.
 
 Every frame, fork, handlebar, stem, seatpost, and saddle is compiled into Go structs under [`internal/catalog/`](internal/catalog), with no data or configuration files. Each frame has a source record (`frame_<id>.md`) that lists every value gathered and where it came from.
 
@@ -9,10 +9,9 @@ Every frame, fork, handlebar, stem, seatpost, and saddle is compiled into Go str
 ## What it does
 
 1. **Physical assembly.** A bike is built by walking its parts in order: frame, fork (with sag), headset cup, spacers, stem, handlebar, and seatpost and saddle. The result is each landmark's position, so every readout comes from one placement rather than from separate formulas.
-2. **Fitting to two targets.** The rider's targets are the saddle's **BRP** and the **HandGrip** point, both measured from the bottom bracket. For each frame, size, and fork, the engine finds the best stem, spacers, and saddle position it can. The HandGrip target is defined relative to the saddle, so when a hardware limit holds the saddle off its BRP target, the HandGrip target moves with it. Builds fall into four fit tiers: `fits_all`, `fits_brp`, `fits_grip`, and `fits_neither`.
-3. **0–100 scoring.** Each build gets a score from 9 weighted attributes: three fit attributes, plus ranges such as trail, stem, spacer stack, and saddle rail offset. Fork sag is not scored. Builds are ranked by tier first, then by each tier's own tie-breaks and the score (`internal/scoring`).
-4. **Open fork choice.** Any catalog fork that is compatible with a frame can be tried, in every variant. Each suspension fork sits at its travel class's seated sag: 15% for 100 and 110 mm, 20% for 120 mm, and 25% for 130 mm. `/bike` accepts a `sag=` override. A frame's listed forks come first.
-5. **Charts are checked.** Each frame's published geometry chart is checked against its chart basis fork in `go test`, so a transcription error fails the build instead of reaching the app.
+2. **Physical fit outcomes.** The rider's targets are the saddle's **BRP** and the **HandGrip** point, both measured from the bottom bracket in the dynamic state. For each frame, size, and fork, the engine fits the saddle continuously on its seatpost and rails, then enumerates catalog stems and 1 mm spacer steps (`internal/fit`). The HandGrip target is defined relative to the saddle, so when a hardware limit holds the saddle off its BRP target, the HandGrip target moves with it. Builds classify into `reached`, `hands_out_of_range`, or `rear_limit`, ordered by physical miss, HandGrip oval radius, and hardware tie-breaks.
+3. **Open fork choice.** Any catalog fork that is compatible with a frame can be tried, in every variant. Each suspension fork sits at its travel class's seated sag: 15% for 100 and 110 mm, 20% for 120 mm, and 25% for 130 mm. `/bike` accepts a `sag=` override. A frame's listed forks come first.
+4. **Charts are checked.** Each frame's published geometry chart is checked against its chart basis fork in `go test`, so a transcription error fails the build instead of reaching the app.
 
 ---
 
@@ -26,12 +25,12 @@ make serve                           # build, serve on http://127.0.0.1:8080 and
 
 ### Web (for people)
 
-- `/compare` is the multi-frame comparison matrix: the best configuration of every frame, ranked, with a leveled-geometry table and a collapsible score breakdown. Each row links to `/bike`.
-- `/bike` is the single-bike inspector, where you refine one bike's size, fork, sag, cockpit, bar roll, and rail pitch: the diagram, the fitting readouts, the submitted build's score, and the ranked builds.
+- `/compare` is the multi-frame comparison matrix: the best configuration of every frame, ordered by fit status and physical miss, with a leveled-geometry table. Each row links to `/bike`.
+- `/bike` is the single-bike inspector, where you refine one bike's size, fork, sag, cockpit, and rail pitch: the diagram, the fitting readouts, and the candidate catalog builds.
 
 Requests to `/` redirect to `/compare` and preserve the query string.
 
-Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?top=5&bar_options=all` and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
+Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?top=5&post=setback_25` and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
 
 ### CLI (for agents and scripts)
 

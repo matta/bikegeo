@@ -12,8 +12,8 @@ import (
 
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func mustParseQuery(t *testing.T, raw string) url.Values {
@@ -386,17 +386,21 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			// along a 60° heading and 10 mm across it.
 			brp := row.Build.Placement.Saddle.BRP.Origin()
 			grip := row.Build.Placement.Handlebar.HandGrip.Origin()
-			assertNear(t, "BrpMissXMm", row.Build.Score.BrpMissXMm, c.BrpTarget.X()-brp.X(), 1e-9)
-			assertNear(t, "BrpMissYMm", row.Build.Score.BrpMissYMm, c.BrpTarget.Y()-brp.Y(), 1e-9)
+			brpMiss, hasBrpMiss := row.Build.BRPMiss()
+			if !hasBrpMiss {
+				t.Fatal("compare row missing BRP miss")
+			}
+			assertNear(t, "BrpMissXMm", brpMiss.X(), c.BrpTarget.X()-brp.X(), 1e-9)
+			assertNear(t, "BrpMissYMm", brpMiss.Y(), c.BrpTarget.Y()-brp.Y(), 1e-9)
 			dx := grip.X() - (c.GripTarget.X() + brp.X() - c.BrpTarget.X())
 			dy := grip.Y() - (c.GripTarget.Y() + brp.Y() - c.BrpTarget.Y())
 			sin, cos := math.Sincos(60 * math.Pi / 180)
-			assertNear(t, "GripR", row.Build.Score.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
-			if row.Build.Score.Tier == scoring.FitsAll && row.Build.Score.GripR > 1 {
-				t.Errorf("GripR = %v, want <= 1 for FitsAll", row.Build.Score.GripR)
+			assertNear(t, "GripR", row.Build.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
+			if row.Build.Status == fit.StatusReached && row.Build.GripR > fit.MaxNormalizedRadius+1e-9 {
+				t.Errorf("GripR = %v, want <= 1 for StatusReached", row.Build.GripR)
 			}
-			if row.Build.Score.Tier == scoring.FitsBRP && row.Build.Score.GripR <= 1 {
-				t.Errorf("GripR = %v, want > 1 for FitsBRP", row.Build.Score.GripR)
+			if row.Build.Status == fit.StatusHandsOutOfRange && row.Build.GripR <= fit.MaxNormalizedRadius+1e-9 {
+				t.Errorf("GripR = %v, want > 1 for StatusHandsOutOfRange", row.Build.GripR)
 			}
 
 			// The row is the build /bike ranks first for the same bike.
@@ -413,7 +417,10 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			if got.StemLengthMm != want.StemLengthMm || got.StemAngleDeg != want.StemAngleDeg || got.SpacersMm != want.SpacersMm {
 				t.Errorf("/bike top stem (%v, %v, %v), row (%v, %v, %v)", got.StemLengthMm, got.StemAngleDeg, got.SpacersMm, want.StemLengthMm, want.StemAngleDeg, want.SpacersMm)
 			}
-			assertNear(t, "/bike top total", top.Score.Total, row.Build.Score.Total, 1e-6)
+			if top.Status != row.Build.Status {
+				t.Errorf("/bike top status = %v, row = %v", top.Status, row.Build.Status)
+			}
+			assertNear(t, "/bike top GripR", top.GripR, row.Build.GripR, 1e-6)
 			assertNear(t, "/bike top insertion", got.PostInsertMm, want.PostInsertMm, 1e-6)
 			assertNear(t, "/bike top rail offset", got.RailOffsetMm, want.RailOffsetMm, 1e-6)
 			if tc.extra != nil {
@@ -450,11 +457,11 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 			t.Errorf("duplicate frame %q at row %d", row.FrameID, i)
 		}
 		seen[row.FrameID] = true
-		if i > 0 && scoring.CompareFitRank(result.Rows[i-1].Build.Score, row.Build.Score) > 0 {
-			t.Errorf("rows %d and %d out of rank order: %+v before %+v", i-1, i, result.Rows[i-1].Build.Score, row.Build.Score)
+		if i > 0 && fit.CompareBuilds(result.Rows[i-1].Build, row.Build) > 0 {
+			t.Errorf("rows %d and %d out of rank order: %+v before %+v", i-1, i, result.Rows[i-1].Build, row.Build)
 		}
-		if row.Build.Score.Tier == scoring.FitsAll && row.Build.Score.GripR > 1 {
-			t.Errorf("row %d (%s): FitsAll with GripR = %v", i, row.FrameID, row.Build.Score.GripR)
+		if row.Build.Status == fit.StatusReached && row.Build.GripR > fit.MaxNormalizedRadius+1e-9 {
+			t.Errorf("row %d (%s): StatusReached with GripR = %v", i, row.FrameID, row.Build.GripR)
 		}
 	}
 	for _, f := range frames {
@@ -530,14 +537,22 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Evaluate: %v", err)
 			}
-			if res.Score == nil {
-				t.Fatal("Score is nil")
+			if res.Placement.Settings != row.Build.Placement.Settings {
+				t.Errorf("submitted Placement.Settings = %+v, want %+v", res.Placement.Settings, row.Build.Placement.Settings)
 			}
-			if res.Score.Tier != row.Build.Score.Tier {
-				t.Errorf("Score.Tier = %q, want %q", res.Score.Tier, row.Build.Score.Tier)
+			assertNear(t, "submitted BRP distance", res.Placement.Saddle.BRP.Origin().DistanceTo(row.Build.Placement.Saddle.BRP.Origin()), 0, 1e-9)
+			assertNear(t, "submitted HandGrip distance", res.Placement.Handlebar.HandGrip.Origin().DistanceTo(row.Build.Placement.Handlebar.HandGrip.Origin()), 0, 1e-9)
+			if res.Builds == nil || len(res.Builds.Builds) == 0 {
+				t.Fatal("Builds is empty")
 			}
-			assertNear(t, "Score.Total", res.Score.Total, row.Build.Score.Total, 1e-6)
-			assertNear(t, "Builds[0].Score.Total", res.Builds.Builds[0].Score.Total, row.Build.Score.Total, 1e-6)
+			top := res.Builds.Builds[0]
+			if top.Status != row.Build.Status {
+				t.Errorf("Builds[0].Status = %q, want %q", top.Status, row.Build.Status)
+			}
+			assertNear(t, "Builds[0].GripR", top.GripR, row.Build.GripR, 1e-6)
+			if top.Placement.Settings != row.Build.Placement.Settings {
+				t.Errorf("Builds[0].Settings = %+v, want %+v", top.Placement.Settings, row.Build.Placement.Settings)
+			}
 		})
 	}
 

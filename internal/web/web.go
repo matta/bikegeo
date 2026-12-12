@@ -18,10 +18,10 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 //go:embed templates/bike.html templates/compare.html
@@ -153,7 +153,6 @@ type bikeView struct {
 
 // bikeFittingView is the fitting summary for a submitted build and its targets.
 type bikeFittingView struct {
-	SubmittedScore  *submittedScoreView // nil unless a HandGrip target is set
 	Saddle          *saddleFittingView  // nil unless a BRP target is set
 	Cockpit         *cockpitFittingView // nil unless a HandGrip target is set
 	Builds          *buildRankingView   // nil unless a HandGrip target is set
@@ -161,51 +160,27 @@ type bikeFittingView struct {
 	FittedRailPitch string              // shown when the fitted pitch differs from the submitted pitch
 }
 
-// submittedScoreView is the submitted build's 0–100 score readout.
-type submittedScoreView struct {
-	Scored           bool
-	OffCatalogNote   string
-	Tier             scoring.FitTier
-	TierClass        string
-	TierLabel        string
-	Score            float64
-	ActiveWeight     float64
-	HasBrp           bool
-	GripR            float64
-	BrpMissXMm       float64
-	BrpMissYMm       float64
-	AttributeHeaders []buildAttributeHeader
-	Attributes       []scoring.AttributeScore
-}
-
-type buildAttributeHeader struct {
-	Attribute scoring.AttributeName
-	Label     string
-}
-
-type fitTierLegendItem struct {
-	Tier       scoring.FitTier
+type fitStatusLegendItem struct {
+	Status     fit.Status
 	Class      string
 	Label      string
 	Definition string
 }
 
 type buildRankingView struct {
-	AllForks         bool
-	HasBrp           bool
-	ActiveWeight     float64
-	PartsText        string
-	Evaluated        int
-	AttributeHeaders []buildAttributeHeader
-	TierLegend       []fitTierLegendItem
-	Rows             []scoredBuildView
+	AllForks     bool
+	HasBrp       bool
+	PartsText    string
+	Evaluated    int
+	StatusLegend []fitStatusLegendItem
+	Rows         []candidateBuildView
 }
 
-type scoredBuildView struct {
+type candidateBuildView struct {
 	Rank                    int
-	Tier                    scoring.FitTier
-	TierClass               string
-	TierLabel               string
+	Status                  fit.Status
+	StatusClass             string
+	StatusLabel             string
 	ForkName                string
 	HasBrp                  bool
 	BrpMissXMm              float64
@@ -216,8 +191,6 @@ type scoredBuildView struct {
 	GripMissXMm             float64
 	GripMissYMm             float64
 	GripR                   float64
-	Score                   float64
-	Attributes              []scoring.AttributeScore
 	ApplyURL                string // the candidate build, with the submitted targets kept
 	ApplyAriaLabel          string
 }
@@ -258,57 +231,37 @@ func buildPartsText(allForks bool) string {
 	return "stem and spacer"
 }
 
-// fitTierPresentation returns the CSS class suffix and label of a fit tier.
-func fitTierPresentation(t scoring.FitTier) (class, label string) {
-	switch t {
-	case scoring.FitsAll:
-		return "fits-all", "Fits all"
-	case scoring.FitsBRP:
-		return "fits-brp", "Fits BRP"
-	case scoring.FitsGrip:
-		return "fits-grip", "Fits grip"
-	case scoring.FitsNeither:
-		return "fits-neither", "Fits neither"
+// fitStatusPresentation returns the CSS class suffix and label of a physical fit status.
+func fitStatusPresentation(s fit.Status) (class, label string) {
+	switch s {
+	case fit.StatusReached:
+		return "reached", "Reached"
+	case fit.StatusHandsOutOfRange:
+		return "hands-out-of-range", "Hands out of range"
+	case fit.StatusRearLimit:
+		return "rear-limit", "Rear limit"
 	default:
-		return "fits-neither", string(t)
+		return "rear-limit", string(s)
 	}
 }
 
-// fitTierLegend defines the four fit tiers in rank order.
-func fitTierLegend() []fitTierLegendItem {
-	oval := scoring.DefaultGripOval()
-	grip := fmt.Sprintf("HandGrip inside the ±%.0f × ±%.0f mm oval (R ≤ %.1f)", oval.SemiMinorMm, oval.SemiMajorMm, assembly.FitGateGripNormalizedRadius)
-	gripOut := fmt.Sprintf("HandGrip outside the oval (R > %.1f)", assembly.FitGateGripNormalizedRadius)
-	brp := fmt.Sprintf("saddle BRP within |ΔY| ≤ %.1f mm, |ΔX| ≤ %.1f mm", assembly.FitGateBrpYMm, assembly.FitGateBrpXMm)
-	definitions := map[scoring.FitTier]string{
-		scoring.FitsAll:     grip + " and " + brp + "; ranked by descending score.",
-		scoring.FitsBRP:     "Saddle BRP within |ΔY| ≤ " + fmt.Sprintf("%.1f mm, |ΔX| ≤ %.1f mm", assembly.FitGateBrpYMm, assembly.FitGateBrpXMm) + ", but " + gripOut + "; ranked by closest HandGrip R, then descending score.",
-		scoring.FitsGrip:    grip + ", but misses saddle BRP (or BRP target is unset); ranked by descending score.",
-		scoring.FitsNeither: gripOut + " and misses saddle BRP (or BRP target is unset); ranked by closest HandGrip R, then descending score.",
+// fitStatusLegend defines the three physical fit statuses in order.
+func fitStatusLegend() []fitStatusLegendItem {
+	oval := fit.DefaultGripOval()
+	gripIn := fmt.Sprintf("HandGrip inside the ±%.0f × ±%.0f mm oval (R ≤ %.1f)", oval.SemiMinorMm(), oval.SemiMajorMm(), fit.MaxNormalizedRadius)
+	gripOut := fmt.Sprintf("HandGrip outside the oval (R > %.1f)", fit.MaxNormalizedRadius)
+	definitions := map[fit.Status]string{
+		fit.StatusReached:         "Saddle reaches BRP (or BRP target is off) and " + gripIn + "; ordered by closest Oval R, then fewest spacers and shortest stem.",
+		fit.StatusHandsOutOfRange: "Saddle reaches BRP (or BRP target is off), but " + gripOut + "; ordered by closest Oval R, then fewest spacers and shortest stem.",
+		fit.StatusRearLimit:       "A seatpost insertion or saddle rail stop holds the saddle off BRP (moving the coupled HandGrip target with it); ordered by smallest |ΔY| then |ΔX| BRP miss, then closest Oval R.",
 	}
-	tiers := []scoring.FitTier{scoring.FitsAll, scoring.FitsBRP, scoring.FitsGrip, scoring.FitsNeither}
-	legend := make([]fitTierLegendItem, len(tiers))
-	for i, t := range tiers {
-		class, label := fitTierPresentation(t)
-		legend[i] = fitTierLegendItem{Tier: t, Class: class, Label: label, Definition: definitions[t]}
+	statuses := []fit.Status{fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit}
+	legend := make([]fitStatusLegendItem, len(statuses))
+	for i, s := range statuses {
+		class, label := fitStatusPresentation(s)
+		legend[i] = fitStatusLegendItem{Status: s, Class: class, Label: label, Definition: definitions[s]}
 	}
 	return legend
-}
-
-// buildAttributeHeaders labels the 9 attribute score columns with their weights.
-func buildAttributeHeaders(w scoring.ScoreWeights) []buildAttributeHeader {
-	weight := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
-	return []buildAttributeHeader{
-		{scoring.AttrHandGrip, "Grip (" + weight(w.HandGrip) + ")"},
-		{scoring.AttrSaddleBrpY, "BRP Y (" + weight(w.SaddleBrpY) + ")"},
-		{scoring.AttrSaddleBrpX, "BRP X (" + weight(w.SaddleBrpX) + ")"},
-		{scoring.AttrStem, "Stem (" + weight(w.Stem) + ")"},
-		{scoring.AttrSpacers, "Spacers (" + weight(w.Spacers) + ")"},
-		{scoring.AttrSaddleRailOffset, "Rail (" + weight(w.SaddleRailOffset) + ")"},
-		{scoring.AttrRcWbRatio, "RC/WB (" + weight(w.RcWbRatio) + ")"},
-		{scoring.AttrLeveledBbDrop, "BB drop (" + weight(w.LeveledBbDrop) + ")"},
-		{scoring.AttrTrail, "Trail (" + weight(w.Trail) + ")"},
-	}
 }
 
 func renderBikeTemplate(w http.ResponseWriter, status int, view bikeView) {

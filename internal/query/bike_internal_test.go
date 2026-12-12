@@ -7,11 +7,9 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
-	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
-	"github.com/matta/bikegeo/internal/pose"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // twinForkOptions lists every offered fork twice in a row, so each build has
@@ -24,10 +22,10 @@ func twinForkOptions(forks []BikeForkOption) []BikeForkOption {
 	return out
 }
 
-// referenceForkBuilds places and scores every fork, spacer stack and stem with
-// ScoreBuild, without FitFrontBuilds or the merge, and sorts them by
-// CompareScoredBuilds.
-func referenceForkBuilds(t *testing.T, b Bike, offered []BikeForkOption, target assembly.FitTarget, front scoring.FrontBuildOptions) []scoring.ScoredBuild {
+// referenceForkBuilds places and evaluates every fork, spacer stack, and stem
+// without FitFrontBuilds or InsertRankedBuild, and sorts them by
+// fit.CompareBuilds.
+func referenceForkBuilds(t *testing.T, b Bike, offered []BikeForkOption, target assembly.FitTarget, oval fit.GripOval, front fit.FrontOptions) []fit.Build {
 	t.Helper()
 	build, err := b.Assemble()
 	if err != nil {
@@ -37,8 +35,7 @@ func referenceForkBuilds(t *testing.T, b Bike, offered []BikeForkOption, target 
 	if err != nil {
 		t.Fatal(err)
 	}
-	weights := catalog.DefaultScoreWeights()
-	var out []scoring.ScoredBuild
+	var out []fit.Build
 	for fi, o := range offered {
 		fork, err := o.ForkOption.PhysicalFork(o.SagPct)
 		if err != nil {
@@ -48,19 +45,15 @@ func referenceForkBuilds(t *testing.T, b Bike, offered []BikeForkOption, target 
 		if err != nil {
 			t.Fatal(err)
 		}
-		seated, _, err := b.fitSaddle(fs, build.Saddle(), target.BRP)
+		rearDoF, err := assembly.OpenRearCockpit(fs, b.Post.Part, build.Saddle(), build.Saddle().LevelRailPitchDeg())
 		if err != nil {
 			t.Fatal(err)
 		}
-		// The hand target moves with the placed saddle by the BRP miss.
-		grip := *target.HandGrip
-		var brp *pose.Point
-		if target.BRP != nil {
-			grip = seated.DynamicSaddle().BRP.Origin().Add(target.HandGrip.Sub(*target.BRP))
-			p := *target.BRP
-			brp = &p
+		rear, err := b.openRearSetup(rearDoF, target.BRP)
+		if err != nil {
+			t.Fatal(err)
 		}
-		maxSpacers := seated.Frameset().Steerer().AllowedSpacers().Max()
+		maxSpacers := fs.Steerer().AllowedSpacers().Max()
 		for i := 0; float64(i)*front.SpacerStepMm <= maxSpacers+1e-9; i++ {
 			spacers := min(float64(i)*front.SpacerStepMm, maxSpacers)
 			for _, opt := range front.Stems {
@@ -68,38 +61,28 @@ func referenceForkBuilds(t *testing.T, b Bike, offered []BikeForkOption, target 
 				if err != nil {
 					t.Fatal(err)
 				}
-				built, err := seated.AttachFront(spacers, stem, front.Handlebar)
+				evaluated, err := rear.AttachAndEvaluate(spacers, stem, front.Handlebar, *target.HandGrip, oval)
 				if err != nil {
 					t.Fatal(err)
 				}
-				score, err := scoring.ScoreBuild(built, target, opt.Score, weights)
-				if err != nil {
-					t.Fatal(err)
-				}
-				out = append(out, scoring.ScoredBuild{
-					Placement:     built.Place(bounds.Dynamic),
-					Target:        grip,
-					HasForkOption: true,
-					ForkIndex:     fi,
-					BrpTarget:     brp,
-					Score:         score,
-				})
+				out = append(out, evaluated.WithForkOption(fi))
 			}
 		}
 	}
-	slices.SortFunc(out, scoring.CompareScoredBuilds)
+	slices.SortFunc(out, fit.CompareBuilds)
 	return out
 }
 
-// TestFitAcrossForksMatchesExhaustiveScoring checks that the /bike all-fork
-// ranking returns exactly a prefix of the exhaustive sort, with and without a
-// BRP target, at limits that cut between exact twins.
-func TestFitAcrossForksMatchesExhaustiveScoring(t *testing.T) {
+// TestFitAcrossForksMatchesExhaustiveReference checks that the /bike all-fork
+// evaluation returns a prefix of the exhaustive sort, with and without a BRP
+// target, at limits that cut between exact twins.
+func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 	stems := catalog.StemOptions()
+	oval := fit.DefaultGripOval()
 	for _, tc := range []struct {
 		name   string
 		forks  int // 0 offers every fork
-		stems  []scoring.StemOption
+		stems  []fit.StemOption
 		limits []int
 	}{
 		{"every fork, every stem", 0, stems, []int{1, 2, 3, 4, 5, 6, 7, 9, 25}},
@@ -120,7 +103,7 @@ func TestFitAcrossForksMatchesExhaustiveScoring(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			front := scoring.FrontBuildOptions{
+			front := fit.FrontOptions{
 				StemClampHeightMm: catalog.DefaultStemClampHeightMm,
 				Stems:             tc.stems,
 				SpacerStepMm:      catalog.SpacerStepMm,
@@ -130,9 +113,9 @@ func TestFitAcrossForksMatchesExhaustiveScoring(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			all := referenceForkBuilds(t, b, offered, target, front)
+			all := referenceForkBuilds(t, b, offered, target, oval, front)
 			for _, limit := range tc.limits {
-				got, err := b.fitAcrossForks(installed, offered, build.Saddle(), target, front, catalog.DefaultScoreWeights(), limit)
+				got, err := b.fitAcrossForks(installed, offered, build.Saddle(), target, oval, front, limit)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -155,16 +138,16 @@ func TestFitAcrossForksMatchesExhaustiveScoring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	front := scoring.FrontBuildOptions{StemClampHeightMm: catalog.DefaultStemClampHeightMm, Stems: stems, SpacerStepMm: catalog.SpacerStepMm, Handlebar: b.Bar.Part}
+	front := fit.FrontOptions{StemClampHeightMm: catalog.DefaultStemClampHeightMm, Stems: stems, SpacerStepMm: catalog.SpacerStepMm, Handlebar: b.Bar.Part}
 	for _, limit := range []int{0, -1} {
-		if _, err := b.fitAcrossForks(installed, b.ForkOptions(), build.Saddle(), b.FitTarget(), front, catalog.DefaultScoreWeights(), limit); err == nil {
+		if _, err := b.fitAcrossForks(installed, b.ForkOptions(), build.Saddle(), b.FitTarget(), oval, front, limit); err == nil {
 			t.Errorf("limit %d accepted", limit)
 		}
 	}
 }
 
 // TestFitAcrossForksReportsDynamicForkA2c checks the fork reading of builds
-// ranked by the all-fork path, which places each offered fork itself rather
+// evaluated by the all-fork path, which places each offered fork itself rather
 // than taking the selected bike's fork. Offering one SID at a time keeps the
 // result independent of which catalog forks would otherwise lead the list.
 func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
@@ -177,12 +160,13 @@ func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	front := scoring.FrontBuildOptions{
+	front := fit.FrontOptions{
 		StemClampHeightMm: catalog.DefaultStemClampHeightMm,
 		Stems:             catalog.StemOptions(),
 		SpacerStepMm:      catalog.SpacerStepMm,
 		Handlebar:         b.Bar.Part,
 	}
+	oval := fit.DefaultGripOval()
 	for _, tc := range []struct {
 		forkID  string
 		wantA2c float64
@@ -196,7 +180,7 @@ func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
 		if len(offered) != 1 {
 			t.Fatalf("%s: offered %d times, want 1", tc.forkID, len(offered))
 		}
-		got, err := b.fitAcrossForks(installed, offered, build.Saddle(), b.FitTarget(), front, catalog.DefaultScoreWeights(), RankedBuildLimit)
+		got, err := b.fitAcrossForks(installed, offered, build.Saddle(), b.FitTarget(), oval, front, RankedBuildLimit)
 		if err != nil {
 			t.Fatal(err)
 		}

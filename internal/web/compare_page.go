@@ -1,3 +1,5 @@
+// Multi-frame comparison (/compare) handler and template view construction.
+
 package web
 
 import (
@@ -13,9 +15,9 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 type selectOption struct {
@@ -56,10 +58,9 @@ type compareRowView struct {
 	ForkID               string
 	ForkLabel            string
 	SlidingDropouts      bool
-	Tier                 scoring.FitTier
-	TierClass            string
-	TierLabel            string
-	Score                float64
+	Status               fit.Status
+	StatusClass          string
+	StatusLabel          string
 	GripR                float64
 	GripMissText         string
 	GripFitText          string
@@ -86,7 +87,6 @@ type compareRowView struct {
 	RcWbRatioPct         float64
 	LeveledBbDropMm      float64
 	TrailMm              float64
-	Attributes           []scoring.AttributeScore
 }
 
 type compareSummaryView struct {
@@ -106,9 +106,7 @@ type compareView struct {
 	ErrorMessage           string
 	Form                   compareFormValues
 	Summary                compareSummaryView
-	ActiveWeight           float64
-	TierLegend             []fitTierLegendItem
-	AttributeHeaders       []buildAttributeHeader
+	StatusLegend           []fitStatusLegendItem
 	Rows                   []compareRowView
 	SlidingDropoutsSummary string
 }
@@ -142,11 +140,55 @@ func formatPlacedOffset(missX, missY float64) string {
 	return strings.Join(parts, ", ")
 }
 
-// brpFitNote returns a concise physical explanation for a non-zero BRP miss.
-func brpFitNote(placement assembly.Placement, missX, missY float64) string {
+// formatBrpPlacedOffset formats the placed saddle BRP offset relative to its
+// target. When rearLimited is true and a sub-0.05 mm miss would otherwise round
+// to "On target", it reports "< 0.1 mm" along the non-zero miss direction(s) so
+// a Rear limit row never claims to be on target.
+func formatBrpPlacedOffset(missX, missY float64, rearLimited bool) string {
+	text := formatPlacedOffset(missX, missY)
+	if !rearLimited || text != "On target" {
+		return text
+	}
+	const tol = 1e-9
+	dx := -missX
+	dy := -missY
+	var parts []string
+	if dx > tol {
+		parts = append(parts, "< 0.1 mm fwd")
+	} else if dx < -tol {
+		parts = append(parts, "< 0.1 mm back")
+	}
+	if dy > tol {
+		parts = append(parts, "< 0.1 mm high")
+	} else if dy < -tol {
+		parts = append(parts, "< 0.1 mm low")
+	}
+	if len(parts) == 0 {
+		return "< 0.1 mm off target"
+	}
+	return strings.Join(parts, ", ")
+}
+
+// formatBrpMissVector formats target − placed BRP miss, preserving sub-0.05 mm
+// precision when rearLimited is true and tenths would round both axes to zero.
+func formatBrpMissVector(missX, missY float64, rearLimited bool) string {
+	cx := cleanZero(missX, 0.05)
+	cy := cleanZero(missY, 0.05)
+	if rearLimited && cx == 0 && cy == 0 {
+		if math.Abs(missX) >= 0.005 || math.Abs(missY) >= 0.005 {
+			return fmt.Sprintf("(%+.2f, %+.2f) mm", cleanZero(missX, 0.005), cleanZero(missY, 0.005))
+		}
+		return fmt.Sprintf("(%+.2g, %+.2g) mm", missX, missY)
+	}
+	return fmt.Sprintf("(%+.1f, %+.1f) mm", cx, cy)
+}
+
+// brpFitNote returns a concise physical explanation when a hardware bound holds
+// the saddle off its BRP target.
+func brpFitNote(placement assembly.Placement, missX, missY float64, rearLimited bool) string {
 	dx := cleanZero(-missX, 0.05)
 	dy := cleanZero(-missY, 0.05)
-	if dx == 0 && dy == 0 {
+	if !rearLimited && dx == 0 && dy == 0 {
 		return ""
 	}
 	const tol = 1e-4
@@ -170,7 +212,7 @@ func brpFitNote(placement assembly.Placement, missX, missY float64) string {
 }
 
 // formatRailPosition describes where the saddle sits along its rails relative
-// to the centered ±5 mm scoring band and the hardware travel limits.
+// to a centered ±5 mm band and the hardware travel limits.
 func formatRailPosition(offsetMm, limitMm float64) string {
 	const (
 		tol              = 1e-4
@@ -255,16 +297,17 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			return compareView{}, err
 		}
 
-		sc := row.Build.Score
-		tierClass, tierLabel := fitTierPresentation(sc.Tier)
+		statusClass, statusLabel := fitStatusPresentation(row.Build.Status)
 		sliding := f.MaxChainstayMm > 0
 		if sliding {
 			slidingFrames[f.ID] = f
 		}
-		gripMiss := row.Build.GripMiss()
+		rearLimited := row.Build.Status == fit.StatusRearLimit
+		gripMiss := row.Build.GripMiss
+		brpMiss, _ := row.Build.BRPMiss()
 		gripMissText := fmt.Sprintf("(%+.1f, %+.1f) mm", cleanZero(gripMiss.X(), 0.05), cleanZero(gripMiss.Y(), 0.05))
-		brpMissText := fmt.Sprintf("(%+.1f, %+.1f) mm", cleanZero(sc.BrpMissXMm, 0.05), cleanZero(sc.BrpMissYMm, 0.05))
-		brpNote := brpFitNote(row.Build.Placement, sc.BrpMissXMm, sc.BrpMissYMm)
+		brpMissText := formatBrpMissVector(brpMiss.X(), brpMiss.Y(), rearLimited)
+		brpNote := brpFitNote(row.Build.Placement, brpMiss.X(), brpMiss.Y(), rearLimited)
 		railLimit := row.Build.Placement.Bounds.SaddleRailOffset.Max
 		railOffsetText := fmt.Sprintf("%+.1f mm", cleanZero(settings.RailOffsetMm, 0.05))
 
@@ -278,16 +321,15 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			ForkID:               row.ForkID,
 			ForkLabel:            forkLabel,
 			SlidingDropouts:      sliding,
-			Tier:                 sc.Tier,
-			TierClass:            tierClass,
-			TierLabel:            tierLabel,
-			Score:                sc.Total,
-			GripR:                sc.GripR,
+			Status:               row.Build.Status,
+			StatusClass:          statusClass,
+			StatusLabel:          statusLabel,
+			GripR:                row.Build.GripR,
 			GripMissText:         gripMissText,
 			GripFitText:          formatPlacedOffset(gripMiss.X(), gripMiss.Y()),
-			GripFitTitle:         fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", sc.GripR, gripMissText, gripMiss.Norm()),
+			GripFitTitle:         fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", row.Build.GripR, gripMissText, gripMiss.Norm()),
 			BrpMissText:          brpMissText,
-			BrpFitText:           formatPlacedOffset(sc.BrpMissXMm, sc.BrpMissYMm),
+			BrpFitText:           formatBrpPlacedOffset(brpMiss.X(), brpMiss.Y(), rearLimited),
 			BrpFitNote:           brpNote,
 			BrpFitTitle:          fmt.Sprintf("target − placed %s", brpMissText),
 			StemText:             fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
@@ -308,7 +350,6 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			RcWbRatioPct:         fs.RcWbRatioPct(),
 			LeveledBbDropMm:      fs.LeveledBbDropMm(),
 			TrailMm:              fs.TrailMm(),
-			Attributes:           sc.Attributes,
 		}
 	}
 
@@ -340,7 +381,6 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 
 	defBrp := catalog.DefaultBrpTarget()
 	defGrip := catalog.DefaultGripTarget()
-	weights := catalog.DefaultScoreWeights()
 
 	return compareView{
 		PageTitle:   pageTitle,
@@ -368,9 +408,7 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			BrpTargetText:    fmt.Sprintf("(%s, %s) mm", formatFormFloat(parsed.BrpTarget.X()), formatFormFloat(parsed.BrpTarget.Y())),
 			GripTargetText:   fmt.Sprintf("(%.1f, %.1f) mm", parsed.GripTarget.X(), parsed.GripTarget.Y()),
 		},
-		ActiveWeight:           weights.ActiveTotal(true),
-		TierLegend:             fitTierLegend(),
-		AttributeHeaders:       buildAttributeHeaders(weights),
+		StatusLegend:           fitStatusLegend(),
 		Rows:                   rows,
 		SlidingDropoutsSummary: slidingDropoutsSummary,
 	}, nil

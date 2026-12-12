@@ -18,10 +18,10 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func parseFloatAttr(t *testing.T, sel *goquery.Selection, attr string) float64 {
@@ -59,15 +59,8 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 			if status, _ := brpGroup.Attr("data-target-status"); status != "fail" {
 				t.Errorf("default brp data-target-status = %q, want fail", status)
 			}
-			brpZone := brpGroup.Find(`rect[data-target-zone="brp"]`)
-			if brpZone.Length() != 1 {
-				t.Fatalf("expected rect[data-target-zone='brp']")
-			}
-			if w, _ := brpZone.Attr("width"); w != "20.00" {
-				t.Errorf("brp zone width = %q, want 20.00", w)
-			}
-			if h, _ := brpZone.Attr("height"); h != "4.00" {
-				t.Errorf("brp zone height = %q, want 4.00", h)
+			if brpZone := brpGroup.Find(`[data-target-zone="brp"]`); brpZone.Length() != 0 {
+				t.Errorf("expected no tolerance zone around exact BRP target, got %d", brpZone.Length())
 			}
 			if brpGroup.Find(`line[data-target-miss="brp"]`).Length() != 1 {
 				t.Errorf("expected miss line for default brp target")
@@ -146,11 +139,15 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 		if _, hasDash := grp.Find(fmt.Sprintf(`[data-target-marker=%q] circle`, kind)).Attr("stroke-dasharray"); hasDash {
 			t.Errorf("passing %s marker ring should be solid (no stroke-dasharray)", kind)
 		}
-		// Distinct dash pattern on zone compared to default fail state.
-		passDash, _ := grp.Find(fmt.Sprintf(`[data-target-zone=%q]`, kind)).Attr("stroke-dasharray")
-		failDash, _ := unfittedDoc.Find(fmt.Sprintf(`[data-target-zone=%q]`, kind)).Attr("stroke-dasharray")
-		if passDash == failDash {
-			t.Errorf("%s pass and fail zone stroke-dasharray are identical (%q)", kind, passDash)
+		if kind == "grip" {
+			// Distinct dash pattern on HandGrip oval zone compared to default fail state.
+			passDash, _ := grp.Find(fmt.Sprintf(`[data-target-zone=%q]`, kind)).Attr("stroke-dasharray")
+			failDash, _ := unfittedDoc.Find(fmt.Sprintf(`[data-target-zone=%q]`, kind)).Attr("stroke-dasharray")
+			if passDash == failDash {
+				t.Errorf("%s pass and fail zone stroke-dasharray are identical (%q)", kind, passDash)
+			}
+		} else if grp.Find(`[data-target-zone]`).Length() != 0 {
+			t.Errorf("fitted %s unexpectedly rendered a target zone", kind)
 		}
 		if fittedDoc.Find(fmt.Sprintf(`[data-target-miss=%q]`, kind)).Length() != 0 {
 			t.Errorf("fitted reachable %s should omit coincident miss line", kind)
@@ -192,14 +189,14 @@ func TestDiagramPartialAndClearedTargets(t *testing.T) {
 
 func TestDiagramTargetAwareFraming(t *testing.T) {
 	def := query.DefaultBike()
-	oval := scoring.DefaultGripOval()
+	oval := fit.DefaultGripOval()
 
-	// Seat view contains Target BRP and all 4 gate-box corners.
+	// Seat view contains Target BRP.
 	seatDoc := loadBikeDoc(t, "/bike?view=seat")
 	seatBox := parseViewBoxAttr(t, seatDoc)
 	for _, c := range brpTargetFramingPts(*def.BrpTarget) {
 		if !seatBox.contains(c) {
-			t.Errorf("seat viewBox %+v does not contain BRP gate corner %+v", seatBox, c)
+			t.Errorf("seat viewBox %+v does not contain Target BRP %+v", seatBox, c)
 		}
 	}
 
@@ -216,9 +213,9 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 	if !ok {
 		t.Fatal("default bike has no grip target")
 	}
-	ovalPose := pose.NewPose(gripTarget, oval.MajorAxisHeadingDeg)
-	for _, along := range []float64{-oval.SemiMajorMm, oval.SemiMajorMm} {
-		for _, across := range []float64{-oval.SemiMinorMm, oval.SemiMinorMm} {
+	ovalPose := pose.NewPose(gripTarget, oval.MajorAxisHeadingDeg())
+	for _, along := range []float64{-oval.SemiMajorMm(), oval.SemiMajorMm()} {
+		for _, across := range []float64{-oval.SemiMinorMm(), oval.SemiMinorMm()} {
 			c := toSVG(ovalPose.Advance(along).Turn(90).Advance(across).Origin())
 			if !stemBox.contains(c) {
 				t.Errorf("stem viewBox %+v does not contain Grip oval corner %+v", stemBox, c)

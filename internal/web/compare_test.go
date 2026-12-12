@@ -15,8 +15,8 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // frameSpec names a catalog frame trimmed to one size and one fork; a blank
@@ -83,9 +83,9 @@ func loadCompareDoc(t *testing.T, rawPath string, specs ...frameSpec) (int, *goq
 	return rec.Code, doc
 }
 
-// assertCompareRowShowsBike checks rank's cells in the three compare tables
-// against the bike its inspect link opens, as query evaluates it.
-func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) scoring.BuildScore {
+// assertCompareRowShowsBike checks rank's cells in both compare tables against
+// the bike its inspect link opens, as query evaluates it.
+func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fit.Build {
 	t.Helper()
 	row := doc.Find(fmt.Sprintf(`tr[data-compare-rank="%d"]`, rank))
 	href, ok := row.Find(`a[data-compare-inspect]`).Attr("href")
@@ -101,7 +101,8 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) sc
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
-	score, p := res.Score, res.Placement
+	topBuild := res.Builds.Builds[0].Build
+	p := res.Placement
 	settings, fs := p.Settings, p.Frameset
 
 	// The HandGrip target moves with the saddle's BRP miss.
@@ -120,7 +121,7 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) sc
 	}
 	fork := bike.ForkOption.Fork
 	railText := fmt.Sprintf("%+.1f mm", cleanZero(settings.RailOffsetMm, 0.05))
-	_, tierLabel := fitTierPresentation(score.Tier)
+	_, statusLabel := fitStatusPresentation(topBuild.Status)
 	check := func(sel, want string) {
 		t.Helper()
 		if got := strings.TrimSpace(doc.Find(sel).Text()); got != want {
@@ -134,8 +135,8 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) sc
 		"frame":       bike.Frame.Manufacturer + " " + bike.Frame.Model + sliding,
 		"size":        bike.Size.Name,
 		"fork":        forkCellName(fork.Name, fork.Travel.IsSuspension(), settings.SagPct, fs.EffectiveA2cMm, fs.ForkRakeMm),
-		"tier":        tierLabel,
-		"score":       fmt.Sprintf("%.1f", score.Total),
+		"status":      statusLabel,
+		"oval-r":      fmt.Sprintf("%.2f", topBuild.GripR),
 		"grip-fit":    formatPlacedOffset(gripX, gripY),
 		"stem":        fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
 		"spacers":     fmt.Sprintf("%.0f mm", settings.SpacersMm),
@@ -143,21 +144,22 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) sc
 	} {
 		check(cell(name), want)
 	}
+	rearLimited := topBuild.Status == fit.StatusRearLimit
 	check(cell("rail")+" .fit-primary", formatRailPosition(settings.RailOffsetMm, p.Bounds.SaddleRailOffset.Max))
 	check(cell("rail")+" .fit-note:not(.saddle-rail-warning)", railText)
-	check(cell("brp-fit")+" .fit-primary", formatPlacedOffset(brpX, brpY))
-	check(cell("brp-fit")+" .fit-note", brpFitNote(p, brpX, brpY))
+	check(cell("brp-fit")+" .fit-primary", formatBrpPlacedOffset(brpX, brpY, rearLimited))
+	check(cell("brp-fit")+" .fit-note", brpFitNote(p, brpX, brpY, rearLimited))
 	for name, want := range map[string]string{
-		"grip-fit": fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", score.GripR, missText(gripX, gripY), math.Hypot(gripX, gripY)),
-		"brp-fit":  "target − placed " + missText(brpX, brpY),
+		"grip-fit": fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", topBuild.GripR, missText(gripX, gripY), math.Hypot(gripX, gripY)),
+		"brp-fit":  "target − placed " + formatBrpMissVector(brpX, brpY, rearLimited),
 		"rail":     fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railText, p.Bounds.SaddleRailOffset.Max),
 	} {
 		if got, _ := doc.Find(cell(name)).Attr("title"); got != want {
 			t.Errorf("row %d %s title = %q, want %q", rank, name, got, want)
 		}
 	}
-	if got, _ := row.Find(`[data-fit-tier]`).Attr("data-fit-tier"); got != string(score.Tier) {
-		t.Errorf("row %d tier attr = %q, want %q", rank, got, score.Tier)
+	if got, _ := row.Find(`[data-fit-status]`).Attr("data-fit-status"); got != string(topBuild.Status) {
+		t.Errorf("row %d status attr = %q, want %q", rank, got, topBuild.Status)
 	}
 
 	for name, want := range map[string]string{
@@ -174,18 +176,7 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) sc
 	} {
 		check(fmt.Sprintf(`tr[data-geometry-rank="%d"] [data-geometry-cell="%s"]`, rank, name), want)
 	}
-	breakdown := fmt.Sprintf(`tr[data-breakdown-rank="%d"] `, rank)
-	for name, want := range map[string]string{
-		"oval-r":    fmt.Sprintf("%.2f", score.GripR),
-		"grip-miss": missText(gripX, gripY),
-		"brp-miss":  missText(brpX, brpY),
-	} {
-		check(breakdown+fmt.Sprintf(`[data-breakdown-cell="%s"]`, name), want)
-	}
-	for _, a := range score.Attributes {
-		check(breakdown+fmt.Sprintf(`[data-breakdown-attr="%s"]`, a.Attribute), fmt.Sprintf("%.1f", a.Score))
-	}
-	return *score
+	return topBuild
 }
 
 // TestCompareDefaultPage renders the default comparison over six frames.
@@ -222,21 +213,21 @@ func TestCompareDefaultPage(t *testing.T) {
 	if n := doc.Find(`[data-note="redshift-mixed-state"]`).Length(); n != 0 {
 		t.Errorf("got %d redshift-mixed-state notes, want 0: the default target is already dynamic", n)
 	}
-	if n := doc.Find(`.tier-strip-badges .tier-badge`).Length(); n != 4 {
-		t.Errorf("got %d tier strip badges, want 4", n)
+	if n := doc.Find(`.status-strip-badges .status-badge`).Length(); n != 3 {
+		t.Errorf("got %d status strip badges, want 3", n)
 	}
-	tierDefs := doc.Find(`[data-tier-definitions]`)
-	if tierDefs.Length() != 1 {
-		t.Fatalf("got %d [data-tier-definitions], want 1", tierDefs.Length())
+	statusDefs := doc.Find(`[data-status-definitions]`)
+	if statusDefs.Length() != 1 {
+		t.Fatalf("got %d [data-status-definitions], want 1", statusDefs.Length())
 	}
-	if _, open := tierDefs.Attr("open"); open {
-		t.Error("[data-tier-definitions] should be closed by default")
+	if _, open := statusDefs.Attr("open"); open {
+		t.Error("[data-status-definitions] should be closed by default")
 	}
-	if n := tierDefs.Find(`[data-fit-tier-legend] dt`).Length(); n != 4 {
-		t.Errorf("got %d tier legend items, want 4", n)
+	if n := statusDefs.Find(`[data-fit-status-legend] dt`).Length(); n != 3 {
+		t.Errorf("got %d status legend items, want 3", n)
 	}
-	if _, open := doc.Find(`[data-score-breakdown]`).Attr("open"); open {
-		t.Error("[data-score-breakdown] should be closed by default")
+	if n := doc.Find(`[data-score-breakdown], [data-compare-table="breakdown"]`).Length(); n != 0 {
+		t.Errorf("got %d legacy score breakdown blocks, want 0", n)
 	}
 	if href, _ := doc.Find(`a#preset-defaults`).Attr("href"); href != "/compare" {
 		t.Errorf("a#preset-defaults href = %q, want /compare", href)
@@ -267,34 +258,32 @@ func TestCompareDefaultPage(t *testing.T) {
 		t.Errorf("bar summary %q missing Persuader", barText)
 	}
 
-	for _, tableName := range []string{"fit", "geometry", "breakdown"} {
+	for _, tableName := range []string{"fit", "geometry"} {
 		sel := fmt.Sprintf(`table[data-table="%s"] tbody tr`, tableName)
 		if n := doc.Find(sel).Length(); n != 6 {
 			t.Errorf("%s row count = %d, want 6", sel, n)
 		}
 	}
 
-	// Every row shows, in all three tables, the bike its inspect link opens,
-	// and the rows are in rank order.
-	var above scoring.BuildScore
+	// Every row shows, in both tables, the bike its inspect link opens, and the
+	// rows are in build rank order.
+	var above fit.Build
 	for rank := 1; rank <= len(comparePageFrames); rank++ {
-		score := assertCompareRowShowsBike(t, doc, rank)
-		if rank > 1 && scoring.CompareFitRank(above, score) > 0 {
-			t.Errorf("rows %d and %d out of rank order: %+v before %+v", rank-1, rank, above, score)
+		build := assertCompareRowShowsBike(t, doc, rank)
+		if rank > 1 && fit.CompareBuilds(above, build) > 0 {
+			t.Errorf("rows %d and %d out of rank order: %+v before %+v", rank-1, rank, above, build)
 		}
-		above = score
+		above = build
 	}
 
-	// Each rank names the same frame in all three tables, and every requested
-	// frame appears once.
+	// Each rank names the same frame in both tables, and every requested frame
+	// appears once.
 	var rankedFrames, requestedFrames []string
 	for i, spec := range comparePageFrames {
 		rank := i + 1
 		id, _ := doc.Find(fmt.Sprintf(`tr[data-compare-rank="%d"]`, rank)).Attr("data-frame-id")
-		for _, attr := range []string{"data-geometry-rank", "data-breakdown-rank"} {
-			if got, _ := doc.Find(fmt.Sprintf(`tr[%s="%d"]`, attr, rank)).Attr("data-frame-id"); got != id {
-				t.Errorf("%s %d frame = %q, want %q", attr, rank, got, id)
-			}
+		if got, _ := doc.Find(fmt.Sprintf(`tr[data-geometry-rank="%d"]`, rank)).Attr("data-frame-id"); got != id {
+			t.Errorf("data-geometry-rank %d frame = %q, want %q", rank, got, id)
 		}
 		rankedFrames = append(rankedFrames, id)
 		requestedFrames = append(requestedFrames, spec.frame)
@@ -512,67 +501,55 @@ func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 
 			bikeDoc := loadBikeDoc(t, inspectHref)
 
-			cmpTier, _ := row1.Find(`[data-fit-tier]`).Attr("data-fit-tier")
-			bikeTier, _ := bikeDoc.Find(`[data-submitted-tier]`).Attr("data-submitted-tier")
-			if bikeTier != cmpTier {
-				t.Errorf("submitted tier = %q, want %q", bikeTier, cmpTier)
+			// Submitted placement on /bike matches the winning build's settings from
+			// the inspect URL, not just the recomputed candidate builds table.
+			inspectURL, err := url.Parse(inspectHref)
+			if err != nil {
+				t.Fatalf("parse inspectHref %q: %v", inspectHref, err)
 			}
-			bd1 := cmpDoc.Find(`tr[data-breakdown-rank="1"]`)
-			if got, want := strings.TrimSpace(bikeDoc.Find(`[data-metric="submitted-score"]`).Text()), strings.TrimSpace(row1.Find(`[data-compare-cell="score"]`).Text()); got != want {
-				t.Errorf("submitted-score = %q, want %q", got, want)
-			}
-			for _, pair := range []struct {
-				bikeMetric string
-				bdCell     string
-			}{
-				{"submitted-oval-r", "oval-r"},
-				{"submitted-brp-miss", "brp-miss"},
+			inspectBike := mustBike(t, inspectURL.RawQuery)
+			inspectPlacement := mustPlace(t, inspectBike)
+			for inputSelector, wantVal := range map[string]float64{
+				`input[name="post_insert"]`: inspectPlacement.Settings.PostInsertMm,
+				`input[name="rail_offset"]`: inspectPlacement.Settings.RailOffsetMm,
+				`input[name="rail_pitch"]`:  float64(inspectPlacement.Settings.RailPitchDeg),
+				`input[name="stem_length"]`: inspectPlacement.Settings.StemLengthMm,
+				`input[name="stem_angle"]`:  float64(inspectPlacement.Settings.StemAngleDeg),
+				`input[name="spacers"]`:     inspectPlacement.Settings.SpacersMm,
 			} {
-				got := strings.TrimSpace(bikeDoc.Find(fmt.Sprintf(`[data-metric="%s"]`, pair.bikeMetric)).Text())
-				want := strings.TrimSpace(bd1.Find(fmt.Sprintf(`[data-breakdown-cell="%s"]`, pair.bdCell)).Text())
-				if got != want {
-					t.Errorf("%s = %q, want %q", pair.bikeMetric, got, want)
+				rawVal, _ := bikeDoc.Find(inputSelector).Attr("value")
+				gotVal, parseErr := strconv.ParseFloat(rawVal, 64)
+				if parseErr != nil || !near(gotVal, wantVal, 1e-6) {
+					t.Errorf("inspected %s value = %q, want %v", inputSelector, rawVal, wantVal)
 				}
 			}
 
-			// All 9 attribute scores match breakdown row #1.
-			if bikeDoc.Find(`[data-submitted-attr]`).Length() != 9 {
-				t.Errorf("bike submitted attrs = %d, want 9", bikeDoc.Find(`[data-submitted-attr]`).Length())
-			}
-			bd1.Find(`[data-breakdown-attr]`).Each(func(_ int, s *goquery.Selection) {
-				attr, _ := s.Attr("data-breakdown-attr")
-				want := strings.TrimSpace(s.Text())
-				got := strings.TrimSpace(bikeDoc.Find(fmt.Sprintf(`[data-submitted-attr="%s"]`, attr)).Text())
-				if got != want {
-					t.Errorf("attr %s = %q, want %q", attr, got, want)
+			cmpStatus, _ := row1.Find(`[data-fit-status]`).Attr("data-fit-status")
+			cmpOvalR := strings.TrimSpace(row1.Find(`[data-compare-cell="oval-r"]`).Text())
+			if cmpStatus == string(fit.StatusReached) {
+				for _, targetKind := range []string{"brp", "grip"} {
+					if st, _ := bikeDoc.Find(fmt.Sprintf(`[data-target=%q]`, targetKind)).Attr("data-target-status"); st != "pass" {
+						t.Errorf("inspected reached row [data-target=%q] status = %q, want pass", targetKind, st)
+					}
 				}
-			})
+			}
 
-			// Ranked builds row #1 on /bike also matches /compare row #1.
+			// Candidate builds row #1 on /bike matches /compare row #1.
 			build1 := bikeDoc.Find(`tr[data-build-rank="1"]`)
 			if build1.Length() != 1 {
 				t.Fatalf("missing tr[data-build-rank=1] on /bike")
 			}
-			if got, _ := build1.Find(`[data-fit-tier]`).Attr("data-fit-tier"); got != cmpTier {
-				t.Errorf("build #1 tier = %q, want %q", got, cmpTier)
+			if got, _ := build1.Find(`[data-fit-status]`).Attr("data-fit-status"); got != cmpStatus {
+				t.Errorf("build #1 status = %q, want %q", got, cmpStatus)
 			}
-			if got := strings.TrimSpace(build1.Find(`[data-build-cell="score"]`).Text()); got != strings.TrimSpace(row1.Find(`[data-compare-cell="score"]`).Text()) {
-				t.Errorf("build #1 score = %q, want %q", got, row1.Find(`[data-compare-cell="score"]`).Text())
+			if got := strings.TrimSpace(build1.Find(`[data-build-cell="oval-r"]`).Text()); got != cmpOvalR {
+				t.Errorf("build #1 oval-r = %q, want %q", got, cmpOvalR)
 			}
 			if got := strings.TrimSpace(build1.Find(`[data-build-cell="stem"]`).Text()); got != strings.TrimSpace(row1.Find(`[data-compare-cell="stem"]`).Text()) {
 				t.Errorf("build #1 stem = %q, want %q", got, row1.Find(`[data-compare-cell="stem"]`).Text())
 			}
 			if got := strings.TrimSpace(build1.Find(`[data-build-cell="spacers"]`).Text()); got != strings.TrimSpace(row1.Find(`[data-compare-cell="spacers"]`).Text()) {
 				t.Errorf("build #1 spacers = %q, want %q", got, row1.Find(`[data-compare-cell="spacers"]`).Text())
-			}
-			if strings.Contains(raw, "bar_options=all") {
-				parsedInspect, _ := url.Parse(inspectHref)
-				if got := parsedInspect.Query().Get("bar_options"); got != "all" {
-					t.Errorf("inspect bar_options = %q, want all", got)
-				}
-				if got := strings.TrimSpace(build1.Find(`[data-build-cell="bar"]`).Text()); got != strings.TrimSpace(row1.Find(`[data-compare-cell="bar"]`).Text()) {
-					t.Errorf("build #1 bar = %q, want %q", got, row1.Find(`[data-compare-cell="bar"]`).Text())
-				}
 			}
 		})
 	}
@@ -681,15 +658,17 @@ func TestBrpFitNote(t *testing.T) {
 		railOffset   float64
 		insertion    float64
 		missX, missY float64
+		rearLimited  bool
 		want         string
 	}{
-		{"on target", 0, 165, 0, 0, ""},
-		{"sub-threshold noise", 15, 165, -0.02, 0.01, ""},
-		{"rail maxed back", 15, 165, -5.3, 0, "rail maxed back"},
-		{"rail maxed fwd", -15, 165, 5.3, 0, "rail maxed fwd"},
-		{"post maxed out", 3, 100, 0, 6.0, "post maxed out"},
-		{"post bottomed out", 3, 250, 0, -4.0, "post bottomed out"},
-		{"rail and post combined", 15, 100, -4.0, 6.0, "rail maxed back, post maxed out"},
+		{"on target", 0, 165, 0, 0, false, ""},
+		{"sub-threshold noise when not limited", 15, 165, -0.02, 0.01, false, ""},
+		{"sub-threshold miss when rear limited", 15, 165, -0.03, 0, true, "rail maxed back"},
+		{"rail maxed back", 15, 165, -5.3, 0, true, "rail maxed back"},
+		{"rail maxed fwd", -15, 165, 5.3, 0, true, "rail maxed fwd"},
+		{"post maxed out", 3, 100, 0, 6.0, true, "post maxed out"},
+		{"post bottomed out", 3, 250, 0, -4.0, true, "post bottomed out"},
+		{"rail and post combined", 15, 100, -4.0, 6.0, true, "rail maxed back, post maxed out"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			placement := assembly.Placement{
@@ -698,11 +677,39 @@ func TestBrpFitNote(t *testing.T) {
 					SaddleRailOffset:  bounds.BoundStatus{Value: tc.railOffset, Min: -15, Max: 15},
 				},
 			}
-			got := brpFitNote(placement, tc.missX, tc.missY)
+			got := brpFitNote(placement, tc.missX, tc.missY, tc.rearLimited)
 			if got != tc.want {
 				t.Errorf("brpFitNote = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
+	spec := frameSpec{"otso-fenrir-stainless", "L", "lithic_carbon_mountain-495x44"}
+	// Place the saddle at its rearward rail stop (+10 mm on setback_0) and set the
+	// BRP target 0.03 mm further rearward at the exact same height.
+	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&post=setback_0&post_insert=180&rail_offset=10&rail_pitch=5"))
+	stopBrp := atStop.Saddle.BRP.Origin()
+	targetQuery := fmt.Sprintf("post=setback_0&brp_x=%.6f&brp_y=%.6f", stopBrp.X()-0.03, stopBrp.Y())
+
+	status, doc := loadCompareDoc(t, "/compare?"+targetQuery, spec)
+	if status != http.StatusOK {
+		t.Fatalf("GET /compare status = %d, want 200", status)
+	}
+	row := doc.Find(`tr[data-compare-rank="1"]`)
+	if got, _ := row.Find(`[data-fit-status]`).Attr("data-fit-status"); got != string(fit.StatusRearLimit) {
+		t.Fatalf("status = %q, want %q", got, fit.StatusRearLimit)
+	}
+	brpCell := row.Find(`[data-compare-cell="brp-fit"]`)
+	if got := strings.TrimSpace(brpCell.Find(`.fit-primary`).Text()); got != "< 0.1 mm fwd" {
+		t.Errorf("brp-fit primary = %q, want %q", got, "< 0.1 mm fwd")
+	}
+	if got := strings.TrimSpace(brpCell.Find(`.fit-note`).Text()); got != "rail maxed back" {
+		t.Errorf("brp-fit note = %q, want %q", got, "rail maxed back")
+	}
+	if title, _ := brpCell.Attr("title"); !strings.Contains(title, "-0.03") {
+		t.Errorf("brp-fit title = %q, want sub-tenth miss -0.03", title)
 	}
 }
 
@@ -745,7 +752,7 @@ func TestCompareBinaryHavokRailLimitCouplesGrip(t *testing.T) {
 	if got, want := strings.TrimSpace(grip.Text()), formatPlacedOffset(missX, missY); got != want {
 		t.Errorf("grip-fit = %q, want %q", got, want)
 	}
-	want := fmt.Sprintf("Oval R %.2f · target − placed (%+.1f, %+.1f) mm (%.1f mm)", res.Score.GripR, missX, missY, math.Hypot(missX, missY))
+	want := fmt.Sprintf("Oval R %.2f · target − placed (%+.1f, %+.1f) mm (%.1f mm)", res.Builds.Builds[0].GripR, missX, missY, math.Hypot(missX, missY))
 	if got, _ := grip.Attr("title"); got != want {
 		t.Errorf("grip-fit title = %q, want %q", got, want)
 	}

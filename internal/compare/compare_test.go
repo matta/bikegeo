@@ -10,9 +10,8 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
-	"github.com/matta/bikegeo/internal/pose"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func mustFrame(dims parts.FrameDimensions) parts.Frame {
@@ -95,18 +94,18 @@ func fixtureFrames() []compare.Frame {
 	}
 }
 
-func fixtureStems() []scoring.StemOption {
-	return []scoring.StemOption{
-		{LengthMm: 60, AngleDeg: 0, Score: 95.5},
-		{LengthMm: 70, AngleDeg: -6, Score: 100.0},
-		{LengthMm: 70, AngleDeg: 0, Score: 100.0},
-		{LengthMm: 70, AngleDeg: 6, Score: 100.0},
-		{LengthMm: 90, AngleDeg: -17, Score: 62.0},
-		{LengthMm: 110, AngleDeg: -17, Score: 36.25},
-		{LengthMm: 120, AngleDeg: -30, Score: 0.0},
-		{LengthMm: 120, AngleDeg: -20, Score: 0.0},
-		{LengthMm: 120, AngleDeg: -17, Score: 24.0},
-		{LengthMm: 120, AngleDeg: -10, Score: 34.5},
+func fixtureStems() []fit.StemOption {
+	return []fit.StemOption{
+		{LengthMm: 60, AngleDeg: 0},
+		{LengthMm: 70, AngleDeg: -6},
+		{LengthMm: 70, AngleDeg: 0},
+		{LengthMm: 70, AngleDeg: 6},
+		{LengthMm: 90, AngleDeg: -17},
+		{LengthMm: 110, AngleDeg: -17},
+		{LengthMm: 120, AngleDeg: -30},
+		{LengthMm: 120, AngleDeg: -20},
+		{LengthMm: 120, AngleDeg: -17},
+		{LengthMm: 120, AngleDeg: -10},
 	}
 }
 
@@ -154,26 +153,9 @@ func fixtureRequest() compare.Request {
 		SpacerStepMm:      5,
 		Handlebar:         persuaderBar(),
 		Target:            assembly.FitTarget{BRP: &brp, HandGrip: &grip},
-		Weights: scoring.ScoreWeights{
-			HandGrip: 6, SaddleBrpY: 6, SaddleBrpX: 4, Stem: 5,
-			Spacers: 2, SaddleRailOffset: 2, RcWbRatio: 2, LeveledBbDrop: 1, Trail: 1,
-		},
-		TopPerFrame: 0,
-		Top:         0,
+		TopPerFrame:       0,
+		Top:               0,
 	}
-}
-
-type wantRow struct {
-	frameID    string
-	size       string
-	forkID     string
-	sagPct     float64
-	tier       scoring.FitTier
-	total      float64
-	gripR      float64
-	stemLength float64
-	stemAngle  pose.Deg
-	spacers    float64
 }
 
 const (
@@ -201,31 +183,6 @@ func assertNear(t *testing.T, label string, got, want, tol float64) {
 	}
 }
 
-func assertRows(t *testing.T, got []compare.Row, want []wantRow) {
-	t.Helper()
-	if len(got) != len(want) {
-		t.Fatalf("len(Rows) = %d, want %d", len(got), len(want))
-	}
-	for i := range want {
-		g := got[i]
-		w := want[i]
-		if g.FrameID != w.frameID || g.Size != w.size || g.ForkID != w.forkID || g.SagPct != w.sagPct {
-			t.Fatalf("row %d identity = (%q, %q, %q, %v), want (%q, %q, %q, %v)",
-				i, g.FrameID, g.Size, g.ForkID, g.SagPct, w.frameID, w.size, w.forkID, w.sagPct)
-		}
-		if g.Build.Score.Tier != w.tier {
-			t.Fatalf("row %d tier = %v, want %v", i, g.Build.Score.Tier, w.tier)
-		}
-		assertNear(t, "Total", g.Build.Score.Total, w.total, 1e-6)
-		assertNear(t, "GripR", g.Build.Score.GripR, w.gripR, 1e-6)
-		stem := g.Build.Placement.Settings
-		if stem.StemLengthMm != w.stemLength || stem.StemAngleDeg != w.stemAngle || stem.SpacersMm != w.spacers {
-			t.Fatalf("row %d stem = (%v mm, %v°, %v mm spacers), want (%v mm, %v°, %v mm spacers)",
-				i, stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm, w.stemLength, w.stemAngle, w.spacers)
-		}
-	}
-}
-
 func TestRankFullFixture(t *testing.T) {
 	ranking, err := compare.Rank(fixtureRequest())
 	if err != nil {
@@ -237,33 +194,76 @@ func TestRankFullFixture(t *testing.T) {
 	if ranking.Evaluated != 980 {
 		t.Fatalf("Evaluated = %d, want 980", ranking.Evaluated)
 	}
+	if len(ranking.Rows) != 14 {
+		t.Fatalf("len(Rows) = %d, want 14", len(ranking.Rows))
+	}
 	for i, row := range ranking.Rows {
 		if row.Evaluated != 70 {
 			t.Fatalf("row %d Evaluated = %d, want 70", i, row.Evaluated)
 		}
+		// At BRP (-219, 713.1) with the 12 mm setback post, every row in this
+		// fixture hits a rear saddle bound, so every row is StatusRearLimit and
+		// rows are ordered monotonically by fit.CompareBuilds.
+		if row.Build.Status != fit.StatusRearLimit {
+			t.Fatalf("row %d (%s %s %s) Status = %v, want %v", i, row.FrameID, row.Size, row.ForkID, row.Build.Status, fit.StatusRearLimit)
+		}
+		if len(row.Build.RearLimitedBy) == 0 {
+			t.Fatalf("row %d RearLimitedBy empty on StatusRearLimit", i)
+		}
+		if i > 0 && fit.CompareBuilds(ranking.Rows[i-1].Build, row.Build) > 0 {
+			t.Fatalf("rows %d and %d out of build order", i-1, i)
+		}
 	}
-	assertNear(t, "row 1 RailOffsetMm", ranking.Rows[0].Build.Placement.Settings.RailOffsetMm, 15, 1e-9)
-	if len(ranking.Rows) != 14 {
-		t.Fatalf("len(Rows) = %d, want 14", len(ranking.Rows))
+	assertNear(t, "row 0 RailOffsetMm", ranking.Rows[0].Build.Placement.Settings.RailOffsetMm, 15, 1e-9)
+	// Smaller fork rake (44 mm vs 51 mm) and Krampus L's shorter head tube / lower
+	// stack pitch the frame furthest rearward under the 534 mm Fox 34, minimizing
+	// rearward BRP X miss while keeping BRP Y exact.
+	if ranking.Rows[0].FrameID != krampusFrameID || ranking.Rows[0].Size != "L" || ranking.Rows[0].ForkID != foxForkID {
+		t.Fatalf("row 0 = %s %s %s, want %s L %s", ranking.Rows[0].FrameID, ranking.Rows[0].Size, ranking.Rows[0].ForkID, krampusFrameID, foxForkID)
 	}
-	checkRow := func(idx int, frameID, size, forkID string, sagPct float64, tier scoring.FitTier, total, gripR, stemLen float64, stemAng pose.Deg, spacers float64) {
-		t.Helper()
-		assertRows(t, []compare.Row{ranking.Rows[idx]}, []wantRow{
-			{frameID, size, forkID, sagPct, tier, total, gripR, stemLen, stemAng, spacers},
-		})
+}
+
+func TestRankAllThreeStatusesOrderCorrectly(t *testing.T) {
+	// Choose a BRP target (-205, 713.1) reachable on Krampus L and XL (73° STA)
+	// while still rearward of Fenrir's steeper 75.25° seat tube rail stop, and
+	// a forward HandGrip target (505, 726) reachable on Krampus XL's 470 mm
+	// reach but beyond Krampus L's 448 mm reach with the offered stems.
+	req := fixtureRequest()
+	brp := dynPt(-205, 713.1)
+	grip := dynPt(505, 726)
+	req.Target = assembly.FitTarget{BRP: &brp, HandGrip: &grip}
+
+	ranking, err := compare.Rank(req)
+	if err != nil {
+		t.Fatalf("Rank: %v", err)
 	}
-	// Every row's saddle stops short of its BRP target (a rail or insertion
-	// limit), so each row's HandGrip target moves with it: by 1.6 to 3.5 mm
-	// for the Krampus fork-travel rows, and by 18 to 43 mm for the rest, which
-	// pushes the Fenrir rows' targets beyond the longest stem.
-	checkRow(0, krampusFrameID, "XL", foxForkID, 20, scoring.FitsAll, 78.760029809, 0.305328, 110, -17, 5)
-	checkRow(1, krampusFrameID, "XL", foxFork51ID, 20, scoring.FitsAll, 76.822373283, 0.368544, 110, -17, 10)
-	checkRow(2, krampusFrameID, "L", foxForkID, 20, scoring.FitsBRP, 73.595725383, 1.113609, 120, -17, 5)
-	checkRow(3, krampusFrameID, "L", foxFork51ID, 20, scoring.FitsBRP, 71.716604391, 1.143110, 120, -17, 5)
-	checkRow(4, krampusFrameID, "XL", krampusForkID, 0, scoring.FitsGrip, 67.739405091, 0.153519, 120, -10, 10)
-	checkRow(7, fenrirFrameID, "XL", sidForkID, 15, scoring.FitsNeither, 41.379310345, 4.455132, 120, -30, 0)
-	checkRow(11, fenrirFrameID, "L", sidForkID, 15, scoring.FitsNeither, 41.379310345, 5.099970, 120, -30, 0)
-	checkRow(13, fenrirFrameID, "L", lithicForkID, 0, scoring.FitsNeither, 41.327991204, 5.119862, 120, -30, 0)
+
+	seen := make(map[fit.Status]bool)
+	for i, row := range ranking.Rows {
+		seen[row.Build.Status] = true
+		if i > 0 && fit.CompareBuilds(ranking.Rows[i-1].Build, row.Build) > 0 {
+			t.Fatalf("row %d (%v) ranked behind row %d (%v)", i, row.Build.Status, i-1, ranking.Rows[i-1].Build.Status)
+		}
+		switch row.Build.Status {
+		case fit.StatusReached:
+			if row.Build.GripR > fit.MaxNormalizedRadius+1e-9 || len(row.Build.RearLimitedBy) != 0 {
+				t.Errorf("row %d StatusReached has GripR=%v RearLimitedBy=%v", i, row.Build.GripR, row.Build.RearLimitedBy)
+			}
+		case fit.StatusHandsOutOfRange:
+			if row.Build.GripR <= fit.MaxNormalizedRadius+1e-9 || len(row.Build.RearLimitedBy) != 0 {
+				t.Errorf("row %d StatusHandsOutOfRange has GripR=%v RearLimitedBy=%v", i, row.Build.GripR, row.Build.RearLimitedBy)
+			}
+		case fit.StatusRearLimit:
+			if len(row.Build.RearLimitedBy) == 0 {
+				t.Errorf("row %d StatusRearLimit has empty RearLimitedBy", i)
+			}
+		}
+	}
+	for _, wantStatus := range []fit.Status{fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit} {
+		if !seen[wantStatus] {
+			t.Errorf("fixture did not exercise status %q (seen: %v)", wantStatus, seen)
+		}
+	}
 }
 
 func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
@@ -277,12 +277,13 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 	for _, f := range req.Frames {
 		frameByID[f.ID] = f
 	}
-	frontOpts := scoring.FrontBuildOptions{
+	frontOpts := fit.FrontOptions{
 		StemClampHeightMm: req.StemClampHeightMm,
 		Stems:             req.Stems,
 		SpacerStepMm:      req.SpacerStepMm,
 		Handlebar:         req.Handlebar,
 	}
+	oval := fit.DefaultGripOval()
 
 	for i, row := range ranking.Rows {
 		f := frameByID[row.FrameID]
@@ -309,15 +310,15 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("row %d MateFrameset: %v", i, err)
 		}
-		rear, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.DynamicRailPitch)
+		rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.DynamicRailPitch)
 		if err != nil {
 			t.Fatalf("row %d OpenRearCockpit: %v", i, err)
 		}
-		seated, _, err := rear.FitToBRP(*req.Target.BRP)
+		rear, err := fit.FitRear(rearDoF, *req.Target.BRP)
 		if err != nil {
-			t.Fatalf("row %d FitToBRP: %v", i, err)
+			t.Fatalf("row %d FitRear: %v", i, err)
 		}
-		want, err := scoring.FitFrontBuilds(seated, req.Target, frontOpts, req.Weights, 1)
+		want, err := fit.FitFrontBuilds(rear, *req.Target.HandGrip, oval, frontOpts, 1)
 		if err != nil {
 			t.Fatalf("row %d FitFrontBuilds: %v", i, err)
 		}
@@ -455,8 +456,6 @@ func TestRankRejectsInvalidForkLowerCups(t *testing.T) {
 	}
 }
 
-// TestRankUsesForkLowerCup checks that a straight fork with ZS44 and a tapered
-// fork with EC44 each place with their own cup on one 44 mm frame.
 func TestRankUsesForkOwnSag(t *testing.T) {
 	req := fixtureRequest()
 	req.Frames = req.Frames[:1]

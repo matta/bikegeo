@@ -23,18 +23,15 @@
       --error: #cf222e;
       --error-text: #82071e;
       --error-bg: #ffebe9;
-      --tier-all-bg: #dafbe1;
-      --tier-all-text: #116329;
-      --tier-all-border: #82e596;
-      --tier-brp-bg: #ddf4ff;
-      --tier-brp-text: #0550ae;
-      --tier-brp-border: #80ccff;
-      --tier-grip-bg: #fff8c5;
-      --tier-grip-text: #7d4e00;
-      --tier-grip-border: #eac54f;
-      --tier-neither-bg: #ffebe9;
-      --tier-neither-text: #82071e;
-      --tier-neither-border: #ffaba8;
+      --status-reached-bg: #dafbe1;
+      --status-reached-text: #116329;
+      --status-reached-border: #82e596;
+      --status-hands-bg: #fff8c5;
+      --status-hands-text: #7d4e00;
+      --status-hands-border: #eac54f;
+      --status-rear-limit-bg: #ffebe9;
+      --status-rear-limit-text: #82071e;
+      --status-rear-limit-border: #ffaba8;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --radius-sm: 6px;
@@ -404,40 +401,40 @@
       text-decoration: underline;
     }
 
-    /* Tier strip & disclosure */
-    .tier-strip {
+    /* Status strip & disclosure */
+    .status-strip {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-md);
       padding: 0.45rem 0.85rem;
     }
-    .tier-strip-bar {
+    .status-strip-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 0.4rem 0.75rem;
     }
-    .tier-strip-label {
+    .status-strip-label {
       font-size: 0.74rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--muted);
     }
-    .tier-strip-badges {
+    .status-strip-badges {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 0.35rem;
     }
-    .tier-disclosure {
+    .status-disclosure {
       margin-inline-start: auto;
     }
-    .tier-disclosure[open] {
+    .status-disclosure[open] {
       flex-basis: 100%;
       margin-inline-start: 0;
     }
-    .tier-disclosure summary {
+    .status-disclosure summary {
       font-size: 0.8rem;
       padding: 0.15rem 0;
       margin-block-end: 0;
@@ -449,7 +446,7 @@
       border-radius: var(--radius-sm);
       padding: 0.55rem 0.75rem;
     }
-    .tier-legend {
+    .status-legend {
       display: grid;
       grid-template-columns: auto 1fr;
       gap: 0.3rem 0.7rem;
@@ -458,11 +455,11 @@
       color: var(--muted);
       align-items: baseline;
     }
-    .tier-legend dt,
-    .tier-legend dd {
+    .status-legend dt,
+    .status-legend dd {
       margin: 0;
     }
-    .tier-badge {
+    .status-badge {
       display: inline-block;
       padding: 0.1rem 0.48rem;
       border-radius: var(--radius-pill);
@@ -471,25 +468,20 @@
       font-weight: 600;
       white-space: nowrap;
     }
-    .tier-fits-all {
-      background: var(--tier-all-bg);
-      color: var(--tier-all-text);
-      border-color: var(--tier-all-border);
+    .status-reached {
+      background: var(--status-reached-bg);
+      color: var(--status-reached-text);
+      border-color: var(--status-reached-border);
     }
-    .tier-fits-brp {
-      background: var(--tier-brp-bg);
-      color: var(--tier-brp-text);
-      border-color: var(--tier-brp-border);
+    .status-hands-out-of-range {
+      background: var(--status-hands-bg);
+      color: var(--status-hands-text);
+      border-color: var(--status-hands-border);
     }
-    .tier-fits-grip {
-      background: var(--tier-grip-bg);
-      color: var(--tier-grip-text);
-      border-color: var(--tier-grip-border);
-    }
-    .tier-fits-neither {
-      background: var(--tier-neither-bg);
-      color: var(--tier-neither-text);
-      border-color: var(--tier-neither-border);
+    .status-rear-limit {
+      background: var(--status-rear-limit-bg);
+      color: var(--status-rear-limit-text);
+      border-color: var(--status-rear-limit-border);
     }
 
     /* Data-first result panels */
@@ -575,9 +567,6 @@
       font-family: var(--font-mono);
       font-size: 0.8rem;
     }
-    table.data-table td.score-cell {
-      font-weight: 700;
-    }
     .fit-cell[title] {
       cursor: help;
     }
@@ -638,10 +627,6 @@
     .disclosure .table-scroll {
       margin-block-start: 0.45rem;
     }
-    .panel[data-compare-table="breakdown"] .disclosure summary {
-      margin-block-start: 0.25rem;
-      font-size: 0.84rem;
-    }
     @media (prefers-reduced-motion: no-preference) {
       .disclosure summary::before {
         transition: rotate 0.2s ease;
@@ -679,7 +664,7 @@
       .limits-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      .tier-disclosure {
+      .status-disclosure {
         margin-inline-start: 0;
       }
     }
@@ -707,11 +692,11 @@
       .limits-grid {
         grid-template-columns: minmax(0, 1fr);
       }
-      .tier-legend {
+      .status-legend {
         grid-template-columns: minmax(0, 1fr);
         gap: 0.2rem;
       }
-      .tier-legend dt {
+      .status-legend dt {
         margin-block-start: 0.3rem;
       }
     }
@@ -842,18 +827,18 @@
       </form>
 
       {{if .HasResults}}
-      <section class="tier-strip" aria-label="Fit tiers">
-        <div class="tier-strip-bar">
-          <span class="tier-strip-label">Fit tiers</span>
-          <div class="tier-strip-badges">
-            {{range .TierLegend}}<span class="tier-badge tier-{{.Class}}">{{.Label}}</span>{{end}}
+      <section class="status-strip" aria-label="Fit status">
+        <div class="status-strip-bar">
+          <span class="status-strip-label">Fit status</span>
+          <div class="status-strip-badges">
+            {{range .StatusLegend}}<span class="status-badge status-{{.Class}}">{{.Label}}</span>{{end}}
           </div>
-          <details class="disclosure tier-disclosure" data-tier-definitions>
-            <summary>Show tier definitions</summary>
+          <details class="disclosure status-disclosure" data-status-definitions>
+            <summary>Show status definitions</summary>
             <div class="legend-box">
-              <dl class="tier-legend" data-fit-tier-legend>
-                {{range .TierLegend}}
-                <dt><span class="tier-badge tier-{{.Class}}">{{.Label}}</span></dt>
+              <dl class="status-legend" data-fit-status-legend>
+                {{range .StatusLegend}}
+                <dt><span class="status-badge status-{{.Class}}">{{.Label}}</span></dt>
                 <dd>{{.Definition}}</dd>
                 {{end}}
               </dl>
@@ -865,11 +850,11 @@
       <section class="panel" data-compare-table="fit" aria-labelledby="fit-heading">
         <div class="panel-header">
           <h2 id="fit-heading">Fit &amp; Winning Build</h2>
-          <p class="panel-subtitle">Ranked by fit tier (Fits all → Fits BRP → Fits grip → Fits neither), then weighted 0–100 score. Grip fit and BRP fit show placed position relative to target (hover for Oval R and raw misses).</p>
+          <p class="panel-subtitle">Ordered by fit status (Reached → Hands out of range → Rear limit), BRP miss, Oval R, and cockpit tie-breaks. Grip fit and BRP fit show placed position relative to target (hover for raw misses).</p>
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="fit-heading">
           <table class="data-table" data-table="fit">
-            <caption class="visually-hidden">Fit and winning build for each ranked bike</caption>
+            <caption class="visually-hidden">Fit and winning build for each compared bike</caption>
             <thead>
               <tr>
                 <th scope="col" class="num">#</th>
@@ -877,8 +862,8 @@
                 <th scope="col">Frame</th>
                 <th scope="col">Size</th>
                 <th scope="col">Fork</th>
-                <th scope="col">Tier</th>
-                <th scope="col" class="num">Score</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="num">Oval R</th>
                 <th scope="col">Grip fit</th>
                 <th scope="col">BRP fit</th>
                 <th scope="col" class="num">Stem</th>
@@ -895,8 +880,8 @@
                 <td data-compare-cell="frame">{{.FrameLabel}}{{if .SlidingDropouts}}<abbr class="sliding-mark" title="Sliding dropouts evaluated at max chainstay">*</abbr>{{end}}</td>
                 <td data-compare-cell="size">{{.Size}}</td>
                 <td data-compare-cell="fork">{{.ForkLabel}}</td>
-                <td data-compare-cell="tier"><span class="tier-badge tier-{{.TierClass}}" data-fit-tier="{{.Tier}}">{{.TierLabel}}</span></td>
-                <td class="num score-cell" data-compare-cell="score">{{printf "%.1f" .Score}}</td>
+                <td data-compare-cell="status"><span class="status-badge status-{{.StatusClass}}" data-fit-status="{{.Status}}">{{.StatusLabel}}</span></td>
+                <td class="num" data-compare-cell="oval-r">{{printf "%.2f" .GripR}}</td>
                 <td class="fit-cell" data-compare-cell="grip-fit" title="{{.GripFitTitle}}">{{.GripFitText}}</td>
                 <td class="fit-cell" data-compare-cell="brp-fit" title="{{.BrpFitTitle}}"><span class="fit-primary">{{.BrpFitText}}</span>{{if .BrpFitNote}}<span class="fit-note">{{.BrpFitNote}}</span>{{end}}</td>
                 <td data-compare-cell="stem" class="num">{{.StemText}}</td>
@@ -913,11 +898,11 @@
       <section class="panel" data-compare-table="geometry" aria-labelledby="geometry-heading">
         <div class="panel-header">
           <h2 id="geometry-heading">Leveled Geometry &amp; Handling</h2>
-          <p class="panel-subtitle">Frameset geometry leveled on the installed fork and sag, in the same rank order.</p>
+          <p class="panel-subtitle">Frameset geometry leveled on the installed fork and sag, in the same row order.</p>
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="geometry-heading">
           <table class="data-table" data-table="geometry">
-            <caption class="visually-hidden">Leveled geometry and handling metrics for each ranked bike</caption>
+            <caption class="visually-hidden">Leveled geometry and handling metrics for each compared bike</caption>
             <thead>
               <tr>
                 <th scope="col" class="num">#</th>
@@ -961,48 +946,6 @@
         {{if .SlidingDropoutsSummary}}
         <p class="table-note" data-note="sliding-dropouts">* Sliding dropouts evaluated at max chainstay: {{.SlidingDropoutsSummary}}.</p>
         {{end}}
-      </section>
-
-      <section class="panel" data-compare-table="breakdown" aria-labelledby="breakdown-heading">
-        <h2 id="breakdown-heading">Attribute Score Breakdown</h2>
-        <details class="disclosure" data-score-breakdown>
-          <summary>Show fit diagnostics &amp; 9-attribute score breakdown (0–100 weighted, total weight {{printf "%.0f" .ActiveWeight}})</summary>
-          <div class="table-scroll" tabindex="0" role="region" aria-labelledby="breakdown-heading">
-            <table class="data-table" data-table="breakdown">
-              <caption class="visually-hidden">Score breakdown for each ranked bike</caption>
-              <thead>
-                <tr>
-                  <th scope="col" class="num">#</th>
-                  <th scope="col">Frame</th>
-                  <th scope="col">Size</th>
-                  <th scope="col">Fork</th>
-                  <th scope="col">Tier</th>
-                  <th scope="col" class="num">Score</th>
-                  <th scope="col" class="num">Oval R</th>
-                  <th scope="col" class="num">Grip miss</th>
-                  <th scope="col" class="num">BRP miss</th>
-                  {{range .AttributeHeaders}}<th scope="col" class="num">{{.Label}}</th>{{end}}
-                </tr>
-              </thead>
-              <tbody>
-                {{range .Rows}}
-                <tr data-breakdown-rank="{{.Rank}}" data-frame-id="{{.FrameID}}">
-                  <td class="num">{{.Rank}}</td>
-                  <td>{{.FrameLabel}}</td>
-                  <td>{{.Size}}</td>
-                  <td>{{.ForkLabel}}</td>
-                  <td><span class="tier-badge tier-{{.TierClass}}">{{.TierLabel}}</span></td>
-                  <td class="num score-cell">{{printf "%.1f" .Score}}</td>
-                  <td class="num" data-breakdown-cell="oval-r">{{printf "%.2f" .GripR}}</td>
-                  <td class="num" data-breakdown-cell="grip-miss">{{.GripMissText}}</td>
-                  <td class="num" data-breakdown-cell="brp-miss">{{.BrpMissText}}</td>
-                  {{range .Attributes}}<td class="num" data-breakdown-attr="{{.Attribute}}">{{printf "%.1f" .Score}}</td>{{end}}
-                </tr>
-                {{end}}
-              </tbody>
-            </table>
-          </div>
-        </details>
       </section>
       {{end}}
     </main>

@@ -22,22 +22,15 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // fitBoundTolMm is how far past a hardware bound or the fit oval's edge a fit
-// may sit and still pass, matching assembly's and scoring's fit tolerance so
+// may sit and still pass, matching assembly's and fit's boundary tolerance so
 // coverage agrees with fitting at the boundary.
 const fitBoundTolMm = 1e-9
-
-// StemSpec is one stem offered to fit coverage. Coverage asks only whether a
-// stem can place the hands, so it carries no preference score.
-type StemSpec struct {
-	LengthMm float64
-	AngleDeg pose.Deg
-}
 
 // CockpitSetup is the hardware fit coverage installs on every frameset: the
 // saddle on its seatpost, and the offered stems, spacer steps, and handlebar.
@@ -46,7 +39,7 @@ type CockpitSetup struct {
 	Saddle            parts.Saddle
 	DynamicRailPitch  pose.Deg
 	StemClampHeightMm float64
-	Stems             []StemSpec
+	Stems             []fit.StemOption
 	SpacerStepMm      float64
 	Handlebar         parts.Handlebar
 }
@@ -70,7 +63,7 @@ func (s CockpitSetup) validate() error {
 	if len(s.Stems) == 0 {
 		return fmt.Errorf("fit coverage needs at least one stem")
 	}
-	seen := make(map[StemSpec]bool, len(s.Stems))
+	seen := make(map[fit.StemOption]bool, len(s.Stems))
 	for i, stem := range s.Stems {
 		if !isFinite(stem.LengthMm) || stem.LengthMm <= 0 || !isFinite(float64(stem.AngleDeg)) {
 			return fmt.Errorf("stem %d must have a positive finite length and a finite angle, got %v mm at %v°", i, stem.LengthMm, stem.AngleDeg)
@@ -93,11 +86,11 @@ type ovalFrame struct {
 	minorPerMm, majorPerMm pose.Vector // unit axis directions divided by their semi-axes
 }
 
-func newOvalFrame(oval scoring.FitOval) ovalFrame {
-	major := bounds.WorldHeading(bounds.DynamicWorld, oval.MajorAxisHeadingDeg)
+func newOvalFrame(oval fit.GripOval) ovalFrame {
+	major := bounds.WorldHeading(bounds.DynamicWorld, oval.MajorAxisHeadingDeg())
 	return ovalFrame{
-		minorPerMm: pose.Along(major.Turn(-90), 1/oval.SemiMinorMm),
-		majorPerMm: pose.Along(major, 1/oval.SemiMajorMm),
+		minorPerMm: pose.Along(major.Turn(-90), 1/oval.SemiMinorMm()),
+		majorPerMm: pose.Along(major, 1/oval.SemiMajorMm()),
 	}
 }
 
@@ -253,7 +246,7 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 		return sheet.Origin.Add(pose.Along(headingA, a)).Add(pose.Along(headingB, b))
 	}
 
-	oval := newOvalFrame(scoring.DefaultGripOval())
+	oval := newOvalFrame(fit.DefaultGripOval())
 	r := FramesetReach{
 		bb:            bb,
 		sheetOrigin:   sheet.Origin,
@@ -270,7 +263,7 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 	}
 	r.spacerPerMmSquared = r.spacerPerMm.minor*r.spacerPerMm.minor + r.spacerPerMm.major*r.spacerPerMm.major
 	top := spacers.stack(spacers.last)
-	limit := assembly.FitGateGripNormalizedRadius + fitBoundTolMm
+	limit := fit.MaxNormalizedRadius + fitBoundTolMm
 	r.envelopeMin = normalPoint{math.Inf(1), math.Inf(1)}
 	r.envelopeMax = normalPoint{math.Inf(-1), math.Inf(-1)}
 	for _, base := range bases {
@@ -334,7 +327,7 @@ func (r FramesetReach) reachingStem(target normalPoint, first int) int {
 		target.major >= r.envelopeMin.major && target.major <= r.envelopeMax.major) {
 		return -1
 	}
-	limit := assembly.FitGateGripNormalizedRadius + fitBoundTolMm
+	limit := fit.MaxNormalizedRadius + fitBoundTolMm
 	limitSquared := limit * limit
 	count := len(r.stemBases)
 	for tried := range count {

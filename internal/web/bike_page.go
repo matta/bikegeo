@@ -15,7 +15,6 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 // frameSelectOption is one entry of the frame <select>.
@@ -479,8 +478,8 @@ func renderBikeError(w http.ResponseWriter, q url.Values, base query.Bike, inval
 	renderBikeTemplate(w, http.StatusBadRequest, view)
 }
 
-// buildFittingView presents the saddle fitting, HandGrip target summary,
-// submitted-build score, and ranked builds of an evaluated bike.
+// buildFittingView presents the saddle fitting, HandGrip target summary, and
+// candidate cockpit builds of an evaluated bike.
 func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView, error) {
 	bike := res.Placement
 	fv := &bikeFittingView{}
@@ -508,8 +507,7 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 	}
 	if grip := parsed.GripTarget; grip != nil {
 		target := parsed.FitTarget()
-		// The submitted build is judged against the target coupled to its own
-		// saddle, matching its score.
+		// The submitted build is judged against the target coupled to its own saddle.
 		coupled, _ := target.CoupledHandGrip(bike.Saddle.BRP.Origin())
 		miss := bike.Handlebar.HandGrip.Origin().OffsetTo(coupled)
 		// Ranked cockpit builds aim at the target coupled to the fitted saddle
@@ -524,7 +522,6 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 			FittedTargetX: fittedTarget.X(), FittedTargetY: fittedTarget.Y(),
 			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
 		}
-		fv.SubmittedScore = makeSubmittedScoreView(parsed, res.Score)
 	}
 	if res.Builds != nil {
 		var err error
@@ -536,66 +533,43 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 	return fv, nil
 }
 
-// makeSubmittedScoreView presents the submitted build's score, or the note
-// that an off-catalog stem has none.
-func makeSubmittedScoreView(parsed query.Bike, score *scoring.BuildScore) *submittedScoreView {
-	if score == nil {
-		return &submittedScoreView{
-			OffCatalogNote: fmt.Sprintf("Off-catalog stem (%s mm, %+.1f°): build score applies to catalog stems.", query.FormatFloat(parsed.Params.StemLengthMm), parsed.Params.StemAngleDeg),
-		}
-	}
-	weights := catalog.DefaultScoreWeights()
-	class, label := fitTierPresentation(score.Tier)
-	return &submittedScoreView{
-		Scored:           true,
-		Tier:             score.Tier,
-		TierClass:        class,
-		TierLabel:        label,
-		Score:            score.Total,
-		ActiveWeight:     weights.ActiveTotal(score.HasBrp),
-		HasBrp:           score.HasBrp,
-		GripR:            score.GripR,
-		BrpMissXMm:       cleanZero(score.BrpMissXMm, 0.05),
-		BrpMissYMm:       cleanZero(score.BrpMissYMm, 0.05),
-		AttributeHeaders: buildAttributeHeaders(weights),
-		Attributes:       score.Attributes,
-	}
-}
-
-// makeBuildRankingView presents the ranked builds of an evaluated bike.
+// makeBuildRankingView presents the candidate cockpit builds of an evaluated bike.
 func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*buildRankingView, error) {
-	weights := catalog.DefaultScoreWeights()
 	hasBrp := parsed.BrpTarget != nil
 	view := &buildRankingView{
-		AllForks:         parsed.AllForkOptions,
-		HasBrp:           hasBrp,
-		ActiveWeight:     weights.ActiveTotal(hasBrp),
-		PartsText:        buildPartsText(parsed.AllForkOptions),
-		Evaluated:        ranking.Evaluated,
-		AttributeHeaders: buildAttributeHeaders(weights),
-		TierLegend:       fitTierLegend(),
-		Rows:             make([]scoredBuildView, 0, len(ranking.Builds)),
+		AllForks:     parsed.AllForkOptions,
+		HasBrp:       hasBrp,
+		PartsText:    buildPartsText(parsed.AllForkOptions),
+		Evaluated:    ranking.Evaluated,
+		StatusLegend: fitStatusLegend(),
+		Rows:         make([]candidateBuildView, 0, len(ranking.Builds)),
 	}
 	for i, c := range ranking.Builds {
 		settings := c.Placement.Settings
 		applied := parsed.WithPlacement(c.Placement)
-		if c.HasForkOption {
+		if _, hasFork := c.ForkOption(); hasFork {
 			opt, ok := forkOptionByID(parsed, c.ForkID)
 			if !ok {
-				return nil, fmt.Errorf("scored build %d names unknown fork %q", i+1, c.ForkID)
+				return nil, fmt.Errorf("candidate build %d names unknown fork %q", i+1, c.ForkID)
 			}
 			applied.ForkID = c.ForkID
 			applied.ForkOption = opt
 		}
 		forkName, isSusp := forkInfo(parsed, c.ForkID)
 		forkLabel := forkCellName(forkName, isSusp, settings.SagPct, c.Placement.Frameset.EffectiveA2cMm, c.Placement.Frameset.ForkRakeMm)
-		tierClass, tierLabel := fitTierPresentation(c.Score.Tier)
-		gripMiss := c.GripMiss()
-		view.Rows = append(view.Rows, scoredBuildView{
+		statusClass, statusLabel := fitStatusPresentation(c.Status)
+		gripMiss := c.GripMiss
+		brpMiss, rowHasBrp := c.BRPMiss()
+		var brpMissX, brpMissY float64
+		if rowHasBrp {
+			brpMissX = cleanZero(brpMiss.X(), 0.05)
+			brpMissY = cleanZero(brpMiss.Y(), 0.05)
+		}
+		view.Rows = append(view.Rows, candidateBuildView{
 			Rank:           i + 1,
-			Tier:           c.Score.Tier,
-			TierClass:      tierClass,
-			TierLabel:      tierLabel,
+			Status:         c.Status,
+			StatusClass:    statusClass,
+			StatusLabel:    statusLabel,
 			ForkName:       forkLabel,
 			StemLengthMm:   settings.StemLengthMm,
 			SpacersMm:      settings.SpacersMm,
@@ -603,12 +577,10 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			GripMissMm:     gripMiss.Norm(),
 			GripMissXMm:    cleanZero(gripMiss.X(), 0.05),
 			GripMissYMm:    cleanZero(gripMiss.Y(), 0.05),
-			GripR:          c.Score.GripR,
-			HasBrp:         c.Score.HasBrp,
-			BrpMissXMm:     cleanZero(c.Score.BrpMissXMm, 0.05),
-			BrpMissYMm:     cleanZero(c.Score.BrpMissYMm, 0.05),
-			Score:          c.Score.Total,
-			Attributes:     c.Score.Attributes,
+			GripR:          c.GripR,
+			HasBrp:         rowHasBrp,
+			BrpMissXMm:     brpMissX,
+			BrpMissYMm:     brpMissY,
 			ApplyURL:       applied.URL(),
 			ApplyAriaLabel: fmt.Sprintf("Apply rank %d build: %.0f mm %+.0f° stem, %.0f mm spacers, %s", i+1, settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5), settings.SpacersMm, forkLabel),
 		})

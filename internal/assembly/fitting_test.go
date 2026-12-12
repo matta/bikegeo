@@ -304,12 +304,6 @@ func TestApplyFittingDegenerateBox(t *testing.T) {
 	assertNear(t, "reachable miss", brpMissMm(fit), 0, 1e-9)
 }
 
-func TestFitGateConstants(t *testing.T) {
-	assertNear(t, "HandGrip normalized radius", assembly.FitGateGripNormalizedRadius, 1, 0)
-	assertNear(t, "BRP Y", assembly.FitGateBrpYMm, 2, 0)
-	assertNear(t, "BRP X", assembly.FitGateBrpXMm, 10, 0)
-}
-
 func redshiftPostSpec() testSeatpostSpec {
 	return testSeatpostSpec{
 		TotalLengthMm:     350.0,

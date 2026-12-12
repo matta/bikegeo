@@ -8,10 +8,10 @@ import (
 	"math"
 
 	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/scoring"
 )
 
 func toSVG(p pose.Point) svgPoint {
@@ -59,11 +59,7 @@ type svgFitTarget struct {
 	PlacedX       float64
 	PlacedY       float64
 	ShowMiss      bool
-	ZoneShape     string // "rect" or "ellipse"
-	ZoneX         float64
-	ZoneY         float64
-	ZoneWidth     float64
-	ZoneHeight    float64
+	ZoneShape     string // "ellipse" for HandGrip, empty for exact point targets
 	ZoneRx        float64
 	ZoneRy        float64
 	ZoneTransform string
@@ -377,8 +373,11 @@ const (
 	// ("RailPivot") beside a point on the edge of the framing.
 	closeUpPadXPx = 150.0
 	closeUpPadYPx = 40.0
-	// fitGateTolMm matches assembly's round-off tolerance on gate checks.
-	fitGateTolMm = 1e-9
+	// fitOvalTol matches fit's round-off tolerance on the HandGrip oval edge.
+	fitOvalTol = 1e-9
+	// brpExactTolMm allows sub-micrometer round-off when a fitted saddle's URL
+	// settings are re-parsed and placed.
+	brpExactTolMm = 1e-6
 	// missLineMinMm omits near-zero miss connectors when placed == target.
 	missLineMinMm = 0.1
 
@@ -428,21 +427,15 @@ type bikeDiagram struct {
 }
 
 func brpTargetFramingPts(target pose.Point) []svgPoint {
-	t := toSVG(target)
-	return []svgPoint{
-		{X: t.X - assembly.FitGateBrpXMm, Y: t.Y - assembly.FitGateBrpYMm},
-		{X: t.X + assembly.FitGateBrpXMm, Y: t.Y - assembly.FitGateBrpYMm},
-		{X: t.X - assembly.FitGateBrpXMm, Y: t.Y + assembly.FitGateBrpYMm},
-		{X: t.X + assembly.FitGateBrpXMm, Y: t.Y + assembly.FitGateBrpYMm},
-	}
+	return []svgPoint{toSVG(target)}
 }
 
 func gripTargetFramingPts(target pose.Point) []svgPoint {
-	oval := scoring.DefaultGripOval()
-	ovalPose := pose.NewPose(target, oval.MajorAxisHeadingDeg)
+	oval := fit.DefaultGripOval()
+	ovalPose := pose.NewPose(target, oval.MajorAxisHeadingDeg())
 	pts := make([]svgPoint, 0, 4)
-	for _, along := range []float64{-oval.SemiMajorMm, oval.SemiMajorMm} {
-		for _, across := range []float64{-oval.SemiMinorMm, oval.SemiMinorMm} {
+	for _, along := range []float64{-oval.SemiMajorMm(), oval.SemiMajorMm()} {
+		for _, across := range []float64{-oval.SemiMinorMm(), oval.SemiMinorMm()} {
 			pts = append(pts, toSVG(ovalPose.Advance(along).Turn(90).Advance(across).Origin()))
 		}
 	}
@@ -482,31 +475,26 @@ func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramVie
 		placed := bike.Saddle.BRP.Origin()
 		placedSVG := toSVG(placed)
 		miss := placed.OffsetTo(target)
-		pass := math.Abs(miss.X()) <= assembly.FitGateBrpXMm+fitGateTolMm && math.Abs(miss.Y()) <= assembly.FitGateBrpYMm+fitGateTolMm
+		pass := placed.DistanceTo(target) <= brpExactTolMm
 		status := "fail"
 		if pass {
 			status = "pass"
 		}
 		targets = append(targets, svgFitTarget{
-			Kind:       "brp",
-			Name:       "Target BRP",
-			Status:     status,
-			X:          tSVG.X,
-			Y:          tSVG.Y,
-			PlacedX:    placedSVG.X,
-			PlacedY:    placedSVG.Y,
-			ShowMiss:   placed.DistanceTo(target) >= missLineMinMm,
-			ZoneShape:  "rect",
-			ZoneX:      tSVG.X - assembly.FitGateBrpXMm,
-			ZoneY:      tSVG.Y - assembly.FitGateBrpYMm,
-			ZoneWidth:  2 * assembly.FitGateBrpXMm,
-			ZoneHeight: 2 * assembly.FitGateBrpYMm,
-			Tooltip:    fmt.Sprintf("Target BRP (%.1f, %.1f) mm — %s (miss %+.1f, %+.1f mm)", target.X(), target.Y(), status, cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05)),
-			ShowLabel:  view == diagramViewBike || view == diagramViewSeat,
-			LabelX:     tSVG.X,
-			LabelY:     tSVG.Y,
-			Anchor:     "start",
-			LabelDy:    labelBaselineDy,
+			Kind:      "brp",
+			Name:      "Target BRP",
+			Status:    status,
+			X:         tSVG.X,
+			Y:         tSVG.Y,
+			PlacedX:   placedSVG.X,
+			PlacedY:   placedSVG.Y,
+			ShowMiss:  placed.DistanceTo(target) >= missLineMinMm,
+			Tooltip:   fmt.Sprintf("Target BRP (%.1f, %.1f) mm — %s (miss %+.1f, %+.1f mm)", target.X(), target.Y(), status, cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05)),
+			ShowLabel: view == diagramViewBike || view == diagramViewSeat,
+			LabelX:    tSVG.X,
+			LabelY:    tSVG.Y,
+			Anchor:    "start",
+			LabelDy:   labelBaselineDy,
 		})
 	}
 	if target, ok := coupledGripTarget(parsed, bike); ok {
@@ -514,9 +502,9 @@ func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramVie
 		placed := bike.Handlebar.HandGrip.Origin()
 		placedSVG := toSVG(placed)
 		miss := placed.OffsetTo(target)
-		oval := scoring.DefaultGripOval()
+		oval := fit.DefaultGripOval()
 		gripR := oval.NormalizedRadius(target, placed)
-		pass := gripR <= assembly.FitGateGripNormalizedRadius+fitGateTolMm
+		pass := gripR <= fit.MaxNormalizedRadius+fitOvalTol
 		status := "fail"
 		if pass {
 			status = "pass"
@@ -531,9 +519,9 @@ func buildFitTargets(parsed query.Bike, bike assembly.Placement, view diagramVie
 			PlacedY:       placedSVG.Y,
 			ShowMiss:      placed.DistanceTo(target) >= missLineMinMm,
 			ZoneShape:     "ellipse",
-			ZoneRx:        oval.SemiMajorMm,
-			ZoneRy:        oval.SemiMinorMm,
-			ZoneTransform: fmt.Sprintf("translate(%.2f %.2f) rotate(%.2f)", tSVG.X, tSVG.Y, -float64(oval.MajorAxisHeadingDeg)),
+			ZoneRx:        oval.SemiMajorMm(),
+			ZoneRy:        oval.SemiMinorMm(),
+			ZoneTransform: fmt.Sprintf("translate(%.2f %.2f) rotate(%.2f)", tSVG.X, tSVG.Y, -float64(oval.MajorAxisHeadingDeg())),
 			Tooltip:       gripTooltip(parsed, target, status, gripR, miss),
 			ShowLabel:     view == diagramViewBike || view == diagramViewStem,
 			LabelX:        tSVG.X,
