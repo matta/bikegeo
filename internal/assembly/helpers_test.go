@@ -165,35 +165,15 @@ func isFiniteVal(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
-func validateForkSetup(f testForkSetup) error {
-	if !isFiniteVal(f.Spec.StaticA2cMm) || f.Spec.StaticA2cMm <= 0 {
-		return bounds.NewInputError(bounds.InputForkA2c, "fork static A2C must be finite and positive, got %v mm", f.Spec.StaticA2cMm)
-	}
+func forkFromSetup(f testForkSetup) (parts.Fork, error) {
 	if !f.Spec.Travel.Valid() {
-		return fmt.Errorf("unsupported fork travel %d mm", f.Spec.Travel)
+		return nil, fmt.Errorf("unsupported fork travel %d mm", f.Spec.Travel)
 	}
 	if f.Spec.Steerer == parts.SteererBasis && f.Spec.Travel != parts.TravelRigid {
-		return fmt.Errorf("basis fork cannot have travel, got %d mm", f.Spec.Travel)
-	}
-	if !isFiniteVal(f.SagPct) || f.SagPct < 0 || f.SagPct > 100 {
-		return bounds.NewInputError(bounds.InputForkSag, "fork sag must be in [0%%, 100%%], got %v%%", f.SagPct)
+		return nil, fmt.Errorf("basis fork cannot have travel, got %d mm", f.Spec.Travel)
 	}
 	if f.Spec.Travel == parts.TravelRigid && f.SagPct != 0 {
-		return bounds.NewInputError(bounds.InputForkSag, "rigid fork (0 mm travel) cannot have non-zero sag, got %v%%", f.SagPct)
-	}
-	eff := f.EffectiveA2cMm()
-	if !isFiniteVal(eff) || eff <= 0 {
-		return bounds.NewInputError(bounds.InputForkA2c, "fork effective A2C must be finite and positive, got %v mm", eff)
-	}
-	if !isFiniteVal(f.Spec.RakeMm) {
-		return fmt.Errorf("fork rake must be finite, got %v mm", f.Spec.RakeMm)
-	}
-	return nil
-}
-
-func forkFromSetup(f testForkSetup) (parts.Fork, error) {
-	if err := validateForkSetup(f); err != nil {
-		return nil, err
+		return nil, bounds.NewInputError(bounds.InputForkSag, "rigid fork (0 mm travel) cannot have non-zero sag, got %v%%", f.SagPct)
 	}
 	switch f.Spec.Steerer {
 	case parts.SteererBasis:

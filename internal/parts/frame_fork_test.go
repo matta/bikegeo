@@ -265,6 +265,24 @@ func TestForkTravelClasses(t *testing.T) {
 	if a2c := fork.AxleInFork(bounds.Dynamic).X(); !near(a2c, 504.5, 1e-9) {
 		t.Errorf("dynamic A2C = %v, want 504.5", a2c)
 	}
+
+	// Suspension forks must retain positive A2C even at full bottom-out (100% travel),
+	// not just at the active seated sag.
+	for _, tc := range []struct {
+		name      string
+		staticA2c float64
+		travel    parts.ForkTravel
+		sagPct    float64
+	}{
+		{"static A2C equals travel at 20% sag", 120, parts.Travel120, 20},
+		{"static A2C below travel at 20% sag", 100, parts.Travel120, 20},
+		{"static A2C below travel at 0% sag", 90, parts.Travel100, 0},
+	} {
+		var inputErr *bounds.InputError
+		if _, err := parts.NewSuspensionFork(tc.staticA2c, 44, tc.travel, parts.PhysicalSteererTapered, tc.sagPct); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputForkA2c {
+			t.Errorf("%s: err = %v, want InputForkA2c", tc.name, err)
+		}
+	}
 }
 
 func TestForkInLowerHeadset(t *testing.T) {

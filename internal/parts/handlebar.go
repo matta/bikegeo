@@ -32,7 +32,7 @@ func NewHandlebar(clampToGrip pose.Vector) (Handlebar, error) {
 	if clampToGrip.CoordinateSystem() != bounds.DynamicWorld {
 		panic(fmt.Sprintf("parts: NewHandlebar requires %s vector, got %s", bounds.DynamicWorld, clampToGrip.CoordinateSystem()))
 	}
-	if !isFinite(clampToGrip.X()) || !isFinite(clampToGrip.Y()) {
+	if !isFinite(clampToGrip.X()) || !isFinite(clampToGrip.Y()) || !isFinite(clampToGrip.Norm()) {
 		return Handlebar{}, fmt.Errorf("handlebar grip offset must be finite, got (%v, %v) mm", clampToGrip.X(), clampToGrip.Y())
 	}
 	// HandlebarLocal's axes are parallel to DynamicWorld's once clamped.

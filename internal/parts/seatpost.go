@@ -225,7 +225,7 @@ func NewLinkagePost(totalLengthMm, minInsertionMm, maxInsertionMm, staticSetback
 	if err != nil {
 		return LinkagePost{}, err
 	}
-	if !isFinite(sagStep.X()) || !isFinite(sagStep.Y()) {
+	if !isFinite(sagStep.X()) || !isFinite(sagStep.Y()) || !isFinite(sagStep.Norm()) {
 		return LinkagePost{}, fmt.Errorf("seatpost sag step must be finite, got (%v, %v) mm", sagStep.X(), sagStep.Y())
 	}
 	if !isFinitePoint(dynamicCradle) || dynamicCradle.X() <= 0 {
