@@ -32,6 +32,7 @@ var layers = map[string]int{
 	"internal/survey":        1,
 	"internal/parts":         2,
 	"internal/assembly":      3,
+	"internal/fit":           4,
 	"internal/scoring":       4,
 	"internal/measurements":  4,
 	"internal/catalog":       5,
@@ -81,6 +82,7 @@ var corePackages = []string{
 	"internal/bounds",
 	"internal/parts",
 	"internal/assembly",
+	"internal/fit",
 	"internal/scoring",
 	"internal/compare",
 }
