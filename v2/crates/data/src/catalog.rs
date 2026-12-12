@@ -622,7 +622,14 @@ pub fn load_data_dir(dir: &Path) -> Result<(Catalog, Surveys), DataError> {
         })
     })?;
 
-    let handlebars = load_handlebars(&sources, &surveys, components_file.handlebars)?;
+    let handlebars = load_handlebars(
+        &sources,
+        &surveys,
+        &frames,
+        &forks,
+        &lower_cups,
+        components_file.handlebars,
+    )?;
 
     let catalog = Catalog {
         sources,
@@ -1242,6 +1249,9 @@ fn load_stems(
 fn load_handlebars(
     sources: &Sources,
     surveys: &Surveys,
+    frames: &Registry<CatalogFrame>,
+    forks: &Registry<CatalogFork>,
+    lower_cups: &Registry<CatalogLowerCup>,
     records: Vec<HandlebarRecord>,
 ) -> Result<Registry<CatalogHandlebar>, DataError> {
     let mut handlebars = Registry::new();
@@ -1267,8 +1277,15 @@ fn load_handlebars(
                 }
                 let survey_id = non_empty_trimmed(&what, "from_survey", &survey_id)?;
                 let survey = surveys.survey(&survey_id)?;
+                let frame_size = frames
+                    .require("frame", &survey.parts.frame_id)?
+                    .size(&survey.parts.size)?;
+                let fork = forks.require("fork", &survey.parts.fork_id)?;
+                let lower_cup =
+                    lower_cups.require("lower_headset_cup", &survey.parts.lower_headset_cup_id)?;
                 let handlebar = Handlebar::from_placed_vector(survey.dynamic_clamp_to_grip)?;
-                let provenance = handlebar_provenance_from_survey(survey);
+                let provenance =
+                    handlebar_provenance_from_survey(survey, frame_size, fork, lower_cup);
                 (handlebar, Some(survey_id), provenance)
             }
             (Some(_), Some(_)) | (None, None) => {
@@ -1294,16 +1311,39 @@ fn load_handlebars(
     Ok(handlebars)
 }
 
-fn handlebar_provenance_from_survey(survey: &ResolvedSurvey) -> Vec<InputProvenance> {
-    survey
-        .provenance
-        .iter()
-        .filter(|entry| {
-            entry.field.starts_with("static_clamp_to_grip_mm.")
-                || entry.field == "fork_seated_sag_mm"
-        })
-        .cloned()
-        .collect()
+fn handlebar_provenance_from_survey(
+    survey: &ResolvedSurvey,
+    frame_size: &CatalogFrameSize,
+    fork: &CatalogFork,
+    lower_cup: &CatalogLowerCup,
+) -> Vec<InputProvenance> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    let mut push_unique = |entry: &InputProvenance| {
+        if seen.insert((entry.owner.clone(), entry.field.clone())) {
+            out.push(entry.clone());
+        }
+    };
+
+    for entry in &survey.provenance {
+        if entry.field.starts_with("static_clamp_to_grip_mm.")
+            || entry.field == "fork_seated_sag_mm"
+        {
+            push_unique(entry);
+        }
+    }
+    for entry in &frame_size.provenance {
+        if entry.field != "min_post_insertion_mm" && entry.field != "max_post_insertion_mm" {
+            push_unique(entry);
+        }
+    }
+    for entry in &fork.provenance {
+        push_unique(entry);
+    }
+    for entry in &lower_cup.provenance {
+        push_unique(entry);
+    }
+    out
 }
 
 fn load_lower_cups(
@@ -1600,7 +1640,18 @@ source = "bar-src"
 clamp_to_grip_mm = { x_mm = -20.0, y_mm = 15.0 }
 "#,
         );
-        let loaded = load_handlebars(&sources, &empty_surveys, direct.handlebars).unwrap();
+        let empty_frames = Registry::new();
+        let empty_forks = Registry::new();
+        let empty_cups = Registry::new();
+        let loaded = load_handlebars(
+            &sources,
+            &empty_surveys,
+            &empty_frames,
+            &empty_forks,
+            &empty_cups,
+            direct.handlebars,
+        )
+        .unwrap();
         let flat = loaded.get("flat-bar").unwrap();
         assert_eq!(
             flat.spec().clamp_to_grip(),
@@ -1669,7 +1720,15 @@ from_survey = "no-such-survey"
             ),
         ] {
             let parsed = parse_components(bad_toml);
-            let err = load_handlebars(&sources, &empty_surveys, parsed.handlebars).unwrap_err();
+            let err = load_handlebars(
+                &sources,
+                &empty_surveys,
+                &empty_frames,
+                &empty_forks,
+                &empty_cups,
+                parsed.handlebars,
+            )
+            .unwrap_err();
             assert!(err.to_string().contains(expected), "{err}");
         }
     }
