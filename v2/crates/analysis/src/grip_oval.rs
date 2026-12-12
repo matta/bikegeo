@@ -5,12 +5,16 @@ use bike::{
 /// Dimensionless tolerance on normalized grip-oval radius `r <= 1 + FIT_OVAL_TOLERANCE`.
 pub const FIT_OVAL_TOLERANCE: f64 = 1e-9;
 
+/// Minimum allowed grip-oval semi-axis length in millimeters so reciprocal scaling
+/// stays finite and well-conditioned.
+pub(crate) const MIN_GRIP_OVAL_SEMI_AXIS_MM: f64 = 1e-6;
+
 /// Elliptical `HandGrip` acceptance region centered on the target `HandGrip`.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct GripOval {
-    /// Minor semi-axis length in millimeters (must be positive).
+    /// Minor semi-axis length in millimeters (must be `>= 1e-6`).
     pub semi_minor: Mm,
-    /// Major semi-axis length in millimeters (must be positive).
+    /// Major semi-axis length in millimeters (must be `>= 1e-6`).
     pub semi_major: Mm,
     /// World heading of the major axis.
     pub major_axis_heading: Heading<World>,
@@ -37,16 +41,22 @@ impl From<GripOval> for TargetEllipse {
 }
 
 impl GripOval {
-    /// Rejects non-positive semi-axes.
+    /// Rejects semi-axes below `1e-6 mm` or whose reciprocal overflows.
     ///
     /// # Errors
     ///
-    /// Returns [`BikeError::InvalidInput`] if `semi_minor <= 0` or `semi_major <= 0`.
+    /// Returns [`BikeError::InvalidInput`] if `semi_minor` or `semi_major` is below
+    /// `1e-6 mm` or has a non-finite reciprocal.
     pub fn validate(self) -> Result<(), BikeError> {
-        if self.semi_minor <= Mm::ZERO || self.semi_major <= Mm::ZERO {
-            return Err(BikeError::InvalidInput(
-                "grip oval semi-axes must be positive".into(),
-            ));
+        let min_axis = Mm::from_const(MIN_GRIP_OVAL_SEMI_AXIS_MM);
+        if self.semi_minor < min_axis
+            || self.semi_major < min_axis
+            || !(1.0 / self.semi_minor.value()).is_finite()
+            || !(1.0 / self.semi_major.value()).is_finite()
+        {
+            return Err(BikeError::InvalidInput(format!(
+                "grip oval semi-axes must be >= {MIN_GRIP_OVAL_SEMI_AXIS_MM} mm"
+            )));
         }
         Ok(())
     }
@@ -56,7 +66,8 @@ impl GripOval {
     /// # Errors
     ///
     /// Returns [`BikeError::LoadStateMismatch`] when `center` or `placed` is not
-    /// dynamic, or [`BikeError::InvalidInput`] for non-positive semi-axes.
+    /// dynamic, or [`BikeError::InvalidInput`] for semi-axes below `1e-6 mm` or
+    /// non-finite normalized radius.
     pub fn normalized_radius(
         self,
         center: PlacedPoint,
@@ -75,21 +86,22 @@ impl GripOval {
             });
         }
         self.validate()?;
-        Ok(self.normalized_delta(placed.point() - center.point()))
+        self.normalized_delta(placed.point() - center.point())
     }
 
     /// Normalizes a spindle-relative `placed_offset` relative to `target_offset`.
     ///
     /// # Errors
     ///
-    /// Returns [`BikeError::InvalidInput`] for non-positive semi-axes.
+    /// Returns [`BikeError::InvalidInput`] for semi-axes below `1e-6 mm` or
+    /// non-finite normalized radius.
     pub fn normalized_radius_offset(
         self,
         target_offset: Vector<World>,
         placed_offset: Vector<World>,
     ) -> Result<f64, BikeError> {
         self.validate()?;
-        Ok(self.normalized_delta(placed_offset - target_offset))
+        self.normalized_delta(placed_offset - target_offset)
     }
 
     /// Normalizes a precomputed `grip_error` vector (`placed_grip - target_grip`)
@@ -97,10 +109,11 @@ impl GripOval {
     ///
     /// # Errors
     ///
-    /// Returns [`BikeError::InvalidInput`] for non-positive semi-axes.
+    /// Returns [`BikeError::InvalidInput`] for semi-axes below `1e-6 mm` or
+    /// non-finite normalized radius.
     pub fn normalized_error(self, grip_error: Vector<World>) -> Result<f64, BikeError> {
         self.validate()?;
-        Ok(self.normalized_delta(grip_error))
+        self.normalized_delta(grip_error)
     }
 
     /// Reports whether any discrete `(tree_index, spacers)` step in `cockpit` lands
@@ -108,8 +121,8 @@ impl GripOval {
     ///
     /// # Errors
     ///
-    /// Returns [`BikeError::InvalidInput`] if `self` has non-positive or overflowingly
-    /// tiny semi-axes.
+    /// Returns [`BikeError::InvalidInput`] if `self` has semi-axes below `1e-6 mm`
+    /// or if normalized step error overflows finite floating-point representation.
     pub fn hand_reachable(
         self,
         cockpit: &CockpitReach,
@@ -154,7 +167,7 @@ impl GripOval {
                 Mm::try_new(clamped_travel)?,
                 target_grip_offset,
             )? {
-                if self.normalized_delta(step.grip_error) <= 1.0 + FIT_OVAL_TOLERANCE {
+                if self.normalized_delta(step.grip_error)? <= 1.0 + FIT_OVAL_TOLERANCE {
                     return Ok(true);
                 }
             }
@@ -162,7 +175,12 @@ impl GripOval {
         Ok(false)
     }
 
-    fn normalized_delta(self, delta: Vector<World>) -> f64 {
+    fn normalized_delta(self, delta: Vector<World>) -> Result<f64, BikeError> {
+        if !delta.dx().value().is_finite() || !delta.dy().value().is_finite() {
+            return Err(BikeError::InvalidInput(
+                "grip oval delta vector components must be finite".into(),
+            ));
+        }
         let major_dir = Vector::along(self.major_axis_heading, Mm::from_const(1.0));
         let minor_dir = Vector::along(
             self.major_axis_heading.turn(Deg::from_const(-90.0)),
@@ -170,7 +188,13 @@ impl GripOval {
         );
         let minor = delta.dot(minor_dir) / self.semi_minor.value();
         let major = delta.dot(major_dir) / self.semi_major.value();
-        minor.hypot(major)
+        let radius = minor.hypot(major);
+        if !radius.is_finite() {
+            return Err(BikeError::InvalidInput(
+                "normalized grip oval radius overflows finite float".into(),
+            ));
+        }
+        Ok(radius)
     }
 }
 
@@ -244,6 +268,50 @@ mod tests {
                 .normalized_error(Vector::new(Mm::from_const(5.0), Mm::ZERO))
                 .unwrap_err(),
             BikeError::InvalidInput(_)
+        ));
+
+        for tiny in [1e-320, 1e-7] {
+            let tiny_minor = GripOval {
+                semi_minor: Mm::from_const(tiny),
+                ..oval
+            };
+            assert!(matches!(
+                tiny_minor.validate().unwrap_err(),
+                BikeError::InvalidInput(_)
+            ));
+            let tiny_major = GripOval {
+                semi_major: Mm::from_const(tiny),
+                ..oval
+            };
+            assert!(matches!(
+                tiny_major.validate().unwrap_err(),
+                BikeError::InvalidInput(_)
+            ));
+        }
+
+        let min_valid = GripOval {
+            semi_minor: Mm::from_const(MIN_GRIP_OVAL_SEMI_AXIS_MM),
+            semi_major: Mm::from_const(MIN_GRIP_OVAL_SEMI_AXIS_MM),
+            major_axis_heading: Heading::new(Deg::ZERO),
+        };
+        let huge_delta = Vector::new(Mm::from_const(1e305), Mm::ZERO);
+        assert!(matches!(
+            min_valid.normalized_error(huge_delta).unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("overflows")
+        ));
+        assert!(matches!(
+            min_valid
+                .normalized_radius_offset(Vector::new(Mm::ZERO, Mm::ZERO), huge_delta)
+                .unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("overflows")
+        ));
+        let huge_pt = PlacedPoint::new(
+            Point::new(Mm::from_const(1e305), Mm::ZERO),
+            LoadState::Dynamic,
+        );
+        assert!(matches!(
+            min_valid.normalized_radius(dyn_center, huge_pt).unwrap_err(),
+            BikeError::InvalidInput(msg) if msg.contains("overflows")
         ));
     }
 

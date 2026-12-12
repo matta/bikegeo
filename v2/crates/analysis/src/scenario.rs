@@ -7,7 +7,7 @@ use data::{Catalog, MakerKind, Surveys};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::{AnalysisError, from_bike_error};
-use crate::grip_oval::GripOval;
+use crate::grip_oval::{GripOval, MIN_GRIP_OVAL_SEMI_AXIS_MM};
 
 /// Two-dimensional coordinate or offset vector in millimeters.
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -120,9 +120,9 @@ pub struct FitSpec {
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GripOvalSpec {
-    /// Minor semi-axis length in millimeters (must be positive).
+    /// Minor semi-axis length in millimeters (must be `>= 1e-6`).
     pub semi_minor_mm: f64,
-    /// Major semi-axis length in millimeters (must be positive).
+    /// Major semi-axis length in millimeters (must be `>= 1e-6`).
     pub semi_major_mm: f64,
     /// World heading of the major axis in degrees.
     pub major_axis_heading_deg: f64,
@@ -133,18 +133,24 @@ impl GripOvalSpec {
     ///
     /// # Errors
     ///
-    /// Returns [`AnalysisError::Validation`] if either semi-axis is non-positive or
-    /// any field is non-finite.
+    /// Returns [`AnalysisError::Validation`] if either semi-axis is non-finite or below
+    /// `1e-6 mm`, or if `major_axis_heading_deg` is non-finite.
     pub fn to_grip_oval(self) -> Result<GripOval, AnalysisError> {
-        if !self.semi_minor_mm.is_finite() || self.semi_minor_mm <= 0.0 {
+        if !self.semi_minor_mm.is_finite()
+            || self.semi_minor_mm < MIN_GRIP_OVAL_SEMI_AXIS_MM
+            || !(1.0 / self.semi_minor_mm).is_finite()
+        {
             return Err(AnalysisError::Validation(format!(
-                "settings.grip_oval.semi_minor_mm must be positive and finite, got {}",
+                "settings.grip_oval.semi_minor_mm must be finite and >= {MIN_GRIP_OVAL_SEMI_AXIS_MM}, got {}",
                 self.semi_minor_mm
             )));
         }
-        if !self.semi_major_mm.is_finite() || self.semi_major_mm <= 0.0 {
+        if !self.semi_major_mm.is_finite()
+            || self.semi_major_mm < MIN_GRIP_OVAL_SEMI_AXIS_MM
+            || !(1.0 / self.semi_major_mm).is_finite()
+        {
             return Err(AnalysisError::Validation(format!(
-                "settings.grip_oval.semi_major_mm must be positive and finite, got {}",
+                "settings.grip_oval.semi_major_mm must be finite and >= {MIN_GRIP_OVAL_SEMI_AXIS_MM}, got {}",
                 self.semi_major_mm
             )));
         }
@@ -159,7 +165,10 @@ impl GripOvalSpec {
             semi_major: Mm::try_new(self.semi_major_mm)?,
             major_axis_heading: Heading::new(Deg::try_new(self.major_axis_heading_deg)?),
         };
-        oval.validate().map_err(from_bike_error)?;
+        oval.validate().map_err(|err| match err {
+            bike::BikeError::InvalidInput(msg) => AnalysisError::Validation(msg),
+            other => from_bike_error(other),
+        })?;
         Ok(oval)
     }
 }
@@ -2039,6 +2048,16 @@ max_spacers_mm = 30.0
             (
                 "non-positive grip oval",
                 "spacer_step_mm = 1.0\nmax_spacers_mm = 30.0\n[settings.grip_oval]\nsemi_minor_mm = 0.0\nsemi_major_mm = 20.0\nmajor_axis_heading_deg = 60.0\n",
+                "",
+            ),
+            (
+                "subnormal semi_minor_mm = 1e-320",
+                "spacer_step_mm = 1.0\nmax_spacers_mm = 30.0\n[settings.grip_oval]\nsemi_minor_mm = 1e-320\nsemi_major_mm = 20.0\nmajor_axis_heading_deg = 60.0\n",
+                "",
+            ),
+            (
+                "subnormal semi_major_mm = 1e-320",
+                "spacer_step_mm = 1.0\nmax_spacers_mm = 30.0\n[settings.grip_oval]\nsemi_minor_mm = 10.0\nsemi_major_mm = 1e-320\nmajor_axis_heading_deg = 60.0\n",
                 "",
             ),
             (
