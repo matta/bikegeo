@@ -350,7 +350,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "enve_mountain_boost-490x44", 0},
 			postID: "redshift_shockstop_pro",
 			extra: func(t *testing.T, row compare.Row) {
-				fs := row.Build.Placement.Frameset
+				fs := row.Build.Placement().Frameset
 				if got := fs.BB.Origin().DistanceTo(fs.RearAxle.Origin()); !near(got, 460, 1e-9) {
 					t.Errorf("installed chainstay = %v, want 460", got)
 				}
@@ -370,7 +370,8 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 				t.Errorf("PostID %q, want %q", result.PostID, tc.postID)
 			}
 
-			settings, limits := row.Build.Placement.Settings, row.Build.Placement.Bounds
+			placement := row.Build.Placement()
+			settings, limits := placement.Settings, placement.Bounds
 			if got, b := settings.RailOffsetMm, limits.SaddleRailOffset; got < b.Min || got > b.Max {
 				t.Errorf("RailOffsetMm = %v, outside [%v, %v]", got, b.Min, b.Max)
 			}
@@ -384,23 +385,30 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			// The misses are measured from the request's targets. The
 			// HandGrip target moves with the saddle, and the fit oval is 20 mm
 			// along a 60° heading and 10 mm across it.
-			brp := row.Build.Placement.Saddle.BRP.Origin()
-			grip := row.Build.Placement.Handlebar.HandGrip.Origin()
+			brp := placement.Saddle.BRP.Origin()
+			grip := placement.Handlebar.HandGrip.Origin()
 			brpMiss, hasBrpMiss := row.Build.BRPMiss()
-			if !hasBrpMiss {
-				t.Fatal("compare row missing BRP miss")
+			if row.Build.Status() == fit.StatusRearLimit {
+				if !hasBrpMiss {
+					t.Fatal("rear_limit compare row missing BRP miss")
+				}
+				assertNear(t, "BrpMissXMm", brpMiss.X(), c.BrpTarget.X()-brp.X(), 1e-9)
+				assertNear(t, "BrpMissYMm", brpMiss.Y(), c.BrpTarget.Y()-brp.Y(), 1e-9)
+			} else if hasBrpMiss {
+				t.Errorf("non-rear_limit compare row (%s) returned BRPMiss() ok = true", row.Build.Status())
+			} else {
+				assertNear(t, "reached BRP X", brp.X(), c.BrpTarget.X(), 1e-9)
+				assertNear(t, "reached BRP Y", brp.Y(), c.BrpTarget.Y(), 1e-9)
 			}
-			assertNear(t, "BrpMissXMm", brpMiss.X(), c.BrpTarget.X()-brp.X(), 1e-9)
-			assertNear(t, "BrpMissYMm", brpMiss.Y(), c.BrpTarget.Y()-brp.Y(), 1e-9)
 			dx := grip.X() - (c.GripTarget.X() + brp.X() - c.BrpTarget.X())
 			dy := grip.Y() - (c.GripTarget.Y() + brp.Y() - c.BrpTarget.Y())
 			sin, cos := math.Sincos(60 * math.Pi / 180)
-			assertNear(t, "GripR", row.Build.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
-			if row.Build.Status == fit.StatusReached && row.Build.GripR > fit.MaxNormalizedRadius+1e-9 {
-				t.Errorf("GripR = %v, want <= 1 for StatusReached", row.Build.GripR)
+			assertNear(t, "GripR", row.Build.GripR(), math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
+			if row.Build.Status() == fit.StatusReached && row.Build.GripR() > fit.MaxNormalizedRadius+1e-9 {
+				t.Errorf("GripR = %v, want <= 1 for StatusReached", row.Build.GripR())
 			}
-			if row.Build.Status == fit.StatusHandsOutOfRange && row.Build.GripR <= fit.MaxNormalizedRadius+1e-9 {
-				t.Errorf("GripR = %v, want > 1 for StatusHandsOutOfRange", row.Build.GripR)
+			if row.Build.Status() == fit.StatusHandsOutOfRange && row.Build.GripR() <= fit.MaxNormalizedRadius+1e-9 {
+				t.Errorf("GripR = %v, want > 1 for StatusHandsOutOfRange", row.Build.GripR())
 			}
 
 			// The row is the build /bike ranks first for the same bike.
@@ -413,14 +421,14 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 				t.Fatalf("Evaluate: %v", err)
 			}
 			top := res.Builds.Builds[0]
-			got, want := top.Placement.Settings, settings
+			got, want := top.Placement().Settings, settings
 			if got.StemLengthMm != want.StemLengthMm || got.StemAngleDeg != want.StemAngleDeg || got.SpacersMm != want.SpacersMm {
 				t.Errorf("/bike top stem (%v, %v, %v), row (%v, %v, %v)", got.StemLengthMm, got.StemAngleDeg, got.SpacersMm, want.StemLengthMm, want.StemAngleDeg, want.SpacersMm)
 			}
-			if top.Status != row.Build.Status {
-				t.Errorf("/bike top status = %v, row = %v", top.Status, row.Build.Status)
+			if top.Status() != row.Build.Status() {
+				t.Errorf("/bike top status = %v, row = %v", top.Status(), row.Build.Status())
 			}
-			assertNear(t, "/bike top GripR", top.GripR, row.Build.GripR, 1e-6)
+			assertNear(t, "/bike top GripR", top.GripR(), row.Build.GripR(), 1e-6)
 			assertNear(t, "/bike top insertion", got.PostInsertMm, want.PostInsertMm, 1e-6)
 			assertNear(t, "/bike top rail offset", got.RailOffsetMm, want.RailOffsetMm, 1e-6)
 			if tc.extra != nil {
@@ -460,8 +468,8 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		if i > 0 && fit.CompareBuilds(result.Rows[i-1].Build, row.Build) > 0 {
 			t.Errorf("rows %d and %d out of rank order: %+v before %+v", i-1, i, result.Rows[i-1].Build, row.Build)
 		}
-		if row.Build.Status == fit.StatusReached && row.Build.GripR > fit.MaxNormalizedRadius+1e-9 {
-			t.Errorf("row %d (%s): StatusReached with GripR = %v", i, row.FrameID, row.Build.GripR)
+		if row.Build.Status() == fit.StatusReached && row.Build.GripR() > fit.MaxNormalizedRadius+1e-9 {
+			t.Errorf("row %d (%s): StatusReached with GripR = %v", i, row.FrameID, row.Build.GripR())
 		}
 	}
 	for _, f := range frames {
@@ -537,21 +545,22 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Evaluate: %v", err)
 			}
-			if res.Placement.Settings != row.Build.Placement.Settings {
-				t.Errorf("submitted Placement.Settings = %+v, want %+v", res.Placement.Settings, row.Build.Placement.Settings)
+			rowPlacement := row.Build.Placement()
+			if res.Placement.Settings != rowPlacement.Settings {
+				t.Errorf("submitted Placement.Settings = %+v, want %+v", res.Placement.Settings, rowPlacement.Settings)
 			}
-			assertNear(t, "submitted BRP distance", res.Placement.Saddle.BRP.Origin().DistanceTo(row.Build.Placement.Saddle.BRP.Origin()), 0, 1e-9)
-			assertNear(t, "submitted HandGrip distance", res.Placement.Handlebar.HandGrip.Origin().DistanceTo(row.Build.Placement.Handlebar.HandGrip.Origin()), 0, 1e-9)
+			assertNear(t, "submitted BRP distance", res.Placement.Saddle.BRP.Origin().DistanceTo(rowPlacement.Saddle.BRP.Origin()), 0, 1e-9)
+			assertNear(t, "submitted HandGrip distance", res.Placement.Handlebar.HandGrip.Origin().DistanceTo(rowPlacement.Handlebar.HandGrip.Origin()), 0, 1e-9)
 			if res.Builds == nil || len(res.Builds.Builds) == 0 {
 				t.Fatal("Builds is empty")
 			}
 			top := res.Builds.Builds[0]
-			if top.Status != row.Build.Status {
-				t.Errorf("Builds[0].Status = %q, want %q", top.Status, row.Build.Status)
+			if top.Status() != row.Build.Status() {
+				t.Errorf("Builds[0].Status = %q, want %q", top.Status(), row.Build.Status())
 			}
-			assertNear(t, "Builds[0].GripR", top.GripR, row.Build.GripR, 1e-6)
-			if top.Placement.Settings != row.Build.Placement.Settings {
-				t.Errorf("Builds[0].Settings = %+v, want %+v", top.Placement.Settings, row.Build.Placement.Settings)
+			assertNear(t, "Builds[0].GripR", top.GripR(), row.Build.GripR(), 1e-6)
+			if top.Placement().Settings != rowPlacement.Settings {
+				t.Errorf("Builds[0].Settings = %+v, want %+v", top.Placement().Settings, rowPlacement.Settings)
 			}
 		})
 	}

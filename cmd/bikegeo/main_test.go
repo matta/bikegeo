@@ -240,14 +240,14 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 		t.Fatalf("Evaluate: %v", err)
 	}
 	wantTop := wantEval.Builds.Builds[0]
-	assertNear(t, "GripR", row.GripR, wantTop.GripR, 1e-9)
+	assertNear(t, "GripR", row.GripR, wantTop.GripR(), 1e-9)
 	ins := row.Placement.Bounds.SeatpostInsertion
-	wantIns := wantTop.Placement.Bounds.SeatpostInsertion
+	wantIns := wantTop.Placement().Bounds.SeatpostInsertion
 	if ins.MinMm == nil || ins.MaxMm == nil || *ins.MinMm != wantIns.Min || *ins.MaxMm != wantIns.Max || ins.ValueMm != row.Placement.Settings.PostInsertMm {
 		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Placement.Settings.PostInsertMm)
 	}
 	stem := row.Placement.Settings
-	want := wantTop.Placement.Settings
+	want := wantTop.Placement().Settings
 	if stem.StemLengthMm != want.StemLengthMm || stem.StemAngleDeg != want.StemAngleDeg || stem.SpacersMm != want.SpacersMm {
 		t.Errorf("stem (%v, %v, %v), want (%v, %v, %v)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm, want.StemLengthMm, want.StemAngleDeg, want.SpacersMm)
 	}
@@ -450,8 +450,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Fatalf("Builds = %+v, want > 0 (%d) evaluated, %d builds", r.Builds, wantDefault.Builds.Evaluated, query.RankedBuildLimit)
 	}
 	top := r.Builds.Builds[0]
-	if top.Status != wantDefault.Builds.Builds[0].Status {
-		t.Errorf("default top build Status = %q, want %q", top.Status, wantDefault.Builds.Builds[0].Status)
+	if top.Status != wantDefault.Builds.Builds[0].Status() {
+		t.Errorf("default top build Status = %q, want %q", top.Status, wantDefault.Builds.Builds[0].Status())
 	}
 	defGrip := catalog.DefaultGripTarget()
 	wantGripX, wantGripY := defGrip.X(), defGrip.Y()
@@ -469,7 +469,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 	assertNear(t, "default top build GripTarget.X vs DefaultGripTarget", top.GripTarget.XMm, wantGripX, 1e-9)
 	assertNear(t, "default top build GripTarget.Y vs DefaultGripTarget", top.GripTarget.YMm, wantGripY, 1e-9)
-	wantGrip := wantDefault.Builds.Builds[0].GripTarget
+	wantGrip := wantDefault.Builds.Builds[0].GripTarget()
 	assertNear(t, "default top build GripTarget.X", top.GripTarget.XMm, wantGrip.X(), 1e-9)
 	assertNear(t, "default top build GripTarget.Y", top.GripTarget.YMm, wantGrip.Y(), 1e-9)
 	if r.Placement.Frameset.HeadTubeTop.Origin == (jsonPoint{}) || r.Placement.Saddle.BRP.Origin == (jsonPoint{}) {
@@ -491,7 +491,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Fatalf("Evaluate(selection): %v", err)
 	}
 	best := selectedEval.Builds.Builds[0]
-	st := best.Placement.Settings
+	st := best.Placement().Settings
 	for key, v := range map[string]float64{
 		"post_insert": st.PostInsertMm, "rail_offset": st.RailOffsetMm, "rail_pitch": float64(st.RailPitchDeg),
 		"stem_length": st.StemLengthMm, "stem_angle": float64(st.StemAngleDeg), "spacers": st.SpacersMm,
@@ -505,7 +505,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 	assertNullFreeSnakeCaseJSON(t, stdout)
 	r = decodeBike(t, stdout)
-	if r.Builds == nil || len(r.Builds.Builds) == 0 || r.Builds.Builds[0].Status != best.Status {
+	if r.Builds == nil || len(r.Builds.Builds) == 0 || r.Builds.Builds[0].Status != best.Status() {
 		t.Fatalf("winning = %+v", r)
 	}
 	if r.SaddleFit == nil || r.SaddleFit.Status != fit.StatusReached || r.SaddleFit.BRPMiss != nil || len(r.SaddleFit.LimitedBy) != 0 {
@@ -517,10 +517,10 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	assertNear(t, "winning submitted StemLengthMm", r.Placement.Settings.StemLengthMm, st.StemLengthMm, 1e-9)
 	assertNear(t, "winning submitted StemAngleDeg", float64(r.Placement.Settings.StemAngleDeg), float64(st.StemAngleDeg), 1e-9)
 	assertNear(t, "winning submitted SpacersMm", r.Placement.Settings.SpacersMm, st.SpacersMm, 1e-9)
-	assertNear(t, "winning submitted BRP X", r.Placement.Saddle.BRP.Origin.XMm, best.Placement.Saddle.BRP.Origin().X(), 1e-6)
-	assertNear(t, "winning submitted BRP Y", r.Placement.Saddle.BRP.Origin.YMm, best.Placement.Saddle.BRP.Origin().Y(), 1e-6)
-	assertNear(t, "winning submitted HandGrip X", r.Placement.Handlebar.HandGrip.Origin.XMm, best.Placement.Handlebar.HandGrip.Origin().X(), 1e-6)
-	assertNear(t, "winning submitted HandGrip Y", r.Placement.Handlebar.HandGrip.Origin.YMm, best.Placement.Handlebar.HandGrip.Origin().Y(), 1e-6)
+	assertNear(t, "winning submitted BRP X", r.Placement.Saddle.BRP.Origin.XMm, best.Placement().Saddle.BRP.Origin().X(), 1e-6)
+	assertNear(t, "winning submitted BRP Y", r.Placement.Saddle.BRP.Origin.YMm, best.Placement().Saddle.BRP.Origin().Y(), 1e-6)
+	assertNear(t, "winning submitted HandGrip X", r.Placement.Handlebar.HandGrip.Origin.XMm, best.Placement().Handlebar.HandGrip.Origin().X(), 1e-6)
+	assertNear(t, "winning submitted HandGrip Y", r.Placement.Handlebar.HandGrip.Origin.YMm, best.Placement().Handlebar.HandGrip.Origin().Y(), 1e-6)
 	wantQ, err := url.ParseQuery(winning)
 	if err != nil {
 		t.Fatalf("ParseQuery(winning): %v", err)
@@ -533,7 +533,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate(winning): %v", err)
 	}
-	assertNear(t, "winning top build GripR", r.Builds.Builds[0].GripR, wantEval.Builds.Builds[0].GripR, 1e-9)
+	assertNear(t, "winning top build GripR", r.Builds.Builds[0].GripR, wantEval.Builds.Builds[0].GripR(), 1e-9)
 	code2, stdout2, stderr2 := runCLI("bike", winning)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)

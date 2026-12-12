@@ -308,12 +308,12 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Fatalf("builds = %+v", r.Builds)
 	}
 	top := r.Builds.Builds[0]
-	if top.Status != fit.StatusRearLimit {
-		t.Errorf("default Fenrir L top build status = %v, want %v", top.Status, fit.StatusRearLimit)
+	if top.Status() != fit.StatusRearLimit {
+		t.Errorf("default Fenrir L top build status = %v, want %v", top.Status(), fit.StatusRearLimit)
 	}
 	// The HandGrip target moves with the fitted saddle's BRP miss, and the oval
 	// is 20 mm along a 60° heading and 10 mm across it.
-	saddle, hands := top.Placement.Saddle.BRP.Origin(), top.Placement.Handlebar.HandGrip.Origin()
+	saddle, hands := top.Placement().Saddle.BRP.Origin(), top.Placement().Handlebar.HandGrip.Origin()
 	target := query.DefaultBike().FitTarget()
 	brpMiss, hasBrpMiss := top.BRPMiss()
 	if !hasBrpMiss {
@@ -324,7 +324,7 @@ func TestBikeEvaluate(t *testing.T) {
 	dx := hands.X() - (target.HandGrip.X() + saddle.X() - target.BRP.X())
 	dy := hands.Y() - (target.HandGrip.Y() + saddle.Y() - target.BRP.Y())
 	sin, cos := math.Sincos(60 * math.Pi / 180)
-	assertNear(t, "gripR", top.GripR, math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
+	assertNear(t, "gripR", top.GripR(), math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
 	if fit.CompareBuilds(top.Build, r.Builds.Builds[1].Build) > 0 {
 		t.Errorf("builds out of rank order: %+v before %+v", top.Build, r.Builds.Builds[1].Build)
 	}
@@ -361,15 +361,15 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatal("krampus builds empty")
 	}
-	if r.Builds.Builds[0].Status != fit.StatusReached {
-		t.Errorf("krampus top status = %v, want %v", r.Builds.Builds[0].Status, fit.StatusReached)
+	if r.Builds.Builds[0].Status() != fit.StatusReached {
+		t.Errorf("krampus top status = %v, want %v", r.Builds.Builds[0].Status(), fit.StatusReached)
 	}
-	if r.Builds.Builds[0].GripR > fit.MaxNormalizedRadius {
-		t.Errorf("krampus top gripR = %v, want <= %v", r.Builds.Builds[0].GripR, fit.MaxNormalizedRadius)
+	if r.Builds.Builds[0].GripR() > fit.MaxNormalizedRadius {
+		t.Errorf("krampus top gripR = %v, want <= %v", r.Builds.Builds[0].GripR(), fit.MaxNormalizedRadius)
 	}
-	krampusMiss, _ := r.Builds.Builds[0].BRPMiss()
-	assertNear(t, "krampus miss x", krampusMiss.X(), 0, 1e-6)
-	assertNear(t, "krampus miss y", krampusMiss.Y(), 0, 1e-6)
+	if _, hasMiss := r.Builds.Builds[0].BRPMiss(); hasMiss {
+		t.Errorf("krampus reached build BRPMiss() ok = true, want false")
+	}
 
 	singleFork := eval("").Builds.Evaluated
 	r = eval("fork_options=all")

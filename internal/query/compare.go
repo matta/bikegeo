@@ -217,7 +217,7 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 		BrpTarget:      &brp,
 		GripTarget:     &grip,
 		AllForkOptions: false,
-		Params:         paramsFromSettings(row.Build.Placement.Settings),
+		Params:         paramsFromSettings(row.Build.Placement().Settings),
 	}, nil
 }
 

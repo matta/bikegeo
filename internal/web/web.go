@@ -231,7 +231,8 @@ func buildPartsText(allForks bool) string {
 	return "stem and spacer"
 }
 
-// fitStatusPresentation returns the CSS class suffix and label of a physical fit status.
+// fitStatusPresentation returns the CSS class suffix and label of a physical
+// fit status. Panics on an unknown fit.Status.
 func fitStatusPresentation(s fit.Status) (class, label string) {
 	switch s {
 	case fit.StatusReached:
@@ -241,25 +242,38 @@ func fitStatusPresentation(s fit.Status) (class, label string) {
 	case fit.StatusRearLimit:
 		return "rear-limit", "Rear limit"
 	default:
-		return "rear-limit", string(s)
+		panic(fmt.Sprintf("web: invalid fit.Status %q", s))
 	}
 }
 
-// fitStatusLegend defines the three physical fit statuses in order.
+func fitStatusDefinition(s fit.Status, gripIn, gripOut string) string {
+	switch s {
+	case fit.StatusReached:
+		return "Saddle reaches BRP (or BRP target is off) and " + gripIn + "; ordered by closest Oval R, then fewest spacers and shortest stem."
+	case fit.StatusHandsOutOfRange:
+		return "Saddle reaches BRP (or BRP target is off), but " + gripOut + "; ordered by closest Oval R, then fewest spacers and shortest stem."
+	case fit.StatusRearLimit:
+		return "A seatpost insertion or saddle rail stop holds the saddle off BRP (moving the coupled HandGrip target with it); ordered by smallest |ΔY| then |ΔX| BRP miss, then closest Oval R."
+	default:
+		panic(fmt.Sprintf("web: invalid fit.Status %q", s))
+	}
+}
+
+// fitStatusLegend defines the three physical fit statuses in rank order.
 func fitStatusLegend() []fitStatusLegendItem {
 	oval := fit.DefaultGripOval()
 	gripIn := fmt.Sprintf("HandGrip inside the ±%.0f × ±%.0f mm oval (R ≤ %.1f)", oval.SemiMinorMm(), oval.SemiMajorMm(), fit.MaxNormalizedRadius)
 	gripOut := fmt.Sprintf("HandGrip outside the oval (R > %.1f)", fit.MaxNormalizedRadius)
-	definitions := map[fit.Status]string{
-		fit.StatusReached:         "Saddle reaches BRP (or BRP target is off) and " + gripIn + "; ordered by closest Oval R, then fewest spacers and shortest stem.",
-		fit.StatusHandsOutOfRange: "Saddle reaches BRP (or BRP target is off), but " + gripOut + "; ordered by closest Oval R, then fewest spacers and shortest stem.",
-		fit.StatusRearLimit:       "A seatpost insertion or saddle rail stop holds the saddle off BRP (moving the coupled HandGrip target with it); ordered by smallest |ΔY| then |ΔX| BRP miss, then closest Oval R.",
-	}
-	statuses := []fit.Status{fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit}
+	statuses := fit.AllStatuses()
 	legend := make([]fitStatusLegendItem, len(statuses))
 	for i, s := range statuses {
 		class, label := fitStatusPresentation(s)
-		legend[i] = fitStatusLegendItem{Status: s, Class: class, Label: label, Definition: definitions[s]}
+		legend[i] = fitStatusLegendItem{
+			Status:     s,
+			Class:      class,
+			Label:      label,
+			Definition: fitStatusDefinition(s, gripIn, gripOut),
+		}
 	}
 	return legend
 }

@@ -188,7 +188,7 @@ func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
 			t.Fatalf("%s: no ranked builds", tc.forkID)
 		}
 		for i, ranked := range got.Builds {
-			fs := ranked.Placement.Frameset
+			fs := ranked.Placement().Frameset
 			if math.Abs(fs.EffectiveA2cMm-tc.wantA2c) > 0.05 || math.Abs(fs.ForkRakeMm-44) > 0.05 {
 				t.Errorf("%s ranked build %d fork = %v/%v, want %v/44", tc.forkID, i, fs.EffectiveA2cMm, fs.ForkRakeMm, tc.wantA2c)
 			}

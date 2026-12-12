@@ -168,71 +168,80 @@ func newSaddleFit(brpTarget pose.Point, placement assembly.Placement, limitedBy 
 	}
 }
 
+// buildOutcomeJSON is the shared status-tagged, null-free wire representation
+// of a fit.Build outcome embedded by both BikeBuild and CompareRow.
+type buildOutcomeJSON struct {
+	Status        fit.Status          `json:"status"`
+	BRPTarget     *pointJSON          `json:"brp_target,omitempty"`
+	BRPMiss       *pointJSON          `json:"brp_miss,omitempty"`
+	RearLimitedBy []bounds.InputField `json:"rear_limited_by,omitempty"`
+	GripTarget    pointJSON           `json:"grip_target"`
+	GripR         float64             `json:"grip_r"`
+	GripMiss      pointJSON           `json:"grip_miss"`
+	Placement     placementJSON       `json:"placement"`
+}
+
+func marshalBuildOutcome(b fit.Build, requireBRP bool) (buildOutcomeJSON, error) {
+	if !b.Valid() {
+		return buildOutcomeJSON{}, errors.New("query: uninitialized zero-value fit.Build")
+	}
+	var brpTargetPtr *pointJSON
+	brpTarget, hasBrp := b.BRPTarget()
+	if requireBRP && !hasBrp {
+		return buildOutcomeJSON{}, errors.New("missing brp_target")
+	}
+	if hasBrp {
+		pt := marshalPoint(brpTarget)
+		brpTargetPtr = &pt
+	}
+	placement, err := marshalPlacement(b.Placement())
+	if err != nil {
+		return buildOutcomeJSON{}, err
+	}
+	status := b.Status()
+	outcome := buildOutcomeJSON{
+		Status:     status,
+		BRPTarget:  brpTargetPtr,
+		GripTarget: marshalPoint(b.GripTarget()),
+		GripR:      normalizeZero(b.GripR()),
+		GripMiss:   marshalVector(b.GripMiss()),
+		Placement:  placement,
+	}
+	switch status {
+	case fit.StatusReached, fit.StatusHandsOutOfRange:
+		return outcome, nil
+	case fit.StatusRearLimit:
+		brpMiss, hasMiss := b.BRPMiss()
+		rearLimitedBy := b.RearLimitedBy()
+		if !hasBrp || !hasMiss || len(rearLimitedBy) == 0 {
+			return buildOutcomeJSON{}, errors.New("rear_limit build requires brp_target, brp_miss, and non-empty rear_limited_by")
+		}
+		missPt := marshalVector(brpMiss)
+		outcome.BRPMiss = &missPt
+		outcome.RearLimitedBy = rearLimitedBy
+		return outcome, nil
+	default:
+		return buildOutcomeJSON{}, fmt.Errorf("unknown build fit status %q", status)
+	}
+}
+
+type bikeBuildJSON struct {
+	buildOutcomeJSON
+	ForkID string `json:"fork_id"`
+}
+
 // MarshalJSON serializes b as a status-tagged object ("reached",
 // "hands_out_of_range", or "rear_limit") carrying only that status's fields,
 // with brp_target present whenever a BRP target was active on the query.
 func (b BikeBuild) MarshalJSON() ([]byte, error) {
-	placement, err := marshalPlacement(b.Placement)
+	outcome, err := marshalBuildOutcome(b.Build, false)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query: bike build: %w", err)
 	}
-	var brpTargetPtr *pointJSON
-	if brpTarget, ok := b.BRPTarget(); ok {
-		pt := marshalPoint(brpTarget)
-		brpTargetPtr = &pt
-	}
-	switch b.Status {
-	case fit.StatusReached, fit.StatusHandsOutOfRange:
-		if len(b.RearLimitedBy) != 0 {
-			return nil, fmt.Errorf("query: %s build cannot carry rear_limited_by", b.Status)
-		}
-		return json.Marshal(struct {
-			Status     string        `json:"status"`
-			ForkID     string        `json:"fork_id"`
-			BRPTarget  *pointJSON    `json:"brp_target,omitempty"`
-			GripTarget pointJSON     `json:"grip_target"`
-			GripR      float64       `json:"grip_r"`
-			GripMiss   pointJSON     `json:"grip_miss"`
-			Placement  placementJSON `json:"placement"`
-		}{
-			Status:     string(b.Status),
-			ForkID:     b.ForkID,
-			BRPTarget:  brpTargetPtr,
-			GripTarget: marshalPoint(b.GripTarget),
-			GripR:      normalizeZero(b.GripR),
-			GripMiss:   marshalVector(b.GripMiss),
-			Placement:  placement,
-		})
-	case fit.StatusRearLimit:
-		brpTarget, hasBrp := b.BRPTarget()
-		brpMiss, hasMiss := b.BRPMiss()
-		if !hasBrp || !hasMiss || len(b.RearLimitedBy) == 0 {
-			return nil, errors.New("query: rear_limit build requires brp_target, brp_miss, and non-empty rear_limited_by")
-		}
-		return json.Marshal(struct {
-			Status        string              `json:"status"`
-			ForkID        string              `json:"fork_id"`
-			BRPTarget     pointJSON           `json:"brp_target"`
-			BRPMiss       pointJSON           `json:"brp_miss"`
-			RearLimitedBy []bounds.InputField `json:"rear_limited_by"`
-			GripTarget    pointJSON           `json:"grip_target"`
-			GripR         float64             `json:"grip_r"`
-			GripMiss      pointJSON           `json:"grip_miss"`
-			Placement     placementJSON       `json:"placement"`
-		}{
-			Status:        string(b.Status),
-			ForkID:        b.ForkID,
-			BRPTarget:     marshalPoint(brpTarget),
-			BRPMiss:       marshalVector(brpMiss),
-			RearLimitedBy: b.RearLimitedBy,
-			GripTarget:    marshalPoint(b.GripTarget),
-			GripR:         normalizeZero(b.GripR),
-			GripMiss:      marshalVector(b.GripMiss),
-			Placement:     placement,
-		})
-	default:
-		return nil, fmt.Errorf("query: unknown build fit status %q", b.Status)
-	}
+	return json.Marshal(bikeBuildJSON{
+		buildOutcomeJSON: outcome,
+		ForkID:           b.ForkID,
+	})
 }
 
 // CompareRow wraps a compared (frame, size, fork) row with status-tagged,
@@ -241,83 +250,28 @@ type CompareRow struct {
 	compare.Row
 }
 
+type compareRowJSON struct {
+	buildOutcomeJSON
+	FrameID   string  `json:"frame_id"`
+	Size      string  `json:"size"`
+	ForkID    string  `json:"fork_id"`
+	SagPct    float64 `json:"sag_pct"`
+	Evaluated int     `json:"evaluated"`
+}
+
 // MarshalJSON serializes r as a status-tagged object ("reached",
 // "hands_out_of_range", or "rear_limit") carrying only that status's fields.
 func (r CompareRow) MarshalJSON() ([]byte, error) {
-	b := r.Build
-	brpTarget, hasBrp := b.BRPTarget()
-	if !hasBrp {
-		return nil, fmt.Errorf("query: compare row %s/%s/%s missing brp_target", r.FrameID, r.Size, r.ForkID)
-	}
-	placement, err := marshalPlacement(b.Placement)
+	outcome, err := marshalBuildOutcome(r.Build, true)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query: compare row %s/%s/%s: %w", r.FrameID, r.Size, r.ForkID, err)
 	}
-	switch b.Status {
-	case fit.StatusReached, fit.StatusHandsOutOfRange:
-		if len(b.RearLimitedBy) != 0 {
-			return nil, fmt.Errorf("query: %s compare row %s/%s/%s cannot carry rear_limited_by", b.Status, r.FrameID, r.Size, r.ForkID)
-		}
-		return json.Marshal(struct {
-			Status     string        `json:"status"`
-			FrameID    string        `json:"frame_id"`
-			Size       string        `json:"size"`
-			ForkID     string        `json:"fork_id"`
-			SagPct     float64       `json:"sag_pct"`
-			Evaluated  int           `json:"evaluated"`
-			BRPTarget  pointJSON     `json:"brp_target"`
-			GripTarget pointJSON     `json:"grip_target"`
-			GripR      float64       `json:"grip_r"`
-			GripMiss   pointJSON     `json:"grip_miss"`
-			Placement  placementJSON `json:"placement"`
-		}{
-			Status:     string(b.Status),
-			FrameID:    r.FrameID,
-			Size:       r.Size,
-			ForkID:     r.ForkID,
-			SagPct:     normalizeZero(r.SagPct),
-			Evaluated:  r.Evaluated,
-			BRPTarget:  marshalPoint(brpTarget),
-			GripTarget: marshalPoint(b.GripTarget),
-			GripR:      normalizeZero(b.GripR),
-			GripMiss:   marshalVector(b.GripMiss),
-			Placement:  placement,
-		})
-	case fit.StatusRearLimit:
-		brpMiss, hasMiss := b.BRPMiss()
-		if !hasMiss || len(b.RearLimitedBy) == 0 {
-			return nil, fmt.Errorf("query: rear_limit compare row %s/%s/%s requires brp_miss and non-empty rear_limited_by", r.FrameID, r.Size, r.ForkID)
-		}
-		return json.Marshal(struct {
-			Status        string              `json:"status"`
-			FrameID       string              `json:"frame_id"`
-			Size          string              `json:"size"`
-			ForkID        string              `json:"fork_id"`
-			SagPct        float64             `json:"sag_pct"`
-			Evaluated     int                 `json:"evaluated"`
-			BRPTarget     pointJSON           `json:"brp_target"`
-			BRPMiss       pointJSON           `json:"brp_miss"`
-			RearLimitedBy []bounds.InputField `json:"rear_limited_by"`
-			GripTarget    pointJSON           `json:"grip_target"`
-			GripR         float64             `json:"grip_r"`
-			GripMiss      pointJSON           `json:"grip_miss"`
-			Placement     placementJSON       `json:"placement"`
-		}{
-			Status:        string(b.Status),
-			ForkID:        r.ForkID,
-			FrameID:       r.FrameID,
-			Size:          r.Size,
-			SagPct:        normalizeZero(r.SagPct),
-			Evaluated:     r.Evaluated,
-			BRPTarget:     marshalPoint(brpTarget),
-			BRPMiss:       marshalVector(brpMiss),
-			RearLimitedBy: b.RearLimitedBy,
-			GripTarget:    marshalPoint(b.GripTarget),
-			GripR:         normalizeZero(b.GripR),
-			GripMiss:      marshalVector(b.GripMiss),
-			Placement:     placement,
-		})
-	default:
-		return nil, fmt.Errorf("query: unknown compare row fit status %q", b.Status)
-	}
+	return json.Marshal(compareRowJSON{
+		buildOutcomeJSON: outcome,
+		FrameID:          r.FrameID,
+		Size:             r.Size,
+		ForkID:           r.ForkID,
+		SagPct:           normalizeZero(r.SagPct),
+		Evaluated:        r.Evaluated,
+	})
 }

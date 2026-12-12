@@ -121,7 +121,7 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fi
 	}
 	fork := bike.ForkOption.Fork
 	railText := fmt.Sprintf("%+.1f mm", cleanZero(settings.RailOffsetMm, 0.05))
-	_, statusLabel := fitStatusPresentation(topBuild.Status)
+	_, statusLabel := fitStatusPresentation(topBuild.Status())
 	check := func(sel, want string) {
 		t.Helper()
 		if got := strings.TrimSpace(doc.Find(sel).Text()); got != want {
@@ -136,7 +136,7 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fi
 		"size":        bike.Size.Name,
 		"fork":        forkCellName(fork.Name, fork.Travel.IsSuspension(), settings.SagPct, fs.EffectiveA2cMm, fs.ForkRakeMm),
 		"status":      statusLabel,
-		"oval-r":      fmt.Sprintf("%.2f", topBuild.GripR),
+		"oval-r":      fmt.Sprintf("%.2f", topBuild.GripR()),
 		"grip-fit":    formatPlacedOffset(gripX, gripY),
 		"stem":        fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
 		"spacers":     fmt.Sprintf("%.0f mm", settings.SpacersMm),
@@ -144,13 +144,13 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fi
 	} {
 		check(cell(name), want)
 	}
-	rearLimited := topBuild.Status == fit.StatusRearLimit
+	rearLimited := topBuild.Status() == fit.StatusRearLimit
 	check(cell("rail")+" .fit-primary", formatRailPosition(settings.RailOffsetMm, p.Bounds.SaddleRailOffset.Max))
 	check(cell("rail")+" .fit-note:not(.saddle-rail-warning)", railText)
 	check(cell("brp-fit")+" .fit-primary", formatBrpPlacedOffset(brpX, brpY, rearLimited))
 	check(cell("brp-fit")+" .fit-note", brpFitNote(p, brpX, brpY, rearLimited))
 	for name, want := range map[string]string{
-		"grip-fit": fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", topBuild.GripR, missText(gripX, gripY), math.Hypot(gripX, gripY)),
+		"grip-fit": fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", topBuild.GripR(), missText(gripX, gripY), math.Hypot(gripX, gripY)),
 		"brp-fit":  "target − placed " + formatBrpMissVector(brpX, brpY, rearLimited),
 		"rail":     fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railText, p.Bounds.SaddleRailOffset.Max),
 	} {
@@ -158,8 +158,8 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fi
 			t.Errorf("row %d %s title = %q, want %q", rank, name, got, want)
 		}
 	}
-	if got, _ := row.Find(`[data-fit-status]`).Attr("data-fit-status"); got != string(topBuild.Status) {
-		t.Errorf("row %d status attr = %q, want %q", rank, got, topBuild.Status)
+	if got, _ := row.Find(`[data-fit-status]`).Attr("data-fit-status"); got != string(topBuild.Status()) {
+		t.Errorf("row %d status attr = %q, want %q", rank, got, topBuild.Status())
 	}
 
 	for name, want := range map[string]string{
@@ -752,7 +752,7 @@ func TestCompareBinaryHavokRailLimitCouplesGrip(t *testing.T) {
 	if got, want := strings.TrimSpace(grip.Text()), formatPlacedOffset(missX, missY); got != want {
 		t.Errorf("grip-fit = %q, want %q", got, want)
 	}
-	want := fmt.Sprintf("Oval R %.2f · target − placed (%+.1f, %+.1f) mm (%.1f mm)", res.Builds.Builds[0].GripR, missX, missY, math.Hypot(missX, missY))
+	want := fmt.Sprintf("Oval R %.2f · target − placed (%+.1f, %+.1f) mm (%.1f mm)", res.Builds.Builds[0].GripR(), missX, missY, math.Hypot(missX, missY))
 	if got, _ := grip.Attr("title"); got != want {
 		t.Errorf("grip-fit title = %q, want %q", got, want)
 	}

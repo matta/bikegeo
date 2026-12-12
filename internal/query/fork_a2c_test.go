@@ -45,7 +45,7 @@ func rankedBuilds(t *testing.T, raw string) []query.BikeBuild {
 // assertBuildA2c checks one ranked build's dynamic A2C and rake in mm.
 func assertBuildA2c(t *testing.T, name string, b query.BikeBuild, wantA2cMm, wantRakeMm float64) {
 	t.Helper()
-	fs := b.Placement.Frameset
+	fs := b.Placement().Frameset
 	assertNear(t, name+" A2C", fs.EffectiveA2cMm, wantA2cMm, 0.05)
 	assertNear(t, name+" rake", fs.ForkRakeMm, wantRakeMm, 0.05)
 }
@@ -95,12 +95,12 @@ func TestRankedBuildsFollowSagOverride(t *testing.T) {
 
 	// 20% of the 110 mm travel is 22 mm, taken from the 514.5 mm static length.
 	for i, b := range overridden {
-		if b.Placement.Settings.SagPct != 20 {
-			t.Fatalf("ranked build %d SagPct = %v, want 20", i, b.Placement.Settings.SagPct)
+		if b.Placement().Settings.SagPct != 20 {
+			t.Fatalf("ranked build %d SagPct = %v, want 20", i, b.Placement().Settings.SagPct)
 		}
 		assertBuildA2c(t, "overridden ranked build", b, 492.5, 44)
 	}
-	if got := defaultSag[0].Placement.Frameset.EffectiveA2cMm; got == overridden[0].Placement.Frameset.EffectiveA2cMm {
+	if got := defaultSag[0].Placement().Frameset.EffectiveA2cMm; got == overridden[0].Placement().Frameset.EffectiveA2cMm {
 		t.Errorf("sag override left the top build's A2C at %v, want it to change", got)
 	}
 }
@@ -109,7 +109,7 @@ func TestRankedBuildsFollowSagOverride(t *testing.T) {
 // SID D1 110 at 15% sag.
 func TestCompareRowReportsDynamicForkA2c(t *testing.T) {
 	_, _, row := rankRow(t, "", bikeRow{"otso-fenrir-stainless", "L", "sid_d1_110_sag15", 15})
-	fs := row.Build.Placement.Frameset
+	fs := row.Build.Placement().Frameset
 	assertNear(t, "compare A2C", fs.EffectiveA2cMm, 498, 0.05)
 	assertNear(t, "compare rake", fs.ForkRakeMm, 44, 0.05)
 }
@@ -120,7 +120,7 @@ func TestRankedBuildsOmitStaticForkA2c(t *testing.T) {
 	for _, id := range sidD1Forks {
 		raw := fenrirFrameQuery + "fork=" + id
 		for i, b := range rankedBuilds(t, raw) {
-			a2c := b.Placement.Frameset.EffectiveA2cMm
+			a2c := b.Placement().Frameset.EffectiveA2cMm
 			for _, static := range staticFullExtensionNegativeMm {
 				if near(a2c, static, 0.05) {
 					t.Errorf("%s ranked build %d A2C = %v, the static length %v", raw, i, a2c, static)

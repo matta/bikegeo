@@ -546,8 +546,9 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 		Rows:         make([]candidateBuildView, 0, len(ranking.Builds)),
 	}
 	for i, c := range ranking.Builds {
-		settings := c.Placement.Settings
-		applied := parsed.WithPlacement(c.Placement)
+		placement := c.Placement()
+		settings := placement.Settings
+		applied := parsed.WithPlacement(placement)
 		if _, hasFork := c.ForkOption(); hasFork {
 			opt, ok := forkOptionByID(parsed, c.ForkID)
 			if !ok {
@@ -557,18 +558,18 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			applied.ForkOption = opt
 		}
 		forkName, isSusp := forkInfo(parsed, c.ForkID)
-		forkLabel := forkCellName(forkName, isSusp, settings.SagPct, c.Placement.Frameset.EffectiveA2cMm, c.Placement.Frameset.ForkRakeMm)
-		statusClass, statusLabel := fitStatusPresentation(c.Status)
-		gripMiss := c.GripMiss
-		brpMiss, rowHasBrp := c.BRPMiss()
+		forkLabel := forkCellName(forkName, isSusp, settings.SagPct, placement.Frameset.EffectiveA2cMm, placement.Frameset.ForkRakeMm)
+		statusClass, statusLabel := fitStatusPresentation(c.Status())
+		gripMiss := c.GripMiss()
+		rowHasBrp := c.HasBRPTarget()
 		var brpMissX, brpMissY float64
-		if rowHasBrp {
+		if brpMiss, hasMiss := c.BRPMiss(); hasMiss {
 			brpMissX = cleanZero(brpMiss.X(), 0.05)
 			brpMissY = cleanZero(brpMiss.Y(), 0.05)
 		}
 		view.Rows = append(view.Rows, candidateBuildView{
 			Rank:           i + 1,
-			Status:         c.Status,
+			Status:         c.Status(),
 			StatusClass:    statusClass,
 			StatusLabel:    statusLabel,
 			ForkName:       forkLabel,
@@ -578,7 +579,7 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			GripMissMm:     gripMiss.Norm(),
 			GripMissXMm:    cleanZero(gripMiss.X(), 0.05),
 			GripMissYMm:    cleanZero(gripMiss.Y(), 0.05),
-			GripR:          c.GripR,
+			GripR:          c.GripR(),
 			HasBrp:         rowHasBrp,
 			BrpMissXMm:     brpMissX,
 			BrpMissYMm:     brpMissY,

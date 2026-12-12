@@ -340,10 +340,10 @@ func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string
 	}
 	cockpits := make(map[[2]float64][]float64)
 	for _, build := range result.Builds.Builds {
-		if build.Status != fit.StatusReached {
+		if build.Status() != fit.StatusReached {
 			continue
 		}
-		settings := build.Placement.Settings
+		settings := build.Placement().Settings
 		stem := [2]float64{settings.StemLengthMm, float64(settings.StemAngleDeg)}
 		cockpits[stem] = append(cockpits[stem], settings.SpacersMm)
 	}

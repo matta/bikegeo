@@ -326,7 +326,7 @@ func TestRunCoverageGeometryMatchesBike(t *testing.T) {
 			if evaluated.Builds == nil || len(evaluated.Builds.Builds) == 0 {
 				t.Fatal("bike returned no ranked builds")
 			}
-			placed := evaluated.Builds.Builds[0].Placement
+			placed := evaluated.Builds.Builds[0].Placement()
 			travel := bike.ForkOption.Fork.Travel
 			if build.Fork.TravelMm != travel.Mm() || build.Fork.SagPct != placed.Settings.SagPct || build.Fork.Rigid != !travel.IsSuspension() {
 				t.Errorf("coverage fork = %+v, bike uses %g mm travel at %g%% sag", build.Fork, travel.Mm(), placed.Settings.SagPct)

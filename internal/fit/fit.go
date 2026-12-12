@@ -145,6 +145,11 @@ const (
 	StatusRearLimit Status = "rear_limit"
 )
 
+// AllStatuses returns every valid fit Status in rank order (best first).
+func AllStatuses() []Status {
+	return []Status{StatusReached, StatusHandsOutOfRange, StatusRearLimit}
+}
+
 // Rank returns s's sort priority (1 = best, 3 = worst). Panics on an unknown Status.
 func (s Status) Rank() int {
 	switch s {
@@ -287,14 +292,16 @@ type FrontOptions struct {
 }
 
 // Build is one evaluated discrete cockpit setup placed in DynamicWorld and
-// classified against its RearSetup, HandGrip target, and GripOval.
+// classified against its RearSetup, HandGrip target, and GripOval. Construct
+// instances through RearSetup.AttachAndEvaluate or FitFrontBuilds.
 type Build struct {
-	Status        Status
-	Placement     assembly.Placement
-	GripTarget    pose.Point          // effective (coupled) HandGrip target in DynamicWorld
-	GripMiss      pose.Vector         // GripTarget − placed HandGrip in DynamicWorld
-	GripR         float64             // normalized radius on the GripOval
-	RearLimitedBy []bounds.InputField // non-empty iff Status == StatusRearLimit
+	valid         bool
+	status        Status
+	placement     assembly.Placement
+	gripTarget    pose.Point          // effective (coupled) HandGrip target in DynamicWorld
+	gripMiss      pose.Vector         // gripTarget − placed HandGrip in DynamicWorld
+	gripR         float64             // normalized radius on the GripOval
+	rearLimitedBy []bounds.InputField // non-empty iff status == StatusRearLimit
 
 	hasForkOption bool
 	forkIndex     int
@@ -303,22 +310,132 @@ type Build struct {
 	brpMiss       pose.Vector
 }
 
+func newBuild(
+	rear RearSetup,
+	status Status,
+	placement assembly.Placement,
+	gripTarget pose.Point,
+	gripMiss pose.Vector,
+	gripR float64,
+) Build {
+	rear.requireValid()
+	if !isFinite(gripR) || gripR < 0 {
+		panic(fmt.Sprintf("fit: invalid GripR %v", gripR))
+	}
+	if !isFinitePoint(gripTarget) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
+		panic("fit: non-finite grip metrics in Build")
+	}
+	var rearLimitedBy []bounds.InputField
+	var brpMiss pose.Vector
+	switch status {
+	case StatusReached:
+		if len(rear.limitedBy) != 0 {
+			panic("fit: StatusReached build cannot carry rear limits")
+		}
+		if gripR > MaxNormalizedRadius+ovalRadiusTol {
+			panic(fmt.Sprintf("fit: StatusReached build has GripR %v > %v", gripR, MaxNormalizedRadius))
+		}
+	case StatusHandsOutOfRange:
+		if len(rear.limitedBy) != 0 {
+			panic("fit: StatusHandsOutOfRange build cannot carry rear limits")
+		}
+		if gripR <= MaxNormalizedRadius+ovalRadiusTol {
+			panic(fmt.Sprintf("fit: StatusHandsOutOfRange build has GripR %v <= %v", gripR, MaxNormalizedRadius))
+		}
+	case StatusRearLimit:
+		if !rear.hasBRP || len(rear.limitedBy) == 0 {
+			panic("fit: StatusRearLimit build requires active BRP target and non-empty rear limits")
+		}
+		rearLimitedBy = slices.Clone(rear.limitedBy)
+		brpMiss = rear.brpMiss
+	default:
+		panic(fmt.Sprintf("fit: invalid Status %q", status))
+	}
+	return Build{
+		valid:         true,
+		status:        status,
+		placement:     placement,
+		gripTarget:    gripTarget,
+		gripMiss:      gripMiss,
+		gripR:         gripR,
+		rearLimitedBy: rearLimitedBy,
+		hasBRP:        rear.hasBRP,
+		brpTarget:     rear.brpTarget,
+		brpMiss:       brpMiss,
+	}
+}
+
+func (b Build) requireValid() {
+	if !b.valid {
+		panic("fit: uninitialized zero-value Build")
+	}
+}
+
+// Valid reports whether b was constructed via AttachAndEvaluate or FitFrontBuilds.
+func (b Build) Valid() bool {
+	return b.valid
+}
+
+// Status returns b's physical fit classification.
+func (b Build) Status() Status {
+	b.requireValid()
+	return b.status
+}
+
+// Placement returns b's dynamic bike placement.
+func (b Build) Placement() assembly.Placement {
+	b.requireValid()
+	return b.placement
+}
+
+// GripTarget returns b's effective (coupled) HandGrip target in DynamicWorld.
+func (b Build) GripTarget() pose.Point {
+	b.requireValid()
+	return b.gripTarget
+}
+
+// GripMiss returns GripTarget − placed HandGrip in DynamicWorld.
+func (b Build) GripMiss() pose.Vector {
+	b.requireValid()
+	return b.gripMiss
+}
+
+// GripR returns b's normalized elliptical distance on the active GripOval.
+func (b Build) GripR() float64 {
+	b.requireValid()
+	return b.gripR
+}
+
+// RearLimitedBy returns a defensive copy of the rear inputs that hit a bound
+// when Status() == StatusRearLimit, or nil otherwise.
+func (b Build) RearLimitedBy() []bounds.InputField {
+	b.requireValid()
+	if b.status != StatusRearLimit {
+		return nil
+	}
+	return slices.Clone(b.rearLimitedBy)
+}
+
 // HasBRPTarget reports whether b was evaluated with an active BRP target.
 func (b Build) HasBRPTarget() bool {
+	b.requireValid()
 	return b.hasBRP
 }
 
 // BRPTarget returns b's requested BRP target and true when HasBRPTarget is true.
 func (b Build) BRPTarget() (pose.Point, bool) {
+	b.requireValid()
 	if !b.hasBRP {
 		return pose.Point{}, false
 	}
 	return b.brpTarget, true
 }
 
-// BRPMiss returns BRPTarget − placed BRP and true when HasBRPTarget is true.
+// BRPMiss returns BRPTarget − placed BRP and true when Status() == StatusRearLimit,
+// and false otherwise.
 func (b Build) BRPMiss() (pose.Vector, bool) {
-	if !b.hasBRP {
+	b.requireValid()
+	if b.status != StatusRearLimit {
 		return pose.Vector{}, false
 	}
 	return b.brpMiss, true
@@ -327,6 +444,7 @@ func (b Build) BRPMiss() (pose.Vector, bool) {
 // ForkOption returns b's index in an offered fork list and true when b was
 // tagged via WithForkOption.
 func (b Build) ForkOption() (int, bool) {
+	b.requireValid()
 	if !b.hasForkOption {
 		return 0, false
 	}
@@ -334,8 +452,9 @@ func (b Build) ForkOption() (int, bool) {
 }
 
 // WithForkOption returns a copy of b tagged with non-negative index in an
-// offered fork list. Panics if index < 0.
+// offered fork list. Panics if b is uninitialized or index < 0.
 func (b Build) WithForkOption(index int) Build {
+	b.requireValid()
 	if index < 0 {
 		panic(fmt.Sprintf("fit: WithForkOption requires non-negative index, got %d", index))
 	}
@@ -371,17 +490,7 @@ func (r RearSetup) AttachAndEvaluate(
 		return Build{}, fmt.Errorf("build fit metric is not finite")
 	}
 	status := classifyStatus(len(r.limitedBy) > 0, gripR)
-	return Build{
-		Status:        status,
-		Placement:     buildObj.Place(bounds.Dynamic),
-		GripTarget:    effectiveGrip,
-		GripMiss:      gripMiss,
-		GripR:         gripR,
-		RearLimitedBy: slices.Clone(r.limitedBy),
-		hasBRP:        r.hasBRP,
-		brpTarget:     r.brpTarget,
-		brpMiss:       r.brpMiss,
-	}, nil
+	return newBuild(r, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripR), nil
 }
 
 func classifyStatus(rearLimited bool, gripR float64) Status {
@@ -401,9 +510,11 @@ func classifyStatus(rearLimited bool, gripR float64) Status {
 //  4. Hardware tie-breaks: fewer spacers, shorter stem, smaller |stem angle|,
 //     positive over negative stem angle, then offered-fork order ascending.
 func CompareBuilds(a, b Build) int {
-	sa := a.Placement.Settings
+	a.requireValid()
+	b.requireValid()
+	sa := a.placement.Settings
 	return compareRank(
-		a.Status, a.brpMiss, a.GripR,
+		a.status, a.brpMiss, a.gripR,
 		sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.hasForkOption, a.forkIndex,
 		&b,
 	)
@@ -430,7 +541,7 @@ func compareRank(
 	aForkIndex int,
 	b *Build,
 ) int {
-	if order := cmp.Compare(aStatus.Rank(), b.Status.Rank()); order != 0 {
+	if order := cmp.Compare(aStatus.Rank(), b.status.Rank()); order != 0 {
 		return order
 	}
 	if aStatus == StatusRearLimit {
@@ -441,10 +552,10 @@ func compareRank(
 			return order
 		}
 	}
-	if order := cmp.Compare(aGripR, b.GripR); order != 0 {
+	if order := cmp.Compare(aGripR, b.gripR); order != 0 {
 		return order
 	}
-	sb := b.Placement.Settings
+	sb := b.placement.Settings
 	return cmp.Or(
 		cmp.Compare(aSpacersMm, sb.SpacersMm),
 		cmp.Compare(aLengthMm, sb.StemLengthMm),
@@ -548,17 +659,7 @@ func FitFrontBuilds(
 			if !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
 				return Ranking{}, fmt.Errorf("build fit metric is not finite")
 			}
-			candidate := Build{
-				Status:        status,
-				Placement:     buildObj.Place(bounds.Dynamic),
-				GripTarget:    effectiveGrip,
-				GripMiss:      gripMiss,
-				GripR:         gripR,
-				RearLimitedBy: slices.Clone(rear.limitedBy),
-				hasBRP:        rear.hasBRP,
-				brpTarget:     rear.brpTarget,
-				brpMiss:       rear.brpMiss,
-			}
+			candidate := newBuild(rear, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripR)
 			best = InsertRankedBuild(best, candidate, limit)
 		}
 	}
@@ -568,6 +669,7 @@ func FitFrontBuilds(
 // InsertRankedBuild inserts candidate into a CompareBuilds-sorted slice,
 // keeping only the top limit entries. Panics if limit < 1.
 func InsertRankedBuild(best []Build, candidate Build, limit int) []Build {
+	candidate.requireValid()
 	if limit < 1 {
 		panic(fmt.Sprintf("fit: InsertRankedBuild requires positive limit, got %d", limit))
 	}

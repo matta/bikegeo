@@ -318,14 +318,14 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 				if len(got.Builds) != limit {
 					t.Fatalf("limit=%d len(Builds) = %d, want %d", limit, len(got.Builds), limit)
 				}
-				if got.Builds[0].Status != tc.wantStatus {
-					t.Errorf("top status = %q, want %q", got.Builds[0].Status, tc.wantStatus)
+				if got.Builds[0].Status() != tc.wantStatus {
+					t.Errorf("top status = %q, want %q", got.Builds[0].Status(), tc.wantStatus)
 				}
 				for i := range limit {
 					g, w := got.Builds[i], expected[i]
-					if g.Status != w.Status || g.Placement.Settings != w.Placement.Settings || math.Abs(g.GripR-w.GripR) > 1e-12 {
+					if g.Status() != w.Status() || g.Placement().Settings != w.Placement().Settings || math.Abs(g.GripR()-w.GripR()) > 1e-12 {
 						t.Errorf("limit=%d rank %d = (%s, %+v, R=%v), want (%s, %+v, R=%v)",
-							limit, i, g.Status, g.Placement.Settings, g.GripR, w.Status, w.Placement.Settings, w.GripR)
+							limit, i, g.Status(), g.Placement().Settings, g.GripR(), w.Status(), w.Placement().Settings, w.GripR())
 					}
 				}
 			}
@@ -406,7 +406,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 			mA, _ := ordered[i].BRPMiss()
 			mB, _ := ordered[i+1].BRPMiss()
 			t.Errorf("expected item %d (%s, brpMiss=%v, R=%.3f) ahead of item %d (%s, brpMiss=%v, R=%.3f)",
-				i, ordered[i].Status, mA, ordered[i].GripR, i+1, ordered[i].Status, mB, ordered[i+1].GripR)
+				i, ordered[i].Status(), mA, ordered[i].GripR(), i+1, ordered[i+1].Status(), mB, ordered[i+1].GripR())
 		}
 		if fit.CompareBuilds(ordered[i+1], ordered[i]) <= 0 {
 			t.Errorf("expected reverse comparison > 0 between %d and %d", i+1, i)
@@ -434,7 +434,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	for i := range len(ties) - 1 {
 		if fit.CompareBuilds(ties[i], ties[i+1]) >= 0 {
 			t.Errorf("hardware tie-break %d not ahead of %d: %+v vs %+v",
-				i, i+1, ties[i].Placement.Settings, ties[i+1].Placement.Settings)
+				i, i+1, ties[i].Placement().Settings, ties[i+1].Placement().Settings)
 		}
 	}
 
@@ -447,7 +447,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	assertPanics(t, "negative WithForkOption", func() { _ = reachedExact.WithForkOption(-1) })
 	assertPanics(t, "InsertRankedBuild limit=0", func() { _ = fit.InsertRankedBuild(nil, reachedExact, 0) })
 	trimmed := fit.InsertRankedBuild([]fit.Build{ties[1], ties[2]}, ties[0], 1)
-	if len(trimmed) != 1 || trimmed[0].Placement.Settings.SpacersMm != 0 {
+	if len(trimmed) != 1 || trimmed[0].Placement().Settings.SpacersMm != 0 {
 		t.Errorf("InsertRankedBuild trim = %d entries (%+v), want 1 entry with 0 spacers", len(trimmed), trimmed)
 	}
 }
@@ -485,7 +485,7 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 			}
 			var got []float64
 			for _, b := range res.Builds {
-				got = append(got, b.Placement.Settings.SpacersMm)
+				got = append(got, b.Placement().Settings.SpacersMm)
 			}
 			slices.Sort(got)
 			if res.Evaluated != len(tc.wantStacks) || !slices.Equal(got, tc.wantStacks) {
@@ -537,4 +537,134 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 			t.Errorf("%s: want error, got nil", tc.name)
 		}
 	}
+}
+
+func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
+	fx := newFixture(t, 20)
+	seated, err := fx.rear.Clamp(180, 0)
+	if err != nil {
+		t.Fatalf("Clamp: %v", err)
+	}
+	reachableBRP := seated.DynamicSaddle().BRP.Origin()
+	stem, err := parts.NewStem(40, 70, 0)
+	if err != nil {
+		t.Fatalf("NewStem: %v", err)
+	}
+	probe, err := seated.AttachFront(10, stem, fx.handlebar)
+	if err != nil {
+		t.Fatalf("AttachFront: %v", err)
+	}
+	exactGrip := probe.DynamicHandlebar().HandGrip.Origin()
+	oval := fit.DefaultGripOval()
+
+	reachedRear, err := fit.FitRear(fx.rear, reachableBRP)
+	if err != nil {
+		t.Fatalf("FitRear reachable: %v", err)
+	}
+	reached, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, exactGrip, oval)
+	if err != nil {
+		t.Fatalf("AttachAndEvaluate reached: %v", err)
+	}
+	if !reached.Valid() || reached.Status() != fit.StatusReached {
+		t.Fatalf("reached = (valid=%v, status=%q), want (true, %q)", reached.Valid(), reached.Status(), fit.StatusReached)
+	}
+	if !reached.HasBRPTarget() {
+		t.Error("reached.HasBRPTarget() = false, want true")
+	}
+	if _, ok := reached.BRPMiss(); ok {
+		t.Error("reached.BRPMiss() ok = true, want false")
+	}
+	if lim := reached.RearLimitedBy(); lim != nil {
+		t.Errorf("reached.RearLimitedBy() = %v, want nil", lim)
+	}
+
+	outOfRange, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, dynPt(exactGrip.X()+120, exactGrip.Y()), oval)
+	if err != nil {
+		t.Fatalf("AttachAndEvaluate hands_out_of_range: %v", err)
+	}
+	if outOfRange.Status() != fit.StatusHandsOutOfRange {
+		t.Fatalf("outOfRange.Status() = %q, want %q", outOfRange.Status(), fit.StatusHandsOutOfRange)
+	}
+	if _, ok := outOfRange.BRPMiss(); ok {
+		t.Error("hands_out_of_range.BRPMiss() ok = true, want false")
+	}
+	if lim := outOfRange.RearLimitedBy(); lim != nil {
+		t.Errorf("hands_out_of_range.RearLimitedBy() = %v, want nil", lim)
+	}
+
+	unreachBRP := dynPt(reachableBRP.X()-60, reachableBRP.Y())
+	limitedRear, err := fit.FitRear(fx.rear, unreachBRP)
+	if err != nil {
+		t.Fatalf("FitRear rear_limit: %v", err)
+	}
+	rearLim, err := limitedRear.AttachAndEvaluate(10, stem, fx.handlebar, exactGrip, oval)
+	if err != nil {
+		t.Fatalf("AttachAndEvaluate rear_limit: %v", err)
+	}
+	if rearLim.Status() != fit.StatusRearLimit {
+		t.Fatalf("rearLim.Status() = %q, want %q", rearLim.Status(), fit.StatusRearLimit)
+	}
+	miss, ok := rearLim.BRPMiss()
+	if !ok {
+		t.Fatal("rear_limit.BRPMiss() ok = false, want true")
+	}
+	wantMiss := unreachBRP.Sub(rearLim.Placement().Saddle.BRP.Origin())
+	if math.Abs(miss.X()-wantMiss.X()) > 1e-9 || math.Abs(miss.Y()-wantMiss.Y()) > 1e-9 {
+		t.Errorf("rearLim.BRPMiss() = %v, want %v", miss, wantMiss)
+	}
+	lim := rearLim.RearLimitedBy()
+	if len(lim) == 0 {
+		t.Fatal("rearLim.RearLimitedBy() empty, want non-empty")
+	}
+	orig := lim[0]
+	lim[0] = bounds.InputStemSpacers
+	if got := rearLim.RearLimitedBy()[0]; got != orig {
+		t.Errorf("mutating RearLimitedBy() mutated Build: got %v, want %v", got, orig)
+	}
+
+	fixed, err := fit.FixedRear(seated).AttachAndEvaluate(10, stem, fx.handlebar, exactGrip, oval)
+	if err != nil {
+		t.Fatalf("AttachAndEvaluate fixed: %v", err)
+	}
+	if fixed.HasBRPTarget() {
+		t.Error("fixed.HasBRPTarget() = true, want false")
+	}
+	if _, ok := fixed.BRPTarget(); ok {
+		t.Error("fixed.BRPTarget() ok = true, want false")
+	}
+	if _, ok := fixed.BRPMiss(); ok {
+		t.Error("fixed.BRPMiss() ok = true, want false")
+	}
+
+	// AllStatuses returns every status in strictly ascending Rank order.
+	statuses := fit.AllStatuses()
+	if len(statuses) != 3 {
+		t.Fatalf("len(AllStatuses()) = %d, want 3", len(statuses))
+	}
+	for i := range len(statuses) - 1 {
+		if statuses[i].Rank() >= statuses[i+1].Rank() {
+			t.Errorf("AllStatuses out of rank order: %q (%d) before %q (%d)",
+				statuses[i], statuses[i].Rank(), statuses[i+1], statuses[i+1].Rank())
+		}
+	}
+
+	// Zero-value Build reports Valid() == false and panics on all methods.
+	var zero fit.Build
+	if zero.Valid() {
+		t.Error("zero Build.Valid() = true, want false")
+	}
+	assertPanics(t, "zero Build.Status", func() { _ = zero.Status() })
+	assertPanics(t, "zero Build.Placement", func() { _ = zero.Placement() })
+	assertPanics(t, "zero Build.GripTarget", func() { _ = zero.GripTarget() })
+	assertPanics(t, "zero Build.GripMiss", func() { _ = zero.GripMiss() })
+	assertPanics(t, "zero Build.GripR", func() { _ = zero.GripR() })
+	assertPanics(t, "zero Build.RearLimitedBy", func() { _ = zero.RearLimitedBy() })
+	assertPanics(t, "zero Build.HasBRPTarget", func() { _ = zero.HasBRPTarget() })
+	assertPanics(t, "zero Build.BRPTarget", func() { _, _ = zero.BRPTarget() })
+	assertPanics(t, "zero Build.BRPMiss", func() { _, _ = zero.BRPMiss() })
+	assertPanics(t, "zero Build.ForkOption", func() { _, _ = zero.ForkOption() })
+	assertPanics(t, "zero Build.WithForkOption", func() { _ = zero.WithForkOption(0) })
+	assertPanics(t, "CompareBuilds(zero, reached)", func() { _ = fit.CompareBuilds(zero, reached) })
+	assertPanics(t, "CompareBuilds(reached, zero)", func() { _ = fit.CompareBuilds(reached, zero) })
+	assertPanics(t, "InsertRankedBuild(zero)", func() { _ = fit.InsertRankedBuild(nil, zero, 1) })
 }

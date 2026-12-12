@@ -17,6 +17,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/query"
 )
 
@@ -2125,7 +2126,7 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 	}
 	builds := mustEvaluate(t, "brp=off&grip_x=481&grip_y=726&view=stem").Builds.Builds
 	best := builds[0]
-	gripMiss := best.GripMiss
+	gripMiss := best.GripMiss()
 	for name, want := range map[string]string{
 		"status": "Reached", "brp-miss": "—",
 		"grip-miss": fmt.Sprintf("(%+.1f, %+.1f) mm · %.1f mm", gripMiss.X(), gripMiss.Y(), gripMiss.Norm()),
@@ -2172,7 +2173,7 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 		}
 	})
 	q := hrefQuery(t, doc, `tr[data-build-rank="1"] a[data-build-apply]`)
-	bestSettings := best.Placement.Settings
+	bestSettings := best.Placement().Settings
 	for k, want := range map[string]string{
 		"stem_angle":  query.FormatFloat(float64(bestSettings.StemAngleDeg)),
 		"stem_length": query.FormatFloat(bestSettings.StemLengthMm),
@@ -2440,11 +2441,11 @@ func TestBikeWorkbenchForkOptionsDefaultKeepsSubmittedFork(t *testing.T) {
 				}
 			})
 			best := mustEvaluate(t, "brp=off"+tc.query).Builds.Builds[0]
-			st := best.Placement.Settings
-			_, statusLabel := fitStatusPresentation(best.Status)
+			st := best.Placement().Settings
+			_, statusLabel := fitStatusPresentation(best.Status())
 			for cell, want := range map[string]string{
 				"status": statusLabel,
-				"oval-r": fmt.Sprintf("%.2f", best.GripR),
+				"oval-r": fmt.Sprintf("%.2f", best.GripR()),
 				"stem":   fmt.Sprintf("%.0f mm, %+.0f°", st.StemLengthMm, float64(st.StemAngleDeg)),
 			} {
 				if got := buildCell(rows.First(), cell); got != want {
@@ -2479,14 +2480,15 @@ func assertBuildRowsShowRanking(t *testing.T, doc *goquery.Document, raw string)
 		t.Fatalf("build rows = %d, want %d", rows.Length(), len(builds))
 	}
 	for i, b := range builds {
-		st := b.Placement.Settings
+		placement := b.Placement()
+		st := placement.Settings
 		fork := mustBike(t, fmt.Sprintf("%s&fork=%s&sag=%v", raw, b.ForkID, st.SagPct)).ForkOption.Fork
-		_, statusLabel := fitStatusPresentation(b.Status)
+		_, statusLabel := fitStatusPresentation(b.Status())
 		for cell, want := range map[string]string{
-			"fork":    forkCellName(fork.Name, fork.Travel.IsSuspension(), st.SagPct, b.Placement.Frameset.EffectiveA2cMm, b.Placement.Frameset.ForkRakeMm),
+			"fork":    forkCellName(fork.Name, fork.Travel.IsSuspension(), st.SagPct, placement.Frameset.EffectiveA2cMm, placement.Frameset.ForkRakeMm),
 			"stem":    fmt.Sprintf("%.0f mm, %+.0f°", st.StemLengthMm, float64(st.StemAngleDeg)),
 			"spacers": fmt.Sprintf("%.0f mm", st.SpacersMm),
-			"oval-r":  fmt.Sprintf("%.2f", b.GripR),
+			"oval-r":  fmt.Sprintf("%.2f", b.GripR()),
 			"status":  statusLabel,
 		} {
 			if got := buildCell(rows.Eq(i), cell); got != want {
@@ -2508,7 +2510,7 @@ func TestBikeWorkbenchFitsBuildsAcrossAllForks(t *testing.T) {
 	const raw = "fork_options=all&brp=off&view=stem"
 	assertBuildRowsShowRanking(t, doc, raw)
 	best := mustEvaluate(t, raw).Builds.Builds[0]
-	st := best.Placement.Settings
+	st := best.Placement().Settings
 	// Applying a build selects its fork with the a2c and cup that choosing the
 	// fork by hand gives.
 	chosen := mustBike(t, fmt.Sprintf("fork=%s&sag=%v", best.ForkID, st.SagPct)).Params
@@ -2555,7 +2557,7 @@ func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
 			t.Errorf("row 1 Apply %s = %q, want %q", key, got, value)
 		}
 	}
-	wantIns := best.Placement.Settings.PostInsertMm
+	wantIns := best.Placement().Settings.PostInsertMm
 	if ins, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ins, wantIns, 1e-5) {
 		t.Errorf("row 1 Apply post_insert = %q, want %v", q.Get("post_insert"), wantIns)
 	}
@@ -2900,7 +2902,7 @@ func TestBikeWorkbenchBuildStatusesAndLegend(t *testing.T) {
 	topBuild := mustEvaluate(t, strings.TrimPrefix(prefix, "/bike?")).Builds.Builds[0]
 	for name, want := range map[string]string{
 		"status":   "Reached",
-		"oval-r":   fmt.Sprintf("%.2f", topBuild.GripR),
+		"oval-r":   fmt.Sprintf("%.2f", topBuild.GripR()),
 		"brp-miss": "(+0.0, +0.0) mm",
 	} {
 		if got := buildCell(row, name); got != want {
@@ -3187,14 +3189,15 @@ func TestBikeOffCatalogStemAndApplyingTopBuild(t *testing.T) {
 		t.Fatal("rank 1 build has no Apply link")
 	}
 	wantTop := mustEvaluate(t, baseQuery).Builds.Builds[0]
+	wantSettings := wantTop.Placement().Settings
 	win := loadBikeDoc(t, href)
 	for inputSelector, wantVal := range map[string]float64{
-		`input[name="post_insert"]`: wantTop.Placement.Settings.PostInsertMm,
-		`input[name="rail_offset"]`: wantTop.Placement.Settings.RailOffsetMm,
-		`input[name="rail_pitch"]`:  float64(wantTop.Placement.Settings.RailPitchDeg),
-		`input[name="stem_length"]`: wantTop.Placement.Settings.StemLengthMm,
-		`input[name="stem_angle"]`:  float64(wantTop.Placement.Settings.StemAngleDeg),
-		`input[name="spacers"]`:     wantTop.Placement.Settings.SpacersMm,
+		`input[name="post_insert"]`: wantSettings.PostInsertMm,
+		`input[name="rail_offset"]`: wantSettings.RailOffsetMm,
+		`input[name="rail_pitch"]`:  float64(wantSettings.RailPitchDeg),
+		`input[name="stem_length"]`: wantSettings.StemLengthMm,
+		`input[name="stem_angle"]`:  float64(wantSettings.StemAngleDeg),
+		`input[name="spacers"]`:     wantSettings.SpacersMm,
 	} {
 		rawVal, _ := win.Find(inputSelector).Attr("value")
 		gotVal, err := strconv.ParseFloat(rawVal, 64)
@@ -3631,5 +3634,35 @@ func TestBikeWorkbenchSaysGripTargetMovedWithSaddle(t *testing.T) {
 	title = strings.TrimSpace(doc.Find(`[data-target-marker="grip"] title`).Text())
 	if strings.Contains(title, "moved with the saddle") {
 		t.Errorf("grip marker title = %q, want no saddle-move note without a BRP target", title)
+	}
+}
+
+func TestFitStatusPresentationPanicsOnInvalidStatus(t *testing.T) {
+	for _, s := range fit.AllStatuses() {
+		class, label := fitStatusPresentation(s)
+		if class == "" || label == "" {
+			t.Errorf("fitStatusPresentation(%q) = (%q, %q), want non-empty", s, class, label)
+		}
+		if def := fitStatusDefinition(s, "in", "out"); def == "" {
+			t.Errorf("fitStatusDefinition(%q) empty", s)
+		}
+	}
+	for _, bad := range []fit.Status{"", fit.Status("bogus")} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("fitStatusPresentation(%q) did not panic", bad)
+				}
+			}()
+			_, _ = fitStatusPresentation(bad)
+		}()
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("fitStatusDefinition(%q) did not panic", bad)
+				}
+			}()
+			_ = fitStatusDefinition(bad, "in", "out")
+		}()
 	}
 }

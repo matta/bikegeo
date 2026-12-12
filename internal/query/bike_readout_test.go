@@ -130,7 +130,6 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 	if res.SaddleFit == nil || res.Builds == nil || len(res.Builds.Builds) == 0 {
 		t.Fatal("expected non-empty SaddleFit and Builds")
 	}
-	validBuild := res.Builds.Builds[0]
 
 	qNoBrp, err := ParseBike(url.Values{
 		"frame":  {"surly-krampus"},
@@ -192,39 +191,16 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 			},
 		},
 		{
-			name: "BikeBuild reached with non-empty RearLimitedBy",
-			val: func() BikeBuild {
-				b := validBuild
-				b.Status = fit.StatusReached
-				b.RearLimitedBy = []bounds.InputField{bounds.InputSaddleRailOffset}
-				return b
-			}(),
+			name: "BikeBuild zero-value fit.Build",
+			val:  BikeBuild{ForkID: "fox34_120-534x44"},
 		},
 		{
-			name: "BikeBuild hands_out_of_range with non-empty RearLimitedBy",
-			val: func() BikeBuild {
-				b := validBuild
-				b.Status = fit.StatusHandsOutOfRange
-				b.RearLimitedBy = []bounds.InputField{bounds.InputSaddleRailOffset}
-				return b
-			}(),
-		},
-		{
-			name: "BikeBuild rear_limit missing brp_miss or rear_limited_by",
-			val: func() BikeBuild {
-				b := validBuild
-				b.Status = fit.StatusRearLimit
-				b.RearLimitedBy = nil
-				return b
-			}(),
-		},
-		{
-			name: "BikeBuild unknown status",
-			val: func() BikeBuild {
-				b := validBuild
-				b.Status = fit.Status("bogus")
-				return b
-			}(),
+			name: "CompareRow zero-value fit.Build",
+			val: CompareRow{Row: compare.Row{
+				FrameID: "surly-krampus",
+				Size:    "L",
+				ForkID:  "fox34_120-534x44",
+			}},
 		},
 		{
 			name: "CompareRow missing brp_target",
@@ -234,44 +210,6 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 				ForkID:  "fox34_120-534x44",
 				Build:   noBrpBuild.Build,
 			}},
-		},
-		{
-			name: "CompareRow reached with non-empty RearLimitedBy",
-			val: func() CompareRow {
-				b := validBuild.Build
-				b.Status = fit.StatusReached
-				b.RearLimitedBy = []bounds.InputField{bounds.InputSaddleRailOffset}
-				return CompareRow{
-					FrameID: "surly-krampus",
-					Size:    "L",
-					ForkID:  "fox34_120-534x44",
-					Build:   b}
-			}(),
-		},
-		{
-			name: "CompareRow rear_limit missing brp_miss or rear_limited_by",
-			val: func() CompareRow {
-				b := validBuild.Build
-				b.Status = fit.StatusRearLimit
-				b.RearLimitedBy = nil
-				return CompareRow{
-					FrameID: "surly-krampus",
-					Size:    "L",
-					ForkID:  "fox34_120-534x44",
-					Build:   b}
-			}(),
-		},
-		{
-			name: "CompareRow unknown status",
-			val: func() CompareRow {
-				b := validBuild.Build
-				b.Status = fit.Status("bogus")
-				return CompareRow{
-					FrameID: "surly-krampus",
-					Size:    "L",
-					ForkID:  "fox34_120-534x44",
-					Build:   b}
-			}(),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -526,5 +464,150 @@ func TestMarshalPoseRejectsNonFinite(t *testing.T) {
 		if _, err := json.Marshal(marshalPose(tc.p)); err == nil {
 			t.Errorf("%s: json.Marshal succeeded, want error", tc.name)
 		}
+	}
+}
+
+func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
+	evalBuild := func(t *testing.T, vals url.Values) BikeBuild {
+		t.Helper()
+		q, err := ParseBike(vals)
+		if err != nil {
+			t.Fatalf("ParseBike: %v", err)
+		}
+		res, err := q.Evaluate(1)
+		if err != nil {
+			t.Fatalf("Evaluate: %v", err)
+		}
+		if res.Builds == nil || len(res.Builds.Builds) == 0 {
+			t.Fatal("expected non-empty Builds")
+		}
+		return res.Builds.Builds[0]
+	}
+
+	cases := []struct {
+		name           string
+		vals           url.Values
+		wantStatus     fit.Status
+		wantBRPTarget  bool
+		wantRearFields bool
+	}{
+		{
+			name: "reached with BRP",
+			vals: url.Values{
+				"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"},
+				"sag": {"20"}, "post": {"redshift_shockstop_pro"},
+				"brp_x": {"-216.2"}, "brp_y": {"714.0"}, "grip_x": {"472.7"}, "grip_y": {"689.1"},
+			},
+			wantStatus:     fit.StatusReached,
+			wantBRPTarget:  true,
+			wantRearFields: false,
+		},
+		{
+			name: "hands_out_of_range with BRP",
+			vals: url.Values{
+				"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"},
+				"sag": {"20"}, "post": {"redshift_shockstop_pro"},
+				"brp_x": {"-216.2"}, "brp_y": {"714.0"}, "grip_x": {"700"}, "grip_y": {"700"},
+			},
+			wantStatus:     fit.StatusHandsOutOfRange,
+			wantBRPTarget:  true,
+			wantRearFields: false,
+		},
+		{
+			name: "rear_limit with BRP",
+			vals: url.Values{
+				"frame": {"otso-fenrir-stainless"}, "size": {"L"}, "fork": {"sid_d1_110_sag15"},
+				"post":  {"redshift_shockstop_pro"},
+				"brp_x": {"-260"}, "brp_y": {"714"}, "grip_x": {"453.8"}, "grip_y": {"743"},
+			},
+			wantStatus:     fit.StatusRearLimit,
+			wantBRPTarget:  true,
+			wantRearFields: true,
+		},
+		{
+			name: "reached without BRP",
+			vals: url.Values{
+				"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"},
+				"sag": {"20"}, "post": {"redshift_shockstop_pro"},
+				"brp": {"off"}, "grip_x": {"472.7"}, "grip_y": {"689.1"},
+			},
+			wantStatus:     fit.StatusReached,
+			wantBRPTarget:  false,
+			wantRearFields: false,
+		},
+	}
+
+	checkOutcomeFields := func(t *testing.T, label string, raw []byte, wantStatus fit.Status, wantBRPTarget, wantRearFields bool) map[string]any {
+		t.Helper()
+		if strings.Contains(string(raw), "null") {
+			t.Errorf("%s JSON contains null: %s", label, raw)
+		}
+		var obj map[string]any
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			t.Fatalf("%s json.Unmarshal: %v", label, err)
+		}
+		if got, _ := obj["status"].(string); got != string(wantStatus) {
+			t.Errorf("%s status = %q, want %q", label, got, wantStatus)
+		}
+		for _, k := range []string{"grip_target", "grip_r", "grip_miss", "placement", "fork_id"} {
+			if _, ok := obj[k]; !ok {
+				t.Errorf("%s missing required key %q", label, k)
+			}
+		}
+		if _, has := obj["brp_target"]; has != wantBRPTarget {
+			t.Errorf("%s brp_target present = %v, want %v", label, has, wantBRPTarget)
+		}
+		for _, k := range []string{"brp_miss", "rear_limited_by"} {
+			if _, has := obj[k]; has != wantRearFields {
+				t.Errorf("%s %s present = %v, want %v", label, k, has, wantRearFields)
+			}
+		}
+		return obj
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bb := evalBuild(t, tc.vals)
+			if bb.Status() != tc.wantStatus {
+				t.Fatalf("build.Status() = %q, want %q", bb.Status(), tc.wantStatus)
+			}
+			bikeRaw, err := json.Marshal(bb)
+			if err != nil {
+				t.Fatalf("json.Marshal(BikeBuild): %v", err)
+			}
+			bikeObj := checkOutcomeFields(t, "BikeBuild", bikeRaw, tc.wantStatus, tc.wantBRPTarget, tc.wantRearFields)
+
+			if !tc.wantBRPTarget {
+				return
+			}
+			cr := CompareRow{
+				FrameID:   tc.vals.Get("frame"),
+				Size:      tc.vals.Get("size"),
+				ForkID:    bb.ForkID,
+				SagPct:    math.Copysign(0, -1), // verify -0.0 normalization
+				Evaluated: 12,
+				Build:     bb.Build}
+			cmpRaw, err := json.Marshal(cr)
+			if err != nil {
+				t.Fatalf("json.Marshal(CompareRow): %v", err)
+			}
+			if strings.Contains(string(cmpRaw), `"sag_pct":-0`) {
+				t.Errorf("CompareRow did not normalize -0.0 sag_pct: %s", cmpRaw)
+			}
+			cmpObj := checkOutcomeFields(t, "CompareRow", cmpRaw, tc.wantStatus, true, tc.wantRearFields)
+			for _, k := range []string{"frame_id", "size", "sag_pct", "evaluated"} {
+				if _, ok := cmpObj[k]; !ok {
+					t.Errorf("CompareRow missing key %q", k)
+				}
+			}
+			// Shared outcome fields must agree identically between BikeBuild and CompareRow.
+			for _, k := range []string{"status", "grip_r", "brp_target", "brp_miss", "rear_limited_by"} {
+				bJSON, _ := json.Marshal(bikeObj[k])
+				cJSON, _ := json.Marshal(cmpObj[k])
+				if string(bJSON) != string(cJSON) {
+					t.Errorf("field %q diverged: BikeBuild=%s CompareRow=%s", k, bJSON, cJSON)
+				}
+			}
+		})
 	}
 }

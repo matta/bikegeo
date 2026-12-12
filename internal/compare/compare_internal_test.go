@@ -80,7 +80,7 @@ func testFittedBuilds(t *testing.T) (better, shared fit.Build, distinct []fit.Bu
 	if err != nil {
 		t.Fatal(err)
 	}
-	exactGrip := probe.Placement.Handlebar.HandGrip.Origin()
+	exactGrip := probe.Placement().Handlebar.HandGrip.Origin()
 
 	better = eval(-200, 710, exactGrip.X(), exactGrip.Y(), 10, stem70)
 	shared = eval(-200, 710, exactGrip.X()+4, exactGrip.Y(), 10, stem70)
@@ -88,11 +88,11 @@ func testFittedBuilds(t *testing.T) (better, shared fit.Build, distinct []fit.Bu
 	rearLim1 := eval(-240, 710, exactGrip.X(), exactGrip.Y(), 10, stem70)
 	rearLim2 := eval(-250, 710, exactGrip.X(), exactGrip.Y(), 10, stem70)
 
-	if better.Status != fit.StatusReached || shared.Status != fit.StatusReached ||
-		outOfRange.Status != fit.StatusHandsOutOfRange ||
-		rearLim1.Status != fit.StatusRearLimit || rearLim2.Status != fit.StatusRearLimit {
+	if better.Status() != fit.StatusReached || shared.Status() != fit.StatusReached ||
+		outOfRange.Status() != fit.StatusHandsOutOfRange ||
+		rearLim1.Status() != fit.StatusRearLimit || rearLim2.Status() != fit.StatusRearLimit {
 		t.Fatalf("unexpected fixture statuses: %v, %v, %v, %v, %v",
-			better.Status, shared.Status, outOfRange.Status, rearLim1.Status, rearLim2.Status)
+			better.Status(), shared.Status(), outOfRange.Status(), rearLim1.Status(), rearLim2.Status())
 	}
 	return better, shared, []fit.Build{better, shared, outOfRange, rearLim1, rearLim2}
 }
@@ -118,7 +118,7 @@ func TestCompareRowsTieBreaks(t *testing.T) {
 			rows[i].sizeIndex != expected[i].sizeIndex ||
 			rows[i].forkIndex != expected[i].forkIndex ||
 			rows[i].SagPct != expected[i].SagPct ||
-			rows[i].Build.GripR != expected[i].Build.GripR {
+			rows[i].Build.GripR() != expected[i].Build.GripR() {
 			t.Fatalf("row %d = %+v, want %+v", i, rows[i], expected[i])
 		}
 	}

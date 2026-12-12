@@ -204,17 +204,17 @@ func TestRankFullFixture(t *testing.T) {
 		// At BRP (-219, 713.1) with the 12 mm setback post, every row in this
 		// fixture hits a rear saddle bound, so every row is StatusRearLimit and
 		// rows are ordered monotonically by fit.CompareBuilds.
-		if row.Build.Status != fit.StatusRearLimit {
-			t.Fatalf("row %d (%s %s %s) Status = %v, want %v", i, row.FrameID, row.Size, row.ForkID, row.Build.Status, fit.StatusRearLimit)
+		if row.Build.Status() != fit.StatusRearLimit {
+			t.Fatalf("row %d (%s %s %s) Status = %v, want %v", i, row.FrameID, row.Size, row.ForkID, row.Build.Status(), fit.StatusRearLimit)
 		}
-		if len(row.Build.RearLimitedBy) == 0 {
+		if len(row.Build.RearLimitedBy()) == 0 {
 			t.Fatalf("row %d RearLimitedBy empty on StatusRearLimit", i)
 		}
 		if i > 0 && fit.CompareBuilds(ranking.Rows[i-1].Build, row.Build) > 0 {
 			t.Fatalf("rows %d and %d out of build order", i-1, i)
 		}
 	}
-	assertNear(t, "row 0 RailOffsetMm", ranking.Rows[0].Build.Placement.Settings.RailOffsetMm, 15, 1e-9)
+	assertNear(t, "row 0 RailOffsetMm", ranking.Rows[0].Build.Placement().Settings.RailOffsetMm, 15, 1e-9)
 	// Smaller fork rake (44 mm vs 51 mm) and Krampus L's shorter head tube / lower
 	// stack pitch the frame furthest rearward under the 534 mm Fox 34, minimizing
 	// rearward BRP X miss while keeping BRP Y exact.
@@ -240,21 +240,21 @@ func TestRankAllThreeStatusesOrderCorrectly(t *testing.T) {
 
 	seen := make(map[fit.Status]bool)
 	for i, row := range ranking.Rows {
-		seen[row.Build.Status] = true
+		seen[row.Build.Status()] = true
 		if i > 0 && fit.CompareBuilds(ranking.Rows[i-1].Build, row.Build) > 0 {
-			t.Fatalf("row %d (%v) ranked behind row %d (%v)", i, row.Build.Status, i-1, ranking.Rows[i-1].Build.Status)
+			t.Fatalf("row %d (%v) ranked behind row %d (%v)", i, row.Build.Status(), i-1, ranking.Rows[i-1].Build.Status())
 		}
-		switch row.Build.Status {
+		switch row.Build.Status() {
 		case fit.StatusReached:
-			if row.Build.GripR > fit.MaxNormalizedRadius+1e-9 || len(row.Build.RearLimitedBy) != 0 {
-				t.Errorf("row %d StatusReached has GripR=%v RearLimitedBy=%v", i, row.Build.GripR, row.Build.RearLimitedBy)
+			if row.Build.GripR() > fit.MaxNormalizedRadius+1e-9 || len(row.Build.RearLimitedBy()) != 0 {
+				t.Errorf("row %d StatusReached has GripR=%v RearLimitedBy=%v", i, row.Build.GripR(), row.Build.RearLimitedBy())
 			}
 		case fit.StatusHandsOutOfRange:
-			if row.Build.GripR <= fit.MaxNormalizedRadius+1e-9 || len(row.Build.RearLimitedBy) != 0 {
-				t.Errorf("row %d StatusHandsOutOfRange has GripR=%v RearLimitedBy=%v", i, row.Build.GripR, row.Build.RearLimitedBy)
+			if row.Build.GripR() <= fit.MaxNormalizedRadius+1e-9 || len(row.Build.RearLimitedBy()) != 0 {
+				t.Errorf("row %d StatusHandsOutOfRange has GripR=%v RearLimitedBy=%v", i, row.Build.GripR(), row.Build.RearLimitedBy())
 			}
 		case fit.StatusRearLimit:
-			if len(row.Build.RearLimitedBy) == 0 {
+			if len(row.Build.RearLimitedBy()) == 0 {
 				t.Errorf("row %d StatusRearLimit has empty RearLimitedBy", i)
 			}
 		}
@@ -487,7 +487,7 @@ func TestRankUsesForkLowerCup(t *testing.T) {
 	}
 	seen := map[string]float64{}
 	for _, row := range ranking.Rows {
-		seen[row.ForkID] = row.Build.Placement.Settings.LowerCupMm
+		seen[row.ForkID] = row.Build.Placement().Settings.LowerCupMm
 	}
 	if got := seen[krampusForkID]; got != 4 {
 		t.Errorf("straight fork cup stack = %v, want 4", got)

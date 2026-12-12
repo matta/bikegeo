@@ -278,8 +278,9 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		if !ok {
 			return compareView{}, fmt.Errorf("frame %q has no size %q", row.FrameID, row.Size)
 		}
-		fs := row.Build.Placement.Frameset
-		settings := row.Build.Placement.Settings
+		placement := row.Build.Placement()
+		fs := placement.Frameset
+		settings := placement.Settings
 		frameLabel := f.Manufacturer + " " + f.Model
 		var forkLabel string
 		for _, opt := range f.ForkOptions() {
@@ -297,19 +298,24 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			return compareView{}, err
 		}
 
-		statusClass, statusLabel := fitStatusPresentation(row.Build.Status)
+		status := row.Build.Status()
+		statusClass, statusLabel := fitStatusPresentation(status)
 		sliding := f.MaxChainstayMm > 0
 		if sliding {
 			slidingFrames[f.ID] = f
 		}
-		rearLimited := row.Build.Status == fit.StatusRearLimit
-		gripMiss := row.Build.GripMiss
-		brpMiss, _ := row.Build.BRPMiss()
+		gripMiss := row.Build.GripMiss()
+		var brpMissX, brpMissY float64
+		brpMiss, rearLimited := row.Build.BRPMiss()
+		if rearLimited {
+			brpMissX, brpMissY = brpMiss.X(), brpMiss.Y()
+		}
 		gripMissText := fmt.Sprintf("(%+.1f, %+.1f) mm", cleanZero(gripMiss.X(), 0.05), cleanZero(gripMiss.Y(), 0.05))
-		brpMissText := formatBrpMissVector(brpMiss.X(), brpMiss.Y(), rearLimited)
-		brpNote := brpFitNote(row.Build.Placement, brpMiss.X(), brpMiss.Y(), rearLimited)
-		railLimit := row.Build.Placement.Bounds.SaddleRailOffset.Max
+		brpMissText := formatBrpMissVector(brpMissX, brpMissY, rearLimited)
+		brpNote := brpFitNote(placement, brpMissX, brpMissY, rearLimited)
+		railLimit := placement.Bounds.SaddleRailOffset.Max
 		railOffsetText := fmt.Sprintf("%+.1f mm", cleanZero(settings.RailOffsetMm, 0.05))
+		gripR := row.Build.GripR()
 
 		rows[i] = compareRowView{
 			Rank:                 i + 1,
@@ -321,15 +327,15 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			ForkID:               row.ForkID,
 			ForkLabel:            forkLabel,
 			SlidingDropouts:      sliding,
-			Status:               row.Build.Status,
+			Status:               status,
 			StatusClass:          statusClass,
 			StatusLabel:          statusLabel,
-			GripR:                row.Build.GripR,
+			GripR:                gripR,
 			GripMissText:         gripMissText,
 			GripFitText:          formatPlacedOffset(gripMiss.X(), gripMiss.Y()),
-			GripFitTitle:         fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", row.Build.GripR, gripMissText, gripMiss.Norm()),
+			GripFitTitle:         fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", gripR, gripMissText, gripMiss.Norm()),
 			BrpMissText:          brpMissText,
-			BrpFitText:           formatBrpPlacedOffset(brpMiss.X(), brpMiss.Y(), rearLimited),
+			BrpFitText:           formatBrpPlacedOffset(brpMissX, brpMissY, rearLimited),
 			BrpFitNote:           brpNote,
 			BrpFitTitle:          fmt.Sprintf("target − placed %s", brpMissText),
 			StemText:             fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
@@ -337,9 +343,9 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			RailPositionText:     formatRailPosition(settings.RailOffsetMm, railLimit),
 			RailOffsetText:       railOffsetText,
 			RailTitle:            fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railOffsetText, railLimit),
-			SaddleRailWarning:    saddleRailWarning(row.Build.Placement.Bounds.SaddleRailOffset),
+			SaddleRailWarning:    saddleRailWarning(placement.Bounds.SaddleRailOffset),
 			PostInsertionText:    fmt.Sprintf("%.1f mm", settings.PostInsertMm),
-			PostInsertionWarning: postInsertionWarning(row.Build.Placement.Bounds.SeatpostInsertion),
+			PostInsertionWarning: postInsertionWarning(placement.Bounds.SeatpostInsertion),
 			LeveledReachMm:       fs.LeveledReachMm(),
 			LeveledStackMm:       fs.LeveledStackMm(),
 			EttMm:                fs.EttMm(),
