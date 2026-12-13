@@ -13,7 +13,7 @@ Beyond your normal codebase exploration, inspect project rule or specification d
 
 ## Additional lenses
 
-- **Permitted extremes:** stress the widest and most degenerate inputs that validation actually allows, not just nominal or obviously invalid cases.
+- **Realistic boundary & degenerate cases:** probe domain boundary states (zeros, stops, ties, empty intersections, incompatible combinations) and plausible malformed or typoed inputs rather than synthetic floating-point extremes (near-`MaxFloat64` overflows or sub-ULP rounding slivers far outside real-world scale).
 - **Relational & metamorphic invariants:** test laws that must hold across related inputs or inverse operations, where single-input checks look fine.
 - **Cross-stage assumption mismatches:** check handoffs where a producer's precision, normalization, clamping, or cardinality bounds disagree with what a downstream consumer assumes.
 - **Removed guards & caller contracts:** verify that deleted or rewritten checks still preserve caller preconditions, error attribution, and invariants.
@@ -22,7 +22,7 @@ Beyond your normal codebase exploration, inspect project rule or specification d
 
 ## Verify before reporting
 
-Verify each hypothesis against the codebase, upstream validation, and existing tests, dropping disproved candidates. Classify each surviving finding:
+Verify each hypothesis against the codebase, upstream validation, and existing tests, dropping disproved candidates and synthetic floating-point pathologies outside realistic domain scale. Classify each surviving finding:
 
 - **Confirmed:** reproduced against the real code or proved by an exact trace through reachable inputs.
 - **Plausible:** trace holds up to an external condition you could not exercise locally; name that condition.

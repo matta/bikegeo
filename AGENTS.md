@@ -47,7 +47,7 @@ These rules say where this project's types, interfaces, and encapsulation depart
 - **No inputs that must secretly agree:** make illegal combinations unrepresentable rather than accepting separable inputs, such as tags, coordinates, configurations, or origins, that must agree.
 - **Minimal boundary types:** pass and store only the fields a boundary actually uses; if consumers ignore a field or callers or tests must fabricate dummy values to construct a type, split that field out. Name shared value types for what they mean to consumers rather than one producer's provenance, and re-check the name whenever reuse widens.
 - **Preserve downgraded guarantees:** when replacing a compile-time constraint with a runtime check or broader type, keep rejection at every boundary that relied on it and add a negative test proving each still fails for the intended reason (asserting the error variant, code, or offending field—never bare failure alone).
-- **Validate the full exposed domain:** enforce invariants across the entire range an API exposes, including extremes and degenerate inputs, not just nominal cases.
+- **Validate realistic domain boundaries:** enforce invariants across plausible inputs, malformed or typoed values (`0`, negatives, `NaN`/`Inf`, empty or inverted ranges), and domain boundary states rather than synthetic floating-point extremes (near-`MaxFloat64` overflows or sub-ULP rounding slivers far outside real-world scale).
 - **Errors for bad input, panics for bugs:** return typed errors for invalid input; panic only on programmer errors and broken invariants.
 - **Fail closed in tests and oracles:** verification checks and external oracles must fail when expected cases are missing, empty, or skipped rather than passing vacuously.
 
