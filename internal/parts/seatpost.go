@@ -115,7 +115,7 @@ func validatePostShaft(totalLengthMm, minInsertionMm, maxInsertionMm, setbackMm,
 	if !isFinite(railClampLengthMm) || railClampLengthMm <= 0 {
 		return bounds.BoundedRange{}, fmt.Errorf("seatpost clamp length must be finite and positive, got %v mm", railClampLengthMm)
 	}
-	return bounds.NewBoundedRange(minInsertionMm, maxInsertionMm, "seatpost min insertion", "seatpost max insertion")
+	return bounds.NewBoundedRange(minInsertionMm, maxInsertionMm)
 }
 
 // RigidPost is a fixed-geometry seatpost whose rail-clamp cradle sits at a
@@ -611,7 +611,7 @@ func OpenRailClamp(clamp RailClampPort, saddle Saddle) (*RailClampDoF, error) {
 	if err != nil {
 		return nil, err
 	}
-	allowed, err := bounds.NewBoundedRange(-limit, limit, "saddle rail rearward limit", "saddle rail forward limit")
+	allowed, err := bounds.NewBoundedRange(-limit, limit)
 	if err != nil {
 		return nil, err
 	}

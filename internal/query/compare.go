@@ -240,7 +240,7 @@ func (c Compare) RowBikeURL(row compare.Row) (string, error) {
 func (c Compare) ResolveResult(ranking compare.Ranking) (CompareResult, error) {
 	rows := make([]CompareRow, len(ranking.Rows))
 	for i, row := range ranking.Rows {
-		rows[i] = CompareRow{Row: row}
+		rows[i] = CompareRow{Row: row, AssumedInputs: c.RowAssumptions(row)}
 	}
 	return CompareResult{
 		PostID:    c.Post.ID,

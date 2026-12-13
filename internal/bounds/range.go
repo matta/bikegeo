@@ -1,3 +1,5 @@
+// Closed limits for moving joints and snapshots of a value within those limits.
+
 package bounds
 
 import (
@@ -5,20 +7,18 @@ import (
 	"math"
 )
 
-// BoundedRange is a validated closed interval [min, max] in millimeters with
-// provenance labels identifying the physical rule behind each bound.
+// BoundedRange is a validated closed interval [min, max] in millimeters.
 // The zero value is invalid; construct instances with NewBoundedRange.
 type BoundedRange struct {
-	min, max             float64
-	minSource, maxSource string
-	valid                bool
+	min, max float64
+	valid    bool
 }
 
 // NewBoundedRange constructs a validated [min, max] interval. Endpoints must
 // not be NaN, min must not be +Inf, max must not be -Inf, and min must not
 // exceed max. Infinite endpoints (-Inf for min, +Inf for max) are permitted
 // for one-sided solver domains.
-func NewBoundedRange(minVal, maxVal float64, minSource, maxSource string) (BoundedRange, error) {
+func NewBoundedRange(minVal, maxVal float64) (BoundedRange, error) {
 	if math.IsNaN(minVal) || math.IsNaN(maxVal) {
 		return BoundedRange{}, fmt.Errorf("bounded range endpoints must not be NaN, got [%v, %v]", minVal, maxVal)
 	}
@@ -36,11 +36,10 @@ func NewBoundedRange(minVal, maxVal float64, minSource, maxSource string) (Bound
 		maxVal = 0
 	}
 	return BoundedRange{
-		min:       minVal,
-		max:       maxVal,
-		minSource: minSource,
-		maxSource: maxSource,
-		valid:     true,
+		min: minVal,
+		max: maxVal,
+
+		valid: true,
 	}, nil
 }
 
@@ -65,18 +64,6 @@ func (r BoundedRange) Min() float64 {
 func (r BoundedRange) Max() float64 {
 	r.requireValid()
 	return r.max
-}
-
-// MinSource returns the provenance label for the lower bound.
-func (r BoundedRange) MinSource() string {
-	r.requireValid()
-	return r.minSource
-}
-
-// MaxSource returns the provenance label for the upper bound.
-func (r BoundedRange) MaxSource() string {
-	r.requireValid()
-	return r.maxSource
 }
 
 // Midpoint returns the midpoint of [Min, Max]. For an interval unbounded above
@@ -118,53 +105,30 @@ func (r BoundedRange) Bind(field InputField, v float64) (BoundStatus, error) {
 		return BoundStatus{}, NewInputError(field, "%s must be within %v–%v mm, got %v mm", field, r.min, r.max, v)
 	}
 	return BoundStatus{
-		Field:     field,
-		Value:     v,
-		Min:       r.min,
-		Max:       r.max,
-		MinSource: r.minSource,
-		MaxSource: r.maxSource,
+		Field: field,
+		Value: v,
+		Min:   r.min,
+		Max:   r.max,
 	}, nil
 }
 
-// IntersectRanges returns the intersection of two BoundedRanges, picking the
-// tighter endpoint on each side and preserving that endpoint's provenance
-// label. It returns false when either range is invalid or the intersection is
-// empty.
+// IntersectRanges returns the overlap of two valid intervals. It returns
+// false for invalid inputs or when the intervals do not overlap.
 func IntersectRanges(a, b BoundedRange) (BoundedRange, bool) {
-	if !a.valid || !b.valid {
+	if !a.Valid() || !b.Valid() {
 		return BoundedRange{}, false
 	}
-	lo, loSrc := a.min, a.minSource
-	if b.min > lo || (b.min == lo && loSrc == "") {
-		lo, loSrc = b.min, b.minSource
-	}
-	hi, hiSrc := a.max, a.maxSource
-	if b.max < hi || (b.max == hi && hiSrc == "") {
-		hi, hiSrc = b.max, b.maxSource
-	}
-	if lo > hi {
-		return BoundedRange{}, false
-	}
-	return BoundedRange{
-		min:       lo,
-		max:       hi,
-		minSource: loSrc,
-		maxSource: hiSrc,
-		valid:     true,
-	}, true
+	overlap, err := NewBoundedRange(max(a.Min(), b.Min()), min(a.Max(), b.Max()))
+	return overlap, err == nil
 }
 
 // BoundStatus is an exported readout snapshot recording a bound value together
-// with the physical limits and provenance labels that constrained it. Unbounded
-// endpoints use -Inf for Min and +Inf for Max.
+// with its physical limits. Unbounded endpoints use -Inf for Min and +Inf for Max.
 type BoundStatus struct {
-	Field     InputField
-	Value     float64
-	Min       float64
-	Max       float64
-	MinSource string
-	MaxSource string
+	Field InputField
+	Value float64
+	Min   float64
+	Max   float64
 }
 
 // MarginMm returns the smaller clearance in millimeters from Value to Min or Max.

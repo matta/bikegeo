@@ -21,24 +21,27 @@ const framesFile = "frames.toml"
 
 type frameFile struct {
 	Frames []struct {
-		ID               string          `toml:"id"`
-		Manufacturer     string          `toml:"manufacturer"`
-		Model            string          `toml:"model"`
-		Year             int             `toml:"year"`
-		Source           string          `toml:"source"`
-		DefaultSize      string          `toml:"default_size"`
-		LowerBore        parts.LowerBore `toml:"lower_bore"`
-		DefaultLowerCup  cupDimensions   `toml:"default_lower_cup"`
-		BasisLowerCup    cupDimensions   `toml:"basis_lower_cup"`
-		MaxChainstayMm   float64         `toml:"max_chainstay_mm"`
-		RuledMaxTravelMm float64         `toml:"ruled_max_travel_mm"`
-		ListedForks      []string        `toml:"listed_forks"`
-		RigidClasses     []RigidClass    `toml:"rigid_classes"`
-		ForkLimits       ForkLimits      `toml:"fork_limits"`
-		ChartPrecision   ChartPrecision  `toml:"chart_precision"`
+		ID              string          `toml:"id"`
+		Manufacturer    string          `toml:"manufacturer"`
+		Model           string          `toml:"model"`
+		Year            int             `toml:"year"`
+		Source          string          `toml:"source"`
+		DefaultSize     string          `toml:"default_size"`
+		LowerBore       parts.LowerBore `toml:"lower_bore"`
+		DefaultLowerCup cupDimensions   `toml:"default_lower_cup"`
+		BasisLowerCup   struct {
+			Standard parts.LowerCupStandard `toml:"standard"`
+			StackMm  datafile.Dimension     `toml:"stack_mm"`
+		} `toml:"basis_lower_cup"`
+		MaxChainstayMm   float64        `toml:"max_chainstay_mm"`
+		RuledMaxTravelMm float64        `toml:"ruled_max_travel_mm"`
+		ListedForks      []string       `toml:"listed_forks"`
+		RigidClasses     []RigidClass   `toml:"rigid_classes"`
+		ForkLimits       ForkLimits     `toml:"fork_limits"`
+		ChartPrecision   ChartPrecision `toml:"chart_precision"`
 		BasisFork        struct {
-			A2cMm  float64  `toml:"a2c_mm"`
-			RakeMm *float64 `toml:"rake_mm"`
+			A2cMm  datafile.Dimension `toml:"a2c_mm"`
+			RakeMm datafile.Dimension `toml:"rake_mm"`
 		} `toml:"basis_fork"`
 		Sizes []publishedSize `toml:"sizes"`
 	} `toml:"frames"`
@@ -88,14 +91,33 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 		if strings.TrimSpace(row.Manufacturer) == "" || strings.TrimSpace(row.Model) == "" || row.Year <= 0 {
 			return nil, frameFileError(field, "frame needs a manufacturer, model, and year")
 		}
-		if row.BasisFork.RakeMm == nil {
-			return nil, frameFileError(field+".basis_fork.rake_mm", "missing basis fork rake")
+		var assumedInputs []datafile.Assumption
+		dimension := func(key string, dim datafile.Dimension) (float64, error) {
+			value, assumption, err := dim.Resolve(sources, row.Source, framesFile, field+"."+key)
+			if assumption.Note != "" {
+				assumption.PartID, assumption.Field = row.ID, key
+				assumedInputs = append(assumedInputs, assumption)
+			}
+			return value, err
 		}
-		basisFork, err := parts.NewBasisFork(row.BasisFork.A2cMm, *row.BasisFork.RakeMm)
+		a2c, err := dimension("basis_fork.a2c_mm", row.BasisFork.A2cMm)
+		if err != nil {
+			return nil, err
+		}
+		rake, err := dimension("basis_fork.rake_mm", row.BasisFork.RakeMm)
+		if err != nil {
+			return nil, err
+		}
+		stack, err := dimension("basis_lower_cup.stack_mm", row.BasisLowerCup.StackMm)
+		if err != nil {
+			return nil, err
+		}
+		basisFork, err := parts.NewBasisFork(a2c, rake)
 		if err != nil {
 			return nil, &datafile.Error{File: framesFile, Field: field + ".basis_fork", Err: err}
 		}
-		if err := basisFork.CheckHeadset(row.LowerBore, row.BasisLowerCup.setup()); err != nil {
+		basisCup := parts.LowerCupSetup{Standard: row.BasisLowerCup.Standard, StackMm: stack}
+		if err := basisFork.CheckHeadset(row.LowerBore, basisCup); err != nil {
 			return nil, &datafile.Error{File: framesFile, Field: field + ".basis_lower_cup", Err: err}
 		}
 		if err := validateFrameForkLimits(row.ForkLimits, row.RuledMaxTravelMm); err != nil {
@@ -105,7 +127,7 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 			ID: row.ID, Manufacturer: row.Manufacturer, Model: row.Model, Year: row.Year,
 			DefaultSize: row.DefaultSize, ForkLimits: row.ForkLimits, RuledMaxTravelMm: row.RuledMaxTravelMm,
 			RigidClasses: row.RigidClasses, MaxChainstayMm: row.MaxChainstayMm,
-			BasisFork: basisFork, BasisLowerCup: row.BasisLowerCup.setup(), ChartPrecision: row.ChartPrecision,
+			BasisFork: basisFork, BasisLowerCup: basisCup, ChartPrecision: row.ChartPrecision, basisAssumptions: assumedInputs,
 		}
 		if !finiteNonnegative(row.MaxChainstayMm) {
 			return nil, frameFileError(field+".max_chainstay_mm", "maximum chainstay must be finite and non-negative")

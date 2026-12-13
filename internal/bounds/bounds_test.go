@@ -65,7 +65,7 @@ func TestLoadState(t *testing.T) {
 }
 
 func TestBoundedRangeValidationAndOperations(t *testing.T) {
-	r, err := bounds.NewBoundedRange(100, 290, "seatpost min insertion", "frame max insertion")
+	r, err := bounds.NewBoundedRange(100, 290)
 	if err != nil {
 		t.Fatalf("NewBoundedRange: %v", err)
 	}
@@ -75,9 +75,6 @@ func TestBoundedRangeValidationAndOperations(t *testing.T) {
 	if r.Min() != 100 || r.Max() != 290 {
 		t.Errorf("range = [%v, %v], want [100, 290]", r.Min(), r.Max())
 	}
-	if r.MinSource() != "seatpost min insertion" || r.MaxSource() != "frame max insertion" {
-		t.Errorf("sources = (%q, %q)", r.MinSource(), r.MaxSource())
-	}
 	if r.Midpoint() != 195 {
 		t.Errorf("Midpoint = %v, want 195", r.Midpoint())
 	}
@@ -86,11 +83,11 @@ func TestBoundedRangeValidationAndOperations(t *testing.T) {
 	}
 
 	// Equal endpoints and one-sided unbounded ranges are valid.
-	pinned, err := bounds.NewBoundedRange(250, 250, "a", "b")
+	pinned, err := bounds.NewBoundedRange(250, 250)
 	if err != nil || pinned.Midpoint() != 250 || pinned.Clamp(100) != 250 {
 		t.Fatalf("pinned = %+v, %v", pinned, err)
 	}
-	unbounded, err := bounds.NewBoundedRange(0, math.Inf(1), "non-negative", "unbounded")
+	unbounded, err := bounds.NewBoundedRange(0, math.Inf(1))
 	if err != nil {
 		t.Fatalf("unbounded: %v", err)
 	}
@@ -108,7 +105,7 @@ func TestBoundedRangeValidationAndOperations(t *testing.T) {
 		t.Errorf("unbounded Bind(+Inf) = %v, want InputSeatpostSetback", err)
 	}
 
-	doublyUnbounded, err := bounds.NewBoundedRange(math.Inf(-1), math.Inf(1), "none", "none")
+	doublyUnbounded, err := bounds.NewBoundedRange(math.Inf(-1), math.Inf(1))
 	if err != nil || doublyUnbounded.Midpoint() != 0 {
 		t.Fatalf("doubly unbounded = %+v, %v", doublyUnbounded, err)
 	}
@@ -123,7 +120,7 @@ func TestBoundedRangeValidationAndOperations(t *testing.T) {
 		{"+Inf min", math.Inf(1), math.Inf(1)},
 		{"-Inf max", math.Inf(-1), math.Inf(-1)},
 	} {
-		if _, err := bounds.NewBoundedRange(tc.min, tc.max, "lo", "hi"); err == nil {
+		if _, err := bounds.NewBoundedRange(tc.min, tc.max); err == nil {
 			t.Errorf("%s: want error", tc.name)
 		}
 	}
@@ -140,11 +137,11 @@ func TestBoundedRangeValidationAndOperations(t *testing.T) {
 }
 
 func TestIntersectRangesPreservesTighterSource(t *testing.T) {
-	post, err := bounds.NewBoundedRange(100, 365, "seatpost min insertion", "seatpost max insertion")
+	post, err := bounds.NewBoundedRange(100, 365)
 	if err != nil {
 		t.Fatalf("post range: %v", err)
 	}
-	frame, err := bounds.NewBoundedRange(0, 290, "frame min insertion", "frame max insertion")
+	frame, err := bounds.NewBoundedRange(0, 290)
 	if err != nil {
 		t.Fatalf("frame range: %v", err)
 	}
@@ -155,20 +152,17 @@ func TestIntersectRangesPreservesTighterSource(t *testing.T) {
 	if got.Min() != 100 || got.Max() != 290 {
 		t.Errorf("intersection = [%v, %v], want [100, 290]", got.Min(), got.Max())
 	}
-	if got.MinSource() != "seatpost min insertion" || got.MaxSource() != "frame max insertion" {
-		t.Errorf("sources = (%q, %q), want (seatpost min insertion, frame max insertion)", got.MinSource(), got.MaxSource())
-	}
 
 	// Single-point overlap.
-	a, _ := bounds.NewBoundedRange(100, 200, "a min", "a max")
-	b, _ := bounds.NewBoundedRange(200, 300, "b min", "b max")
+	a, _ := bounds.NewBoundedRange(100, 200)
+	b, _ := bounds.NewBoundedRange(200, 300)
 	single, ok := bounds.IntersectRanges(a, b)
-	if !ok || single.Min() != 200 || single.Max() != 200 || single.MinSource() != "b min" || single.MaxSource() != "a max" {
+	if !ok || single.Min() != 200 || single.Max() != 200 {
 		t.Errorf("single-point intersection = %+v, ok=%v", single, ok)
 	}
 
 	// Disjoint ranges.
-	c, _ := bounds.NewBoundedRange(0, 90, "frame min", "frame max")
+	c, _ := bounds.NewBoundedRange(0, 90)
 	if _, ok := bounds.IntersectRanges(post, c); ok {
 		t.Error("disjoint ranges should return ok=false")
 	}
@@ -181,7 +175,7 @@ func TestIntersectRangesPreservesTighterSource(t *testing.T) {
 }
 
 func TestBoundStatusMarginsAndEndpoints(t *testing.T) {
-	r, err := bounds.NewBoundedRange(100, 250, "seatpost min insertion", "seatpost max insertion")
+	r, err := bounds.NewBoundedRange(100, 250)
 	if err != nil {
 		t.Fatalf("NewBoundedRange: %v", err)
 	}
@@ -191,8 +185,7 @@ func TestBoundStatusMarginsAndEndpoints(t *testing.T) {
 		t.Fatalf("Bind(125): %v", err)
 	}
 	if status.Field != bounds.InputSeatpostInsertion || status.Value != 125 ||
-		status.Min != 100 || status.Max != 250 ||
-		status.MinSource != "seatpost min insertion" || status.MaxSource != "seatpost max insertion" {
+		status.Min != 100 || status.Max != 250 {
 		t.Errorf("unexpected status: %+v", status)
 	}
 	assertNear(t, "MarginMm", status.MarginMm(), 25, 1e-12)
@@ -232,7 +225,7 @@ func TestSlideJointBindAndTransformAt(t *testing.T) {
 	childSys, childMint := pose.NewCoordinateSystem("test:slide_child")
 
 	t.Run("negative X direction", func(t *testing.T) {
-		allowed, err := bounds.NewBoundedRange(100, 290, "post min", "frame max")
+		allowed, err := bounds.NewBoundedRange(100, 290)
 		if err != nil {
 			t.Fatalf("NewBoundedRange: %v", err)
 		}
@@ -283,7 +276,7 @@ func TestSlideJointBindAndTransformAt(t *testing.T) {
 	})
 
 	t.Run("positive X direction", func(t *testing.T) {
-		allowed, err := bounds.NewBoundedRange(0, 40, "non-negative", "max spacers")
+		allowed, err := bounds.NewBoundedRange(0, 40)
 		if err != nil {
 			t.Fatalf("NewBoundedRange: %v", err)
 		}
@@ -306,7 +299,7 @@ func TestSlideJointBindAndTransformAt(t *testing.T) {
 	})
 
 	t.Run("rotated direction and child turn", func(t *testing.T) {
-		allowed, err := bounds.NewBoundedRange(35, 120, "min stem", "max stem")
+		allowed, err := bounds.NewBoundedRange(35, 120)
 		if err != nil {
 			t.Fatalf("NewBoundedRange: %v", err)
 		}
@@ -341,7 +334,7 @@ func TestSlideJointValidationPanics(t *testing.T) {
 	_, parentMint := pose.NewCoordinateSystem("test:panic_parent")
 	_, childMint := pose.NewCoordinateSystem("test:panic_child")
 	_, otherMint := pose.NewCoordinateSystem("test:panic_other")
-	allowed, err := bounds.NewBoundedRange(0, 50, "lo", "hi")
+	allowed, err := bounds.NewBoundedRange(0, 50)
 	if err != nil {
 		t.Fatalf("NewBoundedRange: %v", err)
 	}

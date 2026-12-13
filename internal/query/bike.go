@@ -83,25 +83,28 @@ func paramsFromSettings(s assembly.FittedSettings) BikeParams {
 
 // Bike holds the parsed, catalog-resolved /bike query and numeric build inputs.
 type Bike struct {
-	Frame          catalog.Frame
-	Size           catalog.FrameSize
-	ForkID         string             // concrete fork variant ID or BasisForkID
-	ForkOption     catalog.ForkOption // zero when ForkID == BasisForkID
-	Bar            catalog.Handlebar
-	Post           catalog.Seatpost
-	View           string // ViewBike, ViewSeat, or ViewStem
-	BrpTarget      *pose.Point
-	GripTarget     *pose.Point
-	AllForkOptions bool
-	Params         BikeParams
-	stem           fit.StemOption
+	Frame            catalog.Frame
+	Size             catalog.FrameSize
+	ForkID           string             // concrete fork variant ID or BasisForkID
+	ForkOption       catalog.ForkOption // zero when ForkID == BasisForkID
+	Bar              catalog.Handlebar
+	Post             catalog.Seatpost
+	View             string // ViewBike, ViewSeat, or ViewStem
+	BrpTarget        *pose.Point
+	GripTarget       *pose.Point
+	AllForkOptions   bool
+	Params           BikeParams
+	stem             fit.StemOption
+	typicalCup       bool
+	defaultRailPitch bool
 }
 
 // BikeBuild pairs a ranked fit.Build with the build's catalog fork ID.
 // Embedding fit.Build flattens its fields.
 type BikeBuild struct {
 	fit.Build
-	ForkID string
+	ForkID        string
+	AssumedInputs []datafile.Assumption
 }
 
 // BikeBuildRanking is the catalog-resolved candidate builds list for /bike and
@@ -263,6 +266,7 @@ func ParseBike(q url.Values) (Bike, error) {
 	b.BrpTarget = brp
 	b.GripTarget = grip
 	b.AllForkOptions = allForks
+	b.defaultRailPitch = strings.TrimSpace(q.Get("rail_pitch")) == ""
 	b.Params = BikeParams{
 		ForkA2cMm:     a2cMm,
 		LowerCupMm:    cupMm,
@@ -378,9 +382,11 @@ func parseBikeFork(q url.Values, b *Bike, frameSwitched bool) (a2cMm, cupMm, sag
 
 	defaultSag := opt.Fork.EffectiveSeatedSagPct()
 	defaultCup := opt.LowerCup.StackMm
+	b.typicalCup = strings.TrimSpace(q.Get("cup")) == ""
 
 	switch {
 	case frameSwitched:
+		b.typicalCup = true
 		a2cMm, cupMm, sagPct = opt.Variant.StaticA2cMm, defaultCup, defaultSag
 	case forkSwitched:
 		a2cMm, sagPct = opt.Variant.StaticA2cMm, defaultSag
@@ -393,6 +399,7 @@ func parseBikeFork(q url.Values, b *Bike, frameSwitched bool) (a2cMm, cupMm, sag
 		// The basis's cup stack is locked to the chart, so leaving it always
 		// restores the physical default, even when both share a standard.
 		if prevFork == BasisForkID || prevCupStd != opt.LowerCup.Standard {
+			b.typicalCup = true
 			cupMm = defaultCup
 		} else if cupMm, err = parseFloatOrDefault(q, "cup", defaultCup, "lower cup"); err != nil {
 			return 0, 0, 0, err
@@ -564,6 +571,8 @@ func (b Bike) ForkOptions() []BikeForkOption {
 
 // WithPlacement returns a copy of b whose numeric parameters match p.Settings.
 func (b Bike) WithPlacement(p assembly.Placement) Bike {
+	b.typicalCup = b.typicalCup && b.Params.LowerCupMm == p.Settings.LowerCupMm
+	b.defaultRailPitch = b.defaultRailPitch && b.Params.RailPitchDeg == p.Settings.RailPitchDeg
 	b.Params = paramsFromSettings(p.Settings)
 	return b
 }
@@ -612,6 +621,7 @@ func (b Bike) WithView(view string) Bike {
 // published chainstay.
 func (b Bike) WithBasisFork() Bike {
 	b.ForkID = BasisForkID
+	b.typicalCup = false
 	b.ForkOption = catalog.ForkOption{}
 	b.Params.ForkA2cMm = b.Frame.BasisFork.BasisA2cMm()
 	b.Params.LowerCupMm = b.Frame.BasisLowerCup.StackMm
@@ -635,7 +645,9 @@ func (b Bike) queryValues() url.Values {
 	v.Set("fork", b.ForkID)
 	v.Set("post", b.Post.ID)
 	v.Set("fork_a2c", FormatFloat(p.ForkA2cMm))
-	v.Set("cup", FormatFloat(p.LowerCupMm))
+	if !b.typicalCup {
+		v.Set("cup", FormatFloat(p.LowerCupMm))
+	}
 	v.Set("sag", FormatFloat(p.SagPct))
 	v.Set("spacers", FormatFloat(p.SpacersMm))
 	if b.stem.ID != "" {
@@ -646,7 +658,9 @@ func (b Bike) queryValues() url.Values {
 	}
 	v.Set("post_insert", FormatFloat(p.PostInsertMm))
 	v.Set("rail_offset", FormatFloat(p.RailOffsetMm))
-	v.Set("rail_pitch", FormatFloat(float64(p.RailPitchDeg)))
+	if !b.defaultRailPitch {
+		v.Set("rail_pitch", FormatFloat(float64(p.RailPitchDeg)))
+	}
 	v.Set("view", b.View)
 	if b.BrpTarget != nil {
 		v.Set("brp_x", FormatFloat(b.BrpTarget.X()))
@@ -699,7 +713,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		ForkID:         b.ForkID,
 		PostID:         b.Post.ID,
 		StemID:         b.stem.ID,
-		AssumedInputs:  catalog.StemAssumptions(b.stem.ID),
+		AssumedInputs:  b.placementAssumptions(),
 		AllForkOptions: b.AllForkOptions,
 		Placement:      placement,
 	}
@@ -726,6 +740,10 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 			return BikeResult{}, err
 		}
 		res.SaddleFit = newSaddleFit(solved, fittedBuild.Place(bounds.Dynamic))
+		res.SaddleFit.assumptions = b.placementAssumptions()
+		if !b.defaultRailPitch {
+			res.SaddleFit.assumptions = append(res.SaddleFit.assumptions, catalog.SaddlePitchAssumptions()...)
+		}
 	}
 
 	submittedFit, err := fit.EvaluateSubmitted(build, target, oval, fittedRear)
@@ -782,6 +800,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 				}
 				row.ForkID = offeredForks[forkIndex].ForkOption.ID()
 			}
+			row.AssumedInputs = append(b.fittedAssumptions(row.ForkID), catalog.StemAssumptions(c.StemID())...)
 			rows[i] = row
 		}
 		res.Builds = &BikeBuildRanking{Evaluated: ranking.Evaluated, Builds: rows}

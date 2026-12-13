@@ -2524,13 +2524,16 @@ func TestBikeWorkbenchFitsBuildsAcrossAllForks(t *testing.T) {
 	chosen := mustBike(t, fmt.Sprintf("fork=%s&sag=%v", best.ForkID, st.SagPct)).Params
 	q := hrefQuery(t, doc, firstBuildApply)
 	for key, want := range map[string]string{
-		"fork_a2c": query.FormatFloat(chosen.ForkA2cMm), "cup": query.FormatFloat(chosen.LowerCupMm), "sag": query.FormatFloat(st.SagPct),
+		"fork_a2c": query.FormatFloat(chosen.ForkA2cMm), "sag": query.FormatFloat(st.SagPct),
 		"fork": best.ForkID, "stem": best.StemID(),
 		"spacers": fmt.Sprint(st.SpacersMm), "fork_options": "all", "post": "redshift_shockstop_pro",
 	} {
 		if got := q.Get(key); got != want {
 			t.Errorf("row 1 Apply %s = %q, want %q", key, got, want)
 		}
+	}
+	if got := mustBike(t, q.Encode()).Params.LowerCupMm; got != chosen.LowerCupMm {
+		t.Errorf("row 1 Apply reopens with %.2f mm lower stack, want %.2f mm", got, chosen.LowerCupMm)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
@@ -84,7 +85,8 @@ type Frame struct {
 	BasisLowerCup parts.LowerCupSetup
 	BasisFork     parts.BasisFork
 	// ChartPrecision is the rounding half-width of each published column.
-	ChartPrecision ChartPrecision
+	ChartPrecision   ChartPrecision
+	basisAssumptions []datafile.Assumption
 }
 
 // FrameSize is one size's published chart.
@@ -108,6 +110,11 @@ type FrameSize struct {
 // seat tube axis, which at stack height sits that far behind the BB.
 func reachFromEffectiveTopTube(effectiveTopTubeMm, stackMm float64, seatTubeAngleDeg pose.Deg) float64 {
 	return effectiveTopTubeMm - pose.DeflectionOverSpan(stackMm, 90-seatTubeAngleDeg)
+}
+
+// BasisAssumptions describes the assumptions used to place the published chart basis.
+func (f Frame) BasisAssumptions() []datafile.Assumption {
+	return slices.Clone(f.basisAssumptions)
 }
 
 // Size returns the named size.

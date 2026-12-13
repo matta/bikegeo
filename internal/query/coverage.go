@@ -61,14 +61,15 @@ const coverageLandmarkKey = "mark_brp_angle_delta"
 // at the nominal target, except those only an uncertainty query reports: the
 // embedded fit range and Frontier span every covered target.
 type CoverageBuild struct {
-	FrameID   string           `json:"frame_id"`
-	Size      string           `json:"size"`
-	ForkID    string           `json:"fork_id"`
-	Fork      CoverageFork     `json:"fork"`
-	Handling  CoverageHandling `json:"handling"`
-	BRPReach  BRPReach         `json:"brp_reach"`
-	Landmarks []LandmarkReach  `json:"landmarks"`
-	FitCount  int              `json:"fit_count"`
+	AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
+	FrameID       string                `json:"frame_id"`
+	Size          string                `json:"size"`
+	ForkID        string                `json:"fork_id"`
+	Fork          CoverageFork          `json:"fork"`
+	Handling      CoverageHandling      `json:"handling"`
+	BRPReach      BRPReach              `json:"brp_reach"`
+	Landmarks     []LandmarkReach       `json:"landmarks"`
+	FitCount      int                   `json:"fit_count"`
 	*CoverageFitRange
 	Frontier         Frontier          `json:"frontier,omitempty"`
 	BikeQuery        string            `json:"bike_query"`
@@ -377,6 +378,7 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 			fitRange = coverageFitRange(row.ScenarioPassed)
 		}
 		return CoverageBuild{
+			AssumedInputs:    lowerCupAssumptions(row.FrameID, row.ForkID),
 			CoverageFitRange: fitRange,
 			FrameID:          row.FrameID,
 			Size:             row.Size,
@@ -427,8 +429,12 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	var assumedInputs []datafile.Assumption
 	if result.RowCount != 0 || anchor != nil {
 		for _, stem := range c.Request.Cockpit.Stems {
-			assumedInputs = append(assumedInputs, catalog.StemAssumptions(stem.ID)...)
+			if known, ok := catalog.StemByID(stem.ID); ok && known.Part == stem.Part {
+				assumedInputs = append(assumedInputs, catalog.StemAssumptions(stem.ID)...)
+			}
 		}
+		assumedInputs = append(assumedInputs, catalog.BuildAssumptions(c.Post.ID)...)
+		assumedInputs = append(assumedInputs, catalog.SaddlePitchAssumptions()...)
 	}
 	return CoverageResult{AssumedInputs: assumedInputs, Target: brp, FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
 }

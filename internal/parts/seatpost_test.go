@@ -187,8 +187,7 @@ func TestRigidPostIsolated(t *testing.T) {
 			post.TotalLengthMm(), post.SetbackMm(), post.RailClampLengthMm())
 	}
 	limits := post.InsertionLimits()
-	if limits.Min() != 100 || limits.Max() != 365 ||
-		limits.MinSource() != "seatpost min insertion" || limits.MaxSource() != "seatpost max insertion" {
+	if limits.Min() != 100 || limits.Max() != 365 {
 		t.Errorf("unexpected limits: %+v", limits)
 	}
 
@@ -273,7 +272,7 @@ func TestLinkagePostStaticVsDynamic(t *testing.T) {
 
 func TestMateSeatpostJointsSketchesAndPlacement(t *testing.T) {
 	collarInFrame := parts.CollarAtSeatTubeTop(pose.NewPose(parts.FramePoint(-120, 470), 105))
-	frameRange, err := bounds.NewBoundedRange(125, 290, "frame min insertion", "frame max insertion")
+	frameRange, err := bounds.NewBoundedRange(125, 290)
 	if err != nil {
 		t.Fatalf("frameRange: %v", err)
 	}
@@ -301,12 +300,11 @@ func TestMateSeatpostJointsSketchesAndPlacement(t *testing.T) {
 		t.Errorf("unexpected InsertionJoint: %+v", joint)
 	}
 	allowed := dof.AllowedInsertion()
-	if allowed.Min() != 125 || allowed.Max() != 250 ||
-		allowed.MinSource() != "frame min insertion" || allowed.MaxSource() != "seatpost max insertion" {
+	if allowed.Min() != 125 || allowed.Max() != 250 {
 		t.Errorf("allowed = %+v", allowed)
 	}
 
-	shortRange, _ := bounds.NewBoundedRange(0, 90, "frame min insertion", "frame seat tube clearance")
+	shortRange, _ := bounds.NewBoundedRange(0, 90)
 	shortSocket := parts.SeatTubeSocket{CollarInFrame: collarInFrame, AllowedInsertion: shortRange}
 	if _, err := parts.MateSeatpost(shortSocket, linkage); err == nil {
 		t.Error("incompatible socket/post should fail at MateSeatpost time")
@@ -379,14 +377,14 @@ func (f fakePost) RailClamp(s bounds.LoadState) parts.RailClampPort {
 
 func TestMateSeatpostValidatesCustomImplementations(t *testing.T) {
 	collarInFrame := parts.CollarAtSeatTubeTop(pose.NewPose(parts.FramePoint(-120, 470), 105))
-	frameRange, _ := bounds.NewBoundedRange(100, 290, "frame min insertion", "frame max insertion")
+	frameRange, _ := bounds.NewBoundedRange(100, 290)
 	socket := parts.SeatTubeSocket{CollarInFrame: collarInFrame, AllowedInsertion: frameRange}
 
 	goodClamp := parts.RailClampPort{
 		CradleInParent: parts.CradleAtRailPivot(pose.NewPose(parts.SeatpostPoint(350, 0), 0)),
 		ClampLengthMm:  30,
 	}
-	goodLimits, _ := bounds.NewBoundedRange(100, 250, "post min", "post max")
+	goodLimits, _ := bounds.NewBoundedRange(100, 250)
 
 	for _, tc := range []struct {
 		name string
@@ -414,7 +412,7 @@ func TestMateSeatpostValidatesCustomImplementations(t *testing.T) {
 
 func TestPostRotationInFrame(t *testing.T) {
 	collarInFrame := parts.CollarAtSeatTubeTop(pose.NewPose(parts.FramePoint(-120, 470), 105))
-	frameRange, _ := bounds.NewBoundedRange(100, 290, "frame min insertion", "frame max insertion")
+	frameRange, _ := bounds.NewBoundedRange(100, 290)
 	socket := parts.SeatTubeSocket{CollarInFrame: collarInFrame, AllowedInsertion: frameRange}
 
 	rotation := socket.PostRotationInFrame()
@@ -477,7 +475,7 @@ func TestPostSagStep(t *testing.T) {
 		assertNear(t, tc.name+" step Y", step.Y(), tc.wantY, 1e-12)
 	}
 
-	limits, _ := bounds.NewBoundedRange(100, 250, "post min", "post max")
+	limits, _ := bounds.NewBoundedRange(100, 250)
 	cradle := func(x, y float64, turn pose.Deg) parts.RailClampPort {
 		return parts.RailClampPort{
 			CradleInParent: parts.CradleAtRailPivot(pose.NewPose(parts.SeatpostPoint(x, y), turn)),

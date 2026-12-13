@@ -15,8 +15,8 @@ listed_forks = ["sid_d1_100_sag15"]
 rigid_classes = ["495"]
 fork_limits = { max_travel_mm = 100, rigid_reference_a2c_mm = 485 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.25, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 485, rake_mm = 45 }
-basis_lower_cup = { standard = "EC44", stack_mm = 10 }
+basis_fork = { a2c_mm = { value = 485 }, rake_mm = { value = 45 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 10, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S", reach_mm = 367, stack_mm = 621, head_tube_angle_deg = 68.5, head_tube_length_mm = 115, seat_tube_angle_deg = 74, seat_tube_length_mm = 460, bb_drop_mm = 70, chainstay_mm = 445, wheelbase_mm = 1072 },
   { name = "M", reach_mm = 386, stack_mm = 627, head_tube_angle_deg = 68.5, head_tube_length_mm = 120, seat_tube_angle_deg = 74, seat_tube_length_mm = 480, bb_drop_mm = 70, chainstay_mm = 445, wheelbase_mm = 1092 },
@@ -38,8 +38,8 @@ max_chainstay_mm = 472
 listed_forks = ["fox34_120", "sid_d1_110_sag15", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 500 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.25, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 512, rake_mm = 44 }
-basis_lower_cup = { standard = "EC44", stack_mm = 10 }
+basis_fork = { a2c_mm = { value = 512 }, rake_mm = { value = 44 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 10, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S", reach_mm = 417, stack_mm = 616, head_tube_angle_deg = 67, head_tube_length_mm = 100, seat_tube_angle_deg = 74, seat_tube_length_mm = 390, bb_drop_mm = 60, chainstay_mm = 455, wheelbase_mm = 1151 },
   { name = "SMD", reach_mm = 433, stack_mm = 616, head_tube_angle_deg = 67, head_tube_length_mm = 100, seat_tube_angle_deg = 74, seat_tube_length_mm = 415, bb_drop_mm = 60, chainstay_mm = 455, wheelbase_mm = 1167 },
@@ -62,8 +62,8 @@ max_chainstay_mm = 454
 listed_forks = ["pike_120", "fox34_130", "enve_mountain_boost", "lithic_carbon_mountain"]
 fork_limits = { max_travel_mm = 130, rigid_reference_a2c_mm = 495 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.25, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 495, rake_mm = 44 }
-basis_lower_cup = { standard = "EC44", stack_mm = 12 }
+basis_fork = { a2c_mm = { value = 495 }, rake_mm = { value = 44 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 12, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S1", reach_mm = 420, stack_mm = 615, head_tube_angle_deg = 67.5, head_tube_length_mm = 105, seat_tube_angle_deg = 74, seat_tube_length_mm = 380, bb_drop_mm = 65, chainstay_mm = 440, wheelbase_mm = 1130, max_post_insertion_mm = 260 },
   { name = "S2", reach_mm = 450, stack_mm = 620, head_tube_angle_deg = 67.5, head_tube_length_mm = 110, seat_tube_angle_deg = 74, seat_tube_length_mm = 435, bb_drop_mm = 65, chainstay_mm = 440, wheelbase_mm = 1160, max_post_insertion_mm = 265 },
@@ -83,8 +83,8 @@ default_lower_cup = { standard = "EC44", stack_mm = 12 }
 listed_forks = ["pike_120", "sid_d1_110_sag15", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 507 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.05, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.05, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 507, rake_mm = 44 }
-basis_lower_cup = { standard = "EC44", stack_mm = 12 }
+basis_fork = { a2c_mm = { value = 507 }, rake_mm = { value = 44 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 12, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S", reach_mm = 425, stack_mm = 616, head_tube_angle_deg = 67, head_tube_length_mm = 100, seat_tube_angle_deg = 75.3, seat_tube_length_mm = 385, bb_drop_mm = 63, chainstay_mm = 435, wheelbase_mm = 1138, max_post_insertion_mm = 225 },
   { name = "M", reach_mm = 450, stack_mm = 616, head_tube_angle_deg = 67, head_tube_length_mm = 100, seat_tube_angle_deg = 75.3, seat_tube_length_mm = 425, bb_drop_mm = 63, chainstay_mm = 435, wheelbase_mm = 1163, max_post_insertion_mm = 241 },
@@ -104,8 +104,8 @@ default_lower_cup = { standard = "EC44", stack_mm = 12 }
 listed_forks = ["lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 498 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 495, rake_mm = 51 }
-basis_lower_cup = { standard = "bare_head_tube", stack_mm = 0 }
+basis_fork = { a2c_mm = { value = 495 }, rake_mm = { value = 51 } }
+basis_lower_cup = { standard = "bare_head_tube", stack_mm = { value = 0, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "XS", reach_mm = 387, stack_mm = 595, head_tube_angle_deg = 68, head_tube_length_mm = 90, seat_tube_angle_deg = 75, seat_tube_length_mm = 360, bb_drop_mm = 70, chainstay_mm = 440, max_post_insertion_mm = 170 },
   { name = "S", reach_mm = 403, stack_mm = 605, head_tube_angle_deg = 68, head_tube_length_mm = 100, seat_tube_angle_deg = 75, seat_tube_length_mm = 400, bb_drop_mm = 70, chainstay_mm = 440, max_post_insertion_mm = 210 },
@@ -126,8 +126,8 @@ default_lower_cup = { standard = "EC44", stack_mm = 12 }
 listed_forks = ["lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 498 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 495, rake_mm = 51 }
-basis_lower_cup = { standard = "bare_head_tube", stack_mm = 0 }
+basis_fork = { a2c_mm = { value = 495 }, rake_mm = { value = 51 } }
+basis_lower_cup = { standard = "bare_head_tube", stack_mm = { value = 0, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "XS", reach_mm = 385.179, stack_mm = 596.181, head_tube_angle_deg = 67.8248, head_tube_length_mm = 90, seat_tube_angle_deg = 74.8248, seat_tube_length_mm = 360, bb_drop_mm = 72, chainstay_mm = 450, max_post_insertion_mm = 170 },
   { name = "S", reach_mm = 401.203, stack_mm = 606.193, head_tube_angle_deg = 67.83, head_tube_length_mm = 100, seat_tube_angle_deg = 74.83, seat_tube_length_mm = 400, bb_drop_mm = 72, chainstay_mm = 450, max_post_insertion_mm = 210 },
@@ -149,8 +149,8 @@ max_chainstay_mm = 435
 listed_forks = ["sid_d1_120_sag20", "sid_d1_110_sag15", "sid_d1_100_sag15", "fox34_130"]
 fork_limits = { max_travel_mm = 130, rigid_reference_a2c_mm = 510 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.25, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 506, rake_mm = 44 }
-basis_lower_cup = { standard = "bare_head_tube", stack_mm = 0 }
+basis_fork = { a2c_mm = { value = 506, assumed = true, note = "The published chart names 510 mm, but the legacy chart consistency analysis uses 506 mm." }, rake_mm = { value = 44 } }
+basis_lower_cup = { standard = "bare_head_tube", stack_mm = { value = 0, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S", reach_mm = 435, stack_mm = 599, head_tube_angle_deg = 67.5, head_tube_length_mm = 86, seat_tube_angle_deg = 75, seat_tube_length_mm = 374, bb_drop_mm = 68, chainstay_mm = 425, wheelbase_mm = 1121, max_post_insertion_mm = 180 },
   { name = "M", reach_mm = 455, stack_mm = 607, head_tube_angle_deg = 67.5, head_tube_length_mm = 96, seat_tube_angle_deg = 75, seat_tube_length_mm = 420, bb_drop_mm = 68, chainstay_mm = 425, wheelbase_mm = 1146, max_post_insertion_mm = 220 },
@@ -170,8 +170,8 @@ default_lower_cup = { standard = "IS52", stack_mm = 1 }
 listed_forks = ["firestarter_deluxe_483", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 100, max_suspension_a2c_mm = 506, rigid_reference_a2c_mm = 483 }
 chart_precision = { reach_mm = 0.005, stack_mm = 0.005, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.005, seat_tube_angle_deg = 0.125, seat_tube_length_mm = 0.05 }
-basis_fork = { a2c_mm = 483, rake_mm = 51 }
-basis_lower_cup = { standard = "bare_head_tube", stack_mm = 0 }
+basis_fork = { a2c_mm = { value = 483 }, rake_mm = { value = 51 } }
+basis_lower_cup = { standard = "bare_head_tube", stack_mm = { value = 0, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "52cm", reach_mm = 357.77, stack_mm = 584.98, head_tube_angle_deg = 69, head_tube_length_mm = 90, seat_tube_angle_deg = 74.5, seat_tube_length_mm = 355.6, bb_drop_mm = 70, chainstay_mm = 445, wheelbase_mm = 1049.54 },
   { name = "54cm", reach_mm = 372.91, stack_mm = 592.45, head_tube_angle_deg = 69, head_tube_length_mm = 98, seat_tube_angle_deg = 74.25, seat_tube_length_mm = 419.1, bb_drop_mm = 70, chainstay_mm = 445, wheelbase_mm = 1067.55 },
@@ -193,8 +193,8 @@ max_chainstay_mm = 462
 listed_forks = ["firestarter_deluxe_483", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 100, max_suspension_a2c_mm = 511, max_rigid_a2c_mm = 486 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.25, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.05 }
-basis_fork = { a2c_mm = 480, rake_mm = 51 }
-basis_lower_cup = { standard = "EC44", stack_mm = 12 }
+basis_fork = { a2c_mm = { value = 480 }, rake_mm = { value = 51 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 12, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "XS", reach_mm = 350, stack_mm = 594, head_tube_angle_deg = 68.5, head_tube_length_mm = 90, seat_tube_angle_deg = 74, seat_tube_length_mm = 355.6, bb_drop_mm = 70, chainstay_mm = 462, wheelbase_mm = 1067 },
   { name = "S", reach_mm = 364, stack_mm = 615, head_tube_angle_deg = 69, head_tube_length_mm = 110, seat_tube_angle_deg = 74, seat_tube_length_mm = 406.4, bb_drop_mm = 70, chainstay_mm = 462, wheelbase_mm = 1084 },
@@ -215,8 +215,8 @@ default_lower_cup = { standard = "EC44", stack_mm = 12 }
 listed_forks = ["enve_mountain_boost", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 100, rigid_reference_a2c_mm = 492 }
 chart_precision = { effective_top_tube_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.05, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, seat_tube_angle_deg = 0.05, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 492, rake_mm = 52 }
-basis_lower_cup = { standard = "EC44", stack_mm = 11 }
+basis_fork = { a2c_mm = { value = 492 }, rake_mm = { value = 52 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 11, assumed = true, note = "The basis uses an 11 mm lower spacer carried from the Revision 1 analysis." } }
 sizes = [
   { name = "Custom", effective_top_tube_mm = 639, stack_mm = 631, head_tube_angle_deg = 70, head_tube_length_mm = 103, seat_tube_angle_deg = 73, seat_tube_length_mm = 505, bb_drop_mm = 79, chainstay_mm = 463 },
 ]
@@ -233,8 +233,8 @@ default_lower_cup = { standard = "EC44", stack_mm = 12 }
 listed_forks = ["enve_mountain_boost", "lithic_carbon_mountain", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 100, rigid_reference_a2c_mm = 492 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.125, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.125, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 472, rake_mm = 55 }
-basis_lower_cup = { standard = "EC44", stack_mm = 10 }
+basis_fork = { a2c_mm = { value = 472, assumed = true, note = "Legacy chart consistency analysis implies a 472 mm basis fork." }, rake_mm = { value = 55 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 10, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S 52cm", reach_mm = 365, stack_mm = 630, head_tube_angle_deg = 69.25, head_tube_length_mm = 116, seat_tube_angle_deg = 76.5, seat_tube_length_mm = 400, bb_drop_mm = 90, chainstay_mm = 453 },
   { name = "S 54cm", reach_mm = 374, stack_mm = 631, head_tube_angle_deg = 69.75, head_tube_length_mm = 116, seat_tube_angle_deg = 75.5, seat_tube_length_mm = 435, bb_drop_mm = 89, chainstay_mm = 453 },
@@ -274,8 +274,8 @@ default_lower_cup = { standard = "EC44", stack_mm = 12 }
 listed_forks = ["enve_mountain_boost", "lithic_carbon_mountain", "fox34_120"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 492 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.125, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.125, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 472, rake_mm = 52 }
-basis_lower_cup = { standard = "EC44", stack_mm = 10 }
+basis_fork = { a2c_mm = { value = 472, assumed = true, note = "Legacy chart consistency analysis implies a 472 mm basis fork." }, rake_mm = { value = 52 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 10, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S 55cm", reach_mm = 390, stack_mm = 628, head_tube_angle_deg = 69.25, head_tube_length_mm = 114, seat_tube_angle_deg = 76, seat_tube_length_mm = 395, bb_drop_mm = 90, chainstay_mm = 463 },
   { name = "S 57cm", reach_mm = 399, stack_mm = 630, head_tube_angle_deg = 69.25, head_tube_length_mm = 117, seat_tube_angle_deg = 75, seat_tube_length_mm = 420, bb_drop_mm = 89, chainstay_mm = 463 },
@@ -317,8 +317,8 @@ ruled_max_travel_mm = 110
 listed_forks = ["sklar_steel_485", "sid_d1_100_sag15", "sid_d1_110_sag15"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 485 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.25, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.25, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 485, rake_mm = 52 }
-basis_lower_cup = { standard = "EC44", stack_mm = 12 }
+basis_fork = { a2c_mm = { value = 485 }, rake_mm = { value = 52 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 12, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "XS", reach_mm = 411, stack_mm = 574, head_tube_angle_deg = 68, head_tube_length_mm = 70, seat_tube_angle_deg = 74.5, seat_tube_length_mm = 360, bb_drop_mm = 68, chainstay_mm = 432, wheelbase_mm = 1098, max_post_insertion_mm = 172 },
   { name = "S", reach_mm = 433, stack_mm = 588, head_tube_angle_deg = 68.5, head_tube_length_mm = 85, seat_tube_angle_deg = 74, seat_tube_length_mm = 410, bb_drop_mm = 68, chainstay_mm = 432, wheelbase_mm = 1124, max_post_insertion_mm = 223 },
@@ -339,8 +339,8 @@ default_lower_cup = { standard = "EC34", stack_mm = 12 }
 listed_forks = ["surly_ecr_468"]
 fork_limits = { rigid_reference_a2c_mm = 468 }
 chart_precision = { reach_mm = 0.25, stack_mm = 0.25, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.25, seat_tube_angle_deg = 0.25, seat_tube_length_mm = 0.05 }
-basis_fork = { a2c_mm = 468, rake_mm = 43 }
-basis_lower_cup = { standard = "EC34", stack_mm = 12 }
+basis_fork = { a2c_mm = { value = 468 }, rake_mm = { value = 43 } }
+basis_lower_cup = { standard = "EC34", stack_mm = { value = 12, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "M", reach_mm = 408, stack_mm = 609.5, head_tube_angle_deg = 70, head_tube_length_mm = 100, seat_tube_angle_deg = 72.5, seat_tube_length_mm = 457.2, bb_drop_mm = 80, chainstay_mm = 451, wheelbase_mm = 1090 },
   { name = "L", reach_mm = 420.5, stack_mm = 633, head_tube_angle_deg = 70, head_tube_length_mm = 125, seat_tube_angle_deg = 72.5, seat_tube_length_mm = 507.9, bb_drop_mm = 80, chainstay_mm = 451, wheelbase_mm = 1111 },
@@ -359,8 +359,8 @@ default_lower_cup = { standard = "EC44", stack_mm = 12 }
 listed_forks = ["surly_krampus_483", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"]
 fork_limits = { max_travel_mm = 120, max_suspension_a2c_mm = 550, rigid_reference_a2c_mm = 483 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 483, rake_mm = 47 }
-basis_lower_cup = { standard = "EC44", stack_mm = 12 }
+basis_fork = { a2c_mm = { value = 483 }, rake_mm = { value = 47 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 12, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S", reach_mm = 404, stack_mm = 593, head_tube_angle_deg = 69, head_tube_length_mm = 90, seat_tube_angle_deg = 73, seat_tube_length_mm = 368, bb_drop_mm = 65, chainstay_mm = 435, wheelbase_mm = 1087 },
   { name = "M", reach_mm = 426, stack_mm = 602, head_tube_angle_deg = 69, head_tube_length_mm = 100, seat_tube_angle_deg = 73, seat_tube_length_mm = 419, bb_drop_mm = 65, chainstay_mm = 435, wheelbase_mm = 1113 },
@@ -380,8 +380,8 @@ default_lower_cup = { standard = "EC44", stack_mm = 12 }
 listed_forks = ["sunliner_440"]
 fork_limits = { rigid_reference_a2c_mm = 440 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 440, rake_mm = 55 }
-basis_lower_cup = { standard = "EC44", stack_mm = 13 }
+basis_fork = { a2c_mm = { value = 440 }, rake_mm = { value = 55 } }
+basis_lower_cup = { standard = "EC44", stack_mm = { value = 13, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S", reach_mm = 420, stack_mm = 590, head_tube_angle_deg = 69, head_tube_length_mm = 130, seat_tube_angle_deg = 73, seat_tube_length_mm = 380, bb_drop_mm = 65, chainstay_mm = 456, wheelbase_mm = 1131 },
   { name = "M", reach_mm = 434, stack_mm = 608, head_tube_angle_deg = 69, head_tube_length_mm = 150, seat_tube_angle_deg = 73, seat_tube_length_mm = 430, bb_drop_mm = 65, chainstay_mm = 456, wheelbase_mm = 1153 },
@@ -401,8 +401,8 @@ default_lower_cup = { standard = "ZS56", stack_mm = 4 }
 listed_forks = ["fox34_130", "fox34_120"]
 fork_limits = { max_travel_mm = 140, rigid_reference_a2c_mm = 541 }
 chart_precision = { effective_top_tube_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
-basis_fork = { a2c_mm = 541, rake_mm = 44 }
-basis_lower_cup = { standard = "bare_head_tube", stack_mm = 0 }
+basis_fork = { a2c_mm = { value = 541, assumed = true, note = "The geometry chart gives a travel class. The chart consistency analysis uses a 541 mm basis fork." }, rake_mm = { value = 44 } }
+basis_lower_cup = { standard = "bare_head_tube", stack_mm = { value = 0, assumed = true, note = "The chart does not state lower cup stack. The source record documents the basis used to reproduce the chart." } }
 sizes = [
   { name = "S", effective_top_tube_mm = 590, stack_mm = 628, head_tube_angle_deg = 67, head_tube_length_mm = 90, seat_tube_angle_deg = 74, seat_tube_length_mm = 410, bb_drop_mm = 65, chainstay_mm = 445, wheelbase_mm = 1137, max_post_insertion_mm = 270 },
   { name = "M", effective_top_tube_mm = 620, stack_mm = 645, head_tube_angle_deg = 67, head_tube_length_mm = 110, seat_tube_angle_deg = 74, seat_tube_length_mm = 450, bb_drop_mm = 65, chainstay_mm = 445, wheelbase_mm = 1170, max_post_insertion_mm = 380 },

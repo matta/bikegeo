@@ -456,3 +456,36 @@ func TestParseBikeDefaultSagIsForkOwnSag(t *testing.T) {
 		}
 	}
 }
+
+func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
+	for _, test := range []struct {
+		name, raw             string
+		typical, level, basis bool
+	}{
+		{name: "modeled defaults", typical: true, level: true},
+		{name: "explicit same numbers", raw: "&cup=12&rail_pitch=5"},
+		{name: "chart basis", raw: "&fork=basis", level: true, basis: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bike := mustParseBike(t, "brp=off&grip=off"+test.raw)
+			roundTrip, err := url.Parse(bike.URL())
+			if err != nil {
+				t.Fatal(err)
+			}
+			readout, err := mustParseBike(t, roundTrip.RawQuery).Evaluate(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var typical, level, basis bool
+			for _, input := range readout.AssumedInputs {
+				typical = typical || input.PartID == "EC44" && input.Field == "stack_mm"
+				level = level || input.PartID == "sqlab_610" && input.Field == "level_rail_pitch_deg"
+				basis = basis || input.Field == "basis_lower_cup.stack_mm"
+			}
+			if typical != test.typical || level != test.level || basis != test.basis {
+				t.Errorf("typical lower cup, level saddle, chart basis = %t, %t, %t, want %t, %t, %t",
+					typical, level, basis, test.typical, test.level, test.basis)
+			}
+		})
+	}
+}

@@ -256,7 +256,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 	})
 
 	t.Run("bound status", func(t *testing.T) {
-		rng, err := bounds.NewBoundedRange(negZero, negZero, "min", "max")
+		rng, err := bounds.NewBoundedRange(negZero, negZero)
 		if err != nil {
 			t.Fatalf("NewBoundedRange: %v", err)
 		}
@@ -411,7 +411,7 @@ func TestMarshalBoundStatusUnboundedAndValidation(t *testing.T) {
 			val:          125,
 			minSrc:       "seatpost min insertion",
 			maxSrc:       "seatpost max insertion",
-			wantContains: []string{`"value_mm":125`, `"min_mm":100`, `"max_mm":250`, `"min_source":"seatpost min insertion"`, `"max_source":"seatpost max insertion"`},
+			wantContains: []string{`"value_mm":125`, `"min_mm":100`, `"max_mm":250`},
 			wantAbsent:   []string{"null"},
 		},
 		{
@@ -421,8 +421,8 @@ func TestMarshalBoundStatusUnboundedAndValidation(t *testing.T) {
 			val:          15,
 			minSrc:       "non-negative",
 			maxSrc:       "unbounded",
-			wantContains: []string{`"min_mm":0`, `"min_source":"non-negative"`},
-			wantAbsent:   []string{`"max_mm"`, `"max_source"`, "null"},
+			wantContains: []string{`"min_mm":0`},
+			wantAbsent:   []string{`"max_mm"`, "null"},
 		},
 		{
 			name:         "one-sided unbounded below",
@@ -431,8 +431,8 @@ func TestMarshalBoundStatusUnboundedAndValidation(t *testing.T) {
 			val:          15,
 			minSrc:       "unbounded",
 			maxSrc:       "upper limit",
-			wantContains: []string{`"max_mm":100`, `"max_source":"upper limit"`},
-			wantAbsent:   []string{`"min_mm"`, `"min_source"`, "null"},
+			wantContains: []string{`"max_mm":100`},
+			wantAbsent:   []string{`"min_mm"`, "null"},
 		},
 		{
 			name:         "doubly unbounded",
@@ -442,11 +442,11 @@ func TestMarshalBoundStatusUnboundedAndValidation(t *testing.T) {
 			minSrc:       "none",
 			maxSrc:       "none",
 			wantContains: []string{`"value_mm":15`},
-			wantAbsent:   []string{`"min_mm"`, `"max_mm"`, `"min_source"`, `"max_source"`, "null"},
+			wantAbsent:   []string{`"min_mm"`, `"max_mm"`, "null"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r, err := bounds.NewBoundedRange(tc.min, tc.max, tc.minSrc, tc.maxSrc)
+			r, err := bounds.NewBoundedRange(tc.min, tc.max)
 			if err != nil {
 				t.Fatalf("NewBoundedRange: %v", err)
 			}

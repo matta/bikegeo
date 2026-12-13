@@ -52,7 +52,7 @@ func NewSteererPort(steererInFrame pose.Transform, upperStackMm, maxSpacersMm fl
 	if maxSpacersMm > DefaultMaxSpacersMm {
 		return SteererPort{}, fmt.Errorf("max spacers must be at most %v mm, got %v mm", DefaultMaxSpacersMm, maxSpacersMm)
 	}
-	allowed, err := bounds.NewBoundedRange(0, maxSpacersMm, "steerer min spacers", "steerer max spacers")
+	allowed, err := bounds.NewBoundedRange(0, maxSpacersMm)
 	if err != nil {
 		return SteererPort{}, err
 	}

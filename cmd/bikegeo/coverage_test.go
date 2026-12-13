@@ -183,9 +183,9 @@ func TestRunCoverageBRPLandmarksAreReferences(t *testing.T) {
 
 func assertCoverageBuildFields(t *testing.T, fields map[string]json.RawMessage, withAnchor bool) {
 	t.Helper()
-	want := []string{"bike_query", "brp_reach", "fit_count", "fork", "fork_id", "frame_id", "handling", "landmarks", "size"}
+	want := []string{"assumed_inputs", "bike_query", "brp_reach", "fit_count", "fork", "fork_id", "frame_id", "handling", "landmarks", "size"}
 	if withAnchor {
-		want = []string{"bike_query", "brp_reach", "fit_count", "fork", "fork_id", "frame_id", "handling", "handling_vs_anchor", "landmarks", "overlap", "size"}
+		want = []string{"assumed_inputs", "bike_query", "brp_reach", "fit_count", "fork", "fork_id", "frame_id", "handling", "handling_vs_anchor", "landmarks", "overlap", "size"}
 	}
 	if got := slices.Sorted(maps.Keys(fields)); !slices.Equal(got, want) {
 		t.Fatalf("build keys = %v, want %v", got, want)

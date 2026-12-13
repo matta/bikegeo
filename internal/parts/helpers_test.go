@@ -115,12 +115,10 @@ func seatTubeSocketFromDims(dims parts.FrameDimensions, collarInFrame pose.Pose)
 		return parts.SeatTubeSocket{}, fmt.Errorf("frame insertion limits must be finite and non-negative")
 	}
 	frameCap := dims.MaxPostInsertionMm
-	maxSource := "frame max insertion"
 	if frameCap == 0 {
 		frameCap = dims.SeatTubeLengthMm - 20.0
-		maxSource = "frame seat tube clearance"
 	}
-	allowed, err := bounds.NewBoundedRange(dims.MinFrameInsertionMm, frameCap, "frame min insertion", maxSource)
+	allowed, err := bounds.NewBoundedRange(dims.MinFrameInsertionMm, frameCap)
 	if err != nil {
 		return parts.SeatTubeSocket{}, fmt.Errorf("frame allows no seatpost insertion: %w", err)
 	}

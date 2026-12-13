@@ -320,7 +320,7 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		gripR := row.Build.GripR()
 
 		rows[i] = compareRowView{
-			AssumedInputs:        catalog.StemAssumptions(row.Build.StemID()),
+			AssumedInputs:        parsed.RowAssumptions(row),
 			Rank:                 i + 1,
 			InspectURL:           inspectURL,
 			InspectAriaLabel:     fmt.Sprintf("Inspect #%d %s %s, %s", i+1, frameLabel, row.Size, forkLabel),

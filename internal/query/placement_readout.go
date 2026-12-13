@@ -64,21 +64,19 @@ func marshalPose(p pose.Pose) poseJSON {
 }
 
 type boundStatusJSON struct {
-	Field     bounds.InputField `json:"field"`
-	ValueMm   float64           `json:"value_mm"`
-	MinMm     *float64          `json:"min_mm,omitempty"`
-	MaxMm     *float64          `json:"max_mm,omitempty"`
-	MinSource string            `json:"min_source,omitempty"`
-	MaxSource string            `json:"max_source,omitempty"`
+	Field   bounds.InputField `json:"field"`
+	ValueMm float64           `json:"value_mm"`
+	MinMm   *float64          `json:"min_mm,omitempty"`
+	MaxMm   *float64          `json:"max_mm,omitempty"`
 }
 
 // marshalBoundStatus validates b and encodes it for snake_case JSON, omitting
-// -Inf min_mm/min_source and +Inf max_mm/max_source rather than emitting null.
+// min_mm or max_mm for an unbounded endpoint.
 func marshalBoundStatus(b bounds.BoundStatus) (boundStatusJSON, error) {
 	if b.Field == "" {
 		return boundStatusJSON{}, errors.New("query: BoundStatus.Field must not be empty")
 	}
-	rng, err := bounds.NewBoundedRange(b.Min, b.Max, b.MinSource, b.MaxSource)
+	rng, err := bounds.NewBoundedRange(b.Min, b.Max)
 	if err != nil {
 		return boundStatusJSON{}, fmt.Errorf("query: invalid BoundStatus bounds: %w", err)
 	}
@@ -86,26 +84,19 @@ func marshalBoundStatus(b bounds.BoundStatus) (boundStatusJSON, error) {
 		return boundStatusJSON{}, fmt.Errorf("query: invalid BoundStatus value: %w", err)
 	}
 	var minPtr, maxPtr *float64
-	minSrc, maxSrc := b.MinSource, b.MaxSource
-	if math.IsInf(b.Min, -1) {
-		minSrc = ""
-	} else {
+	if !math.IsInf(b.Min, -1) {
 		v := normalizeZero(b.Min)
 		minPtr = &v
 	}
-	if math.IsInf(b.Max, 1) {
-		maxSrc = ""
-	} else {
+	if !math.IsInf(b.Max, 1) {
 		v := normalizeZero(b.Max)
 		maxPtr = &v
 	}
 	return boundStatusJSON{
-		Field:     b.Field,
-		ValueMm:   normalizeZero(b.Value),
-		MinMm:     minPtr,
-		MaxMm:     maxPtr,
-		MinSource: minSrc,
-		MaxSource: maxSrc,
+		Field:   b.Field,
+		ValueMm: normalizeZero(b.Value),
+		MinMm:   minPtr,
+		MaxMm:   maxPtr,
 	}, nil
 }
 

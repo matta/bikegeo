@@ -10,7 +10,6 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
-	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/fit"
@@ -88,12 +87,13 @@ func (f BikeFit) MarshalJSON() ([]byte, error) {
 // that serializes as a status-tagged JSON object ("reached" or "rear_limit")
 // carrying only that outcome's fields and never emitting JSON null.
 type SaddleFit struct {
-	status    fit.Status
-	target    pose.Point
-	miss      pose.Vector
-	limitedBy []bounds.InputField
-	placement assembly.Placement
-	valid     bool
+	assumptions []datafile.Assumption
+	status      fit.Status
+	target      pose.Point
+	miss        pose.Vector
+	limitedBy   []bounds.InputField
+	placement   assembly.Placement
+	valid       bool
 }
 
 func (s SaddleFit) requireValid() {
@@ -191,30 +191,34 @@ func (s SaddleFit) MarshalJSON() ([]byte, error) {
 			return nil, errors.New("query: reached saddle fit cannot carry limited_by")
 		}
 		return json.Marshal(struct {
-			Status    string        `json:"status"`
-			BRPTarget pointJSON     `json:"brp_target"`
-			Placement placementJSON `json:"placement"`
+			AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
+			Status        string                `json:"status"`
+			BRPTarget     pointJSON             `json:"brp_target"`
+			Placement     placementJSON         `json:"placement"`
 		}{
-			Status:    string(fit.StatusReached),
-			BRPTarget: marshalPoint(s.target),
-			Placement: placement,
+			AssumedInputs: s.assumptions,
+			Status:        string(fit.StatusReached),
+			BRPTarget:     marshalPoint(s.target),
+			Placement:     placement,
 		})
 	case fit.StatusRearLimit:
 		if len(s.limitedBy) == 0 {
 			return nil, errors.New("query: rear_limit saddle fit requires non-empty limited_by")
 		}
 		return json.Marshal(struct {
-			Status    string              `json:"status"`
-			BRPTarget pointJSON           `json:"brp_target"`
-			BRPMiss   pointJSON           `json:"brp_miss"`
-			LimitedBy []bounds.InputField `json:"limited_by"`
-			Placement placementJSON       `json:"placement"`
+			AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
+			Status        string                `json:"status"`
+			BRPTarget     pointJSON             `json:"brp_target"`
+			BRPMiss       pointJSON             `json:"brp_miss"`
+			LimitedBy     []bounds.InputField   `json:"limited_by"`
+			Placement     placementJSON         `json:"placement"`
 		}{
-			Status:    string(fit.StatusRearLimit),
-			BRPTarget: marshalPoint(s.target),
-			BRPMiss:   marshalVector(s.miss),
-			LimitedBy: s.limitedBy,
-			Placement: placement,
+			AssumedInputs: s.assumptions,
+			Status:        string(fit.StatusRearLimit),
+			BRPTarget:     marshalPoint(s.target),
+			BRPMiss:       marshalVector(s.miss),
+			LimitedBy:     s.limitedBy,
+			Placement:     placement,
 		})
 	case fit.StatusHandsOutOfRange:
 		return nil, errors.New("query: saddle fit cannot have hands_out_of_range status")
@@ -263,7 +267,7 @@ type buildOutcomeJSON struct {
 	Placement     placementJSON         `json:"placement"`
 }
 
-func marshalBuildOutcome(b fit.Build, requireBRP bool) (buildOutcomeJSON, error) {
+func marshalBuildOutcome(b fit.Build, requireBRP bool, assumptions []datafile.Assumption) (buildOutcomeJSON, error) {
 	if !b.Valid() {
 		return buildOutcomeJSON{}, errors.New("query: uninitialized zero-value fit.Build")
 	}
@@ -282,20 +286,19 @@ func marshalBuildOutcome(b fit.Build, requireBRP bool) (buildOutcomeJSON, error)
 	}
 	status := b.Status()
 	outcome := buildOutcomeJSON{
-		StemID:     b.StemID(),
-		Status:     status,
-		BRPTarget:  brpTargetPtr,
-		GripTarget: marshalPoint(b.GripTarget()),
-		GripR:      normalizeZero(b.GripR()),
-		GripMiss:   marshalVector(b.GripMiss()),
-		Placement:  placement,
+		AssumedInputs: assumptions,
+		StemID:        b.StemID(),
+		Status:        status,
+		BRPTarget:     brpTargetPtr,
+		GripTarget:    marshalPoint(b.GripTarget()),
+		GripR:         normalizeZero(b.GripR()),
+		GripMiss:      marshalVector(b.GripMiss()),
+		Placement:     placement,
 	}
 	if outcome.StemID != "" {
-		stem, err := resolveFittedStem(b)
-		if err != nil {
+		if _, err := resolveFittedStem(b); err != nil {
 			return buildOutcomeJSON{}, err
 		}
-		outcome.AssumedInputs = catalog.StemAssumptions(stem.ID)
 	}
 	switch status {
 	case fit.StatusReached, fit.StatusHandsOutOfRange:
@@ -324,7 +327,7 @@ type bikeBuildJSON struct {
 // "hands_out_of_range", or "rear_limit") carrying only that status's fields,
 // with brp_target present whenever a BRP target was active on the query.
 func (b BikeBuild) MarshalJSON() ([]byte, error) {
-	outcome, err := marshalBuildOutcome(b.Build, false)
+	outcome, err := marshalBuildOutcome(b.Build, false, b.AssumedInputs)
 	if err != nil {
 		return nil, fmt.Errorf("query: bike build: %w", err)
 	}
@@ -338,6 +341,7 @@ func (b BikeBuild) MarshalJSON() ([]byte, error) {
 // null-free snake_case JSON serialization for bikegeo compare output.
 type CompareRow struct {
 	compare.Row
+	AssumedInputs []datafile.Assumption
 }
 
 type compareRowJSON struct {
@@ -352,7 +356,7 @@ type compareRowJSON struct {
 // MarshalJSON serializes r as a status-tagged object ("reached",
 // "hands_out_of_range", or "rear_limit") carrying only that status's fields.
 func (r CompareRow) MarshalJSON() ([]byte, error) {
-	outcome, err := marshalBuildOutcome(r.Build, true)
+	outcome, err := marshalBuildOutcome(r.Build, true, r.AssumedInputs)
 	if err != nil {
 		return nil, fmt.Errorf("query: compare row %s/%s/%s: %w", r.FrameID, r.Size, r.ForkID, err)
 	}

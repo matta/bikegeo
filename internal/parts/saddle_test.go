@@ -345,12 +345,6 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 	allowed := dof.AllowedRailOffset()
 	assertNear(t, "allowed min", allowed.Min(), -15.0, 1e-12)
 	assertNear(t, "allowed max", allowed.Max(), 15.0, 1e-12)
-	if allowed.MinSource() != "saddle rail rearward limit" {
-		t.Errorf("allowed MinSource = %q, want %q", allowed.MinSource(), "saddle rail rearward limit")
-	}
-	if allowed.MaxSource() != "saddle rail forward limit" {
-		t.Errorf("allowed MaxSource = %q, want %q", allowed.MaxSource(), "saddle rail forward limit")
-	}
 
 	joint := dof.RailSlideJoint(-100)
 	if joint.Field() != bounds.InputSaddleRailOffset ||
@@ -378,7 +372,7 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 	}
 
 	collarInFrame := parts.CollarAtSeatTubeTop(pose.NewPose(parts.FramePoint(-120, 470), 105))
-	frameRange, _ := bounds.NewBoundedRange(100, 290, "frame min", "frame max")
+	frameRange, _ := bounds.NewBoundedRange(100, 290)
 	postDoF, err := parts.MateSeatpost(parts.SeatTubeSocket{CollarInFrame: collarInFrame, AllowedInsertion: frameRange}, post)
 	if err != nil {
 		t.Fatalf("MateSeatpost: %v", err)

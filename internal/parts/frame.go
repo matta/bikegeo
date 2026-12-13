@@ -137,12 +137,10 @@ func NewFrame(dims FrameDimensions) (Frame, error) {
 	}
 
 	frameCap := dims.MaxPostInsertionMm
-	maxSource := "frame max insertion"
 	if frameCap == 0 {
 		frameCap = dims.SeatTubeLengthMm - frameInsertionCushionMm
-		maxSource = "frame seat tube clearance"
 	}
-	allowedInsertion, err := bounds.NewBoundedRange(dims.MinFrameInsertionMm, frameCap, "frame min insertion", maxSource)
+	allowedInsertion, err := bounds.NewBoundedRange(dims.MinFrameInsertionMm, frameCap)
 	if err != nil {
 		return Frame{}, fmt.Errorf("frame allows no seatpost insertion: %w", err)
 	}

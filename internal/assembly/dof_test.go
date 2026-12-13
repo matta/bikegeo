@@ -12,7 +12,7 @@ import (
 
 func mustRange(t *testing.T, lo, hi float64) bounds.BoundedRange {
 	t.Helper()
-	r, err := bounds.NewBoundedRange(lo, hi, "min", "max")
+	r, err := bounds.NewBoundedRange(lo, hi)
 	if err != nil {
 		t.Fatalf("NewBoundedRange(%v, %v): %v", lo, hi, err)
 	}

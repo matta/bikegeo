@@ -43,7 +43,7 @@ func TestFrameIsolatedAndSketch(t *testing.T) {
 		t.Errorf("SeatTube CollarInFrame = %s -> %s", st.CollarInFrame.Src(), st.CollarInFrame.Dst())
 	}
 	assertNear(t, "SeatTubeTop distance from BB", parts.FrameBB().DistanceTo(st.CollarInFrame.OriginInDst()), 490.0, 1e-9)
-	if st.AllowedInsertion.Min() != 0 || st.AllowedInsertion.Max() != 290 || st.AllowedInsertion.MaxSource() != "frame max insertion" {
+	if st.AllowedInsertion.Min() != 0 || st.AllowedInsertion.Max() != 290 {
 		t.Errorf("declared AllowedInsertion = %+v", st.AllowedInsertion)
 	}
 
@@ -72,8 +72,7 @@ func TestFrameIsolatedAndSketch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewFrame uncapped: %v", err)
 	}
-	if fUncapped.SeatTube().AllowedInsertion.Min() != 125 || fUncapped.SeatTube().AllowedInsertion.Max() != 470 ||
-		fUncapped.SeatTube().AllowedInsertion.MaxSource() != "frame seat tube clearance" {
+	if fUncapped.SeatTube().AllowedInsertion.Min() != 125 || fUncapped.SeatTube().AllowedInsertion.Max() != 470 {
 		t.Errorf("fallback AllowedInsertion = %+v", fUncapped.SeatTube().AllowedInsertion)
 	}
 

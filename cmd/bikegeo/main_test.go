@@ -32,12 +32,10 @@ type jsonPose struct {
 }
 
 type jsonBoundStatus struct {
-	Field     bounds.InputField `json:"field"`
-	ValueMm   float64           `json:"value_mm"`
-	MinMm     *float64          `json:"min_mm"`
-	MaxMm     *float64          `json:"max_mm"`
-	MinSource string            `json:"min_source"`
-	MaxSource string            `json:"max_source"`
+	Field   bounds.InputField `json:"field"`
+	ValueMm float64           `json:"value_mm"`
+	MinMm   *float64          `json:"min_mm"`
+	MaxMm   *float64          `json:"max_mm"`
 }
 
 type jsonBuildBounds struct {
@@ -635,7 +633,7 @@ func assertPlacementJSONContract(t *testing.T, path string, raw any) {
 	})
 	for _, bk := range []string{"saddle_rail_offset", "seatpost_insertion", "stem_spacers"} {
 		assertKeys(path+".bounds."+bk, requireObj(path+".bounds."+bk, boundsObj[bk]), []string{
-			"field", "max_mm", "max_source", "min_mm", "min_source", "value_mm",
+			"field", "max_mm", "min_mm", "value_mm",
 		})
 	}
 
@@ -731,7 +729,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "status"},
 			wantFitStatus:    "saddle_off_target",
-			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
+			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
 		},
 		{
@@ -740,7 +738,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
 			wantFitKeys:      []string{"brp_target", "status"},
 			wantFitStatus:    "reached",
-			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
+			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
 		},
 		{
@@ -749,7 +747,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "status"},
 			wantFitStatus:    "saddle_off_target",
-			wantSaddleKeys:   []string{"brp_miss", "brp_target", "limited_by", "placement", "status"},
+			wantSaddleKeys:   []string{"assumed_inputs", "brp_miss", "brp_target", "limited_by", "placement", "status"},
 			wantSaddleStatus: "rear_limit",
 		},
 		{
@@ -758,7 +756,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "rear_limited_by", "status"},
 			wantFitStatus:    "rear_limit",
-			wantSaddleKeys:   []string{"brp_miss", "brp_target", "limited_by", "placement", "status"},
+			wantSaddleKeys:   []string{"assumed_inputs", "brp_miss", "brp_target", "limited_by", "placement", "status"},
 			wantSaddleStatus: "rear_limit",
 		},
 		{
@@ -785,7 +783,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:    "saddle_off_target",
-			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
+			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
 			wantBuildKeys:    []string{"assumed_inputs", "brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
 			wantBuildStatus:  "reached",
@@ -796,7 +794,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
 			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:    "reached",
-			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
+			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
 			wantBuildKeys:    []string{"assumed_inputs", "brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
 			wantBuildStatus:  "reached",
@@ -807,7 +805,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
 			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:    "hands_out_of_range",
-			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
+			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
 			wantBuildKeys:    []string{"assumed_inputs", "brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
 			wantBuildStatus:  "hands_out_of_range",
@@ -818,7 +816,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_r", "grip_target", "rear_limited_by", "status"},
 			wantFitStatus:    "rear_limit",
-			wantSaddleKeys:   []string{"brp_miss", "brp_target", "limited_by", "placement", "status"},
+			wantSaddleKeys:   []string{"assumed_inputs", "brp_miss", "brp_target", "limited_by", "placement", "status"},
 			wantSaddleStatus: "rear_limit",
 			wantBuildKeys:    []string{"assumed_inputs", "brp_miss", "brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "status", "stem_id"},
 			wantBuildStatus:  "rear_limit",
