@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
+	"github.com/matta/bikegeo/internal/measurements"
+	"github.com/matta/bikegeo/internal/survey"
 )
 
 func TestCLIBuiltinFenrirModes(t *testing.T) {
@@ -148,11 +152,36 @@ func TestCLIExportsCoupledFenrirLandmarks(t *testing.T) {
 	if code := run([]string{"fenrir", "--format", "toml"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("geosolve export exited %d: %s", code, &stderr)
 	}
-	// Independently verified by the workshop reference. The newer solve's
-	// resting length is 514.70 mm and the settled catalog retains 514.50 mm.
-	if !strings.Contains(stdout.String(), "resting_fork_a2c_mm = 514.7") ||
-		!strings.Contains(stdout.String(), "[static_brp_mm]") ||
-		!strings.Contains(stdout.String(), "[static_clamp_to_grip_mm]") {
-		t.Errorf("export is missing solved measurements:\n%s", &stdout)
+	var exported struct {
+		RestingA2cMm float64                  `toml:"resting_fork_a2c_mm"`
+		BRP          measurements.Coordinates `toml:"static_brp_mm"`
+		Grip         measurements.Coordinates `toml:"static_grip_mm"`
+		ClampToGrip  measurements.Coordinates `toml:"static_clamp_to_grip_mm"`
+	}
+	if _, err := toml.Decode(stdout.String(), &exported); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"fenrir", "--format", "json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("geosolve JSON exited %d: %s", code, &stderr)
+	}
+	var solved survey.Report
+	if err := json.Unmarshal(stdout.Bytes(), &solved); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []struct {
+		name   string
+		actual float64
+	}{
+		{"fork_a2c", exported.RestingA2cMm},
+		{"brp_static.x", exported.BRP.XMm}, {"brp_static.y", exported.BRP.YMm},
+		{"hb_static.x", exported.Grip.XMm}, {"hb_static.y", exported.Grip.YMm},
+		{"clamp_to_hb.dx", exported.ClampToGrip.XMm}, {"clamp_to_hb.dy", exported.ClampToGrip.YMm},
+	} {
+		output, ok := solved.Outputs[field.name]
+		if !ok || field.actual != output.Value {
+			t.Errorf("exported %s = %v, solved %v (present: %t)", field.name, field.actual, output.Value, ok)
+		}
 	}
 }
