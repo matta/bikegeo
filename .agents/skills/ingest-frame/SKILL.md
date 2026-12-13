@@ -1,16 +1,16 @@
 ---
 name: ingest-frame
-description: Add or change a bike frame or geometry chart in the catalog (internal/catalog) — record every gathered value and its source in the frame's source record, transcribe the published chart, find its basis with a temporary Go test, update the catalog-size pins, and pass the catalog go test. Also use it to answer a question about a frame geometry chart, such as which basis fork it implies or why a size fails chart consistency, with step 3's temporary test and its rules.
+description: Add or change a bike frame or geometry chart in data/frames.toml — record every gathered value and its source in the frame's source record, transcribe the published chart, find its basis with a temporary Go test, update the catalog-size pins, and pass the catalog go test. Also use it to answer a question about a frame geometry chart, such as which basis fork it implies or why a size fails chart consistency, with step 3's temporary test and its rules.
 ---
 
 # Frame ingestion
 
-New frames go into `internal/catalog` only. The legacy app is gone; its history lives at tag `legacy-final` (DESIGN.md Q114, Q119). Every question a chart raises is answered with a temporary Go test, following AGENTS.md "One-off investigations".
+New frames go into `data/frames.toml`. Keep source records beside the catalog code in `internal/catalog`. Every question a chart raises is answered with a temporary Go test, following AGENTS.md "One-off investigations".
 
 ## Rules
 
 1. **Published numbers are ground truth.** Transcribe them exactly. Never nudge a value to make chart consistency pass. Leave an unpublished wheelbase at 0 (Q57) rather than deriving it. Correcting a typo needs a gross, documented error (a transposed digit, a value off by more than 5 mm) and Matt's ruling.
-2. **Keep a source record, and label every value's provenance.** Everything you gather goes into the frame's source record, `internal/catalog/frame_<id>.md`, whether or not the catalog uses it (step 1). In the Go file, label each value's provenance in a comment: published, catalog, measured, owner-reported, illustrative, derived, or hypothesis. Link the record from the frame's doc comment. A value labelled published must appear digit for digit in the record's transcription. If you computed it, it is derived, and the record says how.
+2. **Keep a source record, and label every value's provenance.** Everything you gather goes into the frame's source record, `internal/catalog/frame_<id>.md`, whether or not the catalog uses it (step 1). Label the provenance of every value in the source record. Give the TOML frame a `source` citation in `data/sources.toml`. For unmeasured basis dimensions use the `assumed = true` and `note` fields. A value labelled published must appear digit for digit in the record's transcription. If you computed it, it is derived, and the record says how.
 3. **The basis is a hypothesis.** `BasisFork` (static A2C with sag included, rake, `parts.SteererBasis`, no travel) and `BasisLowerCup` are the front end the chart's numbers are computed on (Q44, Q121). Chart consistency shows agreement, not uniqueness: any cup + A2C pair with the same sum fits. Prefer the basis the manufacturer states. A sagged basis A2C is the fork's A2C minus sag × travel (a 530 mm, 120 mm fork at 20% is 506 mm).
 4. **An allowance is a last resort.** A `ChartAllowance` must be needed (the size fails without it), at most 0.5 mm beyond the excess it covers, and have a `Reason` (Q93). Never use one to cover a wrong basis: the wrong fork, sag, cup, or rake.
 5. **No scripts, no restated geometry.** Call `measureChartConsistency` and the placement functions. Change only copies of catalog values inside a temporary test.
@@ -29,7 +29,7 @@ Gather:
 - **The launch-era page,** only when the live site lacks what you need. The Wayback Machine (`https://web.archive.org/web/<year>/<url>`) shows the chart the frame launched with, usually drawn for the fork it first shipped with. Use it only when necessary, and sparingly, to avoid loading the service.
 - **The parts' own specs:** the fork maker's A2C and offset for each dropout position, and the specified headset's lower cup stack. For discontinued parts, use archived pages only when no live source exists.
 
-Write `internal/catalog/frame_<id>.md` before any Go. Copy the section shape of `frame_otso_fenrir_stainless.md`, writing its rows as bullet lists (`frame_surly_krampus.md` is a bullet-style example):
+Write `internal/catalog/frame_<id>.md` before editing data. Copy the section shape of `frame_otso_fenrir_stainless.md`, writing its rows as bullet lists (`frame_surly_krampus.md` is a bullet-style example):
 
 - **Sources:** each URL, what it holds, the date you read it, and the saved file in `sources/` or an archived copy when one exists.
 - **Published geometry:** the chart transcribed as printed. Ranges stay ranges, typos stay typos, and units and digits stay as shown. Add one list per copy that differs, or list the differences.
@@ -40,17 +40,16 @@ Write `internal/catalog/frame_<id>.md` before any Go. Copy the section shape of 
 - **Chart consistency:** the step 3 readouts, dated.
 - **Open questions:** anything Matt must rule on.
 
-### 2. Write `internal/catalog/frame_<id>.go`
+### 2. Add the frame to `data/frames.toml`
 
-Copy the shape of `frame_otso_fenrir_stainless.go` and `frame_otso_fenrir_stainless.md`.
+Use the Fenrir entries and their source record as examples.
 
-- `frameFamily` holds the physical `LowerBore` and `DefaultLowerCup`. `family.sizes(publishedSize{...}, ...)` holds each size's published columns, plus an `Allowance` only if step 3 proves one is needed.
-- `ChartPrecision` is per column: half of the coarsest step that every size's value sits on. The length steps are 1, 0.5, 0.1, and 0.01 mm. The angle steps are 1, 0.5, 0.25, 0.1, 0.05, and 0.01°. A head angle of 68.25 in every size is on a 0.25° step, so its half-width is 0.125. Head angles of 68 and 68.5 give 0.25, and whole millimeters give 0.5 (Q80). Use the printed digits ("70.0°" is a 0.1° step) when a single size gives too little to judge. Override the coarsest step when the source gives stronger evidence about that same quantity, and say why in one sentence in the source record: Fairlight's head-angle row prints 67.0° in every size but 65.9° for the other fork state, so its tenths are real and the half-width is 0.05°. A table-wide number format, or a neighboring column's digits, is not such evidence. Give the seat tube angle and seat tube length a half-width too; the Fenrir workshop reconciliation reads them.
-- `Forks` lists the fork models the manufacturer specifies (using catalog `Fork` vars, which own their A2C and rake variants; `CompatibleForks()` automatically opens other compatible catalog forks whose travel/rigid class and steerer fit the frame, per Q128–Q130, Q135). Add a `Fork` to `forks.go` only for a real fork model.
-- `ForkLimits` is required: maximum suspension travel (0 for none), any published suspension and rigid axle-to-crown maximums, and without a published rigid maximum a `RigidReferenceA2cMm` (the longest rigid fork the maker sells or names, else its rigid design length, else the chart's basis A2C). If the maker's limits are missing, informal or contradictory, ask Matt. Record the figures and any ruling in the source record under Fork limits. Declare `RigidClasses` only for a rigid class the maker supports that no listed fork unlocks.
-- `MaxChainstayMm` is the rearmost sliding-dropout position (Q67), or 0 for fixed dropouts.
-- Start `BasisFork` and `BasisLowerCup` from the manufacturer's stated basis, or from a guess with the bare head tube (`parts.LowerCupBareHeadTube`, stack 0).
-- Register the frame in `Frames()` in `frame.go`, in ID order.
+- Set the physical `lower_bore` and `default_lower_cup` for the frame. Put the published columns in `sizes` and include an `allowance` only if step 3 proves one is needed.
+- `chart_precision` is per column: half of the coarsest step that every size's value sits on. The length steps are 1, 0.5, 0.1, and 0.01 mm. The angle steps are 1, 0.5, 0.25, 0.1, 0.05, and 0.01°. A head angle of 68.25 in every size is on a 0.25° step, so its half-width is 0.125. Head angles of 68 and 68.5 give 0.25, and whole millimeters give 0.5 (Q80). Use the printed digits ("70.0°" is a 0.1° step) when a single size gives too little to judge. Override the coarsest step when the source gives stronger evidence about that same quantity, and say why in one sentence in the source record: Fairlight's head-angle row prints 67.0° in every size but 65.9° for the other fork state, so its tenths are real and the half-width is 0.05°. A table-wide number format, or a neighboring column's digits, is not such evidence. Give the seat tube angle and seat tube length a half-width too; the Fenrir workshop reconciliation reads them.
+- `listed_forks` takes catalog IDs from `data/forks.toml`. The catalog also offers other forks admitted by the frame’s steerer, travel or rigid class, and fork limits. Add fork records only for real fork models.
+- `fork_limits` is required: maximum suspension travel (0 for none), any published suspension and rigid axle-to-crown maximums, and without a published rigid maximum a `rigid_reference_a2c_mm` (the longest rigid fork the maker sells or names, else its rigid design length, else the chart's basis A2C). If the maker's limits are missing, informal or contradictory, ask Matt. Record the figures and any ruling in the source record under Fork limits. Declare `rigid_classes` only for a rigid class the maker supports that no listed fork unlocks.
+- `max_chainstay_mm` is the rearmost sliding-dropout position (Q67), or 0 for fixed dropouts.
+- Start `basis_fork` and `basis_lower_cup` from the manufacturer's stated basis, or from a guess with the bare head tube (`parts.LowerCupBareHeadTube`, stack 0).
 
 `TestEveryChartIsConsistent` and the pins in step 5 fail until steps 3–5 are done. That's expected.
 
@@ -92,7 +91,7 @@ Use `evalBasis(f, cup, a2c, rake)` directly to check any specific `(cup, staticA
 Read the output this way:
 
 - **A stated basis that passes wins**, even if it isn't the minimax value. Record it as stated.
-- **With no stated basis**, use the minimax A2C rounded to 0.5 mm, and record it as inferred from the published stacks, with the implied range, in the frame's Go comment (for example, "the published stacks imply a 508.1–508.9 mm A2C in every size, so the basis fork is 508.5 mm").
+- **With no stated basis**, use the minimax A2C rounded to 0.5 mm, and record it as inferred from the published stacks, with the implied range, in the source record (for example, "the published stacks imply a 508.1–508.9 mm A2C in every size, so the basis fork is 508.5 mm").
 - **A spread of implied A2Cs wider than the axle-height budgets, or one size far from the rest,** points to a transcription error, a typo in the chart, or a cup the chart doesn't state. Investigate it; don't cover it with an allowance.
 - **A wheelbase check that fails at the published offset** but passes at another means the chart may be drawn for a different fork. Record what you found and ask Matt.
 - **Only if one size still fails** with the right basis does it get an allowance. Log that size's `m.Checks` (each check's `MismatchMm`, `Terms`, `BudgetMm`, and `ExcessMm`) from `measureChartConsistency` and size the allowance from `ExcessMm`, within rule 4.
@@ -101,7 +100,7 @@ When ingesting or updating a frame, copy the readouts into the record's Chart co
 
 ### 4. Apply the basis
 
-Set `BasisFork` and `BasisLowerCup` in the frame file, each with a `hypothesis (Q44, Q81):` comment that says how it was found. Add any allowance from step 3 with its `Reason`.
+Set `basis_fork` and `basis_lower_cup` in the TOML entry. Give each assumed dimension a note explaining how it was found. Add any allowance from step 3 with its `reason`.
 
 ### 5. Update the catalog-size pins
 
@@ -111,6 +110,7 @@ The `/compare` page's labels count the catalog on their own (Q124). Don't edit D
 
 ### 6. Verify
 
-- `go test ./internal/catalog` passes, including `TestEveryChartIsConsistent` and `TestFrameStructure`.- `make pre-commit` passes.
-- The record's Catalog values section matches the Go file, value for value and label for label.
+- `go test ./internal/catalog` passes, including `TestEveryChartIsConsistent` and `TestFrameStructure`.
+- `make pre-commit` passes.
+- The record's Catalog values section matches the TOML entry, value for value and label for label.
 - In the `bikegeo` preview, `/bike?frame=<id>` and `/bike?frame=<id>&fork=basis` render, and the Chart Basis Fork readout's wheelbase is close to the published one. The new frame appears on `/compare`.
