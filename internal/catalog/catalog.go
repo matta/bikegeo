@@ -19,6 +19,9 @@ func Check() error {
 	} else if !ok {
 		return fmt.Errorf("seatposts.toml: missing default seatpost %q", DefaultSeatpostID)
 	}
+	if err := measurements.CheckFenrir(); err != nil {
+		return err
+	}
 	if _, err := loadStems(); err != nil {
 		return err
 	}

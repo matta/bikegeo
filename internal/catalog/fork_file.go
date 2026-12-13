@@ -46,7 +46,11 @@ var loadForks = sync.OnceValues(func() (forkInventory, error) {
 	if err != nil {
 		return forkInventory{}, err
 	}
-	return readForks(files, sources, measurements.Fenrir2026_11_30().ForkStaticA2cMm)
+	fenrirA2cMm, err := measurements.FenrirRestingForkA2cMm()
+	if err != nil {
+		return forkInventory{}, err
+	}
+	return readForks(files, sources, fenrirA2cMm)
 })
 
 func readForks(files fs.FS, sources datafile.Sources, fenrirA2cMm float64) (forkInventory, error) {

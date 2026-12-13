@@ -7,10 +7,20 @@ import (
 )
 
 // FenrirFrameset exposes the session's installed frameset to tests.
-func FenrirFrameset() (*assembly.Frameset, error) { return fenrirFrameset() }
+func FenrirFrameset() (*assembly.Frameset, error) {
+	record, err := loadFenrir()
+	if err != nil {
+		return nil, err
+	}
+	return fenrirFrameset(record)
+}
 
 // FenrirStaticClampToGrip is the session's measured static clamp-to-grip
 // displacement, the reading the handlebar was built from.
 func FenrirStaticClampToGrip() pose.Vector {
-	return bounds.UnsafeStaticVector(fenrirStaticClampToGripXMm, fenrirStaticClampToGripYMm)
+	record, err := loadFenrir()
+	if err != nil {
+		panic(err)
+	}
+	return bounds.UnsafeStaticVector(record.ClampToGrip.XMm, record.ClampToGrip.YMm)
 }

@@ -142,3 +142,17 @@ func TestShortfallReportedWithoutSuggestNext(t *testing.T) {
 		}
 	}
 }
+
+func TestCLIExportsCoupledFenrirLandmarks(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"fenrir", "--format", "toml"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("geosolve export exited %d: %s", code, &stderr)
+	}
+	// Independently verified by the workshop reference. The newer solve's
+	// resting length is 514.70 mm and the settled catalog retains 514.50 mm.
+	if !strings.Contains(stdout.String(), "resting_fork_a2c_mm = 514.7") ||
+		!strings.Contains(stdout.String(), "[static_brp_mm]") ||
+		!strings.Contains(stdout.String(), "[static_clamp_to_grip_mm]") {
+		t.Errorf("export is missing solved measurements:\n%s", &stdout)
+	}
+}

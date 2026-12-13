@@ -6,13 +6,16 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"maps"
 	"os"
 	"slices"
 	"strings"
 
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/cliout"
+	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/survey"
 	"github.com/matta/bikegeo/internal/survey/fenrir"
 )
@@ -38,7 +41,7 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 	fs := flag.NewFlagSet("geosolve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
-	format := fs.String("format", "text", "Output format: text or json")
+	format := fs.String("format", "text", "Output format: text, json, or toml (coupled Fenrir only)")
 	blunderThreshold := fs.Float64("blunder-threshold", 3.0, "Standardized residual threshold for blunder detection")
 	suggestNext := fs.Bool("suggest-next", false, "Rank candidate 3D point-to-point distance measurements")
 	noAutoExclude := fs.Bool("no-auto-exclude", false, "Keep flagged blunders inside the L2 fit instead of iterative snooping")
@@ -63,8 +66,8 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 	if err := fs.Parse(flagArgs); err != nil {
 		return 2
 	}
-	if *format != "text" && *format != "json" {
-		stderr.Printf("invalid --format %q (want text or json)\n", *format)
+	if *format != "text" && *format != "json" && *format != "toml" {
+		stderr.Printf("invalid --format %q (want text, json, or toml)\n", *format)
 		return 2
 	}
 	if len(posArgs) > 1 {
@@ -75,6 +78,15 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 	target := "fenrir"
 	if len(posArgs) == 1 {
 		target = posArgs[0]
+	}
+
+	if *format == "toml" && target != "fenrir" && target != "fenrir-fork" {
+		stderr.Println("geosolve: TOML export needs the coupled Fenrir survey")
+		return 2
+	}
+	if err := catalog.Check(); err != nil {
+		stderr.Printf("geosolve: %v\n", err)
+		return 2
 	}
 
 	var (
@@ -98,6 +110,18 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 		SuggestNext:        *suggestNext,
 		DisableAutoExclude: *noAutoExclude,
 	})
+
+	if *format == "toml" {
+		if rep.Status != survey.StatusConverged {
+			stderr.Printf("geosolve: cannot export %s survey\n", rep.Status)
+			return rep.Status.ExitCode()
+		}
+		if err := writeFenrirTOML(stdout, rep); err != nil {
+			stderr.Printf("geosolve: %v\n", err)
+			return 2
+		}
+		return 0
+	}
 
 	var rec *fenrir.ReconciliationReport
 	if rep.Status == survey.StatusConverged {
@@ -142,4 +166,23 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 		}
 	}
 	return rep.Status.ExitCode()
+}
+
+func writeFenrirTOML(out io.Writer, rep *survey.Report) error {
+	for _, id := range []string{"fork_a2c", "brp_static.x", "brp_static.y", "hb_static.x", "hb_static.y", "clamp_to_hb.dx", "clamp_to_hb.dy"} {
+		if output, ok := rep.Outputs[id]; !ok || output.Unit != "mm" {
+			return fmt.Errorf("survey export needs solved millimeters for %s", id)
+		}
+	}
+	outputs := rep.Outputs
+	return measurements.WriteSolvedFenrir(out, measurements.SolvedLandmarks{
+		RestingForkA2cMm: outputs["fork_a2c"].Value,
+		StaticBRP:        measurements.Coordinates{XMm: outputs["brp_static.x"].Value, YMm: outputs["brp_static.y"].Value},
+		StaticGrip:       measurements.Coordinates{XMm: outputs["hb_static.x"].Value, YMm: outputs["hb_static.y"].Value},
+		ClampToGrip:      measurements.Coordinates{XMm: outputs["clamp_to_hb.dx"].Value, YMm: outputs["clamp_to_hb.dy"].Value},
+		FitUncertainty: measurements.FitUncertainty{
+			BrpXMm: outputs["brp_static.x"].Sigma, BrpYMm: outputs["brp_static.y"].Sigma,
+			GripXMm: outputs["hb_static.x"].Sigma, GripYMm: outputs["hb_static.y"].Sigma,
+		},
+	})
 }
