@@ -1939,8 +1939,9 @@ func TestBikeWorkbenchTargetExampleIsInNote(t *testing.T) {
 
 func TestBikeWorkbenchBrpTargetPresetLinks(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?brp_x=-200&brp_y=710")
-	if q := hrefQuery(t, doc, "a#preset-defaults"); q.Get("brp_x") != "-216.3" || q.Get("brp_y") != "722.4" {
-		t.Errorf("Reset Defaults restores the default target: %v", q)
+	defaults := mustBike(t, hrefQuery(t, doc, "a#preset-defaults").Encode())
+	if defaults.BrpTarget == nil || *defaults.BrpTarget != catalog.DefaultBrpTarget() {
+		t.Errorf("Reset Defaults restores the default target, got %v", defaults.BrpTarget)
 	}
 	q := hrefQuery(t, doc, "a#preset-basis-fork")
 	if q.Get("brp_x") != "-200" || q.Get("brp_y") != "710" {
@@ -2087,10 +2088,10 @@ func TestBikeWorkbenchBothFitTargets(t *testing.T) {
 func TestBikeWorkbenchFitTargetsPresetLinks(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?brp_x=-200&brp_y=710&grip_x=470&grip_y=720")
 	q := hrefQuery(t, doc, "a#preset-defaults")
-	for k, want := range map[string]string{"brp_x": "-216.3", "brp_y": "722.4", "grip_x": "453.8", "grip_y": "743"} {
-		if q.Get(k) != want {
-			t.Errorf("Reset Defaults %s = %q, want the default %q", k, q.Get(k), want)
-		}
+	defaults := mustBike(t, q.Encode())
+	if defaults.BrpTarget == nil || *defaults.BrpTarget != catalog.DefaultBrpTarget() ||
+		defaults.GripTarget == nil || *defaults.GripTarget != catalog.DefaultGripTarget() {
+		t.Errorf("Reset Defaults did not restore both targets: %v", q)
 	}
 	for _, sel := range []string{"a#preset-basis-fork", "a#view-seat"} {
 		q = hrefQuery(t, doc, sel)
@@ -3925,5 +3926,16 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 		if n := doc.Find(`main [data-compare-table="fit"] tbody tr`).Length(); n == 0 {
 			t.Errorf("GET %s compare fit rows = 0, want > 0", path)
 		}
+	}
+}
+
+func TestBikeReportsAssumptionsForChartComparisonAndFittedSaddle(t *testing.T) {
+	doc := loadBikeDoc(t, "/bike?frame=seven-expedition-926d&rail_pitch=0&grip=off")
+	basis := doc.Find(`[data-notes-drawer] [data-assumed-input="basis_fork.a2c_mm"]`)
+	if basis.Length() != 1 || !strings.Contains(basis.Text(), "Chart basis for ΔPitch") {
+		t.Errorf("pitch comparison basis assumption = %q", basis.Text())
+	}
+	if got := doc.Find(`.subpanel [data-assumed-input="level_rail_pitch_deg"]`).Length(); got != 1 {
+		t.Errorf("fitted saddle leveling assumptions = %d, want 1", got)
 	}
 }

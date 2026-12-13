@@ -41,6 +41,7 @@ type Compare struct {
 	TopPerFrameExplicit bool // whether top_per_frame was set in the query (distinguishes an explicit "1" from the omitted default)
 	TopExplicit         bool // whether top was explicitly set in the query (distinguishes explicit "0" from omitted)
 	Request             compare.Request
+	defaultBRP          bool
 }
 
 // CompareResult is a catalog-resolved comparison readout for CLI JSON output.
@@ -141,6 +142,7 @@ func ParseCompare(q url.Values) (Compare, error) {
 		TopPerFrameExplicit: topPerFrameExplicit,
 		TopExplicit:         topExplicit,
 		Request:             request,
+		defaultBRP:          hasDefaultBRP(q),
 	}, nil
 }
 
@@ -218,6 +220,7 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 		Post:           c.Post,
 		View:           ViewBike,
 		BrpTarget:      &brp,
+		defaultBRP:     c.defaultBRP,
 		GripTarget:     &grip,
 		AllForkOptions: false,
 	}

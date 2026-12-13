@@ -74,6 +74,7 @@ func renderCompareTemplate(w http.ResponseWriter, status int, view compareView) 
 
 type bikeView struct {
 	AssumedInputs        []datafile.Assumption
+	BasisAssumedInputs   []datafile.Assumption
 	PageTitle            string
 	HasBuild             bool
 	ErrorMessage         string
@@ -213,6 +214,7 @@ type candidateBuildView struct {
 }
 
 type saddleFittingView struct {
+	AdditionalAssumedInputs                []datafile.Assumption
 	TargetX, TargetY, MissX, MissY, MissMm float64 // miss: target − the submitted build's BRP
 	InsertionMm, RailOffsetMm, RailLimitMm float64 // fitted values; ±RailLimitMm range
 	PostInsertionWarning                   string
@@ -454,6 +456,9 @@ func buildBikeView(
 	v.PageTitle = v.BikeName + " — bikegeo"
 	v.HasBuild = true
 	v.AssumedInputs = res.AssumedInputs
+	if !parsed.IsBasisFork() {
+		v.BasisAssumedInputs = parsed.Frame.BasisAssumptions()
+	}
 	v.PostInsertionWarning = postInsertionWarning(bike.Bounds.SeatpostInsertion)
 	v.SaddleRailWarning = saddleRailWarning(bike.Bounds.SaddleRailOffset)
 	v.DefaultsURL = query.DefaultBike().WithView(string(diagram.View)).URL()

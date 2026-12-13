@@ -97,6 +97,7 @@ type Bike struct {
 	stem             fit.StemOption
 	typicalCup       bool
 	defaultRailPitch bool
+	defaultBRP       bool
 }
 
 // BikeBuild pairs a ranked fit.Build with the build's catalog fork ID.
@@ -264,6 +265,7 @@ func ParseBike(q url.Values) (Bike, error) {
 	b.Post = post
 	b.View = view
 	b.BrpTarget = brp
+	b.defaultBRP = hasDefaultBRP(q)
 	b.GripTarget = grip
 	b.AllForkOptions = allForks
 	b.defaultRailPitch = strings.TrimSpace(q.Get("rail_pitch")) == ""
@@ -632,6 +634,7 @@ func (b Bike) WithBasisFork() Bike {
 // WithoutTargets returns a copy of b with both fit targets cleared.
 func (b Bike) WithoutTargets() Bike {
 	b.BrpTarget = nil
+	b.defaultBRP = false
 	b.GripTarget = nil
 	return b
 }
@@ -662,11 +665,11 @@ func (b Bike) queryValues() url.Values {
 		v.Set("rail_pitch", FormatFloat(float64(p.RailPitchDeg)))
 	}
 	v.Set("view", b.View)
-	if b.BrpTarget != nil {
+	if b.BrpTarget == nil {
+		v.Set("brp", "off")
+	} else if !b.defaultBRP {
 		v.Set("brp_x", FormatFloat(b.BrpTarget.X()))
 		v.Set("brp_y", FormatFloat(b.BrpTarget.Y()))
-	} else {
-		v.Set("brp", "off")
 	}
 	if b.GripTarget != nil {
 		v.Set("grip_x", FormatFloat(b.GripTarget.X()))
@@ -740,7 +743,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 			return BikeResult{}, err
 		}
 		res.SaddleFit = newSaddleFit(solved, fittedBuild.Place(bounds.Dynamic))
-		res.SaddleFit.assumptions = b.placementAssumptions()
+		res.SaddleFit.assumptions = appendBRPTargetAssumptions(b.placementAssumptions(), b.defaultBRP && target.BRP != nil)
 		if !b.defaultRailPitch {
 			res.SaddleFit.assumptions = append(res.SaddleFit.assumptions, catalog.SaddlePitchAssumptions()...)
 		}
@@ -750,7 +753,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 	if err != nil {
 		return BikeResult{}, err
 	}
-	res.Fit = &BikeFit{SubmittedFit: submittedFit}
+	res.Fit = &BikeFit{SubmittedFit: submittedFit, AssumedInputs: appendBRPTargetAssumptions(nil, b.defaultBRP && target.BRP != nil)}
 
 	if target.HandGrip != nil {
 		frontOpts := fit.FrontOptions{

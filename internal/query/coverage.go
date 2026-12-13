@@ -26,6 +26,7 @@ type Coverage struct {
 
 	order            coverageOrder
 	scenarios        coverageScenarios
+	defaultBRP       bool
 	topPerFrame, top int // readout caps when the readout orders by anchor overlap
 }
 
@@ -221,9 +222,10 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 	}
 	hardware, _ := defaultCompareHardware(post)
 	parsed := Coverage{
-		Post:      post,
-		order:     order,
-		scenarios: scenarios,
+		Post:       post,
+		order:      order,
+		scenarios:  scenarios,
+		defaultBRP: hasDefaultBRP(q),
 		Request: compare.CoverageRequest{
 			Frames:       frames,
 			ForkFilter:   forkFilter,
@@ -363,8 +365,10 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	brp := CoverageTarget{BRPHeightMm: bb.DistanceTo(*target.BRP), BRPAngleDeg: bb.AngleTo(*target.BRP).Deg()}
 	values := url.Values{}
 	values.Set("post", c.Post.ID)
-	values.Set("brp_x", FormatFloat(target.BRP.X()))
-	values.Set("brp_y", FormatFloat(target.BRP.Y()))
+	if !c.defaultBRP {
+		values.Set("brp_x", FormatFloat(target.BRP.X()))
+		values.Set("brp_y", FormatFloat(target.BRP.Y()))
+	}
 	values.Set("grip_x", FormatFloat(target.HandGrip.X()))
 	values.Set("grip_y", FormatFloat(target.HandGrip.Y()))
 	values.Set("fork_options", ForkOptionsSelected)
@@ -435,6 +439,7 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 		}
 		assumedInputs = append(assumedInputs, catalog.BuildAssumptions(c.Post.ID)...)
 		assumedInputs = append(assumedInputs, catalog.SaddlePitchAssumptions()...)
+		assumedInputs = appendBRPTargetAssumptions(assumedInputs, c.defaultBRP)
 	}
 	return CoverageResult{AssumedInputs: assumedInputs, Target: brp, FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
 }

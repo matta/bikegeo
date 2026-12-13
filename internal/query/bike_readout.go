@@ -20,16 +20,18 @@ import (
 // JSON serialization for bikegeo bike output.
 type BikeFit struct {
 	fit.SubmittedFit
+	AssumedInputs []datafile.Assumption
 }
 
 type bikeFitJSON struct {
-	Status        fit.SubmittedStatus `json:"status"`
-	BRPTarget     *pointJSON          `json:"brp_target,omitempty"`
-	BRPMiss       *pointJSON          `json:"brp_miss,omitempty"`
-	RearLimitedBy []bounds.InputField `json:"rear_limited_by,omitempty"`
-	GripTarget    *pointJSON          `json:"grip_target,omitempty"`
-	GripR         *float64            `json:"grip_r,omitempty"`
-	GripMiss      *pointJSON          `json:"grip_miss,omitempty"`
+	AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
+	Status        fit.SubmittedStatus   `json:"status"`
+	BRPTarget     *pointJSON            `json:"brp_target,omitempty"`
+	BRPMiss       *pointJSON            `json:"brp_miss,omitempty"`
+	RearLimitedBy []bounds.InputField   `json:"rear_limited_by,omitempty"`
+	GripTarget    *pointJSON            `json:"grip_target,omitempty"`
+	GripR         *float64              `json:"grip_r,omitempty"`
+	GripMiss      *pointJSON            `json:"grip_miss,omitempty"`
 }
 
 // MarshalJSON serializes f as a status-tagged, null-free object carrying only
@@ -39,7 +41,7 @@ func (f BikeFit) MarshalJSON() ([]byte, error) {
 		return nil, errors.New("query: uninitialized zero-value fit.SubmittedFit")
 	}
 	status := f.Status()
-	out := bikeFitJSON{Status: status}
+	out := bikeFitJSON{Status: status, AssumedInputs: f.AssumedInputs}
 	brpTarget, hasBRP := f.BRPTarget()
 	if hasBRP {
 		pt := marshalPoint(brpTarget)
@@ -119,6 +121,12 @@ func (s SaddleFit) BRPTarget() pose.Point {
 func (s SaddleFit) Placement() assembly.Placement {
 	s.requireValid()
 	return s.placement
+}
+
+// AssumedInputs describes the assumptions used in the fitted placement and target.
+func (s SaddleFit) AssumedInputs() []datafile.Assumption {
+	s.requireValid()
+	return slices.Clone(s.assumptions)
 }
 
 // BRPMiss returns target - placed_BRP when Status() == StatusRearLimit, and

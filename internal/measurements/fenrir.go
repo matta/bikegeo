@@ -143,8 +143,11 @@ func FenrirSeatpost() parts.Seatpost {
 	return post
 }
 
+// FenrirSeatpostID identifies the seatpost installed during the workshop session.
+const FenrirSeatpostID = "redshift_shockstop_pro_drop_best"
+
 func fenrirSeatpost() (parts.Seatpost, error) {
-	const id = "redshift_shockstop_pro_drop_best"
+	const id = FenrirSeatpostID
 	record, ok, err := partdata.SeatpostByID(id)
 	if err != nil {
 		return nil, err

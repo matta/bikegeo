@@ -482,7 +482,7 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	requiredKeys := []string{
 		"frame", "size", "fork", "sag", "post", "post_insert", "rail_offset", "rail_pitch",
-		"stem", "spacers", "brp_x", "brp_y", "grip_x", "grip_y",
+		"stem", "spacers", "grip_x", "grip_y",
 		"fork_options",
 	}
 	cases := []struct {
@@ -517,6 +517,9 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 				t.Fatalf("url.Parse(%q): %v", u, err)
 			}
 			q := parsedURL.Query()
+			if wantExplicit := strings.Contains(tc.raw, "brp_x="); q.Has("brp_x") != wantExplicit || q.Has("brp_y") != wantExplicit {
+				t.Errorf("RowBikeURL changed the BRP target source: %s", u)
+			}
 			for _, key := range requiredKeys {
 				if !q.Has(key) {
 					t.Errorf("RowBikeURL missing key %q in %q", key, u)
@@ -534,6 +537,9 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			b, err := query.ParseBike(q)
 			if err != nil {
 				t.Fatalf("ParseBike(%q): %v", u, err)
+			}
+			if b.BrpTarget == nil || *b.BrpTarget != c.BrpTarget {
+				t.Errorf("RowBikeURL did not reproduce the BRP target: %s", u)
 			}
 			if tc.wantChainstay != 0 {
 				fr, err := b.FramePart()

@@ -5,6 +5,9 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/datafile"
+	"net/url"
+	"slices"
+	"strings"
 )
 
 func (b Bike) placementAssumptions() []datafile.Assumption {
@@ -31,7 +34,7 @@ func (b Bike) fittedAssumptions(forkID string) []datafile.Assumption {
 	} else if b.typicalCup {
 		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup.Standard)...)
 	}
-	return inputs
+	return appendBRPTargetAssumptions(inputs, b.defaultBRP && b.BrpTarget != nil)
 }
 
 func lowerCupAssumptions(frameID, forkID string) []datafile.Assumption {
@@ -51,5 +54,21 @@ func (c Compare) RowAssumptions(row compare.Row) []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(c.Post.ID)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
 	inputs = append(inputs, lowerCupAssumptions(row.FrameID, row.ForkID)...)
-	return append(inputs, catalog.StemAssumptions(row.Build.StemID())...)
+	inputs = append(inputs, catalog.StemAssumptions(row.Build.StemID())...)
+	return appendBRPTargetAssumptions(inputs, c.defaultBRP)
+}
+
+func hasDefaultBRP(query url.Values) bool {
+	return strings.TrimSpace(query.Get("brp")) == "" && !query.Has("brp_x") && !query.Has("brp_y")
+}
+
+func appendBRPTargetAssumptions(inputs []datafile.Assumption, defaultBRP bool) []datafile.Assumption {
+	if defaultBRP {
+		for _, input := range catalog.DefaultBrpTargetAssumptions() {
+			if !slices.Contains(inputs, input) {
+				inputs = append(inputs, input)
+			}
+		}
+	}
+	return inputs
 }

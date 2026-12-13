@@ -530,6 +530,11 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 			RailLimitMm:          railLimit,
 			LimitedBy:            limitedBy,
 		}
+		for _, input := range res.SaddleFit.AssumedInputs() {
+			if !slices.Contains(res.AssumedInputs, input) {
+				fv.Saddle.AdditionalAssumedInputs = append(fv.Saddle.AdditionalAssumedInputs, input)
+			}
+		}
 		fv.ApplyURL = parsed.WithPlacement(fitPlacement).URL()
 	}
 	if res.Fit != nil {

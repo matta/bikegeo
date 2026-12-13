@@ -489,3 +489,37 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkshopTargetAssumptionsFollowTheFit(t *testing.T) {
+	const surveyedPost = "redshift_shockstop_pro_drop_best"
+	for _, test := range []struct {
+		name, query  string
+		wantWorkshop bool
+	}{
+		{name: "survey target", wantWorkshop: true},
+		{name: "explicit target", query: "&brp_x=-216.3&brp_y=722.4"},
+		{name: "target disabled", query: "&brp=off"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bike := mustParseBike(t, "post=setback_0&grip=off"+test.query)
+			result, err := bike.Evaluate(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, input := range result.AssumedInputs {
+				if input.PartID == surveyedPost {
+					t.Error("submitted placement includes the survey's unused seatpost")
+				}
+			}
+			var gotWorkshop bool
+			if result.SaddleFit != nil {
+				for _, input := range result.SaddleFit.AssumedInputs() {
+					gotWorkshop = gotWorkshop || input.PartID == surveyedPost && input.Field == "sag_along_shaft_mm"
+				}
+			}
+			if gotWorkshop != test.wantWorkshop {
+				t.Errorf("fitted saddle includes workshop seatpost sag = %t, want %t", gotWorkshop, test.wantWorkshop)
+			}
+		})
+	}
+}
