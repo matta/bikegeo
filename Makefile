@@ -13,13 +13,14 @@ fmt:
 vet:
 	go vet ./...
 
-# Enforce the zero-dependency rule.
+# Allow only the standard library, bikegeo packages, and the TOML decoder.
 boundary:
-	@bad="$$(go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./cmd/bikegeo \
-	  | grep -vE '^github\.com/matta/bikegeo/(cmd/bikegeo|internal)(/|$$)' || true)"; \
+	@deps="$$(go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./cmd/bikegeo)" || exit $$?; \
+	bad="$$(printf '%s\n' "$$deps" \
+	  | grep -vE '^(github\.com/matta/bikegeo/(cmd/bikegeo|internal)(/|$$)|github\.com/matta/bikegeo/data$$|github\.com/BurntSushi/toml(/|$$))' || true)"; \
 	if [ -n "$$bad" ]; then \
 	  echo "$$bad"; \
-	  echo "boundary: cmd/bikegeo must depend only on bikegeo packages and the standard library"; \
+	  echo "boundary: cmd/bikegeo may depend only on bikegeo, the standard library, and BurntSushi/toml"; \
 	  exit 1; \
 	fi
 

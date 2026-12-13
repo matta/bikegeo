@@ -197,7 +197,7 @@ func TestDefaultHandlebar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSteererPort: %v", err)
 	}
-	defaultStem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, catalog.DefaultStemLengthMm, catalog.DefaultStemAngleDeg)
+	defaultStem, err := parts.NewStem(catalog.DefaultStemClampHeightMm(), catalog.DefaultStemLengthMm, catalog.DefaultStemAngleDeg)
 	if err != nil {
 		t.Fatalf("NewStem(defaults): %v", err)
 	}
@@ -333,7 +333,7 @@ func TestCatalogDefaultsAndLookups(t *testing.T) {
 		t.Errorf("SpacerStepMm = %v, want 1 mm to match real spacers", catalog.SpacerStepMm)
 	}
 
-	stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, catalog.DefaultStemLengthMm, catalog.DefaultStemAngleDeg)
+	stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm(), catalog.DefaultStemLengthMm, catalog.DefaultStemAngleDeg)
 	if err != nil {
 		t.Fatalf("NewStem(defaults): %v", err)
 	}

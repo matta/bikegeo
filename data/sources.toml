@@ -1,0 +1,5 @@
+# Source records give the citation, measurements, and derivation where applicable.
+
+[[sources]]
+id = "stem-market"
+record = "docs/stems.yaml"

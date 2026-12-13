@@ -10,7 +10,9 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
 )
@@ -147,22 +149,24 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(struct {
-		FrameID        string            `json:"frame_id"`
-		Size           string            `json:"size"`
-		ForkID         string            `json:"fork_id"`
-		PostID         string            `json:"post_id"`
-		StemID         string            `json:"stem_id,omitempty"`
-		AllForkOptions bool              `json:"all_fork_options"`
-		Placement      placementJSON     `json:"placement"`
-		Fit            *BikeFit          `json:"fit,omitempty"`
-		SaddleFit      *SaddleFit        `json:"saddle_fit,omitempty"`
-		Builds         *BikeBuildRanking `json:"builds,omitempty"`
+		FrameID        string                `json:"frame_id"`
+		Size           string                `json:"size"`
+		ForkID         string                `json:"fork_id"`
+		PostID         string                `json:"post_id"`
+		StemID         string                `json:"stem_id,omitempty"`
+		AssumedInputs  []datafile.Assumption `json:"assumed_inputs,omitempty"`
+		AllForkOptions bool                  `json:"all_fork_options"`
+		Placement      placementJSON         `json:"placement"`
+		Fit            *BikeFit              `json:"fit,omitempty"`
+		SaddleFit      *SaddleFit            `json:"saddle_fit,omitempty"`
+		Builds         *BikeBuildRanking     `json:"builds,omitempty"`
 	}{
 		FrameID:        r.FrameID,
 		Size:           r.Size,
 		ForkID:         r.ForkID,
 		PostID:         r.PostID,
 		StemID:         r.StemID,
+		AssumedInputs:  r.AssumedInputs,
 		AllForkOptions: r.AllForkOptions,
 		Placement:      placement,
 		Fit:            r.Fit,
@@ -247,15 +251,16 @@ func newSaddleFit(rear fit.RearSetup, placement assembly.Placement) *SaddleFit {
 // buildOutcomeJSON is the shared status-tagged, null-free wire representation
 // of a fit.Build outcome embedded by both BikeBuild and CompareRow.
 type buildOutcomeJSON struct {
-	StemID        string              `json:"stem_id,omitempty"`
-	Status        fit.Status          `json:"status"`
-	BRPTarget     *pointJSON          `json:"brp_target,omitempty"`
-	BRPMiss       *pointJSON          `json:"brp_miss,omitempty"`
-	RearLimitedBy []bounds.InputField `json:"rear_limited_by,omitempty"`
-	GripTarget    pointJSON           `json:"grip_target"`
-	GripR         float64             `json:"grip_r"`
-	GripMiss      pointJSON           `json:"grip_miss"`
-	Placement     placementJSON       `json:"placement"`
+	AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
+	StemID        string                `json:"stem_id,omitempty"`
+	Status        fit.Status            `json:"status"`
+	BRPTarget     *pointJSON            `json:"brp_target,omitempty"`
+	BRPMiss       *pointJSON            `json:"brp_miss,omitempty"`
+	RearLimitedBy []bounds.InputField   `json:"rear_limited_by,omitempty"`
+	GripTarget    pointJSON             `json:"grip_target"`
+	GripR         float64               `json:"grip_r"`
+	GripMiss      pointJSON             `json:"grip_miss"`
+	Placement     placementJSON         `json:"placement"`
 }
 
 func marshalBuildOutcome(b fit.Build, requireBRP bool) (buildOutcomeJSON, error) {
@@ -284,6 +289,9 @@ func marshalBuildOutcome(b fit.Build, requireBRP bool) (buildOutcomeJSON, error)
 		GripR:      normalizeZero(b.GripR()),
 		GripMiss:   marshalVector(b.GripMiss()),
 		Placement:  placement,
+	}
+	if outcome.StemID != "" {
+		outcome.AssumedInputs = catalog.StemAssumptions(outcome.StemID)
 	}
 	switch status {
 	case fit.StatusReached, fit.StatusHandsOutOfRange:

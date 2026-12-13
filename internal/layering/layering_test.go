@@ -26,6 +26,8 @@ const modulePath = "github.com/matta/bikegeo/"
 // layers assigns every package in the module a layer. A new package must be
 // added here, which forces a decision about where it sits.
 var layers = map[string]int{
+	"data":                   0,
+	"internal/datafile":      1,
 	"internal/pose":          0,
 	"internal/cliout":        0,
 	"internal/bounds":        1,

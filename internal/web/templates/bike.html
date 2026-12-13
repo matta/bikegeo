@@ -1057,6 +1057,7 @@
 
           <fieldset class="param-group param-group-front">
             <legend>Front Cockpit</legend>
+            {{range .AssumedInputs}}<p class="field-hint" data-assumed-input="{{.Field}}">{{.Note}}</p>{{end}}
             <div class="group-stack">
               <div class="field-grid-2">
                 <div class="field">
@@ -1439,7 +1440,7 @@
                   <td class="num">{{.Rank}}</td>
                   <td><a class="inspect-link" href="{{.ApplyURL}}" data-preset="apply-build" data-build-apply aria-label="{{.ApplyAriaLabel}}">Apply</a></td>
                   <td data-build-cell="status"><span class="status-badge status-{{.StatusClass}}" data-fit-status="{{.Status}}">{{.StatusLabel}}</span></td>
-                  <td class="num" data-build-cell="stem">{{printf "%.0f mm, %+.0f°" .StemLengthMm .StemAngleDeg}}</td>
+                  <td class="num" data-build-cell="stem"{{if .AssumedInputs}} title="{{range .AssumedInputs}}{{.Note}} {{end}}"{{end}}>{{printf "%.0f mm, %+.0f°" .StemLengthMm .StemAngleDeg}}</td>
                   <td class="num" data-build-cell="spacers">{{printf "%.0f mm" .SpacersMm}}</td>
                   <td class="num" data-build-cell="grip-miss">{{printf "(%+.1f, %+.1f) mm · %.1f mm" .GripMissXMm .GripMissYMm .GripMissMm}}</td>
                   <td class="num" data-build-cell="oval-r">{{printf "%.2f" .GripR}}</td>

@@ -8,7 +8,10 @@ import (
 )
 
 func TestStems(t *testing.T) {
-	want := []catalog.Stem{
+	want := []struct {
+		LengthMm float64
+		AngleDeg pose.Deg
+	}{
 		// 40 mm
 		{40, -6}, {40, 0}, {40, 6},
 		// 50 mm
@@ -36,7 +39,7 @@ func TestStems(t *testing.T) {
 		{120, 0}, {120, 6}, {120, 7}, {120, 10}, {120, 12}, {120, 17}, {120, 30},
 	}
 
-	got := catalog.Stems()
+	got := catalog.StemOptions()
 	if len(got) != 107 {
 		t.Fatalf("len(Stems()) = %d, want 107", len(got))
 	}
@@ -55,39 +58,26 @@ func TestStems(t *testing.T) {
 	seen := make(map[key]bool)
 
 	for i, s := range got {
-		gotCounts[s.LengthMm]++
-		k := key{s.LengthMm, s.AngleDeg}
+		gotCounts[s.Part.LengthMm()]++
+		k := key{s.Part.LengthMm(), s.Part.AngleDeg()}
 		if seen[k] {
-			t.Fatalf("duplicate stem (%v mm, %v°)", s.LengthMm, s.AngleDeg)
+			t.Fatalf("duplicate stem (%v mm, %v°)", s.Part.LengthMm(), s.Part.AngleDeg())
 		}
 		seen[k] = true
 		if i > 0 {
 			prev := got[i-1]
-			if prev.LengthMm > s.LengthMm || (prev.LengthMm == s.LengthMm && prev.AngleDeg >= s.AngleDeg) {
+			if prev.Part.LengthMm() > s.Part.LengthMm() || (prev.Part.LengthMm() == s.Part.LengthMm() && prev.Part.AngleDeg() >= s.Part.AngleDeg()) {
 				t.Fatalf("stems not strictly sorted at %d: %+v then %+v", i, prev, s)
 			}
 		}
-		if s != want[i] {
-			t.Errorf("row %d: got (%v, %v), want (%v, %v)", i, s.LengthMm, s.AngleDeg, want[i].LengthMm, want[i].AngleDeg)
+		if s.Part.LengthMm() != want[i].LengthMm || s.Part.AngleDeg() != want[i].AngleDeg {
+			t.Errorf("row %d: got (%v, %v), want (%v, %v)", i, s.Part.LengthMm(), s.Part.AngleDeg(), want[i].LengthMm, want[i].AngleDeg)
 		}
 	}
 
 	for L, wc := range wantCounts {
 		if gotCounts[L] != wc {
 			t.Errorf("count for %.0f mm = %d, want %d", L, gotCounts[L], wc)
-		}
-	}
-}
-
-func TestStemOptions(t *testing.T) {
-	stems := catalog.Stems()
-	options := catalog.StemOptions()
-	if len(options) != 107 || len(options) != len(stems) {
-		t.Fatalf("StemOptions = %d, Stems = %d, want 107", len(options), len(stems))
-	}
-	for i, s := range options {
-		if s.Part.LengthMm() != stems[i].LengthMm || s.Part.AngleDeg() != stems[i].AngleDeg {
-			t.Errorf("stem option %d = %+v, want %+v", i, s, stems[i])
 		}
 	}
 }

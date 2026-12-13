@@ -12,6 +12,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -118,6 +119,7 @@ type BikeResult struct {
 	ForkID         string
 	PostID         string
 	StemID         string
+	AssumedInputs  []datafile.Assumption
 	AllForkOptions bool
 	Placement      assembly.Placement
 	Fit            *BikeFit          // non-nil when any target is set
@@ -524,7 +526,7 @@ func (b Bike) Assemble() (*assembly.Build, error) {
 	}
 	stem := b.stem.Part
 	if b.stem.ID == "" {
-		stem, err = parts.NewStem(catalog.DefaultStemClampHeightMm, b.Params.StemLengthMm, b.Params.StemAngleDeg)
+		stem, err = parts.NewStem(catalog.DefaultStemClampHeightMm(), b.Params.StemLengthMm, b.Params.StemAngleDeg)
 		if err != nil {
 			return nil, err
 		}
@@ -682,6 +684,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		ForkID:         b.ForkID,
 		PostID:         b.Post.ID,
 		StemID:         b.stem.ID,
+		AssumedInputs:  catalog.StemAssumptions(b.stem.ID),
 		AllForkOptions: b.AllForkOptions,
 		Placement:      placement,
 	}

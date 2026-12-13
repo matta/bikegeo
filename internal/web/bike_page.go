@@ -599,6 +599,7 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			brpMissY = cleanZero(brpMiss.Y(), 0.05)
 		}
 		view.Rows = append(view.Rows, candidateBuildView{
+			AssumedInputs:  catalog.StemAssumptions(c.StemID()),
 			Rank:           i + 1,
 			Status:         c.Status(),
 			StatusClass:    statusClass,

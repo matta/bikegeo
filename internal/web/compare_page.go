@@ -15,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
@@ -49,6 +50,7 @@ type compareFormValues struct {
 }
 
 type compareRowView struct {
+	AssumedInputs        []datafile.Assumption
 	Rank                 int
 	InspectURL           string
 	InspectAriaLabel     string
@@ -318,6 +320,7 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		gripR := row.Build.GripR()
 
 		rows[i] = compareRowView{
+			AssumedInputs:        catalog.StemAssumptions(row.Build.StemID()),
 			Rank:                 i + 1,
 			InspectURL:           inspectURL,
 			InspectAriaLabel:     fmt.Sprintf("Inspect #%d %s %s, %s", i+1, frameLabel, row.Size, forkLabel),

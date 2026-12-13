@@ -1,147 +1,166 @@
-// Catalog stem inventory and default front-cockpit constants.
+// Catalog stem geometry and the default front-cockpit settings.
 
 package catalog
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
+	"io/fs"
+	"slices"
+	"strings"
+	"sync"
 
+	"github.com/matta/bikegeo/data"
+	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// Stem is one concrete catalog stem: a length in millimeters and a signed angle
-// in degrees (negative drops, matching parts.Stem.AngleDeg()).
-type Stem struct {
-	LengthMm float64
-	AngleDeg pose.Deg
+const stemsFile = "stems.toml"
+
+type stemFile struct {
+	Families []struct {
+		Source      string             `toml:"source"`
+		ClampHeight datafile.Dimension `toml:"clamp_height_mm"`
+		Stems       []struct {
+			ID       string    `toml:"id"`
+			LengthMm float64   `toml:"length_mm"`
+			AngleDeg *pose.Deg `toml:"angle_deg"`
+		} `toml:"stems"`
+	} `toml:"families"`
 }
 
-// stemAngle is one angle entry in the stem inventory. Reversible entries
-// ("+/-X") are flip-flop stems sold as both −X° and +X°.
-type stemAngle struct {
-	Deg        pose.Deg
-	Reversible bool
+type stemInventory struct {
+	options     []fit.StemOption
+	byID        map[string]fit.StemOption
+	assumptions map[string]datafile.Assumption
 }
 
-func flip(deg pose.Deg) stemAngle  { return stemAngle{Deg: deg, Reversible: true} }
-func fixed(deg pose.Deg) stemAngle { return stemAngle{Deg: deg} }
+var loadStems = sync.OnceValues(func() (stemInventory, error) {
+	files := data.Files()
+	sources, err := datafile.ReadSources(files)
+	if err != nil {
+		return stemInventory{}, err
+	}
+	return readStems(files, sources)
+})
 
-// stemLength is one stem length and its available angles in the stem inventory.
-type stemLength struct {
-	LengthMm float64
-	Angles   []stemAngle
-}
-
-var stemLengths = []stemLength{
-	{
-		LengthMm: 40,
-		Angles:   []stemAngle{fixed(0), flip(6)},
-	},
-	{
-		LengthMm: 50,
-		Angles:   []stemAngle{fixed(0), flip(6), flip(5), fixed(-17), fixed(-20)},
-	},
-	{
-		LengthMm: 60,
-		Angles:   []stemAngle{fixed(0), flip(6), flip(7), flip(12), flip(17), fixed(-20), flip(30)},
-	},
-	{
-		LengthMm: 70,
-		Angles:   []stemAngle{flip(6), flip(7), fixed(0), flip(10), flip(12), flip(15), flip(17), fixed(-20), flip(30)},
-	},
-	{
-		LengthMm: 80,
-		Angles:   []stemAngle{flip(6), flip(7), fixed(0), flip(10), flip(12), flip(17), fixed(-20), flip(30)},
-	},
-	{
-		LengthMm: 90,
-		Angles:   []stemAngle{flip(6), flip(7), fixed(0), flip(10), fixed(-12), flip(15), flip(17), fixed(-20), flip(30)},
-	},
-	{
-		LengthMm: 100,
-		Angles:   []stemAngle{flip(6), flip(7), fixed(0), flip(10), fixed(-12), flip(17), fixed(-20), flip(30)},
-	},
-	{
-		LengthMm: 110,
-		Angles:   []stemAngle{flip(6), flip(7), fixed(0), flip(10), fixed(-12), flip(17), fixed(-20), flip(30)},
-	},
-	{
-		LengthMm: 120,
-		Angles:   []stemAngle{flip(6), flip(7), fixed(0), flip(10), flip(12), flip(17), fixed(-20), flip(30)},
-	},
-}
-
-// Stems returns the 107 catalog stems, ordered by length and then by signed
-// angle, both ascending.
-func Stems() []Stem {
-	var out []Stem
-	for _, sl := range stemLengths {
-		seen := make(map[pose.Deg]bool, len(sl.Angles)*2)
-		for _, e := range sl.Angles {
-			if e.Reversible {
-				for _, deg := range []pose.Deg{-e.Deg, e.Deg} {
-					seen[deg] = true
-				}
-			} else {
-				seen[e.Deg] = true
+func readStems(files fs.FS, sources datafile.Sources) (stemInventory, error) {
+	var schema stemFile
+	if err := datafile.Read(files, stemsFile, &schema); err != nil {
+		return stemInventory{}, err
+	}
+	if len(schema.Families) == 0 {
+		return stemInventory{}, stemFieldError("families", "need at least one stem family")
+	}
+	inventory := stemInventory{
+		byID:        make(map[string]fit.StemOption),
+		assumptions: make(map[string]datafile.Assumption),
+	}
+	for familyIndex, family := range schema.Families {
+		field := fmt.Sprintf("families[%d]", familyIndex)
+		if sources[family.Source] == "" {
+			return stemInventory{}, stemFieldError(field+".source", fmt.Sprintf("unknown source %q", family.Source))
+		}
+		height, assumption, err := family.ClampHeight.Resolve(sources, family.Source, stemsFile, field+".clamp_height_mm")
+		if err != nil {
+			return stemInventory{}, err
+		}
+		if len(family.Stems) == 0 {
+			return stemInventory{}, stemFieldError(field+".stems", "need at least one stem")
+		}
+		for index, stem := range family.Stems {
+			field := fmt.Sprintf("%s.stems[%d]", field, index)
+			if _, exists := inventory.byID[stem.ID]; exists || strings.TrimSpace(stem.ID) == "" {
+				return stemInventory{}, stemFieldError(field+".id", fmt.Sprintf("missing or duplicate stem ID %q", stem.ID))
+			}
+			if stem.AngleDeg == nil {
+				return stemInventory{}, stemFieldError(field+".angle_deg", "missing stem angle")
+			}
+			part, err := parts.NewStem(height, stem.LengthMm, *stem.AngleDeg)
+			if err != nil {
+				return stemInventory{}, &datafile.Error{File: stemsFile, Field: field, Err: err}
+			}
+			option := fit.StemOption{ID: stem.ID, Part: part}
+			inventory.options = append(inventory.options, option)
+			inventory.byID[stem.ID] = option
+			if assumption.Note != "" {
+				input := assumption
+				input.PartID = stem.ID
+				input.Field = "clamp_height_mm"
+				inventory.assumptions[stem.ID] = input
 			}
 		}
-		for deg := range seen {
-			out = append(out, Stem{
-				LengthMm: sl.LengthMm,
-				AngleDeg: deg,
-			})
-		}
 	}
-
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].LengthMm != out[j].LengthMm {
-			return out[i].LengthMm < out[j].LengthMm
-		}
-		return out[i].AngleDeg < out[j].AngleDeg
+	slices.SortFunc(inventory.options, func(left, right fit.StemOption) int {
+		return cmp.Or(
+			cmp.Compare(left.Part.LengthMm(), right.Part.LengthMm()),
+			cmp.Compare(left.Part.AngleDeg(), right.Part.AngleDeg()),
+			cmp.Compare(left.ID, right.ID),
+		)
 	})
-	return out
+	return inventory, nil
 }
 
-// StemOptions returns the 107 catalog stems in fit.StemOption form for build
-// fitting.
-func StemOptions() []fit.StemOption {
-	stems := Stems()
-	out := make([]fit.StemOption, len(stems))
-	for i, s := range stems {
-		part, err := parts.NewStem(DefaultStemClampHeightMm, s.LengthMm, s.AngleDeg)
-		if err != nil {
-			panic(err)
-		}
-		out[i] = fit.StemOption{
-			ID:   fmt.Sprintf("generic-%g-%+g", s.LengthMm, s.AngleDeg),
-			Part: part,
-		}
+func stemFieldError(field, message string) error {
+	return &datafile.Error{File: stemsFile, Field: field, Err: fmt.Errorf("%s", message)}
+}
+
+func stems() stemInventory {
+	inventory, err := loadStems()
+	if err != nil {
+		panic(err)
 	}
-	return out
+	return inventory
+}
+
+// StemOptions returns the concrete catalog stems, sorted by length, signed
+// angle, and ID. Editing the returned slice cannot change the inventory.
+func StemOptions() []fit.StemOption {
+	return slices.Clone(stems().options)
 }
 
 // StemByID returns the catalog stem with the exact ID.
 func StemByID(id string) (fit.StemOption, bool) {
-	for _, stem := range StemOptions() {
-		if stem.ID == id {
-			return stem, true
-		}
-	}
-	return fit.StemOption{}, false
+	stem, ok := stems().byID[id]
+	return stem, ok
 }
 
-// SpacerStepMm is the steerer spacer increment build fitting enumerates. It is
-// 1 mm to match real steerer spacers, which come in 1 mm steps, so a fit that
-// needs a 7 mm stack is found rather than missed at the next 5 mm stack.
-// The default stem clamp height (40 mm), length/angle (60 mm, -6°), and spacer
-// stack (20 mm) are illustrative.
+// StemAssumptions reports the assumptions in the dimensions used to place
+// id. An empty ID uses the representative clamp for the legacy manual stem.
+func StemAssumptions(id string) []datafile.Assumption {
+	if id == "" {
+		input, ok := stems().assumptions[defaultStemID]
+		if !ok {
+			return nil
+		}
+		input.PartID = "manual-stem"
+		return []datafile.Assumption{input}
+	}
+	if input, ok := stems().assumptions[id]; ok {
+		return []datafile.Assumption{input}
+	}
+	return nil
+}
+
+// DefaultStemClampHeightMm returns the representative clamp height for
+// manual stem dimensions.
+func DefaultStemClampHeightMm() float64 {
+	stem, ok := StemByID(defaultStemID)
+	if !ok {
+		panic(fmt.Sprintf("catalog: no default stem %q", defaultStemID))
+	}
+	return stem.Part.ClampHeightMm()
+}
+
+const defaultStemID = "generic-60--6"
+
+// SpacerStepMm enumerates the 1 mm increments available on real steerer
+// spacers. The manual stem and spacer defaults are illustrative.
 const (
-	SpacerStepMm             = 1.0
-	DefaultSpacersMm         = 20.0
-	DefaultStemClampHeightMm = 40.0
-	DefaultStemLengthMm      = 60.0
-	DefaultStemAngleDeg      = pose.Deg(-6.0)
+	SpacerStepMm        = 1.0
+	DefaultSpacersMm    = 20.0
+	DefaultStemLengthMm = 60.0
+	DefaultStemAngleDeg = pose.Deg(-6.0)
 )

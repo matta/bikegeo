@@ -18,6 +18,7 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -67,6 +68,7 @@ func renderCompareTemplate(w http.ResponseWriter, status int, view compareView) 
 }
 
 type bikeView struct {
+	AssumedInputs        []datafile.Assumption
 	PageTitle            string
 	HasBuild             bool
 	ErrorMessage         string
@@ -186,6 +188,7 @@ type buildRankingView struct {
 }
 
 type candidateBuildView struct {
+	AssumedInputs           []datafile.Assumption
 	Rank                    int
 	Status                  fit.Status
 	StatusClass             string
@@ -445,6 +448,7 @@ func buildBikeView(
 	}, "", "")
 	v.PageTitle = v.BikeName + " — bikegeo"
 	v.HasBuild = true
+	v.AssumedInputs = res.AssumedInputs
 	v.PostInsertionWarning = postInsertionWarning(bike.Bounds.SeatpostInsertion)
 	v.SaddleRailWarning = saddleRailWarning(bike.Bounds.SaddleRailOffset)
 	v.DefaultsURL = query.DefaultBike().WithView(string(diagram.View)).URL()
