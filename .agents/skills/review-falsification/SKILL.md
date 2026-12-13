@@ -5,7 +5,7 @@ description: Perform an adversarial falsification review of code changes—activ
 
 # Adversarial Falsification Review
 
-This skill is **additive**: do not narrow your review to the lenses below or omit any avenue of falsification you would normally pursue. Perform a thorough adversarial falsification review of the change using your full judgment—actively trying to disprove the code's assumptions, contracts, and invariants rather than accepting guards or branches because their intent looks clear. Do not excuse live defects because future work may refactor the code.
+This skill is **additive**: do not narrow your review to the lenses below or omit any avenue of falsification you would normally pursue (except avenues excluded by this skill or project rules). Perform a thorough adversarial falsification review of the change using your full judgment—actively trying to disprove the code's assumptions, contracts, and invariants rather than accepting guards or branches because their intent looks clear. Do not excuse live defects because future work may refactor the code.
 
 Review the target the user specifies; if unspecified, review all changes relative to the base branch—committed, staged, unstaged, and untracked—or `HEAD` when there are none, and state what you reviewed. When reviewing changes authored in the current conversation (or when asked for an independent pass), delegate to a subagent without conversation history, passing the target, user constraints, and path to this skill; if this session is already fresh, review inline. Do not modify or stage tracked files, and leave no untracked or temporary files behind when finished; report findings only unless the user asks you to apply fixes.
 
@@ -13,7 +13,7 @@ Beyond your normal codebase exploration, inspect project rule or specification d
 
 ## Additional lenses
 
-- **Realistic boundary & degenerate cases:** probe domain boundary states (zeros, stops, ties, empty intersections, incompatible combinations) and plausible malformed or typoed inputs rather than synthetic floating-point extremes (near-`MaxFloat64` overflows or sub-ULP rounding slivers far outside real-world scale).
+- **Realistic boundary & degenerate cases:** probe domain boundary states (zeros, stops, ties, empty intersections, collinear/parallel or tangent geometry, incompatible combinations) and plausible malformed or typoed external inputs. Never probe or report synthetic floating-point pathologies: `MaxFloat64`, subnormals, or astronomical finite magnitudes far outside real-world domain scale (even when validation checks only finiteness and sign); `-0.0` sign bits; `Nextafter` or sub-ULP rounding drift far below domain precision; or `NaN`/`±Inf` injected past input boundaries into internal helpers or struct literals.
 - **Relational & metamorphic invariants:** test laws that must hold across related inputs or inverse operations, where single-input checks look fine.
 - **Cross-stage assumption mismatches:** check handoffs where a producer's precision, normalization, clamping, or cardinality bounds disagree with what a downstream consumer assumes.
 - **Removed guards & caller contracts:** verify that deleted or rewritten checks still preserve caller preconditions, error attribution, and invariants.
@@ -22,7 +22,7 @@ Beyond your normal codebase exploration, inspect project rule or specification d
 
 ## Verify before reporting
 
-Verify each hypothesis against the codebase, upstream validation, and existing tests, dropping disproved candidates and synthetic floating-point pathologies outside realistic domain scale. Classify each surviving finding:
+Verify each hypothesis against the codebase, upstream validation, and existing tests, dropping disproved candidates and any synthetic floating-point pathology excluded above or by project rules. Classify each surviving finding:
 
 - **Confirmed:** reproduced against the real code or proved by an exact trace through reachable inputs.
 - **Plausible:** trace holds up to an external condition you could not exercise locally; name that condition.

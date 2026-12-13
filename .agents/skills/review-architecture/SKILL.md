@@ -5,7 +5,7 @@ description: Review code changes for architectural boundaries, module layering, 
 
 # Architectural & Seam Review
 
-This skill is **additive**: do not narrow your review to the checks below or omit architectural issues you would normally catch. Perform a thorough architectural review of the change using your full judgment across the system—module boundaries, cohesion and coupling, state ownership, concurrency and lifecycle, scaling, trust/I/O boundaries, and testability.
+This skill is **additive**: do not narrow your review to the checks below or omit architectural issues you would normally catch (except avenues excluded by project rules). Perform a thorough architectural review of the change using your full judgment across the system—module boundaries, cohesion and coupling, state ownership, concurrency and lifecycle, scaling, trust/I/O boundaries, and testability.
 
 Review the target the user specifies; if unspecified, review all changes relative to the base branch—committed, staged, unstaged, and untracked—or `HEAD` when there are none, and state what you reviewed. When reviewing changes authored in the current conversation (or when asked for an independent pass), delegate to a subagent without conversation history, passing the target, user constraints, and path to this skill; if this session is already fresh, review inline. Do not modify or stage tracked files, and leave no untracked or temporary files behind when finished; report findings only unless the user asks you to apply fixes.
 
