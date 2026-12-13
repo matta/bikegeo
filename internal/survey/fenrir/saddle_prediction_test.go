@@ -40,7 +40,7 @@ func installedSaddleFixture(t *testing.T) (*survey.Report, *assembly.Frameset, a
 // leaves the seat tube top along the seat axis. The Drop Best's rail clamp sits
 // at the exposed length (357 mm total less 122.7 mm inserted) up the shaft and
 // 37.1 mm rearward of it, from its source record. The rails rise 6.5° toward
-// the front (HM38). A −8.5 mm rail offset puts the rail center 8.5 mm ahead of
+// the front (HM38). A +8.5 mm rail offset puts the rail center 8.5 mm ahead of
 // the clamp along the rails, and the SQlab 610's BRP sits 20 mm ahead of the
 // rail center and 37.25 mm above the rails, from its bench readings.
 func TestInstalledSaddleMatchesHandCalculation(t *testing.T) {

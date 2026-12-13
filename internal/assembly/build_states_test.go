@@ -92,8 +92,8 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		assertNear(t, landmark.name+" offset Y", offset.Y(), landmark.x*railSin+landmark.y*railCos, 1e-9)
 	}
 	sliding := pose.Along(rear.Planar2DoF().AxisB.Heading, 1)
-	assertNear(t, "BRP rail step X", sliding.X(), -railCos, 1e-9)
-	assertNear(t, "BRP rail step Y", sliding.Y(), -railSin, 1e-9)
+	assertNear(t, "BRP rail step X", sliding.X(), railCos, 1e-9)
+	assertNear(t, "BRP rail step Y", sliding.Y(), railSin, 1e-9)
 	if dyn.Bounds.StemSpacers.Field != bounds.InputStemSpacers || dyn.Bounds.StemSpacers.Value != 20.0 {
 		t.Errorf("StemSpacers bound = %+v", dyn.Bounds.StemSpacers)
 	}

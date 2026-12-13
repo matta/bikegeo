@@ -413,15 +413,16 @@ func postInsertionWarning(insertion bounds.BoundStatus) string {
 }
 
 // saddleRailWarning reports the remaining slide toward each nearby stop.
-// Positive rail offset moves the saddle rearward, so the maximum is the rearward stop.
+// Positive rail offset moves the saddle forward, so the minimum is the rearward stop
+// and the maximum is the forward stop.
 func saddleRailWarning(rail bounds.BoundStatus) string {
 	const warningMarginMm = 5
 	var margins []string
 	if rail.AtMin(warningMarginMm) {
-		margins = append(margins, fmt.Sprintf("%.1f mm to forward stop", cleanZero(rail.Value-rail.Min, 0.05)))
+		margins = append(margins, fmt.Sprintf("%.1f mm to rearward stop", cleanZero(rail.Value-rail.Min, 0.05)))
 	}
 	if rail.AtMax(warningMarginMm) {
-		margins = append(margins, fmt.Sprintf("%.1f mm to rearward stop", cleanZero(rail.Max-rail.Value, 0.05)))
+		margins = append(margins, fmt.Sprintf("%.1f mm to forward stop", cleanZero(rail.Max-rail.Value, 0.05)))
 	}
 	if len(margins) == 0 {
 		return ""

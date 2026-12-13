@@ -412,7 +412,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	exactGrip := probeBuild.DynamicHandlebar().HandGrip.Origin()
 
 	// High BRP target above min insertion (100 mm) produces a nonzero |ΔY| miss.
-	minInsSeated, _ := fx.rear.Clamp(100, -15)
+	minInsSeated, _ := fx.rear.Clamp(100, 15)
 	topCornerBRP := minInsSeated.DynamicSaddle().BRP.Origin()
 
 	reachedExact := evalAt(reachableBRP, 10, 70, 0, exactGrip, -1)

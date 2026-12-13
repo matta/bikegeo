@@ -109,7 +109,7 @@ func TestApplyFittingFitReportBRPLimitedByRailOffset(t *testing.T) {
 	if want := []bounds.InputField{bounds.InputSaddleRailOffset}; !reflect.DeepEqual(fit.LimitedBy, want) {
 		t.Fatalf("LimitedBy = %v, want %v", fit.LimitedBy, want)
 	}
-	assertNear(t, "rail offset", rail, 15, 0)
+	assertNear(t, "rail offset", rail, -15, 0)
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 197.387571, 1e-6)
 	assertNear(t, "extension", ext, fenrirPostTotalMm-197.387571, 1e-6)
 	miss := fit.BrpMiss()
@@ -126,7 +126,7 @@ func TestApplyFittingFitReportBRPLimitedByRailOffset(t *testing.T) {
 	if want := []bounds.InputField{bounds.InputSaddleRailOffset}; !reflect.DeepEqual(fit27.LimitedBy, want) {
 		t.Fatalf("setback LimitedBy = %v, want %v", fit27.LimitedBy, want)
 	}
-	assertNear(t, "setback rail offset", rail27, 15, 0)
+	assertNear(t, "setback rail offset", rail27, -15, 0)
 	assertNear(t, "setback insertion", fit27.Placement.Settings.PostInsertMm, 190.006853, 1e-6)
 	miss27 := fit27.BrpMiss()
 	assertNear(t, "setback miss.Y", miss27.Y(), 0, 1e-9)
@@ -158,7 +158,7 @@ func TestApplyFittingBothLimitsInOrder(t *testing.T) {
 	base := fenrirFittingSetup()
 	baseBRP := brpOf(t, base)
 	seat := 105.289 * math.Pi / 180
-	// 200 mm up the seat axis plus 50 mm of rail offset (level rails: BRP moves -X).
+	// 200 mm up the seat axis plus -50 mm of rail offset (level rails: 50 mm rearward, BRP moves -X).
 	target := dynPt(baseBRP.X()+200*math.Cos(seat)-50, baseBRP.Y()+200*math.Sin(seat))
 	fit := mustFit(t, base, target)
 	want := []bounds.InputField{bounds.InputSeatpostInsertion, bounds.InputSaddleRailOffset}
@@ -167,7 +167,7 @@ func TestApplyFittingBothLimitsInOrder(t *testing.T) {
 	}
 	ext, rail := fittedValues(fit)
 	assertNear(t, "extension", ext, 300, 0)
-	assertNear(t, "rail offset", rail, 15, 0)
+	assertNear(t, "rail offset", rail, -15, 0)
 }
 
 func TestApplyFittingErrors(t *testing.T) {
@@ -245,8 +245,8 @@ func TestApplyFittingIsMinimalOverGrid(t *testing.T) {
 }
 
 func TestApplyFittingPreservesExactHeightAtRailLimit(t *testing.T) {
-	// At 200 mm insertion and +15 mm rail offset, BRP is (-164.942919, 710.580028).
-	// A target 10.3 mm behind that rail stop at the same Y clamps at +15 mm rail
+	// At 200 mm insertion and -15 mm rail offset, BRP is (-164.942919, 710.580028).
+	// A target 10.3 mm behind that rail stop at the same Y clamps at -15 mm rail
 	// offset and preserves exact BRP height (200 mm insertion, miss.Y == 0).
 	fit := mustFit(t, fenrirFittingSetup(), railLimitBRP)
 	want := []bounds.InputField{bounds.InputSaddleRailOffset}
@@ -254,7 +254,7 @@ func TestApplyFittingPreservesExactHeightAtRailLimit(t *testing.T) {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want limited by %v", fit.Outcome, fit.LimitedBy, want)
 	}
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 200, 1e-5)
-	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, 15, 0)
+	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, -15, 0)
 	miss := fit.BrpMiss()
 	assertNear(t, "miss.X", miss.X(), -10.3, 1e-5)
 	assertNear(t, "miss.Y", miss.Y(), 0, 1e-9)
@@ -271,7 +271,7 @@ func TestApplyFittingPitchedRailsInsertionBound(t *testing.T) {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want limited by %v", fit.Outcome, fit.LimitedBy, want)
 	}
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 100, 0)
-	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, -15, 0)
+	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, 15, 0)
 	miss := fit.BrpMiss()
 	assertNear(t, "miss.X", miss.X(), -14.942920, 1e-5)
 	assertNear(t, "miss.Y", miss.Y(), 8.692664, 1e-5)
@@ -331,7 +331,7 @@ func TestApplyFittingReferencePosts(t *testing.T) {
 		fit := mustFit(t, setup, fitReportBRP)
 		got := fit.Placement.Settings
 		assertNear(t, tc.name+" insertion", got.PostInsertMm, tc.insertion, 1e-6)
-		assertNear(t, tc.name+" rail offset", got.RailOffsetMm, 15, 1e-9)
+		assertNear(t, tc.name+" rail offset", got.RailOffsetMm, -15, 1e-9)
 		assertNear(t, tc.name+" setback", fit.Placement.Seatpost.ShaftTop.Origin().DistanceTo(fit.Placement.Seatpost.RailPivot.Origin()), tc.setback, 1e-9)
 		assertNear(t, tc.name+" miss", brpMissMm(fit), tc.miss, 1e-6)
 		miss := fit.BrpMiss()
@@ -347,7 +347,7 @@ func TestApplyFitting25mmPostReachesForwardTarget(t *testing.T) {
 		t.Fatalf("Outcome = %v, LimitedBy = %v, want reached", fit.Outcome, fit.LimitedBy)
 	}
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 190.553573, 1e-6)
-	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, 12.450978, 1e-6)
+	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, -12.450978, 1e-6)
 }
 
 func TestApplyFittingRedshiftForwardLimit(t *testing.T) {
@@ -355,7 +355,7 @@ func TestApplyFittingRedshiftForwardLimit(t *testing.T) {
 	setup.Seatpost = testSeatpostSetup{Spec: redshiftPostSpec(), InsertionMm: 150}
 	target := dynPt(-150, 758.1)
 	fit := mustFit(t, setup, target)
-	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, -15, 1e-9)
+	assertNear(t, "rail offset", fit.Placement.Settings.RailOffsetMm, 15, 1e-9)
 	assertNear(t, "insertion", fit.Placement.Settings.PostInsertMm, 100, 1e-9)
 	want := []bounds.InputField{bounds.InputSeatpostInsertion, bounds.InputSaddleRailOffset}
 	if !reflect.DeepEqual(fit.LimitedBy, want) {

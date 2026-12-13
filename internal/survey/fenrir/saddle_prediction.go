@@ -27,8 +27,8 @@ const (
 	installedClampTopMarkMm       = 126.0
 	installedClampAboveTubeTopMm  = 3.3
 	installedPostInsertionMm      = installedClampTopMarkMm - installedClampAboveTubeTopMm
-	installedSaddleRailOffsetMm   = -8.5 // HM56: slammed forward, the model's limit for a 43 mm clamp on 60 mm of rail
-	installedStaticRailPitchDeg   = 6.5  // HM38: Klein spot check, rails rising toward the front
+	installedSaddleRailOffsetMm   = 8.5 // HM56: slammed forward, +8.5 mm forward limit for a 43 mm clamp on 60 mm of rail
+	installedStaticRailPitchDeg   = 6.5 // HM38: Klein spot check, rails rising toward the front
 	installedStaticRailPitchSigma = 0.8
 )
 
@@ -165,7 +165,7 @@ func predictInstalledSaddle(rep *survey.Report, fs *assembly.Frameset, transfer 
 		return nil, err
 	}
 	rail := nominal
-	rail.railOffsetMm += railPositionSigmaMm
+	rail.railOffsetMm -= railPositionSigmaMm
 	railPlaced, err := placeInstalledSaddle(fs, transfer, post.Part, saddle, rail)
 	if err != nil {
 		return nil, err

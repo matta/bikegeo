@@ -781,7 +781,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 		"fork":        {"sid_d1_110_sag15"},
 		"post":        {"redshift_shockstop_pro"},
 		"post_insert": {FormatFloat(insBounds.Midpoint())},
-		"rail_offset": {FormatFloat(railBounds.Max())},
+		"rail_offset": {FormatFloat(railBounds.Min())},
 		"brp":         {"off"},
 		"grip":        {"off"},
 	})
@@ -803,7 +803,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 		"fork":        {"sid_d1_110_sag15"},
 		"post":        {"redshift_shockstop_pro"},
 		"post_insert": {FormatFloat(insBounds.Midpoint())},
-		"rail_offset": {FormatFloat(railBounds.Max())},
+		"rail_offset": {FormatFloat(railBounds.Min())},
 		"brp_x":       {fmt.Sprintf("%.15f", stopBRP.X()-tinyExceedMm)},
 		"brp_y":       {fmt.Sprintf("%.15f", stopBRP.Y())},
 		"grip_x":      {FormatFloat(stopGrip.X())},

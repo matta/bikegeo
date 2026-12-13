@@ -192,8 +192,8 @@ func brpFitNote(placement assembly.Placement, missX, missY float64, rearLimited 
 		return ""
 	}
 	const tol = 1e-4
-	railAtRear := placement.Bounds.SaddleRailOffset.AtMax(tol)
-	railAtFront := placement.Bounds.SaddleRailOffset.AtMin(tol)
+	railAtRear := placement.Bounds.SaddleRailOffset.AtMin(tol)
+	railAtFront := placement.Bounds.SaddleRailOffset.AtMax(tol)
 	postAtMaxExt := placement.Bounds.SeatpostInsertion.AtMin(tol)
 	postAtBottom := placement.Bounds.SeatpostInsertion.AtMax(tol)
 
@@ -219,18 +219,18 @@ func formatRailPosition(offsetMm, limitMm float64) string {
 		railIdealLimitMm = 5.0
 	)
 	if offsetMm >= limitMm-tol {
-		return "Max back"
+		return "Max fwd"
 	}
 	if offsetMm <= -limitMm+tol {
-		return "Max fwd"
+		return "Max back"
 	}
 	if math.Abs(offsetMm) <= railIdealLimitMm+tol {
 		return "Centered"
 	}
 	if offsetMm > 0 {
-		return "Shifted back"
+		return "Shifted fwd"
 	}
-	return "Shifted fwd"
+	return "Shifted back"
 }
 
 // handleCompare serves /compare using the frames compareFrames returns.

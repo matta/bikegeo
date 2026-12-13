@@ -214,7 +214,7 @@ func TestRankFullFixture(t *testing.T) {
 			t.Fatalf("rows %d and %d out of build order", i-1, i)
 		}
 	}
-	assertNear(t, "row 0 RailOffsetMm", ranking.Rows[0].Build.Placement().Settings.RailOffsetMm, 15, 1e-9)
+	assertNear(t, "row 0 RailOffsetMm", ranking.Rows[0].Build.Placement().Settings.RailOffsetMm, -15, 1e-9)
 	// Smaller fork rake (44 mm vs 51 mm) and Krampus L's shorter head tube / lower
 	// stack pitch the frame furthest rearward under the 534 mm Fox 34, minimizing
 	// rearward BRP X miss while keeping BRP Y exact.

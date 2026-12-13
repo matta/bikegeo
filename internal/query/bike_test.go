@@ -301,7 +301,7 @@ func TestBikeEvaluate(t *testing.T) {
 	if fset.PostInsertMm < insBound.Min || fset.PostInsertMm > insBound.Max {
 		t.Errorf("fit insertion = %v, outside [%v, %v]", fset.PostInsertMm, insBound.Min, insBound.Max)
 	}
-	if fset.RailOffsetMm != railBound.Max || fset.SpacersMm != r.Placement.Settings.SpacersMm || fset.StemLengthMm != r.Placement.Settings.StemLengthMm {
+	if fset.RailOffsetMm != railBound.Min || fset.SpacersMm != r.Placement.Settings.SpacersMm || fset.StemLengthMm != r.Placement.Settings.StemLengthMm {
 		t.Errorf("fit settings = rail %v spacers %v stem %v", fset.RailOffsetMm, fset.SpacersMm, fset.StemLengthMm)
 	}
 	if r.Builds == nil || r.Builds.Evaluated == 0 || len(r.Builds.Builds) != 5 {

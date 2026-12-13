@@ -611,7 +611,7 @@ func OpenRailClamp(clamp RailClampPort, saddle Saddle) (*RailClampDoF, error) {
 	if err != nil {
 		return nil, err
 	}
-	allowed, err := bounds.NewBoundedRange(-limit, limit, "saddle rail forward limit", "saddle rail rearward limit")
+	allowed, err := bounds.NewBoundedRange(-limit, limit, "saddle rail rearward limit", "saddle rail forward limit")
 	if err != nil {
 		return nil, err
 	}
@@ -619,7 +619,7 @@ func OpenRailClamp(clamp RailClampPort, saddle Saddle) (*RailClampDoF, error) {
 		bounds.InputSaddleRailOffset,
 		allowed,
 		railClampMint.Origin(),
-		railClampMint.Vector(-1, 0),
+		railClampMint.Vector(1, 0),
 		0,
 		saddleMint,
 	)
@@ -655,7 +655,7 @@ func (d *RailClampDoF) RailClampInCradle(railTurnFromCradle pose.Deg) (pose.Tran
 }
 
 // RailSlideJoint returns the 1-DoF translational SlideJoint sliding SaddleLocal
-// in RailClampLocal (unit vector (-1, 0) per +1 mm of rearward rail offset over
+// in RailClampLocal (unit vector (1, 0) per +1 mm of forward rail offset over
 // [−limit, +limit]). The physical head-clamp angle railTurnFromCradle is
 // validated to be finite (panicking if non-finite) and orients RailClampLocal
 // in SeatpostCradle via RailClampInCradle(railTurnFromCradle).
@@ -669,8 +669,8 @@ func (d *RailClampDoF) RailSlideJoint(railTurnFromCradle pose.Deg) bounds.SlideJ
 
 // Clamp locks the seatpost rail-clamp head at physical bolt angle
 // railTurnFromCradle (orienting RailClampLocal in SeatpostCradle) and clamps
-// the saddle rails at railOffsetMm (positive slides the saddle rearward,
-// placing RailCenter at (-railOffsetMm, 0) in RailClampLocal).
+// the saddle rails at railOffsetMm (positive slides the saddle forward toward
+// the nose, placing RailCenter at (+railOffsetMm, 0) in RailClampLocal).
 func (d *RailClampDoF) Clamp(railOffsetMm float64, railTurnFromCradle pose.Deg) (*ClampedRailHead, error) {
 	d.requireValid()
 	railClampInCradle, err := d.RailClampInCradle(railTurnFromCradle)

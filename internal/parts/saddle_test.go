@@ -40,11 +40,11 @@ func TestPlaceSeatpostAndSaddleWorkedExample60DegSTA(t *testing.T) {
 	assertNear(t, "RailPivot.Y", post.RailPivot.Origin().Y(), 50.0*sqrt3, 1e-9)
 	assertNear(t, "RailPivot.Heading", float64(post.RailPivot.HeadingDeg()), 120.0, 1e-9)
 
-	assertNear(t, "RailCenter.X", saddle.RailCenter.Origin().X(), -62.0, 1e-9)
+	assertNear(t, "RailCenter.X", saddle.RailCenter.Origin().X(), -38.0, 1e-9)
 	assertNear(t, "RailCenter.Y", saddle.RailCenter.Origin().Y(), 50.0*sqrt3, 1e-9)
-	assertNear(t, "BRP.X", saddle.BRP.Origin().X(), -30.0, 1e-9)
+	assertNear(t, "BRP.X", saddle.BRP.Origin().X(), -6.0, 1e-9)
 	assertNear(t, "BRP.Y", saddle.BRP.Origin().Y(), 50.0*sqrt3+45.0, 1e-9)
-	assertNear(t, "SitBones.X", saddle.SitBones.Origin().X(), -110.0, 1e-9)
+	assertNear(t, "SitBones.X", saddle.SitBones.Origin().X(), -86.0, 1e-9)
 	assertNear(t, "SitBones.Y", saddle.SitBones.Origin().Y(), 50.0*sqrt3+55.0, 1e-9)
 
 	for _, lm := range []struct {
@@ -103,16 +103,16 @@ func TestPlaceSeatpostSetbackAndSaddleRailOffsetSigns(t *testing.T) {
 		t.Fatalf("PlaceSaddle +15 offset: %v", err)
 	}
 	assertNear(t, "RailPivot fixed X", moreOffsetSaddle.RailPivot.Origin().X(), baseSaddle.RailPivot.Origin().X(), 1e-12)
-	assertNear(t, "RailCenter shifted -10", moreOffsetSaddle.RailCenter.Origin().X()-baseSaddle.RailCenter.Origin().X(), -10.0, 1e-12)
-	assertNear(t, "BRP shifted -10", moreOffsetSaddle.BRP.Origin().X()-baseSaddle.BRP.Origin().X(), -10.0, 1e-12)
-	assertNear(t, "SitBones shifted -10", moreOffsetSaddle.SitBones.Origin().X()-baseSaddle.SitBones.Origin().X(), -10.0, 1e-12)
+	assertNear(t, "RailCenter shifted +10", moreOffsetSaddle.RailCenter.Origin().X()-baseSaddle.RailCenter.Origin().X(), 10.0, 1e-12)
+	assertNear(t, "BRP shifted +10", moreOffsetSaddle.BRP.Origin().X()-baseSaddle.BRP.Origin().X(), 10.0, 1e-12)
+	assertNear(t, "SitBones shifted +10", moreOffsetSaddle.SitBones.Origin().X()-baseSaddle.SitBones.Origin().X(), 10.0, 1e-12)
 
 	negOffsetSaddle, err := placeSaddle(basePost.RailPivot, 30.0, sqlab610Dims(), -15.0, 0.0)
 	if err != nil {
 		t.Fatalf("PlaceSaddle -15 offset: %v", err)
 	}
-	assertNear(t, "RailCenter shifted +20", negOffsetSaddle.RailCenter.Origin().X()-baseSaddle.RailCenter.Origin().X(), 20.0, 1e-12)
-	assertNear(t, "BRP shifted +20", negOffsetSaddle.BRP.Origin().X()-baseSaddle.BRP.Origin().X(), 20.0, 1e-12)
+	assertNear(t, "RailCenter shifted -20", negOffsetSaddle.RailCenter.Origin().X()-baseSaddle.RailCenter.Origin().X(), -20.0, 1e-12)
+	assertNear(t, "BRP shifted -20", negOffsetSaddle.BRP.Origin().X()-baseSaddle.BRP.Origin().X(), -20.0, 1e-12)
 }
 
 func TestPlaceSaddleWorldRelativePitch(t *testing.T) {
@@ -345,12 +345,18 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 	allowed := dof.AllowedRailOffset()
 	assertNear(t, "allowed min", allowed.Min(), -15.0, 1e-12)
 	assertNear(t, "allowed max", allowed.Max(), 15.0, 1e-12)
+	if allowed.MinSource() != "saddle rail rearward limit" {
+		t.Errorf("allowed MinSource = %q, want %q", allowed.MinSource(), "saddle rail rearward limit")
+	}
+	if allowed.MaxSource() != "saddle rail forward limit" {
+		t.Errorf("allowed MaxSource = %q, want %q", allowed.MaxSource(), "saddle rail forward limit")
+	}
 
 	joint := dof.RailSlideJoint(-100)
 	if joint.Field() != bounds.InputSaddleRailOffset ||
 		joint.ParentSystem() != parts.RailClampLocal ||
 		joint.ChildSystem() != parts.SaddleLocal ||
-		joint.StepPerMm().X() != -1 || joint.StepPerMm().Y() != 0 {
+		joint.StepPerMm().X() != 1 || joint.StepPerMm().Y() != 0 {
 		t.Errorf("unexpected RailSlideJoint: %+v", joint)
 	}
 	assertPanics(t, "RailSlideJoint NaN turn", func() {
@@ -416,7 +422,7 @@ func TestOpenRailClampJointSketchesAndStaticVsDynamic(t *testing.T) {
 	assertNear(t, "static BRP heading", float64(statSaddle.BRP.HeadingDeg()), 6.5, 1e-12)
 
 	// Projecting ClampSketch through RailClampInTarget stays centered on RailPivot,
-	// while projecting Saddle.LocalSketch through SaddleInTarget slides rearward by 10 mm along +5° rails.
+	// while projecting Saddle.LocalSketch through SaddleInTarget slides forward by 10 mm along +5° rails.
 	clampPoseInWorld := dynSaddle.RailClampInTarget.ApplyPose(clampSketch.Spans[0].Axis)
 	railPoseInWorld := dynSaddle.SaddleInTarget.ApplyPose(saddle.LocalSketch().Spans[0].Axis)
 	assertNear(t, "clamp jaw center == RailPivot", clampPoseInWorld.Origin().DistanceTo(dynSaddle.RailPivot.Origin()), 0, 1e-12)

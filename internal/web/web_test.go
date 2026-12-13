@@ -1852,15 +1852,15 @@ func TestBikeWorkbenchFitsFitReportBrpAtRailLimit(t *testing.T) {
 	if got := metric("fit-saddle-outcome"); got != "limited by saddle rail offset" {
 		t.Errorf("fit-saddle-outcome = %q", got)
 	}
-	if got := metric("fit-rail-offset"); got != "10.0 mm" {
-		t.Errorf("fit-rail-offset = %q, want 10.0 mm", got)
+	if got := metric("fit-rail-offset"); got != "-10.0 mm" {
+		t.Errorf("fit-rail-offset = %q, want -10.0 mm", got)
 	}
 	if got := metric("fit-insertion"); got != "189.2 mm" {
 		t.Errorf("fit-insertion = %q, want 189.2 mm", got)
 	}
 	q := hrefQuery(t, doc, "a#apply-fitting")
-	if got := q.Get("rail_offset"); got != "10" {
-		t.Errorf("apply rail_offset = %q, want 10", got)
+	if got := q.Get("rail_offset"); got != "-10" {
+		t.Errorf("apply rail_offset = %q, want -10", got)
 	}
 	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
 		t.Errorf("apply post_insert = %q (%v), want ≈189.159869", q.Get("post_insert"), err)
@@ -2071,7 +2071,7 @@ func TestBikeWorkbenchBothFitTargets(t *testing.T) {
 	}
 	q := hrefQuery(t, doc, "a#apply-fitting")
 	// Applying the saddle fit updates post_insert and rail_offset while preserving the submitted stem and spacers.
-	if q.Get("rail_offset") != "10" || q.Get("spacers") != "13" || q.Get("stem_length") != "65" || q.Get("stem_angle") != "-11" {
+	if q.Get("rail_offset") != "-10" || q.Get("spacers") != "13" || q.Get("stem_length") != "65" || q.Get("stem_angle") != "-11" {
 		t.Errorf("apply link values: %v", q)
 	}
 	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
@@ -2233,7 +2233,7 @@ func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 	}
 	q := hrefQuery(t, doc, `tr[data-build-rank="1"] a[data-build-apply]`)
 	for k, want := range map[string]string{
-		"rail_offset": "10", "stem_angle": "-30", "stem_length": "120", "spacers": "0",
+		"rail_offset": "-10", "stem_angle": "-30", "stem_length": "120", "spacers": "0",
 		"brp_x": "-219", "brp_y": "713.1", "grip_x": "481", "grip_y": "726",
 	} {
 		if got := q.Get(k); got != want {
@@ -2561,7 +2561,7 @@ func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
 		t.Errorf("row 1 BRP miss = %q, want %q", got, wantMiss)
 	}
 	q := hrefQuery(t, doc, firstBuildApply)
-	for key, value := range map[string]string{"fork": best.ForkID, "rail_offset": "10"} {
+	for key, value := range map[string]string{"fork": best.ForkID, "rail_offset": "-10"} {
 		if got := q.Get(key); got != value {
 			t.Errorf("row 1 Apply %s = %q, want %q", key, got, value)
 		}
@@ -3568,13 +3568,13 @@ func TestBikeSelectedSaddleRailWarning(t *testing.T) {
 	for _, tc := range []struct {
 		offset, want string
 	}{
-		{"-10", "0.0 mm to forward stop"},
-		{"-5", "5.0 mm to forward stop"},
+		{"-10", "0.0 mm to rearward stop"},
+		{"-5", "5.0 mm to rearward stop"},
 		{"-4.9", ""},
 		{"4.9", ""},
-		{"5", "5.0 mm to rearward stop"},
-		{"7", "3.0 mm to rearward stop"},
-		{"10", "0.0 mm to rearward stop"},
+		{"5", "5.0 mm to forward stop"},
+		{"7", "3.0 mm to forward stop"},
+		{"10", "0.0 mm to forward stop"},
 	} {
 		t.Run(tc.offset, func(t *testing.T) {
 			doc := loadBikeDoc(t, "/bike?post=setback_0&brp=off&grip=off&rail_offset="+tc.offset)
@@ -3822,8 +3822,12 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 		t.Errorf("postInsertionWarning max = %q, want 0.0 mm without -0.0", got)
 	}
 	railStatus := bounds.BoundStatus{Field: bounds.InputSaddleRailOffset, Min: -15, Max: 15, Value: 15.01}
-	if got := saddleRailWarning(railStatus); !strings.Contains(got, "0.0 mm to rearward stop") || strings.Contains(got, "-0.0") {
+	if got := saddleRailWarning(railStatus); !strings.Contains(got, "0.0 mm to forward stop") || strings.Contains(got, "-0.0") {
 		t.Errorf("saddleRailWarning max = %q, want 0.0 mm without -0.0", got)
+	}
+	railStatus.Value = -15.01
+	if got := saddleRailWarning(railStatus); !strings.Contains(got, "0.0 mm to rearward stop") || strings.Contains(got, "-0.0") {
+		t.Errorf("saddleRailWarning min = %q, want 0.0 mm without -0.0", got)
 	}
 
 	negZeroDisplayRe := regexp.MustCompile(`-(0\.0+([^0-9]|$)|0(°| mm|%))`)

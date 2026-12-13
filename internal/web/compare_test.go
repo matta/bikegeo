@@ -663,12 +663,12 @@ func TestBrpFitNote(t *testing.T) {
 	}{
 		{"on target", 0, 165, 0, 0, false, ""},
 		{"sub-threshold noise when not limited", 15, 165, -0.02, 0.01, false, ""},
-		{"sub-threshold miss when rear limited", 15, 165, -0.03, 0, true, "rail maxed back"},
-		{"rail maxed back", 15, 165, -5.3, 0, true, "rail maxed back"},
-		{"rail maxed fwd", -15, 165, 5.3, 0, true, "rail maxed fwd"},
+		{"sub-threshold miss when rear limited", -15, 165, -0.03, 0, true, "rail maxed back"},
+		{"rail maxed back", -15, 165, -5.3, 0, true, "rail maxed back"},
+		{"rail maxed fwd", 15, 165, 5.3, 0, true, "rail maxed fwd"},
 		{"post maxed out", 3, 100, 0, 6.0, true, "post maxed out"},
 		{"post bottomed out", 3, 250, 0, -4.0, true, "post bottomed out"},
-		{"rail and post combined", 15, 100, -4.0, 6.0, true, "rail maxed back, post maxed out"},
+		{"rail and post combined", -15, 100, -4.0, 6.0, true, "rail maxed back, post maxed out"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			placement := assembly.Placement{
@@ -687,9 +687,9 @@ func TestBrpFitNote(t *testing.T) {
 
 func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 	spec := frameSpec{"otso-fenrir-stainless", "L", "lithic_carbon_mountain-495x44"}
-	// Place the saddle at its rearward rail stop (+10 mm on setback_0) and set the
+	// Place the saddle at its rearward rail stop (-10 mm on setback_0) and set the
 	// BRP target 0.03 mm further rearward at the exact same height.
-	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&post=setback_0&post_insert=180&rail_offset=10&rail_pitch=5"))
+	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&post=setback_0&post_insert=180&rail_offset=-10&rail_pitch=5"))
 	stopBrp := atStop.Saddle.BRP.Origin()
 	targetQuery := fmt.Sprintf("post=setback_0&brp_x=%.6f&brp_y=%.6f", stopBrp.X()-0.03, stopBrp.Y())
 
@@ -766,12 +766,12 @@ func TestFormatRailPosition(t *testing.T) {
 		{0, 15, "Centered"},
 		{5.0, 15, "Centered"},
 		{-5.0, 15, "Centered"},
-		{5.1, 15, "Shifted back"},
-		{14.9, 15, "Shifted back"},
-		{-5.1, 15, "Shifted fwd"},
-		{-14.9, 15, "Shifted fwd"},
-		{15.0, 15, "Max back"},
-		{-15.0, 15, "Max fwd"},
+		{5.1, 15, "Shifted fwd"},
+		{14.9, 15, "Shifted fwd"},
+		{-5.1, 15, "Shifted back"},
+		{-14.9, 15, "Shifted back"},
+		{15.0, 15, "Max fwd"},
+		{-15.0, 15, "Max back"},
 	} {
 		if got := formatRailPosition(tc.offset, tc.limit); got != tc.want {
 			t.Errorf("formatRailPosition(%v, %v) = %q, want %q", tc.offset, tc.limit, got, tc.want)
@@ -824,7 +824,7 @@ func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 	spec := frameSpec{"otso-fenrir-stainless", "L", "enve_mountain_boost-490x44"}
 	const post = "post=setback_0"
 	bikeQuery := fmt.Sprintf("frame=%s&size=%s&fork=%s&%s&post_insert=180", spec.frame, spec.size, spec.fork, post)
-	placed := mustPlace(t, mustBike(t, bikeQuery+"&rail_offset=7&brp=off&grip=off"))
+	placed := mustPlace(t, mustBike(t, bikeQuery+"&rail_offset=-7&brp=off&grip=off"))
 	brp := placed.Saddle.BRP.Origin()
 	target := fmt.Sprintf("brp_x=%.10f&brp_y=%.10f", brp.X(), brp.Y())
 

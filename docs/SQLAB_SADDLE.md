@@ -67,7 +67,7 @@ Each value is the destination X minus the source X, in millimeters. Positive dis
 - **From SitBones:** to TIP +195, to R+30 +77, to W70 +67, to R0 +47, to R−30 +17, to SitBones 0, to TAIL −80
 - **From TAIL:** to TIP +275, to R+30 +157, to W70 +147, to R0 +127, to R−30 +97, to SitBones +80, to TAIL 0
 
-For a clamp centered at a given station along the rail, subtract that station's X from each landmark's X to get the longitudinal offset from the clamp. Positive `RailOffsetMm` puts the clamp ahead of R0 and moves the saddle body rearward on the bike. The usable offsets depend on the clamp footprint and the 60 mm marked span.
+For a clamp centered at a given station along the rail, subtract that station's X from each landmark's X to get the longitudinal offset from the clamp. Positive `rail_offset` slides the saddle forward (`+X`, toward the nose, moving BRP forward relative to the clamp and putting the clamp behind R0) and negative slides it rearward (`-X`). The usable offsets depend on the clamp footprint and the 60 mm marked span.
 
 ## 4. Level installation and fit provenance
 

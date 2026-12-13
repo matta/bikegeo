@@ -643,7 +643,7 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	atStopPath := fmt.Sprintf(
 		"frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp=off&grip=off",
 		query.FormatFloat(insBounds.Midpoint()),
-		query.FormatFloat(railBounds.Max()),
+		query.FormatFloat(railBounds.Min()),
 	)
 	stopPlacement := mustPlace(t, mustBike(t, atStopPath))
 	stopBRP := stopPlacement.Saddle.BRP.Origin()
@@ -653,7 +653,7 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	reqPath := fmt.Sprintf(
 		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip_x=%s&grip_y=%s",
 		query.FormatFloat(insBounds.Midpoint()),
-		query.FormatFloat(railBounds.Max()),
+		query.FormatFloat(railBounds.Min()),
 		stopBRP.X()-tinyExceedMm,
 		stopBRP.Y(),
 		query.FormatFloat(stopGrip.X()),
@@ -681,7 +681,7 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	brpOnlyPath := fmt.Sprintf(
 		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip=off",
 		query.FormatFloat(insBounds.Midpoint()),
-		query.FormatFloat(railBounds.Max()),
+		query.FormatFloat(railBounds.Min()),
 		stopBRP.X()-tinyExceedMm,
 		stopBRP.Y(),
 	)

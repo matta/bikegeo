@@ -25,8 +25,8 @@ const (
 	dropBestPost         = "redshift_shockstop_pro_drop_best"
 	stockPost            = "redshift_shockstop_pro"
 	installedInsertionMm = 122.7 // the "12" mark
-	dropBestForwardMm    = -8.5  // the Drop Best's 43 mm clamp at the forward rail mark, as surveyed
-	stockRearmostMm      = 8.0   // the stock 44 mm clamp at the rearward rail mark
+	dropBestForwardMm    = 8.5   // the Drop Best's 43 mm clamp at the forward rail mark, as surveyed
+	stockRearmostMm      = -8.0  // the stock 44 mm clamp at the rearward rail mark
 )
 
 // fenrirRear places a seatpost and the saddle on Matt's Fenrir as surveyed.
@@ -642,7 +642,7 @@ func question5Tests(t *testing.T) (anchor fitTest, tests []fitTest) {
 			measureMm:        measureMm,
 			static:           anchor.static.Add(pose.Along(modelStatic.Heading(), forwardMm)),
 			dynamic:          anchor.dynamic.Add(pose.Along(modelDynamic.Heading(), forwardMm)),
-			staticRailOffset: forwardLimitMm - forwardMm,
+			staticRailOffset: forwardLimitMm + forwardMm,
 		}
 	}
 	stockStatic, stockDynamic := place(stockPost, stockRearmostMm)
@@ -660,7 +660,7 @@ func question5Tests(t *testing.T) (anchor fitTest, tests []fitTest) {
 	// stays within the rail marks, clamping the saddle there moves BRP the
 	// same way.
 	for _, test := range tests[1:] {
-		if test.staticRailOffset < forwardLimitMm || test.measureMm == 445 {
+		if test.staticRailOffset > forwardLimitMm || test.measureMm == 445 {
 			continue
 		}
 		s, d := place(dropBestPost, test.staticRailOffset)
