@@ -20,7 +20,10 @@ const (
 	// MaxNormalizedRadius is the normalized radius on the boundary of a GripOval.
 	MaxNormalizedRadius = 1.0
 
-	ovalRadiusTol        = 1e-9 // dimensionless boundary tolerance on GripOval radius
+	// OvalRadiusTolerance is the dimensionless boundary round-off tolerance on a
+	// GripOval's normalized radius.
+	OvalRadiusTolerance = 1e-9
+
 	spacerTolMm          = 1e-9 // millimeter round-off slack on steerer spacer steps
 	minOvalSemiAxisMm    = 1e-6
 	maxSpacerLadderIndex = math.MaxInt32 // keeps ladder indices well inside int
@@ -132,7 +135,7 @@ func (o GripOval) NormalizedRadius(center, point pose.Point) float64 {
 // Contains reports whether point lies inside or on o's boundary around center
 // within round-off tolerance.
 func (o GripOval) Contains(center, point pose.Point) bool {
-	return o.NormalizedRadius(center, point) <= MaxNormalizedRadius+ovalRadiusTol
+	return o.NormalizedRadius(center, point) <= MaxNormalizedRadius+OvalRadiusTolerance
 }
 
 // Status classifies a placed build against the active fit goals.
@@ -328,14 +331,14 @@ func newBuild(
 		if len(rear.limitedBy) != 0 {
 			panic("fit: StatusReached build cannot carry rear limits")
 		}
-		if gripR > MaxNormalizedRadius+ovalRadiusTol {
+		if gripR > MaxNormalizedRadius+OvalRadiusTolerance {
 			panic(fmt.Sprintf("fit: StatusReached build has GripR %v > %v", gripR, MaxNormalizedRadius))
 		}
 	case StatusHandsOutOfRange:
 		if len(rear.limitedBy) != 0 {
 			panic("fit: StatusHandsOutOfRange build cannot carry rear limits")
 		}
-		if gripR <= MaxNormalizedRadius+ovalRadiusTol {
+		if gripR <= MaxNormalizedRadius+OvalRadiusTolerance {
 			panic(fmt.Sprintf("fit: StatusHandsOutOfRange build has GripR %v <= %v", gripR, MaxNormalizedRadius))
 		}
 	case StatusRearLimit:
@@ -493,7 +496,7 @@ func classifyStatus(rearLimited bool, gripR float64) Status {
 	if rearLimited {
 		return StatusRearLimit
 	}
-	if gripR <= MaxNormalizedRadius+ovalRadiusTol {
+	if gripR <= MaxNormalizedRadius+OvalRadiusTolerance {
 		return StatusReached
 	}
 	return StatusHandsOutOfRange

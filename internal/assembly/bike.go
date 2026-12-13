@@ -68,16 +68,17 @@ func (d *RearCockpitDoF) Planar2DoF() Planar2DoF {
 	}
 	postDyn := clampedPost.PlaceInWorld(d.dynFrameset.FrameToWorld)
 	railTurn := parts.RailTurnForWorldPitch(postDyn.CradleInWorld.HeadingInDst(), d.dynamicRailPitchDeg)
-	clampedHead, err := d.railClampDoF.Clamp(0, railTurn)
+	probeRail := d.railClampDoF.AllowedRailOffset().Midpoint()
+	clampedHead, err := d.railClampDoF.Clamp(probeRail, railTurn)
 	if err != nil {
-		panic(fmt.Sprintf("assembly: internal probe rail head Clamp failed: %v", err))
+		panic(fmt.Sprintf("assembly: internal probe rail head Clamp(%v) failed: %v", probeRail, err))
 	}
 	saddleDyn := clampedHead.Place(postDyn.CradleInWorld)
 
 	return Planar2DoF{
 		Origin: saddleDyn.BRP.Origin(),
 		AxisA:  ProjectSlideJoint(insJoint, probeIns, postDyn.CollarInWorld),
-		AxisB:  ProjectSlideJoint(d.railClampDoF.RailSlideJoint(railTurn), 0, saddleDyn.RailClampInTarget),
+		AxisB:  ProjectSlideJoint(d.railClampDoF.RailSlideJoint(railTurn), probeRail, saddleDyn.RailClampInTarget),
 	}
 }
 

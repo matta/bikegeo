@@ -77,7 +77,6 @@ No engineering slice is selected.
   - Parametric frame optimization: looping Layer 3 over Layer 1 parameters (such as sweeping seat tube angle on a custom frame sketch) waits until `Scenario` comparison is in daily use.
   - Expanded mechanical standards: bottom-bracket shell standards, axle spacing, brake mounts, tire clearance, steerer cut limits, and seatpost shims remain out of scope until catalog breadth requires them.
 - **Engineering (`v1` legacy):**
-  - The coverage target-fit check: each build's fork readout and handling equal `bikegeo bike`'s for its `bike_query`, and the target fit passes exactly when the first of `bikegeo bike`'s `builds.builds` reaches the target BRP exactly with its grip inside the oval. Until then, a question that recommends a build checks it in `bikegeo bike` itself.
   - Fit audit Stage 6 (end-to-end surface check on `/compare`, `/bike`, CLI JSON, and SVG diagrams).
   - Radial BB-to-saddle distance (`|BRP − BB|`) fitting when rails clamp.
   - Bent seat tube offsets (`revel-el-jefe`, `fairlight-holt-2`).

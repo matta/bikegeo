@@ -129,3 +129,68 @@ func TestRankedBuildsOmitStaticForkA2c(t *testing.T) {
 		}
 	}
 }
+
+// TestAllForkOptionsEvaluatesEachForkAtItsOwnSag checks that fork_options=all
+// evaluates mixed travel-class forks at each fork's own sag (15% vs 20% vs 0%)
+// when sag is unset, and continues to evaluate each offered fork at its own
+// sag even when &sag=25 overrides the selected fork.
+func TestAllForkOptionsEvaluatesEachForkAtItsOwnSag(t *testing.T) {
+	checkMixedSags := func(t *testing.T, raw string) {
+		t.Helper()
+		b := mustParseBike(t, raw)
+		r, err := b.Evaluate(50)
+		if err != nil {
+			t.Fatalf("Evaluate(%q): %v", raw, err)
+		}
+		if r.Builds == nil || len(r.Builds.Builds) == 0 {
+			t.Fatalf("Evaluate(%q): no ranked builds", raw)
+		}
+		wantA2cByFork := map[string]struct {
+			sagPct float64
+			a2cMm  float64
+		}{
+			"sid_d1_100_sag15":              {15, 489.5},
+			"sid_d1_110_sag15":              {15, 498.0},
+			"sid_d1_110_sag20":              {20, 492.5},
+			"lithic_carbon_mountain-495x44": {0, 495.0},
+		}
+		seen := make(map[string]bool)
+		allSeen := make(map[string]int)
+		for _, build := range r.Builds.Builds {
+			allSeen[build.ForkID]++
+			want, ok := wantA2cByFork[build.ForkID]
+			if !ok {
+				continue
+			}
+			seen[build.ForkID] = true
+			assertNear(t, build.ForkID+" sag", build.Placement().Settings.SagPct, want.sagPct, 1e-9)
+			assertNear(t, build.ForkID+" A2C", build.Placement().Frameset.EffectiveA2cMm, want.a2cMm, 0.05)
+		}
+		for forkID := range wantA2cByFork {
+			if !seen[forkID] {
+				t.Errorf("%s: fork %q missing from ranked builds (got forks %v)", raw, forkID, allSeen)
+			}
+		}
+	}
+
+	const base = fenrirFrameQuery + "post=setback_25&brp_x=-189&brp_y=713.1&grip_x=453.8&grip_y=748.0&fork=sid_d1_110_sag15"
+	checkMixedSags(t, base+"&fork_options=all")
+
+	// When &sag=25 is set, the selected fork uses 25% sag in Placement (and in
+	// fork_options=selected), while fork_options=all keeps each offered fork at
+	// its own sag so rigid forks and different travel classes stay valid.
+	selectedRes, err := mustParseBike(t, base+"&sag=25").Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNear(t, "selected fork sag override", selectedRes.Placement.Settings.SagPct, 25, 1e-9)
+	assertNear(t, "selected fork ranked build sag", selectedRes.Builds.Builds[0].Placement().Settings.SagPct, 25, 1e-9)
+	assertNear(t, "selected fork ranked build A2C", selectedRes.Builds.Builds[0].Placement().Frameset.EffectiveA2cMm, 514.5-0.25*110, 0.05)
+
+	allSagRes, err := mustParseBike(t, base+"&fork_options=all&sag=25").Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNear(t, "all-fork placement sag override", allSagRes.Placement.Settings.SagPct, 25, 1e-9)
+	checkMixedSags(t, base+"&fork_options=all&sag=25")
+}

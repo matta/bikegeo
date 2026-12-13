@@ -14,6 +14,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
 )
@@ -712,6 +713,129 @@ func TestRunCoverageOrdersByAnchorOverlap(t *testing.T) {
 			build.Overlap.Shared == previous.Overlap.Shared && build.FitCount > previous.FitCount {
 			t.Errorf("build %d (%d shared, %d fits) sorts after build %d (%d shared, %d fits)",
 				i, build.Overlap.Shared, build.FitCount, i-1, previous.Overlap.Shared, previous.FitCount)
+		}
+	}
+}
+
+func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
+	frames := func() []compare.Frame {
+		var out []compare.Frame
+		for _, f := range query.CatalogFrames() {
+			switch f.ID {
+			case "surly-krampus":
+				f.Sizes = slices.DeleteFunc(f.Sizes, func(sz compare.Size) bool {
+					return sz.Name != "S" && sz.Name != "XL"
+				})
+				f.Forks = slices.DeleteFunc(f.Forks, func(fk compare.Fork) bool {
+					return fk.ID != "fox34_120-534x44"
+				})
+				out = append(out, f)
+			case "otso-fenrir-stainless":
+				f.Sizes = slices.DeleteFunc(f.Sizes, func(sz compare.Size) bool {
+					return sz.Name != "M" && sz.Name != "L"
+				})
+				f.Forks = slices.DeleteFunc(f.Forks, func(fk compare.Fork) bool {
+					return fk.ID != coverageRigidFork && fk.ID != coverageSuspension
+				})
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+
+	const (
+		reachedQuery   = "post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
+		farHandsQuery  = "post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=650.0&grip_y=689.1"
+	)
+
+	type bikeParityOut struct {
+		Builds *struct {
+			Builds []struct {
+				Status    fit.Status `json:"status"`
+				Placement struct {
+					Settings struct {
+						SagPct float64 `json:"sag_pct"`
+					} `json:"settings"`
+					Frameset struct {
+						EffectiveA2cMm float64 `json:"effective_a2c_mm"`
+						ForkRakeMm     float64 `json:"fork_rake_mm"`
+					} `json:"frameset"`
+					Summary struct {
+						TrailMm         float64 `json:"trail_mm"`
+						LeveledBbDropMm float64 `json:"leveled_bb_drop_mm"`
+						RearCenterMm    float64 `json:"rear_center_mm"`
+						WheelbaseMm     float64 `json:"wheelbase_mm"`
+					} `json:"summary"`
+				} `json:"placement"`
+			} `json:"builds"`
+		} `json:"builds"`
+	}
+
+	seenStatus := make(map[fit.Status]bool)
+	for _, raw := range []string{reachedQuery, farHandsQuery} {
+		values, err := url.ParseQuery(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := query.ParseCoverage(values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed.Request.Frames = frames()
+		coreResult, err := compare.CompareCoverage(parsed.Request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nominalPassesByKey := make(map[compare.RowKey]bool, len(coreResult.Shortlist)+len(coreResult.Dominated))
+		for _, row := range slices.Concat(coreResult.Shortlist, coreResult.Dominated) {
+			nominalPassesByKey[row.Key()] = row.Directions.NominalCenterPasses
+		}
+
+		covOut := runCoverageWithFrames(t, raw, frames)
+		if len(covOut.Builds) == 0 {
+			t.Fatalf("%q: coverage returned no builds", raw)
+		}
+
+		for _, b := range covOut.Builds {
+			key := compare.RowKey{FrameID: b.FrameID, Size: b.Size, ForkID: b.ForkID}
+			nominalPasses, ok := nominalPassesByKey[key]
+			if !ok {
+				t.Fatalf("missing core row for %+v", key)
+			}
+
+			var stdout, stderr bytes.Buffer
+			if code := runWith(frames, []string{"bike", "?" + b.BikeQuery}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+				t.Fatalf("bike %q: exit %d, stderr %q", b.BikeQuery, code, stderr.String())
+			}
+			var bikeOut bikeParityOut
+			if err := json.Unmarshal(stdout.Bytes(), &bikeOut); err != nil {
+				t.Fatalf("decode bike JSON for %+v: %v", key, err)
+			}
+			if bikeOut.Builds == nil || len(bikeOut.Builds.Builds) == 0 {
+				t.Fatalf("bike %q returned no ranked builds", b.BikeQuery)
+			}
+			top := bikeOut.Builds.Builds[0]
+			seenStatus[top.Status] = true
+
+			assertNear(t, b.Size+"/"+b.ForkID+" sag", b.Fork.SagPct, top.Placement.Settings.SagPct, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" A2C", b.Fork.A2cMm, top.Placement.Frameset.EffectiveA2cMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" offset", b.Fork.OffsetMm, top.Placement.Frameset.ForkRakeMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" trail", b.Handling.TrailMm, top.Placement.Summary.TrailMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" BB drop", b.Handling.BbDropMm, top.Placement.Summary.LeveledBbDropMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" rear center", b.Handling.RearCenterMm, top.Placement.Summary.RearCenterMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" wheelbase", b.Handling.WheelbaseMm, top.Placement.Summary.WheelbaseMm, 1e-9)
+
+			wantPasses := len(bikeOut.Builds.Builds) > 0 && top.Status == fit.StatusReached
+			if nominalPasses != wantPasses {
+				t.Errorf("%s/%s/%s (%s): coverage nominal pass = %t, bike top status = %q (want %t)",
+					b.FrameID, b.Size, b.ForkID, raw, nominalPasses, top.Status, wantPasses)
+			}
+		}
+	}
+
+	for _, wantStatus := range []fit.Status{fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit} {
+		if !seenStatus[wantStatus] {
+			t.Errorf("parity fixture did not cover status %q (seen %v)", wantStatus, seenStatus)
 		}
 	}
 }

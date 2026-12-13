@@ -299,3 +299,72 @@ func TestSolvePlanar2DoFLongNearlyHorizontalEdge(t *testing.T) {
 		t.Fatalf("nearly horizontal edge: travel=%v, want target height at 50000 mm", travel)
 	}
 }
+
+func TestProjectSlideJointRangeExcludingZeroMidpointProbe(t *testing.T) {
+	collar, collarMint := pose.NewCoordinateSystem("test:collar_nonzero")
+	_, postMint := pose.NewCoordinateSystem("test:post_nonzero")
+	_, clampMint := pose.NewCoordinateSystem("test:clamp_nonzero")
+	_, saddleMint := pose.NewCoordinateSystem("test:saddle_nonzero")
+
+	insAllowed := mustRange(t, 100, 250)
+	railAllowed := mustRange(t, 20, 60)
+	insJoint := bounds.NewSlideJoint(
+		bounds.InputSeatpostInsertion,
+		insAllowed,
+		collarMint.Origin(),
+		collarMint.Vector(-1, 0),
+		0,
+		postMint,
+	)
+	railJoint := bounds.NewSlideJoint(
+		bounds.InputSaddleRailOffset,
+		railAllowed,
+		clampMint.Origin(),
+		clampMint.Vector(-1, 0),
+		0,
+		saddleMint,
+	)
+	_ = collar
+
+	collarToWorld := collarMint.UnsafeTransform(bounds.DynamicWorld, bounds.UnsafeDynamicPoint(-100, 400), 105)
+	clampToWorld := clampMint.UnsafeTransform(bounds.DynamicWorld, bounds.UnsafeDynamicPoint(-150, 700), 5)
+
+	probeIns := insAllowed.Midpoint()
+	probeRail := railAllowed.Midpoint()
+	axisA := assembly.ProjectSlideJoint(insJoint, probeIns, collarToWorld)
+	axisB := assembly.ProjectSlideJoint(railJoint, probeRail, clampToWorld)
+
+	assertNear(t, "AxisA.Probe", axisA.Probe, 175, 0)
+	assertNear(t, "AxisB.Probe", axisB.Probe, 40, 0)
+
+	// Origin at (probeIns, probeRail): base origin plus each axis's displacement
+	// from 0 to probeVal in DynamicWorld.
+	landmarkAt := func(ins, rail float64) pose.Point {
+		insPt := pose.Compose(insJoint.TransformAt(ins), collarToWorld).OriginInDst()
+		railVec := pose.Compose(railJoint.TransformAt(rail), clampToWorld).OriginInDst().Sub(dynPt(0, 0))
+		return insPt.Add(railVec)
+	}
+
+	sheet := assembly.Planar2DoF{
+		Origin: landmarkAt(probeIns, probeRail),
+		AxisA:  axisA,
+		AxisB:  axisB,
+	}
+
+	// Interior target whose parameters (125, 52) both lie outside 0.
+	target := landmarkAt(125, 52)
+	gotA, gotB, limited, ok := assembly.SolvePlanar2DoF(sheet, target)
+	if !ok || limited != nil {
+		t.Fatalf("interior SolvePlanar2DoF: ok=%v limited=%v, want ok=true limited=nil", ok, limited)
+	}
+	assertNear(t, "interior valA", gotA, 125, 1e-9)
+	assertNear(t, "interior valB", gotB, 52, 1e-9)
+
+	// Target past the lower rail bound (20 mm) clamps to valB = 20 while preserving height.
+	outside := landmarkAt(160, 5)
+	_, clampedB, limited, ok := assembly.SolvePlanar2DoF(sheet, outside)
+	if !ok || !slices.Equal(limited, []bounds.InputField{bounds.InputSaddleRailOffset}) {
+		t.Fatalf("outside SolvePlanar2DoF: ok=%v limited=%v, want rail offset limit", ok, limited)
+	}
+	assertNear(t, "clamped valB", clampedB, 20, 1e-9)
+}

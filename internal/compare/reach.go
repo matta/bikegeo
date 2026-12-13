@@ -27,9 +27,9 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// fitBoundTolMm is how far past a hardware bound or the fit oval's edge a fit
-// may sit and still pass, matching assembly's and fit's boundary tolerance so
-// coverage agrees with fitting at the boundary.
+// fitBoundTolMm is how far past a millimeter saddle travel bound a BRP target
+// may sit and still pass, matching assembly's boundary tolerance so coverage
+// agrees with fitting at the boundary.
 const fitBoundTolMm = 1e-9
 
 // CockpitSetup is the hardware fit coverage installs on every frameset: the
@@ -189,7 +189,7 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 	r.spacerPerMm = r.normalize(pose.Along(spacerHeading, 1))
 	r.spacerPerMmSquared = r.spacerPerMm.minor*r.spacerPerMm.minor + r.spacerPerMm.major*r.spacerPerMm.major
 	top := spacers.At(spacers.Count() - 1)
-	limit := fit.MaxNormalizedRadius + fitBoundTolMm
+	limit := fit.MaxNormalizedRadius + fit.OvalRadiusTolerance
 	r.envelopeMin = normalPoint{math.Inf(1), math.Inf(1)}
 	r.envelopeMax = normalPoint{math.Inf(-1), math.Inf(-1)}
 	for _, base := range bases {
@@ -258,7 +258,7 @@ func (r FramesetReach) reachingStem(target normalPoint, first int) int {
 		target.major >= r.envelopeMin.major && target.major <= r.envelopeMax.major) {
 		return -1
 	}
-	limit := fit.MaxNormalizedRadius + fitBoundTolMm
+	limit := fit.MaxNormalizedRadius + fit.OvalRadiusTolerance
 	limitSquared := limit * limit
 	count := len(r.stemBases)
 	for tried := range count {

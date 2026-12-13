@@ -424,3 +424,66 @@ func TestRearCockpitSheetRecoversForwardSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestRearCockpitPlanar2DoFProbesMidpointAndZeroPlay(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		railLengthMm      float64
+		railClampLengthMm float64
+		railPitchDeg      pose.Deg
+		setbackMm         float64
+	}{
+		{"standard play pitched rails", 60, 30, 5, 25},
+		{"zero-play rails", 30, 30, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setup := fenrirFittingSetup()
+			setup.Saddle.RailLengthMm = tc.railLengthMm
+			setup.Seatpost.Spec.RailClampLengthMm = tc.railClampLengthMm
+			setup.Saddle.RailPitchDeg = tc.railPitchDeg
+			setup.Seatpost.Spec.SetbackMm = tc.setbackMm
+
+			fs, post, saddle, _, _, err := setupToParts(setup)
+			if err != nil {
+				t.Fatalf("setupToParts: %v", err)
+			}
+			rear, err := assembly.OpenRearCockpit(fs, post, saddle, setup.Saddle.RailPitchDeg)
+			if err != nil {
+				t.Fatalf("OpenRearCockpit: %v", err)
+			}
+			sheet := rear.Planar2DoF()
+			wantMidRail := (sheet.AxisB.Range.Min() + sheet.AxisB.Range.Max()) / 2.0
+			assertNear(t, "AxisB.Probe", sheet.AxisB.Probe, wantMidRail, 0)
+
+			seatedProbe, err := rear.Clamp(sheet.AxisA.Probe, sheet.AxisB.Probe)
+			if err != nil {
+				t.Fatalf("rear.Clamp at probes: %v", err)
+			}
+			assertNear(t, "Planar2DoF Origin miss", seatedProbe.DynamicSaddle().BRP.Origin().DistanceTo(sheet.Origin), 0, 1e-12)
+
+			if tc.railLengthMm == tc.railClampLengthMm {
+				if sheet.AxisB.Range.Min() != 0 || sheet.AxisB.Range.Max() != 0 {
+					t.Fatalf("zero-play rail range = [%v, %v], want [0, 0]", sheet.AxisB.Range.Min(), sheet.AxisB.Range.Max())
+				}
+				// Along the insertion axis from the probe: reachable without limits.
+				onAxisTarget := sheet.Origin.Add(pose.Along(sheet.AxisA.Heading, -50))
+				seated, limited, err := rear.FitToBRP(onAxisTarget)
+				if err != nil || len(limited) != 0 {
+					t.Fatalf("zero-play on-axis FitToBRP: limited=%v err=%v", limited, err)
+				}
+				assertNear(t, "zero-play on-axis miss", seated.DynamicSaddle().BRP.Origin().DistanceTo(onAxisTarget), 0, 1e-9)
+
+				// Off-axis horizontally: rail offset clamps at 0.
+				offAxisTarget := onAxisTarget.Add(pose.Along(sheet.AxisB.Heading, 10))
+				seated, limited, err = rear.FitToBRP(offAxisTarget)
+				if err != nil {
+					t.Fatalf("zero-play off-axis FitToBRP: %v", err)
+				}
+				if !reflect.DeepEqual(limited, []bounds.InputField{bounds.InputSaddleRailOffset}) {
+					t.Fatalf("zero-play off-axis limited = %v, want [%s]", limited, bounds.InputSaddleRailOffset)
+				}
+				assertNear(t, "zero-play clamped rail", seated.RailHead().RailOffset().Value, 0, 0)
+			}
+		})
+	}
+}

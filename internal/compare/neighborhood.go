@@ -240,13 +240,16 @@ func (n FitNeighborhood) FitCount() int {
 }
 
 // polarCenter is a scenario's target fit as polar coordinates: the BB → BRP
-// and BRP → HandGrip directions and distances, in DynamicWorld.
+// and BRP → HandGrip directions and distances, in DynamicWorld, together with
+// the exact nominal target landmarks so zero offsets avoid trig round-trip drift.
 type polarCenter struct {
-	bb               pose.Point
-	saddleHeading    pose.Heading
-	saddleDistanceMm float64
-	handHeading      pose.Heading
-	handDistanceMm   float64
+	bb                pose.Point
+	nominalBrp        pose.Point
+	nominalHandOffset pose.Vector
+	saddleHeading     pose.Heading
+	saddleDistanceMm  float64
+	handHeading       pose.Heading
+	handDistanceMm    float64
 }
 
 // newPolarCenter returns target's polar coordinates, and an error when target
@@ -274,16 +277,21 @@ func newPolarCenter(target assembly.FitTarget, n FitNeighborhood) (polarCenter, 
 		return polarCenter{}, bounds.NewInputError(bounds.InputFitTargetGrip, "BRP to HandGrip distance %v mm collapses at the %v mm hand distance offset", handDistance, n.handDistances[0])
 	}
 	return polarCenter{
-		bb:               bb,
-		saddleHeading:    bb.AngleTo(brp),
-		saddleDistanceMm: saddleDistance,
-		handHeading:      brp.AngleTo(grip),
-		handDistanceMm:   handDistance,
+		bb:                bb,
+		nominalBrp:        brp,
+		nominalHandOffset: grip.Sub(brp),
+		saddleHeading:     bb.AngleTo(brp),
+		saddleDistanceMm:  saddleDistance,
+		handHeading:       brp.AngleTo(grip),
+		handDistanceMm:    handDistance,
 	}, nil
 }
 
 // brp returns the BRP moved by a saddle angle and distance offset.
 func (c polarCenter) brp(angleOffset pose.Deg, distanceOffsetMm float64) pose.Point {
+	if angleOffset == 0 && distanceOffsetMm == 0 {
+		return c.nominalBrp
+	}
 	return c.bb.Add(pose.Along(c.saddleHeading.Turn(angleOffset), c.saddleDistanceMm+distanceOffsetMm))
 }
 
@@ -294,6 +302,9 @@ func (c polarCenter) intersectBRPRegion(corners [4]pose.Point) (BRPReach, error)
 // handOffset returns the BRP → HandGrip displacement moved by a hand distance
 // and angle offset.
 func (c polarCenter) handOffset(distanceOffsetMm float64, angleOffset pose.Deg) pose.Vector {
+	if distanceOffsetMm == 0 && angleOffset == 0 {
+		return c.nominalHandOffset
+	}
 	return pose.Along(c.handHeading.Turn(angleOffset), c.handDistanceMm+distanceOffsetMm)
 }
 

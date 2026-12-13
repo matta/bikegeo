@@ -101,10 +101,10 @@ func newSubmittedFit(
 		if !isFinitePoint(enteredGrip) || !isFinitePoint(gripTarget) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
 			panic("fit: non-finite grip metrics in SubmittedFit")
 		}
-		if gripReached && gripR > MaxNormalizedRadius+ovalRadiusTol {
+		if gripReached && gripR > MaxNormalizedRadius+OvalRadiusTolerance {
 			panic(fmt.Sprintf("fit: reached grip has GripR %v > %v", gripR, MaxNormalizedRadius))
 		}
-		if !gripReached && gripR <= MaxNormalizedRadius+ovalRadiusTol {
+		if !gripReached && gripR <= MaxNormalizedRadius+OvalRadiusTolerance {
 			panic(fmt.Sprintf("fit: unreached grip has GripR %v <= %v", gripR, MaxNormalizedRadius))
 		}
 	}

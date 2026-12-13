@@ -43,6 +43,28 @@ func TestPolarCenterOffsets(t *testing.T) {
 	near("hand offset at −10 mm, −1°", v.X(), v.Y(), 490*math.Cos(rad), -490*math.Sin(rad))
 }
 
+func TestPolarCenterZeroOffsetPreservesExactNominalTarget(t *testing.T) {
+	// Non-axis-aligned coordinates where polar round-trip would introduce
+	// trigonometric drift.
+	brp := bounds.UnsafeDynamicPoint(-216.3, 722.4)
+	grip := bounds.UnsafeDynamicPoint(453.8, 743.0)
+	n, err := NewFitNeighborhood(DefaultNeighborhoodSpec(1, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	center, err := newPolarCenter(assembly.FitTarget{BRP: &brp, HandGrip: &grip}, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := center.brp(0, 0); got != brp {
+		t.Errorf("brp(0, 0) = %v, want exact %v", got, brp)
+	}
+	wantHand := grip.Sub(brp)
+	if got := center.handOffset(0, 0); got != wantHand {
+		t.Errorf("handOffset(0, 0) = %v, want exact %v", got, wantHand)
+	}
+}
+
 func TestPolarCenterRejectsCollapsedDistance(t *testing.T) {
 	brp, grip := bounds.UnsafeDynamicPoint(0, 700), bounds.UnsafeDynamicPoint(5, 700)
 	n, err := NewFitNeighborhood(DefaultNeighborhoodSpec(1, 10))
