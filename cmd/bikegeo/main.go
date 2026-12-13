@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/query"
@@ -207,6 +208,10 @@ func runServe(args []string, stdout, stderr *cliout.Writer) int {
 	if *port < 0 || *port > 65535 {
 		stderr.Printf("Error: invalid port %d\n", *port)
 		return 2
+	}
+	if err := catalog.Check(); err != nil {
+		stderr.Printf("Error: %v\n", err)
+		return 1
 	}
 
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))

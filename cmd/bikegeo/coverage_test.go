@@ -107,11 +107,17 @@ func TestRunCoverageJSONFields(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var wire struct {
-				Anchor json.RawMessage              `json:"anchor"`
-				Builds []map[string]json.RawMessage `json:"builds"`
+				Anchor        json.RawMessage              `json:"anchor"`
+				Builds        []map[string]json.RawMessage `json:"builds"`
+				AssumedInputs []struct {
+					Field string `json:"field"`
+				} `json:"assumed_inputs"`
 			}
 			if err := json.Unmarshal(coverageJSON(t, test.raw, coverageFrames), &wire); err != nil {
 				t.Fatal(err)
+			}
+			if len(wire.AssumedInputs) == 0 || wire.AssumedInputs[0].Field != "clamp_height_mm" {
+				t.Errorf("coverage did not report an assumed stem clamp height: %+v", wire.AssumedInputs)
 			}
 			if (wire.Anchor != nil) != test.anchored {
 				t.Fatalf("anchor JSON = %s, want present = %t", wire.Anchor, test.anchored)

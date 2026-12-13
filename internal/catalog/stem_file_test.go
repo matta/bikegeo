@@ -10,6 +10,8 @@ import (
 )
 
 const twoStemFamilies = `
+manual_clamp_height_mm = { value = 38, source = "sample", assumed = true, note = "Manual clamp height." }
+
 [[families]]
 source = "sample"
 clamp_height_mm = { value = 40, assumed = true, note = "Representative height." }
@@ -42,6 +44,9 @@ func TestReadStemsKeepsFamilyHeightsAndAssumptions(t *testing.T) {
 	if _, exists := inventory.assumptions["measured"]; exists {
 		t.Error("measured stem carries the generic stem's assumption")
 	}
+	if inventory.manualClampHeightMm != 38 || inventory.manualClampAssumption.Note != "Manual clamp height." {
+		t.Errorf("manual clamp = %g mm, %+v", inventory.manualClampHeightMm, inventory.manualClampAssumption)
+	}
 }
 
 func TestReadStemsRejectsInvalidFields(t *testing.T) {
@@ -49,8 +54,10 @@ func TestReadStemsRejectsInvalidFields(t *testing.T) {
 		name, old, replacement, field string
 	}{
 		{"missing assumption note", `, note = "Representative height."`, "", "families[0].clamp_height_mm.note"},
-		{"unknown key", "assumed = true", "estimated = true", "families.clamp_height_mm.estimated"},
+		{"unknown key", "assumed = true", "estimated = true", "manual_clamp_height_mm.estimated"},
+		{"case-folded duplicate", "angle_deg = -6", "angle_deg = -6, ANGLE_DEG = 30", "families.stems.ANGLE_DEG"},
 		{"duplicate stem ID", `id = "measured"`, `id = "generic"`, "families[1].stems[0].id"},
+		{"padded stem ID", `id = "measured"`, `id = " measured "`, "families[1].stems[0].id"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := strings.Replace(twoStemFamilies, test.old, test.replacement, 1)

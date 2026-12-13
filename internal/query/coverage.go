@@ -15,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -122,11 +123,12 @@ type CoverageOverlap struct {
 
 // CoverageResult is the CLI JSON readout for a coverage request.
 type CoverageResult struct {
-	Target   CoverageTarget  `json:"target"`
-	FitTotal int             `json:"fit_total"`        // fits sampled per build
-	RowCount int             `json:"row_count"`        // builds selected by the filter, before applying caps
-	Anchor   *CoverageBuild  `json:"anchor,omitempty"` // full anchor build when anchored
-	Builds   []CoverageBuild `json:"builds"`           // kept builds, in readout order
+	AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
+	Target        CoverageTarget        `json:"target"`
+	FitTotal      int                   `json:"fit_total"`        // fits sampled per build
+	RowCount      int                   `json:"row_count"`        // builds selected by the filter, before applying caps
+	Anchor        *CoverageBuild        `json:"anchor,omitempty"` // full anchor build when anchored
+	Builds        []CoverageBuild       `json:"builds"`           // kept builds, in readout order
 }
 
 // CoverageTarget gives the nominal BRP height from BB and its angle from +X.
@@ -161,6 +163,9 @@ func (t CoverageTarget) MarshalJSON() ([]byte, error) {
 //
 // It reports rejected query keys as *InputError.
 func ParseCoverage(q url.Values) (Coverage, error) {
+	if err := catalog.Check(); err != nil {
+		return Coverage{}, err
+	}
 	if err := checkKnownKeys(q, coverageKeys); err != nil {
 		return Coverage{}, err
 	}
@@ -419,7 +424,13 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 		}
 		builds = append(builds, b)
 	}
-	return CoverageResult{Target: brp, FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
+	var assumedInputs []datafile.Assumption
+	if result.RowCount != 0 || anchor != nil {
+		for _, stem := range c.Request.Cockpit.Stems {
+			assumedInputs = append(assumedInputs, catalog.StemAssumptions(stem.ID)...)
+		}
+	}
+	return CoverageResult{AssumedInputs: assumedInputs, Target: brp, FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
 }
 
 // orderByAnchorOverlap sorts rows by the fits each build shares with the

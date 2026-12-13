@@ -312,7 +312,7 @@ type Build struct {
 	gripR         float64             // normalized radius on the GripOval
 	rearLimitedBy []bounds.InputField // non-empty iff status == StatusRearLimit
 
-	stemID        string
+	stem          StemOption
 	hasForkOption bool
 	forkIndex     int
 	hasBRP        bool
@@ -454,7 +454,14 @@ func (b Build) BRPMiss() (pose.Vector, bool) {
 // StemID reports the offered stem identity, if the build was enumerated.
 func (b Build) StemID() string {
 	b.requireValid()
-	return b.stemID
+	return b.stem.ID
+}
+
+// Stem reports the physical option installed by the fitter. The zero option
+// denotes a placement evaluated directly without an offered stem identity.
+func (b Build) Stem() StemOption {
+	b.requireValid()
+	return b.stem
 }
 
 // ForkOption returns b's index in an offered fork list and true when b was
@@ -531,7 +538,7 @@ func CompareBuilds(a, b Build) int {
 	sa := a.placement.Settings
 	return compareRank(
 		a.status, a.brpMiss, a.gripR,
-		sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.hasForkOption, a.forkIndex, a.stemID,
+		sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.hasForkOption, a.forkIndex, a.stem.ID,
 		&b,
 	)
 }
@@ -580,7 +587,7 @@ func compareRank(
 		cmp.Compare(float64(sb.StemAngleDeg), float64(aAngleDeg)),
 		compareBool(aHasFork, b.hasForkOption),
 		cmp.Compare(aForkIndex, b.forkIndex),
-		cmp.Compare(aStemID, b.stemID),
+		cmp.Compare(aStemID, b.stem.ID),
 	)
 }
 
@@ -650,7 +657,7 @@ func FitFrontBuilds(
 				return Ranking{}, fmt.Errorf("build fit metric is not finite")
 			}
 			candidate := newBuild(rear, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripR)
-			candidate.stemID = stem.ID
+			candidate.stem = stem
 			best = InsertRankedBuild(best, candidate, limit)
 		}
 	}

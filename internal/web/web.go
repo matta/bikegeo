@@ -43,6 +43,11 @@ func NewHandler() http.Handler {
 // Tests pass a few catalog frames trimmed to a size or fork, so a compare page
 // ranks a handful of rows instead of the whole catalog.
 func newHandler(compareFrames func() []compare.Frame) http.Handler {
+	if err := catalog.Check(); err != nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		})
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
 		target := url.URL{Path: "/compare", RawQuery: r.URL.RawQuery}

@@ -8,6 +8,12 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
+// Check validates the embedded input before a caller uses the catalog.
+func Check() error {
+	_, err := loadStems()
+	return err
+}
+
 // WheelRadiusMm is the shared 29" × 2.4" wheel radius (legacy DefaultWheelRadius29Mm).
 const WheelRadiusMm = 372.0 // illustrative: standard loaded 29" × 2.4" radius
 

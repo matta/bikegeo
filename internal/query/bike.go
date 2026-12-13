@@ -183,6 +183,9 @@ func parseFloatOrDefault(q url.Values, key string, def float64, label string) (f
 // catalog defaults and manual-switch rules. Every rejection is an *InputError
 // naming its query key.
 func ParseBike(q url.Values) (Bike, error) {
+	if err := catalog.Check(); err != nil {
+		return Bike{}, err
+	}
 	if err := checkKnownKeys(q, knownBikeKeys); err != nil {
 		return Bike{}, err
 	}
@@ -578,13 +581,25 @@ func (b Bike) ManualStemURL() string {
 
 // WithRankedPlacement replays the hardware and settings of an enumerated build.
 func (b Bike) WithRankedPlacement(build fit.Build) (Bike, error) {
-	stem, ok := catalog.StemByID(build.StemID())
-	if !ok {
-		return Bike{}, fmt.Errorf("unknown fitted stem %q", build.StemID())
+	stem, err := resolveFittedStem(build)
+	if err != nil {
+		return Bike{}, err
 	}
 	b = b.WithPlacement(build.Placement())
 	b.stem = stem
 	return b, nil
+}
+
+func resolveFittedStem(build fit.Build) (fit.StemOption, error) {
+	stem := build.Stem()
+	catalogStem, ok := catalog.StemByID(stem.ID)
+	if !ok {
+		return fit.StemOption{}, fmt.Errorf("unknown fitted stem %q", stem.ID)
+	}
+	if catalogStem.Part != stem.Part {
+		return fit.StemOption{}, fmt.Errorf("fitted stem %q has different dimensions from its catalog entry", stem.ID)
+	}
+	return stem, nil
 }
 
 // WithView returns a copy of b with View replaced.

@@ -1,6 +1,8 @@
 # Representative commercial stem lengths and signed angles.
 # Each orientation has an ID so a fitted build can be reproduced.
 
+manual_clamp_height_mm = { value = 40, source = "stem-market", assumed = true, note = "Representative steerer clamp height for manually entered stem dimensions." }
+
 [[families]]
 source = "stem-market"
 clamp_height_mm = { value = 40, assumed = true, note = "Representative steerer clamp height for this generic family. Matt’s Klein stem measured 41.1 mm (HM85)." }

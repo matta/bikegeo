@@ -96,6 +96,9 @@ func CatalogFrames() []compare.Frame {
 // ready-to-run compare.Request, applying the catalog compare defaults. Every
 // rejection is an *InputError naming its query key.
 func ParseCompare(q url.Values) (Compare, error) {
+	if err := catalog.Check(); err != nil {
+		return Compare{}, err
+	}
 	if err := checkKnownKeys(q, comparisonKeys); err != nil {
 		return Compare{}, err
 	}

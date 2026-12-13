@@ -291,7 +291,11 @@ func marshalBuildOutcome(b fit.Build, requireBRP bool) (buildOutcomeJSON, error)
 		Placement:  placement,
 	}
 	if outcome.StemID != "" {
-		outcome.AssumedInputs = catalog.StemAssumptions(outcome.StemID)
+		stem, err := resolveFittedStem(b)
+		if err != nil {
+			return buildOutcomeJSON{}, err
+		}
+		outcome.AssumedInputs = catalog.StemAssumptions(stem.ID)
 	}
 	switch status {
 	case fit.StatusReached, fit.StatusHandsOutOfRange:

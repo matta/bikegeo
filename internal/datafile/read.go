@@ -30,6 +30,18 @@ func Read(files fs.FS, name string, schema any) error {
 	if err != nil {
 		return &Error{File: name, Err: err}
 	}
+	// The decoder matches Go fields case-insensitively. Every file schema
+	// uses lowercase ASCII keys, so reject alternate spellings before any
+	// of the decoded values can be used.
+	for _, key := range metadata.Keys() {
+		for _, part := range key {
+			for _, char := range part {
+				if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '_' {
+					return &Error{File: name, Field: key.String(), Err: fmt.Errorf("unknown TOML key")}
+				}
+			}
+		}
+	}
 	if unknown := metadata.Undecoded(); len(unknown) != 0 {
 		return &Error{File: name, Field: unknown[0].String(), Err: fmt.Errorf("unknown TOML key")}
 	}
