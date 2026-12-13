@@ -744,8 +744,8 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 	}
 
 	const (
-		reachedQuery   = "post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
-		farHandsQuery  = "post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=650.0&grip_y=689.1"
+		reachedQuery  = "post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
+		farHandsQuery = "post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=650.0&grip_y=689.1"
 	)
 
 	type bikeParityOut struct {
