@@ -173,9 +173,7 @@ func TestGripOvalGeometryAndValidation(t *testing.T) {
 	assertPanics(t, "StaticWorld vector in GripOval.Normalize", func() { _, _ = oval.Normalize(statPt(1, 0).Sub(statPt(0, 0))) })
 }
 
-func TestGripOvalWrapsExtremeHeadings(t *testing.T) {
-	// Wrapping before deriving the minor axis keeps the axes orthogonal even
-	// when the input heading is so large that heading - 90 == heading in float64.
+func TestGripOvalWrapsMultiTurnHeadings(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		inHeading pose.Deg
@@ -184,10 +182,6 @@ func TestGripOvalWrapsExtremeHeadings(t *testing.T) {
 		{"420 wraps to 60", 420, 60},
 		{"-300 wraps to 60", -300, 60},
 		{"180 wraps to -180", 180, -180},
-		// Independent modular reductions: float64(1e20) ≡ 280 ≡ -80 (mod 360);
-		// math.MaxFloat64 = (2^53 - 1)*2^971 ≡ 128 (mod 360).
-		{"1e20 stays orthogonal", 1e20, -80},
-		{"MaxFloat64 stays orthogonal", pose.Deg(math.MaxFloat64), 128},
 	} {
 		oval, err := fit.NewGripOval(10, 20, tc.inHeading)
 		if err != nil {

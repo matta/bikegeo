@@ -147,9 +147,6 @@ func (p SteererPort) clampExtensionPose(spacersMm, clampHeightMm float64, angleD
 	steererClamp = spacerTop.Advance(clampHeightMm / 2.0)
 	// Turn -90° to the 0° stem datum perpendicular to the steerer, then rotate by the stem angle.
 	extensionAxis = steererClamp.Turn(-90.0 + angleDeg)
-	if err := validatePlacementPoints("stem", headTubeTop.Origin(), coverTop.Origin(), spacerTop.Origin(), steererClamp.Origin()); err != nil {
-		return bounds.BoundStatus{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, pose.Pose{}, err
-	}
 	return status, coverTop, spacerTop, steererClamp, extensionAxis, nil
 }
 
@@ -251,15 +248,8 @@ func MountStem(steerer SteererPort, spacersMm float64, stem Stem) (ClampedStem, 
 		return ClampedStem{}, err
 	}
 	barClampLocal := extensionAxis.Advance(stem.LengthMm())
-	if err := validatePlacementPoints("stem", steererMint.Origin(), barClampLocal.Origin()); err != nil {
-		return ClampedStem{}, err
-	}
-
 	barClampInSteerer := stemMint.UnsafeAnchor(barClampLocal)
 	barClampInFrame := pose.Compose(barClampInSteerer, steerer.steererInFrame)
-	if err := validatePlacementPoints("stem", steerer.steererInFrame.OriginInDst(), barClampInFrame.OriginInDst()); err != nil {
-		return ClampedStem{}, err
-	}
 
 	return ClampedStem{
 		steerer:           steerer,

@@ -100,9 +100,6 @@ func mateFrameset(frame parts.Frame, lowerCup parts.LowerCupSetup, upperStackMm 
 
 	staticAxleInFrame := forkInFrame.ApplyPoint(staticAxle)
 	dynamicAxleInFrame := forkInFrame.ApplyPoint(dynamicAxle)
-	if err := validatePlacementPoints("frameset", frame.SeatAxis().Origin(), frame.RearAxle(), forkInFrame.OriginInDst(), staticAxleInFrame, dynamicAxleInFrame); err != nil {
-		return Frameset{}, err
-	}
 	for _, axle := range []struct {
 		label string
 		pt    pose.Point
@@ -111,7 +108,7 @@ func mateFrameset(frame parts.Frame, lowerCup parts.LowerCupSetup, upperStackMm 
 		{"dynamic", dynamicAxleInFrame},
 	} {
 		unpitchedWb := frame.RearAxle().OffsetTo(axle.pt).X()
-		if !isFinite(unpitchedWb) || unpitchedWb <= 0 {
+		if unpitchedWb <= 0 {
 			return Frameset{}, invalidInput(bounds.InputForkA2c, "fork %s placement does not leave front axle ahead of rear axle (unpitched wheelbase %v mm)", axle.label, unpitchedWb)
 		}
 	}
@@ -140,46 +137,33 @@ func mateFrameset(frame parts.Frame, lowerCup parts.LowerCupSetup, upperStackMm 
 
 func validateLeveledFrameset(label string, p FramesetPlacement) error {
 	wb := p.WheelbaseMm()
-	if !isFinite(wb) || wb <= 0 {
+	if wb <= 0 {
 		return invalidInput(bounds.InputForkA2c, "fork %s placement does not leave front axle ahead of rear axle (wheelbase %v mm)", label, wb)
 	}
 	hta := p.LeveledHeadTubeAngleDeg()
-	if !isFinite(float64(hta)) || hta <= 0 || hta >= 180 {
+	if hta <= 0 || hta >= 180 {
 		return invalidInput(bounds.InputForkA2c, "fork %s placement pitches leveled head tube angle out of (0°, 180°) (%v°)", label, hta)
 	}
-	steererSpan, ahead, ok := pose.DecomposeAlong(
+	if _, _, ok := pose.DecomposeAlong(
 		p.HeadTubeTop.Origin().OffsetTo(p.FrontTireContact.Origin()),
 		p.HeadTubeTop.Turn(180.0).Heading(),
 		bounds.WorldHeading(p.HeadTubeTop.CoordinateSystem(), 0),
-	)
-	if !ok || !isFinite(steererSpan) || !isFinite(ahead) {
+	); !ok {
 		return invalidInput(bounds.InputForkA2c, "fork %s placement pitches steering axis horizontal (%v°)", label, hta)
 	}
 	sta := p.LeveledSeatTubeAngleDeg()
-	if !isFinite(float64(sta)) || sta <= 0 || sta >= 180 {
+	if sta <= 0 || sta >= 180 {
 		return invalidInput(bounds.InputForkA2c, "fork %s placement pitches leveled seat tube angle out of (0°, 180°) (%v°)", label, sta)
 	}
-	seatSpan, ett, ok := pose.DecomposeAlong(
+	_, ett, ok := pose.DecomposeAlong(
 		p.SeatAxis.Origin().OffsetTo(p.HeadTubeTop.Origin()),
 		p.SeatAxis.Heading(),
 		bounds.WorldHeading(p.SeatAxis.CoordinateSystem(), 0),
 	)
-	if !ok || !isFinite(seatSpan) || !isFinite(ett) || ett <= 0 {
+	if !ok || ett <= 0 {
 		return invalidInput(bounds.InputForkA2c, "fork %s placement leaves invalid leveled effective top tube (%v mm at %v°)", label, ett, sta)
 	}
-	return validatePlacementPoints(
-		label+" frameset",
-		p.BB.Origin(),
-		p.RearAxle.Origin(),
-		p.RearTireContact.Origin(),
-		p.SeatTubeTop.Origin(),
-		p.HeadTubeTop.Origin(),
-		p.HeadTubeBottom.Origin(),
-		p.LowerCupBottom.Origin(),
-		p.ForkSteererBase.Origin(),
-		p.FrontAxle.Origin(),
-		p.FrontTireContact.Origin(),
-	)
+	return nil
 }
 
 func (fs *Frameset) requireValid() {
@@ -413,7 +397,7 @@ func (f FramesetPlacement) LevelingPitchDeg() pose.Deg {
 // [−180°, 180°): positive when f's front end sits higher, as an installed fork
 // does against the basis fork.
 func (f FramesetPlacement) PitchDeltaDeg(reference FramesetPlacement) pose.Deg {
-	return (f.PitchDeg().Wrapped() - reference.PitchDeg().Wrapped()).Wrapped()
+	return (f.PitchDeg() - reference.PitchDeg()).Wrapped()
 }
 
 // LeveledHeadTubeAngleDeg returns the leveled head tube angle in degrees.

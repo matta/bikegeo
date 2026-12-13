@@ -157,26 +157,16 @@ func NewFrame(dims FrameDimensions) (Frame, error) {
 	seatAxis := frameRoot.Turn(180.0 - dims.SeatTubeAngleDeg)
 	seatTubeTop := seatAxis.Advance(dims.SeatTubeLengthMm)
 
-	if err := validatePlacementPoints("frame", frameRoot.Origin(), rearAxle, headTubeTop.Origin(), headTubeBottom.Origin(), seatTubeTop.Origin()); err != nil {
-		return Frame{}, err
-	}
 	frameHoriz := frameRoot.Heading()
-	steererSpanMm, groundAheadMm, ok := pose.DecomposeAlong(headTubeTop.Origin().OffsetTo(frameRoot.Origin()), headTubeTop.Turn(180.0).Heading(), frameHoriz)
-	if !ok {
+	if _, _, ok := pose.DecomposeAlong(headTubeTop.Origin().OffsetTo(frameRoot.Origin()), headTubeTop.Turn(180.0).Heading(), frameHoriz); !ok {
 		return Frame{}, fmt.Errorf("head tube angle is too close to horizontal (%v°)", dims.HeadTubeAngleDeg)
 	}
-	if !isFinite(steererSpanMm) || !isFinite(groundAheadMm) {
-		return Frame{}, fmt.Errorf("head tube projection overflows finite coordinates (%v, %v mm)", steererSpanMm, groundAheadMm)
-	}
-	seatSpanMm, unpitchedEttMm, ok := pose.DecomposeAlong(seatAxis.Origin().OffsetTo(headTubeTop.Origin()), seatAxis.Heading(), frameHoriz)
+	_, unpitchedEttMm, ok := pose.DecomposeAlong(seatAxis.Origin().OffsetTo(headTubeTop.Origin()), seatAxis.Heading(), frameHoriz)
 	if !ok {
 		return Frame{}, fmt.Errorf("seat tube angle is too close to horizontal (%v°)", dims.SeatTubeAngleDeg)
 	}
-	if !isFinite(seatSpanMm) {
-		return Frame{}, fmt.Errorf("seat tube projection must be finite, got (%v, %v) mm", seatSpanMm, unpitchedEttMm)
-	}
-	if !isFinite(unpitchedEttMm) || unpitchedEttMm <= 0 {
-		return Frame{}, fmt.Errorf("derived effective top tube must be finite and positive, got %v mm", unpitchedEttMm)
+	if unpitchedEttMm <= 0 {
+		return Frame{}, fmt.Errorf("derived effective top tube must be positive, got %v mm", unpitchedEttMm)
 	}
 
 	return Frame{

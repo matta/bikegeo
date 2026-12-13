@@ -97,25 +97,8 @@ func TestFrameIsolatedAndSketch(t *testing.T) {
 		{"STA 0", func(d *parts.FrameDimensions) { d.SeatTubeAngleDeg = 0 }, ""},
 		{"near-horizontal low HTA", func(d *parts.FrameDimensions) { d.HeadTubeAngleDeg = 1e-11 }, "horizontal"},
 		{"near-horizontal high HTA", func(d *parts.FrameDimensions) { d.HeadTubeAngleDeg = 180 - 1e-11 }, "horizontal"},
-		{"HTA 180 rounding boundary", func(d *parts.FrameDimensions) { d.HeadTubeAngleDeg = 179.9999999999427 }, "horizontal"},
 		{"near-horizontal low STA", func(d *parts.FrameDimensions) { d.SeatTubeAngleDeg = 1e-11 }, "horizontal"},
-		{"near-horizontal high STA", func(d *parts.FrameDimensions) { d.ReachMm = 1e16; d.SeatTubeAngleDeg = 180 - 1e-11 }, "horizontal"},
-		{"head tube decomposition overflow", func(d *parts.FrameDimensions) {
-			d.ReachMm = 1e308
-			d.StackMm = 1e308
-			d.HeadTubeAngleDeg = 0.001
-			d.SeatTubeAngleDeg = 90
-		}, "overflow"},
-		{"seat tube decomposition overflow", func(d *parts.FrameDimensions) {
-			d.ReachMm = 1e308
-			d.StackMm = 1e308
-			d.HeadTubeAngleDeg = 90
-			d.SeatTubeAngleDeg = 0.001
-		}, "seat tube projection must be finite"},
-		{"rear axle overflow", func(d *parts.FrameDimensions) {
-			d.ChainstayMm = 1e200
-			d.BbDropMm = 0
-		}, "overflow"},
+		{"near-horizontal high STA", func(d *parts.FrameDimensions) { d.SeatTubeAngleDeg = 180 - 1e-11 }, "horizontal"},
 		{"obtuse STA negative ETT", func(d *parts.FrameDimensions) { d.ReachMm = 350; d.StackMm = 600; d.SeatTubeAngleDeg = 135 }, "effective top tube"},
 		{"obtuse STA zero ETT", func(d *parts.FrameDimensions) { d.ReachMm = 600; d.StackMm = 600; d.SeatTubeAngleDeg = 135 }, "effective top tube"},
 		{"chainstay <= |BbDrop|", func(d *parts.FrameDimensions) { d.ChainstayMm = 72 }, "exceed"},

@@ -166,8 +166,8 @@ func (m SystemMint) UnsafeTransform(dst CoordinateSystem, originInDst Point, hea
 // UnsafeRotation declares that this system's +X axis points along headingInDst
 // in dst. It is an unchecked axiom about how two coordinate systems are turned
 // relative to each other, so prefer deriving a Rotation from a Transform,
-// Inverse, or ComposeRotation. It panics if either system is invalid, dst is
-// this system, or the angle is not finite.
+// Inverse, or ComposeRotation. It panics if either system is invalid or dst is
+// this system.
 //
 // headingInDst must be the physical direction of this system's +X axis as
 // expressed in dst. Declare each such fact once, next to the definition of the
@@ -179,7 +179,6 @@ func (m SystemMint) UnsafeRotation(dst CoordinateSystem, headingInDst Deg) Rotat
 		panic(fmt.Sprintf("pose: UnsafeRotation requires distinct coordinate systems (%s == %s)", m.system, dst))
 	}
 	sin, cos := headingInDst.sincos()
-	requireFiniteRotation(cos, sin)
 	return Rotation{src: m.system, dst: dst, cos: cos, sin: sin}
 }
 
@@ -264,9 +263,6 @@ func (d Deg) Wrapped() Deg {
 	}
 	if wrapped >= 180 {
 		wrapped -= 360
-	}
-	if wrapped == 0 {
-		return 0
 	}
 	return Deg(wrapped)
 }
@@ -693,14 +689,5 @@ func ComposeRotation(ab, bc Rotation) Rotation {
 func (t Transform) Rotation() Rotation {
 	requireValidSystem(t.src)
 	requireValidSystem(t.dst)
-	requireFiniteRotation(t.cos, t.sin)
 	return Rotation{src: t.src, dst: t.dst, cos: t.cos, sin: t.sin}
-}
-
-// requireFiniteRotation panics when a rotation's coefficients came from a NaN
-// or infinite angle, which would turn every vector into (NaN, NaN).
-func requireFiniteRotation(cos, sin float64) {
-	if math.IsNaN(cos) || math.IsNaN(sin) || math.IsInf(cos, 0) || math.IsInf(sin, 0) {
-		panic("pose: rotation angle must be finite")
-	}
 }

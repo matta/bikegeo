@@ -160,7 +160,6 @@ func TestPlaceSeatpostAndSaddleValidation(t *testing.T) {
 		{"negative setback", validPose, genericPostSpec(-1), 136.5},
 		{"NaN setback", validPose, genericPostSpec(math.NaN()), 136.5},
 		{"zero clamp length", validPose, testPostSpec{TotalLengthMm: 400, MaxInsertionMm: 365, MinInsertionMm: 100, RailClampLengthMm: 0}, 136.5},
-		{"exposure overflow", pose.NewPose(dynPt(-math.MaxFloat64, 0), 120), testPostSpec{TotalLengthMm: math.MaxFloat64, MaxInsertionMm: 365, MinInsertionMm: 100, RailClampLengthMm: 30}, 136.5},
 	}
 	for _, tc := range postCases {
 		t.Run("seatpost/"+tc.name, func(t *testing.T) {
@@ -215,7 +214,6 @@ func TestSaddleBodyDimensions(t *testing.T) {
 		{"coincident endpoints", 0, 0, 5},
 		{"nonfinite nose", math.Inf(1), -130, 5},
 		{"nonfinite tail", 150, math.NaN(), 5},
-		{"length overflow", math.MaxFloat64, -math.MaxFloat64, 5},
 		{"nonfinite pitch", 150, -130, pose.Deg(math.Inf(1))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

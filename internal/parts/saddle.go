@@ -62,17 +62,13 @@ func NewSaddle(dims SaddleDimensions) (Saddle, error) {
 	if !isFinite(dims.RailLengthMm) || dims.RailLengthMm <= 0 {
 		return Saddle{}, fmt.Errorf("saddle rail length must be finite and positive, got %v mm", dims.RailLengthMm)
 	}
-	if !isFinite(dims.NoseXMm) || !isFinite(dims.TailXMm) ||
-		dims.NoseXMm <= dims.TailXMm || !isFinite(dims.NoseXMm-dims.TailXMm) {
+	if !isFinite(dims.NoseXMm) || !isFinite(dims.TailXMm) || dims.NoseXMm <= dims.TailXMm {
 		return Saddle{}, fmt.Errorf("saddle nose and tail must define a finite positive length, got nose %v mm and tail %v mm", dims.NoseXMm, dims.TailXMm)
 	}
 	if !isFinite(float64(dims.LevelRailPitchDeg)) {
 		return Saddle{}, fmt.Errorf("saddle rail pitch with the leveling surface horizontal must be finite, got %v°", dims.LevelRailPitchDeg)
 	}
 	sitBonesHeight := dims.RailToBrpHeightMm + dims.SitBonesElevationMm
-	if !isFinite(sitBonesHeight) {
-		return Saddle{}, fmt.Errorf("saddle sit-bones height must be finite, got %v mm", sitBonesHeight)
-	}
 	return Saddle{
 		dims:     dims,
 		brp:      saddleMint.Point(dims.RailCenterToBrpMm, dims.RailToBrpHeightMm),

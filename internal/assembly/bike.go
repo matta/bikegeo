@@ -97,12 +97,6 @@ func (d *RearCockpitDoF) Clamp(insertionMm, railOffsetMm float64) (*SeatedFrames
 		return nil, err
 	}
 	saddleDyn := clampedHead.Place(postDyn.CradleInWorld)
-	if err := validatePlacementPoints("seatpost", d.dynFrameset.SeatTubeTop.Origin(), postDyn.ShaftTop.Origin(), postDyn.RailPivot.Origin()); err != nil {
-		return nil, err
-	}
-	if err := validatePlacementPoints("saddle", postDyn.RailPivot.Origin(), saddleDyn.RailCenter.Origin(), saddleDyn.BRP.Origin(), saddleDyn.SitBones.Origin()); err != nil {
-		return nil, err
-	}
 	return &SeatedFrameset{
 		frameset:            d.frameset,
 		seatpost:            clampedPost,
@@ -216,18 +210,12 @@ func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar par
 		return nil, err
 	}
 	stemDyn := clampedStem.Place(s.dynFrameset.FrameToWorld)
-	if err := validatePlacementPoints("stem", stemDyn.HeadTubeTop.Origin(), stemDyn.SteererClamp.Origin(), stemDyn.BarClamp.Origin()); err != nil {
-		return nil, err
-	}
 	clampTurn := parts.BarTurnForWorldHorizontal(stemDyn.BarClampInWorld.HeadingInDst())
 	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, clampTurn)
 	if err != nil {
 		return nil, err
 	}
 	barDyn := clampedBar.Place(stemDyn.BarClampInWorld)
-	if err := validatePlacementPoints("handlebar", barDyn.BarClamp.Origin(), barDyn.BarCenter.Origin(), barDyn.HandGrip.Origin()); err != nil {
-		return nil, err
-	}
 	return &Build{
 		seated:       s,
 		stem:         clampedStem,

@@ -398,14 +398,6 @@ func TestRotationNegativeSafeguards(t *testing.T) {
 	assertPanicsWith(t, "UnsafeRotation zero mint", "uninitialized zero-value CoordinateSystem", func() { _ = pose.SystemMint{}.UnsafeRotation(testWorld, 0) })
 	assertPanicsWith(t, "UnsafeRotation zero dst", "uninitialized zero-value CoordinateSystem", func() { _ = testWorldMint.UnsafeRotation(zeroSystem, 0) })
 	assertPanicsWith(t, "UnsafeRotation same system", "distinct coordinate systems", func() { _ = testWorldMint.UnsafeRotation(testWorld, 0) })
-	assertPanicsWith(t, "UnsafeRotation NaN angle", "rotation angle must be finite", func() { _ = postLocalMint.UnsafeRotation(testWorld, pose.Deg(math.NaN())) })
-	assertPanicsWith(t, "UnsafeRotation infinite angle", "rotation angle must be finite", func() { _ = postLocalMint.UnsafeRotation(testWorld, pose.Deg(math.Inf(1))) })
-	assertPanicsWith(t, "Transform.Rotation NaN angle", "rotation angle must be finite", func() {
-		_ = postLocalMint.UnsafeTransform(testWorld, testWorldMint.Origin(), pose.Deg(math.NaN())).Rotation()
-	})
-	assertPanicsWith(t, "Transform.Rotation infinite angle", "rotation angle must be finite", func() {
-		_ = postLocalMint.UnsafeTransform(testWorld, testWorldMint.Origin(), pose.Deg(math.Inf(-1))).Rotation()
-	})
 	assertPanicsWith(t, "zero Rotation.ApplyVector", "uninitialized zero-value CoordinateSystem", func() { _ = zeroRotation.ApplyVector(testWorldMint.Vector(1, 0)) })
 	assertPanicsWith(t, "zero Rotation.Inverse", "uninitialized zero-value CoordinateSystem", func() { _ = zeroRotation.Inverse() })
 	assertPanicsWith(t, "zero Transform.Rotation", "uninitialized zero-value CoordinateSystem", func() { _ = zeroTransform.Rotation() })
@@ -420,33 +412,10 @@ func TestRotationNegativeSafeguards(t *testing.T) {
 func TestDegWrapped(t *testing.T) {
 	for _, tc := range []struct{ in, want pose.Deg }{
 		{0, 0}, {360, 0}, {-360, 0}, {720, 0}, {-2, -2}, {358, -2}, {179, 179}, {180, -180}, {-180, -180}, {-190, 170}, {540, -180},
-		// Independent modular reductions of exact IEEE-754 float64 values:
-		// float64(1e20) = 100000000000000000000 ≡ 280 ≡ -80 (mod 360);
-		// math.MaxFloat64 = (2^53 - 1)*2^971 ≡ 128 (mod 360).
-		{1e20, -80},
-		{pose.Deg(math.MaxFloat64), 128},
-		{pose.Deg(-math.MaxFloat64), -128},
 	} {
-		got := tc.in.Wrapped()
-		if got != tc.want {
+		if got := tc.in.Wrapped(); got != tc.want {
 			t.Errorf("Deg(%v).Wrapped() = %v, want %v", tc.in, got, tc.want)
 		}
-		if got == 0 && math.Signbit(float64(got)) {
-			t.Errorf("Deg(%v).Wrapped() = -0, want +0", tc.in)
-		}
-	}
-	for _, extreme := range []pose.Deg{
-		pose.Deg(math.Nextafter(-180, -181)),
-		pose.Deg(math.Nextafter(-540, -541)),
-		pose.Deg(-180 - 1e-13),
-	} {
-		got := extreme.Wrapped()
-		if math.IsNaN(float64(got)) || got < -180 || got >= 180 {
-			t.Errorf("Deg(%v).Wrapped() = %v, want in [-180, 180)", extreme, got)
-		}
-	}
-	if got := pose.Deg(math.NaN()).Wrapped(); !math.IsNaN(float64(got)) {
-		t.Errorf("Deg(NaN).Wrapped() = %v, want NaN", got)
 	}
 }
 

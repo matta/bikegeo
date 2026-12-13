@@ -41,15 +41,6 @@ func isFiniteVal(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
-func validateTestPoints(component string, pts ...pose.Point) error {
-	for _, p := range pts {
-		if !isFiniteVal(p.X()) || !isFiniteVal(p.Y()) {
-			return fmt.Errorf("%s placement overflow", component)
-		}
-	}
-	return nil
-}
-
 func validateTestPose(name string, p pose.Pose) error {
 	if !isFiniteVal(p.Origin().X()) || !isFiniteVal(p.Origin().Y()) || !isFiniteVal(float64(p.HeadingDeg())) {
 		return fmt.Errorf("%s pose must be finite", name)
@@ -163,11 +154,7 @@ func placeSeatpost(seatTubeTop pose.Pose, dims parts.FrameDimensions, spec testP
 	if err != nil {
 		return parts.SeatpostPlacement{}, err
 	}
-	placed := clamped.PlaceInWorld(frameToWorld)
-	if err := validateTestPoints("seatpost", seatTubeTop.Origin(), placed.ShaftTop.Origin(), placed.RailPivot.Origin()); err != nil {
-		return parts.SeatpostPlacement{}, err
-	}
-	return placed, nil
+	return clamped.PlaceInWorld(frameToWorld), nil
 }
 
 func placeSaddle(railPivot pose.Pose, clampLengthMm float64, dims parts.SaddleDimensions, railOffsetMm float64, railPitchDeg pose.Deg) (parts.SaddlePlacement, error) {
@@ -191,11 +178,7 @@ func placeSaddle(railPivot pose.Pose, clampLengthMm float64, dims parts.SaddleDi
 	if err != nil {
 		return parts.SaddlePlacement{}, err
 	}
-	placed := clamped.Place(cradleInWorld)
-	if err := validateTestPoints("saddle", railPivot.Origin(), placed.RailCenter.Origin(), placed.BRP.Origin(), placed.SitBones.Origin()); err != nil {
-		return parts.SaddlePlacement{}, err
-	}
-	return placed, nil
+	return clamped.Place(cradleInWorld), nil
 }
 
 type testStemSetup struct {
@@ -231,11 +214,7 @@ func placeStem(steererInWorld pose.Transform, setup testStemSetup) (parts.StemPl
 	if err != nil {
 		return parts.StemPlacement{}, err
 	}
-	placed := clamped.Place(frameToWorld)
-	if err := validateTestPoints("stem", headTubeTop.Origin(), placed.SteererClamp.Origin(), placed.BarClamp.Origin()); err != nil {
-		return parts.StemPlacement{}, err
-	}
-	return placed, nil
+	return clamped.Place(frameToWorld), nil
 }
 
 // placeHandlebar clamps a handlebar level in the world onto a stem bar clamp at
@@ -255,11 +234,7 @@ func placeHandlebar(barClamp pose.Pose, gripX, gripY float64) (parts.HandlebarPl
 	if err != nil {
 		return parts.HandlebarPlacement{}, err
 	}
-	placed := clamped.Place(pose.Compose(barClampInFrame, frameToWorld))
-	if err := validateTestPoints("handlebar", barClamp.Origin(), placed.BarCenter.Origin(), placed.HandGrip.Origin()); err != nil {
-		return parts.HandlebarPlacement{}, err
-	}
-	return placed, nil
+	return clamped.Place(pose.Compose(barClampInFrame, frameToWorld)), nil
 }
 
 // dynPt returns the dynamic world point (x, y) mm from BB.

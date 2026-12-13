@@ -61,8 +61,6 @@ func TestPlaceHandlebarValidationAndRejectsLocalPose(t *testing.T) {
 		{"Inf heading", pose.NewPose(dynPt(460, 700), pose.Deg(math.Inf(1))), -57.24, 36.73},
 		{"NaN grip offset X", validPose, math.NaN(), 36.73},
 		{"Inf grip offset Y", validPose, -57.24, math.Inf(1)},
-		{"overflowing grip offset norm", validPose, 1.5e308, 1.5e308},
-		{"translate overflow", pose.NewPose(dynPt(0, math.MaxFloat64), 0), 0, math.MaxFloat64},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

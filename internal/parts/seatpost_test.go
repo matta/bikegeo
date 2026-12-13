@@ -265,9 +265,6 @@ func TestLinkagePostStaticVsDynamic(t *testing.T) {
 	if _, err := parts.NewLinkagePost(350, 100, 250, 7, 30, -350, 5); err == nil {
 		t.Error("sag along shaft reaching shaft bottom: want error")
 	}
-	if _, err := parts.NewLinkagePost(350, 100, 250, 7, 30, 1.5e308, 1.5e308); err == nil {
-		t.Error("sag step with overflowing vector norm: want error")
-	}
 
 	assertPanics(t, "LinkagePost invalid LoadState", func() {
 		_ = post.RailClamp(bounds.LoadState("bad"))

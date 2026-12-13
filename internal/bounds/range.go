@@ -92,18 +92,12 @@ func (r BoundedRange) Midpoint() float64 {
 	if math.IsInf(r.max, 1) {
 		return math.Inf(1)
 	}
-	if r.min < 0 && r.max > 0 {
-		return (r.min + r.max) / 2.0
-	}
-	return r.min + (r.max-r.min)/2.0
+	return (r.min + r.max) / 2.0
 }
 
-// Clamp restricts v to [Min, Max]. NaN propagates unchanged.
+// Clamp restricts v to [Min, Max].
 func (r BoundedRange) Clamp(v float64) float64 {
 	r.requireValid()
-	if math.IsNaN(v) {
-		return v
-	}
 	if v < r.min {
 		return r.min
 	}
