@@ -3,6 +3,7 @@ package assembly_test
 import (
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
@@ -689,4 +690,216 @@ func TestFramesetPitchDeltaWrapsAcrossBranchCut(t *testing.T) {
 	if got := maxPos.PitchDeltaDeg(maxNeg); got != -104 {
 		t.Errorf("MaxFloat64 minus -MaxFloat64 PitchDeltaDeg = %v, want -104", got)
 	}
+}
+
+func TestUnpitchedWheelbaseMmIsHorizontalSpan(t *testing.T) {
+	frame := fenrirSizeLFrame()
+	fork := testForkSetup{
+		Spec:   testForkSpec{StaticA2cMm: 530.0, Travel: parts.Travel120, RakeMm: 44.0, Steerer: parts.SteererTapered},
+		SagPct: 20.0,
+	}
+	unpitched, err := placeUnpitchedFrameset(frame, fenrirEc44Cup(), fork, fenrirWheels())
+	if err != nil {
+		t.Fatalf("placeUnpitchedFrameset: %v", err)
+	}
+	if unpitched.FrontAxle.Origin().Y() == unpitched.RearAxle.Origin().Y() {
+		t.Fatalf("expected non-level axles on unpitched frameset, got Y=%v", unpitched.FrontAxle.Origin().Y())
+	}
+	horizontal := unpitched.FrontAxle.Origin().X() - unpitched.RearAxle.Origin().X()
+	euclidean := unpitched.RearAxle.Origin().DistanceTo(unpitched.FrontAxle.Origin())
+	assertNear(t, "Unpitched().WheelbaseMm()", unpitched.WheelbaseMm(), horizontal, 1e-12)
+	if !(unpitched.WheelbaseMm() < euclidean) {
+		t.Errorf("Unpitched().WheelbaseMm() = %v, want < Euclidean %v", unpitched.WheelbaseMm(), euclidean)
+	}
+}
+
+type splitStateFork struct {
+	staticAxle  pose.Point
+	dynamicAxle pose.Point
+}
+
+func (f splitStateFork) CheckHeadset(parts.LowerBore, parts.LowerCupSetup) error { return nil }
+func (f splitStateFork) AxleInFork(state bounds.LoadState) pose.Point {
+	if state == bounds.Static {
+		return f.staticAxle
+	}
+	return f.dynamicAxle
+}
+func (f splitStateFork) SagStatus() (parts.ForkTravel, float64, bool) {
+	return parts.Travel130, 25, true
+}
+
+func TestMateFramesetRejectsHorizontalOrInvertedLeveledAxes(t *testing.T) {
+	wheels := fenrirWheels()
+	cup := fenrirEc44Cup()
+
+	// Flat seat tube (STA 35°, HTA 85°): a 994.69 mm A2C pitches STA to horizontal.
+	// With 130 mm travel at 25% sag (32.5 mm sag), 1005 mm static pitches STA past
+	// horizontal while 972.5 mm dynamic remains valid.
+	flatSeatFrame := fenrirSizeLFrame()
+	flatSeatFrame.ReachMm = 400
+	flatSeatFrame.StackMm = 500
+	flatSeatFrame.HeadTubeAngleDeg = 85
+	flatSeatFrame.SeatTubeAngleDeg = 35
+	flatSeatFrame.HeadTubeLengthMm = 120
+
+	// Confirm the dynamic sagged A2C (972.5 mm) is valid on its own.
+	if _, err := placeFrameset(flatSeatFrame, cup, testForkSetup{
+		Spec: testForkSpec{StaticA2cMm: 972.5, RakeMm: 44, Steerer: parts.SteererTapered},
+	}, wheels); err != nil {
+		t.Fatalf("expected 972.5 mm dynamic A2C to be valid on its own: %v", err)
+	}
+
+	// Slack head tube (HTA 5°, STA 75°, HeadTubeTop below RearAxle -444.2,72 along -5°):
+	// a 500 mm A2C keeps FrontAxle ahead of RearAxle in FrameLocal while pitching
+	// leveled HTA past 0°.
+	slackHeadFrame := fenrirSizeLFrame()
+	slackHeadFrame.ReachMm = 50
+	slackHeadFrame.StackMm = 10
+	slackHeadFrame.HeadTubeAngleDeg = 5
+	slackHeadFrame.SeatTubeAngleDeg = 75
+	slackHeadFrame.HeadTubeLengthMm = 10
+
+	// Steep head tube past vertical (HTA 135°, STA 75°): 788 mm A2C keeps
+	// FrontAxle ahead of RearAxle in FrameLocal while pitching leveled HTA past 180°.
+	steepHeadFrame := fenrirSizeLFrame()
+	steepHeadFrame.ReachMm = 200
+	steepHeadFrame.StackMm = 900
+	steepHeadFrame.HeadTubeAngleDeg = 135
+	steepHeadFrame.SeatTubeAngleDeg = 75
+	steepHeadFrame.HeadTubeLengthMm = 100
+
+	// Rearward front axle: with HTA 135°, STA 110°, Reach 400, Stack 200,
+	// HeadTubeLength 100, and a 1150 mm fork, FrontAxle sits behind RearAxle
+	// in FrameLocal (unpitched wheelbase < 0).
+	rearwardAxleFrame := fenrirSizeLFrame()
+	rearwardAxleFrame.ReachMm = 400
+	rearwardAxleFrame.StackMm = 200
+	rearwardAxleFrame.HeadTubeAngleDeg = 135
+	rearwardAxleFrame.SeatTubeAngleDeg = 110
+	rearwardAxleFrame.HeadTubeLengthMm = 100
+
+	// Coincident axles: at HTA 135° with HeadTubeTop - RearAxle = (644.202656, 644.202656)
+	// and rake 0, steerer span 644.202656 * sqrt(2) lands FrontAxle on RearAxle (wheelbase 0).
+	coincidentFrame := fenrirSizeLFrame()
+	coincidentFrame.ReachMm = 200
+	coincidentFrame.StackMm = 72 + 200 + pose.RightTriangleLeg(450, 72)
+	coincidentFrame.HeadTubeAngleDeg = 135
+	coincidentFrame.SeatTubeAngleDeg = 75
+	coincidentFrame.HeadTubeLengthMm = 100
+	coincidentA2c := (200+pose.RightTriangleLeg(450, 72))*math.Sqrt2 - 100 - 12
+
+	cases := []struct {
+		name    string
+		frame   testFrameSetup
+		fork    testForkSetup
+		wantErr string
+	}{
+		{
+			name:  "rigid fork pitches leveled STA past horizontal",
+			frame: flatSeatFrame,
+			fork: testForkSetup{
+				Spec: testForkSpec{StaticA2cMm: 1005, RakeMm: 44, Steerer: parts.SteererTapered},
+			},
+			wantErr: "leveled seat tube angle",
+		},
+		{
+			name:  "suspension fork valid at dynamic sag but static pitches STA past horizontal",
+			frame: flatSeatFrame,
+			fork: testForkSetup{
+				Spec:   testForkSpec{StaticA2cMm: 1005, Travel: parts.Travel130, RakeMm: 44, Steerer: parts.SteererTapered},
+				SagPct: 25,
+			},
+			wantErr: "leveled seat tube angle",
+		},
+		{
+			name:  "rigid fork pitches leveled HTA past horizontal",
+			frame: slackHeadFrame,
+			fork: testForkSetup{
+				Spec: testForkSpec{StaticA2cMm: 500, RakeMm: 0, Steerer: parts.SteererTapered},
+			},
+			wantErr: "leveled head tube angle",
+		},
+		{
+			name:  "rigid fork pitches leveled HTA past 180 deg",
+			frame: steepHeadFrame,
+			fork: testForkSetup{
+				Spec: testForkSpec{StaticA2cMm: 788, RakeMm: 0, Steerer: parts.SteererTapered},
+			},
+			wantErr: "leveled head tube angle",
+		},
+		{
+			name:  "coincident rear and front axles leave zero wheelbase",
+			frame: coincidentFrame,
+			fork: testForkSetup{
+				Spec: testForkSpec{StaticA2cMm: coincidentA2c, RakeMm: 0, Steerer: parts.SteererTapered},
+			},
+			wantErr: "ahead of rear axle (unpitched wheelbase",
+		},
+		{
+			name:  "fork places front axle behind rear axle in FrameLocal",
+			frame: rearwardAxleFrame,
+			fork: testForkSetup{
+				Spec: testForkSpec{StaticA2cMm: 1150, RakeMm: 44, Steerer: parts.SteererTapered},
+			},
+			wantErr: "ahead of rear axle (unpitched wheelbase",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := placeFrameset(tc.frame, cup, tc.fork, wheels)
+			var inputErr *bounds.InputError
+			if !errors.As(err, &inputErr) || inputErr.Field != bounds.InputForkA2c {
+				t.Fatalf("error = %v, want *bounds.InputError with Field %q", err, bounds.InputForkA2c)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %q, want substring %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
+
+	// Dynamic-only failure: static A2C is valid while dynamic A2C pitches STA past horizontal.
+	t.Run("static valid but dynamic pitches STA past horizontal", func(t *testing.T) {
+		f, err := parts.NewFrame(frameDims(flatSeatFrame))
+		if err != nil {
+			t.Fatalf("NewFrame: %v", err)
+		}
+		validAxle, err := parts.NewRigidFork(972.5, 44, parts.PhysicalSteererTapered)
+		if err != nil {
+			t.Fatalf("NewRigidFork valid: %v", err)
+		}
+		badAxle, err := parts.NewRigidFork(1005, 44, parts.PhysicalSteererTapered)
+		if err != nil {
+			t.Fatalf("NewRigidFork bad: %v", err)
+		}
+		fk := splitStateFork{
+			staticAxle:  validAxle.AxleInFork(bounds.Static),
+			dynamicAxle: badAxle.AxleInFork(bounds.Dynamic),
+		}
+		_, err = assembly.MateFrameset(f, cup, parts.DefaultUpperStackMm, fk, wheels)
+		var inputErr *bounds.InputError
+		if !errors.As(err, &inputErr) || inputErr.Field != bounds.InputForkA2c {
+			t.Fatalf("error = %v, want *bounds.InputError with Field %q", err, bounds.InputForkA2c)
+		}
+		if !strings.Contains(err.Error(), "leveled seat tube angle") {
+			t.Fatalf("error = %q, want substring %q", err.Error(), "leveled seat tube angle")
+		}
+	})
+
+	// TrailMm and EttMm panic on unvalidated horizontal axes.
+	assertPanics(t, "TrailMm horizontal steering axis", func() {
+		p := assembly.FramesetPlacement{
+			HeadTubeTop:      pose.NewPose(bounds.UnsafeDynamicPoint(400, 600), 180),
+			FrontTireContact: pose.NewPose(bounds.UnsafeDynamicPoint(700, 0), -90),
+		}
+		_ = p.TrailMm()
+	})
+	assertPanics(t, "EttMm horizontal seat axis", func() {
+		p := assembly.FramesetPlacement{
+			SeatAxis:    pose.NewPose(bounds.UnsafeDynamicPoint(0, 0), 180),
+			HeadTubeTop: pose.NewPose(bounds.UnsafeDynamicPoint(400, 600), 110),
+		}
+		_ = p.EttMm()
+	})
 }

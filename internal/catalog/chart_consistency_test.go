@@ -75,7 +75,7 @@ func isFinite(v float64) bool {
 func chartMismatches(unpitched assembly.FramesetPlacement, publishedWheelbaseMm float64) [2]float64 {
 	return [2]float64{
 		unpitched.RearAxle.Origin().VerticalOffsetTo(unpitched.FrontAxle.Origin()),
-		(unpitched.FrontAxle.Origin().X() - unpitched.RearAxle.Origin().X()) - publishedWheelbaseMm,
+		unpitched.WheelbaseMm() - publishedWheelbaseMm,
 	}
 }
 

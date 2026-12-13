@@ -5,7 +5,6 @@ package assembly
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/parts"
@@ -101,11 +100,23 @@ func mateFrameset(frame parts.Frame, lowerCup parts.LowerCupSetup, upperStackMm 
 
 	staticAxleInFrame := forkInFrame.ApplyPoint(staticAxle)
 	dynamicAxleInFrame := forkInFrame.ApplyPoint(dynamicAxle)
-	if err := validatePlacementPoints("frameset", frame.RearAxle(), forkInFrame.OriginInDst(), staticAxleInFrame, dynamicAxleInFrame); err != nil {
+	if err := validatePlacementPoints("frameset", frame.SeatAxis().Origin(), frame.RearAxle(), forkInFrame.OriginInDst(), staticAxleInFrame, dynamicAxleInFrame); err != nil {
 		return Frameset{}, err
 	}
+	for _, axle := range []struct {
+		label string
+		pt    pose.Point
+	}{
+		{"static", staticAxleInFrame},
+		{"dynamic", dynamicAxleInFrame},
+	} {
+		unpitchedWb := frame.RearAxle().OffsetTo(axle.pt).X()
+		if !isFinite(unpitchedWb) || unpitchedWb <= 0 {
+			return Frameset{}, invalidInput(bounds.InputForkA2c, "fork %s placement does not leave front axle ahead of rear axle (unpitched wheelbase %v mm)", axle.label, unpitchedWb)
+		}
+	}
 
-	return Frameset{
+	fs := Frameset{
 		frame:              frame,
 		lowerCup:           lowerCup,
 		wheels:             wheels,
@@ -117,7 +128,58 @@ func mateFrameset(frame parts.Frame, lowerCup parts.LowerCupSetup, upperStackMm 
 		staticAxleInFrame:  staticAxleInFrame,
 		dynamicAxleInFrame: dynamicAxleInFrame,
 		valid:              true,
-	}, nil
+	}
+	if err := validateLeveledFrameset("static", fs.Place(bounds.Static)); err != nil {
+		return Frameset{}, err
+	}
+	if err := validateLeveledFrameset("dynamic", fs.Place(bounds.Dynamic)); err != nil {
+		return Frameset{}, err
+	}
+	return fs, nil
+}
+
+func validateLeveledFrameset(label string, p FramesetPlacement) error {
+	wb := p.WheelbaseMm()
+	if !isFinite(wb) || wb <= 0 {
+		return invalidInput(bounds.InputForkA2c, "fork %s placement does not leave front axle ahead of rear axle (wheelbase %v mm)", label, wb)
+	}
+	hta := p.LeveledHeadTubeAngleDeg()
+	if !isFinite(float64(hta)) || hta <= 0 || hta >= 180 {
+		return invalidInput(bounds.InputForkA2c, "fork %s placement pitches leveled head tube angle out of (0°, 180°) (%v°)", label, hta)
+	}
+	steererSpan, ahead, ok := pose.DecomposeAlong(
+		p.HeadTubeTop.Origin().OffsetTo(p.FrontTireContact.Origin()),
+		p.HeadTubeTop.Turn(180.0).Heading(),
+		bounds.WorldHeading(p.HeadTubeTop.CoordinateSystem(), 0),
+	)
+	if !ok || !isFinite(steererSpan) || !isFinite(ahead) {
+		return invalidInput(bounds.InputForkA2c, "fork %s placement pitches steering axis horizontal (%v°)", label, hta)
+	}
+	sta := p.LeveledSeatTubeAngleDeg()
+	if !isFinite(float64(sta)) || sta <= 0 || sta >= 180 {
+		return invalidInput(bounds.InputForkA2c, "fork %s placement pitches leveled seat tube angle out of (0°, 180°) (%v°)", label, sta)
+	}
+	seatSpan, ett, ok := pose.DecomposeAlong(
+		p.SeatAxis.Origin().OffsetTo(p.HeadTubeTop.Origin()),
+		p.SeatAxis.Heading(),
+		bounds.WorldHeading(p.SeatAxis.CoordinateSystem(), 0),
+	)
+	if !ok || !isFinite(seatSpan) || !isFinite(ett) || ett <= 0 {
+		return invalidInput(bounds.InputForkA2c, "fork %s placement leaves invalid leveled effective top tube (%v mm at %v°)", label, ett, sta)
+	}
+	return validatePlacementPoints(
+		label+" frameset",
+		p.BB.Origin(),
+		p.RearAxle.Origin(),
+		p.RearTireContact.Origin(),
+		p.SeatTubeTop.Origin(),
+		p.HeadTubeTop.Origin(),
+		p.HeadTubeBottom.Origin(),
+		p.LowerCupBottom.Origin(),
+		p.ForkSteererBase.Origin(),
+		p.FrontAxle.Origin(),
+		p.FrontTireContact.Origin(),
+	)
 }
 
 func (fs *Frameset) requireValid() {
@@ -364,9 +426,11 @@ func (f FramesetPlacement) LeveledSeatTubeAngleDeg() pose.Deg {
 	return 180.0 - f.SeatAxis.HeadingDeg()
 }
 
-// WheelbaseMm returns the horizontal distance between the leveled rear and front axles.
+// WheelbaseMm returns the signed horizontal distance (FrontAxle.X - RearAxle.X)
+// from the rear axle to the front axle: the leveled wheelbase on Place, and the
+// unpitched horizontal axle span on Unpitched.
 func (f FramesetPlacement) WheelbaseMm() float64 {
-	return f.RearAxle.Origin().DistanceTo(f.FrontAxle.Origin())
+	return f.RearAxle.Origin().OffsetTo(f.FrontAxle.Origin()).X()
 }
 
 // LeveledBbDropMm returns the vertical drop from the leveled axle line to BB.
@@ -382,7 +446,7 @@ func (f FramesetPlacement) TrailMm() float64 {
 	worldHoriz := bounds.WorldHeading(f.HeadTubeTop.CoordinateSystem(), 0)
 	_, ahead, ok := pose.DecomposeAlong(f.HeadTubeTop.Origin().OffsetTo(f.FrontTireContact.Origin()), steererDown, worldHoriz)
 	if !ok {
-		return math.NaN() // a horizontal steering axis never meets the ground
+		panic("assembly: horizontal steering axis in TrailMm")
 	}
 	return -ahead
 }
@@ -416,7 +480,7 @@ func (f FramesetPlacement) EttMm() float64 {
 	worldHoriz := bounds.WorldHeading(f.SeatAxis.CoordinateSystem(), 0)
 	_, ett, ok := pose.DecomposeAlong(f.SeatAxis.Origin().OffsetTo(f.HeadTubeTop.Origin()), f.SeatAxis.Heading(), worldHoriz)
 	if !ok {
-		return math.NaN() // a horizontal seat axis never reaches HeadTubeTop's height
+		panic("assembly: horizontal seat axis in EttMm")
 	}
 	return ett
 }
