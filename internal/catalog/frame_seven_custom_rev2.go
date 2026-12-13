@@ -49,7 +49,7 @@ func sevenCustomRev2() Frame {
 			SeatTubeLengthMm:   0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{enveMountainBoost, sidD1_100Sag15},
+		Forks: []Fork{mustFork("enve_mountain_boost"), mustFork("sid_d1_100_sag15")},
 		// travel: Matt's ruling; rigid reference is the ordered ENVE fork
 		ForkLimits: ForkLimits{MaxTravelMm: 100, RigidReferenceA2cMm: 492},
 		Sizes: family.sizes(

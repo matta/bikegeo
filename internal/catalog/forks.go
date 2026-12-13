@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"github.com/matta/bikegeo/internal/bounds"
-	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
 )
 
@@ -132,110 +131,4 @@ func (o ForkOption) PhysicalForkWithA2c(staticA2cMm, sagPct float64) (parts.Phys
 		return nil, bounds.NewInputError(bounds.InputForkSag, "rigid fork cannot sag (sag must be 0%%), got %v%%", sagPct)
 	}
 	return fork, nil
-}
-
-// The catalog's fork models and their variants: published, except the SID D1
-// entries, which derive from Matt's measured fork (sidD1).
-var (
-	sunliner440 = Fork{
-		ID: "sunliner_440", Name: "Tumbleweed Chromoly Steel Unicrown 440mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass440,
-		Variants: []ForkVariant{{StaticA2cMm: 440, RakeMm: 55}},
-	} // catalog
-	surlyEcr468 = Fork{
-		ID: "surly_ecr_468", Name: "Surly ECR 4130 Chromoly 468mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass470,
-		Variants: []ForkVariant{{StaticA2cMm: 468, RakeMm: 43}},
-	} // catalog
-	firestarterDeluxe483 = Fork{
-		ID: "firestarter_deluxe_483", Name: "Salsa Firestarter / Cutthroat Carbon Deluxe 483mm", Steerer: parts.PhysicalSteererTapered, RigidClass: RigidClass485,
-		FrameMaker: "Salsa",
-		Variants:   []ForkVariant{{StaticA2cMm: 483, RakeMm: 51}},
-	} // catalog
-	surlyKrampus483 = Fork{
-		ID: "surly_krampus_483", Name: "Surly Krampus 4130 Chromoly 483mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass485,
-		FrameMaker: "Surly",
-		Variants:   []ForkVariant{{StaticA2cMm: 483, RakeMm: 47}},
-	} // catalog
-	sklarSteel485 = Fork{
-		ID: "sklar_steel_485", Name: "Sklar Chromoly Steel 485mm", Steerer: parts.PhysicalSteererStraight118, RigidClass: RigidClass485,
-		FrameMaker: "Sklar",
-		Variants:   []ForkVariant{{StaticA2cMm: 485, RakeMm: 52}},
-	} // catalog
-	enveMountainBoost = Fork{
-		ID: "enve_mountain_boost", Name: "ENVE Mountain Carbon Boost", Steerer: parts.PhysicalSteererTapered, RigidClass: RigidClass495,
-		Variants: []ForkVariant{{StaticA2cMm: 490, RakeMm: 44}, {StaticA2cMm: 492, RakeMm: 52}},
-	} // published (S5)
-	lithicCarbonMountain = Fork{
-		ID: "lithic_carbon_mountain", Name: "Lithic Carbon Mountain", Steerer: parts.PhysicalSteererTapered, RigidClass: RigidClass495,
-		Variants: []ForkVariant{{StaticA2cMm: 495, RakeMm: 44}, {StaticA2cMm: 498, RakeMm: 51.5}},
-	} // published (S6)
-	sidD1_100Sag15 = sidD1(parts.Travel100, 15)
-	sidD1_100Sag20 = sidD1(parts.Travel100, 20)
-	sidD1_110Sag15 = sidD1(parts.Travel110, 15)
-	sidD1_110Sag20 = sidD1(parts.Travel110, 20)
-	sidD1_120Sag20 = sidD1(parts.Travel120, 20)
-
-	fox34SL120 = Fork{
-		ID: "fox34_sl_120", Name: "Fox 34 SL 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 530.5, RakeMm: 44}},
-	} // published (fork_fox_34_sl.md)
-	pike120 = Fork{
-		ID: "pike_120", Name: "RockShox Pike 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 531, RakeMm: 44}},
-	} // catalog
-	fox34_120 = Fork{
-		ID: "fox34_120", Name: "Fox Float 34 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 534, RakeMm: 44}, {StaticA2cMm: 534, RakeMm: 51}},
-	} // published (fork_fox_34.md)
-	fox36SL120 = Fork{
-		ID: "fox36_sl_120", Name: "Fox 36 SL 120mm", Travel: parts.Travel120, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 536, RakeMm: 44}},
-	} // published (fork_fox_36_sl.md)
-	fox34SL130 = Fork{
-		ID: "fox34_sl_130", Name: "Fox 34 SL 130mm", Travel: parts.Travel130, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 540.5, RakeMm: 44}},
-	} // published (fork_fox_34_sl.md)
-	fox34_130 = Fork{
-		ID: "fox34_130", Name: "Fox Float 34 130mm", Travel: parts.Travel130, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 544, RakeMm: 44}, {StaticA2cMm: 544, RakeMm: 51}},
-	} // published (fork_fox_34.md)
-	fox36SL130 = Fork{
-		ID: "fox36_sl_130", Name: "Fox 36 SL 130mm", Travel: parts.Travel130, Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{StaticA2cMm: 546, RakeMm: 44}},
-	} // published (fork_fox_36_sl.md)
-)
-
-// Forks returns the catalog's fork models in catalog order.
-func Forks() []Fork {
-	return []Fork{
-		sunliner440, surlyEcr468, firestarterDeluxe483, surlyKrampus483,
-		sklarSteel485, enveMountainBoost, lithicCarbonMountain,
-		sidD1_100Sag15, sidD1_100Sag20, sidD1_110Sag15, sidD1_110Sag20, sidD1_120Sag20, fox34SL120, pike120, fox34_120, fox36SL120,
-		fox34SL130, fox34_130, fox36SL130,
-	}
-}
-
-// sidD1A2cPerTravelStepMm is how much longer RockShox publishes the 29-inch
-// SID Ultimate 3P D1 per 10 mm travel step: 511, 521 and 531 mm at 100, 110
-// and 120 mm (fork_rockshox_sid.md).
-const sidD1A2cPerTravelStepMm = 10
-
-// sidD1 returns the SID D1 entry at travel and seated sag. Every D1 entry
-// derives from Matt's own SID Ultimate 3P D1 110 mm as it rests on his Fenrir
-// (2026-11-30 workshop survey): that resting length is how a D1 rests (Matt's
-// ruling, 2026-12-04), and other travels move it by RockShox's published step.
-// The offset is RockShox's 44 mm, as the session records it.
-func sidD1(travel parts.ForkTravel, sagPct float64) Fork {
-	session := measurements.Fenrir2026_11_30()
-	steps := (travel.Mm() - parts.Travel110.Mm()) / 10
-	return Fork{
-		ID:      fmt.Sprintf("sid_d1_%d_sag%d", int(travel.Mm()), int(sagPct)),
-		Name:    fmt.Sprintf("RockShox SID D1 %dmm, %d%% sag (from Matt's fork)", int(travel.Mm()), int(sagPct)),
-		Travel:  travel,
-		Steerer: parts.PhysicalSteererTapered,
-		Variants: []ForkVariant{{
-			StaticA2cMm: session.ForkStaticA2cMm + steps*sidD1A2cPerTravelStepMm,
-			RakeMm:      session.ForkRakeMm,
-		}},
-		SeatedSagPctOverride: sagPct,
-	} // derived from measured (fork_rockshox_sid.md)
 }

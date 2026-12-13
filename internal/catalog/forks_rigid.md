@@ -1,7 +1,7 @@
 # Rigid fork classes and provenance
 
 Source record for the dimensions and classes of the commercial rigid forks in
-[forks.go](forks.go). A rigid fork's axle-to-crown length is quoted
+[forks.toml](../../data/forks.toml). A rigid fork's axle-to-crown length is quoted
 "suspension-corrected" when the manufacturer sizes it to replace a suspension
 fork of a given travel. The class groups forks of one effective length so a
 frame that lists one fork also accepts the others of its class.

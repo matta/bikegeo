@@ -154,7 +154,7 @@ func fenrirStainlessChart(id, model string, sizes ...publishedSize) Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{lithicCarbonMountain, enveMountainBoost, sidD1_100Sag15, sidD1_110Sag15, fox34_120},
+		Forks: []Fork{mustFork("lithic_carbon_mountain"), mustFork("enve_mountain_boost"), mustFork("sid_d1_100_sag15"), mustFork("sid_d1_110_sag15"), mustFork("fox34_120")},
 		// published: sold with 100 and 120 mm forks; rigid reference is the 498 mm Lithic position
 		ForkLimits: ForkLimits{MaxTravelMm: 120, RigidReferenceA2cMm: 498},
 		Sizes:      family.sizes(sizes...),

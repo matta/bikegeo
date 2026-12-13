@@ -48,7 +48,7 @@ func salsaFargo() Frame {
 			SeatTubeLengthMm: 0.05,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{firestarterDeluxe483, sidD1_100Sag15},
+		Forks: []Fork{mustFork("firestarter_deluxe_483"), mustFork("sid_d1_100_sag15")},
 		// published: 511 mm suspension (100 mm travel) and 486 mm rigid maximums
 		ForkLimits: ForkLimits{MaxTravelMm: 100, MaxSuspensionA2cMm: 511, MaxRigidA2cMm: 486},
 		// published

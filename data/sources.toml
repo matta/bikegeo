@@ -3,3 +3,27 @@
 [[sources]]
 id = "stem-market"
 record = "docs/stems.yaml"
+
+[[sources]]
+id = "catalog-forks-rigid"
+record = "internal/catalog/forks_rigid.md"
+
+[[sources]]
+id = "catalog-forks-sid"
+record = "internal/catalog/fork_rockshox_sid.md"
+
+[[sources]]
+id = "catalog-forks-fox34-sl"
+record = "internal/catalog/fork_fox_34_sl.md"
+
+[[sources]]
+id = "catalog-forks-pike"
+record = "internal/catalog/fork_rockshox_pike.md"
+
+[[sources]]
+id = "catalog-forks-fox34"
+record = "internal/catalog/fork_fox_34.md"
+
+[[sources]]
+id = "catalog-forks-fox36-sl"
+record = "internal/catalog/fork_fox_36_sl.md"

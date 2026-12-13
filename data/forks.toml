@@ -1,0 +1,211 @@
+# Fork models are listed in the order they are offered after a frame’s listed forks.
+# SID D1 lengths follow the settled Fenrir resting length plus the published travel step.
+
+[[forks]]
+id = "sunliner_440"
+name = "Tumbleweed Chromoly Steel Unicrown 440mm"
+source = "catalog-forks-rigid"
+travel_mm = 0
+steerer = "straight_118"
+rigid_class = "440"
+variants = [
+  { static_a2c_mm = 440, rake_mm = 55 },
+]
+
+[[forks]]
+id = "surly_ecr_468"
+name = "Surly ECR 4130 Chromoly 468mm"
+source = "catalog-forks-rigid"
+travel_mm = 0
+steerer = "straight_118"
+rigid_class = "470"
+variants = [
+  { static_a2c_mm = 468, rake_mm = 43 },
+]
+
+[[forks]]
+id = "firestarter_deluxe_483"
+name = "Salsa Firestarter / Cutthroat Carbon Deluxe 483mm"
+source = "catalog-forks-rigid"
+travel_mm = 0
+steerer = "tapered"
+rigid_class = "485"
+frame_maker = "Salsa"
+variants = [
+  { static_a2c_mm = 483, rake_mm = 51 },
+]
+
+[[forks]]
+id = "surly_krampus_483"
+name = "Surly Krampus 4130 Chromoly 483mm"
+source = "catalog-forks-rigid"
+travel_mm = 0
+steerer = "straight_118"
+rigid_class = "485"
+frame_maker = "Surly"
+variants = [
+  { static_a2c_mm = 483, rake_mm = 47 },
+]
+
+[[forks]]
+id = "sklar_steel_485"
+name = "Sklar Chromoly Steel 485mm"
+source = "catalog-forks-rigid"
+travel_mm = 0
+steerer = "straight_118"
+rigid_class = "485"
+frame_maker = "Sklar"
+variants = [
+  { static_a2c_mm = 485, rake_mm = 52 },
+]
+
+[[forks]]
+id = "enve_mountain_boost"
+name = "ENVE Mountain Carbon Boost"
+source = "catalog-forks-rigid"
+travel_mm = 0
+steerer = "tapered"
+rigid_class = "495"
+variants = [
+  { static_a2c_mm = 490, rake_mm = 44 },
+  { static_a2c_mm = 492, rake_mm = 52 },
+]
+
+[[forks]]
+id = "lithic_carbon_mountain"
+name = "Lithic Carbon Mountain"
+source = "catalog-forks-rigid"
+travel_mm = 0
+steerer = "tapered"
+rigid_class = "495"
+variants = [
+  { static_a2c_mm = 495, rake_mm = 44 },
+  { static_a2c_mm = 498, rake_mm = 51.5 },
+]
+
+[[forks]]
+id = "sid_d1_100_sag15"
+name = "RockShox SID D1 100mm, 15% sag (from Matt's fork)"
+source = "catalog-forks-sid"
+travel_mm = 100
+steerer = "tapered"
+seated_sag_pct = 15
+variants = [
+  { fenrir_a2c_delta_mm = -10, rake_mm = 44 },
+]
+
+[[forks]]
+id = "sid_d1_100_sag20"
+name = "RockShox SID D1 100mm, 20% sag (from Matt's fork)"
+source = "catalog-forks-sid"
+travel_mm = 100
+steerer = "tapered"
+seated_sag_pct = 20
+variants = [
+  { fenrir_a2c_delta_mm = -10, rake_mm = 44 },
+]
+
+[[forks]]
+id = "sid_d1_110_sag15"
+name = "RockShox SID D1 110mm, 15% sag (from Matt's fork)"
+source = "catalog-forks-sid"
+travel_mm = 110
+steerer = "tapered"
+seated_sag_pct = 15
+variants = [
+  { fenrir_a2c_delta_mm = 0, rake_mm = 44 },
+]
+
+[[forks]]
+id = "sid_d1_110_sag20"
+name = "RockShox SID D1 110mm, 20% sag (from Matt's fork)"
+source = "catalog-forks-sid"
+travel_mm = 110
+steerer = "tapered"
+seated_sag_pct = 20
+variants = [
+  { fenrir_a2c_delta_mm = 0, rake_mm = 44 },
+]
+
+[[forks]]
+id = "sid_d1_120_sag20"
+name = "RockShox SID D1 120mm, 20% sag (from Matt's fork)"
+source = "catalog-forks-sid"
+travel_mm = 120
+steerer = "tapered"
+seated_sag_pct = 20
+variants = [
+  { fenrir_a2c_delta_mm = 10, rake_mm = 44 },
+]
+
+[[forks]]
+id = "fox34_sl_120"
+name = "Fox 34 SL 120mm"
+source = "catalog-forks-fox34-sl"
+travel_mm = 120
+steerer = "tapered"
+variants = [
+  { static_a2c_mm = 530.5, rake_mm = 44 },
+]
+
+[[forks]]
+id = "pike_120"
+name = "RockShox Pike 120mm"
+source = "catalog-forks-pike"
+travel_mm = 120
+steerer = "tapered"
+variants = [
+  { static_a2c_mm = 531, rake_mm = 44 },
+]
+
+[[forks]]
+id = "fox34_120"
+name = "Fox Float 34 120mm"
+source = "catalog-forks-fox34"
+travel_mm = 120
+steerer = "tapered"
+variants = [
+  { static_a2c_mm = 534, rake_mm = 44 },
+  { static_a2c_mm = 534, rake_mm = 51 },
+]
+
+[[forks]]
+id = "fox36_sl_120"
+name = "Fox 36 SL 120mm"
+source = "catalog-forks-fox36-sl"
+travel_mm = 120
+steerer = "tapered"
+variants = [
+  { static_a2c_mm = 536, rake_mm = 44 },
+]
+
+[[forks]]
+id = "fox34_sl_130"
+name = "Fox 34 SL 130mm"
+source = "catalog-forks-fox34-sl"
+travel_mm = 130
+steerer = "tapered"
+variants = [
+  { static_a2c_mm = 540.5, rake_mm = 44 },
+]
+
+[[forks]]
+id = "fox34_130"
+name = "Fox Float 34 130mm"
+source = "catalog-forks-fox34"
+travel_mm = 130
+steerer = "tapered"
+variants = [
+  { static_a2c_mm = 544, rake_mm = 44 },
+  { static_a2c_mm = 544, rake_mm = 51 },
+]
+
+[[forks]]
+id = "fox36_sl_130"
+name = "Fox 36 SL 130mm"
+source = "catalog-forks-fox36-sl"
+travel_mm = 130
+steerer = "tapered"
+variants = [
+  { static_a2c_mm = 546, rake_mm = 44 },
+]

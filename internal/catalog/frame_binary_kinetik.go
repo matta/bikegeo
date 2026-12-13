@@ -42,7 +42,7 @@ func binaryKinetik() Frame {
 			SeatTubeLengthMm: 0.5,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{fox34_120, sidD1_110Sag15, sidD1_100Sag15},
+		Forks: []Fork{mustFork("fox34_120"), mustFork("sid_d1_110_sag15"), mustFork("sid_d1_100_sag15")},
 		// published: 100 to 120 mm travel, rigid forks about 500 mm
 		ForkLimits: ForkLimits{MaxTravelMm: 120, RigidReferenceA2cMm: 500},
 		// published

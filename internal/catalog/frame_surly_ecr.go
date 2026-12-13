@@ -41,7 +41,7 @@ func surlyEcr() Frame {
 			SeatTubeLengthMm: 0.05,
 		},
 		// catalog: compatible forks
-		Forks: []Fork{surlyEcr468},
+		Forks: []Fork{mustFork("surly_ecr_468")},
 		// published: no suspension fork; 468 mm sold rigid fork
 		ForkLimits: ForkLimits{RigidReferenceA2cMm: 468},
 		// published

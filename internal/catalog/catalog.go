@@ -10,7 +10,10 @@ import (
 
 // Check validates the embedded input before a caller uses the catalog.
 func Check() error {
-	_, err := loadStems()
+	if _, err := loadStems(); err != nil {
+		return err
+	}
+	_, err := loadForks()
 	return err
 }
 
