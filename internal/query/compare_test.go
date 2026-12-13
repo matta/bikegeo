@@ -482,7 +482,7 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	requiredKeys := []string{
 		"frame", "size", "fork", "sag", "post", "post_insert", "rail_offset", "rail_pitch",
-		"stem_length", "stem_angle", "spacers", "brp_x", "brp_y", "grip_x", "grip_y",
+		"stem", "spacers", "brp_x", "brp_y", "grip_x", "grip_y",
 		"fork_options",
 	}
 	cases := []struct {
@@ -524,6 +524,9 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			}
 			if got := q.Get("fork_options"); got != query.ForkOptionsSelected {
 				t.Errorf("fork_options = %q, want %q", got, query.ForkOptionsSelected)
+			}
+			if got := q.Get("stem"); got != row.Build.StemID() || q.Has("stem_length") || q.Has("stem_angle") {
+				t.Errorf("row query stem = %q, want only the stem ID %q", got, row.Build.StemID())
 			}
 			if got := q.Get("rail_pitch"); got != "5" {
 				t.Errorf("row rail_pitch = %q, want 5", got)

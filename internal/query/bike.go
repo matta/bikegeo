@@ -93,6 +93,7 @@ type Bike struct {
 	GripTarget     *pose.Point
 	AllForkOptions bool
 	Params         BikeParams
+	stem           fit.StemOption
 }
 
 // BikeBuild pairs a ranked fit.Build with the build's catalog fork ID.
@@ -116,6 +117,7 @@ type BikeResult struct {
 	Size           string
 	ForkID         string
 	PostID         string
+	StemID         string
 	AllForkOptions bool
 	Placement      assembly.Placement
 	Fit            *BikeFit          // non-nil when any target is set
@@ -127,7 +129,7 @@ type BikeResult struct {
 var knownBikeKeys = []string{
 	"frame", "size",
 	"fork", "fork_a2c", "cup", "sag",
-	"spacers", "stem_length", "stem_angle",
+	"spacers", "stem", "stem_length", "stem_angle",
 	"post", "post_insert", "rail_offset", "rail_pitch",
 	"brp_x", "brp_y", "brp",
 	"grip_x", "grip_y", "grip",
@@ -222,14 +224,11 @@ func ParseBike(q url.Values) (Bike, error) {
 	if err != nil {
 		return Bike{}, err
 	}
-	stemLength, err := parseFloatOrDefault(q, "stem_length", catalog.DefaultStemLengthMm, "stem length")
+	stem, stemLength, stemAngle, err := parseBikeStem(q)
 	if err != nil {
 		return Bike{}, err
 	}
-	stemAngle, err := parseFloatOrDefault(q, "stem_angle", float64(catalog.DefaultStemAngleDeg), "stem angle")
-	if err != nil {
-		return Bike{}, err
-	}
+	b.stem = stem
 	railOffset, err := parseFloatOrDefault(q, "rail_offset", 0, "saddle rail offset")
 	if err != nil {
 		return Bike{}, err
@@ -272,6 +271,31 @@ func ParseBike(q url.Values) (Bike, error) {
 		WheelRadiusMm: catalog.WheelRadiusMm,
 	}
 	return b, nil
+}
+
+// parseBikeStem accepts either a catalog identity or legacy manual dimensions.
+func parseBikeStem(q url.Values) (fit.StemOption, float64, float64, error) {
+	if id := strings.TrimSpace(q.Get("stem")); id != "" {
+		for _, key := range []string{"stem_length", "stem_angle"} {
+			if strings.TrimSpace(q.Get(key)) != "" {
+				return fit.StemOption{}, 0, 0, &InputError{Field: key, Err: fmt.Errorf("%s cannot be combined with stem", key)}
+			}
+		}
+		option, ok := catalog.StemByID(id)
+		if !ok {
+			return fit.StemOption{}, 0, 0, &InputError{Field: "stem", Err: fmt.Errorf("unknown stem %q", id)}
+		}
+		return option, option.Part.LengthMm(), float64(option.Part.AngleDeg()), nil
+	}
+	stemLength, err := parseFloatOrDefault(q, "stem_length", catalog.DefaultStemLengthMm, "stem length")
+	if err != nil {
+		return fit.StemOption{}, 0, 0, err
+	}
+	stemAngle, err := parseFloatOrDefault(q, "stem_angle", float64(catalog.DefaultStemAngleDeg), "stem angle")
+	if err != nil {
+		return fit.StemOption{}, 0, 0, err
+	}
+	return fit.StemOption{}, stemLength, stemAngle, nil
 }
 
 // parseBikeFrameAndSize resolves frame and size, honoring manual-switch
@@ -498,9 +522,12 @@ func (b Bike) Assemble() (*assembly.Build, error) {
 	if err != nil {
 		return nil, err
 	}
-	stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm, b.Params.StemLengthMm, b.Params.StemAngleDeg)
-	if err != nil {
-		return nil, err
+	stem := b.stem.Part
+	if b.stem.ID == "" {
+		stem, err = parts.NewStem(catalog.DefaultStemClampHeightMm, b.Params.StemLengthMm, b.Params.StemAngleDeg)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return seated.AttachFront(b.Params.SpacersMm, stem, b.Bar.Part)
 }
@@ -534,6 +561,28 @@ func (b Bike) ForkOptions() []BikeForkOption {
 func (b Bike) WithPlacement(p assembly.Placement) Bike {
 	b.Params = paramsFromSettings(p.Settings)
 	return b
+}
+
+// StemID reports the selected catalog stem's identity, or empty for manual dimensions.
+func (b Bike) StemID() string {
+	return b.stem.ID
+}
+
+// ManualStemURL preserves the current stem dimensions for manual editing.
+func (b Bike) ManualStemURL() string {
+	b.stem = fit.StemOption{}
+	return b.URL()
+}
+
+// WithRankedPlacement replays the hardware and settings of an enumerated build.
+func (b Bike) WithRankedPlacement(build fit.Build) (Bike, error) {
+	stem, ok := catalog.StemByID(build.StemID())
+	if !ok {
+		return Bike{}, fmt.Errorf("unknown fitted stem %q", build.StemID())
+	}
+	b = b.WithPlacement(build.Placement())
+	b.stem = stem
+	return b, nil
 }
 
 // WithView returns a copy of b with View replaced.
@@ -572,8 +621,12 @@ func (b Bike) queryValues() url.Values {
 	v.Set("cup", FormatFloat(p.LowerCupMm))
 	v.Set("sag", FormatFloat(p.SagPct))
 	v.Set("spacers", FormatFloat(p.SpacersMm))
-	v.Set("stem_length", FormatFloat(p.StemLengthMm))
-	v.Set("stem_angle", FormatFloat(float64(p.StemAngleDeg)))
+	if b.stem.ID != "" {
+		v.Set("stem", b.stem.ID)
+	} else {
+		v.Set("stem_length", FormatFloat(p.StemLengthMm))
+		v.Set("stem_angle", FormatFloat(float64(p.StemAngleDeg)))
+	}
 	v.Set("post_insert", FormatFloat(p.PostInsertMm))
 	v.Set("rail_offset", FormatFloat(p.RailOffsetMm))
 	v.Set("rail_pitch", FormatFloat(float64(p.RailPitchDeg)))
@@ -628,6 +681,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		Size:           b.Size.Name,
 		ForkID:         b.ForkID,
 		PostID:         b.Post.ID,
+		StemID:         b.stem.ID,
 		AllForkOptions: b.AllForkOptions,
 		Placement:      placement,
 	}

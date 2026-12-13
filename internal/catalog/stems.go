@@ -123,6 +123,16 @@ func StemOptions() []fit.StemOption {
 	return out
 }
 
+// StemByID returns the catalog stem with the exact ID.
+func StemByID(id string) (fit.StemOption, bool) {
+	for _, stem := range StemOptions() {
+		if stem.ID == id {
+			return stem, true
+		}
+	}
+	return fit.StemOption{}, false
+}
+
 // SpacerStepMm is the steerer spacer increment build fitting enumerates. It is
 // 1 mm to match real steerer spacers, which come in 1 mm steps, so a fit that
 // needs a 7 mm stack is found rather than missed at the next 5 mm stack.

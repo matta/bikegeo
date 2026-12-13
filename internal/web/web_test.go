@@ -2184,12 +2184,11 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 	q := hrefQuery(t, doc, `tr[data-build-rank="1"] a[data-build-apply]`)
 	bestSettings := best.Placement().Settings
 	for k, want := range map[string]string{
-		"stem_angle":  query.FormatFloat(float64(bestSettings.StemAngleDeg)),
-		"stem_length": query.FormatFloat(bestSettings.StemLengthMm),
-		"spacers":     query.FormatFloat(bestSettings.SpacersMm),
-		"grip_x":      "481",
-		"grip_y":      "726",
-		"view":        "stem",
+		"stem":    best.StemID(),
+		"spacers": query.FormatFloat(bestSettings.SpacersMm),
+		"grip_x":  "481",
+		"grip_y":  "726",
+		"view":    "stem",
 	} {
 		if got := q.Get(k); got != want {
 			t.Errorf("build apply %s = %q, want %q", k, got, want)
@@ -2233,7 +2232,7 @@ func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 	}
 	q := hrefQuery(t, doc, `tr[data-build-rank="1"] a[data-build-apply]`)
 	for k, want := range map[string]string{
-		"rail_offset": "-10", "stem_angle": "-30", "stem_length": "120", "spacers": "0",
+		"rail_offset": "-10", "spacers": "0",
 		"brp_x": "-219", "brp_y": "713.1", "grip_x": "481", "grip_y": "726",
 	} {
 		if got := q.Get(k); got != want {
@@ -2526,7 +2525,7 @@ func TestBikeWorkbenchFitsBuildsAcrossAllForks(t *testing.T) {
 	q := hrefQuery(t, doc, firstBuildApply)
 	for key, want := range map[string]string{
 		"fork_a2c": query.FormatFloat(chosen.ForkA2cMm), "cup": query.FormatFloat(chosen.LowerCupMm), "sag": query.FormatFloat(st.SagPct),
-		"fork": best.ForkID, "stem_length": fmt.Sprint(st.StemLengthMm), "stem_angle": fmt.Sprint(float64(st.StemAngleDeg)),
+		"fork": best.ForkID, "stem": best.StemID(),
 		"spacers": fmt.Sprint(st.SpacersMm), "fork_options": "all", "post": "redshift_shockstop_pro",
 	} {
 		if got := q.Get(key); got != want {

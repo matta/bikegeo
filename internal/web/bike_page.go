@@ -91,29 +91,31 @@ func forkInfo(b query.Bike, id string) (modelName string, isSuspension bool) {
 }
 
 type bikeFormValues struct {
-	View        string
-	Frame       string
-	Size        string
-	Fork        string
-	Post        string
-	PrevFrame   string
-	PrevSize    string
-	PrevFork    string
-	PrevPost    string
-	ForkA2c     string
-	Cup         string
-	Sag         string
-	Spacers     string
-	StemLength  string
-	StemAngle   string
-	PostInsert  string
-	RailOffset  string
-	RailPitch   string
-	BrpX        string
-	BrpY        string
-	GripX       string
-	GripY       string
-	ForkOptions string
+	View          string
+	Frame         string
+	Size          string
+	Fork          string
+	Post          string
+	PrevFrame     string
+	PrevSize      string
+	PrevFork      string
+	PrevPost      string
+	ForkA2c       string
+	Cup           string
+	Sag           string
+	Spacers       string
+	StemID        string
+	ManualStemURL string
+	StemLength    string
+	StemAngle     string
+	PostInsert    string
+	RailOffset    string
+	RailPitch     string
+	BrpX          string
+	BrpY          string
+	GripX         string
+	GripY         string
+	ForkOptions   string
 }
 
 // selectedIDs names the option each <select> marks selected; an empty ID
@@ -139,12 +141,16 @@ func formFromBike(b query.Bike) bikeFormValues {
 		Cup:         formatFormFloat(p.LowerCupMm),
 		Sag:         formatFormFloat(p.SagPct),
 		Spacers:     formatFormFloat(p.SpacersMm),
+		StemID:      b.StemID(),
 		StemLength:  formatFormFloat(p.StemLengthMm),
 		StemAngle:   formatFormFloat(float64(p.StemAngleDeg)),
 		PostInsert:  formatFormFloat(p.PostInsertMm),
 		RailOffset:  formatFormFloat(p.RailOffsetMm),
 		RailPitch:   formatFormFloat(float64(p.RailPitchDeg)),
 		ForkOptions: query.ForkOptionsSelected,
+	}
+	if form.StemID != "" {
+		form.ManualStemURL = b.ManualStemURL()
 	}
 	if b.BrpTarget != nil {
 		form.BrpX, form.BrpY = formatFormFloat(b.BrpTarget.X()), formatFormFloat(b.BrpTarget.Y())
@@ -570,7 +576,10 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 	for i, c := range ranking.Builds {
 		placement := c.Placement()
 		settings := placement.Settings
-		applied := parsed.WithPlacement(placement)
+		applied, err := parsed.WithRankedPlacement(c.Build)
+		if err != nil {
+			return nil, err
+		}
 		if _, hasFork := c.ForkOption(); hasFork {
 			opt, ok := forkOptionByID(parsed, c.ForkID)
 			if !ok {

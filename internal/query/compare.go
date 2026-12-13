@@ -206,7 +206,7 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 	}
 	brp := c.BrpTarget
 	grip := c.GripTarget
-	return Bike{
+	bike := Bike{
 		Frame:          frame,
 		Size:           size,
 		ForkID:         row.ForkID,
@@ -217,8 +217,8 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 		BrpTarget:      &brp,
 		GripTarget:     &grip,
 		AllForkOptions: false,
-		Params:         paramsFromSettings(row.Build.Placement().Settings),
-	}, nil
+	}
+	return bike.WithRankedPlacement(row.Build)
 }
 
 // RowBikeURL returns the lossless /bike inspect URL for a ranked compare row,

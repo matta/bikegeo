@@ -1065,11 +1065,15 @@
                 </div>
                 <div class="field">
                   <label for="ctrl-stem-length">Stem Length (mm)</label>
-                  <input id="ctrl-stem-length" type="number" name="stem_length" step="1" min="1" value="{{.Form.StemLength}}"{{if and $.ErrorMessage (eq $.InvalidField "stem_length")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-stem-length" type="number" name="stem_length"{{if .Form.StemID}} disabled{{end}} step="1" min="1" value="{{.Form.StemLength}}"{{if and $.ErrorMessage (eq $.InvalidField "stem_length")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 <div class="field">
                   <label for="ctrl-stem-angle">Stem Angle (°)</label>
-                  <input id="ctrl-stem-angle" type="number" name="stem_angle" step="0.5" value="{{.Form.StemAngle}}"{{if and $.ErrorMessage (eq $.InvalidField "stem_angle")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-stem-angle" type="number" name="stem_angle"{{if .Form.StemID}} disabled{{end}} step="0.5" value="{{.Form.StemAngle}}"{{if and $.ErrorMessage (eq $.InvalidField "stem_angle")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  {{if .Form.StemID}}
+                  <input type="hidden" name="stem" value="{{.Form.StemID}}">
+                  <a href="{{.Form.ManualStemURL}}">Edit stem dimensions</a>
+                  {{end}}
                 </div>
               </div>
             </div>

@@ -245,6 +245,7 @@ func TestParseBikeValidationErrors(t *testing.T) {
 		"frame=nope": "frame", "frame=esker-hayduke&size=L": "size", "frame=surly-ecr&fork=sid_d1_100_sag15": "fork",
 		"bar=persuader": "bar", "post=nope": "post",
 		"fork_a2c=abc": "fork_a2c", "fork_a2c=NaN": "fork_a2c", "cup=inf": "cup", "sag=nope": "sag",
+		"stem=not-in-catalog": "stem", "stem=generic-60--6&stem_angle=-6": "stem_angle",
 		"spacers=x": "spacers", "stem_length=x": "stem_length", "stem_angle=x": "stem_angle", "bar_roll=0": "bar_roll",
 		"post_insert=x": "post_insert", "rail_offset=x": "rail_offset", "rail_pitch=x": "rail_pitch",
 		"brp_x=-219": "brp_y", "brp_y=713.1": "brp_x", "brp_x=-219&brp_y=": "brp_y", "brp=on": "brp",

@@ -767,7 +767,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:     []string{"all_fork_options", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size"},
 			wantFitKeys:     []string{"grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:   "reached",
-			wantBuildKeys:   []string{"fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status"},
+			wantBuildKeys:   []string{"fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
 			wantBuildStatus: "reached",
 		},
 		{
@@ -776,7 +776,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantTopKeys:     []string{"all_fork_options", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size"},
 			wantFitKeys:     []string{"grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:   "hands_out_of_range",
-			wantBuildKeys:   []string{"fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status"},
+			wantBuildKeys:   []string{"fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
 			wantBuildStatus: "hands_out_of_range",
 		},
 		{
@@ -787,7 +787,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
-			wantBuildKeys:    []string{"brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status"},
+			wantBuildKeys:    []string{"brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
 			wantBuildStatus:  "reached",
 		},
 		{
@@ -798,7 +798,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantFitStatus:    "reached",
 			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
-			wantBuildKeys:    []string{"brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status"},
+			wantBuildKeys:    []string{"brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
 			wantBuildStatus:  "reached",
 		},
 		{
@@ -809,7 +809,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantFitStatus:    "hands_out_of_range",
 			wantSaddleKeys:   []string{"brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
-			wantBuildKeys:    []string{"brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status"},
+			wantBuildKeys:    []string{"brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
 			wantBuildStatus:  "hands_out_of_range",
 		},
 		{
@@ -820,7 +820,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantFitStatus:    "rear_limit",
 			wantSaddleKeys:   []string{"brp_miss", "brp_target", "limited_by", "placement", "status"},
 			wantSaddleStatus: "rear_limit",
-			wantBuildKeys:    []string{"brp_miss", "brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "status"},
+			wantBuildKeys:    []string{"brp_miss", "brp_target", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "status", "stem_id"},
 			wantBuildStatus:  "rear_limit",
 		},
 	}
@@ -892,19 +892,19 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			name:        "reached",
 			query:       "post=setback_15&top_per_frame=0&" + reachableBRP + "&" + reachableHnd,
 			wantStatus:  "reached",
-			wantRowKeys: []string{"brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status"},
+			wantRowKeys: []string{"brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
 		},
 		{
 			name:        "hands_out_of_range",
 			query:       "post=setback_15&top_per_frame=0&" + reachableBRP + "&" + farHnd,
 			wantStatus:  "hands_out_of_range",
-			wantRowKeys: []string{"brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status"},
+			wantRowKeys: []string{"brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
 		},
 		{
 			name:        "rear_limit",
 			query:       "post=redshift_shockstop_pro&top_per_frame=0&brp_x=-320.0&brp_y=714.0&" + reachableHnd,
 			wantStatus:  "rear_limit",
-			wantRowKeys: []string{"brp_miss", "brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "sag_pct", "size", "status"},
+			wantRowKeys: []string{"brp_miss", "brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "sag_pct", "size", "status", "stem_id"},
 		},
 	}
 

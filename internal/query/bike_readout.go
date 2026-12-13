@@ -151,6 +151,7 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 		Size           string            `json:"size"`
 		ForkID         string            `json:"fork_id"`
 		PostID         string            `json:"post_id"`
+		StemID         string            `json:"stem_id,omitempty"`
 		AllForkOptions bool              `json:"all_fork_options"`
 		Placement      placementJSON     `json:"placement"`
 		Fit            *BikeFit          `json:"fit,omitempty"`
@@ -161,6 +162,7 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 		Size:           r.Size,
 		ForkID:         r.ForkID,
 		PostID:         r.PostID,
+		StemID:         r.StemID,
 		AllForkOptions: r.AllForkOptions,
 		Placement:      placement,
 		Fit:            r.Fit,
@@ -245,6 +247,7 @@ func newSaddleFit(rear fit.RearSetup, placement assembly.Placement) *SaddleFit {
 // buildOutcomeJSON is the shared status-tagged, null-free wire representation
 // of a fit.Build outcome embedded by both BikeBuild and CompareRow.
 type buildOutcomeJSON struct {
+	StemID        string              `json:"stem_id,omitempty"`
 	Status        fit.Status          `json:"status"`
 	BRPTarget     *pointJSON          `json:"brp_target,omitempty"`
 	BRPMiss       *pointJSON          `json:"brp_miss,omitempty"`
@@ -274,6 +277,7 @@ func marshalBuildOutcome(b fit.Build, requireBRP bool) (buildOutcomeJSON, error)
 	}
 	status := b.Status()
 	outcome := buildOutcomeJSON{
+		StemID:     b.StemID(),
 		Status:     status,
 		BRPTarget:  brpTargetPtr,
 		GripTarget: marshalPoint(b.GripTarget()),

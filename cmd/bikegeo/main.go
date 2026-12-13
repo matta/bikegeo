@@ -57,7 +57,7 @@ Otso Fenrir Stainless L build is evaluated against the default fit targets.
 Query keys:
   frame, size                 catalog frame ID and size name
   fork, fork_a2c, cup, sag    fork ID ("basis" selects the chart basis fork), static A2C, lower cup stack, sag
-  spacers, stem_length, stem_angle
+  spacers, stem (or stem_length, stem_angle)
                               spacer stack, stem length and angle
   post, post_insert, rail_offset, rail_pitch
                               seatpost ID, insertion, saddle rail offset and pitch
