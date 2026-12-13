@@ -20,7 +20,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSuspensionFork: %v", err)
 	}
-	fs, err := assembly.MateFrameset(frame, fenrirEc44Cup(), parts.DefaultUpperStackMm, fork, fenrirWheels())
+	fs, err := assembly.MateFrameset(frame, fenrirEc44Cup(), catalog.UpperHeadsetStackMm(), fork, fenrirWheels())
 	if err != nil {
 		t.Fatalf("MateFrameset: %v", err)
 	}

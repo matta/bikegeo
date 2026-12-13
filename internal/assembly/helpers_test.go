@@ -202,7 +202,7 @@ func placeUnpitchedFrameset(frame testFrameSetup, lowerCup parts.LowerCupSetup, 
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fs, err := assembly.MateFrameset(f, lowerCup, parts.DefaultUpperStackMm, fm, wheels)
+	fs, err := assembly.MateFrameset(f, lowerCup, 6.0, fm, wheels)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
@@ -218,7 +218,7 @@ func placeFrameset(frame testFrameSetup, lowerCup parts.LowerCupSetup, fork test
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fs, err := assembly.MateFrameset(f, lowerCup, parts.DefaultUpperStackMm, fm, wheels)
+	fs, err := assembly.MateFrameset(f, lowerCup, 6.0, fm, wheels)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}

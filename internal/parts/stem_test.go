@@ -126,12 +126,12 @@ func TestPlaceStemValidationAndCeiling(t *testing.T) {
 
 func TestSteererPortIsolatedAndLowerHeadsetSafeguard(t *testing.T) {
 	steererInFrame := parts.SteererAtHeadTubeTop(pose.NewPose(parts.FramePoint(428, 642), 111.75))
-	port, err := parts.NewSteererPort(steererInFrame, parts.DefaultUpperStackMm, parts.DefaultMaxSpacersMm)
+	port, err := parts.NewSteererPort(steererInFrame, 6.0, parts.DefaultMaxSpacersMm)
 	if err != nil {
 		t.Fatalf("NewSteererPort: %v", err)
 	}
-	if !port.Valid() || port.UpperStackMm() != parts.DefaultUpperStackMm {
-		t.Errorf("UpperStackMm = %v, want %v", port.UpperStackMm(), parts.DefaultUpperStackMm)
+	if !port.Valid() || port.UpperStackMm() != 6.0 {
+		t.Errorf("UpperStackMm = %v, want %v", port.UpperStackMm(), 6.0)
 	}
 
 	spacersJoint := port.SpacersJoint()
@@ -140,8 +140,8 @@ func TestSteererPortIsolatedAndLowerHeadsetSafeguard(t *testing.T) {
 		spacersJoint.StepPerMm().X() != 1 || spacersJoint.StepPerMm().Y() != 0 {
 		t.Errorf("unexpected SpacersJoint: %+v", spacersJoint)
 	}
-	assertNear(t, "SpacersJoint origin at 0", spacersJoint.TransformAt(0).OriginInDst().X(), parts.DefaultUpperStackMm, 1e-12)
-	assertNear(t, "SpacersJoint origin at 20", spacersJoint.TransformAt(20).OriginInDst().X(), parts.DefaultUpperStackMm+20, 1e-12)
+	assertNear(t, "SpacersJoint origin at 0", spacersJoint.TransformAt(0).OriginInDst().X(), 6.0, 1e-12)
+	assertNear(t, "SpacersJoint origin at 20", spacersJoint.TransformAt(20).OriginInDst().X(), 6.0+20, 1e-12)
 
 	t.Run("rejects LowerHeadsetLocal to FrameLocal", func(t *testing.T) {
 		lowerInFrame := parts.LowerHeadsetAtHeadTubeBottom(pose.NewPose(parts.FramePoint(460, 560), -68.25))

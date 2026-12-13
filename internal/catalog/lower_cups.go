@@ -10,24 +10,7 @@ import "github.com/matta/bikegeo/internal/parts"
 // rings share (lower_cups.md). The bare head tube is a chart-basis hypothesis,
 // not a physical cup, so it has no typical cup.
 func TypicalLowerCup(std parts.LowerCupStandard) (parts.LowerCupSetup, bool) {
-	switch std {
-	case parts.LowerCupEC34:
-		return parts.LowerCupSetup{Standard: parts.LowerCupEC34, StackMm: 12}, true
-	case parts.LowerCupEC44:
-		return parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12}, true
-	case parts.LowerCupZS44:
-		return parts.LowerCupSetup{Standard: parts.LowerCupZS44, StackMm: 4}, true
-	case parts.LowerCupZS56:
-		return parts.LowerCupSetup{Standard: parts.LowerCupZS56, StackMm: 4}, true
-	case parts.LowerCupIS42:
-		return parts.LowerCupSetup{Standard: parts.LowerCupIS42, StackMm: 1}, true
-	case parts.LowerCupIS52:
-		return parts.LowerCupSetup{Standard: parts.LowerCupIS52, StackMm: 1}, true
-	case parts.LowerCupBareHeadTube:
-		return parts.LowerCupSetup{}, false
-	default:
-		return parts.LowerCupSetup{}, false
-	}
+	return components().LowerCup(std)
 }
 
 // LowerCupFor resolves the typical lower cup a physical fork with the given

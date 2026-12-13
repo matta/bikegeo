@@ -15,7 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-var wheels = assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm}
+var wheels = assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm()}
 
 func mustFrame(t *testing.T, id string) catalog.Frame {
 	t.Helper()
@@ -319,7 +319,7 @@ func TestForkListsPlace(t *testing.T) {
 						t.Errorf("%s/%s with %s at %v%% sag: %v", f.ID, s.Name, opt.ID(), sag, err)
 						continue
 					}
-					fs, err := assembly.MateFrameset(installed, opt.LowerCup, parts.DefaultUpperStackMm, fork, wheels)
+					fs, err := assembly.MateFrameset(installed, opt.LowerCup, catalog.UpperHeadsetStackMm(), fork, wheels)
 					if err != nil {
 						t.Errorf("%s/%s with %s at %v%% sag: %v", f.ID, s.Name, opt.ID(), sag, err)
 					} else {
@@ -332,7 +332,7 @@ func TestForkListsPlace(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s/%s ChartFrame: %v", f.ID, s.Name, err)
 			}
-			fs, err := assembly.MateFrameset(chartFrame, f.BasisLowerCup, parts.DefaultUpperStackMm, f.BasisFork, wheels)
+			fs, err := assembly.MateFrameset(chartFrame, f.BasisLowerCup, catalog.UpperHeadsetStackMm(), f.BasisFork, wheels)
 			if err != nil {
 				t.Errorf("%s/%s basis fork: %v", f.ID, s.Name, err)
 			} else {
@@ -365,7 +365,7 @@ func TestForkListsPlaceChecksSteerers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PhysicalFork: %v", err)
 	}
-	_, err = assembly.MateFrameset(installed, s.ChartDims.DefaultLowerCup, parts.DefaultUpperStackMm, fork, wheels)
+	_, err = assembly.MateFrameset(installed, s.ChartDims.DefaultLowerCup, catalog.UpperHeadsetStackMm(), fork, wheels)
 	if err == nil || !strings.Contains(err.Error(), "does not fit a tapered steerer") {
 		t.Errorf("err = %v, want one containing %q", err, "does not fit a tapered steerer")
 	}

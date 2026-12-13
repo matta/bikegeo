@@ -76,8 +76,8 @@ func placeCatalogStaticAtA2c(frame parts.Frame, restingA2cMm float64) (assembly.
 		return assembly.FramesetPlacement{}, err
 	}
 	cup := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: lowerHeadsetAssemblyStackMm}
-	wheels := assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm}
-	fs, err := assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork, wheels)
+	wheels := assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm()}
+	fs, err := assembly.MateFrameset(frame, cup, catalog.UpperHeadsetStackMm(), fork, wheels)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}

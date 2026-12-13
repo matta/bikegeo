@@ -9,6 +9,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/partdata"
 	"github.com/matta/bikegeo/internal/parts"
 )
 
@@ -25,7 +26,7 @@ type FenrirSession struct {
 	Handlebar parts.Handlebar
 	// Seatpost is the installed Redshift ShockStop PRO 27.2 × 350 mm with the
 	// FAIR Drop Best adapter, from its bench readings.
-	Seatpost parts.LinkagePost
+	Seatpost parts.Seatpost
 	// ForkStaticA2cMm and ForkRakeMm are the installed 110 mm RockShox SID as
 	// it rests on the bike: the survey's solved axle to crown and the
 	// published offset.
@@ -78,8 +79,6 @@ const (
 	// the visible cup projection to the cup's bottom face, excluding the crown
 	// race, so it is shorter than the assembled stack by design.
 	fenrirLowerCupStackMm = 12.25
-	// Equal front and rear wheel radius: illustrative 29" × 2.4".
-	fenrirWheelRadiusMm = 372.0
 )
 
 // Fenrir2026_11_30 returns the 2026-11-30 Fenrir workshop session (readings
@@ -164,47 +163,32 @@ func fenrirFrameset() (*assembly.Frameset, error) {
 	if err != nil {
 		return nil, err
 	}
-	return assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork,
-		assembly.WheelSetup{RadiusMm: fenrirWheelRadiusMm})
+	equipment, err := partdata.Components()
+	if err != nil {
+		return nil, err
+	}
+	return assembly.MateFrameset(frame, cup, equipment.UpperStackMm, fork,
+		assembly.WheelSetup{RadiusMm: equipment.WheelRadiusMm})
 }
 
-// Redshift ShockStop PRO shaft and linkage constants shared between the stock
-// post in the catalog and Matt's Drop Best assembly.
-const (
-	// ShockStopMinInsertionMm is the minimum insertion matching the 100 mm
-	// Cane Creek ST27316 shim (published).
-	ShockStopMinInsertionMm = 100.0
-	// ShockStopSagAlongShaftMm and ShockStopSagRearwardMm are the
-	// parallelogram linkage's chord at 20% of its 35 mm travel, in
-	// SeatpostLocal (+X up the shaft, +Y rearward perpendicular to it),
-	// inferred from Redshift's dimension photo. The head translates without
-	// tilting, so everything clamped to it moves by this step.
-	ShockStopSagAlongShaftMm = -4.3
-	ShockStopSagRearwardMm   = 5.5
-)
-
-// FenrirSeatpost returns the installed Redshift ShockStop PRO 27.2 × 350 mm
-// with the FAIR Drop Best bolted onto the linkage head in place of Redshift's
-// clamp, from the 2026-11-24 bench readings
-// (internal/catalog/seatpost_redshift_shockstop_pro_drop_best.md). Both the
-// catalog entry and the 2026-11-30 session transfer (which uses its sag step,
-// internal/catalog/seatpost_redshift_shockstop_pro.md) read from here.
-func FenrirSeatpost() parts.LinkagePost {
+// FenrirSeatpost returns the Redshift ShockStop with the Drop Best adapter
+// installed during the survey.
+func FenrirSeatpost() parts.Seatpost {
 	post, err := fenrirSeatpost()
 	if err != nil {
-		panic(fmt.Sprintf("measurements: invalid Fenrir Drop Best seatpost: %v", err))
+		panic(err)
 	}
 	return post
 }
 
-func fenrirSeatpost() (parts.LinkagePost, error) {
-	return parts.NewLinkagePost(
-		357.0,                    // measured (2026-11-24): shaft bottom to rail-clamp center, along the shaft
-		ShockStopMinInsertionMm,  // published: matches the 100 mm Cane Creek ST27316 shim
-		260.0,                    // published: Redshift's 350 mm drawing, shaft bottom to linkage flare
-		37.1,                     // derived from 2026-11-24 bench readings: rail-clamp center behind the shaft centerline
-		43.0,                     // measured (2026-12-05): rail clamp length along the rails
-		ShockStopSagAlongShaftMm, // inferred: sag along the shaft, 4.3 mm down
-		ShockStopSagRearwardMm,   // inferred: sag rearward, perpendicular to the shaft
-	)
+func fenrirSeatpost() (parts.Seatpost, error) {
+	const id = "redshift_shockstop_pro_drop_best"
+	record, ok, err := partdata.SeatpostByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("seatposts.toml: missing the surveyed seatpost %q", id)
+	}
+	return record.Part, nil
 }

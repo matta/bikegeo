@@ -637,7 +637,7 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 	view := buildBikeView(parsed, res, basis)
 
 	if view.WheelRadiusMm != customWheels.RadiusMm {
-		t.Errorf("view.WheelRadiusMm = %.1f, want placed radius %.1f (not catalog %.1f)", view.WheelRadiusMm, customWheels.RadiusMm, catalog.WheelRadiusMm)
+		t.Errorf("view.WheelRadiusMm = %.1f, want placed radius %.1f (not catalog %.1f)", view.WheelRadiusMm, customWheels.RadiusMm, catalog.WheelRadiusMm())
 	}
 	if wantGroundY := -bike.Frameset.RearTireContact.Origin().Y(); !near(view.GroundY1, wantGroundY, 1e-12) {
 		t.Errorf("view.GroundY1 = %.6f, want %.6f", view.GroundY1, wantGroundY)

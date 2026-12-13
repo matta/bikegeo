@@ -273,7 +273,7 @@ func ParseBike(q url.Values) (Bike, error) {
 		PostInsertMm:  insertionMm,
 		RailOffsetMm:  railOffset,
 		RailPitchDeg:  pose.Deg(railPitch),
-		WheelRadiusMm: catalog.WheelRadiusMm,
+		WheelRadiusMm: catalog.WheelRadiusMm(),
 	}
 	return b, nil
 }
@@ -508,13 +508,13 @@ func (b Bike) Assemble() (*assembly.Build, error) {
 	}
 	var fs *assembly.Frameset
 	if b.IsBasisFork() {
-		fs, err = assembly.MateFrameset(frame, b.Frame.BasisLowerCup, parts.DefaultUpperStackMm, b.Frame.BasisFork, b.Wheels())
+		fs, err = assembly.MateFrameset(frame, b.Frame.BasisLowerCup, catalog.UpperHeadsetStackMm(), b.Frame.BasisFork, b.Wheels())
 	} else {
 		fk, fkErr := b.ForkOption.PhysicalForkWithA2c(b.Params.ForkA2cMm, b.Params.SagPct)
 		if fkErr != nil {
 			return nil, fkErr
 		}
-		fs, err = assembly.MateFrameset(frame, b.LowerCup(), parts.DefaultUpperStackMm, fk, b.Wheels())
+		fs, err = assembly.MateFrameset(frame, b.LowerCup(), catalog.UpperHeadsetStackMm(), fk, b.Wheels())
 	}
 	if err != nil {
 		return nil, err
@@ -678,7 +678,7 @@ func (b Bike) BasisFrameset() (assembly.FramesetPlacement, error) {
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fs, err := assembly.MateFrameset(chartFrame, b.Frame.BasisLowerCup, parts.DefaultUpperStackMm, b.Frame.BasisFork, b.Wheels())
+	fs, err := assembly.MateFrameset(chartFrame, b.Frame.BasisLowerCup, catalog.UpperHeadsetStackMm(), b.Frame.BasisFork, b.Wheels())
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
@@ -821,7 +821,7 @@ func (b Bike) fitAcrossForks(
 		if err != nil {
 			return fit.Ranking{}, err
 		}
-		fs, err := assembly.MateFrameset(installedFrame, o.LowerCup, parts.DefaultUpperStackMm, fk, b.Wheels())
+		fs, err := assembly.MateFrameset(installedFrame, o.LowerCup, catalog.UpperHeadsetStackMm(), fk, b.Wheels())
 		if err != nil {
 			return fit.Ranking{}, err
 		}

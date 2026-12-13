@@ -84,7 +84,7 @@ func unpitchedBasisFrameset(dims parts.FrameDimensions, cup parts.LowerCupSetup,
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}
-	fs, err := assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork, wheels)
+	fs, err := assembly.MateFrameset(frame, cup, catalog.UpperHeadsetStackMm(), fork, wheels)
 	if err != nil {
 		return assembly.FramesetPlacement{}, err
 	}

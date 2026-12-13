@@ -1,0 +1,60 @@
+# Setbacks are positive rearward. Linkage displacement is stated relative to the seatpost shaft.
+
+[[seatposts]]
+id = "setback_0"
+name = "Generic 0 mm setback post"
+kind = "rigid"
+source = "generic-seatpost"
+total_length_mm = 400
+min_insertion_mm = 100
+max_insertion_mm = { value = 365, assumed = true, note = "Model uses a representative 35 mm head height below the rail clamp." }
+setback_mm = 0
+rail_clamp_length_mm = { value = 40, assumed = true, note = "Representative two-bolt cradle footprint, compared with Matt’s measured 43 and 44 mm clamps." }
+
+[[seatposts]]
+id = "setback_15"
+name = "Generic 15 mm setback post"
+kind = "rigid"
+source = "generic-seatpost"
+total_length_mm = 400
+min_insertion_mm = 100
+max_insertion_mm = { value = 365, assumed = true, note = "Model uses a representative 35 mm head height below the rail clamp." }
+setback_mm = 15
+rail_clamp_length_mm = { value = 40, assumed = true, note = "Representative two-bolt cradle footprint, compared with Matt’s measured 43 and 44 mm clamps." }
+
+[[seatposts]]
+id = "setback_25"
+name = "Generic 25 mm setback post"
+kind = "rigid"
+source = "generic-seatpost"
+total_length_mm = 400
+min_insertion_mm = 100
+max_insertion_mm = { value = 365, assumed = true, note = "Model uses a representative 35 mm head height below the rail clamp." }
+setback_mm = 25
+rail_clamp_length_mm = { value = 40, assumed = true, note = "Representative two-bolt cradle footprint, compared with Matt’s measured 43 and 44 mm clamps." }
+
+[[seatposts]]
+id = "redshift_shockstop_pro"
+name = "Redshift ShockStop PRO (7 mm static setback, 20% sag step)"
+kind = "linkage"
+source = "redshift-shockstop"
+total_length_mm = 350
+min_insertion_mm = 100
+max_insertion_mm = { value = 260, source = "redshift-shockstop" }
+setback_mm = 7
+rail_clamp_length_mm = { value = 44 }
+sag_along_shaft_mm = { value = -4.3, source = "redshift-shockstop", assumed = true, note = "Seatpost’s displacement along the shaft at 20% travel inferred from Redshift’s dimension photo." }
+sag_rearward_mm = { value = 5.5, source = "redshift-shockstop", assumed = true, note = "Seatpost’s rearward displacement at 20% travel inferred from Redshift’s dimension photo." }
+
+[[seatposts]]
+id = "redshift_shockstop_pro_drop_best"
+name = "Redshift ShockStop PRO + FAIR Drop Best (37 mm static setback, 20% sag step)"
+kind = "linkage"
+source = "redshift-drop-best"
+total_length_mm = 357
+min_insertion_mm = 100
+max_insertion_mm = { value = 260, source = "redshift-shockstop" }
+setback_mm = 37.1
+rail_clamp_length_mm = { value = 43 }
+sag_along_shaft_mm = { value = -4.3, source = "redshift-shockstop", assumed = true, note = "Seatpost’s displacement along the shaft at 20% travel inferred from Redshift’s dimension photo." }
+sag_rearward_mm = { value = 5.5, source = "redshift-shockstop", assumed = true, note = "Seatpost’s rearward displacement at 20% travel inferred from Redshift’s dimension photo." }

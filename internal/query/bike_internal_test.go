@@ -9,7 +9,6 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/fit"
-	"github.com/matta/bikegeo/internal/parts"
 )
 
 // twinForkOptions lists every offered fork twice in a row, so each build has
@@ -41,7 +40,7 @@ func referenceForkBuilds(t *testing.T, b Bike, offered []BikeForkOption, target 
 		if err != nil {
 			t.Fatal(err)
 		}
-		fs, err := assembly.MateFrameset(installed, o.LowerCup, parts.DefaultUpperStackMm, fork, b.Wheels())
+		fs, err := assembly.MateFrameset(installed, o.LowerCup, catalog.UpperHeadsetStackMm(), fork, b.Wheels())
 		if err != nil {
 			t.Fatal(err)
 		}

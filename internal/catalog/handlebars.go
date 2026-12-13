@@ -22,9 +22,10 @@ type Handlebar struct {
 // the clamped bar then rotates rigidly with the stem and frame when unloaded to
 // StaticWorld.
 func DefaultHandlebar() Handlebar {
+	equipment := components()
 	return Handlebar{
-		ID:   "persuader",
-		Name: "Tumbleweed Persuader 20°",
+		ID:   equipment.BarID,
+		Name: equipment.BarName,
 		Part: measurements.Fenrir2026_11_30().Handlebar,
 	}
 }

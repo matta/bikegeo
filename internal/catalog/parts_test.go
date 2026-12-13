@@ -193,7 +193,7 @@ func TestDefaultHandlebar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InstalledFrame: %v", err)
 	}
-	steererPort, err := parts.NewSteererPort(fr.HeadTube().SteererInFrame(), parts.DefaultUpperStackMm, parts.DefaultMaxSpacersMm)
+	steererPort, err := parts.NewSteererPort(fr.HeadTube().SteererInFrame(), catalog.UpperHeadsetStackMm(), parts.DefaultMaxSpacersMm)
 	if err != nil {
 		t.Fatalf("NewSteererPort: %v", err)
 	}
@@ -351,7 +351,7 @@ func TestCatalogDefaultsAndLookups(t *testing.T) {
 	}
 	steerer, err := parts.NewSteererPort(
 		installed.HeadTube().SteererInFrame(),
-		parts.DefaultUpperStackMm,
+		catalog.UpperHeadsetStackMm(),
 		parts.DefaultMaxSpacersMm,
 	)
 	if err != nil {

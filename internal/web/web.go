@@ -490,7 +490,7 @@ func buildBikeView(
 	v.BasisWheelbaseMm = basis.WheelbaseMm()
 	v.DeltaPitchDeg = pose.Deg(cleanZero(float64(placed.PitchDeltaDeg(basis)), 0.005))
 	v.WheelRadiusMm = placed.WheelRadiusMm
-	v.WheelLabel = catalog.WheelLabel
+	v.WheelLabel = catalog.WheelLabel()
 	v.RearAxleSVG = diagram.RearAxleSVG
 	v.FrontAxleSVG = diagram.FrontAxleSVG
 	v.GroundY1 = diagram.GroundY1

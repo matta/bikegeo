@@ -297,8 +297,8 @@ func mateCatalogFrameset(dims parts.FrameDimensions, a2cMm float64) (*assembly.F
 		return nil, err
 	}
 	cup := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: lowerHeadsetAssemblyStackMm}
-	wheels := assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm}
-	return assembly.MateFrameset(frame, cup, parts.DefaultUpperStackMm, fork, wheels)
+	wheels := assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm()}
+	return assembly.MateFrameset(frame, cup, catalog.UpperHeadsetStackMm(), fork, wheels)
 }
 
 // catalogValue is one survey output's prediction from a static catalog placement.

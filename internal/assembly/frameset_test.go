@@ -597,7 +597,7 @@ func TestMateFramesetSinglePassStaticVsDynamic(t *testing.T) {
 		t.Fatalf("NewSuspensionFork: %v", err)
 	}
 
-	fs, err := assembly.MateFrameset(frame, fenrirEc44Cup(), parts.DefaultUpperStackMm, fork, fenrirWheels())
+	fs, err := assembly.MateFrameset(frame, fenrirEc44Cup(), 6.0, fork, fenrirWheels())
 	if err != nil {
 		t.Fatalf("MateFrameset: %v", err)
 	}
@@ -649,17 +649,17 @@ func TestMateFramesetSinglePassStaticVsDynamic(t *testing.T) {
 		t.Fatalf("MateSeatpost(fs.SeatTube()): %v", err)
 	}
 
-	if _, err := assembly.MateFrameset(frame, fenrirEc44Cup(), parts.DefaultUpperStackMm, nil, fenrirWheels()); err == nil {
+	if _, err := assembly.MateFrameset(frame, fenrirEc44Cup(), 6.0, nil, fenrirWheels()); err == nil {
 		t.Error("nil fork: want error")
 	}
 	assertPanics(t, "zero Frame MateFrameset", func() {
-		_, _ = assembly.MateFrameset(parts.Frame{}, fenrirEc44Cup(), parts.DefaultUpperStackMm, fork, fenrirWheels())
+		_, _ = assembly.MateFrameset(parts.Frame{}, fenrirEc44Cup(), 6.0, fork, fenrirWheels())
 	})
 	assertPanics(t, "wrong CoordinateSystem fork axle", func() {
-		_, _ = assembly.MateFrameset(frame, fenrirEc44Cup(), parts.DefaultUpperStackMm, badSystemFork{axle: frame.RearAxle()}, fenrirWheels())
+		_, _ = assembly.MateFrameset(frame, fenrirEc44Cup(), 6.0, badSystemFork{axle: frame.RearAxle()}, fenrirWheels())
 	})
 	assertPanics(t, "zero CoordinateSystem fork axle", func() {
-		_, _ = assembly.MateFrameset(frame, fenrirEc44Cup(), parts.DefaultUpperStackMm, badSystemFork{}, fenrirWheels())
+		_, _ = assembly.MateFrameset(frame, fenrirEc44Cup(), 6.0, badSystemFork{}, fenrirWheels())
 	})
 	assertPanics(t, "nil Frameset Place", func() {
 		var nilFS *assembly.Frameset
@@ -862,7 +862,7 @@ func TestMateFramesetRejectsHorizontalOrInvertedLeveledAxes(t *testing.T) {
 			staticAxle:  validAxle.AxleInFork(bounds.Static),
 			dynamicAxle: badAxle.AxleInFork(bounds.Dynamic),
 		}
-		_, err = assembly.MateFrameset(f, cup, parts.DefaultUpperStackMm, fk, wheels)
+		_, err = assembly.MateFrameset(f, cup, 6.0, fk, wheels)
 		var inputErr *bounds.InputError
 		if !errors.As(err, &inputErr) || inputErr.Field != bounds.InputForkA2c {
 			t.Fatalf("error = %v, want *bounds.InputError with Field %q", err, bounds.InputForkA2c)

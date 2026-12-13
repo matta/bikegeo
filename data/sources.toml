@@ -95,3 +95,35 @@ record = "internal/catalog/frame_tumbleweed_sunliner.md"
 [[sources]]
 id = "frame-turner-venn-ti"
 record = "internal/catalog/frame_turner_venn_ti.md"
+
+[[sources]]
+id = "comparison-hardware"
+record = "docs/compare-fork-options.md"
+
+[[sources]]
+id = "fenrir-upper-headset"
+record = "internal/catalog/frame_otso_fenrir_stainless.md"
+
+[[sources]]
+id = "fenrir-workshop"
+record = "docs/fit-audit/fenrir-measurements.md"
+
+[[sources]]
+id = "sqlab-owner"
+record = "docs/SQLAB_SADDLE.md"
+
+[[sources]]
+id = "typical-lower-cups"
+record = "internal/catalog/lower_cups.md"
+
+[[sources]]
+id = "generic-seatpost"
+record = "https://ritcheylogic.com/bike/seatposts/comp-trail-zero-seatpost"
+
+[[sources]]
+id = "redshift-shockstop"
+record = "internal/catalog/seatpost_redshift_shockstop_pro.md"
+
+[[sources]]
+id = "redshift-drop-best"
+record = "internal/catalog/seatpost_redshift_shockstop_pro_drop_best.md"

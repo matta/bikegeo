@@ -1,0 +1,56 @@
+[wheel]
+source = "comparison-hardware"
+label = '29" × 2.4"'
+radius_mm = { value = 372, assumed = true, note = "Representative outside radius for the 29 × 2.4 tire used in the calculation." }
+
+[upper_headset]
+source = "fenrir-upper-headset"
+stack_mm = { value = 6, assumed = true, note = "Representative 6 mm upper bearing and cover stack from the Fenrir headset model." }
+
+[handlebar]
+id = "persuader"
+name = "Tumbleweed Persuader 20°"
+source = "fenrir-workshop"
+
+[saddle]
+id = "sqlab_610"
+name = "SQlab 610 Ergolux Active 2.1"
+source = "sqlab-owner"
+rail_center_to_brp_mm = 20
+rail_center_to_sit_bones_mm = -47
+rail_to_brp_height_mm = 37.25
+sit_bones_elevation_mm = 12.75
+rail_length_mm = 60
+nose_x_mm = 148
+tail_x_mm = -127
+level_rail_pitch_deg = { value = 5, assumed = true, note = "Owner’s estimate from holding the saddle’s flat nose horizontal." }
+
+[[lower_cups]]
+standard = "EC34"
+source = "typical-lower-cups"
+stack_mm = { value = 12, assumed = true, note = "Typical Cane Creek 40-Series EC34 assembled lower stack." }
+
+[[lower_cups]]
+standard = "EC44"
+source = "typical-lower-cups"
+stack_mm = { value = 12, assumed = true, note = "Typical Cane Creek 40-Series EC44 assembled lower stack." }
+
+[[lower_cups]]
+standard = "ZS44"
+source = "typical-lower-cups"
+stack_mm = { value = 4, assumed = true, note = "Typical Cane Creek 40-Series ZS44 assembled lower stack." }
+
+[[lower_cups]]
+standard = "ZS56"
+source = "typical-lower-cups"
+stack_mm = { value = 4, assumed = true, note = "Typical Cane Creek 40-Series ZS56 assembled lower stack." }
+
+[[lower_cups]]
+standard = "IS42"
+source = "typical-lower-cups"
+stack_mm = { value = 1, assumed = true, note = "Typical Cane Creek 40-Series IS42 assembled lower stack." }
+
+[[lower_cups]]
+standard = "IS52"
+source = "typical-lower-cups"
+stack_mm = { value = 1, assumed = true, note = "Typical Cane Creek 40-Series IS52 assembled lower stack." }
