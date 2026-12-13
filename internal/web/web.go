@@ -401,10 +401,10 @@ func postInsertionWarning(insertion bounds.BoundStatus) string {
 	const warningMarginMm = 30
 	var margins []string
 	if marginMm := insertion.Value - insertion.Min; marginMm <= warningMarginMm {
-		margins = append(margins, fmt.Sprintf("%.1f mm to minimum insertion", marginMm))
+		margins = append(margins, fmt.Sprintf("%.1f mm to minimum insertion", cleanZero(marginMm, 0.05)))
 	}
 	if marginMm := insertion.Max - insertion.Value; marginMm <= warningMarginMm {
-		margins = append(margins, fmt.Sprintf("%.1f mm to maximum insertion", marginMm))
+		margins = append(margins, fmt.Sprintf("%.1f mm to maximum insertion", cleanZero(marginMm, 0.05)))
 	}
 	if len(margins) == 0 {
 		return ""
@@ -418,10 +418,10 @@ func saddleRailWarning(rail bounds.BoundStatus) string {
 	const warningMarginMm = 5
 	var margins []string
 	if rail.AtMin(warningMarginMm) {
-		margins = append(margins, fmt.Sprintf("%.1f mm to forward stop", rail.Value-rail.Min))
+		margins = append(margins, fmt.Sprintf("%.1f mm to forward stop", cleanZero(rail.Value-rail.Min, 0.05)))
 	}
 	if rail.AtMax(warningMarginMm) {
-		margins = append(margins, fmt.Sprintf("%.1f mm to rearward stop", rail.Max-rail.Value))
+		margins = append(margins, fmt.Sprintf("%.1f mm to rearward stop", cleanZero(rail.Max-rail.Value, 0.05)))
 	}
 	if len(margins) == 0 {
 		return ""
@@ -455,30 +455,30 @@ func buildBikeView(
 	v.ViewLinks = diagram.ViewLinks
 	v.DrawScale = diagram.DrawScale
 	v.UnitsPerPx = diagram.UnitsPerPx
-	v.PostExposedMm = bike.Seatpost.ExposedMm
+	v.PostExposedMm = cleanZero(bike.Seatpost.ExposedMm, 0.05)
 	v.SaddleName = catalog.DefaultSaddle().Name
 	v.HandlebarName = parsed.Bar.Name
 	v.LowerCupMm = bike.Settings.LowerCupMm
 	v.SagPct = bike.Settings.SagPct
-	v.EffectiveA2cMm = placed.EffectiveA2cMm
-	v.PitchDeg = placed.PitchDeg()
-	v.LeveledHtaDeg = placed.LeveledHeadTubeAngleDeg()
-	v.LeveledStaDeg = placed.LeveledSeatTubeAngleDeg()
-	v.LeveledReachMm = placed.LeveledReachMm()
-	v.LeveledStackMm = placed.LeveledStackMm()
-	v.EttMm = placed.EttMm()
-	v.WheelbaseMm = placed.WheelbaseMm()
-	v.BbDropLeveledMm = placed.LeveledBbDropMm()
-	v.TrailMm = placed.TrailMm()
-	v.RearCenterMm = placed.RearCenterMm()
-	v.RcWbRatioPct = placed.RcWbRatioPct()
-	v.SeatAxisToPostTopMm = bike.SeatAxisToPostTopMm()
-	v.BRPHeightMm = bike.BRPHeightMm()
-	v.BrpToGripDistMm = bike.BrpToGripDistMm()
-	v.SitBonesToGripRiseMm = bike.SitBonesToGripRiseMm()
-	v.BasisHtaDeg = basis.LeveledHeadTubeAngleDeg()
-	v.BasisWheelbaseMm = basis.WheelbaseMm()
-	v.DeltaPitchDeg = placed.PitchDeltaDeg(basis)
+	v.EffectiveA2cMm = cleanZero(placed.EffectiveA2cMm, 0.05)
+	v.PitchDeg = pose.Deg(cleanZero(float64(placed.PitchDeg()), 0.005))
+	v.LeveledHtaDeg = pose.Deg(cleanZero(float64(placed.LeveledHeadTubeAngleDeg()), 0.005))
+	v.LeveledStaDeg = pose.Deg(cleanZero(float64(placed.LeveledSeatTubeAngleDeg()), 0.005))
+	v.LeveledReachMm = cleanZero(placed.LeveledReachMm(), 0.05)
+	v.LeveledStackMm = cleanZero(placed.LeveledStackMm(), 0.05)
+	v.EttMm = cleanZero(placed.EttMm(), 0.05)
+	v.WheelbaseMm = cleanZero(placed.WheelbaseMm(), 0.05)
+	v.BbDropLeveledMm = cleanZero(placed.LeveledBbDropMm(), 0.05)
+	v.TrailMm = cleanZero(placed.TrailMm(), 0.05)
+	v.RearCenterMm = cleanZero(placed.RearCenterMm(), 0.05)
+	v.RcWbRatioPct = cleanZero(placed.RcWbRatioPct(), 0.05)
+	v.SeatAxisToPostTopMm = cleanZero(bike.SeatAxisToPostTopMm(), 0.05)
+	v.BRPHeightMm = cleanZero(bike.BRPHeightMm(), 0.05)
+	v.BrpToGripDistMm = cleanZero(bike.BrpToGripDistMm(), 0.05)
+	v.SitBonesToGripRiseMm = cleanZero(bike.SitBonesToGripRiseMm(), 0.05)
+	v.BasisHtaDeg = pose.Deg(cleanZero(float64(basis.LeveledHeadTubeAngleDeg()), 0.005))
+	v.BasisWheelbaseMm = cleanZero(basis.WheelbaseMm(), 0.05)
+	v.DeltaPitchDeg = pose.Deg(cleanZero(float64(placed.PitchDeltaDeg(basis)), 0.005))
 	v.WheelRadiusMm = placed.WheelRadiusMm
 	v.WheelLabel = catalog.WheelLabel
 	v.RearAxleSVG = diagram.RearAxleSVG

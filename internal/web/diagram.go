@@ -444,11 +444,13 @@ func gripShiftNote(entered, coupled pose.Point) string {
 	if shift.Norm() <= 0.05 {
 		return ""
 	}
-	return fmt.Sprintf("moved with the saddle by (%+.1f, %+.1f) mm from the entered target (%.1f, %.1f)", shift.X(), shift.Y(), entered.X(), entered.Y())
+	return fmt.Sprintf("moved with the saddle by (%+.1f, %+.1f) mm from the entered target (%.1f, %.1f)",
+		cleanZero(shift.X(), 0.05), cleanZero(shift.Y(), 0.05), cleanZero(entered.X(), 0.05), cleanZero(entered.Y(), 0.05))
 }
 
 func gripTooltip(entered, coupled pose.Point, status string, gripR float64, miss pose.Vector) string {
-	tip := fmt.Sprintf("Target HandGrip (%.1f, %.1f) mm — %s (R = %.2f, miss %+.1f, %+.1f mm)", coupled.X(), coupled.Y(), status, gripR, cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05))
+	tip := fmt.Sprintf("Target HandGrip (%.1f, %.1f) mm — %s (R = %.2f, miss %+.1f, %+.1f mm)",
+		cleanZero(coupled.X(), 0.05), cleanZero(coupled.Y(), 0.05), status, cleanZero(gripR, 0.005), cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05))
 	if note := gripShiftNote(entered, coupled); note != "" {
 		tip += "; " + note
 	}
@@ -479,7 +481,7 @@ func buildFitTargets(res query.BikeResult, view diagramView) []svgFitTarget {
 			PlacedX:   placedSVG.X,
 			PlacedY:   placedSVG.Y,
 			ShowMiss:  placed.DistanceTo(target) >= missLineMinMm,
-			Tooltip:   fmt.Sprintf("Target BRP (%.1f, %.1f) mm — %s (miss %+.1f, %+.1f mm)", target.X(), target.Y(), status, cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05)),
+			Tooltip:   fmt.Sprintf("Target BRP (%.1f, %.1f) mm — %s (miss %+.1f, %+.1f mm)", cleanZero(target.X(), 0.05), cleanZero(target.Y(), 0.05), status, cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05)),
 			ShowLabel: view == diagramViewBike || view == diagramViewSeat,
 			LabelX:    tSVG.X,
 			LabelY:    tSVG.Y,

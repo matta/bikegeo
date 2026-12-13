@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/fit"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
 )
 
@@ -3692,5 +3694,248 @@ func TestFitStatusPresentationPanicsOnInvalidStatus(t *testing.T) {
 			}()
 			_, _ = submittedFitStatusPresentation(bad)
 		}()
+	}
+}
+
+func TestBikeForkSelectLabelsDynamicA2cAndRigid(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/bike", nil)
+	rec := httptest.NewRecorder()
+	NewHandler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /bike status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "static A2C") {
+		t.Errorf("/bike HTML unexpectedly contains %q", "static A2C")
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("parse /bike HTML: %v", err)
+	}
+
+	optText := func(id string) string {
+		sel := doc.Find(fmt.Sprintf(`#ctrl-fork option[value=%q]`, id))
+		if sel.Length() != 1 {
+			t.Fatalf("#ctrl-fork option[value=%q] count = %d, want 1", id, sel.Length())
+		}
+		return strings.TrimSpace(sel.Text())
+	}
+
+	// Fenrir's 110 mm SID D1 has 514.5 mm static A2C (measurements.Fenrir2026_11_30):
+	// 514.5 - 110*0.15 = 498 mm at 15% sag, 514.5 - 110*0.20 = 492.5 mm at 20% sag.
+	if got, wantSub := optText("sid_d1_110_sag15"), "(110 mm travel, 15% sag, 498 mm dynamic A2C / 44 mm rake)"; !strings.Contains(got, wantSub) {
+		t.Errorf("sid_d1_110_sag15 label = %q, want substring %q", got, wantSub)
+	}
+	if got, wantSub := optText("sid_d1_110_sag20"), "(110 mm travel, 20% sag, 492.5 mm dynamic A2C / 44 mm rake)"; !strings.Contains(got, wantSub) {
+		t.Errorf("sid_d1_110_sag20 label = %q, want substring %q", got, wantSub)
+	}
+	if got, wantSub := optText("enve_mountain_boost-490x44"), "(Rigid, 490 mm A2C / 44 mm rake)"; !strings.Contains(got, wantSub) {
+		t.Errorf("enve_mountain_boost-490x44 label = %q, want substring %q", got, wantSub)
+	}
+
+	fenrir, ok := catalog.FrameByID("otso-fenrir-stainless")
+	if !ok {
+		t.Fatal("missing otso-fenrir-stainless frame")
+	}
+	byID := make(map[string]catalog.ForkOption)
+	for _, opt := range fenrir.ForkOptions() {
+		byID[opt.ID()] = opt
+	}
+	doc.Find(`#ctrl-fork option`).Each(func(_ int, sel *goquery.Selection) {
+		val := sel.AttrOr("value", "")
+		if val == query.BasisForkID {
+			return
+		}
+		text := strings.TrimSpace(sel.Text())
+		if strings.Contains(text, "static A2C") {
+			t.Errorf("option %q contains %q", val, "static A2C")
+		}
+		opt, ok := byID[val]
+		if !ok {
+			t.Fatalf("unexpected #ctrl-fork option %q", val)
+		}
+		if opt.Fork.Travel.IsSuspension() {
+			if !strings.Contains(text, "dynamic A2C") {
+				t.Errorf("suspension option %q label = %q, want dynamic A2C", val, text)
+			}
+		} else if !strings.Contains(text, "Rigid, ") || !strings.Contains(text, " mm A2C / ") {
+			t.Errorf("rigid option %q label = %q, want Rigid, ... mm A2C", val, text)
+		}
+	})
+
+	tenthOpt := makeForkOption(catalog.ForkOption{
+		Fork: catalog.Fork{
+			ID:                   "tenth_mm_test",
+			Name:                 "Test 110mm Fork",
+			Travel:               parts.Travel110,
+			Steerer:              parts.PhysicalSteererTapered,
+			SeatedSagPctOverride: 15,
+			Variants:             []catalog.ForkVariant{{StaticA2cMm: 520.3, RakeMm: 44}},
+		},
+		Variant: catalog.ForkVariant{StaticA2cMm: 520.3, RakeMm: 44},
+	}, false)
+	if !strings.Contains(tenthOpt.Label, "503.8 mm dynamic A2C") {
+		t.Errorf("makeForkOption(520.3 mm, 110 mm travel, 15%% sag) label = %q, want substring %q", tenthOpt.Label, "503.8 mm dynamic A2C")
+	}
+}
+
+func TestNegativeZeroDisplaySuppression(t *testing.T) {
+	// Boundary behavior of cleanZero at 2-decimal, 1-decimal, and 0-decimal precisions.
+	if got := fmt.Sprintf("%+.2f°", cleanZero(-0.001, 0.005)); got != "+0.00°" {
+		t.Errorf("2-decimal -0.001 = %q, want +0.00°", got)
+	}
+	if got := fmt.Sprintf("%.2f°", cleanZero(-0.001, 0.005)); got != "0.00°" {
+		t.Errorf("2-decimal unsigned -0.001 = %q, want 0.00°", got)
+	}
+	if got := fmt.Sprintf("%.2f°", cleanZero(-0.005, 0.005)); got != "-0.01°" {
+		t.Errorf("2-decimal boundary -0.005 = %q, want -0.01°", got)
+	}
+	if got := fmt.Sprintf("%+.1f mm", cleanZero(-0.01, 0.05)); got != "+0.0 mm" {
+		t.Errorf("1-decimal -0.01 = %q, want +0.0 mm", got)
+	}
+	if got := fmt.Sprintf("%.1f mm", cleanZero(-0.01, 0.05)); got != "0.0 mm" {
+		t.Errorf("1-decimal unsigned -0.01 = %q, want 0.0 mm", got)
+	}
+	if got := fmt.Sprintf("%.1f mm", cleanZero(-0.05, 0.05)); got != "-0.1 mm" {
+		t.Errorf("1-decimal boundary -0.05 = %q, want -0.1 mm", got)
+	}
+	if got := fmt.Sprintf("%+.0f°", cleanZero(-0.1, 0.5)); got != "+0°" {
+		t.Errorf("0-decimal -0.1 = %q, want +0°", got)
+	}
+	if got := fmt.Sprintf("%.0f", cleanZero(-0.1, 0.5)); got != "0" {
+		t.Errorf("0-decimal unsigned -0.1 = %q, want 0", got)
+	}
+	if got := fmt.Sprintf("%+.0f°", cleanZero(-0.5, 0.5)); got != "+0°" {
+		t.Errorf("0-decimal -0.5 = %q, want +0°", got)
+	}
+	if got := fmt.Sprintf("%+.0f°", cleanZero(-0.51, 0.5)); got != "-1°" {
+		t.Errorf("0-decimal boundary -0.51 = %q, want -1°", got)
+	}
+
+	// Warning and helper edge cases.
+	insStatus := bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Min: 100, Max: 200, Value: 99.99}
+	if got := postInsertionWarning(insStatus); !strings.Contains(got, "0.0 mm to minimum insertion") || strings.Contains(got, "-0.0") {
+		t.Errorf("postInsertionWarning min = %q, want 0.0 mm without -0.0", got)
+	}
+	insStatus.Value = 200.01
+	if got := postInsertionWarning(insStatus); !strings.Contains(got, "0.0 mm to maximum insertion") || strings.Contains(got, "-0.0") {
+		t.Errorf("postInsertionWarning max = %q, want 0.0 mm without -0.0", got)
+	}
+	railStatus := bounds.BoundStatus{Field: bounds.InputSaddleRailOffset, Min: -15, Max: 15, Value: 15.01}
+	if got := saddleRailWarning(railStatus); !strings.Contains(got, "0.0 mm to rearward stop") || strings.Contains(got, "-0.0") {
+		t.Errorf("saddleRailWarning max = %q, want 0.0 mm without -0.0", got)
+	}
+
+	negZeroDisplayRe := regexp.MustCompile(`-(0\.0+([^0-9]|$)|0(°| mm|%))`)
+	assertNoNegativeZeroHTML := func(label, rawHTML string) *goquery.Document {
+		t.Helper()
+		doc, err := goquery.NewDocumentFromReader(strings.NewReader(rawHTML))
+		if err != nil {
+			t.Fatalf("%s: parse HTML: %v", label, err)
+		}
+		mainSel := doc.Find("main")
+		if mainSel.Length() != 1 {
+			t.Fatalf("%s: <main> count = %d, want 1", label, mainSel.Length())
+		}
+		mainSel.Find("svg title, svg text").Each(func(_ int, sel *goquery.Selection) {
+			text := sel.Text()
+			if m := negZeroDisplayRe.FindString(text); m != "" {
+				t.Errorf("%s <svg> text/title %q contains negative zero display %q", label, text, m)
+			}
+		})
+		mainWithoutSVG := mainSel.Clone()
+		mainWithoutSVG.Find("svg").Remove()
+		mainHTML, err := mainWithoutSVG.Html()
+		if err != nil {
+			t.Fatalf("%s: <main> Html(): %v", label, err)
+		}
+		if m := negZeroDisplayRe.FindString(mainHTML); m != "" {
+			t.Errorf("%s <main> HTML contains negative zero display %q", label, m)
+		}
+		if m := negZeroDisplayRe.FindString(mainWithoutSVG.Text()); m != "" {
+			t.Errorf("%s <main> text contains negative zero display %q", label, m)
+		}
+		return doc
+	}
+
+	// Build a second real /bike query on a fixed-dropout frame whose basis rake
+	// matches the selected fork's rake, with fork A2C 0.01 mm below basis A2C
+	// and targets shifted unequally (-0.01 mm BRP, -0.02 mm HandGrip) so
+	// negative-near-zero pitch delta, BRP miss, coupled HandGrip miss (-0.01 mm),
+	// and Oval R flow through buildBikeView, buildFittingView,
+	// makeBuildRankingView, and diagram.go tooltips.
+	seedBasis := mustBike(t, "frame=salsa-cutthroat&size=60cm&fork=basis")
+	physCupMm := seedBasis.Frame.InstalledDims(seedBasis.Size).DefaultLowerCup.StackMm
+	nearBasisA2cMm := seedBasis.Frame.BasisFork.BasisA2cMm() + seedBasis.Frame.BasisLowerCup.StackMm - physCupMm - 0.01
+	seed := mustBike(t, fmt.Sprintf(
+		"frame=salsa-cutthroat&size=60cm&fork=firestarter_deluxe_483&fork_a2c=%s&cup=%s&sag=0&stem_angle=-0.1&rail_offset=-0.01&rail_pitch=-0.01",
+		formatFormFloat(nearBasisA2cMm),
+		formatFormFloat(physCupMm),
+	))
+	seedPlaced := mustPlace(t, seed)
+	nearPlacedBikePath := fmt.Sprintf(
+		"/bike?frame=salsa-cutthroat&size=60cm&fork=firestarter_deluxe_483&fork_a2c=%s&cup=%s&sag=0&stem_angle=-0.1&rail_offset=-0.01&rail_pitch=-0.01&brp_x=%s&brp_y=%s&grip_x=%s&grip_y=%s",
+		formatFormFloat(nearBasisA2cMm),
+		formatFormFloat(physCupMm),
+		formatFormFloat(seedPlaced.Saddle.BRP.Origin().X()-0.01),
+		formatFormFloat(seedPlaced.Saddle.BRP.Origin().Y()),
+		formatFormFloat(seedPlaced.Handlebar.HandGrip.Origin().X()-0.02),
+		formatFormFloat(seedPlaced.Handlebar.HandGrip.Origin().Y()),
+	)
+	nearPlacedBike := mustBike(t, strings.TrimPrefix(nearPlacedBikePath, "/bike?"))
+	nearBasis, err := nearPlacedBike.BasisFrameset()
+	if err != nil {
+		t.Fatalf("nearPlacedBike.BasisFrameset: %v", err)
+	}
+	nearRes, err := nearPlacedBike.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("nearPlacedBike.Evaluate: %v", err)
+	}
+	if rawDeltaPitchDeg := float64(nearRes.Placement.Frameset.PitchDeltaDeg(nearBasis)); !(rawDeltaPitchDeg > -0.005 && rawDeltaPitchDeg < 0) {
+		t.Fatalf("nearPlacedBike raw DeltaPitchDeg = %v, want in (-0.005, 0)", rawDeltaPitchDeg)
+	}
+	rawGripMiss, hasGripMiss := nearRes.Fit.GripMiss()
+	if !hasGripMiss {
+		t.Fatal("nearPlacedBike.Fit.GripMiss() missing")
+	}
+	if !(rawGripMiss.X() > -0.05 && rawGripMiss.X() < 0) {
+		t.Fatalf("nearPlacedBike raw gripMiss.X = %v, want in (-0.05, 0)", rawGripMiss.X())
+	}
+
+	handler := newHandler(trimmedFrames(t, comparePageFrames...))
+	for _, path := range []string{
+		"/bike?fork=basis&stem_angle=-0.1&rail_offset=-0.01&rail_pitch=-0.01&grip_x=-0.01&grip_y=700&brp_x=-0.01&brp_y=722.4",
+		nearPlacedBikePath,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+path, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d", path, rec.Code)
+		}
+		rawHTML := rec.Body.String()
+		doc := assertNoNegativeZeroHTML(path, rawHTML)
+		if n := doc.Find("main svg [data-target-marker] title").Length(); n != 2 {
+			t.Errorf("GET %s target SVG <title> count = %d, want 2", path, n)
+		}
+		if n := doc.Find("main [data-build-rank]").Length(); n == 0 {
+			t.Errorf("GET %s ranked build rows = 0, want > 0", path)
+		}
+	}
+
+	for _, path := range []string{
+		"/compare?grip_x=-0.01&grip_y=700&brp_x=-0.01&brp_y=722.4",
+		fmt.Sprintf("/compare?grip_x=-0.01&grip_y=700&brp_x=%s&brp_y=%s", formatFormFloat(seedPlaced.Saddle.BRP.Origin().X()-0.01), formatFormFloat(seedPlaced.Saddle.BRP.Origin().Y())),
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+path, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d", path, rec.Code)
+		}
+		doc := assertNoNegativeZeroHTML(path, rec.Body.String())
+		if n := doc.Find(`main [data-compare-table="fit"] tbody tr`).Length(); n == 0 {
+			t.Errorf("GET %s compare fit rows = 0, want > 0", path)
+		}
 	}
 }

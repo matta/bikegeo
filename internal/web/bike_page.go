@@ -12,8 +12,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
 
@@ -26,15 +28,22 @@ type frameSelectOption struct {
 const basisForkName = "Chart Basis Fork"
 
 func makeForkOption(opt catalog.ForkOption, selected bool) selectOption {
-	var kind string
 	if !opt.Fork.Travel.IsSuspension() {
-		kind = "Rigid"
-	} else {
-		kind = fmt.Sprintf("%.0f mm travel", opt.Fork.Travel.Mm())
+		return selectOption{
+			Value:    opt.ID(),
+			Label:    fmt.Sprintf("%s (Rigid, %s mm A2C / %s mm rake)", opt.Fork.Name, formatTrimmedFloat(opt.Variant.StaticA2cMm), formatTrimmedFloat(opt.Variant.RakeMm)),
+			Selected: selected,
+		}
 	}
+	sagPct := opt.Fork.EffectiveSeatedSagPct()
+	fk, err := opt.PhysicalFork(sagPct)
+	if err != nil {
+		panic(fmt.Sprintf("web: catalog fork %s at %v%% sag: %v", opt.ID(), sagPct, err))
+	}
+	dynamicA2cMm := fk.AxleInFork(bounds.Dynamic).X()
 	return selectOption{
 		Value:    opt.ID(),
-		Label:    fmt.Sprintf("%s (%s, %s mm static A2C / %s mm rake)", opt.Fork.Name, kind, query.FormatFloat(opt.Variant.StaticA2cMm), query.FormatFloat(opt.Variant.RakeMm)),
+		Label:    fmt.Sprintf("%s (%.0f mm travel, %s%% sag, %s mm dynamic A2C / %s mm rake)", opt.Fork.Name, opt.Fork.Travel.Mm(), formatTrimmedFloat(sagPct), formatTrimmedFloat(dynamicA2cMm), formatTrimmedFloat(opt.Variant.RakeMm)),
 		Selected: selected,
 	}
 }
@@ -43,7 +52,7 @@ func makeBasisForkOption(frame catalog.Frame, selected bool) selectOption {
 	return selectOption{
 		Value: query.BasisForkID,
 		Label: fmt.Sprintf("%s (%.0f mm A2C / %.0f mm rake, %.0f mm cup)",
-			basisForkName, frame.BasisFork.BasisA2cMm(), frame.BasisFork.RakeMm(), frame.BasisLowerCup.StackMm),
+			basisForkName, frame.BasisFork.BasisA2cMm(), frame.BasisFork.RakeMm(), cleanZero(frame.BasisLowerCup.StackMm, 0.5)),
 		Selected: selected,
 	}
 }
@@ -64,7 +73,7 @@ func forkCellName(modelName string, isSuspension bool, sagPct, effectiveA2cMm, r
 	if !isSuspension {
 		return fmt.Sprintf("%s %s", modelName, dims)
 	}
-	return fmt.Sprintf("%s, %.0f%% sag %s", modelName, sagPct, dims)
+	return fmt.Sprintf("%s, %.0f%% sag %s", modelName, cleanZero(sagPct, 0.5), dims)
 }
 
 // forkInfo resolves a build's fork model name (without A2C/rake) and whether
@@ -271,9 +280,9 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 		MaxSpacersMm:         parts.DefaultMaxSpacersMm,
 		MinPostInsertionMm:   minPostIns,
 		MaxPostInsertionMm:   maxPostIns,
-		PostTotalLengthMm:    b.Post.TotalLengthMm(),
-		PostSetbackMm:        b.Post.SetbackMm(),
-		PostClampLengthMm:    b.Post.RailClampLengthMm(),
+		PostTotalLengthMm:    cleanZero(b.Post.TotalLengthMm(), 0.5),
+		PostSetbackMm:        cleanZero(b.Post.SetbackMm(), 0.05),
+		PostClampLengthMm:    cleanZero(b.Post.RailClampLengthMm(), 0.5),
 		BikeName:             fmt.Sprintf("%s %s (%d, Size %s)", b.Frame.Manufacturer, b.Frame.Model, b.Frame.Year, b.Size.Name),
 		FrameOptions:         buildBikeFrameOptions(sel.Frame, invalidRaw, invalidField == "frame" && invalidRaw != ""),
 		SizeOptions:          buildBikeSizeOptions(b.Frame, sel.Size, invalidRaw, invalidField == "size" && invalidRaw != ""),
@@ -290,7 +299,7 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 		BasisForkNote:        basisForkNote(b, sel.Fork),
 		SlidingDropoutsNote:  slidingDropoutsNote(b),
 		BasisFork:            b.Frame.BasisFork,
-		BasisLowerCupMm:      b.Frame.BasisLowerCup.StackMm,
+		BasisLowerCupMm:      cleanZero(b.Frame.BasisLowerCup.StackMm, 0.5),
 		PublishedWheelbaseMm: b.Size.PublishedWheelbaseMm,
 	}
 	return v
@@ -495,7 +504,7 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 			StatusClass: statusClass,
 			StatusLabel: statusLabel,
 			HasGrip:     hasGrip,
-			GripR:       gripR,
+			GripR:       cleanZero(gripR, 0.005),
 		}
 	}
 	if res.SaddleFit != nil {
@@ -506,13 +515,13 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 		miss := bike.Saddle.BRP.Origin().OffsetTo(brp)
 		limitedBy, _ := res.SaddleFit.LimitedBy()
 		fv.Saddle = &saddleFittingView{
-			TargetX: brp.X(), TargetY: brp.Y(),
-			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
-			InsertionMm:          fitted.PostInsertMm,
+			TargetX: cleanZero(brp.X(), 0.05), TargetY: cleanZero(brp.Y(), 0.05),
+			MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: cleanZero(miss.Norm(), 0.05),
+			InsertionMm:          cleanZero(fitted.PostInsertMm, 0.05),
 			PostInsertionWarning: postInsertionWarning(fitPlacement.Bounds.SeatpostInsertion),
 			SaddleRailWarning:    saddleRailWarning(fitPlacement.Bounds.SaddleRailOffset),
-			RailOffsetMm:         fitted.RailOffsetMm,
-			RailLimitMm:          railLimit,
+			RailOffsetMm:         cleanZero(fitted.RailOffsetMm, 0.05),
+			RailLimitMm:          cleanZero(railLimit, 0.05),
 			LimitedBy:            limitedBy,
 		}
 		fv.ApplyURL = parsed.WithPlacement(fitPlacement).URL()
@@ -529,11 +538,11 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 				fittedTarget, _ = parsed.FitTarget().CoupledHandGrip(res.SaddleFit.Placement().Saddle.BRP.Origin())
 			}
 			fv.Cockpit = &cockpitFittingView{
-				TargetX: entered.X(), TargetY: entered.Y(),
-				GripR:         gripR,
+				TargetX: cleanZero(entered.X(), 0.05), TargetY: cleanZero(entered.Y(), 0.05),
+				GripR:         cleanZero(gripR, 0.005),
 				ShiftNote:     gripShiftNote(entered, coupled),
-				FittedTargetX: fittedTarget.X(), FittedTargetY: fittedTarget.Y(),
-				MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: miss.Norm(),
+				FittedTargetX: cleanZero(fittedTarget.X(), 0.05), FittedTargetY: cleanZero(fittedTarget.Y(), 0.05),
+				MissX: cleanZero(miss.X(), 0.05), MissY: cleanZero(miss.Y(), 0.05), MissMm: cleanZero(miss.Norm(), 0.05),
 			}
 		}
 	}
@@ -586,18 +595,18 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			StatusClass:    statusClass,
 			StatusLabel:    statusLabel,
 			ForkName:       forkLabel,
-			StemLengthMm:   settings.StemLengthMm,
-			SpacersMm:      settings.SpacersMm,
-			StemAngleDeg:   settings.StemAngleDeg,
-			GripMissMm:     gripMiss.Norm(),
+			StemLengthMm:   cleanZero(settings.StemLengthMm, 0.5),
+			SpacersMm:      cleanZero(settings.SpacersMm, 0.5),
+			StemAngleDeg:   pose.Deg(cleanZero(float64(settings.StemAngleDeg), 0.5)),
+			GripMissMm:     cleanZero(gripMiss.Norm(), 0.05),
 			GripMissXMm:    cleanZero(gripMiss.X(), 0.05),
 			GripMissYMm:    cleanZero(gripMiss.Y(), 0.05),
-			GripR:          c.GripR(),
+			GripR:          cleanZero(c.GripR(), 0.005),
 			HasBrp:         rowHasBrp,
 			BrpMissXMm:     brpMissX,
 			BrpMissYMm:     brpMissY,
 			ApplyURL:       applied.URL(),
-			ApplyAriaLabel: fmt.Sprintf("Apply rank %d build: %.0f mm %+.0f° stem, %.0f mm spacers, %s", i+1, settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5), settings.SpacersMm, forkLabel),
+			ApplyAriaLabel: fmt.Sprintf("Apply rank %d build: %.0f mm %+.0f° stem, %.0f mm spacers, %s", i+1, cleanZero(settings.StemLengthMm, 0.5), cleanZero(float64(settings.StemAngleDeg), 0.5), cleanZero(settings.SpacersMm, 0.5), forkLabel),
 		})
 	}
 	return view, nil

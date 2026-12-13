@@ -112,7 +112,7 @@ type compareView struct {
 }
 
 func cleanZero(v, halfStep float64) float64 {
-	if math.Abs(v) < halfStep {
+	if math.Abs(v) < halfStep || (halfStep == 0.5 && v == -0.5) {
 		return 0
 	}
 	return v
@@ -330,32 +330,32 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			Status:               status,
 			StatusClass:          statusClass,
 			StatusLabel:          statusLabel,
-			GripR:                gripR,
+			GripR:                cleanZero(gripR, 0.005),
 			GripMissText:         gripMissText,
 			GripFitText:          formatPlacedOffset(gripMiss.X(), gripMiss.Y()),
-			GripFitTitle:         fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", gripR, gripMissText, gripMiss.Norm()),
+			GripFitTitle:         fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", cleanZero(gripR, 0.005), gripMissText, cleanZero(gripMiss.Norm(), 0.05)),
 			BrpMissText:          brpMissText,
 			BrpFitText:           formatBrpPlacedOffset(brpMissX, brpMissY, rearLimited),
 			BrpFitNote:           brpNote,
 			BrpFitTitle:          fmt.Sprintf("target − placed %s", brpMissText),
-			StemText:             fmt.Sprintf("%.0f mm, %+.0f°", settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5)),
-			SpacersText:          fmt.Sprintf("%.0f mm", settings.SpacersMm),
+			StemText:             fmt.Sprintf("%.0f mm, %+.0f°", cleanZero(settings.StemLengthMm, 0.5), cleanZero(float64(settings.StemAngleDeg), 0.5)),
+			SpacersText:          fmt.Sprintf("%.0f mm", cleanZero(settings.SpacersMm, 0.5)),
 			RailPositionText:     formatRailPosition(settings.RailOffsetMm, railLimit),
 			RailOffsetText:       railOffsetText,
-			RailTitle:            fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railOffsetText, railLimit),
+			RailTitle:            fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railOffsetText, cleanZero(railLimit, 0.05)),
 			SaddleRailWarning:    saddleRailWarning(placement.Bounds.SaddleRailOffset),
-			PostInsertionText:    fmt.Sprintf("%.1f mm", settings.PostInsertMm),
+			PostInsertionText:    fmt.Sprintf("%.1f mm", cleanZero(settings.PostInsertMm, 0.05)),
 			PostInsertionWarning: postInsertionWarning(placement.Bounds.SeatpostInsertion),
-			LeveledReachMm:       fs.LeveledReachMm(),
-			LeveledStackMm:       fs.LeveledStackMm(),
-			EttMm:                fs.EttMm(),
-			LeveledHtaDeg:        fs.LeveledHeadTubeAngleDeg(),
-			LeveledStaDeg:        fs.LeveledSeatTubeAngleDeg(),
-			ChainstayMm:          f.InstalledDims(sz).ChainstayMm,
-			WheelbaseMm:          fs.WheelbaseMm(),
-			RcWbRatioPct:         fs.RcWbRatioPct(),
-			LeveledBbDropMm:      fs.LeveledBbDropMm(),
-			TrailMm:              fs.TrailMm(),
+			LeveledReachMm:       cleanZero(fs.LeveledReachMm(), 0.05),
+			LeveledStackMm:       cleanZero(fs.LeveledStackMm(), 0.05),
+			EttMm:                cleanZero(fs.EttMm(), 0.05),
+			LeveledHtaDeg:        pose.Deg(cleanZero(float64(fs.LeveledHeadTubeAngleDeg()), 0.05)),
+			LeveledStaDeg:        pose.Deg(cleanZero(float64(fs.LeveledSeatTubeAngleDeg()), 0.05)),
+			ChainstayMm:          cleanZero(f.InstalledDims(sz).ChainstayMm, 0.05),
+			WheelbaseMm:          cleanZero(fs.WheelbaseMm(), 0.05),
+			RcWbRatioPct:         cleanZero(fs.RcWbRatioPct(), 0.05),
+			LeveledBbDropMm:      cleanZero(fs.LeveledBbDropMm(), 0.05),
+			TrailMm:              cleanZero(fs.TrailMm(), 0.05),
 		}
 	}
 
@@ -412,7 +412,7 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			Evaluated:        ranking.Evaluated,
 			HandlebarSummary: parsed.Bar.Name,
 			BrpTargetText:    fmt.Sprintf("(%s, %s) mm", formatFormFloat(parsed.BrpTarget.X()), formatFormFloat(parsed.BrpTarget.Y())),
-			GripTargetText:   fmt.Sprintf("(%.1f, %.1f) mm", parsed.GripTarget.X(), parsed.GripTarget.Y()),
+			GripTargetText:   fmt.Sprintf("(%.1f, %.1f) mm", cleanZero(parsed.GripTarget.X(), 0.05), cleanZero(parsed.GripTarget.Y(), 0.05)),
 		},
 		StatusLegend:           fitStatusLegend(),
 		Rows:                   rows,
