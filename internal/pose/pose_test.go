@@ -420,6 +420,12 @@ func TestRotationNegativeSafeguards(t *testing.T) {
 func TestDegWrapped(t *testing.T) {
 	for _, tc := range []struct{ in, want pose.Deg }{
 		{0, 0}, {360, 0}, {-360, 0}, {720, 0}, {-2, -2}, {358, -2}, {179, 179}, {180, -180}, {-180, -180}, {-190, 170}, {540, -180},
+		// Independent modular reductions of exact IEEE-754 float64 values:
+		// float64(1e20) = 100000000000000000000 ≡ 280 ≡ -80 (mod 360);
+		// math.MaxFloat64 = (2^53 - 1)*2^971 ≡ 128 (mod 360).
+		{1e20, -80},
+		{pose.Deg(math.MaxFloat64), 128},
+		{pose.Deg(-math.MaxFloat64), -128},
 	} {
 		got := tc.in.Wrapped()
 		if got != tc.want {
@@ -433,9 +439,6 @@ func TestDegWrapped(t *testing.T) {
 		pose.Deg(math.Nextafter(-180, -181)),
 		pose.Deg(math.Nextafter(-540, -541)),
 		pose.Deg(-180 - 1e-13),
-		pose.Deg(1e20),
-		pose.Deg(math.MaxFloat64),
-		pose.Deg(-math.MaxFloat64),
 	} {
 		got := extreme.Wrapped()
 		if math.IsNaN(float64(got)) || got < -180 || got >= 180 {

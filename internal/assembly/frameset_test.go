@@ -675,4 +675,18 @@ func TestFramesetPitchDeltaWrapsAcrossBranchCut(t *testing.T) {
 	if zero != 0 || math.Signbit(float64(zero)) {
 		t.Errorf("self PitchDeltaDeg = %v, want +0", zero)
 	}
+
+	// Independent modular reductions: float64(1e20) mod 360 == 280 -> -80,
+	// so -80 - 10 == -90; MaxFloat64 == (2^53 - 1)*2^971 ≡ 128 (mod 360),
+	// so 128 - (-128) == 256 -> -104.
+	huge := assembly.FramesetPlacement{BB: pose.NewPose(bounds.UnsafeDynamicPoint(0, 0), 1e20)}
+	refTen := assembly.FramesetPlacement{BB: pose.NewPose(bounds.UnsafeDynamicPoint(0, 0), 10)}
+	if got := huge.PitchDeltaDeg(refTen); got != -90 {
+		t.Errorf("1e20 minus 10 PitchDeltaDeg = %v, want -90", got)
+	}
+	maxPos := assembly.FramesetPlacement{BB: pose.NewPose(bounds.UnsafeDynamicPoint(0, 0), math.MaxFloat64)}
+	maxNeg := assembly.FramesetPlacement{BB: pose.NewPose(bounds.UnsafeDynamicPoint(0, 0), -math.MaxFloat64)}
+	if got := maxPos.PitchDeltaDeg(maxNeg); got != -104 {
+		t.Errorf("MaxFloat64 minus -MaxFloat64 PitchDeltaDeg = %v, want -104", got)
+	}
 }

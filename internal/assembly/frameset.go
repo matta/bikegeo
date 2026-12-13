@@ -351,7 +351,7 @@ func (f FramesetPlacement) LevelingPitchDeg() pose.Deg {
 // [−180°, 180°): positive when f's front end sits higher, as an installed fork
 // does against the basis fork.
 func (f FramesetPlacement) PitchDeltaDeg(reference FramesetPlacement) pose.Deg {
-	return (f.PitchDeg() - reference.PitchDeg()).Wrapped()
+	return (f.PitchDeg().Wrapped() - reference.PitchDeg().Wrapped()).Wrapped()
 }
 
 // LeveledHeadTubeAngleDeg returns the leveled head tube angle in degrees.
