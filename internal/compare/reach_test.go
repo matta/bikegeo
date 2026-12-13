@@ -55,7 +55,7 @@ func parityCases(t *testing.T) []parityCase {
 			Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
 		}
 	}
-	linkage := measurements.FenrirSeatpost()
+	linkage := measurements.Fenrir2026_11_30().Seatpost
 	return []parityCase{
 		{"Krampus L rigid fork, rigid post, level rails", mustFrameset(t, krampus.Sizes[0].Frame, krampus.Forks[0].Build, parts.TravelRigid, 30), setup(fixtureSeatpost(), 0)},
 		{"Fenrir L sagged SID, linkage post, +5° rails, 27.5 mm spacers", mustFrameset(t, fenrir.Sizes[0].Frame, fenrir.Forks[2].Build, parts.Travel100, 27.5), setup(linkage, 5)},

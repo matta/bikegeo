@@ -133,27 +133,16 @@ func fenrirFrameset(record fenrirFileRecord) (*assembly.Frameset, error) {
 		assembly.WheelSetup{RadiusMm: equipment.WheelRadiusMm})
 }
 
-// FenrirSeatpost returns the Redshift ShockStop with the Drop Best adapter
-// installed during the survey.
-func FenrirSeatpost() parts.Seatpost {
-	post, err := fenrirSeatpost()
-	if err != nil {
-		panic(err)
-	}
-	return post
-}
-
 // FenrirSeatpostID identifies the seatpost installed during the workshop session.
 const FenrirSeatpostID = "redshift_shockstop_pro_drop_best"
 
 func fenrirSeatpost() (parts.Seatpost, error) {
-	const id = FenrirSeatpostID
-	record, ok, err := partdata.SeatpostByID(id)
+	record, ok, err := partdata.SeatpostByID(FenrirSeatpostID)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		return nil, &datafile.Error{File: "seatposts.toml", Field: "seatposts.id", Err: fmt.Errorf("missing surveyed seatpost %q", id)}
+		return nil, &datafile.Error{File: "seatposts.toml", Field: "seatposts.id", Err: fmt.Errorf("missing surveyed seatpost %q", FenrirSeatpostID)}
 	}
 	return record.Part, nil
 }

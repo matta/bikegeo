@@ -4,7 +4,6 @@
 package catalog
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/matta/bikegeo/internal/datafile"
@@ -285,64 +284,4 @@ func FrameByID(id string) (Frame, bool) {
 		}
 	}
 	return Frame{}, false
-}
-
-// frameFamily holds headset values every size shares.
-type frameFamily struct {
-	LowerBore       parts.LowerBore
-	DefaultLowerCup parts.LowerCupSetup
-}
-
-// publishedSize is one size's published chart columns.
-type publishedSize struct {
-	Name               string         `toml:"name"`
-	ReachMm            float64        `toml:"reach_mm"`
-	StackMm            float64        `toml:"stack_mm"`
-	HeadTubeAngleDeg   pose.Deg       `toml:"head_tube_angle_deg"`
-	SeatTubeAngleDeg   pose.Deg       `toml:"seat_tube_angle_deg"`
-	HeadTubeLengthMm   float64        `toml:"head_tube_length_mm"`
-	BbDropMm           *float64       `toml:"bb_drop_mm"`
-	ChainstayMm        float64        `toml:"chainstay_mm"`
-	SeatTubeLengthMm   float64        `toml:"seat_tube_length_mm"`
-	WheelbaseMm        float64        `toml:"wheelbase_mm"`
-	MaxPostInsertionMm float64        `toml:"max_post_insertion_mm"`
-	Allowance          ChartAllowance `toml:"allowance"`
-	// A chart that prints effective top tube instead of reach uses this field
-	// for the printed length. The size builder derives its reach from it.
-	ReachFromEffectiveTopTubeMm float64 `toml:"effective_top_tube_mm"`
-}
-
-// sizes builds each published size's chart on the family's shared values.
-func (f frameFamily) sizes(published ...publishedSize) []FrameSize {
-	out := make([]FrameSize, len(published))
-	for i, p := range published {
-		reachMm := p.ReachMm
-		if p.ReachFromEffectiveTopTubeMm != 0 {
-			if p.ReachMm != 0 {
-				panic(fmt.Sprintf("catalog: size %s gives both a reach and an effective top tube to derive reach from", p.Name))
-			}
-			reachMm = reachFromEffectiveTopTube(p.ReachFromEffectiveTopTubeMm, p.StackMm, p.SeatTubeAngleDeg)
-		}
-		out[i] = FrameSize{
-			Name: p.Name,
-			ChartDims: parts.FrameDimensions{
-				ReachMm:             reachMm,
-				StackMm:             p.StackMm,
-				HeadTubeAngleDeg:    p.HeadTubeAngleDeg,
-				HeadTubeLengthMm:    p.HeadTubeLengthMm,
-				SeatTubeAngleDeg:    p.SeatTubeAngleDeg,
-				SeatTubeLengthMm:    p.SeatTubeLengthMm,
-				BbDropMm:            *p.BbDropMm,
-				ChainstayMm:         p.ChainstayMm,
-				LowerBore:           f.LowerBore,
-				DefaultLowerCup:     f.DefaultLowerCup,
-				MaxPostInsertionMm:  p.MaxPostInsertionMm,
-				MinFrameInsertionMm: 0,
-			},
-			PublishedWheelbaseMm:        p.WheelbaseMm,
-			Allowance:                   p.Allowance,
-			ReachFromEffectiveTopTubeMm: p.ReachFromEffectiveTopTubeMm,
-		}
-	}
-	return out
 }

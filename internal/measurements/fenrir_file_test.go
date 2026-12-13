@@ -18,7 +18,7 @@ func TestSolvedFenrirTOMLRoundTrip(t *testing.T) {
 		StaticBRP:        Coordinates{XMm: -222.25, YMm: 725.15},
 		StaticGrip:       Coordinates{XMm: 444.3, YMm: 748.1},
 		ClampToGrip:      Coordinates{XMm: -58.5, YMm: 35.5},
-		FitUncertainty:   FitUncertainty{BrpXMm: 1.5, BrpYMm: 0.75, GripXMm: 1.65, GripYMm: 1.25},
+		FitUncertainty:   FitUncertainty{BrpXMm: 6, BrpYMm: 0.6, GripXMm: 1.65, GripYMm: 1.25},
 	}
 	var output bytes.Buffer
 	if err := WriteSolvedFenrir(&output, solved); err != nil {
@@ -36,20 +36,23 @@ func TestSolvedFenrirTOMLRoundTrip(t *testing.T) {
 		record.StaticGrip != solved.StaticGrip || record.ClampToGrip != solved.ClampToGrip {
 		t.Fatalf("settled TOML decode did not retain new outputs: %+v", record)
 	}
-	// The target uncertainty includes jig repeatability in both BRP coordinates.
-	want := solved.FitUncertainty
-	want.BrpXMm = math.Hypot(want.BrpXMm, record.BRPRepeatability.XMm)
-	want.BrpYMm = math.Hypot(want.BrpYMm, record.BRPRepeatability.YMm)
-	if record.FitUncertainty != want {
+	// The workshop's 2.5 mm and 0.25 mm repeatability combine with 6 mm
+	// and 0.6 mm to form two scaled 5–12–13 triangles.
+	want := FitUncertainty{BrpXMm: 6.5, BrpYMm: 0.65, GripXMm: 1.65, GripYMm: 1.25}
+	got := record.FitUncertainty
+	if math.Abs(got.BrpXMm-want.BrpXMm) > 0.0005 || math.Abs(got.BrpYMm-want.BrpYMm) > 0.0005 ||
+		got.GripXMm != want.GripXMm || got.GripYMm != want.GripYMm {
 		t.Errorf("uncertainty = %+v, want %+v", record.FitUncertainty, want)
 	}
+}
 
-	line := []byte("[static_grip_mm]\n  x_mm = 444.3\n")
-	if !bytes.Contains(output.Bytes(), line) {
-		t.Fatalf("fixture is missing the static grip X line:\n%s", &output)
-	}
-	missing := bytes.Replace(output.Bytes(), line, []byte("[static_grip_mm]\n"), 1)
-	_, err = readFenrir(fstest.MapFS{fenrirFile: {Data: missing}, "sources.toml": {Data: source}})
+func TestFenrirTOMLRequiresStaticGripX(t *testing.T) {
+	const missingCoordinate = `
+seated_fork_sag_mm = 16
+static_brp_mm = { x_mm = -222, y_mm = 725 }
+static_grip_mm = { y_mm = 749 }
+`
+	_, err := readFenrir(fstest.MapFS{fenrirFile: {Data: []byte(missingCoordinate)}})
 	var fieldError *datafile.Error
 	if !errors.As(err, &fieldError) || fieldError.Field != "static_grip_mm.x_mm" {
 		t.Errorf("missing static grip X error = %v, want static_grip_mm.x_mm", err)

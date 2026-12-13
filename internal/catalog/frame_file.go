@@ -15,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/data"
 	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
 )
 
 const framesFile = "frames.toml"
@@ -45,6 +46,25 @@ type frameFile struct {
 		} `toml:"basis_fork"`
 		Sizes []publishedSize `toml:"sizes"`
 	} `toml:"frames"`
+}
+
+// publishedSize is one size's published chart columns.
+type publishedSize struct {
+	Name               string         `toml:"name"`
+	ReachMm            float64        `toml:"reach_mm"`
+	StackMm            float64        `toml:"stack_mm"`
+	HeadTubeAngleDeg   pose.Deg       `toml:"head_tube_angle_deg"`
+	SeatTubeAngleDeg   pose.Deg       `toml:"seat_tube_angle_deg"`
+	HeadTubeLengthMm   float64        `toml:"head_tube_length_mm"`
+	BbDropMm           *float64       `toml:"bb_drop_mm"`
+	ChainstayMm        float64        `toml:"chainstay_mm"`
+	SeatTubeLengthMm   float64        `toml:"seat_tube_length_mm"`
+	WheelbaseMm        float64        `toml:"wheelbase_mm"`
+	MaxPostInsertionMm float64        `toml:"max_post_insertion_mm"`
+	Allowance          ChartAllowance `toml:"allowance"`
+	// A chart that prints effective top tube instead of reach uses this field
+	// for the printed length. The size builder derives its reach from it.
+	ReachFromEffectiveTopTubeMm float64 `toml:"effective_top_tube_mm"`
 }
 
 var loadFrames = sync.OnceValues(func() ([]Frame, error) {
@@ -135,7 +155,6 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 				return nil, frameFileError(field+".rigid_classes", "unknown or repeated rigid class %q", class)
 			}
 		}
-		family := frameFamily{LowerBore: row.LowerBore, DefaultLowerCup: defaultCup}
 		sizeNames := make(map[string]bool, len(row.Sizes))
 		for sizeIndex, size := range row.Sizes {
 			key := fmt.Sprintf("%s.sizes[%d]", field, sizeIndex)
@@ -152,18 +171,17 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 			if err := validatePublishedSize(size); err != nil {
 				return nil, &datafile.Error{File: framesFile, Field: key, Err: err}
 			}
+			chart := size.frameSize(row.LowerBore, defaultCup)
+			if _, err := frame.ChartFrame(chart); err != nil {
+				return nil, &datafile.Error{File: framesFile, Field: key, Err: err}
+			}
+			if row.MaxChainstayMm > 0 && row.MaxChainstayMm < chart.ChartDims.ChainstayMm {
+				return nil, frameFileError(field+".max_chainstay_mm", "maximum chainstay is below size %q chart chainstay", chart.Name)
+			}
+			frame.Sizes = append(frame.Sizes, chart)
 		}
 		if !sizeNames[row.DefaultSize] {
 			return nil, frameFileError(field+".default_size", "unknown default size %q", row.DefaultSize)
-		}
-		frame.Sizes = family.sizes(row.Sizes...)
-		for sizeIndex, size := range frame.Sizes {
-			if _, err := frame.ChartFrame(size); err != nil {
-				return nil, &datafile.Error{File: framesFile, Field: fmt.Sprintf("%s.sizes[%d]", field, sizeIndex), Err: err}
-			}
-			if row.MaxChainstayMm > 0 && row.MaxChainstayMm < size.ChartDims.ChainstayMm {
-				return nil, frameFileError(field+".max_chainstay_mm", "maximum chainstay is below size %q chart chainstay", size.Name)
-			}
 		}
 		if len(row.ListedForks) == 0 {
 			return nil, frameFileError(field+".listed_forks", "need at least one listed fork")
@@ -225,6 +243,23 @@ func validateFrameForkLimits(limits ForkLimits, ruledTravelMm float64) error {
 		return fmt.Errorf("ruled_max_travel_mm must be below max_travel_mm")
 	}
 	return nil
+}
+
+func (p publishedSize) frameSize(bore parts.LowerBore, cup parts.LowerCupSetup) FrameSize {
+	reachMm := p.ReachMm
+	if p.ReachFromEffectiveTopTubeMm != 0 {
+		reachMm = reachFromEffectiveTopTube(p.ReachFromEffectiveTopTubeMm, p.StackMm, p.SeatTubeAngleDeg)
+	}
+	return FrameSize{
+		Name: p.Name,
+		ChartDims: parts.FrameDimensions{
+			ReachMm: reachMm, StackMm: p.StackMm, HeadTubeAngleDeg: p.HeadTubeAngleDeg,
+			HeadTubeLengthMm: p.HeadTubeLengthMm, SeatTubeAngleDeg: p.SeatTubeAngleDeg, SeatTubeLengthMm: p.SeatTubeLengthMm,
+			BbDropMm: *p.BbDropMm, ChainstayMm: p.ChainstayMm, LowerBore: bore,
+			DefaultLowerCup: cup, MaxPostInsertionMm: p.MaxPostInsertionMm,
+		},
+		PublishedWheelbaseMm: p.WheelbaseMm, Allowance: p.Allowance, ReachFromEffectiveTopTubeMm: p.ReachFromEffectiveTopTubeMm,
+	}
 }
 
 func validatePublishedSize(size publishedSize) error {
