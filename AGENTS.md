@@ -58,7 +58,7 @@ These rules say where this project's types, interfaces, and encapsulation depart
 ## Verification
 
 - After **every** Go code change: `go vet ./... && go test ./...`
-- After Markdown changes: `make md-links md-tables`
+- After Markdown changes: `make md-links`
 - Before committing or finishing: `make pre-commit`. If `go fix` changes anything, re-run until it's clean.
 - When a check fails, fix the cause. Don't weaken the check, and never add a suppression without a reason.
 
@@ -155,5 +155,3 @@ Lead any readout of figures with its conclusion in plain English, and say what e
 ## Documentation
 
 Put Markdown files in `docs/`, except files like `AGENTS.md` and `README.md`.
-
-Use bullet lists (`- **Label:** ...`), never Markdown tables, in checked-in Markdown files: Matt reads repository docs and diffs as raw text. Markdown tables are fine in chat replies and rendered artifacts.
