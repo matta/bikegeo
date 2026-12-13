@@ -27,3 +27,71 @@ record = "internal/catalog/fork_fox_34.md"
 [[sources]]
 id = "catalog-forks-fox36-sl"
 record = "internal/catalog/fork_fox_36_sl.md"
+
+[[sources]]
+id = "frame-binary-havok"
+record = "internal/catalog/frame_binary_havok.md"
+
+[[sources]]
+id = "frame-binary-kinetik"
+record = "internal/catalog/frame_binary_kinetik.md"
+
+[[sources]]
+id = "frame-esker-hayduke"
+record = "internal/catalog/frame_esker_hayduke.md"
+
+[[sources]]
+id = "frame-fairlight-holt-2"
+record = "internal/catalog/frame_fairlight_holt_2.md"
+
+[[sources]]
+id = "frame-otso-fenrir-stainless"
+record = "internal/catalog/frame_otso_fenrir_stainless.md"
+
+[[sources]]
+id = "frame-otso-fenrir-stainless-rear"
+record = "internal/catalog/frame_otso_fenrir_stainless.md"
+
+[[sources]]
+id = "frame-revel-el-jefe"
+record = "internal/catalog/frame_revel_el_jefe.md"
+
+[[sources]]
+id = "frame-salsa-cutthroat"
+record = "internal/catalog/frame_salsa_cutthroat.md"
+
+[[sources]]
+id = "frame-salsa-fargo"
+record = "internal/catalog/frame_salsa_fargo.md"
+
+[[sources]]
+id = "frame-seven-custom-rev2"
+record = "internal/catalog/frame_seven_custom_rev2.md"
+
+[[sources]]
+id = "frame-seven-expedition-926d"
+record = "internal/catalog/frame_seven_expedition_926d.md"
+
+[[sources]]
+id = "frame-seven-expedition-926f"
+record = "internal/catalog/frame_seven_expedition_926f.md"
+
+[[sources]]
+id = "frame-sklar-pbj"
+record = "internal/catalog/frame_sklar_pbj.md"
+
+[[sources]]
+id = "frame-surly-ecr"
+record = "internal/catalog/frame_surly_ecr.md"
+
+[[sources]]
+id = "frame-surly-krampus"
+record = "internal/catalog/frame_surly_krampus.md"
+
+[[sources]]
+id = "frame-tumbleweed-sunliner"
+record = "internal/catalog/frame_tumbleweed_sunliner.md"
+
+[[sources]]
+id = "frame-turner-venn-ti"
+record = "internal/catalog/frame_turner_venn_ti.md"

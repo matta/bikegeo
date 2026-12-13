@@ -155,11 +155,3 @@ func Forks() []Fork {
 	}
 	return result
 }
-
-func mustFork(id string) Fork {
-	fork, ok := forks().byID[id]
-	if !ok {
-		panic(fmt.Sprintf("catalog: missing fork %q", id))
-	}
-	return cloneFork(fork)
-}

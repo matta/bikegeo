@@ -1,6 +1,6 @@
 # Otso Fenrir Stainless: source record
 
-Catalog file: `frame_otso_fenrir_stainless.go`. Gathered 2026-11-21; catalog re-ingested 2026-11-22 (Slice 16e, Q126, Q140–Q143).
+Catalog chart in [frames.toml](../../data/frames.toml). Gathered 2026-11-21; catalog re-ingested 2026-11-22 (Slice 16e, Q126, Q140–Q143).
 
 The middle-position entry (`otso-fenrir-stainless`) transcribes S1's nominal middle Tuning Chip chart (`68°` HTA, `75°` STA, `70 mm` BB drop, `440 mm` chainstay, unpublished wheelbases) with `495/51` on the bare head tube, all five published seatpost insertion depths, and `enve_mountain_boost` included in the listed forks. See **Catalog values**, **Chart consistency**, and **Open questions**.
 

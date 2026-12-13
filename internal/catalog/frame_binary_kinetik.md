@@ -1,6 +1,6 @@
 # Binary Kinetik: source record
 
-Catalog file: `frame_binary_kinetik.go`. Sources gathered 2026-12-01 from Binary Bicycles' own site. Before this record the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`).
+Catalog chart in [frames.toml](../../data/frames.toml). Sources gathered 2026-12-01 from Binary Bicycles' own site. Before this record the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`).
 
 ## Sources
 

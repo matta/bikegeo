@@ -13,7 +13,7 @@ func Check() error {
 	if _, err := loadStems(); err != nil {
 		return err
 	}
-	_, err := loadForks()
+	_, err := loadFrames()
 	return err
 }
 

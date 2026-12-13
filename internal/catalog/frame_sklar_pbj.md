@@ -1,6 +1,6 @@
 # Sklar PBJ: source record
 
-Catalog file: `frame_sklar_pbj.go`. Sources gathered 2026-12-01 from Sklar's own site. Before this record the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`).
+Catalog chart in [frames.toml](../../data/frames.toml). Sources gathered 2026-12-01 from Sklar's own site. Before this record the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`).
 
 ## Sources
 

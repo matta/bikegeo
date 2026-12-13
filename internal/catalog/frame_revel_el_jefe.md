@@ -1,6 +1,6 @@
 # Revel El Jefe: source record
 
-Catalog file: `frame_revel_el_jefe.go`. Sources gathered 2026-12-01 from Revel's own site. Before this record the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`).
+Catalog chart in [frames.toml](../../data/frames.toml). Sources gathered 2026-12-01 from Revel's own site. Before this record the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`).
 
 ## Sources
 

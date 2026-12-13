@@ -1,6 +1,6 @@
 # Surly ECR: source record
 
-Catalog file: `frame_surly_ecr.go`. Sources gathered 2026-12-01 from Surly's own site. The ECR is no longer sold; Surly keeps its page under its own archive. Before this record the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`).
+Catalog chart in [frames.toml](../../data/frames.toml). Sources gathered 2026-12-01 from Surly's own site. The ECR is no longer sold; Surly keeps its page under its own archive. Before this record the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`).
 
 ## Sources
 

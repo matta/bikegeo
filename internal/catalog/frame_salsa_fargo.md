@@ -1,6 +1,6 @@
 # Salsa Fargo: source record
 
-Catalog file: `frame_salsa_fargo.go`. The catalog entry represents the 2024 frame (Matt's ruling, 2026-12-01, chat turn 07), so its values come from Salsa's 2024 page, S1. Before 2026-12-01 the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`); the first source pass that day transcribed the 2026 page, now S2.
+Catalog chart in [frames.toml](../../data/frames.toml). The catalog entry represents the 2024 frame (Matt's ruling, 2026-12-01, chat turn 07), so its values come from Salsa's 2024 page, S1. Before 2026-12-01 the catalog values had no recorded source (legacy port, `legacy_frame_notes.md`); the first source pass that day transcribed the 2026 page, now S2.
 
 ## Sources
 

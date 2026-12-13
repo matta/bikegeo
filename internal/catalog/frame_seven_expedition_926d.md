@@ -1,6 +1,6 @@
 # Seven Expedition 926d: source record
 
-Catalog file: `frame_seven_expedition_926d.go`. Sources gathered 2026-12-01 from Seven Cycles' own site. The legacy basis-fork analysis is in `legacy_seven_expedition_926d.md`; before this record the catalog values had no recorded source URL.
+Catalog chart in [frames.toml](../../data/frames.toml). Sources gathered 2026-12-01 from Seven Cycles' own site. The legacy basis-fork analysis is in `legacy_seven_expedition_926d.md`; before this record the catalog values had no recorded source URL.
 
 ## Sources
 

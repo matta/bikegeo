@@ -27,16 +27,16 @@ import (
 // derived reach gives ReachMm 0 and EffectiveTopTubeMm its top tube's
 // half-width, and a frame with published reach gives EffectiveTopTubeMm 0.
 type ChartPrecision struct {
-	ReachMm            float64
-	EffectiveTopTubeMm float64
-	StackMm            float64
-	HeadTubeAngleDeg   pose.Deg
-	HeadTubeLengthMm   float64
-	BbDropMm           float64
-	ChainstayMm        float64
-	WheelbaseMm        float64
-	SeatTubeAngleDeg   pose.Deg
-	SeatTubeLengthMm   float64
+	ReachMm            float64  `toml:"reach_mm"`
+	EffectiveTopTubeMm float64  `toml:"effective_top_tube_mm"`
+	StackMm            float64  `toml:"stack_mm"`
+	HeadTubeAngleDeg   pose.Deg `toml:"head_tube_angle_deg"`
+	HeadTubeLengthMm   float64  `toml:"head_tube_length_mm"`
+	BbDropMm           float64  `toml:"bb_drop_mm"`
+	ChainstayMm        float64  `toml:"chainstay_mm"`
+	WheelbaseMm        float64  `toml:"wheelbase_mm"`
+	SeatTubeAngleDeg   pose.Deg `toml:"seat_tube_angle_deg"`
+	SeatTubeLengthMm   float64  `toml:"seat_tube_length_mm"`
 }
 
 // ChartAllowance widens one size's consistency checks beyond what rounding of
@@ -45,9 +45,9 @@ type ChartPrecision struct {
 // than 0.5 mm beyond that check's excess. Reason documents why the chart is
 // inconsistent and is required whenever a field is non-zero.
 type ChartAllowance struct {
-	AxleHeightMm float64
-	WheelbaseMm  float64
-	Reason       string
+	AxleHeightMm float64 `toml:"axle_height_mm"`
+	WheelbaseMm  float64 `toml:"wheelbase_mm"`
+	Reason       string  `toml:"reason"`
 }
 
 // Frame is one frame model with its sizes and the forks it supports.
@@ -100,14 +100,6 @@ type FrameSize struct {
 	// that ChartDims.ReachMm is derived from, for a chart that prints no reach.
 	// 0 means the chart publishes reach.
 	ReachFromEffectiveTopTubeMm float64
-}
-
-func mustBasisFork(a2cMm, rakeMm float64) parts.BasisFork {
-	f, err := parts.NewBasisFork(a2cMm, rakeMm)
-	if err != nil {
-		panic(fmt.Sprintf("catalog: invalid basis fork (%v, %v): %v", a2cMm, rakeMm, err))
-	}
-	return f
 }
 
 // reachFromEffectiveTopTube derives reach for a chart that prints an effective
@@ -275,29 +267,6 @@ func (f Frame) LookupFork(id string) ([]ForkOption, bool) {
 	return out, len(out) > 0
 }
 
-// Frames returns every catalog frame in ascending ID order (TestFramesRegistry pins the list).
-func Frames() []Frame {
-	return []Frame{
-		binaryHavok(),
-		binaryKinetik(),
-		eskerHayduke(),
-		fairlightHolt2(),
-		otsoFenrirStainlessMiddle(),
-		otsoFenrirStainlessRear(),
-		revelElJefe(),
-		salsaCutthroat(),
-		salsaFargo(),
-		sevenCustomRev2(),
-		sevenExpedition926d(),
-		sevenExpedition926f(),
-		sklarPbj(),
-		surlyEcr(),
-		surlyKrampus(),
-		tumbleweedSunliner(),
-		turnerVennTi(),
-	}
-}
-
 // DefaultFrameID is the default frame for /bike.
 const DefaultFrameID = "otso-fenrir-stainless"
 
@@ -319,18 +288,21 @@ type frameFamily struct {
 
 // publishedSize is one size's published chart columns.
 type publishedSize struct {
-	Name                               string
-	ReachMm, StackMm                   float64
-	HeadTubeAngleDeg, SeatTubeAngleDeg pose.Deg
-	HeadTubeLengthMm, BbDropMm         float64
-	ChainstayMm, SeatTubeLengthMm      float64
-	WheelbaseMm                        float64 // 0 = unpublished
-	MaxPostInsertionMm                 float64 // 0 = unpublished
-	Allowance                          ChartAllowance
-	// ReachFromEffectiveTopTubeMm, for a chart that prints no reach, is the
-	// published effective top tube length; sizes derives reach from it, the
-	// stack and the seat tube angle, and ReachMm must be left 0.
-	ReachFromEffectiveTopTubeMm float64
+	Name               string         `toml:"name"`
+	ReachMm            float64        `toml:"reach_mm"`
+	StackMm            float64        `toml:"stack_mm"`
+	HeadTubeAngleDeg   pose.Deg       `toml:"head_tube_angle_deg"`
+	SeatTubeAngleDeg   pose.Deg       `toml:"seat_tube_angle_deg"`
+	HeadTubeLengthMm   float64        `toml:"head_tube_length_mm"`
+	BbDropMm           float64        `toml:"bb_drop_mm"`
+	ChainstayMm        float64        `toml:"chainstay_mm"`
+	SeatTubeLengthMm   float64        `toml:"seat_tube_length_mm"`
+	WheelbaseMm        float64        `toml:"wheelbase_mm"`
+	MaxPostInsertionMm float64        `toml:"max_post_insertion_mm"`
+	Allowance          ChartAllowance `toml:"allowance"`
+	// A chart that prints effective top tube instead of reach uses this field
+	// for the printed length. The size builder derives its reach from it.
+	ReachFromEffectiveTopTubeMm float64 `toml:"effective_top_tube_mm"`
 }
 
 // sizes builds each published size's chart on the family's shared values.
