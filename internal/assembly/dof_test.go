@@ -301,7 +301,7 @@ func TestSolvePlanar2DoFLongNearlyHorizontalEdge(t *testing.T) {
 }
 
 func TestProjectSlideJointRangeExcludingZeroMidpointProbe(t *testing.T) {
-	collar, collarMint := pose.NewCoordinateSystem("test:collar_nonzero")
+	_, collarMint := pose.NewCoordinateSystem("test:collar_nonzero")
 	_, postMint := pose.NewCoordinateSystem("test:post_nonzero")
 	_, clampMint := pose.NewCoordinateSystem("test:clamp_nonzero")
 	_, saddleMint := pose.NewCoordinateSystem("test:saddle_nonzero")
@@ -324,7 +324,6 @@ func TestProjectSlideJointRangeExcludingZeroMidpointProbe(t *testing.T) {
 		0,
 		saddleMint,
 	)
-	_ = collar
 
 	collarToWorld := collarMint.UnsafeTransform(bounds.DynamicWorld, bounds.UnsafeDynamicPoint(-100, 400), 105)
 	clampToWorld := clampMint.UnsafeTransform(bounds.DynamicWorld, bounds.UnsafeDynamicPoint(-150, 700), 5)

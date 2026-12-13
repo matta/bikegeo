@@ -451,13 +451,10 @@ func NewSuspensionFork(staticA2cMm, rakeMm float64, travel ForkTravel, steerer P
 		return SuspensionFork{}, invalidInput(bounds.InputForkSag, "fork sag must be in [0%%, 100%%], got %v%%", sagPct)
 	}
 	fullCompressionA2c := staticA2cMm - travel.Mm()
-	if !isFinite(fullCompressionA2c) || fullCompressionA2c <= 0 {
-		return SuspensionFork{}, invalidInput(bounds.InputForkA2c, "fork full-compression A2C (static A2C - travel) must be finite and positive, got %v mm", fullCompressionA2c)
+	if fullCompressionA2c <= 0 {
+		return SuspensionFork{}, invalidInput(bounds.InputForkA2c, "fork full-compression A2C (static A2C - travel) must be positive, got %v mm", fullCompressionA2c)
 	}
 	dynamicA2c := staticA2cMm - travel.Mm()*(sagPct/100.0)
-	if !isFinite(dynamicA2c) || dynamicA2c <= 0 {
-		return SuspensionFork{}, invalidInput(bounds.InputForkA2c, "fork effective A2C must be finite and positive, got %v mm", dynamicA2c)
-	}
 	if !isFinite(rakeMm) {
 		return SuspensionFork{}, fmt.Errorf("fork rake must be finite, got %v mm", rakeMm)
 	}

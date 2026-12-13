@@ -825,7 +825,7 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 			assertNear(t, b.Size+"/"+b.ForkID+" rear center", b.Handling.RearCenterMm, top.Placement.Summary.RearCenterMm, 1e-9)
 			assertNear(t, b.Size+"/"+b.ForkID+" wheelbase", b.Handling.WheelbaseMm, top.Placement.Summary.WheelbaseMm, 1e-9)
 
-			wantPasses := len(bikeOut.Builds.Builds) > 0 && top.Status == fit.StatusReached
+			wantPasses := top.Status == fit.StatusReached
 			if nominalPasses != wantPasses {
 				t.Errorf("%s/%s/%s (%s): coverage nominal pass = %t, bike top status = %q (want %t)",
 					b.FrameID, b.Size, b.ForkID, raw, nominalPasses, top.Status, wantPasses)

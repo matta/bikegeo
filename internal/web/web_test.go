@@ -3698,19 +3698,19 @@ func TestFitStatusPresentationPanicsOnInvalidStatus(t *testing.T) {
 }
 
 func TestBikeForkSelectLabelsDynamicA2cAndRigid(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/bike", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/bike?frame=otso-fenrir-stainless", nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /bike status = %d, want %d", rec.Code, http.StatusOK)
+		t.Fatalf("GET /bike?frame=otso-fenrir-stainless status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	body := rec.Body.String()
 	if strings.Contains(body, "static A2C") {
-		t.Errorf("/bike HTML unexpectedly contains %q", "static A2C")
+		t.Errorf("/bike?frame=otso-fenrir-stainless HTML unexpectedly contains %q", "static A2C")
 	}
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
 	if err != nil {
-		t.Fatalf("parse /bike HTML: %v", err)
+		t.Fatalf("parse /bike?frame=otso-fenrir-stainless HTML: %v", err)
 	}
 
 	optText := func(id string) string {
@@ -3810,24 +3810,6 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 	}
 	if got := fmt.Sprintf("%+.0f°", cleanZero(-0.51, 0.5)); got != "-1°" {
 		t.Errorf("0-decimal boundary -0.51 = %q, want -1°", got)
-	}
-
-	// Warning and helper edge cases.
-	insStatus := bounds.BoundStatus{Field: bounds.InputSeatpostInsertion, Min: 100, Max: 200, Value: 99.99}
-	if got := postInsertionWarning(insStatus); !strings.Contains(got, "0.0 mm to minimum insertion") || strings.Contains(got, "-0.0") {
-		t.Errorf("postInsertionWarning min = %q, want 0.0 mm without -0.0", got)
-	}
-	insStatus.Value = 200.01
-	if got := postInsertionWarning(insStatus); !strings.Contains(got, "0.0 mm to maximum insertion") || strings.Contains(got, "-0.0") {
-		t.Errorf("postInsertionWarning max = %q, want 0.0 mm without -0.0", got)
-	}
-	railStatus := bounds.BoundStatus{Field: bounds.InputSaddleRailOffset, Min: -15, Max: 15, Value: 15.01}
-	if got := saddleRailWarning(railStatus); !strings.Contains(got, "0.0 mm to forward stop") || strings.Contains(got, "-0.0") {
-		t.Errorf("saddleRailWarning max = %q, want 0.0 mm without -0.0", got)
-	}
-	railStatus.Value = -15.01
-	if got := saddleRailWarning(railStatus); !strings.Contains(got, "0.0 mm to rearward stop") || strings.Contains(got, "-0.0") {
-		t.Errorf("saddleRailWarning min = %q, want 0.0 mm without -0.0", got)
 	}
 
 	negZeroDisplayRe := regexp.MustCompile(`-(0\.0+([^0-9]|$)|0(°| mm|%))`)

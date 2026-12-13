@@ -136,10 +136,6 @@ func mateFrameset(frame parts.Frame, lowerCup parts.LowerCupSetup, upperStackMm 
 }
 
 func validateLeveledFrameset(label string, p FramesetPlacement) error {
-	wb := p.WheelbaseMm()
-	if wb <= 0 {
-		return invalidInput(bounds.InputForkA2c, "fork %s placement does not leave front axle ahead of rear axle (wheelbase %v mm)", label, wb)
-	}
 	hta := p.LeveledHeadTubeAngleDeg()
 	if hta <= 0 || hta >= 180 {
 		return invalidInput(bounds.InputForkA2c, "fork %s placement pitches leveled head tube angle out of (0°, 180°) (%v°)", label, hta)
