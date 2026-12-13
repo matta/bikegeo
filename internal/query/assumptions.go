@@ -2,12 +2,14 @@
 package query
 
 import (
-	"github.com/matta/bikegeo/internal/catalog"
-	"github.com/matta/bikegeo/internal/compare"
-	"github.com/matta/bikegeo/internal/datafile"
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/datafile"
+	"github.com/matta/bikegeo/internal/parts"
 )
 
 func (b Bike) placementAssumptions() []datafile.Assumption {
@@ -19,41 +21,29 @@ func (b Bike) placementAssumptions() []datafile.Assumption {
 	if b.IsBasisFork() {
 		inputs = append(inputs, b.Frame.BasisAssumptions()...)
 	} else if b.typicalCup {
-		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup.Standard)...)
+		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup)...)
 	}
 	return inputs
 }
 
-func (b Bike) fittedAssumptions(forkID string) []datafile.Assumption {
+func (b Bike) fittedAssumptions(offeredCup *parts.LowerCupSetup) []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(b.Post.ID)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
-	if b.AllForkOptions {
-		inputs = append(inputs, lowerCupAssumptions(b.Frame.ID, forkID)...)
+	if offeredCup != nil {
+		inputs = append(inputs, catalog.LowerCupAssumptions(*offeredCup)...)
 	} else if b.IsBasisFork() {
 		inputs = append(inputs, b.Frame.BasisAssumptions()...)
 	} else if b.typicalCup {
-		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup.Standard)...)
+		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup)...)
 	}
 	return appendBRPTargetAssumptions(inputs, b.defaultBRP && b.BrpTarget != nil)
-}
-
-func lowerCupAssumptions(frameID, forkID string) []datafile.Assumption {
-	frame, ok := catalog.FrameByID(frameID)
-	if !ok {
-		return nil
-	}
-	fork, ok := findForkOption(frame, forkID)
-	if !ok {
-		return nil
-	}
-	return catalog.LowerCupAssumptions(fork.LowerCup.Standard)
 }
 
 // RowAssumptions describes the equipment the comparison placed for this row.
 func (c Compare) RowAssumptions(row compare.Row) []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(c.Post.ID)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
-	inputs = append(inputs, lowerCupAssumptions(row.FrameID, row.ForkID)...)
+	inputs = append(inputs, catalog.LowerCupAssumptions(row.LowerCup)...)
 	inputs = append(inputs, catalog.StemAssumptions(row.Build.StemID())...)
 	return appendBRPTargetAssumptions(inputs, c.defaultBRP)
 }

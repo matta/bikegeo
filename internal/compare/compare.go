@@ -78,6 +78,7 @@ type Request struct {
 // Row is one distinct (frame, size, fork) at the fork's class sag, and its
 // winning build.
 type Row struct {
+	LowerCup  parts.LowerCupSetup
 	FrameID   string
 	Size      string
 	ForkID    string
@@ -172,6 +173,7 @@ func rankExpandedRow(req Request, frontOpts fit.FrontOptions, oval fit.GripOval,
 		return Row{}, item.wrap(err)
 	}
 	return Row{
+		LowerCup:  fs.LowerCup(),
 		FrameID:   item.frameID,
 		Size:      item.size.Name,
 		ForkID:    item.fork.ID,

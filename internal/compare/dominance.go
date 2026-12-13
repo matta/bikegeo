@@ -71,6 +71,7 @@ type AnchorOverlap struct {
 // CoverageRow is one distinct (frame, size, fork), with its dynamic geometry
 // at seated sag and its fit coverage.
 type CoverageRow struct {
+	LowerCup     parts.LowerCupSetup
 	FrameID      string
 	Size         string
 	ForkID       string
@@ -264,6 +265,7 @@ func coverExpandedRow(req CoverageRequest, item expandedRow, centers []polarCent
 	placed := fs.Place(bounds.Dynamic)
 	travel := fs.ForkTravel()
 	return CoverageRow{
+		LowerCup:       fs.LowerCup(),
 		FrameID:        item.frameID,
 		Size:           item.size.Name,
 		ForkID:         item.fork.ID,

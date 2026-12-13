@@ -585,14 +585,6 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 		if err != nil {
 			return nil, err
 		}
-		if _, hasFork := c.ForkOption(); hasFork {
-			opt, ok := forkOptionByID(parsed, c.ForkID)
-			if !ok {
-				return nil, fmt.Errorf("candidate build %d names unknown fork %q", i+1, c.ForkID)
-			}
-			applied.ForkID = c.ForkID
-			applied.ForkOption = opt
-		}
 		forkName, isSusp := forkInfo(parsed, c.ForkID)
 		forkLabel := forkCellName(forkName, isSusp, settings.SagPct, placement.Frameset.EffectiveA2cMm, placement.Frameset.ForkRakeMm)
 		statusClass, statusLabel := fitStatusPresentation(c.Status())
@@ -625,13 +617,4 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 		})
 	}
 	return view, nil
-}
-
-func forkOptionByID(b query.Bike, id string) (catalog.ForkOption, bool) {
-	for _, opt := range b.Frame.ForkOptions() {
-		if opt.ID() == id {
-			return opt, true
-		}
-	}
-	return catalog.ForkOption{}, false
 }

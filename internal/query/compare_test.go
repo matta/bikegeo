@@ -481,7 +481,7 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 
 func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	requiredKeys := []string{
-		"frame", "size", "fork", "sag", "post", "post_insert", "rail_offset", "rail_pitch",
+		"frame", "size", "fork", "sag", "post", "post_insert", "rail_offset",
 		"stem", "spacers", "grip_x", "grip_y",
 		"fork_options",
 	}
@@ -531,15 +531,15 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			if got := q.Get("stem"); got != row.Build.StemID() || q.Has("stem_length") || q.Has("stem_angle") {
 				t.Errorf("row query stem = %q, want only the stem ID %q", got, row.Build.StemID())
 			}
-			if got := q.Get("rail_pitch"); got != "5" {
-				t.Errorf("row rail_pitch = %q, want 5", got)
-			}
 			b, err := query.ParseBike(q)
 			if err != nil {
 				t.Fatalf("ParseBike(%q): %v", u, err)
 			}
 			if b.BrpTarget == nil || *b.BrpTarget != c.BrpTarget {
 				t.Errorf("RowBikeURL did not reproduce the BRP target: %s", u)
+			}
+			if q.Has("cup") || q.Has("rail_pitch") {
+				t.Errorf("RowBikeURL converted modeled cup or saddle pitch into a numeric override: %s", u)
 			}
 			if tc.wantChainstay != 0 {
 				fr, err := b.FramePart()

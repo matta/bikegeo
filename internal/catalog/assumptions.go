@@ -34,8 +34,11 @@ func SaddlePitchAssumptions() []datafile.Assumption {
 }
 
 // LowerCupAssumptions describes the standard's representative stack.
-func LowerCupAssumptions(standard parts.LowerCupStandard) []datafile.Assumption {
-	if assumption, ok := components().Assumption(string(standard)); ok {
+func LowerCupAssumptions(cup parts.LowerCupSetup) []datafile.Assumption {
+	if typical, ok := TypicalLowerCup(cup.Standard); !ok || typical != cup {
+		return nil
+	}
+	if assumption, ok := components().Assumption(string(cup.Standard)); ok {
 		return []datafile.Assumption{assumption}
 	}
 	return nil

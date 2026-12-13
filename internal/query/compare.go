@@ -224,7 +224,12 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 		GripTarget:     &grip,
 		AllForkOptions: false,
 	}
-	return bike.WithRankedPlacement(row.Build)
+	placed, err := bike.WithRankedPlacement(row.Build)
+	if err != nil {
+		return Bike{}, err
+	}
+	placed.typicalCup = row.LowerCup == opt.LowerCup
+	return placed, nil
 }
 
 // RowBikeURL returns the lossless /bike inspect URL for a ranked compare row,

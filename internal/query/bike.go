@@ -574,7 +574,7 @@ func (b Bike) ForkOptions() []BikeForkOption {
 // WithPlacement returns a copy of b whose numeric parameters match p.Settings.
 func (b Bike) WithPlacement(p assembly.Placement) Bike {
 	b.typicalCup = b.typicalCup && b.Params.LowerCupMm == p.Settings.LowerCupMm
-	b.defaultRailPitch = b.defaultRailPitch && b.Params.RailPitchDeg == p.Settings.RailPitchDeg
+	b.defaultRailPitch = p.Settings.RailPitchDeg == catalog.DefaultSaddle().Part.LevelRailPitchDeg()
 	b.Params = paramsFromSettings(p.Settings)
 	return b
 }
@@ -598,6 +598,15 @@ func (b Bike) WithRankedPlacement(build fit.Build) (Bike, error) {
 	}
 	b = b.WithPlacement(build.Placement())
 	b.stem = stem
+	if forkIndex, hasFork := build.ForkOption(); hasFork {
+		options := b.ForkOptions()
+		if forkIndex < 0 || forkIndex >= len(options) {
+			return Bike{}, fmt.Errorf("unknown fitted fork index %d", forkIndex)
+		}
+		fork := options[forkIndex]
+		b.ForkID, b.ForkOption = fork.ForkOption.ID(), fork.ForkOption
+		b.typicalCup = b.Params.LowerCupMm == fork.LowerCup.StackMm
+	}
 	return b, nil
 }
 
@@ -797,13 +806,15 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 		rows := make([]BikeBuild, len(ranking.Builds))
 		for i, c := range ranking.Builds {
 			row := BikeBuild{Build: c, ForkID: b.ForkID}
+			var offeredCup *parts.LowerCupSetup
 			if forkIndex, hasFork := c.ForkOption(); hasFork {
 				if forkIndex < 0 || forkIndex >= len(offeredForks) {
 					return BikeResult{}, fmt.Errorf("fork option index %d out of range [0, %d)", forkIndex, len(offeredForks))
 				}
 				row.ForkID = offeredForks[forkIndex].ForkOption.ID()
+				offeredCup = &offeredForks[forkIndex].LowerCup
 			}
-			row.AssumedInputs = append(b.fittedAssumptions(row.ForkID), catalog.StemAssumptions(c.StemID())...)
+			row.AssumedInputs = append(b.fittedAssumptions(offeredCup), catalog.StemAssumptions(c.StemID())...)
 			rows[i] = row
 		}
 		res.Builds = &BikeBuildRanking{Evaluated: ranking.Evaluated, Builds: rows}

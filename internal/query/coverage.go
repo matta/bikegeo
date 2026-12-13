@@ -382,7 +382,7 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 			fitRange = coverageFitRange(row.ScenarioPassed)
 		}
 		return CoverageBuild{
-			AssumedInputs:    lowerCupAssumptions(row.FrameID, row.ForkID),
+			AssumedInputs:    catalog.LowerCupAssumptions(row.LowerCup),
 			CoverageFitRange: fitRange,
 			FrameID:          row.FrameID,
 			Size:             row.Size,

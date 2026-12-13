@@ -3182,8 +3182,8 @@ func TestBikeWorkbenchSubmittedAndFittedRailPitch(t *testing.T) {
 				t.Errorf("current BRP miss %q ignored manual pitch", got)
 			}
 			for _, selector := range []string{"#apply-fitting", firstBuildApply} {
-				if got := hrefQuery(t, doc, selector).Get("rail_pitch"); got != "5" {
-					t.Errorf("%s rail pitch = %q, want 5°", selector, got)
+				if got := mustBike(t, hrefQuery(t, doc, selector).Encode()).Params.RailPitchDeg; got != 5 {
+					t.Errorf("%s rail pitch = %v, want 5°", selector, got)
 				}
 			}
 		})
