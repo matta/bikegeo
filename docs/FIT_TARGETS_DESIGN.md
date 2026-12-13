@@ -104,7 +104,7 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
   - A query that selects a suspension fork without a sag fails, naming the fork.
 - **`grip_oval_minor`, `grip_oval_major`, `grip_oval_heading`:** threaded through `compare.Request`, `compare.CockpitSetup`, the `bike` query, and the diagram renderer. `DefaultGripOval` is deleted.
 
-**Order of work:** sliced so each step is small, green, and reviewed before the next:
+**Order of work:** sliced into atomic commits, each passing `make pre-commit`; the architecture → falsification → simplification reviews run once, at phase end:
 
 1. **Grip oval setting:** behavior-neutral at the URL values 10 × 20 mm, 60°.
 2. **Per-fork sag:** the setting and the fork catalog collapse.
