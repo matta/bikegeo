@@ -21,14 +21,14 @@ const framesFile = "frames.toml"
 
 type frameFile struct {
 	Frames []struct {
-		ID              string          `toml:"id"`
-		Manufacturer    string          `toml:"manufacturer"`
-		Model           string          `toml:"model"`
-		Year            int             `toml:"year"`
-		Source          string          `toml:"source"`
-		DefaultSize     string          `toml:"default_size"`
-		LowerBore       parts.LowerBore `toml:"lower_bore"`
-		DefaultLowerCup cupDimensions   `toml:"default_lower_cup"`
+		ID              string                 `toml:"id"`
+		Manufacturer    string                 `toml:"manufacturer"`
+		Model           string                 `toml:"model"`
+		Year            int                    `toml:"year"`
+		Source          string                 `toml:"source"`
+		DefaultSize     string                 `toml:"default_size"`
+		LowerBore       parts.LowerBore        `toml:"lower_bore"`
+		DefaultLowerCup parts.LowerCupStandard `toml:"default_lower_cup"`
 		BasisLowerCup   struct {
 			Standard parts.LowerCupStandard `toml:"standard"`
 			StackMm  datafile.Dimension     `toml:"stack_mm"`
@@ -45,15 +45,6 @@ type frameFile struct {
 		} `toml:"basis_fork"`
 		Sizes []publishedSize `toml:"sizes"`
 	} `toml:"frames"`
-}
-
-type cupDimensions struct {
-	Standard parts.LowerCupStandard `toml:"standard"`
-	StackMm  float64                `toml:"stack_mm"`
-}
-
-func (c cupDimensions) setup() parts.LowerCupSetup {
-	return parts.LowerCupSetup{Standard: c.Standard, StackMm: c.StackMm}
 }
 
 var loadFrames = sync.OnceValues(func() ([]Frame, error) {
@@ -90,6 +81,13 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 		}
 		if strings.TrimSpace(row.Manufacturer) == "" || strings.TrimSpace(row.Model) == "" || row.Year <= 0 {
 			return nil, frameFileError(field, "frame needs a manufacturer, model, and year")
+		}
+		if err := validateChartPrecision(field, row.ChartPrecision); err != nil {
+			return nil, err
+		}
+		defaultCup, ok := TypicalLowerCup(row.DefaultLowerCup)
+		if !ok {
+			return nil, frameFileError(field+".default_lower_cup", "unknown physical lower cup %q", row.DefaultLowerCup)
 		}
 		var assumedInputs []datafile.Assumption
 		dimension := func(key string, dim datafile.Dimension) (float64, error) {
@@ -137,7 +135,7 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 				return nil, frameFileError(field+".rigid_classes", "unknown or repeated rigid class %q", class)
 			}
 		}
-		family := frameFamily{LowerBore: row.LowerBore, DefaultLowerCup: row.DefaultLowerCup.setup()}
+		family := frameFamily{LowerBore: row.LowerBore, DefaultLowerCup: defaultCup}
 		sizeNames := make(map[string]bool, len(row.Sizes))
 		for sizeIndex, size := range row.Sizes {
 			key := fmt.Sprintf("%s.sizes[%d]", field, sizeIndex)
@@ -147,6 +145,9 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 			sizeNames[size.Name] = true
 			if (size.ReachMm == 0) == (size.ReachFromEffectiveTopTubeMm == 0) {
 				return nil, frameFileError(key, "give either reach_mm or effective_top_tube_mm")
+			}
+			if size.BbDropMm == nil {
+				return nil, frameFileError(key+".bb_drop_mm", "missing bottom-bracket drop")
 			}
 			if err := validatePublishedSize(size); err != nil {
 				return nil, &datafile.Error{File: framesFile, Field: key, Err: err}
@@ -172,7 +173,7 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 			if !ok || slices.Contains(row.ListedForks[:forkIndex], id) {
 				return nil, frameFileError(field+".listed_forks", "unknown or repeated listed fork %q", id)
 			}
-			if _, ok := LowerCupFor(row.LowerBore, row.DefaultLowerCup.Standard, fork.Steerer); !ok {
+			if _, ok := LowerCupFor(row.LowerBore, row.DefaultLowerCup, fork.Steerer); !ok {
 				return nil, frameFileError(field+".listed_forks", "fork %q does not fit the lower bore", id)
 			}
 			for _, variant := range fork.Variants {
@@ -189,6 +190,24 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 	}
 	slices.SortFunc(frames, func(left, right Frame) int { return cmp.Compare(left.ID, right.ID) })
 	return frames, nil
+}
+
+func validateChartPrecision(field string, precision ChartPrecision) error {
+	for _, column := range []struct {
+		name      string
+		halfWidth float64
+	}{
+		{"reach_mm", precision.ReachMm}, {"effective_top_tube_mm", precision.EffectiveTopTubeMm},
+		{"stack_mm", precision.StackMm}, {"head_tube_angle_deg", float64(precision.HeadTubeAngleDeg)},
+		{"head_tube_length_mm", precision.HeadTubeLengthMm}, {"bb_drop_mm", precision.BbDropMm},
+		{"chainstay_mm", precision.ChainstayMm}, {"wheelbase_mm", precision.WheelbaseMm},
+		{"seat_tube_angle_deg", float64(precision.SeatTubeAngleDeg)}, {"seat_tube_length_mm", precision.SeatTubeLengthMm},
+	} {
+		if !finiteNonnegative(column.halfWidth) {
+			return frameFileError(field+".chart_precision."+column.name, "rounding half-width must be finite and non-negative")
+		}
+	}
+	return nil
 }
 
 func validateFrameForkLimits(limits ForkLimits, ruledTravelMm float64) error {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -67,6 +68,9 @@ func readForks(files fs.FS, sources datafile.Sources, fenrirA2cMm float64) (fork
 		if row.ID == "" || row.ID != strings.TrimSpace(row.ID) || inventory.byID[row.ID].ID != "" {
 			return forkInventory{}, forkFileError(field+".id", "missing, padded, or duplicate fork ID %q", row.ID)
 		}
+		if reservedForkID(row.ID) {
+			return forkInventory{}, forkFileError(field+".id", "fork ID %q is a reserved query selector", row.ID)
+		}
 		if strings.TrimSpace(row.Name) == "" {
 			return forkInventory{}, forkFileError(field+".name", "missing fork name")
 		}
@@ -119,7 +123,31 @@ func readForks(files fs.FS, sources datafile.Sources, fenrirA2cMm float64) (fork
 		inventory.ordered = append(inventory.ordered, fork)
 		inventory.byID[fork.ID] = fork
 	}
+	identities := make(map[string]string, len(inventory.byID))
+	for id := range inventory.byID {
+		identities[id] = id
+	}
+	for forkIndex, fork := range inventory.ordered {
+		for variantIndex, variant := range fork.Variants {
+			id := fork.VariantID(variant)
+			if previous, ok := identities[id]; ok && previous != fork.ID {
+				return forkInventory{}, forkFileError(fmt.Sprintf("forks[%d].variants[%d]", forkIndex, variantIndex),
+					"variant ID %q conflicts with fork %q", id, previous)
+			}
+			identities[id] = fork.ID
+		}
+	}
 	return inventory, nil
+}
+
+func reservedForkID(id string) bool {
+	switch id {
+	case BasisForkID, "all", "rigid", "suspension":
+		return true
+	default:
+		travel, err := strconv.Atoi(id)
+		return err == nil && strconv.Itoa(travel) == id && parts.ForkTravel(travel).IsSuspension()
+	}
 }
 
 func forkFileError(field, format string, args ...any) error {

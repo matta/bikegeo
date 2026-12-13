@@ -20,7 +20,7 @@ import (
 
 // BasisForkID is the reserved fork query value selecting the frame's chart
 // basis fork and basis lower cup.
-const BasisForkID = "basis"
+const BasisForkID = catalog.BasisForkID
 
 // fork_options values.
 const (

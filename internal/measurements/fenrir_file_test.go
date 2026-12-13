@@ -2,12 +2,14 @@ package measurements
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"math"
 	"testing"
 	"testing/fstest"
 
 	"github.com/matta/bikegeo/data"
+	"github.com/matta/bikegeo/internal/datafile"
 )
 
 func TestSolvedFenrirTOMLRoundTrip(t *testing.T) {
@@ -40,5 +42,16 @@ func TestSolvedFenrirTOMLRoundTrip(t *testing.T) {
 	want.BrpYMm = math.Hypot(want.BrpYMm, record.BRPRepeatability.YMm)
 	if record.FitUncertainty != want {
 		t.Errorf("uncertainty = %+v, want %+v", record.FitUncertainty, want)
+	}
+
+	line := []byte("[static_grip_mm]\n  x_mm = 444.3\n")
+	if !bytes.Contains(output.Bytes(), line) {
+		t.Fatalf("fixture is missing the static grip X line:\n%s", &output)
+	}
+	missing := bytes.Replace(output.Bytes(), line, []byte("[static_grip_mm]\n"), 1)
+	_, err = readFenrir(fstest.MapFS{fenrirFile: {Data: missing}, "sources.toml": {Data: source}})
+	var fieldError *datafile.Error
+	if !errors.As(err, &fieldError) || fieldError.Field != "static_grip_mm.x_mm" {
+		t.Errorf("missing static grip X error = %v, want static_grip_mm.x_mm", err)
 	}
 }

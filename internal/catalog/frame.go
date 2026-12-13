@@ -301,7 +301,7 @@ type publishedSize struct {
 	HeadTubeAngleDeg   pose.Deg       `toml:"head_tube_angle_deg"`
 	SeatTubeAngleDeg   pose.Deg       `toml:"seat_tube_angle_deg"`
 	HeadTubeLengthMm   float64        `toml:"head_tube_length_mm"`
-	BbDropMm           float64        `toml:"bb_drop_mm"`
+	BbDropMm           *float64       `toml:"bb_drop_mm"`
 	ChainstayMm        float64        `toml:"chainstay_mm"`
 	SeatTubeLengthMm   float64        `toml:"seat_tube_length_mm"`
 	WheelbaseMm        float64        `toml:"wheelbase_mm"`
@@ -332,7 +332,7 @@ func (f frameFamily) sizes(published ...publishedSize) []FrameSize {
 				HeadTubeLengthMm:    p.HeadTubeLengthMm,
 				SeatTubeAngleDeg:    p.SeatTubeAngleDeg,
 				SeatTubeLengthMm:    p.SeatTubeLengthMm,
-				BbDropMm:            p.BbDropMm,
+				BbDropMm:            *p.BbDropMm,
 				ChainstayMm:         p.ChainstayMm,
 				LowerBore:           f.LowerBore,
 				DefaultLowerCup:     f.DefaultLowerCup,

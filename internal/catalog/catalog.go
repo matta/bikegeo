@@ -4,6 +4,8 @@ package catalog
 
 import (
 	"fmt"
+
+	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/partdata"
 	"github.com/matta/bikegeo/internal/pose"
@@ -17,7 +19,7 @@ func Check() error {
 	if _, ok, err := partdata.SeatpostByID(DefaultSeatpostID); err != nil {
 		return err
 	} else if !ok {
-		return fmt.Errorf("seatposts.toml: missing default seatpost %q", DefaultSeatpostID)
+		return &datafile.Error{File: "seatposts.toml", Field: "seatposts.id", Err: fmt.Errorf("missing default seatpost %q", DefaultSeatpostID)}
 	}
 	if err := measurements.CheckFenrir(); err != nil {
 		return err

@@ -94,7 +94,10 @@ var loadComponents = sync.OnceValues(func() (Equipment, error) {
 
 func readComponents(files fs.FS, sources datafile.Sources) (Equipment, error) {
 	var schema componentFile
-	if err := datafile.Read(files, componentsFile, &schema); err != nil {
+	if err := datafile.Read(files, componentsFile, &schema,
+		"saddle.rail_center_to_brp_mm", "saddle.rail_center_to_sit_bones_mm", "saddle.rail_to_brp_height_mm",
+		"saddle.sit_bones_elevation_mm", "saddle.rail_length_mm", "saddle.nose_x_mm", "saddle.tail_x_mm",
+	); err != nil {
 		return Equipment{}, err
 	}
 	equipment := Equipment{

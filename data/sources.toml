@@ -98,7 +98,7 @@ record = "internal/catalog/frame_turner_venn_ti.md"
 
 [[sources]]
 id = "comparison-hardware"
-record = "docs/compare-fork-options.md"
+record = "docs/fit-audit/fenrir-measurements.md"
 
 [[sources]]
 id = "fenrir-upper-headset"

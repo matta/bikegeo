@@ -4,6 +4,7 @@ package datafile
 import (
 	"fmt"
 	"io/fs"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -24,8 +25,9 @@ func (err *Error) Error() string {
 
 func (err *Error) Unwrap() error { return err.Err }
 
-// Read decodes one complete file into its schema and rejects unused keys.
-func Read(files fs.FS, name string, schema any) error {
+// Read decodes one complete file into its schema, rejects unused keys, and
+// checks the presence of any required dotted keys in ordinary tables.
+func Read(files fs.FS, name string, schema any, required ...string) error {
 	metadata, err := toml.DecodeFS(files, name, schema)
 	if err != nil {
 		return &Error{File: name, Err: err}
@@ -44,6 +46,11 @@ func Read(files fs.FS, name string, schema any) error {
 	}
 	if unknown := metadata.Undecoded(); len(unknown) != 0 {
 		return &Error{File: name, Field: unknown[0].String(), Err: fmt.Errorf("unknown TOML key")}
+	}
+	for _, field := range required {
+		if !metadata.IsDefined(strings.Split(field, ".")...) {
+			return &Error{File: name, Field: field, Err: fmt.Errorf("missing TOML key")}
+		}
 	}
 	return nil
 }

@@ -64,7 +64,12 @@ var loadFenrir = sync.OnceValues(func() (fenrirFileRecord, error) {
 
 func readFenrir(files fs.FS) (fenrirFileRecord, error) {
 	var record fenrirFileRecord
-	if err := datafile.Read(files, fenrirFile, &record); err != nil {
+	if err := datafile.Read(files, fenrirFile, &record,
+		"seated_fork_sag_mm", "static_brp_mm.x_mm", "static_brp_mm.y_mm",
+		"static_grip_mm.x_mm", "static_grip_mm.y_mm", "static_clamp_to_grip_mm.x_mm", "static_clamp_to_grip_mm.y_mm",
+		"fit_uncertainty_mm.brp_x_mm", "fit_uncertainty_mm.brp_y_mm", "fit_uncertainty_mm.grip_x_mm", "fit_uncertainty_mm.grip_y_mm",
+		"brp_repeatability_mm.x_mm", "brp_repeatability_mm.y_mm", "frame.bb_drop_mm",
+	); err != nil {
 		return fenrirFileRecord{}, err
 	}
 	sources, err := datafile.ReadSources(files)

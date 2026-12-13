@@ -9,7 +9,7 @@ year = 2026
 source = "frame-binary-havok"
 default_size = "L"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 max_chainstay_mm = 460
 listed_forks = ["sid_d1_100_sag15"]
 rigid_classes = ["495"]
@@ -33,7 +33,7 @@ year = 2026
 source = "frame-binary-kinetik"
 default_size = "L"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 max_chainstay_mm = 472
 listed_forks = ["fox34_120", "sid_d1_110_sag15", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 500 }
@@ -57,7 +57,7 @@ year = 2024
 source = "frame-esker-hayduke"
 default_size = "S3"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 max_chainstay_mm = 454
 listed_forks = ["pike_120", "fox34_130", "enve_mountain_boost", "lithic_carbon_mountain"]
 fork_limits = { max_travel_mm = 130, rigid_reference_a2c_mm = 495 }
@@ -79,7 +79,7 @@ year = 2025
 source = "frame-fairlight-holt-2"
 default_size = "L"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 listed_forks = ["pike_120", "sid_d1_110_sag15", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 507 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.05, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.05, seat_tube_length_mm = 0.5 }
@@ -100,7 +100,7 @@ year = 2024
 source = "frame-otso-fenrir-stainless"
 default_size = "L"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 listed_forks = ["lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 498 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
@@ -122,7 +122,7 @@ year = 2024
 source = "frame-otso-fenrir-stainless-rear"
 default_size = "L"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 listed_forks = ["lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 498 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
@@ -144,7 +144,7 @@ year = 2024
 source = "frame-revel-el-jefe"
 default_size = "L"
 lower_bore = "52_integrated"
-default_lower_cup = { standard = "IS52", stack_mm = 1 }
+default_lower_cup = "IS52"
 max_chainstay_mm = 435
 listed_forks = ["sid_d1_120_sag20", "sid_d1_110_sag15", "sid_d1_100_sag15", "fox34_130"]
 fork_limits = { max_travel_mm = 130, rigid_reference_a2c_mm = 510 }
@@ -166,7 +166,7 @@ year = 2024
 source = "frame-salsa-cutthroat"
 default_size = "56cm"
 lower_bore = "52_integrated"
-default_lower_cup = { standard = "IS52", stack_mm = 1 }
+default_lower_cup = "IS52"
 listed_forks = ["firestarter_deluxe_483", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 100, max_suspension_a2c_mm = 506, rigid_reference_a2c_mm = 483 }
 chart_precision = { reach_mm = 0.005, stack_mm = 0.005, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.005, seat_tube_angle_deg = 0.125, seat_tube_length_mm = 0.05 }
@@ -188,7 +188,7 @@ year = 2024
 source = "frame-salsa-fargo"
 default_size = "L"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 max_chainstay_mm = 462
 listed_forks = ["firestarter_deluxe_483", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 100, max_suspension_a2c_mm = 511, max_rigid_a2c_mm = 486 }
@@ -211,7 +211,7 @@ year = 2026
 source = "frame-seven-custom-rev2"
 default_size = "Custom"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 listed_forks = ["enve_mountain_boost", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 100, rigid_reference_a2c_mm = 492 }
 chart_precision = { effective_top_tube_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.05, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, seat_tube_angle_deg = 0.05, seat_tube_length_mm = 0.5 }
@@ -229,7 +229,7 @@ year = 2025
 source = "frame-seven-expedition-926d"
 default_size = "S 58cm"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 listed_forks = ["enve_mountain_boost", "lithic_carbon_mountain", "sid_d1_100_sag15"]
 fork_limits = { max_travel_mm = 100, rigid_reference_a2c_mm = 492 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.125, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.125, seat_tube_length_mm = 0.5 }
@@ -270,7 +270,7 @@ year = 2025
 source = "frame-seven-expedition-926f"
 default_size = "S 60cm"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 listed_forks = ["enve_mountain_boost", "lithic_carbon_mountain", "fox34_120"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 492 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.125, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.125, seat_tube_length_mm = 0.5 }
@@ -311,7 +311,7 @@ year = 2025
 source = "frame-sklar-pbj"
 default_size = "M"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 max_chainstay_mm = 452
 ruled_max_travel_mm = 110
 listed_forks = ["sklar_steel_485", "sid_d1_100_sag15", "sid_d1_110_sag15"]
@@ -335,7 +335,7 @@ year = 2021
 source = "frame-surly-ecr"
 default_size = "L"
 lower_bore = "34_pressed"
-default_lower_cup = { standard = "EC34", stack_mm = 12 }
+default_lower_cup = "EC34"
 listed_forks = ["surly_ecr_468"]
 fork_limits = { rigid_reference_a2c_mm = 468 }
 chart_precision = { reach_mm = 0.25, stack_mm = 0.25, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.25, seat_tube_angle_deg = 0.25, seat_tube_length_mm = 0.05 }
@@ -355,7 +355,7 @@ year = 2024
 source = "frame-surly-krampus"
 default_size = "L"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 listed_forks = ["surly_krampus_483", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"]
 fork_limits = { max_travel_mm = 120, max_suspension_a2c_mm = 550, rigid_reference_a2c_mm = 483 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
@@ -376,7 +376,7 @@ year = 2024
 source = "frame-tumbleweed-sunliner"
 default_size = "L"
 lower_bore = "44_pressed"
-default_lower_cup = { standard = "EC44", stack_mm = 12 }
+default_lower_cup = "EC44"
 listed_forks = ["sunliner_440"]
 fork_limits = { rigid_reference_a2c_mm = 440 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
@@ -397,7 +397,7 @@ year = 2024
 source = "frame-turner-venn-ti"
 default_size = "L"
 lower_bore = "56_pressed"
-default_lower_cup = { standard = "ZS56", stack_mm = 4 }
+default_lower_cup = "ZS56"
 listed_forks = ["fox34_130", "fox34_120"]
 fork_limits = { max_travel_mm = 140, rigid_reference_a2c_mm = 541 }
 chart_precision = { effective_top_tube_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
