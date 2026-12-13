@@ -86,11 +86,8 @@ func TestStemOptions(t *testing.T) {
 		t.Fatalf("StemOptions = %d, Stems = %d, want 107", len(options), len(stems))
 	}
 	for i, s := range options {
-		if s.LengthMm != stems[i].LengthMm || s.AngleDeg != stems[i].AngleDeg {
+		if s.Part.LengthMm() != stems[i].LengthMm || s.Part.AngleDeg() != stems[i].AngleDeg {
 			t.Errorf("stem option %d = %+v, want %+v", i, s, stems[i])
-		}
-		if err := s.Validate(); err != nil {
-			t.Errorf("stem option %d: %v", i, err)
 		}
 	}
 }

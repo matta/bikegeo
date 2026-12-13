@@ -3,9 +3,11 @@
 package catalog
 
 import (
+	"fmt"
 	"sort"
 
 	"github.com/matta/bikegeo/internal/fit"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -109,9 +111,13 @@ func StemOptions() []fit.StemOption {
 	stems := Stems()
 	out := make([]fit.StemOption, len(stems))
 	for i, s := range stems {
+		part, err := parts.NewStem(DefaultStemClampHeightMm, s.LengthMm, s.AngleDeg)
+		if err != nil {
+			panic(err)
+		}
 		out[i] = fit.StemOption{
-			LengthMm: s.LengthMm,
-			AngleDeg: s.AngleDeg,
+			ID:   fmt.Sprintf("generic-%g-%+g", s.LengthMm, s.AngleDeg),
+			Part: part,
 		}
 	}
 	return out

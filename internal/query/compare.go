@@ -146,16 +146,16 @@ func defaultCompareHardware(post catalog.Seatpost) (compare.Request, catalog.Han
 	bar := catalog.DefaultHandlebar()
 	saddle := catalog.DefaultSaddle().Part
 	return compare.Request{
-		Wheels:            assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm},
-		Seatpost:          post.Part,
-		Saddle:            saddle,
-		DynamicRailPitch:  saddle.LevelRailPitchDeg(),
-		UpperStackMm:      parts.DefaultUpperStackMm,
-		MaxSpacersMm:      parts.DefaultMaxSpacersMm,
-		StemClampHeightMm: catalog.DefaultStemClampHeightMm,
-		Stems:             catalog.StemOptions(),
-		SpacerStepMm:      catalog.SpacerStepMm,
-		Handlebar:         bar.Part,
+		Wheels:           assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm},
+		Seatpost:         post.Part,
+		Saddle:           saddle,
+		DynamicRailPitch: saddle.LevelRailPitchDeg(),
+		UpperStackMm:     parts.DefaultUpperStackMm,
+		MaxSpacersMm:     parts.DefaultMaxSpacersMm,
+
+		Stems:        catalog.StemOptions(),
+		SpacerStepMm: catalog.SpacerStepMm,
+		Handlebar:    bar.Part,
 	}, bar
 }
 

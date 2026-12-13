@@ -1,6 +1,7 @@
 package compare_test
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
 )
 
 func mustFrame(dims parts.FrameDimensions) parts.Frame {
@@ -96,16 +98,16 @@ func fixtureFrames() []compare.Frame {
 
 func fixtureStems() []fit.StemOption {
 	return []fit.StemOption{
-		{LengthMm: 60, AngleDeg: 0},
-		{LengthMm: 70, AngleDeg: -6},
-		{LengthMm: 70, AngleDeg: 0},
-		{LengthMm: 70, AngleDeg: 6},
-		{LengthMm: 90, AngleDeg: -17},
-		{LengthMm: 110, AngleDeg: -17},
-		{LengthMm: 120, AngleDeg: -30},
-		{LengthMm: 120, AngleDeg: -20},
-		{LengthMm: 120, AngleDeg: -17},
-		{LengthMm: 120, AngleDeg: -10},
+		fixtureStem(60, 0),
+		fixtureStem(70, -6),
+		fixtureStem(70, 0),
+		fixtureStem(70, 6),
+		fixtureStem(90, -17),
+		fixtureStem(110, -17),
+		fixtureStem(120, -30),
+		fixtureStem(120, -20),
+		fixtureStem(120, -17),
+		fixtureStem(120, -10),
 	}
 }
 
@@ -141,20 +143,20 @@ func fixtureRequest() compare.Request {
 	brp := dynPt(-219, 713.1)
 	grip := dynPt(481, 726)
 	return compare.Request{
-		Frames:            fixtureFrames(),
-		Wheels:            assembly.WheelSetup{RadiusMm: 372},
-		Seatpost:          fixtureSeatpost(),
-		Saddle:            fixtureSaddle(),
-		DynamicRailPitch:  0,
-		UpperStackMm:      11,
-		MaxSpacersMm:      30,
-		StemClampHeightMm: 40,
-		Stems:             fixtureStems(),
-		SpacerStepMm:      5,
-		Handlebar:         persuaderBar(),
-		Target:            assembly.FitTarget{BRP: &brp, HandGrip: &grip},
-		TopPerFrame:       0,
-		Top:               0,
+		Frames:           fixtureFrames(),
+		Wheels:           assembly.WheelSetup{RadiusMm: 372},
+		Seatpost:         fixtureSeatpost(),
+		Saddle:           fixtureSaddle(),
+		DynamicRailPitch: 0,
+		UpperStackMm:     11,
+		MaxSpacersMm:     30,
+
+		Stems:        fixtureStems(),
+		SpacerStepMm: 5,
+		Handlebar:    persuaderBar(),
+		Target:       assembly.FitTarget{BRP: &brp, HandGrip: &grip},
+		TopPerFrame:  0,
+		Top:          0,
 	}
 }
 
@@ -278,10 +280,9 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 		frameByID[f.ID] = f
 	}
 	frontOpts := fit.FrontOptions{
-		StemClampHeightMm: req.StemClampHeightMm,
-		Stems:             req.Stems,
-		SpacerStepMm:      req.SpacerStepMm,
-		Handlebar:         req.Handlebar,
+		Stems:        req.Stems,
+		SpacerStepMm: req.SpacerStepMm,
+		Handlebar:    req.Handlebar,
 	}
 	oval := fit.DefaultGripOval()
 
@@ -495,4 +496,12 @@ func TestRankUsesForkLowerCup(t *testing.T) {
 	if got := seen[foxForkID]; got != 12 {
 		t.Errorf("tapered fork cup stack = %v, want 12", got)
 	}
+}
+
+func fixtureStem(lengthMm float64, angleDeg pose.Deg) fit.StemOption {
+	part, err := parts.NewStem(40, lengthMm, angleDeg)
+	if err != nil {
+		panic(err)
+	}
+	return fit.StemOption{ID: fmt.Sprintf("fixture-%g-%+g", lengthMm, angleDeg), Part: part}
 }

@@ -35,13 +35,13 @@ const fitBoundTolMm = 1e-9
 // CockpitSetup is the hardware fit coverage installs on every frameset: the
 // saddle on its seatpost, and the offered stems, spacer steps, and handlebar.
 type CockpitSetup struct {
-	Seatpost          parts.Seatpost
-	Saddle            parts.Saddle
-	DynamicRailPitch  pose.Deg
-	StemClampHeightMm float64
-	Stems             []fit.StemOption
-	SpacerStepMm      float64
-	Handlebar         parts.Handlebar
+	Seatpost         parts.Seatpost
+	Saddle           parts.Saddle
+	DynamicRailPitch pose.Deg
+
+	Stems        []fit.StemOption
+	SpacerStepMm float64
+	Handlebar    parts.Handlebar
 }
 
 func (s CockpitSetup) validate() error {
@@ -54,26 +54,10 @@ func (s CockpitSetup) validate() error {
 	if !s.Handlebar.Valid() {
 		return fmt.Errorf("fit coverage needs a handlebar")
 	}
-	if !isFinite(s.StemClampHeightMm) || s.StemClampHeightMm <= 0 {
-		return fmt.Errorf("stem clamp height must be positive and finite, got %v mm", s.StemClampHeightMm)
-	}
 	if _, err := fit.NewSpacerLadder(0, s.SpacerStepMm); err != nil {
 		return err
 	}
-	if len(s.Stems) == 0 {
-		return fmt.Errorf("fit coverage needs at least one stem")
-	}
-	seen := make(map[fit.StemOption]bool, len(s.Stems))
-	for i, stem := range s.Stems {
-		if err := stem.Validate(); err != nil {
-			return fmt.Errorf("stem %d: %w", i, err)
-		}
-		if seen[stem] {
-			return fmt.Errorf("stem %d duplicates %v mm at %v°", i, stem.LengthMm, stem.AngleDeg)
-		}
-		seen[stem] = true
-	}
-	return nil
+	return fit.ValidateStemOptions(s.Stems)
 }
 
 // normalPoint is a position in the fit oval's normalized coordinates: its
@@ -124,11 +108,7 @@ func NewFramesetReach(fs *assembly.Frameset, setup CockpitSetup) (FramesetReach,
 	bases := make([]pose.Point, len(setup.Stems))
 	var spacerHeading pose.Heading
 	for i, spec := range setup.Stems {
-		stem, err := parts.NewStem(setup.StemClampHeightMm, spec.LengthMm, spec.AngleDeg)
-		if err != nil {
-			return FramesetReach{}, fmt.Errorf("stem %d: %w", i, err)
-		}
-		build, err := seated.AttachFront(0, stem, setup.Handlebar)
+		build, err := seated.AttachFront(0, spec.Part, setup.Handlebar)
 		if err != nil {
 			return FramesetReach{}, fmt.Errorf("stem %d: %w", i, err)
 		}

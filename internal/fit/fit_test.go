@@ -2,6 +2,7 @@ package fit_test
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"testing"
@@ -111,12 +112,12 @@ func newFixture(t *testing.T, maxSpacersMm float64) fixture {
 		rear:      rear,
 		handlebar: bar,
 		stems: []fit.StemOption{
-			{LengthMm: 60, AngleDeg: -6},
-			{LengthMm: 60, AngleDeg: 6},
-			{LengthMm: 70, AngleDeg: 0},
-			{LengthMm: 80, AngleDeg: -6},
-			{LengthMm: 80, AngleDeg: 6},
-			{LengthMm: 100, AngleDeg: -17},
+			fixtureStem(60, -6),
+			fixtureStem(60, 6),
+			fixtureStem(70, 0),
+			fixtureStem(80, -6),
+			fixtureStem(80, 6),
+			fixtureStem(100, -17),
 		},
 	}
 }
@@ -281,10 +282,9 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 	reachableBRP := seated.DynamicSaddle().BRP.Origin()
 	oval := fit.DefaultGripOval()
 	front := fit.FrontOptions{
-		StemClampHeightMm: 40,
-		Stems:             fx.stems,
-		SpacerStepMm:      5,
-		Handlebar:         fx.handlebar,
+		Stems:        fx.stems,
+		SpacerStepMm: 5,
+		Handlebar:    fx.handlebar,
 	}
 
 	// Probe one stem placement so we have an exact reachable grip target, an out-of-range grip target, and a rear-limited case.
@@ -324,11 +324,7 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 			var expected []fit.Build
 			for spacers := 0.0; spacers <= 20+1e-9; spacers += front.SpacerStepMm {
 				for _, opt := range front.Stems {
-					stemPart, err := parts.NewStem(front.StemClampHeightMm, opt.LengthMm, opt.AngleDeg)
-					if err != nil {
-						t.Fatalf("NewStem: %v", err)
-					}
-					ev, err := rear.AttachAndEvaluate(spacers, stemPart, front.Handlebar, tc.grip, oval)
+					ev, err := rear.AttachAndEvaluate(spacers, opt.Part, front.Handlebar, tc.grip, oval)
 					if err != nil {
 						t.Fatalf("AttachAndEvaluate: %v", err)
 					}
@@ -504,10 +500,9 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 				t.Fatalf("Clamp: %v", err)
 			}
 			front := fit.FrontOptions{
-				StemClampHeightMm: 40,
-				Stems:             fx.stems[:1],
-				SpacerStepMm:      tc.stepMm,
-				Handlebar:         fx.handlebar,
+				Stems:        fx.stems[:1],
+				SpacerStepMm: tc.stepMm,
+				Handlebar:    fx.handlebar,
 			}
 			res, err := fit.FitFrontBuilds(fit.FixedRear(seated), dynPt(460, 740), fit.DefaultGripOval(), front, 100)
 			if err != nil {
@@ -530,10 +525,9 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 	oval := fit.DefaultGripOval()
 	validFront := func() fit.FrontOptions {
 		return fit.FrontOptions{
-			StemClampHeightMm: 40,
-			Stems:             fx.stems,
-			SpacerStepMm:      5,
-			Handlebar:         fx.handlebar,
+			Stems:        fx.stems,
+			SpacerStepMm: 5,
+			Handlebar:    fx.handlebar,
 		}
 	}
 
@@ -549,12 +543,11 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 		name   string
 		mutate func(*fit.FrontOptions)
 	}{
-		{"zero clamp height", func(o *fit.FrontOptions) { o.StemClampHeightMm = 0 }},
 		{"empty stems", func(o *fit.FrontOptions) { o.Stems = nil }},
-		{"zero stem length", func(o *fit.FrontOptions) { o.Stems = []fit.StemOption{{LengthMm: 0, AngleDeg: 0}} }},
-		{"NaN stem angle", func(o *fit.FrontOptions) { o.Stems = []fit.StemOption{{LengthMm: 60, AngleDeg: pose.Deg(math.NaN())}} }},
+		{"invalid stem", func(o *fit.FrontOptions) { o.Stems = []fit.StemOption{{ID: "invalid"}} }},
+		{"missing stem ID", func(o *fit.FrontOptions) { o.Stems = []fit.StemOption{{Part: fixtureStem(60, -6).Part}} }},
 		{"duplicate stems", func(o *fit.FrontOptions) {
-			o.Stems = []fit.StemOption{{LengthMm: 60, AngleDeg: -6}, {LengthMm: 60, AngleDeg: -6}}
+			o.Stems = []fit.StemOption{fixtureStem(60, -6), fixtureStem(60, -6)}
 		}},
 		{"zero spacer step", func(o *fit.FrontOptions) { o.SpacerStepMm = 0 }},
 		{"negative spacer step", func(o *fit.FrontOptions) { o.SpacerStepMm = -1 }},
@@ -953,4 +946,48 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	assertPanics(t, "zero SubmittedFit.GripReached", func() { _ = zeroSub.GripReached() })
 	assertPanics(t, "zero SubmittedFit.GripR", func() { _, _ = zeroSub.GripR() })
 	assertPanics(t, "zero SubmittedFit.GripMiss", func() { _, _ = zeroSub.GripMiss() })
+}
+
+func TestFitFrontBuildsKeepsStemsWithDifferentClampHeights(t *testing.T) {
+	fx := newFixture(t, 20)
+	seated, err := fx.rear.Clamp(180, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short := fixtureStem(70, -6)
+	tall, err := parts.NewStem(44, short.Part.LengthMm(), short.Part.AngleDeg())
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup, err := seated.AttachFront(0, short.Part, fx.handlebar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ranking, err := fit.FitFrontBuilds(fit.FixedRear(seated), setup.DynamicHandlebar().HandGrip.Origin(), fit.DefaultGripOval(), fit.FrontOptions{
+		Stems:        []fit.StemOption{{ID: "tall-clamp", Part: tall}, short},
+		SpacerStepMm: 25,
+		Handlebar:    fx.handlebar,
+	}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ranking.Evaluated != 2 || len(ranking.Builds) != 2 {
+		t.Fatalf("evaluated %d placements and kept %d, want two of each", ranking.Evaluated, len(ranking.Builds))
+	}
+	best, other := ranking.Builds[0], ranking.Builds[1]
+	if best.StemID() != short.ID || other.StemID() != "tall-clamp" {
+		t.Fatalf("ranked stems = %q, %q, want %q, tall-clamp", best.StemID(), other.StemID(), short.ID)
+	}
+	// The steerer clamp center moves by half the height difference.
+	if got := other.GripMiss().Norm(); math.Abs(got-2) > 1e-9 {
+		t.Errorf("taller clamp shifts the grip %g mm, want 2 mm", got)
+	}
+}
+
+func fixtureStem(lengthMm float64, angleDeg pose.Deg) fit.StemOption {
+	part, err := parts.NewStem(40, lengthMm, angleDeg)
+	if err != nil {
+		panic(err)
+	}
+	return fit.StemOption{ID: fmt.Sprintf("fixture-%g-%+g", lengthMm, angleDeg), Part: part}
 }

@@ -264,19 +264,30 @@ func (r RearSetup) CoupledGripTarget(enteredGrip pose.Point) pose.Point {
 	return placedBRP.Add(enteredGrip.Sub(r.brpTarget))
 }
 
-// StemOption is one discrete physical stem choice offered to cockpit fitting.
+// StemOption is one offered physical stem, keyed by the identity carried into
+// the fitted build so setups with the same extension can be distinguished.
 type StemOption struct {
-	LengthMm float64
-	AngleDeg pose.Deg
+	ID   string
+	Part parts.Stem
 }
 
-// Validate checks that s has a positive finite length and a finite angle.
-func (s StemOption) Validate() error {
-	if !isFinite(s.LengthMm) || s.LengthMm <= 0 {
-		return fmt.Errorf("stem option length must be positive and finite, got %v mm", s.LengthMm)
+// ValidateStemOptions rejects missing hardware and duplicate identities.
+func ValidateStemOptions(options []StemOption) error {
+	if len(options) == 0 {
+		return fmt.Errorf("need at least one stem option")
 	}
-	if !isFinite(float64(s.AngleDeg)) {
-		return fmt.Errorf("stem option angle must be finite, got %v°", s.AngleDeg)
+	seen := make(map[string]bool, len(options))
+	for index, option := range options {
+		if !option.Part.Valid() {
+			return fmt.Errorf("stem %d is invalid", index)
+		}
+		if option.ID == "" {
+			return fmt.Errorf("stem %d is missing an ID", index)
+		}
+		if seen[option.ID] {
+			return fmt.Errorf("stem %d duplicates ID %q", index, option.ID)
+		}
+		seen[option.ID] = true
 	}
 	return nil
 }
@@ -284,10 +295,9 @@ func (s StemOption) Validate() error {
 // FrontOptions lists the discrete front-cockpit hardware evaluated on a
 // RearSetup by FitFrontBuilds.
 type FrontOptions struct {
-	StemClampHeightMm float64
-	Stems             []StemOption
-	SpacerStepMm      float64
-	Handlebar         parts.Handlebar
+	Stems        []StemOption
+	SpacerStepMm float64
+	Handlebar    parts.Handlebar
 }
 
 // Build is one evaluated discrete cockpit setup placed in DynamicWorld and
@@ -302,6 +312,7 @@ type Build struct {
 	gripR         float64             // normalized radius on the GripOval
 	rearLimitedBy []bounds.InputField // non-empty iff status == StatusRearLimit
 
+	stemID        string
 	hasForkOption bool
 	forkIndex     int
 	hasBRP        bool
@@ -440,6 +451,12 @@ func (b Build) BRPMiss() (pose.Vector, bool) {
 	return b.brpMiss, true
 }
 
+// StemID reports the offered stem identity, if the build was enumerated.
+func (b Build) StemID() string {
+	b.requireValid()
+	return b.stemID
+}
+
 // ForkOption returns b's index in an offered fork list and true when b was
 // tagged via WithForkOption.
 func (b Build) ForkOption() (int, bool) {
@@ -507,14 +524,14 @@ func classifyStatus(rearLimited bool, gripR float64) Status {
 //  2. On rear_limit: |BRP Y miss| ascending, then |BRP X miss| ascending
 //  3. GripR ascending
 //  4. Hardware tie-breaks: fewer spacers, shorter stem, smaller |stem angle|,
-//     positive over negative stem angle, then offered-fork order ascending.
+//     positive over negative stem angle, offered-fork order, then stem ID.
 func CompareBuilds(a, b Build) int {
 	a.requireValid()
 	b.requireValid()
 	sa := a.placement.Settings
 	return compareRank(
 		a.status, a.brpMiss, a.gripR,
-		sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.hasForkOption, a.forkIndex,
+		sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.hasForkOption, a.forkIndex, a.stemID,
 		&b,
 	)
 }
@@ -538,6 +555,7 @@ func compareRank(
 	aAngleDeg pose.Deg,
 	aHasFork bool,
 	aForkIndex int,
+	aStemID string,
 	b *Build,
 ) int {
 	if order := cmp.Compare(aStatus.Rank(), b.status.Rank()); order != 0 {
@@ -562,6 +580,7 @@ func compareRank(
 		cmp.Compare(float64(sb.StemAngleDeg), float64(aAngleDeg)),
 		compareBool(aHasFork, b.hasForkOption),
 		cmp.Compare(aForkIndex, b.forkIndex),
+		cmp.Compare(aStemID, b.stemID),
 	)
 }
 
@@ -569,37 +588,6 @@ func compareRank(
 type Ranking struct {
 	Builds    []Build // best first; at most the requested limit
 	Evaluated int     // (spacers, stem) combinations placed and evaluated
-}
-
-type preparedStem struct {
-	opt  StemOption
-	part parts.Stem
-}
-
-func prepareStems(clampHeightMm float64, options []StemOption) ([]preparedStem, error) {
-	if !isFinite(clampHeightMm) || clampHeightMm <= 0 {
-		return nil, fmt.Errorf("clamp height must be finite and positive, got %v mm", clampHeightMm)
-	}
-	if len(options) == 0 {
-		return nil, fmt.Errorf("build fitting needs at least one stem option")
-	}
-	seen := make(map[StemOption]bool, len(options))
-	out := make([]preparedStem, len(options))
-	for i, opt := range options {
-		if err := opt.Validate(); err != nil {
-			return nil, fmt.Errorf("stem option %d: %w", i, err)
-		}
-		if seen[opt] {
-			return nil, fmt.Errorf("stem option %d duplicates %v mm at %v°", i, opt.LengthMm, opt.AngleDeg)
-		}
-		seen[opt] = true
-		part, err := parts.NewStem(clampHeightMm, opt.LengthMm, opt.AngleDeg)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = preparedStem{opt: opt, part: part}
-	}
-	return out, nil
 }
 
 // FitFrontBuilds evaluates every discrete (spacers, stem) combination on rear
@@ -631,8 +619,7 @@ func FitFrontBuilds(
 	if ladder.Count() > maxFitSpacerStacks {
 		return Ranking{}, fmt.Errorf("spacer step %v mm produces more than %d stacks up to %v mm", front.SpacerStepMm, maxFitSpacerStacks, maxSpacers)
 	}
-	stems, err := prepareStems(front.StemClampHeightMm, front.Stems)
-	if err != nil {
+	if err := ValidateStemOptions(front.Stems); err != nil {
 		return Ranking{}, err
 	}
 
@@ -643,8 +630,8 @@ func FitFrontBuilds(
 
 	for stackIdx := range ladder.Count() {
 		spacers := ladder.At(stackIdx)
-		for _, st := range stems {
-			buildObj, err := rear.seated.AttachFront(spacers, st.part, front.Handlebar)
+		for _, stem := range front.Stems {
+			buildObj, err := rear.seated.AttachFront(spacers, stem.Part, front.Handlebar)
 			if err != nil {
 				return Ranking{}, err
 			}
@@ -655,7 +642,7 @@ func FitFrontBuilds(
 			}
 			evaluated++
 			status := classifyStatus(rearLimited, gripR)
-			if len(best) == limit && compareRank(status, rear.brpMiss, gripR, spacers, st.opt.LengthMm, st.opt.AngleDeg, false, 0, &best[len(best)-1]) >= 0 {
+			if len(best) == limit && compareRank(status, rear.brpMiss, gripR, spacers, stem.Part.LengthMm(), stem.Part.AngleDeg(), false, 0, stem.ID, &best[len(best)-1]) >= 0 {
 				continue
 			}
 			gripMiss := effectiveGrip.Sub(placedGrip)
@@ -663,6 +650,7 @@ func FitFrontBuilds(
 				return Ranking{}, fmt.Errorf("build fit metric is not finite")
 			}
 			candidate := newBuild(rear, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripR)
+			candidate.stemID = stem.ID
 			best = InsertRankedBuild(best, candidate, limit)
 		}
 	}

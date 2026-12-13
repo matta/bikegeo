@@ -57,11 +57,7 @@ func referenceForkBuilds(t *testing.T, b Bike, offered []BikeForkOption, target 
 		for i := 0; float64(i)*front.SpacerStepMm <= maxSpacers+1e-9; i++ {
 			spacers := min(float64(i)*front.SpacerStepMm, maxSpacers)
 			for _, opt := range front.Stems {
-				stem, err := parts.NewStem(front.StemClampHeightMm, opt.LengthMm, opt.AngleDeg)
-				if err != nil {
-					t.Fatal(err)
-				}
-				evaluated, err := rear.AttachAndEvaluate(spacers, stem, front.Handlebar, *target.HandGrip, oval)
+				evaluated, err := rear.AttachAndEvaluate(spacers, opt.Part, front.Handlebar, *target.HandGrip, oval)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -104,10 +100,9 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			front := fit.FrontOptions{
-				StemClampHeightMm: catalog.DefaultStemClampHeightMm,
-				Stems:             tc.stems,
-				SpacerStepMm:      catalog.SpacerStepMm,
-				Handlebar:         b.Bar.Part,
+				Stems:        tc.stems,
+				SpacerStepMm: catalog.SpacerStepMm,
+				Handlebar:    b.Bar.Part,
 			}
 			build, err := b.Assemble()
 			if err != nil {
@@ -122,7 +117,14 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 				if got.Evaluated != len(all) {
 					t.Fatalf("%s, BRP %v, limit %d: Evaluated %d, want %d", tc.name, withBRP, limit, got.Evaluated, len(all))
 				}
-				if want := all[:min(limit, len(all))]; !reflect.DeepEqual(got.Builds, want) {
+				want := all[:min(limit, len(all))]
+				if !slices.EqualFunc(got.Builds, want, func(actual, expected fit.Build) bool {
+					actualFork, actualHasFork := actual.ForkOption()
+					expectedFork, expectedHasFork := expected.ForkOption()
+					return actualFork == expectedFork && actualHasFork == expectedHasFork &&
+						actual.Status() == expected.Status() && actual.GripR() == expected.GripR() &&
+						reflect.DeepEqual(actual.Placement(), expected.Placement())
+				}) {
 					t.Fatalf("%s, BRP %v, limit %d: builds differ from the exhaustive sort", tc.name, withBRP, limit)
 				}
 			}
@@ -138,7 +140,7 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	front := fit.FrontOptions{StemClampHeightMm: catalog.DefaultStemClampHeightMm, Stems: stems, SpacerStepMm: catalog.SpacerStepMm, Handlebar: b.Bar.Part}
+	front := fit.FrontOptions{Stems: stems, SpacerStepMm: catalog.SpacerStepMm, Handlebar: b.Bar.Part}
 	for _, limit := range []int{0, -1} {
 		if _, err := b.fitAcrossForks(installed, b.ForkOptions(), build.Saddle(), b.FitTarget(), oval, front, limit); err == nil {
 			t.Errorf("limit %d accepted", limit)
@@ -161,10 +163,9 @@ func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
 		t.Fatal(err)
 	}
 	front := fit.FrontOptions{
-		StemClampHeightMm: catalog.DefaultStemClampHeightMm,
-		Stems:             catalog.StemOptions(),
-		SpacerStepMm:      catalog.SpacerStepMm,
-		Handlebar:         b.Bar.Part,
+		Stems:        catalog.StemOptions(),
+		SpacerStepMm: catalog.SpacerStepMm,
+		Handlebar:    b.Bar.Part,
 	}
 	oval := fit.DefaultGripOval()
 	for _, tc := range []struct {

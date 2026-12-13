@@ -60,20 +60,19 @@ func (f Fork) EffectiveSeatedSagPct() float64 {
 // Request is one comparison. Rank evaluates every size and fork of every frame,
 // each fork at its seated sag (0% for a rigid fork).
 type Request struct {
-	Frames            []Frame
-	Wheels            assembly.WheelSetup
-	Seatpost          parts.Seatpost
-	Saddle            parts.Saddle
-	DynamicRailPitch  pose.Deg
-	UpperStackMm      float64
-	MaxSpacersMm      float64
-	StemClampHeightMm float64
-	Stems             []fit.StemOption
-	SpacerStepMm      float64
-	Handlebar         parts.Handlebar
-	Target            assembly.FitTarget // requires both BRP and HandGrip
-	TopPerFrame       int                // most rows kept per frame; 0 keeps all
-	Top               int                // most rows kept overall; 0 keeps all
+	Frames           []Frame
+	Wheels           assembly.WheelSetup
+	Seatpost         parts.Seatpost
+	Saddle           parts.Saddle
+	DynamicRailPitch pose.Deg
+	UpperStackMm     float64
+	MaxSpacersMm     float64
+	Stems            []fit.StemOption
+	SpacerStepMm     float64
+	Handlebar        parts.Handlebar
+	Target           assembly.FitTarget // requires both BRP and HandGrip
+	TopPerFrame      int                // most rows kept per frame; 0 keeps all
+	Top              int                // most rows kept overall; 0 keeps all
 }
 
 // Row is one distinct (frame, size, fork) at the fork's class sag, and its
@@ -192,10 +191,9 @@ func Rank(req Request) (Ranking, error) {
 	}
 
 	frontOpts := fit.FrontOptions{
-		StemClampHeightMm: req.StemClampHeightMm,
-		Stems:             req.Stems,
-		SpacerStepMm:      req.SpacerStepMm,
-		Handlebar:         req.Handlebar,
+		Stems:        req.Stems,
+		SpacerStepMm: req.SpacerStepMm,
+		Handlebar:    req.Handlebar,
 	}
 	oval := fit.DefaultGripOval()
 

@@ -664,10 +664,9 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 
 	if target.HandGrip != nil {
 		frontOpts := fit.FrontOptions{
-			StemClampHeightMm: catalog.DefaultStemClampHeightMm,
-			Stems:             catalog.StemOptions(),
-			SpacerStepMm:      catalog.SpacerStepMm,
-			Handlebar:         b.Bar.Part,
+			Stems:        catalog.StemOptions(),
+			SpacerStepMm: catalog.SpacerStepMm,
+			Handlebar:    b.Bar.Part,
 		}
 
 		var (

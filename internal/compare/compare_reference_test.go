@@ -70,11 +70,7 @@ func referenceRows(t *testing.T, req compare.Request) []referenceRow {
 				for i := 0; float64(i)*req.SpacerStepMm <= maxSpacers+1e-9; i++ {
 					spacers := min(float64(i)*req.SpacerStepMm, maxSpacers)
 					for _, opt := range req.Stems {
-						stem, err := parts.NewStem(req.StemClampHeightMm, opt.LengthMm, opt.AngleDeg)
-						if err != nil {
-							t.Fatal(err)
-						}
-						evaluated, err := rear.AttachAndEvaluate(spacers, stem, req.Handlebar, *req.Target.HandGrip, oval)
+						evaluated, err := rear.AttachAndEvaluate(spacers, opt.Part, req.Handlebar, *req.Target.HandGrip, oval)
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -123,7 +119,8 @@ func pruneReference(rows []referenceRow, topPerFrame, top int) []compare.Row {
 
 func sameRow(a, b compare.Row) bool {
 	return a.FrameID == b.FrameID && a.Size == b.Size && a.ForkID == b.ForkID && a.SagPct == b.SagPct &&
-		a.Evaluated == b.Evaluated && reflect.DeepEqual(a.Build, b.Build)
+		a.Evaluated == b.Evaluated && a.Build.Status() == b.Build.Status() &&
+		a.Build.GripR() == b.Build.GripR() && reflect.DeepEqual(a.Build.Placement(), b.Build.Placement())
 }
 
 // TestRankMatchesExhaustiveReference checks that Rank returns exactly the

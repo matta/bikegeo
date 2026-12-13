@@ -350,13 +350,13 @@ func TestParseCoverageUsesCompareHardware(t *testing.T) {
 	coverageRequest := mustParseCoverage(t, raw).Request
 	compareRequest := mustParseCompare(t, raw).Request
 	wantCockpit := compare.CockpitSetup{
-		Seatpost:          compareRequest.Seatpost,
-		Saddle:            compareRequest.Saddle,
-		DynamicRailPitch:  compareRequest.DynamicRailPitch,
-		StemClampHeightMm: compareRequest.StemClampHeightMm,
-		Stems:             compareRequest.Stems,
-		SpacerStepMm:      compareRequest.SpacerStepMm,
-		Handlebar:         compareRequest.Handlebar,
+		Seatpost:         compareRequest.Seatpost,
+		Saddle:           compareRequest.Saddle,
+		DynamicRailPitch: compareRequest.DynamicRailPitch,
+
+		Stems:        compareRequest.Stems,
+		SpacerStepMm: compareRequest.SpacerStepMm,
+		Handlebar:    compareRequest.Handlebar,
 	}
 	if !reflect.DeepEqual(coverageRequest.Cockpit, wantCockpit) {
 		t.Error("coverage and compare install different cockpit hardware")
@@ -475,7 +475,11 @@ func TestCoverageFineSpacerStepPassesMoreFits(t *testing.T) {
 		t.Helper()
 		request := mustParseCoverage(t, raw).Request
 		request.Frames = trimFrames(t, "surly-krampus", "XL", "fox34_120-534x44")
-		request.Cockpit.Stems = []fit.StemOption{{LengthMm: 120, AngleDeg: 0}}
+		stem, err := parts.NewStem(40, 120, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Cockpit.Stems = []fit.StemOption{{ID: "long-level-stem", Part: stem}}
 		if stepMm > 0 {
 			request.Cockpit.SpacerStepMm = stepMm
 		}

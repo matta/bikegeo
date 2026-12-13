@@ -51,7 +51,8 @@ func parityCases(t *testing.T) []parityCase {
 	setup := func(post parts.Seatpost, pitch pose.Deg) compare.CockpitSetup {
 		return compare.CockpitSetup{
 			Seatpost: post, Saddle: fixtureSaddle(), DynamicRailPitch: pitch,
-			StemClampHeightMm: 40, Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
+
+			Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
 		}
 	}
 	linkage := measurements.FenrirSeatpost()
@@ -93,10 +94,9 @@ func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 		bounds.UnsafeDynamicPoint(500, 750),
 		fit.DefaultGripOval(),
 		fit.FrontOptions{
-			StemClampHeightMm: c.setup.StemClampHeightMm,
-			Stems:             c.setup.Stems[:1],
-			SpacerStepMm:      c.setup.SpacerStepMm,
-			Handlebar:         c.setup.Handlebar,
+			Stems:        c.setup.Stems[:1],
+			SpacerStepMm: c.setup.SpacerStepMm,
+			Handlebar:    c.setup.Handlebar,
 		},
 		ladder.Count(),
 	)
@@ -113,12 +113,8 @@ func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 	}
 	o := oracle{rear: rear, sheet: sheet}
 	for i, spec := range c.setup.Stems {
-		stem, err := parts.NewStem(c.setup.StemClampHeightMm, spec.LengthMm, spec.AngleDeg)
-		if err != nil {
-			t.Fatal(err)
-		}
 		for _, spacers := range stacks {
-			build, err := seated.AttachFront(spacers, stem, c.setup.Handlebar)
+			build, err := seated.AttachFront(spacers, spec.Part, c.setup.Handlebar)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -332,18 +328,14 @@ func TestNewFramesetReachRejects(t *testing.T) {
 		{"no seatpost", func(s *compare.CockpitSetup) { s.Seatpost = nil }, "needs a seatpost"},
 		{"no saddle", func(s *compare.CockpitSetup) { s.Saddle = parts.Saddle{} }, "needs a saddle"},
 		{"no handlebar", func(s *compare.CockpitSetup) { s.Handlebar = parts.Handlebar{} }, "needs a handlebar"},
-		{"zero clamp height", func(s *compare.CockpitSetup) { s.StemClampHeightMm = 0 }, "clamp height"},
-		{"NaN clamp height", func(s *compare.CockpitSetup) { s.StemClampHeightMm = math.NaN() }, "clamp height"},
 		{"zero spacer step", func(s *compare.CockpitSetup) { s.SpacerStepMm = 0 }, "spacer step"},
 		{"infinite spacer step", func(s *compare.CockpitSetup) { s.SpacerStepMm = math.Inf(1) }, "spacer step"},
 		{"no stems", func(s *compare.CockpitSetup) { s.Stems = nil }, "at least one stem"},
-		{"zero stem length", func(s *compare.CockpitSetup) { s.Stems = []fit.StemOption{{LengthMm: 0}} }, "stem 0"},
-		{"NaN stem angle", func(s *compare.CockpitSetup) {
-			s.Stems = []fit.StemOption{{LengthMm: 90, AngleDeg: pose.Deg(math.NaN())}}
-		}, "stem 0"},
+		{"invalid stem", func(s *compare.CockpitSetup) { s.Stems = []fit.StemOption{{ID: "invalid"}} }, "stem 0 is invalid"},
+		{"missing stem ID", func(s *compare.CockpitSetup) { s.Stems = []fit.StemOption{{Part: fixtureStem(90, -6).Part}} }, "stem 0 is missing an ID"},
 		{"spacer step too fine to count", func(s *compare.CockpitSetup) { s.SpacerStepMm = 1e-300 }, "spacer step"},
 		{"duplicate stem", func(s *compare.CockpitSetup) {
-			s.Stems = []fit.StemOption{{LengthMm: 90, AngleDeg: -6}, {LengthMm: 90, AngleDeg: -6}}
+			s.Stems = []fit.StemOption{fixtureStem(90, -6), fixtureStem(90, -6)}
 		}, "stem 1 duplicates"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -418,10 +410,9 @@ func TestFramesetReachFitParity(t *testing.T) {
 			badBRP := o.sheet.Origin.Add(pose.Along(a.Heading, a.Range.Max()-a.Probe+50))
 
 			front := fit.FrontOptions{
-				StemClampHeightMm: c.setup.StemClampHeightMm,
-				Stems:             c.setup.Stems,
-				SpacerStepMm:      c.setup.SpacerStepMm,
-				Handlebar:         c.setup.Handlebar,
+				Stems:        c.setup.Stems,
+				SpacerStepMm: c.setup.SpacerStepMm,
+				Handlebar:    c.setup.Handlebar,
 			}
 
 			midGrip := o.grips[len(o.grips)/2]

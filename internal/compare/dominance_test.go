@@ -12,6 +12,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
@@ -71,7 +72,8 @@ func fixtureCoverageRequest(t *testing.T) compare.CoverageRequest {
 		MaxSpacersMm: 30,
 		Cockpit: compare.CockpitSetup{
 			Seatpost: fixtureSeatpost(), Saddle: fixtureSaddle(), DynamicRailPitch: 5,
-			StemClampHeightMm: 40, Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
+
+			Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
 		},
 		Neighborhood: mustNeighborhood(t, compare.DefaultNeighborhoodSpec(0.5, 5)),
 		Scenarios:    scenarios[:9],
@@ -527,7 +529,7 @@ func TestCompareCoverageRejects(t *testing.T) {
 		{"no handlebar", func(r *compare.CoverageRequest) { r.Cockpit.Handlebar = parts.Handlebar{} }, "needs a handlebar"},
 		{"no stems", func(r *compare.CoverageRequest) { r.Cockpit.Stems = nil }, "at least one stem"},
 		{"zero spacer step", func(r *compare.CoverageRequest) { r.Cockpit.SpacerStepMm = 0 }, "spacer step"},
-		{"negative clamp height", func(r *compare.CoverageRequest) { r.Cockpit.StemClampHeightMm = -1 }, "clamp height"},
+		{"invalid stem", func(r *compare.CoverageRequest) { r.Cockpit.Stems = []fit.StemOption{{ID: "invalid"}} }, "stem 0 is invalid"},
 		{"no neighborhood", func(r *compare.CoverageRequest) { r.Neighborhood = compare.FitNeighborhood{} }, "needs a fit neighborhood"},
 		{"no scenarios", func(r *compare.CoverageRequest) { r.Scenarios = nil }, "at least one target scenario"},
 		{"collapsing scenario", func(r *compare.CoverageRequest) {
