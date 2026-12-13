@@ -3,6 +3,7 @@ package parts_test
 import (
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
@@ -76,23 +77,61 @@ func TestFrameIsolatedAndSketch(t *testing.T) {
 		t.Errorf("fallback AllowedInsertion = %+v", fUncapped.SeatTube().AllowedInsertion)
 	}
 
+	// An obtuse seat tube angle whose derived ETT remains positive is still valid.
+	obtusePositive := dims
+	obtusePositive.ReachMm = 700
+	obtusePositive.StackMm = 600
+	obtusePositive.SeatTubeAngleDeg = 135
+	if _, err := parts.NewFrame(obtusePositive); err != nil {
+		t.Errorf("obtuse STA with positive derived ETT: unexpected error %v", err)
+	}
+
 	for _, tc := range []struct {
-		name string
-		mut  func(*parts.FrameDimensions)
+		name    string
+		mut     func(*parts.FrameDimensions)
+		wantErr string
 	}{
-		{"zero reach", func(d *parts.FrameDimensions) { d.ReachMm = 0 }},
-		{"zero stack", func(d *parts.FrameDimensions) { d.StackMm = 0 }},
-		{"HTA 180", func(d *parts.FrameDimensions) { d.HeadTubeAngleDeg = 180 }},
-		{"STA 0", func(d *parts.FrameDimensions) { d.SeatTubeAngleDeg = 0 }},
-		{"chainstay <= |BbDrop|", func(d *parts.FrameDimensions) { d.ChainstayMm = 72 }},
-		{"bare default cup", func(d *parts.FrameDimensions) { d.DefaultLowerCup = fenrirBasisCup() }},
-		{"min insertion > max insertion", func(d *parts.FrameDimensions) { d.MinFrameInsertionMm = 300 }},
-		{"too short uncapped seat tube", func(d *parts.FrameDimensions) { d.MaxPostInsertionMm = 0; d.SeatTubeLengthMm = 15 }},
+		{"zero reach", func(d *parts.FrameDimensions) { d.ReachMm = 0 }, ""},
+		{"zero stack", func(d *parts.FrameDimensions) { d.StackMm = 0 }, ""},
+		{"HTA 180", func(d *parts.FrameDimensions) { d.HeadTubeAngleDeg = 180 }, ""},
+		{"STA 0", func(d *parts.FrameDimensions) { d.SeatTubeAngleDeg = 0 }, ""},
+		{"near-horizontal low HTA", func(d *parts.FrameDimensions) { d.HeadTubeAngleDeg = 1e-11 }, "horizontal"},
+		{"near-horizontal high HTA", func(d *parts.FrameDimensions) { d.HeadTubeAngleDeg = 180 - 1e-11 }, "horizontal"},
+		{"HTA 180 rounding boundary", func(d *parts.FrameDimensions) { d.HeadTubeAngleDeg = 179.9999999999427 }, "horizontal"},
+		{"near-horizontal low STA", func(d *parts.FrameDimensions) { d.SeatTubeAngleDeg = 1e-11 }, "horizontal"},
+		{"near-horizontal high STA", func(d *parts.FrameDimensions) { d.ReachMm = 1e16; d.SeatTubeAngleDeg = 180 - 1e-11 }, "horizontal"},
+		{"head tube decomposition overflow", func(d *parts.FrameDimensions) {
+			d.ReachMm = 1e308
+			d.StackMm = 1e308
+			d.HeadTubeAngleDeg = 0.001
+			d.SeatTubeAngleDeg = 90
+		}, "overflow"},
+		{"seat tube decomposition overflow", func(d *parts.FrameDimensions) {
+			d.ReachMm = 1e308
+			d.StackMm = 1e308
+			d.HeadTubeAngleDeg = 90
+			d.SeatTubeAngleDeg = 0.001
+		}, "seat tube projection must be finite"},
+		{"rear axle overflow", func(d *parts.FrameDimensions) {
+			d.ChainstayMm = 1e200
+			d.BbDropMm = 0
+		}, "overflow"},
+		{"obtuse STA negative ETT", func(d *parts.FrameDimensions) { d.ReachMm = 350; d.StackMm = 600; d.SeatTubeAngleDeg = 135 }, "effective top tube"},
+		{"obtuse STA zero ETT", func(d *parts.FrameDimensions) { d.ReachMm = 600; d.StackMm = 600; d.SeatTubeAngleDeg = 135 }, "effective top tube"},
+		{"chainstay <= |BbDrop|", func(d *parts.FrameDimensions) { d.ChainstayMm = 72 }, "exceed"},
+		{"bare default cup", func(d *parts.FrameDimensions) { d.DefaultLowerCup = fenrirBasisCup() }, ""},
+		{"min insertion > max insertion", func(d *parts.FrameDimensions) { d.MinFrameInsertionMm = 300 }, ""},
+		{"too short uncapped seat tube", func(d *parts.FrameDimensions) { d.MaxPostInsertionMm = 0; d.SeatTubeLengthMm = 15 }, ""},
 	} {
 		d := dims
 		tc.mut(&d)
-		if _, err := parts.NewFrame(d); err == nil {
+		_, err := parts.NewFrame(d)
+		if err == nil {
 			t.Errorf("%s: want error", tc.name)
+			continue
+		}
+		if tc.wantErr != "" && !strings.Contains(err.Error(), tc.wantErr) {
+			t.Errorf("%s: err = %q, want substring %q", tc.name, err.Error(), tc.wantErr)
 		}
 	}
 
