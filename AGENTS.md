@@ -88,6 +88,7 @@ Subdirectory `AGENTS.md` files do not auto-load in every harness when working fr
 
 - **Strict dependency boundary:** `make boundary` enforces zero external runtime dependencies in `./cmd/bikegeo`, with one allowlisted pure-Go TOML parser once TOML data lands (`goquery` is test-only).
 - **Physical core vs. analysis:** the physical calculation core computes facts and never chooses; any preference, tolerance, default pick, filter, or sort order is an explicit user-visible setting in the analysis layer.
+- **References are not choices:** a fixed orientation or datum that defines how a part's dimensions are given, such as a handlebar's clamp-to-grip offset measured with the bar as ridden, is part of the physical model. Make a value a setting only when riders vary it and its values have a source: a measurement, a catalog, or a scenario.
 - **No mutable global state in the calculation core:** core geometry, parts, assembly, and analysis packages hold no package state that changes after initialization. Register coordinate systems only in package-level `var` declarations.
 - **Planar geometry goes through `internal/pose`:** use its operations instead of raw trig or angle arithmetic (`forbidigo` enforces it). Its package doc explains how.
 - **CLI vs. web:** the web is for people and the CLI is for agents. CLI query and result paths never go through `internal/web`.
