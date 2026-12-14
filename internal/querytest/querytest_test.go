@@ -58,7 +58,7 @@ func TestCoverageWithEvaluatedSags(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			q := querytest.CoverageEntry()
+			q := query.StartCoverage()
 			q.Filter.Fork = tc.filter
 			q.Anchor = tc.anchor
 			got := querytest.CoverageWithEvaluatedSags(q).Settings.SagPct
@@ -78,7 +78,7 @@ func TestCoverageWithEvaluatedSags(t *testing.T) {
 // helper keeps a sag that names no entry suspension fork, so Resolve still
 // rejects it, and leaves the sags of a query whose filter is rejected.
 func TestCoverageWithEvaluatedSagsLeavesOtherSags(t *testing.T) {
-	q := querytest.CoverageEntry()
+	q := query.StartCoverage()
 	q.Filter.Fork = []string{"rigid"}
 	q.Settings.SagPct = map[string]float64{"nope": 20}
 	_, err := querytest.CoverageWithEvaluatedSags(q).Resolve()
@@ -86,7 +86,7 @@ func TestCoverageWithEvaluatedSagsLeavesOtherSags(t *testing.T) {
 		t.Errorf("Resolve error = %v, want one at settings.sag_pct.nope", err)
 	}
 
-	q = querytest.CoverageEntry()
+	q = query.StartCoverage()
 	q.Filter.Fork = []string{"no-such-fork"}
 	if got := querytest.CoverageWithEvaluatedSags(q).Settings.SagPct; !maps.Equal(got, entrySags(t)) {
 		t.Errorf("sags with a rejected filter = %v, want the entry's %v", got, entrySags(t))

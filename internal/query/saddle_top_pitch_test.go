@@ -74,7 +74,7 @@ func TestSaddleTopPitchSetsEveryBuildRailPitch(t *testing.T) {
 	if got := float64(querytest.MustResolveCompare(t, compareQuery).Request.DynamicRailPitch); !near(got) {
 		t.Errorf("compare rail pitch = %v, want %v", got, want)
 	}
-	coverageQuery := querytest.CoverageEntry()
+	coverageQuery := query.StartCoverage()
 	coverageQuery.Settings.SaddleTopPitchDeg = saddleTop
 	if got := float64(querytest.MustResolveCoverage(t, coverageQuery).Request.Cockpit.DynamicRailPitch); !near(got) {
 		t.Errorf("coverage rail pitch = %v, want %v", got, want)

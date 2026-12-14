@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"net/url"
-	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
@@ -35,18 +34,6 @@ func bikeWithoutTargets() query.Bike {
 	q := query.StartBike()
 	q.Target = query.BikeTarget{}
 	return q
-}
-
-// bikeQueryErrors resolves q, with the entry sags querytest adds, and returns
-// its rejections.
-func bikeQueryErrors(t *testing.T, q query.Bike) document.Errors {
-	t.Helper()
-	_, err := querytest.BikeWithEntrySags(q).Resolve()
-	errs, ok := errors.AsType[document.Errors](err)
-	if !ok {
-		t.Fatalf("bike query %s error = %v, want document.Errors", document.Flatten(q).Encode(), err)
-	}
-	return errs
 }
 
 // mustParseBike resolves the starting bike query with raw's dotted keys
@@ -252,48 +239,29 @@ func TestEnteredAdjustmentsSurviveSwitches(t *testing.T) {
 	}
 }
 
-// bikeRejections resolves q, with the entry sags querytest adds, and, when it
-// resolves, evaluates it, returning the rejections of whichever step fails.
-func bikeRejections(t *testing.T, q query.Bike) document.Errors {
+// bikeRejection resolves q, with the entry sags querytest adds, and, when it
+// resolves, evaluates it, returning the error of whichever step fails.
+func bikeRejection(t *testing.T, q query.Bike) error {
 	t.Helper()
 	b, err := querytest.BikeWithEntrySags(q).Resolve()
-	return evaluationRejections(t, b, err, document.Flatten(q).Encode())
+	if err != nil {
+		return err
+	}
+	_, err = b.Evaluate(1)
+	return err
 }
 
-// textBikeRejections resolves the starting bike query with raw's dotted keys
+// textBikeRejection resolves the starting bike query with raw's dotted keys
 // replacing its values and, when it resolves, evaluates it, returning the
-// rejections of whichever step fails.
-func textBikeRejections(t *testing.T, raw string) document.Errors {
+// error of whichever step fails.
+func textBikeRejection(t *testing.T, raw string) error {
 	t.Helper()
 	b, err := querytest.ResolveBike(mustParseQuery(t, raw))
-	return evaluationRejections(t, b, err, raw)
-}
-
-func evaluationRejections(t *testing.T, b query.ResolvedBike, err error, what string) document.Errors {
-	t.Helper()
-	if err == nil {
-		_, err = b.Evaluate(1)
+	if err != nil {
+		return err
 	}
-	errs, ok := errors.AsType[document.Errors](err)
-	if !ok {
-		t.Fatalf("bike query %q error = %v, want document.Errors", what, err)
-	}
-	return errs
-}
-
-// assertRejectsPath checks that errs rejects path with a message containing
-// want.
-func assertRejectsPath(t *testing.T, errs document.Errors, path, want string) {
-	t.Helper()
-	for _, fieldErr := range errs {
-		if fieldErr.Path == path {
-			if !strings.Contains(fieldErr.Error(), want) {
-				t.Errorf("%s error = %q, want it to contain %q", path, fieldErr, want)
-			}
-			return
-		}
-	}
-	t.Errorf("errors = %v, want one for %s", errs, path)
+	_, err = b.Evaluate(1)
+	return err
 }
 
 // TestBikeRejectionsNameTheirPath checks that each rejected field is named
@@ -356,7 +324,7 @@ func TestBikeRejectionsNameTheirPath(t *testing.T) {
 		{"insertion above the post's range", bikeWith(func(q *query.Bike) { q.Build.PostInsertMm = document.Some(290.5) }), "build.post_insert_mm", "seatpost insertion must be within"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assertRejectsPath(t, bikeRejections(t, tc.bike), tc.path, tc.want)
+			assertFieldError(t, bikeRejection(t, tc.bike), tc.path, tc.want)
 		})
 	}
 }
@@ -387,7 +355,7 @@ func TestBikeTextRejectionsNameTheirPath(t *testing.T) {
 		{"map key with a dot", "settings.sag_pct.sid.d1=20", "settings.sag_pct.sid", "takes one value"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assertRejectsPath(t, textBikeRejections(t, tc.raw), tc.path, tc.want)
+			assertFieldError(t, textBikeRejection(t, tc.raw), tc.path, tc.want)
 		})
 	}
 }
@@ -590,9 +558,7 @@ func TestResolveBikeOpenForkChoice(t *testing.T) {
 		bikeWith(func(q *query.Bike) { q.Build.Fork = "sid_120" }),           // the only 120 mm SID is sid_d1_120
 		bikeWith(func(q *query.Bike) { q.Build.Fork = "sid_100-506x44" }),    // the only 100 mm SIDs are the D1 entries
 	} {
-		if errs := bikeQueryErrors(t, q); !errs.Paths()["build.fork"] {
-			t.Errorf("%s: errors = %v, want one for build.fork", document.Flatten(q).Encode(), errs)
-		}
+		assertFieldError(t, bikeRejection(t, q), "build.fork", "")
 	}
 }
 

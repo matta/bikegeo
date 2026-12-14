@@ -52,20 +52,12 @@ func CompareValues(overrides url.Values) url.Values {
 	return out
 }
 
-// CoverageEntry returns a complete coverage query: the starting compare
-// query's seatpost, targets, and settings, with no filter, anchor, or
-// landmarks.
-func CoverageEntry() query.Coverage {
-	entry := query.StartCompare()
-	return query.Coverage{Build: entry.Build, Target: entry.Target.Nominal(), Settings: entry.Settings}
-}
-
-// CoverageValues returns the dotted coverage query CoverageEntry encodes, with
+// CoverageValues returns the dotted coverage query StartCoverage encodes, with
 // each key overrides sets replacing the entry's values. A blank override
 // leaves the key absent. The entry's seated sag of a fork the overridden query
 // does not evaluate is dropped, so a test names only the sags it is about.
 func CoverageValues(overrides url.Values) url.Values {
-	out := document.Flatten(CoverageEntry())
+	out := document.Flatten(query.StartCoverage())
 	for key, values := range overrides {
 		out[key] = slices.Clone(values)
 	}
@@ -142,7 +134,7 @@ func BikeWithEntrySags(q query.Bike) query.Bike {
 // CoverageWithEvaluatedSags returns q without the sag of each entry suspension
 // fork (EntrySags) that q does not evaluate, since a coverage query rejects a
 // sag for a fork it does not evaluate. A test can then start from
-// CoverageEntry, which has every entry sag, and narrow the filter or set an
+// StartCoverage, which has every entry sag, and narrow the filter or set an
 // anchor without trimming sags. Sags of other fork IDs are kept for Resolve to
 // reject, and a query whose filter or anchor is rejected, which leaves its
 // sags unchecked, is returned unchanged. A test of the rejection of a
@@ -168,7 +160,7 @@ func CoverageWithEvaluatedSags(q query.Coverage) query.Coverage {
 // the filter and the anchor alone, so a probe that keeps those and gives no
 // sags is rejected exactly at the sag path of each evaluated fork.
 func coverageSagForks(q query.Coverage) (evaluated map[string]bool, ok bool) {
-	probe := CoverageEntry()
+	probe := query.StartCoverage()
 	probe.Filter, probe.Anchor = q.Filter, q.Anchor
 	probe.Settings.SagPct = nil
 	_, err := probe.Resolve()

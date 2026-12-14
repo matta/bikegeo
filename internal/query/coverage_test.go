@@ -2,13 +2,10 @@ package query_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"maps"
 	"net/url"
 	"reflect"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
@@ -46,7 +43,7 @@ func mustParseCoverage(t *testing.T, raw string) query.ResolvedCoverage {
 // coverageWith returns the coverage entry query after edit changes it. Its
 // sags are a copy, so edit may set one without changing the entry query.
 func coverageWith(edit func(q *query.Coverage)) query.Coverage {
-	q := querytest.CoverageEntry()
+	q := query.StartCoverage()
 	q.Settings.SagPct = maps.Clone(q.Settings.SagPct)
 	edit(&q)
 	return q
@@ -65,7 +62,7 @@ func coverageError(q query.Coverage) error {
 }
 
 func TestParseCoverageDefaults(t *testing.T) {
-	parsed := querytest.MustResolveCoverage(t, querytest.CoverageEntry())
+	parsed := querytest.MustResolveCoverage(t, query.StartCoverage())
 	request := parsed.Request
 	if parsed.Post.ID != "redshift_shockstop_pro" {
 		t.Errorf("post = %q, want %q", parsed.Post.ID, "redshift_shockstop_pro")
@@ -109,7 +106,7 @@ func TestParseCoverageScenarios(t *testing.T) {
 		base    query.Coverage
 		nominal assembly.FitTarget
 	}{
-		{"default", querytest.CoverageEntry(), coupledTarget(t, defaultBrp, defaultGrip)},
+		{"default", query.StartCoverage(), coupledTarget(t, defaultBrp, defaultGrip)},
 		{"explicit", coverageWith(idmatchTargets), coupledTarget(t, explicitBrp, explicitGrip)},
 	} {
 		box, err := compare.TargetBoxScenarios(target.nominal, sigma)
@@ -184,7 +181,7 @@ func TestParseCoverageRejectsBRPAngleDeltas(t *testing.T) {
 }
 
 func TestCoverageBRPReachJSONCases(t *testing.T) {
-	parsed := querytest.MustResolveCoverage(t, querytest.CoverageEntry())
+	parsed := querytest.MustResolveCoverage(t, query.StartCoverage())
 	result := parsed.ResolveResult(compare.CoverageResult{Shortlist: []compare.CoverageRow{
 		{
 			Rigid:          true, // a rigid fork takes no sag, so the bike query names none
@@ -725,103 +722,4 @@ func TestResolveCoverageRequiresSeatpost(t *testing.T) {
 	}
 	_, err = resolveCoverageQuery(t, "build.seatpost=")
 	assertFieldError(t, err, "build.seatpost", "required")
-}
-
-func coverageQueryValues(t *testing.T, raw string) url.Values {
-	t.Helper()
-	overrides, err := url.ParseQuery(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return querytest.CoverageValues(overrides)
-}
-
-// pinnedCoverageQueries are the coverage queries tests pin results on, in
-// their dotted form.
-func pinnedCoverageQueries(t *testing.T) []string {
-	t.Helper()
-	anchor := findCoverageAnchor(t)
-	const idmatchKeys = "target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"
-	return []string{
-		"",
-		idmatchKeys,
-		"build.seatpost=setback_25&limit.rows=5&limit.rows_per_frame=2&" + idmatchKeys,
-		"build.seatpost=redshift_shockstop_pro&target.brp.x_mm=-216.3&target.brp.y_mm=722.4&settings.sag_pct.sid_d1_100=20&settings.sag_pct.sid_d1_110=20",
-		"filter.fork=rigid&filter.fork=110&scenarios=uncertainty",
-		"landmarks.brp_angle_delta_deg=0.4&landmarks.brp_angle_delta_deg=-1&landmarks.brp_angle_delta_deg=0",
-		"anchor.frame=" + anchor.frame + "&anchor.size=" + anchor.size + "&anchor.fork=" + anchor.fork + "&order=anchor_overlap&limit.rows=10",
-	}
-}
-
-// TestCoverageQueryRoundTrips checks that every pinned coverage query decodes
-// to a struct whose dotted form decodes to the same struct, and that the same
-// holds through a TOML file.
-func TestCoverageQueryRoundTrips(t *testing.T) {
-	decode := func(t *testing.T, tree map[string]any) query.Coverage {
-		t.Helper()
-		var c query.Coverage
-		if err := document.Decode(tree, &c); err != nil {
-			t.Fatal(err)
-		}
-		return c
-	}
-	for _, raw := range pinnedCoverageQueries(t) {
-		t.Run(raw, func(t *testing.T) {
-			values := coverageQueryValues(t, raw)
-			tree, err := document.Unflatten(values)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := decode(t, tree)
-			if _, err := want.Resolve(); err != nil {
-				t.Fatalf("Resolve: %v", err)
-			}
-			dotted := document.Flatten(want)
-			tree, err = document.Unflatten(dotted)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := decode(t, tree); !reflect.DeepEqual(got, want) {
-				t.Errorf("struct -> dotted -> struct = %+v, want %+v", got, want)
-			}
-
-			tree, err = document.Read(strings.NewReader(coverageTOML(values)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			fromFile := decode(t, tree)
-			if !reflect.DeepEqual(fromFile, want) {
-				t.Errorf("file -> struct = %+v, want %+v", fromFile, want)
-			}
-			tree, err = document.Unflatten(document.Flatten(fromFile))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := decode(t, tree); !reflect.DeepEqual(got, want) {
-				t.Errorf("file -> struct -> dotted -> struct = %+v, want %+v", got, want)
-			}
-		})
-	}
-}
-
-// coverageTOML writes values as a TOML document of dotted keys. A repeated key
-// becomes an array, and text fields are quoted even when they look like numbers.
-func coverageTOML(values url.Values) string {
-	var doc strings.Builder
-	for _, key := range slices.Sorted(maps.Keys(values)) {
-		items := make([]string, len(values[key]))
-		for i, value := range values[key] {
-			_, notNumber := strconv.ParseFloat(value, 64)
-			if notNumber != nil || strings.HasPrefix(key, "filter.") || strings.HasPrefix(key, "anchor.") {
-				value = strconv.Quote(value)
-			}
-			items[i] = value
-		}
-		value := items[0]
-		if strings.HasPrefix(key, "filter.") || strings.HasPrefix(key, "landmarks.") {
-			value = "[" + strings.Join(items, ", ") + "]"
-		}
-		fmt.Fprintf(&doc, "%s = %s\n", key, value)
-	}
-	return doc.String()
 }

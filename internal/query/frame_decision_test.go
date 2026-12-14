@@ -174,7 +174,7 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 		t.Errorf("target delta = %.3f°, want about -0.29° (ahead of the measured BRP)", delta)
 	}
 
-	q := querytest.CoverageEntry()
+	q := query.StartCoverage()
 	q.Build.Seatpost = "redshift_shockstop_pro"
 	q.Target.BRP = query.TargetPoint{XMm: brp.X(), YMm: brp.Y()}
 	cover := func(q query.Coverage) []compare.CoverageRow {
@@ -302,7 +302,7 @@ func realisticSag(sagPct float64) bool { return sagPct >= 15 && sagPct <= 25 }
 // fork ID, or by sweep label for swept forks.
 func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkIDs []string, sweeps []sagSweep) map[string]compare.CoverageRow {
 	t.Helper()
-	q := querytest.CoverageEntry()
+	q := query.StartCoverage()
 	q.Build.Seatpost = "redshift_shockstop_pro"
 	q.Target.BRP = query.TargetPoint{XMm: brp.X(), YMm: brp.Y()}
 	parsed := querytest.MustResolveCoverage(t, q)

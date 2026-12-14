@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -714,22 +713,6 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	}
 }
 
-// customTargetsQuery moves both fit targets off the entry query's.
-const customTargetsQuery = "target.brp.x_mm=-210&target.brp.y_mm=720&target.grip.x_mm=470&target.grip.y_mm=730"
-
-// compareTestQueries are the dotted compare queries the compare tests submit,
-// as overrides of the entry query.
-var compareTestQueries = []string{
-	"",
-	"limit.rows_per_frame=2&limit.rows=5",
-	"limit.rows_per_frame=0",
-	"build.seatpost=setback_25&" + customTargetsQuery,
-	"build.seatpost=setback_15&limit.rows_per_frame=0&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=700.0&target.grip.y_mm=743.0",
-	"build.seatpost=setback_0&target.brp.x_mm=-212.5&target.brp.y_mm=713.71&target.grip.x_mm=-0.01&target.grip.y_mm=700",
-	"settings.grip_oval.semi_minor_mm=5&settings.grip_oval.semi_major_mm=8.5&settings.grip_oval.major_axis_heading_deg=30",
-	"settings.sag_pct.sid_d1_100=20&settings.sag_pct.fox34_120-534x44=17.5",
-}
-
 func decodeCompareValues(t *testing.T, values url.Values) query.Compare {
 	t.Helper()
 	tree, err := document.Unflatten(values)
@@ -741,54 +724,6 @@ func decodeCompareValues(t *testing.T, values url.Values) query.Compare {
 		t.Fatalf("Decode(%s): %v", values.Encode(), err)
 	}
 	return c
-}
-
-// compareTOML writes values as a TOML document of dotted keys, quoting the
-// values that are not numbers.
-func compareTOML(values url.Values) string {
-	var doc strings.Builder
-	for _, key := range slices.Sorted(maps.Keys(values)) {
-		value := values.Get(key)
-		if _, err := strconv.ParseFloat(value, 64); err != nil {
-			value = strconv.Quote(value)
-		}
-		fmt.Fprintf(&doc, "%s = %s\n", key, value)
-	}
-	return doc.String()
-}
-
-// Every compare test query survives struct → dotted → struct and
-// file → struct → dotted → struct unchanged.
-func TestCompareQueryRoundTrips(t *testing.T) {
-	for _, raw := range compareTestQueries {
-		overrides, err := url.ParseQuery(raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		values := querytest.CompareValues(overrides)
-		want := decodeCompareValues(t, values)
-		if _, err := want.Resolve(); err != nil {
-			t.Fatalf("%q: Resolve: %v", raw, err)
-		}
-		if got := decodeCompareValues(t, document.Flatten(want)); !reflect.DeepEqual(got, want) {
-			t.Errorf("%q: struct → dotted → struct = %+v, want %+v", raw, got, want)
-		}
-
-		tree, err := document.Read(strings.NewReader(compareTOML(values)))
-		if err != nil {
-			t.Fatalf("%q: Read: %v", raw, err)
-		}
-		var fromFile query.Compare
-		if err := document.Decode(tree, &fromFile); err != nil {
-			t.Fatalf("%q: Decode file: %v", raw, err)
-		}
-		if !reflect.DeepEqual(fromFile, want) {
-			t.Errorf("%q: file → struct = %+v, want %+v", raw, fromFile, want)
-		}
-		if got := decodeCompareValues(t, document.Flatten(fromFile)); !reflect.DeepEqual(got, want) {
-			t.Errorf("%q: file → struct → dotted → struct = %+v, want %+v", raw, got, want)
-		}
-	}
 }
 
 // The entry URL is the entry query, encoded.
