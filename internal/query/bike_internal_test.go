@@ -45,7 +45,7 @@ func referenceForkBuilds(t *testing.T, b ResolvedBike, offered []BikeForkOption,
 		if err != nil {
 			t.Fatal(err)
 		}
-		rearDoF, err := assembly.OpenRearCockpit(fs, b.Post.Part, build.Saddle(), build.Saddle().LevelRailPitchDeg())
+		rearDoF, err := assembly.OpenRearCockpit(fs, b.Post.Part, build.Saddle(), 0)
 		if err != nil {
 			t.Fatal(err)
 		}

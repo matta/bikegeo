@@ -170,14 +170,14 @@ func fixtureRequest() compare.Request {
 	brp := dynPt(-219, 713.1)
 	grip := dynPt(481, 726)
 	return compare.Request{
-		Frames:           fixtureFrames(),
-		ForkSagPct:       fixtureSags(),
-		Wheels:           assembly.WheelSetup{RadiusMm: 372},
-		Seatpost:         fixtureSeatpost(),
-		Saddle:           fixtureSaddle(),
-		DynamicRailPitch: 0,
-		UpperStackMm:     11,
-		MaxSpacersMm:     30,
+		Frames:            fixtureFrames(),
+		ForkSagPct:        fixtureSags(),
+		Wheels:            assembly.WheelSetup{RadiusMm: 372},
+		Seatpost:          fixtureSeatpost(),
+		Saddle:            fixtureSaddle(),
+		SaddleTopPitchDeg: 0,
+		UpperStackMm:      11,
+		MaxSpacersMm:      30,
 
 		Stems:        fixtureStems(),
 		SpacerStepMm: 5,
@@ -340,7 +340,7 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("row %d MateFrameset: %v", i, err)
 		}
-		rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.DynamicRailPitch)
+		rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.SaddleTopPitchDeg)
 		if err != nil {
 			t.Fatalf("row %d OpenRearCockpit: %v", i, err)
 		}

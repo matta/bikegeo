@@ -47,8 +47,8 @@ func TestSaddleTopPitchSetsEveryBuildRailPitch(t *testing.T) {
 	bikeQuery := query.StartBike()
 	bikeQuery.Settings.SaddleTopPitchDeg = saddleTop
 	bike := querytest.MustResolveBike(t, bikeQuery)
-	if got := float64(bike.Params.RailPitchDeg); !near(got) {
-		t.Errorf("submitted rail pitch = %v, want %v", got, want)
+	if got := float64(bike.Params.SaddleTopPitchDeg); got != saddleTop {
+		t.Errorf("submitted rail pitch = %v, want %v", got, float64(saddleTop))
 	}
 	result, err := bike.Evaluate(2)
 	if err != nil {
@@ -71,12 +71,12 @@ func TestSaddleTopPitchSetsEveryBuildRailPitch(t *testing.T) {
 
 	compareQuery := query.StartCompare()
 	compareQuery.Settings.SaddleTopPitchDeg = saddleTop
-	if got := float64(querytest.MustResolveCompare(t, compareQuery).Request.DynamicRailPitch); !near(got) {
-		t.Errorf("compare rail pitch = %v, want %v", got, want)
+	if got := float64(querytest.MustResolveCompare(t, compareQuery).Request.SaddleTopPitchDeg); got != saddleTop {
+		t.Errorf("compare saddle-top pitch = %v, want %v", got, saddleTop)
 	}
 	coverageQuery := query.StartCoverage()
 	coverageQuery.Settings.SaddleTopPitchDeg = saddleTop
-	if got := float64(querytest.MustResolveCoverage(t, coverageQuery).Request.Cockpit.DynamicRailPitch); !near(got) {
-		t.Errorf("coverage rail pitch = %v, want %v", got, want)
+	if got := float64(querytest.MustResolveCoverage(t, coverageQuery).Request.Cockpit.SaddleTopPitchDeg); got != saddleTop {
+		t.Errorf("coverage saddle-top pitch = %v, want %v", got, saddleTop)
 	}
 }

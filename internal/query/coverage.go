@@ -310,7 +310,7 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 	if err != nil {
 		return ResolvedCoverage{}, err
 	}
-	pitchOK := resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
+	resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
 	scenarios := resolveCoverageScenarios(c.Scenarios, &errs)
 	anchor, anchorOK := resolveCoverageAnchor(c.Anchor, frames, &errs)
 	_, anchored := c.Anchor.Get()
@@ -339,9 +339,6 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 		return ResolvedCoverage{}, fmt.Errorf("reference fit neighborhood: %w", err)
 	}
 	hardware, _ := defaultCompareHardware(post)
-	if pitchOK {
-		hardware.DynamicRailPitch = railPitchFor(hardware.Saddle, c.Settings.SaddleTopPitchDeg)
-	}
 	resolved := ResolvedCoverage{
 		Query:     c,
 		Post:      post,
@@ -355,9 +352,9 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 			UpperStackMm: hardware.UpperStackMm,
 			MaxSpacersMm: hardware.MaxSpacersMm,
 			Cockpit: compare.CockpitSetup{
-				Seatpost:         hardware.Seatpost,
-				Saddle:           hardware.Saddle,
-				DynamicRailPitch: hardware.DynamicRailPitch,
+				Seatpost:          hardware.Seatpost,
+				Saddle:            hardware.Saddle,
+				SaddleTopPitchDeg: c.Settings.SaddleTopPitchDeg,
 
 				Stems:        hardware.Stems,
 				SpacerStepMm: hardware.SpacerStepMm,

@@ -75,7 +75,7 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 	if err != nil {
 		return ResolvedCompare{}, err
 	}
-	pitchOK := resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
+	resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
 	sags := resolveSagPct(c.Settings.SagPct, SuspensionForks(), &errs)
 	topPerFrame, top := c.Limit.resolve(1, 0, &errs)
 	brp, grip := c.Target.points()
@@ -87,9 +87,7 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 	request, bar := defaultCompareHardware(post)
 	request.ForkSagPct = sags
 	request.GripOval = oval
-	if pitchOK {
-		request.DynamicRailPitch = railPitchFor(request.Saddle, c.Settings.SaddleTopPitchDeg)
-	}
+	request.SaddleTopPitchDeg = c.Settings.SaddleTopPitchDeg
 	request.Frames = CatalogFrames()
 	request.Target = target
 	request.TopPerFrame = topPerFrame
@@ -141,12 +139,11 @@ func defaultCompareHardware(post catalog.Seatpost) (compare.Request, catalog.Han
 	bar := catalog.DefaultHandlebar()
 	saddle := catalog.DefaultSaddle().Part
 	return compare.Request{
-		Wheels:           assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm()},
-		Seatpost:         post.Part,
-		Saddle:           saddle,
-		DynamicRailPitch: saddle.LevelRailPitchDeg(),
-		UpperStackMm:     catalog.UpperHeadsetStackMm(),
-		MaxSpacersMm:     parts.DefaultMaxSpacersMm,
+		Wheels:       assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm()},
+		Seatpost:     post.Part,
+		Saddle:       saddle,
+		UpperStackMm: catalog.UpperHeadsetStackMm(),
+		MaxSpacersMm: parts.DefaultMaxSpacersMm,
 
 		Stems:        catalog.StemOptions(),
 		SpacerStepMm: catalog.SpacerStepMm,

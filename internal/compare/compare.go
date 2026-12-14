@@ -53,20 +53,22 @@ type Request struct {
 	// ForkSagPct is the seated sag of each suspension fork, by Fork.ID. Every
 	// suspension fork in Frames needs an entry; entries for forks not in Frames
 	// are unused.
-	ForkSagPct       map[string]float64
-	Wheels           assembly.WheelSetup
-	Seatpost         parts.Seatpost
-	Saddle           parts.Saddle
-	DynamicRailPitch pose.Deg
-	UpperStackMm     float64
-	MaxSpacersMm     float64
-	Stems            []fit.StemOption
-	SpacerStepMm     float64
-	Handlebar        parts.Handlebar
-	GripOval         fit.GripOval       // HandGrip acceptance region around the target
-	Target           assembly.FitTarget // requires both BRP and HandGrip, with Hands
-	TopPerFrame      int                // most rows kept per frame; 0 keeps all
-	Top              int                // most rows kept overall; 0 keeps all
+	ForkSagPct map[string]float64
+	Wheels     assembly.WheelSetup
+	Seatpost   parts.Seatpost
+	Saddle     parts.Saddle
+	// SaddleTopPitchDeg is the saddle top's heading in DynamicWorld, positive
+	// nose-up from horizontal.
+	SaddleTopPitchDeg pose.Deg
+	UpperStackMm      float64
+	MaxSpacersMm      float64
+	Stems             []fit.StemOption
+	SpacerStepMm      float64
+	Handlebar         parts.Handlebar
+	GripOval          fit.GripOval       // HandGrip acceptance region around the target
+	Target            assembly.FitTarget // requires both BRP and HandGrip, with Hands
+	TopPerFrame       int                // most rows kept per frame; 0 keeps all
+	Top               int                // most rows kept overall; 0 keeps all
 }
 
 // Row is one distinct (frame, size, fork) at the fork's requested sag, and its
@@ -161,7 +163,7 @@ func rankExpandedRow(req Request, frontOpts fit.FrontOptions, item expandedRow) 
 		return Row{}, err
 	}
 	targetBRP, _ := req.Target.BRP() // validate guarantees a BRP target
-	rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.DynamicRailPitch)
+	rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.SaddleTopPitchDeg)
 	if err != nil {
 		return Row{}, item.wrap(err)
 	}

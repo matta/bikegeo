@@ -15,7 +15,6 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
-	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -213,20 +212,11 @@ func (s GripOvalSetting) resolve(errs *document.Errors) (fit.GripOval, error) {
 }
 
 // resolveSaddleTopPitch appends the error for a saddle-top pitch that is not
-// finite and reports whether it is usable.
-func resolveSaddleTopPitch(pitch pose.Deg, errs *document.Errors) bool {
+// finite.
+func resolveSaddleTopPitch(pitch pose.Deg, errs *document.Errors) {
 	if math.IsNaN(float64(pitch)) || math.IsInf(float64(pitch), 0) {
 		*errs = append(*errs, fieldError(saddleTopPitchPath, FormatFloat(float64(pitch)), "saddle-top pitch must be finite, got %v°", pitch))
-		return false
 	}
-	return true
-}
-
-// railPitchFor returns the rail pitch that puts the saddle's top surface at
-// saddleTopPitch, positive nose-up. Both are counter-clockwise angles from
-// forward, so the saddle's level rail pitch adds directly.
-func railPitchFor(saddle parts.Saddle, saddleTopPitch pose.Deg) pose.Deg {
-	return saddle.LevelRailPitchDeg() + saddleTopPitch
 }
 
 // rejectRigidOrOutOfRangeSag appends the error for a sag that names a rigid

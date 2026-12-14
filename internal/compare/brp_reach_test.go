@@ -155,7 +155,7 @@ func TestCoverageBRPRangeMatchesRearFit(t *testing.T) {
 			if !span.InRange {
 				t.Fatalf("height miss = %v mm, fixture needs a range at this height", span.HeightMissMm)
 			}
-			rear, err := assembly.OpenRearCockpit(brpCoverageFrameset(t, req, row), req.Cockpit.Seatpost, req.Cockpit.Saddle, req.Cockpit.DynamicRailPitch)
+			rear, err := assembly.OpenRearCockpit(brpCoverageFrameset(t, req, row), req.Cockpit.Seatpost, req.Cockpit.Saddle, req.Cockpit.SaddleTopPitchDeg)
 			if err != nil {
 				t.Fatal(err)
 			}

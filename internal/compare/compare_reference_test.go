@@ -57,7 +57,7 @@ func referenceRows(t *testing.T, req compare.Request) []referenceRow {
 				if err != nil {
 					t.Fatal(err)
 				}
-				rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.DynamicRailPitch)
+				rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.SaddleTopPitchDeg)
 				if err != nil {
 					t.Fatal(err)
 				}

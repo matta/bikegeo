@@ -50,7 +50,7 @@ func parityCases(t *testing.T) []parityCase {
 	krampus, fenrir := frames[0], frames[1]
 	setup := func(post parts.Seatpost, pitch pose.Deg) compare.CockpitSetup {
 		return compare.CockpitSetup{
-			Seatpost: post, Saddle: fixtureSaddle(), DynamicRailPitch: pitch,
+			Seatpost: post, Saddle: fixtureSaddle(), SaddleTopPitchDeg: pitch,
 
 			Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
 			GripOval: standardOval(),
@@ -75,7 +75,7 @@ type oracle struct {
 
 func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 	t.Helper()
-	rear, err := assembly.OpenRearCockpit(c.frameset, c.setup.Seatpost, c.setup.Saddle, c.setup.DynamicRailPitch)
+	rear, err := assembly.OpenRearCockpit(c.frameset, c.setup.Seatpost, c.setup.Saddle, c.setup.SaddleTopPitchDeg)
 	if err != nil {
 		t.Fatal(err)
 	}

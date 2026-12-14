@@ -139,11 +139,10 @@ type BikeParams struct {
 	StemAngleDeg pose.Deg
 	PostInsertMm float64
 	RailOffsetMm float64
-	// RailPitchDeg is the saddle rails' heading in DynamicWorld, for the
-	// submitted build and every fitted one: the saddle-top pitch setting plus
-	// the saddle's level rail pitch.
-	RailPitchDeg  pose.Deg
-	WheelRadiusMm float64
+	// SaddleTopPitchDeg is the saddle top's heading in DynamicWorld, positive
+	// nose-up, for the submitted build and every fitted one.
+	SaddleTopPitchDeg pose.Deg
+	WheelRadiusMm     float64
 }
 
 // ResolvedBike is a Bike resolved against the catalog: its parts, its numeric
@@ -324,9 +323,8 @@ func (b Bike) Resolve() (ResolvedBike, error) {
 		r.Completed.Build.RailOffsetMm = document.Some(railOffset)
 	}
 	r.Params.RailOffsetMm = railOffset
-	if resolveSaddleTopPitch(b.Settings.SaddleTopPitchDeg, &errs) {
-		r.Params.RailPitchDeg = railPitchFor(catalog.DefaultSaddle().Part, b.Settings.SaddleTopPitchDeg)
-	}
+	resolveSaddleTopPitch(b.Settings.SaddleTopPitchDeg, &errs)
+	r.Params.SaddleTopPitchDeg = b.Settings.SaddleTopPitchDeg
 	return r, errs.Err()
 }
 
@@ -590,7 +588,7 @@ func (b ResolvedBike) Assemble() (*assembly.Build, error) {
 	if err != nil {
 		return nil, err
 	}
-	rear, err := assembly.OpenRearCockpit(fs, b.Post.Part, catalog.DefaultSaddle().Part, b.Params.RailPitchDeg)
+	rear, err := assembly.OpenRearCockpit(fs, b.Post.Part, catalog.DefaultSaddle().Part, b.Params.SaddleTopPitchDeg)
 	if err != nil {
 		return nil, err
 	}
@@ -692,7 +690,7 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 	target := b.FitTarget()
 	saddle := build.Saddle()
 	oval := b.GripOval
-	rearDoF, err := assembly.OpenRearCockpit(build.SeatedFrameset().Frameset(), b.Post.Part, saddle, b.Params.RailPitchDeg)
+	rearDoF, err := assembly.OpenRearCockpit(build.SeatedFrameset().Frameset(), b.Post.Part, saddle, b.Params.SaddleTopPitchDeg)
 	if err != nil {
 		return BikeResult{}, err
 	}
@@ -816,7 +814,7 @@ func (b ResolvedBike) fitAcrossForks(
 		if err != nil {
 			return fit.Ranking{}, err
 		}
-		rearDoF, err := assembly.OpenRearCockpit(fs, b.Post.Part, saddle, b.Params.RailPitchDeg)
+		rearDoF, err := assembly.OpenRearCockpit(fs, b.Post.Part, saddle, b.Params.SaddleTopPitchDeg)
 		if err != nil {
 			return fit.Ranking{}, err
 		}

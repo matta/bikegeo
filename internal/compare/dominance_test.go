@@ -72,7 +72,7 @@ func fixtureCoverageRequest(t *testing.T) compare.CoverageRequest {
 		UpperStackMm: 11,
 		MaxSpacersMm: 30,
 		Cockpit: compare.CockpitSetup{
-			Seatpost: fixtureSeatpost(), Saddle: fixtureSaddle(), DynamicRailPitch: 5,
+			Seatpost: fixtureSeatpost(), Saddle: fixtureSaddle(), SaddleTopPitchDeg: 5,
 
 			Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
 			GripOval: standardOval(),

@@ -91,14 +91,15 @@ type placedSaddle struct {
 // placeInstalledSaddle clamps post and saddle into fs at in and places them
 // statically. The rail pitch is a static reading, and the rails turn with the
 // frame between load states, so it is carried into DynamicWorld, where the
-// rail clamp is set.
+// rail clamp is set. The cockpit takes the saddle-top pitch, which is the rail
+// pitch less the saddle's level rail pitch.
 func placeInstalledSaddle(fs *assembly.Frameset, transfer assembly.StaticTransfer, post parts.Seatpost, saddle parts.Saddle, in saddleInputs) (placedSaddle, error) {
 	staticRails := pose.Along(bounds.WorldHeading(bounds.StaticWorld, in.staticRailPitchDeg), 1)
 	dynamicHeading, ok := transfer.FrameVector(staticRails).Heading()
 	if !ok {
 		return placedSaddle{}, fmt.Errorf("rail direction has no heading")
 	}
-	rear, err := assembly.OpenRearCockpit(fs, post, saddle, dynamicHeading.Deg())
+	rear, err := assembly.OpenRearCockpit(fs, post, saddle, dynamicHeading.Deg()-saddle.LevelRailPitchDeg())
 	if err != nil {
 		return placedSaddle{}, err
 	}

@@ -26,13 +26,18 @@ type RearCockpitDoF struct {
 
 // OpenRearCockpit mates post and saddle onto frameset's seat-tube socket and
 // rail-clamp head, validating insertion and rail-clamp compatibility immediately.
-func OpenRearCockpit(frameset *Frameset, post parts.Seatpost, saddle parts.Saddle, dynamicRailPitchDeg pose.Deg) (*RearCockpitDoF, error) {
+//
+// saddleTopPitchDeg is the saddle's top surface heading in DynamicWorld, from
+// horizontal and positive nose-up; the rail pitch follows from the saddle. A
+// pitch that makes the saddle's rail travel parallel to the seat axis leaves
+// the saddle nowhere to move and is rejected as invalid input.
+func OpenRearCockpit(frameset *Frameset, post parts.Seatpost, saddle parts.Saddle, saddleTopPitchDeg pose.Deg) (*RearCockpitDoF, error) {
 	frameset.requireValid()
 	if !saddle.Valid() {
 		panic("assembly: invalid Saddle")
 	}
-	if !isFinite(float64(dynamicRailPitchDeg)) {
-		return nil, invalidInput(bounds.InputSaddleRailPitch, "saddle rail pitch must be finite, got %v°", dynamicRailPitchDeg)
+	if !isFinite(float64(saddleTopPitchDeg)) {
+		return nil, invalidInput(bounds.InputSaddleRailPitch, "saddle-top pitch must be finite, got %v°", saddleTopPitchDeg)
 	}
 	postDoF, err := parts.MateSeatpost(frameset.SeatTube(), post)
 	if err != nil {
@@ -42,13 +47,18 @@ func OpenRearCockpit(frameset *Frameset, post parts.Seatpost, saddle parts.Saddl
 	if err != nil {
 		return nil, err
 	}
-	return &RearCockpitDoF{
+	d := &RearCockpitDoF{
 		frameset:            frameset,
 		postDoF:             postDoF,
 		railClampDoF:        railClampDoF,
-		dynamicRailPitchDeg: dynamicRailPitchDeg,
+		dynamicRailPitchDeg: saddle.RailPitchForTopPitch(saddleTopPitchDeg),
 		dynFrameset:         frameset.Place(bounds.Dynamic),
-	}, nil
+	}
+	sheet := d.Planar2DoF()
+	if _, _, ok := sheet.travelTo(sheet.Origin); !ok {
+		return nil, invalidInput(bounds.InputSaddleRailPitch, "saddle-top pitch %v° makes the saddle rails parallel to the seat axis; cannot fit the saddle", saddleTopPitchDeg)
+	}
+	return d, nil
 }
 
 func (d *RearCockpitDoF) requireValid() {
@@ -195,9 +205,6 @@ type sheetFit struct {
 // fitSheetToBRP places sheet's landmark for target as FitToBRP describes,
 // with BB at its world's origin.
 func fitSheetToBRP(sheet Planar2DoF, target pose.Point) (sheetFit, error) {
-	if _, _, ok := sheet.travelTo(sheet.Origin); !ok {
-		return sheetFit{}, fmt.Errorf("saddle rail pitch is parallel to the seat axis; cannot fit the saddle")
-	}
 	if valA, valB, ok := SolvePlanar2DoF(sheet, target); ok {
 		return sheetFit{valA: valA, valB: valB, outcome: RearExact}, nil
 	}

@@ -38,7 +38,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 
 	const dynamicRailPitch pose.Deg = 5.0
 
-	rear, err := assembly.OpenRearCockpit(fs, post, saddle, dynamicRailPitch)
+	rear, err := assembly.OpenRearCockpit(fs, post, saddle, dynamicRailPitch-saddle.LevelRailPitchDeg())
 	if err != nil {
 		t.Fatalf("OpenRearCockpit: %v", err)
 	}
@@ -293,4 +293,45 @@ func TestOtsoFenrirRearAndFrontCockpitsIntegration(t *testing.T) {
 	st := foxSetup.Stem
 	assertNear(t, "stack distance", foxBike.Frameset.HeadTubeTop.Origin().DistanceTo(foxBike.Stem.SteererClamp.Origin()), st.UpperStackMm+st.SpacersMm+st.ClampHeightMm/2.0, 1e-9)
 	assertNear(t, "stem length", foxBike.Stem.SteererClamp.Origin().DistanceTo(foxBike.Stem.BarClamp.Origin()), st.LengthMm, 1e-9)
+}
+
+// The saddle-top pitch alone sets the placed saddle's top heading in
+// DynamicWorld: saddles with different level rail pitches rotate their rails to
+// reach the same top heading.
+func TestOpenRearCockpitSaddleTopHeadingIgnoresLevelRailPitch(t *testing.T) {
+	frame, err := parts.NewFrame(fenrirSizeLDims())
+	if err != nil {
+		t.Fatalf("NewFrame: %v", err)
+	}
+	fork, err := parts.NewSuspensionFork(530.0, 44.0, parts.Travel120, parts.PhysicalSteererTapered, 20.0)
+	if err != nil {
+		t.Fatalf("NewSuspensionFork: %v", err)
+	}
+	fs, err := assembly.MateFrameset(frame, fenrirEc44Cup(), catalog.UpperHeadsetStackMm(), fork, fenrirWheels())
+	if err != nil {
+		t.Fatalf("MateFrameset: %v", err)
+	}
+	post, err := parts.NewLinkagePost(350.0, 100.0, 250.0, 7.0, 30.0, -4.3, 5.5)
+	if err != nil {
+		t.Fatalf("NewLinkagePost: %v", err)
+	}
+	const saddleTopPitch pose.Deg = 3.0
+	for _, levelRailPitch := range []pose.Deg{-4, 0, 5} {
+		dims := catalog.DefaultSaddle().Part.Dimensions()
+		dims.LevelRailPitchDeg = levelRailPitch
+		saddle, err := parts.NewSaddle(dims)
+		if err != nil {
+			t.Fatalf("NewSaddle: %v", err)
+		}
+		rear, err := assembly.OpenRearCockpit(fs, post, saddle, saddleTopPitch)
+		if err != nil {
+			t.Fatalf("level rail pitch %v: OpenRearCockpit: %v", levelRailPitch, err)
+		}
+		seated, err := rear.Clamp(150.0, 8.0)
+		if err != nil {
+			t.Fatalf("level rail pitch %v: Clamp: %v", levelRailPitch, err)
+		}
+		top := float64(seated.DynamicSaddle().BRP.HeadingDeg() - levelRailPitch)
+		assertNear(t, "saddle-top heading", top, float64(saddleTopPitch), 1e-12)
+	}
 }

@@ -268,8 +268,8 @@ func TestResolveCompareEntry(t *testing.T) {
 		if rowsPerFrameSet || rowsSet {
 			t.Errorf("%q: limit.rows_per_frame set %v, limit.rows set %v; want both unset", raw, rowsPerFrameSet, rowsSet)
 		}
-		if c.Request.DynamicRailPitch != 5 {
-			t.Errorf("%q: DynamicRailPitch = %v; want 5", raw, c.Request.DynamicRailPitch)
+		if c.Request.SaddleTopPitchDeg != 0 {
+			t.Errorf("%q: SaddleTopPitchDeg = %v; want 0", raw, c.Request.SaddleTopPitchDeg)
 		}
 		if len(c.Request.Frames) != len(catalog.Frames()) {
 			t.Errorf("%q: got %d frames, want every catalog frame (%d)", raw, len(c.Request.Frames), len(catalog.Frames()))

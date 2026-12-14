@@ -3430,7 +3430,6 @@ func TestBikeLeveledReadouts(t *testing.T) {
 
 func TestBikeWorkbenchSaddleTopPitchSetsSubmittedAndFittedRailPitch(t *testing.T) {
 	defaultDoc := loadBikeDoc(t, bikePath(query.StartBike()))
-	levelRailPitch := float64(catalog.DefaultSaddle().Part.LevelRailPitchDeg())
 	for _, tc := range []struct {
 		name      string
 		bike      query.Bike
@@ -3449,15 +3448,15 @@ func TestBikeWorkbenchSaddleTopPitchSetsSubmittedAndFittedRailPitch(t *testing.T
 			if err != nil || pitch != tc.saddleTop {
 				t.Errorf("saddle-top pitch field = %q, want %v", got, tc.saddleTop)
 			}
-			if got := querytest.MustResolveBike(t, tc.bike).Params.RailPitchDeg; float64(got) != levelRailPitch+tc.saddleTop {
-				t.Errorf("submitted rail pitch = %v, want %v", got, levelRailPitch+tc.saddleTop)
+			if got := querytest.MustResolveBike(t, tc.bike).Params.SaddleTopPitchDeg; float64(got) != tc.saddleTop {
+				t.Errorf("submitted saddle-top pitch = %v, want %v", got, tc.saddleTop)
 			}
 			if got := metricText(doc, "fit-brp-miss"); got == "" || got == metricText(defaultDoc, "fit-brp-miss") {
 				t.Errorf("current BRP miss %q ignored the saddle-top pitch", got)
 			}
 			for _, selector := range []string{"#apply-fitting", firstBuildApply} {
-				if got := hrefBike(t, doc, selector).Params.RailPitchDeg; float64(got) != levelRailPitch+tc.saddleTop {
-					t.Errorf("%s rail pitch = %v, want %v", selector, got, levelRailPitch+tc.saddleTop)
+				if got := hrefBike(t, doc, selector).Params.SaddleTopPitchDeg; float64(got) != tc.saddleTop {
+					t.Errorf("%s saddle-top pitch = %v, want %v", selector, got, tc.saddleTop)
 				}
 			}
 		})

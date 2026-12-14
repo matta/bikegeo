@@ -2,6 +2,7 @@ package query
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"math"
 	"strings"
@@ -650,13 +651,19 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveTestBike parallel rail_pitch: %v", err)
 	}
-	if _, err := qParallel.Assemble(); err != nil {
-		t.Fatalf("Assemble parallel rail_pitch: %v", err)
+	// The saddle rails parallel to the seat axis leave the saddle nowhere to
+	// move, so it is rejected as the saddle-top pitch input, before any fitting.
+	_, err = qParallel.Evaluate(1)
+	var errs document.Errors
+	if !errors.As(err, &errs) {
+		t.Fatalf("Evaluate parallel saddle-top pitch error = %v, want document.Errors", err)
 	}
-	// Fitted rails take the submitted pitch, so a pitch the fit cannot solve is
-	// an error rather than a silent leveling.
-	if _, err := qParallel.Evaluate(1); err == nil || !strings.Contains(err.Error(), "parallel to the seat axis") {
-		t.Fatalf("Evaluate parallel rail pitch error = %v, want one naming the seat axis", err)
+	if _, ok := errs.Paths()[saddleTopPitchPath]; !ok || len(errs) != 1 {
+		t.Fatalf("Evaluate parallel saddle-top pitch paths = %v, want only %s", errs.Paths(), saddleTopPitchPath)
+	}
+	inputErr, ok := errors.AsType[*bounds.InputError](err)
+	if !ok || inputErr.Field != bounds.InputSaddleRailPitch {
+		t.Fatalf("Evaluate parallel saddle-top pitch error = %v, want InputSaddleRailPitch", err)
 	}
 
 	// Zero-value BikeFit fails MarshalJSON.

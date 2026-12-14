@@ -116,6 +116,14 @@ func (s Saddle) OverallLengthMm() float64 {
 	return s.dims.NoseXMm - s.dims.TailXMm
 }
 
+// RailPitchForTopPitch returns the rail pitch that puts the saddle's top
+// surface at saddleTopPitchDeg, positive nose-up from horizontal. Both are
+// counter-clockwise angles from forward, so the level rail pitch adds directly.
+func (s Saddle) RailPitchForTopPitch(saddleTopPitchDeg pose.Deg) pose.Deg {
+	s.requireValid()
+	return s.dims.LevelRailPitchDeg + saddleTopPitchDeg
+}
+
 // LevelRailPitchDeg returns the rail pitch when the saddle's leveling surface
 // is horizontal, positive counterclockwise from horizontal toward the nose.
 func (s Saddle) LevelRailPitchDeg() pose.Deg {

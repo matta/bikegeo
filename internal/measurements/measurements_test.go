@@ -85,7 +85,7 @@ func TestFenrirHandlebarRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSaddle: %v", err)
 	}
-	rear, err := assembly.OpenRearCockpit(frameset, post, saddle, saddle.LevelRailPitchDeg())
+	rear, err := assembly.OpenRearCockpit(frameset, post, saddle, 0)
 	if err != nil {
 		t.Fatalf("OpenRearCockpit: %v", err)
 	}

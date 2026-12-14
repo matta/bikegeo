@@ -36,9 +36,11 @@ const fitBoundTolMm = 1e-9
 // saddle on its seatpost, the offered stems, spacer steps, and handlebar, and
 // the oval a placed HandGrip must land in.
 type CockpitSetup struct {
-	Seatpost         parts.Seatpost
-	Saddle           parts.Saddle
-	DynamicRailPitch pose.Deg
+	Seatpost parts.Seatpost
+	Saddle   parts.Saddle
+	// SaddleTopPitchDeg is the saddle top's heading in DynamicWorld, positive
+	// nose-up from horizontal.
+	SaddleTopPitchDeg pose.Deg
 
 	Stems        []fit.StemOption
 	SpacerStepMm float64
@@ -98,7 +100,7 @@ func NewFramesetReach(fs *assembly.Frameset, setup CockpitSetup) (FramesetReach,
 	if err := setup.validate(); err != nil {
 		return FramesetReach{}, err
 	}
-	rear, err := assembly.OpenRearCockpit(fs, setup.Seatpost, setup.Saddle, setup.DynamicRailPitch)
+	rear, err := assembly.OpenRearCockpit(fs, setup.Seatpost, setup.Saddle, setup.SaddleTopPitchDeg)
 	if err != nil {
 		return FramesetReach{}, err
 	}
@@ -135,9 +137,6 @@ func NewFramesetReach(fs *assembly.Frameset, setup CockpitSetup) (FramesetReach,
 func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeading pose.Heading, spacers fit.SpacerLadder, oval fit.GripOval) (FramesetReach, error) {
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
 	headingA, headingB := sheet.AxisA.Heading, sheet.AxisB.Heading
-	if _, _, ok := pose.DecomposeAlong(bb.Sub(bb), headingA, headingB); !ok {
-		return FramesetReach{}, fmt.Errorf("saddle rail pitch is parallel to the seat axis; cannot fit the saddle")
-	}
 	travel := func(axis assembly.LinearDoF) ([2]float64, error) {
 		lo, hi := axis.Range.Min()-axis.Probe, axis.Range.Max()-axis.Probe
 		if !isFinite(lo) || !isFinite(hi) {

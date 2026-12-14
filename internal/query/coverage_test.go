@@ -467,9 +467,9 @@ func TestParseCoverageUsesCompareHardware(t *testing.T) {
 		q.Target.BRP, q.Target.Grip = jig.BRP, jig.Grip
 	})).Request
 	wantCockpit := compare.CockpitSetup{
-		Seatpost:         compareRequest.Seatpost,
-		Saddle:           compareRequest.Saddle,
-		DynamicRailPitch: compareRequest.DynamicRailPitch,
+		Seatpost:          compareRequest.Seatpost,
+		Saddle:            compareRequest.Saddle,
+		SaddleTopPitchDeg: compareRequest.SaddleTopPitchDeg,
 
 		Stems:        compareRequest.Stems,
 		SpacerStepMm: compareRequest.SpacerStepMm,
