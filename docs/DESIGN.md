@@ -84,8 +84,21 @@ No engineering slice is selected.
 - **Parked with the purchase work:**
   - Coverage on `/compare` (Slice 31b's original scope): saddle maps and coarse-word summaries. Also a web view of two builds' fit maps, if the CLI readout leaves a question only a picture answers.
   - Show static workshop readouts alongside dynamic fit results on `/bike` and `/compare` so a candidate setup can be reproduced in the workshop.
-  - On `/compare`, filter by a specific fork Matt would buy or reuse, within the frame maker's fork limits (for checking individual finalists, `/bike` already takes `fork=<id>`).
+  - On `/compare`, filter by a specific fork Matt would buy or reuse, within the frame maker's fork limits (for checking individual finalists, `/bike` already takes `build.fork=<id>`).
   - Seatpost option fitting: let `/compare` choose each frame's post from the catalog options, with a control to fix one post. Until then, run `/compare` once per post.
   - Enter static workshop targets on `/bike` and carry the derived dynamic targets to `/compare`. The measured Fenrir session already supplies targets for the current comparison.
   - Add the four fork scopes to `/compare` (all compatible, sold with frame, same class as sold, manufacturer-supported) and survey sold forks and fork limits across the catalog. [Fork scenario design](compare-fork-options.md)
   - Published seatpost insertion depths for frames beyond the Otso Fenrir Stainless.
+- **Query documents (known gaps after phase 5a):**
+  - **Unchosen defaults in code:** `limit.rows_per_frame` and `limit.rows` default to 1 and 0, and coverage's `scenarios` and `order` default to `nominal` and `coverage`. None of them is on [QUERY_DOCUMENTS_DESIGN.md](QUERY_DOCUMENTS_DESIGN.md)'s list of fields that may be unset. Decide whether each becomes required, carried by the starting queries, or joins that list.
+  - **Coverage `bike_query`:** it takes its stem and spacers from `data/start_bike.toml`, because coverage varies neither.
+  - **Lost sag after a fork switch:** a sag for a fork the `/bike` query doesn't evaluate stays in the URL but has no form input. The next submit drops it, so switching back to that fork fails with "sag required". A hidden input for each unevaluated sag would keep it.
+  - **Browser validation:** `/bike` inputs keep `min`/`max` and the form has no `novalidate`. A typed out-of-range value that survives a switch may then block every submit in a browser until it is fixed. goquery tests can't observe this, so it is unconfirmed.
+  - **Unknown section errors:** `limit.rows=5` on `/bike` reports only `limit: unknown key`, without the full key or its raw text.
+  - **Blank file strings:** a query file with `order = ""` or `scenarios = ""` fails to resolve, while the dotted `order=` reads as unset. An empty `fork = []` or `[settings.sag_pct]` decodes as nil, not an empty value.
+  - **Round-trip coverage:** bike's pinned queries round-trip only struct → dotted → struct, not through a TOML file. The frame-decision queries built from computed floats (`stockPostSaddleBackBRP`, `frameSizeCoverage`, `fenrirRear.place`) are in no round-trip list. Probes showed all of them hold.
+  - **Hand-written paths in `internal/web`:** about 35 dotted path literals and the `settings.sag_pct.` prefix repeat field paths that `internal/query` holds as unexported constants. Exporting them would make a renamed field fail to compile.
+  - **`BikeSettings`:** it repeats `GripOval` and `SagPct` instead of embedding the shared `Settings` section.
+  - **Float formatting:** `query.FormatFloat` duplicates the zero handling in `internal/document`'s scalar formatter.
+  - **Prose duplicates:** README states the per-fork sag values that `data/start_compare.toml` holds. `docs/FRAME_DECISION.md` cites stale `filter.fork` values such as `sid_d1_110_sag15`.
+  - **`make deadcode`:** it fails both with and without `-test`, as it did before phase 5a. The `querytest` helpers are non-test code, so the pass without `-test` lists them. Both passes also list `web.isFiniteFloat` and several `survey` helpers.
