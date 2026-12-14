@@ -23,12 +23,13 @@ Phase 7's scenario files would add a fourth encoding of the same fields. This ph
 - Field names come from one struct tag. File decoding goes through a format-neutral tree, so moving from TOML to JSON changes only the file reader.
 - A `/bike` query records only what was entered. `Bike.Resolve()` fills every unset field from its derived default, and no resolved value is written back into a URL.
 - Deleted: every `prev_*` key, `switchSags`, `sanitizedBike`, the per-field code in `echoForm`, `presetBase`'s hand-built values, `typicalCup`, `defaultRailPitch`, `defaultBRP`, `EntryValues`, `entrySags`, `ParseBikeWithEntrySags`, and the CLI usage strings and README key lists.
+- No query part choice has a default in code or in catalog data. Deleted: `DefaultFrameID`, `DefaultSeatpostID`, `DefaultSpacersMm`, `DefaultStemLengthMm`, `DefaultStemAngleDeg`, `Frame.DefaultSize` with every frame's `default_size`, the first-fork fallback, and the catalog checks that the default frame and seatpost exist.
 - Agents get each command's field reference and a complete example from `bikegeo <command> --help` and `--example`, generated from the query structs' doc comments.
 - Every pinned result is unchanged: `frame_decision_test.go`, the coverage pins, and the fork-count pins.
 
 ## Non-Goals
 
-- **Changing what any field means:** this phase changes representation only. Filter → Order → Distinct/Limit clauses, `bikegeo solve`, `bikegeo check`, `data/scenarios/`, and readout row alignment stay in phase 7, which builds on these types.
+- **Changing what any field means:** this phase changes representation only, except that part choices lose their defaults and become required. Filter → Order → Distinct/Limit clauses, `bikegeo solve`, `bikegeo check`, `data/scenarios/`, and readout row alignment stay in phase 7, which builds on these types.
 - **Server-side session state:** the server stays stateless and the URL stays the whole page state.
 - **A settings file that queries refer to:** every query carries its settings inline, so a URL or file alone reproduces its result.
 - **MCP, OpenAPI, or a command registry:** out of scope per [DESIGN.md](DESIGN.md) section 1. Agents use files and the CLI.
@@ -66,6 +67,7 @@ Phase 7's scenario files would add a fourth encoding of the same fields. This ph
   fork = "fox34_sl_120"
   spacers_mm = 10
   stem = "..."
+seatpost = "..."
 
   [target.brp]
   x_mm = -216
@@ -85,14 +87,28 @@ Phase 7's scenario files would add a fourth encoding of the same fields. This ph
 **Fields that may be unset:**
 
 - `document.Optional[T]` has unexported fields, a zero value meaning unset, and `Get() (T, bool)`. The codec writes an absent key as unset, never as `T`'s zero value.
-- Only `Bike.Resolve()` reads a `/bike` build field's absence. It fills the default each field has today: the fork's lower cup, the post insertion midpoint, the catalog stem and spacers, level rail pitch, and the frame's first fork.
+- Part choices are required, because choosing them is the rider's decision, not a fact about the frame:
+  - on `/bike`: frame, size, fork, seatpost, stem, and spacers;
+  - on `/compare` and `coverage`: seatpost.
+  - A size is a rider's choice, not a property of a frame, so the catalog's `default_size` was a modeling error and goes. The first compatible fork was only catalog file order.
+  - The starting queries supply every part choice.
+- Only `Bike.Resolve()` reads a `/bike` build field's absence. Only fields whose default follows from the other choices may be unset:
+  - the lower cup stack, which is the cup the chosen fork installs with;
+  - post insertion, at the midpoint of the frame and post limits;
+  - rail offset, at 0;
+  - rail pitch, level, until phase 5 replaces it with saddle-top pitch.
+- Every `<select>` is a required field, so none needs an empty "unset" option.
 - Fit targets have no default: an absent target means no target. `brp=off` and `grip=off` go, and the starting queries carry the targets explicitly. A default target in code would be a hidden preference, and with `Optional` an absent target couldn't be told apart from one switched off.
 - Settings stay required. A missing one is an error naming its path.
 
 **Values that no longer fit:**
 
 - A value you typed is never clamped. After a frame, size, fork, or post switch, an out-of-range insertion or rail offset stays as typed, and the readout reports it as it already reports a typed out-of-range value.
-- Each `/bike` form field has a reset link: the page URL without that field.
+- Each optional `/bike` form field has a reset link: the page URL without that field.
+- A part choice carries across a switch as you entered it:
+  - After a frame switch, the size and fork are kept when the new frame has a size of that name or offers that fork. A size name means only what the new frame's chart says.
+  - Otherwise the field is rejected. The error page lists the new frame's sizes or forks with none selected, and shows no result until you choose.
+  - A newly chosen suspension fork needs its sag, so the error page shows an empty sag input naming that fork.
 
 **Codec (`internal/document`):**
 
@@ -135,6 +151,7 @@ Phase 7's scenario files would add a fourth encoding of the same fields. This ph
    - `query.Bike` with `Optional` fields, `Resolve`, and `ResolvedBike`.
    - `web.BikePage`, placeholders, reset links, unclamped values, and generic error echo.
    - The starting queries, and the dotted `bike_query`.
+   - Required part choices: deletes the default constants, `default_size` from `frames.toml` and `catalog.Frame`, the first-fork fallback, and the catalog checks on default parts.
    - Deletes the switch rules and the echo and entry code.
 4. **Generated docs:**
    - The `go generate` step, `--help`, `--example`, and the staleness check.
@@ -157,12 +174,16 @@ Phase 7's scenario files would add a fourth encoding of the same fields. This ph
 
 - **Testing:**
   - Round-trip tests run over each query type's starting query and over every pinned test query: struct → dotted → struct, and file → struct → dotted → struct.
-  - Negative tests assert the offending path for each rejection: an unknown key, a type mismatch, a map key with a dot, a repeated single-valued key, and a missing required setting.
-  - On `/bike`: a frame switch with no `prev_*` key recomputes every untyped default; a typed out-of-range insertion survives a switch and is reported; and an error page renders without retrying.
+  - Negative tests assert the offending path for each rejection: an unknown key, a type mismatch, a map key with a dot, a repeated single-valued key, a missing required setting, and each missing part choice.
+  - On `/bike`:
+    - A frame switch with no `prev_*` key recomputes every untyped optional field.
+    - A size or fork the new frame lacks is rejected, naming its path.
+    - A typed out-of-range insertion survives a switch and is reported.
+    - An error page renders without retrying.
   - Every pin is unchanged. A changed pin stops the phase.
 - **Migration:** old URLs and `sag=<id>:<pct>` values stop working, and the strict decoder names the offending key. Nothing persists queries, so there is nothing to migrate. The README examples are regenerated from `--example`.
 - **Phase 5 resumes afterward:** its remaining query keys (`brp_height`, `brp_angle`, `hands`, `grip_distance`, `grip_angle`, `saddle_top_pitch`, `handlebar_heading`) are added as fields on these types. [FIT_TARGETS_DESIGN.md](FIT_TARGETS_DESIGN.md)'s "Settings and query keys" section gets its key names translated when phase 5 resumes.
 
 ## Open Questions
 
-- [ ] Should the `/bike` defaults that come from the catalog rather than from other fields (frame, size, stem, spacers, seatpost) become required now, with the starting query supplying them? Or should they stay derived defaults until phase 7 revisits roles?
+- [x] Should part choices that a code constant or catalog data picked (frame, size, fork, stem, spacers, seatpost) become required? Yes, in slice 3. See "Fields that may be unset".
