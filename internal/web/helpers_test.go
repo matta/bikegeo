@@ -64,11 +64,19 @@ func assertFieldRejected(t *testing.T, doc *goquery.Document, path string) {
 	}
 }
 
+// sagsCopy returns a writable copy of sags.
+func sagsCopy(sags map[string]float64) map[string]float64 {
+	if sags == nil {
+		return map[string]float64{}
+	}
+	return maps.Clone(sags)
+}
+
 // bikeWith returns the starting bike query after edit changes it. Its sags
 // are a copy, so edit may set one without changing the starting query.
 func bikeWith(edit func(q *query.Bike)) query.Bike {
 	q := query.StartBike()
-	q.Settings.SagPct = maps.Clone(q.Settings.SagPct)
+	q.Settings.SagPct = sagsCopy(q.Settings.SagPct)
 	edit(&q)
 	return q
 }
@@ -77,7 +85,7 @@ func bikeWith(edit func(q *query.Bike)) query.Bike {
 // sags are a copy, so edit may set one without changing the starting query.
 func compareWith(edit func(q *query.Compare)) query.Compare {
 	q := query.StartCompare()
-	q.Settings.SagPct = maps.Clone(q.Settings.SagPct)
+	q.Settings.SagPct = sagsCopy(q.Settings.SagPct)
 	edit(&q)
 	return q
 }
@@ -95,6 +103,12 @@ func bikePath(q query.Bike) string {
 	return "/bike?" + document.Flatten(querytest.BikeWithEntrySags(q)).Encode()
 }
 
+// bikePathNoSags returns the /bike URL that asks for q as written, adding no
+// seated sag.
+func bikePathNoSags(q query.Bike) string {
+	return "/bike?" + document.Flatten(q).Encode()
+}
+
 // comparePath returns the /compare URL that asks for q.
 func comparePath(q query.Compare) string {
 	return "/compare?" + document.Flatten(q).Encode()
@@ -103,4 +117,26 @@ func comparePath(q query.Compare) string {
 // targetPoint returns p as a query target.
 func targetPoint(p pose.Point) query.TargetPoint {
 	return query.TargetPoint{XMm: p.X(), YMm: p.Y()}
+}
+
+// idmatchBRPTarget is the idmatch jig's BRP as a bike target.
+func idmatchBRPTarget() document.Optional[query.TargetPoint] {
+	return document.Some(querytest.IdmatchTargets().BRP)
+}
+
+// idmatchGripTarget is the idmatch jig's HandGrip as a bike target.
+func idmatchGripTarget() document.Optional[query.TargetPoint] {
+	return document.Some(querytest.IdmatchTargets().Grip)
+}
+
+// gripOnlyTarget fits the HandGrip to grip alone, which stays where entered
+// because there is no BRP to move it with.
+func gripOnlyTarget(grip query.TargetPoint) query.BikeTarget {
+	return query.BikeTarget{Grip: document.Some(grip), Hands: document.Some("fixed")}
+}
+
+// idmatchGripOnlyBike is the starting bike fitted to the idmatch HandGrip
+// alone, with BRP off.
+func idmatchGripOnlyBike() query.Bike {
+	return bikeWith(func(q *query.Bike) { q.Target = gripOnlyTarget(querytest.IdmatchTargets().Grip) })
 }

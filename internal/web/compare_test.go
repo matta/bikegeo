@@ -94,11 +94,7 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fi
 	if !ok {
 		t.Fatalf("row %d has no inspect link", rank)
 	}
-	u, err := url.Parse(href)
-	if err != nil {
-		t.Fatalf("parse inspect link %q: %v", href, err)
-	}
-	bike := mustBike(t, u.RawQuery)
+	bike := mustBikeLink(t, href)
 	res, err := bike.Evaluate(query.RankedBuildLimit)
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
@@ -544,11 +540,7 @@ func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 
 			// Submitted placement on /bike matches the winning build's settings from
 			// the inspect URL, not just the recomputed candidate builds table.
-			inspectURL, err := url.Parse(inspectHref)
-			if err != nil {
-				t.Fatalf("parse inspectHref %q: %v", inspectHref, err)
-			}
-			inspectBike := mustBike(t, inspectURL.RawQuery)
+			inspectBike := mustBikeLink(t, inspectHref)
 			inspectPlacement := mustPlace(t, inspectBike)
 			for inputSelector, wantVal := range map[string]float64{
 				`input[name="build.post_insert_mm"]`: inspectPlacement.Settings.PostInsertMm,
@@ -784,11 +776,7 @@ func TestCompareBinaryHavokRailLimitCouplesGrip(t *testing.T) {
 	// the HandGrip target moves with it. Check the readouts against the
 	// inspected bike.
 	href, _ := fit1.Find(`a[data-compare-inspect]`).Attr("href")
-	u, err := url.Parse(href)
-	if err != nil {
-		t.Fatalf("parse inspect link %q: %v", href, err)
-	}
-	res, err := mustBike(t, u.RawQuery).Evaluate(query.RankedBuildLimit)
+	res, err := mustBikeLink(t, href).Evaluate(query.RankedBuildLimit)
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
