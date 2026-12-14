@@ -16,6 +16,39 @@ import (
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
+// bikeOn returns the starting bike query on the given frame, size, and fork.
+func bikeOn(frame, size, fork string) query.Bike {
+	q := query.StartBike()
+	q.Frame, q.Size, q.Build.Fork = frame, size, fork
+	return q
+}
+
+// bikeWith returns the starting bike query after edit changes it.
+func bikeWith(edit func(q *query.Bike)) query.Bike {
+	q := query.StartBike()
+	edit(&q)
+	return q
+}
+
+// bikeWithoutTargets returns the starting bike query with no fit targets.
+func bikeWithoutTargets() query.Bike {
+	q := query.StartBike()
+	q.Target = query.BikeTarget{}
+	return q
+}
+
+// bikeQueryErrors resolves q, with the entry sags querytest adds, and returns
+// its rejections.
+func bikeQueryErrors(t *testing.T, q query.Bike) document.Errors {
+	t.Helper()
+	_, err := querytest.BikeWithEntrySags(q).Resolve()
+	errs, ok := errors.AsType[document.Errors](err)
+	if !ok {
+		t.Fatalf("bike query %s error = %v, want document.Errors", document.Flatten(q).Encode(), err)
+	}
+	return errs
+}
+
 // mustParseBike resolves the starting bike query with raw's dotted keys
 // replacing its values.
 func mustParseBike(t *testing.T, raw string) query.ResolvedBike {
@@ -98,24 +131,28 @@ func TestStartBikeResolves(t *testing.T) {
 }
 
 func TestResolveBikeAllFramesAndSlidingDropouts(t *testing.T) {
-	b := mustParseBike(t, "frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=20")
+	q := bikeOn("surly-krampus", "XL", "fox34_120-534x44")
+	q.Settings.SagPct = map[string]float64{"fox34_120-534x44": 20}
+	b := querytest.MustResolveBike(t, q)
 	if b.Frame.ID != "surly-krampus" || b.Size.Name != "XL" || b.ForkID != "fox34_120-534x44" ||
 		b.SagPct() != 20 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
 		t.Errorf("krampus = %s %s %s sag %v cup %s ins %v", b.Frame.ID, b.Size.Name, b.ForkID, b.SagPct(), cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
-	b = mustParseBike(t, "frame=binary-havok&size=L&build.fork=sid_d1_100")
+	b = querytest.MustResolveBike(t, bikeOn("binary-havok", "L", "sid_d1_100"))
 	if b.ForkID != "sid_d1_100" || b.SagPct() != 15 || frameChainstay(t, b) != 460 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
 		t.Errorf("havok = %s chainstay %v cup %s ins %v", b.ForkID, frameChainstay(t, b), cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
-	b = mustParseBike(t, "frame=binary-havok&size=L&build.fork=basis")
+	b = querytest.MustResolveBike(t, bikeOn("binary-havok", "L", query.BasisForkID))
 	if frameChainstay(t, b) != 445 || cupString(b.LowerCup()) != "EC44 10" || b.Params.ForkA2cMm != 485 ||
 		b.SagPct() != 0 || !b.IsBasisFork() {
 		t.Errorf("havok basis = chainstay %v cup %s a2c %v sag %v basis %v", frameChainstay(t, b), cupString(b.LowerCup()), b.Params.ForkA2cMm, b.SagPct(), b.IsBasisFork())
 	}
 
-	b = mustParseBike(t, "frame=salsa-fargo&size=XS&build.fork=basis&build.seatpost=setback_0")
+	q = bikeOn("salsa-fargo", "XS", query.BasisForkID)
+	q.Build.Seatpost = "setback_0"
+	b = querytest.MustResolveBike(t, q)
 	insBounds, _, err := b.RearBounds()
 	if err != nil {
 		t.Fatal(err)
@@ -127,8 +164,7 @@ func TestResolveBikeAllFramesAndSlidingDropouts(t *testing.T) {
 	for _, f := range catalog.Frames() {
 		for _, sz := range f.Sizes {
 			for _, fork := range append([]string{query.BasisForkID}, f.ForkOptions()[0].ID()) {
-				q := url.Values{"frame": {f.ID}, "size": {sz.Name}, "build.fork": {fork}}
-				if _, err := querytest.ResolveBike(q); err != nil {
+				if _, err := querytest.BikeWithEntrySags(bikeOn(f.ID, sz.Name, fork)).Resolve(); err != nil {
 					t.Errorf("frame %s size %s fork %s: %v", f.ID, sz.Name, fork, err)
 				}
 			}
@@ -140,19 +176,20 @@ func TestResolveBikeAllFramesAndSlidingDropouts(t *testing.T) {
 // with every adjustment unset: each one resolves from the new choices, and
 // none is written into the query.
 func TestUnsetFieldsFollowThePartChoices(t *testing.T) {
-	start := mustParseBike(t, "")
+	start := querytest.MustResolveBike(t, query.StartBike())
 	for _, tc := range []struct {
-		name, raw    string
+		name         string
+		bike         query.Bike
 		a2c, cup     float64
 		insertionMid bool
 	}{
-		{"frame", "frame=surly-krampus&size=L&build.fork=fox34_120-534x44", 534, 12, true},
-		{"size", "size=XL", 495, 12, true},
-		{"fork", "build.fork=sid_d1_110", 514.5, 12, true},
-		{"post", "build.seatpost=setback_0", 495, 12, false},
+		{"frame", bikeOn("surly-krampus", "L", "fox34_120-534x44"), 534, 12, true},
+		{"size", bikeWith(func(q *query.Bike) { q.Size = "XL" }), 495, 12, true},
+		{"fork", bikeWith(func(q *query.Bike) { q.Build.Fork = "sid_d1_110" }), 514.5, 12, true},
+		{"post", bikeWith(func(q *query.Bike) { q.Build.Seatpost = "setback_0" }), 495, 12, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := mustParseBike(t, tc.raw)
+			b := querytest.MustResolveBike(t, tc.bike)
 			if b.Params.ForkA2cMm != tc.a2c || b.Params.LowerCupMm != tc.cup {
 				t.Errorf("a2c %v cup %v, want %v %v", b.Params.ForkA2cMm, b.Params.LowerCupMm, tc.a2c, tc.cup)
 			}
@@ -180,17 +217,26 @@ func TestUnsetFieldsFollowThePartChoices(t *testing.T) {
 // adjustment across a part switch, without clamping it, and reports one the
 // new parts cannot reach by its path.
 func TestEnteredAdjustmentsSurviveSwitches(t *testing.T) {
+	insertion400 := func(q query.Bike) query.Bike {
+		q.Build.PostInsertMm = document.Some(400.0)
+		return q
+	}
 	for _, tc := range []struct {
-		name, raw, path string
-		value           float64
+		name  string
+		bike  query.Bike
+		path  string
+		value float64
 	}{
-		{"insertion after a post switch", "build.seatpost=setback_0&build.post_insert_mm=400", "build.post_insert_mm", 400},
-		{"insertion after a size switch", "size=XL&build.post_insert_mm=400", "build.post_insert_mm", 400},
-		{"insertion after a frame switch", "frame=surly-krampus&build.fork=fox34_120-534x44&build.post_insert_mm=400", "build.post_insert_mm", 400},
-		{"rail offset after a fork switch", "build.fork=sid_d1_110&build.rail_offset_mm=60", "build.rail_offset_mm", 60},
+		{"insertion after a post switch", insertion400(bikeWith(func(q *query.Bike) { q.Build.Seatpost = "setback_0" })), "build.post_insert_mm", 400},
+		{"insertion after a size switch", insertion400(bikeWith(func(q *query.Bike) { q.Size = "XL" })), "build.post_insert_mm", 400},
+		{"insertion after a frame switch", insertion400(bikeOn("surly-krampus", query.StartBike().Size, "fox34_120-534x44")), "build.post_insert_mm", 400},
+		{"rail offset after a fork switch", bikeWith(func(q *query.Bike) {
+			q.Build.Fork = "sid_d1_110"
+			q.Build.RailOffsetMm = document.Some(60.0)
+		}), "build.rail_offset_mm", 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := mustParseBike(t, tc.raw)
+			b := querytest.MustResolveBike(t, tc.bike)
 			if got := document.Flatten(b.Query).Get(tc.path); got != query.FormatFloat(tc.value) {
 				t.Errorf("%s = %q, want %v as entered", tc.path, got, tc.value)
 			}
@@ -206,26 +252,120 @@ func TestEnteredAdjustmentsSurviveSwitches(t *testing.T) {
 	}
 }
 
-// bikeRejections resolves the starting bike query with raw's dotted keys
+// bikeRejections resolves q, with the entry sags querytest adds, and, when it
+// resolves, evaluates it, returning the rejections of whichever step fails.
+func bikeRejections(t *testing.T, q query.Bike) document.Errors {
+	t.Helper()
+	b, err := querytest.BikeWithEntrySags(q).Resolve()
+	return evaluationRejections(t, b, err, document.Flatten(q).Encode())
+}
+
+// textBikeRejections resolves the starting bike query with raw's dotted keys
 // replacing its values and, when it resolves, evaluates it, returning the
 // rejections of whichever step fails.
-func bikeRejections(t *testing.T, raw string) document.Errors {
+func textBikeRejections(t *testing.T, raw string) document.Errors {
 	t.Helper()
 	b, err := querytest.ResolveBike(mustParseQuery(t, raw))
+	return evaluationRejections(t, b, err, raw)
+}
+
+func evaluationRejections(t *testing.T, b query.ResolvedBike, err error, what string) document.Errors {
+	t.Helper()
 	if err == nil {
 		_, err = b.Evaluate(1)
 	}
 	errs, ok := errors.AsType[document.Errors](err)
 	if !ok {
-		t.Fatalf("bike query %q error = %v, want document.Errors", raw, err)
+		t.Fatalf("bike query %q error = %v, want document.Errors", what, err)
 	}
 	return errs
+}
+
+// assertRejectsPath checks that errs rejects path with a message containing
+// want.
+func assertRejectsPath(t *testing.T, errs document.Errors, path, want string) {
+	t.Helper()
+	for _, fieldErr := range errs {
+		if fieldErr.Path == path {
+			if !strings.Contains(fieldErr.Error(), want) {
+				t.Errorf("%s error = %q, want it to contain %q", path, fieldErr, want)
+			}
+			return
+		}
+	}
+	t.Errorf("errors = %v, want one for %s", errs, path)
 }
 
 // TestBikeRejectionsNameTheirPath checks that each rejected field is named
 // by its dotted path, whether resolving the query rejects it or building the
 // bike does.
 func TestBikeRejectionsNameTheirPath(t *testing.T) {
+	withBRPHeight := func(heightMm float64) query.Bike {
+		return bikeWith(func(q *query.Bike) {
+			brp, _ := q.Target.BRP.Get()
+			brp.YMm = heightMm
+			q.Target.BRP = document.Some(brp)
+		})
+	}
+	withSag := func(forkID string, pct float64) func(q *query.Bike) {
+		return func(q *query.Bike) { q.Settings.SagPct = map[string]float64{forkID: pct} }
+	}
+	for _, tc := range []struct {
+		name       string
+		bike       query.Bike
+		path, want string
+	}{
+		{"unknown frame", bikeWith(func(q *query.Bike) { q.Frame = "nope" }), "frame", "unknown frame"},
+		{"size the new frame lacks", bikeOn("esker-hayduke", "L", "pike_120"), "size", `has no size "L"`},
+		{"fork the new frame lacks", bikeWith(func(q *query.Bike) {
+			q.Frame = "surly-ecr"
+			q.Build.Fork = "lithic_carbon_mountain-495x44"
+		}), "build.fork", "has no fork"},
+		{"fork model with variants", bikeWith(func(q *query.Bike) { q.Build.Fork = "fox34_120" }), "build.fork", "multiple variants"},
+		{"unknown seatpost", bikeWith(func(q *query.Bike) { q.Build.Seatpost = "nope" }), "build.seatpost", "unknown seatpost"},
+		{"unknown stem", bikeWith(func(q *query.Bike) { q.Build.Stem = "not-in-catalog" }), "build.stem", "unknown stem"},
+		{"basis fork with a cup", bikeWith(func(q *query.Bike) {
+			q.Build.Fork = query.BasisForkID
+			q.Build.LowerCupMm = document.Some(10.0)
+		}), "build.lower_cup_mm", "chart basis fork"},
+		{"basis fork with an A2C", bikeWith(func(q *query.Bike) {
+			q.Build.Fork = query.BasisForkID
+			q.Build.ForkA2cMm = document.Some(495.0)
+		}), "build.fork_a2c_mm", "chart basis fork"},
+		{"BRP target at BB height", withBRPHeight(0), "target.brp.y_mm", "must be above BB"},
+		{"BRP target below BB", withBRPHeight(-5), "target.brp.y_mm", "must be above BB"},
+		{"grip target without hands", bikeWith(func(q *query.Bike) { q.Target.Hands = document.Optional[string]{} }), "target.hands", "a grip target needs target.hands"},
+		{"hands without a grip target", bikeWith(func(q *query.Bike) { q.Target.Grip = document.Optional[query.TargetPoint]{} }), "target.hands", "needs a grip target"},
+		{"coupled hands without a BRP target", bikeWith(func(q *query.Bike) { q.Target.BRP = document.Optional[query.TargetPoint]{} }), "target.brp", "coupled hands need a BRP target"},
+		{"unknown hands", bikeWith(func(q *query.Bike) { q.Target.Hands = document.Some("sticky") }), "target.hands", `want "coupled" or "fixed"`},
+		{"unknown fork options", bikeWith(func(q *query.Bike) { q.Settings.ForkOptions = "some" }), "settings.fork_options", "want"},
+		{"sag for a rigid fork", bikeWith(withSag("lithic_carbon_mountain-495x44", 20)), "settings.sag_pct.lithic_carbon_mountain-495x44", "rigid"},
+		{"sag for an unknown fork", bikeWith(withSag("nope", 20)), "settings.sag_pct.nope", "no catalog suspension fork"},
+		{"sag out of range", bikeWith(withSag("sid_d1_110", 120)), "settings.sag_pct.sid_d1_110", "[0, 100]"},
+
+		// Rejected by the parts when the bike is built
+		{"lower cup with no stack", bikeWith(func(q *query.Bike) { q.Build.LowerCupMm = document.Some(0.0) }), "build.lower_cup_mm", "must have positive stack"},
+		{"fork with no A2C", bikeWith(func(q *query.Bike) { q.Build.ForkA2cMm = document.Some(0.0) }), "build.fork_a2c_mm", "must be finite and positive"},
+		{"fork A2C shorter than its travel", bikeWith(func(q *query.Bike) {
+			q.Build.Fork = "fox34_120-534x44"
+			q.Build.ForkA2cMm = document.Some(50.0)
+			withSag("fox34_120-534x44", 50)(q)
+		}), "build.fork_a2c_mm", "full-compression A2C"},
+		{"negative spacers", bikeWith(func(q *query.Bike) { q.Build.SpacersMm = -1 }), "build.spacers_mm", "stem spacers must be within"},
+		{"insertion below the post's range", bikeWith(func(q *query.Bike) { q.Build.PostInsertMm = document.Some(99.5) }), "build.post_insert_mm", "seatpost insertion must be within"},
+		{"insertion above the post's range", bikeWith(func(q *query.Bike) { q.Build.PostInsertMm = document.Some(290.5) }), "build.post_insert_mm", "seatpost insertion must be within"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertRejectsPath(t, bikeRejections(t, tc.bike), tc.path, tc.want)
+		})
+	}
+}
+
+// TestBikeTextRejectionsNameTheirPath is the rejections of
+// TestBikeRejectionsNameTheirPath whose input is text no valid bike query
+// encodes: a blank that unsets a required field or an entry sag, which a query
+// struct reads as the zero value, and a key or value the decoder rejects.
+func TestBikeTextRejectionsNameTheirPath(t *testing.T) {
 	for _, tc := range []struct {
 		name, raw, path, want string
 	}{
@@ -242,63 +382,29 @@ func TestBikeRejectionsNameTheirPath(t *testing.T) {
 		{"type mismatch", "build.spacers_mm=x", "build.spacers_mm", "want a finite number"},
 		{"optional type mismatch", "build.post_insert_mm=abc", "build.post_insert_mm", "want a finite number"},
 		{"repeated key", "build.spacers_mm=10&build.spacers_mm=20", "build.spacers_mm", "takes one value"},
-		{"unknown frame", "frame=nope", "frame", "unknown frame"},
-		{"size the new frame lacks", "frame=esker-hayduke&size=L&build.fork=pike_120", "size", `has no size "L"`},
-		{"fork the new frame lacks", "frame=surly-ecr&build.fork=lithic_carbon_mountain-495x44", "build.fork", "has no fork"},
-		{"fork model with variants", "build.fork=fox34_120", "build.fork", "multiple variants"},
-		{"unknown seatpost", "build.seatpost=nope", "build.seatpost", "unknown seatpost"},
-		{"unknown stem", "build.stem=not-in-catalog", "build.stem", "unknown stem"},
-		{"basis fork with a cup", "build.fork=basis&build.lower_cup_mm=10", "build.lower_cup_mm", "chart basis fork"},
-		{"basis fork with an A2C", "build.fork=basis&build.fork_a2c_mm=495", "build.fork_a2c_mm", "chart basis fork"},
 		{"half a target", "target.brp.y_mm=", "target.brp.y_mm", "required"},
-		{"BRP target at BB height", "target.brp.y_mm=0", "target.brp.y_mm", "must be above BB"},
-		{"BRP target below BB", "target.brp.y_mm=-5", "target.brp.y_mm", "must be above BB"},
-		{"grip target without hands", "target.hands=", "target.hands", "a grip target needs target.hands"},
-		{"hands without a grip target", "target.grip.x_mm=&target.grip.y_mm=", "target.hands", "needs a grip target"},
-		{"coupled hands without a BRP target", "target.brp.x_mm=&target.brp.y_mm=", "target.brp", "coupled hands need a BRP target"},
-		{"unknown hands", "target.hands=sticky", "target.hands", `want "coupled" or "fixed"`},
-		{"unknown fork options", "settings.fork_options=some", "settings.fork_options", "want"},
-		{"sag for a rigid fork", "settings.sag_pct.lithic_carbon_mountain-495x44=20", "settings.sag_pct.lithic_carbon_mountain-495x44", "rigid"},
-		{"sag for an unknown fork", "settings.sag_pct.nope=20", "settings.sag_pct.nope", "no catalog suspension fork"},
-		{"sag out of range", "settings.sag_pct.sid_d1_110=120", "settings.sag_pct.sid_d1_110", "[0, 100]"},
 		{"missing sag", "build.fork=sid_d1_110&settings.sag_pct.sid_d1_110=", "settings.sag_pct.sid_d1_110", "needs a seated sag"},
 		{"map key with a dot", "settings.sag_pct.sid.d1=20", "settings.sag_pct.sid", "takes one value"},
-
-		// Rejected by the parts when the bike is built
-		{"lower cup with no stack", "build.lower_cup_mm=0", "build.lower_cup_mm", "must have positive stack"},
-		{"fork with no A2C", "build.fork_a2c_mm=0", "build.fork_a2c_mm", "must be finite and positive"},
-		{"fork A2C shorter than its travel", "build.fork=fox34_120-534x44&build.fork_a2c_mm=50&settings.sag_pct.fox34_120-534x44=50", "build.fork_a2c_mm", "full-compression A2C"},
-		{"negative spacers", "build.spacers_mm=-1", "build.spacers_mm", "stem spacers must be within"},
-		{"insertion below the post's range", "build.post_insert_mm=99.5", "build.post_insert_mm", "seatpost insertion must be within"},
-		{"insertion above the post's range", "build.post_insert_mm=290.5", "build.post_insert_mm", "seatpost insertion must be within"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			errs := bikeRejections(t, tc.raw)
-			for _, fieldErr := range errs {
-				if fieldErr.Path == tc.path {
-					if !strings.Contains(fieldErr.Error(), tc.want) {
-						t.Errorf("%s error = %q, want it to contain %q", tc.path, fieldErr, tc.want)
-					}
-					return
-				}
-			}
-			t.Errorf("errors = %v, want one for %s", errs, tc.path)
+			assertRejectsPath(t, textBikeRejections(t, tc.raw), tc.path, tc.want)
 		})
 	}
 }
 
 // TestUnusedSagIsNotAnError leaves the sag of forks the query does not
-// evaluate, as a fork switch on the form does: querytest.BikeValues carries
-// every suspension fork's sag.
+// evaluate, as a fork switch on the form does: querytest.BikeWithEntrySags
+// carries every suspension fork's sag.
 func TestUnusedSagIsNotAnError(t *testing.T) {
-	for _, raw := range []string{"build.fork=sid_d1_110", "build.fork=lithic_carbon_mountain-495x44"} {
-		b := mustParseBike(t, raw)
-		if len(querytest.BikeValues(nil)) == len(document.Flatten(query.StartBike())) {
-			t.Fatal("BikeValues carries no unused sag")
+	for _, forkID := range []string{"sid_d1_110", "lithic_carbon_mountain-495x44"} {
+		q := bikeWith(func(q *query.Bike) { q.Build.Fork = forkID })
+		b := querytest.MustResolveBike(t, q)
+		if len(querytest.BikeWithEntrySags(query.StartBike()).Settings.SagPct) == len(query.StartBike().Settings.SagPct) {
+			t.Fatal("BikeWithEntrySags carries no unused sag")
 		}
 		for id := range b.ForkSagPct {
 			if id != b.ForkID {
-				t.Errorf("%q: evaluates the sag of %s, want only the selected fork's", raw, id)
+				t.Errorf("%q: evaluates the sag of %s, want only the selected fork's", forkID, id)
 			}
 		}
 	}
@@ -314,11 +420,11 @@ func mustUnflatten(t *testing.T, values url.Values) map[string]any {
 }
 
 func TestBikeEvaluate(t *testing.T) {
-	eval := func(raw string) query.BikeResult {
+	eval := func(q query.Bike) query.BikeResult {
 		t.Helper()
-		r, err := mustParseBike(t, raw).Evaluate(query.RankedBuildLimit)
+		r, err := querytest.MustResolveBike(t, q).Evaluate(query.RankedBuildLimit)
 		if err != nil {
-			t.Fatalf("Evaluate(%q): %v", raw, err)
+			t.Fatalf("Evaluate(%s): %v", document.Flatten(q).Encode(), err)
 		}
 		return r
 	}
@@ -326,9 +432,15 @@ func TestBikeEvaluate(t *testing.T) {
 	// Golden scenario: the Fenrir L on its rigid Lithic fork with the stock
 	// Redshift post at 175 mm insertion, centered 5° rail, and explicit
 	// targets. Only a physics or catalog data change moves these.
-	golden := eval("frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.fork_a2c_mm=495" +
-		"&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=175&build.rail_offset_mm=0&settings.saddle_top_pitch_deg=0" +
-		"&target.brp.x_mm=-216.3&target.brp.y_mm=722.4&target.grip.x_mm=453.8&target.grip.y_mm=743")
+	goldenQuery := bikeOn("otso-fenrir-stainless", "L", "lithic_carbon_mountain-495x44")
+	goldenQuery.Build.ForkA2cMm = document.Some(495.0)
+	goldenQuery.Build.Seatpost = "redshift_shockstop_pro"
+	goldenQuery.Build.PostInsertMm = document.Some(175.0)
+	goldenQuery.Build.RailOffsetMm = document.Some(0.0)
+	goldenQuery.Settings.SaddleTopPitchDeg = 0
+	goldenQuery.Target.BRP = document.Some(query.TargetPoint{XMm: -216.3, YMm: 722.4})
+	goldenQuery.Target.Grip = document.Some(query.TargetPoint{XMm: 453.8, YMm: 743})
+	golden := eval(goldenQuery)
 	fs := golden.Placement.Frameset
 	assertNear(t, "reach", fs.LeveledReachMm(), 421.587331, 1e-5)
 	assertNear(t, "stack", fs.LeveledStackMm(), 646.229156, 1e-5)
@@ -338,7 +450,7 @@ func TestBikeEvaluate(t *testing.T) {
 	assertNear(t, "brp x", brp.X(), -172.710692058, 1e-5)
 	assertNear(t, "brp y", brp.Y(), 671.949236846, 1e-5)
 
-	r := eval("")
+	r := eval(query.StartBike())
 	if r.SaddleFit == nil {
 		t.Fatal("SaddleFit nil")
 	}
@@ -366,7 +478,7 @@ func TestBikeEvaluate(t *testing.T) {
 	// angle difference, the HandGrip target moves with the fitted saddle's BRP
 	// miss, and the oval is 20 mm along a 60° heading and 10 mm across it.
 	saddle, hands := top.Placement().Saddle.BRP.Origin(), top.Placement().Handlebar.HandGrip.Origin()
-	target := mustParseBike(t, "").FitTarget()
+	target := querytest.MustResolveBike(t, query.StartBike()).FitTarget()
 	targetPolar, saddlePolar := bounds.NewBRPPolar(*target.BRP), bounds.NewBRPPolar(saddle)
 	assertNear(t, "brp height", saddlePolar.HeightMm, targetPolar.HeightMm, 1e-6)
 	angleMiss, hasAngleMiss := top.BRPAngleMiss()
@@ -383,7 +495,10 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	selectedTop := top
 
-	r = eval("build.spacers_mm=13&build.stem=generic-70--10")
+	r = eval(bikeWith(func(q *query.Bike) {
+		q.Build.SpacersMm = 13
+		q.Build.Stem = "generic-70--10"
+	}))
 	if r.SaddleFit == nil || r.Builds == nil {
 		t.Fatalf("other cockpit: saddle_fit %v builds %v", r.SaddleFit, r.Builds)
 	}
@@ -391,7 +506,10 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("saddle fit altered submitted front cockpit: spacers=%v stem=%v angle=%v", got.SpacersMm, got.StemLengthMm, got.StemAngleDeg)
 	}
 
-	r = eval("target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed")
+	r = eval(bikeWith(func(q *query.Bike) {
+		q.Target.BRP = document.Optional[query.TargetPoint]{}
+		q.Target.Hands = document.Some("fixed")
+	}))
 	if r.SaddleFit != nil || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("no BRP target = %+v", r)
 	}
@@ -399,18 +517,27 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("build with no BRP target unexpectedly carries one")
 	}
 
-	r = eval("target.grip.x_mm=&target.grip.y_mm=&target.hands=")
+	r = eval(bikeWith(func(q *query.Bike) {
+		q.Target.Grip = document.Optional[query.TargetPoint]{}
+		q.Target.Hands = document.Optional[string]{}
+	}))
 	if r.Builds != nil || r.SaddleFit == nil {
 		t.Errorf("no grip target = %+v", r)
 	}
 
-	r = eval("target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
+	r = eval(bikeWithoutTargets())
 	if r.SaddleFit != nil || r.Builds != nil {
 		t.Errorf("no targets = %+v", r)
 	}
 
 	// Krampus XL with Fox 34 120 reaches the idmatch jig targets exactly.
-	r = eval("frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=20&build.seatpost=redshift_shockstop_pro&" + idmatchTargets)
+	krampusQuery := bikeOn("surly-krampus", "XL", "fox34_120-534x44")
+	krampusQuery.Settings.SagPct = map[string]float64{"fox34_120-534x44": 20}
+	krampusQuery.Build.Seatpost = "redshift_shockstop_pro"
+	idmatch := querytest.IdmatchTargets()
+	krampusQuery.Target.BRP = document.Some(idmatch.BRP)
+	krampusQuery.Target.Grip = document.Some(idmatch.Grip)
+	r = eval(krampusQuery)
 	if r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatal("krampus builds empty")
 	}
@@ -424,8 +551,8 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("krampus reached build BRPAngleMiss() ok = true, want false")
 	}
 
-	singleFork := eval("").Builds.Evaluated
-	r = eval("settings.fork_options=all")
+	singleFork := eval(query.StartBike()).Builds.Evaluated
+	r = eval(bikeWith(func(q *query.Bike) { q.Settings.ForkOptions = "all" }))
 	if allForks := r.Builds.Evaluated; allForks <= singleFork {
 		t.Errorf("all forks evaluated = %d, want more than the single fork's %d", allForks, singleFork)
 	}
@@ -436,7 +563,7 @@ func TestBikeEvaluate(t *testing.T) {
 }
 
 func TestBasisFrameset(t *testing.T) {
-	fs, err := mustParseBike(t, "").BasisFrameset()
+	fs, err := querytest.MustResolveBike(t, query.StartBike()).BasisFrameset()
 	if err != nil {
 		t.Fatalf("BasisFrameset: %v", err)
 	}
@@ -446,40 +573,43 @@ func TestBasisFrameset(t *testing.T) {
 // TestResolveBikeOpenForkChoice opens an unlisted compatible fork directly and
 // rejects incompatible or deleted ones.
 func TestResolveBikeOpenForkChoice(t *testing.T) {
-	b := mustParseBike(t, "frame=surly-krampus&size=L&build.fork=pike_120")
+	b := querytest.MustResolveBike(t, bikeOn("surly-krampus", "L", "pike_120"))
 	if b.ForkID != "pike_120" || b.SagPct() != 20 || cupString(b.LowerCup()) != "EC44 12" {
 		t.Errorf("krampus pike_120 = %s sag %v cup %s, want pike_120 20%% EC44 12", b.ForkID, b.SagPct(), cupString(b.LowerCup()))
 	}
-	b = mustParseBike(t, "frame=binary-havok&size=L&build.fork=enve_mountain_boost-490x44")
+	b = querytest.MustResolveBike(t, bikeOn("binary-havok", "L", "enve_mountain_boost-490x44"))
 	if b.ForkID != "enve_mountain_boost-490x44" || b.SagPct() != 0 || cupString(b.LowerCup()) != "EC44 12" {
 		t.Errorf("havok enve = %s sag %v cup %s, want enve_mountain_boost-490x44 0%% EC44 12", b.ForkID, b.SagPct(), cupString(b.LowerCup()))
 	}
-	for _, raw := range []string{
-		"frame=surly-ecr&size=L&build.fork=firestarter_deluxe_483", // tapered steerer on a 34 mm bore
-		"frame=binary-havok&size=L&build.fork=rigid_485-485x45",    // deleted placeholder
-		"frame=surly-krampus&size=L&build.fork=fox34_130",          // 130 mm travel is not unlocked
-		"frame=sklar-pbj&size=L&build.fork=fox34_120",              // beyond the PBJ's 110 mm ruled cap
-		"build.fork=sid_d1_110_fenrir",                             // D1 IDs name their sag
-		"build.fork=sid_120",                                       // the only 120 mm SID is sid_d1_120
-		"build.fork=sid_100-506x44",                                // the only 100 mm SIDs are the D1 entries
+	for _, q := range []query.Bike{
+		bikeOn("surly-ecr", "L", "firestarter_deluxe_483"),                   // tapered steerer on a 34 mm bore
+		bikeOn("binary-havok", "L", "rigid_485-485x45"),                      // deleted placeholder
+		bikeOn("surly-krampus", "L", "fox34_130"),                            // 130 mm travel is not unlocked
+		bikeOn("sklar-pbj", "L", "fox34_120"),                                // beyond the PBJ's 110 mm ruled cap
+		bikeWith(func(q *query.Bike) { q.Build.Fork = "sid_d1_110_fenrir" }), // D1 IDs name their sag
+		bikeWith(func(q *query.Bike) { q.Build.Fork = "sid_120" }),           // the only 120 mm SID is sid_d1_120
+		bikeWith(func(q *query.Bike) { q.Build.Fork = "sid_100-506x44" }),    // the only 100 mm SIDs are the D1 entries
 	} {
-		if errs := bikeErrors(t, raw); !errs.Paths()["build.fork"] {
-			t.Errorf("%q: errors = %v, want one for build.fork", raw, errs)
+		if errs := bikeQueryErrors(t, q); !errs.Paths()["build.fork"] {
+			t.Errorf("%s: errors = %v, want one for build.fork", document.Flatten(q).Encode(), errs)
 		}
 	}
 }
 
 func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 	for _, test := range []struct {
-		name, raw             string
+		name                  string
+		edit                  func(q *query.Bike)
 		typical, level, basis bool
 	}{
-		{name: "unset adjustments", typical: true, level: true},
-		{name: "entered same numbers", raw: "&build.lower_cup_mm=12", level: true},
-		{name: "chart basis", raw: "&build.fork=basis", level: true, basis: true},
+		{name: "unset adjustments", edit: func(*query.Bike) {}, typical: true, level: true},
+		{name: "entered same numbers", edit: func(q *query.Bike) { q.Build.LowerCupMm = document.Some(12.0) }, level: true},
+		{name: "chart basis", edit: func(q *query.Bike) { q.Build.Fork = query.BasisForkID }, level: true, basis: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			bike := mustParseBike(t, "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands="+test.raw)
+			q := bikeWithoutTargets()
+			test.edit(&q)
+			bike := querytest.MustResolveBike(t, q)
 			roundTrip, err := query.ResolveBike(mustUnflatten(t, document.Flatten(bike.Query)))
 			if err != nil {
 				t.Fatal(err)
@@ -506,8 +636,16 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 // cite only the seatpost it places, not the one the workshop survey used.
 func TestSubmittedPlacementOmitsUnusedSeatpost(t *testing.T) {
 	const surveyedPost = "redshift_shockstop_pro_drop_best"
-	for _, raw := range []string{"", "&target.brp.x_mm=&target.brp.y_mm="} {
-		result, err := mustParseBike(t, "build.seatpost=setback_0&target.grip.x_mm=&target.grip.y_mm=&target.hands="+raw).Evaluate(1)
+	for _, withoutBRP := range []bool{false, true} {
+		q := bikeWith(func(q *query.Bike) {
+			q.Build.Seatpost = "setback_0"
+			q.Target.Grip = document.Optional[query.TargetPoint]{}
+			q.Target.Hands = document.Optional[string]{}
+			if withoutBRP {
+				q.Target.BRP = document.Optional[query.TargetPoint]{}
+			}
+		})
+		result, err := querytest.MustResolveBike(t, q).Evaluate(1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -517,7 +655,7 @@ func TestSubmittedPlacementOmitsUnusedSeatpost(t *testing.T) {
 		}
 		for _, input := range inputs {
 			if input.PartID == surveyedPost {
-				t.Errorf("%q: readout cites the survey's unused seatpost: %+v", raw, input)
+				t.Errorf("%s: readout cites the survey's unused seatpost: %+v", document.Flatten(q).Encode(), input)
 			}
 		}
 	}
@@ -535,21 +673,25 @@ func TestBikeAndCompareRejectSagsAlike(t *testing.T) {
 	cases := []struct {
 		name        string
 		forkID      string
-		pct         string
+		pct         float64
 		wantBike    string
 		wantCompare string
 	}{
-		{"below range", suspension, "-1", "[0, 100]", "[0, 100]"},
-		{"above range", suspension, "101", "[0, 100]", "[0, 100]"},
-		{"rigid fork", rigid, "20", "names rigid fork", "names rigid fork"},
-		{"unknown fork", "nope", "20", "names no catalog suspension fork", "does not evaluate"},
+		{"below range", suspension, -1, "[0, 100]", "[0, 100]"},
+		{"above range", suspension, 101, "[0, 100]", "[0, 100]"},
+		{"rigid fork", rigid, 20, "names rigid fork", "names rigid fork"},
+		{"unknown fork", "nope", 20, "names no catalog suspension fork", "does not evaluate"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			path := "settings.sag_pct." + tc.forkID
-			_, bikeErr := querytest.ResolveBike(url.Values{"build.fork": {suspension}, path: {tc.pct}})
+			q := bikeWith(func(q *query.Bike) {
+				q.Build.Fork = suspension
+				q.Settings.SagPct = map[string]float64{tc.forkID: tc.pct}
+			})
+			_, bikeErr := querytest.BikeWithEntrySags(q).Resolve()
 			assertFieldError(t, bikeErr, path, tc.wantBike)
-			_, compareErr := resolveCompareQuery(t, path+"="+tc.pct)
+			_, compareErr := resolveCompareQuery(t, path+"="+query.FormatFloat(tc.pct))
 			assertFieldError(t, compareErr, path, tc.wantCompare)
 		})
 	}
@@ -559,11 +701,11 @@ func TestBikeAndCompareRejectSagsAlike(t *testing.T) {
 // while compare rejects a sag for a fork outside its evaluated set.
 func TestBikeUsesAndCompareRejectsAnUnevaluatedForkSag(t *testing.T) {
 	const evaluated, other = "fox34_120-534x44", "sid_d1_100"
-	path := "settings.sag_pct." + other
-	b, err := querytest.ResolveBike(url.Values{"build.fork": {evaluated}, path: {"20"}})
-	if err != nil {
-		t.Fatalf("bike with a sag for unevaluated fork %s: %v, want it unused", other, err)
-	}
+	q := bikeWith(func(q *query.Bike) {
+		q.Build.Fork = evaluated
+		q.Settings.SagPct = map[string]float64{other: 20}
+	})
+	b := querytest.MustResolveBike(t, q)
 	if _, used := b.ForkSagPct[other]; used {
 		t.Errorf("bike used the sag for unevaluated fork %s", other)
 	}
@@ -572,6 +714,6 @@ func TestBikeUsesAndCompareRejectsAnUnevaluatedForkSag(t *testing.T) {
 	}
 	// Compare evaluates every suspension fork, so a fork outside its evaluated
 	// set is one the catalog lacks.
-	_, err = resolveCompareQuery(t, "settings.sag_pct.nope=20")
+	_, err := resolveCompareQuery(t, "settings.sag_pct.nope=20")
 	assertFieldError(t, err, "settings.sag_pct.nope", "does not evaluate")
 }

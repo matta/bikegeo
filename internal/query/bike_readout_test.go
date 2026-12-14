@@ -2,10 +2,8 @@ package query
 
 import (
 	"encoding/json"
-	"fmt"
 	"maps"
 	"math"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -20,16 +18,9 @@ import (
 func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	// Reached saddle fit exposes target and placement, and reports false for
 	// its BRP misses and LimitedBy.
-	qReached, err := resolveTestBike((url.Values{
-		"frame":            {"surly-krampus"},
-		"size":             {"L"},
-		"build.fork":       {"fox34_120-534x44"},
-		"build.seatpost":   {"setback_15"},
-		"target.brp.x_mm":  {"-216.2"},
-		"target.brp.y_mm":  {"714.0"},
-		"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
-		"target.hands": {""},
-	}))
+	qReachedQuery := readoutBike("surly-krampus", "L", "fox34_120-534x44", "setback_15")
+	qReachedQuery.Target = BikeTarget{BRP: pointTarget(-216.2, 714.0)}
+	qReached, err := resolveTestBike(qReachedQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike reached: %v", err)
 	}
@@ -55,16 +46,9 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 
 	// Rear-limit saddle fit exposes its angle miss and returns a defensive copy
 	// from LimitedBy.
-	qLimited, err := resolveTestBike((url.Values{
-		"frame":            {"otso-fenrir-stainless"},
-		"size":             {"L"},
-		"build.fork":       {"sid_d1_110"},
-		"build.seatpost":   {"redshift_shockstop_pro"},
-		"target.brp.x_mm":  {"-260"},
-		"target.brp.y_mm":  {"714"},
-		"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
-		"target.hands": {""},
-	}))
+	qLimitedQuery := readoutBike("otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro")
+	qLimitedQuery.Target = BikeTarget{BRP: pointTarget(-260, 714)}
+	qLimited, err := resolveTestBike(qLimitedQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike rear_limit: %v", err)
 	}
@@ -124,16 +108,9 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 }
 
 func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
-	q, err := resolveTestBike((url.Values{
-		"frame":            {"surly-krampus"},
-		"size":             {"L"},
-		"build.fork":       {"fox34_120-534x44"},
-		"build.seatpost":   {"setback_15"},
-		"target.brp.x_mm":  {"-216.2"},
-		"target.brp.y_mm":  {"714.0"},
-		"target.grip.x_mm": {"472.7"},
-		"target.grip.y_mm": {"689.1"},
-	}))
+	qQuery := readoutBike("surly-krampus", "L", "fox34_120-534x44", "setback_15")
+	qQuery.Target.BRP, qQuery.Target.Grip = pointTarget(-216.2, 714.0), pointTarget(472.7, 689.1)
+	q, err := resolveTestBike(qQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike: %v", err)
 	}
@@ -145,16 +122,9 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 		t.Fatal("expected non-empty SaddleFit and Builds")
 	}
 
-	qNoBrp, err := resolveTestBike((url.Values{
-		"frame":           {"surly-krampus"},
-		"size":            {"L"},
-		"build.fork":      {"fox34_120-534x44"},
-		"build.seatpost":  {"setback_15"},
-		"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
-		"target.hands":     {"fixed"},
-		"target.grip.x_mm": {"472.7"},
-		"target.grip.y_mm": {"689.1"},
-	}))
+	qNoBrpQuery := readoutBike("surly-krampus", "L", "fox34_120-534x44", "setback_15")
+	qNoBrpQuery.Target = BikeTarget{Grip: pointTarget(472.7, 689.1), Hands: document.Some("fixed")}
+	qNoBrp, err := resolveTestBike(qNoBrpQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike brp=off: %v", err)
 	}
@@ -276,15 +246,9 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 	})
 
 	t.Run("placement summary trail_mm", func(t *testing.T) {
-		q, err := resolveTestBike((url.Values{
-			"frame":           {"surly-krampus"},
-			"size":            {"L"},
-			"build.fork":      {"fox34_120-534x44"},
-			"build.seatpost":  {"setback_15"},
-			"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
-			"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
-			"target.hands": {""},
-		}))
+		qQuery := readoutBike("surly-krampus", "L", "fox34_120-534x44", "setback_15")
+		qQuery.Target = BikeTarget{}
+		q, err := resolveTestBike(qQuery)
 		if err != nil {
 			t.Fatalf("resolveTestBike: %v", err)
 		}
@@ -303,15 +267,9 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 	})
 
 	t.Run("bike fit exact grip zero", func(t *testing.T) {
-		seed, err := resolveTestBike((url.Values{
-			"frame":           {"surly-krampus"},
-			"size":            {"L"},
-			"build.fork":      {"fox34_120-534x44"},
-			"build.seatpost":  {"setback_15"},
-			"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
-			"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
-			"target.hands": {""},
-		}))
+		seedQuery := readoutBike("surly-krampus", "L", "fox34_120-534x44", "setback_15")
+		seedQuery.Target = BikeTarget{}
+		seed, err := resolveTestBike(seedQuery)
 		if err != nil {
 			t.Fatalf("resolveTestBike seed: %v", err)
 		}
@@ -320,16 +278,9 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 			t.Fatalf("Evaluate seed: %v", err)
 		}
 		grip := seedRes.Placement.Handlebar.HandGrip.Origin()
-		q, err := resolveTestBike((url.Values{
-			"frame":           {"surly-krampus"},
-			"size":            {"L"},
-			"build.fork":      {"fox34_120-534x44"},
-			"build.seatpost":  {"setback_15"},
-			"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
-			"target.hands":     {"fixed"},
-			"target.grip.x_mm": {FormatFloat(grip.X())},
-			"target.grip.y_mm": {FormatFloat(grip.Y())},
-		}))
+		qQuery := readoutBike("surly-krampus", "L", "fox34_120-534x44", "setback_15")
+		qQuery.Target = BikeTarget{Grip: pointTarget(grip.X(), grip.Y()), Hands: document.Some("fixed")}
+		q, err := resolveTestBike(qQuery)
 		if err != nil {
 			t.Fatalf("resolveTestBike exact grip: %v", err)
 		}
@@ -494,9 +445,9 @@ func TestMarshalPoseRejectsNonFinite(t *testing.T) {
 }
 
 func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
-	evalBuild := func(t *testing.T, vals url.Values) BikeBuild {
+	evalBuild := func(t *testing.T, bike Bike) BikeBuild {
 		t.Helper()
-		q, err := resolveTestBike((vals))
+		q, err := resolveTestBike(bike)
 		if err != nil {
 			t.Fatalf("resolveTestBike: %v", err)
 		}
@@ -510,54 +461,53 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 		return res.Builds.Builds[0]
 	}
 
+	krampusXL := func(edit func(target *BikeTarget)) Bike {
+		q := readoutBike("surly-krampus", "XL", "fox34_120-534x44", "redshift_shockstop_pro")
+		q.Settings.SagPct = map[string]float64{"fox34_120-534x44": 20}
+		edit(&q.Target)
+		return q
+	}
 	cases := []struct {
 		name           string
-		vals           url.Values
+		bike           Bike
 		wantStatus     fit.Status
 		wantBRPTarget  bool
 		wantRearFields bool
 	}{
 		{
 			name: "reached with BRP",
-			vals: url.Values{
-				"frame": {"surly-krampus"}, "size": {"XL"}, "build.fork": {"fox34_120-534x44"},
-				"settings.sag_pct.fox34_120-534x44": {"20"}, "build.seatpost": {"redshift_shockstop_pro"},
-				"target.brp.x_mm": {"-216.2"}, "target.brp.y_mm": {"714.0"}, "target.grip.x_mm": {"472.7"}, "target.grip.y_mm": {"689.1"},
-			},
+			bike: krampusXL(func(target *BikeTarget) {
+				target.BRP, target.Grip = pointTarget(-216.2, 714.0), pointTarget(472.7, 689.1)
+			}),
 			wantStatus:     fit.StatusReached,
 			wantBRPTarget:  true,
 			wantRearFields: false,
 		},
 		{
 			name: "hands_out_of_range with BRP",
-			vals: url.Values{
-				"frame": {"surly-krampus"}, "size": {"XL"}, "build.fork": {"fox34_120-534x44"},
-				"settings.sag_pct.fox34_120-534x44": {"20"}, "build.seatpost": {"redshift_shockstop_pro"},
-				"target.brp.x_mm": {"-216.2"}, "target.brp.y_mm": {"714.0"}, "target.grip.x_mm": {"700"}, "target.grip.y_mm": {"700"},
-			},
+			bike: krampusXL(func(target *BikeTarget) {
+				target.BRP, target.Grip = pointTarget(-216.2, 714.0), pointTarget(700, 700)
+			}),
 			wantStatus:     fit.StatusHandsOutOfRange,
 			wantBRPTarget:  true,
 			wantRearFields: false,
 		},
 		{
 			name: "rear_limit with BRP",
-			vals: url.Values{
-				"frame": {"otso-fenrir-stainless"}, "size": {"L"}, "build.fork": {"sid_d1_110"},
-				"build.seatpost":  {"redshift_shockstop_pro"},
-				"target.brp.x_mm": {"-260"}, "target.brp.y_mm": {"714"}, "target.grip.x_mm": {"453.8"}, "target.grip.y_mm": {"743"},
-			},
+			bike: func() Bike {
+				q := readoutBike("otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro")
+				q.Target.BRP, q.Target.Grip = pointTarget(-260, 714), pointTarget(453.8, 743)
+				return q
+			}(),
 			wantStatus:     fit.StatusRearLimit,
 			wantBRPTarget:  true,
 			wantRearFields: true,
 		},
 		{
 			name: "reached without BRP",
-			vals: url.Values{
-				"frame": {"surly-krampus"}, "size": {"XL"}, "build.fork": {"fox34_120-534x44"},
-				"settings.sag_pct.fox34_120-534x44": {"20"}, "build.seatpost": {"redshift_shockstop_pro"},
-				"target.brp.x_mm": {""}, "target.brp.y_mm": {""}, "target.grip.x_mm": {"472.7"}, "target.grip.y_mm": {"689.1"},
-				"target.hands": {"fixed"},
-			},
+			bike: krampusXL(func(target *BikeTarget) {
+				target.BRP, target.Grip, target.Hands = document.Optional[TargetPoint]{}, pointTarget(472.7, 689.1), document.Some("fixed")
+			}),
 			wantStatus:     fit.StatusReached,
 			wantBRPTarget:  false,
 			wantRearFields: false,
@@ -599,7 +549,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			bb := evalBuild(t, tc.vals)
+			bb := evalBuild(t, tc.bike)
 			if bb.Status() != tc.wantStatus {
 				t.Fatalf("build.Status() = %q, want %q", bb.Status(), tc.wantStatus)
 			}
@@ -613,8 +563,8 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				return
 			}
 			cr := CompareRow{
-				FrameID:   tc.vals.Get("frame"),
-				Size:      tc.vals.Get("size"),
+				FrameID:   tc.bike.Frame,
+				Size:      tc.bike.Size,
 				ForkID:    bb.ForkID,
 				SagPct:    math.Copysign(0, -1), // verify -0.0 normalization
 				Evaluated: 12,
@@ -648,16 +598,9 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	// Unfitted midpoint saddle against a rear_limit BRP target reports
 	// saddle_off_target (no counterfactual rear_limited_by), while SaddleFit
 	// reports rear_limit.
-	qUnfitted, err := resolveTestBike((url.Values{
-		"frame":            {"otso-fenrir-stainless"},
-		"size":             {"L"},
-		"build.fork":       {"sid_d1_110"},
-		"build.seatpost":   {"redshift_shockstop_pro"},
-		"target.brp.x_mm":  {"-260"},
-		"target.brp.y_mm":  {"714"},
-		"target.grip.x_mm": {"453.8"},
-		"target.grip.y_mm": {"743"},
-	}))
+	qUnfittedQuery := readoutBike("otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro")
+	qUnfittedQuery.Target.BRP, qUnfittedQuery.Target.Grip = pointTarget(-260, 714), pointTarget(453.8, 743)
+	qUnfitted, err := resolveTestBike(qUnfittedQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike unfitted: %v", err)
 	}
@@ -677,18 +620,11 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 
 	// Submitting the fitted rear_limit settings reports rear_limit with rear_limited_by.
 	fitSettings := resUnfitted.SaddleFit.Placement().Settings
-	qFittedLimit, err := resolveTestBike((url.Values{
-		"frame":                {"otso-fenrir-stainless"},
-		"size":                 {"L"},
-		"build.fork":           {"sid_d1_110"},
-		"build.seatpost":       {"redshift_shockstop_pro"},
-		"build.post_insert_mm": {FormatFloat(fitSettings.PostInsertMm)},
-		"build.rail_offset_mm": {FormatFloat(fitSettings.RailOffsetMm)},
-		"target.brp.x_mm":      {"-260"},
-		"target.brp.y_mm":      {"714"},
-		"target.grip.x_mm":     {"453.8"},
-		"target.grip.y_mm":     {"743"},
-	}))
+	qFittedLimitQuery := readoutBike("otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro")
+	qFittedLimitQuery.Build.PostInsertMm = document.Some(fitSettings.PostInsertMm)
+	qFittedLimitQuery.Build.RailOffsetMm = document.Some(fitSettings.RailOffsetMm)
+	qFittedLimitQuery.Target.BRP, qFittedLimitQuery.Target.Grip = pointTarget(-260, 714), pointTarget(453.8, 743)
+	qFittedLimit, err := resolveTestBike(qFittedLimitQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike fitted rear_limit: %v", err)
 	}
@@ -707,17 +643,10 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	// succeeds) must return an error, not crash Bike.Evaluate, when a BRP
 	// target is active.
 	seatHeadingDeg := resUnfitted.Placement.Frameset.SeatAxis.HeadingDeg()
-	qParallel, err := resolveTestBike((url.Values{
-		"frame":                         {"otso-fenrir-stainless"},
-		"size":                          {"L"},
-		"build.fork":                    {"sid_d1_110"},
-		"build.seatpost":                {"redshift_shockstop_pro"},
-		"settings.saddle_top_pitch_deg": {FormatFloat(float64(seatHeadingDeg - catalog.DefaultSaddle().Part.LevelRailPitchDeg()))},
-		"target.brp.x_mm":               {"-216.2"},
-		"target.brp.y_mm":               {"714.0"},
-		"target.grip.x_mm":              {""}, "target.grip.y_mm": {""},
-		"target.hands": {""},
-	}))
+	qParallelQuery := readoutBike("otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro")
+	qParallelQuery.Settings.SaddleTopPitchDeg = seatHeadingDeg - catalog.DefaultSaddle().Part.LevelRailPitchDeg()
+	qParallelQuery.Target = BikeTarget{BRP: pointTarget(-216.2, 714.0)}
+	qParallel, err := resolveTestBike(qParallelQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike parallel rail_pitch: %v", err)
 	}
@@ -742,15 +671,9 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	// 5e-7 mm further rearward at the same BRP height. FitRear classifies that
 	// target as rear_limit, so BikeResult.Fit must agree (status rear_limit,
 	// BRPReached() == false) rather than treating <= 1e-6 mm as reached.
-	seed, err := resolveTestBike((url.Values{
-		"frame":           {"otso-fenrir-stainless"},
-		"size":            {"L"},
-		"build.fork":      {"sid_d1_110"},
-		"build.seatpost":  {"redshift_shockstop_pro"},
-		"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
-		"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
-		"target.hands": {""},
-	}))
+	seedQuery := readoutBike("otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro")
+	seedQuery.Target = BikeTarget{}
+	seed, err := resolveTestBike(seedQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike seed: %v", err)
 	}
@@ -758,17 +681,11 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RearBounds: %v", err)
 	}
-	atStop, err := resolveTestBike((url.Values{
-		"frame":                {"otso-fenrir-stainless"},
-		"size":                 {"L"},
-		"build.fork":           {"sid_d1_110"},
-		"build.seatpost":       {"redshift_shockstop_pro"},
-		"build.post_insert_mm": {FormatFloat(insBounds.Midpoint())},
-		"build.rail_offset_mm": {FormatFloat(railBounds.Min())},
-		"target.brp.x_mm":      {""}, "target.brp.y_mm": {""},
-		"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
-		"target.hands": {""},
-	}))
+	atStopQuery := readoutBike("otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro")
+	atStopQuery.Build.PostInsertMm = document.Some(insBounds.Midpoint())
+	atStopQuery.Build.RailOffsetMm = document.Some(railBounds.Min())
+	atStopQuery.Target = BikeTarget{}
+	atStop, err := resolveTestBike(atStopQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike atStop: %v", err)
 	}
@@ -784,18 +701,11 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	const tinyExceedMm = 5e-7
 	stopPolar := bounds.NewBRPPolar(stopBRP)
 	tinyTarget := bounds.BRPPolar{HeightMm: stopPolar.HeightMm, Heading: stopPolar.Heading.Turn(pose.Deg(tinyExceedMm / stopPolar.HeightMm * 180 / math.Pi))}.Point()
-	q, err := resolveTestBike((url.Values{
-		"frame":                {"otso-fenrir-stainless"},
-		"size":                 {"L"},
-		"build.fork":           {"sid_d1_110"},
-		"build.seatpost":       {"redshift_shockstop_pro"},
-		"build.post_insert_mm": {FormatFloat(insBounds.Midpoint())},
-		"build.rail_offset_mm": {FormatFloat(railBounds.Min())},
-		"target.brp.x_mm":      {fmt.Sprintf("%.15f", tinyTarget.X())},
-		"target.brp.y_mm":      {fmt.Sprintf("%.15f", tinyTarget.Y())},
-		"target.grip.x_mm":     {FormatFloat(stopGrip.X())},
-		"target.grip.y_mm":     {FormatFloat(stopGrip.Y())},
-	}))
+	qQuery := readoutBike("otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro")
+	qQuery.Build.PostInsertMm = document.Some(insBounds.Midpoint())
+	qQuery.Build.RailOffsetMm = document.Some(railBounds.Min())
+	qQuery.Target.BRP, qQuery.Target.Grip = pointTarget(tinyTarget.X(), tinyTarget.Y()), pointTarget(stopGrip.X(), stopGrip.Y())
+	q, err := resolveTestBike(qQuery)
 	if err != nil {
 		t.Fatalf("resolveTestBike tiny rear_limit: %v", err)
 	}
@@ -827,18 +737,32 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	}
 }
 
-// resolveTestBike resolves the starting bike query, with the starting
-// compare query's sag of every suspension fork, and each key q sets replacing
-// its values. A blank value leaves its key absent.
-func resolveTestBike(q url.Values) (ResolvedBike, error) {
-	values := document.Flatten(StartBike())
+// readoutBike returns the starting bike query on the given frame, size, fork,
+// and seatpost.
+func readoutBike(frame, size, fork, seatpost string) Bike {
+	q := StartBike()
+	q.Frame, q.Size, q.Build.Fork, q.Build.Seatpost = frame, size, fork, seatpost
+	return q
+}
+
+// pointTarget returns the fit target at (xMm, yMm).
+func pointTarget(xMm, yMm float64) document.Optional[TargetPoint] {
+	return document.Some(TargetPoint{XMm: xMm, YMm: yMm})
+}
+
+// resolveTestBike resolves q, with the starting compare query's sag of every
+// suspension fork q does not set a sag for. This is what querytest does, which
+// this package's own tests cannot import without a cycle.
+func resolveTestBike(q Bike) (ResolvedBike, error) {
+	sags := maps.Clone(q.Settings.SagPct)
+	if sags == nil {
+		sags = map[string]float64{}
+	}
 	for id, pct := range StartCompare().Settings.SagPct {
-		values.Set("settings.sag_pct."+id, FormatFloat(pct))
+		if _, set := sags[id]; !set {
+			sags[id] = pct
+		}
 	}
-	maps.Copy(values, q)
-	tree, err := document.Unflatten(values)
-	if err != nil {
-		return ResolvedBike{}, err
-	}
-	return ResolveBike(tree)
+	q.Settings.SagPct = sags
+	return q.Resolve()
 }
