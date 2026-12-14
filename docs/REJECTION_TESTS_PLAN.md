@@ -72,7 +72,7 @@ Each step is one commit that passes `go vet ./... && go test ./...`, and `make p
 
 ## Reviews
 
-Run [review-falsification](../.agents/skills/review-falsification/SKILL.md) after step 4, in fresh context. Ask it to check that every deleted row's rule still fails a test in `internal/document` or `internal/query` for the same path and reason, and that each surface still fails a test when its own reporting breaks, for example when an exit code changes, stdout is written on error, or a control is no longer marked invalid. Then run [review-simplification](../.agents/skills/review-simplification/SKILL.md) on the trimmed tables. No production code changes, so review-architecture is not needed.
+Run `/code-review` after step 4. Ask it to check that every deleted row's rule still fails a test in `internal/document` or `internal/query` for the same path and reason, and that each surface still fails a test when its own reporting breaks, for example when an exit code changes, stdout is written on error, or a control is no longer marked invalid. No production code changes, so review-architecture is not needed.
 
 ## Open Questions
 

@@ -184,7 +184,7 @@ The orchestrator saving is the softest figure. It subtracts about 0.4M for each 
 - These guards landed under "Validate the full exposed domain" and "Permitted extremes" (both since replaced). The 16:58 floating-point threat model fixes the most common source of this. Keep it.
 
 ### 4. Forced fresh-context handoffs and duplicated reads
-- [review-falsification](../.agents/skills/review-falsification/SKILL.md#L10) (and its siblings) *require* a fresh subagent whenever the code was written in the current conversation. Each reviewer then re-reads AGENTS.md, the skill, the diff, and surrounding files from zero. Typical cost: 25–33 turns and 100–230k peak context, so **3–7M tokens per review even for a 2-file diff**.
+- `review-falsification` (and its siblings, since deleted) *require* a fresh subagent whenever the code was written in the current conversation. Each reviewer then re-reads AGENTS.md, the skill, the diff, and surrounding files from zero. Typical cost: 25–33 turns and 100–230k peak context, so **3–7M tokens per review even for a 2-file diff**.
 - Orchestrator-written subagent prompts told reviewers to "first read AGENTS.md", which the harness already injects as a user rule. That's a duplicate read every time.
 
 ### 5. Model tier choices

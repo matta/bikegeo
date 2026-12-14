@@ -120,9 +120,5 @@ Each step is one commit that passes `go vet ./... && go test ./...`, and `make p
 
 ### Reviews
 
-Run each review in fresh context, one pass at a time, and resolve its findings before the next, as [AGENTS.md](../AGENTS.md) requires.
-
-* **After step 4 (`internal/query`) and again after step 5 (`internal/web`):**
-  1. [review-falsification](../.agents/skills/review-falsification/SKILL.md) first. The main risk in this change is a converted test that still passes but no longer proves what it did, for example an assertion that holds for both the old and the new scenario, or a boundary test converted to a struct and so no longer exercising the boundary. Point the reviewer at the ground rules above.
-  2. [review-simplification](../.agents/skills/review-simplification/SKILL.md) second. Its test-hygiene mode checks for verbose struct setup that should be a shared helper, helpers that only one test uses, and dead `querytest` surface.
+* **After step 4 (`internal/query`) and again after step 5 (`internal/web`):** run `/code-review`, pointing it at the ground rules above. The main risk in this change is a converted test that still passes but no longer proves what it did, for example an assertion that holds for both the old and the new scenario, or a boundary test converted to a struct and so no longer exercising the boundary.
 * **Skip [review-architecture](../.agents/skills/review-architecture/SKILL.md)** unless the `querytest` API grows beyond the helpers in step 3. No production package, type, or boundary changes, and a test-only helper package with this narrow job has no layering to review.
