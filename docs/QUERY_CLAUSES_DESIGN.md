@@ -77,13 +77,13 @@ A worked example, with six setups (the real table has millions):
 3  krampus  XL   rigid   setback_25  80/0     20       reached            15
 4  fenrir   M    sid     setback_0   90/+6    5        reached            9
 5  fenrir   M    sid     setback_0   100/-6   0        hands_out_of_range 14
-6  holt     L    rigid   setback_0   -        -        height_out_of_range -
+6  holt     L    rigid   setback_0   90/+6    0        height_out_of_range 3
 ```
 
 The query is "exclude `setback_25`, at least 10 mm of rail room back, shortest stem first, one row per frame, size and fork, at most 1 per frame". It runs like this:
 
 - the part filter drops row 3;
-- the cutoff drops rows 2 and 4 (too little room) and row 6 (no rail figure);
+- the cutoff drops rows 2, 4, and 6 (too little room);
 - the order puts row 1 (reached) before row 5 (hands out of range);
 - grouping and limits keep both.
 
@@ -93,14 +93,18 @@ The result reports both rows, plus outcome counts before and after the cutoffs. 
 
 #### The row table and its enumeration
 
-- **Rows.** A row is one compatible combination of one catalog option per slot plus a spacer stack, with the rear fitted to the target. Saddle insertion and rail offset are fitted, not enumerated. A frameset whose rear is height out of range yields one row per frameset and rear parts, with no cockpit. No stem or spacer stack can change a height miss, so expanding them would repeat one miss many times. This is the `HeightOutOfRange` short-circuit from TAKE_FROM_V2 phase 6.
+- **Rows.** A row is one compatible combination of one catalog option per slot plus a spacer stack, with the rear fitted to the target. Saddle insertion and rail offset are fitted, not enumerated. Every row has every slot, whatever its outcome. A height-out-of-range row has a full cockpit: its saddle sits at the reachable BRP nearest the target height, as [FIT_TARGETS_DESIGN.md](FIT_TARGETS_DESIGN.md) defines, and its stem, spacers, HandGrip, and `grip_r` are measured from there, as `/bike` and `/compare` show them today. A query that doesn't want those cockpits says so with the outcome filter or with grouping.
+- **Rear and cockpit are placed independently.** Given a frameset, the rear (seatpost, saddle, saddle-top pitch, BRP target) and the cockpit (upper headset, stem, spacers, handlebar) are placed without reference to each other. Only figures measured between saddle and hands join them, such as `grip_r`, hand miss, BRP-to-grip distance, and sit-bones-to-grip rise. HandGrip doesn't depend on the seatpost or saddle.
+- **One definition of HandGrip.** Spacers move the stem and bar rigidly along the steerer, so a row's HandGrip is its stem's zero-spacer HandGrip plus the spacer stack times a per-millimeter vector along the steerer. One core function computes it that way, never by accumulating steps, and both the engine and the brute-force oracle call it. A core test holds it to `AttachFront` within a stated tolerance over the whole catalog. On the starting query the two differ by at most 2.34e-13 mm and pick the same 902 winners in the same order (measured). The placement drawn for a row may differ from its figures by that tolerance.
 - **Streaming, not materializing.** The engine never stores all ~3 million setups. The physical core enumerates setups to a caller-supplied function. The clause pipeline applies part filters before computing anything, so a filtered-out handlebar is never placed. It applies cutoffs as each setup arrives, and keeps only the setups that can still survive grouping and the limits under the query's order. This gives exactly the result of sorting the whole table. A brute-force test on a small catalog materializes every row, runs the pipeline literally, and requires identical output. Only surviving rows get a full `Build.Place`.
 - **Layering.** Enumeration and the figures are physical facts and stay in the core. The clause pipeline is analysis (Layer 3) and lives outside `corePackages` (`internal/layering/layering_test.go`), in a package whose name is settled during slice 1. `internal/compare` keeps coverage and dominance, which this phase does not change.
-- **Cost.** Work scales with the rows that survive the part filters. The starting queries pin today's parts, so today's runtime holds. A query that opens every seatpost costs about 5× (about 15 million setups).
+- **Cost.** Work scales with the rows that survive the part filters. The engine runs on one thread. Measured on an Apple M3 under light load:
+  - the starting query's 2,991,934 setups (902 framesets × 107 stems × 31 spacer stacks) take about 0.20 s through the HandGrip function, against 0.56 s for today's eight-thread `compare.Rank` and 1.8 s for `AttachFront` per setup on one thread;
+  - opening every seatpost gives 14,959,670 setups and takes 1.0 to 1.1 s.
 
 #### Outcome and order
 
-- **Outcome always sorts first.** A setup that misses the fit never appears above one that reaches it. It also means rows within one outcome carry the same figures (a height-out-of-range row has no stem), so an order key never compares a value with a missing one. The CLI help states this beside the order key.
+- **Outcome always sorts first.** A setup that misses the fit never appears above one that reaches it. It also means rows within one outcome carry the same set of figures, so an order key never compares a value with a missing one. Two missing values tie, as in v2. The CLI help states this beside the order key.
 - **Order keys** are a list of (key, direction) pairs from one closed, typed list, checked when the query is parsed.
 - **Identity tie-break.** After the query's keys, rows are ordered by a complete identity key across every varying input. Slots are taken in a fixed order, each by today's tie-break where one exists (frame ID, declared size order, declared fork order within the frame, stem ID) and by catalog ID otherwise, then by the spacer stack. This keeps today's pinned order and makes every result deterministic.
 - **Quantization.** Every continuous sort key is rounded to 1e-6 of its unit before comparing, so trigonometric round-off never flips a near-tie.
@@ -118,14 +122,14 @@ The result reports both rows, plus outcome counts before and after the cutoffs. 
   - saddle room forward and back as an angle about BB at the target BRP height;
   - v2's "smaller of the two directions" for rail and for insertion.
 - **Frameset and handling:** every scalar in the placement summary (trail, wheelbase, rear center, leveled BB drop, leveled reach and stack, head and seat tube angles, effective top tube, and the rest), plus v2's BB height if it is not already among them.
-- **Missing figures.** A height-out-of-range row has no stem, spacer, hand, or saddle-room figures. It carries its frameset figures and its BRP height miss.
-- **A miss is 0 where the target was hit, not missing.** A reached row's BRP angle miss is 0, so `brp_angle_miss ≤ 1°` keeps it. The BRP angle miss of a height-out-of-range row is truly undefined, because no position reaches the target height.
+- **Missing figures.** A height-out-of-range row has no BRP angle miss and no saddle room at the target height. Both are not applicable rather than unknown: for a target height no position reaches, the fit targets rule carries only the height miss. Every other figure, cockpit figures included, is present on every row.
+- **A miss is 0 where the target was hit, not missing.** A reached row's BRP angle miss is 0, so `brp_angle_miss ≤ 1°` keeps it. A height-out-of-range row has no BRP angle miss, because no position reaches the target height.
 
 #### Cutoffs
 
 - **Form:** an optional min and max on any figure key, inclusive, plus a repeatable outcome filter (`status`). Different keys combine with AND, and repeats of the outcome filter with OR.
-- **Missing values follow SQL's `NULL`:** a cutoff on a figure a row lacks drops that row. "Stem ≤ 100 mm" can't be shown true for a row with no stem.
-- **No silent drops.** Every result reports, per outcome, how many rows existed before the cutoffs and how many survived them (v2's funnel counts). A cutoff on a cockpit figure that removes every height-out-of-range row is visible in those counts.
+- **Missing values follow SQL's `NULL`:** a cutoff on a figure a row lacks drops that row. "BRP angle miss ≤ 1°" can't be shown true for a row with no BRP angle miss.
+- **No silent drops.** Every result reports, per outcome, how many rows existed before the cutoffs and how many survived them (v2's funnel counts). A cutoff on BRP angle miss or saddle room, which removes every height-out-of-range row, is visible in those counts.
 
 #### Grouping and limits
 
@@ -175,7 +179,8 @@ Every key, field, and package name in this document is provisional. Per AGENTS.m
 
 Each slice is one or more atomic commits, each passing `make pre-commit`.
 
-1. **One pipeline for `/compare`, preserving behavior.** Build the per-setup enumeration, the streaming clause pipeline (order and the existing limits), the identity tie-break, and quantization. Add the height-out-of-range short-circuit and the outcome counts. Spell today's rule out in `data/start_compare.toml`, and delete `compare.Rank`'s use of `CompareBuilds`. Add the brute-force equivalence test. Pins stay the same, except that height-out-of-range compare rows lose their cockpit fields (they have no cockpit now); record that change.
+0. **Per-stem HandGrip lines, under today's `compare.Rank`.** Add the core function that defines a row's HandGrip and its tolerance test against `AttachFront`, and switch today's front fitting (`fit.FitFrontBuilds`) to it. This is one measured performance step ahead of the clause work. Pins stay the same.
+1. **One pipeline for `/compare`, preserving behavior.** Build the per-setup enumeration, the streaming clause pipeline (order and the existing limits), the identity tie-break, and quantization. The pipeline runs on one thread on slice 0's HandGrip function, and `compare.Rank`'s worker pool is deleted. Add the outcome counts. Spell today's rule out in `data/start_compare.toml`, and delete `compare.Rank`'s use of `CompareBuilds`. Add the brute-force equivalence test. Pins stay the same.
    - **Review:** run review-architecture here, because every later slice repeats this pattern.
 2. **`/bike`'s list on the same pipeline.** Order keys and `limit.rows` replace `RankedBuildLimit`, and `CompareBuilds`, `InsertRankedBuild`, and `FitFrontBuilds`'s limit are deleted. Spell today's rule out in `data/start_bike.toml`. Pins stay the same.
 3. **Figures: order and cutoff keys.** The full figure list with the both-direction room figures, the scalar-has-a-key test, cutoffs with SQL `NULL` semantics, and the outcome filter.
@@ -188,7 +193,7 @@ Each slice is one or more atomic commits, each passing `make pre-commit`.
 
 - no clause logic in `corePackages`;
 - the fixed clause order (filters before order before grouping and limits);
-- the height-out-of-range short-circuit;
+- one definition of HandGrip, shared by the engine and the oracle;
 - no slot special-cased in the clause model;
 - page rejections covering every key the forms can't produce.
 
@@ -203,7 +208,8 @@ The planning session settled each of these as a question. Each entry gives the c
 - **Outcome as a fixed first key (Q3).** Chosen over outcome as an ordinary order key. A movable outcome key lets a failed fit rank above a working one. It also needs a missing-value ordering rule, itself a hidden rule, for rows that lack a figure.
 - **Which figures are keys (Q4).** Every reported scalar, from a closed list. v2's list alone leaves reported figures such as wheelbase unsortable for no stated reason. A minimal list drops v2's handling keys. Keying by readout JSON path couples queries to readout layout.
 - **Grouping and per-frame limit (Q5).** `DISTINCT ON` plus a separate per-partition limit, rather than one partition with a count. The count form cannot express "each frame's best 2 different size-and-fork choices", which is a purchase question `/compare` answers today. What it can express instead ("each frameset's best 3 cockpits") is `/bike`'s job. v2's exact model (no per-frame limit) cannot express today's default `/compare`.
-- **Cutoffs on missing figures (Q6).** Dropped, as SQL drops a `NULL`, with funnel counts. Keeping the row would return rows with no stem for "stem ≤ 100 mm". Rejecting such cutoffs would forbid nearly every cockpit cutoff.
+- **Cutoffs on missing figures (Q6).** Dropped, as SQL drops a `NULL`, with funnel counts. Keeping the row would return height-out-of-range rows for "BRP angle miss ≤ 1°". Rejecting such cutoffs would forbid every cutoff on a figure some outcome lacks.
+- **Height-out-of-range rows.** Fully expanded with their cockpits, departing from v2, which emitted one row per frameset with no cockpit (`v2/crates/analysis/src/solve.rs:292-295`). A collapsed row is a second row shape whose empty cockpit means "every cockpit gives the same miss", not SQL's unknown, so part filters, cutoffs, grouping, and counts would each need a special case for it. The expanded table can express the collapsed view as a query, but not the other way round. Two costs are accepted. "Every cockpit where the height is reached, one row per frameset where it isn't" is no longer one query, because grouping applies to every row alike. Output with no grouping or limit is larger: 2,991,934 rows on the starting seatpost rather than 1,353,830. Runtime costs nothing against today, which already expands these rows.
 - **Part filters (Q7).** Include, exclude, and product-or-generic on every slot, with every slot a catalog list. First drafted for only the slots the current catalog varies. Rejected because it ties the query engine to today's catalog, so adding a second handlebar would need an engine change.
 - **Per-group limit partition (Q8).** Any list of slots, not frame only. A frame-only limit leaves one hard-wired slot. Dropping the limit (v2's model) loses a current `/compare` capability.
 - **`/bike`'s list (Q9).** Varies a chosen set of slots under the full clause pipeline. Adding only order, cutoffs, and a limit would keep `fork_options` as a one-slot special case and need an engine change to vary handlebars. Replacing the list with a filtered `/compare` link cannot handle the basis fork or typed-in measurements.
@@ -216,7 +222,7 @@ The planning session settled each of these as a question. Each entry gives the c
   - Each clause gets tests of its relational meaning on hand-built rows, including SQL `NULL` behavior, `DISTINCT ON` after sort, and partition limits.
   - Each new key gets a rejection test at its owning boundary (`internal/document` or `internal/query`) and a page rejection test asserting the named key, per [TESTING.md](TESTING.md).
 - **Pins:**
-  - A pin change other than slice 1's height-out-of-range readout stops the work for Matt's decision.
+  - Any pin change stops the work for Matt's decision.
   - Quantization to 1e-6 is the one known risk to otherwise preserved pins.
 - **Migration:**
   - Saved `/compare` URLs with `build.seatpost` or `limit.rows_per_frame`, and `/bike` URLs with `settings.fork_options`, stop decoding. The decoder names each retired key, as earlier phases did.
@@ -245,8 +251,8 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 - [ ] **Composition.** Is the pipeline's result fully defined for every combination of clauses, including grouping unset with a per-group limit set, a partition finer or coarser than the grouping, and a limit of 0? Does the doc or a test show the result of each, rather than leave it to the implementation?
 - [ ] **Total order.** Is the identity tie-break complete for every row shape the table can hold? That includes height-out-of-range rows, non-catalog parts from `/bike` (a basis fork with a typed-in axle-to-crown), and rows that differ only in a fitted value. Could two distinct rows ever compare equal?
 - [ ] **Quantization.** Rounding to 1e-6 makes ties stable, but two values a hair apart can still round into adjacent buckets. Is the claim "round-off never flips a near-tie" true as stated? Is quantization the right tool, or is exact comparison of deterministically computed values enough?
-- [ ] **Missing values everywhere.** The design defines missing figures under cutoffs. Is a missing value also defined everywhere else it can appear: as an order key (ruled out by outcome first, but is it proved?), as a grouping or partition column (a height-out-of-range row has no stem: is "no stem" one group, as SQL's `DISTINCT` treats `NULL`s), and in the funnel counts?
-- [ ] **No hidden preferences left.** Every fixed rule the engine keeps must be a physical fact or a stated clause, not a choice. Do the following pass: the order among the four outcomes, the slot order and per-slot order in the identity tie-break, the height-out-of-range short-circuit, and fitting (not enumerating) saddle insertion and rail offset? If fitting picks one insertion and offset among several that work, which one does it pick, and is that a preference?
+- [ ] **Missing values everywhere.** The design defines missing figures under cutoffs. Is a missing value also defined everywhere else it can appear: as an order key (ruled out by outcome first, but is it proved?), as a grouping or partition column (can any slot be missing on some row, and if so is "missing" one group, as SQL's `DISTINCT` treats `NULL`s), and in the funnel counts?
+- [ ] **No hidden preferences left.** Every fixed rule the engine keeps must be a physical fact or a stated clause, not a choice. Do the following pass: the order among the four outcomes, the slot order and per-slot order in the identity tie-break, and fitting (not enumerating) saddle insertion and rail offset? If fitting picks one insertion and offset among several that work, which one does it pick, and is that a preference?
 - [ ] **Row grain.** Is "one row per setup plus spacer stack" the right grain for the questions the tool answers? Would a coarser row (best spacer stack per stem) or a finer one (each insertion and offset) answer a real question that this one can't?
 
 ### Expressiveness and fitness for purpose
@@ -287,7 +293,7 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 ### Migration and rollout
 
 - [ ] **Retired keys.** Does every retired key (`build.seatpost`, `limit.rows_per_frame`, `settings.fork_options`) fail with an error that names it and its replacement?
-- [ ] **Behavior preserved where claimed.** Is every pin change, beyond slice 1's height-out-of-range readout, treated as a stop for Matt's decision?
+- [ ] **Behavior preserved where claimed.** Is every pin change treated as a stop for Matt's decision?
 - [ ] **Docs follow the code.** When each slice lands, do the settled contracts move into doc comments and the CLI field reference, leaving this document to describe only what has no code home?
 
 ## Open Questions

@@ -69,6 +69,8 @@ No engineering slice is selected.
 
 ### Deferred Follow-Ups
 
+- **Query engine:**
+  - Skipping work a query can't observe, such as height-out-of-range cockpits under an outcome filter that excludes them. Each figure would declare the slots, settings, and targets it depends on, and the engine would skip by those declarations. Once HandGrip comes from per-stem lines it saves at most about 0.11 s on the starting query, so it waits until a query needs it. [Review](query-clauses-review/pass-8-expand-proposal.md)
 - **`v2` engineering:**
   - Browser-edited scenarios, URL-encoded deltas from persisted scenarios, and in-app persistence (scenarios stay read-only `v2/data/scenarios/*.toml` files edited on disk).
   - Frame flip chips and fork travel spacers: keep distinct chip positions as separate frame entries (such as `otso-fenrir-stainless-rear`) until a second multi-chip frame enters the catalog.

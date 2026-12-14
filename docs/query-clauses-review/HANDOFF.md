@@ -53,4 +53,7 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
 ## Decisions Matt has made in this session
 
 - Rows are conceptual: the table and pipeline define the answer, and the engine is free provided it matches the oracle. The paragraph in the design records this.
-- No other Open Question in `synthesis.md` has been answered yet.
+- The short-circuit is removed (the second option above): every row has a full cockpit, and the design records the departure from v2. Pass 8 (`pass-8-expand-proposal.md`) reviewed this and measured it. This answers synthesis A1 and Open Question 1, and removes the odd case from Open Question 2.
+- HandGrip has one defining core function built on per-stem lines, shared by the engine and the oracle. It lands as slice 0, under today's `compare.Rank`, so slice 1's pipeline runs on one thread and deletes the worker pool. This answers Open Question 8.
+- Dependency-based skipping is a Deferred Follow-Up in DESIGN.md, not part of the design.
+- No other Open Question in `synthesis.md` has been answered yet. Open Question 4 (tied picks) is unchanged, and Open Question 3's output figures grow to 2,991,934 and 14,959,670 rows.
