@@ -206,8 +206,25 @@ func TestEnteredAdjustmentsSurviveSwitches(t *testing.T) {
 	}
 }
 
+// bikeRejections resolves the starting bike query with raw's dotted keys
+// replacing its values and, when it resolves, evaluates it, returning the
+// rejections of whichever step fails.
+func bikeRejections(t *testing.T, raw string) document.Errors {
+	t.Helper()
+	b, err := querytest.ResolveBike(mustParseQuery(t, raw))
+	if err == nil {
+		_, err = b.Evaluate(1)
+	}
+	errs, ok := errors.AsType[document.Errors](err)
+	if !ok {
+		t.Fatalf("bike query %q error = %v, want document.Errors", raw, err)
+	}
+	return errs
+}
+
 // TestBikeRejectionsNameTheirPath checks that each rejected field is named
-// by its dotted path.
+// by its dotted path, whether resolving the query rejects it or building the
+// bike does.
 func TestBikeRejectionsNameTheirPath(t *testing.T) {
 	for _, tc := range []struct {
 		name, raw, path, want string
@@ -246,9 +263,17 @@ func TestBikeRejectionsNameTheirPath(t *testing.T) {
 		{"sag out of range", "settings.sag_pct.sid_d1_110=120", "settings.sag_pct.sid_d1_110", "[0, 100]"},
 		{"missing sag", "build.fork=sid_d1_110&settings.sag_pct.sid_d1_110=", "settings.sag_pct.sid_d1_110", "needs a seated sag"},
 		{"map key with a dot", "settings.sag_pct.sid.d1=20", "settings.sag_pct.sid", "takes one value"},
+
+		// Rejected by the parts when the bike is built
+		{"lower cup with no stack", "build.lower_cup_mm=0", "build.lower_cup_mm", "must have positive stack"},
+		{"fork with no A2C", "build.fork_a2c_mm=0", "build.fork_a2c_mm", "must be finite and positive"},
+		{"fork A2C shorter than its travel", "build.fork=fox34_120-534x44&build.fork_a2c_mm=50&settings.sag_pct.fox34_120-534x44=50", "build.fork_a2c_mm", "full-compression A2C"},
+		{"negative spacers", "build.spacers_mm=-1", "build.spacers_mm", "stem spacers must be within"},
+		{"insertion below the post's range", "build.post_insert_mm=99.5", "build.post_insert_mm", "seatpost insertion must be within"},
+		{"insertion above the post's range", "build.post_insert_mm=290.5", "build.post_insert_mm", "seatpost insertion must be within"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			errs := bikeErrors(t, tc.raw)
+			errs := bikeRejections(t, tc.raw)
 			for _, fieldErr := range errs {
 				if fieldErr.Path == tc.path {
 					if !strings.Contains(fieldErr.Error(), tc.want) {

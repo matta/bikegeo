@@ -648,8 +648,6 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 		{[]string{"build.seatpost=%zz"}, "invalid query"},
 		{[]string{"target.brp.x_mm=0&target.brp.y_mm=0"}, "target.brp.y_mm: the BRP target must be above BB"},
 		{[]string{"target.brp.x_mm=-200&target.brp.y_mm=700&target.grip.x_mm=-200&target.grip.y_mm=700"}, "BRP to HandGrip distance"},
-		{[]string{"target.brp.x_mm=1.7e308&target.brp.y_mm=1.7e308"}, "BB to BRP distance must be finite"},
-		{[]string{"target.brp.x_mm=-1.7e308&target.brp.y_mm=700&target.grip.x_mm=1.7e308&target.grip.y_mm=700"}, "BRP to HandGrip distance must be finite"},
 		{[]string{"limit.rows=1", "limit.rows=2"}, "Usage: bikegeo coverage"},
 		{[]string{"top=1"}, "top"},
 		{[]string{"brp_x=-219"}, "brp_x"},

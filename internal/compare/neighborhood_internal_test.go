@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -74,6 +75,10 @@ func TestPolarCenterRejectsCollapsedDistance(t *testing.T) {
 	_, err = newPolarCenter(assembly.FitTarget{BRP: &brp, HandGrip: &grip}, n)
 	if err == nil || !strings.Contains(err.Error(), "BRP to HandGrip distance") {
 		t.Fatalf("newPolarCenter error = %v, want a collapsed hand distance", err)
+	}
+	// Callers report a rejected fit target as bad input by this field.
+	if input, ok := errors.AsType[*bounds.InputError](err); !ok || input.Field != bounds.InputFitTargetGrip {
+		t.Errorf("newPolarCenter error = %v, want a bounds.InputError for the HandGrip target", err)
 	}
 	near := bounds.UnsafeDynamicPoint(0, 8)
 	_, err = newPolarCenter(assembly.FitTarget{BRP: &near, HandGrip: &grip}, n)
