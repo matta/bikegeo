@@ -8,7 +8,6 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
-	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -92,7 +91,7 @@ const brpCoverageFit = "target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x
 func TestCoverageBRPRangeAgainstSaddleReach(t *testing.T) {
 	withTarget, withoutTarget := false, false
 	for _, fixture := range []struct{ post, fit string }{
-		{catalog.DefaultSeatpostID, "target.brp.x_mm=-180&target.brp.y_mm=699&target.grip.x_mm=481&target.grip.y_mm=726"},
+		{"redshift_shockstop_pro", "target.brp.x_mm=-180&target.brp.y_mm=699&target.grip.x_mm=481&target.grip.y_mm=726"},
 		{"setback_25", brpCoverageFit},
 	} {
 		req := brpCoverageRequest(t, fixture.fit+"&build.seatpost="+fixture.post)

@@ -56,7 +56,7 @@ Because the step is fixed to the post, its direction in a world depends on the f
    - Setting the rail heading is a clamping step: it records the clamped post-to-rail turn, which stays fixed in every load state.
    - Fit `InsertionMm` and `RailOffsetMm` to `BRP_target` (Q168), yielding the fitted `BRP_dynamic`.
 4. **Cockpit (Q172 coupling):**
-   - Compute `coupledHbTarget = BRP_dynamic + brpToHbOffset` (or `HB_target` when `brp=off` on `/bike`).
+   - Compute `coupledHbTarget = BRP_dynamic + brpToHbOffset` (or `HB_target` when a `/bike` query has no BRP target).
    - At `BarClamp`, hold the bar at `0°` roll in `DynamicWorld` (Q163), recording the clamped stem-to-bar turn, and fit and score the cockpit against `coupledHbTarget`.
 
 ### B. Static placement of a fitted build (`Build.Place(Static)`)

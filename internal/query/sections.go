@@ -158,16 +158,3 @@ func (l Limit) resolve(defaultRowsPerFrame, defaultRows int, errs *document.Erro
 	}
 	return resolveCap(limitRowsPerFramePath, l.RowsPerFrame, defaultRowsPerFrame), resolveCap(limitRowsPath, l.Rows, defaultRows)
 }
-
-// entrySettings returns the settings web entry links submit for the forks in
-// evaluated.
-func entrySettings(evaluated []catalog.ForkOption) Settings {
-	sags := make(map[string]float64, len(evaluated))
-	for _, fork := range evaluated {
-		sags[fork.ID()] = entrySagPct(fork.Fork.Travel)
-	}
-	return Settings{
-		GripOval: GripOvalSetting{SemiMinorMm: 10, SemiMajorMm: 20, MajorAxisHeadingDeg: 60},
-		SagPct:   sags,
-	}
-}

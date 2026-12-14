@@ -5,7 +5,6 @@ package web
 import (
 	"bytes"
 	"embed"
-	"errors"
 	"fmt"
 	"html/template"
 	"math"
@@ -54,7 +53,7 @@ func newHandler(compareFrames func() []compare.Frame) http.Handler {
 		// A bare root is an entry link, so it opens a fully specified query.
 		raw := r.URL.RawQuery
 		if raw == "" {
-			raw = document.Flatten(query.CompareEntry()).Encode()
+			raw = document.Flatten(query.StartCompare()).Encode()
 		}
 		target := url.URL{Path: "/compare", RawQuery: raw}
 		http.Redirect(w, r, target.String(), http.StatusPermanentRedirect)
@@ -84,7 +83,7 @@ type bikeView struct {
 	PageTitle            string
 	HasBuild             bool
 	ErrorMessage         string
-	InvalidField         string
+	Invalid              map[string]bool // the dotted paths of the rejected fields
 	Form                 bikeFormValues
 	DefaultsURL          string
 	BasisForkURL         string
@@ -113,12 +112,12 @@ type bikeView struct {
 	OtherForkOptions     []selectOption
 	BasisForkOptions     []selectOption
 	PostSelectOptions    []selectOption
+	StemOptions          []selectOption
 	ForkOptionModes      []selectOption
 	PostSetbackMm        float64
 	PostClampLengthMm    float64
 	CupLabel             string
-	ForkA2cReadOnly      bool
-	CupReadOnly          bool
+	IsBasisFork          bool
 	BasisForkNote        string
 	BasisFork            parts.BasisFork
 	BasisLowerCupMm      float64
@@ -155,12 +154,9 @@ type bikeView struct {
 	Landmarks            []svgLandmark
 	FitTargets           []svgFitTarget
 	Fitting              *bikeFittingView // nil unless a fit target is set
+	HasRearBounds        bool
 	MinRailOffsetMm      float64
 	MaxRailOffsetMm      float64
-	ExampleBrpX          string
-	ExampleBrpY          string
-	ExampleGripX         string
-	ExampleGripY         string
 	MaxSpacersMm         float64
 	CompareURL           string // entry links for the site navigation
 	BikeURL              string
@@ -336,47 +332,6 @@ func isFiniteFloat(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
-func bikeInputField(err error) string {
-	var inputErr *bounds.InputError
-	if !errors.As(err, &inputErr) {
-		return ""
-	}
-	switch inputErr.Field {
-	case bounds.InputForkA2c:
-		return "fork_a2c"
-	case bounds.InputForkSag:
-		return query.SagKey
-	case bounds.InputLowerCup:
-		return "cup"
-	case bounds.InputFitTargetGrip:
-		return "grip_x"
-	case bounds.InputStemSpacers:
-		return "spacers"
-	case bounds.InputStemLength:
-		return "stem_length"
-	case bounds.InputStemAngle:
-		return "stem_angle"
-	case bounds.InputSeatpostInsertion:
-		return "post_insert"
-	case bounds.InputSeatpostSetback:
-		return "post"
-	case bounds.InputSaddleRailOffset:
-		return "rail_offset"
-	case bounds.InputSaddleRailPitch:
-		return "rail_pitch"
-	case bounds.InputFitTargetBRP:
-		return "brp_x"
-	case bounds.InputGripOvalMinor:
-		return "grip_oval_minor"
-	case bounds.InputGripOvalMajor:
-		return "grip_oval_major"
-	case bounds.InputGripOvalHeading:
-		return "grip_oval_heading"
-	default:
-		return ""
-	}
-}
-
 func lowerCupLabel(std parts.LowerCupStandard) string {
 	switch std {
 	case parts.LowerCupEC34, parts.LowerCupEC44:
@@ -447,19 +402,20 @@ func saddleRailWarning(rail bounds.BoundStatus) string {
 	return "Check saddle rail slide · " + strings.Join(margins, ", ")
 }
 
-// buildBikeView renders the placed bike for the parsed query.
+// buildBikeView renders the placed bike for the page's query. q is the
+// request's own query, for the form's reset links.
 func buildBikeView(
-	parsed query.Bike,
+	q url.Values,
+	page BikePage,
+	parsed query.ResolvedBike,
 	res query.BikeResult,
 	basis assembly.FramesetPlacement,
 ) bikeView {
 	bike := res.Placement
-	diagram := buildBikeDiagram(parsed, res)
+	diagram := buildBikeDiagram(page, parsed, res)
 	placed := bike.Frameset
 
-	v := controlsView(parsed, formFromBike(parsed), selectedIDs{
-		Frame: parsed.Frame.ID, Size: parsed.Size.Name, Fork: parsed.ForkID, Post: parsed.Post.ID,
-	}, "", "")
+	v := controlsView(q, page, parsed, nil)
 	v.PageTitle = v.BikeName + " — bikegeo"
 	v.HasBuild = true
 	v.AssumedInputs = res.AssumedInputs
@@ -468,11 +424,6 @@ func buildBikeView(
 	}
 	v.PostInsertionWarning = postInsertionWarning(bike.Bounds.SeatpostInsertion)
 	v.SaddleRailWarning = saddleRailWarning(bike.Bounds.SaddleRailOffset)
-	v.DefaultsURL = query.DefaultBike().WithView(string(diagram.View)).URL()
-	v.BasisForkURL = parsed.WithView(string(diagram.View)).WithBasisFork().URL()
-	if parsed.BrpTarget != nil || parsed.GripTarget != nil {
-		v.ClearTargetsURL = parsed.WithoutTargets().URL()
-	}
 	v.View = diagram.View
 	v.ViewLinks = diagram.ViewLinks
 	v.DrawScale = diagram.DrawScale

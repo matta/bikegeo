@@ -88,9 +88,6 @@ func frameProblems(f catalog.Frame) []string {
 		}
 		sizes[s.Name] = true
 	}
-	if !sizes[f.DefaultSize] {
-		problems = append(problems, fmt.Sprintf("default size %q is not among the sizes", f.DefaultSize))
-	}
 	if len(f.Forks) == 0 {
 		problems = append(problems, "no forks")
 	}
@@ -186,7 +183,6 @@ func TestFrameProblemsCatchMistakes(t *testing.T) {
 		want   string
 	}{
 		{"duplicate size", func(f *catalog.Frame) { f.Sizes = append(f.Sizes, f.Sizes[3]) }, "duplicate size"},
-		{"unknown default size", func(f *catalog.Frame) { f.DefaultSize = "XXL" }, "default size"},
 		{"no forks", func(f *catalog.Frame) { f.Forks = nil }, "no forks"},
 		{"duplicate fork", func(f *catalog.Frame) { f.Forks[1] = f.Forks[0] }, "duplicate fork"},
 		{"max chainstay below a size", func(f *catalog.Frame) { f.MaxChainstayMm = 430 }, "max chainstay"},
@@ -489,16 +485,6 @@ func TestInstalledFrameUsesMaxChainstay(t *testing.T) {
 		if got != want {
 			t.Errorf("%s/%s installed dims differ from the chart beyond ChainstayMm: %+v vs %+v", tc.frame, tc.size, got, want)
 		}
-	}
-}
-
-func TestDefaultFrameID(t *testing.T) {
-	f, ok := catalog.FrameByID(catalog.DefaultFrameID)
-	if !ok {
-		t.Fatalf("FrameByID(DefaultFrameID) not found")
-	}
-	if f.ID != "otso-fenrir-stainless" || f.DefaultSize != "L" {
-		t.Errorf("default frame = %q size %q, want otso-fenrir-stainless L", f.ID, f.DefaultSize)
 	}
 }
 

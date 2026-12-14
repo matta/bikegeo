@@ -968,11 +968,7 @@
           <a class="btn-secondary" href="{{.DefaultsURL}}" data-preset="error-reset">Reset Defaults</a>
         </div>
         {{end}}
-        <input type="hidden" name="prev_frame" value="{{.Form.PrevFrame}}">
-        <input type="hidden" name="prev_size" value="{{.Form.PrevSize}}">
-        <input type="hidden" name="prev_fork" value="{{.Form.PrevFork}}">
-        <input type="hidden" name="prev_post" value="{{.Form.PrevPost}}">
-        <input type="hidden" name="view" value="{{.Form.View}}">
+        {{with .Form.Diagram}}<input type="hidden" name="view.diagram" value="{{.}}">{{end}}
 
         <fieldset class="scope-bar">
           <legend class="visually-hidden">Frameset: Frame, Size, Fork &amp; Headset</legend>
@@ -981,46 +977,59 @@
             <div class="frameset-fields">
               <div class="field">
                 <label for="ctrl-frame">Frame</label>
-                <select id="ctrl-frame" name="frame"{{if and $.ErrorMessage (eq $.InvalidField "frame")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <select id="ctrl-frame" name="frame" required{{if index $.Invalid "frame"}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                   {{range .FrameOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                 </select>
               </div>
               <div class="field">
                 <label for="ctrl-size">Size</label>
-                <select id="ctrl-size" name="size"{{if and $.ErrorMessage (eq $.InvalidField "size")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <select id="ctrl-size" name="size" required{{if index $.Invalid "size"}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                   {{range .SizeOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                 </select>
               </div>
               <div class="field">
                 <label for="ctrl-fork">Fork</label>
-                <select id="ctrl-fork" name="fork"{{if and $.ErrorMessage (eq $.InvalidField "fork")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <select id="ctrl-fork" name="build.fork" required{{if index $.Invalid "build.fork"}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                   {{range .ForkLeading}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+                  {{if .ListedForkOptions}}
                   <optgroup label="Listed Forks">
                     {{range .ListedForkOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                   </optgroup>
+                  {{end}}
                   {{if .OtherForkOptions}}
                   <optgroup label="Other Compatible Forks">
                     {{range .OtherForkOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                   </optgroup>
                   {{end}}
+                  {{if .BasisForkOptions}}
                   <optgroup label="Chart Basis Fork">
                     {{range .BasisForkOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                   </optgroup>
+                  {{end}}
                 </select>
               </div>
               <div class="field">
                 <label for="ctrl-fork-a2c">Fork Static A2C (mm)</label>
-                <input id="ctrl-fork-a2c" type="number" name="fork_a2c" step="0.5" min="1" value="{{.Form.ForkA2c}}"{{if .ForkA2cReadOnly}} readonly{{end}}{{if and $.ErrorMessage (eq $.InvalidField "fork_a2c")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                {{if .IsBasisFork}}
+                <input id="ctrl-fork-a2c" type="text" value="{{if .Form.ForkA2c.Invalid}}{{.Form.ForkA2c.Value}}{{else}}{{printf "%g" .BasisFork.BasisA2cMm}}{{end}}" readonly{{if .Form.ForkA2c.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                {{else}}
+                <input id="ctrl-fork-a2c" type="number" name="{{.Form.ForkA2c.Name}}" step="0.5" min="1" value="{{.Form.ForkA2c.Value}}" placeholder="{{.Form.ForkA2c.Placeholder}}"{{if .Form.ForkA2c.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                {{with .Form.ForkA2c.ResetURL}}<a class="field-reset" href="{{.}}" data-reset="build.fork_a2c_mm">Reset</a>{{end}}
+                {{end}}
               </div>
               <div class="field">
                 <label for="ctrl-cup">{{.CupLabel}}</label>
-                <input id="ctrl-cup" type="number" name="cup" step="0.5" min="0" value="{{.Form.Cup}}"{{if .CupReadOnly}} readonly{{end}}{{if and $.ErrorMessage (eq $.InvalidField "cup")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                {{if .IsBasisFork}}
+                <input id="ctrl-cup" type="text" value="{{if .Form.Cup.Invalid}}{{.Form.Cup.Value}}{{else}}{{printf "%g" .BasisLowerCupMm}}{{end}}" readonly{{if .Form.Cup.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                {{else}}
+                <input id="ctrl-cup" type="number" name="{{.Form.Cup.Name}}" step="0.5" min="0" value="{{.Form.Cup.Value}}" placeholder="{{.Form.Cup.Placeholder}}"{{if .Form.Cup.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                {{with .Form.Cup.ResetURL}}<a class="field-reset" href="{{.}}" data-reset="build.lower_cup_mm">Reset</a>{{end}}
+                {{end}}
               </div>
               {{range $i, $sag := .Form.SagInputs}}
               <div class="field">
                 <label for="ctrl-sag-{{$i}}">Sag %: {{$sag.Label}}</label>
-                <input id="ctrl-sag-{{$i}}" type="text" name="{{$sag.Name}}" value="{{$sag.Value}}" required{{if $sag.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                <input type="hidden" name="prev_sag_fork" value="{{$sag.ForkID}}">
+                <input id="ctrl-sag-{{$i}}" type="text" name="{{$sag.Name}}" value="{{$sag.Value}}"{{if $sag.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
               {{end}}
             </div>
@@ -1033,30 +1042,35 @@
             <div class="group-stack">
               <div class="field">
                 <label for="ctrl-post">Seatpost</label>
-                <select id="ctrl-post" name="post"{{if and $.ErrorMessage (eq $.InvalidField "post")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <select id="ctrl-post" name="build.seatpost" required{{if index $.Invalid "build.seatpost"}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                   {{range .PostSelectOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                 </select>
               </div>
               <div class="field-grid-2">
                 <div class="field">
                   <label for="ctrl-post-insert">Insertion (mm)</label>
-                  <input id="ctrl-post-insert" type="number" name="post_insert" step="any" min="{{.MinPostInsertionMm}}" max="{{.MaxPostInsertionMm}}" value="{{.Form.PostInsert}}"{{if and $.ErrorMessage (eq $.InvalidField "post_insert")}} aria-invalid="true" aria-describedby="form-error"{{else if .PostInsertionWarning}} aria-describedby="post-insertion-warning"{{end}}>
+                  <input id="ctrl-post-insert" type="number" name="{{.Form.PostInsert.Name}}" step="any"{{if .HasRearBounds}} min="{{.MinPostInsertionMm}}" max="{{.MaxPostInsertionMm}}"{{end}} value="{{.Form.PostInsert.Value}}" placeholder="{{.Form.PostInsert.Placeholder}}"{{if .Form.PostInsert.Invalid}} aria-invalid="true" aria-describedby="form-error"{{else if .PostInsertionWarning}} aria-describedby="post-insertion-warning"{{end}}>
+                  {{with .Form.PostInsert.ResetURL}}<a class="field-reset" href="{{.}}" data-reset="build.post_insert_mm">Reset</a>{{end}}
                   {{if .PostInsertionWarning}}<span class="field-hint" id="post-insertion-warning" data-note="post-insertion-warning">{{.PostInsertionWarning}}</span>{{end}}
                 </div>
                 <div class="field">
                   <label for="ctrl-rail-offset">Rail Offset (mm)</label>
-                  <input id="ctrl-rail-offset" type="number" name="rail_offset" step="0.5" min="{{.MinRailOffsetMm}}" max="{{.MaxRailOffsetMm}}" value="{{.Form.RailOffset}}"{{if and $.ErrorMessage (eq $.InvalidField "rail_offset")}} aria-invalid="true" aria-describedby="form-error"{{else if .SaddleRailWarning}} aria-describedby="saddle-rail-warning"{{end}}>
+                  <input id="ctrl-rail-offset" type="number" name="{{.Form.RailOffset.Name}}" step="0.5"{{if .HasRearBounds}} min="{{.MinRailOffsetMm}}" max="{{.MaxRailOffsetMm}}"{{end}} value="{{.Form.RailOffset.Value}}" placeholder="{{.Form.RailOffset.Placeholder}}"{{if .Form.RailOffset.Invalid}} aria-invalid="true" aria-describedby="form-error"{{else if .SaddleRailWarning}} aria-describedby="saddle-rail-warning"{{end}}>
+                  {{with .Form.RailOffset.ResetURL}}<a class="field-reset" href="{{.}}" data-reset="build.rail_offset_mm">Reset</a>{{end}}
                   {{if .SaddleRailWarning}}<span class="field-hint" id="saddle-rail-warning" data-note="saddle-rail-warning">{{.SaddleRailWarning}}</span>{{end}}
                 </div>
               </div>
               <div class="field-grid-2">
                 <div class="field">
                   <label for="ctrl-rail-pitch">Submitted Rail Pitch (°)</label>
-                  <input id="ctrl-rail-pitch" type="number" name="rail_pitch" step="0.5" value="{{.Form.RailPitch}}"{{if and $.ErrorMessage (eq $.InvalidField "rail_pitch")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-rail-pitch" type="number" name="{{.Form.RailPitch.Name}}" step="0.5" value="{{.Form.RailPitch.Value}}" placeholder="{{.Form.RailPitch.Placeholder}}"{{if .Form.RailPitch.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  {{with .Form.RailPitch.ResetURL}}<a class="field-reset" href="{{.}}" data-reset="build.rail_pitch_deg">Reset</a>{{end}}
                 </div>
+                {{if .HasRearBounds}}
                 <div class="field">
                   <span class="field-hint">Insertion range: {{printf "%.0f" .MinPostInsertionMm}}–{{printf "%.0f" .MaxPostInsertionMm}} mm; rails ±{{printf "%.0f" .MaxRailOffsetMm}} mm.</span>
                 </div>
+                {{end}}
               </div>
             </div>
           </fieldset>
@@ -1067,19 +1081,13 @@
               <div class="field-grid-2">
                 <div class="field">
                   <label for="ctrl-spacers">Spacers (mm)</label>
-                  <input id="ctrl-spacers" type="number" name="spacers" step="0.5" min="0" max="{{.MaxSpacersMm}}" value="{{.Form.Spacers}}"{{if and $.ErrorMessage (eq $.InvalidField "spacers")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-spacers" type="number" name="{{.Form.Spacers.Name}}" step="0.5" min="0" max="{{.MaxSpacersMm}}" value="{{.Form.Spacers.Value}}" required{{if .Form.Spacers.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 <div class="field">
-                  <label for="ctrl-stem-length">Stem Length (mm)</label>
-                  <input id="ctrl-stem-length" type="number" name="stem_length"{{if .Form.StemID}} disabled{{end}} step="1" min="1" value="{{.Form.StemLength}}"{{if and $.ErrorMessage (eq $.InvalidField "stem_length")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                </div>
-                <div class="field">
-                  <label for="ctrl-stem-angle">Stem Angle (°)</label>
-                  <input id="ctrl-stem-angle" type="number" name="stem_angle"{{if .Form.StemID}} disabled{{end}} step="0.5" value="{{.Form.StemAngle}}"{{if and $.ErrorMessage (eq $.InvalidField "stem_angle")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                  {{if .Form.StemID}}
-                  <input type="hidden" name="stem" value="{{.Form.StemID}}">
-                  <a href="{{.Form.ManualStemURL}}">Edit stem dimensions</a>
-                  {{end}}
+                  <label for="ctrl-stem">Stem</label>
+                  <select id="ctrl-stem" name="build.stem" required{{if index $.Invalid "build.stem"}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                    {{range .StemOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+                  </select>
                 </div>
               </div>
             </div>
@@ -1091,36 +1099,36 @@
               <div class="field-grid-2">
                 <div class="field">
                   <label for="ctrl-brp-x">BRP X</label>
-                  <input id="ctrl-brp-x" type="number" name="brp_x" step="any" value="{{.Form.BrpX}}"{{if and $.ErrorMessage (eq $.InvalidField "brp_x")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-brp-x" type="number" name="{{.Form.BrpX.Name}}" step="any" value="{{.Form.BrpX.Value}}"{{if .Form.BrpX.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 <div class="field">
                   <label for="ctrl-brp-y">BRP Y</label>
-                  <input id="ctrl-brp-y" type="number" name="brp_y" step="any" value="{{.Form.BrpY}}"{{if and $.ErrorMessage (eq $.InvalidField "brp_y")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-brp-y" type="number" name="{{.Form.BrpY.Name}}" step="any" value="{{.Form.BrpY.Value}}"{{if .Form.BrpY.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 <div class="field">
                   <label for="ctrl-grip-x">HandGrip X</label>
-                  <input id="ctrl-grip-x" type="number" name="grip_x" step="any" value="{{.Form.GripX}}"{{if and $.ErrorMessage (eq $.InvalidField "grip_x")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-grip-x" type="number" name="{{.Form.GripX.Name}}" step="any" value="{{.Form.GripX.Value}}"{{if .Form.GripX.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 <div class="field">
                   <label for="ctrl-grip-y">HandGrip Y</label>
-                  <input id="ctrl-grip-y" type="number" name="grip_y" step="any" value="{{.Form.GripY}}"{{if and $.ErrorMessage (eq $.InvalidField "grip_y")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-grip-y" type="number" name="{{.Form.GripY.Name}}" step="any" value="{{.Form.GripY.Value}}"{{if .Form.GripY.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 <div class="field">
                   <label for="ctrl-grip-oval-minor">Grip Oval Semi-Minor (mm)</label>
-                  <input id="ctrl-grip-oval-minor" type="number" name="grip_oval_minor" step="any" value="{{.Form.GripOvalMinor}}" required{{if and $.ErrorMessage (eq $.InvalidField "grip_oval_minor")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-grip-oval-minor" type="number" name="{{.Form.GripOvalMinor.Name}}" step="any" value="{{.Form.GripOvalMinor.Value}}" required{{if .Form.GripOvalMinor.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 <div class="field">
                   <label for="ctrl-grip-oval-major">Grip Oval Semi-Major (mm)</label>
-                  <input id="ctrl-grip-oval-major" type="number" name="grip_oval_major" step="any" value="{{.Form.GripOvalMajor}}" required{{if and $.ErrorMessage (eq $.InvalidField "grip_oval_major")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-grip-oval-major" type="number" name="{{.Form.GripOvalMajor.Name}}" step="any" value="{{.Form.GripOvalMajor.Value}}" required{{if .Form.GripOvalMajor.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 <div class="field">
                   <label for="ctrl-grip-oval-heading">Grip Oval Heading (°)</label>
-                  <input id="ctrl-grip-oval-heading" type="number" name="grip_oval_heading" step="any" value="{{.Form.GripOvalHeading}}" required{{if and $.ErrorMessage (eq $.InvalidField "grip_oval_heading")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <input id="ctrl-grip-oval-heading" type="number" name="{{.Form.GripOvalHeading.Name}}" step="any" value="{{.Form.GripOvalHeading.Value}}" required{{if .Form.GripOvalHeading.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
               </div>
               <div class="field">
                 <label for="ctrl-fork-options">Fork options</label>
-                <select id="ctrl-fork-options" name="fork_options"{{if and $.ErrorMessage (eq $.InvalidField "fork_options")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <select id="ctrl-fork-options" name="settings.fork_options" required{{if index $.Invalid "settings.fork_options"}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                   {{range .ForkOptionModes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                 </select>
               </div>
@@ -1133,7 +1141,7 @@
             <button id="ctrl-submit" class="btn-primary" type="submit">Update Build</button>
             <a id="preset-defaults" class="btn-secondary" href="{{.DefaultsURL}}" data-preset="defaults">Reset Defaults</a>
             {{if .ClearTargetsURL}}<a id="preset-clear-targets" class="btn-secondary" href="{{.ClearTargetsURL}}" data-preset="clear-targets">Clear Targets</a>{{end}}
-            <a id="preset-basis-fork" class="btn-secondary" href="{{.BasisForkURL}}" data-preset="basis-fork">Chart Basis Fork ({{printf "%.0f" .BasisLowerCupMm}} mm cup)</a>
+            {{if .BasisForkOptions}}<a id="preset-basis-fork" class="btn-secondary" href="{{.BasisForkURL}}" data-preset="basis-fork">Chart Basis Fork ({{printf "%.0f" .BasisLowerCupMm}} mm cup)</a>{{end}}
           </div>
           {{if .HasBuild}}
           <div class="telemetry-strip" aria-label="Build status">
@@ -1150,8 +1158,8 @@
             {{range .BasisAssumedInputs}}<li data-assumed-input="{{.Field}}" title="{{.Source}}">Chart basis for ΔPitch. {{.Note}}</li>{{end}}
             {{if .BasisForkNote}}<li data-note="basis-fork">{{.BasisForkNote}}</li>{{end}}
             {{if .SlidingDropoutsNote}}<li data-note="sliding-dropouts">{{.SlidingDropoutsNote}}</li>{{end}}
-            <li data-note="post-setback">Seatpost setback <span class="mono" data-metric="post-setback">{{printf "%.1f mm" .PostSetbackMm}}</span> · insertion {{printf "%.0f" .MinPostInsertionMm}}–{{printf "%.0f" .MaxPostInsertionMm}} mm (frame and post) · length {{printf "%.0f" .PostTotalLengthMm}} mm · clamp {{printf "%.0f" .PostClampLengthMm}} mm. The post sets its setback.</li>
-            <li data-note="targets-help">Fit targets use world coordinates in mm (BB at origin, +X forward, +Y up). Enter both X and Y, or clear both boxes to disable. Defaults: BRP ({{.ExampleBrpX}}, {{.ExampleBrpY}}), HandGrip ({{.ExampleGripX}}, {{.ExampleGripY}}).</li>
+            {{if .HasRearBounds}}<li data-note="post-setback">Seatpost setback <span class="mono" data-metric="post-setback">{{printf "%.1f mm" .PostSetbackMm}}</span> · insertion {{printf "%.0f" .MinPostInsertionMm}}–{{printf "%.0f" .MaxPostInsertionMm}} mm (frame and post) · length {{printf "%.0f" .PostTotalLengthMm}} mm · clamp {{printf "%.0f" .PostClampLengthMm}} mm. The post sets its setback.</li>{{end}}
+            <li data-note="targets-help">Fit targets use world coordinates in mm (BB at origin, +X forward, +Y up). Enter both X and Y, or clear both boxes to drop a target. An empty build field takes the value shown in grey, which follows the parts you choose; Reset empties a field you entered.</li>
           </ul>
         </details>
       </form>

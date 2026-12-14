@@ -93,10 +93,12 @@ seatpost = "..."
   - A size is a rider's choice, not a property of a frame, so the catalog's `default_size` was a modeling error and goes. The first compatible fork was only catalog file order.
   - The starting queries supply every part choice.
 - Only `Bike.Resolve()` reads a `/bike` build field's absence. Only fields whose default follows from the other choices may be unset:
+  - the fork's static A2C, which is the chosen fork variant's;
   - the lower cup stack, which is the cup the chosen fork installs with;
   - post insertion, at the midpoint of the frame and post limits;
   - rail offset, at 0;
   - rail pitch, level, until phase 5 replaces it with saddle-top pitch.
+- The stem is a catalog stem ID, chosen from a `<select>`. Manual stem dimensions are not a query field.
 - Every `<select>` is a required field, so none needs an empty "unset" option.
 - Fit targets have no default: an absent target means no target. `brp=off` and `grip=off` go, and the starting queries carry the targets explicitly. A default target in code would be a hidden preference, and with `Optional` an absent target couldn't be told apart from one switched off.
 - Settings stay required. A missing one is an error naming its path.
@@ -109,6 +111,7 @@ seatpost = "..."
   - After a frame switch, the size and fork are kept when the new frame has a size of that name or offers that fork. A size name means only what the new frame's chart says.
   - Otherwise the field is rejected. The error page lists the new frame's sizes or forks with none selected, and shows no result until you choose.
   - A newly chosen suspension fork needs its sag, so the error page shows an empty sag input naming that fork.
+- On `/bike`, a sag for a suspension fork the query doesn't evaluate is an unused setting, not an error. A switch away from a suspension fork leaves its sag in the URL and still renders a result.
 
 **Codec (`internal/document`):**
 

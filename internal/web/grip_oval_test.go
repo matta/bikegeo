@@ -12,23 +12,11 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 
-	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
-var gripOvalQueryKeys = []string{"grip_oval_minor", "grip_oval_major", "grip_oval_heading"}
-
-// compareGripOvalPaths are the grip oval's dotted paths in a compare query,
-// in gripOvalQueryKeys order.
-var compareGripOvalPaths = []string{"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg"}
-
-// gripOvalKeysFor returns the grip oval keys of a page or link on route.
-func gripOvalKeysFor(route string) []string {
-	if route == "/compare" {
-		return compareGripOvalPaths
-	}
-	return gripOvalQueryKeys
-}
+// gripOvalPaths are the grip oval's dotted paths in a bike or compare query.
+var gripOvalPaths = []string{"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg"}
 
 // servePage serves path exactly as written, adding no setting.
 func servePage(t *testing.T, path string) (int, *goquery.Document) {
@@ -45,13 +33,12 @@ func servePage(t *testing.T, path string) (int, *goquery.Document) {
 
 func TestMissingGripOvalIsAnErrorPageThatRecovers(t *testing.T) {
 	for _, route := range []string{"/bike", "/compare"} {
-		for _, key := range gripOvalKeysFor(route) {
-			q := query.EntryValues()
-			want := key + " is required"
+		for _, key := range gripOvalPaths {
+			q := querytest.BikeValues(nil)
 			if route == "/compare" {
 				q = querytest.CompareValues(nil)
-				want = key + ": required"
 			}
+			want := key + ": required"
 			q.Del(key)
 			path := route + "?" + q.Encode()
 			status, doc := servePage(t, path)
@@ -65,9 +52,9 @@ func TestMissingGripOvalIsAnErrorPageThatRecovers(t *testing.T) {
 			if got, _ := input.Attr("aria-invalid"); got != "true" {
 				t.Errorf("GET %s: %s aria-invalid = %q, want true", path, key, got)
 			}
-			// The absent value is offered back, so submitting completes the query.
-			if got, _ := input.Attr("value"); got == "" {
-				t.Errorf("GET %s: %s is not prefilled", path, key)
+			// A missing required value is not filled in for the rider.
+			if got, _ := input.Attr("value"); route == "/bike" && got != "" {
+				t.Errorf("GET %s: %s is prefilled with %q, want empty", path, key, got)
 			}
 		}
 	}
@@ -78,23 +65,20 @@ func TestMissingGripOvalIsAnErrorPageThatRecovers(t *testing.T) {
 func TestPagesCarryGripOvalOnLinksAndForms(t *testing.T) {
 	custom := []string{"5", "8.5", "30"}
 	entryOval := []string{"10", "20", "60"}
-	bikeCustom := url.Values{}
-	compareCustom := url.Values{}
+	customOval := url.Values{}
 	for i, value := range custom {
-		bikeCustom.Set(gripOvalQueryKeys[i], value)
-		compareCustom.Set(compareGripOvalPaths[i], value)
+		customOval.Set(gripOvalPaths[i], value)
 	}
 	for _, path := range []string{
-		"/bike?" + bikeCustom.Encode(),
-		"/bike?view=stem&" + bikeCustom.Encode(),
-		"/compare?" + querytest.CompareValues(compareCustom).Encode(),
+		"/bike?" + querytest.BikeValues(customOval).Encode(),
+		"/bike?view.diagram=stem&" + querytest.BikeValues(customOval).Encode(),
+		"/compare?" + querytest.CompareValues(customOval).Encode(),
 	} {
 		status, doc := servePage(t, path)
 		if status != http.StatusOK {
 			t.Fatalf("GET %s status = %d, want 200", path, status)
 		}
-		route, _, _ := strings.Cut(path, "?")
-		for i, key := range gripOvalKeysFor(route) {
+		for i, key := range gripOvalPaths {
 			got, _ := doc.Find(`form.controls input[name="` + key + `"]`).Attr("value")
 			if strings.TrimSuffix(got, ".0") != custom[i] {
 				t.Errorf("GET %s: form %s = %q, want %s", path, key, got, custom[i])
@@ -118,7 +102,7 @@ func TestPagesCarryGripOvalOnLinksAndForms(t *testing.T) {
 			if a.Closest("nav.site-nav").Length() > 0 || id == "preset-defaults" || preset == "error-reset" {
 				want = entryOval
 			}
-			for i, key := range gripOvalKeysFor(u.Path) {
+			for i, key := range gripOvalPaths {
 				if got := u.Query().Get(key); got != want[i] {
 					t.Errorf("GET %s: link %q has %s=%q, want %q", path, href, key, got, want[i])
 				}

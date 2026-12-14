@@ -31,7 +31,7 @@ func BenchmarkBikePage(b *testing.B) {
 		target string
 	}{
 		{"default", "/bike"},
-		{"all_forks_and_bars", "/bike?bar_options=all&fork_options=all"},
+		{"all_forks_and_bars", "/bike?bar_options=all&settings.fork_options=all"},
 	}
 	for _, c := range cases {
 		b.Run(c.name, func(b *testing.B) {

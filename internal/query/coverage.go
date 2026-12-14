@@ -8,7 +8,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"slices"
 
 	"github.com/matta/bikegeo/internal/assembly"
@@ -423,22 +422,24 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 	target := c.Request.Scenarios[0]
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
 	brp := CoverageTarget{BRPHeightMm: bb.DistanceTo(*target.BRP), BRPAngleDeg: bb.AngleTo(*target.BRP).Deg()}
-	values := url.Values{}
-	values.Set("post", c.Post.ID)
-	values.Set("brp_x", FormatFloat(target.BRP.X()))
-	values.Set("brp_y", FormatFloat(target.BRP.Y()))
-	values.Set("grip_x", FormatFloat(target.HandGrip.X()))
-	values.Set("grip_y", FormatFloat(target.HandGrip.Y()))
-	SetGripOval(values, c.Request.Cockpit.GripOval)
-	values.Set("fork_options", ForkOptionsSelected)
+	// The bike query takes the starting query's stem and spacers: coverage
+	// fixes no cockpit, and /bike ranks cockpit builds whatever they are.
+	start := StartBike().Build
+	bikeQuery := Bike{
+		Build: BikeSetup{SpacersMm: start.SpacersMm, Stem: start.Stem, Seatpost: c.Post.ID},
+		Target: BikeTarget{
+			BRP:  document.Some(c.Query.Target.BRP),
+			Grip: document.Some(c.Query.Target.Grip),
+		},
+		Settings: BikeSettings{GripOval: c.Query.Settings.GripOval, ForkOptions: ForkOptionsSelected},
+	}
 
 	build := func(row compare.CoverageRow) CoverageBuild {
-		values.Set("frame", row.FrameID)
-		values.Set("size", row.Size)
-		values.Set("fork", row.ForkID)
-		values.Del(SagKey)
+		q := bikeQuery
+		q.Frame, q.Size, q.Build.Fork = row.FrameID, row.Size, row.ForkID
+		q.Settings.SagPct = map[string]float64{}
 		if !row.Rigid {
-			values.Set(SagKey, SagValue(row.ForkID, row.SagPct))
+			q.Settings.SagPct[row.ForkID] = row.SagPct
 		}
 		var fitRange *CoverageFitRange
 		if c.scenarios == coverageScenariosUncertainty {
@@ -466,7 +467,7 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 			BRPReach:  coverageBRPReach(row.BRPReach),
 			Landmarks: coverageLandmarks(row.BRPReach.InRange, row.Landmarks),
 			FitCount:  row.ScenarioPassed[0],
-			BikeQuery: values.Encode(),
+			BikeQuery: document.Flatten(q).Encode(),
 		}
 	}
 

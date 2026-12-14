@@ -46,8 +46,8 @@ func mustParseCoverage(t *testing.T, raw string) query.ResolvedCoverage {
 func TestParseCoverageDefaults(t *testing.T) {
 	parsed := mustParseCoverage(t, "")
 	request := parsed.Request
-	if parsed.Post.ID != catalog.DefaultSeatpostID {
-		t.Errorf("post = %q, want %q", parsed.Post.ID, catalog.DefaultSeatpostID)
+	if parsed.Post.ID != "redshift_shockstop_pro" {
+		t.Errorf("post = %q, want %q", parsed.Post.ID, "redshift_shockstop_pro")
 	}
 	if len(request.Frames) != len(catalog.Frames()) {
 		t.Errorf("got %d frames, want all %d catalog frames", len(request.Frames), len(catalog.Frames()))
@@ -133,6 +133,7 @@ func TestCoverageBRPReachJSONCases(t *testing.T) {
 	parsed := mustParseCoverage(t, "")
 	result := parsed.ResolveResult(compare.CoverageResult{Shortlist: []compare.CoverageRow{
 		{
+			Rigid:          true, // a rigid fork takes no sag, so the bike query names none
 			ScenarioPassed: []int{0},
 			BRPReach: compare.BRPReach{
 				InRange:       true,
@@ -141,6 +142,7 @@ func TestCoverageBRPReachJSONCases(t *testing.T) {
 			Landmarks: []compare.BRPLandmark{{Delta: 0, HandsPassing: 0}, {Delta: -1, Miss: -1}, {Delta: 3, Miss: 1}},
 		},
 		{
+			Rigid:          true, // a rigid fork takes no sag, so the bike query names none
 			ScenarioPassed: []int{0},
 			BRPReach:       compare.BRPReach{HeightMissMm: 20},
 			Landmarks:      []compare.BRPLandmark{{Delta: 0}},
@@ -332,7 +334,7 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 				result.Anchor.Fork.SagPct != 0 || !result.Anchor.Fork.Rigid || result.Anchor.FitCount != 80 || result.Anchor.BikeQuery == "" {
 				t.Errorf("anchor = %+v, want full anchor build fields", result.Anchor)
 			}
-			bike, err := query.ParseBike(mustParseQuery(t, result.Anchor.BikeQuery))
+			bike, err := query.ResolveBike(mustUnflatten(t, mustParseQuery(t, result.Anchor.BikeQuery)))
 			if err != nil {
 				t.Fatalf("anchor bike_query %q: %v", result.Anchor.BikeQuery, err)
 			}

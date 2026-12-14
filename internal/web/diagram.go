@@ -8,6 +8,7 @@ import (
 	"math"
 
 	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -876,9 +877,9 @@ func placeDiagramLabels(
 	}
 }
 
-func buildBikeDiagram(parsed query.Bike, res query.BikeResult) bikeDiagram {
+func buildBikeDiagram(page BikePage, parsed query.ResolvedBike, res query.BikeResult) bikeDiagram {
 	bike := res.Placement
-	view := diagramView(parsed.View)
+	view := page.diagram()
 	placed := bike.Frameset
 	seatpost := bike.Seatpost
 	saddle := bike.Saddle
@@ -1067,7 +1068,9 @@ func buildBikeDiagram(parsed query.Bike, res query.BikeResult) bikeDiagram {
 
 	viewLinks := make([]diagramViewLink, 0, len(diagramViews))
 	for _, dv := range diagramViews {
-		viewLinks = append(viewLinks, diagramViewLink{View: dv, URL: parsed.WithView(string(dv)).URL(), Current: dv == view})
+		linked := page
+		linked.View.Diagram = document.Some(string(dv))
+		viewLinks = append(viewLinks, diagramViewLink{View: dv, URL: linked.URL(), Current: dv == view})
 	}
 
 	return bikeDiagram{

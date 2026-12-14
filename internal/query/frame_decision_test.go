@@ -12,7 +12,6 @@ import (
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/querytest"
 )
 
 // Evidence for docs/FRAME_DECISION.md. Each test asserts the conclusions its
@@ -22,7 +21,7 @@ import (
 // resting at 514.5 mm and 16 mm of seated sag, on the measured 12.25 mm lower
 // cup, with the saddle rails at the surveyed 6.5° static (HM38).
 const (
-	fenrirAsSurveyed     = "frame=otso-fenrir-stainless-rear&size=L&fork=sid_d1_110&sag=sid_d1_110:14.545454545&cup=12.25"
+	fenrirAsSurveyed     = "frame=otso-fenrir-stainless-rear&size=L&build.fork=sid_d1_110&settings.sag_pct.sid_d1_110=14.545454545&build.lower_cup_mm=12.25"
 	dropBestPost         = "redshift_shockstop_pro_drop_best"
 	stockPost            = "redshift_shockstop_pro"
 	installedInsertionMm = 122.7 // the "12" mark
@@ -52,12 +51,9 @@ func newFenrirRear(t *testing.T) fenrirRear {
 // place returns BRP's static and dynamic poses, their headings the rails'.
 func (f fenrirRear) place(post string, insertionMm, railOffsetMm float64) (static, dynamic pose.Pose) {
 	f.t.Helper()
-	bike, err := query.ParseBike(mustParseQuery(f.t, fenrirAsSurveyed+"&post="+post+
-		"&post_insert="+query.FormatFloat(insertionMm)+"&rail_offset="+query.FormatFloat(railOffsetMm)+
-		"&rail_pitch="+query.FormatFloat(float64(f.dynamicPitch))))
-	if err != nil {
-		f.t.Fatal(err)
-	}
+	bike := mustParseBike(f.t, fenrirAsSurveyed+"&build.seatpost="+post+
+		"&build.post_insert_mm="+query.FormatFloat(insertionMm)+"&build.rail_offset_mm="+query.FormatFloat(railOffsetMm)+
+		"&build.rail_pitch_deg="+query.FormatFloat(float64(f.dynamicPitch)))
 	build, err := bike.Assemble()
 	if err != nil {
 		f.t.Fatalf("%s at insertion %v mm, rail offset %v mm: %v", post, insertionMm, railOffsetMm, err)
@@ -340,16 +336,7 @@ func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkI
 // through bikegeo bike's ranked builds, not coverage.
 func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string) map[[2]float64][]float64 {
 	t.Helper()
-	raw := "frame=" + frameID + "&size=" + size + "&fork=" + fork + "&post=redshift_shockstop_pro" +
-		"&brp_x=" + query.FormatFloat(brp.X()) + "&brp_y=" + query.FormatFloat(brp.Y())
-	if sag != "" {
-		raw += "&sag=" + fork + ":" + sag
-	}
-	bike, err := query.ParseBike(querytest.WithEntrySettings(mustParseQuery(t, raw), querytest.Bike))
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := bike.Evaluate(math.MaxInt32)
+	result, err := mustParseBike(t, frameCockpitsQuery(brp, frameID, size, fork, sag)).Evaluate(math.MaxInt32)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,6 +358,18 @@ func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string
 		t.Logf("%s %s, %s: %.0f mm %+.0f° stem with %.0f to %.0f mm of spacers", frameID, size, label, stem[0], stem[1], spacers[0], spacers[len(spacers)-1])
 	}
 	return cockpits
+}
+
+// frameCockpitsQuery is frameCockpits' bike query, as dotted overrides of the
+// starting query, which supplies the HandGrip target, the stem, and the
+// spacers that ranking ignores.
+func frameCockpitsQuery(brp pose.Point, frameID, size, fork, sag string) string {
+	raw := "frame=" + frameID + "&size=" + size + "&build.fork=" + fork + "&build.seatpost=redshift_shockstop_pro" +
+		"&target.brp.x_mm=" + query.FormatFloat(brp.X()) + "&target.brp.y_mm=" + query.FormatFloat(brp.Y())
+	if sag != "" {
+		raw += "&settings.sag_pct." + fork + "=" + sag
+	}
+	return raw
 }
 
 // countCockpits returns how many stem and spacer stacks pass.

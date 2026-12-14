@@ -1,6 +1,7 @@
 package query
 
 import (
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -24,7 +25,7 @@ func twinForkOptions(forks []BikeForkOption) []BikeForkOption {
 // referenceForkBuilds places and evaluates every fork, spacer stack, and stem
 // without FitFrontBuilds or InsertRankedBuild, and sorts them by
 // fit.CompareBuilds.
-func referenceForkBuilds(t *testing.T, b Bike, offered []BikeForkOption, target assembly.FitTarget, oval fit.GripOval, front fit.FrontOptions) []fit.Build {
+func referenceForkBuilds(t *testing.T, b ResolvedBike, offered []BikeForkOption, target assembly.FitTarget, oval fit.GripOval, front fit.FrontOptions) []fit.Build {
 	t.Helper()
 	build, err := b.Assemble()
 	if err != nil {
@@ -207,13 +208,13 @@ func standardOval() fit.GripOval {
 	return oval
 }
 
-// defaultBikeWithForkSags is the default bike with every suspension fork at its
-// entry sag, so any offered fork can be evaluated.
-func defaultBikeWithForkSags() Bike {
-	b := DefaultBike()
-	b.ForkSagPct = make(map[string]float64)
-	for _, fork := range SuspensionForks() {
-		b.ForkSagPct[fork.ID()] = entrySagPct(fork.Fork.Travel)
+// defaultBikeWithForkSags is the starting bike with every suspension fork at
+// the starting compare query's sag, so any offered fork can be evaluated.
+func defaultBikeWithForkSags() ResolvedBike {
+	b, err := StartBike().Resolve()
+	if err != nil {
+		panic(err)
 	}
+	b.ForkSagPct = maps.Clone(StartCompare().Settings.SagPct)
 	return b
 }

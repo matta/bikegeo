@@ -27,7 +27,6 @@ type frameFile struct {
 		Model           string                 `toml:"model"`
 		Year            int                    `toml:"year"`
 		Source          string                 `toml:"source"`
-		DefaultSize     string                 `toml:"default_size"`
 		LowerBore       parts.LowerBore        `toml:"lower_bore"`
 		DefaultLowerCup parts.LowerCupStandard `toml:"default_lower_cup"`
 		BasisLowerCup   struct {
@@ -143,7 +142,7 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 		}
 		frame := Frame{
 			ID: row.ID, Manufacturer: row.Manufacturer, Model: row.Model, Year: row.Year,
-			DefaultSize: row.DefaultSize, ForkLimits: row.ForkLimits, RuledMaxTravelMm: row.RuledMaxTravelMm,
+			ForkLimits: row.ForkLimits, RuledMaxTravelMm: row.RuledMaxTravelMm,
 			RigidClasses: row.RigidClasses, MaxChainstayMm: row.MaxChainstayMm,
 			BasisFork: basisFork, BasisLowerCup: basisCup, ChartPrecision: row.ChartPrecision, basisAssumptions: assumedInputs,
 		}
@@ -180,9 +179,6 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 			}
 			frame.Sizes = append(frame.Sizes, chart)
 		}
-		if !sizeNames[row.DefaultSize] {
-			return nil, frameFileError(field+".default_size", "unknown default size %q", row.DefaultSize)
-		}
 		if len(row.ListedForks) == 0 {
 			return nil, frameFileError(field+".listed_forks", "need at least one listed fork")
 		}
@@ -202,9 +198,6 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 			frame.Forks = append(frame.Forks, fork)
 		}
 		frames = append(frames, frame)
-	}
-	if !frameIDs[DefaultFrameID] {
-		return nil, frameFileError("frames.id", "missing default frame %q", DefaultFrameID)
 	}
 	slices.SortFunc(frames, func(left, right Frame) int { return cmp.Compare(left.ID, right.ID) })
 	return frames, nil

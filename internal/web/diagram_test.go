@@ -41,7 +41,7 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 	// Default /bike has targets active and both out of gate (fail).
 	for _, view := range []string{"bike", "seat", "stem"} {
 		t.Run("default_"+view, func(t *testing.T) {
-			doc := loadBikeDoc(t, "/bike?view="+view)
+			doc := loadBikeDoc(t, "/bike?view.diagram="+view)
 			if doc.Find("svg.diagram .fit-targets").Length() != 1 {
 				t.Fatalf("expected 1 .fit-targets layer")
 			}
@@ -111,14 +111,14 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 
 	// Following rank 1's catalog build apply link on a build with reachable targets reaches both gates -> pass status and omitted miss lines.
 	targetSetup := mustPlace(t, mustBikeValues(t, map[string][]string{
-		"post_insert": {"200"},
-		"rail_offset": {"5"},
-		"stem_length": {"80"},
-		"spacers":     {"20"},
+		"build.post_insert_mm": {"200"},
+		"build.rail_offset_mm": {"5"},
+		"build.stem":           {"generic-80--6"},
+		"build.spacers_mm":     {"20"},
 	}))
 	wantBrp := targetSetup.Saddle.BRP.Origin()
 	wantGrip := targetSetup.Handlebar.HandGrip.Origin()
-	reachablePath := fmt.Sprintf("/bike?brp_x=%s&brp_y=%s&grip_x=%s&grip_y=%s",
+	reachablePath := fmt.Sprintf("/bike?target.brp.x_mm=%s&target.brp.y_mm=%s&target.grip.x_mm=%s&target.grip.y_mm=%s",
 		formatFormFloat(wantBrp.X()), formatFormFloat(wantBrp.Y()),
 		formatFormFloat(wantGrip.X()), formatFormFloat(wantGrip.Y()),
 	)
@@ -156,43 +156,43 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 }
 
 func TestDiagramPartialAndClearedTargets(t *testing.T) {
-	onlyGrip := loadBikeDoc(t, "/bike?brp=off")
+	onlyGrip := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=")
 	if onlyGrip.Find(".fit-targets").Length() != 1 {
-		t.Fatalf("brp=off should still render .fit-targets for grip")
+		t.Fatalf("target.brp.x_mm=&target.brp.y_mm= should still render .fit-targets for grip")
 	}
 	if onlyGrip.Find(`[data-target="brp"]`).Length() != 0 {
-		t.Errorf("brp=off must omit [data-target='brp']")
+		t.Errorf("target.brp.x_mm=&target.brp.y_mm= must omit [data-target='brp']")
 	}
 	if onlyGrip.Find(`[data-target="grip"]`).Length() != 1 {
-		t.Errorf("brp=off must keep [data-target='grip']")
+		t.Errorf("target.brp.x_mm=&target.brp.y_mm= must keep [data-target='grip']")
 	}
 	if onlyGrip.Find(".diagram-legend").Length() != 1 {
-		t.Errorf("brp=off should keep .diagram-legend")
+		t.Errorf("target.brp.x_mm=&target.brp.y_mm= should keep .diagram-legend")
 	}
 
-	onlyBrp := loadBikeDoc(t, "/bike?grip=off")
+	onlyBrp := loadBikeDoc(t, "/bike?target.grip.x_mm=&target.grip.y_mm=")
 	if onlyBrp.Find(`[data-target="brp"]`).Length() != 1 {
-		t.Errorf("grip=off must keep [data-target='brp']")
+		t.Errorf("target.grip.x_mm=&target.grip.y_mm= must keep [data-target='brp']")
 	}
 	if onlyBrp.Find(`[data-target="grip"]`).Length() != 0 {
-		t.Errorf("grip=off must omit [data-target='grip']")
+		t.Errorf("target.grip.x_mm=&target.grip.y_mm= must omit [data-target='grip']")
 	}
 
-	none := loadBikeDoc(t, "/bike?brp=off&grip=off")
+	none := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
 	if none.Find(".fit-targets").Length() != 0 {
-		t.Errorf("brp=off&grip=off must omit .fit-targets")
+		t.Errorf("a query with no targets must omit .fit-targets")
 	}
 	if none.Find(".diagram-legend").Length() != 0 {
-		t.Errorf("brp=off&grip=off must omit .diagram-legend")
+		t.Errorf("a query with no targets must omit .diagram-legend")
 	}
 }
 
 func TestDiagramTargetAwareFraming(t *testing.T) {
-	def := query.DefaultBike()
+	def := mustBike(t, "")
 	oval := standardOval()
 
 	// Seat view contains Target BRP.
-	seatDoc := loadBikeDoc(t, "/bike?view=seat")
+	seatDoc := loadBikeDoc(t, "/bike?view.diagram=seat")
 	seatBox := parseViewBoxAttr(t, seatDoc)
 	for _, c := range brpTargetFramingPts(*def.BrpTarget) {
 		if !seatBox.contains(c) {
@@ -203,7 +203,7 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 	// Stem view contains the Target Grip the bike is judged against (the
 	// entered target moved with the placed saddle) and all 4 oriented corners
 	// of its fit oval.
-	stemDoc := loadBikeDoc(t, "/bike?view=stem")
+	stemDoc := loadBikeDoc(t, "/bike?view.diagram=stem")
 	stemBox := parseViewBoxAttr(t, stemDoc)
 	result, err := def.Evaluate(query.RankedBuildLimit)
 	if err != nil {
@@ -225,7 +225,7 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 
 	// Extreme off-bike target expands wholeBox and stays bounded in close-ups without inversion.
 	for _, view := range []string{"bike", "seat", "stem"} {
-		path := fmt.Sprintf("/bike?view=%s&brp_x=-650&brp_y=1200&grip_x=950&grip_y=1150", view)
+		path := fmt.Sprintf("/bike?view.diagram=%s&target.brp.x_mm=-650&target.brp.y_mm=1200&target.grip.x_mm=950&target.grip.y_mm=1150", view)
 		doc := loadBikeDoc(t, path)
 		box := parseViewBoxAttr(t, doc)
 		if !(box.W > 0 && box.H > 0) || math.IsNaN(box.X) || math.IsNaN(box.Y) {
@@ -320,17 +320,17 @@ func TestDiagramLabelCurationAndDOMInvariants(t *testing.T) {
 			wantTargets: []string{"Target BRP", "Target Grip"},
 		},
 		{
-			path:          "/bike?view=seat",
+			path:          "/bike?view.diagram=seat",
 			wantLandmarks: []string{"RailPivot", "RailCenter", "BRP", "SitBones"},
 			wantTargets:   []string{"Target BRP"},
 		},
 		{
-			path:          "/bike?view=stem",
+			path:          "/bike?view.diagram=stem",
 			wantLandmarks: []string{"HeadTubeTop", "CoverTop", "SpacerTop", "SteererClamp", "BarClamp", "HandGrip"},
 			wantTargets:   []string{"Target Grip"},
 		},
 		{
-			path:          "/bike?view=seat&brp_x=-219&brp_y=450",
+			path:          "/bike?view.diagram=seat&target.brp.x_mm=-219&target.brp.y_mm=450",
 			wantLandmarks: []string{"SeatTubeTop", "RailPivot", "RailCenter", "BRP", "SitBones"},
 			wantTargets:   []string{"Target BRP"},
 		},
@@ -395,14 +395,14 @@ func TestDiagramLabelCurationAndDOMInvariants(t *testing.T) {
 func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 	// Build a reachable fitted URL so BRP == Target BRP and HandGrip == Target Grip.
 	targetSetup := mustPlace(t, mustBikeValues(t, map[string][]string{
-		"post_insert": {"200"},
-		"rail_offset": {"5"},
-		"stem_length": {"80"},
-		"spacers":     {"20"},
+		"build.post_insert_mm": {"200"},
+		"build.rail_offset_mm": {"5"},
+		"build.stem":           {"generic-80--6"},
+		"build.spacers_mm":     {"20"},
 	}))
 	wantBrp := targetSetup.Saddle.BRP.Origin()
 	wantGrip := targetSetup.Handlebar.HandGrip.Origin()
-	fittedURL := fmt.Sprintf("/bike?post_insert=200&rail_offset=5&stem_length=80&spacers=20&brp_x=%s&brp_y=%s&grip_x=%s&grip_y=%s",
+	fittedURL := fmt.Sprintf("/bike?build.post_insert_mm=200&build.rail_offset_mm=5&build.stem=generic-80--6&build.spacers_mm=20&target.brp.x_mm=%s&target.brp.y_mm=%s&target.grip.x_mm=%s&target.grip.y_mm=%s",
 		formatFormFloat(wantBrp.X()), formatFormFloat(wantBrp.Y()),
 		formatFormFloat(wantGrip.X()), formatFormFloat(wantGrip.Y()),
 	)
@@ -412,12 +412,12 @@ func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 		base string
 	}{
 		{"default", "/bike"},
-		{"cleared_targets", "/bike?brp=off&grip=off"},
+		{"cleared_targets", "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm="},
 		{"fitted_coincident", fittedURL},
-		{"spacers_zero", "/bike?spacers=0"},
-		{"rail_offset_zero", "/bike?rail_offset=0"},
-		{"basis_fork", "/bike?fork=basis"},
-		{"swept_bar_short_stem", "/bike?stem_length=35&spacers=0"},
+		{"spacers_zero", "/bike?build.spacers_mm=0"},
+		{"rail_offset_zero", "/bike?build.rail_offset_mm=0"},
+		{"basis_fork", "/bike?build.fork=basis"},
+		{"swept_bar_short_stem", "/bike?build.stem=generic-40--6&build.spacers_mm=0"},
 		{"xs_frame", "/bike?frame=otso-fenrir-stainless&size=XS"},
 		{"xl_frame", "/bike?frame=otso-fenrir-stainless&size=XL"},
 	}
@@ -429,7 +429,7 @@ func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 				if !strings.Contains(b.base, "?") {
 					sep = "?"
 				}
-				doc := loadBikeDoc(t, b.base+sep+"view="+view)
+				doc := loadBikeDoc(t, b.base+sep+"view.diagram="+view)
 				vb := parseViewBoxAttr(t, doc)
 				upp := unitsPerPx(t, doc)
 				viewW := vb.W / upp
@@ -635,13 +635,13 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	// rear_limit, so the SVG Target BRP must render as "fail" (never green
 	// "pass" from a local 1e-6 mm re-derivation) and the page must surface the
 	// submitted-build status badge and Oval R.
-	seed := mustBike(t, "frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro&brp=off&grip=off")
+	seed := mustBike(t, "frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
 	insBounds, railBounds, err := seed.RearBounds()
 	if err != nil {
 		t.Fatalf("RearBounds: %v", err)
 	}
 	atStopPath := fmt.Sprintf(
-		"frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp=off&grip=off",
+		"frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
 	)
@@ -651,7 +651,7 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 
 	const tinyExceedMm = 5e-7
 	reqPath := fmt.Sprintf(
-		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip_x=%s&grip_y=%s",
+		"/bike?frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=%.15f&target.brp.y_mm=%.15f&target.grip.x_mm=%s&target.grip.y_mm=%s",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
 		stopBRP.X()-tinyExceedMm,
@@ -679,7 +679,7 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 
 	// BRP-only mode omits Oval R while still surfacing the submitted-build status badge.
 	brpOnlyPath := fmt.Sprintf(
-		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip=off",
+		"/bike?frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=%.15f&target.brp.y_mm=%.15f&target.grip.x_mm=&target.grip.y_mm=",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
 		stopBRP.X()-tinyExceedMm,

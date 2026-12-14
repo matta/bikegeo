@@ -20,8 +20,7 @@ import (
 const stemsFile = "stems.toml"
 
 type stemFile struct {
-	ManualClampHeight datafile.Dimension `toml:"manual_clamp_height_mm"`
-	Families          []struct {
+	Families []struct {
 		Source      string             `toml:"source"`
 		ClampHeight datafile.Dimension `toml:"clamp_height_mm"`
 		Stems       []struct {
@@ -33,11 +32,9 @@ type stemFile struct {
 }
 
 type stemInventory struct {
-	options               []fit.StemOption
-	byID                  map[string]fit.StemOption
-	assumptions           map[string]datafile.Assumption
-	manualClampHeightMm   float64
-	manualClampAssumption datafile.Assumption
+	options     []fit.StemOption
+	byID        map[string]fit.StemOption
+	assumptions map[string]datafile.Assumption
 }
 
 var loadStems = sync.OnceValues(func() (stemInventory, error) {
@@ -57,20 +54,9 @@ func readStems(files fs.FS, sources datafile.Sources) (stemInventory, error) {
 	if len(schema.Families) == 0 {
 		return stemInventory{}, stemFieldError("families", "need at least one stem family")
 	}
-	height, assumption, err := schema.ManualClampHeight.Resolve(sources, "", stemsFile, "manual_clamp_height_mm")
-	if err != nil {
-		return stemInventory{}, err
-	}
-	if _, err := parts.NewStem(height, DefaultStemLengthMm, DefaultStemAngleDeg); err != nil {
-		return stemInventory{}, &datafile.Error{File: stemsFile, Field: "manual_clamp_height_mm", Err: err}
-	}
-	assumption.PartID = "manual-stem"
-	assumption.Field = "clamp_height_mm"
 	inventory := stemInventory{
-		byID:                  make(map[string]fit.StemOption),
-		assumptions:           make(map[string]datafile.Assumption),
-		manualClampHeightMm:   height,
-		manualClampAssumption: assumption,
+		byID:        make(map[string]fit.StemOption),
+		assumptions: make(map[string]datafile.Assumption),
 	}
 	for familyIndex, family := range schema.Families {
 		field := fmt.Sprintf("families[%d]", familyIndex)
@@ -145,31 +131,14 @@ func StemByID(id string) (fit.StemOption, bool) {
 }
 
 // StemAssumptions reports the assumptions in the dimensions used to place
-// id. An empty ID uses the representative clamp for the legacy manual stem.
+// id.
 func StemAssumptions(id string) []datafile.Assumption {
-	if id == "" {
-		if input := stems().manualClampAssumption; input.Note != "" {
-			return []datafile.Assumption{input}
-		}
-		return nil
-	}
 	if input, ok := stems().assumptions[id]; ok {
 		return []datafile.Assumption{input}
 	}
 	return nil
 }
 
-// DefaultStemClampHeightMm returns the representative clamp height for
-// manual stem dimensions.
-func DefaultStemClampHeightMm() float64 {
-	return stems().manualClampHeightMm
-}
-
 // SpacerStepMm enumerates the 1 mm increments available on real steerer
-// spacers. The manual stem and spacer defaults are illustrative.
-const (
-	SpacerStepMm        = 1.0
-	DefaultSpacersMm    = 20.0
-	DefaultStemLengthMm = 60.0
-	DefaultStemAngleDeg = pose.Deg(-6.0)
-)
+// spacers.
+const SpacerStepMm = 1.0

@@ -2,20 +2,16 @@
 package query
 
 import (
-	"net/url"
-	"slices"
-	"strings"
-
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/parts"
 )
 
-func (b Bike) placementAssumptions() []datafile.Assumption {
+func (b ResolvedBike) placementAssumptions() []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(b.Post.ID)
 	inputs = append(inputs, catalog.StemAssumptions(b.StemID())...)
-	if b.defaultRailPitch {
+	if b.levelRail {
 		inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
 	}
 	if b.IsBasisFork() {
@@ -26,7 +22,7 @@ func (b Bike) placementAssumptions() []datafile.Assumption {
 	return inputs
 }
 
-func (b Bike) fittedAssumptions(offeredCup *parts.LowerCupSetup) []datafile.Assumption {
+func (b ResolvedBike) fittedAssumptions(offeredCup *parts.LowerCupSetup) []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(b.Post.ID)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
 	if offeredCup != nil {
@@ -36,7 +32,7 @@ func (b Bike) fittedAssumptions(offeredCup *parts.LowerCupSetup) []datafile.Assu
 	} else if b.typicalCup {
 		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup)...)
 	}
-	return appendBRPTargetAssumptions(inputs, b.defaultBRP && b.BrpTarget != nil)
+	return inputs
 }
 
 // RowAssumptions describes the equipment the comparison placed for this row.
@@ -45,20 +41,5 @@ func (c ResolvedCompare) RowAssumptions(row compare.Row) []datafile.Assumption {
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
 	inputs = append(inputs, catalog.LowerCupAssumptions(row.LowerCup)...)
 	inputs = append(inputs, catalog.StemAssumptions(row.Build.StemID())...)
-	return inputs
-}
-
-func hasDefaultBRP(query url.Values) bool {
-	return strings.TrimSpace(query.Get("brp")) == "" && !query.Has("brp_x") && !query.Has("brp_y")
-}
-
-func appendBRPTargetAssumptions(inputs []datafile.Assumption, defaultBRP bool) []datafile.Assumption {
-	if defaultBRP {
-		for _, input := range catalog.DefaultBrpTargetAssumptions() {
-			if !slices.Contains(inputs, input) {
-				inputs = append(inputs, input)
-			}
-		}
-	}
 	return inputs
 }

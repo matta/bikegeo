@@ -5,31 +5,14 @@ package query
 
 import (
 	"fmt"
-	"math"
-	"net/url"
-	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/matta/bikegeo/internal/assembly"
-	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
-
-// InputError identifies a rejected parameter of a bike or coverage query.
-// Field is the URL query key (for example "post", "frame", "brp_x", or an
-// unrecognized key name).
-type InputError struct {
-	Field string
-	Err   error
-}
-
-func (e *InputError) Error() string { return e.Err.Error() }
-func (e *InputError) Unwrap() error { return e.Err }
 
 // Compare is a /compare query: it ranks every size and compatible fork of
 // every catalog frame against one fit target with one seatpost.
@@ -61,21 +44,9 @@ type CompareResult struct {
 	Rows      []CompareRow `json:"rows"`
 }
 
-// CompareEntry returns the compare query web entry links open.
-func CompareEntry() Compare {
-	brp, grip := catalog.DefaultBrpTarget(), catalog.DefaultGripTarget()
-	return Compare{
-		Build: ComparisonBuild{Seatpost: catalog.DefaultSeatpostID},
-		Target: ComparisonTarget{
-			BRP:  TargetPoint{XMm: brp.X(), YMm: brp.Y()},
-			Grip: TargetPoint{XMm: grip.X(), YMm: grip.Y()},
-		},
-		Settings: entrySettings(SuspensionForks()),
-	}
-}
-
-// CompareEntryURL is the /compare URL web entry links open.
-func CompareEntryURL() string { return "/compare?" + document.Flatten(CompareEntry()).Encode() }
+// CompareEntryURL is the /compare URL web entry links open: the starting
+// compare query.
+func CompareEntryURL() string { return "/compare?" + document.Flatten(StartCompare()).Encode() }
 
 // ResolveCompare decodes a compare query document and resolves it. Every
 // rejected field is reported, by its dotted path, in one document.Errors.
@@ -174,55 +145,50 @@ func defaultCompareHardware(post catalog.Seatpost) (compare.Request, catalog.Han
 	}, bar
 }
 
-// BikeForRow constructs the exact single-bike workbench state represented by a
-// ranked compare row.
+// BikeForRow returns the /bike query that inspects a ranked compare row: the
+// row's frame, size, fork, and cockpit, with the comparison's seatpost,
+// targets, and settings.
 func (c ResolvedCompare) BikeForRow(row compare.Row) (Bike, error) {
 	frame, ok := catalog.FrameByID(row.FrameID)
 	if !ok {
 		return Bike{}, fmt.Errorf("unknown frame %q", row.FrameID)
 	}
-	size, ok := frame.Size(row.Size)
-	if !ok {
+	if _, ok := frame.Size(row.Size); !ok {
 		return Bike{}, fmt.Errorf("frame %q has no size %q", row.FrameID, row.Size)
 	}
 	opt, ok := findForkOption(frame, row.ForkID)
 	if !ok {
 		return Bike{}, fmt.Errorf("frame %q has no fork %q", row.FrameID, row.ForkID)
 	}
-	brp := c.BrpTarget
-	grip := c.GripTarget
-	bike := Bike{
-		Frame:          frame,
-		Size:           size,
-		ForkID:         row.ForkID,
-		ForkOption:     opt,
-		Bar:            c.Bar,
-		Post:           c.Post,
-		View:           ViewBike,
-		BrpTarget:      &brp,
-		GripTarget:     &grip,
-		GripOval:       c.Request.GripOval,
-		ForkSagPct:     c.Request.ForkSagPct,
-		AllForkOptions: false,
+	sags := map[string]float64{}
+	if opt.Fork.Travel.IsSuspension() {
+		sags[row.ForkID] = c.Request.ForkSagPct[row.ForkID]
 	}
-	placed, err := bike.WithRankedPlacement(row.Build)
-	if err != nil {
-		return Bike{}, err
+	q := Bike{
+		Frame: row.FrameID,
+		Size:  row.Size,
+		Build: BikeSetup{
+			Fork:     row.ForkID,
+			Stem:     row.Build.StemID(),
+			Seatpost: c.Post.ID,
+		},
+		Target: BikeTarget{BRP: document.Some(c.Query.Target.BRP), Grip: document.Some(c.Query.Target.Grip)},
+		Settings: BikeSettings{
+			GripOval:    c.Query.Settings.GripOval,
+			SagPct:      sags,
+			ForkOptions: ForkOptionsSelected,
+		},
 	}
-	placed.typicalCup = row.LowerCup == opt.LowerCup
-	return placed, nil
+	return withSettings(q, row.Build.Placement().Settings)
 }
 
-// RowBikeURL returns the lossless /bike inspect URL for a ranked compare row,
-// carrying explicit fork_options=selected.
+// RowBikeURL returns the /bike URL that inspects a ranked compare row.
 func (c ResolvedCompare) RowBikeURL(row compare.Row) (string, error) {
 	b, err := c.BikeForRow(row)
 	if err != nil {
 		return "", err
 	}
-	v := b.queryValues()
-	v.Set("fork_options", ForkOptionsSelected)
-	return "/bike?" + v.Encode(), nil
+	return "/bike?" + document.Flatten(b).Encode(), nil
 }
 
 // ResolveResult builds the CLI JSON comparison result.
@@ -237,97 +203,4 @@ func (c ResolvedCompare) ResolveResult(ranking compare.Ranking) (CompareResult, 
 		RowCount:  ranking.RowCount,
 		Evaluated: ranking.Evaluated,
 	}, nil
-}
-
-// checkKnownKeys rejects any query key not in known. The first unknown key in
-// ascending order is reported so the error is deterministic.
-func checkKnownKeys(q url.Values, known []string) error {
-	var unknown []string
-	for key := range q {
-		if !slices.Contains(known, key) {
-			unknown = append(unknown, key)
-		}
-	}
-	if len(unknown) == 0 {
-		return nil
-	}
-	slices.Sort(unknown)
-	key := unknown[0]
-	return &InputError{Field: key, Err: fmt.Errorf("unknown query parameter %q", key)}
-}
-
-// checkSingleValueKeys rejects a repeated single-value key.
-func checkSingleValueKeys(q url.Values, single []string) error {
-	for _, key := range single {
-		if len(q[key]) > 1 {
-			return &InputError{Field: key, Err: fmt.Errorf("parameter %q may only be specified once", key)}
-		}
-	}
-	return nil
-}
-
-// parseNonNegInt reads a non-negative integer; blank selects defaultVal.
-func parseNonNegInt(q url.Values, key string, defaultVal int) (int, error) {
-	raw := strings.TrimSpace(q.Get(key))
-	if raw == "" {
-		return defaultVal, nil
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
-		return 0, &InputError{Field: key, Err: fmt.Errorf("%s must be a non-negative integer, got %q", key, raw)}
-	}
-	return n, nil
-}
-
-// parseTarget reads a fit target from its x/y keys and its "off" flag. A
-// complete coordinate pair wins over "off"; a cleared target ("off", or both
-// keys present and blank) returns nil; neither key nor flag selects defaultPt.
-func parseTarget(q url.Values, flagKey, xKey, yKey, label string, defaultPt pose.Point) (*pose.Point, error) {
-	flagRaw := strings.TrimSpace(q.Get(flagKey))
-	if flagRaw != "" && flagRaw != "off" {
-		return nil, &InputError{Field: flagKey, Err: fmt.Errorf("unknown %s flag %q; only \"off\" is supported", label, flagRaw)}
-	}
-	hasXKey, hasYKey := q.Has(xKey), q.Has(yKey)
-	xRaw, yRaw := strings.TrimSpace(q.Get(xKey)), strings.TrimSpace(q.Get(yKey))
-	incomplete := func(field string) error {
-		return &InputError{Field: field, Err: fmt.Errorf("%s requires both %s and %s", label, xKey, yKey)}
-	}
-
-	switch {
-	case xRaw != "" && yRaw != "":
-		x, ok := parseFiniteFloat(xRaw)
-		if !ok {
-			return nil, &InputError{Field: xKey, Err: fmt.Errorf("%s %s must be a finite number, got %q", label, xKey, xRaw)}
-		}
-		y, ok := parseFiniteFloat(yRaw)
-		if !ok {
-			return nil, &InputError{Field: yKey, Err: fmt.Errorf("%s %s must be a finite number, got %q", label, yKey, yRaw)}
-		}
-		pt := bounds.UnsafeDynamicPoint(x, y)
-		return &pt, nil
-	case xRaw == "" && yRaw != "":
-		return nil, incomplete(xKey)
-	case xRaw != "" && yRaw == "":
-		return nil, incomplete(yKey)
-	}
-
-	switch {
-	case flagRaw == "off" || (hasXKey && hasYKey):
-		return nil, nil
-	case hasXKey:
-		return nil, incomplete(yKey)
-	case hasYKey:
-		return nil, incomplete(xKey)
-	}
-	pt := defaultPt
-	return &pt, nil
-}
-
-// parseFiniteFloat parses raw as a finite float64.
-func parseFiniteFloat(raw string) (float64, bool) {
-	v, err := strconv.ParseFloat(raw, 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
-		return 0, false
-	}
-	return v, true
 }

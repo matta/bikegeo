@@ -1,4 +1,4 @@
-// HTTP handler, form state echoing, and template view construction for the
+// HTTP handler, URL decoding, and template view construction for the
 // single-bike inspector (/bike).
 
 package web
@@ -14,15 +14,155 @@ import (
 	"strings"
 
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
 
-// frameSelectOption is one entry of the frame <select>.
-type frameSelectOption struct {
-	ID    string
-	Label string
+// BikePage is a /bike URL: the query, and how the page shows it. The query's
+// fields keep their dotted paths, and the view's are under view.*, so one URL
+// carries both while the CLI and query files see only the query.
+type BikePage struct {
+	Query query.Bike
+	View  BikeView
+}
+
+// BikeView holds how the page shows the query.
+type BikeView struct {
+	// Diagram is the diagram's framing: bike, seat, or stem. Unset, it is
+	// bike.
+	Diagram document.Optional[string] `json:"diagram"`
+}
+
+// bikePageView is the view section of a /bike URL, named as the URL names it.
+type bikePageView struct {
+	View BikeView `json:"view"`
+}
+
+const viewPrefix = "view."
+
+// values encodes p as one dotted key per leaf.
+func (p BikePage) values() url.Values {
+	out := document.Flatten(p.Query)
+	maps.Copy(out, document.Flatten(bikePageView{View: p.View}))
+	return out
+}
+
+// URL is p's /bike URL.
+func (p BikePage) URL() string { return bikeURL(p.values()) }
+
+func bikeURL(values url.Values) string { return "/bike?" + values.Encode() }
+
+// diagram returns the diagram framing p shows.
+func (p BikePage) diagram() diagramView {
+	if name, set := p.View.Diagram.Get(); set {
+		return diagramView(name)
+	}
+	return diagramViewBike
+}
+
+// decodeBikePage reads a /bike URL query. It returns the page with each
+// rejected field unset, or at its zero value when it is required, and every
+// rejection.
+func decodeBikePage(q url.Values) (BikePage, document.Errors) {
+	queryValues, viewValues := url.Values{}, url.Values{}
+	for key, values := range q {
+		if strings.HasPrefix(key, viewPrefix) {
+			viewValues[key] = values
+		} else {
+			queryValues[key] = values
+		}
+	}
+	var page BikePage
+	var errs document.Errors
+	decode := func(values url.Values, dst any) {
+		tree, err := document.Unflatten(values)
+		if fieldErrs, ok := errors.AsType[document.Errors](err); ok {
+			// Drop the keys with no place in the tree and read the rest.
+			errs = append(errs, fieldErrs...)
+			values = maps.Clone(values)
+			for _, fieldErr := range fieldErrs {
+				delete(values, fieldErr.Path)
+			}
+			tree, err = document.Unflatten(values)
+		}
+		if err != nil {
+			panic(fmt.Sprintf("web: dotted query left unreadable after dropping its rejected keys: %v", err))
+		}
+		if fieldErrs, ok := errors.AsType[document.Errors](document.Decode(tree, dst)); ok {
+			errs = append(errs, fieldErrs...)
+		}
+	}
+	decode(queryValues, &page.Query)
+	var view bikePageView
+	decode(viewValues, &view)
+	page.View = view.View
+	if name, set := page.View.Diagram.Get(); set && !slices.Contains(diagramViews, diagramView(name)) {
+		errs = append(errs, &document.FieldError{Path: viewPrefix + "diagram", Raw: name, Err: fmt.Errorf("unknown diagram view %q", name)})
+		page.View.Diagram = document.Optional[string]{}
+	}
+	return page, errs
+}
+
+func handleBikeWorkbench(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/bike" {
+		http.NotFound(w, r)
+		return
+	}
+	q := r.URL.Query()
+	page, errs := decodeBikePage(q)
+	resolved, err := page.Query.Resolve()
+	if err != nil {
+		resolveErrs, ok := errors.AsType[document.Errors](err)
+		if !ok {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		// A field the decoder rejected is resolved at its zero value, so its
+		// resolution error repeats the rejection.
+		rejected := errs.Paths()
+		for _, fieldErr := range resolveErrs {
+			if !rejected[fieldErr.Path] {
+				errs = append(errs, fieldErr)
+			}
+		}
+	}
+	if len(errs) > 0 {
+		renderBikeError(w, q, page, resolved, errs.Err())
+		return
+	}
+	result, err := resolved.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		renderBikeError(w, q, page, resolved, err)
+		return
+	}
+	basis, err := resolved.BasisFrameset()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	view := buildBikeView(q, page, resolved, result, basis)
+	if resolved.BrpTarget != nil || resolved.GripTarget != nil {
+		view.Fitting, err = buildFittingView(page, resolved, result)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	renderBikeTemplate(w, http.StatusOK, view)
+}
+
+// renderBikeError renders the controls with a 400 and no result. cause names
+// the rejected fields when it is a document.Errors; each one echoes the text
+// submitted for it.
+func renderBikeError(w http.ResponseWriter, q url.Values, page BikePage, resolved query.ResolvedBike, cause error) {
+	rejected, _ := errors.AsType[document.Errors](cause)
+	view := controlsView(q, page, resolved, rejected)
+	view.PageTitle = "Error — " + view.BikeName + " — bikegeo"
+	view.ErrorMessage = cause.Error()
+	renderBikeTemplate(w, http.StatusBadRequest, view)
 }
 
 const basisForkName = "Chart Basis Fork"
@@ -72,7 +212,7 @@ func forkCellName(modelName string, isSuspension bool, sagPct, effectiveA2cMm, r
 
 // forkInfo resolves a build's fork model name (without A2C/rake) and whether
 // it is a suspension fork on b's frame.
-func forkInfo(b query.Bike, id string) (modelName string, isSuspension bool) {
+func forkInfo(b query.ResolvedBike, id string) (modelName string, isSuspension bool) {
 	if id == query.BasisForkID {
 		return basisForkName, false
 	}
@@ -84,253 +224,300 @@ func forkInfo(b query.Bike, id string) (modelName string, isSuspension bool) {
 	return id, false
 }
 
+// formField is one text input of the /bike form, named by its dotted path.
+type formField struct {
+	Name  string
+	Value string // the text entered, or the raw text of a rejected value
+	// Placeholder is the value an unset field resolves to.
+	Placeholder string
+	// ResetURL is the page URL without this field, when the URL has it.
+	ResetURL string
+	Invalid  bool
+}
+
+// bikeFormValues are the /bike form's inputs.
 type bikeFormValues struct {
-	View            string
-	Frame           string
-	Size            string
-	Fork            string
-	Post            string
-	PrevFrame       string
-	PrevSize        string
-	PrevFork        string
-	PrevPost        string
-	ForkA2c         string
-	Cup             string
+	Diagram         string
+	ForkA2c         formField
+	Cup             formField
 	SagInputs       []sagInput
-	Spacers         string
-	StemID          string
-	ManualStemURL   string
-	StemLength      string
-	StemAngle       string
-	PostInsert      string
-	RailOffset      string
-	RailPitch       string
-	BrpX            string
-	BrpY            string
-	GripX           string
-	GripY           string
-	GripOvalMinor   string
-	GripOvalMajor   string
-	GripOvalHeading string
-	ForkOptions     string
+	Spacers         formField
+	PostInsert      formField
+	RailOffset      formField
+	RailPitch       formField
+	BrpX            formField
+	BrpY            formField
+	GripX           formField
+	GripY           formField
+	GripOvalMinor   formField
+	GripOvalMajor   formField
+	GripOvalHeading formField
 }
 
-// selectedIDs names the option each <select> marks selected; an empty ID
-// means the submitted value was rejected and no option is selected.
-type selectedIDs struct {
-	Frame, Size, Fork, Post string
+// bikeForm describes the inputs of a page's form. A field shows the text the
+// request gave it, a rejected one its raw text, and an unset one is empty
+// with its resolved value as the placeholder. A field keeps its text even
+// when a field beside it is rejected, such as one coordinate of a
+// half-entered target. q is the request's own query.
+func bikeForm(q url.Values, page BikePage, resolved query.ResolvedBike, rejected document.Errors, forkOK bool) bikeFormValues {
+	entered := maps.Clone(q)
+	for _, fieldErr := range rejected {
+		delete(entered, fieldErr.Path)
+	}
+	raw := make(map[string]string, len(rejected))
+	for _, fieldErr := range rejected {
+		raw[fieldErr.Path] = fieldErr.Raw
+	}
+	placeholders := document.Flatten(resolved.Completed)
+	field := func(path string, resettable bool) formField {
+		f := formField{Name: path, Value: entered.Get(path)}
+		if text, ok := raw[path]; ok {
+			f.Value, f.Invalid = text, true
+		} else if f.Value == "" {
+			f.Placeholder = placeholders.Get(path)
+		}
+		if resettable && q.Get(path) != "" {
+			without := maps.Clone(q)
+			delete(without, path)
+			f.ResetURL = bikeURL(without)
+		}
+		return f
+	}
+	return bikeFormValues{
+		Diagram:         enteredValues(page, rejected).Get(viewPrefix + "diagram"),
+		ForkA2c:         field("build.fork_a2c_mm", true),
+		Cup:             field("build.lower_cup_mm", true),
+		SagInputs:       bikeSagInputs(resolved, forkOK, entered, raw),
+		Spacers:         field("build.spacers_mm", false),
+		PostInsert:      field("build.post_insert_mm", true),
+		RailOffset:      field("build.rail_offset_mm", true),
+		RailPitch:       field("build.rail_pitch_deg", true),
+		BrpX:            field("target.brp.x_mm", false),
+		BrpY:            field("target.brp.y_mm", false),
+		GripX:           field("target.grip.x_mm", false),
+		GripY:           field("target.grip.y_mm", false),
+		GripOvalMinor:   field("settings.grip_oval.semi_minor_mm", false),
+		GripOvalMajor:   field("settings.grip_oval.semi_major_mm", false),
+		GripOvalHeading: field("settings.grip_oval.major_axis_heading_deg", false),
+	}
 }
 
-// formFromBike returns the form values describing a parsed bike.
-func formFromBike(b query.Bike) bikeFormValues {
-	p := b.Params
-	form := bikeFormValues{
-		View:        b.View,
-		Frame:       b.Frame.ID,
-		Size:        b.Size.Name,
-		Fork:        b.ForkID,
-		Post:        b.Post.ID,
-		PrevFrame:   b.Frame.ID,
-		PrevSize:    b.Size.Name,
-		PrevFork:    b.ForkID,
-		PrevPost:    b.Post.ID,
-		ForkA2c:     formatFormFloat(p.ForkA2cMm),
-		Cup:         formatFormFloat(p.LowerCupMm),
-		SagInputs:   buildSagInputs(b.SagForks(), nil, b.ForkSagPct, ""),
-		Spacers:     formatFormFloat(p.SpacersMm),
-		StemID:      b.StemID(),
-		StemLength:  formatFormFloat(p.StemLengthMm),
-		StemAngle:   formatFormFloat(float64(p.StemAngleDeg)),
-		PostInsert:  formatFormFloat(p.PostInsertMm),
-		RailOffset:  formatFormFloat(p.RailOffsetMm),
-		RailPitch:   formatFormFloat(float64(p.RailPitchDeg)),
-		ForkOptions: query.ForkOptionsSelected,
-
-		GripOvalMinor:   formatFormFloat(b.GripOval.SemiMinorMm()),
-		GripOvalMajor:   formatFormFloat(b.GripOval.SemiMajorMm()),
-		GripOvalHeading: formatFormFloat(float64(b.GripOval.MajorAxisHeadingDeg())),
+// enteredValues returns page's dotted values without its rejected fields, so
+// a rejected field is unset.
+func enteredValues(page BikePage, rejected document.Errors) url.Values {
+	values := page.values()
+	for _, fieldErr := range rejected {
+		delete(values, fieldErr.Path)
 	}
-	if form.StemID != "" {
-		form.ManualStemURL = b.ManualStemURL()
-	}
-	if b.BrpTarget != nil {
-		form.BrpX, form.BrpY = formatFormFloat(b.BrpTarget.X()), formatFormFloat(b.BrpTarget.Y())
-	}
-	if b.GripTarget != nil {
-		form.GripX, form.GripY = formatFormFloat(b.GripTarget.X()), formatFormFloat(b.GripTarget.Y())
-	}
-	if b.AllForkOptions {
-		form.ForkOptions = query.ForkOptionsAll
-	}
-	return form
+	return values
 }
 
-// echoForm returns the form values of an error page: the exact text submitted
-// in q where there is any, otherwise the values of base. A locked basis
-// fork echoes its chart values.
-func echoForm(q url.Values, base query.Bike, sel selectedIDs) bikeFormValues {
-	form := formFromBike(base)
-	raw := func(key string) string { return strings.TrimSpace(q.Get(key)) }
-	override := func(dst *string, key string) {
-		if v := raw(key); v != "" {
-			*dst = v
+// selectedChoice is what a part choice's <select> shows: the value entered,
+// or, for a rejected or missing choice, none, with the raw text echoed.
+type selectedChoice struct {
+	Value    string
+	Rejected bool
+	Raw      string
+}
+
+func choice(page url.Values, path string, rejected document.Errors) selectedChoice {
+	for _, fieldErr := range rejected {
+		if fieldErr.Path == path {
+			return selectedChoice{Rejected: true, Raw: fieldErr.Raw}
 		}
 	}
-	// The prev_* values stay base's resolved selections: they match the
-	// dependent size and fork options the page renders, so choosing another
-	// frame after a rejected one is seen as a switch and recovers.
-	override(&form.View, "view")
-	if base.ForkID != query.BasisForkID || sel.Fork == "" {
-		override(&form.ForkA2c, "fork_a2c")
-		override(&form.Cup, "cup")
-	}
-	override(&form.Spacers, "spacers")
-	override(&form.StemLength, "stem_length")
-	override(&form.StemAngle, "stem_angle")
-	override(&form.PostInsert, "post_insert")
-	override(&form.RailOffset, "rail_offset")
-	override(&form.RailPitch, "rail_pitch")
-	override(&form.ForkOptions, "fork_options")
-	// A target pair echoes what was typed whenever either box was submitted, so
-	// a half-entered or cleared target shows exactly that.
-	if q.Has("brp_x") || q.Has("brp_y") {
-		form.BrpX, form.BrpY = raw("brp_x"), raw("brp_y")
-	}
-	if q.Has("grip_x") || q.Has("grip_y") {
-		form.GripX, form.GripY = raw("grip_x"), raw("grip_y")
-	}
-	for key, dst := range map[string]*string{
-		"grip_oval_minor":   &form.GripOvalMinor,
-		"grip_oval_major":   &form.GripOvalMajor,
-		"grip_oval_heading": &form.GripOvalHeading,
-	} {
-		if q.Has(key) {
-			*dst = raw(key)
-		}
-	}
-	form.SagInputs = buildSagInputs(base.SagForks(), q[query.SagKey], base.ForkSagPct, "")
-	return form
+	return selectedChoice{Value: page.Get(path)}
 }
 
-func buildBikeFrameOptions(selectedID, invalidRaw string, invalid bool) []selectOption {
+// leadingOption is a rejected choice's first, selected option. Its value is
+// blank, so submitting the form unchanged leaves the choice missing rather
+// than resubmitting the rejected text.
+func (c selectedChoice) leadingOption() []selectOption {
+	if !c.Rejected {
+		return nil
+	}
+	label := "Choose one"
+	if c.Raw != "" {
+		label = "Invalid: " + c.Raw
+	}
+	return []selectOption{{Value: "", Label: label, Selected: true, Invalid: true}}
+}
+
+func buildBikeFrameOptions(c selectedChoice) []selectOption {
 	frames := catalog.Frames()
-	opts := make([]selectOption, 0, len(frames)+1)
-	if invalid && invalidRaw != "" {
-		opts = append(opts, selectOption{Value: invalidRaw, Label: "Invalid: " + invalidRaw, Selected: true, Invalid: true})
-	}
+	opts := append(make([]selectOption, 0, len(frames)+1), c.leadingOption()...)
 	for _, f := range frames {
 		opts = append(opts, selectOption{
 			Value:    f.ID,
 			Label:    fmt.Sprintf("%s %s (%d)", f.Manufacturer, f.Model, f.Year),
-			Selected: !invalid && f.ID == selectedID,
+			Selected: f.ID == c.Value,
 		})
 	}
 	return opts
 }
 
-func buildBikeSizeOptions(f catalog.Frame, selectedSize, invalidRaw string, invalid bool) []selectOption {
-	opts := make([]selectOption, 0, len(f.Sizes)+1)
-	if invalid && invalidRaw != "" {
-		opts = append(opts, selectOption{Value: invalidRaw, Label: "Invalid: " + invalidRaw, Selected: true, Invalid: true})
-	}
+func buildBikeSizeOptions(f catalog.Frame, c selectedChoice) []selectOption {
+	opts := append(make([]selectOption, 0, len(f.Sizes)+1), c.leadingOption()...)
 	for _, sz := range f.Sizes {
+		opts = append(opts, selectOption{Value: sz.Name, Label: sz.Name, Selected: sz.Name == c.Value})
+	}
+	return opts
+}
+
+func buildStemOptions(c selectedChoice) []selectOption {
+	stems := catalog.StemOptions()
+	opts := append(make([]selectOption, 0, len(stems)+1), c.leadingOption()...)
+	for _, stem := range stems {
 		opts = append(opts, selectOption{
-			Value:    sz.Name,
-			Label:    sz.Name,
-			Selected: !invalid && sz.Name == selectedSize,
+			Value:    stem.ID,
+			Label:    fmt.Sprintf("%s mm, %+g°", formatTrimmedFloat(stem.Part.LengthMm()), float64(stem.Part.AngleDeg())),
+			Selected: stem.ID == c.Value,
 		})
 	}
 	return opts
 }
 
-func buildBikeModeOptions(allSelected bool, selectedLabel, allLabel, invalidRaw string, invalid bool) []selectOption {
-	opts := make([]selectOption, 0, 3)
-	if invalid && invalidRaw != "" {
-		opts = append(opts, selectOption{Value: invalidRaw, Label: "Invalid: " + invalidRaw, Selected: true, Invalid: true})
-	}
-	opts = append(opts,
-		selectOption{Value: query.ForkOptionsSelected, Label: selectedLabel, Selected: !invalid && !allSelected},
-		selectOption{Value: query.ForkOptionsAll, Label: allLabel, Selected: !invalid && allSelected},
+func buildForkOptionModes(c selectedChoice, allLabel string) []selectOption {
+	return append(c.leadingOption(),
+		selectOption{Value: query.ForkOptionsSelected, Label: "Selected fork only", Selected: c.Value == query.ForkOptionsSelected},
+		selectOption{Value: query.ForkOptionsAll, Label: allLabel, Selected: c.Value == query.ForkOptionsAll},
 	)
-	return opts
 }
 
 // controlsView fills the parts of bikeView the controls form needs: the
-// selects, bounds, notes, and form values. It is shared by the build page and
-// the error pages.
-func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidField, invalidRaw string) bikeView {
-	frameForkOptions := b.Frame.ForkOptions()
-	var forkLeading, listedForks, otherForks []selectOption
-	forkInvalid := invalidField == "fork" && invalidRaw != ""
-	if forkInvalid {
-		forkLeading = append(forkLeading, selectOption{Value: invalidRaw, Label: "Invalid: " + invalidRaw, Selected: true, Invalid: true})
+// selects, bounds, notes, links, and form values. It is shared by the build
+// page and the error pages. resolved holds the parts that resolved; rejected
+// names the fields that did not.
+func controlsView(q url.Values, page BikePage, resolved query.ResolvedBike, rejected document.Errors) bikeView {
+	paths := rejected.Paths()
+	frameOK := !paths["frame"] && resolved.Frame.ID != ""
+	sizeOK := frameOK && !paths["size"]
+	forkOK := frameOK && !paths["build.fork"]
+	postOK := !paths["build.seatpost"]
+	entered := enteredValues(page, rejected)
+
+	forkChoice := choice(entered, "build.fork", rejected)
+	var listedForks, otherForks, basisForks []selectOption
+	forkLeading := forkChoice.leadingOption()
+	if frameOK {
+		for _, opt := range resolved.Frame.ForkOptions() {
+			so := makeForkOption(opt, opt.ID() == forkChoice.Value)
+			if resolved.Frame.IsListedFork(opt.Fork.ID) {
+				listedForks = append(listedForks, so)
+			} else {
+				otherForks = append(otherForks, so)
+			}
+		}
+		basisForks = []selectOption{makeBasisForkOption(resolved.Frame, forkChoice.Value == query.BasisForkID)}
 	}
-	for _, opt := range frameForkOptions {
-		so := makeForkOption(opt, !forkInvalid && opt.ID() == sel.Fork)
-		if b.Frame.IsListedFork(opt.Fork.ID) {
-			listedForks = append(listedForks, so)
-		} else {
-			otherForks = append(otherForks, so)
+	var sizeOptions []selectOption
+	if frameOK {
+		sizeOptions = buildBikeSizeOptions(resolved.Frame, choice(entered, "size", rejected))
+	} else {
+		sizeOptions = choice(entered, "size", rejected).leadingOption()
+	}
+
+	v := bikeView{
+		Form:              bikeForm(q, page, resolved, rejected, forkOK),
+		MaxSpacersMm:      parts.DefaultMaxSpacersMm,
+		CompareURL:        query.CompareEntryURL(),
+		BikeURL:           query.BikeEntryURL(),
+		DefaultsURL:       BikePage{Query: query.StartBike(), View: page.View}.URL(),
+		BikeName:          "Invalid bike",
+		FrameOptions:      buildBikeFrameOptions(choice(entered, "frame", rejected)),
+		SizeOptions:       sizeOptions,
+		ForkLeading:       forkLeading,
+		ListedForkOptions: listedForks,
+		OtherForkOptions:  otherForks,
+		BasisForkOptions:  basisForks,
+		PostSelectOptions: buildPostSelectOptions(choice(entered, "build.seatpost", rejected)),
+		StemOptions:       buildStemOptions(choice(entered, "build.stem", rejected)),
+		ForkOptionModes:   buildForkOptionModes(choice(entered, "settings.fork_options", rejected), "All fork setups"),
+		Invalid:           paths,
+		CupLabel:          "Lower Cup (mm)",
+	}
+	basis := maps.Clone(entered)
+	basis.Set("build.fork", query.BasisForkID)
+	basis.Del("build.fork_a2c_mm")
+	basis.Del("build.lower_cup_mm")
+	v.BasisForkURL = bikeURL(basis)
+	if entered.Has("target.brp.x_mm") || entered.Has("target.brp.y_mm") || entered.Has("target.grip.x_mm") || entered.Has("target.grip.y_mm") {
+		cleared := maps.Clone(entered)
+		for _, key := range []string{"target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm"} {
+			cleared.Del(key)
+		}
+		v.ClearTargetsURL = bikeURL(cleared)
+	}
+	if frameOK {
+		f := resolved.Frame
+		v.BasisFork = f.BasisFork
+		v.BasisLowerCupMm = f.BasisLowerCup.StackMm
+		v.ForkOptionModes = buildForkOptionModes(choice(entered, "settings.fork_options", rejected), fmt.Sprintf("All %d fork setups", len(f.ForkOptions())))
+	}
+	if sizeOK {
+		v.BikeName = fmt.Sprintf("%s %s (%d, Size %s)", resolved.Frame.Manufacturer, resolved.Frame.Model, resolved.Frame.Year, resolved.Size.Name)
+		v.PublishedWheelbaseMm = resolved.Size.PublishedWheelbaseMm
+		v.SlidingDropoutsNote = slidingDropoutsNote(resolved, forkOK)
+	}
+	if forkOK {
+		v.IsBasisFork = resolved.IsBasisFork()
+		v.CupLabel = lowerCupLabel(resolved.LowerCup().Standard)
+		if sizeOK {
+			v.BasisForkNote = basisForkNote(resolved)
 		}
 	}
-	postInvalid := invalidField == "post" && invalidRaw != ""
-	postSelected := sel.Post
-	if postInvalid {
-		postSelected = invalidRaw
-	}
-	forkA2cRO, cupRO, cupLabel := forkFieldViewState(b, sel.Fork)
-	var minPostIns, maxPostIns, minRail, maxRail float64
-	if insBounds, railBounds, err := b.RearBounds(); err == nil {
-		minPostIns, maxPostIns = insBounds.Min(), insBounds.Max()
-		minRail, maxRail = railBounds.Min(), railBounds.Max()
-	}
-	brp, grip := catalog.DefaultBrpTarget(), catalog.DefaultGripTarget()
-	v := bikeView{
-		Form:                 form,
-		MinRailOffsetMm:      minRail,
-		MaxRailOffsetMm:      maxRail,
-		ExampleBrpX:          formatFormFloat(brp.X()),
-		ExampleBrpY:          formatFormFloat(brp.Y()),
-		ExampleGripX:         formatFormFloat(grip.X()),
-		ExampleGripY:         formatFormFloat(grip.Y()),
-		MaxSpacersMm:         parts.DefaultMaxSpacersMm,
-		CompareURL:           query.CompareEntryURL(),
-		BikeURL:              query.BikeEntryURL(),
-		MinPostInsertionMm:   minPostIns,
-		MaxPostInsertionMm:   maxPostIns,
-		PostTotalLengthMm:    b.Post.TotalLengthMm(),
-		PostSetbackMm:        b.Post.SetbackMm(),
-		PostClampLengthMm:    b.Post.RailClampLengthMm(),
-		BikeName:             fmt.Sprintf("%s %s (%d, Size %s)", b.Frame.Manufacturer, b.Frame.Model, b.Frame.Year, b.Size.Name),
-		FrameOptions:         buildBikeFrameOptions(sel.Frame, invalidRaw, invalidField == "frame" && invalidRaw != ""),
-		SizeOptions:          buildBikeSizeOptions(b.Frame, sel.Size, invalidRaw, invalidField == "size" && invalidRaw != ""),
-		ForkLeading:          forkLeading,
-		ListedForkOptions:    listedForks,
-		OtherForkOptions:     otherForks,
-		BasisForkOptions:     []selectOption{makeBasisForkOption(b.Frame, !forkInvalid && sel.Fork == query.BasisForkID)},
-		PostSelectOptions:    buildPostSelectOptions(postSelected, postInvalid),
-		ForkOptionModes:      buildBikeModeOptions(form.ForkOptions == query.ForkOptionsAll, "Selected fork only", fmt.Sprintf("All %d fork setups", len(b.ForkOptions())), invalidRaw, invalidField == "fork_options" && invalidRaw != ""),
-		CupLabel:             cupLabel,
-		ForkA2cReadOnly:      forkA2cRO,
-		CupReadOnly:          cupRO,
-		BasisForkNote:        basisForkNote(b, sel.Fork),
-		SlidingDropoutsNote:  slidingDropoutsNote(b),
-		BasisFork:            b.Frame.BasisFork,
-		BasisLowerCupMm:      b.Frame.BasisLowerCup.StackMm,
-		PublishedWheelbaseMm: b.Size.PublishedWheelbaseMm,
+	if postOK {
+		v.PostTotalLengthMm = resolved.Post.TotalLengthMm()
+		v.PostSetbackMm = resolved.Post.SetbackMm()
+		v.PostClampLengthMm = resolved.Post.RailClampLengthMm()
+		if sizeOK && forkOK {
+			if insBounds, railBounds, err := resolved.RearBounds(); err == nil {
+				v.HasRearBounds = true
+				v.MinPostInsertionMm, v.MaxPostInsertionMm = insBounds.Min(), insBounds.Max()
+				v.MinRailOffsetMm, v.MaxRailOffsetMm = railBounds.Min(), railBounds.Max()
+			}
+		}
 	}
 	return v
 }
 
-// forkFieldViewState says which fork inputs are read-only and how the lower
-// cup is labelled. selectedForkID is empty when the submitted fork was rejected.
-func forkFieldViewState(b query.Bike, selectedForkID string) (forkA2cRO, cupRO bool, cupLabel string) {
-	isBasis := selectedForkID == query.BasisForkID
-	return isBasis, isBasis, lowerCupLabel(b.LowerCup().Standard)
+// bikeSagInputs makes one input for each fork the query evaluates and for
+// each rejected sag, so a rejected value can be corrected or cleared. A sag
+// for a fork the query does not evaluate is unused and gets no input. forkOK
+// reports whether the fork resolved, so the evaluated forks are known.
+func bikeSagInputs(resolved query.ResolvedBike, forkOK bool, entered url.Values, raw map[string]string) []sagInput {
+	var inputs []sagInput
+	shown := map[string]bool{}
+	add := func(id, label string) {
+		path := bikeSagPath(id)
+		if shown[path] {
+			return
+		}
+		shown[path] = true
+		input := sagInput{ForkID: id, Name: path, Label: label, Value: entered.Get(path)}
+		if text, ok := raw[path]; ok {
+			input.Value, input.Invalid = text, true
+		}
+		inputs = append(inputs, input)
+	}
+	if forkOK {
+		for _, fork := range resolved.SagForks() {
+			add(fork.ID(), sagInputLabel(fork))
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(raw)) {
+		if id, ok := strings.CutPrefix(path, "settings.sag_pct."); ok {
+			add(id, id)
+		}
+	}
+	return inputs
 }
 
-func basisForkNote(b query.Bike, selectedForkID string) string {
-	if selectedForkID != query.BasisForkID {
+// bikeSagPath is the dotted path of a fork's sag in a /bike query.
+func bikeSagPath(forkID string) string { return "settings.sag_pct." + forkID }
+
+func basisForkNote(b query.ResolvedBike) string {
+	if !b.IsBasisFork() {
 		return ""
 	}
 	basisCup := b.Frame.BasisLowerCup
@@ -350,15 +537,16 @@ func basisForkNote(b query.Bike, selectedForkID string) string {
 }
 
 // slidingDropoutsNote explains which chainstay a sliding-dropout frame is
-// evaluated at; empty for fixed dropouts.
-func slidingDropoutsNote(b query.Bike) string {
+// evaluated at; empty for fixed dropouts. forkOK reports whether b's fork
+// resolved.
+func slidingDropoutsNote(b query.ResolvedBike, forkOK bool) string {
 	maxCs := b.Frame.MaxChainstayMm
 	if maxCs <= 0 {
 		return ""
 	}
 	published := b.Size.ChartDims.ChainstayMm
 	switch {
-	case b.ForkID == query.BasisForkID && maxCs != published:
+	case forkOK && b.IsBasisFork() && maxCs != published:
 		return fmt.Sprintf("Chart Basis Fork uses published chainstay (%.0f mm); installed physical forks evaluate sliding dropouts at max chainstay (%.0f mm).", published, maxCs)
 	case maxCs != published:
 		return fmt.Sprintf("Sliding dropouts evaluated at max chainstay (%.0f mm; published chart %.0f mm).", maxCs, published)
@@ -367,158 +555,9 @@ func slidingDropoutsNote(b query.Bike) string {
 	}
 }
 
-func handleBikeWorkbench(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/bike" {
-		http.NotFound(w, r)
-		return
-	}
-	q := r.URL.Query()
-
-	parsed, err := query.ParseBikeForm(q)
-	if err != nil {
-		field := ""
-		if inputErr, ok := errors.AsType[*query.InputError](err); ok {
-			field = inputErr.Field
-		}
-		renderBikeError(w, q, sanitizedBike(q), field, err)
-		return
-	}
-	result, err := parsed.Evaluate(query.RankedBuildLimit)
-	if err != nil {
-		renderBikeError(w, q, parsed, bikeInputField(err), err)
-		return
-	}
-	basis, err := parsed.BasisFrameset()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	view := buildBikeView(parsed, result, basis)
-	if parsed.BrpTarget != nil || parsed.GripTarget != nil {
-		view.Fitting, err = buildFittingView(parsed, result)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-	}
-	renderBikeTemplate(w, http.StatusOK, view)
-}
-
-// sanitizedBike returns a valid bike resolved from q with every rejected
-// parameter dropped, so an error page can still show the frame, size, fork,
-// and bounds the form needs.
-func sanitizedBike(q url.Values) query.Bike {
-	clean := make(url.Values, len(q))
-	for k, v := range q {
-		clean[k] = slices.Clone(v)
-	}
-	for range 64 {
-		b, err := query.ParseBikeWithEntrySags(clean)
-		if err == nil {
-			return b
-		}
-		var inputErr *query.InputError
-		if !errors.As(err, &inputErr) {
-			break
-		}
-		switch inputErr.Field {
-		case "brp", "brp_x", "brp_y":
-			delete(clean, "brp")
-			delete(clean, "brp_x")
-			delete(clean, "brp_y")
-		case "grip", "grip_x", "grip_y":
-			delete(clean, "grip")
-			delete(clean, "grip_x")
-			delete(clean, "grip_y")
-		case "grip_oval_minor", "grip_oval_major", "grip_oval_heading":
-			// The oval is required, so restore the entry value instead of
-			// deleting. A rejected value takes all three, since the two
-			// semi-axes must agree.
-			entry := query.EntryValues()
-			delete(entry, query.SagKey)
-			if strings.TrimSpace(clean.Get(inputErr.Field)) == "" {
-				clean.Set(inputErr.Field, entry.Get(inputErr.Field))
-			} else {
-				maps.Copy(clean, entry)
-			}
-		default:
-			if _, ok := clean[inputErr.Field]; !ok {
-				return query.DefaultBike()
-			}
-			delete(clean, inputErr.Field)
-		}
-	}
-	return query.DefaultBike()
-}
-
-// presetBase returns the build the Chart Basis Fork preset applies the chart
-// fork to on an error page: base's frame, size, bar, post, targets, grip oval,
-// and bar and fork options, with every other input at its default, so the link is valid.
-func presetBase(base query.Bike) query.Bike {
-	vals := url.Values{
-		"frame": {base.Frame.ID},
-		"size":  {base.Size.Name},
-		"fork":  {query.BasisForkID},
-		"post":  {base.Post.ID},
-	}
-	query.SetGripOval(vals, base.GripOval)
-	for id, pct := range base.ForkSagPct {
-		vals.Add(query.SagKey, query.SagValue(id, pct))
-	}
-	if base.BrpTarget != nil {
-		vals.Set("brp_x", query.FormatFloat(base.BrpTarget.X()))
-		vals.Set("brp_y", query.FormatFloat(base.BrpTarget.Y()))
-	} else {
-		vals.Set("brp", "off")
-	}
-	if base.GripTarget != nil {
-		vals.Set("grip_x", query.FormatFloat(base.GripTarget.X()))
-		vals.Set("grip_y", query.FormatFloat(base.GripTarget.Y()))
-	} else {
-		vals.Set("grip", "off")
-	}
-	if base.AllForkOptions {
-		vals.Set("fork_options", query.ForkOptionsAll)
-	}
-	// The parser drops the sag of any fork the preset does not evaluate.
-	b, err := query.ParseBikeWithEntrySags(vals)
-	if err != nil {
-		return query.DefaultBike()
-	}
-	return b
-}
-
-// renderBikeError renders the editable controls with a 400. base supplies the
-// resolved frame, size, fork, and bounds; q supplies the text to echo; invalid
-// names the rejected query key.
-func renderBikeError(w http.ResponseWriter, q url.Values, base query.Bike, invalid string, cause error) {
-	sel := selectedIDs{Frame: base.Frame.ID, Size: base.Size.Name, Fork: base.ForkID, Post: base.Post.ID}
-	switch invalid {
-	case "frame":
-		sel.Frame = ""
-	case "size":
-		sel.Size = ""
-	case "fork":
-		sel.Fork = ""
-	case "post":
-		sel.Post = ""
-	}
-	view := controlsView(base, echoForm(q, base, sel), sel, invalid, strings.TrimSpace(q.Get(invalid)))
-	view.PageTitle = "Error — " + view.BikeName + " — bikegeo"
-	view.ErrorMessage = cause.Error()
-	for i := range view.Form.SagInputs {
-		view.Form.SagInputs[i].Invalid = view.Form.SagInputs[i].ForkID == rejectedSagFork(cause)
-	}
-	view.InvalidField = invalid
-	view.DefaultsURL = query.DefaultBike().WithView(base.View).URL()
-	view.BasisForkURL = presetBase(base).WithView(base.View).WithBasisFork().URL()
-	renderBikeTemplate(w, http.StatusBadRequest, view)
-}
-
 // buildFittingView presents the saddle fitting, HandGrip target summary, and
 // candidate cockpit builds of an evaluated bike.
-func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView, error) {
+func buildFittingView(page BikePage, parsed query.ResolvedBike, res query.BikeResult) (*bikeFittingView, error) {
 	bike := res.Placement
 	fv := &bikeFittingView{}
 	levelPitch := catalog.DefaultSaddle().Part.LevelRailPitchDeg()
@@ -558,7 +597,11 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 				fv.Saddle.AdditionalAssumedInputs = append(fv.Saddle.AdditionalAssumedInputs, input)
 			}
 		}
-		fv.ApplyURL = parsed.WithPlacement(fitPlacement).URL()
+		applied, err := parsed.WithPlacement(fitPlacement)
+		if err != nil {
+			return nil, err
+		}
+		fv.ApplyURL = BikePage{Query: applied, View: page.View}.URL()
 	}
 	if res.Fit != nil {
 		if entered, ok := res.Fit.EnteredGripTarget(); ok {
@@ -582,7 +625,7 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 	}
 	if res.Builds != nil {
 		var err error
-		fv.Builds, err = makeBuildRankingView(parsed, *res.Builds)
+		fv.Builds, err = makeBuildRankingView(page, parsed, *res.Builds)
 		if err != nil {
 			return nil, err
 		}
@@ -591,7 +634,7 @@ func buildFittingView(parsed query.Bike, res query.BikeResult) (*bikeFittingView
 }
 
 // makeBuildRankingView presents the candidate cockpit builds of an evaluated bike.
-func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*buildRankingView, error) {
+func makeBuildRankingView(page BikePage, parsed query.ResolvedBike, ranking query.BikeBuildRanking) (*buildRankingView, error) {
 	hasBrp := parsed.BrpTarget != nil
 	view := &buildRankingView{
 		AllForks:     parsed.AllForkOptions,
@@ -635,7 +678,7 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 			HasBrp:         rowHasBrp,
 			BrpMissXMm:     brpMissX,
 			BrpMissYMm:     brpMissY,
-			ApplyURL:       applied.URL(),
+			ApplyURL:       BikePage{Query: applied, View: page.View}.URL(),
 			ApplyAriaLabel: fmt.Sprintf("Apply rank %d build: %.0f mm %+.0f° stem, %.0f mm spacers, %s", i+1, settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5), settings.SpacersMm, forkLabel),
 		})
 	}

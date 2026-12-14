@@ -56,7 +56,6 @@ type Frame struct {
 	Manufacturer string
 	Model        string
 	Year         int
-	DefaultSize  string
 	Sizes        []FrameSize // declared order
 	Forks        []Fork      // declared order
 	// RigidClasses are rigid fork classes the frame accepts that no listed fork
@@ -272,9 +271,6 @@ func (f Frame) LookupFork(id string) ([]ForkOption, bool) {
 	}
 	return out, len(out) > 0
 }
-
-// DefaultFrameID is the default frame for /bike.
-const DefaultFrameID = "otso-fenrir-stainless"
 
 // FrameByID returns the frame with the exact ID.
 func FrameByID(id string) (Frame, bool) {

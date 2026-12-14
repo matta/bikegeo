@@ -29,7 +29,7 @@ const usage = `Usage:
   bikegeo serve [--port N] [--open]
   bikegeo compare [query | file | -]
   bikegeo coverage [query | file | -]
-  bikegeo bike [query]
+  bikegeo bike [query | file | -]
 `
 
 const compareUsage = `Usage: bikegeo compare [query | file | -]
@@ -82,38 +82,41 @@ Example file:
   rows = 10
 `
 
-const bikeUsage = `Usage: bikegeo bike [query]
+const bikeUsage = `Usage: bikegeo bike [query | file | -]
 
 Evaluates one catalog bike for the /bike query and prints indented JSON.
-The query is URL-encoded; a leading "?" is ignored. The grip oval keys are
-required; with only those, the default Otso Fenrir Stainless L build is
-evaluated against the default fit targets.
+The query is a TOML file, "-" to read TOML from stdin, or a URL-encoded dotted
+query (any argument containing "="; a leading "?" is ignored).
 
-Query keys:
-  frame, size                 catalog frame ID and size name
-  fork, fork_a2c, cup         fork ID ("basis" selects the chart basis fork), static A2C, lower cup stack
-  sag                         <fork id>:<seated sag percent>, required for each suspension fork
-                              evaluated: the selected one, or with fork_options=all and a
-                              HandGrip target every one the frame offers (repeat the key).
-                              Any other fork is an error.
-  spacers, stem (or stem_length, stem_angle)
-                              spacer stack, stem length and angle
-  post, post_insert, rail_offset, rail_pitch
-                              seatpost ID, insertion, saddle rail offset and pitch
-  brp_x, brp_y, brp            BRP target X and Y. Use brp=off to clear the target.
-  grip_x, grip_y, grip         HandGrip target X and Y. Use grip=off to clear the target.
-  grip_oval_minor, grip_oval_major, grip_oval_heading
+Fields (dotted query keys; TOML tables nest the same paths):
+  frame, size                 required: catalog frame ID and size name
+  build.fork                  required: fork ID ("basis" selects the chart basis fork)
+  build.fork_a2c_mm, build.lower_cup_mm
+                              static A2C and lower cup stack; unset, the fork's.
+                              The basis fork takes the chart's, so leave both unset.
+  build.spacers_mm, build.stem
+                              required: spacer stack and catalog stem ID
+  build.seatpost              required: seatpost ID
+  build.post_insert_mm, build.rail_offset_mm, build.rail_pitch_deg
+                              insertion (unset: midpoint), saddle rail offset
+                              (unset: 0) and pitch (unset: level)
+  target.brp.x_mm, target.brp.y_mm
+                              BRP target; unset, the saddle is not fitted
+  target.grip.x_mm, target.grip.y_mm
+                              HandGrip target; unset, no cockpit builds are ranked
+  settings.grip_oval.semi_minor_mm, settings.grip_oval.semi_major_mm,
+  settings.grip_oval.major_axis_heading_deg
                               required: the HandGrip oval's semi-axes in mm and
                               its major axis's heading in degrees
-  fork_options                "selected" (default) or "all"
-  view                        diagram view: bike, seat, or stem
+  settings.sag_pct.<fork id>  seated sag percent, required for each suspension
+                              fork evaluated: the selected one, or with
+                              settings.fork_options=all and a HandGrip target
+                              every one the frame offers. Others are unused.
+  settings.fork_options       required: "selected" or "all"
 
 Both targets use mm from BB (+X forward, +Y up).
 
-Examples:
-  bikegeo bike 'grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo bike 'frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo bike 'frame=binary-havok&size=L&brp=off&grip=off&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+Example file: data/start_bike.toml
 `
 
 func main() {
@@ -146,7 +149,7 @@ func dispatch(compareFrames func() []compare.Frame, args []string, stdin io.Read
 	case "coverage":
 		return runCoverage(compareFrames, args[1:], stdin, stdout, stderr)
 	case "bike":
-		return runBike(args[1:], stdout, stderr)
+		return runBike(args[1:], stdin, stdout, stderr)
 	default:
 		stderr.Printf("Unknown command %q\n%s", args[0], usage)
 		return 2
@@ -215,25 +218,25 @@ func readDocument(arg string, stdin io.Reader) (map[string]any, error) {
 	}
 }
 
-func runBike(args []string, stdout, stderr *cliout.Writer) int {
+func runBike(args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
 		stdout.Print(bikeUsage)
 		return 0
 	}
 	if len(args) > 1 {
-		stderr.Println("Usage: bikegeo bike [query]")
+		stderr.Println("Usage: bikegeo bike [query | file | -]")
 		return 2
 	}
-	raw := ""
+	arg := ""
 	if len(args) == 1 {
-		raw = strings.TrimPrefix(args[0], "?")
+		arg = args[0]
 	}
-	values, err := url.ParseQuery(raw)
+	tree, err := readDocument(arg, stdin)
 	if err != nil {
-		stderr.Printf("Error: invalid query: %v\n", err)
+		stderr.Printf("Error: %v\n", err)
 		return 2
 	}
-	parsed, err := query.ParseBike(values)
+	parsed, err := query.ResolveBike(tree)
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 2

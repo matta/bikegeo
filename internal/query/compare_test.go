@@ -22,7 +22,7 @@ import (
 
 func mustParseQuery(t *testing.T, raw string) url.Values {
 	t.Helper()
-	q, err := url.ParseQuery(withOval(raw))
+	q, err := url.ParseQuery(raw)
 	if err != nil {
 		t.Fatalf("url.ParseQuery(%q): %v", raw, err)
 	}
@@ -437,7 +437,11 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			if err != nil {
 				t.Fatalf("BikeForRow: %v", err)
 			}
-			res, err := bike.Evaluate(query.RankedBuildLimit)
+			resolved, err := bike.Resolve()
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			res, err := resolved.Evaluate(query.RankedBuildLimit)
 			if err != nil {
 				t.Fatalf("Evaluate: %v", err)
 			}
@@ -502,9 +506,9 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 
 func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	requiredKeys := []string{
-		"frame", "size", "fork", "post", "post_insert", "rail_offset",
-		"stem", "spacers", "brp_x", "brp_y", "grip_x", "grip_y",
-		"fork_options",
+		"frame", "size", "build.fork", "build.seatpost", "build.stem", "build.spacers_mm",
+		"target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm",
+		"settings.fork_options",
 	}
 	cases := []struct {
 		raw           string
@@ -543,23 +547,24 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 					t.Errorf("RowBikeURL missing key %q in %q", key, u)
 				}
 			}
-			if rigid := tc.row.sagPct == 0; q.Has(query.SagKey) == rigid {
-				t.Errorf("RowBikeURL sag = %q for a row at %v%% sag", q[query.SagKey], tc.row.sagPct)
+			sagPath := "settings.sag_pct." + tc.row.fork
+			if rigid := tc.row.sagPct == 0; q.Has(sagPath) == rigid {
+				t.Errorf("RowBikeURL %s = %q for a row at %v%% sag", sagPath, q.Get(sagPath), tc.row.sagPct)
 			}
-			if got := q.Get("fork_options"); got != query.ForkOptionsSelected {
-				t.Errorf("fork_options = %q, want %q", got, query.ForkOptionsSelected)
+			if got := q.Get("settings.fork_options"); got != query.ForkOptionsSelected {
+				t.Errorf("settings.fork_options = %q, want %q", got, query.ForkOptionsSelected)
 			}
-			if got := q.Get("stem"); got != row.Build.StemID() || q.Has("stem_length") || q.Has("stem_angle") {
-				t.Errorf("row query stem = %q, want only the stem ID %q", got, row.Build.StemID())
+			if got := q.Get("build.stem"); got != row.Build.StemID() {
+				t.Errorf("row query stem = %q, want the stem ID %q", got, row.Build.StemID())
 			}
-			b, err := query.ParseBike(q)
+			b, err := query.ResolveBike(mustUnflatten(t, q))
 			if err != nil {
-				t.Fatalf("ParseBike(%q): %v", u, err)
+				t.Fatalf("ResolveBike(%q): %v", u, err)
 			}
 			if b.BrpTarget == nil || *b.BrpTarget != c.BrpTarget {
 				t.Errorf("RowBikeURL did not reproduce the BRP target: %s", u)
 			}
-			if q.Has("cup") || q.Has("rail_pitch") {
+			if q.Has("build.lower_cup_mm") || q.Has("build.rail_pitch_deg") {
 				t.Errorf("RowBikeURL converted modeled cup or saddle pitch into a numeric override: %s", u)
 			}
 			if tc.wantChainstay != 0 {
@@ -646,21 +651,6 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 // customTargetsQuery moves both fit targets off the entry query's.
 const customTargetsQuery = "target.brp.x_mm=-210&target.brp.y_mm=720&target.grip.x_mm=470&target.grip.y_mm=730"
 
-// ovalQuery is the grip oval setting these tests submit.
-const ovalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
-
-// withOval adds ovalQuery to a raw query that sets no grip oval key.
-func withOval(raw string) string {
-	switch {
-	case strings.Contains(raw, "grip_oval_"):
-		return raw
-	case raw == "":
-		return ovalQuery
-	default:
-		return raw + "&" + ovalQuery
-	}
-}
-
 // compareTestQueries are the dotted compare queries the compare tests submit,
 // as overrides of the entry query.
 var compareTestQueries = []string{
@@ -741,7 +731,7 @@ func TestCompareEntryURLRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := decodeCompareValues(t, u.Query()); !reflect.DeepEqual(got, query.CompareEntry()) {
-		t.Errorf("entry URL decodes to %+v, want %+v", got, query.CompareEntry())
+	if got := decodeCompareValues(t, u.Query()); !reflect.DeepEqual(got, query.StartCompare()) {
+		t.Errorf("entry URL decodes to %+v, want %+v", got, query.StartCompare())
 	}
 }

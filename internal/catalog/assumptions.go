@@ -3,7 +3,6 @@ package catalog
 
 import (
 	"github.com/matta/bikegeo/internal/datafile"
-	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/partdata"
 	"github.com/matta/bikegeo/internal/parts"
 )
@@ -42,20 +41,4 @@ func LowerCupAssumptions(cup parts.LowerCupSetup) []datafile.Assumption {
 		return []datafile.Assumption{assumption}
 	}
 	return nil
-}
-
-// DefaultBrpTargetAssumptions describes the post movement used to transfer
-// the surveyed BRP into the dynamic fit target.
-func DefaultBrpTargetAssumptions() []datafile.Assumption {
-	post, ok, err := partdata.SeatpostByID(measurements.FenrirSeatpostID)
-	if err != nil || !ok {
-		return nil
-	}
-	var inputs []datafile.Assumption
-	for _, input := range post.Assumptions {
-		if input.Field == "sag_along_shaft_mm" || input.Field == "sag_rearward_mm" {
-			inputs = append(inputs, input)
-		}
-	}
-	return inputs
 }

@@ -409,7 +409,7 @@ func buildCompareView(parsed query.ResolvedCompare, ranking compare.Ranking) (co
 		FrameCount:  frameCount,
 		HasResults:  true,
 		Form: compareFormValues{
-			PostOptions:     buildPostSelectOptions(parsed.Post.ID, false),
+			PostOptions:     buildPostSelectOptions(selectedChoice{Value: parsed.Post.ID}),
 			SagInputs:       compareSagInputs(func(id string) string { return formatTrimmedFloat(parsed.Request.ForkSagPct[id]) }, nil),
 			BrpX:            formatFormFloat(parsed.BrpTarget.X()),
 			BrpY:            formatFormFloat(parsed.BrpTarget.Y()),
@@ -456,7 +456,7 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, cau
 	if fieldErrs, ok := errors.AsType[document.Errors](cause); ok {
 		invalid = fieldErrs.Paths()
 	}
-	entry := document.Flatten(query.CompareEntry())
+	entry := document.Flatten(query.StartCompare())
 	echo := func(path string) string {
 		if q.Has(path) {
 			return strings.TrimSpace(q.Get(path))
@@ -466,6 +466,10 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, cau
 
 	postRaw := echo("build.seatpost")
 	_, postOK := catalog.SeatpostByID(postRaw)
+	postChoice := selectedChoice{Value: postRaw}
+	if !postOK || invalid["build.seatpost"] {
+		postChoice = selectedChoice{Rejected: true, Raw: postRaw}
+	}
 	defBrp := catalog.DefaultBrpTarget()
 	defGrip := catalog.DefaultGripTarget()
 
@@ -478,7 +482,7 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, cau
 		HasResults:   false,
 		ErrorMessage: cause.Error(),
 		Form: compareFormValues{
-			PostOptions:        buildPostSelectOptions(postRaw, !postOK),
+			PostOptions:        buildPostSelectOptions(postChoice),
 			SagInputs:          compareSagInputs(func(id string) string { return echo(compareSagPath(id)) }, invalid),
 			BrpX:               echo("target.brp.x_mm"),
 			BrpY:               echo("target.brp.y_mm"),
@@ -509,23 +513,11 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, cau
 	renderCompareTemplate(w, http.StatusBadRequest, view)
 }
 
-func buildPostSelectOptions(selectedID string, invalid bool) []selectOption {
+func buildPostSelectOptions(c selectedChoice) []selectOption {
 	posts := catalog.Seatposts()
-	opts := make([]selectOption, 0, len(posts)+1)
-	if invalid {
-		opts = append(opts, selectOption{
-			Value:    selectedID,
-			Label:    "Invalid: " + selectedID,
-			Selected: true,
-			Invalid:  true,
-		})
-	}
+	opts := append(make([]selectOption, 0, len(posts)+1), c.leadingOption()...)
 	for _, p := range posts {
-		opts = append(opts, selectOption{
-			Value:    p.ID,
-			Label:    p.Name,
-			Selected: !invalid && p.ID == selectedID,
-		})
+		opts = append(opts, selectOption{Value: p.ID, Label: p.Name, Selected: p.ID == c.Value})
 	}
 	return opts
 }

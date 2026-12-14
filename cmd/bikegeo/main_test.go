@@ -106,7 +106,7 @@ func krampusXLFox34() []compare.Frame {
 // runCLI runs the CLI with compare ranking krampusXLFox34.
 func runCLI(args ...string) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
-	code = runWith(krampusXLFox34, withOvalArgs(args), nil, &out, &errOut)
+	code = runWith(krampusXLFox34, withStartingQueryArgs(args), nil, &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
@@ -229,14 +229,13 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	}
 	// Compare CLI JSON against direct query/compare evaluation rather than a
 	// hardcoded literal tied to the default handlebar's transfer pitch.
-	wantBike, err := query.ParseBike(url.Values{
-		"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"}, "sag": {"fox34_120-534x44:20"},
-		"post":  {"redshift_shockstop_pro"},
-		"brp_x": {"-216.2"}, "brp_y": {"714.0"}, "grip_x": {"472.7"}, "grip_y": {"689.1"},
-		"grip_oval_minor": {"10"}, "grip_oval_major": {"20"}, "grip_oval_heading": {"60"},
+	wantBike, err := querytest.ResolveBike(url.Values{
+		"frame": {"surly-krampus"}, "size": {"XL"}, "build.fork": {"fox34_120-534x44"}, "settings.sag_pct.fox34_120-534x44": {"20"},
+		"build.seatpost":  {"redshift_shockstop_pro"},
+		"target.brp.x_mm": {"-216.2"}, "target.brp.y_mm": {"714.0"}, "target.grip.x_mm": {"472.7"}, "target.grip.y_mm": {"689.1"},
 	})
 	if err != nil {
-		t.Fatalf("ParseBike: %v", err)
+		t.Fatalf("ResolveBike: %v", err)
 	}
 	wantEval, err := wantBike.Evaluate(query.RankedBuildLimit)
 	if err != nil {
@@ -398,7 +397,7 @@ func TestRunCompareErrors(t *testing.T) {
 	}
 
 	var errOut bytes.Buffer
-	code := runWith(krampusXLFox34, withOvalArgs([]string{"compare"}), nil, failingWriter{}, &errOut)
+	code := runWith(krampusXLFox34, withStartingQueryArgs([]string{"compare"}), nil, failingWriter{}, &errOut)
 	if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
 		t.Errorf("failing stdout: exit %d, stderr %q; want 1, containing \"encode JSON\"", code, errOut.String())
 	}
@@ -496,11 +495,11 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 	assertNullFreeSnakeCaseJSON(t, stdout)
 	r := decodeBike(t, stdout)
-	if r.FrameID != catalog.DefaultFrameID || r.Size != "L" || r.ForkID != "lithic_carbon_mountain-495x44" ||
-		r.PostID != catalog.DefaultSeatpostID {
+	if r.FrameID != query.StartBike().Frame || r.Size != "L" || r.ForkID != "lithic_carbon_mountain-495x44" ||
+		r.PostID != "redshift_shockstop_pro" {
 		t.Errorf("IDs = %s %s %s %s", r.FrameID, r.Size, r.ForkID, r.PostID)
 	}
-	post, ok := catalog.SeatpostByID(catalog.DefaultSeatpostID)
+	post, ok := catalog.SeatpostByID("redshift_shockstop_pro")
 	if !ok {
 		t.Fatal("catalog has no default seatpost")
 	}
@@ -508,11 +507,15 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("PostInsertMm = %v, want the %v midpoint", r.Placement.Settings.PostInsertMm, want)
 	}
 	assertNear(t, "default rail pitch", float64(r.Placement.Settings.RailPitchDeg), float64(catalog.DefaultSaddle().Part.LevelRailPitchDeg()), 1e-9)
-	wantDefault, err := query.DefaultBike().Evaluate(query.RankedBuildLimit)
+	start, err := query.StartBike().Resolve()
 	if err != nil {
-		t.Fatalf("DefaultBike().Evaluate: %v", err)
+		t.Fatalf("StartBike().Resolve: %v", err)
 	}
-	wantBrp := catalog.DefaultBrpTarget()
+	wantDefault, err := start.Evaluate(query.RankedBuildLimit)
+	if err != nil {
+		t.Fatalf("StartBike Evaluate: %v", err)
+	}
+	wantBrp := *start.BrpTarget
 	if r.Fit == nil || r.Fit.Status != wantDefault.Fit.Status() || r.Fit.GripR == nil {
 		t.Fatalf("default Fit = %+v, want status %q with grip_r", r.Fit, wantDefault.Fit.Status())
 	}
@@ -542,8 +545,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if top.Status != wantDefault.Builds.Builds[0].Status() {
 		t.Errorf("default top build Status = %q, want %q", top.Status, wantDefault.Builds.Builds[0].Status())
 	}
-	defGrip := catalog.DefaultGripTarget()
-	wantGripX, wantGripY := defGrip.X(), defGrip.Y()
+	startGrip := *start.GripTarget
+	wantGripX, wantGripY := startGrip.X(), startGrip.Y()
 	switch top.Status {
 	case fit.StatusRearLimit:
 		if top.BRPMiss == nil || len(top.RearLimitedBy) == 0 {
@@ -556,8 +559,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 			t.Fatalf("%s top build = %+v, want nil brp_miss and empty rear_limited_by", top.Status, top)
 		}
 	}
-	assertNear(t, "default top build GripTarget.X vs DefaultGripTarget", top.GripTarget.XMm, wantGripX, 1e-9)
-	assertNear(t, "default top build GripTarget.Y vs DefaultGripTarget", top.GripTarget.YMm, wantGripY, 1e-9)
+	assertNear(t, "default top build GripTarget.X vs the starting grip target", top.GripTarget.XMm, wantGripX, 1e-9)
+	assertNear(t, "default top build GripTarget.Y vs the starting grip target", top.GripTarget.YMm, wantGripY, 1e-9)
 	wantGrip := wantDefault.Builds.Builds[0].GripTarget()
 	assertNear(t, "default top build GripTarget.X", top.GripTarget.XMm, wantGrip.X(), 1e-9)
 	assertNear(t, "default top build GripTarget.Y", top.GripTarget.YMm, wantGrip.Y(), 1e-9)
@@ -566,14 +569,15 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 
 	// Submit a bike's top candidate build: it matches query evaluation and rank 1 stays unchanged.
-	const selection = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
-	winQ, err := url.ParseQuery(selection + "&" + ovalQuery)
+	const selection = "frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=20&build.seatpost=redshift_shockstop_pro&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=472.7&target.grip.y_mm=689.1"
+	selectionQ, err := url.ParseQuery(selection)
 	if err != nil {
 		t.Fatalf("ParseQuery(selection): %v", err)
 	}
-	selected, err := query.ParseBike(winQ)
+	winQ := querytest.BikeValues(selectionQ)
+	selected, err := querytest.ResolveBike(winQ)
 	if err != nil {
-		t.Fatalf("ParseBike(selection): %v", err)
+		t.Fatalf("ResolveBike(selection): %v", err)
 	}
 	selectedEval, err := selected.Evaluate(query.RankedBuildLimit)
 	if err != nil {
@@ -582,11 +586,12 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	best := selectedEval.Builds.Builds[0]
 	st := best.Placement().Settings
 	for key, v := range map[string]float64{
-		"post_insert": st.PostInsertMm, "rail_offset": st.RailOffsetMm, "rail_pitch": float64(st.RailPitchDeg),
-		"stem_length": st.StemLengthMm, "stem_angle": float64(st.StemAngleDeg), "spacers": st.SpacersMm,
+		"build.post_insert_mm": st.PostInsertMm, "build.rail_offset_mm": st.RailOffsetMm, "build.rail_pitch_deg": float64(st.RailPitchDeg),
+		"build.spacers_mm": st.SpacersMm,
 	} {
 		winQ.Set(key, query.FormatFloat(v))
 	}
+	winQ.Set("build.stem", best.StemID())
 	winning := winQ.Encode()
 	code, stdout, stderr = runCLI("bike", "?"+winning)
 	if code != 0 || stderr != "" {
@@ -618,9 +623,9 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseQuery(winning): %v", err)
 	}
-	wantBike, err := query.ParseBike(wantQ)
+	wantBike, err := querytest.ResolveBike(wantQ)
 	if err != nil {
-		t.Fatalf("ParseBike(winning): %v", err)
+		t.Fatalf("ResolveBike(winning): %v", err)
 	}
 	wantEval, err := wantBike.Evaluate(query.RankedBuildLimit)
 	if err != nil {
@@ -632,7 +637,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)
 	}
 
-	code, stdout, stderr = runCLI("bike", "brp=off&grip=off")
+	code, stdout, stderr = runCLI("bike", "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
 	if code != 0 || stderr != "" {
 		t.Fatalf("targets off: exit %d, stderr %q", code, stderr)
 	}
@@ -642,15 +647,6 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("targets off: Fit %v, SaddleFit %v, Builds %v; want all nil", r.Fit, r.SaddleFit, r.Builds)
 	}
 
-	code, stdout, stderr = runCLI("bike", "stem_length=65&stem_angle=-6")
-	if code != 0 || stderr != "" {
-		t.Fatalf("off-catalog stem: exit %d, stderr %q", code, stderr)
-	}
-	assertNullFreeSnakeCaseJSON(t, stdout)
-	r = decodeBike(t, stdout)
-	if r.Fit == nil || r.Fit.GripR == nil || r.SaddleFit == nil || r.Builds == nil {
-		t.Errorf("off-catalog stem: Fit %+v, SaddleFit %v, Builds %v; want all non-nil with grip_r", r.Fit, r.SaddleFit, r.Builds)
-	}
 }
 
 func assertPlacementJSONContract(t *testing.T, path string, raw any) {
@@ -728,55 +724,55 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	}
 
 	const (
-		krampusBase  = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&post=setback_15"
-		fenrirBase   = "frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro"
-		reachableBRP = "brp_x=-216.2&brp_y=714.0"
-		clampedBRP   = "brp_x=-260.0&brp_y=714.0"
-		reachableHnd = "grip_x=472.7&grip_y=689.1"
-		farHnd       = "grip_x=700.0&grip_y=743.0"
+		krampusBase  = "frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&build.seatpost=setback_15"
+		fenrirBase   = "frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro"
+		reachableBRP = "target.brp.x_mm=-216.2&target.brp.y_mm=714.0"
+		clampedBRP   = "target.brp.x_mm=-260.0&target.brp.y_mm=714.0"
+		reachableHnd = "target.grip.x_mm=472.7&target.grip.y_mm=689.1"
+		farHnd       = "target.grip.x_mm=700.0&target.grip.y_mm=743.0"
 	)
 
 	// Build a fitted Krampus query whose submitted saddle and front cockpit
 	// reach both targets so we cover the submitted-build "reached" and
 	// "hands_out_of_range" statuses directly in addition to unfitted
 	// "saddle_off_target" and "rear_limit".
-	krampusSeedQ, err := url.ParseQuery(krampusBase + "&" + reachableBRP + "&" + reachableHnd + "&" + ovalQuery)
+	krampusSeedQ, err := url.ParseQuery(krampusBase + "&" + reachableBRP + "&" + reachableHnd)
 	if err != nil {
 		t.Fatalf("ParseQuery(krampusSeed): %v", err)
 	}
-	krampusSeed, err := query.ParseBike(querytest.WithEntrySettings(krampusSeedQ, querytest.Bike))
+	krampusSeed, err := querytest.ResolveBike(krampusSeedQ)
 	if err != nil {
-		t.Fatalf("ParseBike(krampusSeed): %v", err)
+		t.Fatalf("ResolveBike(krampusSeed): %v", err)
 	}
 	krampusEval, err := krampusSeed.Evaluate(1)
 	if err != nil {
 		t.Fatalf("Evaluate(krampusSeed): %v", err)
 	}
-	krampusWin := krampusEval.Builds.Builds[0].Placement().Settings
-	krampusFittedRear := fmt.Sprintf("post_insert=%s&rail_offset=%s&rail_pitch=%s",
+	krampusTop := krampusEval.Builds.Builds[0]
+	krampusWin := krampusTop.Placement().Settings
+	krampusFittedRear := fmt.Sprintf("build.post_insert_mm=%s&build.rail_offset_mm=%s&build.rail_pitch_deg=%s",
 		query.FormatFloat(krampusWin.PostInsertMm),
 		query.FormatFloat(krampusWin.RailOffsetMm),
 		query.FormatFloat(float64(krampusWin.RailPitchDeg)),
 	)
-	krampusFittedFront := fmt.Sprintf("stem_length=%s&stem_angle=%s&spacers=%s",
-		query.FormatFloat(krampusWin.StemLengthMm),
-		query.FormatFloat(float64(krampusWin.StemAngleDeg)),
+	krampusFittedFront := fmt.Sprintf("build.stem=%s&build.spacers_mm=%s",
+		krampusTop.StemID(),
 		query.FormatFloat(krampusWin.SpacersMm),
 	)
-	fenrirSeedQ, err := url.ParseQuery(fenrirBase + "&" + clampedBRP + "&grip=off&" + ovalQuery)
+	fenrirSeedQ, err := url.ParseQuery(fenrirBase + "&" + clampedBRP + "&target.grip.x_mm=&target.grip.y_mm=")
 	if err != nil {
 		t.Fatalf("ParseQuery(fenrirSeed): %v", err)
 	}
-	fenrirSeed, err := query.ParseBike(querytest.WithEntrySettings(fenrirSeedQ, querytest.Bike))
+	fenrirSeed, err := querytest.ResolveBike(fenrirSeedQ)
 	if err != nil {
-		t.Fatalf("ParseBike(fenrirSeed): %v", err)
+		t.Fatalf("ResolveBike(fenrirSeed): %v", err)
 	}
 	fenrirEval, err := fenrirSeed.Evaluate(1)
 	if err != nil {
 		t.Fatalf("Evaluate(fenrirSeed): %v", err)
 	}
 	fenrirStop := fenrirEval.SaddleFit.Placement().Settings
-	fenrirFittedRear := fmt.Sprintf("post_insert=%s&rail_offset=%s&rail_pitch=%s",
+	fenrirFittedRear := fmt.Sprintf("build.post_insert_mm=%s&build.rail_offset_mm=%s&build.rail_pitch_deg=%s",
 		query.FormatFloat(fenrirStop.PostInsertMm),
 		query.FormatFloat(fenrirStop.RailOffsetMm),
 		query.FormatFloat(float64(fenrirStop.RailPitchDeg)),
@@ -797,13 +793,13 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	}{
 		{
 			name:        "both targets off",
-			query:       krampusBase + "&brp=off&grip=off",
-			wantTopKeys: []string{"all_fork_options", "assumed_inputs", "fork_id", "frame_id", "placement", "post_id", "size"},
+			query:       krampusBase + "&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=",
+			wantTopKeys: []string{"all_fork_options", "assumed_inputs", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
 		},
 		{
 			name:             "grip off, saddle unfitted off target",
-			query:            krampusBase + "&" + reachableBRP + "&grip=off",
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			query:            krampusBase + "&" + reachableBRP + "&target.grip.x_mm=&target.grip.y_mm=",
+			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -811,8 +807,8 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:             "grip off, saddle fitted reached",
-			query:            krampusBase + "&" + krampusFittedRear + "&" + reachableBRP + "&grip=off",
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			query:            krampusBase + "&" + krampusFittedRear + "&" + reachableBRP + "&target.grip.x_mm=&target.grip.y_mm=",
+			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_target", "status"},
 			wantFitStatus:    "reached",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -820,8 +816,8 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:             "grip off, unfitted saddle on rear_limit frame",
-			query:            fenrirBase + "&" + clampedBRP + "&grip=off",
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			query:            fenrirBase + "&" + clampedBRP + "&target.grip.x_mm=&target.grip.y_mm=",
+			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_miss", "brp_target", "limited_by", "placement", "status"},
@@ -829,8 +825,8 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:             "grip off, fitted saddle rear_limit",
-			query:            fenrirBase + "&" + fenrirFittedRear + "&" + clampedBRP + "&grip=off",
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			query:            fenrirBase + "&" + fenrirFittedRear + "&" + clampedBRP + "&target.grip.x_mm=&target.grip.y_mm=",
+			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "rear_limited_by", "status"},
 			wantFitStatus:    "rear_limit",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_miss", "brp_target", "limited_by", "placement", "status"},
@@ -838,8 +834,8 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:            "brp off, hands reached",
-			query:           krampusBase + "&" + krampusFittedFront + "&brp=off&" + reachableHnd,
-			wantTopKeys:     []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size"},
+			query:           krampusBase + "&" + krampusFittedFront + "&target.brp.x_mm=&target.brp.y_mm=&" + reachableHnd,
+			wantTopKeys:     []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
 			wantFitKeys:     []string{"grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:   "reached",
 			wantBuildKeys:   []string{"assumed_inputs", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
@@ -847,8 +843,8 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:            "brp off, hands_out_of_range",
-			query:           fenrirBase + "&brp=off&" + farHnd,
-			wantTopKeys:     []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size"},
+			query:           fenrirBase + "&target.brp.x_mm=&target.brp.y_mm=&" + farHnd,
+			wantTopKeys:     []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
 			wantFitKeys:     []string{"grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:   "hands_out_of_range",
 			wantBuildKeys:   []string{"assumed_inputs", "fork_id", "grip_miss", "grip_r", "grip_target", "placement", "status", "stem_id"},
@@ -857,7 +853,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "both targets active, unfitted saddle_off_target",
 			query:            krampusBase + "&" + reachableBRP + "&" + reachableHnd,
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -868,7 +864,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "both targets active, fitted reached",
 			query:            krampusBase + "&" + krampusFittedRear + "&" + krampusFittedFront + "&" + reachableBRP + "&" + reachableHnd,
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:    "reached",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -879,7 +875,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "both targets active, fitted hands_out_of_range",
 			query:            krampusBase + "&" + krampusFittedRear + "&" + reachableBRP + "&" + farHnd,
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:    "hands_out_of_range",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -890,7 +886,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "both targets active, fitted rear_limit",
 			query:            fenrirBase + "&" + fenrirFittedRear + "&" + clampedBRP + "&" + reachableHnd,
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size"},
+			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_r", "grip_target", "rear_limited_by", "status"},
 			wantFitStatus:    "rear_limit",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_miss", "brp_target", "limited_by", "placement", "status"},
@@ -1015,7 +1011,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 }
 
 func TestRunBikeManualRailPitchJSON(t *testing.T) {
-	code, stdout, stderr := runCLI("bike", "rail_pitch=0&rail_offset=4&brp=off&fork_options=all")
+	code, stdout, stderr := runCLI("bike", "build.rail_pitch_deg=0&build.rail_offset_mm=4&target.brp.x_mm=&target.brp.y_mm=&settings.fork_options=all")
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
 	}
@@ -1024,7 +1020,7 @@ func TestRunBikeManualRailPitchJSON(t *testing.T) {
 	assertNear(t, "submitted rail pitch", float64(r.Placement.Settings.RailPitchDeg), 0, 1e-9)
 	assertNear(t, "submitted BRP heading", float64(r.Placement.Saddle.BRP.HeadingDeg), 0, 1e-9)
 	if r.SaddleFit != nil {
-		t.Fatalf("brp=off SaddleFit = %+v, want nil", r.SaddleFit)
+		t.Fatalf("no BRP target SaddleFit = %+v, want nil", r.SaddleFit)
 	}
 	if r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatal("missing candidate builds")
@@ -1035,9 +1031,9 @@ func TestRunBikeManualRailPitchJSON(t *testing.T) {
 		assertNear(t, "ranked insertion", row.Placement.Settings.PostInsertMm, r.Placement.Settings.PostInsertMm, 1e-9)
 	}
 
-	code, stdout, stderr = runCLI("bike", "rail_pitch=0&grip=off")
+	code, stdout, stderr = runCLI("bike", "build.rail_pitch_deg=0&target.grip.x_mm=&target.grip.y_mm=")
 	if code != 0 || stderr != "" {
-		t.Fatalf("grip=off: exit %d, stderr %q; want 0, empty", code, stderr)
+		t.Fatalf("no grip target: exit %d, stderr %q; want 0, empty", code, stderr)
 	}
 	assertNullFreeSnakeCaseJSON(t, stdout)
 	rWithBrp := decodeBike(t, stdout)
@@ -1053,7 +1049,7 @@ func TestRunBikeHelpAndErrors(t *testing.T) {
 		t.Errorf("--help: exit %d, stderr %q, usage %q", code, stderr, stdout)
 	}
 	code, stdout, stderr = runCLI("bike", "--help")
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "bikegeo bike [query]") {
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "bikegeo bike [query | file | -]") {
 		t.Errorf("bike --help: exit %d, stderr %q, usage %q", code, stderr, stdout)
 	}
 
@@ -1062,15 +1058,15 @@ func TestRunBikeHelpAndErrors(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{"too many args", []string{"bike", "a=1", "b=2"}, "Usage: bikegeo bike [query]"},
+		{"too many args", []string{"bike", "a=1", "b=2"}, "Usage: bikegeo bike [query | file | -]"},
 		{"bad URL escape", []string{"bike", "frame=%zz"}, "invalid query"},
 		{"semicolon query", []string{"bike", "frame=surly-krampus;size=XL"}, "invalid query"},
-		{"unknown query key", []string{"bike", "fram=surly-krampus"}, "unknown query parameter"},
-		{"retired key", []string{"bike", "post_ext=200"}, "unknown query parameter"},
-		{"unknown frame", []string{"bike", "frame=nope"}, "unknown frame"},
-		{"bare multi-variant fork", []string{"bike", "fork=fox34_120"}, "has multiple variants"},
-		{"out-of-bounds insertion", []string{"bike", "post=redshift_shockstop_pro&post_insert=275"}, "insertion"},
-		{"half target", []string{"bike", "brp_x=-219"}, "requires both"},
+		{"unknown query key", []string{"bike", "fram=surly-krampus"}, "fram: unknown key"},
+		{"old key", []string{"bike", "brp_x=-219"}, "brp_x: unknown key"},
+		{"unknown frame", []string{"bike", "frame=nope"}, "frame: "},
+		{"bare multi-variant fork", []string{"bike", "build.fork=fox34_120"}, "build.fork: "},
+		{"out-of-bounds insertion", []string{"bike", "build.seatpost=redshift_shockstop_pro&build.post_insert_mm=275"}, "build.post_insert_mm: "},
+		{"half target", []string{"bike", "target.brp.y_mm="}, "target.brp.y_mm: required"},
 	}
 	for _, tc := range cases {
 		code, stdout, stderr := runCLI(tc.args...)
@@ -1080,7 +1076,7 @@ func TestRunBikeHelpAndErrors(t *testing.T) {
 	}
 
 	var errOut bytes.Buffer
-	code = run(withOvalArgs([]string{"bike"}), failingWriter{}, &errOut)
+	code = run(withStartingQueryArgs([]string{"bike"}), failingWriter{}, &errOut)
 	if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
 		t.Errorf("failing stdout: exit %d, stderr %q; want 1, containing \"encode JSON\"", code, errOut.String())
 	}
@@ -1105,7 +1101,7 @@ var sagCases = []struct {
 // sets, so its ranked builds carry the expected dynamic length.
 func TestRunBikeSetSag(t *testing.T) {
 	for _, tc := range sagCases {
-		code, stdout, stderr := runCLI("bike", "fork="+tc.id+"&sag="+query.SagValue(tc.id, tc.wantSagPercent))
+		code, stdout, stderr := runCLI("bike", "build.fork="+tc.id+"&settings.sag_pct."+tc.id+"="+query.FormatFloat(tc.wantSagPercent))
 		if code != 0 || stderr != "" {
 			t.Fatalf("bike fork=%s: exit %d, stderr %q", tc.id, code, stderr)
 		}
@@ -1134,7 +1130,7 @@ func TestRunCompareSetSag(t *testing.T) {
 			panic("catalog has no otso-fenrir-stainless")
 		}
 		var out, errOut bytes.Buffer
-		if code := runWith(frames, withOvalArgs([]string{"compare", "limit.rows_per_frame=0&settings.sag_pct." + tc.id + "=" + query.FormatFloat(tc.wantSagPercent)}), nil, &out, &errOut); code != 0 || errOut.Len() != 0 {
+		if code := runWith(frames, withStartingQueryArgs([]string{"compare", "limit.rows_per_frame=0&settings.sag_pct." + tc.id + "=" + query.FormatFloat(tc.wantSagPercent)}), nil, &out, &errOut); code != 0 || errOut.Len() != 0 {
 			t.Fatalf("compare %s: exit %d, stderr %q", tc.id, code, errOut.String())
 		}
 		r := decodeResult(t, out.String())
@@ -1147,13 +1143,10 @@ func TestRunCompareSetSag(t *testing.T) {
 	}
 }
 
-// ovalQuery is the grip oval setting these tests submit.
-const ovalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
-
-// withOvalArgs completes a compare, bike, or coverage run whose query sets no
-// grip oval key, or exactly ovalQuery, with the settings web entry links
-// submit. Help and usage-error argument lists pass through.
-func withOvalArgs(args []string) []string {
+// withStartingQueryArgs completes a compare, bike, or coverage run's query with the
+// starting query's values for every key it leaves out. Help and usage-error
+// argument lists pass through.
+func withStartingQueryArgs(args []string) []string {
 	if len(args) >= 1 && len(args) <= 2 && args[0] == "compare" {
 		if len(args) == 1 {
 			return []string{"compare", querytest.CompareValues(nil).Encode()}
@@ -1180,14 +1173,13 @@ func withOvalArgs(args []string) []string {
 		}
 		return []string{"coverage", querytest.CoverageValues(q).Encode()}
 	}
-	parsers := map[string]func(url.Values) error{"bike": querytest.Bike}
-	if len(args) == 0 || len(args) > 2 || parsers[args[0]] == nil {
+	if len(args) == 0 || len(args) > 2 || args[0] != "bike" {
 		return args
 	}
 	raw := ""
 	if len(args) == 2 {
 		raw = strings.TrimPrefix(args[1], "?")
-		if raw == "help" || strings.HasPrefix(raw, "-") {
+		if raw == "help" || strings.HasPrefix(raw, "-") || !strings.Contains(raw, "=") {
 			return args
 		}
 	}
@@ -1195,18 +1187,7 @@ func withOvalArgs(args []string) []string {
 	if err != nil {
 		return args
 	}
-	if strings.Contains(raw, "grip_oval_") {
-		oval, err := url.ParseQuery(ovalQuery)
-		if err != nil {
-			panic(err)
-		}
-		for key := range oval {
-			if !slices.Equal(q[key], oval[key]) {
-				return args
-			}
-		}
-	}
-	return []string{args[0], querytest.WithEntrySettings(q, parsers[args[0]]).Encode()}
+	return []string{"bike", querytest.BikeValues(q).Encode()}
 }
 
 // The CLI applies no setting of its own, so an incomplete query is rejected.
@@ -1221,45 +1202,66 @@ func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
 			}
 		}
 	}
-	for _, command := range []string{"bike"} {
-		for _, key := range []string{"grip_oval_minor", "grip_oval_major", "grip_oval_heading"} {
-			q, err := url.ParseQuery(ovalQuery)
-			if err != nil {
-				t.Fatal(err)
-			}
-			q.Del(key)
-			var out, errOut bytes.Buffer
-			code := runWith(krampusXLFox34, []string{command, q.Encode()}, nil, &out, &errOut)
-			if code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), key+" is required") {
-				t.Errorf("%s without %s: exit %d, stderr %q; want 2 naming the key", command, key, code, errOut.String())
-			}
-		}
+	for _, path := range []string{"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg"} {
 		var out, errOut bytes.Buffer
-		if code := runWith(krampusXLFox34, []string{command}, nil, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "grip_oval_minor is required") {
-			t.Errorf("bare %s: exit %d, stderr %q; want 2 naming grip_oval_minor", command, code, errOut.String())
+		q := querytest.BikeValues(url.Values{path: {""}})
+		code := runWith(krampusXLFox34, []string{"bike", q.Encode()}, nil, &out, &errOut)
+		if code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), path+": required") {
+			t.Errorf("bike without %s: exit %d, stderr %q; want 2 naming the path", path, code, errOut.String())
 		}
+	}
+	var out, errOut bytes.Buffer
+	if code := runWith(krampusXLFox34, []string{"bike"}, nil, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "frame: required") {
+		t.Errorf("bare bike: exit %d, stderr %q; want 2 naming frame", code, errOut.String())
 	}
 }
 
 // The CLI applies no seated sag of its own, so a query that evaluates a
 // suspension fork without one is rejected, naming the fork.
 func TestRunRejectsMissingSag(t *testing.T) {
-	for _, tc := range []struct{ command, query, fork string }{
-		{"bike", "fork=sid_d1_100", "sid_d1_100"},
+	for command, values := range map[string]func(url.Values) url.Values{
+		"bike":     func(q url.Values) url.Values { q.Set("build.fork", "sid_d1_100"); return querytest.BikeValues(q) },
+		"compare":  querytest.CompareValues,
+		"coverage": querytest.CoverageValues,
 	} {
-		var stdout, stderr bytes.Buffer
-		code := runWith(query.CatalogFrames, []string{tc.command, strings.TrimPrefix(tc.query+"&"+ovalQuery, "&")}, nil, &stdout, &stderr)
-		want := `suspension fork "` + tc.fork + `" needs a seated sag`
-		if code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
-			t.Errorf("%s: exit %d, stderr %q; want 2 naming %q", tc.command, code, stderr.String(), want)
-		}
-	}
-	for command, values := range map[string]func(url.Values) url.Values{"compare": querytest.CompareValues, "coverage": querytest.CoverageValues} {
 		var stdout, stderr bytes.Buffer
 		q := values(url.Values{"settings.sag_pct.sid_d1_100": {""}})
 		code := runWith(query.CatalogFrames, []string{command, q.Encode()}, nil, &stdout, &stderr)
 		if want := `settings.sag_pct.sid_d1_100: required: suspension fork "sid_d1_100" needs a seated sag`; code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
 			t.Errorf("%s: exit %d, stderr %q; want 2 naming %q", command, code, stderr.String(), want)
 		}
+	}
+}
+
+// TestRunBikeReadsEveryDocumentForm runs the starting bike query as a file,
+// on stdin, and as the dotted query its entry link encodes, and gets the same
+// readout from each.
+func TestRunBikeReadsEveryDocumentForm(t *testing.T) {
+	path := filepath.Join("..", "..", "data", query.StartBikeFile)
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := url.Parse(query.BikeEntryURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs := map[string]string{}
+	for name, tc := range map[string]struct {
+		arg   string
+		stdin io.Reader
+	}{
+		"file":  {path, nil},
+		"stdin": {"-", bytes.NewReader(content)},
+		"query": {entry.RawQuery, nil},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := runWith(krampusXLFox34, []string{"bike", tc.arg}, tc.stdin, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Fatalf("%s: exit %d, stderr %q", name, code, stderr.String())
+		}
+		outputs[name] = stdout.String()
+	}
+	if outputs["file"] != outputs["query"] || outputs["stdin"] != outputs["query"] {
+		t.Error("the starting bike file, stdin, and entry query gave different readouts")
 	}
 }

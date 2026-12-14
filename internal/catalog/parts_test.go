@@ -136,11 +136,11 @@ func TestDefaultHandlebar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSteererPort: %v", err)
 	}
-	defaultStem, err := parts.NewStem(catalog.DefaultStemClampHeightMm(), catalog.DefaultStemLengthMm, catalog.DefaultStemAngleDeg)
-	if err != nil {
-		t.Fatalf("NewStem(defaults): %v", err)
+	stem, ok := catalog.StemByID("generic-60--6")
+	if !ok {
+		t.Fatal("missing stem generic-60--6")
 	}
-	mountedStem, err := parts.MountStem(steererPort, catalog.DefaultSpacersMm, defaultStem)
+	mountedStem, err := parts.MountStem(steererPort, 20, stem.Part)
 	if err != nil {
 		t.Fatalf("MountStem(default stem): %v", err)
 	}
@@ -256,12 +256,11 @@ func TestDefaultSaddleAndTargets(t *testing.T) {
 	}
 }
 
-// TestCatalogDefaultsAndLookups checks the default part IDs, ID lookups, and
-// default stem dimensions.
-func TestCatalogDefaultsAndLookups(t *testing.T) {
-	post, ok := catalog.SeatpostByID(catalog.DefaultSeatpostID)
+// TestCatalogLookups checks the ID lookups and that a catalog stem mounts.
+func TestCatalogLookups(t *testing.T) {
+	post, ok := catalog.SeatpostByID("redshift_shockstop_pro")
 	if !ok || post.ID != "redshift_shockstop_pro" {
-		t.Errorf("SeatpostByID(%q) = %q, %v; want redshift_shockstop_pro, true", catalog.DefaultSeatpostID, post.ID, ok)
+		t.Errorf("SeatpostByID(redshift_shockstop_pro) = %q, %v; want redshift_shockstop_pro, true", post.ID, ok)
 	}
 	if _, ok := catalog.SeatpostByID("missing"); ok {
 		t.Errorf("SeatpostByID(missing) ok = true, want false")
@@ -272,10 +271,11 @@ func TestCatalogDefaultsAndLookups(t *testing.T) {
 		t.Errorf("SpacerStepMm = %v, want 1 mm to match real spacers", catalog.SpacerStepMm)
 	}
 
-	stem, err := parts.NewStem(catalog.DefaultStemClampHeightMm(), catalog.DefaultStemLengthMm, catalog.DefaultStemAngleDeg)
-	if err != nil {
-		t.Fatalf("NewStem(defaults): %v", err)
+	option, ok := catalog.StemByID("generic-60--6")
+	if !ok {
+		t.Fatal("missing stem generic-60--6")
 	}
+	stem := option.Part
 	fenrir, ok := catalog.FrameByID("otso-fenrir-stainless-rear")
 	if !ok {
 		t.Fatal("missing otso-fenrir-stainless-rear")
@@ -296,11 +296,11 @@ func TestCatalogDefaultsAndLookups(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSteererPort: %v", err)
 	}
-	if _, err := parts.MountStem(steerer, catalog.DefaultSpacersMm, stem); err != nil {
-		t.Errorf("MountStem(default stem): %v", err)
+	if _, err := parts.MountStem(steerer, 20, stem); err != nil {
+		t.Errorf("MountStem(generic-60--6): %v", err)
 	}
 	if stem.ClampHeightMm() != 40 || stem.LengthMm() != 60 || stem.AngleDeg() != -6 {
-		t.Errorf("default stem = (%v, %v, %v), want (40, 60, -6)", stem.ClampHeightMm(), stem.LengthMm(), stem.AngleDeg())
+		t.Errorf("generic-60--6 = (%v, %v, %v), want (40, 60, -6)", stem.ClampHeightMm(), stem.LengthMm(), stem.AngleDeg())
 	}
 }
 

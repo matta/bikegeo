@@ -74,7 +74,7 @@ func loadCompareDoc(t *testing.T, rawPath string, specs ...frameSpec) (int, *goq
 	if len(specs) == 0 {
 		t.Fatalf("loadCompareDoc(%q) needs at least one frame", rawPath)
 	}
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(rawPath), nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(rawPath), nil)
 	rec := httptest.NewRecorder()
 	newHandler(trimmedFrames(t, specs...)).ServeHTTP(rec, req)
 	doc, err := goquery.NewDocumentFromReader(rec.Body)
@@ -234,7 +234,7 @@ func TestCompareDefaultPage(t *testing.T) {
 		t.Errorf("a#preset-defaults href = %q, want %q", href, query.CompareEntryURL())
 	}
 
-	parsed, err := query.CompareEntry().Resolve()
+	parsed, err := query.StartCompare().Resolve()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,18 +527,25 @@ func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 			inspectBike := mustBike(t, inspectURL.RawQuery)
 			inspectPlacement := mustPlace(t, inspectBike)
 			for inputSelector, wantVal := range map[string]float64{
-				`input[name="post_insert"]`: inspectPlacement.Settings.PostInsertMm,
-				`input[name="rail_offset"]`: inspectPlacement.Settings.RailOffsetMm,
-				`input[name="rail_pitch"]`:  float64(inspectPlacement.Settings.RailPitchDeg),
-				`input[name="stem_length"]`: inspectPlacement.Settings.StemLengthMm,
-				`input[name="stem_angle"]`:  float64(inspectPlacement.Settings.StemAngleDeg),
-				`input[name="spacers"]`:     inspectPlacement.Settings.SpacersMm,
+				`input[name="build.post_insert_mm"]`: inspectPlacement.Settings.PostInsertMm,
+				`input[name="build.rail_offset_mm"]`: inspectPlacement.Settings.RailOffsetMm,
+				`input[name="build.rail_pitch_deg"]`: float64(inspectPlacement.Settings.RailPitchDeg),
+				`input[name="build.spacers_mm"]`:     inspectPlacement.Settings.SpacersMm,
 			} {
-				rawVal, _ := bikeDoc.Find(inputSelector).Attr("value")
+				// A field the link leaves unset shows its resolved value as
+				// the placeholder.
+				input := bikeDoc.Find(inputSelector)
+				rawVal := input.AttrOr("value", "")
+				if rawVal == "" {
+					rawVal = input.AttrOr("placeholder", "")
+				}
 				gotVal, parseErr := strconv.ParseFloat(rawVal, 64)
 				if parseErr != nil || !near(gotVal, wantVal, 1e-6) {
 					t.Errorf("inspected %s value = %q, want %v", inputSelector, rawVal, wantVal)
 				}
+			}
+			if got := selectedValue(bikeDoc, "build.stem"); got != inspectBike.Stem.ID {
+				t.Errorf("inspected stem = %q, want %q", got, inspectBike.Stem.ID)
 			}
 
 			cmpStatus, _ := row1.Find(`[data-fit-status]`).Attr("data-fit-status")
@@ -706,7 +713,7 @@ func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 	spec := frameSpec{"otso-fenrir-stainless", "L", "lithic_carbon_mountain-495x44"}
 	// Place the saddle at its rearward rail stop (-10 mm on setback_0) and set the
 	// BRP target 0.03 mm further rearward at the exact same height.
-	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&post=setback_0&post_insert=180&rail_offset=-10&rail_pitch=5"))
+	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.seatpost=setback_0&build.post_insert_mm=180&build.rail_offset_mm=-10&build.rail_pitch_deg=5"))
 	stopBrp := atStop.Saddle.BRP.Origin()
 	targetQuery := fmt.Sprintf("build.seatpost=setback_0&target.brp.x_mm=%.6f&target.brp.y_mm=%.6f", stopBrp.X()-0.03, stopBrp.Y())
 
@@ -798,11 +805,11 @@ func TestFormatRailPosition(t *testing.T) {
 
 func TestCompareAndInspectorWarnForExactSaddleFit(t *testing.T) {
 	spec := frameSpec{"otso-fenrir-stainless", "L", "enve_mountain_boost-490x44"}
-	const post = "post=setback_0"
-	bikeQuery := fmt.Sprintf("frame=%s&size=%s&fork=%s&%s", spec.frame, spec.size, spec.fork, post)
-	placed := mustPlace(t, mustBike(t, bikeQuery+"&post_insert=130&brp=off&grip=off"))
+	const post = "build.seatpost=setback_0"
+	bikeQuery := fmt.Sprintf("frame=%s&size=%s&build.fork=%s&%s", spec.frame, spec.size, spec.fork, post)
+	placed := mustPlace(t, mustBike(t, bikeQuery+"&build.post_insert_mm=130&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm="))
 	brp := placed.Saddle.BRP.Origin()
-	target := fmt.Sprintf("brp_x=%.10f&brp_y=%.10f", brp.X(), brp.Y())
+	target := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
 	compareTarget := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
 
 	status, comparison := loadCompareDoc(t, "/compare?build.seatpost=setback_0&"+compareTarget, spec)
@@ -821,7 +828,7 @@ func TestCompareAndInspectorWarnForExactSaddleFit(t *testing.T) {
 		t.Errorf("comparison has %d insertion score cells", n)
 	}
 
-	bike := loadBikeDoc(t, "/bike?"+bikeQuery+"&post_insert=180&grip=off&"+target)
+	bike := loadBikeDoc(t, "/bike?"+bikeQuery+"&build.post_insert_mm=180&target.grip.x_mm=&target.grip.y_mm=&"+target)
 	if got := bike.Find(`[data-note="fitted-post-insertion-warning"]`).Text(); got != want {
 		t.Errorf("inspector fitted warning = %q, want %q", got, want)
 	}
@@ -840,11 +847,11 @@ func TestPostInsertionWarningWithNoRemainingTravel(t *testing.T) {
 
 func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 	spec := frameSpec{"otso-fenrir-stainless", "L", "enve_mountain_boost-490x44"}
-	const post = "post=setback_0"
-	bikeQuery := fmt.Sprintf("frame=%s&size=%s&fork=%s&%s&post_insert=180", spec.frame, spec.size, spec.fork, post)
-	placed := mustPlace(t, mustBike(t, bikeQuery+"&rail_offset=-7&brp=off&grip=off"))
+	const post = "build.seatpost=setback_0"
+	bikeQuery := fmt.Sprintf("frame=%s&size=%s&build.fork=%s&%s&build.post_insert_mm=180", spec.frame, spec.size, spec.fork, post)
+	placed := mustPlace(t, mustBike(t, bikeQuery+"&build.rail_offset_mm=-7&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm="))
 	brp := placed.Saddle.BRP.Origin()
-	target := fmt.Sprintf("brp_x=%.10f&brp_y=%.10f", brp.X(), brp.Y())
+	target := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
 	compareTarget := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
 
 	const want = "Check saddle rail slide · 3.0 mm to rearward stop"
@@ -857,7 +864,7 @@ func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 		t.Errorf("comparison warning = %q, want %q", got, want)
 	}
 
-	bike := loadBikeDoc(t, "/bike?"+bikeQuery+"&rail_offset=0&grip=off&"+target)
+	bike := loadBikeDoc(t, "/bike?"+bikeQuery+"&build.rail_offset_mm=0&target.grip.x_mm=&target.grip.y_mm=&"+target)
 	if got := bike.Find(`[data-note="fitted-saddle-rail-warning"]`).Text(); got != want {
 		t.Errorf("inspector fitted warning = %q, want %q", got, want)
 	}

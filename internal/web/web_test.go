@@ -19,14 +19,16 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
-// mustBike parses a /bike query string.
-func mustBike(t *testing.T, raw string) query.Bike {
+// mustBike resolves the starting bike query with each key raw sets
+// replacing its values; a blank value leaves its key absent.
+func mustBike(t *testing.T, raw string) query.ResolvedBike {
 	t.Helper()
 	q, err := url.ParseQuery(raw)
 	if err != nil {
@@ -49,22 +51,22 @@ func evaluatedBuilds(t *testing.T, raw string) string {
 	return strconv.Itoa(r.Builds.Evaluated)
 }
 
-// mustBikeValues parses /bike query values a test wrote, adding the entry grip
-// oval when they set none. decodeHref parses rendered links as they are.
-func mustBikeValues(t *testing.T, q url.Values) query.Bike {
+// mustBikeValues resolves the starting bike query with each key q sets
+// replacing its values, as querytest.BikeValues completes it, ignoring the
+// page's view keys. decodeHref decodes rendered links as they are.
+func mustBikeValues(t *testing.T, q url.Values) query.ResolvedBike {
 	t.Helper()
-	if !q.Has("grip_oval_minor") {
-		q = querytest.WithEntrySettings(q, querytest.Bike)
-	}
-	b, err := query.ParseBike(q)
+	q = maps.Clone(q)
+	maps.DeleteFunc(q, func(key string, _ []string) bool { return strings.HasPrefix(key, viewPrefix) })
+	b, err := querytest.ResolveBike(q)
 	if err != nil {
-		t.Fatalf("ParseBike(%v): %v", q, err)
+		t.Fatalf("ResolveBike(%v): %v", q, err)
 	}
 	return b
 }
 
-// mustPlace assembles and places a parsed bike in DynamicWorld.
-func mustPlace(t *testing.T, b query.Bike) assembly.Placement {
+// mustPlace assembles and places a resolved bike in DynamicWorld.
+func mustPlace(t *testing.T, b query.ResolvedBike) assembly.Placement {
 	t.Helper()
 	build, err := b.Assemble()
 	if err != nil {
@@ -76,10 +78,10 @@ func mustPlace(t *testing.T, b query.Bike) assembly.Placement {
 // legacyBuild is the build earlier slices defaulted to on /bike: the generic
 // zero-setback post at its insertion, with both fit targets cleared.
 // Tests that pin numbers for that build pass it explicitly.
-const legacyBuild = legacyPost + "&brp=off&grip=off"
+const legacyBuild = legacyPost + "&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm="
 
 // legacyPost is the zero-setback post at its insertion.
-const legacyPost = "post=setback_0&post_insert=180.576"
+const legacyPost = "build.seatpost=setback_0&build.post_insert_mm=180.576"
 
 func TestRootRedirectsToCompare(t *testing.T) {
 	for _, test := range []struct {
@@ -140,8 +142,8 @@ func TestComparePageAndNavLinks(t *testing.T) {
 }
 
 func TestStemCloseUpDrawsStemBodyFromBarClamp(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?view=stem")
-	bike := mustPlace(t, query.DefaultBike())
+	doc := loadBikeDoc(t, "/bike?view.diagram=stem")
+	bike := mustPlace(t, mustBike(t, ""))
 	stemBody := doc.Find(`svg.diagram rect[data-component="stem-body"]`)
 	if stemBody.Length() != 1 {
 		t.Fatalf("expected 1 stem-body rect, got %d", stemBody.Length())
@@ -168,7 +170,7 @@ func TestUnknownPathReturnsNotFound(t *testing.T) {
 }
 
 func TestBikeWorkbenchRendersAndRespondsToForkQuery(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, withOval("http://127.0.0.1:8080/bike?fork=fox34_120-534x44&cup=12&sag=fox34_120-534x44:20"), nil)
+	req := httptest.NewRequest(http.MethodGet, withStart("http://127.0.0.1:8080/bike?build.fork=fox34_120-534x44&build.lower_cup_mm=12&settings.sag_pct.fox34_120-534x44=20"), nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
 
@@ -205,7 +207,7 @@ func TestBikeWorkbenchRendersAndRespondsToForkQuery(t *testing.T) {
 	}
 
 	// Verify the ground line matches the placed RearContact/FrontContact landmarks from assembly.
-	parsed := mustBike(t, "fork=fox34_120-534x44&cup=12&sag=fox34_120-534x44:20")
+	parsed := mustBike(t, "build.fork=fox34_120-534x44&build.lower_cup_mm=12&settings.sag_pct.fox34_120-534x44=20")
 	bike := mustPlace(t, parsed)
 	placed := bike.Frameset
 	wantGroundY := fmt.Sprintf("%.2f", -placed.RearTireContact.Origin().Y())
@@ -253,9 +255,6 @@ func TestBikeWorkbenchRendersAndRespondsToForkQuery(t *testing.T) {
 	if got := strings.TrimSpace(doc.Find(`[data-metric="delta-pitch"]`).Text()); got != fmt.Sprintf("%+.2f°", placed.PitchDeltaDeg(basis)) {
 		t.Errorf("delta-pitch = %q, want %+.2f°", got, placed.PitchDeltaDeg(basis))
 	}
-	if prevFork, _ := doc.Find(`input[name="prev_fork"]`).Attr("value"); prevFork != "fox34_120-534x44" {
-		t.Errorf("prev_fork hidden input = %q, want fox34_120-534x44", prevFork)
-	}
 
 	for _, name := range []string{"seat-tube", "seatstay", "saddle-profile", "handlebar-rise-sweep"} {
 		sel := fmt.Sprintf(`svg.diagram line[data-segment="%s"][data-illustrative="true"]`, name)
@@ -280,122 +279,98 @@ func TestBikeWorkbenchRendersAndRespondsToForkQuery(t *testing.T) {
 	}
 }
 
+// A fork switch carries no previous fork: the A2C and cup a query leaves
+// unset follow the chosen fork, and the page shows them as placeholders.
 func TestBikeWorkbenchForkSwitchAndBasisFork(t *testing.T) {
 	cases := []struct {
-		name        string
-		query       string
-		wantCode    int
-		wantA2C     string
-		wantForkA2C string
-		wantSag     string
-		wantCup     string
-		wantDelta   string
+		name            string
+		query           string
+		wantCode        int
+		wantA2C         string
+		wantA2cValue    string
+		wantA2cHint     string
+		wantSagPath     string
+		wantSagValue    string
+		wantCupHint     string
+		wantDelta       string
+		wantBasisInputs bool
 	}{
 		{
-			name:        "switch suspension to rigid resets fork_a2c and sag",
-			query:       "/bike?prev_fork=fox34_120-534x44&prev_sag_fork=fox34_120-534x44&fork=lithic_carbon_mountain-495x44&fork_a2c=534&cup=12&sag=fox34_120-534x44:20",
+			name:        "a switch to the rigid fork leaves the old fork's sag unused",
+			query:       "/bike?build.fork=lithic_carbon_mountain-495x44&settings.sag_pct.fox34_120-534x44=20",
 			wantCode:    http.StatusOK,
 			wantA2C:     "495.0 mm",
-			wantForkA2C: "495.0",
-			wantSag:     "",
-			wantCup:     "12.0",
+			wantA2cHint: "495",
+			wantCupHint: "12",
 		},
 		{
-			name:        "switch rigid to SID applies SID default A2C and its 15% sag",
-			query:       "/bike?prev_fork=lithic_carbon_mountain-495x44&fork=sid_d1_100&fork_a2c=495&cup=12",
-			wantCode:    http.StatusOK,
-			wantA2C:     "489.5 mm",
-			wantForkA2C: "504.5",
-			wantSag:     "sid_d1_100:15",
-			wantCup:     "12.0",
+			name:         "the SID D1 100 takes its own A2C at its 15% sag",
+			query:        "/bike?build.fork=sid_d1_100&settings.sag_pct.sid_d1_100=15",
+			wantCode:     http.StatusOK,
+			wantA2C:      "489.5 mm",
+			wantA2cHint:  "504.5",
+			wantSagPath:  "settings.sag_pct.sid_d1_100",
+			wantSagValue: "15",
+			wantCupHint:  "12",
 		},
 		{
-			name:        "switch to the SID D1 110 applies its 514.5 mm A2C and 15% sag",
-			query:       "/bike?prev_fork=lithic_carbon_mountain-495x44&fork=sid_d1_110&fork_a2c=495&cup=12",
-			wantCode:    http.StatusOK,
-			wantA2C:     "498.0 mm",
-			wantForkA2C: "514.5",
-			wantSag:     "sid_d1_110:15",
-			wantCup:     "12.0",
+			name:         "the SID D1 110 honors a fractional measured sag",
+			query:        "/bike?build.fork=sid_d1_110&settings.sag_pct.sid_d1_110=14.5",
+			wantCode:     http.StatusOK,
+			wantA2C:      "498.6 mm",
+			wantA2cHint:  "514.5",
+			wantSagPath:  "settings.sag_pct.sid_d1_110",
+			wantSagValue: "14.5",
+			wantCupHint:  "12",
 		},
 		{
-			name:        "staying on the SID D1 110 honors a fractional measured sag",
-			query:       "/bike?prev_fork=sid_d1_110&fork=sid_d1_110&fork_a2c=514.5&cup=12&sag=sid_d1_110:14.5",
-			wantCode:    http.StatusOK,
-			wantA2C:     "498.6 mm",
-			wantForkA2C: "514.5",
-			wantSag:     "sid_d1_110:14.5",
-			wantCup:     "12.0",
+			name:         "a SID honors an explicit zero sag",
+			query:        "/bike?build.fork=sid_d1_100&settings.sag_pct.sid_d1_100=0",
+			wantCode:     http.StatusOK,
+			wantA2C:      "504.5 mm",
+			wantA2cHint:  "504.5",
+			wantSagPath:  "settings.sag_pct.sid_d1_100",
+			wantSagValue: "0",
+			wantCupHint:  "12",
 		},
 		{
-			name:        "staying on SID honors explicit sag=0",
-			query:       "/bike?prev_fork=sid_d1_100&fork=sid_d1_100&cup=12&sag=sid_d1_100:0",
-			wantCode:    http.StatusOK,
-			wantA2C:     "504.5 mm",
-			wantForkA2C: "504.5",
-			wantSag:     "sid_d1_100:0",
-			wantCup:     "12.0",
+			name:         "a typed A2C survives and takes the sag",
+			query:        "/bike?build.fork=sid_d1_100&build.fork_a2c_mm=520&settings.sag_pct.sid_d1_100=25",
+			wantCode:     http.StatusOK,
+			wantA2C:      "495.0 mm",
+			wantA2cValue: "520",
+			wantSagPath:  "settings.sag_pct.sid_d1_100",
+			wantSagValue: "25",
+			wantCupHint:  "12",
 		},
 		{
-			name:        "staying on SID honors explicit fork_a2c=520 and sag=25",
-			query:       "/bike?prev_fork=sid_d1_100&fork=sid_d1_100&fork_a2c=520&cup=12&sag=sid_d1_100:25",
-			wantCode:    http.StatusOK,
-			wantA2C:     "495.0 mm",
-			wantForkA2C: "520.0",
-			wantSag:     "sid_d1_100:25",
-			wantCup:     "12.0",
-		},
-		{
-			name:     "direct rigid fork with non-zero sag returns 400",
-			query:    "/bike?fork=lithic_carbon_mountain-495x44&sag=lithic_carbon_mountain-495x44:20",
+			name:     "a sag for a rigid fork is rejected",
+			query:    "/bike?build.fork=lithic_carbon_mountain-495x44&settings.sag_pct.lithic_carbon_mountain-495x44=20",
 			wantCode: http.StatusBadRequest,
 		},
 		{
-			name:        "basis fork preset uses workbench BasisFork and 0 cup",
-			query:       query.DefaultBike().WithBasisFork().URL(),
-			wantCode:    http.StatusOK,
-			wantA2C:     "495.0 mm",
-			wantForkA2C: "495.0",
-			wantSag:     "",
-			wantCup:     "0.0",
-			wantDelta:   "+0.00°",
+			name:            "the basis fork takes the chart's A2C and no cup",
+			query:           BikePage{Query: query.StartBike().WithBasisFork()}.URL(),
+			wantCode:        http.StatusOK,
+			wantA2C:         "495.0 mm",
+			wantDelta:       "+0.00°",
+			wantBasisInputs: true,
 		},
 		{
-			name:        "switch basis reference to Lithic restores physical 12 mm cup",
-			query:       "/bike?prev_fork=basis&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=0",
-			wantCode:    http.StatusOK,
-			wantA2C:     "495.0 mm",
-			wantForkA2C: "495.0",
-			wantSag:     "",
-			wantCup:     "12.0",
-		},
-		{
-			name:        "switch basis reference to Fox 34 restores physical 12 mm cup and Fox 34 defaults",
-			query:       "/bike?prev_fork=basis&fork=fox34_120-534x44&fork_a2c=495&cup=0",
-			wantCode:    http.StatusOK,
-			wantA2C:     "510.0 mm",
-			wantForkA2C: "534.0",
-			wantSag:     "fox34_120-534x44:20",
-			wantCup:     "12.0",
-		},
-		{
-			name:        "switch Fox 34 to basis reference adopts 0 mm basis cup and 495/0 fork",
-			query:       "/bike?prev_fork=fox34_120-534x44&prev_sag_fork=fox34_120-534x44&fork=basis&fork_a2c=534&cup=12&sag=fox34_120-534x44:20",
-			wantCode:    http.StatusOK,
-			wantA2C:     "495.0 mm",
-			wantForkA2C: "495.0",
-			wantSag:     "",
-			wantCup:     "0.0",
-			wantDelta:   "+0.00°",
+			name:         "a switch from the basis fork to a Fox 34 takes the Fox 34's A2C and the frame's cup",
+			query:        "/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=20",
+			wantCode:     http.StatusOK,
+			wantA2C:      "510.0 mm",
+			wantA2cHint:  "534",
+			wantSagPath:  "settings.sag_pct.fox34_120-534x44",
+			wantSagValue: "20",
+			wantCupHint:  "12",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			path := tc.query
-			if !strings.Contains(path, "grip_oval_") {
-				path = addOval(path)
-			}
+			path := withStartNoSags(tc.query)
 			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+path, nil)
 			rec := httptest.NewRecorder()
 			NewHandler().ServeHTTP(rec, req)
@@ -412,25 +387,45 @@ func TestBikeWorkbenchForkSwitchAndBasisFork(t *testing.T) {
 			if got := strings.TrimSpace(doc.Find(`[data-metric="effective-a2c"]`).Text()); got != tc.wantA2C {
 				t.Errorf("effective-a2c = %q, want %q", got, tc.wantA2C)
 			}
-			if got, _ := doc.Find(`input[name="fork_a2c"]`).Attr("value"); got != tc.wantForkA2C {
-				t.Errorf("fork_a2c input value = %q, want %q", got, tc.wantForkA2C)
+			if doc.Find(`[name^="prev_"]`).Length() != 0 {
+				t.Error("form carries a prev_* field")
 			}
-			if got, _ := doc.Find(`input[name="sag"]`).Attr("value"); got != tc.wantSag {
-				t.Errorf("sag input value = %q, want %q", got, tc.wantSag)
+			a2c, cup := doc.Find(`#ctrl-fork-a2c`), doc.Find(`#ctrl-cup`)
+			if tc.wantBasisInputs {
+				for _, input := range []*goquery.Selection{a2c, cup} {
+					if name, ok := input.Attr("name"); ok {
+						t.Errorf("basis fork input submits as %q, want no name", name)
+					}
+				}
+			} else {
+				if got, _ := a2c.Attr("value"); got != tc.wantA2cValue {
+					t.Errorf("A2C value = %q, want %q", got, tc.wantA2cValue)
+				}
+				if got, _ := a2c.Attr("placeholder"); got != tc.wantA2cHint {
+					t.Errorf("A2C placeholder = %q, want %q", got, tc.wantA2cHint)
+				}
+				if got, _ := cup.Attr("value"); got != "" {
+					t.Errorf("cup value = %q, want unset", got)
+				}
+				if got, _ := cup.Attr("placeholder"); got != tc.wantCupHint {
+					t.Errorf("cup placeholder = %q, want %q", got, tc.wantCupHint)
+				}
 			}
-			if got, _ := doc.Find(`input[name="cup"]`).Attr("value"); got != tc.wantCup {
-				t.Errorf("cup input value = %q, want %q", got, tc.wantCup)
+			sags := doc.Find(`input[name^="settings.sag_pct."]`)
+			if tc.wantSagPath == "" {
+				if sags.Length() != 0 {
+					t.Errorf("rendered %d sag inputs, want none", sags.Length())
+				}
+			} else if name, _ := sags.Attr("name"); sags.Length() != 1 || name != tc.wantSagPath || sags.AttrOr("value", "") != tc.wantSagValue {
+				t.Errorf("sag inputs = %d, first %q = %q; want one %s = %q", sags.Length(), name, sags.AttrOr("value", ""), tc.wantSagPath, tc.wantSagValue)
 			}
 			if tc.wantDelta != "" {
 				if got := strings.TrimSpace(doc.Find(`[data-metric="delta-pitch"]`).Text()); got != tc.wantDelta {
 					t.Errorf("delta-pitch = %q, want %q", got, tc.wantDelta)
 				}
-				selectedOpt := doc.Find(`select[name="fork"] option[selected]`)
+				selectedOpt := doc.Find(`select[name="build.fork"] option[selected]`)
 				if val, _ := selectedOpt.Attr("value"); val != query.BasisForkID {
 					t.Errorf("basis fork selected fork option = %q, want %q", val, query.BasisForkID)
-				}
-				if _, disabled := selectedOpt.Attr("disabled"); disabled {
-					t.Errorf("basis fork selected fork option should not be disabled")
 				}
 			}
 		})
@@ -438,10 +433,10 @@ func TestBikeWorkbenchForkSwitchAndBasisFork(t *testing.T) {
 }
 
 func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
-	query := "/bike?fork=sid_d1_100&prev_fork=sid_d1_100&fork_a2c=515&cup=10&sag=sid_d1_100:20" +
-		"&spacers=25&stem_length=80&stem_angle=7" +
-		"&post=setback_25&post_insert=150&rail_offset=-10&rail_pitch=-2"
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(query), nil)
+	query := "/bike?build.fork=sid_d1_100&build.fork_a2c_mm=515&build.lower_cup_mm=10&settings.sag_pct.sid_d1_100=20" +
+		"&build.spacers_mm=25&build.stem=generic-80-%2B7" +
+		"&build.seatpost=setback_25&build.post_insert_mm=150&build.rail_offset_mm=-10&build.rail_pitch_deg=-2"
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(query), nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
 
@@ -488,23 +483,23 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 	}
 
 	for name, want := range map[string]string{
-		"prev_fork":   "sid_d1_100",
-		"fork_a2c":    "515.0",
-		"cup":         "10.0",
-		"sag":         "sid_d1_100:20",
-		"spacers":     "25.0",
-		"stem_length": "80.0",
-		"stem_angle":  "7.0",
-		"post_insert": "150.0",
-		"rail_offset": "-10.0",
-		"rail_pitch":  "-2.0",
+		"build.fork_a2c_mm":           "515",
+		"build.lower_cup_mm":          "10",
+		"settings.sag_pct.sid_d1_100": "20",
+		"build.spacers_mm":            "25",
+		"build.post_insert_mm":        "150",
+		"build.rail_offset_mm":        "-10",
+		"build.rail_pitch_deg":        "-2",
 	} {
 		got, _ := doc.Find(fmt.Sprintf(`input[name="%s"]`, name)).Attr("value")
 		if got != want {
 			t.Errorf("input[name=%q] value = %q, want %q", name, got, want)
 		}
 	}
-	if got, _ := doc.Find(`select[name="post"] option[selected]`).Attr("value"); got != "setback_25" {
+	if got, _ := doc.Find(`select[name="build.stem"] option[selected]`).Attr("value"); got != "generic-80-+7" {
+		t.Errorf("select[name=build.stem] selected = %q, want generic-80-+7", got)
+	}
+	if got, _ := doc.Find(`select[name="build.seatpost"] option[selected]`).Attr("value"); got != "setback_25" {
 		t.Errorf("select[name=post] selected = %q, want setback_25", got)
 	}
 	if got := strings.TrimSpace(doc.Find(`[data-metric="post-setback"]`).Text()); got != "25.0 mm" {
@@ -512,8 +507,8 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 	}
 
 	labels := doc.Find("form.controls label")
-	if labels.Length() != 21 {
-		t.Errorf("form label count = %d, want 21", labels.Length())
+	if labels.Length() != 20 {
+		t.Errorf("form label count = %d, want 20", labels.Length())
 	}
 	labels.Each(func(_ int, lbl *goquery.Selection) {
 		forID, ok := lbl.Attr("for")
@@ -527,40 +522,39 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 	})
 }
 
+// A rejected field echoes its raw text, is marked invalid, and is named in
+// the error, and the page shows no result.
 func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 	cases := []struct {
 		query        string
 		invalidField string
 		wantVal      string
 	}{
-		{"/bike?fork=unknown", "fork", ""},
-		{"/bike?fork_options=some", "fork_options", ""},
-		{"/bike?cup=-1", "cup", "-1"},
-		{"/bike?cup=NaN", "cup", "NaN"},
-		{"/bike?fork=fox34_120-534x44&sag=fox34_120-534x44:150", "sag", "fox34_120-534x44:150"},
-		{"/bike?fork=fox34_120-534x44&sag=fox34_120-534x44:Inf", "sag", "fox34_120-534x44:Inf"},
-		{"/bike?fork_a2c=0", "fork_a2c", "0"},
-		{"/bike?fork_a2c=abc", "fork_a2c", "abc"},
-		{"/bike?fork=fox34_120-534x44&fork_a2c=50&sag=fox34_120-534x44:50", "fork_a2c", "50"},
-		{"/bike?fork=fox34_120-534x44&fork_a2c=50&sag=fox34_120-534x44:50&cup=-1", "fork_a2c", "50"},
-		{"/bike?spacers=-1", "spacers", "-1"},
-		{"/bike?stem_length=0", "stem_length", "0"},
-		{"/bike?stem_angle=NaN", "stem_angle", "NaN"},
-		{"/bike?post_insert=-1", "post_insert", "-1"},
-		{"/bike?post_insert=-1&spacers=-1", "post_insert", "-1"},
-		{"/bike?post_insert=290.5", "post_insert", "290.5"},
-		{"/bike?post_insert=99.5", "post_insert", "99.5"},
-		{"/bike?post=unknown", "post", ""},
-		{"/bike?rail_offset=NaN", "rail_offset", "NaN"},
-		{"/bike?rail_pitch=Inf", "rail_pitch", "Inf"},
-		{"/bike?fork=lithic_carbon_mountain-495x44&fork_a2c=495.0&cup=0.0&spacers=-1", "cup", "0.0"},
-		{"/bike?fork=basis&fork_a2c=495.0&cup=0.0&spacers=-1", "spacers", "-1"},
-		{"/bike?fork=lithic_carbon_mountain-495x44&cup=0", "cup", "0"},
+		{"/bike?frame=unknown", "frame", ""},
+		{"/bike?frame=surly-krampus&build.fork=surly_krampus_483&size=XXS", "size", ""},
+		{"/bike?build.fork=unknown", "build.fork", ""},
+		{"/bike?build.stem=unknown", "build.stem", ""},
+		{"/bike?settings.fork_options=some", "settings.fork_options", ""},
+		{"/bike?build.lower_cup_mm=-1", "build.lower_cup_mm", "-1"},
+		{"/bike?build.lower_cup_mm=NaN", "build.lower_cup_mm", "NaN"},
+		{"/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=150", "settings.sag_pct.fox34_120-534x44", "150"},
+		{"/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=Inf", "settings.sag_pct.fox34_120-534x44", "Inf"},
+		{"/bike?build.fork_a2c_mm=0", "build.fork_a2c_mm", "0"},
+		{"/bike?build.fork_a2c_mm=abc", "build.fork_a2c_mm", "abc"},
+		{"/bike?build.fork=fox34_120-534x44&build.fork_a2c_mm=50&settings.sag_pct.fox34_120-534x44=50", "build.fork_a2c_mm", "50"},
+		{"/bike?build.spacers_mm=-1", "build.spacers_mm", "-1"},
+		{"/bike?build.post_insert_mm=-1", "build.post_insert_mm", "-1"},
+		{"/bike?build.post_insert_mm=290.5", "build.post_insert_mm", "290.5"},
+		{"/bike?build.post_insert_mm=99.5", "build.post_insert_mm", "99.5"},
+		{"/bike?build.seatpost=unknown", "build.seatpost", ""},
+		{"/bike?build.rail_offset_mm=NaN", "build.rail_offset_mm", "NaN"},
+		{"/bike?build.rail_pitch_deg=Inf", "build.rail_pitch_deg", "Inf"},
+		{"/bike?build.fork=lithic_carbon_mountain-495x44&build.lower_cup_mm=0", "build.lower_cup_mm", "0"},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.query, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(tc.query), nil)
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(tc.query), nil)
 			rec := httptest.NewRecorder()
 			NewHandler().ServeHTTP(rec, req)
 
@@ -587,6 +581,9 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 			if invalidEls.Length() != 1 {
 				t.Fatalf("expected 1 [aria-invalid=true] element, got %d", invalidEls.Length())
 			}
+			if !strings.Contains(banner.Text(), tc.invalidField) {
+				t.Errorf("error %q does not name %s", strings.TrimSpace(banner.Text()), tc.invalidField)
+			}
 			target := doc.Find(fmt.Sprintf(`[name="%s"]`, tc.invalidField))
 			if inv, _ := target.Attr("aria-invalid"); inv != "true" {
 				t.Errorf("[name=%q] aria-invalid = %q, want true", tc.invalidField, inv)
@@ -606,10 +603,42 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 	}
 }
 
+// Each optional field's reset link is the page's URL without that field, and
+// a field the URL leaves unset has no reset link.
+func TestBikeWorkbenchResetLinksDropTheirField(t *testing.T) {
+	paths := []string{"build.fork_a2c_mm", "build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm", "build.rail_pitch_deg"}
+	path := withStart("/bike?build.fork_a2c_mm=500&build.lower_cup_mm=13&build.post_insert_mm=170&build.rail_offset_mm=2&build.rail_pitch_deg=4&view.diagram=seat")
+	u, err := url.Parse(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := loadBikeDoc(t, path)
+	for _, field := range paths {
+		link := doc.Find(fmt.Sprintf(`a.field-reset[data-reset=%q]`, field))
+		if link.Length() != 1 {
+			t.Errorf("%s: %d reset links, want 1", field, link.Length())
+			continue
+		}
+		got := hrefQuery(t, doc, fmt.Sprintf(`a.field-reset[data-reset=%q]`, field))
+		want := maps.Clone(u.Query())
+		delete(want, field)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s reset link query = %v, want the page's query without it", field, got)
+		}
+		next := loadBikeDoc(t, link.AttrOr("href", ""))
+		if input := next.Find(fmt.Sprintf(`input[name=%q]`, field)); input.AttrOr("value", "") != "" || input.AttrOr("placeholder", "") == "" {
+			t.Errorf("%s after reset: value %q placeholder %q, want unset with a placeholder", field, input.AttrOr("value", ""), input.AttrOr("placeholder", ""))
+		}
+	}
+	if n := loadBikeDoc(t, "/bike").Find("a.field-reset").Length(); n != 0 {
+		t.Errorf("starting page renders %d reset links for unset fields, want 0", n)
+	}
+}
+
 func TestBikeWorkbenchAcceptsSeatpostInsertionLimits(t *testing.T) {
 	for _, extension := range []string{"100", "290"} {
 		t.Run(extension, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, withOval("http://127.0.0.1:8080/bike?post=setback_0&post_insert="+extension), nil)
+			req := httptest.NewRequest(http.MethodGet, withStart("http://127.0.0.1:8080/bike?build.seatpost=setback_0&build.post_insert_mm="+extension), nil)
 			rec := httptest.NewRecorder()
 			NewHandler().ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {
@@ -619,8 +648,8 @@ func TestBikeWorkbenchAcceptsSeatpostInsertionLimits(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parse HTML: %v", err)
 			}
-			input := doc.Find(`input[name="post_insert"]`)
-			for attr, want := range map[string]string{"min": "100", "max": "290", "value": extension + ".0"} {
+			input := doc.Find(`input[name="build.post_insert_mm"]`)
+			for attr, want := range map[string]string{"min": "100", "max": "290", "value": extension} {
 				if got, _ := input.Attr(attr); got != want {
 					t.Errorf("seatpost insertion %s = %q, want %q", attr, got, want)
 				}
@@ -630,7 +659,14 @@ func TestBikeWorkbenchAcceptsSeatpostInsertionLimits(t *testing.T) {
 }
 
 func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
-	parsed := mustBike(t, "fork=fox34_120-534x44&cup=12&sag=fox34_120-534x44:20&post=setback_15&post_insert=160&rail_offset=8&rail_pitch=-1.5&spacers=15&stem_length=70&stem_angle=6")
+	const raw = "build.fork=fox34_120-534x44&build.lower_cup_mm=12&settings.sag_pct.fox34_120-534x44=20&build.seatpost=setback_15&build.post_insert_mm=160&build.rail_offset_mm=8&build.rail_pitch_deg=-1.5&build.spacers_mm=15&build.stem=generic-70-%2B6"
+	q, err := url.ParseQuery(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q = querytest.BikeValues(q)
+	parsed := mustBikeValues(t, q)
+	page := BikePage{Query: parsed.Query}
 	customWheels := assembly.WheelSetup{RadiusMm: 340.0}
 	parsed.Params.WheelRadiusMm = customWheels.RadiusMm
 
@@ -644,7 +680,7 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 		t.Fatalf("BasisFrameset: %v", err)
 	}
 
-	view := buildBikeView(parsed, res, basis)
+	view := buildBikeView(q, page, parsed, res, basis)
 
 	if view.WheelRadiusMm != customWheels.RadiusMm {
 		t.Errorf("view.WheelRadiusMm = %.1f, want placed radius %.1f (not catalog %.1f)", view.WheelRadiusMm, customWheels.RadiusMm, catalog.WheelRadiusMm())
@@ -664,34 +700,26 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 	if view.EffectiveA2cMm != bike.Frameset.EffectiveA2cMm {
 		t.Errorf("view.EffectiveA2cMm = %.1f, want %.1f", view.EffectiveA2cMm, bike.Frameset.EffectiveA2cMm)
 	}
+	reset := func(path string) string {
+		without := maps.Clone(q)
+		delete(without, path)
+		return bikeURL(without)
+	}
 	wantForm := bikeFormValues{
-		View:        "bike",
-		Frame:       "otso-fenrir-stainless",
-		Size:        "L",
-		Fork:        "fox34_120-534x44",
-		Post:        "setback_15",
-		PrevFrame:   "otso-fenrir-stainless",
-		PrevSize:    "L",
-		PrevFork:    "fox34_120-534x44",
-		PrevPost:    "setback_15",
-		ForkA2c:     "534.0",
-		Cup:         "12.0",
-		SagInputs:   []sagInput{{ForkID: "fox34_120-534x44", Name: query.SagKey, Label: "Fox Float 34 120mm, 44 mm rake", Value: "fox34_120-534x44:20"}},
-		Spacers:     "15.0",
-		StemLength:  "70.0",
-		StemAngle:   "6.0",
-		PostInsert:  "160.0",
-		RailOffset:  "8.0",
-		RailPitch:   "-1.5",
-		BrpX:        "-216.3",
-		BrpY:        "722.4",
-		GripX:       "453.8",
-		GripY:       "743.0",
-		ForkOptions: query.ForkOptionsSelected,
-
-		GripOvalMinor:   "10.0",
-		GripOvalMajor:   "20.0",
-		GripOvalHeading: "60.0",
+		ForkA2c:         formField{Name: "build.fork_a2c_mm", Placeholder: "534"},
+		Cup:             formField{Name: "build.lower_cup_mm", Value: "12", ResetURL: reset("build.lower_cup_mm")},
+		SagInputs:       []sagInput{{ForkID: "fox34_120-534x44", Name: "settings.sag_pct.fox34_120-534x44", Label: "Fox Float 34 120mm, 44 mm rake", Value: "20"}},
+		Spacers:         formField{Name: "build.spacers_mm", Value: "15"},
+		PostInsert:      formField{Name: "build.post_insert_mm", Value: "160", ResetURL: reset("build.post_insert_mm")},
+		RailOffset:      formField{Name: "build.rail_offset_mm", Value: "8", ResetURL: reset("build.rail_offset_mm")},
+		RailPitch:       formField{Name: "build.rail_pitch_deg", Value: "-1.5", ResetURL: reset("build.rail_pitch_deg")},
+		BrpX:            formField{Name: "target.brp.x_mm", Value: "-216.3"},
+		BrpY:            formField{Name: "target.brp.y_mm", Value: "722.4"},
+		GripX:           formField{Name: "target.grip.x_mm", Value: "453.8"},
+		GripY:           formField{Name: "target.grip.y_mm", Value: "743"},
+		GripOvalMinor:   formField{Name: "settings.grip_oval.semi_minor_mm", Value: "10"},
+		GripOvalMajor:   formField{Name: "settings.grip_oval.semi_major_mm", Value: "20"},
+		GripOvalHeading: formField{Name: "settings.grip_oval.major_axis_heading_deg", Value: "60"},
 	}
 	if !reflect.DeepEqual(view.Form, wantForm) {
 		t.Errorf("view.Form = %+v, want %+v", view.Form, wantForm)
@@ -701,16 +729,22 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse BasisForkURL %q: %v", view.BasisForkURL, err)
 	}
-	basisDecoded := mustBikeValues(t, basisURL.Query())
-	wantBasis := parsed.WithBasisFork()
-	if basisDecoded.URL() != wantBasis.URL() {
-		t.Errorf("decoded BasisForkURL = %s, want %s", basisDecoded.URL(), wantBasis.URL())
+	basisDecoded := decodeHref(t, view.BasisForkURL)
+	if want := parsed.Query.WithBasisFork(); !reflect.DeepEqual(basisDecoded.Query, want) {
+		t.Errorf("decoded BasisForkURL = %+v, want %+v", basisDecoded.Query, want)
 	}
-	if basisDecoded.ForkID != query.BasisForkID || basisDecoded.Params.ForkA2cMm != parsed.Frame.BasisFork.BasisA2cMm() ||
-		basisDecoded.Params.LowerCupMm != parsed.Frame.BasisLowerCup.StackMm || basisDecoded.SagPct() != 0 {
-		t.Errorf("decoded basis build = fork %q a2c %v cup %v sag %v", basisDecoded.ForkID, basisDecoded.Params.ForkA2cMm, basisDecoded.Params.LowerCupMm, basisDecoded.SagPct())
+	if basisURL.Query().Has("build.fork_a2c_mm") || basisURL.Query().Has("build.lower_cup_mm") {
+		t.Errorf("BasisForkURL %s carries a fork A2C or cup", view.BasisForkURL)
 	}
-	if p := basisDecoded.Params; p.SpacersMm != 15 || p.StemLengthMm != 70 || p.StemAngleDeg != 6 || p.PostInsertMm != 160 {
+	resolved, err := basisDecoded.Query.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.ForkID != query.BasisForkID || resolved.Params.ForkA2cMm != parsed.Frame.BasisFork.BasisA2cMm() ||
+		resolved.Params.LowerCupMm != parsed.Frame.BasisLowerCup.StackMm || resolved.SagPct() != 0 {
+		t.Errorf("decoded basis build = fork %q a2c %v cup %v sag %v", resolved.ForkID, resolved.Params.ForkA2cMm, resolved.Params.LowerCupMm, resolved.SagPct())
+	}
+	if p := resolved.Params; p.SpacersMm != 15 || p.StemLengthMm != 70 || p.StemAngleDeg != 6 || p.PostInsertMm != 160 {
 		t.Errorf("decoded basis build lost the cockpit: params %+v", p)
 	}
 }
@@ -817,7 +851,7 @@ func loadBikeDoc(t *testing.T, path string) *goquery.Document {
 
 func loadBikeDocStatus(t *testing.T, path string, wantStatus int) *goquery.Document {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(path), nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(path), nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
 	if rec.Code != wantStatus {
@@ -861,8 +895,8 @@ func TestBikeWorkbenchFormRoundTripPreservesEveryBuild(t *testing.T) {
 		t.Fatalf("missing a[data-preset=basis-fork] href")
 	}
 	basisDoc := loadBikeDoc(t, basisHref)
-	if got, _ := basisDoc.Find(`input[name="cup"]`).Attr("value"); got != "0.0" {
-		t.Errorf("basis preset cup = %q, want 0.0", got)
+	if got, _ := basisDoc.Find(`#ctrl-cup`).Attr("value"); got != "0" {
+		t.Errorf("basis preset cup = %q, want 0", got)
 	}
 	if got := strings.TrimSpace(basisDoc.Find(`[data-metric="delta-pitch"]`).Text()); got != "+0.00°" {
 		t.Errorf("basis preset delta-pitch = %q, want +0.00°", got)
@@ -870,9 +904,9 @@ func TestBikeWorkbenchFormRoundTripPreservesEveryBuild(t *testing.T) {
 	assertUnchangedSubmitIdempotent(t, "basis preset from default", basisDoc)
 
 	// 3. Fully customized build (targets off: ranking is covered by its own tests).
-	customURL := "/bike?fork=fox34_120-534x44&fork_a2c=534&cup=12&sag=fox34_120-534x44:20" +
-		"&spacers=25&stem_length=80&stem_angle=7" +
-		"&post=setback_25&post_insert=150&rail_offset=10&rail_pitch=-2&fork_options=all&brp=off&grip=off"
+	customURL := "/bike?build.fork=fox34_120-534x44&build.fork_a2c_mm=534&build.lower_cup_mm=12&settings.sag_pct.fox34_120-534x44=20" +
+		"&build.spacers_mm=25&build.stem=generic-80-%2B7" +
+		"&build.seatpost=setback_25&build.post_insert_mm=150&build.rail_offset_mm=10&build.rail_pitch_deg=-2&settings.fork_options=all&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm="
 	customDoc := loadBikeDoc(t, customURL)
 	assertUnchangedSubmitIdempotent(t, "custom build", customDoc)
 
@@ -883,29 +917,29 @@ func TestBikeWorkbenchFormRoundTripPreservesEveryBuild(t *testing.T) {
 		t.Fatalf("missing a[data-preset=basis-fork] href on custom build")
 	}
 	customBasisDoc := loadBikeDoc(t, customBasisHref)
-	if got, _ := customBasisDoc.Find(`input[name="spacers"]`).Attr("value"); got != "25.0" {
-		t.Errorf("basis preset spacers = %q, want 25.0", got)
+	if got, _ := customBasisDoc.Find(`input[name="build.spacers_mm"]`).Attr("value"); got != "25" {
+		t.Errorf("basis preset spacers = %q, want 25", got)
 	}
-	if got, _ := customBasisDoc.Find(`input[name="stem_length"]`).Attr("value"); got != "80.0" {
-		t.Errorf("basis preset stem_length = %q, want 80.0", got)
+	if got := selectedValue(customBasisDoc, "build.stem"); got != "generic-80-+7" {
+		t.Errorf("basis preset stem = %q, want generic-80-+7", got)
 	}
-	if got, _ := customBasisDoc.Find(`input[name="cup"]`).Attr("value"); got != "0.0" {
-		t.Errorf("basis preset cup = %q, want 0.0", got)
+	if got, _ := customBasisDoc.Find(`#ctrl-cup`).Attr("value"); got != "0" {
+		t.Errorf("basis preset cup = %q, want 0", got)
 	}
 	if got := strings.TrimSpace(customBasisDoc.Find(`[data-metric="delta-pitch"]`).Text()); got != "+0.00°" {
 		t.Errorf("basis preset delta-pitch = %q, want +0.00°", got)
 	}
 	assertUnchangedSubmitIdempotent(t, "basis preset from custom build", customBasisDoc)
 
-	rec, editedDoc := submitForm(t, customBasisDoc, map[string]string{"spacers": "30"})
+	rec, editedDoc := submitForm(t, customBasisDoc, map[string]string{"build.spacers_mm": "30"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("editing spacers on basis build status = %d, want 200", rec.Code)
 	}
-	if got, _ := editedDoc.Find(`input[name="cup"]`).Attr("value"); got != "0.0" {
-		t.Errorf("after spacer edit cup = %q, want 0.0", got)
+	if got, _ := editedDoc.Find(`#ctrl-cup`).Attr("value"); got != "0" {
+		t.Errorf("after spacer edit cup = %q, want 0", got)
 	}
-	if got, _ := editedDoc.Find(`input[name="spacers"]`).Attr("value"); got != "30.0" {
-		t.Errorf("after spacer edit spacers = %q, want 30.0", got)
+	if got, _ := editedDoc.Find(`input[name="build.spacers_mm"]`).Attr("value"); got != "30" {
+		t.Errorf("after spacer edit spacers = %q, want 30", got)
 	}
 	if got := strings.TrimSpace(editedDoc.Find(`[data-metric="delta-pitch"]`).Text()); got != "+0.00°" {
 		t.Errorf("after spacer edit delta-pitch = %q, want +0.00°", got)
@@ -916,12 +950,16 @@ func TestBikeWorkbenchFormRoundTripPreservesEveryBuild(t *testing.T) {
 	if !ok || defaultsHref == "" {
 		t.Fatalf("missing a[data-preset=defaults] href")
 	}
-	resetDoc := loadBikeDoc(t, defaultsHref)
-	if got, _ := resetDoc.Find(`input[name="cup"]`).Attr("value"); got != "12.0" {
-		t.Errorf("reset defaults cup = %q, want 12.0", got)
+	if got := decodeHref(t, defaultsHref).Query; !reflect.DeepEqual(got, query.StartBike()) {
+		t.Errorf("Reset Defaults decodes to %+v, want the starting query", got)
 	}
-	if got, _ := resetDoc.Find(`input[name="spacers"]`).Attr("value"); got != "20.0" {
-		t.Errorf("reset defaults spacers = %q, want 20.0", got)
+	resetDoc := loadBikeDoc(t, defaultsHref)
+	cup := resetDoc.Find(`input[name="build.lower_cup_mm"]`)
+	if value, hint := cup.AttrOr("value", ""), cup.AttrOr("placeholder", ""); value != "" || hint != "12" {
+		t.Errorf("reset defaults cup = %q with placeholder %q, want unset with placeholder 12", value, hint)
+	}
+	if got, _ := resetDoc.Find(`input[name="build.spacers_mm"]`).Attr("value"); got != "20" {
+		t.Errorf("reset defaults spacers = %q, want 20", got)
 	}
 	assertUnchangedSubmitIdempotent(t, "reset defaults", resetDoc)
 }
@@ -940,14 +978,13 @@ func TestBikeWorkbenchEveryEnabledControlIsLive(t *testing.T) {
 	}{
 		{field: "frame", val: "surly-krampus", isSelect: true},
 		{field: "size", val: "XL", isSelect: true},
-		{field: "fork", val: "sid_d1_100", isSelect: true},
-		{field: "spacers", val: "30.0"},
-		{field: "stem_length", val: "80.0"},
-		{field: "stem_angle", val: "-12.0"},
-		{field: "post_insert", val: "150.0"},
-		{field: "post", val: "setback_25", isSelect: true},
-		{field: "rail_offset", val: "6.0"},
-		{field: "rail_pitch", val: "-4.0"},
+		{field: "build.fork", val: "lithic_carbon_mountain-495x44", isSelect: true},
+		{field: "build.spacers_mm", val: "30"},
+		{field: "build.stem", val: "generic-80--12", isSelect: true},
+		{field: "build.post_insert_mm", val: "150"},
+		{field: "build.seatpost", val: "setback_25", isSelect: true},
+		{field: "build.rail_offset_mm", val: "6"},
+		{field: "build.rail_pitch_deg", val: "-4"},
 	}
 	for _, m := range mutations {
 		t.Run("basis/"+m.field, func(t *testing.T) {
@@ -960,9 +997,9 @@ func TestBikeWorkbenchEveryEnabledControlIsLive(t *testing.T) {
 				if got != m.val {
 					t.Errorf("select[name=%q] selected = %q, want %q", m.field, got, m.val)
 				}
-				if m.field == "fork" {
-					if cup, _ := nextDoc.Find(`input[name="cup"]`).Attr("value"); cup != "12.0" {
-						t.Errorf("cup after switching from basis to %s = %q, want 12.0", m.val, cup)
+				if m.field == "build.fork" {
+					if cup, _ := nextDoc.Find(`input[name="build.lower_cup_mm"]`).Attr("placeholder"); cup != "12" {
+						t.Errorf("cup placeholder after switching from basis to %s = %q, want 12", m.val, cup)
 					}
 				}
 			} else {
@@ -979,35 +1016,35 @@ func TestBikeWorkbenchEveryEnabledControlIsLive(t *testing.T) {
 
 	// On an EC44 physical fork build, cup is live for positive stacks and rejects 0.
 	defaultMetrics := collectMetrics(defaultDoc)
-	rec, nextCupDoc := submitForm(t, defaultDoc, map[string]string{"cup": "14.0"})
+	rec, nextCupDoc := submitForm(t, defaultDoc, map[string]string{"build.lower_cup_mm": "14"})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("submit cup=14.0 on EC44 build status = %d, want 200", rec.Code)
+		t.Fatalf("submit cup=14 on EC44 build status = %d, want 200", rec.Code)
 	}
-	if got, _ := nextCupDoc.Find(`input[name="cup"]`).Attr("value"); got != "14.0" {
-		t.Errorf("EC44 cup input after submit = %q, want 14.0", got)
+	if got, _ := nextCupDoc.Find(`input[name="build.lower_cup_mm"]`).Attr("value"); got != "14" {
+		t.Errorf("EC44 cup input after submit = %q, want 14", got)
 	}
 	if maps.Equal(collectMetrics(nextCupDoc), defaultMetrics) {
 		t.Errorf("mutating cup=14.0 left all rendered metrics unchanged")
 	}
-	rec, errCupDoc := submitForm(t, defaultDoc, map[string]string{"cup": "0"})
+	rec, errCupDoc := submitForm(t, defaultDoc, map[string]string{"build.lower_cup_mm": "0"})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("mutating cup=0 on EC44 build status = %d, want 400", rec.Code)
 	}
-	if inv, _ := errCupDoc.Find(`[name="cup"]`).Attr("aria-invalid"); inv != "true" {
+	if inv, _ := errCupDoc.Find(`[name="build.lower_cup_mm"]`).Attr("aria-invalid"); inv != "true" {
 		t.Errorf("EC44 cup=0 aria-invalid = %q, want true", inv)
 	}
 
 	// On a suspension fork build, sag is also live and changes effective A2C.
-	sidDoc := loadBikeDoc(t, "/bike?fork=sid_d1_100&cup=12&sag=sid_d1_100:20")
+	sidDoc := loadBikeDoc(t, "/bike?build.fork=sid_d1_100&build.lower_cup_mm=12&settings.sag_pct.sid_d1_100=20")
 	if got := strings.TrimSpace(sidDoc.Find(`[data-metric="effective-a2c"]`).Text()); got != "484.5 mm" {
 		t.Fatalf("initial SID effective-a2c = %q, want 484.5 mm", got)
 	}
-	rec, nextSidDoc := submitForm(t, sidDoc, map[string]string{"sag": "sid_d1_100:15"})
+	rec, nextSidDoc := submitForm(t, sidDoc, map[string]string{"settings.sag_pct.sid_d1_100": "15"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("submit sag=15 status = %d, want 200", rec.Code)
 	}
-	if got, _ := nextSidDoc.Find(`input[name="sag"]`).Attr("value"); got != "sid_d1_100:15" {
-		t.Errorf("sag input after submit = %q, want sid_d1_100:15", got)
+	if got, _ := nextSidDoc.Find(`input[name="settings.sag_pct.sid_d1_100"]`).Attr("value"); got != "15" {
+		t.Errorf("sag input after submit = %q, want 15", got)
 	}
 	if got := strings.TrimSpace(nextSidDoc.Find(`[data-metric="effective-a2c"]`).Text()); got != "489.5 mm" {
 		t.Errorf("SID effective-a2c after sag=15 = %q, want 489.5 mm", got)
@@ -1015,14 +1052,9 @@ func TestBikeWorkbenchEveryEnabledControlIsLive(t *testing.T) {
 }
 
 func TestBikeBasisForkURLDecodesToChartFork(t *testing.T) {
-	base := query.DefaultBike()
-	basisURL, err := url.Parse(base.WithBasisFork().URL())
+	decoded, err := decodeHref(t, BikePage{Query: query.StartBike().WithBasisFork()}.URL()).Query.Resolve()
 	if err != nil {
-		t.Fatalf("parse basis URL: %v", err)
-	}
-	decoded, err := query.ParseBike(basisURL.Query())
-	if err != nil {
-		t.Fatalf("ParseBike: %v", err)
+		t.Fatalf("Resolve: %v", err)
 	}
 	if decoded.ForkID != query.BasisForkID {
 		t.Errorf("decoded ForkID = %q, want %q", decoded.ForkID, query.BasisForkID)
@@ -1051,60 +1083,64 @@ func TestBikeBasisForkURLDecodesToChartFork(t *testing.T) {
 }
 
 func TestBikeWorkbenchBasisForkLockAndLabels(t *testing.T) {
-	hasReadOnly := func(doc *goquery.Document, name string) bool {
-		_, exists := doc.Find(fmt.Sprintf(`input[name=%q]`, name)).Attr("readonly")
+	hasReadOnly := func(doc *goquery.Document, id string) bool {
+		_, exists := doc.Find("#" + id).Attr("readonly")
 		return exists
 	}
+	const sagSelector = `input[name^="settings.sag_pct."]`
 
-	// 1. Overrides on fork=basis are ignored (200, no error, chart values locked & readonly).
-	for _, query := range []string{
-		"/bike?fork=basis&cup=12",
-		"/bike?fork=basis&fork_a2c=530",
-		"/bike?fork=basis&fork_a2c=530&cup=12&spacers=25",
-	} {
-		t.Run("locked/"+query, func(t *testing.T) {
-			doc := loadBikeDoc(t, query)
-			if doc.Find(`#form-error`).Length() != 0 {
-				t.Fatalf("unexpected #form-error: %s", doc.Find(`#form-error`).Text())
-			}
-			for field, want := range map[string]string{
-				"fork_a2c": "495.0",
-				"cup":      "0.0",
-			} {
-				if got, _ := doc.Find(fmt.Sprintf(`input[name=%q]`, field)).Attr("value"); got != want {
-					t.Errorf("%s value = %q, want %q", field, got, want)
-				}
-				if !hasReadOnly(doc, field) {
-					t.Errorf("expected %s to be readonly under fork=basis", field)
-				}
-			}
-			if doc.Find(`input[name="sag"]`).Length() != 0 {
-				t.Errorf("the basis fork takes no sag, want no sag input")
-			}
-			if got := strings.TrimSpace(doc.Find(`[data-metric="delta-pitch"]`).Text()); got != "+0.00°" {
-				t.Errorf("delta-pitch = %q, want +0.00°", got)
-			}
-			if hasReadOnly(doc, "spacers") {
-				t.Errorf("cockpit field spacers should remain editable under fork=basis")
-			}
-		})
+	// 1. The basis fork shows the chart's A2C and cup read-only, submitting
+	// neither.
+	basisDoc := loadBikeDoc(t, "/bike?build.fork=basis")
+	for id, want := range map[string]string{"ctrl-fork-a2c": "495", "ctrl-cup": "0"} {
+		input := basisDoc.Find("#" + id)
+		if got := input.AttrOr("value", ""); got != want {
+			t.Errorf("%s value = %q, want %q", id, got, want)
+		}
+		if !hasReadOnly(basisDoc, id) {
+			t.Errorf("expected %s to be readonly under fork=basis", id)
+		}
+		if name, ok := input.Attr("name"); ok {
+			t.Errorf("%s submits as %q under fork=basis, want no name", id, name)
+		}
+	}
+	if basisDoc.Find(sagSelector).Length() != 0 {
+		t.Errorf("the basis fork takes no sag, want no sag input")
+	}
+	if got := strings.TrimSpace(basisDoc.Find(`[data-metric="delta-pitch"]`).Text()); got != "+0.00°" {
+		t.Errorf("delta-pitch = %q, want +0.00°", got)
+	}
+	if hasReadOnly(basisDoc, "ctrl-spacers") {
+		t.Errorf("cockpit field spacers should remain editable under fork=basis")
+	}
+
+	// A typed A2C or cup for the basis fork is rejected by its path and echoed
+	// in the read-only input.
+	for path, id := range map[string]string{"build.lower_cup_mm": "ctrl-cup", "build.fork_a2c_mm": "ctrl-fork-a2c"} {
+		doc := loadBikeDocStatus(t, "/bike?build.fork=basis&"+path+"=12", http.StatusBadRequest)
+		if msg := doc.Find("#form-error").Text(); !strings.Contains(msg, path) {
+			t.Errorf("%s: error %q does not name the path", path, msg)
+		}
+		input := doc.Find("#" + id)
+		if input.AttrOr("value", "") != "12" || input.AttrOr("aria-invalid", "") != "true" {
+			t.Errorf("%s: input value %q aria-invalid %q, want the raw 12 marked invalid", path, input.AttrOr("value", ""), input.AttrOr("aria-invalid", ""))
+		}
 	}
 
 	// 2. Only a suspension fork takes a sag input.
 	rigidDoc := loadBikeDoc(t, "/bike")
-	if hasReadOnly(rigidDoc, "fork_a2c") || hasReadOnly(rigidDoc, "cup") {
+	if hasReadOnly(rigidDoc, "ctrl-fork-a2c") || hasReadOnly(rigidDoc, "ctrl-cup") {
 		t.Errorf("rigid physical fork should keep fork_a2c and cup editable")
 	}
-	if rigidDoc.Find(`input[name="sag"]`).Length() != 0 {
+	if rigidDoc.Find(sagSelector).Length() != 0 {
 		t.Errorf("rigid physical fork should render no sag input")
 	}
-	suspDoc := loadBikeDoc(t, "/bike?fork=fox34_120-534x44")
-	if hasReadOnly(suspDoc, "fork_a2c") || hasReadOnly(suspDoc, "cup") || suspDoc.Find(`input[name="sag"]`).Length() != 1 {
+	suspDoc := loadBikeDoc(t, "/bike?build.fork=fox34_120-534x44")
+	if hasReadOnly(suspDoc, "ctrl-fork-a2c") || hasReadOnly(suspDoc, "ctrl-cup") || suspDoc.Find(`input[name="settings.sag_pct.fox34_120-534x44"]`).Length() != 1 {
 		t.Errorf("suspension fork should keep fork_a2c and cup editable and take one sag")
 	}
 
 	// 3. Single "Chart Basis Fork" naming, cup standard label, and data-driven note.
-	basisDoc := loadBikeDoc(t, "/bike?fork=basis")
 	basisHTML, err := basisDoc.Html()
 	if err != nil {
 		t.Fatalf("render HTML: %v", err)
@@ -1114,7 +1150,7 @@ func TestBikeWorkbenchBasisForkLockAndLabels(t *testing.T) {
 			t.Errorf("HTML unexpectedly contains legacy label %q", banned)
 		}
 	}
-	if got, _ := basisDoc.Find(`select[name="fork"] optgroup`).Last().Attr("label"); got != "Chart Basis Fork" {
+	if got, _ := basisDoc.Find(`select[name="build.fork"] optgroup`).Last().Attr("label"); got != "Chart Basis Fork" {
 		t.Errorf("last optgroup label = %q, want %q", got, "Chart Basis Fork")
 	}
 	if got := strings.TrimSpace(basisDoc.Find(`label[for="ctrl-cup"]`).Text()); got != "No lower cup (bare head tube)" {
@@ -1131,71 +1167,83 @@ func TestBikeWorkbenchBasisForkLockAndLabels(t *testing.T) {
 		t.Errorf("basis-fork note should not render for physical forks")
 	}
 
-	// 4. Switching both ways between fork=basis and physical forks updates cup, A2C, and sag.
-	rec, fromBasis := submitForm(t, basisDoc, map[string]string{"fork": "fox34_120-534x44"})
+	// 4. A switch from the basis fork to a suspension fork asks for its sag
+	// in an empty input; the A2C and cup follow the new fork.
+	const fox = "fox34_120-534x44"
+	rec, needsSag := submitForm(t, basisDoc, map[string]string{"build.fork": fox})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("switch basis -> %s without a sag status = %d, want 400", fox, rec.Code)
+	}
+	sagPath := "settings.sag_pct." + fox
+	if msg := needsSag.Find("#form-error").Text(); !strings.Contains(msg, sagPath+": required") {
+		t.Errorf("switch basis -> %s error = %q, want %s required", fox, msg, sagPath)
+	}
+	if sag := needsSag.Find(fmt.Sprintf(`input[name=%q]`, sagPath)); sag.Length() != 1 || sag.AttrOr("value", "") != "" {
+		t.Errorf("switch basis -> %s renders %d sag inputs with value %q, want one empty", fox, sag.Length(), sag.AttrOr("value", ""))
+	}
+	if got := selectedValue(needsSag, "build.fork"); got != fox {
+		t.Errorf("switch basis -> %s keeps fork %q selected", fox, got)
+	}
+	rec, fromBasis := submitForm(t, needsSag, map[string]string{sagPath: "20"})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("switch basis -> fox34_120 status = %d, want 200", rec.Code)
+		t.Fatalf("switch basis -> %s with a sag status = %d, want 200", fox, rec.Code)
 	}
-	if got, _ := fromBasis.Find(`input[name="cup"]`).Attr("value"); got != "12.0" {
-		t.Errorf("switch basis -> fox34_120 cup = %q, want 12.0", got)
+	if got := fromBasis.Find(`#ctrl-cup`).AttrOr("placeholder", ""); got != "12" {
+		t.Errorf("switch basis -> %s cup placeholder = %q, want 12", fox, got)
 	}
-	if got, _ := fromBasis.Find(`input[name="sag"]`).Attr("value"); got != "fox34_120-534x44:20" {
-		t.Errorf("switch basis -> fox34_120 sag = %q, want fox34_120-534x44:20", got)
+	if got := fromBasis.Find(`#ctrl-fork-a2c`).AttrOr("placeholder", ""); got != "534" {
+		t.Errorf("switch basis -> %s A2C placeholder = %q, want 534", fox, got)
 	}
-	rec, backToBasis := submitForm(t, fromBasis, map[string]string{"fork": "basis"})
+	rec, backToBasis := submitForm(t, fromBasis, map[string]string{"build.fork": "basis"})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("switch fox34_120 -> basis status = %d, want 200", rec.Code)
+		t.Fatalf("switch %s -> basis status = %d, want 200", fox, rec.Code)
 	}
-	if got, _ := backToBasis.Find(`input[name="cup"]`).Attr("value"); got != "0.0" {
-		t.Errorf("switch fox34_120 -> basis cup = %q, want 0.0", got)
+	if got := backToBasis.Find(`#ctrl-cup`).AttrOr("value", ""); got != "0" {
+		t.Errorf("switch %s -> basis cup = %q, want 0", fox, got)
 	}
-	if got, _ := backToBasis.Find(`input[name="fork_a2c"]`).Attr("value"); got != "495.0" {
-		t.Errorf("switch fox34_120 -> basis fork_a2c = %q, want 495.0", got)
+	if got := backToBasis.Find(`#ctrl-fork-a2c`).AttrOr("value", ""); got != "495" {
+		t.Errorf("switch %s -> basis fork_a2c = %q, want 495", fox, got)
 	}
 }
 
 // A rejected sag is echoed in its fork's input, so fixing it keeps the other
-// settings. A sag for a fork without an input leaves nothing to fix.
+// settings.
 func TestBikeWorkbenchRecoversFromRejectedSag(t *testing.T) {
 	const fork = "fox34_120-534x44"
-	for _, sag := range []string{fork + ":150", fork + ":Inf", fork + "=20"} {
+	const path = "settings.sag_pct." + fork
+	for _, sag := range []string{"150", "Inf", "abc"} {
 		t.Run(sag, func(t *testing.T) {
-			errDoc := loadBikeDocStatus(t, "/bike?fork="+fork+"&sag="+url.QueryEscape(sag)+"&spacers=25", http.StatusBadRequest)
-			if msg := errDoc.Find(`#form-error[role="alert"]`).Text(); !strings.Contains(msg, sag) {
-				t.Errorf("error = %q, want it to name %q", msg, sag)
+			errDoc := loadBikeDocStatus(t, "/bike?build.fork="+fork+"&"+path+"="+sag+"&build.spacers_mm=25", http.StatusBadRequest)
+			if msg := errDoc.Find(`#form-error[role="alert"]`).Text(); !strings.Contains(msg, path) {
+				t.Errorf("error = %q, want it to name %q", msg, path)
 			}
-			if got := inputValue(errDoc, "sag"); got != sag {
+			if got := inputValue(errDoc, path); got != sag {
 				t.Errorf("sag value = %q, want %q", got, sag)
 			}
-			rec, okDoc := submitForm(t, errDoc, map[string]string{"sag": fork + ":22"})
+			rec, okDoc := submitForm(t, errDoc, map[string]string{path: "22"})
 			if rec.Code != http.StatusOK {
 				t.Fatalf("recovery submit status = %d, want 200", rec.Code)
 			}
-			if got := inputValue(okDoc, "sag"); got != fork+":22" {
-				t.Errorf("recovered sag = %q, want %s:22", got, fork)
+			if got := inputValue(okDoc, path); got != "22" {
+				t.Errorf("recovered sag = %q, want 22", got)
 			}
-			if got := inputValue(okDoc, "spacers"); got != "25.0" {
-				t.Errorf("recovered spacers = %q, want 25.0", got)
+			if got := inputValue(okDoc, "build.spacers_mm"); got != "25" {
+				t.Errorf("recovered spacers = %q, want 25", got)
 			}
 		})
 	}
 
 	const rigid = "lithic_carbon_mountain-495x44"
-	errDoc := loadBikeDocStatus(t, "/bike?fork="+rigid+"&sag="+rigid+":20", http.StatusBadRequest)
-	if msg := errDoc.Find(`#form-error`).Text(); !strings.Contains(msg, "names rigid fork") || !strings.Contains(msg, rigid) {
+	const rigidPath = "settings.sag_pct." + rigid
+	errDoc := loadBikeDocStatus(t, "/bike?build.fork="+rigid+"&"+rigidPath+"=20", http.StatusBadRequest)
+	if msg := errDoc.Find(`#form-error`).Text(); !strings.Contains(msg, "names rigid fork") || !strings.Contains(msg, rigidPath) {
 		t.Errorf("error = %q, want it to name rigid fork %s", msg, rigid)
 	}
-	if rec, _ := submitForm(t, errDoc, nil); rec.Code != http.StatusOK {
-		t.Errorf("resubmit status = %d, want 200", rec.Code)
+	if got := inputValue(errDoc, rigidPath); got != "20" {
+		t.Errorf("rejected rigid sag input = %q, want the raw 20", got)
 	}
-
-	// A missing sag is offered back at its entry value.
-	code, missing := servePage(t, "/bike?"+ovalQuery+"&frame=surly-krampus&size=XL&fork="+fork)
-	if code != http.StatusBadRequest || !strings.Contains(missing.Find("#form-error").Text(), fork) {
-		t.Errorf("missing sag: status %d, error %q; want 400 naming %s", code, missing.Find("#form-error").Text(), fork)
-	}
-	if got := inputValue(missing, "sag"); got != fork+":20" {
-		t.Errorf("missing sag input = %q, want %s:20", got, fork)
+	if rec, _ := submitForm(t, errDoc, map[string]string{rigidPath: ""}); rec.Code != http.StatusOK {
+		t.Errorf("resubmit with the sag cleared status = %d, want 200", rec.Code)
 	}
 }
 
@@ -1216,7 +1264,7 @@ func activeViewHref(t *testing.T, doc *goquery.Document) string {
 
 func TestRemovedRoutesReturnNotFound(t *testing.T) {
 	for _, path := range []string{"/static/workbench.js", "/static/workbench_test.js", "/static/missing.js", "/nope"} {
-		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(path), nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(path), nil)
 		rec := httptest.NewRecorder()
 		NewHandler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound {
@@ -1227,7 +1275,7 @@ func TestRemovedRoutesReturnNotFound(t *testing.T) {
 
 func TestBikePagesHaveNoScriptOrConstructionTrace(t *testing.T) {
 	const removed = `script, table.trace-table, [data-step-inspector], [data-step-id], .trace-steps, .step-frames`
-	for _, path := range []string{"/bike", "/bike?view=seat", "/bike?view=stem", "/bike?brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726"} {
+	for _, path := range []string{"/bike", "/bike?view.diagram=seat", "/bike?view.diagram=stem", "/bike?target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"} {
 		doc := loadBikeDoc(t, path)
 		if n := doc.Find(removed).Length(); n != 0 {
 			t.Errorf("%s: found %d script or construction-trace elements, want none", path, n)
@@ -1245,7 +1293,7 @@ func TestBikePagesHaveNoScriptOrConstructionTrace(t *testing.T) {
 			t.Errorf("%s: no component outlines", path)
 		}
 	}
-	for _, path := range []string{"/bike?cup=0", "/bike?spacers=-1"} {
+	for _, path := range []string{"/bike?build.lower_cup_mm=0", "/bike?build.spacers_mm=-1"} {
 		doc := loadBikeDocStatus(t, path, http.StatusBadRequest)
 		if n := doc.Find(removed).Length(); n != 0 {
 			t.Errorf("%s: 400 page has %d script or trace elements, want none", path, n)
@@ -1253,30 +1301,14 @@ func TestBikePagesHaveNoScriptOrConstructionTrace(t *testing.T) {
 	}
 }
 
-func TestBikeWorkbenchActiveViewLinkCarriesResolvedBuild(t *testing.T) {
-	okCases := []struct {
-		name string
-		path string
-		want query.Bike
-	}{
-		{
-			name: "default",
-			path: "/bike",
-			want: query.DefaultBike(),
-		},
-		{
-			name: "fork-switch-omits-prev-fork",
-			path: "/bike?prev_fork=lithic_carbon_mountain-495x44&fork=fox34_120-534x44&fork_a2c=495",
-			want: mustBike(t, "fork=fox34_120-534x44"),
-		},
-		{
-			name: "basis-fork-overrides-locked",
-			path: "/bike?fork=basis&cup=12&fork_a2c=530",
-			want: query.DefaultBike().WithBasisFork(),
-		},
-	}
-
-	for _, tc := range okCases {
+// The active view link carries the query as entered: it adds no resolved
+// value for a field the query leaves unset.
+func TestBikeWorkbenchActiveViewLinkCarriesEnteredQuery(t *testing.T) {
+	for _, tc := range []struct{ name, path string }{
+		{"default", "/bike"},
+		{"typed-a2c-survives-fork-switch", "/bike?build.fork=fox34_120-534x44&build.fork_a2c_mm=495"},
+		{"basis-fork", "/bike?build.fork=basis"},
+	} {
 		t.Run("ok/"+tc.name, func(t *testing.T) {
 			doc := loadBikeDoc(t, tc.path)
 			href := activeViewHref(t, doc)
@@ -1287,20 +1319,21 @@ func TestBikeWorkbenchActiveViewLinkCarriesResolvedBuild(t *testing.T) {
 			if u.Path != "/bike" {
 				t.Errorf("active view href path = %q, want /bike", u.Path)
 			}
-			if u.Query().Has("prev_fork") {
-				t.Errorf("active view href %q must omit transient prev_fork", href)
+			for _, path := range []string{"build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm", "build.rail_pitch_deg"} {
+				if u.Query().Has(path) {
+					t.Errorf("active view href %q carries the unset %s", href, path)
+				}
 			}
-			decoded := mustBikeValues(t, u.Query())
-			if decoded.URL() != tc.want.URL() {
-				t.Errorf("decoded active view build = %s, want %s", decoded.URL(), tc.want.URL())
+			if got, want := decodeHref(t, href).Query, decodeHref(t, withStart(tc.path)).Query; !reflect.DeepEqual(got, want) {
+				t.Errorf("active view link query = %+v, want the request's %+v", got, want)
 			}
 
 			form := doc.Find("form.controls")
 			if form.Find(`button#ctrl-submit[type="submit"]`).Length() != 1 {
 				t.Errorf("expected 1 button#ctrl-submit[type=submit] inside form.controls")
 			}
-			if href, ok := form.Find(`a#preset-defaults[data-preset="defaults"]`).Attr("href"); !ok || href != query.DefaultBike().URL() {
-				t.Errorf("a#preset-defaults href = %q (ok=%v), want %q", href, ok, query.DefaultBike().URL())
+			if href, ok := form.Find(`a#preset-defaults[data-preset="defaults"]`).Attr("href"); !ok || href != query.BikeEntryURL() {
+				t.Errorf("a#preset-defaults href = %q (ok=%v), want %q", href, ok, query.BikeEntryURL())
 			}
 			if href, ok := form.Find(`a#preset-basis-fork[data-preset="basis-fork"]`).Attr("href"); !ok || !strings.HasPrefix(href, "/bike?") {
 				t.Errorf("a#preset-basis-fork href = %q (ok=%v), want /bike?...", href, ok)
@@ -1308,7 +1341,7 @@ func TestBikeWorkbenchActiveViewLinkCarriesResolvedBuild(t *testing.T) {
 		})
 	}
 
-	for _, errPath := range []string{"/bike?cup=0", "/bike?spacers=-1"} {
+	for _, errPath := range []string{"/bike?build.lower_cup_mm=0", "/bike?build.spacers_mm=-1"} {
 		t.Run("err/"+errPath, func(t *testing.T) {
 			doc := loadBikeDocStatus(t, errPath, http.StatusBadRequest)
 			if n := doc.Find("nav.diagram-views").Length(); n != 0 {
@@ -1377,39 +1410,41 @@ func unitsPerPx(t *testing.T, doc *goquery.Document) float64 {
 }
 
 func hiddenViewValue(doc *goquery.Document) string {
-	v, _ := doc.Find(`form.controls input[type="hidden"][name="view"]`).Attr("value")
+	v, _ := doc.Find(`form.controls input[type="hidden"][name="view.diagram"]`).Attr("value")
 	return v
 }
 
-func decodeHref(t *testing.T, href string) query.Bike {
+// decodeHref decodes a rendered /bike link as the page would.
+func decodeHref(t *testing.T, href string) BikePage {
 	t.Helper()
 	u, err := url.Parse(href)
 	if err != nil {
 		t.Fatalf("parse %q: %v", href, err)
 	}
-	b, err := query.ParseBike(u.Query())
-	if err != nil {
-		t.Fatalf("ParseBike(%q): %v", href, err)
+	page, errs := decodeBikePage(u.Query())
+	if len(errs) != 0 {
+		t.Fatalf("decode %q: %v", href, errs.Err())
 	}
-	return b
+	return page
 }
 
 func TestBikeWorkbenchDefaultViewKeepsWholeBikeDrawing(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike")
 
 	canonical := activeViewHref(t, doc)
-	if got := decodeHref(t, canonical).View; got != query.ViewBike {
+	if got := decodeHref(t, canonical).diagram(); got != diagramViewBike {
 		t.Errorf("canonical URL %q view = %q, want bike", canonical, got)
 	}
-	if !strings.Contains(canonical, "view=bike") {
-		t.Errorf("canonical URL %q must carry view=bike", canonical)
+	if !strings.Contains(canonical, "view.diagram=bike") {
+		t.Errorf("canonical URL %q must carry view.diagram=bike", canonical)
 	}
-	if got := hiddenViewValue(doc); got != "bike" {
-		t.Errorf("hidden view input = %q, want bike", got)
+	if got := hiddenViewValue(doc); got != "" {
+		t.Errorf("hidden view input = %q, want none for an unset view", got)
 	}
 
 	// The whole-bike frame and drawing sizes are unchanged by the view work.
-	parsed := query.DefaultBike()
+	q := querytest.BikeValues(nil)
+	parsed := mustBikeValues(t, q)
 	res, err := parsed.Evaluate(query.RankedBuildLimit)
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
@@ -1418,7 +1453,7 @@ func TestBikeWorkbenchDefaultViewKeepsWholeBikeDrawing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BasisFrameset: %v", err)
 	}
-	view := buildBikeView(parsed, res, basis)
+	view := buildBikeView(q, BikePage{Query: parsed.Query}, parsed, res, basis)
 	if view.DrawScale != 1 {
 		t.Errorf("whole-bike DrawScale = %v, want exactly 1", view.DrawScale)
 	}
@@ -1472,7 +1507,7 @@ func TestBikeWorkbenchCloseUpViewsFrameTheirLandmarks(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.view, func(t *testing.T) {
-			doc := loadBikeDoc(t, "/bike?view="+tc.view)
+			doc := loadBikeDoc(t, "/bike?view.diagram="+tc.view)
 			box := parseViewBoxAttr(t, doc)
 			for _, name := range tc.framing {
 				if c := landmarkCentre(t, doc, name); !box.contains(c) {
@@ -1504,9 +1539,9 @@ func TestBikeWorkbenchCloseUpViewsFrameTheirLandmarks(t *testing.T) {
 }
 
 func TestBikeWorkbenchViewLinks(t *testing.T) {
-	path := "/bike?view=seat&fork=fox34_120-534x44&cup=12&sag=fox34_120-534x44:20&spacers=30&stem_length=70"
+	path := "/bike?view.diagram=seat&build.fork=fox34_120-534x44&build.lower_cup_mm=12&settings.sag_pct.fox34_120-534x44=20&build.spacers_mm=30&build.stem=generic-70-%2B6"
 	doc := loadBikeDoc(t, path)
-	current := decodeHref(t, withOval(path))
+	current := decodeHref(t, withStart(path))
 
 	links := doc.Find("nav.diagram-views a")
 	if links.Length() != 3 {
@@ -1527,8 +1562,10 @@ func TestBikeWorkbenchViewLinks(t *testing.T) {
 			t.Errorf("view link %s must not be a data-preset link", view)
 		}
 		href, _ := link.Attr("href")
-		if got, want := decodeHref(t, href), current.WithView(string(view)); got.URL() != want.URL() {
-			t.Errorf("view link %s href build = %s, want %s", view, got.URL(), want.URL())
+		want := current
+		want.View.Diagram = document.Some(string(view))
+		if got := decodeHref(t, href); !reflect.DeepEqual(got, want) {
+			t.Errorf("view link %s href page = %+v, want %+v", view, got, want)
 		}
 		_, isCurrent := link.Attr("aria-current")
 		if isCurrent != (view == diagramViewSeat) {
@@ -1537,25 +1574,25 @@ func TestBikeWorkbenchViewLinks(t *testing.T) {
 	}
 
 	// The error page has no diagram and no view links.
-	errDoc := loadBikeDocStatus(t, "/bike?view=seat&spacers=-1", http.StatusBadRequest)
+	errDoc := loadBikeDocStatus(t, "/bike?view.diagram=seat&build.spacers_mm=-1", http.StatusBadRequest)
 	if errDoc.Find("a[data-diagram-view]").Length() != 0 {
 		t.Errorf("400 page must not render view links")
 	}
 }
 
 func TestBikeWorkbenchControlChangesAndPresetsKeepView(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?view=stem&spacers=30")
+	doc := loadBikeDoc(t, "/bike?view.diagram=stem&build.spacers_mm=30")
 	canonical := activeViewHref(t, doc)
 	state := decodeHref(t, canonical)
-	if state.View != query.ViewStem || state.Params.SpacersMm != 30 {
-		t.Errorf("canonical %q: view=%q spacers=%v, want stem and 30", canonical, state.View, state.Params.SpacersMm)
+	if state.diagram() != diagramViewStem || state.Query.Build.SpacersMm != 30 {
+		t.Errorf("canonical %q: view=%q spacers=%v, want stem and 30", canonical, state.diagram(), state.Query.Build.SpacersMm)
 	}
 	if got := hiddenViewValue(doc); got != "stem" {
 		t.Errorf("hidden view input = %q, want stem", got)
 	}
 
 	// Submitting another control change from that page keeps the view.
-	rec, next := submitForm(t, doc, map[string]string{"stem_length": "80"})
+	rec, next := submitForm(t, doc, map[string]string{"build.stem": "generic-80--6"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("submit status = %d", rec.Code)
 	}
@@ -1564,12 +1601,12 @@ func TestBikeWorkbenchControlChangesAndPresetsKeepView(t *testing.T) {
 	}
 
 	defaultsHref, _ := doc.Find("a#preset-defaults").Attr("href")
-	if got, want := decodeHref(t, defaultsHref), query.DefaultBike().WithView(query.ViewStem); got.URL() != want.URL() {
-		t.Errorf("Reset Defaults build = %s, want %s", got.URL(), want.URL())
+	if got, want := decodeHref(t, defaultsHref), (BikePage{Query: query.StartBike(), View: state.View}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Reset Defaults page = %+v, want %+v", got, want)
 	}
 	basisHref, _ := doc.Find("a#preset-basis-fork").Attr("href")
-	if got, want := decodeHref(t, basisHref), state.WithBasisFork(); got.URL() != want.URL() {
-		t.Errorf("Chart Basis Fork build = %s, want %s", got.URL(), want.URL())
+	if got, want := decodeHref(t, basisHref), (BikePage{Query: state.Query.WithBasisFork(), View: state.View}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Chart Basis Fork page = %+v, want %+v", got, want)
 	}
 	for _, href := range []string{defaultsHref, basisHref} {
 		if got := hiddenViewValue(loadBikeDoc(t, href)); got != "stem" {
@@ -1579,42 +1616,47 @@ func TestBikeWorkbenchControlChangesAndPresetsKeepView(t *testing.T) {
 }
 
 func TestBikeWorkbenchUnknownViewRecoversThroughPresets(t *testing.T) {
-	doc := loadBikeDocStatus(t, "/bike?view=zoom", http.StatusBadRequest)
+	doc := loadBikeDocStatus(t, "/bike?view.diagram=zoom", http.StatusBadRequest)
 	if msg := doc.Find("#form-error").Text(); !strings.Contains(msg, "unknown diagram view") {
 		t.Errorf("form error = %q, want unknown diagram view", msg)
 	}
 	if doc.Find("svg.diagram").Length() != 0 {
 		t.Errorf("400 page must not render the diagram")
 	}
-	if got := hiddenViewValue(doc); got != "zoom" {
-		t.Errorf("hidden view input = %q, want the submitted zoom", got)
+	// A hidden field has no input to fix, so the rejected view is not
+	// carried into the next submit.
+	if got := hiddenViewValue(doc); got != "" {
+		t.Errorf("hidden view input = %q, want none", got)
 	}
 	for _, id := range []string{"preset-defaults", "preset-basis-fork"} {
 		href, _ := doc.Find("a#" + id).Attr("href")
-		if got := decodeHref(t, href).View; got != query.ViewBike {
-			t.Errorf("%s href %q view = %q, want bike", id, href, got)
+		if _, set := decodeHref(t, href).View.Diagram.Get(); set {
+			t.Errorf("%s href %q carries a view, want none", id, href)
 		}
 		next := loadBikeDoc(t, href)
 		if next.Find("svg.diagram").Length() != 1 {
 			t.Errorf("following %s must render the diagram", id)
 		}
-		if got := hiddenViewValue(next); got != "bike" {
-			t.Errorf("following %s: hidden view = %q, want bike", id, got)
-		}
 	}
 
 	// A bad control with a valid view echoes and keeps the view.
-	badDoc := loadBikeDocStatus(t, "/bike?view=seat&spacers=abc", http.StatusBadRequest)
+	badDoc := loadBikeDocStatus(t, "/bike?view.diagram=seat&build.spacers_mm=abc", http.StatusBadRequest)
 	if got := hiddenViewValue(badDoc); got != "seat" {
 		t.Errorf("bad control: hidden view = %q, want seat", got)
 	}
+	// The basis fork link carries the page's accepted fields only, so it
+	// leaves the rejected spacers unset.
 	for _, id := range []string{"preset-defaults", "preset-basis-fork"} {
 		href, _ := badDoc.Find("a#" + id).Attr("href")
-		if got := decodeHref(t, href).View; got != query.ViewSeat {
-			t.Errorf("bad control: %s view = %q, want seat", id, got)
+		u, err := url.Parse(href)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if got := hiddenViewValue(loadBikeDoc(t, href)); got != "seat" {
-			t.Errorf("bad control: following %s: hidden view = %q, want seat", id, got)
+		if page, _ := decodeBikePage(u.Query()); page.diagram() != diagramViewSeat {
+			t.Errorf("bad control: %s view = %q, want seat", id, page.diagram())
+		}
+		if _, next := servePage(t, href); hiddenViewValue(next) != "seat" {
+			t.Errorf("bad control: following %s: hidden view = %q, want seat", id, hiddenViewValue(next))
 		}
 	}
 }
@@ -1691,9 +1733,9 @@ func TestBikeWorkbenchCloseUpsContainTheirOutlines(t *testing.T) {
 		{"stem", []string{"upper-cover", "spacers", "steerer-clamp", "stem-body"}, []string{"HeadTubeTop"}},
 	}
 	for _, tc := range cases {
-		for _, query := range []string{"", "&spacers=0", "&spacers=30&stem_length=90&stem_angle=10"} {
+		for _, query := range []string{"", "&build.spacers_mm=0", "&build.spacers_mm=30&build.stem=generic-90-%2B10"} {
 			t.Run(tc.view+query, func(t *testing.T) {
-				doc := loadBikeDoc(t, "/bike?view="+tc.view+query)
+				doc := loadBikeDoc(t, "/bike?view.diagram="+tc.view+query)
 				box := parseViewBoxAttr(t, doc)
 				for _, name := range tc.components {
 					rect := doc.Find(fmt.Sprintf(`.component-outlines rect[data-component=%q]`, name))
@@ -1725,10 +1767,10 @@ func TestBikeWorkbenchSeatCloseUpDropsClearedTarget(t *testing.T) {
 		targets   string
 		wantGated bool
 	}{
-		{"brp_x=-216.3&brp_y=722.4", true},
-		{"brp=off", false},
+		{"target.brp.x_mm=-216.3&target.brp.y_mm=722.4", true},
+		{"target.brp.x_mm=&target.brp.y_mm=", false},
 	} {
-		doc := loadBikeDoc(t, "/bike?view=seat&grip=off&"+tc.targets)
+		doc := loadBikeDoc(t, "/bike?view.diagram=seat&target.grip.x_mm=&target.grip.y_mm=&"+tc.targets)
 		box := parseViewBoxAttr(t, doc)
 		if got := box.contains(outer); got != tc.wantGated {
 			t.Errorf("%s: viewBox %+v contains gate corner %+v = %v, want %v", tc.targets, box, outer, got, tc.wantGated)
@@ -1748,19 +1790,19 @@ func TestBikeWorkbenchSeatCloseUpDropsClearedTarget(t *testing.T) {
 // Every view draws the same build: the readouts match across views, and only
 // the framing changes.
 func TestBikeWorkbenchViewsShareReadoutsAndDifferInFraming(t *testing.T) {
-	for _, targets := range []string{"", "&brp=off&grip=off"} {
-		base := loadBikeDoc(t, "/bike?view=bike"+targets)
+	for _, targets := range []string{"", "&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm="} {
+		base := loadBikeDoc(t, "/bike?view.diagram=bike"+targets)
 		seen := map[string]string{}
 		for _, view := range []string{"bike", "seat", "stem"} {
-			doc := loadBikeDoc(t, "/bike?view="+view+targets)
+			doc := loadBikeDoc(t, "/bike?view.diagram="+view+targets)
 			for _, k := range []string{"wheelbase", "brp-grip-dist"} {
 				if got, want := metricText(doc, k), metricText(base, k); got != want || got == "" {
-					t.Errorf("view=%s%s %s = %q, want %q", view, targets, k, got, want)
+					t.Errorf("view.diagram=%s%s %s = %q, want %q", view, targets, k, got, want)
 				}
 			}
 			box, _ := doc.Find("svg.diagram").Attr("viewBox")
 			if prev, ok := seen[box]; ok || box == "" {
-				t.Errorf("view=%s%s viewBox %q repeats view=%s", view, targets, box, prev)
+				t.Errorf("view.diagram=%s%s viewBox %q repeats view=%s", view, targets, box, prev)
 			}
 			seen[box] = view
 			if got := hiddenViewValue(doc); got != view {
@@ -1791,7 +1833,7 @@ func hrefQuery(t *testing.T, doc *goquery.Document, selector string) url.Values 
 }
 
 func TestBikeWorkbenchWithoutBrpTargetHasNoFitting(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?brp=off&grip=off")
+	doc := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
 	if n := doc.Find("[data-fitting]").Length(); n != 0 {
 		t.Errorf("fitting rows = %d, want 0", n)
 	}
@@ -1809,7 +1851,7 @@ func TestBikeWorkbenchWithoutBrpTargetHasNoFitting(t *testing.T) {
 }
 
 func TestBikeWorkbenchFitsFitReportBrpAtRailLimit(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?"+legacyBuild+"&brp_x=-219&brp_y=713.1&view=seat")
+	doc := loadBikeDoc(t, "/bike?"+legacyBuild+"&target.brp.x_mm=-219&target.brp.y_mm=713.1&view.diagram=seat")
 	metric := func(name string) string {
 		return strings.TrimSpace(doc.Find(`[data-metric="` + name + `"]`).Text())
 	}
@@ -1823,13 +1865,13 @@ func TestBikeWorkbenchFitsFitReportBrpAtRailLimit(t *testing.T) {
 		t.Errorf("fit-insertion = %q, want 189.2 mm", got)
 	}
 	q := hrefQuery(t, doc, "a#apply-fitting")
-	if got := q.Get("rail_offset"); got != "-10" {
+	if got := q.Get("build.rail_offset_mm"); got != "-10" {
 		t.Errorf("apply rail_offset = %q, want -10", got)
 	}
-	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
-		t.Errorf("apply post_insert = %q (%v), want ≈189.159869", q.Get("post_insert"), err)
+	if ext, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
+		t.Errorf("apply post_insert = %q (%v), want ≈189.159869", q.Get("build.post_insert_mm"), err)
 	}
-	if q.Get("brp_x") != "-219" || q.Get("brp_y") != "713.1" || q.Get("grip") != "off" {
+	if q.Get("target.brp.x_mm") != "-219" || q.Get("target.brp.y_mm") != "713.1" || q.Has("target.grip.x_mm") {
 		t.Errorf("apply link lost the targets: %v", q)
 	}
 	if got, _ := doc.Find("a#apply-fitting").Attr("data-preset"); got != "apply-fitting" {
@@ -1842,8 +1884,8 @@ func TestBikeWorkbenchFitsFitReportBrpAtRailLimit(t *testing.T) {
 }
 
 func TestBikeWorkbenchApplyFittingReachesReachableTarget(t *testing.T) {
-	x, y := fittingTestTarget(t, url.Values{"post_insert": {"200"}, "rail_offset": {"5"}})
-	path := "/bike?brp_x=" + formatFormFloat(x) + "&brp_y=" + formatFormFloat(y)
+	x, y := fittingTestTarget(t, url.Values{"build.post_insert_mm": {"200"}, "build.rail_offset_mm": {"5"}})
+	path := "/bike?target.brp.x_mm=" + formatFormFloat(x) + "&target.brp.y_mm=" + formatFormFloat(y)
 	doc := loadBikeDoc(t, path)
 	if got := strings.TrimSpace(doc.Find(`[data-metric="fit-saddle-outcome"]`).Text()); got != "reached" {
 		t.Fatalf("fit-saddle-outcome = %q, want reached", got)
@@ -1862,11 +1904,11 @@ func TestBikeWorkbenchApplyFittingReachesReachableTarget(t *testing.T) {
 // invalid and the typed value stays in its box.
 func TestBikeWorkbenchHalfEnteredTargetIsRejected(t *testing.T) {
 	for _, c := range []struct{ path, typedID, typed, missingID string }{
-		{"/bike?brp_y=710", "ctrl-brp-y", "710", "ctrl-brp-x"},
-		{"/bike?brp_x=-219", "ctrl-brp-x", "-219", "ctrl-brp-y"},
-		{"/bike?grip_y=726", "ctrl-grip-y", "726", "ctrl-grip-x"},
-		{"/bike?grip_x=481", "ctrl-grip-x", "481", "ctrl-grip-y"},
-		{"/bike?brp_y=710&grip_x=481&grip_y=726", "ctrl-brp-y", "710", "ctrl-brp-x"},
+		{"/bike?target.brp.x_mm=&target.brp.y_mm=710", "ctrl-brp-y", "710", "ctrl-brp-x"},
+		{"/bike?target.brp.x_mm=-219&target.brp.y_mm=", "ctrl-brp-x", "-219", "ctrl-brp-y"},
+		{"/bike?target.grip.x_mm=&target.grip.y_mm=726", "ctrl-grip-y", "726", "ctrl-grip-x"},
+		{"/bike?target.grip.x_mm=481&target.grip.y_mm=", "ctrl-grip-x", "481", "ctrl-grip-y"},
+		{"/bike?target.brp.x_mm=&target.brp.y_mm=710&target.grip.x_mm=481&target.grip.y_mm=726", "ctrl-brp-y", "710", "ctrl-brp-x"},
 	} {
 		doc := loadBikeDocStatus(t, c.path, http.StatusBadRequest)
 		if n := doc.Find("[data-fitting]").Length(); n != 0 {
@@ -1885,43 +1927,33 @@ func TestBikeWorkbenchHalfEnteredTargetIsRejected(t *testing.T) {
 }
 
 func TestBikeWorkbenchNonFiniteTargetStillErrors(t *testing.T) {
-	doc := loadBikeDocStatus(t, "/bike?brp_x=NaN&brp_y=1", http.StatusBadRequest)
+	doc := loadBikeDocStatus(t, "/bike?target.brp.x_mm=NaN&target.brp.y_mm=1", http.StatusBadRequest)
 	if v, _ := doc.Find("#ctrl-brp-x").Attr("aria-invalid"); v != "true" {
 		t.Errorf("non-finite ctrl-brp-x aria-invalid = %q, want true", v)
 	}
 }
 
-func TestBikeWorkbenchTargetExampleIsInNote(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike")
-	notes := doc.Find(`[data-notes-drawer] [data-note="targets-help"]`).Text()
-	for _, want := range []string{"-216.3, 722.4", "453.8, 743.0"} {
-		if !strings.Contains(notes, want) {
-			t.Errorf("notes %q missing example %q", notes, want)
-		}
-	}
-}
-
 func TestBikeWorkbenchBrpTargetPresetLinks(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?brp_x=-200&brp_y=710")
+	doc := loadBikeDoc(t, "/bike?target.brp.x_mm=-200&target.brp.y_mm=710")
 	defaults := mustBike(t, hrefQuery(t, doc, "a#preset-defaults").Encode())
-	if defaults.BrpTarget == nil || *defaults.BrpTarget != catalog.DefaultBrpTarget() {
-		t.Errorf("Reset Defaults restores the default target, got %v", defaults.BrpTarget)
+	if defaults.BrpTarget == nil || *defaults.BrpTarget != *mustBike(t, "").BrpTarget {
+		t.Errorf("Reset Defaults restores the starting target, got %v", defaults.BrpTarget)
 	}
 	q := hrefQuery(t, doc, "a#preset-basis-fork")
-	if q.Get("brp_x") != "-200" || q.Get("brp_y") != "710" {
+	if q.Get("target.brp.x_mm") != "-200" || q.Get("target.brp.y_mm") != "710" {
 		t.Errorf("Chart Basis Fork lost the target: %v", q)
 	}
-	if v := activeViewHref(t, doc); !strings.Contains(v, "brp_x=-200") {
+	if v := activeViewHref(t, doc); !strings.Contains(v, "target.brp.x_mm=-200") {
 		t.Errorf("canonical URL = %q, want it to keep the target", v)
 	}
 
-	cleared := loadBikeDoc(t, "/bike?brp=off")
+	cleared := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=")
 	if n := cleared.Find("a#apply-fitting").Length(); n != 0 {
 		t.Errorf("apply-fitting links without BRP target = %d, want 0", n)
 	}
 	for _, sel := range []string{"a#preset-basis-fork", "a#view-seat"} {
 		q := hrefQuery(t, cleared, sel)
-		if q.Get("brp") != "off" || q.Has("brp_x") {
+		if q.Has("target.brp.x_mm") || q.Has("target.brp.y_mm") {
 			t.Errorf("%s dropped the cleared BRP target: %v", sel, q)
 		}
 	}
@@ -1929,7 +1961,7 @@ func TestBikeWorkbenchBrpTargetPresetLinks(t *testing.T) {
 
 func TestBikeWorkbenchRailOffsetRange(t *testing.T) {
 	// A 40 mm clamp on the saddle's 60 mm marked rail span slides ±10 mm.
-	const post = "/bike?post=setback_0"
+	const post = "/bike?build.seatpost=setback_0"
 	doc := loadBikeDoc(t, post)
 	rail := doc.Find("#ctrl-rail-offset")
 	if min, _ := rail.Attr("min"); min != "-10" {
@@ -1938,14 +1970,14 @@ func TestBikeWorkbenchRailOffsetRange(t *testing.T) {
 	if max, _ := rail.Attr("max"); max != "10" {
 		t.Errorf("rail offset max = %q, want 10", max)
 	}
-	loadBikeDoc(t, post+"&rail_offset=10")
-	doc = loadBikeDocStatus(t, post+"&rail_offset=15", http.StatusBadRequest)
+	loadBikeDoc(t, post+"&build.rail_offset_mm=10")
+	doc = loadBikeDocStatus(t, post+"&build.rail_offset_mm=15", http.StatusBadRequest)
 	if v, _ := doc.Find("#ctrl-rail-offset").Attr("aria-invalid"); v != "true" {
 		t.Errorf("ctrl-rail-offset aria-invalid = %q, want true", v)
 	}
 
 	// The stock Redshift's measured 44 mm clamp slides ±8 mm on the same span.
-	const stock = "/bike?post=redshift_shockstop_pro"
+	const stock = "/bike?build.seatpost=redshift_shockstop_pro"
 	rail = loadBikeDoc(t, stock).Find("#ctrl-rail-offset")
 	if min, _ := rail.Attr("min"); min != "-8" {
 		t.Errorf("stock rail offset min = %q, want -8", min)
@@ -1953,8 +1985,8 @@ func TestBikeWorkbenchRailOffsetRange(t *testing.T) {
 	if max, _ := rail.Attr("max"); max != "8" {
 		t.Errorf("stock rail offset max = %q, want 8", max)
 	}
-	loadBikeDoc(t, stock+"&rail_offset=8")
-	doc = loadBikeDocStatus(t, stock+"&rail_offset=8.5", http.StatusBadRequest)
+	loadBikeDoc(t, stock+"&build.rail_offset_mm=8")
+	doc = loadBikeDocStatus(t, stock+"&build.rail_offset_mm=8.5", http.StatusBadRequest)
 	if v, _ := doc.Find("#ctrl-rail-offset").Attr("aria-invalid"); v != "true" {
 		t.Errorf("stock ctrl-rail-offset aria-invalid = %q, want true", v)
 	}
@@ -1965,8 +1997,8 @@ func TestBikeWorkbenchSpacersMax(t *testing.T) {
 	if v, _ := doc.Find("#ctrl-spacers").Attr("max"); v != "30" {
 		t.Errorf("ctrl-spacers max = %q, want 30", v)
 	}
-	loadBikeDocStatus(t, "/bike?spacers=30", http.StatusOK)
-	doc = loadBikeDocStatus(t, "/bike?spacers=31", http.StatusBadRequest)
+	loadBikeDocStatus(t, "/bike?build.spacers_mm=30", http.StatusOK)
+	doc = loadBikeDocStatus(t, "/bike?build.spacers_mm=31", http.StatusBadRequest)
 	if v, _ := doc.Find("#ctrl-spacers").Attr("aria-invalid"); v != "true" {
 		t.Errorf("ctrl-spacers aria-invalid = %q, want true", v)
 	}
@@ -1987,7 +2019,7 @@ func metricText(doc *goquery.Document, name string) string {
 }
 
 func TestBikeWorkbenchWithoutGripTargetHasNoCockpitFitting(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?brp=off&grip=off")
+	doc := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
 	if n := doc.Find("[data-fitting]").Length() + doc.Find("#apply-fitting").Length(); n != 0 {
 		t.Errorf("fitting elements = %d, want 0", n)
 	}
@@ -2002,8 +2034,8 @@ func TestBikeWorkbenchWithoutGripTargetHasNoCockpitFitting(t *testing.T) {
 }
 
 func TestBikeWorkbenchGripOnlyShowsCurrentGripMiss(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?brp=off&grip_x=481&grip_y=726&view=stem")
-	wantEval := mustEvaluate(t, "brp=off&grip_x=481&grip_y=726&view=stem")
+	doc := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=481&target.grip.y_mm=726&view.diagram=stem")
+	wantEval := mustEvaluate(t, "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=481&target.grip.y_mm=726&view.diagram=stem")
 	hands := wantEval.Placement.Handlebar.HandGrip.Origin()
 	wantMiss := fmt.Sprintf("%.1f mm", math.Hypot(481-hands.X(), 726-hands.Y()))
 	if got := metricText(doc, "fit-grip-miss"); got != wantMiss {
@@ -2017,17 +2049,17 @@ func TestBikeWorkbenchGripOnlyShowsCurrentGripMiss(t *testing.T) {
 	}
 
 	// Non-level rail pitch with BRP off still shows the automatic level rail pitch note without #apply-fitting.
-	pitched := loadBikeDoc(t, "/bike?brp=off&rail_pitch=0&grip_x=481&grip_y=726")
+	pitched := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&build.rail_pitch_deg=0&target.grip.x_mm=481&target.grip.y_mm=726")
 	if got := metricText(pitched, "fit-rail-pitch"); got != "5°" {
 		t.Errorf("fit-rail-pitch with brp=off = %q, want 5°", got)
 	}
 	if n := pitched.Find("a#apply-fitting").Length(); n != 0 {
-		t.Errorf("apply-fitting present with brp=off&rail_pitch=0: %d", n)
+		t.Errorf("apply-fitting present with brp=off&build.rail_pitch_deg=0: %d", n)
 	}
 }
 
 func TestBikeWorkbenchBothFitTargets(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&spacers=13&stem_length=65&stem_angle=-11&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726")
+	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&build.spacers_mm=13&build.stem=generic-70--10&target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726")
 	if doc.Find(`[data-metric="fit-saddle-outcome"]`).Length() != 1 || doc.Find(`[data-metric="fit-grip-miss"]`).Length() != 1 {
 		t.Fatal("want both saddle fitting and HandGrip target blocks")
 	}
@@ -2036,13 +2068,13 @@ func TestBikeWorkbenchBothFitTargets(t *testing.T) {
 	}
 	q := hrefQuery(t, doc, "a#apply-fitting")
 	// Applying the saddle fit updates post_insert and rail_offset while preserving the submitted stem and spacers.
-	if q.Get("rail_offset") != "-10" || q.Get("spacers") != "13" || q.Get("stem_length") != "65" || q.Get("stem_angle") != "-11" {
+	if q.Get("build.rail_offset_mm") != "-10" || q.Get("build.spacers_mm") != "13" || q.Get("build.stem") != "generic-70--10" {
 		t.Errorf("apply link values: %v", q)
 	}
-	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
-		t.Errorf("apply post_insert = %q, want ≈189.159869", q.Get("post_insert"))
+	if ext, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
+		t.Errorf("apply post_insert = %q, want ≈189.159869", q.Get("build.post_insert_mm"))
 	}
-	for _, k := range []string{"brp_x", "brp_y", "grip_x", "grip_y"} {
+	for _, k := range []string{"target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm"} {
 		if !q.Has(k) {
 			t.Errorf("apply link lost %s: %v", k, q)
 		}
@@ -2050,20 +2082,21 @@ func TestBikeWorkbenchBothFitTargets(t *testing.T) {
 }
 
 func TestBikeWorkbenchFitTargetsPresetLinks(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?brp_x=-200&brp_y=710&grip_x=470&grip_y=720")
+	doc := loadBikeDoc(t, "/bike?target.brp.x_mm=-200&target.brp.y_mm=710&target.grip.x_mm=470&target.grip.y_mm=720")
 	q := hrefQuery(t, doc, "a#preset-defaults")
 	defaults := mustBike(t, q.Encode())
-	if defaults.BrpTarget == nil || *defaults.BrpTarget != catalog.DefaultBrpTarget() ||
-		defaults.GripTarget == nil || *defaults.GripTarget != catalog.DefaultGripTarget() {
+	start := mustBike(t, "")
+	if defaults.BrpTarget == nil || *defaults.BrpTarget != *start.BrpTarget ||
+		defaults.GripTarget == nil || *defaults.GripTarget != *start.GripTarget {
 		t.Errorf("Reset Defaults did not restore both targets: %v", q)
 	}
 	for _, sel := range []string{"a#preset-basis-fork", "a#view-seat"} {
 		q = hrefQuery(t, doc, sel)
-		if q.Get("grip_x") != "470" || q.Get("grip_y") != "720" || q.Get("brp_x") != "-200" {
+		if q.Get("target.grip.x_mm") != "470" || q.Get("target.grip.y_mm") != "720" || q.Get("target.brp.x_mm") != "-200" {
 			t.Errorf("%s lost a target: %v", sel, q)
 		}
 	}
-	if v := activeViewHref(t, doc); !strings.Contains(v, "grip_x=470") {
+	if v := activeViewHref(t, doc); !strings.Contains(v, "target.grip.x_mm=470") {
 		t.Errorf("canonical URL = %q, want it to keep the grip target", v)
 	}
 }
@@ -2073,7 +2106,7 @@ func buildCell(row *goquery.Selection, name string) string {
 }
 
 func TestBikeWorkbenchBuildRankingRequiresGrip(t *testing.T) {
-	for _, path := range []string{"/bike?brp=off&grip=off", "/bike?grip=off", "/bike?brp_x=-219&brp_y=713.1&grip=off"} {
+	for _, path := range []string{"/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=", "/bike?target.grip.x_mm=&target.grip.y_mm=", "/bike?target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=&target.grip.y_mm="} {
 		if n := loadBikeDoc(t, path).Find("[data-build-ranking]").Length(); n != 0 {
 			t.Errorf("%s: got %d build ranking blocks, want none", path, n)
 		}
@@ -2082,12 +2115,12 @@ func TestBikeWorkbenchBuildRankingRequiresGrip(t *testing.T) {
 
 func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 	// Rank discrete catalog stem and spacer combinations against the idmatch HandGrip target with BRP off.
-	doc := loadBikeDoc(t, "/bike?brp=off&grip_x=481&grip_y=726&view=stem")
+	doc := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=481&target.grip.y_mm=726&view.diagram=stem")
 	rows := doc.Find("tr[data-build-rank]")
 	if rows.Length() != 5 {
 		t.Fatalf("build rows = %d, want 5", rows.Length())
 	}
-	evaluated := evaluatedBuilds(t, "brp=off&grip_x=481&grip_y=726&view=stem")
+	evaluated := evaluatedBuilds(t, "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=481&target.grip.y_mm=726&view.diagram=stem")
 	if got := doc.Find("[data-build-evaluated]").Text(); got != evaluated {
 		t.Errorf("evaluated = %q, want %q from internal/query", got, evaluated)
 	}
@@ -2098,7 +2131,7 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 	if n := doc.Find("[data-fit-status-legend] dt").Length(); n != 3 {
 		t.Errorf("status legend items = %d, want 3", n)
 	}
-	builds := mustEvaluate(t, "brp=off&grip_x=481&grip_y=726&view=stem").Builds.Builds
+	builds := mustEvaluate(t, "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=481&target.grip.y_mm=726&view.diagram=stem").Builds.Builds
 	best := builds[0]
 	gripMiss := best.GripMiss()
 	for name, want := range map[string]string{
@@ -2109,7 +2142,7 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 			t.Errorf("row 1 %s = %q, want %q", name, got, want)
 		}
 	}
-	assertBuildRowsShowRanking(t, doc, "brp=off&grip_x=481&grip_y=726&view=stem")
+	assertBuildRowsShowRanking(t, doc, "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=481&target.grip.y_mm=726&view.diagram=stem")
 	headers := doc.Find("table.build-table thead th")
 	if headers.Length() != 9 {
 		t.Fatalf("build table headers = %d, want 9", headers.Length())
@@ -2149,24 +2182,24 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 	q := hrefQuery(t, doc, `tr[data-build-rank="1"] a[data-build-apply]`)
 	bestSettings := best.Placement().Settings
 	for k, want := range map[string]string{
-		"stem":    best.StemID(),
-		"spacers": query.FormatFloat(bestSettings.SpacersMm),
-		"grip_x":  "481",
-		"grip_y":  "726",
-		"view":    "stem",
+		"build.stem":       best.StemID(),
+		"build.spacers_mm": query.FormatFloat(bestSettings.SpacersMm),
+		"target.grip.x_mm": "481",
+		"target.grip.y_mm": "726",
+		"view.diagram":     "stem",
 	} {
 		if got := q.Get(k); got != want {
 			t.Errorf("build apply %s = %q, want %q", k, got, want)
 		}
 	}
-	if q.Has("brp_x") || q.Has("brp_y") {
+	if q.Has("target.brp.x_mm") || q.Has("target.brp.y_mm") {
 		t.Errorf("build apply link contains a BRP target: %v", q)
 	}
 }
 
 func TestBikeWorkbenchAppliesCandidateBuild(t *testing.T) {
-	x, y := gripTestTarget(t, url.Values{"stem_angle": {"0"}, "stem_length": {"70"}, "spacers": {"10"}})
-	doc := loadBikeDoc(t, "/bike?brp=off&grip_x="+formatFormFloat(x)+"&grip_y="+formatFormFloat(y))
+	x, y := gripTestTarget(t, url.Values{"build.stem": {"generic-70-+0"}, "build.spacers_mm": {"10"}})
+	doc := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm="+formatFormFloat(x)+"&target.grip.y_mm="+formatFormFloat(y))
 	const rankOne = `tr[data-build-rank="1"]`
 	row := doc.Find(rankOne)
 	for name, want := range map[string]string{"stem": "70 mm, +0°", "spacers": "10 mm", "oval-r": "0.00", "status": "Reached"} {
@@ -2188,7 +2221,7 @@ func TestBikeWorkbenchAppliesCandidateBuild(t *testing.T) {
 }
 
 func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726")
+	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726")
 	row := doc.Find(`tr[data-build-rank="1"]`)
 	for name, want := range map[string]string{"status": "Rear limit", "brp-miss": "(-37.6, +0.0) mm"} {
 		if got := buildCell(row, name); got != want {
@@ -2197,15 +2230,15 @@ func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 	}
 	q := hrefQuery(t, doc, `tr[data-build-rank="1"] a[data-build-apply]`)
 	for k, want := range map[string]string{
-		"rail_offset": "-10", "spacers": "0",
-		"brp_x": "-219", "brp_y": "713.1", "grip_x": "481", "grip_y": "726",
+		"build.rail_offset_mm": "-10", "build.spacers_mm": "0",
+		"target.brp.x_mm": "-219", "target.brp.y_mm": "713.1", "target.grip.x_mm": "481", "target.grip.y_mm": "726",
 	} {
 		if got := q.Get(k); got != want {
 			t.Errorf("build apply %s = %q, want %q", k, got, want)
 		}
 	}
-	if ext, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
-		t.Errorf("build apply post_insert = %q, want ≈189.159869", q.Get("post_insert"))
+	if ext, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
+		t.Errorf("build apply post_insert = %q, want ≈189.159869", q.Get("build.post_insert_mm"))
 	}
 	if n := doc.Find("#apply-fitting").Length(); n != 1 {
 		t.Errorf("continuous apply links = %d, want 1", n)
@@ -2251,9 +2284,9 @@ func TestBikeWorkbenchDefaultHandlebar(t *testing.T) {
 
 func TestBikeWorkbenchSeatpostSelect(t *testing.T) {
 	posts := catalog.Seatposts()
-	doc := loadBikeDoc(t, "/bike?post=setback_0")
+	doc := loadBikeDoc(t, "/bike?build.seatpost=setback_0")
 
-	options := doc.Find(`select[name="post"] option`)
+	options := doc.Find(`select[name="build.seatpost"] option`)
 	if options.Length() != len(posts) {
 		t.Fatalf("seatpost option count = %d, want %d", options.Length(), len(posts))
 	}
@@ -2263,7 +2296,7 @@ func TestBikeWorkbenchSeatpostSelect(t *testing.T) {
 			t.Errorf("option %d value = %q, want %q", i, got, want.ID)
 		}
 	}
-	if got, _ := doc.Find(`select[name="post"] option[selected]`).Attr("value"); got != "setback_0" {
+	if got, _ := doc.Find(`select[name="build.seatpost"] option[selected]`).Attr("value"); got != "setback_0" {
 		t.Errorf("selected seatpost = %q, want setback_0", got)
 	}
 	if got := strings.TrimSpace(doc.Find(`[data-metric="post-setback"]`).Text()); got != "0.0 mm" {
@@ -2273,19 +2306,19 @@ func TestBikeWorkbenchSeatpostSelect(t *testing.T) {
 		t.Errorf("post-setback note = %q, want insertion 100–290 mm (frame and post) · length 400 mm · clamp 40 mm", note)
 	}
 	canonHref := activeViewHref(t, doc)
-	if canonURL, err := url.Parse(canonHref); err != nil || canonURL.Query().Get("post") != "setback_0" || canonURL.Query().Has("post_setback") {
+	if canonURL, err := url.Parse(canonHref); err != nil || canonURL.Query().Get("build.seatpost") != "setback_0" || canonURL.Query().Has("post_setback") {
 		t.Errorf("canonical URL = %q, want post=setback_0 and no post_setback", canonHref)
 	}
 
 	defaultDoc := loadBikeDoc(t, "/bike")
-	if got, _ := defaultDoc.Find(`select[name="post"] option[selected]`).Attr("value"); got != "redshift_shockstop_pro" {
+	if got, _ := defaultDoc.Find(`select[name="build.seatpost"] option[selected]`).Attr("value"); got != "redshift_shockstop_pro" {
 		t.Errorf("default selected seatpost = %q, want redshift_shockstop_pro", got)
 	}
-	redshiftDoc := loadBikeDoc(t, "/bike?post=redshift_shockstop_pro")
+	redshiftDoc := loadBikeDoc(t, "/bike?build.seatpost=redshift_shockstop_pro")
 	if got := strings.TrimSpace(redshiftDoc.Find(`[data-metric="post-setback"]`).Text()); got != "12.5 mm" {
 		t.Errorf("redshift post-setback = %q, want 12.5 mm", got)
 	}
-	bike := mustPlace(t, mustBike(t, "post=redshift_shockstop_pro"))
+	bike := mustPlace(t, mustBike(t, "build.seatpost=redshift_shockstop_pro"))
 	wantHeight := fmt.Sprintf("%.1f mm", bike.BRPHeightMm())
 	if got := strings.TrimSpace(redshiftDoc.Find(`[data-metric="brp-height"]`).Text()); got != wantHeight {
 		t.Errorf("redshift brp-height = %q, want %q", got, wantHeight)
@@ -2293,14 +2326,14 @@ func TestBikeWorkbenchSeatpostSelect(t *testing.T) {
 }
 
 func TestBikeWorkbenchSeatpostSurvivesLinks(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?post=setback_15&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726&view=seat")
+	doc := loadBikeDoc(t, "/bike?build.seatpost=setback_15&target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726&view.diagram=seat")
 	assertHasPost := func(label, href string) {
 		t.Helper()
 		u, err := url.Parse(href)
 		if err != nil {
 			t.Fatalf("%s invalid URL %q: %v", label, href, err)
 		}
-		if got := u.Query().Get("post"); got != "setback_15" {
+		if got := u.Query().Get("build.seatpost"); got != "setback_15" {
 			t.Errorf("%s post = %q, want setback_15 (%s)", label, got, href)
 		}
 	}
@@ -2323,19 +2356,19 @@ func TestBikeWorkbenchSeatpostSurvivesLinks(t *testing.T) {
 		assertHasPost(fmt.Sprintf("build-apply %d", i), href)
 	})
 	defaultsHref, _ := doc.Find(`a[data-preset="defaults"]`).Attr("href")
-	if u, err := url.Parse(defaultsHref); err != nil || u.Query().Get("post") != catalog.DefaultSeatpostID {
-		t.Errorf("defaults href = %q, want post=%s", defaultsHref, catalog.DefaultSeatpostID)
+	if u, err := url.Parse(defaultsHref); err != nil || u.Query().Get("build.seatpost") != "redshift_shockstop_pro" {
+		t.Errorf("defaults href = %q, want post=%s", defaultsHref, "redshift_shockstop_pro")
 	}
 }
 
 // Retired and unknown query keys are rejected, not silently ignored.
 func TestBikeWorkbenchRejectsUnknownAndRetiredKeys(t *testing.T) {
-	for _, key := range []string{"post_setback", "stock_bars", "stock_forks", "post_ext", "fram", "bar_option"} {
+	for _, key := range []string{"post_setback", "stock_bars", "stock_forks", "post_ext", "fram", "bar_option", "prev_fork", "brp_x", "stem_length", "sag"} {
 		t.Run(key, func(t *testing.T) {
 			doc := loadBikeDocStatus(t, "/bike?"+key+"=all", http.StatusBadRequest)
 			msg := strings.TrimSpace(doc.Find("#form-error").Text())
-			if !strings.Contains(msg, fmt.Sprintf("unknown query parameter %q", key)) {
-				t.Errorf("#form-error = %q, want unknown query parameter %q", msg, key)
+			if !strings.Contains(msg, key+": unknown key") {
+				t.Errorf("#form-error = %q, want %s: unknown key", msg, key)
 			}
 			if doc.Find("svg.diagram").Length() != 0 {
 				t.Errorf("400 page must not render the diagram")
@@ -2348,8 +2381,8 @@ func TestBikeWorkbenchRejectsUnknownAndRetiredKeys(t *testing.T) {
 }
 
 func TestBikeWorkbenchUnknownSeatpost(t *testing.T) {
-	doc := loadBikeDocStatus(t, "/bike?post=unknown", http.StatusBadRequest)
-	if inv, _ := doc.Find(`select[name="post"]`).Attr("aria-invalid"); inv != "true" {
+	doc := loadBikeDocStatus(t, "/bike?build.seatpost=unknown", http.StatusBadRequest)
+	if inv, _ := doc.Find(`select[name="build.seatpost"]`).Attr("aria-invalid"); inv != "true" {
 		t.Errorf("select[name=post] aria-invalid = %q, want true", inv)
 	}
 	if msg := doc.Find("#form-error").Text(); !strings.Contains(msg, `unknown seatpost "unknown"`) {
@@ -2358,21 +2391,21 @@ func TestBikeWorkbenchUnknownSeatpost(t *testing.T) {
 }
 
 func TestBikeWorkbenchSaddleFitKeepsSelectedPost(t *testing.T) {
-	const base = "frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&rail_pitch=5&grip=off"
+	const base = "frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.rail_pitch_deg=5&target.grip.x_mm=&target.grip.y_mm="
 	for _, tc := range []struct {
 		name, post, brp, wantOutcome string
 	}{
-		{"rail limit", "setback_0", "brp_x=-219&brp_y=713.1", "limited by saddle rail offset"},
-		{"reached", "setback_25", "brp_x=-189&brp_y=713.1", "reached"},
-		{"insertion and rail limit", "redshift_shockstop_pro", "brp_x=-156.97&brp_y=757.49", "limited by seatpost insertion, saddle rail offset"},
+		{"rail limit", "setback_0", "target.brp.x_mm=-219&target.brp.y_mm=713.1", "limited by saddle rail offset"},
+		{"reached", "setback_25", "target.brp.x_mm=-189&target.brp.y_mm=713.1", "reached"},
+		{"insertion and rail limit", "redshift_shockstop_pro", "target.brp.x_mm=-156.97&target.brp.y_mm=757.49", "limited by seatpost insertion, saddle rail offset"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			doc := loadBikeDoc(t, "/bike?"+base+"&post="+tc.post+"&"+tc.brp)
+			doc := loadBikeDoc(t, "/bike?"+base+"&build.seatpost="+tc.post+"&"+tc.brp)
 			if got := metricText(doc, "fit-saddle-outcome"); got != tc.wantOutcome {
 				t.Errorf("fit-saddle-outcome = %q, want %q", got, tc.wantOutcome)
 			}
 			applyHref, _ := doc.Find(`#apply-fitting`).Attr("href")
-			if u, err := url.Parse(applyHref); err != nil || u.Query().Get("post") != tc.post {
+			if u, err := url.Parse(applyHref); err != nil || u.Query().Get("build.seatpost") != tc.post {
 				t.Errorf("#apply-fitting href = %q, want post=%s", applyHref, tc.post)
 			}
 		})
@@ -2381,7 +2414,7 @@ func TestBikeWorkbenchSaddleFitKeepsSelectedPost(t *testing.T) {
 
 func assertSelectedForkOptions(t *testing.T, doc *goquery.Document, want string) {
 	t.Helper()
-	selected := doc.Find(`select[name="fork_options"] option[selected]`)
+	selected := doc.Find(`select[name="settings.fork_options"] option[selected]`)
 	if got, _ := selected.Attr("value"); got != want || selected.Length() != 1 {
 		t.Errorf("selected fork_options = %q (%d selected options), want %q", got, selected.Length(), want)
 	}
@@ -2390,12 +2423,12 @@ func assertSelectedForkOptions(t *testing.T, doc *goquery.Document, want string)
 func TestBikeWorkbenchForkOptionsDefaultKeepsSubmittedFork(t *testing.T) {
 	for _, tc := range []struct{ name, query, fork string }{
 		{"rigid", "", "Lithic Carbon Mountain (495/44)"},
-		{"suspension", "&fork=sid_d1_100&sag=sid_d1_100:25", "RockShox SID D1 100mm (from Matt's fork), 25% sag (479.5/44)"},
-		{"Basis", "&fork=basis", "Chart Basis Fork (495/51)"},
+		{"suspension", "&build.fork=sid_d1_100&settings.sag_pct.sid_d1_100=25", "RockShox SID D1 100mm (from Matt's fork), 25% sag (479.5/44)"},
+		{"Basis", "&build.fork=basis", "Chart Basis Fork (495/51)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			doc := loadBikeDoc(t, "/bike?brp=off"+tc.query)
-			options := doc.Find(`select[name="fork_options"] option`)
+			doc := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm="+tc.query)
+			options := doc.Find(`select[name="settings.fork_options"] option`)
 			if options.Length() != 2 || options.Eq(1).Text() != "All 12 fork setups" {
 				t.Errorf("fork_options options = %v, want Selected fork only and All 12 fork setups", options.Map(func(_ int, option *goquery.Selection) string { return option.Text() }))
 			}
@@ -2413,11 +2446,11 @@ func TestBikeWorkbenchForkOptionsDefaultKeepsSubmittedFork(t *testing.T) {
 					t.Errorf("row %d fork = %q, want %q", i+1, got, first)
 				}
 				q := hrefQuery(t, doc, fmt.Sprintf(`tr[data-build-rank="%d"] a[data-build-apply]`, i+1))
-				if q.Has("fork_options") {
-					t.Errorf("row %d Apply includes fork_options: %v", i+1, q)
+				if got := q.Get("settings.fork_options"); got != query.ForkOptionsSelected {
+					t.Errorf("row %d Apply fork_options = %q, want %s", i+1, got, query.ForkOptionsSelected)
 				}
 			})
-			best := mustEvaluate(t, "brp=off"+tc.query).Builds.Builds[0]
+			best := mustEvaluate(t, "target.brp.x_mm=&target.brp.y_mm="+tc.query).Builds.Builds[0]
 			st := best.Placement().Settings
 			_, statusLabel := fitStatusPresentation(best.Status())
 			for cell, want := range map[string]string{
@@ -2459,7 +2492,7 @@ func assertBuildRowsShowRanking(t *testing.T, doc *goquery.Document, raw string)
 	for i, b := range builds {
 		placement := b.Placement()
 		st := placement.Settings
-		fork := mustBike(t, fmt.Sprintf("%s&fork=%s", raw, b.ForkID)).ForkOption.Fork
+		fork := mustBike(t, fmt.Sprintf("%s&build.fork=%s", raw, b.ForkID)).ForkOption.Fork
 		_, statusLabel := fitStatusPresentation(b.Status())
 		for cell, want := range map[string]string{
 			"fork":    forkCellName(fork.Name, fork.Travel.IsSuspension(), st.SagPct, placement.Frameset.EffectiveA2cMm, placement.Frameset.ForkRakeMm),
@@ -2476,33 +2509,37 @@ func assertBuildRowsShowRanking(t *testing.T, doc *goquery.Document, raw string)
 }
 
 func TestBikeWorkbenchFitsBuildsAcrossAllForks(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?fork_options=all&brp=off&view=stem")
+	doc := loadBikeDoc(t, "/bike?settings.fork_options=all&target.brp.x_mm=&target.brp.y_mm=&view.diagram=stem")
 	evaluated := doc.Find("[data-build-evaluated]")
-	if got, want := evaluated.Text(), evaluatedBuilds(t, "fork_options=all&brp=off&view=stem"); got != want {
+	if got, want := evaluated.Text(), evaluatedBuilds(t, "settings.fork_options=all&target.brp.x_mm=&target.brp.y_mm=&view.diagram=stem"); got != want {
 		t.Errorf("evaluated = %q, want %q from internal/query", got, want)
 	}
 	if got := evaluated.Parent().Text(); !strings.Contains(got, "fork, stem, and spacer combinations") || !strings.Contains(got, "The saddle is refitted for each fork.") {
 		t.Errorf("build count note = %q", got)
 	}
-	const raw = "fork_options=all&brp=off&view=stem"
+	const raw = "settings.fork_options=all&target.brp.x_mm=&target.brp.y_mm=&view.diagram=stem"
 	assertBuildRowsShowRanking(t, doc, raw)
 	best := mustEvaluate(t, raw).Builds.Builds[0]
 	st := best.Placement().Settings
 	// Applying a build selects its fork with the a2c and cup that choosing the
 	// fork by hand gives.
-	chosen := mustBike(t, "fork="+best.ForkID).Params
+	chosen := mustBike(t, "build.fork="+best.ForkID).Params
 	q := hrefQuery(t, doc, firstBuildApply)
 	for key, want := range map[string]string{
-		"fork_a2c": query.FormatFloat(chosen.ForkA2cMm),
-		"fork":     best.ForkID, "stem": best.StemID(),
-		"spacers": fmt.Sprint(st.SpacersMm), "fork_options": "all", "post": "redshift_shockstop_pro",
+		"build.fork": best.ForkID, "build.stem": best.StemID(),
+		"build.spacers_mm": query.FormatFloat(st.SpacersMm), "settings.fork_options": "all", "build.seatpost": "redshift_shockstop_pro",
 	} {
 		if got := q.Get(key); got != want {
 			t.Errorf("row 1 Apply %s = %q, want %q", key, got, want)
 		}
 	}
-	if want := query.SagValue(best.ForkID, st.SagPct); !slices.Contains(q[query.SagKey], want) {
-		t.Errorf("row 1 Apply sag = %q, want it to include %q", q[query.SagKey], want)
+	if q.Has("build.fork_a2c_mm") || q.Has("build.lower_cup_mm") {
+		t.Errorf("row 1 Apply carries the fork's A2C or cup, want both unset: %v", q)
+	}
+	if st.SagPct != 0 {
+		if got, want := q.Get("settings.sag_pct."+best.ForkID), query.FormatFloat(st.SagPct); got != want {
+			t.Errorf("row 1 Apply sag = %q, want %q", got, want)
+		}
 	}
 	if got := mustBike(t, q.Encode()).Params.LowerCupMm; got != chosen.LowerCupMm {
 		t.Errorf("row 1 Apply reopens with %.2f mm lower stack, want %.2f mm", got, chosen.LowerCupMm)
@@ -2510,7 +2547,7 @@ func TestBikeWorkbenchFitsBuildsAcrossAllForks(t *testing.T) {
 }
 
 func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
-	const raw = legacyPost + "&fork_options=all&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726"
+	const raw = legacyPost + "&settings.fork_options=all&target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"
 	doc := loadBikeDoc(t, "/bike?"+raw)
 	// Every fork's saddle stops at the rail limit forward of the BRP target,
 	// which moves the HandGrip target forward with it (by 41 to 56 mm). Every
@@ -2535,18 +2572,18 @@ func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
 		t.Errorf("row 1 BRP miss = %q, want %q", got, wantMiss)
 	}
 	q := hrefQuery(t, doc, firstBuildApply)
-	for key, value := range map[string]string{"fork": best.ForkID, "rail_offset": "-10"} {
+	for key, value := range map[string]string{"build.fork": best.ForkID, "build.rail_offset_mm": "-10"} {
 		if got := q.Get(key); got != value {
 			t.Errorf("row 1 Apply %s = %q, want %q", key, got, value)
 		}
 	}
 	wantIns := best.Placement().Settings.PostInsertMm
-	if ins, err := strconv.ParseFloat(q.Get("post_insert"), 64); err != nil || !near(ins, wantIns, 1e-5) {
-		t.Errorf("row 1 Apply post_insert = %q, want %v", q.Get("post_insert"), wantIns)
+	if ins, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ins, wantIns, 1e-5) {
+		t.Errorf("row 1 Apply post_insert = %q, want %v", q.Get("build.post_insert_mm"), wantIns)
 	}
 	href, _ := doc.Find(firstBuildApply).Attr("href")
 	applied := loadBikeDoc(t, href)
-	if got, _ := applied.Find(`select[name="fork"] option[selected]`).Attr("value"); got != best.ForkID {
+	if got, _ := applied.Find(`select[name="build.fork"] option[selected]`).Attr("value"); got != best.ForkID {
 		t.Errorf("applied fork = %q, want %q", got, best.ForkID)
 	}
 	assertSelectedForkOptions(t, applied, "all")
@@ -2567,43 +2604,43 @@ func workbenchCanonicalQuery(t *testing.T, doc *goquery.Document) url.Values {
 }
 
 func TestBikeWorkbenchKeepsForkOptionsWithoutTarget(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?fork_options=all&view=seat&brp=off&grip=off")
+	doc := loadBikeDoc(t, "/bike?settings.fork_options=all&view.diagram=seat&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
 	if n := doc.Find("[data-build-ranking]").Length(); n != 0 {
 		t.Errorf("build ranking blocks = %d, want none", n)
 	}
 	assertSelectedForkOptions(t, doc, "all")
-	if got := workbenchCanonicalQuery(t, doc).Get("fork_options"); got != "all" {
+	if got := workbenchCanonicalQuery(t, doc).Get("settings.fork_options"); got != "all" {
 		t.Errorf("canonical fork_options = %q, want all", got)
 	}
 	for _, sel := range []string{"#view-bike", "#view-seat", "#view-stem", "#preset-basis-fork"} {
-		if got := hrefQuery(t, doc, sel).Get("fork_options"); got != "all" {
+		if got := hrefQuery(t, doc, sel).Get("settings.fork_options"); got != "all" {
 			t.Errorf("%s fork_options = %q, want all", sel, got)
 		}
 	}
-	if q := hrefQuery(t, doc, "#preset-defaults"); q.Has("fork_options") {
-		t.Errorf("Reset Defaults query contains fork_options: %v", q)
+	if got := hrefQuery(t, doc, "#preset-defaults").Get("settings.fork_options"); got != query.ForkOptionsSelected {
+		t.Errorf("Reset Defaults fork_options = %q, want the starting %s", got, query.ForkOptionsSelected)
 	}
 }
 
 func TestBikeWorkbenchForkOptionsErrorPage(t *testing.T) {
-	doc := loadBikeDocStatus(t, "/bike?fork_options=some", http.StatusBadRequest)
-	if got, _ := doc.Find(`select[name="fork_options"]`).Attr("aria-invalid"); got != "true" {
+	doc := loadBikeDocStatus(t, "/bike?settings.fork_options=some", http.StatusBadRequest)
+	if got, _ := doc.Find(`select[name="settings.fork_options"]`).Attr("aria-invalid"); got != "true" {
 		t.Errorf("fork_options aria-invalid = %q, want true", got)
 	}
-	if got := strings.TrimSpace(doc.Find("#form-error").Text()); !strings.Contains(got, `unknown fork options value "some"`) {
+	if got := strings.TrimSpace(doc.Find("#form-error").Text()); !strings.Contains(got, `settings.fork_options: `) || !strings.Contains(got, `"some"`) {
 		t.Errorf("fork_options error message = %q", got)
 	}
-	doc = loadBikeDocStatus(t, "/bike?fork_options=all&spacers=-1", http.StatusBadRequest)
+	doc = loadBikeDocStatus(t, "/bike?settings.fork_options=all&build.spacers_mm=-1", http.StatusBadRequest)
 	assertSelectedForkOptions(t, doc, "all")
-	if got := hrefQuery(t, doc, "#preset-basis-fork").Get("fork_options"); got != "all" {
+	if got := hrefQuery(t, doc, "#preset-basis-fork").Get("settings.fork_options"); got != "all" {
 		t.Errorf("error-page basis preset fork_options = %q, want all", got)
 	}
 }
 
 func TestBikeWorkbenchShowsInsertionBoundsAndExposedLength(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?post=setback_0")
+	doc := loadBikeDoc(t, "/bike?build.seatpost=setback_0")
 	input := doc.Find("#ctrl-post-insert")
-	for attr, want := range map[string]string{"min": "100", "max": "290", "value": "195.0"} {
+	for attr, want := range map[string]string{"min": "100", "max": "290", "value": "", "placeholder": "195"} {
 		if got, _ := input.Attr(attr); got != want {
 			t.Errorf("generic post insertion %s = %q, want %q", attr, got, want)
 		}
@@ -2618,7 +2655,7 @@ func TestBikeWorkbenchShowsInsertionBoundsAndExposedLength(t *testing.T) {
 	limits, mid := post.Part.InsertionLimits(), post.Part.InsertionLimits().Midpoint()
 	redshift := loadBikeDoc(t, "/bike")
 	input = redshift.Find("#ctrl-post-insert")
-	for attr, want := range map[string]string{"min": fmt.Sprintf("%.0f", limits.Min()), "max": fmt.Sprintf("%.0f", limits.Max()), "value": fmt.Sprintf("%.1f", mid)} {
+	for attr, want := range map[string]string{"min": fmt.Sprintf("%.0f", limits.Min()), "max": fmt.Sprintf("%.0f", limits.Max()), "value": "", "placeholder": query.FormatFloat(mid)} {
 		if got, _ := input.Attr(attr); got != want {
 			t.Errorf("Redshift insertion %s = %q, want %q", attr, got, want)
 		}
@@ -2638,18 +2675,19 @@ func stockRedshift(t *testing.T) catalog.Seatpost {
 }
 
 // Switching to a shorter-travel post keeps the submitted insertion and
-// validates it against the new post; the correction link path uses its bounds.
+// validates it against the new post, never clamping it; the correction link
+// path uses its bounds.
 func TestBikeWorkbenchPostSwitchKeepsInsertionAndRecovers(t *testing.T) {
 	// 275 mm is legal for the generic post (100–290) but beyond the Redshift's
 	// maximum.
 	post := stockRedshift(t)
 	maxIns := post.Part.InsertionLimits().Max()
 	maxExposed := fmt.Sprintf("%.1f mm", post.TotalLengthMm()-maxIns)
-	generic := loadBikeDoc(t, "/bike?post=setback_0&post_insert=275")
+	generic := loadBikeDoc(t, "/bike?build.seatpost=setback_0&build.post_insert_mm=275")
 	if got := metricText(generic, "post-exposed"); got != "125.0 mm" {
 		t.Errorf("generic exposed length = %q, want 125.0 mm", got)
 	}
-	errDoc := loadBikeDocStatus(t, "/bike?post=redshift_shockstop_pro&post_insert=275", http.StatusBadRequest)
+	errDoc := loadBikeDocStatus(t, "/bike?build.seatpost=redshift_shockstop_pro&build.post_insert_mm=275", http.StatusBadRequest)
 	input := errDoc.Find("#ctrl-post-insert")
 	if got, _ := input.Attr("value"); got != "275" {
 		t.Errorf("error echo = %q, want the submitted 275", got)
@@ -2660,32 +2698,56 @@ func TestBikeWorkbenchPostSwitchKeepsInsertionAndRecovers(t *testing.T) {
 	if got, want := input.AttrOr("max", ""), fmt.Sprintf("%.0f", maxIns); got != want {
 		t.Errorf("error page max = %q, want the Redshift's %q", got, want)
 	}
-	if got, _ := errDoc.Find(`select[name="post"] option[selected]`).Attr("value"); got != "redshift_shockstop_pro" {
+	if got, _ := errDoc.Find(`select[name="build.seatpost"] option[selected]`).Attr("value"); got != "redshift_shockstop_pro" {
 		t.Errorf("selected post = %q, want redshift_shockstop_pro", got)
 	}
 
-	fixed := loadBikeDoc(t, fmt.Sprintf("/bike?post=redshift_shockstop_pro&post_insert=%v", maxIns))
+	fixed := loadBikeDoc(t, fmt.Sprintf("/bike?build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%v", maxIns))
 	if got := metricText(fixed, "post-exposed"); got != maxExposed {
 		t.Errorf("corrected exposed length = %q, want %q", got, maxExposed)
 	}
 
-	// Switching the post in the form clamps the carried insertion into the new
-	// post's bounds instead of failing.
-	rec, switched := submitForm(t, generic, map[string]string{"post": "redshift_shockstop_pro"})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("post switch status = %d, want 200", rec.Code)
+	// Switching the post in the form keeps the typed insertion and reports
+	// it against the new post's bounds.
+	rec, switched := submitForm(t, generic, map[string]string{"build.seatpost": "redshift_shockstop_pro"})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("post switch status = %d, want 400", rec.Code)
 	}
-	if got, want := switched.Find("#ctrl-post-insert").AttrOr("value", ""), fmt.Sprintf("%.1f", maxIns); got != want {
-		t.Errorf("post switch insertion = %q, want the clamped %q", got, want)
+	assertTypedValueReported(t, "post switch", switched, "build.post_insert_mm", "#ctrl-post-insert", "275")
+
+	// A typed rail offset beyond the rails survives a frame switch the same
+	// way.
+	railErr := loadBikeDocStatus(t, "/bike?build.rail_offset_mm=15", http.StatusBadRequest)
+	assertTypedValueReported(t, "rail offset", railErr, "build.rail_offset_mm", "#ctrl-rail-offset", "15")
+	rec, railSwitched := submitForm(t, railErr, map[string]string{"frame": "surly-krampus", "size": "L", "build.fork": "surly_krampus_483"})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("frame switch with a typed rail offset status = %d, want 400", rec.Code)
 	}
-	if got := metricText(switched, "post-exposed"); got != maxExposed {
-		t.Errorf("post switch exposed length = %q, want %q", got, maxExposed)
+	if got := selectedValue(railSwitched, "frame"); got != "surly-krampus" {
+		t.Errorf("frame after switch = %q, want surly-krampus", got)
+	}
+	assertTypedValueReported(t, "rail offset frame switch", railSwitched, "build.rail_offset_mm", "#ctrl-rail-offset", "15")
+}
+
+// assertTypedValueReported checks an error page names path and echoes the
+// typed value, unclamped, in the invalid input.
+func assertTypedValueReported(t *testing.T, label string, doc *goquery.Document, path, selector, typed string) {
+	t.Helper()
+	if msg := doc.Find("#form-error").Text(); !strings.Contains(msg, path) {
+		t.Errorf("%s: error %q does not name %s", label, msg, path)
+	}
+	input := doc.Find(selector)
+	if got := input.AttrOr("value", ""); got != typed {
+		t.Errorf("%s: %s value = %q, want the typed %s", label, path, got, typed)
+	}
+	if got := input.AttrOr("aria-invalid", ""); got != "true" {
+		t.Errorf("%s: %s aria-invalid = %q, want true", label, path, got)
 	}
 }
 
 // An applied fitted build keeps its exact insertion through view links and reload.
 func TestBikeWorkbenchAppliedFitSurvivesNavigationAndReload(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?brp_x=-219&brp_y=713.1")
+	doc := loadBikeDoc(t, "/bike?target.brp.x_mm=-219&target.brp.y_mm=713.1")
 	applyHref, _ := doc.Find("#apply-fitting").Attr("href")
 	applied := loadBikeDoc(t, applyHref)
 	want, _ := applied.Find("#ctrl-post-insert").Attr("value")
@@ -2725,9 +2787,9 @@ func railCenterOf(t *testing.T, doc *goquery.Document) svgPoint {
 // pitched rails, and uses the same coordinates as the whole-bike view.
 func TestBikeWorkbenchSeatViewShowsRaisedSaddleAboveRails(t *testing.T) {
 	for _, pitch := range []string{"0", "10", "-10"} {
-		t.Run("rail_pitch="+pitch, func(t *testing.T) {
-			seat := loadBikeDoc(t, "/bike?view=seat&rail_pitch="+pitch)
-			whole := loadBikeDoc(t, "/bike?view=bike&rail_pitch="+pitch)
+		t.Run("build.rail_pitch_deg="+pitch, func(t *testing.T) {
+			seat := loadBikeDoc(t, "/bike?view.diagram=seat&build.rail_pitch_deg="+pitch)
+			whole := loadBikeDoc(t, "/bike?view.diagram=bike&build.rail_pitch_deg="+pitch)
 			box := parseViewBoxAttr(t, seat)
 
 			names := []string{"RailPivot", "RailCenter", "BRP", "SitBones"}
@@ -2800,18 +2862,18 @@ func assertWebNear(t *testing.T, label string, got, want, tol float64) {
 // build is placed there.
 func TestBikeWorkbenchDefaultInsertionMidpointQ109(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike")
-	if got, _ := doc.Find(`select[name="post"] option[selected]`).Attr("value"); got != "redshift_shockstop_pro" {
+	if got, _ := doc.Find(`select[name="build.seatpost"] option[selected]`).Attr("value"); got != "redshift_shockstop_pro" {
 		t.Errorf("selected post = %q, want redshift_shockstop_pro", got)
 	}
 	post := stockRedshift(t)
 	mid := post.Part.InsertionLimits().Midpoint()
-	if got, want := doc.Find("#ctrl-post-insert").AttrOr("value", ""), fmt.Sprintf("%.1f", mid); got != want {
-		t.Errorf("post_insert = %q, want the %q midpoint", got, want)
+	if got, want := doc.Find("#ctrl-post-insert").AttrOr("placeholder", ""), query.FormatFloat(mid); got != want {
+		t.Errorf("post_insert placeholder = %q, want the %q midpoint", got, want)
 	}
 	if got, want := metricText(doc, "post-exposed"), fmt.Sprintf("%.1f mm", post.TotalLengthMm()-mid); got != want {
 		t.Errorf("exposed length = %q, want %q", got, want)
 	}
-	atMid := mustPlace(t, mustBike(t, fmt.Sprintf("post_insert=%v", mid)))
+	atMid := mustPlace(t, mustBike(t, fmt.Sprintf("build.post_insert_mm=%v", mid)))
 	if got, want := metricText(doc, "brp-height"), fmt.Sprintf("%.1f mm", atMid.BRPHeightMm()); got != want {
 		t.Errorf("BRP height = %q, want %q", got, want)
 	}
@@ -2819,9 +2881,9 @@ func TestBikeWorkbenchDefaultInsertionMidpointQ109(t *testing.T) {
 	assertWebNear(t, "BRP.X", brp.X(), want.X(), 1e-9)
 	assertWebNear(t, "BRP.Y", brp.Y(), want.Y(), 1e-9)
 
-	setback := loadBikeDoc(t, "/bike?post=setback_0")
-	if got, _ := setback.Find("#ctrl-post-insert").Attr("value"); got != "195.0" {
-		t.Errorf("setback_0 post_insert = %q, want the 195.0 midpoint", got)
+	setback := loadBikeDoc(t, "/bike?build.seatpost=setback_0")
+	if got, _ := setback.Find("#ctrl-post-insert").Attr("placeholder"); got != "195" {
+		t.Errorf("setback_0 post_insert placeholder = %q, want the 195 midpoint", got)
 	}
 	if got := metricText(setback, "post-exposed"); got != "205.0 mm" {
 		t.Errorf("setback_0 exposed length = %q, want 205.0 mm", got)
@@ -2845,14 +2907,14 @@ func TestBikeWorkbenchFrameHandlingReadouts(t *testing.T) {
 		},
 		{
 			name:      "Fox 34 at 20%",
-			path:      "/bike?fork=fox34_120-534x44&sag=fox34_120-534x44:20",
+			path:      "/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=20",
 			wantTrail: "112.0 mm",
 			wantRC:    "435.8 mm",
 			wantRatio: "37.9%",
 		},
 		{
 			name:      "basis",
-			path:      "/bike?fork=basis",
+			path:      "/bike?build.fork=basis",
 			wantTrail: "94.5 mm",
 			wantRC:    "434.3 mm",
 			wantRatio: "37.8%",
@@ -2876,7 +2938,7 @@ func TestBikeWorkbenchFrameHandlingReadouts(t *testing.T) {
 }
 
 func TestBikeWorkbenchBuildStatusesAndLegend(t *testing.T) {
-	const prefix = "/bike?post=setback_25&brp_x=-189&brp_y=713.1&grip_x=481&grip_y=726"
+	const prefix = "/bike?build.seatpost=setback_25&target.brp.x_mm=-189&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"
 	doc := loadBikeDoc(t, prefix)
 	row := doc.Find(`tr[data-build-rank="1"]`)
 	if got, _ := row.Find("[data-fit-status]").Attr("data-fit-status"); got != "reached" {
@@ -2903,7 +2965,7 @@ func TestBikeWorkbenchBuildStatusesAndLegend(t *testing.T) {
 	}
 
 	// No candidate builds or legend without targets.
-	plain := loadBikeDoc(t, "/bike?brp=off&grip=off")
+	plain := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
 	if n := plain.Find("[data-build-ranking], [data-fit-status-legend]").Length(); n != 0 {
 		t.Errorf("/bike without targets shows %d build/status blocks, want none", n)
 	}
@@ -2953,94 +3015,110 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 	if got := selectedValue(doc, "size"); got != "L" {
 		t.Errorf("selected size = %q, want L", got)
 	}
-	for name, want := range map[string]string{"prev_frame": "otso-fenrir-stainless", "prev_size": "L", "prev_fork": "lithic_carbon_mountain-495x44", "prev_post": "redshift_shockstop_pro"} {
-		if got := inputValue(doc, name); got != want {
-			t.Errorf("hidden %s = %q, want %q", name, got, want)
+	if n := doc.Find(`[name^="prev_"]`).Length(); n != 0 {
+		t.Errorf("form carries %d prev_* fields, want none", n)
+	}
+
+	// submitStatus submits the form with overrides and checks the status.
+	submitStatus := func(t *testing.T, doc *goquery.Document, override map[string]string, want int) *goquery.Document {
+		t.Helper()
+		rec, next := submitForm(t, doc, override)
+		if rec.Code != want {
+			t.Fatalf("submit %v status = %d, want %d (error %q)", override, rec.Code, want, strings.TrimSpace(next.Find("#form-error").Text()))
+		}
+		return next
+	}
+	// assertRejectedChoice checks a part choice the new frame lacks is
+	// rejected by its path and echoed in its select.
+	assertRejectedChoice := func(t *testing.T, doc *goquery.Document, path, raw string) {
+		t.Helper()
+		if msg := doc.Find("#form-error").Text(); !strings.Contains(msg, path+": ") {
+			t.Errorf("error %q does not name %s", msg, path)
+		}
+		sel := doc.Find(fmt.Sprintf(`select[name=%q]`, path))
+		if sel.AttrOr("aria-invalid", "") != "true" || strings.TrimSpace(sel.Find("option[selected]").Text()) != "Invalid: "+raw {
+			t.Errorf("%s select = invalid %q, selected %q; want the rejected %q", path, sel.AttrOr("aria-invalid", ""), sel.Find("option[selected]").Text(), raw)
 		}
 	}
 
-	t.Run("switch to esker-hayduke preserves lithic", func(t *testing.T) {
-		rec, next := submitForm(t, doc, map[string]string{"frame": "esker-hayduke", "stem_length": "80"})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200", rec.Code)
-		}
-		for name, want := range map[string]string{"frame": "esker-hayduke", "size": "S3", "fork": "lithic_carbon_mountain-495x44"} {
-			if got := selectedValue(next, name); got != want {
-				t.Errorf("selected %s = %q, want %q", name, got, want)
-			}
-		}
-		for name, want := range map[string]string{"fork_a2c": "495.0", "cup": "12.0", "sag": "", "stem_length": "80.0"} {
-			if got := inputValue(next, name); got != want {
-				t.Errorf("%s = %q, want %q", name, got, want)
-			}
-		}
-		if got := next.Find(`select[name="size"] option`).Map(func(_ int, o *goquery.Selection) string { return strings.TrimSpace(o.Text()) }); !slices.Equal(got, []string{"S1", "S2", "S3", "S4"}) {
+	t.Run("switch to esker-hayduke keeps lithic and asks for a size", func(t *testing.T) {
+		next := submitStatus(t, doc, map[string]string{"frame": "esker-hayduke", "build.stem": "generic-80--6"}, http.StatusBadRequest)
+		assertRejectedChoice(t, next, "size", "L")
+		if got := next.Find(`select[name="size"] option:not([value=""])`).Map(func(_ int, o *goquery.Selection) string { return strings.TrimSpace(o.Text()) }); !slices.Equal(got, []string{"S1", "S2", "S3", "S4"}) {
 			t.Errorf("esker sizes = %v, want S1–S4", got)
 		}
-	})
-	t.Run("switch to esker-hayduke from sid falls back to pike", func(t *testing.T) {
-		sidDoc := loadBikeDoc(t, "/bike?fork=sid_d1_100&cup=12&sag=sid_d1_100:20")
-		rec, next := submitForm(t, sidDoc, map[string]string{"frame": "esker-hayduke", "stem_length": "80"})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200", rec.Code)
-		}
-		for name, want := range map[string]string{"frame": "esker-hayduke", "size": "S3", "fork": "pike_120"} {
+		next = submitStatus(t, next, map[string]string{"size": "S3"}, http.StatusOK)
+		for name, want := range map[string]string{"frame": "esker-hayduke", "size": "S3", "build.fork": "lithic_carbon_mountain-495x44", "build.stem": "generic-80--6"} {
 			if got := selectedValue(next, name); got != want {
 				t.Errorf("selected %s = %q, want %q", name, got, want)
 			}
 		}
-		for name, want := range map[string]string{"fork_a2c": "531.0", "cup": "12.0", "sag": "pike_120:20", "stem_length": "80.0"} {
-			if got := inputValue(next, name); got != want {
-				t.Errorf("%s = %q, want %q", name, got, want)
+		for id, want := range map[string]string{"ctrl-fork-a2c": "495", "ctrl-cup": "12"} {
+			if got := next.Find("#"+id).AttrOr("placeholder", ""); got != want {
+				t.Errorf("%s placeholder = %q, want %q", id, got, want)
 			}
+		}
+		if n := next.Find(`input[name^="settings.sag_pct."]`).Length(); n != 0 {
+			t.Errorf("rigid fork renders %d sag inputs, want none", n)
+		}
+	})
+	t.Run("switch to esker-hayduke from sid asks for a fork and its sag", func(t *testing.T) {
+		sidDoc := loadBikeDoc(t, "/bike?build.fork=sid_d1_100&build.lower_cup_mm=12&settings.sag_pct.sid_d1_100=20")
+		next := submitStatus(t, sidDoc, map[string]string{"frame": "esker-hayduke", "size": "S3"}, http.StatusBadRequest)
+		assertRejectedChoice(t, next, "build.fork", "sid_d1_100")
+		next = submitStatus(t, next, map[string]string{"build.fork": "pike_120"}, http.StatusBadRequest)
+		if msg := next.Find("#form-error").Text(); !strings.Contains(msg, "settings.sag_pct.pike_120: required") {
+			t.Errorf("error %q, want the pike's sag required", msg)
+		}
+		next = submitStatus(t, next, map[string]string{"settings.sag_pct.pike_120": "20"}, http.StatusOK)
+		if got := next.Find("#ctrl-fork-a2c").AttrOr("placeholder", ""); got != "531" {
+			t.Errorf("fork A2C placeholder = %q, want 531", got)
+		}
+		if got := inputValue(next, "build.lower_cup_mm"); got != "12" {
+			t.Errorf("typed cup = %q, want the carried 12", got)
 		}
 	})
 	t.Run("switch to surly-krampus keeps size and the compatible fork", func(t *testing.T) {
-		enve := loadBikeDoc(t, "/bike?fork=enve_mountain_boost-490x44&cup=12")
-		rec, next := submitForm(t, enve, map[string]string{"frame": "surly-krampus"})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200", rec.Code)
-		}
+		enve := loadBikeDoc(t, "/bike?build.fork=enve_mountain_boost-490x44&build.lower_cup_mm=12")
+		next := submitStatus(t, enve, map[string]string{"frame": "surly-krampus"}, http.StatusOK)
 		if got := selectedValue(next, "size"); got != "L" {
 			t.Errorf("selected size = %q, want L", got)
 		}
 		// the Krampus lists fox34_120, which unlocks the 495 rigid class up to 493 mm.
-		if got := selectedValue(next, "fork"); got != "enve_mountain_boost-490x44" {
+		if got := selectedValue(next, "build.fork"); got != "enve_mountain_boost-490x44" {
 			t.Errorf("selected fork = %q, want enve_mountain_boost-490x44", got)
 		}
-		if got := inputValue(next, "fork_a2c"); got != "490.0" {
-			t.Errorf("fork_a2c = %q, want 490.0", got)
+		if got := next.Find("#ctrl-fork-a2c").AttrOr("placeholder", ""); got != "490" {
+			t.Errorf("fork A2C placeholder = %q, want 490", got)
 		}
-		if got := inputValue(next, "sag"); got != "" {
-			t.Errorf("sag = %q, want no sag input for a rigid fork", got)
-		}
-	})
-	t.Run("switch to surly-ecr falls back to its default fork", func(t *testing.T) {
-		rec, next := submitForm(t, doc, map[string]string{"frame": "surly-ecr"})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200", rec.Code)
-		}
-		if got := selectedValue(next, "fork"); got != "surly_ecr_468" {
-			t.Errorf("selected fork = %q, want surly_ecr_468 (tapered forks do not fit 34 mm)", got)
+		if n := next.Find(`input[name^="settings.sag_pct."]`).Length(); n != 0 {
+			t.Errorf("rigid fork renders %d sag inputs, want none", n)
 		}
 	})
-	t.Run("switch to salsa-cutthroat keeps the shared fork", func(t *testing.T) {
-		sid := loadBikeDoc(t, "/bike?fork=sid_d1_100&cup=12&sag=sid_d1_100:25")
-		rec, next := submitForm(t, sid, map[string]string{"frame": "salsa-cutthroat"})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200", rec.Code)
-		}
-		if got := selectedValue(next, "size"); got != "56cm" {
-			t.Errorf("selected size = %q, want 56cm", got)
-		}
-		if got := selectedValue(next, "fork"); got != "sid_d1_100" {
+	t.Run("switch to surly-ecr rejects a tapered fork", func(t *testing.T) {
+		next := submitStatus(t, doc, map[string]string{"frame": "surly-ecr"}, http.StatusBadRequest)
+		assertRejectedChoice(t, next, "build.fork", "lithic_carbon_mountain-495x44")
+	})
+	t.Run("switch to salsa-cutthroat keeps the shared fork and its sag", func(t *testing.T) {
+		sid := loadBikeDoc(t, "/bike?build.fork=sid_d1_100&settings.sag_pct.sid_d1_100=25")
+		next := submitStatus(t, sid, map[string]string{"frame": "salsa-cutthroat"}, http.StatusBadRequest)
+		assertRejectedChoice(t, next, "size", "L")
+		next = submitStatus(t, next, map[string]string{"size": "56cm"}, http.StatusOK)
+		if got := selectedValue(next, "build.fork"); got != "sid_d1_100" {
 			t.Errorf("selected fork = %q, want sid_d1_100", got)
 		}
-		if got := inputValue(next, "cup"); got != "1.0" {
-			t.Errorf("IS52 cup = %q, want 1.0", got)
+		if got := next.Find("#ctrl-cup").AttrOr("placeholder", ""); got != "1" {
+			t.Errorf("IS52 cup placeholder = %q, want 1", got)
 		}
-		if got := inputValue(next, "sag"); got != "sid_d1_100:25" {
-			t.Errorf("sag = %q, want the set sid_d1_100:25", got)
+		// The frame's own cup is a placeholder, not a value in the URL.
+		canonical := workbenchCanonicalQuery(t, next)
+		for _, path := range []string{"build.fork_a2c_mm", "build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm", "build.rail_pitch_deg"} {
+			if canonical.Has(path) {
+				t.Errorf("URL after the frame switch carries the resolved %s", path)
+			}
+		}
+		if got := inputValue(next, "settings.sag_pct.sid_d1_100"); got != "25" {
+			t.Errorf("sag = %q, want the set 25", got)
 		}
 	})
 	t.Run("unknown frame and size", func(t *testing.T) {
@@ -3070,7 +3148,8 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 }
 
 func TestBikeSlidingDropoutsAndUnpublishedWheelbase(t *testing.T) {
-	physical := loadBikeDoc(t, "/bike?frame=binary-havok&size=L")
+	// The Havok lists the SID D1 100, at its starting 15% sag.
+	physical := loadBikeDoc(t, "/bike?frame=binary-havok&size=L&build.fork=sid_d1_100")
 	for name, want := range map[string]string{
 		"wheelbase": "1127.2 mm", "rear-center": "455.0 mm", "leveled-reach": "394.2 mm",
 		"leveled-stack": "658.3 mm", "ett": "587.1 mm", "delta-pitch": "+0.33°",
@@ -3084,16 +3163,16 @@ func TestBikeSlidingDropoutsAndUnpublishedWheelbase(t *testing.T) {
 		t.Errorf("sliding-dropouts note = %q, want it to mention 460 mm and 445 mm", note)
 	}
 
-	basis := loadBikeDoc(t, "/bike?frame=binary-havok&size=L&fork=basis")
+	basis := loadBikeDoc(t, "/bike?frame=binary-havok&size=L&build.fork=basis")
 	for name, want := range map[string]string{"wheelbase": "1110.6 mm", "rear-center": "439.5 mm", "delta-pitch": "+0.00°"} {
 		if got := metricText(basis, name); got != want {
 			t.Errorf("basis %s = %q, want %q", name, got, want)
 		}
 	}
-	if got := inputValue(basis, "cup"); got != "10.0" {
-		t.Errorf("basis cup = %q, want 10.0", got)
+	if got := basis.Find("#ctrl-cup").AttrOr("value", ""); got != "10" {
+		t.Errorf("basis cup = %q, want 10", got)
 	}
-	if _, ro := basis.Find(`input[name="cup"]`).Attr("readonly"); !ro {
+	if _, ro := basis.Find("#ctrl-cup").Attr("readonly"); !ro {
 		t.Error("basis cup must be readonly")
 	}
 	if strings.TrimSpace(basis.Find(`[data-note="basis-fork"]`).Text()) == "" {
@@ -3110,7 +3189,7 @@ func TestBikeSlidingDropoutsAndUnpublishedWheelbase(t *testing.T) {
 	if fenrir.Find(`[data-note="sliding-dropouts"]`).Length() != 0 {
 		t.Error("Fenrir Tuning Chip frame must not print sliding-dropouts note")
 	}
-	krampus := loadBikeDoc(t, "/bike?frame=surly-krampus&size=L")
+	krampus := loadBikeDoc(t, "/bike?frame=surly-krampus&size=L&build.fork=surly_krampus_483")
 	if !strings.Contains(krampus.Text(), "(Published 1138.0 mm)") {
 		t.Error("published wheelbase must print (Published 1138.0 mm)")
 	}
@@ -3123,7 +3202,7 @@ func TestBikeLeveledReadouts(t *testing.T) {
 			t.Errorf("default %s = %q, want %q", name, got, want)
 		}
 	}
-	basis := loadBikeDoc(t, "/bike?fork=basis")
+	basis := loadBikeDoc(t, "/bike?build.fork=basis")
 	for name, want := range map[string]string{"leveled-reach": "429.3 mm", "leveled-stack": "641.1 mm", "ett": "599.7 mm"} {
 		if got := metricText(basis, name); got != want {
 			t.Errorf("basis %s = %q, want %q", name, got, want)
@@ -3136,8 +3215,8 @@ func TestBikeWorkbenchSubmittedAndFittedRailPitch(t *testing.T) {
 	for _, tc := range []struct {
 		query, submitted string
 	}{
-		{"rail_pitch=0", "0"},
-		{"rail_pitch=-4&fork_options=all", "-4"},
+		{"build.rail_pitch_deg=0", "0"},
+		{"build.rail_pitch_deg=-4&settings.fork_options=all", "-4"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			doc := loadBikeDoc(t, "/bike?"+tc.query)
@@ -3161,10 +3240,10 @@ func TestBikeWorkbenchSubmittedAndFittedRailPitch(t *testing.T) {
 	}
 }
 
-func TestBikeOffCatalogStemAndApplyingTopBuild(t *testing.T) {
+func TestBikeApplyingTopBuild(t *testing.T) {
 	// Applying a bike's top candidate build submits its saddle and cockpit
 	// settings to the inspector and keeps rank 1 unchanged.
-	const baseQuery = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&post=redshift_shockstop_pro"
+	const baseQuery = "frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=20&build.seatpost=redshift_shockstop_pro"
 	ranked := loadBikeDoc(t, "/bike?"+baseQuery)
 	best := ranked.Find(`tr[data-build-rank="1"]`)
 	href, ok := ranked.Find(firstBuildApply).Attr("href")
@@ -3175,18 +3254,25 @@ func TestBikeOffCatalogStemAndApplyingTopBuild(t *testing.T) {
 	wantSettings := wantTop.Placement().Settings
 	win := loadBikeDoc(t, href)
 	for inputSelector, wantVal := range map[string]float64{
-		`input[name="post_insert"]`: wantSettings.PostInsertMm,
-		`input[name="rail_offset"]`: wantSettings.RailOffsetMm,
-		`input[name="rail_pitch"]`:  float64(wantSettings.RailPitchDeg),
-		`input[name="stem_length"]`: wantSettings.StemLengthMm,
-		`input[name="stem_angle"]`:  float64(wantSettings.StemAngleDeg),
-		`input[name="spacers"]`:     wantSettings.SpacersMm,
+		`input[name="build.post_insert_mm"]`: wantSettings.PostInsertMm,
+		`input[name="build.rail_offset_mm"]`: wantSettings.RailOffsetMm,
+		`input[name="build.rail_pitch_deg"]`: float64(wantSettings.RailPitchDeg),
+		`input[name="build.spacers_mm"]`:     wantSettings.SpacersMm,
 	} {
-		rawVal, _ := win.Find(inputSelector).Attr("value")
+		// A setting equal to its unset value stays unset, shown as the
+		// placeholder.
+		input := win.Find(inputSelector)
+		rawVal := input.AttrOr("value", "")
+		if rawVal == "" {
+			rawVal = input.AttrOr("placeholder", "")
+		}
 		gotVal, err := strconv.ParseFloat(rawVal, 64)
 		if err != nil || !near(gotVal, wantVal, 1e-6) {
 			t.Errorf("applied %s = %q, want %v", inputSelector, rawVal, wantVal)
 		}
+	}
+	if got := selectedValue(win, "build.stem"); got != wantTop.StemID() {
+		t.Errorf("applied stem = %q, want %q", got, wantTop.StemID())
 	}
 	if got := metricText(win, "fit-brp-miss"); got != "0.0 mm" {
 		t.Errorf("applied fit-brp-miss = %q, want 0.0 mm", got)
@@ -3201,15 +3287,6 @@ func TestBikeOffCatalogStemAndApplyingTopBuild(t *testing.T) {
 		if got, want := buildCell(top, cell), buildCell(best, cell); got != want {
 			t.Errorf("applied rank 1 %s = %q, want %q", cell, got, want)
 		}
-	}
-
-	// Off-catalog stems place normally without any legacy score warning block.
-	off := loadBikeDoc(t, "/bike?stem_length=65&stem_angle=-6")
-	if n := off.Find(`[data-submitted-score], [data-note="off-catalog-stem"]`).Length(); n != 0 {
-		t.Errorf("off-catalog stem rendered %d legacy score elements, want 0", n)
-	}
-	if off.Find(`[data-build-ranking]`).Length() != 1 {
-		t.Error("off-catalog stem should still render candidate catalog builds when HandGrip target is set")
 	}
 }
 
@@ -3227,11 +3304,11 @@ func TestBikeDurableClearedTargets(t *testing.T) {
 			}
 		}
 	}
-	keepsOff := func(t *testing.T, label string, q url.Values, keys ...string) {
+	keepsOff := func(t *testing.T, label string, q url.Values, targets ...string) {
 		t.Helper()
-		for _, k := range keys {
-			if q.Get(k) != "off" {
-				t.Errorf("%s dropped %s=off: %v", label, k, q)
+		for _, target := range targets {
+			if q.Has("target."+target+".x_mm") || q.Has("target."+target+".y_mm") {
+				t.Errorf("%s restored the cleared %s target: %v", label, target, q)
 			}
 		}
 	}
@@ -3245,13 +3322,13 @@ func TestBikeDurableClearedTargets(t *testing.T) {
 	clearedState(t, cleared)
 	keepsOff(t, "clear link", hrefQuery(t, cleared, "#preset-basis-fork"), "brp", "grip")
 
-	rec, edited := submitForm(t, cleared, map[string]string{"stem_length": "80"})
+	rec, edited := submitForm(t, cleared, map[string]string{"build.stem": "generic-80--6"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("edit of cleared page status = %d, want 200", rec.Code)
 	}
 	clearedState(t, edited)
-	if got := inputValue(edited, "stem_length"); got != "80.0" {
-		t.Errorf("edited stem_length = %q, want 80.0", got)
+	if got := selectedValue(edited, "build.stem"); got != "generic-80--6" {
+		t.Errorf("edited stem = %q, want generic-80--6", got)
 	}
 	for _, sel := range []string{"#view-seat", "#view-stem", "#preset-basis-fork"} {
 		keepsOff(t, sel, hrefQuery(t, edited, sel), "brp", "grip")
@@ -3260,14 +3337,14 @@ func TestBikeDurableClearedTargets(t *testing.T) {
 	clearedState(t, reloaded)
 
 	t.Run("clear BRP only", func(t *testing.T) {
-		doc := loadBikeDoc(t, "/bike?brp_x=&brp_y=&grip_x=481&grip_y=726")
+		doc := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=481&target.grip.y_mm=726")
 		if n := doc.Find("#apply-fitting").Length(); n != 0 {
 			t.Errorf("apply-fitting present without BRP target: %d", n)
 		}
 		for _, sel := range []string{`tr[data-build-rank="1"] a[data-build-apply]`, "#view-seat", "#preset-basis-fork"} {
 			q := hrefQuery(t, doc, sel)
 			keepsOff(t, sel, q, "brp")
-			if q.Get("grip_x") != "481" {
+			if q.Get("target.grip.x_mm") != "481" {
 				t.Errorf("%s lost the HandGrip target: %v", sel, q)
 			}
 			next := loadBikeDoc(t, "/bike?"+q.Encode())
@@ -3277,7 +3354,7 @@ func TestBikeDurableClearedTargets(t *testing.T) {
 		}
 	})
 	t.Run("clear HandGrip only", func(t *testing.T) {
-		doc := loadBikeDoc(t, "/bike?grip=off")
+		doc := loadBikeDoc(t, "/bike?target.grip.x_mm=&target.grip.y_mm=")
 		for _, sel := range []string{"#apply-fitting", "#view-seat", "#preset-basis-fork"} {
 			q := hrefQuery(t, doc, sel)
 			keepsOff(t, sel, q, "grip")
@@ -3289,15 +3366,27 @@ func TestBikeDurableClearedTargets(t *testing.T) {
 	})
 }
 
-// A rejected frame, size, or fork renders the default's dependent options, so
-// choosing another frame afterwards must recover instead of failing again.
+// A rejected part choice shows no choice selected, so resubmitting the form
+// unchanged reports it as required rather than retrying the rejected value,
+// and choosing valid parts recovers.
 func TestBikeWorkbenchRecoversFromRejectedSelects(t *testing.T) {
-	for _, path := range []string{"/bike?frame=nope", "/bike?fork=nope", "/bike?size=XXL"} {
-		t.Run(path, func(t *testing.T) {
-			errDoc := loadBikeDocStatus(t, path, http.StatusBadRequest)
-			rec, next := submitForm(t, errDoc, map[string]string{"frame": "esker-hayduke"})
+	for _, tc := range []struct{ path, field string }{
+		{"/bike?frame=nope", "frame"},
+		{"/bike?build.fork=nope", "build.fork"},
+		{"/bike?size=XXL", "size"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			errDoc := loadBikeDocStatus(t, tc.path, http.StatusBadRequest)
+			rec, again := submitForm(t, errDoc, nil)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("unchanged resubmit status = %d, want 400", rec.Code)
+			}
+			if msg := again.Find("#form-error").Text(); !strings.Contains(msg, tc.field+": required") {
+				t.Errorf("unchanged resubmit error = %q, want %s required", msg, tc.field)
+			}
+			rec, next := submitForm(t, errDoc, map[string]string{"frame": "esker-hayduke", "size": "S3", "build.fork": "lithic_carbon_mountain-495x44"})
 			if rec.Code != http.StatusOK {
-				t.Fatalf("switch to esker-hayduke status = %d, want 200", rec.Code)
+				t.Fatalf("switch to esker-hayduke status = %d, want 200 (error %q)", rec.Code, next.Find("#form-error").Text())
 			}
 			if got := selectedValue(next, "size"); got != "S3" {
 				t.Errorf("selected size = %q, want S3", got)
@@ -3321,27 +3410,27 @@ func TestBikeForkSelectGroupsListedAndOtherForks(t *testing.T) {
 		want []string
 	}{
 		{"/bike", []string{"Listed Forks", "Other Compatible Forks", "Chart Basis Fork"}},
-		{"/bike?frame=surly-krampus&size=L", []string{"Listed Forks", "Other Compatible Forks", "Chart Basis Fork"}},
-		{"/bike?frame=surly-ecr&size=L", []string{"Listed Forks", "Chart Basis Fork"}},
-		{"/bike?frame=tumbleweed-sunliner&size=L", []string{"Listed Forks", "Chart Basis Fork"}},
+		{"/bike?frame=surly-krampus&size=L&build.fork=basis", []string{"Listed Forks", "Other Compatible Forks", "Chart Basis Fork"}},
+		{"/bike?frame=surly-ecr&size=L&build.fork=basis", []string{"Listed Forks", "Chart Basis Fork"}},
+		{"/bike?frame=tumbleweed-sunliner&size=L&build.fork=basis", []string{"Listed Forks", "Chart Basis Fork"}},
 	} {
 		doc := loadBikeDoc(t, tc.path)
-		if got := optgroupLabels(doc.Find(`select[name="fork"]`)); !slices.Equal(got, tc.want) {
+		if got := optgroupLabels(doc.Find(`select[name="build.fork"]`)); !slices.Equal(got, tc.want) {
 			t.Errorf("%s fork optgroups = %v, want %v", tc.path, got, tc.want)
 		}
 	}
-	doc := loadBikeDoc(t, "/bike?frame=surly-krampus&size=L")
-	if n := doc.Find(`select[name="fork"] optgroup[label="Other Compatible Forks"] option[value="pike_120"]`).Length(); n != 1 {
+	doc := loadBikeDoc(t, "/bike?frame=surly-krampus&size=L&build.fork=basis")
+	if n := doc.Find(`select[name="build.fork"] optgroup[label="Other Compatible Forks"] option[value="pike_120"]`).Length(); n != 1 {
 		t.Errorf("pike_120 under Other Compatible Forks = %d options, want 1", n)
 	}
-	if n := doc.Find(`select[name="fork"] optgroup[label="Listed Forks"] option[value="surly_krampus_483"]`).Length(); n != 1 {
+	if n := doc.Find(`select[name="build.fork"] optgroup[label="Listed Forks"] option[value="surly_krampus_483"]`).Length(); n != 1 {
 		t.Errorf("surly_krampus_483 under Listed Forks = %d options, want 1", n)
 	}
 	fenrirDoc := loadBikeDoc(t, "/bike")
-	if n := fenrirDoc.Find(`select[name="fork"] optgroup[label="Listed Forks"] option[value="enve_mountain_boost-490x44"]`).Length(); n != 1 {
+	if n := fenrirDoc.Find(`select[name="build.fork"] optgroup[label="Listed Forks"] option[value="enve_mountain_boost-490x44"]`).Length(); n != 1 {
 		t.Errorf("enve_mountain_boost-490x44 under Fenrir Listed Forks = %d, want 1", n)
 	}
-	if n := fenrirDoc.Find(`select[name="fork"] optgroup[label="Other Compatible Forks"] option[value="enve_mountain_boost-490x44"]`).Length(); n != 0 {
+	if n := fenrirDoc.Find(`select[name="build.fork"] optgroup[label="Other Compatible Forks"] option[value="enve_mountain_boost-490x44"]`).Length(); n != 0 {
 		t.Errorf("enve_mountain_boost-490x44 under Fenrir Other Compatible Forks = %d, want 0", n)
 	}
 }
@@ -3384,15 +3473,17 @@ func TestBikeWorkbenchLayoutAndDisclosures(t *testing.T) {
 	}
 }
 
+// A rejected part choice echoes its raw text in a selected, valueless
+// leading option.
 func TestBikeWorkbenchErrorInvalidSelectOptions(t *testing.T) {
-	for _, key := range []string{"frame", "size", "fork", "post", "fork_options"} {
+	for _, key := range []string{"frame", "size", "build.fork", "build.seatpost", "build.stem", "settings.fork_options"} {
 		t.Run(key, func(t *testing.T) {
 			doc := loadBikeDocStatus(t, "/bike?"+key+"=nope", http.StatusBadRequest)
 			if got := strings.TrimSpace(doc.Find("title").Text()); !strings.HasPrefix(got, "Error — ") {
 				t.Errorf("400 title = %q, want Error — prefix", got)
 			}
-			if doc.Find(`#form-error[role="alert"]`).Length() != 1 {
-				t.Fatalf("missing #form-error[role=alert]")
+			if msg := doc.Find(`#form-error[role="alert"]`).Text(); !strings.Contains(msg, key+": ") {
+				t.Fatalf("#form-error = %q, want it to name %s", msg, key)
 			}
 			if doc.Find(`#form-error [data-preset="error-reset"]`).Length() != 1 {
 				t.Errorf("missing error-reset link in #form-error")
@@ -3405,15 +3496,14 @@ func TestBikeWorkbenchErrorInvalidSelectOptions(t *testing.T) {
 			if selected.Length() != 1 {
 				t.Fatalf("select[name=%q] selected options = %d, want 1", key, selected.Length())
 			}
-			if val, _ := selected.Attr("value"); val != "nope" {
-				t.Errorf("selected value = %q, want nope", val)
+			if val, _ := selected.Attr("value"); val != "" {
+				t.Errorf("selected value = %q, want empty", val)
 			}
 			if got := strings.TrimSpace(selected.Text()); got != "Invalid: nope" {
 				t.Errorf("selected text = %q, want 'Invalid: nope'", got)
 			}
-			firstOpt := sel.Find("option").First()
-			if val, _ := firstOpt.Attr("value"); val != "nope" {
-				t.Errorf("first option value = %q, want nope", val)
+			if !sel.Find("option").First().Is("option[selected]") {
+				t.Errorf("the rejected choice is not the first option")
 			}
 		})
 	}
@@ -3425,10 +3515,10 @@ func TestBikeHTMLAccessibilityAndNoJS(t *testing.T) {
 		wantStatus int
 	}{
 		{"/bike", http.StatusOK},
-		{"/bike?view=seat", http.StatusOK},
-		{"/bike?brp=off&grip=off", http.StatusOK},
+		{"/bike?view.diagram=seat", http.StatusOK},
+		{"/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=", http.StatusOK},
 		{"/bike?frame=nope", http.StatusBadRequest},
-		{"/bike?spacers=-1", http.StatusBadRequest},
+		{"/bike?build.spacers_mm=-1", http.StatusBadRequest},
 	} {
 		t.Run(tc.rawPath, func(t *testing.T) {
 			doc := loadBikeDocStatus(t, tc.rawPath, tc.wantStatus)
@@ -3522,7 +3612,7 @@ func TestBikeSelectedInsertionWarning(t *testing.T) {
 		{"290", "0.0 mm to maximum insertion"},
 	} {
 		t.Run(tc.insertion, func(t *testing.T) {
-			doc := loadBikeDoc(t, "/bike?post=setback_0&brp=off&grip=off&post_insert="+tc.insertion)
+			doc := loadBikeDoc(t, "/bike?build.seatpost=setback_0&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&build.post_insert_mm="+tc.insertion)
 			note := doc.Find(`[data-note="post-insertion-warning"]`)
 			if tc.want == "" {
 				if note.Length() != 0 {
@@ -3551,7 +3641,7 @@ func TestBikeSelectedSaddleRailWarning(t *testing.T) {
 		{"10", "0.0 mm to forward stop"},
 	} {
 		t.Run(tc.offset, func(t *testing.T) {
-			doc := loadBikeDoc(t, "/bike?post=setback_0&brp=off&grip=off&rail_offset="+tc.offset)
+			doc := loadBikeDoc(t, "/bike?build.seatpost=setback_0&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&build.rail_offset_mm="+tc.offset)
 			note := doc.Find(`[data-note="saddle-rail-warning"]`)
 			if tc.want == "" {
 				if note.Length() != 0 {
@@ -3573,9 +3663,9 @@ func TestBikeSelectedSaddleRailWarning(t *testing.T) {
 // the cockpit readout and diagram tooltip say so; with no BRP target nothing
 // moves.
 func TestBikeWorkbenchSaysGripTargetMovedWithSaddle(t *testing.T) {
-	const targets = "brp_x=-216.3&brp_y=722.4&grip_x=453.8&grip_y=743"
+	const targets = "target.brp.x_mm=-216.3&target.brp.y_mm=722.4&target.grip.x_mm=453.8&target.grip.y_mm=743"
 	// The default bike with its saddle held at 175 mm insertion, centered.
-	doc := loadBikeDoc(t, "/bike?post_insert=175&rail_offset=0&"+targets)
+	doc := loadBikeDoc(t, "/bike?build.post_insert_mm=175&build.rail_offset_mm=0&"+targets)
 	const want = "moved with the saddle by (+43.6, -50.5) mm"
 	if got := metricText(doc, "fit-grip-shift"); !strings.Contains(got, want) {
 		t.Errorf("fit-grip-shift = %q, want it to contain %q", got, want)
@@ -3587,7 +3677,7 @@ func TestBikeWorkbenchSaysGripTargetMovedWithSaddle(t *testing.T) {
 
 	// This BRP target is beyond the stock post's limits on both axes, so the
 	// fitted cockpit aims at the entered HandGrip moved in both X and Y.
-	const limited = "post=redshift_shockstop_pro&brp_x=-156.97&brp_y=757.49&grip_x=453.8&grip_y=743"
+	const limited = "build.seatpost=redshift_shockstop_pro&target.brp.x_mm=-156.97&target.brp.y_mm=757.49&target.grip.x_mm=453.8&target.grip.y_mm=743"
 	doc = loadBikeDoc(t, "/bike?"+limited)
 	res, err := mustBike(t, limited).Evaluate(query.RankedBuildLimit)
 	if err != nil {
@@ -3607,7 +3697,7 @@ func TestBikeWorkbenchSaysGripTargetMovedWithSaddle(t *testing.T) {
 		}
 	}
 
-	doc = loadBikeDoc(t, "/bike?brp=off&grip_x=453.8&grip_y=743")
+	doc = loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=453.8&target.grip.y_mm=743")
 	if x, y := metricText(doc, "fit-grip-target-x"), metricText(doc, "fit-grip-target-y"); x != "453.8" || y != "743.0" {
 		t.Errorf("fitted grip target without BRP = (%s, %s), want the entered (453.8, 743.0)", x, y)
 	}
@@ -3672,7 +3762,7 @@ func TestFitStatusPresentationPanicsOnInvalidStatus(t *testing.T) {
 }
 
 func TestBikeForkSelectLabelsDynamicA2cAndRigid(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, withOval("http://127.0.0.1:8080/bike?frame=otso-fenrir-stainless"), nil)
+	req := httptest.NewRequest(http.MethodGet, withStart("http://127.0.0.1:8080/bike?frame=otso-fenrir-stainless"), nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -3820,17 +3910,17 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 	// negative-near-zero pitch delta, BRP miss, coupled HandGrip miss (-0.01 mm),
 	// and Oval R flow through buildBikeView, buildFittingView,
 	// makeBuildRankingView, and diagram.go tooltips.
-	seedBasis := mustBike(t, "frame=salsa-cutthroat&size=60cm&fork=basis")
+	seedBasis := mustBike(t, "frame=salsa-cutthroat&size=60cm&build.fork=basis")
 	physCupMm := seedBasis.Frame.InstalledDims(seedBasis.Size).DefaultLowerCup.StackMm
 	nearBasisA2cMm := seedBasis.Frame.BasisFork.BasisA2cMm() + seedBasis.Frame.BasisLowerCup.StackMm - physCupMm - 0.01
 	seed := mustBike(t, fmt.Sprintf(
-		"frame=salsa-cutthroat&size=60cm&fork=firestarter_deluxe_483&fork_a2c=%s&cup=%s&stem_angle=-0.1&rail_offset=-0.01&rail_pitch=-0.01",
+		"frame=salsa-cutthroat&size=60cm&build.fork=firestarter_deluxe_483&build.fork_a2c_mm=%s&build.lower_cup_mm=%s&build.rail_offset_mm=-0.01&build.rail_pitch_deg=-0.01",
 		formatFormFloat(nearBasisA2cMm),
 		formatFormFloat(physCupMm),
 	))
 	seedPlaced := mustPlace(t, seed)
 	nearPlacedBikePath := fmt.Sprintf(
-		"/bike?frame=salsa-cutthroat&size=60cm&fork=firestarter_deluxe_483&fork_a2c=%s&cup=%s&stem_angle=-0.1&rail_offset=-0.01&rail_pitch=-0.01&brp_x=%s&brp_y=%s&grip_x=%s&grip_y=%s",
+		"/bike?frame=salsa-cutthroat&size=60cm&build.fork=firestarter_deluxe_483&build.fork_a2c_mm=%s&build.lower_cup_mm=%s&build.rail_offset_mm=-0.01&build.rail_pitch_deg=-0.01&target.brp.x_mm=%s&target.brp.y_mm=%s&target.grip.x_mm=%s&target.grip.y_mm=%s",
 		formatFormFloat(nearBasisA2cMm),
 		formatFormFloat(physCupMm),
 		formatFormFloat(seedPlaced.Saddle.BRP.Origin().X()-0.01),
@@ -3860,10 +3950,10 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 
 	handler := newHandler(trimmedFrames(t, comparePageFrames...))
 	for _, path := range []string{
-		"/bike?fork=basis&stem_angle=-0.1&rail_offset=-0.01&rail_pitch=-0.01&grip_x=-0.01&grip_y=700&brp_x=-0.01&brp_y=722.4",
+		"/bike?build.fork=basis&build.rail_offset_mm=-0.01&build.rail_pitch_deg=-0.01&target.grip.x_mm=-0.01&target.grip.y_mm=700&target.brp.x_mm=-0.01&target.brp.y_mm=722.4",
 		nearPlacedBikePath,
 	} {
-		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(path), nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(path), nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -3883,7 +3973,7 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 		"/compare?target.grip.x_mm=-0.01&target.grip.y_mm=700&target.brp.x_mm=-0.01&target.brp.y_mm=722.4",
 		fmt.Sprintf("/compare?target.grip.x_mm=-0.01&target.grip.y_mm=700&target.brp.x_mm=%s&target.brp.y_mm=%s", formatFormFloat(seedPlaced.Saddle.BRP.Origin().X()-0.01), formatFormFloat(seedPlaced.Saddle.BRP.Origin().Y())),
 	} {
-		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(path), nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(path), nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -3897,7 +3987,7 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 }
 
 func TestBikeReportsAssumptionsForChartComparisonAndFittedSaddle(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?frame=seven-expedition-926d&rail_pitch=0&grip=off")
+	doc := loadBikeDoc(t, "/bike?frame=seven-expedition-926d&size=S%2058cm&build.rail_pitch_deg=0&target.grip.x_mm=&target.grip.y_mm=")
 	basis := doc.Find(`[data-notes-drawer] [data-assumed-input="basis_fork.a2c_mm"]`)
 	if basis.Length() != 1 || !strings.Contains(basis.Text(), "Chart basis for ΔPitch") {
 		t.Errorf("pitch comparison basis assumption = %q", basis.Text())
@@ -3907,50 +3997,48 @@ func TestBikeReportsAssumptionsForChartComparisonAndFittedSaddle(t *testing.T) {
 	}
 }
 
-// ovalQuery is the entry grip oval alone, for tests that state every sag.
-const ovalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
-
-// addOval adds ovalQuery to a test path, adding no sag.
-func addOval(path string) string {
-	return path + "&" + ovalQuery
-}
-
-// withOval completes a test path that sets no grip oval key with the settings
-// web entry links submit. Links and forms the pages render are checked for the
-// keys separately.
-func withOval(path string) string {
+// withStartNoSags completes a /bike test path with the starting bike query's
+// values for every key it leaves out, adding no seated sag.
+func withStartNoSags(path string) string {
 	base, raw, _ := strings.Cut(path, "?")
-	if strings.HasSuffix(base, "/compare") {
-		q, err := url.ParseQuery(raw)
-		if err != nil {
-			panic(err)
-		}
-		return base + "?" + querytest.CompareValues(q).Encode()
-	}
-	if strings.Contains(path, "grip_oval_") {
-		return path
-	}
 	q, err := url.ParseQuery(raw)
 	if err != nil {
 		panic(err)
 	}
-	parse := querytest.Bike
-	// WithEntrySettings keeps the query's own sag values first, so only those
-	// past them are new.
-	full := querytest.WithEntrySettings(q, parse)
-	full[query.SagKey] = full[query.SagKey][len(q[query.SagKey]):]
-	for key := range q {
-		if key != query.SagKey {
+	full := document.Flatten(query.StartBike())
+	maps.Copy(full, q)
+	for key, values := range full {
+		if len(values) == 1 && values[0] == "" {
 			delete(full, key)
 		}
 	}
-	added := full.Encode()
-	switch {
-	case added == "":
-		return path
-	case raw == "":
-		return base + "?" + added
-	default:
-		return path + "&" + added
+	return base + "?" + full.Encode()
+}
+
+// withStart completes a test path with its page's starting query's values
+// for every key it leaves out, and a /bike path with the starting compare
+// query's seated sags too. A blank value leaves its key absent. A /bike path
+// that already names every part choice, as every link the page renders
+// does, is served as written, so a target or setting it leaves out stays
+// out.
+func withStart(path string) string {
+	base, raw, _ := strings.Cut(path, "?")
+	q, err := url.ParseQuery(raw)
+	if err != nil {
+		panic(err)
 	}
+	if strings.HasSuffix(base, "/compare") {
+		return base + "?" + querytest.CompareValues(q).Encode()
+	}
+	if !strings.HasSuffix(base, "/bike") {
+		return path
+	}
+	complete := true
+	for _, key := range []string{"frame", "size", "build.fork", "build.stem", "build.seatpost", "build.spacers_mm", "settings.fork_options"} {
+		complete = complete && q.Has(key)
+	}
+	if complete {
+		return path
+	}
+	return base + "?" + querytest.BikeValues(q).Encode()
 }

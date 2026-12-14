@@ -18,7 +18,7 @@ Matt's ruling, 2026-12-04: every SID D1 entry derives from his own fork as it re
 
 - **Lengths, derived from measured.** 110 mm travel: 514.5 mm static, the 2026-11-30 workshop survey's resting length, read from the session record so it is written once. 100 mm and 120 mm: 504.5 mm and 524.5 mm, the measured length moved by 10 mm per 10 mm of travel, RockShox's published step in the D1 list above (511, 521 and 531 mm). Nobody has converted Matt's fork to 100 or 120 mm or measured it there.
 - **Offset:** RockShox's published 44 mm at every travel, as the session records it.
-- **Sag.** Each entry is one travel, named `sid_d1_TTT`; the seated sag is a query setting, `sag=<fork id>:<percent>`. Web entry links submit 15% for 100 and 110 mm and 20% for 120 mm. Matt's measured 16 mm at 110 mm (HM2) is 14.5%, so `sag=sid_d1_110:14.5` matches it.
+- **Sag.** Each entry is one travel, named `sid_d1_TTT`; the seated sag is a query setting, `settings.sag_pct.<fork id>=<percent>`. Web entry links submit 15% for 100 and 110 mm and 20% for 120 mm. Matt's measured 16 mm at 110 mm (HM2) is 14.5%, so `settings.sag_pct.sid_d1_110=14.5` matches it.
 
 ## No SID SL (Matt's ruling, 2026-12-04)
 

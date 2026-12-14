@@ -20,18 +20,16 @@ import (
 // JSON serialization for bikegeo bike output.
 type BikeFit struct {
 	fit.SubmittedFit
-	AssumedInputs []datafile.Assumption
 }
 
 type bikeFitJSON struct {
-	AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
-	Status        fit.SubmittedStatus   `json:"status"`
-	BRPTarget     *pointJSON            `json:"brp_target,omitempty"`
-	BRPMiss       *pointJSON            `json:"brp_miss,omitempty"`
-	RearLimitedBy []bounds.InputField   `json:"rear_limited_by,omitempty"`
-	GripTarget    *pointJSON            `json:"grip_target,omitempty"`
-	GripR         *float64              `json:"grip_r,omitempty"`
-	GripMiss      *pointJSON            `json:"grip_miss,omitempty"`
+	Status        fit.SubmittedStatus `json:"status"`
+	BRPTarget     *pointJSON          `json:"brp_target,omitempty"`
+	BRPMiss       *pointJSON          `json:"brp_miss,omitempty"`
+	RearLimitedBy []bounds.InputField `json:"rear_limited_by,omitempty"`
+	GripTarget    *pointJSON          `json:"grip_target,omitempty"`
+	GripR         *float64            `json:"grip_r,omitempty"`
+	GripMiss      *pointJSON          `json:"grip_miss,omitempty"`
 }
 
 // MarshalJSON serializes f as a status-tagged, null-free object carrying only
@@ -41,7 +39,7 @@ func (f BikeFit) MarshalJSON() ([]byte, error) {
 		return nil, errors.New("query: uninitialized zero-value fit.SubmittedFit")
 	}
 	status := f.Status()
-	out := bikeFitJSON{Status: status, AssumedInputs: f.AssumedInputs}
+	out := bikeFitJSON{Status: status}
 	brpTarget, hasBRP := f.BRPTarget()
 	if hasBRP {
 		pt := marshalPoint(brpTarget)
@@ -161,7 +159,7 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 		Size           string                `json:"size"`
 		ForkID         string                `json:"fork_id"`
 		PostID         string                `json:"post_id"`
-		StemID         string                `json:"stem_id,omitempty"`
+		StemID         string                `json:"stem_id"`
 		AssumedInputs  []datafile.Assumption `json:"assumed_inputs,omitempty"`
 		AllForkOptions bool                  `json:"all_fork_options"`
 		Placement      placementJSON         `json:"placement"`

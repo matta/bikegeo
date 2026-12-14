@@ -4,32 +4,46 @@ import (
 	"errors"
 	"math"
 	"net/url"
-	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
-func mustParseBike(t *testing.T, raw string) query.Bike {
+// mustParseBike resolves the starting bike query with raw's dotted keys
+// replacing its values.
+func mustParseBike(t *testing.T, raw string) query.ResolvedBike {
 	t.Helper()
-	b, err := query.ParseBike(querytest.WithEntrySettings(mustParseQuery(t, raw), querytest.Bike))
+	b, err := querytest.ResolveBike(mustParseQuery(t, raw))
 	if err != nil {
-		t.Fatalf("ParseBike(%q): %v", raw, err)
+		t.Fatalf("ResolveBike(%q): %v", raw, err)
 	}
 	return b
+}
+
+// bikeErrors resolves the starting bike query with raw's dotted keys
+// replacing its values, and returns its rejections.
+func bikeErrors(t *testing.T, raw string) document.Errors {
+	t.Helper()
+	_, err := querytest.ResolveBike(mustParseQuery(t, raw))
+	errs, ok := errors.AsType[document.Errors](err)
+	if !ok {
+		t.Fatalf("ResolveBike(%q) error = %v, want document.Errors", raw, err)
+	}
+	return errs
 }
 
 func cupString(c parts.LowerCupSetup) string {
 	return string(c.Standard) + " " + query.FormatFloat(c.StackMm)
 }
 
-func frameChainstay(t *testing.T, b query.Bike) float64 {
+func frameChainstay(t *testing.T, b query.ResolvedBike) float64 {
 	t.Helper()
 	fr, err := b.FramePart()
 	if err != nil {
@@ -40,7 +54,7 @@ func frameChainstay(t *testing.T, b query.Bike) float64 {
 
 // stockRedshiftLimits returns the stock Redshift post's own insertion limits.
 // They lie inside the frames' limits used here, so their midpoint is the
-// default insertion.
+// insertion an unset field resolves to.
 func stockRedshiftLimits(t *testing.T) bounds.BoundedRange {
 	t.Helper()
 	post, ok := catalog.SeatpostByID("redshift_shockstop_pro")
@@ -50,60 +64,58 @@ func stockRedshiftLimits(t *testing.T) bounds.BoundedRange {
 	return post.Part.InsertionLimits()
 }
 
-func TestParseBikeDefaults(t *testing.T) {
-	entryURL, err := url.Parse(query.BikeEntryURL())
+func TestStartBikeResolves(t *testing.T) {
+	b, err := query.StartBike().Resolve()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, q := range map[string]url.Values{"entry": entryURL.Query()} {
-		b, err := query.ParseBike(q)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		p := b.Params
-		if b.Frame.ID != "otso-fenrir-stainless" || b.Size.Name != "L" || b.ForkID != "lithic_carbon_mountain-495x44" ||
-			b.Bar.ID != "persuader" || b.Post.ID != "redshift_shockstop_pro" || b.View != query.ViewBike {
-			t.Errorf("%s: unexpected IDs %q %q %q %q %q view %q", name, b.Frame.ID, b.Size.Name, b.ForkID, b.Bar.ID, b.Post.ID, b.View)
-		}
-		if b.LowerCup().Standard != parts.LowerCupEC44 || p.LowerCupMm != 12 ||
-			p.ForkA2cMm != 495 || b.SagPct() != 0 {
-			t.Errorf("%s: cup/fork = %+v / a2c %v sag %v", name, b.LowerCup(), p.ForkA2cMm, b.SagPct())
-		}
-		if p.PostInsertMm != stockRedshiftLimits(t).Midpoint() || p.SpacersMm != 20 || p.StemLengthMm != 60 || p.StemAngleDeg != -6 {
-			t.Errorf("%s: post/stem = %v / spacers %v len %v ang %v", name, p.PostInsertMm, p.SpacersMm, p.StemLengthMm, p.StemAngleDeg)
-		}
-		if b.BrpTarget == nil || *b.BrpTarget != dynPt(-216.3, 722.4) ||
-			b.GripTarget == nil || *b.GripTarget != dynPt(453.8, 743.0) {
-			t.Errorf("%s: targets = %v / %v", name, b.BrpTarget, b.GripTarget)
-		}
-		if b.AllForkOptions {
-			t.Errorf("%s: options should default to selected", name)
-		}
+	p := b.Params
+	if b.Frame.ID != "otso-fenrir-stainless" || b.Size.Name != "L" || b.ForkID != "lithic_carbon_mountain-495x44" ||
+		b.Bar.ID != "persuader" || b.Post.ID != "redshift_shockstop_pro" || b.StemID() != "generic-60--6" {
+		t.Errorf("unexpected IDs %q %q %q %q %q %q", b.Frame.ID, b.Size.Name, b.ForkID, b.Bar.ID, b.Post.ID, b.StemID())
 	}
-	if !reflect.DeepEqual(query.DefaultBike(), mustParseBike(t, "")) {
-		t.Error("DefaultBike differs from the entry query")
+	if b.LowerCup().Standard != parts.LowerCupEC44 || p.LowerCupMm != 12 || p.ForkA2cMm != 495 || b.SagPct() != 0 {
+		t.Errorf("cup/fork = %+v / a2c %v sag %v", b.LowerCup(), p.ForkA2cMm, b.SagPct())
+	}
+	if p.PostInsertMm != stockRedshiftLimits(t).Midpoint() || p.SpacersMm != 20 || p.StemLengthMm != 60 || p.StemAngleDeg != -6 {
+		t.Errorf("post/stem = %v / spacers %v len %v ang %v", p.PostInsertMm, p.SpacersMm, p.StemLengthMm, p.StemAngleDeg)
+	}
+	if b.BrpTarget == nil || *b.BrpTarget != dynPt(-216.3, 722.4) ||
+		b.GripTarget == nil || *b.GripTarget != dynPt(453.8, 743.0) {
+		t.Errorf("targets = %v / %v", b.BrpTarget, b.GripTarget)
+	}
+	if b.AllForkOptions {
+		t.Error("starting query ranks every fork, want the selected one")
+	}
+	// The starting query enters no adjustment, so each one resolves from the
+	// part choices.
+	if _, set := b.Query.Build.PostInsertMm.Get(); set {
+		t.Error("starting query enters a post insertion")
+	}
+	if got, _ := b.Completed.Build.PostInsertMm.Get(); got != p.PostInsertMm {
+		t.Errorf("completed post insertion = %v, want %v", got, p.PostInsertMm)
 	}
 }
 
-func TestParseBikeAllFramesAndSlidingDropouts(t *testing.T) {
-	b := mustParseBike(t, "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20")
+func TestResolveBikeAllFramesAndSlidingDropouts(t *testing.T) {
+	b := mustParseBike(t, "frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=20")
 	if b.Frame.ID != "surly-krampus" || b.Size.Name != "XL" || b.ForkID != "fox34_120-534x44" ||
 		b.SagPct() != 20 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
 		t.Errorf("krampus = %s %s %s sag %v cup %s ins %v", b.Frame.ID, b.Size.Name, b.ForkID, b.SagPct(), cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
-	b = mustParseBike(t, "frame=binary-havok&size=L")
+	b = mustParseBike(t, "frame=binary-havok&size=L&build.fork=sid_d1_100")
 	if b.ForkID != "sid_d1_100" || b.SagPct() != 15 || frameChainstay(t, b) != 460 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
-		t.Errorf("havok default = %s chainstay %v cup %s ins %v", b.ForkID, frameChainstay(t, b), cupString(b.LowerCup()), b.Params.PostInsertMm)
+		t.Errorf("havok = %s chainstay %v cup %s ins %v", b.ForkID, frameChainstay(t, b), cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
-	b = mustParseBike(t, "frame=binary-havok&size=L&fork=basis&cup=99&fork_a2c=999")
+	b = mustParseBike(t, "frame=binary-havok&size=L&build.fork=basis")
 	if frameChainstay(t, b) != 445 || cupString(b.LowerCup()) != "EC44 10" || b.Params.ForkA2cMm != 485 ||
 		b.SagPct() != 0 || !b.IsBasisFork() {
 		t.Errorf("havok basis = chainstay %v cup %s a2c %v sag %v basis %v", frameChainstay(t, b), cupString(b.LowerCup()), b.Params.ForkA2cMm, b.SagPct(), b.IsBasisFork())
 	}
 
-	b = mustParseBike(t, "frame=salsa-fargo&size=XS&post=setback_0")
+	b = mustParseBike(t, "frame=salsa-fargo&size=XS&build.fork=basis&build.seatpost=setback_0")
 	insBounds, _, err := b.RearBounds()
 	if err != nil {
 		t.Fatal(err)
@@ -114,167 +126,160 @@ func TestParseBikeAllFramesAndSlidingDropouts(t *testing.T) {
 
 	for _, f := range catalog.Frames() {
 		for _, sz := range f.Sizes {
-			q := mustParseQuery(t, url.Values{"frame": {f.ID}, "size": {sz.Name}}.Encode())
-			if _, err := query.ParseBike(querytest.WithEntrySettings(q, querytest.Bike)); err != nil {
-				t.Errorf("frame %s size %s: %v", f.ID, sz.Name, err)
+			for _, fork := range append([]string{query.BasisForkID}, f.ForkOptions()[0].ID()) {
+				q := url.Values{"frame": {f.ID}, "size": {sz.Name}, "build.fork": {fork}}
+				if _, err := querytest.ResolveBike(q); err != nil {
+					t.Errorf("frame %s size %s fork %s: %v", f.ID, sz.Name, fork, err)
+				}
 			}
 		}
 	}
 }
 
-func TestParseBikeManualSwitches(t *testing.T) {
-	// Esker Hayduke carries lithic_carbon_mountain, so switching from Fenrir's
-	// default preserves lithic_carbon_mountain-495x44, while switching from
-	// sid_d1_100 falls back to pike_120.
-	b := mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12&stem_length=80")
-	if b.Size.Name != "S3" || b.ForkID != "lithic_carbon_mountain-495x44" || b.Params.ForkA2cMm != 495 ||
-		cupString(b.LowerCup()) != "EC44 12" || b.SagPct() != 0 || b.Params.StemLengthMm != 80 {
-		t.Errorf("esker switch (lithic) = %s %s a2c %v cup %s sag %v stem %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct(), b.Params.StemLengthMm)
+// TestUnsetFieldsFollowThePartChoices switches frame, size, fork, and post
+// with every adjustment unset: each one resolves from the new choices, and
+// none is written into the query.
+func TestUnsetFieldsFollowThePartChoices(t *testing.T) {
+	start := mustParseBike(t, "")
+	for _, tc := range []struct {
+		name, raw    string
+		a2c, cup     float64
+		insertionMid bool
+	}{
+		{"frame", "frame=surly-krampus&size=L&build.fork=fox34_120-534x44", 534, 12, true},
+		{"size", "size=XL", 495, 12, true},
+		{"fork", "build.fork=sid_d1_110", 514.5, 12, true},
+		{"post", "build.seatpost=setback_0", 495, 12, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := mustParseBike(t, tc.raw)
+			if b.Params.ForkA2cMm != tc.a2c || b.Params.LowerCupMm != tc.cup {
+				t.Errorf("a2c %v cup %v, want %v %v", b.Params.ForkA2cMm, b.Params.LowerCupMm, tc.a2c, tc.cup)
+			}
+			allowed, _, err := b.RearBounds()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (allowed.Min() + allowed.Max()) / 2; b.Params.PostInsertMm != want {
+				t.Errorf("insertion %v, want the midpoint %v", b.Params.PostInsertMm, want)
+			}
+			if tc.name == "post" && b.Params.PostInsertMm == start.Params.PostInsertMm {
+				t.Errorf("post switch kept insertion %v", b.Params.PostInsertMm)
+			}
+			flat := document.Flatten(b.Query)
+			for _, path := range []string{"build.fork_a2c_mm", "build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm", "build.rail_pitch_deg"} {
+				if flat.Has(path) {
+					t.Errorf("query carries %s=%s, want it unset", path, flat.Get(path))
+				}
+			}
+		})
 	}
-	form := querytest.WithEntrySettings(mustParseQuery(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&prev_fork=sid_d1_100&fork=sid_d1_100&fork_a2c=506&cup=12&sag=sid_d1_100:20&prev_sag_fork=sid_d1_100&stem_length=80"), func(q url.Values) error {
-		_, err := query.ParseBikeForm(q)
-		return err
-	})
-	b, err := query.ParseBikeForm(form)
+}
+
+// TestEnteredAdjustmentsSurviveSwitches keeps a value entered for an
+// adjustment across a part switch, without clamping it, and reports one the
+// new parts cannot reach by its path.
+func TestEnteredAdjustmentsSurviveSwitches(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw, path string
+		value           float64
+	}{
+		{"insertion after a post switch", "build.seatpost=setback_0&build.post_insert_mm=400", "build.post_insert_mm", 400},
+		{"insertion after a size switch", "size=XL&build.post_insert_mm=400", "build.post_insert_mm", 400},
+		{"insertion after a frame switch", "frame=surly-krampus&build.fork=fox34_120-534x44&build.post_insert_mm=400", "build.post_insert_mm", 400},
+		{"rail offset after a fork switch", "build.fork=sid_d1_110&build.rail_offset_mm=60", "build.rail_offset_mm", 60},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := mustParseBike(t, tc.raw)
+			if got := document.Flatten(b.Query).Get(tc.path); got != query.FormatFloat(tc.value) {
+				t.Errorf("%s = %q, want %v as entered", tc.path, got, tc.value)
+			}
+			_, err := b.Evaluate(1)
+			errs, ok := errors.AsType[document.Errors](err)
+			if !ok || len(errs) != 1 || errs[0].Path != tc.path || errs[0].Raw != query.FormatFloat(tc.value) {
+				t.Fatalf("Evaluate error = %v, want one rejection of %s", err, tc.path)
+			}
+			if _, ok := errors.AsType[*bounds.InputError](err); !ok {
+				t.Errorf("error %v does not wrap the bounds rejection", err)
+			}
+		})
+	}
+}
+
+// TestBikeRejectionsNameTheirPath checks that each rejected field is named
+// by its dotted path.
+func TestBikeRejectionsNameTheirPath(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw, path, want string
+	}{
+		{"missing frame", "frame=", "frame", "required"},
+		{"missing size", "size=", "size", "required"},
+		{"missing fork", "build.fork=", "build.fork", "required"},
+		{"missing seatpost", "build.seatpost=", "build.seatpost", "required"},
+		{"missing stem", "build.stem=", "build.stem", "required"},
+		{"missing spacers", "build.spacers_mm=", "build.spacers_mm", "required"},
+		{"missing grip oval setting", "settings.grip_oval.semi_minor_mm=", "settings.grip_oval.semi_minor_mm", "required"},
+		{"missing fork options setting", "settings.fork_options=", "settings.fork_options", "required"},
+		{"unknown key", "build.bar=persuader", "build.bar", "unknown key"},
+		{"removed key", "fork_a2c=495", "fork_a2c", "unknown key"},
+		{"type mismatch", "build.spacers_mm=x", "build.spacers_mm", "want a finite number"},
+		{"optional type mismatch", "build.post_insert_mm=abc", "build.post_insert_mm", "want a finite number"},
+		{"repeated key", "build.spacers_mm=10&build.spacers_mm=20", "build.spacers_mm", "takes one value"},
+		{"unknown frame", "frame=nope", "frame", "unknown frame"},
+		{"size the new frame lacks", "frame=esker-hayduke&size=L&build.fork=pike_120", "size", `has no size "L"`},
+		{"fork the new frame lacks", "frame=surly-ecr&build.fork=lithic_carbon_mountain-495x44", "build.fork", "has no fork"},
+		{"fork model with variants", "build.fork=fox34_120", "build.fork", "multiple variants"},
+		{"unknown seatpost", "build.seatpost=nope", "build.seatpost", "unknown seatpost"},
+		{"unknown stem", "build.stem=not-in-catalog", "build.stem", "unknown stem"},
+		{"basis fork with a cup", "build.fork=basis&build.lower_cup_mm=10", "build.lower_cup_mm", "chart basis fork"},
+		{"basis fork with an A2C", "build.fork=basis&build.fork_a2c_mm=495", "build.fork_a2c_mm", "chart basis fork"},
+		{"half a target", "target.brp.y_mm=", "target.brp.y_mm", "required"},
+		{"unknown fork options", "settings.fork_options=some", "settings.fork_options", "want"},
+		{"sag for a rigid fork", "settings.sag_pct.lithic_carbon_mountain-495x44=20", "settings.sag_pct.lithic_carbon_mountain-495x44", "rigid"},
+		{"sag for an unknown fork", "settings.sag_pct.nope=20", "settings.sag_pct.nope", "no catalog suspension fork"},
+		{"sag out of range", "settings.sag_pct.sid_d1_110=120", "settings.sag_pct.sid_d1_110", "[0, 100]"},
+		{"missing sag", "build.fork=sid_d1_110&settings.sag_pct.sid_d1_110=", "settings.sag_pct.sid_d1_110", "needs a seated sag"},
+		{"map key with a dot", "settings.sag_pct.sid.d1=20", "settings.sag_pct.sid", "takes one value"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			errs := bikeErrors(t, tc.raw)
+			for _, fieldErr := range errs {
+				if fieldErr.Path == tc.path {
+					if !strings.Contains(fieldErr.Error(), tc.want) {
+						t.Errorf("%s error = %q, want it to contain %q", tc.path, fieldErr, tc.want)
+					}
+					return
+				}
+			}
+			t.Errorf("errors = %v, want one for %s", errs, tc.path)
+		})
+	}
+}
+
+// TestUnusedSagIsNotAnError leaves the sag of forks the query does not
+// evaluate, as a fork switch on the form does: querytest.BikeValues carries
+// every suspension fork's sag.
+func TestUnusedSagIsNotAnError(t *testing.T) {
+	for _, raw := range []string{"build.fork=sid_d1_110", "build.fork=lithic_carbon_mountain-495x44"} {
+		b := mustParseBike(t, raw)
+		if len(querytest.BikeValues(nil)) == len(document.Flatten(query.StartBike())) {
+			t.Fatal("BikeValues carries no unused sag")
+		}
+		for id := range b.ForkSagPct {
+			if id != b.ForkID {
+				t.Errorf("%q: evaluates the sag of %s, want only the selected fork's", raw, id)
+			}
+		}
+	}
+}
+
+func mustUnflatten(t *testing.T, values url.Values) map[string]any {
+	t.Helper()
+	tree, err := document.Unflatten(values)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Size.Name != "S3" || b.ForkID != "pike_120" || b.Params.ForkA2cMm != 531 ||
-		cupString(b.LowerCup()) != "EC44 12" || b.SagPct() != 20 || b.Params.StemLengthMm != 80 {
-		t.Errorf("esker switch (sid->pike) = %s %s a2c %v cup %s sag %v stem %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct(), b.Params.StemLengthMm)
-	}
-
-	// Krampus lists fox34_120, which unlocks the 495 rigid class up to 493 mm,
-	// so the 490 mm ENVE position stays.
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-krampus&size=L&fork=enve_mountain_boost-490x44&fork_a2c=490&cup=12")
-	if b.Size.Name != "L" || b.ForkID != "enve_mountain_boost-490x44" || b.Params.ForkA2cMm != 490 ||
-		cupString(b.LowerCup()) != "EC44 12" || b.SagPct() != 0 {
-		t.Errorf("krampus switch = %s %s a2c %v cup %s sag %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct())
-	}
-
-	// The Lithic's 495 mm position shares that class and steerer but is longer
-	// than 493 mm, so the switch falls back to the Krampus's own fork.
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-krampus&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12")
-	if b.ForkID != "surly_krampus_483" || b.Params.ForkA2cMm != 483 {
-		t.Errorf("krampus switch (lithic) = %s a2c %v, want surly_krampus_483 at 483", b.ForkID, b.Params.ForkA2cMm)
-	}
-
-	// The tapered lithic fork does not fit the Surly ECR's 34 mm bore, so a
-	// frame switch falls back to the ECR's default fork.
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-ecr&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12")
-	if b.ForkID != "surly_ecr_468" || cupString(b.LowerCup()) != "EC34 12" {
-		t.Errorf("ecr switch = %s cup %s, want surly_ecr_468 EC34 12", b.ForkID, cupString(b.LowerCup()))
-	}
-
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=salsa-cutthroat&size=L&fork=sid_d1_100&fork_a2c=504.5&cup=12&sag=sid_d1_100:25")
-	if b.Size.Name != "56cm" || b.ForkID != "sid_d1_100" || cupString(b.LowerCup()) != "IS52 1" ||
-		b.Params.ForkA2cMm != 504.5 || b.ForkOption.Variant.RakeMm != 44 || b.SagPct() != 25 {
-		t.Errorf("cutthroat switch = %s %s cup %s a2c %v rake %v sag %v", b.Size.Name, b.ForkID, cupString(b.LowerCup()), b.Params.ForkA2cMm, b.ForkOption.Variant.RakeMm, b.SagPct())
-	}
-
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=binary-havok&fork=basis&fork_a2c=495&cup=0")
-	if b.ForkID != query.BasisForkID || b.Params.ForkA2cMm != 485 || cupString(b.LowerCup()) != "EC44 10" || frameChainstay(t, b) != 445 {
-		t.Errorf("havok basis switch = %s a2c %v cup %s chainstay %v", b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), frameChainstay(t, b))
-	}
-
-	b = mustParseBike(t, "prev_post=setback_0&post=redshift_shockstop_pro&post_insert=275")
-	if want := stockRedshiftLimits(t).Max(); b.Params.PostInsertMm != want {
-		t.Errorf("post switch insertion = %v, want %v", b.Params.PostInsertMm, want)
-	}
-	b = mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275")
-	if b.Params.PostInsertMm != 275 {
-		t.Errorf("direct insertion = %v, want 275", b.Params.PostInsertMm)
-	}
-	b = mustParseBike(t, "frame=otso-fenrir-stainless&prev_size=XL&size=L&post=setback_0&post_insert=350")
-	if b.Params.PostInsertMm != 290 {
-		t.Errorf("size switch insertion = %v, want 290", b.Params.PostInsertMm)
-	}
-
-	b = mustParseBike(t, "prev_fork=basis&fork=fox34_120-534x44&fork_a2c=495&cup=0&sag=fox34_120-534x44:10")
-	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 12" || b.SagPct() != 10 {
-		t.Errorf("basis->fox = a2c %v cup %s sag %v", b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct())
-	}
-	// Leaving the basis restores the physical cup even when the cup standard is
-	// shared (binary-havok: basis EC44 10 mm, physical EC44 12 mm).
-	b = mustParseBike(t, "frame=binary-havok&size=L&prev_fork=basis&fork=enve_mountain_boost-490x44&fork_a2c=490&cup=10")
-	if cupString(b.LowerCup()) != "EC44 12" {
-		t.Errorf("basis->physical cup = %s, want EC44 12", cupString(b.LowerCup()))
-	}
-	b = mustParseBike(t, "prev_fork=lithic_carbon_mountain-495x44&fork=fox34_120-534x44&fork_a2c=495&cup=14&sag=fox34_120-534x44:10")
-	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 14" || b.SagPct() != 10 {
-		t.Errorf("fork switch = a2c %v cup %s sag %v", b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct())
-	}
-}
-
-func TestParseBikeTargetsAndURLRoundTrip(t *testing.T) {
-	for _, raw := range []string{
-		"",
-		"brp=off",
-		"grip=off",
-		"brp=off&grip=off",
-		"brp_x=&brp_y=",
-		"brp=off&brp_x=-200&brp_y=710",
-		"fork_options=all",
-		"fork=basis",
-		"post_insert=144.10725197204226&cup=12.5000000001",
-		"view=seat&stem_angle=-0&rail_pitch=-0",
-	} {
-		b := mustParseBike(t, raw)
-		u := b.URL()
-		if strings.Contains(u, "prev_") {
-			t.Errorf("%q: URL %q contains prev_*", raw, u)
-		}
-		if b.BrpTarget == nil && !strings.Contains(u, "brp=off") {
-			t.Errorf("%q: cleared BRP missing brp=off in %q", raw, u)
-		}
-		if b.GripTarget == nil && !strings.Contains(u, "grip=off") {
-			t.Errorf("%q: cleared grip missing grip=off in %q", raw, u)
-		}
-		if strings.Contains(u, "-0&") || strings.HasSuffix(u, "=-0") {
-			t.Errorf("%q: URL %q has negative zero", raw, u)
-		}
-		parsed, err := url.Parse(u)
-		if err != nil {
-			t.Fatal(err)
-		}
-		round, err := query.ParseBike(parsed.Query())
-		if err != nil {
-			t.Fatalf("%q: round trip %q: %v", raw, u, err)
-		}
-		if !reflect.DeepEqual(b, round) {
-			t.Errorf("%q: round trip mismatch\n got %+v\nwant %+v", raw, round, b)
-		}
-	}
-	if query.FormatFloat(math.Copysign(0, -1)) != "0" {
-		t.Error("FormatFloat(-0) != \"0\"")
-	}
-}
-
-func TestParseBikeValidationErrors(t *testing.T) {
-	for raw, field := range map[string]string{
-		"fram=surly-krampus": "fram", "bar_option=all": "bar_option", "stock_bars=all": "stock_bars",
-		"stock_forks=all": "stock_forks", "post_ext=200": "post_ext", "post_setback=15": "post_setback", "z=1&a=2": "a",
-		"frame=otso-fenrir-stainless&frame=surly-krampus": "frame", "stem_length=60&stem_length=70": "stem_length",
-		"frame=nope": "frame", "frame=esker-hayduke&size=L": "size", "frame=surly-ecr&fork=sid_d1_100": "fork",
-		"bar=persuader": "bar", "post=nope": "post",
-		"fork_a2c=abc": "fork_a2c", "fork_a2c=NaN": "fork_a2c", "cup=inf": "cup", "sag=nope": "sag",
-		"stem=not-in-catalog": "stem", "stem=generic-60--6&stem_angle=-6": "stem_angle",
-		"spacers=x": "spacers", "stem_length=x": "stem_length", "stem_angle=x": "stem_angle", "bar_roll=0": "bar_roll",
-		"post_insert=x": "post_insert", "rail_offset=x": "rail_offset", "rail_pitch=x": "rail_pitch",
-		"brp_x=-219": "brp_y", "brp_y=713.1": "brp_x", "brp_x=-219&brp_y=": "brp_y", "brp=on": "brp",
-		"grip_x=481": "grip_y", "grip=yes": "grip", "brp_x=NaN&brp_y=713.1": "brp_x",
-		"bar_options=all": "bar_options", "fork_options=some": "fork_options", "view=top": "view",
-	} {
-		_, err := query.ParseBike(mustParseQuery(t, raw))
-		var ie *query.InputError
-		if !errors.As(err, &ie) {
-			t.Errorf("%q: err = %v, want *InputError", raw, err)
-			continue
-		}
-		if ie.Field != field {
-			t.Errorf("%q: Field = %q, want %q", raw, ie.Field, field)
-		}
-	}
+	return tree
 }
 
 func TestBikeEvaluate(t *testing.T) {
@@ -290,8 +295,9 @@ func TestBikeEvaluate(t *testing.T) {
 	// Golden scenario: the Fenrir L on its rigid Lithic fork with the stock
 	// Redshift post at 175 mm insertion, centered 5° rail, and explicit
 	// targets. Only a physics or catalog data change moves these.
-	golden := eval("frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495" +
-		"&post=redshift_shockstop_pro&post_insert=175&rail_offset=0&rail_pitch=5&brp_x=-216.3&brp_y=722.4&grip_x=453.8&grip_y=743")
+	golden := eval("frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.fork_a2c_mm=495" +
+		"&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=175&build.rail_offset_mm=0&build.rail_pitch_deg=5" +
+		"&target.brp.x_mm=-216.3&target.brp.y_mm=722.4&target.grip.x_mm=453.8&target.grip.y_mm=743")
 	fs := golden.Placement.Frameset
 	assertNear(t, "reach", fs.LeveledReachMm(), 421.587331, 1e-5)
 	assertNear(t, "stack", fs.LeveledStackMm(), 646.229156, 1e-5)
@@ -306,7 +312,7 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Fatal("SaddleFit nil")
 	}
 	if r.SaddleFit.Status() != fit.StatusRearLimit {
-		t.Errorf("default SaddleFit status = %v, want %v", r.SaddleFit.Status(), fit.StatusRearLimit)
+		t.Errorf("starting SaddleFit status = %v, want %v", r.SaddleFit.Status(), fit.StatusRearLimit)
 	}
 	fitPlacement := r.SaddleFit.Placement()
 	fset := fitPlacement.Settings
@@ -323,15 +329,15 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	top := r.Builds.Builds[0]
 	if top.Status() != fit.StatusRearLimit {
-		t.Errorf("default Fenrir L top build status = %v, want %v", top.Status(), fit.StatusRearLimit)
+		t.Errorf("starting Fenrir L top build status = %v, want %v", top.Status(), fit.StatusRearLimit)
 	}
 	// The HandGrip target moves with the fitted saddle's BRP miss, and the oval
 	// is 20 mm along a 60° heading and 10 mm across it.
 	saddle, hands := top.Placement().Saddle.BRP.Origin(), top.Placement().Handlebar.HandGrip.Origin()
-	target := query.DefaultBike().FitTarget()
+	target := mustParseBike(t, "").FitTarget()
 	brpMiss, hasBrpMiss := top.BRPMiss()
 	if !hasBrpMiss {
-		t.Fatal("expected BRP miss on default build")
+		t.Fatal("expected BRP miss on the starting build")
 	}
 	assertNear(t, "brp miss x", brpMiss.X(), target.BRP.X()-saddle.X(), 1e-9)
 	assertNear(t, "brp miss y", brpMiss.Y(), target.BRP.Y()-saddle.Y(), 1e-9)
@@ -344,34 +350,34 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 	selectedTop := top
 
-	r = eval("spacers=13&stem_length=65&stem_angle=-11")
+	r = eval("build.spacers_mm=13&build.stem=generic-70--10")
 	if r.SaddleFit == nil || r.Builds == nil {
-		t.Fatalf("off-catalog stem: saddle_fit %v builds %v", r.SaddleFit, r.Builds)
+		t.Fatalf("other cockpit: saddle_fit %v builds %v", r.SaddleFit, r.Builds)
 	}
-	if got := r.SaddleFit.Placement().Settings; got.SpacersMm != 13 || got.StemLengthMm != 65 || got.StemAngleDeg != -11 {
+	if got := r.SaddleFit.Placement().Settings; got.SpacersMm != 13 || got.StemLengthMm != 70 || got.StemAngleDeg != -10 {
 		t.Errorf("saddle fit altered submitted front cockpit: spacers=%v stem=%v angle=%v", got.SpacersMm, got.StemLengthMm, got.StemAngleDeg)
 	}
 
-	r = eval("brp=off")
+	r = eval("target.brp.x_mm=&target.brp.y_mm=")
 	if r.SaddleFit != nil || r.Builds == nil || len(r.Builds.Builds) == 0 {
-		t.Fatalf("brp off = %+v", r)
+		t.Fatalf("no BRP target = %+v", r)
 	}
 	if _, hasBrp := r.Builds.Builds[0].BRPTarget(); hasBrp {
-		t.Errorf("brp off build unexpectedly carries a BRP target")
+		t.Errorf("build with no BRP target unexpectedly carries one")
 	}
 
-	r = eval("grip=off")
+	r = eval("target.grip.x_mm=&target.grip.y_mm=")
 	if r.Builds != nil || r.SaddleFit == nil {
-		t.Errorf("grip off = %+v", r)
+		t.Errorf("no grip target = %+v", r)
 	}
 
-	r = eval("brp=off&grip=off")
+	r = eval("target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
 	if r.SaddleFit != nil || r.Builds != nil {
-		t.Errorf("both off = %+v", r)
+		t.Errorf("no targets = %+v", r)
 	}
 
 	// Krampus XL with Fox 34 120 reaches the idmatch jig targets exactly.
-	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&post=redshift_shockstop_pro&" + idmatchTargets)
+	r = eval("frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=20&build.seatpost=redshift_shockstop_pro&" + idmatchTargets)
 	if r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatal("krampus builds empty")
 	}
@@ -386,7 +392,7 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	singleFork := eval("").Builds.Evaluated
-	r = eval("fork_options=all")
+	r = eval("settings.fork_options=all")
 	if allForks := r.Builds.Evaluated; allForks <= singleFork {
 		t.Errorf("all forks evaluated = %d, want more than the single fork's %d", allForks, singleFork)
 	}
@@ -394,46 +400,38 @@ func TestBikeEvaluate(t *testing.T) {
 	if fit.CompareBuilds(top.Build, selectedTop.Build) > 0 {
 		t.Errorf("all forks top %+v ranks behind selected fork top %+v", top.Build, selectedTop.Build)
 	}
-
-	_, err := mustParseBike(t, "post=redshift_shockstop_pro&post_insert=275").Evaluate(query.RankedBuildLimit)
-	var ie *bounds.InputError
-	if !errors.As(err, &ie) || ie.Field != bounds.InputSeatpostInsertion {
-		t.Errorf("out-of-bounds Evaluate err = %v, want InputError seatpost insertion", err)
-	}
 }
 
 func TestBasisFrameset(t *testing.T) {
-	fs, err := query.DefaultBike().BasisFrameset()
+	fs, err := mustParseBike(t, "").BasisFrameset()
 	if err != nil {
 		t.Fatalf("BasisFrameset: %v", err)
 	}
-	assertNear(t, "default basis pitch", float64(fs.PitchDeg()), -0.116991618, 1e-9)
+	assertNear(t, "starting basis pitch", float64(fs.PitchDeg()), -0.116991618, 1e-9)
 }
 
-// TestParseBikeOpenForkChoice opens an unlisted compatible fork directly and
+// TestResolveBikeOpenForkChoice opens an unlisted compatible fork directly and
 // rejects incompatible or deleted ones.
-func TestParseBikeOpenForkChoice(t *testing.T) {
-	b := mustParseBike(t, "frame=surly-krampus&size=L&fork=pike_120")
+func TestResolveBikeOpenForkChoice(t *testing.T) {
+	b := mustParseBike(t, "frame=surly-krampus&size=L&build.fork=pike_120")
 	if b.ForkID != "pike_120" || b.SagPct() != 20 || cupString(b.LowerCup()) != "EC44 12" {
 		t.Errorf("krampus pike_120 = %s sag %v cup %s, want pike_120 20%% EC44 12", b.ForkID, b.SagPct(), cupString(b.LowerCup()))
 	}
-	b = mustParseBike(t, "frame=binary-havok&size=L&fork=enve_mountain_boost-490x44")
+	b = mustParseBike(t, "frame=binary-havok&size=L&build.fork=enve_mountain_boost-490x44")
 	if b.ForkID != "enve_mountain_boost-490x44" || b.SagPct() != 0 || cupString(b.LowerCup()) != "EC44 12" {
 		t.Errorf("havok enve = %s sag %v cup %s, want enve_mountain_boost-490x44 0%% EC44 12", b.ForkID, b.SagPct(), cupString(b.LowerCup()))
 	}
 	for _, raw := range []string{
-		"frame=surly-ecr&size=L&fork=firestarter_deluxe_483", // tapered steerer on a 34 mm bore
-		"frame=binary-havok&size=L&fork=rigid_485-485x45",    // deleted placeholder
-		"frame=surly-krampus&size=L&fork=fox34_130",          // 130 mm travel is not unlocked
-		"frame=sklar-pbj&size=L&fork=fox34_120",              // beyond the PBJ's 110 mm ruled cap
-		"fork=sid_d1_110",                                    // D1 IDs name their sag
-		"fork=sid_d1_110_fenrir",                             // D1 IDs name their sag
-		"fork=sid_120",                                       // the only 120 mm SID is sid_d1_120
-		"fork=sid_d1_120",                                    // no 15% sag entry at 120 mm
-		"fork=sid_100-506x44",                                // the only 100 mm SIDs are the D1 entries
+		"frame=surly-ecr&size=L&build.fork=firestarter_deluxe_483", // tapered steerer on a 34 mm bore
+		"frame=binary-havok&size=L&build.fork=rigid_485-485x45",    // deleted placeholder
+		"frame=surly-krampus&size=L&build.fork=fox34_130",          // 130 mm travel is not unlocked
+		"frame=sklar-pbj&size=L&build.fork=fox34_120",              // beyond the PBJ's 110 mm ruled cap
+		"build.fork=sid_d1_110_fenrir",                             // D1 IDs name their sag
+		"build.fork=sid_120",                                       // the only 120 mm SID is sid_d1_120
+		"build.fork=sid_100-506x44",                                // the only 100 mm SIDs are the D1 entries
 	} {
-		if _, err := query.ParseBike(mustParseQuery(t, raw)); err == nil {
-			t.Errorf("ParseBike(%q) succeeded, want an error", raw)
+		if errs := bikeErrors(t, raw); !errs.Paths()["build.fork"] {
+			t.Errorf("%q: errors = %v, want one for build.fork", raw, errs)
 		}
 	}
 }
@@ -443,17 +441,17 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 		name, raw             string
 		typical, level, basis bool
 	}{
-		{name: "modeled defaults", typical: true, level: true},
-		{name: "explicit same numbers", raw: "&cup=12&rail_pitch=5"},
-		{name: "chart basis", raw: "&fork=basis", level: true, basis: true},
+		{name: "unset adjustments", typical: true, level: true},
+		{name: "entered same numbers", raw: "&build.lower_cup_mm=12&build.rail_pitch_deg=5"},
+		{name: "chart basis", raw: "&build.fork=basis", level: true, basis: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			bike := mustParseBike(t, "brp=off&grip=off"+test.raw)
-			roundTrip, err := url.Parse(bike.URL())
+			bike := mustParseBike(t, "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm="+test.raw)
+			roundTrip, err := query.ResolveBike(mustUnflatten(t, document.Flatten(bike.Query)))
 			if err != nil {
 				t.Fatal(err)
 			}
-			readout, err := mustParseBike(t, roundTrip.RawQuery).Evaluate(1)
+			readout, err := roundTrip.Evaluate(1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -471,36 +469,23 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 	}
 }
 
-func TestWorkshopTargetAssumptionsFollowTheFit(t *testing.T) {
+// TestSubmittedPlacementOmitsUnusedSeatpost checks that a build's readouts
+// cite only the seatpost it places, not the one the workshop survey used.
+func TestSubmittedPlacementOmitsUnusedSeatpost(t *testing.T) {
 	const surveyedPost = "redshift_shockstop_pro_drop_best"
-	for _, test := range []struct {
-		name, query  string
-		wantWorkshop bool
-	}{
-		{name: "survey target", wantWorkshop: true},
-		{name: "explicit target", query: "&brp_x=-216.3&brp_y=722.4"},
-		{name: "target disabled", query: "&brp=off"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			bike := mustParseBike(t, "post=setback_0&grip=off"+test.query)
-			result, err := bike.Evaluate(1)
-			if err != nil {
-				t.Fatal(err)
+	for _, raw := range []string{"", "&target.brp.x_mm=&target.brp.y_mm="} {
+		result, err := mustParseBike(t, "build.seatpost=setback_0&target.grip.x_mm=&target.grip.y_mm="+raw).Evaluate(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inputs := result.AssumedInputs
+		if result.SaddleFit != nil {
+			inputs = append(inputs, result.SaddleFit.AssumedInputs()...)
+		}
+		for _, input := range inputs {
+			if input.PartID == surveyedPost {
+				t.Errorf("%q: readout cites the survey's unused seatpost: %+v", raw, input)
 			}
-			for _, input := range result.AssumedInputs {
-				if input.PartID == surveyedPost {
-					t.Error("submitted placement includes the survey's unused seatpost")
-				}
-			}
-			var gotWorkshop bool
-			if result.SaddleFit != nil {
-				for _, input := range result.SaddleFit.AssumedInputs() {
-					gotWorkshop = gotWorkshop || input.PartID == surveyedPost && input.Field == "sag_along_shaft_mm"
-				}
-			}
-			if gotWorkshop != test.wantWorkshop {
-				t.Errorf("fitted saddle includes workshop seatpost sag = %t, want %t", gotWorkshop, test.wantWorkshop)
-			}
-		})
+		}
 	}
 }

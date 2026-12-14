@@ -19,6 +19,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
@@ -77,7 +78,7 @@ func resolveCoverage(t *testing.T, raw string) query.ResolvedCoverage {
 func coverageJSON(t *testing.T, raw string, frames func() []compare.Frame) []byte {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if code := runWith(frames, withOvalArgs([]string{"coverage", "?" + raw}), nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+	if code := runWith(frames, withStartingQueryArgs([]string{"coverage", "?" + raw}), nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("coverage %q: exit %d, stderr %q", raw, code, stderr.String())
 	}
 	if !strings.HasPrefix(stdout.String(), "{\n  \"") {
@@ -248,7 +249,7 @@ func TestRunCoverageAnchorReportsReferenceBuild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		bike, err := query.ParseBike(values)
+		bike, err := query.ResolveBike(mustUnflatten(t, values))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -294,7 +295,11 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 	if len(result.Builds) == 0 {
 		t.Fatal("coverage returned no builds")
 	}
-	keys := []string{"brp_x", "brp_y", "fork", "fork_options", "frame", "grip_oval_heading", "grip_oval_major", "grip_oval_minor", "grip_x", "grip_y", "post", "size"}
+	keys := []string{
+		"build.fork", "build.seatpost", "build.spacers_mm", "build.stem", "frame",
+		"settings.fork_options", "settings.grip_oval.major_axis_heading_deg", "settings.grip_oval.semi_major_mm",
+		"settings.grip_oval.semi_minor_mm", "size", "target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm",
+	}
 	for _, build := range result.Builds {
 		values, err := url.ParseQuery(build.BikeQuery)
 		if err != nil {
@@ -302,12 +307,12 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 		}
 		want := slices.Clone(keys)
 		if !build.Fork.Rigid {
-			want = slices.Sorted(slices.Values(append(want, query.SagKey)))
+			want = slices.Sorted(slices.Values(append(want, "settings.sag_pct."+build.ForkID)))
 		}
 		if got := slices.Sorted(maps.Keys(values)); !slices.Equal(got, want) {
 			t.Errorf("bike_query keys = %v, want %v", got, want)
 		}
-		bike, err := query.ParseBike(values)
+		bike, err := query.ResolveBike(mustUnflatten(t, values))
 		if err != nil {
 			t.Fatalf("bike_query %q: %v", build.BikeQuery, err)
 		}
@@ -340,7 +345,7 @@ func TestRunCoverageGeometryMatchesBike(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			bike, err := query.ParseBike(values)
+			bike, err := query.ResolveBike(mustUnflatten(t, values))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -465,7 +470,7 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 		return frames
 	}
 	var stdout, stderr bytes.Buffer
-	if code := runWith(frames, withOvalArgs([]string{"coverage", coverageFit + "&filter.fork=rigid"}), nil, &stdout, &stderr); code != 0 {
+	if code := runWith(frames, withStartingQueryArgs([]string{"coverage", coverageFit + "&filter.fork=rigid"}), nil, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
 	}
 	var result coverageWireResult
@@ -701,7 +706,7 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 func TestRunCoverageAnchorMissingFromRequestedFrames(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	raw := coverageFit + "&" + coverageAnchorFrame + "&anchor.size=XL&" + coverageAnchorFork
-	if code := runWith(coverageFrames, withOvalArgs([]string{"coverage", raw}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "names no row") {
+	if code := runWith(coverageFrames, withStartingQueryArgs([]string{"coverage", raw}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "names no row") {
 		t.Errorf("missing anchor row: exit %d, stdout %q, stderr %q; want exit 1 with an anchor error", code, stdout.String(), stderr.String())
 	}
 }
@@ -709,11 +714,11 @@ func TestRunCoverageAnchorMissingFromRequestedFrames(t *testing.T) {
 func TestRunCoverageInternalFailure(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	noFrames := func() []compare.Frame { return nil }
-	if code := runWith(noFrames, withOvalArgs([]string{"coverage"}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "at least one frame") {
+	if code := runWith(noFrames, withStartingQueryArgs([]string{"coverage"}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "at least one frame") {
 		t.Errorf("no frames: exit %d, stdout %q, stderr %q; want exit 1 with an error", code, stdout.String(), stderr.String())
 	}
 	stderr.Reset()
-	if code := runWith(coverageFrames, withOvalArgs([]string{"coverage", coverageFit}), nil, failingWriter{}, &stderr); code != 1 || !strings.Contains(stderr.String(), "encode JSON") {
+	if code := runWith(coverageFrames, withStartingQueryArgs([]string{"coverage", coverageFit}), nil, failingWriter{}, &stderr); code != 1 || !strings.Contains(stderr.String(), "encode JSON") {
 		t.Errorf("failing stdout: exit %d, stderr %q; want exit 1 with an encoder error", code, stderr.String())
 	}
 }
@@ -927,4 +932,13 @@ func mustValues(t *testing.T, raw string) url.Values {
 		t.Fatal(err)
 	}
 	return values
+}
+
+func mustUnflatten(t *testing.T, values url.Values) map[string]any {
+	t.Helper()
+	tree, err := document.Unflatten(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tree
 }

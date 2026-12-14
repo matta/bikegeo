@@ -10,7 +10,7 @@ Every frame, fork, handlebar, stem, seatpost, and saddle is compiled into Go str
 
 1. **Physical assembly.** A bike is built by walking its parts in order: frame, fork (with sag), headset cup, spacers, stem, handlebar, and seatpost and saddle. The result is each landmark's position, so every readout comes from one placement rather than from separate formulas.
 2. **Physical fit outcomes.** The rider's targets are the saddle's **BRP** and the **HandGrip** point, both measured from the bottom bracket in the dynamic state. For each frame, size, and fork, the engine fits the saddle continuously on its seatpost and rails, then enumerates catalog stems and 1 mm spacer steps (`internal/fit`). The HandGrip target is defined relative to the saddle, so when a hardware limit holds the saddle off its BRP target, the HandGrip target moves with it. Builds classify into `reached`, `hands_out_of_range`, or `rear_limit`, ordered by physical miss, HandGrip oval radius, and hardware tie-breaks.
-3. **Open fork choice.** Any catalog fork that is compatible with a frame can be tried, in every variant. Every suspension fork a query evaluates needs a seated sag, set with one `sag=<fork id>:<percent>` per fork; the entry links submit 15% for 100 and 110 mm, 20% for 120 mm, and 25% for 130 mm. A frame's listed forks come first.
+3. **Open fork choice.** Any catalog fork that is compatible with a frame can be tried, in every variant. Every suspension fork a query evaluates needs a seated sag, set with one `settings.sag_pct.<fork id>=<percent>` per fork; the entry links submit 15% for 100 and 110 mm, 20% for 120 mm, and 25% for 130 mm. A frame's listed forks come first.
 4. **Charts are checked.** Each frame's published geometry chart is checked against its chart basis fork in `go test`, so a transcription error fails the build instead of reaching the app.
 
 ---
@@ -30,9 +30,9 @@ make serve                           # build, serve on http://127.0.0.1:8080 and
 
 Requests to `/` redirect to `/compare` and preserve the query string; a bare `/` opens `/compare` with the required settings filled in.
 
-The HandGrip oval keys (`grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`) are required on every query; none has a default.
+The HandGrip oval keys (`settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`) are required on every query; none has a default.
 
-Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?limit.rows=5&build.seatpost=setback_25&target.brp.x_mm=-216.3&target.brp.y_mm=722.4&target.grip.x_mm=453.8&target.grip.y_mm=743&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60&settings.sag_pct.sid_d1_100=15` (with one `settings.sag_pct.<fork id>=` for every other suspension fork) and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
+Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?limit.rows=5&build.seatpost=setback_25&target.brp.x_mm=-216.3&target.brp.y_mm=722.4&target.grip.x_mm=453.8&target.grip.y_mm=743&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60&settings.sag_pct.sid_d1_100=15` (with one `settings.sag_pct.<fork id>=` for every other suspension fork) and `/bike?frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&build.spacers_mm=20&build.stem=generic-60--6&build.seatpost=redshift_shockstop_pro&settings.fork_options=selected&settings.sag_pct.fox34_120-534x44=20&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
 
 ### CLI (for agents and scripts)
 
