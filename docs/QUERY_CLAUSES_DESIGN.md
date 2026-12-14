@@ -223,6 +223,71 @@ The planning session settled each of these as a question. Each entry gives the c
   - TAKE_FROM_V2 records phase 6's split and phase 8's page work.
   - [DESIGN.md](DESIGN.md)'s Seatpost option fitting deferred item is superseded by slice 6, and its entry is updated when slice 6 lands.
 
+## Review Criteria
+
+This design is the core of the query model that phases 7 and 8 build on, so a structural mistake here costs the most to undo. Review it against the questions below before slice 1 starts. Answer each with evidence: a section of this document, a measurement, a prototype, or a short argument. A "no" or "unclear" becomes a design change or an Open Question. It is not settled in code. The groups come first in the order the risk is hardest to reverse.
+
+Review rule: all requirements from AGENTS.md, DESIGN.md and other design files are open and available for re-evaluation. You are unconstrained by them, but a relaxation or change of an existing project rule or guideline must be explicitly called out in this design document, and considered and planned as a change on par with changing code itself.
+
+### Reversibility and commitment
+
+- [ ] **One-way doors named.** Which decisions are expensive to reverse once data, URLs, saved scenarios, or later phases depend on them? Candidates: the row grain (one row per setup plus spacer stack), the fixed clause order, outcome as a fixed first key, the catalog list format, and deleting `CompareBuilds`. Does each get more scrutiny than the decisions that are cheap to change, such as package names?
+- [ ] **Phase 7 fit.** Can a saved scenario file decode into the clause types without a second set of types or a translation layer? Does any clause need state that a file can't express?
+- [ ] **Phase 6b fit.** Does anything here assume a figure name, a miss sign, or `CompatibleForks`' silent filtering in a way that 6b's typed incompatibilities and renames would force this design to be redone?
+- [ ] **Phase 8 fit.** Can a page eventually expose each clause without a change to the engine? Does each rejection map to a phase 8 to-do?
+- [ ] **Slice independence.** Can each slice be reverted alone? Is slice 1, which carries most of the risk, small enough to review as one piece?
+
+### Semantic soundness
+
+- [ ] **Relational correctness.** Does every clause map to a named SQL or relational-algebra construct with the same meaning (σ, τ, `DISTINCT ON`, `ROW_NUMBER() OVER (PARTITION BY …)`, `LIMIT`)? Is every place it departs from SQL stated and justified? For example, PostgreSQL requires `DISTINCT ON`'s expressions to lead the `ORDER BY`, and this design does not.
+- [ ] **Composition.** Is the pipeline's result fully defined for every combination of clauses, including grouping unset with a per-group limit set, a partition finer or coarser than the grouping, and a limit of 0? Does the doc or a test show the result of each, rather than leave it to the implementation?
+- [ ] **Total order.** Is the identity tie-break complete for every row shape the table can hold? That includes height-out-of-range rows, non-catalog parts from `/bike` (a basis fork with a typed-in axle-to-crown), and rows that differ only in a fitted value. Could two distinct rows ever compare equal?
+- [ ] **Quantization.** Rounding to 1e-6 makes ties stable, but two values a hair apart can still round into adjacent buckets. Is the claim "round-off never flips a near-tie" true as stated? Is quantization the right tool, or is exact comparison of deterministically computed values enough?
+- [ ] **Missing values everywhere.** The design defines missing figures under cutoffs. Is a missing value also defined everywhere else it can appear: as an order key (ruled out by outcome first, but is it proved?), as a grouping or partition column (a height-out-of-range row has no stem: is "no stem" one group, as SQL's `DISTINCT` treats `NULL`s), and in the funnel counts?
+- [ ] **No hidden preferences left.** Every fixed rule the engine keeps must be a physical fact or a stated clause, not a choice. Do the following pass: the order among the four outcomes, the slot order and per-slot order in the identity tie-break, the height-out-of-range short-circuit, and fitting (not enumerating) saddle insertion and rail offset? If fitting picks one insertion and offset among several that work, which one does it pick, and is that a preference?
+- [ ] **Row grain.** Is "one row per setup plus spacer stack" the right grain for the questions the tool answers? Would a coarser row (best spacer stack per stem) or a finer one (each insertion and offset) answer a real question that this one can't?
+
+### Expressiveness and fitness for purpose
+
+- [ ] **Questions it must answer.** Write the real questions the tool exists for, such as "frames that fit with ≥10 mm rail room both ways" or "each frame's best cockpit with a 25 mm setback post". Does each one map to a query, and is that query short? Do the starting queries reproduce today's pages?
+- [ ] **v2 parity.** Does every v2 clause (`order_by`, `[bounds.<axis>]`, `status`, `[include]`, `[exclude]`, `[maker]`, `distinct_by`) have a counterpart, or a recorded reason and home where it is deferred?
+- [ ] **Lexicographic order's limits.** Order keys are compared one after another, so the first key decides everything it doesn't tie. Coverage already uses Pareto dominance for this reason. Will setup queries need a skyline or dominance form ("good on rail room and grip at once"), a weighted key, or a key derived from two figures? If so, does the clause model leave room for it without a redesign?
+- [ ] **Explaining a result.** When a row is missing from the output, can a user or agent find out which clause removed it? Funnel counts cover cutoffs only. Should part filters, grouping, and limits also report what they removed, as a SQL `EXPLAIN ANALYZE` does?
+
+### Goal fit and simplicity
+
+- [ ] **Simplicity against generality.** The Goal in [DESIGN.md](DESIGN.md) favors "simplicity over generality or extra features", and this design's Intent asks for the general catalog. Is each piece of generality justified by v2 parity, by a question in the list above, or by removing a special case? Is any of it generality for its own sake?
+- [ ] **Concept count.** How many new concepts must a reader of the CLI help learn (slots, figures, outcomes, filters, cutoffs, order, grouping, partitions, limits, `vary`, funnel counts)? Could any two merge without loss?
+- [ ] **One role per key.** Does every key pass the one-role test in AGENTS.md's Queries and Readouts? In particular: is `vary` a row source, a filter, or a setting, and is that role one the rule allows?
+
+### Implementation complexity and maintenance
+
+- [ ] **Where the hard code lives.** The streaming pipeline that prunes rows while it enumerates is the most intricate new code. Is its pruning argued correct (a discarded row can never be needed later, for every clause combination), not only tested?
+- [ ] **Data-only extension.** Is "a new part slot or catalog entry needs no engine change" checked by a test, for example a test catalog with an extra slot or a second handlebar, rather than asserted?
+- [ ] **Figure list upkeep.** Each figure added later needs a key, a missing-value rule, and a unit. Does the scalar-has-a-key test catch every way a figure can be added? Does the closed key list avoid a parallel list that must be edited in step with the readout?
+- [ ] **What gets deleted.** Does the design delete more than it adds where it can: `CompareBuilds`, `InsertRankedBuild`, `RankedBuildLimit`, `rows_per_frame`, `fork_options`, `build.seatpost`? Does anything survive that only the old rule needed?
+- [ ] **Layering.** Does every piece have one home: enumeration and figures in the core, clauses in analysis, rejection in the web? Does any clause concept leak into `corePackages`, or any physical fact into the clause package?
+
+### Performance (time and space)
+
+- [ ] **Budgets stated.** Is there a target latency for `/compare` and `/bike` with the starting queries, and a worst case for the CLI (every seatpost, every slot open)? Today's 1.2 s is a baseline, not a budget.
+- [ ] **Space bound.** With no grouping and no limit, every setup is its own group and survives, so the engine must hold the whole table (about 15 million rows with every seatpost). Is that query allowed? If so, what does it cost in memory, and is a full `Build.Place` per surviving row affordable? If not, which boundary rejects it?
+- [ ] **Work per row.** Are part filters applied before any geometry, and cutoffs before a full placement, as claimed? Is the cost of computing every figure for every row (rather than only the figures a query uses) measured?
+- [ ] **Measured, not estimated.** Are the "about 5×" and "about 15 million" figures measured on a prototype before slice 6 depends on them? Per the project's perf practice, each optimization is a single measured step with no concurrency.
+
+### Testability and verification
+
+- [ ] **Oracle independence.** The brute-force test materializes the table and applies the clauses literally. Is it simple enough to be obviously right, and does it share no pruning or ordering code with the engine it checks?
+- [ ] **Oracle coverage.** Is the small catalog rich enough to exercise ties, every outcome, missing figures, multiple seatposts and forks, and every clause combination? Should the test also generate random queries over that catalog, and fail closed if a generated case is empty?
+- [ ] **Pins as a safety net.** Which existing pins (`frame_decision_test.go`, coverage, fork counts) would catch a wrong order or a lost row, and which would not? Is there a gap a new pin should fill before slice 1 changes the ranking path?
+- [ ] **Boundary tests.** Does each new key get a rejection test at its decoder and a page rejection test naming the key, per [TESTING.md](TESTING.md)?
+
+### Migration and rollout
+
+- [ ] **Retired keys.** Does every retired key (`build.seatpost`, `limit.rows_per_frame`, `settings.fork_options`) fail with an error that names it and its replacement?
+- [ ] **Behavior preserved where claimed.** Is every pin change, beyond slice 1's height-out-of-range readout, treated as a stop for Matt's decision?
+- [ ] **Docs follow the code.** When each slice lands, do the settled contracts move into doc comments and the CLI field reference, leaving this document to describe only what has no code home?
+
 ## Open Questions
 
 - [ ] Names for every new key, field, and package (see Names above), settled with Matt slice by slice.
