@@ -617,50 +617,11 @@ func TestRunCoverageHelp(t *testing.T) {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q; want success with coverage syntax", args, code, stdout, stderr)
 		}
 	}
+	// The field docs come from the query struct's doc comments.
 	_, stdout, _ := runCLI("coverage", "--help")
-	if !strings.Contains(stdout, "limit.rows=1 can return multiple builds") {
-		t.Error("coverage help omits the exception to the top cap for tied leaders")
-	}
-	for _, text := range []string{
-		"each has one role",
-		"Different filter keys combine with AND; repeats of one key with OR",
-		"all (default), rigid, suspension, suspension travel in mm",
-		"catalog model ID, or variant ID",
-		"Repeat to keep any match",
-		"anchor                   full build readout",
-		"landmarks.brp_angle_delta_deg",
-		"target                   brp_height_mm and brp_angle_deg",
-		"builds[].brp_reach",
-		"builds[].landmarks",
-		"builds[].fork            travel_mm, sag_pct, rigid, a2c_mm and offset_mm",
-		"builds[].handling        dynamic trail_mm, leveled bb_drop_mm",
-		"horizontal rear_center_mm and wheelbase_mm",
-		"builds[].handling_vs_anchor",
-		"each handling value as build minus anchor",
-		"The anchor is a reference reported in anchor",
-		"It appears in builds only when the filter selects it",
-		"coverage (default): most fits (fit_count) first",
-		"nominal (default) or uncertainty",
-		"how far off the measured position may be",
-		"No field changes the",
-		"builds[].min_fit_count, max_fit_count",
-		"builds[].frontier",
-		"on_frontier",
-		"beaten_by",
-		"the caps never cut the frontier",
-		"(overlap.shared) first; needs an anchor",
-	} {
+	for _, text := range []string{"anchor_overlap", "the limit never cuts the frontier", "how far off the measured position may be"} {
 		if !strings.Contains(stdout, text) {
 			t.Errorf("coverage help omits %q", text)
-		}
-	}
-	for _, stale := range []string{
-		"even when its fork falls outside the filter",
-		"takes a cap slot only when",
-		"With an anchor, fewest anchor-only fits sort first",
-	} {
-		if strings.Contains(stdout, stale) {
-			t.Errorf("coverage help still contains old anchor wording %q", stale)
 		}
 	}
 }

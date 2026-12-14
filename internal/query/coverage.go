@@ -32,14 +32,49 @@ import (
 //   - order (order): sorts the builds before the limit applies
 //   - limit (limit): caps the ordered list
 type Coverage struct {
-	Filter    CoverageFilter                    `json:"filter"`
-	Build     ComparisonBuild                   `json:"build"`
-	Target    ComparisonTarget                  `json:"target"`
-	Settings  Settings                          `json:"settings"`
-	Scenarios document.Optional[string]         `json:"scenarios"`
-	Anchor    document.Optional[CoverageAnchor] `json:"anchor"`
-	Landmarks CoverageLandmarks                 `json:"landmarks"`
-	Order     document.Optional[string]         `json:"order"`
+	// Filter removes builds before fitting.
+	Filter CoverageFilter `json:"filter"`
+	// Build holds the part choices every build shares.
+	Build ComparisonBuild `json:"build"`
+	// Target is the nominal BRP and HandGrip targets every build is covered
+	// around.
+	Target ComparisonTarget `json:"target"`
+	// Settings change how every build is fitted. sag_pct names each
+	// suspension fork the filter keeps, plus the anchor's, and no other.
+	Settings Settings `json:"settings"`
+	// Scenarios is "nominal" to cover only the target the query gives, or
+	// "uncertainty" to also cover every build at the target shifted within
+	// the recorded measurement uncertainty. Unset, it is "nominal".
+	//
+	// An uncertainty query covers 49 targets: the given one, then single
+	// coordinate shifts and box corners at 1 and 2 standard deviations of the
+	// uncertainty recorded for the Fenrir fit measurement, whatever target the
+	// query gives. They model how far off the measured position may be, not
+	// where the rider might move the saddle; brp_reach and landmarks answer
+	// that. No field changes the box. It is much slower than a nominal query,
+	// and a fork filter narrows it.
+	Scenarios document.Optional[string] `json:"scenarios"`
+	// Anchor is the reference build that overlap counts and handling
+	// differences are measured against. Unset, no build reports them. The
+	// readout's anchor field always reports it, whatever the filter and
+	// limit; it appears among the builds only when the filter selects it and
+	// the limit keeps it, as an ordinary row.
+	Anchor document.Optional[CoverageAnchor] `json:"anchor"`
+	// Landmarks adds per-build figures at saddle positions.
+	Landmarks CoverageLandmarks `json:"landmarks"`
+	// Order is "coverage" or "anchor_overlap". Unset, it is "coverage".
+	//
+	// Under "coverage", frontier builds come first, then the rest, each by
+	// most fits at the given target, and the limit never cuts the frontier.
+	// At the given target alone the frontier is every build tied for the most
+	// fits, so rows = 1 can return several builds. With scenarios =
+	// "uncertainty", rows = 1 returns exactly the frontier.
+	//
+	// Under "anchor_overlap", builds sharing equally many fits sort most fits
+	// first, and the limit applies uniformly in that order. Shared plus
+	// anchor-only fits always equal the anchor's fit count, so this is also
+	// fewest anchor-only fits first. It needs an anchor.
+	Order document.Optional[string] `json:"order"`
 	// Limit caps the ordered builds. Both caps default to 0, which keeps
 	// every build.
 	Limit Limit `json:"limit"`
@@ -125,16 +160,42 @@ type CoverageBuild struct {
 	AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
 	FrameID       string                `json:"frame_id"`
 	Size          string                `json:"size"`
-	ForkID        string                `json:"fork_id"`
-	Fork          CoverageFork          `json:"fork"`
-	Handling      CoverageHandling      `json:"handling"`
-	BRPReach      BRPReach              `json:"brp_reach"`
-	Landmarks     []LandmarkReach       `json:"landmarks"`
-	FitCount      int                   `json:"fit_count"`
+	// ForkID is the fork variant ID, the value anchor.fork takes.
+	ForkID string `json:"fork_id"`
+	// Fork is the fork at its seated sag. Its axle-to-crown is dynamic.
+	Fork CoverageFork `json:"fork"`
+	// Handling is the dynamic geometry.
+	Handling CoverageHandling `json:"handling"`
+	// BRPReach is how far the saddle can move along the circle about BB at the
+	// target's BRP height. In range, it gives front_delta_deg and
+	// rear_delta_deg, plus the hands_short stretches sampled at each tenth of
+	// a degree and both exact ends; height_miss gives brp_height_miss_mm,
+	// the target minus the nearest reachable height.
+	BRPReach BRPReach `json:"brp_reach"`
+	// Landmarks holds one entry per requested brp_angle_delta_deg, in query
+	// order. Reachable gives hands_passing in the hand neighborhood;
+	// out_of_range gives miss_deg, the landmark minus the nearer end;
+	// height_miss means the target BRP height is out of reach.
+	Landmarks []LandmarkReach `json:"landmarks"`
+	// FitCount is the number of sampled fits the build reaches.
+	FitCount int `json:"fit_count"`
+	// CoverageFitRange adds min_fit_count and max_fit_count with
+	// scenarios = "uncertainty": the fewest and most fits the build reaches
+	// across the covered targets. Every other figure holds at the given target.
 	*CoverageFitRange
-	Frontier         Frontier          `json:"frontier,omitempty"`
-	BikeQuery        string            `json:"bike_query"`
-	Overlap          *CoverageOverlap  `json:"overlap,omitempty"`
+	// Frontier is reported with scenarios = "uncertainty": on_frontier when no
+	// other selected build reaches at least as many fits at every target and
+	// more at one; beaten when one does, with beaten_by listing the frontier
+	// builds that (frame_id, size, fork_id), in frontier order, even if the
+	// limit cuts them.
+	Frontier Frontier `json:"frontier,omitempty"`
+	// BikeQuery is the dotted query that rebuilds the build in bikegeo bike.
+	BikeQuery string `json:"bike_query"`
+	// Overlap is reported with an anchor: anchor_only, build_only and shared
+	// are the fits only the anchor, only the build, or both reach.
+	Overlap *CoverageOverlap `json:"overlap,omitempty"`
+	// HandlingVsAnchor is reported with an anchor: each handling value as
+	// build minus anchor.
 	HandlingVsAnchor *CoverageHandling `json:"handling_vs_anchor,omitempty"`
 }
 
@@ -160,10 +221,14 @@ func (f CoverageFork) MarshalJSON() ([]byte, error) {
 // CoverageHandling holds dynamic geometry in millimeters or its signed
 // difference from the anchor.
 type CoverageHandling struct {
-	TrailMm      float64 `json:"trail_mm"`
-	BbDropMm     float64 `json:"bb_drop_mm"`
+	// TrailMm is the dynamic trail.
+	TrailMm float64 `json:"trail_mm"`
+	// BbDropMm is the BB drop with the bike leveled.
+	BbDropMm float64 `json:"bb_drop_mm"`
+	// RearCenterMm is the horizontal rear center.
 	RearCenterMm float64 `json:"rear_center_mm"`
-	WheelbaseMm  float64 `json:"wheelbase_mm"`
+	// WheelbaseMm is the horizontal wheelbase.
+	WheelbaseMm float64 `json:"wheelbase_mm"`
 }
 
 // MarshalJSON encodes h with -0.0 normalized to 0.
@@ -186,11 +251,19 @@ type CoverageOverlap struct {
 // CoverageResult is the CLI JSON readout for a coverage request.
 type CoverageResult struct {
 	AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
-	Target        CoverageTarget        `json:"target"`
-	FitTotal      int                   `json:"fit_total"`        // fits sampled per build
-	RowCount      int                   `json:"row_count"`        // builds selected by the filter, before applying caps
-	Anchor        *CoverageBuild        `json:"anchor,omitempty"` // full anchor build when anchored
-	Builds        []CoverageBuild       `json:"builds"`           // kept builds, in readout order
+	// Target is the nominal BRP height and angle, measured from BB with 0
+	// degrees forward and positive counter-clockwise.
+	Target CoverageTarget `json:"target"`
+	// FitTotal is the number of fits sampled around the target for every
+	// build.
+	FitTotal int `json:"fit_total"`
+	// RowCount is the number of builds the filter selects, before the limit.
+	RowCount int `json:"row_count"`
+	// Anchor is the full build readout of the anchor when the query has one.
+	// With scenarios = "uncertainty" it has the fit range and no frontier.
+	Anchor *CoverageBuild `json:"anchor,omitempty"`
+	// Builds are the kept builds, in readout order.
+	Builds []CoverageBuild `json:"builds"`
 }
 
 // CoverageTarget gives the nominal BRP height from BB and its angle from +X.

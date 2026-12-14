@@ -30,13 +30,43 @@ make serve                           # build, serve on http://127.0.0.1:8080 and
 
 Requests to `/` redirect to `/compare` and preserve the query string; a bare `/` opens `/compare` with the required settings filled in.
 
-The HandGrip oval keys (`settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`) are required on every query; none has a default.
-
-Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?limit.rows=5&build.seatpost=setback_25&target.brp.x_mm=-216.3&target.brp.y_mm=722.4&target.grip.x_mm=453.8&target.grip.y_mm=743&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60&settings.sag_pct.sid_d1_100=15` (with one `settings.sag_pct.<fork id>=` for every other suspension fork) and `/bike?frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&build.spacers_mm=20&build.stem=generic-60--6&build.seatpost=redshift_shockstop_pro&settings.fork_options=selected&settings.sag_pct.fox34_120-534x44=20&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
+Everything is a plain `GET` URL that you can bookmark or share. A URL's query holds one dotted key per field, such as `build.seatpost=redshift_shockstop_pro` or `target.brp.x_mm=-216.3`, and nothing else: the URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only. The entry links open a complete starting query, and every page's form shows the fields it takes.
 
 ### CLI (for agents and scripts)
 
-Each command takes a URL query and prints indented JSON; `compare` and `bike` share their query with the matching web page. `bikegeo <command> --help` lists the query keys and output.
+Each command takes a query document and prints indented JSON; `compare` and `bike` share their query with the matching web page. The query is a TOML file, `-` for TOML on stdin, or a dotted URL query. `bikegeo <command> --help` lists every field of the query with its type, unit, allowed values and meaning, and `bikegeo <command> --example` prints a complete starting query, with the fields it leaves unset as comments. For example, `bikegeo bike --example` prints:
+
+```toml
+frame = "otso-fenrir-stainless"
+size = "L"
+
+[build]
+fork = "lithic_carbon_mountain-495x44"
+# fork_a2c_mm = 0
+# lower_cup_mm = 0
+spacers_mm = 20
+stem = "generic-60--6"
+seatpost = "redshift_shockstop_pro"
+# post_insert_mm = 0
+# rail_offset_mm = 0
+# rail_pitch_deg = 0
+
+[target.brp]
+x_mm = -216.3
+y_mm = 722.4
+
+[target.grip]
+x_mm = 453.8
+y_mm = 743
+
+[settings]
+fork_options = "selected"
+
+[settings.grip_oval]
+semi_minor_mm = 10
+semi_major_mm = 20
+major_axis_heading_deg = 60
+```
 
 - `bikegeo compare` ranks every catalog frame's best builds against the saddle and hand targets.
 - `bikegeo bike` places and fits one bike, as `/bike` does.

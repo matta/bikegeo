@@ -46,6 +46,7 @@ var layers = map[string]int{
 	"internal/web":           7,
 	"cmd/bikegeo":            8,
 	"cmd/geosolve":           8,
+	"cmd/fielddocs":          8,
 	"cmd/narrowing":          8,
 }
 

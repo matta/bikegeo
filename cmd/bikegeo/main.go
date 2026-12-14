@@ -30,93 +30,8 @@ const usage = `Usage:
   bikegeo compare [query | file | -]
   bikegeo coverage [query | file | -]
   bikegeo bike [query | file | -]
-`
-
-const compareUsage = `Usage: bikegeo compare [query | file | -]
-
-Ranks every size and compatible fork of every catalog frame for the compare
-query and prints indented JSON. The query is a TOML file, "-" to read TOML from
-stdin, or a URL-encoded dotted query (any argument containing "="; a leading
-"?" is ignored). To refine one bike's size, fork, sag, or rail pitch, use
-bikegeo bike.
-
-Fields (dotted query keys; TOML tables nest the same paths):
-  build.seatpost                        required: seatpost ID
-  target.brp.x_mm, target.brp.y_mm      required: BRP target
-  target.grip.x_mm, target.grip.y_mm    required: HandGrip target
-  settings.grip_oval.semi_minor_mm, settings.grip_oval.semi_major_mm,
-  settings.grip_oval.major_axis_heading_deg
-                                        required: the HandGrip oval's semi-axes
-                                        and its major axis's heading
-  settings.sag_pct.<fork id>            required for every suspension fork in
-                                        the catalog: its seated sag percent.
-                                        Rigid forks take none.
-  limit.rows_per_frame, limit.rows      most rows kept per frame (default 1) /
-                                        overall (default 0, which keeps all)
-
-Targets use mm from BB (+X forward, +Y up).
-
-Example file:
-  [build]
-  seatpost = "redshift_shockstop_pro"
-
-  [target.brp]
-  x_mm = -216.3
-  y_mm = 722.4
-
-  [target.grip]
-  x_mm = 453.8
-  y_mm = 743
-
-  [settings.grip_oval]
-  semi_minor_mm = 10
-  semi_major_mm = 20
-  major_axis_heading_deg = 60
-
-  [settings.sag_pct]
-  sid_d1_100 = 15
-  # ... one per suspension fork
-
-  [limit]
-  rows_per_frame = 0
-  rows = 10
-`
-
-const bikeUsage = `Usage: bikegeo bike [query | file | -]
-
-Evaluates one catalog bike for the /bike query and prints indented JSON.
-The query is a TOML file, "-" to read TOML from stdin, or a URL-encoded dotted
-query (any argument containing "="; a leading "?" is ignored).
-
-Fields (dotted query keys; TOML tables nest the same paths):
-  frame, size                 required: catalog frame ID and size name
-  build.fork                  required: fork ID ("basis" selects the chart basis fork)
-  build.fork_a2c_mm, build.lower_cup_mm
-                              static A2C and lower cup stack; unset, the fork's.
-                              The basis fork takes the chart's, so leave both unset.
-  build.spacers_mm, build.stem
-                              required: spacer stack and catalog stem ID
-  build.seatpost              required: seatpost ID
-  build.post_insert_mm, build.rail_offset_mm, build.rail_pitch_deg
-                              insertion (unset: midpoint), saddle rail offset
-                              (unset: 0) and pitch (unset: level)
-  target.brp.x_mm, target.brp.y_mm
-                              BRP target; unset, the saddle is not fitted
-  target.grip.x_mm, target.grip.y_mm
-                              HandGrip target; unset, no cockpit builds are ranked
-  settings.grip_oval.semi_minor_mm, settings.grip_oval.semi_major_mm,
-  settings.grip_oval.major_axis_heading_deg
-                              required: the HandGrip oval's semi-axes in mm and
-                              its major axis's heading in degrees
-  settings.sag_pct.<fork id>  seated sag percent, required for each suspension
-                              fork evaluated: the selected one, or with
-                              settings.fork_options=all and a HandGrip target
-                              every one the frame offers. Others are unused.
-  settings.fork_options       required: "selected" or "all"
-
-Both targets use mm from BB (+X forward, +Y up).
-
-Example file: data/start_bike.toml
+  bikegeo <compare | coverage | bike> --help     fields, with their meaning
+  bikegeo <compare | coverage | bike> --example  a complete starting query
 `
 
 func main() {
@@ -157,12 +72,11 @@ func dispatch(compareFrames func() []compare.Frame, args []string, stdin io.Read
 }
 
 func runCompare(compareFrames func() []compare.Frame, args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int {
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		stdout.Print(compareUsage)
-		return 0
+	if handled, code := compareCommand.handleFlag(args, stdout, stderr); handled {
+		return code
 	}
 	if len(args) > 1 {
-		stderr.Println("Usage: bikegeo compare [query | file | -]")
+		stderr.Println(compareCommand.usageLine())
 		return 2
 	}
 	arg := ""
@@ -219,12 +133,11 @@ func readDocument(arg string, stdin io.Reader) (map[string]any, error) {
 }
 
 func runBike(args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int {
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		stdout.Print(bikeUsage)
-		return 0
+	if handled, code := bikeCommand.handleFlag(args, stdout, stderr); handled {
+		return code
 	}
 	if len(args) > 1 {
-		stderr.Println("Usage: bikegeo bike [query | file | -]")
+		stderr.Println(bikeCommand.usageLine())
 		return 2
 	}
 	arg := ""

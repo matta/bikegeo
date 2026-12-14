@@ -120,7 +120,7 @@ Follow these rules in the localhost web UI so simplicity wins over client featur
   - **Order:** sorts the rows (bounded in step sizes and fan-out, and terminated by a complete deterministic identity key across all varying inputs).
   - **Distinct / Limit:** groups or cuts the sorted rows.
   Clauses stay independent: narrowing a filter makes an inapplicable setting unused rather than an error, and `Filter` always runs across all candidate setups before `Order`, `Distinct`, or `Limit` cuts any.
-- **Key and field word order:** a flat URL query key is its role prefix (such as `min_`, `max_`, or `anchor_`), then the quantity, with no unit; structured TOML/JSON fields and readout fields are the quantity, then its unit.
+- **Key and field word order:** a field is its quantity, then its unit (`brp_height_mm`), and a dotted query key is its field's path with that unit (`target.brp.x_mm`), so a section such as `filter`, `anchor`, or `limit` carries the role.
 - **Relative positions say `delta`:** a key or field that locates a position relative to a reference contains `delta`; an absolute one never does. A difference between two figures, such as a miss, is not a position and doesn't.
 - **Report what the query specifies:** every reported figure holds for the build as the query specifies it. A figure that assumes a different part or setting belongs to a second query, not a field.
 - **Three distinct outcomes, never silent drops:** fail with a typed error on invalid input or corrupt data, report incompatible part pairs explicitly by mismatched joint, and keep unreachable fit targets as normal inspectable rows.

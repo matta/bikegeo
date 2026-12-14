@@ -34,8 +34,8 @@ A fixed count or position ("row 3 is Salsa Cutthroat", "1355 rows") is a number 
 
 Most of the cost of a data change comes from tests that use the catalog defaults as their input without meaning to. Separate tests by what they are about:
 
-- **Mechanics tests** (fitting, ranking, rendering, URL round trips) pass their own inputs: explicit `target.brp.*`/`target.grip.*` coordinates, trimmed frames (`trimFrames`), and the landmark fixtures in `internal/parts/export_test.go`. A change to the default targets, handlebar or catalog must not break them.
-- **Defaults tests** are few, and derive their expectations: "`DefaultBrpTarget()` is `Fenrir2026_11_30().Fit.BRP` rounded to 0.1 mm", "the default page fills its target inputs with `catalog.DefaultBrpTarget()` formatted". Never restate the default as a literal in a second place.
+- **Mechanics tests** (fitting, ranking, rendering, URL round trips) pass their own inputs: explicit `target.brp.*`/`target.grip.*` coordinates, trimmed frames (`trimFrames`), and the landmark fixtures in `internal/parts/export_test.go`. A change to the starting queries, default handlebar or catalog must not break them.
+- **Starting-query tests** are few, and derive their expectations: "the starting query's BRP target is `Fenrir2026_11_30().Fit.BRP` rounded to 0.1 mm", "an entry link encodes the starting query in full". Never restate a starting value as a literal in a second place.
 - **Catalog data tests** belong to `internal/catalog` and the ingest-frame skill: chart consistency, fork placement, seatpost bounds, catalog size.
 
 ## Scope each assertion

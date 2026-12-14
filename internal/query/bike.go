@@ -41,9 +41,12 @@ type Bike struct {
 	// Frame is the catalog frame ID.
 	Frame string `json:"frame"`
 	// Size is a size name on the frame's chart.
-	Size     string       `json:"size"`
-	Build    BikeSetup    `json:"build"`
-	Target   BikeTarget   `json:"target"`
+	Size string `json:"size"`
+	// Build holds the part choices and their adjustments.
+	Build BikeSetup `json:"build"`
+	// Target holds the fit targets.
+	Target BikeTarget `json:"target"`
+	// Settings change how the build is evaluated.
 	Settings BikeSettings `json:"settings"`
 }
 
@@ -80,12 +83,15 @@ type BikeSetup struct {
 
 // BikeTarget holds the fit targets. An unset target is not fitted.
 type BikeTarget struct {
-	BRP  document.Optional[TargetPoint] `json:"brp"`
+	// BRP is the saddle's BRP target. Unset, the saddle is not fitted.
+	BRP document.Optional[TargetPoint] `json:"brp"`
+	// Grip is the HandGrip target. Unset, no cockpit builds are ranked.
 	Grip document.Optional[TargetPoint] `json:"grip"`
 }
 
 // BikeSettings change how the build is evaluated. Every one is required.
 type BikeSettings struct {
+	// GripOval is the HandGrip oval the build is fitted with.
 	GripOval GripOvalSetting `json:"grip_oval"`
 	// SagPct is the seated sag percentage of each suspension fork, keyed by
 	// fork ID. The forks the query evaluates need one; a sag for another

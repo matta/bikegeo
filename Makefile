@@ -1,4 +1,4 @@
-.PHONY: all fix fmt vet lint lint-install boundary unsafe-entry deadcode md-links test check v2-fmt v2-check pre-commit bench profile build serve watch clean
+.PHONY: all fix fmt vet generate generated lint lint-install boundary unsafe-entry deadcode md-links test check v2-fmt v2-check pre-commit bench profile build serve watch clean
 
 export PATH := $(HOME)/go/bin:$(PATH)
 
@@ -12,6 +12,15 @@ fmt:
 
 vet:
 	go vet ./...
+
+# Rewrite internal/query/fielddocs_gen.go, which maps each query field to its
+# doc comment, after changing a doc comment on a query struct.
+generate:
+	go generate ./...
+
+# Fail when the generated field documentation is stale.
+generated:
+	go run ./cmd/fielddocs -check internal/query
 
 # Allow only the standard library, bikegeo packages, and the TOML decoder.
 boundary:
@@ -81,7 +90,7 @@ md-links:
 
 # `deadcode` is deliberately not part of `check`: run `make deadcode` by
 # hand, periodically. Its findings don't block a commit.
-check: fmt lint boundary unsafe-entry md-links test
+check: fmt lint boundary unsafe-entry generated md-links test
 
 # Rewrite the Rust v2 spike's sources in place with rustfmt.
 v2-fmt:

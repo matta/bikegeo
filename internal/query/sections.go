@@ -27,19 +27,24 @@ type ComparisonBuild struct {
 // fitted to. A comparison needs both, so neither may be absent; a query whose
 // targets are optional holds each as a document.Optional[TargetPoint].
 type ComparisonTarget struct {
-	BRP  TargetPoint `json:"brp"`
+	// BRP is the saddle's BRP target.
+	BRP TargetPoint `json:"brp"`
+	// Grip is the HandGrip target.
 	Grip TargetPoint `json:"grip"`
 }
 
 // TargetPoint is a dynamic-state position in millimeters from BB, +X forward
 // and +Y up.
 type TargetPoint struct {
+	// XMm is the distance forward of BB, negative behind it.
 	XMm float64 `json:"x_mm"`
+	// YMm is the height above BB.
 	YMm float64 `json:"y_mm"`
 }
 
 // Settings change how every build is fitted. Every one is required.
 type Settings struct {
+	// GripOval is the HandGrip oval every build is fitted with.
 	GripOval GripOvalSetting `json:"grip_oval"`
 	// SagPct is the seated sag percentage of each suspension fork the query
 	// evaluates, keyed by fork ID. Rigid forks take none.
@@ -49,8 +54,12 @@ type Settings struct {
 // GripOvalSetting is the HandGrip oval: its semi-axes and the heading of its
 // major axis in the dynamic world, in degrees.
 type GripOvalSetting struct {
-	SemiMinorMm         float64  `json:"semi_minor_mm"`
-	SemiMajorMm         float64  `json:"semi_major_mm"`
+	// SemiMinorMm is the oval's semi-minor axis length.
+	SemiMinorMm float64 `json:"semi_minor_mm"`
+	// SemiMajorMm is the oval's semi-major axis length.
+	SemiMajorMm float64 `json:"semi_major_mm"`
+	// MajorAxisHeadingDeg is the heading of the oval's major axis in the
+	// dynamic world, counter-clockwise from +X (forward).
 	MajorAxisHeadingDeg pose.Deg `json:"major_axis_heading_deg"`
 }
 

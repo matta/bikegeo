@@ -17,9 +17,13 @@ import (
 // Compare is a /compare query: it ranks every size and compatible fork of
 // every catalog frame against one fit target with one seatpost.
 type Compare struct {
-	Build    ComparisonBuild  `json:"build"`
-	Target   ComparisonTarget `json:"target"`
-	Settings Settings         `json:"settings"`
+	// Build holds the part choices every ranked frame shares.
+	Build ComparisonBuild `json:"build"`
+	// Target holds the BRP and HandGrip targets every build is fitted to.
+	Target ComparisonTarget `json:"target"`
+	// Settings change how every build is fitted. The sag of every
+	// suspension fork in the catalog is required.
+	Settings Settings `json:"settings"`
 	// Limit caps the ranked rows. RowsPerFrame defaults to 1 and Rows to 0,
 	// which keeps every row.
 	Limit Limit `json:"limit"`

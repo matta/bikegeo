@@ -28,6 +28,19 @@ func StartBike() Bike { return startBike() }
 // StartCompare returns the starting /compare query.
 func StartCompare() Compare { return startCompare() }
 
+// StartCoverage returns the starting coverage query. Coverage has no starting
+// file of its own: it is the starting compare query, whose build, target,
+// settings and limit coverage shares, with every coverage-only field unset.
+func StartCoverage() Coverage {
+	compare := StartCompare()
+	return Coverage{
+		Build:    compare.Build,
+		Target:   compare.Target,
+		Settings: compare.Settings,
+		Limit:    compare.Limit,
+	}
+}
+
 // BikeEntryURL is the /bike URL web entry links open: the starting bike query.
 func BikeEntryURL() string { return "/bike?" + document.Flatten(StartBike()).Encode() }
 
