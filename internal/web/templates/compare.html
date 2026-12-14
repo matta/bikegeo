@@ -791,6 +791,10 @@
                 <label for="ctrl-grip-oval-heading">Grip Oval Heading (°)</label>
                 <input id="ctrl-grip-oval-heading" name="{{.Form.GripOvalHeading.Name}}" type="number" step="any" value="{{.Form.GripOvalHeading.Value}}" required{{if .Form.GripOvalHeading.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
+              <div class="field">
+                <label for="ctrl-saddle-top-pitch">Saddle-Top Pitch (°, nose up)</label>
+                <input id="ctrl-saddle-top-pitch" name="{{.Form.SaddleTopPitch.Name}}" type="number" step="0.5" value="{{.Form.SaddleTopPitch.Value}}" required{{if .Form.SaddleTopPitch.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+              </div>
             </div>
           </fieldset>
 

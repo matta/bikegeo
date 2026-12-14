@@ -49,7 +49,6 @@ stem = "generic-60--6"
 seatpost = "redshift_shockstop_pro"
 # post_insert_mm = 0
 # rail_offset_mm = 0
-# rail_pitch_deg = 0
 
 [target]
 hands = "coupled"
@@ -63,6 +62,7 @@ x_mm = 453.8
 y_mm = 743
 
 [settings]
+saddle_top_pitch_deg = 0
 fork_options = "selected"
 
 [settings.grip_oval]

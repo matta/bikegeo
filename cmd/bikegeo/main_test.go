@@ -288,6 +288,9 @@ hands = "coupled"
 brp = { x_mm = -216.2, y_mm = 714.0 }
 grip = { x_mm = 472.7, y_mm = 689.1 }
 
+[settings]
+saddle_top_pitch_deg = 0
+
 [settings.grip_oval]
 semi_minor_mm = 10
 semi_major_mm = 20
@@ -322,6 +325,7 @@ func TestRunCompareReadsFileAndStdin(t *testing.T) {
 		"settings.grip_oval.semi_minor_mm":          {"10"},
 		"settings.grip_oval.semi_major_mm":          {"20"},
 		"settings.grip_oval.major_axis_heading_deg": {"60"},
+		"settings.saddle_top_pitch_deg":             {"0"},
 	})
 
 	run := func(name string, args []string, stdin io.Reader) string {
@@ -599,7 +603,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	best := selectedEval.Builds.Builds[0]
 	st := best.Placement().Settings
 	for key, v := range map[string]float64{
-		"build.post_insert_mm": st.PostInsertMm, "build.rail_offset_mm": st.RailOffsetMm, "build.rail_pitch_deg": float64(st.RailPitchDeg),
+		"build.post_insert_mm": st.PostInsertMm, "build.rail_offset_mm": st.RailOffsetMm,
 		"build.spacers_mm": st.SpacersMm,
 	} {
 		winQ.Set(key, query.FormatFloat(v))
@@ -763,10 +767,9 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	}
 	krampusTop := krampusEval.Builds.Builds[0]
 	krampusWin := krampusTop.Placement().Settings
-	krampusFittedRear := fmt.Sprintf("build.post_insert_mm=%s&build.rail_offset_mm=%s&build.rail_pitch_deg=%s",
+	krampusFittedRear := fmt.Sprintf("build.post_insert_mm=%s&build.rail_offset_mm=%s",
 		query.FormatFloat(krampusWin.PostInsertMm),
 		query.FormatFloat(krampusWin.RailOffsetMm),
-		query.FormatFloat(float64(krampusWin.RailPitchDeg)),
 	)
 	krampusFittedFront := fmt.Sprintf("build.stem=%s&build.spacers_mm=%s",
 		krampusTop.StemID(),
@@ -785,10 +788,9 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		t.Fatalf("Evaluate(fenrirSeed): %v", err)
 	}
 	fenrirStop := fenrirEval.SaddleFit.Placement().Settings
-	fenrirFittedRear := fmt.Sprintf("build.post_insert_mm=%s&build.rail_offset_mm=%s&build.rail_pitch_deg=%s",
+	fenrirFittedRear := fmt.Sprintf("build.post_insert_mm=%s&build.rail_offset_mm=%s",
 		query.FormatFloat(fenrirStop.PostInsertMm),
 		query.FormatFloat(fenrirStop.RailOffsetMm),
-		query.FormatFloat(float64(fenrirStop.RailPitchDeg)),
 	)
 
 	// 1. bikegeo bike across all target combinations and statuses using explicit
@@ -1035,8 +1037,8 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	}
 }
 
-func TestRunBikeManualRailPitchJSON(t *testing.T) {
-	code, stdout, stderr := runCLI("bike", "build.rail_pitch_deg=0&build.rail_offset_mm=4&target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed&settings.fork_options=all")
+func TestRunBikeSaddleTopPitchSetsEveryBuildRailPitchJSON(t *testing.T) {
+	code, stdout, stderr := runCLI("bike", "settings.saddle_top_pitch_deg=-5&build.rail_offset_mm=4&target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed&settings.fork_options=all")
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
 	}
@@ -1051,12 +1053,12 @@ func TestRunBikeManualRailPitchJSON(t *testing.T) {
 		t.Fatal("missing candidate builds")
 	}
 	for _, row := range r.Builds.Builds {
-		assertNear(t, "ranked rail pitch", float64(row.Placement.Settings.RailPitchDeg), 5, 1e-9)
+		assertNear(t, "ranked rail pitch", float64(row.Placement.Settings.RailPitchDeg), 0, 1e-9)
 		assertNear(t, "ranked rail offset", row.Placement.Settings.RailOffsetMm, 4, 1e-9)
 		assertNear(t, "ranked insertion", row.Placement.Settings.PostInsertMm, r.Placement.Settings.PostInsertMm, 1e-9)
 	}
 
-	code, stdout, stderr = runCLI("bike", "build.rail_pitch_deg=0&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
+	code, stdout, stderr = runCLI("bike", "settings.saddle_top_pitch_deg=-5&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	if code != 0 || stderr != "" {
 		t.Fatalf("no grip target: exit %d, stderr %q; want 0, empty", code, stderr)
 	}
@@ -1065,7 +1067,7 @@ func TestRunBikeManualRailPitchJSON(t *testing.T) {
 	if rWithBrp.SaddleFit == nil {
 		t.Fatal("missing saddle fit when BRP target is active")
 	}
-	assertNear(t, "fitted rail pitch", float64(rWithBrp.SaddleFit.Placement.Settings.RailPitchDeg), 5, 1e-9)
+	assertNear(t, "fitted rail pitch", float64(rWithBrp.SaddleFit.Placement.Settings.RailPitchDeg), 0, 1e-9)
 }
 
 func TestRunBikeHelpAndErrors(t *testing.T) {

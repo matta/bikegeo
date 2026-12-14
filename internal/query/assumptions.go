@@ -11,9 +11,7 @@ import (
 func (b ResolvedBike) placementAssumptions() []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(b.Post.ID)
 	inputs = append(inputs, catalog.StemAssumptions(b.StemID())...)
-	if b.levelRail {
-		inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
-	}
+	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
 	if b.IsBasisFork() {
 		inputs = append(inputs, b.Frame.BasisAssumptions()...)
 	} else if b.typicalCup {

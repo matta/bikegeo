@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/measurements"
@@ -53,7 +54,7 @@ func (f fenrirRear) place(post string, insertionMm, railOffsetMm float64) (stati
 	f.t.Helper()
 	bike := mustParseBike(f.t, fenrirAsSurveyed+"&build.seatpost="+post+
 		"&build.post_insert_mm="+query.FormatFloat(insertionMm)+"&build.rail_offset_mm="+query.FormatFloat(railOffsetMm)+
-		"&build.rail_pitch_deg="+query.FormatFloat(float64(f.dynamicPitch)))
+		"&settings.saddle_top_pitch_deg="+query.FormatFloat(float64(f.dynamicPitch-catalog.DefaultSaddle().Part.LevelRailPitchDeg())))
 	build, err := bike.Assemble()
 	if err != nil {
 		f.t.Fatalf("%s at insertion %v mm, rail offset %v mm: %v", post, insertionMm, railOffsetMm, err)

@@ -302,7 +302,7 @@ func TestBikeEvaluate(t *testing.T) {
 	// Redshift post at 175 mm insertion, centered 5° rail, and explicit
 	// targets. Only a physics or catalog data change moves these.
 	golden := eval("frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.fork_a2c_mm=495" +
-		"&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=175&build.rail_offset_mm=0&build.rail_pitch_deg=5" +
+		"&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=175&build.rail_offset_mm=0&settings.saddle_top_pitch_deg=0" +
 		"&target.brp.x_mm=-216.3&target.brp.y_mm=722.4&target.grip.x_mm=453.8&target.grip.y_mm=743")
 	fs := golden.Placement.Frameset
 	assertNear(t, "reach", fs.LeveledReachMm(), 421.587331, 1e-5)
@@ -450,7 +450,7 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 		typical, level, basis bool
 	}{
 		{name: "unset adjustments", typical: true, level: true},
-		{name: "entered same numbers", raw: "&build.lower_cup_mm=12&build.rail_pitch_deg=5"},
+		{name: "entered same numbers", raw: "&build.lower_cup_mm=12", level: true},
 		{name: "chart basis", raw: "&build.fork=basis", level: true, basis: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {

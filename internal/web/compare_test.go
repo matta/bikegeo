@@ -578,7 +578,6 @@ func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 			for inputSelector, wantVal := range map[string]float64{
 				`input[name="build.post_insert_mm"]`: inspectPlacement.Settings.PostInsertMm,
 				`input[name="build.rail_offset_mm"]`: inspectPlacement.Settings.RailOffsetMm,
-				`input[name="build.rail_pitch_deg"]`: float64(inspectPlacement.Settings.RailPitchDeg),
 				`input[name="build.spacers_mm"]`:     inspectPlacement.Settings.SpacersMm,
 			} {
 				// A field the link leaves unset shows its resolved value as
@@ -761,7 +760,7 @@ func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 	// Place the saddle at its rearward rail stop (-10 mm on setback_0) and set the
 	// BRP target 0.03 mm further rearward at the exact same height, a turn
 	// of about 0.0023° about BB.
-	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.seatpost=setback_0&build.post_insert_mm=180&build.rail_offset_mm=-10&build.rail_pitch_deg=5"))
+	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.seatpost=setback_0&build.post_insert_mm=180&build.rail_offset_mm=-10&settings.saddle_top_pitch_deg=0"))
 	stopBrp := atStop.Saddle.BRP.Origin()
 	targetQuery := fmt.Sprintf("build.seatpost=setback_0&target.brp.x_mm=%.6f&target.brp.y_mm=%.6f", stopBrp.X()-0.03, stopBrp.Y())
 

@@ -299,7 +299,7 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 	keys := []string{
 		"build.fork", "build.seatpost", "build.spacers_mm", "build.stem", "frame",
 		"settings.fork_options", "settings.grip_oval.major_axis_heading_deg", "settings.grip_oval.semi_major_mm",
-		"settings.grip_oval.semi_minor_mm", "size", "target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm", "target.hands",
+		"settings.grip_oval.semi_minor_mm", "settings.saddle_top_pitch_deg", "size", "target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm", "target.hands",
 	}
 	for _, build := range result.Builds {
 		values, err := url.ParseQuery(build.BikeQuery)

@@ -435,7 +435,7 @@ func TestBikeWorkbenchForkSwitchAndBasisFork(t *testing.T) {
 func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 	query := "/bike?build.fork=sid_d1_100&build.fork_a2c_mm=515&build.lower_cup_mm=10&settings.sag_pct.sid_d1_100=20" +
 		"&build.spacers_mm=25&build.stem=generic-80-%2B7" +
-		"&build.seatpost=setback_25&build.post_insert_mm=150&build.rail_offset_mm=-10&build.rail_pitch_deg=-2"
+		"&build.seatpost=setback_25&build.post_insert_mm=150&build.rail_offset_mm=-10&settings.saddle_top_pitch_deg=-7"
 	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(query), nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
@@ -483,13 +483,13 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 	}
 
 	for name, want := range map[string]string{
-		"build.fork_a2c_mm":           "515",
-		"build.lower_cup_mm":          "10",
-		"settings.sag_pct.sid_d1_100": "20",
-		"build.spacers_mm":            "25",
-		"build.post_insert_mm":        "150",
-		"build.rail_offset_mm":        "-10",
-		"build.rail_pitch_deg":        "-2",
+		"build.fork_a2c_mm":             "515",
+		"build.lower_cup_mm":            "10",
+		"settings.sag_pct.sid_d1_100":   "20",
+		"build.spacers_mm":              "25",
+		"build.post_insert_mm":          "150",
+		"build.rail_offset_mm":          "-10",
+		"settings.saddle_top_pitch_deg": "-7",
 	} {
 		got, _ := doc.Find(fmt.Sprintf(`input[name="%s"]`, name)).Attr("value")
 		if got != want {
@@ -565,7 +565,7 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 		{"/bike?build.post_insert_mm=99.5", "build.post_insert_mm", "99.5", ""},
 		{"/bike?build.seatpost=unknown", "build.seatpost", "", `unknown seatpost "unknown"`},
 		{"/bike?build.rail_offset_mm=NaN", "build.rail_offset_mm", "NaN", ""},
-		{"/bike?build.rail_pitch_deg=Inf", "build.rail_pitch_deg", "Inf", ""},
+		{"/bike?settings.saddle_top_pitch_deg=Inf", "settings.saddle_top_pitch_deg", "Inf", ""},
 		{"/bike?build.fork=lithic_carbon_mountain-495x44&build.lower_cup_mm=0", "build.lower_cup_mm", "0", ""},
 	}
 
@@ -626,8 +626,8 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 // Each optional field's reset link is the page's URL without that field, and
 // a field the URL leaves unset has no reset link.
 func TestBikeWorkbenchResetLinksDropTheirField(t *testing.T) {
-	paths := []string{"build.fork_a2c_mm", "build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm", "build.rail_pitch_deg"}
-	path := withStart("/bike?build.fork_a2c_mm=500&build.lower_cup_mm=13&build.post_insert_mm=170&build.rail_offset_mm=2&build.rail_pitch_deg=4&view.diagram=seat")
+	paths := []string{"build.fork_a2c_mm", "build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm"}
+	path := withStart("/bike?build.fork_a2c_mm=500&build.lower_cup_mm=13&build.post_insert_mm=170&build.rail_offset_mm=2&view.diagram=seat")
 	u, err := url.Parse(path)
 	if err != nil {
 		t.Fatal(err)
@@ -679,7 +679,7 @@ func TestBikeWorkbenchAcceptsSeatpostInsertionLimits(t *testing.T) {
 }
 
 func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
-	const raw = "build.fork=fox34_120-534x44&build.lower_cup_mm=12&settings.sag_pct.fox34_120-534x44=20&build.seatpost=setback_15&build.post_insert_mm=160&build.rail_offset_mm=8&build.rail_pitch_deg=-1.5&build.spacers_mm=15&build.stem=generic-70-%2B6"
+	const raw = "build.fork=fox34_120-534x44&build.lower_cup_mm=12&settings.sag_pct.fox34_120-534x44=20&build.seatpost=setback_15&build.post_insert_mm=160&build.rail_offset_mm=8&settings.saddle_top_pitch_deg=-6.5&build.spacers_mm=15&build.stem=generic-70-%2B6"
 	q, err := url.ParseQuery(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -732,7 +732,7 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 		Spacers:         formField{Name: "build.spacers_mm", Value: "15"},
 		PostInsert:      formField{Name: "build.post_insert_mm", Value: "160", ResetURL: reset("build.post_insert_mm")},
 		RailOffset:      formField{Name: "build.rail_offset_mm", Value: "8", ResetURL: reset("build.rail_offset_mm")},
-		RailPitch:       formField{Name: "build.rail_pitch_deg", Value: "-1.5", ResetURL: reset("build.rail_pitch_deg")},
+		SaddleTopPitch:  formField{Name: "settings.saddle_top_pitch_deg", Value: "-6.5"},
 		BrpX:            formField{Name: "target.brp.x_mm", Value: "-216.3"},
 		BrpY:            formField{Name: "target.brp.y_mm", Value: "722.4"},
 		GripX:           formField{Name: "target.grip.x_mm", Value: "453.8"},
@@ -926,7 +926,7 @@ func TestBikeWorkbenchFormRoundTripPreservesEveryBuild(t *testing.T) {
 	// 3. Fully customized build (targets off: ranking is covered by its own tests).
 	customURL := "/bike?build.fork=fox34_120-534x44&build.fork_a2c_mm=534&build.lower_cup_mm=12&settings.sag_pct.fox34_120-534x44=20" +
 		"&build.spacers_mm=25&build.stem=generic-80-%2B7" +
-		"&build.seatpost=setback_25&build.post_insert_mm=150&build.rail_offset_mm=10&build.rail_pitch_deg=-2&settings.fork_options=all&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands="
+		"&build.seatpost=setback_25&build.post_insert_mm=150&build.rail_offset_mm=10&settings.saddle_top_pitch_deg=-7&settings.fork_options=all&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands="
 	customDoc := loadBikeDoc(t, customURL)
 	assertUnchangedSubmitIdempotent(t, "custom build", customDoc)
 
@@ -1004,7 +1004,7 @@ func TestBikeWorkbenchEveryEnabledControlIsLive(t *testing.T) {
 		{field: "build.post_insert_mm", val: "150"},
 		{field: "build.seatpost", val: "setback_25", isSelect: true},
 		{field: "build.rail_offset_mm", val: "6"},
-		{field: "build.rail_pitch_deg", val: "-4"},
+		{field: "settings.saddle_top_pitch_deg", val: "-4"},
 	}
 	for _, m := range mutations {
 		t.Run("basis/"+m.field, func(t *testing.T) {
@@ -1339,7 +1339,7 @@ func TestBikeWorkbenchActiveViewLinkCarriesEnteredQuery(t *testing.T) {
 			if u.Path != "/bike" {
 				t.Errorf("active view href path = %q, want /bike", u.Path)
 			}
-			for _, path := range []string{"build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm", "build.rail_pitch_deg"} {
+			for _, path := range []string{"build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm"} {
 				if u.Query().Has(path) {
 					t.Errorf("active view href %q carries the unset %s", href, path)
 				}
@@ -2070,13 +2070,10 @@ func TestBikeWorkbenchGripOnlyShowsCurrentGripMiss(t *testing.T) {
 		t.Errorf("apply-fitting present without a BRP target: %d", n)
 	}
 
-	// Non-level rail pitch with BRP off still shows the automatic level rail pitch note without #apply-fitting.
-	pitched := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed&build.rail_pitch_deg=0&target.grip.x_mm=481&target.grip.y_mm=726")
-	if got := metricText(pitched, "fit-rail-pitch"); got != "5°" {
-		t.Errorf("fit-rail-pitch with brp=off = %q, want 5°", got)
-	}
+	// A tilted saddle top with BRP off still shows no #apply-fitting.
+	pitched := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed&settings.saddle_top_pitch_deg=-5&target.grip.x_mm=481&target.grip.y_mm=726")
 	if n := pitched.Find("a#apply-fitting").Length(); n != 0 {
-		t.Errorf("apply-fitting present with brp=off&build.rail_pitch_deg=0: %d", n)
+		t.Errorf("apply-fitting present with brp=off&settings.saddle_top_pitch_deg=-5: %d", n)
 	}
 }
 
@@ -2405,7 +2402,7 @@ func TestBikeWorkbenchRejectsUnknownAndRetiredKeys(t *testing.T) {
 }
 
 func TestBikeWorkbenchSaddleFitKeepsSelectedPost(t *testing.T) {
-	const base = "frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.rail_pitch_deg=5&target.grip.x_mm=&target.grip.y_mm=&target.hands="
+	const base = "frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&settings.saddle_top_pitch_deg=0&target.grip.x_mm=&target.grip.y_mm=&target.hands="
 	for _, tc := range []struct {
 		name, post, brp, wantOutcome string
 	}{
@@ -2803,10 +2800,10 @@ func railCenterOf(t *testing.T, doc *goquery.Document) svgPoint {
 // the raised BRP and SitBones, frames every landmark and outline for level and
 // pitched rails, and uses the same coordinates as the whole-bike view.
 func TestBikeWorkbenchSeatViewShowsRaisedSaddleAboveRails(t *testing.T) {
-	for _, pitch := range []string{"0", "10", "-10"} {
-		t.Run("build.rail_pitch_deg="+pitch, func(t *testing.T) {
-			seat := loadBikeDoc(t, "/bike?view.diagram=seat&build.rail_pitch_deg="+pitch)
-			whole := loadBikeDoc(t, "/bike?view.diagram=bike&build.rail_pitch_deg="+pitch)
+	for _, pitch := range []string{"-5", "5", "-15"} {
+		t.Run("settings.saddle_top_pitch_deg="+pitch, func(t *testing.T) {
+			seat := loadBikeDoc(t, "/bike?view.diagram=seat&settings.saddle_top_pitch_deg="+pitch)
+			whole := loadBikeDoc(t, "/bike?view.diagram=bike&settings.saddle_top_pitch_deg="+pitch)
 			box := parseViewBoxAttr(t, seat)
 
 			names := []string{"RailPivot", "RailCenter", "BRP", "SitBones"}
@@ -2840,7 +2837,7 @@ func TestBikeWorkbenchSeatViewShowsRaisedSaddleAboveRails(t *testing.T) {
 			sit := landmarkCentre(t, seat, "SitBones")
 			assertWebNear(t, "RailCenter to SitBones", math.Hypot(sit.X-rail.X, sit.Y-rail.Y), math.Hypot(-47, 50), 0.02)
 
-			if pitch == "0" {
+			if pitch == "-5" {
 				// Level rails: the whole saddle profile is drawn above (smaller SVG Y than) the rail.
 				if brp.Y >= rail.Y || sit.Y >= rail.Y {
 					t.Errorf("profile (BRP y %v, SitBones y %v) is not above the rail (y %v)", brp.Y, sit.Y, rail.Y)
@@ -3129,7 +3126,7 @@ func TestBikeMultiFrameSelectAndSwitching(t *testing.T) {
 		}
 		// The frame's own cup is a placeholder, not a value in the URL.
 		canonical := workbenchCanonicalQuery(t, next)
-		for _, path := range []string{"build.fork_a2c_mm", "build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm", "build.rail_pitch_deg"} {
+		for _, path := range []string{"build.fork_a2c_mm", "build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm"} {
 			if canonical.Has(path) {
 				t.Errorf("URL after the frame switch carries the resolved %s", path)
 			}
@@ -3227,30 +3224,32 @@ func TestBikeLeveledReadouts(t *testing.T) {
 	}
 }
 
-func TestBikeWorkbenchSubmittedAndFittedRailPitch(t *testing.T) {
+func TestBikeWorkbenchSaddleTopPitchSetsSubmittedAndFittedRailPitch(t *testing.T) {
 	defaultDoc := loadBikeDoc(t, "/bike")
+	levelRailPitch := float64(catalog.DefaultSaddle().Part.LevelRailPitchDeg())
 	for _, tc := range []struct {
-		query, submitted string
+		query     string
+		saddleTop float64
 	}{
-		{"build.rail_pitch_deg=0", "0"},
-		{"build.rail_pitch_deg=-4&settings.fork_options=all", "-4"},
+		{"settings.saddle_top_pitch_deg=2", 2},
+		{"settings.saddle_top_pitch_deg=-4&settings.fork_options=all", -4},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			doc := loadBikeDoc(t, "/bike?"+tc.query)
-			got, _ := doc.Find("#ctrl-rail-pitch").Attr("value")
+			got, _ := doc.Find("#ctrl-saddle-top-pitch").Attr("value")
 			pitch, err := strconv.ParseFloat(got, 64)
-			if err != nil || query.FormatFloat(pitch) != tc.submitted {
-				t.Errorf("submitted rail pitch = %q, want %s°", got, tc.submitted)
+			if err != nil || pitch != tc.saddleTop {
+				t.Errorf("saddle-top pitch field = %q, want %v", got, tc.saddleTop)
 			}
-			if got := metricText(doc, "fit-rail-pitch"); got != "5°" {
-				t.Errorf("automatic rail pitch = %q, want 5°", got)
+			if got := mustBike(t, tc.query).Params.RailPitchDeg; float64(got) != levelRailPitch+tc.saddleTop {
+				t.Errorf("submitted rail pitch = %v, want %v", got, levelRailPitch+tc.saddleTop)
 			}
 			if got := metricText(doc, "fit-brp-miss"); got == "" || got == metricText(defaultDoc, "fit-brp-miss") {
-				t.Errorf("current BRP miss %q ignored manual pitch", got)
+				t.Errorf("current BRP miss %q ignored the saddle-top pitch", got)
 			}
 			for _, selector := range []string{"#apply-fitting", firstBuildApply} {
-				if got := mustBike(t, hrefQuery(t, doc, selector).Encode()).Params.RailPitchDeg; got != 5 {
-					t.Errorf("%s rail pitch = %v, want 5°", selector, got)
+				if got := mustBike(t, hrefQuery(t, doc, selector).Encode()).Params.RailPitchDeg; float64(got) != levelRailPitch+tc.saddleTop {
+					t.Errorf("%s rail pitch = %v, want %v", selector, got, levelRailPitch+tc.saddleTop)
 				}
 			}
 		})
@@ -3273,7 +3272,6 @@ func TestBikeApplyingTopBuild(t *testing.T) {
 	for inputSelector, wantVal := range map[string]float64{
 		`input[name="build.post_insert_mm"]`: wantSettings.PostInsertMm,
 		`input[name="build.rail_offset_mm"]`: wantSettings.RailOffsetMm,
-		`input[name="build.rail_pitch_deg"]`: float64(wantSettings.RailPitchDeg),
 		`input[name="build.spacers_mm"]`:     wantSettings.SpacersMm,
 	} {
 		// A setting equal to its unset value stays unset, shown as the
@@ -3931,13 +3929,13 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 	physCupMm := seedBasis.Frame.InstalledDims(seedBasis.Size).DefaultLowerCup.StackMm
 	nearBasisA2cMm := seedBasis.Frame.BasisFork.BasisA2cMm() + seedBasis.Frame.BasisLowerCup.StackMm - physCupMm - 0.01
 	seed := mustBike(t, fmt.Sprintf(
-		"frame=salsa-cutthroat&size=60cm&build.fork=firestarter_deluxe_483&build.fork_a2c_mm=%s&build.lower_cup_mm=%s&build.rail_offset_mm=-0.01&build.rail_pitch_deg=-0.01",
+		"frame=salsa-cutthroat&size=60cm&build.fork=firestarter_deluxe_483&build.fork_a2c_mm=%s&build.lower_cup_mm=%s&build.rail_offset_mm=-0.01&settings.saddle_top_pitch_deg=-5.01",
 		formatFormFloat(nearBasisA2cMm),
 		formatFormFloat(physCupMm),
 	))
 	seedPlaced := mustPlace(t, seed)
 	nearPlacedBikePath := fmt.Sprintf(
-		"/bike?frame=salsa-cutthroat&size=60cm&build.fork=firestarter_deluxe_483&build.fork_a2c_mm=%s&build.lower_cup_mm=%s&build.rail_offset_mm=-0.01&build.rail_pitch_deg=-0.01&target.brp.x_mm=%s&target.brp.y_mm=%s&target.grip.x_mm=%s&target.grip.y_mm=%s",
+		"/bike?frame=salsa-cutthroat&size=60cm&build.fork=firestarter_deluxe_483&build.fork_a2c_mm=%s&build.lower_cup_mm=%s&build.rail_offset_mm=-0.01&settings.saddle_top_pitch_deg=-5.01&target.brp.x_mm=%s&target.brp.y_mm=%s&target.grip.x_mm=%s&target.grip.y_mm=%s",
 		formatFormFloat(nearBasisA2cMm),
 		formatFormFloat(physCupMm),
 		formatFormFloat(seedPlaced.Saddle.BRP.Origin().X()-0.01),
@@ -3967,7 +3965,7 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 
 	handler := newHandler(trimmedFrames(t, comparePageFrames...))
 	for _, path := range []string{
-		"/bike?build.fork=basis&build.rail_offset_mm=-0.01&build.rail_pitch_deg=-0.01&target.grip.x_mm=-0.01&target.grip.y_mm=700&target.brp.x_mm=-0.01&target.brp.y_mm=722.4",
+		"/bike?build.fork=basis&build.rail_offset_mm=-0.01&settings.saddle_top_pitch_deg=-5.01&target.grip.x_mm=-0.01&target.grip.y_mm=700&target.brp.x_mm=-0.01&target.brp.y_mm=722.4",
 		nearPlacedBikePath,
 	} {
 		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(path), nil)
@@ -4004,13 +4002,15 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 }
 
 func TestBikeReportsAssumptionsForChartComparisonAndFittedSaddle(t *testing.T) {
-	doc := loadBikeDoc(t, "/bike?frame=seven-expedition-926d&size=S%2058cm&build.rail_pitch_deg=0&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
+	doc := loadBikeDoc(t, "/bike?frame=seven-expedition-926d&size=S%2058cm&settings.saddle_top_pitch_deg=-5&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	basis := doc.Find(`[data-notes-drawer] [data-assumed-input="basis_fork.a2c_mm"]`)
 	if basis.Length() != 1 || !strings.Contains(basis.Text(), "Chart basis for ΔPitch") {
 		t.Errorf("pitch comparison basis assumption = %q", basis.Text())
 	}
-	if got := doc.Find(`.subpanel [data-assumed-input="level_rail_pitch_deg"]`).Length(); got != 1 {
-		t.Errorf("fitted saddle leveling assumptions = %d, want 1", got)
+	// The saddle's level rail pitch sets the submitted and fitted rail pitch alike,
+	// so the notes list it once.
+	if got := doc.Find(`[data-notes-drawer] [data-assumed-input="level_rail_pitch_deg"]`).Length(); got != 1 {
+		t.Errorf("saddle level rail pitch assumptions = %d, want 1", got)
 	}
 }
 

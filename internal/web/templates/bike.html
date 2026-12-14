@@ -1062,9 +1062,8 @@
               </div>
               <div class="field-grid-2">
                 <div class="field">
-                  <label for="ctrl-rail-pitch">Submitted Rail Pitch (°)</label>
-                  <input id="ctrl-rail-pitch" type="number" name="{{.Form.RailPitch.Name}}" step="0.5" value="{{.Form.RailPitch.Value}}" placeholder="{{.Form.RailPitch.Placeholder}}"{{if .Form.RailPitch.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
-                  {{with .Form.RailPitch.ResetURL}}<a class="field-reset" href="{{.}}" data-reset="build.rail_pitch_deg">Reset</a>{{end}}
+                  <label for="ctrl-saddle-top-pitch">Saddle-Top Pitch (°, nose up)</label>
+                  <input id="ctrl-saddle-top-pitch" type="number" name="{{.Form.SaddleTopPitch.Name}}" step="0.5" value="{{.Form.SaddleTopPitch.Value}}" required{{if .Form.SaddleTopPitch.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
                 {{if .HasRearBounds}}
                 <div class="field">
@@ -1416,10 +1415,9 @@
             {{end}}
           </div>
 
-          {{if or .ApplyURL .FittedRailPitch}}
+          {{if .ApplyURL}}
           <div class="fitting-actions">
-            {{if .ApplyURL}}<a id="apply-fitting" class="btn-secondary" href="{{.ApplyURL}}" data-preset="apply-fitting">Apply fitted saddle</a>{{end}}
-            {{if .FittedRailPitch}}<span class="field-note">Automatic fits level the saddle at <span data-metric="fit-rail-pitch">{{.FittedRailPitch}}°</span> rail pitch.</span>{{end}}
+            <a id="apply-fitting" class="btn-secondary" href="{{.ApplyURL}}" data-preset="apply-fitting">Apply fitted saddle</a>
           </div>
           {{end}}
         </section>

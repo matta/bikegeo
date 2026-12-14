@@ -73,6 +73,9 @@ seatpost = "..."
   x_mm = -216
   y_mm = 700
 
+  [settings]
+  saddle_top_pitch_deg = 0
+
   [settings.grip_oval]
   semi_minor_mm = 10
   semi_major_mm = 20

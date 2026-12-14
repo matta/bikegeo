@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
@@ -683,7 +684,6 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 		"build.seatpost":       {"redshift_shockstop_pro"},
 		"build.post_insert_mm": {FormatFloat(fitSettings.PostInsertMm)},
 		"build.rail_offset_mm": {FormatFloat(fitSettings.RailOffsetMm)},
-		"build.rail_pitch_deg": {FormatFloat(float64(fitSettings.RailPitchDeg))},
 		"target.brp.x_mm":      {"-260"},
 		"target.brp.y_mm":      {"714"},
 		"target.grip.x_mm":     {"453.8"},
@@ -703,18 +703,19 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 		t.Fatalf("fitted rear_limit RearLimitedBy() = (%v, %v), want non-empty", lim, ok)
 	}
 
-	// A submitted rail_pitch parallel to the seat tube axis (where Assemble
-	// succeeds) must NOT crash Bike.Evaluate when a BRP target is active.
+	// A submitted rail pitch parallel to the seat tube axis (where Assemble
+	// succeeds) must return an error, not crash Bike.Evaluate, when a BRP
+	// target is active.
 	seatHeadingDeg := resUnfitted.Placement.Frameset.SeatAxis.HeadingDeg()
 	qParallel, err := resolveTestBike((url.Values{
-		"frame":                {"otso-fenrir-stainless"},
-		"size":                 {"L"},
-		"build.fork":           {"sid_d1_110"},
-		"build.seatpost":       {"redshift_shockstop_pro"},
-		"build.rail_pitch_deg": {FormatFloat(float64(seatHeadingDeg))},
-		"target.brp.x_mm":      {"-216.2"},
-		"target.brp.y_mm":      {"714.0"},
-		"target.grip.x_mm":     {""}, "target.grip.y_mm": {""},
+		"frame":                         {"otso-fenrir-stainless"},
+		"size":                          {"L"},
+		"build.fork":                    {"sid_d1_110"},
+		"build.seatpost":                {"redshift_shockstop_pro"},
+		"settings.saddle_top_pitch_deg": {FormatFloat(float64(seatHeadingDeg - catalog.DefaultSaddle().Part.LevelRailPitchDeg()))},
+		"target.brp.x_mm":               {"-216.2"},
+		"target.brp.y_mm":               {"714.0"},
+		"target.grip.x_mm":              {""}, "target.grip.y_mm": {""},
 		"target.hands": {""},
 	}))
 	if err != nil {
@@ -723,15 +724,10 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	if _, err := qParallel.Assemble(); err != nil {
 		t.Fatalf("Assemble parallel rail_pitch: %v", err)
 	}
-	resParallel, err := qParallel.Evaluate(1)
-	if err != nil {
-		t.Fatalf("Evaluate parallel rail_pitch: %v", err)
-	}
-	if resParallel.Fit == nil || resParallel.Fit.Status() != fit.SubmittedSaddleOffTarget {
-		t.Fatalf("parallel rail_pitch Fit = %+v, want saddle_off_target", resParallel.Fit)
-	}
-	if _, ok := resParallel.Fit.GripTarget(); ok {
-		t.Error("grip=off: GripTarget() ok = true, want false")
+	// Fitted rails take the submitted pitch, so a pitch the fit cannot solve is
+	// an error rather than a silent leveling.
+	if _, err := qParallel.Evaluate(1); err == nil || !strings.Contains(err.Error(), "parallel to the seat axis") {
+		t.Fatalf("Evaluate parallel rail pitch error = %v, want one naming the seat axis", err)
 	}
 
 	// Zero-value BikeFit fails MarshalJSON.

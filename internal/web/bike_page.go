@@ -239,7 +239,7 @@ type bikeFormValues struct {
 	Spacers         formField
 	PostInsert      formField
 	RailOffset      formField
-	RailPitch       formField
+	SaddleTopPitch  formField
 	BrpX            formField
 	BrpY            formField
 	GripX           formField
@@ -273,7 +273,7 @@ func bikeForm(q url.Values, page BikePage, resolved query.ResolvedBike, rejected
 		Spacers:         field("build.spacers_mm", false),
 		PostInsert:      field("build.post_insert_mm", true),
 		RailOffset:      field("build.rail_offset_mm", true),
-		RailPitch:       field("build.rail_pitch_deg", true),
+		SaddleTopPitch:  field("settings.saddle_top_pitch_deg", false),
 		BrpX:            field("target.brp.x_mm", false),
 		BrpY:            field("target.brp.y_mm", false),
 		GripX:           field("target.grip.x_mm", false),
@@ -554,10 +554,6 @@ func slidingDropoutsNote(b query.ResolvedBike, forkOK bool) string {
 func buildFittingView(page BikePage, parsed query.ResolvedBike, res query.BikeResult) (*bikeFittingView, error) {
 	bike := res.Placement
 	fv := &bikeFittingView{}
-	levelPitch := catalog.DefaultSaddle().Part.LevelRailPitchDeg()
-	if levelPitch != bike.Settings.RailPitchDeg {
-		fv.FittedRailPitch = query.FormatFloat(float64(levelPitch))
-	}
 	if res.Fit != nil {
 		statusClass, statusLabel := submittedFitStatusPresentation(res.Fit.Status())
 		gripR, hasGrip := res.Fit.GripR()

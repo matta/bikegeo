@@ -43,6 +43,7 @@ type compareFormValues struct {
 	GripOvalMinor   formField
 	GripOvalMajor   formField
 	GripOvalHeading formField
+	SaddleTopPitch  formField
 	RowsPerFrame    formField
 	Rows            formField
 	// StartBrp and StartGrip are the starting query's targets, as (x, y).
@@ -73,6 +74,7 @@ func compareForm(values url.Values, rejected document.Errors) compareFormValues 
 		GripOvalMinor:   fields.field("settings.grip_oval.semi_minor_mm"),
 		GripOvalMajor:   fields.field("settings.grip_oval.semi_major_mm"),
 		GripOvalHeading: fields.field("settings.grip_oval.major_axis_heading_deg"),
+		SaddleTopPitch:  fields.field("settings.saddle_top_pitch_deg"),
 		RowsPerFrame:    fields.field("limit.rows_per_frame"),
 		Rows:            fields.field("limit.rows"),
 		StartBrp:        fmt.Sprintf("(%s, %s)", query.FormatFloat(start.BRP.XMm), query.FormatFloat(start.BRP.YMm)),

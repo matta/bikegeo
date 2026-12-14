@@ -310,6 +310,7 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 	if err != nil {
 		return ResolvedCoverage{}, err
 	}
+	pitchOK := resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
 	scenarios := resolveCoverageScenarios(c.Scenarios, &errs)
 	anchor, anchorOK := resolveCoverageAnchor(c.Anchor, frames, &errs)
 	_, anchored := c.Anchor.Get()
@@ -338,6 +339,9 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 		return ResolvedCoverage{}, fmt.Errorf("reference fit neighborhood: %w", err)
 	}
 	hardware, _ := defaultCompareHardware(post)
+	if pitchOK {
+		hardware.DynamicRailPitch = railPitchFor(hardware.Saddle, c.Settings.SaddleTopPitchDeg)
+	}
 	resolved := ResolvedCoverage{
 		Query:     c,
 		Post:      post,
@@ -512,7 +516,7 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 			Grip:  document.Some(c.Query.Target.Grip),
 			Hands: document.Some(HandsCoupled),
 		},
-		Settings: BikeSettings{GripOval: c.Query.Settings.GripOval, ForkOptions: ForkOptionsSelected},
+		Settings: BikeSettings{SaddleTopPitchDeg: c.Query.Settings.SaddleTopPitchDeg, GripOval: c.Query.Settings.GripOval, ForkOptions: ForkOptionsSelected},
 	}
 
 	build := func(row compare.CoverageRow) CoverageBuild {

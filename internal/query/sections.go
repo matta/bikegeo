@@ -8,12 +8,14 @@ package query
 import (
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -66,6 +68,9 @@ type TargetPoint struct {
 
 // Settings change how every build is fitted. Every one is required.
 type Settings struct {
+	// SaddleTopPitchDeg is the saddle's top surface pitch in degrees from
+	// horizontal, positive nose-up.
+	SaddleTopPitchDeg pose.Deg `json:"saddle_top_pitch_deg"`
 	// GripOval is the HandGrip oval every build is fitted with.
 	GripOval GripOvalSetting `json:"grip_oval"`
 	// SagPct is the seated sag percentage of each suspension fork the query
@@ -102,6 +107,7 @@ const (
 	// is not about one of its coordinates.
 	brpTargetSectionPath  = "target.brp"
 	brpTargetHeightPath   = "target.brp.y_mm"
+	saddleTopPitchPath    = "settings.saddle_top_pitch_deg"
 	gripOvalMinorPath     = "settings.grip_oval.semi_minor_mm"
 	gripOvalMajorPath     = "settings.grip_oval.semi_major_mm"
 	gripOvalHeadingPath   = "settings.grip_oval.major_axis_heading_deg"
@@ -204,6 +210,23 @@ func (s GripOvalSetting) resolve(errs *document.Errors) (fit.GripOval, error) {
 	}
 	*errs = append(*errs, &document.FieldError{Path: field.path, Raw: FormatFloat(field.raw), Err: err})
 	return fit.GripOval{}, nil
+}
+
+// resolveSaddleTopPitch appends the error for a saddle-top pitch that is not
+// finite and reports whether it is usable.
+func resolveSaddleTopPitch(pitch pose.Deg, errs *document.Errors) bool {
+	if math.IsNaN(float64(pitch)) || math.IsInf(float64(pitch), 0) {
+		*errs = append(*errs, fieldError(saddleTopPitchPath, FormatFloat(float64(pitch)), "saddle-top pitch must be finite, got %v°", pitch))
+		return false
+	}
+	return true
+}
+
+// railPitchFor returns the rail pitch that puts the saddle's top surface at
+// saddleTopPitch, positive nose-up. Both are counter-clockwise angles from
+// forward, so the saddle's level rail pitch adds directly.
+func railPitchFor(saddle parts.Saddle, saddleTopPitch pose.Deg) pose.Deg {
+	return saddle.LevelRailPitchDeg() + saddleTopPitch
 }
 
 // rejectRigidOrOutOfRangeSag appends the error for a sag that names a rigid

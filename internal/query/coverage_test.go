@@ -590,6 +590,7 @@ func TestResolveCoverageRequiresSeatpost(t *testing.T) {
 	for _, path := range []string{
 		"build.seatpost", "target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm",
 		"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg",
+		"settings.saddle_top_pitch_deg",
 	} {
 		assertFieldError(t, err, path, "required")
 	}

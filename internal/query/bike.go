@@ -76,9 +76,6 @@ type BikeSetup struct {
 	// RailOffsetMm is the saddle's rail offset in the clamp, positive forward.
 	// Unset, it is 0.
 	RailOffsetMm document.Optional[float64] `json:"rail_offset_mm"`
-	// RailPitchDeg is the saddle rails' heading in the dynamic world. Unset,
-	// the saddle is level. Automatic fits ignore it and level the saddle.
-	RailPitchDeg document.Optional[pose.Deg] `json:"rail_pitch_deg"`
 }
 
 // BikeTarget holds the fit targets. An unset target is not fitted.
@@ -96,6 +93,9 @@ type BikeTarget struct {
 
 // BikeSettings change how the build is evaluated. Every one is required.
 type BikeSettings struct {
+	// SaddleTopPitchDeg is the saddle's top surface pitch in degrees from
+	// horizontal, positive nose-up.
+	SaddleTopPitchDeg pose.Deg `json:"saddle_top_pitch_deg"`
 	// GripOval is the HandGrip oval the build is fitted with.
 	GripOval GripOvalSetting `json:"grip_oval"`
 	// SagPct is the seated sag percentage of each suspension fork, keyed by
@@ -139,9 +139,9 @@ type BikeParams struct {
 	StemAngleDeg pose.Deg
 	PostInsertMm float64
 	RailOffsetMm float64
-	// RailPitchDeg is the submitted build's saddle rail heading in
-	// DynamicWorld. The submitted build is placed at it; automatic fits ignore
-	// it and level the saddle.
+	// RailPitchDeg is the saddle rails' heading in DynamicWorld, for the
+	// submitted build and every fitted one: the saddle-top pitch setting plus
+	// the saddle's level rail pitch.
 	RailPitchDeg  pose.Deg
 	WheelRadiusMm float64
 }
@@ -172,8 +172,6 @@ type ResolvedBike struct {
 	// typicalCup reports that the lower cup stack is unset, so it is the one
 	// the fork installs with.
 	typicalCup bool
-	// levelRail reports that the rail pitch is unset, so the saddle is level.
-	levelRail bool
 }
 
 // BikeBuild pairs a ranked fit.Build with the build's catalog fork ID.
@@ -218,7 +216,6 @@ const (
 	stemPath         = "build.stem"
 	postInsertPath   = "build.post_insert_mm"
 	railOffsetPath   = "build.rail_offset_mm"
-	railPitchPath    = "build.rail_pitch_deg"
 	brpTargetPath    = "target.brp.x_mm"
 	gripTargetPath   = "target.grip.x_mm"
 	forkOptionsPath  = "settings.fork_options"
@@ -327,12 +324,8 @@ func (b Bike) Resolve() (ResolvedBike, error) {
 		r.Completed.Build.RailOffsetMm = document.Some(railOffset)
 	}
 	r.Params.RailOffsetMm = railOffset
-	levelPitch := catalog.DefaultSaddle().Part.LevelRailPitchDeg()
-	r.Params.RailPitchDeg, set = b.Build.RailPitchDeg.Get()
-	if !set {
-		r.levelRail = true
-		r.Params.RailPitchDeg = levelPitch
-		r.Completed.Build.RailPitchDeg = document.Some(levelPitch)
+	if resolveSaddleTopPitch(b.Settings.SaddleTopPitchDeg, &errs) {
+		r.Params.RailPitchDeg = railPitchFor(catalog.DefaultSaddle().Part, b.Settings.SaddleTopPitchDeg)
 	}
 	return r, errs.Err()
 }
@@ -465,7 +458,6 @@ func withSettings(q Bike, s assembly.FittedSettings) (Bike, error) {
 	q.Build.LowerCupMm = document.Optional[float64]{}
 	q.Build.PostInsertMm = document.Optional[float64]{}
 	q.Build.RailOffsetMm = document.Optional[float64]{}
-	q.Build.RailPitchDeg = document.Optional[pose.Deg]{}
 	unset, err := q.Resolve()
 	if err != nil {
 		return Bike{}, err
@@ -475,7 +467,6 @@ func withSettings(q Bike, s assembly.FittedSettings) (Bike, error) {
 	q.Build.LowerCupMm = unlessEqual(s.LowerCupMm, p.LowerCupMm)
 	q.Build.PostInsertMm = unlessEqual(s.PostInsertMm, p.PostInsertMm)
 	q.Build.RailOffsetMm = unlessEqual(s.RailOffsetMm, p.RailOffsetMm)
-	q.Build.RailPitchDeg = unlessEqual(s.RailPitchDeg, p.RailPitchDeg)
 	return q, nil
 }
 
@@ -670,7 +661,7 @@ func (b ResolvedBike) attribute(err error) error {
 		bounds.InputSeatpostInsertion: postInsertPath,
 		bounds.InputSeatpostSetback:   bikeSeatpostPath,
 		bounds.InputSaddleRailOffset:  railOffsetPath,
-		bounds.InputSaddleRailPitch:   railPitchPath,
+		bounds.InputSaddleRailPitch:   saddleTopPitchPath,
 	}
 	path, ok := paths[inputErr.Field]
 	if !ok {
@@ -701,7 +692,7 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 	target := b.FitTarget()
 	saddle := build.Saddle()
 	oval := b.GripOval
-	rearDoF, err := assembly.OpenRearCockpit(build.SeatedFrameset().Frameset(), b.Post.Part, saddle, saddle.LevelRailPitchDeg())
+	rearDoF, err := assembly.OpenRearCockpit(build.SeatedFrameset().Frameset(), b.Post.Part, saddle, b.Params.RailPitchDeg)
 	if err != nil {
 		return BikeResult{}, err
 	}
@@ -719,9 +710,6 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 		}
 		res.SaddleFit = newSaddleFit(solved, fittedBuild.Place(bounds.Dynamic))
 		res.SaddleFit.assumptions = b.placementAssumptions()
-		if !b.levelRail {
-			res.SaddleFit.assumptions = append(res.SaddleFit.assumptions, catalog.SaddlePitchAssumptions()...)
-		}
 	}
 
 	submittedFit, err := fit.EvaluateSubmitted(build, target, oval, fittedRear)
@@ -828,7 +816,7 @@ func (b ResolvedBike) fitAcrossForks(
 		if err != nil {
 			return fit.Ranking{}, err
 		}
-		rearDoF, err := assembly.OpenRearCockpit(fs, b.Post.Part, saddle, saddle.LevelRailPitchDeg())
+		rearDoF, err := assembly.OpenRearCockpit(fs, b.Post.Part, saddle, b.Params.RailPitchDeg)
 		if err != nil {
 			return fit.Ranking{}, err
 		}
