@@ -376,6 +376,7 @@ func TestRunQueryCommandsReportErrors(t *testing.T) {
 		{"bike missing file", []string{"bike", "no-such-query.toml"}, "no-such-query.toml"},
 		{"bike decode rejection", []string{"bike", "fram=surly-krampus"}, "fram: unknown key"},
 		{"bike resolve rejection", []string{"bike", "frame=nope"}, "frame: "},
+		{"bike evaluate rejection", []string{"bike", "build.post_insert_mm=290.5"}, "build.post_insert_mm: "},
 		{"compare too many args", []string{"compare", "a=1", "b=2"}, compareCommand.usageLine()},
 		{"compare bad URL escape", []string{"compare", "frame=%zz"}, "invalid query"},
 		{"compare semicolon query", []string{"compare", "frame=surly-krampus;size=XL"}, "invalid query"},
@@ -388,6 +389,7 @@ func TestRunQueryCommandsReportErrors(t *testing.T) {
 		{"coverage missing file", []string{"coverage", "no-such-query.toml"}, "no-such-query.toml"},
 		{"coverage decode rejection", []string{"coverage", "top=1"}, "top: unknown key"},
 		{"coverage resolve rejection", []string{"coverage", "filter.fork=unknown"}, "filter.fork"},
+		{"coverage evaluate rejection", []string{"coverage", "target.brp.x_mm=-200&target.brp.y_mm=700&target.grip.x_mm=-200&target.grip.y_mm=700"}, "BRP to HandGrip distance"},
 	}
 	for _, tc := range cases {
 		code, stdout, stderr := runCLI(tc.args...)

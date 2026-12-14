@@ -547,8 +547,8 @@ func TestBikeFormHasEveryQueryField(t *testing.T) {
 }
 
 func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
-	// One rejection found while decoding the query and one found while
-	// resolving the bike; the rules themselves are tested in internal/query
+	// One rejection found while decoding the query and one found when the
+	// bike is evaluated; the rules themselves are tested in internal/query
 	// and internal/document.
 	cases := []struct {
 		query        string
