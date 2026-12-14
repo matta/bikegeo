@@ -497,12 +497,6 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 		{"limit.rows=-1", func(q *query.Coverage) { q.Limit.Rows = document.Some(-1) }, "limit.rows"},
 		{"limit.rows_per_frame=-1", func(q *query.Coverage) { q.Limit.RowsPerFrame = document.Some(-1) }, "limit.rows_per_frame"},
 		{"target.brp.y_mm=0", func(q *query.Coverage) { q.Target.BRP.YMm = 0 }, "target.brp.y_mm"},
-		{"anchor.frame", onlyAnchor(anchor.frame, "", ""), "anchor.size"},
-		{"anchor.size", onlyAnchor("", anchor.size, ""), "anchor.frame"},
-		{"anchor.fork", onlyAnchor("", "", anchor.fork), "anchor.frame"},
-		{"anchor.size&anchor.fork", onlyAnchor("", anchor.size, anchor.fork), "anchor.frame"},
-		{"anchor.frame&anchor.fork", onlyAnchor(anchor.frame, "", anchor.fork), "anchor.size"},
-		{"anchor.frame&anchor.size", onlyAnchor(anchor.frame, anchor.size, ""), "anchor.fork"},
 		{"anchor.frame=unknown", onlyAnchor("unknown", anchor.size, anchor.fork), "anchor.frame"},
 		{"anchor.size=unknown", onlyAnchor(anchor.frame, "unknown", anchor.fork), "anchor.size"},
 		{"anchor.fork=otherFrameFork", onlyAnchor(anchor.frame, anchor.size, anchor.otherFrameFork), "anchor.fork"},
@@ -513,6 +507,22 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			assertFieldError(t, coverageError(coverageWith(test.edit)), test.path, "")
+		})
+	}
+	// A partial anchor is half-filled input, so it stays text: the decoder
+	// must reject it as missing a required field before any catalog lookup.
+	frameKey, sizeKey, forkKey := "anchor.frame="+anchor.frame, "anchor.size="+anchor.size, "anchor.fork="+anchor.fork
+	for _, test := range []struct{ raw, path string }{
+		{frameKey, "anchor.size"},
+		{sizeKey, "anchor.frame"},
+		{forkKey, "anchor.frame"},
+		{sizeKey + "&" + forkKey, "anchor.frame"},
+		{frameKey + "&" + forkKey, "anchor.size"},
+		{frameKey + "&" + sizeKey, "anchor.fork"},
+	} {
+		t.Run(test.raw, func(t *testing.T) {
+			_, err := resolveCoverageQuery(t, test.raw)
+			assertFieldError(t, err, test.path, "required")
 		})
 	}
 	// The rest are text: repeated keys, malformed values, and keys coverage lacks.
