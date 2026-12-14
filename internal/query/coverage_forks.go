@@ -4,18 +4,21 @@
 package query
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/parts"
 )
 
-func parseCoverageForkFilter(values []string) (func(compare.Fork) bool, error) {
+// resolveCoverageForkFilter turns the filter values into a match, or nil to
+// keep every fork. A value that names no fork class, travel, or ID is
+// reported against the filter's path.
+func resolveCoverageForkFilter(values []string, errs *document.Errors) func(compare.Fork) bool {
 	if len(values) == 0 {
-		return nil, nil
+		return nil
 	}
 	variantsByID := make(map[string][]string)
 	travelByValue := make(map[string]parts.ForkTravel)
@@ -52,16 +55,16 @@ func parseCoverageForkFilter(values []string) (func(compare.Fork) bool, error) {
 					variants[id] = true
 				}
 			} else {
-				return nil, &InputError{Field: "fork", Err: fmt.Errorf("invalid fork filter %q; use all, rigid, suspension, a catalog suspension travel in mm, a fork model ID or a variant ID", value)}
+				*errs = append(*errs, fieldError(coverageForkPath, value, "invalid fork filter %q; use all, rigid, suspension, a catalog suspension travel in mm, a fork model ID or a variant ID", value))
 			}
 		}
 	}
 	if all {
-		return nil, nil
+		return nil
 	}
 	return func(fork compare.Fork) bool {
 		return (rigid && fork.Travel == parts.TravelRigid) ||
 			(suspension && fork.Travel.IsSuspension()) ||
 			travels[fork.Travel] || variants[fork.ID]
-	}, nil
+	}
 }

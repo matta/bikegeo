@@ -5,61 +5,68 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"net/url"
-	"strings"
+	"io"
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/query"
 )
 
-const coverageUsage = `Usage: bikegeo coverage [query]
+const coverageUsage = `Usage: bikegeo coverage [query | file | -]
 
 Counts passing fits around the nominal target for each catalog frame, size,
-and compatible fork. Prints indented JSON. The query is URL-encoded and may
-start with "?".
+and compatible fork. Prints indented JSON. The query is a TOML file, "-" to
+read TOML from stdin, or a URL-encoded dotted query (any argument containing
+"="; a leading "?" is ignored).
 
-Query keys (each key has one role):
+Fields (dotted query keys; TOML tables nest the same paths; each has one role):
   Filter (Different filter keys combine with AND; repeats of one key with OR):
-    fork                    all (default), rigid, suspension, suspension travel in mm,
+    filter.fork             all (default), rigid, suspension, suspension travel in mm,
                             catalog model ID, or variant ID. Repeat to keep any match.
   Setting (changes how every build is fitted):
-    post                    seatpost ID
-    brp_x, brp_y, brp       BRP coordinates (a pair overrides brp=off)
-    grip_x, grip_y, grip    HandGrip coordinates (a pair overrides grip=off)
-    grip_oval_minor, grip_oval_major, grip_oval_heading
+    build.seatpost          required: seatpost ID
+    target.brp.x_mm, target.brp.y_mm
+                            required: BRP target
+    target.grip.x_mm, target.grip.y_mm
+                            required: HandGrip target
+    settings.grip_oval.semi_minor_mm, settings.grip_oval.semi_major_mm,
+    settings.grip_oval.major_axis_heading_deg
                             required: the HandGrip oval's semi-axes in mm and
                             its major axis's heading in degrees
-    sag                     <fork id>:<seated sag percent>, repeated: required
-                            for each suspension fork the filter keeps and for
-                            the anchor's; any other fork is an error
+    settings.sag_pct.<fork id>
+                            required for each suspension fork the filter keeps and
+                            for the anchor's: its seated sag percent; any other
+                            fork is an error
     scenarios               nominal (default) or uncertainty: also cover every
                             build at the target shifted within the recorded
                             measurement uncertainty
   Reference (adds figures without adding, removing or reordering builds):
-    anchor_frame            reference frame ID (supply all three anchor keys together)
-    anchor_size             size on the reference frame
-    anchor_fork             fork_id from a coverage build on the reference frame
-    mark_brp_angle_delta    landmark in degrees at the target's BRP height.
+    anchor.frame            reference frame ID (supply all three anchor fields together)
+    anchor.size             size on the reference frame
+    anchor.fork             fork_id from a coverage build on the reference frame
+    landmarks.brp_angle_delta_deg
+                            landmark in degrees at the target's BRP height.
                             Repeat with distinct finite values. Positive moves
                             BRP counter-clockwise, rearward and lower.
-  Order (sorts the builds before the caps apply):
+  Order (sorts the builds before the limit applies):
     order                   coverage (default): most fits (fit_count) first,
                             with frontier builds before the rest
                             anchor_overlap: most fits shared with the anchor
                             (overlap.shared) first; needs an anchor
   Limit (cuts the ordered list):
-    top_per_frame, top      caps per frame and overall (both default to 0, keep all)
+    limit.rows_per_frame, limit.rows
+                            caps per frame and overall (both default to 0, keep all)
 
-Both targets are required and default to the Fenrir fit. Coordinates use mm
-from BB (+X forward, +Y up). Each suspension fork sits at its sag setting.
+Targets use mm from BB (+X forward, +Y up). Each suspension fork sits at its
+sag setting.
 
 scenarios=uncertainty covers 49 targets: the given one, then single coordinate
 shifts and box corners at 1 and 2 standard deviations of the uncertainty
 recorded for the Fenrir fit measurement, whatever target the query gives. They
 model how far off the measured position may be, not where the rider might move
-the saddle; brp_reach and mark_brp_angle_delta answer that. No key changes the
+the saddle; brp_reach and landmarks answer that. No field changes the
 box. It is much slower than a nominal query; a fork filter narrows it.
 
 Output:
@@ -103,7 +110,7 @@ Ordering and anchor rules:
   Under order=coverage, frontier builds come first, then the rest, each by most
   fits at the given target, and the caps never cut the frontier. At that target
   alone the frontier is all builds tied for the most fits, so
-  top=1 can return multiple builds. With scenarios=uncertainty, top=1 returns
+  limit.rows=1 can return multiple builds. With scenarios=uncertainty, limit.rows=1 returns
   exactly the frontier.
   Under order=anchor_overlap, builds sharing equally many fits sort most fits
   first, and the caps apply uniformly in that order. Shared plus anchor-only
@@ -113,38 +120,59 @@ Ordering and anchor rules:
   It appears in builds only when the filter selects it (and the caps keep it),
   as an ordinary row with anchor_only 0 taking a cap slot by its position.
 
-Examples (SAGS is every suspension fork's sag, set in the shell as below):
-  SAGS='sag=sid_d1_100:15&sag=sid_d1_110:15&sag=sid_d1_120:20&sag=fox34_sl_120:20&sag=pike_120:20&sag=fox34_120-534x44:20&sag=fox34_120-534x51:20&sag=fox36_sl_120:20&sag=fox34_sl_130:25&sag=fox34_130-544x44:25&sag=fox34_130-544x51:25&sag=fox36_sl_130:25'
-  bikegeo coverage "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
-  bikegeo coverage "top=10&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
-  bikegeo coverage "mark_brp_angle_delta=-0.5&mark_brp_angle_delta=1&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
-  bikegeo coverage 'fork=rigid&fork=110&sag=sid_d1_110:15&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo coverage 'scenarios=uncertainty&fork=rigid&top=1&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo coverage "anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100&order=anchor_overlap&top=10&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
+Example file:
+  [build]
+  seatpost = "redshift_shockstop_pro"
+
+  [target.brp]
+  x_mm = -216.3
+  y_mm = 722.4
+
+  [target.grip]
+  x_mm = 453.8
+  y_mm = 743
+
+  [settings.grip_oval]
+  semi_minor_mm = 10
+  semi_major_mm = 20
+  major_axis_heading_deg = 60
+
+  [settings.sag_pct]
+  sid_d1_100 = 15
+  # ... one per suspension fork the filter keeps
+
+  [filter]
+  fork = ["rigid", "110"]
+
+  [landmarks]
+  brp_angle_delta_deg = [-0.5, 1]
+
+  [limit]
+  rows = 10
 `
 
-func runCoverage(compareFrames func() []compare.Frame, args []string, stdout, stderr *cliout.Writer) int {
+func runCoverage(compareFrames func() []compare.Frame, args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
 		stdout.Print(coverageUsage)
 		return 0
 	}
 	if len(args) > 1 {
-		stderr.Println("Usage: bikegeo coverage [query]")
+		stderr.Println("Usage: bikegeo coverage [query | file | -]")
 		return 2
 	}
-	raw := ""
+	arg := ""
 	if len(args) == 1 {
-		raw = strings.TrimPrefix(args[0], "?")
+		arg = args[0]
 	}
-	values, err := url.ParseQuery(raw)
-	if err != nil {
-		stderr.Printf("Error: invalid query: %v\n", err)
-		return 2
-	}
-	parsed, err := query.ParseCoverage(values)
+	tree, err := readDocument(arg, stdin)
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
-		if _, ok := errors.AsType[*query.InputError](err); ok {
+		return 2
+	}
+	parsed, err := query.ResolveCoverage(tree)
+	if err != nil {
+		stderr.Printf("Error: %v\n", err)
+		if _, ok := errors.AsType[document.Errors](err); ok {
 			return 2
 		}
 		return 1

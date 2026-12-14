@@ -4,11 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"maps"
 	"math"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,13 +26,13 @@ import (
 )
 
 const (
-	coverageFit         = "post=setback_25&brp_x=-219.000123&brp_y=713.1&grip_x=481&grip_y=726"
+	coverageFit         = "build.seatpost=setback_25&target.brp.x_mm=-219.000123&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"
 	coverageRigidFork   = "lithic_carbon_mountain-495x44"
 	coverageSuspension  = "sid_d1_100"
-	coverageAnchorFit   = "post=setback_25&brp_x=-218&brp_y=730&grip_x=435&grip_y=750"
-	coverageAnchorFrame = "anchor_frame=otso-fenrir-stainless"
-	coverageAnchorSize  = "anchor_size=L"
-	coverageAnchorFork  = "anchor_fork=" + coverageSuspension
+	coverageAnchorFit   = "build.seatpost=setback_25&target.brp.x_mm=-218&target.brp.y_mm=730&target.grip.x_mm=435&target.grip.y_mm=750"
+	coverageAnchorFrame = "anchor.frame=otso-fenrir-stainless"
+	coverageAnchorSize  = "anchor.size=L"
+	coverageAnchorFork  = "anchor.fork=" + coverageSuspension
 	coverageAnchor      = coverageAnchorFrame + "&" + coverageAnchorSize + "&" + coverageAnchorFork
 	coverageFenrirSID   = "sid_d1_110"
 	coverageLithicFront = "lithic_carbon_mountain-498x51.5"
@@ -52,6 +57,21 @@ func coverageFenrirFrames(forkIDs ...string) []compare.Frame {
 		}
 	}
 	panic("catalog has no otso-fenrir-stainless")
+}
+
+// resolveCoverage resolves the coverage entry query with each dotted key in raw
+// replacing the entry's values.
+func resolveCoverage(t *testing.T, raw string) query.ResolvedCoverage {
+	t.Helper()
+	overrides, err := url.ParseQuery(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := querytest.ResolveCoverage(overrides)
+	if err != nil {
+		t.Fatalf("coverage %q: %v", raw, err)
+	}
+	return parsed
 }
 
 func coverageJSON(t *testing.T, raw string, frames func() []compare.Frame) []byte {
@@ -152,7 +172,7 @@ func TestRunCoverageBRPLandmarksAreReferences(t *testing.T) {
 		t.Run(order, func(t *testing.T) {
 			raw := coverageAnchorFit + "&" + coverageAnchor + "&order=" + order
 			plain := runCoverageJSON(t, raw)
-			marked := runCoverageJSON(t, raw+"&mark_brp_angle_delta=0.7&mark_brp_angle_delta=-2&mark_brp_angle_delta=0")
+			marked := runCoverageJSON(t, raw+"&landmarks.brp_angle_delta_deg=0.7&landmarks.brp_angle_delta_deg=-2&landmarks.brp_angle_delta_deg=0")
 			if plain.Anchor == nil || marked.Anchor == nil {
 				t.Fatal("fixture needs an anchor")
 			}
@@ -242,15 +262,8 @@ func TestRunCoverageAnchorReportsReferenceBuild(t *testing.T) {
 }
 
 func TestRunCoverageKeepsCoreRowsInOrder(t *testing.T) {
-	const raw = coverageFit + "&top=2&top_per_frame=2&" + ovalQuery
-	values, err := url.ParseQuery(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := query.ParseCoverage(querytest.WithEntrySettings(values, querytest.Coverage))
-	if err != nil {
-		t.Fatal(err)
-	}
+	const raw = coverageFit + "&limit.rows=2&limit.rows_per_frame=2"
+	parsed := resolveCoverage(t, raw)
 	parsed.Request.Frames = coverageFrames()
 	want, err := compare.CompareCoverage(parsed.Request)
 	if err != nil {
@@ -315,7 +328,7 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 func TestRunCoverageGeometryMatchesBike(t *testing.T) {
 	forkIDs := []string{"fox34_120-534x44", coverageFenrirSID, coverageSuspension, coverageRigidFork, coverageLithicFront}
 	frames := func() []compare.Frame { return coverageFenrirFrames(forkIDs...) }
-	result := runCoverageWithFrames(t, coverageFit+"&"+coverageAnchorFrame+"&"+coverageAnchorSize+"&anchor_fork="+coverageFenrirSID, frames)
+	result := runCoverageWithFrames(t, coverageFit+"&"+coverageAnchorFrame+"&"+coverageAnchorSize+"&anchor.fork="+coverageFenrirSID, frames)
 	if result.Anchor == nil {
 		t.Fatal("coverage returned no anchor")
 	}
@@ -452,7 +465,7 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 		return frames
 	}
 	var stdout, stderr bytes.Buffer
-	if code := runWith(frames, withOvalArgs([]string{"coverage", coverageFit + "&fork=rigid"}), nil, &stdout, &stderr); code != 0 {
+	if code := runWith(frames, withOvalArgs([]string{"coverage", coverageFit + "&filter.fork=rigid"}), nil, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
 	}
 	var result coverageWireResult
@@ -482,7 +495,7 @@ func buildKeys(builds []coverageWireBuild) []string {
 // TestRunCoverageAnchorNeverChangesSelectedBuilds checks that under the
 // default coverage order an anchor neither selects, caps nor reorders builds.
 func TestRunCoverageAnchorNeverChangesSelectedBuilds(t *testing.T) {
-	for _, extra := range []string{"", "&fork=rigid", "&top=1", "&top_per_frame=1"} {
+	for _, extra := range []string{"", "&filter.fork=rigid", "&limit.rows=1", "&limit.rows_per_frame=1"} {
 		t.Run("query="+extra, func(t *testing.T) {
 			unanchored := runCoverageJSON(t, coverageAnchorFit+extra)
 			anchored := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+extra)
@@ -508,7 +521,7 @@ func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
 		}
 	}
 
-	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&fork=rigid")
+	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&filter.fork=rigid")
 	if !reflect.DeepEqual(result.Anchor, unfiltered.Anchor) {
 		t.Fatalf("anchor = %+v, want unfiltered anchor %+v", result.Anchor, unfiltered.Anchor)
 	}
@@ -529,7 +542,7 @@ func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
 }
 
 func TestRunCoverageForkFilterSelectsAnchor(t *testing.T) {
-	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&fork=100")
+	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&filter.fork=100")
 	if result.Anchor == nil || result.Anchor.FrameID != "otso-fenrir-stainless" || result.Anchor.Size != "L" || result.Anchor.ForkID != coverageSuspension {
 		t.Fatalf("anchor = %+v, want full SID reference build", result.Anchor)
 	}
@@ -550,7 +563,7 @@ func TestRunCoverageForkFilterSelectsAnchor(t *testing.T) {
 func TestRunCoverageAnchorCapsAreUniform(t *testing.T) {
 	// Anchor on size M with the rigid fork, which does not place first under
 	// coverageFit, so top=1 drops it from builds while keeping it in anchor.
-	const anchor = coverageAnchorFrame + "&anchor_size=M&anchor_fork=" + coverageRigidFork
+	const anchor = coverageAnchorFrame + "&anchor.size=M&anchor.fork=" + coverageRigidFork
 	unbounded := runCoverageJSON(t, coverageFit+"&"+anchor)
 	if unbounded.Anchor == nil || unbounded.Anchor.Size != "M" || unbounded.Anchor.ForkID != coverageRigidFork {
 		t.Fatalf("unbounded anchor = %+v, want Fenrir M rigid", unbounded.Anchor)
@@ -560,15 +573,15 @@ func TestRunCoverageAnchorCapsAreUniform(t *testing.T) {
 	}
 	first := unbounded.Builds[0]
 	if first.FrameID == unbounded.Anchor.FrameID && first.Size == unbounded.Anchor.Size && first.ForkID == unbounded.Anchor.ForkID {
-		t.Fatalf("fixture puts anchor first (%+v); need an anchor outside top=1", first)
+		t.Fatalf("fixture puts anchor first (%+v); need an anchor outside limit.rows=1", first)
 	}
 
-	capped := runCoverageJSON(t, coverageFit+"&"+anchor+"&top=1")
+	capped := runCoverageJSON(t, coverageFit+"&"+anchor+"&limit.rows=1")
 	if len(capped.Builds) != 1 {
-		t.Fatalf("anchored top=1 returned %d builds, want 1", len(capped.Builds))
+		t.Fatalf("anchored limit.rows=1 returned %d builds, want 1", len(capped.Builds))
 	}
 	if capped.Builds[0].FrameID == capped.Anchor.FrameID && capped.Builds[0].Size == capped.Anchor.Size && capped.Builds[0].ForkID == capped.Anchor.ForkID {
-		t.Errorf("anchored top=1 kept the out-of-cap anchor in builds: %+v", capped.Builds[0])
+		t.Errorf("anchored limit.rows=1 kept the out-of-cap anchor in builds: %+v", capped.Builds[0])
 	}
 	if !reflect.DeepEqual(capped.Anchor, unbounded.Anchor) {
 		t.Errorf("capped anchor = %+v, want %+v", capped.Anchor, unbounded.Anchor)
@@ -577,7 +590,7 @@ func TestRunCoverageAnchorCapsAreUniform(t *testing.T) {
 
 func TestRunCoverageForkFilterCanMatchNoBuilds(t *testing.T) {
 	// The fixture offers the Lithic rigid fork and a SID, no Fox 34 variants.
-	const filter = "&fork=fox34_120-534x51"
+	const filter = "&filter.fork=fox34_120-534x51"
 	result := runCoverageJSON(t, coverageFit+filter)
 	if result.RowCount != 0 || result.Builds == nil || len(result.Builds) != 0 || result.Anchor != nil {
 		t.Fatalf("result = %+v, want zero rows, an empty builds array and no anchor", result)
@@ -595,22 +608,22 @@ func TestRunCoverageForkFilterCanMatchNoBuilds(t *testing.T) {
 func TestRunCoverageHelp(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"coverage", "--help"}} {
 		code, stdout, stderr := runCLI(args...)
-		if code != 0 || stderr != "" || !strings.Contains(stdout, "bikegeo coverage [query]") {
+		if code != 0 || stderr != "" || !strings.Contains(stdout, "bikegeo coverage [query | file | -]") {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q; want success with coverage syntax", args, code, stdout, stderr)
 		}
 	}
 	_, stdout, _ := runCLI("coverage", "--help")
-	if !strings.Contains(stdout, "top=1 can return multiple builds") {
+	if !strings.Contains(stdout, "limit.rows=1 can return multiple builds") {
 		t.Error("coverage help omits the exception to the top cap for tied leaders")
 	}
 	for _, text := range []string{
-		"each key has one role",
+		"each has one role",
 		"Different filter keys combine with AND; repeats of one key with OR",
 		"all (default), rigid, suspension, suspension travel in mm",
 		"catalog model ID, or variant ID",
 		"Repeat to keep any match",
 		"anchor                   full build readout",
-		"mark_brp_angle_delta",
+		"landmarks.brp_angle_delta_deg",
 		"target                   brp_height_mm and brp_angle_deg",
 		"builds[].brp_reach",
 		"builds[].landmarks",
@@ -624,7 +637,7 @@ func TestRunCoverageHelp(t *testing.T) {
 		"coverage (default): most fits (fit_count) first",
 		"nominal (default) or uncertainty",
 		"how far off the measured position may be",
-		"No key changes the",
+		"No field changes the",
 		"builds[].min_fit_count, max_fit_count",
 		"builds[].frontier",
 		"on_frontier",
@@ -652,29 +665,31 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"fork=basis"}, "fork"},
-		{[]string{"fork="}, "fork"},
-		{[]string{"fork=unknown"}, "fork"},
-		{[]string{"fork=90"}, "fork"},
-		{[]string{"fork=sid_d1_999_sag15"}, "fork"},
-		{[]string{"top=1&top=2"}, "top"},
-		{[]string{"mark_brp_angle_delta=rearward"}, "mark_brp_angle_delta"},
-		{[]string{"mark_brp_angle_delta=NaN"}, "mark_brp_angle_delta"},
-		{[]string{"mark_brp_angle_delta=2&mark_brp_angle_delta=2.0"}, "mark_brp_angle_delta"},
-		{[]string{"post=nope"}, "nope"},
-		{[]string{"top=-1"}, "top"},
+		{[]string{"filter.fork=basis"}, "filter.fork"},
+		{[]string{"filter.fork=unknown"}, "filter.fork"},
+		{[]string{"filter.fork=90"}, "filter.fork"},
+		{[]string{"filter.fork=sid_d1_999_sag15"}, "filter.fork"},
+		{[]string{"limit.rows=1&limit.rows=2"}, "limit.rows"},
+		{[]string{"limit.rows=-1"}, "limit.rows"},
+		{[]string{"landmarks.brp_angle_delta_deg=rearward"}, "landmarks.brp_angle_delta_deg"},
+		{[]string{"landmarks.brp_angle_delta_deg=NaN"}, "landmarks.brp_angle_delta_deg"},
+		{[]string{"landmarks.brp_angle_delta_deg=2&landmarks.brp_angle_delta_deg=2.0"}, "landmarks.brp_angle_delta_deg"},
+		{[]string{"build.seatpost=nope"}, "build.seatpost"},
 		{[]string{"scenarios=foo"}, "scenarios"},
 		{[]string{"scenarios=nominal&scenarios=uncertainty"}, "scenarios"},
-		{[]string{"brp_x=bad&brp_y=700"}, "brp_x"},
-		{[]string{"post=%zz"}, "invalid query"},
-		{[]string{"brp_x=0&brp_y=0"}, "BB to BRP distance"},
-		{[]string{"brp_x=-200&brp_y=700&grip_x=-200&grip_y=700"}, "BRP to HandGrip distance"},
-		{[]string{"brp_x=1.7e308&brp_y=1.7e308"}, "BB to BRP distance must be finite"},
-		{[]string{"brp_x=-1.7e308&brp_y=700&grip_x=1.7e308&grip_y=700"}, "BRP to HandGrip distance must be finite"},
-		{[]string{"top=1", "top=2"}, "Usage: bikegeo coverage [query]"},
-		{[]string{coverageAnchorFrame}, "anchor_size"},
-		{[]string{"anchor_frame=missing&" + coverageAnchorSize + "&" + coverageAnchorFork}, "anchor_frame"},
-		{[]string{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor_fork=missing"}, "anchor_fork"},
+		{[]string{"target.brp.x_mm=bad&target.brp.y_mm=700"}, "target.brp.x_mm"},
+		{[]string{"build.seatpost=%zz"}, "invalid query"},
+		{[]string{"target.brp.x_mm=0&target.brp.y_mm=0"}, "BB to BRP distance"},
+		{[]string{"target.brp.x_mm=-200&target.brp.y_mm=700&target.grip.x_mm=-200&target.grip.y_mm=700"}, "BRP to HandGrip distance"},
+		{[]string{"target.brp.x_mm=1.7e308&target.brp.y_mm=1.7e308"}, "BB to BRP distance must be finite"},
+		{[]string{"target.brp.x_mm=-1.7e308&target.brp.y_mm=700&target.grip.x_mm=1.7e308&target.grip.y_mm=700"}, "BRP to HandGrip distance must be finite"},
+		{[]string{"limit.rows=1", "limit.rows=2"}, "Usage: bikegeo coverage"},
+		{[]string{"top=1"}, "top"},
+		{[]string{"brp_x=-219"}, "brp_x"},
+		{[]string{"view.mode=bike"}, "view"},
+		{[]string{coverageAnchorFrame}, "anchor.size"},
+		{[]string{"anchor.frame=missing&" + coverageAnchorSize + "&" + coverageAnchorFork}, "anchor.frame"},
+		{[]string{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor.fork=missing"}, "anchor.fork"},
 	} {
 		code, stdout, stderr := runCLI(append([]string{"coverage"}, test.args...)...)
 		if code != 2 || stdout != "" || !strings.Contains(stderr, test.want) {
@@ -685,7 +700,7 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 
 func TestRunCoverageAnchorMissingFromRequestedFrames(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	raw := coverageFit + "&" + coverageAnchorFrame + "&anchor_size=XL&" + coverageAnchorFork
+	raw := coverageFit + "&" + coverageAnchorFrame + "&anchor.size=XL&" + coverageAnchorFork
 	if code := runWith(coverageFrames, withOvalArgs([]string{"coverage", raw}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "names no row") {
 		t.Errorf("missing anchor row: exit %d, stdout %q, stderr %q; want exit 1 with an anchor error", code, stdout.String(), stderr.String())
 	}
@@ -755,8 +770,8 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 	}
 
 	const (
-		reachedQuery  = "post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
-		farHandsQuery = "post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=650.0&grip_y=689.1"
+		reachedQuery  = "build.seatpost=redshift_shockstop_pro&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=472.7&target.grip.y_mm=689.1"
+		farHandsQuery = "build.seatpost=redshift_shockstop_pro&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=650.0&target.grip.y_mm=689.1"
 	)
 
 	type bikeParityOut struct {
@@ -784,14 +799,7 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 
 	seenStatus := make(map[fit.Status]bool)
 	for _, raw := range []string{reachedQuery, farHandsQuery} {
-		values, err := url.ParseQuery(raw + "&" + ovalQuery)
-		if err != nil {
-			t.Fatal(err)
-		}
-		parsed, err := query.ParseCoverage(querytest.WithEntrySettings(values, querytest.Coverage))
-		if err != nil {
-			t.Fatal(err)
-		}
+		parsed := resolveCoverage(t, raw)
 		parsed.Request.Frames = frames()
 		coreResult, err := compare.CompareCoverage(parsed.Request)
 		if err != nil {
@@ -849,4 +857,74 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 			t.Errorf("parity fixture did not cover status %q (seen %v)", wantStatus, seenStatus)
 		}
 	}
+}
+
+// coverageTOML writes values as a TOML document of dotted keys. A filter or
+// landmark key becomes an array, and text fields are quoted.
+func coverageTOML(values url.Values) string {
+	var doc strings.Builder
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		items := make([]string, len(values[key]))
+		for i, value := range values[key] {
+			if _, err := strconv.ParseFloat(value, 64); err != nil || strings.HasPrefix(key, "filter.") || strings.HasPrefix(key, "anchor.") {
+				value = strconv.Quote(value)
+			}
+			items[i] = value
+		}
+		value := items[0]
+		if strings.HasPrefix(key, "filter.") || strings.HasPrefix(key, "landmarks.") {
+			value = "[" + strings.Join(items, ", ") + "]"
+		}
+		fmt.Fprintf(&doc, "%s = %s\n", key, value)
+	}
+	return doc.String()
+}
+
+// A TOML file, the same TOML on stdin, and the dotted query all give the same
+// readout.
+func TestRunCoverageReadsFileAndStdin(t *testing.T) {
+	dotted := querytest.CoverageValues(mustValues(t, coverageAnchorFit+"&"+coverageAnchor+
+		"&filter.fork=rigid&filter.fork=100&landmarks.brp_angle_delta_deg=0.7&landmarks.brp_angle_delta_deg=-2"+
+		"&scenarios=nominal&order=anchor_overlap&limit.rows=3"))
+	doc := coverageTOML(dotted)
+
+	run := func(name string, args []string, stdin io.Reader) string {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		if code := runWith(coverageFrames, args, stdin, &out, &errOut); code != 0 || errOut.Len() != 0 || out.Len() == 0 {
+			t.Fatalf("%s: exit %d, stderr %q; want 0 with output", name, code, errOut.String())
+		}
+		return out.String()
+	}
+	want := run("dotted", []string{"coverage", dotted.Encode()}, nil)
+	path := filepath.Join(t.TempDir(), "coverage.toml")
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("file", []string{"coverage", path}, nil); got != want {
+		t.Errorf("file readout differs from the dotted query's")
+	}
+	if got := run("stdin", []string{"coverage", "-"}, strings.NewReader(doc)); got != want {
+		t.Errorf("stdin readout differs from the dotted query's")
+	}
+
+	var out, errOut bytes.Buffer
+	code := runWith(coverageFrames, []string{"coverage", "-"}, strings.NewReader("[build]\nseatpost = 5\n"), &out, &errOut)
+	if code != 2 || !strings.Contains(errOut.String(), "build.seatpost: want text, got 5") {
+		t.Errorf("stdin type mismatch: exit %d, stderr %q; want 2 naming build.seatpost", code, errOut.String())
+	}
+	errOut.Reset()
+	code = runWith(coverageFrames, []string{"coverage", "-"}, strings.NewReader("[build]\nseatpost = \"setback_25\"\n[misplaced]\nx = 1\n"), &out, &errOut)
+	if code != 2 || !strings.Contains(errOut.String(), "misplaced") {
+		t.Errorf("stdin misplaced section: exit %d, stderr %q; want 2 naming misplaced", code, errOut.String())
+	}
+}
+
+func mustValues(t *testing.T, raw string) url.Values {
+	t.Helper()
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return values
 }

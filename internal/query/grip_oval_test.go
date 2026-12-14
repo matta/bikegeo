@@ -1,5 +1,6 @@
 // Tests of the grip oval setting across the bike, compare, and coverage
-// queries. Compare's rejections are tested with its query document.
+// queries. Compare's and coverage's rejections are tested with their query
+// documents.
 
 package query_test
 
@@ -13,8 +14,7 @@ import (
 
 // ovalParsers parses a query with each command that evaluates a grip.
 var ovalParsers = map[string]func(url.Values) error{
-	"bike":     func(q url.Values) error { _, err := query.ParseBike(q); return err },
-	"coverage": func(q url.Values) error { _, err := query.ParseCoverage(q); return err },
+	"bike": func(q url.Values) error { _, err := query.ParseBike(q); return err },
 }
 
 func assertOvalRejected(t *testing.T, name string, err error, key string) {
@@ -109,7 +109,7 @@ func TestGripOvalSettingCarriesThrough(t *testing.T) {
 	}
 	assertKeys("compare row URL", u.Query())
 
-	coverage := mustParseCoverage(t, custom)
+	coverage := mustParseCoverage(t, "settings.grip_oval.semi_minor_mm=5&settings.grip_oval.semi_major_mm=8.5&settings.grip_oval.major_axis_heading_deg=30")
 	oval := coverage.Request.Cockpit.GripOval
 	if oval.SemiMinorMm() != 5 || oval.SemiMajorMm() != 8.5 || oval.MajorAxisHeadingDeg() != 30 {
 		t.Errorf("coverage oval = (%v, %v, %v), want (5, 8.5, 30)", oval.SemiMinorMm(), oval.SemiMajorMm(), oval.MajorAxisHeadingDeg())

@@ -12,17 +12,16 @@ import (
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
-	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
 func brpCoverageRequest(t *testing.T, raw string) compare.CoverageRequest {
 	t.Helper()
-	values, err := url.ParseQuery(raw + "&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60")
+	overrides, err := url.ParseQuery(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := query.ParseCoverage(querytest.WithEntrySettings(values, querytest.Coverage))
+	parsed, err := querytest.ResolveCoverage(overrides)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,15 +87,15 @@ func brpOnCircle(target pose.Point, delta pose.Deg) pose.Point {
 	return pose.NewPose(bb, bb.AngleTo(target).Deg()).Turn(delta).Advance(bb.DistanceTo(target)).Origin()
 }
 
-const brpCoverageFit = "brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726"
+const brpCoverageFit = "target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"
 
 func TestCoverageBRPRangeAgainstSaddleReach(t *testing.T) {
 	withTarget, withoutTarget := false, false
 	for _, fixture := range []struct{ post, fit string }{
-		{catalog.DefaultSeatpostID, "brp_x=-180&brp_y=699&grip_x=481&grip_y=726"},
+		{catalog.DefaultSeatpostID, "target.brp.x_mm=-180&target.brp.y_mm=699&target.grip.x_mm=481&target.grip.y_mm=726"},
 		{"setback_25", brpCoverageFit},
 	} {
-		req := brpCoverageRequest(t, fixture.fit+"&post="+fixture.post)
+		req := brpCoverageRequest(t, fixture.fit+"&build.seatpost="+fixture.post)
 		target := *req.Scenarios[0].BRP
 		for _, row := range brpCoverageRows(t, req) {
 			t.Run(fixture.post+"/"+row.Size+"/"+row.ForkID, func(t *testing.T) {
@@ -133,7 +132,7 @@ func TestCoverageBRPRangeAgainstSaddleReach(t *testing.T) {
 }
 
 func TestCoverageBRPHeightMissAgainstSaddleReach(t *testing.T) {
-	req := brpCoverageRequest(t, "brp_x=-219&brp_y=1000&grip_x=481&grip_y=1013")
+	req := brpCoverageRequest(t, "target.brp.x_mm=-219&target.brp.y_mm=1000&target.grip.x_mm=481&target.grip.y_mm=1013")
 	target := *req.Scenarios[0].BRP
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
 	for _, row := range brpCoverageRows(t, req) {
@@ -162,7 +161,7 @@ func TestCoverageBRPHeightMissAgainstSaddleReach(t *testing.T) {
 }
 
 func TestCoverageBRPLandmarkCountsAndMisses(t *testing.T) {
-	req := brpCoverageRequest(t, brpCoverageFit+"&post=setback_25")
+	req := brpCoverageRequest(t, brpCoverageFit+"&build.seatpost=setback_25")
 	req.BRPAngleDeltas = []pose.Deg{1, -1, 0.1, -0.1, 0, -90, 90}
 	seenPassing := false
 	for _, row := range brpCoverageRows(t, req) {

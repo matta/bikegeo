@@ -11,7 +11,6 @@ import (
 
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/querytest"
 )
 
 // uncertaintyFrames offers enough builds that some are on the frontier and
@@ -23,7 +22,7 @@ func uncertaintyFrames() []compare.Frame {
 const (
 	uncertaintyQuery = coverageFit + "&scenarios=uncertainty"
 	// uncertaintyAnchor names a rigid build, which fork=suspension excludes.
-	uncertaintyAnchor = coverageAnchorFrame + "&anchor_size=M&anchor_fork=" + coverageRigidFork
+	uncertaintyAnchor = coverageAnchorFrame + "&anchor.size=M&anchor.fork=" + coverageRigidFork
 )
 
 func buildKey(b coverageWireBuild) query.CoverageBuildKey {
@@ -48,25 +47,18 @@ func decodeFrontier(t *testing.T, b coverageWireBuild) wireFrontier {
 // own query, and returns every build's fit counts in scenario order.
 func scenarioFitCounts(t *testing.T, raw string, frames func() []compare.Frame) map[query.CoverageBuildKey][]int {
 	t.Helper()
-	values, err := url.ParseQuery(raw + "&scenarios=uncertainty&" + ovalQuery)
-	if err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := query.ParseCoverage(querytest.WithEntrySettings(values, querytest.Coverage))
-	if err != nil {
-		t.Fatal(err)
-	}
+	parsed := resolveCoverage(t, raw+"&scenarios=uncertainty")
 	exact := func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
 	counts := make(map[query.CoverageBuildKey][]int)
 	for _, target := range parsed.Request.Scenarios {
-		shifted, err := url.ParseQuery(raw + "&" + ovalQuery)
+		shifted, err := url.ParseQuery(raw)
 		if err != nil {
 			t.Fatal(err)
 		}
-		shifted.Set("brp_x", exact(target.BRP.X()))
-		shifted.Set("brp_y", exact(target.BRP.Y()))
-		shifted.Set("grip_x", exact(target.HandGrip.X()))
-		shifted.Set("grip_y", exact(target.HandGrip.Y()))
+		shifted.Set("target.brp.x_mm", exact(target.BRP.X()))
+		shifted.Set("target.brp.y_mm", exact(target.BRP.Y()))
+		shifted.Set("target.grip.x_mm", exact(target.HandGrip.X()))
+		shifted.Set("target.grip.y_mm", exact(target.HandGrip.Y()))
 		for _, b := range runCoverageWithFrames(t, shifted.Encode(), frames).Builds {
 			counts[buildKey(b)] = append(counts[buildKey(b)], b.FitCount)
 		}
@@ -145,7 +137,7 @@ func TestRunCoverageUncertaintyMatchesNominalQueries(t *testing.T) {
 }
 
 func TestRunCoverageUncertaintyLeavesNominalFigures(t *testing.T) {
-	const raw = coverageAnchorFit + "&" + coverageAnchor + "&mark_brp_angle_delta=1"
+	const raw = coverageAnchorFit + "&" + coverageAnchor + "&landmarks.brp_angle_delta_deg=1"
 	nominal := runCoverageWithFrames(t, raw, uncertaintyFrames)
 	uncertain := runCoverageWithFrames(t, raw+"&scenarios=uncertainty", uncertaintyFrames)
 	strip := func(b coverageWireBuild) coverageWireBuild {
@@ -189,13 +181,13 @@ func TestRunCoverageUncertaintyOrderAndCaps(t *testing.T) {
 	if len(frontier) < 2 || len(frontier) == len(all.Builds) {
 		t.Fatalf("fixture has %d frontier builds of %d; need several and some beaten", len(frontier), len(all.Builds))
 	}
-	capped := runCoverageWithFrames(t, uncertaintyQuery+"&top=1", uncertaintyFrames)
+	capped := runCoverageWithFrames(t, uncertaintyQuery+"&limit.rows=1", uncertaintyFrames)
 	if got := buildKeys(capped.Builds); !slices.Equal(got, frontier) {
-		t.Errorf("top=1 builds = %v, want the frontier %v", got, frontier)
+		t.Errorf("limit.rows=1 builds = %v, want the frontier %v", got, frontier)
 	}
 
 	const anchored = coverageFit + "&" + uncertaintyAnchor + "&order=anchor_overlap"
-	for _, caps := range []string{"", "&top=3", "&top_per_frame=2"} {
+	for _, caps := range []string{"", "&limit.rows=3", "&limit.rows_per_frame=2"} {
 		nominal := runCoverageWithFrames(t, anchored+caps, uncertaintyFrames)
 		uncertain := runCoverageWithFrames(t, anchored+caps+"&scenarios=uncertainty", uncertaintyFrames)
 		if got, want := buildKeys(uncertain.Builds), buildKeys(nominal.Builds); !slices.Equal(got, want) {
@@ -214,7 +206,7 @@ func TestRunCoverageUncertaintyAnchor(t *testing.T) {
 	for _, test := range []struct {
 		filter string
 		rows   int // builds in the readout that are the anchor
-	}{{"", 1}, {"&fork=suspension", 0}} {
+	}{{"", 1}, {"&filter.fork=suspension", 0}} {
 		result := runCoverageWithFrames(t, uncertaintyQuery+"&"+uncertaintyAnchor+test.filter, uncertaintyFrames)
 		anchor := result.Anchor
 		if anchor == nil || anchor.CoverageFitRange == nil || *anchor.CoverageFitRange != want || anchor.Frontier != nil {

@@ -1,5 +1,6 @@
-// Coverage query parsing builds a fit coverage request with the same hardware
-// as the frame ranking and makes each build inspectable in bikegeo bike.
+// The coverage query, its resolution into a fit coverage request with the same
+// hardware as the frame ranking, and the readout that makes each build
+// inspectable in bikegeo bike.
 
 package query
 
@@ -9,24 +10,79 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
-	"strings"
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/datafile"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// Coverage holds the selected seatpost and the ready-to-run coverage request.
+// Coverage is a coverage query: it counts the passing fits around one fit
+// target for every size and compatible fork of every catalog frame with one
+// seatpost. Each key has one role:
+//   - filter (filter.fork): removes builds before fitting; repeats of the key
+//     combine with OR
+//   - setting (build, target, settings, scenarios): changes how every build is
+//     fitted; sag names each suspension fork the filter keeps, plus the
+//     anchor's, and no other
+//   - reference (anchor, landmarks): adds figures measured against it, without
+//     adding, removing or reordering builds
+//   - order (order): sorts the builds before the limit applies
+//   - limit (limit): caps the ordered list
 type Coverage struct {
+	Filter    CoverageFilter                    `json:"filter"`
+	Build     ComparisonBuild                   `json:"build"`
+	Target    ComparisonTarget                  `json:"target"`
+	Settings  Settings                          `json:"settings"`
+	Scenarios document.Optional[string]         `json:"scenarios"`
+	Anchor    document.Optional[CoverageAnchor] `json:"anchor"`
+	Landmarks CoverageLandmarks                 `json:"landmarks"`
+	Order     document.Optional[string]         `json:"order"`
+	// Limit caps the ordered builds. Both caps default to 0, which keeps
+	// every build.
+	Limit Limit `json:"limit"`
+}
+
+// CoverageFilter selects the builds to cover.
+type CoverageFilter struct {
+	// Fork keeps the builds whose fork matches any value: "all" (the same as
+	// no filter), "rigid", "suspension", a suspension travel in mm, a fork
+	// model ID, or a variant ID. No value keeps every fork.
+	Fork []string `json:"fork"`
+}
+
+// CoverageAnchor names the reference build that overlap counts and handling
+// differences are measured against.
+type CoverageAnchor struct {
+	// Frame is the catalog frame ID.
+	Frame string `json:"frame"`
+	// Size is a size name on that frame.
+	Size string `json:"size"`
+	// Fork is the fork_id of a coverage build on that frame.
+	Fork string `json:"fork"`
+}
+
+// CoverageLandmarks adds per-build figures at saddle positions along the
+// circle about BB at the target's BRP height.
+type CoverageLandmarks struct {
+	// BRPAngleDeltaDeg lists landmarks as angles from the target's BRP angle,
+	// in degrees. Positive moves BRP counter-clockwise, rearward and lower.
+	// Values must be distinct, and are reported in the order given.
+	BRPAngleDeltaDeg []pose.Deg `json:"brp_angle_delta_deg"`
+}
+
+// ResolvedCoverage holds a coverage query resolved against the catalog: the
+// selected seatpost and the ready-to-run coverage request.
+type ResolvedCoverage struct {
+	Query   Coverage
 	Post    catalog.Seatpost
 	Request compare.CoverageRequest
 
 	order            coverageOrder
 	scenarios        coverageScenarios
-	defaultBRP       bool
 	topPerFrame, top int // readout caps when the readout orders by anchor overlap
 }
 
@@ -52,11 +108,16 @@ const (
 	coverageScenariosUncertainty coverageScenarios = "uncertainty"
 )
 
-var coverageAnchorKeys = []string{"anchor_frame", "anchor_size", "anchor_fork"}
-var coverageSingleValueKeys = slices.Concat(comparisonKeys, coverageAnchorKeys, []string{"order", "scenarios"})
-var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork", SagKey, coverageLandmarkKey})
-
-const coverageLandmarkKey = "mark_brp_angle_delta"
+// The dotted paths of the coverage-only fields that resolving checks.
+const (
+	coverageForkPath      = "filter.fork"
+	coverageScenariosPath = "scenarios"
+	coverageOrderPath     = "order"
+	coverageLandmarkPath  = "landmarks.brp_angle_delta_deg"
+	anchorFramePath       = "anchor.frame"
+	anchorSizePath        = "anchor.size"
+	anchorForkPath        = "anchor.fork"
+)
 
 // CoverageBuild is the coverage of one frame, size, and fork. Its figures hold
 // at the nominal target, except those only an uncertainty query reports: the
@@ -147,95 +208,63 @@ func (t CoverageTarget) MarshalJSON() ([]byte, error) {
 	return json.Marshal(fields(t))
 }
 
-// ParseCoverage parses a coverage query around its target, using the
-// reference grid and keeping all builds by default. Each coverage key has one
-// role:
-//   - filter (fork): removes builds before fitting; different filter keys
-//     combine with AND, and repeated values of one filter key combine with OR
-//   - setting (post, targets, grip oval, sag, scenarios): changes how every
-//     build is fitted; sag names each suspension fork the filter keeps, plus the
-//     anchor's, and no other; scenarios is nominal (default) or uncertainty, which also covers the
-//     target shifted within the recorded measurement uncertainty
-//   - reference (anchor_frame, anchor_size, anchor_fork): names the anchor
-//     for overlap counts and handling differences without adding, removing
-//     or reordering builds
-//   - reference (mark_brp_angle_delta): adds per-build figures at each marked
-//     saddle angle delta, in query order
-//   - order (order): coverage (default) or anchor_overlap, which needs an anchor
-//   - limit (top, top_per_frame): caps the ordered list
-//
-// It reports rejected query keys as *InputError.
-func ParseCoverage(q url.Values) (Coverage, error) {
+// ResolveCoverage decodes a coverage query document and resolves it. Every
+// rejected field is reported, by its dotted path, in one document.Errors.
+func ResolveCoverage(tree map[string]any) (ResolvedCoverage, error) {
+	var c Coverage
+	if err := document.Decode(tree, &c); err != nil {
+		return ResolvedCoverage{}, err
+	}
+	return c.Resolve()
+}
+
+// Resolve resolves c against the catalog into a ready-to-run coverage
+// request, using the reference grid. Every rejected field is reported, by its
+// dotted path, in one document.Errors.
+func (c Coverage) Resolve() (ResolvedCoverage, error) {
 	if err := catalog.Check(); err != nil {
-		return Coverage{}, err
+		return ResolvedCoverage{}, err
 	}
-	if err := checkKnownKeys(q, coverageKeys); err != nil {
-		return Coverage{}, err
-	}
-	if err := checkSingleValueKeys(q, coverageSingleValueKeys); err != nil {
-		return Coverage{}, err
-	}
-	forkFilter, err := parseCoverageForkFilter(q["fork"])
+	var errs document.Errors
+	frames := CatalogFrames()
+	forkFilter := resolveCoverageForkFilter(c.Filter.Fork, &errs)
+	landmarks := c.Landmarks.resolve(&errs)
+	topPerFrame, top := c.Limit.resolve(0, 0, &errs)
+	post := c.Build.resolve(&errs)
+	oval, err := c.Settings.GripOval.resolve(&errs)
 	if err != nil {
-		return Coverage{}, err
+		return ResolvedCoverage{}, err
 	}
-	landmarks, err := parseCoverageLandmarks(q[coverageLandmarkKey])
-	if err != nil {
-		return Coverage{}, err
-	}
-	topPerFrame, err := parseNonNegInt(q, "top_per_frame", 0)
-	if err != nil {
-		return Coverage{}, err
-	}
-	top, err := parseNonNegInt(q, "top", 0)
-	if err != nil {
-		return Coverage{}, err
-	}
-	post, err := parseSeatpost(q)
-	if err != nil {
-		return Coverage{}, err
-	}
-	target, err := parseComparisonTarget(q, "coverage")
-	if err != nil {
-		return Coverage{}, err
-	}
-	oval, err := parseGripOval(q)
-	if err != nil {
-		return Coverage{}, err
-	}
-	scenarios, err := parseCoverageScenarios(q)
-	if err != nil {
-		return Coverage{}, err
-	}
+	scenarios := resolveCoverageScenarios(c.Scenarios, &errs)
+	anchor, anchorOK := resolveCoverageAnchor(c.Anchor, frames, &errs)
+	_, anchored := c.Anchor.Get()
+	order := resolveCoverageOrder(c.Order, anchored, &errs)
+	brp, grip := c.Target.points()
+	target := assembly.FitTarget{BRP: &brp, HandGrip: &grip}
 	targets, err := coverageTargets(scenarios, target)
 	if err != nil {
-		return Coverage{}, err
+		return ResolvedCoverage{}, err
 	}
-	frames := CatalogFrames()
-	anchor, err := parseCoverageAnchor(q, frames)
-	if err != nil {
-		return Coverage{}, err
+	// Which forks need a sag follows from the filter and the anchor, so a
+	// rejected one leaves the sags unchecked rather than cascading.
+	var sags map[string]float64
+	if _, filtered := document.Errors(errs).Paths()[coverageForkPath]; !filtered && anchorOK {
+		sags = resolveSagPct(c.Settings.SagPct, coverageSagForks(frames, forkFilter, anchor), &errs)
 	}
-	order, err := parseCoverageOrder(q, anchor != nil)
-	if err != nil {
-		return Coverage{}, err
-	}
-
-	sags, err := parseForkSags(q[SagKey], coverageSagForks(frames, forkFilter, anchor))
-	if err != nil {
-		return Coverage{}, err
+	if err := errs.Err(); err != nil {
+		return ResolvedCoverage{}, err
 	}
 
 	neighborhood, err := compare.NewFitNeighborhood(compare.DefaultNeighborhoodSpec(0.1, 1))
 	if err != nil {
-		return Coverage{}, fmt.Errorf("reference fit neighborhood: %w", err)
+		return ResolvedCoverage{}, fmt.Errorf("reference fit neighborhood: %w", err)
 	}
 	hardware, _ := defaultCompareHardware(post)
-	parsed := Coverage{
-		Post:       post,
-		order:      order,
-		scenarios:  scenarios,
-		defaultBRP: hasDefaultBRP(q),
+	resolved := ResolvedCoverage{
+		Query:     c,
+		Post:      post,
+		order:     order,
+		scenarios: scenarios,
 		Request: compare.CoverageRequest{
 			Frames:       frames,
 			ForkSagPct:   sags,
@@ -264,10 +293,10 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 	if order == coverageOrderAnchorOverlap {
 		// The core prunes in dominance order. Keep all candidates until the
 		// readout has sorted by the fits each build shares with the anchor.
-		parsed.topPerFrame, parsed.top = topPerFrame, top
-		parsed.Request.TopPerFrame, parsed.Request.Top = 0, 0
+		resolved.topPerFrame, resolved.top = topPerFrame, top
+		resolved.Request.TopPerFrame, resolved.Request.Top = 0, 0
 	}
-	return parsed, nil
+	return resolved, nil
 }
 
 // coverageSagForks lists the suspension forks coverage evaluates: those the
@@ -287,80 +316,82 @@ func coverageSagForks(frames []compare.Frame, filter func(compare.Fork) bool, an
 	return slices.DeleteFunc(SuspensionForks(), func(fork catalog.ForkOption) bool { return !evaluated[fork.ID()] })
 }
 
-func parseCoverageLandmarks(values []string) ([]pose.Deg, error) {
-	deltas := make([]pose.Deg, 0, len(values))
-	seen := make(map[pose.Deg]bool, len(values))
-	for _, raw := range values {
-		value, finite := parseFiniteFloat(strings.TrimSpace(raw))
-		if !finite {
-			return nil, &InputError{Field: coverageLandmarkKey, Err: fmt.Errorf("%s must be a finite angle delta in degrees, got %q", coverageLandmarkKey, raw)}
-		}
-		delta := pose.Deg(value)
+// resolve returns the landmarks in the order given, rejecting a repeat.
+func (l CoverageLandmarks) resolve(errs *document.Errors) []pose.Deg {
+	deltas := make([]pose.Deg, 0, len(l.BRPAngleDeltaDeg))
+	seen := make(map[pose.Deg]bool, len(l.BRPAngleDeltaDeg))
+	for _, delta := range l.BRPAngleDeltaDeg {
 		if seen[delta] {
-			return nil, &InputError{Field: coverageLandmarkKey, Err: fmt.Errorf("%s repeats %v°", coverageLandmarkKey, delta)}
+			*errs = append(*errs, fieldError(coverageLandmarkPath, FormatFloat(float64(delta)), "repeats %v°", delta))
 		}
 		seen[delta] = true
 		deltas = append(deltas, delta)
 	}
-	return deltas, nil
+	return deltas
 }
 
-func parseCoverageAnchor(q url.Values, frames []compare.Frame) (*compare.RowKey, error) {
-	if !slices.ContainsFunc(coverageAnchorKeys, q.Has) {
-		return nil, nil
+// resolveCoverageAnchor looks up the anchor on the catalog frames. The bool
+// reports whether the anchor, or its absence, is valid.
+func resolveCoverageAnchor(anchor document.Optional[CoverageAnchor], frames []compare.Frame, errs *document.Errors) (*compare.RowKey, bool) {
+	value, set := anchor.Get()
+	if !set {
+		return nil, true
 	}
-	for _, key := range coverageAnchorKeys {
-		if strings.TrimSpace(q.Get(key)) == "" {
-			return nil, &InputError{Field: key, Err: fmt.Errorf("%s is required with an anchor; supply anchor_frame, anchor_size and anchor_fork together", key)}
-		}
-	}
-	anchor := &compare.RowKey{
-		FrameID: strings.TrimSpace(q.Get("anchor_frame")),
-		Size:    strings.TrimSpace(q.Get("anchor_size")),
-		ForkID:  strings.TrimSpace(q.Get("anchor_fork")),
-	}
-	frameIndex := slices.IndexFunc(frames, func(frame compare.Frame) bool { return frame.ID == anchor.FrameID })
+	frameIndex := slices.IndexFunc(frames, func(frame compare.Frame) bool { return frame.ID == value.Frame })
 	if frameIndex < 0 {
-		return nil, &InputError{Field: "anchor_frame", Err: fmt.Errorf("anchor_frame %q is unknown", anchor.FrameID)}
+		*errs = append(*errs, fieldError(anchorFramePath, value.Frame, "unknown frame %q", value.Frame))
+		return nil, false
 	}
 	frame := frames[frameIndex]
-	if !slices.ContainsFunc(frame.Sizes, func(size compare.Size) bool { return size.Name == anchor.Size }) {
-		return nil, &InputError{Field: "anchor_size", Err: fmt.Errorf("anchor_size %q is unavailable on frame %q", anchor.Size, frame.ID)}
+	ok := true
+	if !slices.ContainsFunc(frame.Sizes, func(size compare.Size) bool { return size.Name == value.Size }) {
+		*errs = append(*errs, fieldError(anchorSizePath, value.Size, "size %q is unavailable on frame %q", value.Size, frame.ID))
+		ok = false
 	}
-	if !slices.ContainsFunc(frame.Forks, func(fork compare.Fork) bool { return fork.ID == anchor.ForkID }) {
-		return nil, &InputError{Field: "anchor_fork", Err: fmt.Errorf("anchor_fork %q is unavailable on frame %q; use the fork_id of a coverage build", anchor.ForkID, frame.ID)}
+	if !slices.ContainsFunc(frame.Forks, func(fork compare.Fork) bool { return fork.ID == value.Fork }) {
+		*errs = append(*errs, fieldError(anchorForkPath, value.Fork, "fork %q is unavailable on frame %q; use the fork_id of a coverage build", value.Fork, frame.ID))
+		ok = false
 	}
-	return anchor, nil
+	if !ok {
+		return nil, false
+	}
+	return &compare.RowKey{FrameID: value.Frame, Size: value.Size, ForkID: value.Fork}, true
 }
 
-// parseCoverageOrder reads the readout order, which defaults to coverage.
+// resolveCoverageOrder reads the readout order, which defaults to coverage.
 // Ordering by anchor overlap needs an anchor to overlap with.
-func parseCoverageOrder(q url.Values, anchored bool) (coverageOrder, error) {
-	raw := strings.TrimSpace(q.Get("order"))
-	switch order := coverageOrder(raw); order {
-	case "", coverageOrderCoverage:
-		return coverageOrderCoverage, nil
+func resolveCoverageOrder(order document.Optional[string], anchored bool, errs *document.Errors) coverageOrder {
+	raw, set := order.Get()
+	if !set {
+		return coverageOrderCoverage
+	}
+	switch value := coverageOrder(raw); value {
+	case coverageOrderCoverage:
+		return value
 	case coverageOrderAnchorOverlap:
 		if !anchored {
-			return "", &InputError{Field: "order", Err: fmt.Errorf("order=%s needs an anchor; supply anchor_frame, anchor_size and anchor_fork", order)}
+			*errs = append(*errs, fieldError(coverageOrderPath, raw, "%s needs an anchor", value))
 		}
-		return order, nil
+		return value
 	default:
-		return "", &InputError{Field: "order", Err: fmt.Errorf("order must be %s or %s, got %q", coverageOrderCoverage, coverageOrderAnchorOverlap, raw)}
+		*errs = append(*errs, fieldError(coverageOrderPath, raw, "must be %s or %s, got %q", coverageOrderCoverage, coverageOrderAnchorOverlap, raw))
+		return coverageOrderCoverage
 	}
 }
 
-// parseCoverageScenarios reads which targets to cover, by default only the
+// resolveCoverageScenarios reads which targets to cover, by default only the
 // nominal one.
-func parseCoverageScenarios(q url.Values) (coverageScenarios, error) {
-	raw := strings.TrimSpace(q.Get("scenarios"))
-	switch scenarios := coverageScenarios(raw); scenarios {
-	case "", coverageScenariosNominal:
-		return coverageScenariosNominal, nil
-	case coverageScenariosUncertainty:
-		return scenarios, nil
+func resolveCoverageScenarios(scenarios document.Optional[string], errs *document.Errors) coverageScenarios {
+	raw, set := scenarios.Get()
+	if !set {
+		return coverageScenariosNominal
+	}
+	switch value := coverageScenarios(raw); value {
+	case coverageScenariosNominal, coverageScenariosUncertainty:
+		return value
 	default:
-		return "", &InputError{Field: "scenarios", Err: fmt.Errorf("scenarios must be %s or %s, got %q", coverageScenariosNominal, coverageScenariosUncertainty, raw)}
+		*errs = append(*errs, fieldError(coverageScenariosPath, raw, "must be %s or %s, got %q", coverageScenariosNominal, coverageScenariosUncertainty, raw))
+		return coverageScenariosNominal
 	}
 }
 
@@ -383,7 +414,7 @@ func coverageTargets(scenarios coverageScenarios, nominal assembly.FitTarget) ([
 // the anchor overlap order sorts by most shared fits first with uniform caps.
 // An uncertainty query adds each build's fit range and frontier standing, and
 // the anchor's fit range alone, since an excluded anchor competes with no build.
-func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
+func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	rows := slices.Concat(result.Shortlist, result.Dominated)
 	if c.order == coverageOrderAnchorOverlap {
 		rows = c.orderByAnchorOverlap(result.RowsByCoverage())
@@ -394,10 +425,8 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	brp := CoverageTarget{BRPHeightMm: bb.DistanceTo(*target.BRP), BRPAngleDeg: bb.AngleTo(*target.BRP).Deg()}
 	values := url.Values{}
 	values.Set("post", c.Post.ID)
-	if !c.defaultBRP {
-		values.Set("brp_x", FormatFloat(target.BRP.X()))
-		values.Set("brp_y", FormatFloat(target.BRP.Y()))
-	}
+	values.Set("brp_x", FormatFloat(target.BRP.X()))
+	values.Set("brp_y", FormatFloat(target.BRP.Y()))
 	values.Set("grip_x", FormatFloat(target.HandGrip.X()))
 	values.Set("grip_y", FormatFloat(target.HandGrip.Y()))
 	SetGripOval(values, c.Request.Cockpit.GripOval)
@@ -473,7 +502,6 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 		}
 		assumedInputs = append(assumedInputs, catalog.BuildAssumptions(c.Post.ID)...)
 		assumedInputs = append(assumedInputs, catalog.SaddlePitchAssumptions()...)
-		assumedInputs = appendBRPTargetAssumptions(assumedInputs, c.defaultBRP)
 	}
 	return CoverageResult{AssumedInputs: assumedInputs, Target: brp, FitTotal: result.FitTotal, RowCount: result.RowCount, Anchor: anchor, Builds: builds}
 }
@@ -486,7 +514,7 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 // count, so this is also fewest anchor-only fits first. The rows arrive most
 // fits first, and the stable sort keeps that order among builds that share
 // equally many.
-func (c Coverage) orderByAnchorOverlap(rows []compare.CoverageRow) []compare.CoverageRow {
+func (c ResolvedCoverage) orderByAnchorOverlap(rows []compare.CoverageRow) []compare.CoverageRow {
 	slices.SortStableFunc(rows, func(left, right compare.CoverageRow) int {
 		return cmp.Compare(right.AnchorOverlap.Shared, left.AnchorOverlap.Shared)
 	})

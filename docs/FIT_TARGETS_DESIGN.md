@@ -83,7 +83,7 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
 - **Sign:** stays `target − placed` until phase 6 settles one convention.
 - **Coverage's existing figures:**
   - `brp_angle_deg` switches to chart convention.
-  - `mark_brp_angle_delta` flips sign, so positive is steeper (forward).
+  - `landmarks.brp_angle_delta_deg` flips sign, so positive is steeper (forward).
   - `brp_height_miss_mm` keeps its meaning.
 
 **Settings and query keys:**

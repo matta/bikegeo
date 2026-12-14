@@ -162,8 +162,8 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 		t.Errorf("target delta = %.3f°, want about -0.29° (ahead of the measured BRP)", delta)
 	}
 
-	raw := "post=redshift_shockstop_pro" +
-		"&brp_x=" + query.FormatFloat(brp.X()) + "&brp_y=" + query.FormatFloat(brp.Y())
+	raw := "build.seatpost=redshift_shockstop_pro" +
+		"&target.brp.x_mm=" + query.FormatFloat(brp.X()) + "&target.brp.y_mm=" + query.FormatFloat(brp.Y())
 	cover := func(raw string) []compare.CoverageRow {
 		result, err := compare.CompareCoverage(mustParseCoverage(t, raw).Request)
 		if err != nil {
@@ -174,7 +174,7 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 	// The SID at 100 and 110 mm counts at both 15% sag (the entry value) and
 	// 20%, the second labeled "<fork id>@20".
 	rows := cover(raw)
-	for _, row := range cover(raw + "&sag=sid_d1_100:20&sag=sid_d1_110:20") {
+	for _, row := range cover(raw + "&settings.sag_pct.sid_d1_100=20&settings.sag_pct.sid_d1_110=20") {
 		if row.ForkID == "sid_d1_100" || row.ForkID == "sid_d1_110" {
 			row.ForkID += "@20"
 			rows = append(rows, row)
@@ -285,8 +285,8 @@ func realisticSag(sagPct float64) bool { return sagPct >= 15 && sagPct <= 25 }
 // fork ID, or by sweep label for swept forks.
 func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkIDs []string, sweeps []sagSweep) map[string]compare.CoverageRow {
 	t.Helper()
-	parsed := mustParseCoverage(t, "post=redshift_shockstop_pro"+
-		"&brp_x="+query.FormatFloat(brp.X())+"&brp_y="+query.FormatFloat(brp.Y()))
+	parsed := mustParseCoverage(t, "build.seatpost=redshift_shockstop_pro"+
+		"&target.brp.x_mm="+query.FormatFloat(brp.X())+"&target.brp.y_mm="+query.FormatFloat(brp.Y()))
 	i := slices.IndexFunc(parsed.Request.Frames, func(f compare.Frame) bool { return f.ID == frameID })
 	if i < 0 {
 		t.Fatalf("the catalog has no %s", frameID)

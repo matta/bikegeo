@@ -14,18 +14,15 @@ import (
 
 // sagParsers are the queries that take the sag key, each with a query that is
 // complete once every suspension fork it evaluates has a sag. The bike query
-// selects a suspension fork. Compare's sag setting is tested with its query
-// document.
+// selects a suspension fork. The compare and coverage sag settings are tested
+// with their query documents.
 var sagParsers = []struct {
 	name  string
 	raw   string
 	parse func(url.Values) error
 }{
 	{"bike", "fork=sid_d1_100", querytest.Bike},
-	{"coverage", coverageSagQuery, querytest.Coverage},
 }
-
-const coverageSagQuery = "post=setback_25&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726"
 
 // completeSagQuery is raw with every setting web entry links submit.
 func completeSagQuery(t *testing.T, raw string, parse func(url.Values) error) url.Values {
@@ -107,7 +104,6 @@ func TestSagForUnevaluatedForkIsAnError(t *testing.T) {
 	}{
 		{"bike selects a rigid fork", "", querytest.Bike},
 		{"bike selects another suspension fork", "fork=sid_d1_110", querytest.Bike},
-		{"coverage keeps only rigid forks", coverageSagQuery + "&fork=rigid", querytest.Coverage},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			q := completeSagQuery(t, tc.raw, tc.parse)

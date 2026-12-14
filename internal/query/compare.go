@@ -61,15 +61,6 @@ type CompareResult struct {
 	Rows      []CompareRow `json:"rows"`
 }
 
-// comparisonKeys are accepted by coverage once each. It also accepts the
-// repeatable sag key.
-var comparisonKeys = slices.Concat([]string{
-	"top_per_frame", "top",
-	"post",
-	"brp_x", "brp_y", "brp",
-	"grip_x", "grip_y", "grip",
-}, gripOvalKeys)
-
 // CompareEntry returns the compare query web entry links open.
 func CompareEntry() Compare {
 	brp, grip := catalog.DefaultBrpTarget(), catalog.DefaultGripTarget()
@@ -181,36 +172,6 @@ func defaultCompareHardware(post catalog.Seatpost) (compare.Request, catalog.Han
 		SpacerStepMm: catalog.SpacerStepMm,
 		Handlebar:    bar.Part,
 	}, bar
-}
-
-func parseSeatpost(q url.Values) (catalog.Seatpost, error) {
-	postID := strings.TrimSpace(q.Get("post"))
-	if postID == "" {
-		postID = catalog.DefaultSeatpostID
-	}
-	post, ok := catalog.SeatpostByID(postID)
-	if !ok {
-		return catalog.Seatpost{}, &InputError{Field: "post", Err: fmt.Errorf("unknown seatpost %q", postID)}
-	}
-	return post, nil
-}
-
-func parseComparisonTarget(q url.Values, command string) (assembly.FitTarget, error) {
-	brp, err := parseTarget(q, "brp", "brp_x", "brp_y", "BRP target", catalog.DefaultBrpTarget())
-	if err != nil {
-		return assembly.FitTarget{}, err
-	}
-	if brp == nil {
-		return assembly.FitTarget{}, &InputError{Field: "brp", Err: fmt.Errorf("%s requires a BRP target", command)}
-	}
-	grip, err := parseTarget(q, "grip", "grip_x", "grip_y", "HandGrip target", catalog.DefaultGripTarget())
-	if err != nil {
-		return assembly.FitTarget{}, err
-	}
-	if grip == nil {
-		return assembly.FitTarget{}, &InputError{Field: "grip", Err: fmt.Errorf("%s requires a HandGrip target", command)}
-	}
-	return assembly.FitTarget{BRP: brp, HandGrip: grip}, nil
 }
 
 // BikeForRow constructs the exact single-bike workbench state represented by a

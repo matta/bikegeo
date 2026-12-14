@@ -251,7 +251,7 @@ In the analysis, consider decision-making approaches applicable to multi-variabl
 
 - **Post:** the stock `redshift_shockstop_pro`, as in questions 1–4.
 - **Target:** the 460 mm balanced fit from question 5 — the default measured dynamic BRP (−216.3, 722.4), BRP height 754.1 mm at 106.67° (16.67° behind vertical), and HandGrip (453.8, 743.0).
-- **Ridden landmarks (`mark_brp_angle_delta`):** evaluated at the 460 mm BRP height (within 1–2 mm of question 5's rail-slide heights), matching question 5's dynamic headings: 450 mm (−0.75°), 455 mm (−0.38°), 460 mm (0°), 465 mm (+0.37°, midpoint to rearward limit), and 470 mm (+0.74°).
+- **Ridden landmarks (`landmarks.brp_angle_delta_deg`):** evaluated at the 460 mm BRP height (within 1–2 mm of question 5's rail-slide heights), matching question 5's dynamic headings: 450 mm (−0.75°), 455 mm (−0.38°), 460 mm (0°), 465 mm (+0.37°, midpoint to rearward limit), and 470 mm (+0.74°).
 - **Uncertainty frontier (`scenarios=uncertainty`):** all 49 measurement-uncertainty shifts around the 460 mm target across all 1,008 catalog builds.
 - **Anchors:**
   - Handling anchor: Matt's Fenrir (`otso-fenrir-stainless-rear`, size L, `sid_d1_110` at 15% sag) — trail 109.1 mm, BB drop 66.5 mm, rear center 445.1 mm, wheelbase 1156.4 mm.
@@ -263,7 +263,7 @@ In the analysis, consider decision-making approaches applicable to multi-variabl
   - **Elimination by aspects (sequential hard gates):** cut frames on non-negotiable gates in order (covers 455–460 mm with rearward margin, then fork requirement, then handling/cockpit).
   - **Pareto / dominance filtering (`scenarios=uncertainty`):** drop any build beaten across all 49 uncertainty scenarios before weighing personal trade-offs.
   - **Minimax robustness:** favor builds with the highest worst-case coverage (`min_fit_count`) across uncertainty shifts and across fork swaps.
-  - **Anchor-and-delta comparison (`anchor_*`, `order=anchor_overlap`):** judge candidates by concrete fit-set overlap and handling deltas from a reference build rather than abstract scores.
+  - **Anchor-and-delta comparison (`anchor.*`, `order=anchor_overlap`):** judge candidates by concrete fit-set overlap and handling deltas from a reference build rather than abstract scores.
   - **Value of information:** only run another ride test or ingest another frame if its outcome could change the winner.
 - **Constraint funnel (elimination trace) cuts 17 frames down to 3 serious contenders:**
   - **All catalog builds:** 1,008 builds, 17 frames.
@@ -299,9 +299,9 @@ Computed by [`cmd/narrowing`](../cmd/narrowing/main.go), which runs `bikegeo cov
 
 - **Re-run:** `go run ./cmd/narrowing` (default `-scenarios=uncertainty`; pass `-scenarios=nominal` for a ~2 s pass when iterating on catalog changes, or `-post=<id>` to try another seatpost).
 - **Underlying `bikegeo coverage` queries:**
-  - **Landmarks, uncertainty frontier, and Fenrir handling deltas:** `post=redshift_shockstop_pro&scenarios=uncertainty&anchor_frame=otso-fenrir-stainless-rear&anchor_size=L&anchor_fork=sid_d1_110_sag15&mark_brp_angle_delta=-0.75&mark_brp_angle_delta=-0.38&mark_brp_angle_delta=0&mark_brp_angle_delta=0.37&mark_brp_angle_delta=0.74&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`
-  - **Fit-set overlap anchored to Krampus XL (`sid_d1_110` at 20% sag):** `post=redshift_shockstop_pro&anchor_frame=surly-krampus&anchor_size=XL&anchor_fork=sid_d1_110_sag20&order=anchor_overlap&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`
-  - **Fit-set overlap anchored to Seven Custom Rev 2 (`sid_d1_100` at 15% sag):** `post=redshift_shockstop_pro&anchor_frame=seven-custom-rev2&anchor_size=Custom&anchor_fork=sid_d1_100_sag15&order=anchor_overlap&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`
+  - **Landmarks, uncertainty frontier, and Fenrir handling deltas:** `build.seatpost=redshift_shockstop_pro&scenarios=uncertainty&anchor.frame=otso-fenrir-stainless-rear&anchor.size=L&anchor.fork=sid_d1_110_sag15&landmarks.brp_angle_delta_deg=-0.75&landmarks.brp_angle_delta_deg=-0.38&landmarks.brp_angle_delta_deg=0&landmarks.brp_angle_delta_deg=0.37&landmarks.brp_angle_delta_deg=0.74&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`
+  - **Fit-set overlap anchored to Krampus XL (`sid_d1_110` at 20% sag):** `build.seatpost=redshift_shockstop_pro&anchor.frame=surly-krampus&anchor.size=XL&anchor.fork=sid_d1_110_sag20&order=anchor_overlap&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`
+  - **Fit-set overlap anchored to Seven Custom Rev 2 (`sid_d1_100` at 15% sag):** `build.seatpost=redshift_shockstop_pro&anchor.frame=seven-custom-rev2&anchor.size=Custom&anchor.fork=sid_d1_100_sag15&order=anchor_overlap&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`
 - **How the output is interpreted:**
   - **Constraint funnel:** a build covers a landmark when that entry in `landmarks` has `status == "reachable"` and `hands_passing > 0`; fork gates filter on `fork.rigid` and `fork_id`.
   - **Saddle travel behind/ahead of 460 mm:** `brp_reach.rear_delta_deg` and `-brp_reach.front_delta_deg` converted to arc length in mm at `target.brp_height_mm` (754.1 mm).

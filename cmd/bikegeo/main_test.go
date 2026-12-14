@@ -1167,7 +1167,20 @@ func withOvalArgs(args []string) []string {
 		}
 		return []string{"compare", querytest.CompareValues(q).Encode()}
 	}
-	parsers := map[string]func(url.Values) error{"bike": querytest.Bike, "coverage": querytest.Coverage}
+	if len(args) >= 1 && len(args) <= 2 && args[0] == "coverage" {
+		if len(args) == 1 {
+			return []string{"coverage", querytest.CoverageValues(nil).Encode()}
+		}
+		if !strings.Contains(args[1], "=") && args[1] != "?" {
+			return args
+		}
+		q, err := url.ParseQuery(strings.TrimPrefix(args[1], "?"))
+		if err != nil {
+			return args
+		}
+		return []string{"coverage", querytest.CoverageValues(q).Encode()}
+	}
+	parsers := map[string]func(url.Values) error{"bike": querytest.Bike}
 	if len(args) == 0 || len(args) > 2 || parsers[args[0]] == nil {
 		return args
 	}
@@ -1198,15 +1211,17 @@ func withOvalArgs(args []string) []string {
 
 // The CLI applies no setting of its own, so an incomplete query is rejected.
 func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
-	for _, path := range []string{"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg"} {
-		var out, errOut bytes.Buffer
-		q := querytest.CompareValues(url.Values{path: {""}})
-		code := runWith(krampusXLFox34, []string{"compare", q.Encode()}, nil, &out, &errOut)
-		if code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), path+": required") {
-			t.Errorf("compare without %s: exit %d, stderr %q; want 2 naming the path", path, code, errOut.String())
+	for command, values := range map[string]func(url.Values) url.Values{"compare": querytest.CompareValues, "coverage": querytest.CoverageValues} {
+		for _, path := range []string{"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg"} {
+			var out, errOut bytes.Buffer
+			q := values(url.Values{path: {""}})
+			code := runWith(krampusXLFox34, []string{command, q.Encode()}, nil, &out, &errOut)
+			if code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), path+": required") {
+				t.Errorf("%s without %s: exit %d, stderr %q; want 2 naming the path", command, path, code, errOut.String())
+			}
 		}
 	}
-	for _, command := range []string{"bike", "coverage"} {
+	for _, command := range []string{"bike"} {
 		for _, key := range []string{"grip_oval_minor", "grip_oval_major", "grip_oval_heading"} {
 			q, err := url.ParseQuery(ovalQuery)
 			if err != nil {
@@ -1231,7 +1246,6 @@ func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
 func TestRunRejectsMissingSag(t *testing.T) {
 	for _, tc := range []struct{ command, query, fork string }{
 		{"bike", "fork=sid_d1_100", "sid_d1_100"},
-		{"coverage", "post=setback_25&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726", "sid_d1_100"},
 	} {
 		var stdout, stderr bytes.Buffer
 		code := runWith(query.CatalogFrames, []string{tc.command, strings.TrimPrefix(tc.query+"&"+ovalQuery, "&")}, nil, &stdout, &stderr)
@@ -1240,10 +1254,12 @@ func TestRunRejectsMissingSag(t *testing.T) {
 			t.Errorf("%s: exit %d, stderr %q; want 2 naming %q", tc.command, code, stderr.String(), want)
 		}
 	}
-	var stdout, stderr bytes.Buffer
-	q := querytest.CompareValues(url.Values{"settings.sag_pct.sid_d1_100": {""}})
-	code := runWith(query.CatalogFrames, []string{"compare", q.Encode()}, nil, &stdout, &stderr)
-	if want := `settings.sag_pct.sid_d1_100: required: suspension fork "sid_d1_100" needs a seated sag`; code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
-		t.Errorf("compare: exit %d, stderr %q; want 2 naming %q", code, stderr.String(), want)
+	for command, values := range map[string]func(url.Values) url.Values{"compare": querytest.CompareValues, "coverage": querytest.CoverageValues} {
+		var stdout, stderr bytes.Buffer
+		q := values(url.Values{"settings.sag_pct.sid_d1_100": {""}})
+		code := runWith(query.CatalogFrames, []string{command, q.Encode()}, nil, &stdout, &stderr)
+		if want := `settings.sag_pct.sid_d1_100: required: suspension fork "sid_d1_100" needs a seated sag`; code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
+			t.Errorf("%s: exit %d, stderr %q; want 2 naming %q", command, code, stderr.String(), want)
+		}
 	}
 }

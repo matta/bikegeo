@@ -20,12 +20,6 @@ func Bike(q url.Values) error {
 	return err
 }
 
-// Coverage parses q as coverage does, for WithEntrySettings.
-func Coverage(q url.Values) error {
-	_, err := query.ParseCoverage(q)
-	return err
-}
-
 // CompareValues returns the dotted compare query web entry links open, with
 // each key overrides sets replacing the entry's values. A blank override
 // leaves the key absent.
@@ -35,6 +29,57 @@ func CompareValues(overrides url.Values) url.Values {
 		out[key] = slices.Clone(values)
 	}
 	return out
+}
+
+// CoverageEntry returns a complete coverage query: the compare entry's seatpost,
+// targets, and settings, with no filter, anchor, or landmarks.
+func CoverageEntry() query.Coverage {
+	entry := query.CompareEntry()
+	return query.Coverage{Build: entry.Build, Target: entry.Target, Settings: entry.Settings}
+}
+
+// CoverageValues returns the dotted coverage query CoverageEntry encodes, with
+// each key overrides sets replacing the entry's values. A blank override
+// leaves the key absent. The entry's seated sag of a fork the overridden query
+// does not evaluate is dropped, so a test names only the sags it is about.
+func CoverageValues(overrides url.Values) url.Values {
+	out := document.Flatten(CoverageEntry())
+	for key, values := range overrides {
+		out[key] = slices.Clone(values)
+	}
+	for {
+		tree, err := document.Unflatten(out)
+		if err != nil {
+			return out
+		}
+		_, err = query.ResolveCoverage(tree)
+		errs, ok := errors.AsType[document.Errors](err)
+		if !ok {
+			return out
+		}
+		dropped := false
+		for _, fieldErr := range errs {
+			if _, own := overrides[fieldErr.Path]; own || !strings.HasPrefix(fieldErr.Path, "settings.sag_pct.") ||
+				!strings.Contains(fieldErr.Error(), "takes no sag") && !strings.Contains(fieldErr.Error(), "does not evaluate") {
+				continue
+			}
+			delete(out, fieldErr.Path)
+			dropped = true
+		}
+		if !dropped {
+			return out
+		}
+	}
+}
+
+// ResolveCoverage resolves CoverageValues(overrides) and reports every
+// rejected field, by dotted path, as document.Errors.
+func ResolveCoverage(overrides url.Values) (query.ResolvedCoverage, error) {
+	tree, err := document.Unflatten(CoverageValues(overrides))
+	if err != nil {
+		return query.ResolvedCoverage{}, err
+	}
+	return query.ResolveCoverage(tree)
 }
 
 // WithEntrySettings returns a copy of q with the entry grip oval, when q sets

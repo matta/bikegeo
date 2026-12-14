@@ -11,7 +11,6 @@ import (
 	"io"
 	"maps"
 	"math"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
@@ -26,26 +26,22 @@ import (
 const (
 	defaultPost      = "redshift_shockstop_pro"
 	defaultScenarios = "uncertainty"
-	// gripOvalQuery is the grip oval setting every coverage query here submits.
-	gripOvalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
 )
 
 // krampusAnchorSagPct is the seated sag of the Krampus reference build, above
 // the value the other queries submit for its fork.
 const krampusAnchorSagPct = 20
 
-// sagQuery is the seated sag setting a coverage query here submits: the entry
-// value of every suspension fork, except as override replaces it.
-func sagQuery(override map[string]float64) string {
-	v := url.Values{}
-	for _, raw := range query.EntryValues()[query.SagKey] {
-		id, _, _ := strings.Cut(raw, ":")
-		if pct, ok := override[id]; ok {
-			raw = query.SagValue(id, pct)
-		}
-		v.Add(query.SagKey, raw)
-	}
-	return v.Encode()
+// coverageQuery returns the coverage query every analysis here starts from:
+// the web entry's targets, grip oval, and seated sag of every suspension
+// fork, with sagOverride replacing a fork's sag.
+func coverageQuery(post string, sagOverride map[string]float64) query.Coverage {
+	entry := query.CompareEntry()
+	sags := maps.Clone(entry.Settings.SagPct)
+	maps.Copy(sags, sagOverride)
+	entry.Settings.SagPct = sags
+	entry.Build.Seatpost = post
+	return query.Coverage{Build: entry.Build, Target: entry.Target, Settings: entry.Settings}
 }
 
 func main() {
@@ -72,12 +68,10 @@ func narrow(args []string, out, errOut *cliout.Writer) error {
 
 	// Landmarks at the 460 mm BRP height, matching question 5's dynamic
 	// headings: 450 (-0.75°), 455 (-0.38°), 460 (0°), 465 (+0.37°), 470 (+0.74°).
-	mainQuery := "post=" + url.QueryEscape(*post) +
-		"&scenarios=" + url.QueryEscape(*scenarios) +
-		"&" + gripOvalQuery + "&" + sagQuery(nil) +
-		"&anchor_frame=otso-fenrir-stainless-rear&anchor_size=L&anchor_fork=sid_d1_110" +
-		"&mark_brp_angle_delta=-0.75&mark_brp_angle_delta=-0.38&mark_brp_angle_delta=0" +
-		"&mark_brp_angle_delta=0.37&mark_brp_angle_delta=0.74"
+	mainQuery := coverageQuery(*post, nil)
+	mainQuery.Scenarios = document.Some(*scenarios)
+	mainQuery.Anchor = document.Some(query.CoverageAnchor{Frame: "otso-fenrir-stainless-rear", Size: "L", Fork: "sid_d1_110"})
+	mainQuery.Landmarks.BRPAngleDeltaDeg = []pose.Deg{-0.75, -0.38, 0, 0.37, 0.74}
 	parsed, result, err := runCoverage(mainQuery)
 	if err != nil {
 		return err
@@ -106,11 +100,9 @@ func narrow(args []string, out, errOut *cliout.Writer) error {
 		{"Krampus XL (sid_d1_110, 20% sag)", "surly-krampus", "XL", "sid_d1_110", map[string]float64{"sid_d1_110": krampusAnchorSagPct}},
 		{"Seven Rev 2 (sid_d1_100, 15% sag)", "seven-custom-rev2", "Custom", "sid_d1_100", nil},
 	} {
-		overlapQuery := "post=" + url.QueryEscape(*post) +
-			"&anchor_frame=" + url.QueryEscape(anchor.frame) +
-			"&anchor_size=" + url.QueryEscape(anchor.size) +
-			"&anchor_fork=" + url.QueryEscape(anchor.fork) +
-			"&order=anchor_overlap&" + gripOvalQuery + "&" + sagQuery(anchor.sag)
+		overlapQuery := coverageQuery(*post, anchor.sag)
+		overlapQuery.Anchor = document.Some(query.CoverageAnchor{Frame: anchor.frame, Size: anchor.size, Fork: anchor.fork})
+		overlapQuery.Order = document.Some("anchor_overlap")
 		overlapParsed, overlapResult, err := runCoverage(overlapQuery)
 		if err != nil {
 			return err
@@ -120,18 +112,14 @@ func narrow(args []string, out, errOut *cliout.Writer) error {
 	return nil
 }
 
-func runCoverage(rawQuery string) (query.Coverage, compare.CoverageResult, error) {
-	values, err := url.ParseQuery(rawQuery)
+func runCoverage(coverage query.Coverage) (query.ResolvedCoverage, compare.CoverageResult, error) {
+	parsed, err := coverage.Resolve()
 	if err != nil {
-		return query.Coverage{}, compare.CoverageResult{}, err
-	}
-	parsed, err := query.ParseCoverage(values)
-	if err != nil {
-		return query.Coverage{}, compare.CoverageResult{}, err
+		return query.ResolvedCoverage{}, compare.CoverageResult{}, err
 	}
 	result, err := compare.CompareCoverage(parsed.Request)
 	if err != nil {
-		return query.Coverage{}, compare.CoverageResult{}, err
+		return query.ResolvedCoverage{}, compare.CoverageResult{}, err
 	}
 	return parsed, result, nil
 }

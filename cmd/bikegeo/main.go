@@ -28,7 +28,7 @@ import (
 const usage = `Usage:
   bikegeo serve [--port N] [--open]
   bikegeo compare [query | file | -]
-  bikegeo coverage [query]
+  bikegeo coverage [query | file | -]
   bikegeo bike [query]
 `
 
@@ -144,7 +144,7 @@ func dispatch(compareFrames func() []compare.Frame, args []string, stdin io.Read
 	case "compare":
 		return runCompare(compareFrames, args[1:], stdin, stdout, stderr)
 	case "coverage":
-		return runCoverage(compareFrames, args[1:], stdout, stderr)
+		return runCoverage(compareFrames, args[1:], stdin, stdout, stderr)
 	case "bike":
 		return runBike(args[1:], stdout, stderr)
 	default:
