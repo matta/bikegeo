@@ -28,7 +28,15 @@ func resolveCoverageQuery(t *testing.T, raw string) (query.ResolvedCoverage, err
 	if err != nil {
 		t.Fatalf("url.ParseQuery(%q): %v", raw, err)
 	}
-	return querytest.ResolveCoverage(overrides)
+	tree, err := document.Unflatten(overlayValues(document.Flatten(query.StartCoverage()), overrides))
+	if err != nil {
+		return query.ResolvedCoverage{}, err
+	}
+	var q query.Coverage
+	if err := document.Decode(tree, &q); err != nil {
+		return query.ResolvedCoverage{}, err
+	}
+	return querytest.CoverageWithEvaluatedSags(q).Resolve()
 }
 
 func mustParseCoverage(t *testing.T, raw string) query.ResolvedCoverage {

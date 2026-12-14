@@ -756,7 +756,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseQuery(krampusSeed): %v", err)
 	}
-	krampusSeed, err := querytest.ResolveBike(krampusSeedQ)
+	krampusSeed, err := resolveBikeValues(krampusSeedQ)
 	if err != nil {
 		t.Fatalf("ResolveBike(krampusSeed): %v", err)
 	}
@@ -778,7 +778,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseQuery(fenrirSeed): %v", err)
 	}
-	fenrirSeed, err := querytest.ResolveBike(fenrirSeedQ)
+	fenrirSeed, err := resolveBikeValues(fenrirSeedQ)
 	if err != nil {
 		t.Fatalf("ResolveBike(fenrirSeed): %v", err)
 	}
@@ -1130,13 +1130,69 @@ func TestRunCompareSetSag(t *testing.T) {
 	}
 }
 
+// startBikeValues returns the dotted starting bike query with its entry sags,
+// each key overrides sets replacing its values. A blank override leaves the
+// key absent.
+func startBikeValues(overrides url.Values) url.Values {
+	return overlayValues(document.Flatten(querytest.BikeWithEntrySags(query.StartBike())), overrides)
+}
+
+// startCompareValues returns the dotted starting compare query, each key
+// overrides sets replacing its values.
+func startCompareValues(overrides url.Values) url.Values {
+	return overlayValues(document.Flatten(query.StartCompare()), overrides)
+}
+
+// startCoverageValues returns the dotted starting coverage query, each key
+// overrides sets replacing its values. The entry sag of a fork the resulting
+// query does not evaluate is dropped unless overrides sets it.
+func startCoverageValues(overrides url.Values) url.Values {
+	out := overlayValues(document.Flatten(query.StartCoverage()), overrides)
+	tree, err := document.Unflatten(out)
+	if err != nil {
+		return out
+	}
+	var q query.Coverage
+	if err := document.Decode(tree, &q); err != nil {
+		return out
+	}
+	kept := document.Flatten(querytest.CoverageWithEvaluatedSags(q))
+	for key := range out {
+		if _, own := overrides[key]; own || !strings.HasPrefix(key, "settings.sag_pct.") {
+			continue
+		}
+		if _, ok := kept[key]; !ok {
+			delete(out, key)
+		}
+	}
+	return out
+}
+
+// overlayValues returns base with each key overrides sets replacing its
+// values.
+func overlayValues(base, overrides url.Values) url.Values {
+	for key, values := range overrides {
+		base[key] = slices.Clone(values)
+	}
+	return base
+}
+
+// resolveBikeValues resolves the dotted bike query values.
+func resolveBikeValues(values url.Values) (query.ResolvedBike, error) {
+	tree, err := document.Unflatten(startBikeValues(values))
+	if err != nil {
+		return query.ResolvedBike{}, err
+	}
+	return query.ResolveBike(tree)
+}
+
 // withStartingQueryArgs completes a compare, bike, or coverage run's query with the
 // starting query's values for every key it leaves out. Help and usage-error
 // argument lists pass through.
 func withStartingQueryArgs(args []string) []string {
 	if len(args) >= 1 && len(args) <= 2 && args[0] == "compare" {
 		if len(args) == 1 {
-			return []string{"compare", querytest.CompareValues(nil).Encode()}
+			return []string{"compare", startCompareValues(nil).Encode()}
 		}
 		if !strings.Contains(args[1], "=") {
 			return args
@@ -1145,11 +1201,11 @@ func withStartingQueryArgs(args []string) []string {
 		if err != nil {
 			return args
 		}
-		return []string{"compare", querytest.CompareValues(q).Encode()}
+		return []string{"compare", startCompareValues(q).Encode()}
 	}
 	if len(args) >= 1 && len(args) <= 2 && args[0] == "coverage" {
 		if len(args) == 1 {
-			return []string{"coverage", querytest.CoverageValues(nil).Encode()}
+			return []string{"coverage", startCoverageValues(nil).Encode()}
 		}
 		if !strings.Contains(args[1], "=") && args[1] != "?" {
 			return args
@@ -1158,7 +1214,7 @@ func withStartingQueryArgs(args []string) []string {
 		if err != nil {
 			return args
 		}
-		return []string{"coverage", querytest.CoverageValues(q).Encode()}
+		return []string{"coverage", startCoverageValues(q).Encode()}
 	}
 	if len(args) == 0 || len(args) > 2 || args[0] != "bike" {
 		return args
@@ -1174,12 +1230,12 @@ func withStartingQueryArgs(args []string) []string {
 	if err != nil {
 		return args
 	}
-	return []string{"bike", querytest.BikeValues(q).Encode()}
+	return []string{"bike", startBikeValues(q).Encode()}
 }
 
 // The CLI applies no setting of its own, so an incomplete query is rejected.
 func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
-	for command, values := range map[string]func(url.Values) url.Values{"compare": querytest.CompareValues, "coverage": querytest.CoverageValues} {
+	for command, values := range map[string]func(url.Values) url.Values{"compare": startCompareValues, "coverage": startCoverageValues} {
 		for _, path := range []string{"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg"} {
 			var out, errOut bytes.Buffer
 			q := values(url.Values{path: {""}})
@@ -1191,7 +1247,7 @@ func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
 	}
 	for _, path := range []string{"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg"} {
 		var out, errOut bytes.Buffer
-		q := querytest.BikeValues(url.Values{path: {""}})
+		q := startBikeValues(url.Values{path: {""}})
 		code := runWith(krampusXLFox34, []string{"bike", q.Encode()}, nil, &out, &errOut)
 		if code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), path+": required") {
 			t.Errorf("bike without %s: exit %d, stderr %q; want 2 naming the path", path, code, errOut.String())
@@ -1207,9 +1263,9 @@ func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
 // suspension fork without one is rejected, naming the fork.
 func TestRunRejectsMissingSag(t *testing.T) {
 	for command, values := range map[string]func(url.Values) url.Values{
-		"bike":     func(q url.Values) url.Values { q.Set("build.fork", "sid_d1_100"); return querytest.BikeValues(q) },
-		"compare":  querytest.CompareValues,
-		"coverage": querytest.CoverageValues,
+		"bike":     func(q url.Values) url.Values { q.Set("build.fork", "sid_d1_100"); return startBikeValues(q) },
+		"compare":  startCompareValues,
+		"coverage": startCoverageValues,
 	} {
 		var stdout, stderr bytes.Buffer
 		q := values(url.Values{"settings.sag_pct.sid_d1_100": {""}})

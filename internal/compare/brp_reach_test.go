@@ -2,7 +2,6 @@ package compare_test
 
 import (
 	"math"
-	"net/url"
 	"slices"
 	"testing"
 
@@ -11,20 +10,20 @@ import (
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
+	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
-func brpCoverageRequest(t *testing.T, raw string) compare.CoverageRequest {
+// brpCoverageRequest returns the starting coverage query's request for fit,
+// with seatpost in place of the starting seatpost when it is not blank.
+func brpCoverageRequest(t *testing.T, seatpost string, fit query.NominalTarget) compare.CoverageRequest {
 	t.Helper()
-	overrides, err := url.ParseQuery(raw)
-	if err != nil {
-		t.Fatal(err)
+	q := query.StartCoverage()
+	q.Target = fit
+	if seatpost != "" {
+		q.Build.Seatpost = seatpost
 	}
-	parsed, err := querytest.ResolveCoverage(overrides)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := parsed.Request
+	req := querytest.MustResolveCoverage(t, q).Request
 	for _, frame := range req.Frames {
 		if frame.ID != "otso-fenrir-stainless" {
 			continue
@@ -92,15 +91,23 @@ func brpOnCircle(target pose.Point, delta pose.Deg) pose.Point {
 	return pose.NewPose(bb, bb.AngleTo(target).Deg()).Turn(delta).Advance(bb.DistanceTo(target)).Origin()
 }
 
-const brpCoverageFit = "target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"
+var brpCoverageFit = fitTarget(-219, 713.1, 481, 726)
+
+// fitTarget returns the BRP and HandGrip targets at the given positions.
+func fitTarget(brpX, brpY, gripX, gripY float64) query.NominalTarget {
+	return query.NominalTarget{BRP: query.TargetPoint{XMm: brpX, YMm: brpY}, Grip: query.TargetPoint{XMm: gripX, YMm: gripY}}
+}
 
 func TestCoverageBRPRangeAgainstSaddleReach(t *testing.T) {
 	withTarget, withoutTarget := false, false
-	for _, fixture := range []struct{ post, fit string }{
-		{"redshift_shockstop_pro", "target.brp.x_mm=-180&target.brp.y_mm=699&target.grip.x_mm=481&target.grip.y_mm=726"},
+	for _, fixture := range []struct {
+		post string
+		fit  query.NominalTarget
+	}{
+		{"redshift_shockstop_pro", fitTarget(-180, 699, 481, 726)},
 		{"setback_25", brpCoverageFit},
 	} {
-		req := brpCoverageRequest(t, fixture.fit+"&build.seatpost="+fixture.post)
+		req := brpCoverageRequest(t, fixture.post, fixture.fit)
 		target := *req.Scenarios[0].BRP
 		for _, row := range brpCoverageRows(t, req) {
 			t.Run(fixture.post+"/"+row.Size+"/"+row.ForkID, func(t *testing.T) {
@@ -140,7 +147,7 @@ func TestCoverageBRPRangeAgainstSaddleReach(t *testing.T) {
 // range is the rear fit's boundary between exact fits and rear limits, and
 // that a rear limit places BRP at the range's nearer end.
 func TestCoverageBRPRangeMatchesRearFit(t *testing.T) {
-	req := brpCoverageRequest(t, brpCoverageFit+"&build.seatpost=setback_25")
+	req := brpCoverageRequest(t, "setback_25", brpCoverageFit)
 	target := *req.Scenarios[0].BRP
 	for _, row := range brpCoverageRows(t, req) {
 		t.Run(row.Size+"/"+row.ForkID, func(t *testing.T) {
@@ -184,7 +191,7 @@ func TestCoverageBRPRangeMatchesRearFit(t *testing.T) {
 }
 
 func TestCoverageBRPHeightMissAgainstSaddleReach(t *testing.T) {
-	req := brpCoverageRequest(t, "target.brp.x_mm=-219&target.brp.y_mm=1000&target.grip.x_mm=481&target.grip.y_mm=1013")
+	req := brpCoverageRequest(t, "", fitTarget(-219, 1000, 481, 1013))
 	target := *req.Scenarios[0].BRP
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
 	for _, row := range brpCoverageRows(t, req) {
@@ -213,7 +220,7 @@ func TestCoverageBRPHeightMissAgainstSaddleReach(t *testing.T) {
 }
 
 func TestCoverageBRPLandmarkCountsAndMisses(t *testing.T) {
-	req := brpCoverageRequest(t, brpCoverageFit+"&build.seatpost=setback_25")
+	req := brpCoverageRequest(t, "setback_25", brpCoverageFit)
 	req.BRPAngleDeltas = []pose.Deg{1, -1, 0.1, -0.1, 0, -90, 90}
 	seenPassing := false
 	for _, row := range brpCoverageRows(t, req) {
@@ -246,7 +253,7 @@ func TestCoverageBRPLandmarkCountsAndMisses(t *testing.T) {
 }
 
 func TestCoverageBRPHandsShortAgainstHandReach(t *testing.T) {
-	req := brpCoverageRequest(t, brpCoverageFit)
+	req := brpCoverageRequest(t, "", brpCoverageFit)
 	target := req.Scenarios[0]
 	seenEndShortfall := false
 	for _, row := range brpCoverageRows(t, req) {

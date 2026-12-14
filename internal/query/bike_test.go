@@ -36,11 +36,22 @@ func bikeWithoutTargets() query.Bike {
 	return q
 }
 
+// resolveBikeText resolves the starting bike query, with its entry sags, after
+// raw's dotted keys replace its values. A blank value leaves its key absent.
+func resolveBikeText(t *testing.T, raw string) (query.ResolvedBike, error) {
+	t.Helper()
+	tree, err := document.Unflatten(overlayValues(document.Flatten(querytest.BikeWithEntrySags(query.StartBike())), mustParseQuery(t, raw)))
+	if err != nil {
+		return query.ResolvedBike{}, err
+	}
+	return query.ResolveBike(tree)
+}
+
 // mustParseBike resolves the starting bike query with raw's dotted keys
 // replacing its values.
 func mustParseBike(t *testing.T, raw string) query.ResolvedBike {
 	t.Helper()
-	b, err := querytest.ResolveBike(mustParseQuery(t, raw))
+	b, err := resolveBikeText(t, raw)
 	if err != nil {
 		t.Fatalf("ResolveBike(%q): %v", raw, err)
 	}
@@ -51,7 +62,7 @@ func mustParseBike(t *testing.T, raw string) query.ResolvedBike {
 // replacing its values, and returns its rejections.
 func bikeErrors(t *testing.T, raw string) document.Errors {
 	t.Helper()
-	_, err := querytest.ResolveBike(mustParseQuery(t, raw))
+	_, err := resolveBikeText(t, raw)
 	errs, ok := errors.AsType[document.Errors](err)
 	if !ok {
 		t.Fatalf("ResolveBike(%q) error = %v, want document.Errors", raw, err)
@@ -256,7 +267,7 @@ func bikeRejection(t *testing.T, q query.Bike) error {
 // error of whichever step fails.
 func textBikeRejection(t *testing.T, raw string) error {
 	t.Helper()
-	b, err := querytest.ResolveBike(mustParseQuery(t, raw))
+	b, err := resolveBikeText(t, raw)
 	if err != nil {
 		return err
 	}

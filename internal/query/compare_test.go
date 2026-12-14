@@ -20,6 +20,15 @@ import (
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
+// overlayValues returns base with each key overrides sets replacing its
+// values.
+func overlayValues(base, overrides url.Values) url.Values {
+	for key, values := range overrides {
+		base[key] = slices.Clone(values)
+	}
+	return base
+}
+
 func mustParseQuery(t *testing.T, raw string) url.Values {
 	t.Helper()
 	q, err := url.ParseQuery(raw)
@@ -37,7 +46,7 @@ func resolveCompareQuery(t *testing.T, raw string) (query.ResolvedCompare, error
 	if err != nil {
 		t.Fatalf("url.ParseQuery(%q): %v", raw, err)
 	}
-	tree, err := document.Unflatten(querytest.CompareValues(overrides))
+	tree, err := document.Unflatten(overlayValues(document.Flatten(query.StartCompare()), overrides))
 	if err != nil {
 		return query.ResolvedCompare{}, err
 	}
