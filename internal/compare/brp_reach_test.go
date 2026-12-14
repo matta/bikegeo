@@ -108,7 +108,7 @@ func TestCoverageBRPRangeAgainstSaddleReach(t *testing.T) {
 		{"setback_25", brpCoverageFit},
 	} {
 		req := brpCoverageRequest(t, fixture.post, fixture.fit)
-		target := *req.Scenarios[0].BRP
+		target, _ := req.Scenarios[0].BRP()
 		for _, row := range brpCoverageRows(t, req) {
 			t.Run(fixture.post+"/"+row.Size+"/"+row.ForkID, func(t *testing.T) {
 				interval := row.BRPReach
@@ -148,7 +148,7 @@ func TestCoverageBRPRangeAgainstSaddleReach(t *testing.T) {
 // that a rear limit places BRP at the range's nearer end.
 func TestCoverageBRPRangeMatchesRearFit(t *testing.T) {
 	req := brpCoverageRequest(t, "setback_25", brpCoverageFit)
-	target := *req.Scenarios[0].BRP
+	target, _ := req.Scenarios[0].BRP()
 	for _, row := range brpCoverageRows(t, req) {
 		t.Run(row.Size+"/"+row.ForkID, func(t *testing.T) {
 			span := row.BRPReach
@@ -192,7 +192,7 @@ func TestCoverageBRPRangeMatchesRearFit(t *testing.T) {
 
 func TestCoverageBRPHeightMissAgainstSaddleReach(t *testing.T) {
 	req := brpCoverageRequest(t, "", fitTarget(-219, 1000, 481, 1013))
-	target := *req.Scenarios[0].BRP
+	target, _ := req.Scenarios[0].BRP()
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
 	for _, row := range brpCoverageRows(t, req) {
 		if row.BRPReach.InRange || !(row.BRPReach.HeightMissMm > 0) {
@@ -255,6 +255,7 @@ func TestCoverageBRPLandmarkCountsAndMisses(t *testing.T) {
 func TestCoverageBRPHandsShortAgainstHandReach(t *testing.T) {
 	req := brpCoverageRequest(t, "", brpCoverageFit)
 	target := req.Scenarios[0]
+	targetBRP, _ := target.BRP()
 	seenEndShortfall := false
 	for _, row := range brpCoverageRows(t, req) {
 		interval := row.BRPReach
@@ -264,7 +265,7 @@ func TestCoverageBRPHandsShortAgainstHandReach(t *testing.T) {
 		oracle := brpCoverageOracle(t, req, row)
 		check := func(delta pose.Deg) bool {
 			t.Helper()
-			grip := assembly.CoupledToBRP(*target.BRP, *target.HandGrip).GripTarget(brpOnCircle(*target.BRP, delta))
+			grip := target.Hands().GripTarget(brpOnCircle(targetBRP, delta))
 			short := slices.ContainsFunc(interval.HandsShort, func(stretch assembly.BRPAngleRange) bool {
 				return stretch.FrontDelta <= delta && delta <= stretch.RearDelta
 			})

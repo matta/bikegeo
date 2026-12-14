@@ -144,8 +144,10 @@ func TestCompareCoverageRowsMatchFramesetReach(t *testing.T) {
 // normalization and last-stem shortcut.
 func nominalPasses(reach compare.FramesetReach, grid compare.FitNeighborhood, target assembly.FitTarget) []bool {
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
-	saddleHeading, saddleLength := bb.AngleTo(*target.BRP), bb.DistanceTo(*target.BRP)
-	handHeading, handLength := target.BRP.AngleTo(*target.HandGrip), target.BRP.DistanceTo(*target.HandGrip)
+	brp, _ := target.BRP()
+	grip, _ := target.HandGrip()
+	saddleHeading, saddleLength := bb.AngleTo(brp), bb.DistanceTo(brp)
+	handHeading, handLength := brp.AngleTo(grip), brp.DistanceTo(grip)
 	saddleDistances, handDistances, handAngles := grid.SaddleDistances(), grid.HandDistances(), grid.HandAngles()
 	passes := make([]bool, 0, grid.FitCount())
 	for _, saddleAngle := range grid.SaddleAngles() {

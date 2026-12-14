@@ -458,15 +458,17 @@ func TestBikeEvaluate(t *testing.T) {
 	// miss, and the oval is 20 mm along a 60° heading and 10 mm across it.
 	saddle, hands := top.Placement().Saddle.BRP.Origin(), top.Placement().Handlebar.HandGrip.Origin()
 	target := querytest.MustResolveBike(t, query.StartBike()).FitTarget()
-	targetPolar, saddlePolar := bounds.NewBRPPolar(*target.BRP), bounds.NewBRPPolar(saddle)
+	targetBRP, _ := target.BRP()
+	targetGrip, _ := target.HandGrip()
+	targetPolar, saddlePolar := bounds.NewBRPPolar(targetBRP), bounds.NewBRPPolar(saddle)
 	assertNear(t, "brp height", saddlePolar.HeightMm, targetPolar.HeightMm, 1e-6)
 	angleMiss, hasAngleMiss := top.BRPAngleMiss()
 	if !hasAngleMiss {
 		t.Fatal("expected a BRP angle miss on the starting build")
 	}
 	assertNear(t, "brp angle miss", float64(angleMiss), float64(targetPolar.ChartAngle()-saddlePolar.ChartAngle()), 1e-9)
-	dx := hands.X() - (target.HandGrip.X() + saddle.X() - target.BRP.X())
-	dy := hands.Y() - (target.HandGrip.Y() + saddle.Y() - target.BRP.Y())
+	dx := hands.X() - (targetGrip.X() + saddle.X() - targetBRP.X())
+	dy := hands.Y() - (targetGrip.Y() + saddle.Y() - targetBRP.Y())
 	sin, cos := math.Sincos(60 * math.Pi / 180)
 	assertNear(t, "gripR", top.GripR(), math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
 	if fit.CompareBuilds(top.Build, r.Builds.Builds[1].Build) > 0 {

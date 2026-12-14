@@ -602,7 +602,7 @@ func buildFittingView(page BikePage, parsed query.ResolvedBike, res query.BikeRe
 			// (or the entered target unchanged when BRP fitting is off).
 			fittedTarget := entered
 			if res.SaddleFit != nil {
-				fittedTarget = parsed.FitTarget().Hands.GripTarget(res.SaddleFit.Placement().Saddle.BRP.Origin())
+				fittedTarget = parsed.FitTarget().Hands().GripTarget(res.SaddleFit.Placement().Saddle.BRP.Origin())
 			}
 			fv.Cockpit = &cockpitFittingView{
 				TargetX: cleanZero(entered.X(), 0.05), TargetY: cleanZero(entered.Y(), 0.05),

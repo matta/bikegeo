@@ -272,7 +272,7 @@ func TestFramesetReachCoverParity(t *testing.T) {
 			a, b := o.sheet.AxisA, o.sheet.AxisB
 			brp := o.sheet.Origin.Add(pose.Along(a.Heading, (a.Range.Min()+a.Range.Max())/2-a.Probe)).Add(pose.Along(b.Heading, -b.Probe))
 			grip := o.grips[len(o.grips)/2]
-			scenarios, err := compare.TargetBoxScenarios(assembly.FitTarget{BRP: &brp, HandGrip: &grip},
+			scenarios, err := compare.TargetBoxScenarios(mustFitTarget(&brp, &grip, assembly.HandsCoupled),
 				compare.TargetUncertainty{BrpXMm: 3, BrpYMm: 3, GripXMm: 3, GripYMm: 3})
 			if err != nil {
 				t.Fatal(err)
@@ -283,8 +283,10 @@ func TestFramesetReachCoverParity(t *testing.T) {
 				t.Fatal(err)
 			}
 			for s, scenario := range scenarios {
-				saddleHeading, saddleDistance := bb.AngleTo(*scenario.BRP), bb.DistanceTo(*scenario.BRP)
-				handHeading, handDistance := scenario.BRP.AngleTo(*scenario.HandGrip), scenario.BRP.DistanceTo(*scenario.HandGrip)
+				scenarioBRP, _ := scenario.BRP()
+				scenarioGrip, _ := scenario.HandGrip()
+				saddleHeading, saddleDistance := bb.AngleTo(scenarioBRP), bb.DistanceTo(scenarioBRP)
+				handHeading, handDistance := scenarioBRP.AngleTo(scenarioGrip), scenarioBRP.DistanceTo(scenarioGrip)
 				passed := 0
 				for i, sa := range n.SaddleAngles() {
 					for j, sd := range n.SaddleDistances() {

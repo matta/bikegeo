@@ -88,8 +88,10 @@ func TestParseCoverageDefaults(t *testing.T) {
 	}
 	target := request.Scenarios[0]
 	startBrp, startGrip := startCompareTargets()
-	if target.BRP == nil || *target.BRP != startBrp ||
-		target.HandGrip == nil || *target.HandGrip != startGrip {
+	if brp, ok := target.BRP(); !ok || brp != startBrp {
+		t.Errorf("scenario = %+v, want the starting query's targets", target)
+	}
+	if grip, ok := target.HandGrip(); !ok || grip != startGrip {
 		t.Errorf("scenario = %+v, want the starting query's targets", target)
 	}
 	grid, err := compare.NewFitNeighborhood(compare.DefaultNeighborhoodSpec(0.1, 1))
@@ -446,8 +448,10 @@ func TestParseCoverageExplicitQuery(t *testing.T) {
 		t.Errorf("top = %d, top_per_frame = %d; want 5 and 2", request.Top, request.TopPerFrame)
 	}
 	target := request.Scenarios[0]
-	if target.BRP == nil || *target.BRP != dynPt(-219, 713.1) ||
-		target.HandGrip == nil || *target.HandGrip != dynPt(481, 726) {
+	if brp, ok := target.BRP(); !ok || brp != dynPt(-219, 713.1) {
+		t.Errorf("scenario = %+v, want the explicit coordinate pairs", target)
+	}
+	if grip, ok := target.HandGrip(); !ok || grip != dynPt(481, 726) {
 		t.Errorf("scenario = %+v, want the explicit coordinate pairs", target)
 	}
 }

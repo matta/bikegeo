@@ -160,15 +160,16 @@ func rankExpandedRow(req Request, frontOpts fit.FrontOptions, item expandedRow) 
 	if err != nil {
 		return Row{}, err
 	}
+	targetBRP, _ := req.Target.BRP() // validate guarantees a BRP target
 	rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.DynamicRailPitch)
 	if err != nil {
 		return Row{}, item.wrap(err)
 	}
-	rear, err := fit.FitRear(rearDoF, *req.Target.BRP)
+	rear, err := fit.FitRear(rearDoF, targetBRP)
 	if err != nil {
 		return Row{}, item.wrap(err)
 	}
-	ranking, err := fit.FitFrontBuilds(rear, req.Target.Hands, req.GripOval, frontOpts, 1)
+	ranking, err := fit.FitFrontBuilds(rear, req.Target.Hands(), req.GripOval, frontOpts, 1)
 	if err != nil {
 		return Row{}, item.wrap(err)
 	}
@@ -282,14 +283,11 @@ func (r Request) validate() error {
 	if !r.GripOval.Valid() {
 		return fmt.Errorf("compare needs a grip oval")
 	}
-	if r.Target.BRP == nil {
+	if _, ok := r.Target.BRP(); !ok {
 		return fmt.Errorf("compare needs a BRP target")
 	}
-	if r.Target.HandGrip == nil {
+	if _, ok := r.Target.HandGrip(); !ok {
 		return fmt.Errorf("compare needs a HandGrip target")
-	}
-	if r.Target.Hands == nil {
-		return fmt.Errorf("compare needs a hand relation for the HandGrip target")
 	}
 	return validatePruning(r.TopPerFrame, r.Top)
 }

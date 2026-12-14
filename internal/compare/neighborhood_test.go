@@ -134,7 +134,7 @@ func TestNewFitNeighborhoodRejects(t *testing.T) {
 
 func dynTarget(brpX, brpY, gripX, gripY float64) assembly.FitTarget {
 	brp, grip := dynPt(brpX, brpY), dynPt(gripX, gripY)
-	return assembly.FitTarget{BRP: &brp, HandGrip: &grip}
+	return mustFitTarget(&brp, &grip, assembly.HandsCoupled)
 }
 
 // TestTargetBoxScenarios checks the 49 scenarios against shifts worked by
@@ -152,7 +152,9 @@ func TestTargetBoxScenarios(t *testing.T) {
 	}
 	type shift [4]float64
 	shiftOf := func(s assembly.FitTarget) shift {
-		return shift{s.BRP.X() + 200, s.BRP.Y() - 700, s.HandGrip.X() - 450, s.HandGrip.Y() - 750}
+		brp, _ := s.BRP()
+		grip, _ := s.HandGrip()
+		return shift{brp.X() + 200, brp.Y() - 700, grip.X() - 450, grip.Y() - 750}
 	}
 	want := []shift{{}}
 	for _, m := range []float64{1, 2} {
@@ -174,7 +176,9 @@ func TestTargetBoxScenarios(t *testing.T) {
 	}
 	seen := map[shift]bool{}
 	for i, s := range scenarios {
-		if s.BRP.CoordinateSystem() != bounds.DynamicWorld || s.HandGrip.CoordinateSystem() != bounds.DynamicWorld {
+		brp, _ := s.BRP()
+		grip, _ := s.HandGrip()
+		if brp.CoordinateSystem() != bounds.DynamicWorld || grip.CoordinateSystem() != bounds.DynamicWorld {
 			t.Fatalf("scenario %d is not in DynamicWorld", i)
 		}
 		got := shiftOf(s)
@@ -204,10 +208,10 @@ func TestTargetBoxScenariosRejects(t *testing.T) {
 		sigma   compare.TargetUncertainty
 		want    string
 	}{
-		{"no BRP", assembly.FitTarget{HandGrip: &brp}, sigma, "needs a BRP"},
-		{"no HandGrip", assembly.FitTarget{BRP: &brp}, sigma, "needs a HandGrip"},
+		{"no BRP", mustFitTarget(nil, &brp, assembly.HandsFixed), sigma, "needs a BRP"},
+		{"no HandGrip", mustFitTarget(&brp, nil, assembly.HandsNone), sigma, "needs a HandGrip"},
 		{"NaN target", dynTarget(math.NaN(), 700, 450, 750), sigma, "BRP fit target must be finite"},
-		{"static target", assembly.FitTarget{BRP: &brp, HandGrip: &staticGrip}, sigma, "HandGrip fit target must be in"},
+		{"static target", mustFitTarget(&brp, &staticGrip, assembly.HandsFixed), sigma, "HandGrip fit target must be in"},
 		{"negative sigma", dynTarget(-200, 700, 450, 750), compare.TargetUncertainty{BrpXMm: -1}, "not negative"},
 		{"infinite sigma", dynTarget(-200, 700, 450, 750), compare.TargetUncertainty{GripYMm: math.Inf(1)}, "must be finite"},
 	} {
@@ -218,4 +222,14 @@ func TestTargetBoxScenariosRejects(t *testing.T) {
 			}
 		})
 	}
+}
+
+// mustFitTarget builds a FitTarget through NewFitTarget, panicking when the
+// combination is rejected, since tests pass only valid combinations.
+func mustFitTarget(brp, grip *pose.Point, mode assembly.HandsMode) assembly.FitTarget {
+	target, err := assembly.NewFitTarget(brp, grip, mode)
+	if err != nil {
+		panic(err)
+	}
+	return target
 }

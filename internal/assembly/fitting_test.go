@@ -425,13 +425,15 @@ func TestNewFitTarget(t *testing.T) {
 	}
 	t.Run("BRP only has no hands", func(t *testing.T) {
 		target, err := assembly.NewFitTarget(&brp, nil, assembly.HandsNone)
-		if err != nil || target.Hands != nil || target.HandGrip != nil {
+		_, hasGrip := target.HandGrip()
+		if err != nil || target.Hands() != nil || hasGrip {
 			t.Fatalf("got %+v, %v", target, err)
 		}
 	})
 	t.Run("fixed grip without BRP", func(t *testing.T) {
 		target, err := assembly.NewFitTarget(nil, &grip, assembly.HandsFixed)
-		if err != nil || target.Hands == nil || target.BRP != nil {
+		_, hasBRP := target.BRP()
+		if err != nil || target.Hands() == nil || hasBRP {
 			t.Fatalf("got %+v, %v", target, err)
 		}
 	})

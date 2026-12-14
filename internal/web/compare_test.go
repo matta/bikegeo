@@ -106,8 +106,10 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fi
 	// The HandGrip target moves with the saddle's BRP miss.
 	target := bike.FitTarget()
 	saddle, hands := p.Saddle.BRP.Origin(), p.Handlebar.HandGrip.Origin()
-	gripX := target.HandGrip.X() + saddle.X() - target.BRP.X() - hands.X()
-	gripY := target.HandGrip.Y() + saddle.Y() - target.BRP.Y() - hands.Y()
+	targetBRP, _ := target.BRP()
+	targetGrip, _ := target.HandGrip()
+	gripX := targetGrip.X() + saddle.X() - targetBRP.X() - hands.X()
+	gripY := targetGrip.Y() + saddle.Y() - targetBRP.Y() - hands.Y()
 	missText := func(x, y float64) string {
 		return fmt.Sprintf("(%+.1f, %+.1f) mm", cleanZero(x, 0.05), cleanZero(y, 0.05))
 	}

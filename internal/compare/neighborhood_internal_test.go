@@ -19,7 +19,7 @@ func TestPolarCenterOffsets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	center, err := newPolarCenter(assembly.FitTarget{BRP: &brp, HandGrip: &grip}, n)
+	center, err := newPolarCenter(mustFitTargetInternal(&brp, &grip, assembly.HandsCoupled), n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestPolarCenterZeroOffsetPreservesExactNominalTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	center, err := newPolarCenter(assembly.FitTarget{BRP: &brp, HandGrip: &grip}, n)
+	center, err := newPolarCenter(mustFitTargetInternal(&brp, &grip, assembly.HandsCoupled), n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestPolarCenterRejectsCollapsedDistance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = newPolarCenter(assembly.FitTarget{BRP: &brp, HandGrip: &grip}, n)
+	_, err = newPolarCenter(mustFitTargetInternal(&brp, &grip, assembly.HandsCoupled), n)
 	if err == nil || !strings.Contains(err.Error(), "BRP to HandGrip distance") {
 		t.Fatalf("newPolarCenter error = %v, want a collapsed hand distance", err)
 	}
@@ -81,7 +81,7 @@ func TestPolarCenterRejectsCollapsedDistance(t *testing.T) {
 		t.Errorf("newPolarCenter error = %v, want a bounds.InputError for the HandGrip target", err)
 	}
 	near := bounds.UnsafeDynamicPoint(0, 8)
-	_, err = newPolarCenter(assembly.FitTarget{BRP: &near, HandGrip: &grip}, n)
+	_, err = newPolarCenter(mustFitTargetInternal(&near, &grip, assembly.HandsCoupled), n)
 	if err == nil || !strings.Contains(err.Error(), "BB to BRP distance") {
 		t.Fatalf("newPolarCenter error = %v, want a collapsed saddle distance", err)
 	}

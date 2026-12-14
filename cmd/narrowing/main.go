@@ -78,7 +78,8 @@ func narrow(args []string, out, errOut *cliout.Writer) error {
 		return err
 	}
 
-	targetPolar := bounds.NewBRPPolar(*parsed.Request.Scenarios[0].BRP)
+	targetBRP, _ := parsed.Request.Scenarios[0].BRP() // scenarios always carry a BRP target
+	targetPolar := bounds.NewBRPPolar(targetBRP)
 	brpHeightMm := targetPolar.HeightMm
 	rows := result.RowsByCoverage()
 	fenrir := result.Anchor

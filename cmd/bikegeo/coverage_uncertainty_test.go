@@ -60,10 +60,12 @@ func scenarioFitCounts(t *testing.T, q query.Coverage, frames func() []compare.F
 	parsed := querytest.MustResolveCoverage(t, uncertain)
 	counts := make(map[query.CoverageBuildKey][]int)
 	for _, target := range parsed.Request.Scenarios {
+		targetBRP, _ := target.BRP()
+		targetGrip, _ := target.HandGrip()
 		shifted := q
 		shifted.Target = query.NominalTarget{
-			BRP:  query.TargetPoint{XMm: target.BRP.X(), YMm: target.BRP.Y()},
-			Grip: query.TargetPoint{XMm: target.HandGrip.X(), YMm: target.HandGrip.Y()},
+			BRP:  query.TargetPoint{XMm: targetBRP.X(), YMm: targetBRP.Y()},
+			Grip: query.TargetPoint{XMm: targetGrip.X(), YMm: targetGrip.Y()},
 		}
 		for _, b := range runCoverageWithFrames(t, shifted, frames).Builds {
 			counts[buildKey(b)] = append(counts[buildKey(b)], b.FitCount)

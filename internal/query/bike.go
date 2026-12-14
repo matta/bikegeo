@@ -698,8 +698,8 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 	}
 
 	var fittedRear *fit.RearSetup
-	if target.BRP != nil {
-		solved, err := fit.FitRear(rearDoF, *target.BRP)
+	if brpTarget, ok := target.BRP(); ok {
+		solved, err := fit.FitRear(rearDoF, brpTarget)
 		if err != nil {
 			return BikeResult{}, err
 		}
@@ -718,7 +718,7 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 	}
 	res.Fit = &BikeFit{SubmittedFit: submittedFit}
 
-	if target.HandGrip != nil {
+	if _, hasGrip := target.HandGrip(); hasGrip {
 		frontOpts := fit.FrontOptions{
 			Stems:        catalog.StemOptions(),
 			SpacerStepMm: catalog.SpacerStepMm,
@@ -734,12 +734,12 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 			if fittedRear != nil {
 				rear = *fittedRear
 			} else {
-				rear, err = b.openRearSetup(rearDoF, nil)
+				rear, err = b.openRearSetup(rearDoF, target)
 				if err != nil {
 					return BikeResult{}, err
 				}
 			}
-			ranking, err = fit.FitFrontBuilds(rear, target.Hands, oval, frontOpts, limit)
+			ranking, err = fit.FitFrontBuilds(rear, target.Hands(), oval, frontOpts, limit)
 			if err != nil {
 				return BikeResult{}, err
 			}
@@ -777,10 +777,10 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 }
 
 // openRearSetup levels the saddle for an automatic fit on rearDoF. A grip-only
-// fit retains the submitted insertion and rail offset.
-func (b ResolvedBike) openRearSetup(rearDoF *assembly.RearCockpitDoF, brpTarget *pose.Point) (fit.RearSetup, error) {
-	if brpTarget != nil {
-		return fit.FitRear(rearDoF, *brpTarget)
+// target retains the submitted insertion and rail offset.
+func (b ResolvedBike) openRearSetup(rearDoF *assembly.RearCockpitDoF, target assembly.FitTarget) (fit.RearSetup, error) {
+	if brpTarget, ok := target.BRP(); ok {
+		return fit.FitRear(rearDoF, brpTarget)
 	}
 	seated, err := rearDoF.Clamp(b.Params.PostInsertMm, b.Params.RailOffsetMm)
 	if err != nil {
@@ -820,11 +820,11 @@ func (b ResolvedBike) fitAcrossForks(
 		if err != nil {
 			return fit.Ranking{}, err
 		}
-		rear, err := b.openRearSetup(rearDoF, target.BRP)
+		rear, err := b.openRearSetup(rearDoF, target)
 		if err != nil {
 			return fit.Ranking{}, err
 		}
-		sub, err := fit.FitFrontBuilds(rear, target.Hands, oval, frontOpts, limit)
+		sub, err := fit.FitFrontBuilds(rear, target.Hands(), oval, frontOpts, limit)
 		if err != nil {
 			return fit.Ranking{}, err
 		}

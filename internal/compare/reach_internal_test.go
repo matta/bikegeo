@@ -135,7 +135,7 @@ func TestFramesetReachHandWorked(t *testing.T) {
 
 func dynamicTarget(brpX, brpY, gripX, gripY float64) assembly.FitTarget {
 	brp, grip := bounds.UnsafeDynamicPoint(brpX, brpY), bounds.UnsafeDynamicPoint(gripX, gripY)
-	return assembly.FitTarget{BRP: &brp, HandGrip: &grip}
+	return mustFitTargetInternal(&brp, &grip, assembly.HandsCoupled)
 }
 
 // TestFramesetReachHandAngleWorked covers hand angles above and below the
@@ -194,4 +194,14 @@ func TestFramesetReachHandAngleWorked(t *testing.T) {
 	if coverage.Directions != want {
 		t.Errorf("Directions = %+v,\nwant %+v", coverage.Directions, want)
 	}
+}
+
+// mustFitTargetInternal builds a FitTarget through NewFitTarget, panicking when the
+// combination is rejected, since tests pass only valid combinations.
+func mustFitTargetInternal(brp, grip *pose.Point, mode assembly.HandsMode) assembly.FitTarget {
+	target, err := assembly.NewFitTarget(brp, grip, mode)
+	if err != nil {
+		panic(err)
+	}
+	return target
 }

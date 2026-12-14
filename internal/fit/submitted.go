@@ -286,11 +286,11 @@ func rearMatchesFitted(subSeated *assembly.SeatedFrameset, fitted RearSetup) boo
 }
 
 // EvaluateSubmitted evaluates an already-assembled build against target and
-// oval in the Dynamic state. When target.BRP is active, fittedRear must be the
+// oval in the Dynamic state. When target has a BRP target, fittedRear must be the
 // RearSetup produced by FitRear for that BRP target on build's frameset,
-// seatpost, and saddle; when target.BRP is nil, fittedRear must be nil.
-// Panics if build is nil/uninitialized, oval is uninitialized, a HandGrip target
-// has no hand relation, or fittedRear disagrees with build or target.BRP.
+// seatpost, and saddle; when it has none, fittedRear must be nil.
+// Panics if build is nil/uninitialized, oval is uninitialized, or fittedRear
+// disagrees with build or target's BRP.
 func EvaluateSubmitted(
 	build *assembly.Build,
 	target assembly.FitTarget,
@@ -299,16 +299,18 @@ func EvaluateSubmitted(
 ) (SubmittedFit, error) {
 	subSeated := build.SeatedFrameset()
 	oval.requireValid()
-	if target.BRP == nil && target.HandGrip == nil {
+	targetBRP, hasTargetBRP := target.BRP()
+	targetGrip, hasTargetGrip := target.HandGrip()
+	if !hasTargetBRP && !hasTargetGrip {
 		return SubmittedFit{}, fmt.Errorf("submitted build evaluation requires at least one active fit target")
 	}
-	if target.BRP != nil {
+	if hasTargetBRP {
 		if fittedRear == nil {
 			panic("fit: EvaluateSubmitted requires fittedRear when BRP target is active")
 		}
 		fittedRear.requireValid()
 		fittedBRP, hasBRP := fittedRear.BRPTarget()
-		if !hasBRP || fittedBRP != *target.BRP {
+		if !hasBRP || fittedBRP != targetBRP {
 			panic("fit: EvaluateSubmitted fittedRear BRP target does not match target.BRP")
 		}
 		if subSeated.Frameset() != fittedRear.seated.Frameset() ||
@@ -319,21 +321,21 @@ func EvaluateSubmitted(
 	} else if fittedRear != nil {
 		panic("fit: EvaluateSubmitted received fittedRear without an active BRP target")
 	}
-	if target.HandGrip != nil && !isFinitePoint(*target.HandGrip) {
-		return SubmittedFit{}, bounds.NewInputError(bounds.InputFitTargetGrip, "HandGrip fit target must be finite, got (%v, %v) mm", target.HandGrip.X(), target.HandGrip.Y())
+	if hasTargetGrip && !isFinitePoint(targetGrip) {
+		return SubmittedFit{}, bounds.NewInputError(bounds.InputFitTargetGrip, "HandGrip fit target must be finite, got (%v, %v) mm", targetGrip.X(), targetGrip.Y())
 	}
 
 	// When the submitted build's rear matches fittedRear, classify directly
 	// through fittedRear (and AttachAndEvaluate when HandGrip is active) so
 	// sub-micron rear outcomes stay identical to FitFrontBuilds.
-	if target.BRP != nil && rearMatchesFitted(subSeated, *fittedRear) {
+	if hasTargetBRP && rearMatchesFitted(subSeated, *fittedRear) {
 		brpReached := fittedRear.rearStatus == StatusReached
-		if target.HandGrip != nil {
+		if hasTargetGrip {
 			ev, err := fittedRear.AttachAndEvaluate(
 				build.Bounds().StemSpacers.Value,
 				build.Stem(),
 				build.Handlebar(),
-				target.Hands,
+				target.Hands(),
 				oval,
 			)
 			if err != nil {
@@ -342,13 +344,13 @@ func EvaluateSubmitted(
 			gripReached := oval.Contains(ev.GripTarget(), ev.Placement().Handlebar.HandGrip.Origin())
 			return newSubmittedFit(
 				submittedStatusFromBuild(ev.Status()),
-				true, *target.BRP, brpReached, pose.Vector{}, fittedRear.rearMiss, ev.RearLimitedBy(),
-				true, *target.HandGrip, ev.GripTarget(), gripReached, ev.GripR(), ev.GripMiss(),
+				true, targetBRP, brpReached, pose.Vector{}, fittedRear.rearMiss, ev.RearLimitedBy(),
+				true, targetGrip, ev.GripTarget(), gripReached, ev.GripR(), ev.GripMiss(),
 			), nil
 		}
 		return newSubmittedFit(
 			SubmittedStatus(fittedRear.rearStatus),
-			true, *target.BRP, brpReached, pose.Vector{}, fittedRear.rearMiss, fittedRear.limitedBy,
+			true, targetBRP, brpReached, pose.Vector{}, fittedRear.rearMiss, fittedRear.limitedBy,
 			false, pose.Point{}, pose.Point{}, false, 0, pose.Vector{},
 		), nil
 	}
@@ -362,9 +364,9 @@ func EvaluateSubmitted(
 		brpReached bool
 		brpMiss    pose.Vector
 	)
-	if target.BRP != nil {
+	if hasTargetBRP {
 		hasBRP = true
-		brpTarget = *target.BRP
+		brpTarget = targetBRP
 		brpMiss = brpTarget.Sub(submittedBRP)
 		if !isFinite(brpMiss.X()) || !isFinite(brpMiss.Y()) {
 			return SubmittedFit{}, fmt.Errorf("submitted BRP miss is not finite")
@@ -380,13 +382,10 @@ func EvaluateSubmitted(
 		gripR       float64
 		gripMiss    pose.Vector
 	)
-	if target.HandGrip != nil {
+	if hasTargetGrip {
 		hasGrip = true
-		enteredGrip = *target.HandGrip
-		if target.Hands == nil {
-			panic("fit: EvaluateSubmitted requires target.Hands when a HandGrip target is active")
-		}
-		gripTarget = target.Hands.GripTarget(submittedBRP)
+		enteredGrip = targetGrip
+		gripTarget = target.Hands().GripTarget(submittedBRP)
 		placedGrip := build.DynamicHandlebar().HandGrip.Origin()
 		gripMiss = gripTarget.Sub(placedGrip)
 		gripR = oval.NormalizedRadius(gripTarget, placedGrip)

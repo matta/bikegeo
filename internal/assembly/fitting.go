@@ -10,18 +10,41 @@ import (
 )
 
 // FitTarget holds the landmark targets for fitting, in ambient world
-// coordinates (BB at origin, +X forward, +Y up, mm). A nil landmark is not
-// fitted, and the inputs that would fit it are kept from the setup.
+// coordinates (BB at origin, +X forward, +Y up, mm). A landmark that is not
+// set is not fitted, and the inputs that would fit it are kept from the setup.
 //
-// Hands says where the HandGrip target sits once the saddle is placed.
-// NewFitTarget builds a FitTarget whose Hands is non-nil exactly when HandGrip
-// is set. A FitTarget written as a literal carries no relation, which suits
-// only code that never places the hands.
+// NewFitTarget is the only way to build a non-empty FitTarget; its fields are
+// unexported so a target cannot disagree with the hand relation it carries.
+// The zero value is the empty target, which fits nothing. The hand relation
+// says where the HandGrip target sits once the saddle is placed, and exists
+// exactly when a HandGrip target is set.
 type FitTarget struct {
-	BRP      *pose.Point // saddle BRP target in DynamicWorld
-	HandGrip *pose.Point // handlebar HandGrip target in DynamicWorld
-	Hands    HandRelation
+	brp      *pose.Point // saddle BRP target in DynamicWorld
+	handGrip *pose.Point // handlebar HandGrip target in DynamicWorld
+	hands    HandRelation
 }
+
+// BRP returns the saddle BRP target in DynamicWorld, and false when none is
+// set.
+func (t FitTarget) BRP() (pose.Point, bool) {
+	if t.brp == nil {
+		return pose.Point{}, false
+	}
+	return *t.brp, true
+}
+
+// HandGrip returns the handlebar HandGrip target in DynamicWorld as entered,
+// and false when none is set.
+func (t FitTarget) HandGrip() (pose.Point, bool) {
+	if t.handGrip == nil {
+		return pose.Point{}, false
+	}
+	return *t.handGrip, true
+}
+
+// Hands returns the relation that places the HandGrip target once the saddle
+// is placed. It is non-nil exactly when HandGrip reports a target.
+func (t FitTarget) Hands() HandRelation { return t.hands }
 
 // HandsMode names how the HandGrip target relates to the saddle.
 type HandsMode int
@@ -54,7 +77,7 @@ func NewFitTarget(brp, grip *pose.Point, mode HandsMode) (FitTarget, error) {
 	var t FitTarget
 	if brp != nil {
 		p := *brp
-		t.BRP = &p
+		t.brp = &p
 	}
 	switch {
 	case grip == nil && mode != HandsNone:
@@ -65,15 +88,15 @@ func NewFitTarget(brp, grip *pose.Point, mode HandsMode) (FitTarget, error) {
 		return FitTarget{}, ErrGripWithoutHands
 	}
 	g := *grip
-	t.HandGrip = &g
+	t.handGrip = &g
 	switch mode {
 	case HandsCoupled:
 		if brp == nil {
 			return FitTarget{}, ErrCoupledWithoutBRP
 		}
-		t.Hands = CoupledToBRP(*brp, g)
+		t.hands = CoupledToBRP(*brp, g)
 	case HandsFixed:
-		t.Hands = FixedHands(g)
+		t.hands = FixedHands(g)
 	case HandsNone:
 		// Unreachable: a grip target with HandsNone returned above.
 		return FitTarget{}, ErrGripWithoutHands

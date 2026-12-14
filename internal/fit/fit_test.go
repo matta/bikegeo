@@ -917,8 +917,8 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 		t.Error("subReached.RearLimitedBy() ok = true, want false")
 	}
 
-	// Fitted rear + BRP-only (HandGrip == nil) -> SubmittedReached with no grip fields.
-	brpOnlyReached, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP}, oval, &reachedRear)
+	// Fitted rear + BRP-only (no HandGrip target) -> SubmittedReached with no grip fields.
+	brpOnlyReached, err := fit.EvaluateSubmitted(probeBuild, testTarget(t, &reachableBRP, nil), oval, &reachedRear)
 	if err != nil {
 		t.Fatalf("EvaluateSubmitted BRP-only reached: %v", err)
 	}
@@ -1011,8 +1011,8 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 		t.Errorf("subHigh.RearLimitedBy() = (%v, %v), want non-empty", lim, ok)
 	}
 
-	// Fitted rear at the stop with BRP-only (HandGrip == nil) -> SubmittedRearLimit.
-	brpOnlyLimited, err := fit.EvaluateSubmitted(stopBuild, assembly.FitTarget{BRP: &unreachableBRP}, oval, &limitedRear)
+	// Fitted rear at the stop with BRP-only (no HandGrip target) -> SubmittedRearLimit.
+	brpOnlyLimited, err := fit.EvaluateSubmitted(stopBuild, testTarget(t, &unreachableBRP, nil), oval, &limitedRear)
 	if err != nil {
 		t.Fatalf("EvaluateSubmitted BRP-only rear_limit: %v", err)
 	}
@@ -1048,13 +1048,13 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 		_, _ = fit.EvaluateSubmitted(nil, testTarget(t, nil, &exactGrip), oval, nil)
 	})
 	assertPanics(t, "EvaluateSubmitted BRP without fittedRear", func() {
-		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP}, oval, nil)
+		_, _ = fit.EvaluateSubmitted(probeBuild, testTarget(t, &reachableBRP, nil), oval, nil)
 	})
 	assertPanics(t, "EvaluateSubmitted fittedRear without BRP", func() {
 		_, _ = fit.EvaluateSubmitted(probeBuild, testTarget(t, nil, &exactGrip), oval, &reachedRear)
 	})
 	assertPanics(t, "EvaluateSubmitted mismatched fittedRear BRP", func() {
-		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &unreachableBRP}, oval, &reachedRear)
+		_, _ = fit.EvaluateSubmitted(probeBuild, testTarget(t, &unreachableBRP, nil), oval, &reachedRear)
 	})
 	otherFx := newFixture(t, 20)
 	otherRear, err := fit.FitRear(otherFx.rear, reachableBRP)
@@ -1062,7 +1062,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 		t.Fatalf("FitRear otherFx: %v", err)
 	}
 	assertPanics(t, "EvaluateSubmitted mismatched fittedRear hardware", func() {
-		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP}, oval, &otherRear)
+		_, _ = fit.EvaluateSubmitted(probeBuild, testTarget(t, &reachableBRP, nil), oval, &otherRear)
 	})
 
 	var zeroSub fit.SubmittedFit
@@ -1141,7 +1141,10 @@ func standardOval() fit.GripOval {
 func testTarget(t *testing.T, brp, grip *pose.Point) assembly.FitTarget {
 	t.Helper()
 	mode := assembly.HandsFixed
-	if brp != nil {
+	switch {
+	case grip == nil:
+		mode = assembly.HandsNone
+	case brp != nil:
 		mode = assembly.HandsCoupled
 	}
 	target, err := assembly.NewFitTarget(brp, grip, mode)

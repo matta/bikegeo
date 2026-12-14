@@ -257,11 +257,11 @@ type polarCenter struct {
 // distance offset would collapse either distance to zero or less.
 func newPolarCenter(target assembly.FitTarget, n FitNeighborhood) (polarCenter, error) {
 	n.requireValid()
-	if err := validateDynamicTarget(target); err != nil {
+	brp, grip, err := validateDynamicTarget(target)
+	if err != nil {
 		return polarCenter{}, err
 	}
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
-	brp, grip := *target.BRP, *target.HandGrip
 	saddleDistance := bb.DistanceTo(brp)
 	handDistance := brp.DistanceTo(grip)
 	if !isFinite(saddleDistance) {
@@ -308,25 +308,29 @@ func (c polarCenter) handOffset(distanceOffsetMm float64, angleOffset pose.Deg) 
 	return pose.Along(c.handHeading.Turn(angleOffset), c.handDistanceMm+distanceOffsetMm)
 }
 
-func validateDynamicTarget(target assembly.FitTarget) error {
-	if target.BRP == nil {
-		return fmt.Errorf("fit target needs a BRP")
+// validateDynamicTarget returns target's BRP and HandGrip points, and an error
+// when either is missing, not in DynamicWorld, or not finite.
+func validateDynamicTarget(target assembly.FitTarget) (brp, grip pose.Point, err error) {
+	brp, hasBRP := target.BRP()
+	if !hasBRP {
+		return pose.Point{}, pose.Point{}, fmt.Errorf("fit target needs a BRP")
 	}
-	if target.HandGrip == nil {
-		return fmt.Errorf("fit target needs a HandGrip")
+	grip, hasGrip := target.HandGrip()
+	if !hasGrip {
+		return pose.Point{}, pose.Point{}, fmt.Errorf("fit target needs a HandGrip")
 	}
 	for _, landmark := range []struct {
 		name  string
 		point pose.Point
-	}{{"BRP", *target.BRP}, {"HandGrip", *target.HandGrip}} {
+	}{{"BRP", brp}, {"HandGrip", grip}} {
 		if landmark.point.CoordinateSystem() != bounds.DynamicWorld {
-			return fmt.Errorf("%s fit target must be in %s, got %s", landmark.name, bounds.DynamicWorld, landmark.point.CoordinateSystem())
+			return pose.Point{}, pose.Point{}, fmt.Errorf("%s fit target must be in %s, got %s", landmark.name, bounds.DynamicWorld, landmark.point.CoordinateSystem())
 		}
 		if !isFinite(landmark.point.X()) || !isFinite(landmark.point.Y()) {
-			return fmt.Errorf("%s fit target must be finite, got (%v, %v) mm", landmark.name, landmark.point.X(), landmark.point.Y())
+			return pose.Point{}, pose.Point{}, fmt.Errorf("%s fit target must be finite, got (%v, %v) mm", landmark.name, landmark.point.X(), landmark.point.Y())
 		}
 	}
-	return nil
+	return brp, grip, nil
 }
 
 func isFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
@@ -348,7 +352,8 @@ type TargetUncertainty struct {
 // Corners count in binary over (BRP X, BRP Y, HandGrip X, HandGrip Y), with
 // BRP X the most significant digit and a 0 digit meaning +.
 func TargetBoxScenarios(nominal assembly.FitTarget, sigma TargetUncertainty) ([]assembly.FitTarget, error) {
-	if err := validateDynamicTarget(nominal); err != nil {
+	nominalBRP, nominalGrip, err := validateDynamicTarget(nominal)
+	if err != nil {
 		return nil, err
 	}
 	sigmas := [4]float64{sigma.BrpXMm, sigma.BrpYMm, sigma.GripXMm, sigma.GripYMm}
@@ -360,8 +365,8 @@ func TargetBoxScenarios(nominal assembly.FitTarget, sigma TargetUncertainty) ([]
 	forward := bounds.WorldHeading(bounds.DynamicWorld, 0)
 	up := bounds.WorldHeading(bounds.DynamicWorld, 90)
 	shifted := func(shift [4]float64) assembly.FitTarget {
-		brp := nominal.BRP.Add(pose.Along(forward, shift[0])).Add(pose.Along(up, shift[1]))
-		grip := nominal.HandGrip.Add(pose.Along(forward, shift[2])).Add(pose.Along(up, shift[3]))
+		brp := nominalBRP.Add(pose.Along(forward, shift[0])).Add(pose.Along(up, shift[1]))
+		grip := nominalGrip.Add(pose.Along(forward, shift[2])).Add(pose.Along(up, shift[3]))
 		target, err := assembly.NewFitTarget(&brp, &grip, assembly.HandsCoupled)
 		if err != nil {
 			panic(fmt.Sprintf("compare: shifted target rejected: %v", err))

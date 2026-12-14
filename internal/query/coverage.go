@@ -318,7 +318,7 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 	brp, grip := c.Target.points()
 	coupled := HandsCoupled
 	var targets []assembly.FitTarget
-	if target := resolveFitTarget(&brp, &grip, &coupled, &errs); target.BRP != nil {
+	if target := resolveFitTarget(&brp, &grip, &coupled, &errs); targetHasBRP(target) {
 		targets, err = coverageTargets(scenarios, target)
 		if err != nil {
 			return ResolvedCoverage{}, err
@@ -504,7 +504,8 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 	}
 
 	target := c.Request.Scenarios[0]
-	polar := bounds.NewBRPPolar(*target.BRP)
+	targetBRP, _ := target.BRP() // coverage scenarios always carry a BRP target
+	polar := bounds.NewBRPPolar(targetBRP)
 	brp := CoverageTarget{BRPHeightMm: polar.HeightMm, BRPAngleDeg: polar.ChartAngle()}
 	// The bike query takes the starting query's stem and spacers: coverage
 	// fixes no cockpit, and /bike ranks cockpit builds whatever they are.
@@ -617,4 +618,11 @@ func (c ResolvedCoverage) orderByAnchorOverlap(rows []compare.CoverageRow) []com
 		perFrame[row.FrameID]++
 	}
 	return kept
+}
+
+// targetHasBRP reports whether target carries a BRP target, which is how a
+// resolved coverage target shows it was entered without errors.
+func targetHasBRP(target assembly.FitTarget) bool {
+	_, ok := target.BRP()
+	return ok
 }

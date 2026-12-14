@@ -183,7 +183,7 @@ func fixtureRequest() compare.Request {
 		SpacerStepMm: 5,
 		Handlebar:    persuaderBar(),
 		GripOval:     standardOval(),
-		Target:       assembly.FitTarget{BRP: &brp, HandGrip: &grip, Hands: assembly.CoupledToBRP(brp, grip)},
+		Target:       mustFitTarget(&brp, &grip, assembly.HandsCoupled),
 		TopPerFrame:  0,
 		Top:          0,
 	}
@@ -262,7 +262,7 @@ func TestRankAllThreeStatusesOrderCorrectly(t *testing.T) {
 	req := fixtureRequest()
 	brp := dynPt(-205, 713.1)
 	grip := dynPt(505, 726)
-	req.Target = assembly.FitTarget{BRP: &brp, HandGrip: &grip, Hands: assembly.CoupledToBRP(brp, grip)}
+	req.Target = mustFitTarget(&brp, &grip, assembly.HandsCoupled)
 
 	ranking, err := compare.Rank(req)
 	if err != nil {
@@ -344,11 +344,12 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("row %d OpenRearCockpit: %v", i, err)
 		}
-		rear, err := fit.FitRear(rearDoF, *req.Target.BRP)
+		targetBRP, _ := req.Target.BRP()
+		rear, err := fit.FitRear(rearDoF, targetBRP)
 		if err != nil {
 			t.Fatalf("row %d FitRear: %v", i, err)
 		}
-		want, err := fit.FitFrontBuilds(rear, req.Target.Hands, oval, frontOpts, 1)
+		want, err := fit.FitFrontBuilds(rear, req.Target.Hands(), oval, frontOpts, 1)
 		if err != nil {
 			t.Fatalf("row %d FitFrontBuilds: %v", i, err)
 		}
@@ -428,8 +429,14 @@ func TestRankRejectsInvalidRequests(t *testing.T) {
 		{"no seatpost", func(r *compare.Request) { r.Seatpost = nil }, []string{"compare needs a seatpost"}},
 		{"no handlebar", func(r *compare.Request) { r.Handlebar = parts.Handlebar{} }, []string{"compare needs a handlebar"}},
 		{"no grip oval", func(r *compare.Request) { r.GripOval = fit.GripOval{} }, []string{"compare needs a grip oval"}},
-		{"no BRP", func(r *compare.Request) { r.Target.BRP = nil }, []string{"compare needs a BRP target"}},
-		{"no HandGrip", func(r *compare.Request) { r.Target.HandGrip = nil }, []string{"compare needs a HandGrip target"}},
+		{"no BRP", func(r *compare.Request) {
+			grip := dynPt(505, 726)
+			r.Target = mustFitTarget(nil, &grip, assembly.HandsFixed)
+		}, []string{"compare needs a BRP target"}},
+		{"no HandGrip", func(r *compare.Request) {
+			brp := dynPt(-205, 713.1)
+			r.Target = mustFitTarget(&brp, nil, assembly.HandsNone)
+		}, []string{"compare needs a HandGrip target"}},
 		{"negative top per frame", func(r *compare.Request) { r.TopPerFrame = -1 }, []string{"top per frame must be 0 or more, got -1"}},
 		{"negative top", func(r *compare.Request) { r.Top = -1 }, []string{"top must be 0 or more, got -1"}},
 		{"seatpost too deep for a size", func(r *compare.Request) {
