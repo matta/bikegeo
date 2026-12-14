@@ -66,6 +66,8 @@ Limit_n( PerGroup_k,P( δ_G( τ_{outcome, order keys, identity}(
 5. **Per-group limit:** at most k rows per any list of slots (`ROW_NUMBER() OVER (PARTITION BY P) <= k`).
 6. **Overall limit:** at most n rows.
 
+**The table defines the answer, not the storage.** `Setups` and the pipeline say what a query's answer is; neither is a data structure. No code needs to build the table, and the engine may enumerate, prune, and skip work however it likes, provided its output equals what the brute-force test gets by building the table for a small catalog and applying the clauses literally. Every row must therefore be fully defined, with a value or a stated absence for each column a clause can name. An optimization that would change which rows the table holds, or what they contain, changes the meaning of every query and belongs in "The row table and its enumeration", not in the engine.
+
 A worked example, with six setups (the real table has millions):
 
 ```
