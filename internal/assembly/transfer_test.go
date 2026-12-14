@@ -38,7 +38,7 @@ func suspensionBuild(t *testing.T, post parts.Seatpost) (*assembly.Frameset, *as
 	if err != nil {
 		t.Fatalf("rear.Clamp: %v", err)
 	}
-	build, err := seated.AttachFront(20.0, stem, catalog.DefaultHandlebar().Part)
+	build, err := seated.AttachFront(20.0, stem, catalog.DefaultHandlebar().Part, 0)
 	if err != nil {
 		t.Fatalf("AttachFront: %v", err)
 	}

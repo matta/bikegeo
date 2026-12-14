@@ -295,6 +295,7 @@ grip = { x_mm = 472.7, y_mm = 689.1 }
 
 [settings]
 saddle_top_pitch_deg = 0
+handlebar_heading_deg = 0
 
 [settings.grip_oval]
 semi_minor_mm = 10
@@ -328,6 +329,7 @@ func TestRunCompareReadsFileAndStdin(t *testing.T) {
 		"settings.grip_oval.semi_major_mm":          {"20"},
 		"settings.grip_oval.major_axis_heading_deg": {"60"},
 		"settings.saddle_top_pitch_deg":             {"0"},
+		"settings.handlebar_heading_deg":            {"0"},
 	})
 
 	run := func(name string, args []string, stdin io.Reader) string {

@@ -333,6 +333,7 @@ func EvaluateSubmitted(
 				build.Bounds().StemSpacers.Value,
 				build.Stem(),
 				build.Handlebar(),
+				build.HandlebarHeadingDeg(),
 				target.Hands,
 				oval,
 			)

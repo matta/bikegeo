@@ -1065,6 +1065,10 @@
                   <label for="ctrl-saddle-top-pitch">Saddle-Top Pitch (°, nose up)</label>
                   <input id="ctrl-saddle-top-pitch" type="number" name="{{.Form.SaddleTopPitch.Name}}" step="0.5" value="{{.Form.SaddleTopPitch.Value}}" required{{if .Form.SaddleTopPitch.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
+                <div class="field">
+                  <label for="ctrl-handlebar-heading">Handlebar Heading (°, 0 level)</label>
+                  <input id="ctrl-handlebar-heading" type="number" name="{{.Form.HandlebarHeading.Name}}" step="any" value="{{.Form.HandlebarHeading.Value}}" required{{if .Form.HandlebarHeading.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                </div>
                 {{if .HasRearBounds}}
                 <div class="field">
                   <span class="field-hint">Insertion range: {{printf "%.0f" .MinPostInsertionMm}}–{{printf "%.0f" .MaxPostInsertionMm}} mm; rails ±{{printf "%.0f" .MaxRailOffsetMm}} mm.</span>

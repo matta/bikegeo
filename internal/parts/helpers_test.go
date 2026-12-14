@@ -218,7 +218,7 @@ func placeStem(steererInWorld pose.Transform, setup testStemSetup) (parts.StemPl
 // placeHandlebar clamps a handlebar level in the world onto a stem bar clamp at
 // barClamp, a pose in an ambient world, on a frame with BB at the world's datum.
 func placeHandlebar(barClamp pose.Pose, gripX, gripY float64) (parts.HandlebarPlacement, error) {
-	clampTurn := parts.BarTurnForWorldHorizontal(barClamp.Heading())
+	clampTurn := parts.BarTurnForWorldHeading(barClamp.Heading(), 0)
 	if err := validateTestPose("barClamp", barClamp); err != nil {
 		return parts.HandlebarPlacement{}, err
 	}

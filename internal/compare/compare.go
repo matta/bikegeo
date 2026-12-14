@@ -63,10 +63,13 @@ type Request struct {
 	Stems            []fit.StemOption
 	SpacerStepMm     float64
 	Handlebar        parts.Handlebar
-	GripOval         fit.GripOval       // HandGrip acceptance region around the target
-	Target           assembly.FitTarget // requires both BRP and HandGrip, with Hands
-	TopPerFrame      int                // most rows kept per frame; 0 keeps all
-	Top              int                // most rows kept overall; 0 keeps all
+	// HandlebarHeadingDeg is the handlebar's DynamicWorld heading in degrees
+	// CCW from forward (0 is level).
+	HandlebarHeadingDeg pose.Deg
+	GripOval            fit.GripOval       // HandGrip acceptance region around the target
+	Target              assembly.FitTarget // requires both BRP and HandGrip, with Hands
+	TopPerFrame         int                // most rows kept per frame; 0 keeps all
+	Top                 int                // most rows kept overall; 0 keeps all
 }
 
 // Row is one distinct (frame, size, fork) at the fork's requested sag, and its
@@ -193,9 +196,10 @@ func Rank(req Request) (Ranking, error) {
 	}
 
 	frontOpts := fit.FrontOptions{
-		Stems:        req.Stems,
-		SpacerStepMm: req.SpacerStepMm,
-		Handlebar:    req.Handlebar,
+		Stems:               req.Stems,
+		SpacerStepMm:        req.SpacerStepMm,
+		Handlebar:           req.Handlebar,
+		HandlebarHeadingDeg: req.HandlebarHeadingDeg,
 	}
 
 	expanded := expandRows(req.Frames, req.ForkSagPct)

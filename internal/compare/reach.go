@@ -43,7 +43,10 @@ type CockpitSetup struct {
 	Stems        []fit.StemOption
 	SpacerStepMm float64
 	Handlebar    parts.Handlebar
-	GripOval     fit.GripOval
+	// HandlebarHeadingDeg is the handlebar's DynamicWorld heading in degrees
+	// CCW from forward (0 is level).
+	HandlebarHeadingDeg pose.Deg
+	GripOval            fit.GripOval
 }
 
 func (s CockpitSetup) validate() error {
@@ -113,7 +116,7 @@ func NewFramesetReach(fs *assembly.Frameset, setup CockpitSetup) (FramesetReach,
 	bases := make([]pose.Point, len(setup.Stems))
 	var spacerHeading pose.Heading
 	for i, spec := range setup.Stems {
-		build, err := seated.AttachFront(0, spec.Part, setup.Handlebar)
+		build, err := seated.AttachFront(0, spec.Part, setup.Handlebar, setup.HandlebarHeadingDeg)
 		if err != nil {
 			return FramesetReach{}, fmt.Errorf("stem %d: %w", i, err)
 		}

@@ -97,7 +97,7 @@ func TestFenrirHandlebarRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewStem: %v", err)
 	}
-	build, err := seated.AttachFront(20, stem, session.Handlebar)
+	build, err := seated.AttachFront(20, stem, session.Handlebar, 0)
 	if err != nil {
 		t.Fatalf("AttachFront: %v", err)
 	}

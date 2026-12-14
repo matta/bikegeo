@@ -52,7 +52,7 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		t.Fatalf("reachable BRP fit: %+v, err %v", fitted, err)
 	}
 	seated := fitted.Seated
-	build, err := seated.AttachFront(20.0, stem, bar)
+	build, err := seated.AttachFront(20.0, stem, bar, 0)
 	if err != nil {
 		t.Fatalf("AttachFront: %v", err)
 	}

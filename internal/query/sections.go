@@ -71,6 +71,9 @@ type Settings struct {
 	// SaddleTopPitchDeg is the saddle's top surface pitch in degrees from
 	// horizontal, positive nose-up.
 	SaddleTopPitchDeg pose.Deg `json:"saddle_top_pitch_deg"`
+	// HandlebarHeadingDeg is the handlebar's HandGrip orientation in
+	// DynamicWorld, in degrees counter-clockwise from forward; 0 is level.
+	HandlebarHeadingDeg pose.Deg `json:"handlebar_heading_deg"`
 	// GripOval is the HandGrip oval every build is fitted with.
 	GripOval GripOvalSetting `json:"grip_oval"`
 	// SagPct is the seated sag percentage of each suspension fork the query
@@ -108,6 +111,7 @@ const (
 	brpTargetSectionPath  = "target.brp"
 	brpTargetHeightPath   = "target.brp.y_mm"
 	saddleTopPitchPath    = "settings.saddle_top_pitch_deg"
+	handlebarHeadingPath  = "settings.handlebar_heading_deg"
 	gripOvalMinorPath     = "settings.grip_oval.semi_minor_mm"
 	gripOvalMajorPath     = "settings.grip_oval.semi_major_mm"
 	gripOvalHeadingPath   = "settings.grip_oval.major_axis_heading_deg"
@@ -217,6 +221,16 @@ func (s GripOvalSetting) resolve(errs *document.Errors) (fit.GripOval, error) {
 func resolveSaddleTopPitch(pitch pose.Deg, errs *document.Errors) bool {
 	if math.IsNaN(float64(pitch)) || math.IsInf(float64(pitch), 0) {
 		*errs = append(*errs, fieldError(saddleTopPitchPath, FormatFloat(float64(pitch)), "saddle-top pitch must be finite, got %v°", pitch))
+		return false
+	}
+	return true
+}
+
+// resolveHandlebarHeading appends the error for a handlebar heading that is
+// not finite and reports whether it is usable.
+func resolveHandlebarHeading(heading pose.Deg, errs *document.Errors) bool {
+	if math.IsNaN(float64(heading)) || math.IsInf(float64(heading), 0) {
+		*errs = append(*errs, fieldError(handlebarHeadingPath, FormatFloat(float64(heading)), "handlebar heading must be finite, got %v°", heading))
 		return false
 	}
 	return true

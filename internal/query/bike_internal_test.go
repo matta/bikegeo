@@ -57,7 +57,7 @@ func referenceForkBuilds(t *testing.T, b ResolvedBike, offered []BikeForkOption,
 		for i := 0; float64(i)*front.SpacerStepMm <= maxSpacers+1e-9; i++ {
 			spacers := min(float64(i)*front.SpacerStepMm, maxSpacers)
 			for _, opt := range front.Stems {
-				evaluated, err := rear.AttachAndEvaluate(spacers, opt.Part, front.Handlebar, target.Hands, oval)
+				evaluated, err := rear.AttachAndEvaluate(spacers, opt.Part, front.Handlebar, 0, target.Hands, oval)
 				if err != nil {
 					t.Fatal(err)
 				}

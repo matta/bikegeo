@@ -525,8 +525,8 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 	}
 
 	labels := doc.Find("form.controls label")
-	if labels.Length() != 21 {
-		t.Errorf("form label count = %d, want 21", labels.Length())
+	if labels.Length() != 22 {
+		t.Errorf("form label count = %d, want 22", labels.Length())
 	}
 	labels.Each(func(_ int, lbl *goquery.Selection) {
 		forID, ok := lbl.Attr("for")
@@ -748,20 +748,21 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 		return bikeURL(without)
 	}
 	wantForm := bikeFormValues{
-		ForkA2c:         formField{Name: "build.fork_a2c_mm", Placeholder: "534"},
-		Cup:             formField{Name: "build.lower_cup_mm", Value: "12", ResetURL: reset("build.lower_cup_mm")},
-		SagInputs:       []sagInput{{ForkID: "fox34_120-534x44", Label: "Fox Float 34 120mm, 44 mm rake", Name: "settings.sag_pct.fox34_120-534x44", Value: "20"}},
-		Spacers:         formField{Name: "build.spacers_mm", Value: "15"},
-		PostInsert:      formField{Name: "build.post_insert_mm", Value: "160", ResetURL: reset("build.post_insert_mm")},
-		RailOffset:      formField{Name: "build.rail_offset_mm", Value: "8", ResetURL: reset("build.rail_offset_mm")},
-		SaddleTopPitch:  formField{Name: "settings.saddle_top_pitch_deg", Value: "-6.5"},
-		BrpX:            formField{Name: "target.brp.x_mm", Value: "-216.3"},
-		BrpY:            formField{Name: "target.brp.y_mm", Value: "722.4"},
-		GripX:           formField{Name: "target.grip.x_mm", Value: "453.8"},
-		GripY:           formField{Name: "target.grip.y_mm", Value: "743"},
-		GripOvalMinor:   formField{Name: "settings.grip_oval.semi_minor_mm", Value: "10"},
-		GripOvalMajor:   formField{Name: "settings.grip_oval.semi_major_mm", Value: "20"},
-		GripOvalHeading: formField{Name: "settings.grip_oval.major_axis_heading_deg", Value: "60"},
+		ForkA2c:          formField{Name: "build.fork_a2c_mm", Placeholder: "534"},
+		Cup:              formField{Name: "build.lower_cup_mm", Value: "12", ResetURL: reset("build.lower_cup_mm")},
+		SagInputs:        []sagInput{{ForkID: "fox34_120-534x44", Label: "Fox Float 34 120mm, 44 mm rake", Name: "settings.sag_pct.fox34_120-534x44", Value: "20"}},
+		Spacers:          formField{Name: "build.spacers_mm", Value: "15"},
+		PostInsert:       formField{Name: "build.post_insert_mm", Value: "160", ResetURL: reset("build.post_insert_mm")},
+		RailOffset:       formField{Name: "build.rail_offset_mm", Value: "8", ResetURL: reset("build.rail_offset_mm")},
+		SaddleTopPitch:   formField{Name: "settings.saddle_top_pitch_deg", Value: "-6.5"},
+		HandlebarHeading: formField{Name: "settings.handlebar_heading_deg", Value: "0"},
+		BrpX:             formField{Name: "target.brp.x_mm", Value: "-216.3"},
+		BrpY:             formField{Name: "target.brp.y_mm", Value: "722.4"},
+		GripX:            formField{Name: "target.grip.x_mm", Value: "453.8"},
+		GripY:            formField{Name: "target.grip.y_mm", Value: "743"},
+		GripOvalMinor:    formField{Name: "settings.grip_oval.semi_minor_mm", Value: "10"},
+		GripOvalMajor:    formField{Name: "settings.grip_oval.semi_major_mm", Value: "20"},
+		GripOvalHeading:  formField{Name: "settings.grip_oval.major_axis_heading_deg", Value: "60"},
 	}
 	if !reflect.DeepEqual(view.Form, wantForm) {
 		t.Errorf("view.Form = %+v, want %+v", view.Form, wantForm)

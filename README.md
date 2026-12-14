@@ -63,6 +63,7 @@ y_mm = 743
 
 [settings]
 saddle_top_pitch_deg = 0
+handlebar_heading_deg = 0
 fork_options = "selected"
 
 [settings.grip_oval]

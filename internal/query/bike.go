@@ -96,6 +96,9 @@ type BikeSettings struct {
 	// SaddleTopPitchDeg is the saddle's top surface pitch in degrees from
 	// horizontal, positive nose-up.
 	SaddleTopPitchDeg pose.Deg `json:"saddle_top_pitch_deg"`
+	// HandlebarHeadingDeg is the handlebar's HandGrip orientation in
+	// DynamicWorld, in degrees counter-clockwise from forward; 0 is level.
+	HandlebarHeadingDeg pose.Deg `json:"handlebar_heading_deg"`
 	// GripOval is the HandGrip oval the build is fitted with.
 	GripOval GripOvalSetting `json:"grip_oval"`
 	// SagPct is the seated sag percentage of each suspension fork, keyed by
@@ -142,8 +145,11 @@ type BikeParams struct {
 	// RailPitchDeg is the saddle rails' heading in DynamicWorld, for the
 	// submitted build and every fitted one: the saddle-top pitch setting plus
 	// the saddle's level rail pitch.
-	RailPitchDeg  pose.Deg
-	WheelRadiusMm float64
+	RailPitchDeg pose.Deg
+	// HandlebarHeadingDeg is the handlebar heading setting: the DynamicWorld
+	// heading of the submitted build's bar and of every fitted build's.
+	HandlebarHeadingDeg pose.Deg
+	WheelRadiusMm       float64
 }
 
 // ResolvedBike is a Bike resolved against the catalog: its parts, its numeric
@@ -326,6 +332,9 @@ func (b Bike) Resolve() (ResolvedBike, error) {
 	r.Params.RailOffsetMm = railOffset
 	if resolveSaddleTopPitch(b.Settings.SaddleTopPitchDeg, &errs) {
 		r.Params.RailPitchDeg = railPitchFor(catalog.DefaultSaddle().Part, b.Settings.SaddleTopPitchDeg)
+	}
+	if resolveHandlebarHeading(b.Settings.HandlebarHeadingDeg, &errs) {
+		r.Params.HandlebarHeadingDeg = b.Settings.HandlebarHeadingDeg
 	}
 	return r, errs.Err()
 }
@@ -598,7 +607,7 @@ func (b ResolvedBike) Assemble() (*assembly.Build, error) {
 	if err != nil {
 		return nil, err
 	}
-	return seated.AttachFront(b.Params.SpacersMm, b.Stem.Part, b.Bar.Part)
+	return seated.AttachFront(b.Params.SpacersMm, b.Stem.Part, b.Bar.Part, b.Params.HandlebarHeadingDeg)
 }
 
 // FitTarget returns the bike's BRP and HandGrip targets with their hand
@@ -704,7 +713,7 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 			return BikeResult{}, err
 		}
 		fittedRear = &solved
-		fittedBuild, err := solved.Seated().AttachFront(placement.Settings.SpacersMm, build.Stem(), build.Handlebar())
+		fittedBuild, err := solved.Seated().AttachFront(placement.Settings.SpacersMm, build.Stem(), build.Handlebar(), build.HandlebarHeadingDeg())
 		if err != nil {
 			return BikeResult{}, err
 		}
@@ -720,9 +729,10 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 
 	if target.HandGrip != nil {
 		frontOpts := fit.FrontOptions{
-			Stems:        catalog.StemOptions(),
-			SpacerStepMm: catalog.SpacerStepMm,
-			Handlebar:    b.Bar.Part,
+			Stems:               catalog.StemOptions(),
+			SpacerStepMm:        catalog.SpacerStepMm,
+			Handlebar:           b.Bar.Part,
+			HandlebarHeadingDeg: b.Params.HandlebarHeadingDeg,
 		}
 
 		var (

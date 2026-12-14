@@ -361,6 +361,9 @@ type FrontOptions struct {
 	Stems        []StemOption
 	SpacerStepMm float64
 	Handlebar    parts.Handlebar
+	// HandlebarHeadingDeg is the handlebar's DynamicWorld heading in degrees
+	// CCW from forward (0 is level).
+	HandlebarHeadingDeg pose.Deg
 }
 
 // Build is one evaluated discrete cockpit setup placed in DynamicWorld and
@@ -557,6 +560,7 @@ func (r RearSetup) AttachAndEvaluate(
 	spacersMm float64,
 	stem parts.Stem,
 	bar parts.Handlebar,
+	barHeadingDeg pose.Deg,
 	hands assembly.HandRelation,
 	oval GripOval,
 ) (Build, error) {
@@ -566,7 +570,7 @@ func (r RearSetup) AttachAndEvaluate(
 	if err != nil {
 		return Build{}, err
 	}
-	buildObj, err := r.seated.AttachFront(spacersMm, stem, bar)
+	buildObj, err := r.seated.AttachFront(spacersMm, stem, bar, barHeadingDeg)
 	if err != nil {
 		return Build{}, err
 	}
@@ -700,7 +704,7 @@ func FitFrontBuilds(
 	for stackIdx := range ladder.Count() {
 		spacers := ladder.At(stackIdx)
 		for _, stem := range front.Stems {
-			buildObj, err := rear.seated.AttachFront(spacers, stem.Part, front.Handlebar)
+			buildObj, err := rear.seated.AttachFront(spacers, stem.Part, front.Handlebar, front.HandlebarHeadingDeg)
 			if err != nil {
 				return Ranking{}, err
 			}
