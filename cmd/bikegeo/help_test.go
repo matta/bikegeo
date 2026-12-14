@@ -29,17 +29,17 @@ func TestCommandHelpPrintsUsage(t *testing.T) {
 // TestUsageListsCommands checks that bare bikegeo and bikegeo --help succeed
 // and list every query command and serve.
 func TestUsageListsCommands(t *testing.T) {
+	names := []string{"serve"}
+	for _, command := range queryCommands {
+		names = append(names, command.name)
+	}
 	for _, args := range [][]string{nil, {"--help"}} {
 		code, stdout, stderr := runCLI(args...)
 		if code != 0 || stderr != "" {
 			t.Errorf("%v: exit %d, stderr %q; want 0, empty", args, code, stderr)
 		}
-		names := []string{"serve"}
-		for _, command := range queryCommands {
-			names = append(names, command.name)
-		}
 		for _, name := range names {
-			if !strings.Contains(stdout, name) {
+			if !strings.Contains(stdout, "bikegeo "+name+" ") {
 				t.Errorf("%v: usage %q does not list %s", args, stdout, name)
 			}
 		}

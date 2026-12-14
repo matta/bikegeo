@@ -551,23 +551,22 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 	// bike is evaluated; the rules themselves are tested in internal/query
 	// and internal/document.
 	cases := []struct {
-		query        string
-		invalidField string
-		wantVal      string
-		wantMessage  string
+		path  string
+		value string
 	}{
-		{"/bike?build.lower_cup_mm=NaN", "build.lower_cup_mm", "NaN", ""},
-		{"/bike?build.post_insert_mm=290.5", "build.post_insert_mm", "290.5", ""},
+		{"build.lower_cup_mm", "NaN"},
+		{"build.post_insert_mm", "290.5"},
 	}
 
 	for _, tc := range cases {
-		t.Run(tc.query, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(tc.query), nil)
+		query := "/bike?" + tc.path + "=" + tc.value
+		t.Run(query, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withStart(query), nil)
 			rec := httptest.NewRecorder()
 			NewHandler().ServeHTTP(rec, req)
 
 			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("GET %s status = %d, want 400", tc.query, rec.Code)
+				t.Fatalf("GET %s status = %d, want 400", query, rec.Code)
 			}
 			if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 				t.Fatalf("Content-Type = %q, want text/html", ct)
@@ -592,26 +591,21 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 			if invalidEls.Length() != 1 {
 				t.Fatalf("expected 1 [aria-invalid=true] element, got %d", invalidEls.Length())
 			}
-			if !strings.Contains(banner.Text(), tc.invalidField) {
-				t.Errorf("error %q does not name %s", strings.TrimSpace(banner.Text()), tc.invalidField)
+			if !strings.Contains(banner.Text(), tc.path) {
+				t.Errorf("error %q does not name %s", strings.TrimSpace(banner.Text()), tc.path)
 			}
-			target := doc.Find(fmt.Sprintf(`[name="%s"]`, tc.invalidField))
+			target := doc.Find(fmt.Sprintf(`[name="%s"]`, tc.path))
 			if inv, _ := target.Attr("aria-invalid"); inv != "true" {
-				t.Errorf("[name=%q] aria-invalid = %q, want true", tc.invalidField, inv)
+				t.Errorf("[name=%q] aria-invalid = %q, want true", tc.path, inv)
 			}
 			if desc, _ := target.Attr("aria-describedby"); desc != "form-error" {
-				t.Errorf("[name=%q] aria-describedby = %q, want form-error", tc.invalidField, desc)
+				t.Errorf("[name=%q] aria-describedby = %q, want form-error", tc.path, desc)
 			}
 			if _, ro := target.Attr("readonly"); ro {
-				t.Errorf("invalid field [name=%q] must not be readonly", tc.invalidField)
+				t.Errorf("invalid field [name=%q] must not be readonly", tc.path)
 			}
-			if !strings.Contains(banner.Text(), tc.wantMessage) {
-				t.Errorf("error %q does not contain %q", strings.TrimSpace(banner.Text()), tc.wantMessage)
-			}
-			if tc.wantVal != "" {
-				if val, _ := target.Attr("value"); val != tc.wantVal {
-					t.Errorf("input[name=%q] value = %q, want %q", tc.invalidField, val, tc.wantVal)
-				}
+			if val, _ := target.Attr("value"); val != tc.value {
+				t.Errorf("input[name=%q] value = %q, want %q", tc.path, val, tc.value)
 			}
 		})
 	}
