@@ -153,6 +153,7 @@ The result reports both rows, plus outcome counts before and after the cutoffs. 
   - maker: product or generic.
 
   Include and exclude on one slot combine with AND.
+- **An emptied list gives no rows.** A part filter that leaves a slot with no options, for every frameset or for one, is a valid query: those framesets have no rows, as a SQL `WHERE` that matches nothing does, and the query does not fail.
 - **Seatpost becomes a row dimension.** `/compare`'s required `build.seatpost` becomes the seatpost include filter, and its `build` section disappears. Unset means every catalog seatpost, as with every slot ("Rows: the candidates the catalog offers; no key selects them"). Each compare row names its parts, and the row-to-`/bike` link carries them.
 - **Unset clauses mean no clause, as in SQL.** No filter keeps every row, no grouping keeps every setup, no limit keeps every row, and no order keys means outcome then identity. The starting queries carry today's page behavior: one seatpost, today's order, grouping and per-frame limit. This retires the code default `rows_per_frame = 1` from phase 5a's deferred findings.
 
@@ -299,3 +300,4 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 ## Open Questions
 
 - [ ] Names for every new key, field, and package (see Names above), settled with Matt slice by slice.
+- [ ] **Explaining an empty result.** The outcome counts start after the part filters, so a filter that empties a slot's list gives no rows and all-zero counts, which don't say which slot's filter emptied it. Settle this with the counts question (synthesis Open Question 5): for example, report each slot's option count after its filters.
