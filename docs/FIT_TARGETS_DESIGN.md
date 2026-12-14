@@ -109,10 +109,18 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
 
 1. **(DONE) Grip oval setting:** behavior-neutral at the URL values 10 × 20 mm, 60°.
 2. **(DONE) Per-fork sag:** the setting and the fork catalog collapse.
-3. **Hand relation:** the `HandRelation` types and `target.hands`, with targets left Cartesian, still fitted through the old solver. Behavior-neutral at `coupled`.
-4. **Fixed-height rear fitting:** fitting on the target-height circle, `RearLimit` on the circle, `HeightOutOfRange`, and coverage's chart-convention angles.
-5. **Saddle-top pitch.**
-6. **Handlebar heading.**
+3. **(DONE) Hand relation:** the `HandRelation` types and `target.hands`, with targets left Cartesian, still fitted through the old solver. Behavior-neutral at `coupled`.
+4. **(DONE) Fixed-height rear fitting:** fitting on the target-height circle, `RearLimit` on the circle, `HeightOutOfRange`, and coverage's chart-convention angles. One `/bike` pin moved because a rail-limited saddle now keeps the target height: insertion 189.2 → 179.0 mm, and its miss reads 2.78° forward instead of (−37.6, 0.0) mm.
+5. **(DONE) Saddle-top pitch:** the start queries use 0 (level), because the Fenrir survey records no saddle-top pitch. No pins moved.
+6. **Handlebar heading:** not started.
+
+**Still to do:** slice 6, then the three phase-end reviews, none of which has run. Open points for them:
+
+- **Coverage's other angles:** `front_delta_deg`, `rear_delta_deg`, `hands_short` and `miss_deg` flipped to chart convention along with the landmarks. This section names only `brp_angle_deg` and `landmarks.brp_angle_delta_deg`.
+- **Submitted builds:** a `saddle_off_target` build keeps its Cartesian `brp_miss`, because it is not a fit outcome.
+- **No v2 oracle test:** no test compares reachable angle ranges with v2.
+- **Unnamed pitch error:** fitted builds now use the submitted saddle-top pitch, so a pitch parallel to the seat axis (about 68° nose-up) fails with "saddle rail pitch is parallel to the seat axis", an error that names no field path.
+- **Literal fit targets:** `FitTarget` keeps exported fields beside `NewFitTarget`, and a literal with a grip target and nil `Hands` panics where fitting reads the relation.
 
 ## Alternatives Considered
 
