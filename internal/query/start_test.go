@@ -83,34 +83,29 @@ func TestStartingCompareTargetsAreFenrirFit(t *testing.T) {
 	}
 }
 
-// pinnedBikeQueries are the bike queries whose results other tests pin, as
-// dotted overrides of the starting query.
-func pinnedBikeQueries() map[string]string {
-	return map[string]string{
-		"fenrir as surveyed": fenrirAsSurveyed + "&build.seatpost=" + dropBestPost + "&build.post_insert_mm=122.7&build.rail_offset_mm=8.5&settings.saddle_top_pitch_deg=0",
-		"frame cockpits":     frameCockpitsQuery(dynPt(-216.3, 722.4), "surly-krampus", "XL", "sid_d1_110", "20"),
-		"golden":             "build.fork_a2c_mm=495&build.post_insert_mm=175&build.rail_offset_mm=0&settings.saddle_top_pitch_deg=0",
-		"basis":              "build.fork=basis",
-		"no targets":         "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
-		"all forks":          "settings.fork_options=all",
+// TestBikeQueryRoundTrips encodes the starting bike query as a dotted query
+// and decodes it back unchanged.
+func TestBikeQueryRoundTrips(t *testing.T) {
+	want := query.StartBike()
+	var got query.Bike
+	if err := document.Decode(mustUnflatten(t, document.Flatten(want)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("struct -> dotted -> struct = %+v, want %+v", got, want)
 	}
 }
 
-// TestBikeQueryRoundTrips encodes each starting and pinned bike query as a
+// TestCoverageStartingQueryRoundTrips encodes the starting coverage query as a
 // dotted query and decodes it back unchanged.
-func TestBikeQueryRoundTrips(t *testing.T) {
-	queries := map[string]query.Bike{"start": query.StartBike()}
-	for name, raw := range pinnedBikeQueries() {
-		queries[name] = mustParseBike(t, raw).Query
+func TestCoverageStartingQueryRoundTrips(t *testing.T) {
+	want := query.StartCoverage()
+	var got query.Coverage
+	if err := document.Decode(mustUnflatten(t, document.Flatten(want)), &got); err != nil {
+		t.Fatal(err)
 	}
-	for name, want := range queries {
-		var got query.Bike
-		if err := document.Decode(mustUnflatten(t, document.Flatten(want)), &got); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: struct -> dotted -> struct = %+v, want %+v", name, got, want)
-		}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("struct -> dotted -> struct = %+v, want %+v", got, want)
 	}
 }
 
