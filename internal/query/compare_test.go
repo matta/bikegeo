@@ -54,6 +54,21 @@ func mustParseCompare(t *testing.T, raw string) query.ResolvedCompare {
 	return c
 }
 
+// compareWith returns the starting compare query after edit changes it. Its
+// sags are a copy, so edit may set one without changing the starting query.
+func compareWith(edit func(q *query.Compare)) query.Compare {
+	q := query.StartCompare()
+	q.Settings.SagPct = maps.Clone(q.Settings.SagPct)
+	edit(&q)
+	return q
+}
+
+// customTargets moves both fit targets off the starting query's.
+func customTargets(q *query.Compare) {
+	q.Target.BRP = query.TargetPoint{XMm: -210, YMm: 720}
+	q.Target.Grip = query.TargetPoint{XMm: 470, YMm: 730}
+}
+
 // assertFieldError checks that err rejects path with a message containing
 // want.
 func assertFieldError(t *testing.T, err error, path, want string) {
@@ -104,12 +119,12 @@ type bikeRow struct {
 	sagPct            float64
 }
 
-// rankRow ranks raw's compare query over row's frame trimmed to its size and
-// fork, and returns the parsed query, the result, and the ranked row at row's
-// sag.
-func rankRow(t *testing.T, raw string, row bikeRow) (query.ResolvedCompare, query.CompareResult, compare.Row) {
+// rankRow ranks the compare query q over row's frame trimmed to its size and
+// fork, and returns the resolved query, the result, and the ranked row at
+// row's sag.
+func rankRow(t *testing.T, q query.Compare, row bikeRow) (query.ResolvedCompare, query.CompareResult, compare.Row) {
 	t.Helper()
-	c := mustParseCompare(t, raw)
+	c := querytest.MustResolveCompare(t, q)
 	c.Request.Frames = trimFrames(t, row.frame, row.size, row.fork)
 	c.Request.TopPerFrame = 0
 	result := mustRankAndResolve(t, c)
@@ -118,7 +133,7 @@ func rankRow(t *testing.T, raw string, row bikeRow) (query.ResolvedCompare, quer
 			return c, result, r.Row
 		}
 	}
-	t.Fatalf("%q: no %v%% sag row for %+v", raw, row.sagPct, row)
+	t.Fatalf("%s: no %v%% sag row for %+v", document.Flatten(q).Encode(), row.sagPct, row)
 	return c, result, compare.Row{}
 }
 
@@ -216,8 +231,15 @@ func TestCatalogFrames(t *testing.T) {
 // TestResolveCompareEntry checks the entry query and the catalog compare
 // hardware.
 func TestResolveCompareEntry(t *testing.T) {
-	for _, raw := range []string{"", "limit.rows_per_frame=&limit.rows="} {
-		c := mustParseCompare(t, raw)
+	for _, entry := range []struct {
+		name     string
+		resolved query.ResolvedCompare
+	}{
+		{"starting query", querytest.MustResolveCompare(t, query.StartCompare())},
+		// A blank limit means unset, so this text form is the entry query.
+		{"blank limits", mustParseCompare(t, "limit.rows_per_frame=&limit.rows=")},
+	} {
+		raw, c := entry.name, entry.resolved
 		if c.Post.ID != "redshift_shockstop_pro" {
 			t.Errorf("%q: Post.ID = %q", raw, c.Post.ID)
 		}
@@ -257,11 +279,16 @@ func TestResolveCompareEntry(t *testing.T) {
 }
 
 func TestResolveCompareLimits(t *testing.T) {
-	c := mustParseCompare(t, "limit.rows_per_frame=2&limit.rows=5")
+	limits := compareWith(func(q *query.Compare) {
+		q.Limit.RowsPerFrame = document.Some(2)
+		q.Limit.Rows = document.Some(5)
+	})
+	c := querytest.MustResolveCompare(t, limits)
 	if c.Request.TopPerFrame != 2 || c.Request.Top != 5 {
 		t.Errorf("TopPerFrame %d, Top %d; want 2, 5", c.Request.TopPerFrame, c.Request.Top)
 	}
-	c = mustParseCompare(t, "limit.rows_per_frame=0")
+	noRowsPerFrame := compareWith(func(q *query.Compare) { q.Limit.RowsPerFrame = document.Some(0) })
+	c = querytest.MustResolveCompare(t, noRowsPerFrame)
 	rowsPerFrame, rowsPerFrameSet := c.Query.Limit.RowsPerFrame.Get()
 	_, rowsSet := c.Query.Limit.Rows.Get()
 	if c.Request.TopPerFrame != 0 || rowsPerFrame != 0 || !rowsPerFrameSet || rowsSet {
@@ -271,7 +298,9 @@ func TestResolveCompareLimits(t *testing.T) {
 
 func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 	const rigid = "lithic_carbon_mountain-495x44"
-	cases := []struct {
+	// Text no query struct encodes: unknown and retired keys, repeated keys,
+	// values that are not numbers or integers, and blank required fields.
+	textCases := []struct {
 		raw     string
 		path    string
 		wantErr string
@@ -315,26 +344,42 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 		{"settings.grip_oval.major_axis_heading_deg=", "settings.grip_oval.major_axis_heading_deg", "required"},
 		{"settings.sag_pct.sid_d1_100=", "settings.sag_pct.sid_d1_100", `required: suspension fork "sid_d1_100" needs a seated sag`},
 
-		// Values the catalog or the domain rejects
-		{"build.seatpost=nope", "build.seatpost", "unknown seatpost"},
-		{"target.hands=sticky", "target.hands", `want "coupled" or "fixed"`},
-		{"target.brp.y_mm=0", "target.brp.y_mm", "must be above BB"},
-		{"target.brp.y_mm=-5", "target.brp.y_mm", "must be above BB"},
-		{"limit.rows_per_frame=-1", "limit.rows_per_frame", "non-negative integer"},
-		{"limit.rows=-1", "limit.rows", "non-negative integer"},
-		{"settings.grip_oval.semi_minor_mm=30", "settings.grip_oval.semi_minor_mm", "must not exceed"},
-		{"settings.grip_oval.semi_major_mm=0", "settings.grip_oval.semi_major_mm", "semi-major"},
-		{"settings.grip_oval.semi_minor_mm=-10", "settings.grip_oval.semi_minor_mm", "semi-minor"},
 		{"settings.grip_oval.major_axis_heading_deg=up", "settings.grip_oval.major_axis_heading_deg", "finite number"},
-		{"settings.sag_pct." + rigid + "=20", "settings.sag_pct." + rigid, "names rigid fork"},
-		{"settings.sag_pct.nope=20", "settings.sag_pct.nope", "does not evaluate"},
-		{"settings.sag_pct.sid_d1_100=-1", "settings.sag_pct.sid_d1_100", "[0, 100]"},
-		{"settings.sag_pct.sid_d1_100=101", "settings.sag_pct.sid_d1_100", "[0, 100]"},
 	}
-	for _, tc := range cases {
+	for _, tc := range textCases {
 		_, err := resolveCompareQuery(t, tc.raw)
 		if err == nil {
 			t.Errorf("%q: ResolveCompare succeeded, want error", tc.raw)
+			continue
+		}
+		assertFieldError(t, err, tc.path, tc.wantErr)
+	}
+
+	// Values the catalog or the domain rejects.
+	domainCases := []struct {
+		edit    func(q *query.Compare)
+		path    string
+		wantErr string
+	}{
+		{func(q *query.Compare) { q.Build.Seatpost = "nope" }, "build.seatpost", "unknown seatpost"},
+		{func(q *query.Compare) { q.Target.Hands = "sticky" }, "target.hands", `want "coupled" or "fixed"`},
+		{func(q *query.Compare) { q.Target.BRP.YMm = 0 }, "target.brp.y_mm", "must be above BB"},
+		{func(q *query.Compare) { q.Target.BRP.YMm = -5 }, "target.brp.y_mm", "must be above BB"},
+		{func(q *query.Compare) { q.Limit.RowsPerFrame = document.Some(-1) }, "limit.rows_per_frame", "non-negative integer"},
+		{func(q *query.Compare) { q.Limit.Rows = document.Some(-1) }, "limit.rows", "non-negative integer"},
+		{func(q *query.Compare) { q.Settings.GripOval.SemiMinorMm = 30 }, "settings.grip_oval.semi_minor_mm", "must not exceed"},
+		{func(q *query.Compare) { q.Settings.GripOval.SemiMajorMm = 0 }, "settings.grip_oval.semi_major_mm", "semi-major"},
+		{func(q *query.Compare) { q.Settings.GripOval.SemiMinorMm = -10 }, "settings.grip_oval.semi_minor_mm", "semi-minor"},
+		{func(q *query.Compare) { q.Settings.SagPct[rigid] = 20 }, "settings.sag_pct." + rigid, "names rigid fork"},
+		{func(q *query.Compare) { q.Settings.SagPct["nope"] = 20 }, "settings.sag_pct.nope", "does not evaluate"},
+		{func(q *query.Compare) { q.Settings.SagPct["sid_d1_100"] = -1 }, "settings.sag_pct.sid_d1_100", "[0, 100]"},
+		{func(q *query.Compare) { q.Settings.SagPct["sid_d1_100"] = 101 }, "settings.sag_pct.sid_d1_100", "[0, 100]"},
+	}
+	for _, tc := range domainCases {
+		q := compareWith(tc.edit)
+		_, err := q.Resolve()
+		if err == nil {
+			t.Errorf("%s: Resolve succeeded, want error", document.Flatten(q).Encode())
 			continue
 		}
 		assertFieldError(t, err, tc.path, tc.wantErr)
@@ -366,14 +411,14 @@ func mustRankAndResolve(t *testing.T, c query.ResolvedCompare) query.CompareResu
 func TestParseCompareRankAndResolve(t *testing.T) {
 	cases := []struct {
 		name   string
-		raw    string
+		query  query.Compare
 		row    bikeRow
 		postID string
 		extra  func(t *testing.T, row compare.Row)
 	}{
-		{name: "default bar", raw: "", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
+		{name: "default bar", query: query.StartCompare(), row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
 		{
-			name: "sliding dropout", raw: "", row: bikeRow{"binary-havok", "L", "enve_mountain_boost-490x44", 0},
+			name: "sliding dropout", query: query.StartCompare(), row: bikeRow{"binary-havok", "L", "enve_mountain_boost-490x44", 0},
 			postID: "redshift_shockstop_pro",
 			extra: func(t *testing.T, row compare.Row) {
 				fs := row.Build.Placement().Frameset
@@ -382,12 +427,12 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 				}
 			},
 		},
-		{name: "non-default post", raw: "build.seatpost=setback_25", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "setback_25"},
-		{name: "custom targets", raw: customTargetsQuery, row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
+		{name: "non-default post", query: compareWith(func(q *query.Compare) { q.Build.Seatpost = "setback_25" }), row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "setback_25"},
+		{name: "custom targets", query: compareWith(customTargets), row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c, result, row := rankRow(t, tc.raw, tc.row)
+			c, result, row := rankRow(t, tc.query, tc.row)
 			// One trimmed row, from every stem and spacer combination.
 			if result.RowCount != 1 || len(result.Rows) != 1 || row.Evaluated == 0 {
 				t.Fatalf("RowCount %d, %d rows, row Evaluated %d; want 1, 1, more than 0", result.RowCount, len(result.Rows), row.Evaluated)
@@ -480,7 +525,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 // one full-catalog ranking: it checks that every catalog frame ranks, so every
 // other compare test ranks trimmed frames.
 func TestParseCompareDefaultAllFrames(t *testing.T) {
-	result := mustRankAndResolve(t, mustParseCompare(t, ""))
+	result := mustRankAndResolve(t, querytest.MustResolveCompare(t, query.StartCompare()))
 	// One row per size and concrete fork a frame accepts, and the best per frame.
 	wantRows := 0
 	for _, f := range catalog.Frames() {
@@ -524,28 +569,35 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 		"settings.fork_options",
 	}
 	cases := []struct {
-		raw           string
+		name          string
+		query         query.Compare
 		row           bikeRow
 		wantChainstay float64
 	}{
 		{
-			raw: "",
-			row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
+			name:  "starting query",
+			query: query.StartCompare(),
+			row:   bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 		},
 		{
-			raw:           "",
+			name:          "starting query on a sliding dropout",
+			query:         query.StartCompare(),
 			row:           bikeRow{"binary-havok", "L", "enve_mountain_boost-490x44", 0},
 			wantChainstay: 460,
 		},
 		{
-			raw: "build.seatpost=setback_25&" + customTargetsQuery,
+			name: "non-default post and custom targets",
+			query: compareWith(func(q *query.Compare) {
+				q.Build.Seatpost = "setback_25"
+				customTargets(q)
+			}),
 			row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 		},
 	}
 
 	for _, tc := range cases {
-		t.Run(fmt.Sprintf("%s/%+v", tc.raw, tc.row), func(t *testing.T) {
-			c, _, row := rankRow(t, tc.raw, tc.row)
+		t.Run(fmt.Sprintf("%s/%+v", tc.name, tc.row), func(t *testing.T) {
+			c, _, row := rankRow(t, tc.query, tc.row)
 			u, err := c.RowBikeURL(row)
 			if err != nil {
 				t.Fatalf("RowBikeURL: %v", err)
@@ -614,7 +666,7 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	}
 
 	t.Run("negative cases", func(t *testing.T) {
-		c := mustParseCompare(t, "")
+		c := querytest.MustResolveCompare(t, query.StartCompare())
 		badRows := []struct {
 			row     compare.Row
 			wantErr string
@@ -637,7 +689,8 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 // TestParseCompareOpenForkChoice selects a compatible fork a frame does not
 // list and counts the open fork rows.
 func TestParseCompareOpenForkChoice(t *testing.T) {
-	c := mustParseCompare(t, "limit.rows_per_frame=0")
+	openFork := compareWith(func(q *query.Compare) { q.Limit.RowsPerFrame = document.Some(0) })
+	c := querytest.MustResolveCompare(t, openFork)
 	c.Request.Frames = trimFrames(t, "surly-krampus", "", "pike_120")
 	result := mustRankAndResolve(t, c)
 	if result.RowCount != 4 || len(result.Rows) != 4 {

@@ -691,7 +691,8 @@ func TestBikeAndCompareRejectSagsAlike(t *testing.T) {
 			})
 			_, bikeErr := querytest.BikeWithEntrySags(q).Resolve()
 			assertFieldError(t, bikeErr, path, tc.wantBike)
-			_, compareErr := resolveCompareQuery(t, path+"="+query.FormatFloat(tc.pct))
+			compareQuery := compareWith(func(q *query.Compare) { q.Settings.SagPct[tc.forkID] = tc.pct })
+			_, compareErr := compareQuery.Resolve()
 			assertFieldError(t, compareErr, path, tc.wantCompare)
 		})
 	}
@@ -714,6 +715,7 @@ func TestBikeUsesAndCompareRejectsAnUnevaluatedForkSag(t *testing.T) {
 	}
 	// Compare evaluates every suspension fork, so a fork outside its evaluated
 	// set is one the catalog lacks.
-	_, err := resolveCompareQuery(t, "settings.sag_pct.nope=20")
+	compareQuery := compareWith(func(q *query.Compare) { q.Settings.SagPct["nope"] = 20 })
+	_, err := compareQuery.Resolve()
 	assertFieldError(t, err, "settings.sag_pct.nope", "does not evaluate")
 }
