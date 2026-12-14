@@ -41,6 +41,7 @@ Most of the cost of a data change comes from tests that use the catalog defaults
 ## Scope each assertion
 
 - **Assert only what the test is about.** A test of an invalid query checks the `bounds.InputError` field, not the full message text.
+- **Test a rejection rule where it is enforced.** The package that enforces the rule tests each invalid value. A CLI command or web page tests only how it reports a rejection, with one case per kind of behavior (exit code, error output, invalid control), not one per invalid value.
 - **Give each test one reason to fail.** If you can name several unrelated changes that would break it, split it or assert less. A page test may check many cells when every check is about rendering (the cell exists, is formatted, links correctly), not about the physics behind the number.
 - **Tolerances carry meaning.** Use a tolerance that matches what the value means: about 0.05 mm for lengths shown at 0.1 mm, the survey's printed precision for survey values, exact equality for values the code only copies. A tolerance chosen because it makes the test pass is a pin in disguise.
 - **Test behavior, not structure.** Assert what a function returns or a page shows, not which helpers ran.
