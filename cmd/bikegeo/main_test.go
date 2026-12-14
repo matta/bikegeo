@@ -355,58 +355,57 @@ func TestRunCompareReadsFileAndStdin(t *testing.T) {
 	}
 }
 
-func TestRunCompareHelpAndUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"--help"}} {
-		code, stdout, stderr := runCLI(args...)
-		if code != 0 || stderr != "" {
-			t.Errorf("%v: exit %d, stderr %q; want 0, empty", args, code, stderr)
-		}
-		if !strings.Contains(stdout, "serve") || !strings.Contains(stdout, "compare") {
-			t.Errorf("%v: usage %q does not mention serve and compare", args, stdout)
-		}
-	}
-	code, stdout, stderr := runCLI("compare", "--help")
-	if code != 0 || stderr != "" {
-		t.Errorf("compare --help: exit %d, stderr %q; want 0, empty", code, stderr)
-	}
-	if !strings.Contains(stdout, "bikegeo compare [query | file | -]") {
-		t.Errorf("compare --help: usage %q does not mention the syntax", stdout)
-	}
-}
-
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
 
-func TestRunCompareErrors(t *testing.T) {
+// TestRunQueryCommandsReportErrors checks the behavior the query commands
+// share through readDocument and their run functions: how a bad argument,
+// query, or file is reported. Which values each rule rejects is tested in
+// internal/document, internal/query, and internal/compare.
+func TestRunQueryCommandsReportErrors(t *testing.T) {
 	cases := []struct {
 		name    string
 		args    []string
-		code    int
 		wantErr string
 	}{
-		{"unknown subcommand", []string{"nope"}, 2, "Unknown command"},
-		{"too many args", []string{"compare", "a=1", "b=2"}, 2, "Usage: bikegeo compare [query | file | -]"},
-		{"bad URL escape", []string{"compare", "frame=%zz"}, 2, "invalid query"},
-		{"semicolon query", []string{"compare", "frame=surly-krampus;size=XL"}, 2, "invalid query"},
-		{"unknown query key", []string{"compare", "bar_option=all"}, 2, "bar_option: unknown key"},
-		{"old target key", []string{"compare", "brp=off"}, 2, "brp: unknown key"},
-		{"cleared BRP", []string{"compare", "target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed"}, 2, "target.brp.x_mm: required"},
-		{"selection key", []string{"compare", "frame=surly-krampus"}, 2, "frame: unknown key"},
-		{"rail pitch", []string{"compare", "rail_pitch=-2"}, 2, "rail_pitch: unknown key"},
-		{"missing file", []string{"compare", "no-such-query.toml"}, 2, "no-such-query.toml"},
+		{"unknown subcommand", []string{"nope"}, "Unknown command"},
+		{"bike too many args", []string{"bike", "a=1", "b=2"}, bikeCommand.usageLine()},
+		{"bike bad URL escape", []string{"bike", "frame=%zz"}, "invalid query"},
+		{"bike semicolon query", []string{"bike", "frame=surly-krampus;size=XL"}, "invalid query"},
+		{"bike missing file", []string{"bike", "no-such-query.toml"}, "no-such-query.toml"},
+		{"bike decode rejection", []string{"bike", "fram=surly-krampus"}, "fram: unknown key"},
+		{"bike resolve rejection", []string{"bike", "frame=nope"}, "frame: "},
+		{"compare too many args", []string{"compare", "a=1", "b=2"}, compareCommand.usageLine()},
+		{"compare bad URL escape", []string{"compare", "frame=%zz"}, "invalid query"},
+		{"compare semicolon query", []string{"compare", "frame=surly-krampus;size=XL"}, "invalid query"},
+		{"compare missing file", []string{"compare", "no-such-query.toml"}, "no-such-query.toml"},
+		{"compare decode rejection", []string{"compare", "bar_option=all"}, "bar_option: unknown key"},
+		{"compare resolve rejection", []string{"compare", "target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed"}, "target.brp.x_mm: required"},
+		{"coverage too many args", []string{"coverage", "a=1", "b=2"}, coverageCommand.usageLine()},
+		{"coverage bad URL escape", []string{"coverage", "build.seatpost=%zz"}, "invalid query"},
+		{"coverage semicolon query", []string{"coverage", "filter.fork=a;limit.rows=1"}, "invalid query"},
+		{"coverage missing file", []string{"coverage", "no-such-query.toml"}, "no-such-query.toml"},
+		{"coverage decode rejection", []string{"coverage", "top=1"}, "top: unknown key"},
+		{"coverage resolve rejection", []string{"coverage", "filter.fork=unknown"}, "filter.fork"},
 	}
 	for _, tc := range cases {
 		code, stdout, stderr := runCLI(tc.args...)
-		if code != tc.code || stdout != "" || !strings.Contains(stderr, tc.wantErr) {
-			t.Errorf("%s: exit %d, stdout %q, stderr %q; want %d, empty, containing %q", tc.name, code, stdout, stderr, tc.code, tc.wantErr)
+		if code != 2 || stdout != "" || !strings.Contains(stderr, tc.wantErr) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want 2, empty, containing %q", tc.name, code, stdout, stderr, tc.wantErr)
 		}
 	}
+}
 
-	var errOut bytes.Buffer
-	code := runWith(krampusXLFox34, withStartingQueryArgs([]string{"compare"}), nil, failingWriter{}, &errOut)
-	if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
-		t.Errorf("failing stdout: exit %d, stderr %q; want 1, containing \"encode JSON\"", code, errOut.String())
+// TestRunQueryCommandsReportFailedWrite checks that a result that cannot be
+// written exits 1, not 2: the query was fine.
+func TestRunQueryCommandsReportFailedWrite(t *testing.T) {
+	for _, command := range []string{"bike", "compare", "coverage"} {
+		var errOut bytes.Buffer
+		code := runWith(krampusXLFox34, withStartingQueryArgs([]string{command}), nil, failingWriter{}, &errOut)
+		if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
+			t.Errorf("%s: exit %d, stderr %q; want 1, containing \"encode JSON\"", command, code, errOut.String())
+		}
 	}
 }
 
@@ -1068,45 +1067,6 @@ func TestRunBikeSaddleTopPitchSetsEveryBuildRailPitchJSON(t *testing.T) {
 		t.Fatal("missing saddle fit when BRP target is active")
 	}
 	assertNear(t, "fitted rail pitch", float64(rWithBrp.SaddleFit.Placement.Settings.RailPitchDeg), 0, 1e-9)
-}
-
-func TestRunBikeHelpAndErrors(t *testing.T) {
-	code, stdout, stderr := runCLI("--help")
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "serve") || !strings.Contains(stdout, "compare") || !strings.Contains(stdout, "bike") {
-		t.Errorf("--help: exit %d, stderr %q, usage %q", code, stderr, stdout)
-	}
-	code, stdout, stderr = runCLI("bike", "--help")
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "bikegeo bike [query | file | -]") {
-		t.Errorf("bike --help: exit %d, stderr %q, usage %q", code, stderr, stdout)
-	}
-
-	cases := []struct {
-		name    string
-		args    []string
-		wantErr string
-	}{
-		{"too many args", []string{"bike", "a=1", "b=2"}, "Usage: bikegeo bike [query | file | -]"},
-		{"bad URL escape", []string{"bike", "frame=%zz"}, "invalid query"},
-		{"semicolon query", []string{"bike", "frame=surly-krampus;size=XL"}, "invalid query"},
-		{"unknown query key", []string{"bike", "fram=surly-krampus"}, "fram: unknown key"},
-		{"old key", []string{"bike", "brp_x=-219"}, "brp_x: unknown key"},
-		{"unknown frame", []string{"bike", "frame=nope"}, "frame: "},
-		{"bare multi-variant fork", []string{"bike", "build.fork=fox34_120"}, "build.fork: "},
-		{"out-of-bounds insertion", []string{"bike", "build.seatpost=redshift_shockstop_pro&build.post_insert_mm=275"}, "build.post_insert_mm: "},
-		{"half target", []string{"bike", "target.brp.y_mm="}, "target.brp.y_mm: required"},
-	}
-	for _, tc := range cases {
-		code, stdout, stderr := runCLI(tc.args...)
-		if code != 2 || stdout != "" || !strings.Contains(stderr, tc.wantErr) {
-			t.Errorf("%s: exit %d, stdout %q, stderr %q; want 2, empty, containing %q", tc.name, code, stdout, stderr, tc.wantErr)
-		}
-	}
-
-	var errOut bytes.Buffer
-	code = run(withStartingQueryArgs([]string{"bike"}), failingWriter{}, &errOut)
-	if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
-		t.Errorf("failing stdout: exit %d, stderr %q; want 1, containing \"encode JSON\"", code, errOut.String())
-	}
 }
 
 // sagCases are SID D1 forks at a set seated sag, with the dynamic

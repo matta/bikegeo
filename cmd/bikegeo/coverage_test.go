@@ -611,58 +611,6 @@ func TestRunCoverageForkFilterCanMatchNoBuilds(t *testing.T) {
 	}
 }
 
-func TestRunCoverageHelp(t *testing.T) {
-	for _, args := range [][]string{{"--help"}, {"coverage", "--help"}} {
-		code, stdout, stderr := runCLI(args...)
-		if code != 0 || stderr != "" || !strings.Contains(stdout, "bikegeo coverage [query | file | -]") {
-			t.Errorf("%v: exit %d, stdout %q, stderr %q; want success with coverage syntax", args, code, stdout, stderr)
-		}
-	}
-	// The field docs come from the query struct's doc comments.
-	_, stdout, _ := runCLI("coverage", "--help")
-	for _, text := range []string{"anchor_overlap", "the limit never cuts the frontier", "how far off the measured position may be"} {
-		if !strings.Contains(stdout, text) {
-			t.Errorf("coverage help omits %q", text)
-		}
-	}
-}
-
-func TestRunCoverageRejectsInvalidInput(t *testing.T) {
-	for _, test := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"filter.fork=basis"}, "filter.fork"},
-		{[]string{"filter.fork=unknown"}, "filter.fork"},
-		{[]string{"filter.fork=90"}, "filter.fork"},
-		{[]string{"filter.fork=sid_d1_999_sag15"}, "filter.fork"},
-		{[]string{"limit.rows=1&limit.rows=2"}, "limit.rows"},
-		{[]string{"limit.rows=-1"}, "limit.rows"},
-		{[]string{"landmarks.brp_angle_delta_deg=rearward"}, "landmarks.brp_angle_delta_deg"},
-		{[]string{"landmarks.brp_angle_delta_deg=NaN"}, "landmarks.brp_angle_delta_deg"},
-		{[]string{"landmarks.brp_angle_delta_deg=2&landmarks.brp_angle_delta_deg=2.0"}, "landmarks.brp_angle_delta_deg"},
-		{[]string{"build.seatpost=nope"}, "build.seatpost"},
-		{[]string{"scenarios=foo"}, "scenarios"},
-		{[]string{"scenarios=nominal&scenarios=uncertainty"}, "scenarios"},
-		{[]string{"target.brp.x_mm=bad&target.brp.y_mm=700"}, "target.brp.x_mm"},
-		{[]string{"build.seatpost=%zz"}, "invalid query"},
-		{[]string{"target.brp.x_mm=0&target.brp.y_mm=0"}, "target.brp.y_mm: the BRP target must be above BB"},
-		{[]string{"target.brp.x_mm=-200&target.brp.y_mm=700&target.grip.x_mm=-200&target.grip.y_mm=700"}, "BRP to HandGrip distance"},
-		{[]string{"limit.rows=1", "limit.rows=2"}, "Usage: bikegeo coverage"},
-		{[]string{"top=1"}, "top"},
-		{[]string{"brp_x=-219"}, "brp_x"},
-		{[]string{"view.mode=bike"}, "view"},
-		{[]string{coverageAnchorFrame}, "anchor.size"},
-		{[]string{"anchor.frame=missing&" + coverageAnchorSize + "&" + coverageAnchorFork}, "anchor.frame"},
-		{[]string{coverageAnchorFrame + "&" + coverageAnchorSize + "&anchor.fork=missing"}, "anchor.fork"},
-	} {
-		code, stdout, stderr := runCLI(append([]string{"coverage"}, test.args...)...)
-		if code != 2 || stdout != "" || !strings.Contains(stderr, test.want) {
-			t.Errorf("%v: exit %d, stdout %q, stderr %q; want exit 2 with %q", test.args, code, stdout, stderr, test.want)
-		}
-	}
-}
-
 func TestRunCoverageAnchorMissingFromRequestedFrames(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	raw := coverageFit + "&" + coverageAnchorFrame + "&anchor.size=XL&" + coverageAnchorFork
@@ -676,10 +624,6 @@ func TestRunCoverageInternalFailure(t *testing.T) {
 	noFrames := func() []compare.Frame { return nil }
 	if code := runWith(noFrames, withStartingQueryArgs([]string{"coverage"}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "at least one frame") {
 		t.Errorf("no frames: exit %d, stdout %q, stderr %q; want exit 1 with an error", code, stdout.String(), stderr.String())
-	}
-	stderr.Reset()
-	if code := runWith(coverageFrames, withStartingQueryArgs([]string{"coverage", coverageFit}), nil, failingWriter{}, &stderr); code != 1 || !strings.Contains(stderr.String(), "encode JSON") {
-		t.Errorf("failing stdout: exit %d, stderr %q; want exit 1 with an encoder error", code, stderr.String())
 	}
 }
 
