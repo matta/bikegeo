@@ -519,8 +519,24 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	// 3. |angle| beats + over -: (10 mm spacers, 80 mm, 0°) beats (10 mm spacers, 80 mm, +6°).
 	// 4. + over - angle beats fork index: (10 mm spacers, 80 mm, +6°, fork 1) beats (10 mm spacers, 80 mm, -6°, fork 0).
 	// 5. Fork index ascending: (10 mm spacers, 80 mm, -6°, fork 0) beats (10 mm spacers, 80 mm, -6°, fork 1).
+	fixedRear := fit.FixedRear(seated)
 	atZeroGrip := func(spacers, length float64, angle pose.Deg, forkIdx int) fit.Build {
-		return evalAt(reachableBRP, spacers, length, angle, enteredGripForOffset(reachableBRP, spacers, length, angle, 0), forkIdx)
+		t.Helper()
+		stem := fixtureStem(length, angle).Part
+		placed, err := seated.AttachFront(spacers, stem, fx.handlebar)
+		if err != nil {
+			t.Fatalf("AttachFront: %v", err)
+		}
+		// Use the placed grip directly so each build has exactly the same miss.
+		hands := assembly.FixedHands(placed.DynamicHandlebar().HandGrip.Origin())
+		build, err := fixedRear.AttachAndEvaluate(spacers, stem, fx.handlebar, hands, oval)
+		if err != nil {
+			t.Fatalf("AttachAndEvaluate: %v", err)
+		}
+		if build.GripR() != 0 {
+			t.Fatalf("hardware tie-break fixture GripR = %g, want 0", build.GripR())
+		}
+		return build.WithForkOption(forkIdx)
 	}
 	ties := []fit.Build{
 		atZeroGrip(0, 80, -6, 0),
