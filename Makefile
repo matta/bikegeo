@@ -118,7 +118,7 @@ watch:
 # Benchmarks are not part of `check`. `make bench` runs every benchmark;
 # `make profile` runs one benchmark (BENCH, a -bench pattern) with CPU and
 # memory profiles under tmp/profile/ (gitignored) for `go tool pprof`.
-BENCH ?= BenchmarkComparePage/^selected_bar$$
+BENCH ?= BenchmarkComparePage/^start$$
 PROFILE_PKG ?= ./internal/web
 PROFILE_DIR := tmp/profile
 

@@ -8,18 +8,45 @@ import (
 	"github.com/matta/bikegeo/internal/query"
 )
 
+// benchmarkCase names one page request a benchmark measures.
+type benchmarkCase struct {
+	name   string
+	target string
+}
+
+// comparePageCases are the / requests BenchmarkComparePage measures.
+var comparePageCases = []benchmarkCase{
+	{"start", comparePath(query.StartCompare())},
+}
+
+// bikePageCases are the /bike requests BenchmarkBikePage measures.
+var bikePageCases = []benchmarkCase{
+	{"default", bikePath(query.StartBike())},
+	{"all_forks", bikePath(bikeWith(func(q *query.Bike) { q.Settings.ForkOptions = query.ForkOptionsAll }))},
+}
+
+// TestBenchmarkPagesServeOK checks that every benchmarked request succeeds,
+// since a benchmark only runs under -bench and would otherwise measure an
+// error page or fail unnoticed.
+func TestBenchmarkPagesServeOK(t *testing.T) {
+	for _, c := range append(comparePageCases, bikePageCases...) {
+		t.Run(c.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, c.target, nil)
+			req.Host = "127.0.0.1:8080"
+			rec := httptest.NewRecorder()
+			NewHandler().ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Errorf("GET %s: status %d, want 200", c.target, rec.Code)
+			}
+		})
+	}
+}
+
 // BenchmarkComparePage measures a full / request: query parsing, compare
 // ranking, view building, and template rendering. `make profile` runs it with
 // CPU and memory profiles; plain `go test ./...` skips benchmarks.
 func BenchmarkComparePage(b *testing.B) {
-	cases := []struct {
-		name   string
-		target string
-	}{
-		{"selected_bar", comparePath(query.StartCompare())},
-		{"all_bars", comparePath(query.StartCompare()) + "&bar_options=all"},
-	}
-	for _, c := range cases {
+	for _, c := range comparePageCases {
 		b.Run(c.name, func(b *testing.B) {
 			benchmarkPage(b, c.target)
 		})
@@ -28,14 +55,7 @@ func BenchmarkComparePage(b *testing.B) {
 
 // BenchmarkBikePage measures a full /bike request across default and all-options fitting.
 func BenchmarkBikePage(b *testing.B) {
-	cases := []struct {
-		name   string
-		target string
-	}{
-		{"default", bikePath(query.StartBike())},
-		{"all_forks_and_bars", bikePath(bikeWith(func(q *query.Bike) { q.Settings.ForkOptions = query.ForkOptionsAll })) + "&bar_options=all"},
-	}
-	for _, c := range cases {
+	for _, c := range bikePageCases {
 		b.Run(c.name, func(b *testing.B) {
 			benchmarkPage(b, c.target)
 		})
