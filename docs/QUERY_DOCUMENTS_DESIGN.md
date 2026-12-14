@@ -185,7 +185,7 @@ seatpost = "..."
     - An error page renders without retrying.
   - Every pin is unchanged. A changed pin stops the phase.
 - **Migration:** old URLs and `sag=<id>:<pct>` values stop working, and the strict decoder names the offending key. Nothing persists queries, so there is nothing to migrate. The README examples are regenerated from `--example`.
-- **Phase 5 resumes afterward:** its remaining query keys (`brp_height`, `brp_angle`, `hands`, `grip_distance`, `grip_angle`, `saddle_top_pitch`, `handlebar_heading`) are added as fields on these types. [FIT_TARGETS_DESIGN.md](FIT_TARGETS_DESIGN.md)'s "Settings and query keys" section gets its key names translated when phase 5 resumes.
+- **Phase 5 resumes afterward:** its remaining fields (`target.hands`, `settings.saddle_top_pitch_deg`, `settings.handlebar_heading_deg`) are added to these types, as [FIT_TARGETS_DESIGN.md](FIT_TARGETS_DESIGN.md)'s "Settings and query fields" section gives them.
 
 ## Open Questions
 

@@ -79,6 +79,7 @@ No engineering slice is selected.
 - **Engineering (`v1` legacy):**
   - Fit audit Stage 6 (end-to-end surface check on `/compare`, `/bike`, CLI JSON, and SVG diagrams).
   - Radial BB-to-saddle distance (`|BRP − BB|`) fitting when rails clamp.
+  - Polar target entry: entering a BRP target as BRP height and angle beside X/Y, for switching between the two forms in the workbench. It needs a mode field so the two forms can never be submitted to disagree. Readouts may already show both.
   - Bent seat tube offsets (`revel-el-jefe`, `fairlight-holt-2`).
   - Physical upper headset standards and fork-specific steerer spacer limits.
 - **Parked with the purchase work:**
