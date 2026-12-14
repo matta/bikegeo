@@ -1,0 +1,56 @@
+# Query Clauses Review: Handoff
+
+This note carries one session's context into the next. It covers what the seven-pass review of `docs/QUERY_CLAUSES_DESIGN.md` produced, the correction Matt made to how the reviewers read the design, and what is left to do. It points at the reports rather than restating them.
+
+## Where things stand
+
+- **Reports:** `pass-1-semantics.md` through `pass-6-open.md`, and `synthesis.md` (pass 7), all in this folder. Prompts are in `PROMPTS.md`. None of this folder is committed.
+- **Synthesis verdict:** "ready after named changes", not a rethink. All six reviewers would keep the fixed clause pipeline. Its ranked actions are section A (14 design changes), section B (14 Open Questions), and section C (nits).
+- **Design edit, uncommitted:** one paragraph added to the Overview of `docs/QUERY_CLAUSES_DESIGN.md`, right after the numbered pipeline list, headed "The table defines the answer, not the storage." It was added after all seven passes ran, so no report saw it.
+- **Cleanup done:** the six review worktrees under `.claude/worktrees/` and their branches are removed.
+
+## How the review ran, and its known flaws
+
+- Passes 1 to 6 ran in parallel on Fable 5.2 (pass 1 at `xhigh`, the rest at `high`), each in its own git worktree; pass 7 ran in the main checkout.
+- The worktrees were made from commit `ea1f2393`, two commits behind `main` (`c1cab6c8`). Those two commits touch only `docs/QUERY_CLAUSES_DESIGN.md` and `docs/TAKE_FROM_V2.md`, so code findings hold for `main`. Every pass was told to read both docs from the main checkout, and each reported doing so.
+- Pass 5's timings were taken while the other five passes ran on the same machine. Its ratios are more trustworthy than its absolute times.
+- `PROMPTS.md` and the design both assumed `/bike`'s basis fork accepts a typed-in axle-to-crown. It doesn't (`internal/query/bike.go:353-366`); pass 1 found this and pass 7 confirmed it.
+
+## The correction: the table is a definition, not data
+
+All seven passes read `Setups` and its rows as something the engine holds. Matt's intent is the SQL one: the table and the pipeline define what a query's answer is, and the engine may compute that answer however it likes, provided the output equals the brute-force oracle's. The design already called `Setups` a "conceptual table"; the new paragraph states the rule that ties the two together.
+
+Consequences that still need reconsidering, because no review saw them:
+
+- **A finding about stored rows is an engine concern, not a design defect in the meaning.** Example: pass 5's "a retained `fit.Build` is 4 KB, so memory runs out near 860,000 rows" and "contradicts never stores all setups".
+- **A gap in the conceptual table is still a real gap.** The oracle builds the table literally, so every row must be fully defined. Most top findings are of this kind and stand.
+- **Output volume is real either way.** A query with no limit means 1.35 million rows for the starting seatpost and 9.65 million with all five. That is what the query asks for, not a storage artifact, so the question of what bounds the output (synthesis Open Question 3) stays.
+- **The height-out-of-range short-circuit is where implementation leaked into meaning.** The design's "Rows" bullet makes those framesets rows with no stem, handlebar, or spacers: 494 of the starting query's 902 framesets, and one of today's 17 `/compare` rows (`revel-el-jefe` XL). Nearly every top finding traces to that second row shape:
+  - part filters, which have two contradictory answers in the design;
+  - grouping and the tie-break;
+  - the row's `/bike` link;
+  - the "pages render the same" claim and the "builds evaluated" count, which drops from 2,991,934 to 1,353,830.
+- **Under the new paragraph there are three options for that short-circuit, and no pass evaluated the last two:**
+  - **Keep it as meaning (the design today):** a second row shape, and synthesis A1 and Open Questions 1 and 2 must all be answered.
+  - **Remove it (expand as today):** one row shape, the unchanged page, and AGENTS.md's inspectable-rows rule all hold. The cost is about 55% more enumeration on the starting query (pass 5's measurement), plus a change to TAKE_FROM_V2's phase 6a line.
+  - **Make it an invisible optimization:** in the meaning, those rows keep their full cockpit, and the engine skips the work only where output can't change. The catch is that the cockpit such a row shows is then chosen by the tie-break, which is synthesis Open Question 4 (tied picks).
+- **The tied-pick problem is separate and stands.** Pass 3 showed that the rear is fitted once per frame, size, fork, and seatpost (`internal/compare/compare.go:170`), so every rear-level figure, such as rail room, ties across all cockpits of a frameset. The design's motivating query "most rail room first, one row per frame, size and fork" therefore shows whichever stem ID sorts first as text. That differs from today's pick in 59 of 77 reaching framesets.
+
+## The synthesis's actions, re-sorted under the correction
+
+This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14). It was done by reading `synthesis.md` against the correction, not by a fresh review.
+
+- **The meaning has a gap (stands regardless of storage; needs Matt's decisions):** A1, A3, A8, A9, A10, the room-figure and estimated-insertion-cap part of A12, the count-units part of A14, and Open Questions 1 to 7, 10, 11, 12, and 14.
+- **Assumed stored rows, or is the engine's job (the paragraph moves these out of the meaning; they need only match the oracle):** A4 (the retained row), A5 (the pruning argument, which becomes engine documentation since the oracle test is the arbiter), A11 (a core figure function without a full placement), the cost-figure part of A12, and Open Questions 8 (worker pool) and 9 (budgets).
+- **Plan and tests (needed either way):** A2 (slice 0 snapshots; pass 4 showed nothing pins today's order), A6 (split slice 1), A7 (the oracle's independence rule and catalog), A13 (deletion list), the rule-change, docs, and migration parts of A14, and Open Question 13 (retired keys).
+
+## Recommended next steps
+
+1. **Decide the short-circuit first,** among the three options above. That answer sets how much of A1, A8, and Open Questions 1, 2, and 4 survives.
+2. **Re-check the findings against the corrected view.** Each finding in `synthesis.md` (M1 to M29, L1 to L18) and each Conflict (C1 to C12) should be confirmed as a meaning gap, an engine concern, or a plan item. The re-sort above covers only the ranked actions. A single focused pass could do it. It should read the design with the new paragraph, `synthesis.md`, and this note, and flag every finding or recommended fix whose evidence or remedy assumes the engine stores rows. Examples are the "retained row" definition (A4), the memory figures, and any fix that adds a storage type to the design.
+3. **Then work through the Open Questions** in the synthesis's order, which is by how hard each answer is to reverse.
+
+## Decisions Matt has made in this session
+
+- Rows are conceptual: the table and pipeline define the answer, and the engine is free provided it matches the oracle. The paragraph in the design records this.
+- No other Open Question in `synthesis.md` has been answered yet.
