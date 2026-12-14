@@ -75,6 +75,7 @@ Pins added before a refactor to show that behavior didn't change are temporary s
 
 ## Mechanics
 
+- **Build scenario queries as structs:** a scenario test assigns fields on a query struct and resolves it with `querytest`; only a test of the text boundary (the dotted-key codec, form field names, the CLI argument surface) writes a dotted string.
 - **Web tests are browserless:** serve each request through `web.New().ServeHTTP` with `httptest`, and read the HTML with `goquery` selectors.
 - **CLI tests read JSON:** assert on the JSON the subcommands print, not on its formatting.
 - **One-off questions:** use a scratch test, as AGENTS.md "One-off investigations" describes.

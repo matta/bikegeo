@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 const saddleTopPitchPath = "settings.saddle_top_pitch_deg"
@@ -42,7 +44,9 @@ func TestSaddleTopPitchSetsEveryBuildRailPitch(t *testing.T) {
 	want := levelRail + saddleTop
 	near := func(got float64) bool { return math.Abs(got-want) < 1e-9 }
 
-	bike := mustParseBike(t, saddleTopPitchPath+"=3")
+	bikeQuery := query.StartBike()
+	bikeQuery.Settings.SaddleTopPitchDeg = saddleTop
+	bike := querytest.MustResolveBike(t, bikeQuery)
 	if got := float64(bike.Params.RailPitchDeg); !near(got) {
 		t.Errorf("submitted rail pitch = %v, want %v", got, want)
 	}
@@ -65,10 +69,14 @@ func TestSaddleTopPitchSetsEveryBuildRailPitch(t *testing.T) {
 		}
 	}
 
-	if got := float64(mustParseCompare(t, saddleTopPitchPath+"=3").Request.DynamicRailPitch); !near(got) {
+	compareQuery := query.StartCompare()
+	compareQuery.Settings.SaddleTopPitchDeg = saddleTop
+	if got := float64(querytest.MustResolveCompare(t, compareQuery).Request.DynamicRailPitch); !near(got) {
 		t.Errorf("compare rail pitch = %v, want %v", got, want)
 	}
-	if got := float64(mustParseCoverage(t, saddleTopPitchPath+"=3").Request.Cockpit.DynamicRailPitch); !near(got) {
+	coverageQuery := querytest.CoverageEntry()
+	coverageQuery.Settings.SaddleTopPitchDeg = saddleTop
+	if got := float64(querytest.MustResolveCoverage(t, coverageQuery).Request.Cockpit.DynamicRailPitch); !near(got) {
 		t.Errorf("coverage rail pitch = %v, want %v", got, want)
 	}
 }
