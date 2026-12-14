@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -9,6 +10,8 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/pose"
+	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 // dynPt returns the dynamic world point (x, y) mm from BB.
@@ -59,4 +62,45 @@ func assertFieldRejected(t *testing.T, doc *goquery.Document, path string) {
 	if !strings.Contains(echoed, rejectedFieldText) {
 		t.Errorf("input shows %q, want the rejected text %q", echoed, rejectedFieldText)
 	}
+}
+
+// bikeWith returns the starting bike query after edit changes it. Its sags
+// are a copy, so edit may set one without changing the starting query.
+func bikeWith(edit func(q *query.Bike)) query.Bike {
+	q := query.StartBike()
+	q.Settings.SagPct = maps.Clone(q.Settings.SagPct)
+	edit(&q)
+	return q
+}
+
+// compareWith returns the starting compare query after edit changes it. Its
+// sags are a copy, so edit may set one without changing the starting query.
+func compareWith(edit func(q *query.Compare)) query.Compare {
+	q := query.StartCompare()
+	q.Settings.SagPct = maps.Clone(q.Settings.SagPct)
+	edit(&q)
+	return q
+}
+
+// bikeOf returns the starting bike query on spec's frame, size, and fork.
+func bikeOf(spec frameSpec) query.Bike {
+	return bikeWith(func(q *query.Bike) {
+		q.Frame, q.Size, q.Build.Fork = spec.frame, spec.size, spec.fork
+	})
+}
+
+// bikePath returns the /bike URL that asks for q, with the entry seated sag
+// of each suspension fork that querytest adds.
+func bikePath(q query.Bike) string {
+	return "/bike?" + document.Flatten(querytest.BikeWithEntrySags(q)).Encode()
+}
+
+// comparePath returns the /compare URL that asks for q.
+func comparePath(q query.Compare) string {
+	return "/compare?" + document.Flatten(q).Encode()
+}
+
+// targetPoint returns p as a query target.
+func targetPoint(p pose.Point) query.TargetPoint {
+	return query.TargetPoint{XMm: p.X(), YMm: p.Y()}
 }

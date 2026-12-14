@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/matta/bikegeo/internal/query"
 )
 
 // BenchmarkComparePage measures a full / request: query parsing, compare
@@ -14,8 +16,8 @@ func BenchmarkComparePage(b *testing.B) {
 		name   string
 		target string
 	}{
-		{"selected_bar", "/compare"},
-		{"all_bars", "/compare?bar_options=all"},
+		{"selected_bar", comparePath(query.StartCompare())},
+		{"all_bars", comparePath(query.StartCompare()) + "&bar_options=all"},
 	}
 	for _, c := range cases {
 		b.Run(c.name, func(b *testing.B) {
@@ -30,8 +32,8 @@ func BenchmarkBikePage(b *testing.B) {
 		name   string
 		target string
 	}{
-		{"default", "/bike"},
-		{"all_forks_and_bars", "/bike?bar_options=all&settings.fork_options=all"},
+		{"default", bikePath(query.StartBike())},
+		{"all_forks_and_bars", bikePath(bikeWith(func(q *query.Bike) { q.Settings.ForkOptions = query.ForkOptionsAll })) + "&bar_options=all"},
 	}
 	for _, c := range cases {
 		b.Run(c.name, func(b *testing.B) {

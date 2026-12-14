@@ -18,10 +18,12 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 func parseFloatAttr(t *testing.T, sel *goquery.Selection, attr string) float64 {
@@ -41,7 +43,7 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 	// Default /bike has targets active and both out of gate (fail).
 	for _, view := range []string{"bike", "seat", "stem"} {
 		t.Run("default_"+view, func(t *testing.T) {
-			doc := loadBikeDoc(t, "/bike?view.diagram="+view)
+			doc := loadBikeDoc(t, bikePath(query.StartBike())+"&view.diagram="+view)
 			if doc.Find("svg.diagram .fit-targets").Length() != 1 {
 				t.Fatalf("expected 1 .fit-targets layer")
 			}
@@ -110,18 +112,13 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 	}
 
 	// Following rank 1's catalog build apply link on a build with reachable targets reaches both gates -> pass status and omitted miss lines.
-	targetSetup := mustPlace(t, mustBikeValues(t, map[string][]string{
-		"build.post_insert_mm": {"200"},
-		"build.rail_offset_mm": {"5"},
-		"build.stem":           {"generic-80--6"},
-		"build.spacers_mm":     {"20"},
-	}))
+	targetSetup := mustPlace(t, querytest.MustResolveBike(t, reachableSetup()))
 	wantBrp := targetSetup.Saddle.BRP.Origin()
 	wantGrip := targetSetup.Handlebar.HandGrip.Origin()
-	reachablePath := fmt.Sprintf("/bike?target.brp.x_mm=%s&target.brp.y_mm=%s&target.grip.x_mm=%s&target.grip.y_mm=%s",
-		formatFormFloat(wantBrp.X()), formatFormFloat(wantBrp.Y()),
-		formatFormFloat(wantGrip.X()), formatFormFloat(wantGrip.Y()),
-	)
+	reachable := query.StartBike()
+	reachable.Target.BRP = document.Some(targetPoint(wantBrp))
+	reachable.Target.Grip = document.Some(targetPoint(wantGrip))
+	reachablePath := bikePath(reachable)
 	unfittedDoc := loadBikeDoc(t, reachablePath)
 	applyHref, ok := unfittedDoc.Find(`tr[data-build-rank="1"] a[data-build-apply]`).Attr("href")
 	if !ok {
@@ -155,30 +152,47 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 	}
 }
 
+// reachableSetup is the starting bike with the post insertion, rail offset,
+// stem, and spacers a fitted build can reach its targets with.
+func reachableSetup() query.Bike {
+	return bikeWith(func(q *query.Bike) {
+		q.Build.PostInsertMm = document.Some(200.0)
+		q.Build.RailOffsetMm = document.Some(5.0)
+		q.Build.Stem = "generic-80--6"
+		q.Build.SpacersMm = 20
+	})
+}
+
 func TestDiagramPartialAndClearedTargets(t *testing.T) {
-	onlyGrip := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed")
+	grip := query.StartBike().Target.Grip
+	onlyGrip := loadBikeDoc(t, bikePath(bikeWith(func(q *query.Bike) {
+		q.Target = query.BikeTarget{Grip: grip, Hands: document.Some(query.HandsFixed)}
+	})))
 	if onlyGrip.Find(".fit-targets").Length() != 1 {
-		t.Fatalf("target.brp.x_mm=&target.brp.y_mm= should still render .fit-targets for grip")
+		t.Fatalf("a query with only a grip target should still render .fit-targets for grip")
 	}
 	if onlyGrip.Find(`[data-target="brp"]`).Length() != 0 {
-		t.Errorf("target.brp.x_mm=&target.brp.y_mm= must omit [data-target='brp']")
+		t.Errorf("a query with only a grip target must omit [data-target='brp']")
 	}
 	if onlyGrip.Find(`[data-target="grip"]`).Length() != 1 {
-		t.Errorf("target.brp.x_mm=&target.brp.y_mm= must keep [data-target='grip']")
+		t.Errorf("a query with only a grip target must keep [data-target='grip']")
 	}
 	if onlyGrip.Find(".diagram-legend").Length() != 1 {
-		t.Errorf("target.brp.x_mm=&target.brp.y_mm= should keep .diagram-legend")
+		t.Errorf("a query with only a grip target should keep .diagram-legend")
 	}
 
-	onlyBrp := loadBikeDoc(t, "/bike?target.grip.x_mm=&target.grip.y_mm=&target.hands=")
+	brp := query.StartBike().Target.BRP
+	onlyBrp := loadBikeDoc(t, bikePath(bikeWith(func(q *query.Bike) {
+		q.Target = query.BikeTarget{BRP: brp}
+	})))
 	if onlyBrp.Find(`[data-target="brp"]`).Length() != 1 {
-		t.Errorf("target.grip.x_mm=&target.grip.y_mm= must keep [data-target='brp']")
+		t.Errorf("a query with only a BRP target must keep [data-target='brp']")
 	}
 	if onlyBrp.Find(`[data-target="grip"]`).Length() != 0 {
-		t.Errorf("target.grip.x_mm=&target.grip.y_mm= must omit [data-target='grip']")
+		t.Errorf("a query with only a BRP target must omit [data-target='grip']")
 	}
 
-	none := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
+	none := loadBikeDoc(t, bikePath(bikeWith(func(q *query.Bike) { q.Target = query.BikeTarget{} })))
 	if none.Find(".fit-targets").Length() != 0 {
 		t.Errorf("a query with no targets must omit .fit-targets")
 	}
@@ -188,11 +202,11 @@ func TestDiagramPartialAndClearedTargets(t *testing.T) {
 }
 
 func TestDiagramTargetAwareFraming(t *testing.T) {
-	def := mustBike(t, "")
+	def := querytest.MustResolveBike(t, query.StartBike())
 	oval := standardOval()
 
 	// Seat view contains Target BRP.
-	seatDoc := loadBikeDoc(t, "/bike?view.diagram=seat")
+	seatDoc := loadBikeDoc(t, bikePath(query.StartBike())+"&view.diagram=seat")
 	seatBox := parseViewBoxAttr(t, seatDoc)
 	for _, c := range brpTargetFramingPts(*def.BrpTarget) {
 		if !seatBox.contains(c) {
@@ -203,7 +217,7 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 	// Stem view contains the Target Grip the bike is judged against (the
 	// entered target moved with the placed saddle) and all 4 oriented corners
 	// of its fit oval.
-	stemDoc := loadBikeDoc(t, "/bike?view.diagram=stem")
+	stemDoc := loadBikeDoc(t, bikePath(query.StartBike())+"&view.diagram=stem")
 	stemBox := parseViewBoxAttr(t, stemDoc)
 	result, err := def.Evaluate(query.RankedBuildLimit)
 	if err != nil {
@@ -225,7 +239,11 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 
 	// Extreme off-bike target expands wholeBox and stays bounded in close-ups without inversion.
 	for _, view := range []string{"bike", "seat", "stem"} {
-		path := fmt.Sprintf("/bike?view.diagram=%s&target.brp.x_mm=-650&target.brp.y_mm=1200&target.grip.x_mm=950&target.grip.y_mm=1150", view)
+		extreme := bikeWith(func(q *query.Bike) {
+			q.Target.BRP = document.Some(query.TargetPoint{XMm: -650, YMm: 1200})
+			q.Target.Grip = document.Some(query.TargetPoint{XMm: 950, YMm: 1150})
+		})
+		path := bikePath(extreme) + "&view.diagram=" + view
 		doc := loadBikeDoc(t, path)
 		box := parseViewBoxAttr(t, doc)
 		if !(box.W > 0 && box.H > 0) || math.IsNaN(box.X) || math.IsNaN(box.Y) {
@@ -248,7 +266,7 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 	}
 
 	// Verify miss line endpoints match placed landmark to target marker center.
-	bikeDoc := loadBikeDoc(t, "/bike")
+	bikeDoc := loadBikeDoc(t, bikePath(query.StartBike()))
 	brpPlaced := landmarkCentre(t, bikeDoc, "BRP")
 	brpMiss := bikeDoc.Find(`line[data-target-miss="brp"]`)
 	if x1 := parseFloatAttr(t, brpMiss, "x1"); !near(x1, brpPlaced.X, 0.02) {
@@ -305,13 +323,17 @@ func TestDiagramLabelCurationAndDOMInvariants(t *testing.T) {
 		"FrontAxle", "FrontContact",
 	}
 
+	startPath := bikePath(query.StartBike())
+	seatBRPOnly := bikeWith(func(q *query.Bike) { q.Target.BRP = document.Some(query.TargetPoint{XMm: -219, YMm: 450}) })
 	cases := []struct {
+		name          string
 		path          string
 		wantLandmarks []string
 		wantTargets   []string
 	}{
 		{
-			path: "/bike",
+			name: "bike",
+			path: startPath,
 			wantLandmarks: []string{
 				"RearAxle", "RearContact", "BB", "SeatTubeTop",
 				"BRP", "SitBones", "HeadTubeTop", "HandGrip",
@@ -320,24 +342,27 @@ func TestDiagramLabelCurationAndDOMInvariants(t *testing.T) {
 			wantTargets: []string{"Target BRP", "Target Grip"},
 		},
 		{
-			path:          "/bike?view.diagram=seat",
+			name:          "seat",
+			path:          startPath + "&view.diagram=seat",
 			wantLandmarks: []string{"RailPivot", "RailCenter", "BRP", "SitBones"},
 			wantTargets:   []string{"Target BRP"},
 		},
 		{
-			path:          "/bike?view.diagram=stem",
+			name:          "stem",
+			path:          startPath + "&view.diagram=stem",
 			wantLandmarks: []string{"HeadTubeTop", "CoverTop", "SpacerTop", "SteererClamp", "BarClamp", "HandGrip"},
 			wantTargets:   []string{"Target Grip"},
 		},
 		{
-			path:          "/bike?view.diagram=seat&target.brp.x_mm=-219&target.brp.y_mm=450",
+			name:          "seat_brp_target",
+			path:          bikePath(seatBRPOnly) + "&view.diagram=seat",
 			wantLandmarks: []string{"SeatTubeTop", "RailPivot", "RailCenter", "BRP", "SitBones"},
 			wantTargets:   []string{"Target BRP"},
 		},
 	}
 
 	for _, tc := range cases {
-		t.Run(tc.path, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			doc := loadBikeDoc(t, tc.path)
 			// Every one of the 18 landmark dots + <title> tooltip stays in DOM.
 			if n := doc.Find("svg.diagram .landmarks [data-landmark]").Length(); n != len(allLandmarks) {
@@ -380,7 +405,7 @@ func TestDiagramLabelCurationAndDOMInvariants(t *testing.T) {
 	}
 
 	// In view=bike, detail dots render smaller (r="3") and subdued.
-	bikeDoc := loadBikeDoc(t, "/bike")
+	bikeDoc := loadBikeDoc(t, bikePath(query.StartBike()))
 	for _, detail := range []string{"RailPivot", "RailCenter", "CoverTop", "SpacerTop", "SteererClamp", "BarClamp", "HeadTubeBottom", "LowerCupBottom"} {
 		g := bikeDoc.Find(fmt.Sprintf(`svg.diagram .landmarks [data-landmark=%q]`, detail))
 		if d, _ := g.Attr("data-landmark-detail"); d != "true" {
@@ -394,42 +419,37 @@ func TestDiagramLabelCurationAndDOMInvariants(t *testing.T) {
 
 func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 	// Build a reachable fitted URL so BRP == Target BRP and HandGrip == Target Grip.
-	targetSetup := mustPlace(t, mustBikeValues(t, map[string][]string{
-		"build.post_insert_mm": {"200"},
-		"build.rail_offset_mm": {"5"},
-		"build.stem":           {"generic-80--6"},
-		"build.spacers_mm":     {"20"},
-	}))
+	targetSetup := mustPlace(t, querytest.MustResolveBike(t, reachableSetup()))
 	wantBrp := targetSetup.Saddle.BRP.Origin()
 	wantGrip := targetSetup.Handlebar.HandGrip.Origin()
-	fittedURL := fmt.Sprintf("/bike?build.post_insert_mm=200&build.rail_offset_mm=5&build.stem=generic-80--6&build.spacers_mm=20&target.brp.x_mm=%s&target.brp.y_mm=%s&target.grip.x_mm=%s&target.grip.y_mm=%s",
-		formatFormFloat(wantBrp.X()), formatFormFloat(wantBrp.Y()),
-		formatFormFloat(wantGrip.X()), formatFormFloat(wantGrip.Y()),
-	)
+	fitted := reachableSetup()
+	fitted.Target.BRP = document.Some(targetPoint(wantBrp))
+	fitted.Target.Grip = document.Some(targetPoint(wantGrip))
+	fittedURL := bikePath(fitted)
+	setup := func(edit func(q *query.Bike)) string { return bikePath(bikeWith(edit)) }
 
 	builds := []struct {
 		name string
 		base string
 	}{
-		{"default", "/bike"},
-		{"cleared_targets", "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands="},
+		{"default", setup(func(*query.Bike) {})},
+		{"cleared_targets", setup(func(q *query.Bike) { q.Target = query.BikeTarget{} })},
 		{"fitted_coincident", fittedURL},
-		{"spacers_zero", "/bike?build.spacers_mm=0"},
-		{"rail_offset_zero", "/bike?build.rail_offset_mm=0"},
-		{"basis_fork", "/bike?build.fork=basis"},
-		{"swept_bar_short_stem", "/bike?build.stem=generic-40--6&build.spacers_mm=0"},
-		{"xs_frame", "/bike?frame=otso-fenrir-stainless&size=XS"},
-		{"xl_frame", "/bike?frame=otso-fenrir-stainless&size=XL"},
+		{"spacers_zero", setup(func(q *query.Bike) { q.Build.SpacersMm = 0 })},
+		{"rail_offset_zero", setup(func(q *query.Bike) { q.Build.RailOffsetMm = document.Some(0.0) })},
+		{"basis_fork", setup(func(q *query.Bike) { q.Build.Fork = query.BasisForkID })},
+		{"swept_bar_short_stem", setup(func(q *query.Bike) {
+			q.Build.Stem = "generic-40--6"
+			q.Build.SpacersMm = 0
+		})},
+		{"xs_frame", setup(func(q *query.Bike) { q.Frame, q.Size = "otso-fenrir-stainless", "XS" })},
+		{"xl_frame", setup(func(q *query.Bike) { q.Frame, q.Size = "otso-fenrir-stainless", "XL" })},
 	}
 
 	for _, b := range builds {
 		for _, view := range []string{"bike", "seat", "stem"} {
 			t.Run(b.name+"/"+view, func(t *testing.T) {
-				sep := "&"
-				if !strings.Contains(b.base, "?") {
-					sep = "?"
-				}
-				doc := loadBikeDoc(t, b.base+sep+"view.diagram="+view)
+				doc := loadBikeDoc(t, b.base+"&view.diagram="+view)
 				vb := parseViewBoxAttr(t, doc)
 				upp := unitsPerPx(t, doc)
 				viewW := vb.W / upp
@@ -635,32 +655,29 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	// rear_limit, so the SVG Target BRP must render as "fail" (never green
 	// "pass" from a local 1e-6 mm re-derivation) and the page must surface the
 	// submitted-build status badge and Oval R.
-	seed := mustBike(t, "frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
+	seedQuery := bikeOf(frameSpec{"otso-fenrir-stainless", "L", "sid_d1_110"})
+	seedQuery.Build.Seatpost = "redshift_shockstop_pro"
+	seedQuery.Target = query.BikeTarget{}
+	seed := querytest.MustResolveBike(t, seedQuery)
 	insBounds, railBounds, err := seed.RearBounds()
 	if err != nil {
 		t.Fatalf("RearBounds: %v", err)
 	}
-	atStopPath := fmt.Sprintf(
-		"frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
-		query.FormatFloat(insBounds.Midpoint()),
-		query.FormatFloat(railBounds.Min()),
-	)
-	stopPlacement := mustPlace(t, mustBike(t, atStopPath))
+	atStopQuery := seedQuery
+	atStopQuery.Build.PostInsertMm = document.Some(insBounds.Midpoint())
+	atStopQuery.Build.RailOffsetMm = document.Some(railBounds.Min())
+	stopPlacement := mustPlace(t, querytest.MustResolveBike(t, atStopQuery))
 	stopBRP := stopPlacement.Saddle.BRP.Origin()
 	stopGrip := stopPlacement.Handlebar.HandGrip.Origin()
 
 	const tinyExceedMm = 5e-7
 	stopPolar := bounds.NewBRPPolar(stopBRP)
 	tinyTarget := bounds.BRPPolar{HeightMm: stopPolar.HeightMm, Heading: stopPolar.Heading.Turn(pose.Deg(tinyExceedMm / stopPolar.HeightMm * 180 / math.Pi))}.Point()
-	reqPath := fmt.Sprintf(
-		"/bike?frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=%.15f&target.brp.y_mm=%.15f&target.grip.x_mm=%s&target.grip.y_mm=%s",
-		query.FormatFloat(insBounds.Midpoint()),
-		query.FormatFloat(railBounds.Min()),
-		tinyTarget.X(),
-		tinyTarget.Y(),
-		query.FormatFloat(stopGrip.X()),
-		query.FormatFloat(stopGrip.Y()),
-	)
+	submitted := atStopQuery
+	submitted.Target = query.StartBike().Target
+	submitted.Target.BRP = document.Some(targetPoint(tinyTarget))
+	submitted.Target.Grip = document.Some(targetPoint(stopGrip))
+	reqPath := bikePath(submitted)
 	doc := loadBikeDoc(t, reqPath)
 
 	if status, _ := doc.Find(`[data-target="brp"]`).Attr("data-target-status"); status != "fail" {
@@ -680,13 +697,9 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	}
 
 	// BRP-only mode omits Oval R while still surfacing the submitted-build status badge.
-	brpOnlyPath := fmt.Sprintf(
-		"/bike?frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=%.15f&target.brp.y_mm=%.15f&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
-		query.FormatFloat(insBounds.Midpoint()),
-		query.FormatFloat(railBounds.Min()),
-		tinyTarget.X(),
-		tinyTarget.Y(),
-	)
+	brpOnly := atStopQuery
+	brpOnly.Target = query.BikeTarget{BRP: document.Some(targetPoint(tinyTarget))}
+	brpOnlyPath := bikePath(brpOnly)
 	brpOnlyDoc := loadBikeDoc(t, brpOnlyPath)
 	if status, _ := brpOnlyDoc.Find(`[data-submitted-fit-status]`).Attr("data-submitted-fit-status"); status != string(fit.SubmittedRearLimit) {
 		t.Errorf("brp-only [data-submitted-fit-status] = %q, want %q", status, fit.SubmittedRearLimit)

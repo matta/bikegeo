@@ -15,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
@@ -186,7 +187,7 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fi
 
 // TestCompareDefaultPage renders the default comparison over six frames.
 func TestCompareDefaultPage(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/compare", comparePageFrames...)
+	status, doc := loadCompareDoc(t, comparePath(query.StartCompare()), comparePageFrames...)
 	if status != http.StatusOK {
 		t.Fatalf("GET /compare status = %d, want 200", status)
 	}
@@ -314,11 +315,14 @@ func TestCompareDefaultPage(t *testing.T) {
 // key the compare query accepts: no custom selections, bar roll, or rail
 // pitch.
 func TestCompareFormHasOnlyCompareKeys(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/compare", krampusXLFox34)
+	status, doc := loadCompareDoc(t, comparePath(query.StartCompare()), krampusXLFox34)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
-	allowed := querytest.CompareValues(url.Values{"limit.rows_per_frame": {"1"}, "limit.rows": {"0"}})
+	allowed := document.Flatten(compareWith(func(q *query.Compare) {
+		q.Limit.RowsPerFrame = document.Some(1)
+		q.Limit.Rows = document.Some(0)
+	}))
 	doc.Find(`form.controls [name]`).Each(func(_ int, el *goquery.Selection) {
 		name, _ := el.Attr("name")
 		if !allowed.Has(name) {
@@ -342,7 +346,7 @@ func TestCompareFormHasOnlyCompareKeys(t *testing.T) {
 }
 
 func TestCompareTopLimits(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/compare", krampusXLFox34)
+	status, doc := loadCompareDoc(t, comparePath(query.StartCompare()), krampusXLFox34)
 	if status != http.StatusOK {
 		t.Fatalf("default status = %d, want 200", status)
 	}
@@ -353,7 +357,7 @@ func TestCompareTopLimits(t *testing.T) {
 		t.Errorf("default #ctrl-top-per-frame value = %q, want empty", val)
 	}
 
-	status, doc = loadCompareDoc(t, "/compare?limit.rows_per_frame=0", krampusXLFox34)
+	status, doc = loadCompareDoc(t, comparePath(compareWith(func(q *query.Compare) { q.Limit.RowsPerFrame = document.Some(0) })), krampusXLFox34)
 	if status != http.StatusOK {
 		t.Fatalf("limit.rows_per_frame=0 status = %d, want 200", status)
 	}
@@ -361,7 +365,10 @@ func TestCompareTopLimits(t *testing.T) {
 		t.Errorf("limit.rows_per_frame=0 rows = %d, want 1 (one row at the entry sag)", n)
 	}
 
-	status, limDoc := loadCompareDoc(t, "/compare?limit.rows_per_frame=1&limit.rows=3", comparePageFrames...)
+	status, limDoc := loadCompareDoc(t, comparePath(compareWith(func(q *query.Compare) {
+		q.Limit.RowsPerFrame = document.Some(1)
+		q.Limit.Rows = document.Some(3)
+	})), comparePageFrames...)
 	if status != http.StatusOK {
 		t.Fatalf("limits status = %d, want 200", status)
 	}
@@ -401,31 +408,29 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		return doc
 	}
 
-	for _, raw := range []string{"/compare?target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed"} {
-		doc := assertCommonError(t, raw)
-		for _, id := range []string{"#ctrl-brp-x", "#ctrl-brp-y"} {
-			if val, _ := doc.Find(id).Attr("value"); val != "" {
-				t.Errorf("%s %s value = %q, want empty", raw, id, val)
-			}
-			if inv, _ := doc.Find(id).Attr("aria-invalid"); inv != "true" {
-				t.Errorf("%s %s aria-invalid = %q, want true", raw, id, inv)
-			}
+	raw := "/compare?target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed"
+	doc := assertCommonError(t, raw)
+	for _, id := range []string{"#ctrl-brp-x", "#ctrl-brp-y"} {
+		if val, _ := doc.Find(id).Attr("value"); val != "" {
+			t.Errorf("%s %s value = %q, want empty", raw, id, val)
+		}
+		if inv, _ := doc.Find(id).Attr("aria-invalid"); inv != "true" {
+			t.Errorf("%s %s aria-invalid = %q, want true", raw, id, inv)
 		}
 	}
 
-	for _, raw := range []string{"/compare?target.grip.x_mm=&target.grip.y_mm=&target.hands="} {
-		doc := assertCommonError(t, raw)
-		for _, id := range []string{"#ctrl-grip-x", "#ctrl-grip-y"} {
-			if val, _ := doc.Find(id).Attr("value"); val != "" {
-				t.Errorf("%s %s value = %q, want empty", raw, id, val)
-			}
-			if inv, _ := doc.Find(id).Attr("aria-invalid"); inv != "true" {
-				t.Errorf("%s %s aria-invalid = %q, want true", raw, id, inv)
-			}
+	raw = "/compare?target.grip.x_mm=&target.grip.y_mm=&target.hands="
+	doc = assertCommonError(t, raw)
+	for _, id := range []string{"#ctrl-grip-x", "#ctrl-grip-y"} {
+		if val, _ := doc.Find(id).Attr("value"); val != "" {
+			t.Errorf("%s %s value = %q, want empty", raw, id, val)
+		}
+		if inv, _ := doc.Find(id).Attr("aria-invalid"); inv != "true" {
+			t.Errorf("%s %s aria-invalid = %q, want true", raw, id, inv)
 		}
 	}
 
-	doc := assertCommonError(t, "/compare?target.brp.x_mm=-219&target.brp.y_mm=")
+	doc = assertCommonError(t, "/compare?target.brp.x_mm=-219&target.brp.y_mm=")
 	if val, _ := doc.Find(`#ctrl-brp-x`).Attr("value"); val != "-219" {
 		t.Errorf("target.brp.x_mm = %q, want -219", val)
 	}
@@ -451,21 +456,14 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 	}
 
 	// Invalid global select
-	for _, tc := range []struct {
-		raw  string
-		sel  string
-		want string
-	}{
-		{"/compare?build.seatpost=nope", `#ctrl-post`, "Invalid: nope"},
-	} {
-		doc = assertCommonError(t, tc.raw)
-		s := doc.Find(tc.sel)
-		if inv, _ := s.Attr("aria-invalid"); inv != "true" {
-			t.Errorf("%s %s aria-invalid = %q, want true", tc.raw, tc.sel, inv)
-		}
-		if txt := strings.TrimSpace(s.Find(`option[selected]`).Text()); txt != tc.want {
-			t.Errorf("%s %s selected text = %q, want %q", tc.raw, tc.sel, txt, tc.want)
-		}
+	raw = comparePath(compareWith(func(q *query.Compare) { q.Build.Seatpost = "nope" }))
+	doc = assertCommonError(t, raw)
+	s := doc.Find(`#ctrl-post`)
+	if inv, _ := s.Attr("aria-invalid"); inv != "true" {
+		t.Errorf("%s #ctrl-post aria-invalid = %q, want true", raw, inv)
+	}
+	if txt := strings.TrimSpace(s.Find(`option[selected]`).Text()); txt != "Invalid: nope" {
+		t.Errorf("%s #ctrl-post selected text = %q, want %q", raw, txt, "Invalid: nope")
 	}
 }
 
@@ -478,7 +476,7 @@ func TestCompareFormHasEveryQueryField(t *testing.T) {
 		forkIDs = append(forkIDs, fork.ID())
 	}
 	paths := queryFieldPaths(t, query.Compare{}, forkIDs)
-	status, doc := loadCompareDoc(t, "/compare", krampusXLFox34)
+	status, doc := loadCompareDoc(t, comparePath(query.StartCompare()), krampusXLFox34)
 	if status != http.StatusOK {
 		t.Fatalf("GET /compare status = %d, want 200", status)
 	}
@@ -500,7 +498,7 @@ func TestCompareFormHasEveryQueryField(t *testing.T) {
 // TestCompareShowsStartingTargets checks that the targets the /compare notes
 // call the starting query's are the starting query's.
 func TestCompareShowsStartingTargets(t *testing.T) {
-	_, doc := loadCompareDoc(t, "/compare", krampusXLFox34)
+	_, doc := loadCompareDoc(t, comparePath(query.StartCompare()), krampusXLFox34)
 	start := query.StartCompare().Target
 	for name, want := range map[string]query.TargetPoint{"brp": start.BRP, "grip": start.Grip} {
 		text := doc.Find(fmt.Sprintf(`[data-start-target=%q]`, name)).Text()
@@ -516,20 +514,25 @@ func TestCompareShowsStartingTargets(t *testing.T) {
 
 func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 	scenarios := []struct {
-		raw   string
+		name  string
+		query query.Compare
 		frame frameSpec
 	}{
-		{"", krampusXLFox34},
-		{"", havokLEnve},
-		{"build.seatpost=setback_25&target.brp.x_mm=-210&target.brp.y_mm=720&target.grip.x_mm=470&target.grip.y_mm=730", krampusXLFox34},
+		{"start", query.StartCompare(), krampusXLFox34},
+		{"start", query.StartCompare(), havokLEnve},
+		{"setback_25_custom_targets", compareWith(func(q *query.Compare) {
+			q.Build.Seatpost = "setback_25"
+			q.Target.BRP = query.TargetPoint{XMm: -210, YMm: 720}
+			q.Target.Grip = query.TargetPoint{XMm: 470, YMm: 730}
+		}), krampusXLFox34},
 	}
 
 	for _, sc := range scenarios {
-		raw := sc.raw
-		t.Run(fmt.Sprintf("%s/%s", sc.frame.frame, raw), func(t *testing.T) {
-			status, cmpDoc := loadCompareDoc(t, "/compare?"+raw, sc.frame)
+		path := comparePath(sc.query)
+		t.Run(fmt.Sprintf("%s/%s", sc.frame.frame, sc.name), func(t *testing.T) {
+			status, cmpDoc := loadCompareDoc(t, path, sc.frame)
 			if status != http.StatusOK {
-				t.Fatalf("GET /compare?%s status = %d, want 200", raw, status)
+				t.Fatalf("GET %s status = %d, want 200", path, status)
 			}
 			row1 := cmpDoc.Find(`tr[data-compare-rank="1"]`)
 			inspectHref, ok := row1.Find(`a[data-compare-inspect]`).Attr("href")
@@ -732,11 +735,19 @@ func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 	// Place the saddle at its rearward rail stop (-10 mm on setback_0) and set the
 	// BRP target 0.03 mm further rearward at the exact same height, a turn
 	// of about 0.0023° about BB.
-	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.seatpost=setback_0&build.post_insert_mm=180&build.rail_offset_mm=-10&settings.saddle_top_pitch_deg=0"))
+	atStopQuery := bikeOf(spec)
+	atStopQuery.Build.Seatpost = "setback_0"
+	atStopQuery.Build.PostInsertMm = document.Some(180.0)
+	atStopQuery.Build.RailOffsetMm = document.Some(-10.0)
+	atStopQuery.Settings.SaddleTopPitchDeg = 0
+	atStop := mustPlace(t, querytest.MustResolveBike(t, atStopQuery))
 	stopBrp := atStop.Saddle.BRP.Origin()
-	targetQuery := fmt.Sprintf("build.seatpost=setback_0&target.brp.x_mm=%.6f&target.brp.y_mm=%.6f", stopBrp.X()-0.03, stopBrp.Y())
+	target := compareWith(func(q *query.Compare) {
+		q.Build.Seatpost = "setback_0"
+		q.Target.BRP = query.TargetPoint{XMm: stopBrp.X() - 0.03, YMm: stopBrp.Y()}
+	})
 
-	status, doc := loadCompareDoc(t, "/compare?"+targetQuery, spec)
+	status, doc := loadCompareDoc(t, comparePath(target), spec)
 	if status != http.StatusOK {
 		t.Fatalf("GET /compare status = %d, want 200", status)
 	}
@@ -757,7 +768,10 @@ func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 }
 
 func TestCompareBinaryHavokRailLimitCouplesGrip(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/compare?target.brp.x_mm=-212.5&target.brp.y_mm=713.71&target.grip.x_mm=453.8&target.grip.y_mm=743", frameSpec{"binary-havok", "L", "sid_d1_100"})
+	status, doc := loadCompareDoc(t, comparePath(compareWith(func(q *query.Compare) {
+		q.Target.BRP = query.TargetPoint{XMm: -212.5, YMm: 713.71}
+		q.Target.Grip = query.TargetPoint{XMm: 453.8, YMm: 743}
+	})), frameSpec{"binary-havok", "L", "sid_d1_100"})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
@@ -830,14 +844,19 @@ func TestFormatRailPosition(t *testing.T) {
 
 func TestCompareAndInspectorWarnForExactSaddleFit(t *testing.T) {
 	spec := frameSpec{"otso-fenrir-stainless", "L", "enve_mountain_boost-490x44"}
-	const post = "build.seatpost=setback_0"
-	bikeQuery := fmt.Sprintf("frame=%s&size=%s&build.fork=%s&%s", spec.frame, spec.size, spec.fork, post)
-	placed := mustPlace(t, mustBike(t, bikeQuery+"&build.post_insert_mm=130&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands="))
+	setback := bikeOf(spec)
+	setback.Build.Seatpost = "setback_0"
+	placedQuery := setback
+	placedQuery.Build.PostInsertMm = document.Some(130.0)
+	placedQuery.Target = query.BikeTarget{}
+	placed := mustPlace(t, querytest.MustResolveBike(t, placedQuery))
 	brp := placed.Saddle.BRP.Origin()
-	target := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
-	compareTarget := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
+	compareTarget := compareWith(func(q *query.Compare) {
+		q.Build.Seatpost = "setback_0"
+		q.Target.BRP = targetPoint(brp)
+	})
 
-	status, comparison := loadCompareDoc(t, "/compare?build.seatpost=setback_0&"+compareTarget, spec)
+	status, comparison := loadCompareDoc(t, comparePath(compareTarget), spec)
 	if status != http.StatusOK {
 		t.Fatalf("GET /compare status = %d", status)
 	}
@@ -853,7 +872,10 @@ func TestCompareAndInspectorWarnForExactSaddleFit(t *testing.T) {
 		t.Errorf("comparison has %d insertion score cells", n)
 	}
 
-	bike := loadBikeDoc(t, "/bike?"+bikeQuery+"&build.post_insert_mm=180&target.grip.x_mm=&target.grip.y_mm=&target.hands=&"+target)
+	inspectQuery := setback
+	inspectQuery.Build.PostInsertMm = document.Some(180.0)
+	inspectQuery.Target = query.BikeTarget{BRP: document.Some(targetPoint(brp))}
+	bike := loadBikeDoc(t, bikePath(inspectQuery))
 	if got := bike.Find(`[data-note="fitted-post-insertion-warning"]`).Text(); got != want {
 		t.Errorf("inspector fitted warning = %q, want %q", got, want)
 	}
@@ -872,15 +894,21 @@ func TestPostInsertionWarningWithNoRemainingTravel(t *testing.T) {
 
 func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 	spec := frameSpec{"otso-fenrir-stainless", "L", "enve_mountain_boost-490x44"}
-	const post = "build.seatpost=setback_0"
-	bikeQuery := fmt.Sprintf("frame=%s&size=%s&build.fork=%s&%s&build.post_insert_mm=180", spec.frame, spec.size, spec.fork, post)
-	placed := mustPlace(t, mustBike(t, bikeQuery+"&build.rail_offset_mm=-7&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands="))
+	setback := bikeOf(spec)
+	setback.Build.Seatpost = "setback_0"
+	setback.Build.PostInsertMm = document.Some(180.0)
+	placedQuery := setback
+	placedQuery.Build.RailOffsetMm = document.Some(-7.0)
+	placedQuery.Target = query.BikeTarget{}
+	placed := mustPlace(t, querytest.MustResolveBike(t, placedQuery))
 	brp := placed.Saddle.BRP.Origin()
-	target := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
-	compareTarget := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
+	compareTarget := compareWith(func(q *query.Compare) {
+		q.Build.Seatpost = "setback_0"
+		q.Target.BRP = targetPoint(brp)
+	})
 
 	const want = "Check saddle rail slide · 3.0 mm to rearward stop"
-	status, comparison := loadCompareDoc(t, "/compare?build.seatpost=setback_0&"+compareTarget, spec)
+	status, comparison := loadCompareDoc(t, comparePath(compareTarget), spec)
 	if status != http.StatusOK {
 		t.Fatalf("GET /compare status = %d", status)
 	}
@@ -889,7 +917,10 @@ func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 		t.Errorf("comparison warning = %q, want %q", got, want)
 	}
 
-	bike := loadBikeDoc(t, "/bike?"+bikeQuery+"&build.rail_offset_mm=0&target.grip.x_mm=&target.grip.y_mm=&target.hands=&"+target)
+	inspectQuery := setback
+	inspectQuery.Build.RailOffsetMm = document.Some(0.0)
+	inspectQuery.Target = query.BikeTarget{BRP: document.Some(targetPoint(brp))}
+	bike := loadBikeDoc(t, bikePath(inspectQuery))
 	if got := bike.Find(`[data-note="fitted-saddle-rail-warning"]`).Text(); got != want {
 		t.Errorf("inspector fitted warning = %q, want %q", got, want)
 	}
@@ -904,17 +935,17 @@ func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 func TestCompareRowPlacesForkAtSetSag(t *testing.T) {
 	for _, tc := range []struct {
 		fork    string
-		sagPct  string
+		sagPct  float64
 		forkDim string
 	}{
-		{"sid_d1_100", "15", "(489.5/44)"},
-		{"sid_d1_100", "20", "(484.5/44)"},
-		{"sid_d1_110", "15", "(498/44)"},
-		{"sid_d1_110", "20", "(492.5/44)"},
-		{"sid_d1_120", "20", "(500.5/44)"},
+		{"sid_d1_100", 15, "(489.5/44)"},
+		{"sid_d1_100", 20, "(484.5/44)"},
+		{"sid_d1_110", 15, "(498/44)"},
+		{"sid_d1_110", 20, "(492.5/44)"},
+		{"sid_d1_120", 20, "(500.5/44)"},
 	} {
-		sag := "settings.sag_pct." + tc.fork + "=" + tc.sagPct
-		status, doc := loadCompareDoc(t, "/compare?"+sag, frameSpec{"otso-fenrir-stainless", "L", tc.fork})
+		sag := fmt.Sprintf("settings.sag_pct.%s=%g", tc.fork, tc.sagPct)
+		status, doc := loadCompareDoc(t, comparePath(compareWith(func(q *query.Compare) { q.Settings.SagPct[tc.fork] = tc.sagPct })), frameSpec{"otso-fenrir-stainless", "L", tc.fork})
 		if status != http.StatusOK {
 			t.Fatalf("%s: GET /compare status = %d", sag, status)
 		}

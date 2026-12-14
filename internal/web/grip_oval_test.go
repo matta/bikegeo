@@ -12,6 +12,8 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 
+	"github.com/matta/bikegeo/internal/document"
+	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
@@ -34,9 +36,9 @@ func servePage(t *testing.T, path string) (int, *goquery.Document) {
 func TestMissingGripOvalIsAnErrorPageThatRecovers(t *testing.T) {
 	for _, route := range []string{"/bike", "/compare"} {
 		for _, key := range gripOvalPaths {
-			q := querytest.BikeValues(nil)
+			q := document.Flatten(querytest.BikeWithEntrySags(query.StartBike()))
 			if route == "/compare" {
-				q = querytest.CompareValues(nil)
+				q = document.Flatten(query.StartCompare())
 			}
 			want := key + ": required"
 			q.Del(key)
@@ -65,14 +67,13 @@ func TestMissingGripOvalIsAnErrorPageThatRecovers(t *testing.T) {
 func TestPagesCarryGripOvalOnLinksAndForms(t *testing.T) {
 	custom := []string{"5", "8.5", "30"}
 	entryOval := []string{"10", "20", "60"}
-	customOval := url.Values{}
-	for i, value := range custom {
-		customOval.Set(gripOvalPaths[i], value)
-	}
+	customOval := query.GripOvalSetting{SemiMinorMm: 5, SemiMajorMm: 8.5, MajorAxisHeadingDeg: 30}
+	customBike := bikeWith(func(q *query.Bike) { q.Settings.GripOval = customOval })
+	customCompare := compareWith(func(q *query.Compare) { q.Settings.GripOval = customOval })
 	for _, path := range []string{
-		"/bike?" + querytest.BikeValues(customOval).Encode(),
-		"/bike?view.diagram=stem&" + querytest.BikeValues(customOval).Encode(),
-		"/compare?" + querytest.CompareValues(customOval).Encode(),
+		bikePath(customBike),
+		bikePath(customBike) + "&view.diagram=stem",
+		comparePath(customCompare),
 	} {
 		status, doc := servePage(t, path)
 		if status != http.StatusOK {
