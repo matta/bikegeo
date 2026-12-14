@@ -47,10 +47,11 @@ func TestBuildStaticVsDynamicRigidClamping(t *testing.T) {
 		t.Fatalf("rear.Clamp: %v", err)
 	}
 	brpTarget := installed.DynamicSaddle().BRP.Origin()
-	seated, limited, err := rear.FitToBRP(brpTarget)
-	if err != nil || len(limited) != 0 {
-		t.Fatalf("reachable BRP fit: limited by %v, err %v", limited, err)
+	fitted, err := rear.FitToBRP(brpTarget)
+	if err != nil || fitted.Outcome != assembly.RearExact {
+		t.Fatalf("reachable BRP fit: %+v, err %v", fitted, err)
 	}
+	seated := fitted.Seated
 	build, err := seated.AttachFront(20.0, stem, bar)
 	if err != nil {
 		t.Fatalf("AttachFront: %v", err)

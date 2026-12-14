@@ -4,7 +4,7 @@
 // A fit (BRP, HandGrip) passes on a frameset when two things hold. The saddle
 // reaches BRP exactly: BRP lies on the rear cockpit's bounded seatpost
 // insertion and rail offset parallelogram, as RearCockpitDoF.FitToBRP finds
-// it with no limited input. And some offered stem on some spacer stack places
+// it with outcome RearExact. And some offered stem on some spacer stack places
 // the hand grip inside the HandGrip fit oval centered on HandGrip. Because the
 // saddle reaches BRP exactly, the coupled HandGrip target is HandGrip itself.
 // Extra passing stem and spacer combinations earn no extra credit.
@@ -153,10 +153,6 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 	if err != nil {
 		return FramesetReach{}, err
 	}
-	corner := func(a, b float64) pose.Point {
-		return sheet.Origin.Add(pose.Along(headingA, a)).Add(pose.Along(headingB, b))
-	}
-
 	r := FramesetReach{
 		bb:            bb,
 		sheetOrigin:   sheet.Origin,
@@ -164,7 +160,7 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 		headingB:      headingB,
 		travelA:       travelA,
 		travelB:       travelB,
-		sheetCorners:  [4]pose.Point{corner(travelA[0], travelB[0]), corner(travelA[1], travelB[0]), corner(travelA[1], travelB[1]), corner(travelA[0], travelB[1])},
+		sheetCorners:  sheet.Corners(),
 		oval:          oval,
 		stemBaseGrips: append([]pose.Point(nil), bases...),
 		spacerHeading: spacerHeading,

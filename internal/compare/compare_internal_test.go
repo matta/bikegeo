@@ -64,7 +64,8 @@ func testFittedBuilds(t *testing.T) (better, shared fit.Build, distinct []fit.Bu
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, err := rear.AttachAndEvaluate(spacers, stem, bar, bounds.UnsafeDynamicPoint(gripX, gripY), oval)
+		brp, grip := bounds.UnsafeDynamicPoint(brpX, brpY), bounds.UnsafeDynamicPoint(gripX, gripY)
+		b, err := rear.AttachAndEvaluate(spacers, stem, bar, assembly.CoupledToBRP(brp, grip), oval)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,7 +77,7 @@ func testFittedBuilds(t *testing.T) (better, shared fit.Build, distinct []fit.Bu
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe, err := probeRear.AttachAndEvaluate(10, stem70, bar, bounds.UnsafeDynamicPoint(480, 725), oval)
+	probe, err := probeRear.AttachAndEvaluate(10, stem70, bar, assembly.FixedHands(bounds.UnsafeDynamicPoint(480, 725)), oval)
 	if err != nil {
 		t.Fatal(err)
 	}

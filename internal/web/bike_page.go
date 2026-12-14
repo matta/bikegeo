@@ -650,11 +650,7 @@ func makeBuildRankingView(page BikePage, parsed query.ResolvedBike, ranking quer
 		statusClass, statusLabel := fitStatusPresentation(c.Status())
 		gripMiss := c.GripMiss()
 		rowHasBrp := c.HasBRPTarget()
-		var brpMissX, brpMissY float64
-		if brpMiss, hasMiss := c.BRPMiss(); hasMiss {
-			brpMissX = cleanZero(brpMiss.X(), 0.05)
-			brpMissY = cleanZero(brpMiss.Y(), 0.05)
-		}
+		brpFitText, _ := formatBrpFit(c.Build)
 		view.Rows = append(view.Rows, candidateBuildView{
 			AssumedInputs:  c.AssumedInputs,
 			Rank:           i + 1,
@@ -670,8 +666,7 @@ func makeBuildRankingView(page BikePage, parsed query.ResolvedBike, ranking quer
 			GripMissYMm:    cleanZero(gripMiss.Y(), 0.05),
 			GripR:          c.GripR(),
 			HasBrp:         rowHasBrp,
-			BrpMissXMm:     brpMissX,
-			BrpMissYMm:     brpMissY,
+			BrpFitText:     brpFitText,
 			ApplyURL:       BikePage{Query: applied, View: page.View}.URL(),
 			ApplyAriaLabel: fmt.Sprintf("Apply rank %d build: %.0f mm %+.0f° stem, %.0f mm spacers, %s", i+1, settings.StemLengthMm, cleanZero(float64(settings.StemAngleDeg), 0.5), settings.SpacersMm, forkLabel),
 		})

@@ -111,7 +111,6 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fi
 	saddle, hands := p.Saddle.BRP.Origin(), p.Handlebar.HandGrip.Origin()
 	gripX := target.HandGrip.X() + saddle.X() - target.BRP.X() - hands.X()
 	gripY := target.HandGrip.Y() + saddle.Y() - target.BRP.Y() - hands.Y()
-	brpX, brpY := target.BRP.X()-saddle.X(), target.BRP.Y()-saddle.Y()
 	missText := func(x, y float64) string {
 		return fmt.Sprintf("(%+.1f, %+.1f) mm", cleanZero(x, 0.05), cleanZero(y, 0.05))
 	}
@@ -145,14 +144,19 @@ func assertCompareRowShowsBike(t *testing.T, doc *goquery.Document, rank int) fi
 	} {
 		check(cell(name), want)
 	}
-	rearLimited := topBuild.Status() == fit.StatusRearLimit
+	rearLimited := topBuild.Status() == fit.StatusRearLimit || topBuild.Status() == fit.StatusHeightOutOfRange
+	brpPlaced, brpMiss := formatBrpFit(topBuild)
+	brpTitle := "On target"
+	if brpMiss != "" {
+		brpTitle = "target − placed " + brpMiss
+	}
 	check(cell("rail")+" .fit-primary", formatRailPosition(settings.RailOffsetMm, p.Bounds.SaddleRailOffset.Max))
 	check(cell("rail")+" .fit-note:not(.saddle-rail-warning)", railText)
-	check(cell("brp-fit")+" .fit-primary", formatBrpPlacedOffset(brpX, brpY, rearLimited))
-	check(cell("brp-fit")+" .fit-note", brpFitNote(p, brpX, brpY, rearLimited))
+	check(cell("brp-fit")+" .fit-primary", brpPlaced)
+	check(cell("brp-fit")+" .fit-note", brpFitNote(p, rearLimited))
 	for name, want := range map[string]string{
 		"grip-fit": fmt.Sprintf("Oval R %.2f · target − placed %s (%.1f mm)", topBuild.GripR(), missText(gripX, gripY), math.Hypot(gripX, gripY)),
-		"brp-fit":  "target − placed " + formatBrpMissVector(brpX, brpY, rearLimited),
+		"brp-fit":  brpTitle,
 		"rail":     fmt.Sprintf("Rail offset %s (range ±%.1f mm)", railText, p.Bounds.SaddleRailOffset.Max),
 	} {
 		if got, _ := doc.Find(cell(name)).Attr("title"); got != want {
@@ -214,8 +218,8 @@ func TestCompareDefaultPage(t *testing.T) {
 	if n := doc.Find(`[data-note="redshift-mixed-state"]`).Length(); n != 0 {
 		t.Errorf("got %d redshift-mixed-state notes, want 0: the default target is already dynamic", n)
 	}
-	if n := doc.Find(`.status-strip-badges .status-badge`).Length(); n != 3 {
-		t.Errorf("got %d status strip badges, want 3", n)
+	if n := doc.Find(`.status-strip-badges .status-badge`).Length(); n != 4 {
+		t.Errorf("got %d status strip badges, want 4", n)
 	}
 	statusDefs := doc.Find(`[data-status-definitions]`)
 	if statusDefs.Length() != 1 {
@@ -224,8 +228,8 @@ func TestCompareDefaultPage(t *testing.T) {
 	if _, open := statusDefs.Attr("open"); open {
 		t.Error("[data-status-definitions] should be closed by default")
 	}
-	if n := statusDefs.Find(`[data-fit-status-legend] dt`).Length(); n != 3 {
-		t.Errorf("got %d status legend items, want 3", n)
+	if n := statusDefs.Find(`[data-fit-status-legend] dt`).Length(); n != 4 {
+		t.Errorf("got %d status legend items, want 4", n)
 	}
 	if n := doc.Find(`[data-score-breakdown], [data-compare-table="breakdown"]`).Length(); n != 0 {
 		t.Errorf("got %d legacy score breakdown blocks, want 0", n)
@@ -723,21 +727,19 @@ func TestFormatPlacedOffset(t *testing.T) {
 
 func TestBrpFitNote(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		railOffset   float64
-		insertion    float64
-		missX, missY float64
-		rearLimited  bool
-		want         string
+		name        string
+		railOffset  float64
+		insertion   float64
+		rearLimited bool
+		want        string
 	}{
-		{"on target", 0, 165, 0, 0, false, ""},
-		{"sub-threshold noise when not limited", 15, 165, -0.02, 0.01, false, ""},
-		{"sub-threshold miss when rear limited", -15, 165, -0.03, 0, true, "rail maxed back"},
-		{"rail maxed back", -15, 165, -5.3, 0, true, "rail maxed back"},
-		{"rail maxed fwd", 15, 165, 5.3, 0, true, "rail maxed fwd"},
-		{"post maxed out", 3, 100, 0, 6.0, true, "post maxed out"},
-		{"post bottomed out", 3, 250, 0, -4.0, true, "post bottomed out"},
-		{"rail and post combined", -15, 100, -4.0, 6.0, true, "rail maxed back, post maxed out"},
+		{"on target", 0, 165, false, ""},
+		{"at a stop when not limited", 15, 165, false, ""},
+		{"rail maxed back", -15, 165, true, "rail maxed back"},
+		{"rail maxed fwd", 15, 165, true, "rail maxed fwd"},
+		{"post maxed out", 3, 100, true, "post maxed out"},
+		{"post bottomed out", 3, 250, true, "post bottomed out"},
+		{"rail and post combined", -15, 100, true, "rail maxed back, post maxed out"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			placement := assembly.Placement{
@@ -746,7 +748,7 @@ func TestBrpFitNote(t *testing.T) {
 					SaddleRailOffset:  bounds.BoundStatus{Value: tc.railOffset, Min: -15, Max: 15},
 				},
 			}
-			got := brpFitNote(placement, tc.missX, tc.missY, tc.rearLimited)
+			got := brpFitNote(placement, tc.rearLimited)
 			if got != tc.want {
 				t.Errorf("brpFitNote = %q, want %q", got, tc.want)
 			}
@@ -757,7 +759,8 @@ func TestBrpFitNote(t *testing.T) {
 func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 	spec := frameSpec{"otso-fenrir-stainless", "L", "lithic_carbon_mountain-495x44"}
 	// Place the saddle at its rearward rail stop (-10 mm on setback_0) and set the
-	// BRP target 0.03 mm further rearward at the exact same height.
+	// BRP target 0.03 mm further rearward at the exact same height, a turn
+	// of about 0.0023° about BB.
 	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&build.fork=lithic_carbon_mountain-495x44&build.seatpost=setback_0&build.post_insert_mm=180&build.rail_offset_mm=-10&build.rail_pitch_deg=5"))
 	stopBrp := atStop.Saddle.BRP.Origin()
 	targetQuery := fmt.Sprintf("build.seatpost=setback_0&target.brp.x_mm=%.6f&target.brp.y_mm=%.6f", stopBrp.X()-0.03, stopBrp.Y())
@@ -771,14 +774,14 @@ func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 		t.Fatalf("status = %q, want %q", got, fit.StatusRearLimit)
 	}
 	brpCell := row.Find(`[data-compare-cell="brp-fit"]`)
-	if got := strings.TrimSpace(brpCell.Find(`.fit-primary`).Text()); got != "< 0.1 mm fwd" {
-		t.Errorf("brp-fit primary = %q, want %q", got, "< 0.1 mm fwd")
+	if got := strings.TrimSpace(brpCell.Find(`.fit-primary`).Text()); got != "< 0.01° fwd" {
+		t.Errorf("brp-fit primary = %q, want %q", got, "< 0.01° fwd")
 	}
 	if got := strings.TrimSpace(brpCell.Find(`.fit-note`).Text()); got != "rail maxed back" {
 		t.Errorf("brp-fit note = %q, want %q", got, "rail maxed back")
 	}
-	if title, _ := brpCell.Attr("title"); !strings.Contains(title, "-0.03") {
-		t.Errorf("brp-fit title = %q, want sub-tenth miss -0.03", title)
+	if title, _ := brpCell.Attr("title"); title != "target − placed angle -0.002°" {
+		t.Errorf("brp-fit title = %q, want the -0.002° angle miss", title)
 	}
 }
 
@@ -792,8 +795,9 @@ func TestCompareBinaryHavokRailLimitCouplesGrip(t *testing.T) {
 	if got := strings.TrimSpace(brp.Find(`.fit-note`).Text()); got != "rail maxed back" {
 		t.Errorf("brp-fit note = %q, want rail maxed back", got)
 	}
-	// The saddle stops short of its BRP target at exact target height, and the
-	// HandGrip target moves with it. Check the grip readouts against the inspected bike.
+	// The saddle stops short of its BRP target at the target's BRP height, and
+	// the HandGrip target moves with it. Check the readouts against the
+	// inspected bike.
 	href, _ := fit1.Find(`a[data-compare-inspect]`).Attr("href")
 	u, err := url.Parse(href)
 	if err != nil {
@@ -806,16 +810,21 @@ func TestCompareBinaryHavokRailLimitCouplesGrip(t *testing.T) {
 	saddle, hands := res.Placement.Saddle.BRP.Origin(), res.Placement.Handlebar.HandGrip.Origin()
 	missX := 453.8 + saddle.X() - (-212.5) - hands.X()
 	missY := 743 + saddle.Y() - 713.71 - hands.Y()
-	brpMissX, brpMissY := -212.5-saddle.X(), 713.71-saddle.Y()
-	if brpMissX >= -10 || math.Abs(brpMissY) > 1e-6 {
-		t.Errorf("BRP miss = (%.4f, %.4f) mm, want X beyond -10 mm and exact Y", brpMissX, brpMissY)
+	targetPolar, placedPolar := bounds.NewBRPPolar(dynPt(-212.5, 713.71)), bounds.NewBRPPolar(saddle)
+	if math.Abs(placedPolar.HeightMm-targetPolar.HeightMm) > 1e-6 {
+		t.Errorf("placed BRP height %.6f mm, want the target's %.6f mm", placedPolar.HeightMm, targetPolar.HeightMm)
 	}
-	if got, want := strings.TrimSpace(brp.Find(`.fit-primary`).Text()), formatPlacedOffset(brpMissX, brpMissY); got != want {
+	// The saddle stops forward of the target, so the target's chart angle is
+	// smaller and the miss is negative.
+	angleMiss := float64(targetPolar.ChartAngle() - placedPolar.ChartAngle())
+	if angleMiss >= -0.5 {
+		t.Errorf("BRP angle miss = %.4f°, want more than 0.5° rearward", angleMiss)
+	}
+	if got, want := strings.TrimSpace(brp.Find(`.fit-primary`).Text()), fmt.Sprintf("%.2f° fwd", -angleMiss); got != want {
 		t.Errorf("brp-fit primary = %q, want %q", got, want)
 	}
-	wantTitle := fmt.Sprintf("target − placed (%+.1f, %+.1f) mm", brpMissX, brpMissY)
-	if got, _ := brp.Attr("title"); got != wantTitle {
-		t.Errorf("brp-fit title = %q, want %q", got, wantTitle)
+	if got, want := brp.AttrOr("title", ""), fmt.Sprintf("target − placed angle %+.3f°", angleMiss); got != want {
+		t.Errorf("brp-fit title = %q, want %q", got, want)
 	}
 	grip := fit1.Find(`[data-compare-cell="grip-fit"]`)
 	if got, want := strings.TrimSpace(grip.Text()), formatPlacedOffset(missX, missY); got != want {

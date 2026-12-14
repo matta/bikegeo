@@ -70,7 +70,7 @@ func referenceRows(t *testing.T, req compare.Request) []referenceRow {
 				for i := 0; float64(i)*req.SpacerStepMm <= maxSpacers+1e-9; i++ {
 					spacers := min(float64(i)*req.SpacerStepMm, maxSpacers)
 					for _, opt := range req.Stems {
-						evaluated, err := rear.AttachAndEvaluate(spacers, opt.Part, req.Handlebar, *req.Target.HandGrip, oval)
+						evaluated, err := rear.AttachAndEvaluate(spacers, opt.Part, req.Handlebar, req.Target.Hands, oval)
 						if err != nil {
 							t.Fatal(err)
 						}

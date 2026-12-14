@@ -295,8 +295,8 @@ func (c polarCenter) brp(angleOffset pose.Deg, distanceOffsetMm float64) pose.Po
 	return c.bb.Add(pose.Along(c.saddleHeading.Turn(angleOffset), c.saddleDistanceMm+distanceOffsetMm))
 }
 
-func (c polarCenter) intersectBRPRegion(corners [4]pose.Point) (BRPReach, error) {
-	return intersectBRPCircle(c.bb, c.saddleDistanceMm, c.saddleHeading, corners)
+func (c polarCenter) intersectBRPRegion(corners [4]pose.Point) (assembly.BRPCircleReach, error) {
+	return assembly.IntersectBRPCircle(c.bb, c.saddleDistanceMm, c.saddleHeading, corners)
 }
 
 // handOffset returns the BRP → HandGrip displacement moved by a hand distance
@@ -338,8 +338,8 @@ type TargetUncertainty struct {
 	GripXMm, GripYMm float64
 }
 
-// TargetBoxScenarios returns 49 fit targets that shift nominal within the box
-// sigma describes, in a fixed order:
+// TargetBoxScenarios returns 49 fit targets, each with coupled hands, that
+// shift nominal within the box sigma describes, in a fixed order:
 //   - index 0 is nominal;
 //   - then, at 1σ and then at 2σ: the 8 shifts of a single coordinate (BRP X,
 //     BRP Y, HandGrip X, HandGrip Y, each + then −), followed by the 16 corners
@@ -362,7 +362,11 @@ func TargetBoxScenarios(nominal assembly.FitTarget, sigma TargetUncertainty) ([]
 	shifted := func(shift [4]float64) assembly.FitTarget {
 		brp := nominal.BRP.Add(pose.Along(forward, shift[0])).Add(pose.Along(up, shift[1]))
 		grip := nominal.HandGrip.Add(pose.Along(forward, shift[2])).Add(pose.Along(up, shift[3]))
-		return assembly.FitTarget{BRP: &brp, HandGrip: &grip}
+		target, err := assembly.NewFitTarget(&brp, &grip, assembly.HandsCoupled)
+		if err != nil {
+			panic(fmt.Sprintf("compare: shifted target rejected: %v", err))
+		}
+		return target
 	}
 
 	scenarios := []assembly.FitTarget{shifted([4]float64{})}

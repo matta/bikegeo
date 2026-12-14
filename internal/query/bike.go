@@ -751,7 +751,7 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 					return BikeResult{}, err
 				}
 			}
-			ranking, err = fit.FitFrontBuilds(rear, *target.HandGrip, oval, frontOpts, limit)
+			ranking, err = fit.FitFrontBuilds(rear, target.Hands, oval, frontOpts, limit)
 			if err != nil {
 				return BikeResult{}, err
 			}
@@ -836,7 +836,7 @@ func (b ResolvedBike) fitAcrossForks(
 		if err != nil {
 			return fit.Ranking{}, err
 		}
-		sub, err := fit.FitFrontBuilds(rear, *target.HandGrip, oval, frontOpts, limit)
+		sub, err := fit.FitFrontBuilds(rear, target.Hands, oval, frontOpts, limit)
 		if err != nil {
 			return fit.Ranking{}, err
 		}

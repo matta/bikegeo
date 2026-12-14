@@ -214,66 +214,132 @@ func TestRearSetupCouplingAndInvariants(t *testing.T) {
 	reachableBRP := probeSeated.DynamicSaddle().BRP.Origin()
 	enteredGrip := dynPt(460, 740)
 
-	// Exact rear reach leaves CoupledGripTarget equal to enteredGrip and LimitedBy empty.
+	// Exact rear reach leaves the coupled grip target where it was entered.
 	reachedRear, err := fit.FitRear(fx.rear, reachableBRP)
 	if err != nil {
 		t.Fatalf("FitRear reachable: %v", err)
 	}
-	if len(reachedRear.LimitedBy()) != 0 {
-		t.Fatalf("reachedRear limited = %v, want empty", reachedRear.LimitedBy())
+	if reachedRear.SaddleStatus() != fit.StatusReached || len(reachedRear.LimitedBy()) != 0 {
+		t.Fatalf("reachedRear = %q limited by %v, want reached and unlimited", reachedRear.SaddleStatus(), reachedRear.LimitedBy())
 	}
 	if got, ok := reachedRear.BRPTarget(); !ok || got != reachableBRP {
 		t.Errorf("BRPTarget = (%v, %v), want (%v, true)", got, ok, reachableBRP)
 	}
-	if miss, ok := reachedRear.BRPMiss(); !ok || miss.Norm() > 1e-9 {
-		t.Errorf("BRPMiss = (%v, %v), want ~0", miss, ok)
+	if _, ok := reachedRear.BRPAngleMiss(); ok {
+		t.Error("reached BRPAngleMiss ok = true, want false")
 	}
-	coupled := reachedRear.CoupledGripTarget(enteredGrip)
+	if _, ok := reachedRear.BRPHeightMiss(); ok {
+		t.Error("reached BRPHeightMiss ok = true, want false")
+	}
+	coupled := mustGripTarget(t, reachedRear, assembly.CoupledToBRP(reachableBRP, enteredGrip))
 	assertNear(t, "reachable coupled grip X", coupled.X(), enteredGrip.X(), 1e-9)
 	assertNear(t, "reachable coupled grip Y", coupled.Y(), enteredGrip.Y(), 1e-9)
 
-	// Unreachable rearward BRP clamps on the rear rail limit and shifts CoupledGripTarget by placed - target.
+	// A BRP target behind the rails stops at the rear rail limit, and the
+	// coupled grip target moves by placed − target.
 	unreachableBRP := dynPt(reachableBRP.X()-50, reachableBRP.Y())
 	limitedRear, err := fit.FitRear(fx.rear, unreachableBRP)
 	if err != nil {
 		t.Fatalf("FitRear limited: %v", err)
 	}
-	if len(limitedRear.LimitedBy()) == 0 {
-		t.Fatal("expected non-empty LimitedBy for unreachable BRP")
+	if limitedRear.SaddleStatus() != fit.StatusRearLimit || len(limitedRear.LimitedBy()) == 0 {
+		t.Fatalf("limitedRear = %q limited by %v, want a rear limit", limitedRear.SaddleStatus(), limitedRear.LimitedBy())
+	}
+	if miss, ok := limitedRear.BRPAngleMiss(); !ok || !(miss < 0) {
+		t.Errorf("BRPAngleMiss = (%v, %v), want negative: the target sits behind, shallower", miss, ok)
 	}
 	placedBRP := limitedRear.Seated().DynamicSaddle().BRP.Origin()
-	shiftedGrip := limitedRear.CoupledGripTarget(enteredGrip)
+	shiftedGrip := mustGripTarget(t, limitedRear, assembly.CoupledToBRP(unreachableBRP, enteredGrip))
 	assertNear(t, "shifted coupled grip X", shiftedGrip.X(), enteredGrip.X()+(placedBRP.X()-unreachableBRP.X()), 1e-12)
 	assertNear(t, "shifted coupled grip Y", shiftedGrip.Y(), enteredGrip.Y()+(placedBRP.Y()-unreachableBRP.Y()), 1e-12)
 
-	// FixedRear carries no BRP target or limits and leaves CoupledGripTarget unchanged.
+	// FixedRear carries no BRP target or limits.
 	fixed := fit.FixedRear(probeSeated)
-	if len(fixed.LimitedBy()) != 0 {
-		t.Fatalf("fixed limited = %v, want empty", fixed.LimitedBy())
+	if fixed.SaddleStatus() != fit.StatusReached || len(fixed.LimitedBy()) != 0 {
+		t.Fatalf("fixed = %q limited by %v, want reached and unlimited", fixed.SaddleStatus(), fixed.LimitedBy())
 	}
 	if _, ok := fixed.BRPTarget(); ok {
 		t.Error("FixedRear BRPTarget ok = true, want false")
 	}
-	if _, ok := fixed.BRPMiss(); ok {
-		t.Error("FixedRear BRPMiss ok = true, want false")
-	}
-	if got := fixed.CoupledGripTarget(enteredGrip); got != enteredGrip {
-		t.Errorf("FixedRear CoupledGripTarget = %v, want %v", got, enteredGrip)
+	if got := mustGripTarget(t, fixed, assembly.FixedHands(enteredGrip)); got != enteredGrip {
+		t.Errorf("FixedRear fixed grip target = %v, want %v", got, enteredGrip)
 	}
 
 	var inputErr *bounds.InputError
-	if _, err := fit.FitRear(fx.rear, dynPt(math.NaN(), 720)); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetBRP {
-		t.Errorf("FitRear NaN err = %v, want InputFitTargetBRP", err)
+	for _, bad := range []pose.Point{dynPt(math.NaN(), 720), dynPt(-200, 0), dynPt(-200, -10)} {
+		if _, err := fit.FitRear(fx.rear, bad); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetBRP {
+			t.Errorf("FitRear (%v, %v) err = %v, want InputFitTargetBRP", bad.X(), bad.Y(), err)
+		}
 	}
 	stem, _ := parts.NewStem(40, 70, 0)
-	if _, err := fixed.AttachAndEvaluate(10, stem, fx.handlebar, dynPt(math.Inf(1), 740), standardOval()); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
+	if _, err := fixed.AttachAndEvaluate(10, stem, fx.handlebar, assembly.FixedHands(dynPt(math.Inf(1), 740)), standardOval()); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
 		t.Errorf("AttachAndEvaluate Inf grip err = %v, want InputFitTargetGrip", err)
 	}
 
 	var zeroRear fit.RearSetup
 	assertPanics(t, "zero RearSetup Seated", func() { _ = zeroRear.Seated() })
 	assertPanics(t, "FixedRear nil", func() { _ = fit.FixedRear(nil) })
-	assertPanics(t, "StaticWorld grip in CoupledGripTarget", func() { _ = fixed.CoupledGripTarget(statPt(460, 740)) })
+	assertPanics(t, "StaticWorld grip in GripTarget", func() { _, _ = fixed.GripTarget(assembly.FixedHands(statPt(460, 740))) })
+	assertPanics(t, "nil hand relation in GripTarget", func() { _, _ = fixed.GripTarget(nil) })
+}
+
+// TestHandRelationsOnRearMisses checks where each hand relation puts the
+// HandGrip target when the saddle misses its BRP target, on a rear limit and
+// on a height out of range: coupled hands move with the placed saddle, and
+// fixed hands stay where entered.
+func TestHandRelationsOnRearMisses(t *testing.T) {
+	fx := newFixture(t, 30)
+	seated, err := fx.rear.Clamp(185, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reachableBRP := seated.DynamicSaddle().BRP.Origin()
+	grip := dynPt(460, 740)
+	stem, _ := parts.NewStem(40, 70, 0)
+	for _, tc := range []struct {
+		name   string
+		brp    pose.Point
+		status fit.Status
+	}{
+		{"rear limit", dynPt(reachableBRP.X()-50, reachableBRP.Y()), fit.StatusRearLimit},
+		{"height out of range", dynPt(reachableBRP.X(), reachableBRP.Y()+300), fit.StatusHeightOutOfRange},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rear, err := fit.FitRear(fx.rear, tc.brp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			placedBRP := rear.Seated().DynamicSaddle().BRP.Origin()
+			for _, hands := range []struct {
+				name     string
+				relation assembly.HandRelation
+				want     pose.Point
+			}{
+				{"coupled", assembly.CoupledToBRP(tc.brp, grip), grip.Add(placedBRP.Sub(tc.brp))},
+				{"fixed", assembly.FixedHands(grip), grip},
+			} {
+				build, err := rear.AttachAndEvaluate(10, stem, fx.handlebar, hands.relation, standardOval())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if build.Status() != tc.status {
+					t.Errorf("%s: status %q, want %q", hands.name, build.Status(), tc.status)
+				}
+				if got := build.GripTarget(); got.DistanceTo(hands.want) > 1e-9 {
+					t.Errorf("%s: grip target (%v, %v), want (%v, %v)", hands.name, got.X(), got.Y(), hands.want.X(), hands.want.Y())
+				}
+			}
+		})
+	}
+}
+
+func mustGripTarget(t *testing.T, rear fit.RearSetup, hands assembly.HandRelation) pose.Point {
+	t.Helper()
+	grip, err := rear.GripTarget(hands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return grip
 }
 
 func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
@@ -307,6 +373,7 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 		{"reached with BRP", &reachableBRP, exactGrip, fit.StatusReached},
 		{"hands out of range with BRP", &reachableBRP, dynPt(exactGrip.X()+120, exactGrip.Y()+80), fit.StatusHandsOutOfRange},
 		{"rear limit", func() *pose.Point { p := dynPt(reachableBRP.X()-60, reachableBRP.Y()); return &p }(), exactGrip, fit.StatusRearLimit},
+		{"height out of range", func() *pose.Point { p := dynPt(reachableBRP.X(), reachableBRP.Y()+300); return &p }(), exactGrip, fit.StatusHeightOutOfRange},
 		{"fixed rear reached", nil, exactGrip, fit.StatusReached},
 		{"fixed rear hands out of range", nil, dynPt(exactGrip.X()+120, exactGrip.Y()), fit.StatusHandsOutOfRange},
 	}
@@ -314,11 +381,13 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var rear fit.RearSetup
+			hands := assembly.FixedHands(tc.grip)
 			if tc.brp != nil {
 				rear, err = fit.FitRear(fx.rear, *tc.brp)
 				if err != nil {
 					t.Fatalf("FitRear: %v", err)
 				}
+				hands = assembly.CoupledToBRP(*tc.brp, tc.grip)
 			} else {
 				rear = fit.FixedRear(seated)
 			}
@@ -327,7 +396,7 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 			var expected []fit.Build
 			for spacers := 0.0; spacers <= 20+1e-9; spacers += front.SpacerStepMm {
 				for _, opt := range front.Stems {
-					ev, err := rear.AttachAndEvaluate(spacers, opt.Part, front.Handlebar, tc.grip, oval)
+					ev, err := rear.AttachAndEvaluate(spacers, opt.Part, front.Handlebar, hands, oval)
 					if err != nil {
 						t.Fatalf("AttachAndEvaluate: %v", err)
 					}
@@ -337,7 +406,7 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 			slices.SortFunc(expected, fit.CompareBuilds)
 
 			for _, limit := range []int{1, 3, len(expected)} {
-				got, err := fit.FitFrontBuilds(rear, tc.grip, oval, front, limit)
+				got, err := fit.FitFrontBuilds(rear, hands, oval, front, limit)
 				if err != nil {
 					t.Fatalf("FitFrontBuilds(limit=%d): %v", limit, err)
 				}
@@ -381,7 +450,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewStem: %v", err)
 		}
-		b, err := rear.AttachAndEvaluate(spacers, stem, fx.handlebar, enteredGrip, oval)
+		b, err := rear.AttachAndEvaluate(spacers, stem, fx.handlebar, assembly.CoupledToBRP(brp, enteredGrip), oval)
 		if err != nil {
 			t.Fatalf("AttachAndEvaluate: %v", err)
 		}
@@ -402,7 +471,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 		bObj, _ := rear.Seated().AttachFront(spacers, st, fx.handlebar)
 		placedGrip := bObj.DynamicHandlebar().HandGrip.Origin()
 		placedBRP := rear.Seated().DynamicSaddle().BRP.Origin()
-		// CoupledGripTarget = placedBRP + (enteredGrip - brp), so setting enteredGrip = brp + (placedGrip - placedBRP) + offset gives CoupledGripTarget = placedGrip + offset.
+		// The coupled grip target is placedBRP + (enteredGrip - brp), so setting enteredGrip = brp + (placedGrip - placedBRP) + offset puts it at placedGrip + offset.
 		return brp.Add(placedGrip.Sub(placedBRP)).Add(bounds.UnsafeDynamicVector(gripOffsetX, 0))
 	}
 
@@ -410,32 +479,33 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	probeBuild, _ := seated.AttachFront(10, probeStem, fx.handlebar)
 	exactGrip := probeBuild.DynamicHandlebar().HandGrip.Origin()
 
-	// High BRP target above min insertion (100 mm) produces a nonzero |ΔY| miss.
-	minInsSeated, _ := fx.rear.Clamp(100, 15)
-	topCornerBRP := minInsSeated.DynamicSaddle().BRP.Origin()
-
 	reachedExact := evalAt(reachableBRP, 10, 70, 0, exactGrip, -1)
 	reachedSlightlyOff := evalAt(reachableBRP, 10, 70, 0, dynPt(exactGrip.X()+2, exactGrip.Y()), -1)
 	handsOut := evalAt(reachableBRP, 10, 70, 0, dynPt(exactGrip.X()+50, exactGrip.Y()), -1)
 
-	// Rear-limit cases isolating:
-	// (a) smaller |ΔX| with WORSE GripR beats larger |ΔX| with GripR == 0 (BRP miss beats GripR)
-	brpSmallX := dynPt(reachableBRP.X()-20, reachableBRP.Y())
-	brpLargeX := dynPt(reachableBRP.X()-40, reachableBRP.Y())
-	rearSmallXBadGrip := evalAt(brpSmallX, 10, 70, 0, enteredGripForOffset(brpSmallX, 10, 70, 0, 50), -1)
-	rearLargeXPerfectGrip := evalAt(brpLargeX, 10, 70, 0, enteredGripForOffset(brpLargeX, 10, 70, 0, 0), -1)
+	// Rear misses, each pair isolating that the miss outranks GripR:
+	// (a) a smaller |angle miss| with a WORSE GripR beats a larger one with GripR == 0;
+	// (b) a height out of range ranks after every rear limit, and among them
+	//     a smaller |height miss| with a WORSE GripR beats a larger one with GripR == 0.
+	brpSmallAngle := dynPt(reachableBRP.X()-20, reachableBRP.Y())
+	brpLargeAngle := dynPt(reachableBRP.X()-40, reachableBRP.Y())
+	rearSmallAngleBadGrip := evalAt(brpSmallAngle, 10, 70, 0, enteredGripForOffset(brpSmallAngle, 10, 70, 0, 50), -1)
+	rearLargeAnglePerfectGrip := evalAt(brpLargeAngle, 10, 70, 0, enteredGripForOffset(brpLargeAngle, 10, 70, 0, 0), -1)
+	brpSmallHeight := dynPt(reachableBRP.X(), reachableBRP.Y()+300)
+	brpLargeHeight := dynPt(reachableBRP.X(), reachableBRP.Y()+320)
+	heightSmallBadGrip := evalAt(brpSmallHeight, 10, 70, 0, enteredGripForOffset(brpSmallHeight, 10, 70, 0, 50), -1)
+	heightLargePerfectGrip := evalAt(brpLargeHeight, 10, 70, 0, enteredGripForOffset(brpLargeHeight, 10, 70, 0, 0), -1)
 
-	// (b) smaller |ΔY| (0 mm) with larger |ΔX| (40 mm) beats larger |ΔY| (15 mm) with smaller |ΔX| (~5 mm)
-	brpYMiss := dynPt(topCornerBRP.X()+5, topCornerBRP.Y()+15)
-	rearYMiss := evalAt(brpYMiss, 10, 70, 0, enteredGripForOffset(brpYMiss, 10, 70, 0, 0), -1)
-
-	ordered := []fit.Build{reachedExact, reachedSlightlyOff, handsOut, rearSmallXBadGrip, rearLargeXPerfectGrip, rearYMiss}
+	ordered := []fit.Build{reachedExact, reachedSlightlyOff, handsOut, rearSmallAngleBadGrip, rearLargeAnglePerfectGrip, heightSmallBadGrip, heightLargePerfectGrip}
+	for i, want := range []fit.Status{fit.StatusReached, fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit, fit.StatusRearLimit, fit.StatusHeightOutOfRange, fit.StatusHeightOutOfRange} {
+		if got := ordered[i].Status(); got != want {
+			t.Fatalf("fixture %d status %q, want %q", i, got, want)
+		}
+	}
 	for i := range len(ordered) - 1 {
 		if fit.CompareBuilds(ordered[i], ordered[i+1]) >= 0 {
-			mA, _ := ordered[i].BRPMiss()
-			mB, _ := ordered[i+1].BRPMiss()
-			t.Errorf("expected item %d (%s, brpMiss=%v, R=%.3f) ahead of item %d (%s, brpMiss=%v, R=%.3f)",
-				i, ordered[i].Status(), mA, ordered[i].GripR(), i+1, ordered[i+1].Status(), mB, ordered[i+1].GripR())
+			t.Errorf("expected item %d (%s, R=%.3f) ahead of item %d (%s, R=%.3f)",
+				i, ordered[i].Status(), ordered[i].GripR(), i+1, ordered[i+1].Status(), ordered[i+1].GripR())
 		}
 		if fit.CompareBuilds(ordered[i+1], ordered[i]) <= 0 {
 			t.Errorf("expected reverse comparison > 0 between %d and %d", i+1, i)
@@ -507,7 +577,7 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 				SpacerStepMm: tc.stepMm,
 				Handlebar:    fx.handlebar,
 			}
-			res, err := fit.FitFrontBuilds(fit.FixedRear(seated), dynPt(460, 740), standardOval(), front, 100)
+			res, err := fit.FitFrontBuilds(fit.FixedRear(seated), assembly.FixedHands(dynPt(460, 740)), standardOval(), front, 100)
 			if err != nil {
 				t.Fatalf("FitFrontBuilds: %v", err)
 			}
@@ -535,10 +605,10 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 	}
 
 	var inputErr *bounds.InputError
-	if _, err := fit.FitFrontBuilds(rear, dynPt(math.NaN(), 740), oval, validFront(), 5); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
+	if _, err := fit.FitFrontBuilds(rear, assembly.FixedHands(dynPt(math.NaN(), 740)), oval, validFront(), 5); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
 		t.Errorf("NaN grip err = %v, want InputFitTargetGrip", err)
 	}
-	if _, err := fit.FitFrontBuilds(rear, dynPt(460, 740), oval, validFront(), 0); err == nil {
+	if _, err := fit.FitFrontBuilds(rear, assembly.FixedHands(dynPt(460, 740)), oval, validFront(), 0); err == nil {
 		t.Error("limit=0: want error")
 	}
 
@@ -559,7 +629,7 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 	} {
 		f := validFront()
 		tc.mutate(&f)
-		if _, err := fit.FitFrontBuilds(rear, dynPt(460, 740), oval, f, 5); err == nil {
+		if _, err := fit.FitFrontBuilds(rear, assembly.FixedHands(dynPt(460, 740)), oval, f, 5); err == nil {
 			t.Errorf("%s: want error, got nil", tc.name)
 		}
 	}
@@ -643,7 +713,7 @@ func TestSpacerLadderGeometryAndGuards(t *testing.T) {
 	assertPanics(t, "SpacerLadder At(Count)", func() { _ = ladder.At(ladder.Count()) })
 }
 
-func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
+func TestBuildSealedInvariantsAndBRPMisses(t *testing.T) {
 	fx := newFixture(t, 20)
 	seated, err := fx.rear.Clamp(180, 0)
 	if err != nil {
@@ -665,7 +735,7 @@ func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FitRear reachable: %v", err)
 	}
-	reached, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, exactGrip, oval)
+	reached, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, assembly.CoupledToBRP(reachableBRP, exactGrip), oval)
 	if err != nil {
 		t.Fatalf("AttachAndEvaluate reached: %v", err)
 	}
@@ -675,23 +745,19 @@ func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
 	if !reached.HasBRPTarget() {
 		t.Error("reached.HasBRPTarget() = false, want true")
 	}
-	if _, ok := reached.BRPMiss(); ok {
-		t.Error("reached.BRPMiss() ok = true, want false")
-	}
+	assertNoBRPMiss(t, "reached", reached)
 	if lim := reached.RearLimitedBy(); lim != nil {
 		t.Errorf("reached.RearLimitedBy() = %v, want nil", lim)
 	}
 
-	outOfRange, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, dynPt(exactGrip.X()+120, exactGrip.Y()), oval)
+	outOfRange, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, assembly.CoupledToBRP(reachableBRP, dynPt(exactGrip.X()+120, exactGrip.Y())), oval)
 	if err != nil {
 		t.Fatalf("AttachAndEvaluate hands_out_of_range: %v", err)
 	}
 	if outOfRange.Status() != fit.StatusHandsOutOfRange {
 		t.Fatalf("outOfRange.Status() = %q, want %q", outOfRange.Status(), fit.StatusHandsOutOfRange)
 	}
-	if _, ok := outOfRange.BRPMiss(); ok {
-		t.Error("hands_out_of_range.BRPMiss() ok = true, want false")
-	}
+	assertNoBRPMiss(t, "hands_out_of_range", outOfRange)
 	if lim := outOfRange.RearLimitedBy(); lim != nil {
 		t.Errorf("hands_out_of_range.RearLimitedBy() = %v, want nil", lim)
 	}
@@ -701,20 +767,44 @@ func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FitRear rear_limit: %v", err)
 	}
-	rearLim, err := limitedRear.AttachAndEvaluate(10, stem, fx.handlebar, exactGrip, oval)
+	rearLim, err := limitedRear.AttachAndEvaluate(10, stem, fx.handlebar, assembly.CoupledToBRP(unreachBRP, exactGrip), oval)
 	if err != nil {
 		t.Fatalf("AttachAndEvaluate rear_limit: %v", err)
 	}
 	if rearLim.Status() != fit.StatusRearLimit {
 		t.Fatalf("rearLim.Status() = %q, want %q", rearLim.Status(), fit.StatusRearLimit)
 	}
-	miss, ok := rearLim.BRPMiss()
+	miss, ok := rearLim.BRPAngleMiss()
 	if !ok {
-		t.Fatal("rear_limit.BRPMiss() ok = false, want true")
+		t.Fatal("rear_limit.BRPAngleMiss() ok = false, want true")
 	}
-	wantMiss := unreachBRP.Sub(rearLim.Placement().Saddle.BRP.Origin())
-	if math.Abs(miss.X()-wantMiss.X()) > 1e-9 || math.Abs(miss.Y()-wantMiss.Y()) > 1e-9 {
-		t.Errorf("rearLim.BRPMiss() = %v, want %v", miss, wantMiss)
+	wantMiss := bounds.NewBRPPolar(unreachBRP).ChartAngle() - bounds.NewBRPPolar(rearLim.Placement().Saddle.BRP.Origin()).ChartAngle()
+	if math.Abs(float64(miss-wantMiss)) > 1e-9 {
+		t.Errorf("rearLim.BRPAngleMiss() = %v, want %v", miss, wantMiss)
+	}
+	if _, ok := rearLim.BRPHeightMiss(); ok {
+		t.Error("rear_limit.BRPHeightMiss() ok = true, want false")
+	}
+
+	highBRP := dynPt(reachableBRP.X(), reachableBRP.Y()+300)
+	highRear, err := fit.FitRear(fx.rear, highBRP)
+	if err != nil {
+		t.Fatalf("FitRear height_out_of_range: %v", err)
+	}
+	tooHigh, err := highRear.AttachAndEvaluate(10, stem, fx.handlebar, assembly.CoupledToBRP(highBRP, exactGrip), oval)
+	if err != nil {
+		t.Fatalf("AttachAndEvaluate height_out_of_range: %v", err)
+	}
+	heightMiss, ok := tooHigh.BRPHeightMiss()
+	bb := dynPt(0, 0)
+	if want := bb.DistanceTo(highBRP) - bb.DistanceTo(tooHigh.Placement().Saddle.BRP.Origin()); tooHigh.Status() != fit.StatusHeightOutOfRange || !ok || math.Abs(heightMiss-want) > 1e-9 {
+		t.Errorf("height_out_of_range = %q with BRPHeightMiss (%v, %v), want %v", tooHigh.Status(), heightMiss, ok, want)
+	}
+	if _, ok := tooHigh.BRPAngleMiss(); ok {
+		t.Error("height_out_of_range.BRPAngleMiss() ok = true, want false")
+	}
+	if len(tooHigh.RearLimitedBy()) == 0 {
+		t.Error("height_out_of_range.RearLimitedBy() empty, want non-empty")
 	}
 	lim := rearLim.RearLimitedBy()
 	if len(lim) == 0 {
@@ -726,7 +816,7 @@ func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
 		t.Errorf("mutating RearLimitedBy() mutated Build: got %v, want %v", got, orig)
 	}
 
-	fixed, err := fit.FixedRear(seated).AttachAndEvaluate(10, stem, fx.handlebar, exactGrip, oval)
+	fixed, err := fit.FixedRear(seated).AttachAndEvaluate(10, stem, fx.handlebar, assembly.FixedHands(exactGrip), oval)
 	if err != nil {
 		t.Fatalf("AttachAndEvaluate fixed: %v", err)
 	}
@@ -736,14 +826,12 @@ func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
 	if _, ok := fixed.BRPTarget(); ok {
 		t.Error("fixed.BRPTarget() ok = true, want false")
 	}
-	if _, ok := fixed.BRPMiss(); ok {
-		t.Error("fixed.BRPMiss() ok = true, want false")
-	}
+	assertNoBRPMiss(t, "fixed", fixed)
 
 	// AllStatuses returns every status in strictly ascending Rank order.
 	statuses := fit.AllStatuses()
-	if len(statuses) != 3 {
-		t.Fatalf("len(AllStatuses()) = %d, want 3", len(statuses))
+	if len(statuses) != 4 {
+		t.Fatalf("len(AllStatuses()) = %d, want 4", len(statuses))
 	}
 	for i := range len(statuses) - 1 {
 		if statuses[i].Rank() >= statuses[i+1].Rank() {
@@ -765,12 +853,23 @@ func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
 	assertPanics(t, "zero Build.RearLimitedBy", func() { _ = zero.RearLimitedBy() })
 	assertPanics(t, "zero Build.HasBRPTarget", func() { _ = zero.HasBRPTarget() })
 	assertPanics(t, "zero Build.BRPTarget", func() { _, _ = zero.BRPTarget() })
-	assertPanics(t, "zero Build.BRPMiss", func() { _, _ = zero.BRPMiss() })
+	assertPanics(t, "zero Build.BRPAngleMiss", func() { _, _ = zero.BRPAngleMiss() })
+	assertPanics(t, "zero Build.BRPHeightMiss", func() { _, _ = zero.BRPHeightMiss() })
 	assertPanics(t, "zero Build.ForkOption", func() { _, _ = zero.ForkOption() })
 	assertPanics(t, "zero Build.WithForkOption", func() { _ = zero.WithForkOption(0) })
 	assertPanics(t, "CompareBuilds(zero, reached)", func() { _ = fit.CompareBuilds(zero, reached) })
 	assertPanics(t, "CompareBuilds(reached, zero)", func() { _ = fit.CompareBuilds(reached, zero) })
 	assertPanics(t, "InsertRankedBuild(zero)", func() { _ = fit.InsertRankedBuild(nil, zero, 1) })
+}
+
+func assertNoBRPMiss(t *testing.T, name string, b fit.Build) {
+	t.Helper()
+	if _, ok := b.BRPAngleMiss(); ok {
+		t.Errorf("%s.BRPAngleMiss() ok = true, want false", name)
+	}
+	if _, ok := b.BRPHeightMiss(); ok {
+		t.Errorf("%s.BRPHeightMiss() ok = true, want false", name)
+	}
 }
 
 func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
@@ -810,6 +909,9 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	}
 	if _, ok := subReached.BRPMiss(); ok {
 		t.Error("subReached.BRPMiss() ok = true, want false")
+	}
+	if _, ok := subReached.BRPAngleMiss(); ok {
+		t.Error("subReached.BRPAngleMiss() ok = true, want false")
 	}
 	if _, ok := subReached.RearLimitedBy(); ok {
 		t.Error("subReached.RearLimitedBy() ok = true, want false")
@@ -880,6 +982,34 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	if entered, ok := subLimited.EnteredGripTarget(); !ok || entered != exactGrip {
 		t.Errorf("subLimited.EnteredGripTarget() = (%v, %v), want (%v, true)", entered, ok, exactGrip)
 	}
+	if fitMiss, _ := limitedRear.BRPAngleMiss(); func() bool { miss, ok := subLimited.BRPAngleMiss(); return !ok || miss != fitMiss }() {
+		t.Errorf("subLimited.BRPAngleMiss() disagrees with the fitted rear's %v°", fitMiss)
+	}
+	if _, ok := subLimited.BRPMiss(); ok {
+		t.Error("subLimited.BRPMiss() ok = true, want false: the rear limit's miss is an angle")
+	}
+
+	// Fitted rear at the nearest reachable height -> SubmittedHeightOutOfRange.
+	highBRP := dynPt(reachableBRP.X(), reachableBRP.Y()+300)
+	highRear, err := fit.FitRear(fx.rear, highBRP)
+	if err != nil {
+		t.Fatalf("FitRear height_out_of_range: %v", err)
+	}
+	highBuild, err := highRear.Seated().AttachFront(10, stem, fx.handlebar)
+	if err != nil {
+		t.Fatalf("AttachFront high: %v", err)
+	}
+	subHigh, err := fit.EvaluateSubmitted(highBuild, testTarget(t, &highBRP, &exactGrip), oval, &highRear)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted height_out_of_range: %v", err)
+	}
+	fitHeightMiss, _ := highRear.BRPHeightMiss()
+	if miss, ok := subHigh.BRPHeightMiss(); subHigh.Status() != fit.SubmittedHeightOutOfRange || !ok || miss != fitHeightMiss {
+		t.Errorf("subHigh = %q with BRPHeightMiss (%v, %v), want height_out_of_range with %v", subHigh.Status(), miss, ok, fitHeightMiss)
+	}
+	if lim, ok := subHigh.RearLimitedBy(); !ok || len(lim) == 0 {
+		t.Errorf("subHigh.RearLimitedBy() = (%v, %v), want non-empty", lim, ok)
+	}
 
 	// Fitted rear at the stop with BRP-only (HandGrip == nil) -> SubmittedRearLimit.
 	brpOnlyLimited, err := fit.EvaluateSubmitted(stopBuild, assembly.FitTarget{BRP: &unreachableBRP}, oval, &limitedRear)
@@ -943,6 +1073,8 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	assertPanics(t, "zero SubmittedFit.BRPTarget", func() { _, _ = zeroSub.BRPTarget() })
 	assertPanics(t, "zero SubmittedFit.BRPReached", func() { _ = zeroSub.BRPReached() })
 	assertPanics(t, "zero SubmittedFit.BRPMiss", func() { _, _ = zeroSub.BRPMiss() })
+	assertPanics(t, "zero SubmittedFit.BRPAngleMiss", func() { _, _ = zeroSub.BRPAngleMiss() })
+	assertPanics(t, "zero SubmittedFit.BRPHeightMiss", func() { _, _ = zeroSub.BRPHeightMiss() })
 	assertPanics(t, "zero SubmittedFit.RearLimitedBy", func() { _, _ = zeroSub.RearLimitedBy() })
 	assertPanics(t, "zero SubmittedFit.EnteredGripTarget", func() { _, _ = zeroSub.EnteredGripTarget() })
 	assertPanics(t, "zero SubmittedFit.GripTarget", func() { _, _ = zeroSub.GripTarget() })
@@ -966,7 +1098,7 @@ func TestFitFrontBuildsKeepsStemsWithDifferentClampHeights(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ranking, err := fit.FitFrontBuilds(fit.FixedRear(seated), setup.DynamicHandlebar().HandGrip.Origin(), standardOval(), fit.FrontOptions{
+	ranking, err := fit.FitFrontBuilds(fit.FixedRear(seated), assembly.FixedHands(setup.DynamicHandlebar().HandGrip.Origin()), standardOval(), fit.FrontOptions{
 		Stems:        []fit.StemOption{{ID: "tall-clamp", Part: tall}, short},
 		SpacerStepMm: 25,
 		Handlebar:    fx.handlebar,

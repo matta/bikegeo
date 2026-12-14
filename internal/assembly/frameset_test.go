@@ -462,6 +462,23 @@ func TestFrameDefaultLowerCupMustBePhysicalAndFitBore(t *testing.T) {
 	}
 }
 
+// TestBRPChartAngleReadsLikeSeatTubeAngle checks the reported BRP angle
+// convention against a geometry chart: a BRP on the seat axis of a frame placed
+// as its chart draws it reads the chart's published seat tube angle.
+func TestBRPChartAngleReadsLikeSeatTubeAngle(t *testing.T) {
+	frame := fenrirSizeLFrame()
+	basisFork := testForkSetup{
+		Spec: testForkSpec{StaticA2cMm: 495.0, RakeMm: 54.0, Steerer: parts.SteererBasis},
+	}
+	unpitched, err := placeUnpitchedFrameset(frame, fenrirBasisCup(), basisFork, fenrirWheels())
+	if err != nil {
+		t.Fatal(err)
+	}
+	onSeatAxis := unpitched.SeatAxis.Origin().Add(pose.Along(unpitched.SeatAxis.Heading(), 700))
+	got := bounds.NewBRPPolar(onSeatAxis).ChartAngle()
+	assertNear(t, "BRP chart angle on the seat axis", float64(got), float64(frame.SeatTubeAngleDeg), 1e-9)
+}
+
 func TestMismatchedBasisCupFailsUnpitchedPlacement(t *testing.T) {
 	frame := fenrirSizeLFrame()
 	basisFork := testForkSetup{

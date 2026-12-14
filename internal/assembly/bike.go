@@ -5,6 +5,7 @@ package assembly
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/parts"
@@ -109,27 +110,126 @@ func (d *RearCockpitDoF) Clamp(insertionMm, railOffsetMm float64) (*SeatedFrames
 	}, nil
 }
 
-// FitToBRP solves the rear cockpit's Planar2DoF for target with height-first
-// boundary clamping and clamps the resulting SeatedFrameset.
-func (d *RearCockpitDoF) FitToBRP(target pose.Point) (*SeatedFrameset, []bounds.InputField, error) {
+// RearOutcome says how a rear cockpit fit met its BRP target.
+type RearOutcome int
+
+const (
+	// RearExact places BRP exactly at the target.
+	RearExact RearOutcome = iota + 1
+	// RearLimit holds BRP at the target's BRP height, at the end of the
+	// reachable angle range nearer the target's angle.
+	RearLimit
+	// RearHeightOutOfRange means no seatpost position reaches the target's BRP
+	// height, and BRP sits at the reachable height nearest it.
+	RearHeightOutOfRange
+)
+
+// RearFit is a rear cockpit fitted to a BRP target. Construct it with
+// RearCockpitDoF.FitToBRP.
+type RearFit struct {
+	Seated  *SeatedFrameset
+	Outcome RearOutcome
+	// LimitedBy lists the rear inputs held at a bound, seatpost insertion
+	// before rail offset. It is empty exactly when Outcome is RearExact.
+	LimitedBy []bounds.InputField
+	// AngleMissDeg, on RearLimit, is the target's chart BRP angle minus the
+	// placed one, so it is positive when the target sits steeper, further
+	// forward, than the saddle reaches.
+	AngleMissDeg pose.Deg
+	// HeightMissMm, on RearHeightOutOfRange, is the target BRP height minus the
+	// placed one.
+	HeightMissMm float64
+}
+
+// FitToBRP places the saddle for target in polar coordinates about BB, so a
+// saddle that cannot reach target keeps the target's leg extension whenever
+// it can. The circle of target's BRP height meets the reachable BRP
+// parallelogram in a range of angles:
+//   - When target's angle is in range, BRP is placed exactly (RearExact).
+//   - Otherwise BRP moves along that circle to the nearer end of the range
+//     (RearLimit). Ends equally near take the front end.
+//   - When the circle misses, BRP goes to the reachable point whose height is
+//     nearest the target's (RearHeightOutOfRange).
+//
+// It returns an input error when target is not finite or not above BB.
+func (d *RearCockpitDoF) FitToBRP(target pose.Point) (RearFit, error) {
 	d.requireValid()
 	if !isFinitePoint(target) {
-		return nil, nil, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", target.X(), target.Y())
+		return RearFit{}, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be finite, got (%v, %v) mm", target.X(), target.Y())
 	}
-	ins, rail, limited, ok := SolvePlanar2DoF(d.Planar2DoF(), target)
-	if !ok {
-		return nil, nil, fmt.Errorf("saddle rail pitch is parallel to the seat axis; cannot fit the saddle")
+	bb := bounds.WorldOriginPose(target.CoordinateSystem(), 0).Origin()
+	if bb.VerticalOffsetTo(target) <= 0 {
+		return RearFit{}, invalidInput(bounds.InputFitTargetBRP, "BRP fit target must be above BB, got %v mm", target.Y())
 	}
-	seated, err := d.Clamp(ins, rail)
+	sheetFit, err := fitSheetToBRP(d.Planar2DoF(), target)
 	if err != nil {
-		return nil, nil, err
+		return RearFit{}, err
 	}
-	if len(limited) == 0 {
-		if miss := target.Sub(seated.dynSaddle.BRP.Origin()); miss.Norm() > 1e-6 {
-			return nil, nil, fmt.Errorf("saddle fitting forward check missed target by %v mm", miss.Norm())
+	seated, err := d.Clamp(sheetFit.valA, sheetFit.valB)
+	if err != nil {
+		return RearFit{}, err
+	}
+	placed := seated.dynSaddle.BRP.Origin()
+	fitted := RearFit{Seated: seated, Outcome: sheetFit.outcome, LimitedBy: sheetFit.limited}
+	targetPolar, placedPolar := bounds.NewBRPPolar(target), bounds.NewBRPPolar(placed)
+	switch sheetFit.outcome {
+	case RearExact:
+		if miss := target.Sub(placed); miss.Norm() > 1e-6 {
+			return RearFit{}, fmt.Errorf("saddle fitting forward check missed target by %v mm", miss.Norm())
+		}
+	case RearLimit:
+		fitted.AngleMissDeg = (targetPolar.ChartAngle() - placedPolar.ChartAngle()).Wrapped()
+	case RearHeightOutOfRange:
+		fitted.HeightMissMm = targetPolar.HeightMm - placedPolar.HeightMm
+	}
+	return fitted, nil
+}
+
+// sheetFit is where fitSheetToBRP places a landmark on a Planar2DoF.
+type sheetFit struct {
+	valA, valB float64
+	outcome    RearOutcome
+	limited    []bounds.InputField
+}
+
+// fitSheetToBRP places sheet's landmark for target as FitToBRP describes,
+// with BB at its world's origin.
+func fitSheetToBRP(sheet Planar2DoF, target pose.Point) (sheetFit, error) {
+	if _, _, ok := sheet.travelTo(sheet.Origin); !ok {
+		return sheetFit{}, fmt.Errorf("saddle rail pitch is parallel to the seat axis; cannot fit the saddle")
+	}
+	if valA, valB, ok := SolvePlanar2DoF(sheet, target); ok {
+		return sheetFit{valA: valA, valB: valB, outcome: RearExact}, nil
+	}
+	corners := sheet.Corners()
+	for _, corner := range corners {
+		if !isFinitePoint(corner) {
+			return sheetFit{}, fmt.Errorf("saddle travel must be bounded to fit the saddle")
 		}
 	}
-	return seated, limited, nil
+	bb := bounds.WorldOriginPose(target.CoordinateSystem(), 0).Origin()
+	polar := bounds.NewBRPPolar(target)
+	reach, err := IntersectBRPCircle(bb, polar.HeightMm, polar.Heading, corners)
+	if err != nil {
+		return sheetFit{}, err
+	}
+	outcome := RearHeightOutOfRange
+	var placed pose.Point
+	if reach.InRange {
+		outcome = RearLimit
+		end := reach.FrontDelta
+		if math.Abs(float64(reach.RearDelta.Wrapped())) < math.Abs(float64(end.Wrapped())) {
+			end = reach.RearDelta
+		}
+		placed = bounds.BRPPolar{HeightMm: polar.HeightMm, Heading: polar.Heading.Turn(end)}.Point()
+	} else {
+		placed = nearestToBRPCircle(bb, polar.HeightMm, polar.Heading, corners)
+	}
+	valA, valB, limited, ok := sheet.boundaryParams(placed)
+	if !ok {
+		return sheetFit{}, fmt.Errorf("saddle fitting could not place BRP at (%v, %v) mm", placed.X(), placed.Y())
+	}
+	return sheetFit{valA: valA, valB: valB, outcome: outcome, limited: limited}, nil
 }
 
 // SeatedFrameset is an immutable frameset with its seatpost and rail-clamp head

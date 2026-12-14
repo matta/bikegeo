@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/document"
@@ -317,6 +318,8 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 		// Values the catalog or the domain rejects
 		{"build.seatpost=nope", "build.seatpost", "unknown seatpost"},
 		{"target.hands=sticky", "target.hands", `want "coupled" or "fixed"`},
+		{"target.brp.y_mm=0", "target.brp.y_mm", "must be above BB"},
+		{"target.brp.y_mm=-5", "target.brp.y_mm", "must be above BB"},
 		{"limit.rows_per_frame=-1", "limit.rows_per_frame", "non-negative integer"},
 		{"limit.rows=-1", "limit.rows", "non-negative integer"},
 		{"settings.grip_oval.semi_minor_mm=30", "settings.grip_oval.semi_minor_mm", "must not exceed"},
@@ -410,16 +413,24 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 			// along a 60° heading and 10 mm across it.
 			brp := placement.Saddle.BRP.Origin()
 			grip := placement.Handlebar.HandGrip.Origin()
-			brpMiss, hasBrpMiss := row.Build.BRPMiss()
-			if row.Build.Status() == fit.StatusRearLimit {
-				if !hasBrpMiss {
-					t.Fatal("rear_limit compare row missing BRP miss")
+			angleMiss, hasAngleMiss := row.Build.BRPAngleMiss()
+			heightMiss, hasHeightMiss := row.Build.BRPHeightMiss()
+			targetPolar, placedPolar := bounds.NewBRPPolar(c.BrpTarget), bounds.NewBRPPolar(brp)
+			switch {
+			case row.Build.Status() == fit.StatusRearLimit:
+				if !hasAngleMiss || hasHeightMiss {
+					t.Fatal("rear_limit compare row needs an angle miss alone")
 				}
-				assertNear(t, "BrpMissXMm", brpMiss.X(), c.BrpTarget.X()-brp.X(), 1e-9)
-				assertNear(t, "BrpMissYMm", brpMiss.Y(), c.BrpTarget.Y()-brp.Y(), 1e-9)
-			} else if hasBrpMiss {
-				t.Errorf("non-rear_limit compare row (%s) returned BRPMiss() ok = true", row.Build.Status())
-			} else {
+				assertNear(t, "BRP height", placedPolar.HeightMm, targetPolar.HeightMm, 1e-6)
+				assertNear(t, "BRP angle miss", float64(angleMiss), float64(targetPolar.ChartAngle()-placedPolar.ChartAngle()), 1e-9)
+			case row.Build.Status() == fit.StatusHeightOutOfRange:
+				if !hasHeightMiss || hasAngleMiss {
+					t.Fatal("height_out_of_range compare row needs a height miss alone")
+				}
+				assertNear(t, "BRP height miss", heightMiss, targetPolar.HeightMm-placedPolar.HeightMm, 1e-9)
+			case hasAngleMiss || hasHeightMiss:
+				t.Errorf("%s compare row carries a BRP miss", row.Build.Status())
+			default:
 				assertNear(t, "reached BRP X", brp.X(), c.BrpTarget.X(), 1e-9)
 				assertNear(t, "reached BRP Y", brp.Y(), c.BrpTarget.Y(), 1e-9)
 			}

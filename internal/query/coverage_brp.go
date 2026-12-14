@@ -6,6 +6,7 @@ package query
 import (
 	"encoding/json"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/pose"
 )
@@ -115,12 +116,14 @@ func (r heightMissLandmark) MarshalJSON() ([]byte, error) {
 	}{Status: "height_miss", fields: fields(r)})
 }
 
+// coverageBRPReach reads reach's counter-clockwise deltas as chart-angle
+// deltas, which grow clockwise.
 func coverageBRPReach(reach compare.BRPReach) BRPReach {
 	if !reach.InRange {
 		return brpHeightMiss{BRPHeightMissMm: reach.HeightMissMm}
 	}
-	angleRange := func(span compare.BRPAngleRange) coverageAngleRange {
-		return coverageAngleRange{FrontDeltaDeg: span.FrontDelta, RearDeltaDeg: span.RearDelta}
+	angleRange := func(span assembly.BRPAngleRange) coverageAngleRange {
+		return coverageAngleRange{FrontDeltaDeg: -span.FrontDelta, RearDeltaDeg: -span.RearDelta}
 	}
 	handsShort := make([]coverageAngleRange, len(reach.HandsShort))
 	for index, span := range reach.HandsShort {
@@ -129,16 +132,19 @@ func coverageBRPReach(reach compare.BRPReach) BRPReach {
 	return brpInRange{coverageAngleRange: angleRange(reach.BRPAngleRange), HandsShort: handsShort}
 }
 
+// coverageLandmarks reads each landmark's counter-clockwise delta and miss as
+// chart-angle ones, which grow clockwise.
 func coverageLandmarks(reachesHeight bool, landmarks []compare.BRPLandmark) []LandmarkReach {
 	readout := make([]LandmarkReach, len(landmarks))
 	for index, landmark := range landmarks {
+		delta := -landmark.Delta
 		switch {
 		case !reachesHeight:
-			readout[index] = heightMissLandmark{BRPAngleDeltaDeg: landmark.Delta}
+			readout[index] = heightMissLandmark{BRPAngleDeltaDeg: delta}
 		case landmark.Miss != 0:
-			readout[index] = outOfRangeLandmark{BRPAngleDeltaDeg: landmark.Delta, MissDeg: landmark.Miss}
+			readout[index] = outOfRangeLandmark{BRPAngleDeltaDeg: delta, MissDeg: -landmark.Miss}
 		default:
-			readout[index] = reachableLandmark{BRPAngleDeltaDeg: landmark.Delta, HandsPassing: landmark.HandsPassing}
+			readout[index] = reachableLandmark{BRPAngleDeltaDeg: delta, HandsPassing: landmark.HandsPassing}
 		}
 	}
 	return readout

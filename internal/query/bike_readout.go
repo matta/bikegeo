@@ -23,13 +23,18 @@ type BikeFit struct {
 }
 
 type bikeFitJSON struct {
-	Status        fit.SubmittedStatus `json:"status"`
-	BRPTarget     *pointJSON          `json:"brp_target,omitempty"`
-	BRPMiss       *pointJSON          `json:"brp_miss,omitempty"`
-	RearLimitedBy []bounds.InputField `json:"rear_limited_by,omitempty"`
-	GripTarget    *pointJSON          `json:"grip_target,omitempty"`
-	GripR         *float64            `json:"grip_r,omitempty"`
-	GripMiss      *pointJSON          `json:"grip_miss,omitempty"`
+	Status    fit.SubmittedStatus `json:"status"`
+	BRPTarget *pointJSON          `json:"brp_target,omitempty"`
+	BRPMiss   *pointJSON          `json:"brp_miss,omitempty"`
+	// BRPAngleMissDeg is the target's chart BRP angle minus the placed one,
+	// positive when the target sits steeper, further forward.
+	BRPAngleMissDeg *pose.Deg `json:"brp_angle_miss_deg,omitempty"`
+	// BRPHeightMissMm is the target's BRP height minus the placed one.
+	BRPHeightMissMm *float64            `json:"brp_height_miss_mm,omitempty"`
+	RearLimitedBy   []bounds.InputField `json:"rear_limited_by,omitempty"`
+	GripTarget      *pointJSON          `json:"grip_target,omitempty"`
+	GripR           *float64            `json:"grip_r,omitempty"`
+	GripMiss        *pointJSON          `json:"grip_miss,omitempty"`
 }
 
 // MarshalJSON serializes f as a status-tagged, null-free object carrying only
@@ -59,14 +64,20 @@ func (f BikeFit) MarshalJSON() ([]byte, error) {
 	switch status {
 	case fit.SubmittedReached, fit.SubmittedHandsOutOfRange:
 		return json.Marshal(out)
-	case fit.SubmittedRearLimit:
-		brpMiss, hasMiss := f.BRPMiss()
+	case fit.SubmittedRearLimit, fit.SubmittedHeightOutOfRange:
 		rearLimitedBy, hasLimits := f.RearLimitedBy()
-		if !hasBRP || !hasMiss || !hasLimits || len(rearLimitedBy) == 0 {
-			return nil, errors.New("query: rear_limit BikeFit requires brp_target, brp_miss, and non-empty rear_limited_by")
+		if !hasBRP || !hasLimits || len(rearLimitedBy) == 0 {
+			return nil, fmt.Errorf("query: %s BikeFit requires brp_target and non-empty rear_limited_by", status)
 		}
-		bm := marshalVector(brpMiss)
-		out.BRPMiss = &bm
+		if angleMiss, ok := f.BRPAngleMiss(); ok {
+			am := normalizeDeg(angleMiss)
+			out.BRPAngleMissDeg = &am
+		} else if heightMiss, ok := f.BRPHeightMiss(); ok {
+			hm := normalizeZero(heightMiss)
+			out.BRPHeightMissMm = &hm
+		} else {
+			return nil, fmt.Errorf("query: %s BikeFit requires its BRP miss", status)
+		}
 		out.RearLimitedBy = rearLimitedBy
 		return json.Marshal(out)
 	case fit.SubmittedSaddleOffTarget:
@@ -84,14 +95,12 @@ func (f BikeFit) MarshalJSON() ([]byte, error) {
 
 // SaddleFit reports the continuous 2-DoF rear saddle fit outcome on the
 // selected seatpost when a BRP target is active. It is a sealed concrete value
-// that serializes as a status-tagged JSON object ("reached" or "rear_limit")
-// carrying only that outcome's fields and never emitting JSON null.
+// that serializes as a status-tagged JSON object ("reached", "rear_limit", or
+// "height_out_of_range") carrying only that outcome's fields and never
+// emitting JSON null.
 type SaddleFit struct {
 	assumptions []datafile.Assumption
-	status      fit.Status
-	target      pose.Point
-	miss        pose.Vector
-	limitedBy   []bounds.InputField
+	rear        fit.RearSetup
 	placement   assembly.Placement
 	valid       bool
 }
@@ -102,16 +111,18 @@ func (s SaddleFit) requireValid() {
 	}
 }
 
-// Status returns the rear saddle fit outcome ("reached" or "rear_limit").
+// Status returns the rear saddle fit outcome ("reached", "rear_limit", or
+// "height_out_of_range").
 func (s SaddleFit) Status() fit.Status {
 	s.requireValid()
-	return s.status
+	return s.rear.SaddleStatus()
 }
 
-// BRPTarget returns the active BRP target in WorldLeveled coordinates.
+// BRPTarget returns the active BRP target in DynamicWorld.
 func (s SaddleFit) BRPTarget() pose.Point {
 	s.requireValid()
-	return s.target
+	target, _ := s.rear.BRPTarget()
+	return target
 }
 
 // Placement returns the dynamic bike placement with the fitted rear saddle
@@ -127,24 +138,28 @@ func (s SaddleFit) AssumedInputs() []datafile.Assumption {
 	return slices.Clone(s.assumptions)
 }
 
-// BRPMiss returns target - placed_BRP when Status() == StatusRearLimit, and
-// false when the BRP target was reached exactly.
-func (s SaddleFit) BRPMiss() (pose.Vector, bool) {
+// BRPAngleMiss returns the target's chart BRP angle minus the placed one and
+// true when Status() is StatusRearLimit.
+func (s SaddleFit) BRPAngleMiss() (pose.Deg, bool) {
 	s.requireValid()
-	if s.status != fit.StatusRearLimit {
-		return pose.Vector{}, false
-	}
-	return s.miss, true
+	return s.rear.BRPAngleMiss()
+}
+
+// BRPHeightMiss returns the target's BRP height minus the placed one and true
+// when Status() is StatusHeightOutOfRange.
+func (s SaddleFit) BRPHeightMiss() (float64, bool) {
+	s.requireValid()
+	return s.rear.BRPHeightMiss()
 }
 
 // LimitedBy returns a defensive copy of the rear joint inputs clamped against a
-// bound when Status() == StatusRearLimit, and false when reached.
+// bound and true when the saddle missed its target, and false when reached.
 func (s SaddleFit) LimitedBy() ([]bounds.InputField, bool) {
 	s.requireValid()
-	if s.status != fit.StatusRearLimit {
+	if s.rear.SaddleStatus() == fit.StatusReached {
 		return nil, false
 	}
-	return slices.Clone(s.limitedBy), true
+	return s.rear.LimitedBy(), true
 }
 
 // MarshalJSON serializes r in snake_case JSON, normalizing -0.0 and mapping the
@@ -181,8 +196,8 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 	})
 }
 
-// MarshalJSON serializes s as a status-tagged object ("reached" or
-// "rear_limit") carrying only that outcome's fields.
+// MarshalJSON serializes s as a status-tagged object ("reached",
+// "rear_limit", or "height_out_of_range") carrying only that outcome's fields.
 func (s SaddleFit) MarshalJSON() ([]byte, error) {
 	if !s.valid {
 		return nil, errors.New("query: uninitialized zero-value SaddleFit")
@@ -191,71 +206,49 @@ func (s SaddleFit) MarshalJSON() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch s.status {
+	status := s.rear.SaddleStatus()
+	type reachedJSON struct {
+		AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
+		Status        string                `json:"status"`
+		BRPTarget     pointJSON             `json:"brp_target"`
+		Placement     placementJSON         `json:"placement"`
+	}
+	reached := reachedJSON{
+		AssumedInputs: s.assumptions,
+		Status:        string(status),
+		BRPTarget:     marshalPoint(s.BRPTarget()),
+		Placement:     placement,
+	}
+	limitedBy := s.rear.LimitedBy()
+	switch status {
 	case fit.StatusReached:
-		if len(s.limitedBy) != 0 {
-			return nil, errors.New("query: reached saddle fit cannot carry limited_by")
-		}
-		return json.Marshal(struct {
-			AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
-			Status        string                `json:"status"`
-			BRPTarget     pointJSON             `json:"brp_target"`
-			Placement     placementJSON         `json:"placement"`
-		}{
-			AssumedInputs: s.assumptions,
-			Status:        string(fit.StatusReached),
-			BRPTarget:     marshalPoint(s.target),
-			Placement:     placement,
-		})
+		return json.Marshal(reached)
 	case fit.StatusRearLimit:
-		if len(s.limitedBy) == 0 {
-			return nil, errors.New("query: rear_limit saddle fit requires non-empty limited_by")
-		}
+		angleMiss, _ := s.rear.BRPAngleMiss()
 		return json.Marshal(struct {
-			AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
-			Status        string                `json:"status"`
-			BRPTarget     pointJSON             `json:"brp_target"`
-			BRPMiss       pointJSON             `json:"brp_miss"`
-			LimitedBy     []bounds.InputField   `json:"limited_by"`
-			Placement     placementJSON         `json:"placement"`
-		}{
-			AssumedInputs: s.assumptions,
-			Status:        string(fit.StatusRearLimit),
-			BRPTarget:     marshalPoint(s.target),
-			BRPMiss:       marshalVector(s.miss),
-			LimitedBy:     s.limitedBy,
-			Placement:     placement,
-		})
+			reachedJSON
+			BRPAngleMissDeg pose.Deg            `json:"brp_angle_miss_deg"`
+			LimitedBy       []bounds.InputField `json:"limited_by"`
+		}{reached, normalizeDeg(angleMiss), limitedBy})
+	case fit.StatusHeightOutOfRange:
+		heightMiss, _ := s.rear.BRPHeightMiss()
+		return json.Marshal(struct {
+			reachedJSON
+			BRPHeightMissMm float64             `json:"brp_height_miss_mm"`
+			LimitedBy       []bounds.InputField `json:"limited_by"`
+		}{reached, normalizeZero(heightMiss), limitedBy})
 	case fit.StatusHandsOutOfRange:
-		return nil, errors.New("query: saddle fit cannot have hands_out_of_range status")
+		return nil, fmt.Errorf("query: saddle fit status %q is not a rear outcome", status)
 	default:
-		return nil, fmt.Errorf("query: unknown saddle fit status %q", s.status)
+		return nil, fmt.Errorf("query: unknown saddle fit status %q", status)
 	}
 }
 
 func newSaddleFit(rear fit.RearSetup, placement assembly.Placement) *SaddleFit {
-	brpTarget, ok := rear.BRPTarget()
-	if !ok {
+	if _, ok := rear.BRPTarget(); !ok {
 		panic("query: newSaddleFit requires a RearSetup with an active BRP target")
 	}
-	limitedBy := rear.LimitedBy()
-	if len(limitedBy) == 0 {
-		return &SaddleFit{
-			status:    fit.StatusReached,
-			target:    brpTarget,
-			placement: placement,
-			valid:     true,
-		}
-	}
-	miss, _ := rear.BRPMiss()
-	return &SaddleFit{
-		status:    fit.StatusRearLimit,
-		target:    brpTarget,
-		miss:      miss,
-		limitedBy: limitedBy,
-		placement: placement,
-		valid:     true,
-	}
+	return &SaddleFit{rear: rear, placement: placement, valid: true}
 }
 
 // buildOutcomeJSON is the shared status-tagged, null-free wire representation
@@ -265,12 +258,16 @@ type buildOutcomeJSON struct {
 	StemID        string                `json:"stem_id,omitempty"`
 	Status        fit.Status            `json:"status"`
 	BRPTarget     *pointJSON            `json:"brp_target,omitempty"`
-	BRPMiss       *pointJSON            `json:"brp_miss,omitempty"`
-	RearLimitedBy []bounds.InputField   `json:"rear_limited_by,omitempty"`
-	GripTarget    pointJSON             `json:"grip_target"`
-	GripR         float64               `json:"grip_r"`
-	GripMiss      pointJSON             `json:"grip_miss"`
-	Placement     placementJSON         `json:"placement"`
+	// BRPAngleMissDeg is the target's chart BRP angle minus the placed one,
+	// positive when the target sits steeper, further forward.
+	BRPAngleMissDeg *pose.Deg `json:"brp_angle_miss_deg,omitempty"`
+	// BRPHeightMissMm is the target's BRP height minus the placed one.
+	BRPHeightMissMm *float64            `json:"brp_height_miss_mm,omitempty"`
+	RearLimitedBy   []bounds.InputField `json:"rear_limited_by,omitempty"`
+	GripTarget      pointJSON           `json:"grip_target"`
+	GripR           float64             `json:"grip_r"`
+	GripMiss        pointJSON           `json:"grip_miss"`
+	Placement       placementJSON       `json:"placement"`
 }
 
 func marshalBuildOutcome(b fit.Build, requireBRP bool, assumptions []datafile.Assumption) (buildOutcomeJSON, error) {
@@ -309,14 +306,20 @@ func marshalBuildOutcome(b fit.Build, requireBRP bool, assumptions []datafile.As
 	switch status {
 	case fit.StatusReached, fit.StatusHandsOutOfRange:
 		return outcome, nil
-	case fit.StatusRearLimit:
-		brpMiss, hasMiss := b.BRPMiss()
+	case fit.StatusRearLimit, fit.StatusHeightOutOfRange:
 		rearLimitedBy := b.RearLimitedBy()
-		if !hasBrp || !hasMiss || len(rearLimitedBy) == 0 {
-			return buildOutcomeJSON{}, errors.New("rear_limit build requires brp_target, brp_miss, and non-empty rear_limited_by")
+		if !hasBrp || len(rearLimitedBy) == 0 {
+			return buildOutcomeJSON{}, fmt.Errorf("%s build requires brp_target and non-empty rear_limited_by", status)
 		}
-		missPt := marshalVector(brpMiss)
-		outcome.BRPMiss = &missPt
+		if angleMiss, ok := b.BRPAngleMiss(); ok {
+			am := normalizeDeg(angleMiss)
+			outcome.BRPAngleMissDeg = &am
+		} else if heightMiss, ok := b.BRPHeightMiss(); ok {
+			hm := normalizeZero(heightMiss)
+			outcome.BRPHeightMissMm = &hm
+		} else {
+			return buildOutcomeJSON{}, fmt.Errorf("%s build requires its BRP miss", status)
+		}
 		outcome.RearLimitedBy = rearLimitedBy
 		return outcome, nil
 	default:
@@ -330,7 +333,8 @@ type bikeBuildJSON struct {
 }
 
 // MarshalJSON serializes b as a status-tagged object ("reached",
-// "hands_out_of_range", or "rear_limit") carrying only that status's fields,
+// "hands_out_of_range", "rear_limit", or "height_out_of_range") carrying only
+// that status's fields,
 // with brp_target present whenever a BRP target was active on the query.
 func (b BikeBuild) MarshalJSON() ([]byte, error) {
 	outcome, err := marshalBuildOutcome(b.Build, false, b.AssumedInputs)
@@ -360,7 +364,8 @@ type compareRowJSON struct {
 }
 
 // MarshalJSON serializes r as a status-tagged object ("reached",
-// "hands_out_of_range", or "rear_limit") carrying only that status's fields.
+// "hands_out_of_range", "rear_limit", or "height_out_of_range") carrying only
+// that status's fields.
 func (r CompareRow) MarshalJSON() ([]byte, error) {
 	outcome, err := marshalBuildOutcome(r.Build, true, r.AssumedInputs)
 	if err != nil {

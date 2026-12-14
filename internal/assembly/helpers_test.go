@@ -295,18 +295,13 @@ func placeBike(setup testBikeSetup) (assembly.Placement, error) {
 	return build.Place(bounds.Dynamic), nil
 }
 
-type testFitOutcome string
-
-const (
-	testFitReached testFitOutcome = "reached"
-	testFitLimited testFitOutcome = "limited"
-)
-
 type testFitting struct {
 	BRPTarget pose.Point
 	Placement assembly.Placement
-	Outcome   testFitOutcome
-	LimitedBy []bounds.InputField
+	Rear      assembly.RearFit
+	// Sheet is the rear cockpit's BRP parallelogram, for checking where the
+	// fit placed BRP.
+	Sheet assembly.Planar2DoF
 }
 
 func (f testFitting) BrpMiss() pose.Vector {
@@ -359,10 +354,11 @@ func applyFitting(setup testBikeSetup, brpTarget pose.Point) (testFitting, error
 	if err != nil {
 		return testFitting{}, err
 	}
-	seated, limitedBy, err := rear.FitToBRP(brpTarget)
+	fitted, err := rear.FitToBRP(brpTarget)
 	if err != nil {
 		return testFitting{}, err
 	}
+	seated := fitted.Seated
 	stem, err := parts.NewStem(setup.Stem.ClampHeightMm, setup.Stem.LengthMm, setup.Stem.AngleDeg)
 	if err != nil {
 		return testFitting{}, err
@@ -372,16 +368,7 @@ func applyFitting(setup testBikeSetup, brpTarget pose.Point) (testFitting, error
 		return testFitting{}, err
 	}
 	placement := build.Place(bounds.Dynamic)
-	fit := testFitting{
-		BRPTarget: brpTarget,
-		Placement: placement,
-		Outcome:   testFitReached,
-	}
-	if len(limitedBy) > 0 {
-		fit.Outcome = testFitLimited
-		fit.LimitedBy = limitedBy
-	}
-	return fit, nil
+	return testFitting{BRPTarget: brpTarget, Placement: placement, Rear: fitted, Sheet: rear.Planar2DoF()}, nil
 }
 
 // dynPt returns the dynamic world point (x, y) mm from BB.

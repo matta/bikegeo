@@ -87,8 +87,8 @@ func TestParseCoverageScenarios(t *testing.T) {
 		name, raw string
 		nominal   assembly.FitTarget
 	}{
-		{"default", "", assembly.FitTarget{BRP: &defaultBrp, HandGrip: &defaultGrip}},
-		{"explicit", idmatchCoverageTargets, assembly.FitTarget{BRP: &explicitBrp, HandGrip: &explicitGrip}},
+		{"default", "", coupledTarget(t, defaultBrp, defaultGrip)},
+		{"explicit", idmatchCoverageTargets, coupledTarget(t, explicitBrp, explicitGrip)},
 	} {
 		box, err := compare.TargetBoxScenarios(target.nominal, sigma)
 		if err != nil {
@@ -113,9 +113,20 @@ func TestParseCoverageScenarios(t *testing.T) {
 	}
 }
 
+func coupledTarget(t *testing.T, brp, grip pose.Point) assembly.FitTarget {
+	t.Helper()
+	target, err := assembly.NewFitTarget(&brp, &grip, assembly.HandsCoupled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
 func TestParseCoverageBRPAngleDeltas(t *testing.T) {
 	parsed := mustParseCoverage(t, "landmarks.brp_angle_delta_deg=0.4&landmarks.brp_angle_delta_deg=-1&landmarks.brp_angle_delta_deg=0")
-	if got, want := parsed.Request.BRPAngleDeltas, []pose.Deg{0.4, -1, 0}; !slices.Equal(got, want) {
+	// A chart-angle delta grows clockwise, so compare's counter-clockwise
+	// deltas are their negatives.
+	if got, want := parsed.Request.BRPAngleDeltas, []pose.Deg{-0.4, 1, 0}; !slices.Equal(got, want) {
 		t.Errorf("BRP angle deltas = %v, want %v in query order", got, want)
 	}
 }
@@ -136,16 +147,16 @@ func TestCoverageBRPReachJSONCases(t *testing.T) {
 		{
 			Rigid:          true, // a rigid fork takes no sag, so the bike query names none
 			ScenarioPassed: []int{0},
-			BRPReach: compare.BRPReach{
+			BRPReach: compare.BRPReach{BRPCircleReach: assembly.BRPCircleReach{
 				InRange:       true,
-				BRPAngleRange: compare.BRPAngleRange{FrontDelta: 0, RearDelta: 2},
-			},
+				BRPAngleRange: assembly.BRPAngleRange{FrontDelta: 0, RearDelta: 2},
+			}},
 			Landmarks: []compare.BRPLandmark{{Delta: 0, HandsPassing: 0}, {Delta: -1, Miss: -1}, {Delta: 3, Miss: 1}},
 		},
 		{
 			Rigid:          true, // a rigid fork takes no sag, so the bike query names none
 			ScenarioPassed: []int{0},
-			BRPReach:       compare.BRPReach{HeightMissMm: 20},
+			BRPReach:       compare.BRPReach{BRPCircleReach: assembly.BRPCircleReach{HeightMissMm: 20}},
 			Landmarks:      []compare.BRPLandmark{{Delta: 0}},
 		},
 	}})
@@ -169,11 +180,13 @@ func TestCoverageBRPReachJSONCases(t *testing.T) {
 		got  map[string]json.RawMessage
 		want map[string]string
 	}{
-		{wire.Builds[0].Reach, map[string]string{"status": `"in_range"`, "front_delta_deg": "0", "rear_delta_deg": "2", "hands_short": "[]"}},
+		// The readout's chart-angle deltas are the negatives of compare's
+		// counter-clockwise ones, so the front end is the larger.
+		{wire.Builds[0].Reach, map[string]string{"status": `"in_range"`, "front_delta_deg": "0", "rear_delta_deg": "-2", "hands_short": "[]"}},
 		{wire.Builds[1].Reach, map[string]string{"status": `"height_miss"`, "brp_height_miss_mm": "20"}},
 		{wire.Builds[0].Landmarks[0], map[string]string{"status": `"reachable"`, "brp_angle_delta_deg": "0", "hands_passing": "0"}},
-		{wire.Builds[0].Landmarks[1], map[string]string{"status": `"out_of_range"`, "brp_angle_delta_deg": "-1", "miss_deg": "-1"}},
-		{wire.Builds[0].Landmarks[2], map[string]string{"status": `"out_of_range"`, "brp_angle_delta_deg": "3", "miss_deg": "1"}},
+		{wire.Builds[0].Landmarks[1], map[string]string{"status": `"out_of_range"`, "brp_angle_delta_deg": "1", "miss_deg": "1"}},
+		{wire.Builds[0].Landmarks[2], map[string]string{"status": `"out_of_range"`, "brp_angle_delta_deg": "-3", "miss_deg": "-1"}},
 		{wire.Builds[1].Landmarks[0], map[string]string{"status": `"height_miss"`, "brp_angle_delta_deg": "0"}},
 	} {
 		got := make(map[string]string, len(test.got))
@@ -399,6 +412,7 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 		{"limit.rows_per_frame=-1", "limit.rows_per_frame"},
 		{"limit.rows=many", "limit.rows"},
 		{"target.brp.x_mm=bad", "target.brp.x_mm"},
+		{"target.brp.y_mm=0", "target.brp.y_mm"},
 		{"target.hands=coupled", "target.hands"},
 		{"settings.grip_oval.semi_minor_mm=bad", "settings.grip_oval.semi_minor_mm"},
 		{"frame=otso-fenrir-stainless", "frame"},

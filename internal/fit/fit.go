@@ -141,17 +141,21 @@ const (
 	// StatusHandsOutOfRange means the rear saddle reached its BRP target (or
 	// had none), but HandGrip landed outside the active GripOval.
 	StatusHandsOutOfRange Status = "hands_out_of_range"
-	// StatusRearLimit means a seatpost insertion or saddle rail offset limit
-	// held the saddle off its BRP target.
+	// StatusRearLimit means the saddle reaches the BRP target's height, but a
+	// seatpost insertion or saddle rail offset limit holds it off the target's
+	// angle about BB.
 	StatusRearLimit Status = "rear_limit"
+	// StatusHeightOutOfRange means no seatpost position reaches the BRP
+	// target's height.
+	StatusHeightOutOfRange Status = "height_out_of_range"
 )
 
 // AllStatuses returns every valid fit Status in rank order (best first).
 func AllStatuses() []Status {
-	return []Status{StatusReached, StatusHandsOutOfRange, StatusRearLimit}
+	return []Status{StatusReached, StatusHandsOutOfRange, StatusRearLimit, StatusHeightOutOfRange}
 }
 
-// Rank returns s's sort priority (1 = best, 3 = worst). Panics on an unknown Status.
+// Rank returns s's sort priority (1 = best, 4 = worst). Panics on an unknown Status.
 func (s Status) Rank() int {
 	switch s {
 	case StatusReached:
@@ -160,6 +164,8 @@ func (s Status) Rank() int {
 		return 2
 	case StatusRearLimit:
 		return 3
+	case StatusHeightOutOfRange:
+		return 4
 	default:
 		panic(fmt.Sprintf("fit: invalid Status %q", s))
 	}
@@ -173,27 +179,61 @@ type RearSetup struct {
 	seated    *assembly.SeatedFrameset
 	hasBRP    bool
 	brpTarget pose.Point
-	brpMiss   pose.Vector
+	rearMiss
 	limitedBy []bounds.InputField
+}
+
+// rearMiss is how a rear fit missed its BRP target: a status, with the angle
+// miss on StatusRearLimit or the height miss on StatusHeightOutOfRange. A
+// rear that reached its target, or had none, has StatusReached.
+type rearMiss struct {
+	rearStatus   Status
+	angleMissDeg pose.Deg
+	heightMissMm float64
+}
+
+// size returns the magnitude CompareBuilds orders misses of one status by.
+func (m rearMiss) size() float64 {
+	switch m.rearStatus {
+	case StatusRearLimit:
+		return math.Abs(float64(m.angleMissDeg))
+	case StatusHeightOutOfRange:
+		return math.Abs(m.heightMissMm)
+	case StatusReached, StatusHandsOutOfRange:
+		return 0
+	}
+	panic(fmt.Sprintf("fit: unknown rear status %q", m.rearStatus))
 }
 
 // FitRear fits rear to brpTarget in DynamicWorld and records the resulting
 // SeatedFrameset, BRP miss, and any limiting rear inputs.
 func FitRear(rear *assembly.RearCockpitDoF, brpTarget pose.Point) (RearSetup, error) {
-	seated, limited, err := rear.FitToBRP(brpTarget)
+	fitted, err := rear.FitToBRP(brpTarget)
 	if err != nil {
 		return RearSetup{}, err
 	}
-	miss := brpTarget.Sub(seated.DynamicSaddle().BRP.Origin())
-	if !isFinite(miss.X()) || !isFinite(miss.Y()) {
+	miss := rearMiss{rearStatus: StatusReached}
+	switch fitted.Outcome {
+	case assembly.RearExact:
+	case assembly.RearLimit:
+		miss = rearMiss{rearStatus: StatusRearLimit, angleMissDeg: fitted.AngleMissDeg}
+	case assembly.RearHeightOutOfRange:
+		miss = rearMiss{rearStatus: StatusHeightOutOfRange, heightMissMm: fitted.HeightMissMm}
+	default:
+		panic(fmt.Sprintf("fit: invalid rear outcome %d", fitted.Outcome))
+	}
+	if !isFinite(float64(miss.angleMissDeg)) || !isFinite(miss.heightMissMm) {
 		return RearSetup{}, fmt.Errorf("rear BRP miss is not finite")
 	}
+	if (miss.rearStatus == StatusReached) != (len(fitted.LimitedBy) == 0) {
+		panic("fit: rear fit limits disagree with its outcome")
+	}
 	return RearSetup{
-		seated:    seated,
+		seated:    fitted.Seated,
 		hasBRP:    true,
 		brpTarget: brpTarget,
-		brpMiss:   miss,
-		limitedBy: slices.Clone(limited),
+		rearMiss:  miss,
+		limitedBy: slices.Clone(fitted.LimitedBy),
 	}, nil
 }
 
@@ -201,7 +241,7 @@ func FitRear(rear *assembly.RearCockpitDoF, brpTarget pose.Point) (RearSetup, er
 // a BRP target. Panics if seated is nil or uninitialized.
 func FixedRear(seated *assembly.SeatedFrameset) RearSetup {
 	_ = seated.DynamicSaddle()
-	return RearSetup{seated: seated}
+	return RearSetup{seated: seated, rearStatus: StatusReached}
 }
 
 func (r RearSetup) requireValid() {
@@ -226,14 +266,41 @@ func (r RearSetup) BRPTarget() (pose.Point, bool) {
 	return r.brpTarget, true
 }
 
-// BRPMiss returns BRPTarget − placed BRP and true when r was fitted against a
-// BRP target.
-func (r RearSetup) BRPMiss() (pose.Vector, bool) {
+// SaddleStatus returns StatusReached when the saddle reached its BRP target or
+// had none, and otherwise StatusRearLimit or StatusHeightOutOfRange.
+func (r RearSetup) SaddleStatus() Status {
 	r.requireValid()
-	if !r.hasBRP {
-		return pose.Vector{}, false
+	return r.rearStatus
+}
+
+// BRPAngleMiss returns the BRP target's chart angle minus the placed BRP's and
+// true when SaddleStatus is StatusRearLimit. The placed BRP is then at the
+// target's BRP height, and a positive miss means the target sits steeper,
+// further forward, than the saddle reaches.
+func (r RearSetup) BRPAngleMiss() (pose.Deg, bool) {
+	r.requireValid()
+	return r.angleMiss()
+}
+
+// BRPHeightMiss returns the BRP target's height minus the placed BRP's and
+// true when SaddleStatus is StatusHeightOutOfRange.
+func (r RearSetup) BRPHeightMiss() (float64, bool) {
+	r.requireValid()
+	return r.heightMiss()
+}
+
+func (m rearMiss) angleMiss() (pose.Deg, bool) {
+	if m.rearStatus != StatusRearLimit {
+		return 0, false
 	}
-	return r.brpMiss, true
+	return m.angleMissDeg, true
+}
+
+func (m rearMiss) heightMiss() (float64, bool) {
+	if m.rearStatus != StatusHeightOutOfRange {
+		return 0, false
+	}
+	return m.heightMissMm, true
 }
 
 // LimitedBy returns a copy of the rear inputs that hit a bound during FitRear,
@@ -243,18 +310,21 @@ func (r RearSetup) LimitedBy() []bounds.InputField {
 	return slices.Clone(r.limitedBy)
 }
 
-// CoupledGripTarget returns the effective HandGrip target in DynamicWorld for
-// r's placed saddle: shifted by the saddle's displacement from BRPTarget when
-// r was fitted against a BRP target, or enteredGrip unchanged otherwise.
-// Panics if enteredGrip is not in DynamicWorld.
-func (r RearSetup) CoupledGripTarget(enteredGrip pose.Point) pose.Point {
+// GripTarget returns the HandGrip target hands gives for r's placed saddle,
+// in DynamicWorld, or an input error when it is not finite. Panics if hands is
+// nil or its target is not in DynamicWorld.
+func (r RearSetup) GripTarget(hands assembly.HandRelation) (pose.Point, error) {
 	r.requireValid()
-	placedBRP := r.seated.DynamicSaddle().BRP.Origin()
-	if !r.hasBRP {
-		_ = enteredGrip.Sub(placedBRP) // enforce DynamicWorld
-		return enteredGrip
+	if hands == nil {
+		panic("fit: a HandGrip target needs a hand relation")
 	}
-	return placedBRP.Add(enteredGrip.Sub(r.brpTarget))
+	placedBRP := r.seated.DynamicSaddle().BRP.Origin()
+	grip := hands.GripTarget(placedBRP)
+	_ = grip.Sub(placedBRP) // enforce DynamicWorld
+	if !isFinitePoint(grip) {
+		return pose.Point{}, bounds.NewInputError(bounds.InputFitTargetGrip, "HandGrip fit target must be finite, got (%v, %v) mm", grip.X(), grip.Y())
+	}
+	return grip, nil
 }
 
 // StemOption is one offered physical stem, keyed by the identity carried into
@@ -303,14 +373,14 @@ type Build struct {
 	gripTarget    pose.Point          // effective (coupled) HandGrip target in DynamicWorld
 	gripMiss      pose.Vector         // gripTarget − placed HandGrip in DynamicWorld
 	gripR         float64             // normalized radius on the GripOval
-	rearLimitedBy []bounds.InputField // non-empty iff status == StatusRearLimit
+	rearLimitedBy []bounds.InputField // non-empty iff the rear missed its BRP target
 
 	stem          StemOption
 	hasForkOption bool
 	forkIndex     int
 	hasBRP        bool
 	brpTarget     pose.Point
-	brpMiss       pose.Vector
+	rearMiss
 }
 
 func newBuild(
@@ -329,28 +399,26 @@ func newBuild(
 		panic("fit: non-finite grip metrics in Build")
 	}
 	var rearLimitedBy []bounds.InputField
-	var brpMiss pose.Vector
 	switch status {
 	case StatusReached:
-		if len(rear.limitedBy) != 0 {
-			panic("fit: StatusReached build cannot carry rear limits")
+		if rear.rearStatus != StatusReached {
+			panic("fit: StatusReached build cannot carry a rear miss")
 		}
 		if gripR > MaxNormalizedRadius+OvalRadiusTolerance {
 			panic(fmt.Sprintf("fit: StatusReached build has GripR %v > %v", gripR, MaxNormalizedRadius))
 		}
 	case StatusHandsOutOfRange:
-		if len(rear.limitedBy) != 0 {
-			panic("fit: StatusHandsOutOfRange build cannot carry rear limits")
+		if rear.rearStatus != StatusReached {
+			panic("fit: StatusHandsOutOfRange build cannot carry a rear miss")
 		}
 		if gripR <= MaxNormalizedRadius+OvalRadiusTolerance {
 			panic(fmt.Sprintf("fit: StatusHandsOutOfRange build has GripR %v <= %v", gripR, MaxNormalizedRadius))
 		}
-	case StatusRearLimit:
-		if !rear.hasBRP || len(rear.limitedBy) == 0 {
-			panic("fit: StatusRearLimit build requires active BRP target and non-empty rear limits")
+	case StatusRearLimit, StatusHeightOutOfRange:
+		if !rear.hasBRP || rear.rearStatus != status || len(rear.limitedBy) == 0 {
+			panic(fmt.Sprintf("fit: %s build requires an active BRP target missed the same way, with rear limits", status))
 		}
 		rearLimitedBy = slices.Clone(rear.limitedBy)
-		brpMiss = rear.brpMiss
 	default:
 		panic(fmt.Sprintf("fit: invalid Status %q", status))
 	}
@@ -364,7 +432,7 @@ func newBuild(
 		rearLimitedBy: rearLimitedBy,
 		hasBRP:        rear.hasBRP,
 		brpTarget:     rear.brpTarget,
-		brpMiss:       brpMiss,
+		rearMiss:      rear.rearMiss,
 	}
 }
 
@@ -410,12 +478,10 @@ func (b Build) GripR() float64 {
 }
 
 // RearLimitedBy returns a defensive copy of the rear inputs that hit a bound
-// when Status() == StatusRearLimit, or nil otherwise.
+// when Status() is StatusRearLimit or StatusHeightOutOfRange, or nil
+// otherwise.
 func (b Build) RearLimitedBy() []bounds.InputField {
 	b.requireValid()
-	if b.status != StatusRearLimit {
-		return nil
-	}
 	return slices.Clone(b.rearLimitedBy)
 }
 
@@ -434,14 +500,18 @@ func (b Build) BRPTarget() (pose.Point, bool) {
 	return b.brpTarget, true
 }
 
-// BRPMiss returns BRPTarget − placed BRP and true when Status() == StatusRearLimit,
-// and false otherwise.
-func (b Build) BRPMiss() (pose.Vector, bool) {
+// BRPAngleMiss returns the BRP target's chart angle minus the placed BRP's and
+// true when Status() is StatusRearLimit, as RearSetup.BRPAngleMiss describes.
+func (b Build) BRPAngleMiss() (pose.Deg, bool) {
 	b.requireValid()
-	if b.status != StatusRearLimit {
-		return pose.Vector{}, false
-	}
-	return b.brpMiss, true
+	return b.angleMiss()
+}
+
+// BRPHeightMiss returns the BRP target's height minus the placed BRP's and
+// true when Status() is StatusHeightOutOfRange.
+func (b Build) BRPHeightMiss() (float64, bool) {
+	b.requireValid()
+	return b.heightMiss()
 }
 
 // StemID reports the offered stem identity, if the build was enumerated.
@@ -480,38 +550,41 @@ func (b Build) WithForkOption(index int) Build {
 }
 
 // AttachAndEvaluate mounts (spacersMm, stem, bar) onto r's seated frameset and
-// classifies the resulting build against enteredGripTarget and oval. Constructing
-// the build from r guarantees the placed saddle and rear status cannot diverge.
+// classifies the resulting build against the HandGrip target hands gives for
+// r's placed saddle and oval. Constructing the build from r guarantees the
+// placed saddle and rear status cannot diverge.
 func (r RearSetup) AttachAndEvaluate(
 	spacersMm float64,
 	stem parts.Stem,
 	bar parts.Handlebar,
-	enteredGripTarget pose.Point,
+	hands assembly.HandRelation,
 	oval GripOval,
 ) (Build, error) {
 	r.requireValid()
 	oval.requireValid()
-	if !isFinitePoint(enteredGripTarget) {
-		return Build{}, bounds.NewInputError(bounds.InputFitTargetGrip, "HandGrip fit target must be finite, got (%v, %v) mm", enteredGripTarget.X(), enteredGripTarget.Y())
+	effectiveGrip, err := r.GripTarget(hands)
+	if err != nil {
+		return Build{}, err
 	}
 	buildObj, err := r.seated.AttachFront(spacersMm, stem, bar)
 	if err != nil {
 		return Build{}, err
 	}
-	effectiveGrip := r.CoupledGripTarget(enteredGripTarget)
 	placedGrip := buildObj.DynamicHandlebar().HandGrip.Origin()
 	gripMiss := effectiveGrip.Sub(placedGrip)
 	gripR := oval.NormalizedRadius(effectiveGrip, placedGrip)
 	if !isFinite(gripR) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
 		return Build{}, fmt.Errorf("build fit metric is not finite")
 	}
-	status := classifyStatus(len(r.limitedBy) > 0, gripR)
+	status := classifyStatus(r.rearStatus, gripR)
 	return newBuild(r, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripR), nil
 }
 
-func classifyStatus(rearLimited bool, gripR float64) Status {
-	if rearLimited {
-		return StatusRearLimit
+// classifyStatus ranks a build by its rear first: a missed BRP target is the
+// build's status, and a reached one leaves the hands to decide it.
+func classifyStatus(rearStatus Status, gripR float64) Status {
+	if rearStatus != StatusReached {
+		return rearStatus
 	}
 	if gripR <= MaxNormalizedRadius+OvalRadiusTolerance {
 		return StatusReached
@@ -520,8 +593,10 @@ func classifyStatus(rearLimited bool, gripR float64) Status {
 }
 
 // CompareBuilds orders candidate builds best first:
-//  1. Status tier (reached -> hands_out_of_range -> rear_limit)
-//  2. On rear_limit: |BRP Y miss| ascending, then |BRP X miss| ascending
+//  1. Status tier (reached -> hands_out_of_range -> rear_limit ->
+//     height_out_of_range)
+//  2. On rear_limit: |BRP angle miss| ascending; on height_out_of_range:
+//     |BRP height miss| ascending
 //  3. GripR ascending
 //  4. Hardware tie-breaks: fewer spacers, shorter stem, smaller |stem angle|,
 //     positive over negative stem angle, offered-fork order, then stem ID.
@@ -530,7 +605,7 @@ func CompareBuilds(a, b Build) int {
 	b.requireValid()
 	sa := a.placement.Settings
 	return compareRank(
-		a.status, a.brpMiss, a.gripR,
+		a.status, a.size(), a.gripR,
 		sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.hasForkOption, a.forkIndex, a.stem.ID,
 		&b,
 	)
@@ -549,7 +624,7 @@ func compareBool(a, b bool) int {
 
 func compareRank(
 	aStatus Status,
-	aBrpMiss pose.Vector,
+	aRearMiss float64,
 	aGripR float64,
 	aSpacersMm, aLengthMm float64,
 	aAngleDeg pose.Deg,
@@ -561,13 +636,8 @@ func compareRank(
 	if order := cmp.Compare(aStatus.Rank(), b.status.Rank()); order != 0 {
 		return order
 	}
-	if aStatus == StatusRearLimit {
-		if order := cmp.Or(
-			cmp.Compare(math.Abs(aBrpMiss.Y()), math.Abs(b.brpMiss.Y())),
-			cmp.Compare(math.Abs(aBrpMiss.X()), math.Abs(b.brpMiss.X())),
-		); order != 0 {
-			return order
-		}
+	if order := cmp.Compare(aRearMiss, b.size()); order != 0 {
+		return order
 	}
 	if order := cmp.Compare(aGripR, b.gripR); order != 0 {
 		return order
@@ -591,11 +661,11 @@ type Ranking struct {
 }
 
 // FitFrontBuilds evaluates every discrete (spacers, stem) combination on rear
-// against enteredGripTarget and oval, returning the top limit builds ordered by
-// CompareBuilds.
+// against the HandGrip target hands gives for rear's placed saddle and oval,
+// returning the top limit builds ordered by CompareBuilds.
 func FitFrontBuilds(
 	rear RearSetup,
-	enteredGripTarget pose.Point,
+	hands assembly.HandRelation,
 	oval GripOval,
 	front FrontOptions,
 	limit int,
@@ -605,8 +675,9 @@ func FitFrontBuilds(
 	if !front.Handlebar.Valid() {
 		panic("fit: invalid Handlebar")
 	}
-	if !isFinitePoint(enteredGripTarget) {
-		return Ranking{}, bounds.NewInputError(bounds.InputFitTargetGrip, "HandGrip fit target must be finite, got (%v, %v) mm", enteredGripTarget.X(), enteredGripTarget.Y())
+	effectiveGrip, err := rear.GripTarget(hands)
+	if err != nil {
+		return Ranking{}, err
 	}
 	if limit < 1 {
 		return Ranking{}, fmt.Errorf("build fitting needs a positive build limit, got %d", limit)
@@ -623,8 +694,6 @@ func FitFrontBuilds(
 		return Ranking{}, err
 	}
 
-	effectiveGrip := rear.CoupledGripTarget(enteredGripTarget)
-	rearLimited := len(rear.limitedBy) > 0
 	best := make([]Build, 0, min(limit, maxPreallocatedRows))
 	evaluated := 0
 
@@ -641,8 +710,8 @@ func FitFrontBuilds(
 				return Ranking{}, fmt.Errorf("build fit metric is not finite")
 			}
 			evaluated++
-			status := classifyStatus(rearLimited, gripR)
-			if len(best) == limit && compareRank(status, rear.brpMiss, gripR, spacers, stem.Part.LengthMm(), stem.Part.AngleDeg(), false, 0, stem.ID, &best[len(best)-1]) >= 0 {
+			status := classifyStatus(rear.rearStatus, gripR)
+			if len(best) == limit && compareRank(status, rear.size(), gripR, spacers, stem.Part.LengthMm(), stem.Part.AngleDeg(), false, 0, stem.ID, &best[len(best)-1]) >= 0 {
 				continue
 			}
 			gripMiss := effectiveGrip.Sub(placedGrip)

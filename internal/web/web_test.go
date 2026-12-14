@@ -1881,15 +1881,17 @@ func TestBikeWorkbenchFitsFitReportBrpAtRailLimit(t *testing.T) {
 	if got := metric("fit-rail-offset"); got != "-10.0 mm" {
 		t.Errorf("fit-rail-offset = %q, want -10.0 mm", got)
 	}
-	if got := metric("fit-insertion"); got != "189.2 mm" {
-		t.Errorf("fit-insertion = %q, want 189.2 mm", got)
+	// At the rail stop the saddle keeps the target's 746.0 mm BRP height, so
+	// it sits 9.8 mm above the target's Y and the post rises to match.
+	if got := metric("fit-insertion"); got != "179.0 mm" {
+		t.Errorf("fit-insertion = %q, want 179.0 mm", got)
 	}
 	q := hrefQuery(t, doc, "a#apply-fitting")
 	if got := q.Get("build.rail_offset_mm"); got != "-10" {
 		t.Errorf("apply rail_offset = %q, want -10", got)
 	}
-	if ext, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
-		t.Errorf("apply post_insert = %q (%v), want ≈189.159869", q.Get("build.post_insert_mm"), err)
+	if ext, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ext, 178.998658, 1e-6) {
+		t.Errorf("apply post_insert = %q (%v), want ≈178.998658", q.Get("build.post_insert_mm"), err)
 	}
 	if q.Get("target.brp.x_mm") != "-219" || q.Get("target.brp.y_mm") != "713.1" || q.Has("target.grip.x_mm") {
 		t.Errorf("apply link lost the targets: %v", q)
@@ -2091,8 +2093,8 @@ func TestBikeWorkbenchBothFitTargets(t *testing.T) {
 	if q.Get("build.rail_offset_mm") != "-10" || q.Get("build.spacers_mm") != "13" || q.Get("build.stem") != "generic-70--10" {
 		t.Errorf("apply link values: %v", q)
 	}
-	if ext, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
-		t.Errorf("apply post_insert = %q, want ≈189.159869", q.Get("build.post_insert_mm"))
+	if ext, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ext, 178.998658, 1e-6) {
+		t.Errorf("apply post_insert = %q, want ≈178.998658", q.Get("build.post_insert_mm"))
 	}
 	for _, k := range []string{"target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm"} {
 		if !q.Has(k) {
@@ -2148,8 +2150,8 @@ func TestBikeWorkbenchRanksBuilds(t *testing.T) {
 	if got := doc.Find("[data-build-summary]").Text(); got != evaluated+summaryTail {
 		t.Errorf("build summary = %q, want the evaluated count %q then the fixed wording", got, evaluated)
 	}
-	if n := doc.Find("[data-fit-status-legend] dt").Length(); n != 3 {
-		t.Errorf("status legend items = %d, want 3", n)
+	if n := doc.Find("[data-fit-status-legend] dt").Length(); n != 4 {
+		t.Errorf("status legend items = %d, want 4", n)
 	}
 	builds := mustEvaluate(t, "target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed&target.grip.x_mm=481&target.grip.y_mm=726&view.diagram=stem").Builds.Builds
 	best := builds[0]
@@ -2243,7 +2245,9 @@ func TestBikeWorkbenchAppliesCandidateBuild(t *testing.T) {
 func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?"+legacyPost+"&target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726")
 	row := doc.Find(`tr[data-build-rank="1"]`)
-	for name, want := range map[string]string{"status": "Rear limit", "brp-miss": "(-37.6, +0.0) mm"} {
+	// The saddle stops at the rail limit on the target's BRP height circle,
+	// 2.78° forward of the target's 72.93° chart angle.
+	for name, want := range map[string]string{"status": "Rear limit", "brp-miss": "2.78° fwd"} {
 		if got := buildCell(row, name); got != want {
 			t.Errorf("row 1 %s = %q, want %q", name, got, want)
 		}
@@ -2257,8 +2261,8 @@ func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 			t.Errorf("build apply %s = %q, want %q", k, got, want)
 		}
 	}
-	if ext, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ext, 189.159869, 1e-6) {
-		t.Errorf("build apply post_insert = %q, want ≈189.159869", q.Get("build.post_insert_mm"))
+	if ext, err := strconv.ParseFloat(q.Get("build.post_insert_mm"), 64); err != nil || !near(ext, 178.998658, 1e-6) {
+		t.Errorf("build apply post_insert = %q, want ≈178.998658", q.Get("build.post_insert_mm"))
 	}
 	if n := doc.Find("#apply-fitting").Length(); n != 1 {
 		t.Errorf("continuous apply links = %d, want 1", n)
@@ -2574,10 +2578,13 @@ func TestBikeWorkbenchForkOptionsWithSaddle(t *testing.T) {
 		}
 	}
 	best := builds[0]
-	bestBrpMiss, _ := best.BRPMiss()
-	// The saddle meets the BRP target height, so the Y miss is rounding noise
-	// whose sign differs between architectures.
-	wantMiss := fmt.Sprintf("(%+.1f, %+.1f) mm", cleanZero(bestBrpMiss.X(), 0.05), cleanZero(bestBrpMiss.Y(), 0.05))
+	// The saddle sits forward of the target at its BRP height, so the
+	// target's chart angle is smaller than the placed one.
+	bestAngleMiss, ok := best.BRPAngleMiss()
+	if !ok || !(bestAngleMiss < 0) {
+		t.Fatalf("best BRPAngleMiss = (%v, %v), want negative", bestAngleMiss, ok)
+	}
+	wantMiss := fmt.Sprintf("%.2f° fwd", -float64(bestAngleMiss))
 	if got := buildCell(doc.Find(`tr[data-build-rank="1"]`), "brp-miss"); got != wantMiss {
 		t.Errorf("row 1 BRP miss = %q, want %q", got, wantMiss)
 	}
@@ -2958,7 +2965,7 @@ func TestBikeWorkbenchBuildStatusesAndLegend(t *testing.T) {
 	for name, want := range map[string]string{
 		"status":   "Reached",
 		"oval-r":   fmt.Sprintf("%.2f", topBuild.GripR()),
-		"brp-miss": "(+0.0, +0.0) mm",
+		"brp-miss": "On target",
 	} {
 		if got := buildCell(row, name); got != want {
 			t.Errorf("row 1 %s = %q, want %q", name, got, want)
@@ -2967,7 +2974,7 @@ func TestBikeWorkbenchBuildStatusesAndLegend(t *testing.T) {
 
 	legend := doc.Find("[data-fit-status-legend]")
 	labels := legend.Find("dt").Map(func(_ int, dt *goquery.Selection) string { return strings.TrimSpace(dt.Text()) })
-	if want := []string{"Reached", "Hands out of range", "Rear limit"}; !slices.Equal(labels, want) {
+	if want := []string{"Reached", "Hands out of range", "Rear limit", "Height out of range"}; !slices.Equal(labels, want) {
 		t.Errorf("legend labels = %v, want %v", labels, want)
 	}
 	if got := strings.TrimSpace(legend.Find("dd").First().Text()); !strings.Contains(got, "R ≤ 1.0") {

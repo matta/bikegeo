@@ -28,3 +28,11 @@ func (b BRPPolar) Point() pose.Point {
 	bb := WorldOriginPose(b.Heading.CoordinateSystem(), 0)
 	return bb.Origin().Add(pose.Along(b.Heading, b.HeightMm))
 }
+
+// ChartAngle returns the BRP angle as frame geometry charts measure a seat
+// tube angle: from horizontal on the forward side, so a larger angle puts BRP
+// steeper, further forward. It is 180° minus the heading, wrapped into one
+// turn, [−180°, 180°).
+func (b BRPPolar) ChartAngle() pose.Deg {
+	return (180 - b.Heading.Deg()).Wrapped()
+}

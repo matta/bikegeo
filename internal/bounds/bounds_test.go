@@ -447,12 +447,34 @@ func TestBRPPolar(t *testing.T) {
 		if math.Abs(polar.HeightMm-tc.heightMm) > 1e-9 || math.Abs(float64(polar.Heading.Deg()-tc.headingDeg)) > 1e-9 {
 			t.Errorf("%s: NewBRPPolar = %v mm at %v°, want %v mm at %v°", tc.name, polar.HeightMm, polar.Heading.Deg(), tc.heightMm, tc.headingDeg)
 		}
+		// The chart angle reads like a seat tube angle: up from horizontal
+		// behind BB.
+		if want := 180 - tc.headingDeg; math.Abs(float64(polar.ChartAngle()-want)) > 1e-9 {
+			t.Errorf("%s: ChartAngle = %v°, want %v°", tc.name, polar.ChartAngle(), want)
+		}
 		if polar.Heading.CoordinateSystem() != tc.brp.CoordinateSystem() {
 			t.Errorf("%s: heading in %s, want %s", tc.name, polar.Heading.CoordinateSystem(), tc.brp.CoordinateSystem())
 		}
 		back := polar.Point()
 		if back.CoordinateSystem() != tc.brp.CoordinateSystem() || back.DistanceTo(tc.brp) > 1e-9 {
 			t.Errorf("%s: Point() = %+v, want %+v", tc.name, back, tc.brp)
+		}
+	}
+	// The chart angle wraps into one turn, [−180°, 180°): straight ahead of
+	// BB reads 180° and wraps to −180°, and below BB reads negative.
+	for _, tc := range []struct {
+		name string
+		brp  pose.Point
+		want pose.Deg
+	}{
+		{"3-4-5 ahead of BB", bounds.UnsafeDynamicPoint(300, 400), 180 - 53.13010235415598},
+		{"straight ahead of BB", bounds.UnsafeDynamicPoint(500, 0), -180},
+		{"straight behind BB", bounds.UnsafeDynamicPoint(-500, 0), 0},
+		{"below BB", bounds.UnsafeDynamicPoint(0, -500), -90},
+		{"3-4-5 below and ahead of BB", bounds.UnsafeDynamicPoint(300, -400), -(180 - 53.13010235415598)},
+	} {
+		if got := bounds.NewBRPPolar(tc.brp).ChartAngle(); math.Abs(float64(got-tc.want)) > 1e-9 {
+			t.Errorf("%s: ChartAngle = %v°, want %v°", tc.name, got, tc.want)
 		}
 	}
 	_, mint := pose.NewCoordinateSystem("test:not_a_brp_world")

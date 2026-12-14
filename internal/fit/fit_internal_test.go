@@ -97,6 +97,7 @@ func TestNewBuildRejectsContradictoryStates(t *testing.T) {
 		{"StatusHandsOutOfRange with rear limits", limitedRear, StatusHandsOutOfRange, validTarget, validMiss, 2.0},
 		{"StatusRearLimit without rear limits", reachedRear, StatusRearLimit, validTarget, validMiss, 0.2},
 		{"StatusRearLimit on FixedRear", fixedRear, StatusRearLimit, validTarget, validMiss, 0.2},
+		{"StatusHeightOutOfRange on a rear limit", limitedRear, StatusHeightOutOfRange, validTarget, validMiss, 0.2},
 		{"unknown Status", reachedRear, Status("bogus"), validTarget, validMiss, 0.2},
 		{"negative GripR", reachedRear, StatusReached, validTarget, validMiss, -0.1},
 		{"NaN GripR", reachedRear, StatusReached, validTarget, validMiss, math.NaN()},
@@ -150,6 +151,7 @@ func TestNewSubmittedFitRejectsContradictoryStates(t *testing.T) {
 		{"SubmittedHandsOutOfRange with unmet BRP", SubmittedHandsOutOfRange, true, validBRP, false, nonZeroMiss, nil, true, validGrip, validGrip, false, 1.5, zeroVec},
 		{"SubmittedRearLimit without rear limits", SubmittedRearLimit, true, validBRP, false, nonZeroMiss, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
 		{"SubmittedRearLimit with reached BRP", SubmittedRearLimit, true, validBRP, true, zeroVec, limits, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
+		{"SubmittedHeightOutOfRange without rear limits", SubmittedHeightOutOfRange, true, validBRP, false, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
 		{"SubmittedSaddleOffTarget with rear limits", SubmittedSaddleOffTarget, true, validBRP, false, nonZeroMiss, limits, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
 		{"SubmittedSaddleOffTarget with reached BRP", SubmittedSaddleOffTarget, true, validBRP, true, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
 		{"unknown SubmittedStatus", SubmittedStatus("bogus"), true, validBRP, true, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
@@ -160,10 +162,39 @@ func TestNewSubmittedFitRejectsContradictoryStates(t *testing.T) {
 					t.Errorf("newSubmittedFit(%s) did not panic", tc.name)
 				}
 			}()
+			// A rear status matching the submitted one, so only the listed
+			// contradiction is under test.
+			rear := rearMiss{rearStatus: StatusReached}
+			if tc.status == SubmittedRearLimit || tc.status == SubmittedHeightOutOfRange {
+				rear = rearMiss{rearStatus: Status(tc.status), angleMissDeg: 1, heightMissMm: 1}
+			}
 			_ = newSubmittedFit(
 				tc.status,
-				tc.hasBRP, tc.brpTarget, tc.brpReached, tc.brpMiss, tc.rearLimitedBy,
+				tc.hasBRP, tc.brpTarget, tc.brpReached, tc.brpMiss, rear, tc.rearLimitedBy,
 				tc.hasGrip, tc.enteredGrip, tc.gripTarget, tc.gripReached, tc.gripR, tc.gripMiss,
+			)
+		})
+	}
+
+	// A submitted rear status that disagrees with the fitted rear's miss.
+	for _, tc := range []struct {
+		name   string
+		status SubmittedStatus
+		rear   rearMiss
+	}{
+		{"SubmittedRearLimit with a height miss", SubmittedRearLimit, rearMiss{rearStatus: StatusHeightOutOfRange, heightMissMm: 5}},
+		{"SubmittedHeightOutOfRange with an angle miss", SubmittedHeightOutOfRange, rearMiss{rearStatus: StatusRearLimit, angleMissDeg: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("newSubmittedFit(%s) did not panic", tc.name)
+				}
+			}()
+			_ = newSubmittedFit(
+				tc.status,
+				true, validBRP, false, zeroVec, tc.rear, limits,
+				false, pose.Point{}, pose.Point{}, false, 0, zeroVec,
 			)
 		})
 	}

@@ -18,7 +18,7 @@ import (
 
 func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	// Reached saddle fit exposes target and placement, and reports false for
-	// BRPMiss and LimitedBy.
+	// its BRP misses and LimitedBy.
 	qReached, err := resolveTestBike((url.Values{
 		"frame":            {"surly-krampus"},
 		"size":             {"L"},
@@ -42,14 +42,18 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	if got := resReached.SaddleFit.Status(); got != fit.StatusReached {
 		t.Fatalf("reached Status() = %q, want %q", got, fit.StatusReached)
 	}
-	if _, ok := resReached.SaddleFit.BRPMiss(); ok {
-		t.Error("reached SaddleFit.BRPMiss() = true, want false")
+	if _, ok := resReached.SaddleFit.BRPAngleMiss(); ok {
+		t.Error("reached SaddleFit.BRPAngleMiss() = true, want false")
+	}
+	if _, ok := resReached.SaddleFit.BRPHeightMiss(); ok {
+		t.Error("reached SaddleFit.BRPHeightMiss() = true, want false")
 	}
 	if lim, ok := resReached.SaddleFit.LimitedBy(); ok || lim != nil {
 		t.Errorf("reached SaddleFit.LimitedBy() = (%v, %v), want (nil, false)", lim, ok)
 	}
 
-	// Rear-limit saddle fit exposes BRPMiss and returns a defensive copy from LimitedBy.
+	// Rear-limit saddle fit exposes its angle miss and returns a defensive copy
+	// from LimitedBy.
 	qLimited, err := resolveTestBike((url.Values{
 		"frame":            {"otso-fenrir-stainless"},
 		"size":             {"L"},
@@ -73,9 +77,12 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	if got := resLimited.SaddleFit.Status(); got != fit.StatusRearLimit {
 		t.Fatalf("rear_limit Status() = %q, want %q", got, fit.StatusRearLimit)
 	}
-	miss, ok := resLimited.SaddleFit.BRPMiss()
-	if !ok || miss.Norm() < 10 {
-		t.Errorf("rear_limit BRPMiss() = (%v, %v), want true with >10 mm miss", miss, ok)
+	// The target sits behind the saddle's reach, so its chart angle is smaller.
+	if miss, ok := resLimited.SaddleFit.BRPAngleMiss(); !ok || !(miss < 0) {
+		t.Errorf("rear_limit BRPAngleMiss() = (%v, %v), want a negative miss", miss, ok)
+	}
+	if _, ok := resLimited.SaddleFit.BRPHeightMiss(); ok {
+		t.Error("rear_limit BRPHeightMiss() = true, want false")
 	}
 	lim, ok := resLimited.SaddleFit.LimitedBy()
 	if !ok || len(lim) == 0 {
@@ -97,7 +104,8 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 		{"Status", func() { _ = zero.Status() }},
 		{"BRPTarget", func() { _ = zero.BRPTarget() }},
 		{"Placement", func() { _ = zero.Placement() }},
-		{"BRPMiss", func() { _, _ = zero.BRPMiss() }},
+		{"BRPAngleMiss", func() { _, _ = zero.BRPAngleMiss() }},
+		{"BRPHeightMiss", func() { _, _ = zero.BRPHeightMiss() }},
 		{"LimitedBy", func() { _, _ = zero.LimitedBy() }},
 	} {
 		func() {
@@ -159,43 +167,6 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 		name string
 		val  any
 	}{
-		{
-			name: "SaddleFit reached with limited_by",
-			val: SaddleFit{
-				status:    fit.StatusReached,
-				target:    res.SaddleFit.BRPTarget(),
-				limitedBy: []bounds.InputField{bounds.InputSaddleRailOffset},
-				placement: res.SaddleFit.Placement(),
-				valid:     true,
-			},
-		},
-		{
-			name: "SaddleFit rear_limit without limited_by",
-			val: SaddleFit{
-				status:    fit.StatusRearLimit,
-				target:    res.SaddleFit.BRPTarget(),
-				placement: res.SaddleFit.Placement(),
-				valid:     true,
-			},
-		},
-		{
-			name: "SaddleFit hands_out_of_range status",
-			val: SaddleFit{
-				status:    fit.StatusHandsOutOfRange,
-				target:    res.SaddleFit.BRPTarget(),
-				placement: res.SaddleFit.Placement(),
-				valid:     true,
-			},
-		},
-		{
-			name: "SaddleFit unknown status",
-			val: SaddleFit{
-				status:    fit.Status("bogus"),
-				target:    res.SaddleFit.BRPTarget(),
-				placement: res.SaddleFit.Placement(),
-				valid:     true,
-			},
-		},
 		{
 			name: "BikeBuild zero-value fit.Build",
 			val:  BikeBuild{ForkID: "fox34_120-534x44"},
@@ -612,9 +583,14 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 		if _, has := obj["brp_target"]; has != wantBRPTarget {
 			t.Errorf("%s brp_target present = %v, want %v", label, has, wantBRPTarget)
 		}
-		for _, k := range []string{"brp_miss", "rear_limited_by"} {
+		for _, k := range []string{"brp_angle_miss_deg", "rear_limited_by"} {
 			if _, has := obj[k]; has != wantRearFields {
 				t.Errorf("%s %s present = %v, want %v", label, k, has, wantRearFields)
+			}
+		}
+		for _, k := range []string{"brp_miss", "brp_height_miss_mm"} {
+			if _, has := obj[k]; has {
+				t.Errorf("%s has %s, which no build status carries but height_out_of_range", label, k)
 			}
 		}
 		return obj
@@ -656,7 +632,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				}
 			}
 			// Shared outcome fields must agree identically between BikeBuild and CompareRow.
-			for _, k := range []string{"status", "grip_r", "brp_target", "brp_miss", "rear_limited_by"} {
+			for _, k := range []string{"status", "grip_r", "brp_target", "brp_angle_miss_deg", "rear_limited_by"} {
 				bJSON, _ := json.Marshal(bikeObj[k])
 				cJSON, _ := json.Marshal(cmpObj[k])
 				if string(bJSON) != string(cJSON) {
@@ -767,8 +743,8 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 
 func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	// Place a bike at its rearward rail-offset stop, then put the BRP target
-	// 5e-7 mm further rearward (inside (1e-9, 1e-6] mm). FitRear classifies
-	// that target as rear_limit, so BikeResult.Fit must agree (status rear_limit,
+	// 5e-7 mm further rearward at the same BRP height. FitRear classifies that
+	// target as rear_limit, so BikeResult.Fit must agree (status rear_limit,
 	// BRPReached() == false) rather than treating <= 1e-6 mm as reached.
 	seed, err := resolveTestBike((url.Values{
 		"frame":           {"otso-fenrir-stainless"},
@@ -807,8 +783,11 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	stopBRP := stopRes.Placement.Saddle.BRP.Origin()
 	stopGrip := stopRes.Placement.Handlebar.HandGrip.Origin()
 
-	// Shift target 5e-7 mm rearward past the rail stop (in (1e-9, 1e-6] mm).
+	// Turn the target 5e-7 mm of arc rearward past the rail stop, at the
+	// stop's BRP height, so the fit places the saddle back at the stop.
 	const tinyExceedMm = 5e-7
+	stopPolar := bounds.NewBRPPolar(stopBRP)
+	tinyTarget := bounds.BRPPolar{HeightMm: stopPolar.HeightMm, Heading: stopPolar.Heading.Turn(pose.Deg(tinyExceedMm / stopPolar.HeightMm * 180 / math.Pi))}.Point()
 	q, err := resolveTestBike((url.Values{
 		"frame":                {"otso-fenrir-stainless"},
 		"size":                 {"L"},
@@ -816,8 +795,8 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 		"build.seatpost":       {"redshift_shockstop_pro"},
 		"build.post_insert_mm": {FormatFloat(insBounds.Midpoint())},
 		"build.rail_offset_mm": {FormatFloat(railBounds.Min())},
-		"target.brp.x_mm":      {fmt.Sprintf("%.15f", stopBRP.X()-tinyExceedMm)},
-		"target.brp.y_mm":      {fmt.Sprintf("%.15f", stopBRP.Y())},
+		"target.brp.x_mm":      {fmt.Sprintf("%.15f", tinyTarget.X())},
+		"target.brp.y_mm":      {fmt.Sprintf("%.15f", tinyTarget.Y())},
 		"target.grip.x_mm":     {FormatFloat(stopGrip.X())},
 		"target.grip.y_mm":     {FormatFloat(stopGrip.Y())},
 	}))
@@ -840,8 +819,9 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	if res.Fit.BRPReached() {
 		t.Error("Fit.BRPReached() = true for 5e-7 mm rear_limit, want false")
 	}
-	if miss, ok := res.Fit.BRPMiss(); !ok || miss.Norm() <= 1e-9 || miss.Norm() > 1e-6 {
-		t.Errorf("Fit.BRPMiss() = (%v, %v), want norm in (1e-9, 1e-6] mm", miss, ok)
+	// 5e-7 mm of arc at a BRP height near 750 mm is about 4e-8°.
+	if miss, ok := res.Fit.BRPAngleMiss(); !ok || !(miss < 0) || miss < -1e-7 {
+		t.Errorf("Fit.BRPAngleMiss() = (%v, %v), want a tiny negative miss", miss, ok)
 	}
 	if lim, ok := res.Fit.RearLimitedBy(); !ok || len(lim) == 0 {
 		t.Errorf("Fit.RearLimitedBy() = (%v, %v), want non-empty", lim, ok)

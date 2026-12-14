@@ -33,9 +33,13 @@ const (
 	// SubmittedHandsOutOfRange means BRP is reached (or unset), but HandGrip
 	// landed outside the active GripOval.
 	SubmittedHandsOutOfRange SubmittedStatus = SubmittedStatus(StatusHandsOutOfRange)
-	// SubmittedRearLimit means the submitted rear sits at a hardware limit
-	// (seatpost insertion or saddle rail stop) that holds BRP off target.
+	// SubmittedRearLimit means the submitted rear is the fitted one, held at
+	// the BRP target's height but off its angle by a seatpost insertion or
+	// saddle rail stop.
 	SubmittedRearLimit SubmittedStatus = SubmittedStatus(StatusRearLimit)
+	// SubmittedHeightOutOfRange means the submitted rear is the fitted one,
+	// and no seatpost position reaches the BRP target's height.
+	SubmittedHeightOutOfRange SubmittedStatus = SubmittedStatus(StatusHeightOutOfRange)
 	// SubmittedSaddleOffTarget means the submitted saddle settings place BRP
 	// off target without matching the fitted rear stop.
 	SubmittedSaddleOffTarget SubmittedStatus = "saddle_off_target"
@@ -49,6 +53,8 @@ func submittedStatusFromBuild(s Status) SubmittedStatus {
 		return SubmittedHandsOutOfRange
 	case StatusRearLimit:
 		return SubmittedRearLimit
+	case StatusHeightOutOfRange:
+		return SubmittedHeightOutOfRange
 	}
 	panic(fmt.Sprintf("fit: invalid Status %q", s))
 }
@@ -60,7 +66,8 @@ type SubmittedFit struct {
 	hasBRP        bool
 	brpTarget     pose.Point
 	brpReached    bool
-	brpMiss       pose.Vector
+	offTargetMiss pose.Vector // target − placed BRP on SubmittedSaddleOffTarget
+	rear          rearMiss
 	rearLimitedBy []bounds.InputField
 	hasGrip       bool
 	enteredGrip   pose.Point // user-entered HandGrip target in DynamicWorld
@@ -76,7 +83,8 @@ func newSubmittedFit(
 	hasBRP bool,
 	brpTarget pose.Point,
 	brpReached bool,
-	brpMiss pose.Vector,
+	offTargetMiss pose.Vector,
+	rear rearMiss,
 	rearLimitedBy []bounds.InputField,
 	hasGrip bool,
 	enteredGrip pose.Point,
@@ -91,7 +99,7 @@ func newSubmittedFit(
 	if hasBRP && !isFinitePoint(brpTarget) {
 		panic("fit: non-finite BRP target in SubmittedFit")
 	}
-	if hasBRP && !brpReached && (!isFinite(brpMiss.X()) || !isFinite(brpMiss.Y())) {
+	if status == SubmittedSaddleOffTarget && (!isFinite(offTargetMiss.X()) || !isFinite(offTargetMiss.Y())) {
 		panic("fit: non-finite BRP miss in SubmittedFit")
 	}
 	if hasGrip {
@@ -109,7 +117,8 @@ func newSubmittedFit(
 		}
 	}
 
-	var storedBRPMiss pose.Vector
+	var storedOffTarget pose.Vector
+	storedRear := rearMiss{rearStatus: StatusReached}
 	var storedLimits []bounds.InputField
 	switch status {
 	case SubmittedReached:
@@ -120,17 +129,17 @@ func newSubmittedFit(
 		if !hasGrip || gripReached || (hasBRP && !brpReached) || len(rearLimitedBy) != 0 {
 			panic("fit: SubmittedHandsOutOfRange requires unmet grip and reached or unset BRP")
 		}
-	case SubmittedRearLimit:
-		if !hasBRP || brpReached || len(rearLimitedBy) == 0 {
-			panic("fit: SubmittedRearLimit requires active unmet BRP and non-empty rear limits")
+	case SubmittedRearLimit, SubmittedHeightOutOfRange:
+		if !hasBRP || brpReached || len(rearLimitedBy) == 0 || SubmittedStatus(rear.rearStatus) != status {
+			panic(fmt.Sprintf("fit: %s requires active unmet BRP missed the same way and non-empty rear limits", status))
 		}
-		storedBRPMiss = brpMiss
+		storedRear = rear
 		storedLimits = slices.Clone(rearLimitedBy)
 	case SubmittedSaddleOffTarget:
 		if !hasBRP || brpReached || len(rearLimitedBy) != 0 {
 			panic("fit: SubmittedSaddleOffTarget requires active unmet BRP and empty rear limits")
 		}
-		storedBRPMiss = brpMiss
+		storedOffTarget = offTargetMiss
 	default:
 		panic(fmt.Sprintf("fit: invalid SubmittedStatus %q", status))
 	}
@@ -140,7 +149,8 @@ func newSubmittedFit(
 		hasBRP:        hasBRP,
 		brpTarget:     brpTarget,
 		brpReached:    hasBRP && brpReached,
-		brpMiss:       storedBRPMiss,
+		offTargetMiss: storedOffTarget,
+		rear:          storedRear,
 		rearLimitedBy: storedLimits,
 		hasGrip:       hasGrip,
 		enteredGrip:   enteredGrip,
@@ -185,21 +195,38 @@ func (f SubmittedFit) BRPReached() bool {
 	return f.hasBRP && f.brpReached
 }
 
-// BRPMiss returns BRPTarget - placed BRP and true when an active BRP target
-// was missed by the submitted build.
+// BRPMiss returns BRPTarget − placed BRP and true when Status() is
+// SubmittedSaddleOffTarget: the submitted saddle settings place BRP off
+// target, away from any fitted rear stop.
 func (f SubmittedFit) BRPMiss() (pose.Vector, bool) {
 	f.requireValid()
-	if !f.hasBRP || f.brpReached {
+	if f.status != SubmittedSaddleOffTarget {
 		return pose.Vector{}, false
 	}
-	return f.brpMiss, true
+	return f.offTargetMiss, true
+}
+
+// BRPAngleMiss returns the BRP target's chart angle minus the placed BRP's and
+// true when Status() is SubmittedRearLimit, as RearSetup.BRPAngleMiss
+// describes.
+func (f SubmittedFit) BRPAngleMiss() (pose.Deg, bool) {
+	f.requireValid()
+	return f.rear.angleMiss()
+}
+
+// BRPHeightMiss returns the BRP target's height minus the placed BRP's and
+// true when Status() is SubmittedHeightOutOfRange.
+func (f SubmittedFit) BRPHeightMiss() (float64, bool) {
+	f.requireValid()
+	return f.rear.heightMiss()
 }
 
 // RearLimitedBy returns a defensive copy of the rear joint inputs limiting BRP
-// reach when Status() == SubmittedRearLimit, and false otherwise.
+// reach when Status() is SubmittedRearLimit or SubmittedHeightOutOfRange, and
+// false otherwise.
 func (f SubmittedFit) RearLimitedBy() ([]bounds.InputField, bool) {
 	f.requireValid()
-	if f.status != SubmittedRearLimit {
+	if f.status != SubmittedRearLimit && f.status != SubmittedHeightOutOfRange {
 		return nil, false
 	}
 	return slices.Clone(f.rearLimitedBy), true
@@ -263,8 +290,7 @@ func rearMatchesFitted(subSeated *assembly.SeatedFrameset, fitted RearSetup) boo
 // RearSetup produced by FitRear for that BRP target on build's frameset,
 // seatpost, and saddle; when target.BRP is nil, fittedRear must be nil.
 // Panics if build is nil/uninitialized, oval is uninitialized, a HandGrip target
-// has no hand relation, or fittedRear
-// disagrees with build or target.BRP.
+// has no hand relation, or fittedRear disagrees with build or target.BRP.
 func EvaluateSubmitted(
 	build *assembly.Build,
 	target assembly.FitTarget,
@@ -299,38 +325,30 @@ func EvaluateSubmitted(
 
 	// When the submitted build's rear matches fittedRear, classify directly
 	// through fittedRear (and AttachAndEvaluate when HandGrip is active) so
-	// sub-micron rear_limit outcomes stay identical to FitFrontBuilds.
+	// sub-micron rear outcomes stay identical to FitFrontBuilds.
 	if target.BRP != nil && rearMatchesFitted(subSeated, *fittedRear) {
+		brpReached := fittedRear.rearStatus == StatusReached
 		if target.HandGrip != nil {
 			ev, err := fittedRear.AttachAndEvaluate(
 				build.Bounds().StemSpacers.Value,
 				build.Stem(),
 				build.Handlebar(),
-				*target.HandGrip,
+				target.Hands,
 				oval,
 			)
 			if err != nil {
 				return SubmittedFit{}, err
 			}
-			brpReached := len(fittedRear.limitedBy) == 0
-			brpMiss, _ := ev.BRPMiss()
 			gripReached := oval.Contains(ev.GripTarget(), ev.Placement().Handlebar.HandGrip.Origin())
 			return newSubmittedFit(
 				submittedStatusFromBuild(ev.Status()),
-				true, *target.BRP, brpReached, brpMiss, ev.RearLimitedBy(),
+				true, *target.BRP, brpReached, pose.Vector{}, fittedRear.rearMiss, ev.RearLimitedBy(),
 				true, *target.HandGrip, ev.GripTarget(), gripReached, ev.GripR(), ev.GripMiss(),
 			), nil
 		}
-		if len(fittedRear.limitedBy) > 0 {
-			return newSubmittedFit(
-				SubmittedRearLimit,
-				true, *target.BRP, false, fittedRear.brpMiss, fittedRear.limitedBy,
-				false, pose.Point{}, pose.Point{}, false, 0, pose.Vector{},
-			), nil
-		}
 		return newSubmittedFit(
-			SubmittedReached,
-			true, *target.BRP, true, pose.Vector{}, nil,
+			SubmittedStatus(fittedRear.rearStatus),
+			true, *target.BRP, brpReached, pose.Vector{}, fittedRear.rearMiss, fittedRear.limitedBy,
 			false, pose.Point{}, pose.Point{}, false, 0, pose.Vector{},
 		), nil
 	}
@@ -383,13 +401,13 @@ func EvaluateSubmitted(
 	case hasBRP && !brpReached:
 		status = SubmittedSaddleOffTarget
 	case hasGrip:
-		status = submittedStatusFromBuild(classifyStatus(false, gripR))
+		status = submittedStatusFromBuild(classifyStatus(StatusReached, gripR))
 	default:
 		status = SubmittedReached
 	}
 	return newSubmittedFit(
 		status,
-		hasBRP, brpTarget, brpReached, brpMiss, nil,
+		hasBRP, brpTarget, brpReached, brpMiss, rearMiss{rearStatus: StatusReached}, nil,
 		hasGrip, enteredGrip, gripTarget, gripReached, gripR, gripMiss,
 	), nil
 }

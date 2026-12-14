@@ -183,7 +183,7 @@ func fixtureRequest() compare.Request {
 		SpacerStepMm: 5,
 		Handlebar:    persuaderBar(),
 		GripOval:     standardOval(),
-		Target:       assembly.FitTarget{BRP: &brp, HandGrip: &grip},
+		Target:       assembly.FitTarget{BRP: &brp, HandGrip: &grip, Hands: assembly.CoupledToBRP(brp, grip)},
 		TopPerFrame:  0,
 		Top:          0,
 	}
@@ -262,7 +262,7 @@ func TestRankAllThreeStatusesOrderCorrectly(t *testing.T) {
 	req := fixtureRequest()
 	brp := dynPt(-205, 713.1)
 	grip := dynPt(505, 726)
-	req.Target = assembly.FitTarget{BRP: &brp, HandGrip: &grip}
+	req.Target = assembly.FitTarget{BRP: &brp, HandGrip: &grip, Hands: assembly.CoupledToBRP(brp, grip)}
 
 	ranking, err := compare.Rank(req)
 	if err != nil {
@@ -284,9 +284,9 @@ func TestRankAllThreeStatusesOrderCorrectly(t *testing.T) {
 			if row.Build.GripR() <= fit.MaxNormalizedRadius+1e-9 || len(row.Build.RearLimitedBy()) != 0 {
 				t.Errorf("row %d StatusHandsOutOfRange has GripR=%v RearLimitedBy=%v", i, row.Build.GripR(), row.Build.RearLimitedBy())
 			}
-		case fit.StatusRearLimit:
+		case fit.StatusRearLimit, fit.StatusHeightOutOfRange:
 			if len(row.Build.RearLimitedBy()) == 0 {
-				t.Errorf("row %d StatusRearLimit has empty RearLimitedBy", i)
+				t.Errorf("row %d %s has empty RearLimitedBy", i, row.Build.Status())
 			}
 		}
 	}
@@ -348,7 +348,7 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("row %d FitRear: %v", i, err)
 		}
-		want, err := fit.FitFrontBuilds(rear, *req.Target.HandGrip, oval, frontOpts, 1)
+		want, err := fit.FitFrontBuilds(rear, req.Target.Hands, oval, frontOpts, 1)
 		if err != nil {
 			t.Fatalf("row %d FitFrontBuilds: %v", i, err)
 		}

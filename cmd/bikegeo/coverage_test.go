@@ -164,7 +164,9 @@ func TestRunCoverageTargetBRPHeightAndAngle(t *testing.T) {
 	result := runCoverageJSON(t, "")
 	brp := query.StartCoverage().Target.BRP
 	assertNear(t, "BRP height", result.Target.BRPHeightMm, math.Hypot(brp.XMm, brp.YMm), 0.05)
-	assertNear(t, "BRP angle", result.Target.BRPAngleDeg, math.Atan2(brp.YMm, brp.XMm)*180/math.Pi, 0.05)
+	// The chart convention reads the angle like a seat tube angle: up from
+	// horizontal behind BB.
+	assertNear(t, "BRP angle", result.Target.BRPAngleDeg, math.Atan2(brp.YMm, -brp.XMm)*180/math.Pi, 0.05)
 }
 
 func TestRunCoverageBRPLandmarksAreReferences(t *testing.T) {
@@ -644,7 +646,7 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 		{[]string{"scenarios=nominal&scenarios=uncertainty"}, "scenarios"},
 		{[]string{"target.brp.x_mm=bad&target.brp.y_mm=700"}, "target.brp.x_mm"},
 		{[]string{"build.seatpost=%zz"}, "invalid query"},
-		{[]string{"target.brp.x_mm=0&target.brp.y_mm=0"}, "BB to BRP distance"},
+		{[]string{"target.brp.x_mm=0&target.brp.y_mm=0"}, "target.brp.y_mm: the BRP target must be above BB"},
 		{[]string{"target.brp.x_mm=-200&target.brp.y_mm=700&target.grip.x_mm=-200&target.grip.y_mm=700"}, "BRP to HandGrip distance"},
 		{[]string{"target.brp.x_mm=1.7e308&target.brp.y_mm=1.7e308"}, "BB to BRP distance must be finite"},
 		{[]string{"target.brp.x_mm=-1.7e308&target.brp.y_mm=700&target.grip.x_mm=1.7e308&target.grip.y_mm=700"}, "BRP to HandGrip distance must be finite"},

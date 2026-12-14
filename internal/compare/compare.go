@@ -64,7 +64,7 @@ type Request struct {
 	SpacerStepMm     float64
 	Handlebar        parts.Handlebar
 	GripOval         fit.GripOval       // HandGrip acceptance region around the target
-	Target           assembly.FitTarget // requires both BRP and HandGrip
+	Target           assembly.FitTarget // requires both BRP and HandGrip, with Hands
 	TopPerFrame      int                // most rows kept per frame; 0 keeps all
 	Top              int                // most rows kept overall; 0 keeps all
 }
@@ -168,7 +168,7 @@ func rankExpandedRow(req Request, frontOpts fit.FrontOptions, item expandedRow) 
 	if err != nil {
 		return Row{}, item.wrap(err)
 	}
-	ranking, err := fit.FitFrontBuilds(rear, *req.Target.HandGrip, req.GripOval, frontOpts, 1)
+	ranking, err := fit.FitFrontBuilds(rear, req.Target.Hands, req.GripOval, frontOpts, 1)
 	if err != nil {
 		return Row{}, item.wrap(err)
 	}
@@ -287,6 +287,9 @@ func (r Request) validate() error {
 	}
 	if r.Target.HandGrip == nil {
 		return fmt.Errorf("compare needs a HandGrip target")
+	}
+	if r.Target.Hands == nil {
+		return fmt.Errorf("compare needs a hand relation for the HandGrip target")
 	}
 	return validatePruning(r.TopPerFrame, r.Top)
 }

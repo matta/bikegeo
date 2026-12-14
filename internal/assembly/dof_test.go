@@ -2,7 +2,6 @@ package assembly_test
 
 import (
 	"math"
-	"slices"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
@@ -19,7 +18,7 @@ func mustRange(t *testing.T, lo, hi float64) bounds.BoundedRange {
 	return r
 }
 
-func TestSolvePlanar2DoFInteriorEdgeCornerAndUnbounded(t *testing.T) {
+func TestSolvePlanar2DoFInteriorBoundaryAndUnbounded(t *testing.T) {
 	// Orthogonal axes in DynamicWorld: AxisA along -Y (-90°, range [100, 200], Probe 200),
 	// AxisB along +X (0°, range [-15, 15], Probe 0), Origin = (0, 500).
 	// Parameter (valA, valB) maps to (valB, 500 + (200 - valA)).
@@ -39,133 +38,49 @@ func TestSolvePlanar2DoFInteriorEdgeCornerAndUnbounded(t *testing.T) {
 		},
 	}
 
-	// 1. Interior reachable target: (7, 540) => valA = 160, valB = 7, limited = nil.
-	va, vb, limited, ok := assembly.SolvePlanar2DoF(sheet, dynPt(7, 540))
-	if !ok || limited != nil {
-		t.Fatalf("interior: ok=%v limited=%v, want ok=true limited=nil", ok, limited)
+	// Interior target: (7, 540) => valA = 160, valB = 7.
+	va, vb, ok := assembly.SolvePlanar2DoF(sheet, dynPt(7, 540))
+	if !ok {
+		t.Fatal("interior: ok=false, want true")
 	}
 	assertNear(t, "interior valA", va, 160, 1e-12)
 	assertNear(t, "interior valB", vb, 7, 1e-12)
 
-	// 2. Single-axis edge limited: (30, 540) => valA = 160, valB = 15, limited = [RailOffset].
-	va, vb, limited, ok = assembly.SolvePlanar2DoF(sheet, dynPt(30, 540))
-	if !ok || !slices.Equal(limited, []bounds.InputField{bounds.InputSaddleRailOffset}) {
-		t.Fatalf("edge: ok=%v limited=%v, want [RailOffset]", ok, limited)
-	}
-	assertNear(t, "edge valA", va, 160, 1e-12)
-	assertNear(t, "edge valB", vb, 15, 1e-12)
-
-	// 3. Corner limited: (-30, 650) => valA = 100 (min insertion), valB = -15, limited = [Insertion, RailOffset].
-	va, vb, limited, ok = assembly.SolvePlanar2DoF(sheet, dynPt(-30, 650))
-	if !ok || !slices.Equal(limited, []bounds.InputField{bounds.InputSeatpostInsertion, bounds.InputSaddleRailOffset}) {
-		t.Fatalf("corner: ok=%v limited=%v, want [Insertion, RailOffset]", ok, limited)
+	// A corner is in the box: (-15, 600) => valA = 100, valB = -15.
+	va, vb, ok = assembly.SolvePlanar2DoF(sheet, dynPt(-15, 600))
+	if !ok {
+		t.Fatal("corner: ok=false, want true")
 	}
 	assertNear(t, "corner valA", va, 100, 1e-12)
 	assertNear(t, "corner valB", vb, -15, 1e-12)
 
-	// 4. Unbounded upper axis (+Inf): AxisB in [0, +Inf) reaches arbitrarily far along +X.
+	// Past an edge, past a corner, and past a bound by more than round-off:
+	// none is solved.
+	for _, target := range []pose.Point{dynPt(30, 540), dynPt(-30, 650), dynPt(15+1e-6, 540)} {
+		if _, _, ok := assembly.SolvePlanar2DoF(sheet, target); ok {
+			t.Errorf("target (%v, %v) outside the box: ok=true, want false", target.X(), target.Y())
+		}
+	}
+
+	// Unbounded upper axis (+Inf): AxisB in [0, +Inf) reaches arbitrarily far along +X.
 	unbounded := sheet
 	unbounded.AxisB.Range = mustRange(t, 0, math.Inf(1))
-	va, vb, limited, ok = assembly.SolvePlanar2DoF(unbounded, dynPt(250, 550))
-	if !ok || limited != nil {
-		t.Fatalf("unbounded reachable: ok=%v limited=%v", ok, limited)
+	va, vb, ok = assembly.SolvePlanar2DoF(unbounded, dynPt(250, 550))
+	if !ok {
+		t.Fatal("unbounded reachable: ok=false")
 	}
 	assertNear(t, "unbounded valA", va, 150, 1e-12)
 	assertNear(t, "unbounded valB", vb, 250, 1e-12)
-
-	// Unbounded axis still clamps at its finite lower bound (0) when target is negative X.
-	_, vb, limited, ok = assembly.SolvePlanar2DoF(unbounded, dynPt(-10, 550))
-	if !ok || !slices.Equal(limited, []bounds.InputField{bounds.InputSaddleRailOffset}) {
-		t.Fatalf("unbounded lower bound: ok=%v limited=%v", ok, limited)
-	}
-	assertNear(t, "unbounded clamped valB", vb, 0, 1e-12)
-
-	// Unbounded horizontal axis along 180° (where sin(180°) has ~1e-16 round-off)
-	// must break height ties by X rather than dividing by trig round-off when
-	// AxisA clamps above or below its range.
-	unboundedRear := sheet
-	unboundedRear.AxisB.Heading = bounds.WorldHeading(bounds.DynamicWorld, 180)
-	unboundedRear.AxisB.Range = mustRange(t, 0, math.Inf(1))
-	for _, tc := range []struct {
-		name    string
-		target  pose.Point
-		wantA   float64
-		wantB   float64
-		wantLim []bounds.InputField
-	}{
-		{
-			name:    "above max height",
-			target:  dynPt(-10, 650),
-			wantA:   100,
-			wantB:   10,
-			wantLim: []bounds.InputField{bounds.InputSeatpostInsertion},
-		},
-		{
-			name:    "below min height",
-			target:  dynPt(-10, 450),
-			wantA:   200,
-			wantB:   10,
-			wantLim: []bounds.InputField{bounds.InputSeatpostInsertion},
-		},
-		{
-			name:    "below min height and ahead of lower bound",
-			target:  dynPt(10, 450),
-			wantA:   200,
-			wantB:   0,
-			wantLim: []bounds.InputField{bounds.InputSeatpostInsertion, bounds.InputSaddleRailOffset},
-		},
-	} {
-		va, vb, limited, ok = assembly.SolvePlanar2DoF(unboundedRear, tc.target)
-		if !ok || !slices.Equal(limited, tc.wantLim) {
-			t.Fatalf("unbounded 180° (%s): ok=%v limited=%v, want %v", tc.name, ok, limited, tc.wantLim)
-		}
-		assertNear(t, tc.name+" valA", va, tc.wantA, 1e-12)
-		assertNear(t, tc.name+" valB", vb, tc.wantB, 1e-12)
+	if _, _, ok := assembly.SolvePlanar2DoF(unbounded, dynPt(-10, 550)); ok {
+		t.Error("unbounded axis below its finite bound: ok=true, want false")
 	}
 
-	// 5. Parallel axes return ok = false.
+	// Parallel axes return ok = false.
 	parallel := sheet
 	parallel.AxisB.Heading = bounds.WorldHeading(bounds.DynamicWorld, 90)
-	if _, _, _, ok := assembly.SolvePlanar2DoF(parallel, dynPt(0, 550)); ok {
+	if _, _, ok := assembly.SolvePlanar2DoF(parallel, dynPt(0, 550)); ok {
 		t.Error("parallel axes: want ok=false")
 	}
-}
-
-func TestSolvePlanar2DoFHeightFirstClamping(t *testing.T) {
-	// Tilted seat axis (105° = 75° STA, so +1 mm insertion moves down along -75°)
-	// + horizontal rail axis (180°, range [-15, 15]).
-	// Origin at (0, 500), insertion [100, 200] (Probe 200).
-	// At max rearward rail (+15 mm => -15 mm X), matching Y = 550 exactly requires
-	// pulling the post out by 50 / sin(75°) = 51.763809 mm (ins = 148.236191 mm),
-	// placing X at -15 - 50*cot(75°) = -28.397460 mm with zero vertical miss.
-	sheet := assembly.Planar2DoF{
-		Origin: dynPt(0, 500),
-		AxisA: assembly.LinearDoF{
-			Field:   bounds.InputSeatpostInsertion,
-			Heading: bounds.WorldHeading(bounds.DynamicWorld, -75),
-			Range:   mustRange(t, 100, 200),
-			Probe:   200,
-		},
-		AxisB: assembly.LinearDoF{
-			Field:   bounds.InputSaddleRailOffset,
-			Heading: bounds.WorldHeading(bounds.DynamicWorld, 180),
-			Range:   mustRange(t, -15, 15),
-			Probe:   0,
-		},
-	}
-
-	target := dynPt(-38.8, 550.0)
-	ins, rail, limited, ok := assembly.SolvePlanar2DoF(sheet, target)
-	if !ok || !slices.Equal(limited, []bounds.InputField{bounds.InputSaddleRailOffset}) {
-		t.Fatalf("height-first clamp: ok=%v limited=%v", ok, limited)
-	}
-	assertNear(t, "rail clamped at +15", rail, 15.0, 1e-12)
-	placed := sheet.Origin.
-		Add(pose.Along(sheet.AxisA.Heading, ins-200)).
-		Add(pose.Along(sheet.AxisB.Heading, rail))
-	miss := target.Sub(placed)
-	assertNear(t, "height-first |ΔY|", math.Abs(miss.Y()), 0, 1e-12)
-	assertNear(t, "height-first |ΔX|", math.Abs(miss.X()), 38.8-(15+50/math.Tan(75*math.Pi/180)), 1e-9)
 }
 
 func TestProjectSlideJoint(t *testing.T) {
@@ -242,18 +157,18 @@ func TestSolvePlanar2DoFCoordinateSystemPanics(t *testing.T) {
 		},
 	}
 	assertPanics(t, "target in StaticWorld vs DynamicWorld sheet", func() {
-		_, _, _, _ = assembly.SolvePlanar2DoF(sheet, statPt(0, 550))
+		_, _, _ = assembly.SolvePlanar2DoF(sheet, statPt(0, 550))
 	})
 	badAxis := sheet
 	_, otherMint := pose.NewCoordinateSystem("test:other")
 	badAxis.AxisA.Heading = otherMint.Heading(-90)
 	assertPanics(t, "AxisA outside the target world", func() {
-		_, _, _, _ = assembly.SolvePlanar2DoF(badAxis, dynPt(0, 550))
+		_, _, _ = assembly.SolvePlanar2DoF(badAxis, dynPt(0, 550))
 	})
 	badProbe := sheet
 	badProbe.AxisA.Probe = math.NaN()
 	assertPanics(t, "NaN Probe", func() {
-		_, _, _, _ = assembly.SolvePlanar2DoF(badProbe, dynPt(0, 550))
+		_, _, _ = assembly.SolvePlanar2DoF(badProbe, dynPt(0, 550))
 	})
 }
 
@@ -264,40 +179,25 @@ func TestSolvePlanar2DoFRejectsNonFiniteTargets(t *testing.T) {
 		AxisB:  assembly.LinearDoF{Heading: bounds.WorldHeading(bounds.DynamicWorld, 90), Range: mustRange(t, 0, 20)},
 	}
 	for _, target := range []pose.Point{dynPt(math.NaN(), 0), dynPt(0, math.Inf(1)), dynPt(math.Inf(-1), 0)} {
-		if _, _, _, ok := assembly.SolvePlanar2DoF(sheet, target); ok {
+		if _, _, ok := assembly.SolvePlanar2DoF(sheet, target); ok {
 			t.Errorf("accepted non-finite target %v", target)
 		}
 	}
 }
 
-func TestSolvePlanar2DoFReportsBothCornerLimitsWithinTolerance(t *testing.T) {
+func TestSolvePlanar2DoFAcceptsRoundOffPastABound(t *testing.T) {
 	sheet := assembly.Planar2DoF{
 		Origin: dynPt(0, 0),
 		AxisA:  assembly.LinearDoF{Field: bounds.InputSeatpostInsertion, Heading: bounds.WorldHeading(bounds.DynamicWorld, 0), Range: mustRange(t, 0, 20)},
 		AxisB:  assembly.LinearDoF{Field: bounds.InputSaddleRailOffset, Heading: bounds.WorldHeading(bounds.DynamicWorld, 90), Range: mustRange(t, 0, 20)},
 	}
-	// Height-first projection onto the right edge lands within bound tolerance
-	// of the upper corner while the target is 5 mm outside.
-	_, _, limited, ok := assembly.SolvePlanar2DoF(sheet, dynPt(25, 20-5e-10))
-	if !ok || !slices.Equal(limited, []bounds.InputField{sheet.AxisA.Field, sheet.AxisB.Field}) {
-		t.Fatalf("near corner: ok=%v limited=%v", ok, limited)
+	// Half a nanometer past the corner is round-off, so the corner is reached.
+	valA, valB, ok := assembly.SolvePlanar2DoF(sheet, dynPt(20+5e-10, 20+5e-10))
+	if !ok {
+		t.Fatal("round-off past the corner: ok=false, want true")
 	}
-}
-
-func TestSolvePlanar2DoFLongNearlyHorizontalEdge(t *testing.T) {
-	// At half travel the landmark exactly matches the target height. The
-	// near-horizontal edge gains several bound tolerances over its length.
-	sheet := assembly.Planar2DoF{
-		Origin: dynPt(0, 0),
-		AxisA:  assembly.LinearDoF{Heading: bounds.WorldHeading(bounds.DynamicWorld, 90), Range: mustRange(t, 0, 0)},
-		AxisB:  assembly.LinearDoF{Heading: bounds.WorldHeading(bounds.DynamicWorld, 4e-11), Range: mustRange(t, 0, 100000)},
-	}
-	middle := pose.Along(sheet.AxisB.Heading, 50000)
-	target := dynPt(-20, middle.Y())
-	_, travel, _, ok := assembly.SolvePlanar2DoF(sheet, target)
-	if !ok || math.Abs(pose.Along(sheet.AxisB.Heading, travel).Y()-target.Y()) > 1e-9 {
-		t.Fatalf("nearly horizontal edge: travel=%v, want target height at 50000 mm", travel)
-	}
+	assertNear(t, "valA at its bound", valA, 20, 0)
+	assertNear(t, "valB at its bound", valB, 20, 0)
 }
 
 func TestProjectSlideJointRangeExcludingZeroMidpointProbe(t *testing.T) {
@@ -352,18 +252,15 @@ func TestProjectSlideJointRangeExcludingZeroMidpointProbe(t *testing.T) {
 
 	// Interior target whose parameters (125, 52) both lie outside 0.
 	target := landmarkAt(125, 52)
-	gotA, gotB, limited, ok := assembly.SolvePlanar2DoF(sheet, target)
-	if !ok || limited != nil {
-		t.Fatalf("interior SolvePlanar2DoF: ok=%v limited=%v, want ok=true limited=nil", ok, limited)
+	gotA, gotB, ok := assembly.SolvePlanar2DoF(sheet, target)
+	if !ok {
+		t.Fatal("interior SolvePlanar2DoF: ok=false, want true")
 	}
 	assertNear(t, "interior valA", gotA, 125, 1e-9)
 	assertNear(t, "interior valB", gotB, 52, 1e-9)
 
-	// Target past the lower rail bound (20 mm) clamps to valB = 20 while preserving height.
-	outside := landmarkAt(160, 5)
-	_, clampedB, limited, ok := assembly.SolvePlanar2DoF(sheet, outside)
-	if !ok || !slices.Equal(limited, []bounds.InputField{bounds.InputSaddleRailOffset}) {
-		t.Fatalf("outside SolvePlanar2DoF: ok=%v limited=%v, want rail offset limit", ok, limited)
+	// A target past the lower rail bound (20 mm) is not solved.
+	if _, _, ok := assembly.SolvePlanar2DoF(sheet, landmarkAt(160, 5)); ok {
+		t.Error("outside SolvePlanar2DoF: ok=true, want false")
 	}
-	assertNear(t, "clamped valB", clampedB, 20, 1e-9)
 }

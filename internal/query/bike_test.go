@@ -234,6 +234,8 @@ func TestBikeRejectionsNameTheirPath(t *testing.T) {
 		{"basis fork with a cup", "build.fork=basis&build.lower_cup_mm=10", "build.lower_cup_mm", "chart basis fork"},
 		{"basis fork with an A2C", "build.fork=basis&build.fork_a2c_mm=495", "build.fork_a2c_mm", "chart basis fork"},
 		{"half a target", "target.brp.y_mm=", "target.brp.y_mm", "required"},
+		{"BRP target at BB height", "target.brp.y_mm=0", "target.brp.y_mm", "must be above BB"},
+		{"BRP target below BB", "target.brp.y_mm=-5", "target.brp.y_mm", "must be above BB"},
 		{"grip target without hands", "target.hands=", "target.hands", "a grip target needs target.hands"},
 		{"hands without a grip target", "target.grip.x_mm=&target.grip.y_mm=", "target.hands", "needs a grip target"},
 		{"coupled hands without a BRP target", "target.brp.x_mm=&target.brp.y_mm=", "target.brp", "coupled hands need a BRP target"},
@@ -335,16 +337,18 @@ func TestBikeEvaluate(t *testing.T) {
 	if top.Status() != fit.StatusRearLimit {
 		t.Errorf("starting Fenrir L top build status = %v, want %v", top.Status(), fit.StatusRearLimit)
 	}
-	// The HandGrip target moves with the fitted saddle's BRP miss, and the oval
-	// is 20 mm along a 60° heading and 10 mm across it.
+	// The saddle keeps the target's BRP height, the angle miss is the chart
+	// angle difference, the HandGrip target moves with the fitted saddle's BRP
+	// miss, and the oval is 20 mm along a 60° heading and 10 mm across it.
 	saddle, hands := top.Placement().Saddle.BRP.Origin(), top.Placement().Handlebar.HandGrip.Origin()
 	target := mustParseBike(t, "").FitTarget()
-	brpMiss, hasBrpMiss := top.BRPMiss()
-	if !hasBrpMiss {
-		t.Fatal("expected BRP miss on the starting build")
+	targetPolar, saddlePolar := bounds.NewBRPPolar(*target.BRP), bounds.NewBRPPolar(saddle)
+	assertNear(t, "brp height", saddlePolar.HeightMm, targetPolar.HeightMm, 1e-6)
+	angleMiss, hasAngleMiss := top.BRPAngleMiss()
+	if !hasAngleMiss {
+		t.Fatal("expected a BRP angle miss on the starting build")
 	}
-	assertNear(t, "brp miss x", brpMiss.X(), target.BRP.X()-saddle.X(), 1e-9)
-	assertNear(t, "brp miss y", brpMiss.Y(), target.BRP.Y()-saddle.Y(), 1e-9)
+	assertNear(t, "brp angle miss", float64(angleMiss), float64(targetPolar.ChartAngle()-saddlePolar.ChartAngle()), 1e-9)
 	dx := hands.X() - (target.HandGrip.X() + saddle.X() - target.BRP.X())
 	dy := hands.Y() - (target.HandGrip.Y() + saddle.Y() - target.BRP.Y())
 	sin, cos := math.Sincos(60 * math.Pi / 180)
@@ -391,8 +395,8 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Builds.Builds[0].GripR() > fit.MaxNormalizedRadius {
 		t.Errorf("krampus top gripR = %v, want <= %v", r.Builds.Builds[0].GripR(), fit.MaxNormalizedRadius)
 	}
-	if _, hasMiss := r.Builds.Builds[0].BRPMiss(); hasMiss {
-		t.Errorf("krampus reached build BRPMiss() ok = true, want false")
+	if _, hasMiss := r.Builds.Builds[0].BRPAngleMiss(); hasMiss {
+		t.Errorf("krampus reached build BRPAngleMiss() ok = true, want false")
 	}
 
 	singleFork := eval("").Builds.Evaluated

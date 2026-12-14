@@ -92,7 +92,7 @@ func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 	}
 	ranking, err := fit.FitFrontBuilds(
 		fit.FixedRear(seated),
-		bounds.UnsafeDynamicPoint(500, 750),
+		assembly.FixedHands(bounds.UnsafeDynamicPoint(500, 750)),
 		standardOval(),
 		fit.FrontOptions{
 			Stems:        c.setup.Stems[:1],
@@ -131,11 +131,11 @@ func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 
 func (o oracle) saddleReachable(t *testing.T, brp pose.Point) bool {
 	t.Helper()
-	_, limited, err := o.rear.FitToBRP(brp)
+	fitted, err := o.rear.FitToBRP(brp)
 	if err != nil {
 		t.Fatalf("FitToBRP(%v, %v): %v", brp.X(), brp.Y(), err)
 	}
-	return limited == nil
+	return fitted.Outcome == assembly.RearExact
 }
 
 func (o oracle) handReachable(grip pose.Point) bool {
@@ -438,7 +438,7 @@ func TestFramesetReachFitParity(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: FitRear: %v", p.label, err)
 				}
-				ranking, err := fit.FitFrontBuilds(rearSetup, p.grip, oval, front, 1)
+				ranking, err := fit.FitFrontBuilds(rearSetup, assembly.CoupledToBRP(p.brp, p.grip), oval, front, 1)
 				if err != nil {
 					t.Fatalf("%s: FitFrontBuilds: %v", p.label, err)
 				}

@@ -103,8 +103,8 @@ type CoverageAnchor struct {
 // circle about BB at the target's BRP height.
 type CoverageLandmarks struct {
 	// BRPAngleDeltaDeg lists landmarks as angles from the target's BRP angle,
-	// in degrees. Positive moves BRP counter-clockwise, rearward and lower.
-	// Values must be distinct, and are reported in the order given.
+	// in degrees, measured as brp_angle_deg is. Positive is steeper, moving BRP
+	// forward. Values must be distinct, and are reported in the order given.
 	BRPAngleDeltaDeg []pose.Deg `json:"brp_angle_delta_deg"`
 }
 
@@ -168,9 +168,11 @@ type CoverageBuild struct {
 	Handling CoverageHandling `json:"handling"`
 	// BRPReach is how far the saddle can move along the circle about BB at the
 	// target's BRP height. In range, it gives front_delta_deg and
-	// rear_delta_deg, plus the hands_short stretches sampled at each tenth of
-	// a degree and both exact ends; height_miss gives brp_height_miss_mm,
-	// the target minus the nearest reachable height.
+	// rear_delta_deg, angles from the target's BRP angle measured as
+	// brp_angle_deg is, so the front end is the larger, plus the hands_short
+	// stretches sampled at each tenth of a degree and both exact ends;
+	// height_miss gives brp_height_miss_mm, the target minus the nearest
+	// reachable height.
 	BRPReach BRPReach `json:"brp_reach"`
 	// Landmarks holds one entry per requested brp_angle_delta_deg, in query
 	// order. Reachable gives hands_passing in the hand neighborhood;
@@ -251,8 +253,9 @@ type CoverageOverlap struct {
 // CoverageResult is the CLI JSON readout for a coverage request.
 type CoverageResult struct {
 	AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
-	// Target is the nominal BRP height and angle, measured from BB with 0
-	// degrees forward and positive counter-clockwise.
+	// Target is the nominal BRP height and angle. The angle is measured about
+	// BB as a geometry chart measures a seat tube angle, from horizontal on the
+	// forward side, so a larger angle is steeper, further forward.
 	Target CoverageTarget `json:"target"`
 	// FitTotal is the number of fits sampled around the target for every
 	// build.
@@ -266,7 +269,7 @@ type CoverageResult struct {
 	Builds []CoverageBuild `json:"builds"`
 }
 
-// CoverageTarget gives the nominal BRP height from BB and its angle from +X.
+// CoverageTarget gives the nominal BRP height from BB and its chart angle.
 type CoverageTarget struct {
 	BRPHeightMm float64  `json:"brp_height_mm"`
 	BRPAngleDeg pose.Deg `json:"brp_angle_deg"`
@@ -312,10 +315,13 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 	_, anchored := c.Anchor.Get()
 	order := resolveCoverageOrder(c.Order, anchored, &errs)
 	brp, grip := c.Target.points()
-	target := assembly.FitTarget{BRP: &brp, HandGrip: &grip}
-	targets, err := coverageTargets(scenarios, target)
-	if err != nil {
-		return ResolvedCoverage{}, err
+	coupled := HandsCoupled
+	var targets []assembly.FitTarget
+	if target := resolveFitTarget(&brp, &grip, &coupled, &errs); target.BRP != nil {
+		targets, err = coverageTargets(scenarios, target)
+		if err != nil {
+			return ResolvedCoverage{}, err
+		}
 	}
 	// Which forks need a sag follows from the filter and the anchor, so a
 	// rejected one leaves the sags unchecked rather than cascading.
@@ -388,7 +394,8 @@ func coverageSagForks(frames []compare.Frame, filter func(compare.Fork) bool, an
 	return slices.DeleteFunc(SuspensionForks(), func(fork catalog.ForkOption) bool { return !evaluated[fork.ID()] })
 }
 
-// resolve returns the landmarks in the order given, rejecting a repeat.
+// resolve returns the landmarks in the order given, rejecting a repeat, as the
+// counter-clockwise deltas compare takes: a chart angle grows clockwise.
 func (l CoverageLandmarks) resolve(errs *document.Errors) []pose.Deg {
 	deltas := make([]pose.Deg, 0, len(l.BRPAngleDeltaDeg))
 	seen := make(map[pose.Deg]bool, len(l.BRPAngleDeltaDeg))
@@ -397,7 +404,7 @@ func (l CoverageLandmarks) resolve(errs *document.Errors) []pose.Deg {
 			*errs = append(*errs, fieldError(coverageLandmarkPath, FormatFloat(float64(delta)), "repeats %v°", delta))
 		}
 		seen[delta] = true
-		deltas = append(deltas, delta)
+		deltas = append(deltas, -delta)
 	}
 	return deltas
 }
@@ -493,8 +500,8 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 	}
 
 	target := c.Request.Scenarios[0]
-	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
-	brp := CoverageTarget{BRPHeightMm: bb.DistanceTo(*target.BRP), BRPAngleDeg: bb.AngleTo(*target.BRP).Deg()}
+	polar := bounds.NewBRPPolar(*target.BRP)
+	brp := CoverageTarget{BRPHeightMm: polar.HeightMm, BRPAngleDeg: polar.ChartAngle()}
 	// The bike query takes the starting query's stem and spacers: coverage
 	// fixes no cockpit, and /bike ranks cockpit builds whatever they are.
 	start := StartBike().Build

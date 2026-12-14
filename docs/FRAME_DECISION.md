@@ -251,7 +251,7 @@ In the analysis, consider decision-making approaches applicable to multi-variabl
 
 - **Post:** the stock `redshift_shockstop_pro`, as in questions 1–4.
 - **Target:** the 460 mm balanced fit from question 5 — the default measured dynamic BRP (−216.3, 722.4), BRP height 754.1 mm at 106.67° (16.67° behind vertical), and HandGrip (453.8, 743.0).
-- **Ridden landmarks (`landmarks.brp_angle_delta_deg`):** evaluated at the 460 mm BRP height (within 1–2 mm of question 5's rail-slide heights), matching question 5's dynamic headings: 450 mm (−0.75°), 455 mm (−0.38°), 460 mm (0°), 465 mm (+0.37°, midpoint to rearward limit), and 470 mm (+0.74°).
+- **Ridden landmarks (`landmarks.brp_angle_delta_deg`):** evaluated at the 460 mm BRP height (within 1–2 mm of question 5's rail-slide heights), matching question 5's dynamic headings as chart-angle deltas, positive steeper: 450 mm (+0.75°), 455 mm (+0.38°), 460 mm (0°), 465 mm (−0.37°, midpoint to rearward limit), and 470 mm (−0.74°).
 - **Uncertainty frontier (`scenarios=uncertainty`):** all 49 measurement-uncertainty shifts around the 460 mm target across all 1,008 catalog builds.
 - **Anchors:**
   - Handling anchor: Matt's Fenrir (`otso-fenrir-stainless-rear`, size L, `sid_d1_110` at 15% sag) — trail 109.1 mm, BB drop 66.5 mm, rear center 445.1 mm, wheelbase 1156.4 mm.
@@ -267,9 +267,9 @@ In the analysis, consider decision-making approaches applicable to multi-variabl
   - **Value of information:** only run another ride test or ingest another frame if its outcome could change the winner.
 - **Constraint funnel (elimination trace) cuts 17 frames down to 3 serious contenders:**
   - **All catalog builds:** 1,008 builds, 17 frames.
-  - **Reaches 455 mm (−0.38°):** 85 builds, 10 frames (drops Fenrir, Binary Havok and Kinetik, Fairlight Holt 2, Revel El Jefe, Turner Venn Ti).
-  - **Covers both 455 and 460 mm (−0.38° and 0°):** 54 builds, 6 frames (`surly-krampus`, `surly-ecr`, `salsa-fargo`, `seven-expedition-926f`, `seven-expedition-926d`, `seven-custom-rev2`; drops Esker Hayduke, Sklar PBJ, Tumbleweed Sunliner, Salsa Cutthroat).
-  - **Also reaches 465 mm (+0.37°, ~5 mm behind 460):** 27 builds, **3 frames** (`surly-krampus`, `seven-expedition-926f`, `seven-expedition-926d`; drops Salsa Fargo at max 3.5 mm behind, Surly ECR at 4.2 mm, and Seven Custom Rev 2 at max 1.4 mm).
+  - **Reaches 455 mm (+0.38°):** 85 builds, 10 frames (drops Fenrir, Binary Havok and Kinetik, Fairlight Holt 2, Revel El Jefe, Turner Venn Ti).
+  - **Covers both 455 and 460 mm (+0.38° and 0°):** 54 builds, 6 frames (`surly-krampus`, `surly-ecr`, `salsa-fargo`, `seven-expedition-926f`, `seven-expedition-926d`, `seven-custom-rev2`; drops Esker Hayduke, Sklar PBJ, Tumbleweed Sunliner, Salsa Cutthroat).
+  - **Also reaches 465 mm (−0.37°, ~5 mm behind 460):** 27 builds, **3 frames** (`surly-krampus`, `seven-expedition-926f`, `seven-expedition-926d`; drops Salsa Fargo at max 3.5 mm behind, Surly ECR at 4.2 mm, and Seven Custom Rev 2 at max 1.4 mm).
   - **Fork gate on the 455+460 mm survivors:**
     - **SID D1 110 or 120 mm:** 3 builds, **1 frame (`surly-krampus` XL)**.
     - **Any SID D1 (100/110/120 mm):** 19 builds, 3 frames (`surly-krampus` XL, `seven-expedition-926d`, `salsa-fargo` XL).
@@ -299,12 +299,12 @@ Computed by [`cmd/narrowing`](../cmd/narrowing/main.go), which runs `bikegeo cov
 
 - **Re-run:** `go run ./cmd/narrowing` (default `-scenarios=uncertainty`; pass `-scenarios=nominal` for a ~2 s pass when iterating on catalog changes, or `-post=<id>` to try another seatpost).
 - **Underlying `bikegeo coverage` queries:**
-  - **Landmarks, uncertainty frontier, and Fenrir handling deltas:** `build.seatpost=redshift_shockstop_pro&scenarios=uncertainty&anchor.frame=otso-fenrir-stainless-rear&anchor.size=L&anchor.fork=sid_d1_110_sag15&landmarks.brp_angle_delta_deg=-0.75&landmarks.brp_angle_delta_deg=-0.38&landmarks.brp_angle_delta_deg=0&landmarks.brp_angle_delta_deg=0.37&landmarks.brp_angle_delta_deg=0.74&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`
+  - **Landmarks, uncertainty frontier, and Fenrir handling deltas:** `build.seatpost=redshift_shockstop_pro&scenarios=uncertainty&anchor.frame=otso-fenrir-stainless-rear&anchor.size=L&anchor.fork=sid_d1_110_sag15&landmarks.brp_angle_delta_deg=0.75&landmarks.brp_angle_delta_deg=0.38&landmarks.brp_angle_delta_deg=0&landmarks.brp_angle_delta_deg=-0.37&landmarks.brp_angle_delta_deg=-0.74&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`
   - **Fit-set overlap anchored to Krampus XL (`sid_d1_110` at 20% sag):** `build.seatpost=redshift_shockstop_pro&anchor.frame=surly-krampus&anchor.size=XL&anchor.fork=sid_d1_110_sag20&order=anchor_overlap&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`
   - **Fit-set overlap anchored to Seven Custom Rev 2 (`sid_d1_100` at 15% sag):** `build.seatpost=redshift_shockstop_pro&anchor.frame=seven-custom-rev2&anchor.size=Custom&anchor.fork=sid_d1_100_sag15&order=anchor_overlap&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60`
 - **How the output is interpreted:**
   - **Constraint funnel:** a build covers a landmark when that entry in `landmarks` has `status == "reachable"` and `hands_passing > 0`; fork gates filter on `fork.rigid` and `fork_id`.
-  - **Saddle travel behind/ahead of 460 mm:** `brp_reach.rear_delta_deg` and `-brp_reach.front_delta_deg` converted to arc length in mm at `target.brp_height_mm` (754.1 mm).
+  - **Saddle travel behind/ahead of 460 mm:** `-brp_reach.rear_delta_deg` and `brp_reach.front_delta_deg` converted to arc length in mm at `target.brp_height_mm` (754.1 mm).
   - **Uncertainty frontier:** builds with `frontier.status == "on_frontier"`, sorted by worst-case `min_fit_count` against `fit_total` (287,091).
   - **Handling archetypes and overlap:** survivors covering 455 and 460 mm grouped by `handling` and `handling_vs_anchor` (Fenrir anchor); fit-set overlap read from `overlap.shared`, `overlap.anchor_only`, and `overlap.build_only`.
 

@@ -1,5 +1,6 @@
-// Planar 2-DoF affine solver and height-first boundary-clamping rules for rear
-// cockpit fitting.
+// Planar 2-DoF affine solver for rear cockpit fitting: the bounded
+// parallelogram of BRP positions that seatpost insertion and rail offset
+// reach, and the exact solve for a point inside it.
 
 package assembly
 
@@ -12,8 +13,14 @@ import (
 )
 
 const (
-	fitBoundTolMm   = 1e-9
-	fitDirectionTol = 1e-12 // treat vertical trig round-off on a horizontal direction as zero
+	// fitBoundTolMm is how far past a bound a target may sit and still count
+	// as reached exactly.
+	fitBoundTolMm = 1e-9
+	// boundaryTolMm is how close to a bound a point placed on the box's
+	// boundary must be for that input to count as holding it there. Points
+	// from the circle intersection carry more round-off near tangency than a
+	// direct solve.
+	boundaryTolMm = 1e-6
 )
 
 // LinearDoF describes one bounded scalar input whose landmark moves linearly
@@ -62,137 +69,101 @@ type Planar2DoF struct {
 	AxisB  LinearDoF
 }
 
-func (d LinearDoF) toAdjustment() fitAdjustment {
+func (d LinearDoF) paramFromTravel(travel float64) float64 {
+	return d.Range.Clamp(d.Probe + travel)
+}
+
+// SolvePlanar2DoF solves for the parameter values (valA, valB) that place
+// sheet's landmark exactly at target. It returns ok = false when target lies
+// outside the bounded box by more than round-off, when the axes are parallel,
+// or when target is not finite. Coordinate-system mismatches between Origin,
+// target, and axis headings panic deterministically.
+func SolvePlanar2DoF(sheet Planar2DoF, target pose.Point) (valA, valB float64, ok bool) {
+	travelA, travelB, ok := sheet.travelTo(target)
+	if !ok || !sheet.AxisA.contains(travelA) || !sheet.AxisB.contains(travelB) {
+		return 0, 0, false
+	}
+	return sheet.AxisA.paramFromTravel(travelA), sheet.AxisB.paramFromTravel(travelB), true
+}
+
+// travelTo returns the signed travel from each probe that places sheet's
+// landmark at target, ignoring bounds.
+func (sheet Planar2DoF) travelTo(target pose.Point) (travelA, travelB float64, ok bool) {
+	sheet.AxisA.requireValid()
+	sheet.AxisB.requireValid()
+	delta := target.Sub(sheet.Origin)
+	travelA, travelB, ok = pose.DecomposeAlong(delta, sheet.AxisA.Heading, sheet.AxisB.Heading)
+	if !ok || !isFinite(delta.X()) || !isFinite(delta.Y()) {
+		return 0, 0, false
+	}
+	return travelA, travelB, true
+}
+
+// Corners returns the four corners of sheet's bounded box in order around it:
+// (AxisA min, AxisB min), (AxisA max, AxisB min), (AxisA max, AxisB max), and
+// (AxisA min, AxisB max).
+func (sheet Planar2DoF) Corners() [4]pose.Point {
+	corner := func(valA, valB float64) pose.Point {
+		return sheet.Origin.
+			Add(pose.Along(sheet.AxisA.Heading, valA-sheet.AxisA.Probe)).
+			Add(pose.Along(sheet.AxisB.Heading, valB-sheet.AxisB.Probe))
+	}
+	a, b := sheet.AxisA.Range, sheet.AxisB.Range
+	return [4]pose.Point{corner(a.Min(), b.Min()), corner(a.Max(), b.Min()), corner(a.Max(), b.Max()), corner(a.Min(), b.Max())}
+}
+
+// boundaryParams returns the parameter values for point, a point on sheet's
+// box boundary up to round-off, clamped into the box, and the inputs it holds
+// at a bound in (AxisA, AxisB) order. The second result is never empty.
+func (sheet Planar2DoF) boundaryParams(point pose.Point) (valA, valB float64, limited []bounds.InputField, ok bool) {
+	travelA, travelB, ok := sheet.travelTo(point)
+	if !ok {
+		return 0, 0, nil, false
+	}
+	valA, valB = sheet.AxisA.paramFromTravel(travelA), sheet.AxisB.paramFromTravel(travelB)
+	gapA, gapB := boundGap(sheet.AxisA.Range, valA), boundGap(sheet.AxisB.Range, valB)
+	limitA, limitB := gapA <= boundaryTolMm, gapB <= boundaryTolMm
+	if !limitA && !limitB {
+		// The point came from the box's boundary, so the input nearer its
+		// bound is the one holding it there.
+		limitA, limitB = gapA <= gapB, gapA > gapB
+	}
+	// A limited input sits exactly at its bound, so round-off in solving
+	// for the point never reports a setting a hair inside or past the stop.
+	if limitA {
+		valA = nearerBound(sheet.AxisA.Range, valA)
+		limited = append(limited, sheet.AxisA.Field)
+	}
+	if limitB {
+		valB = nearerBound(sheet.AxisB.Range, valB)
+		limited = append(limited, sheet.AxisB.Field)
+	}
+	return valA, valB, limited, true
+}
+
+// nearerBound returns whichever bound of r lies nearer value.
+func nearerBound(r bounds.BoundedRange, value float64) float64 {
+	if math.Abs(value-r.Min()) <= math.Abs(value-r.Max()) {
+		return r.Min()
+	}
+	return r.Max()
+}
+
+func (d LinearDoF) requireValid() {
 	if !d.Range.Valid() {
 		panic(fmt.Sprintf("assembly: LinearDoF %q has invalid BoundedRange", d.Field))
 	}
 	if !isFinite(d.Probe) {
 		panic(fmt.Sprintf("assembly: LinearDoF %q requires finite Probe, got %v", d.Field, d.Probe))
 	}
-	return fitAdjustment{
-		heading: d.Heading,
-		lo:      d.Range.Min() - d.Probe,
-		hi:      d.Range.Max() - d.Probe,
-		field:   d.Field,
-	}
 }
 
-func (d LinearDoF) paramFromTravel(travel float64) float64 {
-	return d.Range.Clamp(d.Probe + travel)
+func (d LinearDoF) contains(travel float64) bool {
+	value := d.Probe + travel
+	return value >= d.Range.Min()-fitBoundTolMm && value <= d.Range.Max()+fitBoundTolMm
 }
 
-// SolvePlanar2DoF solves for parameter values (valA, valB) inside sheet's
-// bounded box so the affine landmark reaches target. When target lies outside
-// the feasible box, it clamps to the boundary point that minimizes vertical
-// miss |ΔY| first, breaking ties by horizontal miss |ΔX|. For a reachable
-// target, limited is nil (including at a bound within round-off); otherwise
-// limited lists the limiting inputs in (AxisA, AxisB) order. Parallel axes and
-// non-finite targets return ok = false. Coordinate-system mismatches between
-// Origin, target, and axis headings panic deterministically.
-func SolvePlanar2DoF(sheet Planar2DoF, target pose.Point) (valA, valB float64, limited []bounds.InputField, ok bool) {
-	delta := target.Sub(sheet.Origin)
-	adjA := sheet.AxisA.toAdjustment()
-	adjB := sheet.AxisB.toAdjustment()
-	travelA, travelB, limited, ok := fitBox(delta, adjA, adjB)
-	if !ok {
-		return 0, 0, nil, false
-	}
-	return sheet.AxisA.paramFromTravel(travelA), sheet.AxisB.paramFromTravel(travelB), limited, true
-}
-
-// fitInterval is a closed range of signed travel values in millimeters.
-type fitInterval struct{ lo, hi float64 }
-
-func (r fitInterval) clamp(value float64) float64 { return min(max(value, r.lo), r.hi) }
-
-func (r fitInterval) contains(value float64) bool {
-	return value >= r.lo-fitBoundTolMm && value <= r.hi+fitBoundTolMm
-}
-
-// heightFirst returns the multiplier in r (in mm) that brings travel*direction
-// closest to target in Y, breaking ties by distance in X. direction is a
-// unit-length direction vector in target's coordinate system.
-func (r fitInterval) heightFirst(target, direction pose.Vector) float64 {
-	// A tiny slope can still change height appreciably over a long slide.
-	// Break the height tie by X only if the whole edge is effectively level.
-	slope := direction.Y()
-	width := r.hi - r.lo
-	if math.Abs(slope) >= fitDirectionTol || (!math.IsInf(width, 0) && math.Abs(slope)*width > fitBoundTolMm) {
-		return r.clamp(target.Y() / slope)
-	}
-	return r.clamp(target.X() / direction.X())
-}
-
-// fitAdjustment is one fitting input in travel coordinates relative to the probe
-// landmark.
-type fitAdjustment struct {
-	heading pose.Heading
-	fitInterval
-	field bounds.InputField
-}
-
-// fitEdge holds one input at a finite bound and lets the other input vary.
-type fitEdge struct {
-	fixed, moving fitAdjustment
-	bound         float64
-}
-
-func (edge fitEdge) clampHeightFirst(delta pose.Vector) float64 {
-	fixedDir := pose.Along(edge.fixed.heading, 1)
-	target := delta.Sub(fixedDir.Scale(edge.bound))
-	movingDir := pose.Along(edge.moving.heading, 1)
-	return edge.moving.heightFirst(target, movingDir)
-}
-
-func boundaryMiss(delta pose.Vector, adjustments [2]fitAdjustment, travel [2]float64) pose.Vector {
-	dirA, dirB := pose.Along(adjustments[0].heading, 1), pose.Along(adjustments[1].heading, 1)
-	return delta.Sub(dirA.Scale(travel[0]).Add(dirB.Scale(travel[1])))
-}
-
-func prefersHeightFirst(miss, best pose.Vector) bool {
-	x, y := math.Abs(miss.X()), math.Abs(miss.Y())
-	bestX, bestY := math.Abs(best.X()), math.Abs(best.Y())
-	if math.Abs(y-bestY) > fitBoundTolMm {
-		return y < bestY
-	}
-	return x < bestX-fitBoundTolMm
-}
-
-// fitBox returns signed travel (in mm) along directions a and b to reach delta.
-func fitBox(delta pose.Vector, a, b fitAdjustment) (da, db float64, limited []bounds.InputField, ok bool) {
-	da, db, ok = pose.DecomposeAlong(delta, a.heading, b.heading)
-	if !ok || !isFinite(delta.X()) || !isFinite(delta.Y()) {
-		return 0, 0, nil, false
-	}
-	if a.contains(da) && b.contains(db) {
-		return a.clamp(da), b.clamp(db), nil, true
-	}
-
-	adjustments := [2]fitAdjustment{a, b}
-	var best [2]float64
-	var bestMiss pose.Vector
-	haveBest := false
-	for fixed, adj := range adjustments {
-		moving := 1 - fixed
-		for _, bound := range [...]float64{adj.lo, adj.hi} {
-			if math.IsInf(bound, 0) {
-				continue
-			}
-			edge := fitEdge{fixed: adj, moving: adjustments[moving], bound: bound}
-			travel := edge.clampHeightFirst(delta)
-			var setting [2]float64
-			setting[fixed], setting[moving] = bound, travel
-			miss := boundaryMiss(delta, adjustments, setting)
-			if !haveBest || prefersHeightFirst(miss, bestMiss) {
-				best, bestMiss, haveBest = setting, miss, true
-			}
-		}
-	}
-
-	for i, adj := range adjustments {
-		if math.Abs(best[i]-adj.lo) <= fitBoundTolMm || math.Abs(best[i]-adj.hi) <= fitBoundTolMm {
-			limited = append(limited, adj.field)
-		}
-	}
-	return best[0], best[1], limited, true
+// boundGap returns how far value lies from the nearer bound of r.
+func boundGap(r bounds.BoundedRange, value float64) float64 {
+	return min(math.Abs(value-r.Min()), math.Abs(value-r.Max()))
 }

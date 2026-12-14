@@ -36,6 +36,11 @@ func TestFenrir2026_11_30(t *testing.T) {
 	session := measurements.Fenrir2026_11_30()
 	assertPoint(t, "BRP", session.Fit.BRP, -216.29, 722.44, 0.005)
 	assertPoint(t, "HandGrip", session.Fit.HandGrip, 453.75, 742.96, 0.005)
+	// The survey BRP sits atan(722.44 / 216.29) ≈ 73.33° up from horizontal
+	// behind BB, read as a geometry chart reads a seat tube angle.
+	if got := bounds.NewBRPPolar(session.Fit.BRP).ChartAngle(); math.Abs(float64(got)-73.33) > 0.01 {
+		t.Errorf("BRP chart angle = %.4f°, want 73.33°", got)
+	}
 
 	grip := session.Handlebar.GripInBar()
 	if grip.CoordinateSystem() != parts.HandlebarLocal {

@@ -205,8 +205,7 @@ type candidateBuildView struct {
 	StatusLabel             string
 	ForkName                string
 	HasBrp                  bool
-	BrpMissXMm              float64
-	BrpMissYMm              float64
+	BrpFitText              string
 	StemLengthMm, SpacersMm float64
 	StemAngleDeg            pose.Deg
 	GripMissMm              float64
@@ -265,6 +264,8 @@ func submittedFitStatusPresentation(s fit.SubmittedStatus) (class, label string)
 		return "hands-out-of-range", "Hands out of range"
 	case fit.SubmittedRearLimit:
 		return "rear-limit", "Rear limit"
+	case fit.SubmittedHeightOutOfRange:
+		return "height-out-of-range", "Height out of range"
 	case fit.SubmittedSaddleOffTarget:
 		return "saddle-off-target", "Saddle off target"
 	}
@@ -281,6 +282,8 @@ func fitStatusPresentation(s fit.Status) (class, label string) {
 		return "hands-out-of-range", "Hands out of range"
 	case fit.StatusRearLimit:
 		return "rear-limit", "Rear limit"
+	case fit.StatusHeightOutOfRange:
+		return "height-out-of-range", "Height out of range"
 	default:
 		panic(fmt.Sprintf("web: invalid fit.Status %q", s))
 	}
@@ -293,13 +296,15 @@ func fitStatusDefinition(s fit.Status, gripIn, gripOut string) string {
 	case fit.StatusHandsOutOfRange:
 		return "Saddle reaches BRP (or BRP target is off), but " + gripOut + "; ordered by closest Oval R, then fewest spacers and shortest stem."
 	case fit.StatusRearLimit:
-		return "A seatpost insertion or saddle rail stop holds the saddle off BRP (moving the coupled HandGrip target with it); ordered by smallest |ΔY| then |ΔX| BRP miss, then closest Oval R."
+		return "The saddle keeps the BRP height, but a seatpost insertion or saddle rail stop holds it off the BRP angle (coupled hands move with it); ordered by smallest BRP angle miss, then closest Oval R."
+	case fit.StatusHeightOutOfRange:
+		return "No seatpost position reaches the BRP height, so the saddle sits at the nearest reachable height (coupled hands move with it); ordered by smallest BRP height miss, then closest Oval R."
 	default:
 		panic(fmt.Sprintf("web: invalid fit.Status %q", s))
 	}
 }
 
-// fitStatusLegend defines the three physical fit statuses in rank order.
+// fitStatusLegend defines the physical fit statuses in rank order.
 func fitStatusLegend(oval fit.GripOval) []fitStatusLegendItem {
 	gripIn := fmt.Sprintf("HandGrip inside the ±%s × ±%s mm oval (R ≤ %.1f)", formatTrimmedFloat(oval.SemiMinorMm()), formatTrimmedFloat(oval.SemiMajorMm()), fit.MaxNormalizedRadius)
 	gripOut := fmt.Sprintf("HandGrip outside the oval (R > %.1f)", fit.MaxNormalizedRadius)

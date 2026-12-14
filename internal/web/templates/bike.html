@@ -1464,7 +1464,7 @@
                   <th scope="col" class="num">Spacers</th>
                   <th scope="col" class="num">HandGrip miss</th>
                   <th scope="col" class="num">Oval R</th>
-                  <th scope="col" class="num">BRP miss</th>
+                  <th scope="col" class="num">BRP fit</th>
                   <th scope="col">Fork</th>
                 </tr>
               </thead>
@@ -1478,7 +1478,7 @@
                   <td class="num" data-build-cell="spacers">{{printf "%.0f mm" .SpacersMm}}</td>
                   <td class="num" data-build-cell="grip-miss">{{printf "(%+.1f, %+.1f) mm · %.1f mm" .GripMissXMm .GripMissYMm .GripMissMm}}</td>
                   <td class="num" data-build-cell="oval-r">{{printf "%.2f" .GripR}}</td>
-                  <td class="num" data-build-cell="brp-miss">{{if .HasBrp}}{{printf "(%+.1f, %+.1f) mm" .BrpMissXMm .BrpMissYMm}}{{else}}—{{end}}</td>
+                  <td class="num" data-build-cell="brp-miss">{{if .HasBrp}}{{.BrpFitText}}{{else}}—{{end}}</td>
                   <td data-build-cell="fork">{{.ForkName}}</td>
                 </tr>
                 {{end}}

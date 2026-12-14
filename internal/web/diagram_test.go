@@ -631,7 +631,7 @@ func TestProjectPlacedNodesIsolatedRailClampAndSaddleAtNonZeroPitch(t *testing.T
 
 func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.T) {
 	// Place a bike at its rearward rail stop, then set Target BRP 5e-7 mm
-	// further rearward (inside (1e-9, 1e-6] mm). The evaluated outcome is
+	// further rearward at the same BRP height (inside (1e-9, 1e-6] mm). The evaluated outcome is
 	// rear_limit, so the SVG Target BRP must render as "fail" (never green
 	// "pass" from a local 1e-6 mm re-derivation) and the page must surface the
 	// submitted-build status badge and Oval R.
@@ -650,12 +650,14 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	stopGrip := stopPlacement.Handlebar.HandGrip.Origin()
 
 	const tinyExceedMm = 5e-7
+	stopPolar := bounds.NewBRPPolar(stopBRP)
+	tinyTarget := bounds.BRPPolar{HeightMm: stopPolar.HeightMm, Heading: stopPolar.Heading.Turn(pose.Deg(tinyExceedMm / stopPolar.HeightMm * 180 / math.Pi))}.Point()
 	reqPath := fmt.Sprintf(
 		"/bike?frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=%.15f&target.brp.y_mm=%.15f&target.grip.x_mm=%s&target.grip.y_mm=%s",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
-		stopBRP.X()-tinyExceedMm,
-		stopBRP.Y(),
+		tinyTarget.X(),
+		tinyTarget.Y(),
 		query.FormatFloat(stopGrip.X()),
 		query.FormatFloat(stopGrip.Y()),
 	)
@@ -682,8 +684,8 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 		"/bike?frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=%.15f&target.brp.y_mm=%.15f&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
-		stopBRP.X()-tinyExceedMm,
-		stopBRP.Y(),
+		tinyTarget.X(),
+		tinyTarget.Y(),
 	)
 	brpOnlyDoc := loadBikeDoc(t, brpOnlyPath)
 	if status, _ := brpOnlyDoc.Find(`[data-submitted-fit-status]`).Attr("data-submitted-fit-status"); status != string(fit.SubmittedRearLimit) {

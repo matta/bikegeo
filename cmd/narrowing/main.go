@@ -67,11 +67,12 @@ func narrow(args []string, out, errOut *cliout.Writer) error {
 	}
 
 	// Landmarks at the 460 mm BRP height, matching question 5's dynamic
-	// headings: 450 (-0.75°), 455 (-0.38°), 460 (0°), 465 (+0.37°), 470 (+0.74°).
+	// headings, as chart-angle deltas (positive is steeper): 450 (+0.75°),
+	// 455 (+0.38°), 460 (0°), 465 (-0.37°), 470 (-0.74°).
 	mainQuery := coverageQuery(*post, nil)
 	mainQuery.Scenarios = document.Some(*scenarios)
 	mainQuery.Anchor = document.Some(query.CoverageAnchor{Frame: "otso-fenrir-stainless-rear", Size: "L", Fork: "sid_d1_110"})
-	mainQuery.Landmarks.BRPAngleDeltaDeg = []pose.Deg{-0.75, -0.38, 0, 0.37, 0.74}
+	mainQuery.Landmarks.BRPAngleDeltaDeg = []pose.Deg{0.75, 0.38, 0, -0.37, -0.74}
 	parsed, result, err := runCoverage(mainQuery)
 	if err != nil {
 		return err

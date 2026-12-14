@@ -101,6 +101,7 @@ const (
 	// brpTargetSectionPath names the BRP target as a whole, for a failure that
 	// is not about one of its coordinates.
 	brpTargetSectionPath  = "target.brp"
+	brpTargetHeightPath   = "target.brp.y_mm"
 	gripOvalMinorPath     = "settings.grip_oval.semi_minor_mm"
 	gripOvalMajorPath     = "settings.grip_oval.semi_major_mm"
 	gripOvalHeadingPath   = "settings.grip_oval.major_axis_heading_deg"
@@ -147,9 +148,13 @@ func handsMode(value string) (mode assembly.HandsMode, ok bool) {
 
 // resolveFitTarget builds the fit target from the entered targets and hands
 // value, reporting a rejected field by its dotted path. brp and grip are nil
-// when unset; hands is nil when target.hands is unset.
+// when unset; hands is nil when target.hands is unset. A BRP target must sit
+// above BB, since the rear is fitted on the circle of its height about BB.
 func resolveFitTarget(brp, grip *pose.Point, hands *string, errs *document.Errors) assembly.FitTarget {
 	before := len(*errs)
+	if brp != nil && !(brp.Y() > 0) {
+		*errs = append(*errs, fieldError(brpTargetHeightPath, FormatFloat(brp.Y()), "the BRP target must be above BB, got %v mm", brp.Y()))
+	}
 	mode := assembly.HandsNone
 	switch {
 	case grip != nil && hands == nil:

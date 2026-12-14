@@ -55,6 +55,16 @@ func brpCoverageRows(t *testing.T, req compare.CoverageRequest) []compare.Covera
 
 func brpCoverageOracle(t *testing.T, req compare.CoverageRequest, row compare.CoverageRow) compare.FramesetReach {
 	t.Helper()
+	reach, err := compare.NewFramesetReach(brpCoverageFrameset(t, req, row), req.Cockpit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reach
+}
+
+// brpCoverageFrameset mates row's frameset as coverage does.
+func brpCoverageFrameset(t *testing.T, req compare.CoverageRequest, row compare.CoverageRow) *assembly.Frameset {
+	t.Helper()
 	frame := req.Frames[0]
 	size := frame.Sizes[slices.IndexFunc(frame.Sizes, func(size compare.Size) bool { return size.Name == row.Size })]
 	fork := frame.Forks[slices.IndexFunc(frame.Forks, func(fork compare.Fork) bool { return fork.ID == row.ForkID })]
@@ -74,11 +84,7 @@ func brpCoverageOracle(t *testing.T, req compare.CoverageRequest, row compare.Co
 	if err != nil {
 		t.Fatal(err)
 	}
-	reach, err := compare.NewFramesetReach(fs, req.Cockpit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return reach
+	return fs
 }
 
 func brpOnCircle(target pose.Point, delta pose.Deg) pose.Point {
@@ -127,6 +133,53 @@ func TestCoverageBRPRangeAgainstSaddleReach(t *testing.T) {
 	}
 	if !withTarget || !withoutTarget {
 		t.Fatal("fixtures must include ranges that contain and exclude the target")
+	}
+}
+
+// TestCoverageBRPRangeMatchesRearFit checks that coverage's reachable angle
+// range is the rear fit's boundary between exact fits and rear limits, and
+// that a rear limit places BRP at the range's nearer end.
+func TestCoverageBRPRangeMatchesRearFit(t *testing.T) {
+	req := brpCoverageRequest(t, brpCoverageFit+"&build.seatpost=setback_25")
+	target := *req.Scenarios[0].BRP
+	for _, row := range brpCoverageRows(t, req) {
+		t.Run(row.Size+"/"+row.ForkID, func(t *testing.T) {
+			span := row.BRPReach
+			if !span.InRange {
+				t.Fatalf("height miss = %v mm, fixture needs a range at this height", span.HeightMissMm)
+			}
+			rear, err := assembly.OpenRearCockpit(brpCoverageFrameset(t, req, row), req.Cockpit.Seatpost, req.Cockpit.Saddle, req.Cockpit.DynamicRailPitch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const margin = 1e-6 // degrees, well above the fit's round-off
+			for _, tc := range []struct {
+				delta, want pose.Deg
+				outcome     assembly.RearOutcome
+			}{
+				{span.FrontDelta - 2, span.FrontDelta, assembly.RearLimit},
+				{span.FrontDelta - margin, span.FrontDelta, assembly.RearLimit},
+				{span.FrontDelta + margin, span.FrontDelta + margin, assembly.RearExact},
+				{(span.FrontDelta + span.RearDelta) / 2, (span.FrontDelta + span.RearDelta) / 2, assembly.RearExact},
+				{span.RearDelta - margin, span.RearDelta - margin, assembly.RearExact},
+				{span.RearDelta + margin, span.RearDelta, assembly.RearLimit},
+				{span.RearDelta + 2, span.RearDelta, assembly.RearLimit},
+			} {
+				brp := brpOnCircle(target, tc.delta)
+				fitted, err := rear.FitToBRP(brp)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if fitted.Outcome != tc.outcome {
+					t.Errorf("at %v° in %v: outcome %v, want %v", tc.delta, span.BRPAngleRange, fitted.Outcome, tc.outcome)
+					continue
+				}
+				placed := fitted.Seated.DynamicSaddle().BRP.Origin()
+				if got := brpOnCircle(target, tc.want); got.DistanceTo(placed) > 1e-6 {
+					t.Errorf("at %v°: placed BRP (%v, %v), want the range point at %v°, (%v, %v)", tc.delta, placed.X(), placed.Y(), tc.want, got.X(), got.Y())
+				}
+			}
+		})
 	}
 }
 
@@ -205,7 +258,7 @@ func TestCoverageBRPHandsShortAgainstHandReach(t *testing.T) {
 		check := func(delta pose.Deg) bool {
 			t.Helper()
 			grip := assembly.CoupledToBRP(*target.BRP, *target.HandGrip).GripTarget(brpOnCircle(*target.BRP, delta))
-			short := slices.ContainsFunc(interval.HandsShort, func(stretch compare.BRPAngleRange) bool {
+			short := slices.ContainsFunc(interval.HandsShort, func(stretch assembly.BRPAngleRange) bool {
 				return stretch.FrontDelta <= delta && delta <= stretch.RearDelta
 			})
 			if reaches := oracle.HandReachable(grip); short == reaches {
