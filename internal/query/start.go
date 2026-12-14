@@ -35,7 +35,7 @@ func StartCoverage() Coverage {
 	compare := StartCompare()
 	return Coverage{
 		Build:    compare.Build,
-		Target:   compare.Target,
+		Target:   compare.Target.Nominal(),
 		Settings: compare.Settings,
 		Limit:    compare.Limit,
 	}

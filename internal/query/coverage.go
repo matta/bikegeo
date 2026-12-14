@@ -38,7 +38,7 @@ type Coverage struct {
 	Build ComparisonBuild `json:"build"`
 	// Target is the nominal BRP and HandGrip targets every build is covered
 	// around.
-	Target ComparisonTarget `json:"target"`
+	Target NominalTarget `json:"target"`
 	// Settings change how every build is fitted. sag_pct names each
 	// suspension fork the filter keeps, plus the anchor's, and no other.
 	Settings Settings `json:"settings"`
@@ -501,8 +501,9 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 	bikeQuery := Bike{
 		Build: BikeSetup{SpacersMm: start.SpacersMm, Stem: start.Stem, Seatpost: c.Post.ID},
 		Target: BikeTarget{
-			BRP:  document.Some(c.Query.Target.BRP),
-			Grip: document.Some(c.Query.Target.Grip),
+			BRP:   document.Some(c.Query.Target.BRP),
+			Grip:  document.Some(c.Query.Target.Grip),
+			Hands: document.Some(HandsCoupled),
 		},
 		Settings: BikeSettings{GripOval: c.Query.Settings.GripOval, ForkOptions: ForkOptionsSelected},
 	}

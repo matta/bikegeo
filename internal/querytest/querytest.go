@@ -55,7 +55,7 @@ func CompareValues(overrides url.Values) url.Values {
 // landmarks.
 func CoverageEntry() query.Coverage {
 	entry := query.StartCompare()
-	return query.Coverage{Build: entry.Build, Target: entry.Target, Settings: entry.Settings}
+	return query.Coverage{Build: entry.Build, Target: entry.Target.Nominal(), Settings: entry.Settings}
 }
 
 // CoverageValues returns the dotted coverage query CoverageEntry encodes, with

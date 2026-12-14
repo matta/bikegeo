@@ -41,7 +41,7 @@ func coverageQuery(post string, sagOverride map[string]float64) query.Coverage {
 	maps.Copy(sags, sagOverride)
 	entry.Settings.SagPct = sags
 	entry.Build.Seatpost = post
-	return query.Coverage{Build: entry.Build, Target: entry.Target, Settings: entry.Settings}
+	return query.Coverage{Build: entry.Build, Target: entry.Target.Nominal(), Settings: entry.Settings}
 }
 
 func main() {

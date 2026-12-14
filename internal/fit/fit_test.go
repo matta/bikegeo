@@ -801,7 +801,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	}
 
 	// Fitted rear + reachable grip -> SubmittedReached.
-	subReached, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP, HandGrip: &exactGrip}, oval, &reachedRear)
+	subReached, err := fit.EvaluateSubmitted(probeBuild, testTarget(t, &reachableBRP, &exactGrip), oval, &reachedRear)
 	if err != nil {
 		t.Fatalf("EvaluateSubmitted reached: %v", err)
 	}
@@ -828,7 +828,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	}
 
 	// Fitted rear + out-of-range grip -> SubmittedHandsOutOfRange.
-	subHands, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP, HandGrip: &farGrip}, oval, &reachedRear)
+	subHands, err := fit.EvaluateSubmitted(probeBuild, testTarget(t, &reachableBRP, &farGrip), oval, &reachedRear)
 	if err != nil {
 		t.Fatalf("EvaluateSubmitted hands_out_of_range: %v", err)
 	}
@@ -842,7 +842,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FitRear limited: %v", err)
 	}
-	unfittedOff, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &unreachableBRP, HandGrip: &exactGrip}, oval, &limitedRear)
+	unfittedOff, err := fit.EvaluateSubmitted(probeBuild, testTarget(t, &unreachableBRP, &exactGrip), oval, &limitedRear)
 	if err != nil {
 		t.Fatalf("EvaluateSubmitted unfitted on rear_limit: %v", err)
 	}
@@ -861,7 +861,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AttachFront stop: %v", err)
 	}
-	subLimited, err := fit.EvaluateSubmitted(stopBuild, assembly.FitTarget{BRP: &unreachableBRP, HandGrip: &exactGrip}, oval, &limitedRear)
+	subLimited, err := fit.EvaluateSubmitted(stopBuild, testTarget(t, &unreachableBRP, &exactGrip), oval, &limitedRear)
 	if err != nil {
 		t.Fatalf("EvaluateSubmitted rear_limit: %v", err)
 	}
@@ -894,7 +894,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	}
 
 	// Grip-only (BRP == nil) evaluates directly without fittedRear.
-	gripOnly, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{HandGrip: &exactGrip}, oval, nil)
+	gripOnly, err := fit.EvaluateSubmitted(probeBuild, testTarget(t, nil, &exactGrip), oval, nil)
 	if err != nil {
 		t.Fatalf("EvaluateSubmitted grip-only: %v", err)
 	}
@@ -908,20 +908,20 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	// Non-finite grip target returns InputFitTargetGrip; nil build, zero-value, and mismatched inputs guard properly.
 	nanGrip := dynPt(math.NaN(), 740)
 	var inputErr *bounds.InputError
-	if _, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{HandGrip: &nanGrip}, oval, nil); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
+	if _, err := fit.EvaluateSubmitted(probeBuild, testTarget(t, nil, &nanGrip), oval, nil); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
 		t.Errorf("EvaluateSubmitted NaN grip err = %v, want InputFitTargetGrip", err)
 	}
 	if _, err := fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{}, oval, nil); err == nil {
 		t.Error("EvaluateSubmitted with no targets succeeded, want error")
 	}
 	assertPanics(t, "EvaluateSubmitted nil build", func() {
-		_, _ = fit.EvaluateSubmitted(nil, assembly.FitTarget{HandGrip: &exactGrip}, oval, nil)
+		_, _ = fit.EvaluateSubmitted(nil, testTarget(t, nil, &exactGrip), oval, nil)
 	})
 	assertPanics(t, "EvaluateSubmitted BRP without fittedRear", func() {
 		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &reachableBRP}, oval, nil)
 	})
 	assertPanics(t, "EvaluateSubmitted fittedRear without BRP", func() {
-		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{HandGrip: &exactGrip}, oval, &reachedRear)
+		_, _ = fit.EvaluateSubmitted(probeBuild, testTarget(t, nil, &exactGrip), oval, &reachedRear)
 	})
 	assertPanics(t, "EvaluateSubmitted mismatched fittedRear BRP", func() {
 		_, _ = fit.EvaluateSubmitted(probeBuild, assembly.FitTarget{BRP: &unreachableBRP}, oval, &reachedRear)
@@ -1002,4 +1002,19 @@ func standardOval() fit.GripOval {
 		panic(err)
 	}
 	return oval
+}
+
+// testTarget builds a fit target with coupled hands when it has a BRP target
+// and fixed hands otherwise.
+func testTarget(t *testing.T, brp, grip *pose.Point) assembly.FitTarget {
+	t.Helper()
+	mode := assembly.HandsFixed
+	if brp != nil {
+		mode = assembly.HandsCoupled
+	}
+	target, err := assembly.NewFitTarget(brp, grip, mode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return target
 }

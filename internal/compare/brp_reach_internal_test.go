@@ -186,10 +186,7 @@ func TestBRPCircleHandsShortInterior(t *testing.T) {
 	check := func(delta pose.Deg) {
 		t.Helper()
 		short := got.HandsShort[0].FrontDelta <= delta && delta <= got.HandsShort[0].RearDelta
-		grip, ok := target.CoupledHandGrip(center.brp(delta, 0))
-		if !ok {
-			t.Fatal("fixture has no coupled target")
-		}
+		grip := assembly.CoupledToBRP(*target.BRP, *target.HandGrip).GripTarget(center.brp(delta, 0))
 		if reaches := reach.HandReachable(grip); short == reaches {
 			t.Errorf("at %v°, hands_short = %t and HandReachable = %t", delta, short, reaches)
 		}

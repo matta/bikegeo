@@ -283,6 +283,7 @@ const krampusCompareTOML = `
 seatpost = "redshift_shockstop_pro"
 
 [target]
+hands = "coupled"
 brp = { x_mm = -216.2, y_mm = 714.0 }
 grip = { x_mm = 472.7, y_mm = 689.1 }
 
@@ -315,6 +316,7 @@ func TestRunCompareReadsFileAndStdin(t *testing.T) {
 		"target.brp.y_mm":                           {"714.0"},
 		"target.grip.x_mm":                          {"472.7"},
 		"target.grip.y_mm":                          {"689.1"},
+		"target.hands":                              {"coupled"},
 		"limit.rows_per_frame":                      {"0"},
 		"settings.grip_oval.semi_minor_mm":          {"10"},
 		"settings.grip_oval.semi_major_mm":          {"20"},
@@ -384,7 +386,7 @@ func TestRunCompareErrors(t *testing.T) {
 		{"semicolon query", []string{"compare", "frame=surly-krampus;size=XL"}, 2, "invalid query"},
 		{"unknown query key", []string{"compare", "bar_option=all"}, 2, "bar_option: unknown key"},
 		{"old target key", []string{"compare", "brp=off"}, 2, "brp: unknown key"},
-		{"cleared BRP", []string{"compare", "target.brp.x_mm=&target.brp.y_mm="}, 2, "target.brp.x_mm: required"},
+		{"cleared BRP", []string{"compare", "target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed"}, 2, "target.brp.x_mm: required"},
 		{"selection key", []string{"compare", "frame=surly-krampus"}, 2, "frame: unknown key"},
 		{"rail pitch", []string{"compare", "rail_pitch=-2"}, 2, "rail_pitch: unknown key"},
 		{"missing file", []string{"compare", "no-such-query.toml"}, 2, "no-such-query.toml"},
@@ -637,7 +639,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("without ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)
 	}
 
-	code, stdout, stderr = runCLI("bike", "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
+	code, stdout, stderr = runCLI("bike", "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	if code != 0 || stderr != "" {
 		t.Fatalf("targets off: exit %d, stderr %q", code, stderr)
 	}
@@ -759,7 +761,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		krampusTop.StemID(),
 		query.FormatFloat(krampusWin.SpacersMm),
 	)
-	fenrirSeedQ, err := url.ParseQuery(fenrirBase + "&" + clampedBRP + "&target.grip.x_mm=&target.grip.y_mm=")
+	fenrirSeedQ, err := url.ParseQuery(fenrirBase + "&" + clampedBRP + "&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	if err != nil {
 		t.Fatalf("ParseQuery(fenrirSeed): %v", err)
 	}
@@ -793,12 +795,12 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	}{
 		{
 			name:        "both targets off",
-			query:       krampusBase + "&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=",
+			query:       krampusBase + "&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
 			wantTopKeys: []string{"all_fork_options", "assumed_inputs", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
 		},
 		{
 			name:             "grip off, saddle unfitted off target",
-			query:            krampusBase + "&" + reachableBRP + "&target.grip.x_mm=&target.grip.y_mm=",
+			query:            krampusBase + "&" + reachableBRP + "&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "status"},
 			wantFitStatus:    "saddle_off_target",
@@ -807,7 +809,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:             "grip off, saddle fitted reached",
-			query:            krampusBase + "&" + krampusFittedRear + "&" + reachableBRP + "&target.grip.x_mm=&target.grip.y_mm=",
+			query:            krampusBase + "&" + krampusFittedRear + "&" + reachableBRP + "&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_target", "status"},
 			wantFitStatus:    "reached",
@@ -816,7 +818,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:             "grip off, unfitted saddle on rear_limit frame",
-			query:            fenrirBase + "&" + clampedBRP + "&target.grip.x_mm=&target.grip.y_mm=",
+			query:            fenrirBase + "&" + clampedBRP + "&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "status"},
 			wantFitStatus:    "saddle_off_target",
@@ -825,7 +827,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:             "grip off, fitted saddle rear_limit",
-			query:            fenrirBase + "&" + fenrirFittedRear + "&" + clampedBRP + "&target.grip.x_mm=&target.grip.y_mm=",
+			query:            fenrirBase + "&" + fenrirFittedRear + "&" + clampedBRP + "&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
 			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "rear_limited_by", "status"},
 			wantFitStatus:    "rear_limit",
@@ -834,7 +836,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:            "brp off, hands reached",
-			query:           krampusBase + "&" + krampusFittedFront + "&target.brp.x_mm=&target.brp.y_mm=&" + reachableHnd,
+			query:           krampusBase + "&" + krampusFittedFront + "&target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed&" + reachableHnd,
 			wantTopKeys:     []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
 			wantFitKeys:     []string{"grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:   "reached",
@@ -843,7 +845,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		},
 		{
 			name:            "brp off, hands_out_of_range",
-			query:           fenrirBase + "&target.brp.x_mm=&target.brp.y_mm=&" + farHnd,
+			query:           fenrirBase + "&target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed&" + farHnd,
 			wantTopKeys:     []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
 			wantFitKeys:     []string{"grip_miss", "grip_r", "grip_target", "status"},
 			wantFitStatus:   "hands_out_of_range",
@@ -1011,7 +1013,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 }
 
 func TestRunBikeManualRailPitchJSON(t *testing.T) {
-	code, stdout, stderr := runCLI("bike", "build.rail_pitch_deg=0&build.rail_offset_mm=4&target.brp.x_mm=&target.brp.y_mm=&settings.fork_options=all")
+	code, stdout, stderr := runCLI("bike", "build.rail_pitch_deg=0&build.rail_offset_mm=4&target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed&settings.fork_options=all")
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
 	}
@@ -1031,7 +1033,7 @@ func TestRunBikeManualRailPitchJSON(t *testing.T) {
 		assertNear(t, "ranked insertion", row.Placement.Settings.PostInsertMm, r.Placement.Settings.PostInsertMm, 1e-9)
 	}
 
-	code, stdout, stderr = runCLI("bike", "build.rail_pitch_deg=0&target.grip.x_mm=&target.grip.y_mm=")
+	code, stdout, stderr = runCLI("bike", "build.rail_pitch_deg=0&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	if code != 0 || stderr != "" {
 		t.Fatalf("no grip target: exit %d, stderr %q; want 0, empty", code, stderr)
 	}

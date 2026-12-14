@@ -278,7 +278,7 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 		// Unknown keys, including every key of the old compare query
 		{"bar_option=all", "bar_option", "unknown key"},
 		{"build.stem=x", "build.stem", "unknown key"},
-		{"target.hands.x_mm=1", "target.hands", "unknown key"},
+		{"target.hands.x_mm=1", "target.hands.x_mm", "both a value and a section"},
 		{"top_per_frame=0", "top_per_frame", "unknown key"},
 		{"top=0", "top", "unknown key"},
 		{"post=setback_0", "post", "unknown key"},
@@ -309,12 +309,14 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 		{"build.seatpost=", "build.seatpost", "required"},
 		{"target.brp.x_mm=", "target.brp.x_mm", "required"},
 		{"target.grip.y_mm=", "target.grip.y_mm", "required"},
+		{"target.hands=", "target.hands", "required"},
 		{"settings.grip_oval.semi_minor_mm=", "settings.grip_oval.semi_minor_mm", "required"},
 		{"settings.grip_oval.major_axis_heading_deg=", "settings.grip_oval.major_axis_heading_deg", "required"},
 		{"settings.sag_pct.sid_d1_100=", "settings.sag_pct.sid_d1_100", `required: suspension fork "sid_d1_100" needs a seated sag`},
 
 		// Values the catalog or the domain rejects
 		{"build.seatpost=nope", "build.seatpost", "unknown seatpost"},
+		{"target.hands=sticky", "target.hands", `want "coupled" or "fixed"`},
 		{"limit.rows_per_frame=-1", "limit.rows_per_frame", "non-negative integer"},
 		{"limit.rows=-1", "limit.rows", "non-negative integer"},
 		{"settings.grip_oval.semi_minor_mm=30", "settings.grip_oval.semi_minor_mm", "must not exceed"},

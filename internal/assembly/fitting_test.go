@@ -366,38 +366,60 @@ func TestApplyFittingRedshiftForwardLimit(t *testing.T) {
 	assertNear(t, "miss.Y", miss.Y(), 2.453759, 1e-6)
 }
 
-func TestCoupledHandGrip(t *testing.T) {
+func TestHandRelations(t *testing.T) {
 	at := func(x, y float64) pose.Point { return dynPt(x, y) }
 	brpTarget, gripTarget := at(-219, 713.1), at(481, 726)
 
-	t.Run("no HandGrip target", func(t *testing.T) {
-		got, ok := assembly.FitTarget{BRP: &brpTarget}.CoupledHandGrip(at(-200, 700))
-		if ok {
-			t.Fatalf("ok = true, point %v; want false", got)
-		}
-	})
-	t.Run("no BRP target leaves HandGrip unchanged", func(t *testing.T) {
-		got, ok := assembly.FitTarget{HandGrip: &gripTarget}.CoupledHandGrip(at(-200, 700))
-		if !ok || got != gripTarget {
-			t.Fatalf("got %v, %v; want %v, true", got, ok, gripTarget)
-		}
-	})
-	t.Run("saddle on target leaves HandGrip unchanged", func(t *testing.T) {
-		got, ok := assembly.FitTarget{BRP: &brpTarget, HandGrip: &gripTarget}.CoupledHandGrip(brpTarget)
-		if !ok {
-			t.Fatal("ok = false")
-		}
+	t.Run("coupled at the target leaves the grip unchanged", func(t *testing.T) {
+		got := assembly.CoupledToBRP(brpTarget, gripTarget).GripTarget(brpTarget)
 		assertNear(t, "x", got.X(), gripTarget.X(), 1e-12)
 		assertNear(t, "y", got.Y(), gripTarget.Y(), 1e-12)
 	})
-	t.Run("displaced saddle carries HandGrip by the same displacement", func(t *testing.T) {
+	t.Run("coupled carries the grip by the saddle displacement", func(t *testing.T) {
 		dx, dy := -53.4, -12.25
-		got, ok := assembly.FitTarget{BRP: &brpTarget, HandGrip: &gripTarget}.CoupledHandGrip(at(brpTarget.X()+dx, brpTarget.Y()+dy))
-		if !ok {
-			t.Fatal("ok = false")
-		}
+		got := assembly.CoupledToBRP(brpTarget, gripTarget).GripTarget(at(brpTarget.X()+dx, brpTarget.Y()+dy))
 		assertNear(t, "x", got.X(), gripTarget.X()+dx, 1e-12)
 		assertNear(t, "y", got.Y(), gripTarget.Y()+dy, 1e-12)
+	})
+	t.Run("fixed ignores the placed saddle", func(t *testing.T) {
+		got := assembly.FixedHands(gripTarget).GripTarget(at(-300, 650))
+		if got != gripTarget {
+			t.Fatalf("got %v, want %v", got, gripTarget)
+		}
+	})
+}
+
+func TestNewFitTarget(t *testing.T) {
+	brp, grip := dynPt(-219, 713.1), dynPt(481, 726)
+	tests := []struct {
+		name string
+		brp  *pose.Point
+		grip *pose.Point
+		mode assembly.HandsMode
+		want error
+	}{
+		{"grip without hands", &brp, &grip, assembly.HandsNone, assembly.ErrGripWithoutHands},
+		{"hands without grip", &brp, nil, assembly.HandsFixed, assembly.ErrHandsWithoutGrip},
+		{"coupled without BRP", nil, &grip, assembly.HandsCoupled, assembly.ErrCoupledWithoutBRP},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := assembly.NewFitTarget(tt.brp, tt.grip, tt.mode); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+	t.Run("BRP only has no hands", func(t *testing.T) {
+		target, err := assembly.NewFitTarget(&brp, nil, assembly.HandsNone)
+		if err != nil || target.Hands != nil || target.HandGrip != nil {
+			t.Fatalf("got %+v, %v", target, err)
+		}
+	})
+	t.Run("fixed grip without BRP", func(t *testing.T) {
+		target, err := assembly.NewFitTarget(nil, &grip, assembly.HandsFixed)
+		if err != nil || target.Hands == nil || target.BRP != nil {
+			t.Fatalf("got %+v, %v", target, err)
+		}
 	})
 }
 

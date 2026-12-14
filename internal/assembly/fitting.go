@@ -1,41 +1,123 @@
-// Fit target coupling between saddle BRP and handlebar HandGrip.
+// Fit targets and the relation that places the HandGrip target when the
+// saddle is held off its BRP target.
 
 package assembly
 
 import (
+	"errors"
+
 	"github.com/matta/bikegeo/internal/pose"
 )
 
 // FitTarget holds the landmark targets for fitting, in ambient world
 // coordinates (BB at origin, +X forward, +Y up, mm). A nil landmark is not
 // fitted, and the inputs that would fit it are kept from the setup.
+//
+// Hands says where the HandGrip target sits once the saddle is placed.
+// NewFitTarget builds a FitTarget whose Hands is non-nil exactly when HandGrip
+// is set. A FitTarget written as a literal carries no relation, which suits
+// only code that never places the hands.
 type FitTarget struct {
 	BRP      *pose.Point // saddle BRP target in DynamicWorld
 	HandGrip *pose.Point // handlebar HandGrip target in DynamicWorld
+	Hands    HandRelation
 }
 
-// CoupledHandGrip returns the HandGrip target the cockpit should be fit to
-// when the saddle sits at placedBrp, and false when t has no HandGrip.
-//
-// The rider's hands are positioned relative to where they sit, not relative
-// to the bottom bracket. When a hardware limit (a seat-tube insertion stop or
-// a rail-slide limit) holds the saddle off its BRP target, the HandGrip
-// target therefore moves with the saddle by the same displacement:
-//
-//	brpToHbOffset   = HandGrip target − BRP target
-//	coupledHbTarget = placedBrp + brpToHbOffset
-//
-// placedBrp and the result are in DynamicWorld (BB at the origin, +X forward,
-// +Y up, mm). When the saddle reaches its target exactly the result equals
-// *t.HandGrip. When t has no BRP target (a BRP-off fit) there is nothing to
-// couple to, and the result is *t.HandGrip unchanged.
-func (t FitTarget) CoupledHandGrip(placedBrp pose.Point) (pose.Point, bool) {
-	if t.HandGrip == nil {
-		return pose.Point{}, false
+// HandsMode names how the HandGrip target relates to the saddle.
+type HandsMode int
+
+const (
+	// HandsNone is the mode of a target with no HandGrip target.
+	HandsNone HandsMode = iota
+	// HandsCoupled moves the HandGrip target with the placed saddle.
+	HandsCoupled
+	// HandsFixed keeps the HandGrip target where it was entered.
+	HandsFixed
+)
+
+// Reasons NewFitTarget rejects a combination of targets and hand mode.
+var (
+	// ErrGripWithoutHands means a HandGrip target came without a hand mode.
+	ErrGripWithoutHands = errors.New("a grip target needs a hands mode")
+	// ErrHandsWithoutGrip means a hand mode came without a HandGrip target.
+	ErrHandsWithoutGrip = errors.New("a hands mode needs a grip target")
+	// ErrCoupledWithoutBRP means coupled hands came without a BRP target to
+	// couple to.
+	ErrCoupledWithoutBRP = errors.New("coupled hands need a BRP target")
+)
+
+// NewFitTarget returns the FitTarget for the given targets, copying them, with
+// the hand relation mode selects. It rejects a mode that does not match the
+// targets: a grip target needs HandsCoupled or HandsFixed, those modes need a
+// grip target, and HandsCoupled also needs a BRP target.
+func NewFitTarget(brp, grip *pose.Point, mode HandsMode) (FitTarget, error) {
+	var t FitTarget
+	if brp != nil {
+		p := *brp
+		t.BRP = &p
 	}
-	if t.BRP == nil {
-		return *t.HandGrip, true
+	switch {
+	case grip == nil && mode != HandsNone:
+		return FitTarget{}, ErrHandsWithoutGrip
+	case grip == nil:
+		return t, nil
+	case mode == HandsNone:
+		return FitTarget{}, ErrGripWithoutHands
 	}
-	brpToHbOffset := t.HandGrip.Sub(*t.BRP)
-	return placedBrp.Add(brpToHbOffset), true
+	g := *grip
+	t.HandGrip = &g
+	switch mode {
+	case HandsCoupled:
+		if brp == nil {
+			return FitTarget{}, ErrCoupledWithoutBRP
+		}
+		t.Hands = CoupledToBRP(*brp, g)
+	case HandsFixed:
+		t.Hands = FixedHands(g)
+	case HandsNone:
+		// Unreachable: a grip target with HandsNone returned above.
+		return FitTarget{}, ErrGripWithoutHands
+	}
+	return t, nil
 }
+
+// HandRelation gives the HandGrip target the cockpit should be fit to once the
+// saddle is placed. Build one with CoupledToBRP or FixedHands.
+type HandRelation interface {
+	// GripTarget returns the HandGrip target for a saddle whose BRP sits at
+	// placedBRP, in DynamicWorld.
+	GripTarget(placedBRP pose.Point) pose.Point
+	sealed()
+}
+
+type coupledToBRP struct{ brpToGrip pose.Vector }
+
+// CoupledToBRP returns the relation in which the rider's hands are positioned
+// relative to where they sit, not relative to the bottom bracket. When a
+// hardware limit (a seat-tube insertion stop or a rail-slide limit) holds the
+// saddle off its BRP target, the HandGrip target moves with the saddle by the
+// same displacement:
+//
+//	brpToGrip = grip − brp
+//	GripTarget(placedBRP) = placedBRP + brpToGrip
+//
+// When the saddle reaches its target exactly the result equals grip.
+func CoupledToBRP(brp, grip pose.Point) HandRelation {
+	return coupledToBRP{brpToGrip: grip.Sub(brp)}
+}
+
+func (c coupledToBRP) GripTarget(placedBRP pose.Point) pose.Point {
+	return placedBRP.Add(c.brpToGrip)
+}
+
+func (coupledToBRP) sealed() {}
+
+type fixedHands struct{ grip pose.Point }
+
+// FixedHands returns the relation in which the HandGrip target stays where it
+// was entered however the saddle is placed.
+func FixedHands(grip pose.Point) HandRelation { return fixedHands{grip: grip} }
+
+func (f fixedHands) GripTarget(pose.Point) pose.Point { return f.grip }
+
+func (fixedHands) sealed() {}

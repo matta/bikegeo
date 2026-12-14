@@ -87,6 +87,11 @@ type BikeTarget struct {
 	BRP document.Optional[TargetPoint] `json:"brp"`
 	// Grip is the HandGrip target. Unset, no cockpit builds are ranked.
 	Grip document.Optional[TargetPoint] `json:"grip"`
+	// Hands is "coupled" to move the HandGrip target with the placed saddle
+	// by the same displacement, or "fixed" to keep it where entered. It is
+	// required with a grip target, which coupled hands also need a BRP target
+	// for, and must be unset without one.
+	Hands document.Optional[string] `json:"hands"`
 }
 
 // BikeSettings change how the build is evaluated. Every one is required.
@@ -158,6 +163,7 @@ type ResolvedBike struct {
 	Stem       fit.StemOption
 	BrpTarget  *pose.Point
 	GripTarget *pose.Point
+	fitTarget  assembly.FitTarget
 	GripOval   fit.GripOval
 	// ForkSagPct is the seated sag of each fork SagForks names, by fork ID.
 	ForkSagPct     map[string]float64
@@ -303,6 +309,11 @@ func (b Bike) Resolve() (ResolvedBike, error) {
 		pt := bounds.UnsafeDynamicPoint(grip.XMm, grip.YMm)
 		r.GripTarget = &pt
 	}
+	var hands *string
+	if h, set := b.Target.Hands.Get(); set {
+		hands = &h
+	}
+	r.fitTarget = resolveFitTarget(r.BrpTarget, r.GripTarget, hands, &errs)
 
 	if frameOK && forkOK {
 		r.resolveForkFit(&errs)
@@ -599,19 +610,9 @@ func (b ResolvedBike) Assemble() (*assembly.Build, error) {
 	return seated.AttachFront(b.Params.SpacersMm, b.Stem.Part, b.Bar.Part)
 }
 
-// FitTarget returns copies of the bike's BRP and HandGrip targets.
-func (b ResolvedBike) FitTarget() assembly.FitTarget {
-	var t assembly.FitTarget
-	if b.BrpTarget != nil {
-		p := *b.BrpTarget
-		t.BRP = &p
-	}
-	if b.GripTarget != nil {
-		p := *b.GripTarget
-		t.HandGrip = &p
-	}
-	return t
-}
+// FitTarget returns the bike's BRP and HandGrip targets with their hand
+// relation.
+func (b ResolvedBike) FitTarget() assembly.FitTarget { return b.fitTarget }
 
 // ForkOptions enumerates the frame's physical fork configurations offered to
 // build fitting, listed forks first, each once at its seated sag with its own

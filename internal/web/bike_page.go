@@ -120,10 +120,16 @@ func handleBikeWorkbench(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// A field the decoder rejected is resolved at its zero value, so its
-		// resolution error repeats the rejection.
+		// resolution error repeats the rejection. A rejected coordinate leaves
+		// its target unset, so the hands error that follows from the missing
+		// target repeats it too.
 		rejected := errs.Paths()
+		targetRejected := slices.ContainsFunc(slices.Collect(maps.Keys(rejected)), func(path string) bool {
+			return strings.HasPrefix(path, "target.brp.") || strings.HasPrefix(path, "target.grip.")
+		})
 		for _, fieldErr := range resolveErrs {
-			if !rejected[fieldErr.Path] {
+			followsFromTarget := targetRejected && (fieldErr.Path == "target.hands" || fieldErr.Path == "target.brp")
+			if !rejected[fieldErr.Path] && !followsFromTarget {
 				errs = append(errs, fieldErr)
 			}
 		}
@@ -360,6 +366,20 @@ func buildForkOptionModes(c selectedChoice, allLabel string) []selectOption {
 	)
 }
 
+// buildHandsModes lists the target.hands options. With noneAllowed, a leading
+// blank option leaves the hands unset, which a bike without a grip target
+// needs.
+func buildHandsModes(c selectedChoice, noneAllowed bool) []selectOption {
+	opts := c.leadingOption()
+	if noneAllowed {
+		opts = append(opts, selectOption{Value: "", Label: "None (no grip target)", Selected: !c.Rejected && c.Value == ""})
+	}
+	return append(opts,
+		selectOption{Value: query.HandsCoupled, Label: "Coupled to saddle", Selected: c.Value == query.HandsCoupled},
+		selectOption{Value: query.HandsFixed, Label: "Fixed", Selected: c.Value == query.HandsFixed},
+	)
+}
+
 // controlsView fills the parts of bikeView the controls form needs: the
 // selects, bounds, notes, links, and form values. It is shared by the build
 // page and the error pages. resolved holds the parts that resolved; rejected
@@ -409,6 +429,7 @@ func controlsView(q url.Values, page BikePage, resolved query.ResolvedBike, reje
 		PostSelectOptions: buildPostSelectOptions(choice(entered, "build.seatpost", rejected)),
 		StemOptions:       buildStemOptions(choice(entered, "build.stem", rejected)),
 		ForkOptionModes:   buildForkOptionModes(choice(entered, "settings.fork_options", rejected), "All fork setups"),
+		HandsModes:        buildHandsModes(choice(entered, "target.hands", rejected), true),
 		Invalid:           paths,
 		CupLabel:          "Lower Cup (mm)",
 	}
@@ -417,9 +438,10 @@ func controlsView(q url.Values, page BikePage, resolved query.ResolvedBike, reje
 	basis.Del("build.fork_a2c_mm")
 	basis.Del("build.lower_cup_mm")
 	v.BasisForkURL = bikeURL(basis)
-	if entered.Has("target.brp.x_mm") || entered.Has("target.brp.y_mm") || entered.Has("target.grip.x_mm") || entered.Has("target.grip.y_mm") {
+	targetKeys := []string{"target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm", "target.hands"}
+	if slices.ContainsFunc(targetKeys, entered.Has) {
 		cleared := maps.Clone(entered)
-		for _, key := range []string{"target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm"} {
+		for _, key := range targetKeys {
 			cleared.Del(key)
 		}
 		v.ClearTargetsURL = bikeURL(cleared)
@@ -584,7 +606,7 @@ func buildFittingView(page BikePage, parsed query.ResolvedBike, res query.BikeRe
 			// (or the entered target unchanged when BRP fitting is off).
 			fittedTarget := entered
 			if res.SaddleFit != nil {
-				fittedTarget, _ = parsed.FitTarget().CoupledHandGrip(res.SaddleFit.Placement().Saddle.BRP.Origin())
+				fittedTarget = parsed.FitTarget().Hands.GripTarget(res.SaddleFit.Placement().Saddle.BRP.Origin())
 			}
 			fv.Cockpit = &cockpitFittingView{
 				TargetX: cleanZero(entered.X(), 0.05), TargetY: cleanZero(entered.Y(), 0.05),

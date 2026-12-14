@@ -77,16 +77,17 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 	}
 	sags := resolveSagPct(c.Settings.SagPct, SuspensionForks(), &errs)
 	topPerFrame, top := c.Limit.resolve(1, 0, &errs)
+	brp, grip := c.Target.points()
+	target := resolveFitTarget(&brp, &grip, &c.Target.Hands, &errs)
 	if err := errs.Err(); err != nil {
 		return ResolvedCompare{}, err
 	}
 
-	brp, grip := c.Target.points()
 	request, bar := defaultCompareHardware(post)
 	request.ForkSagPct = sags
 	request.GripOval = oval
 	request.Frames = CatalogFrames()
-	request.Target = assembly.FitTarget{BRP: &brp, HandGrip: &grip}
+	request.Target = target
 	request.TopPerFrame = topPerFrame
 	request.Top = top
 	return ResolvedCompare{
@@ -176,7 +177,7 @@ func (c ResolvedCompare) BikeForRow(row compare.Row) (Bike, error) {
 			Stem:     row.Build.StemID(),
 			Seatpost: c.Post.ID,
 		},
-		Target: BikeTarget{BRP: document.Some(c.Query.Target.BRP), Grip: document.Some(c.Query.Target.Grip)},
+		Target: BikeTarget{BRP: document.Some(c.Query.Target.BRP), Grip: document.Some(c.Query.Target.Grip), Hands: document.Some(c.Query.Target.Hands)},
 		Settings: BikeSettings{
 			GripOval:    c.Query.Settings.GripOval,
 			SagPct:      sags,

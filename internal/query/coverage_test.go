@@ -399,6 +399,7 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 		{"limit.rows_per_frame=-1", "limit.rows_per_frame"},
 		{"limit.rows=many", "limit.rows"},
 		{"target.brp.x_mm=bad", "target.brp.x_mm"},
+		{"target.hands=coupled", "target.hands"},
 		{"settings.grip_oval.semi_minor_mm=bad", "settings.grip_oval.semi_minor_mm"},
 		{"frame=otso-fenrir-stainless", "frame"},
 		{"brp_x=-219", "brp_x"},

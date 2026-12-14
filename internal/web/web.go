@@ -114,6 +114,7 @@ type bikeView struct {
 	PostSelectOptions    []selectOption
 	StemOptions          []selectOption
 	ForkOptionModes      []selectOption
+	HandsModes           []selectOption
 	PostSetbackMm        float64
 	PostClampLengthMm    float64
 	CupLabel             string

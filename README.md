@@ -51,6 +51,9 @@ seatpost = "redshift_shockstop_pro"
 # rail_offset_mm = 0
 # rail_pitch_deg = 0
 
+[target]
+hands = "coupled"
+
 [target.brp]
 x_mm = -216.3
 y_mm = 722.4

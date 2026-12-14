@@ -27,6 +27,7 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 		"target.brp.x_mm":  {"-216.2"},
 		"target.brp.y_mm":  {"714.0"},
 		"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
+		"target.hands": {""},
 	}))
 	if err != nil {
 		t.Fatalf("resolveTestBike reached: %v", err)
@@ -57,6 +58,7 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 		"target.brp.x_mm":  {"-260"},
 		"target.brp.y_mm":  {"714"},
 		"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
+		"target.hands": {""},
 	}))
 	if err != nil {
 		t.Fatalf("resolveTestBike rear_limit: %v", err)
@@ -140,6 +142,7 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 		"build.fork":      {"fox34_120-534x44"},
 		"build.seatpost":  {"setback_15"},
 		"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
+		"target.hands":     {"fixed"},
 		"target.grip.x_mm": {"472.7"},
 		"target.grip.y_mm": {"689.1"},
 	}))
@@ -308,6 +311,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 			"build.seatpost":  {"setback_15"},
 			"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
 			"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
+			"target.hands": {""},
 		}))
 		if err != nil {
 			t.Fatalf("resolveTestBike: %v", err)
@@ -334,6 +338,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 			"build.seatpost":  {"setback_15"},
 			"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
 			"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
+			"target.hands": {""},
 		}))
 		if err != nil {
 			t.Fatalf("resolveTestBike seed: %v", err)
@@ -349,6 +354,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 			"build.fork":      {"fox34_120-534x44"},
 			"build.seatpost":  {"setback_15"},
 			"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
+			"target.hands":     {"fixed"},
 			"target.grip.x_mm": {FormatFloat(grip.X())},
 			"target.grip.y_mm": {FormatFloat(grip.Y())},
 		}))
@@ -578,6 +584,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				"frame": {"surly-krampus"}, "size": {"XL"}, "build.fork": {"fox34_120-534x44"},
 				"settings.sag_pct.fox34_120-534x44": {"20"}, "build.seatpost": {"redshift_shockstop_pro"},
 				"target.brp.x_mm": {""}, "target.brp.y_mm": {""}, "target.grip.x_mm": {"472.7"}, "target.grip.y_mm": {"689.1"},
+				"target.hands": {"fixed"},
 			},
 			wantStatus:     fit.StatusReached,
 			wantBRPTarget:  false,
@@ -732,6 +739,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 		"target.brp.x_mm":      {"-216.2"},
 		"target.brp.y_mm":      {"714.0"},
 		"target.grip.x_mm":     {""}, "target.grip.y_mm": {""},
+		"target.hands": {""},
 	}))
 	if err != nil {
 		t.Fatalf("resolveTestBike parallel rail_pitch: %v", err)
@@ -769,6 +777,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 		"build.seatpost":  {"redshift_shockstop_pro"},
 		"target.brp.x_mm": {""}, "target.brp.y_mm": {""},
 		"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
+		"target.hands": {""},
 	}))
 	if err != nil {
 		t.Fatalf("resolveTestBike seed: %v", err)
@@ -786,6 +795,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 		"build.rail_offset_mm": {FormatFloat(railBounds.Min())},
 		"target.brp.x_mm":      {""}, "target.brp.y_mm": {""},
 		"target.grip.x_mm": {""}, "target.grip.y_mm": {""},
+		"target.hands": {""},
 	}))
 	if err != nil {
 		t.Fatalf("resolveTestBike atStop: %v", err)

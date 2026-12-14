@@ -156,7 +156,7 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 }
 
 func TestDiagramPartialAndClearedTargets(t *testing.T) {
-	onlyGrip := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=")
+	onlyGrip := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed")
 	if onlyGrip.Find(".fit-targets").Length() != 1 {
 		t.Fatalf("target.brp.x_mm=&target.brp.y_mm= should still render .fit-targets for grip")
 	}
@@ -170,7 +170,7 @@ func TestDiagramPartialAndClearedTargets(t *testing.T) {
 		t.Errorf("target.brp.x_mm=&target.brp.y_mm= should keep .diagram-legend")
 	}
 
-	onlyBrp := loadBikeDoc(t, "/bike?target.grip.x_mm=&target.grip.y_mm=")
+	onlyBrp := loadBikeDoc(t, "/bike?target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	if onlyBrp.Find(`[data-target="brp"]`).Length() != 1 {
 		t.Errorf("target.grip.x_mm=&target.grip.y_mm= must keep [data-target='brp']")
 	}
@@ -178,7 +178,7 @@ func TestDiagramPartialAndClearedTargets(t *testing.T) {
 		t.Errorf("target.grip.x_mm=&target.grip.y_mm= must omit [data-target='grip']")
 	}
 
-	none := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
+	none := loadBikeDoc(t, "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	if none.Find(".fit-targets").Length() != 0 {
 		t.Errorf("a query with no targets must omit .fit-targets")
 	}
@@ -412,7 +412,7 @@ func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 		base string
 	}{
 		{"default", "/bike"},
-		{"cleared_targets", "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm="},
+		{"cleared_targets", "/bike?target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands="},
 		{"fitted_coincident", fittedURL},
 		{"spacers_zero", "/bike?build.spacers_mm=0"},
 		{"rail_offset_zero", "/bike?build.rail_offset_mm=0"},
@@ -635,13 +635,13 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	// rear_limit, so the SVG Target BRP must render as "fail" (never green
 	// "pass" from a local 1e-6 mm re-derivation) and the page must surface the
 	// submitted-build status badge and Oval R.
-	seed := mustBike(t, "frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
+	seed := mustBike(t, "frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	insBounds, railBounds, err := seed.RearBounds()
 	if err != nil {
 		t.Fatalf("RearBounds: %v", err)
 	}
 	atStopPath := fmt.Sprintf(
-		"frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=",
+		"frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
 	)
@@ -679,7 +679,7 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 
 	// BRP-only mode omits Oval R while still surfacing the submitted-build status badge.
 	brpOnlyPath := fmt.Sprintf(
-		"/bike?frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=%.15f&target.brp.y_mm=%.15f&target.grip.x_mm=&target.grip.y_mm=",
+		"/bike?frame=otso-fenrir-stainless&size=L&build.fork=sid_d1_110&build.seatpost=redshift_shockstop_pro&build.post_insert_mm=%s&build.rail_offset_mm=%s&target.brp.x_mm=%.15f&target.brp.y_mm=%.15f&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
 		stopBRP.X()-tinyExceedMm,

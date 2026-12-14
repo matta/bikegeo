@@ -11,6 +11,9 @@ spacers_mm = 20
 stem = "generic-60--6"
 seatpost = "redshift_shockstop_pro"
 
+[target]
+hands = "coupled"
+
 [target.brp]
 x_mm = -216.3
 y_mm = 722.4

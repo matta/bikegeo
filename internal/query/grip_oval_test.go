@@ -16,7 +16,7 @@ func TestBikeGripOvalIsRequiredWithoutAGripTarget(t *testing.T) {
 		"settings.grip_oval.semi_major_mm",
 		"settings.grip_oval.major_axis_heading_deg",
 	} {
-		errs := bikeErrors(t, path+"=&target.grip.x_mm=&target.grip.y_mm=")
+		errs := bikeErrors(t, path+"=&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 		if !errs.Paths()[path] {
 			t.Errorf("errors = %v, want one for %s", errs, path)
 		}

@@ -774,6 +774,12 @@
                 <input id="ctrl-grip-y" name="{{.Form.GripY.Name}}" type="number" step="any" value="{{.Form.GripY.Value}}" required aria-describedby="{{if .Form.GripY.Invalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.GripY.Invalid}} aria-invalid="true"{{end}}>
               </div>
               <div class="field">
+                <label for="ctrl-hands">Hands</label>
+                <select id="ctrl-hands" name="target.hands" required{{if .Form.Hands.Rejected}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  {{range .Form.HandsModes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+                </select>
+              </div>
+              <div class="field">
                 <label for="ctrl-grip-oval-minor">Grip Oval Semi-Minor (mm)</label>
                 <input id="ctrl-grip-oval-minor" name="{{.Form.GripOvalMinor.Name}}" type="number" step="any" value="{{.Form.GripOvalMinor.Value}}" required{{if .Form.GripOvalMinor.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>

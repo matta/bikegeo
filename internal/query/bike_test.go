@@ -234,6 +234,10 @@ func TestBikeRejectionsNameTheirPath(t *testing.T) {
 		{"basis fork with a cup", "build.fork=basis&build.lower_cup_mm=10", "build.lower_cup_mm", "chart basis fork"},
 		{"basis fork with an A2C", "build.fork=basis&build.fork_a2c_mm=495", "build.fork_a2c_mm", "chart basis fork"},
 		{"half a target", "target.brp.y_mm=", "target.brp.y_mm", "required"},
+		{"grip target without hands", "target.hands=", "target.hands", "a grip target needs target.hands"},
+		{"hands without a grip target", "target.grip.x_mm=&target.grip.y_mm=", "target.hands", "needs a grip target"},
+		{"coupled hands without a BRP target", "target.brp.x_mm=&target.brp.y_mm=", "target.brp", "coupled hands need a BRP target"},
+		{"unknown hands", "target.hands=sticky", "target.hands", `want "coupled" or "fixed"`},
 		{"unknown fork options", "settings.fork_options=some", "settings.fork_options", "want"},
 		{"sag for a rigid fork", "settings.sag_pct.lithic_carbon_mountain-495x44=20", "settings.sag_pct.lithic_carbon_mountain-495x44", "rigid"},
 		{"sag for an unknown fork", "settings.sag_pct.nope=20", "settings.sag_pct.nope", "no catalog suspension fork"},
@@ -358,7 +362,7 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("saddle fit altered submitted front cockpit: spacers=%v stem=%v angle=%v", got.SpacersMm, got.StemLengthMm, got.StemAngleDeg)
 	}
 
-	r = eval("target.brp.x_mm=&target.brp.y_mm=")
+	r = eval("target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed")
 	if r.SaddleFit != nil || r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatalf("no BRP target = %+v", r)
 	}
@@ -366,12 +370,12 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("build with no BRP target unexpectedly carries one")
 	}
 
-	r = eval("target.grip.x_mm=&target.grip.y_mm=")
+	r = eval("target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	if r.Builds != nil || r.SaddleFit == nil {
 		t.Errorf("no grip target = %+v", r)
 	}
 
-	r = eval("target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=")
+	r = eval("target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=")
 	if r.SaddleFit != nil || r.Builds != nil {
 		t.Errorf("no targets = %+v", r)
 	}
@@ -446,7 +450,7 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 		{name: "chart basis", raw: "&build.fork=basis", level: true, basis: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			bike := mustParseBike(t, "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm="+test.raw)
+			bike := mustParseBike(t, "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands="+test.raw)
 			roundTrip, err := query.ResolveBike(mustUnflatten(t, document.Flatten(bike.Query)))
 			if err != nil {
 				t.Fatal(err)
@@ -474,7 +478,7 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 func TestSubmittedPlacementOmitsUnusedSeatpost(t *testing.T) {
 	const surveyedPost = "redshift_shockstop_pro_drop_best"
 	for _, raw := range []string{"", "&target.brp.x_mm=&target.brp.y_mm="} {
-		result, err := mustParseBike(t, "build.seatpost=setback_0&target.grip.x_mm=&target.grip.y_mm="+raw).Evaluate(1)
+		result, err := mustParseBike(t, "build.seatpost=setback_0&target.grip.x_mm=&target.grip.y_mm=&target.hands="+raw).Evaluate(1)
 		if err != nil {
 			t.Fatal(err)
 		}

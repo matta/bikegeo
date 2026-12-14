@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/document"
@@ -23,10 +24,31 @@ type ComparisonBuild struct {
 	Seatpost string `json:"seatpost"`
 }
 
+// The values of target.hands: how the HandGrip target relates to the saddle.
+const (
+	// HandsCoupled moves the HandGrip target with the placed saddle.
+	HandsCoupled = "coupled"
+	// HandsFixed keeps the HandGrip target where it was entered.
+	HandsFixed = "fixed"
+)
+
 // ComparisonTarget holds the BRP and HandGrip targets every compared build is
 // fitted to. A comparison needs both, so neither may be absent; a query whose
 // targets are optional holds each as a document.Optional[TargetPoint].
 type ComparisonTarget struct {
+	// BRP is the saddle's BRP target.
+	BRP TargetPoint `json:"brp"`
+	// Grip is the HandGrip target.
+	Grip TargetPoint `json:"grip"`
+	// Hands is "coupled" to move the HandGrip target with the placed saddle
+	// by the same displacement, or "fixed" to keep it where entered.
+	Hands string `json:"hands"`
+}
+
+// NominalTarget holds the BRP and HandGrip targets a coverage query covers
+// around. Coverage's hand neighborhood is defined around the BRP-to-HandGrip
+// offset, so the hands are always coupled and the query takes no hands key.
+type NominalTarget struct {
 	// BRP is the saddle's BRP target.
 	BRP TargetPoint `json:"brp"`
 	// Grip is the HandGrip target.
@@ -74,7 +96,11 @@ type Limit struct {
 
 // The dotted paths of the shared sections' fields that resolving checks.
 const (
-	seatpostPath          = "build.seatpost"
+	seatpostPath    = "build.seatpost"
+	handsTargetPath = "target.hands"
+	// brpTargetSectionPath names the BRP target as a whole, for a failure that
+	// is not about one of its coordinates.
+	brpTargetSectionPath  = "target.brp"
 	gripOvalMinorPath     = "settings.grip_oval.semi_minor_mm"
 	gripOvalMajorPath     = "settings.grip_oval.semi_major_mm"
 	gripOvalHeadingPath   = "settings.grip_oval.major_axis_heading_deg"
@@ -97,8 +123,55 @@ func (b ComparisonBuild) resolve(errs *document.Errors) catalog.Seatpost {
 }
 
 // points returns the targets as dynamic-state points.
-func (t ComparisonTarget) points() (brp, grip pose.Point) {
+func (t ComparisonTarget) points() (brp, grip pose.Point) { return t.Nominal().points() }
+
+// Nominal returns the targets without their hands, which coverage does not take.
+func (t ComparisonTarget) Nominal() NominalTarget { return NominalTarget{BRP: t.BRP, Grip: t.Grip} }
+
+// points returns the targets as dynamic-state points.
+func (t NominalTarget) points() (brp, grip pose.Point) {
 	return bounds.UnsafeDynamicPoint(t.BRP.XMm, t.BRP.YMm), bounds.UnsafeDynamicPoint(t.Grip.XMm, t.Grip.YMm)
+}
+
+// handsMode maps a target.hands value to its mode. ok is false for any other
+// value.
+func handsMode(value string) (mode assembly.HandsMode, ok bool) {
+	switch value {
+	case HandsCoupled:
+		return assembly.HandsCoupled, true
+	case HandsFixed:
+		return assembly.HandsFixed, true
+	}
+	return assembly.HandsNone, false
+}
+
+// resolveFitTarget builds the fit target from the entered targets and hands
+// value, reporting a rejected field by its dotted path. brp and grip are nil
+// when unset; hands is nil when target.hands is unset.
+func resolveFitTarget(brp, grip *pose.Point, hands *string, errs *document.Errors) assembly.FitTarget {
+	before := len(*errs)
+	mode := assembly.HandsNone
+	switch {
+	case grip != nil && hands == nil:
+		*errs = append(*errs, fieldError(handsTargetPath, "", "a grip target needs target.hands, %q or %q", HandsCoupled, HandsFixed))
+	case grip == nil && hands != nil:
+		*errs = append(*errs, fieldError(handsTargetPath, *hands, "target.hands needs a grip target"))
+	case hands != nil:
+		var ok bool
+		if mode, ok = handsMode(*hands); !ok {
+			*errs = append(*errs, fieldError(handsTargetPath, *hands, "want %q or %q, got %q", HandsCoupled, HandsFixed, *hands))
+		} else if mode == assembly.HandsCoupled && brp == nil {
+			*errs = append(*errs, fieldError(brpTargetSectionPath, "", "coupled hands need a BRP target"))
+		}
+	}
+	if len(*errs) > before {
+		return assembly.FitTarget{}
+	}
+	target, err := assembly.NewFitTarget(brp, grip, mode)
+	if err != nil {
+		panic(fmt.Sprintf("query: checked fit target rejected: %v", err))
+	}
+	return target
 }
 
 // resolve builds the grip oval. A rejection that the constructor does not

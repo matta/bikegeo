@@ -91,7 +91,7 @@ func pinnedBikeQueries() map[string]string {
 		"frame cockpits":     frameCockpitsQuery(dynPt(-216.3, 722.4), "surly-krampus", "XL", "sid_d1_110", "20"),
 		"golden":             "build.fork_a2c_mm=495&build.post_insert_mm=175&build.rail_offset_mm=0&build.rail_pitch_deg=5",
 		"basis":              "build.fork=basis",
-		"no targets":         "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=",
+		"no targets":         "target.brp.x_mm=&target.brp.y_mm=&target.grip.x_mm=&target.grip.y_mm=&target.hands=",
 		"all forks":          "settings.fork_options=all",
 	}
 }

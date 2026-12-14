@@ -38,6 +38,8 @@ type compareFormValues struct {
 	BrpY            formField
 	GripX           formField
 	GripY           formField
+	Hands           selectedChoice
+	HandsModes      []selectOption
 	GripOvalMinor   formField
 	GripOvalMajor   formField
 	GripOvalHeading formField
@@ -57,6 +59,7 @@ func compareForm(values url.Values, rejected document.Errors) compareFormValues 
 		post = selectedChoice{Rejected: true, Raw: post.Value}
 	}
 	start := query.StartCompare().Target
+	hands := choice(values, "target.hands", rejected)
 	return compareFormValues{
 		Post:            post,
 		PostOptions:     buildPostSelectOptions(post),
@@ -65,6 +68,8 @@ func compareForm(values url.Values, rejected document.Errors) compareFormValues 
 		BrpY:            fields.field("target.brp.y_mm"),
 		GripX:           fields.field("target.grip.x_mm"),
 		GripY:           fields.field("target.grip.y_mm"),
+		Hands:           hands,
+		HandsModes:      buildHandsModes(hands, false),
 		GripOvalMinor:   fields.field("settings.grip_oval.semi_minor_mm"),
 		GripOvalMajor:   fields.field("settings.grip_oval.semi_major_mm"),
 		GripOvalHeading: fields.field("settings.grip_oval.major_axis_heading_deg"),

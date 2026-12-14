@@ -204,10 +204,7 @@ func TestCoverageBRPHandsShortAgainstHandReach(t *testing.T) {
 		oracle := brpCoverageOracle(t, req, row)
 		check := func(delta pose.Deg) bool {
 			t.Helper()
-			grip, ok := target.CoupledHandGrip(brpOnCircle(*target.BRP, delta))
-			if !ok {
-				t.Fatal("fixture has no coupled hand target")
-			}
+			grip := assembly.CoupledToBRP(*target.BRP, *target.HandGrip).GripTarget(brpOnCircle(*target.BRP, delta))
 			short := slices.ContainsFunc(interval.HandsShort, func(stretch compare.BRPAngleRange) bool {
 				return stretch.FrontDelta <= delta && delta <= stretch.RearDelta
 			})

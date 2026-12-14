@@ -262,7 +262,8 @@ func rearMatchesFitted(subSeated *assembly.SeatedFrameset, fitted RearSetup) boo
 // oval in the Dynamic state. When target.BRP is active, fittedRear must be the
 // RearSetup produced by FitRear for that BRP target on build's frameset,
 // seatpost, and saddle; when target.BRP is nil, fittedRear must be nil.
-// Panics if build is nil/uninitialized, oval is uninitialized, or fittedRear
+// Panics if build is nil/uninitialized, oval is uninitialized, a HandGrip target
+// has no hand relation, or fittedRear
 // disagrees with build or target.BRP.
 func EvaluateSubmitted(
 	build *assembly.Build,
@@ -364,7 +365,10 @@ func EvaluateSubmitted(
 	if target.HandGrip != nil {
 		hasGrip = true
 		enteredGrip = *target.HandGrip
-		gripTarget, _ = target.CoupledHandGrip(submittedBRP)
+		if target.Hands == nil {
+			panic("fit: EvaluateSubmitted requires target.Hands when a HandGrip target is active")
+		}
+		gripTarget = target.Hands.GripTarget(submittedBRP)
 		placedGrip := build.DynamicHandlebar().HandGrip.Origin()
 		gripMiss = gripTarget.Sub(placedGrip)
 		gripR = oval.NormalizedRadius(gripTarget, placedGrip)
