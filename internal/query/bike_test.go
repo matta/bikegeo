@@ -489,3 +489,56 @@ func TestSubmittedPlacementOmitsUnusedSeatpost(t *testing.T) {
 		}
 	}
 }
+
+// A sag the bike and compare queries both reject is rejected at the same path
+// with the same error. An unknown fork ID is the exception in wording only:
+// compare says the query does not evaluate it, bike says the catalog has no
+// such suspension fork.
+func TestBikeAndCompareRejectSagsAlike(t *testing.T) {
+	const (
+		suspension = "fox34_120-534x44"
+		rigid      = "lithic_carbon_mountain-495x44"
+	)
+	cases := []struct {
+		name        string
+		forkID      string
+		pct         string
+		wantBike    string
+		wantCompare string
+	}{
+		{"below range", suspension, "-1", "[0, 100]", "[0, 100]"},
+		{"above range", suspension, "101", "[0, 100]", "[0, 100]"},
+		{"rigid fork", rigid, "20", "names rigid fork", "names rigid fork"},
+		{"unknown fork", "nope", "20", "names no catalog suspension fork", "does not evaluate"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := "settings.sag_pct." + tc.forkID
+			_, bikeErr := querytest.ResolveBike(url.Values{"build.fork": {suspension}, path: {tc.pct}})
+			assertFieldError(t, bikeErr, path, tc.wantBike)
+			_, compareErr := resolveCompareQuery(t, path+"="+tc.pct)
+			assertFieldError(t, compareErr, path, tc.wantCompare)
+		})
+	}
+}
+
+// A sag for a suspension fork the bike query does not evaluate is unused,
+// while compare rejects a sag for a fork outside its evaluated set.
+func TestBikeUsesAndCompareRejectsAnUnevaluatedForkSag(t *testing.T) {
+	const evaluated, other = "fox34_120-534x44", "sid_d1_100"
+	path := "settings.sag_pct." + other
+	b, err := querytest.ResolveBike(url.Values{"build.fork": {evaluated}, path: {"20"}})
+	if err != nil {
+		t.Fatalf("bike with a sag for unevaluated fork %s: %v, want it unused", other, err)
+	}
+	if _, used := b.ForkSagPct[other]; used {
+		t.Errorf("bike used the sag for unevaluated fork %s", other)
+	}
+	if _, used := b.ForkSagPct[evaluated]; !used {
+		t.Errorf("bike has no sag for evaluated fork %s", evaluated)
+	}
+	// Compare evaluates every suspension fork, so a fork outside its evaluated
+	// set is one the catalog lacks.
+	_, err = resolveCompareQuery(t, "settings.sag_pct.nope=20")
+	assertFieldError(t, err, "settings.sag_pct.nope", "does not evaluate")
+}

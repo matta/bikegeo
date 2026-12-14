@@ -405,15 +405,10 @@ func resolveBikeSagPct(sags map[string]float64, evaluated []catalog.ForkOption, 
 	out := make(map[string]float64, len(evaluated))
 	for _, id := range slices.Sorted(maps.Keys(sags)) {
 		pct := sags[id]
-		path := sagPctPath + "." + id
 		switch {
-		case isRigidForkID(id):
-			*errs = append(*errs, fieldError(path, FormatFloat(pct), "names rigid fork %q, which takes no sag", id))
-		case !containsForkID(suspension, id):
-			*errs = append(*errs, fieldError(path, FormatFloat(pct), "names no catalog suspension fork %q", id))
-		case pct < 0 || pct > 100:
-			*errs = append(*errs, fieldError(path, FormatFloat(pct), "sag percent must be in [0, 100], got %v", pct))
-		case containsForkID(evaluated, id):
+		case !isRigidForkID(id) && !containsForkID(suspension, id):
+			*errs = append(*errs, fieldError(sagPctPath+"."+id, FormatFloat(pct), "names no catalog suspension fork %q", id))
+		case !rejectRigidOrOutOfRangeSag(id, pct, errs) && containsForkID(evaluated, id):
 			out[id] = pct
 		}
 	}

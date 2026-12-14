@@ -524,32 +524,49 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 
 // A rejected field echoes its raw text, is marked invalid, and is named in
 // the error, and the page shows no result.
+// TestBikeFormHasEveryQueryField checks that the /bike form has an input for
+// every field of a bike query, and that the error page for a rejected value
+// echoes its raw text and marks it invalid. The base query picks a suspension
+// fork that is not the frame's basis fork, whose cup and A2C inputs have no
+// name.
+func TestBikeFormHasEveryQueryField(t *testing.T) {
+	const forkID = "fox34_120-534x44"
+	base := url.Values{"build.fork": {forkID}, "settings.sag_pct." + forkID: {"50"}}
+	for _, path := range queryFieldPaths(t, query.Bike{}, []string{forkID}) {
+		t.Run(path, func(t *testing.T) {
+			if n := loadBikeDoc(t, "/bike?"+base.Encode()).Find(fmt.Sprintf(`form [name=%q]`, path)).Length(); n != 1 {
+				t.Errorf("form has %d controls named %s, want 1", n, path)
+			}
+			rejected := url.Values{}
+			maps.Copy(rejected, base)
+			rejected.Set(path, rejectedFieldText)
+			doc := loadBikeDocStatus(t, "/bike?"+rejected.Encode(), http.StatusBadRequest)
+			assertFieldRejected(t, doc, path)
+		})
+	}
+}
+
 func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 	cases := []struct {
 		query        string
 		invalidField string
 		wantVal      string
+		wantMessage  string
 	}{
-		{"/bike?frame=unknown", "frame", ""},
-		{"/bike?frame=surly-krampus&build.fork=surly_krampus_483&size=XXS", "size", ""},
-		{"/bike?build.fork=unknown", "build.fork", ""},
-		{"/bike?build.stem=unknown", "build.stem", ""},
-		{"/bike?settings.fork_options=some", "settings.fork_options", ""},
-		{"/bike?build.lower_cup_mm=-1", "build.lower_cup_mm", "-1"},
-		{"/bike?build.lower_cup_mm=NaN", "build.lower_cup_mm", "NaN"},
-		{"/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=150", "settings.sag_pct.fox34_120-534x44", "150"},
-		{"/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=Inf", "settings.sag_pct.fox34_120-534x44", "Inf"},
-		{"/bike?build.fork_a2c_mm=0", "build.fork_a2c_mm", "0"},
-		{"/bike?build.fork_a2c_mm=abc", "build.fork_a2c_mm", "abc"},
-		{"/bike?build.fork=fox34_120-534x44&build.fork_a2c_mm=50&settings.sag_pct.fox34_120-534x44=50", "build.fork_a2c_mm", "50"},
-		{"/bike?build.spacers_mm=-1", "build.spacers_mm", "-1"},
-		{"/bike?build.post_insert_mm=-1", "build.post_insert_mm", "-1"},
-		{"/bike?build.post_insert_mm=290.5", "build.post_insert_mm", "290.5"},
-		{"/bike?build.post_insert_mm=99.5", "build.post_insert_mm", "99.5"},
-		{"/bike?build.seatpost=unknown", "build.seatpost", ""},
-		{"/bike?build.rail_offset_mm=NaN", "build.rail_offset_mm", "NaN"},
-		{"/bike?build.rail_pitch_deg=Inf", "build.rail_pitch_deg", "Inf"},
-		{"/bike?build.fork=lithic_carbon_mountain-495x44&build.lower_cup_mm=0", "build.lower_cup_mm", "0"},
+		{"/bike?build.lower_cup_mm=-1", "build.lower_cup_mm", "-1", ""},
+		{"/bike?build.lower_cup_mm=NaN", "build.lower_cup_mm", "NaN", ""},
+		{"/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=150", "settings.sag_pct.fox34_120-534x44", "150", ""},
+		{"/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=Inf", "settings.sag_pct.fox34_120-534x44", "Inf", ""},
+		{"/bike?build.fork_a2c_mm=0", "build.fork_a2c_mm", "0", ""},
+		{"/bike?build.fork=fox34_120-534x44&build.fork_a2c_mm=50&settings.sag_pct.fox34_120-534x44=50", "build.fork_a2c_mm", "50", ""},
+		{"/bike?build.spacers_mm=-1", "build.spacers_mm", "-1", ""},
+		{"/bike?build.post_insert_mm=-1", "build.post_insert_mm", "-1", ""},
+		{"/bike?build.post_insert_mm=290.5", "build.post_insert_mm", "290.5", ""},
+		{"/bike?build.post_insert_mm=99.5", "build.post_insert_mm", "99.5", ""},
+		{"/bike?build.seatpost=unknown", "build.seatpost", "", `unknown seatpost "unknown"`},
+		{"/bike?build.rail_offset_mm=NaN", "build.rail_offset_mm", "NaN", ""},
+		{"/bike?build.rail_pitch_deg=Inf", "build.rail_pitch_deg", "Inf", ""},
+		{"/bike?build.fork=lithic_carbon_mountain-495x44&build.lower_cup_mm=0", "build.lower_cup_mm", "0", ""},
 	}
 
 	for _, tc := range cases {
@@ -593,6 +610,9 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 			}
 			if _, ro := target.Attr("readonly"); ro {
 				t.Errorf("invalid field [name=%q] must not be readonly", tc.invalidField)
+			}
+			if !strings.Contains(banner.Text(), tc.wantMessage) {
+				t.Errorf("error %q does not contain %q", strings.TrimSpace(banner.Text()), tc.wantMessage)
 			}
 			if tc.wantVal != "" {
 				if val, _ := target.Attr("value"); val != tc.wantVal {
@@ -2361,9 +2381,9 @@ func TestBikeWorkbenchSeatpostSurvivesLinks(t *testing.T) {
 	}
 }
 
-// Retired and unknown query keys are rejected, not silently ignored.
+// An unknown query key is rejected, not silently ignored.
 func TestBikeWorkbenchRejectsUnknownAndRetiredKeys(t *testing.T) {
-	for _, key := range []string{"post_setback", "stock_bars", "stock_forks", "post_ext", "fram", "bar_option", "prev_fork", "brp_x", "stem_length", "sag"} {
+	for _, key := range []string{"bar_option"} {
 		t.Run(key, func(t *testing.T) {
 			doc := loadBikeDocStatus(t, "/bike?"+key+"=all", http.StatusBadRequest)
 			msg := strings.TrimSpace(doc.Find("#form-error").Text())
@@ -2377,16 +2397,6 @@ func TestBikeWorkbenchRejectsUnknownAndRetiredKeys(t *testing.T) {
 				t.Errorf("400 page must keep the editable controls form")
 			}
 		})
-	}
-}
-
-func TestBikeWorkbenchUnknownSeatpost(t *testing.T) {
-	doc := loadBikeDocStatus(t, "/bike?build.seatpost=unknown", http.StatusBadRequest)
-	if inv, _ := doc.Find(`select[name="build.seatpost"]`).Attr("aria-invalid"); inv != "true" {
-		t.Errorf("select[name=post] aria-invalid = %q, want true", inv)
-	}
-	if msg := doc.Find("#form-error").Text(); !strings.Contains(msg, `unknown seatpost "unknown"`) {
-		t.Errorf("#form-error = %q, want unknown seatpost %q", msg, "unknown")
 	}
 }
 

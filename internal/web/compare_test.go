@@ -15,7 +15,6 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/compare"
-	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
@@ -494,65 +493,30 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 
 }
 
-// compareQueryPaths returns the dotted path of every value a compare query
-// holds, with the sag map's key replaced by each suspension fork's ID.
-func compareQueryPaths(t *testing.T) []string {
-	t.Helper()
-	forks := query.SuspensionForks()
-	if len(forks) == 0 {
-		t.Fatal("catalog has no suspension forks")
-	}
-	var paths []string
-	for _, field := range document.Fields(query.Compare{}) {
-		switch {
-		case field.Kind == document.KindSection:
-		case field.Keyed:
-			for _, fork := range forks {
-				paths = append(paths, strings.Replace(field.Path, document.KeyPlaceholder, fork.ID(), 1))
-			}
-		default:
-			paths = append(paths, field.Path)
-		}
-	}
-	if len(paths) == 0 {
-		t.Fatal("query.Compare has no fields")
-	}
-	return paths
-}
-
 // TestCompareFormHasEveryQueryField checks that the /compare form has an input
 // for every field of a compare query, and that the error page for a rejected
 // value echoes its raw text and marks it invalid.
 func TestCompareFormHasEveryQueryField(t *testing.T) {
+	var forkIDs []string
+	for _, fork := range query.SuspensionForks() {
+		forkIDs = append(forkIDs, fork.ID())
+	}
+	paths := queryFieldPaths(t, query.Compare{}, forkIDs)
 	status, doc := loadCompareDoc(t, "/compare", krampusXLFox34)
 	if status != http.StatusOK {
 		t.Fatalf("GET /compare status = %d, want 200", status)
 	}
-	for _, path := range compareQueryPaths(t) {
+	for _, path := range paths {
 		if n := doc.Find(fmt.Sprintf(`form [name=%q]`, path)).Length(); n != 1 {
 			t.Errorf("form has %d inputs named %s, want 1", n, path)
 		}
 		t.Run(path, func(t *testing.T) {
-			const rejected = "nope"
-			raw := "/compare?" + url.Values{path: {rejected}}.Encode()
+			raw := "/compare?" + url.Values{path: {rejectedFieldText}}.Encode()
 			status, doc := loadCompareDoc(t, raw, krampusXLFox34)
 			if status != http.StatusBadRequest {
 				t.Fatalf("%s status = %d, want 400", raw, status)
 			}
-			input := doc.Find(fmt.Sprintf(`form [name=%q]`, path))
-			if input.Length() != 1 {
-				t.Fatalf("error page has %d inputs named %s, want 1", input.Length(), path)
-			}
-			if invalid, _ := input.Attr("aria-invalid"); invalid != "true" {
-				t.Errorf("aria-invalid = %q, want true", invalid)
-			}
-			echoed := input.AttrOr("value", "")
-			if goquery.NodeName(input) == "select" {
-				echoed = input.Find("option[selected]").Text()
-			}
-			if !strings.Contains(echoed, rejected) {
-				t.Errorf("input shows %q, want the rejected text %q", echoed, rejected)
-			}
+			assertFieldRejected(t, doc, path)
 		})
 	}
 }

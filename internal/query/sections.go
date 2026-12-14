@@ -128,20 +128,33 @@ func (s GripOvalSetting) resolve(errs *document.Errors) (fit.GripOval, error) {
 	return fit.GripOval{}, nil
 }
 
+// rejectRigidOrOutOfRangeSag appends the error for a sag that names a rigid
+// fork, which takes no sag, or that is outside [0, 100], and reports whether it
+// did. The rigid check comes first.
+func rejectRigidOrOutOfRangeSag(id string, pct float64, errs *document.Errors) bool {
+	path := sagPctPath + "." + id
+	switch {
+	case isRigidForkID(id):
+		*errs = append(*errs, fieldError(path, FormatFloat(pct), "names rigid fork %q, which takes no sag", id))
+	case pct < 0 || pct > 100:
+		*errs = append(*errs, fieldError(path, FormatFloat(pct), "sag percent must be in [0, 100], got %v", pct))
+	default:
+		return false
+	}
+	return true
+}
+
 // resolveSagPct checks that sags holds a seated sag in [0, 100] for each fork
 // in evaluated, and none for any other fork.
 func resolveSagPct(sags map[string]float64, evaluated []catalog.ForkOption, errs *document.Errors) map[string]float64 {
 	out := make(map[string]float64, len(evaluated))
 	for id, pct := range sags {
-		path := sagPctPath + "." + id
 		switch {
 		case !containsForkID(evaluated, id) && isRigidForkID(id):
-			*errs = append(*errs, fieldError(path, FormatFloat(pct), "names rigid fork %q, which takes no sag", id))
+			rejectRigidOrOutOfRangeSag(id, pct, errs)
 		case !containsForkID(evaluated, id):
-			*errs = append(*errs, fieldError(path, FormatFloat(pct), "names fork %q, which this query does not evaluate", id))
-		case pct < 0 || pct > 100:
-			*errs = append(*errs, fieldError(path, FormatFloat(pct), "sag percent must be in [0, 100], got %v", pct))
-		default:
+			*errs = append(*errs, fieldError(sagPctPath+"."+id, FormatFloat(pct), "names fork %q, which this query does not evaluate", id))
+		case !rejectRigidOrOutOfRangeSag(id, pct, errs):
 			out[id] = pct
 		}
 	}
