@@ -40,6 +40,7 @@ var layers = map[string]int{
 	"internal/catalog":       5,
 	"internal/compare":       5,
 	"internal/query":         6,
+	"internal/querytest":     7, // completes queries for tests
 	"internal/survey/fenrir": 6,
 	"internal/web":           7,
 	"cmd/bikegeo":            8,

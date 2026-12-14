@@ -20,15 +20,14 @@ const forksFile = "forks.toml"
 
 type forkFile struct {
 	Forks []struct {
-		ID           string                `toml:"id"`
-		Name         string                `toml:"name"`
-		Source       string                `toml:"source"`
-		Travel       parts.ForkTravel      `toml:"travel_mm"`
-		Steerer      parts.PhysicalSteerer `toml:"steerer"`
-		RigidClass   RigidClass            `toml:"rigid_class"`
-		FrameMaker   string                `toml:"frame_maker"`
-		SeatedSagPct float64               `toml:"seated_sag_pct"`
-		Variants     []struct {
+		ID         string                `toml:"id"`
+		Name       string                `toml:"name"`
+		Source     string                `toml:"source"`
+		Travel     parts.ForkTravel      `toml:"travel_mm"`
+		Steerer    parts.PhysicalSteerer `toml:"steerer"`
+		RigidClass RigidClass            `toml:"rigid_class"`
+		FrameMaker string                `toml:"frame_maker"`
+		Variants   []struct {
 			StaticA2cMm      *float64 `toml:"static_a2c_mm"`
 			FenrirA2cDeltaMm *float64 `toml:"fenrir_a2c_delta_mm"`
 			RakeMm           *float64 `toml:"rake_mm"`
@@ -95,7 +94,7 @@ func readForks(files fs.FS, sources datafile.Sources, fenrirA2cMm float64) (fork
 		}
 		fork := Fork{
 			ID: row.ID, Name: row.Name, Travel: row.Travel, Steerer: row.Steerer,
-			RigidClass: row.RigidClass, FrameMaker: row.FrameMaker, SeatedSagPctOverride: row.SeatedSagPct,
+			RigidClass: row.RigidClass, FrameMaker: row.FrameMaker,
 		}
 		for variantIndex, raw := range row.Variants {
 			key := fmt.Sprintf("%s.variants[%d]", field, variantIndex)
@@ -112,7 +111,7 @@ func readForks(files fs.FS, sources datafile.Sources, fenrirA2cMm float64) (fork
 				a2c = fenrirA2cMm + *raw.FenrirA2cDeltaMm
 			}
 			option := ForkOption{Fork: fork, Variant: ForkVariant{StaticA2cMm: a2c, RakeMm: *raw.RakeMm}}
-			if _, err := option.PhysicalFork(fork.EffectiveSeatedSagPct()); err != nil {
+			if _, err := option.PhysicalFork(0); err != nil {
 				return forkInventory{}, &datafile.Error{File: forksFile, Field: key, Err: err}
 			}
 			if slices.Contains(fork.Variants, option.Variant) {

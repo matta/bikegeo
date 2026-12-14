@@ -67,6 +67,7 @@ func fixtureCoverageRequest(t *testing.T) compare.CoverageRequest {
 	}
 	return compare.CoverageRequest{
 		Frames:       fixtureFrames(),
+		ForkSagPct:   fixtureSags(),
 		Wheels:       assembly.WheelSetup{RadiusMm: 372},
 		UpperStackMm: 11,
 		MaxSpacersMm: 30,
@@ -83,7 +84,7 @@ func fixtureCoverageRequest(t *testing.T) compare.CoverageRequest {
 
 // TestCompareCoverageRowsMatchFramesetReach checks every row's counts against
 // FramesetReach.Cover on that row's own frameset, mated here from the fixture
-// with its fork at class sag.
+// with its fork at its set sag.
 func TestCompareCoverageRowsMatchFramesetReach(t *testing.T) {
 	req := fixtureCoverageRequest(t)
 	result, err := compare.CompareCoverage(req)
@@ -121,9 +122,9 @@ func TestCompareCoverageRowsMatchFramesetReach(t *testing.T) {
 				if row.AnchorOverlap != nil {
 					t.Errorf("unanchored row %v carries overlap: %+v", key, row.AnchorOverlap)
 				}
-				if !slices.Equal(row.ScenarioPassed, want.ScenarioPassed) || row.SagPct != fork.EffectiveSeatedSagPct() ||
+				if !slices.Equal(row.ScenarioPassed, want.ScenarioPassed) || row.SagPct != req.ForkSagPct[fork.ID] ||
 					!reflect.DeepEqual(row.SaddleMap, want.SaddleMap) || row.Directions != want.Directions {
-					t.Errorf("row %v = %v at %v%% sag, FramesetReach says %v at %v%%", key, row.ScenarioPassed, row.SagPct, want.ScenarioPassed, fork.EffectiveSeatedSagPct())
+					t.Errorf("row %v = %v at %v%% sag, FramesetReach says %v at %v%%", key, row.ScenarioPassed, row.SagPct, want.ScenarioPassed, req.ForkSagPct[fork.ID])
 				}
 				if row.ScenarioPassed[0] > 0 {
 					anyPass = true

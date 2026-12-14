@@ -13,11 +13,12 @@ import (
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 func mustParseBike(t *testing.T, raw string) query.Bike {
 	t.Helper()
-	b, err := query.ParseBike(mustParseQuery(t, raw))
+	b, err := query.ParseBike(querytest.WithEntrySettings(mustParseQuery(t, raw), querytest.Bike))
 	if err != nil {
 		t.Fatalf("ParseBike(%q): %v", raw, err)
 	}
@@ -50,7 +51,11 @@ func stockRedshiftLimits(t *testing.T) bounds.BoundedRange {
 }
 
 func TestParseBikeDefaults(t *testing.T) {
-	for name, q := range map[string]url.Values{"entry": query.EntryValues()} {
+	entryURL, err := url.Parse(query.BikeEntryURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, q := range map[string]url.Values{"entry": entryURL.Query()} {
 		b, err := query.ParseBike(q)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -61,8 +66,8 @@ func TestParseBikeDefaults(t *testing.T) {
 			t.Errorf("%s: unexpected IDs %q %q %q %q %q view %q", name, b.Frame.ID, b.Size.Name, b.ForkID, b.Bar.ID, b.Post.ID, b.View)
 		}
 		if b.LowerCup().Standard != parts.LowerCupEC44 || p.LowerCupMm != 12 ||
-			p.ForkA2cMm != 495 || p.SagPct != 0 {
-			t.Errorf("%s: cup/fork = %+v / a2c %v sag %v", name, b.LowerCup(), p.ForkA2cMm, p.SagPct)
+			p.ForkA2cMm != 495 || b.SagPct() != 0 {
+			t.Errorf("%s: cup/fork = %+v / a2c %v sag %v", name, b.LowerCup(), p.ForkA2cMm, b.SagPct())
 		}
 		if p.PostInsertMm != stockRedshiftLimits(t).Midpoint() || p.SpacersMm != 20 || p.StemLengthMm != 60 || p.StemAngleDeg != -6 {
 			t.Errorf("%s: post/stem = %v / spacers %v len %v ang %v", name, p.PostInsertMm, p.SpacersMm, p.StemLengthMm, p.StemAngleDeg)
@@ -81,21 +86,21 @@ func TestParseBikeDefaults(t *testing.T) {
 }
 
 func TestParseBikeAllFramesAndSlidingDropouts(t *testing.T) {
-	b := mustParseBike(t, "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20")
+	b := mustParseBike(t, "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20")
 	if b.Frame.ID != "surly-krampus" || b.Size.Name != "XL" || b.ForkID != "fox34_120-534x44" ||
-		b.Params.SagPct != 20 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
-		t.Errorf("krampus = %s %s %s sag %v cup %s ins %v", b.Frame.ID, b.Size.Name, b.ForkID, b.Params.SagPct, cupString(b.LowerCup()), b.Params.PostInsertMm)
+		b.SagPct() != 20 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
+		t.Errorf("krampus = %s %s %s sag %v cup %s ins %v", b.Frame.ID, b.Size.Name, b.ForkID, b.SagPct(), cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
 	b = mustParseBike(t, "frame=binary-havok&size=L")
-	if b.ForkID != "sid_d1_100_sag15" || b.Params.SagPct != 15 || frameChainstay(t, b) != 460 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
+	if b.ForkID != "sid_d1_100" || b.SagPct() != 15 || frameChainstay(t, b) != 460 || cupString(b.LowerCup()) != "EC44 12" || b.Params.PostInsertMm != stockRedshiftLimits(t).Midpoint() {
 		t.Errorf("havok default = %s chainstay %v cup %s ins %v", b.ForkID, frameChainstay(t, b), cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
-	b = mustParseBike(t, "frame=binary-havok&size=L&fork=basis&cup=99&fork_a2c=999&sag=50")
+	b = mustParseBike(t, "frame=binary-havok&size=L&fork=basis&cup=99&fork_a2c=999")
 	if frameChainstay(t, b) != 445 || cupString(b.LowerCup()) != "EC44 10" || b.Params.ForkA2cMm != 485 ||
-		b.Params.SagPct != 0 || !b.IsBasisFork() {
-		t.Errorf("havok basis = chainstay %v cup %s a2c %v sag %v basis %v", frameChainstay(t, b), cupString(b.LowerCup()), b.Params.ForkA2cMm, b.Params.SagPct, b.IsBasisFork())
+		b.SagPct() != 0 || !b.IsBasisFork() {
+		t.Errorf("havok basis = chainstay %v cup %s a2c %v sag %v basis %v", frameChainstay(t, b), cupString(b.LowerCup()), b.Params.ForkA2cMm, b.SagPct(), b.IsBasisFork())
 	}
 
 	b = mustParseBike(t, "frame=salsa-fargo&size=XS&post=setback_0")
@@ -109,7 +114,8 @@ func TestParseBikeAllFramesAndSlidingDropouts(t *testing.T) {
 
 	for _, f := range catalog.Frames() {
 		for _, sz := range f.Sizes {
-			if _, err := query.ParseBike(mustParseQuery(t, url.Values{"frame": {f.ID}, "size": {sz.Name}}.Encode())); err != nil {
+			q := mustParseQuery(t, url.Values{"frame": {f.ID}, "size": {sz.Name}}.Encode())
+			if _, err := query.ParseBike(querytest.WithEntrySettings(q, querytest.Bike)); err != nil {
 				t.Errorf("frame %s size %s: %v", f.ID, sz.Name, err)
 			}
 		}
@@ -119,47 +125,54 @@ func TestParseBikeAllFramesAndSlidingDropouts(t *testing.T) {
 func TestParseBikeManualSwitches(t *testing.T) {
 	// Esker Hayduke carries lithic_carbon_mountain, so switching from Fenrir's
 	// default preserves lithic_carbon_mountain-495x44, while switching from
-	// sid_d1_100_sag15 falls back to pike_120.
-	b := mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12&sag=0&stem_length=80")
+	// sid_d1_100 falls back to pike_120.
+	b := mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12&stem_length=80")
 	if b.Size.Name != "S3" || b.ForkID != "lithic_carbon_mountain-495x44" || b.Params.ForkA2cMm != 495 ||
-		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 0 || b.Params.StemLengthMm != 80 {
-		t.Errorf("esker switch (lithic) = %s %s a2c %v cup %s sag %v stem %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct, b.Params.StemLengthMm)
+		cupString(b.LowerCup()) != "EC44 12" || b.SagPct() != 0 || b.Params.StemLengthMm != 80 {
+		t.Errorf("esker switch (lithic) = %s %s a2c %v cup %s sag %v stem %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct(), b.Params.StemLengthMm)
 	}
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&fork=sid_d1_100_sag15&fork_a2c=506&cup=12&sag=20&stem_length=80")
+	form := querytest.WithEntrySettings(mustParseQuery(t, "prev_frame=otso-fenrir-stainless&frame=esker-hayduke&size=L&prev_fork=sid_d1_100&fork=sid_d1_100&fork_a2c=506&cup=12&sag=sid_d1_100:20&prev_sag_fork=sid_d1_100&stem_length=80"), func(q url.Values) error {
+		_, err := query.ParseBikeForm(q)
+		return err
+	})
+	b, err := query.ParseBikeForm(form)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if b.Size.Name != "S3" || b.ForkID != "pike_120" || b.Params.ForkA2cMm != 531 ||
-		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 20 || b.Params.StemLengthMm != 80 {
-		t.Errorf("esker switch (sid->pike) = %s %s a2c %v cup %s sag %v stem %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct, b.Params.StemLengthMm)
+		cupString(b.LowerCup()) != "EC44 12" || b.SagPct() != 20 || b.Params.StemLengthMm != 80 {
+		t.Errorf("esker switch (sid->pike) = %s %s a2c %v cup %s sag %v stem %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct(), b.Params.StemLengthMm)
 	}
 
 	// Krampus lists fox34_120, which unlocks the 495 rigid class up to 493 mm,
 	// so the 490 mm ENVE position stays.
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-krampus&size=L&fork=enve_mountain_boost-490x44&fork_a2c=490&cup=12&sag=0")
+	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-krampus&size=L&fork=enve_mountain_boost-490x44&fork_a2c=490&cup=12")
 	if b.Size.Name != "L" || b.ForkID != "enve_mountain_boost-490x44" || b.Params.ForkA2cMm != 490 ||
-		cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 0 {
-		t.Errorf("krampus switch = %s %s a2c %v cup %s sag %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct)
+		cupString(b.LowerCup()) != "EC44 12" || b.SagPct() != 0 {
+		t.Errorf("krampus switch = %s %s a2c %v cup %s sag %v", b.Size.Name, b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct())
 	}
 
 	// The Lithic's 495 mm position shares that class and steerer but is longer
 	// than 493 mm, so the switch falls back to the Krampus's own fork.
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-krampus&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12&sag=0")
+	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-krampus&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12")
 	if b.ForkID != "surly_krampus_483" || b.Params.ForkA2cMm != 483 {
 		t.Errorf("krampus switch (lithic) = %s a2c %v, want surly_krampus_483 at 483", b.ForkID, b.Params.ForkA2cMm)
 	}
 
 	// The tapered lithic fork does not fit the Surly ECR's 34 mm bore, so a
 	// frame switch falls back to the ECR's default fork.
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-ecr&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12&sag=0")
+	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=surly-ecr&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&cup=12")
 	if b.ForkID != "surly_ecr_468" || cupString(b.LowerCup()) != "EC34 12" {
 		t.Errorf("ecr switch = %s cup %s, want surly_ecr_468 EC34 12", b.ForkID, cupString(b.LowerCup()))
 	}
 
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=salsa-cutthroat&size=L&fork=sid_d1_100_sag15&fork_a2c=504.5&cup=12&sag=25")
-	if b.Size.Name != "56cm" || b.ForkID != "sid_d1_100_sag15" || cupString(b.LowerCup()) != "IS52 1" ||
-		b.Params.ForkA2cMm != 504.5 || b.ForkOption.Variant.RakeMm != 44 || b.Params.SagPct != 15 {
-		t.Errorf("cutthroat switch = %s %s cup %s a2c %v rake %v sag %v", b.Size.Name, b.ForkID, cupString(b.LowerCup()), b.Params.ForkA2cMm, b.ForkOption.Variant.RakeMm, b.Params.SagPct)
+	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=salsa-cutthroat&size=L&fork=sid_d1_100&fork_a2c=504.5&cup=12&sag=sid_d1_100:25")
+	if b.Size.Name != "56cm" || b.ForkID != "sid_d1_100" || cupString(b.LowerCup()) != "IS52 1" ||
+		b.Params.ForkA2cMm != 504.5 || b.ForkOption.Variant.RakeMm != 44 || b.SagPct() != 25 {
+		t.Errorf("cutthroat switch = %s %s cup %s a2c %v rake %v sag %v", b.Size.Name, b.ForkID, cupString(b.LowerCup()), b.Params.ForkA2cMm, b.ForkOption.Variant.RakeMm, b.SagPct())
 	}
 
-	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=binary-havok&fork=basis&fork_a2c=495&cup=0&sag=0")
+	b = mustParseBike(t, "prev_frame=otso-fenrir-stainless&frame=binary-havok&fork=basis&fork_a2c=495&cup=0")
 	if b.ForkID != query.BasisForkID || b.Params.ForkA2cMm != 485 || cupString(b.LowerCup()) != "EC44 10" || frameChainstay(t, b) != 445 {
 		t.Errorf("havok basis switch = %s a2c %v cup %s chainstay %v", b.ForkID, b.Params.ForkA2cMm, cupString(b.LowerCup()), frameChainstay(t, b))
 	}
@@ -177,19 +190,19 @@ func TestParseBikeManualSwitches(t *testing.T) {
 		t.Errorf("size switch insertion = %v, want 290", b.Params.PostInsertMm)
 	}
 
-	b = mustParseBike(t, "prev_fork=basis&fork=fox34_120-534x44&fork_a2c=495&cup=0&sag=0")
-	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 12" || b.Params.SagPct != 20 {
-		t.Errorf("basis->fox = a2c %v cup %s sag %v", b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct)
+	b = mustParseBike(t, "prev_fork=basis&fork=fox34_120-534x44&fork_a2c=495&cup=0&sag=fox34_120-534x44:10")
+	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 12" || b.SagPct() != 10 {
+		t.Errorf("basis->fox = a2c %v cup %s sag %v", b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct())
 	}
 	// Leaving the basis restores the physical cup even when the cup standard is
 	// shared (binary-havok: basis EC44 10 mm, physical EC44 12 mm).
-	b = mustParseBike(t, "frame=binary-havok&size=L&prev_fork=basis&fork=enve_mountain_boost-490x44&fork_a2c=490&cup=10&sag=0")
+	b = mustParseBike(t, "frame=binary-havok&size=L&prev_fork=basis&fork=enve_mountain_boost-490x44&fork_a2c=490&cup=10")
 	if cupString(b.LowerCup()) != "EC44 12" {
 		t.Errorf("basis->physical cup = %s, want EC44 12", cupString(b.LowerCup()))
 	}
-	b = mustParseBike(t, "prev_fork=lithic_carbon_mountain-495x44&fork=fox34_120-534x44&fork_a2c=495&cup=14&sag=0")
-	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 14" || b.Params.SagPct != 20 {
-		t.Errorf("fork switch = a2c %v cup %s sag %v", b.Params.ForkA2cMm, cupString(b.LowerCup()), b.Params.SagPct)
+	b = mustParseBike(t, "prev_fork=lithic_carbon_mountain-495x44&fork=fox34_120-534x44&fork_a2c=495&cup=14&sag=fox34_120-534x44:10")
+	if b.Params.ForkA2cMm != 534 || cupString(b.LowerCup()) != "EC44 14" || b.SagPct() != 10 {
+		t.Errorf("fork switch = a2c %v cup %s sag %v", b.Params.ForkA2cMm, cupString(b.LowerCup()), b.SagPct())
 	}
 }
 
@@ -242,7 +255,7 @@ func TestParseBikeValidationErrors(t *testing.T) {
 		"fram=surly-krampus": "fram", "bar_option=all": "bar_option", "stock_bars=all": "stock_bars",
 		"stock_forks=all": "stock_forks", "post_ext=200": "post_ext", "post_setback=15": "post_setback", "z=1&a=2": "a",
 		"frame=otso-fenrir-stainless&frame=surly-krampus": "frame", "stem_length=60&stem_length=70": "stem_length",
-		"frame=nope": "frame", "frame=esker-hayduke&size=L": "size", "frame=surly-ecr&fork=sid_d1_100_sag15": "fork",
+		"frame=nope": "frame", "frame=esker-hayduke&size=L": "size", "frame=surly-ecr&fork=sid_d1_100": "fork",
 		"bar=persuader": "bar", "post=nope": "post",
 		"fork_a2c=abc": "fork_a2c", "fork_a2c=NaN": "fork_a2c", "cup=inf": "cup", "sag=nope": "sag",
 		"stem=not-in-catalog": "stem", "stem=generic-60--6&stem_angle=-6": "stem_angle",
@@ -277,7 +290,7 @@ func TestBikeEvaluate(t *testing.T) {
 	// Golden scenario: the Fenrir L on its rigid Lithic fork with the stock
 	// Redshift post at 175 mm insertion, centered 5° rail, and explicit
 	// targets. Only a physics or catalog data change moves these.
-	golden := eval("frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495&sag=0" +
+	golden := eval("frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&fork_a2c=495" +
 		"&post=redshift_shockstop_pro&post_insert=175&rail_offset=0&rail_pitch=5&brp_x=-216.3&brp_y=722.4&grip_x=453.8&grip_y=743")
 	fs := golden.Placement.Frameset
 	assertNear(t, "reach", fs.LeveledReachMm(), 421.587331, 1e-5)
@@ -358,7 +371,7 @@ func TestBikeEvaluate(t *testing.T) {
 	}
 
 	// Krampus XL with Fox 34 120 reaches the idmatch jig targets exactly.
-	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&" + idmatchTargets)
+	r = eval("frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&post=redshift_shockstop_pro&" + idmatchTargets)
 	if r.Builds == nil || len(r.Builds.Builds) == 0 {
 		t.Fatal("krampus builds empty")
 	}
@@ -401,12 +414,12 @@ func TestBasisFrameset(t *testing.T) {
 // rejects incompatible or deleted ones.
 func TestParseBikeOpenForkChoice(t *testing.T) {
 	b := mustParseBike(t, "frame=surly-krampus&size=L&fork=pike_120")
-	if b.ForkID != "pike_120" || b.Params.SagPct != 20 || cupString(b.LowerCup()) != "EC44 12" {
-		t.Errorf("krampus pike_120 = %s sag %v cup %s, want pike_120 20%% EC44 12", b.ForkID, b.Params.SagPct, cupString(b.LowerCup()))
+	if b.ForkID != "pike_120" || b.SagPct() != 20 || cupString(b.LowerCup()) != "EC44 12" {
+		t.Errorf("krampus pike_120 = %s sag %v cup %s, want pike_120 20%% EC44 12", b.ForkID, b.SagPct(), cupString(b.LowerCup()))
 	}
 	b = mustParseBike(t, "frame=binary-havok&size=L&fork=enve_mountain_boost-490x44")
-	if b.ForkID != "enve_mountain_boost-490x44" || b.Params.SagPct != 0 || cupString(b.LowerCup()) != "EC44 12" {
-		t.Errorf("havok enve = %s sag %v cup %s, want enve_mountain_boost-490x44 0%% EC44 12", b.ForkID, b.Params.SagPct, cupString(b.LowerCup()))
+	if b.ForkID != "enve_mountain_boost-490x44" || b.SagPct() != 0 || cupString(b.LowerCup()) != "EC44 12" {
+		t.Errorf("havok enve = %s sag %v cup %s, want enve_mountain_boost-490x44 0%% EC44 12", b.ForkID, b.SagPct(), cupString(b.LowerCup()))
 	}
 	for _, raw := range []string{
 		"frame=surly-ecr&size=L&fork=firestarter_deluxe_483", // tapered steerer on a 34 mm bore
@@ -415,44 +428,12 @@ func TestParseBikeOpenForkChoice(t *testing.T) {
 		"frame=sklar-pbj&size=L&fork=fox34_120",              // beyond the PBJ's 110 mm ruled cap
 		"fork=sid_d1_110",                                    // D1 IDs name their sag
 		"fork=sid_d1_110_fenrir",                             // D1 IDs name their sag
-		"fork=sid_120",                                       // the only 120 mm SID is sid_d1_120_sag20
-		"fork=sid_d1_120_sag15",                              // no 15% sag entry at 120 mm
+		"fork=sid_120",                                       // the only 120 mm SID is sid_d1_120
+		"fork=sid_d1_120",                                    // no 15% sag entry at 120 mm
 		"fork=sid_100-506x44",                                // the only 100 mm SIDs are the D1 entries
 	} {
 		if _, err := query.ParseBike(mustParseQuery(t, raw)); err == nil {
 			t.Errorf("ParseBike(%q) succeeded, want an error", raw)
-		}
-	}
-}
-
-// TestParseBikeDefaultSagIsForkOwnSag checks the default sag of a fork entry
-// with its own sag is that sag, not its travel class's, on a first load and
-// when switching to the fork.
-func TestParseBikeDefaultSagIsForkOwnSag(t *testing.T) {
-	for _, tc := range []struct {
-		fork string
-		sag  float64
-	}{
-		{"sid_d1_100_sag15", 15},
-		{"sid_d1_100_sag20", 20},
-		{"sid_d1_110_sag15", 15},
-		{"sid_d1_110_sag20", 20},
-		{"sid_d1_120_sag20", 20},
-		{"pike_120", 20}, // no sag of its own: the 120 mm class's
-	} {
-		b := mustParseBike(t, "fork="+tc.fork)
-		assertNear(t, tc.fork+" default sag", b.Params.SagPct, tc.sag, 1e-9)
-		b = mustParseBike(t, "prev_fork=lithic_carbon_mountain-495x44&fork="+tc.fork+"&sag=0")
-		assertNear(t, tc.fork+" sag after switching to it", b.Params.SagPct, tc.sag, 1e-9)
-		found := false
-		for _, opt := range mustParseBike(t, "").ForkOptions() {
-			if opt.ForkOption.ID() == tc.fork {
-				found = true
-				assertNear(t, tc.fork+" ranked option sag", opt.SagPct, tc.sag, 1e-9)
-			}
-		}
-		if !found {
-			t.Errorf("%s is not among the default frame's fork options", tc.fork)
 		}
 	}
 }

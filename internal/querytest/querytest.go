@@ -1,0 +1,92 @@
+// Package querytest completes test queries with the settings web entry links
+// submit, so a test states only the keys it is about.
+package querytest
+
+import (
+	"errors"
+	"maps"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/matta/bikegeo/internal/query"
+)
+
+// Bike parses q as /bike does, for WithEntrySettings.
+func Bike(q url.Values) error {
+	_, err := query.ParseBike(q)
+	return err
+}
+
+// Compare parses q as /compare does, for WithEntrySettings.
+func Compare(q url.Values) error {
+	_, err := query.ParseCompare(q)
+	return err
+}
+
+// Coverage parses q as coverage does, for WithEntrySettings.
+func Coverage(q url.Values) error {
+	_, err := query.ParseCoverage(q)
+	return err
+}
+
+// WithEntrySettings returns a copy of q with the entry grip oval, when q sets
+// no grip oval key, and the entry sag of every fork parse evaluates that q's
+// sag values do not name. Values q sets itself are kept, right or wrong.
+func WithEntrySettings(q url.Values, parse func(url.Values) error) url.Values {
+	out := maps.Clone(q)
+	if out == nil {
+		out = url.Values{}
+	}
+	entry := query.EntryValues()
+	if !slices.ContainsFunc(slices.Collect(maps.Keys(out)), func(key string) bool {
+		return strings.HasPrefix(key, "grip_oval_")
+	}) {
+		for key, values := range entry {
+			if key != query.SagKey {
+				out[key] = slices.Clone(values)
+			}
+		}
+	}
+	own := slices.Clone(out[query.SagKey])
+	var added []string
+	for _, value := range entry[query.SagKey] {
+		id, _, _ := strings.Cut(value, ":")
+		if !slices.ContainsFunc(own, func(o string) bool { return strings.HasPrefix(o, id+":") }) {
+			added = append(added, value)
+		}
+	}
+	// Drop the added sags of forks the query turns out not to evaluate.
+	for {
+		if values := slices.Concat(own, added); len(values) > 0 {
+			out[query.SagKey] = values
+		} else {
+			out.Del(query.SagKey)
+		}
+		var sagErr *query.SagError
+		if !errors.As(parse(out), &sagErr) {
+			return out
+		}
+		i := slices.IndexFunc(added, func(value string) bool { return strings.HasPrefix(value, sagErr.ForkID+":") })
+		if i < 0 {
+			return out
+		}
+		added = slices.Delete(added, i, i+1)
+	}
+}
+
+// EntrySags returns the entry seated sag of every suspension fork, by fork ID,
+// for tests that build compare requests directly.
+func EntrySags() map[string]float64 {
+	sags := make(map[string]float64)
+	for _, value := range query.EntryValues()[query.SagKey] {
+		id, raw, _ := strings.Cut(value, ":")
+		pct, err := strconv.ParseFloat(raw, 64)
+		if err != nil {
+			panic(err)
+		}
+		sags[id] = pct
+	}
+	return sags
+}

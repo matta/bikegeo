@@ -84,56 +84,31 @@ variants = [
 ]
 
 [[forks]]
-id = "sid_d1_100_sag15"
-name = "RockShox SID D1 100mm, 15% sag (from Matt's fork)"
+id = "sid_d1_100"
+name = "RockShox SID D1 100mm (from Matt's fork)"
 source = "catalog-forks-sid"
 travel_mm = 100
 steerer = "tapered"
-seated_sag_pct = 15
 variants = [
   { fenrir_a2c_delta_mm = -10, rake_mm = 44 },
 ]
 
 [[forks]]
-id = "sid_d1_100_sag20"
-name = "RockShox SID D1 100mm, 20% sag (from Matt's fork)"
-source = "catalog-forks-sid"
-travel_mm = 100
-steerer = "tapered"
-seated_sag_pct = 20
-variants = [
-  { fenrir_a2c_delta_mm = -10, rake_mm = 44 },
-]
-
-[[forks]]
-id = "sid_d1_110_sag15"
-name = "RockShox SID D1 110mm, 15% sag (from Matt's fork)"
+id = "sid_d1_110"
+name = "RockShox SID D1 110mm (from Matt's fork)"
 source = "catalog-forks-sid"
 travel_mm = 110
 steerer = "tapered"
-seated_sag_pct = 15
 variants = [
   { fenrir_a2c_delta_mm = 0, rake_mm = 44 },
 ]
 
 [[forks]]
-id = "sid_d1_110_sag20"
-name = "RockShox SID D1 110mm, 20% sag (from Matt's fork)"
-source = "catalog-forks-sid"
-travel_mm = 110
-steerer = "tapered"
-seated_sag_pct = 20
-variants = [
-  { fenrir_a2c_delta_mm = 0, rake_mm = 44 },
-]
-
-[[forks]]
-id = "sid_d1_120_sag20"
-name = "RockShox SID D1 120mm, 20% sag (from Matt's fork)"
+id = "sid_d1_120"
+name = "RockShox SID D1 120mm (from Matt's fork)"
 source = "catalog-forks-sid"
 travel_mm = 120
 steerer = "tapered"
-seated_sag_pct = 20
 variants = [
   { fenrir_a2c_delta_mm = 10, rake_mm = 44 },
 ]

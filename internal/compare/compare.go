@@ -1,5 +1,5 @@
 // Package compare compares bikes across frames. It expands frame, size, and
-// fork rows (each fork at its class sag) and either orders each row's winning
+// fork rows (each fork at its requested sag) and either orders each row's winning
 // build, fitted with fit.FitFrontBuilds, or counts each row's fit coverage
 // around a set of target scenarios and shortlists the rows no other row
 // dominates. It never imports catalog: callers pass frames, parts, and targets
@@ -8,6 +8,7 @@ package compare
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"runtime"
 	"slices"
@@ -41,26 +42,18 @@ type Fork struct {
 	ID       string
 	Travel   parts.ForkTravel
 	LowerCup parts.LowerCupSetup
-	// SeatedSagPctOverride is the sag this fork is ranked at in place of its
-	// travel class's; 0 means the class's sag.
-	SeatedSagPctOverride float64
 	// Build constructs the validated physical fork at sagPct (0 for rigid forks).
 	Build func(sagPct float64) (parts.PhysicalFork, error)
 }
 
-// EffectiveSeatedSagPct returns the sag Rank places the fork at: its own
-// override, otherwise its travel class's (0 for a rigid fork).
-func (f Fork) EffectiveSeatedSagPct() float64 {
-	if f.SeatedSagPctOverride != 0 {
-		return f.SeatedSagPctOverride
-	}
-	return f.Travel.SeatedSagPct()
-}
-
 // Request is one comparison. Rank evaluates every size and fork of every frame,
-// each fork at its seated sag (0% for a rigid fork).
+// each suspension fork at its seated sag (0% for a rigid fork).
 type Request struct {
-	Frames           []Frame
+	Frames []Frame
+	// ForkSagPct is the seated sag of each suspension fork, by Fork.ID. Every
+	// suspension fork in Frames needs an entry; entries for forks not in Frames
+	// are unused.
+	ForkSagPct       map[string]float64
 	Wheels           assembly.WheelSetup
 	Seatpost         parts.Seatpost
 	Saddle           parts.Saddle
@@ -76,7 +69,7 @@ type Request struct {
 	Top              int                // most rows kept overall; 0 keeps all
 }
 
-// Row is one distinct (frame, size, fork) at the fork's class sag, and its
+// Row is one distinct (frame, size, fork) at the fork's requested sag, and its
 // winning build.
 type Row struct {
 	LowerCup  parts.LowerCupSetup
@@ -105,11 +98,15 @@ type expandedRow struct {
 	fork      Fork
 	forkIndex int
 	sagPct    float64
+	hasSag    bool // whether the request gave this fork a sag
 }
 
 // mate builds item's frameset: its fork at item's sag on its lower cup, with
 // the steerer's spacer limit set to maxSpacersMm.
 func (item expandedRow) mate(wheels assembly.WheelSetup, upperStackMm, maxSpacersMm float64) (*assembly.Frameset, error) {
+	if item.fork.Travel.IsSuspension() && !item.hasSag {
+		return nil, item.wrap(errors.New("suspension fork has no seated sag"))
+	}
 	fk, err := item.fork.Build(item.sagPct)
 	if err != nil {
 		return nil, item.wrap(err)
@@ -136,19 +133,21 @@ func (item expandedRow) wrap(err error) error {
 }
 
 // expandRows lists every size and fork of every frame, each fork at its seated
-// sag, in declared order.
-func expandRows(frames []Frame) []expandedRow {
+// sag from sagPct, in declared order.
+func expandRows(frames []Frame, sagPct map[string]float64) []expandedRow {
 	var expanded []expandedRow
 	for _, f := range frames {
 		for si, sz := range f.Sizes {
 			for fi, fk := range f.Forks {
+				sag, hasSag := sagPct[fk.ID]
 				expanded = append(expanded, expandedRow{
 					frameID:   f.ID,
 					size:      sz,
 					sizeIndex: si,
 					fork:      fk,
 					forkIndex: fi,
-					sagPct:    fk.EffectiveSeatedSagPct(),
+					sagPct:    sag,
+					hasSag:    hasSag,
 				})
 			}
 		}
@@ -199,7 +198,7 @@ func Rank(req Request) (Ranking, error) {
 		Handlebar:    req.Handlebar,
 	}
 
-	expanded := expandRows(req.Frames)
+	expanded := expandRows(req.Frames, req.ForkSagPct)
 
 	rows := make([]Row, len(expanded))
 	workers := min(runtime.GOMAXPROCS(0), len(expanded))
@@ -358,8 +357,8 @@ func validateFrames(frames []Frame) error {
 
 // compareRows orders rows best first: by fit.CompareBuilds on the winning
 // builds, then cross-row tie-breaks (frame ID, declared size order, then
-// declared fork order). Each fork has one row at its class sag, so sag needs
-// no tie-break.
+// declared fork order). Each fork has one row at its requested sag, so sag
+// needs no tie-break.
 func compareRows(a, b Row) int {
 	return cmp.Or(
 		fit.CompareBuilds(a.Build, b.Build),

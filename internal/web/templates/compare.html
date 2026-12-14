@@ -284,7 +284,8 @@
       text-overflow: ellipsis;
     }
     .controls select,
-    .controls input[type="number"] {
+    .controls input[type="number"],
+    .controls input[type="text"] {
       inline-size: 100%;
       font: inherit;
       font-size: 0.84rem;
@@ -703,6 +704,7 @@
     @media (pointer: coarse) {
       .controls select,
       .controls input[type="number"],
+      .controls input[type="text"],
       .btn-primary,
       .btn-secondary,
       .site-nav a,
@@ -710,7 +712,8 @@
         min-block-size: 2.85rem;
       }
       .controls select,
-      .controls input[type="number"] {
+      .controls input[type="number"],
+      .controls input[type="text"] {
         font-size: max(1rem, 0.88em);
         padding: 0.4rem 0.55rem;
       }
@@ -782,6 +785,18 @@
                 <label for="ctrl-grip-oval-heading">Grip Oval Heading (°)</label>
                 <input id="ctrl-grip-oval-heading" name="grip_oval_heading" type="number" step="any" value="{{.Form.GripOvalHeading}}" required{{if .Form.GripOvalHeadingInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="param-group param-group-sag">
+            <legend>Fork sag (fork ID:percent)</legend>
+            <div class="field-grid-2">
+              {{range $i, $sag := .Form.SagInputs}}
+              <div class="field">
+                <label for="ctrl-sag-{{$i}}">{{$sag.Label}}</label>
+                <input id="ctrl-sag-{{$i}}" type="text" name="sag" value="{{$sag.Value}}" required{{if $sag.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+              </div>
+              {{end}}
             </div>
           </fieldset>
 

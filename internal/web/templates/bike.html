@@ -271,7 +271,8 @@
       line-height: 1.35;
     }
     .controls select,
-    .controls input[type="number"] {
+    .controls input[type="number"],
+    .controls input[type="text"] {
       inline-size: 100%;
       font: inherit;
       font-size: 0.84rem;
@@ -926,6 +927,7 @@
     @media (pointer: coarse) {
       .controls select,
       .controls input[type="number"],
+      .controls input[type="text"],
       .btn-primary,
       .btn-secondary,
       .site-nav a,
@@ -934,7 +936,8 @@
         min-block-size: 2.85rem;
       }
       .controls select,
-      .controls input[type="number"] {
+      .controls input[type="number"],
+      .controls input[type="text"] {
         block-size: auto;
         font-size: max(1rem, 0.88em);
         padding: 0.4rem 0.55rem;
@@ -1013,10 +1016,13 @@
                 <label for="ctrl-cup">{{.CupLabel}}</label>
                 <input id="ctrl-cup" type="number" name="cup" step="0.5" min="0" value="{{.Form.Cup}}"{{if .CupReadOnly}} readonly{{end}}{{if and $.ErrorMessage (eq $.InvalidField "cup")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
+              {{range $i, $sag := .Form.SagInputs}}
               <div class="field">
-                <label for="ctrl-sag">Fork Sag (%)</label>
-                <input id="ctrl-sag" type="number" name="sag" step="0.5" min="0" max="100" value="{{.Form.Sag}}"{{if .SagReadOnly}} readonly{{end}}{{if and $.ErrorMessage (eq $.InvalidField "sag")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <label for="ctrl-sag-{{$i}}">Sag %: {{$sag.Label}}</label>
+                <input id="ctrl-sag-{{$i}}" type="text" name="sag" value="{{$sag.Value}}" required{{if $sag.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <input type="hidden" name="prev_sag_fork" value="{{$sag.ForkID}}">
               </div>
+              {{end}}
             </div>
           </div>
         </fieldset>

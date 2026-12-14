@@ -10,7 +10,7 @@ Every frame, fork, handlebar, stem, seatpost, and saddle is compiled into Go str
 
 1. **Physical assembly.** A bike is built by walking its parts in order: frame, fork (with sag), headset cup, spacers, stem, handlebar, and seatpost and saddle. The result is each landmark's position, so every readout comes from one placement rather than from separate formulas.
 2. **Physical fit outcomes.** The rider's targets are the saddle's **BRP** and the **HandGrip** point, both measured from the bottom bracket in the dynamic state. For each frame, size, and fork, the engine fits the saddle continuously on its seatpost and rails, then enumerates catalog stems and 1 mm spacer steps (`internal/fit`). The HandGrip target is defined relative to the saddle, so when a hardware limit holds the saddle off its BRP target, the HandGrip target moves with it. Builds classify into `reached`, `hands_out_of_range`, or `rear_limit`, ordered by physical miss, HandGrip oval radius, and hardware tie-breaks.
-3. **Open fork choice.** Any catalog fork that is compatible with a frame can be tried, in every variant. Each suspension fork sits at its travel class's seated sag: 15% for 100 and 110 mm, 20% for 120 mm, and 25% for 130 mm. `/bike` accepts a `sag=` override. A frame's listed forks come first.
+3. **Open fork choice.** Any catalog fork that is compatible with a frame can be tried, in every variant. Every suspension fork a query evaluates needs a seated sag, set with one `sag=<fork id>:<percent>` per fork; the entry links submit 15% for 100 and 110 mm, 20% for 120 mm, and 25% for 130 mm. A frame's listed forks come first.
 4. **Charts are checked.** Each frame's published geometry chart is checked against its chart basis fork in `go test`, so a transcription error fails the build instead of reaching the app.
 
 ---
@@ -32,7 +32,7 @@ Requests to `/` redirect to `/compare` and preserve the query string; a bare `/`
 
 The HandGrip oval keys (`grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`) are required on every query; none has a default.
 
-Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?top=5&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60` and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
+Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?top=5&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&sag=sid_d1_100:15` (with one `sag=` for every other suspension fork) and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
 
 ### CLI (for agents and scripts)
 

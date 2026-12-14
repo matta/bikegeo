@@ -84,7 +84,7 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 		{"three forks, a few stems, exhaustive", 3, stems[:12], []int{1, 5, 11, 84, 501, 504, 600}},
 	} {
 		for _, withBRP := range []bool{true, false} {
-			b := DefaultBike()
+			b := defaultBikeWithForkSags()
 			if !withBRP {
 				b.BrpTarget = nil
 			}
@@ -130,7 +130,7 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 		}
 	}
 
-	b := DefaultBike()
+	b := defaultBikeWithForkSags()
 	installed, err := b.Frame.InstalledFrame(b.Size)
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +152,7 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 // than taking the selected bike's fork. Offering one SID at a time keeps the
 // result independent of which catalog forks would otherwise lead the list.
 func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
-	b := DefaultBike()
+	b := defaultBikeWithForkSags()
 	installed, err := b.Frame.InstalledFrame(b.Size)
 	if err != nil {
 		t.Fatal(err)
@@ -169,13 +169,15 @@ func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
 	oval := standardOval()
 	for _, tc := range []struct {
 		forkID  string
+		sagPct  float64
 		wantA2c float64
 	}{
 		// Matt's fork, 514.5 mm static, less 15% of 110 mm travel.
-		{"sid_d1_110_sag15", 498},
+		{"sid_d1_110", 15, 498},
 		// The same fork less 20% of 110 mm travel.
-		{"sid_d1_110_sag20", 492.5},
+		{"sid_d1_110", 20, 492.5},
 	} {
+		b.ForkSagPct[tc.forkID] = tc.sagPct
 		offered := slices.DeleteFunc(b.ForkOptions(), func(o BikeForkOption) bool { return o.ForkOption.ID() != tc.forkID })
 		if len(offered) != 1 {
 			t.Fatalf("%s: offered %d times, want 1", tc.forkID, len(offered))
@@ -203,4 +205,15 @@ func standardOval() fit.GripOval {
 		panic(err)
 	}
 	return oval
+}
+
+// defaultBikeWithForkSags is the default bike with every suspension fork at its
+// entry sag, so any offered fork can be evaluated.
+func defaultBikeWithForkSags() Bike {
+	b := DefaultBike()
+	b.ForkSagPct = make(map[string]float64)
+	for _, fork := range SuspensionForks() {
+		b.ForkSagPct[fork.ID()] = entrySagPct(fork.Fork.Travel)
+	}
+	return b
 }

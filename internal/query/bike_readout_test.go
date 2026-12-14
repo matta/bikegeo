@@ -18,7 +18,7 @@ import (
 func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	// Reached saddle fit exposes target and placement, and reports false for
 	// BRPMiss and LimitedBy.
-	qReached, err := ParseBike(withEntry(url.Values{
+	qReached, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame": {"surly-krampus"},
 		"size":  {"L"},
 		"fork":  {"fox34_120-534x44"},
@@ -48,10 +48,10 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	}
 
 	// Rear-limit saddle fit exposes BRPMiss and returns a defensive copy from LimitedBy.
-	qLimited, err := ParseBike(withEntry(url.Values{
+	qLimited, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame": {"otso-fenrir-stainless"},
 		"size":  {"L"},
-		"fork":  {"sid_d1_110_sag15"},
+		"fork":  {"sid_d1_110"},
 		"post":  {"redshift_shockstop_pro"},
 		"brp_x": {"-260"},
 		"brp_y": {"714"},
@@ -112,7 +112,7 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 }
 
 func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
-	q, err := ParseBike(withEntry(url.Values{
+	q, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame":  {"surly-krampus"},
 		"size":   {"L"},
 		"fork":   {"fox34_120-534x44"},
@@ -133,7 +133,7 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 		t.Fatal("expected non-empty SaddleFit and Builds")
 	}
 
-	qNoBrp, err := ParseBike(withEntry(url.Values{
+	qNoBrp, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame":  {"surly-krampus"},
 		"size":   {"L"},
 		"fork":   {"fox34_120-534x44"},
@@ -300,7 +300,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 	})
 
 	t.Run("placement summary trail_mm", func(t *testing.T) {
-		q, err := ParseBike(withEntry(url.Values{
+		q, err := ParseBikeWithEntrySags(withEntry(url.Values{
 			"frame": {"surly-krampus"},
 			"size":  {"L"},
 			"fork":  {"fox34_120-534x44"},
@@ -326,7 +326,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 	})
 
 	t.Run("bike fit exact grip zero", func(t *testing.T) {
-		seed, err := ParseBike(withEntry(url.Values{
+		seed, err := ParseBikeWithEntrySags(withEntry(url.Values{
 			"frame": {"surly-krampus"},
 			"size":  {"L"},
 			"fork":  {"fox34_120-534x44"},
@@ -342,7 +342,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 			t.Fatalf("Evaluate seed: %v", err)
 		}
 		grip := seedRes.Placement.Handlebar.HandGrip.Origin()
-		q, err := ParseBike(withEntry(url.Values{
+		q, err := ParseBikeWithEntrySags(withEntry(url.Values{
 			"frame":  {"surly-krampus"},
 			"size":   {"L"},
 			"fork":   {"fox34_120-534x44"},
@@ -517,7 +517,7 @@ func TestMarshalPoseRejectsNonFinite(t *testing.T) {
 func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 	evalBuild := func(t *testing.T, vals url.Values) BikeBuild {
 		t.Helper()
-		q, err := ParseBike(withEntry(vals))
+		q, err := ParseBikeWithEntrySags(withEntry(vals))
 		if err != nil {
 			t.Fatalf("ParseBike: %v", err)
 		}
@@ -542,7 +542,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 			name: "reached with BRP",
 			vals: url.Values{
 				"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"},
-				"sag": {"20"}, "post": {"redshift_shockstop_pro"},
+				"sag": {"fox34_120-534x44:20"}, "post": {"redshift_shockstop_pro"},
 				"brp_x": {"-216.2"}, "brp_y": {"714.0"}, "grip_x": {"472.7"}, "grip_y": {"689.1"},
 			},
 			wantStatus:     fit.StatusReached,
@@ -553,7 +553,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 			name: "hands_out_of_range with BRP",
 			vals: url.Values{
 				"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"},
-				"sag": {"20"}, "post": {"redshift_shockstop_pro"},
+				"sag": {"fox34_120-534x44:20"}, "post": {"redshift_shockstop_pro"},
 				"brp_x": {"-216.2"}, "brp_y": {"714.0"}, "grip_x": {"700"}, "grip_y": {"700"},
 			},
 			wantStatus:     fit.StatusHandsOutOfRange,
@@ -563,7 +563,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 		{
 			name: "rear_limit with BRP",
 			vals: url.Values{
-				"frame": {"otso-fenrir-stainless"}, "size": {"L"}, "fork": {"sid_d1_110_sag15"},
+				"frame": {"otso-fenrir-stainless"}, "size": {"L"}, "fork": {"sid_d1_110"},
 				"post":  {"redshift_shockstop_pro"},
 				"brp_x": {"-260"}, "brp_y": {"714"}, "grip_x": {"453.8"}, "grip_y": {"743"},
 			},
@@ -575,7 +575,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 			name: "reached without BRP",
 			vals: url.Values{
 				"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"},
-				"sag": {"20"}, "post": {"redshift_shockstop_pro"},
+				"sag": {"fox34_120-534x44:20"}, "post": {"redshift_shockstop_pro"},
 				"brp": {"off"}, "grip_x": {"472.7"}, "grip_y": {"689.1"},
 			},
 			wantStatus:     fit.StatusReached,
@@ -663,10 +663,10 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	// Unfitted midpoint saddle against a rear_limit BRP target reports
 	// saddle_off_target (no counterfactual rear_limited_by), while SaddleFit
 	// reports rear_limit.
-	qUnfitted, err := ParseBike(withEntry(url.Values{
+	qUnfitted, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame":  {"otso-fenrir-stainless"},
 		"size":   {"L"},
-		"fork":   {"sid_d1_110_sag15"},
+		"fork":   {"sid_d1_110"},
 		"post":   {"redshift_shockstop_pro"},
 		"brp_x":  {"-260"},
 		"brp_y":  {"714"},
@@ -692,10 +692,10 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 
 	// Submitting the fitted rear_limit settings reports rear_limit with rear_limited_by.
 	fitSettings := resUnfitted.SaddleFit.Placement().Settings
-	qFittedLimit, err := ParseBike(withEntry(url.Values{
+	qFittedLimit, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame":       {"otso-fenrir-stainless"},
 		"size":        {"L"},
-		"fork":        {"sid_d1_110_sag15"},
+		"fork":        {"sid_d1_110"},
 		"post":        {"redshift_shockstop_pro"},
 		"post_insert": {FormatFloat(fitSettings.PostInsertMm)},
 		"rail_offset": {FormatFloat(fitSettings.RailOffsetMm)},
@@ -722,10 +722,10 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	// A submitted rail_pitch parallel to the seat tube axis (where Assemble
 	// succeeds) must NOT crash Bike.Evaluate when a BRP target is active.
 	seatHeadingDeg := resUnfitted.Placement.Frameset.SeatAxis.HeadingDeg()
-	qParallel, err := ParseBike(withEntry(url.Values{
+	qParallel, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame":      {"otso-fenrir-stainless"},
 		"size":       {"L"},
-		"fork":       {"sid_d1_110_sag15"},
+		"fork":       {"sid_d1_110"},
 		"post":       {"redshift_shockstop_pro"},
 		"rail_pitch": {FormatFloat(float64(seatHeadingDeg))},
 		"brp_x":      {"-216.2"},
@@ -761,10 +761,10 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	// 5e-7 mm further rearward (inside (1e-9, 1e-6] mm). FitRear classifies
 	// that target as rear_limit, so BikeResult.Fit must agree (status rear_limit,
 	// BRPReached() == false) rather than treating <= 1e-6 mm as reached.
-	seed, err := ParseBike(withEntry(url.Values{
+	seed, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame": {"otso-fenrir-stainless"},
 		"size":  {"L"},
-		"fork":  {"sid_d1_110_sag15"},
+		"fork":  {"sid_d1_110"},
 		"post":  {"redshift_shockstop_pro"},
 		"brp":   {"off"},
 		"grip":  {"off"},
@@ -776,10 +776,10 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RearBounds: %v", err)
 	}
-	atStop, err := ParseBike(withEntry(url.Values{
+	atStop, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame":       {"otso-fenrir-stainless"},
 		"size":        {"L"},
-		"fork":        {"sid_d1_110_sag15"},
+		"fork":        {"sid_d1_110"},
 		"post":        {"redshift_shockstop_pro"},
 		"post_insert": {FormatFloat(insBounds.Midpoint())},
 		"rail_offset": {FormatFloat(railBounds.Min())},
@@ -798,10 +798,10 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 
 	// Shift target 5e-7 mm rearward past the rail stop (in (1e-9, 1e-6] mm).
 	const tinyExceedMm = 5e-7
-	q, err := ParseBike(withEntry(url.Values{
+	q, err := ParseBikeWithEntrySags(withEntry(url.Values{
 		"frame":       {"otso-fenrir-stainless"},
 		"size":        {"L"},
-		"fork":        {"sid_d1_110_sag15"},
+		"fork":        {"sid_d1_110"},
 		"post":        {"redshift_shockstop_pro"},
 		"post_insert": {FormatFloat(insBounds.Midpoint())},
 		"rail_offset": {FormatFloat(railBounds.Min())},
@@ -843,7 +843,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 // withEntry returns a copy of q with the required settings it omits set to
 // their entry values.
 func withEntry(q url.Values) url.Values {
-	out := EntryValues()
+	out := gripOvalEntryValues()
 	maps.Copy(out, q)
 	return out
 }

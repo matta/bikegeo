@@ -11,7 +11,7 @@ default_size = "L"
 lower_bore = "44_pressed"
 default_lower_cup = "EC44"
 max_chainstay_mm = 460
-listed_forks = ["sid_d1_100_sag15"]
+listed_forks = ["sid_d1_100"]
 rigid_classes = ["495"]
 fork_limits = { max_travel_mm = 100, rigid_reference_a2c_mm = 485 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.25, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
@@ -35,7 +35,7 @@ default_size = "L"
 lower_bore = "44_pressed"
 default_lower_cup = "EC44"
 max_chainstay_mm = 472
-listed_forks = ["fox34_120", "sid_d1_110_sag15", "sid_d1_100_sag15"]
+listed_forks = ["fox34_120", "sid_d1_110", "sid_d1_100"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 500 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.25, seat_tube_length_mm = 0.5 }
 basis_fork = { a2c_mm = { value = 512 }, rake_mm = { value = 44 } }
@@ -80,7 +80,7 @@ source = "frame-fairlight-holt-2"
 default_size = "L"
 lower_bore = "44_pressed"
 default_lower_cup = "EC44"
-listed_forks = ["pike_120", "sid_d1_110_sag15", "sid_d1_100_sag15"]
+listed_forks = ["pike_120", "sid_d1_110", "sid_d1_100"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 507 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.05, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.05, seat_tube_length_mm = 0.5 }
 basis_fork = { a2c_mm = { value = 507 }, rake_mm = { value = 44 } }
@@ -101,7 +101,7 @@ source = "frame-otso-fenrir-stainless"
 default_size = "L"
 lower_bore = "44_pressed"
 default_lower_cup = "EC44"
-listed_forks = ["lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"]
+listed_forks = ["lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100", "sid_d1_110", "fox34_120"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 498 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
 basis_fork = { a2c_mm = { value = 495 }, rake_mm = { value = 51 } }
@@ -123,7 +123,7 @@ source = "frame-otso-fenrir-stainless-rear"
 default_size = "L"
 lower_bore = "44_pressed"
 default_lower_cup = "EC44"
-listed_forks = ["lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"]
+listed_forks = ["lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100", "sid_d1_110", "fox34_120"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 498 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
 basis_fork = { a2c_mm = { value = 495 }, rake_mm = { value = 51 } }
@@ -146,7 +146,7 @@ default_size = "L"
 lower_bore = "52_integrated"
 default_lower_cup = "IS52"
 max_chainstay_mm = 435
-listed_forks = ["sid_d1_120_sag20", "sid_d1_110_sag15", "sid_d1_100_sag15", "fox34_130"]
+listed_forks = ["sid_d1_120", "sid_d1_110", "sid_d1_100", "fox34_130"]
 fork_limits = { max_travel_mm = 130, rigid_reference_a2c_mm = 510 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.25, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
 basis_fork = { a2c_mm = { value = 506, assumed = true, note = "The published chart names 510 mm, but the legacy chart consistency analysis uses 506 mm." }, rake_mm = { value = 44 } }
@@ -167,7 +167,7 @@ source = "frame-salsa-cutthroat"
 default_size = "56cm"
 lower_bore = "52_integrated"
 default_lower_cup = "IS52"
-listed_forks = ["firestarter_deluxe_483", "sid_d1_100_sag15"]
+listed_forks = ["firestarter_deluxe_483", "sid_d1_100"]
 fork_limits = { max_travel_mm = 100, max_suspension_a2c_mm = 506, rigid_reference_a2c_mm = 483 }
 chart_precision = { reach_mm = 0.005, stack_mm = 0.005, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.005, seat_tube_angle_deg = 0.125, seat_tube_length_mm = 0.05 }
 basis_fork = { a2c_mm = { value = 483 }, rake_mm = { value = 51 } }
@@ -190,7 +190,7 @@ default_size = "L"
 lower_bore = "44_pressed"
 default_lower_cup = "EC44"
 max_chainstay_mm = 462
-listed_forks = ["firestarter_deluxe_483", "sid_d1_100_sag15"]
+listed_forks = ["firestarter_deluxe_483", "sid_d1_100"]
 fork_limits = { max_travel_mm = 100, max_suspension_a2c_mm = 511, max_rigid_a2c_mm = 486 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.25, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.05 }
 basis_fork = { a2c_mm = { value = 480 }, rake_mm = { value = 51 } }
@@ -212,7 +212,7 @@ source = "frame-seven-custom-rev2"
 default_size = "Custom"
 lower_bore = "44_pressed"
 default_lower_cup = "EC44"
-listed_forks = ["enve_mountain_boost", "sid_d1_100_sag15"]
+listed_forks = ["enve_mountain_boost", "sid_d1_100"]
 fork_limits = { max_travel_mm = 100, rigid_reference_a2c_mm = 492 }
 chart_precision = { effective_top_tube_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.05, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, seat_tube_angle_deg = 0.05, seat_tube_length_mm = 0.5 }
 basis_fork = { a2c_mm = { value = 492 }, rake_mm = { value = 52 } }
@@ -230,7 +230,7 @@ source = "frame-seven-expedition-926d"
 default_size = "S 58cm"
 lower_bore = "44_pressed"
 default_lower_cup = "EC44"
-listed_forks = ["enve_mountain_boost", "lithic_carbon_mountain", "sid_d1_100_sag15"]
+listed_forks = ["enve_mountain_boost", "lithic_carbon_mountain", "sid_d1_100"]
 fork_limits = { max_travel_mm = 100, rigid_reference_a2c_mm = 492 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.125, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.125, seat_tube_length_mm = 0.5 }
 basis_fork = { a2c_mm = { value = 472, assumed = true, note = "Legacy chart consistency analysis implies a 472 mm basis fork." }, rake_mm = { value = 55 } }
@@ -314,7 +314,7 @@ lower_bore = "44_pressed"
 default_lower_cup = "EC44"
 max_chainstay_mm = 452
 ruled_max_travel_mm = 110
-listed_forks = ["sklar_steel_485", "sid_d1_100_sag15", "sid_d1_110_sag15"]
+listed_forks = ["sklar_steel_485", "sid_d1_100", "sid_d1_110"]
 fork_limits = { max_travel_mm = 120, rigid_reference_a2c_mm = 485 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.25, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.25, seat_tube_length_mm = 0.5 }
 basis_fork = { a2c_mm = { value = 485 }, rake_mm = { value = 52 } }
@@ -356,7 +356,7 @@ source = "frame-surly-krampus"
 default_size = "L"
 lower_bore = "44_pressed"
 default_lower_cup = "EC44"
-listed_forks = ["surly_krampus_483", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"]
+listed_forks = ["surly_krampus_483", "sid_d1_100", "sid_d1_110", "fox34_120"]
 fork_limits = { max_travel_mm = 120, max_suspension_a2c_mm = 550, rigid_reference_a2c_mm = 483 }
 chart_precision = { reach_mm = 0.5, stack_mm = 0.5, head_tube_angle_deg = 0.5, head_tube_length_mm = 0.5, bb_drop_mm = 0.5, chainstay_mm = 0.5, wheelbase_mm = 0.5, seat_tube_angle_deg = 0.5, seat_tube_length_mm = 0.5 }
 basis_fork = { a2c_mm = { value = 483 }, rake_mm = { value = 47 } }

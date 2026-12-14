@@ -30,6 +30,7 @@ type selectOption struct {
 
 type compareFormValues struct {
 	PostOptions     []selectOption
+	SagInputs       []sagInput
 	BrpX            string
 	BrpY            string
 	GripX           string
@@ -254,13 +255,13 @@ func handleCompare(w http.ResponseWriter, r *http.Request, compareFrames func() 
 		if inputErr, ok := errors.AsType[*query.InputError](err); ok {
 			field = inputErr.Field
 		}
-		renderCompareError(w, q, len(frames), field, err.Error())
+		renderCompareError(w, q, len(frames), field, err)
 		return
 	}
 	parsed.Request.Frames = frames
 	ranking, err := compare.Rank(parsed.Request)
 	if err != nil {
-		renderCompareError(w, q, len(frames), "", err.Error())
+		renderCompareError(w, q, len(frames), "", err)
 		return
 	}
 	view, err := buildCompareView(parsed, ranking)
@@ -407,6 +408,7 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		HasResults:  true,
 		Form: compareFormValues{
 			PostOptions:     buildPostSelectOptions(parsed.Post.ID, false),
+			SagInputs:       buildSagInputs(query.SuspensionForks(), nil, parsed.Request.ForkSagPct, ""),
 			BrpX:            formatFormFloat(parsed.BrpTarget.X()),
 			BrpY:            formatFormFloat(parsed.BrpTarget.Y()),
 			GripX:           formatFormFloat(parsed.GripTarget.X()),
@@ -443,7 +445,7 @@ func compareTitle(frameCount int) (pageTitle, headerBadge string) {
 	return fmt.Sprintf("Compare %d Frames — bikegeo", frameCount), fmt.Sprintf("All %d frames", frameCount)
 }
 
-func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, invalidField, msg string) {
+func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, invalidField string, cause error) {
 	postRaw := strings.TrimSpace(q.Get("post"))
 	if postRaw == "" {
 		postRaw = catalog.DefaultSeatpostID
@@ -490,9 +492,10 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 		HeaderBadge:  "Invalid query",
 		FrameCount:   frameCount,
 		HasResults:   false,
-		ErrorMessage: msg,
+		ErrorMessage: cause.Error(),
 		Form: compareFormValues{
 			PostOptions:        buildPostSelectOptions(postRaw, !postOK),
+			SagInputs:          entrySagInputs(q[query.SagKey], rejectedSagFork(cause)),
 			BrpX:               brpX,
 			BrpY:               brpY,
 			GripX:              gripX,

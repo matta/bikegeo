@@ -52,13 +52,16 @@ type CompareResult struct {
 	Rows      []CompareRow `json:"rows"`
 }
 
-// comparisonKeys are accepted by both compare and coverage, once each.
+// comparisonKeys are accepted by both compare and coverage, once each. Both
+// also accept the repeatable sag key.
 var comparisonKeys = slices.Concat([]string{
 	"top_per_frame", "top",
 	"post",
 	"brp_x", "brp_y", "brp",
 	"grip_x", "grip_y", "grip",
 }, gripOvalKeys)
+
+var compareKeys = slices.Concat(comparisonKeys, []string{SagKey})
 
 // CatalogFrames adapts catalog.Frames() into compare frames in ascending
 // frame ID order with declared size and fork order. Sliding-dropout frames are
@@ -79,10 +82,9 @@ func CatalogFrames() []compare.Frame {
 		forks := make([]compare.Fork, len(opts))
 		for j, opt := range opts {
 			forks[j] = compare.Fork{
-				ID:                   opt.ID(),
-				Travel:               opt.Fork.Travel,
-				LowerCup:             opt.LowerCup,
-				SeatedSagPctOverride: opt.Fork.SeatedSagPctOverride,
+				ID:       opt.ID(),
+				Travel:   opt.Fork.Travel,
+				LowerCup: opt.LowerCup,
 				Build: func(sagPct float64) (parts.PhysicalFork, error) {
 					return opt.PhysicalFork(sagPct)
 				},
@@ -100,7 +102,7 @@ func ParseCompare(q url.Values) (Compare, error) {
 	if err := catalog.Check(); err != nil {
 		return Compare{}, err
 	}
-	if err := checkKnownKeys(q, comparisonKeys); err != nil {
+	if err := checkKnownKeys(q, compareKeys); err != nil {
 		return Compare{}, err
 	}
 	if err := checkSingleValueKeys(q, comparisonKeys); err != nil {
@@ -132,7 +134,13 @@ func ParseCompare(q url.Values) (Compare, error) {
 		return Compare{}, err
 	}
 
+	sags, err := parseForkSags(q[SagKey], SuspensionForks())
+	if err != nil {
+		return Compare{}, err
+	}
+
 	request, bar := defaultCompareHardware(post)
+	request.ForkSagPct = sags
 	request.GripOval = oval
 	request.Frames = CatalogFrames()
 	request.Target = target
@@ -229,6 +237,7 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 		defaultBRP:     c.defaultBRP,
 		GripTarget:     &grip,
 		GripOval:       c.Request.GripOval,
+		ForkSagPct:     c.Request.ForkSagPct,
 		AllForkOptions: false,
 	}
 	placed, err := bike.WithRankedPlacement(row.Build)

@@ -16,11 +16,12 @@ import (
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 func mustParseCoverage(t *testing.T, raw string) query.Coverage {
 	t.Helper()
-	parsed, err := query.ParseCoverage(mustParseQuery(t, raw))
+	parsed, err := query.ParseCoverage(querytest.WithEntrySettings(mustParseQuery(t, raw), querytest.Coverage))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +249,7 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 	row := func(frameID, size string, fits, anchorOnly int) compare.CoverageRow {
 		return compare.CoverageRow{
 			FrameID: frameID, Size: size, ForkID: anchor.fork,
-			SagPct:         15,
+			Rigid:          true,
 			ScenarioPassed: []int{fits},
 			AnchorOverlap:  &compare.AnchorOverlap{AnchorOnly: anchorOnly, BuildOnly: fits - (anchorFits - anchorOnly), Shared: anchorFits - anchorOnly},
 		}
@@ -314,7 +315,7 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 				t.Errorf("anchor.Overlap = %+v, want nil", result.Anchor.Overlap)
 			}
 			if result.Anchor.FrameID != anchor.frame || result.Anchor.Size != anchor.size || result.Anchor.ForkID != anchor.fork ||
-				result.Anchor.Fork.SagPct != 15 || result.Anchor.Fork.Rigid || result.Anchor.FitCount != 80 || result.Anchor.BikeQuery == "" {
+				result.Anchor.Fork.SagPct != 0 || !result.Anchor.Fork.Rigid || result.Anchor.FitCount != 80 || result.Anchor.BikeQuery == "" {
 				t.Errorf("anchor = %+v, want full anchor build fields", result.Anchor)
 			}
 			bike, err := query.ParseBike(mustParseQuery(t, result.Anchor.BikeQuery))
@@ -419,8 +420,8 @@ func TestParseCoverageForkFilter(t *testing.T) {
 		rigid    = "sklar_steel_485"
 		trial100 = "trial-100"
 		trial110 = "trial-110"
-		sid15    = "sid_d1_110_sag15"
-		sid20    = "sid_d1_110_sag20"
+		sid110   = "sid_d1_110"
+		trialB   = "trial-110-b"
 		fox44    = "fox34_120-534x44"
 		fox51    = "fox34_120-534x51"
 	)
@@ -428,12 +429,12 @@ func TestParseCoverageForkFilter(t *testing.T) {
 		{ID: rigid, Travel: parts.TravelRigid},
 		{ID: trial100, Travel: parts.Travel100},
 		{ID: trial110, Travel: parts.Travel110},
-		{ID: sid15, Travel: parts.Travel110},
-		{ID: sid20, Travel: parts.Travel110},
+		{ID: sid110, Travel: parts.Travel110},
+		{ID: trialB, Travel: parts.Travel110},
 		{ID: fox44, Travel: parts.Travel120},
 		{ID: fox51, Travel: parts.Travel120},
 	}
-	all := []string{rigid, trial100, trial110, sid15, sid20, fox44, fox51}
+	all := []string{rigid, trial100, trial110, sid110, trialB, fox44, fox51}
 	for _, test := range []struct {
 		query string
 		want  []string
@@ -443,11 +444,11 @@ func TestParseCoverageForkFilter(t *testing.T) {
 		{"fork=rigid", []string{rigid}},
 		{"fork=suspension", all[1:]},
 		{"fork=100", []string{trial100}},
-		{"fork=110", []string{trial110, sid15, sid20}},
+		{"fork=110", []string{trial110, sid110, trialB}},
 		{"fork=fox34_120", []string{fox44, fox51}},
 		{"fork=" + fox51, []string{fox51}},
-		{"fork=" + sid15, []string{sid15}},
-		{"fork=rigid&fork=110", []string{rigid, trial110, sid15, sid20}},
+		{"fork=" + sid110, []string{sid110}},
+		{"fork=rigid&fork=110", []string{rigid, trial110, sid110, trialB}},
 		{"fork=rigid&fork=all", all},
 	} {
 		t.Run(test.query, func(t *testing.T) {

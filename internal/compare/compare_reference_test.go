@@ -44,7 +44,7 @@ func referenceRows(t *testing.T, req compare.Request) []referenceRow {
 	for _, f := range req.Frames {
 		for si, sz := range f.Sizes {
 			for fi, fk := range f.Forks {
-				sag := fk.EffectiveSeatedSagPct()
+				sag := req.ForkSagPct[fk.ID]
 				fork, err := fk.Build(sag)
 				if err != nil {
 					t.Fatal(err)

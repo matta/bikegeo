@@ -14,6 +14,7 @@ import (
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 func mustParseQuery(t *testing.T, raw string) url.Values {
@@ -27,7 +28,7 @@ func mustParseQuery(t *testing.T, raw string) url.Values {
 
 func mustParseCompare(t *testing.T, raw string) query.Compare {
 	t.Helper()
-	c, err := query.ParseCompare(mustParseQuery(t, raw))
+	c, err := query.ParseCompare(querytest.WithEntrySettings(mustParseQuery(t, raw), querytest.Compare))
 	if err != nil {
 		t.Fatalf("ParseCompare(%q): %v", raw, err)
 	}
@@ -66,7 +67,7 @@ type bikeRow struct {
 
 // rankRow ranks raw's compare query over row's frame trimmed to its size and
 // fork, and returns the parsed query, the result, and the ranked row at row's
-// sag (the fork's class sag).
+// sag.
 func rankRow(t *testing.T, raw string, row bikeRow) (query.Compare, query.CompareResult, compare.Row) {
 	t.Helper()
 	c := mustParseCompare(t, raw)
@@ -138,7 +139,7 @@ func TestCatalogFrames(t *testing.T) {
 			if cf.Forks[j].Travel != opt.Fork.Travel {
 				t.Errorf("%s fork %q travel = %v, want %v", f.ID, opt.ID(), cf.Forks[j].Travel, opt.Fork.Travel)
 			}
-			fk, err := cf.Forks[j].Build(opt.Fork.EffectiveSeatedSagPct())
+			fk, err := cf.Forks[j].Build(querytest.EntrySags()[opt.ID()])
 			if err != nil {
 				t.Errorf("%s fork %q Build: %v", f.ID, opt.ID(), err)
 			} else if fk.Steerer() != opt.Fork.Steerer {
@@ -263,7 +264,7 @@ func TestParseCompareRejectsInvalidQueries(t *testing.T) {
 		{"frame=surly-krampus", "frame", "unknown query parameter"},
 		{"frame=&size=&fork=&sag=", "fork", "unknown query parameter"},
 		{"size=L", "size", "unknown query parameter"},
-		{"sag=20", "sag", "unknown query parameter"},
+		{"sag=20", "sag", "sag must be <fork id>:<percent>"},
 		{"bar_roll=10", "bar_roll", "unknown query parameter"},
 		{"rail_pitch=-2", "rail_pitch", "unknown query parameter"},
 
@@ -481,7 +482,7 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 
 func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	requiredKeys := []string{
-		"frame", "size", "fork", "sag", "post", "post_insert", "rail_offset",
+		"frame", "size", "fork", "post", "post_insert", "rail_offset",
 		"stem", "spacers", "grip_x", "grip_y",
 		"fork_options",
 	}
@@ -524,6 +525,9 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 				if !q.Has(key) {
 					t.Errorf("RowBikeURL missing key %q in %q", key, u)
 				}
+			}
+			if rigid := tc.row.sagPct == 0; q.Has(query.SagKey) == rigid {
+				t.Errorf("RowBikeURL sag = %q for a row at %v%% sag", q[query.SagKey], tc.row.sagPct)
 			}
 			if got := q.Get("fork_options"); got != query.ForkOptionsSelected {
 				t.Errorf("fork_options = %q, want %q", got, query.ForkOptionsSelected)
@@ -602,7 +606,7 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	c.Request.Frames = trimFrames(t, "surly-krampus", "", "pike_120")
 	result := mustRankAndResolve(t, c)
 	if result.RowCount != 4 || len(result.Rows) != 4 {
-		t.Errorf("krampus pike_120 RowCount %d, %d rows; want 4, 4 (4 sizes at the 120 mm class sag)", result.RowCount, len(result.Rows))
+		t.Errorf("krampus pike_120 RowCount %d, %d rows; want 4, 4 (4 sizes at the entry sag)", result.RowCount, len(result.Rows))
 	}
 	for _, row := range result.Rows {
 		if row.ForkID != "pike_120" {

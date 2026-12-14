@@ -26,7 +26,10 @@ import (
 
 // CoverageRequest is one fit coverage comparison across frames.
 type CoverageRequest struct {
-	Frames       []Frame
+	Frames []Frame
+	// ForkSagPct is the seated sag of each suspension fork, by Fork.ID. Every
+	// suspension fork covered needs an entry; other entries are unused.
+	ForkSagPct   map[string]float64
 	Wheels       assembly.WheelSetup
 	UpperStackMm float64
 	MaxSpacersMm float64
@@ -161,7 +164,7 @@ func CompareCoverage(req CoverageRequest) (CoverageResult, error) {
 	if err != nil {
 		return CoverageResult{}, err
 	}
-	expanded := expandRows(req.Frames)
+	expanded := expandRows(req.Frames, req.ForkSagPct)
 	fitTotal := req.Neighborhood.FitCount()
 	isAnchor := func(item expandedRow) bool {
 		return req.Anchor != nil && *req.Anchor == (RowKey{
@@ -421,7 +424,7 @@ func setFrameRanks(rows []CoverageRow) {
 
 // compareCoverageRows orders rows by nominal coverage, most first, then by
 // frame ID and declared size and fork order. Each fork has one row at its
-// class sag, so sag needs no tie-break.
+// requested sag, so sag needs no tie-break.
 func compareCoverageRows(a, b CoverageRow) int {
 	return cmp.Or(
 		cmp.Compare(b.ScenarioPassed[0], a.ScenarioPassed[0]),

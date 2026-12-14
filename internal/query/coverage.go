@@ -54,7 +54,7 @@ const (
 
 var coverageAnchorKeys = []string{"anchor_frame", "anchor_size", "anchor_fork"}
 var coverageSingleValueKeys = slices.Concat(comparisonKeys, coverageAnchorKeys, []string{"order", "scenarios"})
-var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork", coverageLandmarkKey})
+var coverageKeys = slices.Concat(coverageSingleValueKeys, []string{"fork", SagKey, coverageLandmarkKey})
 
 const coverageLandmarkKey = "mark_brp_angle_delta"
 
@@ -152,8 +152,9 @@ func (t CoverageTarget) MarshalJSON() ([]byte, error) {
 // role:
 //   - filter (fork): removes builds before fitting; different filter keys
 //     combine with AND, and repeated values of one filter key combine with OR
-//   - setting (post, targets, grip oval, scenarios): changes how every build is fitted;
-//     scenarios is nominal (default) or uncertainty, which also covers the
+//   - setting (post, targets, grip oval, sag, scenarios): changes how every
+//     build is fitted; sag names each suspension fork the filter keeps, plus the
+//     anchor's, and no other; scenarios is nominal (default) or uncertainty, which also covers the
 //     target shifted within the recorded measurement uncertainty
 //   - reference (anchor_frame, anchor_size, anchor_fork): names the anchor
 //     for overlap counts and handling differences without adding, removing
@@ -220,6 +221,11 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		return Coverage{}, err
 	}
 
+	sags, err := parseForkSags(q[SagKey], coverageSagForks(frames, forkFilter, anchor))
+	if err != nil {
+		return Coverage{}, err
+	}
+
 	neighborhood, err := compare.NewFitNeighborhood(compare.DefaultNeighborhoodSpec(0.1, 1))
 	if err != nil {
 		return Coverage{}, fmt.Errorf("reference fit neighborhood: %w", err)
@@ -232,6 +238,7 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		defaultBRP: hasDefaultBRP(q),
 		Request: compare.CoverageRequest{
 			Frames:       frames,
+			ForkSagPct:   sags,
 			ForkFilter:   forkFilter,
 			Wheels:       hardware.Wheels,
 			UpperStackMm: hardware.UpperStackMm,
@@ -261,6 +268,23 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 		parsed.Request.TopPerFrame, parsed.Request.Top = 0, 0
 	}
 	return parsed, nil
+}
+
+// coverageSagForks lists the suspension forks coverage evaluates: those the
+// filter keeps on some frame, and the anchor's.
+func coverageSagForks(frames []compare.Frame, filter func(compare.Fork) bool, anchor *compare.RowKey) []catalog.ForkOption {
+	evaluated := make(map[string]bool)
+	for _, frame := range frames {
+		for _, fork := range frame.Forks {
+			if filter == nil || filter(fork) {
+				evaluated[fork.ID] = true
+			}
+		}
+	}
+	if anchor != nil {
+		evaluated[anchor.ForkID] = true
+	}
+	return slices.DeleteFunc(SuspensionForks(), func(fork catalog.ForkOption) bool { return !evaluated[fork.ID()] })
 }
 
 func parseCoverageLandmarks(values []string) ([]pose.Deg, error) {
@@ -383,6 +407,10 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 		values.Set("frame", row.FrameID)
 		values.Set("size", row.Size)
 		values.Set("fork", row.ForkID)
+		values.Del(SagKey)
+		if !row.Rigid {
+			values.Set(SagKey, SagValue(row.ForkID, row.SagPct))
+		}
 		var fitRange *CoverageFitRange
 		if c.scenarios == coverageScenariosUncertainty {
 			fitRange = coverageFitRange(row.ScenarioPassed)

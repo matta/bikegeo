@@ -53,7 +53,6 @@ type BikeForkOption struct {
 type BikeParams struct {
 	ForkA2cMm    float64
 	LowerCupMm   float64
-	SagPct       float64
 	SpacersMm    float64
 	StemLengthMm float64
 	StemAngleDeg pose.Deg
@@ -71,7 +70,6 @@ func paramsFromSettings(s assembly.FittedSettings) BikeParams {
 	return BikeParams{
 		ForkA2cMm:     s.ForkA2cMm,
 		LowerCupMm:    s.LowerCupMm,
-		SagPct:        s.SagPct,
 		SpacersMm:     s.SpacersMm,
 		StemLengthMm:  s.StemLengthMm,
 		StemAngleDeg:  s.StemAngleDeg,
@@ -84,16 +82,19 @@ func paramsFromSettings(s assembly.FittedSettings) BikeParams {
 
 // Bike holds the parsed, catalog-resolved /bike query and numeric build inputs.
 type Bike struct {
-	Frame            catalog.Frame
-	Size             catalog.FrameSize
-	ForkID           string             // concrete fork variant ID or BasisForkID
-	ForkOption       catalog.ForkOption // zero when ForkID == BasisForkID
-	Bar              catalog.Handlebar
-	Post             catalog.Seatpost
-	View             string // ViewBike, ViewSeat, or ViewStem
-	BrpTarget        *pose.Point
-	GripTarget       *pose.Point
-	GripOval         fit.GripOval // setting: the HandGrip acceptance region
+	Frame      catalog.Frame
+	Size       catalog.FrameSize
+	ForkID     string             // concrete fork variant ID or BasisForkID
+	ForkOption catalog.ForkOption // zero when ForkID == BasisForkID
+	Bar        catalog.Handlebar
+	Post       catalog.Seatpost
+	View       string // ViewBike, ViewSeat, or ViewStem
+	BrpTarget  *pose.Point
+	GripTarget *pose.Point
+	GripOval   fit.GripOval // setting: the HandGrip acceptance region
+	// ForkSagPct is the setting of each suspension fork's seated sag, by fork
+	// ID. SagForks names the forks that need one.
+	ForkSagPct       map[string]float64
 	AllForkOptions   bool
 	Params           BikeParams
 	stem             fit.StemOption
@@ -136,7 +137,7 @@ type BikeResult struct {
 // knownBikeKeys are every query key /bike accepts; all are single-valued.
 var knownBikeKeys = slices.Concat([]string{
 	"frame", "size",
-	"fork", "fork_a2c", "cup", "sag",
+	"fork", "fork_a2c", "cup",
 	"spacers", "stem", "stem_length", "stem_angle",
 	"post", "post_insert", "rail_offset", "rail_pitch",
 	"brp_x", "brp_y", "brp",
@@ -145,6 +146,9 @@ var knownBikeKeys = slices.Concat([]string{
 	"view",
 	"prev_frame", "prev_size", "prev_fork", "prev_post",
 }, gripOvalKeys)
+
+// repeatedBikeKeys are the query keys /bike accepts more than once.
+var repeatedBikeKeys = []string{SagKey, prevSagForkKey}
 
 // FormatFloat formats v losslessly for URLs, normalizing -0 to "0".
 func FormatFloat(v float64) string {
@@ -157,7 +161,7 @@ func FormatFloat(v float64) string {
 // DefaultBike returns the default /bike build, with the settings web entry
 // links submit.
 func DefaultBike() Bike {
-	b, err := ParseBike(EntryValues())
+	b, err := ParseBikeWithEntrySags(gripOvalEntryValues())
 	if err != nil {
 		panic(fmt.Sprintf("default bike is invalid: %v", err))
 	}
@@ -187,14 +191,35 @@ func parseFloatOrDefault(q url.Values, key string, def float64, label string) (f
 }
 
 // ParseBike parses a /bike query into a catalog-resolved Bike, applying the
-// catalog defaults and manual-switch rules; settings such as the grip oval are
-// required and have no default. Every rejection is an *InputError
-// naming its query key.
+// catalog defaults and manual-switch rules; settings such as the grip oval and
+// each evaluated suspension fork's sag are required and have no default. Every
+// rejection is an *InputError naming its query key.
 func ParseBike(q url.Values) (Bike, error) {
+	return parseBike(q, nil)
+}
+
+// ParseBikeForm parses a /bike web request. A form submission (one carrying
+// prev_fork) that switched which forks are evaluated submits entry sags for the
+// new ones and drops the old ones; any other request parses as ParseBike does.
+func ParseBikeForm(q url.Values) (Bike, error) {
+	if !q.Has("prev_fork") {
+		return ParseBike(q)
+	}
+	return parseBike(q, switchSags(q[prevSagForkKey]))
+}
+
+// ParseBikeWithEntrySags is ParseBike with the entry value standing in for any
+// missing or unusable sag. Web error pages use it to show a form that submits
+// a complete query, and DefaultBike uses it to build the entry build.
+func ParseBikeWithEntrySags(q url.Values) (Bike, error) {
+	return parseBike(q, entrySags)
+}
+
+func parseBike(q url.Values, completeSags sagCompletion) (Bike, error) {
 	if err := catalog.Check(); err != nil {
 		return Bike{}, err
 	}
-	if err := checkKnownKeys(q, knownBikeKeys); err != nil {
+	if err := checkKnownKeys(q, slices.Concat(knownBikeKeys, repeatedBikeKeys)); err != nil {
 		return Bike{}, err
 	}
 	if err := checkSingleValueKeys(q, knownBikeKeys); err != nil {
@@ -207,7 +232,7 @@ func ParseBike(q url.Values) (Bike, error) {
 	}
 
 	b := Bike{Frame: frame, Size: size}
-	a2cMm, cupMm, sagPct, err := parseBikeFork(q, &b, frameSwitched)
+	a2cMm, cupMm, err := parseBikeFork(q, &b, frameSwitched)
 	if err != nil {
 		return Bike{}, err
 	}
@@ -281,7 +306,6 @@ func ParseBike(q url.Values) (Bike, error) {
 	b.Params = BikeParams{
 		ForkA2cMm:     a2cMm,
 		LowerCupMm:    cupMm,
-		SagPct:        sagPct,
 		SpacersMm:     spacers,
 		StemLengthMm:  stemLength,
 		StemAngleDeg:  pose.Deg(stemAngle),
@@ -289,6 +313,14 @@ func ParseBike(q url.Values) (Bike, error) {
 		RailOffsetMm:  railOffset,
 		RailPitchDeg:  pose.Deg(railPitch),
 		WheelRadiusMm: catalog.WheelRadiusMm(),
+	}
+	evaluated := b.SagForks()
+	sags := q[SagKey]
+	if completeSags != nil {
+		sags = completeSags(sags, evaluated)
+	}
+	if b.ForkSagPct, err = parseForkSags(sags, evaluated); err != nil {
+		return Bike{}, err
 	}
 	return b, nil
 }
@@ -348,9 +380,9 @@ func parseBikeFrameAndSize(q url.Values) (frame catalog.Frame, size catalog.Fram
 	return frame, size, frameSwitched, sizeSwitched, nil
 }
 
-// parseBikeFork resolves the fork, static A2C, lower cup stack, and sag,
-// recording ForkID and ForkOption on b.
-func parseBikeFork(q url.Values, b *Bike, frameSwitched bool) (a2cMm, cupMm, sagPct float64, err error) {
+// parseBikeFork resolves the fork, static A2C, and lower cup stack, recording
+// ForkID and ForkOption on b.
+func parseBikeFork(q url.Values, b *Bike, frameSwitched bool) (a2cMm, cupMm float64, err error) {
 	frame := b.Frame
 	rawFork := strings.TrimSpace(q.Get("fork"))
 	prevFork := strings.TrimSpace(q.Get("prev_fork"))
@@ -374,33 +406,32 @@ func parseBikeFork(q url.Values, b *Bike, frameSwitched bool) (a2cMm, cupMm, sag
 			opt = frame.ForkOptions()[0]
 			forkID = opt.ID()
 		} else {
-			return 0, 0, 0, &InputError{Field: "fork", Err: fmt.Errorf("fork %q has multiple variants; select a specific variant such as %q", rawFork, matches[0].ID())}
+			return 0, 0, &InputError{Field: "fork", Err: fmt.Errorf("fork %q has multiple variants; select a specific variant such as %q", rawFork, matches[0].ID())}
 		}
 	case frameSwitched:
 		opt = frame.ForkOptions()[0]
 		forkID = opt.ID()
 	default:
-		return 0, 0, 0, &InputError{Field: "fork", Err: fmt.Errorf("frame %q has no fork %q", frame.ID, rawFork)}
+		return 0, 0, &InputError{Field: "fork", Err: fmt.Errorf("frame %q has no fork %q", frame.ID, rawFork)}
 	}
 	forkSwitched := !frameSwitched && prevFork != "" && prevFork != forkID
 
 	b.ForkID = forkID
 	if isBasis {
 		b.ForkOption = catalog.ForkOption{}
-		return frame.BasisFork.BasisA2cMm(), frame.BasisLowerCup.StackMm, 0, nil
+		return frame.BasisFork.BasisA2cMm(), frame.BasisLowerCup.StackMm, nil
 	}
 	b.ForkOption = opt
 
-	defaultSag := opt.Fork.EffectiveSeatedSagPct()
 	defaultCup := opt.LowerCup.StackMm
 	b.typicalCup = strings.TrimSpace(q.Get("cup")) == ""
 
 	switch {
 	case frameSwitched:
 		b.typicalCup = true
-		a2cMm, cupMm, sagPct = opt.Variant.StaticA2cMm, defaultCup, defaultSag
+		a2cMm, cupMm = opt.Variant.StaticA2cMm, defaultCup
 	case forkSwitched:
-		a2cMm, sagPct = opt.Variant.StaticA2cMm, defaultSag
+		a2cMm = opt.Variant.StaticA2cMm
 		var prevCupStd parts.LowerCupStandard
 		if prevFork == BasisForkID {
 			prevCupStd = frame.BasisLowerCup.Standard
@@ -413,20 +444,17 @@ func parseBikeFork(q url.Values, b *Bike, frameSwitched bool) (a2cMm, cupMm, sag
 			b.typicalCup = true
 			cupMm = defaultCup
 		} else if cupMm, err = parseFloatOrDefault(q, "cup", defaultCup, "lower cup"); err != nil {
-			return 0, 0, 0, err
+			return 0, 0, err
 		}
 	default:
 		if a2cMm, err = parseFloatOrDefault(q, "fork_a2c", opt.Variant.StaticA2cMm, "fork static A2C"); err != nil {
-			return 0, 0, 0, err
+			return 0, 0, err
 		}
 		if cupMm, err = parseFloatOrDefault(q, "cup", defaultCup, "lower cup"); err != nil {
-			return 0, 0, 0, err
-		}
-		if sagPct, err = parseFloatOrDefault(q, "sag", defaultSag, "fork sag"); err != nil {
-			return 0, 0, 0, err
+			return 0, 0, err
 		}
 	}
-	return a2cMm, cupMm, sagPct, nil
+	return a2cMm, cupMm, nil
 }
 
 // parseBikePostInsertion reads post_insert, defaulting to the midpoint of the
@@ -468,6 +496,35 @@ func parseBikeOptionsAndView(q url.Values) (allForks bool, view string, err erro
 		return false, "", &InputError{Field: "view", Err: fmt.Errorf("unknown diagram view %q", raw)}
 	}
 	return allForks, view, nil
+}
+
+// SagForks lists the suspension forks b's query evaluates, in the frame's fork
+// order: the selected fork, or every one the frame offers when build fitting
+// tries them all.
+func (b Bike) SagForks() []catalog.ForkOption {
+	offered := []catalog.ForkOption{b.ForkOption}
+	if b.AllForkOptions && b.GripTarget != nil {
+		offered = b.Frame.ForkOptions()
+	}
+	return slices.DeleteFunc(offered, func(opt catalog.ForkOption) bool { return !opt.Fork.Travel.IsSuspension() })
+}
+
+// SagPct returns the selected fork's seated sag, 0 for a rigid or basis fork.
+func (b Bike) SagPct() float64 {
+	return b.ForkSagPct[b.ForkID]
+}
+
+// sagFor returns the sag opt is placed at, failing for a suspension fork that
+// has none.
+func (b Bike) sagFor(opt catalog.ForkOption) (float64, error) {
+	if !opt.Fork.Travel.IsSuspension() {
+		return 0, nil
+	}
+	pct, ok := b.ForkSagPct[opt.ID()]
+	if !ok {
+		return 0, sagError(opt.ID(), "suspension fork %q needs a seated sag", opt.ID())
+	}
+	return pct, nil
 }
 
 // IsBasisFork reports whether b selects the chart basis fork.
@@ -528,7 +585,11 @@ func (b Bike) Assemble() (*assembly.Build, error) {
 	if b.IsBasisFork() {
 		fs, err = assembly.MateFrameset(frame, b.Frame.BasisLowerCup, catalog.UpperHeadsetStackMm(), b.Frame.BasisFork, b.Wheels())
 	} else {
-		fk, fkErr := b.ForkOption.PhysicalForkWithA2c(b.Params.ForkA2cMm, b.Params.SagPct)
+		sagPct, sagErr := b.sagFor(b.ForkOption)
+		if sagErr != nil {
+			return nil, sagErr
+		}
+		fk, fkErr := b.ForkOption.PhysicalForkWithA2c(b.Params.ForkA2cMm, sagPct)
 		if fkErr != nil {
 			return nil, fkErr
 		}
@@ -570,12 +631,12 @@ func (b Bike) FitTarget() assembly.FitTarget {
 }
 
 // ForkOptions enumerates the frame's physical fork configurations offered to
-// build fitting, listed forks first, each once at its seated
-// sag (0% for a rigid fork) with its own cup.
+// build fitting, listed forks first, each once at its seated sag with its own
+// cup. The sag is 0 for a rigid fork and for one the query does not evaluate.
 func (b Bike) ForkOptions() []BikeForkOption {
 	var out []BikeForkOption
 	for _, opt := range b.Frame.ForkOptions() {
-		out = append(out, BikeForkOption{ForkOption: opt, SagPct: opt.Fork.EffectiveSeatedSagPct(), LowerCup: opt.LowerCup})
+		out = append(out, BikeForkOption{ForkOption: opt, SagPct: b.ForkSagPct[opt.ID()], LowerCup: opt.LowerCup})
 	}
 	return out
 }
@@ -645,7 +706,6 @@ func (b Bike) WithBasisFork() Bike {
 	b.ForkOption = catalog.ForkOption{}
 	b.Params.ForkA2cMm = b.Frame.BasisFork.BasisA2cMm()
 	b.Params.LowerCupMm = b.Frame.BasisLowerCup.StackMm
-	b.Params.SagPct = 0
 	return b
 }
 
@@ -669,7 +729,11 @@ func (b Bike) queryValues() url.Values {
 	if !b.typicalCup {
 		v.Set("cup", FormatFloat(p.LowerCupMm))
 	}
-	v.Set("sag", FormatFloat(p.SagPct))
+	for _, opt := range b.SagForks() {
+		if pct, ok := b.ForkSagPct[opt.ID()]; ok {
+			v.Add(SagKey, SagValue(opt.ID(), pct))
+		}
+	}
 	v.Set("spacers", FormatFloat(p.SpacersMm))
 	if b.stem.ID != "" {
 		v.Set("stem", b.stem.ID)
@@ -860,7 +924,11 @@ func (b Bike) fitAcrossForks(
 	best := make([]fit.Build, 0, min(limit, 16))
 	evaluated := 0
 	for fi, o := range offeredForks {
-		fk, err := o.ForkOption.PhysicalFork(o.SagPct)
+		sagPct, err := b.sagFor(o.ForkOption)
+		if err != nil {
+			return fit.Ranking{}, err
+		}
+		fk, err := o.ForkOption.PhysicalFork(sagPct)
 		if err != nil {
 			return fit.Ranking{}, err
 		}

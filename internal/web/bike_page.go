@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -36,15 +35,9 @@ func makeForkOption(opt catalog.ForkOption, selected bool) selectOption {
 			Selected: selected,
 		}
 	}
-	sagPct := opt.Fork.EffectiveSeatedSagPct()
-	fk, err := opt.PhysicalFork(sagPct)
-	if err != nil {
-		panic(fmt.Sprintf("web: catalog fork %s at %v%% sag: %v", opt.ID(), sagPct, err))
-	}
-	dynamicA2cMm := fk.AxleInFork(bounds.Dynamic).X()
 	return selectOption{
 		Value:    opt.ID(),
-		Label:    fmt.Sprintf("%s (%.0f mm travel, %s%% sag, %s mm dynamic A2C / %s mm rake)", opt.Fork.Name, opt.Fork.Travel.Mm(), formatTrimmedFloat(sagPct), formatTrimmedFloat(dynamicA2cMm), formatTrimmedFloat(opt.Variant.RakeMm)),
+		Label:    fmt.Sprintf("%s (%.0f mm travel, %s mm A2C / %s mm rake)", opt.Fork.Name, opt.Fork.Travel.Mm(), formatTrimmedFloat(opt.Variant.StaticA2cMm), formatTrimmedFloat(opt.Variant.RakeMm)),
 		Selected: selected,
 	}
 }
@@ -103,7 +96,7 @@ type bikeFormValues struct {
 	PrevPost        string
 	ForkA2c         string
 	Cup             string
-	Sag             string
+	SagInputs       []sagInput
 	Spacers         string
 	StemID          string
 	ManualStemURL   string
@@ -143,7 +136,7 @@ func formFromBike(b query.Bike) bikeFormValues {
 		PrevPost:    b.Post.ID,
 		ForkA2c:     formatFormFloat(p.ForkA2cMm),
 		Cup:         formatFormFloat(p.LowerCupMm),
-		Sag:         formatFormFloat(p.SagPct),
+		SagInputs:   buildSagInputs(b.SagForks(), nil, b.ForkSagPct, ""),
 		Spacers:     formatFormFloat(p.SpacersMm),
 		StemID:      b.StemID(),
 		StemLength:  formatFormFloat(p.StemLengthMm),
@@ -190,7 +183,6 @@ func echoForm(q url.Values, base query.Bike, sel selectedIDs) bikeFormValues {
 	if base.ForkID != query.BasisForkID || sel.Fork == "" {
 		override(&form.ForkA2c, "fork_a2c")
 		override(&form.Cup, "cup")
-		override(&form.Sag, "sag")
 	}
 	override(&form.Spacers, "spacers")
 	override(&form.StemLength, "stem_length")
@@ -216,6 +208,7 @@ func echoForm(q url.Values, base query.Bike, sel selectedIDs) bikeFormValues {
 			*dst = raw(key)
 		}
 	}
+	form.SagInputs = buildSagInputs(base.SagForks(), q[query.SagKey], base.ForkSagPct, "")
 	return form
 }
 
@@ -285,7 +278,7 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 	if postInvalid {
 		postSelected = invalidRaw
 	}
-	forkA2cRO, cupRO, sagRO, cupLabel := forkFieldViewState(b, sel.Fork, form.Sag)
+	forkA2cRO, cupRO, cupLabel := forkFieldViewState(b, sel.Fork)
 	var minPostIns, maxPostIns, minRail, maxRail float64
 	if insBounds, railBounds, err := b.RearBounds(); err == nil {
 		minPostIns, maxPostIns = insBounds.Min(), insBounds.Max()
@@ -320,7 +313,6 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 		CupLabel:             cupLabel,
 		ForkA2cReadOnly:      forkA2cRO,
 		CupReadOnly:          cupRO,
-		SagReadOnly:          sagRO,
 		BasisForkNote:        basisForkNote(b, sel.Fork),
 		SlidingDropoutsNote:  slidingDropoutsNote(b),
 		BasisFork:            b.Frame.BasisFork,
@@ -332,17 +324,9 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 
 // forkFieldViewState says which fork inputs are read-only and how the lower
 // cup is labelled. selectedForkID is empty when the submitted fork was rejected.
-func forkFieldViewState(b query.Bike, selectedForkID, sagValue string) (forkA2cRO, cupRO, sagRO bool, cupLabel string) {
+func forkFieldViewState(b query.Bike, selectedForkID string) (forkA2cRO, cupRO bool, cupLabel string) {
 	isBasis := selectedForkID == query.BasisForkID
-	forkA2cRO = isBasis
-	cupRO = isBasis
-	// On a known rigid fork, keep sag read-only only when the displayed value is
-	// already valid zero; if an invalid or non-zero sag was submitted, leave the
-	// input editable so the user can reset it to 0 without losing other settings.
-	rigid := !isBasis && !b.ForkOption.Fork.Travel.IsSuspension()
-	sagRO = isBasis || (selectedForkID != "" && rigid && isZeroFormFloat(sagValue))
-	cupLabel = lowerCupLabel(b.LowerCup().Standard)
-	return forkA2cRO, cupRO, sagRO, cupLabel
+	return isBasis, isBasis, lowerCupLabel(b.LowerCup().Standard)
 }
 
 func basisForkNote(b query.Bike, selectedForkID string) string {
@@ -390,18 +374,18 @@ func handleBikeWorkbench(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 
-	parsed, err := query.ParseBike(q)
+	parsed, err := query.ParseBikeForm(q)
 	if err != nil {
 		field := ""
 		if inputErr, ok := errors.AsType[*query.InputError](err); ok {
 			field = inputErr.Field
 		}
-		renderBikeError(w, q, sanitizedBike(q), field, err.Error())
+		renderBikeError(w, q, sanitizedBike(q), field, err)
 		return
 	}
 	result, err := parsed.Evaluate(query.RankedBuildLimit)
 	if err != nil {
-		renderBikeError(w, q, parsed, bikeInputField(err), err.Error())
+		renderBikeError(w, q, parsed, bikeInputField(err), err)
 		return
 	}
 	basis, err := parsed.BasisFrameset()
@@ -430,7 +414,7 @@ func sanitizedBike(q url.Values) query.Bike {
 		clean[k] = slices.Clone(v)
 	}
 	for range 64 {
-		b, err := query.ParseBike(clean)
+		b, err := query.ParseBikeWithEntrySags(clean)
 		if err == nil {
 			return b
 		}
@@ -452,6 +436,7 @@ func sanitizedBike(q url.Values) query.Bike {
 			// deleting. A rejected value takes all three, since the two
 			// semi-axes must agree.
 			entry := query.EntryValues()
+			delete(entry, query.SagKey)
 			if strings.TrimSpace(clean.Get(inputErr.Field)) == "" {
 				clean.Set(inputErr.Field, entry.Get(inputErr.Field))
 			} else {
@@ -474,9 +459,13 @@ func presetBase(base query.Bike) query.Bike {
 	vals := url.Values{
 		"frame": {base.Frame.ID},
 		"size":  {base.Size.Name},
+		"fork":  {query.BasisForkID},
 		"post":  {base.Post.ID},
 	}
 	query.SetGripOval(vals, base.GripOval)
+	for id, pct := range base.ForkSagPct {
+		vals.Add(query.SagKey, query.SagValue(id, pct))
+	}
 	if base.BrpTarget != nil {
 		vals.Set("brp_x", query.FormatFloat(base.BrpTarget.X()))
 		vals.Set("brp_y", query.FormatFloat(base.BrpTarget.Y()))
@@ -492,7 +481,8 @@ func presetBase(base query.Bike) query.Bike {
 	if base.AllForkOptions {
 		vals.Set("fork_options", query.ForkOptionsAll)
 	}
-	b, err := query.ParseBike(vals)
+	// The parser drops the sag of any fork the preset does not evaluate.
+	b, err := query.ParseBikeWithEntrySags(vals)
 	if err != nil {
 		return query.DefaultBike()
 	}
@@ -502,7 +492,7 @@ func presetBase(base query.Bike) query.Bike {
 // renderBikeError renders the editable controls with a 400. base supplies the
 // resolved frame, size, fork, and bounds; q supplies the text to echo; invalid
 // names the rejected query key.
-func renderBikeError(w http.ResponseWriter, q url.Values, base query.Bike, invalid, msg string) {
+func renderBikeError(w http.ResponseWriter, q url.Values, base query.Bike, invalid string, cause error) {
 	sel := selectedIDs{Frame: base.Frame.ID, Size: base.Size.Name, Fork: base.ForkID, Post: base.Post.ID}
 	switch invalid {
 	case "frame":
@@ -516,7 +506,10 @@ func renderBikeError(w http.ResponseWriter, q url.Values, base query.Bike, inval
 	}
 	view := controlsView(base, echoForm(q, base, sel), sel, invalid, strings.TrimSpace(q.Get(invalid)))
 	view.PageTitle = "Error — " + view.BikeName + " — bikegeo"
-	view.ErrorMessage = msg
+	view.ErrorMessage = cause.Error()
+	for i := range view.Form.SagInputs {
+		view.Form.SagInputs[i].Invalid = view.Form.SagInputs[i].ForkID == rejectedSagFork(cause)
+	}
 	view.InvalidField = invalid
 	view.DefaultsURL = query.DefaultBike().WithView(base.View).URL()
 	view.BasisForkURL = presetBase(base).WithView(base.View).WithBasisFork().URL()

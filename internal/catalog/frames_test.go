@@ -13,6 +13,7 @@ import (
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 var wheels = assembly.WheelSetup{RadiusMm: catalog.WheelRadiusMm()}
@@ -211,9 +212,9 @@ func TestFrameProblemsCatchMistakes(t *testing.T) {
 		{"negative fork limit", func(f *catalog.Frame) { f.ForkLimits.MaxSuspensionA2cMm = -1 }, "negative fork limit"},
 		{"ruled cap not below the limit", func(f *catalog.Frame) { f.RuledMaxTravelMm = f.ForkLimits.MaxTravelMm }, "ruled travel cap"},
 		{"listed fork beyond the ruled cap", func(f *catalog.Frame) {
-			fk, ok := forkByID("sid_d1_110_sag15")
+			fk, ok := forkByID("sid_d1_110")
 			if !ok {
-				t.Fatal("sid_d1_110_sag15 missing from catalog")
+				t.Fatal("sid_d1_110 missing from catalog")
 			}
 			f.Forks = []catalog.Fork{fk}
 			f.RuledMaxTravelMm = 100
@@ -302,8 +303,8 @@ func TestChartAllowances(t *testing.T) {
 	}
 }
 
-// TestForkListsPlace places every size with every listed fork at its travel
-// effective seated sag, plus its basis fork.
+// TestForkListsPlace places every size with every listed fork at its entry
+// seated sag, plus its basis fork.
 func TestForkListsPlace(t *testing.T) {
 	placements, bases := 0, 0
 	for _, f := range catalog.Frames() {
@@ -313,7 +314,7 @@ func TestForkListsPlace(t *testing.T) {
 				t.Fatalf("%s/%s InstalledFrame: %v", f.ID, s.Name, err)
 			}
 			for _, opt := range f.ForkOptions() {
-				for _, sag := range []float64{opt.Fork.EffectiveSeatedSagPct()} {
+				for _, sag := range []float64{querytest.EntrySags()[opt.ID()]} {
 					fork, err := opt.PhysicalFork(sag)
 					if err != nil {
 						t.Errorf("%s/%s with %s at %v%% sag: %v", f.ID, s.Name, opt.ID(), sag, err)
@@ -342,8 +343,8 @@ func TestForkListsPlace(t *testing.T) {
 		}
 	}
 	t.Logf("%d fork-list placements, %d basis placements", placements, bases)
-	if placements != 1008 || bases != 112 {
-		t.Errorf("got %d fork-list and %d basis placements, want 1008 and 112", placements, bases)
+	if placements != 902 || bases != 112 {
+		t.Errorf("got %d fork-list and %d basis placements, want 902 and 112", placements, bases)
 	}
 }
 
@@ -352,9 +353,9 @@ func TestForkListsPlace(t *testing.T) {
 func TestForkListsPlaceChecksSteerers(t *testing.T) {
 	f := mustFrame(t, "surly-ecr")
 	s := mustSize(t, f, "L")
-	sid, ok := forkByID("sid_d1_100_sag15")
+	sid, ok := forkByID("sid_d1_100")
 	if !ok {
-		t.Fatal("sid_d1_100_sag15 missing from catalog")
+		t.Fatal("sid_d1_100 missing from catalog")
 	}
 	opt := catalog.ForkOption{Fork: sid, Variant: sid.Variants[0]}
 	installed, err := f.InstalledFrame(s)
@@ -512,7 +513,7 @@ func TestForkOptionsStayWithinLimits(t *testing.T) {
 	// length, so 495 mm is the longest rigid fork the tool's tolerance admits.
 	havok := mustFrame(t, "binary-havok")
 	for id, want := range map[string]bool{
-		"sid_d1_100_sag15":                true,
+		"sid_d1_100":                      true,
 		"sid_d1_110":                      false,
 		"fox34_120":                       false,
 		"enve_mountain_boost-492x52":      true,
@@ -539,9 +540,9 @@ func TestForkOptionsStayWithinLimits(t *testing.T) {
 	}
 
 	// A frame with no suspension travel takes no suspension fork.
-	suspension, ok := forkByID("sid_d1_100_sag15")
+	suspension, ok := forkByID("sid_d1_100")
 	if !ok {
-		t.Fatal("sid_d1_100_sag15 missing from catalog")
+		t.Fatal("sid_d1_100 missing from catalog")
 	}
 	if (catalog.ForkLimits{RigidReferenceA2cMm: 485}).Admits(suspension, suspension.Variants[0]) {
 		t.Error("limits with no suspension travel admit a 100 mm fork")
@@ -549,9 +550,9 @@ func TestForkOptionsStayWithinLimits(t *testing.T) {
 
 	// A suspension maximum judges a fork's one static length: Matt's SID D1
 	// at 514.5 mm fits 515 mm and not 514 mm.
-	measured, ok := forkByID("sid_d1_110_sag15")
+	measured, ok := forkByID("sid_d1_110")
 	if !ok {
-		t.Fatal("sid_d1_110_sag15 missing from catalog")
+		t.Fatal("sid_d1_110 missing from catalog")
 	}
 	for maxMm, want := range map[float64]bool{515: true, 514: false} {
 		limits := catalog.ForkLimits{MaxTravelMm: 110, MaxSuspensionA2cMm: maxMm, RigidReferenceA2cMm: 485}
@@ -664,14 +665,13 @@ func TestRuledMaxTravel(t *testing.T) {
 func TestSidD1Set(t *testing.T) {
 	session := measurements.Fenrir2026_11_30()
 	want := map[string]struct {
-		travel                            parts.ForkTravel
-		sagPct, staticA2cMm, dynamicA2cMm float64
+		travel       parts.ForkTravel
+		staticA2cMm  float64
+		dynamicA2cMm map[float64]float64 // by seated sag percent
 	}{
-		"sid_d1_100_sag15": {parts.Travel100, 15, 504.5, 489.5}, // less 15 mm
-		"sid_d1_100_sag20": {parts.Travel100, 20, 504.5, 484.5}, // less 20 mm
-		"sid_d1_110_sag15": {parts.Travel110, 15, 514.5, 498.0}, // less 16.5 mm
-		"sid_d1_110_sag20": {parts.Travel110, 20, 514.5, 492.5}, // less 22 mm
-		"sid_d1_120_sag20": {parts.Travel120, 20, 524.5, 500.5}, // less 24 mm
+		"sid_d1_100": {parts.Travel100, 504.5, map[float64]float64{15: 489.5, 20: 484.5}}, // less 15 and 20 mm
+		"sid_d1_110": {parts.Travel110, 514.5, map[float64]float64{15: 498.0, 20: 492.5}}, // less 16.5 and 22 mm
+		"sid_d1_120": {parts.Travel120, 524.5, map[float64]float64{20: 500.5}},            // less 24 mm
 	}
 	var got []string
 	for _, fk := range catalog.Forks() {
@@ -684,27 +684,29 @@ func TestSidD1Set(t *testing.T) {
 			t.Errorf("unexpected SID D1 entry %s", fk.ID)
 			continue
 		}
-		if fk.Travel != w.travel || fk.EffectiveSeatedSagPct() != w.sagPct {
-			t.Errorf("%s: travel %v at %v%% sag, want %v at %v%%", fk.ID, fk.Travel, fk.EffectiveSeatedSagPct(), w.travel, w.sagPct)
+		if fk.Travel != w.travel {
+			t.Errorf("%s: travel %v, want %v", fk.ID, fk.Travel, w.travel)
 		}
 		if len(fk.Variants) != 1 || fk.Variants[0].StaticA2cMm != w.staticA2cMm || fk.Variants[0].RakeMm != 44 {
 			t.Errorf("%s variants = %+v, want one at %v x 44", fk.ID, fk.Variants, w.staticA2cMm)
 			continue
 		}
-		// Placed the way /bike and /compare place it: at its own sag.
+		// Placed the way /bike and /compare place it: at the sag the query sets.
 		opt := catalog.ForkOption{Fork: fk, Variant: fk.Variants[0]}
-		placed, err := opt.PhysicalFork(fk.EffectiveSeatedSagPct())
-		if err != nil {
-			t.Errorf("%s: %v", fk.ID, err)
-			continue
-		}
-		susp, ok := placed.(parts.SuspensionFork)
-		if !ok {
-			t.Errorf("%s placed as %T, want a suspension fork", fk.ID, placed)
-			continue
-		}
-		if math.Abs(susp.StaticA2cMm()-w.staticA2cMm) > 1e-9 || math.Abs(susp.DynamicA2cMm()-w.dynamicA2cMm) > 1e-9 {
-			t.Errorf("%s placed static %v, dynamic %v; want %v, %v", fk.ID, susp.StaticA2cMm(), susp.DynamicA2cMm(), w.staticA2cMm, w.dynamicA2cMm)
+		for sagPct, dynamicA2cMm := range w.dynamicA2cMm {
+			placed, err := opt.PhysicalFork(sagPct)
+			if err != nil {
+				t.Errorf("%s: %v", fk.ID, err)
+				continue
+			}
+			susp, ok := placed.(parts.SuspensionFork)
+			if !ok {
+				t.Errorf("%s placed as %T, want a suspension fork", fk.ID, placed)
+				continue
+			}
+			if math.Abs(susp.StaticA2cMm()-w.staticA2cMm) > 1e-9 || math.Abs(susp.DynamicA2cMm()-dynamicA2cMm) > 1e-9 {
+				t.Errorf("%s at %v%% sag placed static %v, dynamic %v; want %v, %v", fk.ID, sagPct, susp.StaticA2cMm(), susp.DynamicA2cMm(), w.staticA2cMm, dynamicA2cMm)
+			}
 		}
 	}
 	if len(got) != len(want) {
@@ -714,18 +716,18 @@ func TestSidD1Set(t *testing.T) {
 	if session.ForkStaticA2cMm != 514.5 || session.ForkRakeMm != 44 {
 		t.Errorf("Fenrir session fork = %v x %v, want 514.5 x 44", session.ForkStaticA2cMm, session.ForkRakeMm)
 	}
-	// These frames list the D1 100 at 15% as their 100 mm SID.
+	// These frames list the D1 100 as their 100 mm SID.
 	for _, frameID := range []string{
 		"binary-havok", "binary-kinetik", "fairlight-holt-2", "otso-fenrir-stainless", "revel-el-jefe",
 		"salsa-cutthroat", "salsa-fargo", "seven-custom-rev2", "seven-expedition-926d", "sklar-pbj", "surly-krampus",
 	} {
-		if !mustFrame(t, frameID).IsListedFork("sid_d1_100_sag15") {
-			t.Errorf("%s does not list sid_d1_100_sag15", frameID)
+		if !mustFrame(t, frameID).IsListedFork("sid_d1_100") {
+			t.Errorf("%s does not list sid_d1_100", frameID)
 		}
 	}
 	// Judged at its one static length, 504.5 mm, the D1 100 fits the
 	// Cutthroat's 506 mm and the Fargo's 511 mm maximum.
-	for _, id := range []string{"sid_d1_100_sag15", "sid_d1_100_sag20"} {
+	for _, id := range []string{"sid_d1_100"} {
 		offeredOn := framesOffering(id)
 		for _, frameID := range []string{"salsa-cutthroat", "salsa-fargo", "seven-custom-rev2", "surly-krampus"} {
 			if !slices.Contains(offeredOn, frameID) {
@@ -738,7 +740,7 @@ func TestSidD1Set(t *testing.T) {
 // TestCompatibleForksRules checks the fork compatibility rules.
 func TestCompatibleForksRules(t *testing.T) {
 	cutthroat := compatibleIDs(mustFrame(t, "salsa-cutthroat"))
-	wantCutthroat := []string{"firestarter_deluxe_483", "sid_d1_100_sag15", "sid_d1_100_sag20"}
+	wantCutthroat := []string{"firestarter_deluxe_483", "sid_d1_100"}
 	if !slices.Equal(cutthroat, wantCutthroat) {
 		t.Errorf("salsa-cutthroat compatible forks = %v, want %v", cutthroat, wantCutthroat)
 	}
@@ -787,7 +789,7 @@ func TestCompatibleForksRules(t *testing.T) {
 
 	fenrir := mustFrame(t, "otso-fenrir-stainless")
 	fenrirGot := compatibleIDs(fenrir)
-	wantFenrirPrefix := []string{"lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100_sag15", "sid_d1_110_sag15", "fox34_120"}
+	wantFenrirPrefix := []string{"lithic_carbon_mountain", "enve_mountain_boost", "sid_d1_100", "sid_d1_110", "fox34_120"}
 	if len(fenrirGot) < len(wantFenrirPrefix) || !slices.Equal(fenrirGot[:len(wantFenrirPrefix)], wantFenrirPrefix) {
 		t.Errorf("otso-fenrir-stainless compatible forks prefix = %v, want %v", fenrirGot, wantFenrirPrefix)
 	}
@@ -799,14 +801,14 @@ func TestCompatibleForksRules(t *testing.T) {
 // TestForkOptionsResolveLowerCups checks per-fork cups on a ZS44 frame.
 func TestForkOptionsResolveLowerCups(t *testing.T) {
 	f := mustFrame(t, "surly-krampus")
-	sid, _ := forkByID("sid_d1_100_sag15")
+	sid, _ := forkByID("sid_d1_100")
 	for i := range f.Sizes {
 		f.Sizes[i].ChartDims.DefaultLowerCup = parts.LowerCupSetup{Standard: parts.LowerCupZS44, StackMm: 4}
 	}
 	f.Forks = []catalog.Fork{sid}
 	want := map[string]parts.LowerCupSetup{
 		"surly_krampus_483": {Standard: parts.LowerCupZS44, StackMm: 4},
-		"sid_d1_100_sag15":  {Standard: parts.LowerCupEC44, StackMm: 12},
+		"sid_d1_100":        {Standard: parts.LowerCupEC44, StackMm: 12},
 	}
 	for _, opt := range f.ForkOptions() {
 		if w, ok := want[opt.Fork.ID]; ok && opt.LowerCup != w {

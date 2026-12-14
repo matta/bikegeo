@@ -12,6 +12,7 @@ import (
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 // Evidence for docs/FRAME_DECISION.md. Each test asserts the conclusions its
@@ -21,7 +22,7 @@ import (
 // resting at 514.5 mm and 16 mm of seated sag, on the measured 12.25 mm lower
 // cup, with the saddle rails at the surveyed 6.5° static (HM38).
 const (
-	fenrirAsSurveyed     = "frame=otso-fenrir-stainless-rear&size=L&fork=sid_d1_110_sag15&sag=14.545454545&cup=12.25"
+	fenrirAsSurveyed     = "frame=otso-fenrir-stainless-rear&size=L&fork=sid_d1_110&sag=sid_d1_110:14.545454545&cup=12.25"
 	dropBestPost         = "redshift_shockstop_pro_drop_best"
 	stockPost            = "redshift_shockstop_pro"
 	installedInsertionMm = 122.7 // the "12" mark
@@ -161,17 +162,29 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 		t.Errorf("target delta = %.3f°, want about -0.29° (ahead of the measured BRP)", delta)
 	}
 
-	parsed := mustParseCoverage(t, "post=redshift_shockstop_pro"+
-		"&brp_x="+query.FormatFloat(brp.X())+"&brp_y="+query.FormatFloat(brp.Y()))
-	result, err := compare.CompareCoverage(parsed.Request)
-	if err != nil {
-		t.Fatal(err)
+	raw := "post=redshift_shockstop_pro" +
+		"&brp_x=" + query.FormatFloat(brp.X()) + "&brp_y=" + query.FormatFloat(brp.Y())
+	cover := func(raw string) []compare.CoverageRow {
+		result, err := compare.CompareCoverage(mustParseCoverage(t, raw).Request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.RowsByCoverage()
+	}
+	// The SID at 100 and 110 mm counts at both 15% sag (the entry value) and
+	// 20%, the second labeled "<fork id>@20".
+	rows := cover(raw)
+	for _, row := range cover(raw + "&sag=sid_d1_100:20&sag=sid_d1_110:20") {
+		if row.ForkID == "sid_d1_100" || row.ForkID == "sid_d1_110" {
+			row.ForkID += "@20"
+			rows = append(rows, row)
+		}
 	}
 
 	// Candidates reach the fit itself; they are listed by coverage, most first.
 	var candidates []compare.CoverageRow
 	frames := map[string]bool{}
-	for _, row := range result.RowsByCoverage() {
+	for _, row := range rows {
 		if row.Directions.NominalCenterPasses {
 			candidates = append(candidates, row)
 			frames[row.FrameID] = true
@@ -200,13 +213,13 @@ func TestFrameDecisionStockPostSaddleBack(t *testing.T) {
 	leaders := []compare.RowKey{
 		{FrameID: "seven-custom-rev2", Size: "Custom", ForkID: "enve_mountain_boost-490x44"},
 		{FrameID: "seven-custom-rev2", Size: "Custom", ForkID: "enve_mountain_boost-492x52"},
-		{FrameID: "seven-custom-rev2", Size: "Custom", ForkID: "sid_d1_100_sag15"},
+		{FrameID: "seven-custom-rev2", Size: "Custom", ForkID: "sid_d1_100"},
 		{FrameID: "seven-expedition-926f", Size: "S 63cm", ForkID: "enve_mountain_boost-490x44"},
 		{FrameID: "surly-ecr", Size: "L", ForkID: "surly_ecr_468"},
 		{FrameID: "surly-ecr", Size: "XL", ForkID: "surly_ecr_468"},
 		{FrameID: "surly-krampus", Size: "XL", ForkID: "surly_krampus_483"},
 		{FrameID: "surly-krampus", Size: "XL", ForkID: "enve_mountain_boost-490x44"},
-		{FrameID: "surly-krampus", Size: "XL", ForkID: "sid_d1_110_sag20"},
+		{FrameID: "surly-krampus", Size: "XL", ForkID: "sid_d1_110@20"},
 	}
 	leaderFits := 0
 	for _, key := range leaders {
@@ -268,7 +281,7 @@ type sagSweep struct {
 func realisticSag(sagPct float64) bool { return sagPct >= 15 && sagPct <= 25 }
 
 // frameSizeCoverage covers one frame size at question 1's fit with forks at
-// their class sag and each sweep's fork at each of its sags. Rows are keyed by
+// their entry sag and each sweep's fork at each of its sags. Rows are keyed by
 // fork ID, or by sweep label for swept forks.
 func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkIDs []string, sweeps []sagSweep) map[string]compare.CoverageRow {
 	t.Helper()
@@ -285,6 +298,8 @@ func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkI
 		want += len(sweep.sagPcts)
 	}
 	var forks []compare.Fork
+	sags := maps.Clone(parsed.Request.ForkSagPct)
+	parsed.Request.ForkSagPct = sags
 	for _, fork := range frame.Forks {
 		if slices.Contains(forkIDs, fork.ID) {
 			forks = append(forks, fork)
@@ -296,7 +311,7 @@ func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkI
 			for _, sag := range sweep.sagPcts {
 				atSag := fork
 				atSag.ID = sweep.label + "@" + query.FormatFloat(sag)
-				atSag.SeatedSagPctOverride = sag
+				sags[atSag.ID] = sag
 				forks = append(forks, atSag)
 			}
 		}
@@ -321,16 +336,16 @@ func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkI
 
 // frameCockpits returns, for each catalog stem, the spacer stacks that put the
 // grip inside the fit oval on one frame size with fork at sag (empty for the
-// class sag), the saddle at brp and the hands at the measured HandGrip. It goes
+// entry sag), the saddle at brp and the hands at the measured HandGrip. It goes
 // through bikegeo bike's ranked builds, not coverage.
 func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string) map[[2]float64][]float64 {
 	t.Helper()
 	raw := "frame=" + frameID + "&size=" + size + "&fork=" + fork + "&post=redshift_shockstop_pro" +
 		"&brp_x=" + query.FormatFloat(brp.X()) + "&brp_y=" + query.FormatFloat(brp.Y())
 	if sag != "" {
-		raw += "&sag=" + sag
+		raw += "&sag=" + fork + ":" + sag
 	}
-	bike, err := query.ParseBike(mustParseQuery(t, raw))
+	bike, err := query.ParseBike(querytest.WithEntrySettings(mustParseQuery(t, raw), querytest.Bike))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +362,7 @@ func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string
 		stem := [2]float64{settings.StemLengthMm, float64(settings.StemAngleDeg)}
 		cockpits[stem] = append(cockpits[stem], settings.SpacersMm)
 	}
-	label := fork + " at its class sag"
+	label := fork + " at its entry sag"
 	if sag != "" {
 		label = fork + " at " + sag + "% sag"
 	}
@@ -375,7 +390,7 @@ func TestFrameDecisionHaydukeS4SID(t *testing.T) {
 	sags := []float64{10, 15, 20, 25, 30}
 	rows := frameSizeCoverage(t, brp, "esker-hayduke", "S4",
 		[]string{"fox34_120-534x44", "fox36_sl_120", "fox36_sl_130"},
-		[]sagSweep{{forkID: "sid_d1_120_sag20", label: "sid_d1_120", sagPcts: sags}})
+		[]sagSweep{{forkID: "sid_d1_120", label: "sid_d1_120", sagPcts: sags}})
 
 	// A longer fork tilts the frame back and moves the saddle range rearward:
 	// the range's rear end moves forward with every increase in sag.
@@ -407,7 +422,7 @@ func TestFrameDecisionHaydukeS4SID(t *testing.T) {
 
 	// Cockpits: with the saddle short of the target, no stem and spacer stack
 	// passes, with the Fox 34 120 or the SID at 15% sag.
-	for _, c := range []struct{ forkID, sag string }{{"fox34_120-534x44", ""}, {"sid_d1_120_sag20", "15"}} {
+	for _, c := range []struct{ forkID, sag string }{{"fox34_120-534x44", ""}, {"sid_d1_120", "15"}} {
 		if n := len(frameCockpits(t, brp, "esker-hayduke", "S4", c.forkID, c.sag)); n != 0 {
 			t.Errorf("%d stems pass with %s at sag %q, want none", n, c.forkID, c.sag)
 		}
@@ -422,7 +437,7 @@ func TestFrameDecisionKrampusXL(t *testing.T) {
 	for sag := 5.0; sag <= 35; sag++ {
 		sags = append(sags, sag)
 	}
-	base := map[string]string{"100": "sid_d1_100_sag15", "110": "sid_d1_110_sag15", "120": "sid_d1_120_sag20"}
+	base := map[string]string{"100": "sid_d1_100", "110": "sid_d1_110", "120": "sid_d1_120"}
 	var sweeps []sagSweep
 	for _, travel := range []string{"100", "110", "120"} {
 		sweeps = append(sweeps, sagSweep{forkID: base[travel], label: travel, sagPcts: sags})
@@ -529,7 +544,7 @@ func TestFrameDecisionPBJ(t *testing.T) {
 	for sag := 5.0; sag <= 35; sag++ {
 		sags = append(sags, sag)
 	}
-	base := map[string]string{"100": "sid_d1_100_sag15", "110": "sid_d1_110_sag15"}
+	base := map[string]string{"100": "sid_d1_100", "110": "sid_d1_110"}
 	var sweeps []sagSweep
 	for _, travel := range []string{"100", "110"} {
 		sweeps = append(sweeps, sagSweep{forkID: base[travel], label: travel, sagPcts: sags})

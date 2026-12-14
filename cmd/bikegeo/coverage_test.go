@@ -17,23 +17,24 @@ import (
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 const (
 	coverageFit         = "post=setback_25&brp_x=-219.000123&brp_y=713.1&grip_x=481&grip_y=726"
 	coverageRigidFork   = "lithic_carbon_mountain-495x44"
-	coverageSuspension  = "sid_d1_100_sag20"
+	coverageSuspension  = "sid_d1_100"
 	coverageAnchorFit   = "post=setback_25&brp_x=-218&brp_y=730&grip_x=435&grip_y=750"
 	coverageAnchorFrame = "anchor_frame=otso-fenrir-stainless"
 	coverageAnchorSize  = "anchor_size=L"
 	coverageAnchorFork  = "anchor_fork=" + coverageSuspension
 	coverageAnchor      = coverageAnchorFrame + "&" + coverageAnchorSize + "&" + coverageAnchorFork
-	coverageFenrirSID   = "sid_d1_110_sag15"
+	coverageFenrirSID   = "sid_d1_110"
 	coverageLithicFront = "lithic_carbon_mountain-498x51.5"
 )
 
 // coverageFrames keeps two Fenrir sizes with a rigid fork and a suspension
-// fork that overrides its travel class's sag.
+// fork.
 func coverageFrames() []compare.Frame {
 	return coverageFenrirFrames(coverageRigidFork, coverageSuspension)
 }
@@ -231,7 +232,7 @@ func TestRunCoverageAnchorReportsReferenceBuild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bike.Frame.ID != anchor.FrameID || bike.Size.Name != anchor.Size || bike.ForkID != anchor.ForkID || bike.Params.SagPct != build.Fork.SagPct {
+		if bike.Frame.ID != anchor.FrameID || bike.Size.Name != anchor.Size || bike.ForkID != anchor.ForkID || bike.SagPct() != build.Fork.SagPct {
 			t.Errorf("bike_query %q did not rebuild the anchor at %v%% sag", build.BikeQuery, build.Fork.SagPct)
 		}
 	}
@@ -246,7 +247,7 @@ func TestRunCoverageKeepsCoreRowsInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := query.ParseCoverage(values)
+	parsed, err := query.ParseCoverage(querytest.WithEntrySettings(values, querytest.Coverage))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,16 +287,20 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := slices.Sorted(maps.Keys(values)); !slices.Equal(got, keys) {
-			t.Errorf("bike_query keys = %v, want %v", got, keys)
+		want := slices.Clone(keys)
+		if !build.Fork.Rigid {
+			want = slices.Sorted(slices.Values(append(want, query.SagKey)))
+		}
+		if got := slices.Sorted(maps.Keys(values)); !slices.Equal(got, want) {
+			t.Errorf("bike_query keys = %v, want %v", got, want)
 		}
 		bike, err := query.ParseBike(values)
 		if err != nil {
 			t.Fatalf("bike_query %q: %v", build.BikeQuery, err)
 		}
-		if bike.Frame.ID != build.FrameID || bike.Size.Name != build.Size || bike.ForkID != build.ForkID || bike.Params.SagPct != build.Fork.SagPct {
+		if bike.Frame.ID != build.FrameID || bike.Size.Name != build.Size || bike.ForkID != build.ForkID || bike.SagPct() != build.Fork.SagPct {
 			t.Errorf("bike_query %q resolved to %s %s %s at %v%% sag, want %s %s %s at %v%% sag",
-				build.BikeQuery, bike.Frame.ID, bike.Size.Name, bike.ForkID, bike.Params.SagPct, build.FrameID, build.Size, build.ForkID, build.Fork.SagPct)
+				build.BikeQuery, bike.Frame.ID, bike.Size.Name, bike.ForkID, bike.SagPct(), build.FrameID, build.Size, build.ForkID, build.Fork.SagPct)
 		}
 		if bike.Post.ID != "setback_25" || bike.AllForkOptions {
 			t.Errorf("bike_query %q should select setback_25 and only the reported fork", build.BikeQuery)
@@ -783,7 +788,7 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		parsed, err := query.ParseCoverage(values)
+		parsed, err := query.ParseCoverage(querytest.WithEntrySettings(values, querytest.Coverage))
 		if err != nil {
 			t.Fatal(err)
 		}

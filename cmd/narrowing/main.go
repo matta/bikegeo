@@ -30,6 +30,24 @@ const (
 	gripOvalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
 )
 
+// krampusAnchorSagPct is the seated sag of the Krampus reference build, above
+// the value the other queries submit for its fork.
+const krampusAnchorSagPct = 20
+
+// sagQuery is the seated sag setting a coverage query here submits: the entry
+// value of every suspension fork, except as override replaces it.
+func sagQuery(override map[string]float64) string {
+	v := url.Values{}
+	for _, raw := range query.EntryValues()[query.SagKey] {
+		id, _, _ := strings.Cut(raw, ":")
+		if pct, ok := override[id]; ok {
+			raw = query.SagValue(id, pct)
+		}
+		v.Add(query.SagKey, raw)
+	}
+	return v.Encode()
+}
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
@@ -56,8 +74,8 @@ func narrow(args []string, out, errOut *cliout.Writer) error {
 	// headings: 450 (-0.75°), 455 (-0.38°), 460 (0°), 465 (+0.37°), 470 (+0.74°).
 	mainQuery := "post=" + url.QueryEscape(*post) +
 		"&scenarios=" + url.QueryEscape(*scenarios) +
-		"&" + gripOvalQuery +
-		"&anchor_frame=otso-fenrir-stainless-rear&anchor_size=L&anchor_fork=sid_d1_110_sag15" +
+		"&" + gripOvalQuery + "&" + sagQuery(nil) +
+		"&anchor_frame=otso-fenrir-stainless-rear&anchor_size=L&anchor_fork=sid_d1_110" +
 		"&mark_brp_angle_delta=-0.75&mark_brp_angle_delta=-0.38&mark_brp_angle_delta=0" +
 		"&mark_brp_angle_delta=0.37&mark_brp_angle_delta=0.74"
 	parsed, result, err := runCoverage(mainQuery)
@@ -83,15 +101,16 @@ func narrow(args []string, out, errOut *cliout.Writer) error {
 
 	for _, anchor := range []struct {
 		label, frame, size, fork string
+		sag                      map[string]float64
 	}{
-		{"Krampus XL (sid_d1_110_sag20)", "surly-krampus", "XL", "sid_d1_110_sag20"},
-		{"Seven Rev 2 (sid_d1_100_sag15)", "seven-custom-rev2", "Custom", "sid_d1_100_sag15"},
+		{"Krampus XL (sid_d1_110, 20% sag)", "surly-krampus", "XL", "sid_d1_110", map[string]float64{"sid_d1_110": krampusAnchorSagPct}},
+		{"Seven Rev 2 (sid_d1_100, 15% sag)", "seven-custom-rev2", "Custom", "sid_d1_100", nil},
 	} {
 		overlapQuery := "post=" + url.QueryEscape(*post) +
 			"&anchor_frame=" + url.QueryEscape(anchor.frame) +
 			"&anchor_size=" + url.QueryEscape(anchor.size) +
 			"&anchor_fork=" + url.QueryEscape(anchor.fork) +
-			"&order=anchor_overlap&" + gripOvalQuery
+			"&order=anchor_overlap&" + gripOvalQuery + "&" + sagQuery(anchor.sag)
 		overlapParsed, overlapResult, err := runCoverage(overlapQuery)
 		if err != nil {
 			return err

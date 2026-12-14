@@ -118,7 +118,6 @@ type bikeView struct {
 	CupLabel             string
 	ForkA2cReadOnly      bool
 	CupReadOnly          bool
-	SagReadOnly          bool
 	BasisForkNote        string
 	BasisFork            parts.BasisFork
 	BasisLowerCupMm      float64
@@ -345,7 +344,7 @@ func bikeInputField(err error) string {
 	case bounds.InputForkA2c:
 		return "fork_a2c"
 	case bounds.InputForkSag:
-		return "sag"
+		return query.SagKey
 	case bounds.InputLowerCup:
 		return "cup"
 	case bounds.InputFitTargetGrip:
@@ -375,11 +374,6 @@ func bikeInputField(err error) string {
 	default:
 		return ""
 	}
-}
-
-func isZeroFormFloat(raw string) bool {
-	v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
-	return err == nil && isFiniteFloat(v) && v == 0
 }
 
 func lowerCupLabel(std parts.LowerCupStandard) string {

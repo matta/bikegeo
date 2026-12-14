@@ -1,5 +1,5 @@
 // The grip oval setting's query keys, shared by every query that fits hands,
-// and the values web entry links submit for it.
+// and the values web entry links submit for every required setting.
 
 package query
 
@@ -25,9 +25,17 @@ const (
 var gripOvalKeys = []string{gripOvalMinorKey, gripOvalMajorKey, gripOvalHeadingKey}
 
 // EntryValues returns the values a web entry link submits for every required
-// setting, so each one is visible in the URL and form. The parsers never apply
-// them: a query that omits a required setting is rejected.
+// setting of a compare query, so each one is visible in the URL and form. The
+// parsers never apply them: a query that omits a required setting is rejected.
 func EntryValues() url.Values {
+	v := gripOvalEntryValues()
+	for _, fork := range SuspensionForks() {
+		v.Add(SagKey, entrySagValue(fork))
+	}
+	return v
+}
+
+func gripOvalEntryValues() url.Values {
 	return url.Values{
 		gripOvalMinorKey:   {"10"},
 		gripOvalMajorKey:   {"20"},
@@ -38,8 +46,16 @@ func EntryValues() url.Values {
 // CompareEntryURL is the /compare URL web entry links open.
 func CompareEntryURL() string { return "/compare?" + EntryValues().Encode() }
 
-// BikeEntryURL is the /bike URL web entry links open.
-func BikeEntryURL() string { return "/bike?" + EntryValues().Encode() }
+// BikeEntryURL is the /bike URL web entry links open. It carries a sag only
+// for the forks the default bike evaluates.
+func BikeEntryURL() string {
+	v := gripOvalEntryValues()
+	b := DefaultBike()
+	for _, fork := range b.SagForks() {
+		v.Add(SagKey, SagValue(fork.ID(), b.ForkSagPct[fork.ID()]))
+	}
+	return "/bike?" + v.Encode()
+}
 
 // SetGripOval writes oval's query keys into v.
 func SetGripOval(v url.Values, oval fit.GripOval) {

@@ -33,8 +33,8 @@ var havokLEnve = frameSpec{"binary-havok", "L", "enve_mountain_boost-490x44"}
 // readouts with a small selection of catalog configurations.
 var comparePageFrames = []frameSpec{
 	{"surly-krampus", "XL", "fox34_120-534x44"},
-	{"sklar-pbj", "L", "sid_d1_110_sag15"},
-	{"seven-custom-rev2", "Custom", "sid_d1_100_sag15"},
+	{"sklar-pbj", "L", "sid_d1_110"},
+	{"seven-custom-rev2", "Custom", "sid_d1_100"},
 	{"esker-hayduke", "S3", "enve_mountain_boost-492x52"},
 	{"otso-fenrir-stainless", "XL", "enve_mountain_boost-490x44"},
 	{"salsa-cutthroat", "60cm", "firestarter_deluxe_483"},
@@ -314,7 +314,7 @@ func TestCompareFormHasOnlyCompareKeys(t *testing.T) {
 		t.Fatalf("status = %d, want 200", status)
 	}
 	allowed := []string{"top_per_frame", "top", "post", "bar", "bar_options", "brp_x", "brp_y", "grip_x", "grip_y",
-		"grip_oval_minor", "grip_oval_major", "grip_oval_heading"}
+		"grip_oval_minor", "grip_oval_major", "grip_oval_heading", "sag"}
 	doc.Find(`form.controls [name]`).Each(func(_ int, el *goquery.Selection) {
 		name, _ := el.Attr("name")
 		if !slices.Contains(allowed, name) {
@@ -354,7 +354,7 @@ func TestCompareTopLimits(t *testing.T) {
 		t.Fatalf("top_per_frame=0 status = %d, want 200", status)
 	}
 	if n := doc.Find(`table[data-table="fit"] tbody tr`).Length(); n != 1 {
-		t.Errorf("top_per_frame=0 rows = %d, want 1 (one row at the class sag)", n)
+		t.Errorf("top_per_frame=0 rows = %d, want 1 (one row at the entry sag)", n)
 	}
 
 	status, limDoc := loadCompareDoc(t, "/compare?top_per_frame=1&top=3", comparePageFrames...)
@@ -715,7 +715,7 @@ func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 }
 
 func TestCompareBinaryHavokRailLimitCouplesGrip(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/compare?brp_x=-212.5&brp_y=713.71&grip_x=453.8&grip_y=743", frameSpec{"binary-havok", "L", "sid_d1_100_sag15"})
+	status, doc := loadCompareDoc(t, "/compare?brp_x=-212.5&brp_y=713.71&grip_x=453.8&grip_y=743", frameSpec{"binary-havok", "L", "sid_d1_100"})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
@@ -848,28 +848,30 @@ func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 	}
 }
 
-// TestCompareRowPlacesForkAtItsOwnSag checks a /compare row for a fork entry
-// with its own sag shows the fork at that sag's dynamic length, and that its
-// inspect link opens the same bike.
-func TestCompareRowPlacesForkAtItsOwnSag(t *testing.T) {
+// TestCompareRowPlacesForkAtSetSag checks a /compare row shows its fork at the
+// dynamic length the query's sag gives, and that its inspect link opens the
+// same bike.
+func TestCompareRowPlacesForkAtSetSag(t *testing.T) {
 	for _, tc := range []struct {
 		fork    string
+		sagPct  string
 		forkDim string
 	}{
-		{"sid_d1_100_sag15", "(489.5/44)"},
-		{"sid_d1_100_sag20", "(484.5/44)"},
-		{"sid_d1_110_sag15", "(498/44)"},
-		{"sid_d1_110_sag20", "(492.5/44)"},
-		{"sid_d1_120_sag20", "(500.5/44)"},
+		{"sid_d1_100", "15", "(489.5/44)"},
+		{"sid_d1_100", "20", "(484.5/44)"},
+		{"sid_d1_110", "15", "(498/44)"},
+		{"sid_d1_110", "20", "(492.5/44)"},
+		{"sid_d1_120", "20", "(500.5/44)"},
 	} {
-		status, doc := loadCompareDoc(t, "/compare", frameSpec{"otso-fenrir-stainless", "L", tc.fork})
+		sag := tc.fork + ":" + tc.sagPct
+		status, doc := loadCompareDoc(t, "/compare?sag="+sag, frameSpec{"otso-fenrir-stainless", "L", tc.fork})
 		if status != http.StatusOK {
-			t.Fatalf("%s: GET /compare status = %d", tc.fork, status)
+			t.Fatalf("%s: GET /compare status = %d", sag, status)
 		}
 		assertCompareRowShowsBike(t, doc, 1)
 		got := strings.TrimSpace(doc.Find(`tr[data-compare-rank="1"] [data-compare-cell="fork"]`).Text())
 		if !strings.HasSuffix(got, tc.forkDim) {
-			t.Errorf("%s: fork cell = %q, want it to end with %s", tc.fork, got, tc.forkDim)
+			t.Errorf("%s: fork cell = %q, want it to end with %s", sag, got, tc.forkDim)
 		}
 	}
 }

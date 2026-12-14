@@ -18,7 +18,7 @@ Matt's ruling, 2026-12-04: every SID D1 entry derives from his own fork as it re
 
 - **Lengths, derived from measured.** 110 mm travel: 514.5 mm static, the 2026-11-30 workshop survey's resting length, read from the session record so it is written once. 100 mm and 120 mm: 504.5 mm and 524.5 mm, the measured length moved by 10 mm per 10 mm of travel, RockShox's published step in the D1 list above (511, 521 and 531 mm). Nobody has converted Matt's fork to 100 or 120 mm or measured it there.
 - **Offset:** RockShox's published 44 mm at every travel, as the session records it.
-- **Sags.** Each entry is one travel at one seated sag, named `sid_d1_TTT_sagSS`. 100 and 110 mm come at 15% and 20%; 120 mm at 20% only (Matt's ruling, 2026-12-04). Matt's measured 16 mm at 110 mm (HM2) is 14.5%, 0.5 mm from the 15% entry; `/bike` accepts `sag=14.5` to match it.
+- **Sag.** Each entry is one travel, named `sid_d1_TTT`; the seated sag is a query setting, `sag=<fork id>:<percent>`. Web entry links submit 15% for 100 and 110 mm and 20% for 120 mm. Matt's measured 16 mm at 110 mm (HM2) is 14.5%, so `sag=sid_d1_110:14.5` matches it.
 
 ## No SID SL (Matt's ruling, 2026-12-04)
 
@@ -27,14 +27,12 @@ The catalog models no SID SL. The figures behind the ruling:
 - **SID SL E1** (`FS-SIDS-SEL3-E1` and the other E1 SL trims): RockShox lists 511 mm at 100 mm and 521 mm at 110 mm, 44 mm offset, a DebonAir+ spring, 32 mm upper tubes. These are the SID D1's lengths, offset and spring. [2027 RockShox Front Suspension Specifications, p. 23](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2027-front-suspension-specifications.pdf#page=23)
 - **Older SID SL D1** (`FS-SIDS-*-D1`): 506 mm at 100 mm, 516 mm at 110 mm, 44 mm offset, a DebonAir spring. [2024 specifications, p. 24](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2024-front-suspension-specifications.pdf#page=24) (100 mm only) · [2025 specifications, p. 23](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2025-front-suspension-specifications.pdf#page=23)
 - **Why none:** an SL E1 entry at RockShox's lengths would be the D1 at the published figure, a second length the catalog doesn't keep (one static A2C per fork). If it rests short like Matt's D1, it lands on the D1 entries. Nobody has measured an SL, so an entry would add a duplicate or a guess. The older SL D1 differs from the D1 entries by 1.5 mm.
-- **No 51 mm offset at 100 mm.** The catalog has no 100 mm suspension fork with a 51 mm offset, such as the 2017 29-inch SID's option ([2017 RockShox specifications, SID table](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2017-front-suspension-oil-air-coil-specifications-french.pdf)). The 100 mm SID frames list is `sid_d1_100_sag15`.
+- **No 51 mm offset at 100 mm.** The catalog has no 100 mm suspension fork with a 51 mm offset, such as the 2017 29-inch SID's option ([2017 RockShox specifications, SID table](https://www.sram.com/globalassets/document-hierarchy/service-manuals/rockshox/front-suspension/2017-front-suspension-oil-air-coil-specifications-french.pdf)). The 100 mm SID frames list is `sid_d1_100`.
 
 ## SID variants in the catalog
 
 The catalog's SIDs are exactly these D1 entries. The identifiers in [forks.go](forks.go) group forks by travel. A model year and wheel size matter when choosing a specification for a particular fork.
 
-- **`sid_d1_100_sag15`:** 100 mm travel, 504.5 mm static, 44 mm offset, 15% sag (dynamic 489.5 mm). Derived from Matt's fork.
-- **`sid_d1_100_sag20`:** 100 mm travel, 504.5 mm static, 44 mm offset, 20% sag (dynamic 484.5 mm). Derived from Matt's fork.
-- **`sid_d1_110_sag15`:** 110 mm travel, 514.5 mm static, 44 mm offset, 15% sag (dynamic 498.0 mm). Matt's fork as measured. [Session values](../measurements/fenrir.go)
-- **`sid_d1_110_sag20`:** 110 mm travel, 514.5 mm static, 44 mm offset, 20% sag (dynamic 492.5 mm). Matt's fork as measured. [Session values](../measurements/fenrir.go)
-- **`sid_d1_120_sag20`:** 120 mm travel, 524.5 mm static, 44 mm offset, 20% sag (dynamic 500.5 mm). Derived from Matt's fork.
+- **`sid_d1_100`:** 100 mm travel, 504.5 mm static, 44 mm offset (dynamic 489.5 mm at 15% sag, 484.5 mm at 20%). Derived from Matt's fork.
+- **`sid_d1_110`:** 110 mm travel, 514.5 mm static, 44 mm offset (dynamic 498.0 mm at 15% sag, 492.5 mm at 20%). Matt's fork as measured. [Session values](../measurements/fenrir.go)
+- **`sid_d1_120`:** 120 mm travel, 524.5 mm static, 44 mm offset (dynamic 500.5 mm at 20% sag). Derived from Matt's fork.

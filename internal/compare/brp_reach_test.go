@@ -13,6 +13,7 @@ import (
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 func brpCoverageRequest(t *testing.T, raw string) compare.CoverageRequest {
@@ -21,7 +22,7 @@ func brpCoverageRequest(t *testing.T, raw string) compare.CoverageRequest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := query.ParseCoverage(values)
+	parsed, err := query.ParseCoverage(querytest.WithEntrySettings(values, querytest.Coverage))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func brpCoverageRequest(t *testing.T, raw string) compare.CoverageRequest {
 		}
 		frame.Sizes = slices.DeleteFunc(frame.Sizes, func(size compare.Size) bool { return size.Name != "M" && size.Name != "L" })
 		frame.Forks = slices.DeleteFunc(frame.Forks, func(fork compare.Fork) bool {
-			return fork.ID != "sid_d1_110_sag15" && fork.ID != "lithic_carbon_mountain-495x44"
+			return fork.ID != "sid_d1_110" && fork.ID != "lithic_carbon_mountain-495x44"
 		})
 		req.Frames = []compare.Frame{frame}
 		return req
@@ -59,7 +60,7 @@ func brpCoverageOracle(t *testing.T, req compare.CoverageRequest, row compare.Co
 	frame := req.Frames[0]
 	size := frame.Sizes[slices.IndexFunc(frame.Sizes, func(size compare.Size) bool { return size.Name == row.Size })]
 	fork := frame.Forks[slices.IndexFunc(frame.Forks, func(fork compare.Fork) bool { return fork.ID == row.ForkID })]
-	physical, err := fork.Build(fork.EffectiveSeatedSagPct())
+	physical, err := fork.Build(req.ForkSagPct[fork.ID])
 	if err != nil {
 		t.Fatal(err)
 	}

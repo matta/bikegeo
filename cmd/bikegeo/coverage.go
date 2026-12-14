@@ -31,6 +31,9 @@ Query keys (each key has one role):
     grip_oval_minor, grip_oval_major, grip_oval_heading
                             required: the HandGrip oval's semi-axes in mm and
                             its major axis's heading in degrees
+    sag                     <fork id>:<seated sag percent>, repeated: required
+                            for each suspension fork the filter keeps and for
+                            the anchor's; any other fork is an error
     scenarios               nominal (default) or uncertainty: also cover every
                             build at the target shifted within the recorded
                             measurement uncertainty
@@ -50,7 +53,7 @@ Query keys (each key has one role):
     top_per_frame, top      caps per frame and overall (both default to 0, keep all)
 
 Both targets are required and default to the Fenrir fit. Coordinates use mm
-from BB (+X forward, +Y up). Each fork sits at its own seated sag.
+from BB (+X forward, +Y up). Each suspension fork sits at its sag setting.
 
 scenarios=uncertainty covers 49 targets: the given one, then single coordinate
 shifts and box corners at 1 and 2 standard deviations of the uncertainty
@@ -69,7 +72,7 @@ Output:
                            scenarios=uncertainty it has the fit range and no
                            frontier
   builds[].fork            travel_mm, sag_pct, rigid, a2c_mm and offset_mm;
-                           axle-to-crown is dynamic, at the fork's seated sag
+                           axle-to-crown is dynamic, at the fork's sag setting
   builds[].handling        dynamic trail_mm, leveled bb_drop_mm,
                            horizontal rear_center_mm and wheelbase_mm
   builds[].brp_reach       in_range: front_delta_deg and rear_delta_deg at the
@@ -110,13 +113,14 @@ Ordering and anchor rules:
   It appears in builds only when the filter selects it (and the caps keep it),
   as an ordinary row with anchor_only 0 taking a cap slot by its position.
 
-Examples:
-  bikegeo coverage 'grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo coverage 'top=10&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo coverage 'mark_brp_angle_delta=-0.5&mark_brp_angle_delta=1&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo coverage 'fork=rigid&fork=110&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+Examples (SAGS is every suspension fork's sag, set in the shell as below):
+  SAGS='sag=sid_d1_100:15&sag=sid_d1_110:15&sag=sid_d1_120:20&sag=fox34_sl_120:20&sag=pike_120:20&sag=fox34_120-534x44:20&sag=fox34_120-534x51:20&sag=fox36_sl_120:20&sag=fox34_sl_130:25&sag=fox34_130-544x44:25&sag=fox34_130-544x51:25&sag=fox36_sl_130:25'
+  bikegeo coverage "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
+  bikegeo coverage "top=10&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
+  bikegeo coverage "mark_brp_angle_delta=-0.5&mark_brp_angle_delta=1&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
+  bikegeo coverage 'fork=rigid&fork=110&sag=sid_d1_110:15&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
   bikegeo coverage 'scenarios=uncertainty&fork=rigid&top=1&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&order=anchor_overlap&top=10&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo coverage "anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100&order=anchor_overlap&top=10&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
 `
 
 func runCoverage(compareFrames func() []compare.Frame, args []string, stdout, stderr *cliout.Writer) int {

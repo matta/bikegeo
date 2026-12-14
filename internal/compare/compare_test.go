@@ -139,11 +139,39 @@ func fixtureSaddle() parts.Saddle {
 	return saddle
 }
 
+// seatedSag is the sag the fixtures give a fork of each travel.
+func seatedSag(travel parts.ForkTravel) float64 {
+	switch travel {
+	case parts.Travel100, parts.Travel110:
+		return 15
+	case parts.Travel120:
+		return 20
+	case parts.Travel130:
+		return 25
+	case parts.TravelRigid:
+	}
+	return 0
+}
+
+// fixtureSags is the sag setting of the fixture frames' suspension forks.
+func fixtureSags() map[string]float64 {
+	sags := map[string]float64{}
+	for _, frame := range fixtureFrames() {
+		for _, fork := range frame.Forks {
+			if fork.Travel.IsSuspension() {
+				sags[fork.ID] = seatedSag(fork.Travel)
+			}
+		}
+	}
+	return sags
+}
+
 func fixtureRequest() compare.Request {
 	brp := dynPt(-219, 713.1)
 	grip := dynPt(481, 726)
 	return compare.Request{
 		Frames:           fixtureFrames(),
+		ForkSagPct:       fixtureSags(),
 		Wheels:           assembly.WheelSetup{RadiusMm: 372},
 		Seatpost:         fixtureSeatpost(),
 		Saddle:           fixtureSaddle(),
@@ -459,10 +487,10 @@ func TestRankRejectsInvalidForkLowerCups(t *testing.T) {
 	}
 }
 
-func TestRankUsesForkOwnSag(t *testing.T) {
+func TestRankUsesForkSag(t *testing.T) {
 	req := fixtureRequest()
 	req.Frames = req.Frames[:1]
-	req.Frames[0].Forks[1].SeatedSagPctOverride = 25
+	req.ForkSagPct[foxForkID] = 25
 	ranking, err := compare.Rank(req)
 	if err != nil {
 		t.Fatal(err)
@@ -472,10 +500,26 @@ func TestRankUsesForkOwnSag(t *testing.T) {
 		seen[row.ForkID] = row.SagPct
 	}
 	if got := seen[foxForkID]; got != 25 {
-		t.Errorf("fork with its own sag ranked at %v%%, want 25", got)
+		t.Errorf("fork set to 25%% sag ranked at %v%%, want 25", got)
 	}
 	if got := seen[foxFork51ID]; got != 20 {
-		t.Errorf("fork without its own sag ranked at %v%%, want its class's 20", got)
+		t.Errorf("fork set to 20%% sag ranked at %v%%, want 20", got)
+	}
+}
+
+// A suspension fork without a sag is rejected by name, never placed unsagged.
+func TestMissingForkSagIsRejected(t *testing.T) {
+	req := fixtureRequest()
+	delete(req.ForkSagPct, foxForkID)
+	_, err := compare.Rank(req)
+	if err == nil || !strings.Contains(err.Error(), foxForkID) || !strings.Contains(err.Error(), "no seated sag") {
+		t.Errorf("Rank error = %v, want it to name %s as having no seated sag", err, foxForkID)
+	}
+	coverage := fixtureCoverageRequest(t)
+	delete(coverage.ForkSagPct, foxForkID)
+	_, err = compare.CompareCoverage(coverage)
+	if err == nil || !strings.Contains(err.Error(), foxForkID) || !strings.Contains(err.Error(), "no seated sag") {
+		t.Errorf("CompareCoverage error = %v, want it to name %s as having no seated sag", err, foxForkID)
 	}
 }
 

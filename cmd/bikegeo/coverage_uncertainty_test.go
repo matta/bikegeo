@@ -11,6 +11,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 // uncertaintyFrames offers enough builds that some are on the frontier and
@@ -51,7 +52,7 @@ func scenarioFitCounts(t *testing.T, raw string, frames func() []compare.Frame) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := query.ParseCoverage(values)
+	parsed, err := query.ParseCoverage(querytest.WithEntrySettings(values, querytest.Coverage))
 	if err != nil {
 		t.Fatal(err)
 	}

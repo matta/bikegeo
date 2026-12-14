@@ -262,29 +262,6 @@ func (t ForkTravel) IsSuspension() bool {
 	}
 }
 
-// SeatedSagPct returns the seated sag percentage a fork of travel class t is
-// placed at in the dynamic state (0 for rigid or unknown travel). Each class
-// has one sag, the value riders typically run on that travel, with shorter
-// travel running slightly less. Fixing sag per class keeps fitting from
-// trading sag against fork length and producing implausible pairings such as
-// a long-travel fork run nearly topped out.
-func (t ForkTravel) SeatedSagPct() float64 {
-	switch t {
-	case TravelRigid:
-		return 0
-	case Travel100:
-		return 15
-	case Travel110:
-		return 15
-	case Travel120:
-		return 20
-	case Travel130:
-		return 25
-	default:
-		return 0
-	}
-}
-
 // String returns a human-readable label for t.
 func (t ForkTravel) String() string {
 	switch t {

@@ -26,7 +26,7 @@ type parityCase struct {
 
 func mustFrameset(t *testing.T, frame parts.Frame, build func(float64) (parts.PhysicalFork, error), travel parts.ForkTravel, maxSpacersMm float64) *assembly.Frameset {
 	t.Helper()
-	fork, err := build(travel.SeatedSagPct())
+	fork, err := build(seatedSag(travel))
 	if err != nil {
 		t.Fatal(err)
 	}

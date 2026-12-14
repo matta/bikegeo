@@ -44,12 +44,16 @@ Query keys:
   grip_oval_minor, grip_oval_major, grip_oval_heading
                            required: the HandGrip oval's semi-axes in mm and its
                            major axis's heading in degrees
+  sag                      required once per suspension fork in the catalog, as
+                           <fork id>:<seated sag percent>; repeat the key.
+                           Rigid forks take none.
 
 Both targets are required and use mm from BB (+X forward, +Y up).
 
-Examples:
-  bikegeo compare 'grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo compare 'top_per_frame=0&top=10&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+Examples (SAGS is every suspension fork's sag, set in the shell as below):
+  SAGS='sag=sid_d1_100:15&sag=sid_d1_110:15&sag=sid_d1_120:20&sag=fox34_sl_120:20&sag=pike_120:20&sag=fox34_120-534x44:20&sag=fox34_120-534x51:20&sag=fox36_sl_120:20&sag=fox34_sl_130:25&sag=fox34_130-544x44:25&sag=fox34_130-544x51:25&sag=fox36_sl_130:25'
+  bikegeo compare "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
+  bikegeo compare "top_per_frame=0&top=10&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
 `
 
 const bikeUsage = `Usage: bikegeo bike [query]
@@ -61,7 +65,11 @@ evaluated against the default fit targets.
 
 Query keys:
   frame, size                 catalog frame ID and size name
-  fork, fork_a2c, cup, sag    fork ID ("basis" selects the chart basis fork), static A2C, lower cup stack, sag
+  fork, fork_a2c, cup         fork ID ("basis" selects the chart basis fork), static A2C, lower cup stack
+  sag                         <fork id>:<seated sag percent>, required for each suspension fork
+                              evaluated: the selected one, or with fork_options=all and a
+                              HandGrip target every one the frame offers (repeat the key).
+                              Any other fork is an error.
   spacers, stem (or stem_length, stem_angle)
                               spacer stack, stem length and angle
   post, post_insert, rail_offset, rail_pitch
@@ -78,7 +86,7 @@ Both targets use mm from BB (+X forward, +Y up).
 
 Examples:
   bikegeo bike 'grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
-  bikegeo bike 'frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo bike 'frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
   bikegeo bike 'frame=binary-havok&size=L&brp=off&grip=off&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
 `
 

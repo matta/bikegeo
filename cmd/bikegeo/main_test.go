@@ -18,6 +18,7 @@ import (
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 type jsonPoint struct {
@@ -226,7 +227,7 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	// Compare CLI JSON against direct query/compare evaluation rather than a
 	// hardcoded literal tied to the default handlebar's transfer pitch.
 	wantBike, err := query.ParseBike(url.Values{
-		"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"}, "sag": {"20"},
+		"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"}, "sag": {"fox34_120-534x44:20"},
 		"post":  {"redshift_shockstop_pro"},
 		"brp_x": {"-216.2"}, "brp_y": {"714.0"}, "grip_x": {"472.7"}, "grip_y": {"689.1"},
 		"grip_oval_minor": {"10"}, "grip_oval_major": {"20"}, "grip_oval_heading": {"60"},
@@ -490,7 +491,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 
 	// Submit a bike's top candidate build: it matches query evaluation and rank 1 stays unchanged.
-	const selection = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
+	const selection = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
 	winQ, err := url.ParseQuery(selection + "&" + ovalQuery)
 	if err != nil {
 		t.Fatalf("ParseQuery(selection): %v", err)
@@ -653,7 +654,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 
 	const (
 		krampusBase  = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&post=setback_15"
-		fenrirBase   = "frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro"
+		fenrirBase   = "frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro"
 		reachableBRP = "brp_x=-216.2&brp_y=714.0"
 		clampedBRP   = "brp_x=-260.0&brp_y=714.0"
 		reachableHnd = "grip_x=472.7&grip_y=689.1"
@@ -668,7 +669,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseQuery(krampusSeed): %v", err)
 	}
-	krampusSeed, err := query.ParseBike(krampusSeedQ)
+	krampusSeed, err := query.ParseBike(querytest.WithEntrySettings(krampusSeedQ, querytest.Bike))
 	if err != nil {
 		t.Fatalf("ParseBike(krampusSeed): %v", err)
 	}
@@ -691,7 +692,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseQuery(fenrirSeed): %v", err)
 	}
-	fenrirSeed, err := query.ParseBike(fenrirSeedQ)
+	fenrirSeed, err := query.ParseBike(querytest.WithEntrySettings(fenrirSeedQ, querytest.Bike))
 	if err != nil {
 		t.Fatalf("ParseBike(fenrirSeed): %v", err)
 	}
@@ -1006,25 +1007,26 @@ func TestRunBikeHelpAndErrors(t *testing.T) {
 	}
 }
 
-// ownSagForks are the catalog fork entries that carry their own seated sag,
-// with the dynamic axle-to-crown length each places at on the bike.
-var ownSagForks = []struct {
+// sagCases are SID D1 forks at a set seated sag, with the dynamic
+// axle-to-crown length each places at on the bike.
+var sagCases = []struct {
 	id             string
 	dynamicA2cMm   float64
 	wantSagPercent float64
 }{
-	{"sid_d1_100_sag15", 489.5, 15}, // 504.5 mm less 15 mm
-	{"sid_d1_100_sag20", 484.5, 20}, // 504.5 mm less 20 mm
-	{"sid_d1_110_sag15", 498, 15},   // 514.5 mm less 16.5 mm
-	{"sid_d1_110_sag20", 492.5, 20}, // 514.5 mm less 22 mm
-	{"sid_d1_120_sag20", 500.5, 20}, // 524.5 mm less 24 mm
+	{"sid_d1_100", 489.5, 15}, // 504.5 mm less 15 mm
+	{"sid_d1_100", 484.5, 20}, // 504.5 mm less 20 mm
+	{"sid_d1_110", 498, 15},   // 514.5 mm less 16.5 mm
+	{"sid_d1_110", 492.5, 20}, // 514.5 mm less 22 mm
+	{"sid_d1_120", 500.5, 20}, // 524.5 mm less 24 mm
+
 }
 
-// TestRunBikeOwnSagForks checks `bikegeo bike` places each fork entry with its
-// own sag at that sag, so its ranked builds carry the expected dynamic length.
-func TestRunBikeOwnSagForks(t *testing.T) {
-	for _, tc := range ownSagForks {
-		code, stdout, stderr := runCLI("bike", "fork="+tc.id)
+// TestRunBikeSetSag checks `bikegeo bike` places a fork at the sag the query
+// sets, so its ranked builds carry the expected dynamic length.
+func TestRunBikeSetSag(t *testing.T) {
+	for _, tc := range sagCases {
+		code, stdout, stderr := runCLI("bike", "fork="+tc.id+"&sag="+query.SagValue(tc.id, tc.wantSagPercent))
 		if code != 0 || stderr != "" {
 			t.Fatalf("bike fork=%s: exit %d, stderr %q", tc.id, code, stderr)
 		}
@@ -1038,10 +1040,10 @@ func TestRunBikeOwnSagForks(t *testing.T) {
 	}
 }
 
-// TestRunCompareOwnSagForks checks the compare CLI evaluates each fork entry
-// with its own sag at that sag.
-func TestRunCompareOwnSagForks(t *testing.T) {
-	for _, tc := range ownSagForks {
+// TestRunCompareSetSag checks the compare CLI evaluates a fork at the sag the
+// query sets.
+func TestRunCompareSetSag(t *testing.T) {
+	for _, tc := range sagCases {
 		frames := func() []compare.Frame {
 			for _, f := range query.CatalogFrames() {
 				if f.ID == "otso-fenrir-stainless" {
@@ -1053,7 +1055,7 @@ func TestRunCompareOwnSagForks(t *testing.T) {
 			panic("catalog has no otso-fenrir-stainless")
 		}
 		var out, errOut bytes.Buffer
-		if code := runWith(frames, withOvalArgs([]string{"compare", "top_per_frame=0"}), &out, &errOut); code != 0 || errOut.Len() != 0 {
+		if code := runWith(frames, withOvalArgs([]string{"compare", "top_per_frame=0&sag=" + query.SagValue(tc.id, tc.wantSagPercent)}), &out, &errOut); code != 0 || errOut.Len() != 0 {
 			t.Fatalf("compare %s: exit %d, stderr %q", tc.id, code, errOut.String())
 		}
 		r := decodeResult(t, out.String())
@@ -1069,21 +1071,37 @@ func TestRunCompareOwnSagForks(t *testing.T) {
 // ovalQuery is the grip oval setting these tests submit.
 const ovalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
 
-// withOvalArgs adds ovalQuery to a compare, bike, or coverage run whose query
-// sets no grip oval key. Help and usage-error argument lists pass through.
+// withOvalArgs completes a compare, bike, or coverage run whose query sets no
+// grip oval key, or exactly ovalQuery, with the settings web entry links
+// submit. Help and usage-error argument lists pass through.
 func withOvalArgs(args []string) []string {
-	if len(args) == 0 || len(args) > 2 || !slices.Contains([]string{"compare", "bike", "coverage"}, args[0]) {
+	parsers := map[string]func(url.Values) error{"compare": querytest.Compare, "bike": querytest.Bike, "coverage": querytest.Coverage}
+	if len(args) == 0 || len(args) > 2 || parsers[args[0]] == nil {
 		return args
 	}
-	if len(args) == 1 {
-		return []string{args[0], ovalQuery}
+	raw := ""
+	if len(args) == 2 {
+		raw = strings.TrimPrefix(args[1], "?")
+		if raw == "help" || strings.HasPrefix(raw, "-") {
+			return args
+		}
 	}
-	switch arg := args[1]; {
-	case arg == "help", strings.HasPrefix(arg, "-"), strings.Contains(arg, "grip_oval_"):
+	q, err := url.ParseQuery(raw)
+	if err != nil {
 		return args
-	default:
-		return []string{args[0], arg + "&" + ovalQuery}
 	}
+	if strings.Contains(raw, "grip_oval_") {
+		oval, err := url.ParseQuery(ovalQuery)
+		if err != nil {
+			panic(err)
+		}
+		for key := range oval {
+			if !slices.Equal(q[key], oval[key]) {
+				return args
+			}
+		}
+	}
+	return []string{args[0], querytest.WithEntrySettings(q, parsers[args[0]]).Encode()}
 }
 
 // The CLI applies no setting of its own, so an incomplete query is rejected.
@@ -1104,6 +1122,23 @@ func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
 		var out, errOut bytes.Buffer
 		if code := runWith(krampusXLFox34, []string{command}, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "grip_oval_minor is required") {
 			t.Errorf("bare %s: exit %d, stderr %q; want 2 naming grip_oval_minor", command, code, errOut.String())
+		}
+	}
+}
+
+// The CLI applies no seated sag of its own, so a query that evaluates a
+// suspension fork without one is rejected, naming the fork.
+func TestRunRejectsMissingSag(t *testing.T) {
+	for _, tc := range []struct{ command, query, fork string }{
+		{"bike", "fork=sid_d1_100", "sid_d1_100"},
+		{"compare", "", "sid_d1_100"},
+		{"coverage", "post=setback_25&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726", "sid_d1_100"},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := runWith(query.CatalogFrames, []string{tc.command, strings.TrimPrefix(tc.query+"&"+ovalQuery, "&")}, &stdout, &stderr)
+		want := `suspension fork "` + tc.fork + `" needs a seated sag`
+		if code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
+			t.Errorf("%s: exit %d, stderr %q; want 2 naming %q", tc.command, code, stderr.String(), want)
 		}
 	}
 }

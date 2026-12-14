@@ -63,7 +63,7 @@ func TestPagesCarryGripOvalOnLinksAndForms(t *testing.T) {
 	for _, path := range []string{
 		"/bike?" + custom,
 		"/bike?view=stem&" + custom,
-		"/compare?" + custom,
+		"/compare?" + custom + "&" + url.Values{query.SagKey: entry[query.SagKey]}.Encode(),
 	} {
 		status, doc := servePage(t, path)
 		if status != http.StatusOK {

@@ -635,13 +635,13 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	// rear_limit, so the SVG Target BRP must render as "fail" (never green
 	// "pass" from a local 1e-6 mm re-derivation) and the page must surface the
 	// submitted-build status badge and Oval R.
-	seed := mustBike(t, "frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&brp=off&grip=off")
+	seed := mustBike(t, "frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro&brp=off&grip=off")
 	insBounds, railBounds, err := seed.RearBounds()
 	if err != nil {
 		t.Fatalf("RearBounds: %v", err)
 	}
 	atStopPath := fmt.Sprintf(
-		"frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp=off&grip=off",
+		"frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp=off&grip=off",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
 	)
@@ -651,7 +651,7 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 
 	const tinyExceedMm = 5e-7
 	reqPath := fmt.Sprintf(
-		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip_x=%s&grip_y=%s",
+		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip_x=%s&grip_y=%s",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
 		stopBRP.X()-tinyExceedMm,
@@ -679,7 +679,7 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 
 	// BRP-only mode omits Oval R while still surfacing the submitted-build status badge.
 	brpOnlyPath := fmt.Sprintf(
-		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110_sag15&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip=off",
+		"/bike?frame=otso-fenrir-stainless&size=L&fork=sid_d1_110&post=redshift_shockstop_pro&post_insert=%s&rail_offset=%s&brp_x=%.15f&brp_y=%.15f&grip=off",
 		query.FormatFloat(insBounds.Midpoint()),
 		query.FormatFloat(railBounds.Min()),
 		stopBRP.X()-tinyExceedMm,
