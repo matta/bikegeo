@@ -1,6 +1,6 @@
 # Typed Test Queries Design
 
-**Status:** Draft  
+**Status:** Approved  
 **Last Updated:** 2026-12-13  
 
 ## Context & Scope
@@ -71,12 +71,12 @@ Benefits:
 
 Costs:
 
-* **Churn.** About 340 literals in roughly 15 files, though many sit in a few shared helpers and constants. Expect one commit per package: `internal/query` first, then `internal/web`, then possibly `cmd/bikegeo`.
+* **Churn.** About 340 literals in roughly 15 files, though many sit in a few shared helpers and constants. Expect one commit per package: `internal/query` first, then `internal/web`, then a small one for `cmd/bikegeo`'s scenario constants.
 * **Reviewer load.** Each converted test must keep its scenario exactly. Since the tests pin results, a mistranslated scenario fails loudly instead of passing silently. The exception is a test whose assertion holds for both the old and the new scenario, and review has to catch those.
 * **Verbosity** for one-key scenarios such as `"build.fork=basis"`, which become two or three lines.
 * **Overlap with the working tree.** The uncommitted phase work touches `start_test.go`, `querytest.go`, and several of the files to convert, so this should start after that work is committed.
 
-On balance it is worth doing. Start with `internal/query`, where the literals are densest and the round-trip test is misdesigned, then do `internal/web`. For `cmd/bikegeo`, whose tests mostly exercise the argument surface, decide after the first package shows how much shorter or longer tests get.
+On balance it is worth doing. Start with `internal/query`, where the literals are densest and the round-trip test is misdesigned, then do `internal/web`. In `cmd/bikegeo`, the CLI's input is a query string, so most of its literals test that boundary and stay. Only its few scenario constants convert.
 
 ## Alternatives Considered
 
@@ -95,3 +95,34 @@ On balance it is worth doing. Start with `internal/query`, where the literals ar
 ## Open Questions
 
 None.
+
+## Implementation Plan
+
+Each step is one commit that passes `go vet ./... && go test ./...`, and `make pre-commit` before it is committed.
+
+### Ground rules for every conversion
+
+* **A conversion changes inputs, never expectations.** A commit that converts tests changes how each query is built and nothing else. If an expected value, tolerance, or assertion has to change, the struct does not describe the old scenario: fix the translation instead of the expectation.
+* **Prove each translation mechanically.** While a file is being converted, a temporary `scratch_query_translation_test.go` checks, for each converted scenario, that `document.Flatten` of the new struct (with the sags `querytest` adds) equals the old string's `querytest.BikeValues`, `CompareValues`, or `CoverageValues`. A translation that passes that check is exact, so review can spend its time on what a converted test still proves. Delete the scratch file before committing.
+* **No test disappears.** Compare the list of test names from `go test -list . ./<pkg>` before and after each conversion.
+
+### Steps
+
+1. **Commit the work in progress.** The current working tree does not compile, and every later step needs a green `make pre-commit`. Nothing in this plan starts until then.
+2. **Fill the codec sample's gaps.** Add an optional string, an optional float, and a slice of a named float type to the `internal/document` sample struct, and update `TestFlattenRoundTrip` and its neighbours to match.
+3. **Add the struct helpers and fix the round-trip tests.**
+   * Add struct-taking resolve helpers for bike, compare, and coverage to `querytest`, with the sag rules applied to the `SagPct` map, and a helper that returns the idmatch targets from `measurements.IdmatchJig()`. Keep the `url.Values` helpers until their last caller is converted.
+   * Add the coverage starting-query round trip, and remove `pinnedBikeQueries` from `TestBikeQueryRoundTrips`.
+4. **Convert `internal/query`,** one or two test files per commit, starting with `start_test.go` and the shared builders in `frame_decision_test.go` and `helpers_test.go`, then `bike_test.go`, `compare_test.go`, and `coverage_test.go`. In the first commit, add the line to [TESTING.md](TESTING.md) described under Cross-Cutting Concerns, so later conversions follow it.
+5. **Convert `internal/web`.** Request URLs come from `document.Flatten(q).Encode()`, and form field name tests compare with the keys `Flatten` writes. Strings stay only for the boundary inputs listed under Where strings stay.
+6. **Remove the `url.Values` helpers** from `querytest` once nothing calls them, including the error-string loop in `CoverageValues`.
+7. **Convert `cmd/bikegeo`'s scenario constants.** The CLI's input is a query string, so most of this package's literals test that boundary and stay strings. These are the rejection tables in `coverage_test.go` and `main_test.go`: bad escapes, `;` separators, unknown and retired keys, repeated keys, `NaN`, and cleared required fields. The few constants that describe a fit to run rather than CLI syntax become query structs, which the tests pass to the CLI as `document.Flatten(q).Encode()`. These are `coverageFit`, `coverageAnchorFit`, the anchor keys, `reachedQuery`, `farHandsQuery`, and the compare query in `main_test.go`. This step is one small commit after step 5 and may land before step 6.
+
+### Reviews
+
+Run each review in fresh context, one pass at a time, and resolve its findings before the next, as [AGENTS.md](../AGENTS.md) requires.
+
+* **After step 4 (`internal/query`) and again after step 5 (`internal/web`):**
+  1. [review-falsification](../.agents/skills/review-falsification/SKILL.md) first. The main risk in this change is a converted test that still passes but no longer proves what it did, for example an assertion that holds for both the old and the new scenario, or a boundary test converted to a struct and so no longer exercising the boundary. Point the reviewer at the ground rules above.
+  2. [review-simplification](../.agents/skills/review-simplification/SKILL.md) second. Its test-hygiene mode checks for verbose struct setup that should be a shared helper, helpers that only one test uses, and dead `querytest` surface.
+* **Skip [review-architecture](../.agents/skills/review-architecture/SKILL.md)** unless the `querytest` API grows beyond the helpers in step 3. No production package, type, or boundary changes, and a test-only helper package with this narrow job has no layering to review.
