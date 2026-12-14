@@ -467,34 +467,6 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 			t.Errorf("%s %s selected text = %q, want %q", tc.raw, tc.sel, txt, tc.want)
 		}
 	}
-
-	// Invalid numeric inputs
-	for _, tc := range []struct {
-		raw string
-		sel string
-		val string
-	}{
-		{"/compare?limit.rows=-1", `#ctrl-top`, "-1"},
-		{"/compare?limit.rows_per_frame=abc", `#ctrl-top-per-frame`, "abc"},
-		{"/compare?settings.grip_oval.semi_minor_mm=abc", `#ctrl-grip-oval-minor`, "abc"},
-		{"/compare?settings.sag_pct.fox34_120-534x44=101", `input[name="settings.sag_pct.fox34_120-534x44"]`, "101"},
-	} {
-		doc = assertCommonError(t, tc.raw)
-		inp := doc.Find(tc.sel)
-		if inv, _ := inp.Attr("aria-invalid"); inv != "true" {
-			t.Errorf("%s %s aria-invalid = %q, want true", tc.raw, tc.sel, inv)
-		}
-		if got, _ := inp.Attr("value"); got != tc.val {
-			t.Errorf("%s %s value = %q, want %q", tc.raw, tc.sel, got, tc.val)
-		}
-	}
-
-	// Unknown key
-	doc = assertCommonError(t, "/compare?bar_option=all")
-	if !strings.Contains(doc.Find(`#form-error`).Text(), "bar_option") {
-		t.Errorf("unknown key error %q missing bar_option", doc.Find(`#form-error`).Text())
-	}
-
 }
 
 // TestCompareFormHasEveryQueryField checks that the /compare form has an input

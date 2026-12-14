@@ -547,26 +547,17 @@ func TestBikeFormHasEveryQueryField(t *testing.T) {
 }
 
 func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
+	// One rejection found while decoding the query and one found while
+	// resolving the bike; the rules themselves are tested in internal/query
+	// and internal/document.
 	cases := []struct {
 		query        string
 		invalidField string
 		wantVal      string
 		wantMessage  string
 	}{
-		{"/bike?build.lower_cup_mm=-1", "build.lower_cup_mm", "-1", ""},
 		{"/bike?build.lower_cup_mm=NaN", "build.lower_cup_mm", "NaN", ""},
-		{"/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=150", "settings.sag_pct.fox34_120-534x44", "150", ""},
-		{"/bike?build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=Inf", "settings.sag_pct.fox34_120-534x44", "Inf", ""},
-		{"/bike?build.fork_a2c_mm=0", "build.fork_a2c_mm", "0", ""},
-		{"/bike?build.fork=fox34_120-534x44&build.fork_a2c_mm=50&settings.sag_pct.fox34_120-534x44=50", "build.fork_a2c_mm", "50", ""},
-		{"/bike?build.spacers_mm=-1", "build.spacers_mm", "-1", ""},
-		{"/bike?build.post_insert_mm=-1", "build.post_insert_mm", "-1", ""},
 		{"/bike?build.post_insert_mm=290.5", "build.post_insert_mm", "290.5", ""},
-		{"/bike?build.post_insert_mm=99.5", "build.post_insert_mm", "99.5", ""},
-		{"/bike?build.seatpost=unknown", "build.seatpost", "", `unknown seatpost "unknown"`},
-		{"/bike?build.rail_offset_mm=NaN", "build.rail_offset_mm", "NaN", ""},
-		{"/bike?settings.saddle_top_pitch_deg=Inf", "settings.saddle_top_pitch_deg", "Inf", ""},
-		{"/bike?build.fork=lithic_carbon_mountain-495x44&build.lower_cup_mm=0", "build.lower_cup_mm", "0", ""},
 	}
 
 	for _, tc := range cases {
@@ -592,6 +583,9 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 			}
 			if doc.Find("svg.diagram").Length() != 0 {
 				t.Errorf("expected no svg.diagram on HTTP 400 response")
+			}
+			if doc.Find(`#form-error [data-preset="error-reset"]`).Length() != 1 {
+				t.Errorf("missing error-reset link in #form-error")
 			}
 
 			invalidEls := doc.Find(`[aria-invalid="true"]`)
@@ -1948,13 +1942,6 @@ func TestBikeWorkbenchHalfEnteredTargetIsRejected(t *testing.T) {
 	}
 }
 
-func TestBikeWorkbenchNonFiniteTargetStillErrors(t *testing.T) {
-	doc := loadBikeDocStatus(t, "/bike?target.brp.x_mm=NaN&target.brp.y_mm=1", http.StatusBadRequest)
-	if v, _ := doc.Find("#ctrl-brp-x").Attr("aria-invalid"); v != "true" {
-		t.Errorf("non-finite ctrl-brp-x aria-invalid = %q, want true", v)
-	}
-}
-
 func TestBikeWorkbenchBrpTargetPresetLinks(t *testing.T) {
 	doc := loadBikeDoc(t, "/bike?target.brp.x_mm=-200&target.brp.y_mm=710")
 	defaults := mustBike(t, hrefQuery(t, doc, "a#preset-defaults").Encode())
@@ -2637,14 +2624,7 @@ func TestBikeWorkbenchKeepsForkOptionsWithoutTarget(t *testing.T) {
 }
 
 func TestBikeWorkbenchForkOptionsErrorPage(t *testing.T) {
-	doc := loadBikeDocStatus(t, "/bike?settings.fork_options=some", http.StatusBadRequest)
-	if got, _ := doc.Find(`select[name="settings.fork_options"]`).Attr("aria-invalid"); got != "true" {
-		t.Errorf("fork_options aria-invalid = %q, want true", got)
-	}
-	if got := strings.TrimSpace(doc.Find("#form-error").Text()); !strings.Contains(got, `settings.fork_options: `) || !strings.Contains(got, `"some"`) {
-		t.Errorf("fork_options error message = %q", got)
-	}
-	doc = loadBikeDocStatus(t, "/bike?settings.fork_options=all&build.spacers_mm=-1", http.StatusBadRequest)
+	doc := loadBikeDocStatus(t, "/bike?settings.fork_options=all&build.spacers_mm=-1", http.StatusBadRequest)
 	assertSelectedForkOptions(t, doc, "all")
 	if got := hrefQuery(t, doc, "#preset-basis-fork").Get("settings.fork_options"); got != "all" {
 		t.Errorf("error-page basis preset fork_options = %q, want all", got)
