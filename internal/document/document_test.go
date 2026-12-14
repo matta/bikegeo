@@ -34,7 +34,13 @@ type sample struct {
 	Tags     []string               `json:"tag"`
 	Marks    []float64              `json:"mark"`
 	Limit    document.Optional[int] `json:"limit"`
-	internal int
+	// Hands, ForkA2CMm, and DeltaDeg mirror the query fields target.hands
+	// (optional string), build.fork_a2c_mm (optional float), and
+	// landmarks.brp_angle_delta_deg (slice of a named float type).
+	Hands     document.Optional[string]  `json:"hands"`
+	ForkA2CMm document.Optional[float64] `json:"fork_a2c_mm"`
+	DeltaDeg  []angle                    `json:"delta_deg"`
+	internal  int
 }
 
 // complete is a sample with every field set, including a float that only a
@@ -54,6 +60,10 @@ func complete() sample {
 		Tags:  []string{"first", "second"},
 		Marks: []float64{-5, 5},
 		Limit: document.Some(0),
+
+		Hands:     document.Some("coupled"),
+		ForkA2CMm: document.Some(375.5),
+		DeltaDeg:  []angle{-2.5, 0, 7},
 	}
 }
 
@@ -84,6 +94,15 @@ func TestFlattenRoundTrip(t *testing.T) {
 	if got := values["tag"]; !reflect.DeepEqual(got, []string{"first", "second"}) {
 		t.Errorf("tag = %q, want [first second]", got)
 	}
+	if got := values["hands"]; !reflect.DeepEqual(got, []string{"coupled"}) {
+		t.Errorf("hands = %q, want [coupled]", got)
+	}
+	if got := values["fork_a2c_mm"]; !reflect.DeepEqual(got, []string{"375.5"}) {
+		t.Errorf("fork_a2c_mm = %q, want [375.5]", got)
+	}
+	if got := values["delta_deg"]; !reflect.DeepEqual(got, []string{"-2.5", "0", "7"}) {
+		t.Errorf("delta_deg = %q, want [-2.5 0 7]", got)
+	}
 	if got := values.Get("settings.ratio.fox34-120"); got != "20" {
 		t.Errorf("settings.ratio.fox34-120 = %q, want 20", got)
 	}
@@ -99,7 +118,7 @@ func TestFlattenRoundTrip(t *testing.T) {
 
 func TestFlattenOmitsUnsetFields(t *testing.T) {
 	values := document.Flatten(sample{Name: "x"})
-	for _, key := range []string{"limit", "settings.window.x_mm", "tag", "mark"} {
+	for _, key := range []string{"limit", "settings.window.x_mm", "tag", "mark", "hands", "fork_a2c_mm", "delta_deg"} {
 		if values.Has(key) {
 			t.Errorf("Flatten wrote unset or empty %s = %q", key, values[key])
 		}
@@ -114,6 +133,9 @@ enabled = true
 tag = ["first", "second"]
 mark = [-5, 5.0]
 limit = 0
+hands = "coupled"
+fork_a2c_mm = 375.5
+delta_deg = [-2.5, 0, 7]
 
 [origin]
 x_mm = -216.3
@@ -152,6 +174,8 @@ func TestReadDecodesToTheSameStructAsDottedQuery(t *testing.T) {
 func TestOptionalAbsentIsUnset(t *testing.T) {
 	values := document.Flatten(complete())
 	values.Del("limit")
+	values.Del("hands")
+	values.Del("fork_a2c_mm")
 	values.Del("settings.window.x_mm")
 	values.Del("settings.window.y_mm")
 	got, err := decodeValues(t, values)
@@ -164,6 +188,12 @@ func TestOptionalAbsentIsUnset(t *testing.T) {
 	if _, set := got.Settings.Window.Get(); set {
 		t.Error("absent settings.window is set, want unset")
 	}
+	if hands, set := got.Hands.Get(); set || hands != "" {
+		t.Errorf("absent hands = (%q, %v), want unset", hands, set)
+	}
+	if a2c, set := got.ForkA2CMm.Get(); set || a2c != 0 {
+		t.Errorf("absent fork_a2c_mm = (%v, %v), want unset", a2c, set)
+	}
 	// An explicit zero is set, not absent.
 	values.Set("limit", "0")
 	got, err = decodeValues(t, values)
@@ -172,6 +202,18 @@ func TestOptionalAbsentIsUnset(t *testing.T) {
 	}
 	if limit, set := got.Limit.Get(); !set || limit != 0 {
 		t.Errorf("limit=0 = (%v, %v), want (0, true)", limit, set)
+	}
+	values.Set("fork_a2c_mm", "0")
+	values.Set("hands", "independent")
+	got, err = decodeValues(t, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a2c, set := got.ForkA2CMm.Get(); !set || a2c != 0 {
+		t.Errorf("fork_a2c_mm=0 = (%v, %v), want (0, true)", a2c, set)
+	}
+	if hands, set := got.Hands.Get(); !set || hands != "independent" {
+		t.Errorf("hands=independent = (%q, %v), want set", hands, set)
 	}
 }
 
