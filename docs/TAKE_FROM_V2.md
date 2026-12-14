@@ -75,9 +75,9 @@ Port `v2`'s decoupled `Scene` and `Plot` SVG architecture, its **4-tier geometry
   - **Status:** slices 1–5 are done; slice 6 (handlebar heading) and the phase-end review remain. FIT_TARGETS_DESIGN's "Order of work" lists the open points for that review. Targets stay Cartesian (FIT_TARGETS_DESIGN Option I).
 - **5a. (DONE) Give each query one typed struct with generic encodings:** Replace the hand-written per-key URL codecs of `bike`, `compare`, and `coverage` with one query struct per command, decoded from a file, stdin, or a dotted query string by one generic codec. `/bike` queries record only what was entered and resolve defaults on evaluation, which retires the `prev_*` switch rules, and part choices (frame, size, fork, seatpost, stem, spacers) become required. Field references for agents are generated from doc comments. Representation only: every pin is unchanged. Design: [QUERY_DOCUMENTS_DESIGN.md](QUERY_DOCUMENTS_DESIGN.md).
   - **Review:** Run `review-architecture` *mid-phase* after slice 1 (the codec with `compare`); at *phase end*, run `review-architecture` → `review-falsification` → `review-simplification`.
-- **5b. Test each rejection rule where it is enforced:** After phase 5 ends, test every query rejection rule once in `internal/document` or `internal/query`, and trim the `bikegeo` and `/bike` / `/compare` rejection tables to what each surface owns. Help tests move to `help_test.go`'s loop over query commands. It comes before 5c because it deletes surface tests 5c would otherwise convert. Test-only: no rule or message changes. Plan: [REJECTION_TESTS_PLAN.md](REJECTION_TESTS_PLAN.md).
+- **5b. (DONE) Test each rejection rule where it is enforced:** After phase 5 ends, test every query rejection rule once in `internal/document` or `internal/query`, and trim the `bikegeo` and `/bike` / `/compare` rejection tables to what each surface owns. Help tests move to `help_test.go`'s loop over query commands. It comes before 5c because it deletes surface tests 5c would otherwise convert. Test-only: no rule or message changes. Plan: [REJECTION_TESTS_PLAN.md](REJECTION_TESTS_PLAN.md).
   - **Review:** At *phase end*, run `/code-review` with the focus the plan describes.
-- **5c. Build test queries as structs:** Scenario tests in `internal/query`, `internal/web`, and `cmd/bikegeo` build `query.Bike`, `query.Compare`, and `query.Coverage` values instead of dotted strings, which stay only in tests of the text boundary. The query package round-trips only its starting queries. It lands before phase 6 so the readout and row changes there edit typed tests. Test-only: every pin is unchanged. Design: [QUERY_TEST_CONSTRUCTION_DESIGN.md](QUERY_TEST_CONSTRUCTION_DESIGN.md).
+- **5c. (DONE) Build test queries as structs:** Scenario tests in `internal/query`, `internal/web`, and `cmd/bikegeo` build `query.Bike`, `query.Compare`, and `query.Coverage` values instead of dotted strings, which stay only in tests of the text boundary. The query package round-trips only its starting queries. It lands before phase 6 so the readout and row changes there edit typed tests. Test-only: every pin is unchanged. Design: [QUERY_TEST_CONSTRUCTION_DESIGN.md](QUERY_TEST_CONSTRUCTION_DESIGN.md).
   - **Review:** After the `internal/query` conversion and again after `internal/web`, run `/code-review` with the focus the design's plan describes.
 - **6. Enforce Layer-2 facts vs. Layer-3 choices:** Separate Layer-2 candidate enumeration (using linear spacer sweeps per stem and deferred `Build.Place` construction rather than `AttachFront` + `[]PlacedNode` allocations per spacer step) from Layer-3 `GripOval` classification, `Filter`, user-chosen `Order`, and `Distinct / Limit`—removing `CompareBuilds` and eager `limit = 1` in-loop pruning from `corePackages` so `Filter` and user-chosen `Order` keys inspect every surviving setup. Short-circuit `HeightOutOfRange` at the 8-part rear-frameset stage before front-cockpit expansion; return typed joint-mating incompatibility errors from `parts` / `assembly` (`MateSeatpost`, `OpenRailClamp`, `CheckSHIS`, fork limits) so comparisons collect `IncompatiblePair`s instead of aborting the whole request; quantize all continuous float sort keys (`|angle_miss_deg|`, `|height_miss_mm|`, `grip_oval_r`, handling and margin axes—not only joint-identity tie-breakers) to `1e-6` so trig round-off never flips near-ties; expose bidirectional joint margins on every setup; and settle one consistent miss sign convention (`placed − target` vs. `target − placed`) and unit-suffixed JSON field naming (`grip_miss_mm`) across `bike`, `compare`, and `solve`.
   - **Review:** At *phase end*, run `review-architecture` (`corePackages` purity, `Filter` before `Order`/`Distinct`/`Limit`, 8-part `HeightOutOfRange` short-circuit, typed `IncompatiblePair`s, unified miss signs/field names).
@@ -89,3 +89,29 @@ Port `v2`'s decoupled `Scene` and `Plot` SVG architecture, its **4-tier geometry
   - **Review:** At *phase end*, run `review-architecture` (zero `FrameLocal` coupling on `parts` ports).
 - **10. Verify exit parity and delete `v2/`:** Check that Go covers `v2`'s charter exit scenarios, saved scenarios, and workbench views; graduate `urdf_oracle.py` to `tools/`; delete `v2/`, `v2-*` Makefile targets, `docs/V2_CHARTER.md`, and temporary transition docs (pinning any remaining `v2` links in [POST_MORTEM_V2_RUST.md](POST_MORTEM_V2_RUST.md) to the archival git tag); and verify `make pre-commit` passes cleanly.
   - **Review:** No review subagent. At *phase end*, run `make deadcode` and check for lingering `v2/` references, transition shims, and dead Makefile targets.
+
+---
+
+## 5. Deferred Review Findings
+
+Findings from the phase 5b and 5c reviews that were left unfixed. Examine them once every phase is done.
+
+### From phase 5b (rejection tests)
+
+- **`runCompare` exit code (low, confirmed, older than 5b):** no test covers `runCompare` turning a `compare.Rank` error into exit 2. It matters only if `Rank` can reject user input.
+- **When a rejection happens (low):** `bikeErrors` and `bikeRejections` in `internal/query` overlap and could merge. Merging would lose `bikeErrors`'s check that a rejection happens while resolving rather than while evaluating, and it is not settled whether that timing is a contract.
+- **Q# test name (nit, older than 5b):** `TestCompareErrorPagesAndRecoveryQ76` in `internal/web` cites a Q#, which AGENTS.md bans.
+
+### From phase 5c (test queries as structs)
+
+- **Probe in `CoverageWithEvaluatedSags`:** `querytest.CoverageWithEvaluatedSags` finds which forks a coverage query evaluates by resolving a probe query and reading the dotted paths in its `document.Errors`. A `query.Coverage` method listing the evaluated forks would remove the probe. Candidate for DESIGN.md's Deferred Follow-Ups.
+- **Dropped sags (low):** the same helper drops a sag the test set for a fork the query doesn't evaluate. No current test hits this.
+- **Shared sag map (low):** `query.StartCompare` and `query.StartCoverage` return a shared, cached sag map. The `querytest` helpers clone it before editing, but other callers might not.
+- **`withStart` merge (low):** `withStart` in `internal/web` merges the starting compare query into queries built from structs, which could hide a setting a test leaves out.
+- **Remaining dotted strings (plausible):** `TestGripOvalSettingCarriesThrough` (`internal/web/grip_oval_test.go`) and `TestBikeForkSelectLabelsDynamicA2cAndRigid` still build their queries from strings.
+- **Unasserted field (older than 5c):** `TestBikeWorkbenchRejectsInvalidQuery` doesn't assert which field it rejects.
+- **Nits:**
+  - `mustBikeLink` adds the starting sags to the link it resolves.
+  - `idmatchTargets` is a one-line wrapper.
+  - `overlayValues` is duplicated between `cmd/bikegeo` and `internal/query`.
+  - The round-trip tests in `internal/query/start_test.go` could merge.
