@@ -246,16 +246,20 @@ func rejectRigidOrOutOfRangeSag(id string, pct float64, errs *document.Errors) b
 }
 
 // resolveSagPct checks that sags holds a seated sag in [0, 100] for each fork
-// in evaluated, and none for any other fork.
+// in evaluated, and that every entry names a suspension fork. A sag for a
+// suspension fork outside evaluated is unused, as when a filter drops its
+// fork, so it is neither checked nor returned. A sag for a rigid fork is
+// meaningless whatever is evaluated, so it is rejected.
 func resolveSagPct(sags map[string]float64, evaluated []catalog.ForkOption, errs *document.Errors) map[string]float64 {
 	out := make(map[string]float64, len(evaluated))
+	suspension := SuspensionForks()
 	for id, pct := range sags {
 		switch {
-		case !containsForkID(evaluated, id) && isRigidForkID(id):
+		case isRigidForkID(id):
 			rejectRigidOrOutOfRangeSag(id, pct, errs)
-		case !containsForkID(evaluated, id):
-			*errs = append(*errs, fieldError(sagPctPath+"."+id, FormatFloat(pct), "names fork %q, which this query does not evaluate", id))
-		case !rejectRigidOrOutOfRangeSag(id, pct, errs):
+		case !containsForkID(suspension, id):
+			*errs = append(*errs, fieldError(sagPctPath+"."+id, FormatFloat(pct), "names no catalog suspension fork %q", id))
+		case containsForkID(evaluated, id) && !rejectRigidOrOutOfRangeSag(id, pct, errs):
 			out[id] = pct
 		}
 	}

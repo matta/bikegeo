@@ -1144,28 +1144,9 @@ func startCompareValues(overrides url.Values) url.Values {
 }
 
 // startCoverageValues returns the dotted starting coverage query, each key
-// overrides sets replacing its values. The entry sag of a fork the resulting
-// query does not evaluate is dropped unless overrides sets it.
+// overrides sets replacing its values.
 func startCoverageValues(overrides url.Values) url.Values {
-	out := overlayValues(document.Flatten(query.StartCoverage()), overrides)
-	tree, err := document.Unflatten(out)
-	if err != nil {
-		return out
-	}
-	var q query.Coverage
-	if err := document.Decode(tree, &q); err != nil {
-		return out
-	}
-	kept := document.Flatten(querytest.CoverageWithEvaluatedSags(q))
-	for key := range out {
-		if _, own := overrides[key]; own || !strings.HasPrefix(key, "settings.sag_pct.") {
-			continue
-		}
-		if _, ok := kept[key]; !ok {
-			delete(out, key)
-		}
-	}
-	return out
+	return overlayValues(document.Flatten(query.StartCoverage()), overrides)
 }
 
 // overlayValues returns base with each key overrides sets replacing its

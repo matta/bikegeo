@@ -639,25 +639,22 @@ func TestSubmittedPlacementOmitsUnusedSeatpost(t *testing.T) {
 }
 
 // A sag the bike and compare queries both reject is rejected at the same path
-// with the same error. An unknown fork ID is the exception in wording only:
-// compare says the query does not evaluate it, bike says the catalog has no
-// such suspension fork.
+// with the same error.
 func TestBikeAndCompareRejectSagsAlike(t *testing.T) {
 	const (
 		suspension = "fox34_120-534x44"
 		rigid      = "lithic_carbon_mountain-495x44"
 	)
 	cases := []struct {
-		name        string
-		forkID      string
-		pct         float64
-		wantBike    string
-		wantCompare string
+		name   string
+		forkID string
+		pct    float64
+		want   string
 	}{
-		{"below range", suspension, -1, "[0, 100]", "[0, 100]"},
-		{"above range", suspension, 101, "[0, 100]", "[0, 100]"},
-		{"rigid fork", rigid, 20, "names rigid fork", "names rigid fork"},
-		{"unknown fork", "nope", 20, "names no catalog suspension fork", "does not evaluate"},
+		{"below range", suspension, -1, "[0, 100]"},
+		{"above range", suspension, 101, "[0, 100]"},
+		{"rigid fork", rigid, 20, "names rigid fork"},
+		{"unknown fork", "nope", 20, "names no catalog suspension fork"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -667,17 +664,17 @@ func TestBikeAndCompareRejectSagsAlike(t *testing.T) {
 				q.Settings.SagPct = map[string]float64{tc.forkID: tc.pct}
 			})
 			_, bikeErr := querytest.BikeWithEntrySags(q).Resolve()
-			assertFieldError(t, bikeErr, path, tc.wantBike)
+			assertFieldError(t, bikeErr, path, tc.want)
 			compareQuery := compareWith(func(q *query.Compare) { q.Settings.SagPct[tc.forkID] = tc.pct })
 			_, compareErr := compareQuery.Resolve()
-			assertFieldError(t, compareErr, path, tc.wantCompare)
+			assertFieldError(t, compareErr, path, tc.want)
 		})
 	}
 }
 
 // A sag for a suspension fork the bike query does not evaluate is unused,
-// while compare rejects a sag for a fork outside its evaluated set.
-func TestBikeUsesAndCompareRejectsAnUnevaluatedForkSag(t *testing.T) {
+// as it is on coverage, where a filter drops the fork.
+func TestBikeUsesAnUnevaluatedForkSag(t *testing.T) {
 	const evaluated, other = "fox34_120-534x44", "sid_d1_100"
 	q := bikeWith(func(q *query.Bike) {
 		q.Build.Fork = evaluated
@@ -690,9 +687,4 @@ func TestBikeUsesAndCompareRejectsAnUnevaluatedForkSag(t *testing.T) {
 	if _, used := b.ForkSagPct[evaluated]; !used {
 		t.Errorf("bike has no sag for evaluated fork %s", evaluated)
 	}
-	// Compare evaluates every suspension fork, so a fork outside its evaluated
-	// set is one the catalog lacks.
-	compareQuery := compareWith(func(q *query.Compare) { q.Settings.SagPct["nope"] = 20 })
-	_, err := compareQuery.Resolve()
-	assertFieldError(t, err, "settings.sag_pct.nope", "does not evaluate")
 }

@@ -1,7 +1,6 @@
 package querytest_test
 
 import (
-	"errors"
 	"maps"
 	"slices"
 	"testing"
@@ -33,63 +32,6 @@ func TestBikeWithEntrySags(t *testing.T) {
 	}
 	if len(q.Settings.SagPct) != 1 {
 		t.Errorf("the query's own sags changed to %v", q.Settings.SagPct)
-	}
-}
-
-// TestCoverageWithEvaluatedSags checks that the coverage helper keeps the
-// entry sag of exactly the suspension forks the filter keeps plus the
-// anchor's, so the query resolves.
-func TestCoverageWithEvaluatedSags(t *testing.T) {
-	entry := entrySags(t)
-	for _, tc := range []struct {
-		name   string
-		filter []string
-		anchor document.Optional[query.CoverageAnchor]
-		want   []string
-	}{
-		{name: "no filter keeps every entry sag", want: keys(entry)},
-		{name: "a variant filter keeps that variant's", filter: []string{"sid_d1_110"}, want: []string{"sid_d1_110"}},
-		{name: "a rigid filter keeps none", filter: []string{"rigid"}},
-		{
-			name:   "an anchor keeps its fork's",
-			filter: []string{"rigid"},
-			anchor: document.Some(query.CoverageAnchor{Frame: "otso-fenrir-stainless-rear", Size: "L", Fork: "sid_d1_110"}),
-			want:   []string{"sid_d1_110"},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			q := query.StartCoverage()
-			q.Filter.Fork = tc.filter
-			q.Anchor = tc.anchor
-			got := querytest.CoverageWithEvaluatedSags(q).Settings.SagPct
-			want := make(map[string]float64, len(tc.want))
-			for _, id := range tc.want {
-				want[id] = entry[id]
-			}
-			if !maps.Equal(got, want) {
-				t.Errorf("sags = %v, want %v", got, want)
-			}
-			querytest.MustResolveCoverage(t, q)
-		})
-	}
-}
-
-// TestCoverageWithEvaluatedSagsLeavesOtherSags checks that the coverage
-// helper keeps a sag that names no entry suspension fork, so Resolve still
-// rejects it, and leaves the sags of a query whose filter is rejected.
-func TestCoverageWithEvaluatedSagsLeavesOtherSags(t *testing.T) {
-	q := query.StartCoverage()
-	q.Filter.Fork = []string{"rigid"}
-	q.Settings.SagPct = map[string]float64{"nope": 20}
-	_, err := querytest.CoverageWithEvaluatedSags(q).Resolve()
-	if errs, ok := errors.AsType[document.Errors](err); !ok || !hasPath(errs, "settings.sag_pct.nope") {
-		t.Errorf("Resolve error = %v, want one at settings.sag_pct.nope", err)
-	}
-
-	q = query.StartCoverage()
-	q.Filter.Fork = []string{"no-such-fork"}
-	if got := querytest.CoverageWithEvaluatedSags(q).Settings.SagPct; !maps.Equal(got, entrySags(t)) {
-		t.Errorf("sags with a rejected filter = %v, want the entry's %v", got, entrySags(t))
 	}
 }
 

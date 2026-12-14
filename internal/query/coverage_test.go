@@ -36,7 +36,7 @@ func resolveCoverageQuery(t *testing.T, raw string) (query.ResolvedCoverage, err
 	if err := document.Decode(tree, &q); err != nil {
 		return query.ResolvedCoverage{}, err
 	}
-	return querytest.CoverageWithEvaluatedSags(q).Resolve()
+	return q.Resolve()
 }
 
 func mustParseCoverage(t *testing.T, raw string) query.ResolvedCoverage {
@@ -62,10 +62,9 @@ func idmatchTargets(q *query.Coverage) {
 	q.Target = querytest.IdmatchTargets()
 }
 
-// coverageError resolves q, with the entry sags of forks it does not evaluate
-// dropped as querytest does, and returns its error.
+// coverageError resolves q and returns its error.
 func coverageError(q query.Coverage) error {
-	_, err := querytest.CoverageWithEvaluatedSags(q).Resolve()
+	_, err := q.Resolve()
 	return err
 }
 
@@ -141,7 +140,7 @@ func TestParseCoverageScenarios(t *testing.T) {
 		}
 		// A blank scenarios value means unset, which only the dotted form can say.
 		t.Run(target.name+"&scenarios=", func(t *testing.T) {
-			values := document.Flatten(querytest.CoverageWithEvaluatedSags(target.base))
+			values := document.Flatten(target.base)
 			values.Set("scenarios", "")
 			tree, err := document.Unflatten(values)
 			if err != nil {
@@ -680,21 +679,25 @@ func TestResolveCoverageSettings(t *testing.T) {
 		{sag + "sid_d1_100=-1", func(q *query.Coverage) { q.Settings.SagPct["sid_d1_100"] = -1 }, sag + "sid_d1_100", "[0, 100]"},
 		{sag + "sid_d1_100=101", func(q *query.Coverage) { q.Settings.SagPct["sid_d1_100"] = 101 }, sag + "sid_d1_100", "[0, 100]"},
 		{sag + rigid + "=20", func(q *query.Coverage) { q.Settings.SagPct[rigid] = 20 }, sag + rigid, "names rigid fork"},
-		{sag + "nope=20", func(q *query.Coverage) { q.Settings.SagPct["nope"] = 20 }, sag + "nope", "does not evaluate"},
+		{sag + "nope=20", func(q *query.Coverage) { q.Settings.SagPct["nope"] = 20 }, sag + "nope", "names no catalog suspension fork"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			assertFieldError(t, coverageError(coverageWith(test.edit)), test.path, test.want)
 		})
 	}
-	// A fork the filter drops takes no sag. The test sets that sag itself, so
-	// the query resolves without querytest dropping it.
+	// A sag for a suspension fork the filter drops is unused, not an error.
 	t.Run("filter.fork=rigid&"+sag+"pike_120=20", func(t *testing.T) {
 		q := coverageWith(func(q *query.Coverage) {
 			q.Filter.Fork = []string{"rigid"}
 			q.Settings.SagPct = map[string]float64{"pike_120": 20}
 		})
-		_, err := q.Resolve()
-		assertFieldError(t, err, sag+"pike_120", "does not evaluate")
+		resolved, err := q.Resolve()
+		if err != nil {
+			t.Fatalf("a sag for a dropped fork should be unused: %v", err)
+		}
+		if got := resolved.Request.ForkSagPct; len(got) != 0 {
+			t.Errorf("sags = %v, want none for the rigid-only filter", got)
+		}
 	})
 	// The rest are blank or malformed text, which a struct cannot hold.
 	for _, test := range []struct{ raw, path, want string }{

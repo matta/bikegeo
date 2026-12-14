@@ -75,10 +75,9 @@ func withAnchor(q query.Coverage, anchor document.Optional[query.CoverageAnchor]
 	return q
 }
 
-// coverageRaw returns q as the dotted query the CLI takes, without the entry
-// sags of forks q does not evaluate.
+// coverageRaw returns q as the dotted query the CLI takes.
 func coverageRaw(q query.Coverage) string {
-	return document.Flatten(querytest.CoverageWithEvaluatedSags(q)).Encode()
+	return document.Flatten(q).Encode()
 }
 
 // coverageFrames keeps two Fenrir sizes with a rigid fork and a suspension
@@ -864,7 +863,7 @@ func TestRunCoverageReadsFileAndStdin(t *testing.T) {
 	q.Scenarios = document.Some("nominal")
 	q.Order = document.Some("anchor_overlap")
 	q.Limit.Rows = document.Some(3)
-	dotted := document.Flatten(querytest.CoverageWithEvaluatedSags(q))
+	dotted := document.Flatten(q)
 	doc := coverageTOML(dotted)
 
 	run := func(name string, args []string, stdin io.Reader) string {

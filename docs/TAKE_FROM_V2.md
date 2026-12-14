@@ -104,7 +104,6 @@ Findings from the phase 5b and 5c reviews that were left unfixed. Examine them o
 
 ### From phase 5c (test queries as structs)
 
-- **Probe in `CoverageWithEvaluatedSags`:** `querytest.CoverageWithEvaluatedSags` finds which forks a coverage query evaluates by resolving a probe query and reading the dotted paths in its `document.Errors`. A `query.Coverage` method listing the evaluated forks would remove the probe. Candidate for DESIGN.md's Deferred Follow-Ups.
 - **Dropped sags (low):** the same helper drops a sag the test set for a fork the query doesn't evaluate. No current test hits this.
 - **Shared sag map (low):** `query.StartCompare` and `query.StartCoverage` return a shared, cached sag map. The `querytest` helpers clone it before editing, but other callers might not.
 - **`withStart` merge (low):** `withStart` in `internal/web` merges the starting compare query into queries built from structs, which could hide a setting a test leaves out.

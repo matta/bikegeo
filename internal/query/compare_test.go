@@ -379,7 +379,7 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 		{func(q *query.Compare) { q.Settings.GripOval.SemiMajorMm = 0 }, "settings.grip_oval.semi_major_mm", "semi-major"},
 		{func(q *query.Compare) { q.Settings.GripOval.SemiMinorMm = -10 }, "settings.grip_oval.semi_minor_mm", "semi-minor"},
 		{func(q *query.Compare) { q.Settings.SagPct[rigid] = 20 }, "settings.sag_pct." + rigid, "names rigid fork"},
-		{func(q *query.Compare) { q.Settings.SagPct["nope"] = 20 }, "settings.sag_pct.nope", "does not evaluate"},
+		{func(q *query.Compare) { q.Settings.SagPct["nope"] = 20 }, "settings.sag_pct.nope", "names no catalog suspension fork"},
 		{func(q *query.Compare) { q.Settings.SagPct["sid_d1_100"] = -1 }, "settings.sag_pct.sid_d1_100", "[0, 100]"},
 		{func(q *query.Compare) { q.Settings.SagPct["sid_d1_100"] = 101 }, "settings.sag_pct.sid_d1_100", "[0, 100]"},
 	}
