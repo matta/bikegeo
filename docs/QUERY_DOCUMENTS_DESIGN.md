@@ -1,6 +1,6 @@
 # Query Documents Design
 
-**Status:** In Review
+**Status:** Implemented
 **Last Updated:** 2026-12-13
 
 ## Context & Scope
