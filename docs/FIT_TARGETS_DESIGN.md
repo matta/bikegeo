@@ -105,7 +105,7 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
 - **Per-fork sag (done):** `settings.sag_pct.<fork id>` gives each suspension fork's seated sag. A query that evaluates a suspension fork without one fails, naming the fork. The `sid_d1_*` travel lengths are one catalog entry each.
 - **Grip oval (done):** `settings.grip_oval.{semi_minor_mm,semi_major_mm,major_axis_heading_deg}`, threaded through `compare.Request`, `compare.CockpitSetup`, the `bike` query, and the diagram renderer.
 
-**Order of work:** sliced into atomic commits, each passing `make pre-commit`; the architecture → falsification → simplification reviews run once, at phase end:
+**Order of work:** sliced into atomic commits, each passing `make pre-commit`; the architecture review runs once, at phase end:
 
 1. **(DONE) Grip oval setting:** behavior-neutral at the URL values 10 × 20 mm, 60°.
 2. **(DONE) Per-fork sag:** the setting and the fork catalog collapse.
@@ -145,7 +145,7 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
   - **Hand relations:** `CoupledToBRP` vs. `FixedHands` on `RearLimit` and `HeightOutOfRange`.
   - **Negative tests:** one per new field, asserting the offending path: a missing setting, a grip target without `target.hands`, `target.hands` without a grip target, `coupled` without a BRP target, an unknown `target.hands` value, a BRP target at or below BB, and a non-finite saddle-top pitch or handlebar heading.
   - **Result changes:** `frame_decision_test.go` and coverage pins change wherever a rear limit binds. Each change is explained by the constant-height invariant, per [DESIGN.md](DESIGN.md) section 0. Reached builds reproduce today's results within existing tolerances, and v2 is the differential oracle for reachable angle ranges.
-  - **Phase-end reviews:** architecture → falsification → simplification.
+  - **Phase-end review:** architecture.
 - **Security / Privacy / Migration:**
   - **Security and privacy:** none; this is a local tool with no new data.
   - **Old URLs:** URLs that use the rail pitch, or that omit a now-required field, stop working. The strict parser names the offending path, and since nothing persists queries there is nothing to migrate.
