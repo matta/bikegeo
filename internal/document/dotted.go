@@ -88,8 +88,9 @@ func formatScalar(v reflect.Value) string {
 
 // Unflatten reads dotted keys into the tree Decode takes. A key's dotted path
 // nests it in sections, and a repeated key becomes a list. An HTML form
-// submits an empty input as an empty value, so a blank value counts as
-// absent. Values are trimmed of surrounding space. It rejects a key with an
+// submits an empty input as an empty value, so Decode treats a key whose
+// values are all blank as absent when it names a field, and blank values
+// beside others are dropped. Values are trimmed of surrounding space. It rejects a key with an
 // empty path segment and a key that is both a leaf and a section, as Errors.
 func Unflatten(values url.Values) (map[string]any, error) {
 	tree := map[string]any{}
@@ -101,6 +102,10 @@ func Unflatten(values url.Values) (map[string]any, error) {
 			if text := strings.TrimSpace(raw); text != "" {
 				items = append(items, queryText(text))
 			}
+		}
+		if len(items) == 0 && len(values[key]) > 0 {
+			// Keep the key, so Decode still rejects it if it names no field.
+			items = []any{blank}
 		}
 		if len(items) == 0 {
 			continue

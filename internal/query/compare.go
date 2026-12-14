@@ -34,9 +34,9 @@ func (e *InputError) Unwrap() error { return e.Err }
 // Compare is a /compare query: it ranks every size and compatible fork of
 // every catalog frame against one fit target with one seatpost.
 type Compare struct {
-	Build    ComparisonBuild `json:"build"`
-	Target   FitTarget       `json:"target"`
-	Settings Settings        `json:"settings"`
+	Build    ComparisonBuild  `json:"build"`
+	Target   ComparisonTarget `json:"target"`
+	Settings Settings         `json:"settings"`
 	// Limit caps the ranked rows. RowsPerFrame defaults to 1 and Rows to 0,
 	// which keeps every row.
 	Limit Limit `json:"limit"`
@@ -75,7 +75,7 @@ func CompareEntry() Compare {
 	brp, grip := catalog.DefaultBrpTarget(), catalog.DefaultGripTarget()
 	return Compare{
 		Build: ComparisonBuild{Seatpost: catalog.DefaultSeatpostID},
-		Target: FitTarget{
+		Target: ComparisonTarget{
 			BRP:  TargetPoint{XMm: brp.X(), YMm: brp.Y()},
 			Grip: TargetPoint{XMm: grip.X(), YMm: grip.Y()},
 		},

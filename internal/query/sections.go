@@ -23,8 +23,10 @@ type ComparisonBuild struct {
 	Seatpost string `json:"seatpost"`
 }
 
-// FitTarget holds the BRP and HandGrip targets every build is fitted to.
-type FitTarget struct {
+// ComparisonTarget holds the BRP and HandGrip targets every compared build is
+// fitted to. A comparison needs both, so neither may be absent; a query whose
+// targets are optional holds each as a document.Optional[TargetPoint].
+type ComparisonTarget struct {
 	BRP  TargetPoint `json:"brp"`
 	Grip TargetPoint `json:"grip"`
 }
@@ -86,7 +88,7 @@ func (b ComparisonBuild) resolve(errs *document.Errors) catalog.Seatpost {
 }
 
 // points returns the targets as dynamic-state points.
-func (t FitTarget) points() (brp, grip pose.Point) {
+func (t ComparisonTarget) points() (brp, grip pose.Point) {
 	return bounds.UnsafeDynamicPoint(t.BRP.XMm, t.BRP.YMm), bounds.UnsafeDynamicPoint(t.Grip.XMm, t.Grip.YMm)
 }
 

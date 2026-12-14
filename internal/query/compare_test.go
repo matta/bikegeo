@@ -300,7 +300,9 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 		{"target.brp.x_mm=abc", "target.brp.x_mm", "finite number"},
 		{"target.brp.y_mm=NaN", "target.brp.y_mm", "finite number"},
 		{"target.grip.x_mm=Inf", "target.grip.x_mm", "finite number"},
-		{"target.brp=5&target.brp.x_mm=&target.brp.y_mm=", "target.brp", "want a section"},
+		{"target.brp=5", "target.brp.x_mm", "both a value and a section"},
+		{"frame=", "frame", "unknown key"},
+		{"target..x_mm=", "target..x_mm", "empty path segment"},
 		{"settings.sag_pct.sid_d1_100=abc", "settings.sag_pct.sid_d1_100", "finite number"},
 
 		// Missing required fields

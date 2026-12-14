@@ -80,6 +80,10 @@ func (errs Errors) Err() error {
 // a file, it is raw text that any scalar field parses.
 type queryText string
 
+// blank is the value of a dotted key submitted only with blank values: an
+// empty form input. A known field given it is absent.
+const blank queryText = ""
+
 // Decode fills the struct v points to from tree. It rejects unknown keys,
 // keys containing ".", values of the wrong type, several values for a
 // single-valued field, non-finite numbers, and missing required fields. It
@@ -115,6 +119,8 @@ func rawText(raw any) string {
 		return string(raw)
 	case string:
 		return raw
+	case map[string]any:
+		return "" // a section has no text of its own
 	case []any:
 		texts := make([]string, len(raw))
 		for i, item := range raw {
@@ -140,10 +146,14 @@ func decodeStruct(path string, tree map[string]any, dst reflect.Value, errs *Err
 			reject(errs, keyPath, raw, "unknown key")
 			continue
 		}
+		if isBlank(raw) {
+			rejectUnknownKeys(keyPath, raw, dst.Field(index).Type(), errs)
+			continue
+		}
 		decodeValue(keyPath, raw, dst.Field(index), errs)
 	}
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
-		if _, present := tree[name]; present {
+		if raw, present := tree[name]; present && !isBlank(raw) {
 			continue
 		}
 		field := dst.Field(fields[name])
@@ -186,6 +196,10 @@ func decodeValue(path string, raw any, dst reflect.Value, errs *Errors) {
 			keyPath := join(path, key)
 			if strings.Contains(key, ".") {
 				reject(errs, keyPath, table[key], "map key contains \".\"")
+				continue
+			}
+			if isBlank(table[key]) {
+				rejectUnknownKeys(keyPath, table[key], dst.Type().Elem(), errs)
 				continue
 			}
 			elem := reflect.New(dst.Type().Elem()).Elem()
@@ -308,6 +322,57 @@ func decodeText(path, raw string, dst reflect.Value, errs *Errors) {
 		dst.SetFloat(f)
 	case optionalKind, structKind, mapKind, sliceKind, unsupportedKind:
 		panic(fmt.Sprintf("document: unsupported scalar type %v at %s", dst.Type(), path))
+	}
+}
+
+// isBlank reports whether raw holds nothing but blank form inputs: a blank
+// value, or a section whose every value is blank. A known field given it is
+// absent.
+func isBlank(raw any) bool {
+	switch raw := raw.(type) {
+	case queryText:
+		return raw == blank
+	case map[string]any:
+		for _, value := range raw {
+			if !isBlank(value) {
+				return false
+			}
+		}
+		return len(raw) > 0
+	default:
+		return false
+	}
+}
+
+// rejectUnknownKeys reports each key of a blank section raw that names no
+// field of type t, so a blank key is absent only where it names a field.
+func rejectUnknownKeys(path string, raw any, t reflect.Type, errs *Errors) {
+	table, ok := raw.(map[string]any)
+	if !ok {
+		return
+	}
+	if kindOf(t) == optionalKind {
+		t = reflect.Zero(t).Interface().(optional).valueType()
+	}
+	for _, key := range slices.Sorted(maps.Keys(table)) {
+		keyPath := join(path, key)
+		switch kindOf(t) {
+		case structKind:
+			index, known := structFields(t)[key]
+			if strings.Contains(key, ".") || !known {
+				reject(errs, keyPath, table[key], "unknown key")
+				continue
+			}
+			rejectUnknownKeys(keyPath, table[key], t.Field(index).Type, errs)
+		case mapKind:
+			if strings.Contains(key, ".") {
+				reject(errs, keyPath, table[key], "map key contains \".\"")
+				continue
+			}
+			rejectUnknownKeys(keyPath, table[key], t.Elem(), errs)
+		case optionalKind, sliceKind, textKind, boolKind, intKind, uintKind, floatKind, unsupportedKind:
+			reject(errs, keyPath, table[key], "unknown key")
+		}
 	}
 }
 

@@ -185,6 +185,77 @@ func TestBlankValueIsAbsent(t *testing.T) {
 	assertOnlyPaths(t, err, "count")
 }
 
+// A blank key that names no field, or that is malformed, is still rejected.
+func TestBlankUnknownOrMalformedKeyIsRejected(t *testing.T) {
+	for _, tc := range []struct{ key, want string }{
+		{"frame", "unknown key"},
+		{"bogus.key", "unknown key"},
+		{"origin.z_mm", "unknown key"},
+		{"a..b", "empty path segment"},
+	} {
+		values := document.Flatten(complete())
+		values.Set(tc.key, "")
+		_, err := decodeValues(t, values)
+		path := tc.key
+		if tc.key == "bogus.key" {
+			path = "bogus"
+		}
+		assertRejects(t, err, path, "", tc.want)
+		assertOnlyPaths(t, err, path)
+	}
+}
+
+// A blank optional field, scalar or section, decodes as unset.
+func TestBlankOptionalIsUnset(t *testing.T) {
+	values := document.Flatten(complete())
+	values.Set("limit", "")
+	values.Set("settings.window.x_mm", "")
+	values.Set("settings.window.y_mm", " ")
+	values.Set("settings.ratio.sid_d1_100", "")
+	got, err := decodeValues(t, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, set := got.Limit.Get(); set {
+		t.Error("blank limit is set, want unset")
+	}
+	if _, set := got.Settings.Window.Get(); set {
+		t.Error("blank settings.window is set, want unset")
+	}
+	if _, present := got.Settings.Ratio["sid_d1_100"]; present {
+		t.Error("blank settings.ratio.sid_d1_100 is present, want absent")
+	}
+	// A blank section still has its unknown keys rejected.
+	values.Set("settings.window.z_mm", "")
+	_, err = decodeValues(t, values)
+	assertRejects(t, err, "settings.window.z_mm", "", "unknown key")
+	assertOnlyPaths(t, err, "settings.window.z_mm")
+}
+
+// An Optional of a struct round-trips set and unset, and a partly given one
+// names its missing field.
+func TestOptionalStruct(t *testing.T) {
+	for name, window := range map[string]document.Optional[point]{
+		"set":   document.Some(point{XMm: -216.3, YMm: 0}),
+		"unset": {},
+	} {
+		want := complete()
+		want.Settings.Window = window
+		got, err := decodeValues(t, document.Flatten(want))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: round trip = %+v, want %+v", name, got.Settings.Window, want.Settings.Window)
+		}
+	}
+	values := document.Flatten(complete())
+	values.Del("settings.window.y_mm")
+	_, err := decodeValues(t, values)
+	assertRejects(t, err, "settings.window.y_mm", "", "required")
+	assertOnlyPaths(t, err, "settings.window.y_mm")
+}
+
 // assertRejects checks that err rejects path with the raw text and a message
 // containing want.
 func assertRejects(t *testing.T, err error, path, raw, want string) {
