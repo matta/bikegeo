@@ -5,11 +5,11 @@ package web
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/matta/bikegeo/internal/assembly"
@@ -29,33 +29,50 @@ type selectOption struct {
 	Invalid  bool
 }
 
+// compareFormValues are the /compare form's inputs.
 type compareFormValues struct {
+	Post            selectedChoice
 	PostOptions     []selectOption
 	SagInputs       []sagInput
-	BrpX            string
-	BrpY            string
-	GripX           string
-	GripY           string
-	GripOvalMinor   string
-	GripOvalMajor   string
-	GripOvalHeading string
-	TopPerFrame     string
-	Top             string
-	PostInvalid     bool
-	BrpXInvalid     bool
-	BrpYInvalid     bool
-	GripXInvalid    bool
-	GripYInvalid    bool
+	BrpX            formField
+	BrpY            formField
+	GripX           formField
+	GripY           formField
+	GripOvalMinor   formField
+	GripOvalMajor   formField
+	GripOvalHeading formField
+	RowsPerFrame    formField
+	Rows            formField
+	// StartBrp and StartGrip are the starting query's targets, as (x, y).
+	StartBrp  string
+	StartGrip string
+}
 
-	GripOvalMinorInvalid   bool
-	GripOvalMajorInvalid   bool
-	GripOvalHeadingInvalid bool
-	TopPerFrameInvalid     bool
-	TopInvalid             bool
-	ExampleBrpX            string
-	ExampleBrpY            string
-	ExampleGripX           string
-	ExampleGripY           string
+// compareForm describes the form's inputs showing values, the dotted query a
+// page shows, with each field rejected rejects showing its raw text.
+func compareForm(values url.Values, rejected document.Errors) compareFormValues {
+	fields := newFormValues(values, rejected, nil)
+	post := choice(values, "build.seatpost", rejected)
+	if _, ok := catalog.SeatpostByID(post.Value); !post.Rejected && !ok {
+		post = selectedChoice{Rejected: true, Raw: post.Value}
+	}
+	start := query.StartCompare().Target
+	return compareFormValues{
+		Post:            post,
+		PostOptions:     buildPostSelectOptions(post),
+		SagInputs:       compareSagInputs(fields),
+		BrpX:            fields.field("target.brp.x_mm"),
+		BrpY:            fields.field("target.brp.y_mm"),
+		GripX:           fields.field("target.grip.x_mm"),
+		GripY:           fields.field("target.grip.y_mm"),
+		GripOvalMinor:   fields.field("settings.grip_oval.semi_minor_mm"),
+		GripOvalMajor:   fields.field("settings.grip_oval.semi_major_mm"),
+		GripOvalHeading: fields.field("settings.grip_oval.major_axis_heading_deg"),
+		RowsPerFrame:    fields.field("limit.rows_per_frame"),
+		Rows:            fields.field("limit.rows"),
+		StartBrp:        fmt.Sprintf("(%s, %s)", query.FormatFloat(start.BRP.XMm), query.FormatFloat(start.BRP.YMm)),
+		StartGrip:       fmt.Sprintf("(%s, %s)", query.FormatFloat(start.Grip.XMm), query.FormatFloat(start.Grip.YMm)),
+	}
 }
 
 type compareRowView struct {
@@ -392,40 +409,12 @@ func buildCompareView(parsed query.ResolvedCompare, ranking compare.Ranking) (co
 	frameCount := len(parsed.Request.Frames)
 	pageTitle, headerBadge := compareTitle(frameCount)
 
-	var topPerFrameStr, topStr string
-	if rowsPerFrame, set := parsed.Query.Limit.RowsPerFrame.Get(); set {
-		topPerFrameStr = strconv.Itoa(rowsPerFrame)
-	}
-	if rows, set := parsed.Query.Limit.Rows.Get(); set {
-		topStr = strconv.Itoa(rows)
-	}
-
-	defBrp := catalog.DefaultBrpTarget()
-	defGrip := catalog.DefaultGripTarget()
-
 	return compareView{
 		PageTitle:   pageTitle,
 		HeaderBadge: headerBadge,
 		FrameCount:  frameCount,
 		HasResults:  true,
-		Form: compareFormValues{
-			PostOptions:     buildPostSelectOptions(selectedChoice{Value: parsed.Post.ID}),
-			SagInputs:       compareSagInputs(func(id string) string { return formatTrimmedFloat(parsed.Request.ForkSagPct[id]) }, nil),
-			BrpX:            formatFormFloat(parsed.BrpTarget.X()),
-			BrpY:            formatFormFloat(parsed.BrpTarget.Y()),
-			GripX:           formatFormFloat(parsed.GripTarget.X()),
-			GripY:           formatFormFloat(parsed.GripTarget.Y()),
-			GripOvalMinor:   formatFormFloat(parsed.Request.GripOval.SemiMinorMm()),
-			GripOvalMajor:   formatFormFloat(parsed.Request.GripOval.SemiMajorMm()),
-			GripOvalHeading: formatFormFloat(float64(parsed.Request.GripOval.MajorAxisHeadingDeg())),
-
-			TopPerFrame:  topPerFrameStr,
-			Top:          topStr,
-			ExampleBrpX:  formatFormFloat(defBrp.X()),
-			ExampleBrpY:  formatFormFloat(defBrp.Y()),
-			ExampleGripX: formatFormFloat(defGrip.X()),
-			ExampleGripY: formatFormFloat(defGrip.Y()),
-		},
+		Form:        compareForm(document.Flatten(parsed.Query), nil),
 		Summary: compareSummaryView{
 			ShownCount:       len(rows),
 			RowCount:         ranking.RowCount,
@@ -448,30 +437,13 @@ func compareTitle(frameCount int) (pageTitle, headerBadge string) {
 }
 
 // renderCompareError renders the compare form without results. Each field
-// echoes the text submitted for it, or, when its key is absent, the entry
-// query's value, so submitting the form completes the query. A field cause rejects is
-// marked invalid.
+// echoes the text submitted for it, or, when its key is absent, the starting
+// query's value, so submitting the form completes the query. A field cause
+// rejects shows its raw text and is marked invalid.
 func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, cause error) {
-	var invalid map[string]bool
-	if fieldErrs, ok := errors.AsType[document.Errors](cause); ok {
-		invalid = fieldErrs.Paths()
-	}
-	entry := document.Flatten(query.StartCompare())
-	echo := func(path string) string {
-		if q.Has(path) {
-			return strings.TrimSpace(q.Get(path))
-		}
-		return entry.Get(path)
-	}
-
-	postRaw := echo("build.seatpost")
-	_, postOK := catalog.SeatpostByID(postRaw)
-	postChoice := selectedChoice{Value: postRaw}
-	if !postOK || invalid["build.seatpost"] {
-		postChoice = selectedChoice{Rejected: true, Raw: postRaw}
-	}
-	defBrp := catalog.DefaultBrpTarget()
-	defGrip := catalog.DefaultGripTarget()
+	rejected, _ := errors.AsType[document.Errors](cause)
+	values := document.Flatten(query.StartCompare())
+	maps.Copy(values, q)
 
 	view := compareView{
 		CompareURL:   query.CompareEntryURL(),
@@ -481,34 +453,7 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, cau
 		FrameCount:   frameCount,
 		HasResults:   false,
 		ErrorMessage: cause.Error(),
-		Form: compareFormValues{
-			PostOptions:        buildPostSelectOptions(postChoice),
-			SagInputs:          compareSagInputs(func(id string) string { return echo(compareSagPath(id)) }, invalid),
-			BrpX:               echo("target.brp.x_mm"),
-			BrpY:               echo("target.brp.y_mm"),
-			GripX:              echo("target.grip.x_mm"),
-			GripY:              echo("target.grip.y_mm"),
-			GripOvalMinor:      echo("settings.grip_oval.semi_minor_mm"),
-			GripOvalMajor:      echo("settings.grip_oval.semi_major_mm"),
-			GripOvalHeading:    echo("settings.grip_oval.major_axis_heading_deg"),
-			TopPerFrame:        strings.TrimSpace(q.Get("limit.rows_per_frame")),
-			Top:                strings.TrimSpace(q.Get("limit.rows")),
-			PostInvalid:        !postOK || invalid["build.seatpost"],
-			BrpXInvalid:        invalid["target.brp.x_mm"],
-			BrpYInvalid:        invalid["target.brp.y_mm"],
-			GripXInvalid:       invalid["target.grip.x_mm"],
-			GripYInvalid:       invalid["target.grip.y_mm"],
-			TopPerFrameInvalid: invalid["limit.rows_per_frame"],
-
-			GripOvalMinorInvalid:   invalid["settings.grip_oval.semi_minor_mm"],
-			GripOvalMajorInvalid:   invalid["settings.grip_oval.semi_major_mm"],
-			GripOvalHeadingInvalid: invalid["settings.grip_oval.major_axis_heading_deg"],
-			TopInvalid:             invalid["limit.rows"],
-			ExampleBrpX:            formatFormFloat(defBrp.X()),
-			ExampleBrpY:            formatFormFloat(defBrp.Y()),
-			ExampleGripX:           formatFormFloat(defGrip.X()),
-			ExampleGripY:           formatFormFloat(defGrip.Y()),
-		},
+		Form:         compareForm(values, rejected),
 	}
 	renderCompareTemplate(w, http.StatusBadRequest, view)
 }

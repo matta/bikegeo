@@ -708,7 +708,7 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 	wantForm := bikeFormValues{
 		ForkA2c:         formField{Name: "build.fork_a2c_mm", Placeholder: "534"},
 		Cup:             formField{Name: "build.lower_cup_mm", Value: "12", ResetURL: reset("build.lower_cup_mm")},
-		SagInputs:       []sagInput{{ForkID: "fox34_120-534x44", Name: "settings.sag_pct.fox34_120-534x44", Label: "Fox Float 34 120mm, 44 mm rake", Value: "20"}},
+		SagInputs:       []sagInput{{ForkID: "fox34_120-534x44", Label: "Fox Float 34 120mm, 44 mm rake", Name: "settings.sag_pct.fox34_120-534x44", Value: "20"}},
 		Spacers:         formField{Name: "build.spacers_mm", Value: "15"},
 		PostInsert:      formField{Name: "build.post_insert_mm", Value: "160", ResetURL: reset("build.post_insert_mm")},
 		RailOffset:      formField{Name: "build.rail_offset_mm", Value: "8", ResetURL: reset("build.rail_offset_mm")},

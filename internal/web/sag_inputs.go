@@ -11,30 +11,22 @@ import (
 )
 
 type sagInput struct {
-	ForkID  string
-	Name    string // the input's dotted path
-	Label   string
-	Value   string
-	Invalid bool
+	ForkID string
+	Label  string
+	formField
 }
 
 // compareSagPath is the dotted path of a fork's sag in a compare query.
 func compareSagPath(forkID string) string { return "settings.sag_pct." + forkID }
 
-// compareSagInputs makes one compare input per suspension fork, showing
-// value(fork ID). invalid marks the inputs of rejected paths.
-func compareSagInputs(value func(forkID string) string, invalid map[string]bool) []sagInput {
+// compareSagInputs makes one compare input per suspension fork, showing what
+// values gives its sag path.
+func compareSagInputs(values formValues) []sagInput {
 	forks := query.SuspensionForks()
 	inputs := make([]sagInput, 0, len(forks))
 	for _, fork := range forks {
 		id := fork.ID()
-		inputs = append(inputs, sagInput{
-			ForkID:  id,
-			Name:    compareSagPath(id),
-			Label:   sagInputLabel(fork),
-			Value:   value(id),
-			Invalid: invalid[compareSagPath(id)],
-		})
+		inputs = append(inputs, sagInput{ForkID: id, Label: sagInputLabel(fork), formField: values.field(compareSagPath(id))})
 	}
 	return inputs
 }

@@ -126,16 +126,6 @@ func TestPointDisplacements(t *testing.T) {
 	assertNear(t, "dot product", move.Dot(adjustment), -10, 1e-12)
 }
 
-func TestPointRoundedToTenthMm(t *testing.T) {
-	got := testWorldMint.Point(-216.2949, 742.9551).RoundedToTenthMm()
-	if want := testWorldMint.Point(-216.3, 743.0); got != want {
-		t.Errorf("RoundedToTenthMm() = %v, want %v", got, want)
-	}
-	if got := testWorldMint.Point(453.75, -0.04).RoundedToTenthMm(); got.X() != 453.8 || got.Y() != 0 {
-		t.Errorf("RoundedToTenthMm() = %v, want (453.8, 0)", got)
-	}
-}
-
 func TestVectorHeading(t *testing.T) {
 	cases := []struct {
 		name   string

@@ -62,9 +62,10 @@ func TestParseCoverageDefaults(t *testing.T) {
 		t.Fatalf("got %d scenarios, want just nominal", len(request.Scenarios))
 	}
 	target := request.Scenarios[0]
-	if target.BRP == nil || *target.BRP != catalog.DefaultBrpTarget() ||
-		target.HandGrip == nil || *target.HandGrip != catalog.DefaultGripTarget() {
-		t.Errorf("scenario = %+v, want the default Fenrir fit", target)
+	startBrp, startGrip := startCompareTargets()
+	if target.BRP == nil || *target.BRP != startBrp ||
+		target.HandGrip == nil || *target.HandGrip != startGrip {
+		t.Errorf("scenario = %+v, want the starting query's targets", target)
 	}
 	grid, err := compare.NewFitNeighborhood(compare.DefaultNeighborhoodSpec(0.1, 1))
 	if err != nil {
@@ -80,7 +81,7 @@ func TestParseCoverageDefaults(t *testing.T) {
 func TestParseCoverageScenarios(t *testing.T) {
 	session := measurements.Fenrir2026_11_30().FitUncertainty
 	sigma := compare.TargetUncertainty{BrpXMm: session.BrpXMm, BrpYMm: session.BrpYMm, GripXMm: session.GripXMm, GripYMm: session.GripYMm}
-	defaultBrp, defaultGrip := catalog.DefaultBrpTarget(), catalog.DefaultGripTarget()
+	defaultBrp, defaultGrip := startCompareTargets()
 	explicitBrp, explicitGrip := dynPt(-219, 713.1), dynPt(481, 726)
 	for _, target := range []struct {
 		name, raw string

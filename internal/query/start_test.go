@@ -1,6 +1,7 @@
 package query_test
 
 import (
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/document"
+	"github.com/matta/bikegeo/internal/measurements"
+	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
 
@@ -58,6 +61,25 @@ func TestStartingCompareQueryHasEverySag(t *testing.T) {
 	}
 	if len(sags) != len(forks) {
 		t.Errorf("starting compare query has %d sags, want %d", len(sags), len(forks))
+	}
+}
+
+// TestStartingCompareTargetsAreFenrirFit checks that the starting compare
+// query's targets are Matt's BRP and HandGrip as ridden on his Fenrir, from the
+// workshop session, rounded to the 0.1 mm bikegeo displays.
+func TestStartingCompareTargetsAreFenrirFit(t *testing.T) {
+	fit := measurements.Fenrir2026_11_30().Fit
+	brp, grip := startCompareTargets()
+	for _, target := range []struct {
+		name            string
+		start, measured pose.Point
+	}{
+		{"BRP", brp, fit.BRP},
+		{"HandGrip", grip, fit.HandGrip},
+	} {
+		if miss := target.measured.Sub(target.start).Norm(); miss > math.Sqrt2*0.05 {
+			t.Errorf("starting %s target %v is %.3f mm from the measured %v, more than rounding to 0.1 mm", target.name, target.start, miss, target.measured)
+		}
 	}
 }
 

@@ -17,7 +17,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
@@ -163,9 +162,9 @@ func TestRunCoverageJSONFields(t *testing.T) {
 
 func TestRunCoverageTargetBRPHeightAndAngle(t *testing.T) {
 	result := runCoverageJSON(t, "")
-	brp := catalog.DefaultBrpTarget()
-	assertNear(t, "BRP height", result.Target.BRPHeightMm, math.Hypot(brp.X(), brp.Y()), 0.05)
-	assertNear(t, "BRP angle", result.Target.BRPAngleDeg, math.Atan2(brp.Y(), brp.X())*180/math.Pi, 0.05)
+	brp := query.StartCoverage().Target.BRP
+	assertNear(t, "BRP height", result.Target.BRPHeightMm, math.Hypot(brp.XMm, brp.YMm), 0.05)
+	assertNear(t, "BRP angle", result.Target.BRPAngleDeg, math.Atan2(brp.YMm, brp.XMm)*180/math.Pi, 0.05)
 }
 
 func TestRunCoverageBRPLandmarksAreReferences(t *testing.T) {

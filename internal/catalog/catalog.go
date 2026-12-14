@@ -5,7 +5,6 @@ package catalog
 import (
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/partdata"
-	"github.com/matta/bikegeo/internal/pose"
 )
 
 // Check validates the embedded input before a caller uses the catalog.
@@ -40,22 +39,9 @@ func WheelLabel() string { return components().WheelLabel }
 // UpperHeadsetStackMm returns the representative upper bearing and cover stack.
 func UpperHeadsetStackMm() float64 { return components().UpperStackMm }
 
-// DefaultBrpTarget returns Matt's BRP as ridden on his Fenrir, from the
-// Fenrir workshop session (measurements.Fenrir2026_11_30), rounded to the
-// 0.1 mm that bikegeo displays. That is well inside the session's ±1.7 mm
-// (1σ) uncertainty, and keeps form fields and URLs free of long decimal tails.
-func DefaultBrpTarget() pose.Point {
-	return measurements.Fenrir2026_11_30().Fit.BRP.RoundedToTenthMm()
-}
-
-// DefaultGripTarget returns Matt's HandGrip as ridden on his Fenrir, from the
-// same session and rounded the same way as DefaultBrpTarget.
-func DefaultGripTarget() pose.Point {
-	return measurements.Fenrir2026_11_30().Fit.HandGrip.RoundedToTenthMm()
-}
-
 // DefaultFitUncertainty returns the 1σ uncertainty of each coordinate of
-// DefaultBrpTarget and DefaultGripTarget, as the same session records it.
+// Matt's BRP and HandGrip as ridden on his Fenrir, as the workshop session
+// (measurements.Fenrir2026_11_30) records it.
 func DefaultFitUncertainty() measurements.FitUncertainty {
 	return measurements.Fenrir2026_11_30().FitUncertainty
 }

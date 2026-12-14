@@ -224,17 +224,6 @@ func forkInfo(b query.ResolvedBike, id string) (modelName string, isSuspension b
 	return id, false
 }
 
-// formField is one text input of the /bike form, named by its dotted path.
-type formField struct {
-	Name  string
-	Value string // the text entered, or the raw text of a rejected value
-	// Placeholder is the value an unset field resolves to.
-	Placeholder string
-	// ResetURL is the page URL without this field, when the URL has it.
-	ResetURL string
-	Invalid  bool
-}
-
 // bikeFormValues are the /bike form's inputs.
 type bikeFormValues struct {
 	Diagram         string
@@ -260,22 +249,9 @@ type bikeFormValues struct {
 // when a field beside it is rejected, such as one coordinate of a
 // half-entered target. q is the request's own query.
 func bikeForm(q url.Values, page BikePage, resolved query.ResolvedBike, rejected document.Errors, forkOK bool) bikeFormValues {
-	entered := maps.Clone(q)
-	for _, fieldErr := range rejected {
-		delete(entered, fieldErr.Path)
-	}
-	raw := make(map[string]string, len(rejected))
-	for _, fieldErr := range rejected {
-		raw[fieldErr.Path] = fieldErr.Raw
-	}
-	placeholders := document.Flatten(resolved.Completed)
+	values := newFormValues(q, rejected, document.Flatten(resolved.Completed))
 	field := func(path string, resettable bool) formField {
-		f := formField{Name: path, Value: entered.Get(path)}
-		if text, ok := raw[path]; ok {
-			f.Value, f.Invalid = text, true
-		} else if f.Value == "" {
-			f.Placeholder = placeholders.Get(path)
-		}
+		f := values.field(path)
 		if resettable && q.Get(path) != "" {
 			without := maps.Clone(q)
 			delete(without, path)
@@ -287,7 +263,7 @@ func bikeForm(q url.Values, page BikePage, resolved query.ResolvedBike, rejected
 		Diagram:         enteredValues(page, rejected).Get(viewPrefix + "diagram"),
 		ForkA2c:         field("build.fork_a2c_mm", true),
 		Cup:             field("build.lower_cup_mm", true),
-		SagInputs:       bikeSagInputs(resolved, forkOK, entered, raw),
+		SagInputs:       bikeSagInputs(resolved, forkOK, values),
 		Spacers:         field("build.spacers_mm", false),
 		PostInsert:      field("build.post_insert_mm", true),
 		RailOffset:      field("build.rail_offset_mm", true),
@@ -485,7 +461,7 @@ func controlsView(q url.Values, page BikePage, resolved query.ResolvedBike, reje
 // each rejected sag, so a rejected value can be corrected or cleared. A sag
 // for a fork the query does not evaluate is unused and gets no input. forkOK
 // reports whether the fork resolved, so the evaluated forks are known.
-func bikeSagInputs(resolved query.ResolvedBike, forkOK bool, entered url.Values, raw map[string]string) []sagInput {
+func bikeSagInputs(resolved query.ResolvedBike, forkOK bool, values formValues) []sagInput {
 	var inputs []sagInput
 	shown := map[string]bool{}
 	add := func(id, label string) {
@@ -494,18 +470,14 @@ func bikeSagInputs(resolved query.ResolvedBike, forkOK bool, entered url.Values,
 			return
 		}
 		shown[path] = true
-		input := sagInput{ForkID: id, Name: path, Label: label, Value: entered.Get(path)}
-		if text, ok := raw[path]; ok {
-			input.Value, input.Invalid = text, true
-		}
-		inputs = append(inputs, input)
+		inputs = append(inputs, sagInput{ForkID: id, Label: label, formField: values.field(path)})
 	}
 	if forkOK {
 		for _, fork := range resolved.SagForks() {
 			add(fork.ID(), sagInputLabel(fork))
 		}
 	}
-	for _, path := range slices.Sorted(maps.Keys(raw)) {
+	for _, path := range values.rejectedPaths() {
 		if id, ok := strings.CutPrefix(path, "settings.sag_pct."); ok {
 			add(id, id)
 		}

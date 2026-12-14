@@ -248,12 +248,6 @@ func TestDefaultSaddleAndTargets(t *testing.T) {
 	if length := saddle.Part.OverallLengthMm(); length != 275 {
 		t.Errorf("overall saddle length = %v mm, want 275 mm", length)
 	}
-	if got := catalog.DefaultBrpTarget(); got != dynPt(-216.3, 722.4) {
-		t.Errorf("DefaultBrpTarget() = %v", got)
-	}
-	if got := catalog.DefaultGripTarget(); got != dynPt(453.8, 743.0) {
-		t.Errorf("DefaultGripTarget() = %v", got)
-	}
 }
 
 // TestCatalogLookups checks the ID lookups and that a catalog stem mounts.
