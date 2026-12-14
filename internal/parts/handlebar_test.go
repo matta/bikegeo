@@ -119,7 +119,7 @@ func TestHandlebarIsolatedSketchAndMountHandlebar(t *testing.T) {
 	dynStem := clampedStem.Place(frameToDynamic)
 	statStem := clampedStem.Place(frameToStatic)
 
-	clampTurn := parts.BarTurnForWorldHeading(dynStem.BarClampInWorld.HeadingInDst(), 0)
+	clampTurn := parts.BarTurnForWorldHorizontal(dynStem.BarClampInWorld.HeadingInDst())
 	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, clampTurn)
 	if err != nil {
 		t.Fatalf("MountHandlebar: %v", err)

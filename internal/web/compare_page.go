@@ -31,22 +31,21 @@ type selectOption struct {
 
 // compareFormValues are the /compare form's inputs.
 type compareFormValues struct {
-	Post             selectedChoice
-	PostOptions      []selectOption
-	SagInputs        []sagInput
-	BrpX             formField
-	BrpY             formField
-	GripX            formField
-	GripY            formField
-	Hands            selectedChoice
-	HandsModes       []selectOption
-	GripOvalMinor    formField
-	GripOvalMajor    formField
-	GripOvalHeading  formField
-	SaddleTopPitch   formField
-	HandlebarHeading formField
-	RowsPerFrame     formField
-	Rows             formField
+	Post            selectedChoice
+	PostOptions     []selectOption
+	SagInputs       []sagInput
+	BrpX            formField
+	BrpY            formField
+	GripX           formField
+	GripY           formField
+	Hands           selectedChoice
+	HandsModes      []selectOption
+	GripOvalMinor   formField
+	GripOvalMajor   formField
+	GripOvalHeading formField
+	SaddleTopPitch  formField
+	RowsPerFrame    formField
+	Rows            formField
 	// StartBrp and StartGrip are the starting query's targets, as (x, y).
 	StartBrp  string
 	StartGrip string
@@ -63,24 +62,23 @@ func compareForm(values url.Values, rejected document.Errors) compareFormValues 
 	start := query.StartCompare().Target
 	hands := choice(values, "target.hands", rejected)
 	return compareFormValues{
-		Post:             post,
-		PostOptions:      buildPostSelectOptions(post),
-		SagInputs:        compareSagInputs(fields),
-		BrpX:             fields.field("target.brp.x_mm"),
-		BrpY:             fields.field("target.brp.y_mm"),
-		GripX:            fields.field("target.grip.x_mm"),
-		GripY:            fields.field("target.grip.y_mm"),
-		Hands:            hands,
-		HandsModes:       buildHandsModes(hands, false),
-		GripOvalMinor:    fields.field("settings.grip_oval.semi_minor_mm"),
-		GripOvalMajor:    fields.field("settings.grip_oval.semi_major_mm"),
-		GripOvalHeading:  fields.field("settings.grip_oval.major_axis_heading_deg"),
-		SaddleTopPitch:   fields.field("settings.saddle_top_pitch_deg"),
-		HandlebarHeading: fields.field("settings.handlebar_heading_deg"),
-		RowsPerFrame:     fields.field("limit.rows_per_frame"),
-		Rows:             fields.field("limit.rows"),
-		StartBrp:         fmt.Sprintf("(%s, %s)", query.FormatFloat(start.BRP.XMm), query.FormatFloat(start.BRP.YMm)),
-		StartGrip:        fmt.Sprintf("(%s, %s)", query.FormatFloat(start.Grip.XMm), query.FormatFloat(start.Grip.YMm)),
+		Post:            post,
+		PostOptions:     buildPostSelectOptions(post),
+		SagInputs:       compareSagInputs(fields),
+		BrpX:            fields.field("target.brp.x_mm"),
+		BrpY:            fields.field("target.brp.y_mm"),
+		GripX:           fields.field("target.grip.x_mm"),
+		GripY:           fields.field("target.grip.y_mm"),
+		Hands:           hands,
+		HandsModes:      buildHandsModes(hands, false),
+		GripOvalMinor:   fields.field("settings.grip_oval.semi_minor_mm"),
+		GripOvalMajor:   fields.field("settings.grip_oval.semi_major_mm"),
+		GripOvalHeading: fields.field("settings.grip_oval.major_axis_heading_deg"),
+		SaddleTopPitch:  fields.field("settings.saddle_top_pitch_deg"),
+		RowsPerFrame:    fields.field("limit.rows_per_frame"),
+		Rows:            fields.field("limit.rows"),
+		StartBrp:        fmt.Sprintf("(%s, %s)", query.FormatFloat(start.BRP.XMm), query.FormatFloat(start.BRP.YMm)),
+		StartGrip:       fmt.Sprintf("(%s, %s)", query.FormatFloat(start.Grip.XMm), query.FormatFloat(start.Grip.YMm)),
 	}
 }
 

@@ -288,7 +288,7 @@ func placeBike(setup testBikeSetup) (assembly.Placement, error) {
 	if err != nil {
 		return assembly.Placement{}, err
 	}
-	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar, 0)
+	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar)
 	if err != nil {
 		return assembly.Placement{}, err
 	}
@@ -363,7 +363,7 @@ func applyFitting(setup testBikeSetup, brpTarget pose.Point) (testFitting, error
 	if err != nil {
 		return testFitting{}, err
 	}
-	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar, 0)
+	build, err := seated.AttachFront(setup.Stem.SpacersMm, stem, bar)
 	if err != nil {
 		return testFitting{}, err
 	}

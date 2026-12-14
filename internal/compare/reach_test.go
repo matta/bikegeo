@@ -115,7 +115,7 @@ func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 	o := oracle{rear: rear, sheet: sheet}
 	for i, spec := range c.setup.Stems {
 		for _, spacers := range stacks {
-			build, err := seated.AttachFront(spacers, spec.Part, c.setup.Handlebar, 0)
+			build, err := seated.AttachFront(spacers, spec.Part, c.setup.Handlebar)
 			if err != nil {
 				t.Fatal(err)
 			}

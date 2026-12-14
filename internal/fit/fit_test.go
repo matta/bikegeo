@@ -272,7 +272,7 @@ func TestRearSetupCouplingAndInvariants(t *testing.T) {
 		}
 	}
 	stem, _ := parts.NewStem(40, 70, 0)
-	if _, err := fixed.AttachAndEvaluate(10, stem, fx.handlebar, 0, assembly.FixedHands(dynPt(math.Inf(1), 740)), standardOval()); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
+	if _, err := fixed.AttachAndEvaluate(10, stem, fx.handlebar, assembly.FixedHands(dynPt(math.Inf(1), 740)), standardOval()); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
 		t.Errorf("AttachAndEvaluate Inf grip err = %v, want InputFitTargetGrip", err)
 	}
 
@@ -318,7 +318,7 @@ func TestHandRelationsOnRearMisses(t *testing.T) {
 				{"coupled", assembly.CoupledToBRP(tc.brp, grip), grip.Add(placedBRP.Sub(tc.brp))},
 				{"fixed", assembly.FixedHands(grip), grip},
 			} {
-				build, err := rear.AttachAndEvaluate(10, stem, fx.handlebar, 0, hands.relation, standardOval())
+				build, err := rear.AttachAndEvaluate(10, stem, fx.handlebar, hands.relation, standardOval())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -358,7 +358,7 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 
 	// Probe one stem placement so we have an exact reachable grip target, an out-of-range grip target, and a rear-limited case.
 	probeStem, _ := parts.NewStem(40, 70, 0)
-	probeBuild, err := seated.AttachFront(10, probeStem, fx.handlebar, 0)
+	probeBuild, err := seated.AttachFront(10, probeStem, fx.handlebar)
 	if err != nil {
 		t.Fatalf("AttachFront: %v", err)
 	}
@@ -396,7 +396,7 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 			var expected []fit.Build
 			for spacers := 0.0; spacers <= 20+1e-9; spacers += front.SpacerStepMm {
 				for _, opt := range front.Stems {
-					ev, err := rear.AttachAndEvaluate(spacers, opt.Part, front.Handlebar, 0, hands, oval)
+					ev, err := rear.AttachAndEvaluate(spacers, opt.Part, front.Handlebar, hands, oval)
 					if err != nil {
 						t.Fatalf("AttachAndEvaluate: %v", err)
 					}
@@ -450,7 +450,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewStem: %v", err)
 		}
-		b, err := rear.AttachAndEvaluate(spacers, stem, fx.handlebar, 0, assembly.CoupledToBRP(brp, enteredGrip), oval)
+		b, err := rear.AttachAndEvaluate(spacers, stem, fx.handlebar, assembly.CoupledToBRP(brp, enteredGrip), oval)
 		if err != nil {
 			t.Fatalf("AttachAndEvaluate: %v", err)
 		}
@@ -468,7 +468,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 			t.Fatalf("FitRear: %v", err)
 		}
 		st, _ := parts.NewStem(40, length, angle)
-		bObj, _ := rear.Seated().AttachFront(spacers, st, fx.handlebar, 0)
+		bObj, _ := rear.Seated().AttachFront(spacers, st, fx.handlebar)
 		placedGrip := bObj.DynamicHandlebar().HandGrip.Origin()
 		placedBRP := rear.Seated().DynamicSaddle().BRP.Origin()
 		// The coupled grip target is placedBRP + (enteredGrip - brp), so setting enteredGrip = brp + (placedGrip - placedBRP) + offset puts it at placedGrip + offset.
@@ -476,7 +476,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	}
 
 	probeStem, _ := parts.NewStem(40, 70, 0)
-	probeBuild, _ := seated.AttachFront(10, probeStem, fx.handlebar, 0)
+	probeBuild, _ := seated.AttachFront(10, probeStem, fx.handlebar)
 	exactGrip := probeBuild.DynamicHandlebar().HandGrip.Origin()
 
 	reachedExact := evalAt(reachableBRP, 10, 70, 0, exactGrip, -1)
@@ -724,7 +724,7 @@ func TestBuildSealedInvariantsAndBRPMisses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewStem: %v", err)
 	}
-	probe, err := seated.AttachFront(10, stem, fx.handlebar, 0)
+	probe, err := seated.AttachFront(10, stem, fx.handlebar)
 	if err != nil {
 		t.Fatalf("AttachFront: %v", err)
 	}
@@ -735,7 +735,7 @@ func TestBuildSealedInvariantsAndBRPMisses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FitRear reachable: %v", err)
 	}
-	reached, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, 0, assembly.CoupledToBRP(reachableBRP, exactGrip), oval)
+	reached, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, assembly.CoupledToBRP(reachableBRP, exactGrip), oval)
 	if err != nil {
 		t.Fatalf("AttachAndEvaluate reached: %v", err)
 	}
@@ -750,7 +750,7 @@ func TestBuildSealedInvariantsAndBRPMisses(t *testing.T) {
 		t.Errorf("reached.RearLimitedBy() = %v, want nil", lim)
 	}
 
-	outOfRange, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, 0, assembly.CoupledToBRP(reachableBRP, dynPt(exactGrip.X()+120, exactGrip.Y())), oval)
+	outOfRange, err := reachedRear.AttachAndEvaluate(10, stem, fx.handlebar, assembly.CoupledToBRP(reachableBRP, dynPt(exactGrip.X()+120, exactGrip.Y())), oval)
 	if err != nil {
 		t.Fatalf("AttachAndEvaluate hands_out_of_range: %v", err)
 	}
@@ -767,7 +767,7 @@ func TestBuildSealedInvariantsAndBRPMisses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FitRear rear_limit: %v", err)
 	}
-	rearLim, err := limitedRear.AttachAndEvaluate(10, stem, fx.handlebar, 0, assembly.CoupledToBRP(unreachBRP, exactGrip), oval)
+	rearLim, err := limitedRear.AttachAndEvaluate(10, stem, fx.handlebar, assembly.CoupledToBRP(unreachBRP, exactGrip), oval)
 	if err != nil {
 		t.Fatalf("AttachAndEvaluate rear_limit: %v", err)
 	}
@@ -791,7 +791,7 @@ func TestBuildSealedInvariantsAndBRPMisses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FitRear height_out_of_range: %v", err)
 	}
-	tooHigh, err := highRear.AttachAndEvaluate(10, stem, fx.handlebar, 0, assembly.CoupledToBRP(highBRP, exactGrip), oval)
+	tooHigh, err := highRear.AttachAndEvaluate(10, stem, fx.handlebar, assembly.CoupledToBRP(highBRP, exactGrip), oval)
 	if err != nil {
 		t.Fatalf("AttachAndEvaluate height_out_of_range: %v", err)
 	}
@@ -816,7 +816,7 @@ func TestBuildSealedInvariantsAndBRPMisses(t *testing.T) {
 		t.Errorf("mutating RearLimitedBy() mutated Build: got %v, want %v", got, orig)
 	}
 
-	fixed, err := fit.FixedRear(seated).AttachAndEvaluate(10, stem, fx.handlebar, 0, assembly.FixedHands(exactGrip), oval)
+	fixed, err := fit.FixedRear(seated).AttachAndEvaluate(10, stem, fx.handlebar, assembly.FixedHands(exactGrip), oval)
 	if err != nil {
 		t.Fatalf("AttachAndEvaluate fixed: %v", err)
 	}
@@ -886,7 +886,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 		t.Fatalf("Clamp probe: %v", err)
 	}
 	reachableBRP := probeSeated.DynamicSaddle().BRP.Origin()
-	probeBuild, err := probeSeated.AttachFront(10, stem, fx.handlebar, 0)
+	probeBuild, err := probeSeated.AttachFront(10, stem, fx.handlebar)
 	if err != nil {
 		t.Fatalf("AttachFront probe: %v", err)
 	}
@@ -959,7 +959,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	}
 
 	// Fitted rear at the stop -> SubmittedRearLimit with defensive copy of RearLimitedBy.
-	stopBuild, err := limitedRear.Seated().AttachFront(10, stem, fx.handlebar, 0)
+	stopBuild, err := limitedRear.Seated().AttachFront(10, stem, fx.handlebar)
 	if err != nil {
 		t.Fatalf("AttachFront stop: %v", err)
 	}
@@ -995,7 +995,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FitRear height_out_of_range: %v", err)
 	}
-	highBuild, err := highRear.Seated().AttachFront(10, stem, fx.handlebar, 0)
+	highBuild, err := highRear.Seated().AttachFront(10, stem, fx.handlebar)
 	if err != nil {
 		t.Fatalf("AttachFront high: %v", err)
 	}
@@ -1094,7 +1094,7 @@ func TestFitFrontBuildsKeepsStemsWithDifferentClampHeights(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	setup, err := seated.AttachFront(0, short.Part, fx.handlebar, 0)
+	setup, err := seated.AttachFront(0, short.Part, fx.handlebar)
 	if err != nil {
 		t.Fatal(err)
 	}

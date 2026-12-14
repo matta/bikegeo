@@ -18,7 +18,7 @@ Related hidden choices this phase removes:
 - **Hand oval:** `fit.DefaultGripOval()` is called from six production sites.
 - **Fork sag:** sag lives in fork catalog records (`seated_sag_pct`, the duplicate `sid_d1_*_sag15`/`_sag20` entries) and in `parts.ForkTravel.SeatedSagPct()`.
 - **Rail pitch:** `/bike` fits every build at `LevelRailPitchDeg` whatever rail pitch was submitted.
-- **Bar orientation:** the handlebar is mounted at the `settings.handlebar_heading_deg` heading in DynamicWorld (`parts.BarTurnForWorldHeading`).
+- **Bar orientation:** the handlebar is always mounted level (`parts.BarTurnForWorldHorizontal`).
 - **Hand coupling:** whether the hand target moves with a limited saddle is fixed in code (`FitTarget.CoupledHandGrip`).
 
 ## Goals

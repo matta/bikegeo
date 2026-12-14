@@ -76,7 +76,6 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 		return ResolvedCompare{}, err
 	}
 	pitchOK := resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
-	headingOK := resolveHandlebarHeading(c.Settings.HandlebarHeadingDeg, &errs)
 	sags := resolveSagPct(c.Settings.SagPct, SuspensionForks(), &errs)
 	topPerFrame, top := c.Limit.resolve(1, 0, &errs)
 	brp, grip := c.Target.points()
@@ -90,9 +89,6 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 	request.GripOval = oval
 	if pitchOK {
 		request.DynamicRailPitch = railPitchFor(request.Saddle, c.Settings.SaddleTopPitchDeg)
-	}
-	if headingOK {
-		request.HandlebarHeadingDeg = c.Settings.HandlebarHeadingDeg
 	}
 	request.Frames = CatalogFrames()
 	request.Target = target
@@ -187,11 +183,10 @@ func (c ResolvedCompare) BikeForRow(row compare.Row) (Bike, error) {
 		},
 		Target: BikeTarget{BRP: document.Some(c.Query.Target.BRP), Grip: document.Some(c.Query.Target.Grip), Hands: document.Some(c.Query.Target.Hands)},
 		Settings: BikeSettings{
-			SaddleTopPitchDeg:   c.Query.Settings.SaddleTopPitchDeg,
-			HandlebarHeadingDeg: c.Query.Settings.HandlebarHeadingDeg,
-			GripOval:            c.Query.Settings.GripOval,
-			SagPct:              sags,
-			ForkOptions:         ForkOptionsSelected,
+			SaddleTopPitchDeg: c.Query.Settings.SaddleTopPitchDeg,
+			GripOval:          c.Query.Settings.GripOval,
+			SagPct:            sags,
+			ForkOptions:       ForkOptionsSelected,
 		},
 	}
 	return withSettings(q, row.Build.Placement().Settings)

@@ -232,22 +232,21 @@ func forkInfo(b query.ResolvedBike, id string) (modelName string, isSuspension b
 
 // bikeFormValues are the /bike form's inputs.
 type bikeFormValues struct {
-	Diagram          string
-	ForkA2c          formField
-	Cup              formField
-	SagInputs        []sagInput
-	Spacers          formField
-	PostInsert       formField
-	RailOffset       formField
-	SaddleTopPitch   formField
-	HandlebarHeading formField
-	BrpX             formField
-	BrpY             formField
-	GripX            formField
-	GripY            formField
-	GripOvalMinor    formField
-	GripOvalMajor    formField
-	GripOvalHeading  formField
+	Diagram         string
+	ForkA2c         formField
+	Cup             formField
+	SagInputs       []sagInput
+	Spacers         formField
+	PostInsert      formField
+	RailOffset      formField
+	SaddleTopPitch  formField
+	BrpX            formField
+	BrpY            formField
+	GripX           formField
+	GripY           formField
+	GripOvalMinor   formField
+	GripOvalMajor   formField
+	GripOvalHeading formField
 }
 
 // bikeForm describes the inputs of a page's form. A field shows the text the
@@ -267,22 +266,21 @@ func bikeForm(q url.Values, page BikePage, resolved query.ResolvedBike, rejected
 		return f
 	}
 	return bikeFormValues{
-		Diagram:          enteredValues(page, rejected).Get(viewPrefix + "diagram"),
-		ForkA2c:          field("build.fork_a2c_mm", true),
-		Cup:              field("build.lower_cup_mm", true),
-		SagInputs:        bikeSagInputs(resolved, forkOK, values),
-		Spacers:          field("build.spacers_mm", false),
-		PostInsert:       field("build.post_insert_mm", true),
-		RailOffset:       field("build.rail_offset_mm", true),
-		SaddleTopPitch:   field("settings.saddle_top_pitch_deg", false),
-		HandlebarHeading: field("settings.handlebar_heading_deg", false),
-		BrpX:             field("target.brp.x_mm", false),
-		BrpY:             field("target.brp.y_mm", false),
-		GripX:            field("target.grip.x_mm", false),
-		GripY:            field("target.grip.y_mm", false),
-		GripOvalMinor:    field("settings.grip_oval.semi_minor_mm", false),
-		GripOvalMajor:    field("settings.grip_oval.semi_major_mm", false),
-		GripOvalHeading:  field("settings.grip_oval.major_axis_heading_deg", false),
+		Diagram:         enteredValues(page, rejected).Get(viewPrefix + "diagram"),
+		ForkA2c:         field("build.fork_a2c_mm", true),
+		Cup:             field("build.lower_cup_mm", true),
+		SagInputs:       bikeSagInputs(resolved, forkOK, values),
+		Spacers:         field("build.spacers_mm", false),
+		PostInsert:      field("build.post_insert_mm", true),
+		RailOffset:      field("build.rail_offset_mm", true),
+		SaddleTopPitch:  field("settings.saddle_top_pitch_deg", false),
+		BrpX:            field("target.brp.x_mm", false),
+		BrpY:            field("target.brp.y_mm", false),
+		GripX:           field("target.grip.x_mm", false),
+		GripY:           field("target.grip.y_mm", false),
+		GripOvalMinor:   field("settings.grip_oval.semi_minor_mm", false),
+		GripOvalMajor:   field("settings.grip_oval.semi_major_mm", false),
+		GripOvalHeading: field("settings.grip_oval.major_axis_heading_deg", false),
 	}
 }
 

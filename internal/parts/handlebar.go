@@ -82,18 +82,17 @@ func (h Handlebar) LocalSketch() Sketch {
 	}
 }
 
-// BarTurnForWorldHeading returns the physical clamp rotation (CCW relative
+// BarTurnForWorldHorizontal returns the physical clamp rotation (CCW relative
 // to StemLocal's +X extension heading) that orients HandlebarLocal's +X axis
-// at barHeadingDeg (degrees CCW from horizontally forward, so 0 is level) in
-// stemHeadingInWorld's ambient world coordinate system (StaticWorld or
-// DynamicWorld). It panics deterministically if stemHeadingInWorld is not in
-// StaticWorld or DynamicWorld.
-func BarTurnForWorldHeading(stemHeadingInWorld pose.Heading, barHeadingDeg pose.Deg) pose.Deg {
+// horizontally forward (0° heading) in stemHeadingInWorld's ambient world
+// coordinate system (StaticWorld or DynamicWorld). It panics deterministically
+// if stemHeadingInWorld is not in StaticWorld or DynamicWorld.
+func BarTurnForWorldHorizontal(stemHeadingInWorld pose.Heading) pose.Deg {
 	if _, ok := bounds.LoadStateForWorld(stemHeadingInWorld.CoordinateSystem()); !ok {
-		panic(fmt.Sprintf("parts: BarTurnForWorldHeading requires %s or %s heading, got %s",
+		panic(fmt.Sprintf("parts: BarTurnForWorldHorizontal requires %s or %s heading, got %s",
 			bounds.StaticWorld, bounds.DynamicWorld, stemHeadingInWorld.CoordinateSystem()))
 	}
-	return bounds.WorldHeading(stemHeadingInWorld.CoordinateSystem(), barHeadingDeg).Sub(stemHeadingInWorld)
+	return bounds.WorldHeading(stemHeadingInWorld.CoordinateSystem(), 0).Sub(stemHeadingInWorld)
 }
 
 // ClampedHandlebar is a handlebar locked at a physical rotation relative to

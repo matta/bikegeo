@@ -299,10 +299,9 @@ func (s *SeatedFrameset) DynamicSaddle() parts.SaddlePlacement {
 }
 
 // AttachFront mounts spacers, stem, and handlebar onto s's steerer port,
-// locking the physical handlebar clamp rotation so the bar's DynamicWorld
-// heading is barHeadingDeg (degrees CCW from forward, 0 level), and returns an
-// immutable Build.
-func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar parts.Handlebar, barHeadingDeg pose.Deg) (*Build, error) {
+// locking the physical handlebar clamp rotation in DynamicWorld so the bar
+// keeps its riding world orientation, and returns an immutable Build.
+func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar parts.Handlebar) (*Build, error) {
 	s.requireValid()
 	if !bar.Valid() {
 		panic("assembly: invalid Handlebar")
@@ -312,19 +311,18 @@ func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar par
 		return nil, err
 	}
 	stemDyn := clampedStem.Place(s.dynFrameset.FrameToWorld)
-	clampTurn := parts.BarTurnForWorldHeading(stemDyn.BarClampInWorld.HeadingInDst(), barHeadingDeg)
+	clampTurn := parts.BarTurnForWorldHorizontal(stemDyn.BarClampInWorld.HeadingInDst())
 	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, clampTurn)
 	if err != nil {
 		return nil, err
 	}
 	barDyn := clampedBar.Place(stemDyn.BarClampInWorld)
 	return &Build{
-		seated:        s,
-		stem:          clampedStem,
-		handlebar:     clampedBar,
-		dynStem:       stemDyn,
-		dynHandlebar:  barDyn,
-		barHeadingDeg: barHeadingDeg,
+		seated:       s,
+		stem:         clampedStem,
+		handlebar:    clampedBar,
+		dynStem:      stemDyn,
+		dynHandlebar: barDyn,
 	}, nil
 }
 
@@ -336,16 +334,6 @@ type Build struct {
 	handlebar    parts.ClampedHandlebar
 	dynStem      parts.StemPlacement
 	dynHandlebar parts.HandlebarPlacement
-	// barHeadingDeg is the handlebar's DynamicWorld heading the clamp turn was
-	// computed for.
-	barHeadingDeg pose.Deg
-}
-
-// HandlebarHeadingDeg returns the handlebar's heading in DynamicWorld, in
-// degrees CCW from forward (0 is level).
-func (b *Build) HandlebarHeadingDeg() pose.Deg {
-	b.requireValid()
-	return b.barHeadingDeg
 }
 
 func (b *Build) requireValid() {

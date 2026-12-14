@@ -75,7 +75,6 @@ seatpost = "..."
 
   [settings]
   saddle_top_pitch_deg = 0
-  handlebar_heading_deg = 0
 
   [settings.grip_oval]
   semi_minor_mm = 10

@@ -21,8 +21,6 @@ y_mm = 743
 [settings]
 # Level saddle top: the Fenrir survey models a level-nose installation.
 saddle_top_pitch_deg = 0
-# Level handlebar: HandGrip points horizontally forward.
-handlebar_heading_deg = 0
 
 [settings.grip_oval]
 semi_minor_mm = 10

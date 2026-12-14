@@ -311,7 +311,6 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 		return ResolvedCoverage{}, err
 	}
 	pitchOK := resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
-	headingOK := resolveHandlebarHeading(c.Settings.HandlebarHeadingDeg, &errs)
 	scenarios := resolveCoverageScenarios(c.Scenarios, &errs)
 	anchor, anchorOK := resolveCoverageAnchor(c.Anchor, frames, &errs)
 	_, anchored := c.Anchor.Get()
@@ -343,9 +342,6 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 	if pitchOK {
 		hardware.DynamicRailPitch = railPitchFor(hardware.Saddle, c.Settings.SaddleTopPitchDeg)
 	}
-	if headingOK {
-		hardware.HandlebarHeadingDeg = c.Settings.HandlebarHeadingDeg
-	}
 	resolved := ResolvedCoverage{
 		Query:     c,
 		Post:      post,
@@ -363,11 +359,10 @@ func (c Coverage) Resolve() (ResolvedCoverage, error) {
 				Saddle:           hardware.Saddle,
 				DynamicRailPitch: hardware.DynamicRailPitch,
 
-				Stems:               hardware.Stems,
-				SpacerStepMm:        hardware.SpacerStepMm,
-				Handlebar:           hardware.Handlebar,
-				HandlebarHeadingDeg: hardware.HandlebarHeadingDeg,
-				GripOval:            oval,
+				Stems:        hardware.Stems,
+				SpacerStepMm: hardware.SpacerStepMm,
+				Handlebar:    hardware.Handlebar,
+				GripOval:     oval,
 			},
 			Neighborhood:   neighborhood,
 			Scenarios:      targets,
@@ -521,7 +516,7 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 			Grip:  document.Some(c.Query.Target.Grip),
 			Hands: document.Some(HandsCoupled),
 		},
-		Settings: BikeSettings{SaddleTopPitchDeg: c.Query.Settings.SaddleTopPitchDeg, HandlebarHeadingDeg: c.Query.Settings.HandlebarHeadingDeg, GripOval: c.Query.Settings.GripOval, ForkOptions: ForkOptionsSelected},
+		Settings: BikeSettings{SaddleTopPitchDeg: c.Query.Settings.SaddleTopPitchDeg, GripOval: c.Query.Settings.GripOval, ForkOptions: ForkOptionsSelected},
 	}
 
 	build := func(row compare.CoverageRow) CoverageBuild {
