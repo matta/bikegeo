@@ -116,7 +116,7 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
 
 - **Coverage's other angles:** `front_delta_deg`, `rear_delta_deg`, `hands_short` and `miss_deg` follow chart convention along with the landmarks, so every coverage angle reads the same way.
 - **Submitted builds:** a `saddle_off_target` build keeps its Cartesian `brp_miss`, because it is not a fit outcome. Phase 6's unified misses revisit it.
-- **No v2 oracle test (open):** no test compares reachable angle ranges with v2, and every parity test runs through the same intersection routine. Matt decides whether to add one or strike it from the test plan.
+- **No v2 oracle test (struck):** the intersection's own tests check it against hand-derived geometry (3-4-5 triangles, edge and corner tangency, wrapping, inside and outside circles), and the parallelogram it intersects comes from placement already matched to v2, so a v2 comparison would add little.
 - **Pitch parallel to the seat axis:** `/bike` names `settings.saddle_top_pitch_deg`. `compare` and `coverage` return the typed error without a path, because which frames reject a pitch depends on each seat angle.
 - **Literal fit targets:** fixed; `NewFitTarget` is the only way to build a non-empty target.
 
@@ -142,7 +142,7 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
   - **Coverage parity:** coverage's angle range equals the fit's exact/limit boundary for the same build.
   - **Hand relations:** `CoupledToBRP` vs. `FixedHands` on `RearLimit` and `HeightOutOfRange`.
   - **Negative tests:** one per new field, asserting the offending path: a missing setting, a grip target without `target.hands`, `target.hands` without a grip target, `coupled` without a BRP target, an unknown `target.hands` value, a BRP target at or below BB, and a non-finite saddle-top pitch.
-  - **Result changes:** `frame_decision_test.go` and coverage pins change wherever a rear limit binds. Each change is explained by the constant-height invariant, per [DESIGN.md](DESIGN.md) section 0. Reached builds reproduce today's results within existing tolerances, and v2 is the differential oracle for reachable angle ranges.
+  - **Result changes:** `frame_decision_test.go` and coverage pins change wherever a rear limit binds. Each change is explained by the constant-height invariant, per [DESIGN.md](DESIGN.md) section 0. Reached builds reproduce today's results within existing tolerances.
   - **Phase-end review:** architecture.
 - **Security / Privacy / Migration:**
   - **Security and privacy:** none; this is a local tool with no new data.
