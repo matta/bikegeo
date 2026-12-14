@@ -18,6 +18,7 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
@@ -204,9 +205,13 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	const (
 		brpX, brpY   = -216.2, 714.0
 		gripX, gripY = 472.7, 689.1
-		q            = "limit.rows_per_frame=0&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=472.7&target.grip.y_mm=689.1"
 	)
-	code, stdout, stderr := runCLI("compare", q)
+	compareQuery := query.StartCompare()
+	compareQuery.Limit.RowsPerFrame = document.Some(0)
+	compareQuery.Target.BRP = query.TargetPoint{XMm: brpX, YMm: brpY}
+	compareQuery.Target.Grip = query.TargetPoint{XMm: gripX, YMm: gripY}
+	raw := document.Flatten(compareQuery).Encode()
+	code, stdout, stderr := runCLI("compare", raw)
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)
 	}
@@ -230,14 +235,14 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	}
 	// Compare CLI JSON against direct query/compare evaluation rather than a
 	// hardcoded literal tied to the default handlebar's transfer pitch.
-	wantBike, err := querytest.ResolveBike(url.Values{
-		"frame": {"surly-krampus"}, "size": {"XL"}, "build.fork": {"fox34_120-534x44"}, "settings.sag_pct.fox34_120-534x44": {"20"},
-		"build.seatpost":  {"redshift_shockstop_pro"},
-		"target.brp.x_mm": {"-216.2"}, "target.brp.y_mm": {"714.0"}, "target.grip.x_mm": {"472.7"}, "target.grip.y_mm": {"689.1"},
-	})
-	if err != nil {
-		t.Fatalf("ResolveBike: %v", err)
-	}
+	wantBikeQuery := query.StartBike()
+	wantBikeQuery.Frame, wantBikeQuery.Size = "surly-krampus", "XL"
+	wantBikeQuery.Build.Fork = "fox34_120-534x44"
+	wantBikeQuery.Build.Seatpost = "redshift_shockstop_pro"
+	wantBikeQuery.Settings.SagPct = map[string]float64{"fox34_120-534x44": 20}
+	wantBikeQuery.Target.BRP = document.Some(query.TargetPoint{XMm: brpX, YMm: brpY})
+	wantBikeQuery.Target.Grip = document.Some(query.TargetPoint{XMm: gripX, YMm: gripY})
+	wantBike := querytest.MustResolveBike(t, wantBikeQuery)
 	wantEval, err := wantBike.Evaluate(query.RankedBuildLimit)
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
@@ -271,7 +276,7 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 		t.Errorf("Frameset.FrontAxle.Origin.XMm = %v, want > 600", p.Frameset.FrontAxle.Origin.XMm)
 	}
 
-	code2, stdout2, stderr2 := runCLI("compare", "?"+q)
+	code2, stdout2, stderr2 := runCLI("compare", "?"+raw)
 	if code2 != 0 || stderr2 != "" || stdout2 != stdout {
 		t.Errorf("leading ?: exit %d, stderr %q, identical stdout %v; want 0, empty, true", code2, stderr2, stdout2 == stdout)
 	}
@@ -303,15 +308,12 @@ rows_per_frame = 0
 // A TOML file, the same TOML on stdin, and the dotted query all give the same
 // readout.
 func TestRunCompareReadsFileAndStdin(t *testing.T) {
-	entry := querytest.CompareValues(nil)
 	var sags strings.Builder
 	sags.WriteString("\n[settings.sag_pct]\n")
 	dotted := url.Values{}
-	for key, values := range entry {
-		if id, ok := strings.CutPrefix(key, "settings.sag_pct."); ok {
-			fmt.Fprintf(&sags, "%q = %s\n", id, values[0])
-			dotted[key] = values
-		}
+	for id, pct := range query.StartCompare().Settings.SagPct {
+		fmt.Fprintf(&sags, "%q = %s\n", id, query.FormatFloat(pct))
+		dotted["settings.sag_pct."+id] = []string{query.FormatFloat(pct)}
 	}
 	doc := krampusCompareTOML + sags.String()
 	maps.Copy(dotted, url.Values{
@@ -364,32 +366,39 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write fa
 // query, or file is reported. Which values each rule rejects is tested in
 // internal/document, internal/query, and internal/compare.
 func TestRunQueryCommandsReportErrors(t *testing.T) {
-	cases := []struct {
+	type errorCase struct {
 		name    string
 		args    []string
 		wantErr string
-	}{
-		{"unknown subcommand", []string{"nope"}, "Unknown command"},
-		{"bike too many args", []string{"bike", "a=1", "b=2"}, bikeCommand.usageLine()},
-		{"bike bad URL escape", []string{"bike", "frame=%zz"}, "invalid query"},
-		{"bike semicolon query", []string{"bike", "frame=surly-krampus;size=XL"}, "invalid query"},
-		{"bike missing file", []string{"bike", "no-such-query.toml"}, "no-such-query.toml"},
-		{"bike decode rejection", []string{"bike", "fram=surly-krampus"}, "fram: unknown key"},
-		{"bike resolve rejection", []string{"bike", "frame=nope"}, "frame: "},
-		{"bike evaluate rejection", []string{"bike", "build.post_insert_mm=290.5"}, "build.post_insert_mm: "},
-		{"compare too many args", []string{"compare", "a=1", "b=2"}, compareCommand.usageLine()},
-		{"compare bad URL escape", []string{"compare", "frame=%zz"}, "invalid query"},
-		{"compare semicolon query", []string{"compare", "frame=surly-krampus;size=XL"}, "invalid query"},
-		{"compare missing file", []string{"compare", "no-such-query.toml"}, "no-such-query.toml"},
-		{"compare decode rejection", []string{"compare", "bar_option=all"}, "bar_option: unknown key"},
-		{"compare resolve rejection", []string{"compare", "target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed"}, "target.brp.x_mm: required"},
-		{"coverage too many args", []string{"coverage", "a=1", "b=2"}, coverageCommand.usageLine()},
-		{"coverage bad URL escape", []string{"coverage", "build.seatpost=%zz"}, "invalid query"},
-		{"coverage semicolon query", []string{"coverage", "filter.fork=a;limit.rows=1"}, "invalid query"},
-		{"coverage missing file", []string{"coverage", "no-such-query.toml"}, "no-such-query.toml"},
-		{"coverage decode rejection", []string{"coverage", "top=1"}, "top: unknown key"},
-		{"coverage resolve rejection", []string{"coverage", "filter.fork=unknown"}, "filter.fork"},
-		{"coverage evaluate rejection", []string{"coverage", "target.brp.x_mm=-200&target.brp.y_mm=700&target.grip.x_mm=-200&target.grip.y_mm=700"}, "BRP to HandGrip distance"},
+	}
+	cases := []errorCase{{"unknown subcommand", []string{"nope"}, "Unknown command"}}
+	// Which rejection each command reports for a decode, resolve, or evaluate
+	// failure depends on its own query fields.
+	ownRejections := map[string][]errorCase{
+		"bike": {
+			{"bike decode rejection", []string{"bike", "fram=surly-krampus"}, "fram: unknown key"},
+			{"bike resolve rejection", []string{"bike", "frame=nope"}, "frame: "},
+			{"bike evaluate rejection", []string{"bike", "build.post_insert_mm=290.5"}, "build.post_insert_mm: "},
+		},
+		"compare": {
+			{"compare decode rejection", []string{"compare", "bar_option=all"}, "bar_option: unknown key"},
+			{"compare resolve rejection", []string{"compare", "target.brp.x_mm=&target.brp.y_mm=&target.hands=fixed"}, "target.brp.x_mm: required"},
+		},
+		"coverage": {
+			{"coverage decode rejection", []string{"coverage", "top=1"}, "top: unknown key"},
+			{"coverage resolve rejection", []string{"coverage", "filter.fork=unknown"}, "filter.fork"},
+			{"coverage evaluate rejection", []string{"coverage", "target.brp.x_mm=-200&target.brp.y_mm=700&target.grip.x_mm=-200&target.grip.y_mm=700"}, "BRP to HandGrip distance"},
+		},
+	}
+	for _, command := range queryCommands {
+		name := command.name
+		cases = append(cases,
+			errorCase{name + " too many args", []string{name, "a=1", "b=2"}, command.usageLine()},
+			errorCase{name + " bad URL escape", []string{name, "frame=%zz"}, "invalid query"},
+			errorCase{name + " semicolon query", []string{name, "frame=surly-krampus;size=XL"}, "invalid query"},
+			errorCase{name + " missing file", []string{name, "no-such-query.toml"}, "no-such-query.toml"},
+		)
+		cases = append(cases, ownRejections[name]...)
 	}
 	for _, tc := range cases {
 		code, stdout, stderr := runCLI(tc.args...)
@@ -402,11 +411,11 @@ func TestRunQueryCommandsReportErrors(t *testing.T) {
 // TestRunQueryCommandsReportFailedWrite checks that a result that cannot be
 // written exits 1, not 2: the query was fine.
 func TestRunQueryCommandsReportFailedWrite(t *testing.T) {
-	for _, command := range []string{"bike", "compare", "coverage"} {
+	for _, command := range queryCommands {
 		var errOut bytes.Buffer
-		code := runWith(krampusXLFox34, withStartingQueryArgs([]string{command}), nil, failingWriter{}, &errOut)
+		code := runWith(krampusXLFox34, withStartingQueryArgs([]string{command.name}), nil, failingWriter{}, &errOut)
 		if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
-			t.Errorf("%s: exit %d, stderr %q; want 1, containing \"encode JSON\"", command, code, errOut.String())
+			t.Errorf("%s: exit %d, stderr %q; want 1, containing \"encode JSON\"", command.name, code, errOut.String())
 		}
 	}
 }
@@ -587,30 +596,26 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 
 	// Submit a bike's top candidate build: it matches query evaluation and rank 1 stays unchanged.
-	const selection = "frame=surly-krampus&size=XL&build.fork=fox34_120-534x44&settings.sag_pct.fox34_120-534x44=20&build.seatpost=redshift_shockstop_pro&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=472.7&target.grip.y_mm=689.1"
-	selectionQ, err := url.ParseQuery(selection)
-	if err != nil {
-		t.Fatalf("ParseQuery(selection): %v", err)
-	}
-	winQ := querytest.BikeValues(selectionQ)
-	selected, err := querytest.ResolveBike(winQ)
-	if err != nil {
-		t.Fatalf("ResolveBike(selection): %v", err)
-	}
+	selection := query.StartBike()
+	selection.Frame, selection.Size = "surly-krampus", "XL"
+	selection.Build.Fork = "fox34_120-534x44"
+	selection.Build.Seatpost = "redshift_shockstop_pro"
+	selection.Settings.SagPct = map[string]float64{"fox34_120-534x44": 20}
+	selection.Target.BRP = document.Some(query.TargetPoint{XMm: -216.2, YMm: 714.0})
+	selection.Target.Grip = document.Some(query.TargetPoint{XMm: 472.7, YMm: 689.1})
+	selected := querytest.MustResolveBike(t, selection)
 	selectedEval, err := selected.Evaluate(query.RankedBuildLimit)
 	if err != nil {
 		t.Fatalf("Evaluate(selection): %v", err)
 	}
 	best := selectedEval.Builds.Builds[0]
 	st := best.Placement().Settings
-	for key, v := range map[string]float64{
-		"build.post_insert_mm": st.PostInsertMm, "build.rail_offset_mm": st.RailOffsetMm,
-		"build.spacers_mm": st.SpacersMm,
-	} {
-		winQ.Set(key, query.FormatFloat(v))
-	}
-	winQ.Set("build.stem", best.StemID())
-	winning := winQ.Encode()
+	winningQuery := selection
+	winningQuery.Build.PostInsertMm = document.Some(st.PostInsertMm)
+	winningQuery.Build.RailOffsetMm = document.Some(st.RailOffsetMm)
+	winningQuery.Build.SpacersMm = st.SpacersMm
+	winningQuery.Build.Stem = best.StemID()
+	winning := document.Flatten(querytest.BikeWithEntrySags(winningQuery)).Encode()
 	code, stdout, stderr = runCLI("bike", "?"+winning)
 	if code != 0 || stderr != "" {
 		t.Fatalf("winning: exit %d, stderr %q; want 0, empty", code, stderr)
@@ -637,14 +642,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	assertNear(t, "winning submitted BRP Y", r.Placement.Saddle.BRP.Origin.YMm, best.Placement().Saddle.BRP.Origin().Y(), 1e-6)
 	assertNear(t, "winning submitted HandGrip X", r.Placement.Handlebar.HandGrip.Origin.XMm, best.Placement().Handlebar.HandGrip.Origin().X(), 1e-6)
 	assertNear(t, "winning submitted HandGrip Y", r.Placement.Handlebar.HandGrip.Origin.YMm, best.Placement().Handlebar.HandGrip.Origin().Y(), 1e-6)
-	wantQ, err := url.ParseQuery(winning)
-	if err != nil {
-		t.Fatalf("ParseQuery(winning): %v", err)
-	}
-	wantBike, err := querytest.ResolveBike(wantQ)
-	if err != nil {
-		t.Fatalf("ResolveBike(winning): %v", err)
-	}
+	wantBike := querytest.MustResolveBike(t, winningQuery)
 	wantEval, err := wantBike.Evaluate(query.RankedBuildLimit)
 	if err != nil {
 		t.Fatalf("Evaluate(winning): %v", err)

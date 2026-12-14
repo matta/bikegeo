@@ -3,14 +3,15 @@ package main
 import (
 	"encoding/json"
 	"maps"
-	"net/url"
 	"reflect"
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
+	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 // uncertaintyFrames offers enough builds that some are on the frontier and
@@ -19,11 +20,18 @@ func uncertaintyFrames() []compare.Frame {
 	return coverageFenrirFrames(coverageRigidFork, coverageSuspension, coverageFenrirSID, coverageLithicFront)
 }
 
-const (
-	uncertaintyQuery = coverageFit + "&scenarios=uncertainty"
-	// uncertaintyAnchor names a rigid build, which fork=suspension excludes.
-	uncertaintyAnchor = coverageAnchorFrame + "&anchor.size=M&anchor.fork=" + coverageRigidFork
-)
+// uncertaintyQuery returns coverageFit covered across the measurement
+// uncertainty.
+func uncertaintyQuery() query.Coverage {
+	q := coverageFit()
+	q.Scenarios = document.Some("uncertainty")
+	return q
+}
+
+// uncertaintyAnchor names a rigid build, which fork=suspension excludes.
+func uncertaintyAnchor() document.Optional[query.CoverageAnchor] {
+	return coverageAnchorOf("M", coverageRigidFork)
+}
 
 func buildKey(b coverageWireBuild) query.CoverageBuildKey {
 	return query.CoverageBuildKey{FrameID: b.FrameID, Size: b.Size, ForkID: b.ForkID}
@@ -45,21 +53,19 @@ func decodeFrontier(t *testing.T, b coverageWireBuild) wireFrontier {
 
 // scenarioFitCounts covers each uncertainty target as the nominal target of its
 // own query, and returns every build's fit counts in scenario order.
-func scenarioFitCounts(t *testing.T, raw string, frames func() []compare.Frame) map[query.CoverageBuildKey][]int {
+func scenarioFitCounts(t *testing.T, q query.Coverage, frames func() []compare.Frame) map[query.CoverageBuildKey][]int {
 	t.Helper()
-	parsed := resolveCoverage(t, raw+"&scenarios=uncertainty")
-	exact := func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
+	uncertain := q
+	uncertain.Scenarios = document.Some("uncertainty")
+	parsed := querytest.MustResolveCoverage(t, uncertain)
 	counts := make(map[query.CoverageBuildKey][]int)
 	for _, target := range parsed.Request.Scenarios {
-		shifted, err := url.ParseQuery(raw)
-		if err != nil {
-			t.Fatal(err)
+		shifted := q
+		shifted.Target = query.NominalTarget{
+			BRP:  query.TargetPoint{XMm: target.BRP.X(), YMm: target.BRP.Y()},
+			Grip: query.TargetPoint{XMm: target.HandGrip.X(), YMm: target.HandGrip.Y()},
 		}
-		shifted.Set("target.brp.x_mm", exact(target.BRP.X()))
-		shifted.Set("target.brp.y_mm", exact(target.BRP.Y()))
-		shifted.Set("target.grip.x_mm", exact(target.HandGrip.X()))
-		shifted.Set("target.grip.y_mm", exact(target.HandGrip.Y()))
-		for _, b := range runCoverageWithFrames(t, shifted.Encode(), frames).Builds {
+		for _, b := range runCoverageWithFrames(t, shifted, frames).Builds {
 			counts[buildKey(b)] = append(counts[buildKey(b)], b.FitCount)
 		}
 	}
@@ -80,8 +86,8 @@ func beats(a, b []int) bool {
 }
 
 func TestRunCoverageUncertaintyMatchesNominalQueries(t *testing.T) {
-	counts := scenarioFitCounts(t, coverageFit, uncertaintyFrames)
-	result := runCoverageWithFrames(t, uncertaintyQuery, uncertaintyFrames)
+	counts := scenarioFitCounts(t, coverageFit(), uncertaintyFrames)
+	result := runCoverageWithFrames(t, uncertaintyQuery(), uncertaintyFrames)
 	if len(result.Builds) != len(counts) {
 		t.Fatalf("got %d builds, want %d", len(result.Builds), len(counts))
 	}
@@ -137,9 +143,12 @@ func TestRunCoverageUncertaintyMatchesNominalQueries(t *testing.T) {
 }
 
 func TestRunCoverageUncertaintyLeavesNominalFigures(t *testing.T) {
-	const raw = coverageAnchorFit + "&" + coverageAnchor + "&landmarks.brp_angle_delta_deg=1"
-	nominal := runCoverageWithFrames(t, raw, uncertaintyFrames)
-	uncertain := runCoverageWithFrames(t, raw+"&scenarios=uncertainty", uncertaintyFrames)
+	nominalQuery := withAnchor(coverageAnchorFit(), coverageSIDAnchor())
+	nominalQuery.Landmarks.BRPAngleDeltaDeg = []pose.Deg{1}
+	uncertainQuery := nominalQuery
+	uncertainQuery.Scenarios = document.Some("uncertainty")
+	nominal := runCoverageWithFrames(t, nominalQuery, uncertaintyFrames)
+	uncertain := runCoverageWithFrames(t, uncertainQuery, uncertaintyFrames)
 	strip := func(b coverageWireBuild) coverageWireBuild {
 		b.CoverageFitRange, b.Frontier = nil, nil
 		return b
@@ -164,7 +173,7 @@ func TestRunCoverageUncertaintyLeavesNominalFigures(t *testing.T) {
 }
 
 func TestRunCoverageUncertaintyOrderAndCaps(t *testing.T) {
-	all := runCoverageWithFrames(t, uncertaintyQuery, uncertaintyFrames)
+	all := runCoverageWithFrames(t, uncertaintyQuery(), uncertaintyFrames)
 	var frontier []string
 	for i, b := range all.Builds {
 		status := decodeFrontier(t, b).Status
@@ -181,23 +190,37 @@ func TestRunCoverageUncertaintyOrderAndCaps(t *testing.T) {
 	if len(frontier) < 2 || len(frontier) == len(all.Builds) {
 		t.Fatalf("fixture has %d frontier builds of %d; need several and some beaten", len(frontier), len(all.Builds))
 	}
-	capped := runCoverageWithFrames(t, uncertaintyQuery+"&limit.rows=1", uncertaintyFrames)
+	cappedQuery := uncertaintyQuery()
+	cappedQuery.Limit.Rows = document.Some(1)
+	capped := runCoverageWithFrames(t, cappedQuery, uncertaintyFrames)
 	if got := buildKeys(capped.Builds); !slices.Equal(got, frontier) {
 		t.Errorf("limit.rows=1 builds = %v, want the frontier %v", got, frontier)
 	}
 
-	const anchored = coverageFit + "&" + uncertaintyAnchor + "&order=anchor_overlap"
-	for _, caps := range []string{"", "&limit.rows=3", "&limit.rows_per_frame=2"} {
-		nominal := runCoverageWithFrames(t, anchored+caps, uncertaintyFrames)
-		uncertain := runCoverageWithFrames(t, anchored+caps+"&scenarios=uncertainty", uncertaintyFrames)
+	anchored := withAnchor(coverageFit(), uncertaintyAnchor())
+	anchored.Order = document.Some("anchor_overlap")
+	for _, caps := range []struct {
+		label string
+		edit  func(q *query.Coverage)
+	}{
+		{"", func(*query.Coverage) {}},
+		{"&limit.rows=3", func(q *query.Coverage) { q.Limit.Rows = document.Some(3) }},
+		{"&limit.rows_per_frame=2", func(q *query.Coverage) { q.Limit.RowsPerFrame = document.Some(2) }},
+	} {
+		nominalQuery := anchored
+		caps.edit(&nominalQuery)
+		uncertainQuery := nominalQuery
+		uncertainQuery.Scenarios = document.Some("uncertainty")
+		nominal := runCoverageWithFrames(t, nominalQuery, uncertaintyFrames)
+		uncertain := runCoverageWithFrames(t, uncertainQuery, uncertaintyFrames)
 		if got, want := buildKeys(uncertain.Builds), buildKeys(nominal.Builds); !slices.Equal(got, want) {
-			t.Errorf("anchor_overlap%s builds = %v, want the nominal order %v", caps, got, want)
+			t.Errorf("anchor_overlap%s builds = %v, want the nominal order %v", caps.label, got, want)
 		}
 	}
 }
 
 func TestRunCoverageUncertaintyAnchor(t *testing.T) {
-	counts := scenarioFitCounts(t, coverageFit, uncertaintyFrames)
+	counts := scenarioFitCounts(t, coverageFit(), uncertaintyFrames)
 	own := counts[query.CoverageBuildKey{FrameID: "otso-fenrir-stainless", Size: "M", ForkID: coverageRigidFork}]
 	if len(own) == 0 {
 		t.Fatal("fixture has no anchor build")
@@ -207,7 +230,11 @@ func TestRunCoverageUncertaintyAnchor(t *testing.T) {
 		filter string
 		rows   int // builds in the readout that are the anchor
 	}{{"", 1}, {"&filter.fork=suspension", 0}} {
-		result := runCoverageWithFrames(t, uncertaintyQuery+"&"+uncertaintyAnchor+test.filter, uncertaintyFrames)
+		q := withAnchor(uncertaintyQuery(), uncertaintyAnchor())
+		if test.filter != "" {
+			q.Filter.Fork = []string{"suspension"}
+		}
+		result := runCoverageWithFrames(t, q, uncertaintyFrames)
 		anchor := result.Anchor
 		if anchor == nil || anchor.CoverageFitRange == nil || *anchor.CoverageFitRange != want || anchor.Frontier != nil {
 			t.Fatalf("filter %q: anchor = %+v, want range %+v and no frontier", test.filter, anchor, want)
@@ -232,13 +259,18 @@ func TestRunCoverageUncertaintyJSONShape(t *testing.T) {
 	}
 	decode := func(raw string) wire {
 		var w wire
-		if err := json.Unmarshal(coverageJSON(t, raw+"&"+uncertaintyAnchor, uncertaintyFrames), &w); err != nil {
+		if err := json.Unmarshal(coverageJSON(t, raw, uncertaintyFrames), &w); err != nil {
 			t.Fatal(err)
 		}
 		return w
 	}
 	fields := []string{"frontier", "max_fit_count", "min_fit_count"}
-	for _, raw := range []string{coverageFit, coverageFit + "&scenarios=nominal", coverageFit + "&scenarios="} {
+	anchoredNominal := withAnchor(coverageFit(), uncertaintyAnchor())
+	explicitNominal := anchoredNominal
+	explicitNominal.Scenarios = document.Some("nominal")
+	// A blank scenarios value reads as unset, which only the text form can say.
+	blankScenarios := coverageRaw(anchoredNominal) + "&scenarios="
+	for _, raw := range []string{coverageRaw(anchoredNominal), coverageRaw(explicitNominal), blankScenarios} {
 		w := decode(raw)
 		for _, build := range append(w.Builds, w.Anchor) {
 			for _, field := range fields {
@@ -249,7 +281,7 @@ func TestRunCoverageUncertaintyJSONShape(t *testing.T) {
 		}
 	}
 	seen := make(map[string]bool)
-	for _, build := range decode(uncertaintyQuery).Builds {
+	for _, build := range decode(coverageRaw(withAnchor(uncertaintyQuery(), uncertaintyAnchor()))).Builds {
 		for _, field := range fields {
 			if _, ok := build[field]; !ok {
 				t.Fatalf("uncertainty build has no %s", field)

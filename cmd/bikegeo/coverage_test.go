@@ -21,22 +21,65 @@ import (
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
+	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
 const (
-	coverageFit         = "build.seatpost=setback_25&target.brp.x_mm=-219.000123&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"
 	coverageRigidFork   = "lithic_carbon_mountain-495x44"
 	coverageSuspension  = "sid_d1_100"
-	coverageAnchorFit   = "build.seatpost=setback_25&target.brp.x_mm=-218&target.brp.y_mm=730&target.grip.x_mm=435&target.grip.y_mm=750"
-	coverageAnchorFrame = "anchor.frame=otso-fenrir-stainless"
-	coverageAnchorSize  = "anchor.size=L"
-	coverageAnchorFork  = "anchor.fork=" + coverageSuspension
-	coverageAnchor      = coverageAnchorFrame + "&" + coverageAnchorSize + "&" + coverageAnchorFork
+	coverageAnchorFrame = "otso-fenrir-stainless"
 	coverageFenrirSID   = "sid_d1_110"
 	coverageLithicFront = "lithic_carbon_mountain-498x51.5"
 )
+
+// coverageFit returns the coverage query most tests fit: the starting query
+// with the 25 mm setback seatpost and BRP and HandGrip targets that several
+// Fenrir builds reach.
+func coverageFit() query.Coverage {
+	q := query.StartCoverage()
+	q.Build.Seatpost = "setback_25"
+	q.Target = query.NominalTarget{
+		BRP:  query.TargetPoint{XMm: -219.000123, YMm: 713.1},
+		Grip: query.TargetPoint{XMm: 481, YMm: 726},
+	}
+	return q
+}
+
+// coverageAnchorFit returns the coverage query the anchor tests fit, with
+// targets the Fenrir L with the SID reaches.
+func coverageAnchorFit() query.Coverage {
+	q := coverageFit()
+	q.Target = query.NominalTarget{
+		BRP:  query.TargetPoint{XMm: -218, YMm: 730},
+		Grip: query.TargetPoint{XMm: 435, YMm: 750},
+	}
+	return q
+}
+
+// coverageAnchorOf returns the anchor naming the Fenrir build of the given
+// size and fork.
+func coverageAnchorOf(size, forkID string) document.Optional[query.CoverageAnchor] {
+	return document.Some(query.CoverageAnchor{Frame: coverageAnchorFrame, Size: size, Fork: forkID})
+}
+
+// coverageSIDAnchor is the anchor on the Fenrir L with the SID.
+func coverageSIDAnchor() document.Optional[query.CoverageAnchor] {
+	return coverageAnchorOf("L", coverageSuspension)
+}
+
+// withAnchor returns q with its anchor set.
+func withAnchor(q query.Coverage, anchor document.Optional[query.CoverageAnchor]) query.Coverage {
+	q.Anchor = anchor
+	return q
+}
+
+// coverageRaw returns q as the dotted query the CLI takes, without the entry
+// sags of forks q does not evaluate.
+func coverageRaw(q query.Coverage) string {
+	return document.Flatten(querytest.CoverageWithEvaluatedSags(q)).Encode()
+}
 
 // coverageFrames keeps two Fenrir sizes with a rigid fork and a suspension
 // fork.
@@ -59,25 +102,10 @@ func coverageFenrirFrames(forkIDs ...string) []compare.Frame {
 	panic("catalog has no otso-fenrir-stainless")
 }
 
-// resolveCoverage resolves the coverage entry query with each dotted key in raw
-// replacing the entry's values.
-func resolveCoverage(t *testing.T, raw string) query.ResolvedCoverage {
-	t.Helper()
-	overrides, err := url.ParseQuery(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := querytest.ResolveCoverage(overrides)
-	if err != nil {
-		t.Fatalf("coverage %q: %v", raw, err)
-	}
-	return parsed
-}
-
 func coverageJSON(t *testing.T, raw string, frames func() []compare.Frame) []byte {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if code := runWith(frames, withStartingQueryArgs([]string{"coverage", "?" + raw}), nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+	if code := runWith(frames, []string{"coverage", raw}, nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("coverage %q: exit %d, stderr %q", raw, code, stderr.String())
 	}
 	if !strings.HasPrefix(stdout.String(), "{\n  \"") {
@@ -104,15 +132,15 @@ type coverageWireResult struct {
 	} `json:"target"`
 }
 
-func runCoverageJSON(t *testing.T, raw string) coverageWireResult {
+func runCoverageJSON(t *testing.T, q query.Coverage) coverageWireResult {
 	t.Helper()
-	return runCoverageWithFrames(t, raw, coverageFrames)
+	return runCoverageWithFrames(t, q, coverageFrames)
 }
 
-func runCoverageWithFrames(t *testing.T, raw string, frames func() []compare.Frame) coverageWireResult {
+func runCoverageWithFrames(t *testing.T, q query.Coverage, frames func() []compare.Frame) coverageWireResult {
 	t.Helper()
 	var result coverageWireResult
-	if err := json.Unmarshal(coverageJSON(t, raw, frames), &result); err != nil {
+	if err := json.Unmarshal(coverageJSON(t, coverageRaw(q), frames), &result); err != nil {
 		t.Fatalf("decode coverage JSON: %v", err)
 	}
 	return result
@@ -120,11 +148,12 @@ func runCoverageWithFrames(t *testing.T, raw string, frames func() []compare.Fra
 
 func TestRunCoverageJSONFields(t *testing.T) {
 	for _, test := range []struct {
-		name, raw string
-		anchored  bool
+		name     string
+		query    query.Coverage
+		anchored bool
 	}{
-		{name: "unanchored", raw: coverageFit},
-		{name: "anchored", raw: coverageAnchorFit + "&" + coverageAnchor, anchored: true},
+		{name: "unanchored", query: coverageFit()},
+		{name: "anchored", query: withAnchor(coverageAnchorFit(), coverageSIDAnchor()), anchored: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var wire struct {
@@ -134,7 +163,7 @@ func TestRunCoverageJSONFields(t *testing.T) {
 					Field string `json:"field"`
 				} `json:"assumed_inputs"`
 			}
-			if err := json.Unmarshal(coverageJSON(t, test.raw, coverageFrames), &wire); err != nil {
+			if err := json.Unmarshal(coverageJSON(t, coverageRaw(test.query), coverageFrames), &wire); err != nil {
 				t.Fatal(err)
 			}
 			if len(wire.AssumedInputs) == 0 || wire.AssumedInputs[0].Field != "clamp_height_mm" {
@@ -161,7 +190,7 @@ func TestRunCoverageJSONFields(t *testing.T) {
 }
 
 func TestRunCoverageTargetBRPHeightAndAngle(t *testing.T) {
-	result := runCoverageJSON(t, "")
+	result := runCoverageJSON(t, query.StartCoverage())
 	brp := query.StartCoverage().Target.BRP
 	assertNear(t, "BRP height", result.Target.BRPHeightMm, math.Hypot(brp.XMm, brp.YMm), 0.05)
 	// The chart convention reads the angle like a seat tube angle: up from
@@ -172,9 +201,12 @@ func TestRunCoverageTargetBRPHeightAndAngle(t *testing.T) {
 func TestRunCoverageBRPLandmarksAreReferences(t *testing.T) {
 	for _, order := range []string{"coverage", "anchor_overlap"} {
 		t.Run(order, func(t *testing.T) {
-			raw := coverageAnchorFit + "&" + coverageAnchor + "&order=" + order
-			plain := runCoverageJSON(t, raw)
-			marked := runCoverageJSON(t, raw+"&landmarks.brp_angle_delta_deg=0.7&landmarks.brp_angle_delta_deg=-2&landmarks.brp_angle_delta_deg=0")
+			plainQuery := withAnchor(coverageAnchorFit(), coverageSIDAnchor())
+			plainQuery.Order = document.Some(order)
+			markedQuery := plainQuery
+			markedQuery.Landmarks.BRPAngleDeltaDeg = []pose.Deg{0.7, -2, 0}
+			plain := runCoverageJSON(t, plainQuery)
+			marked := runCoverageJSON(t, markedQuery)
 			if plain.Anchor == nil || marked.Anchor == nil {
 				t.Fatal("fixture needs an anchor")
 			}
@@ -232,7 +264,7 @@ func assertCoverageBuildFields(t *testing.T, fields map[string]json.RawMessage, 
 }
 
 func TestRunCoverageAnchorReportsReferenceBuild(t *testing.T) {
-	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor)
+	result := runCoverageJSON(t, withAnchor(coverageAnchorFit(), coverageSIDAnchor()))
 	anchor := result.Anchor
 	if anchor == nil || anchor.FrameID != "otso-fenrir-stainless" || anchor.Size != "L" || anchor.ForkID != coverageSuspension {
 		t.Fatalf("anchor = %+v, want the requested Fenrir L with SID", anchor)
@@ -264,8 +296,10 @@ func TestRunCoverageAnchorReportsReferenceBuild(t *testing.T) {
 }
 
 func TestRunCoverageKeepsCoreRowsInOrder(t *testing.T) {
-	const raw = coverageFit + "&limit.rows=2&limit.rows_per_frame=2"
-	parsed := resolveCoverage(t, raw)
+	q := coverageFit()
+	q.Limit.Rows = document.Some(2)
+	q.Limit.RowsPerFrame = document.Some(2)
+	parsed := querytest.MustResolveCoverage(t, q)
 	parsed.Request.Frames = coverageFrames()
 	want, err := compare.CompareCoverage(parsed.Request)
 	if err != nil {
@@ -275,7 +309,7 @@ func TestRunCoverageKeepsCoreRowsInOrder(t *testing.T) {
 	if len(want.Dominated) == 0 || len(rows) >= want.RowCount {
 		t.Fatal("fixture needs both kept and pruned dominated rows")
 	}
-	got := runCoverageJSON(t, raw)
+	got := runCoverageJSON(t, q)
 	if got.FitTotal != parsed.Request.Neighborhood.FitCount() || got.RowCount != want.RowCount || len(got.Builds) != len(rows) {
 		t.Fatalf("got %d sampled fits, %d rows, %d kept builds; want %d, %d, %d",
 			got.FitTotal, got.RowCount, len(got.Builds), parsed.Request.Neighborhood.FitCount(), want.RowCount, len(rows))
@@ -292,7 +326,7 @@ func TestRunCoverageKeepsCoreRowsInOrder(t *testing.T) {
 }
 
 func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
-	result := runCoverageJSON(t, coverageFit)
+	result := runCoverageJSON(t, coverageFit())
 	if len(result.Builds) == 0 {
 		t.Fatal("coverage returned no builds")
 	}
@@ -334,7 +368,7 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 func TestRunCoverageGeometryMatchesBike(t *testing.T) {
 	forkIDs := []string{"fox34_120-534x44", coverageFenrirSID, coverageSuspension, coverageRigidFork, coverageLithicFront}
 	frames := func() []compare.Frame { return coverageFenrirFrames(forkIDs...) }
-	result := runCoverageWithFrames(t, coverageFit+"&"+coverageAnchorFrame+"&"+coverageAnchorSize+"&anchor.fork="+coverageFenrirSID, frames)
+	result := runCoverageWithFrames(t, withAnchor(coverageFit(), coverageAnchorOf("L", coverageFenrirSID)), frames)
 	if result.Anchor == nil {
 		t.Fatal("coverage returned no anchor")
 	}
@@ -392,7 +426,7 @@ func TestRunCoveragePlacedForkDimensions(t *testing.T) {
 	} {
 		t.Run(test.forkID, func(t *testing.T) {
 			frames := func() []compare.Frame { return coverageFenrirFrames(test.forkID) }
-			result := runCoverageWithFrames(t, coverageFit, frames)
+			result := runCoverageWithFrames(t, coverageFit(), frames)
 			if len(result.Builds) == 0 {
 				t.Fatal("coverage returned no builds")
 			}
@@ -405,7 +439,7 @@ func TestRunCoveragePlacedForkDimensions(t *testing.T) {
 }
 
 func TestRunCoverageHandlingDifferencesFromAnchor(t *testing.T) {
-	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor)
+	result := runCoverageJSON(t, withAnchor(coverageAnchorFit(), coverageSIDAnchor()))
 	if result.Anchor == nil {
 		t.Fatal("coverage returned no anchor")
 	}
@@ -434,7 +468,7 @@ func TestRunCoverageHandlingDifferencesFromAnchor(t *testing.T) {
 }
 
 func TestRunCoverageMarksRigidForks(t *testing.T) {
-	result := runCoverageJSON(t, coverageFit)
+	result := runCoverageJSON(t, coverageFit())
 	rigid, suspension := false, false
 	for _, build := range result.Builds {
 		switch build.ForkID {
@@ -470,8 +504,10 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 		}
 		return frames
 	}
+	q := coverageFit()
+	q.Filter.Fork = []string{"rigid"}
 	var stdout, stderr bytes.Buffer
-	if code := runWith(frames, withStartingQueryArgs([]string{"coverage", coverageFit + "&filter.fork=rigid"}), nil, &stdout, &stderr); code != 0 {
+	if code := runWith(frames, []string{"coverage", coverageRaw(q)}, nil, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
 	}
 	var result coverageWireResult
@@ -501,10 +537,20 @@ func buildKeys(builds []coverageWireBuild) []string {
 // TestRunCoverageAnchorNeverChangesSelectedBuilds checks that under the
 // default coverage order an anchor neither selects, caps nor reorders builds.
 func TestRunCoverageAnchorNeverChangesSelectedBuilds(t *testing.T) {
-	for _, extra := range []string{"", "&filter.fork=rigid", "&limit.rows=1", "&limit.rows_per_frame=1"} {
-		t.Run("query="+extra, func(t *testing.T) {
-			unanchored := runCoverageJSON(t, coverageAnchorFit+extra)
-			anchored := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+extra)
+	for _, test := range []struct {
+		extra string
+		edit  func(q *query.Coverage)
+	}{
+		{"", func(*query.Coverage) {}},
+		{"&filter.fork=rigid", func(q *query.Coverage) { q.Filter.Fork = []string{"rigid"} }},
+		{"&limit.rows=1", func(q *query.Coverage) { q.Limit.Rows = document.Some(1) }},
+		{"&limit.rows_per_frame=1", func(q *query.Coverage) { q.Limit.RowsPerFrame = document.Some(1) }},
+	} {
+		t.Run("query="+test.extra, func(t *testing.T) {
+			unanchoredQuery := coverageAnchorFit()
+			test.edit(&unanchoredQuery)
+			unanchored := runCoverageJSON(t, unanchoredQuery)
+			anchored := runCoverageJSON(t, withAnchor(unanchoredQuery, coverageSIDAnchor()))
 			if anchored.RowCount != unanchored.RowCount {
 				t.Errorf("anchored RowCount = %d, unanchored = %d", anchored.RowCount, unanchored.RowCount)
 			}
@@ -516,7 +562,8 @@ func TestRunCoverageAnchorNeverChangesSelectedBuilds(t *testing.T) {
 }
 
 func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
-	unfiltered := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor)
+	anchoredFit := withAnchor(coverageAnchorFit(), coverageSIDAnchor())
+	unfiltered := runCoverageJSON(t, anchoredFit)
 	if unfiltered.Anchor == nil {
 		t.Fatal("unfiltered anchored coverage omitted anchor")
 	}
@@ -527,7 +574,9 @@ func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
 		}
 	}
 
-	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&filter.fork=rigid")
+	rigidOnly := anchoredFit
+	rigidOnly.Filter.Fork = []string{"rigid"}
+	result := runCoverageJSON(t, rigidOnly)
 	if !reflect.DeepEqual(result.Anchor, unfiltered.Anchor) {
 		t.Fatalf("anchor = %+v, want unfiltered anchor %+v", result.Anchor, unfiltered.Anchor)
 	}
@@ -548,7 +597,9 @@ func TestRunCoverageForkFilterExcludesAnchorFromBuilds(t *testing.T) {
 }
 
 func TestRunCoverageForkFilterSelectsAnchor(t *testing.T) {
-	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&filter.fork=100")
+	q := withAnchor(coverageAnchorFit(), coverageSIDAnchor())
+	q.Filter.Fork = []string{"100"}
+	result := runCoverageJSON(t, q)
 	if result.Anchor == nil || result.Anchor.FrameID != "otso-fenrir-stainless" || result.Anchor.Size != "L" || result.Anchor.ForkID != coverageSuspension {
 		t.Fatalf("anchor = %+v, want full SID reference build", result.Anchor)
 	}
@@ -569,8 +620,8 @@ func TestRunCoverageForkFilterSelectsAnchor(t *testing.T) {
 func TestRunCoverageAnchorCapsAreUniform(t *testing.T) {
 	// Anchor on size M with the rigid fork, which does not place first under
 	// coverageFit, so top=1 drops it from builds while keeping it in anchor.
-	const anchor = coverageAnchorFrame + "&anchor.size=M&anchor.fork=" + coverageRigidFork
-	unbounded := runCoverageJSON(t, coverageFit+"&"+anchor)
+	unboundedQuery := withAnchor(coverageFit(), coverageAnchorOf("M", coverageRigidFork))
+	unbounded := runCoverageJSON(t, unboundedQuery)
 	if unbounded.Anchor == nil || unbounded.Anchor.Size != "M" || unbounded.Anchor.ForkID != coverageRigidFork {
 		t.Fatalf("unbounded anchor = %+v, want Fenrir M rigid", unbounded.Anchor)
 	}
@@ -582,7 +633,9 @@ func TestRunCoverageAnchorCapsAreUniform(t *testing.T) {
 		t.Fatalf("fixture puts anchor first (%+v); need an anchor outside limit.rows=1", first)
 	}
 
-	capped := runCoverageJSON(t, coverageFit+"&"+anchor+"&limit.rows=1")
+	cappedQuery := unboundedQuery
+	cappedQuery.Limit.Rows = document.Some(1)
+	capped := runCoverageJSON(t, cappedQuery)
 	if len(capped.Builds) != 1 {
 		t.Fatalf("anchored limit.rows=1 returned %d builds, want 1", len(capped.Builds))
 	}
@@ -596,13 +649,17 @@ func TestRunCoverageAnchorCapsAreUniform(t *testing.T) {
 
 func TestRunCoverageForkFilterCanMatchNoBuilds(t *testing.T) {
 	// The fixture offers the Lithic rigid fork and a SID, no Fox 34 variants.
-	const filter = "&filter.fork=fox34_120-534x51"
-	result := runCoverageJSON(t, coverageFit+filter)
+	forkFilter := []string{"fox34_120-534x51"}
+	unanchored := coverageFit()
+	unanchored.Filter.Fork = forkFilter
+	result := runCoverageJSON(t, unanchored)
 	if result.RowCount != 0 || result.Builds == nil || len(result.Builds) != 0 || result.Anchor != nil {
 		t.Fatalf("result = %+v, want zero rows, an empty builds array and no anchor", result)
 	}
 
-	result = runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+filter)
+	anchored := withAnchor(coverageAnchorFit(), coverageSIDAnchor())
+	anchored.Filter.Fork = forkFilter
+	result = runCoverageJSON(t, anchored)
 	if result.RowCount != 0 || result.Builds == nil || len(result.Builds) != 0 {
 		t.Errorf("result = %+v, want zero rows and an empty builds array", result)
 	}
@@ -613,8 +670,8 @@ func TestRunCoverageForkFilterCanMatchNoBuilds(t *testing.T) {
 
 func TestRunCoverageAnchorMissingFromRequestedFrames(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	raw := coverageFit + "&" + coverageAnchorFrame + "&anchor.size=XL&" + coverageAnchorFork
-	if code := runWith(coverageFrames, withStartingQueryArgs([]string{"coverage", raw}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "names no row") {
+	q := withAnchor(coverageFit(), coverageAnchorOf("XL", coverageSuspension))
+	if code := runWith(coverageFrames, []string{"coverage", coverageRaw(q)}, nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "names no row") {
 		t.Errorf("missing anchor row: exit %d, stdout %q, stderr %q; want exit 1 with an anchor error", code, stdout.String(), stderr.String())
 	}
 }
@@ -628,7 +685,9 @@ func TestRunCoverageInternalFailure(t *testing.T) {
 }
 
 func TestRunCoverageOrdersByAnchorOverlap(t *testing.T) {
-	result := runCoverageJSON(t, coverageAnchorFit+"&"+coverageAnchor+"&order=anchor_overlap")
+	q := withAnchor(coverageAnchorFit(), coverageSIDAnchor())
+	q.Order = document.Some("anchor_overlap")
+	result := runCoverageJSON(t, q)
 	if result.Anchor == nil || len(result.Builds) < 2 {
 		t.Fatalf("got anchor %+v and %d builds, want an anchor and several builds", result.Anchor, len(result.Builds))
 	}
@@ -678,10 +737,16 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 		return out
 	}
 
-	const (
-		reachedQuery  = "build.seatpost=redshift_shockstop_pro&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=472.7&target.grip.y_mm=689.1"
-		farHandsQuery = "build.seatpost=redshift_shockstop_pro&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=650.0&target.grip.y_mm=689.1"
-	)
+	parityQuery := func(gripXMm float64) query.Coverage {
+		q := query.StartCoverage()
+		q.Build.Seatpost = "redshift_shockstop_pro"
+		q.Target = query.NominalTarget{
+			BRP:  query.TargetPoint{XMm: -216.2, YMm: 714.0},
+			Grip: query.TargetPoint{XMm: gripXMm, YMm: 689.1},
+		}
+		return q
+	}
+	reachedQuery, farHandsQuery := parityQuery(472.7), parityQuery(650.0)
 
 	type bikeParityOut struct {
 		Builds *struct {
@@ -707,8 +772,9 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 	}
 
 	seenStatus := make(map[fit.Status]bool)
-	for _, raw := range []string{reachedQuery, farHandsQuery} {
-		parsed := resolveCoverage(t, raw)
+	for _, q := range []query.Coverage{reachedQuery, farHandsQuery} {
+		raw := coverageRaw(q)
+		parsed := querytest.MustResolveCoverage(t, q)
 		parsed.Request.Frames = frames()
 		coreResult, err := compare.CompareCoverage(parsed.Request)
 		if err != nil {
@@ -719,7 +785,7 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 			nominalPassesByKey[row.Key()] = row.Directions.NominalCenterPasses
 		}
 
-		covOut := runCoverageWithFrames(t, raw, frames)
+		covOut := runCoverageWithFrames(t, q, frames)
 		if len(covOut.Builds) == 0 {
 			t.Fatalf("%q: coverage returned no builds", raw)
 		}
@@ -792,9 +858,13 @@ func coverageTOML(values url.Values) string {
 // A TOML file, the same TOML on stdin, and the dotted query all give the same
 // readout.
 func TestRunCoverageReadsFileAndStdin(t *testing.T) {
-	dotted := querytest.CoverageValues(mustValues(t, coverageAnchorFit+"&"+coverageAnchor+
-		"&filter.fork=rigid&filter.fork=100&landmarks.brp_angle_delta_deg=0.7&landmarks.brp_angle_delta_deg=-2"+
-		"&scenarios=nominal&order=anchor_overlap&limit.rows=3"))
+	q := withAnchor(coverageAnchorFit(), coverageSIDAnchor())
+	q.Filter.Fork = []string{"rigid", "100"}
+	q.Landmarks.BRPAngleDeltaDeg = []pose.Deg{0.7, -2}
+	q.Scenarios = document.Some("nominal")
+	q.Order = document.Some("anchor_overlap")
+	q.Limit.Rows = document.Some(3)
+	dotted := document.Flatten(querytest.CoverageWithEvaluatedSags(q))
 	doc := coverageTOML(dotted)
 
 	run := func(name string, args []string, stdin io.Reader) string {
@@ -827,15 +897,6 @@ func TestRunCoverageReadsFileAndStdin(t *testing.T) {
 	if code != 2 || !strings.Contains(errOut.String(), "misplaced") {
 		t.Errorf("stdin misplaced section: exit %d, stderr %q; want 2 naming misplaced", code, errOut.String())
 	}
-}
-
-func mustValues(t *testing.T, raw string) url.Values {
-	t.Helper()
-	values, err := url.ParseQuery(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return values
 }
 
 func mustUnflatten(t *testing.T, values url.Values) map[string]any {
