@@ -94,7 +94,7 @@ Port `v2`'s decoupled `Scene` and `Plot` SVG architecture, its **4-tier geometry
 
 ## 5. Deferred Review Findings
 
-Known gaps after phase 5a and findings from the phase 5b and 5c reviews that were left unfixed. Examine them once every phase is done.
+Known gaps after phase 5a and findings from the phase 5, 5b and 5c reviews that were left unfixed. Examine them once every phase is done.
 
 ### From phase 5a (query documents)
 
@@ -110,6 +110,12 @@ Known gaps after phase 5a and findings from the phase 5b and 5c reviews that wer
 - **Float formatting:** `query.FormatFloat` duplicates the zero handling in `internal/document`'s scalar formatter.
 - **Prose duplicates:** README states the per-fork sag values that `data/start_compare.toml` holds. `docs/FRAME_DECISION.md` cites stale `filter.fork` values such as `sid_d1_110_sag15`.
 - **`make deadcode`:** it fails both with and without `-test`, as it did before phase 5a. The `querytest` helpers are non-test code, so the pass without `-test` lists them. Both passes also list `web.isFiniteFloat` and several `survey` helpers.
+
+### From phase 5 (fit targets)
+
+- **Unnamed pitch error in `compare` and `coverage` (low):** a saddle-top pitch parallel to a frame's seat axis returns the typed `InputSaddleRailPitch` error with no field path. `/bike` names `settings.saddle_top_pitch_deg`. Which frames reject a pitch depends on each seat angle, so it is unsettled whether these commands should name that path or report the frame.
+- **Repeated cockpit fields (nit):** stems, spacer step and handlebar repeat in `compare.Request`, `compare.CockpitSetup` and `fit.FrontOptions`. Embedding `FrontOptions` would remove the copies.
+- **Two angle conventions (for phase 6):** `compare` reports coverage angle deltas counter-clockwise and `internal/query` negates them into chart convention, while `assembly`'s rear fit already reports its miss in chart convention. Settle it with phase 6's unified miss signs.
 
 ### From phase 5b (rejection tests)
 
