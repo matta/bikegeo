@@ -113,4 +113,4 @@ The `/compare` page's labels count the catalog on their own (Q124). Don't edit D
 - `go test ./internal/catalog` passes, including `TestEveryChartIsConsistent` and `TestFrameStructure`.
 - `make pre-commit` passes.
 - The record's Catalog values section matches the TOML entry, value for value and label for label.
-- In the `bikegeo` preview, `/bike?frame=<id>` and `/bike?frame=<id>&fork=basis` render, and the Chart Basis Fork readout's wheelbase is close to the published one. The new frame appears on `/compare`.
+- In the `bikegeo` preview, `/bike?frame=<id>` and `/bike?frame=<id>&fork=basis` (each with the required setting keys the site's "Bike Inspector" link carries) render, and the Chart Basis Fork readout's wheelbase is close to the published one. The new frame appears on `/compare`.

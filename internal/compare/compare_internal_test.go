@@ -49,7 +49,7 @@ func testFittedBuilds(t *testing.T) (better, shared fit.Build, distinct []fit.Bu
 	if err != nil {
 		t.Fatal(err)
 	}
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	stem70, err := parts.NewStem(40, 70, 0)
 	if err != nil {
 		t.Fatal(err)

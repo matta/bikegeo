@@ -26,6 +26,8 @@ import (
 const (
 	defaultPost      = "redshift_shockstop_pro"
 	defaultScenarios = "uncertainty"
+	// gripOvalQuery is the grip oval setting every coverage query here submits.
+	gripOvalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
 )
 
 func main() {
@@ -54,6 +56,7 @@ func narrow(args []string, out, errOut *cliout.Writer) error {
 	// headings: 450 (-0.75°), 455 (-0.38°), 460 (0°), 465 (+0.37°), 470 (+0.74°).
 	mainQuery := "post=" + url.QueryEscape(*post) +
 		"&scenarios=" + url.QueryEscape(*scenarios) +
+		"&" + gripOvalQuery +
 		"&anchor_frame=otso-fenrir-stainless-rear&anchor_size=L&anchor_fork=sid_d1_110_sag15" +
 		"&mark_brp_angle_delta=-0.75&mark_brp_angle_delta=-0.38&mark_brp_angle_delta=0" +
 		"&mark_brp_angle_delta=0.37&mark_brp_angle_delta=0.74"
@@ -88,7 +91,7 @@ func narrow(args []string, out, errOut *cliout.Writer) error {
 			"&anchor_frame=" + url.QueryEscape(anchor.frame) +
 			"&anchor_size=" + url.QueryEscape(anchor.size) +
 			"&anchor_fork=" + url.QueryEscape(anchor.fork) +
-			"&order=anchor_overlap"
+			"&order=anchor_overlap&" + gripOvalQuery
 		overlapParsed, overlapResult, err := runCoverage(overlapQuery)
 		if err != nil {
 			return err

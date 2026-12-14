@@ -6,6 +6,7 @@ package query
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -92,6 +93,7 @@ type Bike struct {
 	View             string // ViewBike, ViewSeat, or ViewStem
 	BrpTarget        *pose.Point
 	GripTarget       *pose.Point
+	GripOval         fit.GripOval // setting: the HandGrip acceptance region
 	AllForkOptions   bool
 	Params           BikeParams
 	stem             fit.StemOption
@@ -132,7 +134,7 @@ type BikeResult struct {
 }
 
 // knownBikeKeys are every query key /bike accepts; all are single-valued.
-var knownBikeKeys = []string{
+var knownBikeKeys = slices.Concat([]string{
 	"frame", "size",
 	"fork", "fork_a2c", "cup", "sag",
 	"spacers", "stem", "stem_length", "stem_angle",
@@ -142,7 +144,7 @@ var knownBikeKeys = []string{
 	"fork_options",
 	"view",
 	"prev_frame", "prev_size", "prev_fork", "prev_post",
-}
+}, gripOvalKeys)
 
 // FormatFloat formats v losslessly for URLs, normalizing -0 to "0".
 func FormatFloat(v float64) string {
@@ -152,9 +154,10 @@ func FormatFloat(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-// DefaultBike returns the default /bike build.
+// DefaultBike returns the default /bike build, with the settings web entry
+// links submit.
 func DefaultBike() Bike {
-	b, err := ParseBike(nil)
+	b, err := ParseBike(EntryValues())
 	if err != nil {
 		panic(fmt.Sprintf("default bike is invalid: %v", err))
 	}
@@ -184,7 +187,8 @@ func parseFloatOrDefault(q url.Values, key string, def float64, label string) (f
 }
 
 // ParseBike parses a /bike query into a catalog-resolved Bike, applying the
-// catalog defaults and manual-switch rules. Every rejection is an *InputError
+// catalog defaults and manual-switch rules; settings such as the grip oval are
+// required and have no default. Every rejection is an *InputError
 // naming its query key.
 func ParseBike(q url.Values) (Bike, error) {
 	if err := catalog.Check(); err != nil {
@@ -260,6 +264,10 @@ func ParseBike(q url.Values) (Bike, error) {
 	if err != nil {
 		return Bike{}, err
 	}
+	oval, err := parseGripOval(q)
+	if err != nil {
+		return Bike{}, err
+	}
 
 	b.Bar = bar
 	b.Post = post
@@ -267,6 +275,7 @@ func ParseBike(q url.Values) (Bike, error) {
 	b.BrpTarget = brp
 	b.defaultBRP = hasDefaultBRP(q)
 	b.GripTarget = grip
+	b.GripOval = oval
 	b.AllForkOptions = allForks
 	b.defaultRailPitch = strings.TrimSpace(q.Get("rail_pitch")) == ""
 	b.Params = BikeParams{
@@ -686,6 +695,7 @@ func (b Bike) queryValues() url.Values {
 	} else {
 		v.Set("grip", "off")
 	}
+	SetGripOval(v, b.GripOval)
 	if b.AllForkOptions {
 		v.Set("fork_options", ForkOptionsAll)
 	}
@@ -734,7 +744,7 @@ func (b Bike) Evaluate(limit int) (BikeResult, error) {
 	}
 	target := b.FitTarget()
 	saddle := build.Saddle()
-	oval := fit.DefaultGripOval()
+	oval := b.GripOval
 	rearDoF, err := assembly.OpenRearCockpit(build.SeatedFrameset().Frameset(), b.Post.Part, saddle, saddle.LevelRailPitchDeg())
 	if err != nil {
 		return BikeResult{}, err

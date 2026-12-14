@@ -3,6 +3,7 @@ package query
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net/url"
 	"strings"
@@ -17,7 +18,7 @@ import (
 func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	// Reached saddle fit exposes target and placement, and reports false for
 	// BRPMiss and LimitedBy.
-	qReached, err := ParseBike(url.Values{
+	qReached, err := ParseBike(withEntry(url.Values{
 		"frame": {"surly-krampus"},
 		"size":  {"L"},
 		"fork":  {"fox34_120-534x44"},
@@ -25,7 +26,7 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 		"brp_x": {"-216.2"},
 		"brp_y": {"714.0"},
 		"grip":  {"off"},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike reached: %v", err)
 	}
@@ -47,7 +48,7 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	}
 
 	// Rear-limit saddle fit exposes BRPMiss and returns a defensive copy from LimitedBy.
-	qLimited, err := ParseBike(url.Values{
+	qLimited, err := ParseBike(withEntry(url.Values{
 		"frame": {"otso-fenrir-stainless"},
 		"size":  {"L"},
 		"fork":  {"sid_d1_110_sag15"},
@@ -55,7 +56,7 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 		"brp_x": {"-260"},
 		"brp_y": {"714"},
 		"grip":  {"off"},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike rear_limit: %v", err)
 	}
@@ -111,7 +112,7 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 }
 
 func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
-	q, err := ParseBike(url.Values{
+	q, err := ParseBike(withEntry(url.Values{
 		"frame":  {"surly-krampus"},
 		"size":   {"L"},
 		"fork":   {"fox34_120-534x44"},
@@ -120,7 +121,7 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 		"brp_y":  {"714.0"},
 		"grip_x": {"472.7"},
 		"grip_y": {"689.1"},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike: %v", err)
 	}
@@ -132,7 +133,7 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 		t.Fatal("expected non-empty SaddleFit and Builds")
 	}
 
-	qNoBrp, err := ParseBike(url.Values{
+	qNoBrp, err := ParseBike(withEntry(url.Values{
 		"frame":  {"surly-krampus"},
 		"size":   {"L"},
 		"fork":   {"fox34_120-534x44"},
@@ -140,7 +141,7 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 		"brp":    {"off"},
 		"grip_x": {"472.7"},
 		"grip_y": {"689.1"},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike brp=off: %v", err)
 	}
@@ -299,14 +300,14 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 	})
 
 	t.Run("placement summary trail_mm", func(t *testing.T) {
-		q, err := ParseBike(url.Values{
+		q, err := ParseBike(withEntry(url.Values{
 			"frame": {"surly-krampus"},
 			"size":  {"L"},
 			"fork":  {"fox34_120-534x44"},
 			"post":  {"setback_15"},
 			"brp":   {"off"},
 			"grip":  {"off"},
-		})
+		}))
 		if err != nil {
 			t.Fatalf("ParseBike: %v", err)
 		}
@@ -325,14 +326,14 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 	})
 
 	t.Run("bike fit exact grip zero", func(t *testing.T) {
-		seed, err := ParseBike(url.Values{
+		seed, err := ParseBike(withEntry(url.Values{
 			"frame": {"surly-krampus"},
 			"size":  {"L"},
 			"fork":  {"fox34_120-534x44"},
 			"post":  {"setback_15"},
 			"brp":   {"off"},
 			"grip":  {"off"},
-		})
+		}))
 		if err != nil {
 			t.Fatalf("ParseBike seed: %v", err)
 		}
@@ -341,7 +342,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 			t.Fatalf("Evaluate seed: %v", err)
 		}
 		grip := seedRes.Placement.Handlebar.HandGrip.Origin()
-		q, err := ParseBike(url.Values{
+		q, err := ParseBike(withEntry(url.Values{
 			"frame":  {"surly-krampus"},
 			"size":   {"L"},
 			"fork":   {"fox34_120-534x44"},
@@ -349,7 +350,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 			"brp":    {"off"},
 			"grip_x": {FormatFloat(grip.X())},
 			"grip_y": {FormatFloat(grip.Y())},
-		})
+		}))
 		if err != nil {
 			t.Fatalf("ParseBike exact grip: %v", err)
 		}
@@ -516,7 +517,7 @@ func TestMarshalPoseRejectsNonFinite(t *testing.T) {
 func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 	evalBuild := func(t *testing.T, vals url.Values) BikeBuild {
 		t.Helper()
-		q, err := ParseBike(vals)
+		q, err := ParseBike(withEntry(vals))
 		if err != nil {
 			t.Fatalf("ParseBike: %v", err)
 		}
@@ -662,7 +663,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	// Unfitted midpoint saddle against a rear_limit BRP target reports
 	// saddle_off_target (no counterfactual rear_limited_by), while SaddleFit
 	// reports rear_limit.
-	qUnfitted, err := ParseBike(url.Values{
+	qUnfitted, err := ParseBike(withEntry(url.Values{
 		"frame":  {"otso-fenrir-stainless"},
 		"size":   {"L"},
 		"fork":   {"sid_d1_110_sag15"},
@@ -671,7 +672,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 		"brp_y":  {"714"},
 		"grip_x": {"453.8"},
 		"grip_y": {"743"},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike unfitted: %v", err)
 	}
@@ -691,7 +692,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 
 	// Submitting the fitted rear_limit settings reports rear_limit with rear_limited_by.
 	fitSettings := resUnfitted.SaddleFit.Placement().Settings
-	qFittedLimit, err := ParseBike(url.Values{
+	qFittedLimit, err := ParseBike(withEntry(url.Values{
 		"frame":       {"otso-fenrir-stainless"},
 		"size":        {"L"},
 		"fork":        {"sid_d1_110_sag15"},
@@ -703,7 +704,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 		"brp_y":       {"714"},
 		"grip_x":      {"453.8"},
 		"grip_y":      {"743"},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike fitted rear_limit: %v", err)
 	}
@@ -721,7 +722,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	// A submitted rail_pitch parallel to the seat tube axis (where Assemble
 	// succeeds) must NOT crash Bike.Evaluate when a BRP target is active.
 	seatHeadingDeg := resUnfitted.Placement.Frameset.SeatAxis.HeadingDeg()
-	qParallel, err := ParseBike(url.Values{
+	qParallel, err := ParseBike(withEntry(url.Values{
 		"frame":      {"otso-fenrir-stainless"},
 		"size":       {"L"},
 		"fork":       {"sid_d1_110_sag15"},
@@ -730,7 +731,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 		"brp_x":      {"-216.2"},
 		"brp_y":      {"714.0"},
 		"grip":       {"off"},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike parallel rail_pitch: %v", err)
 	}
@@ -760,14 +761,14 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	// 5e-7 mm further rearward (inside (1e-9, 1e-6] mm). FitRear classifies
 	// that target as rear_limit, so BikeResult.Fit must agree (status rear_limit,
 	// BRPReached() == false) rather than treating <= 1e-6 mm as reached.
-	seed, err := ParseBike(url.Values{
+	seed, err := ParseBike(withEntry(url.Values{
 		"frame": {"otso-fenrir-stainless"},
 		"size":  {"L"},
 		"fork":  {"sid_d1_110_sag15"},
 		"post":  {"redshift_shockstop_pro"},
 		"brp":   {"off"},
 		"grip":  {"off"},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike seed: %v", err)
 	}
@@ -775,7 +776,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RearBounds: %v", err)
 	}
-	atStop, err := ParseBike(url.Values{
+	atStop, err := ParseBike(withEntry(url.Values{
 		"frame":       {"otso-fenrir-stainless"},
 		"size":        {"L"},
 		"fork":        {"sid_d1_110_sag15"},
@@ -784,7 +785,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 		"rail_offset": {FormatFloat(railBounds.Min())},
 		"brp":         {"off"},
 		"grip":        {"off"},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike atStop: %v", err)
 	}
@@ -797,7 +798,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 
 	// Shift target 5e-7 mm rearward past the rail stop (in (1e-9, 1e-6] mm).
 	const tinyExceedMm = 5e-7
-	q, err := ParseBike(url.Values{
+	q, err := ParseBike(withEntry(url.Values{
 		"frame":       {"otso-fenrir-stainless"},
 		"size":        {"L"},
 		"fork":        {"sid_d1_110_sag15"},
@@ -808,7 +809,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 		"brp_y":       {fmt.Sprintf("%.15f", stopBRP.Y())},
 		"grip_x":      {FormatFloat(stopGrip.X())},
 		"grip_y":      {FormatFloat(stopGrip.Y())},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("ParseBike tiny rear_limit: %v", err)
 	}
@@ -837,4 +838,12 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	if !res.Fit.GripReached() {
 		t.Error("Fit.GripReached() = false when HandGrip sits at target, want true")
 	}
+}
+
+// withEntry returns a copy of q with the required settings it omits set to
+// their entry values.
+func withEntry(q url.Values) url.Values {
+	out := EntryValues()
+	maps.Copy(out, q)
+	return out
 }

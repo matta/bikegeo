@@ -357,6 +357,7 @@ func TestParseCoverageUsesCompareHardware(t *testing.T) {
 		Stems:        compareRequest.Stems,
 		SpacerStepMm: compareRequest.SpacerStepMm,
 		Handlebar:    compareRequest.Handlebar,
+		GripOval:     compareRequest.GripOval,
 	}
 	if !reflect.DeepEqual(coverageRequest.Cockpit, wantCockpit) {
 		t.Error("coverage and compare install different cockpit hardware")

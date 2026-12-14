@@ -74,6 +74,7 @@ func fixtureCoverageRequest(t *testing.T) compare.CoverageRequest {
 			Seatpost: fixtureSeatpost(), Saddle: fixtureSaddle(), DynamicRailPitch: 5,
 
 			Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
+			GripOval: standardOval(),
 		},
 		Neighborhood: mustNeighborhood(t, compare.DefaultNeighborhoodSpec(0.5, 5)),
 		Scenarios:    scenarios[:9],
@@ -527,6 +528,7 @@ func TestCompareCoverageRejects(t *testing.T) {
 		{"unsupported travel", func(r *compare.CoverageRequest) { r.Frames[0].Forks[0].Travel = 37 }, "unsupported travel"},
 		{"no seatpost", func(r *compare.CoverageRequest) { r.Cockpit.Seatpost = nil }, "needs a seatpost"},
 		{"no handlebar", func(r *compare.CoverageRequest) { r.Cockpit.Handlebar = parts.Handlebar{} }, "needs a handlebar"},
+		{"no grip oval", func(r *compare.CoverageRequest) { r.Cockpit.GripOval = fit.GripOval{} }, "needs a grip oval"},
 		{"no stems", func(r *compare.CoverageRequest) { r.Cockpit.Stems = nil }, "at least one stem"},
 		{"zero spacer step", func(r *compare.CoverageRequest) { r.Cockpit.SpacerStepMm = 0 }, "spacer step"},
 		{"invalid stem", func(r *compare.CoverageRequest) { r.Cockpit.Stems = []fit.StemOption{{ID: "invalid"}} }, "stem 0 is invalid"},

@@ -50,7 +50,7 @@ func stockRedshiftLimits(t *testing.T) bounds.BoundedRange {
 }
 
 func TestParseBikeDefaults(t *testing.T) {
-	for name, q := range map[string]url.Values{"nil": nil, "empty": {}} {
+	for name, q := range map[string]url.Values{"entry": query.EntryValues()} {
 		b, err := query.ParseBike(q)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -76,7 +76,7 @@ func TestParseBikeDefaults(t *testing.T) {
 		}
 	}
 	if !reflect.DeepEqual(query.DefaultBike(), mustParseBike(t, "")) {
-		t.Error("DefaultBike differs from ParseBike(nil)")
+		t.Error("DefaultBike differs from the entry query")
 	}
 }
 
@@ -109,7 +109,7 @@ func TestParseBikeAllFramesAndSlidingDropouts(t *testing.T) {
 
 	for _, f := range catalog.Frames() {
 		for _, sz := range f.Sizes {
-			if _, err := query.ParseBike(url.Values{"frame": {f.ID}, "size": {sz.Name}}); err != nil {
+			if _, err := query.ParseBike(mustParseQuery(t, url.Values{"frame": {f.ID}, "size": {sz.Name}}.Encode())); err != nil {
 				t.Errorf("frame %s size %s: %v", f.ID, sz.Name, err)
 			}
 		}

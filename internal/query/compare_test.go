@@ -18,7 +18,7 @@ import (
 
 func mustParseQuery(t *testing.T, raw string) url.Values {
 	t.Helper()
-	q, err := url.ParseQuery(raw)
+	q, err := url.ParseQuery(withOval(raw))
 	if err != nil {
 		t.Fatalf("url.ParseQuery(%q): %v", raw, err)
 	}
@@ -619,5 +619,20 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	}
 	if forks != wantForks {
 		t.Errorf("catalog frames carry %d fork variants, want %d", forks, wantForks)
+	}
+}
+
+// ovalQuery is the grip oval setting these tests submit.
+const ovalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
+
+// withOval adds ovalQuery to a raw query that sets no grip oval key.
+func withOval(raw string) string {
+	switch {
+	case strings.Contains(raw, "grip_oval_"):
+		return raw
+	case raw == "":
+		return ovalQuery
+	default:
+		return raw + "&" + ovalQuery
 	}
 }

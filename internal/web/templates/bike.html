@@ -951,8 +951,8 @@
       </div>
       <nav class="site-nav" aria-label="Primary">
         <ul>
-          <li><a href="/compare">Compare</a></li>
-          <li><a href="/bike" aria-current="page">Bike Inspector</a></li>
+          <li><a href="{{.CompareURL}}">Compare</a></li>
+          <li><a href="{{.BikeURL}}" aria-current="page">Bike Inspector</a></li>
         </ul>
       </nav>
     </header>
@@ -1098,6 +1098,18 @@
                 <div class="field">
                   <label for="ctrl-grip-y">HandGrip Y</label>
                   <input id="ctrl-grip-y" type="number" name="grip_y" step="any" value="{{.Form.GripY}}"{{if and $.ErrorMessage (eq $.InvalidField "grip_y")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                </div>
+                <div class="field">
+                  <label for="ctrl-grip-oval-minor">Grip Oval Semi-Minor (mm)</label>
+                  <input id="ctrl-grip-oval-minor" type="number" name="grip_oval_minor" step="any" value="{{.Form.GripOvalMinor}}" required{{if and $.ErrorMessage (eq $.InvalidField "grip_oval_minor")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                </div>
+                <div class="field">
+                  <label for="ctrl-grip-oval-major">Grip Oval Semi-Major (mm)</label>
+                  <input id="ctrl-grip-oval-major" type="number" name="grip_oval_major" step="any" value="{{.Form.GripOvalMajor}}" required{{if and $.ErrorMessage (eq $.InvalidField "grip_oval_major")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                </div>
+                <div class="field">
+                  <label for="ctrl-grip-oval-heading">Grip Oval Heading (°)</label>
+                  <input id="ctrl-grip-oval-heading" type="number" name="grip_oval_heading" step="any" value="{{.Form.GripOvalHeading}}" required{{if and $.ErrorMessage (eq $.InvalidField "grip_oval_heading")}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 </div>
               </div>
               <div class="field">

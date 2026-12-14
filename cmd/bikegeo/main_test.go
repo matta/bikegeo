@@ -102,7 +102,7 @@ func krampusXLFox34() []compare.Frame {
 // runCLI runs the CLI with compare ranking krampusXLFox34.
 func runCLI(args ...string) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
-	code = runWith(krampusXLFox34, args, &out, &errOut)
+	code = runWith(krampusXLFox34, withOvalArgs(args), &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
@@ -229,6 +229,7 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 		"frame": {"surly-krampus"}, "size": {"XL"}, "fork": {"fox34_120-534x44"}, "sag": {"20"},
 		"post":  {"redshift_shockstop_pro"},
 		"brp_x": {"-216.2"}, "brp_y": {"714.0"}, "grip_x": {"472.7"}, "grip_y": {"689.1"},
+		"grip_oval_minor": {"10"}, "grip_oval_major": {"20"}, "grip_oval_heading": {"60"},
 	})
 	if err != nil {
 		t.Fatalf("ParseBike: %v", err)
@@ -321,7 +322,7 @@ func TestRunCompareErrors(t *testing.T) {
 	}
 
 	var errOut bytes.Buffer
-	code := runWith(krampusXLFox34, []string{"compare"}, failingWriter{}, &errOut)
+	code := runWith(krampusXLFox34, withOvalArgs([]string{"compare"}), failingWriter{}, &errOut)
 	if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
 		t.Errorf("failing stdout: exit %d, stderr %q; want 1, containing \"encode JSON\"", code, errOut.String())
 	}
@@ -490,7 +491,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 
 	// Submit a bike's top candidate build: it matches query evaluation and rank 1 stays unchanged.
 	const selection = "frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&post=redshift_shockstop_pro&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
-	winQ, err := url.ParseQuery(selection)
+	winQ, err := url.ParseQuery(selection + "&" + ovalQuery)
 	if err != nil {
 		t.Fatalf("ParseQuery(selection): %v", err)
 	}
@@ -663,7 +664,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	// reach both targets so we cover the submitted-build "reached" and
 	// "hands_out_of_range" statuses directly in addition to unfitted
 	// "saddle_off_target" and "rear_limit".
-	krampusSeedQ, err := url.ParseQuery(krampusBase + "&" + reachableBRP + "&" + reachableHnd)
+	krampusSeedQ, err := url.ParseQuery(krampusBase + "&" + reachableBRP + "&" + reachableHnd + "&" + ovalQuery)
 	if err != nil {
 		t.Fatalf("ParseQuery(krampusSeed): %v", err)
 	}
@@ -686,7 +687,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		query.FormatFloat(float64(krampusWin.StemAngleDeg)),
 		query.FormatFloat(krampusWin.SpacersMm),
 	)
-	fenrirSeedQ, err := url.ParseQuery(fenrirBase + "&" + clampedBRP + "&grip=off")
+	fenrirSeedQ, err := url.ParseQuery(fenrirBase + "&" + clampedBRP + "&grip=off&" + ovalQuery)
 	if err != nil {
 		t.Fatalf("ParseQuery(fenrirSeed): %v", err)
 	}
@@ -999,7 +1000,7 @@ func TestRunBikeHelpAndErrors(t *testing.T) {
 	}
 
 	var errOut bytes.Buffer
-	code = run([]string{"bike"}, failingWriter{}, &errOut)
+	code = run(withOvalArgs([]string{"bike"}), failingWriter{}, &errOut)
 	if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
 		t.Errorf("failing stdout: exit %d, stderr %q; want 1, containing \"encode JSON\"", code, errOut.String())
 	}
@@ -1052,7 +1053,7 @@ func TestRunCompareOwnSagForks(t *testing.T) {
 			panic("catalog has no otso-fenrir-stainless")
 		}
 		var out, errOut bytes.Buffer
-		if code := runWith(frames, []string{"compare", "top_per_frame=0"}, &out, &errOut); code != 0 || errOut.Len() != 0 {
+		if code := runWith(frames, withOvalArgs([]string{"compare", "top_per_frame=0"}), &out, &errOut); code != 0 || errOut.Len() != 0 {
 			t.Fatalf("compare %s: exit %d, stderr %q", tc.id, code, errOut.String())
 		}
 		r := decodeResult(t, out.String())
@@ -1062,5 +1063,47 @@ func TestRunCompareOwnSagForks(t *testing.T) {
 		row := r.Rows[0]
 		assertNear(t, tc.id+" row sag", row.SagPct, tc.wantSagPercent, 1e-9)
 		assertNear(t, tc.id+" row dynamic A2C", row.Placement.Frameset.EffectiveA2cMm, tc.dynamicA2cMm, 1e-9)
+	}
+}
+
+// ovalQuery is the grip oval setting these tests submit.
+const ovalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
+
+// withOvalArgs adds ovalQuery to a compare, bike, or coverage run whose query
+// sets no grip oval key. Help and usage-error argument lists pass through.
+func withOvalArgs(args []string) []string {
+	if len(args) == 0 || len(args) > 2 || !slices.Contains([]string{"compare", "bike", "coverage"}, args[0]) {
+		return args
+	}
+	if len(args) == 1 {
+		return []string{args[0], ovalQuery}
+	}
+	switch arg := args[1]; {
+	case arg == "help", strings.HasPrefix(arg, "-"), strings.Contains(arg, "grip_oval_"):
+		return args
+	default:
+		return []string{args[0], arg + "&" + ovalQuery}
+	}
+}
+
+// The CLI applies no setting of its own, so an incomplete query is rejected.
+func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
+	for _, command := range []string{"compare", "bike", "coverage"} {
+		for _, key := range []string{"grip_oval_minor", "grip_oval_major", "grip_oval_heading"} {
+			q, err := url.ParseQuery(ovalQuery)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q.Del(key)
+			var out, errOut bytes.Buffer
+			code := runWith(krampusXLFox34, []string{command, q.Encode()}, &out, &errOut)
+			if code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), key+" is required") {
+				t.Errorf("%s without %s: exit %d, stderr %q; want 2 naming the key", command, key, code, errOut.String())
+			}
+		}
+		var out, errOut bytes.Buffer
+		if code := runWith(krampusXLFox34, []string{command}, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "grip_oval_minor is required") {
+			t.Errorf("bare %s: exit %d, stderr %q; want 2 naming grip_oval_minor", command, code, errOut.String())
+		}
 	}
 }

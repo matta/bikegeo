@@ -39,7 +39,7 @@ type referenceRow struct {
 // size order, and declared fork order.
 func referenceRows(t *testing.T, req compare.Request) []referenceRow {
 	t.Helper()
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	var out []referenceRow
 	for _, f := range req.Frames {
 		for si, sz := range f.Sizes {
@@ -181,4 +181,13 @@ func TestRankIsDeterministicAcrossWorkers(t *testing.T) {
 			t.Fatalf("run %d: the worker pool's ranking differs from the serial ranking", i)
 		}
 	}
+}
+
+// standardOval is the 10 x 20 mm, 60 degree grip oval these tests fit with.
+func standardOval() fit.GripOval {
+	oval, err := fit.NewGripOval(10, 20, 60)
+	if err != nil {
+		panic(err)
+	}
+	return oval
 }

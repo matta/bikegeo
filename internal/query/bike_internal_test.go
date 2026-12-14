@@ -73,7 +73,7 @@ func referenceForkBuilds(t *testing.T, b Bike, offered []BikeForkOption, target 
 // target, at limits that cut between exact twins.
 func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 	stems := catalog.StemOptions()
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	for _, tc := range []struct {
 		name   string
 		forks  int // 0 offers every fork
@@ -166,7 +166,7 @@ func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
 		SpacerStepMm: catalog.SpacerStepMm,
 		Handlebar:    b.Bar.Part,
 	}
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	for _, tc := range []struct {
 		forkID  string
 		wantA2c float64
@@ -194,4 +194,13 @@ func TestFitAcrossForksReportsDynamicForkA2c(t *testing.T) {
 			}
 		}
 	}
+}
+
+// standardOval is the 10 x 20 mm, 60 degree grip oval these tests fit with.
+func standardOval() fit.GripOval {
+	oval, err := fit.NewGripOval(10, 20, 60)
+	if err != nil {
+		panic(err)
+	}
+	return oval
 }

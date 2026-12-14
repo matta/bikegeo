@@ -28,6 +28,9 @@ Query keys (each key has one role):
     post                    seatpost ID
     brp_x, brp_y, brp       BRP coordinates (a pair overrides brp=off)
     grip_x, grip_y, grip    HandGrip coordinates (a pair overrides grip=off)
+    grip_oval_minor, grip_oval_major, grip_oval_heading
+                            required: the HandGrip oval's semi-axes in mm and
+                            its major axis's heading in degrees
     scenarios               nominal (default) or uncertainty: also cover every
                             build at the target shifted within the recorded
                             measurement uncertainty
@@ -108,12 +111,12 @@ Ordering and anchor rules:
   as an ordinary row with anchor_only 0 taking a cap slot by its position.
 
 Examples:
-  bikegeo coverage
-  bikegeo coverage 'top=10&post=setback_25'
-  bikegeo coverage 'mark_brp_angle_delta=-0.5&mark_brp_angle_delta=1'
-  bikegeo coverage 'fork=rigid&fork=110'
-  bikegeo coverage 'scenarios=uncertainty&fork=rigid&top=1'
-  bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&order=anchor_overlap&top=10'
+  bikegeo coverage 'grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo coverage 'top=10&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo coverage 'mark_brp_angle_delta=-0.5&mark_brp_angle_delta=1&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo coverage 'fork=rigid&fork=110&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo coverage 'scenarios=uncertainty&fork=rigid&top=1&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo coverage 'anchor_frame=otso-fenrir-stainless&anchor_size=L&anchor_fork=sid_d1_100_sag20&order=anchor_overlap&top=10&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
 `
 
 func runCoverage(compareFrames func() []compare.Frame, args []string, stdout, stderr *cliout.Writer) int {

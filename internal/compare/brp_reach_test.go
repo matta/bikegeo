@@ -17,7 +17,7 @@ import (
 
 func brpCoverageRequest(t *testing.T, raw string) compare.CoverageRequest {
 	t.Helper()
-	values, err := url.ParseQuery(raw)
+	values, err := url.ParseQuery(raw + "&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60")
 	if err != nil {
 		t.Fatal(err)
 	}

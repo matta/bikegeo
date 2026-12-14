@@ -6,6 +6,7 @@ package web
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -91,31 +92,34 @@ func forkInfo(b query.Bike, id string) (modelName string, isSuspension bool) {
 }
 
 type bikeFormValues struct {
-	View          string
-	Frame         string
-	Size          string
-	Fork          string
-	Post          string
-	PrevFrame     string
-	PrevSize      string
-	PrevFork      string
-	PrevPost      string
-	ForkA2c       string
-	Cup           string
-	Sag           string
-	Spacers       string
-	StemID        string
-	ManualStemURL string
-	StemLength    string
-	StemAngle     string
-	PostInsert    string
-	RailOffset    string
-	RailPitch     string
-	BrpX          string
-	BrpY          string
-	GripX         string
-	GripY         string
-	ForkOptions   string
+	View            string
+	Frame           string
+	Size            string
+	Fork            string
+	Post            string
+	PrevFrame       string
+	PrevSize        string
+	PrevFork        string
+	PrevPost        string
+	ForkA2c         string
+	Cup             string
+	Sag             string
+	Spacers         string
+	StemID          string
+	ManualStemURL   string
+	StemLength      string
+	StemAngle       string
+	PostInsert      string
+	RailOffset      string
+	RailPitch       string
+	BrpX            string
+	BrpY            string
+	GripX           string
+	GripY           string
+	GripOvalMinor   string
+	GripOvalMajor   string
+	GripOvalHeading string
+	ForkOptions     string
 }
 
 // selectedIDs names the option each <select> marks selected; an empty ID
@@ -148,6 +152,10 @@ func formFromBike(b query.Bike) bikeFormValues {
 		RailOffset:  formatFormFloat(p.RailOffsetMm),
 		RailPitch:   formatFormFloat(float64(p.RailPitchDeg)),
 		ForkOptions: query.ForkOptionsSelected,
+
+		GripOvalMinor:   formatFormFloat(b.GripOval.SemiMinorMm()),
+		GripOvalMajor:   formatFormFloat(b.GripOval.SemiMajorMm()),
+		GripOvalHeading: formatFormFloat(float64(b.GripOval.MajorAxisHeadingDeg())),
 	}
 	if form.StemID != "" {
 		form.ManualStemURL = b.ManualStemURL()
@@ -198,6 +206,15 @@ func echoForm(q url.Values, base query.Bike, sel selectedIDs) bikeFormValues {
 	}
 	if q.Has("grip_x") || q.Has("grip_y") {
 		form.GripX, form.GripY = raw("grip_x"), raw("grip_y")
+	}
+	for key, dst := range map[string]*string{
+		"grip_oval_minor":   &form.GripOvalMinor,
+		"grip_oval_major":   &form.GripOvalMajor,
+		"grip_oval_heading": &form.GripOvalHeading,
+	} {
+		if q.Has(key) {
+			*dst = raw(key)
+		}
 	}
 	return form
 }
@@ -284,6 +301,8 @@ func controlsView(b query.Bike, form bikeFormValues, sel selectedIDs, invalidFie
 		ExampleGripX:         formatFormFloat(grip.X()),
 		ExampleGripY:         formatFormFloat(grip.Y()),
 		MaxSpacersMm:         parts.DefaultMaxSpacersMm,
+		CompareURL:           query.CompareEntryURL(),
+		BikeURL:              query.BikeEntryURL(),
 		MinPostInsertionMm:   minPostIns,
 		MaxPostInsertionMm:   maxPostIns,
 		PostTotalLengthMm:    b.Post.TotalLengthMm(),
@@ -428,6 +447,16 @@ func sanitizedBike(q url.Values) query.Bike {
 			delete(clean, "grip")
 			delete(clean, "grip_x")
 			delete(clean, "grip_y")
+		case "grip_oval_minor", "grip_oval_major", "grip_oval_heading":
+			// The oval is required, so restore the entry value instead of
+			// deleting. A rejected value takes all three, since the two
+			// semi-axes must agree.
+			entry := query.EntryValues()
+			if strings.TrimSpace(clean.Get(inputErr.Field)) == "" {
+				clean.Set(inputErr.Field, entry.Get(inputErr.Field))
+			} else {
+				maps.Copy(clean, entry)
+			}
 		default:
 			if _, ok := clean[inputErr.Field]; !ok {
 				return query.DefaultBike()
@@ -439,14 +468,15 @@ func sanitizedBike(q url.Values) query.Bike {
 }
 
 // presetBase returns the build the Chart Basis Fork preset applies the chart
-// fork to on an error page: base's frame, size, bar, post, targets, and bar and
-// fork options, with every other input at its default, so the link is valid.
+// fork to on an error page: base's frame, size, bar, post, targets, grip oval,
+// and bar and fork options, with every other input at its default, so the link is valid.
 func presetBase(base query.Bike) query.Bike {
 	vals := url.Values{
 		"frame": {base.Frame.ID},
 		"size":  {base.Size.Name},
 		"post":  {base.Post.ID},
 	}
+	query.SetGripOval(vals, base.GripOval)
 	if base.BrpTarget != nil {
 		vals.Set("brp_x", query.FormatFloat(base.BrpTarget.X()))
 		vals.Set("brp_y", query.FormatFloat(base.BrpTarget.Y()))
@@ -575,7 +605,7 @@ func makeBuildRankingView(parsed query.Bike, ranking query.BikeBuildRanking) (*b
 		HasBrp:       hasBrp,
 		PartsText:    buildPartsText(parsed.AllForkOptions),
 		Evaluated:    ranking.Evaluated,
-		StatusLegend: fitStatusLegend(),
+		StatusLegend: fitStatusLegend(parsed.GripOval),
 		Rows:         make([]candidateBuildView, 0, len(ranking.Builds)),
 	}
 	for i, c := range ranking.Builds {

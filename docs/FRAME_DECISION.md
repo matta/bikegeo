@@ -299,9 +299,9 @@ Computed by [`cmd/narrowing`](../cmd/narrowing/main.go), which runs `bikegeo cov
 
 - **Re-run:** `go run ./cmd/narrowing` (default `-scenarios=uncertainty`; pass `-scenarios=nominal` for a ~2 s pass when iterating on catalog changes, or `-post=<id>` to try another seatpost).
 - **Underlying `bikegeo coverage` queries:**
-  - **Landmarks, uncertainty frontier, and Fenrir handling deltas:** `post=redshift_shockstop_pro&scenarios=uncertainty&anchor_frame=otso-fenrir-stainless-rear&anchor_size=L&anchor_fork=sid_d1_110_sag15&mark_brp_angle_delta=-0.75&mark_brp_angle_delta=-0.38&mark_brp_angle_delta=0&mark_brp_angle_delta=0.37&mark_brp_angle_delta=0.74`
-  - **Fit-set overlap anchored to Krampus XL (`sid_d1_110_sag20`):** `post=redshift_shockstop_pro&anchor_frame=surly-krampus&anchor_size=XL&anchor_fork=sid_d1_110_sag20&order=anchor_overlap`
-  - **Fit-set overlap anchored to Seven Custom Rev 2 (`sid_d1_100_sag15`):** `post=redshift_shockstop_pro&anchor_frame=seven-custom-rev2&anchor_size=Custom&anchor_fork=sid_d1_100_sag15&order=anchor_overlap`
+  - **Landmarks, uncertainty frontier, and Fenrir handling deltas:** `post=redshift_shockstop_pro&scenarios=uncertainty&anchor_frame=otso-fenrir-stainless-rear&anchor_size=L&anchor_fork=sid_d1_110_sag15&mark_brp_angle_delta=-0.75&mark_brp_angle_delta=-0.38&mark_brp_angle_delta=0&mark_brp_angle_delta=0.37&mark_brp_angle_delta=0.74&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`
+  - **Fit-set overlap anchored to Krampus XL (`sid_d1_110_sag20`):** `post=redshift_shockstop_pro&anchor_frame=surly-krampus&anchor_size=XL&anchor_fork=sid_d1_110_sag20&order=anchor_overlap&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`
+  - **Fit-set overlap anchored to Seven Custom Rev 2 (`sid_d1_100_sag15`):** `post=redshift_shockstop_pro&anchor_frame=seven-custom-rev2&anchor_size=Custom&anchor_fork=sid_d1_100_sag15&order=anchor_overlap&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`
 - **How the output is interpreted:**
   - **Constraint funnel:** a build covers a landmark when that entry in `landmarks` has `status == "reachable"` and `hands_passing > 0`; fork gates filter on `fork.rigid` and `fork_id`.
   - **Saddle travel behind/ahead of 460 mm:** `brp_reach.rear_delta_deg` and `-brp_reach.front_delta_deg` converted to arc length in mm at `target.brp_height_mm` (754.1 mm).

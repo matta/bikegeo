@@ -70,6 +70,7 @@ type Request struct {
 	Stems            []fit.StemOption
 	SpacerStepMm     float64
 	Handlebar        parts.Handlebar
+	GripOval         fit.GripOval       // HandGrip acceptance region around the target
 	Target           assembly.FitTarget // requires both BRP and HandGrip
 	TopPerFrame      int                // most rows kept per frame; 0 keeps all
 	Top              int                // most rows kept overall; 0 keeps all
@@ -155,7 +156,7 @@ func expandRows(frames []Frame) []expandedRow {
 	return expanded
 }
 
-func rankExpandedRow(req Request, frontOpts fit.FrontOptions, oval fit.GripOval, item expandedRow) (Row, error) {
+func rankExpandedRow(req Request, frontOpts fit.FrontOptions, item expandedRow) (Row, error) {
 	fs, err := item.mate(req.Wheels, req.UpperStackMm, req.MaxSpacersMm)
 	if err != nil {
 		return Row{}, err
@@ -168,7 +169,7 @@ func rankExpandedRow(req Request, frontOpts fit.FrontOptions, oval fit.GripOval,
 	if err != nil {
 		return Row{}, item.wrap(err)
 	}
-	ranking, err := fit.FitFrontBuilds(rear, *req.Target.HandGrip, oval, frontOpts, 1)
+	ranking, err := fit.FitFrontBuilds(rear, *req.Target.HandGrip, req.GripOval, frontOpts, 1)
 	if err != nil {
 		return Row{}, item.wrap(err)
 	}
@@ -197,7 +198,6 @@ func Rank(req Request) (Ranking, error) {
 		SpacerStepMm: req.SpacerStepMm,
 		Handlebar:    req.Handlebar,
 	}
-	oval := fit.DefaultGripOval()
 
 	expanded := expandRows(req.Frames)
 
@@ -205,7 +205,7 @@ func Rank(req Request) (Ranking, error) {
 	workers := min(runtime.GOMAXPROCS(0), len(expanded))
 	if workers <= 1 {
 		for i, item := range expanded {
-			row, err := rankExpandedRow(req, frontOpts, oval, item)
+			row, err := rankExpandedRow(req, frontOpts, item)
 			if err != nil {
 				return Ranking{}, err
 			}
@@ -225,7 +225,7 @@ func Rank(req Request) (Ranking, error) {
 					if i >= len(expanded) {
 						return
 					}
-					row, err := rankExpandedRow(req, frontOpts, oval, expanded[i])
+					row, err := rankExpandedRow(req, frontOpts, expanded[i])
 					if err != nil {
 						errs[i] = err
 						failed.Store(true)
@@ -279,6 +279,9 @@ func (r Request) validate() error {
 	}
 	if !r.Handlebar.Valid() {
 		return fmt.Errorf("compare needs a handlebar")
+	}
+	if !r.GripOval.Valid() {
+		return fmt.Errorf("compare needs a grip oval")
 	}
 	if r.Target.BRP == nil {
 		return fmt.Errorf("compare needs a BRP target")

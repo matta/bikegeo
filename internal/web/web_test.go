@@ -33,7 +33,6 @@ func mustBike(t *testing.T, raw string) query.Bike {
 	return mustBikeValues(t, q)
 }
 
-// mustBikeValues parses /bike query values.
 // evaluatedBuilds returns the evaluated build count internal/query reports for
 // the /bike query raw, formatted as the page shows it.
 func evaluatedBuilds(t *testing.T, raw string) string {
@@ -48,8 +47,14 @@ func evaluatedBuilds(t *testing.T, raw string) string {
 	return strconv.Itoa(r.Builds.Evaluated)
 }
 
+// mustBikeValues parses /bike query values a test wrote, adding the entry grip
+// oval when they set none. decodeHref parses rendered links as they are.
 func mustBikeValues(t *testing.T, q url.Values) query.Bike {
 	t.Helper()
+	if !q.Has("grip_oval_minor") {
+		q = maps.Clone(q)
+		maps.Copy(q, query.EntryValues())
+	}
 	b, err := query.ParseBike(q)
 	if err != nil {
 		t.Fatalf("ParseBike(%v): %v", q, err)
@@ -80,7 +85,7 @@ func TestRootRedirectsToCompare(t *testing.T) {
 		path string
 		want string
 	}{
-		{"/", "/compare"},
+		{"/", query.CompareEntryURL()},
 		{"/?top=5&bar_options=all", "/compare?top=5&bar_options=all"},
 	} {
 		req := httptest.NewRequest(http.MethodGet, test.path, nil)
@@ -108,10 +113,10 @@ func TestComparePageAndNavLinks(t *testing.T) {
 	if compareCurrent.Length() != 1 || strings.TrimSpace(compareCurrent.Text()) != "Compare" {
 		t.Errorf("/compare current nav = %d %q, want 1 Compare", compareCurrent.Length(), compareCurrent.Text())
 	}
-	if href, _ := compareCurrent.Attr("href"); href != "/compare" {
-		t.Errorf("/compare current nav href = %q, want /compare", href)
+	if href, _ := compareCurrent.Attr("href"); href != query.CompareEntryURL() {
+		t.Errorf("/compare current nav href = %q, want %q", href, query.CompareEntryURL())
 	}
-	compareBikeLink := compareDoc.Find(`nav.site-nav a[href="/bike"]`)
+	compareBikeLink := compareDoc.Find(fmt.Sprintf("nav.site-nav a[href=%q]", query.BikeEntryURL()))
 	if compareBikeLink.Length() != 1 || strings.TrimSpace(compareBikeLink.Text()) != "Bike Inspector" {
 		t.Errorf("/compare /bike nav = %d %q, want 1 Bike Inspector", compareBikeLink.Length(), compareBikeLink.Text())
 	}
@@ -124,10 +129,10 @@ func TestComparePageAndNavLinks(t *testing.T) {
 	if bikeCurrent.Length() != 1 || strings.TrimSpace(bikeCurrent.Text()) != "Bike Inspector" {
 		t.Errorf("bike current nav = %d %q, want 1 Bike Inspector", bikeCurrent.Length(), bikeCurrent.Text())
 	}
-	if href, _ := bikeCurrent.Attr("href"); href != "/bike" {
-		t.Errorf("bike current nav href = %q, want /bike", href)
+	if href, _ := bikeCurrent.Attr("href"); href != query.BikeEntryURL() {
+		t.Errorf("bike current nav href = %q, want %q", href, query.BikeEntryURL())
 	}
-	bikeCompareLink := bikeDoc.Find(`nav.site-nav a[href="/compare"]`)
+	bikeCompareLink := bikeDoc.Find(fmt.Sprintf("nav.site-nav a[href=%q]", query.CompareEntryURL()))
 	if bikeCompareLink.Length() != 1 || strings.TrimSpace(bikeCompareLink.Text()) != "Compare" {
 		t.Errorf("bike /compare nav = %d %q, want 1 Compare", bikeCompareLink.Length(), bikeCompareLink.Text())
 	}
@@ -162,7 +167,7 @@ func TestUnknownPathReturnsNotFound(t *testing.T) {
 }
 
 func TestBikeWorkbenchRendersAndRespondsToForkQuery(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/bike?fork=fox34_120-534x44&cup=12&sag=20", nil)
+	req := httptest.NewRequest(http.MethodGet, withOval("http://127.0.0.1:8080/bike?fork=fox34_120-534x44&cup=12&sag=20"), nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
 
@@ -386,7 +391,7 @@ func TestBikeWorkbenchForkSwitchAndBasisFork(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+tc.query, nil)
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(tc.query), nil)
 			rec := httptest.NewRecorder()
 			NewHandler().ServeHTTP(rec, req)
 			if rec.Code != tc.wantCode {
@@ -431,7 +436,7 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 	query := "/bike?fork=sid_d1_100_sag15&prev_fork=sid_d1_100_sag15&fork_a2c=515&cup=10&sag=20" +
 		"&spacers=25&stem_length=80&stem_angle=7" +
 		"&post=setback_25&post_insert=150&rail_offset=-10&rail_pitch=-2"
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+query, nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(query), nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
 
@@ -502,8 +507,8 @@ func TestBikeWorkbenchCockpitControlsUpdateBuild(t *testing.T) {
 	}
 
 	labels := doc.Find("form.controls label")
-	if labels.Length() != 18 {
-		t.Errorf("form label count = %d, want 17", labels.Length())
+	if labels.Length() != 21 {
+		t.Errorf("form label count = %d, want 21", labels.Length())
 	}
 	labels.Each(func(_ int, lbl *goquery.Selection) {
 		forID, ok := lbl.Attr("for")
@@ -550,7 +555,7 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.query, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+tc.query, nil)
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(tc.query), nil)
 			rec := httptest.NewRecorder()
 			NewHandler().ServeHTTP(rec, req)
 
@@ -599,7 +604,7 @@ func TestBikeWorkbenchRejectsInvalidQuery(t *testing.T) {
 func TestBikeWorkbenchAcceptsSeatpostInsertionLimits(t *testing.T) {
 	for _, extension := range []string{"100", "290"} {
 		t.Run(extension, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/bike?post=setback_0&post_insert="+extension, nil)
+			req := httptest.NewRequest(http.MethodGet, withOval("http://127.0.0.1:8080/bike?post=setback_0&post_insert="+extension), nil)
 			rec := httptest.NewRecorder()
 			NewHandler().ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {
@@ -678,6 +683,10 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 		GripX:       "453.8",
 		GripY:       "743.0",
 		ForkOptions: query.ForkOptionsSelected,
+
+		GripOvalMinor:   "10.0",
+		GripOvalMajor:   "20.0",
+		GripOvalHeading: "60.0",
 	}
 	if view.Form != wantForm {
 		t.Errorf("view.Form = %+v, want %+v", view.Form, wantForm)
@@ -803,7 +812,7 @@ func loadBikeDoc(t *testing.T, path string) *goquery.Document {
 
 func loadBikeDocStatus(t *testing.T, path string, wantStatus int) *goquery.Document {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+path, nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(path), nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
 	if rec.Code != wantStatus {
@@ -1256,7 +1265,7 @@ func activeViewHref(t *testing.T, doc *goquery.Document) string {
 
 func TestRemovedRoutesReturnNotFound(t *testing.T) {
 	for _, path := range []string{"/static/workbench.js", "/static/workbench_test.js", "/static/missing.js", "/nope"} {
-		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+path, nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(path), nil)
 		rec := httptest.NewRecorder()
 		NewHandler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound {
@@ -1427,7 +1436,11 @@ func decodeHref(t *testing.T, href string) query.Bike {
 	if err != nil {
 		t.Fatalf("parse %q: %v", href, err)
 	}
-	return mustBikeValues(t, u.Query())
+	b, err := query.ParseBike(u.Query())
+	if err != nil {
+		t.Fatalf("ParseBike(%q): %v", href, err)
+	}
+	return b
 }
 
 func TestBikeWorkbenchDefaultViewKeepsWholeBikeDrawing(t *testing.T) {
@@ -1542,7 +1555,7 @@ func TestBikeWorkbenchCloseUpViewsFrameTheirLandmarks(t *testing.T) {
 func TestBikeWorkbenchViewLinks(t *testing.T) {
 	path := "/bike?view=seat&fork=fox34_120-534x44&cup=12&sag=20&spacers=30&stem_length=70"
 	doc := loadBikeDoc(t, path)
-	current := decodeHref(t, path)
+	current := decodeHref(t, withOval(path))
 
 	links := doc.Find("nav.diagram-views a")
 	if links.Length() != 3 {
@@ -2249,7 +2262,7 @@ func TestBikeWorkbenchBuildRankingKeepsSaddleFitAndTargets(t *testing.T) {
 }
 
 func TestWorkbenchHandlebarReferenceHandGrip(t *testing.T) {
-	placed := mustPlace(t, mustBikeValues(t, url.Values{}))
+	placed := mustPlace(t, mustBikeValues(t, query.EntryValues()))
 	grip := placed.Handlebar.HandGrip.Origin()
 	clamp := placed.Handlebar.BarClamp.Origin()
 	wantOffset := catalog.DefaultHandlebar().Part.GripInBar()
@@ -3701,7 +3714,7 @@ func TestFitStatusPresentationPanicsOnInvalidStatus(t *testing.T) {
 }
 
 func TestBikeForkSelectLabelsDynamicA2cAndRigid(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/bike?frame=otso-fenrir-stainless", nil)
+	req := httptest.NewRequest(http.MethodGet, withOval("http://127.0.0.1:8080/bike?frame=otso-fenrir-stainless"), nil)
 	rec := httptest.NewRecorder()
 	NewHandler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -3896,7 +3909,7 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 		"/bike?fork=basis&stem_angle=-0.1&rail_offset=-0.01&rail_pitch=-0.01&grip_x=-0.01&grip_y=700&brp_x=-0.01&brp_y=722.4",
 		nearPlacedBikePath,
 	} {
-		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+path, nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(path), nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -3916,7 +3929,7 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 		"/compare?grip_x=-0.01&grip_y=700&brp_x=-0.01&brp_y=722.4",
 		fmt.Sprintf("/compare?grip_x=-0.01&grip_y=700&brp_x=%s&brp_y=%s", formatFormFloat(seedPlaced.Saddle.BRP.Origin().X()-0.01), formatFormFloat(seedPlaced.Saddle.BRP.Origin().Y())),
 	} {
-		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+path, nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(path), nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -3938,4 +3951,17 @@ func TestBikeReportsAssumptionsForChartComparisonAndFittedSaddle(t *testing.T) {
 	if got := doc.Find(`.subpanel [data-assumed-input="level_rail_pitch_deg"]`).Length(); got != 1 {
 		t.Errorf("fitted saddle leveling assumptions = %d, want 1", got)
 	}
+}
+
+// withOval adds the entry grip oval to a test path that sets no grip oval key.
+// Links and forms the pages render are checked for the keys separately.
+func withOval(path string) string {
+	if strings.Contains(path, "grip_oval_") {
+		return path
+	}
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return path + sep + query.EntryValues().Encode()
 }

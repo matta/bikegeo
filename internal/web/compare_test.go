@@ -73,7 +73,7 @@ func loadCompareDoc(t *testing.T, rawPath string, specs ...frameSpec) (int, *goq
 	if len(specs) == 0 {
 		t.Fatalf("loadCompareDoc(%q) needs at least one frame", rawPath)
 	}
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+rawPath, nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(rawPath), nil)
 	rec := httptest.NewRecorder()
 	newHandler(trimmedFrames(t, specs...)).ServeHTTP(rec, req)
 	doc, err := goquery.NewDocumentFromReader(rec.Body)
@@ -229,11 +229,11 @@ func TestCompareDefaultPage(t *testing.T) {
 	if n := doc.Find(`[data-score-breakdown], [data-compare-table="breakdown"]`).Length(); n != 0 {
 		t.Errorf("got %d legacy score breakdown blocks, want 0", n)
 	}
-	if href, _ := doc.Find(`a#preset-defaults`).Attr("href"); href != "/compare" {
-		t.Errorf("a#preset-defaults href = %q, want /compare", href)
+	if href, _ := doc.Find(`a#preset-defaults`).Attr("href"); href != query.CompareEntryURL() {
+		t.Errorf("a#preset-defaults href = %q, want %q", href, query.CompareEntryURL())
 	}
 
-	parsed, err := query.ParseCompare(url.Values{})
+	parsed, err := query.ParseCompare(query.EntryValues())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,8 @@ func TestCompareFormHasOnlyCompareKeys(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
-	allowed := []string{"top_per_frame", "top", "post", "bar", "bar_options", "brp_x", "brp_y", "grip_x", "grip_y"}
+	allowed := []string{"top_per_frame", "top", "post", "bar", "bar_options", "brp_x", "brp_y", "grip_x", "grip_y",
+		"grip_oval_minor", "grip_oval_major", "grip_oval_heading"}
 	doc.Find(`form.controls [name]`).Each(func(_ int, el *goquery.Selection) {
 		name, _ := el.Attr("name")
 		if !slices.Contains(allowed, name) {
@@ -387,10 +388,10 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		if doc.Find(`#form-error[role="alert"]`).Length() != 1 {
 			t.Errorf("%s missing #form-error[role=alert]", raw)
 		}
-		if doc.Find(`a[data-preset="error-reset"][href="/compare"]`).Length() != 1 {
+		if doc.Find(fmt.Sprintf(`a[data-preset="error-reset"][href=%q]`, query.CompareEntryURL())).Length() != 1 {
 			t.Errorf("%s missing error-reset link", raw)
 		}
-		if doc.Find(`a#preset-defaults[href="/compare"]`).Length() != 1 {
+		if doc.Find(fmt.Sprintf("a#preset-defaults[href=%q]", query.CompareEntryURL())).Length() != 1 {
 			t.Errorf("%s missing #preset-defaults link", raw)
 		}
 		return doc

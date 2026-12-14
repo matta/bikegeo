@@ -152,7 +152,7 @@ func (t CoverageTarget) MarshalJSON() ([]byte, error) {
 // role:
 //   - filter (fork): removes builds before fitting; different filter keys
 //     combine with AND, and repeated values of one filter key combine with OR
-//   - setting (post, targets, scenarios): changes how every build is fitted;
+//   - setting (post, targets, grip oval, scenarios): changes how every build is fitted;
 //     scenarios is nominal (default) or uncertainty, which also covers the
 //     target shifted within the recorded measurement uncertainty
 //   - reference (anchor_frame, anchor_size, anchor_fork): names the anchor
@@ -198,6 +198,10 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 	if err != nil {
 		return Coverage{}, err
 	}
+	oval, err := parseGripOval(q)
+	if err != nil {
+		return Coverage{}, err
+	}
 	scenarios, err := parseCoverageScenarios(q)
 	if err != nil {
 		return Coverage{}, err
@@ -240,6 +244,7 @@ func ParseCoverage(q url.Values) (Coverage, error) {
 				Stems:        hardware.Stems,
 				SpacerStepMm: hardware.SpacerStepMm,
 				Handlebar:    hardware.Handlebar,
+				GripOval:     oval,
 			},
 			Neighborhood:   neighborhood,
 			Scenarios:      targets,
@@ -371,6 +376,7 @@ func (c Coverage) ResolveResult(result compare.CoverageResult) CoverageResult {
 	}
 	values.Set("grip_x", FormatFloat(target.HandGrip.X()))
 	values.Set("grip_y", FormatFloat(target.HandGrip.Y()))
+	SetGripOval(values, c.Request.Cockpit.GripOval)
 	values.Set("fork_options", ForkOptionsSelected)
 
 	build := func(row compare.CoverageRow) CoverageBuild {

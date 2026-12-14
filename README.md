@@ -19,7 +19,7 @@ Every frame, fork, handlebar, stem, seatpost, and saddle is compiled into Go str
 
 ```bash
 make build                           # builds bin/bikegeo
-make serve                           # build, serve on http://127.0.0.1:8080 and open /compare in the browser
+make serve                           # build, serve on http://127.0.0.1:8080 and open the comparison in the browser
 ./bin/bikegeo serve --port 0 --open  # or choose a free port
 ```
 
@@ -28,9 +28,11 @@ make serve                           # build, serve on http://127.0.0.1:8080 and
 - `/compare` is the multi-frame comparison matrix: the best configuration of every frame, ordered by fit status and physical miss, with a leveled-geometry table. Each row links to `/bike`.
 - `/bike` is the single-bike inspector, where you refine one bike's size, fork, sag, cockpit, and rail pitch: the diagram, the fitting readouts, and the candidate catalog builds.
 
-Requests to `/` redirect to `/compare` and preserve the query string.
+Requests to `/` redirect to `/compare` and preserve the query string; a bare `/` opens `/compare` with the required settings filled in.
 
-Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?top=5&post=setback_25` and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
+The HandGrip oval keys (`grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`) are required on every query; none has a default.
+
+Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?top=5&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60` and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
 
 ### CLI (for agents and scripts)
 

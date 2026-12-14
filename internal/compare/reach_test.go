@@ -53,6 +53,7 @@ func parityCases(t *testing.T) []parityCase {
 			Seatpost: post, Saddle: fixtureSaddle(), DynamicRailPitch: pitch,
 
 			Stems: fixtureStems(), SpacerStepMm: 1, Handlebar: persuaderBar(),
+			GripOval: standardOval(),
 		}
 	}
 	linkage := measurements.Fenrir2026_11_30().Seatpost
@@ -65,7 +66,7 @@ func parityCases(t *testing.T) []parityCase {
 
 // oracle decides fits the slow way: the saddle with RearCockpitDoF.FitToBRP,
 // and the hands by placing every stem on every spacer stack evaluated by
-// fit.FitFrontBuilds and measuring with fit.DefaultGripOval.Contains.
+// fit.FitFrontBuilds and measuring with the standard oval's Contains.
 type oracle struct {
 	rear  *assembly.RearCockpitDoF
 	sheet assembly.Planar2DoF
@@ -92,7 +93,7 @@ func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 	ranking, err := fit.FitFrontBuilds(
 		fit.FixedRear(seated),
 		bounds.UnsafeDynamicPoint(500, 750),
-		fit.DefaultGripOval(),
+		standardOval(),
 		fit.FrontOptions{
 			Stems:        c.setup.Stems[:1],
 			SpacerStepMm: c.setup.SpacerStepMm,
@@ -138,7 +139,7 @@ func (o oracle) saddleReachable(t *testing.T, brp pose.Point) bool {
 }
 
 func (o oracle) handReachable(grip pose.Point) bool {
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	for _, placed := range o.grips {
 		if oval.Contains(grip, placed) {
 			return true
@@ -208,7 +209,7 @@ func TestFramesetReachSaddleParity(t *testing.T) {
 // around each placed grip's fit oval, 1e-6 of the oval's size inside and
 // outside its edge.
 func TestFramesetReachHandParity(t *testing.T) {
-	ovalMajor := bounds.WorldHeading(bounds.DynamicWorld, fit.DefaultGripOval().MajorAxisHeadingDeg())
+	ovalMajor := bounds.WorldHeading(bounds.DynamicWorld, standardOval().MajorAxisHeadingDeg())
 	for _, c := range parityCases(t) {
 		t.Run(c.name, func(t *testing.T) {
 			reach, err := compare.NewFramesetReach(c.frameset, c.setup)
@@ -396,7 +397,7 @@ func TestFramesetReachFineSpacerStep(t *testing.T) {
 // fit.FitRear + fit.FitFrontBuilds across reachable, oval-boundary-adjacent,
 // hands-out-of-range, and rear-limited targets.
 func TestFramesetReachFitParity(t *testing.T) {
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	ovalMajor := bounds.WorldHeading(bounds.DynamicWorld, oval.MajorAxisHeadingDeg())
 	for _, c := range parityCases(t) {
 		t.Run(c.name, func(t *testing.T) {

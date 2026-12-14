@@ -42,7 +42,7 @@ func isFinitePoint(p pose.Point) bool {
 // GripOval defines an elliptical HandGrip acceptance region in DynamicWorld.
 // Its minor and major axes pass through the effective HandGrip target center,
 // with the major axis oriented at MajorAxisHeadingDeg in DynamicWorld.
-// Construct instances with NewGripOval or DefaultGripOval.
+// Construct instances with NewGripOval.
 type GripOval struct {
 	semiMinorMm         float64
 	semiMajorMm         float64
@@ -54,19 +54,20 @@ type GripOval struct {
 
 // NewGripOval validates and constructs a GripOval in DynamicWorld. Both
 // semi-axes must be finite and at least 1e-6 mm with semiMinorMm <= semiMajorMm,
-// and majorAxisHeadingDeg must be finite.
+// and majorAxisHeadingDeg must be finite. A rejection is a *bounds.InputError
+// naming the offending value; an inverted pair names the semi-minor axis.
 func NewGripOval(semiMinorMm, semiMajorMm float64, majorAxisHeadingDeg pose.Deg) (GripOval, error) {
 	if !isFinite(semiMinorMm) || semiMinorMm < minOvalSemiAxisMm || !isFinite(1.0/semiMinorMm) {
-		return GripOval{}, fmt.Errorf("grip oval semi-minor axis must be finite and >= %v mm, got %v mm", minOvalSemiAxisMm, semiMinorMm)
+		return GripOval{}, bounds.NewInputError(bounds.InputGripOvalMinor, "grip oval semi-minor axis must be finite and >= %v mm, got %v mm", minOvalSemiAxisMm, semiMinorMm)
 	}
 	if !isFinite(semiMajorMm) || semiMajorMm < minOvalSemiAxisMm || !isFinite(1.0/semiMajorMm) {
-		return GripOval{}, fmt.Errorf("grip oval semi-major axis must be finite and >= %v mm, got %v mm", minOvalSemiAxisMm, semiMajorMm)
+		return GripOval{}, bounds.NewInputError(bounds.InputGripOvalMajor, "grip oval semi-major axis must be finite and >= %v mm, got %v mm", minOvalSemiAxisMm, semiMajorMm)
 	}
 	if semiMinorMm > semiMajorMm {
-		return GripOval{}, fmt.Errorf("grip oval semi-minor axis (%v mm) must not exceed semi-major axis (%v mm)", semiMinorMm, semiMajorMm)
+		return GripOval{}, bounds.NewInputError(bounds.InputGripOvalMinor, "grip oval semi-minor axis (%v mm) must not exceed semi-major axis (%v mm)", semiMinorMm, semiMajorMm)
 	}
 	if !isFinite(float64(majorAxisHeadingDeg)) {
-		return GripOval{}, fmt.Errorf("grip oval major-axis heading must be finite, got %v°", majorAxisHeadingDeg)
+		return GripOval{}, bounds.NewInputError(bounds.InputGripOvalHeading, "grip oval major-axis heading must be finite, got %v°", majorAxisHeadingDeg)
 	}
 	wrappedHeading := majorAxisHeadingDeg.Wrapped()
 	majorHeading := bounds.WorldHeading(bounds.DynamicWorld, wrappedHeading)
@@ -80,16 +81,8 @@ func NewGripOval(semiMinorMm, semiMajorMm float64, majorAxisHeadingDeg pose.Deg)
 	}, nil
 }
 
-// DefaultGripOval returns the standard HandGrip acceptance oval (10 mm
-// semi-minor, 20 mm semi-major, tilted 30° clockwise from vertical = 60°
-// heading in DynamicWorld).
-func DefaultGripOval() GripOval {
-	oval, err := NewGripOval(10, 20, 60)
-	if err != nil {
-		panic(fmt.Sprintf("fit: invalid default GripOval: %v", err))
-	}
-	return oval
-}
+// Valid reports whether o was built by NewGripOval.
+func (o GripOval) Valid() bool { return o.valid }
 
 func (o GripOval) requireValid() {
 	if !o.valid {

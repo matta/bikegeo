@@ -726,8 +726,8 @@
       </div>
       <nav class="site-nav" aria-label="Primary">
         <ul>
-          <li><a href="/compare" aria-current="page">Compare</a></li>
-          <li><a href="/bike">Bike Inspector</a></li>
+          <li><a href="{{.CompareURL}}" aria-current="page">Compare</a></li>
+          <li><a href="{{.BikeURL}}">Bike Inspector</a></li>
         </ul>
       </nav>
     </header>
@@ -737,7 +737,7 @@
         {{if .ErrorMessage}}
         <div id="form-error" class="form-error" role="alert">
           <div><strong>Error:</strong> {{.ErrorMessage}}</div>
-          <a class="btn-secondary" href="/compare" data-preset="error-reset">Reset Defaults</a>
+          <a class="btn-secondary" href="{{.CompareURL}}" data-preset="error-reset">Reset Defaults</a>
         </div>
         {{end}}
 
@@ -769,6 +769,18 @@
               <div class="field">
                 <label for="ctrl-grip-y">HandGrip Y</label>
                 <input id="ctrl-grip-y" name="grip_y" type="number" step="any" value="{{.Form.GripY}}" required aria-describedby="{{if .Form.GripYInvalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.GripYInvalid}} aria-invalid="true"{{end}}>
+              </div>
+              <div class="field">
+                <label for="ctrl-grip-oval-minor">Grip Oval Semi-Minor (mm)</label>
+                <input id="ctrl-grip-oval-minor" name="grip_oval_minor" type="number" step="any" value="{{.Form.GripOvalMinor}}" required{{if .Form.GripOvalMinorInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+              </div>
+              <div class="field">
+                <label for="ctrl-grip-oval-major">Grip Oval Semi-Major (mm)</label>
+                <input id="ctrl-grip-oval-major" name="grip_oval_major" type="number" step="any" value="{{.Form.GripOvalMajor}}" required{{if .Form.GripOvalMajorInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+              </div>
+              <div class="field">
+                <label for="ctrl-grip-oval-heading">Grip Oval Heading (°)</label>
+                <input id="ctrl-grip-oval-heading" name="grip_oval_heading" type="number" step="any" value="{{.Form.GripOvalHeading}}" required{{if .Form.GripOvalHeadingInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
             </div>
           </fieldset>
@@ -805,7 +817,7 @@
         <div class="workbench-footer">
           <div class="control-actions">
             <button id="ctrl-submit" class="btn-primary" type="submit">Compare Bikes</button>
-            <a id="preset-defaults" class="btn-secondary" href="/compare" data-preset="defaults">Reset Defaults</a>
+            <a id="preset-defaults" class="btn-secondary" href="{{.CompareURL}}" data-preset="defaults">Reset Defaults</a>
           </div>
           {{if .HasResults}}
           <div class="telemetry-strip" aria-label="Comparison telemetry">

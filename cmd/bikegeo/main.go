@@ -41,19 +41,23 @@ Query keys:
   post                     seatpost ID
   brp_x, brp_y             BRP target X and Y
   grip_x, grip_y           HandGrip target X and Y
+  grip_oval_minor, grip_oval_major, grip_oval_heading
+                           required: the HandGrip oval's semi-axes in mm and its
+                           major axis's heading in degrees
 
 Both targets are required and use mm from BB (+X forward, +Y up).
 
 Examples:
-  bikegeo compare
-  bikegeo compare 'top_per_frame=0&top=10&post=setback_25'
+  bikegeo compare 'grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo compare 'top_per_frame=0&top=10&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
 `
 
 const bikeUsage = `Usage: bikegeo bike [query]
 
 Evaluates one catalog bike for the /bike query and prints indented JSON.
-The query is URL-encoded; a leading "?" is ignored. With no query, the default
-Otso Fenrir Stainless L build is evaluated against the default fit targets.
+The query is URL-encoded; a leading "?" is ignored. The grip oval keys are
+required; with only those, the default Otso Fenrir Stainless L build is
+evaluated against the default fit targets.
 
 Query keys:
   frame, size                 catalog frame ID and size name
@@ -64,15 +68,18 @@ Query keys:
                               seatpost ID, insertion, saddle rail offset and pitch
   brp_x, brp_y, brp            BRP target X and Y. Use brp=off to clear the target.
   grip_x, grip_y, grip         HandGrip target X and Y. Use grip=off to clear the target.
+  grip_oval_minor, grip_oval_major, grip_oval_heading
+                              required: the HandGrip oval's semi-axes in mm and
+                              its major axis's heading in degrees
   fork_options                "selected" (default) or "all"
   view                        diagram view: bike, seat, or stem
 
 Both targets use mm from BB (+X forward, +Y up).
 
 Examples:
-  bikegeo bike
-  bikegeo bike 'frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20'
-  bikegeo bike 'frame=binary-havok&size=L&brp=off&grip=off'
+  bikegeo bike 'grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo bike 'frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
+  bikegeo bike 'frame=binary-havok&size=L&brp=off&grip=off&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60'
 `
 
 func main() {
@@ -219,7 +226,7 @@ func runServe(args []string, stdout, stderr *cliout.Writer) int {
 		stderr.Printf("Error: %v\n", err)
 		return 1
 	}
-	url := "http://" + ln.Addr().String() + "/compare"
+	url := "http://" + ln.Addr().String() + query.CompareEntryURL()
 	stdout.Printf("bikegeo serving on %s (Ctrl-C to stop)\n", url)
 	if *open {
 		if err := openBrowser(url); err != nil {

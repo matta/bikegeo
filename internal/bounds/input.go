@@ -21,6 +21,9 @@ const (
 	InputSaddleRailPitch   InputField = "saddle rail pitch"
 	InputFitTargetBRP      InputField = "BRP fit target"
 	InputFitTargetGrip     InputField = "HandGrip fit target"
+	InputGripOvalMinor     InputField = "grip oval semi-minor axis"
+	InputGripOvalMajor     InputField = "grip oval semi-major axis"
+	InputGripOvalHeading   InputField = "grip oval major-axis heading"
 )
 
 // InputError carries a field identity independently of its human-readable message.

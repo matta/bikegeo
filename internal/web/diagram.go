@@ -425,8 +425,7 @@ func brpTargetFramingPts(target pose.Point) []svgPoint {
 	return []svgPoint{toSVG(target)}
 }
 
-func gripTargetFramingPts(target pose.Point) []svgPoint {
-	oval := fit.DefaultGripOval()
+func gripTargetFramingPts(target pose.Point, oval fit.GripOval) []svgPoint {
 	ovalPose := pose.NewPose(target, oval.MajorAxisHeadingDeg())
 	pts := make([]svgPoint, 0, 4)
 	for _, along := range []float64{-oval.SemiMajorMm(), oval.SemiMajorMm()} {
@@ -457,7 +456,7 @@ func gripTooltip(entered, coupled pose.Point, status string, gripR float64, miss
 	return tip
 }
 
-func buildFitTargets(res query.BikeResult, view diagramView) []svgFitTarget {
+func buildFitTargets(res query.BikeResult, oval fit.GripOval, view diagramView) []svgFitTarget {
 	if res.Fit == nil {
 		return nil
 	}
@@ -496,7 +495,6 @@ func buildFitTargets(res query.BikeResult, view diagramView) []svgFitTarget {
 		placedSVG := toSVG(placed)
 		miss, _ := res.Fit.GripMiss()
 		gripR, _ := res.Fit.GripR()
-		oval := fit.DefaultGripOval()
 		status := "fail"
 		if res.Fit.GripReached() {
 			status = "pass"
@@ -911,7 +909,7 @@ func buildBikeDiagram(parsed query.Bike, res query.BikeResult) bikeDiagram {
 			pts = append(pts, brpTargetFramingPts(target)...)
 		}
 		if target, ok := res.Fit.GripTarget(); ok {
-			pts = append(pts, gripTargetFramingPts(target)...)
+			pts = append(pts, gripTargetFramingPts(target, parsed.GripOval)...)
 		}
 	}
 	wholeBox := computeViewBoxFromPoints(pts, 95.0, 95.0, 95.0, 100.0)
@@ -950,7 +948,7 @@ func buildBikeDiagram(parsed query.Bike, res query.BikeResult) bikeDiagram {
 		framingOutlines = stemParts
 		if res.Fit != nil {
 			if target, ok := res.Fit.GripTarget(); ok {
-				extraFramingPts = gripTargetFramingPts(target)
+				extraFramingPts = gripTargetFramingPts(target, parsed.GripOval)
 			}
 		}
 	}
@@ -1000,7 +998,7 @@ func buildBikeDiagram(parsed query.Bike, res query.BikeResult) bikeDiagram {
 	}
 
 	unitsPerPx := viewBox.W / nominalDiagramWidthPx
-	targets := buildFitTargets(res, view)
+	targets := buildFitTargets(res, parsed.GripOval, view)
 	landmarks := make([]svgLandmark, 0, len(landmarkSpecs))
 	var labelItems []labelPlaceItem
 

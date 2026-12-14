@@ -123,9 +123,9 @@ func newFixture(t *testing.T, maxSpacersMm float64) fixture {
 }
 
 func TestGripOvalGeometryAndValidation(t *testing.T) {
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	if oval.SemiMinorMm() != 10 || oval.SemiMajorMm() != 20 || oval.MajorAxisHeadingDeg() != 60 {
-		t.Fatalf("DefaultGripOval = (%v, %v, %v), want (10, 20, 60)",
+		t.Fatalf("GripOval = (%v, %v, %v), want (10, 20, 60)",
 			oval.SemiMinorMm(), oval.SemiMajorMm(), oval.MajorAxisHeadingDeg())
 	}
 
@@ -153,17 +153,20 @@ func TestGripOvalGeometryAndValidation(t *testing.T) {
 		name         string
 		minor, major float64
 		heading      pose.Deg
+		field        bounds.InputField
 	}{
-		{"zero minor", 0, 20, 60},
-		{"below min minor", 5e-7, 20, 60},
-		{"negative major", 10, -20, 60},
-		{"minor exceeds major", 25, 10, 60},
-		{"NaN minor", math.NaN(), 20, 60},
-		{"Inf major", 10, math.Inf(1), 60},
-		{"NaN heading", 10, 20, pose.Deg(math.NaN())},
+		{"zero minor", 0, 20, 60, bounds.InputGripOvalMinor},
+		{"below min minor", 5e-7, 20, 60, bounds.InputGripOvalMinor},
+		{"negative major", 10, -20, 60, bounds.InputGripOvalMajor},
+		{"minor exceeds major", 25, 10, 60, bounds.InputGripOvalMinor},
+		{"NaN minor", math.NaN(), 20, 60, bounds.InputGripOvalMinor},
+		{"Inf major", 10, math.Inf(1), 60, bounds.InputGripOvalMajor},
+		{"NaN heading", 10, 20, pose.Deg(math.NaN()), bounds.InputGripOvalHeading},
 	} {
-		if _, err := fit.NewGripOval(tc.minor, tc.major, tc.heading); err == nil {
-			t.Errorf("%s: want error, got nil", tc.name)
+		_, err := fit.NewGripOval(tc.minor, tc.major, tc.heading)
+		var inputErr *bounds.InputError
+		if !errors.As(err, &inputErr) || inputErr.Field != tc.field {
+			t.Errorf("%s: error = %v, want *bounds.InputError on %q", tc.name, err, tc.field)
 		}
 	}
 
@@ -263,7 +266,7 @@ func TestRearSetupCouplingAndInvariants(t *testing.T) {
 		t.Errorf("FitRear NaN err = %v, want InputFitTargetBRP", err)
 	}
 	stem, _ := parts.NewStem(40, 70, 0)
-	if _, err := fixed.AttachAndEvaluate(10, stem, fx.handlebar, dynPt(math.Inf(1), 740), fit.DefaultGripOval()); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
+	if _, err := fixed.AttachAndEvaluate(10, stem, fx.handlebar, dynPt(math.Inf(1), 740), standardOval()); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
 		t.Errorf("AttachAndEvaluate Inf grip err = %v, want InputFitTargetGrip", err)
 	}
 
@@ -280,7 +283,7 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 		t.Fatalf("Clamp: %v", err)
 	}
 	reachableBRP := seated.DynamicSaddle().BRP.Origin()
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	front := fit.FrontOptions{
 		Stems:        fx.stems,
 		SpacerStepMm: 5,
@@ -366,7 +369,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 		t.Fatalf("Clamp: %v", err)
 	}
 	reachableBRP := seated.DynamicSaddle().BRP.Origin()
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 
 	evalAt := func(brp pose.Point, spacers, length float64, angle pose.Deg, enteredGrip pose.Point, forkIdx int) fit.Build {
 		t.Helper()
@@ -504,7 +507,7 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 				SpacerStepMm: tc.stepMm,
 				Handlebar:    fx.handlebar,
 			}
-			res, err := fit.FitFrontBuilds(fit.FixedRear(seated), dynPt(460, 740), fit.DefaultGripOval(), front, 100)
+			res, err := fit.FitFrontBuilds(fit.FixedRear(seated), dynPt(460, 740), standardOval(), front, 100)
 			if err != nil {
 				t.Fatalf("FitFrontBuilds: %v", err)
 			}
@@ -522,7 +525,7 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 	fx := newFixture(t, 30)
 	seated, _ := fx.rear.Clamp(180, 0)
 	rear := fit.FixedRear(seated)
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	validFront := func() fit.FrontOptions {
 		return fit.FrontOptions{
 			Stems:        fx.stems,
@@ -656,7 +659,7 @@ func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
 		t.Fatalf("AttachFront: %v", err)
 	}
 	exactGrip := probe.DynamicHandlebar().HandGrip.Origin()
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 
 	reachedRear, err := fit.FitRear(fx.rear, reachableBRP)
 	if err != nil {
@@ -772,7 +775,7 @@ func TestBuildSealedInvariantsAndAlignedBRPMiss(t *testing.T) {
 
 func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	fx := newFixture(t, 30)
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 	stem, err := parts.NewStem(40, 70, 0)
 	if err != nil {
 		t.Fatalf("NewStem: %v", err)
@@ -963,7 +966,7 @@ func TestFitFrontBuildsKeepsStemsWithDifferentClampHeights(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ranking, err := fit.FitFrontBuilds(fit.FixedRear(seated), setup.DynamicHandlebar().HandGrip.Origin(), fit.DefaultGripOval(), fit.FrontOptions{
+	ranking, err := fit.FitFrontBuilds(fit.FixedRear(seated), setup.DynamicHandlebar().HandGrip.Origin(), standardOval(), fit.FrontOptions{
 		Stems:        []fit.StemOption{{ID: "tall-clamp", Part: tall}, short},
 		SpacerStepMm: 25,
 		Handlebar:    fx.handlebar,
@@ -990,4 +993,13 @@ func fixtureStem(lengthMm float64, angleDeg pose.Deg) fit.StemOption {
 		panic(err)
 	}
 	return fit.StemOption{ID: fmt.Sprintf("fixture-%g-%+g", lengthMm, angleDeg), Part: part}
+}
+
+// standardOval is the 10 x 20 mm, 60 degree grip oval these tests fit with.
+func standardOval() fit.GripOval {
+	oval, err := fit.NewGripOval(10, 20, 60)
+	if err != nil {
+		panic(err)
+	}
+	return oval
 }

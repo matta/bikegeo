@@ -47,7 +47,7 @@ func decodeFrontier(t *testing.T, b coverageWireBuild) wireFrontier {
 // own query, and returns every build's fit counts in scenario order.
 func scenarioFitCounts(t *testing.T, raw string, frames func() []compare.Frame) map[query.CoverageBuildKey][]int {
 	t.Helper()
-	values, err := url.ParseQuery(raw + "&scenarios=uncertainty")
+	values, err := url.ParseQuery(raw + "&scenarios=uncertainty&" + ovalQuery)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func scenarioFitCounts(t *testing.T, raw string, frames func() []compare.Frame) 
 	exact := func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
 	counts := make(map[query.CoverageBuildKey][]int)
 	for _, target := range parsed.Request.Scenarios {
-		shifted, err := url.ParseQuery(raw)
+		shifted, err := url.ParseQuery(raw + "&" + ovalQuery)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -33,7 +33,8 @@ import (
 const fitBoundTolMm = 1e-9
 
 // CockpitSetup is the hardware fit coverage installs on every frameset: the
-// saddle on its seatpost, and the offered stems, spacer steps, and handlebar.
+// saddle on its seatpost, the offered stems, spacer steps, and handlebar, and
+// the oval a placed HandGrip must land in.
 type CockpitSetup struct {
 	Seatpost         parts.Seatpost
 	Saddle           parts.Saddle
@@ -42,6 +43,7 @@ type CockpitSetup struct {
 	Stems        []fit.StemOption
 	SpacerStepMm float64
 	Handlebar    parts.Handlebar
+	GripOval     fit.GripOval
 }
 
 func (s CockpitSetup) validate() error {
@@ -53,6 +55,9 @@ func (s CockpitSetup) validate() error {
 	}
 	if !s.Handlebar.Valid() {
 		return fmt.Errorf("fit coverage needs a handlebar")
+	}
+	if !s.GripOval.Valid() {
+		return fmt.Errorf("fit coverage needs a grip oval")
 	}
 	if _, err := fit.NewSpacerLadder(0, s.SpacerStepMm); err != nil {
 		return err
@@ -121,13 +126,13 @@ func NewFramesetReach(fs *assembly.Frameset, setup CockpitSetup) (FramesetReach,
 	if err != nil {
 		return FramesetReach{}, err
 	}
-	return newFramesetReach(sheet, bases, spacerHeading, spacers)
+	return newFramesetReach(sheet, bases, spacerHeading, spacers, setup.GripOval)
 }
 
 // newFramesetReach prepares a reach from its geometry: the BRP parallelogram
 // sheet, each stem's hand grip at zero spacers, the direction spacers move the
-// grip, and the spacer stacks.
-func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeading pose.Heading, spacers fit.SpacerLadder) (FramesetReach, error) {
+// grip, the spacer stacks, and the fit oval.
+func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeading pose.Heading, spacers fit.SpacerLadder, oval fit.GripOval) (FramesetReach, error) {
 	bb := bounds.WorldOriginPose(bounds.DynamicWorld, 0).Origin()
 	headingA, headingB := sheet.AxisA.Heading, sheet.AxisB.Heading
 	if _, _, ok := pose.DecomposeAlong(bb.Sub(bb), headingA, headingB); !ok {
@@ -152,7 +157,6 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 		return sheet.Origin.Add(pose.Along(headingA, a)).Add(pose.Along(headingB, b))
 	}
 
-	oval := fit.DefaultGripOval()
 	r := FramesetReach{
 		bb:            bb,
 		sheetOrigin:   sheet.Origin,

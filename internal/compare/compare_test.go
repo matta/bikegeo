@@ -154,6 +154,7 @@ func fixtureRequest() compare.Request {
 		Stems:        fixtureStems(),
 		SpacerStepMm: 5,
 		Handlebar:    persuaderBar(),
+		GripOval:     standardOval(),
 		Target:       assembly.FitTarget{BRP: &brp, HandGrip: &grip},
 		TopPerFrame:  0,
 		Top:          0,
@@ -284,7 +285,7 @@ func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
 		SpacerStepMm: req.SpacerStepMm,
 		Handlebar:    req.Handlebar,
 	}
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 
 	for i, row := range ranking.Rows {
 		f := frameByID[row.FrameID]
@@ -398,6 +399,7 @@ func TestRankRejectsInvalidRequests(t *testing.T) {
 		{"unsupported travel", func(r *compare.Request) { r.Frames[0].Forks[1].Travel = parts.ForkTravel(115) }, []string{"has unsupported travel 115 mm"}},
 		{"no seatpost", func(r *compare.Request) { r.Seatpost = nil }, []string{"compare needs a seatpost"}},
 		{"no handlebar", func(r *compare.Request) { r.Handlebar = parts.Handlebar{} }, []string{"compare needs a handlebar"}},
+		{"no grip oval", func(r *compare.Request) { r.GripOval = fit.GripOval{} }, []string{"compare needs a grip oval"}},
 		{"no BRP", func(r *compare.Request) { r.Target.BRP = nil }, []string{"compare needs a BRP target"}},
 		{"no HandGrip", func(r *compare.Request) { r.Target.HandGrip = nil }, []string{"compare needs a HandGrip target"}},
 		{"negative top per frame", func(r *compare.Request) { r.TopPerFrame = -1 }, []string{"top per frame must be 0 or more, got -1"}},

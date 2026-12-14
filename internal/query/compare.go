@@ -53,12 +53,12 @@ type CompareResult struct {
 }
 
 // comparisonKeys are accepted by both compare and coverage, once each.
-var comparisonKeys = []string{
+var comparisonKeys = slices.Concat([]string{
 	"top_per_frame", "top",
 	"post",
 	"brp_x", "brp_y", "brp",
 	"grip_x", "grip_y", "grip",
-}
+}, gripOvalKeys)
 
 // CatalogFrames adapts catalog.Frames() into compare frames in ascending
 // frame ID order with declared size and fork order. Sliding-dropout frames are
@@ -127,7 +127,13 @@ func ParseCompare(q url.Values) (Compare, error) {
 		return Compare{}, err
 	}
 
+	oval, err := parseGripOval(q)
+	if err != nil {
+		return Compare{}, err
+	}
+
 	request, bar := defaultCompareHardware(post)
+	request.GripOval = oval
 	request.Frames = CatalogFrames()
 	request.Target = target
 	request.TopPerFrame = topPerFrame
@@ -222,6 +228,7 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 		BrpTarget:      &brp,
 		defaultBRP:     c.defaultBRP,
 		GripTarget:     &grip,
+		GripOval:       c.Request.GripOval,
 		AllForkOptions: false,
 	}
 	placed, err := bike.WithRankedPlacement(row.Build)

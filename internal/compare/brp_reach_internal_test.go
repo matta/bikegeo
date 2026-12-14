@@ -113,7 +113,7 @@ func TestBRPCircleWrappedLandmark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reach, err := newFramesetReach(sheet, []pose.Point{bounds.UnsafeDynamicPoint(0, 0)}, bounds.WorldHeading(bounds.DynamicWorld, 0), spacers)
+	reach, err := newFramesetReach(sheet, []pose.Point{bounds.UnsafeDynamicPoint(0, 0)}, bounds.WorldHeading(bounds.DynamicWorld, 0), spacers, standardOval())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestBRPCircleHandsShortInterior(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reach, err := newFramesetReach(sheet, []pose.Point{bounds.UnsafeDynamicPoint(460, 699)}, bounds.WorldHeading(bounds.DynamicWorld, 0), spacers)
+	reach, err := newFramesetReach(sheet, []pose.Point{bounds.UnsafeDynamicPoint(460, 699)}, bounds.WorldHeading(bounds.DynamicWorld, 0), spacers, standardOval())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,4 +202,13 @@ func TestBRPCircleHandsShortInterior(t *testing.T) {
 			check(delta)
 		}
 	}
+}
+
+// standardOval is the 10 x 20 mm, 60 degree grip oval these tests fit with.
+func standardOval() fit.GripOval {
+	oval, err := fit.NewGripOval(10, 20, 60)
+	if err != nil {
+		panic(err)
+	}
+	return oval
 }

@@ -189,7 +189,7 @@ func TestDiagramPartialAndClearedTargets(t *testing.T) {
 
 func TestDiagramTargetAwareFraming(t *testing.T) {
 	def := query.DefaultBike()
-	oval := fit.DefaultGripOval()
+	oval := standardOval()
 
 	// Seat view contains Target BRP.
 	seatDoc := loadBikeDoc(t, "/bike?view=seat")
@@ -239,7 +239,7 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 			}
 		}
 		if view == "bike" || view == "stem" {
-			for _, c := range gripTargetFramingPts(dynPt(950, 1150)) {
+			for _, c := range gripTargetFramingPts(dynPt(950, 1150), oval) {
 				if !box.contains(c) {
 					t.Errorf("%s extreme viewBox %+v does not contain Grip corner %+v", view, box, c)
 				}
@@ -692,4 +692,13 @@ func TestDiagramSubMicronRearLimitRendersFailAndSurfacesSubmittedFit(t *testing.
 	if brpOnlyDoc.Find(`[data-metric="submitted-grip-r"]`).Length() != 0 {
 		t.Error("brp-only mode unexpectedly rendered [data-metric='submitted-grip-r']")
 	}
+}
+
+// standardOval is the 10 x 20 mm, 60 degree grip oval these tests fit with.
+func standardOval() fit.GripOval {
+	oval, err := fit.NewGripOval(10, 20, 60)
+	if err != nil {
+		panic(err)
+	}
+	return oval
 }

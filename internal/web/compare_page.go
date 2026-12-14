@@ -29,24 +29,31 @@ type selectOption struct {
 }
 
 type compareFormValues struct {
-	PostOptions        []selectOption
-	BrpX               string
-	BrpY               string
-	GripX              string
-	GripY              string
-	TopPerFrame        string
-	Top                string
-	PostInvalid        bool
-	BrpXInvalid        bool
-	BrpYInvalid        bool
-	GripXInvalid       bool
-	GripYInvalid       bool
-	TopPerFrameInvalid bool
-	TopInvalid         bool
-	ExampleBrpX        string
-	ExampleBrpY        string
-	ExampleGripX       string
-	ExampleGripY       string
+	PostOptions     []selectOption
+	BrpX            string
+	BrpY            string
+	GripX           string
+	GripY           string
+	GripOvalMinor   string
+	GripOvalMajor   string
+	GripOvalHeading string
+	TopPerFrame     string
+	Top             string
+	PostInvalid     bool
+	BrpXInvalid     bool
+	BrpYInvalid     bool
+	GripXInvalid    bool
+	GripYInvalid    bool
+
+	GripOvalMinorInvalid   bool
+	GripOvalMajorInvalid   bool
+	GripOvalHeadingInvalid bool
+	TopPerFrameInvalid     bool
+	TopInvalid             bool
+	ExampleBrpX            string
+	ExampleBrpY            string
+	ExampleGripX           string
+	ExampleGripY           string
 }
 
 type compareRowView struct {
@@ -111,6 +118,8 @@ type compareView struct {
 	StatusLegend           []fitStatusLegendItem
 	Rows                   []compareRowView
 	SlidingDropoutsSummary string
+	CompareURL             string // entry links for navigation and reset
+	BikeURL                string
 }
 
 func cleanZero(v, halfStep float64) float64 {
@@ -397,11 +406,15 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		FrameCount:  frameCount,
 		HasResults:  true,
 		Form: compareFormValues{
-			PostOptions:  buildPostSelectOptions(parsed.Post.ID, false),
-			BrpX:         formatFormFloat(parsed.BrpTarget.X()),
-			BrpY:         formatFormFloat(parsed.BrpTarget.Y()),
-			GripX:        formatFormFloat(parsed.GripTarget.X()),
-			GripY:        formatFormFloat(parsed.GripTarget.Y()),
+			PostOptions:     buildPostSelectOptions(parsed.Post.ID, false),
+			BrpX:            formatFormFloat(parsed.BrpTarget.X()),
+			BrpY:            formatFormFloat(parsed.BrpTarget.Y()),
+			GripX:           formatFormFloat(parsed.GripTarget.X()),
+			GripY:           formatFormFloat(parsed.GripTarget.Y()),
+			GripOvalMinor:   formatFormFloat(parsed.Request.GripOval.SemiMinorMm()),
+			GripOvalMajor:   formatFormFloat(parsed.Request.GripOval.SemiMajorMm()),
+			GripOvalHeading: formatFormFloat(float64(parsed.Request.GripOval.MajorAxisHeadingDeg())),
+
 			TopPerFrame:  topPerFrameStr,
 			Top:          topStr,
 			ExampleBrpX:  formatFormFloat(defBrp.X()),
@@ -417,7 +430,9 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 			BrpTargetText:    fmt.Sprintf("(%s, %s) mm", formatFormFloat(parsed.BrpTarget.X()), formatFormFloat(parsed.BrpTarget.Y())),
 			GripTargetText:   fmt.Sprintf("(%.1f, %.1f) mm", cleanZero(parsed.GripTarget.X(), 0.05), cleanZero(parsed.GripTarget.Y(), 0.05)),
 		},
-		StatusLegend:           fitStatusLegend(),
+		StatusLegend:           fitStatusLegend(parsed.Request.GripOval),
+		CompareURL:             query.CompareEntryURL(),
+		BikeURL:                query.BikeEntryURL(),
 		Rows:                   rows,
 		SlidingDropoutsSummary: slidingDropoutsSummary,
 	}, nil
@@ -458,7 +473,19 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 		gripY = ""
 	}
 
+	// An absent oval key is prefilled with the entry value, so submitting the
+	// form completes the query.
+	entry := query.EntryValues()
+	oval := func(key string) string {
+		if q.Has(key) {
+			return strings.TrimSpace(q.Get(key))
+		}
+		return entry.Get(key)
+	}
+
 	view := compareView{
+		CompareURL:   query.CompareEntryURL(),
+		BikeURL:      query.BikeEntryURL(),
 		PageTitle:    "Invalid Comparison — bikegeo",
 		HeaderBadge:  "Invalid query",
 		FrameCount:   frameCount,
@@ -470,6 +497,9 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 			BrpY:               brpY,
 			GripX:              gripX,
 			GripY:              gripY,
+			GripOvalMinor:      oval("grip_oval_minor"),
+			GripOvalMajor:      oval("grip_oval_major"),
+			GripOvalHeading:    oval("grip_oval_heading"),
 			TopPerFrame:        strings.TrimSpace(q.Get("top_per_frame")),
 			Top:                strings.TrimSpace(q.Get("top")),
 			PostInvalid:        postInvalid,
@@ -478,11 +508,15 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 			GripXInvalid:       invalidField == "grip" || invalidField == "grip_x",
 			GripYInvalid:       invalidField == "grip" || invalidField == "grip_y",
 			TopPerFrameInvalid: invalidField == "top_per_frame",
-			TopInvalid:         invalidField == "top",
-			ExampleBrpX:        formatFormFloat(defBrp.X()),
-			ExampleBrpY:        formatFormFloat(defBrp.Y()),
-			ExampleGripX:       formatFormFloat(defGrip.X()),
-			ExampleGripY:       formatFormFloat(defGrip.Y()),
+
+			GripOvalMinorInvalid:   invalidField == "grip_oval_minor",
+			GripOvalMajorInvalid:   invalidField == "grip_oval_major",
+			GripOvalHeadingInvalid: invalidField == "grip_oval_heading",
+			TopInvalid:             invalidField == "top",
+			ExampleBrpX:            formatFormFloat(defBrp.X()),
+			ExampleBrpY:            formatFormFloat(defBrp.Y()),
+			ExampleGripX:           formatFormFloat(defGrip.X()),
+			ExampleGripY:           formatFormFloat(defGrip.Y()),
 		},
 	}
 	renderCompareTemplate(w, http.StatusBadRequest, view)

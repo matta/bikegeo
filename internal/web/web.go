@@ -50,7 +50,12 @@ func newHandler(compareFrames func() []compare.Frame) http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
-		target := url.URL{Path: "/compare", RawQuery: r.URL.RawQuery}
+		// A bare root is an entry link, so it opens a fully specified query.
+		raw := r.URL.RawQuery
+		if raw == "" {
+			raw = query.EntryValues().Encode()
+		}
+		target := url.URL{Path: "/compare", RawQuery: raw}
 		http.Redirect(w, r, target.String(), http.StatusPermanentRedirect)
 	})
 	mux.HandleFunc("/compare", func(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +162,8 @@ type bikeView struct {
 	ExampleGripX         string
 	ExampleGripY         string
 	MaxSpacersMm         float64
+	CompareURL           string // entry links for the site navigation
+	BikeURL              string
 }
 
 // bikeFittingView is the fitting summary for a submitted build and its targets.
@@ -296,9 +303,8 @@ func fitStatusDefinition(s fit.Status, gripIn, gripOut string) string {
 }
 
 // fitStatusLegend defines the three physical fit statuses in rank order.
-func fitStatusLegend() []fitStatusLegendItem {
-	oval := fit.DefaultGripOval()
-	gripIn := fmt.Sprintf("HandGrip inside the ±%.0f × ±%.0f mm oval (R ≤ %.1f)", oval.SemiMinorMm(), oval.SemiMajorMm(), fit.MaxNormalizedRadius)
+func fitStatusLegend(oval fit.GripOval) []fitStatusLegendItem {
+	gripIn := fmt.Sprintf("HandGrip inside the ±%s × ±%s mm oval (R ≤ %.1f)", formatTrimmedFloat(oval.SemiMinorMm()), formatTrimmedFloat(oval.SemiMajorMm()), fit.MaxNormalizedRadius)
 	gripOut := fmt.Sprintf("HandGrip outside the oval (R > %.1f)", fit.MaxNormalizedRadius)
 	statuses := fit.AllStatuses()
 	legend := make([]fitStatusLegendItem, len(statuses))
@@ -360,6 +366,12 @@ func bikeInputField(err error) string {
 		return "rail_pitch"
 	case bounds.InputFitTargetBRP:
 		return "brp_x"
+	case bounds.InputGripOvalMinor:
+		return "grip_oval_minor"
+	case bounds.InputGripOvalMajor:
+		return "grip_oval_major"
+	case bounds.InputGripOvalHeading:
+		return "grip_oval_heading"
 	default:
 		return ""
 	}

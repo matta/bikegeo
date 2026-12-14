@@ -66,7 +66,7 @@ func TestFramesetReachHandWorked(t *testing.T) {
 		t.Fatal(err)
 	}
 	reach, err := newFramesetReach(sheet, []pose.Point{bounds.UnsafeDynamicPoint(500, 600)},
-		bounds.WorldHeading(bounds.DynamicWorld, 90), spacers)
+		bounds.WorldHeading(bounds.DynamicWorld, 90), spacers, standardOval())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestFramesetReachHandAngleWorked(t *testing.T) {
 		t.Fatal(err)
 	}
 	reach, err := newFramesetReach(sheet, []pose.Point{bounds.UnsafeDynamicPoint(500, 660)},
-		bounds.WorldHeading(bounds.DynamicWorld, 90), spacers)
+		bounds.WorldHeading(bounds.DynamicWorld, 90), spacers, standardOval())
 	if err != nil {
 		t.Fatal(err)
 	}
