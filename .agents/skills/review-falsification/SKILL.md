@@ -1,13 +1,14 @@
 ---
 name: review-falsification
-description: Perform an adversarial falsification review of code changes—actively trying to disprove assumptions, invariants, and contracts with concrete evidence rather than reading charitably for intent. Use when asked for a falsification, correctness, or bug-hunting review, or when reviewing bug fixes and settled logic for defects and test gaps.
+description: Perform an adversarial falsification review of code changes—actively trying to disprove assumptions, invariants, and contracts with concrete evidence rather than reading charitably for intent. Use only when Matt explicitly asks for a falsification, hardening, or bug-hunting review.
+disable-model-invocation: true
 ---
 
 # Adversarial Falsification Review
 
-This skill is **additive**: do not narrow your review to the lenses below or omit any avenue of falsification you would normally pursue (except avenues excluded by this skill or project rules). Perform a thorough adversarial falsification review of the change using your full judgment—actively trying to disprove the code's assumptions, contracts, and invariants rather than accepting guards or branches because their intent looks clear. Do not excuse live defects because future work may refactor the code.
+Try to disprove the change's assumptions, contracts, and invariants with concrete evidence, rather than accepting guards or branches because their intent looks clear. The lenses below are this project's usual weak spots, not a limit. Do not excuse live defects because future work may refactor the code. Report the few findings most likely to be real defects, and stop when further probing is unlikely to turn up a high or medium one.
 
-Review the target the user specifies; if unspecified, review all changes relative to the base branch—committed, staged, unstaged, and untracked—or `HEAD` when there are none, and state what you reviewed. When reviewing changes authored in the current conversation (or when asked for an independent pass), delegate to a subagent without conversation history, passing the target, user constraints, and path to this skill; if this session is already fresh, review inline. Do not modify or stage tracked files, and leave no untracked or temporary files behind when finished; report findings only unless the user asks you to apply fixes.
+Review the target the user specifies; if unspecified, review all changes relative to the base branch—committed, staged, unstaged, and untracked—or `HEAD` when there are none, and state what you reviewed. A reviewer without the authoring conversation's history sees the change more clearly, so when the change is large or was written in a long session, you may delegate to a fresh subagent, passing the target, user constraints, and the path to this skill; otherwise review inline. Do not modify or stage tracked files, and leave no untracked or temporary files behind when finished; report findings only unless the user asks you to apply fixes.
 
 Beyond your normal codebase exploration, inspect project rule or specification documents and real fixtures or source records whenever behavior depends on them. Where execution is available, test hypotheses empirically against the real code under test—cleaning up any temporary in-harness probes before finishing—rather than relying on static reading alone or testing a hand-copied re-implementation.
 
