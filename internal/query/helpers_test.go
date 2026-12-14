@@ -11,11 +11,6 @@ func dynPt(x, y float64) pose.Point {
 	return bounds.UnsafeDynamicPoint(x, y)
 }
 
-// idmatchCoverageTargets is the idmatch fit-jig BRP and HandGrip targets
-// (measurements.IdmatchJig), the defaults before the Fenrir survey, as dotted
-// compare and coverage keys.
-const idmatchCoverageTargets = "target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"
-
 // startCompareTargets returns the starting compare query's BRP and HandGrip
 // targets.
 func startCompareTargets() (brp, grip pose.Point) {

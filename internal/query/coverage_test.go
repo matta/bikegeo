@@ -43,8 +43,29 @@ func mustParseCoverage(t *testing.T, raw string) query.ResolvedCoverage {
 	return parsed
 }
 
+// coverageWith returns the coverage entry query after edit changes it. Its
+// sags are a copy, so edit may set one without changing the entry query.
+func coverageWith(edit func(q *query.Coverage)) query.Coverage {
+	q := querytest.CoverageEntry()
+	q.Settings.SagPct = maps.Clone(q.Settings.SagPct)
+	edit(&q)
+	return q
+}
+
+// idmatchTargets moves both coverage targets to the idmatch fit jig's.
+func idmatchTargets(q *query.Coverage) {
+	q.Target = querytest.IdmatchTargets()
+}
+
+// coverageError resolves q, with the entry sags of forks it does not evaluate
+// dropped as querytest does, and returns its error.
+func coverageError(q query.Coverage) error {
+	_, err := querytest.CoverageWithEvaluatedSags(q).Resolve()
+	return err
+}
+
 func TestParseCoverageDefaults(t *testing.T) {
-	parsed := mustParseCoverage(t, "")
+	parsed := querytest.MustResolveCoverage(t, querytest.CoverageEntry())
 	request := parsed.Request
 	if parsed.Post.ID != "redshift_shockstop_pro" {
 		t.Errorf("post = %q, want %q", parsed.Post.ID, "redshift_shockstop_pro")
@@ -84,32 +105,51 @@ func TestParseCoverageScenarios(t *testing.T) {
 	defaultBrp, defaultGrip := startCompareTargets()
 	explicitBrp, explicitGrip := dynPt(-219, 713.1), dynPt(481, 726)
 	for _, target := range []struct {
-		name, raw string
-		nominal   assembly.FitTarget
+		name    string
+		base    query.Coverage
+		nominal assembly.FitTarget
 	}{
-		{"default", "", coupledTarget(t, defaultBrp, defaultGrip)},
-		{"explicit", idmatchCoverageTargets, coupledTarget(t, explicitBrp, explicitGrip)},
+		{"default", querytest.CoverageEntry(), coupledTarget(t, defaultBrp, defaultGrip)},
+		{"explicit", coverageWith(idmatchTargets), coupledTarget(t, explicitBrp, explicitGrip)},
 	} {
 		box, err := compare.TargetBoxScenarios(target.nominal, sigma)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, test := range []struct {
-			scenarios string
+			name      string
+			scenarios document.Optional[string]
 			want      []assembly.FitTarget
 		}{
-			{"", []assembly.FitTarget{target.nominal}},
-			{"&scenarios=", []assembly.FitTarget{target.nominal}},
-			{"&scenarios=nominal", []assembly.FitTarget{target.nominal}},
-			{"&scenarios=uncertainty", box},
+			{"", document.Optional[string]{}, []assembly.FitTarget{target.nominal}},
+			{"&scenarios=nominal", document.Some("nominal"), []assembly.FitTarget{target.nominal}},
+			{"&scenarios=uncertainty", document.Some("uncertainty"), box},
 		} {
-			t.Run(target.name+test.scenarios, func(t *testing.T) {
-				got := mustParseCoverage(t, target.raw+test.scenarios).Request.Scenarios
+			t.Run(target.name+test.name, func(t *testing.T) {
+				q := target.base
+				q.Scenarios = test.scenarios
+				got := querytest.MustResolveCoverage(t, q).Request.Scenarios
 				if !reflect.DeepEqual(got, test.want) {
 					t.Errorf("got %d scenarios, want %d around the parsed target", len(got), len(test.want))
 				}
 			})
 		}
+		// A blank scenarios value means unset, which only the dotted form can say.
+		t.Run(target.name+"&scenarios=", func(t *testing.T) {
+			values := document.Flatten(querytest.CoverageWithEvaluatedSags(target.base))
+			values.Set("scenarios", "")
+			tree, err := document.Unflatten(values)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := query.ResolveCoverage(tree)
+			if err != nil {
+				t.Fatalf("ResolveCoverage(%s): %v", values.Encode(), err)
+			}
+			if got := parsed.Request.Scenarios; !reflect.DeepEqual(got, []assembly.FitTarget{target.nominal}) {
+				t.Errorf("got %d scenarios, want just nominal", len(got))
+			}
+		})
 	}
 }
 
@@ -123,7 +163,9 @@ func coupledTarget(t *testing.T, brp, grip pose.Point) assembly.FitTarget {
 }
 
 func TestParseCoverageBRPAngleDeltas(t *testing.T) {
-	parsed := mustParseCoverage(t, "landmarks.brp_angle_delta_deg=0.4&landmarks.brp_angle_delta_deg=-1&landmarks.brp_angle_delta_deg=0")
+	parsed := querytest.MustResolveCoverage(t, coverageWith(func(q *query.Coverage) {
+		q.Landmarks.BRPAngleDeltaDeg = []pose.Deg{0.4, -1, 0}
+	}))
 	// A chart-angle delta grows clockwise, so compare's counter-clockwise
 	// deltas are their negatives.
 	if got, want := parsed.Request.BRPAngleDeltas, []pose.Deg{-0.4, 1, 0}; !slices.Equal(got, want) {
@@ -142,7 +184,7 @@ func TestParseCoverageRejectsBRPAngleDeltas(t *testing.T) {
 }
 
 func TestCoverageBRPReachJSONCases(t *testing.T) {
-	parsed := mustParseCoverage(t, "")
+	parsed := querytest.MustResolveCoverage(t, querytest.CoverageEntry())
 	result := parsed.ResolveResult(compare.CoverageResult{Shortlist: []compare.CoverageRow{
 		{
 			Rigid:          true, // a rigid fork takes no sag, so the bike query names none
@@ -233,27 +275,32 @@ func findCoverageAnchor(t *testing.T) coverageAnchor {
 	return coverageAnchor{}
 }
 
-func (a coverageAnchor) frameKey() string { return "anchor.frame=" + a.frame }
-func (a coverageAnchor) sizeKey() string  { return "anchor.size=" + a.size }
-func (a coverageAnchor) forkKey() string  { return "anchor.fork=" + a.fork }
-func (a coverageAnchor) query() string    { return a.frameKey() + "&" + a.sizeKey() + "&" + a.forkKey() }
+// anchor returns the query's anchor naming the whole build.
+func (a coverageAnchor) anchor() document.Optional[query.CoverageAnchor] {
+	return document.Some(query.CoverageAnchor{Frame: a.frame, Size: a.size, Fork: a.fork})
+}
 
 func TestParseCoverageAnchor(t *testing.T) {
 	anchor := findCoverageAnchor(t)
-	const caps = "&limit.rows=5&limit.rows_per_frame=2"
 	want := compare.RowKey{FrameID: anchor.frame, Size: anchor.size, ForkID: anchor.fork}
 	for _, test := range []struct {
-		order                 string
+		name                  string
+		order                 document.Optional[string]
 		coreTop, coreTopFrame int
 	}{
 		// The coverage order is the core's own, so the core applies the caps.
-		{"", 5, 2},
-		{"&order=coverage", 5, 2},
+		{"", document.Optional[string]{}, 5, 2},
+		{"&order=coverage", document.Some("coverage"), 5, 2},
 		// Overlap order sorts after the core, so the core keeps every candidate.
-		{"&order=anchor_overlap", 0, 0},
+		{"&order=anchor_overlap", document.Some("anchor_overlap"), 0, 0},
 	} {
-		t.Run(test.order, func(t *testing.T) {
-			request := mustParseCoverage(t, anchor.query()+caps+test.order).Request
+		t.Run(test.name, func(t *testing.T) {
+			request := querytest.MustResolveCoverage(t, coverageWith(func(q *query.Coverage) {
+				q.Anchor = anchor.anchor()
+				q.Limit.Rows = document.Some(5)
+				q.Limit.RowsPerFrame = document.Some(2)
+				q.Order = test.order
+			})).Request
 			if request.Anchor == nil || *request.Anchor != want {
 				t.Errorf("anchor = %+v, want %+v", request.Anchor, want)
 			}
@@ -305,22 +352,42 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 		Dominated: []compare.CoverageRow{misses, anchorRow, twin, far},
 		RowCount:  5,
 	}
+	anchorOverlap := func(q *query.Coverage) { q.Order = document.Some("anchor_overlap") }
 	for _, test := range []struct {
-		query string
-		core  compare.CoverageResult
-		want  []compare.CoverageRow
+		name string
+		edit func(q *query.Coverage)
+		core compare.CoverageResult
+		want []compare.CoverageRow
 	}{
-		{"&order=anchor_overlap", core, []compare.CoverageRow{superset, anchorRow, twin, misses, far}},
-		{"&order=anchor_overlap&limit.rows=1", core, []compare.CoverageRow{superset}},
-		{"&order=anchor_overlap&limit.rows=2", core, []compare.CoverageRow{superset, anchorRow}},
-		{"&order=anchor_overlap&limit.rows_per_frame=1", core, []compare.CoverageRow{superset, twin, far}},
-		{"&order=anchor_overlap&limit.rows=1", compare.CoverageResult{Anchor: &anchorRow, RowCount: 0}, nil},
-		{"", core, []compare.CoverageRow{superset, misses, anchorRow, twin, far}},
-		{"&order=coverage", core, []compare.CoverageRow{superset, misses, anchorRow, twin, far}},
-		{"&order=anchor_overlap&scenarios=uncertainty", split, []compare.CoverageRow{more, fewer}},
+		{"&order=anchor_overlap", anchorOverlap, core, []compare.CoverageRow{superset, anchorRow, twin, misses, far}},
+		{"&order=anchor_overlap&limit.rows=1", func(q *query.Coverage) {
+			anchorOverlap(q)
+			q.Limit.Rows = document.Some(1)
+		}, core, []compare.CoverageRow{superset}},
+		{"&order=anchor_overlap&limit.rows=2", func(q *query.Coverage) {
+			anchorOverlap(q)
+			q.Limit.Rows = document.Some(2)
+		}, core, []compare.CoverageRow{superset, anchorRow}},
+		{"&order=anchor_overlap&limit.rows_per_frame=1", func(q *query.Coverage) {
+			anchorOverlap(q)
+			q.Limit.RowsPerFrame = document.Some(1)
+		}, core, []compare.CoverageRow{superset, twin, far}},
+		{"&order=anchor_overlap&limit.rows=1", func(q *query.Coverage) {
+			anchorOverlap(q)
+			q.Limit.Rows = document.Some(1)
+		}, compare.CoverageResult{Anchor: &anchorRow, RowCount: 0}, nil},
+		{"", func(q *query.Coverage) {}, core, []compare.CoverageRow{superset, misses, anchorRow, twin, far}},
+		{"&order=coverage", func(q *query.Coverage) { q.Order = document.Some("coverage") }, core, []compare.CoverageRow{superset, misses, anchorRow, twin, far}},
+		{"&order=anchor_overlap&scenarios=uncertainty", func(q *query.Coverage) {
+			anchorOverlap(q)
+			q.Scenarios = document.Some("uncertainty")
+		}, split, []compare.CoverageRow{more, fewer}},
 	} {
-		t.Run(test.query, func(t *testing.T) {
-			parsed := mustParseCoverage(t, anchor.query()+test.query)
+		t.Run(test.name, func(t *testing.T) {
+			parsed := querytest.MustResolveCoverage(t, coverageWith(func(q *query.Coverage) {
+				q.Anchor = anchor.anchor()
+				test.edit(q)
+			}))
 			result := parsed.ResolveResult(test.core)
 			var got, want []string
 			for _, build := range result.Builds {
@@ -361,7 +428,12 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 }
 
 func TestParseCoverageExplicitQuery(t *testing.T) {
-	parsed := mustParseCoverage(t, "build.seatpost=setback_25&limit.rows=5&limit.rows_per_frame=2&"+idmatchCoverageTargets)
+	parsed := querytest.MustResolveCoverage(t, coverageWith(func(q *query.Coverage) {
+		q.Build.Seatpost = "setback_25"
+		q.Limit.Rows = document.Some(5)
+		q.Limit.RowsPerFrame = document.Some(2)
+		idmatchTargets(q)
+	}))
 	if parsed.Post.ID != "setback_25" {
 		t.Errorf("post = %q, want setback_25", parsed.Post.ID)
 	}
@@ -377,9 +449,15 @@ func TestParseCoverageExplicitQuery(t *testing.T) {
 }
 
 func TestParseCoverageUsesCompareHardware(t *testing.T) {
-	const raw = "build.seatpost=setback_25&" + idmatchCoverageTargets
-	coverageRequest := mustParseCoverage(t, raw).Request
-	compareRequest := mustParseCompare(t, "build.seatpost=setback_25&"+idmatchCoverageTargets).Request
+	coverageRequest := querytest.MustResolveCoverage(t, coverageWith(func(q *query.Coverage) {
+		q.Build.Seatpost = "setback_25"
+		idmatchTargets(q)
+	})).Request
+	compareRequest := querytest.MustResolveCompare(t, compareWith(func(q *query.Compare) {
+		q.Build.Seatpost = "setback_25"
+		jig := querytest.IdmatchTargets()
+		q.Target.BRP, q.Target.Grip = jig.BRP, jig.Grip
+	})).Request
 	wantCockpit := compare.CockpitSetup{
 		Seatpost:         compareRequest.Seatpost,
 		Saddle:           compareRequest.Saddle,
@@ -401,18 +479,47 @@ func TestParseCoverageUsesCompareHardware(t *testing.T) {
 
 func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 	anchor := findCoverageAnchor(t)
+	onlyAnchor := func(frame, size, fork string) func(q *query.Coverage) {
+		return func(q *query.Coverage) {
+			q.Anchor = document.Some(query.CoverageAnchor{Frame: frame, Size: size, Fork: fork})
+		}
+	}
+	for _, test := range []struct {
+		name string
+		edit func(q *query.Coverage)
+		path string
+	}{
+		{"filter.fork=basis", func(q *query.Coverage) { q.Filter.Fork = []string{"basis"} }, "filter.fork"},
+		{"filter.fork=unknown", func(q *query.Coverage) { q.Filter.Fork = []string{"unknown"} }, "filter.fork"},
+		{"filter.fork=90", func(q *query.Coverage) { q.Filter.Fork = []string{"90"} }, "filter.fork"},
+		{"filter.fork=sid_d1_999_sag15", func(q *query.Coverage) { q.Filter.Fork = []string{"sid_d1_999_sag15"} }, "filter.fork"},
+		{"build.seatpost=nope", func(q *query.Coverage) { q.Build.Seatpost = "nope" }, "build.seatpost"},
+		{"limit.rows=-1", func(q *query.Coverage) { q.Limit.Rows = document.Some(-1) }, "limit.rows"},
+		{"limit.rows_per_frame=-1", func(q *query.Coverage) { q.Limit.RowsPerFrame = document.Some(-1) }, "limit.rows_per_frame"},
+		{"target.brp.y_mm=0", func(q *query.Coverage) { q.Target.BRP.YMm = 0 }, "target.brp.y_mm"},
+		{"anchor.frame", onlyAnchor(anchor.frame, "", ""), "anchor.size"},
+		{"anchor.size", onlyAnchor("", anchor.size, ""), "anchor.frame"},
+		{"anchor.fork", onlyAnchor("", "", anchor.fork), "anchor.frame"},
+		{"anchor.size&anchor.fork", onlyAnchor("", anchor.size, anchor.fork), "anchor.frame"},
+		{"anchor.frame&anchor.fork", onlyAnchor(anchor.frame, "", anchor.fork), "anchor.size"},
+		{"anchor.frame&anchor.size", onlyAnchor(anchor.frame, anchor.size, ""), "anchor.fork"},
+		{"anchor.frame=unknown", onlyAnchor("unknown", anchor.size, anchor.fork), "anchor.frame"},
+		{"anchor.size=unknown", onlyAnchor(anchor.frame, "unknown", anchor.fork), "anchor.size"},
+		{"anchor.fork=otherFrameFork", onlyAnchor(anchor.frame, anchor.size, anchor.otherFrameFork), "anchor.fork"},
+		{"anchor.fork=modelID", onlyAnchor(anchor.frame, anchor.size, anchor.modelID), "anchor.fork"},
+		{"order=anchor_overlap", func(q *query.Coverage) { q.Order = document.Some("anchor_overlap") }, "order"},
+		{"order=fit_count", func(q *query.Coverage) { q.Order = document.Some("fit_count") }, "order"},
+		{"scenarios=foo", func(q *query.Coverage) { q.Scenarios = document.Some("foo") }, "scenarios"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			assertFieldError(t, coverageError(coverageWith(test.edit)), test.path, "")
+		})
+	}
+	// The rest are text: repeated keys, malformed values, and keys coverage lacks.
 	for _, test := range []struct{ raw, path string }{
-		{"filter.fork=basis", "filter.fork"},
-		{"filter.fork=unknown", "filter.fork"},
-		{"filter.fork=90", "filter.fork"},
-		{"filter.fork=sid_d1_999_sag15", "filter.fork"},
 		{"limit.rows=1&limit.rows=2", "limit.rows"},
-		{"build.seatpost=nope", "build.seatpost"},
-		{"limit.rows=-1", "limit.rows"},
-		{"limit.rows_per_frame=-1", "limit.rows_per_frame"},
 		{"limit.rows=many", "limit.rows"},
 		{"target.brp.x_mm=bad", "target.brp.x_mm"},
-		{"target.brp.y_mm=0", "target.brp.y_mm"},
 		{"target.hands=coupled", "target.hands"},
 		{"settings.grip_oval.semi_minor_mm=bad", "settings.grip_oval.semi_minor_mm"},
 		{"frame=otso-fenrir-stainless", "frame"},
@@ -422,22 +529,9 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 		// A section coverage lacks.
 		{"build.fork=sid_d1_100", "build.fork"},
 		{"view.mode=bike", "view"},
-		{anchor.frameKey(), "anchor.size"},
-		{anchor.sizeKey(), "anchor.frame"},
-		{anchor.forkKey(), "anchor.frame"},
-		{anchor.sizeKey() + "&" + anchor.forkKey(), "anchor.frame"},
-		{anchor.frameKey() + "&" + anchor.forkKey(), "anchor.size"},
-		{anchor.frameKey() + "&" + anchor.sizeKey(), "anchor.fork"},
-		{"anchor.frame=unknown&" + anchor.sizeKey() + "&" + anchor.forkKey(), "anchor.frame"},
-		{anchor.frameKey() + "&anchor.size=unknown&" + anchor.forkKey(), "anchor.size"},
-		{anchor.frameKey() + "&" + anchor.sizeKey() + "&anchor.fork=" + anchor.otherFrameFork, "anchor.fork"},
-		{anchor.frameKey() + "&" + anchor.sizeKey() + "&anchor.fork=" + anchor.modelID, "anchor.fork"},
-		{anchor.query() + "&" + anchor.forkKey(), "anchor.fork"},
-		{"order=anchor_overlap", "order"},
-		{"order=fit_count", "order"},
-		{"scenarios=foo", "scenarios"},
+		{"anchor.frame=" + anchor.frame + "&anchor.size=" + anchor.size + "&anchor.fork=" + anchor.fork + "&anchor.fork=" + anchor.fork, "anchor.fork"},
 		{"scenarios=nominal&scenarios=uncertainty", "scenarios"},
-		{anchor.query() + "&order=coverage&order=anchor_overlap", "order"},
+		{"anchor.frame=" + anchor.frame + "&anchor.size=" + anchor.size + "&anchor.fork=" + anchor.fork + "&order=coverage&order=anchor_overlap", "order"},
 	} {
 		t.Run(test.raw, func(t *testing.T) {
 			_, err := resolveCoverageQuery(t, test.raw)
@@ -469,23 +563,26 @@ func TestParseCoverageForkFilter(t *testing.T) {
 	}
 	all := []string{rigid, trial100, trial110, sid110, trialB, fox44, fox51}
 	for _, test := range []struct {
-		query string
-		want  []string
+		name   string
+		filter []string
+		want   []string
 	}{
-		{"", all},
-		{"filter.fork=all", all},
-		{"filter.fork=rigid", []string{rigid}},
-		{"filter.fork=suspension", all[1:]},
-		{"filter.fork=100", []string{trial100}},
-		{"filter.fork=110", []string{trial110, sid110, trialB}},
-		{"filter.fork=fox34_120", []string{fox44, fox51}},
-		{"filter.fork=" + fox51, []string{fox51}},
-		{"filter.fork=" + sid110, []string{sid110}},
-		{"filter.fork=rigid&filter.fork=110", []string{rigid, trial110, sid110, trialB}},
-		{"filter.fork=rigid&filter.fork=all", all},
+		{"", nil, all},
+		{"filter.fork=all", []string{"all"}, all},
+		{"filter.fork=rigid", []string{"rigid"}, []string{rigid}},
+		{"filter.fork=suspension", []string{"suspension"}, all[1:]},
+		{"filter.fork=100", []string{"100"}, []string{trial100}},
+		{"filter.fork=110", []string{"110"}, []string{trial110, sid110, trialB}},
+		{"filter.fork=fox34_120", []string{"fox34_120"}, []string{fox44, fox51}},
+		{"filter.fork=" + fox51, []string{fox51}, []string{fox51}},
+		{"filter.fork=" + sid110, []string{sid110}, []string{sid110}},
+		{"filter.fork=rigid&filter.fork=110", []string{"rigid", "110"}, []string{rigid, trial110, sid110, trialB}},
+		{"filter.fork=rigid&filter.fork=all", []string{"rigid", "all"}, all},
 	} {
-		t.Run(test.query, func(t *testing.T) {
-			filter := mustParseCoverage(t, test.query).Request.ForkFilter
+		t.Run(test.name, func(t *testing.T) {
+			filter := querytest.MustResolveCoverage(t, coverageWith(func(q *query.Coverage) {
+				q.Filter.Fork = test.filter
+			})).Request.ForkFilter
 			var got []string
 			for _, fork := range forks {
 				if filter == nil || filter(fork) {
@@ -505,10 +602,12 @@ func TestParseCoverageForkFilter(t *testing.T) {
 // so the parsed step never passes fewer fits in any row, and here passes more
 // in the Krampus XL row.
 func TestCoverageFineSpacerStepPassesMoreFits(t *testing.T) {
-	const raw = "build.seatpost=redshift_shockstop_pro&" + idmatchCoverageTargets
 	coverage := func(stepMm float64) map[compare.RowKey]int {
 		t.Helper()
-		request := mustParseCoverage(t, raw).Request
+		request := querytest.MustResolveCoverage(t, coverageWith(func(q *query.Coverage) {
+			q.Build.Seatpost = "redshift_shockstop_pro"
+			idmatchTargets(q)
+		})).Request
 		request.Frames = trimFrames(t, "surly-krampus", "XL", "fox34_120-534x44")
 		stem, err := parts.NewStem(40, 120, 0)
 		if err != nil {
@@ -553,23 +652,43 @@ func TestCoverageFineSpacerStepPassesMoreFits(t *testing.T) {
 func TestResolveCoverageSettings(t *testing.T) {
 	const rigid = "lithic_carbon_mountain-495x44"
 	const oval = "settings.grip_oval."
+	const sag = "settings.sag_pct."
+	for _, test := range []struct {
+		name       string
+		edit       func(q *query.Coverage)
+		path, want string
+	}{
+		{oval + "semi_minor_mm=0", func(q *query.Coverage) { q.Settings.GripOval.SemiMinorMm = 0 }, oval + "semi_minor_mm", ""},
+		{oval + "semi_minor_mm=25", func(q *query.Coverage) { q.Settings.GripOval.SemiMinorMm = 25 }, oval + "semi_minor_mm", ""},
+		{oval + "semi_major_mm=-20", func(q *query.Coverage) { q.Settings.GripOval.SemiMajorMm = -20 }, oval + "semi_major_mm", ""},
+		{sag + "sid_d1_100=", func(q *query.Coverage) { delete(q.Settings.SagPct, "sid_d1_100") }, sag + "sid_d1_100", `suspension fork "sid_d1_100" needs a seated sag`},
+		{sag + "sid_d1_100=-1", func(q *query.Coverage) { q.Settings.SagPct["sid_d1_100"] = -1 }, sag + "sid_d1_100", "[0, 100]"},
+		{sag + "sid_d1_100=101", func(q *query.Coverage) { q.Settings.SagPct["sid_d1_100"] = 101 }, sag + "sid_d1_100", "[0, 100]"},
+		{sag + rigid + "=20", func(q *query.Coverage) { q.Settings.SagPct[rigid] = 20 }, sag + rigid, "names rigid fork"},
+		{sag + "nope=20", func(q *query.Coverage) { q.Settings.SagPct["nope"] = 20 }, sag + "nope", "does not evaluate"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			assertFieldError(t, coverageError(coverageWith(test.edit)), test.path, test.want)
+		})
+	}
+	// A fork the filter drops takes no sag. The test sets that sag itself, so
+	// the query resolves without querytest dropping it.
+	t.Run("filter.fork=rigid&"+sag+"pike_120=20", func(t *testing.T) {
+		q := coverageWith(func(q *query.Coverage) {
+			q.Filter.Fork = []string{"rigid"}
+			q.Settings.SagPct = map[string]float64{"pike_120": 20}
+		})
+		_, err := q.Resolve()
+		assertFieldError(t, err, sag+"pike_120", "does not evaluate")
+	})
+	// The rest are blank or malformed text, which a struct cannot hold.
 	for _, test := range []struct{ raw, path, want string }{
 		{oval + "semi_minor_mm=", oval + "semi_minor_mm", "required"},
 		{oval + "semi_major_mm=", oval + "semi_major_mm", "required"},
 		{oval + "major_axis_heading_deg=", oval + "major_axis_heading_deg", "required"},
-		{oval + "semi_minor_mm=0", oval + "semi_minor_mm", ""},
-		{oval + "semi_minor_mm=25", oval + "semi_minor_mm", ""},
-		{oval + "semi_major_mm=-20", oval + "semi_major_mm", ""},
 		{oval + "major_axis_heading_deg=up", oval + "major_axis_heading_deg", "number"},
-		{"settings.sag_pct.sid_d1_100=", "settings.sag_pct.sid_d1_100", `suspension fork "sid_d1_100" needs a seated sag`},
-		{"settings.sag_pct.sid_d1_100=abc", "settings.sag_pct.sid_d1_100", "number"},
-		{"settings.sag_pct.sid_d1_100=15&settings.sag_pct.sid_d1_100=20", "settings.sag_pct.sid_d1_100", "one value"},
-		{"settings.sag_pct.sid_d1_100=-1", "settings.sag_pct.sid_d1_100", "[0, 100]"},
-		{"settings.sag_pct.sid_d1_100=101", "settings.sag_pct.sid_d1_100", "[0, 100]"},
-		{"settings.sag_pct." + rigid + "=20", "settings.sag_pct." + rigid, "names rigid fork"},
-		{"settings.sag_pct.nope=20", "settings.sag_pct.nope", "does not evaluate"},
-		// A fork the filter drops takes no sag.
-		{"filter.fork=rigid&settings.sag_pct.pike_120=20", "settings.sag_pct.pike_120", "does not evaluate"},
+		{sag + "sid_d1_100=abc", sag + "sid_d1_100", "number"},
+		{sag + "sid_d1_100=15&" + sag + "sid_d1_100=20", sag + "sid_d1_100", "one value"},
 	} {
 		t.Run(test.raw, func(t *testing.T) {
 			_, err := resolveCoverageQuery(t, test.raw)
@@ -612,14 +731,15 @@ func coverageQueryValues(t *testing.T, raw string) url.Values {
 func pinnedCoverageQueries(t *testing.T) []string {
 	t.Helper()
 	anchor := findCoverageAnchor(t)
+	const idmatchKeys = "target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726"
 	return []string{
 		"",
-		idmatchCoverageTargets,
-		"build.seatpost=setback_25&limit.rows=5&limit.rows_per_frame=2&" + idmatchCoverageTargets,
+		idmatchKeys,
+		"build.seatpost=setback_25&limit.rows=5&limit.rows_per_frame=2&" + idmatchKeys,
 		"build.seatpost=redshift_shockstop_pro&target.brp.x_mm=-216.3&target.brp.y_mm=722.4&settings.sag_pct.sid_d1_100=20&settings.sag_pct.sid_d1_110=20",
 		"filter.fork=rigid&filter.fork=110&scenarios=uncertainty",
 		"landmarks.brp_angle_delta_deg=0.4&landmarks.brp_angle_delta_deg=-1&landmarks.brp_angle_delta_deg=0",
-		anchor.query() + "&order=anchor_overlap&limit.rows=10",
+		"anchor.frame=" + anchor.frame + "&anchor.size=" + anchor.size + "&anchor.fork=" + anchor.fork + "&order=anchor_overlap&limit.rows=10",
 	}
 }
 
