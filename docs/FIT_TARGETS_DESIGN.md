@@ -18,7 +18,6 @@ Related hidden choices this phase removes:
 - **Hand oval:** `fit.DefaultGripOval()` is called from six production sites.
 - **Fork sag:** sag lives in fork catalog records (`seated_sag_pct`, the duplicate `sid_d1_*_sag15`/`_sag20` entries) and in `parts.ForkTravel.SeatedSagPct()`.
 - **Rail pitch:** `/bike` fits every build at `LevelRailPitchDeg` whatever rail pitch was submitted.
-- **Bar orientation:** the handlebar is always mounted level (`parts.BarTurnForWorldHorizontal`).
 - **Hand coupling:** whether the hand target moves with a limited saddle is fixed in code (`FitTarget.CoupledHandGrip`).
 
 ## Goals
@@ -28,7 +27,7 @@ Related hidden choices this phase removes:
 - A target height no seatpost position reaches gets its own `HeightOutOfRange` status, carrying the height miss.
 - `bike`, `compare`, and `coverage` share one fixed-height intersection routine, so their reachable BRP angle ranges agree exactly.
 - Reported BRP angles follow the frame-chart seat tube angle convention: measured from horizontal on the forward side, so a larger angle is steeper, i.e. further forward.
-- Saddle-top pitch, handlebar heading, per-fork sag, and the grip oval are explicit settings with one role each, applied to every evaluated setup. None has a default in code.
+- Saddle-top pitch, per-fork sag, and the grip oval are explicit settings with one role each, applied to every evaluated setup. None has a default in code.
   - Deleted: `DefaultGripOval`, `SeatedSagPctOverride`, `ForkTravel.SeatedSagPct`, and the `/bike` rail-pitch override.
 
 ## Non-Goals
@@ -101,7 +100,6 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
   - `coupled` needs a BRP target, and without one the error names `target.brp`.
   - `bike` and `compare` take `target.hands`. Coverage's hand neighborhood is defined around the BRP-to-HandGrip offset, so coverage is always coupled and takes no `target.hands`.
 - **`settings.saddle_top_pitch_deg`:** degrees from horizontal, positive nose-up. It replaces the rail pitch on `bike` and is added to `compare` and `coverage`. The rail pitch is derived as saddle-top pitch plus the saddle's `LevelRailPitchDeg`, for the submitted and every fitted build alike, so `FittedRailPitch` and its "differs from submitted" display go.
-- **`settings.handlebar_heading_deg`:** the HandGrip orientation in DynamicWorld, 0 meaning level forward. It replaces the fixed `BarTurnForWorldHorizontal` mount.
 - **Per-fork sag (done):** `settings.sag_pct.<fork id>` gives each suspension fork's seated sag. A query that evaluates a suspension fork without one fails, naming the fork. The `sid_d1_*` travel lengths are one catalog entry each.
 - **Grip oval (done):** `settings.grip_oval.{semi_minor_mm,semi_major_mm,major_axis_heading_deg}`, threaded through `compare.Request`, `compare.CockpitSetup`, the `bike` query, and the diagram renderer.
 
@@ -112,15 +110,15 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
 3. **(DONE) Hand relation:** the `HandRelation` types and `target.hands`, with targets left Cartesian, still fitted through the old solver. Behavior-neutral at `coupled`.
 4. **(DONE) Fixed-height rear fitting:** fitting on the target-height circle, `RearLimit` on the circle, `HeightOutOfRange`, and coverage's chart-convention angles. One `/bike` pin moved because a rail-limited saddle now keeps the target height: insertion 189.2 → 179.0 mm, and its miss reads 2.78° forward instead of (−37.6, 0.0) mm.
 5. **(DONE) Saddle-top pitch:** the start queries use 0 (level), because the Fenrir survey records no saddle-top pitch. No pins moved.
-6. **Handlebar heading:** not started.
+6. **(DROPPED) Handlebar heading:** the level bar mount is not a hidden choice. `parts.Handlebar`'s clamp-to-grip offset is measured with the bar as ridden, so the rider's bar roll is already in it, and a heading setting would count roll twice.
 
-**Still to do:** slice 6, then the three phase-end reviews, none of which has run. Open points for them:
+**Phase-end review (done):** the architecture review found three medium defects, all fixed: coverage rejected a sag for a fork its filter drops, callers passed a rail pitch that had to agree with the saddle, and `FitTarget` kept exported fields beside its constructor. Its verdicts on the open points:
 
-- **Coverage's other angles:** `front_delta_deg`, `rear_delta_deg`, `hands_short` and `miss_deg` flipped to chart convention along with the landmarks. This section names only `brp_angle_deg` and `landmarks.brp_angle_delta_deg`.
-- **Submitted builds:** a `saddle_off_target` build keeps its Cartesian `brp_miss`, because it is not a fit outcome.
-- **No v2 oracle test:** no test compares reachable angle ranges with v2.
-- **Unnamed pitch error:** fitted builds now use the submitted saddle-top pitch, so a pitch parallel to the seat axis (about 68° nose-up) fails with "saddle rail pitch is parallel to the seat axis", an error that names no field path.
-- **Literal fit targets:** `FitTarget` keeps exported fields beside `NewFitTarget`, and a literal with a grip target and nil `Hands` panics where fitting reads the relation.
+- **Coverage's other angles:** `front_delta_deg`, `rear_delta_deg`, `hands_short` and `miss_deg` follow chart convention along with the landmarks, so every coverage angle reads the same way.
+- **Submitted builds:** a `saddle_off_target` build keeps its Cartesian `brp_miss`, because it is not a fit outcome. Phase 6's unified misses revisit it.
+- **No v2 oracle test (open):** no test compares reachable angle ranges with v2, and every parity test runs through the same intersection routine. Matt decides whether to add one or strike it from the test plan.
+- **Pitch parallel to the seat axis:** `/bike` names `settings.saddle_top_pitch_deg`. `compare` and `coverage` return the typed error without a path, because which frames reject a pitch depends on each seat angle.
+- **Literal fit targets:** fixed; `NewFitTarget` is the only way to build a non-empty target.
 
 ## Alternatives Considered
 
@@ -143,7 +141,7 @@ hand relation (CoupledToBRP | FixedHands) + placed BRP ────────�
   - **Tangency:** the circle tangent to an edge and through a vertex, at both reachable-range ends.
   - **Coverage parity:** coverage's angle range equals the fit's exact/limit boundary for the same build.
   - **Hand relations:** `CoupledToBRP` vs. `FixedHands` on `RearLimit` and `HeightOutOfRange`.
-  - **Negative tests:** one per new field, asserting the offending path: a missing setting, a grip target without `target.hands`, `target.hands` without a grip target, `coupled` without a BRP target, an unknown `target.hands` value, a BRP target at or below BB, and a non-finite saddle-top pitch or handlebar heading.
+  - **Negative tests:** one per new field, asserting the offending path: a missing setting, a grip target without `target.hands`, `target.hands` without a grip target, `coupled` without a BRP target, an unknown `target.hands` value, a BRP target at or below BB, and a non-finite saddle-top pitch.
   - **Result changes:** `frame_decision_test.go` and coverage pins change wherever a rear limit binds. Each change is explained by the constant-height invariant, per [DESIGN.md](DESIGN.md) section 0. Reached builds reproduce today's results within existing tolerances, and v2 is the differential oracle for reachable angle ranges.
   - **Phase-end review:** architecture.
 - **Security / Privacy / Migration:**
