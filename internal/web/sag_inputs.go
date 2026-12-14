@@ -1,12 +1,12 @@
-// The fork sag inputs shared by the /bike and /compare forms: one per fork the
-// query evaluates, each submitting a <fork id>:<percent> sag value.
+// The fork sag inputs of the /bike and /compare forms: one per fork the query
+// evaluates. A /bike input submits a <fork id>:<percent> sag value, and a
+// /compare input submits the percent under the fork's dotted sag path.
 
 package web
 
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/matta/bikegeo/internal/catalog"
@@ -15,6 +15,7 @@ import (
 
 type sagInput struct {
 	ForkID  string
+	Name    string // the input's query key
 	Label   string
 	Value   string
 	Invalid bool
@@ -34,20 +35,38 @@ func buildSagInputs(forks []catalog.ForkOption, submitted []string, sags map[str
 				break
 			}
 		}
-		label := fork.Fork.Name
-		if fork.Fork.IsMultiVariant() {
-			label = fmt.Sprintf("%s, %s mm rake", label, formatTrimmedFloat(fork.Variant.RakeMm))
-		}
-		inputs = append(inputs, sagInput{ForkID: id, Label: label, Value: value, Invalid: id == invalidFork})
+		inputs = append(inputs, sagInput{ForkID: id, Name: query.SagKey, Label: sagInputLabel(fork), Value: value, Invalid: id == invalidFork})
 	}
 	return inputs
 }
 
-// entrySagInputs echoes a rejected compare query's sag values, with the entry
-// value for each fork it did not name, so submitting the form completes it.
-func entrySagInputs(submitted []string, invalidFork string) []sagInput {
-	entry := query.EntryValues()[query.SagKey]
-	return buildSagInputs(query.SuspensionForks(), append(slices.Clone(submitted), entry...), nil, invalidFork)
+// compareSagPath is the dotted path of a fork's sag in a compare query.
+func compareSagPath(forkID string) string { return "settings.sag_pct." + forkID }
+
+// compareSagInputs makes one compare input per suspension fork, showing
+// value(fork ID). invalid marks the inputs of rejected paths.
+func compareSagInputs(value func(forkID string) string, invalid map[string]bool) []sagInput {
+	forks := query.SuspensionForks()
+	inputs := make([]sagInput, 0, len(forks))
+	for _, fork := range forks {
+		id := fork.ID()
+		inputs = append(inputs, sagInput{
+			ForkID:  id,
+			Name:    compareSagPath(id),
+			Label:   sagInputLabel(fork),
+			Value:   value(id),
+			Invalid: invalid[compareSagPath(id)],
+		})
+	}
+	return inputs
+}
+
+// sagInputLabel names fork, with its rake when the fork comes in several.
+func sagInputLabel(fork catalog.ForkOption) string {
+	if fork.Fork.IsMultiVariant() {
+		return fmt.Sprintf("%s, %s mm rake", fork.Fork.Name, formatTrimmedFloat(fork.Variant.RakeMm))
+	}
+	return fork.Fork.Name
 }
 
 // rejectedSagFork names the fork of a rejected sag value, or "".

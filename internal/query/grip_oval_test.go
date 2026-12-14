@@ -1,5 +1,5 @@
 // Tests of the grip oval setting across the bike, compare, and coverage
-// queries.
+// queries. Compare's rejections are tested with its query document.
 
 package query_test
 
@@ -14,7 +14,6 @@ import (
 // ovalParsers parses a query with each command that evaluates a grip.
 var ovalParsers = map[string]func(url.Values) error{
 	"bike":     func(q url.Values) error { _, err := query.ParseBike(q); return err },
-	"compare":  func(q url.Values) error { _, err := query.ParseCompare(q); return err },
 	"coverage": func(q url.Values) error { _, err := query.ParseCoverage(q); return err },
 }
 
@@ -97,7 +96,7 @@ func TestGripOvalSettingCarriesThrough(t *testing.T) {
 		t.Errorf("submitted GripR on the smaller oval = %v, want more than %v", gotR, entryR)
 	}
 
-	compared := mustParseCompare(t, custom)
+	compared := mustParseCompare(t, "settings.grip_oval.semi_minor_mm=5&settings.grip_oval.semi_major_mm=8.5&settings.grip_oval.major_axis_heading_deg=30")
 	compared.Request.Frames = trimFrames(t, "surly-krampus", "L", "surly_krampus_483")
 	row := mustRankAndResolve(t, compared).Rows[0].Row
 	rowURL, err := compared.RowBikeURL(row)

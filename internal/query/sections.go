@@ -1,0 +1,171 @@
+// The query document sections compare and coverage share: the parts held
+// fixed across every ranked build, the fit target, the settings every build is
+// fitted with, and the row limits. Each resolves into catalog and domain
+// values, reporting a rejected field by its dotted path.
+
+package query
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/document"
+	"github.com/matta/bikegeo/internal/fit"
+	"github.com/matta/bikegeo/internal/pose"
+)
+
+// ComparisonBuild holds the part choices a comparison keeps the same on every
+// frame it ranks.
+type ComparisonBuild struct {
+	// Seatpost is the catalog seatpost ID.
+	Seatpost string `json:"seatpost"`
+}
+
+// FitTarget holds the BRP and HandGrip targets every build is fitted to.
+type FitTarget struct {
+	BRP  TargetPoint `json:"brp"`
+	Grip TargetPoint `json:"grip"`
+}
+
+// TargetPoint is a dynamic-state position in millimeters from BB, +X forward
+// and +Y up.
+type TargetPoint struct {
+	XMm float64 `json:"x_mm"`
+	YMm float64 `json:"y_mm"`
+}
+
+// Settings change how every build is fitted. Every one is required.
+type Settings struct {
+	GripOval GripOvalSetting `json:"grip_oval"`
+	// SagPct is the seated sag percentage of each suspension fork the query
+	// evaluates, keyed by fork ID. Rigid forks take none.
+	SagPct map[string]float64 `json:"sag_pct"`
+}
+
+// GripOvalSetting is the HandGrip oval: its semi-axes and the heading of its
+// major axis in the dynamic world, in degrees.
+type GripOvalSetting struct {
+	SemiMinorMm         float64  `json:"semi_minor_mm"`
+	SemiMajorMm         float64  `json:"semi_major_mm"`
+	MajorAxisHeadingDeg pose.Deg `json:"major_axis_heading_deg"`
+}
+
+// Limit caps the ordered rows. An unset cap takes the command's default, and
+// 0 keeps every row.
+type Limit struct {
+	// RowsPerFrame is the most rows kept for each frame.
+	RowsPerFrame document.Optional[int] `json:"rows_per_frame"`
+	// Rows is the most rows kept overall.
+	Rows document.Optional[int] `json:"rows"`
+}
+
+// The dotted paths of the shared sections' fields that resolving checks.
+const (
+	seatpostPath          = "build.seatpost"
+	gripOvalMinorPath     = "settings.grip_oval.semi_minor_mm"
+	gripOvalMajorPath     = "settings.grip_oval.semi_major_mm"
+	gripOvalHeadingPath   = "settings.grip_oval.major_axis_heading_deg"
+	sagPctPath            = "settings.sag_pct"
+	limitRowsPerFramePath = "limit.rows_per_frame"
+	limitRowsPath         = "limit.rows"
+)
+
+func fieldError(path string, raw any, format string, args ...any) *document.FieldError {
+	return &document.FieldError{Path: path, Raw: fmt.Sprint(raw), Err: fmt.Errorf(format, args...)}
+}
+
+// resolve looks up the seatpost.
+func (b ComparisonBuild) resolve(errs *document.Errors) catalog.Seatpost {
+	post, ok := catalog.SeatpostByID(b.Seatpost)
+	if !ok {
+		*errs = append(*errs, fieldError(seatpostPath, b.Seatpost, "unknown seatpost %q", b.Seatpost))
+	}
+	return post
+}
+
+// points returns the targets as dynamic-state points.
+func (t FitTarget) points() (brp, grip pose.Point) {
+	return bounds.UnsafeDynamicPoint(t.BRP.XMm, t.BRP.YMm), bounds.UnsafeDynamicPoint(t.Grip.XMm, t.Grip.YMm)
+}
+
+// resolve builds the grip oval. A rejection that the constructor does not
+// attribute to one field is returned as the error.
+func (s GripOvalSetting) resolve(errs *document.Errors) (fit.GripOval, error) {
+	oval, err := fit.NewGripOval(s.SemiMinorMm, s.SemiMajorMm, s.MajorAxisHeadingDeg)
+	if err == nil {
+		return oval, nil
+	}
+	inputErr, ok := errors.AsType[*bounds.InputError](err)
+	if !ok {
+		return fit.GripOval{}, err
+	}
+	fields := map[bounds.InputField]struct {
+		path string
+		raw  float64
+	}{
+		bounds.InputGripOvalMinor:   {gripOvalMinorPath, s.SemiMinorMm},
+		bounds.InputGripOvalMajor:   {gripOvalMajorPath, s.SemiMajorMm},
+		bounds.InputGripOvalHeading: {gripOvalHeadingPath, float64(s.MajorAxisHeadingDeg)},
+	}
+	field, ok := fields[inputErr.Field]
+	if !ok {
+		return fit.GripOval{}, err
+	}
+	*errs = append(*errs, &document.FieldError{Path: field.path, Raw: FormatFloat(field.raw), Err: err})
+	return fit.GripOval{}, nil
+}
+
+// resolveSagPct checks that sags holds a seated sag in [0, 100] for each fork
+// in evaluated, and none for any other fork.
+func resolveSagPct(sags map[string]float64, evaluated []catalog.ForkOption, errs *document.Errors) map[string]float64 {
+	out := make(map[string]float64, len(evaluated))
+	for id, pct := range sags {
+		path := sagPctPath + "." + id
+		switch {
+		case !containsForkID(evaluated, id) && isRigidForkID(id):
+			*errs = append(*errs, fieldError(path, FormatFloat(pct), "names rigid fork %q, which takes no sag", id))
+		case !containsForkID(evaluated, id):
+			*errs = append(*errs, fieldError(path, FormatFloat(pct), "names fork %q, which this query does not evaluate", id))
+		case pct < 0 || pct > 100:
+			*errs = append(*errs, fieldError(path, FormatFloat(pct), "sag percent must be in [0, 100], got %v", pct))
+		default:
+			out[id] = pct
+		}
+	}
+	for _, fork := range evaluated {
+		if _, ok := sags[fork.ID()]; !ok {
+			*errs = append(*errs, fieldError(sagPctPath+"."+fork.ID(), "", "required: suspension fork %q needs a seated sag", fork.ID()))
+		}
+	}
+	return out
+}
+
+// resolve returns the caps, taking each unset one from its default.
+func (l Limit) resolve(defaultRowsPerFrame, defaultRows int, errs *document.Errors) (rowsPerFrame, rows int) {
+	resolveCap := func(path string, cap document.Optional[int], defaultValue int) int {
+		value, set := cap.Get()
+		if !set {
+			return defaultValue
+		}
+		if value < 0 {
+			*errs = append(*errs, fieldError(path, value, "must be a non-negative integer, got %d", value))
+		}
+		return value
+	}
+	return resolveCap(limitRowsPerFramePath, l.RowsPerFrame, defaultRowsPerFrame), resolveCap(limitRowsPath, l.Rows, defaultRows)
+}
+
+// entrySettings returns the settings web entry links submit for the forks in
+// evaluated.
+func entrySettings(evaluated []catalog.ForkOption) Settings {
+	sags := make(map[string]float64, len(evaluated))
+	for _, fork := range evaluated {
+		sags[fork.ID()] = entrySagPct(fork.Fork.Travel)
+	}
+	return Settings{
+		GripOval: GripOvalSetting{SemiMinorMm: 10, SemiMajorMm: 20, MajorAxisHeadingDeg: 60},
+		SagPct:   sags,
+	}
+}

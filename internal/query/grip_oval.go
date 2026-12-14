@@ -25,8 +25,9 @@ const (
 var gripOvalKeys = []string{gripOvalMinorKey, gripOvalMajorKey, gripOvalHeadingKey}
 
 // EntryValues returns the values a web entry link submits for every required
-// setting of a compare query, so each one is visible in the URL and form. The
-// parsers never apply them: a query that omits a required setting is rejected.
+// setting of a bike or coverage query, with a sag for every suspension fork, so
+// each one is visible in the URL and form. The parsers never apply them: a
+// query that omits a required setting is rejected.
 func EntryValues() url.Values {
 	v := gripOvalEntryValues()
 	for _, fork := range SuspensionForks() {
@@ -36,15 +37,13 @@ func EntryValues() url.Values {
 }
 
 func gripOvalEntryValues() url.Values {
+	oval := entrySettings(nil).GripOval
 	return url.Values{
-		gripOvalMinorKey:   {"10"},
-		gripOvalMajorKey:   {"20"},
-		gripOvalHeadingKey: {"60"},
+		gripOvalMinorKey:   {FormatFloat(oval.SemiMinorMm)},
+		gripOvalMajorKey:   {FormatFloat(oval.SemiMajorMm)},
+		gripOvalHeadingKey: {FormatFloat(float64(oval.MajorAxisHeadingDeg))},
 	}
 }
-
-// CompareEntryURL is the /compare URL web entry links open.
-func CompareEntryURL() string { return "/compare?" + EntryValues().Encode() }
 
 // BikeEntryURL is the /bike URL web entry links open. It carries a sag only
 // for the forks the default bike evaluates.

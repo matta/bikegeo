@@ -17,6 +17,7 @@ import (
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/query"
+	"github.com/matta/bikegeo/internal/querytest"
 )
 
 // frameSpec names a catalog frame trimmed to one size and one fork; a blank
@@ -233,7 +234,7 @@ func TestCompareDefaultPage(t *testing.T) {
 		t.Errorf("a#preset-defaults href = %q, want %q", href, query.CompareEntryURL())
 	}
 
-	parsed, err := query.ParseCompare(query.EntryValues())
+	parsed, err := query.CompareEntry().Resolve()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,11 +314,10 @@ func TestCompareFormHasOnlyCompareKeys(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
-	allowed := []string{"top_per_frame", "top", "post", "bar", "bar_options", "brp_x", "brp_y", "grip_x", "grip_y",
-		"grip_oval_minor", "grip_oval_major", "grip_oval_heading", "sag"}
+	allowed := querytest.CompareValues(url.Values{"limit.rows_per_frame": {"1"}, "limit.rows": {"0"}})
 	doc.Find(`form.controls [name]`).Each(func(_ int, el *goquery.Selection) {
 		name, _ := el.Attr("name")
-		if !slices.Contains(allowed, name) {
+		if !allowed.Has(name) {
 			t.Errorf("form control name=%q is not a compare query key", name)
 		}
 	})
@@ -326,13 +326,13 @@ func TestCompareFormHasOnlyCompareKeys(t *testing.T) {
 			t.Errorf("got %d %s, want 0", n, sel)
 		}
 	}
-	for _, raw := range []string{"/compare?frame=surly-krampus", "/compare?frame=&size=&fork=&sag=", "/compare?bar_roll=10", "/compare?rail_pitch=-2"} {
+	for _, raw := range []string{"/compare?frame=surly-krampus", "/compare?frame=x&size=L&fork=y&sag=z", "/compare?bar_roll=10", "/compare?rail_pitch=-2"} {
 		status, doc := loadCompareDoc(t, raw, krampusXLFox34)
 		if status != http.StatusBadRequest {
 			t.Errorf("%s status = %d, want 400", raw, status)
 		}
-		if got := doc.Find(`#form-error`).Text(); !strings.Contains(got, "unknown query parameter") {
-			t.Errorf("%s error = %q, want unknown query parameter", raw, got)
+		if got := doc.Find(`#form-error`).Text(); !strings.Contains(got, "unknown key") {
+			t.Errorf("%s error = %q, want unknown key", raw, got)
 		}
 	}
 }
@@ -349,15 +349,15 @@ func TestCompareTopLimits(t *testing.T) {
 		t.Errorf("default #ctrl-top-per-frame value = %q, want empty", val)
 	}
 
-	status, doc = loadCompareDoc(t, "/compare?top_per_frame=0", krampusXLFox34)
+	status, doc = loadCompareDoc(t, "/compare?limit.rows_per_frame=0", krampusXLFox34)
 	if status != http.StatusOK {
-		t.Fatalf("top_per_frame=0 status = %d, want 200", status)
+		t.Fatalf("limit.rows_per_frame=0 status = %d, want 200", status)
 	}
 	if n := doc.Find(`table[data-table="fit"] tbody tr`).Length(); n != 1 {
-		t.Errorf("top_per_frame=0 rows = %d, want 1 (one row at the entry sag)", n)
+		t.Errorf("limit.rows_per_frame=0 rows = %d, want 1 (one row at the entry sag)", n)
 	}
 
-	status, limDoc := loadCompareDoc(t, "/compare?top_per_frame=1&top=3", comparePageFrames...)
+	status, limDoc := loadCompareDoc(t, "/compare?limit.rows_per_frame=1&limit.rows=3", comparePageFrames...)
 	if status != http.StatusOK {
 		t.Fatalf("limits status = %d, want 200", status)
 	}
@@ -397,7 +397,7 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		return doc
 	}
 
-	for _, raw := range []string{"/compare?brp=off", "/compare?brp_x=&brp_y="} {
+	for _, raw := range []string{"/compare?target.brp.x_mm=&target.brp.y_mm="} {
 		doc := assertCommonError(t, raw)
 		for _, id := range []string{"#ctrl-brp-x", "#ctrl-brp-y"} {
 			if val, _ := doc.Find(id).Attr("value"); val != "" {
@@ -409,7 +409,7 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		}
 	}
 
-	for _, raw := range []string{"/compare?grip=off", "/compare?grip_x=&grip_y="} {
+	for _, raw := range []string{"/compare?target.grip.x_mm=&target.grip.y_mm="} {
 		doc := assertCommonError(t, raw)
 		for _, id := range []string{"#ctrl-grip-x", "#ctrl-grip-y"} {
 			if val, _ := doc.Find(id).Attr("value"); val != "" {
@@ -421,15 +421,29 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		}
 	}
 
-	doc := assertCommonError(t, "/compare?brp_x=-219")
+	doc := assertCommonError(t, "/compare?target.brp.x_mm=-219&target.brp.y_mm=")
 	if val, _ := doc.Find(`#ctrl-brp-x`).Attr("value"); val != "-219" {
-		t.Errorf("brp_x = %q, want -219", val)
+		t.Errorf("target.brp.x_mm = %q, want -219", val)
+	}
+	if inv, _ := doc.Find(`#ctrl-brp-x`).Attr("aria-invalid"); inv == "true" {
+		t.Error("target.brp.x_mm is marked invalid, want only target.brp.y_mm")
 	}
 	if val, _ := doc.Find(`#ctrl-brp-y`).Attr("value"); val != "" {
-		t.Errorf("brp_y = %q, want empty", val)
+		t.Errorf("target.brp.y_mm = %q, want empty", val)
 	}
 	if inv, _ := doc.Find(`#ctrl-brp-y`).Attr("aria-invalid"); inv != "true" {
-		t.Errorf("brp_y aria-invalid = %q, want true", inv)
+		t.Errorf("target.brp.y_mm aria-invalid = %q, want true", inv)
+	}
+
+	// Every rejected field is marked at once, and the old keys are named.
+	doc = assertCommonError(t, "/compare?target.grip.x_mm=abc&limit.rows=-&brp_x=1")
+	for _, id := range []string{"#ctrl-grip-x", "#ctrl-top"} {
+		if inv, _ := doc.Find(id).Attr("aria-invalid"); inv != "true" {
+			t.Errorf("%s aria-invalid = %q, want true", id, inv)
+		}
+	}
+	if got := doc.Find(`#form-error`).Text(); !strings.Contains(got, "brp_x: unknown key") {
+		t.Errorf("error %q does not name the old key brp_x", got)
 	}
 
 	// Invalid global select
@@ -438,7 +452,7 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		sel  string
 		want string
 	}{
-		{"/compare?post=nope", `#ctrl-post`, "Invalid: nope"},
+		{"/compare?build.seatpost=nope", `#ctrl-post`, "Invalid: nope"},
 	} {
 		doc = assertCommonError(t, tc.raw)
 		s := doc.Find(tc.sel)
@@ -456,8 +470,10 @@ func TestCompareErrorPagesAndRecoveryQ76(t *testing.T) {
 		sel string
 		val string
 	}{
-		{"/compare?top=-1", `#ctrl-top`, "-1"},
-		{"/compare?top_per_frame=abc", `#ctrl-top-per-frame`, "abc"},
+		{"/compare?limit.rows=-1", `#ctrl-top`, "-1"},
+		{"/compare?limit.rows_per_frame=abc", `#ctrl-top-per-frame`, "abc"},
+		{"/compare?settings.grip_oval.semi_minor_mm=abc", `#ctrl-grip-oval-minor`, "abc"},
+		{"/compare?settings.sag_pct.fox34_120-534x44=101", `input[name="settings.sag_pct.fox34_120-534x44"]`, "101"},
 	} {
 		doc = assertCommonError(t, tc.raw)
 		inp := doc.Find(tc.sel)
@@ -484,7 +500,7 @@ func TestCompareToBikeLosslessEndToEnd(t *testing.T) {
 	}{
 		{"", krampusXLFox34},
 		{"", havokLEnve},
-		{"post=setback_25&brp_x=-210&brp_y=720&grip_x=470&grip_y=730", krampusXLFox34},
+		{"build.seatpost=setback_25&target.brp.x_mm=-210&target.brp.y_mm=720&target.grip.x_mm=470&target.grip.y_mm=730", krampusXLFox34},
 	}
 
 	for _, sc := range scenarios {
@@ -562,7 +578,7 @@ func TestCompareHTMLAccessibilityAndNoJS(t *testing.T) {
 		wantStatus int
 	}{
 		{"/compare", http.StatusOK},
-		{"/compare?brp=off", http.StatusBadRequest},
+		{"/compare?target.brp.x_mm=", http.StatusBadRequest},
 	} {
 		t.Run(tc.rawPath, func(t *testing.T) {
 			status, doc := loadCompareDoc(t, tc.rawPath, comparePageFrames...)
@@ -692,7 +708,7 @@ func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 	// BRP target 0.03 mm further rearward at the exact same height.
 	atStop := mustPlace(t, mustBike(t, "frame=otso-fenrir-stainless&size=L&fork=lithic_carbon_mountain-495x44&post=setback_0&post_insert=180&rail_offset=-10&rail_pitch=5"))
 	stopBrp := atStop.Saddle.BRP.Origin()
-	targetQuery := fmt.Sprintf("post=setback_0&brp_x=%.6f&brp_y=%.6f", stopBrp.X()-0.03, stopBrp.Y())
+	targetQuery := fmt.Sprintf("build.seatpost=setback_0&target.brp.x_mm=%.6f&target.brp.y_mm=%.6f", stopBrp.X()-0.03, stopBrp.Y())
 
 	status, doc := loadCompareDoc(t, "/compare?"+targetQuery, spec)
 	if status != http.StatusOK {
@@ -715,7 +731,7 @@ func TestCompareSubTenthRearLimitNeverSaysOnTarget(t *testing.T) {
 }
 
 func TestCompareBinaryHavokRailLimitCouplesGrip(t *testing.T) {
-	status, doc := loadCompareDoc(t, "/compare?brp_x=-212.5&brp_y=713.71&grip_x=453.8&grip_y=743", frameSpec{"binary-havok", "L", "sid_d1_100"})
+	status, doc := loadCompareDoc(t, "/compare?target.brp.x_mm=-212.5&target.brp.y_mm=713.71&target.grip.x_mm=453.8&target.grip.y_mm=743", frameSpec{"binary-havok", "L", "sid_d1_100"})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
@@ -787,8 +803,9 @@ func TestCompareAndInspectorWarnForExactSaddleFit(t *testing.T) {
 	placed := mustPlace(t, mustBike(t, bikeQuery+"&post_insert=130&brp=off&grip=off"))
 	brp := placed.Saddle.BRP.Origin()
 	target := fmt.Sprintf("brp_x=%.10f&brp_y=%.10f", brp.X(), brp.Y())
+	compareTarget := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
 
-	status, comparison := loadCompareDoc(t, "/compare?"+post+"&"+target, spec)
+	status, comparison := loadCompareDoc(t, "/compare?build.seatpost=setback_0&"+compareTarget, spec)
 	if status != http.StatusOK {
 		t.Fatalf("GET /compare status = %d", status)
 	}
@@ -828,9 +845,10 @@ func TestCompareAndInspectorSaddleRailWarning(t *testing.T) {
 	placed := mustPlace(t, mustBike(t, bikeQuery+"&rail_offset=-7&brp=off&grip=off"))
 	brp := placed.Saddle.BRP.Origin()
 	target := fmt.Sprintf("brp_x=%.10f&brp_y=%.10f", brp.X(), brp.Y())
+	compareTarget := fmt.Sprintf("target.brp.x_mm=%.10f&target.brp.y_mm=%.10f", brp.X(), brp.Y())
 
 	const want = "Check saddle rail slide · 3.0 mm to rearward stop"
-	status, comparison := loadCompareDoc(t, "/compare?"+post+"&"+target, spec)
+	status, comparison := loadCompareDoc(t, "/compare?build.seatpost=setback_0&"+compareTarget, spec)
 	if status != http.StatusOK {
 		t.Fatalf("GET /compare status = %d", status)
 	}
@@ -863,8 +881,8 @@ func TestCompareRowPlacesForkAtSetSag(t *testing.T) {
 		{"sid_d1_110", "20", "(492.5/44)"},
 		{"sid_d1_120", "20", "(500.5/44)"},
 	} {
-		sag := tc.fork + ":" + tc.sagPct
-		status, doc := loadCompareDoc(t, "/compare?sag="+sag, frameSpec{"otso-fenrir-stainless", "L", tc.fork})
+		sag := "settings.sag_pct." + tc.fork + "=" + tc.sagPct
+		status, doc := loadCompareDoc(t, "/compare?"+sag, frameSpec{"otso-fenrir-stainless", "L", tc.fork})
 		if status != http.StatusOK {
 			t.Fatalf("%s: GET /compare status = %d", sag, status)
 		}

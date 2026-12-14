@@ -759,31 +759,31 @@
             <div class="field-grid-2">
               <div class="field">
                 <label for="ctrl-brp-x">BRP X</label>
-                <input id="ctrl-brp-x" name="brp_x" type="number" step="any" value="{{.Form.BrpX}}" required aria-describedby="{{if .Form.BrpXInvalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.BrpXInvalid}} aria-invalid="true"{{end}}>
+                <input id="ctrl-brp-x" name="target.brp.x_mm" type="number" step="any" value="{{.Form.BrpX}}" required aria-describedby="{{if .Form.BrpXInvalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.BrpXInvalid}} aria-invalid="true"{{end}}>
               </div>
               <div class="field">
                 <label for="ctrl-brp-y">BRP Y</label>
-                <input id="ctrl-brp-y" name="brp_y" type="number" step="any" value="{{.Form.BrpY}}" required aria-describedby="{{if .Form.BrpYInvalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.BrpYInvalid}} aria-invalid="true"{{end}}>
+                <input id="ctrl-brp-y" name="target.brp.y_mm" type="number" step="any" value="{{.Form.BrpY}}" required aria-describedby="{{if .Form.BrpYInvalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.BrpYInvalid}} aria-invalid="true"{{end}}>
               </div>
               <div class="field">
                 <label for="ctrl-grip-x">HandGrip X</label>
-                <input id="ctrl-grip-x" name="grip_x" type="number" step="any" value="{{.Form.GripX}}" required aria-describedby="{{if .Form.GripXInvalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.GripXInvalid}} aria-invalid="true"{{end}}>
+                <input id="ctrl-grip-x" name="target.grip.x_mm" type="number" step="any" value="{{.Form.GripX}}" required aria-describedby="{{if .Form.GripXInvalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.GripXInvalid}} aria-invalid="true"{{end}}>
               </div>
               <div class="field">
                 <label for="ctrl-grip-y">HandGrip Y</label>
-                <input id="ctrl-grip-y" name="grip_y" type="number" step="any" value="{{.Form.GripY}}" required aria-describedby="{{if .Form.GripYInvalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.GripYInvalid}} aria-invalid="true"{{end}}>
+                <input id="ctrl-grip-y" name="target.grip.y_mm" type="number" step="any" value="{{.Form.GripY}}" required aria-describedby="{{if .Form.GripYInvalid}}targets-help form-error{{else}}targets-help{{end}}"{{if .Form.GripYInvalid}} aria-invalid="true"{{end}}>
               </div>
               <div class="field">
                 <label for="ctrl-grip-oval-minor">Grip Oval Semi-Minor (mm)</label>
-                <input id="ctrl-grip-oval-minor" name="grip_oval_minor" type="number" step="any" value="{{.Form.GripOvalMinor}}" required{{if .Form.GripOvalMinorInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <input id="ctrl-grip-oval-minor" name="settings.grip_oval.semi_minor_mm" type="number" step="any" value="{{.Form.GripOvalMinor}}" required{{if .Form.GripOvalMinorInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
               <div class="field">
                 <label for="ctrl-grip-oval-major">Grip Oval Semi-Major (mm)</label>
-                <input id="ctrl-grip-oval-major" name="grip_oval_major" type="number" step="any" value="{{.Form.GripOvalMajor}}" required{{if .Form.GripOvalMajorInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <input id="ctrl-grip-oval-major" name="settings.grip_oval.semi_major_mm" type="number" step="any" value="{{.Form.GripOvalMajor}}" required{{if .Form.GripOvalMajorInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
               <div class="field">
                 <label for="ctrl-grip-oval-heading">Grip Oval Heading (°)</label>
-                <input id="ctrl-grip-oval-heading" name="grip_oval_heading" type="number" step="any" value="{{.Form.GripOvalHeading}}" required{{if .Form.GripOvalHeadingInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <input id="ctrl-grip-oval-heading" name="settings.grip_oval.major_axis_heading_deg" type="number" step="any" value="{{.Form.GripOvalHeading}}" required{{if .Form.GripOvalHeadingInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
             </div>
           </fieldset>
@@ -794,7 +794,7 @@
               {{range $i, $sag := .Form.SagInputs}}
               <div class="field">
                 <label for="ctrl-sag-{{$i}}">{{$sag.Label}}</label>
-                <input id="ctrl-sag-{{$i}}" type="text" name="sag" value="{{$sag.Value}}" required{{if $sag.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <input id="ctrl-sag-{{$i}}" type="text" name="{{$sag.Name}}" value="{{$sag.Value}}" required{{if $sag.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
               </div>
               {{end}}
             </div>
@@ -806,7 +806,7 @@
               <div class="components-row-top">
                 <div class="field">
                   <label for="ctrl-post">Seatpost</label>
-                  <select id="ctrl-post" name="post"{{if .Form.PostInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                  <select id="ctrl-post" name="build.seatpost"{{if .Form.PostInvalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                     {{range .Form.PostOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
                   </select>
                 </div>
@@ -819,11 +819,11 @@
             <div class="limits-grid">
               <div class="field">
                 <label for="ctrl-top-per-frame">Per frame</label>
-                <input id="ctrl-top-per-frame" name="top_per_frame" type="number" min="0" step="1" placeholder="1" value="{{.Form.TopPerFrame}}" aria-describedby="{{if .Form.TopPerFrameInvalid}}top-per-frame-help form-error{{else}}top-per-frame-help{{end}}"{{if .Form.TopPerFrameInvalid}} aria-invalid="true"{{end}}>
+                <input id="ctrl-top-per-frame" name="limit.rows_per_frame" type="number" min="0" step="1" placeholder="1" value="{{.Form.TopPerFrame}}" aria-describedby="{{if .Form.TopPerFrameInvalid}}top-per-frame-help form-error{{else}}top-per-frame-help{{end}}"{{if .Form.TopPerFrameInvalid}} aria-invalid="true"{{end}}>
               </div>
               <div class="field">
                 <label for="ctrl-top">Overall limit</label>
-                <input id="ctrl-top" name="top" type="number" min="0" step="1" placeholder="all" value="{{.Form.Top}}" aria-describedby="{{if .Form.TopInvalid}}top-help form-error{{else}}top-help{{end}}"{{if .Form.TopInvalid}} aria-invalid="true"{{end}}>
+                <input id="ctrl-top" name="limit.rows" type="number" min="0" step="1" placeholder="all" value="{{.Form.Top}}" aria-describedby="{{if .Form.TopInvalid}}top-help form-error{{else}}top-help{{end}}"{{if .Form.TopInvalid}} aria-invalid="true"{{end}}>
               </div>
             </div>
           </fieldset>

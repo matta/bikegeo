@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"math"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -103,7 +106,7 @@ func krampusXLFox34() []compare.Frame {
 // runCLI runs the CLI with compare ranking krampusXLFox34.
 func runCLI(args ...string) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
-	code = runWith(krampusXLFox34, withOvalArgs(args), &out, &errOut)
+	code = runWith(krampusXLFox34, withOvalArgs(args), nil, &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
@@ -200,7 +203,7 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	const (
 		brpX, brpY   = -216.2, 714.0
 		gripX, gripY = 472.7, 689.1
-		q            = "top_per_frame=0&brp_x=-216.2&brp_y=714.0&grip_x=472.7&grip_y=689.1"
+		q            = "limit.rows_per_frame=0&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=472.7&target.grip.y_mm=689.1"
 	)
 	code, stdout, stderr := runCLI("compare", q)
 	if code != 0 || stderr != "" {
@@ -274,6 +277,78 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	}
 }
 
+// krampusCompareTOML is TestRunCompareSingleRowJSON's query as a TOML
+// document, without the sag setting.
+const krampusCompareTOML = `
+[build]
+seatpost = "redshift_shockstop_pro"
+
+[target]
+brp = { x_mm = -216.2, y_mm = 714.0 }
+grip = { x_mm = 472.7, y_mm = 689.1 }
+
+[settings.grip_oval]
+semi_minor_mm = 10
+semi_major_mm = 20
+major_axis_heading_deg = 60
+
+[limit]
+rows_per_frame = 0
+`
+
+// A TOML file, the same TOML on stdin, and the dotted query all give the same
+// readout.
+func TestRunCompareReadsFileAndStdin(t *testing.T) {
+	entry := querytest.CompareValues(nil)
+	var sags strings.Builder
+	sags.WriteString("\n[settings.sag_pct]\n")
+	dotted := url.Values{}
+	for key, values := range entry {
+		if id, ok := strings.CutPrefix(key, "settings.sag_pct."); ok {
+			fmt.Fprintf(&sags, "%q = %s\n", id, values[0])
+			dotted[key] = values
+		}
+	}
+	doc := krampusCompareTOML + sags.String()
+	maps.Copy(dotted, url.Values{
+		"build.seatpost":                            {"redshift_shockstop_pro"},
+		"target.brp.x_mm":                           {"-216.2"},
+		"target.brp.y_mm":                           {"714.0"},
+		"target.grip.x_mm":                          {"472.7"},
+		"target.grip.y_mm":                          {"689.1"},
+		"limit.rows_per_frame":                      {"0"},
+		"settings.grip_oval.semi_minor_mm":          {"10"},
+		"settings.grip_oval.semi_major_mm":          {"20"},
+		"settings.grip_oval.major_axis_heading_deg": {"60"},
+	})
+
+	run := func(name string, args []string, stdin io.Reader) string {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		if code := runWith(krampusXLFox34, args, stdin, &out, &errOut); code != 0 || errOut.Len() != 0 || out.Len() == 0 {
+			t.Fatalf("%s: exit %d, stderr %q; want 0 with output", name, code, errOut.String())
+		}
+		return out.String()
+	}
+	want := run("dotted", []string{"compare", dotted.Encode()}, nil)
+	path := filepath.Join(t.TempDir(), "compare.toml")
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("file", []string{"compare", path}, nil); got != want {
+		t.Errorf("file readout differs from the dotted query's")
+	}
+	if got := run("stdin", []string{"compare", "-"}, strings.NewReader(doc)); got != want {
+		t.Errorf("stdin readout differs from the dotted query's")
+	}
+
+	var out, errOut bytes.Buffer
+	code := runWith(krampusXLFox34, []string{"compare", "-"}, strings.NewReader("[build]\nseatpost = 5\n"), &out, &errOut)
+	if code != 2 || !strings.Contains(errOut.String(), "build.seatpost: want text, got 5") {
+		t.Errorf("stdin type mismatch: exit %d, stderr %q; want 2 naming build.seatpost", code, errOut.String())
+	}
+}
+
 func TestRunCompareHelpAndUsage(t *testing.T) {
 	for _, args := range [][]string{nil, {"--help"}} {
 		code, stdout, stderr := runCLI(args...)
@@ -288,7 +363,7 @@ func TestRunCompareHelpAndUsage(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Errorf("compare --help: exit %d, stderr %q; want 0, empty", code, stderr)
 	}
-	if !strings.Contains(stdout, "bikegeo compare [query]") {
+	if !strings.Contains(stdout, "bikegeo compare [query | file | -]") {
 		t.Errorf("compare --help: usage %q does not mention the syntax", stdout)
 	}
 }
@@ -305,15 +380,15 @@ func TestRunCompareErrors(t *testing.T) {
 		wantErr string
 	}{
 		{"unknown subcommand", []string{"nope"}, 2, "Unknown command"},
-		{"too many args", []string{"compare", "a=1", "b=2"}, 2, "Usage: bikegeo compare [query]"},
+		{"too many args", []string{"compare", "a=1", "b=2"}, 2, "Usage: bikegeo compare [query | file | -]"},
 		{"bad URL escape", []string{"compare", "frame=%zz"}, 2, "invalid query"},
 		{"semicolon query", []string{"compare", "frame=surly-krampus;size=XL"}, 2, "invalid query"},
-		{"unknown query key", []string{"compare", "bar_option=all"}, 2, "unknown query parameter"},
-		{"cleared BRP", []string{"compare", "brp=off"}, 2, "compare requires a BRP target"},
-		{"cleared HandGrip", []string{"compare", "grip=off"}, 2, "compare requires a HandGrip target"},
-		{"selection key", []string{"compare", "frame=surly-krampus"}, 2, `unknown query parameter "frame"`},
-		{"bar roll", []string{"compare", "bar_roll=10"}, 2, `unknown query parameter "bar_roll"`},
-		{"rail pitch", []string{"compare", "rail_pitch=-2"}, 2, `unknown query parameter "rail_pitch"`},
+		{"unknown query key", []string{"compare", "bar_option=all"}, 2, "bar_option: unknown key"},
+		{"old target key", []string{"compare", "brp=off"}, 2, "brp: unknown key"},
+		{"cleared BRP", []string{"compare", "target.brp.x_mm=&target.brp.y_mm="}, 2, "target.brp.x_mm: required"},
+		{"selection key", []string{"compare", "frame=surly-krampus"}, 2, "frame: unknown key"},
+		{"rail pitch", []string{"compare", "rail_pitch=-2"}, 2, "rail_pitch: unknown key"},
+		{"missing file", []string{"compare", "no-such-query.toml"}, 2, "no-such-query.toml"},
 	}
 	for _, tc := range cases {
 		code, stdout, stderr := runCLI(tc.args...)
@@ -323,7 +398,7 @@ func TestRunCompareErrors(t *testing.T) {
 	}
 
 	var errOut bytes.Buffer
-	code := runWith(krampusXLFox34, withOvalArgs([]string{"compare"}), failingWriter{}, &errOut)
+	code := runWith(krampusXLFox34, withOvalArgs([]string{"compare"}), nil, failingWriter{}, &errOut)
 	if code != 1 || !strings.Contains(errOut.String(), "encode JSON") {
 		t.Errorf("failing stdout: exit %d, stderr %q; want 1, containing \"encode JSON\"", code, errOut.String())
 	}
@@ -882,6 +957,10 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	}
 
 	// 2. bikegeo compare across all 3 row statuses using explicit inputs.
+	const (
+		compareReachableBRP = "target.brp.x_mm=-216.2&target.brp.y_mm=714.0"
+		compareReachableHnd = "target.grip.x_mm=472.7&target.grip.y_mm=689.1"
+	)
 	compareCases := []struct {
 		name        string
 		query       string
@@ -890,19 +969,19 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	}{
 		{
 			name:        "reached",
-			query:       "post=setback_15&top_per_frame=0&" + reachableBRP + "&" + reachableHnd,
+			query:       "build.seatpost=setback_15&limit.rows_per_frame=0&" + compareReachableBRP + "&" + compareReachableHnd,
 			wantStatus:  "reached",
 			wantRowKeys: []string{"assumed_inputs", "brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
 		},
 		{
 			name:        "hands_out_of_range",
-			query:       "post=setback_15&top_per_frame=0&" + reachableBRP + "&" + farHnd,
+			query:       "build.seatpost=setback_15&limit.rows_per_frame=0&" + compareReachableBRP + "&target.grip.x_mm=700.0&target.grip.y_mm=743.0",
 			wantStatus:  "hands_out_of_range",
 			wantRowKeys: []string{"assumed_inputs", "brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
 		},
 		{
 			name:        "rear_limit",
-			query:       "post=redshift_shockstop_pro&top_per_frame=0&brp_x=-320.0&brp_y=714.0&" + reachableHnd,
+			query:       "build.seatpost=redshift_shockstop_pro&limit.rows_per_frame=0&target.brp.x_mm=-320.0&target.brp.y_mm=714.0&" + compareReachableHnd,
 			wantStatus:  "rear_limit",
 			wantRowKeys: []string{"assumed_inputs", "brp_miss", "brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "sag_pct", "size", "status", "stem_id"},
 		},
@@ -1055,7 +1134,7 @@ func TestRunCompareSetSag(t *testing.T) {
 			panic("catalog has no otso-fenrir-stainless")
 		}
 		var out, errOut bytes.Buffer
-		if code := runWith(frames, withOvalArgs([]string{"compare", "top_per_frame=0&sag=" + query.SagValue(tc.id, tc.wantSagPercent)}), &out, &errOut); code != 0 || errOut.Len() != 0 {
+		if code := runWith(frames, withOvalArgs([]string{"compare", "limit.rows_per_frame=0&settings.sag_pct." + tc.id + "=" + query.FormatFloat(tc.wantSagPercent)}), nil, &out, &errOut); code != 0 || errOut.Len() != 0 {
 			t.Fatalf("compare %s: exit %d, stderr %q", tc.id, code, errOut.String())
 		}
 		r := decodeResult(t, out.String())
@@ -1075,7 +1154,20 @@ const ovalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
 // grip oval key, or exactly ovalQuery, with the settings web entry links
 // submit. Help and usage-error argument lists pass through.
 func withOvalArgs(args []string) []string {
-	parsers := map[string]func(url.Values) error{"compare": querytest.Compare, "bike": querytest.Bike, "coverage": querytest.Coverage}
+	if len(args) >= 1 && len(args) <= 2 && args[0] == "compare" {
+		if len(args) == 1 {
+			return []string{"compare", querytest.CompareValues(nil).Encode()}
+		}
+		if !strings.Contains(args[1], "=") {
+			return args
+		}
+		q, err := url.ParseQuery(strings.TrimPrefix(args[1], "?"))
+		if err != nil {
+			return args
+		}
+		return []string{"compare", querytest.CompareValues(q).Encode()}
+	}
+	parsers := map[string]func(url.Values) error{"bike": querytest.Bike, "coverage": querytest.Coverage}
 	if len(args) == 0 || len(args) > 2 || parsers[args[0]] == nil {
 		return args
 	}
@@ -1106,7 +1198,15 @@ func withOvalArgs(args []string) []string {
 
 // The CLI applies no setting of its own, so an incomplete query is rejected.
 func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
-	for _, command := range []string{"compare", "bike", "coverage"} {
+	for _, path := range []string{"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg"} {
+		var out, errOut bytes.Buffer
+		q := querytest.CompareValues(url.Values{path: {""}})
+		code := runWith(krampusXLFox34, []string{"compare", q.Encode()}, nil, &out, &errOut)
+		if code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), path+": required") {
+			t.Errorf("compare without %s: exit %d, stderr %q; want 2 naming the path", path, code, errOut.String())
+		}
+	}
+	for _, command := range []string{"bike", "coverage"} {
 		for _, key := range []string{"grip_oval_minor", "grip_oval_major", "grip_oval_heading"} {
 			q, err := url.ParseQuery(ovalQuery)
 			if err != nil {
@@ -1114,13 +1214,13 @@ func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
 			}
 			q.Del(key)
 			var out, errOut bytes.Buffer
-			code := runWith(krampusXLFox34, []string{command, q.Encode()}, &out, &errOut)
+			code := runWith(krampusXLFox34, []string{command, q.Encode()}, nil, &out, &errOut)
 			if code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), key+" is required") {
 				t.Errorf("%s without %s: exit %d, stderr %q; want 2 naming the key", command, key, code, errOut.String())
 			}
 		}
 		var out, errOut bytes.Buffer
-		if code := runWith(krampusXLFox34, []string{command}, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "grip_oval_minor is required") {
+		if code := runWith(krampusXLFox34, []string{command}, nil, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "grip_oval_minor is required") {
 			t.Errorf("bare %s: exit %d, stderr %q; want 2 naming grip_oval_minor", command, code, errOut.String())
 		}
 	}
@@ -1131,14 +1231,19 @@ func TestRunRejectsQueriesMissingGripOval(t *testing.T) {
 func TestRunRejectsMissingSag(t *testing.T) {
 	for _, tc := range []struct{ command, query, fork string }{
 		{"bike", "fork=sid_d1_100", "sid_d1_100"},
-		{"compare", "", "sid_d1_100"},
 		{"coverage", "post=setback_25&brp_x=-219&brp_y=713.1&grip_x=481&grip_y=726", "sid_d1_100"},
 	} {
 		var stdout, stderr bytes.Buffer
-		code := runWith(query.CatalogFrames, []string{tc.command, strings.TrimPrefix(tc.query+"&"+ovalQuery, "&")}, &stdout, &stderr)
+		code := runWith(query.CatalogFrames, []string{tc.command, strings.TrimPrefix(tc.query+"&"+ovalQuery, "&")}, nil, &stdout, &stderr)
 		want := `suspension fork "` + tc.fork + `" needs a seated sag`
 		if code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
 			t.Errorf("%s: exit %d, stderr %q; want 2 naming %q", tc.command, code, stderr.String(), want)
 		}
+	}
+	var stdout, stderr bytes.Buffer
+	q := querytest.CompareValues(url.Values{"settings.sag_pct.sid_d1_100": {""}})
+	code := runWith(query.CatalogFrames, []string{"compare", q.Encode()}, nil, &stdout, &stderr)
+	if want := `settings.sag_pct.sid_d1_100: required: suspension fork "sid_d1_100" needs a seated sag`; code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
+		t.Errorf("compare: exit %d, stderr %q; want 2 naming %q", code, stderr.String(), want)
 	}
 }

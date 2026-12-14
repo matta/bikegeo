@@ -32,7 +32,7 @@ Requests to `/` redirect to `/compare` and preserve the query string; a bare `/`
 
 The HandGrip oval keys (`grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`) are required on every query; none has a default.
 
-Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?top=5&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&sag=sid_d1_100:15` (with one `sag=` for every other suspension fork) and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
+Everything is a plain `GET` URL that you can bookmark or share, for example `/compare?limit.rows=5&build.seatpost=setback_25&target.brp.x_mm=-216.3&target.brp.y_mm=722.4&target.grip.x_mm=453.8&target.grip.y_mm=743&settings.grip_oval.semi_minor_mm=10&settings.grip_oval.semi_major_mm=20&settings.grip_oval.major_axis_heading_deg=60&settings.sag_pct.sid_d1_100=15` (with one `settings.sag_pct.<fork id>=` for every other suspension fork) and `/bike?frame=surly-krampus&size=XL&fork=fox34_120-534x44&sag=fox34_120-534x44:20&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60`. The URL query is the only state, there is no JavaScript, and the server listens on `127.0.0.1` only.
 
 ### CLI (for agents and scripts)
 

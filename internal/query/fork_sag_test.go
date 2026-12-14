@@ -7,20 +7,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
-// sagParsers are the three queries that take the sag key, each with a query
-// that is complete once every suspension fork it evaluates has a sag. The bike
-// query selects a suspension fork.
+// sagParsers are the queries that take the sag key, each with a query that is
+// complete once every suspension fork it evaluates has a sag. The bike query
+// selects a suspension fork. Compare's sag setting is tested with its query
+// document.
 var sagParsers = []struct {
 	name  string
 	raw   string
 	parse func(url.Values) error
 }{
 	{"bike", "fork=sid_d1_100", querytest.Bike},
-	{"compare", "", querytest.Compare},
 	{"coverage", coverageSagQuery, querytest.Coverage},
 }
 
@@ -149,7 +150,14 @@ func TestEntryURLsAreCompleteQueries(t *testing.T) {
 		parse func(url.Values) error
 	}{
 		{query.BikeEntryURL(), querytest.Bike},
-		{query.CompareEntryURL(), querytest.Compare},
+		{query.CompareEntryURL(), func(q url.Values) error {
+			tree, err := document.Unflatten(q)
+			if err != nil {
+				return err
+			}
+			_, err = query.ResolveCompare(tree)
+			return err
+		}},
 	} {
 		u, err := url.Parse(tc.entry)
 		if err != nil {

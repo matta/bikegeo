@@ -16,6 +16,7 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/datafile"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
@@ -249,19 +250,20 @@ func formatRailPosition(offsetMm, limitMm float64) string {
 func handleCompare(w http.ResponseWriter, r *http.Request, compareFrames func() []compare.Frame) {
 	frames := compareFrames()
 	q := r.URL.Query()
-	parsed, err := query.ParseCompare(q)
+	tree, err := document.Unflatten(q)
 	if err != nil {
-		field := ""
-		if inputErr, ok := errors.AsType[*query.InputError](err); ok {
-			field = inputErr.Field
-		}
-		renderCompareError(w, q, len(frames), field, err)
+		renderCompareError(w, q, len(frames), err)
+		return
+	}
+	parsed, err := query.ResolveCompare(tree)
+	if err != nil {
+		renderCompareError(w, q, len(frames), err)
 		return
 	}
 	parsed.Request.Frames = frames
 	ranking, err := compare.Rank(parsed.Request)
 	if err != nil {
-		renderCompareError(w, q, len(frames), "", err)
+		renderCompareError(w, q, len(frames), err)
 		return
 	}
 	view, err := buildCompareView(parsed, ranking)
@@ -272,7 +274,7 @@ func handleCompare(w http.ResponseWriter, r *http.Request, compareFrames func() 
 	renderCompareTemplate(w, http.StatusOK, view)
 }
 
-func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareView, error) {
+func buildCompareView(parsed query.ResolvedCompare, ranking compare.Ranking) (compareView, error) {
 	allFrames := catalog.Frames()
 	framesByID := make(map[string]catalog.Frame, len(allFrames))
 	for _, f := range allFrames {
@@ -391,11 +393,11 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 	pageTitle, headerBadge := compareTitle(frameCount)
 
 	var topPerFrameStr, topStr string
-	if parsed.TopPerFrameExplicit {
-		topPerFrameStr = strconv.Itoa(parsed.TopPerFrame)
+	if rowsPerFrame, set := parsed.Query.Limit.RowsPerFrame.Get(); set {
+		topPerFrameStr = strconv.Itoa(rowsPerFrame)
 	}
-	if parsed.TopExplicit {
-		topStr = strconv.Itoa(parsed.Top)
+	if rows, set := parsed.Query.Limit.Rows.Get(); set {
+		topStr = strconv.Itoa(rows)
 	}
 
 	defBrp := catalog.DefaultBrpTarget()
@@ -408,7 +410,7 @@ func buildCompareView(parsed query.Compare, ranking compare.Ranking) (compareVie
 		HasResults:  true,
 		Form: compareFormValues{
 			PostOptions:     buildPostSelectOptions(parsed.Post.ID, false),
-			SagInputs:       buildSagInputs(query.SuspensionForks(), nil, parsed.Request.ForkSagPct, ""),
+			SagInputs:       compareSagInputs(func(id string) string { return formatTrimmedFloat(parsed.Request.ForkSagPct[id]) }, nil),
 			BrpX:            formatFormFloat(parsed.BrpTarget.X()),
 			BrpY:            formatFormFloat(parsed.BrpTarget.Y()),
 			GripX:           formatFormFloat(parsed.GripTarget.X()),
@@ -445,45 +447,27 @@ func compareTitle(frameCount int) (pageTitle, headerBadge string) {
 	return fmt.Sprintf("Compare %d Frames — bikegeo", frameCount), fmt.Sprintf("All %d frames", frameCount)
 }
 
-func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, invalidField string, cause error) {
-	postRaw := strings.TrimSpace(q.Get("post"))
-	if postRaw == "" {
-		postRaw = catalog.DefaultSeatpostID
+// renderCompareError renders the compare form without results. Each field
+// echoes the text submitted for it, or, when its key is absent, the entry
+// query's value, so submitting the form completes the query. A field cause rejects is
+// marked invalid.
+func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, cause error) {
+	var invalid map[string]bool
+	if fieldErrs, ok := errors.AsType[document.Errors](cause); ok {
+		invalid = fieldErrs.Paths()
 	}
-	_, postOK := catalog.SeatpostByID(postRaw)
-	postInvalid := !postOK || invalidField == "post"
-
-	defBrp := catalog.DefaultBrpTarget()
-	brpX := formatFormFloat(defBrp.X())
-	brpY := formatFormFloat(defBrp.Y())
-	if q.Has("brp_x") || q.Has("brp_y") {
-		brpX = strings.TrimSpace(q.Get("brp_x"))
-		brpY = strings.TrimSpace(q.Get("brp_y"))
-	} else if strings.TrimSpace(q.Get("brp")) == "off" {
-		brpX = ""
-		brpY = ""
-	}
-
-	defGrip := catalog.DefaultGripTarget()
-	gripX := formatFormFloat(defGrip.X())
-	gripY := formatFormFloat(defGrip.Y())
-	if q.Has("grip_x") || q.Has("grip_y") {
-		gripX = strings.TrimSpace(q.Get("grip_x"))
-		gripY = strings.TrimSpace(q.Get("grip_y"))
-	} else if strings.TrimSpace(q.Get("grip")) == "off" {
-		gripX = ""
-		gripY = ""
-	}
-
-	// An absent oval key is prefilled with the entry value, so submitting the
-	// form completes the query.
-	entry := query.EntryValues()
-	oval := func(key string) string {
-		if q.Has(key) {
-			return strings.TrimSpace(q.Get(key))
+	entry := document.Flatten(query.CompareEntry())
+	echo := func(path string) string {
+		if q.Has(path) {
+			return strings.TrimSpace(q.Get(path))
 		}
-		return entry.Get(key)
+		return entry.Get(path)
 	}
+
+	postRaw := echo("build.seatpost")
+	_, postOK := catalog.SeatpostByID(postRaw)
+	defBrp := catalog.DefaultBrpTarget()
+	defGrip := catalog.DefaultGripTarget()
 
 	view := compareView{
 		CompareURL:   query.CompareEntryURL(),
@@ -495,27 +479,27 @@ func renderCompareError(w http.ResponseWriter, q url.Values, frameCount int, inv
 		ErrorMessage: cause.Error(),
 		Form: compareFormValues{
 			PostOptions:        buildPostSelectOptions(postRaw, !postOK),
-			SagInputs:          entrySagInputs(q[query.SagKey], rejectedSagFork(cause)),
-			BrpX:               brpX,
-			BrpY:               brpY,
-			GripX:              gripX,
-			GripY:              gripY,
-			GripOvalMinor:      oval("grip_oval_minor"),
-			GripOvalMajor:      oval("grip_oval_major"),
-			GripOvalHeading:    oval("grip_oval_heading"),
-			TopPerFrame:        strings.TrimSpace(q.Get("top_per_frame")),
-			Top:                strings.TrimSpace(q.Get("top")),
-			PostInvalid:        postInvalid,
-			BrpXInvalid:        invalidField == "brp" || invalidField == "brp_x",
-			BrpYInvalid:        invalidField == "brp" || invalidField == "brp_y",
-			GripXInvalid:       invalidField == "grip" || invalidField == "grip_x",
-			GripYInvalid:       invalidField == "grip" || invalidField == "grip_y",
-			TopPerFrameInvalid: invalidField == "top_per_frame",
+			SagInputs:          compareSagInputs(func(id string) string { return echo(compareSagPath(id)) }, invalid),
+			BrpX:               echo("target.brp.x_mm"),
+			BrpY:               echo("target.brp.y_mm"),
+			GripX:              echo("target.grip.x_mm"),
+			GripY:              echo("target.grip.y_mm"),
+			GripOvalMinor:      echo("settings.grip_oval.semi_minor_mm"),
+			GripOvalMajor:      echo("settings.grip_oval.semi_major_mm"),
+			GripOvalHeading:    echo("settings.grip_oval.major_axis_heading_deg"),
+			TopPerFrame:        strings.TrimSpace(q.Get("limit.rows_per_frame")),
+			Top:                strings.TrimSpace(q.Get("limit.rows")),
+			PostInvalid:        !postOK || invalid["build.seatpost"],
+			BrpXInvalid:        invalid["target.brp.x_mm"],
+			BrpYInvalid:        invalid["target.brp.y_mm"],
+			GripXInvalid:       invalid["target.grip.x_mm"],
+			GripYInvalid:       invalid["target.grip.y_mm"],
+			TopPerFrameInvalid: invalid["limit.rows_per_frame"],
 
-			GripOvalMinorInvalid:   invalidField == "grip_oval_minor",
-			GripOvalMajorInvalid:   invalidField == "grip_oval_major",
-			GripOvalHeadingInvalid: invalidField == "grip_oval_heading",
-			TopInvalid:             invalidField == "top",
+			GripOvalMinorInvalid:   invalid["settings.grip_oval.semi_minor_mm"],
+			GripOvalMajorInvalid:   invalid["settings.grip_oval.semi_major_mm"],
+			GripOvalHeadingInvalid: invalid["settings.grip_oval.major_axis_heading_deg"],
+			TopInvalid:             invalid["limit.rows"],
 			ExampleBrpX:            formatFormFloat(defBrp.X()),
 			ExampleBrpY:            formatFormFloat(defBrp.Y()),
 			ExampleGripX:           formatFormFloat(defGrip.X()),

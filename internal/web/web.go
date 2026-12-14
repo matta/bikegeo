@@ -19,6 +19,7 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/datafile"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -53,7 +54,7 @@ func newHandler(compareFrames func() []compare.Frame) http.Handler {
 		// A bare root is an entry link, so it opens a fully specified query.
 		raw := r.URL.RawQuery
 		if raw == "" {
-			raw = query.EntryValues().Encode()
+			raw = document.Flatten(query.CompareEntry()).Encode()
 		}
 		target := url.URL{Path: "/compare", RawQuery: raw}
 		http.Redirect(w, r, target.String(), http.StatusPermanentRedirect)

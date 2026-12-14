@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -19,41 +20,66 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/web"
 )
 
 const usage = `Usage:
   bikegeo serve [--port N] [--open]
-  bikegeo compare [query]
+  bikegeo compare [query | file | -]
   bikegeo coverage [query]
   bikegeo bike [query]
 `
 
-const compareUsage = `Usage: bikegeo compare [query]
+const compareUsage = `Usage: bikegeo compare [query | file | -]
 
-Ranks every size and compatible fork of every catalog frame for the /compare
-query and prints indented JSON. The query is URL-encoded; a leading "?" is
-ignored. To refine one bike's size, fork, sag, or rail pitch, use bikegeo bike.
+Ranks every size and compatible fork of every catalog frame for the compare
+query and prints indented JSON. The query is a TOML file, "-" to read TOML from
+stdin, or a URL-encoded dotted query (any argument containing "="; a leading
+"?" is ignored). To refine one bike's size, fork, sag, or rail pitch, use
+bikegeo bike.
 
-Query keys:
-  top_per_frame, top       most rows kept per frame (default 1) / overall (0 keeps all)
-  post                     seatpost ID
-  brp_x, brp_y             BRP target X and Y
-  grip_x, grip_y           HandGrip target X and Y
-  grip_oval_minor, grip_oval_major, grip_oval_heading
-                           required: the HandGrip oval's semi-axes in mm and its
-                           major axis's heading in degrees
-  sag                      required once per suspension fork in the catalog, as
-                           <fork id>:<seated sag percent>; repeat the key.
-                           Rigid forks take none.
+Fields (dotted query keys; TOML tables nest the same paths):
+  build.seatpost                        required: seatpost ID
+  target.brp.x_mm, target.brp.y_mm      required: BRP target
+  target.grip.x_mm, target.grip.y_mm    required: HandGrip target
+  settings.grip_oval.semi_minor_mm, settings.grip_oval.semi_major_mm,
+  settings.grip_oval.major_axis_heading_deg
+                                        required: the HandGrip oval's semi-axes
+                                        and its major axis's heading
+  settings.sag_pct.<fork id>            required for every suspension fork in
+                                        the catalog: its seated sag percent.
+                                        Rigid forks take none.
+  limit.rows_per_frame, limit.rows      most rows kept per frame (default 1) /
+                                        overall (default 0, which keeps all)
 
-Both targets are required and use mm from BB (+X forward, +Y up).
+Targets use mm from BB (+X forward, +Y up).
 
-Examples (SAGS is every suspension fork's sag, set in the shell as below):
-  SAGS='sag=sid_d1_100:15&sag=sid_d1_110:15&sag=sid_d1_120:20&sag=fox34_sl_120:20&sag=pike_120:20&sag=fox34_120-534x44:20&sag=fox34_120-534x51:20&sag=fox36_sl_120:20&sag=fox34_sl_130:25&sag=fox34_130-544x44:25&sag=fox34_130-544x51:25&sag=fox36_sl_130:25'
-  bikegeo compare "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
-  bikegeo compare "top_per_frame=0&top=10&post=setback_25&grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60&$SAGS"
+Example file:
+  [build]
+  seatpost = "redshift_shockstop_pro"
+
+  [target.brp]
+  x_mm = -216.3
+  y_mm = 722.4
+
+  [target.grip]
+  x_mm = 453.8
+  y_mm = 743
+
+  [settings.grip_oval]
+  semi_minor_mm = 10
+  semi_major_mm = 20
+  major_axis_heading_deg = 60
+
+  [settings.sag_pct]
+  sid_d1_100 = 15
+  # ... one per suspension fork
+
+  [limit]
+  rows_per_frame = 0
+  rows = 10
 `
 
 const bikeUsage = `Usage: bikegeo bike [query]
@@ -96,18 +122,18 @@ func main() {
 
 // run runs the CLI with every catalog frame available for comparison.
 func run(args []string, stdout, stderr io.Writer) int {
-	return runWith(query.CatalogFrames, args, stdout, stderr)
+	return runWith(query.CatalogFrames, args, os.Stdin, stdout, stderr)
 }
 
 // runWith uses compareFrames for ranking and coverage. Tests pass a few
 // catalog frames trimmed to specific sizes and forks.
-func runWith(compareFrames func() []compare.Frame, args []string, stdout, stderr io.Writer) int {
+func runWith(compareFrames func() []compare.Frame, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	out, errOut := cliout.New(stdout), cliout.New(stderr)
-	return cliout.ExitCode(dispatch(compareFrames, args, out, errOut), out, errOut)
+	return cliout.ExitCode(dispatch(compareFrames, args, stdin, out, errOut), out, errOut)
 }
 
 // dispatch runs the subcommand args names and returns its exit code.
-func dispatch(compareFrames func() []compare.Frame, args []string, stdout, stderr *cliout.Writer) int {
+func dispatch(compareFrames func() []compare.Frame, args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		stdout.Print(usage)
 		return 0
@@ -116,7 +142,7 @@ func dispatch(compareFrames func() []compare.Frame, args []string, stdout, stder
 	case "serve":
 		return runServe(args[1:], stdout, stderr)
 	case "compare":
-		return runCompare(compareFrames, args[1:], stdout, stderr)
+		return runCompare(compareFrames, args[1:], stdin, stdout, stderr)
 	case "coverage":
 		return runCoverage(compareFrames, args[1:], stdout, stderr)
 	case "bike":
@@ -127,25 +153,25 @@ func dispatch(compareFrames func() []compare.Frame, args []string, stdout, stder
 	}
 }
 
-func runCompare(compareFrames func() []compare.Frame, args []string, stdout, stderr *cliout.Writer) int {
+func runCompare(compareFrames func() []compare.Frame, args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
 		stdout.Print(compareUsage)
 		return 0
 	}
 	if len(args) > 1 {
-		stderr.Println("Usage: bikegeo compare [query]")
+		stderr.Println("Usage: bikegeo compare [query | file | -]")
 		return 2
 	}
-	raw := ""
+	arg := ""
 	if len(args) == 1 {
-		raw = strings.TrimPrefix(args[0], "?")
+		arg = args[0]
 	}
-	values, err := url.ParseQuery(raw)
+	tree, err := readDocument(arg, stdin)
 	if err != nil {
-		stderr.Printf("Error: invalid query: %v\n", err)
+		stderr.Printf("Error: %v\n", err)
 		return 2
 	}
-	parsed, err := query.ParseCompare(values)
+	parsed, err := query.ResolveCompare(tree)
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 2
@@ -169,6 +195,24 @@ func runCompare(compareFrames func() []compare.Frame, args []string, stdout, std
 		return 1
 	}
 	return 0
+}
+
+// readDocument reads a query document's tree from the one argument a query
+// command takes: "-" reads TOML from stdin, an argument containing "=" (or
+// none) is a dotted URL query, and anything else names a TOML file.
+func readDocument(arg string, stdin io.Reader) (map[string]any, error) {
+	switch {
+	case arg == "-":
+		return document.Read(stdin)
+	case arg == "" || strings.Contains(arg, "="):
+		values, err := url.ParseQuery(strings.TrimPrefix(arg, "?"))
+		if err != nil {
+			return nil, fmt.Errorf("invalid query: %w", err)
+		}
+		return document.Unflatten(values)
+	default:
+		return document.ReadFile(arg)
+	}
 }
 
 func runBike(args []string, stdout, stderr *cliout.Writer) int {

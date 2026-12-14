@@ -1,5 +1,5 @@
-// Multi-frame comparison (/) query parsing, catalog-to-compare request
-// adaptation, and row-to-workbench URL resolution.
+// The multi-frame comparison (/compare) query, its resolution into a compare
+// request, catalog-to-compare frame adaptation, and row-to-workbench URLs.
 
 package query
 
@@ -15,12 +15,14 @@ import (
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// InputError identifies a rejected query parameter. Field is the URL query key
-// (for example "post", "frame", "brp_x", or an unrecognized key name).
+// InputError identifies a rejected parameter of a bike or coverage query.
+// Field is the URL query key (for example "post", "frame", "brp_x", or an
+// unrecognized key name).
 type InputError struct {
 	Field string
 	Err   error
@@ -29,19 +31,26 @@ type InputError struct {
 func (e *InputError) Error() string { return e.Err.Error() }
 func (e *InputError) Unwrap() error { return e.Err }
 
-// Compare holds the parsed, catalog-resolved compare query and the
-// ready-to-run compare.Request.
+// Compare is a /compare query: it ranks every size and compatible fork of
+// every catalog frame against one fit target with one seatpost.
 type Compare struct {
-	Post                catalog.Seatpost
-	Bar                 catalog.Handlebar
-	BrpTarget           pose.Point
-	GripTarget          pose.Point
-	TopPerFrame         int
-	Top                 int
-	TopPerFrameExplicit bool // whether top_per_frame was set in the query (distinguishes an explicit "1" from the omitted default)
-	TopExplicit         bool // whether top was explicitly set in the query (distinguishes explicit "0" from omitted)
-	Request             compare.Request
-	defaultBRP          bool
+	Build    ComparisonBuild `json:"build"`
+	Target   FitTarget       `json:"target"`
+	Settings Settings        `json:"settings"`
+	// Limit caps the ranked rows. RowsPerFrame defaults to 1 and Rows to 0,
+	// which keeps every row.
+	Limit Limit `json:"limit"`
+}
+
+// ResolvedCompare holds a compare query resolved against the catalog and the
+// ready-to-run compare.Request.
+type ResolvedCompare struct {
+	Query      Compare
+	Post       catalog.Seatpost
+	Bar        catalog.Handlebar
+	BrpTarget  pose.Point
+	GripTarget pose.Point
+	Request    compare.Request
 }
 
 // CompareResult is a catalog-resolved comparison readout for CLI JSON output.
@@ -52,8 +61,8 @@ type CompareResult struct {
 	Rows      []CompareRow `json:"rows"`
 }
 
-// comparisonKeys are accepted by both compare and coverage, once each. Both
-// also accept the repeatable sag key.
+// comparisonKeys are accepted by coverage once each. It also accepts the
+// repeatable sag key.
 var comparisonKeys = slices.Concat([]string{
 	"top_per_frame", "top",
 	"post",
@@ -61,7 +70,68 @@ var comparisonKeys = slices.Concat([]string{
 	"grip_x", "grip_y", "grip",
 }, gripOvalKeys)
 
-var compareKeys = slices.Concat(comparisonKeys, []string{SagKey})
+// CompareEntry returns the compare query web entry links open.
+func CompareEntry() Compare {
+	brp, grip := catalog.DefaultBrpTarget(), catalog.DefaultGripTarget()
+	return Compare{
+		Build: ComparisonBuild{Seatpost: catalog.DefaultSeatpostID},
+		Target: FitTarget{
+			BRP:  TargetPoint{XMm: brp.X(), YMm: brp.Y()},
+			Grip: TargetPoint{XMm: grip.X(), YMm: grip.Y()},
+		},
+		Settings: entrySettings(SuspensionForks()),
+	}
+}
+
+// CompareEntryURL is the /compare URL web entry links open.
+func CompareEntryURL() string { return "/compare?" + document.Flatten(CompareEntry()).Encode() }
+
+// ResolveCompare decodes a compare query document and resolves it. Every
+// rejected field is reported, by its dotted path, in one document.Errors.
+func ResolveCompare(tree map[string]any) (ResolvedCompare, error) {
+	var c Compare
+	if err := document.Decode(tree, &c); err != nil {
+		return ResolvedCompare{}, err
+	}
+	return c.Resolve()
+}
+
+// Resolve resolves c against the catalog into a ready-to-run
+// compare.Request. Every rejected field is reported, by its dotted path, in
+// one document.Errors.
+func (c Compare) Resolve() (ResolvedCompare, error) {
+	if err := catalog.Check(); err != nil {
+		return ResolvedCompare{}, err
+	}
+	var errs document.Errors
+	post := c.Build.resolve(&errs)
+	oval, err := c.Settings.GripOval.resolve(&errs)
+	if err != nil {
+		return ResolvedCompare{}, err
+	}
+	sags := resolveSagPct(c.Settings.SagPct, SuspensionForks(), &errs)
+	topPerFrame, top := c.Limit.resolve(1, 0, &errs)
+	if err := errs.Err(); err != nil {
+		return ResolvedCompare{}, err
+	}
+
+	brp, grip := c.Target.points()
+	request, bar := defaultCompareHardware(post)
+	request.ForkSagPct = sags
+	request.GripOval = oval
+	request.Frames = CatalogFrames()
+	request.Target = assembly.FitTarget{BRP: &brp, HandGrip: &grip}
+	request.TopPerFrame = topPerFrame
+	request.Top = top
+	return ResolvedCompare{
+		Query:      c,
+		Post:       post,
+		Bar:        bar,
+		BrpTarget:  brp,
+		GripTarget: grip,
+		Request:    request,
+	}, nil
+}
 
 // CatalogFrames adapts catalog.Frames() into compare frames in ascending
 // frame ID order with declared size and fork order. Sliding-dropout frames are
@@ -93,71 +163,6 @@ func CatalogFrames() []compare.Frame {
 		out[i] = compare.Frame{ID: f.ID, Sizes: sizes, Forks: forks}
 	}
 	return out
-}
-
-// ParseCompare parses a /compare query into catalog-resolved inputs and a
-// ready-to-run compare.Request, applying the catalog compare defaults. Every
-// rejection is an *InputError naming its query key.
-func ParseCompare(q url.Values) (Compare, error) {
-	if err := catalog.Check(); err != nil {
-		return Compare{}, err
-	}
-	if err := checkKnownKeys(q, compareKeys); err != nil {
-		return Compare{}, err
-	}
-	if err := checkSingleValueKeys(q, comparisonKeys); err != nil {
-		return Compare{}, err
-	}
-
-	topPerFrameExplicit := strings.TrimSpace(q.Get("top_per_frame")) != ""
-	topExplicit := strings.TrimSpace(q.Get("top")) != ""
-	topPerFrame, err := parseNonNegInt(q, "top_per_frame", 1)
-	if err != nil {
-		return Compare{}, err
-	}
-	top, err := parseNonNegInt(q, "top", 0)
-	if err != nil {
-		return Compare{}, err
-	}
-
-	post, err := parseSeatpost(q)
-	if err != nil {
-		return Compare{}, err
-	}
-	target, err := parseComparisonTarget(q, "compare")
-	if err != nil {
-		return Compare{}, err
-	}
-
-	oval, err := parseGripOval(q)
-	if err != nil {
-		return Compare{}, err
-	}
-
-	sags, err := parseForkSags(q[SagKey], SuspensionForks())
-	if err != nil {
-		return Compare{}, err
-	}
-
-	request, bar := defaultCompareHardware(post)
-	request.ForkSagPct = sags
-	request.GripOval = oval
-	request.Frames = CatalogFrames()
-	request.Target = target
-	request.TopPerFrame = topPerFrame
-	request.Top = top
-	return Compare{
-		Post:                post,
-		Bar:                 bar,
-		BrpTarget:           *target.BRP,
-		GripTarget:          *target.HandGrip,
-		TopPerFrame:         topPerFrame,
-		Top:                 top,
-		TopPerFrameExplicit: topPerFrameExplicit,
-		TopExplicit:         topExplicit,
-		Request:             request,
-		defaultBRP:          hasDefaultBRP(q),
-	}, nil
 }
 
 // defaultCompareHardware fills the hardware fields shared by ranking and coverage.
@@ -210,7 +215,7 @@ func parseComparisonTarget(q url.Values, command string) (assembly.FitTarget, er
 
 // BikeForRow constructs the exact single-bike workbench state represented by a
 // ranked compare row.
-func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
+func (c ResolvedCompare) BikeForRow(row compare.Row) (Bike, error) {
 	frame, ok := catalog.FrameByID(row.FrameID)
 	if !ok {
 		return Bike{}, fmt.Errorf("unknown frame %q", row.FrameID)
@@ -234,7 +239,6 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 		Post:           c.Post,
 		View:           ViewBike,
 		BrpTarget:      &brp,
-		defaultBRP:     c.defaultBRP,
 		GripTarget:     &grip,
 		GripOval:       c.Request.GripOval,
 		ForkSagPct:     c.Request.ForkSagPct,
@@ -250,7 +254,7 @@ func (c Compare) BikeForRow(row compare.Row) (Bike, error) {
 
 // RowBikeURL returns the lossless /bike inspect URL for a ranked compare row,
 // carrying explicit fork_options=selected.
-func (c Compare) RowBikeURL(row compare.Row) (string, error) {
+func (c ResolvedCompare) RowBikeURL(row compare.Row) (string, error) {
 	b, err := c.BikeForRow(row)
 	if err != nil {
 		return "", err
@@ -261,7 +265,7 @@ func (c Compare) RowBikeURL(row compare.Row) (string, error) {
 }
 
 // ResolveResult builds the CLI JSON comparison result.
-func (c Compare) ResolveResult(ranking compare.Ranking) (CompareResult, error) {
+func (c ResolvedCompare) ResolveResult(ranking compare.Ranking) (CompareResult, error) {
 	rows := make([]CompareRow, len(ranking.Rows))
 	for i, row := range ranking.Rows {
 		rows[i] = CompareRow{Row: row, AssumedInputs: c.RowAssumptions(row)}

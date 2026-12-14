@@ -29,6 +29,7 @@ var layers = map[string]int{
 	"internal/partdata":      3,
 	"data":                   0,
 	"internal/datafile":      1,
+	"internal/document":      1,
 	"internal/pose":          0,
 	"internal/cliout":        0,
 	"internal/bounds":        1,

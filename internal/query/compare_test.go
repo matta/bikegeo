@@ -3,15 +3,18 @@ package query_test
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/url"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
@@ -26,13 +29,48 @@ func mustParseQuery(t *testing.T, raw string) url.Values {
 	return q
 }
 
-func mustParseCompare(t *testing.T, raw string) query.Compare {
+// resolveCompareQuery resolves the compare entry query with each dotted key in
+// raw replacing the entry's values.
+func resolveCompareQuery(t *testing.T, raw string) (query.ResolvedCompare, error) {
 	t.Helper()
-	c, err := query.ParseCompare(querytest.WithEntrySettings(mustParseQuery(t, raw), querytest.Compare))
+	overrides, err := url.ParseQuery(raw)
 	if err != nil {
-		t.Fatalf("ParseCompare(%q): %v", raw, err)
+		t.Fatalf("url.ParseQuery(%q): %v", raw, err)
+	}
+	tree, err := document.Unflatten(querytest.CompareValues(overrides))
+	if err != nil {
+		return query.ResolvedCompare{}, err
+	}
+	return query.ResolveCompare(tree)
+}
+
+func mustParseCompare(t *testing.T, raw string) query.ResolvedCompare {
+	t.Helper()
+	c, err := resolveCompareQuery(t, raw)
+	if err != nil {
+		t.Fatalf("ResolveCompare(%q): %v", raw, err)
 	}
 	return c
+}
+
+// assertFieldError checks that err rejects path with a message containing
+// want.
+func assertFieldError(t *testing.T, err error, path, want string) {
+	t.Helper()
+	fieldErrs, ok := errors.AsType[document.Errors](err)
+	if !ok {
+		t.Errorf("error %v is not document.Errors, want one rejecting %s", err, path)
+		return
+	}
+	for _, fieldErr := range fieldErrs {
+		if fieldErr.Path == path {
+			if !strings.Contains(fieldErr.Error(), want) {
+				t.Errorf("%s error %q does not contain %q", path, fieldErr, want)
+			}
+			return
+		}
+	}
+	t.Errorf("error %v does not reject %s", err, path)
 }
 
 // trimFrames returns catalog frame frameID as a compare frame keeping only
@@ -68,7 +106,7 @@ type bikeRow struct {
 // rankRow ranks raw's compare query over row's frame trimmed to its size and
 // fork, and returns the parsed query, the result, and the ranked row at row's
 // sag.
-func rankRow(t *testing.T, raw string, row bikeRow) (query.Compare, query.CompareResult, compare.Row) {
+func rankRow(t *testing.T, raw string, row bikeRow) (query.ResolvedCompare, query.CompareResult, compare.Row) {
 	t.Helper()
 	c := mustParseCompare(t, raw)
 	c.Request.Frames = trimFrames(t, row.frame, row.size, row.fork)
@@ -174,9 +212,10 @@ func TestCatalogFrames(t *testing.T) {
 	}
 }
 
-// TestParseCompareDefaults checks the catalog compare defaults.
-func TestParseCompareDefaults(t *testing.T) {
-	for _, raw := range []string{"", "top_per_frame=&top="} {
+// TestResolveCompareEntry checks the entry query and the catalog compare
+// hardware.
+func TestResolveCompareEntry(t *testing.T) {
+	for _, raw := range []string{"", "limit.rows_per_frame=&limit.rows="} {
 		c := mustParseCompare(t, raw)
 		if c.Post.ID != "redshift_shockstop_pro" {
 			t.Errorf("%q: Post.ID = %q", raw, c.Post.ID)
@@ -190,11 +229,13 @@ func TestParseCompareDefaults(t *testing.T) {
 		if c.GripTarget != dynPt(453.8, 743.0) {
 			t.Errorf("%q: GripTarget = %+v", raw, c.GripTarget)
 		}
-		if c.TopPerFrame != 1 || c.Top != 0 {
-			t.Errorf("%q: TopPerFrame = %d, Top = %d; want 1, 0", raw, c.TopPerFrame, c.Top)
+		if c.Request.TopPerFrame != 1 || c.Request.Top != 0 {
+			t.Errorf("%q: TopPerFrame = %d, Top = %d; want 1, 0", raw, c.Request.TopPerFrame, c.Request.Top)
 		}
-		if c.TopPerFrameExplicit || c.TopExplicit {
-			t.Errorf("%q: TopPerFrameExplicit = %v, TopExplicit = %v; want false, false", raw, c.TopPerFrameExplicit, c.TopExplicit)
+		_, rowsPerFrameSet := c.Query.Limit.RowsPerFrame.Get()
+		_, rowsSet := c.Query.Limit.Rows.Get()
+		if rowsPerFrameSet || rowsSet {
+			t.Errorf("%q: limit.rows_per_frame set %v, limit.rows set %v; want both unset", raw, rowsPerFrameSet, rowsSet)
 		}
 		if c.Request.DynamicRailPitch != 5 {
 			t.Errorf("%q: DynamicRailPitch = %v; want 5", raw, c.Request.DynamicRailPitch)
@@ -214,118 +255,95 @@ func TestParseCompareDefaults(t *testing.T) {
 	}
 }
 
-func TestParseCompareFlags(t *testing.T) {
-	t.Run("explicit top limits", func(t *testing.T) {
-		for _, raw := range []string{"top_per_frame=2&top=5", "top=5&top_per_frame=2"} {
-			c := mustParseCompare(t, raw)
-			if c.TopPerFrame != 2 || c.Top != 5 || c.Request.TopPerFrame != 2 || c.Request.Top != 5 {
-				t.Errorf("%q: TopPerFrame %d, Top %d; want 2, 5", raw, c.TopPerFrame, c.Top)
-			}
-			if !c.TopPerFrameExplicit || !c.TopExplicit {
-				t.Errorf("%q: TopPerFrameExplicit = %v, TopExplicit = %v; want true, true", raw, c.TopPerFrameExplicit, c.TopExplicit)
-			}
-		}
-		c := mustParseCompare(t, "top_per_frame=0")
-		if c.TopPerFrame != 0 || !c.TopPerFrameExplicit || c.TopExplicit {
-			t.Errorf("top_per_frame=0: TopPerFrame = %d, TopPerFrameExplicit = %v, TopExplicit = %v; want 0, true, false", c.TopPerFrame, c.TopPerFrameExplicit, c.TopExplicit)
-		}
-	})
-
-	t.Run("coordinates win over off", func(t *testing.T) {
-		c := mustParseCompare(t, "brp_x=-210&brp_y=720&brp=off&grip_x=470&grip_y=730&grip=off")
-		if c.BrpTarget != dynPt(-210, 720) {
-			t.Errorf("BrpTarget = %+v, want {-210 720}", c.BrpTarget)
-		}
-		if c.GripTarget != dynPt(470, 730) {
-			t.Errorf("GripTarget = %+v, want {470 730}", c.GripTarget)
-		}
-	})
+func TestResolveCompareLimits(t *testing.T) {
+	c := mustParseCompare(t, "limit.rows_per_frame=2&limit.rows=5")
+	if c.Request.TopPerFrame != 2 || c.Request.Top != 5 {
+		t.Errorf("TopPerFrame %d, Top %d; want 2, 5", c.Request.TopPerFrame, c.Request.Top)
+	}
+	c = mustParseCompare(t, "limit.rows_per_frame=0")
+	rowsPerFrame, rowsPerFrameSet := c.Query.Limit.RowsPerFrame.Get()
+	_, rowsSet := c.Query.Limit.Rows.Get()
+	if c.Request.TopPerFrame != 0 || rowsPerFrame != 0 || !rowsPerFrameSet || rowsSet {
+		t.Errorf("limit.rows_per_frame=0: TopPerFrame = %d, set %v, limit.rows set %v; want 0, true, false", c.Request.TopPerFrame, rowsPerFrameSet, rowsSet)
+	}
 }
 
-func TestParseCompareRejectsInvalidQueries(t *testing.T) {
+func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
+	const rigid = "lithic_carbon_mountain-495x44"
 	cases := []struct {
 		raw     string
-		field   string
+		path    string
 		wantErr string
 	}{
-		// Unknown query parameters
-		{"bar_option=all", "bar_option", "unknown query parameter"},
-		{"top_per_fram=0", "top_per_fram", "unknown query parameter"},
-		{"stock_bars=all", "stock_bars", "unknown query parameter"},
-		{"post_ext=200", "post_ext", "unknown query parameter"},
-		{"z_bad=1&a_bad=2", "a_bad", `unknown query parameter "a_bad"`},
+		// Unknown keys, including every key of the old compare query
+		{"bar_option=all", "bar_option", "unknown key"},
+		{"build.stem=x", "build.stem", "unknown key"},
+		{"target.hands.x_mm=1", "target.hands", "unknown key"},
+		{"top_per_frame=0", "top_per_frame", "unknown key"},
+		{"top=0", "top", "unknown key"},
+		{"post=setback_0", "post", "unknown key"},
+		{"brp_x=-219", "brp_x", "unknown key"},
+		{"grip=off", "grip", "unknown key"},
+		{"grip_oval_minor=10", "grip_oval_minor", "unknown key"},
+		{"sag=sid_d1_100:20", "sag", "unknown key"},
+		{"frame=surly-krampus", "frame", "unknown key"},
+		{"rail_pitch=-2", "rail_pitch", "unknown key"},
 
-		// Duplicate single-value keys
-		{"top=1&top=2", "top", "may only be specified once"},
-		{"post=setback_0&post=setback_15", "post", "may only be specified once"},
-		{"brp_x=-219&brp_x=-200", "brp_x", "may only be specified once"},
+		// Repeated single-valued keys
+		{"limit.rows=1&limit.rows=2", "limit.rows", "takes one value"},
+		{"build.seatpost=setback_0&build.seatpost=setback_15", "build.seatpost", "takes one value"},
+		{"settings.sag_pct.sid_d1_100=15&settings.sag_pct.sid_d1_100=20", "settings.sag_pct.sid_d1_100", "takes one value"},
 
-		// Single-bike selection keys are not accepted on compare
-		{"frame=surly-krampus", "frame", "unknown query parameter"},
-		{"frame=&size=&fork=&sag=", "fork", "unknown query parameter"},
-		{"size=L", "size", "unknown query parameter"},
-		{"sag=20", "sag", "sag must be <fork id>:<percent>"},
-		{"bar_roll=10", "bar_roll", "unknown query parameter"},
-		{"rail_pitch=-2", "rail_pitch", "unknown query parameter"},
+		// Type mismatches
+		{"limit.rows_per_frame=1.5", "limit.rows_per_frame", "want an integer"},
+		{"limit.rows=abc", "limit.rows", "want an integer"},
+		{"target.brp.x_mm=abc", "target.brp.x_mm", "finite number"},
+		{"target.brp.y_mm=NaN", "target.brp.y_mm", "finite number"},
+		{"target.grip.x_mm=Inf", "target.grip.x_mm", "finite number"},
+		{"target.brp=5&target.brp.x_mm=&target.brp.y_mm=", "target.brp", "want a section"},
+		{"settings.sag_pct.sid_d1_100=abc", "settings.sag_pct.sid_d1_100", "finite number"},
 
-		// Non-negative integer limits
-		{"top_per_frame=-1", "top_per_frame", "non-negative integer"},
-		{"top_per_frame=1.5", "top_per_frame", "non-negative integer"},
-		{"top_per_frame=abc", "top_per_frame", "non-negative integer"},
-		{"top=-1", "top", "non-negative integer"},
-		{"top=abc", "top", "non-negative integer"},
+		// Missing required fields
+		{"build.seatpost=", "build.seatpost", "required"},
+		{"target.brp.x_mm=", "target.brp.x_mm", "required"},
+		{"target.grip.y_mm=", "target.grip.y_mm", "required"},
+		{"settings.grip_oval.semi_minor_mm=", "settings.grip_oval.semi_minor_mm", "required"},
+		{"settings.grip_oval.major_axis_heading_deg=", "settings.grip_oval.major_axis_heading_deg", "required"},
+		{"settings.sag_pct.sid_d1_100=", "settings.sag_pct.sid_d1_100", `required: suspension fork "sid_d1_100" needs a seated sag`},
 
-		// post and removed bar keys
-		{"post=nope", "post", "unknown seatpost"},
-		{"bar=persuader", "bar", "unknown query parameter"},
-		{"bar_options=all", "bar_options", "unknown query parameter"},
-
-		// Target flags and coordinate pairs
-		{"brp=on", "brp", `only "off" is supported`},
-		{"grip=yes", "grip", `only "off" is supported`},
-		{"brp_x=-219", "brp_y", "requires both"},
-		{"brp_y=713.1", "brp_x", "requires both"},
-		{"brp_x=-219&brp_y=", "brp_y", "requires both"},
-		{"brp_x=-219&brp=off", "brp_y", "requires both"},
-		{"brp_x=", "brp_y", "requires both"},
-		{"brp_y=", "brp_x", "requires both"},
-		{"grip_x=481", "grip_y", "requires both"},
-		{"grip_y=726", "grip_x", "requires both"},
-		{"grip_x=481&grip_y=", "grip_y", "requires both"},
-		{"grip_x=", "grip_y", "requires both"},
-		{"brp_x=abc&brp_y=713.1", "brp_x", "finite number"},
-		{"brp_x=-219&brp_y=NaN", "brp_y", "finite number"},
-		{"grip_x=Inf&grip_y=726", "grip_x", "finite number"},
-
-		// Both targets are required for compare
-		{"brp=off", "brp", "compare requires a BRP target"},
-		{"brp_x=&brp_y=", "brp", "compare requires a BRP target"},
-		{"brp=off&brp_x=&brp_y=", "brp", "compare requires a BRP target"},
-		{"grip=off", "grip", "compare requires a HandGrip target"},
-		{"grip_x=&grip_y=", "grip", "compare requires a HandGrip target"},
-		{"grip=off&grip_x=&grip_y=", "grip", "compare requires a HandGrip target"},
+		// Values the catalog or the domain rejects
+		{"build.seatpost=nope", "build.seatpost", "unknown seatpost"},
+		{"limit.rows_per_frame=-1", "limit.rows_per_frame", "non-negative integer"},
+		{"limit.rows=-1", "limit.rows", "non-negative integer"},
+		{"settings.grip_oval.semi_minor_mm=30", "settings.grip_oval.semi_minor_mm", "must not exceed"},
+		{"settings.grip_oval.semi_major_mm=0", "settings.grip_oval.semi_major_mm", "semi-major"},
+		{"settings.grip_oval.semi_minor_mm=-10", "settings.grip_oval.semi_minor_mm", "semi-minor"},
+		{"settings.grip_oval.major_axis_heading_deg=up", "settings.grip_oval.major_axis_heading_deg", "finite number"},
+		{"settings.sag_pct." + rigid + "=20", "settings.sag_pct." + rigid, "names rigid fork"},
+		{"settings.sag_pct.nope=20", "settings.sag_pct.nope", "does not evaluate"},
+		{"settings.sag_pct.sid_d1_100=-1", "settings.sag_pct.sid_d1_100", "[0, 100]"},
+		{"settings.sag_pct.sid_d1_100=101", "settings.sag_pct.sid_d1_100", "[0, 100]"},
 	}
 	for _, tc := range cases {
-		_, err := query.ParseCompare(mustParseQuery(t, tc.raw))
+		_, err := resolveCompareQuery(t, tc.raw)
 		if err == nil {
-			t.Errorf("%q: ParseCompare succeeded, want error", tc.raw)
+			t.Errorf("%q: ResolveCompare succeeded, want error", tc.raw)
 			continue
 		}
-		var inputErr *query.InputError
-		if !errors.As(err, &inputErr) {
-			t.Errorf("%q: error %v is not an *InputError", tc.raw, err)
-			continue
-		}
-		if inputErr.Field != tc.field {
-			t.Errorf("%q: Field = %q, want %q (error: %v)", tc.raw, inputErr.Field, tc.field, err)
-		}
-		if !strings.Contains(err.Error(), tc.wantErr) {
-			t.Errorf("%q: error %q does not contain %q", tc.raw, err, tc.wantErr)
-		}
+		assertFieldError(t, err, tc.path, tc.wantErr)
 	}
 }
 
-func mustRankAndResolve(t *testing.T, c query.Compare) query.CompareResult {
+// One pass reports every field Decode rejects.
+func TestResolveCompareReportsEveryDecodeError(t *testing.T) {
+	_, err := resolveCompareQuery(t, "z_bad=1&a_bad=2&build.seatpost=&limit.rows=abc")
+	assertFieldError(t, err, "a_bad", "unknown key")
+	assertFieldError(t, err, "z_bad", "unknown key")
+	assertFieldError(t, err, "build.seatpost", "required")
+	assertFieldError(t, err, "limit.rows", "want an integer")
+}
+
+func mustRankAndResolve(t *testing.T, c query.ResolvedCompare) query.CompareResult {
 	t.Helper()
 	ranking, err := compare.Rank(c.Request)
 	if err != nil {
@@ -357,8 +375,8 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 				}
 			},
 		},
-		{name: "non-default post", raw: "post=setback_25", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "setback_25"},
-		{name: "custom targets", raw: "brp_x=-210&brp_y=720&grip_x=470&grip_y=730", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
+		{name: "non-default post", raw: "build.seatpost=setback_25", row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "setback_25"},
+		{name: "custom targets", raw: customTargetsQuery, row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -483,7 +501,7 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	requiredKeys := []string{
 		"frame", "size", "fork", "post", "post_insert", "rail_offset",
-		"stem", "spacers", "grip_x", "grip_y",
+		"stem", "spacers", "brp_x", "brp_y", "grip_x", "grip_y",
 		"fork_options",
 	}
 	cases := []struct {
@@ -501,7 +519,7 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 			wantChainstay: 460,
 		},
 		{
-			raw: "post=setback_25&brp_x=-210&brp_y=720&grip_x=470&grip_y=730",
+			raw: "build.seatpost=setback_25&" + customTargetsQuery,
 			row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20},
 		},
 	}
@@ -518,9 +536,6 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 				t.Fatalf("url.Parse(%q): %v", u, err)
 			}
 			q := parsedURL.Query()
-			if wantExplicit := strings.Contains(tc.raw, "brp_x="); q.Has("brp_x") != wantExplicit || q.Has("brp_y") != wantExplicit {
-				t.Errorf("RowBikeURL changed the BRP target source: %s", u)
-			}
 			for _, key := range requiredKeys {
 				if !q.Has(key) {
 					t.Errorf("RowBikeURL missing key %q in %q", key, u)
@@ -602,7 +617,7 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 // TestParseCompareOpenForkChoice selects a compatible fork a frame does not
 // list and counts the open fork rows.
 func TestParseCompareOpenForkChoice(t *testing.T) {
-	c := mustParseCompare(t, "top_per_frame=0")
+	c := mustParseCompare(t, "limit.rows_per_frame=0")
 	c.Request.Frames = trimFrames(t, "surly-krampus", "", "pike_120")
 	result := mustRankAndResolve(t, c)
 	if result.RowCount != 4 || len(result.Rows) != 4 {
@@ -626,6 +641,9 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	}
 }
 
+// customTargetsQuery moves both fit targets off the entry query's.
+const customTargetsQuery = "target.brp.x_mm=-210&target.brp.y_mm=720&target.grip.x_mm=470&target.grip.y_mm=730"
+
 // ovalQuery is the grip oval setting these tests submit.
 const ovalQuery = "grip_oval_minor=10&grip_oval_major=20&grip_oval_heading=60"
 
@@ -638,5 +656,90 @@ func withOval(raw string) string {
 		return ovalQuery
 	default:
 		return raw + "&" + ovalQuery
+	}
+}
+
+// compareTestQueries are the dotted compare queries the compare tests submit,
+// as overrides of the entry query.
+var compareTestQueries = []string{
+	"",
+	"limit.rows_per_frame=2&limit.rows=5",
+	"limit.rows_per_frame=0",
+	"build.seatpost=setback_25&" + customTargetsQuery,
+	"build.seatpost=setback_15&limit.rows_per_frame=0&target.brp.x_mm=-216.2&target.brp.y_mm=714.0&target.grip.x_mm=700.0&target.grip.y_mm=743.0",
+	"build.seatpost=setback_0&target.brp.x_mm=-212.5&target.brp.y_mm=713.71&target.grip.x_mm=-0.01&target.grip.y_mm=700",
+	"settings.grip_oval.semi_minor_mm=5&settings.grip_oval.semi_major_mm=8.5&settings.grip_oval.major_axis_heading_deg=30",
+	"settings.sag_pct.sid_d1_100=20&settings.sag_pct.fox34_120-534x44=17.5",
+}
+
+func decodeCompareValues(t *testing.T, values url.Values) query.Compare {
+	t.Helper()
+	tree, err := document.Unflatten(values)
+	if err != nil {
+		t.Fatalf("Unflatten(%s): %v", values.Encode(), err)
+	}
+	var c query.Compare
+	if err := document.Decode(tree, &c); err != nil {
+		t.Fatalf("Decode(%s): %v", values.Encode(), err)
+	}
+	return c
+}
+
+// compareTOML writes values as a TOML document of dotted keys, quoting the
+// values that are not numbers.
+func compareTOML(values url.Values) string {
+	var doc strings.Builder
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		value := values.Get(key)
+		if _, err := strconv.ParseFloat(value, 64); err != nil {
+			value = strconv.Quote(value)
+		}
+		fmt.Fprintf(&doc, "%s = %s\n", key, value)
+	}
+	return doc.String()
+}
+
+// Every compare test query survives struct → dotted → struct and
+// file → struct → dotted → struct unchanged.
+func TestCompareQueryRoundTrips(t *testing.T) {
+	for _, raw := range compareTestQueries {
+		overrides, err := url.ParseQuery(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values := querytest.CompareValues(overrides)
+		want := decodeCompareValues(t, values)
+		if _, err := want.Resolve(); err != nil {
+			t.Fatalf("%q: Resolve: %v", raw, err)
+		}
+		if got := decodeCompareValues(t, document.Flatten(want)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: struct → dotted → struct = %+v, want %+v", raw, got, want)
+		}
+
+		tree, err := document.Read(strings.NewReader(compareTOML(values)))
+		if err != nil {
+			t.Fatalf("%q: Read: %v", raw, err)
+		}
+		var fromFile query.Compare
+		if err := document.Decode(tree, &fromFile); err != nil {
+			t.Fatalf("%q: Decode file: %v", raw, err)
+		}
+		if !reflect.DeepEqual(fromFile, want) {
+			t.Errorf("%q: file → struct = %+v, want %+v", raw, fromFile, want)
+		}
+		if got := decodeCompareValues(t, document.Flatten(fromFile)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: file → struct → dotted → struct = %+v, want %+v", raw, got, want)
+		}
+	}
+}
+
+// The entry URL is the entry query, encoded.
+func TestCompareEntryURLRoundTrips(t *testing.T) {
+	u, err := url.Parse(query.CompareEntryURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := decodeCompareValues(t, u.Query()); !reflect.DeepEqual(got, query.CompareEntry()) {
+		t.Errorf("entry URL decodes to %+v, want %+v", got, query.CompareEntry())
 	}
 }

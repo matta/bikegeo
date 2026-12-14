@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/query"
 )
 
@@ -19,16 +20,21 @@ func Bike(q url.Values) error {
 	return err
 }
 
-// Compare parses q as /compare does, for WithEntrySettings.
-func Compare(q url.Values) error {
-	_, err := query.ParseCompare(q)
-	return err
-}
-
 // Coverage parses q as coverage does, for WithEntrySettings.
 func Coverage(q url.Values) error {
 	_, err := query.ParseCoverage(q)
 	return err
+}
+
+// CompareValues returns the dotted compare query web entry links open, with
+// each key overrides sets replacing the entry's values. A blank override
+// leaves the key absent.
+func CompareValues(overrides url.Values) url.Values {
+	out := document.Flatten(query.CompareEntry())
+	for key, values := range overrides {
+		out[key] = slices.Clone(values)
+	}
+	return out
 }
 
 // WithEntrySettings returns a copy of q with the entry grip oval, when q sets

@@ -349,7 +349,7 @@ func TestParseCoverageExplicitQuery(t *testing.T) {
 func TestParseCoverageUsesCompareHardware(t *testing.T) {
 	const raw = "post=setback_25&" + idmatchTargets
 	coverageRequest := mustParseCoverage(t, raw).Request
-	compareRequest := mustParseCompare(t, raw).Request
+	compareRequest := mustParseCompare(t, "build.seatpost=setback_25&target.brp.x_mm=-219&target.brp.y_mm=713.1&target.grip.x_mm=481&target.grip.y_mm=726").Request
 	wantCockpit := compare.CockpitSetup{
 		Seatpost:         compareRequest.Seatpost,
 		Saddle:           compareRequest.Saddle,

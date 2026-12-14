@@ -57,7 +57,7 @@ func coverageFenrirFrames(forkIDs ...string) []compare.Frame {
 func coverageJSON(t *testing.T, raw string, frames func() []compare.Frame) []byte {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if code := runWith(frames, withOvalArgs([]string{"coverage", "?" + raw}), &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+	if code := runWith(frames, withOvalArgs([]string{"coverage", "?" + raw}), nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("coverage %q: exit %d, stderr %q", raw, code, stderr.String())
 	}
 	if !strings.HasPrefix(stdout.String(), "{\n  \"") {
@@ -452,7 +452,7 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 		return frames
 	}
 	var stdout, stderr bytes.Buffer
-	if code := runWith(frames, withOvalArgs([]string{"coverage", coverageFit + "&fork=rigid"}), &stdout, &stderr); code != 0 {
+	if code := runWith(frames, withOvalArgs([]string{"coverage", coverageFit + "&fork=rigid"}), nil, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
 	}
 	var result coverageWireResult
@@ -686,7 +686,7 @@ func TestRunCoverageRejectsInvalidInput(t *testing.T) {
 func TestRunCoverageAnchorMissingFromRequestedFrames(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	raw := coverageFit + "&" + coverageAnchorFrame + "&anchor_size=XL&" + coverageAnchorFork
-	if code := runWith(coverageFrames, withOvalArgs([]string{"coverage", raw}), &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "names no row") {
+	if code := runWith(coverageFrames, withOvalArgs([]string{"coverage", raw}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "names no row") {
 		t.Errorf("missing anchor row: exit %d, stdout %q, stderr %q; want exit 1 with an anchor error", code, stdout.String(), stderr.String())
 	}
 }
@@ -694,11 +694,11 @@ func TestRunCoverageAnchorMissingFromRequestedFrames(t *testing.T) {
 func TestRunCoverageInternalFailure(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	noFrames := func() []compare.Frame { return nil }
-	if code := runWith(noFrames, withOvalArgs([]string{"coverage"}), &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "at least one frame") {
+	if code := runWith(noFrames, withOvalArgs([]string{"coverage"}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "at least one frame") {
 		t.Errorf("no frames: exit %d, stdout %q, stderr %q; want exit 1 with an error", code, stdout.String(), stderr.String())
 	}
 	stderr.Reset()
-	if code := runWith(coverageFrames, withOvalArgs([]string{"coverage", coverageFit}), failingWriter{}, &stderr); code != 1 || !strings.Contains(stderr.String(), "encode JSON") {
+	if code := runWith(coverageFrames, withOvalArgs([]string{"coverage", coverageFit}), nil, failingWriter{}, &stderr); code != 1 || !strings.Contains(stderr.String(), "encode JSON") {
 		t.Errorf("failing stdout: exit %d, stderr %q; want exit 1 with an encoder error", code, stderr.String())
 	}
 }
@@ -815,7 +815,7 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 			}
 
 			var stdout, stderr bytes.Buffer
-			if code := runWith(frames, []string{"bike", "?" + b.BikeQuery}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+			if code := runWith(frames, []string{"bike", "?" + b.BikeQuery}, nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 				t.Fatalf("bike %q: exit %d, stderr %q", b.BikeQuery, code, stderr.String())
 			}
 			var bikeOut bikeParityOut

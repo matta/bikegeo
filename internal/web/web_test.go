@@ -676,7 +676,7 @@ func TestBuildBikeViewUsesPlacedDimensions(t *testing.T) {
 		PrevPost:    "setback_15",
 		ForkA2c:     "534.0",
 		Cup:         "12.0",
-		SagInputs:   []sagInput{{ForkID: "fox34_120-534x44", Label: "Fox Float 34 120mm, 44 mm rake", Value: "fox34_120-534x44:20"}},
+		SagInputs:   []sagInput{{ForkID: "fox34_120-534x44", Name: query.SagKey, Label: "Fox Float 34 120mm, 44 mm rake", Value: "fox34_120-534x44:20"}},
 		Spacers:     "15.0",
 		StemLength:  "70.0",
 		StemAngle:   "6.0",
@@ -3880,8 +3880,8 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"/compare?grip_x=-0.01&grip_y=700&brp_x=-0.01&brp_y=722.4",
-		fmt.Sprintf("/compare?grip_x=-0.01&grip_y=700&brp_x=%s&brp_y=%s", formatFormFloat(seedPlaced.Saddle.BRP.Origin().X()-0.01), formatFormFloat(seedPlaced.Saddle.BRP.Origin().Y())),
+		"/compare?target.grip.x_mm=-0.01&target.grip.y_mm=700&target.brp.x_mm=-0.01&target.brp.y_mm=722.4",
+		fmt.Sprintf("/compare?target.grip.x_mm=-0.01&target.grip.y_mm=700&target.brp.x_mm=%s&target.brp.y_mm=%s", formatFormFloat(seedPlaced.Saddle.BRP.Origin().X()-0.01), formatFormFloat(seedPlaced.Saddle.BRP.Origin().Y())),
 	} {
 		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+withOval(path), nil)
 		rec := httptest.NewRecorder()
@@ -3919,18 +3919,22 @@ func addOval(path string) string {
 // web entry links submit. Links and forms the pages render are checked for the
 // keys separately.
 func withOval(path string) string {
+	base, raw, _ := strings.Cut(path, "?")
+	if strings.HasSuffix(base, "/compare") {
+		q, err := url.ParseQuery(raw)
+		if err != nil {
+			panic(err)
+		}
+		return base + "?" + querytest.CompareValues(q).Encode()
+	}
 	if strings.Contains(path, "grip_oval_") {
 		return path
 	}
-	base, raw, _ := strings.Cut(path, "?")
 	q, err := url.ParseQuery(raw)
 	if err != nil {
 		panic(err)
 	}
 	parse := querytest.Bike
-	if strings.HasSuffix(base, "/compare") {
-		parse = querytest.Compare
-	}
 	// WithEntrySettings keeps the query's own sag values first, so only those
 	// past them are new.
 	full := querytest.WithEntrySettings(q, parse)

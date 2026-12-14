@@ -1019,7 +1019,7 @@
               {{range $i, $sag := .Form.SagInputs}}
               <div class="field">
                 <label for="ctrl-sag-{{$i}}">Sag %: {{$sag.Label}}</label>
-                <input id="ctrl-sag-{{$i}}" type="text" name="sag" value="{{$sag.Value}}" required{{if $sag.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+                <input id="ctrl-sag-{{$i}}" type="text" name="{{$sag.Name}}" value="{{$sag.Value}}" required{{if $sag.Invalid}} aria-invalid="true" aria-describedby="form-error"{{end}}>
                 <input type="hidden" name="prev_sag_fork" value="{{$sag.ForkID}}">
               </div>
               {{end}}

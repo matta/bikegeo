@@ -40,12 +40,12 @@ func (b Bike) fittedAssumptions(offeredCup *parts.LowerCupSetup) []datafile.Assu
 }
 
 // RowAssumptions describes the equipment the comparison placed for this row.
-func (c Compare) RowAssumptions(row compare.Row) []datafile.Assumption {
+func (c ResolvedCompare) RowAssumptions(row compare.Row) []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(c.Post.ID)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
 	inputs = append(inputs, catalog.LowerCupAssumptions(row.LowerCup)...)
 	inputs = append(inputs, catalog.StemAssumptions(row.Build.StemID())...)
-	return appendBRPTargetAssumptions(inputs, c.defaultBRP)
+	return inputs
 }
 
 func hasDefaultBRP(query url.Values) bool {
