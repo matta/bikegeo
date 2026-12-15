@@ -115,7 +115,7 @@ Follow these rules in the localhost web UI so simplicity wins over client featur
 
 - **Parse strictly at the boundary:** decode TOML files, URL query strings, and form inputs once at the boundary (rejecting unknown keys and invalid combinations) into validated Go structs and closed enum types; keep untyped representations out of evaluation logic.
 - **One role per key:** every query key or scenario field plays exactly one role, stated in one sentence; a key that needs two roles is a design flaw, so split it. Like SQL's clauses, the roles apply in a fixed order, so their interactions follow without special cases:
-  - **Rows:** the candidates the catalog offers; no key selects them.
+  - **Rows:** the candidates the catalog offers, plus any parts the query defines; no key selects them.
   - **Filter:** removes rows. Different filter keys combine with AND, and repeats of one key with OR.
   - **Setting:** changes how every row is computed, with no hidden defaults or preferences in code.
   - **Reference:** adds figures measured against it, and never adds, removes, or reorders a row.

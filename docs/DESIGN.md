@@ -23,7 +23,7 @@ What `bikegeo` deliberately does not do:
 - **No side-by-side build or scenario view:** open builds or scenarios in separate browser tabs to compare them visually.
 - **No `marimo` or external frontend protocol:** interactive visual exploration uses the in-process localhost HTMX workbench (`bikegeo serve`), with the CLI's JSON reports as the one-way escape hatch for notebooks.
 - **JSON and SVG are the CLI's only outputs:** no Markdown digest, CSV, or JSONL—each would add another renderer to keep in step, Markdown summaries would put ranking judgment in a formatter, and CSV would require a flattening contract for status-tagged rows. Agents write their own plain-English summaries from the JSON, and `bikegeo serve` is the human-readable view.
-- **Side view only, catalog parts only:** every calculation and diagram is two-dimensional in the bicycle's plane of symmetry, and every part in a build or result row is a catalog item (commercial product or generic stand-in).
+- **Side view only, catalog parts only:** every calculation and diagram is two-dimensional in the bicycle's plane of symmetry, and every part in a build or result row is a catalog item (commercial product or generic stand-in) or one the query defines in full.
 - **No in-app editing or saving of scenario files:** saved scenarios are authored and edited as TOML files on disk or by agents; stateless `GET`-form what-if overrides in the browser workbench are in scope, and exploratory UI tweaks never overwrite persisted files.
 
 ---
@@ -71,7 +71,8 @@ No engineering slice is selected.
 
 - **Query engine:**
   - Skipping work a query can't observe, such as height-out-of-range cockpits under an outcome filter that excludes them. Each figure would declare the slots, settings, and targets it depends on, and the engine would skip by those declarations. Once HandGrip comes from per-stem lines it saves at most about 0.11 s on the starting query, so it waits until a query needs it. [Review](query-clauses-review/pass-8-expand-proposal.md)
-  - Showing the bike as its chart draws it, with a saddle fit and cockpit list on it: a catalog lookup returns a frame size's charted specification (basis fork, basis cup, published chainstay), then an ordinary query uses it. It needs the sliding-dropout position as a stated adjustment (today pinned at the rearmost) and catalog entries for each basis fork and cup, which have no steerer standard. Phase 6a dropped `/bike`'s fit on the basis fork, which was unused. [Review](query-clauses-review/pass-9-defined-parts.md)
+  - Showing the bike as its chart draws it, with a saddle fit and cockpit list on it: a catalog lookup returns a frame size's charted frame (published chainstay), basis fork, and basis cup as query-defined parts, and an ordinary query uses them. It needs frame definitions, a fork definition with no steerer standard, and a cup definition allowing a bare head tube. Phase 6a dropped `/bike`'s fit on the basis fork, which was unused. [Review](query-clauses-review/pass-10-defined-parts-cost.md)
+  - Query-defined parts for the slots phase 6a doesn't cover (stem, handlebar, saddle, seatpost, wheel, upper headset, then frame), each when a feature needs it, through phase 6a's mechanism.
 - **`v2` engineering:**
   - Browser-edited scenarios, URL-encoded deltas from persisted scenarios, and in-app persistence (scenarios stay read-only `v2/data/scenarios/*.toml` files edited on disk).
   - Frame flip chips and fork travel spacers: keep distinct chip positions as separate frame entries (such as `otso-fenrir-stainless-rear`) until a second multi-chip frame enters the catalog.
