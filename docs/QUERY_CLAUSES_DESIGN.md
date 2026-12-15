@@ -264,7 +264,7 @@ Each slice is one or more atomic commits, each passing `make pre-commit`.
 5. **Catalog slot lists.** Saddle, handlebar, wheel, and upper headset become ID'd lists, lower cups gain IDs and are offered per frameset, and every part gets the product-or-generic field. The handlebar's clamp-to-grip offset moves from the Fenrir measurement into its catalog entry, which is schema work. `bike`, `coverage`, and the Fenrir survey accept a part for every slot under the one-option rule. Pins stay the same.
 6. **Every slot a row column in `/compare`.** Enumerate every slot, including seatposts, saddles, handlebars, wheels, upper headsets, and lower cups. Add each slot's columns, including product or generic, and replace `build.seatpost` with a condition on `seatpost.id`. The filter itself does not change.
 7. **The build as a query, and alternatives as a table query.** Needs slice 6's columns for every slot. The build fixes every slot and is one row; stated adjustments are settings, and the resolver's midpoint insertion and zero rail offset move into the `/bike` form; `saddle_off_target` joins the outcomes; the query-defined parts mechanism, with fork and cup definitions, offered by physics and stated limits; `bikegeo bike` names a fork by entry and configuration; the page derives its alternatives query; `settings.fork_options` leaves the query, and `bikegeo bike` drops `builds`.
-8. **Coverage's filter.** `bikegeo coverage` takes the same conditions over its own column list, which has no stem or spacers, and its anchor names a fork by entry and configuration. `filter.fork` and its words fail with an error naming the replacement. Delete the built fork IDs, whose last users are gone. Pins keep their values; those that name a built fork ID are respelled.
+8. **Coverage's filter.** `bikegeo coverage` takes the same conditions over its own column list, which has no stem or spacers, and its anchor names a fork by entry and configuration. `filter.fork` becomes an unknown key. Delete the built fork IDs, whose last users are gone. Pins keep their values; those that name a built fork ID are respelled.
 
 **Phase-end review:** review-architecture over the phase's commit range, aimed at:
 
@@ -321,7 +321,7 @@ The planning session settled each of these as a question. Each entry gives the c
   - Each new key gets a rejection test at its owning boundary (`internal/document` or `internal/query`) and a page rejection test asserting the named key, per [TESTING.md](TESTING.md).
 - **Pins:** any pin change stops the work for Matt's decision.
 - **Migration:**
-  - Saved `/compare` URLs with `build.seatpost` or `limit.rows_per_frame` stop decoding. The decoder names each retired key, as earlier phases did.
+  - Saved `/compare` URLs with `build.seatpost` or `limit.rows_per_frame` stop decoding. A retired key gets the same "unknown key" error as any other, naming the full key as typed even when its whole section is gone (`build.seatpost`, not `build`). It names no replacement: that would take a table of old keys per command, and no scenario files are saved until phase 7. After that, a rename needs a way to update saved files.
   - `/bike` URLs keep `settings.fork_options` as page form state, not a query key. `build.fork = basis` is rejected with an error naming it. A typed-in fork length over the frame's limit, accepted today, is rejected.
   - CLI `bike` loses `builds` and the query keys `settings.fork_options`, `build.fork_a2c_mm`, and `build.lower_cup_mm`, which become query-defined fork and cup definitions; pins using `build.fork_a2c_mm` change, as Matt approved, because the fork is named by its query ID. Its unset insertion and rail offset no longer default.
   - `/compare`'s CLI readout loses `row_count` and `evaluated`, and `/bike`'s loses `evaluated`.
@@ -396,7 +396,7 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 
 ### Migration and rollout
 
-- [ ] **Retired keys.** Does every retired key (`build.seatpost`, `limit.rows_per_frame`, `settings.fork_options`) fail with an error that names it and its replacement?
+- [ ] **Retired keys.** Does every retired key (`build.seatpost`, `limit.rows_per_frame`, `settings.fork_options`) fail with an "unknown key" error that names the full key?
 - [ ] **Behavior preserved where claimed.** Is every pin change treated as a stop for Matt's decision?
 - [ ] **Docs follow the code.** When each slice lands, do the settled contracts move into doc comments and the CLI field reference, leaving this document to describe only what has no code home?
 
