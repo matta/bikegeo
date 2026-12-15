@@ -113,6 +113,11 @@ Known gaps after phase 5a and findings from the phase 5, 5b and 5c reviews that 
 - **Prose duplicates:** README states the per-fork sag values that `data/start_compare.toml` holds. `docs/FRAME_DECISION.md` cites stale `filter.fork` values such as `sid_d1_110_sag15`.
 - **`make deadcode`:** it fails both with and without `-test`, as it did before phase 5a. The `querytest` helpers are non-test code, so the pass without `-test` lists them. Both passes also list `web.isFiniteFloat` and several `survey` helpers.
 
+### From phase 6a's design review
+
+- **Warnings that flag a row without removing it:** the pages warn about thin rail or insertion room, and no query clause marks a row and keeps it. Decide where the thresholds live when phase 8 rebuilds those warnings.
+- **The seatpost has two roles:** a filter condition on `compare` and a fixed `build.seatpost` on `coverage`. Reconcile them if phase 7 gives one scenario file to both.
+
 ### From phase 5 (fit targets)
 
 - **Unnamed pitch error in `compare` and `coverage` (low):** a saddle-top pitch parallel to a frame's seat axis returns the typed `InputSaddleRailPitch` error with no field path. `/bike` names `settings.saddle_top_pitch_deg`. Which frames reject a pitch depends on each seat angle, so it is unsettled whether these commands should name that path or report the frame.

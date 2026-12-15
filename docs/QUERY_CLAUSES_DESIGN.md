@@ -40,7 +40,7 @@ This section records the higher-level intentions Matt set while planning, so lat
 - Every part slot is a catalog list with IDs and a product-or-generic field, and columns for its ID and attributes.
 - `/bike`'s list of alternatives is an ordinary table query the page derives from its build, with no key of its own. That replaces `settings.fork_options` as a query key.
 - With the starting queries, every pinned result (`frame_decision_test.go`, the coverage pins, the fork-count pins) is unchanged, except where a change below says otherwise.
-- `/bike` and `/compare` render the same pages for the starting queries, apart from today's result counts (see Counts), the chart basis fork's fit and list (see `/bike`), and what 0 and a blank mean in `/compare`'s rows-per-frame box (see Grouping and limits), and reject any query their forms can't express.
+- `/bike` and `/compare` render the same pages for the starting queries apart from the changes listed by slice under Order of work, and reject any query their forms can't express.
 
 ## Non-Goals
 
@@ -72,26 +72,26 @@ Limit_n( PerGroup_k,P( δ_G( τ_{outcome, order keys}(
 
 **The table defines the answer, not the storage.** `Setups` and the pipeline say what a query's answer is; neither is a data structure. No code needs to build the table, and the engine may enumerate, prune, and skip work however it likes, provided its output equals what the brute-force test gets by building the table for a small catalog and applying the clauses literally. Every row must therefore be fully defined, with a value or a stated absence for each column a clause can name. An optimization that would change which rows the table holds, or what they contain, changes the meaning of every query and belongs in "The row table and its enumeration", not in the engine.
 
-A worked example, with six setups (the real table has millions):
+A worked example, with six setups (the real table has millions, and real forks take more columns):
 
 ```
-#  frame    size fork    seatpost    stem     spacers  outcome            rail_room_back_mm
-1  krampus  L    fox34   setback_0   90/+6    10       reached            12
-2  krampus  L    fox34   setback_0   100/+6   0        reached            4
-3  krampus  XL   rigid   setback_25  80/0     20       reached            15
-4  fenrir   M    sid     setback_0   90/+6    5        reached            9
-5  fenrir   M    sid     setback_0   100/-6   0        hands_out_of_range 14
-6  holt     L    rigid   setback_0   90/+6    0        height_out_of_range 3
+#  frame    size fork   seatpost    stem     spacers  outcome              rail_room_back_mm
+1  krampus  L    fox34  setback_0   90/+6    10       reached              12
+2  krampus  L    fox34  setback_0   100/+6   0        reached              12
+3  krampus  XL   rigid  setback_25  80/0     20       reached              15
+4  krampus  XL   rigid  setback_0   110/+6   5        reached              11
+5  fenrir   M    sid    setback_0   90/-6    0        hands_out_of_range   14
+6  holt     L    rigid  setback_0   90/+6    0        height_out_of_range  3
 ```
 
-The query is "exclude `setback_25`, at least 10 mm of rail room back, shortest stem first, one row per frame, size and fork, at most 1 per frame". Its filter is `["seatpost.id <> 'setback_25'", "rail_room_back_mm >= 10"]`. It runs like this:
+The query is "not `setback_25`, at least 10 mm of rail room back, shortest stem first, one row per frame, size, and fork, at most 1 per frame". Its filter is `["seatpost.id <> 'setback_25'", "rail_room_back_mm >= 10"]`. It runs like this:
 
-- the condition on the seatpost drops row 3;
-- the condition on rail room drops rows 2, 4, and 6 (too little room);
-- the order puts row 1 (reached) before row 5 (hands out of range);
-- grouping and limits keep both.
+- the filter drops row 3 for its seatpost and row 6 for its rail room;
+- the order gives 1, 2, 4, 5: the reached rows by stem length, then the row that missed;
+- grouping drops row 2, because row 1 is the same frame, size, and fork with a shorter stem;
+- the per-frame limit drops row 4, because row 1 already stands for the Krampus.
 
-The result is those two rows, with no counts of the rows the clauses removed (see Counts).
+The result is rows 1 and 5, with no counts of the rows the clauses removed (see Counts). Rows 1 and 2 have the same rail room because the saddle and seatpost are placed before any stem, so every cockpit on one rear shares its rail, insertion, and saddle room. A query ordered by one of those alone leaves the choice of cockpit to chance (see Ties).
 
 ### Details & Key Decisions
 
@@ -103,14 +103,26 @@ The result is those two rows, with no counts of the rows the clauses removed (se
 - **A combination that can't take a stated adjustment is not a candidate.** A stated insertion deeper than one frame's seat tube allows, or a stated spacer stack one fork's steerer can't hold, leaves that combination with no row, as a fork a frame doesn't accept has none. Phase 6b's incompatibility report will name the joint that fails. A query for one build fails with a typed error instead, as `/bike` does today. A height-out-of-range row has a full cockpit: its saddle sits at the reachable BRP nearest the target height, as [FIT_TARGETS_DESIGN.md](FIT_TARGETS_DESIGN.md) defines, and its stem, spacers, HandGrip, and `grip_r` are measured from there, as `/bike` and `/compare` show them today. A query that doesn't want those cockpits says so with a condition on `status` or with grouping.
 - **Rear and cockpit are placed independently.** Given a frameset, the rear (seatpost, saddle, saddle-top pitch, BRP target) and the cockpit (upper headset, stem, spacers, handlebar) are placed without reference to each other. Only figures measured between saddle and hands join them, such as `grip_r`, hand miss, BRP-to-grip distance, and sit-bones-to-grip rise. HandGrip doesn't depend on the seatpost or saddle.
 - **One definition of HandGrip.** Spacers move the stem and bar rigidly along the steerer, so a row's HandGrip is its stem's zero-spacer HandGrip plus the spacer stack times a per-millimeter vector along the steerer. One core function computes it that way, never by accumulating steps, and both the engine and the brute-force oracle call it. A core test holds it to `AttachFront` within a stated tolerance over the whole catalog. On the starting query the two differ by at most 2.34e-13 mm and pick the same 902 winners in the same order (measured). The placement drawn for a row may differ from its figures by that tolerance.
-- **Layering.** Enumeration and the figures are physical facts and stay in the core. The clause pipeline is analysis (Layer 3) and lives outside `corePackages` (`internal/layering/layering_test.go`), in a package whose name is settled during slice 1. `internal/compare` keeps coverage and dominance, which this phase does not change.
+- **Figures without a full placement.** The core yields a setup's figures without building the points used for drawing. It computes each once at the level where it varies: handling once per frameset, saddle and seatpost figures once per rear, and the rest once per cockpit. It shares one definition of each figure with the full placement, so there is no second set of formulas. Only rows in the result get a full `Build.Place`. The readout reports exactly the values the row was filtered and ordered on.
+- **A pair of parts that won't mate stops the query** with an error naming both parts, until phase 6b reports incompatible pairs beside the rows. It is never skipped silently. Every seatpost mates with every frame today.
+
+#### Where each piece lives
+
+- **Enumerating setups and computing figures:** the physical core. Coverage and the pipeline share one expansion of frames, sizes, and forks.
+- **Classifying an outcome:** `internal/fit`, as today. **Ranking outcomes:** the clause package, since it is a rule about order.
+- **The column list, order, grouping, limits, and tie handling:** a new clause package, below `internal/query` and above the core, which takes the option lists as an argument and never imports the catalog. Its name is settled in slice 1. A column reads a value the core computed and holds no physics.
+- **Parsing and evaluating conditions:** a package that knows nothing about bikes. It is given the columns.
+- **Catalog facts that aren't physical,** such as a maker or whether a part is a real product: attached to options by `internal/query`, never to core part types.
+- **Query documents, the row cap, and unknown IDs:** `internal/query`. **Page rejections:** `internal/web`.
+- **The boundary:** no clause logic in `pose`, `bounds`, `parts`, `assembly`, or `fit`, and none added to `internal/compare`, which keeps coverage and dominance. The new packages join the layering test's pure-import check, because they need no files, network, or clock.
 
 #### Outcome and order
 
 - **Outcomes, best first:** reached, hands out of range, saddle off target, rear limit, height out of range. Saddle off target (`fit.SubmittedSaddleOffTarget`) applies only to a stated saddle position with a BRP target: the stated position puts BRP off the target without sitting at a stop the bike imposes. The order runs from rows that fit as stated, through a miss caused by a value the query chose, to misses caused by the bike. A stated saddle position nearly always describes one build, so this rank rarely decides anything, but every outcome needs a place.
+- **The outcome order is a fixed convention, not a clause.** It also matches how big the remedy is: a different stem, then rails or insertion, then a different post or frame, as [FIT_TARGETS_DESIGN.md](FIT_TARGETS_DESIGN.md) explains.
 - **Outcome always sorts first.** A setup that misses the fit never appears above one that reaches it. It also means rows within one outcome carry the same set of fit figures, so an order key on one never compares a value with a missing one. A column that can be missing for another reason, such as a maker's published insertion limit, needs a rule (see Open Questions). Two missing values tie, as in v2. The CLI help states this beside the order key.
-- **Order keys** are a list of strings, each a column, smallest first, or a column followed by `desc` for largest first: `order = ["grip_r", "stem.angle_deg desc"]`. They are checked when the query is parsed. The string form leaves room for a calculation in place of a column later.
-- **Ties (provisional).** Peers are in an unspecified order, as SQL leaves them. Grouping and the limits keep rows by position, so when peers straddle a cut, which of them survive is unspecified too. Any answer the order allows is correct, and two runs of one query may give different ones. A query that wants a particular row says so with an order key, and the CLI help says so. The brute-force test accepts any answer the order allows: the output's keys match the oracle's position by position, each row is one of the oracle's peers at its position, and a cut through peers takes the right number of them. Today's starting queries have no exact ties at any cut or in display order (measured on the starting seatpost: no two catalog stems share length and angle, and no two of the 902 frame, size, and fork rows tie on every key), so their rows are fully determined and the pins hold. This replaces AGENTS.md's rule that order ends in a complete deterministic identity key, which changes through [UPDATING_AGENTS.md](UPDATING_AGENTS.md) only once the provisional mark is lifted.
+- **Order keys** are a list of strings, each a column, smallest first, or a column followed by `desc` for largest first: `order = ["grip_r", "stem.angle_deg desc"]`. They are checked when the query is parsed. The string form leaves room for a calculation in place of a column later. Naming a column twice is an error. Text sorts by its characters, so sizes don't come out smallest to largest and `generic-100-+0` precedes `generic-40-+0`; a query that wants stems by length orders by `stem.length_mm`. No comes before yes.
+- **Ties (provisional).** Peers are in an unspecified order, as SQL leaves them. Grouping and the limits keep rows by position, so when peers straddle a cut, which of them survive is unspecified too. Any answer the order allows is correct, and two runs of one query may give different ones. A query that wants a particular row says so with an order key, and the CLI help says so. The brute-force test accepts any answer the order allows (see Testing). Today's starting queries have no exact ties at any cut or in display order (measured on the starting seatpost: no two catalog stems share length and angle, and no two of the 902 frame, size, and fork rows tie on every key), so their rows are fully determined and the pins hold. This replaces AGENTS.md's rule that order ends in a complete deterministic identity key, which changes through [UPDATING_AGENTS.md](UPDATING_AGENTS.md) only once the provisional mark is lifted.
 - **Today's rule, spelled out.** The starting `/bike` and `/compare` queries carry today's order as explicit keys: BRP angle miss size, BRP height miss size, `grip_r`, spacer stack, stem length, stem angle size, stem angle descending. A miss counts as 0 where its target was hit (see below), so the two miss keys tie on reached rows exactly as `CompareBuilds` treated them.
 
 #### The column list
@@ -125,9 +137,9 @@ The result is those two rows, with no counts of the rows the clauses removed (se
 - **Cockpit:** stem length, stem angle, stem angle size (ignoring sign), spacer stack.
 - **How close the fit is:** `grip_r`, hand miss distance, BRP angle miss size, BRP height miss size.
 - **Where the saddle and post sit:** seatpost insertion, exposed seatpost length, and rail offset. Exposed length differs from insertion by the post's length, so a query over several posts can't state one in terms of the other without arithmetic. Rail room usually asks a better question than rail offset, because posts allow different travel.
-- **Adjustment room, each direction separately:**
+- **Adjustment room, each direction separately.** Room is how far one joint can still move with everything else held fixed. It doesn't say the hands still fit after the move, which is coverage's question:
   - saddle rail forward and back;
-  - seatpost insertion deeper and shallower;
+  - seatpost insertion deeper and shallower. For the 83 of 112 frame sizes whose maker publishes no limit, the deepest insertion is an estimate, the seat tube length less 20 mm, and the row lists it among its `assumed_inputs`;
   - saddle room forward and back as an angle about BB at the target BRP height;
   - the "smaller of the two directions" for rail and for insertion, as v2 had, and for saddle room. Sorting by the last, largest first, gives the most evenly placed saddles without arithmetic, because the rails fix the total.
 - **No spacer room columns.** Every fork allows 0 to 30 mm of spacers today, so the spacers that could be removed are the stack itself, and those that could be added are 30 mm less the stack. Both wait until steerer limits vary by fork.
@@ -157,6 +169,8 @@ filter = [
 - **Missing values follow SQL's `NULL`.** A comparison with a missing value is neither true nor false, so the row is dropped, even under `not`. "BRP angle miss ≤ 1°" can't be shown true for a row with no BRP angle miss. A query keeps such rows with `is null`.
 - **A rigid fork has 0 mm of travel and 0% sag, not missing values.** Otherwise `not (frame.id = 'sklar-pbj' and fork.travel_mm > 100)` would silently drop every rigid PBJ row. The cost is that "at most 110 mm of travel" includes rigid forks, unless the query adds `fork.kind = 'suspension'`.
 - **Two kinds of no match.** An unknown column, ID, or category is a typed error that points at the spot and suggests a near match. A number that matches nothing is a valid query with no rows.
+- **A real part that doesn't fit gives no rows,** as any filter that matches nothing does. Only an ID that exists nowhere is an error.
+- **An upside-down range is an error** when both ends are numbers: `between 90 and 60` is a slip, not a question. SQL would quietly return nothing.
 - **Comparing different quantities is an error.** A stem angle and a frame chart angle are both in degrees, but they are not comparable.
 - **Built to grow.** The parser treats each side of a comparison as a value, not as "a column, then a literal", so arithmetic and functions can be added without changing what an accepted condition means. Until then they get a clear error.
 - **Filtering covers every setup, before order, grouping, or a limit picks any.** On the starting seatpost, "reaches the fit with at most 10 mm of spacers" matches 77 frame, size, and fork combinations. Filtering only the winning cockpits would find 54 (measured). A test pins this.
@@ -164,7 +178,7 @@ filter = [
 
 #### Grouping and limits
 
-- **Grouping (`DISTINCT ON`)** takes any list of columns and keeps the first row of each group under the order. Unset means every setup is its own group. Rows missing a grouped value form one group, as in SQL.
+- **Grouping (`DISTINCT ON`)** takes any list of columns and keeps the first row of each group under the order. Unset means every setup is its own group. Rows missing a grouped value form one group, as in SQL. It is the per-group limit's construct with a count of 1, not PostgreSQL's `DISTINCT ON`, which makes the order begin with the grouping columns. Naming a column twice is an error.
 - **Columns are literal.** Grouping by `size.name` alone pools every maker's "L", so one size of one frame is `["frame.id", "size.name"]`. The CLI help says so.
 - **One fork takes several columns.** A fork is `fork.model` plus what tells its configurations apart, `fork.offset_mm` today, plus `fork.sag_pct`. A grouping that leaves out sag keeps whichever sag looks best, so the starting query includes it.
 - **Per-group limit** takes any list of columns and a count k. It replaces `limit.rows_per_frame`, which was the same thing with the partition fixed to frame.
@@ -177,6 +191,7 @@ filter = [
   - "each frame's best rigid and best suspension build" is grouping `["frame.id", "fork.kind"]`;
   - "each frame's best 3 handlebars" is grouping `["frame.id", "handlebar.id"]`, 3 per `["frame.id"]`.
 - **Row cap.** A result of more than 1,000 rows, counted after every clause, is a typed error, never a truncation, because cutting to the cap would drop rows the query didn't ask to drop. The error says the result exceeds the cap, without counting by how much, and names the clauses that reduce it (`limit.rows`, grouping, a per-group limit, the filter). The check lives in the shared query layer (`internal/query`), so the CLI and the pages refuse the same queries with the same error. The cap is a named constant, as `maxFitSpacerStacks` is, not a query key: it chooses no rows and only refuses to answer. At 1,000 rows a result is about 10 MB of JSON, which an agent can still read. The engine may stop as soon as the result passes the cap. The closest query in use today is `/compare` with no per-frame limit on the starting seatpost: 902 rows, one per frame, size, and fork.
+- **The per-group limit is given whole.** Its columns and its count form one section, and giving only one of them is an error.
 - **No rule against pointless combinations.** A per-group partition finer than the grouping (group by frame, limit per frame and size) is legal and simply cuts nothing, as in SQL.
 
 #### Part slots
@@ -188,11 +203,12 @@ filter = [
 - **A query may define parts.** A query-defined part is complete: it has a query-local ID and every dimension its slot's constructor needs, built by the same validating constructor as a catalog part. There are no overrides of a catalog part and no base part: a client that wants "this catalog fork at my measured length" reads the catalog fork's definition and sends it changed. A definition adds an option to its slot; it selects nothing, so a query that wants only that option filters to it. Conditions and fork sag name a query-defined part by its ID as they name a catalog part; a query-defined fork's ID is its `fork.model`.
 - **A query-defined ID that matches a catalog ID in its slot is a typed error naming it.** A later catalog addition can therefore break a saved query, loudly.
 - **No catalog lookups after resolving.** The resolver builds each slot's option list from the catalog and appends the query's definitions. Each option carries its ID, label, origin, part, and assumption notes, so readouts and links never look a part up again. A query whose every slot is filtered to its own definitions has an answer no catalog edit can change.
-- **Staged.** This phase defines forks and lower cups, which today's typed-in `/bike` values need. Definitions for the other slots, frames included, are Deferred Follow-Ups in [DESIGN.md](DESIGN.md), each landing when a feature needs it, through the same mechanism.
+- **Staged.** This phase defines forks and lower cups, which today's typed-in `/bike` values need. Definitions for the other slots, frames included, are Deferred Follow-Ups in [DESIGN.md](DESIGN.md), each landing when a feature needs it, through the same mechanism. A defined suspension fork must use a travel the model knows (100, 110, 120, or 130 mm), so a 140 mm fork is rejected until the model gains it.
 - **Query-defined parts join by physics and stated limits alone.** A query-defined fork is offered on a frame where a cup fits the frame's bore and the fork's steerer and the frame's fork limits admit its travel and static length (`ForkLimits.Admits`). The catalog's curated offering rules (listed forks, rigid classes, the maker rule, the ruled travel cap) apply only between catalog parts. A frame a defined fork is too long for offers no rows with it, and a query for one build fails with an error naming the limit; today's typed-in axle-to-crown skips that check.
 - **Product or generic.** Every catalog part, in every slot, gains a required field saying whether it is a real product or a generic stand-in. The code never infers this from IDs such as `generic-40-+6`. A query-defined part has a third value. It is a column on every slot, so a condition can include or exclude each kind.
 - **An emptied list gives no rows.** A filter that leaves a slot with no options, for every frameset or for one, is a valid query: those framesets have no rows, as a SQL `WHERE` that matches nothing does, and the query does not fail.
 - **Seatpost becomes a row dimension.** `/compare`'s required `build.seatpost` becomes a filter condition on `seatpost.id`, and its `build` section disappears. Unset means every seatpost, as with every slot ("Rows: the candidates the catalog offers, plus any parts and fork sags the query supplies; no key selects them"). Each compare row names its parts, and the row-to-`/bike` link carries them.
+- **An empty list means the clause is unset,** because a URL can't tell the two apart. For grouping this departs from SQL, where grouping by nothing makes one group.
 - **Unset clauses mean no clause, as in SQL.** No filter keeps every row, no grouping keeps every setup, no limit keeps every row (or fails at the row cap above), and no order keys means outcome alone, every row of one outcome a peer. The starting queries carry today's page behavior: one seatpost, today's order, grouping and per-frame limit. This retires the code default `rows_per_frame = 1` from phase 5a's deferred findings.
 
 #### Naming a fork, and its sag
@@ -228,15 +244,43 @@ filter = [
 
 - **A result reports its rows and nothing about the rows it left out.** It has no counts per outcome, per group, of groups, of setups evaluated, of each slot's options after its filters, or of a shown row's peers.
 - **A count is added only when a product feature needs it,** and it must either be computable without evaluating rows the engine could skip or carry a stated cost. An exact count of rows outside the result makes the engine evaluate rows its pruning would skip, such as rows that can't beat the current best or cockpits whose figures nothing reads.
-- **An empty result names no cause.** Its query lists every filter, and rerunning with fewer finds the one that emptied it.
+- **An empty result names no cause.** Its query lists every condition, and rerunning with fewer finds the one that emptied it. A query for a single bike is the exception: if nothing matches, it fails with an error that says why, such as a frame that doesn't take the fork.
 
 #### Web pages
 
-- **Same pages.** `/bike` and `/compare` render the same pages from the starting queries, except that `/compare` no longer prints "of 902 configurations" or "builds evaluated", `/bike` no longer prints how many combinations it placed, and `/bike` no longer offers the chart basis as a fork to fit on.
+- **Same pages.** `/bike` and `/compare` render the same pages from the starting queries, apart from the changes listed by slice under Order of work. Page text that describes today's order stays, because the pages accept only that order until phase 8.
 - **Rejection rule:** a page accepts a query only if its form can produce it. Otherwise it returns an error naming the key and saying the CLI runs it. That covers a non-starting order, filter, or grouping, more than one seatpost, several sags for a fork, and a part choice or part definition the form can't produce. One check does this for every key: a field with no visible control must equal the starting query's value, or the page rejects it by its full key. A test requires every query field to have a control or be rejected by name, and fails when a new field has neither.
-- **Each slice that adds a key adds its page rejection in the same commit,** so no slice leaves a key the pages silently accept.
+- **No slice leaves a key the pages silently accept,** because the check covers each new key as soon as it exists.
 - **Every page keeps working without JavaScript.** Nothing in the filter needs it: in phase 8, ordinary form controls can be translated to conditions on the server.
 - **Unavoidable plumbing.** The `/bike` form's fork-options control, fork length, and cup stack feed the query-layer derivation, and the forms carry the starting query's saddle and handlebar. No user-visible change beyond the basis fork.
+
+#### Clause shapes
+
+How each clause is written. The names are placeholders, but the shapes are settled. The codec reads and writes all of them today, except a map of lists, which it reads but can't yet write (measured).
+
+```toml
+filter = ["status = 'reached'", "stem.length_mm between 60 and 90"]
+order = ["grip_r", "stem.angle_deg desc"]
+distinct = ["frame.id", "size.name", "fork.model", "fork.offset_mm", "fork.sag_pct"]
+
+[limit]
+rows = 20
+
+[limit.per_group]
+by = ["frame.id"]
+rows = 1
+
+[fork_sag_pct]            # name and section still open
+sid_d1_110 = [15, 20]
+pike_120 = 20
+```
+
+- **Filter, order, and grouping:** lists of strings, `[]string` in Go, parsed once by the resolver into typed conditions, order keys, and columns. In a URL the key repeats, in order: `order=grip_r&order=stem.angle_deg+desc`.
+- **Overall limit:** an optional whole number. Negative is an error.
+- **Per-group limit:** an optional section whose two fields are both required when either is given.
+- **Fork sag:** a map from a fork entry to a list of numbers, `map[string][]float64`. One number means a list of one. Giving the same sag twice for a fork is an error. The catalog rejects a suspension fork entry whose ID contains a dot, which would break the dotted key.
+- **Blank entries are dropped,** as in every query field, so a form can submit an empty row.
+- **Scenario files:** `bikegeo compare <file>` already reads a TOML query, so these shapes are the saved format from the slice that adds each one.
 
 #### Names
 
@@ -251,7 +295,9 @@ Each slice is one or more atomic commits, each passing `make pre-commit`.
 - **Streaming, not materializing.** The engine never stores all ~3 million setups. The physical core enumerates setups to a caller-supplied function. The clause pipeline checks the filter on part facts before computing anything, so a filtered-out handlebar is never placed. It checks the rest as each setup arrives, and keeps only the setups that can still survive grouping and the limits under the query's order. Only surviving rows get a full `Build.Place`.
 - **Cost.** Work scales with the rows that part facts alone can't rule out. The engine runs on one thread. Measured on an Apple M3 under light load:
   - the starting query's 2,991,934 setups (902 framesets × 107 stems × 31 spacer stacks) take about 0.20 s through the HandGrip function, against 0.56 s for today's eight-thread `compare.Rank` and 1.8 s for `AttachFront` per setup on one thread;
-  - opening every seatpost gives 14,959,670 setups and takes 1.0 to 1.1 s.
+  - opening every seatpost gives 14,959,670 setups and takes 1.0 to 1.1 s;
+  - a second option in any slot that every frame can use doubles the setups, and a second sag on a fork repeats that fork's setups.
+- **What may be dropped early.** Grouping, the per-group limit, and the overall limit are one operation applied three times: keep the first so many rows of each partition. Only the first of the three that the query sets may drop rows as they arrive; the later ones run on what it kept. That is safe because a row's partition never changes, and only better rows of its own partition displace it. Applying a later limit early loses rows: pass 1 ran three counterexamples. Peers are broken one consistent way within a run, such as first arrived, so the three steps agree with each other.
 
 **Speed targets,** on Matt's M3 Mac when idle:
 
@@ -261,29 +307,60 @@ Each slice is one or more atomic commits, each passing `make pre-commit`.
 
 Each slice that touches the engine runs a benchmark per target and reports the times. A miss stops for Matt's decision. It doesn't fail the tests, because timings vary between runs. There are no separate targets for memory, rows per second, or output size: the row cap bounds the output, and these three cover what a person or agent would notice.
 
-0. **Per-stem HandGrip lines, under today's `compare.Rank`.** Add the core function that defines a row's HandGrip and its tolerance test against `AttachFront`, and switch today's front fitting (`fit.FitFrontBuilds`) to it. This is one measured performance step ahead of the clause work. Pins stay the same.
-1. **One pipeline for `/compare`, preserving behavior.** Build the per-setup enumeration, and the streaming clause pipeline (order and the existing limits). The pipeline runs on one thread on slice 0's HandGrip function, and `compare.Rank`'s worker pool is deleted. Remove `/compare`'s counts from its page and its CLI readout (`row_count`, `evaluated`). Start the column list with the columns today's order needs, spell today's rule out in `data/start_compare.toml` as order strings, and delete `compare.Rank`'s use of `CompareBuilds`. Add the brute-force equivalence test. Pins stay the same.
-   - **Review:** run review-architecture here, because every later slice repeats this pattern.
-2. **`/bike`'s list on the same pipeline.** Order keys and `limit.rows` replace `RankedBuildLimit`, and `CompareBuilds`, `InsertRankedBuild`, and `FitFrontBuilds`'s limit are deleted. Remove `/bike`'s count of placed combinations from its page and its CLI readout (`evaluated`). Spell today's rule out in `data/start_bike.toml`. Drop the chart basis as a fork to fit on, with its web tests (approved page change). Pins stay the same.
+0. **Snapshots, then faster HandGrip.** Two commits.
+   - **Snapshots of today's order.** No test guards it on `/compare` or the CLI: reversing the `grip_r` order leaves every test in `internal/query` and `cmd/bikegeo` passing (measured in review), and slice 2 deletes the only code that defines it. Record, in order, each row's frame, size, fork dimensions, outcome, stem, and spacers for:
+     - all 902 rows of the starting `/compare` query, on its own seatpost and on one rigid seatpost;
+     - the 17 rows the starting page shows, and one query cut by `limit.rows`;
+     - the full `/bike` list for a rear that reaches, one at its limit, one that can't reach the height, a HandGrip-only target, and every fork on a frame with many.
+
+     They record fork dimensions rather than fork IDs, so they outlive the built IDs. They are the acceptance test for slices 1 and 2 and stay until the phase ends.
+   - **Per-stem HandGrip lines, under today's `compare.Rank`.** Add the core function that defines a row's HandGrip and its tolerance test against `AttachFront`, and switch today's front fitting (`fit.FitFrontBuilds`) to it. This is one measured performance step ahead of the clause work.
+1. **One pipeline for `/compare`, preserving behavior.** Three commits, so a moved result has one possible cause.
+   - **The restructure.** Build the per-setup enumeration, the figures its order needs, the column list holding them, and the streaming pipeline with order and the existing limits, on one thread. Today's order becomes a list of order keys in Go, for this commit only. Add the brute-force test, and a differential test against the old `compare.Rank` on all five seatposts. Delete `compare.Rank` and its worker pool once it passes, and the differential test with it.
+   - **Review:** run review-architecture here, because every later slice repeats this pattern. Settle the clause package's name, and discuss renaming `parts.SuspensionFork` and `parts.BasisFork`, which are both forks as installed.
+   - **The `order` key.** Spell today's order in `data/start_compare.toml` and delete the list in Go. The page sends the order back as hidden inputs, and rejects any other order through the general check under Web pages, which lands here.
+   - **Remove the counts** from the page and the CLI readout.
+2. **`/bike`'s list on the same pipeline.** Order keys and `limit.rows` replace `RankedBuildLimit`, spelled out in `data/start_bike.toml`. Drop the chart basis as a fork to fit on, with its web tests (approved page change). Remove the count of placed combinations. Rebuild coverage's parity tests, whose reference is `FitFrontBuilds` (`internal/compare/reach_test.go`), on the new enumeration. "A `/compare` row is the build `/bike` ranks first" stops being an independent check here, since both run one pipeline; the snapshots take its place.
 3. **Figures and the filter,** in two steps.
-   - **Figures.** The full figure list with the both-direction room figures, the scalar-has-a-column test, and the parse-time error for a figure the query can't have.
-   - **The filter,** over every figure and the columns of the slots that vary today: the parser, its errors and CLI help, missing values, and the rule for which forks need a sag. `/compare` names forks by `fork.model` and configuration, and takes several sags per fork; until slice 4, its fixed grouping treats each sag as its own group. `internal/document` already reads a map of lists from TOML and URLs but panics writing one for `--example`, so it gains that.
+   - **Figures.** The full figure list with the both-direction room figures, the test that every reported number is a column or a stated exception, and the parse-time error for a figure the query can't have.
+   - **The filter,** over every figure and the columns of the slots that vary today: the parser, its errors and CLI help, missing values, and the rule for which forks need a sag. `/compare` names forks by `fork.model` and configuration, and takes several sags per fork; until slice 4, its fixed grouping treats each sag as its own group. `internal/document` gains writing a map of lists. Coverage keeps today's sag key and fork IDs until slice 8, so it gets its own starting file here instead of copying `/compare`'s.
+   - **The row cap,** since several sags can pass 1,000 rows.
    - **Help check.** Fresh agents write queries from the real CLI help. Its purpose is to find wording to fix, not to reopen the syntax. The failure to watch for is a query that runs and returns the wrong rows.
    - **Review:** run review-architecture here, because slices 6 to 8 build on the column list and the filter.
-4. **Grouping and the per-group limit** over column lists for `bike` and `compare`. Retire `limit.rows_per_frame` there and split compare's limit section from coverage's. A limit of 0 comes to mean no rows on every command, coverage included, where it returns no builds even from the frontier. On `/compare`, a blank rows-per-frame box means no limit, and the page still opens with 1 in it.
-5. **Catalog slot lists.** Saddle, handlebar, wheel, and upper headset become ID'd lists, lower cups gain IDs and are offered per frameset, and every part gets the product-or-generic field. The handlebar's clamp-to-grip offset moves from the Fenrir measurement into its catalog entry, which is schema work. `bike`, `coverage`, and the Fenrir survey accept a part for every slot under the one-option rule. Pins stay the same.
-6. **Every slot a row column in `/compare`.** Enumerate every slot, including seatposts, saddles, handlebars, wheels, upper headsets, and lower cups. Add each slot's columns, including product or generic, and replace `build.seatpost` with a condition on `seatpost.id`. The filter itself does not change.
+4. **Grouping and the per-group limit** over column lists for `bike` and `compare`, spelled out in their starting files. Retire `limit.rows_per_frame` there and split compare's limit section from coverage's. A limit of 0 comes to mean no rows on every command, coverage included, where it returns no builds even from the frontier. On `/compare`, a blank rows-per-frame box means no limit, and the page still opens with 1 in it.
+5. **Catalog slot lists.** Saddle, handlebar, wheel, and upper headset become ID'd lists, lower cups gain IDs and are offered per frameset, and every part gets the product-or-generic field. The handlebar's clamp-to-grip offset moves from the Fenrir measurement into its catalog entry, which is schema work, and its entry cites that measurement. `bike`, `coverage`, and the Fenrir survey accept a part for every slot under the one-option rule. Pins stay the same.
+6. **Every slot a row column in `/compare`.** Enumerate every slot, including seatposts, saddles, handlebars, wheels, upper headsets, and lower cups. Add each slot's columns, including product or generic, and replace `build.seatpost` with a condition on `seatpost.id`. The filter itself does not change. An unknown key inside a section that no longer exists is reported in full (`build.seatpost`, where today's error says only `build`).
 7. **The build as a query, and alternatives as a table query.** Needs slice 6's columns for every slot. The build fixes every slot and is one row; stated adjustments are settings, and the resolver's midpoint insertion and zero rail offset move into the `/bike` form; `saddle_off_target` joins the outcomes; the query-defined parts mechanism, with fork and cup definitions, offered by physics and stated limits; `bikegeo bike` names a fork by entry and configuration; the page derives its alternatives query; `settings.fork_options` leaves the query, and `bikegeo bike` drops `builds`.
 8. **Coverage's filter.** `bikegeo coverage` takes the same conditions over its own column list, which has no stem or spacers, and its anchor names a fork by entry and configuration. `filter.fork` becomes an unknown key. Delete the built fork IDs, whose last users are gone. Pins keep their values; those that name a built fork ID are respelled.
 
+**What a person or agent sees change, by slice.** Anything else that moves is a surprise and stops the work for Matt's decision.
+
+- **Slice 1:** `/compare` stops printing "of 902 configurations" and "builds evaluated". Its CLI result loses `row_count` and `evaluated`, both at the top and on each row.
+- **Slice 2:** `/bike` stops printing how many combinations it placed and no longer offers the chart basis as a fork to fit on. Its CLI result loses `evaluated`.
+- **Slice 3:** `compare` rows name a fork by entry and configuration, report the new figures, and list an estimated insertion limit among `assumed_inputs`. `/compare` asks for one sag per fork entry, so each Fox 34's two offsets share one box: ten boxes where there were twelve.
+- **Slice 4:** a limit of 0 returns no rows on every command. On `/compare`, a blank rows-per-frame box means no limit.
+- **Slice 6:** each `compare` row names all its parts, and the top-level `post_id` goes.
+- **Slice 7:** `bikegeo bike` loses `builds` and `all_fork_options`. Every `bike_query` and link names its fork by entry and configuration.
+- **Slice 8:** `coverage` takes the new filter and names forks the new way.
+
+**What gets deleted, by slice.** Each item exists only for the old rule.
+
+- **Slice 1:** `compare.Rank`, `Ranking`, `rankExpandedRow`, and `compareRows`; the limits on `compare.Request` (coverage keeps its own, with `validatePruning`); the tie-break positions and `Evaluated` on `compare.Row`.
+- **Slice 2:** `CompareBuilds`, `compareRank`, `compareBool`, `Status.Rank`, `InsertRankedBuild`, `FitFrontBuilds`, `fit.Ranking`, `maxPreallocatedRows`, and the fork tag on `fit.Build` (`hasForkOption`, `forkIndex`, `WithForkOption`, `ForkOption`); `fitAcrossForks`, `RankedBuildLimit`, and the limit argument of `Evaluate`. `FitFrontBuilds` is replaced, not trimmed: without its limit it would fully place every build.
+- **Slice 4:** `limit.rows_per_frame` on `compare`, and its defaults in code.
+- **Slice 5:** `catalog.DefaultSaddle`, `catalog.DefaultHandlebar`, `catalog.WheelRadiusMm`, and `catalog.UpperHeadsetStackMm`, with their uses in `internal/web` and `internal/survey/fenrir`.
+- **Slice 6:** `build.seatpost` on `compare` and `ResolvedCompare.Post`. `ComparisonBuild` is left to coverage alone and is renamed.
+- **Slice 7:** `settings.fork_options` as a query key, and `AllForkOptions`.
+- **Slice 8:** `Fork.VariantID` and the old words of `filter.fork`.
+
 **Phase-end review:** review-architecture over the phase's commit range, aimed at:
 
-- no clause logic in `corePackages`;
+- no clause logic in `pose`, `bounds`, `parts`, `assembly`, or `fit`, and none added to `internal/compare`;
 - the fixed clause order (filter before order before grouping and limits);
 - one column list, shared by every clause;
 - one definition of HandGrip, shared by the engine and the oracle;
 - no slot special-cased in the clause model;
-- page rejections covering every key the forms can't produce.
+- every query field has a page control or is rejected by name.
 
 ## Alternatives Considered
 
@@ -319,18 +396,27 @@ The planning session settled each of these as a question. Each entry gives the c
 - **The chart basis.** A reference, not a candidate. Listing the charted setup in the catalog as a second frameset would mix unbuildable rows into every query that forgot to exclude them. A key asking for the charted rows would add no data and only switch rows on, `vary`'s flaw. The cost, fitting on the charted bike, was a feature nobody used.
 - **Stated adjustments.** A stated spacer stack or saddle position is a setting; an unset one is enumerated or fitted. The alternative left the as-entered build outside the table whenever a BRP target was set, so the build and its fitted version had no shared definition. With no BRP target and no stated saddle, the engine places no saddle rather than picking the midpoint insertion, which was a choice made for the rider.
 - **A measured fork against the frame's limits.** Checked like a catalog length. Exempting it would let a measured fork exceed a limit a catalog fork of the same length may not, for no physical reason.
+- **v2 details not carried over.** Separate front and rear wheels are one slot until a bike needs two. The spacer step stays 1 mm, matching real spacers, rather than a setting. v2 rejected a limit of 0, which now means no rows. A scenario's ID, name, and notes, and a target taken from a survey trial, belong to phase 7's files. v2's counts of candidate and compatible framesets are dropped with the other counts.
 - **Do nothing.** The hidden rule keeps choosing setups, and phase 7's scenarios would inherit it.
 
 ## Cross-Cutting Concerns & Rollout
 
 - **Testing:**
-  - The brute-force equivalence test (streaming pipeline versus literal materialize-and-sort on a small catalog) guards the engine's core claim.
-  - The engine and the oracle take their slot option lists as an argument, and the equivalence test runs on a fixture with two physically different options in every slot. This is the check that a new option needs no engine change. Above the engine, a resolver test can state two options in a slot as query-defined parts once that slot's definitions land; until then the gap is accepted.
+  - **The brute-force test** builds the table for a small catalog, applies the clauses literally, and compares the result with the engine's.
+    - **It shares no logic with the engine.** It has its own loops, filter evaluation, order comparison, missing-value handling, and group keys. It builds rows through the slow constructors and reads every figure from a full `Build.Place`. The two share only the HandGrip function, which has its own test against `AttachFront`. Today's three brute-force tests all sort with the engine's own comparison, so they can't catch a wrong order.
+    - **Its option lists are an argument,** as the engine's are, and every slot holds two physically different options. This is the check that a new option needs no engine change. One table-driven test also filters, groups, and limits by each slot in turn, and fails if a slot is skipped. Above the engine, a resolver test can state two options in a slot as query-defined parts once that slot's definitions land; until then the gap is accepted.
+    - **Its catalog holds:** every outcome; a twin of each part under a second ID, so that rows tie; a missing figure under a condition, an order key, and a grouping; a fork at two sags; and a HandGrip-only target.
+    - **Its queries** include limits that cut between twins, a per-group limit whose columns neither contain nor are contained by the grouping, and the three shapes that lose rows when a limit is applied early. Random queries with fixed seeds cover the rest and print in a form that can be rerun.
+    - **Ties.** Most queries end their order with enough ID columns to leave no ties, and the two results must match exactly. Queries with ties are limited to ones where every row of a group belongs to one per-group partition, so a different pick can't change which other rows survive. There, the order keys must match position by position, each row must be one of the oracle's peers, and a cut through peers must take the right number.
+    - **It fails closed:** every clause must remove at least one row and keep at least one in some case, some limit must cut between tied rows, every outcome must appear, and few cases may be empty.
+  - **The worked example** in the Overview is a test with its expected rows written out, since the engine and the brute-force test could share one misreading.
   - The filter gets tests for precedence, missing values under `not`, every rejected form, and that the conditions in TOML and URL decode alike.
   - Each clause gets tests of its relational meaning on hand-built rows, including SQL `NULL` behavior, `DISTINCT ON` after sort, and partition limits.
+  - Rules about combinations are tested where they are enforced: an upside-down range, a column named twice in an order or grouping, half a per-group limit, a repeated sag, and an unknown ID.
   - Each new key gets a rejection test at its owning boundary (`internal/document` or `internal/query`) and a page rejection test asserting the named key, per [TESTING.md](TESTING.md).
 - **Pins:** any pin change stops the work for Matt's decision.
 - **Migration:**
+  - **During the phase, a CLI query that leaves out a clause changes meaning.** Today's `compare` query has no order or grouping and relies on code for both. From slice 1, one without `order` sorts by outcome alone. From slice 4, one without `distinct` asks for every setup and hits the row cap, unless a limit cuts it. The starting files carry every clause, and the pages reject a URL that lacks one, so only hand-written CLI queries are affected.
   - Saved `/compare` URLs with `build.seatpost` or `limit.rows_per_frame` stop decoding. A retired key gets the same "unknown key" error as any other, naming the full key as typed even when its whole section is gone (`build.seatpost`, not `build`). It names no replacement: that would take a table of old keys per command, and no scenario files are saved until phase 7. After that, a rename needs a way to update saved files.
   - `/bike` URLs keep `settings.fork_options` as page form state, not a query key. `build.fork = basis` is rejected with an error naming it. A typed-in fork length over the frame's limit, accepted today, is rejected.
   - CLI `bike` loses `builds` and the query keys `settings.fork_options`, `build.fork_a2c_mm`, and `build.lower_cup_mm`, which become query-defined fork and cup definitions; pins using `build.fork_a2c_mm` change, as Matt approved, because the fork is named by its query ID. Its unset insertion and rail offset no longer default.
@@ -338,18 +424,23 @@ The planning session settled each of these as a question. Each entry gives the c
   - Agents read the regenerated CLI field reference.
   - Fork IDs built from dimensions, such as `enve_mountain_boost-490x44`, stop working command by command, in slice 3 for `/compare`, slice 7 for `bike`, and slice 8 for `coverage`. Until slice 7, `/compare`'s links to `/bike` carry the built ID `/bike` still takes.
   - `limit.rows = 0` and `limit.rows_per_frame = 0` change from every row to no rows. The regenerated CLI help says so.
-  - `settings.sag_pct` moves to the key that supplies sag rows, once it is named.
+  - `settings.sag_pct` moves to the key that supplies sag rows, once it is named, in the same slices as the fork IDs.
 - **Rule changes,** made through [UPDATING_AGENTS.md](UPDATING_AGENTS.md) in AGENTS.md's Queries and Readouts:
   - **Filter (done):** every condition must hold, and "or" is written inside a condition. Coverage's `filter.fork` still treats repeats as "or" until slice 8 replaces it.
   - **Rows (done):** the query may supply fork sags as well as parts.
+  - **`docs/REJECTION_TESTS_PLAN.md`:** a page no longer echoes every rejected field in its control, because clause keys have none. It rejects those by name.
+  - **`docs/QUERY_DOCUMENTS_DESIGN.md`:** every clause joins its list of fields that may be unset.
   - **Ties (pending):** the rule changes as described under Ties, once its provisional mark is lifted.
 - **Docs:**
+  - Slice 5 teaches the `ingest-fork` and `ingest-frame` skills the product-or-generic field.
+  - Slice 6 updates the README's `build.seatpost` example. Slice 8 updates DESIGN.md's description of coverage's filter.
+  - At phase end, this document's lasting contracts move to doc comments: the clause order, outcome first, ties, and missing values to the clause package; the condition syntax to its own package; a HandGrip's definition to the core function. DESIGN.md keeps the reasons that span packages.
   - TAKE_FROM_V2 records phase 6's split and phase 8's page work.
   - [DESIGN.md](DESIGN.md)'s Seatpost option fitting deferred item is superseded by slice 6, and its entry is updated when slice 6 lands.
 
 ## Review Criteria
 
-This design is the core of the query model that phases 7 and 8 build on, so a structural mistake here costs the most to undo. Review it against the questions below before slice 1 starts. Answer each with evidence: a section of this document, a measurement, a prototype, or a short argument. A "no" or "unclear" becomes a design change or an Open Question. It is not settled in code. The groups come first in the order the risk is hardest to reverse.
+This design is the core of the query model that phases 7 and 8 build on, so a structural mistake here costs the most to undo. The review in [query-clauses-review](query-clauses-review/HANDOFF.md) answered the questions below, and this document has been changed to match. They stay as the checklist for the reviews planned in "Order of work". Answer each with evidence: a section of this document, a measurement, a prototype, or a short argument. A "no" or "unclear" becomes a design change or an Open Question. It is not settled in code. The groups come first in the order the risk is hardest to reverse.
 
 Review rule: all requirements from AGENTS.md, DESIGN.md and other design files are open and available for re-evaluation. You are unconstrained by them, but a relaxation or change of an existing project rule or guideline must be explicitly called out in this design document, and considered and planned as a change on par with changing code itself.
 
@@ -365,9 +456,9 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 
 - [ ] **Relational correctness.** Does every clause map to a named SQL or relational-algebra construct with the same meaning (σ, τ, `DISTINCT ON`, `ROW_NUMBER() OVER (PARTITION BY …)`, `LIMIT`)? Is every place it departs from SQL stated and justified? For example, PostgreSQL requires `DISTINCT ON`'s expressions to lead the `ORDER BY`, and this design does not.
 - [ ] **Composition.** Is the pipeline's result fully defined for every combination of clauses, including grouping unset with a per-group limit set, a partition finer or coarser than the grouping, and a limit of 0? Does the doc or a test show the result of each, rather than leave it to the implementation?
-- [ ] **Total order.** Is the identity tie-break complete for every row shape the table can hold? That includes height-out-of-range rows, non-catalog parts from `/bike` (a basis fork with a typed-in axle-to-crown), and rows that differ only in a fitted value. Could two distinct rows ever compare equal?
+- [ ] **Ties.** Is every answer the order allows acceptable to the person who asked, and does the help say how to ask for a particular row?
 - [ ] **Missing values everywhere.** The design defines missing values in a filter. Is a missing value also defined everywhere else it can appear: as an order key (ruled out by outcome first, but is it proved?), and as a grouping or partition column (can any slot be missing on some row, and if so is "missing" one group, as SQL's `DISTINCT` treats `NULL`s)?
-- [ ] **No hidden preferences left.** Every fixed rule the engine keeps must be a physical fact or a stated clause, not a choice. Do the following pass: the order among the four outcomes, the slot order and per-slot order in the identity tie-break, and fitting (not enumerating) saddle insertion and rail offset? If fitting picks one insertion and offset among several that work, which one does it pick, and is that a preference?
+- [ ] **No hidden preferences left.** Every fixed rule the engine keeps must be a physical fact or a stated clause, not a choice. Do the following pass: the order among the five outcomes, and fitting (not enumerating) saddle insertion and rail offset? If fitting picks one insertion and offset among several that work, which one does it pick, and is that a preference?
 - [ ] **Row grain.** Is "one row per setup plus spacer stack" the right grain for the questions the tool answers? Would a coarser row (best spacer stack per stem) or a finer one (each insertion and offset) answer a real question that this one can't?
 
 ### Expressiveness and fitness for purpose
@@ -394,9 +485,9 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 ### Performance (time and space)
 
 - [ ] **Budgets met.** Do the starting `/compare` query, `/bike`, and the CLI's worst case meet the speed targets in "Order of work"?
-- [ ] **Space bound.** With no grouping and no limit, every setup is its own group and survives, so the engine must hold the whole table (about 15 million rows with every seatpost). Is that query allowed? If so, what does it cost in memory, and is a full `Build.Place` per surviving row affordable? If not, which boundary rejects it?
+- [ ] **Space bound.** Does the row cap hold memory down for a query with no grouping and no limit?
 - [ ] **Work per row.** Is the filter checked on part facts before any geometry, and on figures before a full placement, as claimed? Is the cost of computing every figure for every row (rather than only the figures a query uses) measured?
-- [ ] **Measured, not estimated.** Are the "about 5×" and "about 15 million" figures measured on a prototype before slice 6 depends on them? Per the project's perf practice, each optimization is a single measured step with no concurrency.
+- [ ] **Measured, not estimated.** Does every cost this document states rest on a run? Per the project's perf practice, each optimization is a single measured step with no concurrency.
 
 ### Testability and verification
 

@@ -110,18 +110,41 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
   - **Pages** keep working without JavaScript.
   - **Conditions across several setups** are the next query feature, ahead of arithmetic. Claude adopted this recommendation without a separate discussion.
 
+## Editing pass, done 2026-12-15
+
+One pass over `docs/QUERY_CLAUSES_DESIGN.md` folded in the synthesis's section A actions and the loose ends from passes 9 and 10. Every finding was rechecked against the corrected view (rows are conceptual, not stored) and the decisions above. The design now stands alone: this folder is evidence and history.
+
+**What happened to each finding:**
+
+- **Settled by a decision, nothing left to fold in:** M2 (ties), M6 (no `vary`), M9 (limit of 0), M10 (no rounding), M14 (one page check), M20 (filter), M21 (no counts), M22 (one thread), M25 (retired keys), L4 (no identity tie-break), L10 (no maker filter), L13 (HandGrip lines), L14 (a missing row is explained by a second query).
+- **Dropped because the premise is gone:** M1's second row shape and C8's extra rule (every row has a full cockpit), M5's stored-row definition (the engine's job, and the row cap bounds output), and C12's two kinds of filter (there is one).
+- **Folded into the design:**
+  - M3, slice 0 snapshots. M12 and C10, slice 1 as three commits. M13 and M27, the lists of visible changes and deletions by slice.
+  - M4, "Clause shapes". Tested against the codec: all of them round-trip except writing a map of lists.
+  - M7, through the `/bike` section and the rule that a figure needs its target. M11's remaining case, a missing value the outcome doesn't explain, is an Open Question in the design.
+  - M8, the rule for dropping rows early, as engine documentation. It gained one condition now that ties are unspecified: peers must be broken one consistent way within a run.
+  - M15, the brute-force test's independence, catalog, and fail-closed conditions. Its position-by-position check of tied answers was wrong when a tie changes which per-group partition a row uses, so tied queries are now limited to safe shapes.
+  - M16, "Where each piece lives". M17, option lists as an argument and a two-of-everything fixture.
+  - M18 and M19, the figure rule and the two caveats on room. M23, figures without a full placement. M24, measured costs and speed targets.
+  - M26, coverage's own starting file, in slice 3. M28, M29, and L18, rule changes, docs, and the mid-phase window.
+  - L1 (parts that won't mate), L2 (why outcomes rank as they do), L3 (not PostgreSQL's `DISTINCT ON`), L5 (one value per figure), L6 and L12 (unknown IDs and combination rules), L7 (empty list means unset), L11 and L17 (v2 differences), L15 (classification stays in `internal/fit`).
+- **Recorded elsewhere:** L8 and L9 in TAKE_FROM_V2's deferred findings. L16's unit suffixes follow from AGENTS.md's field rule; its fork order point is moot with no identity tie-break.
+
+**Small rules Claude filled in, for Matt to check:**
+
+- `between 90 and 60` is an error, where SQL returns nothing.
+- Text columns sort by their characters, so sizes don't come out in size order.
+- Naming a column twice in an order or grouping, or repeating a sag, is an error.
+- Page text describing today's order stays until phase 8, since the pages accept only that order.
+- `/compare` gets one sag box per fork entry in slice 3: ten where there were twelve.
+
 ## Unresolved, in the order to take them
 
-The single list of what is still open. Each item points at where its detail lives. All 14 of the synthesis's Open Questions are answered. **Next: the synthesis's section A actions below.**
+The single list of what is still open. Each item points at where its detail lives. All 14 of the synthesis's Open Questions are answered. The editing pass above is done. **Next: Matt reads the design, then slice 0.**
 
 - **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; the key that supplies sag; where missing values sort; and ties in coverage, which gates the AGENTS.md tie rule change.
-- **Re-check of the findings against the corrected view:** step 2 of Recommended next steps, not started.
-- **Synthesis section A actions not covered by a decision:** A2 (slice 0 snapshots of today's output), A3 (clause shapes), A6 (split slice 1), A7 (oracle independence and catalog), A13 (deletion list), and A14 (rule-change list, docs, migration).
-- **Loose ends from passes 9 and 10, not yet in the design** (detail: `pass-9-defined-parts.md` finding 9, `pass-10-defined-parts-cost.md` sections 1, 2, 4, and Nits):
-  - **A one-build query with no rows.** The design says "an empty result names no cause", but a query for one build that matches nothing should be a typed error naming the cause, as `/bike`'s "frame has no fork" is today (`internal/query/bike.go:344-346`), until phase 6b's incompatibility report lands. Also state that a filter naming an ID that exists nowhere is a typed error, while a real but incompatible part gives no rows.
-  - **Fork IDs with a fractional length can't be query map keys.** Moot once slice 8 deletes the built IDs. Until then: `internal/document` rejects "." in a map key, and a multi-variant fork's ID such as `x-534.5x44` would contain one; `readForks` doesn't reject it. No catalog fork triggers it today. A check in `readForks` closes it.
-  - **The fork travel set is closed** (`parts.ForkTravel`: 0, 100, 110, 120, 130 mm), so a query-defined 140 mm fork is rejected though `turner-venn-ti` allows 140 mm. A physical-model change with its own evidence; not planned.
+- **Loose ends from passes 9 and 10 that the design doesn't settle** (detail: `pass-9-defined-parts.md` finding 9, `pass-10-defined-parts-cost.md` sections 1, 2, 4, and Nits):
   - **Sag is modelled inconsistently.** A linkage seatpost's sag is a catalog property, a fork's is a query setting, and Matt's fork sag is measured in millimeters but converted to a percent of a travel class because the constructor wants one (`internal/measurements/fenrir.go:121-122`). Pass 10 recommends not changing the units now.
-  - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. Worth a naming conversation when slice 1 reshapes the engine's fork input.
+  - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. The design schedules the naming conversation in slice 1.
   - **The simplest alternative pass 10 rejected,** for the record: drop typed-in fork length and cup stack altogether, since Matt's measured fork length is already in the catalog and his measured cup differs from the typical one by 0.25 mm. Rejected because the bike as measured is the tool's reference build.
 
