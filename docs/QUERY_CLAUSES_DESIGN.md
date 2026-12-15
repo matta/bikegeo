@@ -55,13 +55,13 @@ This section records the higher-level intentions Matt set while planning, so lat
 The engine produces one conceptual table, `Setups`: one row per compatible combination of catalog parts plus a spacer stack, with every figure computed for it (outcome, misses, `grip_r`, adjustment room, handling). Every query is a fixed pipeline over that table:
 
 ```
-Limit_n( PerGroup_k,P( δ_G( τ_{outcome, order keys, identity}(
+Limit_n( PerGroup_k,P( δ_G( τ_{outcome, order keys}(
     σ_{figure cutoffs}( σ_{part filters}( Setups )))))))
 ```
 
 1. **Part filters, σ on part columns:** include, exclude, and product-or-generic, per slot.
 2. **Cutoffs, σ on figure columns:** a min and/or max on any figure, plus an outcome filter.
-3. **Order, τ:** outcome first (reached, hands out of range, rear limit, height out of range), then the query's order keys, then a complete identity tie-break.
+3. **Order, τ:** outcome first (reached, hands out of range, rear limit, height out of range), then the query's order keys. Rows equal on all of them are peers, in an unspecified order (see Random ties).
 4. **Grouping, δ:** `DISTINCT ON` any list of slots; the first row of each group under the order survives.
 5. **Per-group limit:** at most k rows per any list of slots (`ROW_NUMBER() OVER (PARTITION BY P) <= k`).
 6. **Overall limit:** at most n rows.
@@ -106,8 +106,9 @@ The result reports both rows, plus outcome counts before and after the cutoffs. 
 
 - **Outcome always sorts first.** A setup that misses the fit never appears above one that reaches it. It also means rows within one outcome carry the same set of figures, so an order key never compares a value with a missing one. Two missing values tie, as in v2. The CLI help states this beside the order key.
 - **Order keys** are a list of (key, direction) pairs from one closed, typed list, checked when the query is parsed.
-- **Identity tie-break.** After the query's keys, rows are ordered by a complete identity key across every varying input. Slots are taken in a fixed order, each by today's tie-break where one exists (frame ID, declared size order, declared fork order within the frame, stem ID) and by catalog ID otherwise, then by the spacer stack. This keeps today's pinned order and makes every result deterministic.
-- **Quantization.** Every continuous sort key is rounded to 1e-6 of its unit before comparing, so trigonometric round-off never flips a near-tie.
+- **Random ties (provisional).** Peers are in an unspecified order, as SQL leaves them. Grouping and the limits keep rows by position, so when peers straddle a cut, which of them survive is unspecified too. The engine makes that choice explicitly random, so no user, page, or test can come to depend on an order the query never stated. A query that wants a particular row says so with an order key. The choice must be one consistent total order within a query, because sorting and the engine's pruning both need one: each query draws one seed, and each row's tie key is a hash of its identity (its slot choices and spacer stack) under that seed. The seed comes from the shared query layer and is passed in, since the calculation core holds no mutable global state. Tests may inject it; a query may not, because a seed users can set is an order they can pin. Today's starting queries have no exact ties at any cut or in display order (measured on the starting seatpost: no two catalog stems share length and angle, and no two of the 902 frame, size, and fork rows tie on every key), so they show today's rows. Provisional, subject to how hard it proves to implement; it replaces AGENTS.md's rule that order ends in a complete deterministic identity key, which changes through [UPDATING_AGENTS.md](UPDATING_AGENTS.md) only once the provisional mark is lifted.
+- **Tie count (provisional).** Each shown row reports how many peers it has that the query did not distinguish, so a reader who runs a query once can tell that the shown row stands for others. The CLI help says a count above 1 means the order did not choose this row over its peers, and to add an order key to choose. The tie count describes the result, not the build, so it is not a figure and has no order or cutoff key. It counts at least the peers in the row's own group. Whether it also counts peers cut by a per-group or overall limit is open: with no grouping and `limit.rows = 5`, "most rail room first" shows 5 of thousands of tied cockpits, and a count over groups alone reports no tie.
+- **Quantization.** Every continuous sort key is rounded to 1e-6 of its unit before comparing, so trigonometric round-off never flips a near-tie. Under random ties, rounding turns near-ties into exact ties that are then chosen at random, which weighs on whether to keep it.
 - **Today's rule, spelled out.** The starting `/bike` and `/compare` queries carry today's order as explicit keys: BRP angle miss size, BRP height miss size, `grip_r`, spacer stack, stem length, stem angle size, stem angle descending. A miss counts as 0 where its target was hit (see below), so the two miss keys tie on reached rows exactly as `CompareBuilds` treated them.
 
 #### The figure list (order and cutoff keys)
@@ -156,7 +157,7 @@ The result reports both rows, plus outcome counts before and after the cutoffs. 
   Include and exclude on one slot combine with AND.
 - **An emptied list gives no rows.** A part filter that leaves a slot with no options, for every frameset or for one, is a valid query: those framesets have no rows, as a SQL `WHERE` that matches nothing does, and the query does not fail.
 - **Seatpost becomes a row dimension.** `/compare`'s required `build.seatpost` becomes the seatpost include filter, and its `build` section disappears. Unset means every catalog seatpost, as with every slot ("Rows: the candidates the catalog offers; no key selects them"). Each compare row names its parts, and the row-to-`/bike` link carries them.
-- **Unset clauses mean no clause, as in SQL.** No filter keeps every row, no grouping keeps every setup, no limit keeps every row (or fails at the row cap above), and no order keys means outcome then identity. The starting queries carry today's page behavior: one seatpost, today's order, grouping and per-frame limit. This retires the code default `rows_per_frame = 1` from phase 5a's deferred findings.
+- **Unset clauses mean no clause, as in SQL.** No filter keeps every row, no grouping keeps every setup, no limit keeps every row (or fails at the row cap above), and no order keys means outcome alone, every row of one outcome a peer. The starting queries carry today's page behavior: one seatpost, today's order, grouping and per-frame limit. This retires the code default `rows_per_frame = 1` from phase 5a's deferred findings.
 
 #### `/bike`
 
@@ -182,7 +183,7 @@ Every key, field, and package name in this document is provisional. Per AGENTS.m
 Each slice is one or more atomic commits, each passing `make pre-commit`.
 
 0. **Per-stem HandGrip lines, under today's `compare.Rank`.** Add the core function that defines a row's HandGrip and its tolerance test against `AttachFront`, and switch today's front fitting (`fit.FitFrontBuilds`) to it. This is one measured performance step ahead of the clause work. Pins stay the same.
-1. **One pipeline for `/compare`, preserving behavior.** Build the per-setup enumeration, the streaming clause pipeline (order and the existing limits), the identity tie-break, and quantization. The pipeline runs on one thread on slice 0's HandGrip function, and `compare.Rank`'s worker pool is deleted. Add the outcome counts. Spell today's rule out in `data/start_compare.toml`, and delete `compare.Rank`'s use of `CompareBuilds`. Add the brute-force equivalence test. Pins stay the same.
+1. **One pipeline for `/compare`, preserving behavior.** Build the per-setup enumeration, the streaming clause pipeline (order and the existing limits), random ties with the tie count, and quantization. The pipeline runs on one thread on slice 0's HandGrip function, and `compare.Rank`'s worker pool is deleted. Add the outcome counts. Spell today's rule out in `data/start_compare.toml`, and delete `compare.Rank`'s use of `CompareBuilds`. Add the brute-force equivalence test. Pins stay the same.
    - **Review:** run review-architecture here, because every later slice repeats this pattern.
 2. **`/bike`'s list on the same pipeline.** Order keys and `limit.rows` replace `RankedBuildLimit`, and `CompareBuilds`, `InsertRankedBuild`, and `FitFrontBuilds`'s limit are deleted. Spell today's rule out in `data/start_bike.toml`. Pins stay the same.
 3. **Figures: order and cutoff keys.** The full figure list with the both-direction room figures, the scalar-has-a-key test, cutoffs with SQL `NULL` semantics, and the outcome filter.
@@ -302,4 +303,6 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 ## Open Questions
 
 - [ ] Names for every new key, field, and package (see Names above), settled with Matt slice by slice.
+- [ ] **Random ties: implementation difficulty.** Random ties and the tie count are provisional. Confirm, while building slice 1, that a per-query seed and hashed identity tie key fit the streaming pipeline and its pruning, and that the brute-force test can check that output is one of the valid answers: the output's keys match the oracle's position by position, each row belongs to the oracle's peers at its position, and a cut through peers takes the right number of them. If not, fall back to the deterministic identity tie-break plus the tie count.
+- [ ] **Random ties in coverage: feasibility.** Coverage orders builds by fit counts and dominance, outside this pipeline. Study whether its ties can follow the same rule, random and counted, before the AGENTS.md rule changes.
 - [ ] **Explaining an empty result.** The outcome counts start after the part filters, so a filter that empties a slot's list gives no rows and all-zero counts, which don't say which slot's filter emptied it. Settle this with the counts question (synthesis Open Question 5): for example, report each slot's option count after its filters.
