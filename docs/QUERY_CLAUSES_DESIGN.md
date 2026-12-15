@@ -12,7 +12,8 @@ Today a hidden rule decides which setups `/bike` and `/compare` show. `fit.Compa
 The rest of the query vocabulary is also fixed in code:
 
 - **One seatpost per comparison.** `/compare` takes one required `build.seatpost`.
-- **One saddle, handlebar, wheel, and upper headset in the catalog.** `data/components.toml` holds a single `[saddle]`, `[handlebar]`, `[wheel]`, and `[upper_headset]`, and the code uses them without a query choice (`catalog.DefaultSaddle`, `catalog.DefaultHandlebar`).
+- **One saddle, handlebar, wheel, and upper headset in the catalog.** `data/components.toml` holds a single `[saddle]`, `[handlebar]`, `[wheel]`, and `[upper_headset]`, and the code uses them without a query choice (`catalog.DefaultSaddle`, `catalog.DefaultHandlebar`). The handlebar's geometry is not in the catalog: it comes from the Fenrir workshop measurement (`measurements.Fenrir2026_11_30`).
+- **One lower cup per standard, chosen by code.** `catalog.LowerCupFor` picks the typical cup for the frame's bore and the fork's steerer, with no query choice.
 - **One grouping and per-frame cut.** `limit.rows_per_frame` defaults to 1 in code.
 - **Part filters only in coverage.** Only coverage has a part filter (`filter.fork`).
 
@@ -24,7 +25,7 @@ This section records the higher-level intentions Matt set while planning, so lat
 
 - **A flexible query engine built on relational algebra.** The query model borrows from SQL and relational algebra because that design has stood the test of time: a table of rows and a fixed pipeline of selection, sorting, distinct-on, and limits, each clause with one role. The engine embeds no SQL and no query language. It borrows the semantics, including SQL's answers to edge cases such as a `NULL` in a `WHERE`.
 - **Port v2's query features, not a subset.** Porting v2's features is the point of TAKE_FROM_V2. "Nobody has asked for it yet" does not justify dropping a v2 feature, since v2 is where it was asked for. Anything deferred is recorded where it will be picked up.
-- **Build for the general catalog, not today's.** Every part slot (frame, size, fork, lower cup, seatpost, saddle, stem, handlebar, wheels, upper headset) is a row dimension that can be filtered and grouped. Adding a second handlebar or trying different saddles must need only catalog data, never an engine change. Frame must not stay special anywhere in the clause model.
+- **Build for the general catalog, not today's.** Every part slot (frame, size, fork, lower cup, seatpost, saddle, stem, handlebar, wheels, upper headset) is a row dimension that can be filtered and grouped. Each can change the fit or the handling: cup and headset stacks raise the cockpit, and a wheel or tire changes trail. Adding a second option to any slot, such as a second handlebar or a different saddle, must need no engine change: at most catalog data, plus a catalog schema for a part whose geometry the catalog doesn't yet hold. Frame must not stay special anywhere in the clause model.
 - **This phase is query machinery, not web UX.** The CLI and the query library gain every clause. The `/bike` and `/compare` pages look and behave exactly as they do now.
 - **A web UI less expressive than the CLI is explicitly approved.** The CLI may do more than the pages, and page work does not gate this phase. A page rejects any query it cannot fully show, with an error naming the key and pointing at the CLI. It does not silently accept or drop what its form can't display. Matt prefers the rejection because it prompts the page work, where a silent drop would hide it. Each rejection is a recorded to-do for phase 8.
 - **No hidden preferences in the engine.** Physical facts come from the core, and every choice among them is a stated clause. Today's page behavior moves into the starting queries, where it is visible and editable.
@@ -41,12 +42,12 @@ This section records the higher-level intentions Matt set while planning, so lat
 
 ## Non-Goals
 
-- **Web controls for the new clauses:** deferred to phase 8, per the Intent above. That includes order, cutoffs, grouping, part filters, multi-seatpost queries, `vary`, and saddle and handlebar choice. The pages' fixed 30 mm insertion and 5 mm rail warnings (`internal/web/web.go`) also stay until phase 8 builds the page around the new room figures.
+- **Web controls for the new clauses:** deferred to phase 8, per the Intent above. That includes order, cutoffs, grouping, part filters, multi-seatpost queries, `vary`, and part choices in every slot. The pages' fixed 30 mm insertion and 5 mm rail warnings (`internal/web/web.go`) also stay until phase 8 builds the page around the new room figures.
 - **Phase 6b's work:** typed joint-mating errors and an `incompatible` list in place of `catalog.Frame.CompatibleForks`' silent filtering, unified miss signs, and unit-suffixed field names (`grip_miss` → `grip_miss_mm`).
 - **Saved scenario files and `solve`/`check`:** phase 7. The clause types are shaped so a scenario file can decode into them.
-- **Coverage's clauses:** coverage orders whole builds by fit counts and dominance, not setups. It keeps its own `order`, `scenarios`, and limits, and its single seatpost. It gains only the explicit saddle and handlebar choices the catalog change requires.
+- **Coverage's clauses:** coverage orders whole builds by fit counts and dominance, not setups. It keeps its own `order`, `scenarios`, and limits, and its single seatpost. It gains only the part choices the catalog change requires (see "A slot with one option needs no key").
 - **A query language or SQL engine:** the relational model is a design guide, not an implementation dependency.
-- **New catalog parts:** the catalog format becomes lists, but this phase adds no saddles, handlebars, or wheels.
+- **New catalog parts:** the catalog format becomes lists, but this phase adds no saddles, handlebars, wheels, upper headsets, or lower cups.
 
 ## Proposed Design
 
@@ -141,7 +142,10 @@ The result is those two rows, with no counts of the rows the clauses removed (se
 
 #### Part slots and part filters
 
-- **Every slot is a catalog list.** `[saddle]`, `[handlebar]`, `[wheel]`, and `[upper_headset]` in `data/components.toml` become lists of entries with IDs, as stems and seatposts already are. This is a format change and adds no parts.
+- **Every slot is a catalog list.** `[saddle]`, `[handlebar]`, `[wheel]`, and `[upper_headset]` in `data/components.toml` become lists of entries with IDs, as stems and seatposts already are, and lower cups gain IDs. This is a format change and adds no parts.
+- **The handlebar's geometry moves into the catalog.** Its entry holds the clamp-to-grip offset with the bar as ridden, now taken from the Fenrir measurement, so a second handlebar is a catalog entry. The engine treats a handlebar as a part with that offset and does not change.
+- **Some slots offer options per frameset.** The table is a join, not a cross product of independent lists: a size belongs to its frame, a frame offers its forks, and a lower cup is offered where its standard fits the frame's bore and the fork's steerer, as `catalog.LowerCupFor` decides today. The catalog holds one cup per standard, so each frameset offers one cup and today's rows don't change.
+- **A slot with one option needs no key.** `bike`, `coverage`, and the Fenrir survey each describe one build, so each slot holds one part. They accept a part for every slot. A slot left unset is allowed only when the catalog offers that build exactly one compatible option; otherwise the query fails with a typed error naming the slot. With one option there is no choice to make, so this is not a hidden default, and adding a second option turns a query that relied on it into that error rather than a silent pick. `/compare` needs no such rule, since an unset slot there means every option.
 - **Product or generic.** Every catalog part, in every slot, gains a required field saying whether it is a real product or a generic stand-in. The code never infers this from IDs such as `generic-40-+6`.
 - **Filters, for every slot:**
   - include: `IN`, repeatable, repeats OR'd;
@@ -159,7 +163,7 @@ The result is those two rows, with no counts of the rows the clauses removed (se
 - **The fitted list varies a chosen set of slots.** A new key lists the slots the list varies, such as `[stem]` or `[stem, fork, handlebar]`. Every other slot keeps the build's part. `settings.fork_options = all` is the case "varies includes fork", so the new key replaces it. The list is built from the build rather than taken from the catalog table, because the build may use the basis fork with a typed-in axle-to-crown and lower cup, which has no catalog row.
 - **Same clauses.** Part filters, cutoffs, order, grouping, per-group limit, and overall limit work as in `/compare`. A part filter on a slot the list doesn't vary is unused, not an error: narrowing makes an inapplicable setting unused.
 - **`limit.rows`** replaces `RankedBuildLimit`, and the starting query carries 5.
-- **Explicit saddle and handlebar.** The build and the coverage query gain required saddle and handlebar choices, and the starting queries carry today's parts.
+- **Part choices.** The build and the coverage query accept a part for every slot, under the one-option rule in "Part slots and part filters". The starting queries name today's saddle and handlebar, the parts planned to gain options first. `build.lower_cup_mm` stays an adjustment: a typed-in stack that replaces the chosen cup's, as `build.fork_a2c_mm` replaces the fork's axle-to-crown.
 
 #### Counts
 
@@ -170,9 +174,9 @@ The result is those two rows, with no counts of the rows the clauses removed (se
 #### Web pages
 
 - **Same pages.** `/bike` and `/compare` render the same pages from the starting queries, except that `/compare` no longer prints "of 902 configurations" or "builds evaluated", and `/bike` no longer prints how many combinations it placed.
-- **Rejection rule:** a page accepts a query only if its form can produce it. Otherwise it returns an error naming the key and saying the CLI runs it. That covers a non-starting order, any cutoff, grouping, or part filter, more than one seatpost, a `vary` list the fork-options control can't produce, and a non-starting saddle or handlebar.
+- **Rejection rule:** a page accepts a query only if its form can produce it. Otherwise it returns an error naming the key and saying the CLI runs it. That covers a non-starting order, any cutoff, grouping, or part filter, more than one seatpost, a `vary` list the fork-options control can't produce, and a part choice the form can't produce.
 - **Each slice that adds a key adds its page rejection in the same commit,** so no slice leaves a key the pages silently accept.
-- **Unavoidable plumbing.** The fork-options control writes the `vary` key (selected → `[stem]`, all → `[stem, fork]`), and the forms carry the required saddle and handlebar. No user-visible change.
+- **Unavoidable plumbing.** The fork-options control writes the `vary` key (selected → `[stem]`, all → `[stem, fork]`), and the forms carry the starting query's saddle and handlebar. No user-visible change.
 
 #### Names
 
@@ -195,8 +199,8 @@ Each slice is one or more atomic commits, each passing `make pre-commit`.
 2. **`/bike`'s list on the same pipeline.** Order keys and `limit.rows` replace `RankedBuildLimit`, and `CompareBuilds`, `InsertRankedBuild`, and `FitFrontBuilds`'s limit are deleted. Remove `/bike`'s count of placed combinations from its page and its CLI readout (`evaluated`). Spell today's rule out in `data/start_bike.toml`. Pins stay the same.
 3. **Figures: order and cutoff keys.** The full figure list with the both-direction room figures, the scalar-has-a-key test, cutoffs with SQL `NULL` semantics, and the outcome filter.
 4. **Grouping and the per-group limit** over slot lists for `bike` and `compare`. Retire `limit.rows_per_frame` there and split compare's limit section from coverage's.
-5. **Catalog slot lists.** Saddle, handlebar, wheel, and upper headset become ID'd lists, every part gets the product-or-generic field, and the explicit saddle and handlebar choices land on `bike` and `coverage`. Data and plumbing only; pins stay the same.
-6. **Every slot a row column in `/compare`.** Enumerate every slot, including seatposts, saddles, handlebars, and wheels. Add include, exclude, and maker filters on every slot, and move `build.seatpost` to the seatpost filter.
+5. **Catalog slot lists.** Saddle, handlebar, wheel, and upper headset become ID'd lists, lower cups gain IDs and are offered per frameset, and every part gets the product-or-generic field. The handlebar's clamp-to-grip offset moves from the Fenrir measurement into its catalog entry, which is schema work. `bike`, `coverage`, and the Fenrir survey accept a part for every slot under the one-option rule. Pins stay the same.
+6. **Every slot a row column in `/compare`.** Enumerate every slot, including seatposts, saddles, handlebars, wheels, upper headsets, and lower cups. Add include, exclude, and maker filters on every slot, and move `build.seatpost` to the seatpost filter.
 7. **`/bike`'s `vary`.** The varied-slots key replaces `fork_options`, with part filters on varied slots.
 
 **Phase-end review:** review-architecture over the phase's commit range, aimed at:
@@ -224,6 +228,9 @@ The planning session settled each of these as a question. Each entry gives the c
 - **Rounding sort keys.** Order keys compare exact values, rather than rounding each to 1e-6 of its unit first. Rounding does not stop round-off from flipping a near-tie: it moves the weak spot to single values near a rounding edge, which jump a whole step when their last bit changes. It is also a fixed tolerance in the analysis layer that is not a setting, and it would turn near-ties that exact values decide into ties the order leaves unspecified. Exact comparison already gives the same order across processors: on the starting query, the `grip_r` values differ between arm64 and amd64 by up to 1.07e-13, yet every frameset's cockpit order is identical on both. v2 rounded only the continuous values in its identity key, and this design's identity holds none.
 - **Counts.** None. v2 reported funnel counts per outcome and, on each grouped row, how many setups in its group shared its outcome; today's pages print the number of groups ("of 902 configurations") and of setups evaluated. Each was weighed against the product feature it serves. The frame decision's "360 stacks pass" is the row count of a query filtered to that frameset and the reached outcome, under the row cap. Funnel counts guarded against a cutoff silently removing rows that lack its figure, which the CLI help states instead. The pages' counts serve no recorded decision. Per-slot option counts would name the slot whose filter emptied a result, which the query's own filters already show. "Setups evaluated" counts the engine's work, not the answer, so it would change whenever the engine got faster. A tie count on each shown row would tell a reader who runs a query once that the row stands for others, but in "most rail room first" it means counting thousands of tied cockpits, exactly the work skipping cockpits nothing reads would avoid; the CLI help says instead that peers come in an unspecified order and an order key chooses among them. The rest cost the pruning the engine may later do.
 - **Part filters (Q7).** Include, exclude, and product-or-generic on every slot, with every slot a catalog list. First drafted for only the slots the current catalog varies. Rejected because it ties the query engine to today's catalog, so adding a second handlebar would need an engine change.
+- **Which slots are row dimensions.** All ten. The review proposed deferring wheel and upper headset, and treating the lower cup as derived from frame and fork rather than a slot. Rejected because cup and headset stacks and wheel or tire choice change the fit and the handling, saddle and handlebar additions are planned, and each of these must later arrive without engine work. A slot with one option costs no rows.
+- **Naming a part in a slot with one option.** Unset is allowed only when exactly one option is compatible. Required keys for every slot would give `bike`, `coverage`, and the Fenrir survey keys with one legal value. Taking the first entry would be a hidden default that changes silently when a second option is added.
+- **Testing a slot with two options.** The engine and the oracle take their option lists as an argument, and the equivalence test runs on a fixture with two options in every slot. An injectable catalog, so code above the engine could run with two options, was rejected as test infrastructure for parts that don't exist. The one-option rule's error is tested on its resolver instead.
 - **Per-group limit partition (Q8).** Any list of slots, not frame only. A frame-only limit leaves one hard-wired slot. Dropping the limit (v2's model) loses a current `/compare` capability.
 - **`/bike`'s list (Q9).** Varies a chosen set of slots under the full clause pipeline. Adding only order, cutoffs, and a limit would keep `fork_options` as a one-slot special case and need an engine change to vary handlebars. Replacing the list with a filtered `/compare` link cannot handle the basis fork or typed-in measurements.
 - **Do nothing.** The hidden rule keeps choosing setups, and phase 7's scenarios would inherit it.
@@ -232,6 +239,7 @@ The planning session settled each of these as a question. Each entry gives the c
 
 - **Testing:**
   - The brute-force equivalence test (streaming pipeline versus literal materialize-and-sort on a small catalog) guards the engine's core claim.
+  - The engine and the oracle take their slot option lists as an argument, and the equivalence test runs on a fixture with two physically different options in every slot. This is the check that a new option needs no engine change. Nothing above the engine runs with two options until a second part is ingested; that gap is accepted.
   - Each clause gets tests of its relational meaning on hand-built rows, including SQL `NULL` behavior, `DISTINCT ON` after sort, and partition limits.
   - Each new key gets a rejection test at its owning boundary (`internal/document` or `internal/query`) and a page rejection test asserting the named key, per [TESTING.md](TESTING.md).
 - **Pins:** any pin change stops the work for Matt's decision.
