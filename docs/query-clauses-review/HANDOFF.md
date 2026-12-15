@@ -4,7 +4,7 @@ This note carries one session's context into the next. It covers what the seven-
 
 ## Where things stand
 
-- **Reports:** `pass-1-semantics.md` through `pass-6-open.md`, and `synthesis.md` (pass 7), all in this folder. Prompts are in `PROMPTS.md`. None of this folder is committed.
+- **Reports:** `pass-1-semantics.md` through `pass-6-open.md`, and `synthesis.md` (pass 7), all in this folder. Prompts are in `PROMPTS.md`.
 - **Synthesis verdict:** "ready after named changes", not a rethink. All six reviewers would keep the fixed clause pipeline. Its ranked actions are section A (14 design changes), section B (14 Open Questions), and section C (nits).
 - **Design edit, uncommitted:** one paragraph added to the Overview of `docs/QUERY_CLAUSES_DESIGN.md`, right after the numbered pipeline list, headed "The table defines the answer, not the storage." It was added after all seven passes ran, so no report saw it.
 - **Cleanup done:** the six review worktrees under `.claude/worktrees/` and their branches are removed.
@@ -91,18 +91,29 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
   - **`bikegeo bike` returns only the build** (pass 9 open point 4). Alternatives are a separate table query (today `bikegeo compare`) with filters fixing the build's parts plus its part definitions. The `builds` field and the CLI pins that read it go; the `/bike` page derives and runs both queries itself. Naming note for later: `compare` may stop fitting once it is the general table query.
   - **Outcome order:** reached, hands out of range, saddle off target, rear limit, height out of range. A stated saddle position nearly always describes one build, so the rank rarely decides anything.
   - **Coverage gains none of this** (pass 9 finding 10), per the design's Non-Goal.
+- Open Question 10 (fork filter vocabulary), answered by pass 11 and widened to how any query filters, orders, and groups. `pass-11-final-synthesis.md` holds the evidence and the nine decisions, dated 2026-12-15, and the design records them:
+  - **Filter:** a list of SQL-style conditions that must all hold, over one column list that order and grouping share. This replaces include, exclude, and maker filters per slot and min and max cutoffs.
+  - **Arithmetic waits,** but the parser must accept it later without changing existing queries.
+  - **Missing values** follow SQL's rule. Rigid travel is 0 mm.
+  - **Order** is a list of strings such as `"trail_mm desc"`, which settles the order shape in Open Question 14.
+  - **A single build** names its parts directly, as shorthand for one equality condition per named part that must match exactly one combination.
+  - **Built fork IDs go away,** and sag becomes part of the row with several values per fork. This reverses the "Sag stays a setting keyed by fork ID" decision above.
+  - **AGENTS.md** is updated to match: its Rows role covers fork sags, and its Filter role says every condition must hold.
+  - **Saddle room** gets a "smaller of the two directions" column, which settles that part of Open Question 11.
+  - **Pages** keep working without JavaScript.
+  - **Conditions across several setups** are the next query feature, ahead of arithmetic. Claude adopted this recommendation without a separate discussion.
 
 ## Unresolved, in the order to take them
 
-The single list of what is still open. Each item points at where its detail lives. **Next: synthesis Open Question 10** (fork filter vocabulary); the session ended right after Open Question 7 was committed (`b1bd6dfd`).
+The single list of what is still open. Each item points at where its detail lives. **Next: synthesis Open Question 11.**
 
-- **Synthesis Open Questions not yet answered** (detail: `synthesis.md`, section B): 9 (budgets), 10 (fork filter vocabulary), 11 (which numbers are keys), 12 (spacer maximum), 13 (retired keys), and 14 (page rule, limit of 0, order clause shape, and no-target figures; rounding is settled, and no-target figures are largely settled by pass 9 finding 3).
-- **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; and ties in coverage, which gates the AGENTS.md tie rule change.
+- **Synthesis Open Questions not yet answered** (detail: `synthesis.md`, section B): 9 (budgets), 11 (whether seatpost insertion, rail offset, and exposed seatpost length are columns, and whether "spacers that could be removed" is dropped), 12 (spacer maximum), 13 (retired keys), and 14 (page rule, limit of 0, and no-target figures; rounding and the order clause's shape are settled, and no-target figures are largely settled by pass 9 finding 3).
+- **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; the key that supplies sag; where missing values sort; and ties in coverage, which gates the AGENTS.md tie rule change.
 - **Re-check of the findings against the corrected view:** step 2 of Recommended next steps, not started.
 - **Synthesis section A actions not covered by a decision:** A2 (slice 0 snapshots of today's output), A3 (clause shapes), A6 (split slice 1), A7 (oracle independence and catalog), A13 (deletion list), and A14 (rule-change list, docs, migration).
 - **Loose ends from passes 9 and 10, not yet in the design** (detail: `pass-9-defined-parts.md` finding 9, `pass-10-defined-parts-cost.md` sections 1, 2, 4, and Nits):
   - **A one-build query with no rows.** The design says "an empty result names no cause", but a query for one build that matches nothing should be a typed error naming the cause, as `/bike`'s "frame has no fork" is today (`internal/query/bike.go:344-346`), until phase 6b's incompatibility report lands. Also state that a filter naming an ID that exists nowhere is a typed error, while a real but incompatible part gives no rows.
-  - **Fork IDs with a fractional length can't be query map keys.** `internal/document` rejects "." in a map key, and a multi-variant fork's ID such as `x-534.5x44` would contain one; `readForks` doesn't reject it. No catalog fork triggers it today. A check in `readForks` closes it.
+  - **Fork IDs with a fractional length can't be query map keys.** Moot once slice 8 deletes the built IDs. Until then: `internal/document` rejects "." in a map key, and a multi-variant fork's ID such as `x-534.5x44` would contain one; `readForks` doesn't reject it. No catalog fork triggers it today. A check in `readForks` closes it.
   - **The fork travel set is closed** (`parts.ForkTravel`: 0, 100, 110, 120, 130 mm), so a query-defined 140 mm fork is rejected though `turner-venn-ti` allows 140 mm. A physical-model change with its own evidence; not planned.
   - **Sag is modelled inconsistently.** A linkage seatpost's sag is a catalog property, a fork's is a query setting, and Matt's fork sag is measured in millimeters but converted to a percent of a travel class because the constructor wants one (`internal/measurements/fenrir.go:121-122`). Pass 10 recommends not changing the units now.
   - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. Worth a naming conversation when slice 1 reshapes the engine's fork input.
