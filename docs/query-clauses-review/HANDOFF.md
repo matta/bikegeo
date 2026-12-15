@@ -91,6 +91,7 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
   - **`bikegeo bike` returns only the build** (pass 9 open point 4). Alternatives are a separate table query (today `bikegeo compare`) with filters fixing the build's parts plus its part definitions. The `builds` field and the CLI pins that read it go; the `/bike` page derives and runs both queries itself. Naming note for later: `compare` may stop fitting once it is the general table query.
   - **Outcome order:** reached, hands out of range, saddle off target, rear limit, height out of range. A stated saddle position nearly always describes one build, so the rank rarely decides anything.
   - **Coverage gains none of this** (pass 9 finding 10), per the design's Non-Goal.
+- Open Question 9 (budgets), answered 2026-12-15: on Matt's M3 when idle, 1 second for the starting `/compare`, 100 ms for any `/bike` query its page accepts, and 10 seconds for the largest query over today's catalog. Benchmarks report against them, and a miss stops for Matt's decision. Pass 5's memory, throughput, and output budgets are not adopted.
 - Open Question 14, the parts still open, answered 2026-12-15:
   - **A limit of 0 means no rows,** as in SQL, which makes it a cheap syntax check. This overrides C2's recommendation to reject it. Leaving a limit out means no limit.
   - **What a page accepts:** one generic check, as C5 recommends. Claude adopted it from Matt's recorded preference for rejection.
@@ -111,9 +112,8 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
 
 ## Unresolved, in the order to take them
 
-The single list of what is still open. Each item points at where its detail lives. **Next: synthesis Open Question 9.**
+The single list of what is still open. Each item points at where its detail lives. All 14 of the synthesis's Open Questions are answered. **Next: the synthesis's section A actions below.**
 
-- **Synthesis Open Questions not yet answered** (detail: `synthesis.md`, section B): 9 (budgets).
 - **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; the key that supplies sag; where missing values sort; and ties in coverage, which gates the AGENTS.md tie rule change.
 - **Re-check of the findings against the corrected view:** step 2 of Recommended next steps, not started.
 - **Synthesis section A actions not covered by a decision:** A2 (slice 0 snapshots of today's output), A3 (clause shapes), A6 (split slice 1), A7 (oracle independence and catalog), A13 (deletion list), and A14 (rule-change list, docs, migration).

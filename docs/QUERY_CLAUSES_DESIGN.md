@@ -253,6 +253,14 @@ Each slice is one or more atomic commits, each passing `make pre-commit`.
   - the starting query's 2,991,934 setups (902 framesets × 107 stems × 31 spacer stacks) take about 0.20 s through the HandGrip function, against 0.56 s for today's eight-thread `compare.Rank` and 1.8 s for `AttachFront` per setup on one thread;
   - opening every seatpost gives 14,959,670 setups and takes 1.0 to 1.1 s.
 
+**Speed targets,** on Matt's M3 Mac when idle:
+
+- the starting `/compare` query: 1 second;
+- any `/bike` query its page accepts: 100 ms;
+- the largest query over today's catalog, with every slot open, one sag per fork, and a bounded result: 10 seconds.
+
+Each slice that touches the engine runs a benchmark per target and reports the times. A miss stops for Matt's decision. It doesn't fail the tests, because timings vary between runs. There are no separate targets for memory, rows per second, or output size: the row cap bounds the output, and these three cover what a person or agent would notice.
+
 0. **Per-stem HandGrip lines, under today's `compare.Rank`.** Add the core function that defines a row's HandGrip and its tolerance test against `AttachFront`, and switch today's front fitting (`fit.FitFrontBuilds`) to it. This is one measured performance step ahead of the clause work. Pins stay the same.
 1. **One pipeline for `/compare`, preserving behavior.** Build the per-setup enumeration, and the streaming clause pipeline (order and the existing limits). The pipeline runs on one thread on slice 0's HandGrip function, and `compare.Rank`'s worker pool is deleted. Remove `/compare`'s counts from its page and its CLI readout (`row_count`, `evaluated`). Start the column list with the columns today's order needs, spell today's rule out in `data/start_compare.toml` as order strings, and delete `compare.Rank`'s use of `CompareBuilds`. Add the brute-force equivalence test. Pins stay the same.
    - **Review:** run review-architecture here, because every later slice repeats this pattern.
@@ -385,7 +393,7 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 
 ### Performance (time and space)
 
-- [ ] **Budgets stated.** Is there a target latency for `/compare` and `/bike` with the starting queries, and a worst case for the CLI (every seatpost, every slot open)? Today's 1.2 s is a baseline, not a budget.
+- [ ] **Budgets met.** Do the starting `/compare` query, `/bike`, and the CLI's worst case meet the speed targets in "Order of work"?
 - [ ] **Space bound.** With no grouping and no limit, every setup is its own group and survives, so the engine must hold the whole table (about 15 million rows with every seatpost). Is that query allowed? If so, what does it cost in memory, and is a full `Build.Place` per surviving row affordable? If not, which boundary rejects it?
 - [ ] **Work per row.** Is the filter checked on part facts before any geometry, and on figures before a full placement, as claimed? Is the cost of computing every figure for every row (rather than only the figures a query uses) measured?
 - [ ] **Measured, not estimated.** Are the "about 5×" and "about 15 million" figures measured on a prototype before slice 6 depends on them? Per the project's perf practice, each optimization is a single measured step with no concurrency.
