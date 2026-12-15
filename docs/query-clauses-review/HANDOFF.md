@@ -64,4 +64,5 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
   - **Measured:** the starting queries have no exact ties at any cut or in display order, so their pages and pins are unchanged.
   - **Still provisional, tracked in the design's Open Questions:** implementation difficulty (fallback: deterministic identity tie-break plus the tie count), and a feasibility study for coverage following the same rule. The tie count's exact reach (its group only, or also peers cut by a limit) is open in the design's "Tie count" bullet.
   - **Rule change pending:** it replaces AGENTS.md's "complete deterministic identity key" rule. AGENTS.md is untouched until the provisional mark is lifted, then changes through `docs/UPDATING_AGENTS.md`.
+- Order keys compare exact values, with no rounding to 1e-6, as pass 1 (finding 5) and synthesis C7 recommend. Under random ties, rounding would also turn near-ties into random picks. The design's Alternatives Considered records it, and TAKE_FROM_V2's phase 6a line no longer mentions it. This settles synthesis M10.
 - No other Open Question in `synthesis.md` has been answered yet.
