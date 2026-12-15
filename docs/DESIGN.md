@@ -23,7 +23,8 @@ What `bikegeo` deliberately does not do:
 - **No side-by-side build or scenario view:** open builds or scenarios in separate browser tabs to compare them visually.
 - **No `marimo` or external frontend protocol:** interactive visual exploration uses the in-process localhost HTMX workbench (`bikegeo serve`), with the CLI's JSON reports as the one-way escape hatch for notebooks.
 - **JSON and SVG are the CLI's only outputs:** no Markdown digest, CSV, or JSONL—each would add another renderer to keep in step, Markdown summaries would put ranking judgment in a formatter, and CSV would require a flattening contract for status-tagged rows. Agents write their own plain-English summaries from the JSON, and `bikegeo serve` is the human-readable view.
-- **Side view only, catalog parts only:** every calculation and diagram is two-dimensional in the bicycle's plane of symmetry, and every part in a build or result row is a catalog item (commercial product or generic stand-in) or one the query defines in full.
+- **No 3D geometry:** every calculation and diagram is a side view, in the bicycle's plane of symmetry.
+- **No partly specified parts:** every part in a build or result row is either a catalog item (commercial product or generic stand-in) or defined in full by the query.
 - **No in-app editing or saving of scenario files:** saved scenarios are authored and edited as TOML files on disk or by agents; stateless `GET`-form what-if overrides in the browser workbench are in scope, and exploratory UI tweaks never overwrite persisted files.
 
 ---
