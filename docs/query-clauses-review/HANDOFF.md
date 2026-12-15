@@ -138,6 +138,20 @@ One pass over `docs/QUERY_CLAUSES_DESIGN.md` folded in the synthesis's section A
 - Page text describing today's order stays until phase 8, since the pages accept only that order.
 - `/compare` gets one sag box per fork entry in slice 3: ten where there were twelve.
 
+## After the fresh review (pass 12), 2026-12-15
+
+- **The as-if rule (Matt, done in the design):** a query behaves *as if* the whole table were built. It doesn't mean "build the whole table". This has been dropped repeatedly, including by the reviews, so the design now opens with it. Keep it in every plan, doc comment, and help text.
+- **Matt rejects repeatable answers for tied rows.** Making an unspecified result repeatable specifies it, because people come to rely on it. Randomizing ties on purpose makes that impossible. Claude proposed, and Matt hasn't confirmed: each run orders tied rows by a random seed, tests print it, and queries can't set it.
+- **The findings in `pass-12-fresh-review.md` hold up** and none changes the model. Their fixes are not in the design yet:
+  - Never add order and limit keys to `bike`, since slice 7 removes them. Keep `/bike`'s list order and limit in a starting file from slice 2.
+  - The brute-force test accepts an answer only if some way of breaking the ties produces it.
+  - Define the misses for a stated saddle that is off target, with no saddle room unless it sits at the target height.
+  - With no saddle target, `/bike`'s list keeps the entered saddle position.
+  - A blank rows-per-frame box removes the whole per-group limit.
+  - Move the Krampus cockpit test and the coverage test off `Evaluate`'s limit and the `builds` list before they go.
+  - Slice 0 switches both HandGrip calculations together. Slice 3 teaches CLI help about lists of sags, and moves `cmd/narrowing` and `internal/querytest` to coverage's starting file.
+  - Give the worked example a second expectation, two rows per frame, which is 1, 4, 5. The current one passes even if grouping is skipped.
+
 ## Unresolved, in the order to take them
 
 The single list of what is still open. Each item points at where its detail lives. All 14 of the synthesis's Open Questions are answered. The editing pass above is done. **Next: Matt reads the design, then slice 0.**
