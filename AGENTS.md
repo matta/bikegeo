@@ -119,7 +119,7 @@ Follow these rules in the localhost web UI so simplicity wins over client featur
   - **Filter:** removes rows. Every condition must hold; "or" is written inside a condition.
   - **Setting:** changes how every row is computed, with no hidden defaults or preferences in code.
   - **Reference:** adds figures measured against it, and never adds, removes, or reorders a row.
-  - **Order:** sorts the rows (bounded in step sizes and fan-out, and terminated by a complete deterministic identity key across all varying inputs).
+  - **Order:** sorts the rows (bounded in step sizes and fan-out). Rows that tie on every key have no specified order, and the engine shuffles them so nobody relies on one.
   - **Distinct / Limit:** groups or cuts the sorted rows.
   Clauses stay independent: narrowing a filter makes an inapplicable setting unused rather than an error, and a query behaves as if `Filter` were applied to every candidate setup before `Order`, `Distinct`, or `Limit`. This defines the answer, not how the engine computes it.
 - **Key and field word order:** a field is its quantity, then its unit (`brp_height_mm`), and a dotted query key is its field's path with that unit (`target.brp.x_mm`), so a section such as `filter`, `anchor`, or `limit` carries the role.
