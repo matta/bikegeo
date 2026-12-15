@@ -71,6 +71,7 @@ No engineering slice is selected.
 
 - **Query engine:**
   - Skipping work a query can't observe, such as height-out-of-range cockpits under an outcome filter that excludes them. Each figure would declare the slots, settings, and targets it depends on, and the engine would skip by those declarations. Once HandGrip comes from per-stem lines it saves at most about 0.11 s on the starting query, so it waits until a query needs it. [Review](query-clauses-review/pass-8-expand-proposal.md)
+  - Showing the bike as its chart draws it, with a saddle fit and cockpit list on it: a catalog lookup returns a frame size's charted specification (basis fork, basis cup, published chainstay), then an ordinary query uses it. It needs the sliding-dropout position as a stated adjustment (today pinned at the rearmost) and catalog entries for each basis fork and cup, which have no steerer standard. Phase 6a dropped `/bike`'s fit on the basis fork, which was unused. [Review](query-clauses-review/pass-9-defined-parts.md)
 - **`v2` engineering:**
   - Browser-edited scenarios, URL-encoded deltas from persisted scenarios, and in-app persistence (scenarios stay read-only `v2/data/scenarios/*.toml` files edited on disk).
   - Frame flip chips and fork travel spacers: keep distinct chip positions as separate frame entries (such as `otso-fenrir-stainless-rear`) until a second multi-chip frame enters the catalog.
