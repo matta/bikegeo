@@ -94,10 +94,17 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
 
 ## Unresolved, in the order to take them
 
-The single list of what is still open. Each item points at where its detail lives.
+The single list of what is still open. Each item points at where its detail lives. **Next: synthesis Open Question 10** (fork filter vocabulary); the session ended right after Open Question 7 was committed (`b1bd6dfd`).
 
 - **Synthesis Open Questions not yet answered** (detail: `synthesis.md`, section B): 9 (budgets), 10 (fork filter vocabulary), 11 (which numbers are keys), 12 (spacer maximum), 13 (retired keys), and 14 (page rule, limit of 0, order clause shape, and no-target figures; rounding is settled, and no-target figures are largely settled by pass 9 finding 3).
 - **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; and ties in coverage, which gates the AGENTS.md tie rule change.
 - **Re-check of the findings against the corrected view:** step 2 of Recommended next steps, not started.
 - **Synthesis section A actions not covered by a decision:** A2 (slice 0 snapshots of today's output), A3 (clause shapes), A6 (split slice 1), A7 (oracle independence and catalog), A13 (deletion list), and A14 (rule-change list, docs, migration).
+- **Loose ends from passes 9 and 10, not yet in the design** (detail: `pass-9-defined-parts.md` finding 9, `pass-10-defined-parts-cost.md` sections 1, 2, 4, and Nits):
+  - **A one-build query with no rows.** The design says "an empty result names no cause", but a query for one build that matches nothing should be a typed error naming the cause, as `/bike`'s "frame has no fork" is today (`internal/query/bike.go:344-346`), until phase 6b's incompatibility report lands. Also state that a filter naming an ID that exists nowhere is a typed error, while a real but incompatible part gives no rows.
+  - **Fork IDs with a fractional length can't be query map keys.** `internal/document` rejects "." in a map key, and a multi-variant fork's ID such as `x-534.5x44` would contain one; `readForks` doesn't reject it. No catalog fork triggers it today. A check in `readForks` closes it.
+  - **The fork travel set is closed** (`parts.ForkTravel`: 0, 100, 110, 120, 130 mm), so a query-defined 140 mm fork is rejected though `turner-venn-ti` allows 140 mm. A physical-model change with its own evidence; not planned.
+  - **Sag is modelled inconsistently.** A linkage seatpost's sag is a catalog property, a fork's is a query setting, and Matt's fork sag is measured in millimeters but converted to a percent of a travel class because the constructor wants one (`internal/measurements/fenrir.go:121-122`). Pass 10 recommends not changing the units now.
+  - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. Worth a naming conversation when slice 1 reshapes the engine's fork input.
+  - **The simplest alternative pass 10 rejected,** for the record: drop typed-in fork length and cup stack altogether, since Matt's measured fork length is already in the catalog and his measured cup differs from the typical one by 0.25 mm. Rejected because the bike as measured is the tool's reference build.
 
