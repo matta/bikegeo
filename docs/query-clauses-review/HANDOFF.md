@@ -141,22 +141,15 @@ One pass over `docs/QUERY_CLAUSES_DESIGN.md` folded in the synthesis's section A
 ## After the fresh review (pass 12), 2026-12-15
 
 - **The as-if rule (Matt, done in the design):** a query behaves *as if* the whole table were built. It doesn't mean "build the whole table". This has been dropped repeatedly, including by the reviews, so the design now opens with it. Keep it in every plan, doc comment, and help text.
-- **Matt rejects repeatable answers for tied rows.** Making an unspecified result repeatable specifies it, because people come to rely on it. Randomizing ties on purpose makes that impossible. Claude proposed, and Matt hasn't confirmed: each run orders tied rows by a random seed, tests print it, and queries can't set it.
-- **The findings in `pass-12-fresh-review.md` hold up** and none changes the model. Their fixes are not in the design yet:
-  - Never add order and limit keys to `bike`, since slice 7 removes them. Keep `/bike`'s list order and limit in a starting file from slice 2.
-  - The brute-force test accepts an answer only if some way of breaking the ties produces it.
-  - Define the misses for a stated saddle that is off target, with no saddle room unless it sits at the target height.
-  - With no saddle target, `/bike`'s list keeps the entered saddle position.
-  - A blank rows-per-frame box removes the whole per-group limit.
-  - Move the Krampus cockpit test and the coverage test off `Evaluate`'s limit and the `builds` list before they go.
-  - Slice 0 switches both HandGrip calculations together. Slice 3 teaches CLI help about lists of sags, and moves `cmd/narrowing` and `internal/querytest` to coverage's starting file.
-  - Give the worked example a second expectation, two rows per frame, which is 1, 4, 5. The current one passes even if grouping is skipped.
+- **Ties are unspecified for good, and shuffled on purpose (Matt, done in the design).** Making an unspecified result repeatable specifies it, because people come to rely on it. Each run orders tied rows by a random seed, which tests can set and print and queries can't.
+- **Every finding in `pass-12-fresh-review.md` held up,** none changed the model, and the fixes are in the design. Two go beyond the review: `bike` never gains order or limit keys, and a stated saddle that is off target has both BRP misses, with saddle room only at the target height.
+- **Still to do:** agree the AGENTS.md wording for ties with Matt.
 
 ## Unresolved, in the order to take them
 
 The single list of what is still open. Each item points at where its detail lives. All 14 of the synthesis's Open Questions are answered. The editing pass above is done. **Next: Matt reads the design, then slice 0.**
 
-- **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; the key that supplies sag; where missing values sort; and ties in coverage, which gates the AGENTS.md tie rule change.
+- **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; the key that supplies sag; where missing values sort; and whether coverage's ties are shuffled too.
 - **Loose ends from passes 9 and 10 that the design doesn't settle** (detail: `pass-9-defined-parts.md` finding 9, `pass-10-defined-parts-cost.md` sections 1, 2, 4, and Nits):
   - **Sag is modelled inconsistently.** A linkage seatpost's sag is a catalog property, a fork's is a query setting, and Matt's fork sag is measured in millimeters but converted to a percent of a travel class because the constructor wants one (`internal/measurements/fenrir.go:121-122`). Pass 10 recommends not changing the units now.
   - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. The design schedules the naming conversation in slice 1.
