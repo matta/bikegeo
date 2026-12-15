@@ -91,6 +91,7 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
   - **`bikegeo bike` returns only the build** (pass 9 open point 4). Alternatives are a separate table query (today `bikegeo compare`) with filters fixing the build's parts plus its part definitions. The `builds` field and the CLI pins that read it go; the `/bike` page derives and runs both queries itself. Naming note for later: `compare` may stop fitting once it is the general table query.
   - **Outcome order:** reached, hands out of range, saddle off target, rear limit, height out of range. A stated saddle position nearly always describes one build, so the rank rarely decides anything.
   - **Coverage gains none of this** (pass 9 finding 10), per the design's Non-Goal.
+- Open Question 11 (which numbers are columns), answered 2026-12-15: if a result names a measurement, a query can use it. Seatpost insertion, exposed seatpost length, and rail offset are columns. Drawing coordinates are not, and signed misses wait for phase 6b. Both spacer room columns are dropped until steerer limits vary by fork, which also answers Open Question 12: with no such column, no spacer maximum needs a home in the query. This settles M18 and the spacer part of M19.
 - Open Question 10 (fork filter vocabulary), answered by pass 11 and widened to how any query filters, orders, and groups. `pass-11-final-synthesis.md` holds the evidence and the nine decisions, dated 2026-12-15, and the design records them:
   - **Filter:** a list of SQL-style conditions that must all hold, over one column list that order and grouping share. This replaces include, exclude, and maker filters per slot and min and max cutoffs.
   - **Arithmetic waits,** but the parser must accept it later without changing existing queries.
@@ -105,9 +106,9 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
 
 ## Unresolved, in the order to take them
 
-The single list of what is still open. Each item points at where its detail lives. **Next: synthesis Open Question 11.**
+The single list of what is still open. Each item points at where its detail lives. **Next: synthesis Open Question 13.**
 
-- **Synthesis Open Questions not yet answered** (detail: `synthesis.md`, section B): 9 (budgets), 11 (whether seatpost insertion, rail offset, and exposed seatpost length are columns, and whether "spacers that could be removed" is dropped), 12 (spacer maximum), 13 (retired keys), and 14 (page rule, limit of 0, and no-target figures; rounding and the order clause's shape are settled, and no-target figures are largely settled by pass 9 finding 3).
+- **Synthesis Open Questions not yet answered** (detail: `synthesis.md`, section B): 9 (budgets), 13 (retired keys), and 14 (page rule, limit of 0, and no-target figures; rounding and the order clause's shape are settled, and no-target figures are largely settled by pass 9 finding 3).
 - **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; the key that supplies sag; where missing values sort; and ties in coverage, which gates the AGENTS.md tie rule change.
 - **Re-check of the findings against the corrected view:** step 2 of Recommended next steps, not started.
 - **Synthesis section A actions not covered by a decision:** A2 (slice 0 snapshots of today's output), A3 (clause shapes), A6 (split slice 1), A7 (oracle independence and catalog), A13 (deletion list), and A14 (rule-change list, docs, migration).
