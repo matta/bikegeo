@@ -121,7 +121,7 @@ One pass over `docs/QUERY_CLAUSES_DESIGN.md` folded in the synthesis's section A
 - **Folded into the design:**
   - M3, slice 0 snapshots. M12 and C10, slice 1 as three commits. M13 and M27, the lists of visible changes and deletions by slice.
   - M4, "Clause shapes". Tested against the codec: all of them round-trip except writing a map of lists.
-  - M7, through the `/bike` section and the rule that a figure needs its target. M11's remaining case, a missing value the outcome doesn't explain, is an Open Question in the design.
+  - M7, through the `/bike` section and the rule that a figure needs its target. M11's remaining case, a missing value the outcome doesn't explain, sorts last.
   - M8, the rule for dropping rows early, as engine documentation. It gained one condition now that ties are unspecified: peers must be broken one consistent way within a run.
   - M15, the brute-force test's independence, catalog, and fail-closed conditions. Its position-by-position check of tied answers was wrong when a tie changes which per-group partition a row uses, so tied queries are now limited to safe shapes.
   - M16, "Where each piece lives". M17, option lists as an argument and a two-of-everything fixture.
@@ -143,13 +143,14 @@ One pass over `docs/QUERY_CLAUSES_DESIGN.md` folded in the synthesis's section A
 - **The as-if rule (Matt, done in the design):** a query behaves *as if* the whole table were built. It doesn't mean "build the whole table". This has been dropped repeatedly, including by the reviews, so the design now opens with it. Keep it in every plan, doc comment, and help text.
 - **Ties are unspecified for good, and shuffled on purpose (Matt, done in the design).** Making an unspecified result repeatable specifies it, because people come to rely on it. Each run orders tied rows by a random seed, which tests can set and print and queries can't.
 - **Every finding in `pass-12-fresh-review.md` held up,** none changed the model, and the fixes are in the design. Two go beyond the review: `bike` never gains order or limit keys, and a stated saddle that is off target has both BRP misses, with saddle room only at the target height.
+- **Missing values sort last in either direction (Matt, done in the design).** Two missing values tie on that key.
 - **Markdown only for now (Matt, 2026-12-15):** no code, including slice 0, until Matt says to start.
 
 ## Unresolved, in the order to take them
 
 The single list of what is still open. Each item points at where its detail lives. All 14 of the synthesis's Open Questions are answered. The editing pass above is done. **Next: more Markdown work with Matt. Slice 0 waits until Matt says to start.**
 
-- **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; the key that supplies sag; where missing values sort; and whether coverage's ties are shuffled too.
+- **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; the key that supplies sag; and whether coverage's ties are shuffled too.
 - **Loose ends from passes 9 and 10 that the design doesn't settle** (detail: `pass-9-defined-parts.md` finding 9, `pass-10-defined-parts-cost.md` sections 1, 2, 4, and Nits):
   - **Sag is modelled inconsistently.** A linkage seatpost's sag is a catalog property, a fork's is a query setting, and Matt's fork sag is measured in millimeters but converted to a percent of a travel class because the constructor wants one (`internal/measurements/fenrir.go:121-122`). Pass 10 recommends not changing the units now.
   - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. The design schedules the naming conversation in slice 1.
