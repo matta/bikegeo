@@ -99,21 +99,37 @@ Subdirectory `AGENTS.md` files do not auto-load in every harness when working fr
 - **Load states:** say "static" and "dynamic", as `bounds.LoadState` defines them, not "riding", "ridden", "loaded", "sagged", or "unsagged". Fit positions such as BRP and HandGrip compare across bikes only in the dynamic state.
 - **Use the coordinates the motion follows:** name and measure an input or reported quantity in the coordinates its physical motion follows. Saddle fore-aft at a fixed BRP height moves on a circle about BB, so it is an angle about BB, not horizontal millimeters. Raw workshop measurements keep the Cartesian form they are taken in.
 
-## HTMX & Web UI Discipline
+## Web UI
 
-Follow these rules in the localhost web UI so simplicity wins over client features and split-brain state cannot arise:
+The browser UI is a separate React app over a Go JSON and SVG API, per [docs/WEB_API_DESIGN.md](docs/WEB_API_DESIGN.md). The server-rendered pages in `internal/web` are slated for deletion: add no features to them.
 
-- **Works without JavaScript:** every page, link, filter, and form must work identically if JavaScript is disabled—use real `<a href>` links and real `<form method="GET">` forms with submit buttons, and respond to `POST` requests with `303 See Other` redirects to `GET` URLs rather than HTML responses relying on `HX-Push-Url`.
-- **Full-page responses and a single swap target:** always return the complete HTML document from server routes (never branch on `HX-Request` to emit partial fragments) and let HTMX extract and swap one coarse container (`hx-select` + `hx-target`); ban `hx-swap-oob` fragment fan-out so regions on the page cannot disagree.
-- **Stateless server and URL-encoded active state:** hold no mutable session state in memory and encode all active query and view state in `GET` URL parameters (`hx-push-url`). Never overwrite saved files on exploratory UI tweaks—only explicit save actions or external edits modify persisted files.
-- **Anti-split-brain client JS:** the Go server and URL remain the sole source of truth for geometry, validation, filtering, sorting, and SVG generation, with no client-side build step or framework. Minor buildless client JS interactions (live slider readouts/debouncing, preserving focus/disclosure state across swaps, keyboard navigation, SVG hover inspection) are permitted.
-- **Server-rendered templates and embedded assets:** render HTML and inline `<svg>` in Go using `html/template` and `go:embed` for static assets (`workbench.css`, vendored `htmx.min.js`).
-- **Zero domain logic in UI handlers:** keep geometry, unit conversions, filtering, sorting, and tie-breaking in library code so web handlers only parse requests and format markup.
-- **Separate reading from mutating:** keep data tables and diagrams free of inline action controls (clicking only selects via URL); place edits in dedicated controls or an inspector panel.
+- **Zero domain logic in TypeScript:** never compute geometry, tolerances, warnings, or compatibility in the browser, and never filter or sort rows there. Every derived figure comes from the API.
+- **Thin handlers:** HTTP handlers only decode a request, call library code, and encode the result.
+- **Stateless server:** hold no session state, and never write a saved file from an exploratory change.
+- **Go stays Node-free:** never embed the app in the Go binary, check in built JavaScript, or make a Go build, test, or CLI command need Node.
+- **Few frontend dependencies:** React, TypeScript, Vite, and plain CSS. Ask Matt before adding another.
+- **Separate reading from mutating:** keep tables and diagrams free of inline action controls; edits go in dedicated controls or an inspector panel.
+
+## Data Encoding
+
+These rules cover every structured encoding: query and API input, files under `data/`, and CLI and API output. They aim for plain TypeScript use while decoding into static types in any language.
+
+- **Object roots:** the top level is an object or table, never a bare list or value.
+- **One spelling:** a field has the same `snake_case` name in TOML, JSON, Go tags, error paths, and TypeScript.
+- **No `null`:** omit an unset field, and reject `null` on input.
+- **Empty means omitted:** an empty list or map means the same as a missing one.
+- **Explicit presence for meaningful zeros:** where `0`, `""`, or `false` is a real value, use `document.Optional`, never zero for "unset".
+- **One type per field:** never accept `10` or `[10, 20]`, or a number or `"auto"`, in the same field. A list field is always written as a list.
+- **Variants that share fields** carry a string tag: `kind` for what a thing is, `status` for how a calculation came out.
+- **Variants with nothing in common** are separate optional fields on the parent, with at most one set (`xy` or `polar`). Never wrap a variant in an object keyed by its name.
+- **Enums are closed sets of lowercase `snake_case` strings.**
+- **Numbers:** finite only, and leave out an end of a range that has no bound. Whole-number fields reject fractions and stay within ±(2^53 − 1); larger IDs are strings.
+- **Dates are quoted ISO 8601 strings.**
+- **No bare nested collections:** instead of a map or list of lists, use a list of named objects or a map to a named struct.
 
 ## Queries and Readouts
 
-- **Parse strictly at the boundary:** decode TOML files, URL query strings, and form inputs once at the boundary (rejecting unknown keys and invalid combinations) into validated Go structs and closed enum types; keep untyped representations out of evaluation logic.
+- **Parse strictly at the boundary:** decode TOML and JSON input once at the boundary (rejecting unknown keys and invalid combinations) into validated Go structs and closed enum types; keep untyped representations out of evaluation logic.
 - **One role per key:** every query key or scenario field plays exactly one role, stated in one sentence; a key that needs two roles is a design flaw, so split it. Like SQL's clauses, the roles apply in a fixed order, so their interactions follow without special cases:
   - **Rows:** the candidates the catalog offers, plus any parts and fork sags the query supplies; no key selects them.
   - **Filter:** removes rows. Every condition must hold; "or" is written inside a condition.

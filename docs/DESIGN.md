@@ -21,11 +21,11 @@ What `bikegeo` deliberately does not do:
 - **No MCP server:** agents read/edit TOML scenario files and run the `bikegeo` CLI.
 - **No chart-solver UI:** finding a chart's basis is an ingestion task for temporary tests, not a page.
 - **No side-by-side build or scenario view:** open builds or scenarios in separate browser tabs to compare them visually.
-- **No `marimo` or external frontend protocol:** interactive visual exploration uses the in-process localhost HTMX workbench (`bikegeo serve`), with the CLI's JSON reports as the one-way escape hatch for notebooks.
-- **JSON and SVG are the CLI's only outputs:** no Markdown digest, CSV, or JSONL—each would add another renderer to keep in step, Markdown summaries would put ranking judgment in a formatter, and CSV would require a flattening contract for status-tagged rows. Agents write their own plain-English summaries from the JSON, and `bikegeo serve` is the human-readable view.
+- **No `marimo` and no public API:** the browser UI is a React app over the localhost JSON and SVG API of `bikegeo serve`, as [WEB_API_DESIGN.md](WEB_API_DESIGN.md) describes. That API serves only this app, and the CLI's JSON reports remain the one-way escape hatch for notebooks.
+- **JSON and SVG are the CLI's only outputs:** no Markdown digest, CSV, or JSONL—each would add another renderer to keep in step, Markdown summaries would put ranking judgment in a formatter, and CSV would require a flattening contract for status-tagged rows. Agents write their own plain-English summaries from the JSON, and the browser workbench is the human-readable view.
 - **No 3D geometry:** every calculation and diagram is a side view, in the bicycle's plane of symmetry.
 - **No partly specified parts:** every part in a build or result row is either a catalog item (commercial product or generic stand-in) or defined in full by the query.
-- **No in-app editing or saving of scenario files:** saved scenarios are authored and edited as TOML files on disk or by agents; stateless `GET`-form what-if overrides in the browser workbench are in scope, and exploratory UI tweaks never overwrite persisted files.
+- **No in-app editing or saving of scenario files:** saved scenarios are authored and edited as TOML files on disk or by agents; what-if overrides in the browser workbench, kept only in the page's URL, are in scope, and exploratory UI tweaks never overwrite persisted files.
 
 ---
 
