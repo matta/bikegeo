@@ -158,9 +158,6 @@ func compareSetupOrder(c compareSetupColumns) []clause.OrderKey[compare.Setup] {
 // for each frame, and at most top overall. A limit of 0 means no limit.
 func newCompareSetupSelection(topPerFrame, top int) (*clause.Selection[compare.Setup], error) {
 	columns := newCompareSetupColumns()
-	table := clause.NewTable(func(a, b *compare.Setup) int {
-		return cmp.Compare(outcomeRank(a.Status), outcomeRank(b.Status))
-	})
 	q := clause.Query[compare.Setup]{
 		Order:    compareSetupOrder(columns),
 		Grouping: []clause.Column[compare.Setup]{columns.frameID, columns.sizeName, columns.forkID, columns.forkSagPercent},
@@ -173,5 +170,13 @@ func newCompareSetupSelection(topPerFrame, top int) (*clause.Selection[compare.S
 	if top != 0 {
 		q.Limit = &top
 	}
-	return table.Select(q)
+	return newCompareSetupTable().Select(q)
+}
+
+// newCompareSetupTable describes setups to internal/clause, with the outcome
+// ranking as the fixed first key every query on them orders by.
+func newCompareSetupTable() clause.Table[compare.Setup] {
+	return clause.NewTable(func(a, b *compare.Setup) int {
+		return cmp.Compare(outcomeRank(a.Status), outcomeRank(b.Status))
+	})
 }
