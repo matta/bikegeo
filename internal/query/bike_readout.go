@@ -356,11 +356,10 @@ type CompareRow struct {
 
 type compareRowJSON struct {
 	buildOutcomeJSON
-	FrameID   string  `json:"frame_id"`
-	Size      string  `json:"size"`
-	ForkID    string  `json:"fork_id"`
-	SagPct    float64 `json:"sag_pct"`
-	Evaluated int     `json:"evaluated"`
+	FrameID string  `json:"frame_id"`
+	Size    string  `json:"size"`
+	ForkID  string  `json:"fork_id"`
+	SagPct  float64 `json:"sag_pct"`
 }
 
 // MarshalJSON serializes r as a status-tagged object ("reached",
@@ -377,6 +376,5 @@ func (r CompareRow) MarshalJSON() ([]byte, error) {
 		Size:             r.Size,
 		ForkID:           r.ForkID,
 		SagPct:           normalizeZero(r.SagPct),
-		Evaluated:        r.Evaluated,
 	})
 }

@@ -51,16 +51,13 @@ type jsonBuildBounds struct {
 
 // jsonResult mirrors the query.CompareResult JSON fields the tests check.
 type jsonResult struct {
-	PostID    string `json:"post_id"`
-	RowCount  int    `json:"row_count"`
-	Evaluated int    `json:"evaluated"`
-	Rows      []struct {
+	PostID string `json:"post_id"`
+	Rows   []struct {
 		Status        fit.Status          `json:"status"`
 		FrameID       string              `json:"frame_id"`
 		Size          string              `json:"size"`
 		ForkID        string              `json:"fork_id"`
 		SagPct        float64             `json:"sag_pct"`
-		Evaluated     int                 `json:"evaluated"`
 		BRPTarget     jsonPoint           `json:"brp_target"`
 		BRPAngleMiss  *pose.Deg           `json:"brp_angle_miss_deg"`
 		BRPHeightMiss *float64            `json:"brp_height_miss_mm"`
@@ -220,8 +217,8 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if r.PostID != "redshift_shockstop_pro" {
 		t.Errorf("PostID %q", r.PostID)
 	}
-	if r.RowCount != 1 || len(r.Rows) != 1 {
-		t.Fatalf("RowCount %d, %d rows; want 1, 1", r.RowCount, len(r.Rows))
+	if len(r.Rows) != 1 {
+		t.Fatalf("%d rows, want 1", len(r.Rows))
 	}
 	row := r.Rows[sag20Row(t, r)]
 	if row.FrameID != "surly-krampus" || row.Size != "XL" || row.ForkID != "fox34_120-534x44" || row.SagPct != 20 {
@@ -993,19 +990,19 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			name:        "reached",
 			query:       "build.seatpost=setback_15&limit.rows_per_frame=0&" + compareReachableBRP + "&" + compareReachableHnd,
 			wantStatus:  "reached",
-			wantRowKeys: []string{"assumed_inputs", "brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
+			wantRowKeys: []string{"assumed_inputs", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
 		},
 		{
 			name:        "hands_out_of_range",
 			query:       "build.seatpost=setback_15&limit.rows_per_frame=0&" + compareReachableBRP + "&target.grip.x_mm=700.0&target.grip.y_mm=743.0",
 			wantStatus:  "hands_out_of_range",
-			wantRowKeys: []string{"assumed_inputs", "brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
+			wantRowKeys: []string{"assumed_inputs", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
 		},
 		{
 			name:        "rear_limit",
 			query:       "build.seatpost=redshift_shockstop_pro&limit.rows_per_frame=0&target.brp.x_mm=-320.0&target.brp.y_mm=714.0&" + compareReachableHnd,
 			wantStatus:  "rear_limit",
-			wantRowKeys: []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "evaluated", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "sag_pct", "size", "status", "stem_id"},
+			wantRowKeys: []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_r", "grip_target", "placement", "rear_limited_by", "sag_pct", "size", "status", "stem_id"},
 		},
 	}
 
@@ -1016,7 +1013,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 				t.Fatalf("exit %d, stderr %q", code, stderr)
 			}
 			root := assertNullFreeSnakeCaseJSON(t, stdout)
-			wantTop := []string{"evaluated", "post_id", "row_count", "rows"}
+			wantTop := []string{"post_id", "rows"}
 			if got := sortedKeys(root); !slices.Equal(got, wantTop) {
 				t.Errorf("compare top-level keys = %v, want %v", got, wantTop)
 			}

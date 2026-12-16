@@ -237,20 +237,8 @@ func TestCompareDefaultPage(t *testing.T) {
 		t.Errorf("a#preset-defaults href = %q, want %q", href, query.CompareEntryURL())
 	}
 
-	parsed, err := query.StartCompare().Resolve()
-	if err != nil {
-		t.Fatal(err)
-	}
-	parsed.Request.Frames = trimmedFrames(t, comparePageFrames...)()
-	ranking, err := compare.Rank(parsed.Request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	configsText := doc.Find(`[data-summary="configs"]`).Text()
-	for _, want := range []string{"6", strconv.Itoa(ranking.Evaluated) + " builds evaluated"} {
-		if !strings.Contains(configsText, want) {
-			t.Errorf("configs summary %q missing %q", configsText, want)
-		}
+	if configsText := strings.TrimSpace(doc.Find(`[data-summary="configs"]`).Text()); configsText != "Showing 6 configurations" {
+		t.Errorf("configs summary = %q, want %q", configsText, "Showing 6 configurations")
 	}
 	if targetsText := doc.Find(`[data-summary="targets"]`).Text(); !strings.Contains(targetsText, "BRP (-216.3, 722.4) mm") || !strings.Contains(targetsText, "HandGrip (453.8, 743.0) mm") {
 		t.Errorf("targets summary = %q", targetsText)

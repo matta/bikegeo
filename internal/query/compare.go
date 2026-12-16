@@ -42,10 +42,8 @@ type ResolvedCompare struct {
 
 // CompareResult is a catalog-resolved comparison readout for CLI JSON output.
 type CompareResult struct {
-	PostID    string       `json:"post_id"`
-	RowCount  int          `json:"row_count"`
-	Evaluated int          `json:"evaluated"`
-	Rows      []CompareRow `json:"rows"`
+	PostID string       `json:"post_id"`
+	Rows   []CompareRow `json:"rows"`
 }
 
 // CompareEntryURL is the /compare URL web entry links open: the starting
@@ -205,9 +203,7 @@ func (c ResolvedCompare) ResolveResult(ranking compare.Ranking) (CompareResult, 
 		rows[i] = CompareRow{Row: row, AssumedInputs: c.RowAssumptions(row)}
 	}
 	return CompareResult{
-		PostID:    c.Post.ID,
-		Rows:      rows,
-		RowCount:  ranking.RowCount,
-		Evaluated: ranking.Evaluated,
+		PostID: c.Post.ID,
+		Rows:   rows,
 	}, nil
 }

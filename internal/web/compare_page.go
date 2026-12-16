@@ -125,8 +125,6 @@ type compareRowView struct {
 
 type compareSummaryView struct {
 	ShownCount       int
-	RowCount         int
-	Evaluated        int
 	HandlebarSummary string
 	BrpTargetText    string
 	GripTargetText   string
@@ -407,8 +405,6 @@ func buildCompareView(parsed query.ResolvedCompare, ranking compare.Ranking) (co
 		Form:        compareForm(document.Flatten(parsed.Query), nil),
 		Summary: compareSummaryView{
 			ShownCount:       len(rows),
-			RowCount:         ranking.RowCount,
-			Evaluated:        ranking.Evaluated,
 			HandlebarSummary: parsed.Bar.Name,
 			BrpTargetText:    fmt.Sprintf("(%s, %s) mm", formatFormFloat(parsed.BrpTarget.X()), formatFormFloat(parsed.BrpTarget.Y())),
 			GripTargetText:   fmt.Sprintf("(%.1f, %.1f) mm", cleanZero(parsed.GripTarget.X(), 0.05), cleanZero(parsed.GripTarget.Y(), 0.05)),

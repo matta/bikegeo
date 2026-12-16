@@ -442,8 +442,8 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c, result, row := rankRow(t, tc.query, tc.row)
 			// One trimmed row, from every stem and spacer combination.
-			if result.RowCount != 1 || len(result.Rows) != 1 || row.Evaluated == 0 {
-				t.Fatalf("RowCount %d, %d rows, row Evaluated %d; want 1, 1, more than 0", result.RowCount, len(result.Rows), row.Evaluated)
+			if len(result.Rows) != 1 {
+				t.Fatalf("%d rows, want 1", len(result.Rows))
 			}
 			if result.PostID != tc.postID {
 				t.Errorf("PostID %q, want %q", result.PostID, tc.postID)
@@ -534,14 +534,6 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 // rank the full catalog; every other compare test ranks trimmed frames.
 func TestParseCompareDefaultAllFrames(t *testing.T) {
 	result := mustRankAndResolve(t, querytest.MustResolveCompare(t, query.StartCompare()))
-	// One row per size and concrete fork a frame accepts, and the best per frame.
-	wantRows := 0
-	for _, f := range catalog.Frames() {
-		wantRows += len(f.Sizes) * len(f.ForkOptions())
-	}
-	if result.RowCount != wantRows || result.Evaluated < wantRows {
-		t.Fatalf("RowCount %d, Evaluated %d; want %d rows from at least as many builds", result.RowCount, result.Evaluated, wantRows)
-	}
 	if result.PostID != "redshift_shockstop_pro" {
 		t.Errorf("PostID %q, want redshift_shockstop_pro", result.PostID)
 	}
@@ -701,8 +693,8 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	c := querytest.MustResolveCompare(t, openFork)
 	c.Request.Frames = trimFrames(t, "surly-krampus", "", "pike_120")
 	result := mustRankAndResolve(t, c)
-	if result.RowCount != 4 || len(result.Rows) != 4 {
-		t.Errorf("krampus pike_120 RowCount %d, %d rows; want 4, 4 (4 sizes at the entry sag)", result.RowCount, len(result.Rows))
+	if len(result.Rows) != 4 {
+		t.Errorf("krampus pike_120 has %d rows, want 4 (4 sizes at the entry sag)", len(result.Rows))
 	}
 	for _, row := range result.Rows {
 		if row.ForkID != "pike_120" {

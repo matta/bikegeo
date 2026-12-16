@@ -564,12 +564,11 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				return
 			}
 			cr := CompareRow{
-				FrameID:   tc.bike.Frame,
-				Size:      tc.bike.Size,
-				ForkID:    bb.ForkID,
-				SagPct:    math.Copysign(0, -1), // verify -0.0 normalization
-				Evaluated: 12,
-				Build:     bb.Build}
+				FrameID: tc.bike.Frame,
+				Size:    tc.bike.Size,
+				ForkID:  bb.ForkID,
+				SagPct:  math.Copysign(0, -1), // verify -0.0 normalization
+				Build:   bb.Build}
 			cmpRaw, err := json.Marshal(cr)
 			if err != nil {
 				t.Fatalf("json.Marshal(CompareRow): %v", err)
@@ -578,7 +577,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				t.Errorf("CompareRow did not normalize -0.0 sag_pct: %s", cmpRaw)
 			}
 			cmpObj := checkOutcomeFields(t, "CompareRow", cmpRaw, tc.wantStatus, true, tc.wantRearFields)
-			for _, k := range []string{"frame_id", "size", "sag_pct", "evaluated"} {
+			for _, k := range []string{"frame_id", "size", "sag_pct"} {
 				if _, ok := cmpObj[k]; !ok {
 					t.Errorf("CompareRow missing key %q", k)
 				}
