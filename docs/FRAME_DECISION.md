@@ -295,7 +295,7 @@ In the analysis, consider decision-making approaches applicable to multi-variabl
 
 ### Evidence
 
-Computed by [`cmd/narrowing`](../cmd/narrowing/main.go), which runs `bikegeo coverage` via `internal/query` and `internal/compare` and summarizes the funnel, Pareto frontier, multi-fork versatility, handling archetypes, and anchor overlaps (no committed Go test, since the 49-scenario uncertainty sweep across all 1,008 builds takes about 33 s):
+Computed by [`cmd/narrowing`](../cmd/narrowing/main.go), which runs `bikegeo coverage` via `internal/query` and `internal/compare` and summarizes the funnel, Pareto frontier, multi-fork versatility, handling archetypes, and anchor overlaps (no committed Go test, since the 49-scenario uncertainty sweep across all 1,008 builds takes about 11 s):
 
 - **Re-run:** `go run ./cmd/narrowing` (default `-scenarios=uncertainty`; pass `-scenarios=nominal` for a ~2 s pass when iterating on catalog changes, or `-post=<id>` to try another seatpost).
 - **Underlying `bikegeo coverage` queries:**

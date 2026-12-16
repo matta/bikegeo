@@ -834,8 +834,8 @@ func (l SpacerLadder) Count() int {
 
 // At returns the index-th spacer stack in millimeters for 0 <= index < l.Count().
 //
-// At is performance sensitive: it runs in fit coverage's innermost loop, which
-// takes about twice as long when the compiler can't inline it.
+// At is performance sensitive: it runs in fit coverage's innermost loop, so keep
+// it small enough for the compiler to inline.
 func (l SpacerLadder) At(index int) float64 {
 	l.requireValid()
 	if index < 0 || index > l.last {

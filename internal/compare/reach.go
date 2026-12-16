@@ -17,8 +17,10 @@
 package compare
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
@@ -72,6 +74,15 @@ func (s CockpitSetup) validate() error {
 // semi-axis, so a fit oval is a unit circle.
 type normalPoint struct{ minor, major float64 }
 
+// stemLine is the line one stem's hand grip follows as spacers are added.
+type stemLine struct {
+	base normalPoint // the hand grip at zero spacers, from BB
+	// acrossTravel is base's signed distance from BB perpendicular to the
+	// spacers' direction. Spacers move every stem's grip in the same direction,
+	// so the lines are parallel and adding spacers never changes it.
+	acrossTravel float64
+}
+
 // FramesetReach is one frameset with its cockpit hardware, prepared to decide
 // quickly and exactly which fits it can place. Build it with NewFramesetReach.
 type FramesetReach struct {
@@ -84,11 +95,12 @@ type FramesetReach struct {
 	travelA, travelB         [2]float64
 	sheetCorners             [4]pose.Point
 	oval                     fit.GripOval
-	stemBases                []normalPoint // each stem's hand grip at zero spacers, from BB
-	stemBaseGrips            []pose.Point
+	stemBaseGrips            []pose.Point // each stem's hand grip at zero spacers
+	stemLines                []stemLine   // ordered by acrossTravel
 	spacerHeading            pose.Heading
 	spacerPerMm              normalPoint // normalized hand grip travel per mm of spacers
 	spacerPerMmSquared       float64
+	acrossTravelPerUnit      normalPoint // unit vector perpendicular to spacerPerMm
 	spacers                  fit.SpacerLadder
 	envelopeMin, envelopeMax normalPoint // every passing HandGrip lies inside this box
 }
@@ -167,6 +179,8 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 	}
 	r.spacerPerMm = r.normalize(pose.Along(spacerHeading, 1))
 	r.spacerPerMmSquared = r.spacerPerMm.minor*r.spacerPerMm.minor + r.spacerPerMm.major*r.spacerPerMm.major
+	spacerLength := math.Sqrt(r.spacerPerMmSquared)
+	r.acrossTravelPerUnit = normalPoint{minor: -r.spacerPerMm.major / spacerLength, major: r.spacerPerMm.minor / spacerLength}
 	top := spacers.At(spacers.Count() - 1)
 	limit := fit.MaxNormalizedRadius + fit.OvalRadiusTolerance
 	r.envelopeMin = normalPoint{math.Inf(1), math.Inf(1)}
@@ -174,11 +188,18 @@ func newFramesetReach(sheet assembly.Planar2DoF, bases []pose.Point, spacerHeadi
 	for _, base := range bases {
 		low := r.normalize(base.Sub(bb))
 		high := normalPoint{low.minor + top*r.spacerPerMm.minor, low.major + top*r.spacerPerMm.major}
-		r.stemBases = append(r.stemBases, low)
+		r.stemLines = append(r.stemLines, stemLine{base: low, acrossTravel: r.acrossTravel(low)})
 		r.envelopeMin = normalPoint{min(r.envelopeMin.minor, low.minor-limit, high.minor-limit), min(r.envelopeMin.major, low.major-limit, high.major-limit)}
 		r.envelopeMax = normalPoint{max(r.envelopeMax.minor, low.minor+limit, high.minor+limit), max(r.envelopeMax.major, low.major+limit, high.major+limit)}
 	}
+	slices.SortFunc(r.stemLines, func(a, b stemLine) int { return cmp.Compare(a.acrossTravel, b.acrossTravel) })
 	return r, nil
+}
+
+// acrossTravel returns p's signed distance from BB perpendicular to the
+// direction spacers move the hand grip.
+func (r FramesetReach) acrossTravel(p normalPoint) float64 {
+	return p.minor*r.acrossTravelPerUnit.minor + p.major*r.acrossTravelPerUnit.major
 }
 
 func (r FramesetReach) normalize(displacement pose.Vector) normalPoint {
@@ -187,7 +208,7 @@ func (r FramesetReach) normalize(displacement pose.Vector) normalPoint {
 }
 
 func (r FramesetReach) requireValid() {
-	if len(r.stemBases) == 0 {
+	if len(r.stemLines) == 0 {
 		panic("compare: uninitialized FramesetReach")
 	}
 }
@@ -219,44 +240,64 @@ func (r FramesetReach) Passes(brp, handGrip pose.Point) bool {
 
 // handReachable is HandReachable for a target in normalized oval coordinates.
 func (r FramesetReach) handReachable(target normalPoint) bool {
-	return r.reachingStem(target, 0) >= 0
+	return r.reachingLine(target, 0) >= 0
 }
 
-// reachingStem returns the index of a stem that places the hand grip inside
-// the fit oval centered on target, or -1 when none does. It tries the stems in
-// order starting from first and wrapping around, because neighboring targets
-// are usually reached by the same stem; the starting stem never changes
-// whether one is found.
+// lineSearchSlack widens the range of stem lines reachingLine tries, so rounding
+// in acrossTravel never skips a line that lineReaches would accept.
+const lineSearchSlack = 1e-6
+
+// reachingLine returns the index in stemLines of a stem that places the hand
+// grip inside the fit oval centered on target, or -1 when none does. It tries
+// the line at index first before the others, because neighboring targets are
+// usually reached by the same stem; first never changes whether one is found.
 //
-// Along each stem's line of spacer stacks the normalized distance to the
-// target is a convex quadratic in the stack, so the nearest stack is one of
-// the two around the continuous minimum.
-func (r FramesetReach) reachingStem(target normalPoint, first int) int {
+// The oval is a unit circle in these coordinates, so a stem whose line passes
+// farther than its radius from target can't reach it on any spacer stack. Only
+// the lines within that distance are tried.
+//
+// It and lineReaches take a pointer, unlike the other methods, because they run
+// for every fit coverage samples and copying the struct doubled coverage's time.
+func (r *FramesetReach) reachingLine(target normalPoint, first int) int {
 	// Written as "not inside" so a NaN target fails.
 	if !(target.minor >= r.envelopeMin.minor && target.minor <= r.envelopeMax.minor &&
 		target.major >= r.envelopeMin.major && target.major <= r.envelopeMax.major) {
 		return -1
 	}
-	limit := fit.MaxNormalizedRadius + fit.OvalRadiusTolerance
-	limitSquared := limit * limit
-	count := len(r.stemBases)
-	for tried := range count {
-		i := first + tried
-		if i >= count {
-			i -= count
-		}
-		base := r.stemBases[i]
-		dMinor, dMajor := base.minor-target.minor, base.major-target.major
-		best := -(dMinor*r.spacerPerMm.minor + dMajor*r.spacerPerMm.major) / r.spacerPerMmSquared
-		below, above := r.spacers.Around(best)
-		for _, k := range [2]int{below, above} {
-			stack := r.spacers.At(k)
-			minor := dMinor + stack*r.spacerPerMm.minor
-			major := dMajor + stack*r.spacerPerMm.major
-			if minor*minor+major*major <= limitSquared {
-				return i
-			}
+	if r.lineReaches(first, target) {
+		return first
+	}
+	const reach = fit.MaxNormalizedRadius + fit.OvalRadiusTolerance + lineSearchSlack
+	across := r.acrossTravel(target)
+	low, _ := slices.BinarySearchFunc(r.stemLines, across-reach, func(line stemLine, lowest float64) int {
+		return cmp.Compare(line.acrossTravel, lowest)
+	})
+	for i := low; i < len(r.stemLines) && r.stemLines[i].acrossTravel <= across+reach; i++ {
+		if r.lineReaches(i, target) {
+			return i
 		}
 	}
 	return -1
+}
+
+// lineReaches reports whether the stem at index in stemLines places the hand
+// grip inside the fit oval centered on target on some spacer stack.
+//
+// Along the line the normalized distance to target is a convex quadratic in the
+// stack, so the nearest stack is one of the two around the continuous minimum.
+func (r *FramesetReach) lineReaches(index int, target normalPoint) bool {
+	const limit = fit.MaxNormalizedRadius + fit.OvalRadiusTolerance
+	base := r.stemLines[index].base
+	dMinor, dMajor := base.minor-target.minor, base.major-target.major
+	best := -(dMinor*r.spacerPerMm.minor + dMajor*r.spacerPerMm.major) / r.spacerPerMmSquared
+	below, above := r.spacers.Around(best)
+	for _, k := range [2]int{below, above} {
+		stack := r.spacers.At(k)
+		minor := dMinor + stack*r.spacerPerMm.minor
+		major := dMajor + stack*r.spacerPerMm.major
+		if minor*minor+major*major <= limit*limit {
+			return true
+		}
+	}
+	return false
 }

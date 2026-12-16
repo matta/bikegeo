@@ -161,7 +161,7 @@ func (r FramesetReach) walk(n FitNeighborhood, center polarCenter, passes fitPas
 		cellPassed: make([]int, 0, n.SaddleCount()),
 		handPassed: make([]int, len(handOffsets)),
 	}
-	lastStem := 0
+	lastLine := 0
 	for _, angle := range n.saddleAngles {
 		for _, distance := range n.saddleDistances {
 			saddleIndex := len(w.brps)
@@ -171,8 +171,8 @@ func (r FramesetReach) walk(n FitNeighborhood, center polarCenter, passes fitPas
 			if reachable {
 				base := r.normalize(brp.Sub(r.bb))
 				for j, hand := range handOffsets {
-					if stem := r.reachingStem(normalPoint{base.minor + hand.minor, base.major + hand.major}, lastStem); stem >= 0 {
-						lastStem = stem
+					if line := r.reachingLine(normalPoint{base.minor + hand.minor, base.major + hand.major}, lastLine); line >= 0 {
+						lastLine = line
 						passing++
 						w.handPassed[j]++
 						if passes != nil {
