@@ -25,9 +25,30 @@ func Flatten(v any) url.Values {
 		panic(fmt.Sprintf("document: Flatten needs a struct, got %T", v))
 	}
 	checkType(rv.Type())
+	checkDottedType(rv.Type())
 	out := url.Values{}
 	flatten("", rv, out)
 	return out
+}
+
+// checkDottedType panics on types that have no flat dotted form (slices of
+// structs).
+func checkDottedType(t reflect.Type) {
+	switch kindOf(t) {
+	case optionalKind:
+		checkDottedType(reflect.Zero(t).Interface().(optional).valueType())
+	case structKind:
+		for _, index := range structFields(t) {
+			checkDottedType(t.Field(index).Type)
+		}
+	case mapKind:
+		checkDottedType(t.Elem())
+	case sliceKind:
+		if !kindOf(t.Elem()).scalar() {
+			panic(fmt.Sprintf("document: slice type %v is not supported; only slices of scalars have a dotted form", t))
+		}
+	case textKind, boolKind, intKind, uintKind, floatKind, unsupportedKind:
+	}
 }
 
 func flatten(path string, v reflect.Value, out url.Values) {

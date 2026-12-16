@@ -32,7 +32,7 @@ const KeyPlaceholder = "<key>"
 // Field describes one field of a document struct.
 type Field struct {
 	// Path is the field's dotted path, with a map's key shown as
-	// KeyPlaceholder.
+	// KeyPlaceholder and elements of a struct list shown with "[]".
 	Path string
 	// Owner and Name locate the field's doc comment: the Go name of the
 	// struct that declares the field, and the field's name in a document.
@@ -47,7 +47,7 @@ type Field struct {
 	// Optional means the field may be unset, either itself or because it
 	// is an Optional section.
 	Optional bool
-	// Repeated means the field is a list, written as a repeated dotted key.
+	// Repeated means the field is a list.
 	Repeated bool
 	// Keyed means the field is a map, and Path ends in KeyPlaceholder.
 	Keyed bool
@@ -96,13 +96,27 @@ func describeStruct(path string, t reflect.Type, out *[]Field) {
 			field.Optional = true
 			field.Keyed = true
 			field.Path += "." + KeyPlaceholder
-			describeScalar(&field, ft.Elem())
-			*out = append(*out, field)
+			if kindOf(ft.Elem()) == structKind {
+				field.Kind = KindSection
+				field.Struct = ft.Elem().Name()
+				*out = append(*out, field)
+				describeStruct(field.Path, ft.Elem(), out)
+			} else {
+				describeScalar(&field, ft.Elem())
+				*out = append(*out, field)
+			}
 		case sliceKind:
 			field.Optional = true
 			field.Repeated = true
-			describeScalar(&field, ft.Elem())
-			*out = append(*out, field)
+			if kindOf(ft.Elem()) == structKind {
+				field.Kind = KindSection
+				field.Struct = ft.Elem().Name()
+				*out = append(*out, field)
+				describeStruct(field.Path+"[]", ft.Elem(), out)
+			} else {
+				describeScalar(&field, ft.Elem())
+				*out = append(*out, field)
+			}
 		case textKind, boolKind, intKind, uintKind, floatKind:
 			describeScalar(&field, ft)
 			field.Required = !field.Optional

@@ -382,16 +382,209 @@ func TestDecodeRejectsMissingRequiredFields(t *testing.T) {
 	assertOnlyPaths(t, err, "name", "origin.x_mm", "origin.y_mm")
 }
 
-func TestDecodeRejectsKeysContainingADot(t *testing.T) {
-	doc := strings.Replace(sampleTOML, "fox34-120 = 20", `"fox34.120" = 20`, 1)
+func TestMapKeysMayContainDot(t *testing.T) {
+	doc := strings.Replace(sampleTOML, "fox34-120 = 20", `"lithic_carbon_mountain-498x51.5" = 20`, 1)
 	tree, err := document.Read(strings.NewReader(doc))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out sample
-	err = document.Decode(tree, &out)
-	assertRejects(t, err, "settings.ratio.fox34.120", "20", `map key contains "."`)
-	assertOnlyPaths(t, err, "settings.ratio.fox34.120")
+	if err := document.Decode(tree, &out); err != nil {
+		t.Fatalf("Decode rejected dotted map key: %v", err)
+	}
+	if got := out.Settings.Ratio["lithic_carbon_mountain-498x51.5"]; got != 20 {
+		t.Errorf("settings.ratio[dotted] = %v, want 20", got)
+	}
+	var written strings.Builder
+	if err := document.Write(&written, out); err != nil {
+		t.Fatal(err)
+	}
+	roundTree, err := document.Read(strings.NewReader(written.String()))
+	if err != nil {
+		t.Fatalf("Read written TOML: %v\n%s", err, written.String())
+	}
+	var round sample
+	if err := document.Decode(roundTree, &round); err != nil {
+		t.Fatalf("Decode written TOML: %v\n%s", err, written.String())
+	}
+	if !reflect.DeepEqual(round, out) {
+		t.Errorf("round trip = %+v, want %+v", round, out)
+	}
+}
+
+func TestStructSlicesAndMaps(t *testing.T) {
+	type optBox struct {
+		Note document.Optional[string] `json:"note"`
+	}
+	type forkDef struct {
+		Model string                   `json:"model"`
+		Sub   point                    `json:"sub"`
+		Extra document.Optional[point] `json:"extra"`
+	}
+	type compoundDoc struct {
+		Forks   []forkDef         `json:"forks"`
+		Boxes   map[string]optBox `json:"boxes"`
+		Named   map[string]point  `json:"named"`
+		OptList []optBox          `json:"opt_list"`
+	}
+
+	want := compoundDoc{
+		Forks: []forkDef{
+			{Model: "custom_1", Sub: point{XMm: 10, YMm: 20}, Extra: document.Some(point{XMm: 1, YMm: 2})},
+			{Model: "custom_2", Sub: point{XMm: -5, YMm: 0}},
+		},
+		Boxes: map[string]optBox{
+			"plain":     {Note: document.Some("kept")},
+			"a.b":       {},
+			"odd key.1": {Note: document.Some("quoted")},
+		},
+		Named: map[string]point{
+			"fork-498x51.5": {XMm: 498, YMm: 51.5},
+		},
+		OptList: []optBox{{}, {Note: document.Some("second")}},
+	}
+
+	var buf strings.Builder
+	if err := document.Write(&buf, want); err != nil {
+		t.Fatal(err)
+	}
+	tree, err := document.Read(strings.NewReader(buf.String()))
+	if err != nil {
+		t.Fatalf("Read TOML: %v\n%s", err, buf.String())
+	}
+	var got compoundDoc
+	if err := document.Decode(tree, &got); err != nil {
+		t.Fatalf("Decode TOML: %v\n%s", err, buf.String())
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("TOML round trip:\ngot  %+v\nwant %+v\nTOML:\n%s", got, want, buf.String())
+	}
+
+	// Empty slice and empty map decode the same as absent (nil).
+	emptyTree, err := document.Read(strings.NewReader("forks = []\n[named]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var emptyGot compoundDoc
+	if err := document.Decode(emptyTree, &emptyGot); err != nil {
+		t.Fatalf("empty collections: %v", err)
+	}
+	if emptyGot.Forks != nil || emptyGot.Named != nil {
+		t.Errorf("empty collections decoded as non-nil: %+v", emptyGot)
+	}
+
+	// Rejection paths inside lists and maps of structs name the index or key.
+	for _, tc := range []struct {
+		name string
+		tree map[string]any
+		path string
+		want string
+	}{
+		{
+			name: "missing required field in struct slice",
+			tree: map[string]any{"forks": []any{map[string]any{"model": "a", "sub": map[string]any{"x_mm": 1.0}}}},
+			path: "forks[0].sub.y_mm",
+			want: "required",
+		},
+		{
+			name: "unknown key in second slice element",
+			tree: map[string]any{"forks": []any{
+				map[string]any{"model": "a", "sub": map[string]any{"x_mm": 1.0, "y_mm": 2.0}},
+				map[string]any{"model": "b", "sub": map[string]any{"x_mm": 1.0, "y_mm": 2.0}, "bogus": 3},
+			}},
+			path: "forks[1].bogus",
+			want: "unknown key",
+		},
+		{
+			name: "non-section element in struct slice",
+			tree: map[string]any{"forks": []any{int64(7)}},
+			path: "forks[0]",
+			want: "want a section",
+		},
+		{
+			name: "non-list for struct slice",
+			tree: map[string]any{"forks": map[string]any{"model": "a"}},
+			path: "forks",
+			want: "want a list of sections",
+		},
+		{
+			name: "missing field in dotted map-of-structs key",
+			tree: map[string]any{"named": map[string]any{"fork.1": map[string]any{"x_mm": 1.0}}},
+			path: "named.fork.1.y_mm",
+			want: "required",
+		},
+		{
+			name: "non-section value in map of structs",
+			tree: map[string]any{"named": map[string]any{"fork.1": int64(5)}},
+			path: "named.fork.1",
+			want: "want a section",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out compoundDoc
+			err := document.Decode(tc.tree, &out)
+			fieldErrs, ok := errors.AsType[document.Errors](err)
+			if !ok {
+				t.Fatalf("error %v is not document.Errors", err)
+			}
+			assertOnlyPaths(t, err, tc.path)
+			if !strings.Contains(fieldErrs[0].Err.Error(), tc.want) {
+				t.Errorf("%s error %q does not contain %q", tc.path, fieldErrs[0].Err, tc.want)
+			}
+		})
+	}
+}
+
+func TestWholeNumberBounds(t *testing.T) {
+	type intDoc struct {
+		Signed   int64  `json:"signed"`
+		Unsigned uint64 `json:"unsigned"`
+	}
+	const maxSafe = int64(1<<53 - 1)
+
+	for _, tc := range []struct {
+		name string
+		s    int64
+		u    int64
+	}{
+		{"upper bound", maxSafe, maxSafe},
+		{"lower bound", -maxSafe, 0},
+	} {
+		t.Run("accept "+tc.name, func(t *testing.T) {
+			var out intDoc
+			if err := document.Decode(map[string]any{"signed": tc.s, "unsigned": tc.u}, &out); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if out.Signed != tc.s || out.Unsigned != uint64(tc.u) {
+				t.Errorf("got %+v, want (%d, %d)", out, tc.s, tc.u)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		tree map[string]any
+		path string
+		want string
+	}{
+		{"signed above 2^53-1", map[string]any{"signed": maxSafe + 1, "unsigned": int64(0)}, "signed", "want an integer within"},
+		{"signed below -(2^53-1)", map[string]any{"signed": -(maxSafe + 1), "unsigned": int64(0)}, "signed", "want an integer within"},
+		{"unsigned above 2^53-1", map[string]any{"signed": int64(0), "unsigned": maxSafe + 1}, "unsigned", "want a non-negative integer within"},
+		{"fraction for integer", map[string]any{"signed": float64(1.0), "unsigned": int64(0)}, "signed", "want an integer"},
+	} {
+		t.Run("reject "+tc.name, func(t *testing.T) {
+			var out intDoc
+			err := document.Decode(tc.tree, &out)
+			fieldErrs, ok := errors.AsType[document.Errors](err)
+			if !ok {
+				t.Fatalf("error %v is not document.Errors", err)
+			}
+			assertOnlyPaths(t, err, tc.path)
+			if !strings.Contains(fieldErrs[0].Err.Error(), tc.want) {
+				t.Errorf("%s error %q does not contain %q", tc.path, fieldErrs[0].Err, tc.want)
+			}
+		})
+	}
 }
 
 func TestDecodeRejectsFileTypeMismatches(t *testing.T) {
@@ -449,8 +642,23 @@ func TestUnsupportedTypesPanic(t *testing.T) {
 		XMm float64 `json:"x_mm"`
 	}
 	for name, v := range map[string]any{
-		"slice of structs": &struct {
-			Items []item `json:"items"`
+		"slice of slices": &struct {
+			Matrix [][]int `json:"matrix"`
+		}{},
+		"slice of maps": &struct {
+			Rows []map[string]int `json:"rows"`
+		}{},
+		"map of slices": &struct {
+			Groups map[string][]int `json:"groups"`
+		}{},
+		"map of maps": &struct {
+			Nested map[string]map[string]int `json:"nested"`
+		}{},
+		"optional slice": &struct {
+			Tags document.Optional[[]string] `json:"tags"`
+		}{},
+		"optional map": &struct {
+			Ratio document.Optional[map[string]float64] `json:"ratio"`
 		}{},
 		"field without a json tag": &struct{ Name string }{},
 		"pointer field": &struct {
@@ -477,4 +685,14 @@ func TestUnsupportedTypesPanic(t *testing.T) {
 			document.Flatten(v)
 		})
 	}
+	t.Run("slice of structs/Flatten", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Error("Flatten did not panic on slice of structs")
+			}
+		}()
+		document.Flatten(&struct {
+			Items []item `json:"items"`
+		}{})
+	})
 }
