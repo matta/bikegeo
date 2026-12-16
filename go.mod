@@ -16,3 +16,6 @@ require (
 )
 
 tool golang.org/x/tools/cmd/deadcode
+
+// Rust build output, which every ./... pattern would otherwise search.
+ignore ./v2/target
