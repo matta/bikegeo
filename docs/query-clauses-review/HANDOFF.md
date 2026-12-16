@@ -144,7 +144,7 @@ One pass over `docs/QUERY_CLAUSES_DESIGN.md` folded in the synthesis's section A
 - **Ties are unspecified for good, and shuffled on purpose (Matt, done in the design).** Making an unspecified result repeatable specifies it, because people come to rely on it. Each run orders tied rows by a random seed, which tests can set and print and queries can't.
 - **Every finding in `pass-12-fresh-review.md` held up,** none changed the model, and the fixes are in the design. Two go beyond the review: `bike` never gains order or limit keys, and a stated saddle that is off target has both BRP misses, with saddle room only at the target height.
 - **Missing values sort last in either direction (Matt, done in the design).** Two missing values tie on that key.
-- **Coverage's ties are unspecified, and slice 8 shuffles them (Matt, done in the design).** Coverage never goes through the query engine: it shares only the list of framesets and, from slice 8, the filter syntax. The shuffle runs outside its expensive work, about 0.05 ms against 1 s or more, and can be removed later without changing the specification. Coverage gains no order keys.
+- **Coverage's ties are unspecified, and slice 8 shuffles them (Matt, done in the design).** Coverage never goes through the query engine: it shares only the list of framesets and, from slice 8, the filter syntax. The shuffle runs outside its expensive work, about 0.05 ms against 0.25 s or more, and can be removed later without changing the specification. Coverage gains no order keys.
 - **Markdown only for now (Matt, 2026-12-15):** no code, including slice 0, until Matt says to start.
 
 ## Unresolved, in the order to take them
