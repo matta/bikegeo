@@ -169,6 +169,32 @@ func TestPureCoreImports(t *testing.T) {
 	}
 }
 
+// TestCoreLeavesQueriesToCallers fails when a core package that calculates
+// bike geometry or fit imports a general package. The core computes figures;
+// filtering, ordering, grouping, and limiting rows belong to its callers.
+func TestCoreLeavesQueriesToCallers(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	imports := productionImports(t, root)
+	for _, pkg := range corePackages {
+		if slices.Contains(generalPackages, pkg) {
+			continue // TestGeneralPackagesImportOnlyEachOther checks these
+		}
+		deps, ok := imports[pkg]
+		if !ok {
+			t.Errorf("core package %s has no production Go files", pkg)
+			continue
+		}
+		for _, general := range generalPackages {
+			if deps[general] {
+				t.Errorf("core package %s imports %s; leave filtering, ordering, grouping, and limiting rows to its callers", pkg, general)
+			}
+		}
+	}
+}
+
 // productionImports returns, for each module directory with non-test Go
 // files, the packages those files import, keyed by path relative to the
 // module root. Module packages are given relative to the root as well;
