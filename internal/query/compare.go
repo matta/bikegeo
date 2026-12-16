@@ -169,7 +169,7 @@ func (c ResolvedCompare) BikeForRow(row PlacedSetup) (Bike, error) {
 	}
 	sags := map[string]float64{}
 	if opt.Fork.Travel.IsSuspension() {
-		sags[setup.ForkID] = c.Request.ForkSagPct[setup.ForkID]
+		sags[setup.ForkID] = setup.SagPercent
 	}
 	q := Bike{
 		Frame: setup.FrameID,
