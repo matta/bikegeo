@@ -39,14 +39,20 @@ type sizeImpliedA2c struct {
 	AxleHeightBudgetMm float64
 }
 
+// impliedBasis holds the basis A2C each size of one frame implies at one lower
+// cup and rake, and the minimax A2C across them, exact and rounded to 0.5 mm.
+type impliedBasis struct {
+	Sizes        []sizeImpliedA2c
+	ImpliedMinMm float64
+	ImpliedMaxMm float64
+	MinimaxA2cMm float64
+	RoundedA2cMm float64
+}
+
 // basisSearchResult summarizes a basis search for one frame, lower cup, and
 // candidate rake across all frame sizes.
 type basisSearchResult struct {
-	Sizes           []sizeImpliedA2c
-	ImpliedMinMm    float64
-	ImpliedMaxMm    float64
-	MinimaxA2cMm    float64
-	RoundedA2cMm    float64
+	impliedBasis
 	A2cRange        basisRange
 	RakeRange       basisRange
 	RakeComparisons []basisEval
@@ -95,21 +101,20 @@ func evalBasis(f catalog.Frame, cup parts.LowerCupSetup, a2c, rake float64) (bas
 	}, nil
 }
 
-// searchBasis finds each size's implied basis A2C at (cup, rake), the minimax
-// and 0.5 mm-rounded A2C, the passing A2C and rake intervals, and direct
-// comparisons across compareRakes at the rounded A2C.
-func searchBasis(f catalog.Frame, cup parts.LowerCupSetup, rake float64, compareRakes []float64) (basisSearchResult, error) {
+// findImpliedBasis finds each size's implied basis A2C at (cup, rake), and the
+// minimax across them.
+func findImpliedBasis(f catalog.Frame, cup parts.LowerCupSetup, rake float64) (impliedBasis, error) {
 	if len(f.Sizes) == 0 {
-		return basisSearchResult{}, fmt.Errorf("frame %q has no sizes", f.ID)
+		return impliedBasis{}, fmt.Errorf("frame %q has no sizes", f.ID)
 	}
 	const probeA2c = 480.0
 	baseFork, err := parts.NewBasisFork(probeA2c, rake)
 	if err != nil {
-		return basisSearchResult{}, err
+		return impliedBasis{}, err
 	}
 	upFork, err := parts.NewBasisFork(probeA2c+1, rake)
 	if err != nil {
-		return basisSearchResult{}, err
+		return impliedBasis{}, err
 	}
 	base := f
 	base.BasisLowerCup = cup
@@ -122,11 +127,11 @@ func searchBasis(f catalog.Frame, cup parts.LowerCupSetup, rake float64, compare
 	for i, s := range base.Sizes {
 		at, err := measureChartConsistency(base, s)
 		if err != nil {
-			return basisSearchResult{}, err
+			return impliedBasis{}, err
 		}
 		above, err := measureChartConsistency(up, s)
 		if err != nil {
-			return basisSearchResult{}, err
+			return impliedBasis{}, err
 		}
 		m0, m1 := at.Checks[0].MismatchMm, above.Checks[0].MismatchMm
 		// Axle-height mismatch is linear in A2C, so two placements 1 mm apart solve zero mismatch.
@@ -140,7 +145,25 @@ func searchBasis(f catalog.Frame, cup parts.LowerCupSetup, rake float64, compare
 	}
 
 	minimax := (lowest + highest) / 2
-	a2c := math.Round(minimax*2) / 2
+	return impliedBasis{
+		Sizes:        sizes,
+		ImpliedMinMm: lowest,
+		ImpliedMaxMm: highest,
+		MinimaxA2cMm: minimax,
+		RoundedA2cMm: math.Round(minimax*2) / 2,
+	}, nil
+}
+
+// searchBasis finds the implied basis at (cup, rake), the passing A2C and rake
+// intervals around it, and direct comparisons across compareRakes at the
+// rounded A2C. Finding the intervals takes about a thousand placements of every
+// size.
+func searchBasis(f catalog.Frame, cup parts.LowerCupSetup, rake float64, compareRakes []float64) (basisSearchResult, error) {
+	implied, err := findImpliedBasis(f, cup, rake)
+	if err != nil {
+		return basisSearchResult{}, err
+	}
+	a2c := implied.RoundedA2cMm
 
 	scan := func(from, to, step float64, at func(v float64) (float64, float64)) (basisRange, error) {
 		r := basisRange{From: math.NaN(), To: math.NaN()}
@@ -179,11 +202,7 @@ func searchBasis(f catalog.Frame, cup parts.LowerCupSetup, rake float64, compare
 	}
 
 	return basisSearchResult{
-		Sizes:           sizes,
-		ImpliedMinMm:    lowest,
-		ImpliedMaxMm:    highest,
-		MinimaxA2cMm:    minimax,
-		RoundedA2cMm:    a2c,
+		impliedBasis:    implied,
 		A2cRange:        a2cRange,
 		RakeRange:       rakeRange,
 		RakeComparisons: comps,
@@ -319,7 +338,7 @@ func TestBasisSearchCatalogFrames(t *testing.T) {
 }
 
 // TestBasisSearchErrorsAndRakeIndependence covers validation failures and
-// verifies searchBasis uses its rake parameter rather than f.BasisFork.RakeMm.
+// verifies the implied basis uses its rake parameter rather than f.BasisFork.RakeMm.
 func TestBasisSearchErrorsAndRakeIndependence(t *testing.T) {
 	empty := mustFrame(t, "surly-krampus")
 	empty.Sizes = nil
@@ -341,24 +360,24 @@ func TestBasisSearchErrorsAndRakeIndependence(t *testing.T) {
 		t.Errorf("searchBasis(bad cup) = %v, want InputLowerCup", err)
 	}
 
-	// Regression guard: implied A2C depends on rake, so f.BasisFork.RakeMm() must not bleed into searchBasis.
+	// Regression guard: implied A2C depends on rake, so f.BasisFork.RakeMm() must not bleed into it.
 	f54 := mustFrame(t, "otso-fenrir-stainless")
 	bf54, _ := parts.NewBasisFork(f54.BasisFork.BasisA2cMm(), 54)
 	f54.BasisFork = bf54
 	f44 := f54
 	bf44, _ := parts.NewBasisFork(f44.BasisFork.BasisA2cMm(), 44)
 	f44.BasisFork = bf44
-	resFrom54, err := searchBasis(f54, f54.BasisLowerCup, 44, []float64{44})
+	resFrom54, err := findImpliedBasis(f54, f54.BasisLowerCup, 44)
 	if err != nil {
-		t.Fatalf("searchBasis(f54, 44): %v", err)
+		t.Fatalf("findImpliedBasis(f54, 44): %v", err)
 	}
-	resFrom44, err := searchBasis(f44, f44.BasisLowerCup, 44, []float64{44})
+	resFrom44, err := findImpliedBasis(f44, f44.BasisLowerCup, 44)
 	if err != nil {
-		t.Fatalf("searchBasis(f44, 44): %v", err)
+		t.Fatalf("findImpliedBasis(f44, 44): %v", err)
 	}
-	res54, err := searchBasis(f54, f54.BasisLowerCup, 54, []float64{54})
+	res54, err := findImpliedBasis(f54, f54.BasisLowerCup, 54)
 	if err != nil {
-		t.Fatalf("searchBasis(f54, 54): %v", err)
+		t.Fatalf("findImpliedBasis(f54, 54): %v", err)
 	}
 	assertNearBasis(t, "minimax match", resFrom54.MinimaxA2cMm, resFrom44.MinimaxA2cMm, 1e-12)
 	assertNearBasis(t, "rake 44 minimax", resFrom54.MinimaxA2cMm, 494.4006, 0.02)
