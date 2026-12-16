@@ -71,7 +71,10 @@ Reviews and open design questions stay with a model of your own tier.
 - Use one subagent for the whole piece unless its commits have little in common.
   Later commits reuse what it read for the first. Never run two in the same
   working tree at once.
-- Set the subagent's model explicitly, because it otherwise inherits yours.
+- Set the subagent's model and effort explicitly, because it may otherwise
+  inherit yours. Use `medium` effort for Sonnet, or `high` when the piece is long
+  or fiddly. Use `medium` for Opus, or `high` when the judgment is the hard part.
+  Name the effort along with the model in your offer.
 - Plan only as deep as the brief needs. If you catch yourself reading every file
   the change touches, you are doing the implementer's work.
 - In the brief, give the goal, the commits in order, the files and line ranges to
