@@ -6,11 +6,13 @@ next one. Commits on main are authorized once I accept your offer below. Don't
 push. Anything I write alongside this prompt steers which piece you pick.
 
 **Check your model first, before reading anything else.** Planning needs a model
-in a tier above Opus, such as Fable. If you are Opus, Sonnet, Haiku, or anything
-else below that tier, or you can't tell which model you are, stop. Reply only
-with which model you are and that I should switch with `/model` and ask again.
-Don't plan, and don't hand the planning to a subagent. Go on only if I've said
-in this conversation that your model is fine for this.
+in a Opus at High effort or higher, or Neon at High effort or higher. If you
+are Opus below High or (or Opus with an unknown effort, Sonnet, Haiku, Neon
+below High effort (or Neon with an unknown effort), or anything else below
+that tier, or you can't tell which model you are, stop. Reply only with which
+model you are and that I should switch with `/model` and ask again. Don't plan,
+and don't hand the planning to a subagent. Go on only if I've said in this
+conversation that your model is fine for this.
 
 You are the planner. Spend yourself on choosing the piece, settling its design,
 and checking the result. Sonnet or Opus should write most of the code.
