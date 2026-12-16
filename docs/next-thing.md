@@ -1,4 +1,6 @@
-Do the next thing: land one small piece of the current phase, tell me about it,
+# Do the next thing
+
+Land one small piece of the current phase, tell me about it,
 and stop. I'll review it by hand and we'll talk it over before I ask for the
 next one. Commits on main are authorized once I accept your offer below. Don't
 push. Anything I write alongside this prompt steers which piece you pick.
@@ -28,8 +30,7 @@ and checking the result. Sonnet or Opus should write most of the code.
 
 - Take one to three commits that make sense together. Aim for a few hundred
   changed lines that I have to read closely. Recorded test data, generated
-  files, and mechanical renames don't count, but put them in commits of their
-  own when they would bury the rest.
+  files, and mechanical renames don't count.
 - One commit is plenty when it has a lot in it to think about.
 - A commit in the design doc may be too big for this. Split it into steps that
   each pass every check, such as: add the new code and its tests beside the
