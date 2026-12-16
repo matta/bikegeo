@@ -129,9 +129,13 @@ This section describes code, not the meaning of a query.
 This section describes code, not the meaning of a query.
 
 - **Enumerating setups and computing figures:** the physical core. Coverage and the pipeline share one expansion of frames, sizes, and forks.
-- **Classifying an outcome:** `internal/fit`, as today. **Ranking outcomes:** the clause package, since it is a rule about order.
-- **The column list, order, grouping, limits, and tie handling:** `internal/clause`, below `internal/query` and above the core, which never imports the catalog. Its order, grouping, limits, and ties work on any row type, whose columns and fixed first key the caller describes. A column reads a value the core computed and holds no physics.
-- **Parsing and evaluating conditions:** a package that knows nothing about bikes. It is given the columns.
+- **Classifying an outcome:** `internal/fit`, as today.
+- **The clauses are general and know nothing about bikes.** Two packages hold them, and neither imports another package of this module, which a layering test enforces:
+  - **Order, grouping, limits, and tie handling:** `internal/clause`, which works on any row type. The caller describes the rows' columns and fixed first key.
+  - **Parsing and evaluating conditions:** a second package, which is given the columns.
+
+  This keeps the hardest logic, dropping rows early without changing the answer, testable on tiny hand-built rows with no geometry. Those tests are the packages' second user beside setups. When a clause seems to need a bike fact, the fact belongs in a column, or in an argument the caller supplies.
+- **What is specific to setups:** the column list, the ranking of outcomes as the fixed first key, which targets a figure needs, and which outcomes lack it, all in `internal/query`. A column reads a value the core computed and holds no physics. Units, kinds of quantity, and allowed values are labels the caller gives a column; the general packages compare and print them without knowing what they mean.
 - **Catalog facts that aren't physical,** such as a maker or whether a part is a real product: attached to options by `internal/query`, never to core part types.
 - **Query documents, the row cap, and unknown IDs:** `internal/query`. **Page rejections:** `internal/web`.
 - **The boundary:** no clause logic in `pose`, `bounds`, `parts`, `assembly`, or `fit`, and none added to `internal/compare`, which keeps coverage and dominance. The new packages join the layering test's pure-import check, because they need no files, network, or clock.
@@ -316,14 +320,14 @@ Each slice is one or more atomic commits, each passing `make pre-commit`.
 
 **First engine.** This is how slice 1 plans to build the engine, not part of what a query means (see The as-if rule). Any engine whose answers the brute-force test accepts conforms, and later engines may work differently.
 
-- **Streaming, not materializing.** The engine never stores all ~3 million setups. The physical core enumerates setups to a caller-supplied function. The clause pipeline checks the filter on part facts before computing anything, so a filtered-out handlebar is never placed. It checks the rest as each setup arrives, and keeps only the setups that can still survive grouping and the limits under the query's order. Only surviving rows get a full `Build.Place`.
+- **Streaming, not materializing.** The engine is the enumeration and the general clauses together, and it never stores all ~3 million setups. The physical core enumerates setups to a caller-supplied function. Before computing a combination's figures, the enumeration asks the caller whether its known part facts already rule it out, so a filtered-out handlebar is never placed. The conditions answer that for any row with some columns not known yet, without knowing which columns are parts. They check the rest as each setup arrives, and `internal/clause` keeps only the setups that can still survive grouping and the limits under the query's order. Only surviving rows get a full `Build.Place`.
 - **Cost.** Work scales with the rows that part facts alone can't rule out. The engine runs on one thread. Measured on an Apple M3 under light load:
   - the starting query's 2,991,934 setups (902 framesets × 107 stems × 31 spacer stacks) take about 0.20 s through the HandGrip function, against 0.56 s for today's eight-thread `compare.Rank` and 1.8 s for `AttachFront` per setup on one thread;
   - opening every seatpost gives 14,959,670 setups and takes 1.0 to 1.1 s;
   - a second option in any slot that every frame can use doubles the setups, and a second sag on a fork repeats that fork's setups.
-- **What may be dropped early.** Grouping, the per-group limit, and the overall limit are one operation applied three times: keep the first so many rows of each partition. Only the first of the three that the query sets may drop rows as they arrive; the later ones run on what it kept. That is safe because a row's partition never changes, and only better rows of its own partition displace it. Applying a later limit early can give a wrong answer: pass 1 ran three counterexamples. The three steps must agree on the order of peers, so each run settles it one way: the last comparison is a hash of the run's seed and the row's identity, computed only when every order key ties.
+- **What may be dropped early.** Grouping, the per-group limit, and the overall limit are one operation applied three times: keep the first so many rows of each partition. Only the first of the three that the query sets may drop rows as they arrive; the later ones run on what it kept. That is safe because a row's partition never changes, and only better rows of its own partition displace it. Applying a later limit early can give a wrong answer: pass 1 ran three counterexamples. The three steps must agree on the order of peers, so each run settles it one way: the last comparison is a hash of the run's seed and the row's position in the stream, computed only when every order key ties.
 - **Peers are shuffled on purpose.** Each run draws a new random seed. The specification leaves the order of peers open, so any order would conform, but people would come to rely on a fixed one, and it would become part of the specification. Nothing in a query sets the seed and no result reports it. Tests can set it, and print it when they fail.
-- **Stopping early at the row cap** is safe only when the query sets at most one of grouping, the per-group limit, and the overall limit. With two or more, the rows kept so far can outnumber the finished answer.
+- **Stopping early at the row cap** is safe only when the query sets at most one of grouping, the per-group limit, and the overall limit. With two or more, the rows kept so far can outnumber the finished answer. The cap reaches `internal/clause`, if at all, as a plain number.
 - **Memory.** A grouping by nearly every column makes this engine hold nearly every setup, whatever the overall limit. No recorded question groups that way. Slice 4 measures it, and the as-if rule leaves room to do better.
 
 **Speed targets,** on Matt's M3 Mac when idle:
@@ -343,7 +347,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 1. **One pipeline for `/compare`, preserving behavior.** Three commits, so a moved result has one possible cause.
    - **Expected next commits (provisional).** The restructure is too big to review at once, so it lands in steps, each passing every check:
      - **(DONE)** `internal/clause`: order keys, grouping, the per-group and overall limits, and the shuffle of tied rows, over any row type, tested on hand-built rows including each hardware tie-break key. Nothing calls it yet, so `make deadcode` lists it until `/compare` switches over;
-     - the enumeration of setups, the setup columns and outcome ranking today's order and grouping need, beside `compare.Rank`, with the differential test;
+     - the enumeration of setups, the setup columns and outcome ranking today's order and grouping need (in `internal/query`), beside `compare.Rank`, with the differential test;
      - the brute-force test and its small catalog;
      - `/compare` switched to the pipeline, and `compare.Rank` and its worker pool deleted;
      - the architecture review and its fixes, then the `order` key, then removing the counts.
@@ -366,7 +370,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 5. **Catalog slot lists.** Saddle, handlebar, wheel, and upper headset become ID'd lists, lower cups gain IDs and are offered per frameset, and every part gets the product-or-generic field. The handlebar's clamp-to-grip offset moves from the Fenrir measurement into its catalog entry, which is schema work, and its entry cites that measurement. `bike`, `coverage`, and the Fenrir survey accept a part for every slot under the one-option rule. Pins stay the same.
 6. **Every slot a row column in `/compare`.** Enumerate every slot, including seatposts, saddles, handlebars, wheels, upper headsets, and lower cups. Add each slot's columns, including product or generic, and replace `build.seatpost` with a condition on `seatpost.id`. The filter itself does not change. An unknown key inside a section that no longer exists is reported in full (`build.seatpost`, where today's error says only `build`).
 7. **The build as a query, and alternatives as a table query.** Needs slice 6's columns for every slot. The build fixes every slot and is one row; stated adjustments are settings, and the resolver's midpoint insertion and zero rail offset move into the `/bike` form; `saddle_off_target` joins the outcomes; the query-defined parts mechanism, with fork and cup definitions, offered by physics and stated limits; `bikegeo bike` names a fork by entry and configuration; the page derives its alternatives query; `settings.fork_options` leaves the query, and `bikegeo bike` drops `builds`. `cmd/bikegeo/coverage_test.go` uses that list to ask whether any cockpit fits, so it moves to a `compare` query for that frameset, filtered to `status = 'reached'` with `limit.rows = 1`.
-8. **Coverage's filter.** `bikegeo coverage` takes the same conditions over its own column list, which has no stem or spacers, and its anchor names a fork by entry and configuration. `filter.fork` becomes an unknown key. Delete the built fork IDs, whose last users are gone. Pins keep their values; those that name a built fork ID are respelled.
+8. **Coverage's filter.** `bikegeo coverage` takes the same conditions over its own column list in `internal/query`, which has no stem or spacers, and its anchor names a fork by entry and configuration. `filter.fork` becomes an unknown key. Delete the built fork IDs, whose last users are gone. Pins keep their values; those that name a built fork ID are respelled.
    - **Shuffle coverage's ties.** Today frame ID, size, and fork position break them, so alphabetical order looks like a ranking. Shuffle the rows once, by a seed, before they are ranked, and drop those three tie-breaks. The order of each build's `beaten_by` list is unspecified too.
    - **Cost:** about 0.05 ms for 902 rows, against 1.06 s for the starting coverage query and 56 s with all 49 targets (measured, one run each). If a later optimization needs the shuffle gone, removing it changes no specification.
    - **Tests:** in a trial, seven tests in `internal/compare` and `cmd/bikegeo` depended on the old tie order. Each fixes the seed or compares without regard to the order of ties. The frame decision tests didn't depend on it.
@@ -398,6 +402,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 - one column list, shared by every clause;
 - one definition of HandGrip, shared by the engine and the oracle;
 - no slot special-cased in the clause model;
+- `internal/clause` and the conditions package still know nothing about bikes: no imports from this module, and no part, figure, outcome, or unit named in their code;
 - every query field has a page control or is rejected by name.
 
 ## Alternatives Considered
@@ -476,7 +481,7 @@ The planning session settled each of these as a question. Each entry gives the c
 - **Docs:**
   - Slice 5 teaches the `ingest-fork` and `ingest-frame` skills the product-or-generic field.
   - Slice 6 updates the README's `build.seatpost` example. Slice 8 updates DESIGN.md's description of coverage's filter.
-  - At phase end, this document's lasting contracts move to doc comments: the clause order, outcome first, ties, and missing values to the clause package; the condition syntax to its own package; a HandGrip's definition to the core function. DESIGN.md keeps the reasons that span packages.
+  - At phase end, this document's lasting contracts move to doc comments: the clause order, the fixed first key, ties, and missing values to the clause package; outcome as that key to the setup columns in `internal/query`; the condition syntax to its own package; a HandGrip's definition to the core function. DESIGN.md keeps the reasons that span packages.
   - TAKE_FROM_V2 records phase 6's split and phase 8's page work.
   - [DESIGN.md](DESIGN.md)'s Seatpost option fitting deferred item is superseded by slice 6, and its entry is updated when slice 6 lands.
 
@@ -523,7 +528,7 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 - [ ] **Data-only extension.** Is "a new part slot or catalog entry needs no engine change" checked by a test, for example a test catalog with an extra slot or a second handlebar, rather than asserted?
 - [ ] **Figure list upkeep.** Each figure added later needs a key, a missing-value rule, and a unit. Does the scalar-has-a-key test catch every way a figure can be added? Does the closed key list avoid a parallel list that must be edited in step with the readout?
 - [ ] **What gets deleted.** Does the design delete more than it adds where it can: `CompareBuilds`, `InsertRankedBuild`, `RankedBuildLimit`, `rows_per_frame`, `fork_options`, `build.seatpost`? Does anything survive that only the old rule needed?
-- [ ] **Layering.** Does every piece have one home: enumeration and figures in the core, clauses in analysis, rejection in the web? Does any clause concept leak into `corePackages`, or any physical fact into the clause package?
+- [ ] **Layering.** Does every piece have one home: enumeration and figures in the core, clauses in analysis, rejection in the web? Does any clause concept leak into `pose`, `bounds`, `parts`, `assembly`, `fit`, or `compare`, or any bike knowledge into the general clause packages?
 
 ### Performance (time and space)
 

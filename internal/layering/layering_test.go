@@ -32,6 +32,7 @@ var layers = map[string]int{
 	"internal/document":      1,
 	"internal/pose":          0,
 	"internal/cliout":        0,
+	"internal/clause":        0,
 	"internal/bounds":        1,
 	"internal/survey":        1,
 	"internal/parts":         2,
@@ -40,7 +41,6 @@ var layers = map[string]int{
 	"internal/measurements":  4,
 	"internal/catalog":       5,
 	"internal/compare":       5,
-	"internal/clause":        5,
 	"internal/query":         6,
 	"internal/querytest":     7, // completes queries for tests
 	"internal/survey/fenrir": 6,
@@ -77,6 +77,34 @@ func TestImportLayering(t *testing.T) {
 			}
 			if depLayer >= layer {
 				t.Errorf("%s (layer %d) imports %s (layer %d); imports must go to a lower layer", pkg, layer, dep, depLayer)
+			}
+		}
+	}
+}
+
+// generalPackages know nothing about bikes: callers describe their own data to
+// them, so they can be read and tested without any geometry.
+var generalPackages = []string{
+	"internal/clause",
+}
+
+// TestGeneralPackagesImportNothingFromModule fails when a general package
+// imports any other package of this module, whatever its layer.
+func TestGeneralPackagesImportNothingFromModule(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	imports := productionImports(t, root)
+	for _, pkg := range generalPackages {
+		deps, ok := imports[pkg]
+		if !ok {
+			t.Errorf("general package %s has no production Go files", pkg)
+			continue
+		}
+		for dep := range deps {
+			if _, inModule := layers[dep]; inModule {
+				t.Errorf("general package %s imports %s; have the caller pass in what it needs", pkg, dep)
 			}
 		}
 	}

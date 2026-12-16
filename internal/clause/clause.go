@@ -1,14 +1,18 @@
 // Package clause returns the rows a query asks for from a stream of rows:
-// ordered, then grouped, then cut per group, then cut overall. It knows
-// nothing about bikes; the caller describes its row type with a Table and the
+// ordered, then grouped, then cut per group, then cut overall. It
+// works on any row type, which the caller describes with a Table and the
 // columns it reads.
+//
+// The package knows nothing about bikes and imports nothing else from this
+// module, so its hardest rule, when a row may be dropped early, can be read
+// and tested on tiny rows. A fact a clause seems to need belongs in a column or
+// an argument from the caller.
 //
 // The answer is defined as if every row were collected, sorted, and cut, in
 // this order:
 //
 //   - Order. Rows sort first by the table's fixed first key, which no query
-//     can drop or override (for setups, the fit outcome), then by the query's
-//     order keys in turn.
+//     can drop or override, then by the query's order keys in turn.
 //   - Missing values sort last on an order key in both directions, so a
 //     descending key never puts unknown values on top. Two missing values tie
 //     on that key, and the next key decides.
@@ -289,9 +293,9 @@ func checkColumns[Row any](clause Clause, columns []Column[Row]) error {
 // already outranked by that cut's count of rows of its own partition, which
 // later rows can only replace with better ones. A later cut may not drop rows
 // early, because its counts depend on which rows the earlier cuts keep. With
-// grouping by frame and size and 2 rows per frame, a frame's two best rows
-// may share a size; counting them toward the per-frame limit before grouping
-// drops one would leave the frame with one row instead of two.
+// grouping by maker and model and 2 rows per maker, a maker's two best rows
+// may share a model; counting them toward the per-maker limit before grouping
+// drops one would leave the maker with one row instead of two.
 func (s *Selection[Row]) Add(row *Row) {
 	if s.finished {
 		panic("clause: Add after Finish")
