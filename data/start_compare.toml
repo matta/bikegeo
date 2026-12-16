@@ -4,6 +4,18 @@
 # suspension fork's sag is the value riders typically run on its travel:
 # 15% at 100 and 110 mm, 20% at 120 mm, and 25% at 130 mm.
 
+# The closest fit first: the saddle, then the hands. Setups that tie on both
+# prefer fewer spacers, a shorter stem, a flatter stem, and up over down.
+order = [
+    "brp_angle_miss_magnitude_deg",
+    "brp_height_miss_magnitude_mm",
+    "grip_miss_ratio",
+    "spacers_mm",
+    "stem.length_mm",
+    "stem.angle_magnitude_deg",
+    "stem.angle_deg desc",
+]
+
 [build]
 seatpost = "redshift_shockstop_pro"
 

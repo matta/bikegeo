@@ -11,6 +11,7 @@ import (
 	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/clausetest"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 )
@@ -95,7 +96,7 @@ func runPipeline(t *testing.T, query tableQuery, setups []compare.Setup) []compa
 	return selection.Finish()
 }
 
-// comparisonOrder is the comparison's order as the design spells it: the
+// comparisonOrder is the order the brute-force comparisons sort by: the
 // magnitudes of the BRP angle and height misses, grip miss ratio, spacer stack,
 // stem length, stem angle magnitude, and stem angle largest first.
 var comparisonOrder = []tableOrderKey{
@@ -106,6 +107,30 @@ var comparisonOrder = []tableOrderKey{
 	{Column: tableStemLength},
 	{Column: tableStemAngleMagnitude},
 	{Column: tableStemAngle, Direction: clause.Descending},
+}
+
+// mustSetupOrder resolves entries as a query's order.
+func mustSetupOrder(t *testing.T, entries []string) []clause.OrderKey[compare.Setup] {
+	t.Helper()
+	var errs document.Errors
+	keys := resolveSetupOrder(compareOrderPath, entries, &errs)
+	if err := errs.Err(); err != nil {
+		t.Fatalf("order %q: %v", entries, err)
+	}
+	return keys
+}
+
+// comparisonOrderKeys resolves comparisonOrder, spelled as a query spells it.
+func comparisonOrderKeys(t *testing.T) []clause.OrderKey[compare.Setup] {
+	t.Helper()
+	entries := make([]string, len(comparisonOrder))
+	for i, key := range comparisonOrder {
+		entries[i] = key.Column.Name()
+		if key.Direction == clause.Descending {
+			entries[i] += " desc"
+		}
+	}
+	return mustSetupOrder(t, entries)
 }
 
 // comparisonQuery is the query SelectCompareSetups answers for a request's
@@ -220,7 +245,7 @@ func TestBruteForceSelectCompareSetups(t *testing.T) {
 		}
 		for _, limit := range limits {
 			t.Run(fmt.Sprintf("%s/%d per frame/%d overall", tc.Name, limit.topPerFrame, limit.top), func(t *testing.T) {
-				placed, err := SelectCompareSetups(tc.Request, compareSetupClauses(limit.topPerFrame, limit.top))
+				placed, err := SelectCompareSetups(tc.Request, compareSetupClauses(comparisonOrderKeys(t), limit.topPerFrame, limit.top))
 				if err != nil {
 					t.Fatalf("SelectCompareSetups: %v", err)
 				}
@@ -370,7 +395,7 @@ func TestBruteForceTiedComparison(t *testing.T) {
 				if len(valid) > 1 {
 					ambiguous++
 				}
-				clauses := compareSetupClauses(limit.topPerFrame, limit.top)
+				clauses := compareSetupClauses(comparisonOrderKeys(t), limit.topPerFrame, limit.top)
 				for range tiedRuns / 4 {
 					if got := selectedIdentities(t, tc.req, clauses); !valid[got] {
 						t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
@@ -415,7 +440,7 @@ func TestBruteForceTiedSizesOfOneFrame(t *testing.T) {
 	})
 	seen := map[string]bool{}
 	for range tiedRuns {
-		got := selectedIdentities(t, req, compareSetupClauses(1, 0))
+		got := selectedIdentities(t, req, compareSetupClauses(comparisonOrderKeys(t), 1, 0))
 		if !valid[got] {
 			t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
 		}

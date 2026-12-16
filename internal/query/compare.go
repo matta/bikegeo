@@ -25,10 +25,30 @@ type Compare struct {
 	// Settings change how every build is fitted. The sag of every
 	// suspension fork in the catalog is required.
 	Settings Settings `json:"settings"`
+	// Order sorts every setup, best first: each frame, size, and fork with
+	// each stem and spacer stack. An entry is a column, smallest first, or a
+	// column followed by "desc", largest first, such as
+	// "stem.angle_deg desc". Each entry decides between setups that tie on all
+	// those before it. The columns are listed below the fields.
+	//
+	// The outcome always sorts before any entry: reached, then
+	// hands_out_of_range, rear_limit, and height_out_of_range. A setup with no
+	// value in a column sorts after those with one, with or without "desc".
+	//
+	// Each frame, size, and fork is shown by its first setup in this order, so
+	// the order also chooses the stem and spacers a row shows. Setups that tie
+	// on the outcome and every entry come in no particular order, which can
+	// change from run to run, so add an entry to choose between them. Unset,
+	// the outcome alone sorts them, and each row's stem and spacers are an
+	// arbitrary choice among those with the best outcome.
+	Order []string `json:"order"`
 	// Limit caps the ranked rows. RowsPerFrame defaults to 1 and Rows to 0,
 	// which keeps every row.
 	Limit Limit `json:"limit"`
 }
+
+// compareOrderPath is the path of Compare.Order.
+const compareOrderPath = "order"
 
 // ResolvedCompare holds a compare query resolved against the catalog and the
 // ready-to-run compare.Request.
@@ -75,6 +95,7 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 	}
 	resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
 	sags := resolveSagPct(c.Settings.SagPct, SuspensionForks(), &errs)
+	order := resolveSetupOrder(compareOrderPath, c.Order, &errs)
 	perFrame, total := c.Limit.resolve(1, 0, &errs)
 	brp, grip := c.Target.points()
 	target := resolveFitTarget(&brp, &grip, &c.Target.Hands, &errs)
@@ -95,7 +116,7 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 		BrpTarget:  brp,
 		GripTarget: grip,
 		Request:    request,
-		Clauses:    compareSetupClauses(perFrame, total),
+		Clauses:    compareSetupClauses(order, perFrame, total),
 	}, nil
 }
 

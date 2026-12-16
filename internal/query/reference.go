@@ -1,5 +1,6 @@
 // The field reference of each query: every field's path, type, unit, allowed
-// values, whether it is required, and doc comment, for bikegeo <command>
+// values, whether it is required, and doc comment, and the columns its clauses
+// may name, for bikegeo <command>
 // --help. The structure comes from reflection over the query struct, and the
 // doc text from the file go generate writes from its doc comments.
 
@@ -31,11 +32,21 @@ type FieldReference struct {
 	Doc string
 }
 
+// ColumnReference describes one column a query's clauses may name.
+type ColumnReference struct {
+	Name string
+	// Meaning says what the column holds.
+	Meaning string
+}
+
 // Reference is the field reference of one query.
 type Reference struct {
 	// Doc is the query struct's doc comment.
 	Doc    string
 	Fields []FieldReference
+	// Columns are the columns the query's clauses may name. It is empty for a
+	// query whose clauses name none.
+	Columns []ColumnReference
 }
 
 // ReferenceOf describes the fields of the query struct v, which is a Bike,
@@ -55,7 +66,13 @@ func ReferenceOf(v any) Reference {
 			Doc:     doc,
 		}
 	}
-	out.Doc = fieldDocs[queryStructName(v)]
+	name := queryStructName(v)
+	out.Doc = fieldDocs[name]
+	if name == "Compare" {
+		for _, column := range setupColumns {
+			out.Columns = append(out.Columns, ColumnReference{Name: column.Name(), Meaning: column.meaning})
+		}
+	}
 	return out
 }
 

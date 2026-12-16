@@ -346,8 +346,8 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **What it can't catch:** a wrong or missing hardware tie-break key (spacers, stem length, stem angle size, stem angle). None of them decides a row of the starting query: dropping them all leaves the recording unchanged (measured). Slice 1 tests those keys on rows that tie.
      - **`/bike`'s lists are not recorded.** Slice 2 deletes them.
    - **(DONE) Per-stem HandGrip lines, under today's `compare.Rank`.** `assembly.HandGripLine` defines a build's HandGrip, and every grip figure in `internal/fit` comes from it. On the starting query with every row kept, `compare.Rank` went from 1.79 s to 0.20 s on one thread, and from 0.61 s to 0.044 s on eight (measured). Coverage keeps its own line in `internal/compare/reach.go`.
-1. **One pipeline for `/compare`, preserving behavior.** Three commits, so a moved result has one possible cause.
-   - **Expected next commits (provisional).** The restructure is too big to review at once, so it lands in steps, each passing every check:
+1. **(DONE) One pipeline for `/compare`, preserving behavior.**
+   - **The commits.** The restructure was too big to review at once, so it landed in steps, each passing every check:
      - **(DONE)** `internal/clause`: order keys, grouping, the per-group and overall limits, and the shuffle of tied rows, over any row type, tested on hand-built rows. Nothing calls it yet, so `make deadcode` lists it until `/compare` switches over;
      - **(DONE)** the enumeration of setups (`fit.VisitCockpits` and `compare.VisitSetups`), the setup columns and outcome ranking today's order and grouping need (in `internal/query`), beside `compare.Rank`, with the differential test and a test of each order key, hardware tie-breaks included, on hand-written setups. On the starting query it takes 0.33 s on one thread and allocates nothing per setup (measured, `BenchmarkSelectCompareSetups`, Apple M3);
      - **(DONE)** the brute-force test and its small catalog, written out in `internal/query` with nothing from the program's catalog: every outcome in one table, twins of a frame, a size, a fork, and a stem, and two seatposts as two requests. Random queries match the literal table row for row, and tied cases, the design's two shapes among them, are checked against every order of their peers. It adds about 0.2 s to the tests. It can't catch a missing hardware tie-break key, since physically different setups never tie on `grip_miss_ratio` (the hand-written-setup tests cover those keys), or sag missing from the grouping, since each fork has one sag;
@@ -360,12 +360,18 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** `internal/document` extended with struct lists/maps, dotted map keys, the ±(2^53 − 1) whole-number bound, and null-free JSON reading and writing (first half of step 2 of [WEB_API_DESIGN.md](WEB_API_DESIGN.md));
      - **(DONE)** `internal/query` (`CoverageBuild.BikeQuery` as a JSON object, `RowBikeURL` deleted), `internal/querytest`, and `cmd/bikegeo` (TOML or JSON from a file or stdin) switched off the dotted format;
      - **(DONE)** `internal/document/dotted.go`, blank-input handling, the single-value-as-list rule, and `FieldError.Raw` deleted, finishing step 2 of [WEB_API_DESIGN.md](WEB_API_DESIGN.md);
-     - the `order` key on `query.Compare` and in `data/start_compare.toml`, deleting the order list in Go.
+     - **(DONE)** `grip_r` renamed `grip_miss_ratio`, and the column names settled (see Names);
+     - **(DONE)** the `order` key on `query.Compare` and in `data/start_compare.toml`, deleting the order list in Go. `bikegeo compare --help` lists the columns, from the one column list.
    - **The restructure.** Build the per-setup enumeration, the figures its order needs, the column list holding them, and the streaming pipeline with order and the existing limits, on one thread. Today's order becomes a list of order keys in Go, for this commit only, with a test of each hardware tie-break key on rows that tie on every key before it. Add the brute-force test, and a differential test against the old `compare.Rank` on all five seatposts. Delete `compare.Rank` and its worker pool once it passes, and the differential test with it.
    - **Review (DONE):** review-architecture ran here, because every later slice repeats this pattern.
-   - **The `order` key.** Spell today's order in `data/start_compare.toml` and delete the list in Go.
+   - **(DONE) The `order` key.** Spell today's order in `data/start_compare.toml` and delete the list in Go.
    - **(DONE) Remove the counts** from the page and the CLI readout. They landed before the switch, so the new code never reproduces them.
 2. **Delete `/bike`'s list.** `bikegeo bike` loses `builds` and the count of placed combinations, and `settings.fork_options` goes with them, because it only chooses which forks the list tries. The chart basis goes as a fork to fit on. The list is not rebuilt on the new pipeline.
+   - **Expected next commits (provisional):**
+     - the frame-decision cockpit counts and the test of coverage against `bike` read `compare.VisitSetups` and `bikegeo compare` instead of the list;
+     - coverage's parity tests in `internal/compare/reach_test.go` rebuilt on the new enumeration;
+     - `builds`, `all_fork_options`, `settings.fork_options`, the chart basis as a fork to fit on, and the limit argument of `Evaluate` deleted, with the tests of the list;
+     - `FitFrontBuilds`, `CompareBuilds`, and the rest of the ranking code in `internal/fit` deleted.
    - **Checks that read the list move first.** The frame-decision cockpit counts come from `compare.VisitSetups` instead, which gave the same stems and spacers in all 13 cases tried, including the 376 on the Krampus XL with a SID 110 at 15% sag. The test of coverage against `bike` in `cmd/bikegeo/coverage_test.go` reads the best row of `bikegeo compare`, with its frames limited as today. Tests of the list itself are deleted.
    - **`Evaluate` loses its limit argument.** A test that needs every cockpit loops over the enumeration, so slice 3's row cap doesn't affect it.
    - **Coverage's parity tests,** whose reference is `FitFrontBuilds` (`internal/compare/reach_test.go`), are rebuilt on the new enumeration.

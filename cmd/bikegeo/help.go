@@ -89,6 +89,12 @@ func (c queryCommand) help() string {
 			out.WriteString(wrap(label+": "+strings.Join(field.Allowed, ", "), "    ") + "\n")
 		}
 	}
+	if len(ref.Columns) > 0 {
+		out.WriteString("\nColumns:\n")
+		for _, column := range ref.Columns {
+			out.WriteString("\n" + column.Name + "\n" + wrap(column.Meaning, "    ") + "\n")
+		}
+	}
 	return out.String()
 }
 

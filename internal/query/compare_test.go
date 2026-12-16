@@ -235,33 +235,10 @@ func TestResolveCompareEntry(t *testing.T) {
 	}
 }
 
-type wantOrderKey struct {
-	column    string
-	direction clause.Direction
-}
-
-var (
-	wantCompareOrder = []wantOrderKey{
-		{"brp_angle_miss_magnitude_deg", clause.Ascending},
-		{"brp_height_miss_magnitude_mm", clause.Ascending},
-		{"grip_miss_ratio", clause.Ascending},
-		{"spacers_mm", clause.Ascending},
-		{"stem.length_mm", clause.Ascending},
-		{"stem.angle_magnitude_deg", clause.Ascending},
-		{"stem.angle_deg", clause.Descending},
-	}
-	wantCompareGrouping = []string{"frame.id", "size.name", "fork.id", "fork.sag_pct"}
-)
+var wantCompareGrouping = []string{"frame.id", "size.name", "fork.id", "fork.sag_pct"}
 
 func assertCompareClauses(t *testing.T, label string, got clause.Query[compare.Setup], wantPerFrame, wantTotal int) {
 	t.Helper()
-	gotOrder := make([]wantOrderKey, len(got.Order))
-	for i, key := range got.Order {
-		gotOrder[i] = wantOrderKey{column: key.Column.Name(), direction: key.Direction}
-	}
-	if !slices.Equal(gotOrder, wantCompareOrder) {
-		t.Errorf("%s: Clauses.Order = %+v, want %+v", label, gotOrder, wantCompareOrder)
-	}
 	gotGrouping := make([]string, len(got.Grouping))
 	for i, col := range got.Grouping {
 		gotGrouping[i] = col.Name()
@@ -291,6 +268,52 @@ func assertCompareClauses(t *testing.T, label string, got clause.Query[compare.S
 		t.Errorf("%s: Clauses.Limit = nil, want %d", label, wantTotal)
 	case wantTotal != 0 && *got.Limit != wantTotal:
 		t.Errorf("%s: Clauses.Limit = %d, want %d", label, *got.Limit, wantTotal)
+	}
+}
+
+// TestResolveCompareOrder checks the order keys a query's entries become.
+func TestResolveCompareOrder(t *testing.T) {
+	cases := []struct {
+		order []string
+		want  []string
+	}{
+		{nil, nil},
+		{[]string{"stem.length_mm"}, []string{"stem.length_mm ascending"}},
+		{
+			[]string{"stem.angle_deg desc", "grip_miss_ratio", "frame.id desc"},
+			[]string{"stem.angle_deg descending", "grip_miss_ratio ascending", "frame.id descending"},
+		},
+		{[]string{" spacers_mm   desc "}, []string{"spacers_mm descending"}},
+	}
+	directions := map[clause.Direction]string{clause.Ascending: "ascending", clause.Descending: "descending"}
+	for _, tc := range cases {
+		c := querytest.MustResolveCompare(t, compareWith(func(q *query.Compare) { q.Order = tc.order }))
+		var got []string
+		for _, key := range c.Clauses.Order {
+			got = append(got, key.Column.Name()+" "+directions[key.Direction])
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("order %q resolves to %q, want %q", tc.order, got, tc.want)
+		}
+	}
+}
+
+// TestCompareOrderChoosesTheShownCockpit checks that the order picks which of
+// one fork's setups a row shows. This bike reaches the starting targets with
+// several stems, so each order has a choice to make.
+func TestCompareOrderChoosesTheShownCockpit(t *testing.T) {
+	krampus := bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}
+	stemLength := func(order ...string) float64 {
+		_, _, row := selectRow(t, compareWith(func(q *query.Compare) { q.Order = order }), krampus)
+		if row.Setup.Status != fit.StatusReached {
+			t.Fatalf("order %q: outcome %s, want reached", order, row.Setup.Status)
+		}
+		return row.Setup.StemLengthMm
+	}
+	shortest, longest := stemLength("stem.length_mm"), stemLength("stem.length_mm desc")
+	closest := stemLength("grip_miss_ratio")
+	if shortest >= closest || closest >= longest {
+		t.Errorf("stem lengths: shortest first %v, closest fit first %v, longest first %v; want them increasing", shortest, closest, longest)
 	}
 }
 
@@ -342,6 +365,8 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 		{"sag list", func(m map[string]any) { setPath(m, "settings.sag_pct.sid_d1_100", []any{15.0, 20.0}) }, "settings.sag_pct.sid_d1_100", "takes one value"},
 
 		// Type mismatches
+		{"order text", func(m map[string]any) { setPath(m, "order", "stem.length_mm") }, "order", "want a list"},
+		{"order number", func(m map[string]any) { setPath(m, "order", []any{int64(1)}) }, "order[0]", "want text"},
 		{"limit.rows_per_frame float", func(m map[string]any) { setPath(m, "limit.rows_per_frame", 1.5) }, "limit.rows_per_frame", "want an integer"},
 		{"limit.rows text", func(m map[string]any) { setPath(m, "limit.rows", "abc") }, "limit.rows", "want an integer"},
 		{"target.brp.x_mm text", func(m map[string]any) { setPath(m, "target.brp.x_mm", "abc") }, "target.brp.x_mm", "want a number"},
@@ -382,6 +407,14 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 		{func(q *query.Compare) { q.Target.Hands = "sticky" }, "target.hands", `want "coupled" or "fixed"`},
 		{func(q *query.Compare) { q.Target.BRP.YMm = 0 }, "target.brp.y_mm", "must be above BB"},
 		{func(q *query.Compare) { q.Target.BRP.YMm = -5 }, "target.brp.y_mm", "must be above BB"},
+		{func(q *query.Compare) { q.Order = []string{"stem.length_mm", "grip"} }, "order[1]", `unknown column "grip"`},
+		{func(q *query.Compare) { q.Order = []string{"desc"} }, "order[0]", `unknown column "desc"`},
+		{func(q *query.Compare) { q.Order = []string{"spacers_mm", "stem.length_mm", "spacers_mm desc"} }, "order[2]", `names column "spacers_mm" twice`},
+		{func(q *query.Compare) { q.Order = []string{"stem.length_mm", ""} }, "order[1]", "must name a column"},
+		{func(q *query.Compare) { q.Order = []string{"  "} }, "order[0]", "must name a column"},
+		{func(q *query.Compare) { q.Order = []string{"stem.length_mm asc"} }, "order[0]", "want a column, or"},
+		{func(q *query.Compare) { q.Order = []string{"stem.length_mm DESC"} }, "order[0]", "want a column, or"},
+		{func(q *query.Compare) { q.Order = []string{"stem.length_mm desc desc"} }, "order[0]", "want a column, or"},
 		{func(q *query.Compare) { q.Limit.RowsPerFrame = document.Some(-1) }, "limit.rows_per_frame", "non-negative integer"},
 		{func(q *query.Compare) { q.Limit.Rows = document.Some(-1) }, "limit.rows", "non-negative integer"},
 		{func(q *query.Compare) { q.Settings.GripOval.SemiMinorMm = 30 }, "settings.grip_oval.semi_minor_mm", "must not exceed"},

@@ -10,9 +10,11 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 )
 
@@ -48,7 +50,7 @@ func SelectCompareSetups(req compare.Request, clauses clause.Query[compare.Setup
 	return placed, nil
 }
 
-// The name of each setup column. No query text, output, or page shows them.
+// The name of each setup column, as a query spells it.
 const (
 	frameIDColumn                = "frame.id"
 	sizeNameColumn               = "size.name"
@@ -63,20 +65,27 @@ const (
 	stemAngleColumn              = "stem.angle_deg"
 )
 
+// setupColumn is a column of a setup along with what it means.
+type setupColumn struct {
+	clause.Column[compare.Setup]
+	// meaning says what the column holds, for a command's help.
+	meaning string
+}
+
 // setupColumns are the columns a comparison query may read from a setup, in
 // canonical order.
-var setupColumns = []clause.Column[compare.Setup]{
-	clause.NewTextColumn(frameIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.FrameID) }),
-	clause.NewTextColumn(sizeNameColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.SizeName) }),
-	clause.NewTextColumn(forkIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.ForkID) }),
-	clause.NewNumberColumn(forkSagPercentColumn, func(s *compare.Setup) clause.Optional[float64] {
+var setupColumns = []setupColumn{
+	{clause.NewTextColumn(frameIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.FrameID) }), "the frame's catalog ID"},
+	{clause.NewTextColumn(sizeNameColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.SizeName) }), "the frame size's name, which sorts as text, so L comes before M"},
+	{clause.NewTextColumn(forkIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.ForkID) }), "the fork's ID, with its length and offset where its model has several"},
+	{clause.NewNumberColumn(forkSagPercentColumn, func(s *compare.Setup) clause.Optional[float64] {
 		return clause.Present(s.SagPercent)
-	}),
+	}), "the fork's seated sag, 0 for a rigid fork"},
 	// For the reached and hands-out-of-range outcomes the saddle reached
 	// the BRP target, so the angle miss is 0. When the height is out of
 	// range, no seatpost position reaches the target's height, so there is
 	// no angle to miss by, and the figure is missing rather than 0.
-	clause.NewNumberColumn(brpAngleMissMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
+	{clause.NewNumberColumn(brpAngleMissMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
 		switch s.Status {
 		case fit.StatusReached, fit.StatusHandsOutOfRange:
 			return clause.Present(0.0)
@@ -86,10 +95,10 @@ var setupColumns = []clause.Column[compare.Setup]{
 			return clause.Missing[float64]()
 		}
 		panic(fmt.Sprintf("query: invalid fit status %q", s.Status))
-	}),
+	}), "how far BRP is from its target as an angle about BB, forward or back alike; 0 unless the outcome is rear_limit, and no value when it is height_out_of_range"},
 	// A saddle held off the target's angle still sits at the target's
 	// height, so a rear limit has no height miss: 0.
-	clause.NewNumberColumn(brpHeightMissMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
+	{clause.NewNumberColumn(brpHeightMissMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
 		switch s.Status {
 		case fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit:
 			return clause.Present(0.0)
@@ -97,16 +106,16 @@ var setupColumns = []clause.Column[compare.Setup]{
 			return clause.Present(math.Abs(s.BRPHeightMissMm))
 		}
 		panic(fmt.Sprintf("query: invalid fit status %q", s.Status))
-	}),
-	clause.NewNumberColumn(gripMissRatioColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.GripMissRatio) }),
-	clause.NewNumberColumn(spacersColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.SpacersMm) }),
-	clause.NewNumberColumn(stemLengthColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.StemLengthMm) }),
-	clause.NewNumberColumn(stemAngleMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
+	}), "how far BRP is above or below its target; 0 unless the outcome is height_out_of_range"},
+	{clause.NewNumberColumn(gripMissRatioColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.GripMissRatio) }), "how far the hands are from the HandGrip target, divided by how far the grip oval reaches in that direction; 0 is the target, 1 is the oval's edge, and more than 1 is out of range"},
+	{clause.NewNumberColumn(spacersColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.SpacersMm) }), "the spacer stack under the stem"},
+	{clause.NewNumberColumn(stemLengthColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.StemLengthMm) }), "the stem's length"},
+	{clause.NewNumberColumn(stemAngleMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
 		return clause.Present(math.Abs(float64(s.StemAngleDeg)))
-	}),
-	clause.NewNumberColumn(stemAngleColumn, func(s *compare.Setup) clause.Optional[float64] {
+	}), "the size of stem.angle_deg, up or down alike"},
+	{clause.NewNumberColumn(stemAngleColumn, func(s *compare.Setup) clause.Optional[float64] {
 		return clause.Present(float64(s.StemAngleDeg))
-	}),
+	}), "the stem's angle from perpendicular to the steerer, positive up and negative down"},
 }
 
 // lookupSetupColumn returns the setup column named name, or false when no
@@ -114,7 +123,7 @@ var setupColumns = []clause.Column[compare.Setup]{
 func lookupSetupColumn(name string) (clause.Column[compare.Setup], bool) {
 	for _, column := range setupColumns {
 		if column.Name() == name {
-			return column, true
+			return column.Column, true
 		}
 	}
 	return clause.Column[compare.Setup]{}, false
@@ -146,28 +155,49 @@ func outcomeRank(status fit.Status) int {
 	panic(fmt.Sprintf("query: invalid fit status %q", status))
 }
 
-// compareSetupOrder is the comparison's order: the magnitude of each BRP miss,
-// then the grip miss ratio, then hardware tie-breaks, which prefer
-// fewer spacers, a shorter stem, a smaller stem angle in either direction, and
-// then a positive stem angle over a negative one.
-func compareSetupOrder() []clause.OrderKey[compare.Setup] {
-	return []clause.OrderKey[compare.Setup]{
-		{Column: mustSetupColumn(brpAngleMissMagnitudeColumn)},
-		{Column: mustSetupColumn(brpHeightMissMagnitudeColumn)},
-		{Column: mustSetupColumn(gripMissRatioColumn)},
-		{Column: mustSetupColumn(spacersColumn)},
-		{Column: mustSetupColumn(stemLengthColumn)},
-		{Column: mustSetupColumn(stemAngleMagnitudeColumn)},
-		{Column: mustSetupColumn(stemAngleColumn), Direction: clause.Descending},
+// resolveSetupOrder resolves a query's order, given at path, into order keys.
+// Each entry is a column, smallest first, or a column followed by "desc",
+// largest first. Every entry it rejects is added to errs by its position.
+func resolveSetupOrder(path string, entries []string, errs *document.Errors) []clause.OrderKey[compare.Setup] {
+	var keys []clause.OrderKey[compare.Setup]
+	named := make(map[string]bool, len(entries))
+	for i, entry := range entries {
+		reject := func(format string, args ...any) {
+			*errs = append(*errs, fieldError(fmt.Sprintf("%s[%d]", path, i), format, args...))
+		}
+		words := strings.Fields(entry)
+		if len(words) == 0 {
+			reject("must name a column")
+			continue
+		}
+		direction := clause.Ascending
+		if len(words) == 2 && words[1] == "desc" {
+			direction = clause.Descending
+		} else if len(words) > 1 {
+			reject("want a column, or a column followed by \"desc\", got %q", entry)
+			continue
+		}
+		name := words[0]
+		column, ok := lookupSetupColumn(name)
+		if !ok {
+			reject("unknown column %q", name)
+			continue
+		}
+		if named[name] {
+			reject("names column %q twice", name)
+			continue
+		}
+		named[name] = true
+		keys = append(keys, clause.OrderKey[compare.Setup]{Column: column, Direction: direction})
 	}
+	return keys
 }
 
 // compareSetupClauses builds the comparison's clause query: the best setup of
-// each frame, size, fork, and sag, ordered by compareSetupOrder and cut by
-// perFrame and total.
-func compareSetupClauses(perFrame, total int) clause.Query[compare.Setup] {
+// each frame, size, fork, and sag under order, cut by perFrame and total.
+func compareSetupClauses(order []clause.OrderKey[compare.Setup], perFrame, total int) clause.Query[compare.Setup] {
 	q := clause.Query[compare.Setup]{
-		Order: compareSetupOrder(),
+		Order: order,
 		Grouping: []clause.Column[compare.Setup]{
 			mustSetupColumn(frameIDColumn),
 			mustSetupColumn(sizeNameColumn),

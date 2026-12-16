@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/document"
+	"github.com/matta/bikegeo/internal/query"
 )
 
 // queryCommands lists every query command the CLI offers.
@@ -118,6 +119,22 @@ func TestHelpMarksRequiredAndOptional(t *testing.T) {
 	_, stdout, _ = runCLI("coverage", "--help")
 	if !regexp.MustCompile(`(?m)^anchor  \(optional section`).MatchString(stdout) {
 		t.Error("coverage help does not mark anchor as an optional section")
+	}
+}
+
+// TestCompareHelpListsEveryColumn checks that compare --help prints each column
+// a query may name on its own line, with its meaning on the next.
+func TestCompareHelpListsEveryColumn(t *testing.T) {
+	columns := query.ReferenceOf(query.StartCompare()).Columns
+	if len(columns) == 0 {
+		t.Fatal("the compare reference has no columns")
+	}
+	_, stdout, _ := runCLI("compare", "--help")
+	for _, column := range columns {
+		meaningStart, _, _ := strings.Cut(column.Meaning, " ")
+		if !strings.Contains(stdout, "\n"+column.Name+"\n    "+meaningStart+" ") {
+			t.Errorf("compare --help does not list column %s with its meaning", column.Name)
+		}
 	}
 }
 
