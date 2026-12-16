@@ -365,7 +365,7 @@ func (m *Model) minimizeLM(xInit []float64, activeObs []bool, softL1Meas bool) (
 	return x, nil
 }
 
-func findUnconstrainedModes(jac [][]float64, varNames []string, tol float64) []UnconstrainedMode {
+func findUnconstrainedModes(jac [][]float64, varNames []string, tolerance float64) []UnconstrainedMode {
 	n := len(varNames)
 	if n == 0 {
 		return nil
@@ -374,7 +374,7 @@ func findUnconstrainedModes(jac [][]float64, varNames []string, tol float64) []U
 	var modes []UnconstrainedMode
 	for k := n - 1; k >= 0; k-- {
 		sv := math.Sqrt(math.Max(vals[k], 0))
-		if sv >= tol {
+		if sv >= tolerance {
 			continue
 		}
 		bestIdx := 0

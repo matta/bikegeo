@@ -39,19 +39,19 @@ func FuzzTransformRoundTrip(f *testing.F) {
 		postToWorld := postLocalMint.UnsafeTransform(testWorld, testWorldMint.Point(originX, originY), pose.Deg(headingDeg))
 		a := postLocalMint.Point(aX, aY)
 		b := postLocalMint.Point(bX, bY)
-		tol := 1e-9 * (1 + math.Abs(originX) + math.Abs(originY) + math.Abs(aX) + math.Abs(aY) + math.Abs(bX) + math.Abs(bY))
+		tolerance := 1e-9 * (1 + math.Abs(originX) + math.Abs(originY) + math.Abs(aX) + math.Abs(aY) + math.Abs(bX) + math.Abs(bY))
 
 		worldA, worldB := postToWorld.ApplyPoint(a), postToWorld.ApplyPoint(b)
-		if got, want := worldA.DistanceTo(worldB), a.DistanceTo(b); !near(got, want, tol) {
-			t.Fatalf("distance after transform = %v, want %v (tol %v)", got, want, tol)
+		if got, want := worldA.DistanceTo(worldB), a.DistanceTo(b); !near(got, want, tolerance) {
+			t.Fatalf("distance after transform = %v, want %v (tolerance %v)", got, want, tolerance)
 		}
 
 		back := postToWorld.Inverse().ApplyPoint(worldA)
 		if back.CoordinateSystem() != postLocal {
 			t.Fatalf("inverse returned a point in %v, want %v", back.CoordinateSystem(), postLocal)
 		}
-		if !near(back.X(), aX, tol) || !near(back.Y(), aY, tol) {
-			t.Fatalf("round trip = (%v, %v), want (%v, %v) (tol %v)", back.X(), back.Y(), aX, aY, tol)
+		if !near(back.X(), aX, tolerance) || !near(back.Y(), aY, tolerance) {
+			t.Fatalf("round trip = (%v, %v), want (%v, %v) (tolerance %v)", back.X(), back.Y(), aX, aY, tolerance)
 		}
 	})
 }
@@ -69,15 +69,15 @@ func FuzzComposeMatchesSteps(f *testing.F) {
 		cradleToPost := cradleLocalMint.UnsafeTransform(postLocal, postLocalMint.Point(innerX, innerY), pose.Deg(innerDeg))
 		postToWorld := postLocalMint.UnsafeTransform(testWorld, testWorldMint.Point(outerX, outerY), pose.Deg(outerDeg))
 		p := cradleLocalMint.Point(pX, pY)
-		tol := 1e-9 * (1 + math.Abs(innerX) + math.Abs(innerY) + math.Abs(outerX) + math.Abs(outerY) + math.Abs(pX) + math.Abs(pY))
+		tolerance := 1e-9 * (1 + math.Abs(innerX) + math.Abs(innerY) + math.Abs(outerX) + math.Abs(outerY) + math.Abs(pX) + math.Abs(pY))
 
 		composed := pose.Compose(cradleToPost, postToWorld).ApplyPoint(p)
 		stepped := postToWorld.ApplyPoint(cradleToPost.ApplyPoint(p))
 		if composed.CoordinateSystem() != testWorld {
 			t.Fatalf("composed transform returned a point in %v, want %v", composed.CoordinateSystem(), testWorld)
 		}
-		if !near(composed.X(), stepped.X(), tol) || !near(composed.Y(), stepped.Y(), tol) {
-			t.Fatalf("composed = (%v, %v), stepped = (%v, %v) (tol %v)", composed.X(), composed.Y(), stepped.X(), stepped.Y(), tol)
+		if !near(composed.X(), stepped.X(), tolerance) || !near(composed.Y(), stepped.Y(), tolerance) {
+			t.Fatalf("composed = (%v, %v), stepped = (%v, %v) (tolerance %v)", composed.X(), composed.Y(), stepped.X(), stepped.Y(), tolerance)
 		}
 	})
 }
@@ -94,18 +94,18 @@ func FuzzRotationRoundTrip(f *testing.F) {
 		}
 		postToWorld := postLocalMint.UnsafeRotation(testWorld, pose.Deg(headingDeg))
 		v := postLocalMint.Vector(dX, dY)
-		tol := 1e-9 * (1 + math.Abs(dX) + math.Abs(dY))
+		tolerance := 1e-9 * (1 + math.Abs(dX) + math.Abs(dY))
 
 		inWorld := postToWorld.ApplyVector(v)
-		if got, want := inWorld.Norm(), v.Norm(); !near(got, want, tol) {
-			t.Fatalf("length after rotation = %v, want %v (tol %v)", got, want, tol)
+		if got, want := inWorld.Norm(), v.Norm(); !near(got, want, tolerance) {
+			t.Fatalf("length after rotation = %v, want %v (tolerance %v)", got, want, tolerance)
 		}
 		back := postToWorld.Inverse().ApplyVector(inWorld)
 		if back.CoordinateSystem() != postLocal {
 			t.Fatalf("inverse returned a vector in %v, want %v", back.CoordinateSystem(), postLocal)
 		}
-		if !near(back.X(), dX, tol) || !near(back.Y(), dY, tol) {
-			t.Fatalf("round trip = (%v, %v), want (%v, %v) (tol %v)", back.X(), back.Y(), dX, dY, tol)
+		if !near(back.X(), dX, tolerance) || !near(back.Y(), dY, tolerance) {
+			t.Fatalf("round trip = (%v, %v), want (%v, %v) (tolerance %v)", back.X(), back.Y(), dX, dY, tolerance)
 		}
 	})
 }
@@ -122,15 +122,15 @@ func FuzzAdvanceDistance(f *testing.F) {
 			t.Skip("input outside the fuzzed domain")
 		}
 		start := pose.NewPose(testWorldMint.Point(originX, originY), pose.Deg(headingDeg))
-		tol := 1e-9 * (1 + math.Abs(originX) + math.Abs(originY) + math.Abs(distMm))
+		tolerance := 1e-9 * (1 + math.Abs(originX) + math.Abs(originY) + math.Abs(distMm))
 
 		moved := start.Advance(distMm)
-		if got, want := start.Origin().DistanceTo(moved.Origin()), math.Abs(distMm); !near(got, want, tol) {
-			t.Fatalf("Advance(%v) moved %v, want %v (tol %v)", distMm, got, want, tol)
+		if got, want := start.Origin().DistanceTo(moved.Origin()), math.Abs(distMm); !near(got, want, tolerance) {
+			t.Fatalf("Advance(%v) moved %v, want %v (tolerance %v)", distMm, got, want, tolerance)
 		}
 		back := moved.Turn(180).Advance(distMm).Origin()
-		if !near(back.X(), originX, tol) || !near(back.Y(), originY, tol) {
-			t.Fatalf("there and back = (%v, %v), want (%v, %v) (tol %v)", back.X(), back.Y(), originX, originY, tol)
+		if !near(back.X(), originX, tolerance) || !near(back.Y(), originY, tolerance) {
+			t.Fatalf("there and back = (%v, %v), want (%v, %v) (tolerance %v)", back.X(), back.Y(), originX, originY, tolerance)
 		}
 	})
 }
@@ -154,9 +154,9 @@ func FuzzDecomposeAlongRebuilds(f *testing.F) {
 			t.Skip("parallel headings have no decomposition")
 		}
 		rebuilt := pose.Along(headingA, a).Add(pose.Along(headingB, b))
-		tol := 1e-9 * (1 + math.Abs(dX) + math.Abs(dY) + math.Abs(a) + math.Abs(b))
-		if !near(rebuilt.X(), dX, tol) || !near(rebuilt.Y(), dY, tol) {
-			t.Fatalf("rebuilt = (%v, %v), want (%v, %v) (a %v, b %v, tol %v)", rebuilt.X(), rebuilt.Y(), dX, dY, a, b, tol)
+		tolerance := 1e-9 * (1 + math.Abs(dX) + math.Abs(dY) + math.Abs(a) + math.Abs(b))
+		if !near(rebuilt.X(), dX, tolerance) || !near(rebuilt.Y(), dY, tolerance) {
+			t.Fatalf("rebuilt = (%v, %v), want (%v, %v) (a %v, b %v, tolerance %v)", rebuilt.X(), rebuilt.Y(), dX, dY, a, b, tolerance)
 		}
 	})
 }

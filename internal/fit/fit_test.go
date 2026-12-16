@@ -22,10 +22,10 @@ func statPt(x, y float64) pose.Point {
 	return bounds.UnsafeStaticPoint(x, y)
 }
 
-func assertNear(t *testing.T, label string, got, want, tol float64) {
+func assertNear(t *testing.T, label string, got, want, tolerance float64) {
 	t.Helper()
-	if math.IsNaN(got) || math.Abs(got-want) > tol {
-		t.Errorf("%s = %.12g, want %.12g (±%v)", label, got, want, tol)
+	if math.IsNaN(got) || math.Abs(got-want) > tolerance {
+		t.Errorf("%s = %.12g, want %.12g (±%v)", label, got, want, tolerance)
 	}
 }
 

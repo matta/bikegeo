@@ -213,11 +213,11 @@ func brpFitNote(placement assembly.Placement, rearLimited bool) string {
 	if !rearLimited {
 		return ""
 	}
-	const tol = 1e-4
-	railAtRear := placement.Bounds.SaddleRailOffset.AtMin(tol)
-	railAtFront := placement.Bounds.SaddleRailOffset.AtMax(tol)
-	postAtMaxExt := placement.Bounds.SeatpostInsertion.AtMin(tol)
-	postAtBottom := placement.Bounds.SeatpostInsertion.AtMax(tol)
+	const tolerance = 1e-4
+	railAtRear := placement.Bounds.SaddleRailOffset.AtMin(tolerance)
+	railAtFront := placement.Bounds.SaddleRailOffset.AtMax(tolerance)
+	postAtMaxExt := placement.Bounds.SeatpostInsertion.AtMin(tolerance)
+	postAtBottom := placement.Bounds.SeatpostInsertion.AtMax(tolerance)
 
 	var reasons []string
 	if railAtRear {
@@ -237,16 +237,16 @@ func brpFitNote(placement assembly.Placement, rearLimited bool) string {
 // to a centered ±5 mm band and the hardware travel limits.
 func formatRailPosition(offsetMm, limitMm float64) string {
 	const (
-		tol              = 1e-4
+		tolerance        = 1e-4
 		railIdealLimitMm = 5.0
 	)
-	if offsetMm >= limitMm-tol {
+	if offsetMm >= limitMm-tolerance {
 		return "Max fwd"
 	}
-	if offsetMm <= -limitMm+tol {
+	if offsetMm <= -limitMm+tolerance {
 		return "Max back"
 	}
-	if math.Abs(offsetMm) <= railIdealLimitMm+tol {
+	if math.Abs(offsetMm) <= railIdealLimitMm+tolerance {
 		return "Centered"
 	}
 	if offsetMm > 0 {

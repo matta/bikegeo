@@ -11,13 +11,13 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-func assertPoint(t *testing.T, name string, got pose.Point, x, y, tol float64) {
+func assertPoint(t *testing.T, name string, got pose.Point, x, y, tolerance float64) {
 	t.Helper()
 	if got.CoordinateSystem() != bounds.DynamicWorld {
 		t.Fatalf("%s coordinate system = %s, want %s", name, got.CoordinateSystem(), bounds.DynamicWorld)
 	}
-	if !(math.Abs(got.X()-x) <= tol && math.Abs(got.Y()-y) <= tol) {
-		t.Errorf("%s = (%.6f, %.6f), want (%v, %v) ± %v", name, got.X(), got.Y(), x, y, tol)
+	if !(math.Abs(got.X()-x) <= tolerance && math.Abs(got.Y()-y) <= tolerance) {
+		t.Errorf("%s = (%.6f, %.6f), want (%v, %v) ± %v", name, got.X(), got.Y(), x, y, tolerance)
 	}
 }
 

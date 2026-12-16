@@ -542,10 +542,10 @@ func TestCheckChartConsistencyRejectsMismatchedBasisCup(t *testing.T) {
 }
 
 func TestMeasureChartConsistencyExposesChecks(t *testing.T) {
-	expectNear := func(name string, got, want, tol float64) {
+	expectNear := func(name string, got, want, tolerance float64) {
 		t.Helper()
-		if !near(got, want, tol) {
-			t.Errorf("%s = %.4f, want %.4f (±%g)", name, got, want, tol)
+		if !near(got, want, tolerance) {
+			t.Errorf("%s = %.4f, want %.4f (±%g)", name, got, want, tolerance)
 		}
 	}
 	assertTerms := func(got []roundingTerm, wantCols []string, wantMm []float64) {

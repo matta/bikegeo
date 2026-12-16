@@ -98,10 +98,10 @@ func TestFenrirForkCoupledAndCatalogSurveys(t *testing.T) {
 	})
 }
 
-// near reports whether got is within tol of want. It is false when either
+// near reports whether got is within tolerance of want. It is false when either
 // value is NaN, so a NaN result fails the check instead of slipping through.
-func near(got, want, tol float64) bool {
-	return math.Abs(got-want) <= tol
+func near(got, want, tolerance float64) bool {
+	return math.Abs(got-want) <= tolerance
 }
 
 // rotateDeg turns (x, y) counter-clockwise about BB by deg.
@@ -120,14 +120,14 @@ func rotateDeg(x, y, deg float64) (float64, float64) {
 // misses by several millimeters.
 func checkDynamicTransfer(t *testing.T, rec *fenrir.ReconciliationReport) {
 	t.Helper()
-	const tol = 0.02
+	const tolerance = 0.02
 	pitch := float64(rec.ForkSagPitchDeg)
 	if !near(rec.PostSagAlongShaftMm, -4.3, 1e-9) || !near(rec.PostSagRearwardMm, 5.5, 1e-9) {
 		t.Errorf("post sag step = (%v, %v) mm, want the catalog ShockStop's (−4.3, +5.5) mm", rec.PostSagAlongShaftMm, rec.PostSagRearwardMm)
 	}
 	checkLandmark := func(name string, got fenrir.LandmarkWithSigma, wantX, wantY float64) {
 		t.Helper()
-		if !near(got.X, wantX, tol) || !near(got.Y, wantY, tol) {
+		if !near(got.X, wantX, tolerance) || !near(got.Y, wantY, tolerance) {
 			t.Errorf("%s = (%.3f, %.3f) mm, want (%.3f, %.3f) mm", name, got.X, got.Y, wantX, wantY)
 		}
 	}

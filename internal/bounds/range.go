@@ -142,12 +142,12 @@ func (b BoundStatus) WithinMargin(mm float64) bool {
 	return b.MarginMm() <= mm
 }
 
-// AtMin reports whether Value sits within tol of Min.
-func (b BoundStatus) AtMin(tol float64) bool {
-	return math.Abs(b.Value-b.Min) <= tol
+// AtMin reports whether Value sits within tolerance of Min.
+func (b BoundStatus) AtMin(tolerance float64) bool {
+	return math.Abs(b.Value-b.Min) <= tolerance
 }
 
-// AtMax reports whether Value sits within tol of Max.
-func (b BoundStatus) AtMax(tol float64) bool {
-	return math.Abs(b.Value-b.Max) <= tol
+// AtMax reports whether Value sits within tolerance of Max.
+func (b BoundStatus) AtMax(tolerance float64) bool {
+	return math.Abs(b.Value-b.Max) <= tolerance
 }
