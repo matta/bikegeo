@@ -32,14 +32,16 @@ Keep one physical, analytical, and visual source of truth in Go, and treat the R
 Decide the direction now—right before Phase 6a slice 1 adds `/compare`'s form-rejection fence and hidden inputs—without interrupting Phase 6a's query-engine work.
 
 - **First — Governance & plan update:** Update [DESIGN.md](../DESIGN.md) (§0–1), [TAKE_FROM_V2.md](../TAKE_FROM_V2.md) (§1, §2.6, Phase 8), [QUERY_CLAUSES_DESIGN.md](../QUERY_CLAUSES_DESIGN.md) (removing page rejection fences and URL-only schema rules), and root [AGENTS.md](../../AGENTS.md) (replacing "HTMX & Web UI Discipline" and recording the serialization rubric via [UPDATING_AGENTS.md](../UPDATING_AGENTS.md)) before deleting the pages those documents still require.
-- **Next, delete the pages:** remove `/bike`, `/compare`, `bikegeo serve`, their templates and tests, and `goquery`. No interim text-box pages (see [turn05.md](turn05.md)).
-  - Keep the diagram: move it to its own package and add `bikegeo bike --svg`, so there is still a picture to look at (`T05-1`).
+- **Next, delete the pages:** remove `/bike`, `/compare`, `bikegeo serve`, their templates and tests, and `goquery`. `serve` returns with the API. No interim text-box pages (see [turn05.md](turn05.md)).
+  - Keep the diagram: move it to its own package and add `bikegeo bike --svg`, so there is still a picture to look at.
   - Name the last commit that has the pages in the Phase 8 plan, with the list of facts only the pages show, so the React app can recover them.
   - Replace the `/bike` page benchmark with one in `internal/query`, because Phase 6a's 100 ms target is measured there today.
 - **Then, before the rest of Phase 6a slice 1:**
   - Upgrade `internal/document` for null-free JSON read/write (`Optional[T]` `omitzero`, `ReadJSON` with `json.Number`, struct-slice/map support in `Decode`/`Write`/`Fields`, and removal of scalar-to-list coercion and dot-key bans) so `coverage` can emit `bike_query` as a `query.Bike` JSON object and the CLI accepts TOML or JSON files/stdin.
-  - Delete `dotted.go` and blank-input handling, and migrate the dotted-string tests that remain outside `internal/web` (see [turn03.md](turn03.md)).
-- **Page work that leaves Phase 6a:** slice 1's rejection check and hidden sort order, slice 4's blank-box rule, and slice 7's function deriving `/bike`'s alternatives from its form. Slice 2 deletes `bikegeo bike`'s `builds` list instead of rebuilding it (`T05-2`).
+  - Delete `dotted.go`, blank-input handling, and `document.FieldError`'s `Raw` text, which only the pages show, and migrate the dotted-string tests that remain outside `internal/web` (see [turn03.md](turn03.md)).
+- **Page work that leaves Phase 6a:** slice 1's rejection check and hidden sort order, slice 4's blank-box rule, and slice 7's function deriving `/bike`'s alternatives from its form. Slice 2 deletes `bikegeo bike`'s `builds` list instead of rebuilding it (see [turn06.md](turn06.md)).
+  - Delete `settings.fork_options` in the same slice, since it only chooses which forks that list tries.
+  - Move the frame-decision and coverage checks that read the list to `compare`'s setups before deleting it.
 - **During Phase 6a–6b:** Shape new query clauses (such as Slice 3's multi-sag per fork, modeled as records or sub-tables rather than bare `map[string][]float64`) under the data rubric below; in Phase 6b, express `status`-tagged readouts as exported per-variant Go wire structs alongside `IncompatiblePair` and unified miss/unit naming.
 - **Right after Phase 6b, before Phase 7:** Expose the thin Go HTTP JSON/SVG router over the settled query, incompatibility, and readout schemas, add recorded request/response tests, and add TypeScript type generation. Start the Vite + React app here with a comparison table, one bike's readout, and its diagram.
 - **Phase 8:** Grow that app into the unified `/workbench` UI, proxying `/api` to `bikegeo serve` (with a one-command `Makefile` launcher), reusing `v2`'s `workbench.css` design tokens.
@@ -66,8 +68,3 @@ Every structured encoding in `bikegeo`—**program inputs (queries and API reque
   - *Mutually exclusive named fields ("pick one criterion" inputs with no shared fields):* Use flat optional sub-objects on the parent (`{"xy": {...}}` vs. `{"polar": {...}}`, matching `protojson` `oneof`) and validate that at most one is set; represent payload-less modes as closed string enums rather than empty `{}` wrappers.
 - **Safe scalars & closed string enums:** Keep numeric integers within IEEE 754 safe bounds (`±(2^53 − 1)`, preferring 32-bit bounds; 64-bit IDs/hashes as strings) and reject fractional numbers on integer fields. Allow only finite floats (omit `min` or `max` on bounds objects for unbounded ends; normalize `-0.0` to `0`). Encode enums as lowercase `snake_case` strings validated against a closed set, and quote dates/timestamps (RFC 3339 / ISO-8601) and ambiguous YAML/TOML tokens as strings.
 - **Homogeneous arrays & simple string-keyed maps:** Encode every list field as an array (`filter = ["..."]`, never scalar-to-list shorthand) whose elements share one static type (which may be a `kind`/`status`-discriminated object). Use UTF-8 string map keys (preferring ASCII `[a-z0-9_-]`), and prefer an array of named objects (`[{"fork": "sid_d1_110", "sag_pct": 15}]`) or a map to a named struct (`{"sid_d1_110": {"sag_pct": [15, 20]}}`) over bare nested collections (`map<string, number[]>`, `number[][]`).
-
-## Open issues
-
-- `T05-1` (`awaiting Matt`): keep the diagram through `bikegeo bike --svg`, or delete it with the pages? See [turn05.md](turn05.md).
-- `T05-2` (`awaiting Matt`): delete `bikegeo bike`'s `builds` list in slice 2 rather than slice 7? See [turn05.md](turn05.md).
