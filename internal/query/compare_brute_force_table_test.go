@@ -42,6 +42,8 @@ const (
 	// The small size's seat tube is too short for the seatposts to reach the
 	// BRP target's height.
 	smallSizeName = "S"
+	// A second medium size, physically identical to the first.
+	mediumTwinSizeName = "M-twin"
 
 	rigidForkID      = "rigid-483"
 	rigidTwinForkID  = "rigid-483-twin"
@@ -501,6 +503,9 @@ type tableCoverage struct {
 	// kept at least one, by cut: grouping, the per-group limit, and the
 	// overall limit.
 	PartialCuts [3]int
+	// SplitPeers counts answers in which a cut kept one row and dropped a row
+	// of the same partition that ties with it on every key, by cut.
+	SplitPeers [3]int
 }
 
 func compareTableValues(a, b tableValue) int {
@@ -564,40 +569,131 @@ func partitionKey(row tableRow, columns []tableColumn) string {
 }
 
 // keepFirstOfEachPartition keeps the first rowsPerPartition rows of each set
-// of values of columns, in the order sorted holds them.
-func keepFirstOfEachPartition(sorted []tableRow, columns []tableColumn, rowsPerPartition int) []tableRow {
+// of values of columns, in the order sorted holds them. It reports whether it
+// dropped a row that ties on every key of query with a kept row of its
+// partition.
+func keepFirstOfEachPartition(query tableQuery, sorted []tableRow, columns []tableColumn, rowsPerPartition int) (kept []tableRow, splitPeers bool) {
 	counts := map[string]int{}
-	var kept []tableRow
+	lastKept := map[string]tableRow{}
 	for _, row := range sorted {
 		key := partitionKey(row, columns)
 		if counts[key] < rowsPerPartition {
 			counts[key]++
+			lastKept[key] = row
 			kept = append(kept, row)
+			continue
+		}
+		// Peers sit together in sorted, so a dropped row that ties with any
+		// kept row of its partition ties with the last one kept.
+		if last, hasKept := lastKept[key]; hasKept && compareTableRows(query, last, row, nil) == 0 {
+			splitPeers = true
 		}
 	}
-	return kept
+	return kept, splitPeers
+}
+
+// sortTable sorts the whole table by the outcome and query's order keys,
+// keeping rows that tie on every key in the order table holds them.
+// coverage may be nil.
+func sortTable(query tableQuery, table []tableRow, coverage *tableCoverage) []tableRow {
+	rows := slices.Clone(table)
+	slices.SortStableFunc(rows, func(a, b tableRow) int { return compareTableRows(query, a, b, coverage) })
+	return rows
+}
+
+// cutSortedTable applies each cut the query sets, in turn, to the whole
+// sorted table. coverage may be nil.
+func cutSortedTable(query tableQuery, sorted []tableRow, coverage *tableCoverage) []tableRow {
+	rows := sorted
+	cut := func(which int, after []tableRow, splitPeers bool) {
+		if coverage != nil {
+			if len(after) < len(rows) && len(after) > 0 {
+				coverage.PartialCuts[which]++
+			}
+			if splitPeers {
+				coverage.SplitPeers[which]++
+			}
+		}
+		rows = after
+	}
+	if len(query.Grouping) > 0 {
+		kept, splitPeers := keepFirstOfEachPartition(query, rows, query.Grouping, 1)
+		cut(0, kept, splitPeers)
+	}
+	if query.PerGroup != nil {
+		kept, splitPeers := keepFirstOfEachPartition(query, rows, query.PerGroup.Columns, query.PerGroup.Rows)
+		cut(1, kept, splitPeers)
+	}
+	if query.Limit != nil {
+		limit := *query.Limit
+		splitPeers := limit > 0 && limit < len(rows) && compareTableRows(query, rows[limit-1], rows[limit], nil) == 0
+		cut(2, rows[:min(len(rows), limit)], splitPeers)
+	}
+	return rows
 }
 
 // answerTableQuery sorts the whole table, keeping rows that tie on every key
 // in the order table holds them, then applies each cut the query sets to the
 // whole sorted list in turn. coverage may be nil.
 func answerTableQuery(query tableQuery, table []tableRow, coverage *tableCoverage) []tableRow {
-	rows := slices.Clone(table)
-	slices.SortStableFunc(rows, func(a, b tableRow) int { return compareTableRows(query, a, b, coverage) })
-	cut := func(which int, after []tableRow) {
-		if coverage != nil && len(after) < len(rows) && len(after) > 0 {
-			coverage.PartialCuts[which]++
+	return cutSortedTable(query, sortTable(query, table, coverage), coverage)
+}
+
+// maxPeerOrders bounds how many orders of the peers everyPeerOrderAnswer
+// tries, so a test whose table has too many ties fails instead of running for
+// hours.
+const maxPeerOrders = 200_000
+
+// everyPeerOrderAnswer returns every answer to query that some order of the
+// table's peers gives, each as its rows' identities joined by spaces. The
+// answer is as if the whole table were sorted once with its peers in some
+// order, and the cuts then used that one order, so it tries every order of
+// every run of peers in the sorted table.
+func everyPeerOrderAnswer(t *testing.T, query tableQuery, table []tableRow) map[string]bool {
+	t.Helper()
+	sorted := sortTable(query, table, nil)
+	var runs [][]tableRow
+	orders := 1
+	for start := 0; start < len(sorted); {
+		end := start + 1
+		for end < len(sorted) && compareTableRows(query, sorted[start], sorted[end], nil) == 0 {
+			end++
 		}
-		rows = after
+		runs = append(runs, sorted[start:end])
+		for count := 2; count <= end-start; count++ {
+			orders *= count
+		}
+		if orders > maxPeerOrders {
+			t.Fatalf("the table has more than %d orders of its peers under %v", maxPeerOrders, query)
+		}
+		start = end
 	}
-	if len(query.Grouping) > 0 {
-		cut(0, keepFirstOfEachPartition(rows, query.Grouping, 1))
+	answers := map[string]bool{}
+	var visit func(run int, prefix []tableRow)
+	visit = func(run int, prefix []tableRow) {
+		if run == len(runs) {
+			answers[strings.Join(rowIdentities(cutSortedTable(query, prefix, nil)), " ")] = true
+			return
+		}
+		for _, order := range permutations(runs[run]) {
+			visit(run+1, slices.Concat(prefix, order))
+		}
 	}
-	if query.PerGroup != nil {
-		cut(1, keepFirstOfEachPartition(rows, query.PerGroup.Columns, query.PerGroup.Rows))
+	visit(0, nil)
+	return answers
+}
+
+// permutations returns every order of rows.
+func permutations(rows []tableRow) [][]tableRow {
+	if len(rows) <= 1 {
+		return [][]tableRow{slices.Clone(rows)}
 	}
-	if query.Limit != nil {
-		cut(2, rows[:min(len(rows), *query.Limit)])
+	var all [][]tableRow
+	for i := range rows {
+		rest := slices.Concat(rows[:i], rows[i+1:])
+		for _, tail := range permutations(rest) {
+			all = append(all, append([]tableRow{rows[i]}, tail...))
+		}
 	}
-	return rows
+	return all
 }

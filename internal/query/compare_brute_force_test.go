@@ -10,6 +10,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 )
 
@@ -468,5 +469,205 @@ func assertPlacedBuildIsRows(t *testing.T, placed PlacedSetup, row tableRow) {
 		!slices.Equal(build.RearLimitedBy(), want.RearLimitedBy()),
 		!reflect.DeepEqual(build.Placement(), want.Placement()):
 		t.Errorf("%s: the placed build differs from the table row's build", row.identity())
+	}
+}
+
+// The tests below hold answers that ties leave open. The pipeline's answer is
+// correct when some order of the peers gives exactly that answer, so each
+// small table tries every order of its peers.
+
+// mediumSize is the medium size of the slack frame under name.
+func mediumSize(t *testing.T, name string) compare.Size {
+	size := bruteForceSizes(t, 73, 0)[0]
+	size.Name = name
+	return size
+}
+
+var (
+	rigidFork      = compare.Fork{ID: rigidForkID, Travel: parts.TravelRigid, Build: bruteForceRigidFork}
+	rigidTwinFork  = compare.Fork{ID: rigidTwinForkID, Travel: parts.TravelRigid, Build: bruteForceRigidFork}
+	suspensionFork = compare.Fork{ID: suspensionForkID, Travel: parts.Travel120, Build: bruteForceSuspensionFork}
+)
+
+// tieRequest is the brute-force request on the setback post with its frames
+// and stems replaced, and spacer stacks up to maxSpacersMm.
+func tieRequest(t *testing.T, frames []compare.Frame, stems []fit.StemOption, maxSpacersMm float64) compare.Request {
+	req := bruteForceRequest(t, setbackSeatpost(t), withoutTwins)
+	req.Frames, req.Stems, req.MaxSpacersMm = frames, stems, maxSpacersMm
+	return req
+}
+
+// selectedIdentities runs SelectCompareSetups and returns its rows'
+// identities joined by spaces.
+func selectedIdentities(t *testing.T, req compare.Request) string {
+	t.Helper()
+	placed, err := SelectCompareSetups(req)
+	if err != nil {
+		t.Fatalf("SelectCompareSetups: %v", err)
+	}
+	setups := make([]compare.Setup, len(placed))
+	for i := range placed {
+		setups[i] = placed[i].Setup
+	}
+	return strings.Join(setupIdentities(setups), " ")
+}
+
+func sortedKeys(set map[string]bool) []string {
+	keys := make([]string, 0, len(set))
+	for key := range set {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// assertExpectedAnswers checks the table's answers against the ones a person
+// worked out, so the reference and the pipeline can't share a misreading.
+func assertExpectedAnswers(t *testing.T, got map[string]bool, want []string) {
+	t.Helper()
+	if !slices.Equal(sortedKeys(got), slices.Sorted(slices.Values(want))) {
+		t.Fatalf("the table's answers are\n%s\nwant\n%s", strings.Join(sortedKeys(got), "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// tiedRuns is how many times a tied case runs the pipeline. Each run shuffles
+// the peers with a new random seed. Where a case has two or more answers,
+// each with a chance of at least a quarter, every run giving the same answer
+// has a chance below (3/4)^63, about 1 in 70 million.
+const tiedRuns = 64
+
+// TestBruteForceTiedComparison runs the comparison's own query, through
+// SelectCompareSetups, on small tables with twins, and accepts each answer
+// only if some order of the peers gives it.
+func TestBruteForceTiedComparison(t *testing.T) {
+	shortStem := mustBruteForceStem(t, shortStemID, 70, 6)
+	shortTwinStem := mustBruteForceStem(t, shortTwinStemID, 70, 6)
+	longStem := mustBruteForceStem(t, longStemID, 90, -6)
+	steep := compare.Frame{ID: steepFrameID, Sizes: bruteForceSizes(t, 75.25, 250)[:1], Forks: []compare.Fork{rigidFork}}
+	cases := []struct {
+		name string
+		req  compare.Request
+	}{
+		{"twin frame and twin stem", tieRequest(t, []compare.Frame{
+			{ID: slackFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName)}, Forks: []compare.Fork{rigidFork}},
+			{ID: slackTwinFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName)}, Forks: []compare.Fork{rigidFork}},
+			steep,
+		}, []fit.StemOption{shortStem, shortTwinStem, longStem}, 0)},
+		{"twin fork", tieRequest(t, []compare.Frame{
+			{ID: slackFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName)}, Forks: []compare.Fork{rigidFork, rigidTwinFork, suspensionFork}},
+			{ID: steepFrameID, Sizes: bruteForceSizes(t, 75.25, 250)[:1], Forks: []compare.Fork{rigidFork, rigidTwinFork, suspensionFork}},
+		}, []fit.StemOption{shortStem}, 10)},
+	}
+	limits := []struct{ topPerFrame, top int }{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {0, 2}, {0, 3}, {1, 1}, {2, 3}}
+	var coverage tableCoverage
+	ambiguous := 0
+	for _, tc := range cases {
+		table := buildTable(t, tc.req)
+		for _, limit := range limits {
+			t.Run(fmt.Sprintf("%s/%d per frame/%d overall", tc.name, limit.topPerFrame, limit.top), func(t *testing.T) {
+				query := comparisonQuery(limit.topPerFrame, limit.top)
+				valid := everyPeerOrderAnswer(t, query, table)
+				answerTableQuery(query, table, &coverage)
+				if len(valid) > 1 {
+					ambiguous++
+				}
+				req := tc.req
+				req.TopPerFrame, req.Top = limit.topPerFrame, limit.top
+				for range tiedRuns / 4 {
+					if got := selectedIdentities(t, req); !valid[got] {
+						t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
+					}
+				}
+			})
+		}
+	}
+	// Fail closed: the limits must cut between tied rows, and ties must leave
+	// more than one answer.
+	if coverage.SplitPeers[1] == 0 || coverage.SplitPeers[2] == 0 {
+		t.Errorf("the per-frame limit split peers in %d cases and the overall limit in %d; want each above 0",
+			coverage.SplitPeers[1], coverage.SplitPeers[2])
+	}
+	if ambiguous == 0 {
+		t.Error("no case had more than one correct answer")
+	}
+}
+
+// TestBruteForceTiedSizesOfOneFrame is the design's first tied shape: three
+// tied setups, two of the slack frame in identical sizes and one of its twin
+// frame, with at most one row per frame. The twin frame with either size of
+// the slack frame is correct, in either order; the two sizes of the slack
+// frame together are wrong, though each is a tied candidate and the number of
+// rows is right.
+func TestBruteForceTiedSizesOfOneFrame(t *testing.T) {
+	req := tieRequest(t, []compare.Frame{
+		{ID: slackFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName), mediumSize(t, mediumTwinSizeName)}, Forks: []compare.Fork{rigidFork}},
+		{ID: slackTwinFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName)}, Forks: []compare.Fork{rigidFork}},
+	}, []fit.StemOption{mustBruteForceStem(t, shortStemID, 70, 6)}, 0)
+	req.TopPerFrame = 1
+	const (
+		slackMedium     = "slack/M/rigid-483@0%/0mm/stem-70-+6"
+		slackMediumTwin = "slack/M-twin/rigid-483@0%/0mm/stem-70-+6"
+		twinMedium      = "slack-twin/M/rigid-483@0%/0mm/stem-70-+6"
+	)
+	valid := everyPeerOrderAnswer(t, comparisonQuery(1, 0), buildTable(t, req))
+	assertExpectedAnswers(t, valid, []string{
+		slackMedium + " " + twinMedium,
+		twinMedium + " " + slackMedium,
+		slackMediumTwin + " " + twinMedium,
+		twinMedium + " " + slackMediumTwin,
+	})
+	seen := map[string]bool{}
+	for range tiedRuns {
+		got := selectedIdentities(t, req)
+		if !valid[got] {
+			t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
+		}
+		seen[got] = true
+	}
+	// Fail closed: the shuffle must reach more than one correct answer.
+	if len(seen) < 2 {
+		t.Errorf("%d runs all gave %v; the peers are not being shuffled", tiedRuns, sortedKeys(seen))
+	}
+}
+
+// TestBruteForceTiesChangeTheRowCount is the design's second tied shape:
+// grouping by frame, then one row per fork, where only one of the slack
+// frame's two tied forks is the one its twin frame has. Which of the slack
+// frame's rows survives the grouping decides whether the fork limit keeps one
+// row or two.
+func TestBruteForceTiesChangeTheRowCount(t *testing.T) {
+	req := tieRequest(t, []compare.Frame{
+		{ID: slackFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName)}, Forks: []compare.Fork{rigidFork, rigidTwinFork}},
+		{ID: slackTwinFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName)}, Forks: []compare.Fork{rigidFork}},
+	}, []fit.StemOption{mustBruteForceStem(t, shortStemID, 70, 6)}, 0)
+	query := tableQuery{
+		Order:    comparisonOrder,
+		Grouping: []tableColumn{frameIDTableColumn},
+		PerGroup: &tableGroupLimit{Columns: []tableColumn{forkIDTableColumn}, Rows: 1},
+	}
+	const (
+		slackRigid     = "slack/M/rigid-483@0%/0mm/stem-70-+6"
+		slackRigidTwin = "slack/M/rigid-483-twin@0%/0mm/stem-70-+6"
+		twinRigid      = "slack-twin/M/rigid-483@0%/0mm/stem-70-+6"
+	)
+	valid := everyPeerOrderAnswer(t, query, buildTable(t, req))
+	assertExpectedAnswers(t, valid, []string{
+		slackRigid,
+		twinRigid,
+		slackRigidTwin + " " + twinRigid,
+		twinRigid + " " + slackRigidTwin,
+	})
+	setups := visitSetups(t, req)
+	columns := newPipelineColumns(req)
+	seen := map[string]bool{}
+	for range tiedRuns {
+		got := strings.Join(setupIdentities(runPipeline(t, columns, query, setups)), " ")
+		if !valid[got] {
+			t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
+		}
+		seen[got] = true
+	}
+	if len(seen) < 2 {
+		t.Errorf("%d runs all gave %v; the peers are not being shuffled", tiedRuns, sortedKeys(seen))
 	}
 }
