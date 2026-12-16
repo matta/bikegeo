@@ -38,7 +38,8 @@ type ResolvedCompare struct {
 	BrpTarget  pose.Point
 	GripTarget pose.Point
 	Request    compare.Request
-	// Limits cut the compared rows.
+	// Limits are the query's row limits with defaults filled in, to pass to
+	// SelectCompareSetups with Request.
 	Limits CompareLimits
 }
 
@@ -150,8 +151,8 @@ func defaultCompareHardware(post catalog.Seatpost) (compare.Request, catalog.Han
 	}, bar
 }
 
-// BikeForRow returns the /bike query that inspects a placed compare row: the
-// row's frame, size, fork, and cockpit, with the comparison's seatpost,
+// BikeForRow returns the /bike query that inspects one row of the comparison:
+// the row's frame, size, fork, and cockpit, with the comparison's seatpost,
 // targets, and settings.
 func (c ResolvedCompare) BikeForRow(row PlacedSetup) (Bike, error) {
 	setup := row.Setup
@@ -189,7 +190,7 @@ func (c ResolvedCompare) BikeForRow(row PlacedSetup) (Bike, error) {
 	return withSettings(q, row.Build.Placement().Settings)
 }
 
-// RowBikeURL returns the /bike URL that inspects a placed compare row.
+// RowBikeURL returns the /bike URL that inspects one row of the comparison.
 func (c ResolvedCompare) RowBikeURL(row PlacedSetup) (string, error) {
 	b, err := c.BikeForRow(row)
 	if err != nil {

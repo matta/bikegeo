@@ -252,8 +252,8 @@ func TestVisitSetupsRejectsInvalidRequests(t *testing.T) {
 	}
 }
 
-// TestVisitSetupsRejectsInvalidForkLowerCups checks that MateFrameset's canonical SHIS
-// validation rejects every illegal per-fork lower headset cup.
+// TestVisitSetupsRejectsInvalidForkLowerCups checks that MateFrameset's
+// canonical SHIS validation rejects every illegal per-fork lower headset cup.
 func TestVisitSetupsRejectsInvalidForkLowerCups(t *testing.T) {
 	cup := func(std parts.LowerCupStandard, stack float64) parts.LowerCupSetup {
 		return parts.LowerCupSetup{Standard: std, StackMm: stack}

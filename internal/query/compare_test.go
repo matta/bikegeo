@@ -127,9 +127,8 @@ type bikeRow struct {
 	sagPct            float64
 }
 
-// selectRow ranks the compare query q over row's frame trimmed to its size and
-// fork, and returns the resolved query, the result, and the ranked row at
-// row's sag.
+// selectRow runs the compare query q over row's frame trimmed to its size and
+// fork, and returns the resolved query, the result, and its row at row's sag.
 func selectRow(t *testing.T, q query.Compare, row bikeRow) (query.ResolvedCompare, query.CompareResult, query.PlacedSetup) {
 	t.Helper()
 	c := querytest.MustResolveCompare(t, q)
@@ -416,7 +415,7 @@ func mustSelectAndResolve(t *testing.T, c query.ResolvedCompare) query.CompareRe
 	return result
 }
 
-func TestParseCompareRankAndResolve(t *testing.T) {
+func TestParseCompareSelectAndResolve(t *testing.T) {
 	cases := []struct {
 		name   string
 		query  query.Compare
@@ -441,7 +440,6 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c, result, row := selectRow(t, tc.query, tc.row)
-			// One trimmed row, from every stem and spacer combination.
 			if len(result.Rows) != 1 {
 				t.Fatalf("%d rows, want 1", len(result.Rows))
 			}

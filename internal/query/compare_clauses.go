@@ -24,8 +24,9 @@ type PlacedSetup struct {
 	Build fit.Build
 }
 
-// CompareLimits cut a comparison's list of rows. Each limit of 0 means no
-// limit, and a negative limit is an error.
+// CompareLimits cap the rows a comparison returns. PerFrame applies first, and
+// Total then counts only the rows it kept. In either, 0 means no limit and a
+// negative number is an error.
 type CompareLimits struct {
 	// PerFrame is the most rows kept for each frame.
 	PerFrame int
