@@ -58,9 +58,8 @@ type setupPlacer struct {
 }
 
 // Place mounts the setup's stem and spacers on its fitted rear and returns the
-// build that places every part of the bike. The build equals the one
-// fit.FitFrontBuilds gives for the same combination. It panics on a setup that
-// did not come from VisitSetups.
+// build that places every part of the bike. The build's figures equal the
+// setup's. It panics on a setup that did not come from VisitSetups.
 func (s *Setup) Place() (fit.Build, error) {
 	if s.placer == nil {
 		panic("compare: Setup.Place needs a setup from VisitSetups; a hand-written setup has no bike to place")

@@ -9,7 +9,7 @@ import (
 )
 
 // benchmarkRow is shaped like a /compare setup: five columns that name a
-// frame, size, and fork at a sag, an outcome, and today's seven order keys.
+// frame, size, and fork at a sag, an outcome, and an order key per figure.
 type benchmarkRow struct {
 	Frame, Size, ForkModel string
 	ForkOffset, Sag        float64

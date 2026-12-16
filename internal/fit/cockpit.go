@@ -29,11 +29,13 @@ type Cockpit struct {
 
 // VisitCockpits calls visit once for every combination of a spacer stack and a
 // stem option of front on r, in no order a caller may rely on. It mounts
-// nothing. HandGrip comes from each stem's
-// assembly.HandGripLine, and the status from the same rule FitFrontBuilds
-// uses, so a Cockpit and the build PlaceCockpit returns for it agree exactly.
-// It rejects the inputs FitFrontBuilds rejects, and an error from HandGrip
-// stops the visit.
+// nothing: HandGrip comes from each stem's assembly.HandGripLine. PlaceCockpit
+// takes HandGrip from the same line and decides the status by the same rule,
+// so a Cockpit and the build placed for it agree exactly.
+//
+// It returns an error without visiting anything when the HandGrip target is not
+// finite, the stem options are empty, invalid, or duplicated, or the spacer
+// step is not positive or gives more than maxFitSpacerStacks stacks.
 func (r RearSetup) VisitCockpits(
 	hands assembly.HandRelation,
 	oval GripOval,
@@ -90,8 +92,7 @@ func (r RearSetup) VisitCockpits(
 }
 
 // PlaceCockpit mounts stem and spacersMm on r and returns the build for that
-// combination. The build equals the one FitFrontBuilds returns for the same
-// combination, and its StemID is the stem's ID.
+// combination, with its StemID set to the stem's ID.
 func (r RearSetup) PlaceCockpit(
 	hands assembly.HandRelation,
 	oval GripOval,

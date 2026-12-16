@@ -2,7 +2,6 @@ package clause_test
 
 import (
 	"errors"
-	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -124,74 +123,6 @@ func TestLaterCutsWaitForEarlierOnes(t *testing.T) {
 		}
 		checkSetups(t, query, rows, "krampus-L-90,fenrir-M-120")
 	})
-}
-
-// cockpit carries today's order keys for /compare after the outcome.
-type cockpit struct {
-	Name              string
-	BRPAngleMissSize  float64
-	BRPHeightMissSize float64
-	GripR             float64
-	Spacers           float64
-	StemLength        float64
-	StemAngle         float64
-}
-
-// TestTodaysOrderKeys checks that each of today's order keys decides a pair of
-// rows equal on every earlier key, even though every later key points the
-// other way.
-func TestTodaysOrderKeys(t *testing.T) {
-	number := func(name string, read func(*cockpit) float64) clause.Column[cockpit] {
-		return clause.NewNumberColumn(name, func(row *cockpit) clause.Optional[float64] { return clause.Present(read(row)) })
-	}
-	order := []clause.OrderKey[cockpit]{
-		{Column: number("brp_angle_miss_size", func(row *cockpit) float64 { return row.BRPAngleMissSize })},
-		{Column: number("brp_height_miss_size", func(row *cockpit) float64 { return row.BRPHeightMissSize })},
-		{Column: number("grip_r", func(row *cockpit) float64 { return row.GripR })},
-		{Column: number("spacers", func(row *cockpit) float64 { return row.Spacers })},
-		{Column: number("stem_length", func(row *cockpit) float64 { return row.StemLength })},
-		{Column: number("stem_angle_size", func(row *cockpit) float64 { return math.Abs(row.StemAngle) })},
-		{Column: number("stem_angle", func(row *cockpit) float64 { return row.StemAngle }), Direction: clause.Descending},
-	}
-	table := clause.NewTable(func(a, b *cockpit) int { return 0 })
-	// Each pair's first row is better on the named key alone, and worse on
-	// every later key.
-	for _, pair := range []struct {
-		key           string
-		better, worse cockpit
-	}{
-		{"brp_angle_miss_size",
-			cockpit{BRPAngleMissSize: 1, BRPHeightMissSize: 9, GripR: 9, Spacers: 20, StemLength: 110, StemAngle: -10},
-			cockpit{BRPAngleMissSize: 2, BRPHeightMissSize: 0, GripR: 0, Spacers: 0, StemLength: 50, StemAngle: 0}},
-		{"brp_height_miss_size",
-			cockpit{BRPHeightMissSize: 1, GripR: 9, Spacers: 20, StemLength: 110, StemAngle: -10},
-			cockpit{BRPHeightMissSize: 2, GripR: 0, Spacers: 0, StemLength: 50, StemAngle: 0}},
-		{"grip_r",
-			cockpit{GripR: 0.5, Spacers: 20, StemLength: 110, StemAngle: -10},
-			cockpit{GripR: 0.6, Spacers: 0, StemLength: 50, StemAngle: 0}},
-		{"spacers",
-			cockpit{Spacers: 5, StemLength: 110, StemAngle: -10},
-			cockpit{Spacers: 10, StemLength: 50, StemAngle: 0}},
-		{"stem_length",
-			cockpit{StemLength: 90, StemAngle: -10},
-			cockpit{StemLength: 100, StemAngle: 0}},
-		{"stem_angle_size",
-			cockpit{StemLength: 90, StemAngle: -6},
-			cockpit{StemLength: 90, StemAngle: 10}},
-		{"stem_angle descending",
-			cockpit{StemLength: 90, StemAngle: 6},
-			cockpit{StemLength: 90, StemAngle: -6}},
-	} {
-		pair.better.Name, pair.worse.Name = "better", "worse"
-		for _, rows := range [][]cockpit{{pair.better, pair.worse}, {pair.worse, pair.better}} {
-			for tieSeed := range uint64(4) {
-				got := selectRows(t, table, clause.Query[cockpit]{Order: order}, tieSeed, rows)
-				if len(got) != 2 || got[0].Name != "better" {
-					t.Errorf("%s, seed %d: got %+v, want better first", pair.key, tieSeed, got)
-				}
-			}
-		}
-	}
 }
 
 // TestTiedRowsAreShuffled uses the design's example: a Havok S, a Havok M,
