@@ -153,7 +153,7 @@ func (c cut[Row]) hash(row *Row, seed maphash.Seed) uint64 {
 
 func (c cut[Row]) samePartition(a, b *Row) bool {
 	for _, column := range c.columns {
-		if column.compare(a, b, false) != 0 {
+		if column.compare(a, b, Ascending) != 0 {
 			return false
 		}
 	}
@@ -390,7 +390,7 @@ func (s *Selection[Row]) compare(row *Row, position uint64, other *entry[Row]) i
 		return order
 	}
 	for _, key := range s.order {
-		if order := key.Column.compare(row, &other.row, key.Descending); order != 0 {
+		if order := key.Column.compare(row, &other.row, key.Direction); order != 0 {
 			return order
 		}
 	}

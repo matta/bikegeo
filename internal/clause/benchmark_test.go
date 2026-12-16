@@ -31,9 +31,13 @@ func BenchmarkStartingCompareShape(b *testing.B) {
 	table := clause.NewTable(func(a, b *benchmarkRow) int { return cmp.Compare(a.Outcome, b.Outcome) })
 	var order []clause.OrderKey[benchmarkRow]
 	for key := range 7 {
+		direction := clause.Ascending
+		if key == 6 {
+			direction = clause.Descending
+		}
 		order = append(order, clause.OrderKey[benchmarkRow]{
-			Column:     clause.NewNumberColumn(fmt.Sprint("key", key), func(row *benchmarkRow) (float64, bool) { return row.Keys[key], true }),
-			Descending: key == 6,
+			Column:    clause.NewNumberColumn(fmt.Sprint("key", key), func(row *benchmarkRow) (float64, bool) { return row.Keys[key], true }),
+			Direction: direction,
 		})
 	}
 	frame := clause.NewTextColumn("frame", func(row *benchmarkRow) (string, bool) { return row.Frame, true })

@@ -78,7 +78,11 @@ type randomQuery struct {
 func (q randomQuery) engineQuery() clause.Query[randomRow] {
 	var query clause.Query[randomRow]
 	for _, key := range q.order {
-		query.Order = append(query.Order, clause.OrderKey[randomRow]{Column: randomColumns[key.column], Descending: key.descending})
+		direction := clause.Ascending
+		if key.descending {
+			direction = clause.Descending
+		}
+		query.Order = append(query.Order, clause.OrderKey[randomRow]{Column: randomColumns[key.column], Direction: direction})
 	}
 	if q.byID {
 		query.Order = append(query.Order, clause.OrderKey[randomRow]{Column: idColumn})

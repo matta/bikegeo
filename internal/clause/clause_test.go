@@ -151,7 +151,7 @@ func TestTodaysOrderKeys(t *testing.T) {
 		{Column: number("spacers", func(row *cockpit) float64 { return row.Spacers })},
 		{Column: number("stem_length", func(row *cockpit) float64 { return row.StemLength })},
 		{Column: number("stem_angle_size", func(row *cockpit) float64 { return math.Abs(row.StemAngle) })},
-		{Column: number("stem_angle", func(row *cockpit) float64 { return row.StemAngle }), Descending: true},
+		{Column: number("stem_angle", func(row *cockpit) float64 { return row.StemAngle }), Direction: clause.Descending},
 	}
 	table := clause.NewTable(func(a, b *cockpit) int { return 0 })
 	// Each pair's first row is better on the named key alone, and worse on
@@ -228,7 +228,7 @@ func TestRejections(t *testing.T) {
 		check func(err error) bool
 	}{
 		{"order names a column twice",
-			clause.Query[setup]{Order: []clause.OrderKey[setup]{{Column: frame}, {Column: frame, Descending: true}}},
+			clause.Query[setup]{Order: []clause.OrderKey[setup]{{Column: frame}, {Column: frame, Direction: clause.Descending}}},
 			duplicate(clause.Order, "frame")},
 		{"grouping names a column twice",
 			clause.Query[setup]{Grouping: []clause.Column[setup]{frame, size, frame}},
@@ -282,7 +282,7 @@ func TestMissingValuesSortLast(t *testing.T) {
 		{Name: "large", StemLength: 20},
 	}
 	checkSetups(t, clause.Query[setup]{Order: []clause.OrderKey[setup]{{Column: room}}}, rows, "small,large,missing,missed-fit")
-	checkSetups(t, clause.Query[setup]{Order: []clause.OrderKey[setup]{{Column: room, Descending: true}}}, rows, "large,small,missing,missed-fit")
+	checkSetups(t, clause.Query[setup]{Order: []clause.OrderKey[setup]{{Column: room, Direction: clause.Descending}}}, rows, "large,small,missing,missed-fit")
 }
 
 func TestZeroLimitsReturnNoRows(t *testing.T) {

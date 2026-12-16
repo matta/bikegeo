@@ -6,6 +6,7 @@ package clause
 
 import (
 	"cmp"
+	"fmt"
 	"hash/maphash"
 )
 
@@ -14,18 +15,30 @@ import (
 // NewYesNoColumn.
 type Column[Row any] struct {
 	name string
-	// compare orders two rows by the column's value, smallest first or, when
-	// descending, largest first. A missing value sorts after every present
-	// one in both directions, and two missing values tie.
-	compare func(a, b *Row, descending bool) int
+	// compare orders two rows by the column's value in direction. A missing
+	// value sorts after every present one in both directions, and two missing
+	// values tie.
+	compare func(a, b *Row, direction Direction) int
 	// hash returns the same number for any two rows equal on the column.
 	hash func(row *Row, seed maphash.Seed) uint64
 }
 
-// OrderKey orders rows by one column, smallest first unless Descending.
+// Direction says which end of a column's values sorts first. A missing value
+// sorts after every present one in both directions.
+type Direction int
+
+const (
+	// Ascending sorts the smallest value first. It is the zero value.
+	Ascending Direction = iota
+	// Descending sorts the largest value first.
+	Descending
+)
+
+// OrderKey orders rows by one column in Direction, which is Ascending when
+// left unset.
 type OrderKey[Row any] struct {
-	Column     Column[Row]
-	Descending bool
+	Column    Column[Row]
+	Direction Direction
 }
 
 // NewNumberColumn returns a column of numbers, which compare exactly, with no
@@ -77,15 +90,18 @@ func newColumn[Row any, Value comparable](name string, read func(*Row) (Value, b
 	}
 	return Column[Row]{
 		name: name,
-		compare: func(a, b *Row, descending bool) int {
+		compare: func(a, b *Row, direction Direction) int {
 			aValue, aPresent := read(a)
 			bValue, bPresent := read(b)
 			switch {
 			case aPresent && bPresent:
-				if descending {
+				switch direction {
+				case Ascending:
+					return compareValues(aValue, bValue)
+				case Descending:
 					return compareValues(bValue, aValue)
 				}
-				return compareValues(aValue, bValue)
+				panic(fmt.Sprintf("clause: invalid direction %d", direction))
 			case aPresent:
 				return -1
 			case bPresent:
